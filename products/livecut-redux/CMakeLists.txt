@@ -7,7 +7,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "macOS architectures to build")
 
-project(Livecut VERSION 2.0.3 LANGUAGES C CXX)
+project(Livecut VERSION 2.0.4 LANGUAGES C CXX)
 
 if(APPLE)
     enable_language(OBJC OBJCXX)
