@@ -12,7 +12,6 @@ permissions:
 
 env:
   CTEST_PARALLEL_LEVEL: ${{ inputs.product == 'tract-form' && '4' || '1' }}
-  PLUGINVAL_VERSION: v1.0.4
   CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_BASEDIR: ${{ github.workspace }}
@@ -21,29 +20,8 @@ env:
   CCACHE_MAXSIZE: 500M
 
 jobs:
-  engine:
-    name: ${{ inputs.product }} · macOS engine
-    runs-on: macos-26
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: products/${{ inputs.product }}
-    steps:
-      - uses: actions/checkout@v7
-      - run: brew install ninja ccache
-      - uses: actions/cache/restore@v5
-        with:
-          path: .cpm-cache
-          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
-      - uses: actions/cache@v5
-        with:
-          path: .ccache
-          key: ccache-mac-${{ inputs.product }}-engine-${{ github.sha }}
-          restore-keys: ccache-mac-${{ inputs.product }}-engine-
-      - run: cmake --preset engine -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE"
-      - run: cmake --build --preset engine
-      - run: ctest --preset engine
-
+  # The dev build keeps the product's tests on, so its CTest run covers the core, engine and offline tool tests too.
+  # Ubuntu's RealtimeSanitizer job covers the plugin-off engine configuration.
   plugin:
     name: ${{ inputs.product }} · macOS plugin
     runs-on: macos-26
@@ -53,12 +31,30 @@ jobs:
         working-directory: products/${{ inputs.product }}
     steps:
       - uses: actions/checkout@v7
-      - run: brew install ninja ccache
+        with:
+          # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
+          sparse-checkout: |
+            /*
+            !/web/
+          sparse-checkout-cone-mode: false
+      - name: Install Ninja and ccache if the image lacks them
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          missing=()
+          for tool in ninja ccache; do
+            command -v "$tool" >/dev/null || missing+=("$tool")
+          done
+          if ((${#missing[@]} > 0)); then
+            brew install "${missing[@]}"
+          fi
       - uses: actions/cache@v5
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
+        id: ccache
         with:
           path: .ccache
           key: ccache-mac-${{ inputs.product }}-plugin-${{ github.sha }}
@@ -66,7 +62,7 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: .pluginval
-          key: pluginval-macos-${{ env.PLUGINVAL_VERSION }}
+          key: pluginval-${{ runner.os }}-${{ hashFiles('factory/release/pluginval.sh') }}
       - name: Resolve product metadata
         id: meta
         working-directory: .
@@ -79,7 +75,6 @@ jobs:
           art = "build/dev/" + p["artifacts"].replace("/Release", "/RelWithDebInfo")
           print(f"name={p['name']}")
           print(f"artefacts={art}")
-          print(f"artifact_id={p['name'].replace(' ', '')}-macOS")
           PY
       - run: cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE"
       - run: cmake --build --preset dev
@@ -90,21 +85,12 @@ jobs:
           PRODUCT_NAME: ${{ steps.meta.outputs.name }}
           ARTEFACTS: ${{ steps.meta.outputs.artefacts }}
         run: |
-          PV_BIN="$GITHUB_WORKSPACE/.pluginval/pluginval.app/Contents/MacOS/pluginval"
-          if [[ ! -x "$PV_BIN" ]]; then
-            mkdir -p "$GITHUB_WORKSPACE/.pluginval"
-            curl -fsSL -o "$RUNNER_TEMP/pluginval.zip" \
-              "https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_VERSION}/pluginval_macOS.zip"
-            unzip -q -o "$RUNNER_TEMP/pluginval.zip" -d "$GITHUB_WORKSPACE/.pluginval"
-          fi
-          "$PV_BIN" --strictness-level 10 --validate-in-process \
+          pluginval=$(bash "$GITHUB_WORKSPACE/factory/release/pluginval.sh" --fetch "$GITHUB_WORKSPACE/.pluginval")
+          "$pluginval" --strictness-level 10 --validate-in-process \
             --skip-gui-tests --timeout-ms 300000 --validate "$ARTEFACTS/VST3/${PRODUCT_NAME}.vst3"
-
-      - uses: actions/upload-artifact@v7
+      # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
+      - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
         with:
-          name: ${{ steps.meta.outputs.artifact_id }}
-          path: |
-            products/${{ inputs.product }}/${{ steps.meta.outputs.artefacts }}/VST3
-            products/${{ inputs.product }}/${{ steps.meta.outputs.artefacts }}/AU
-            products/${{ inputs.product }}/${{ steps.meta.outputs.artefacts }}/Standalone
-          if-no-files-found: error
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}

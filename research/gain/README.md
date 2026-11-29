@@ -18,4 +18,6 @@ cmake --build /tmp/gain-candidate --target render-gain
 diff -qr /tmp/gain-reference/pcm /tmp/gain-candidate/pcm
 ```
 
+CI compiles `render-gain` in the factory job when this study, Livecut's engine, its test drum loop or Tract Form's core and engine change. It does not run the render.
+
 [Recorded reference hashes](reference-macos-arm64.sha256) cover the renders from the studio's pre-extraction engines at f8f96ba, on Apple Silicon with AppleClang 21.0.0 and Release optimization. Configure both builds with `-DCMAKE_OSX_ARCHITECTURES=arm64` to reproduce that machine's build. Cross-platform math libraries can round differently. Use a reference and a candidate from the same target for a sample-by-sample comparison.

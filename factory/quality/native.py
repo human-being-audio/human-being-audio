@@ -1,5 +1,6 @@
 """Use the studio catalogue and the actual CMake compilation databases for native tools."""
 import argparse
+import functools
 import json
 import os
 import re
@@ -13,19 +14,41 @@ SHARED = {".clang-format", ".clang-format-ignore", ".clang-tidy", ".clangd", "st
           ".github/workflows/native.yml", "factory/release/standalone-linux.py"}
 VENDOR = {"third_party", "libs", "build", "_deps", ".cpm-cache"}
 TRANSLATIONS = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
+HEADERS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
+# Trees whose changed C++ lines the format job checks (keep in step with its git-clang-format pathspec in native.yml).
+FORMATTED = ("products/", "modules/", "research/", "factory/showcase/")
+# Shared test sources. Each consumer compiles them by path ("../../modules/<module>/tests/<file>" or the directory that
+# holds them), so a change rebuilds only the products whose CMake names it, plus the modules job if modules/CMakeLists.txt
+# lists it. Other files there (helper headers) count for any CMake reference into their module's tests/ tree.
+SHARED_TESTS = re.compile(r"modules/[^/]+/tests/")
+# Linux-only CI inputs: the Ubuntu job's packages and its headless window manager.
+LINUX_TOOLCHAIN = {"cmake/ubuntu-26.04-packages.txt", "cmake/with-window-manager.sh"}
 # Products whose build compiles another product's code: Ligature's studio voices build these instruments' core and
 # engine directories and embed their factory presets (products/ligature/voices/CMakeLists.txt).
 BUILDS_FROM = {"ligature": ("torus-glide", "lineage", "datum", "strike-body")}
 BORROWED_PARTS = ("core/", "engine/", "presets/")
-# Engines compiled into studio-showcase by factory/showcase/CMakeLists.txt (verified in factory.yml).
+# Products whose engines factory/showcase/CMakeLists.txt compiles into studio-showcase. test_native.py checks that this,
+# the CMakeLists.txt and factory/showcase/build_showcase.py name the same products.
+SHOWCASE_PRODUCTS = ("livecut-redux", "tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "prism-vein")
+ENGINE_PARTS = {"livecut-redux": ("src/engine/",)}
 SHOWCASE_SOURCES = (
     "modules/core/",
     "modules/dsp/",
     "cmake/",
+    *(f"products/{p}/{part}" for p in SHOWCASE_PRODUCTS for part in ENGINE_PARTS.get(p, ("core/", "engine/"))),
+)
+# What research/gain compiles and calls directly: Livecut's Cutter and pad programs with its test drum loop, and
+# Tract Form's engine. The factory job builds its render-gain target when one of these changes.
+RESEARCH_GAIN_SOURCES = (
+    "research/gain/",
+    "cmake/",
+    "products/livecut-redux/CMakeLists.txt",
     "products/livecut-redux/src/engine/",
-    *(f"products/{p}/{part}"
-      for p in ("tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "prism-vein")
-      for part in ("core/", "engine/")),
+    "products/livecut-redux/tests/engine/DrumLoop.h",
+    "products/tract-form/CMakeLists.txt",
+    "products/tract-form/core/",
+    "products/tract-form/engine/",
+    ".github/workflows/factory.yml",
 )
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
 WEBSITE_INPUTS = re.compile(
@@ -33,10 +56,38 @@ WEBSITE_INPUTS = re.compile(
     r"products/pole-field/core/src/factory_cubes_data\.cpp$|factory/release/release\.py$")
 
 
-def affected(products, changes):
-    if changes is None or any(p in SHARED or p.startswith(("cmake/", "modules/", "factory/quality/")) for p in changes):
+@functools.lru_cache(maxsize=None)
+def cmake_text(path):
+    """A CMake file, or every CMakeLists.txt and .cmake file under a directory, skipping vendored and build trees."""
+    if path.is_file():
+        return path.read_text(errors="replace")
+    chunks = []
+    for parent, dirs, files in os.walk(path):
+        dirs[:] = sorted(d for d in dirs if d not in VENDOR)
+        chunks += [(Path(parent) / name).read_text(errors="replace") for name in sorted(files)
+                   if name == "CMakeLists.txt" or name.endswith(".cmake")]
+    return "\n".join(chunks)
+
+
+def names_shared_test(text, path, prefix):
+    """Whether CMake text compiles the shared test `path`, spelled from the repository ("modules/") or from modules/ ("")."""
+    relative = path.removeprefix("modules/")
+    tree = SHARED_TESTS.match(path).group().removeprefix("modules/")
+    if Path(path).suffix in TRANSLATIONS or Path(path).name == "CMakeLists.txt":
+        # The file itself, or a directory between it and tests/ that a consumer adds whole.
+        parts = Path(relative).parts
+        spellings = ["/".join(parts[:end]) for end in range(len(parts), 1, -1)]
+        return any(re.search(rf"(?<![\w.-]){re.escape(prefix + s)}(?![\w./-])", text) for s in spellings)
+    return re.search(rf"(?<![\w.-]){re.escape(prefix + tree)}", text) is not None
+
+
+def affected(products, changes, root=ROOT):
+    if changes is None or any(p in SHARED or (p.startswith(("cmake/", "modules/", "factory/quality/"))
+                                              and not SHARED_TESTS.match(p)) for p in changes):
         return products
     def touches(name, p):
+        if SHARED_TESTS.match(p):
+            return names_shared_test(cmake_text(root / "products" / name), p, "modules/")
         if p.startswith(f"products/{name}/"):
             return not p.endswith(".md") and not p.startswith(f"products/{name}/press/")
         return any(p.startswith(f"products/{dep}/{part}") for dep in BUILDS_FROM.get(name, ()) for part in BORROWED_PARTS)
@@ -44,13 +95,14 @@ def affected(products, changes):
     return [name for name in products if any(touches(name, p) for p in changes)]
 
 
-def plan_checks(products, changes, version_only=()):
+def plan_checks(products, changes, version_only=(), root=ROOT):
     paths = set(changes or [])
     full = changes is None or ".github/workflows/native.yml" in paths or any(p.startswith("factory/quality/") for p in paths)
     windows_toolchain = {p for p in paths if p.startswith("cmake/patches/windows/") or p == "cmake/windows-release.ps1"}
     windows_editor_tests = {p for p in paths if p.startswith("modules/plugin-host/tests/windows/")}
-    cross_platform = paths.difference(version_only, windows_toolchain, windows_editor_tests)
-    native = affected(products, None if changes is None else cross_platform)
+    linux_toolchain = paths.intersection(LINUX_TOOLCHAIN)
+    cross_platform = paths.difference(version_only, windows_toolchain, windows_editor_tests, linux_toolchain)
+    native = affected(products, None if changes is None else cross_platform, root)
     macos = [p for p in native if p != "livecut-redux"]
     if ".github/workflows/macos-product.yml" in paths:
         macos = [p for p in products if p != "livecut-redux"]
@@ -60,17 +112,25 @@ def plan_checks(products, changes, version_only=()):
     if windows_editor_only:
         windows_products.add("torus-glide")
     windows = [p for p in products if p in windows_products and p != "livecut-redux"]
-    jobs = ["ubuntu", "format", "realtime"] if native else []
-    if not native and (windows_editor_tests or any(p.startswith("research/") and Path(p).suffix in
-            TRANSLATIONS | {".h", ".hh", ".hpp", ".hxx", ".inl"} for p in paths)):
+    # The Ubuntu job alone installs the Linux package list and runs under the headless window manager.
+    ubuntu = products if linux_toolchain else native
+    jobs = ["ubuntu"] if ubuntu else []
+    if native or windows_editor_tests or any(p.startswith(FORMATTED) and Path(p).suffix in TRANSLATIONS | HEADERS
+                                             for p in paths):
         jobs.append("format")
-    if full or any(p.startswith(("modules/", "cmake/")) for p in cross_platform):
+    if native:
+        jobs.append("realtime")
+    shared_tests = {p for p in cross_platform if SHARED_TESTS.match(p)}
+    if full or any(p.startswith(("modules/", "cmake/")) for p in cross_platform - shared_tests) or any(
+            names_shared_test(cmake_text(root / "modules" / "CMakeLists.txt"), p, "") for p in shared_tests):
         jobs.append("modules")
     if windows:
         jobs.append("windows")
     if macos:
         jobs.append("macos")
-    livecut_all_platforms = "livecut-redux" in native or ".github/workflows/livecut.yml" in paths
+    # livecut.yml is the cheapest job that fetches pluginval through factory/release/pluginval.sh on macOS and Windows.
+    livecut_all_platforms = "livecut-redux" in native or bool(
+        paths.intersection({".github/workflows/livecut.yml", "factory/release/pluginval.sh"}))
     livecut_windows_only = "livecut-redux" in windows_products and not livecut_all_platforms
     if livecut_all_platforms or livecut_windows_only:
         jobs.append("livecut")
@@ -78,13 +138,67 @@ def plan_checks(products, changes, version_only=()):
             "/press/screenshots/" in p or p == ".github/workflows/website.yml" or WEBSITE_INPUTS.match(p)
             for p in paths):
         jobs.append("website")
-    if full or "studio.json" in paths or any(p.startswith(("factory/", "design/studio/")) or "/docs/releases/" in p or
+    research_gain = full or any(p.startswith(RESEARCH_GAIN_SOURCES) for p in cross_platform)
+    if full or research_gain or "studio.json" in paths or any(
+            p.startswith(("factory/", "design/studio/")) or "/docs/releases/" in p or
             (p.startswith("products/") and len(Path(p).parts) == 3 and p.endswith("/CMakeLists.txt")) or
             p in {".github/workflows/factory.yml", ".github/workflows/release.yml"} for p in paths) or any(
-            p.startswith(SHOWCASE_SOURCES) for p in cross_platform):
+            p.startswith(SHOWCASE_SOURCES) for p in cross_platform - shared_tests):
         jobs.append("factory")
-    return {"products": native, "macos": macos, "windows": windows,
-            "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only, "jobs": jobs}
+    return {"products": ubuntu, "macos": macos, "windows": windows, "windows_editor_only": windows_editor_only,
+            "livecut_windows_only": livecut_windows_only, "research_gain": research_gain, "jobs": jobs}
+
+
+# Inputs that set a saved CI cache's key or contents, and the jobs that save those caches. Pull requests restore caches
+# from main but never from each other, so a push to main (native.yml's push paths) reruns only the jobs left stale.
+EVERY_NATIVE_CACHE = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "factory")
+WINDOWS_CACHES = ("windows", "livecut-windows")
+CACHE_INPUTS = {
+    "cmake/CPM.cmake": EVERY_NATIVE_CACHE,
+    "cmake/StudioDependencies.cmake": EVERY_NATIVE_CACHE,
+    "cmake/StudioHelpers.cmake": EVERY_NATIVE_CACHE,
+    "cmake/native-presets.json": EVERY_NATIVE_CACHE,
+    "cmake/ubuntu-26.04-packages.txt": ("ubuntu",),
+    "cmake/windows-release.ps1": WINDOWS_CACHES,
+    "web/package-lock.json": ("website",),
+    # Workflow files count only when a changed line touches a cache key, pinned tool version, compiler or ccache setting.
+    ".github/workflows/native.yml": ("ubuntu", "realtime", "modules", "windows"),
+    ".github/workflows/macos-product.yml": ("macos",),
+    ".github/workflows/livecut.yml": ("livecut",),
+    ".github/workflows/factory.yml": ("factory",),
+    ".github/workflows/website.yml": ("website",),
+}
+CACHE_KEY_LINE = re.compile(r"(?i:cache)|\bkey:|restore-keys:|\b[A-Z0-9_]+_(?:VERSION|TAG):|^\s*(?:CC|CXX):")
+
+
+def cache_keys_changed(base, path, head="HEAD"):
+    diff = subprocess.check_output(["git", "diff", "--no-renames", "-U0", base, head, "--", path], cwd=ROOT, text=True)
+    return any(line.startswith(("+", "-")) and not line.startswith(("+++", "---")) and CACHE_KEY_LINE.search(line[1:])
+               for line in diff.splitlines())
+
+
+def refresh_checks(products, changes, keys_changed=lambda path: True):
+    """Plan a push to main: only the jobs whose saved caches the change made stale. Unknown changes refresh them all."""
+    if changes is None:
+        stale = {*EVERY_NATIVE_CACHE, "website"}
+    else:
+        stale = set()
+        for p in changes:
+            if p.startswith(".github/workflows/") and not keys_changed(p):
+                continue
+            if p.startswith("cmake/patches/"):
+                stale.update(WINDOWS_CACHES if p.startswith("cmake/patches/windows/") else EVERY_NATIVE_CACHE)
+            else:
+                stale.update(CACHE_INPUTS.get(p, ()))
+    plugins = [p for p in products if p != "livecut-redux"]
+    livecut_windows_only = "livecut-windows" in stale and "livecut" not in stale
+    if livecut_windows_only:
+        stale.add("livecut")
+    order = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "website", "factory")
+    return {"products": products if stale & {"ubuntu", "realtime"} else [],
+            "macos": plugins if "macos" in stale else [], "windows": plugins if "windows" in stale else [],
+            "windows_editor_only": False, "livecut_windows_only": livecut_windows_only, "research_gain": False,
+            "jobs": [job for job in order if job in stale]}
 
 
 def lint_inputs(product, sources, changes):
@@ -194,6 +308,8 @@ def main():
     actions = parser.add_subparsers(dest="action", required=True)
     plan = actions.add_parser("plan")
     plan.add_argument("--base")
+    plan.add_argument("--refresh", action="store_true",
+                      help="plan a push to main: rerun only the jobs whose saved caches the change made stale")
     check = actions.add_parser("lint")
     check.add_argument("product")
     check.add_argument("build", type=Path)
@@ -207,8 +323,11 @@ def main():
     products = list(json.loads((ROOT / "studio.json").read_text())["products"])
     if args.action == "plan":
         changes = changed_files(args.base)
-        version_only = version_only_projects(products, changes, args.base)
-        for name, value in plan_checks(products, changes, version_only).items():
+        if args.refresh:
+            result = refresh_checks(products, changes, lambda path: cache_keys_changed(args.base, path))
+        else:
+            result = plan_checks(products, changes, version_only_projects(products, changes, args.base))
+        for name, value in result.items():
             print(f"{name}={json.dumps(value, separators=(',', ':'))}")
     elif args.action == "lint":
         lint(args.product, args.build, changed_files(args.base), args.runner, args.tidy)
