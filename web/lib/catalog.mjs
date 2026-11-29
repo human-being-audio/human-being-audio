@@ -285,12 +285,13 @@ export const FIELD_GUIDE_CHAPTERS = [
     status: "Coming Next",
     live: false,
     hue: PRODUCTS_BY_SLUG["tract-form"].hue,
-    title: "Why Sub-Bass Falls Apart: LR8 Crossovers, Hilbert Phase Rotation & Wavefolding",
+    title: "Why Sub-Bass Falls Apart: Phase-Locked Subs, Reese Stacks & Wavefolding",
     summary:
-      "Hear phase cancellation tear a neuro reese apart, lock the sub with a phase-aligned 8th-order Linkwitz-Riley split + Dome Hilbert rotator, and inspect 5-cell Buchla 259 ADAA2 antiderivatives.",
+      "Hear phase cancellation tear a detuned reese apart, lock a pure sine sub to the master phase beneath a note-tracking LR4 split whose lag is compensated and turned by Fit, keep clipper regrowth out of the sub band with a post-clip LR8 high-pass, and inspect 5-cell Buchla 259 ADAA2 antiderivatives.",
     topics: [
-      "LR8 Mono Sub-Lock",
-      "Dome Hilbert Phase Rotation",
+      "Phase-Compensated LR4 Sub Lock",
+      "Post-Clip LR8 Growl High-Pass",
+      "Reese Stacks & Note-Tracking Filters",
       "Pre/Post Formant Tracts",
       "HIIR Polyphase Oversampling",
     ],

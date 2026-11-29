@@ -1,8 +1,9 @@
 "use client";
 
-import { STUDIO } from "../../../../lib/catalog.mjs";
+// studio.json directly (2.7 KB), not lib/catalog.mjs: the catalogue's product copy stays on the server.
+import studio from "../../../../../studio.json" with { type: "json" };
 
-export const REPO = STUDIO.repository;
+export const REPO = studio.repository;
 
 export const RECIPES = [
   {

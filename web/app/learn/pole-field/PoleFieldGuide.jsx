@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { PRODUCTS_BY_SLUG } from "../../../lib/catalog.mjs";
 import { REPO } from "./components/GuidePrimitives";
 import Lab1UnitCircle from "./components/Lab1UnitCircle";
 import Lab2MorphStability from "./components/Lab2MorphStability";
@@ -11,9 +10,8 @@ import Lab4AdaaDrive from "./components/Lab4AdaaDrive";
 import Lab5BurgImprint from "./components/Lab5BurgImprint";
 import { usePoleFieldAudio } from "./components/usePoleFieldAudio";
 
-const POLE_FIELD_HUE = PRODUCTS_BY_SLUG["pole-field"].hue;
-
-export default function PoleFieldGuide() {
+// The server page passes the catalogue's hue and preset count, keeping lib/catalog.mjs off the client.
+export default function PoleFieldGuide({ hue, presetCount }) {
   const [depth, setDepth] = useState("both"); // "musician" | "both" | "engineer"
   const { activeAudioLab, audioStatus, toggleLabAudio, stopAllAudio, postAudioState } =
     usePoleFieldAudio();
@@ -30,7 +28,7 @@ export default function PoleFieldGuide() {
   };
 
   return (
-    <main id="main" className="fg-main" style={{ "--hue": POLE_FIELD_HUE }}>
+    <main id="main" className="fg-main" style={{ "--hue": hue }}>
       {/* Hero */}
       <section className="fg-hero">
         <div className="wrap fg-hero__grid">
@@ -47,7 +45,7 @@ export default function PoleFieldGuide() {
             </p>
           </div>
           <aside className="fg-manifesto" aria-label="How to read this guide">
-            <p className="fg-eyebrow" style={{ color: `oklch(0.82 0.14 ${POLE_FIELD_HUE})` }}>
+            <p className="fg-eyebrow" style={{ color: `oklch(0.82 0.14 ${hue})` }}>
               Two Layers · One Instrument
             </p>
             <p>
@@ -112,7 +110,7 @@ export default function PoleFieldGuide() {
         {/* Closing Copyleft & Studio Download CTA */}
         <section className="fg-chapter" style={{ borderBlockEnd: 0 }}>
           <div className="fg-cta">
-            <p className="fg-eyebrow" style={{ color: `oklch(0.82 0.14 ${POLE_FIELD_HUE})` }}>
+            <p className="fg-eyebrow" style={{ color: `oklch(0.82 0.14 ${hue})` }}>
               Open Copyleft Craft · Built by Sean Dearnaley
             </p>
             <h2 style={{ fontSize: "var(--step-2)" }}>
@@ -124,7 +122,7 @@ export default function PoleFieldGuide() {
                   Everything you just played with runs straight inside{" "}
                   <strong>Pole Field</strong> as a zero-allocation{" "}
                   <code>[[clang::nonblocking]]</code> C++20 VST3, AU, and Standalone morphing
-                  filterbank with a 60fps Visage GPU interface, 12 morph cubes, 46 presets,
+                  filterbank with a 60fps Visage GPU interface, 12 morph cubes, {presetCount} presets,
                   audio-rate FM, and 4 drawable modulation lanes.
                 </p>
                 <div className="fg-chips">
