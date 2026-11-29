@@ -129,7 +129,7 @@ TEST_CASE("Datum session recalls the imported click after its source is removed"
     samples[42] = -0.7f;
     REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 1, 44100));
     REQUIRE(source.clickStore.loadAudioFile(wav.getFile(), source.currentParams(), source.stateStore.pitchCurve(),
-                                            source.stateStore.ampCurve()));
+                                            source.stateStore.ampCurve(), source.stateStore.pattern()));
     const auto expected = source.clickStore.copySample();
     juce::MemoryBlock saved;
     source.getStateInformation(saved);
@@ -241,4 +241,52 @@ TEST_CASE("A fresh Datum instance's engine reads the factory preset the host and
             ++changedFromDefault;
     }
     CHECK(changedFromDefault > 0);
+}
+
+TEST_CASE("Datum restores a session whose click child is malformed, minus the click", "[plugin][recall]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor source;
+    auto* tune = source.state.getParameter("tuneHz");
+    REQUIRE(tune != nullptr);
+    tune->setValueNotifyingHost(tune->convertTo0to1(61.5f));
+    auto session = source.state.copyState();
+    juce::ValueTree click("ClickSample");
+    click.setProperty("version", 99, nullptr);
+    session.appendChild(click, nullptr);
+    juce::MemoryBlock saved;
+    const auto xml = session.createXml();
+    REQUIRE(xml != nullptr);
+    juce::AudioProcessor::copyXmlToBinary(*xml, saved);
+
+    dt::PluginProcessor restored;
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(restored.currentParams()[dt::ParamId::tuneHz] == Approx(61.5f).margin(0.05f));
+    CHECK_FALSE(restored.clickStore.hasSample());
+    CHECK_FALSE(restored.state.state.getChildWithName("ClickSample").isValid());
+}
+
+TEST_CASE("Datum wheel nudges coalesce into one undo step and a session load clears history", "[plugin][history]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor processor;
+    dt::PluginModel model(processor);
+    const float start = model.get(dt::ParamId::punchAmt);
+    for (int i = 0; i < 5; ++i) {
+        model.beginNudge(dt::ParamId::punchAmt);
+        model.set(dt::ParamId::punchAmt, model.get(dt::ParamId::punchAmt) + 0.01f);
+        model.end(dt::ParamId::punchAmt);
+    }
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(dt::ParamId::punchAmt) == Approx(start).margin(1.0e-4));
+    CHECK_FALSE(model.canUndo());
+
+    model.begin(dt::ParamId::drive);
+    model.set(dt::ParamId::drive, 0.9f);
+    model.end(dt::ParamId::drive);
+    REQUIRE(model.canUndo());
+    juce::MemoryBlock saved;
+    processor.getStateInformation(saved);
+    processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK_FALSE(model.canUndo());
+    CHECK(processor.resampler.cancellable());
 }

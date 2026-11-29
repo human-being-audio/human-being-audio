@@ -21,18 +21,20 @@ inline constexpr std::array<std::string_view, kDrumLaneCount> kDrumLaneNames{"KI
 // The PLAY programs, in padProgram order. Their X and Y zones are drawn from cl/pad_programs.h.
 inline constexpr std::array<std::string_view, kPerfPadCount> kPerfPadLabels{"Repeat", "Roll", "Density",
                                                                             "Rate",   "Drop", "Fill"};
-// Pad MIDI: C3 to F3 engage the programs in this order.
-inline constexpr std::array<std::string_view, kPerfPadCount> kPerfPadHints{"C3", "C#3", "D3", "D#3", "E3", "F3"};
+// Pad MIDI: MIDI notes 60 to 65 (C4 to F4, with C4 = 60 like every note name Cutline shows) engage the programs in
+// this order.
+inline constexpr std::array<std::string_view, kPerfPadCount> kPerfPadHints{"C4", "C#4", "D4", "D#4", "E4", "F4"};
 
-// Ten built-in MIDI output maps for the 8 drum lanes, in the order of the noteMap parameter's choices:
+// Ten built-in MIDI output maps for the 8 drum lanes, in the order of the noteMap parameter's choices (note names
+// with C4 = 60):
 //   0 = Live Rack / GM:     Kick 36, Snare 38, Sidestick 37, Clap 39, CH 42, OH 46, Floor Tom 43, Crash 49
 //   1 = Strike Body:        Native articulation map (Main 36, Ghost 37, Rim 38, Roll 39/40)
-//   2 = Chromatic (C1..G1): 36..43 for Simpler Slice / Atlas 2 / 8-pad Drum Racks
+//   2 = Chromatic (C2..G2): 36..43 for Simpler Slice / Atlas 2 / 8-pad Drum Racks
 //   3 = Addictive Drums 2:  XLN AD2 native map (Kick 36, Snare 38, Shallow Ghost 43, Rimshot 37, CH 49, OH 55, Tom 67,
 //   Crash 77) 4 = Toontrack (SD3/EZD): Superior Drummer 3 / EZdrummer 2-3 (Kick 36, Snare 38, Ghost 38, Rimshot 40, CH
-//   42, OH 46, FlTom 43, Crash 49) 5 = BFD3:               BFD3 native keymap (C0 Kick 24, D0 Snare 26, E0 SnAlt 28, F0
-//   Rim 29, CH 42, OH 46, G0 FlTom 31, Crash 49) 6 = GetGood Drums:      GGD Invasion / Modern & Massive (C0 Kick 24,
-//   D0 Snare 26, Ghost 26, Sidestick 30, CH 43, OH 46, FlTom 35, Crash 52) 7 = Slate SSD5:         Steven Slate Drums 5
+//   42, OH 46, FlTom 43, Crash 49) 5 = BFD3:               BFD3 native keymap (C1 Kick 24, D1 Snare 26, E1 SnAlt 28, F1
+//   Rim 29, CH 42, OH 46, G1 FlTom 31, Crash 49) 6 = GetGood Drums:      GGD Invasion / Modern & Massive (C1 Kick 24,
+//   D1 Snare 26, Ghost 26, Sidestick 30, CH 43, OH 46, FlTom 35, Crash 52) 7 = Slate SSD5:         Steven Slate Drums 5
 //   (Kick 36, Snare 38, Ghost 38, Rimshot 40, CH 42, OH 46, MidTom 45, Crash 49) 8 = NI Studio / Abbey:  Kontakt Studio
 //   Drummer / Abbey Road (Kick 36, Snare 38, Ghost 38, Rimshot 40, CH 42, OH 46, HiTom 48, Ride 51) 9 = XLN XO:
 //   Hardcoded 8-slot XO layout (Kick 36, Snare 38, Ghost 38, Clap 39, CH 40, OH 41, Flex1 42, Flex2 43)

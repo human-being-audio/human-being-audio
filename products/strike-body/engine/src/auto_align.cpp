@@ -20,6 +20,20 @@ AlignResult solveAutoAlign(const Params& baseParams, double sampleRate) {
     const int winSamples = std::max(512, static_cast<int>(std::lround(0.018 * sr)));
     const double lpAlpha = 1.0 - std::exp(-hba::dsp::kTwoPi * 700.0 / sr);
 
+    // One engine for all 19 renders, reset between them (each fresh Engine zero-fills ~450 KB), and one
+    // scratch buffer pair.
+    auto eng = std::make_unique<Engine>();
+    eng->prepare(sr, winSamples, 2);
+    const int lat = eng->latencySamples();
+    const int total = winSamples + lat;
+    std::vector<float> tmpL(static_cast<std::size_t>(total));
+    std::vector<float> tmpR(static_cast<std::size_t>(total));
+
+    // 8 ms exponential emphasis on the start of the hit, computed once instead of per sample per candidate.
+    std::vector<double> weight(static_cast<std::size_t>(winSamples));
+    for (int i = 0; i < winSamples; ++i)
+        weight[static_cast<std::size_t>(i)] = std::exp(-static_cast<double>(i) / (0.008 * sr));
+
     auto renderLowBandLayer = [&](const Params& p, double bLvl, double sLvl, double wLvl) {
         Params lp = p;
         lp.set(ParamId::bodyLevel, static_cast<float>(bLvl));
@@ -40,13 +54,9 @@ AlignResult solveAutoAlign(const Params& baseParams, double sampleRate) {
         lp.set(ParamId::scoopAmt, 0.0f);
         lp.set(ParamId::limiter, 0.0f);
         lp.set(ParamId::outputDb, 0.0f);
+        lp.set(ParamId::bypass, 0.0f);
 
-        auto eng = std::make_unique<Engine>();
-        eng->prepare(sr, winSamples, 2);
-        const int lat = eng->latencySamples();
-        const int total = winSamples + lat;
-        std::vector<float> tmpL(static_cast<std::size_t>(total));
-        std::vector<float> tmpR(static_cast<std::size_t>(total));
+        eng->reset();
         eng->process(lp, nullptr, nullptr, 0);
         eng->trigger(Articulation::main, 1.0f, 1.0f);
         eng->process(lp, tmpL.data(), tmpR.data(), total);
@@ -68,7 +78,7 @@ AlignResult solveAutoAlign(const Params& baseParams, double sampleRate) {
             const int j = i - shiftSamples;
             const double va = a[static_cast<std::size_t>(i)];
             const double vb = (j >= 0 && j < winSamples) ? (b[static_cast<std::size_t>(j)] * sign) : 0.0;
-            const double w = std::exp(-static_cast<double>(i) / (0.008 * sr));
+            const double w = weight[static_cast<std::size_t>(i)];
             dot += w * va * vb;
             eA += w * va * va;
             eB += w * vb * vb;

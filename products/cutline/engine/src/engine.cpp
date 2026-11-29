@@ -100,6 +100,7 @@ void Engine::Impl::reset() noexcept CL_NONBLOCKING {
     fillLatch = {};
     slicerKey = {};
     slicerPlanData.noteCount = 0;
+    bumpSlicerPlanRevision();
     wasPlaying = false;
     expectedNextPpq = 0.0;
     nextWindowStart = 0.0;
@@ -500,6 +501,7 @@ void Engine::Impl::ensureSlicerPlan(const Params& params, double bpm) noexcept C
         return;
     compileSlicer(params, groove, currentScene, lastEffectiveHeld, bpm, slicerPlanData);
     slicerKey = now;
+    bumpSlicerPlanRevision();
 }
 
 // The compiled phrase, looping at the pattern's length.
@@ -714,7 +716,7 @@ void Engine::Impl::process(const Params& params, const Transport& transport, Mid
     wasSlicerLatch = latchNow;
     lastEffectiveHeld = effectiveHeld(params);
 
-    // What the pad surface is asked to do: touch, hold, or C3-F3 when Pad MIDI is on.
+    // What the pad surface is asked to do: touch, hold, or C4-F4 (60-65) when Pad MIDI is on.
     const bool midiPadActive = isDrum && params.on(ParamId::padMidi) && (midiPadHeld != 0u);
     const int reqProg = (midiPadActive && lastMidiPadProg >= 0)
                             ? std::clamp(lastMidiPadProg, 0, kPerfPadCount - 1)
@@ -1014,6 +1016,8 @@ void Engine::setGroove(const GrooveState& groove) noexcept CL_NONBLOCKING {
     impl_->groove = groove;
     ++impl_->grooveRevision;
 }
+GrooveState& Engine::grooveStorage() noexcept CL_NONBLOCKING { return impl_->groove; }
+void Engine::grooveChanged() noexcept CL_NONBLOCKING { ++impl_->grooveRevision; }
 
 void Engine::inputNoteOn(int midiNote, int velocity, double ppq) noexcept CL_NONBLOCKING {
     if (midiNote >= 60 && midiNote < 60 + kPerfPadCount) {
@@ -1078,6 +1082,7 @@ std::span<const SentNote> Engine::sentNotes() const noexcept CL_NONBLOCKING {
 
 PlayPosition Engine::position() const noexcept CL_NONBLOCKING { return impl_->pos; }
 const SlicerPlan& Engine::slicerPlan() const noexcept CL_NONBLOCKING { return impl_->slicerPlanData; }
+std::uint32_t Engine::slicerPlanRevision() const noexcept CL_NONBLOCKING { return impl_->slicerPlanRevision; }
 HeldNotes Engine::activeHeldNotes() const noexcept CL_NONBLOCKING { return impl_->lastEffectiveHeld; }
 int Engine::activeScene() const noexcept CL_NONBLOCKING { return impl_->currentScene; }
 int Engine::pendingScene() const noexcept CL_NONBLOCKING { return impl_->pendingSceneIdx; }

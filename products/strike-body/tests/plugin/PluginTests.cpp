@@ -168,3 +168,35 @@ TEST_CASE("A fresh Strike Body instance's engine reads the factory preset the ho
     }
     CHECK(changedFromDefault > 0);
 }
+
+TEST_CASE("Strike Body's Bypass parameter is the host bypass", "[plugin]") {
+    sb::PluginProcessor proc;
+    auto* bypass = proc.state.getParameter("bypass");
+    REQUIRE(bypass != nullptr);
+    CHECK(proc.getBypassParameter() == bypass);
+    CHECK(proc.bouncer.cancellable());
+}
+
+TEST_CASE("Strike Body wheel nudges coalesce into one undo step and a session load clears history", "[plugin][model]") {
+    sb::PluginProcessor proc;
+    sb::PluginModel model(proc);
+    const float start = model.get(sb::ParamId::shellTension);
+    for (int i = 0; i < 5; ++i) {
+        model.beginNudge(sb::ParamId::shellTension);
+        model.set(sb::ParamId::shellTension, model.get(sb::ParamId::shellTension) + 1.0f);
+        model.end(sb::ParamId::shellTension);
+    }
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(sb::ParamId::shellTension) == Approx(start).margin(1.0e-3));
+    CHECK_FALSE(model.canUndo());
+
+    model.begin(sb::ParamId::drive);
+    model.set(sb::ParamId::drive, 80.0f);
+    model.end(sb::ParamId::drive);
+    REQUIRE(model.canUndo());
+    juce::MemoryBlock saved;
+    proc.getStateInformation(saved);
+    proc.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK_FALSE(model.canUndo());
+}

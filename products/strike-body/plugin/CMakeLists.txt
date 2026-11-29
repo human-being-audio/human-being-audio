@@ -52,7 +52,6 @@ target_link_libraries(StrikeBody
         sb_warnings
         StrikeBodyPresets
         juce::juce_audio_utils
-        juce::juce_dsp
     PUBLIC
         hba_studio_ui
         hba_plugin_host_headers

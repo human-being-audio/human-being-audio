@@ -5,7 +5,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <functional>
 #include <vector>
 
 namespace {
@@ -59,16 +61,23 @@ TEST_CASE("Strike Body has near-zero DC offset across all 6 modal models and 6 m
         p.set(sb::ParamId::wireDecay, 120.0f);
         p.set(sb::ParamId::drive, 55.0f);
         p.set(sb::ParamId::roomAmt, 28.0f);
-        const auto audio = renderHit(p, sb::Articulation::main, 48000.0, 48000);
-        double sumL = 0.0, sumR = 0.0;
-        const int tailStart = 43200;
-        const int count = 48000 - tailStart;
-        for (int i = tailStart; i < 48000; ++i) {
-            sumL += audio[static_cast<std::size_t>(i) * 2u];
-            sumR += audio[static_cast<std::size_t>(i) * 2u + 1u];
+        // Measure over the hit itself (first 200 ms), not the silence after it: |mean| relative to RMS.
+        constexpr int kHit = 9600;
+        const auto audio = renderHit(p, sb::Articulation::main, 48000.0, kHit);
+        for (std::size_t ch = 0; ch < 2; ++ch) {
+            double sum = 0.0, sumSq = 0.0;
+            for (std::size_t i = 0; i < static_cast<std::size_t>(kHit); ++i) {
+                const double x = static_cast<double>(audio[i * 2u + ch]);
+                sum += x;
+                sumSq += x * x;
+            }
+            const double mean = sum / kHit;
+            const double rms = std::sqrt(sumSq / kHit);
+            INFO("model/mallet " << m << " ch " << ch << ": |mean| / RMS = " << std::abs(mean) / rms
+                                 << ", RMS = " << rms);
+            REQUIRE(rms > 0.02);
+            CHECK(std::abs(mean) / rms < 0.02);
         }
-        REQUIRE(std::abs(sumL / count) < 3.16e-5);
-        REQUIRE(std::abs(sumR / count) < 3.16e-5);
     }
 }
 
@@ -112,7 +121,7 @@ TEST_CASE("16-stage series Disperser preserves total energy (no parallel comb-fi
     REQUIRE(std::abs(ratioDb) < 0.5);
 }
 
-TEST_CASE("Kit Map triggers exact C1=MAIN, C#1=GHOST, D1=RIM, D#1=ROLL", "[engine]") {
+TEST_CASE("Kit Map triggers exact C2=MAIN, C#2=GHOST, D2=RIM, D#2=ROLL (C4 = MIDI 60)", "[engine]") {
     sb::Engine eng;
     eng.prepare(48000.0, 128, 2);
     sb::Params p = sb::Params::defaults();
@@ -279,4 +288,126 @@ TEST_CASE("Muted wire layer decays silently without hanging zombie voices or bur
             burstPeak = std::max(burstPeak, std::abs(s));
     }
     REQUIRE(burstPeak < 1e-4f);
+}
+
+namespace {
+
+// Linear patch (no drive, room, scoop, limiter, macros, humanize; quiet output) so voices superpose exactly.
+sb::Params linearPatch() {
+    sb::Params p = sb::Params::defaults();
+    for (const auto id : {sb::ParamId::drive, sb::ParamId::roomAmt, sb::ParamId::scoopAmt, sb::ParamId::disperserAmt,
+                          sb::ParamId::macroPunch, sb::ParamId::macroTight, sb::ParamId::macroMetal,
+                          sb::ParamId::macroSmack, sb::ParamId::humanize, sb::ParamId::limiter})
+        p.set(id, 0.0f);
+    p.set(sb::ParamId::outputDb, -18.0f);
+    p.set(sb::ParamId::chokeMode, static_cast<float>(sb::ChokeMode::poly4x));
+    return p;
+}
+
+// Left channel of hits (trigger sample offsets, each a multiple of `block`) with per-block parameters.
+std::vector<double> renderHits(const std::vector<int>& hits, int total,
+                               const std::function<sb::Params(int block)>& paramsAt, int block = 64) {
+    sb::Engine eng;
+    eng.prepare(48000.0, block, 4);
+    std::vector<double> out;
+    std::vector<float> l(static_cast<std::size_t>(block)), r(static_cast<std::size_t>(block));
+    for (int pos = 0, b = 0; pos < total; pos += block, ++b) {
+        const auto p = paramsAt(b);
+        eng.process(p, nullptr, nullptr, 0);
+        for (int h : hits)
+            if (h == pos)
+                eng.trigger(sb::Articulation::main, 1.0f, 1.0f);
+        eng.process(p, l.data(), r.data(), block);
+        out.insert(out.end(), l.begin(), l.end());
+    }
+    return out;
+}
+
+double maxStep(const std::vector<double>& a, std::size_t from, std::size_t to) {
+    double m = 0.0;
+    for (std::size_t i = std::max<std::size_t>(1, from); i < std::min(a.size(), to); ++i)
+        m = std::max(m, std::abs(a[i] - a[i - 1]));
+    return m;
+}
+
+} // namespace
+
+TEST_CASE("A voice stolen when all four are busy fades out over ~2 ms instead of cutting", "[engine]") {
+    auto p = linearPatch();
+    p.set(sb::ParamId::layerSolo, static_cast<float>(sb::LayerSolo::body)); // a smooth sine shows any step
+    p.set(sb::ParamId::bodyDecay, 900.0f);
+    const auto fixed = [&](int) { return p; };
+    constexpr int total = 4800;
+    constexpr int steal = 2048; // the 5th hit, ~10 ms after the 4th, steals the first (hits sit on 64-sample blocks)
+
+    const auto all = renderHits({0, 512, 1024, 1536, steal}, total, fixed);
+    const auto others = renderHits({512, 1024, 1536, steal}, total, fixed);
+    const auto first = renderHits({0}, total, fixed);
+    std::vector<double> stolen(all.size());
+    for (std::size_t i = 0; i < all.size(); ++i)
+        stolen[i] = all[i] - others[i]; // the first hit, as the steal leaves it
+
+    sb::Engine eng;
+    eng.prepare(48000.0, 64, 4);
+    const auto at = static_cast<std::size_t>(steal + eng.latencySamples());
+    double level = 0.0;
+    for (std::size_t i = at - 400; i < at; ++i)
+        level = std::max(level, std::abs(first[i]));
+    const double stepAtSteal = maxStep(stolen, at - 8, at + 200);
+    const double natural = maxStep(first, at - 8, at + 200);
+    // Once faded, only the Sub-Mono crossover's and DC blocker's settling (under 2% of the level, decaying) is left.
+    double after = 0.0;
+    for (std::size_t i = at + 600; i < at + 1200; ++i)
+        after = std::max(after, std::abs(stolen[i]));
+    INFO("level " << level << ", max step at the steal " << stepAtSteal << ", unstolen " << natural << ", left after "
+                  << after);
+    REQUIRE(level > 0.02);
+    CHECK(stepAtSteal < 2.0 * natural);
+    CHECK(after < 0.02 * level);
+}
+
+TEST_CASE("Automating the Disperser in and out of pairs is continuous", "[engine]") {
+    auto p = linearPatch();
+    p.set(sb::ParamId::layerSolo, static_cast<float>(sb::LayerSolo::body));
+    p.set(sb::ParamId::bodyHz, 60.0f);
+    p.set(sb::ParamId::bodyDecay, 1200.0f);
+    p.set(sb::ParamId::disperserHz, 600.0f);
+    constexpr int total = 64 * 90;
+    // 0 -> 100% -> 0 -> 100% (re-adding pairs that were dropped) -> 37% (a pair part-way in), block-stepped.
+    const auto automated = renderHits({0}, total, [&](int b) {
+        auto q = p;
+        const float amt = b < 20 ? 0.0f : b < 40 ? 100.0f : b < 55 ? 0.0f : b < 75 ? 100.0f : 37.0f;
+        q.set(sb::ParamId::disperserAmt, amt);
+        return q;
+    });
+    const auto still = renderHits({0}, total, [&](int) { return p; });
+    const double natural = maxStep(still, 64 * 15, total);
+    const double automatedStep = maxStep(automated, 64 * 15, total);
+    INFO("max step with automation " << automatedStep << ", without " << natural);
+    CHECK(automatedStep < 2.5 * natural);
+}
+
+TEST_CASE("One-shot bounce rings down fully with Metal's longer shell and ignores Bypass", "[engine]") {
+    sb::OneShotRequest req;
+    req.params.set(sb::ParamId::shellDecay, 900.0f);
+    req.params.set(sb::ParamId::macroMetal, 100.0f);
+    req.params.set(sb::ParamId::bypass, 1.0f);
+    req.oversampling = 2;
+    const auto out = sb::renderOneShot(req);
+    REQUIRE(out.size() > 2000u);
+    float peak = 0.0f;
+    for (float s : out)
+        peak = std::max(peak, std::abs(s));
+    REQUIRE(peak > 0.1f);
+    // The end was trimmed as silence (12 ms pad + 6 ms fade), not cut off while still ringing.
+    const std::size_t frames = out.size() / 2u;
+    const std::size_t beforeFade = frames - static_cast<std::size_t>(0.006 * 48000.0) - 1u;
+    float tail = 0.0f;
+    for (std::size_t i = beforeFade - 480; i < beforeFade; ++i)
+        tail = std::max(tail, std::max(std::abs(out[i * 2u]), std::abs(out[i * 2u + 1u])));
+    INFO("bounce " << static_cast<double>(frames) / 48000.0 << " s, tail/peak " << tail / peak);
+    CHECK(tail < 1.0e-3f * peak);
+
+    // Cancelling stops the render.
+    CHECK(sb::renderOneShot(req, [] { return true; }).empty());
 }

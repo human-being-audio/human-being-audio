@@ -138,6 +138,10 @@ struct Engine::Impl {
     // MIDI Slicer: the compiled phrase, and what it was last compiled from
     SlicerPlan slicerPlanData{};
     SlicerInputs slicerKey{};
+    std::uint32_t slicerPlanRevision = 1; // 1..2^31-1, bumped whenever slicerPlanData changes
+    void bumpSlicerPlanRevision() noexcept CL_NONBLOCKING {
+        slicerPlanRevision = slicerPlanRevision % 0x7fffffffu + 1u;
+    }
 
     // Transport tracking
     bool wasPlaying = false;

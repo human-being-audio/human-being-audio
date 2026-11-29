@@ -182,12 +182,13 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         return;
     auto session = juce::ValueTree::fromXml(*xml);
     ClickSample sample;
-    if (!ClickStore::decodeState(session, sample))
-        return;
+    // A malformed click child only loses the click: the parameters, curves and pattern still restore.
+    ClickStore::decodeState(session, sample);
     state.replaceState(session);
     clickStore.replace(std::move(sample));
     stateStore.reloadFromState();
     presets.reloadFromState();
+    history = {};
 }
 
 } // namespace dt

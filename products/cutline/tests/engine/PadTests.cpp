@@ -195,7 +195,7 @@ TEST_CASE("Every pad program releases all its notes", "[engine][pads]") {
     }
 }
 
-TEST_CASE("A C3 note does not engage a pad with default parameters", "[engine][pads]") {
+TEST_CASE("A C4 (MIDI 60) note does not engage a pad with default parameters", "[engine][pads]") {
     Engine plain;
     plain.prepare(kSr, kBlock);
     const Run reference = play(plain, 2.0, [](double) { return Params{}; });
@@ -221,7 +221,7 @@ TEST_CASE("A C3 note does not engage a pad with default parameters", "[engine][p
     CHECK(armed.activePadProgram() == static_cast<int>(PadProgram::roll));
 }
 
-TEST_CASE("Pad MIDI: C3 to F3 engage the six programs in order", "[engine][pads]") {
+TEST_CASE("Pad MIDI: C4 to F4 (60 to 65) engage the six programs in order", "[engine][pads]") {
     for (int program = 0; program < kPerfPadCount; ++program) {
         Engine eng;
         eng.prepare(kSr, kBlock);

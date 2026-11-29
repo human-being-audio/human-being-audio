@@ -29,6 +29,14 @@ void PluginModel::begin(ParamId id) {
         p->beginChangeGesture();
 }
 
+void PluginModel::beginNudge(ParamId id) {
+    if (!applyingSnapshot_ && id != ParamId::seqRun && id != ParamId::refBassMode)
+        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
+                                         juce::Time::currentTimeMillis());
+    if (auto* p = params_[static_cast<std::size_t>(id)])
+        p->beginChangeGesture();
+}
+
 void PluginModel::set(ParamId id, float real) {
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->setValueNotifyingHost(p->convertTo0to1(clampParam(spec(id), real)));
@@ -224,7 +232,8 @@ void PluginModel::mutateKick() {
 void PluginModel::browseClickSample() {
     processor_.clickStore.browseLoadWavAsync([this](const juce::File& file) {
         const auto bundle = processor_.stateStore.all();
-        if (processor_.clickStore.loadAudioFile(file, processor_.currentParams(), bundle.pitchCurve, bundle.ampCurve)) {
+        if (processor_.clickStore.loadAudioFile(file, processor_.currentParams(), bundle.pitchCurve, bundle.ampCurve,
+                                                bundle.pattern)) {
             if (get(ParamId::clickWavMix) < 0.05f) {
                 begin(ParamId::clickWavMix);
                 set(ParamId::clickWavMix, 0.65f);
@@ -237,7 +246,7 @@ void PluginModel::browseClickSample() {
 
 void PluginModel::alignClickSample() {
     const auto bundle = processor_.stateStore.all();
-    processor_.clickStore.alignCurrent(processor_.currentParams(), bundle.pitchCurve, bundle.ampCurve);
+    processor_.clickStore.alignCurrent(processor_.currentParams(), bundle.pitchCurve, bundle.ampCurve, bundle.pattern);
     previewValid_ = false;
 }
 
@@ -252,7 +261,7 @@ void PluginModel::matchSubLinkPhase() {
     const auto bundle = processor_.stateStore.all();
     float bestCorr = 0.0f;
     const float bestDeg = Engine::solveSubLinkPhase(processor_.currentParams(), bundle.pitchCurve, bundle.ampCurve,
-                                                    bundle.pattern, visuals_.scScope, &bestCorr);
+                                                    bundle.pattern, visuals_.scScope, visuals_.lastSlot, &bestCorr);
     begin(ParamId::startPhase);
     set(ParamId::startPhase, bestDeg);
     end(ParamId::startPhase);

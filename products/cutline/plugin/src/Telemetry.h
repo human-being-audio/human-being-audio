@@ -24,8 +24,11 @@ class Telemetry {
         if (!scoped.isLocked())
             return;
         snapshot_.position = engine.position();
-        if (slicerMode)
-            snapshot_.slicerPlan = engine.slicerPlan(); // the slicer keeps its plan snapshot
+        // The slicer keeps its plan snapshot, copied only when the engine recompiled it.
+        if (slicerMode && engine.slicerPlanRevision() != planRevision_) {
+            plan_ = engine.slicerPlan();
+            planRevision_ = engine.slicerPlanRevision();
+        }
         snapshot_.heldNotes = engine.activeHeldNotes();
         snapshot_.activeScene = engine.activeScene();
         snapshot_.pendingScene = engine.pendingScene();
@@ -46,17 +49,18 @@ class Telemetry {
         snapshot_.playing = engine.isPlaying();
     }
 
-    // Message thread: copies latest snapshot for rendering and resets latched activity bits.
+    // Message thread: copies latest snapshot for rendering and resets latched activity bits. The slicer plan is
+    // copied only when `out` does not already hold this revision of it.
     void read(ui::Visuals& out) const {
         const juce::SpinLock::ScopedLockType scoped(lock_);
-        out = snapshot_;
+        copyTo(out);
         snapshot_.activityMask = 0;
     }
 
     // Message thread peek without clearing activity bits (used by MIDI exporter).
     void peek(ui::Visuals& out) const {
         const juce::SpinLock::ScopedLockType scoped(lock_);
-        out = snapshot_;
+        copyTo(out);
     }
 
     // Message thread: the notes sent since the last drain, oldest first, up to `max`.
@@ -67,8 +71,18 @@ class Telemetry {
     double lastBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
 
   private:
+    void copyTo(ui::Visuals& out) const {
+        static_cast<ui::VisualsState&>(out) = snapshot_;
+        if (planRevision_ != 0 && out.slicerPlanRevision != planRevision_) {
+            out.slicerPlan = plan_;
+            out.slicerPlanRevision = planRevision_;
+        }
+    }
+
     mutable juce::SpinLock lock_;
-    mutable ui::Visuals snapshot_{};
+    mutable ui::VisualsState snapshot_{};
+    SlicerPlan plan_{};
+    std::uint32_t planRevision_ = 0;
     SentNoteRing sent_;
     std::atomic<double> lastBpm_{172.0};
 };
