@@ -133,8 +133,7 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     std::atomic<std::uint32_t> heldChord_{0};          // pitch-class mask | lowest note << 16 | count << 24
     std::uint64_t instanceId_ = 0;
     int lastLinkGroup_ = 0;
-    int lastScene_ = 0;
-    std::uint64_t publishedRevision_ = 0;
+    std::atomic<int> lastScene_{0}; // written on the message thread by prepare/restore, read by processBlock
     std::uint64_t followerSongGeneration_ = 0;
     std::atomic<double> lastBpm_{122.0};
     double sampleRate_ = 48000.0;

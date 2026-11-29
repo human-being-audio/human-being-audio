@@ -207,6 +207,35 @@ TEST_CASE("A follower outputs one part on channel 1, in step with its leader", "
     CHECK(bassLeader == bassFollower);
 }
 
+TEST_CASE("A follower whose song arrives late picks up the leader's section", "[engine]") {
+    Document doc;
+    doc.addSection(); // A B C
+    Rig leader, follower;
+    leader.song = doc.song();
+    leader.publish(); // the follower keeps the two-section default: C doesn't exist for it yet
+    follower.params.outputRole = static_cast<int>(Role::bass);
+    const auto lockstep = [&] {
+        leader.block();
+        follower.engine.follow(leader.engine.performance());
+        follower.block();
+    };
+    for (int i = 0; i < 200; ++i)
+        lockstep();
+    leader.engine.command({CommandKind::launchDirect, 2});
+    for (int i = 0; i < 4000 && leader.engine.telemetry().performance.item != ItemRef::section(2); ++i)
+        lockstep();
+    REQUIRE(leader.engine.telemetry().performance.item == ItemRef::section(2));
+    lockstep();
+    CHECK(follower.engine.telemetry().performance.item != ItemRef::section(2));
+
+    follower.song = doc.song(); // the leader's song reaches the follower
+    follower.publish();
+    for (int i = 0; i < 4; ++i)
+        lockstep();
+    CHECK(leader.engine.telemetry().performance.item == ItemRef::section(2));
+    CHECK(follower.engine.telemetry().performance.item == ItemRef::section(2));
+}
+
 TEST_CASE("A direct launch skips the bridge", "[engine]") {
     Rig rig;
     rig.runBeats(2.0);

@@ -854,6 +854,10 @@ void Engine::process(const EngineParams& params, const Transport& host, MidiOutB
     if (newSong) {
         m.lastStepBeat = -1.0;
         m.reidentify(was);
+        // A follower whose song lagged its leader's fell back to section 0 below; copy the leader's position afresh
+        // now that the item it names may exist.
+        if (params.outputRole >= 0)
+            m.lastFollowed = 0;
     }
     m.numSamples = std::max(0, numSamples);
     VoiceRenderer* wanted = params.studioVoices ? voices_ : nullptr;
