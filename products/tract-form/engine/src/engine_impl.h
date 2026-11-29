@@ -21,6 +21,7 @@
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/oversampling.h>
+#include <hba/dsp/pitch.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/unison.h>
 
@@ -226,8 +227,6 @@ enum Sm : std::size_t {
     smCount
 };
 
-inline double noteToHz(double note) noexcept TF_NONBLOCKING { return 440.0 * std::exp2((note - 69.0) / 12.0); }
-
 } // namespace detail
 
 struct Engine::Impl {
@@ -398,9 +397,20 @@ struct Engine::Impl {
     double moved(LaneTarget target, double value, double lo, double hi) const noexcept TF_NONBLOCKING;
     double movedCycles(LaneTarget target) const noexcept TF_NONBLOCKING;
     void smoothParameters(const Params& p, double c, bool snap) noexcept TF_NONBLOCKING;
-    void updateSculptTargets(const Params& p, double f0, double widthVal, double c, bool snap) noexcept TF_NONBLOCKING;
-    void updateEffectiveState(double couplingMod, double reachHarmonic, double morphMod, double shiftMod,
-                              double driveMod, double widthVal) noexcept TF_NONBLOCKING;
+    // The macros as moved by the lanes and by expression (aftertouch, mod wheel, MIDI timbre and
+    // velocity): what the DSP plays and the interface shows. From the smoothed parameters while the
+    // DSP runs and the raw ones while it sleeps, so both read one definition.
+    struct MovementBase {
+        double coupling, beat, reach, morph, shift, drive, sculpt, width;
+        double aftertouch, modWheel, timbreOffset, velSens;
+    };
+    struct Moved {
+        double coupling, beat, reach, morph, shift, drive, sculpt, width;
+    };
+    Moved movedMacros(const MovementBase& b) const noexcept TF_NONBLOCKING;
+    void publishEffective(const Moved& m) noexcept TF_NONBLOCKING;
+    void updateSculptTargets(const Params& p, double f0, double first, double widthVal, double c,
+                             bool snap) noexcept TF_NONBLOCKING;
     void controlTick(const Params& p) noexcept TF_NONBLOCKING;
     double anchorBpmOrCurrent() const noexcept TF_NONBLOCKING { return qps * 60.0 * fs; }
 

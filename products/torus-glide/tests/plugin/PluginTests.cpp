@@ -321,3 +321,75 @@ TEST_CASE("The dragged MIDI file moves its chords the way the engine does", "[pl
         CHECK(voiceOneBends(r).size() <= 2);
     }
 }
+
+TEST_CASE("Undo holds the sound, not the pad performance", "[plugin][model][undo]") {
+    tg::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    tg::PluginModel model(proc);
+
+    SECTION("a pad drag records nothing, and undo leaves the pad where it is") {
+        model.begin(tg::ParamId::gravity);
+        model.set(tg::ParamId::gravity, 70.0f);
+        model.end(tg::ParamId::gravity);
+        REQUIRE(model.canUndo());
+        model.undo();
+        REQUIRE_FALSE(model.canUndo());
+        REQUIRE(model.canRedo());
+
+        model.begin(tg::ParamId::padX);
+        model.begin(tg::ParamId::padY);
+        model.begin(tg::ParamId::padTouch);
+        model.set(tg::ParamId::padTouch, 1.0f);
+        model.set(tg::ParamId::padX, 80.0f);
+        model.set(tg::ParamId::padY, 20.0f);
+        model.set(tg::ParamId::padTouch, 0.0f);
+        model.end(tg::ParamId::padTouch);
+        model.end(tg::ParamId::padX);
+        model.end(tg::ParamId::padY);
+        CHECK_FALSE(model.canUndo());
+        CHECK(model.canRedo()); // a performance gesture does not throw away the redo history
+
+        model.redo();
+        CHECK(model.get(tg::ParamId::gravity) == Approx(70.0f).margin(0.5f));
+        CHECK(model.get(tg::ParamId::padX) == Approx(80.0f).margin(0.5f));
+        CHECK(model.get(tg::ParamId::padY) == Approx(20.0f).margin(0.5f));
+    }
+
+    SECTION("one scene jump is one undo step") {
+        proc.state.getParameter("morphAuto")->setValueNotifyingHost(1.0f); // as a host would, unrecorded
+        const float morphBefore = model.get(tg::ParamId::morph);
+        model.jumpToScene(2);
+        REQUIRE(model.get(tg::ParamId::morphAuto) < 0.5f);
+        REQUIRE(model.get(tg::ParamId::morph) != Approx(morphBefore).margin(0.5f));
+
+        model.undo(); // Auto-Morph off and the new Morph come back together
+        CHECK(model.get(tg::ParamId::morphAuto) >= 0.5f);
+        CHECK(model.get(tg::ParamId::morph) == Approx(morphBefore).margin(0.5f));
+        CHECK_FALSE(model.canUndo());
+    }
+
+    SECTION("a burst of nudges on one control is one undo step") {
+        const float before = model.get(tg::ParamId::drive);
+        for (int i = 1; i <= 4; ++i) {
+            model.beginNudge(tg::ParamId::drive);
+            model.set(tg::ParamId::drive, before + 2.0f * static_cast<float>(i));
+            model.end(tg::ParamId::drive);
+        }
+        model.undo();
+        CHECK(model.get(tg::ParamId::drive) == Approx(before).margin(0.5f));
+        CHECK_FALSE(model.canUndo());
+    }
+
+    SECTION("restoring a session clears undo and A/B") {
+        model.begin(tg::ParamId::gravity);
+        model.set(tg::ParamId::gravity, 70.0f);
+        model.end(tg::ParamId::gravity);
+        model.toggleAB();
+        REQUIRE(model.isSlotB());
+        juce::MemoryBlock saved;
+        proc.getStateInformation(saved);
+        proc.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK_FALSE(model.canUndo());
+        CHECK_FALSE(model.isSlotB());
+    }
+}

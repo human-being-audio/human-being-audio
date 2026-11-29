@@ -84,6 +84,35 @@ struct TelemetrySnapshot {
     std::array<int, kVoiceCount> heldNotes{};
 };
 
+// Held keys in the order they were pressed, for last-note priority: releasing the sounding key returns
+// to the key pressed before it, not to the highest key still down.
+class HeldNotes {
+  public:
+    void press(int note) noexcept HBA_NONBLOCKING {
+        release(note);
+        notes_[static_cast<std::size_t>(count_++)] = static_cast<std::uint8_t>(note);
+    }
+    void release(int note) noexcept HBA_NONBLOCKING {
+        for (int i = 0; i < count_; ++i) {
+            if (notes_[static_cast<std::size_t>(i)] != note)
+                continue;
+            for (int j = i + 1; j < count_; ++j)
+                notes_[static_cast<std::size_t>(j - 1)] = notes_[static_cast<std::size_t>(j)];
+            --count_;
+            return;
+        }
+    }
+    void clear() noexcept HBA_NONBLOCKING { count_ = 0; }
+    // The most recently pressed key still held, or -1.
+    int latest() const noexcept HBA_NONBLOCKING {
+        return count_ > 0 ? static_cast<int>(notes_[static_cast<std::size_t>(count_ - 1)]) : -1;
+    }
+
+  private:
+    std::array<std::uint8_t, 128> notes_{};
+    int count_ = 0;
+};
+
 class Engine {
   public:
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
@@ -148,9 +177,11 @@ class Engine {
         double foldAmt = 0.2;
         double pw = 0.5;
         bool captureTelemetry = false;
+        double bellLog2 = 8.32; // log2(curBellCenter), refreshed with it at control rate
+        std::array<double, kVoiceCount> chordRatio{1.0, 1.0, 1.0, 1.0, 1.0}; // 2^(interval / 12) per Spiral voice
     };
     void renderSpiralSample(const ModeRenderArgs& a, double& sumBodyL, double& sumBodyR, double& sumSub,
-                            double& lastEffectiveBellHz) noexcept HBA_NONBLOCKING;
+                            double& lastEffectiveBellLog2) noexcept HBA_NONBLOCKING;
     void renderCopedentSample(const ModeRenderArgs& a, double& sumBodyL, double& sumBodyR,
                               double& sumSub) noexcept HBA_NONBLOCKING;
     void renderMobiusSample(const ModeRenderArgs& a, double& sumBodyL, double& sumBodyR,
@@ -168,6 +199,7 @@ class Engine {
 
     // Note / envelope / expression state
     std::array<bool, 128> keysDown_{};
+    HeldNotes heldNotes_;
     bool sustainDown_ = false;
     bool gateOpen_ = false;
     int currentNote_ = 41; // F2 default
@@ -195,6 +227,7 @@ class Engine {
     hba::dsp::Smoother driveSmooth_;
     hba::dsp::Smoother spaceSmooth_;
     hba::dsp::Smoother subAnchorSmooth_;
+    hba::dsp::Smoother subWarmthSmooth_;
     hba::dsp::Smoother bellCenterSmooth_;
     hba::dsp::Smoother outputGainSmooth_;
     hba::dsp::Smoother padActiveSmooth_;

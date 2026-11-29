@@ -12,7 +12,8 @@
 
 namespace tg {
 
-std::vector<float> renderOfflineLoop(const RenderRequest& request) {
+std::vector<float> renderOfflineLoop(const RenderRequest& request, const RenderCancelFn& cancelled) {
+    const auto stop = [&cancelled] { return cancelled && cancelled(); };
     const double sr = request.sampleRate > 8000.0 ? request.sampleRate : 48000.0;
     const double bpm = std::clamp(request.bpm, 30.0, 300.0);
     const int loopIdx =
@@ -39,6 +40,8 @@ std::vector<float> renderOfflineLoop(const RenderRequest& request) {
     const int totalWarmup = warmupSamples + latency;
     int done = 0;
     while (done < totalWarmup) {
+        if (stop())
+            return {};
         const int n = std::min(kBlock, totalWarmup - done);
         const double ppq = -4.0 + (static_cast<double>(done) / sr) / secondsPerBeat;
         Transport t{bpm, ppq, true};
@@ -50,6 +53,8 @@ std::vector<float> renderOfflineLoop(const RenderRequest& request) {
     std::vector<float> interleaved(static_cast<std::size_t>(loopSamples) * 2u, 0.0f);
     done = 0;
     while (done < loopSamples) {
+        if (stop())
+            return {};
         const int n = std::min(kBlock, loopSamples - done);
         const double ppq = (static_cast<double>(done + latency) / sr) / secondsPerBeat;
         Transport t{bpm, ppq, true};

@@ -10,6 +10,23 @@
 
 namespace tg {
 
+namespace {
+// Undo history and A/B hold the sound, not the performance: the pad position and touch, the drone
+// latch and the CPU Quality setting are never recorded, restored or compared.
+bool inHistory(ParamId id) {
+    switch (id) {
+    case ParamId::quality:
+    case ParamId::padX:
+    case ParamId::padY:
+    case ParamId::padTouch:
+    case ParamId::padHold:
+        return false;
+    default:
+        return true;
+    }
+}
+} // namespace
+
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
     for (std::size_t i = 0; i < kParamCount; ++i)
         params_[i] = processor_.state.getParameter(std::string(paramSpecs()[i].key));
@@ -23,8 +40,16 @@ float PluginModel::get(ParamId id) const {
 }
 
 void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_)
+    if (inHistory(id))
         recordUndoBoundary();
+    if (auto* p = params_[static_cast<std::size_t>(id)])
+        p->beginChangeGesture();
+}
+
+void PluginModel::beginNudge(ParamId id) {
+    if (!applyingSnapshot_ && inHistory(id))
+        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
+                                         juce::Time::currentTimeMillis());
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
 }
@@ -97,16 +122,20 @@ void PluginModel::jumpToScene(int sceneIndex) {
     const int modeIdx = std::clamp(static_cast<int>(std::lround(get(ParamId::mode))), 0, 2);
     const int segTotal = (modeIdx == 2) ? kSceneCount : (kSceneCount - 1);
     const float targetPct = (static_cast<float>(s) / static_cast<float>(segTotal)) * 100.0f;
-    recordUndoBoundary();
+    recordUndoBoundary(); // the whole jump is one undo step
     processor_.clearKeySwitch();
-    if (get(ParamId::morphAuto) >= 0.5f) {
-        begin(ParamId::morphAuto);
-        set(ParamId::morphAuto, 0.0f);
-        end(ParamId::morphAuto);
-    }
-    begin(ParamId::morph);
-    set(ParamId::morph, targetPct);
-    end(ParamId::morph);
+    if (get(ParamId::morphAuto) >= 0.5f)
+        setInOneGesture(ParamId::morphAuto, 0.0f);
+    setInOneGesture(ParamId::morph, targetPct);
+}
+
+void PluginModel::setInOneGesture(ParamId id, float real) {
+    auto* p = params_[static_cast<std::size_t>(id)];
+    if (p == nullptr)
+        return;
+    p->beginChangeGesture();
+    set(id, real);
+    p->endChangeGesture();
 }
 
 void PluginModel::loadPreset(int index) {
@@ -161,8 +190,7 @@ void PluginModel::dragExportedMidi() {
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
     for (std::size_t i = 0; i < kParamCount; ++i) {
-        const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::padTouch || id == ParamId::padHold)
+        if (!inHistory(static_cast<ParamId>(i)))
             continue;
         s.params[i] = params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : paramSpecs()[i].def;
     }
@@ -175,8 +203,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
     for (std::size_t i = 0; i < kParamCount; ++i) {
-        const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::padTouch || id == ParamId::padHold || params_[i] == nullptr)
+        if (!inHistory(static_cast<ParamId>(i)) || params_[i] == nullptr)
             continue;
         params_[i]->setValueNotifyingHost(params_[i]->convertTo0to1(snapshot.params[i]));
     }

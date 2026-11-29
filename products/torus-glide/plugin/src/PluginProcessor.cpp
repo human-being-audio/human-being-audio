@@ -17,7 +17,8 @@ const juce::String kVoicingPackId{"voicingPack"};
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "TorusGlide", makeParameterLayout()), curves(state), matrix(state),
+      state(*this, nullptr, "TorusGlide", makeParameterLayout()),
+      curves(state, defaultLaneCurves(), juce::Identifier("TorusGlideCurves"), true), matrix(state),
       presets(state, curves, matrix), values_(state) {
     for (const auto& s : paramSpecs())
         state.addParameterListener(std::string(s.key), this);
@@ -233,6 +234,8 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     curves.reloadFromState();
     matrix.reloadFromState();
     presets.reloadFromState();
+    resampler.invalidate();
+    history = {}; // undo and A/B belong to the session that was replaced
     restoringState_.store(false, std::memory_order_relaxed);
 }
 

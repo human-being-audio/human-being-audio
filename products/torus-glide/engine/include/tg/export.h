@@ -5,6 +5,7 @@
 #include "tg/params.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -20,9 +21,13 @@ struct RenderRequest {
     int oversampling = 8; // Studio/Ultra oversampled offline bounce
 };
 
+// Polled by renderOfflineLoop once per block; returning true abandons the render.
+using RenderCancelFn = std::function<bool()>;
+
 // Renders an exact bar-locked seamless stereo loop (interleaved L/R floats) matching `params.loopBars`.
 // Pre-warms the engine by 1 full bar so Shepard partials, filters, and smoothers are steady-state at sample 0!
-std::vector<float> renderOfflineLoop(const RenderRequest& request);
+// Returns an empty buffer when `cancelled` stopped it.
+std::vector<float> renderOfflineLoop(const RenderRequest& request, const RenderCancelFn& cancelled = {});
 
 // Writes an IEEE-float 32-bit stereo WAV file cleanly (zero external dependencies).
 bool writeWavFloat(const std::string& path, const std::vector<float>& interleavedStereo, int sampleRate);

@@ -12,7 +12,10 @@ constexpr double kBars = 4.0;
 
 juce::File Resampler::directory() { return hba::host::studioUserDirectory("Tract Form", "Resamples"); }
 
-Resampler::Resampler() : worker_("Tract Form resample", [](const RenderRequest& req) { return renderOffline(req); }) {}
+Resampler::Resampler()
+    : worker_("Tract Form resample", [](const RenderRequest& req, const hba::host::RenderCancel& cancel) {
+          return renderOffline(req, nullptr, [&cancel] { return cancel.requested(); });
+      }) {}
 
 void Resampler::start(const RenderRequest& request, const juce::String& presetName) {
     const auto name = juce::File::createLegalFileName(presetName.isEmpty() ? juce::String("Tract Form") : presetName) +

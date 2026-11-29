@@ -7,6 +7,8 @@ catch_discover_tests(tg_core_tests DISCOVERY_MODE PRE_TEST)
 add_executable(tg_engine_tests
     engine/EngineTests.cpp)
 hba_build_for_host_only(tg_engine_tests)
+# The engine's private closed-form helpers (spiral_math.h) are checked against their original forms.
+target_include_directories(tg_engine_tests PRIVATE ${PROJECT_SOURCE_DIR}/engine/src)
 target_link_libraries(tg_engine_tests PRIVATE tg_engine Catch2::Catch2WithMain tg_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(tg_engine_tests "[engine]")

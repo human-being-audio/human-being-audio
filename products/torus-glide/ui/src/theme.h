@@ -46,28 +46,6 @@ inline constexpr std::array<unsigned, kPadProgramCount> padAccents{
 inline unsigned padAccent(int program) {
     return padAccents[static_cast<std::size_t>(std::clamp(program, 0, kPadProgramCount - 1))];
 }
-
-inline unsigned lerpArgb(unsigned a, unsigned b, float t) {
-    const float u = std::clamp(t, 0.0f, 1.0f);
-    const auto mix = [u](unsigned ca, unsigned cb) {
-        return static_cast<unsigned>(
-            std::lround(static_cast<float>(ca) + (static_cast<float>(cb) - static_cast<float>(ca)) * u));
-    };
-    const unsigned al = mix((a >> 24) & 0xffu, (b >> 24) & 0xffu);
-    const unsigned r = mix((a >> 16) & 0xffu, (b >> 16) & 0xffu);
-    const unsigned g = mix((a >> 8) & 0xffu, (b >> 8) & 0xffu);
-    const unsigned bl = mix(a & 0xffu, b & 0xffu);
-    return (al << 24) | (r << 16) | (g << 8) | bl;
-}
-
-inline unsigned scaleRgb(unsigned argb, float gain) {
-    const float g = std::max(0.0f, gain);
-    const unsigned al = (argb >> 24) & 0xffu;
-    const auto sc = [g](unsigned ch) {
-        return static_cast<unsigned>(std::clamp(std::lround(static_cast<float>(ch) * g), 0l, 255l));
-    };
-    return (al << 24) | (sc((argb >> 16) & 0xffu) << 16) | (sc((argb >> 8) & 0xffu) << 8) | sc(argb & 0xffu);
-}
 } // namespace colour
 
 namespace metric {

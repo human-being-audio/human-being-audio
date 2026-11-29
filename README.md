@@ -42,7 +42,7 @@ Release targets produce a VST3 bundle and standalone application on all three pl
 
 When switching JUCE versions, start the affected product preset in a fresh build directory. For example, move an existing `build/dev` to an unused sibling name before running `cmake --preset dev`. JUCE’s juceaide and VST3 manifest helper each keep a nested CMake cache tied to the SDK source path. The shared CPM source cache can be reused.
 
-CTest covers the product engines and host integrations. Tract Form also runs its Apple libmalloc instrumentation on macOS. Its [fixed-lane audio fixtures](products/tract-form/tests/engine/fixtures) preserve the pre-migration samples and original hashes. See each product's tests for host state, presets and DSP behavior.
+CTest covers the product engines and host integrations. Tract Form also runs its Apple libmalloc instrumentation on macOS. See each product's tests for host state, presets and DSP behavior.
 
 ## C++ editor and quality checks
 

@@ -5,6 +5,7 @@
 #include "tf/vowels.h"
 
 #include <hba/dsp/adaa.h>
+#include <hba/ui/controls.h>
 
 #include <algorithm>
 #include <cmath>
@@ -13,8 +14,8 @@
 namespace tf::ui {
 
 namespace {
-constexpr float kPi = 3.14159265f;
-constexpr float kTwoPi = 2.0f * kPi;
+using hba::ui::kUiPi;
+constexpr float kTwoPi = 2.0f * kUiPi;
 constexpr float lerpF(float a, float b, float t) { return a + (b - a) * t; }
 } // namespace
 
@@ -38,7 +39,7 @@ GraphCurve<kShapePoints> subPeriod(float subWarmth) {
 GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseDegrees, float pmIndex, float shape) {
     constexpr float kWarp = 0.85f;
     GraphCurve<kSparkPoints> values{};
-    const float phase = phaseDegrees * kPi / 180.0f;
+    const float phase = phaseDegrees * kUiPi / 180.0f;
     const float shp = std::clamp(shape, 0.0f, 1.0f);
     const float width = 0.5f - 0.45f * shp;
     const float pdK = std::exp2(4.0f * shp);
