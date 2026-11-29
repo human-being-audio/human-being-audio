@@ -6,6 +6,7 @@
 #include <visage/graphics.h>
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 #include <string>
 
@@ -30,6 +31,27 @@ inline constexpr unsigned textFaint = 0xff566170;
 constexpr unsigned withAlpha(unsigned argb, float alpha) {
     const float a = std::clamp(alpha, 0.0f, 1.0f);
     return (argb & 0x00ffffffu) | (static_cast<unsigned>(a * 255.0f + 0.5f) << 24);
+}
+
+// Per-channel (alpha included) blend from `a` at t = 0 to `b` at t = 1; t is clamped, NaN reads as 0.
+inline unsigned lerpArgb(unsigned a, unsigned b, float t) {
+    const float u = std::isfinite(t) ? std::clamp(t, 0.0f, 1.0f) : 0.0f;
+    const auto mix = [a, b, u](unsigned shift) {
+        const auto ca = static_cast<float>((a >> shift) & 0xffu);
+        const auto cb = static_cast<float>((b >> shift) & 0xffu);
+        return static_cast<unsigned>(std::lround(ca + (cb - ca) * u)) << shift;
+    };
+    return mix(24) | mix(16) | mix(8) | mix(0);
+}
+
+// Scales the RGB channels by `gain` (clamped to 0..255 per channel), keeping alpha.
+inline unsigned scaleRgb(unsigned argb, float gain) {
+    const float g = std::isfinite(gain) ? std::max(0.0f, gain) : 0.0f;
+    const auto scale = [argb, g](unsigned shift) {
+        const auto c = static_cast<float>((argb >> shift) & 0xffu);
+        return static_cast<unsigned>(std::lround(std::min(255.0f, c * g))) << shift;
+    };
+    return (argb & 0xff000000u) | scale(16) | scale(8) | scale(0);
 }
 } // namespace colour
 

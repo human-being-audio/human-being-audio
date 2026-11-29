@@ -15,8 +15,7 @@ namespace hba::dsp {
 
 inline constexpr double kPi = 3.14159265358979323846;
 inline constexpr double kTwoPi = 2.0 * kPi;
-
-inline double gainToDb(double gain) noexcept HBA_NONBLOCKING { return 20.0 * std::log10(std::max(gain, 1e-30)); }
+inline constexpr double kLn2 = 0.69314718055994530942;
 
 // Fractional part in [0, 1), including for negative inputs.
 inline double frac(double x) noexcept HBA_NONBLOCKING { return x - std::floor(x); }

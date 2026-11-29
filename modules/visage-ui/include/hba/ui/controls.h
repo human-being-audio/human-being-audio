@@ -8,6 +8,7 @@
 #include <visage/ui.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -59,6 +60,57 @@ inline constexpr float kTotalDesignHeight = 2.0f * kPitch + kReductionHeight;
 
 inline float position(float db) { return std::clamp((db - kFloorDb) / -kFloorDb, 0.0f, 1.0f); }
 } // namespace meter
+
+inline constexpr float kMeterSilenceDb = -100.0f;
+
+// Linear peak to dB for meters: anything at or below 1e-5 (and non-finite input) reads -100 dB.
+inline float linearToDb(float linear) noexcept {
+    return std::isfinite(linear) && linear > 1.0e-5f ? 20.0f * std::log10(linear) : kMeterSilenceDb;
+}
+
+// Frame-rate-independent top-bar meter ballistics for drawStereoOutputMeter. Peaks rise instantly
+// and fall at fallDbPerSecond; gain reduction (a positive dB magnitude) rises instantly and releases
+// exponentially with time constant releaseSeconds. The defaults match the old per-tick constants
+// at 60 Hz (about 1.25 dB and x0.85 per tick). Call update() once per UI tick.
+class PeakHoldMeter {
+  public:
+    float fallDbPerSecond = 75.0f;
+    float releaseSeconds = 0.1f;
+
+    // Measures the time since the previous call itself (the first call assumes one 60 Hz tick).
+    void update(float linearPeakLeft, float linearPeakRight, float reductionDb) noexcept {
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = primed_ ? std::chrono::duration<float>(now - last_).count() : kNominalTickSeconds;
+        last_ = now;
+        primed_ = true;
+        update(linearPeakLeft, linearPeakRight, reductionDb, dt);
+    }
+
+    // Advances by an explicit step (clamped to 0..0.25 s), for tests and offline rendering.
+    void update(float linearPeakLeft, float linearPeakRight, float reductionDb, float dtSeconds) noexcept {
+        const float dt = std::isfinite(dtSeconds) ? std::clamp(dtSeconds, 0.0f, kMaxStepSeconds) : 0.0f;
+        const float fall = std::max(0.0f, fallDbPerSecond) * dt;
+        peakDbLeft_ = std::max(linearToDb(linearPeakLeft), std::max(kMeterSilenceDb, peakDbLeft_ - fall));
+        peakDbRight_ = std::max(linearToDb(linearPeakRight), std::max(kMeterSilenceDb, peakDbRight_ - fall));
+        const float release = releaseSeconds > 0.0f ? std::exp(-dt / releaseSeconds) : 0.0f;
+        const float next = std::isfinite(reductionDb) ? std::max(0.0f, reductionDb) : 0.0f;
+        reductionDb_ = std::max(next, reductionDb_ * release);
+    }
+
+    float peakDbLeft() const noexcept { return peakDbLeft_; }
+    float peakDbRight() const noexcept { return peakDbRight_; }
+    float reductionDb() const noexcept { return reductionDb_; }
+
+  private:
+    static constexpr float kNominalTickSeconds = 1.0f / 60.0f;
+    static constexpr float kMaxStepSeconds = 0.25f;
+
+    float peakDbLeft_ = kMeterSilenceDb;
+    float peakDbRight_ = kMeterSilenceDb;
+    float reductionDb_ = 0.0f;
+    std::chrono::steady_clock::time_point last_{};
+    bool primed_ = false;
+};
 
 inline void drawStereoOutputMeter(visage::Canvas& canvas, float scale, float pad, float panelWidth, float peakDbLeft,
                                   float peakDbRight, float gainReductionDb, float ceilingDb, unsigned alertArgb) {
@@ -263,11 +315,22 @@ class ParamFrameBase : public visage::Frame, public Live, public ParameterContro
         redraw();
     }
 
+    // A discrete step (mouse-wheel notch, arrow key). Models that implement beginNudge(id) get it
+    // instead of begin(id) so they can coalesce a burst on one control into a single undo step
+    // (History::pushCoalesced with hba::studio::parameterTag(id)) while drags and clicks, which
+    // still call begin(id), stay one step each. Without the hook a nudge is a plain begin/set/end.
     void nudge(float normalisedDelta) {
-        if (spec_.kind == ParamKindT::continuous)
-            commit(fromNormalised(spec_, std::clamp(normalised() + normalisedDelta, 0.0f, 1.0f)));
-        else
-            commit(value() + (normalisedDelta > 0.0f ? 1.0f : -1.0f));
+        const float target = spec_.kind == ParamKindT::continuous
+                                 ? fromNormalised(spec_, std::clamp(normalised() + normalisedDelta, 0.0f, 1.0f))
+                                 : value() + (normalisedDelta > 0.0f ? 1.0f : -1.0f);
+        if constexpr (requires { context_.model.beginNudge(id_); }) {
+            context_.model.beginNudge(id_);
+            context_.model.set(id_, detail::clampParamValue(spec_, target));
+            context_.model.end(id_);
+            redraw();
+        } else {
+            commit(target);
+        }
     }
 
     void showMenu() {
@@ -646,6 +709,52 @@ template <typename Button, typename State> void syncWavExport(Button& button, St
         break;
     }
 }
+
+// Look of a PillButton; the defaults are Datum's and Prism Vein's (Lineage used 0.85 / 0.95 / 0.48).
+struct PillStyle {
+    float activeFill = 0.86f;   // accent alpha when active
+    float pressedFill = 0.92f;  // accent alpha when active and pressed
+    float hoverFill = 0.16f;    // accent alpha when hovered and inactive
+    float activeBorder = 0.96f; // border accent alpha when active
+    float hoverBorder = 0.50f;  // border accent alpha when hovered
+    unsigned activeInk = 0xff090c12u;
+};
+
+// Accent pill button: a filled accent pill when active, an accent-tinted outline on hover, accent
+// text otherwise. setFontSize() changes the label's design size (default type::label).
+template <typename ContextT, PillStyle Style = PillStyle{}> class PillButton : public ActionButtonBase<ContextT> {
+  public:
+    using Base = ActionButtonBase<ContextT>;
+    using Base::Base;
+
+    void setFontSize(float designSize) {
+        fontSize_ = designSize;
+        this->redraw();
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        const float px = this->context_.scale;
+        const bool active = this->active_;
+        const bool hovered = this->hovered_;
+        const unsigned accent = this->accent_;
+        const unsigned fill =
+            active ? colour::withAlpha(accent, this->pressed_ ? Style.pressedFill : Style.activeFill)
+                   : (this->pressed_ ? colour::track
+                                     : (hovered ? colour::withAlpha(accent, Style.hoverFill) : colour::raised));
+        const unsigned ink = active ? Style.activeInk : (hovered ? colour::text : accent);
+        drawPanel(canvas, px, 0.0f, 0.0f, this->width(), this->height(), fill, metric::radiusSmall);
+        if (active || hovered) {
+            canvas.setColor(colour::withAlpha(accent, active ? Style.activeBorder : Style.hoverBorder));
+            canvas.roundedRectangleBorder(0.0f, 0.0f, this->width(), this->height(), metric::radiusSmall * px,
+                                          1.0f * px);
+        }
+        drawLabel(canvas, px, this->label_, 4.0f * px, 0.0f, this->width() - 8.0f * px, this->height(), ink,
+                  visage::Font::kCenter, fontSize_, active ? Weight::semibold : Weight::medium);
+    }
+
+  private:
+    float fontSize_ = type::label;
+};
 
 template <typename ContextT> class StudioButton : public ActionButtonBase<ContextT> {
   public:

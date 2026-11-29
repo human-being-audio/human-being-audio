@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Unison stacks: detune offset tables, equal-power voice gains and deterministic
+// Unison stacks: detune offset tables, equal-power voice gains and fixed
 // start phases. The oscillator itself stays with the product; this is the
 // bookkeeping every stacked voice shares.
 #pragma once
 
 #include <hba/dsp/nonblocking.h>
-#include <hba/dsp/random.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdint>
+#include <cstddef>
 
 namespace hba::dsp {
 
@@ -44,15 +43,6 @@ inline UnisonGains unisonGains(int count, double sideLevel) noexcept HBA_NONBLOC
         return {1.0, 0.0};
     const double norm = 1.0 / std::sqrt(1.0 + side * side * static_cast<double>(n - 1));
     return {norm, side * norm};
-}
-
-// Start phases in cycles: the centre voice at 0, the sides spread by a PRNG
-// seeded with `seed`, so the same seed always gives the same stack.
-inline void unisonStartPhases(std::uint32_t seed, std::array<double, kMaxUnison>& phases) noexcept HBA_NONBLOCKING {
-    XorShift32 rng(seed * 2654435761u + 0x6A09E667u);
-    phases[0] = 0.0;
-    for (std::size_t i = 1; i < phases.size(); ++i)
-        phases[i] = rng.nextUnit();
 }
 
 // Fixed start phases in cycles: the centre at 0 and side voice j at

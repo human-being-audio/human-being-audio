@@ -5,8 +5,10 @@
 #include <StudioAbout.h>
 #include <hba/host/accessible_controls.h>
 #include <hba/host/visage_surface.h>
+#include <hba/ui/preset_menu.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 
@@ -150,23 +152,19 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
 
   protected:
     void openPresetMenu(visage::Frame& anchor) {
+        // Item ids: preset index + 1 (JUCE reserves 0 for "dismissed"), then count + 1 / count + 2.
         juce::PopupMenu menu;
         const auto presets = model_.presets();
-        int index = 0;
         const int count = static_cast<int>(presets.size());
-        while (index < count) {
-            const auto category = presets[static_cast<std::size_t>(index)].category;
+        hba::ui::forEachPresetGroup(presets, [&](const auto& category, std::size_t first, std::size_t last) {
             juce::PopupMenu group;
-            do {
-                const auto& preset = presets[static_cast<std::size_t>(index)];
-                group.addItem(++index, juce::String::fromUTF8(preset.name.c_str()));
-            } while (index < count && presets[static_cast<std::size_t>(index)].category == category);
+            for (std::size_t i = first; i < last; ++i)
+                group.addItem(static_cast<int>(i) + 1, juce::String::fromUTF8(presets[i].name.c_str()));
             menu.addSubMenu(juce::String::fromUTF8(category.c_str()), group);
-        }
+        });
         menu.addSeparator();
-        menu.addItem(count + 1, "Save User Preset...");
-        menu.addItem(count + 2,
-                     model_.isSlotB() ? "Copy B to A (Shift+Enter on A/B)" : "Copy A to B (Shift+Enter on A/B)");
+        menu.addItem(count + 1, hba::ui::kSaveUserPresetLabel);
+        menu.addItem(count + 2, hba::ui::copyABMenuLabel(model_.isSlotB()));
         const auto area = controlBounds(anchor, view_.rootFrame(), getWidth());
         menu.showMenuAsync(
             juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)),

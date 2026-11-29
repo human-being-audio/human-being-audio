@@ -11,3 +11,12 @@ TEST_CASE("Studio gain is an unclamped amplitude multiplier", "[dsp][gain]")
     CHECK_THAT(dbToGain(20.0), Catch::Matchers::WithinAbs(10.0, 1.e-14));
     CHECK_THAT(dbToGain(-120.0), Catch::Matchers::WithinAbs(1.e-6, 1.e-20));
 }
+
+TEST_CASE("gainToDb inverts dbToGain and floors silence", "[dsp][gain]") {
+    using hba::dsp::dbToGain;
+    using hba::dsp::gainToDb;
+    for (const double db : {-96.0, -6.0, 0.0, 12.0})
+        CHECK_THAT(gainToDb(dbToGain(db)), Catch::Matchers::WithinAbs(db, 1.e-12));
+    CHECK(gainToDb(0.0) == -600.0);
+    CHECK(gainToDb(-1.0) == -600.0);
+}

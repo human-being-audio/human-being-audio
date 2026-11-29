@@ -10,7 +10,7 @@ constexpr int kOversampling = 16;
 constexpr double kBars = 4.0;
 } // namespace
 
-juce::File Resampler::directory() { return hba::host::studioUserDirectory("Tract Form", "Resamples", false); }
+juce::File Resampler::directory() { return hba::host::studioUserDirectory("Tract Form", "Resamples"); }
 
 Resampler::Resampler() : worker_("Tract Form resample", [](const RenderRequest& req) { return renderOffline(req); }) {}
 

@@ -13,7 +13,9 @@
 
 namespace hba::dsp {
 
-// Identity below `knee`, then a C^2-smooth tanh shoulder asymptoting to `bound`.
+// Identity below `knee`, then a C^2-smooth tanh shoulder asymptoting to `bound`. Non-finite input
+// returns 0. This is the studio's one tanh soft clipper: softGuard (adaa.h, headroom-guard defaults)
+// and softSaturate (va_filter.h, knee 0) forward to it.
 inline constexpr double kSoftClipKnee = 0.8;
 
 inline double softClip(double x, double knee = kSoftClipKnee, double bound = 1.0) noexcept HBA_NONBLOCKING {
@@ -55,7 +57,6 @@ inline double softClipUnitF1(double u, double knee = kSoftClipKnee) noexcept HBA
         return 0.5 * knee * knee + knee * (a - knee);
     const double t = a - knee;
     const double z = t / r;
-    constexpr double kLn2 = 0.693147180559945309417232121458176568;
     const double logCosh = z - kLn2 + std::log1p(std::exp(-2.0 * z));
     return 0.5 * knee * knee + knee * t + r * r * logCosh;
 }

@@ -4,9 +4,14 @@
 
 #include <juce_core/juce_core.h>
 
+#include <type_traits>
+
 namespace hba::host {
 
 template <typename SnapshotT> class TelemetryChannel {
+    // publish() copies the snapshot on the audio thread: the copy must not allocate or lock.
+    static_assert(std::is_trivially_copyable_v<SnapshotT>, "TelemetryChannel snapshots are copied on the audio thread");
+
   public:
     // Audio thread: non-blocking try-lock write; drops frame if UI is mid-read.
     void publish(const SnapshotT& snap) noexcept {

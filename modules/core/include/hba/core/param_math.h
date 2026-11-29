@@ -18,7 +18,7 @@ inline float clampParam(float real, float low, float high, float def, bool isCon
     return isContinuous ? clamped : std::round(clamped);
 }
 
-// Log/power curve used by Tract Form, Pole Field, and Cutline:
+// Log/power curve used by Tract Form, Pole Field, Cutline, and Lineage:
 // skew == 0.0f selects logarithmic mapping; otherwise real = low + span * norm^skew.
 inline float toNormalisedLogSkew(float real, float low, float high, float def, float skew,
                                  bool isContinuous) noexcept HBA_NONBLOCKING {
@@ -47,7 +47,7 @@ inline float fromNormalisedLogSkew(float norm, float low, float high, float def,
     return clampParam(real, low, high, def, isContinuous);
 }
 
-// JUCE NormalisableRange skew convention used by Torus Glide and Strike Body:
+// JUCE NormalisableRange skew convention used by Torus Glide, Strike Body, Datum, and Prism Vein:
 // norm = lin^skew, lin = norm^(1/skew).
 inline float toNormalisedJuceSkew(float real, float low, float high, float def, float skew,
                                   bool isContinuous) noexcept HBA_NONBLOCKING {

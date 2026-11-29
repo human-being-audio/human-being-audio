@@ -221,7 +221,7 @@ void PluginModel::saveCapture() {
 
 void PluginModel::beginDragCaptureWav() {
     juce::File file;
-    const auto dir = hba::host::studioUserDirectory("Livecut Redux", "Captures", false);
+    const auto dir = hba::host::studioUserDirectory("Livecut Redux", "Captures");
     const auto result = processor_.getCaptureService().prepareDragWav(juce::String(presetName()), dir, file);
     if (result.failed()) {
         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "WAV export failed",

@@ -13,6 +13,8 @@
 //     (cached antiderivative state, delay alignment, ill-conditioning guards).
 #pragma once
 
+#include <hba/dsp/control.h>
+#include <hba/dsp/limiter.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <array>
@@ -25,8 +27,6 @@ namespace hba::dsp {
 #define HBA_DSP_NONBLOCKING HBA_NONBLOCKING
 
 namespace detail {
-inline constexpr double kPi = 3.1415926535897932384626433832795;
-inline constexpr double kLn2 = 0.69314718055994530941723212145818;
 inline constexpr double kPi2Over24 = (kPi * kPi) / 24.0;
 
 // Clenshaw evaluation of Li_2(y) on y in [0, 0.5] accurate to ~1e-15 in double.
@@ -66,16 +66,9 @@ concept Adaa2Shaper = Adaa1Shaper<S> && requires(double u) {
 
 // C^2-smooth headroom guard: exact identity for |y| <= knee, matching value,
 // unity slope, and zero curvature at |y| == knee, asymptoting to +/-ceiling.
+// softClip (limiter.h) with loop-headroom defaults.
 inline double softGuard(double y, double knee = 2.5, double ceiling = 4.0) noexcept HBA_DSP_NONBLOCKING {
-    if (!std::isfinite(y))
-        return 0.0;
-    const double a = std::abs(y);
-    if (a <= knee) return y;
-    const double head = ceiling - knee;
-    if (head <= 1.0e-12)
-        return y < 0.0 ? -ceiling : ceiling;
-    const double g = knee + head * std::tanh((a - knee) / head);
-    return y < 0.0 ? -g : g;
+    return softClip(y, knee, ceiling);
 }
 
 // -----------------------------------------------------------------------------
@@ -112,7 +105,7 @@ struct TanhShaper {
             for (std::size_t i = kC1.size(); i-- > 0;) p = p * u2 + kC1[i];
             return u2 * p;
         }
-        return a + std::log1p(std::exp(-2.0 * a)) - detail::kLn2;
+        return a + std::log1p(std::exp(-2.0 * a)) - kLn2;
     }
 
     static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
@@ -126,7 +119,7 @@ struct TanhShaper {
         const double x = std::exp(-2.0 * a);
         const double lp = std::log1p(x);
         const double li2Neg = -detail::dilogPosHalf(x / (1.0 + x)) - 0.5 * lp * lp;
-        const double val = 0.5 * a * a - detail::kLn2 * a + detail::kPi2Over24 + 0.5 * li2Neg;
+        const double val = 0.5 * a * a - kLn2 * a + detail::kPi2Over24 + 0.5 * li2Neg;
         return u < 0.0 ? -val : val;
     }
 };

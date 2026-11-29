@@ -77,8 +77,6 @@ TEST_CASE("hba::core param_math and note_name handle edge values cleanly", "[cor
 TEST_CASE("hba::dsp pitch, random, oscillator, allpass, and biquad are accurate and finite", "[dsp]") {
     CHECK(hba::dsp::midiToHz(69.0) == Catch::Approx(440.0));
     CHECK(hba::dsp::hzToMidi(440.0) == Catch::Approx(69.0));
-    CHECK(hba::dsp::semitonesToRatio(12.0) == Catch::Approx(2.0));
-    CHECK(hba::dsp::centsToRatio(1200.0) == Catch::Approx(2.0));
 
     hba::dsp::Lcg32 lcg(42u);
     hba::dsp::XorShift32 xs(0u);

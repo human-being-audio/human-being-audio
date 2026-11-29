@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Non-periodic piecewise envelope spline with exact Gauss-Legendre analytical
-// frequency-integral evaluation for phase-continuous kick & percussion pitch sweeps.
+// Non-periodic piecewise envelope spline (normalised time and value, shaped segments) for kick and
+// percussion pitch/amplitude sweeps, plus a prepared form for per-sample evaluation.
 #pragma once
 
 #include <hba/dsp/control.h>
@@ -49,43 +49,63 @@ struct EnvelopeCurve {
 
 namespace detail {
 
-inline double envSegmentShape(EnvSegment seg, double tension, double u) noexcept HBA_NONBLOCKING {
+// Node-constant part of a segment's shape: the line exponent 2^(3 tension), or the exp rate k and
+// its denominator expm1(k). `straight` marks the near-zero-tension shortcut to u.
+struct EnvShapeConst {
+    double rate = 1.0;
+    double denom = 1.0;
+    bool straight = true;
+};
+
+inline EnvShapeConst envShapeConst(EnvSegment seg, double tension) noexcept HBA_NONBLOCKING {
+    switch (seg) {
+    case EnvSegment::hold:
+    case EnvSegment::smooth:
+        return {};
+    case EnvSegment::exp: {
+        // Exponential shaping parameterized by tension in [-1, 1] (default -0.55 = brisk pitch drop)
+        const double k = std::clamp(tension, -1.0, 1.0) * 6.0;
+        if (std::abs(k) < 1.0e-4)
+            return {};
+        return {k, std::expm1(k), false};
+    }
+    case EnvSegment::line:
+    default:
+        if (std::abs(tension) < 1.0e-4)
+            return {};
+        // Negative tension -> drops/rises fast early; positive tension -> eases early
+        return {std::pow(2.0, std::clamp(tension, -1.0, 1.0) * 3.0), 1.0, false};
+    }
+}
+
+inline double envSegmentShape(EnvSegment seg, const EnvShapeConst& shape, double u) noexcept HBA_NONBLOCKING {
     const double uc = std::clamp(u, 0.0, 1.0);
     switch (seg) {
     case EnvSegment::hold:
         return 0.0;
     case EnvSegment::smooth:
         return 0.5 - 0.5 * std::cos(kPi * uc);
-    case EnvSegment::exp: {
-        // Exponential shaping parameterized by tension in [-1, 1] (default -0.55 = brisk pitch drop)
-        const double k = std::clamp(tension, -1.0, 1.0) * 6.0;
-        if (std::abs(k) < 1.0e-4)
-            return uc;
-        return std::expm1(k * uc) / std::expm1(k);
-    }
+    case EnvSegment::exp:
+        return shape.straight ? uc : std::expm1(shape.rate * uc) / shape.denom;
     case EnvSegment::line:
-    default: {
-        if (std::abs(tension) < 1.0e-4)
-            return uc;
-        // Negative tension -> drops/rises fast early; positive tension -> eases early
-        const double p = std::pow(2.0, std::clamp(tension, -1.0, 1.0) * 3.0);
-        return std::pow(uc, p);
-    }
+    default:
+        return shape.straight ? uc : std::pow(uc, shape.rate);
     }
 }
 
-inline double evalSegmentY(const EnvNode& a, const EnvNode& b, double t) noexcept HBA_NONBLOCKING {
+inline double evalSegmentY(const EnvNode& a, const EnvNode& b, const EnvShapeConst& shape,
+                           double t) noexcept HBA_NONBLOCKING {
     const double dt = static_cast<double>(b.t) - static_cast<double>(a.t);
     if (dt <= 1.0e-9)
         return static_cast<double>(b.y);
     const double u = std::clamp((t - static_cast<double>(a.t)) / dt, 0.0, 1.0);
-    const double s = envSegmentShape(a.seg, static_cast<double>(a.tension), u);
+    const double s = envSegmentShape(a.seg, shape, u);
     return static_cast<double>(a.y) + (static_cast<double>(b.y) - static_cast<double>(a.y)) * s;
 }
 
-} // namespace detail
-
-inline double evaluateEnvelope(const EnvelopeCurve& c, double t) noexcept HBA_NONBLOCKING {
+// Shared walk for evaluateEnvelope and PreparedEnvelope: shapeOf(i) yields node i's EnvShapeConst.
+template <typename ShapeOf>
+inline double evaluateEnvelopeWith(const EnvelopeCurve& c, double t, ShapeOf&& shapeOf) noexcept HBA_NONBLOCKING {
     if (c.count <= 0 || !std::isfinite(t))
         return 0.0;
     const double tc = std::clamp(t, 0.0, 1.0);
@@ -99,72 +119,47 @@ inline double evaluateEnvelope(const EnvelopeCurve& c, double t) noexcept HBA_NO
         const auto& a = c.nodes[static_cast<std::size_t>(i)];
         const auto& b = c.nodes[static_cast<std::size_t>(i + 1)];
         if (tc <= static_cast<double>(b.t))
-            return std::clamp(detail::evalSegmentY(a, b, tc), 0.0, 1.0);
+            return std::clamp(evalSegmentY(a, b, shapeOf(i), tc), 0.0, 1.0);
     }
     return std::clamp(static_cast<double>(c.nodes[static_cast<std::size_t>(last)].y), 0.0, 1.0);
 }
 
-inline double envelopeNormToLogHz(double y, double minHz, double maxHz) noexcept HBA_NONBLOCKING {
-    const double lo = std::max(1.0, minHz);
-    const double hi = std::max(lo + 1.0, maxHz);
-    return lo * std::pow(hi / lo, std::clamp(y, 0.0, 1.0));
+} // namespace detail
+
+inline double evaluateEnvelope(const EnvelopeCurve& c, double t) noexcept HBA_NONBLOCKING {
+    return detail::evaluateEnvelopeWith(c, t, [&c](int i) noexcept HBA_NONBLOCKING {
+        const auto& node = c.nodes[static_cast<std::size_t>(i)];
+        return detail::envShapeConst(node.seg, static_cast<double>(node.tension));
+    });
 }
 
-inline double logHzToEnvelopeNorm(double hz, double minHz, double maxHz) noexcept HBA_NONBLOCKING {
-    const double lo = std::max(1.0, minHz);
-    const double hi = std::max(lo + 1.0, maxHz);
-    const double clamped = std::clamp(hz, lo, hi);
-    return std::clamp(std::log(clamped / lo) / std::log(hi / lo), 0.0, 1.0);
-}
+// An EnvelopeCurve with each segment's shape constants (pow(2, 3 tension) / expm1(k)) computed once,
+// for curves evaluated every sample (Datum's pitch and amplitude sweeps). evaluate() is bit-identical
+// to evaluateEnvelope(curve(), t) at one transcendental fewer per call. prepare() again after any edit.
+class PreparedEnvelope {
+  public:
+    PreparedEnvelope() = default;
+    explicit PreparedEnvelope(const EnvelopeCurve& c) noexcept HBA_NONBLOCKING { prepare(c); }
 
-// Evaluates exact integral_{t0}^{t1} f(tau) dtau (in normalized time units; multiply by totalSeconds
-// to obtain phase cycles!) via 4-point Gauss-Legendre quadrature split cleanly at any interior knot.
-inline double integrateEnvelopeLogHz(const EnvelopeCurve& c, double t0, double t1, double minHz,
-                                     double maxHz) noexcept HBA_NONBLOCKING {
-    if (!(t1 > t0))
-        return 0.0;
-    const double a = std::clamp(t0, 0.0, 1.0);
-    const double b = std::clamp(t1, 0.0, 1.0);
-    if (!(b > a))
-        return 0.0;
-
-    // 4-point Gauss-Legendre nodes & weights on [-1, 1]
-    constexpr std::array<double, 4> kX{-0.8611363115940526, -0.3399810435848563, 0.3399810435848563,
-                                       0.8611363115940526};
-    constexpr std::array<double, 4> kW{0.3478548451374538, 0.6521451548625461, 0.6521451548625461, 0.3478548451374538};
-
-    const auto quadSub = [&](double lo, double hi) noexcept HBA_NONBLOCKING -> double {
-        const double span = hi - lo;
-        const int panels = std::clamp(static_cast<int>(std::ceil(span / 0.02)), 1, 64);
-        const double step = span / static_cast<double>(panels);
-        double total = 0.0;
-        for (int p = 0; p < panels; ++p) {
-            const double pLo = lo + static_cast<double>(p) * step;
-            const double mid = pLo + 0.5 * step;
-            const double half = 0.5 * step;
-            double sum = 0.0;
-            for (std::size_t q = 0; q < 4; ++q) {
-                const double y = evaluateEnvelope(c, mid + half * kX[q]);
-                sum += kW[q] * envelopeNormToLogHz(y, minHz, maxHz);
-            }
-            total += half * sum;
-        }
-        return total;
-    };
-
-    double acc = 0.0;
-    double cur = a;
-    const int n = std::min(c.count, kMaxEnvNodes);
-    for (int i = 0; i < n; ++i) {
-        const double kt = static_cast<double>(c.nodes[static_cast<std::size_t>(i)].t);
-        if (kt > cur + 1.0e-9 && kt < b - 1.0e-9) {
-            acc += quadSub(cur, kt);
-            cur = kt;
-        }
+    void prepare(const EnvelopeCurve& c) noexcept HBA_NONBLOCKING {
+        curve_ = c;
+        for (std::size_t i = 0; i < shapes_.size(); ++i)
+            shapes_[i] = detail::envShapeConst(c.nodes[i].seg, static_cast<double>(c.nodes[i].tension));
     }
-    acc += quadSub(cur, b);
-    return acc;
-}
+
+    double evaluate(double t) const noexcept HBA_NONBLOCKING {
+        return detail::evaluateEnvelopeWith(curve_, t,
+                                            [this](int i) noexcept HBA_NONBLOCKING -> const detail::EnvShapeConst& {
+                                                return shapes_[static_cast<std::size_t>(i)];
+                                            });
+    }
+
+    const EnvelopeCurve& curve() const noexcept { return curve_; }
+
+  private:
+    EnvelopeCurve curve_{};
+    std::array<detail::EnvShapeConst, kMaxEnvNodes> shapes_{};
+};
 
 inline void sanitizeEnvelope(EnvelopeCurve& c) noexcept HBA_NONBLOCKING {
     c.count = std::clamp(c.count, 0, kMaxEnvNodes);
@@ -251,14 +246,16 @@ inline bool removeEnvelopeNode(EnvelopeCurve& c, int index) noexcept HBA_NONBLOC
 }
 
 // Canonical neurofunk kick pitch trajectory: snappy transient chirp -> chest knock -> locked sub.
-// Normalized over [20 Hz .. 2400 Hz] log scale.
+// y is a normalised sweep position, not Hz: the product maps it. Datum plays the base pitch at
+// y = endY (the last node) and (y - endY) * sweepOctaves octaves above it elsewhere, so the comments
+// give each node's height above the floor as a fraction of the sweep.
 inline EnvelopeCurve defaultKickPitchCurve() noexcept HBA_NONBLOCKING {
     EnvelopeCurve c;
     c.count = 4;
-    c.nodes[0] = {0.000f, 0.78f, -0.68f, EnvSegment::exp}; // ~860 Hz impact chirp
-    c.nodes[1] = {0.065f, 0.34f, -0.42f, EnvSegment::exp}; // ~105 Hz chest knock
-    c.nodes[2] = {0.260f, 0.20f, -0.25f, EnvSegment::exp}; // ~52 Hz fundamental settle
-    c.nodes[3] = {1.000f, 0.19f, 0.00f, EnvSegment::line}; // steady locked sub floor
+    c.nodes[0] = {0.000f, 0.78f, -0.68f, EnvSegment::exp}; // impact chirp, 0.59 x sweep above base
+    c.nodes[1] = {0.065f, 0.34f, -0.42f, EnvSegment::exp}; // chest knock, 0.15 x sweep
+    c.nodes[2] = {0.260f, 0.20f, -0.25f, EnvSegment::exp}; // fundamental settle, 0.01 x sweep
+    c.nodes[3] = {1.000f, 0.19f, 0.00f, EnvSegment::line}; // locked sub at the base pitch
     return c;
 }
 

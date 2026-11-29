@@ -22,7 +22,7 @@ std::ptrdiff_t categoryRank(const std::string& category) {
 }
 } // namespace
 
-juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Pole Field", "Presets", false); }
+juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Pole Field", "Presets"); }
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, ImprintStore& imprint)
     : state_(state), curves_(curves), imprint_(imprint) {
