@@ -179,18 +179,18 @@ bool PrintStore::loadAudioFile(const juce::File& file, double targetSampleRate) 
     return true;
 }
 
-void PrintStore::browseLoadWavAsync(double targetSampleRate) {
+void PrintStore::browseAudioFileAsync(std::function<void(const juce::File&)> onChosen) {
     chooser_ = std::make_unique<juce::FileChooser>("Load Audio into Lineage Strata",
                                                    juce::File::getSpecialLocation(juce::File::userMusicDirectory),
                                                    "*.wav;*.aif;*.aiff;*.flac");
     const auto alive = alive_;
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this, alive, targetSampleRate](const juce::FileChooser& fc) {
-                              if (!*alive)
+                          [alive, onChosen = std::move(onChosen)](const juce::FileChooser& fc) {
+                              if (!*alive || !onChosen)
                                   return;
                               const auto file = fc.getResult();
                               if (file.existsAsFile())
-                                  loadAudioFile(file, targetSampleRate);
+                                  onChosen(file);
                           });
 }
 
@@ -337,8 +337,9 @@ void PrintStore::run() {
         if (ticketCounter_.load(std::memory_order_acquire) != job.ticket)
             continue;
 
-        PrintBuffer buf = Engine::renderPrint(job.params, job.curves, job.sampleRate, job.bpm, job.rootNote, prev.get(),
-                                              job.stackGeneration);
+        PrintBuffer buf = Engine::renderPrint(
+            job.params, job.curves, job.sampleRate, job.bpm, job.rootNote, prev.get(), job.stackGeneration,
+            [&] { return threadShouldExit() || ticketCounter_.load(std::memory_order_acquire) != job.ticket; });
 
         if (threadShouldExit() || ticketCounter_.load(std::memory_order_acquire) != job.ticket)
             continue;

@@ -15,24 +15,9 @@ using Knob = hba::ui::StandardKnob<ParamFrame>;
 using Row = hba::ui::StandardRow<ParamFrame, ParamKind>;
 using Chip = hba::ui::StandardChip<ParamFrame>;
 
-class PillButton final : public hba::ui::ActionButtonBase<Context> {
-  public:
-    using ActionButtonBase::ActionButtonBase;
-    void draw(visage::Canvas& canvas) override {
-        const float px = context_.scale;
-        const unsigned fill =
-            active_ ? colour::withAlpha(accent_, pressed_ ? 0.92f : 0.85f)
-                    : (pressed_ ? colour::track : (hovered_ ? colour::withAlpha(accent_, 0.16f) : colour::raised));
-        const unsigned ink = active_ ? colour::onColour : (hovered_ ? colour::text : accent_);
-        hba::ui::drawPanel(canvas, px, 0.0f, 0.0f, width(), height(), fill, metric::radiusSmall);
-        if (active_ || hovered_) {
-            canvas.setColor(colour::withAlpha(accent_, active_ ? 0.95f : 0.48f));
-            canvas.roundedRectangleBorder(0.0f, 0.0f, width(), height(), metric::radiusSmall * px, 1.0f * px);
-        }
-        hba::ui::drawLabel(canvas, px, label_, 4.0f * px, 0.0f, width() - 8.0f * px, height(), ink,
-                           visage::Font::kCenter, type::label, active_ ? Weight::semibold : Weight::medium);
-    }
-};
+// Lineage's pill look: slightly lighter active fill and border than the shared default.
+inline constexpr hba::ui::PillStyle kPillStyle{0.85f, 0.92f, 0.16f, 0.95f, 0.48f, colour::onColour};
+using PillButton = hba::ui::PillButton<Context, kPillStyle>;
 
 inline void drawLabel(visage::Canvas& canvas, const Context& context, const std::string& text, float x, float y,
                       float width, float height, unsigned colourArgb = colour::textDim,

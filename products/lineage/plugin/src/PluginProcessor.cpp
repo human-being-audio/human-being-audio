@@ -17,7 +17,8 @@ const juce::String kDroneNoteId{"droneNote"};
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Lineage", makeParameterLayout()), values_(state), curves(state),
+      state(*this, nullptr, "Lineage", makeParameterLayout()), values_(state),
+      curves(state, defaultLaneCurves(), juce::Identifier("LineageCurves"), true),
       printStore([this](PrintHandle print) { engine_.publishPrint(std::move(print)); }),
       presets(state, curves, [this](const Params& p, const LaneCurves& c, bool autoPrint) {
           if (autoPrint) {

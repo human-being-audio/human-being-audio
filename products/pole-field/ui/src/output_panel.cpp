@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "panels.h"
 
 #include <hba/ui/controls.h>

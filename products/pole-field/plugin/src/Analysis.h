@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "pf/engine.h"
 #include "pf/ui/model.h"
 
 #include <hba/host/stereo_analysis.h>
+#include <hba/host/telemetry_channel.h>
 
 #include <array>
 #include <atomic>
@@ -46,27 +48,7 @@ class Analysis {
     std::array<float, ui::Visuals::kEnvHistoryPoints> envHistory_{};
 
     std::atomic<double> sampleRate_{48000.0};
-    std::atomic<int> osFactor_{4};
-    std::atomic<float> gainReductionDb_{0.0f};
-    std::atomic<double> ppq_{0.0};
-    std::atomic<double> notePpq_{0.0};
-    std::atomic<double> freeSec_{0.0};
-    std::atomic<double> noteSec_{0.0};
-    std::array<std::atomic<float>, kLaneCount> lanePhase_{};
-    std::array<std::atomic<float>, kLaneCount> laneValue_{};
-
-    std::atomic<float> effMorphX_{0.36f};
-    std::atomic<float> effMorphY_{0.28f};
-    std::atomic<float> effMorphZ_{0.18f};
-    std::atomic<float> effFreq_{0.0f};
-    std::atomic<float> effRes_{0.62f};
-    std::atomic<float> effDrive_{0.34f};
-    std::atomic<float> effTransform_{0.0f};
-    std::atomic<float> effSpread_{0.22f};
-    std::atomic<float> effFmAmount_{0.0f};
-    std::atomic<float> envLevel_{0.0f};
-    std::atomic<float> midiShiftSt_{0.0f};
-    std::atomic<int> activeNote_{-1};
+    hba::host::TelemetryChannel<Status> status_;
 };
 
 } // namespace pf

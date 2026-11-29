@@ -2,63 +2,83 @@
 #include "pv/preset.h"
 
 #include <hba/core/preset_json.h>
-#include <nlohmann/json.hpp>
 
-#include <exception>
+#include <string_view>
 
 namespace pv {
 
-std::string serializePreset(const Preset& preset) {
-    nlohmann::json j = nlohmann::json::object();
-    j["name"] = preset.name;
-    j["category"] = preset.category;
-    j["chordMask"] = static_cast<int>(preset.chordMask & 0x0FFFu);
-    for (const auto& s : kParamSpecs)
-        j[std::string(s.key)] = hba::core::writeParamJson(s, preset.params[s.id], clampParam);
+namespace {
+using Json = hba::core::Json;
 
-    nlohmann::json curves = nlohmann::json::array();
-    for (int i = 0; i < kLaneCount; ++i)
-        curves.push_back(hba::core::serialiseCurveJson(preset.curves[static_cast<std::size_t>(i)]));
-    j["curves"] = std::move(curves);
-    return j.dump(4) + "\n";
+void fail(std::string* error, std::string message) {
+    if (error != nullptr)
+        *error = std::move(message);
 }
+} // namespace
 
-std::optional<Preset> parsePreset(std::string_view jsonText, std::string* errorOut) {
-    try {
-        const auto j = nlohmann::json::parse(jsonText);
-        if (!j.is_object()) {
-            if (errorOut)
-                *errorOut = "preset root must be a JSON object";
-            return std::nullopt;
-        }
-        Preset out;
-        out.name = hba::core::jsonStringOr(j, "name", out.name);
-        out.category = hba::core::jsonStringOr(j, "category", out.category);
-        if (j.contains("chordMask") && j["chordMask"].is_number_integer()) {
-            const int raw = j["chordMask"].get<int>();
-            const auto masked = static_cast<std::uint16_t>(static_cast<unsigned>(raw) & 0x0FFFu);
-            out.chordMask = masked != 0u ? masked : kDefaultChordMask;
-        }
-        for (const auto& s : kParamSpecs) {
-            if (j.contains(std::string(s.key))) {
-                if (const auto parsed = hba::core::readParamJson(s, j[std::string(s.key)], clampParam))
-                    out.params[s.id] = *parsed;
-            }
-        }
-        if (j.contains("curves") && j["curves"].is_array()) {
-            for (std::size_t i = 0; i < std::min<std::size_t>(kLaneCount, j["curves"].size()); ++i) {
-                if (!j["curves"][i].is_string())
-                    continue;
-                if (const auto parsed = hba::core::parseCurveJson(j["curves"][i].get<std::string>()))
-                    out.curves[i] = *parsed;
-            }
-        }
-        return out;
-    } catch (const std::exception& e) {
-        if (errorOut)
-            *errorOut = e.what();
+std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
+    const Json root = Json::parse(json, nullptr, false);
+    if (!root.is_object()) {
+        fail(error, "preset is not a JSON object");
         return std::nullopt;
     }
+
+    Preset preset;
+    for (const auto& [key, value] : root.items()) {
+        if (key == "name" || key == "category") {
+            if (!value.is_string()) {
+                fail(error, "\"" + key + "\" must be a string");
+                return std::nullopt;
+            }
+            (key == "name" ? preset.name : preset.category) = value.get<std::string>();
+            continue;
+        }
+        if (key == "chordMask") {
+            if (!value.is_number_integer()) {
+                fail(error, "\"chordMask\" must be an integer");
+                return std::nullopt;
+            }
+            const auto masked = static_cast<std::uint16_t>(value.get<std::int64_t>() & 0x0FFF);
+            preset.chordMask = masked != 0u ? masked : kDefaultChordMask;
+            continue;
+        }
+        if (const int lane = hba::core::laneOfCurveKey(key, kLaneCount); lane >= 0) {
+            const auto curve = hba::core::readCurveJson(value);
+            if (!curve) {
+                fail(error, "bad value for \"" + key + "\"");
+                return std::nullopt;
+            }
+            preset.curves[static_cast<std::size_t>(lane)] = *curve;
+            continue;
+        }
+        const auto id = findParam(key);
+        if (!id) {
+            fail(error, "unknown parameter \"" + key + "\"");
+            return std::nullopt;
+        }
+        const auto real = hba::core::readParamJson(spec(*id), value, clampParam);
+        if (!real) {
+            fail(error, "bad value for \"" + key + "\"");
+            return std::nullopt;
+        }
+        preset.params[*id] = *real;
+    }
+    return preset;
+}
+
+std::string serialisePreset(const Preset& preset) {
+    Json root = Json::object();
+    root["name"] = preset.name;
+    root["category"] = preset.category;
+    const auto mask = static_cast<std::uint16_t>(preset.chordMask & 0x0FFFu);
+    root["chordMask"] = static_cast<int>(mask != 0u ? mask : kDefaultChordMask);
+    for (const auto& s : kParamSpecs)
+        root[std::string(s.key)] = hba::core::writeParamJson(s, preset.params[s.id], clampParam);
+    for (int lane = 0; lane < kLaneCount; ++lane) {
+        if (preset.params.choice(laneParam(lane, LaneField::shape)) == static_cast<int>(LaneShape::custom))
+            root[hba::core::curveKey(lane)] = hba::core::writeCurveJson(preset.curves[static_cast<std::size_t>(lane)]);
+    }
+    return root.dump(2) + "\n";
 }
 
 } // namespace pv

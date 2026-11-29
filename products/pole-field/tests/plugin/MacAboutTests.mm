@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #import <Cocoa/Cocoa.h>
 #include "PluginEditor.h"
 #include <catch2/catch_test_macros.hpp>

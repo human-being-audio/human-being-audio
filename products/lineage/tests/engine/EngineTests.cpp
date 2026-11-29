@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "ln/engine.h"
 
+#include <hba/dsp/limiter.h>
+#include <hba/dsp/oversampling.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -279,4 +283,155 @@ TEST_CASE("Lineage Poly 4 voices a three-note chord within headroom and releases
     for (int blk = 0; blk < 30; ++blk)
         eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 256);
     CHECK(eng.telemetry().activeVoices == 1);
+}
+
+TEST_CASE("Lineage reports the decimator's group delay, not an up/down oversampler round trip", "[engine]") {
+    constexpr double fs = 48000.0;
+    hba::dsp::Limiter limiter;
+    limiter.prepare(fs);
+    for (const int factor : {2, 4, 8}) {
+        // The Gen-1 core is synthesised at the oversampled rate and only decimated: measure the
+        // decimation cascade's DC group delay (impulse-response centroid) in base-rate samples.
+        hba::dsp::Decimator decimator;
+        decimator.prepare(factor);
+        std::array<float, hba::dsp::kMaxOversampling> buf{};
+        double moment = 0.0;
+        double sum = 0.0;
+        for (int n = 0; n < 4096; ++n) {
+            buf.fill(0.0f);
+            buf[0] = n == 0 ? 1.0f : 0.0f;
+            const double y = decimator.process(buf.data());
+            moment += n * y;
+            sum += y;
+        }
+        const double measured = moment / sum;
+        hba::dsp::Oversampler roundTrip;
+        roundTrip.prepare(factor);
+
+        ln::Engine eng;
+        eng.prepare(fs, 256, factor);
+        CAPTURE(factor, measured, eng.latencySamples(), limiter.latency());
+        CHECK(eng.latencySamples() == limiter.latency() + static_cast<int>(std::lround(measured)));
+        CHECK(eng.latencySamples() < limiter.latency() + roundTrip.latencySamples());
+    }
+}
+
+TEST_CASE("Lineage Poly 4 telemetry voice phases follow the sounding voice", "[engine]") {
+    constexpr double fs = 48000.0;
+    ln::Engine eng;
+    eng.prepare(fs, 256, 4);
+    auto p = ln::Params::defaults();
+    p[ln::ParamId::playMode] = static_cast<float>(ln::PlayMode::poly4);
+    eng.noteOn(29, 0.9f);
+    eng.noteOn(36, 0.8f);
+
+    std::vector<float> l(256), r(256);
+    eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 256);
+    const auto first = eng.telemetry().voicePhases;
+    eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 256);
+    const auto second = eng.telemetry().voicePhases;
+    double moved = 0.0;
+    for (std::size_t v = 0; v < first.size(); ++v)
+        moved += std::abs(static_cast<double>(second[v] - first[v]));
+    // The mono bank never advances in Poly 4; before the fix these were frozen at their start phases.
+    CHECK(moved > 0.05);
+}
+
+TEST_CASE("Lineage Filter 1 comb reaches the 24 Hz parameter minimum", "[engine]") {
+    for (const double fs : {48000.0, 96000.0}) {
+        const auto render = [fs](float hz) {
+            ln::Engine eng;
+            eng.prepare(fs, 256, 8); // 8x: the longest comb ring
+            auto p = ln::Params::defaults();
+            p[ln::ParamId::filt1Mode] = static_cast<float>(ln::Filt1Mode::comb);
+            p[ln::ParamId::filt1Hz] = hz;
+            p[ln::ParamId::filt1Res] = 0.9f;
+            for (int l = 0; l < ln::kLaneCount; ++l)
+                p[ln::laneParam(l, ln::LaneField::on)] = 0.0f;
+            eng.noteOn(29, 0.9f);
+            std::vector<float> out(9600), right(9600);
+            for (int pos = 0; pos < 9600; pos += 256)
+                eng.process(p, {172.0, 0.0, false}, out.data() + pos, right.data() + pos, std::min(256, 9600 - pos));
+            return out;
+        };
+        const auto at24 = render(24.0f);
+        const auto at32 = render(32.0f);
+        double diff = 0.0;
+        for (std::size_t i = 0; i < at24.size(); ++i) {
+            REQUIRE(std::isfinite(at24[i]));
+            diff = std::max(diff, static_cast<double>(std::abs(at24[i] - at32[i])));
+        }
+        CAPTURE(fs, diff);
+        // With the old 32 Hz floor a 24 Hz setting rendered exactly the 32 Hz comb.
+        CHECK(diff > 1.0e-3);
+    }
+}
+
+TEST_CASE("Lineage offline renders stop once cancelled", "[engine]") {
+    auto p = ln::Params::defaults();
+    int polls = 0;
+    const auto cancelOnThird = [&polls] { return ++polls >= 3; };
+
+    std::vector<float> left, right;
+    CHECK_FALSE(ln::Engine::renderOffline(p, ln::defaultLaneCurves(), 48000.0, 172.0, 29, 2, nullptr, left, right,
+                                          cancelOnThird));
+    CHECK(polls == 3);
+
+    polls = 0;
+    const auto print =
+        ln::Engine::renderPrint(p, ln::defaultLaneCurves(), 48000.0, 172.0, 29, nullptr, false, cancelOnThird);
+    CHECK_FALSE(print.valid());
+    CHECK(polls == 3);
+
+    CHECK(ln::Engine::renderOffline(p, ln::defaultLaneCurves(), 48000.0, 172.0, 29, 1, nullptr, left, right,
+                                    [] { return false; }));
+}
+
+TEST_CASE("Lineage Scrub playback and per-block lane routing stay bit-exact across block sizes", "[engine]") {
+    constexpr double fs = 48000.0;
+    auto printParams = ln::Params::defaults();
+    printParams[ln::ParamId::printBars] = 0.0f;
+    const auto print = ln::Engine::renderPrint(printParams, ln::defaultLaneCurves(), fs, 172.0, 29);
+    REQUIRE(print.valid());
+
+    auto p = ln::Params::defaults();
+    p[ln::ParamId::genMix] = 0.8f;
+    p[ln::ParamId::strataDir] = static_cast<float>(ln::StrataDir::scrub);
+    p[ln::ParamId::strataFade] = 12.0f;
+    constexpr std::array<ln::LaneTarget, ln::kLaneCount> targets{ln::LaneTarget::filt2Hz, ln::LaneTarget::strataPos,
+                                                                 ln::LaneTarget::filt2Hz, ln::LaneTarget::genMix};
+    for (int l = 0; l < ln::kLaneCount; ++l) {
+        p[ln::laneParam(l, ln::LaneField::on)] = 1.0f;
+        p[ln::laneParam(l, ln::LaneField::target)] = static_cast<float>(targets[static_cast<std::size_t>(l)]);
+        p[ln::laneParam(l, ln::LaneField::mode)] = static_cast<float>(ln::LaneMode::freeRun);
+        p[ln::laneParam(l, ln::LaneField::hz)] = 0.9f + 1.7f * static_cast<float>(l);
+        p[ln::laneParam(l, ln::LaneField::depth)] = 0.45f;
+    }
+
+    const auto renderWith = [&](int chunk) {
+        ln::Engine eng;
+        eng.prepare(fs, 512, 4);
+        eng.publishPrint(print);
+        eng.noteOn(29, 0.9f);
+        auto params = p;
+        std::vector<float> l(6144), r(6144);
+        for (int pos = 0; pos < 6144; pos += chunk) {
+            if (pos >= 2048) // the Loop Xfade (scrub inertia) time changes mid-render
+                params[ln::ParamId::strataFade] = 60.0f;
+            if (pos >= 3072 && pos - chunk < 3072) // a re-print crossfades two scrubbed reads
+                eng.publishPrint(print);
+            const int n = std::min(chunk, 6144 - pos);
+            eng.process(params, {172.0, 0.0, false}, l.data() + pos, r.data() + pos, n);
+        }
+        return std::pair{l, r};
+    };
+    const auto [refL, refR] = renderWith(512);
+    for (const int chunk : {1, 64, 128, 256}) {
+        const auto [curL, curR] = renderWith(chunk);
+        CAPTURE(chunk);
+        for (std::size_t i = 0; i < refL.size(); ++i) {
+            REQUIRE(curL[i] == refL[i]);
+            REQUIRE(curR[i] == refR[i]);
+        }
+    }
 }

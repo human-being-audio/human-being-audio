@@ -62,6 +62,9 @@ class Engine {
     static constexpr int kFftSize = 1024;
     static constexpr int kNumBins = kFftSize / 2 + 1;
     static constexpr int kMaxChordVoices = 12;
+    // Lanes, MIDI pitch/expression smoothing, chord targets and the comb/tame/air coefficients update
+    // every kControlStride samples on a persistent counter, so output never depends on host block size.
+    static constexpr int kControlStride = 32;
 
     Engine();
     ~Engine();
@@ -70,7 +73,9 @@ class Engine {
     Engine(Engine&&) noexcept;
     Engine& operator=(Engine&&) noexcept;
 
-    void prepare(double sampleRate, int maxBlockSize);
+    // `oversamplingFactor` (1, 2 or 4; see kQualityFactors) sets the Grit oversampling, which changes the
+    // reported latency, so hosts re-prepare when the Quality parameter changes.
+    void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 2);
     void reset() noexcept PV_NONBLOCKING;
 
     void setParams(const Params& params) noexcept PV_NONBLOCKING { targetParams_ = params; }
@@ -89,7 +94,12 @@ class Engine {
     void resetControllers() noexcept PV_NONBLOCKING;
     void allNotesOff() noexcept PV_NONBLOCKING;
 
+    // STFT latency (Latency mode) plus the always-on Grit stage's latency for the prepared factor.
     int latencySamples() const noexcept PV_NONBLOCKING;
+    int oversamplingFactor() const noexcept PV_NONBLOCKING { return preparedOsFactor_; }
+    // Latency of the Grit stage alone: the oversampler round trip plus the shaper's one-sample ADAA
+    // register (at the oversampled rate), rounded to whole base-rate samples.
+    static int gritLatencySamples(int oversamplingFactor);
 
     // Zero-allocation, lock-free audio block processing.
     // `sidechainL/R` may be nullptr when no sidechain bus is connected.
@@ -134,6 +144,25 @@ class Engine {
         double excGain = 0.5;
     };
 
+    // Control-rate state refreshed by updateControl() every kControlStride samples (or at a MIDI event).
+    struct ControlState {
+        double modColor = 0.0;
+        double modDecay = 0.0;
+        double modTame = 0.0;
+        double modTilt = 0.0;
+        double modFan = 0.0;
+        double modMorph = 0.0;
+        double pitchBendSt = 0.0;
+        double targetColor = 0.0;
+        double targetGrit = 0.0;
+        double liveTameCutDb = 0.0;
+        bool midiWaiting = false;
+        CombBlockParams comb{};
+        hba::dsp::BiquadCoefs airCoefs{};
+        hba::dsp::BiquadCoefs liveTameCoefs{};
+    };
+
+    void updateControl(const Params& p) noexcept PV_NONBLOCKING;
     void updateActiveChordTargets(const Params& p, double totalShiftSt, bool& midiWaitingOut) noexcept PV_NONBLOCKING;
     void processStftFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb, const Params& p, double modDecay,
                           double modTame, double modTilt, double modFan, double modMorph,
@@ -220,11 +249,14 @@ class Engine {
     int activeVoiceCount_ = 5;
     double voiceGlideCoef_ = 0.02;
 
-    // Clocks for 4-lane modulation.
+    // Clocks for 4-lane modulation and the persistent control-rate counter.
     double hostPpq_ = 0.0;
     double notePpq_ = 0.0;
     double freeSec_ = 0.0;
     double noteSec_ = 0.0;
+    ControlState control_{};
+    int controlCountdown_ = 0;    // samples until the next updateControl(); 0 forces one at the next sample
+    int samplesSinceControl_ = 0; // control-rate smoother period
 
     // Sub-safe LR4 crossover (cached coefs) + Unity Transient Shield + exact STFT latency alignment.
     hba::dsp::Lr4Split subSplitL_{};
@@ -257,10 +289,16 @@ class Engine {
     hba::dsp::BiquadState liveTameR_{};
     double liveTameEnv_ = 0.0;
 
-    // Post-color ADAA2 grit + Air high-shelf + DC blockers + ADAA1 safety ceiling.
+    // Post-color ADAA2 grit + Air high-shelf + DC blockers + ADAA1 safety ceiling. Sub + Transients take a
+    // matched oversampler trip and one-sample register (alignOs*/alignZ1*) so they stay phase-aligned.
     int preparedOsFactor_ = 2;
+    int gritLatency_ = 0;
     hba::dsp::Oversampler osL_{};
     hba::dsp::Oversampler osR_{};
+    hba::dsp::Oversampler alignOsL_{};
+    hba::dsp::Oversampler alignOsR_{};
+    double alignZ1L_ = 0.0;
+    double alignZ1R_ = 0.0;
     hba::dsp::MultiShaperAdaa2 shaperL_{};
     hba::dsp::MultiShaperAdaa2 shaperR_{};
     hba::dsp::BiquadState airL_{};
@@ -285,6 +323,9 @@ class Engine {
     hba::dsp::Smoother smMidiGate_{};
     hba::dsp::Smoother smPitchBend_{};
     hba::dsp::Smoother smModWheel_{};
+    hba::dsp::Smoother smCombDecay_{};
+    hba::dsp::Smoother smCombTilt_{};
+    hba::dsp::Smoother smCombFan_{};
 
     // Built-in Demo Neuro Reese + Breakbeat Audition Generator.
     double demoPhase1_ = 0.0;

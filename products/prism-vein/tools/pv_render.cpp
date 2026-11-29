@@ -85,8 +85,8 @@ int main(int argc, char** argv) {
 
     constexpr int kBlock = 256;
     pv::Engine engine;
-    engine.prepare(sr, kBlock);
     engine.setParams(preset.params);
+    engine.prepare(sr, kBlock, pv::qualityFactor(preset.params));
     engine.setChordMask(preset.chordMask);
     engine.setLaneCurves(preset.curves);
 

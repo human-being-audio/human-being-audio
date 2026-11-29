@@ -6,10 +6,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace pv {
 
 namespace {
+
+inline int sanitizeOversamplingFactor(int factor) noexcept PV_NONBLOCKING {
+    return (factor == 1 || factor == 2 || factor == 4) ? factor : 2;
+}
 
 inline double midiToHzEqual(double midiNote) noexcept PV_NONBLOCKING {
     return 440.0 * std::pow(2.0, (midiNote - 69.0) / 12.0);
@@ -100,7 +105,16 @@ double Engine::justIntervalRatio(int semitonesFromRoot) noexcept PV_NONBLOCKING 
     return kJustRatios[static_cast<std::size_t>(st)] * std::pow(2.0, static_cast<double>(oct));
 }
 
-void Engine::prepare(double sampleRate, int maxBlockSize) {
+int Engine::gritLatencySamples(int oversamplingFactor) {
+    const int factor = sanitizeOversamplingFactor(oversamplingFactor);
+    if (factor == 1)
+        return 1; // the ADAA2 shaper's one-sample register at the base rate
+    hba::dsp::Oversampler os;
+    os.prepare(factor);
+    return static_cast<int>(std::lround(os.latencyExact() + 1.0 / static_cast<double>(factor)));
+}
+
+void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor) {
     sampleRate_ = std::max(sampleRate, 8000.0);
     invSr_ = 1.0 / sampleRate_;
     maxBlockSize_ = std::max(1, maxBlockSize);
@@ -122,10 +136,13 @@ void Engine::prepare(double sampleRate, int maxBlockSize) {
     combDelayL_.prepare(kFftSize);
     combDelayR_.prepare(kFftSize);
 
-    const int qIdx = std::clamp(targetParams_.choice(ParamId::quality), 0, 2);
-    preparedOsFactor_ = kQualityFactors[static_cast<std::size_t>(qIdx)];
-    osL_.prepare(preparedOsFactor_);
-    osR_.prepare(preparedOsFactor_);
+    preparedOsFactor_ = sanitizeOversamplingFactor(oversamplingFactor);
+    gritLatency_ = gritLatencySamples(preparedOsFactor_);
+    // hba::dsp::Oversampler has no 1x mode; at 1x these stay idle and the grit stage runs at the base rate.
+    osL_.prepare(std::max(2, preparedOsFactor_));
+    osR_.prepare(std::max(2, preparedOsFactor_));
+    alignOsL_.prepare(std::max(2, preparedOsFactor_));
+    alignOsR_.prepare(std::max(2, preparedOsFactor_));
 
     dcL_.prepare(12.0, sampleRate_);
     dcR_.prepare(12.0, sampleRate_);
@@ -217,6 +234,10 @@ void Engine::reset() noexcept PV_NONBLOCKING {
 
     osL_.reset();
     osR_.reset();
+    alignOsL_.reset();
+    alignOsR_.reset();
+    alignZ1L_ = 0.0;
+    alignZ1R_ = 0.0;
     shaperL_.reset();
     shaperR_.reset();
     airL_.reset();
@@ -240,6 +261,12 @@ void Engine::reset() noexcept PV_NONBLOCKING {
     smMidiGate_.reset();
     smPitchBend_.reset();
     smModWheel_.reset();
+    smCombDecay_.reset();
+    smCombTilt_.reset();
+    smCombFan_.reset();
+    control_ = {};
+    controlCountdown_ = 0;
+    samplesSinceControl_ = 0;
 
     demoPhase1_ = 0.0;
     demoPhase2_ = 0.37;
@@ -264,7 +291,7 @@ void Engine::reset() noexcept PV_NONBLOCKING {
 
 int Engine::latencySamples() const noexcept PV_NONBLOCKING {
     const auto latMode = static_cast<LatencyMode>(targetParams_.choice(ParamId::latencyMode));
-    return latMode == LatencyMode::live0ms ? 0 : kFftSize;
+    return (latMode == LatencyMode::live0ms ? 0 : kFftSize) + gritLatency_;
 }
 
 void Engine::noteOn(int midiNote, float velocity) noexcept PV_NONBLOCKING {
@@ -293,6 +320,7 @@ void Engine::noteOn(int midiNote, float velocity) noexcept PV_NONBLOCKING {
         ++midiLatchedCount_;
     }
     lastMidiVelocity_ = std::clamp(static_cast<double>(velocity), 0.05, 1.0);
+    controlCountdown_ = 0;
 }
 
 void Engine::noteOff(int midiNote) noexcept PV_NONBLOCKING {
@@ -307,6 +335,7 @@ void Engine::noteOff(int midiNote) noexcept PV_NONBLOCKING {
             ++midiSustainedCount_;
         }
     }
+    controlCountdown_ = 0;
 }
 
 void Engine::setSustainPedal(bool down) noexcept PV_NONBLOCKING {
@@ -315,6 +344,7 @@ void Engine::setSustainPedal(bool down) noexcept PV_NONBLOCKING {
         midiSustained_.fill(0);
         midiSustainedCount_ = 0;
     }
+    controlCountdown_ = 0;
 }
 
 void Engine::setPitchBend(float semitones) noexcept PV_NONBLOCKING {
@@ -339,6 +369,7 @@ void Engine::allNotesOff() noexcept PV_NONBLOCKING {
     midiSustainedCount_ = 0;
     midiLatchedCount_ = 0;
     sustainDown_ = false;
+    controlCountdown_ = 0;
 }
 
 void Engine::updateActiveChordTargets(const Params& p, double totalShiftSt,
@@ -1180,28 +1211,8 @@ void Engine::updateTelemetrySpectrum(const float* inMag, const float* outMag,
     }
 }
 
-void Engine::process(const float* inL, const float* inR, const float* sidechainL, const float* sidechainR, float* outL,
-                     float* outR, int numSamples) noexcept PV_NONBLOCKING {
-    hba::dsp::ScopedFlushDenormals flush;
-    if (numSamples <= 0 || outL == nullptr || outR == nullptr)
-        return;
-
-    const Params p = targetParams_;
-    const auto engineMode = static_cast<EngineMode>(p.choice(ParamId::engineMode));
-    const auto latMode = static_cast<LatencyMode>(p.choice(ParamId::latencyMode));
-    const bool liveZeroLat = (latMode == LatencyMode::live0ms);
-    const bool wantCombAudio = liveZeroLat || (engineMode == EngineMode::harmonicComb);
-    const bool subMono = p.on(ParamId::subMono);
-    const bool demoOn = p.on(ParamId::demoAudition);
-    const bool limitOn = p.on(ParamId::limitOn);
-    const auto shaperModel = mapGritType(p.choice(ParamId::gritType));
-
-    const double bpm = std::clamp(transport_.bpm, 40.0, 260.0);
-    const double ppqPerSample = (bpm / 60.0) * invSr_;
-    if (transport_.playing)
-        hostPpq_ = transport_.ppq;
-
-    // Gather 4-lane modulation configs once per block (zero allocation).
+void Engine::updateControl(const Params& p) noexcept PV_NONBLOCKING {
+    // 4-lane modulation at the current clock (zero allocation).
     std::array<hba::dsp::LaneConfig, kLaneCount> laneCfgs{};
     std::array<LaneTarget, kLaneCount> laneTargets{};
     for (int l = 0; l < kLaneCount; ++l) {
@@ -1226,22 +1237,80 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         mod[static_cast<std::size_t>(laneTargets[static_cast<std::size_t>(l)])] += send;
     }
 
-    const double modColor = mod[static_cast<std::size_t>(LaneTarget::color)];
-    const double modDecay = mod[static_cast<std::size_t>(LaneTarget::decay)];
-    const double modTame = mod[static_cast<std::size_t>(LaneTarget::tame)];
+    auto& c = control_;
+    c.modColor = mod[static_cast<std::size_t>(LaneTarget::color)];
+    c.modDecay = mod[static_cast<std::size_t>(LaneTarget::decay)];
+    c.modTame = mod[static_cast<std::size_t>(LaneTarget::tame)];
+    c.modTilt = mod[static_cast<std::size_t>(LaneTarget::tilt)];
+    c.modFan = mod[static_cast<std::size_t>(LaneTarget::fan)];
+    c.modMorph = mod[static_cast<std::size_t>(LaneTarget::morph)];
     const double modShift = mod[static_cast<std::size_t>(LaneTarget::shift)] * 12.0;
     const double modGrit = mod[static_cast<std::size_t>(LaneTarget::grit)];
-    const double modTilt = mod[static_cast<std::size_t>(LaneTarget::tilt)];
-    const double modFan = mod[static_cast<std::size_t>(LaneTarget::fan)];
-    const double modMorph = mod[static_cast<std::size_t>(LaneTarget::morph)];
 
-    const double blkSmCoef = hba::dsp::onePoleCoef(0.015, static_cast<double>(numSamples) * invSr_);
-    const double pitchBendSt = smPitchBend_.step(pitchBendTargetSt_, blkSmCoef);
-    const double modWheel = smModWheel_.step(modWheelTarget_, blkSmCoef);
+    // Smoothers advance by the samples actually elapsed (a MIDI event can refresh before a full stride).
+    const double period = static_cast<double>(std::max(1, samplesSinceControl_)) * invSr_;
+    samplesSinceControl_ = 0;
+    const double ctrlCoef = hba::dsp::onePoleCoef(0.015, period);
+    const double combCoef = hba::dsp::onePoleCoef(0.004, period);
+    c.pitchBendSt = smPitchBend_.step(pitchBendTargetSt_, ctrlCoef);
+    const double modWheel = smModWheel_.step(modWheelTarget_, ctrlCoef);
 
     // Unified chord target update: Shift + Lane Shift + MIDI Pitch Bend apply to ALL 4 engines!
     bool midiWaiting = false;
-    updateActiveChordTargets(p, static_cast<double>(p.real(ParamId::shift)) + modShift + pitchBendSt, midiWaiting);
+    updateActiveChordTargets(p, static_cast<double>(p.real(ParamId::shift)) + modShift + c.pitchBendSt, midiWaiting);
+    c.midiWaiting = midiWaiting;
+
+    const double velScale = 1.0 - static_cast<double>(p.real(ParamId::velToColor)) * (1.0 - lastMidiVelocity_);
+    c.targetColor = std::clamp(
+        (static_cast<double>(p.real(ParamId::color)) + c.modColor * 0.5 + modWheel * 0.25) * velScale, 0.0, 1.0);
+    c.targetGrit = std::clamp(static_cast<double>(p.real(ParamId::grit)) + modGrit * 0.5, 0.0, 1.0);
+
+    // Harmonic Comb decay / damping / fan glide at control rate so lanes and knob jumps never zipper.
+    const double decayComb = smCombDecay_.step(
+        std::clamp(static_cast<double>(p.real(ParamId::decay)) + c.modDecay * 0.5, 0.0, 1.0), combCoef);
+    const double tiltComb =
+        smCombTilt_.step(std::clamp(static_cast<double>(p.real(ParamId::tilt)) + c.modTilt, -1.0, 1.0), combCoef);
+    const double fanComb = smCombFan_.step(
+        std::clamp(static_cast<double>(p.real(ParamId::stereoFan)) + c.modFan * 0.5, 0.0, 1.0), combCoef);
+    const double combDampCutoff = 1400.0 * std::pow(10.0, tiltComb * 0.58 + 0.42);
+    c.comb = {
+        0.04 + std::pow(decayComb, 1.5) * 1.60,
+        hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * std::clamp(combDampCutoff, 450.0, 18000.0)), invSr_),
+        fanComb,
+        0.46 + 0.36 * static_cast<double>(p.real(ParamId::qSharpness)),
+    };
+
+    // Air shelf + zero-latency live Auto-Tame biquads.
+    const double airDb = smAirDb_.step(static_cast<double>(p.real(ParamId::airDb)), ctrlCoef);
+    c.airCoefs = hba::dsp::BiquadCoefs::highShelf(7600.0, 0.72, airDb, sampleRate_);
+    const double liveTameAmt = std::clamp(static_cast<double>(p.real(ParamId::tame)) + c.modTame * 0.5, 0.0, 1.0);
+    c.liveTameCutDb = 10.0 * liveTameAmt * std::clamp(liveTameEnv_ * 2.2, 0.0, 1.0);
+    c.liveTameCoefs = hba::dsp::BiquadCoefs::peak(static_cast<double>(p.real(ParamId::tameFocusHz)),
+                                                  1.2 + 2.4 * static_cast<double>(p.real(ParamId::tameSelect)),
+                                                  -c.liveTameCutDb, sampleRate_);
+}
+
+void Engine::process(const float* inL, const float* inR, const float* sidechainL, const float* sidechainR, float* outL,
+                     float* outR, int numSamples) noexcept PV_NONBLOCKING {
+    hba::dsp::ScopedFlushDenormals flush;
+    if (numSamples <= 0 || outL == nullptr || outR == nullptr)
+        return;
+
+    const Params p = targetParams_;
+    const auto engineMode = static_cast<EngineMode>(p.choice(ParamId::engineMode));
+    const auto latMode = static_cast<LatencyMode>(p.choice(ParamId::latencyMode));
+    const bool liveZeroLat = (latMode == LatencyMode::live0ms);
+    const bool wantCombAudio = liveZeroLat || (engineMode == EngineMode::harmonicComb);
+    const bool subMono = p.on(ParamId::subMono);
+    const bool demoOn = p.on(ParamId::demoAudition);
+    const bool limitOn = p.on(ParamId::limitOn);
+    const auto shaperModel = mapGritType(p.choice(ParamId::gritType));
+
+    const double bpm = std::clamp(transport_.bpm, 40.0, 260.0);
+    const double ppqPerSample = (bpm / 60.0) * invSr_;
+    if (transport_.playing)
+        hostPpq_ = transport_.ppq;
+
     voiceGlideCoef_ =
         hba::dsp::onePoleCoef(std::max(0.001, static_cast<double>(p.real(ParamId::glideMs)) * 0.001), invSr_);
 
@@ -1252,30 +1321,12 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
     const double targetInGain = hba::dsp::dbToGain(static_cast<double>(p.real(ParamId::inputDb)));
     const double targetOutGain = hba::dsp::dbToGain(static_cast<double>(p.real(ParamId::outputDb)));
     const double targetSubGain = hba::dsp::dbToGain(static_cast<double>(p.real(ParamId::subLevelDb)));
-    const double velScale = 1.0 - static_cast<double>(p.real(ParamId::velToColor)) * (1.0 - lastMidiVelocity_);
-    const double targetColor = std::clamp(
-        (static_cast<double>(p.real(ParamId::color)) + modColor * 0.5 + modWheel * 0.25) * velScale, 0.0, 1.0);
     const double targetShield = static_cast<double>(p.real(ParamId::transientShield));
-    const double targetGrit = std::clamp(static_cast<double>(p.real(ParamId::grit)) + modGrit * 0.5, 0.0, 1.0);
     const double targetSubHz = static_cast<double>(p.real(ParamId::subLockHz));
-    const double targetAirDb = static_cast<double>(p.real(ParamId::airDb));
     const double targetInHarm = static_cast<double>(p.real(ParamId::inHarmMix));
     const double shieldSens = static_cast<double>(p.real(ParamId::shieldSens));
     const double ceilingGain = hba::dsp::dbToGain(static_cast<double>(p.real(ParamId::ceilingDb)));
-    const double decayComb = std::clamp(static_cast<double>(p.real(ParamId::decay)) + modDecay * 0.5, 0.0, 1.0);
-    const double tiltComb = std::clamp(static_cast<double>(p.real(ParamId::tilt)) + modTilt, -1.0, 1.0);
-    const double fanComb = std::clamp(static_cast<double>(p.real(ParamId::stereoFan)) + modFan * 0.5, 0.0, 1.0);
-    const double qSharp = static_cast<double>(p.real(ParamId::qSharpness));
-    const double combDampCutoff = 1400.0 * std::pow(10.0, tiltComb * 0.58 + 0.42);
-    const CombBlockParams combParams{
-        0.04 + std::pow(decayComb, 1.5) * 1.60,
-        hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * std::clamp(combDampCutoff, 450.0, 18000.0)), invSr_),
-        fanComb,
-        0.46 + 0.36 * qSharp,
-    };
-    const double liveTameAmt = std::clamp(static_cast<double>(p.real(ParamId::tame)) + modTame * 0.5, 0.0, 1.0);
     const double tameFocusHz = static_cast<double>(p.real(ParamId::tameFocusHz));
-    const double liveTameCutDb = 10.0 * liveTameAmt * std::clamp(liveTameEnv_ * 2.2, 0.0, 1.0);
 
     const bool hasScBus = (sidechainL != nullptr && sidechainR != nullptr);
     const bool analyzeSc = !liveZeroLat && engineMode == EngineMode::carrierMorph && hasScBus;
@@ -1287,16 +1338,20 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
     float blockMaxTrans = 0.0f;
     double blockMinGr = 1.0;
 
-    // Smoothly updated block-rate Air Shelf & Live Auto-Tame biquads.
-    const double smoothAirDb = smAirDb_.step(targetAirDb, blkSmCoef);
-    const auto airCoefs = hba::dsp::BiquadCoefs::highShelf(7600.0, 0.72, smoothAirDb, sampleRate_);
-    const auto liveTameCoefs = hba::dsp::BiquadCoefs::peak(
-        tameFocusHz, 1.2 + 2.4 * static_cast<double>(p.real(ParamId::tameSelect)), -liveTameCutDb, sampleRate_);
-
     std::array<float, hba::dsp::kMaxOversampling> osBufL{};
     std::array<float, hba::dsp::kMaxOversampling> osBufR{};
+    std::array<float, hba::dsp::kMaxOversampling> alignBufL{};
+    std::array<float, hba::dsp::kMaxOversampling> alignBufR{};
 
     for (int i = 0; i < numSamples; ++i) {
+        if (controlCountdown_ <= 0) {
+            updateControl(p);
+            controlCountdown_ = kControlStride;
+        }
+        --controlCountdown_;
+        ++samplesSinceControl_;
+        const ControlState& ctl = control_;
+
         hostPpq_ += ppqPerSample;
         notePpq_ += ppqPerSample;
         freeSec_ += invSr_;
@@ -1305,10 +1360,10 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         const double inGain = smInputGain_.step(targetInGain, smCoef);
         const double outGain = smOutputGain_.step(targetOutGain, smCoef);
         const double subGain = smSubGain_.step(targetSubGain, smCoef);
-        const double midiGate = smMidiGate_.step(midiWaiting ? 0.0 : 1.0, midiGateCoef);
-        const double colorMix = smColor_.step(targetColor, smCoef) * midiGate;
+        const double midiGate = smMidiGate_.step(ctl.midiWaiting ? 0.0 : 1.0, midiGateCoef);
+        const double colorMix = smColor_.step(ctl.targetColor, smCoef) * midiGate;
         const double shieldAmt = smShield_.step(targetShield, smCoef);
-        const double gritAmt = smGrit_.step(targetGrit, smCoef);
+        const double gritAmt = smGrit_.step(ctl.targetGrit, smCoef);
         const double subHz = smSubHz_.step(targetSubHz, smCoef);
         const double inHarm = smInHarm_.step(targetInHarm, smCoef);
         const double combBlend = smCombBlend_.step(wantCombAudio ? 1.0 : 0.0, combFadeCoef);
@@ -1393,8 +1448,8 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
                 buf_->stft.processSample(static_cast<float>(bodyL), static_cast<float>(bodyR), static_cast<float>(scL),
                                          static_cast<float>(scR), analyzeSc, stftOutL, stftOutR,
                                          [&](hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept {
-                                             processStftFrame(fb, p, modDecay, modTame, modTilt, modFan, modMorph,
-                                                              !wantCombAudio);
+                                             processStftFrame(fb, p, ctl.modDecay, ctl.modTame, ctl.modTilt, ctl.modFan,
+                                                              ctl.modMorph, !wantCombAudio);
                                          });
             }
 
@@ -1402,16 +1457,16 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
             double combOutR = 0.0;
             if (runComb) {
                 double cL = 0.0, cR = 0.0;
-                processCombSample(bodyL, bodyR, combParams, cL, cR);
+                processCombSample(bodyL, bodyR, ctl.comb, cL, cR);
                 const double pk = std::max(std::abs(cL), std::abs(cR));
                 liveTameEnv_ += 0.002 * (pk - liveTameEnv_);
-                cL = liveTameL_.process(liveTameCoefs, cL);
-                cR = liveTameR_.process(liveTameCoefs, cR);
+                cL = liveTameL_.process(ctl.liveTameCoefs, cL);
+                cR = liveTameR_.process(ctl.liveTameCoefs, cR);
                 combOutL = combDelayL_.process(cL);
                 combOutR = combDelayR_.process(cR);
                 if (wantCombAudio) {
                     pushCombTelemetrySample(static_cast<float>(0.5 * (bodyL + bodyR)),
-                                            static_cast<float>(0.5 * (cL + cR)), liveTameCutDb, tameFocusHz);
+                                            static_cast<float>(0.5 * (cL + cR)), ctl.liveTameCutDb, tameFocusHz);
                 }
             } else {
                 // Keep comb delay line quiet when inactive so switching into Comb is silent.
@@ -1425,54 +1480,64 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
             // Exact 0-sample latency Harmonic Comb mode with zero-latency real FFT telemetry!
             stftRunning_ = false;
             double cL = 0.0, cR = 0.0;
-            processCombSample(bodyL, bodyR, combParams, cL, cR);
+            processCombSample(bodyL, bodyR, ctl.comb, cL, cR);
             const double pk = std::max(std::abs(cL), std::abs(cR));
             liveTameEnv_ += 0.002 * (pk - liveTameEnv_);
-            wetBodyL = liveTameL_.process(liveTameCoefs, cL);
-            wetBodyR = liveTameR_.process(liveTameCoefs, cR);
+            wetBodyL = liveTameL_.process(ctl.liveTameCoefs, cL);
+            wetBodyR = liveTameR_.process(ctl.liveTameCoefs, cR);
             pushCombTelemetrySample(static_cast<float>(0.5 * (bodyL + bodyR)),
-                                    static_cast<float>(0.5 * (wetBodyL + wetBodyR)), liveTameCutDb, tameFocusHz);
+                                    static_cast<float>(0.5 * (wetBodyL + wetBodyR)), ctl.liveTameCutDb, tameFocusHz);
         }
 
         // 4. Blend colored body + optional unquantized source grit + recombine phase-locked Sub & Transients!
         double midHighL = (1.0 - colorMix) * alignedDryBodyL + colorMix * (wetBodyL + inHarm * 0.45 * alignedDryBodyL);
         double midHighR = (1.0 - colorMix) * alignedDryBodyR + colorMix * (wetBodyR + inHarm * 0.45 * alignedDryBodyR);
+        double bypassL = alignedSubL + alignedTransL;
+        double bypassR = alignedSubR + alignedTransR;
 
-        // 5. Post-Color ADAA2 Grit (oversampled on mid/high; click-free bypass through 0%).
-        if (gritAmt > 1.0e-4) {
-            const double driveGain = 1.0 + gritAmt * 5.2;
-            const double invComp = 1.0 / (1.0 + gritAmt * 1.15);
-            const auto shapeGrit = [&](hba::dsp::MultiShaperAdaa2& shaper, double x) noexcept {
-                double dry = 0.0;
-                const double s = shaper.process(x, driveGain, 0.06 * gritAmt, shaperModel, shaperModel, 1.0, dry);
-                return dry * (1.0 - gritAmt) + s * invComp * gritAmt;
-            };
-            if (preparedOsFactor_ <= 1) {
-                // 1x: shape the base-rate sample directly (hba::dsp::Oversampler has no 1x mode).
-                midHighL = shapeGrit(shaperL_, midHighL);
-                midHighR = shapeGrit(shaperR_, midHighR);
-            } else {
-                osL_.up(static_cast<float>(midHighL), osBufL.data());
-                osR_.up(static_cast<float>(midHighR), osBufR.data());
-                for (int os = 0; os < preparedOsFactor_; ++os) {
-                    const auto idx = static_cast<std::size_t>(os);
-                    osBufL[idx] = static_cast<float>(shapeGrit(shaperL_, static_cast<double>(osBufL[idx])));
-                    osBufR[idx] = static_cast<float>(shapeGrit(shaperR_, static_cast<double>(osBufR[idx])));
-                }
-                midHighL = static_cast<double>(osL_.down(osBufL.data()));
-                midHighR = static_cast<double>(osR_.down(osBufR.data()));
-            }
+        // 5. Post-Color ADAA2 Grit on mid/high. The oversampler and the shaper's one-sample ADAA register run
+        // at every Grit setting (the shaper bypasses below 0.01%), and Sub + Transients take the identical
+        // up / one-sample / down trip, so latency and phase never change as Grit crosses zero.
+        const bool shapeOn = gritAmt > 1.0e-4;
+        const double driveGain = 1.0 + gritAmt * 5.2;
+        const double invComp = 1.0 / (1.0 + gritAmt * 1.15);
+        const auto gritSample = [&](hba::dsp::MultiShaperAdaa2& shaper, double x) noexcept {
+            if (!shapeOn)
+                return shaper.bypass(x);
+            double dry = 0.0;
+            const double s = shaper.process(x, driveGain, 0.06 * gritAmt, shaperModel, shaperModel, 1.0, dry);
+            return dry * (1.0 - gritAmt) + s * invComp * gritAmt;
+        };
+        if (preparedOsFactor_ <= 1) {
+            // 1x: shape the base-rate sample directly (hba::dsp::Oversampler has no 1x mode).
+            midHighL = gritSample(shaperL_, midHighL);
+            midHighR = gritSample(shaperR_, midHighR);
+            bypassL = std::exchange(alignZ1L_, bypassL);
+            bypassR = std::exchange(alignZ1R_, bypassR);
         } else {
-            (void)shaperL_.bypass(midHighL);
-            (void)shaperR_.bypass(midHighR);
+            osL_.up(static_cast<float>(midHighL), osBufL.data());
+            osR_.up(static_cast<float>(midHighR), osBufR.data());
+            alignOsL_.up(static_cast<float>(bypassL), alignBufL.data());
+            alignOsR_.up(static_cast<float>(bypassR), alignBufR.data());
+            for (int os = 0; os < preparedOsFactor_; ++os) {
+                const auto idx = static_cast<std::size_t>(os);
+                osBufL[idx] = static_cast<float>(gritSample(shaperL_, static_cast<double>(osBufL[idx])));
+                osBufR[idx] = static_cast<float>(gritSample(shaperR_, static_cast<double>(osBufR[idx])));
+                alignBufL[idx] = static_cast<float>(std::exchange(alignZ1L_, static_cast<double>(alignBufL[idx])));
+                alignBufR[idx] = static_cast<float>(std::exchange(alignZ1R_, static_cast<double>(alignBufR[idx])));
+            }
+            midHighL = static_cast<double>(osL_.down(osBufL.data()));
+            midHighR = static_cast<double>(osR_.down(osBufR.data()));
+            bypassL = static_cast<double>(alignOsL_.down(alignBufL.data()));
+            bypassR = static_cast<double>(alignOsR_.down(alignBufR.data()));
         }
 
         // 6. Air high-shelf on mid/high + exact phase-aligned recombination with Sub + Transients!
-        midHighL = airL_.process(airCoefs, midHighL);
-        midHighR = airR_.process(airCoefs, midHighR);
+        midHighL = airL_.process(ctl.airCoefs, midHighL);
+        midHighR = airR_.process(ctl.airCoefs, midHighR);
 
-        double yL = dcL_.process((alignedSubL + alignedTransL + midHighL) * outGain);
-        double yR = dcR_.process((alignedSubR + alignedTransR + midHighR) * outGain);
+        double yL = dcL_.process((bypassL + midHighL) * outGain);
+        double yR = dcR_.process((bypassR + midHighR) * outGain);
 
         // 7. Zero-extra-latency ADAA1 C^2 safety ceiling limiter with accurate GR metering.
         if (limitOn) {
@@ -1504,7 +1569,7 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
     telemetry_.peakR = blockPeakR;
     telemetry_.grDb = static_cast<float>(hba::dsp::gainToDb(std::clamp(blockMinGr, 0.05, 1.0)));
     telemetry_.transientAmt = 0.65f * telemetry_.transientAmt + 0.35f * blockMaxTrans;
-    telemetry_.pitchBendSt = static_cast<float>(pitchBendSt);
+    telemetry_.pitchBendSt = static_cast<float>(control_.pitchBendSt);
     telemetry_.sampleRate = static_cast<float>(sampleRate_);
     telemetry_.latencySamples = latencySamples();
     telemetry_.ppq = hostPpq_;

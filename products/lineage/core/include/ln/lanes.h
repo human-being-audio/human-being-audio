@@ -101,16 +101,30 @@ inline constexpr std::array<LaneSpan, kLaneTargetCount> kLaneSpans{{
     {0.50f, false},  // density
 }};
 
-inline float laneSum(const Params& params, const std::array<float, kLaneCount>& sends, LaneTarget target) noexcept {
-    float sum = 0.0f;
+using LaneTargets = std::array<LaneTarget, kLaneCount>;
+using LaneTargetSums = std::array<float, kLaneTargetCount>;
+
+// Each lane's destination, read once per block.
+inline LaneTargets laneTargetsOf(const Params& params) noexcept {
+    LaneTargets targets{};
     for (int lane = 0; lane < kLaneCount; ++lane)
-        if (laneTargetOf(params, lane) == target)
-            sum += sends[static_cast<std::size_t>(lane)];
-    return sum;
+        targets[static_cast<std::size_t>(lane)] = laneTargetOf(params, lane);
+    return targets;
 }
 
-inline float laneApply(LaneTarget target, float base, float sum) noexcept {
+// Per-target sums of the lane sends in one pass, adding lanes in ascending order.
+inline LaneTargetSums laneSums(const LaneTargets& targets,
+                               const std::array<float, kLaneCount>& sends) noexcept HBA_NONBLOCKING {
+    LaneTargetSums sums{};
+    for (std::size_t lane = 0; lane < targets.size(); ++lane)
+        sums[static_cast<std::size_t>(targets[lane])] += sends[lane];
+    return sums;
+}
+
+inline float laneApply(LaneTarget target, float base, float sum) noexcept HBA_NONBLOCKING {
     const LaneSpan span = kLaneSpans[static_cast<std::size_t>(target)];
+    if (sum == 0.0f) // exact: 2^0 == 1 and base + 0 == base, so unmodulated targets skip the pow
+        return base;
     return span.octaves ? base * std::pow(2.0f, span.amount * sum) : base + span.amount * sum;
 }
 

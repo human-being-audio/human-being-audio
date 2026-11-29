@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // 7-stage (14-pole + 14-zero) TPT Cytomic Pole-Zero SVF Lattice with:
 //   - Provably passive nonlinear OTA resonance damping (singing Q up to 45)
 //   - Per-sample oversampled Audio-Rate Filter FM

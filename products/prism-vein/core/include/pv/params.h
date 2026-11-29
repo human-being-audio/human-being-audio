@@ -418,19 +418,25 @@ struct Params {
     constexpr bool on(ParamId id) const noexcept PV_NONBLOCKING { return real(id) >= 0.5f; }
 };
 
+// Grit oversampling factor selected by the Quality parameter (pass to Engine::prepare).
+constexpr int qualityFactor(const Params& p) noexcept PV_NONBLOCKING {
+    return kQualityFactors[static_cast<std::size_t>(p.choice(ParamId::quality))];
+}
+
 struct ChordPreset {
     std::string_view label;
     std::uint16_t mask;
 };
 
 inline constexpr std::array<ChordPreset, 8> kChordPresets{{
-    {"F m9", 0x01A9u},    // C, D#, F, G, G#
-    {"Eb M9", 0x059Au},   // D, D#, F, G, A#
-    {"F Phryg", 0x0161u}, // C, F, F#, G#
-    {"Ab Lyd", 0x0998u},  // D, D#, G, G#, A#
-    {"C m11", 0x04ADu},   // C, D, D#, F, G, A#
+    // Bit n = pitch class n (C = bit 0 ... B = bit 11).
+    {"F m9", 0x01A9u},    // C, D#, F, G, G#     = F Ab C Eb G
+    {"Eb M9", 0x04ACu},   // D, D#, F, G, A#     = Eb G Bb D F
+    {"F Phryg", 0x0161u}, // C, F, F#, G#        = F Gb Ab C
+    {"Ab Lyd", 0x058Cu},  // D, D#, G, G#, A#    = Ab Bb D Eb G (maj9#11, no 3rd)
+    {"C m11", 0x04ADu},   // C, D, D#, F, G, A#  = C Eb G Bb D F
     {"D sus2", 0x0214u},  // D, E, A
-    {"Tritone", 0x0861u}, // C, F, F#, B
+    {"Tritone", 0x0861u}, // C, F, F#, B         = C-F# + F-B
     {"F 5th", 0x0021u},   // C, F
 }};
 

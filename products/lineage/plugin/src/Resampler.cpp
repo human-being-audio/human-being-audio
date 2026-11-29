@@ -11,10 +11,12 @@ namespace ln {
 juce::File Resampler::directory() { return hba::host::studioUserDirectory("Lineage", "Resamples"); }
 
 Resampler::Resampler()
-    : worker_("Lineage WAV Bounce", [](const ExportRequest& req) {
+    : worker_("Lineage WAV Bounce", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
           std::vector<float> left, right;
-          Engine::renderOffline(req.params, req.curves, req.sampleRate, req.bpm, req.note, req.bars,
-                                req.printBuf.valid() ? &req.printBuf : nullptr, left, right);
+          if (!Engine::renderOffline(req.params, req.curves, req.sampleRate, req.bpm, req.note, req.bars,
+                                     req.printBuf.valid() ? &req.printBuf : nullptr, left, right,
+                                     [&cancel] { return cancel.requested(); }))
+              return std::vector<float>{};
           std::vector<float> interleaved(left.size() * 2u);
           for (std::size_t i = 0; i < left.size(); ++i) {
               interleaved[i * 2u] = left[i];

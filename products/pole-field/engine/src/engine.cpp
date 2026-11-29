@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pf/engine.h"
 
 #include "pole_zero.h"
@@ -358,6 +359,11 @@ struct Engine::Impl {
         const double envRelCoef = hba::dsp::onePoleCoef(
             std::max(0.005, static_cast<double>(params[ParamId::envRelease]) * 0.001), 1.0 / sampleRate);
 
+        // Lane configs and targets are fixed for the block: extract them once, not per lane per sample.
+        const LaneConfigs laneCfgs = extractLaneConfigs(params);
+        const std::array<LaneTarget, kLaneCount> targets = laneTargets(params);
+        const double motion = static_cast<double>(params[ParamId::motion]);
+
         constexpr std::uint64_t kCoefStride = 8;
         double maxGrDb = 0.0;
 
@@ -388,51 +394,32 @@ struct Engine::Impl {
             envState += (envTarget > envState ? envAtkCoef : envRelCoef) * (envTarget - envState);
 
             // Evaluate lanes every sample (with live envState feeding any Shape == Env lane).
-            std::array<float, kLaneCount> sends {};
+            const hba::dsp::LaneClock clock{ppq, notePpq, freeSec, noteSec};
+            std::array<float, kLaneCount> sends{};
             for (int l = 0; l < kLaneCount; ++l)
                 sends[static_cast<std::size_t>(l)] =
-                    static_cast<float>(laneSend(params, laneCurves, l, ppq, envState, notePpq, freeSec, noteSec));
+                    static_cast<float>(laneSend(laneCfgs, laneCurves, l, clock, envState, motion));
+            const std::array<float, kLaneTargetCount> sums = laneSums(targets, sends);
+            const auto modulated = [&](LaneTarget target, ParamId id) noexcept PF_NONBLOCKING {
+                return static_cast<double>(laneApply(target, params[id], sums[static_cast<std::size_t>(target)]));
+            };
 
-            const double tX = std::clamp(static_cast<double>(laneApply(LaneTarget::morphX, params[ParamId::morphX],
-                                                                       laneSum(params, sends, LaneTarget::morphX))) +
-                                             timbreOffsetTarget,
-                                         0.0, 1.0);
-            const double tY = std::clamp(static_cast<double>(laneApply(LaneTarget::morphY, params[ParamId::morphY],
-                                                                       laneSum(params, sends, LaneTarget::morphY))) +
-                                             0.45 * modWheelTarget,
-                                         0.0, 1.0);
-            const double tZ = std::clamp(static_cast<double>(laneApply(LaneTarget::morphZ, params[ParamId::morphZ],
-                                                                       laneSum(params, sends, LaneTarget::morphZ))) +
-                                             0.40 * aftertouchTarget,
-                                         0.0, 1.0);
-            const double tFreq = std::clamp(static_cast<double>(laneApply(LaneTarget::freq, params[ParamId::freq],
-                                                                          laneSum(params, sends, LaneTarget::freq))),
-                                            -48.0, 48.0);
-            const double tRes = std::clamp(static_cast<double>(laneApply(LaneTarget::res, params[ParamId::res],
-                                                                         laneSum(params, sends, LaneTarget::res))),
-                                           0.0, 1.0);
-            const double tXform =
-                std::clamp(static_cast<double>(laneApply(LaneTarget::transform, params[ParamId::transform],
-                                                         laneSum(params, sends, LaneTarget::transform))),
-                           -1.0, 1.0);
-            const double tDrive = std::clamp(static_cast<double>(laneApply(LaneTarget::drive, params[ParamId::drive],
-                                                                           laneSum(params, sends, LaneTarget::drive))) +
-                                                 0.25 * aftertouchTarget,
-                                             0.0, 1.0);
-            const double tSpread =
-                std::clamp(static_cast<double>(laneApply(LaneTarget::spread, params[ParamId::spread],
-                                                         laneSum(params, sends, LaneTarget::spread))),
-                           0.0, 1.0);
-            const double tMix = std::clamp(static_cast<double>(laneApply(LaneTarget::mix, params[ParamId::mix],
-                                                                         laneSum(params, sends, LaneTarget::mix))),
-                                           0.0, 1.0);
-            const double tFm = std::clamp(static_cast<double>(laneApply(LaneTarget::fm, params[ParamId::fmAmount],
-                                                                        laneSum(params, sends, LaneTarget::fm))),
-                                          0.0, 1.0);
+            const double tX = std::clamp(modulated(LaneTarget::morphX, ParamId::morphX) + timbreOffsetTarget, 0.0, 1.0);
+            const double tY =
+                std::clamp(modulated(LaneTarget::morphY, ParamId::morphY) + 0.45 * modWheelTarget, 0.0, 1.0);
+            const double tZ =
+                std::clamp(modulated(LaneTarget::morphZ, ParamId::morphZ) + 0.40 * aftertouchTarget, 0.0, 1.0);
+            const double tFreq = std::clamp(modulated(LaneTarget::freq, ParamId::freq), -48.0, 48.0);
+            const double tRes = std::clamp(modulated(LaneTarget::res, ParamId::res), 0.0, 1.0);
+            const double tXform = std::clamp(modulated(LaneTarget::transform, ParamId::transform), -1.0, 1.0);
+            const double tDrive =
+                std::clamp(modulated(LaneTarget::drive, ParamId::drive) + 0.25 * aftertouchTarget, 0.0, 1.0);
+            const double tSpread = std::clamp(modulated(LaneTarget::spread, ParamId::spread), 0.0, 1.0);
+            const double tMix = std::clamp(modulated(LaneTarget::mix, ParamId::mix), 0.0, 1.0);
+            const double tFm = std::clamp(modulated(LaneTarget::fm, ParamId::fmAmount), 0.0, 1.0);
 
             // Smooth Fit in (cos, sin) vector form so 359 -> 0 deg wraps continuously with zero glitch!
-            const double rawFit = static_cast<double>(
-                laneApply(LaneTarget::fit, params[ParamId::fit], laneSum(params, sends, LaneTarget::fit)));
+            const double rawFit = modulated(LaneTarget::fit, ParamId::fit);
             const double fitRad = hba::dsp::frac(rawFit / 360.0) * hba::dsp::kTwoPi;
             const double scFit = fitCos.step(std::cos(fitRad), controlCoef);
             const double ssFit = fitSin.step(std::sin(fitRad), controlCoef);
@@ -631,7 +618,7 @@ struct Engine::Impl {
                 lastNoteSec = noteSec;
                 for (int l = 0; l < kLaneCount; ++l) {
                     const auto li = static_cast<std::size_t>(l);
-                    lastLanePhase[li] = static_cast<float>(lanePhaseFor(params, l, ppq, notePpq, freeSec, noteSec));
+                    lastLanePhase[li] = static_cast<float>(hba::dsp::resolveLanePhase(laneCfgs, l, clock));
                     lastLaneValue[li] = sends[li];
                 }
                 effective.morphX = static_cast<float>(sX);

@@ -89,8 +89,6 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::uint16_t audioChordMask_ = kDefaultChordMask;
     LaneCurves audioCurves_ = defaultLaneCurves();
     std::vector<float> monoScratchR_;
-    std::vector<float> scScratchL_;
-    std::vector<float> scScratchR_;
 
     std::atomic<bool> pendingPrepare_{false};
 

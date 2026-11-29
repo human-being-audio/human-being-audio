@@ -12,6 +12,7 @@ class FakeModel final : public Model {
 
     float get(ParamId id) const override { return params_[id]; }
     void begin(ParamId) override {}
+    void beginNudge(ParamId) override {}
     void set(ParamId id, float real) override;
     void end(ParamId) override {}
 
@@ -20,6 +21,7 @@ class FakeModel final : public Model {
 
     hba::dsp::Curve laneCurve(int lane) const override;
     void setLaneCurve(int lane, const hba::dsp::Curve& curve) override;
+    void setCustomLaneCurve(int lane, const hba::dsp::Curve& curve) override;
 
     const TelemetrySnapshot& visuals() override;
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // PF_NONBLOCKING marks a function as real-time safe. With clang it expands to
 // [[clang::nonblocking]], and pf_engine is built with -Werror=function-effects,
 // so the compiler proves that nothing reachable from Engine::process allocates,

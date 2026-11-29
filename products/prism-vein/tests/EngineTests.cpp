@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -85,7 +86,8 @@ TEST_CASE("Prism Vein Engine stays finite across all 4 engines, MIDI chords, sid
             engine.setParams(p);
             engine.prepare(sr, block);
 
-            CHECK(engine.latencySamples() == (latMode == 1 ? 0 : pv::Engine::kFftSize));
+            CHECK(engine.latencySamples() ==
+                  (latMode == 1 ? 0 : pv::Engine::kFftSize) + pv::Engine::gritLatencySamples(2));
 
             for (int off = 0; off < total; off += block) {
                 if (off == 4096) {
@@ -324,8 +326,9 @@ TEST_CASE("Prism Vein Engine switching, Freeze capture, Grit zero-crossing, and 
             prevL = outL[static_cast<std::size_t>(i)];
         }
     }
-    // No harsh sample-to-sample discontinuities across mode switch, freeze toggle, or grit 0% sweep.
-    CHECK(maxJump < 0.45f);
+    // No harsh sample-to-sample discontinuities across mode switch, freeze toggle, or grit 0% sweep
+    // (the demo loop's own steepest edge is ~0.055 per sample).
+    CHECK(maxJump < 0.08f);
 
     // Multi-rate stability check (44.1 kHz, 96 kHz, 192 kHz) + Live 0ms real spectrum check.
     for (double testSr : {44100.0, 96000.0, 192000.0}) {
@@ -379,8 +382,9 @@ TEST_CASE("Prism Vein 1x Quality shapes Grit at the base rate with full-strength
 
     const auto thdDb = [&](int quality) {
         pv::Engine engine;
-        engine.setParams(gritOnlyParams(quality));
-        engine.prepare(sr, 256);
+        const auto params = gritOnlyParams(quality);
+        engine.setParams(params);
+        engine.prepare(sr, 256, pv::qualityFactor(params));
         std::vector<float> in(total), outL(total), outR(total);
         for (int i = 0; i < total; ++i)
             in[static_cast<std::size_t>(i)] =
@@ -501,4 +505,133 @@ TEST_CASE("Prism Vein Harmonic Comb reaches its lowest -2 Oct pitch at 192 kHz w
     CAPTURE(atPitch, atOldClamp);
     CHECK(atPitch > 0.4);
     CHECK(atOldClamp < 0.2);
+}
+
+namespace {
+
+// Live 0ms or STFT path with Color 0 (dry body), no Air/limiter/lanes; Shield and the Sub split stay on so
+// the Sub + Transient bypass and the mid/high Grit path must stay aligned.
+pv::Params alignmentParams(int quality, bool live, float grit) {
+    auto p = pv::Params::defaults();
+    p.set(pv::ParamId::quality, static_cast<float>(quality));
+    p.set(pv::ParamId::latencyMode, live ? 1.0f : 0.0f);
+    p.set(pv::ParamId::color, 0.0f);
+    p.set(pv::ParamId::grit, grit);
+    p.set(pv::ParamId::airDb, 0.0f);
+    p.set(pv::ParamId::limitOn, 0.0f);
+    for (int l = 0; l < pv::kLaneCount; ++l)
+        p.set(pv::laneParam(l, pv::LaneField::on), 0.0f);
+    return p;
+}
+
+std::vector<float> renderLeft(const pv::Params& p, const std::vector<float>& in, int block,
+                              const pv::Params* switchTo = nullptr, int switchAt = -1) {
+    pv::Engine engine;
+    engine.setParams(p);
+    engine.prepare(48000.0, block, pv::qualityFactor(p));
+    const int n = static_cast<int>(in.size());
+    std::vector<float> outL(in.size()), outR(in.size());
+    for (int off = 0; off < n; off += block) {
+        if (switchTo != nullptr && off == switchAt)
+            engine.setParams(*switchTo);
+        const int count = std::min(block, n - off);
+        engine.process(in.data() + off, in.data() + off, nullptr, nullptr, outL.data() + off, outR.data() + off, count);
+    }
+    return outL;
+}
+
+} // namespace
+
+TEST_CASE("Prism Vein Grit keeps latency and phase constant as it crosses 0%", "[engine]") {
+    constexpr int total = 32768;
+    constexpr int settle = 4096;
+    hba::dsp::XorShift32 rng;
+    rng.seed(99u);
+    std::vector<float> noise(total);
+    for (auto& v : noise)
+        v = static_cast<float>(0.25 * rng.nextBipolar());
+    std::vector<float> impulse(4096, 0.0f);
+    impulse[100] = 1.0f;
+
+    for (int quality = 0; quality < 3; ++quality) {
+        for (const bool live : {true, false}) {
+            const auto off = alignmentParams(quality, live, 0.0f);
+            const auto on = alignmentParams(quality, live, 0.0005f);
+            CAPTURE(quality, live);
+
+            pv::Engine engine;
+            engine.setParams(off);
+            engine.prepare(48000.0, 256, pv::qualityFactor(off));
+            const int expected =
+                (live ? 0 : pv::Engine::kFftSize) + pv::Engine::gritLatencySamples(pv::qualityFactor(off));
+            CHECK(engine.latencySamples() == expected);
+
+            // The impulse lands on the reported latency with Grit off and just on.
+            for (const auto* params : {&off, &on}) {
+                const auto ir = renderLeft(*params, impulse, 256);
+                const auto peak =
+                    std::max_element(ir.begin(), ir.end(), [](float a, float b) { return std::abs(a) < std::abs(b); });
+                CHECK(static_cast<int>(peak - ir.begin()) - 100 == expected);
+            }
+
+            // 0.05% Grit is a near-null against 0%: the paths line up (before: a 5-sample lag, +3 dB residual).
+            const auto outOff = renderLeft(off, noise, 256);
+            const auto outOn = renderLeft(on, noise, 256);
+            double diff = 0.0;
+            double ref = 0.0;
+            for (int i = settle; i < total; ++i) {
+                const double d = static_cast<double>(outOn[static_cast<std::size_t>(i)]) -
+                                 static_cast<double>(outOff[static_cast<std::size_t>(i)]);
+                diff += d * d;
+                ref += static_cast<double>(outOff[static_cast<std::size_t>(i)]) *
+                       static_cast<double>(outOff[static_cast<std::size_t>(i)]);
+            }
+            const double nullDb = 10.0 * std::log10(diff / ref);
+            CAPTURE(nullDb);
+            CHECK(nullDb < -60.0);
+
+            // Switching 0% -> 0.05% mid-stream never steps away from the 0% render.
+            const auto outSwitch = renderLeft(off, noise, 256, &on, 16384);
+            double maxDev = 0.0;
+            for (int i = 16000; i < 20000; ++i)
+                maxDev = std::max(maxDev, std::abs(static_cast<double>(outSwitch[static_cast<std::size_t>(i)]) -
+                                                   static_cast<double>(outOff[static_cast<std::size_t>(i)])));
+            CAPTURE(maxDev);
+            CHECK(maxDev < 1.0e-3);
+        }
+    }
+}
+
+TEST_CASE("Prism Vein output is independent of the host block size with fast lanes", "[engine]") {
+    constexpr int total = 24000;
+    hba::dsp::XorShift32 rng;
+    rng.seed(7u);
+    std::vector<float> noise(total);
+    for (auto& v : noise)
+        v = static_cast<float>(0.3 * rng.nextBipolar());
+
+    for (const auto mode : {pv::EngineMode::harmonicComb, pv::EngineMode::chordLattice}) {
+        for (const bool live : {true, false}) {
+            auto p = pv::Params::defaults();
+            p.set(pv::ParamId::engineMode, static_cast<float>(mode));
+            p.set(pv::ParamId::latencyMode, live ? 1.0f : 0.0f);
+            p.set(pv::ParamId::color, 1.0f);
+            constexpr std::array targets{pv::LaneTarget::decay, pv::LaneTarget::tilt, pv::LaneTarget::fan,
+                                         pv::LaneTarget::shift};
+            for (int l = 0; l < pv::kLaneCount; ++l) {
+                p.set(pv::laneParam(l, pv::LaneField::on), 1.0f);
+                p.set(pv::laneParam(l, pv::LaneField::mode), static_cast<float>(pv::LaneMode::freeRun));
+                p.set(pv::laneParam(l, pv::LaneField::hz), 3.0f + 2.0f * static_cast<float>(l));
+                p.set(pv::laneParam(l, pv::LaneField::depth), 0.8f);
+                p.set(pv::laneParam(l, pv::LaneField::target),
+                      static_cast<float>(targets[static_cast<std::size_t>(l)]));
+            }
+            const auto reference = renderLeft(p, noise, 64);
+            for (const int block : {137, 512, 2048}) {
+                CAPTURE(static_cast<int>(mode), live, block);
+                // Before the control stride, lanes ran once per call: 512 vs 64 differed by +2.5 dB (RMS).
+                CHECK(renderLeft(p, noise, block) == reference);
+            }
+        }
+    }
 }

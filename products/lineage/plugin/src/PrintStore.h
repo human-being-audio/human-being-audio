@@ -37,7 +37,9 @@ class PrintStore final : private juce::Thread {
                     bool stackGeneration);
 
     bool loadAudioFile(const juce::File& file, double targetSampleRate);
-    void browseLoadWavAsync(double targetSampleRate);
+    // Opens the audio file chooser; `onChosen` runs on the message thread only if the user picks an
+    // existing file while this store is alive. It does not load the file.
+    void browseAudioFileAsync(std::function<void(const juce::File&)> onChosen);
     bool canStepBack() const noexcept { return canStepBack_.load(std::memory_order_acquire); }
     bool stepBack();
     void clear();

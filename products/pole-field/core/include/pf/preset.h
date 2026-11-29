@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Preset loading and saving as JSON, including custom movement curves and
 // optional Burg LPC imprinted corner data.
 #pragma once

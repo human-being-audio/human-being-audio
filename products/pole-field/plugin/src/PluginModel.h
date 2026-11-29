@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "PluginProcessor.h"
@@ -19,6 +20,7 @@ public:
 
     float get(ParamId id) const override;
     void begin(ParamId id) override;
+    void beginNudge(ParamId id) override;
     void set(ParamId id, float real) override;
     void end(ParamId id) override;
 
@@ -27,6 +29,7 @@ public:
 
     Curve laneCurve(int lane) const override;
     void setLaneCurve(int lane, const Curve& curve) override;
+    void setCustomLaneCurve(int lane, const Curve& curve) override;
 
     ImprintData imprint() const override;
     std::string imprintLabel() const override;

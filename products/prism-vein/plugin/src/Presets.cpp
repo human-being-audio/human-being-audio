@@ -20,8 +20,6 @@ int categoryOrder(const std::string& cat) {
     };
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), cat) - kOrder.begin());
 }
-
-std::optional<Preset> parsePresetCompat(std::string_view json) { return parsePreset(json); }
 } // namespace
 
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Prism Vein", "Presets"); }
@@ -40,9 +38,9 @@ Presets::~Presets() { *alive_ = false; }
 void Presets::scanPresets() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
         PrismVeinPresetsData::namedResourceList, PrismVeinPresetsData::originalFilenames,
-        PrismVeinPresetsData::namedResourceListSize, PrismVeinPresetsData::getNamedResource, parsePresetCompat,
-        categoryOrder, true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePresetCompat, "User", false);
+        PrismVeinPresetsData::namedResourceListSize, PrismVeinPresetsData::getNamedResource, parsePreset, categoryOrder,
+        true);
+    hba::host::appendUserPresets(presets_, userDirectory(), parsePreset, "User", false);
 }
 
 std::vector<ui::PresetEntry> Presets::entries() const {
@@ -121,7 +119,7 @@ void Presets::saveUserPresetAsync() {
                               const auto extra = stateStore_.all();
                               data.chordMask = extra.chordMask;
                               data.curves = extra.curves;
-                              file.replaceWithText(serializePreset(data));
+                              file.replaceWithText(serialisePreset(data));
                               scanPresets();
                               setCurrentName(data.name);
                           });

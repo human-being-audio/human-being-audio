@@ -27,8 +27,10 @@ struct Context {
 
 namespace colour {
 using hba::ui::colour::edge;
+using hba::ui::colour::lerpArgb;
 using hba::ui::colour::panel;
 using hba::ui::colour::raised;
+using hba::ui::colour::scaleRgb;
 using hba::ui::colour::text;
 using hba::ui::colour::textDim;
 using hba::ui::colour::textFaint;
@@ -54,24 +56,6 @@ inline constexpr std::array<unsigned, kPadProgramCount> padPalette{
 
 inline unsigned padAccent(int program) {
     return padPalette[static_cast<std::size_t>(std::clamp(program, 0, kPadProgramCount - 1))];
-}
-
-inline unsigned lerpArgb(unsigned a, unsigned b, float t) {
-    const float u = std::clamp(t, 0.0f, 1.0f);
-    const auto mix = [&](int shift) -> unsigned {
-        const float ca = static_cast<float>((a >> shift) & 0xffu);
-        const float cb = static_cast<float>((b >> shift) & 0xffu);
-        return static_cast<unsigned>(std::clamp(ca + (cb - ca) * u + 0.5f, 0.0f, 255.0f)) << shift;
-    };
-    return mix(24) | mix(16) | mix(8) | mix(0);
-}
-
-inline unsigned scaleRgb(unsigned c, float factor) {
-    const auto ch = [&](int shift) -> unsigned {
-        const float v = static_cast<float>((c >> shift) & 0xffu) * factor;
-        return static_cast<unsigned>(std::clamp(v + 0.5f, 0.0f, 255.0f)) << shift;
-    };
-    return (c & 0xff000000u) | ch(16) | ch(8) | ch(0);
 }
 } // namespace colour
 

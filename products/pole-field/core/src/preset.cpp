@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pf/preset.h"
 
 #include <hba/core/preset_json.h>
@@ -86,15 +87,10 @@ Json writeImprint(const ImprintData& imprint) {
     Json obj = Json::object();
     const bool anyExtra = imprint.slotEnabled(1) || imprint.slotEnabled(2) || imprint.slotEnabled(3);
     if (!anyExtra) {
+        // Single-corner layout: the corner's own fields sit beside "active".
         obj["active"] = imprint.slotEnabled(0);
-        if (imprint.slotEnabled(0)) {
-            const auto& c = imprint.slotCorner(0);
-            obj["makeupDb"] = c.makeupDb;
-            Json stages = Json::array();
-            for (const auto& s : c.stages)
-                stages.push_back(Json::array({s.poleHz, s.poleQ, s.zeroHz, s.zeroQ}));
-            obj["stages"] = std::move(stages);
-        }
+        if (imprint.slotEnabled(0))
+            obj.update(writeCorner(imprint.slotCorner(0)));
         return obj;
     }
     Json slots = Json::array();

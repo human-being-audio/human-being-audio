@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Pole Field DSP engine. Pure C++20, no JUCE, no threads, no I/O.
 // Engine::process is [[clang::nonblocking]] and verified at compile time.
 #pragma once

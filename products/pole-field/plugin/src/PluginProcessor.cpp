@@ -1,6 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginProcessor.h"
 
 #include "PluginEditor.h"
+
+#include <hba/host/render_midi_block.h>
+#include <hba/host/sidechain.h>
 
 #include <algorithm>
 
@@ -15,7 +19,7 @@ PluginProcessor::PluginProcessor()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "PoleField", makeParameterLayout()), curves(state), imprint(state),
+      state(*this, nullptr, "PoleField", makeParameterLayout()), curves(state, defaultLaneCurves()), imprint(state),
       presets(state, curves, imprint), values_(state) {
     state.addParameterListener(kQualityId, this);
 }
@@ -143,15 +147,14 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
 
     advanceDryDelay(buffer, false);
-    const int bus0Count = std::max(1, getChannelCountOfBus(true, 0));
-    const int mainCh = std::min(totalChannels, bus0Count);
+    // The main bus alone (a stereo sidechain must never be mistaken for the right channel of a mono track).
+    const int mainCh = std::min({totalChannels, std::max(1, getChannelCountOfBus(true, 0)), 2});
+    juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     const bool isMono = mainCh == 1;
 
-    const bool scEnabled = getBusCount(true) > 1 && getBus(true, 1)->isEnabled();
-    const int scCount = scEnabled ? getChannelCountOfBus(true, 1) : 0;
-    const int scIdx0 = scCount > 0 ? getChannelIndexInProcessBlockBuffer(true, 1, 0) : -1;
-    const int scIdx1 = scCount > 1 ? getChannelIndexInProcessBlockBuffer(true, 1, 1) : scIdx0;
-    const bool hasSidechain = scIdx0 >= 0 && scIdx0 < totalChannels && scIdx1 >= 0 && scIdx1 < totalChannels;
+    const float* scLeft = nullptr;
+    const float* scRight = nullptr;
+    const bool hasSidechain = hba::host::getSidechainPointers(*this, buffer, scLeft, scRight, 1);
 
     const Params params = values_.snapshot();
     if (curves.pull(audioCurves_)) engine_.setLaneCurves(audioCurves_);
@@ -166,44 +169,29 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
     }
 
-    const auto render = [&](int from, int to) {
-        if (to <= from)
-            return;
-        int pos = from;
-        while (pos < to) {
-            const int chunk = std::min(maxChunk, to - pos);
-            float* left = buffer.getWritePointer(0) + pos;
-            float* right = isMono ? monoScratchR_.data() : (buffer.getWritePointer(1) + pos);
+    hba::host::renderMidiBlock(
+        mainBus, midi, monoScratchR_, maxChunk,
+        [&](int offset, int count, float* left, float* right) {
             if (isMono) {
-                std::copy_n(left, chunk, right);
-                std::copy_n(left, chunk, preInMono_.data());
+                std::copy_n(left, count, right);
+                std::copy_n(left, count, preInMono_.data());
             } else {
-                for (int i = 0; i < chunk; ++i)
+                for (int i = 0; i < count; ++i)
                     preInMono_[static_cast<std::size_t>(i)] = 0.5f * (left[i] + right[i]);
             }
-            const float* scL = hasSidechain ? (buffer.getReadPointer(scIdx0) + pos) : nullptr;
-            const float* scR = hasSidechain ? (buffer.getReadPointer(scIdx1) + pos) : nullptr;
             Transport transport = blockStart;
-            transport.ppq += quartersPerSample * pos;
-            engine_.process(params, transport, left, right, chunk, scL, scR);
+            transport.ppq += quartersPerSample * offset;
+            engine_.process(params, transport, left, right, count, hasSidechain ? scLeft + offset : nullptr,
+                            hasSidechain ? scRight + offset : nullptr);
             if (isMono) {
-                for (int i = 0; i < chunk; ++i)
-                    left[i] = 0.5f * (left[i] + right[i]);
+                // Fold to mono here so the analysis sees the mono output; renderMidiBlock's own
+                // 0.5 * (L + R) fold of two equal channels then leaves it unchanged.
+                for (int i = 0; i < count; ++i)
+                    left[i] = right[i] = 0.5f * (left[i] + right[i]);
             }
-            analysis.push(preInMono_.data(), left, isMono ? left : right, chunk);
-            pos += chunk;
-        }
-    };
-
-    int cursor = 0;
-    for (const auto metadata : midi) {
-        if (metadata.numBytes > 3) continue;
-        const int position = juce::jlimit(0, numSamples, metadata.samplePosition);
-        render(cursor, position);
-        cursor = std::max(cursor, position);
-        handleMidi(metadata.getMessage());
-    }
-    render(cursor, numSamples);
+            analysis.push(preInMono_.data(), left, right, count);
+        },
+        [&](const juce::MidiMessage& message) { handleMidi(message); });
     midi.clear();
 
     Analysis::Status status;
@@ -231,6 +219,8 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
             state.replaceState(juce::ValueTree::fromXml(*xml));
             curves.reloadFromState();
             imprint.reloadFromState();
+            // Undo must not step back into the previous session's edits.
+            history.clearHistory();
         }
 }
 

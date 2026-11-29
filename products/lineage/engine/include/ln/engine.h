@@ -9,6 +9,7 @@
 #include "ln/params.h"
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -120,15 +121,20 @@ class Engine {
     int oversamplingFactor() const noexcept LN_NONBLOCKING;
     const TelemetrySnapshot& telemetry() const noexcept LN_NONBLOCKING;
 
+    // Polled by the offline renders once per 512-sample block; returning true abandons the render.
+    using RenderCancelFn = std::function<bool()>;
+
     // Offline non-destructive Gen-2 / Gen-N print baker (called on worker thread or in tests).
+    // Returns an invalid (empty) buffer when `cancelled` stopped it.
     static PrintBuffer renderPrint(const Params& params, const LaneCurves& curves, double sampleRate, double bpm,
                                    int rootMidiNote = 29, const PrintBuffer* prevPrint = nullptr,
-                                   bool stackGeneration = false);
+                                   bool stackGeneration = false, const RenderCancelFn& cancelled = {});
 
     // Offline high-quality WAV export (renders full sub + sculpted/strata output).
-    static void renderOffline(const Params& params, const LaneCurves& curves, double sampleRate, double bpm,
+    // Returns false, leaving the output partly rendered, when `cancelled` stopped it.
+    static bool renderOffline(const Params& params, const LaneCurves& curves, double sampleRate, double bpm,
                               int midiNote, int bars, const PrintBuffer* printBuf, std::vector<float>& outLeft,
-                              std::vector<float>& outRight);
+                              std::vector<float>& outRight, const RenderCancelFn& cancelled = {});
 
   private:
     struct Impl;

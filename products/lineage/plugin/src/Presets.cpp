@@ -18,8 +18,6 @@ int categoryOrder(const std::string& cat) {
     static constexpr std::array<std::string_view, 6> kOrder{"Reese", "Strata", "Sync", "Neuro", "Halftime", "Sub"};
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), cat) - kOrder.begin());
 }
-
-std::optional<Preset> parsePresetCompat(std::string_view json) { return parsePreset(json); }
 } // namespace
 
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Lineage", "Presets"); }
@@ -38,9 +36,9 @@ Presets::~Presets() { *alive_ = false; }
 void Presets::scanPresets() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
         LineagePresetsData::namedResourceList, LineagePresetsData::originalFilenames,
-        LineagePresetsData::namedResourceListSize, LineagePresetsData::getNamedResource, parsePresetCompat,
-        categoryOrder, true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePresetCompat, "User", false);
+        LineagePresetsData::namedResourceListSize, LineagePresetsData::getNamedResource, parsePreset, categoryOrder,
+        true);
+    hba::host::appendUserPresets(presets_, userDirectory(), parsePreset, "User", false);
 }
 
 std::vector<ui::PresetInfo> Presets::entries() const {

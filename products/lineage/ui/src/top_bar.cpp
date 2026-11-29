@@ -10,10 +10,6 @@
 
 namespace ln::ui {
 
-namespace {
-float linearToDb(float v) { return v <= 1e-5f ? -100.0f : 20.0f * std::log10(v); }
-} // namespace
-
 TopBar::TopBar(Context& ctx, std::function<void()> showAbout, std::function<void(bool)> onViewChanged)
     : context_(ctx), onViewChanged_(std::move(onViewChanged)),
       prevPreset_(ctx, "\xe2\x80\xb9", [this] { context_.model.stepPreset(-1); }),
@@ -138,12 +134,7 @@ void TopBar::tick() {
     hba::ui::syncWavExport(bounceWav_, estate);
 
     const auto& tel = context_.model.visuals();
-    const float nextL = linearToDb(tel.peakL);
-    const float nextR = linearToDb(tel.peakR);
-    peakDbL_ = std::max(nextL, peakDbL_ - 1.2f);
-    peakDbR_ = std::max(nextR, peakDbR_ - 1.2f);
-    const float nextGr = tel.limiterGain < 0.999f ? -linearToDb(tel.limiterGain) : 0.0f;
-    grDb_ = std::max(nextGr, grDb_ * 0.85f);
+    meter_.update(tel.peakL, tel.peakR, tel.limiterGain < 0.999f ? -hba::ui::linearToDb(tel.limiterGain) : 0.0f);
     redraw();
 }
 
@@ -164,7 +155,8 @@ void TopBar::draw(visage::Canvas& canvas) {
     const float meterY = (height() - meterH) * 0.5f;
     canvas.saveState();
     canvas.setPosition(meterX, meterY);
-    hba::ui::drawStereoOutputMeter(canvas, sc, 2.0f * sc, meterW, peakDbL_, peakDbR_, grDb_, -0.3f, colour::alert);
+    hba::ui::drawStereoOutputMeter(canvas, sc, 2.0f * sc, meterW, meter_.peakDbLeft(), meter_.peakDbRight(),
+                                   meter_.reductionDb(), -0.3f, colour::alert);
     canvas.restoreState();
 }
 

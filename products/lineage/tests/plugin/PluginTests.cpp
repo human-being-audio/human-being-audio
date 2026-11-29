@@ -353,3 +353,82 @@ TEST_CASE("Lineage bounce keeps small pointer movements as clicks", "[plugin][ge
     CHECK(clicks == 1);
     CHECK(drags == 1);
 }
+
+TEST_CASE("Lineage wheel nudges on one control coalesce into one undo step; drags stay separate", "[plugin][undo]") {
+    ensureJuce();
+    ln::PluginProcessor proc;
+    ln::PluginModel model(proc);
+    const float start = model.get(ln::ParamId::drive);
+
+    for (int i = 1; i <= 5; ++i) {
+        model.beginNudge(ln::ParamId::drive);
+        model.set(ln::ParamId::drive, start + 0.02f * static_cast<float>(i));
+        model.end(ln::ParamId::drive);
+    }
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(ln::ParamId::drive) == Catch::Approx(start).margin(1.0e-4));
+    CHECK_FALSE(model.canUndo());
+
+    model.redo();
+    for (int i = 1; i <= 2; ++i) {
+        model.begin(ln::ParamId::drive);
+        model.set(ln::ParamId::drive, 0.5f + 0.1f * static_cast<float>(i));
+        model.end(ln::ParamId::drive);
+    }
+    model.undo();
+    CHECK(model.get(ln::ParamId::drive) == Catch::Approx(0.6f).margin(1.0e-4));
+}
+
+TEST_CASE("Lineage drawing a lane curve sets Custom shape in one undo step", "[plugin][undo]") {
+    ensureJuce();
+    ln::PluginProcessor proc;
+    ln::PluginModel model(proc);
+    const auto shapeId = ln::laneParam(0, ln::LaneField::shape);
+    const float shapeBefore = model.get(shapeId);
+    REQUIRE(static_cast<ln::LaneShape>(static_cast<int>(shapeBefore + 0.5f)) != ln::LaneShape::custom);
+    const auto curveBefore = model.laneCurve(0);
+
+    auto curve = ln::curves::sine();
+    curve.points[0].y = 0.9f;
+    model.setCustomLaneCurve(0, curve);
+    CHECK(static_cast<ln::LaneShape>(static_cast<int>(model.get(shapeId) + 0.5f)) == ln::LaneShape::custom);
+    CHECK(model.laneCurve(0) == curve);
+
+    model.undo();
+    CHECK(model.get(shapeId) == Catch::Approx(shapeBefore));
+    CHECK(model.laneCurve(0) == curveBefore);
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("Lineage audio load opens Gen Mix only when a file loads, as one undo step", "[plugin][undo]") {
+    ensureJuce();
+    ln::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    ln::PluginModel model(proc);
+    model.begin(ln::ParamId::genMix);
+    model.set(ln::ParamId::genMix, 0.0f);
+    model.end(ln::ParamId::genMix);
+    proc.history.clearHistory();
+    proc.printStore.clear();
+
+    // A file that does not load changes nothing and records nothing.
+    CHECK_FALSE(model.loadAudioFile(
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lineage-missing-file.wav")));
+    CHECK(model.get(ln::ParamId::genMix) == Catch::Approx(0.0f));
+    CHECK_FALSE(model.canUndo());
+
+    juce::TemporaryFile wav(".wav");
+    std::array<float, 1024> samples{};
+    for (std::size_t i = 0; i < samples.size(); ++i)
+        samples[i] = 0.4f * std::sin(0.05f * static_cast<float>(i));
+    REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 2, 48000));
+    REQUIRE(model.loadAudioFile(wav.getFile()));
+    CHECK(proc.printStore.hasPrint());
+    CHECK(model.get(ln::ParamId::genMix) == Catch::Approx(0.85f).margin(1.0e-4));
+
+    model.undo();
+    CHECK(model.get(ln::ParamId::genMix) == Catch::Approx(0.0f));
+    CHECK_FALSE(proc.printStore.hasPrint());
+    CHECK_FALSE(model.canUndo());
+}
