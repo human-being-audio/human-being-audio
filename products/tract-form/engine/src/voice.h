@@ -65,7 +65,7 @@ public:
     }
     double current() const noexcept TF_NONBLOCKING { return current_; }
 
-private:
+  private:
     double from_ = 0.0, to_ = 0.0, current_ = 0.0;
     double position_ = 0.0, length_ = 0.0;
 };

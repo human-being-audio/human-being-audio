@@ -720,7 +720,7 @@ private:
     float div2Y_ = 0.0f;
     float div3Y_ = 0.0f;
 };
-}
+} // namespace
 
 std::unique_ptr<Panel> makeZPlanePanel(Context& context) { return std::make_unique<ZPlanePanel>(context); }
 

@@ -231,7 +231,7 @@ public:
     double resonance() const noexcept TF_NONBLOCKING { return res_.value; }
     double combDelay() const noexcept TF_NONBLOCKING { return combDelay_.value; }
 
-private:
+  private:
     struct Band {
         hba::dsp::Ramp g, k, m;
         double lastG = -1.0, lastK = -1.0, lastM = -1.0;

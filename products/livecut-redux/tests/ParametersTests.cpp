@@ -788,7 +788,7 @@ TEST_CASE("A new instance plays the Cut Breaks preset it shows, on the Pad surfa
     for (const auto& settings : { Settings {}, SettingsReader (processor.getParameterState()).read() })
     {
         CHECK (settings.surface == Surface::pad);
-        CHECK (settings.padProgram == engine::PadProgram::cut);
+        CHECK(settings.padProgram == engine::PadProgram::cut);
         CHECK_FALSE (settings.padTouch);
         CHECK_FALSE (settings.padHold);
         CHECK (settings.padQuantize == engine::PadQuantize::beat);
@@ -839,7 +839,7 @@ TEST_CASE("Surface round-trips through saved state", "[parameters][pad]") {
         juce::MemoryBlock saved;
         processor.getStateInformation (saved);
         auto xml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), static_cast<int> (saved.getSize()));
-        REQUIRE (xml != nullptr);
+        REQUIRE(xml != nullptr);
         restored.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
         CHECK (SettingsReader (restored.getParameterState()).read().surface == surface);
     }

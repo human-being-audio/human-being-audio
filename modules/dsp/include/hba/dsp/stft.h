@@ -106,7 +106,6 @@ template <int MaxN = 2048> class RealFft {
         }
     }
 
-
     // 2-for-1 stereo real-to-complex forward FFT: packs L + jR into one complex FFT,
     // then unpacks exact half-spectra (0..N/2) for Left and Right.
     void forwardStereo(const float* timeL, const float* timeR, float* reL, float* imL, float* reR, float* imR,

@@ -51,7 +51,7 @@ inline double dilogPosHalf(double y) noexcept HBA_DSP_NONBLOCKING {
     }
     return y * (t * b1 - b2 + kDilogCheb[0]);
 }
-}  // namespace detail
+} // namespace detail
 
 template <typename S>
 concept Adaa1Shaper = requires(double u) {

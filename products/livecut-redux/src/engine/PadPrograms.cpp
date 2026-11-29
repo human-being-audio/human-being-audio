@@ -47,7 +47,7 @@ int padZone(float value, int zones, int previous) noexcept HBA_NONBLOCKING {
 }
 
 PadMapping mapPad(PadProgram program, float x, float y, PadZones previous) noexcept HBA_NONBLOCKING {
-    PadMapping mapping {};
+    PadMapping mapping{};
     mapping.cut.minPhraseBars = 1;
     mapping.cut.maxPhraseBars = 2;
     mapping.zones.y = padZone (y, 1, previous.y);

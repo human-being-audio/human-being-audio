@@ -694,8 +694,10 @@ TEST_CASE("hba::dsp edge guards, 16x Oversampler, and curve invariants", "[dsp][
         CHECK(hs.b0 == 1.0);
 
         // Zero, negative and tiny Q (and shelf slope) all clamp to the same broadest filter, never a wire.
+        // Within rounding: a constant-folded Q and a runtime one may differ by an FMA's last bit.
         const auto sameCoefs = [](const BiquadCoefs& a, const BiquadCoefs& b) {
-            return a.b0 == b.b0 && a.b1 == b.b1 && a.b2 == b.b2 && a.a1 == b.a1 && a.a2 == b.a2;
+            const auto near = [](double x, double y) { return std::abs(x - y) <= 1e-12 * std::max(1.0, std::abs(y)); };
+            return near(a.b0, b.b0) && near(a.b1, b.b1) && near(a.b2, b.b2) && near(a.a1, b.a1) && near(a.a2, b.a2);
         };
         for (const double q : {0.0, -1.0, 1.0e-9}) {
             CHECK(sameCoefs(BiquadCoefs::lowpass(1000.0, q, 48000.0), BiquadCoefs::lowpass(1000.0, 0.05, 48000.0)));

@@ -177,7 +177,7 @@ void ImpactEffects::prepare (double newSampleRate)
     assert (std::isfinite (newSampleRate) && newSampleRate >= 1000.0 && newSampleRate <= 384000.0);
     sampleRate = newSampleRate;
     driveDcBlocker.prepare(5.0, sampleRate); // after the shaper, which is asymmetric once primed
-    rampSamples = static_cast<std::uint32_t> (std::ceil (0.002 * sampleRate));
+    rampSamples = static_cast<std::uint32_t>(std::ceil(0.002 * sampleRate));
     smoothingPole = std::exp (-1.0 / (0.020 * sampleRate));
     tailRecoveryPole = std::exp (-1.0 / (0.040 * sampleRate));
     bandPowerTable = &pinkPowerTable(); // Builds and caches the makeup tables off the audio thread.
