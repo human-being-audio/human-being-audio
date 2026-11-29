@@ -218,7 +218,16 @@ float FakeModel::defaultNormalised(std::string_view id) const {
     return s.max > s.min ? std::clamp((s.def - s.min) / (s.max - s.min), 0.0f, 1.0f) : 0.0f;
 }
 
+float FakeModel::normalisedStep(std::string_view id) const {
+    const auto it = specs_.find(std::string(id));
+    if (it == specs_.end())
+        return 0.0f;
+    const auto& s = it->second;
+    return (s.isInt || s.isBool) && s.max > s.min ? 1.0f / (s.max - s.min) : 0.0f;
+}
+
 void FakeModel::beginGesture(std::string_view) {}
+void FakeModel::beginNudge(std::string_view) {}
 
 void FakeModel::setNormalised(std::string_view id, float normalised) {
     auto it = specs_.find(std::string(id));

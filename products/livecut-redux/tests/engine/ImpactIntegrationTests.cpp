@@ -5,7 +5,6 @@
 #include "engine/DelayTimeline.h"
 #include "engine/ImpactEffects.h"
 #include "engine/SwingGrid.h"
-#include "legacy/LegacyCutter.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -129,8 +128,8 @@ TEST_CASE ("Each enabled Impact module changes the cut audio", "[impact][integra
     CHECK (effected.error() == Cutter::Error::none);
 }
 
-TEST_CASE ("Neutral Impact preserves legacy audio including Crusher and Comb", "[impact][integration][legacy]")
-{
+TEST_CASE("Neutral Impact is sample-identical to an Impact-free Cutter including Crusher and Comb",
+          "[impact][integration][neutral]") {
     const auto procedure = GENERATE (0, 1, 2, 3);
     const auto neutral = GENERATE (0, 1, 2);
     Cutter current;

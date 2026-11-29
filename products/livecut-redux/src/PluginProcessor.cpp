@@ -6,7 +6,9 @@
 #include "PadSurface.h"
 #include "PluginEditor.h"
 
-#include <hba/dsp/lane_math.h>
+#include "engine/Primitives.h"
+
+#include <StudioHistory.h>
 
 #include <algorithm>
 #include <cmath>
@@ -19,6 +21,14 @@ LivecutAudioProcessor::LivecutAudioProcessor(livecut::spectral::TestHooks* hooks
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, "Livecut", livecut::createParameterLayout()), settingsReader(parameters),
       presets(parameters), spectralTestHooks(hooks) {
+    const auto& all = getParameters();
+    for (int i = 0; i < all.size(); ++i)
+        if (const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(all[i]);
+            ranged == nullptr || !livecut::isPerformanceParameter(ranged->getParameterID().toStdString()))
+            snapshotParameters.push_back(i);
+    // A fresh instance plays the preset it shows.
+    if (const int index = presets.indexOf(livecut::Presets::defaultName); index >= 0)
+        presets.load(index);
     startTimer (100);
 }
 
@@ -612,6 +622,7 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
         }
     } callback (resources.spectral.get (), isNonRealtime ()); // snapshot explicit host mode once
     bool produced = false;
+    mixer.resetGainReductionMeter();
     float* ch0 = buffer.getWritePointer(0);
     float* ch1 = buffer.getNumChannels() >= 2 ? buffer.getWritePointer(1) : nullptr;
     for (int i = 0; i < frames; ++i)
@@ -702,6 +713,7 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
             processingBeatsPerSample = context.timing.bpm / 60.0 / processingSampleRate;
             processingBeatsPerBar = context.timing.beatsPerBar;
             display.bpm = context.timing.bpm;
+            display.beatsPerBar = context.timing.beatsPerBar;
             if (!resources.spectral && context.resetHold)
                 wetHold.interrupt ();
             applyRenderSettings (context.settings);
@@ -745,9 +757,9 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
                 {
                     const auto& settings = context.settings;
                     const auto position = resources.cutter.renderPosition ();
-                    const auto step = padGate.process ({false, settings.padTouch, settings.padHold,
-                                                       settings.padProgram, settings.padQuantize},
-                                                      position.beatsIntoBar, processingBeatsPerBar, processingBeatsPerSample);
+                    const auto step = padGate.process(
+                        {false, settings.padTouch, settings.padHold, settings.padProgram, settings.padQuantize},
+                        position.beatsIntoBar, processingBeatsPerSample);
                     if (classicRelease && (step.idle || padGate.open ()))
                     {
                         // Faded to the input, or touched: from here the pad's program plays.
@@ -802,7 +814,11 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
         }
         if (resources.spectral)
         {
-            packet.display = sourceDisplay ();
+            // The display rides with the delayed sample; its counters and states refresh once
+            // per 64 rendered frames (and at each new context), its playhead every sample.
+            if (firstContextSample || (*rendered & 63) == 0)
+                chunkDisplay = sourceDisplay();
+            packet.display = chunkDisplay;
             packet.display.position = position;
         }
         if (contextEnded)
@@ -839,7 +855,6 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
             break;
         }
     }
-    publishTransformDisplay ();
     // Publish lock-free output peak, limiter GR, and live phrase waveform / slice-onset overlay.
     float peakL = 0.0f;
     float peakR = 0.0f;
@@ -868,11 +883,12 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
         if (env > prev)
             display.waveform[bin].store(env, std::memory_order_relaxed);
     }
-    if (resources.fault)
-        display.status = livecut::DisplayState::Status::streamError;
-    else if (!produced)
-        display.status = livecut::DisplayState::Status::filling;
-    else
+    // The cutter's display state is published once a block: with the status when audio was produced.
+    if (resources.fault || !produced) {
+        publishTransformDisplay();
+        display.status =
+            resources.fault ? livecut::DisplayState::Status::streamError : livecut::DisplayState::Status::filling;
+    } else
         publishDisplay ();
 }
 
@@ -1157,6 +1173,7 @@ void LivecutAudioProcessor::setCurrentProgram(int index) {
     if (index >= 0 && index < static_cast<int>(presets.all().size())) {
         presets.load(index);
         clearMidiAxisOverride(); // the preset's Pad X/Y, until MIDI moves them again
+        applyRequestedMode();    // a preset that names Studio or Spectral asks for it, as from the editor
     }
 }
 const juce::String LivecutAudioProcessor::getProgramName(int index) {
@@ -1169,23 +1186,29 @@ void LivecutAudioProcessor::changeProgramName (int, const juce::String &) {}
 LivecutSnapshot LivecutAudioProcessor::captureSnapshot() const {
     LivecutSnapshot snap;
     const auto& params = getParameters();
-    snap.values.reserve(static_cast<std::size_t>(params.size()));
-    for (auto* p : params)
-        snap.values.push_back(p->getValue());
+    snap.values.reserve(snapshotParameters.size());
+    for (const int index : snapshotParameters)
+        snap.values.push_back(params[index]->getValue());
     return snap;
 }
 
 void LivecutAudioProcessor::restoreSnapshot(const LivecutSnapshot& snap) {
+    const auto before = settingsReader.read();
     const auto& params = getParameters();
-    const auto count = std::min(static_cast<std::size_t>(params.size()), snap.values.size());
+    const auto count = std::min(snapshotParameters.size(), snap.values.size());
     for (std::size_t i = 0; i < count; ++i)
-        params[static_cast<int>(i)]->setValueNotifyingHost(snap.values[i]);
+        params[snapshotParameters[i]]->setValueNotifyingHost(snap.values[i]);
+    // Undo, Redo and A/B restore the processing configuration like a preset load does.
+    const auto after = settingsReader.read();
+    if (after.requestedMode != before.requestedMode || after.requestedSpectral != before.requestedSpectral)
+        applyRequestedMode();
 }
 
 void LivecutAudioProcessor::pushUndoSnapshot() { history.push(captureSnapshot()); }
 
-void LivecutAudioProcessor::pushCoalescedUndo(std::uint64_t tag) {
-    history.pushCoalesced(captureSnapshot(), tag, static_cast<std::int64_t>(juce::Time::getMillisecondCounter()));
+void LivecutAudioProcessor::pushCoalescedUndo(std::string_view parameterId) {
+    history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(parameterId),
+                          static_cast<std::int64_t>(juce::Time::getMillisecondCounter()));
 }
 
 void LivecutAudioProcessor::undo() {
@@ -1206,9 +1229,8 @@ void LivecutAudioProcessor::rollSeed() {
     pushUndoSnapshot();
     if (auto* p = dynamic_cast<juce::AudioParameterInt*>(parameters.getParameter(livecut::ids::seed))) {
         const int cur = p->get();
-        const std::uint32_t mixed =
-            (static_cast<std::uint32_t>(cur) * 2654435761U) ^ (++seedRollCounter * 2246822519U + 17U);
-        int next = 1 + static_cast<int>(hba::dsp::laneHash(mixed) % 16U);
+        const auto mixed = (static_cast<std::uint64_t>(cur) << 32) ^ ++seedRollCounter;
+        int next = 1 + static_cast<int>(livecut::engine::mix64(mixed) % 16U);
         if (next == cur)
             next = (cur % 16) + 1;
         p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(next)));
@@ -1217,9 +1239,7 @@ void LivecutAudioProcessor::rollSeed() {
 
 void LivecutAudioProcessor::getStateInformation (juce::MemoryBlock &destData)
 {
-    auto state = parameters.copyState ();
-    state.setProperty ("schemaVersion", 9, nullptr);
-    state.setProperty ("algorithmVersion", 2, nullptr);
+    const auto state = parameters.copyState();
     if (const auto xml = state.createXml ())
         copyXmlToBinary (*xml, destData);
 }

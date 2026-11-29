@@ -13,6 +13,12 @@
 
 namespace lc::ui {
 
+namespace {
+constexpr float kMeterWidth = 114.0f;
+// The limiter is the identity up to 0.88 (-1.1 dBFS); above it the meter shows the shoulder.
+constexpr float kLimiterKneeDb = -1.1f;
+} // namespace
+
 TopBar::TopBar(Context& context, std::function<void()> showAbout)
     : context_(context), previous_(context, "\u2039", [this] { context_.model.stepPreset(-1); }),
       presetName_(context, "", [this] { showPresetMenu(); }),
@@ -65,51 +71,25 @@ void TopBar::tick() {
     surface_.setAccent(activeCol);
 
     const auto& v = context_.model.visuals();
-    const float nextL = std::max(v.outputPeakL, peakL_ * 0.88f);
-    const float nextR = std::max(v.outputPeakR, peakR_ * 0.88f);
-    const float nextGr = std::max(v.limiterGrDb, grDb_ * 0.85f);
-    if (std::abs(nextL - peakL_) > 0.004f || std::abs(nextR - peakR_) > 0.004f || std::abs(nextGr - grDb_) > 0.02f) {
-        peakL_ = nextL;
-        peakR_ = nextR;
-        grDb_ = nextGr;
+    const float peakDbL = meter_.peakDbLeft(), peakDbR = meter_.peakDbRight(), grDb = meter_.reductionDb();
+    meter_.update(v.outputPeakL, v.outputPeakR, v.limiterGrDb);
+    if (std::abs(meter_.peakDbLeft() - peakDbL) > 0.05f || std::abs(meter_.peakDbRight() - peakDbR) > 0.05f ||
+        std::abs(meter_.reductionDb() - grDb) > 0.02f)
         redraw();
-    }
 }
 
 void TopBar::draw(visage::Canvas& canvas) {
     drawPanel(canvas, context_, 0.0f, 0.0f, width(), height(), colour::panel, metric::radius);
 
-    // Live Stereo Output Peak Meter on right edge
-    const float px = context_.scale;
-    const float meterW = 84.0f * px;
-    const float meterX = width() - meterW - 12.0f * px;
-    const float barH = 6.0f * px;
-    const float barGap = 3.0f * px;
-    const bool showGr = grDb_ > 0.08f;
-    const float blockH = 2.0f * barH + barGap + (showGr ? 13.0f * px : 0.0f);
-    const float topY = (height() - blockH) * 0.5f;
-
-    const auto drawMeterBar = [&](float y, float peak) {
-        const float db = peak > 1.0e-5f ? 20.0f * std::log10(peak) : -60.0f;
-        const float norm = std::clamp((db + 48.0f) / 48.0f, 0.0f, 1.0f);
-        canvas.setColor(colour::track);
-        canvas.roundedRectangle(meterX, y, meterW, barH, 3.0f * px);
-        if (norm > 0.005f) {
-            const unsigned barCol = db > -1.0f ? colour::rose : db > -6.0f ? colour::amber : colour::emerald;
-            canvas.setColor(barCol);
-            canvas.roundedRectangle(meterX, y, meterW * norm, barH, 3.0f * px);
-        }
-    };
-
-    drawMeterBar(topY, peakL_);
-    drawMeterBar(topY + barH + barGap, peakR_);
-
-    if (showGr) {
-        char buf[16];
-        std::snprintf(buf, sizeof(buf), "-%.1fdB", grDb_);
-        drawLabel(canvas, context_, buf, meterX, topY + 2.0f * barH + barGap + 2.0f * px, meterW, 11.0f * px,
-                  colour::amber, visage::Font::kRight, 9.0f, Weight::semibold);
-    }
+    // Stereo output peak meter, with the limiter's gain reduction, on the right edge.
+    const float sc = context_.scale;
+    const float meterW = kMeterWidth * sc;
+    const float meterH = hba::ui::meter::kTotalDesignHeight * sc + 4.0f * sc;
+    canvas.saveState();
+    canvas.setPosition(width() - meterW - 8.0f * sc, (height() - meterH) * 0.5f);
+    hba::ui::drawStereoOutputMeter(canvas, sc, 2.0f * sc, meterW, meter_.peakDbLeft(), meter_.peakDbRight(),
+                                   meter_.reductionDb(), kLimiterKneeDb, colour::rose);
+    canvas.restoreState();
 }
 
 void TopBar::resized() {
@@ -138,7 +118,7 @@ void TopBar::resized() {
     ab_.setBounds(x, y, px(34.0f), bh);
 
     // Right side: [Pad | Classic] [Sub Anchor] [LIM] [Peak Meter]
-    float rx = width() - px(108.0f); // reserve 84px meter + 24px margin
+    float rx = width() - px(kMeterWidth + 20.0f); // the meter and its margins
     const float limW = px(58.0f);
     rx -= limW;
     limiter_.setBounds(rx, y, limW, bh);

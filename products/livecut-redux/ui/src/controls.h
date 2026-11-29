@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace lc::ui {
@@ -92,6 +93,10 @@ class ParamSlider final : public visage::Frame, public Live, public hba::ui::Par
     float drawn_ = -1.0f;
 };
 
+// Moves `id` by `normalisedDelta` (at least one value step for a stepped control) as a
+// discrete nudge, so a burst of wheel notches or arrow keys is one undo step.
+void nudgeParameter(Context& context, std::string_view id, float normalisedDelta);
+
 class RangeSlider final : public visage::Frame, public Live {
   public:
     RangeSlider(Context& context, std::string lowId, std::string highId, std::string label,
@@ -101,6 +106,7 @@ class RangeSlider final : public visage::Frame, public Live {
     void setDimmed(bool dimmed);
     void tick() override;
     void draw(visage::Canvas& canvas) override;
+    void resized() override;
     void mouseEnter(const visage::MouseEvent&) override;
     void mouseExit(const visage::MouseEvent&) override;
     void mouseDown(const visage::MouseEvent& e) override;
@@ -109,6 +115,28 @@ class RangeSlider final : public visage::Frame, public Live {
 
   private:
     enum class DragTarget { none, low, high, span };
+
+    // One end of the range, laid over its thumb: a keyboard- and screen-reader-accessible
+    // control for its own parameter. Pointer input passes through to the slider.
+    class Thumb final : public visage::Frame, public hba::ui::ParameterControl {
+      public:
+        Thumb(RangeSlider& owner, std::string id, std::string name, bool low);
+        std::string_view parameterKey() const override { return id_; }
+        std::string valueText() const override;
+        void setFromNormalised(float value) override;
+        bool keyPress(const visage::KeyEvent& key) override;
+        void focusChanged(bool, bool) override;
+        void draw(visage::Canvas& canvas) override;
+
+      private:
+        RangeSlider& owner_;
+        std::string id_;
+        bool low_;
+    };
+
+    // Keeps the low end at or below the high end.
+    float constrained(bool low, float normalised) const;
+    void placeThumbs();
 
     Context& context_;
     std::string lowId_;
@@ -123,6 +151,8 @@ class RangeSlider final : public visage::Frame, public Live {
     float anchorHigh_ = 0.0f;
     float drawnLow_ = -1.0f;
     float drawnHigh_ = -1.0f;
+    Thumb lowThumb_;
+    Thumb highThumb_;
 };
 
 class ChoiceRow final : public DiscreteParameter {

@@ -106,7 +106,8 @@ TEST_CASE ("Short loops retain a single Studio fill and do not cross raw transpo
         }
         processor.processBlock (buffer, midi);
         for (int i = 0; i < 1000; ++i)
-            exact &= buffer.getSample (0, i) == (first + i < 4000 ? 0.0f : static_cast<float> (first + i - 4000 + 1) / 12000.0f);
+            exact &= juce::exactlyEqual(buffer.getSample(0, i),
+                                        first + i < 4000 ? 0.0f : static_cast<float>(first + i - 4000 + 1) / 12000.0f);
         CHECK (processor.getDisplayState().status.load() != livecut::DisplayState::Status::streamError);
     }
     CHECK (exact);
@@ -115,6 +116,7 @@ TEST_CASE ("Short loops retain a single Studio fill and do not cross raw transpo
 TEST_CASE ("Unsupported preparation gates explicitly and valid reprepare recovers", "[processor][recut][prepare]")
 {
     LivecutAudioProcessor processor;
+    useLayoutDefaults(processor);
     processor.prepareToPlay (1000.0, 32);
     CHECK (processor.getDisplayState().status.load() == livecut::DisplayState::Status::preparationError);
     juce::MidiBuffer midi;
@@ -180,8 +182,8 @@ TEST_CASE ("Studio delays raw dry and unity bypass by exactly half a second", "[
             allocations += counter.count();
         }
         for (int i = 0; i < frames; ++i)
-            exact &= buffer.getSample (0, i) == (done + i == 4037 ? .75f : 0.0f)
-                  && buffer.getSample (1, i) == (done + i == 4037 ? -.25f : 0.0f);
+            exact &= juce::exactlyEqual(buffer.getSample(0, i), done + i == 4037 ? .75f : 0.0f) &&
+                     juce::exactlyEqual(buffer.getSample(1, i), done + i == 4037 ? -.25f : 0.0f);
     }
     CHECK (exact);
     CHECK (allocations == 0);
@@ -357,7 +359,7 @@ TEST_CASE ("Healthy Live bypass observes transport for Apply without advancing i
     processor.processBlockBypassed (buffer, midi);
     CHECK (processor.getCutter().nextInputFrame() == 0);
     CHECK (buffer.getSample (0, 0) == .25f);
-    CHECK (buffer.getSample (1, 0) == -.5f);
+    CHECK(juce::exactlyEqual(buffer.getSample(1, 0), -.5f));
     setRecut (processor, "mode", 1.0f);
     processor.applyRequestedMode();
     CHECK (processor.modeState() == LivecutAudioProcessor::ModeState::pendingPlaying);
@@ -736,6 +738,7 @@ TEST_CASE ("Studio transforms feed one delayed mixer and final-output capture wi
 {
     const auto reverse = GENERATE (false, true);
     LivecutAudioProcessor processor;
+    useLayoutDefaults(processor);
     useClassicSurface (processor);
     for (const auto* id : { "mode", "attackAlign", "minPhraseBars", "maxPhraseBars", "straightChance" })
         setRecut (processor, id, 1.0f);
@@ -786,7 +789,7 @@ TEST_CASE ("Studio transforms feed one delayed mixer and final-output capture wi
         const auto source = raw (80 + (reverse ? firstSoundingFrames - 1 - 17 : 17), channel);
         const auto wet = livecut::engine::fadeEnvelope (17, 1, firstSoundingFrames) * source;
         const auto dry = raw (17, channel);
-        CHECK (heard[static_cast<std::size_t> (channel)][4017] == (dry + .5f * (wet - dry)) * gain);
+        CHECK(juce::exactlyEqual(heard[static_cast<std::size_t>(channel)][4017], (dry + .5f * (wet - dry)) * gain));
     }
     CHECK (processor.getDisplayState().attackApplied.load() >= 1);
     CHECK (processor.getDisplayState().reverseApplied.load() == (reverse ? processor.getDisplayState().attackApplied.load() : 0));
@@ -826,8 +829,8 @@ TEST_CASE ("Studio's exact dry and bypass latency scales to supported production
         else
             processor.processBlock (buffer, midi);
         for (int i = 0; i < frames; ++i)
-            exact &= buffer.getSample (0, i) == (done + i == latency + 17 ? .75f : 0.0f)
-                  && buffer.getSample (1, i) == (done + i == latency + 17 ? -.25f : 0.0f);
+            exact &= juce::exactlyEqual(buffer.getSample(0, i), done + i == latency + 17 ? .75f : 0.0f) &&
+                     juce::exactlyEqual(buffer.getSample(1, i), done + i == latency + 17 ? -.25f : 0.0f);
     }
     CHECK (exact);
 }
@@ -901,8 +904,8 @@ TEST_CASE ("Deferred host latency restarts converge without changing the release
         processor.processBlock (impulse, midi);
         bool exact = true;
         for (int frame = 0; frame < impulse.getNumSamples(); ++frame)
-            exact &= impulse.getSample (0, frame) == (frame == expected + 17 ? .75f : 0.0f)
-                  && impulse.getSample (1, frame) == (frame == expected + 17 ? -.25f : 0.0f);
+            exact &= juce::exactlyEqual(impulse.getSample(0, frame), frame == expected + 17 ? .75f : 0.0f) &&
+                     juce::exactlyEqual(impulse.getSample(1, frame), frame == expected + 17 ? -.25f : 0.0f);
         CHECK (exact);
     }
     processor.removeListener (&host);

@@ -5,6 +5,7 @@
 // block's start moved back to the phrase's loop by the Cutter.
 
 #include "engine/CutProcedures.h"
+#include "engine/RealtimeAssert.h"
 
 #include <algorithm>
 #include <array>
@@ -45,8 +46,8 @@ int Loops::choosePhraseBars(Random&, const CutParameters& params) noexcept HBA_N
 
 void Loops::chooseBlock(Random&, const CutParameters& params, const BlockContext& context,
                         CutList& cuts) noexcept HBA_NONBLOCKING {
-    assert (params.loopBars == 0.0 || params.loopBars == 1.0 || params.loopBars == .5 || params.loopBars == .25);
-    assert (params.loopDepth >= 0 && params.loopDepth <= 3);
+    LC_ASSERT(params.loopBars == 0.0 || params.loopBars == 1.0 || params.loopBars == .5 || params.loopBars == .25);
+    LC_ASSERT(params.loopDepth >= 0 && params.loopDepth <= 3);
     cuts.clear();
 
     const auto add = [&cuts] (double units, int level)

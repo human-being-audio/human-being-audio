@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine/Random.h"
+#include "engine/RealtimeAssert.h"
 
 #include <algorithm>
 #include <cassert>
@@ -10,15 +11,15 @@ namespace livecut::engine
 {
 
 std::size_t pickWeighted(std::span<const double> weights, double unitDraw) noexcept HBA_NONBLOCKING {
-    assert (! weights.empty());
-    assert (unitDraw >= 0.0 && unitDraw < 1.0);
+    LC_ASSERT(!weights.empty());
+    LC_ASSERT(unitDraw >= 0.0 && unitDraw < 1.0);
 
     const auto target = unitDraw * std::accumulate (weights.begin(), weights.end(), 0.0);
     auto cumulative = 0.0;
 
     for (std::size_t i = 0; i < weights.size(); ++i)
     {
-        assert (weights[i] > 0.0);
+        LC_ASSERT(weights[i] > 0.0);
         cumulative += weights[i];
 
         if (target < cumulative)

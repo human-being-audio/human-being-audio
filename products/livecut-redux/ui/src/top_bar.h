@@ -38,9 +38,7 @@ class TopBar final : public visage::Frame, public Live {
     TogglePill limiter_;
 
     std::string shownPreset_;
-    float peakL_ = 0.0f;
-    float peakR_ = 0.0f;
-    float grDb_ = 0.0f;
+    hba::ui::PeakHoldMeter meter_;
 };
 
 } // namespace lc::ui

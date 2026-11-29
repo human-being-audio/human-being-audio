@@ -458,10 +458,7 @@ void PadPanel::mouseUp(const visage::MouseEvent& e) {
 bool PadPanel::keyPress(const visage::KeyEvent& key) {
     const float step = key.isShiftDown() ? 0.005f : key.isMainModifier() ? 0.10f : 0.02f;
     const auto nudge = [&](std::string_view id, float delta) {
-        const float next = std::clamp(context_.model.getNormalised(id) + delta, 0.0f, 1.0f);
-        context_.model.beginGesture(id);
-        context_.model.setNormalised(id, next);
-        context_.model.endGesture(id);
+        nudgeParameter(context_, id, delta);
         redraw();
     };
     if (key.keyCode() == visage::KeyCode::Left) {

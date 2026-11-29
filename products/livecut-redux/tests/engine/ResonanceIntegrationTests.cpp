@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "engine/Cutter.h"
 #include "engine/AllocationCounter.h"
-#include "legacy/LegacyCutter.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -104,7 +103,7 @@ TEST_CASE("Cutter's three orders produce different nonlinear resonant output","[
 }
 
 TEST_CASE("Disabled Resonance retains exact neutral output including Crusher and Comb",
-          "[resonance][integration][legacy]") {
+          "[resonance][integration][neutral]") {
     const auto procedure=GENERATE(Procedure::cutProc11,Procedure::warpCut,Procedure::sqPusher,Procedure::bounce);
     Cutter current;configure(current,procedure);
     Cutter reference;

@@ -3,6 +3,8 @@
 // Ported from Livecut, Copyright 2003-2004 Remy Muller.
 
 #include "engine/LivePlayer.h"
+#include "engine/RealtimeAssert.h"
+#include "engine/Primitives.h"
 #include "engine/TransformSpan.h"
 
 #include <algorithm>
@@ -84,7 +86,7 @@ void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit,
                             SourceRegion newSource) noexcept HBA_NONBLOCKING {
     source = newSource;
     transform.reset();
-    assert (cuts.size() <= maxCutsPerBlock);
+    LC_ASSERT(cuts.size() <= maxCutsPerBlock);
     playingCount = 0;
     current = 0;
     position = 0;
@@ -105,7 +107,7 @@ void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit,
 
         if (size > 0)
         {
-            assert (size <= capacity);
+            LC_ASSERT(size <= capacity);
             PlayingCut playingCut;
             playingCut.requested = cut;
             playingCut.start = start;
@@ -118,14 +120,11 @@ void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit,
             playingCut.playable = playableFor (playingCut, std::min (static_cast<int> (std::lround (size * cut.gate)), size));
             playingCut.soundingFrames = std::min (static_cast<int> (std::lround (size * cut.gate)), size);
 
-            // Livecut's pan rotates the stereo pair: the input on the far side
-            // folds into the near channel as the cut moves away from centre.
-            const auto angle = static_cast<double> (cut.pan) * std::numbers::pi / 2.0;
-            const auto amp = static_cast<double> (cut.amp);
-            playingCut.leftToLeft = static_cast<float> (amp * (cut.pan < 0.0f ? 1.0 : std::cos (angle)));
-            playingCut.leftToRight = static_cast<float> (amp * (cut.pan < 0.0f ? 0.0 : std::sin (angle)));
-            playingCut.rightToLeft = static_cast<float> (amp * (cut.pan > 0.0f ? 0.0 : -std::sin (angle)));
-            playingCut.rightToRight = static_cast<float> (amp * (cut.pan > 0.0f ? 1.0 : std::cos (angle)));
+            const auto pan = panMatrix(cut.pan, cut.amp);
+            playingCut.leftToLeft = pan.ll;
+            playingCut.leftToRight = pan.lr;
+            playingCut.rightToLeft = pan.rl;
+            playingCut.rightToRight = pan.rr;
 
             if (playingCount < maxCutsPerBlock)
                 playing[playingCount++] = playingCut;
@@ -180,7 +179,7 @@ void LivePlayer::setSamplesPerUnit(double newSamplesPerUnit) noexcept HBA_NONBLO
         cut.size = nextEnd - end;
         cut.playable = playableFor (cut, std::min (static_cast<int> (std::lround (cut.size * cut.gate)), cut.size));
         cut.soundingFrames = std::min (static_cast<int> (std::lround (cut.size * cut.gate)), cut.size);
-        assert (cut.size <= capacity);
+        LC_ASSERT(cut.size <= capacity);
         end = nextEnd;
     }
 

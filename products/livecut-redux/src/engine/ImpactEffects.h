@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "engine/Primitives.h"
 #include "hba/dsp/nonblocking.h"
 #include "hba/dsp/svf.h"
 
@@ -132,18 +133,11 @@ public:
     const Diagnostics& diagnostics() const noexcept HBA_NONBLOCKING { return state; }
 
   private:
-    struct Ramp
-    {
-        double current = 0.0, target = 0.0, increment = 0.0;
-        std::uint32_t remaining = 0;
-        void setTarget(double value, std::uint32_t samples) noexcept HBA_NONBLOCKING;
-        double next() noexcept HBA_NONBLOCKING;
-    };
     using FilterState = hba::dsp::SvfState;
     struct DriveState
     {
         double previous = 0.0, previousPrimitive = 0.0;
-        double dcInput = 0.0, dcOutput = 0.0;
+        hba::dsp::DcBlocker dcBlocker;
         bool primed = false;
     };
 
@@ -174,6 +168,7 @@ public:
                      double mix) noexcept HBA_NONBLOCKING;
     void processDrive(double& left, double& right, double envelope) noexcept HBA_NONBLOCKING;
     void processTransient(double& left, double& right) noexcept HBA_NONBLOCKING;
+    void resetDrive() noexcept HBA_NONBLOCKING;
 
     // The filter runs parameters.filter. A band switched off, or a type change
     // into or out of a band, while it sounds holds it: it adopts the requested
@@ -187,11 +182,10 @@ public:
     Diagnostics state;
     double sampleRate = 48000.0;
     std::uint32_t rampSamples = 96;
-    double dcPole = 0.0;
     double decayMultiplier = 0.0;
     double adEnvelope = 0.0;
     std::uint64_t attackSamples = 0, attackPosition = 0;
-    std::array<Ramp, 3> wet;
+    std::array<TargetRamp, 3> wet;
     std::array<FilterState, 2> filterState;
     // The band's high-pass runs on filterState and its low-pass on bandState.
     // Its edges (log2 Hz) and q glide toward targets latched by setParameters.
@@ -205,6 +199,7 @@ public:
     const detail::PinkPowerTable* bandPowerTable = nullptr;
     const detail::PinkPowerTable* sweepPowerTableData = nullptr;
     std::array<DriveState, 2> driveState;
+    hba::dsp::DcBlocker driveDcBlocker; // prepared, at rest: what resetDrive() restores
     double fastEnvelope = 0.0, slowEnvelope = 0.0;
     double transientAttack = 0.0, transientRelease = 0.0;
     double transientSlowAttack = 0.0, transientSlowRelease = 0.0;

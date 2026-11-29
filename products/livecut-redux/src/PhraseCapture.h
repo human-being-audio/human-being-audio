@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <hba/dsp/nonblocking.h>
+
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -74,15 +76,15 @@ public:
     // Host lifecycle only; never concurrent with process/push/startPhrase.
     // Existing leases retain old storage across prepare and destruction.
     void prepare (double sampleRate, std::size_t capacityFrames = 0);
-    void startPhrase (bool completeStart);
-    void push (float left, float right, bool spectralWarmup = false);
-    void completePhrase();
-    void interrupt();
+    void startPhrase(bool completeStart) noexcept HBA_NONBLOCKING;
+    void push(float left, float right, bool spectralWarmup = false) noexcept HBA_NONBLOCKING;
+    void completePhrase() noexcept HBA_NONBLOCKING;
+    void interrupt() noexcept HBA_NONBLOCKING;
 
     // Non-audio thread. No sample memory is read until the ownership CAS wins.
     Lease acquireLatest() const;
     bool hasLatest() const { return available.load (std::memory_order_acquire); }
-    Status status() const { return currentStatus.load (std::memory_order_relaxed); }
+    Status status() const noexcept HBA_NONBLOCKING { return currentStatus.load(std::memory_order_relaxed); }
     double capacitySeconds() const { return seconds.load (std::memory_order_relaxed); }
 
 private:

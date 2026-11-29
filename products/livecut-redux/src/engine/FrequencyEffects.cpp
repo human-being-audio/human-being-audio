@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine/FrequencyEffects.h"
+#include "engine/RealtimeAssert.h"
 
 #include <algorithm>
 #include <cassert>
@@ -24,21 +25,6 @@ double agm (double arithmetic, double geometric)
     return arithmetic;
 }
 } // namespace
-
-void FrequencyEffects::Ramp::setTarget(double value, std::uint32_t samples) noexcept HBA_NONBLOCKING {
-    const auto change = value - target;
-    if (change == 0.0)
-        return;
-    target = value;
-    remaining = samples;
-    increment = (target - current) / samples;
-}
-
-double FrequencyEffects::Ramp::next() noexcept HBA_NONBLOCKING {
-    if (remaining > 0)
-        current = --remaining == 0 ? target : current + increment;
-    return current;
-}
 
 double FrequencyEffects::Allpass::process(double input, double coefficient) noexcept HBA_NONBLOCKING {
     const auto value = coefficient * (input + y2) - x2;
@@ -107,9 +93,9 @@ void FrequencyEffects::reset() noexcept HBA_NONBLOCKING {
 }
 
 void FrequencyEffects::setParameters(const FrequencyParameters& next) noexcept HBA_NONBLOCKING {
-    assert (std::isfinite (next.chance) && std::isfinite (next.mix)
-            && std::isfinite (next.rateHz) && std::isfinite (next.envelopeHz) && std::isfinite (next.repeatHz));
-    assert (next.mode == FrequencyParameters::Mode::ring || next.mode == FrequencyParameters::Mode::frequencyShift);
+    LC_ASSERT(std::isfinite(next.chance) && std::isfinite(next.mix) && std::isfinite(next.rateHz) &&
+              std::isfinite(next.envelopeHz) && std::isfinite(next.repeatHz));
+    LC_ASSERT(next.mode == FrequencyParameters::Mode::ring || next.mode == FrequencyParameters::Mode::frequencyShift);
     parameters = next;
     parameters.chance = std::clamp (parameters.chance, 0.0f, 1.0f);
     parameters.mix = std::clamp (parameters.mix, 0.0f, 1.0f);
@@ -120,8 +106,7 @@ void FrequencyEffects::setParameters(const FrequencyParameters& next) noexcept H
 
 void FrequencyEffects::process(float& left, float& right, double envelope, double repeatProgress,
                                bool selected) noexcept HBA_NONBLOCKING {
-    assert (std::isfinite (left) && std::isfinite (right)
-            && std::isfinite (envelope) && std::isfinite (repeatProgress));
+    LC_ASSERT(std::isfinite(left) && std::isfinite(right) && std::isfinite(envelope) && std::isfinite(repeatProgress));
     const auto target = std::clamp (parameters.rateHz + parameters.envelopeHz * std::clamp (envelope, 0.0, 1.0)
                                    + parameters.repeatHz * std::clamp (repeatProgress, 0.0, 1.0), -2000.0, 2000.0);
     const auto shifted = parameters.mode == FrequencyParameters::Mode::frequencyShift;
@@ -146,8 +131,10 @@ void FrequencyEffects::process(float& left, float& right, double envelope, doubl
             *samples[channel] = static_cast<float> (dry + mix * (processed - dry));
         }
     }
-    // Keep carrier and quadrature warm while disabled or chance-false. No
-    // cut-local oscillator reset or legacy random-stream consumption occurs.
+    // Keep carrier and quadrature warm while disabled or chance-false, so a
+    // re-enable is sample-exact to a never-disabled run (no sideband smear while
+    // the IIR pair settles). No cut-local oscillator reset or musical
+    // random-stream consumption occurs.
     phase += 2.0 * pi * hz / sampleRate;
     if (phase >= pi)
         phase -= 2.0 * pi;

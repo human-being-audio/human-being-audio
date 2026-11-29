@@ -72,12 +72,17 @@ class Model : public hba::ui::PresetMenuHost {
     virtual float getNormalised(std::string_view id) const = 0;
     virtual float getReal(std::string_view id) const = 0;
     virtual float defaultNormalised(std::string_view id) const = 0;
+    // Opens an edit: a drag, click or menu pick (one undo step each) ...
     virtual void beginGesture(std::string_view id) = 0;
+    // ... or a discrete nudge (wheel notch, arrow key); a burst on one control is one undo step.
+    virtual void beginNudge(std::string_view id) = 0;
     virtual void setNormalised(std::string_view id, float normalised) = 0;
     virtual void endGesture(std::string_view id) = 0;
     virtual std::string formatValue(std::string_view id) const = 0;
     virtual std::vector<std::string> choices(std::string_view id) const = 0;
     virtual bool isBool(std::string_view id) const = 0;
+    // The normalised size of one value step for a stepped control (int, choice, bool); 0 when continuous.
+    virtual float normalisedStep(std::string_view id) const = 0;
 
     // Presets
     virtual std::vector<PresetEntry> presets() const = 0;

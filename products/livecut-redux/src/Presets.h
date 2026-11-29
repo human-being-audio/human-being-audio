@@ -16,7 +16,12 @@ struct PresetEntry {
 
 // Factory + user JSON preset bank for Livecut Redux 2.0.
 // Embedded factory presets live in LivecutPresetsData; user presets live in
-// ~/Music/Livecut Redux/Presets/*.json.
+// ~/Music/Human Being Audio/Livecut Redux/Presets/*.json.
+//
+// Loading a preset sets every parameter it names and returns the rest to their
+// defaults, except the processing configuration (Processing Mode and Spectral
+// Engine), which changes latency and needs an Apply: those keep their current
+// values unless the preset names them.
 class Presets {
   public:
     explicit Presets(juce::AudioProcessorValueTreeState& state);
@@ -24,9 +29,13 @@ class Presets {
     void scan();
 
     const std::vector<PresetEntry>& all() const { return entries_; }
+    // The preset a fresh instance starts on.
+    static constexpr const char* defaultName = "Cut Breaks";
+
     std::string currentName() const;
     void setCurrentName(const std::string& name);
     int currentIndex() const;
+    int indexOf(const std::string& name) const;
 
     void load(int index);
     void step(int delta);

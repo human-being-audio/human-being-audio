@@ -61,6 +61,7 @@ struct PadSession
     explicit PadSession (bool spectral = false, double sampleRate = 48000.0, double tempo = 120.0)
         : rate (sampleRate), bpm (tempo)
     {
+        useLayoutDefaults(processor);
         if (spectral)
         {
             set (processor, livecut::ids::resonanceSpectralEnabled, 1);
@@ -1119,7 +1120,7 @@ constexpr int barFrames = 96000;
 
 // Bar 3 of a Tape session at X 1 and Y 0 is one four-beat stop, so a switch
 // requested here lands on its third beat, halfway through the stop.
-constexpr int midStop = 3 * barFrames + 30000, midStopBeat = 3 * barFrames + 2 * beatFrames;
+constexpr int midStop = 3 * barFrames + 30000;
 
 // The largest step within the window around the beat a switch lands on,
 // playing `from` at (x, y) until `switched`, then `to`.
@@ -2041,7 +2042,7 @@ TEST_CASE ("Loops' passes are the same for every host buffer size, at 44.1, 48 a
     {
         const auto actual = render (size);
         std::size_t first = 0;
-        while (first < actual.size () && first < expected.size () && actual[first] == expected[first])
+        while (first < actual.size() && first < expected.size() && juce::exactlyEqual(actual[first], expected[first]))
             ++first;
         CAPTURE (size, first / 2);
         CHECK (actual == expected);

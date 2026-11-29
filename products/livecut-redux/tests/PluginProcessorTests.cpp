@@ -135,6 +135,7 @@ TEST_CASE ("Processor passes audio through when the host has no transport", "[pr
 {
     constexpr int blockSize = 512;
     LivecutAudioProcessor processor;
+    useLayoutDefaults(processor);
     processor.prepareToPlay (48000.0, blockSize);
 
     juce::AudioBuffer<float> buffer (2, blockSize);
@@ -151,6 +152,7 @@ TEST_CASE ("Processor passes audio through when the host has no transport", "[pr
 TEST_CASE ("Processor passes audio through while the host is stopped", "[processor][audio]")
 {
     LivecutAudioProcessor processor;
+    useLayoutDefaults(processor);
     TestPlayHead playHead;
     playFromBarOne (playHead);
     playHead.info.setIsPlaying (false);
@@ -377,15 +379,17 @@ TEST_CASE ("The display says when a bar is too long to cut", "[processor][displa
     CHECK (processor.getDisplayState().status.load() == livecut::DisplayState::Status::barTooLong);
 }
 
-TEST_CASE ("Saved state identifies the schema and unchanged cutting algorithm", "[processor][state][capture]")
-{
+TEST_CASE("Saved state holds the parameters and the preset name, and no unread version stamps",
+          "[processor][state][capture]") {
     LivecutAudioProcessor processor;
     juce::MemoryBlock state;
     processor.getStateInformation (state);
     auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), static_cast<int> (state.getSize()));
     REQUIRE (xml != nullptr);
-    CHECK (xml->getIntAttribute ("schemaVersion") == 9);
-    CHECK (xml->getIntAttribute ("algorithmVersion") == 2);
+    CHECK(xml->getStringAttribute("presetName") == livecut::Presets::defaultName);
+    CHECK_FALSE(xml->hasAttribute("schemaVersion"));
+    CHECK_FALSE(xml->hasAttribute("algorithmVersion"));
+    CHECK(xml->getChildByAttribute("id", livecut::ids::seed) != nullptr);
 }
 
 TEST_CASE ("Old state resets new controls even on a previously adjusted instance", "[processor][state][capture]")
@@ -414,6 +418,7 @@ TEST_CASE ("Old state resets new controls even on a previously adjusted instance
 TEST_CASE ("Default mixer preserves exact classic output across host buffers", "[processor][capture][mixer]")
 {
     LivecutAudioProcessor processor;
+    useLayoutDefaults(processor);
     useClassicSurface (processor);
     TestPlayHead playHead;
     playFromBarOne (playHead);
@@ -470,8 +475,8 @@ TEST_CASE ("Final output capture spans multiple phrases in one host buffer and s
     REQUIRE (phrase.channel (0).size() == 16000);
     for (int i = 0; i < 16000; ++i)
     {
-        REQUIRE (phrase.channel (0)[static_cast<std::size_t> (i)] == buffer.getSample (0, 16000 + i));
-        REQUIRE (phrase.channel (1)[static_cast<std::size_t> (i)] == buffer.getSample (1, 16000 + i));
+        REQUIRE(juce::exactlyEqual(phrase.channel(0)[static_cast<std::size_t>(i)], buffer.getSample(0, 16000 + i)));
+        REQUIRE(juce::exactlyEqual(phrase.channel(1)[static_cast<std::size_t>(i)], buffer.getSample(1, 16000 + i)));
     }
     phrase = {};
     playHead.info.setIsPlaying (false);
@@ -609,7 +614,7 @@ TEST_CASE ("Capture follows real-rate tempo changes and discards meter-interrupt
     auto complete = processor.getCaptureService().rolling().acquireLatest();
     REQUIRE (complete);
     REQUIRE (complete.channel (0).size() == heard[0].size());
-    CHECK (complete.sampleRate() == rate);
+    CHECK(juce::exactlyEqual(complete.sampleRate(), static_cast<double>(rate)));
     for (std::size_t channel = 0; channel < 2; ++channel)
         CHECK (std::memcmp (complete.channel (channel).data(), heard[channel].data(), heard[channel].size() * sizeof (float)) == 0);
     complete = {};
@@ -638,6 +643,7 @@ TEST_CASE ("Hold-capable processor advertises an infinite tail", "[processor][pe
 TEST_CASE ("Audio Hold uses pre-mix wet audio and current live dry then releases on a bar", "[processor][perform][hold]")
 {
     LivecutAudioProcessor processor;
+    useLayoutDefaults(processor);
     useClassicSurface (processor);
     auto& state = processor.getParameterState();
     const auto set = [&] (const char* id, float value)

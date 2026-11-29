@@ -99,10 +99,20 @@ float PluginModel::defaultNormalised(std::string_view id) const {
     return 0.0f;
 }
 
+// A drag, click or menu pick is one undo step; performance controls take none.
 void PluginModel::beginGesture(std::string_view id) {
     if (auto* p = findParam(id)) {
-        const std::uint64_t tag = std::hash<std::string_view>{}(id);
-        processor_.pushCoalescedUndo(tag);
+        if (!isPerformanceParameter(id))
+            processor_.pushUndoSnapshot();
+        p->beginChangeGesture();
+    }
+}
+
+// A burst of wheel notches or arrow keys on one control coalesces into one undo step.
+void PluginModel::beginNudge(std::string_view id) {
+    if (auto* p = findParam(id)) {
+        if (!isPerformanceParameter(id))
+            processor_.pushCoalescedUndo(id);
         p->beginChangeGesture();
     }
 }
@@ -145,6 +155,15 @@ bool PluginModel::isBool(std::string_view id) const {
     if (auto* p = findParam(id))
         return p->isBoolean();
     return false;
+}
+
+float PluginModel::normalisedStep(std::string_view id) const {
+    if (auto* p = findParam(id)) {
+        const auto& range = p->getNormalisableRange();
+        const float span = range.end - range.start;
+        return range.interval > 0.0f && span > 0.0f ? std::min(1.0f, range.interval / span) : 0.0f;
+    }
+    return 0.0f;
 }
 
 std::vector<lc::ui::PresetEntry> PluginModel::presets() const {
@@ -243,7 +262,7 @@ void PluginModel::refreshVisuals() {
     const auto status = d.status.load(std::memory_order_relaxed);
     visuals_.cutting = (status == DisplayState::Status::cutting);
     visuals_.bpm = d.bpm.load(std::memory_order_relaxed);
-    visuals_.beatsPerBar = 4.0;
+    visuals_.beatsPerBar = d.beatsPerBar.load(std::memory_order_relaxed);
     visuals_.beat = d.beat.load(std::memory_order_relaxed);
     visuals_.unitsPerBar = std::max(1, d.unitsPerBar.load(std::memory_order_relaxed));
     visuals_.phraseBars = std::max(1, d.phraseBars.load(std::memory_order_relaxed));

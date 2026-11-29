@@ -47,7 +47,7 @@ TEST_CASE ("Capture exposes only complete bounded phrases", "[capture]")
     for (std::size_t i = 0; i < 8; ++i)
     {
         CHECK (lease.channel (0)[i] == 0.5f);
-        CHECK (lease.channel (1)[i] == -0.5f);
+        CHECK(juce::exactlyEqual(lease.channel(1)[i], -0.5f));
     }
     lease = {};
     phrase (capture, 0.75f, 9);
@@ -128,7 +128,7 @@ TEST_CASE ("Concurrent capture leases survive publication and preparation", "[ca
                 const auto first = left[0];
                 std::this_thread::yield();
                 for (std::size_t i = 0; i < left.size(); ++i)
-                    if (left[i] != first || right[i] != -first)
+                    if (!juce::exactlyEqual(left[i], first) || !juce::exactlyEqual(right[i], -first))
                         valid = false;
             }
             lease = capture.acquireLatest();
@@ -151,7 +151,7 @@ TEST_CASE ("Concurrent capture leases survive publication and preparation", "[ca
     const auto oldSample = old.channel (0)[0];
     capture.prepare (96000.0, 16);
     CHECK (old.sampleRate() == 48000.0);
-    CHECK (old.channel (0)[0] == oldSample);
+    CHECK(juce::exactlyEqual(old.channel(0)[0], oldSample));
     CHECK_FALSE (capture.acquireLatest());
 }
 
@@ -190,8 +190,8 @@ TEST_CASE ("Captured snapshots are independent and export exact stereo float WAV
     REQUIRE (reader->read (&restored, 0, 64, 0, true, true));
     for (int i = 0; i < 64; ++i)
     {
-        CHECK (restored.getSample (0, i) == snapshot->channels[0][static_cast<std::size_t> (i)]);
-        CHECK (restored.getSample (1, i) == snapshot->channels[1][static_cast<std::size_t> (i)]);
+        CHECK(juce::exactlyEqual(restored.getSample(0, i), snapshot->channels[0][static_cast<std::size_t>(i)]));
+        CHECK(juce::exactlyEqual(restored.getSample(1, i), snapshot->channels[1][static_cast<std::size_t>(i)]));
     }
     REQUIRE (service.requestSave (file.getFile().getChildFile ("not-a-directory.wav")));
     REQUIRE (awaitWorker (service));
@@ -204,18 +204,18 @@ TEST_CASE ("Linear mixing has exact endpoints and smooths stereo automation", "[
     mixer.prepare (1000.0, 1.0f, 0.0f);
     float left = 0.1234567f, right = -0.7654321f;
     mixer.process (1.0f, -1.0f, left, right);
-    CHECK (left == 0.1234567f);
-    CHECK (right == -0.7654321f);
+    CHECK(juce::exactlyEqual(left, 0.1234567f));
+    CHECK(juce::exactlyEqual(right, -0.7654321f));
     mixer.setTargets (0.0f, 0.0f);
     for (int i = 0; i < 20; ++i)
     {
         left = right = 0.0f;
         mixer.process (1.0f, -1.0f, left, right);
         CHECK_THAT (left, WithinAbs ((i + 1) / 20.0, 1.0e-6));
-        CHECK (right == -left);
+        CHECK(juce::exactlyEqual(right, -left));
     }
     CHECK (left == 1.0f);
-    CHECK (right == -1.0f);
+    CHECK(juce::exactlyEqual(right, -1.0f));
     mixer.prepare (1000.0, 0.5f, -6.0205999f);
     left = 0.0f;
     right = 1.0f;
@@ -273,7 +273,7 @@ TEST_CASE ("Capture warmup annotation belongs to the immutable phrase", "[captur
     capture.push (.7f, -.7f);
     capture.completePhrase();
     CHECK (warm.spectralWarmup());
-    CHECK (warm.channel (0)[0] == .4f);
+    CHECK(juce::exactlyEqual(warm.channel(0)[0], .4f));
     CHECK (capture.status() == PhraseCapture::Status::busy);
     warm = {};
     capture.startPhrase (true);
@@ -284,7 +284,7 @@ TEST_CASE ("Capture warmup annotation belongs to the immutable phrase", "[captur
     CHECK_FALSE (clean.spectralWarmup());
     capture.prepare (44100.0, 8);
     CHECK_FALSE (clean.spectralWarmup());
-    CHECK (clean.channel (0)[0] == .7f);
+    CHECK(juce::exactlyEqual(clean.channel(0)[0], .7f));
 }
 
 TEST_CASE ("Capture service preserves and describes spectral warmup", "[capture][resonance]")

@@ -66,8 +66,8 @@ TEST_CASE ("Prepared Spectral adds its measured delay once to Live and Studio dr
         else
             processor.processBlock (buffer, midi);
         for (int i = 0; i < count; ++i)
-            exact &= buffer.getSample (0, i) == (first + i == expectedDelay + 37 ? .75f : 0.0f) &&
-                     buffer.getSample (1, i) == (first + i == expectedDelay + 37 ? -.25f : 0.0f);
+            exact &= juce::exactlyEqual(buffer.getSample(0, i), first + i == expectedDelay + 37 ? .75f : 0.0f) &&
+                     juce::exactlyEqual(buffer.getSample(1, i), first + i == expectedDelay + 37 ? -.25f : 0.0f);
     }
     CHECK (exact);
     CHECK (processor.getDisplayState ().spectralFault.load () == livecut::spectral::Fault::none);
@@ -224,7 +224,7 @@ TEST_CASE ("Release cancels an actual blocked offline callback before AU-style r
     processor.releaseResources (); // cancellation must precede waiting for hostCallback
     CHECK (waited);
     REQUIRE (audio.wait_for (std::chrono::seconds (2)) == std::future_status::ready);
-    CHECK (audio.get () == 0);
+    CHECK(juce::exactlyEqual(audio.get(), 0.0f));
     CHECK (processor.reportedLatencySamples () == 2048);
     hooks.pause = false;
     {
@@ -300,8 +300,8 @@ TEST_CASE ("Spectral localMix zero delays exact prior processing and original sm
         juce::AudioBuffer<float> a (2, count);
         for (int i = 0; i < count; ++i)
         {
-            a.setSample (0, i, std::sin (.013f * (first + i)));
-            a.setSample (1, i, std::cos (.017f * (first + i)));
+            a.setSample(0, i, std::sin(.013f * static_cast<float>(first + i)));
+            a.setSample(1, i, std::cos(.017f * static_cast<float>(first + i)));
         }
         juce::AudioBuffer<float> b (a);
         prior.processBlock (a, midi);
@@ -309,7 +309,7 @@ TEST_CASE ("Spectral localMix zero delays exact prior processing and original sm
         expected.insert (expected.end (), a.getReadPointer (0), a.getReadPointer (0) + count);
         actual.insert (actual.end (), b.getReadPointer (0), b.getReadPointer (0) + count);
     }
-    CHECK (std::all_of (actual.begin (), actual.begin () + 2048, [] (float x) { return x == 0; }));
+    CHECK(std::all_of(actual.begin(), actual.begin() + 2048, [](float x) { return juce::exactlyEqual(x, 0.0f); }));
     CHECK (std::memcmp (actual.data () + 2048, expected.data (), (expected.size () - 2048) * sizeof (float)) == 0);
 }
 

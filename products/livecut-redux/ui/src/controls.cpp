@@ -6,6 +6,15 @@
 
 namespace lc::ui {
 
+void nudgeParameter(Context& context, std::string_view id, float normalisedDelta) {
+    const float step = context.model.normalisedStep(id);
+    const float delta =
+        step > 0.0f ? std::copysign(std::max(std::abs(normalisedDelta), step), normalisedDelta) : normalisedDelta;
+    context.model.beginNudge(id);
+    context.model.setNormalised(id, std::clamp(context.model.getNormalised(id) + delta, 0.0f, 1.0f));
+    context.model.endGesture(id);
+}
+
 // --- ActionButton -----------------------------------------------------------
 
 void ActionButton::draw(visage::Canvas& canvas) {
@@ -62,7 +71,8 @@ bool DiscreteParameter::keyPress(const visage::KeyEvent& key) {
         return false;
     const auto steps = std::max(1, static_cast<int>(context_.model.choices(id_).size()) - 1);
     const float direction = code == Key::Left || code == Key::Down ? -1.0f : 1.0f;
-    setFromNormalised(current + direction / static_cast<float>(steps));
+    nudgeParameter(context_, id_, direction / static_cast<float>(steps));
+    tick();
     return true;
 }
 
@@ -290,8 +300,11 @@ void ParamSlider::mouseUp(const visage::MouseEvent&) {
 }
 
 bool ParamSlider::mouseWheel(const visage::MouseEvent& e) {
+    if (e.wheel_delta_y == 0.0f)
+        return false;
     const float step = e.isShiftDown() ? 0.005f : 0.025f;
-    setFromNormalised(context_.model.getNormalised(id_) + e.wheel_delta_y * step);
+    nudgeParameter(context_, id_, e.wheel_delta_y * step);
+    redraw();
     return true;
 }
 
@@ -301,7 +314,8 @@ bool ParamSlider::keyPress(const visage::KeyEvent& key) {
     if (key.isMainModifier() || (k != Key::Left && k != Key::Down && k != Key::Right && k != Key::Up))
         return false;
     const float step = key.isShiftDown() ? 0.005f : 0.025f;
-    setFromNormalised(context_.model.getNormalised(id_) + ((k == Key::Left || k == Key::Down) ? -step : step));
+    nudgeParameter(context_, id_, (k == Key::Left || k == Key::Down) ? -step : step);
+    redraw();
     return true;
 }
 
@@ -316,11 +330,82 @@ void ParamSlider::setFromNormalised(float v) {
 
 // --- RangeSlider ------------------------------------------------------------
 
+RangeSlider::Thumb::Thumb(RangeSlider& owner, std::string id, std::string name, bool low)
+    : owner_(owner), id_(std::move(id)), low_(low) {
+    setName(std::move(name));
+    setAcceptsKeystrokes(true);
+    setIgnoresMouseEvents(true, false);
+}
+
+std::string RangeSlider::Thumb::valueText() const { return owner_.context_.model.formatValue(id_); }
+
+void RangeSlider::Thumb::setFromNormalised(float value) {
+    auto& model = owner_.context_.model;
+    model.beginGesture(id_);
+    model.setNormalised(id_, owner_.constrained(low_, value));
+    model.endGesture(id_);
+    owner_.tick();
+}
+
+bool RangeSlider::Thumb::keyPress(const visage::KeyEvent& key) {
+    using Key = visage::KeyCode;
+    const auto k = key.keyCode();
+    if (key.isMainModifier() || (k != Key::Left && k != Key::Down && k != Key::Right && k != Key::Up))
+        return false;
+    auto& model = owner_.context_.model;
+    const float base = key.isShiftDown() ? 0.005f : 0.025f;
+    const float step = std::max(base, model.normalisedStep(id_));
+    const float delta = (k == Key::Left || k == Key::Down) ? -step : step;
+    model.beginNudge(id_);
+    model.setNormalised(id_, owner_.constrained(low_, model.getNormalised(id_) + delta));
+    model.endGesture(id_);
+    owner_.tick();
+    return true;
+}
+
+void RangeSlider::Thumb::focusChanged(bool, bool) {
+    redraw();
+    owner_.redraw();
+}
+
+void RangeSlider::Thumb::draw(visage::Canvas& canvas) {
+    if (!hasKeyboardFocus())
+        return;
+    const float scale = owner_.context_.scale;
+    canvas.setColor(colour::text);
+    canvas.ring(0.0f, 0.0f, width(), 1.5f * scale);
+}
+
 RangeSlider::RangeSlider(Context& context, std::string lowId, std::string highId, std::string label, unsigned accent)
     : context_(context), lowId_(std::move(lowId)), highId_(std::move(highId)), label_(std::move(label)),
-      accent_(accent) {
+      accent_(accent), lowThumb_(*this, lowId_, label_ + " Min", true),
+      highThumb_(*this, highId_, label_ + " Max", false) {
+    addChild(&lowThumb_);
+    addChild(&highThumb_);
     context_.live.push_back(this);
 }
+
+float RangeSlider::constrained(bool low, float normalised) const {
+    const float value = std::clamp(normalised, 0.0f, 1.0f);
+    return low ? std::min(value, context_.model.getNormalised(highId_))
+               : std::max(value, context_.model.getNormalised(lowId_));
+}
+
+void RangeSlider::placeThumbs() {
+    const float labelH = context_.px(15.0f);
+    const float trackH = context_.px(5.0f);
+    const float trackY = labelH + (height() - labelH - trackH) * 0.5f;
+    const float padX = context_.px(5.0f);
+    const float trackW = std::max(1.0f, width() - 2.0f * padX);
+    const float lo = std::clamp(context_.model.getNormalised(lowId_), 0.0f, 1.0f);
+    const float hi = std::clamp(context_.model.getNormalised(highId_), 0.0f, 1.0f);
+    const float size = context_.px(16.0f);
+    const float cy = trackY + trackH * 0.5f - size * 0.5f;
+    lowThumb_.setBounds(padX + trackW * std::min(lo, hi) - size * 0.5f, cy, size, size);
+    highThumb_.setBounds(padX + trackW * std::max(lo, hi) - size * 0.5f, cy, size, size);
+}
+
+void RangeSlider::resized() { placeThumbs(); }
 
 RangeSlider::~RangeSlider() { std::erase(context_.live, static_cast<Live*>(this)); }
 
@@ -337,6 +422,7 @@ void RangeSlider::tick() {
     if (std::abs(lo - drawnLow_) > 1.0e-4f || std::abs(hi - drawnHigh_) > 1.0e-4f) {
         drawnLow_ = lo;
         drawnHigh_ = hi;
+        placeThumbs();
         redraw();
     }
 }
@@ -555,7 +641,7 @@ bool ChoiceRow::mouseWheel(const visage::MouseEvent& e) {
     if (next == cur)
         return true;
     const float norm = static_cast<float>(next) / static_cast<float>(n - 1);
-    context_.model.beginGesture(id_);
+    context_.model.beginNudge(id_);
     context_.model.setNormalised(id_, norm);
     context_.model.endGesture(id_);
     drawn_ = norm;

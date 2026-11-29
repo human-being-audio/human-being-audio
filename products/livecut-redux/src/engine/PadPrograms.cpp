@@ -14,12 +14,6 @@ namespace
 double lerp(double a, double b, double t) noexcept HBA_NONBLOCKING { return a + (b - a) * t; }
 } // namespace
 
-bool isAvailable(PadProgram program) noexcept HBA_NONBLOCKING {
-    // Every program is built; only a value outside the eight isn't one.
-    const auto index = static_cast<int> (program);
-    return index >= 0 && index < static_cast<int> (padProgramCount);
-}
-
 PadCaptions padCaptions(PadProgram program) noexcept HBA_NONBLOCKING {
     switch (program)
     {
@@ -54,8 +48,6 @@ int padZone(float value, int zones, int previous) noexcept HBA_NONBLOCKING {
 
 PadMapping mapPad(PadProgram program, float x, float y, PadZones previous) noexcept HBA_NONBLOCKING {
     PadMapping mapping {};
-    if (!isAvailable(program))
-        return mapping;
     mapping.cut.minPhraseBars = 1;
     mapping.cut.maxPhraseBars = 2;
     mapping.zones.y = padZone (y, 1, previous.y);

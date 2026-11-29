@@ -112,8 +112,7 @@ public:
     // Begin exactly at nextFrame(). Keep old published markers and absolute
     // input time, but never combine analysis or refractory state across epochs.
     // Invalid/old IDs leave all state intact. Zero is never a valid epoch ID.
-    bool beginTransportEpoch (std::uint64_t epoch) noexcept
-    {
+    bool beginTransportEpoch(std::uint64_t epoch) noexcept HBA_NONBLOCKING {
         if (! active || epoch <= currentEpoch)
             return false;
         currentEpoch = epoch;
@@ -124,8 +123,7 @@ public:
     // frame must equal nextFrame(). Invalid/nonfinite input does not advance
     // time or modify analysis. The caller must handle failure explicitly.
     // INT64_MAX is never incremented; exhaustion requires an explicit reset.
-    bool process (std::int64_t frame, float left, float right) noexcept
-    {
+    bool process(std::int64_t frame, float left, float right) noexcept HBA_NONBLOCKING {
         if (! active || frame != written || written == maximumFrame
             || ! std::isfinite (left) || ! std::isfinite (right))
             return false;
@@ -226,14 +224,13 @@ public:
     }
 
 private:
-    void resetAnalysis() noexcept
-    {
-        epochFirst = analyzedEnd = written;
-        inWindow = 0;
-        energySum = peakEnergy = smoothedEnergy = 0.0;
-        peakFrame = written;
-        previousOnset.reset();
-    }
+  void resetAnalysis() noexcept HBA_NONBLOCKING {
+      epochFirst = analyzedEnd = written;
+      inWindow = 0;
+      energySum = peakEnergy = smoothedEnergy = 0.0;
+      peakFrame = written;
+      previousOnset.reset();
+  }
 
     static constexpr auto maximumFrame = std::numeric_limits<std::int64_t>::max();
     static constexpr auto maximumEpoch = std::numeric_limits<std::uint64_t>::max();

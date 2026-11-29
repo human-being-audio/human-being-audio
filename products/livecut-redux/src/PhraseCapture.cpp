@@ -97,8 +97,7 @@ void PhraseCapture::prepare (double sampleRate, std::size_t capacityFrames)
     auto retired = installPrepared (prepareStorage (sampleRate, capacityFrames));
 }
 
-void PhraseCapture::interrupt()
-{
+void PhraseCapture::interrupt() noexcept HBA_NONBLOCKING {
     if (active == nullptr)
         return;
     active->recording = false;
@@ -107,8 +106,7 @@ void PhraseCapture::interrupt()
     currentStatus.store (Status::interrupted, std::memory_order_relaxed);
 }
 
-void PhraseCapture::startPhrase (bool completeStart)
-{
+void PhraseCapture::startPhrase(bool completeStart) noexcept HBA_NONBLOCKING {
     if (active == nullptr)
         return;
     if (! completeStart)
@@ -126,8 +124,7 @@ void PhraseCapture::startPhrase (bool completeStart)
     s.recording = true;
 }
 
-void PhraseCapture::completePhrase()
-{
+void PhraseCapture::completePhrase() noexcept HBA_NONBLOCKING {
     if (active == nullptr)
         return;
     auto& s = *active;
@@ -155,8 +152,7 @@ void PhraseCapture::completePhrase()
         currentStatus.store (Status::busy, std::memory_order_relaxed);
 }
 
-void PhraseCapture::push (float left, float right, bool spectralWarmup)
-{
+void PhraseCapture::push(float left, float right, bool spectralWarmup) noexcept HBA_NONBLOCKING {
     if (active == nullptr || ! active->recording || active->overflow)
         return;
     auto& s = *active;

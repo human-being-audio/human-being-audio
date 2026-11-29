@@ -16,6 +16,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <string_view>
 
 namespace livecut
 {
@@ -142,6 +143,12 @@ inline constexpr auto limiter = "limiter";
 } // namespace ids
 
 inline constexpr std::array subdivisions { 6, 8, 12, 16, 18, 24, 32 };
+
+// Live-performance controls (the pad's program, position, touch and latch): played
+// rather than set, so undo and A/B neither record nor restore them.
+inline bool isPerformanceParameter(std::string_view id) noexcept {
+    return id == ids::padProgram || id == ids::padX || id == ids::padY || id == ids::padTouch || id == ids::padHold;
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 

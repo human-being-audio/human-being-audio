@@ -4,6 +4,7 @@
 // BBCutProc11 from Nick Collins' BBCut library for SuperCollider.
 
 #include "engine/CutProcedures.h"
+#include "engine/RealtimeAssert.h"
 #include "engine/CutShaping.h"
 
 #include <array>
@@ -24,7 +25,7 @@ constexpr std::array straightWeights{0.4, 0.3, 0.1, 0.05};
 void CutProc11::chooseBlock(Random& random, const CutParameters& params, const BlockContext& context,
                             CutList& cuts) noexcept HBA_NONBLOCKING {
     const auto unitsLeft = static_cast<int> (std::lround (context.phraseUnits - context.unitsDone));
-    assert (unitsLeft >= 1);
+    LC_ASSERT(unitsLeft >= 1);
     cuts.clear();
 
     const auto inStutterArea = unitsLeft < params.stutterArea * context.unitsPerBar;

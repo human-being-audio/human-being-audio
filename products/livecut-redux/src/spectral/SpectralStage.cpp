@@ -7,6 +7,12 @@
 #include <thread>
 #include <vector>
 
+#if __has_cpp_attribute(clang::nonblocking)
+#define LC_NONBLOCKING_UNLESS(blocking) [[clang::nonblocking(!(blocking))]]
+#else
+#define LC_NONBLOCKING_UNLESS(blocking)
+#endif
+
 namespace livecut::spectral
 {
 namespace
@@ -185,6 +191,107 @@ struct Stage::Impl
         r.recoveryRequired = r.fault != Fault::none;
         return r;
     }
+    // The audio-thread half of Stage::process. The real-time instantiation is
+    // checked nonblocking; only the offline one may wait for worker progress.
+    template <bool Offline> Result processPacket(const Packet& p) noexcept LC_NONBLOCKING_UNLESS(Offline) {
+        const auto latency = prepared.enabled ? config.size + guard : 0;
+        if (!callbackOpen) {
+            fail(Fault::callbackContract);
+            return gated();
+        }
+        if (!healthy())
+            return gated();
+        if (!validPacket(p) || p.sourceFrame != nextFrame || p.epoch < lastEpoch ||
+            nextFrame >= std::numeric_limits<std::int64_t>::max() - latency) {
+            fail(Fault::packetContract);
+            return gated();
+        }
+        lastEpoch = p.epoch;
+        if (!prepared.enabled) {
+            ++nextFrame;
+            Result r;
+            r.packet = p;
+            r.spectralWet = p.processed;
+            r.availability = Availability::disabled;
+            r.valid = true;
+            return r;
+        }
+        if (!writing)
+            for (;;) {
+                const auto observed = cancellation.state->progress.load(std::memory_order_acquire);
+                writing = input.producer();
+                if (writing)
+                    break;
+                if constexpr (Offline) {
+                    if (!healthy())
+                        return gated();
+                    waitProgress(observed);
+                } else {
+                    fail(Fault::inputAdmission);
+                    return gated();
+                }
+            }
+        if (writeOffset == 0)
+            writing->first = nextFrame;
+        writing->frames[writeOffset++] = {p.processed, p.epoch, {p.spectral.freeze, p.spectral.smearMs}};
+        if (writeOffset == chunkFrames) {
+            input.publish();
+            writing = nullptr;
+            writeOffset = 0;
+            publishedFrames = static_cast<std::uint64_t>(nextFrame + 1);
+        }
+        const auto slot = static_cast<std::size_t>(nextFrame % latency);
+        Result result;
+        if (nextFrame >= latency) {
+            result.packet = metadata[slot];
+            result.valid = true;
+        }
+        metadata[slot] = p;
+        if (nextFrame >= guard) {
+            const auto expected = nextFrame - guard;
+            if (!reading) {
+                for (;;) {
+                    const auto observed = cancellation.state->progress.load(std::memory_order_acquire);
+                    reading = output.consumer();
+                    if (reading)
+                        break;
+                    if constexpr (Offline) {
+                        if (!healthy())
+                            return gated();
+                        waitProgress(observed);
+                    } else {
+                        fail(Fault::deadline);
+                        return gated();
+                    }
+                }
+                if (reading->first != expected) {
+                    fail(Fault::staleResult);
+                    return gated();
+                }
+            }
+            if (reading->first + static_cast<std::int64_t>(readOffset) != expected) {
+                fail(Fault::staleResult);
+                return gated();
+            }
+            const auto& wet = reading->frames[readOffset++];
+            if (result.valid) {
+                if (wet.source != result.packet.sourceFrame || wet.epoch != result.packet.epoch ||
+                    result.packet.sourceFrame != nextFrame - latency) {
+                    fail(Fault::staleResult);
+                    return gated();
+                }
+                result.spectralWet = wet.wet;
+                result.availability = wet.state;
+            }
+            if (readOffset == chunkFrames) {
+                output.consume();
+                reading = nullptr;
+                readOffset = 0;
+            }
+        }
+        ++nextFrame;
+        return healthy() ? result : gated();
+    }
     void run () noexcept
     {
         Wola::Controls active;
@@ -251,8 +358,8 @@ struct Stage::Impl
                             throw std::logic_error ("Unordered spectral epoch");
                         epoch = frame.epoch;
                     }
-                    if (frame.controls.freeze != active.freeze || frame.controls.smearMs != active.smearMs)
-                    {
+                    if (frame.controls.freeze != active.freeze || frame.controls.smearMs < active.smearMs ||
+                        frame.controls.smearMs > active.smearMs) {
                         kernel->setControls (frame.controls);
                         active = frame.controls;
                     }
@@ -352,117 +459,9 @@ void Stage::beginCallback (Execution e) noexcept
 }
 Result Stage::process (const Packet &p) noexcept
 {
-    auto &state = *impl;
-    if (!state.callbackOpen)
-    {
-        state.fail (Fault::callbackContract);
-        return state.gated ();
-    }
-    if (!state.healthy ())
-        return state.gated ();
-    if (!validPacket (p) || p.sourceFrame != state.nextFrame || p.epoch < state.lastEpoch ||
-        state.nextFrame >= std::numeric_limits<std::int64_t>::max () - latency ())
-    {
-        state.fail (Fault::packetContract);
-        return state.gated ();
-    }
-    state.lastEpoch = p.epoch;
-    if (!state.prepared.enabled)
-    {
-        ++state.nextFrame;
-        Result r;
-        r.packet = p;
-        r.spectralWet = p.processed;
-        r.availability = Availability::disabled;
-        r.valid = true;
-        return r;
-    }
-    if (!state.writing)
-        for (;;)
-        {
-            const auto observed = state.cancellation.state->progress.load (std::memory_order_acquire);
-            state.writing = state.input.producer ();
-            if (state.writing)
-                break;
-            if (state.execution == Execution::realtime)
-            {
-                state.fail (Fault::inputAdmission);
-                return state.gated ();
-            }
-            if (!state.healthy ())
-                return state.gated ();
-            state.waitProgress (observed);
-        }
-    if (state.writeOffset == 0)
-        state.writing->first = state.nextFrame;
-    state.writing->frames[state.writeOffset++] = {p.processed, p.epoch, {p.spectral.freeze, p.spectral.smearMs}};
-    if (state.writeOffset == chunkFrames)
-    {
-        state.input.publish ();
-        state.writing = nullptr;
-        state.writeOffset = 0;
-        state.publishedFrames = static_cast<std::uint64_t> (state.nextFrame + 1);
-    }
-    const auto slot = static_cast<std::size_t> (state.nextFrame % latency ());
-    Result result;
-    if (state.nextFrame >= latency ())
-    {
-        result.packet = state.metadata[slot];
-        result.valid = true;
-    }
-    state.metadata[slot] = p;
-    if (state.nextFrame >= state.guard)
-    {
-        const auto expected = state.nextFrame - state.guard;
-        if (!state.reading)
-        {
-            for (;;)
-            {
-                const auto observed = state.cancellation.state->progress.load (std::memory_order_acquire);
-                state.reading = state.output.consumer ();
-                if (state.reading)
-                    break;
-                if (state.execution == Execution::realtime)
-                {
-                    state.fail (Fault::deadline);
-                    return state.gated ();
-                }
-                if (!state.healthy ())
-                    return state.gated ();
-                state.waitProgress (observed);
-            }
-            if (state.reading->first != expected)
-            {
-                state.fail (Fault::staleResult);
-                return state.gated ();
-            }
-        }
-        if (state.reading->first + static_cast<std::int64_t> (state.readOffset) != expected)
-        {
-            state.fail (Fault::staleResult);
-            return state.gated ();
-        }
-        const auto &wet = state.reading->frames[state.readOffset++];
-        if (result.valid)
-        {
-            if (wet.source != result.packet.sourceFrame || wet.epoch != result.packet.epoch ||
-                result.packet.sourceFrame != state.nextFrame - latency ())
-            {
-                state.fail (Fault::staleResult);
-                return state.gated ();
-            }
-            result.spectralWet = wet.wet;
-            result.availability = wet.state;
-        }
-        if (state.readOffset == chunkFrames)
-        {
-            state.output.consume ();
-            state.reading = nullptr;
-            state.readOffset = 0;
-        }
-    }
-    ++state.nextFrame;
-    return state.healthy () ? result : state.gated ();
+    // Real-time callbacks never wait: a full input ring or a late worker is a fault.
+    // Only an explicit offline callback may block until the worker catches up.
+    return impl->execution == Execution::offline ? impl->processPacket<true>(p) : impl->processPacket<false>(p);
 }
 void Stage::endCallback () noexcept
 {
@@ -494,16 +493,18 @@ Frame Result::localWet () const noexcept
     if (!valid)
         return {};
     const auto mix = packet.spectral.localMix;
-    if (availability == Availability::disabled || mix == 0)
+    // localMix is validated to 0..1 on admission.
+    if (availability == Availability::disabled || mix <= 0.0f)
         return packet.processed;
-    if (mix == 1)
+    if (mix >= 1.0f)
         return spectralWet;
     return {packet.processed.left + mix * (spectralWet.left - packet.processed.left),
             packet.processed.right + mix * (spectralWet.right - packet.processed.right)};
 }
 bool Result::holdEligible () const noexcept
 {
-    return valid && (availability == Availability::disabled || packet.spectral.localMix == 0 || availability == Availability::ready);
+    return valid && (availability == Availability::disabled || packet.spectral.localMix <= 0.0f ||
+                     availability == Availability::ready);
 }
 bool Result::captureHasWarmup () const noexcept
 {

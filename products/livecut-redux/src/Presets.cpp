@@ -4,35 +4,46 @@
 #include "Parameters.h"
 
 #include <LivecutPresetsData.h>
-#include <hba/core/preset_json.h>
+#include <hba/host/preset_bank.h>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
-#include <tuple>
 
 namespace livecut {
 
 namespace {
-using Json = hba::core::Json;
+using Json = nlohmann::ordered_json;
+using hba::host::toJuce;
 const juce::Identifier kPresetName{"presetName"};
 constexpr const char* kUserCategory = "User";
-constexpr const char* kDefaultPreset = "Cut Breaks";
 
-juce::String toJuce(std::string_view s) { return juce::String::fromUTF8(s.data(), static_cast<int>(s.size())); }
-
-bool readPresetMeta(std::string_view text, std::string& name, std::string& category) {
+std::optional<PresetEntry> parsePreset(std::string_view text) {
     const auto parsed = Json::parse(text.begin(), text.end(), nullptr, false);
     if (parsed.is_discarded() || !parsed.is_object())
-        return false;
+        return std::nullopt;
+    PresetEntry entry;
     if (parsed.contains("name") && parsed["name"].is_string())
-        name = parsed["name"].get<std::string>();
+        entry.name = parsed["name"].get<std::string>();
     if (parsed.contains("category") && parsed["category"].is_string())
-        category = parsed["category"].get<std::string>();
-    return !name.empty();
+        entry.category = parsed["category"].get<std::string>();
+    entry.json = std::string(text);
+    return entry;
+}
+
+std::ptrdiff_t categoryRank(const std::string& category) {
+    static constexpr std::array<std::string_view, 5> kOrder{"Pad", "Jungle", "Neuro", "Glitch", "Resonance"};
+    return std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin();
+}
+
+// The processing configuration: changing either swaps the prepared stream and its latency.
+bool isProcessingConfiguration(const juce::String& id) {
+    return id == ids::mode || id == ids::resonanceSpectralEnabled;
 }
 
 void applyPresetJson(juce::AudioProcessorValueTreeState& state, std::string_view text) {
@@ -40,9 +51,11 @@ void applyPresetJson(juce::AudioProcessorValueTreeState& state, std::string_view
     if (parsed.is_discarded() || !parsed.is_object())
         return;
 
-    // Reset all parameters to clean defaults first so omitted fields never carry stale state.
+    // Reset parameters to clean defaults first so omitted fields never carry stale state. The
+    // processing configuration stays as it is unless the preset names it.
     for (auto* param : state.processor.getParameters()) {
-        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param))
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
+        if (ranged != nullptr && !isProcessingConfiguration(ranged->getParameterID()))
             ranged->setValueNotifyingHost(ranged->getDefaultValue());
     }
 
@@ -106,55 +119,31 @@ std::string serialiseStateJson(juce::AudioProcessorValueTreeState& state, const 
 }
 } // namespace
 
-juce::File Presets::userDirectory() {
-    return juce::File::getSpecialLocation(juce::File::userMusicDirectory)
-        .getChildFile("Livecut Redux")
-        .getChildFile("Presets");
-}
+juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Livecut Redux", "Presets"); }
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state) : state_(state) { scan(); }
 
 void Presets::scan() {
-    entries_.clear();
-    for (int i = 0; i < LivecutPresetsData::namedResourceListSize; ++i) {
-        int size = 0;
-        const char* data = LivecutPresetsData::getNamedResource(LivecutPresetsData::namedResourceList[i], size);
-        std::string_view sv(data, static_cast<std::size_t>(size));
-        std::string name, category;
-        if (readPresetMeta(sv, name, category))
-            entries_.push_back({std::move(name), std::move(category), std::string(sv)});
-        else
-            jassertfalse;
-    }
-
-    const auto rank = [](const std::string& category) {
-        static const std::array<std::string_view, 5> order{"Pad", "Jungle", "Neuro", "Glitch", "Resonance"};
-        return std::find(order.begin(), order.end(), category) - order.begin();
-    };
-    std::stable_sort(entries_.begin(), entries_.end(), [&](const PresetEntry& a, const PresetEntry& b) {
-        return std::make_tuple(rank(a.category), std::string_view(a.name)) <
-               std::make_tuple(rank(b.category), std::string_view(b.name));
-    });
-
-    std::vector<PresetEntry> user;
-    for (const auto& file : userDirectory().findChildFiles(juce::File::findFiles, false, "*.json")) {
-        const std::string text = file.loadFileAsString().toStdString();
-        std::string name, category;
-        if (readPresetMeta(text, name, category))
-            user.push_back({std::move(name), kUserCategory, text});
-    }
-    std::sort(user.begin(), user.end(), [](const PresetEntry& a, const PresetEntry& b) { return a.name < b.name; });
-    entries_.insert(entries_.end(), std::make_move_iterator(user.begin()), std::make_move_iterator(user.end()));
+    entries_ = hba::host::scanFactoryPresets<PresetEntry>(
+        LivecutPresetsData::namedResourceList, nullptr, LivecutPresetsData::namedResourceListSize,
+        LivecutPresetsData::getNamedResource,
+        [](std::string_view text) {
+            auto entry = parsePreset(text);
+            return entry && !entry->name.empty() ? entry : std::nullopt;
+        },
+        categoryRank, false);
+    hba::host::appendUserPresets(entries_, userDirectory(), parsePreset, kUserCategory, true);
 }
 
 std::string Presets::currentName() const {
-    return state_.state.getProperty(kPresetName, kDefaultPreset).toString().toStdString();
+    return state_.state.getProperty(kPresetName, defaultName).toString().toStdString();
 }
 
 void Presets::setCurrentName(const std::string& name) { state_.state.setProperty(kPresetName, toJuce(name), nullptr); }
 
-int Presets::currentIndex() const {
-    const auto name = currentName();
+int Presets::currentIndex() const { return indexOf(currentName()); }
+
+int Presets::indexOf(const std::string& name) const {
     const auto it =
         std::find_if(entries_.begin(), entries_.end(), [&](const PresetEntry& e) { return e.name == name; });
     return it == entries_.end() ? -1 : static_cast<int>(it - entries_.begin());
@@ -169,11 +158,9 @@ void Presets::load(int index) {
 }
 
 void Presets::step(int delta) {
-    if (entries_.empty())
-        return;
-    const int count = static_cast<int>(entries_.size());
-    const int cur = currentIndex();
-    load(cur < 0 ? 0 : ((cur + delta) % count + count) % count);
+    const int next = hba::host::wrappedStepIndex(currentIndex(), delta, static_cast<int>(entries_.size()));
+    if (next >= 0)
+        load(next);
 }
 
 bool Presets::saveToFile(const juce::File& target) {

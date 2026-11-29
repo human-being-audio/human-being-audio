@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine/Fracture.h"
+#include "engine/RealtimeAssert.h"
 #include "engine/LivePlayer.h"
 
 #include <algorithm>
@@ -16,37 +17,24 @@ namespace livecut::engine
 namespace
 {
 constexpr auto pi = std::numbers::pi;
-std::uint64_t hash(std::uint64_t x) noexcept HBA_NONBLOCKING {
-    x = (x ^ (x >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
-    x = (x ^ (x >> 27)) * UINT64_C(0x94d049bb133111eb);
-    return x ^ (x >> 31);
-}
-
-void panMatrix(float pan, float amp, float& ll, float& lr, float& rl, float& rr) noexcept HBA_NONBLOCKING {
-    const auto angle = static_cast<double> (pan) * pi / 2;
-    ll = static_cast<float> (amp * (pan < 0 ? 1.0 : std::cos (angle)));
-    lr = static_cast<float> (amp * (pan < 0 ? 0.0 : std::sin (angle)));
-    rl = static_cast<float> (amp * (pan > 0 ? 0.0 : -std::sin (angle)));
-    rr = static_cast<float> (amp * (pan > 0 ? 1.0 : std::cos (angle)));
-}
 }
 
 double fractureDraw(const CutIdentity& id, std::uint64_t tag, std::uint64_t ordinal) noexcept HBA_NONBLOCKING {
-    auto result = hash (id.seed + UINT64_C(0x9e3779b97f4a7c15));
-    const auto add = [&result](std::uint64_t value) noexcept { result = hash(result ^ hash(value)); };
+    auto result = mix64(id.seed + UINT64_C(0x9e3779b97f4a7c15));
+    const auto add = [&result](std::uint64_t value) noexcept { result = mix64(result ^ mix64(value)); };
     add (static_cast<std::uint64_t> (id.phraseBar));
     add (std::bit_cast<std::uint64_t> (std::fpclassify(id.blockStartUnits)==FP_ZERO ? 0.0 : id.blockStartUnits));
     add (std::bit_cast<std::uint64_t> (std::fpclassify(id.cutStartUnits)==FP_ZERO ? 0.0 : id.cutStartUnits));
     add (id.cutIndex);
     add (id.cutCount);
-    return static_cast<double> (hash (result ^ tag ^ hash (ordinal)) >> 11) * 0x1p-53;
+    return static_cast<double>(mix64(result ^ tag ^ mix64(ordinal)) >> 11) * 0x1p-53;
 }
 
 void TapeTrajectory::start(double a, double b, int length, FractureParameters::Tape::Curve shape,
                            double startPhase) noexcept HBA_NONBLOCKING {
     landing = false;
-    assert (std::isfinite (a) && a >= 0 && a <= 1 && std::isfinite (b) && b >= 0 && b <= 1);
-    assert (std::isfinite (startPhase) && startPhase >= 0 && startPhase < 1);
+    LC_ASSERT(std::isfinite(a) && a >= 0 && a <= 1 && std::isfinite(b) && b >= 0 && b <= 1);
+    LC_ASSERT(std::isfinite(startPhase) && startPhase >= 0 && startPhase < 1);
     from = a;
     to = b;
     frames = std::max (length,1);
@@ -59,7 +47,7 @@ bool TapeTrajectory::canLand(double lag, double speed, int length) noexcept HBA_
 }
 
 void TapeTrajectory::land(double lag, double speed, int length) noexcept HBA_NONBLOCKING {
-    assert (canLand (lag, speed, length));
+    LC_ASSERT(canLand(lag, speed, length));
     from = 0.0;
     to = 1.0;
     frames = std::max (length, 1);
@@ -198,7 +186,7 @@ double tapeStopBeats(const FractureParameters::Tape& tape, std::uint32_t seed, s
 bool layOutTapeStops(const FractureParameters::Tape& tape, std::uint32_t seed, std::int64_t bar, double fromBeat,
                      double beatsPerBar, double unitsPerBeat, double blockUnits, bool spinUpFirst,
                      CutList& cuts) noexcept HBA_NONBLOCKING {
-    assert (tape.stopBeats > 0.0f);
+    LC_ASSERT(tape.stopBeats > 0.0f);
     cuts.clear();
     const auto end = fromBeat + blockUnits / unitsPerBeat;
     auto at = fromBeat;
@@ -266,7 +254,7 @@ TapeCurve tapeCurveFor(const FractureParameters::Tape& tape, TapeMotion motion,
 }
 
 int GrainResampler::bucketFor(double rate) noexcept HBA_NONBLOCKING {
-    assert (std::isfinite (rate) && rate >= 0.125-1e-9 && rate <= 8.0+1e-9);
+    LC_ASSERT(std::isfinite(rate) && rate >= 0.125 - 1e-9 && rate <= 8.0 + 1e-9);
     return std::clamp (static_cast<int> (std::ceil (8*std::log2 (std::max (1.0,rate))-1e-12)),0,bucketCount-1);
 }
 
@@ -319,7 +307,7 @@ void GrainResampler::prepare() {
 }
 
 std::span<const float> GrainResampler::coefficientsFor(double rate, int phase) const noexcept HBA_NONBLOCKING {
-    assert(phase >= 0 && phase <= phaseCount && bank != nullptr);
+    LC_ASSERT(phase >= 0 && phase <= phaseCount && bank != nullptr);
     const auto taps=tapsFor(rate);
     return {bank->coefficients.data() + bank->offsets[static_cast<std::size_t>(bucketFor(rate))] +
                 static_cast<std::size_t>(phase * taps),
@@ -327,7 +315,7 @@ std::span<const float> GrainResampler::coefficientsFor(double rate, int phase) c
 }
 
 GrainResampler::Kernel GrainResampler::kernelFor(double rate) const noexcept HBA_NONBLOCKING {
-    assert(bank != nullptr);
+    LC_ASSERT(bank != nullptr);
     const auto taps=tapsFor(rate);
     return {bank->coefficients.data() + bank->offsets[static_cast<std::size_t>(bucketFor(rate))], taps, taps / 2 - 1};
 }
@@ -417,6 +405,7 @@ void FractureReader::startCut(const FractureCutContext& cut) noexcept HBA_NONBLO
     tapeSegmentAge=0;
     nextAge=0;
     tapeBase=0;
+    tapePan = panMatrix(cut.cut.pan, cut.cut.amp);
     grainFrames=std::max(2,static_cast<int>(std::lround(parameters.grain.sizeMs*sampleRate/1000)));
     const auto speeds = tapeCurveFor (parameters.tape, cut.cut.tape, context.ordinal);
     tape.start (speeds.from, speeds.to, cut.outputFrames, speeds.curve);
@@ -469,7 +458,7 @@ std::optional<TapeTail> FractureReader::tail() const noexcept HBA_NONBLOCKING {
     tail.base = tapeBase;
     tail.age = nextAge;
     tail.segmentAge = tapeSegmentAge;
-    panMatrix (context.cut.pan, context.cut.amp, tail.ll, tail.lr, tail.rl, tail.rr);
+    tail.pan = tapePan;
     return tail;
 }
 
@@ -494,8 +483,8 @@ bool TapeTail::next(const LivePlayer& player, float& left, float& right) noexcep
     if (! frame)
         return false;
     const auto gain = static_cast<float> (std::sqrt (std::min (speed, 1.0)));
-    left = gain * (ll * frame->left + rl * frame->right);
-    right = gain * (lr * frame->left + rr * frame->right);
+    left = gain * (pan.ll * frame->left + pan.rl * frame->right);
+    right = gain * (pan.lr * frame->left + pan.rr * frame->right);
     return true;
 }
 
@@ -520,7 +509,7 @@ bool FractureReader::launch() noexcept HBA_NONBLOCKING {
     voice.age=0;
     voice.active=true;
     const auto pan=std::clamp(context.cut.pan+static_cast<float>((2*fractureDraw(context.identity,0x4750414eULL,nextGrain)-1)*parameters.grain.panSpread),-1.0f,1.0f);
-    panMatrix(pan,context.cut.amp,voice.ll,voice.lr,voice.rl,voice.rr);
+    voice.pan = panMatrix(pan, context.cut.amp);
     ++nextGrain;
     ++state.grainsLaunched;
     return true;
@@ -580,8 +569,8 @@ bool FractureReader::process(const LivePlayer& player, int age, int soundingFram
                 return false;
             }
             const auto window=.5-.5*std::cos(2*pi*voice.age/(grainFrames-1));
-            left+=static_cast<float>(window)*(voice.ll*frame->left+voice.rl*frame->right);
-            right+=static_cast<float>(window)*(voice.lr*frame->left+voice.rr*frame->right);
+            left += static_cast<float>(window) * (voice.pan.ll * frame->left + voice.pan.rl * frame->right);
+            right += static_cast<float>(window) * (voice.pan.lr * frame->left + voice.pan.rr * frame->right);
             sum+=window;
             ++voice.age;
             voice.active=voice.age<grainFrames;
@@ -608,15 +597,13 @@ bool FractureReader::process(const LivePlayer& player, int age, int soundingFram
             fail(FractureState::sourceLost);
             return false;
         }
-        float ll,lr,rl,rr;
-        panMatrix(context.cut.pan,context.cut.amp,ll,lr,rl,rr);
         // A motion joins its neighbours without a seam, so it has no fade, and a
         // spin-up's overshoot bends the pitch, never the level.
         const auto gain = context.cut.tape == TapeMotion::cycle
                         ? static_cast<float>(std::sqrt(state.tapeSpeed))*fadeEnvelope(age,context.fadeFrames,soundingFrames)
                         : static_cast<float> (std::sqrt (std::min (state.tapeSpeed, 1.0)));
-        left=gain*(ll*frame->left+rl*frame->right);
-        right=gain*(lr*frame->left+rr*frame->right);
+        left = gain * (tapePan.ll * frame->left + tapePan.rl * frame->right);
+        right = gain * (tapePan.lr * frame->left + tapePan.rr * frame->right);
     }
     return first;
 }

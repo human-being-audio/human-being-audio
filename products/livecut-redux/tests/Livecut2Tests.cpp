@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "ProcessorTestSupport.h"
 #include "OutputMixer.h"
 #include "Parameters.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "engine/PadPrograms.h"
+#include "controls.h"
 #include "lc/ui/fake_model.h"
 
 #include <catch2/catch_approx.hpp>
@@ -14,7 +16,9 @@
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <string_view>
 #include <numbers>
+#include <tuple>
 
 namespace {
 
@@ -25,14 +29,16 @@ class TestPlayHead final : public juce::AudioPlayHead {
         ppq_ = ppq;
         playing_ = playing;
     }
+    void setMeter(int numerator, int denominator) { meter_ = {numerator, denominator}; }
 
     juce::Optional<PositionInfo> getPosition() const override {
         PositionInfo info;
         info.setIsPlaying(playing_);
         info.setBpm(bpm_);
-        info.setTimeSignature(TimeSignature{4, 4});
+        info.setTimeSignature(meter_);
         info.setPpqPosition(ppq_);
-        info.setPpqPositionOfLastBarStart(std::floor(ppq_ / 4.0) * 4.0);
+        const double quartersPerBar = 4.0 * meter_.numerator / meter_.denominator;
+        info.setPpqPositionOfLastBarStart(std::floor(ppq_ / quartersPerBar) * quartersPerBar);
         return info;
     }
 
@@ -40,6 +46,7 @@ class TestPlayHead final : public juce::AudioPlayHead {
     double bpm_ = 140.0;
     double ppq_ = 0.0;
     bool playing_ = true;
+    TimeSignature meter_{4, 4};
 };
 
 void setParam(LivecutAudioProcessor& proc, const char* id, float realValue) {
@@ -132,6 +139,13 @@ TEST_CASE("OutputMixer Safety Limiter is unity below knee and caps hot peaks cle
     CHECK(std::abs(hotL) <= 0.986f);
     CHECK(std::abs(hotR) <= 0.986f);
     CHECK(mixer.gainReductionDb() > 6.0f);
+
+    // The meter holds the most-limited sample until the processor resets it for the next block.
+    float quietL = 0.5f, quietR = -0.4f;
+    mixer.process(0.5f, -0.4f, quietL, quietR);
+    CHECK(mixer.gainReductionDb() > 6.0f);
+    mixer.resetGainReductionMeter();
+    CHECK(mixer.gainReductionDb() == Catch::Approx(0.0f).margin(1.0e-6f));
 }
 
 TEST_CASE("All 28 factory presets load cleanly and produce finite stereo audio", "[v2][presets]") {
@@ -167,6 +181,7 @@ TEST_CASE("All 28 factory presets load cleanly and produce finite stereo audio",
 
 TEST_CASE("MIDI C1-G1 notes trigger Pad programs, CC1/CC74 drive XY, and CC123 releases", "[v2][midi]") {
     LivecutAudioProcessor proc;
+    useLayoutDefaults(proc);
     proc.prepareToPlay(48000.0, 256);
     CHECK(proc.acceptsMidi());
     setParam(proc, livecut::ids::surface, 0.0f); // Pad
@@ -398,4 +413,149 @@ TEST_CASE("setStateInformation snaps drifted discrete and boolean normalised hos
     CHECK(attackAlign->getValue() == Catch::Approx(0.0f).margin(1.0e-5f));
     CHECK(limiter->getValue() == Catch::Approx(1.0f).margin(1.0e-5f));
     CHECK(padQuantize->getValue() == Catch::Approx(0.0f).margin(1.0e-5f));
+}
+
+TEST_CASE("Presets keep the processing configuration unless they name it", "[v2][presets]") {
+    LivecutAudioProcessor proc;
+    const auto& presets = proc.getPresets();
+    const int cutBreaks = presets.indexOf("Cut Breaks");
+    const int syncopated = presets.indexOf("Syncopated Reverse");    // names "mode": "Studio"
+    const int spectralSmear = presets.indexOf("Spectral Smear Pad"); // names resonanceSpectralEnabled
+    REQUIRE(cutBreaks >= 0);
+    REQUIRE(syncopated >= 0);
+    REQUIRE(spectralSmear >= 0);
+
+    setParam(proc, livecut::ids::mode, 1.0f);
+    setParam(proc, livecut::ids::resonanceSpectralEnabled, 1.0f);
+    proc.setCurrentProgram(cutBreaks);
+    CHECK(parameter(proc, livecut::ids::mode) > 0.5f);
+    CHECK(parameter(proc, livecut::ids::resonanceSpectralEnabled) > 0.5f);
+    CHECK(parameter(proc, livecut::ids::subAnchor) == Catch::Approx(95.0f));
+
+    setParam(proc, livecut::ids::mode, 0.0f);
+    setParam(proc, livecut::ids::resonanceSpectralEnabled, 0.0f);
+    proc.setCurrentProgram(syncopated);
+    CHECK(parameter(proc, livecut::ids::mode) > 0.5f);
+    CHECK(parameter(proc, livecut::ids::resonanceSpectralEnabled) < 0.5f);
+    proc.setCurrentProgram(spectralSmear);
+    CHECK(parameter(proc, livecut::ids::mode) > 0.5f);
+    CHECK(parameter(proc, livecut::ids::resonanceSpectralEnabled) > 0.5f);
+}
+
+TEST_CASE("A host program change applies a preset's processing mode", "[v2][presets]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    LivecutAudioProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    TestPlayHead head;
+    proc.setPlayHead(&head);
+    head.set(120.0, 0.0, false); // Apply needs a stopped transport
+    juce::AudioBuffer<float> buf(2, 256);
+    juce::MidiBuffer midi;
+    buf.clear();
+    proc.processBlock(buf, midi);
+    REQUIRE(proc.activeMode() == livecut::ProcessingMode::live);
+
+    proc.setCurrentProgram(proc.getPresets().indexOf("Syncopated Reverse"));
+    CHECK(proc.activeMode() == livecut::ProcessingMode::studio);
+    CHECK(proc.reportedLatencySamples() == 24000);
+}
+
+TEST_CASE("Undo and A/B leave the pad's performance alone", "[v2][history]") {
+    LivecutAudioProcessor proc;
+    livecut::PluginModel model(proc);
+    for (const char* id : {livecut::ids::padX, livecut::ids::padY, livecut::ids::padTouch, livecut::ids::padHold,
+                           livecut::ids::padProgram}) {
+        CHECK(livecut::isPerformanceParameter(id));
+        model.beginGesture(id);
+        model.setNormalised(id, 1.0f);
+        model.endGesture(id);
+    }
+    CHECK_FALSE(proc.canUndo());
+
+    model.beginGesture(livecut::ids::seed);
+    model.setNormalised(livecut::ids::seed, 1.0f);
+    model.endGesture(livecut::ids::seed);
+    REQUIRE(proc.canUndo());
+    setParam(proc, livecut::ids::padX, 0.2f);
+    setParam(proc, livecut::ids::padTouch, 1.0f);
+    proc.undo();
+    CHECK(parameter(proc, livecut::ids::seed) == Catch::Approx(1.0f));
+    CHECK(parameter(proc, livecut::ids::padX) == Catch::Approx(0.2f));
+    CHECK(parameter(proc, livecut::ids::padTouch) > 0.5f);
+
+    proc.toggleAB();
+    setParam(proc, livecut::ids::padY, 0.1f);
+    proc.toggleAB();
+    CHECK(parameter(proc, livecut::ids::padY) == Catch::Approx(0.1f));
+    CHECK(parameter(proc, livecut::ids::padTouch) > 0.5f);
+}
+
+TEST_CASE("A burst of nudges on one control is one undo step, each drag its own", "[v2][history]") {
+    LivecutAudioProcessor proc;
+    livecut::PluginModel model(proc);
+    const float start = model.getNormalised(livecut::ids::wet);
+    for (int i = 0; i < 5; ++i) {
+        model.beginNudge(livecut::ids::wet);
+        model.setNormalised(livecut::ids::wet, start - 0.05f * static_cast<float>(i + 1));
+        model.endGesture(livecut::ids::wet);
+    }
+    proc.undo();
+    CHECK(model.getNormalised(livecut::ids::wet) == Catch::Approx(start));
+    CHECK_FALSE(proc.canUndo());
+
+    for (const float value : {0.2f, 0.4f}) {
+        model.beginGesture(livecut::ids::wet);
+        model.setNormalised(livecut::ids::wet, value);
+        model.endGesture(livecut::ids::wet);
+    }
+    proc.undo();
+    CHECK(model.getNormalised(livecut::ids::wet) == Catch::Approx(0.2f));
+}
+
+TEST_CASE("The phrase grid follows the host's meter", "[v2][ui]") {
+    LivecutAudioProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    TestPlayHead head;
+    proc.setPlayHead(&head);
+    livecut::PluginModel model(proc);
+    for (const auto [numerator, denominator, quarters] :
+         {std::tuple{7, 8, 3.5}, std::tuple{6, 8, 3.0}, std::tuple{3, 4, 3.0}, std::tuple{4, 4, 4.0}}) {
+        head.setMeter(numerator, denominator);
+        double ppq = 0.0;
+        play(proc, head, ppq, 512);
+        model.refreshVisuals();
+        CHECK(model.visuals().beatsPerBar == Catch::Approx(quarters));
+    }
+}
+
+TEST_CASE("Each end of a range slider is its own keyboard and screen-reader control", "[v2][ui]") {
+    lc::ui::FakeModel model;
+    lc::ui::Context context(model);
+    lc::ui::RangeSlider bars(context, "minPhraseBars", "maxPhraseBars", "Phrase Bars");
+    bars.setBounds(0.0f, 0.0f, 200.0f, 40.0f);
+
+    std::vector<visage::Frame*> thumbs;
+    for (auto* child : bars.children())
+        if (dynamic_cast<hba::ui::ParameterControl*>(child) != nullptr)
+            thumbs.push_back(child);
+    REQUIRE(thumbs.size() == 2);
+    auto& low = dynamic_cast<hba::ui::ParameterControl&>(*thumbs[0]);
+    auto& high = dynamic_cast<hba::ui::ParameterControl&>(*thumbs[1]);
+    CHECK(low.parameterKey() == std::string_view("minPhraseBars"));
+    CHECK(high.parameterKey() == std::string_view("maxPhraseBars"));
+    CHECK(thumbs[0]->name() == "Phrase Bars Min");
+    CHECK(thumbs[1]->name() == "Phrase Bars Max");
+    CHECK(thumbs[0]->acceptsKeystrokes());
+    CHECK(thumbs[1]->acceptsKeystrokes());
+    CHECK(thumbs[0]->ignoresMouseEvents());
+    CHECK(low.valueText() == model.formatValue("minPhraseBars"));
+
+    // An arrow moves a stepped end by at least one whole value, and never past the other end.
+    const visage::KeyEvent up(visage::KeyCode::Up, 0, true);
+    CHECK(thumbs[0]->keyPress(up));
+    CHECK(model.getReal("minPhraseBars") == Catch::Approx(2.0f));
+    low.setFromNormalised(1.0f);
+    CHECK(model.getReal("minPhraseBars") == Catch::Approx(model.getReal("maxPhraseBars")));
+    high.setFromNormalised(0.0f);
+    CHECK(model.getReal("maxPhraseBars") == Catch::Approx(model.getReal("minPhraseBars")));
 }

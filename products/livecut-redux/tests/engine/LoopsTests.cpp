@@ -374,12 +374,17 @@ struct LoopsHost {
     void recordBlock(std::int64_t at) {
         if (! cutter.isCutting())
             return;
-        const auto source = cutter.activeSourceRegion();
-        if (blocks.empty() || blocks.back().start != cutter.blockStartUnits() || blocks.back().phraseBar != cutter.phraseStartBar()
-            || blocks.back().source.firstFrame != source.firstFrame)
-        {
+        const auto region = cutter.activeSourceRegion();
+        if (blocks.empty() || blocks.back().start != cutter.blockStartUnits() ||
+            blocks.back().phraseBar != cutter.phraseStartBar() ||
+            blocks.back().source.firstFrame != region.firstFrame) {
             const auto cuts = cutter.currentCuts();
-            blocks.push_back ({ at, cutter.phraseStartBar(), cutter.blockStartUnits(), source, { cuts.begin(), cuts.end() }, cutter.loopDiagnostics() });
+            blocks.push_back({at,
+                              cutter.phraseStartBar(),
+                              cutter.blockStartUnits(),
+                              region,
+                              {cuts.begin(), cuts.end()},
+                              cutter.loopDiagnostics()});
         }
     }
 
@@ -1445,9 +1450,9 @@ Scenario playScenario (std::uint64_t seed, int (*size) (std::int64_t))
         return static_cast<double> (state >> 11) * 0x1p-53;
     };
     const double rates[] { 44100.0, 48000.0, 96000.0 };
-    const double meters[] { 4.0, 3.0, 5.0, 7.0, 2.5, 3.5, 6.5, 6.0 };
+    const double fuzzMeters[]{4.0, 3.0, 5.0, 7.0, 2.5, 3.5, 6.5, 6.0};
     const auto rate = rates[static_cast<std::size_t> (next() * 3)];
-    const auto meter = meters[static_cast<std::size_t> (next() * 8)];
+    const auto meter = fuzzMeters[static_cast<std::size_t>(next() * 8)];
     auto bpm = 80.0 + 100.0 * next();
     Cutter cutter;
     OnsetDetector detector;
@@ -1847,7 +1852,10 @@ TEST_CASE ("Through tempo automation, a late press captures the frame its pass b
             };
             const auto engaged = play (false), late = play (true);
             // Where bar 1's line activated, engaged from the start under the same automation.
-            const auto barLine = std::find_if (engaged->blocks.begin(), engaged->blocks.end(), [] (const Activated& b) { return b.phraseBar * 4 + b.start / 16.0 * 4 == 4 || (b.phraseBar == 1 && b.start == 0.0) || (b.phraseBar == 0 && b.start == 16.0); });
+            const auto barLine = std::find_if(engaged->blocks.begin(), engaged->blocks.end(), [](const Activated& b) {
+                return static_cast<double>(b.phraseBar) * 4 + b.start / 16.0 * 4 == 4 ||
+                       (b.phraseBar == 1 && b.start == 0.0) || (b.phraseBar == 0 && b.start == 16.0);
+            });
             REQUIRE (barLine != engaged->blocks.end());
             const auto repeat = std::find_if (late->blocks.begin(), late->blocks.end(), [] (const Activated& b) { return b.replay(); });
             REQUIRE (repeat != late->blocks.end());

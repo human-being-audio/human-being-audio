@@ -10,7 +10,7 @@
 using namespace livecut::engine;
 
 TEST_CASE("Livecut 2.0 engine is deterministic, block-size invariant, and bounded across all Classic procedures",
-          "[cutter][perform][legacy]") {
+          "[cutter][perform][blocksize]") {
     const auto procedure = GENERATE (0, 1, 2, 3);
     const auto blockSize = GENERATE (137, 512);
     Cutter a, b;
