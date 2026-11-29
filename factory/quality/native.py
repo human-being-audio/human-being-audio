@@ -51,9 +51,10 @@ RESEARCH_GAIN_SOURCES = (
     ".github/workflows/factory.yml",
 )
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
+# The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs).
 WEBSITE_INPUTS = re.compile(
-    r"products/[^/]+/presets/|products/cutline/(patterns|fills)/|"
-    r"products/pole-field/core/src/factory_cubes_data\.cpp$|factory/release/release\.py$")
+    r"products/[^/]+/presets/|products/cutline/(patterns|fills)/|products/pole-field/(core|engine)/src/|"
+    r"modules/dsp/include/hba/dsp/adaa\.h$|factory/release/release\.py$")
 
 
 @functools.lru_cache(maxsize=None)

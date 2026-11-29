@@ -60,7 +60,7 @@ export const RECIPES = [
   },
 ];
 
-export const CPP_DIPOLE = `// products/pole-field/engine/src/pole_zero.h:29-44
+export const CPP_DIPOLE = `// products/pole-field/engine/src/pole_zero.h:30-45
 static PoleZeroCoefs make(const SectionSpec& s, double sampleRate) noexcept PF_NONBLOCKING {
     const double gp = SvfCoefs::prewarp(static_cast<double>(s.poleHz), sampleRate);
     const double gz = SvfCoefs::prewarp(static_cast<double>(s.zeroHz), sampleRate);
@@ -78,7 +78,7 @@ static PoleZeroCoefs make(const SectionSpec& s, double sampleRate) noexcept PF_N
     return c;
 }
 
-// Nonlinear passive OTA resonance damping (pole_zero.h:85-91):
+// Nonlinear passive OTA resonance damping (pole_zero.h:87-89):
 const double e = v1Lin * (1.0 / 3.2);
 const double kAdd = 0.28 * (e * e) / (1.0 + e * e);
 const double a1 = 1.0 / (1.0 + g * (g + c.svf.k + kAdd));`;
@@ -105,14 +105,14 @@ for (std::size_t s = 0; s < kNumStages; ++s) {
     };
 }`;
 
-export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:37-41
+export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:38-42
 // Exact 0.00 dB flat LR4 Sub Lock crossover + Dome Hilbert reference alignment:
 //   Sub = subFit(LR4_LP(inMono))
 //   Pre-lattice high = LR4_HP(in)  (-39 dB at f0/3 -> prevents drive IM in sub band)
 //   Post-lattice Mid passes unfiltered at subSplit -> Sub + WetMid == exact 0.00 dB LR4_AP!
 //   Post-lattice Side runs LR4_HP(subSplit) so sub band stays < -65 dB strictly mono!`;
 
-export const CPP_ADAA = `// modules/dsp/include/hba/dsp/adaa.h:107-134 (TanhShaper ADAA2)
+export const CPP_ADAA = `// modules/dsp/include/hba/dsp/adaa.h:100-124 (TanhShaper ADAA2)
 static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
     const double a = std::abs(u);
     if (a <= 0.5) { // Maclaurin polynomial eliminates cancellation near 0
@@ -121,7 +121,7 @@ static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
         for (std::size_t i = kC1.size(); i-- > 0;) p = p * u2 + kC1[i];
         return u2 * p;
     }
-    return a + std::log1p(std::exp(-2.0 * a)) - detail::kLn2;
+    return a + std::log1p(std::exp(-2.0 * a)) - kLn2;
 }
 static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
     const double a = std::abs(u);
@@ -129,7 +129,7 @@ static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
     const double x = std::exp(-2.0 * a);
     const double lp = std::log1p(x);
     const double li2Neg = -detail::dilogPosHalf(x / (1.0 + x)) - 0.5 * lp * lp;
-    const double val = 0.5 * a * a - detail::kLn2 * a + detail::kPi2Over24 + 0.5 * li2Neg;
+    const double val = 0.5 * a * a - kLn2 * a + detail::kPi2Over24 + 0.5 * li2Neg;
     return u < 0.0 ? -val : val;
 }`;
 

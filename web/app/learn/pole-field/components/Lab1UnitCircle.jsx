@@ -264,7 +264,7 @@ export default function Lab1UnitCircle({
       {showEngineer && (
         <CodeExcerpt
           file="products/pole-field/engine/src/pole_zero.h"
-          lines="29-91"
+          lines="30-92"
           code={CPP_DIPOLE}
         />
       )}

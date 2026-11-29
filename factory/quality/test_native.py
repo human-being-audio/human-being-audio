@@ -81,7 +81,8 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.plan_checks(self.products, ["web/src/index.ts"])["jobs"], ["website"])
         # The website's tests read these files from outside web/.
         for path in ("products/cutline/presets/99 New.json", "products/cutline/fills/new.json",
-                     "products/pole-field/core/src/factory_cubes_data.cpp"):
+                     "products/pole-field/core/src/factory_cubes_data.cpp",
+                     "products/pole-field/engine/src/pole_zero.h", "modules/dsp/include/hba/dsp/adaa.h"):
             self.assertIn("website", native.plan_checks(self.products, [path])["jobs"], path)
         self.assertEqual(native.plan_checks(self.products, ["factory/release/release.py"])["jobs"],
                          ["website", "factory"])
