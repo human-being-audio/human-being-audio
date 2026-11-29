@@ -1,0 +1,147 @@
+{
+    "format": 2,
+    "name": "8-Bar Key Journey \u2014 Cinematic",
+    "category": "Long Bridges",
+    "bpm": 104.0,
+    "voiceLead": true,
+    "swing": 0.0,
+    "humanize": 0.22,
+    "modalBrightness": 0.5,
+    "energy": 0.62,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "off",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Theme A",
+            "key": {
+                "tonic": "D",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "D",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "Bb",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "F",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "C",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "open"
+                }
+            ],
+            "stutter": {}
+        },
+        {
+            "name": "Theme B",
+            "key": {
+                "tonic": "Bb",
+                "mode": "major"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "Bb",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "F",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "open",
+                    "bass": "A"
+                },
+                {
+                    "root": "G",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "Eb",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "open"
+                }
+            ],
+            "stutter": {}
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 8,
+            "route": "epicmod",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 8,
+            "route": "linecliche",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "Swell",
+            "density": 0.54,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Anchor",
+            "density": 0.58,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Lyrical",
+            "density": 0.54,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 3,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Harp",
+            "density": 0.36,
+            "register": 1,
+            "rate": 0.5,
+            "seedR": 2,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

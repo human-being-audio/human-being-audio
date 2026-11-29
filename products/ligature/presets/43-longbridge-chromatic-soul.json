@@ -1,0 +1,147 @@
+{
+    "format": 2,
+    "name": "8-Bar Line Clich\u00e9 \u2014 Midnight Soul",
+    "category": "Long Bridges",
+    "bpm": 92.0,
+    "voiceLead": true,
+    "swing": 0.22,
+    "humanize": 0.28,
+    "modalBrightness": 0.5,
+    "energy": 0.55,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "off",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Verse",
+            "key": {
+                "tonic": "E",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "E",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "C",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "A",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "B",
+                    "quality": "sus4",
+                    "beats": 4,
+                    "voicing": "drop2"
+                }
+            ],
+            "stutter": {}
+        },
+        {
+            "name": "Refrain",
+            "key": {
+                "tonic": "E",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "C",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "G",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "open",
+                    "bass": "B"
+                },
+                {
+                    "root": "A",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "B",
+                    "quality": "d7",
+                    "beats": 4,
+                    "voicing": "open"
+                }
+            ],
+            "stutter": {}
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 8,
+            "route": "linecliche",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 4,
+            "route": "gospel",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "Neo-Soul",
+            "density": 0.6,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Walking",
+            "density": 0.58,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Lyrical",
+            "density": 0.52,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 3,
+            "seedP": 2,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Off",
+            "density": 0.4,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

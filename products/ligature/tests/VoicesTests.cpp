@@ -272,3 +272,32 @@ TEST_CASE("studio voices: eight bars render much faster than real time", "[voice
     CHECK(factor > 0.5);
 #endif
 }
+
+TEST_CASE("studio voices: toggling Studio off and back on resets stale tails cleanly", "[voices]") {
+    auto voices = makeVoices();
+    Engine engine;
+    engine.prepare(kRate, kBlock);
+    compileSong(defaultSong(), engine.songBuffer().write(), 1);
+    engine.songBuffer().publish();
+    engine.setVoiceRenderer(voices.get());
+
+    MidiOutBuffer out;
+    std::vector<float> l(kBlock), r(kBlock);
+    EngineParams params;
+    params.studioVoices = true;
+    const double bps = 122.0 / 60.0 / kRate;
+    double ppq = 0.0;
+    for (int i = 0; i < 60; ++i) {
+        engine.process(params, {122.0, ppq, true}, out, l.data(), r.data(), kBlock);
+        ppq += kBlock * bps;
+    }
+    // Switch to Keys, then stop and switch back to Studio: the reset Studio engine must be silent.
+    params.studioVoices = false;
+    engine.process(params, {122.0, ppq, false}, out, l.data(), r.data(), kBlock);
+    params.studioVoices = true;
+    engine.process(params, {122.0, ppq, false}, out, l.data(), r.data(), kBlock);
+    float peak = 0.0f;
+    for (int i = 0; i < kBlock; ++i)
+        peak = std::max({peak, std::abs(l[static_cast<std::size_t>(i)]), std::abs(r[static_cast<std::size_t>(i)])});
+    CHECK(peak < 1e-4f);
+}

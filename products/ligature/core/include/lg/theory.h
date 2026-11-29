@@ -62,7 +62,7 @@ struct QualityInfo {
 const QualityInfo& qualityInfo(Quality q) noexcept;
 std::optional<Quality> qualityFromId(std::string_view id) noexcept;
 
-enum class VoicingStyle : std::uint8_t { close, drop2, spread };
+enum class VoicingStyle : std::uint8_t { close, drop2, spread, shell, quartal, open };
 
 struct Chord {
     int root = 0;
@@ -72,6 +72,7 @@ struct Chord {
     VoicingStyle style = VoicingStyle::close;
     int inversion = 0;           // -2..2, applied after voice-leading
     Family family = Family::maj; // the family the chord was written in; keeps "7" -> triad -> "7" round trips
+    bool locked = false;         // protects this chord block during Harmony / Global Mutate
     bool operator==(const Chord&) const = default;
 };
 
@@ -117,9 +118,10 @@ struct Voicing {
     std::vector<int> lead;  // the voice-led shape before style and inversion; the next chord leads from this
 };
 
-// Picks the voicing nearest `previousLead` within roughly G3-G#5, or a stacked root position when voice-leading is
-// off.
-Voicing voiceChord(const Chord& c, const std::vector<int>* previousLead, bool voiceLead);
+// Picks the voicing nearest `previousLead` (and, when supplied, steered toward `nextLead` with `nextWeight`) within
+// roughly G3-G#5, or a stacked root position when voice-leading is off.
+Voicing voiceChord(const Chord& c, const std::vector<int>* previousLead, bool voiceLead,
+                   const std::vector<int>* nextLead = nullptr, double nextWeight = 0.0);
 int bassPitch(int pc) noexcept; // C2..B2
 
 } // namespace lg

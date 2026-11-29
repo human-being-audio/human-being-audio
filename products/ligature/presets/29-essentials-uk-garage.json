@@ -1,0 +1,153 @@
+{
+    "format": 2,
+    "name": "Garage \u2014 UK 2-Step",
+    "category": "Essentials",
+    "bpm": 132.0,
+    "voiceLead": true,
+    "swing": 0.34,
+    "humanize": 0.2,
+    "modalBrightness": 0.5,
+    "energy": 0.55,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "off",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Verse",
+            "key": {
+                "tonic": "D",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "D",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "shell"
+                },
+                {
+                    "root": "Bb",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "shell"
+                },
+                {
+                    "root": "G",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "shell"
+                },
+                {
+                    "root": "A",
+                    "quality": "sus4",
+                    "beats": 4,
+                    "voicing": "shell"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "46": "accent"
+            }
+        },
+        {
+            "name": "Hook",
+            "key": {
+                "tonic": "D",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "Bb",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "C",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "D",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "F",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "30": "gate",
+                "62": "fill"
+            }
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 4,
+            "route": "solofill",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 2,
+            "route": "strip",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "2-Step",
+            "density": 0.64,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Garage",
+            "density": 0.72,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 3,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Syncopated",
+            "density": 0.52,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 2,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Off",
+            "density": 0.4,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

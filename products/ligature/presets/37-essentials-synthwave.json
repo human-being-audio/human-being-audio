@@ -1,0 +1,148 @@
+{
+    "format": 2,
+    "name": "Synthwave \u2014 Retro Drive",
+    "category": "Essentials",
+    "bpm": 106.0,
+    "voiceLead": true,
+    "swing": 0.0,
+    "humanize": 0.16,
+    "modalBrightness": 0.5,
+    "energy": 0.66,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "off",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Highway",
+            "key": {
+                "tonic": "A",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "A",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "F",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "C",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "G",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "open"
+                }
+            ],
+            "stutter": {}
+        },
+        {
+            "name": "Neon Skyline",
+            "key": {
+                "tonic": "A",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "F",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "G",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "A",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "E",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "open"
+                }
+            ],
+            "stutter": {
+                "62": "fill"
+            }
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 8,
+            "route": "linecliche",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 4,
+            "route": "riser",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "Push",
+            "density": 0.58,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Pedal",
+            "density": 0.78,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Lyrical",
+            "density": 0.56,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 2,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Pluck 8ths",
+            "density": 0.42,
+            "register": 1,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

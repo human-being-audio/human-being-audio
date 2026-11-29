@@ -30,6 +30,7 @@ SongStrip::SongStrip(Context& context)
     addChild(&follow_);
     add_.setup(Control::Look::custom, "+", [this] { context_.edit([](Document& d) { d.addSection(); }); });
     add_.setAccessibleName("Add a section");
+    add_.setTooltip("Add a new section to the song loop");
     add_.setPainter([](const Paint& p, const Control& c) {
         const float w = c.width() / p.s;
         const float h = c.height() / p.s;
@@ -40,12 +41,15 @@ SongStrip::SongStrip(Context& context)
                            : colour::withAlpha(colour::textFaint, 0.4f),
                0.0f, -1.0f, w, h, visage::Font::kCenter);
     });
-    follow_.setup(Control::Look::button, "Follow", [this] {
+    follow_.setup(Control::Look::toggle, "Follow", [this] {
         context_.follow = !context_.follow;
+        follow_.setOn(context_.follow);
         context_.changed();
     });
+    follow_.setAccent(colour::role(Role::bass));
     follow_.setAccessibleName("Follow the playing item");
     follow_.setAnnounce(Control::Announce::toggle);
+    follow_.setTooltip("Automatically follow the playing section or bridge in the timeline");
 }
 
 namespace {
@@ -70,6 +74,7 @@ SongStrip::LiveState SongStrip::liveState() const {
     const float total = static_cast<float>(std::max(1, t.playingBars) * kStepsPerBar);
     s.progress = static_cast<int>(std::lround(std::clamp((t.stepInItem + 1.0f) / total, 0.0f, 1.0f) * 1000.0f));
     s.hold = perf.hold;
+    s.holdPass = perf.hold ? perf.holdPass : 0;
     const int toLand = t.barsToLand >= 0
                            ? t.barsToLand
                            : static_cast<int>(std::ceil((total - t.stepInItem) / static_cast<float>(kStepsPerBar)));
@@ -86,7 +91,8 @@ SongStrip::LiveState SongStrip::liveState() const {
         }
     } else if (perf.item.isBridge() && perf.target >= 0) {
         s.queuedTile = perf.target;
-        s.tileLabel = perf.hold ? "HOLDING" : "LANDS IN " + std::to_string(std::max(0, toLand));
+        s.tileLabel = perf.hold ? (perf.holdPass > 0 ? "HOLD " + std::to_string(perf.holdPass + 1) + "×" : "HOLDING")
+                                : "LANDS IN " + std::to_string(std::max(0, toLand));
     }
     if (s.queuedTile >= 0 || s.queuedKnot >= 0 || s.hold)
         s.pulse = static_cast<int>(pulse(s.hold ? 0.45f : 0.9f) * 24.0f);
@@ -108,6 +114,10 @@ void SongStrip::sync() {
         auto& tile = tiles_[i];
         tile.setup(Control::Look::custom, sec.name, [this, index] { context_.focusOn(ItemRef::section(index)); });
         tile.setAccessibleName("Section " + sectionLetter(index) + ", " + sec.name + ", " + keyName(sec.key));
+        tile.setTooltip("Click to inspect · Drag onto a DAW track for section MIDI · Right-click to launch or remove");
+        tile.onDragOut = [this, index] {
+            context_.model.dragMidi(DragScope::item, ItemRef::section(index), std::nullopt);
+        };
         tile.setPainter([this, index](const Paint& p, const Control& c) { paintTile(p, c, index); });
         tile.onRightClick = [this, index] {
             visage::PopupMenu menu;
@@ -128,6 +138,7 @@ void SongStrip::sync() {
 
         auto& launch = launches_[i];
         launch.setup(Control::Look::custom, "Launch " + sec.name, {});
+        launch.setTooltip("Launch " + sec.name + " through its bridge · Shift-click to jump directly");
         launch.onClick = [this, index](const visage::MouseEvent* e) {
             context_.model.launch(index, e != nullptr && e->isShiftDown());
         };
@@ -140,10 +151,15 @@ void SongStrip::sync() {
         auto& knot = knots_[i];
         knot.setup(Control::Look::custom, name, [this, index] { context_.focusOn(ItemRef::bridge(index)); });
         knot.setAccessibleName("Bridge " + itemLetters(song, ItemRef::bridge(index)) + ", " + name);
+        knot.setTooltip("Click to inspect bridge choreography · Drag onto a DAW track for bridge MIDI");
+        knot.onDragOut = [this, index] {
+            context_.model.dragMidi(DragScope::item, ItemRef::bridge(index), std::nullopt);
+        };
         knot.setPainter([this, index](const Paint& p, const Control& c) { paintKnot(p, c, index); });
 
         auto& fire = fires_[i];
         fire.setup(Control::Look::custom, "Fire " + name + ", hold to build", {});
+        fire.setTooltip("Tap to fire bridge · Press & hold to loop and build");
         fire.onPress = [this, index] {
             pressedBridge_ = index;
             held_ = false;
@@ -173,6 +189,9 @@ void SongStrip::sync() {
             context_.changed();
         },
         "Land on");
+    land_.setOptionTooltip(0, "Land launched sections on the next bar");
+    land_.setOptionTooltip(1, "Land launched sections on the next 2-bar boundary");
+    land_.setOptionTooltip(2, "Land launched sections on the next 4-bar phrase");
     follow_.setOn(context_.follow);
 }
 
@@ -186,7 +205,7 @@ void SongStrip::layoutChildren() {
     const int n = static_cast<int>(song.sections.size());
     const int nb = static_cast<int>(song.bridges.size());
     const float loopW = textWidth("\u21ba " + sectionLetter(0), 11.0f, Weight::semibold);
-    const float followW = std::ceil(textWidth("Follow", 11.5f, Weight::semibold)) + 22.0f;
+    const float followW = std::ceil(textWidth("Follow", 11.0f, Weight::semibold)) + 28.0f;
     const float landW = land_.designWidth();
     const float labelW = textWidth("Land", 11.0f, Weight::semibold);
     const float natural = static_cast<float>(n) * 212.0f + static_cast<float>(nb) * 156.0f;
@@ -332,10 +351,14 @@ void SongStrip::paintTile(const Paint& p, const Control& c, int section) const {
     else if (label)
         p.spaced(shown_.tileLabel, 9.5f, Weight::semibold, colour::gold(), x0 + W - 10.0f - lw, y0 + 44.5f, 0.06f);
 
-    // Key and length
+    // Key and length (+ compact Song DNA badge when linked to Section A)
     const float keyW = W - 22.0f - (label && !labelBesideName ? lw + 8.0f : 0.0f);
-    p.text(ellipsize(keyName(sec.key) + " · " + barsText(sec.bars), 11.0f, Weight::medium, keyW), 11.0f, Weight::medium,
-           colour::textDim, x0 + 12.0f, y0 + 34.0f, keyW, 14.0f);
+    std::string keyMeta = keyName(sec.key) + " · " + barsText(sec.bars);
+    if (sec.deriveFromA)
+        keyMeta += " · DNA";
+    p.text(ellipsize(keyMeta, 11.0f, Weight::medium, keyW), 11.0f, Weight::medium,
+           sec.deriveFromA ? colour::mix(colour::textDim, colour::role(Role::melody), 0.35f) : colour::textDim,
+           x0 + 12.0f, y0 + 34.0f, keyW, 14.0f);
 
     // The progression in miniature: width is length, height is tension.
     const auto& pattern = context_.doc().pattern(me);
@@ -395,6 +418,10 @@ void SongStrip::paintKnot(const Paint& p, const Control& c, int bridge) const {
         meta = keys;
     p.text(ellipsize(meta, 10.0f, Weight::medium, textW), 10.0f, Weight::medium, colour::textDim, x0 + textX,
            y0 + 26.0f, textW, 14.0f);
+    if (playing) {
+        const float progress = static_cast<float>(shown_.progress) / 1000.0f;
+        p.clipped(x0, y0 + H - 2.5f, W * progress, 2.5f, [&] { p.rect(colour::gold(), x0, y0, W, H, H * 0.5f); });
+    }
 }
 
 void SongStrip::draw(visage::Canvas& canvas) {

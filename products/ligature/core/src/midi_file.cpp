@@ -24,9 +24,10 @@ std::uint32_t ticks(double beats) {
 }
 
 std::vector<std::uint8_t> encode(const std::vector<TimedNote>& notes, std::optional<Role> role, double bpm,
-                                 double endBeats, const std::string& name) {
+                                 double endBeats, const std::string& name, const Song* song = nullptr) {
     const auto toEvents = [&](Role r, std::vector<hba::core::SmfEvent>& events) {
-        const auto ch = static_cast<std::uint8_t>(role ? 0 : midiChannel(r) - 1);
+        const int chNum = song != nullptr ? song->channelFor(r) : midiChannel(r);
+        const auto ch = static_cast<std::uint8_t>(role ? 0 : std::clamp(chNum - 1, 0, 15));
         for (const auto& n : notes) {
             if (n.role != r)
                 continue;
@@ -70,7 +71,7 @@ std::vector<std::uint8_t> itemMidiFile(Document& doc, ItemRef item, std::optiona
     const auto& p = doc.pattern(item);
     std::vector<TimedNote> notes;
     appendPattern(notes, doc.song(), p, 0.0, role);
-    return encode(notes, role, bpm, p.bars * 4.0, doc.song().name + " " + itemKey(doc.song(), item));
+    return encode(notes, role, bpm, p.bars * 4.0, doc.song().name + " " + itemKey(doc.song(), item), &doc.song());
 }
 
 std::vector<std::uint8_t> songMidiFile(Document& doc, std::optional<Role> role, double bpm, int passes) {
@@ -89,7 +90,7 @@ std::vector<std::uint8_t> songMidiFile(Document& doc, std::optional<Role> role, 
             at += bp.bars * 4.0;
         }
     }
-    return encode(notes, role, bpm, at, song.name);
+    return encode(notes, role, bpm, at, song.name, &song);
 }
 
 std::vector<std::uint8_t> notesMidiFile(const std::vector<TimedNote>& notes, std::optional<Role> role, double bpm) {

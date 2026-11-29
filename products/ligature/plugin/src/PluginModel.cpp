@@ -85,12 +85,24 @@ void PluginModel::dragMidi(ui::DragScope scope, ItemRef item, std::optional<Role
     std::vector<std::uint8_t> bytes;
     std::string name = doc.song().name;
     switch (scope) {
-    case ui::DragScope::item:
+    case ui::DragScope::item: {
         bytes = itemMidiFile(doc, item, role, bpm);
-        name += " " + itemKey(doc.song(), item);
+        const auto& s = doc.song();
+        std::string lbl = itemKey(s, item);
+        if (!item.isBridge() && item.index >= 0 && item.index < static_cast<int>(s.sections.size()))
+            lbl = sectionLetter(item.index) + " " + s.sections[static_cast<std::size_t>(item.index)].name;
+        else if (item.isBridge() && item.index >= 0 && item.index < static_cast<int>(s.bridges.size())) {
+            const auto& br = s.bridges[static_cast<std::size_t>(item.index)];
+            lbl = std::string(routeOrFirst(s.sections[static_cast<std::size_t>(br.from)].key,
+                                           s.sections[static_cast<std::size_t>(br.to)].key, br.route)
+                                  .name);
+        }
+        name += " - " + lbl;
         break;
+    }
     case ui::DragScope::song:
         bytes = songMidiFile(doc, role, bpm);
+        name += " - Full Song";
         break;
     case ui::DragScope::performance: {
         auto notes = processor_.capturedPerformance();
@@ -107,12 +119,12 @@ void PluginModel::dragMidi(ui::DragScope scope, ItemRef item, std::optional<Role
             n.endBeats -= shift;
         }
         bytes = notesMidiFile(notes, role, bpm);
-        name += " performance";
+        name += " - Performance";
         break;
     }
     }
     if (role)
-        name += " " + std::string(roleName(*role));
+        name += " - " + std::string(roleName(*role));
     const auto file = hba::host::writeTempMidiFile("Ligature", juce::File::createLegalFileName(toJuce(name)) + ".mid",
                                                    std::span<const std::uint8_t>(bytes.data(), bytes.size()));
     if (!file.existsAsFile()) {

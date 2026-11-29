@@ -22,7 +22,8 @@ namespace lg::ui {
 class Control final : public visage::Frame, public hba::ui::ActionControl {
   public:
     enum class Look : std::uint8_t {
-        button,  // .lg-b: raised pill; `on` lights it
+        button,  // raised action pill
+        toggle,  // unmistakable on/off toggle pill with LED dot and semantic accent
         segment, // one option of a segmented control (the container draws the track)
         arrow,   // preset arrows: text only, hover fill
         chip,    // style chips and key buttons: `accent` borders the selected one
@@ -73,8 +74,13 @@ class Control final : public visage::Frame, public hba::ui::ActionControl {
         if (enabled_ == enabled)
             return;
         enabled_ = enabled;
-        if (!enabled)
+        if (!enabled) {
+            if (hovered_) {
+                setCursorStyle(visage::MouseCursor::Arrow);
+                context_.clearTooltip(this);
+            }
             hovered_ = pressed_ = false;
+        }
         setAcceptsKeystrokes(enabled);
         redraw();
     }
@@ -90,6 +96,12 @@ class Control final : public visage::Frame, public hba::ui::ActionControl {
         redraw();
     }
     void setTextSize(float size) { textSize_ = size; }
+    void setTooltip(std::string tip) {
+        tooltip_ = std::move(tip);
+        if (hovered_)
+            pushTooltip();
+    }
+    void setCursor(visage::MouseCursor cursor) { cursor_ = cursor; }
 
     const std::string& label() const { return label_; }
     bool on() const { return on_; }
@@ -121,9 +133,16 @@ class Control final : public visage::Frame, public hba::ui::ActionControl {
         switch (look_) {
         case Look::button: {
             const bool lit = on_ || (hovered_ && enabled_);
-            p.rect(on_ ? colour::buttonOn : colour::raised, 0.5f, 0.5f, w - 1.0f, h - 1.0f, 7.0f);
-            p.border(on_ ? colour::buttonOnEdge : (hovered_ && enabled_ ? colour::track : colour::edge), 0.0f, 0.0f, w,
-                     h, 7.0f);
+            const unsigned fill = pressed_ && enabled_   ? colour::buttonPressed
+                                  : on_                  ? colour::buttonOn
+                                  : hovered_ && enabled_ ? colour::mix(colour::raised, colour::white, 0.04f)
+                                                         : colour::raised;
+            p.rect(fill, 0.5f, 0.5f, w - 1.0f, h - 1.0f, 7.0f);
+            p.border(pressed_ && enabled_   ? colour::hoverEdge
+                     : on_                  ? colour::buttonOnEdge
+                     : hovered_ && enabled_ ? colour::track
+                                            : colour::edge,
+                     0.0f, 0.0f, w, h, 7.0f);
             const unsigned ink = !enabled_ ? colour::withAlpha(colour::textDim, 0.4f)
                                  : accent_ ? accent_
                                  : lit     ? colour::text
@@ -132,20 +151,66 @@ class Control final : public visage::Frame, public hba::ui::ActionControl {
                    visage::Font::kCenter);
             break;
         }
-        case Look::segment:
-            if (on_)
-                p.rect(colour::segmentOn, 0.0f, 0.0f, w, h, 5.0f);
-            p.text(label_, textSize_ > 0.0f ? textSize_ : 11.0f, Weight::semibold,
-                   on_ || hovered_ ? colour::text : colour::textDim, 0.0f, 0.0f, w, h, visage::Font::kCenter);
+        case Look::toggle: {
+            const unsigned accent = accent_ != 0 ? accent_ : colour::role(Role::chords);
+            if (on_) {
+                const float tint = pressed_ && enabled_ ? 0.30f : (hovered_ && enabled_ ? 0.24f : 0.17f);
+                p.rect(colour::mix(colour::raised, accent, tint), 0.5f, 0.5f, w - 1.0f, h - 1.0f, 7.0f);
+                p.border(colour::withAlpha(accent, pressed_ ? 0.95f : (hovered_ ? 0.85f : 0.65f)), 0.0f, 0.0f, w, h,
+                         7.0f);
+            } else {
+                const unsigned fill = pressed_ && enabled_   ? colour::buttonPressed
+                                      : hovered_ && enabled_ ? colour::raised
+                                                             : colour::toggleOffFill;
+                p.rect(fill, 0.5f, 0.5f, w - 1.0f, h - 1.0f, 7.0f);
+                p.border(hovered_ && enabled_ ? colour::hoverEdge : colour::edge, 0.0f, 0.0f, w, h, 7.0f);
+            }
+            // Clear LED indicator dot: glowing solid when ON, quiet hollow ring when OFF.
+            const float dotX = 10.5f;
+            const float dotY = h * 0.5f;
+            if (on_) {
+                p.circle(colour::withAlpha(accent, 0.28f), dotX, dotY, 4.6f);
+                p.circle(accent, dotX, dotY, 2.7f);
+            } else {
+                p.ring(hovered_ && enabled_ ? colour::textDim : colour::textFaint, dotX, dotY, 2.5f, 1.1f);
+            }
+            const unsigned ink = !enabled_  ? colour::withAlpha(colour::textDim, 0.4f)
+                                 : on_      ? colour::white
+                                 : hovered_ ? 0xffb6c0ccu
+                                            : colour::textDim;
+            p.text(label_, textSize_ > 0.0f ? textSize_ : 11.0f, Weight::semibold, ink, 17.0f, 0.0f,
+                   std::max(1.0f, w - 23.0f), h, visage::Font::kCenter);
             break;
+        }
+        case Look::segment: {
+            if (on_) {
+                const unsigned fill = accent_ != 0 ? colour::mix(colour::segmentOn, accent_, 0.28f) : colour::segmentOn;
+                p.rect(fill, 0.0f, 0.0f, w, h, 5.0f);
+                if (accent_ != 0)
+                    p.border(colour::withAlpha(accent_, 0.62f), 0.0f, 0.0f, w, h, 5.0f);
+            } else if (pressed_ && enabled_) {
+                p.rect(colour::buttonPressed, 0.0f, 0.0f, w, h, 5.0f);
+            } else if (hovered_ && enabled_) {
+                p.rect(colour::withAlpha(colour::white, 0.04f), 0.0f, 0.0f, w, h, 5.0f);
+            }
+            const unsigned ink = on_ ? colour::white : (hovered_ ? 0xffc6d0dcu : colour::textDim);
+            p.text(label_, textSize_ > 0.0f ? textSize_ : 11.0f, Weight::semibold, ink, 0.0f, 0.0f, w, h,
+                   visage::Font::kCenter);
+            break;
+        }
         case Look::arrow:
-            if (hovered_)
+            if (pressed_ && enabled_)
+                p.rect(colour::buttonPressed, 0.0f, 0.0f, w, h, 7.0f);
+            else if (hovered_)
                 p.rect(colour::raised, 0.0f, 0.0f, w, h, 7.0f);
             p.text(label_, 15.0f, Weight::medium, hovered_ ? colour::text : colour::textDim, 0.0f, -1.0f, w, h,
                    visage::Font::kCenter);
             break;
         case Look::chip: {
-            const unsigned fill = on_ && accent_ ? colour::mix(colour::raised, accent_, 0.16f) : colour::raised;
+            const unsigned fill = pressed_ && enabled_   ? colour::buttonPressed
+                                  : on_ && accent_       ? colour::mix(colour::raised, accent_, 0.18f)
+                                  : hovered_ && enabled_ ? colour::mix(colour::raised, colour::white, 0.04f)
+                                                         : colour::raised;
             p.rect(fill, 0.5f, 0.5f, w - 1.0f, h - 1.0f, 6.0f);
             p.border(on_ && accent_ ? accent_ : (hovered_ ? colour::hoverEdge : colour::edge), 0.0f, 0.0f, w, h, 6.0f);
             p.text(label_, textSize_ > 0.0f ? textSize_ : 11.0f, Weight::semibold,
@@ -177,6 +242,10 @@ class Control final : public visage::Frame, public hba::ui::ActionControl {
 
     void mouseEnter(const visage::MouseEvent&) override {
         hovered_ = enabled_;
+        if (enabled_) {
+            setCursorStyle(cursor_);
+            pushTooltip();
+        }
         if (onHover)
             onHover(true);
         redraw();
@@ -184,6 +253,8 @@ class Control final : public visage::Frame, public hba::ui::ActionControl {
 
     void mouseExit(const visage::MouseEvent&) override {
         hovered_ = false;
+        setCursorStyle(visage::MouseCursor::Arrow);
+        context_.clearTooltip(this);
         if (onHover)
             onHover(false);
         redraw();
@@ -192,6 +263,7 @@ class Control final : public visage::Frame, public hba::ui::ActionControl {
     void mouseDown(const visage::MouseEvent& e) override {
         if (!enabled_)
             return;
+        context_.clearTooltip(this);
         if (e.shouldTriggerPopup()) {
             if (onRightClick)
                 onRightClick();
@@ -214,6 +286,7 @@ class Control final : public visage::Frame, public hba::ui::ActionControl {
         if (dx * dx + dy * dy >= threshold * threshold) {
             draggedOut_ = true;
             pressed_ = false;
+            setCursorStyle(visage::MouseCursor::Dragging);
             redraw();
 #if defined(__linux__)
             hba::ui::releasePointerForFileDrag(*this, e);
@@ -224,9 +297,11 @@ class Control final : public visage::Frame, public hba::ui::ActionControl {
 
     void mouseUp(const visage::MouseEvent& e) override {
         const bool wasPressed = pressed_;
-        const bool click = enabled_ && pressed_ && !draggedOut_ && localBounds().contains(e.position);
+        const bool inside = localBounds().contains(e.position);
+        const bool click = enabled_ && pressed_ && !draggedOut_ && inside;
         pressed_ = false;
         draggedOut_ = false;
+        setCursorStyle(inside && enabled_ ? cursor_ : visage::MouseCursor::Arrow);
         redraw();
         if (wasPressed && onRelease)
             onRelease();
@@ -237,6 +312,17 @@ class Control final : public visage::Frame, public hba::ui::ActionControl {
     bool mouseWheel(const visage::MouseEvent& e) override { return onWheel ? onWheel(e) : false; }
 
   private:
+    void pushTooltip() {
+        if (tooltip_.empty() || context_.scale <= 0.0f)
+            return;
+        const auto pos = positionInWindow();
+        const float inv = 1.0f / context_.scale;
+        const float cx = (pos.x + width() * 0.5f) * inv;
+        const float top = pos.y * inv;
+        const float bottom = (pos.y + height()) * inv;
+        context_.showTooltip(this, tooltip_, cx, top, bottom);
+    }
+
     void updateName() {
         std::string name = accessibleName_.empty() ? label_ : accessibleName_;
         if (announce_ == Announce::toggle)
@@ -251,9 +337,11 @@ class Control final : public visage::Frame, public hba::ui::ActionControl {
     Announce announce_ = Announce::none;
     std::string label_;
     std::string accessibleName_;
+    std::string tooltip_;
     Painter painter_;
     unsigned accent_ = 0;
     float textSize_ = 0.0f;
+    visage::MouseCursor cursor_ = visage::MouseCursor::Pointing;
     bool on_ = false;
     bool enabled_ = true;
     bool hovered_ = false;
@@ -295,7 +383,8 @@ class Segmented final : public visage::Frame {
 
     // Lays the options out at their natural widths; returns the design width.
     float set(const std::vector<std::string>& labels, int selected, std::function<void(int)> choose,
-              const std::string& groupName = {}, float minOption = 0.0f) {
+              const std::string& groupName = {}, float minOption = 0.0f, float textSize = 11.0f,
+              float sidePad = 16.0f) {
         options_.resize(labels.size());
         widths_.clear();
         float total = 2.0f;
@@ -305,10 +394,11 @@ class Segmented final : public visage::Frame {
                 if (choose)
                     choose(static_cast<int>(i));
             });
+            c.setTextSize(textSize);
             c.setAccessibleName(groupName.empty() ? labels[i] : groupName + " " + labels[i]);
             c.setAnnounce(Control::Announce::choice);
             c.setOn(static_cast<int>(i) == selected);
-            const float w = std::max(minOption, textWidth(labels[i], 11.0f, Weight::semibold) + 16.0f);
+            const float w = std::max(minOption, textWidth(labels[i], textSize, Weight::semibold) + sidePad);
             widths_.push_back(w);
             total += w + 2.0f;
         }
@@ -316,6 +406,14 @@ class Segmented final : public visage::Frame {
         layoutOptions();
         redraw();
         return total;
+    }
+    void setOptionAccent(std::size_t i, unsigned accent) {
+        if (i < options_.size())
+            options_[i].setAccent(accent);
+    }
+    void setOptionTooltip(std::size_t i, std::string tip) {
+        if (i < options_.size())
+            options_[i].setTooltip(std::move(tip));
     }
     float designWidth() const { return designWidth_; }
     // Lights one option (or none, with -1) without rebuilding: for values the host can automate.

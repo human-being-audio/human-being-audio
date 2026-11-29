@@ -43,6 +43,7 @@ class Editor {
     void selectPart(Role role);
     void setFollow(bool follow); // focus follows the playing item (on by default; a manual focus turns it off)
     void setLens(bool on);       // numerals, function words, tension and the lens card
+    void setStageMode(bool on);  // switches between Roll composer and Stage hardware deck
     void renderToPng(const std::string& path, int width = kDefaultWidth, int height = kDefaultHeight);
 
   private:

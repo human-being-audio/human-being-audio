@@ -1,0 +1,153 @@
+{
+    "format": 2,
+    "name": "Nu-Disco \u2014 Funk Octave",
+    "category": "Essentials",
+    "bpm": 118.0,
+    "voiceLead": true,
+    "swing": 0.12,
+    "humanize": 0.18,
+    "modalBrightness": 0.5,
+    "energy": 0.55,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "duck",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Floor A",
+            "key": {
+                "tonic": "Bb",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "Bb",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "shell"
+                },
+                {
+                    "root": "Eb",
+                    "quality": "d9",
+                    "beats": 4,
+                    "voicing": "shell"
+                },
+                {
+                    "root": "Gb",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "shell"
+                },
+                {
+                    "root": "Ab",
+                    "quality": "six9",
+                    "beats": 4,
+                    "voicing": "shell"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "46": "accent"
+            }
+        },
+        {
+            "name": "Floor B",
+            "key": {
+                "tonic": "Bb",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "Gb",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "Ab",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "Bb",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "Eb",
+                    "quality": "d9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "30": "accent",
+                "62": "fill"
+            }
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 4,
+            "route": "riser",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 4,
+            "route": "solofill",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "Funk",
+            "density": 0.66,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Octave",
+            "density": 0.72,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Hook",
+            "density": 0.52,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 3,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Off",
+            "density": 0.4,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

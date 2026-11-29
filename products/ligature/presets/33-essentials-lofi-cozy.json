@@ -1,0 +1,146 @@
+{
+    "format": 2,
+    "name": "Lo-Fi \u2014 Cozy Sunday",
+    "category": "Essentials",
+    "bpm": 82.0,
+    "voiceLead": true,
+    "swing": 0.28,
+    "humanize": 0.36,
+    "modalBrightness": 0.5,
+    "energy": 0.55,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "off",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Morning",
+            "key": {
+                "tonic": "F",
+                "mode": "major"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "F",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "D",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "G",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "C",
+                    "quality": "d13",
+                    "beats": 4,
+                    "voicing": "drop2"
+                }
+            ],
+            "stutter": {}
+        },
+        {
+            "name": "Afternoon",
+            "key": {
+                "tonic": "F",
+                "mode": "major"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "Bb",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "A",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "G",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "C",
+                    "quality": "sus4",
+                    "beats": 4,
+                    "voicing": "open"
+                }
+            ],
+            "stutter": {}
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 8,
+            "route": "middle8",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 4,
+            "route": "gospel",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "Swell",
+            "density": 0.54,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Anchor",
+            "density": 0.54,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Lyrical",
+            "density": 0.48,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 2,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Off",
+            "density": 0.4,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

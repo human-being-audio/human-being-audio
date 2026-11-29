@@ -458,3 +458,60 @@ TEST_CASE("Followers preview with the leader while the host is stopped", "[engin
     CHECK_FALSE(follower.engine.telemetry().previewPlaying);
     CHECK(follower.balanced());
 }
+
+TEST_CASE("Wave 3: Escalating Hold-to-Build climbs holdPass, adds intensity, and keeps notes balanced", "[engine]") {
+    Rig rig;
+    // Start in section A, then hold bridge 0 across 3 full passes (bridge 0 is 2 bars = 8 beats).
+    rig.runBeats(1.0);
+    rig.engine.command({CommandKind::hold, 0, 0});
+    int maxPassSeen = 0;
+    int pass0Ons = 0;
+    int pass2Ons = 0;
+    for (int i = 0; i < 650; ++i) {
+        const std::size_t before = rig.events.size();
+        rig.block();
+        const auto& perf = rig.engine.telemetry().performance;
+        if (perf.hold) {
+            maxPassSeen = std::max(maxPassSeen, perf.holdPass);
+            for (std::size_t k = before; k < rig.events.size(); ++k) {
+                if (rig.events[k].status == 0x90) {
+                    if (perf.holdPass == 0)
+                        ++pass0Ons;
+                    else if (perf.holdPass >= 2)
+                        ++pass2Ons;
+                }
+            }
+        }
+    }
+    CHECK(maxPassSeen >= 2);
+    CHECK(pass0Ons > 0);
+    CHECK(pass2Ons > 0);
+
+    // Releasing hold lands cleanly in Section B and resets holdPass to 0.
+    rig.engine.command({CommandKind::release, 0, 0});
+    rig.runBeats(10.0);
+    CHECK_FALSE(rig.engine.telemetry().performance.hold);
+    CHECK(rig.engine.telemetry().performance.holdPass == 0);
+    CHECK(rig.engine.telemetry().performance.item == ItemRef::section(1));
+
+    // Stop and confirm zero stuck notes after escalating double-time pulses.
+    rig.block(false);
+    CHECK(rig.balanced());
+}
+
+TEST_CASE("An 8-bar long bridge plays all 8 bars cleanly without squeezing and lands on Section B", "[engine]") {
+    Rig rig;
+    rig.song.bridges[0].route = RouteId::middle8;
+    rig.song.bridges[0].bars = 8;
+    rig.publish();
+    rig.runBeats(6.0); // mid-way through bar 2 of Section A (Land: Phrase = 4 bars)
+    rig.engine.command({CommandKind::launch, 1, 0});
+    // Bridge starts cleanly on bar 4 (beat 16) and runs all 8 full bars (beats 16..48), landing on Section B at beat
+    // 48!
+    rig.runBeats(46.0);
+    CHECK(rig.itemAt(18.0) == ItemRef::bridge(0));
+    CHECK(rig.itemAt(44.0) == ItemRef::bridge(0));
+    CHECK(rig.itemAt(50.0) == ItemRef::section(1));
+    rig.block(false);
+    CHECK(rig.balanced());
+}

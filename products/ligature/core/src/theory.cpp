@@ -344,7 +344,8 @@ bool isPivot(const Chord& c, Key from, Key to) {
     return analyze(c, from).diatonic && (analyze(c, to).diatonic || analyze(c, parallel(to)).diatonic);
 }
 
-Voicing voiceChord(const Chord& c, const std::vector<int>* previousLead, bool voiceLead) {
+Voicing voiceChord(const Chord& c, const std::vector<int>* previousLead, bool voiceLead,
+                   const std::vector<int>* nextLead, double nextWeight) {
     const auto& qi = qualityInfo(c.quality);
     std::vector<int> pcs;
     for (std::size_t i = 0; i < qi.voicingCount; ++i) {
@@ -354,6 +355,15 @@ Voicing voiceChord(const Chord& c, const std::vector<int>* previousLead, bool vo
     }
     const auto mean = [](const std::vector<int>& v) {
         return static_cast<double>(std::accumulate(v.begin(), v.end(), 0)) / static_cast<double>(v.size());
+    };
+    const auto motionCost = [&mean](const std::vector<int>& sorted, const std::vector<int>& ref) {
+        if (ref.size() == sorted.size()) {
+            double cost = 0.0;
+            for (std::size_t k = 0; k < sorted.size(); ++k)
+                cost += std::abs(sorted[k] - ref[k]);
+            return cost;
+        }
+        return std::abs(mean(sorted) - mean(ref)) * 1.5 + 2.0;
     };
 
     std::vector<int> best;
@@ -386,14 +396,10 @@ Voicing voiceChord(const Chord& c, const std::vector<int>* previousLead, bool vo
             std::sort(sorted.begin(), sorted.end());
             if (sorted.back() - sorted.front() <= 15) {
                 double score = 0.0;
-                if (previousLead != nullptr && !previousLead->empty()) {
-                    if (previousLead->size() == sorted.size()) {
-                        for (std::size_t k = 0; k < sorted.size(); ++k)
-                            score += std::abs(sorted[k] - (*previousLead)[k]);
-                    } else {
-                        score = std::abs(mean(sorted) - mean(*previousLead)) * 1.5 + 2.0;
-                    }
-                }
+                if (previousLead != nullptr && !previousLead->empty())
+                    score += motionCost(sorted, *previousLead);
+                if (nextLead != nullptr && !nextLead->empty() && nextWeight > 0.0)
+                    score += motionCost(sorted, *nextLead) * nextWeight;
                 score += std::abs(mean(sorted) - 66.0) * 0.3;
                 if (score < bestScore) {
                     bestScore = score;
@@ -409,14 +415,102 @@ Voicing voiceChord(const Chord& c, const std::vector<int>* previousLead, bool vo
     }
 
     std::vector<int> notes = best;
-    if (c.style == VoicingStyle::drop2 && notes.size() >= 4)
+    const auto hasChordIv = [&qi](int iv) {
+        for (std::size_t i = 0; i < qi.intervalCount; ++i)
+            if (qi.intervals[i] == iv)
+                return true;
+        return false;
+    };
+    const auto nearestNote = [](int pc, int center, int minNote, int maxNote) {
+        int chosen = center;
+        int bestDist = 1000;
+        for (int m = minNote; m <= maxNote; ++m) {
+            if (mod12(m) == mod12(pc) && std::abs(m - center) < bestDist) {
+                bestDist = std::abs(m - center);
+                chosen = m;
+            }
+        }
+        return chosen;
+    };
+    const int leadCenter = notes.empty() ? 64 : static_cast<int>(std::lround(mean(notes)));
+
+    if (c.style == VoicingStyle::drop2 && notes.size() >= 4) {
         notes[notes.size() - 2] -= 12;
-    if (c.style == VoicingStyle::spread) {
+    } else if (c.style == VoicingStyle::spread) {
         notes[0] -= 12;
         if (notes.size() >= 4)
             notes[1] -= 12;
+    } else if (c.style == VoicingStyle::shell) {
+        // Jazz / neo-soul / house shell: root + guide tones (3rd/4th + 7th/6th/5th), leaving wide space for melody.
+        const int guideA = hasChordIv(3) ? 3 : hasChordIv(4) ? 4 : hasChordIv(5) ? 5 : 2;
+        const int guideB = hasChordIv(10) ? 10 : hasChordIv(11) ? 11 : hasChordIv(9) ? 9 : hasChordIv(6) ? 6 : 7;
+        const int rootNote = nearestNote(c.root, std::clamp(leadCenter - 8, 52, 62), 48, 63);
+        int nA = rootNote + guideA;
+        int nB = rootNote + guideB;
+        if (nB > 78)
+            nB -= 12;
+        if (nA < rootNote + 2)
+            nA += 12;
+        notes = {rootNote, nA, nB};
+    } else if (c.style == VoicingStyle::quartal) {
+        // Modern stacked-4ths voicing around the lead register: favours 5-semitone (4th) or 6/7-semitone spacing.
+        std::vector<int> pool = pcs;
+        if (pool.size() < 3)
+            pool.push_back(mod12(c.root + 7));
+        std::vector<int> stack;
+        const int startNote = nearestNote(pool.front(), std::clamp(leadCenter - 6, 53, 62), 50, 64);
+        stack.push_back(startNote);
+        std::vector<bool> used(pool.size(), false);
+        used[0] = true;
+        while (stack.size() < std::min<std::size_t>(4, pool.size())) {
+            int bestIdx = -1;
+            int bestPitch = stack.back() + 5;
+            int bestCost = 1000;
+            for (std::size_t i = 0; i < pool.size(); ++i) {
+                if (used[i])
+                    continue;
+                int p = stack.back() + 1;
+                while (mod12(p) != pool[i])
+                    ++p;
+                if (p - stack.back() < 3)
+                    p += 12;
+                const int cost = std::abs((p - stack.back()) - 5) * 3 + std::abs(p - 68);
+                if (cost < bestCost) {
+                    bestCost = cost;
+                    bestIdx = static_cast<int>(i);
+                    bestPitch = p;
+                }
+            }
+            if (bestIdx < 0 || bestPitch > 84)
+                break;
+            used[static_cast<std::size_t>(bestIdx)] = true;
+            stack.push_back(bestPitch);
+        }
+        if (stack.size() >= 3)
+            notes = std::move(stack);
+    } else if (c.style == VoicingStyle::open) {
+        // Wide open-5th cinematic / electronic voicing: low root + 5th, upper 3rd/colour tones an octave higher.
+        const int rootNote = nearestNote(c.root, 52, 48, 59);
+        const int fifthIv = hasChordIv(7) ? 7 : hasChordIv(6) ? 6 : hasChordIv(8) ? 8 : 5;
+        const int thirdIv = hasChordIv(3) ? 3 : hasChordIv(4) ? 4 : hasChordIv(5) ? 5 : 2;
+        notes.clear();
+        notes.push_back(rootNote);
+        notes.push_back(rootNote + fifthIv);
+        notes.push_back(rootNote + 12 + thirdIv);
+        for (int extIv : {14, 10, 11, 9}) {
+            if (hasChordIv(extIv)) {
+                int p = rootNote + (extIv == 14 ? 14 : 12 + extIv);
+                while (p > 82)
+                    p -= 12;
+                while (p < rootNote + fifthIv + 3)
+                    p += 12;
+                notes.push_back(p);
+                break;
+            }
+        }
     }
     std::sort(notes.begin(), notes.end());
+    notes.erase(std::unique(notes.begin(), notes.end()), notes.end());
     for (int i = 0; i < c.inversion; ++i) {
         notes.front() += 12;
         std::sort(notes.begin(), notes.end());
@@ -425,6 +519,15 @@ Voicing voiceChord(const Chord& c, const std::vector<int>* previousLead, bool vo
         notes.back() -= 12;
         std::sort(notes.begin(), notes.end());
     }
+    // Keep extreme voicings inside comfortable piano range.
+    for (int& n : notes) {
+        while (n < 45)
+            n += 12;
+        while (n > 86)
+            n -= 12;
+    }
+    std::sort(notes.begin(), notes.end());
+    notes.erase(std::unique(notes.begin(), notes.end()), notes.end());
     return {notes, best};
 }
 

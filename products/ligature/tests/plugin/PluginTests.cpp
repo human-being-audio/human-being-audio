@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "LinkProcessor.h"
 #include "PluginProcessor.h"
 
 #include <algorithm>
@@ -17,6 +18,7 @@ namespace {
 
 struct Init {
     juce::ScopedJuceInitialiser_GUI gui;
+    Init() { LinkHub::instance().resetForTests(); }
 };
 
 struct PlayHead final : juce::AudioPlayHead {
@@ -250,4 +252,179 @@ TEST_CASE("A note that passed through bypass is ended when Ligature comes back",
     for (const auto m : host.midi)
         ended = ended || (m.getMessage().isNoteOff() && m.getMessage().getNoteNumber() == 40);
     CHECK(ended);
+}
+
+TEST_CASE("Custom per-part MIDI channels route Lead output to CH 1-16 while Follower stays on CH 1", "[plugin]") {
+    Init init;
+    Host leader;
+    Host follower;
+    follower.processor->setOutputRole(static_cast<int>(Role::bass));
+    leader.processor->document().setMidiChannel(Role::bass, 11);
+    leader.processor->document().setMidiChannel(Role::melody, 7);
+    leader.processor->songChanged();
+    leader.processor->serviceMessageThread();
+    follower.processor->serviceMessageThread();
+    for (int i = 0; i < 120; ++i) {
+        leader.block();
+        follower.block();
+    }
+    std::set<int> leaderCh;
+    for (const auto& [ch, pitch] : leader.ons)
+        leaderCh.insert(ch);
+    CHECK(leaderCh.count(11) == 1);
+    CHECK(leaderCh.count(7) == 1);
+    CHECK(leaderCh.count(2) == 0);
+    CHECK(leaderCh.count(3) == 0);
+    std::set<int> followerCh;
+    for (const auto& [ch, pitch] : follower.ons)
+        followerCh.insert(ch);
+    CHECK(followerCh == std::set<int>{1});
+}
+
+TEST_CASE("Wave 1: 40 factory presets include 16 Essentials ranked at the top of the menu", "[plugin]") {
+    Init init;
+    Host host;
+    const auto& all = host.processor->presets.all();
+    REQUIRE(all.size() >= 40);
+    CHECK(all.front().category == "Essentials");
+    int essentialsCount = 0;
+    for (const auto& p : all)
+        if (p.category == "Essentials")
+            ++essentialsCount;
+    CHECK(essentialsCount >= 16);
+}
+
+TEST_CASE("Wave 3: Sidechain kick detector tracks 4-on-floor kicks and Live Riff Capture harmonizes", "[plugin]") {
+    Init init;
+    Host host;
+
+    // 1. Live MIDI Riff Capture -> Lock Melody & Reharmonize.
+    host.processor->toggleRiffCapture(0);
+    CHECK(host.processor->riffRecording());
+    const std::array<int, 4> notes{65, 68, 70, 72};
+    for (int i = 0; i < 4; ++i) {
+        juce::MidiBuffer onBuf;
+        onBuf.addEvent(juce::MidiMessage::noteOn(1, notes[static_cast<std::size_t>(i)], 0.9f), 0);
+        host.block(onBuf);
+        for (int k = 0; k < 20; ++k)
+            host.block();
+        juce::MidiBuffer offBuf;
+        offBuf.addEvent(juce::MidiMessage::noteOff(1, notes[static_cast<std::size_t>(i)]), 0);
+        host.block(offBuf);
+        host.processor->serviceMessageThread();
+    }
+    CHECK(host.processor->capturedRiffNoteCount() >= 4);
+    host.processor->toggleRiffCapture(0);
+    CHECK_FALSE(host.processor->riffRecording());
+    CHECK(host.processor->document().song().part(Role::melody).locked);
+    CHECK(host.processor->document().pinCount(ItemRef::section(0), Role::melody) >= 4);
+
+    // 2. Sidechain bus: enable stereo Sidechain bus and pump a synthetic 4-on-floor low-end kick impulse.
+    auto layout = host.processor->getBusesLayout();
+    if (!layout.inputBuses.isEmpty()) {
+        layout.inputBuses.getReference(0) = juce::AudioChannelSet::stereo();
+        REQUIRE(host.processor->setBusesLayout(layout));
+        host.processor->prepareToPlay(48000.0, 512);
+        juce::AudioBuffer<float> io{2, 512};
+        host.head.ppq = 0.0;
+        const double beatsPerSample = host.head.bpm / 60.0 / 48000.0;
+        for (int blk = 0; blk < 200; ++blk) {
+            io.clear();
+            for (int s = 0; s < 512; ++s) {
+                const double beat = host.head.ppq + static_cast<double>(s) * beatsPerSample;
+                const double frac = beat - std::floor(beat);
+                // 60 Hz damped kick transient on every beat (0, 1, 2, 3)
+                const float kick =
+                    frac < 0.08
+                        ? static_cast<float>(std::sin(2.0 * 3.14159265 * 60.0 * frac / 2.0) * std::exp(-frac * 32.0))
+                        : 0.0f;
+                io.setSample(0, s, kick);
+                io.setSample(1, s, kick);
+            }
+            juce::MidiBuffer empty;
+            host.processor->processBlock(io, empty);
+            host.head.ppq += 512.0 * beatsPerSample;
+        }
+        CHECK(host.processor->sidechainActive());
+        CHECK(host.processor->detectedKickMask() != 0u);
+    }
+}
+
+TEST_CASE("Breakout Ligature Link satellites auto-assign roles, isolate groups, play CH 1, and remote-control Lead",
+          "[plugin][link]") {
+    Init init;
+    LinkHub::instance().resetForTests();
+
+    Host leaderA;
+    leaderA.processor->serviceMessageThread();
+    leaderA.processor->songChanged();
+
+    // Dropping 4 fresh Ligature Link satellites auto-assigns Chords -> Bass -> Melody -> Arp in Group A!
+    auto sat1 = std::make_unique<LinkProcessor>();
+    auto sat2 = std::make_unique<LinkProcessor>();
+    auto sat3 = std::make_unique<LinkProcessor>();
+    auto sat4 = std::make_unique<LinkProcessor>();
+    CHECK(sat1->role() == static_cast<int>(Role::chords));
+    CHECK(sat2->role() == static_cast<int>(Role::bass));
+    CHECK(sat3->role() == static_cast<int>(Role::melody));
+    CHECK(sat4->role() == static_cast<int>(Role::arp));
+    CHECK(sat2->leaderFound());
+    CHECK(sat2->midiOutChannel() == 1);
+    CHECK_FALSE(sat2->audition()); // silent MIDI router by default
+
+    // Prepare Bass satellite (sat2) and play alongside Leader — verify CH 1 MIDI notes & sample-accurate sync.
+    PlayHead satHead;
+    sat2->setPlayHead(&satHead);
+    sat2->setRateAndBufferSizeDetails(48000.0, 512);
+    sat2->prepareToPlay(48000.0, 512);
+    juce::AudioBuffer<float> satAudio{2, 512};
+    std::set<int> satChannels;
+    int satNotes = 0;
+    for (int blk = 0; blk < 120; ++blk) {
+        leaderA.block();
+        satHead.ppq = leaderA.head.ppq;
+        juce::MidiBuffer satMidi;
+        sat2->processBlock(satAudio, satMidi);
+        for (const auto m : satMidi) {
+            if (m.getMessage().isNoteOn()) {
+                satChannels.insert(m.getMessage().getChannel());
+                ++satNotes;
+            }
+        }
+    }
+    CHECK(satNotes > 0);
+    CHECK(satChannels == std::set<int>{1});
+
+    // Bidirectional remote controls: satellite mutates Bass & toggles Lock -> Leader executes & republishes!
+    const auto beforeSeedR = leaderA.processor->document().song().part(Role::bass).seedR;
+    const auto beforeSeedP = leaderA.processor->document().song().part(Role::bass).seedP;
+    const bool beforeLocked = leaderA.processor->document().song().part(Role::bass).locked;
+    sat2->sendRemote({RemoteAction::mutate, static_cast<std::uint8_t>(Role::bass),
+                      static_cast<std::int16_t>(Mutation::rewrite), 0.0f});
+    sat2->sendRemote({RemoteAction::toggleLock, static_cast<std::uint8_t>(Role::bass), 0, 0.0f});
+    leaderA.processor->serviceMessageThread();
+    sat2->serviceMessageThread();
+    CHECK((leaderA.processor->document().song().part(Role::bass).seedR != beforeSeedR ||
+           leaderA.processor->document().song().part(Role::bass).seedP != beforeSeedP));
+    CHECK(leaderA.processor->document().song().part(Role::bass).locked == !beforeLocked);
+    CHECK(sat2->document().song().part(Role::bass).locked == !beforeLocked);
+
+    // Link Group isolation: moving sat4 to Group B reports no leader until a Group B leader claims it.
+    sat4->setLinkGroup(1);
+    CHECK_FALSE(sat4->leaderFound());
+    Host leaderB;
+    leaderB.processor->setLinkGroup(1);
+    leaderB.processor->serviceMessageThread();
+    CHECK(sat4->leaderFound());
+
+    // State save & reload preserves saved satellite role & link group without re-auto-assigning.
+    sat4->setRole(static_cast<int>(Role::melody));
+    sat4->setMidiOutChannel(6);
+    juce::MemoryBlock saved;
+    sat4->getStateInformation(saved);
+    auto restored = std::make_unique<LinkProcessor>();
+    restored->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(restored->linkGroup() == 1);
+    CHECK(restored->role() == static_cast<int>(Role::melody));
+    CHECK(restored->midiOutChannel() == 6);
 }

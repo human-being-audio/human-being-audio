@@ -1,0 +1,150 @@
+{
+    "format": 2,
+    "name": "8-Bar Middle-8 \u2014 Pop Anthem",
+    "category": "Long Bridges",
+    "bpm": 116.0,
+    "voiceLead": true,
+    "swing": 0.0,
+    "humanize": 0.16,
+    "modalBrightness": 0.5,
+    "energy": 0.55,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "off",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Verse",
+            "key": {
+                "tonic": "G",
+                "mode": "major"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "G",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "D",
+                    "quality": "maj",
+                    "beats": 4,
+                    "voicing": "drop2",
+                    "bass": "Gb"
+                },
+                {
+                    "root": "E",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "C",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                }
+            ],
+            "stutter": {}
+        },
+        {
+            "name": "Chorus",
+            "key": {
+                "tonic": "G",
+                "mode": "major"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "C",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "G",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "D",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "E",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "open"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "62": "fill"
+            }
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 8,
+            "route": "middle8",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 4,
+            "route": "lift",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "Push",
+            "density": 0.56,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 2,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Anchor",
+            "density": 0.64,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Top-Line",
+            "density": 0.58,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Pluck 8ths",
+            "density": 0.34,
+            "register": 1,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

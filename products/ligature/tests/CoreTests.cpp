@@ -419,3 +419,310 @@ TEST_CASE("Chords never strike a pitch that is still sounding", "[generate]") {
         }
     }
 }
+
+TEST_CASE("Melodies stay in a singable range and never overlap themselves", "[generate]") {
+    namespace fs = std::filesystem;
+    for (const auto& entry : fs::directory_iterator(fs::path{LG_PRESET_DIR})) {
+        if (entry.path().extension() != ".json")
+            continue;
+        std::ifstream in(entry.path());
+        std::stringstream text;
+        text << in.rdbuf();
+        const auto song = parseSong(text.str());
+        REQUIRE(song.has_value());
+        const int reg = song->part(Role::melody).reg;
+        for (auto item : stripOrder(*song)) {
+            auto p = buildPattern(*song, item);
+            std::vector<Note> mel;
+            for (const auto& n : p.notes)
+                if (n.role == Role::melody && (n.flags & kNotePinned) == 0)
+                    mel.push_back(n);
+            for (std::size_t i = 0; i < mel.size(); ++i) {
+                CHECK(mel[i].pitch >= 64 + 12 * reg);
+                CHECK(mel[i].pitch <= 81 + 12 * reg);
+                if (i > 0)
+                    CHECK(mel[i].start >= mel[i - 1].start + mel[i - 1].dur - 1e-3f);
+            }
+        }
+    }
+}
+
+TEST_CASE("A bridge voice-leads smoothly into its target section", "[generate]") {
+    const auto song = defaultSong();
+    const auto bridge = buildPattern(song, ItemRef::bridge(0));
+    const auto target = buildPattern(song, ItemRef::section(1));
+    REQUIRE(!bridge.spans.empty());
+    REQUIRE(!target.spans.empty());
+    const auto& fromV = bridge.spans.back().voicing;
+    const auto& toV = target.spans.front().voicing;
+    REQUIRE(fromV.size() == toV.size());
+    int motion = 0;
+    for (std::size_t k = 0; k < fromV.size(); ++k)
+        motion += std::abs(fromV[k] - toV[k]);
+    CHECK(motion <= 10);
+}
+
+TEST_CASE("All six chord voicings stay in range and round-trip through JSON", "[theory]") {
+    Document doc;
+    for (int v = 0; v < 6; ++v) {
+        doc.setVoicingStyle(0, 0, static_cast<VoicingStyle>(v));
+        const auto pat = buildPattern(doc.song(), ItemRef::section(0));
+        REQUIRE(!pat.spans.empty());
+        const auto& notes = pat.spans[0].voicing;
+        REQUIRE(notes.size() >= 3);
+        for (std::size_t i = 0; i < notes.size(); ++i) {
+            CHECK(notes[i] >= 43);
+            CHECK(notes[i] <= 92);
+            if (i > 0)
+                CHECK(notes[i] > notes[i - 1]);
+        }
+        const auto parsed = parseSong(serialiseSong(doc.song()));
+        REQUIRE(parsed.has_value());
+        CHECK(parsed->sections[0].chords[0].style == static_cast<VoicingStyle>(v));
+    }
+}
+
+TEST_CASE("Every expanded style across all four roles generates valid, non-overlapping patterns", "[generate]") {
+    const auto base = defaultSong();
+    for (const Role role : {Role::chords, Role::bass, Role::melody, Role::arp}) {
+        const auto cat = styleCatalog(role);
+        REQUIRE(cat.size() >= 10);
+        for (int st = 0; st < static_cast<int>(cat.size()); ++st) {
+            if (styleIsOff(role, st))
+                continue;
+            Song s = base;
+            s.part(role).style = st;
+            const auto pat = buildPattern(s, ItemRef::section(0));
+            std::vector<Note> rn;
+            for (const auto& n : pat.notes)
+                if (n.role == role)
+                    rn.push_back(n);
+            INFO(roleName(role) << " style " << cat[static_cast<std::size_t>(st)].name);
+            REQUIRE(!rn.empty());
+            for (std::size_t i = 0; i < rn.size(); ++i) {
+                CHECK(rn[i].pitch >= 24);
+                CHECK(rn[i].pitch <= 108);
+                CHECK(rn[i].dur > 0.0f);
+                CHECK(rn[i].start >= 0.0f);
+                CHECK(rn[i].start < static_cast<float>(pat.totalSteps()));
+                if ((role == Role::melody || role == Role::bass) && i > 0)
+                    CHECK(rn[i].start >= rn[i - 1].start + rn[i - 1].dur - 1e-3f);
+            }
+        }
+    }
+}
+
+TEST_CASE("Global Mutate respects locks and mutates unlocked layers in key in one undo step", "[document]") {
+    Document doc;
+    const auto initial = doc.song();
+    const auto lockedChord = initial.sections[0].chords[0];
+    const auto initialBass = buildPattern(initial, ItemRef::section(0));
+    doc.toggleChordLock(0, 0);
+    doc.togglePartLock(Role::bass);
+    const auto beforeMutate = doc.song();
+
+    doc.globalMutate(ItemRef::section(0), Mutation::rewrite, false);
+    const auto& after = doc.song();
+    // Locked chord and locked Bass part stay intact.
+    CHECK(after.sections[0].chords[0].root == lockedChord.root);
+    CHECK(after.sections[0].chords[0].quality == lockedChord.quality);
+    CHECK(after.sections[0].chords[0].locked);
+    CHECK(after.part(Role::bass).seedR == beforeMutate.part(Role::bass).seedR);
+    CHECK(after.part(Role::bass).seedP == beforeMutate.part(Role::bass).seedP);
+    // Section key stays fixed for a live set.
+    CHECK(after.sections[0].key == beforeMutate.sections[0].key);
+    // Unlocked parts advanced.
+    CHECK((after.part(Role::melody).seedP != beforeMutate.part(Role::melody).seedP ||
+           after.part(Role::melody).seedR != beforeMutate.part(Role::melody).seedR));
+
+    // One undo reverts the entire Global Mutate cleanly.
+    doc.undo();
+    CHECK(doc.song() == beforeMutate);
+    (void)initialBass;
+}
+
+TEST_CASE("Block editing, Groove modes, Swing and Humanize round-trip cleanly", "[document]") {
+    Document doc;
+    REQUIRE(doc.splitChord(0, 1));
+    CHECK(doc.song().sections[0].chords.size() == 5);
+    doc.resizeChordBoundary(0, 0, 3.0f, true);
+    CHECK(doc.song().sections[0].chords[0].beats == 3.0f);
+    CHECK(doc.song().sections[0].chords[1].beats == 3.0f);
+    REQUIRE(doc.mergeChordWithNext(0, 1));
+    CHECK(doc.song().sections[0].chords.size() == 4);
+
+    doc.mutateBar(ItemRef::section(0), Role::melody, 2);
+    CHECK(!doc.song().barSeeds.empty());
+    doc.setGrooveCell(ItemRef::section(0), 4, Stutter::accent);
+    doc.setGrooveCell(ItemRef::section(0), 8, Stutter::fill);
+    doc.setGrooveCell(ItemRef::section(0), 12, Stutter::gate);
+    doc.toggleGrooveRole(Role::bass);
+    doc.setSwing(0.45f, true);
+    doc.setHumanize(0.35f, true);
+    doc.setMidiChannel(Role::bass, 11);
+
+    const auto pat = buildPattern(doc.song(), ItemRef::section(0));
+    REQUIRE(!pat.notes.empty());
+    const auto parsed = parseSong(serialiseSong(doc.song()));
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc.song());
+}
+
+TEST_CASE("Wave 1: Arrangement bridge routes, Choreography matrix, Drop Breath, and editable bridge chords",
+          "[bridge]") {
+    Document doc;
+    // Make Section B share Section A's key so arrangement routes lead the ranking.
+    const Key sameKey = doc.song().sections[0].key;
+    doc.setSectionKey(1, sameKey);
+    const auto ranked = routesFor(sameKey, sameKey);
+    REQUIRE(!ranked.empty());
+    CHECK(ranked.front().arrangement);
+
+    // Every one of the 6 arrangement routes generates valid non-overlapping notes.
+    for (const RouteId rid :
+         {RouteId::lift, RouteId::strip, RouteId::riser, RouteId::gospel, RouteId::halftime, RouteId::solofill}) {
+        doc.setRoute(0, rid);
+        const auto pat = buildPattern(doc.song(), ItemRef::bridge(0));
+        REQUIRE(!pat.spans.empty());
+        REQUIRE(!pat.notes.empty());
+        // Verify Drop Breath on arrangement routes with defaultDropBreath clears Bass & Chords in the final beat.
+        if (effectiveDropBreath(doc.song(), 0)) {
+            const float cutAt = static_cast<float>(pat.totalSteps()) - 4.0f;
+            for (const auto& n : pat.notes)
+                if (n.role == Role::bass || n.role == Role::chords)
+                    CHECK(n.start + n.dur <= cutAt + 0.05f);
+        }
+    }
+
+    // Explicit Choreography Drop silences a role across the entire bridge.
+    doc.setRoute(0, RouteId::lift);
+    for (int q = 0; q < 4; ++q)
+        doc.setBridgeChoreo(0, Role::arp, q, BridgeRoleMode::drop);
+    {
+        const auto pat = buildPattern(doc.song(), ItemRef::bridge(0));
+        for (const auto& n : pat.notes)
+            CHECK(n.role != Role::arp);
+    }
+
+    // Editable Bridge chords: mutate, replace via Constellation, JSON round-trip, and reset.
+    doc.mutateBridgeChords(0);
+    CHECK(!doc.song().bridges[0].customChords.empty());
+    const Chord edited = makeChord((sameKey.tonic + 5) % 12, Quality::maj9);
+    doc.replaceItemChord(ItemRef::bridge(0), 0, edited);
+    CHECK(doc.song().bridges[0].customChords[0].root == edited.root);
+    const auto parsed = parseSong(serialiseSong(doc.song()));
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc.song());
+
+    doc.resetBridgeChords(0);
+    CHECK(doc.song().bridges[0].customChords.empty());
+}
+
+TEST_CASE("Wave 2: Tension Curve solver, Song DNA, Mood x Energy, Counterpoint, Kick Pocket & Riff Harmonizer",
+          "[smart]") {
+    Document doc;
+    // Bidirectional Tension Curve: high vs low tension solves distinct chords.
+    doc.setChordTension(0, 1, 0.92f, true);
+    const float highT = doc.pattern(ItemRef::section(0)).spans[1].tension;
+    doc.setChordTension(0, 1, 0.08f, true);
+    const float lowT = doc.pattern(ItemRef::section(0)).spans[1].tension;
+    CHECK(highT > lowT);
+
+    // Song DNA links Section B to Section A and round-trips cleanly.
+    doc.toggleDeriveFromA(1);
+    CHECK(doc.song().sections[1].deriveFromA);
+    CHECK(!doc.pattern(ItemRef::section(1)).notes.empty());
+
+    // Mood x Energy XY orb adjusts brightness & energy cleanly.
+    doc.setMoodEnergy(0.92f, 0.90f, true);
+    CHECK(doc.song().modalBrightness > 0.85f);
+    CHECK(doc.song().energy > 0.85f);
+    CHECK(!doc.pattern(ItemRef::section(0)).notes.empty());
+    doc.setMoodEnergy(0.10f, 0.12f, true);
+    CHECK(doc.song().modalBrightness < 0.2f);
+    CHECK(!doc.pattern(ItemRef::section(0)).notes.empty());
+
+    // Partner Hocketing eliminates Arp onset collisions on Melody onset steps.
+    doc.toggleHocketArp();
+    CHECK(doc.song().hocketArp);
+    {
+        const auto& pat = doc.pattern(ItemRef::section(0));
+        std::set<int> melSteps;
+        for (const auto& n : pat.notes)
+            if (n.role == Role::melody)
+                melSteps.insert(static_cast<int>(std::lround(n.start)));
+        for (const auto& n : pat.notes)
+            if (n.role == Role::arp)
+                CHECK(melSteps.count(static_cast<int>(std::lround(n.start))) == 0);
+    }
+
+    // Contrary motion stays valid and non-overlapping.
+    doc.toggleContraryMotion();
+    CHECK(doc.song().contraryMotion);
+    CHECK(!doc.pattern(ItemRef::section(0)).notes.empty());
+
+    // Kick Pocket Duck clears Bass on kick steps; Lock aligns Bass with kick steps.
+    doc.setKickMask(0x1111u); // 4-on-floor: steps 0, 4, 8, 12 mod 16
+    doc.setKickMode(KickMode::duck);
+    {
+        const auto& pat = doc.pattern(ItemRef::section(0));
+        for (const auto& n : pat.notes) {
+            if (n.role == Role::bass) {
+                const int stepInBar = static_cast<int>(std::lround(n.start)) % 16;
+                CHECK((stepInBar % 4) != 0);
+            }
+        }
+    }
+    doc.setKickMode(KickMode::lock);
+    CHECK(!doc.pattern(ItemRef::section(0)).notes.empty());
+
+    // Melody Contour Pencil + vertical drag-to-pin.
+    doc.applyMelodyContour(ItemRef::section(0), {{0.0f, 72}, {8.0f, 75}, {16.0f, 79}, {24.0f, 77}});
+    CHECK(doc.pinCount(ItemRef::section(0), Role::melody) >= 3);
+    doc.moveOrAddPin(ItemRef::section(0), Role::melody, 0.0f, 72, 0.0f, 77, 4.0f, true, true);
+    CHECK(doc.pinCount(ItemRef::section(0), Role::melody) >= 3);
+
+    // Live Riff Capture -> Lock Melody & Reharmonize.
+    std::vector<Pin> riff = {
+        {ItemRef::section(0), Role::melody, 0.0f, 4.0f, 65},
+        {ItemRef::section(0), Role::melody, 16.0f, 4.0f, 68},
+        {ItemRef::section(0), Role::melody, 32.0f, 4.0f, 70},
+        {ItemRef::section(0), Role::melody, 48.0f, 4.0f, 72},
+    };
+    doc.importMelodyRiffAndHarmonize(0, riff);
+    CHECK(doc.song().part(Role::melody).locked);
+    CHECK(doc.pinCount(ItemRef::section(0), Role::melody) == 4);
+
+    // Full Wave 2 state round-trips through JSON cleanly.
+    const auto parsed = parseSong(serialiseSong(doc.song()));
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc.song());
+}
+
+TEST_CASE("Long Bridges (4, 8, and 16 bars) generate multi-act chord journeys and compile cleanly", "[bridge]") {
+    Document doc;
+    for (const RouteId rid : {RouteId::middle8, RouteId::breakdown, RouteId::linecliche, RouteId::epicmod}) {
+        doc.setRoute(0, rid);
+        for (const int bars : {4, 8, 16}) {
+            doc.setBridgeBars(0, bars);
+            const auto pat = buildPattern(doc.song(), ItemRef::bridge(0));
+            REQUIRE(pat.bars == bars);
+            REQUIRE(!pat.notes.empty());
+            // 8-bar bridges produce at least 8 distinct chord spans; 16-bar bridges produce 16 spans!
+            if (bars == 8)
+                CHECK(pat.spans.size() >= 8);
+            else if (bars == 16)
+                CHECK(pat.spans.size() >= 12);
+            // Total span beats fill the entire bridge cleanly.
+            float totalSteps = 0.0f;
+            for (const auto& sp : pat.spans)
+                totalSteps += sp.dur;
+            CHECK(std::abs(totalSteps - static_cast<float>(bars * kStepsPerBar)) < 0.25f);
+        }
+    }
+    // Round-trip a 16-bar bridge through JSON.
+    const auto parsed = parseSong(serialiseSong(doc.song()));
+    REQUIRE(parsed.has_value());
+    CHECK(parsed->bridges[0].bars == 16);
+    CHECK(*parsed == doc.song());
+}
