@@ -232,7 +232,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 24 factory songs from pop and garage to DnB and ambient, a Studio audition sound built on Torus Glide, Lineage, Strike Body and Datum, Undo/Redo and A/B compare.",
+      "Includes 44 factory songs from pop and garage to DnB and ambient, a Studio audition sound built on Torus Glide, Lineage, Strike Body and Datum, Undo/Redo and A/B compare.",
   },
 };
 

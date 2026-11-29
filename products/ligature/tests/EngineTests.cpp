@@ -236,6 +236,33 @@ TEST_CASE("A follower whose song arrives late picks up the leader's section", "[
     CHECK(follower.engine.telemetry().performance.item == ItemRef::section(2));
 }
 
+TEST_CASE("A follower drops a plan naming a bridge its song doesn't have", "[engine]") {
+    Rig leader, follower; // both play the two-section default: bridges 0 and 1
+    follower.params.outputRole = static_cast<int>(Role::bass);
+    for (int i = 0; i < 50; ++i) {
+        leader.block();
+        follower.engine.follow(leader.engine.performance());
+        follower.block();
+    }
+    for (const int bridge : {5, 63}) {
+        const auto before = follower.engine.telemetry().performance;
+        auto plan = leader.engine.performance();
+        plan.generation += 1000 + static_cast<std::uint64_t>(bridge);
+        plan.planActive = true;
+        plan.planBridge = bridge;
+        plan.planStart = follower.ppq; // due at once
+        follower.engine.follow(plan);
+        for (int i = 0; i < 4; ++i)
+            follower.block();
+        // Dropped, not taken: the follower keeps its section instead of jumping through a slot this song lacks.
+        const auto after = follower.engine.telemetry().performance;
+        CAPTURE(bridge, after.item.index, before.anchor, after.anchor);
+        CHECK_FALSE(after.planActive);
+        CHECK(after.item == before.item);
+        CHECK(after.anchor == before.anchor);
+    }
+}
+
 TEST_CASE("A direct launch skips the bridge", "[engine]") {
     Rig rig;
     rig.runBeats(2.0);

@@ -199,7 +199,7 @@ struct Engine::Impl {
     int keySection() const noexcept LG_NONBLOCKING {
         if (!hasSong())
             return 0;
-        if (perf.item.isBridge() && perf.item.index < song->bridgeCount)
+        if (perf.item.isBridge() && perf.item.index >= 0 && perf.item.index < song->bridgeCount)
             return song->bridges[static_cast<std::size_t>(perf.item.index)].to;
         return std::clamp(perf.item.index, 0, song->sectionCount - 1);
     }
@@ -936,6 +936,10 @@ void Engine::process(const EngineParams& params, const Transport& host, MidiOutB
     if (!m.validItem(m.perf.item)) // on the first section's own grid, as a start would be
         m.enterSection(0, std::floor(m.beat0 / (m.song->barsOf(ItemRef::section(0)) * 4.0)) *
                               (m.song->barsOf(ItemRef::section(0)) * 4.0));
+    // A follower copies its leader's plan, which may name a bridge this song doesn't have yet (or, from another
+    // process, any index at all): drop it rather than play a slot that isn't part of this song.
+    if (m.perf.planActive && m.perf.planBridge >= 0 && !m.validItem(ItemRef::bridge(m.perf.planBridge)))
+        m.perf.planActive = false;
 
     const bool leading = params.outputRole < 0; // a follower takes its position from the leader, never decides one
     if (!m.wasPlaying) {
