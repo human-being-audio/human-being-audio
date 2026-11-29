@@ -6,11 +6,24 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <juce_events/juce_events.h>
+#include <nlohmann/json.hpp>
 
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <map>
 #include <memory>
 #include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 using namespace lg;
 
@@ -428,3 +441,284 @@ TEST_CASE("Breakout Ligature Link satellites auto-assign roles, isolate groups, 
     CHECK(restored->role() == static_cast<int>(Role::melody));
     CHECK(restored->midiOutChannel() == 6);
 }
+
+// Everything below reads values another process wrote: any process of this user's can write the link segment.
+
+TEST_CASE("A performance off the link segment is taken only when every field is in range", "[plugin][link]") {
+    Init init;
+    Performance p;
+    p.item = ItemRef::bridge(1);
+    p.anchor = 16.0;
+    p.fit = 2;
+    p.target = 0;
+    p.hold = true;
+    p.holdPass = 3;
+    p.planActive = true;
+    p.planBridge = 0;
+    p.planTarget = 1;
+    p.planStart = 24.0;
+    p.planFit = 2;
+    p.started = true;
+    p.previewing = true;
+    p.previewBeat = 3.5;
+    p.generation = 9;
+    const auto good = link::toWire(p, 1);
+    Performance out;
+    REQUIRE(link::fromWire(good, out));
+    CHECK(out.item == p.item);
+    CHECK(out.anchor == p.anchor);
+    CHECK(out.fit == p.fit);
+    CHECK(out.target == p.target);
+    CHECK(out.hold == p.hold);
+    CHECK(out.holdPass == p.holdPass);
+    CHECK(out.planActive == p.planActive);
+    CHECK(out.planBridge == p.planBridge);
+    CHECK(out.planTarget == p.planTarget);
+    CHECK(out.planStart == p.planStart);
+    CHECK(out.planFit == p.planFit);
+    CHECK(out.started == p.started);
+    CHECK(out.previewing == p.previewing);
+    CHECK(out.previewBeat == p.previewBeat);
+
+    using Wire = link::WirePerformance;
+    const std::vector<std::pair<const char*, void (*)(Wire&)>> broken{
+        {"an unknown item kind", +[](Wire& w) { w.itemKind = 2; }},
+        {"a negative item", +[](Wire& w) { w.itemIndex = -1; }},
+        {"a section past kMaxSections",
+         +[](Wire& w) {
+             w.itemKind = static_cast<std::uint8_t>(ItemRef::Kind::section);
+             w.itemIndex = kMaxSections;
+         }},
+        {"a bridge past kMaxBridges", +[](Wire& w) { w.itemIndex = kMaxBridges; }},
+        {"a landing below -1", +[](Wire& w) { w.target = -2; }},
+        {"a landing past kMaxSections", +[](Wire& w) { w.target = kMaxSections; }},
+        {"a planned bridge past kMaxBridges", +[](Wire& w) { w.planBridge = kMaxBridges; }},
+        {"a planned bridge far below -1", +[](Wire& w) { w.planBridge = std::numeric_limits<std::int32_t>::min(); }},
+        {"a planned landing past kMaxSections", +[](Wire& w) { w.planTarget = 1000; }},
+        {"a negative fit", +[](Wire& w) { w.fit = -1; }},
+        {"a fit past kMaxBridgeBars", +[](Wire& w) { w.fit = kMaxBridgeBars + 1; }},
+        {"a planned fit past kMaxBridgeBars", +[](Wire& w) { w.planFit = kMaxBridgeBars + 1; }},
+        {"a hold pass past kMaxHoldPass", +[](Wire& w) { w.holdPass = kMaxHoldPass + 1; }},
+        {"a negative hold pass", +[](Wire& w) { w.holdPass = -1; }},
+        {"a hold flag of 2", +[](Wire& w) { w.hold = 2; }},
+        {"a plan flag of 255", +[](Wire& w) { w.planActive = 255; }},
+        {"a started flag of 7", +[](Wire& w) { w.started = 7; }},
+        {"a preview flag of 9", +[](Wire& w) { w.previewing = 9; }},
+        {"a NaN anchor", +[](Wire& w) { w.anchor = std::numeric_limits<double>::quiet_NaN(); }},
+        {"an infinite plan start", +[](Wire& w) { w.planStart = std::numeric_limits<double>::infinity(); }},
+        {"a NaN preview clock", +[](Wire& w) { w.previewBeat = std::numeric_limits<double>::quiet_NaN(); }},
+    };
+    for (const auto& [what, breakIt] : broken) {
+        INFO(what);
+        Wire w = good;
+        breakIt(w);
+        Performance kept = out;
+        CHECK_FALSE(link::fromWire(w, kept));
+        CHECK(kept.item == out.item); // left as it was
+        CHECK(kept.planBridge == out.planBridge);
+    }
+
+    // Through the hub: a follower pulls nothing when what the leader wrote is out of range.
+    auto& hub = LinkHub::instance();
+    const auto leader = LinkHub::makeInstanceId();
+    REQUIRE(hub.claimLeader(0, leader));
+    hub.publishPerformance(0, leader, p);
+    Performance pulled;
+    CHECK(hub.pullPerformance(0, pulled));
+    CHECK(pulled.item == p.item);
+    Performance outOfRange = p;
+    outOfRange.item = ItemRef::bridge(99);
+    hub.publishPerformance(0, leader, outOfRange);
+    CHECK_FALSE(hub.pullPerformance(0, pulled));
+    hub.releaseLeader(0, leader);
+}
+
+TEST_CASE("A satellite's remote command is used only with the values a satellite sends and for this song",
+          "[plugin][link]") {
+    const Song song = defaultSong(); // two sections, two bridges
+    using A = RemoteAction;
+    const auto bass = static_cast<std::uint8_t>(Role::bass);
+    const auto rewrite = static_cast<std::int16_t>(Mutation::rewrite);
+    const std::vector<RemoteCommand> sent{
+        {A::stepStyle, bass, 1, 0.0f},    {A::stepStyle, bass, -1, 0.0f}, {A::stepRegister, bass, 1, 0.0f},
+        {A::mutate, bass, rewrite, 0.0f}, {A::globalMutate, 0, 0, 0.0f},  {A::toggleLock, bass, 0, 0.0f},
+        {A::toggleMute, bass, 0, 0.0f},   {A::toggleSolo, bass, 0, 0.0f}, {A::launchSection, 0, 1, 0.0f},
+        {A::fireBridge, 0, 1, 0.0f},
+    };
+    for (const auto& c : sent)
+        CHECK(link::validRemote(c, song));
+
+    const std::vector<std::pair<const char*, RemoteCommand>> never{
+        {"no action", {A::none, bass, 0, 0.0f}},
+        {"an action outside the enum", {static_cast<A>(200), bass, 0, 0.0f}},
+        {"a role past the four parts", {A::toggleLock, static_cast<std::uint8_t>(kRoleCount), 0, 0.0f}},
+        {"role 255", {A::toggleLock, 255, 0, 0.0f}},
+        {"a step of 0", {A::stepStyle, bass, 0, 0.0f}},
+        {"a step of 2", {A::stepRegister, bass, 2, 0.0f}},
+        {"a step of -32768", {A::stepStyle, bass, std::numeric_limits<std::int16_t>::min(), 0.0f}},
+        {"a negative mutation", {A::mutate, bass, -1, 0.0f}},
+        {"a mutation past rewrite", {A::globalMutate, bass, static_cast<std::int16_t>(rewrite + 1), 0.0f}},
+        {"a toggle with an argument", {A::toggleMute, bass, 1, 0.0f}},
+        {"a section the song does not have", {A::launchSection, 0, 2, 0.0f}},
+        {"a negative section", {A::launchSection, 0, -1, 0.0f}},
+        {"a bridge the song does not have", {A::fireBridge, 0, 2, 0.0f}},
+        {"bridge 32767", {A::fireBridge, 0, std::numeric_limits<std::int16_t>::max(), 0.0f}},
+        {"a NaN float", {A::toggleSolo, bass, 0, std::numeric_limits<float>::quiet_NaN()}},
+    };
+    for (const auto& [what, c] : never) {
+        INFO(what);
+        CHECK_FALSE(link::validRemote(c, song));
+    }
+
+    // Through a real leader and satellite: what no satellite sends is dropped; what one sends still lands.
+    Init init;
+    Host leader;
+    leader.processor->serviceMessageThread(); // leads group 0
+    REQUIRE(LinkHub::instance().hasLeader(0));
+    auto sat = std::make_unique<LinkProcessor>();
+    const auto before = serialiseSong(leader.processor->document().song());
+    for (const auto& [what, c] : never)
+        sat->sendRemote(c);
+    leader.processor->serviceMessageThread();
+    CHECK(serialiseSong(leader.processor->document().song()) == before);
+    const bool muted = leader.processor->document().song().part(Role::bass).mute;
+    sat->sendRemote({A::toggleMute, bass, 0, 0.0f});
+    leader.processor->serviceMessageThread();
+    CHECK(leader.processor->document().song().part(Role::bass).mute == !muted);
+}
+
+TEST_CASE("A shared song is taken only in the exact form a leader publishes", "[plugin][link]") {
+    Init init;
+    Host host;
+
+    // Every factory song, and a song edited every which way, crosses the link unchanged.
+    std::vector<Song> songs = host.processor->presets.all();
+    Document edited(defaultSong());
+    edited.addSection();
+    edited.addSection();
+    edited.mutate(Role::bass, Mutation::rewrite, ItemRef::section(0));
+    edited.globalMutate(ItemRef::section(1), Mutation::twist, true);
+    edited.setBridgeBars(0, 8);
+    edited.setRoute(1, RouteId::slam);
+    edited.cycleBridgeChoreo(0, Role::arp, 1);
+    edited.setBridgeDropBreath(0, true);
+    edited.mutateBridgeChords(1);
+    edited.setSwing(0.3f, true);
+    edited.setMoodEnergy(0.8f, 0.2f, true);
+    edited.pinBar(ItemRef::section(0), Role::melody, 1);
+    edited.setSectionName(0, "Caf\xC3\xA9");
+    songs.push_back(edited.song());
+    REQUIRE(songs.size() > 1);
+    for (const auto& song : songs) {
+        INFO(song.name);
+        const auto json = serialiseSong(song);
+        const auto decoded = link::decodeSong(json);
+        REQUIRE(decoded.has_value());
+        CHECK(serialiseSong(*decoded) == json);
+    }
+
+    // Anything a leader could not have sent is refused, without throwing.
+    const auto canonical = serialiseSong(defaultSong());
+    REQUIRE(link::decodeSong(canonical).has_value());
+    const auto edit = [&](auto&& change) {
+        auto j = nlohmann::json::parse(canonical);
+        change(j);
+        return j.dump(2);
+    };
+    const auto clampedBars = edit([](auto& j) { j["sections"][0]["bars"] = 400; });
+    const auto tooManySections = edit([](auto& j) {
+        for (int i = 0; i < 6; ++i)
+            j["sections"].push_back(j["sections"][0]);
+    });
+    const std::vector<std::pair<const char*, std::string>> refused{
+        {"nothing", ""},
+        {"cut short", canonical.substr(0, canonical.size() / 2)},
+        {"not an object", "[]"},
+        {"null", "null"},
+        {"a trailing space", canonical + " "},
+        {"a trailing NUL", canonical + std::string(1, '\0')},
+        {"too long to publish", std::string(70000, ' ')},
+        {"nested deep", std::string(30000, '[') + std::string(30000, ']')},
+        {"a length normalise would clamp", clampedBars},
+        {"more sections than a song has", tooManySections},
+        {"a field of the wrong type", edit([](auto& j) { j["bpm"] = "fast"; })},
+        {"a field a leader does not write", edit([](auto& j) { j["extra"] = 1; })},
+    };
+    for (const auto& [what, json] : refused) {
+        INFO(what);
+        CHECK_FALSE(link::decodeSong(json).has_value());
+    }
+
+    // The leader's song name is shown as printable UTF-8 only.
+    CHECK(link::cleanSongName("Neon Pivot") == "Neon Pivot");
+    CHECK(link::cleanSongName("Caf\xC3\xA9 \xE2\x80\x94 Night") == "Caf\xC3\xA9 \xE2\x80\x94 Night");
+    CHECK(link::cleanSongName(std::string_view("A\0B", 3)) == "A");
+    CHECK(link::cleanSongName("\001Tab\tBad\377\177") == "TabBad");
+    CHECK(link::cleanSongName("\xC0\xAF").empty());         // an overlong '/'
+    CHECK(link::cleanSongName("\xED\xA0\x80").empty());     // a UTF-16 surrogate
+    CHECK(link::cleanSongName("\xF4\x90\x80\x80").empty()); // past U+10FFFF
+    CHECK(link::cleanSongName("ok\xE2\x82") == "ok");       // cut short
+
+    // Through the hub: a satellite keeps its song when the leader's is refused, and takes the next good one.
+    auto& hub = LinkHub::instance();
+    hub.resetForTests();
+    auto sat = std::make_unique<LinkProcessor>();
+    const auto mine = serialiseSong(sat->document().song());
+    const auto leader = LinkHub::makeInstanceId();
+    REQUIRE(hub.claimLeader(0, leader));
+    hub.publishSong(0, leader, clampedBars, "\001Evil\377Song\177");
+    CHECK(hub.groupStatus(0).songName == "EvilSong");
+    sat->serviceMessageThread();
+    CHECK(serialiseSong(sat->document().song()) == mine);
+    const auto& all = host.processor->presets.all();
+    const auto other =
+        std::find_if(all.begin(), all.end(), [&](const Song& s) { return s.name != sat->document().song().name; });
+    REQUIRE(other != all.end());
+    hub.publishSong(0, leader, serialiseSong(*other), other->name);
+    sat->serviceMessageThread();
+    CHECK(sat->document().song().name == other->name);
+    hub.releaseLeader(0, leader);
+}
+
+#if !defined(_WIN32)
+TEST_CASE("The link segment is per user and used only when no one else can open it", "[plugin][link]") {
+    CHECK(link::segmentName(501) == "/hba_lg_link_v2_501");
+    CHECK(link::segmentName(std::numeric_limits<std::uint32_t>::max()).size() <= 31u); // Darwin's limit
+    CHECK(link::segmentTrusted(501, 0600, 501));
+    CHECK(link::segmentTrusted(501, S_IFREG | 0600, 501));
+    CHECK(link::segmentTrusted(501, 0700, 501));
+    CHECK_FALSE(link::segmentTrusted(502, 0600, 501)); // another user's
+    CHECK_FALSE(link::segmentTrusted(0, 0600, 501));   // root's
+    CHECK_FALSE(link::segmentTrusted(501, 0640, 501)); // the group can read it
+    CHECK_FALSE(link::segmentTrusted(501, 0602, 501)); // anyone can write it
+    CHECK_FALSE(link::segmentTrusted(501, 0666, 501)); // as the old shared segment was
+
+    const std::string name = "/hba_lgt_" + std::to_string(getpid());
+    constexpr std::size_t kSize = std::size_t{1} << 16;
+    shm_unlink(name.c_str());
+
+    // A new segment is made owner-only, by this user, at the size asked for, and opens again as it is.
+    const int fd = link::openSegment(name.c_str(), kSize);
+    REQUIRE(fd >= 0);
+    struct stat st{};
+    REQUIRE(fstat(fd, &st) == 0);
+    CHECK((st.st_mode & 0777) == 0600);
+    CHECK(st.st_uid == geteuid());
+    CHECK(static_cast<std::size_t>(st.st_size) >= kSize);
+    close(fd);
+    const int again = link::openSegment(name.c_str(), kSize);
+    CHECK(again >= 0);
+    if (again >= 0)
+        close(again);
+    shm_unlink(name.c_str());
+
+    // One that others can open is refused, even this user's own.
+    const mode_t mask = umask(0);
+    const int open = shm_open(name.c_str(), O_CREAT | O_RDWR, 0666);
+    umask(mask);
+    REQUIRE(open >= 0);
+    close(open);
+    CHECK(link::openSegment(name.c_str(), kSize) == -1);
+    shm_unlink(name.c_str());
+}
+#endif

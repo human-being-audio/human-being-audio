@@ -72,6 +72,8 @@ struct Command {
 
 inline constexpr std::int16_t kPreviewBridgeBase = 100;
 
+inline constexpr int kMaxHoldPass = 8; // a held bridge stops escalating here
+
 // The part of the performance a follower copies from its leader.
 struct Performance {
     ItemRef item;

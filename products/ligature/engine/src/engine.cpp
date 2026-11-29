@@ -101,6 +101,16 @@ struct Engine::Impl {
                             : r.index >= 0 && r.index < song->sectionCount;
     }
 
+    // A leader's performance names items of the leader's song: a follower takes it only when its own song has them.
+    bool fits(const Performance& p) const noexcept LG_NONBLOCKING {
+        if (!validItem(p.item))
+            return false;
+        const bool target = p.target == -1 || validItem(ItemRef::section(p.target));
+        const bool planBridge = p.planBridge == -1 || validItem(ItemRef::bridge(p.planBridge));
+        const bool planTarget = !p.planActive || validItem(ItemRef::section(p.planTarget));
+        return target && planBridge && planTarget;
+    }
+
     int itemBars(ItemRef r, int fit) const noexcept LG_NONBLOCKING {
         if (r.isBridge())
             return fit > 0 ? std::min(fit, song->barsOf(r)) : song->barsOf(r); // the bridge may have been shortened
@@ -650,7 +660,7 @@ struct Engine::Impl {
                 endAll(t);
                 if (perf.hold && t <= perf.anchor + 4.0 + kEps) {
                     perf.anchor = t; // keep building on the first bar with escalating pass energy
-                    perf.holdPass = std::min(perf.holdPass + 1, 8);
+                    perf.holdPass = std::min(perf.holdPass + 1, kMaxHoldPass);
                     touch();
                 } else {
                     const int target =
@@ -824,6 +834,10 @@ void Engine::follow(const Performance& p) noexcept LG_NONBLOCKING {
         m.previewBeat = p.previewBeat;
     }
     if (p.generation == m.lastFollowed)
+        return;
+    // A position in a song this follower does not have yet (its leader just added a section, say) is not marked as
+    // followed: it is taken on the first block that has that song.
+    if (!m.fits(p))
         return;
     m.lastFollowed = p.generation;
     const auto keepGeneration = m.perf.generation;
