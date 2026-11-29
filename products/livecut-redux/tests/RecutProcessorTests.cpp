@@ -53,8 +53,7 @@ TEST_CASE ("Studio capture completes before delayed bar entry across original co
     processor.setPlayHead (&head);
     juce::MidiBuffer midi;
     std::vector<float> heard;
-    for (const auto [first, frames] : { std::pair { 0, 16000 }, std::pair { 16000, 11000 } })
-    {
+    for (const auto& [first, frames] : {std::pair{0, 16000}, std::pair{16000, 11000}}) {
         head.at (first / 4000.0);
         if (first != 0)
             setRecut (processor, "hold", 1.0f);

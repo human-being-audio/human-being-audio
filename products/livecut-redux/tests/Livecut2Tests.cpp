@@ -518,7 +518,7 @@ TEST_CASE("The phrase grid follows the host's meter", "[v2][ui]") {
     TestPlayHead head;
     proc.setPlayHead(&head);
     livecut::PluginModel model(proc);
-    for (const auto [numerator, denominator, quarters] :
+    for (const auto& [numerator, denominator, quarters] :
          {std::tuple{7, 8, 3.5}, std::tuple{6, 8, 3.0}, std::tuple{3, 4, 3.0}, std::tuple{4, 4, 4.0}}) {
         head.setMeter(numerator, denominator);
         double ppq = 0.0;

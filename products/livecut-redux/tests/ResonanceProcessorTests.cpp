@@ -90,8 +90,7 @@ TEST_CASE ("Spectral Capture stores heard output at exclusive end and retains wa
     processor.setPlayHead (&head);
     juce::MidiBuffer midi;
     std::vector<float> heard;
-    for (const auto [first, count] : {std::pair{0, 16000}, std::pair{16000, 3000}})
-    {
+    for (const auto& [first, count] : {std::pair{0, 16000}, std::pair{16000, 3000}}) {
         head.at (first / 4000.0);
         juce::AudioBuffer<float> buffer (2, count);
         for (int i = 0; i < count; ++i)

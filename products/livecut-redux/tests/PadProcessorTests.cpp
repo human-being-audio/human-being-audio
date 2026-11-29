@@ -1509,10 +1509,9 @@ TEST_CASE ("Switching Rush to Cut or Tape mid-roll, and Cut, Tape or Glitch to R
         int from, to;
         float bar;
     };
-    for (const auto [from, to, bar] : { Case { rushProgram, cutProgram, .05f }, Case { rushProgram, tapeProgram, .5f },
-                                        Case { cutProgram, rushProgram, .05f }, Case { tapeProgram, rushProgram, .5f },
-                                        Case { 2 /* Glitch */, rushProgram, 1.25f } })
-    {
+    for (const auto& [from, to, bar] :
+         {Case{rushProgram, cutProgram, .05f}, Case{rushProgram, tapeProgram, .5f}, Case{cutProgram, rushProgram, .05f},
+          Case{tapeProgram, rushProgram, .5f}, Case{2 /* Glitch */, rushProgram, 1.25f}}) {
         const auto steps = switchSteps (from, to, midRoll, 1.f, 1.f);
         CAPTURE (from, to, steps.switched, steps.from, steps.to);
         CHECK (steps.switched <= bar * std::max (steps.from, steps.to));
@@ -1526,7 +1525,8 @@ TEST_CASE ("Switching Rush to Cut or Tape mid-roll, and Cut, Tape or Glitch to R
 TEST_CASE ("Switching out of Rush where a roll starts or lands fades, with no silent sample", "[pad][processor][rush]")
 {
     constexpr int rollStart = 3 * barFrames + 3 * beatFrames, barLine = 4 * barFrames;
-    for (const auto [switched, lands] : { std::pair { 3 * barFrames + 60000, rollStart }, std::pair { 3 * barFrames + 80000, barLine } })
+    for (const auto& [switched, lands] :
+         {std::pair{3 * barFrames + 60000, rollStart}, std::pair{3 * barFrames + 80000, barLine}})
         for (const auto to : { cutProgram, tapeProgram })
         {
             CAPTURE (switched, to);
@@ -1908,12 +1908,12 @@ TEST_CASE ("Switching Loops to Cut, Tape or Rush mid-cut or on a pass boundary, 
         int from, to, switched;
         float bar;
     };
-    for (const auto [from, to, switched, bar] : {
-             Case { loopsProgram, cutProgram, midCut, 1.5f }, Case { loopsProgram, cutProgram, onPass, 1.5f }, Case { loopsProgram, cutProgram, onLastPass, 1.5f },
-             Case { loopsProgram, tapeProgram, midCut, 1.5f }, Case { loopsProgram, tapeProgram, onPass, 1.5f },
-             Case { loopsProgram, rushProgram, midCut, 1.5f }, Case { loopsProgram, rushProgram, onPass, 1.5f },
-             Case { cutProgram, loopsProgram, midCut, 1.5f }, Case { cutProgram, loopsProgram, onPass, 1.5f } })
-    {
+    for (const auto& [from, to, switched, bar] :
+         {Case{loopsProgram, cutProgram, midCut, 1.5f}, Case{loopsProgram, cutProgram, onPass, 1.5f},
+          Case{loopsProgram, cutProgram, onLastPass, 1.5f}, Case{loopsProgram, tapeProgram, midCut, 1.5f},
+          Case{loopsProgram, tapeProgram, onPass, 1.5f}, Case{loopsProgram, rushProgram, midCut, 1.5f},
+          Case{loopsProgram, rushProgram, onPass, 1.5f}, Case{cutProgram, loopsProgram, midCut, 1.5f},
+          Case{cutProgram, loopsProgram, onPass, 1.5f}}) {
         const auto steps = switchSteps (from, to, switched, .5f, 1.f);
         CAPTURE (from, to, switched, steps.switched, steps.from, steps.to, steps.switched / std::max (steps.from, steps.to));
         CHECK (steps.switched <= bar * std::max (steps.from, steps.to));
