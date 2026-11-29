@@ -249,20 +249,30 @@ TEST_CASE("Datum restores a session whose click child is malformed, minus the cl
     auto* tune = source.state.getParameter("tuneHz");
     REQUIRE(tune != nullptr);
     tune->setValueNotifyingHost(tune->convertTo0to1(61.5f));
-    auto session = source.state.copyState();
-    juce::ValueTree click("ClickSample");
-    click.setProperty("version", 99, nullptr);
-    session.appendChild(click, nullptr);
-    juce::MemoryBlock saved;
-    const auto xml = session.createXml();
-    REQUIRE(xml != nullptr);
-    juce::AudioProcessor::copyXmlToBinary(*xml, saved);
+    // An unknown version, and a well-formed click claiming a sample rate no file can have.
+    juce::MemoryBlock pcm;
+    juce::MemoryOutputStream(pcm, false).writeFloat(0.5f);
+    for (const double rate : {48000.0, 1.0e12}) {
+        CAPTURE(rate);
+        auto session = source.state.copyState();
+        juce::ValueTree click("ClickSample");
+        click.setProperty("version", rate == 48000.0 ? 99 : 1, nullptr);
+        click.setProperty("pcm", pcm, nullptr);
+        click.setProperty("rate", rate, nullptr);
+        click.setProperty("offset", 0, nullptr);
+        click.setProperty("polarity", 1.0f, nullptr);
+        session.appendChild(click, nullptr);
+        juce::MemoryBlock saved;
+        const auto xml = session.createXml();
+        REQUIRE(xml != nullptr);
+        juce::AudioProcessor::copyXmlToBinary(*xml, saved);
 
-    dt::PluginProcessor restored;
-    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(restored.currentParams()[dt::ParamId::tuneHz] == Approx(61.5f).margin(0.05f));
-    CHECK_FALSE(restored.clickStore.hasSample());
-    CHECK_FALSE(restored.state.state.getChildWithName("ClickSample").isValid());
+        dt::PluginProcessor restored;
+        restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored.currentParams()[dt::ParamId::tuneHz] == Approx(61.5f).margin(0.05f));
+        CHECK_FALSE(restored.clickStore.hasSample());
+        CHECK_FALSE(restored.state.state.getChildWithName("ClickSample").isValid());
+    }
 }
 
 TEST_CASE("Datum wheel nudges coalesce into one undo step and a session load clears history", "[plugin][history]") {

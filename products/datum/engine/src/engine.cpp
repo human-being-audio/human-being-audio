@@ -59,8 +59,7 @@ struct ClickView {
         if (sample == nullptr || !sample->valid())
             return {};
         return {sample->mono.data(), std::min(ClickSample::kMaxSamples, static_cast<int>(sample->mono.size())),
-                sample->sampleRate > 8000.0 ? sample->sampleRate : 48000.0, sample->offsetSamples,
-                sample->polarity >= 0.0f ? 1.0f : -1.0f};
+                sample->effectiveRate(), sample->offsetSamples, sample->polarity >= 0.0f ? 1.0f : -1.0f};
     }
 };
 
@@ -1336,19 +1335,18 @@ int Engine::oversamplingFactor() const noexcept DT_NONBLOCKING { return impl_->o
 const TelemetrySnapshot& Engine::telemetry() const noexcept DT_NONBLOCKING { return impl_->tel; }
 
 int ClickSample::maxDelaySamples() const noexcept {
-    const double rate = sampleRate > 8000.0 ? sampleRate : 48000.0;
-    return static_cast<int>(std::floor(rate * kMaxDelaySeconds));
+    return static_cast<int>(std::floor(effectiveRate() * kMaxDelaySeconds));
 }
 
 std::size_t ClickSample::playableSamples() const noexcept {
-    const double rate = sampleRate > 8000.0 ? sampleRate : 48000.0;
-    return static_cast<std::size_t>(std::min<double>(ClickSample::kMaxSamples, std::floor(rate * kPlayableSeconds)));
+    return static_cast<std::size_t>(
+        std::min<double>(ClickSample::kMaxSamples, std::floor(effectiveRate() * kPlayableSeconds)));
 }
 
 void ClickSample::trimToPlayable() {
     if (mono.empty())
         return;
-    const double rate = sampleRate > 8000.0 ? sampleRate : 48000.0;
+    const double rate = effectiveRate();
     if (mono.size() > playableSamples())
         mono.resize(playableSamples());
     const std::size_t fade = std::min(mono.size(), static_cast<std::size_t>(std::ceil(rate * kFadeOutSeconds)));
@@ -1569,7 +1567,7 @@ void Engine::autoAlignClick(const Params& params, const hba::dsp::EnvelopeCurve&
                             ClickSample& sample) {
     if (!sample.valid())
         return;
-    const double rate = sample.sampleRate > 8000.0 ? sample.sampleRate : 48000.0;
+    const double rate = sample.effectiveRate();
 
     // The sample's main peak: largest |x| within its first 20 ms
     const int searchN = std::min<int>(static_cast<int>(sample.mono.size()), static_cast<int>(rate * 0.020));

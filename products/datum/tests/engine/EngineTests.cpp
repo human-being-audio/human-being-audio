@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -631,6 +632,22 @@ TEST_CASE("Imported clicks are cut to what a voice can play and end on a fade", 
     for (std::size_t i = expected - 200; i < expected; ++i)
         CHECK(click.mono[i] <= click.mono[i - 1]);
     CHECK(click.offsetSamples == -click.maxDelaySamples());
+}
+
+TEST_CASE("A click's derived sizes stay bounded whatever rate a file or session claims", "[engine]") {
+    for (const double rate : {1.0e12, -1.0, 0.0, 1.0, std::nan(""), std::numeric_limits<double>::infinity()}) {
+        dt::ClickSample click;
+        click.sampleRate = rate;
+        click.mono.assign(dt::ClickSample::kMaxSamples, 0.5f);
+        CHECK_FALSE(dt::ClickSample::supportedRate(rate));
+        CHECK(click.effectiveRate() == 48000.0);
+        CHECK(click.maxDelaySamples() == static_cast<int>(std::floor(48000.0 * dt::ClickSample::kMaxDelaySeconds)));
+        CHECK(click.playableSamples() <= static_cast<std::size_t>(dt::ClickSample::kMaxSamples));
+        click.trimToPlayable();
+        CHECK(click.mono.size() == click.playableSamples());
+    }
+    CHECK(dt::ClickSample::supportedRate(44100.0));
+    CHECK(dt::ClickSample::supportedRate(dt::ClickSample::kMaxSampleRate));
 }
 
 TEST_CASE("Schroeder headroom never peaks above zero phase on the harmonic core", "[engine]") {

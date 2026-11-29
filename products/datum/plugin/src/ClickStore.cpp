@@ -21,8 +21,10 @@ bool ClickStore::loadAudioFile(const juce::File& file, const Params& params, con
     if (reader == nullptr || reader->lengthInSamples <= 0 || reader->numChannels == 0)
         return false;
 
+    if (!ClickSample::supportedRate(reader->sampleRate))
+        return false;
     // Only the first ClickSample::kPlayableSeconds can ever play, so read no more than that.
-    const double rate = reader->sampleRate > 8000.0 ? reader->sampleRate : 48000.0;
+    const double rate = reader->sampleRate;
     const auto playable = static_cast<juce::int64>(std::ceil(rate * ClickSample::kPlayableSeconds));
     const int maxRead = static_cast<int>(
         std::min<juce::int64>({reader->lengthInSamples, playable, static_cast<juce::int64>(ClickSample::kMaxSamples)}));
@@ -130,8 +132,7 @@ bool ClickStore::decodeState(juce::ValueTree& session, ClickSample& sample) {
     decoded.polarity = click["polarity"];
     decoded.name = click["name"].toString().toStdString();
     const auto frames = pcm->getSize() / sizeof(float);
-    if (!std::isfinite(decoded.sampleRate) || decoded.sampleRate <= 0 ||
-        decoded.offsetSamples < -decoded.maxDelaySamples() ||
+    if (!ClickSample::supportedRate(decoded.sampleRate) || decoded.offsetSamples < -decoded.maxDelaySamples() ||
         (decoded.offsetSamples >= 0 && static_cast<std::size_t>(decoded.offsetSamples) >= frames) ||
         std::abs(decoded.polarity) != 1.0f)
         return false;

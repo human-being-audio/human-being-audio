@@ -12,6 +12,7 @@
 #include <hba/dsp/envelope_curve.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -36,6 +37,13 @@ struct ClickSample {
     static constexpr double kMaxDelaySeconds = 0.008;
     static constexpr double kPlayableSeconds = kWindowSeconds - kMaxDelaySeconds;
     static constexpr double kFadeOutSeconds = 0.004;
+    // Rates a click may carry. Files and sessions are untrusted, and every size derived from the rate
+    // (playable length, auto-align window) must stay small.
+    static constexpr double kMinSampleRate = 8000.0;
+    static constexpr double kMaxSampleRate = 768000.0;
+    static bool supportedRate(double rate) noexcept {
+        return std::isfinite(rate) && rate >= kMinSampleRate && rate <= kMaxSampleRate;
+    }
 
     std::vector<float> mono;
     double sampleRate = 48000.0;
@@ -53,6 +61,8 @@ struct ClickSample {
     void trimToPlayable();
     std::size_t playableSamples() const noexcept;
     int maxDelaySamples() const noexcept;
+    // sampleRate if supported, else 48 kHz.
+    double effectiveRate() const noexcept { return supportedRate(sampleRate) ? sampleRate : 48000.0; }
 };
 
 struct PreviewSnapshot {
