@@ -1,110 +1,104 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Links Ligature instances in one host process: the leader publishes its song and its performance; followers play
-// one part each from them, so each part can sit on its own track without channel routing (which Ableton Live lacks).
+// Cross-process, lock-free shared-memory LinkHub connecting Ligature (Lead) and Ligature Link satellites
+// across separate VST3/AU binaries and sandboxed DAW host processes, with 4 independent Link Groups (A–D),
+// smart auto-role assignment, wait-free audio-thread seqlock performance sync, and bidirectional remote edits.
 #pragma once
 
 #include "lg/engine.h"
 
-#include <juce_core/juce_core.h>
-
 #include <atomic>
 #include <cstdint>
-#include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace lg {
 
+inline constexpr int kLinkGroupCount = 4; // Group A, B, C, D
+
+enum class RemoteAction : std::uint8_t {
+    none = 0,
+    stepStyle,
+    mutate,
+    toggleLock,
+    toggleMute,
+    toggleSolo,
+    stepRegister,
+    launchSection,
+    fireBridge,
+    globalMutate,
+};
+
+struct RemoteCommand {
+    RemoteAction action = RemoteAction::none;
+    std::uint8_t role = 0; // Role index 0..3
+    std::int16_t arg = 0;  // delta (+1/-1), section/bridge index, or Mutation enum
+    float farg = 0.0f;
+};
+
+struct LinkGroupStatus {
+    bool hasLeader = false;
+    std::uint64_t leaderId = 0;
+    std::uint64_t songGeneration = 0;
+    std::string songName;
+    int activeSatellites = 0;
+};
+
 class LinkHub {
   public:
-    static LinkHub& instance() {
-        static LinkHub hub;
-        return hub;
-    }
+    static LinkHub& instance();
 
-    // Message thread. The first lead instance to publish becomes the leader until it leaves or stops leading.
-    bool claimLeader(const void* who) {
-        const std::scoped_lock lock(songLock_);
-        if (leader_ == nullptr) {
-            leader_ = who;
-            // A new leader counts its performance generations from its own start: the epoch keeps them apart from
-            // the old leader's, so a follower never mistakes the new leader's first frames for ones it has seen.
-            epoch_.fetch_add(1, std::memory_order_acq_rel);
-        }
-        leaderAudio_.store(leader_, std::memory_order_release);
-        return leader_ == who;
-    }
+    // Unique non-zero instance ID safe across separate processes.
+    static std::uint64_t makeInstanceId();
 
-    void releaseLeader(const void* who) {
-        const std::scoped_lock lock(songLock_);
-        if (leader_ == who) {
-            leader_ = nullptr;
-            leaderAudio_.store(nullptr, std::memory_order_release);
-            hasPerformance_.store(false, std::memory_order_release);
-        }
-    }
+    // Message thread — Leader management per group (0..3).
+    bool claimLeader(int group, std::uint64_t instanceId);
+    void releaseLeader(int group, std::uint64_t instanceId);
+    void releaseLeaderAllGroups(std::uint64_t instanceId);
+    bool isLeader(int group, std::uint64_t instanceId) const;
+    bool hasLeader(int group) const;
+    void leaderHeartbeat(int group, std::uint64_t instanceId);
+    LinkGroupStatus groupStatus(int group) const;
 
-    bool isLeader(const void* who) const {
-        const std::scoped_lock lock(songLock_);
-        return leader_ == who;
-    }
+    // Message thread — Song snapshot broadcast (Leader -> Satellites).
+    void publishSong(int group, std::uint64_t instanceId, const std::string& json, const std::string& songName,
+                     std::uint64_t revision = 0);
+    std::optional<std::string> songIfNewer(int group, std::uint64_t& seenGeneration) const;
 
-    bool hasLeader() const {
-        const std::scoped_lock lock(songLock_);
-        return leader_ != nullptr;
-    }
+    // Message thread — Smart Auto-Assign role leases for Satellites (Chords -> Bass -> Melody -> Arp).
+    int claimNextFreeRole(int group, std::uint64_t instanceId);
+    void satelliteHeartbeat(int group, int role, std::uint64_t instanceId);
+    void releaseSatellite(int group, std::uint64_t instanceId);
+    void releaseSatelliteAllGroups(std::uint64_t instanceId);
 
-    void publishSong(const void* who, const std::string& json, std::uint64_t /*revision*/ = 0) {
-        const std::scoped_lock lock(songLock_);
-        if (leader_ != who)
-            return;
-        songJson_ = json;
-        ++songGeneration_;
-    }
+    // Message thread — Bidirectional remote control (Satellites -> Leader).
+    bool pushRemote(int group, const RemoteCommand& cmd);
+    std::vector<RemoteCommand> drainRemote(int group, std::uint64_t leaderId);
 
-    // The leader's song when it changed since `seenGeneration`.
-    std::optional<std::string> songIfNewer(std::uint64_t& seenGeneration) const {
-        const std::scoped_lock lock(songLock_);
-        if (leader_ == nullptr || songGeneration_ == seenGeneration || songJson_.empty())
-            return std::nullopt;
-        seenGeneration = songGeneration_;
-        return songJson_;
-    }
+    // Audio threads — Strictly lock-free, wait-free, zero-allocation seqlock sync.
+    void publishPerformance(int group, std::uint64_t instanceId, const Performance& p) noexcept;
+    bool pullPerformance(int group, Performance& out) const noexcept;
 
-    // Audio threads: non-blocking. A frame is dropped when the other side holds the lock; the next block catches up.
-    void publishPerformance(const void* who, const Performance& p) noexcept {
-        if (who != leaderAudio_.load(std::memory_order_acquire))
-            return;
-        const juce::SpinLock::ScopedTryLockType scoped(perfLock_);
-        if (scoped.isLocked()) {
-            performance_ = p;
-            constexpr std::uint64_t kLow = (std::uint64_t{1} << 40) - 1;
-            performance_.generation = (epoch_.load(std::memory_order_acquire) << 40) | (p.generation & kLow);
-            hasPerformance_.store(true, std::memory_order_release);
-        }
-    }
-
-    bool pullPerformance(Performance& out) const noexcept {
-        if (!hasPerformance_.load(std::memory_order_acquire))
-            return false;
-        const juce::SpinLock::ScopedTryLockType scoped(perfLock_);
-        if (!scoped.isLocked())
-            return false;
-        out = performance_;
-        return true;
-    }
+    // Test helper: clears all groups cleanly without unmapping.
+    void resetForTests();
 
   private:
-    mutable std::mutex songLock_;
-    const void* leader_ = nullptr;
-    std::string songJson_;
-    std::uint64_t songGeneration_ = 0;
+    struct SharedMemory;
+    LinkHub();
+    ~LinkHub();
+    LinkHub(const LinkHub&) = delete;
+    LinkHub& operator=(const LinkHub&) = delete;
 
-    std::atomic<const void*> leaderAudio_{nullptr};
-    std::atomic<std::uint64_t> epoch_{0};
-    mutable juce::SpinLock perfLock_;
-    Performance performance_{};
-    std::atomic<bool> hasPerformance_{false};
+    static int clampGroup(int group) noexcept;
+    static std::int64_t nowMs() noexcept;
+
+    SharedMemory* mem_ = nullptr;
+    bool ownedFallback_ = false;
+#if defined(_WIN32)
+    void* winHandle_ = nullptr;
+#else
+    int shmFd_ = -1;
+#endif
 };
 
 } // namespace lg

@@ -25,8 +25,15 @@ class FakeModel final : public Model {
 
     const EngineTelemetry& telemetry() override { return telemetry_; }
     std::optional<Chord> playedChord() const override { return played; }
+    bool audition() const override { return audition_; }
+    void setAudition(bool on) override { audition_ = on; }
     bool studioVoices() const override { return studio_; }
     void setStudioVoices(bool on) override { studio_ = on; }
+    int outputRole() const override { return outputRole_; }
+    void setOutputRole(int role) override { outputRole_ = std::clamp(role, -1, kRoleCount - 1); }
+    int linkGroup() const override { return linkGroup_; }
+    void setLinkGroup(int g) override { linkGroup_ = std::clamp(g, 0, 3); }
+    int linkedSatelliteCount() const override { return 2; }
     std::optional<Chord> played; // what the snapshot pretends is held on the MIDI input
 
     void dragMidi(DragScope, ItemRef, std::optional<Role>) override {}
@@ -53,14 +60,17 @@ class FakeModel final : public Model {
     int edits() const { return edits_; }
 
   private:
+    bool audition_ = true;
     bool studio_ = true;
+    int outputRole_ = -1;
+    int linkGroup_ = 0;
     void play(ItemRef item, int bars, float step, double beat);
     void light(ItemRef item, float step); // sounding masks from the notes that play at `step`
 
     Document doc_;
     EngineTelemetry telemetry_;
     int land_ = 4;
-    bool beat_ = true;
+    bool beat_ = false;
     int preset_ = 0;
     int edits_ = 0;
 };

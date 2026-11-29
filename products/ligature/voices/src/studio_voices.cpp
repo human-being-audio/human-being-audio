@@ -37,13 +37,13 @@ constexpr int kMaxHeld = 16;
 constexpr int kRoot = 36;
 constexpr float kQuiet = 1e-7f; // a source this quiet for half a second sleeps until its next note
 
-// Each voice's level, matched by RMS to the sketch synth playing the same notes (VoicesTests "level" keeps them within
-// 3 dB). The clap sits 3 dB above its RMS match: its room tail spreads the hit, so at equal RMS it lands 6 dB softer.
-constexpr std::array<float, kRoleCount> kRoleTrim{0.316f, 0.238f, 0.160f, 0.0709f}; // chords, bass, melody, arp
-constexpr std::array<float, 3> kDrumTrim{0.584f, 0.193f, 0.0489f};                  // kick, hat, clap
+// Each voice's level, matched by RMS to the built-in keys synth playing the same notes (VoicesTests "level" keeps them
+// within 3 dB).
+constexpr std::array<float, kRoleCount> kRoleTrim{0.74f, 0.24f, 0.325f, 0.085f}; // chords, bass, melody, arp
+constexpr std::array<float, 3> kDrumTrim{0.11f, 0.11f, 0.075f}; // kick (felt tap), hat (tick), clap (rim)
 
-// A studio instrument's output on its way to the mix: scratch buffers, a delay that lines its latency up with the
-// slowest instrument's, and an idle switch so a silent part costs nothing.
+// A studio instrument's output on its way to the mix: scratch buffers, optional HPF/LPF bus separation, a delay that
+// lines its latency up with the slowest instrument's, and an idle switch so a silent part costs nothing.
 struct Source {
     std::vector<float> left, right, lineL, lineR;
     int delay = 0;
@@ -52,8 +52,13 @@ struct Source {
     int sleepAfter = 24000;
     bool awake = false;
     float trim = 1.0f;
+    bool useHp = false;
+    bool useLp = false;
+    hba::dsp::SvfCoefs hpCoefs_{}, lpCoefs_{};
+    hba::dsp::SvfState hpL_, hpR_, lpL_, lpR_;
 
-    void prepare(int maxBlock, int delaySamples, int sleepSamples, float gain) {
+    void prepare(int maxBlock, int delaySamples, int sleepSamples, float gain, double sr = 48000.0, double hpHz = 0.0,
+                 double lpHz = 0.0) {
         left.assign(static_cast<std::size_t>(maxBlock), 0.0f);
         right.assign(left.size(), 0.0f);
         delay = std::max(0, delaySamples);
@@ -61,12 +66,22 @@ struct Source {
         lineR.assign(lineL.size(), 0.0f);
         sleepAfter = sleepSamples;
         trim = gain;
+        useHp = hpHz > 0.0;
+        useLp = lpHz > 0.0;
+        if (useHp)
+            hpCoefs_ = hba::dsp::SvfCoefs::make(std::min(hpHz, 0.42 * sr), 0.707, sr);
+        if (useLp)
+            lpCoefs_ = hba::dsp::SvfCoefs::make(std::min(lpHz, 0.42 * sr), 0.707, sr);
         reset();
     }
 
     void reset() noexcept LG_NONBLOCKING {
         std::fill(lineL.begin(), lineL.end(), 0.0f);
         std::fill(lineR.begin(), lineR.end(), 0.0f);
+        hpL_.reset();
+        hpR_.reset();
+        lpL_.reset();
+        lpR_.reset();
         linePos = 0;
         quiet = 0;
         awake = false;
@@ -77,13 +92,22 @@ struct Source {
         quiet = 0;
     }
 
-    // After the instrument wrote `n` samples into left/right: delay them, add them to the mix, and go to sleep once
-    // the instrument has been silent long enough (never while it holds a note).
+    // After the instrument wrote `n` samples into left/right: filter, delay, add to the mix, and go to sleep once the
+    // instrument has been silent long enough (never while it holds a note).
     void finish(float* mixL, float* mixR, int n, bool holding) noexcept LG_NONBLOCKING {
         float peak = 0.0f;
         for (int i = 0; i < n; ++i) {
             const auto k = static_cast<std::size_t>(i);
-            float l = left[k], r = right[k];
+            double dl = left[k], dr = right[k];
+            if (useHp) {
+                dl = hpL_.highpass(hpCoefs_, dl);
+                dr = hpR_.highpass(hpCoefs_, dr);
+            }
+            if (useLp) {
+                dl = lpL_.lowpass(lpCoefs_, dl);
+                dr = lpR_.lowpass(lpCoefs_, dr);
+            }
+            float l = static_cast<float>(dl), r = static_cast<float>(dr);
             peak = std::max(peak, std::max(std::abs(l), std::abs(r)));
             if (delay > 0) {
                 const auto p = static_cast<std::size_t>(linePos);
@@ -227,7 +251,7 @@ struct GlidePart {
         if (chordal)
             voiceChord(target);
         else {
-            constexpr std::array<double, kVoices> kUnison{0.0, -0.07, 0.07, -0.035, 0.035};
+            constexpr std::array<double, kVoices> kUnison{0.0, -0.02, 0.02, -0.01, 0.01};
             const double p = held.newestPitch();
             for (int v = 0; v < kVoices; ++v)
                 pitch[static_cast<std::size_t>(v)] = p + kUnison[static_cast<std::size_t>(v)];
@@ -301,61 +325,62 @@ struct GlidePart {
     }
 };
 
-// A closed hat of its own: the 808's six square oscillators and white noise through a bright band-pass.
-class NoiseHat {
+// A subtle, dry studio woodblock tick for the quarter-note metronome click.
+class WoodTick {
   public:
     void prepare(double sampleRate) {
         sr_ = sampleRate;
-        band_ = hba::dsp::SvfCoefs::make(std::min(9500.0, 0.42 * sr_), 1.2, sr_);
-        air_ = hba::dsp::SvfCoefs::make(std::min(7000.0, 0.40 * sr_), 0.7, sr_);
-        constexpr std::array<double, 6> kMetal{205.3, 304.4, 369.6, 522.7, 540.0, 800.0};
-        for (std::size_t k = 0; k < kMetal.size(); ++k)
-            inc_[k] = kMetal[k] / sr_;
+        wood_ = hba::dsp::SvfCoefs::make(std::min(1450.0, 0.40 * sr_), 1.8, sr_);
         reset();
     }
     void reset() noexcept LG_NONBLOCKING {
         env_ = 0.0;
-        bandL_.reset();
-        bandR_.reset();
-        airL_.reset();
-        airR_.reset();
-        phase_.fill(0.0);
+        knockEnv_ = 0.0;
+        phase_ = 0.0;
+        woodL_.reset();
+        woodR_.reset();
     }
     void hit(float velocity) noexcept LG_NONBLOCKING {
         const double v = std::clamp(static_cast<double>(velocity), 0.0, 1.0);
         env_ = std::max(env_, v);
-        decay_ = std::exp(-1.0 / ((0.010 + 0.022 * v) * sr_)); // accents ring a little longer than ghosts
+        knockEnv_ = std::max(knockEnv_, v);
+        phase_ = 0.0;
+        decay_ = std::exp(-1.0 / (0.0095 * sr_));
+        knockDecay_ = std::exp(-1.0 / (0.003 * sr_));
     }
     bool active() const noexcept LG_NONBLOCKING { return env_ > 1e-6; }
     void render(float* left, float* right, int n) noexcept LG_NONBLOCKING {
+        const double inc = 1180.0 / sr_;
         for (int i = 0; i < n; ++i) {
             if (env_ < 1e-6) {
                 left[i] = right[i] = 0.0f;
                 continue;
             }
-            double metal = 0.0;
-            for (std::size_t k = 0; k < phase_.size(); ++k) {
-                metal += hba::dsp::polyBlepSquare(phase_[k], inc_[k]);
-                phase_[k] += inc_[k];
-                if (phase_[k] >= 1.0)
-                    phase_[k] -= 1.0;
-            }
-            const double shared = noise_.nextBipolar();
-            const double xl = 0.09 * metal + 0.55 * shared + 0.25 * noise_.nextBipolar();
-            const double xr = 0.09 * metal + 0.55 * shared + 0.25 * noise_.nextBipolar();
-            left[i] = static_cast<float>(airL_.highpass(air_, bandL_.bandpass(band_, xl)) * env_ * 0.9);
-            right[i] = static_cast<float>(airR_.highpass(air_, bandR_.bandpass(band_, xr)) * env_);
+            const double body = std::sin(hba::dsp::kTwoPi * phase_);
+            phase_ += inc;
+            if (phase_ >= 1.0)
+                phase_ -= 1.0;
+            const double noise = noise_.nextBipolar();
+            const double knockL = woodL_.bandpass(wood_, noise) * 0.35 * knockEnv_;
+            const double knockR = woodR_.bandpass(wood_, noise) * 0.35 * knockEnv_;
+            const double sL = (body * env_ + knockL) * 0.85;
+            const double sR = (body * env_ + knockR) * 0.85;
+            left[i] = static_cast<float>(sL);
+            right[i] = static_cast<float>(sR);
             env_ *= decay_;
+            knockEnv_ *= knockDecay_;
         }
     }
 
   private:
     double sr_ = 48000.0;
     double env_ = 0.0;
+    double knockEnv_ = 0.0;
     double decay_ = 0.999;
-    std::array<double, 6> phase_{}, inc_{};
-    hba::dsp::SvfCoefs band_{}, air_{};
-    hba::dsp::SvfState bandL_, bandR_, airL_, airR_;
+    double knockDecay_ = 0.99;
+    double phase_ = 0.0;
+    hba::dsp::SvfCoefs wood_{};
+    hba::dsp::SvfState woodL_, woodR_;
     hba::dsp::XorShift32 noise_{0x6a09e667u};
 };
 
@@ -367,6 +392,7 @@ void neutraliseGlide(tg::Params& p) noexcept {
     p.set(ParamId::morphAuto, 0.0f);
     p.set(ParamId::gravity, 0.0f); // scale wells would bend the parts' notes toward Torus Glide's own key
     p.set(ParamId::stagger, 0.0f);
+    p.set(ParamId::glideMs, 0.0f); // snap pitches cleanly without unintended portamento swoops
     p.set(ParamId::anchorSub, 0.0f);
     p.set(ParamId::keySwitch, 0.0f);
     p.set(ParamId::retrig, 0.0f);
@@ -376,12 +402,8 @@ void neutraliseGlide(tg::Params& p) noexcept {
     p.set(ParamId::padHold, 0.0f);
     p.set(ParamId::bypass, 0.0f);
     p.set(ParamId::subAnchor, 0.0f); // the bass part owns the sub
-    for (const auto [target, depth] :
-         {std::pair{ParamId::lane1Target, ParamId::lane1Depth}, std::pair{ParamId::lane2Target, ParamId::lane2Depth}}) {
-        const auto t = static_cast<tg::LaneTarget>(p.choice(target));
-        if (t == tg::LaneTarget::morph || t == tg::LaneTarget::gravity || t == tg::LaneTarget::rissetGate)
-            p.set(depth, 0.0f);
-    }
+    p.set(ParamId::lane1Depth, 0.0f);
+    p.set(ParamId::lane2Depth, 0.0f);
 }
 
 } // namespace
@@ -411,7 +433,7 @@ struct StudioVoices::Impl {
     sb::Params clapParams = sb::Params::defaults();
     Source clapOut;
 
-    NoiseHat hat;
+    WoodTick hat;
     Source hatOut;
 
     std::vector<float> mixL, mixR;
@@ -480,8 +502,27 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
         loaded = loaded && preset.has_value();
         part->params = preset ? preset->params : tg::Params::defaults();
         neutraliseGlide(part->params);
-        if (part->chordal) // Torus Glide's voices share one envelope: a shorter tail lets Stabs and Pulse articulate
-            part->params.set(tg::ParamId::releaseMs, std::min(part->params.real(tg::ParamId::releaseMs), 180.0f));
+        if (part->chordal) {
+            // Warm, focused organ/keys bed: dry enough that stabs and bridges never smear together.
+            part->params.set(tg::ParamId::space, 8.0f);
+            part->params.set(tg::ParamId::drive, 6.0f);
+            part->params.set(tg::ParamId::detune, 3.5f);
+            part->params.set(tg::ParamId::width, 52.0f);
+            part->params.set(tg::ParamId::filterHz, 2100.0f);
+            part->params.set(tg::ParamId::filterRes, 8.0f);
+            part->params.set(tg::ParamId::attackMs, 6.0f);
+            part->params.set(tg::ParamId::releaseMs, 95.0f);
+        } else {
+            // Crisp, centered glass-bell lead that floats clearly above the chord bed.
+            part->params.set(tg::ParamId::space, 10.0f);
+            part->params.set(tg::ParamId::drive, 6.0f);
+            part->params.set(tg::ParamId::detune, 2.0f);
+            part->params.set(tg::ParamId::width, 18.0f);
+            part->params.set(tg::ParamId::filterHz, 4600.0f);
+            part->params.set(tg::ParamId::filterRes, 8.0f);
+            part->params.set(tg::ParamId::attackMs, 4.0f);
+            part->params.set(tg::ParamId::releaseMs, 105.0f);
+        }
         part->engine.prepare(sr, block, kOversampling);
         if (preset)
             part->engine.setLaneCurves(preset->curves);
@@ -495,6 +536,17 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
     m.bassParams[ln::ParamId::genMix] = 0.0f; // no Strata print to play
     m.bassParams[ln::ParamId::padTouch] = 0.0f;
     m.bassParams[ln::ParamId::padHold] = 0.0f;
+    m.bassParams[ln::ParamId::width] = 0.04f; // mono-focused low end so bass never swims into the chords
+    m.bassParams[ln::ParamId::detune] = 3.0f;
+    m.bassParams[ln::ParamId::unison] = 0.14f;
+    m.bassParams[ln::ParamId::glide] = 16.0f;
+    m.bassParams[ln::ParamId::filt1Hz] = 360.0f;
+    m.bassParams[ln::ParamId::filt2Hz] = 720.0f;
+    m.bassParams[ln::ParamId::drive] = 0.18f;
+    m.bassParams[ln::ParamId::postDrive] = 0.06f;
+    m.bassParams[ln::ParamId::release] = 52.0f;
+    m.bassParams[ln::ParamId::lane1On] = 0.0f;
+    m.bassParams[ln::ParamId::lane2On] = 0.0f;
     m.bass.prepare(sr, block, kOversampling);
     if (bass)
         m.bass.setLaneCurves(bass->curves);
@@ -505,10 +557,20 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
     m.arpParams.set(sb::ParamId::keyTrack, static_cast<float>(sb::KeyTrackMode::chromatic));
     m.arpParams.set(sb::ParamId::chokeMode, static_cast<float>(sb::ChokeMode::poly4x));
     m.arpParams.set(sb::ParamId::humanize, 0.0f);
-    // A pluck, not a bell left to ring: 16ths reuse Strike Body's four voices every bar, so each must have died away
-    // before it is taken again.
-    m.arpParams.set(sb::ParamId::shellDecay, 120.0f);
-    m.arpParams.set(sb::ParamId::bodyDecay, 110.0f);
+    // Pure harmonic chromatic pluck (kalimba/marimba): no pitch-drop sweep, minimal inharmonic shell, dry and crisp.
+    m.arpParams.set(sb::ParamId::pitchDrop, 0.0f);
+    m.arpParams.set(sb::ParamId::bodyLevel, 88.0f);
+    m.arpParams.set(sb::ParamId::bodyFm, 16.0f);
+    m.arpParams.set(sb::ParamId::bodyFmRatio, 2.0f);
+    m.arpParams.set(sb::ParamId::bodyDecay, 125.0f);
+    m.arpParams.set(sb::ParamId::shellLevel, 14.0f);
+    m.arpParams.set(sb::ParamId::shellDecay, 50.0f);
+    m.arpParams.set(sb::ParamId::shellDamp, 68.0f);
+    m.arpParams.set(sb::ParamId::wireLevel, 0.0f);
+    m.arpParams.set(sb::ParamId::clickAmt, 14.0f);
+    m.arpParams.set(sb::ParamId::roomAmt, 6.0f);
+    m.arpParams.set(sb::ParamId::drive, 4.0f);
+    m.arpParams.set(sb::ParamId::disperserAmt, 0.0f);
     m.arp.prepare(sr, block, kOversampling);
 
     const auto clap = sb::parsePresetJson(voice_presets::clap());
@@ -516,6 +578,17 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
     m.clapParams = clap ? clap->params : sb::Params::defaults();
     m.clapParams.set(sb::ParamId::keyTrack, static_cast<float>(sb::KeyTrackMode::kitMap));
     m.clapParams.set(sb::ParamId::humanize, 0.0f);
+    // Dry wooden rim-click downbeat accent for the subtle metronome.
+    m.clapParams.set(sb::ParamId::wireLevel, 0.0f);
+    m.clapParams.set(sb::ParamId::roomAmt, 0.0f);
+    m.clapParams.set(sb::ParamId::drive, 0.0f);
+    m.clapParams.set(sb::ParamId::disperserAmt, 0.0f);
+    m.clapParams.set(sb::ParamId::bodyLevel, 28.0f);
+    m.clapParams.set(sb::ParamId::bodyDecay, 22.0f);
+    m.clapParams.set(sb::ParamId::shellLevel, 65.0f);
+    m.clapParams.set(sb::ParamId::shellDecay, 24.0f);
+    m.clapParams.set(sb::ParamId::shellDamp, 75.0f);
+    m.clapParams.set(sb::ParamId::clickAmt, 36.0f);
     m.clap.prepare(sr, block, kOversampling);
 
     const auto kick = dt::parsePreset(voice_presets::kick());
@@ -524,6 +597,11 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
     m.kickParams[dt::ParamId::seqRun] = 0.0f;
     m.kickParams[dt::ParamId::refBassMode] = static_cast<float>(dt::RefBassMode::off);
     m.kickParams[dt::ParamId::humanize] = 0.0f;
+    // Soft, tight damped felt tap on bar 1 (not a pounding club kick).
+    m.kickParams[dt::ParamId::lengthMs] = 68.0f;
+    m.kickParams[dt::ParamId::punchAmt] = 0.22f;
+    m.kickParams[dt::ParamId::drive] = 0.0f;
+    m.kickParams[dt::ParamId::clickAmt] = 0.14f;
     m.kick.prepare(sr, block, kOversampling);
     if (kick) {
         m.kick.setCurves(kick->pitchCurve, kick->ampCurve);
@@ -532,18 +610,18 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
 
     m.hat.prepare(sr);
 
-    // Line every instrument up behind the slowest look-ahead.
+    // Line every instrument up behind the slowest look-ahead, with per-bus EQ carving clear lanes for each part.
     const int tgLatency = std::max(m.chords.engine.latencySamples(), m.melody.engine.latencySamples());
     m.latency = std::max(
         {tgLatency, m.bass.latencySamples(), m.arp.latencySamples(), m.kick.latencySamples(), m.clap.latencySamples()});
     const int sleep = static_cast<int>(sr * 0.5);
-    m.chords.out.prepare(block, m.latency - m.chords.engine.latencySamples(), sleep, kRoleTrim[0]);
-    m.bassOut.prepare(block, m.latency - m.bass.latencySamples(), sleep, kRoleTrim[1]);
-    m.melody.out.prepare(block, m.latency - m.melody.engine.latencySamples(), sleep, kRoleTrim[2]);
-    m.arpOut.prepare(block, m.latency - m.arp.latencySamples(), sleep, kRoleTrim[3]);
-    m.kickOut.prepare(block, m.latency - m.kick.latencySamples(), sleep, kDrumTrim[0]);
-    m.hatOut.prepare(block, m.latency, sleep, kDrumTrim[1]);
-    m.clapOut.prepare(block, m.latency - m.clap.latencySamples(), sleep, kDrumTrim[2]);
+    m.chords.out.prepare(block, m.latency - m.chords.engine.latencySamples(), sleep, kRoleTrim[0], sr, 160.0, 3800.0);
+    m.bassOut.prepare(block, m.latency - m.bass.latencySamples(), sleep, kRoleTrim[1], sr, 0.0, 650.0);
+    m.melody.out.prepare(block, m.latency - m.melody.engine.latencySamples(), sleep, kRoleTrim[2], sr, 260.0, 0.0);
+    m.arpOut.prepare(block, m.latency - m.arp.latencySamples(), sleep, kRoleTrim[3], sr, 340.0, 0.0);
+    m.kickOut.prepare(block, m.latency - m.kick.latencySamples(), sleep, kDrumTrim[0], sr, 0.0, 500.0);
+    m.hatOut.prepare(block, m.latency, sleep, kDrumTrim[1], sr, 300.0, 0.0);
+    m.clapOut.prepare(block, m.latency - m.clap.latencySamples(), sleep, kDrumTrim[2], sr, 400.0, 0.0);
     m.mixL.assign(static_cast<std::size_t>(block), 0.0f);
     m.mixR.assign(m.mixL.size(), 0.0f);
 

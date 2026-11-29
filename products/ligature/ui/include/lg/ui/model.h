@@ -43,21 +43,33 @@ struct Model : public hba::ui::PresetMenuHost {
     virtual void togglePreview(ItemRef from) = 0;
     virtual int land() const = 0; // 1, 2 or 4 bars
     virtual void setLand(int bars) = 0;
-    virtual bool beat() const = 0; // audition drums
+    virtual bool beat() const = 0; // subtle metronome click
     virtual void setBeat(bool on) = 0;
-    // The built-in sound: the studio's own instruments (true) or the quick sketch synth.
+    // Built-in sound on/off (Off = MIDI output only) and voice engine (Keys vs Studio instruments).
+    virtual bool audition() const { return true; }
+    virtual void setAudition(bool) {}
     virtual bool studioVoices() const { return false; }
     virtual void setStudioVoices(bool) {}
     // Plays one chord through the sketch synth (used while stopped, when a chord is clicked or swapped).
     virtual void auditionChord(ItemRef item, int span) = 0;
 
-    // Followers: -1 leads (all parts, channels 1-4); 0..3 follows the leader and outputs that part on channel 1.
+    // Followers & Breakout Link Satellites: -1 leads (all parts, channels 1-4); 0..3 follows the leader on channel 1.
     virtual int outputRole() const { return -1; }
     virtual void setOutputRole(int) {}
+    virtual int linkGroup() const { return 0; } // 0..3 = Group A..D
+    virtual void setLinkGroup(int) {}
     virtual bool leaderFound() const { return true; }
+    virtual int linkedSatelliteCount() const { return 0; }
 
     // The chord last held on the MIDI input (three or more notes outside the one-key range), for "Use played chord".
     virtual std::optional<Chord> playedChord() const { return std::nullopt; }
+
+    // Live-Set Sidechain Kick Listener & 4-Bar MIDI Riff Capture -> Reharmonize (Wave 3)
+    virtual bool sidechainActive() const { return false; }
+    virtual std::uint16_t detectedKickMask() const { return 0x1111u; }
+    virtual bool riffRecording() const { return false; }
+    virtual int capturedRiffNoteCount() const { return 0; }
+    virtual void toggleRiffCapture(int) {}
 
     // Telemetry, refreshed once per UI frame.
     virtual void refreshVisuals() {}

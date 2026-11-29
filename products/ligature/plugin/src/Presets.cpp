@@ -15,9 +15,9 @@ namespace {
 constexpr const char* kUserCategory = "User";
 
 std::ptrdiff_t categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 14> kOrder{"Pop",    "Garage",   "House",    "Deep House", "DnB",
-                                                             "Liquid", "Trance",   "Neo-soul", "Afro House", "Drill",
-                                                             "Lo-fi",  "City Pop", "Ambient",  "Techno"};
+    static constexpr std::array<std::string_view, 16> kOrder{
+        "Essentials", "Long Bridges", "Pop",        "Garage", "House", "Deep House", "DnB",     "Liquid",
+        "Trance",     "Neo-soul",     "Afro House", "Drill",  "Lo-fi", "City Pop",   "Ambient", "Techno"};
     return std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin();
 }
 

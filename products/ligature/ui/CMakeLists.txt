@@ -4,6 +4,7 @@ add_embedded_resources(lg_ui_brand "lg_brand.h" "lg::ui::brand"
 add_library(lg_ui STATIC
     include/lg/ui/editor.h
     include/lg/ui/fake_model.h
+    include/lg/ui/link_editor.h
     include/lg/ui/model.h
     src/control.h
     src/editor.cpp
@@ -12,8 +13,11 @@ add_library(lg_ui STATIC
     src/inspector.h
     src/keyboard_lens.cpp
     src/keyboard_lens.h
+    src/link_editor.cpp
     src/song_strip.cpp
     src/song_strip.h
+    src/stage_view.cpp
+    src/stage_view.h
     src/theme.cpp
     src/theme.h
     src/timeline.cpp

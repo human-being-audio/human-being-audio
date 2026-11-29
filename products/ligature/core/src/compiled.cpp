@@ -10,7 +10,9 @@ const CompiledPattern& CompiledSong::pattern(ItemRef item, int fit) const noexce
     if (!item.isBridge())
         return sections[static_cast<std::size_t>(std::clamp(item.index, 0, kMaxSections - 1))];
     const auto& b = bridges[static_cast<std::size_t>(std::clamp(item.index, 0, kMaxBridges - 1))];
-    const int f = std::clamp(fit > 0 ? fit : b.bars, 1, std::max(1, b.bars));
+    if (fit <= 0 || fit >= b.bars)
+        return b.full;
+    const int f = std::clamp(fit, 1, std::min(b.bars, kMaxBridgeSqueezeBars));
     return b.fits[static_cast<std::size_t>(f - 1)];
 }
 
@@ -30,7 +32,7 @@ int CompiledSong::bridgeIndex(int from, int to) const noexcept LG_NONBLOCKING {
 void compilePattern(const Pattern& pattern, CompiledPattern& out) {
     out.bars = pattern.bars;
     out.count = 0;
-    out.slamTail = pattern.bridge && pattern.route == RouteId::slam;
+    out.slamTail = pattern.bridge && (pattern.route == RouteId::slam || pattern.dropBreath);
     out.spanCount = std::min(static_cast<int>(pattern.spans.size()), static_cast<int>(out.spanStarts.size()));
     for (int i = 0; i < out.spanCount; ++i)
         out.spanStarts[static_cast<std::size_t>(i)] = pattern.spans[static_cast<std::size_t>(i)].start;
@@ -58,8 +60,11 @@ void compileSong(const Song& song, CompiledSong& out, std::uint64_t revision) {
     for (const auto& p : song.parts)
         anySolo = anySolo || p.solo;
     for (int r = 0; r < kRoleCount; ++r) {
+        const auto role = static_cast<Role>(r);
         const auto& p = song.parts[static_cast<std::size_t>(r)];
         out.audible[static_cast<std::size_t>(r)] = !p.mute && (!anySolo || p.solo);
+        out.midiChannels[static_cast<std::size_t>(r)] =
+            static_cast<std::uint8_t>(std::clamp(song.channelFor(role) - 1, 0, 15));
     }
     for (int s = 0; s < out.sectionCount; ++s) {
         compilePattern(buildPattern(song, ItemRef::section(s)), out.sections[static_cast<std::size_t>(s)]);
@@ -84,7 +89,9 @@ void compileSong(const Song& song, CompiledSong& out, std::uint64_t revision) {
         dst.from = src.from;
         dst.to = src.to;
         dst.bars = src.bars;
-        for (int fit = 1; fit <= src.bars; ++fit)
+        compilePattern(buildPattern(song, ItemRef::bridge(b), src.bars), dst.full);
+        const int maxFit = std::min(src.bars, kMaxBridgeSqueezeBars);
+        for (int fit = 1; fit <= maxFit; ++fit)
             compilePattern(buildPattern(song, ItemRef::bridge(b), fit), dst.fits[static_cast<std::size_t>(fit - 1)]);
     }
 }

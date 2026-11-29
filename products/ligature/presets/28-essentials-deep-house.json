@@ -1,0 +1,153 @@
+{
+    "format": 2,
+    "name": "Deep House \u2014 Velvet Groove",
+    "category": "Essentials",
+    "bpm": 121.0,
+    "voiceLead": true,
+    "swing": 0.22,
+    "humanize": 0.22,
+    "modalBrightness": 0.5,
+    "energy": 0.55,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "duck",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Loop A",
+            "key": {
+                "tonic": "G",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "G",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "shell"
+                },
+                {
+                    "root": "C",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "shell"
+                },
+                {
+                    "root": "Eb",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "shell"
+                },
+                {
+                    "root": "F",
+                    "quality": "six9",
+                    "beats": 4,
+                    "voicing": "shell"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "46": "accent"
+            }
+        },
+        {
+            "name": "Loop B",
+            "key": {
+                "tonic": "G",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "Eb",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "F",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "G",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "D",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "30": "gate",
+                "62": "fill"
+            }
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 8,
+            "route": "breakdown",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 2,
+            "route": "halftime",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "House",
+            "density": 0.50,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 3,
+            "seedP": 2,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Garage",
+            "density": 0.58,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Hook",
+            "density": 0.38,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 4,
+            "seedP": 2,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Off",
+            "density": 0.4,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

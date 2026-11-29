@@ -79,6 +79,7 @@ struct Performance {
     int fit = 0;         // bars the playing bridge was squeezed to (0 = full)
     int target = -1;     // section a playing bridge lands on
     bool hold = false;
+    int holdPass = 0; // 0 = steady tension, 1 = octave shimmer + lift, 2+ = double-time escalating build
     bool planActive = false;
     int planBridge = -1; // -1: a direct launch
     int planTarget = -1;

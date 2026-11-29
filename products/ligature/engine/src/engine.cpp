@@ -138,7 +138,8 @@ struct Engine::Impl {
             return;
         if (params.outputRole >= 0 && role != params.outputRole)
             return;
-        const auto channel = static_cast<std::uint8_t>(params.outputRole >= 0 ? 0 : role);
+        const auto channel = static_cast<std::uint8_t>(
+            params.outputRole >= 0 ? 0 : (song->midiChannels[static_cast<std::size_t>(role)] & 0x0Fu));
         const int offset = offsetOf(onBeat);
         for (int i = soundingCount - 1; i >= 0; --i) { // a repeated note ends the one still ringing first
             const auto& s = sounding[static_cast<std::size_t>(i)];
@@ -156,7 +157,8 @@ struct Engine::Impl {
 
     // A note that lasts until it is ended explicitly (one-key chords, auditions).
     void heldNoteOn(int role, int pitch, int velocity, int offset) noexcept LG_NONBLOCKING {
-        const auto channel = static_cast<std::uint8_t>(role);
+        const auto channel = static_cast<std::uint8_t>(
+            hasSong() ? (song->midiChannels[static_cast<std::size_t>(role)] & 0x0Fu) : static_cast<unsigned>(role));
         for (int i = soundingCount - 1; i >= 0; --i) {
             const auto& snd = sounding[static_cast<std::size_t>(i)];
             if (snd.channel == channel && snd.pitch == pitch)
@@ -174,7 +176,7 @@ struct Engine::Impl {
     void heldNoteOff(int role, int pitch, int offset) noexcept LG_NONBLOCKING {
         for (int i = soundingCount - 1; i >= 0; --i) {
             const auto& snd = sounding[static_cast<std::size_t>(i)];
-            if (snd.channel == role && snd.pitch == pitch && snd.end > 1e17) {
+            if (snd.role == role && snd.pitch == pitch && snd.end > 1e17) {
                 noteOff(i, offset);
                 return;
             }
@@ -276,9 +278,11 @@ struct Engine::Impl {
     }
 
     // Plays the notes of `pattern` whose start falls in [p0, p1) beats of pattern time; `base` is the absolute beat
-    // of pattern time 0.
-    void scan(const CompiledPattern& pattern, double p0, double p1, double base) noexcept LG_NONBLOCKING {
+    // of pattern time 0. When holding a bridge across passes, escalates velocity, Arp shimmer, and double-time urgency.
+    void scan(const CompiledPattern& pattern, double p0, double p1, double base,
+              int holdPass = 0) noexcept LG_NONBLOCKING {
         const float s0 = static_cast<float>(p0 * 4.0), s1 = static_cast<float>(p1 * 4.0);
+        const float velScale = holdPass <= 0 ? 1.0f : (holdPass == 1 ? 1.12f : 1.24f);
         int lo = 0, hi = pattern.count;
         while (lo < hi) {
             const int mid = (lo + hi) / 2;
@@ -292,8 +296,44 @@ struct Engine::Impl {
             if (n.start >= s1 - 1e-5f)
                 break;
             const double onBeat = base + n.start / 4.0;
+            double offBeat = base + n.end / 4.0;
+            const bool doublePulse =
+                holdPass >= 2 &&
+                (n.role == static_cast<std::uint8_t>(Role::chords) || n.role == static_cast<std::uint8_t>(Role::arp)) &&
+                (n.end - n.start) >= 2.0f;
+            if (doublePulse)
+                offBeat = base + (n.start + (n.end - n.start) * 0.48f) / 4.0;
+            int pitch = n.pitch;
+            if (holdPass >= 1 && n.role == static_cast<std::uint8_t>(Role::arp) && pitch + 12 <= 96)
+                pitch += 12;
+            const int vel =
+                std::clamp(static_cast<int>(std::lround(static_cast<float>(n.velocity) * velScale)), 1, 127);
             endDue(onBeat); // a repeat inside one block must not end its predecessor late
-            noteOn(n.role, n.pitch, n.velocity, onBeat, base + n.end / 4.0);
+            noteOn(n.role, pitch, vel, onBeat, offBeat);
+        }
+        // Pass 2+ Escalating Hold: retrigger the second half of sustained Chord/Arp hits for urgent double-time lift.
+        if (holdPass >= 2) {
+            for (int i = 0; i < pattern.count; ++i) {
+                const auto& n = pattern.notes[static_cast<std::size_t>(i)];
+                if (n.start >= s1)
+                    break;
+                if (n.role != static_cast<std::uint8_t>(Role::chords) && n.role != static_cast<std::uint8_t>(Role::arp))
+                    continue;
+                if ((n.end - n.start) < 2.0f)
+                    continue;
+                const float midStep = n.start + (n.end - n.start) * 0.5f;
+                if (midStep >= s0 - 1e-5f && midStep < s1 - 1e-5f) {
+                    const double onBeat = base + midStep / 4.0;
+                    const double offBeat = base + n.end / 4.0;
+                    int pitch = n.pitch;
+                    if (n.role == static_cast<std::uint8_t>(Role::arp) && pitch + 12 <= 96)
+                        pitch += 12;
+                    const int vel =
+                        std::clamp(static_cast<int>(std::lround(static_cast<float>(n.velocity) * 1.18f)), 1, 127);
+                    endDue(onBeat);
+                    noteOn(n.role, pitch, vel, onBeat, offBeat);
+                }
+            }
         }
     }
 
@@ -308,26 +348,16 @@ struct Engine::Impl {
             lastStepBeat = b;
             const double stepInItem = positiveMod((b - origin) * 4.0, L);
             const int s = static_cast<int>(std::lround(stepInItem)) % static_cast<int>(L);
-            const int offset = offsetOf(b);
+            if (s % 4 != 0)
+                continue; // subtle quarter-note studio metronome only
             if (inBridge && pattern.slamTail && s >= static_cast<int>(L) - 4)
                 continue;
-            const bool lastBar = inBridge && s >= static_cast<int>(L) - 16 && !perf.hold;
-            if (s % 4 == 0)
-                synthEvent(offset, 2, static_cast<int>(DrumKind::kick), 0, 1.0f);
-            if (s % 4 == 2)
-                synthEvent(offset, 2, static_cast<int>(DrumKind::hat), 0, 1.0f);
-            else if (s % 2 == 1)
-                synthEvent(offset, 2, static_cast<int>(DrumKind::hat), 0, 0.35f);
-            if (lastBar && s >= static_cast<int>(L) - 8) {
-                if (s % 2 == 0 || s >= static_cast<int>(L) - 4)
-                    synthEvent(offset, 2, static_cast<int>(DrumKind::clap), 0,
-                               0.45f + static_cast<float>(s - (static_cast<int>(L) - 8)) / 14.0f);
-            } else if (inBridge && perf.hold) {
-                if (s % 2 == 0)
-                    synthEvent(offset, 2, static_cast<int>(DrumKind::clap), 0,
-                               0.4f + static_cast<float>(s % 16) / 30.0f);
-            } else if (s % 16 == 4 || s % 16 == 12) {
-                synthEvent(offset, 2, static_cast<int>(DrumKind::clap), 0, 0.8f);
+            const int offset = offsetOf(b);
+            if (s % 16 == 0) {
+                synthEvent(offset, 2, static_cast<int>(DrumKind::kick), 0, 0.55f);
+                synthEvent(offset, 2, static_cast<int>(DrumKind::clap), 0, inBridge ? 0.65f : 0.55f);
+            } else {
+                synthEvent(offset, 2, static_cast<int>(DrumKind::hat), 0, 0.48f);
             }
         }
     }
@@ -341,7 +371,7 @@ struct Engine::Impl {
         if (len <= 0.0)
             return;
         if (perf.item.isBridge()) {
-            scan(pattern, t0 - perf.anchor, t1 - perf.anchor, perf.anchor);
+            scan(pattern, t0 - perf.anchor, t1 - perf.anchor, perf.anchor, perf.hold ? perf.holdPass : 0);
             drumsFor(pattern, t0, t1, perf.anchor, true);
             return;
         }
@@ -364,6 +394,7 @@ struct Engine::Impl {
         perf.fit = 0;
         perf.target = -1;
         perf.hold = false;
+        perf.holdPass = 0;
         touch();
     }
 
@@ -468,11 +499,18 @@ struct Engine::Impl {
         const int full = bridge >= 0 ? song->bridges[static_cast<std::size_t>(bridge)].bars : 0;
         int start = nextBar, fit = full;
         if (landBars > 1) {
-            int landing = static_cast<int>(std::ceil(static_cast<double>(nextBar) / landBars)) * landBars;
-            if (full > 0 && landing - nextBar < 1) // a bridge needs at least a bar before the landing
-                landing += landBars;
-            start = std::max(nextBar, landing - full);
-            fit = landing - start;
+            if (full > landBars) {
+                // Long bridges (8 / 16 bars): never crush into a short phrase; start cleanly on the next Land
+                // boundary and play the entire multi-act bridge at full length!
+                start = static_cast<int>(std::ceil(static_cast<double>(nextBar) / landBars)) * landBars;
+                fit = full;
+            } else {
+                int landing = static_cast<int>(std::ceil(static_cast<double>(nextBar) / landBars)) * landBars;
+                if (full > 0 && landing - nextBar < 1) // a bridge needs at least a bar before the landing
+                    landing += landBars;
+                start = std::max(nextBar, landing - full);
+                fit = landing - start;
+            }
         }
         perf.planActive = true;
         perf.planBridge = bridge >= 0 && fit > 0 ? bridge : -1;
@@ -491,6 +529,8 @@ struct Engine::Impl {
         perf.fit = 0;
         perf.target = perf.item.isBridge() ? song->bridges[static_cast<std::size_t>(perf.item.index)].to : -1;
         perf.planActive = false;
+        perf.hold = false;
+        perf.holdPass = 0;
         perf.started = true;
         wasPlaying = false; // the next block starts fresh at beat 0 without re-anchoring
         touch();
@@ -514,6 +554,7 @@ struct Engine::Impl {
         case CommandKind::release:
             if (perf.hold) {
                 perf.hold = false;
+                perf.holdPass = 0;
                 touch();
             }
             return;
@@ -598,6 +639,7 @@ struct Engine::Impl {
                     perf.fit = perf.planFit;
                     perf.target = perf.planTarget;
                     perf.anchor = t;
+                    perf.holdPass = 0;
                     touch();
                 } else {
                     enterSection(perf.planTarget, t);
@@ -607,7 +649,8 @@ struct Engine::Impl {
             if (perf.item.isBridge() && bridgeEdge(t) <= t + kEps) {
                 endAll(t);
                 if (perf.hold && t <= perf.anchor + 4.0 + kEps) {
-                    perf.anchor = t; // keep building on the first bar
+                    perf.anchor = t; // keep building on the first bar with escalating pass energy
+                    perf.holdPass = std::min(perf.holdPass + 1, 8);
                     touch();
                 } else {
                     const int target =
@@ -755,6 +798,7 @@ void Engine::reset() noexcept LG_NONBLOCKING {
     m.pendingCount = 0;
     m.perf.planActive = false;
     m.perf.hold = false;
+    m.perf.holdPass = 0;
     m.lastStepBeat = -1.0;
     m.keyNoteCount = {};
     m.lastFollowed = 0;
@@ -813,11 +857,11 @@ void Engine::process(const EngineParams& params, const Transport& host, MidiOutB
     }
     m.numSamples = std::max(0, numSamples);
     VoiceRenderer* wanted = params.studioVoices ? voices_ : nullptr;
-    if (wanted != m.voices) { // switching sources: let the old one go quiet
+    if (wanted != m.voices) { // switching sources: clear the outgoing synth so stale tails never burst back
         if (m.voices != nullptr)
-            m.voices->releaseAll();
+            m.voices->reset();
         else
-            m.synth.releaseAll();
+            m.synth.reset();
         m.voices = wanted;
     }
 

@@ -17,12 +17,16 @@ class TopBar final : public Panel {
     TopBar(Context& context, std::function<void()> showAbout);
 
     void draw(visage::Canvas& canvas) override;
+    void mouseMove(const visage::MouseEvent& e) override;
+    void mouseExit(const visage::MouseEvent& e) override;
 
   private:
     void sync() override;
     void layoutChildren() override;
     void live() override;
     void showDragMenu();
+    void showMidiMenu();
+    int soundChoice() const;
 
     struct Shown {
         bool playing = false;
@@ -48,19 +52,22 @@ class TopBar final : public Panel {
     Control redo_;
     Segmented ab_;
     Control play_;
+    Segmented viewMode_; // Roll | Stage
     Control lens_;
-    Control studio_;
+    Segmented sound_;
     Control beat_;
+    Control midi_;
     Control drag_;
 
     // Drawn parts, in design pixels.
     float badgeX_ = 0.0f;
     float badgeW_ = 0.0f;
     float posX_ = 0.0f;
-    float midiX_ = 0.0f;
     float meterX_ = 0.0f;
-    float rightStart_ = 0.0f; // where Lens begins: the position line ends before it
+    float rightStart_ = 0.0f; // where Theory begins: the position line ends before it
     Shown shown_;
+    float meterSmooth_ = 0.0f;
+    std::array<int, 5> midiHold_{}; // frames of gentle visual persistence on MIDI dots
     std::string status_;
     std::chrono::steady_clock::time_point statusUntil_{};
     std::string presetShown_;

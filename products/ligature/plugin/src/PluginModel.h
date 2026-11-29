@@ -27,14 +27,24 @@ class PluginModel final : public ui::Model {
     void setLand(int bars) override;
     bool beat() const override;
     void setBeat(bool on) override;
+    bool audition() const override { return processor_.paramValue(ParamId::audition) >= 0.5f; }
+    void setAudition(bool on) override { processor_.setParamValue(ParamId::audition, on ? 1.0f : 0.0f); }
     bool studioVoices() const override { return processor_.paramValue(ParamId::voices) >= 0.5f; }
     void setStudioVoices(bool on) override { processor_.setParamValue(ParamId::voices, on ? 1.0f : 0.0f); }
     void auditionChord(ItemRef item, int span) override;
 
     int outputRole() const override { return processor_.outputRole(); }
     void setOutputRole(int role) override { processor_.setOutputRole(role); }
+    int linkGroup() const override { return processor_.linkGroup(); }
+    void setLinkGroup(int group) override { processor_.setLinkGroup(group); }
     bool leaderFound() const override { return processor_.leaderFound(); }
+    int linkedSatelliteCount() const override { return processor_.linkedSatelliteCount(); }
     std::optional<Chord> playedChord() const override { return processor_.playedChord(); }
+    bool sidechainActive() const override { return processor_.sidechainActive(); }
+    std::uint16_t detectedKickMask() const override { return processor_.detectedKickMask(); }
+    bool riffRecording() const override { return processor_.riffRecording(); }
+    int capturedRiffNoteCount() const override { return processor_.capturedRiffNoteCount(); }
+    void toggleRiffCapture(int section) override { processor_.toggleRiffCapture(section); }
 
     void refreshVisuals() override;
     const EngineTelemetry& telemetry() override { return telemetry_; }

@@ -40,10 +40,44 @@ struct Context {
     Selection sel{SelKind::chord, ItemRef::section(0), 1, Role::melody};
     bool follow = true;
     bool lens = true;
+    bool stageMode = false;     // Compose (Roll + Inspector) vs Stage (Hardware Performance Deck)
+    bool contourPencil = false; // Melody lane Contour Pencil sketching mode
     Mutation mutation = Mutation::twist;
     DragScope dragScope = DragScope::item;
     std::uint64_t revision = 1;  // bumped by every change to the state above
     std::uint64_t loadsSeen = 0; // Document::loadCount() when the view last reset for a new song
+
+    // Floating hover tooltip state (driven by controls and panels, drawn by Editor's TooltipOverlay).
+    const void* tooltipOwner = nullptr;
+    std::string tooltipText;
+    float tooltipX = 0.0f;
+    float tooltipTop = 0.0f;
+    float tooltipBottom = 0.0f;
+    std::uint64_t tooltipSeq = 0;
+
+    void showTooltip(const void* owner, std::string text, float centerX, float topY, float bottomY) {
+        if (text.empty()) {
+            clearTooltip(owner);
+            return;
+        }
+        if (tooltipOwner == owner && tooltipText == text)
+            return;
+        tooltipOwner = owner;
+        tooltipText = std::move(text);
+        tooltipX = centerX;
+        tooltipTop = topY;
+        tooltipBottom = bottomY;
+        ++tooltipSeq;
+    }
+    void clearTooltip(const void* owner = nullptr) {
+        if (tooltipOwner == nullptr)
+            return;
+        if (owner == nullptr || tooltipOwner == owner) {
+            tooltipOwner = nullptr;
+            tooltipText.clear();
+            ++tooltipSeq;
+        }
+    }
 
     float px(float design) const { return design * scale; }
     Document& doc() const { return model.document(); }
@@ -83,9 +117,13 @@ inline constexpr unsigned rule = 0xff131a22;     // the line under the top bar
 inline constexpr unsigned ink = 0xff0a0d12;      // dark text on bright fills
 inline constexpr unsigned buttonOn = 0xff1c2530; // a toggle that is on
 inline constexpr unsigned buttonOnEdge = 0xff34414f;
+inline constexpr unsigned buttonPressed = 0xff222d3a;
+inline constexpr unsigned toggleOffFill = 0xff11171f;
 inline constexpr unsigned segmentOn = 0xff26313e;
 inline constexpr unsigned hoverEdge = 0xff2c3846;
 inline constexpr unsigned focusRing = 0xffdfe6ee;
+inline constexpr unsigned tooltipBg = 0xf2111822;
+inline constexpr unsigned tooltipBorder = 0xff3a4a5c;
 inline constexpr unsigned gridBar = 0xff202a36;
 inline constexpr unsigned gridBeat = 0xff151c25;
 inline constexpr unsigned quiet = 0xff3b4a5a; // voice lines that move, faint ruler beats
@@ -104,6 +142,7 @@ unsigned mix(unsigned a, unsigned b, float t); // t = 0: a
 
 unsigned gold();
 unsigned stutter();
+unsigned bridgeAccent();
 } // namespace colour
 
 // Text in design pixels. CSS 600 and 700 both map to Inter SemiBold, the heaviest cut the studio embeds.
@@ -148,6 +187,8 @@ struct Paint {
     void playIcon(unsigned argb, float cx, float cy, float size) const;
     void stopIcon(unsigned argb, float cx, float cy, float size) const;
     void diceIcon(unsigned argb, float cx, float cy, float size) const;
+    void lockIcon(unsigned argb, float cx, float cy, float size, bool locked) const;
+    void dragGripIcon(unsigned argb, float cx, float cy, float size) const;
 };
 
 float spacedWidth(std::string_view str, float size, Weight weight, float spacingEm);
@@ -160,6 +201,15 @@ std::string numeralText(const Pattern& pattern, const Span& span); // "VImaj9", 
 std::string functionText(Function f);                              // "Home. Settled; ..." for the lens
 std::string formatBpm(double bpm);
 inline constexpr std::string_view kArrow = "\xe2\x86\x92"; // ->
+
+// True when `role` is currently sounding (not muted, and either nothing is soloed or this role is soloed).
+inline bool roleAudible(const Song& song, Role role) {
+    bool anySolo = false;
+    for (const auto& p : song.parts)
+        anySolo = anySolo || p.solo;
+    const auto& p = song.part(role);
+    return !p.mute && (!anySolo || p.solo);
+}
 
 // The chord before a span (wrapping), for "keeps ... from ..."; a bridge's first chord looks back into its section.
 const Span* previousSpan(Document& doc, const Pattern& pattern, int span);

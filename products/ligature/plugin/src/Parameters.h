@@ -23,7 +23,7 @@ struct ParamSpec {
     bool automatable = true;
 };
 
-enum class ParamId : int { land, audition, level, beat, role, scene, keyChords, voices, count };
+enum class ParamId : int { land, audition, level, beat, role, scene, keyChords, voices, linkGroup, count };
 inline constexpr int kParamCount = static_cast<int>(ParamId::count);
 
 inline constexpr std::array<std::string_view, 3> kLandChoices{"Next bar", "2 bars", "Phrase"};
@@ -31,19 +31,21 @@ inline constexpr std::array<std::string_view, 5> kRoleChoices{"Lead", "Follow ch
                                                               "Follow arp"};
 // Automating Scene to a section launches it on the Land grid, through its bridge.
 inline constexpr std::array<std::string_view, 5> kSceneChoices{"-", "A", "B", "C", "D"};
-// The built-in sound: the quick sketch synth, or the studio's own instruments (Torus Glide, Lineage, Strike Body,
+// The built-in sound: warm electric keys/synth, or the studio's own instruments (Torus Glide, Lineage, Strike Body,
 // Datum).
-inline constexpr std::array<std::string_view, 2> kVoiceChoices{"Sketch", "Studio"};
+inline constexpr std::array<std::string_view, 2> kVoiceChoices{"Keys", "Studio"};
+inline constexpr std::array<std::string_view, 4> kLinkGroupChoices{"Group A", "Group B", "Group C", "Group D"};
 
 inline const std::array<ParamSpec, kParamCount> kParams{{
     {ParamKind::choice, "land", "Land", 0, 2, 2, kLandChoices, true},
     {ParamKind::toggle, "audition", "Sound", 0, 1, 1, {}, true},
     {ParamKind::real, "level", "Sound level", 0, 1, 0.8f, {}, true},
-    {ParamKind::toggle, "beat", "Beat", 0, 1, 1, {}, true},
+    {ParamKind::toggle, "beat", "Click", 0, 1, 0, {}, true},
     {ParamKind::choice, "role", "Instance", 0, 4, 0, kRoleChoices, false},
     {ParamKind::choice, "scene", "Scene", 0, 4, 0, kSceneChoices, true},
     {ParamKind::toggle, "keyChords", "One-key chords", 0, 1, 1, {}, true},
     {ParamKind::choice, "voices", "Sound source", 0, 1, 1, kVoiceChoices, true},
+    {ParamKind::choice, "linkGroup", "Link Group", 0, 3, 0, kLinkGroupChoices, false},
 }};
 
 struct ParamValues {

@@ -1,0 +1,153 @@
+{
+    "format": 2,
+    "name": "House \u2014 Classic Piano",
+    "category": "Essentials",
+    "bpm": 124.0,
+    "voiceLead": true,
+    "swing": 0.14,
+    "humanize": 0.16,
+    "modalBrightness": 0.5,
+    "energy": 0.55,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "duck",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Groove",
+            "key": {
+                "tonic": "F",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "F",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "Db",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "Bb",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "C",
+                    "quality": "sus4",
+                    "beats": 4,
+                    "voicing": "drop2"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "46": "accent"
+            }
+        },
+        {
+            "name": "Drop",
+            "key": {
+                "tonic": "F",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "Db",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "Eb",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "F",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "Ab",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "open"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "30": "accent",
+                "62": "fill"
+            }
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 8,
+            "route": "breakdown",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 2,
+            "route": "strip",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "House",
+            "density": 0.68,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Offbeat",
+            "density": 0.72,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Hook",
+            "density": 0.5,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 3,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Off",
+            "density": 0.4,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

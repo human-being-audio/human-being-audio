@@ -1,0 +1,151 @@
+{
+    "format": 2,
+    "name": "Boom-Bap \u2014 Dusty Keys",
+    "category": "Essentials",
+    "bpm": 90.0,
+    "voiceLead": true,
+    "swing": 0.38,
+    "humanize": 0.34,
+    "modalBrightness": 0.5,
+    "energy": 0.55,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "off",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Flip A",
+            "key": {
+                "tonic": "E",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "E",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "A",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "C",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "B",
+                    "quality": "sus4",
+                    "beats": 4,
+                    "voicing": "drop2"
+                }
+            ],
+            "stutter": {
+                "14": "accent"
+            }
+        },
+        {
+            "name": "Flip B",
+            "key": {
+                "tonic": "E",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "C",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "B",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "A",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "B",
+                    "quality": "d7b9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "46": "gate"
+            }
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 4,
+            "route": "linecliche",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 2,
+            "route": "gospel",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "Neo-Soul",
+            "density": 0.62,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Bounce",
+            "density": 0.64,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Pentatonic",
+            "density": 0.48,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 4,
+            "seedP": 2,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Off",
+            "density": 0.4,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

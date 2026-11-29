@@ -1,0 +1,151 @@
+{
+    "format": 2,
+    "name": "Neo-Soul \u2014 Warm Rhodes",
+    "category": "Essentials",
+    "bpm": 88.0,
+    "voiceLead": true,
+    "swing": 0.3,
+    "humanize": 0.32,
+    "modalBrightness": 0.5,
+    "energy": 0.55,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "off",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Pocket A",
+            "key": {
+                "tonic": "Eb",
+                "mode": "major"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "Ab",
+                    "quality": "maj9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "G",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "F",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "Bb",
+                    "quality": "d13",
+                    "beats": 4,
+                    "voicing": "drop2"
+                }
+            ],
+            "stutter": {
+                "14": "accent"
+            }
+        },
+        {
+            "name": "Pocket B",
+            "key": {
+                "tonic": "Eb",
+                "mode": "major"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "Eb",
+                    "quality": "maj9",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "C",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "F",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "Bb",
+                    "quality": "sus4",
+                    "beats": 4,
+                    "voicing": "open"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "62": "fill"
+            }
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 4,
+            "route": "gospel",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 8,
+            "route": "linecliche",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "Neo-Soul",
+            "density": 0.64,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 2,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Bounce",
+            "density": 0.62,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Answer",
+            "density": 0.5,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 3,
+            "seedP": 2,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Off",
+            "density": 0.4,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

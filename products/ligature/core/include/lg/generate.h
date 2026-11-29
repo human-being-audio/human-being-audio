@@ -39,6 +39,7 @@ struct Pattern {
     ItemRef item;
     int bars = 4;
     bool bridge = false;
+    bool dropBreath = false;
     Key key;
     Key toKey;
     RouteId route = RouteId::backdoor;
@@ -50,10 +51,14 @@ struct Pattern {
     int spanAt(float step) const noexcept;
 };
 
-// `barsOverride` regenerates a bridge at a squeezed length (so every part stays on the grid); user stutter cells and
+// `barsOverride` regenerates a bridge at a squeezed length (so every part stays on the grid); user groove cells and
 // pins only apply at the full length. `partsOverride` previews other takes without touching the song.
 Pattern buildPattern(const Song& song, ItemRef item, int barsOverride = 0,
                      const std::array<PartSettings, kRoleCount>* partsOverride = nullptr);
+
+// Evaluates how musical, balanced, and well-interlocked `role` is in `candidate` relative to `previous` (optional).
+// Used by Document's Best-of-N mutation so one-click Mutate reliably picks inspiring, clean musical ideas.
+float scorePartCandidate(const Pattern& candidate, Role role, const Pattern* previous = nullptr);
 
 // The chords an item plays, with beats scaled to its length (a bridge's route chords are written in 8 beats).
 std::vector<Chord> itemChords(const Song& song, ItemRef item, int barsOverride = 0);

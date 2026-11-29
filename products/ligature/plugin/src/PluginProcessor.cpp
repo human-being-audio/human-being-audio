@@ -21,8 +21,10 @@ constexpr int kKeyChordLow = 60, kKeyChordHigh = 83;
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Ligature", makeParameterLayout()), values_(state) {
+    : AudioProcessor(BusesProperties()
+                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
+      state(*this, nullptr, "Ligature", makeParameterLayout()), values_(state), instanceId_(LinkHub::makeInstanceId()) {
     bypassMidi_.ensureSize(4096);
     const int index = presets.indexOf(kDefaultPreset);
     document_.load(index >= 0 ? presets.all()[static_cast<std::size_t>(index)] : defaultSong(), false);
@@ -33,7 +35,9 @@ PluginProcessor::PluginProcessor()
 
 PluginProcessor::~PluginProcessor() {
     stopTimer();
-    LinkHub::instance().releaseLeader(this);
+    auto& hub = LinkHub::instance();
+    hub.releaseLeaderAllGroups(instanceId_);
+    hub.releaseSatelliteAllGroups(instanceId_);
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -48,10 +52,12 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
-    if (!layouts.getMainInputChannelSet().isDisabled())
-        return false;
+    const auto& in = layouts.getMainInputChannelSet();
+    const bool inOk = in.isDisabled() || in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono();
     const auto& out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono() || out.isDisabled();
+    const bool outOk =
+        out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono() || out.isDisabled();
+    return inOk && outOk;
 }
 
 // MIDI input. `perform` is false while bypassed: held notes are still tracked for the played-chord name, but nothing
@@ -77,12 +83,21 @@ void PluginProcessor::handleInput(const juce::MidiBuffer& midi, int numSamples, 
                     engine_.command({CommandKind::fire, static_cast<std::int16_t>(note - kFireBase)});
                 else
                     engine_.command({CommandKind::hold, static_cast<std::int16_t>(note - kHoldBase)});
-            } else if (keyChords && note >= kKeyChordLow && note <= kKeyChordHigh) {
+            } else if (keyChords && note >= kKeyChordLow && note <= kKeyChordHigh &&
+                       !recordingRiff_.load(std::memory_order_relaxed)) {
                 if (act)
                     engine_.inputNote(note, msg.getVelocity(), true, offset);
             } else {
                 heldInput_.set(static_cast<std::size_t>(note));
                 chordChanged = true;
+                if (recordingRiff_.load(std::memory_order_relaxed) && perform) {
+                    const auto scope = riffFifo_.write(1);
+                    if (scope.blockSize1 > 0) {
+                        const auto t = engine_.telemetry();
+                        riffRing_[static_cast<std::size_t>(scope.startIndex1)] = {
+                            t.stepInItem, static_cast<std::uint8_t>(note), true};
+                    }
+                }
             }
         } else if (msg.isNoteOff()) {
             const int note = msg.getNoteNumber();
@@ -94,6 +109,14 @@ void PluginProcessor::handleInput(const juce::MidiBuffer& midi, int numSamples, 
                 if (perform && note >= kKeyChordLow && note <= kKeyChordHigh)
                     engine_.inputNote(note, 0, false, offset);
                 heldInput_.reset(static_cast<std::size_t>(note));
+                if (recordingRiff_.load(std::memory_order_relaxed) && perform) {
+                    const auto scope = riffFifo_.write(1);
+                    if (scope.blockSize1 > 0) {
+                        const auto t = engine_.telemetry();
+                        riffRing_[static_cast<std::size_t>(scope.startIndex1)] = {
+                            t.stepInItem, static_cast<std::uint8_t>(note), false};
+                    }
+                }
             }
         } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
             if (perform)
@@ -135,6 +158,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     // A follower takes its performance from the leader only: its own launches would fight the leader's.
     const int role = params.choice(ParamId::role) - 1;
+    const int group = std::clamp(params.choice(ParamId::linkGroup), 0, kLinkGroupCount - 1);
     const bool leading = role < 0;
     {
         const auto scope = commandFifo_.read(commandFifo_.getNumReady());
@@ -154,7 +178,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     }
     if (!leading) {
         Performance p;
-        if (LinkHub::instance().pullPerformance(p))
+        if (LinkHub::instance().pullPerformance(group, p))
             engine_.follow(p);
     }
     handleInput(midi, numSamples, true, leading);
@@ -180,6 +204,16 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const int numChannels = buffer.getNumChannels();
     const bool pureMidiHost = numChannels < 1 || wrapperType == wrapperType_AudioUnit;
+    // Optional Sidechain Kick-Groove onset listener: inspect input bus before writing synth output.
+    if (!pureMidiHost && getBusCount(true) > 0 && getBus(true, 0) != nullptr && getBus(true, 0)->isEnabled()) {
+        const auto sc = getBusBuffer(buffer, true, 0);
+        const double beatStart = transport.playing ? transport.ppq : engine_.telemetry().beat;
+        const double bpmNow = transport.playing ? transport.bpm : lastBpm_.load(std::memory_order_relaxed);
+        const double bps = std::clamp(bpmNow, 40.0, 220.0) / 60.0 / std::max(1000.0, sampleRate_);
+        analyzeSidechain(sc, beatStart, bps);
+    } else {
+        sidechainActive_.store(false, std::memory_order_relaxed);
+    }
     if (pureMidiHost)
         buffer.clear();
     float* left = pureMidiHost ? nullptr : buffer.getWritePointer(0);
@@ -194,7 +228,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     }
 
     if (leading)
-        LinkHub::instance().publishPerformance(this, engine_.performance());
+        LinkHub::instance().publishPerformance(group, instanceId_, engine_.performance());
     const auto tele = engine_.telemetry();
     telemetry_.publish(tele);
     lastBpm_.store(tele.bpm, std::memory_order_relaxed);
@@ -271,8 +305,9 @@ void PluginProcessor::songChanged() {
     state.state.setProperty(kSongProp, juce::String::fromUTF8(json.c_str()), nullptr);
     // Only an instance that already leads shares its song. Claiming happens on the timer, never here: a new instance
     // must not take the lead (and push the default song to followers) before the host restores its state.
-    if (outputRole() < 0 && LinkHub::instance().isLeader(this))
-        LinkHub::instance().publishSong(this, json, document_.revision());
+    const int group = linkGroup();
+    if (outputRole() < 0 && LinkHub::instance().isLeader(group, instanceId_))
+        LinkHub::instance().publishSong(group, instanceId_, json, document_.song().name, document_.revision());
 }
 
 void PluginProcessor::loadPreset(int index) {
@@ -309,15 +344,41 @@ int PluginProcessor::outputRole() const { return static_cast<int>(paramValue(Par
 
 void PluginProcessor::setOutputRole(int role) {
     setParamValue(ParamId::role, static_cast<float>(std::clamp(role, -1, kRoleCount - 1) + 1));
+    const int group = linkGroup();
     if (role >= 0) {
-        LinkHub::instance().releaseLeader(this);
+        LinkHub::instance().releaseLeader(group, instanceId_);
         followerSongGeneration_ = 0; // take the leader's song at the next tick
     } else {
+        LinkHub::instance().releaseSatellite(group, instanceId_);
         songChanged();
     }
 }
 
-bool PluginProcessor::leaderFound() const { return outputRole() < 0 || LinkHub::instance().hasLeader(); }
+int PluginProcessor::linkGroup() const {
+    return std::clamp(static_cast<int>(paramValue(ParamId::linkGroup) + 0.5f), 0, kLinkGroupCount - 1);
+}
+
+void PluginProcessor::setLinkGroup(int group) {
+    const int next = std::clamp(group, 0, kLinkGroupCount - 1);
+    const int prev = linkGroup();
+    if (next == prev)
+        return;
+    auto& hub = LinkHub::instance();
+    hub.releaseLeader(prev, instanceId_);
+    hub.releaseSatellite(prev, instanceId_);
+    setParamValue(ParamId::linkGroup, static_cast<float>(next));
+    lastLinkGroup_ = next;
+    followerSongGeneration_ = 0;
+    if (outputRole() < 0 && hub.claimLeader(next, instanceId_))
+        hub.publishSong(next, instanceId_, serialiseSong(document_.song()), document_.song().name,
+                        document_.revision());
+}
+
+bool PluginProcessor::leaderFound() const { return outputRole() < 0 || LinkHub::instance().hasLeader(linkGroup()); }
+
+int PluginProcessor::linkedSatelliteCount() const {
+    return LinkHub::instance().groupStatus(linkGroup()).activeSatellites;
+}
 
 std::optional<Chord> PluginProcessor::playedChord() const {
     const auto packed = heldChord_.load(std::memory_order_relaxed);
@@ -347,8 +408,15 @@ void PluginProcessor::drainCapture() {
             if (it == captureOpen_.end())
                 return;
             if (capture_.size() < 20000) {
-                const Role r =
+                Role r =
                     role >= 0 ? static_cast<Role>(role) : static_cast<Role>(std::clamp(channel, 0, kRoleCount - 1));
+                if (role < 0) {
+                    for (int k = 0; k < kRoleCount; ++k)
+                        if (document_.song().channelFor(static_cast<Role>(k)) - 1 == channel) {
+                            r = static_cast<Role>(k);
+                            break;
+                        }
+                }
                 capture_.push_back({it->second.first, e.beat, e.pitch, it->second.second, r});
             }
             captureOpen_.erase(it);
@@ -356,21 +424,204 @@ void PluginProcessor::drainCapture() {
     });
 }
 
+void PluginProcessor::analyzeSidechain(const juce::AudioBuffer<float>& sc, double beatStart,
+                                       double beatsPerSample) noexcept {
+    const int n = sc.getNumSamples();
+    const int chs = sc.getNumChannels();
+    if (n <= 0 || chs <= 0)
+        return;
+    const float* l = sc.getReadPointer(0);
+    const float* r = chs > 1 ? sc.getReadPointer(1) : l;
+    const float lpAlpha =
+        std::clamp(static_cast<float>(2.0 * 3.14159265 * 135.0 / std::max(8000.0, sampleRate_)), 0.002f, 0.2f);
+    float blockPeak = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        const float mono = 0.5f * (l[i] + r[i]);
+        blockPeak = std::max(blockPeak, std::abs(mono));
+        scLp_ += lpAlpha * (mono - scLp_);
+        const float mag = std::abs(scLp_);
+        scEnvFast_ += (mag > scEnvFast_ ? 0.08f : 0.0025f) * (mag - scEnvFast_);
+        scEnvSlow_ += 0.00025f * (mag - scEnvSlow_);
+        if (scCooldown_ > 0) {
+            --scCooldown_;
+        } else if (scEnvFast_ > scEnvSlow_ * 1.85f && scEnvFast_ > 0.045f) {
+            const double beat = beatStart + static_cast<double>(i) * beatsPerSample;
+            const double stepPos = std::fmod(beat * 4.0, 16.0);
+            const int step16 = (static_cast<int>(std::lround(stepPos < 0.0 ? stepPos + 16.0 : stepPos)) % 16 + 16) % 16;
+            scStepHeat_[static_cast<std::size_t>(step16)] = 1.0f;
+            scCooldown_ = static_cast<int>(sampleRate_ * 0.085); // 85 ms retrigger guard
+        }
+    }
+    if (blockPeak > 0.003f)
+        scQuietBlocks_ = 0;
+    else if (scQuietBlocks_ < 200)
+        ++scQuietBlocks_;
+    sidechainActive_.store(scQuietBlocks_ < 120, std::memory_order_relaxed);
+
+    // Gentle decay so live drum changes update cleanly within ~2 bars.
+    std::uint16_t mask = 0u;
+    for (int s = 0; s < 16; ++s) {
+        auto& h = scStepHeat_[static_cast<std::size_t>(s)];
+        h *= 0.992f;
+        if (h > 0.22f)
+            mask = static_cast<std::uint16_t>(mask | (1u << static_cast<unsigned>(s)));
+    }
+    if (mask != 0u)
+        sidechainKickMask_.store(mask, std::memory_order_relaxed);
+}
+
+void PluginProcessor::drainRiffCapture() {
+    const auto scope = riffFifo_.read(riffFifo_.getNumReady());
+    if (scope.blockSize1 + scope.blockSize2 == 0)
+        return;
+    const int sec =
+        std::clamp(riffTargetSection_, 0, std::max(0, static_cast<int>(document_.song().sections.size()) - 1));
+    const float maxSteps =
+        static_cast<float>(document_.song().sections[static_cast<std::size_t>(sec)].bars * kStepsPerBar);
+    scope.forEach([&](int i) {
+        const auto& e = riffRing_[static_cast<std::size_t>(i)];
+        const float qStep = std::clamp(std::round(e.step * 2.0f) * 0.5f, 0.0f, std::max(0.0f, maxSteps - 0.5f));
+        if (e.on) {
+            riffOpen_[e.pitch] = qStep;
+        } else {
+            const auto it = riffOpen_.find(e.pitch);
+            const float start = it != riffOpen_.end() ? it->second : qStep;
+            float dur = qStep >= start ? std::max(0.5f, qStep - start) : 1.0f;
+            dur = std::min(dur, std::max(0.5f, maxSteps - start));
+            if (riffNotes_.size() < 64)
+                riffNotes_.push_back({ItemRef::section(sec), Role::melody, start, dur, static_cast<int>(e.pitch)});
+            if (it != riffOpen_.end())
+                riffOpen_.erase(it);
+        }
+    });
+}
+
+void PluginProcessor::toggleRiffCapture(int section) {
+    if (!recordingRiff_.load(std::memory_order_relaxed)) {
+        riffTargetSection_ = section;
+        riffNotes_.clear();
+        riffOpen_.clear();
+        riffFifo_.reset();
+        recordingRiff_.store(true, std::memory_order_relaxed);
+        return;
+    }
+    recordingRiff_.store(false, std::memory_order_relaxed);
+    drainRiffCapture();
+    // Close any still-held notes with a clean 2-step duration.
+    const int sec =
+        std::clamp(riffTargetSection_, 0, std::max(0, static_cast<int>(document_.song().sections.size()) - 1));
+    for (const auto& [pitch, start] : riffOpen_)
+        riffNotes_.push_back({ItemRef::section(sec), Role::melody, start, 2.0f, pitch});
+    riffOpen_.clear();
+    if (!riffNotes_.empty()) {
+        document_.importMelodyRiffAndHarmonize(sec, riffNotes_);
+        songChanged();
+    } else {
+        // If user already sketched/pinned Melody notes, lock Melody and reharmonize around them!
+        if (document_.pinCount(ItemRef::section(sec), Role::melody) > 0) {
+            if (!document_.song().part(Role::melody).locked)
+                document_.togglePartLock(Role::melody);
+            document_.mutateHarmony(sec, Mutation::twist);
+            songChanged();
+        }
+    }
+}
+
+void PluginProcessor::drainRemoteCommands() {
+    const int group = linkGroup();
+    const auto cmds = LinkHub::instance().drainRemote(group, instanceId_);
+    if (cmds.empty())
+        return;
+    bool edited = false;
+    const ItemRef activeItem = telemetry_.read().performance.item;
+    for (const auto& c : cmds) {
+        const Role r = static_cast<Role>(std::clamp<int>(c.role, 0, kRoleCount - 1));
+        switch (c.action) {
+        case RemoteAction::stepStyle:
+            document_.stepStyle(r, c.arg >= 0 ? 1 : -1);
+            edited = true;
+            break;
+        case RemoteAction::mutate: {
+            const auto m = static_cast<Mutation>(std::clamp<int>(c.arg, 0, 2));
+            document_.mutate(r, m, activeItem);
+            edited = true;
+            break;
+        }
+        case RemoteAction::toggleLock:
+            document_.togglePartLock(r);
+            edited = true;
+            break;
+        case RemoteAction::toggleMute:
+            document_.toggleMute(r);
+            edited = true;
+            break;
+        case RemoteAction::toggleSolo:
+            document_.toggleSolo(r);
+            edited = true;
+            break;
+        case RemoteAction::stepRegister: {
+            const int cur = document_.song().part(r).reg;
+            const int next = std::clamp(cur + (c.arg >= 0 ? 1 : -1), -1, 1);
+            if (next != cur) {
+                document_.setRegister(r, next);
+                edited = true;
+            }
+            break;
+        }
+        case RemoteAction::launchSection:
+            pushCommand({CommandKind::launch, c.arg});
+            break;
+        case RemoteAction::fireBridge:
+            pushCommand({CommandKind::fire, c.arg});
+            break;
+        case RemoteAction::globalMutate: {
+            const auto m = static_cast<Mutation>(std::clamp<int>(c.arg, 0, 2));
+            document_.globalMutate(activeItem, m, false);
+            edited = true;
+            break;
+        }
+        case RemoteAction::none:
+        default:
+            break;
+        }
+    }
+    if (edited)
+        songChanged();
+}
+
 void PluginProcessor::timerCallback() { serviceMessageThread(); }
 
 void PluginProcessor::serviceMessageThread() {
     drainCapture();
+    if (recordingRiff_.load(std::memory_order_relaxed))
+        drainRiffCapture();
     auto& hub = LinkHub::instance();
-    if (outputRole() >= 0) {
-        hub.releaseLeader(this);
-        if (const auto json = hub.songIfNewer(followerSongGeneration_))
+    const int group = linkGroup();
+    if (group != lastLinkGroup_) {
+        hub.releaseLeader(lastLinkGroup_, instanceId_);
+        hub.releaseSatellite(lastLinkGroup_, instanceId_);
+        lastLinkGroup_ = group;
+        followerSongGeneration_ = 0;
+    }
+    const int role = outputRole();
+    if (role >= 0) {
+        hub.releaseLeader(group, instanceId_);
+        hub.satelliteHeartbeat(group, role, instanceId_);
+        if (const auto json = hub.songIfNewer(group, followerSongGeneration_))
             if (auto song = parseSong(*json)) {
                 document_.mirror(*song);
                 publishSong();
                 state.state.setProperty(kSongProp, juce::String::fromUTF8(json->c_str()), nullptr);
             }
-    } else if (!hub.isLeader(this) && hub.claimLeader(this)) {
-        hub.publishSong(this, serialiseSong(document_.song()), document_.revision());
+    } else {
+        hub.releaseSatellite(group, instanceId_);
+        if (hub.isLeader(group, instanceId_)) {
+            hub.leaderHeartbeat(group, instanceId_);
+            drainRemoteCommands();
+        } else if (hub.claimLeader(group, instanceId_)) {
+            hub.publishSong(group, instanceId_, serialiseSong(document_.song()), document_.song().name,
+                            document_.revision());
+        }
     }
 }
 
@@ -401,8 +652,13 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         state.state.setProperty(kPresetNameProp, toJuce(document_.song().name), nullptr);
     }
     lastScene_ = values_.snapshot().choice(ParamId::scene);
+    const int group = linkGroup();
+    if (group != lastLinkGroup_) {
+        LinkHub::instance().releaseLeader(lastLinkGroup_, instanceId_);
+        lastLinkGroup_ = group;
+    }
     if (outputRole() >= 0) {
-        LinkHub::instance().releaseLeader(this);
+        LinkHub::instance().releaseLeader(group, instanceId_);
         followerSongGeneration_ = 0;
     }
     songChanged();

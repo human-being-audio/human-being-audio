@@ -33,11 +33,14 @@ struct CompiledPattern {
     std::array<CompiledNote, kMaxCompiledNotes> notes{}; // sorted by start
 };
 
+inline constexpr int kMaxBridgeSqueezeBars = 4; // late-launch squeezes (1..4 bars) inside a short phrase
+
 struct CompiledBridge {
     int from = 0;
     int to = 1;
     int bars = 2;
-    std::array<CompiledPattern, kMaxBridgeBars> fits{}; // fits[f - 1]: the bridge squeezed to f bars
+    CompiledPattern full{};                                    // full-length bridge (1, 2, 4, 8, or 16 bars)
+    std::array<CompiledPattern, kMaxBridgeSqueezeBars> fits{}; // fits[f - 1]: squeezed to 1..4 bars
 };
 
 // The key's own chords for one-key playing: white keys C..B play degrees 1-7.
@@ -52,6 +55,7 @@ struct CompiledSong {
     int sectionCount = 0;
     int bridgeCount = 0;
     std::array<bool, kRoleCount> audible{true, true, true, true}; // mute and solo, applied at output
+    std::array<std::uint8_t, kRoleCount> midiChannels{0, 1, 2, 3}; // 0-indexed MIDI output channel per role (0..15)
     std::array<CompiledPattern, kMaxSections> sections{};
     std::array<CompiledBridge, kMaxBridges> bridges{};
     std::array<KeyChords, kMaxSections> keyChords{};

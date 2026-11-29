@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The sketch synth: four quick part voices and a three-piece kit, so Ligature plays well on its own.
+// The built-in Keys synth: four cleanly separated musical voices (warm electric piano chords, mono analog-sub bass,
+// mono expressive soft-lead melody, delicate kalimba pluck arp) plus a subtle dry studio metronome click.
 // Allocation happens only in prepare(); everything else is [[clang::nonblocking]].
 #pragma once
 
@@ -15,7 +16,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <vector>
 
 namespace lg {
 
@@ -28,11 +28,11 @@ class SketchSynth {
 
     void prepare(double sampleRate) {
         sr_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
-        delayL_.assign(static_cast<std::size_t>(sr_ * 2.0), 0.0f);
-        delayR_.assign(delayL_.size(), 0.0f);
-        melodyCoefs_ = hba::dsp::SvfCoefs::make(4200.0, 0.5, sr_);
-        hatCoefs_ = hba::dsp::SvfCoefs::make(7500.0, 0.7, sr_);
-        clapCoefs_ = hba::dsp::SvfCoefs::make(1500.0, 0.8, sr_);
+        chordHpCoefs_ = hba::dsp::SvfCoefs::make(150.0, 0.707, sr_);
+        melodyHpCoefs_ = hba::dsp::SvfCoefs::make(260.0, 0.707, sr_);
+        arpHpCoefs_ = hba::dsp::SvfCoefs::make(340.0, 0.707, sr_);
+        woodMidCoefs_ = hba::dsp::SvfCoefs::make(1400.0, 1.8, sr_);
+        woodHighCoefs_ = hba::dsp::SvfCoefs::make(1950.0, 1.8, sr_);
         reset();
     }
 
@@ -41,22 +41,27 @@ class SketchSynth {
             v.active = false;
         for (auto& d : drums_)
             d.active = false;
-        std::fill(delayL_.begin(), delayL_.end(), 0.0f);
-        std::fill(delayR_.begin(), delayR_.end(), 0.0f);
-        writePos_ = 0;
+        chordHpL_.reset();
+        chordHpR_.reset();
+        melodyHpL_.reset();
+        melodyHpR_.reset();
+        arpHpL_.reset();
+        arpHpR_.reset();
     }
 
-    void setTempo(double bpm) noexcept LG_NONBLOCKING {
-        if (delayL_.size() < 2) {
-            delaySamples_ = 1;
-            return;
-        }
-        // A dotted-eighth echo on the melody and arp.
-        const double seconds = 60.0 / std::clamp(bpm, 40.0, 240.0) * 0.75;
-        delaySamples_ = std::clamp(static_cast<int>(seconds * sr_), 1, static_cast<int>(delayL_.size()) - 1);
-    }
+    void setTempo(double) noexcept LG_NONBLOCKING {}
 
     void noteOn(int role, int pitch, float velocity) noexcept LG_NONBLOCKING {
+        // Bass (1) and Melody (2) are strictly monophonic: rapidly fade any previous note of the same role so notes
+        // never smear or clash on top of each other.
+        if (role == 1 || role == 2) {
+            const double fastFade = coef(role == 1 ? 0.007 : 0.011);
+            for (auto& v : voices_)
+                if (v.active && v.role == role) {
+                    v.released = true;
+                    v.release = fastFade;
+                }
+        }
         Voice* slot = nullptr;
         for (auto& v : voices_)
             if (!v.active) {
@@ -76,56 +81,60 @@ class SketchSynth {
         v.pitch = pitch;
         v.velocity = std::clamp(velocity, 0.0f, 1.0f);
         v.freq = hba::dsp::midiToHz(static_cast<double>(pitch));
-        v.pan = role == 0   ? (static_cast<double>((pitch * 7) % 11) / 10.0 - 0.5) * 0.5
-                : role == 3 ? ((counter_++ & 1u) != 0u ? 0.3 : -0.3)
+        v.pan = role == 0   ? (std::clamp((static_cast<double>(pitch) - 64.0) / 24.0, -1.0, 1.0)) * 0.26
+                : role == 2 ? 0.05
+                : role == 3 ? ((counter_++ & 1u) != 0u ? 0.32 : -0.32)
                             : 0.0;
         v.gainL = std::sqrt(0.5 - v.pan) * 1.41421356;
         v.gainR = std::sqrt(0.5 + v.pan) * 1.41421356;
         const double vel = v.velocity;
         switch (role) {
-        case 0: // chords: detuned saws and a triangle through a closing low-pass
-            v.cutoff = 700.0 + 2400.0 * vel;
-            v.cutoffTarget = 900.0 + 500.0 * vel;
-            v.cutoffCoef = coef(0.25);
-            v.peak = 0.05 * vel;
-            v.attack = coef(0.004);
-            v.sustain = 0.6;
-            v.decay = coef(0.2);
-            v.release = coef(0.12);
-            v.q = 0.6;
+        case 0: // chords: warm Rhodes/electric keys with soft bell-tine attack and crisp release
+            v.cutoff = 1500.0 + 1900.0 * vel;
+            v.cutoffTarget = 950.0 + 550.0 * vel;
+            v.cutoffCoef = coef(0.24);
+            v.peak = 0.095 * vel;
+            v.attack = coef(0.0025);
+            v.sustain = 0.52;
+            v.decay = coef(0.32);
+            v.release = coef(0.055);
+            v.tineDecay = std::exp(-1.0 / (0.036 * sr_));
+            v.q = 0.58;
             break;
-        case 1: // bass: saw and sine
-            v.cutoff = 280.0 + 700.0 * vel;
-            v.cutoffTarget = 220.0 + 260.0 * vel;
-            v.cutoffCoef = coef(0.12);
-            v.peak = 0.2 * vel;
-            v.attack = coef(0.003);
-            v.sustain = 0.75;
-            v.decay = coef(0.15);
-            v.release = coef(0.04);
-            v.q = 1.1;
+        case 1: // bass: focused mono sub + warm low-passed analog body
+            v.cutoff = 480.0 + 440.0 * vel;
+            v.cutoffTarget = 210.0 + 150.0 * vel;
+            v.cutoffCoef = coef(0.09);
+            v.peak = 0.24 * vel;
+            v.attack = coef(0.0025);
+            v.sustain = 0.72;
+            v.decay = coef(0.14);
+            v.release = coef(0.024);
+            v.q = 0.72;
             break;
-        case 2: // melody: a soft bell
-            v.cutoff = 4200.0;
-            v.cutoffTarget = 4200.0;
-            v.cutoffCoef = coef(1.0);
-            v.peak = 0.085 * vel;
-            v.attack = coef(0.003);
-            v.sustain = 0.45;
-            v.decay = coef(0.22);
-            v.release = coef(0.14);
-            v.q = 0.5;
+        case 2: // melody: silky warm flute/celesta lead with subtle delayed vibrato
+            v.cutoff = 2400.0 + 1100.0 * vel;
+            v.cutoffTarget = 1250.0 + 450.0 * vel;
+            v.cutoffCoef = coef(0.18);
+            v.peak = 0.145 * vel;
+            v.attack = coef(0.005);
+            v.sustain = 0.64;
+            v.decay = coef(0.18);
+            v.release = coef(0.052);
+            v.tineDecay = std::exp(-1.0 / (0.022 * sr_));
+            v.q = 0.58;
             break;
-        default: // arp: a short pluck
-            v.cutoff = 2600.0;
-            v.cutoffTarget = 900.0;
-            v.cutoffCoef = coef(0.06);
-            v.peak = 0.032 * vel;
-            v.attack = coef(0.0015);
-            v.sustain = 0.2;
-            v.decay = coef(0.06);
-            v.release = coef(0.05);
-            v.q = 2.0;
+        default: // arp: delicate kalimba / harp pluck with crisp harmonic transient
+            v.cutoff = 3200.0 + 900.0 * vel;
+            v.cutoffTarget = 1050.0;
+            v.cutoffCoef = coef(0.055);
+            v.peak = 0.088 * vel;
+            v.attack = coef(0.0012);
+            v.sustain = 0.10;
+            v.decay = coef(0.085);
+            v.release = coef(0.032);
+            v.tineDecay = std::exp(-1.0 / (0.026 * sr_));
+            v.q = 0.70;
             break;
         }
     }
@@ -156,35 +165,44 @@ class SketchSynth {
 
     // Adds `count` samples into left/right (which the caller has cleared or filled).
     void render(float* left, float* right, int count, float gain) noexcept LG_NONBLOCKING {
-        const std::size_t size = delayL_.size();
-        const bool hasEcho = size >= 2 && delaySamples_ > 0 && static_cast<std::size_t>(delaySamples_) < size;
         for (int i = 0; i < count; ++i) {
-            double l = 0.0, r = 0.0, send = 0.0;
+            double chordL = 0.0, chordR = 0.0;
+            double bassM = 0.0;
+            double melL = 0.0, melR = 0.0;
+            double arpL = 0.0, arpR = 0.0;
             for (auto& v : voices_) {
                 if (!v.active)
                     continue;
                 const double s = renderVoice(v);
-                l += s * v.gainL;
-                r += s * v.gainR;
-                if (v.role >= 2)
-                    send += s * 0.22;
+                switch (v.role) {
+                case 0:
+                    chordL += s * v.gainL;
+                    chordR += s * v.gainR;
+                    break;
+                case 1:
+                    bassM += s;
+                    break;
+                case 2:
+                    melL += s * v.gainL;
+                    melR += s * v.gainR;
+                    break;
+                default:
+                    arpL += s * v.gainL;
+                    arpR += s * v.gainR;
+                    break;
+                }
             }
+            // Per-bus high-pass filtering keeps chords, melody and arp cleanly out of the bass's low end.
+            double l = chordHpL_.highpass(chordHpCoefs_, chordL) + bassM + melodyHpL_.highpass(melodyHpCoefs_, melL) +
+                       arpHpL_.highpass(arpHpCoefs_, arpL);
+            double r = chordHpR_.highpass(chordHpCoefs_, chordR) + bassM + melodyHpR_.highpass(melodyHpCoefs_, melR) +
+                       arpHpR_.highpass(arpHpCoefs_, arpR);
             for (auto& d : drums_) {
                 if (!d.active)
                     continue;
                 const double s = renderDrum(d);
                 l += s;
                 r += s;
-            }
-            // Ping-pong echo.
-            if (hasEcho) {
-                const std::size_t readPos = (writePos_ + size - static_cast<std::size_t>(delaySamples_)) % size;
-                const double echoL = delayR_[readPos], echoR = delayL_[readPos];
-                delayL_[writePos_] = static_cast<float>(send + echoL * 0.32);
-                delayR_[writePos_] = static_cast<float>(echoR * 0.32);
-                writePos_ = (writePos_ + 1) % size;
-                l += echoL * 0.6;
-                r += echoR * 0.6;
             }
 
             l = hba::dsp::softClip(l * gain);
@@ -203,7 +221,10 @@ class SketchSynth {
         float velocity = 0.8f;
         double freq = 440.0;
         double phase[3]{};
+        double vibPhase = 0.0;
         double env = 0.0;
+        double tineEnv = 1.0;
+        double tineDecay = 0.999;
         bool attacking = true;
         double peak = 0.05, sustain = 0.6, attack = 0.01, decay = 0.01, release = 0.01;
         double cutoff = 1000.0, cutoffTarget = 1000.0, cutoffCoef = 0.001, q = 0.7;
@@ -228,7 +249,7 @@ class SketchSynth {
         ++v.age;
         if (v.released) {
             v.env += (0.0 - v.env) * v.release;
-            if (v.env < 1e-5) {
+            if (v.env < 2e-4) {
                 v.active = false;
                 return 0.0;
             }
@@ -242,64 +263,91 @@ class SketchSynth {
             v.env += (v.peak * v.sustain - v.env) * v.decay;
         }
         v.cutoff += (v.cutoffTarget - v.cutoff) * v.cutoffCoef;
-        const double inc = v.freq / sr_;
+        double freq = v.freq;
+        if (v.role == 2) { // subtle delayed vibrato on sustained melody notes
+            const double ageSec = static_cast<double>(v.age) / sr_;
+            const double vibDepth = std::clamp((ageSec - 0.16) * 4.5, 0.0, 1.0) * 0.0032; // ~5.5 cents
+            v.vibPhase += 5.2 / sr_;
+            if (v.vibPhase >= 1.0)
+                v.vibPhase -= 1.0;
+            freq *= 1.0 + vibDepth * std::sin(hba::dsp::kTwoPi * v.vibPhase);
+        }
+        const double inc = freq / sr_;
         double x = 0.0;
         switch (v.role) {
-        case 0:
-            x = 0.55 * hba::dsp::polyBlepSaw(v.phase[0], inc * 0.99596) +
-                0.55 * hba::dsp::polyBlepSaw(v.phase[1], inc * 1.00405) + 0.8 * triangle(v.phase[2]);
-            advance(v.phase[0], inc * 0.99596);
-            advance(v.phase[1], inc * 1.00405);
-            advance(v.phase[2], inc);
+        case 0: { // warm Rhodes / electric piano
+            const double p1 = hba::dsp::kTwoPi * v.phase[0];
+            const double tine = std::sin(hba::dsp::kTwoPi * v.phase[2]) * 0.16 * v.velocity * v.tineEnv;
+            x = 0.68 * std::sin(p1) + 0.21 * std::sin(hba::dsp::kTwoPi * v.phase[1]) + 0.06 * std::sin(3.0 * p1) + tine;
+            v.tineEnv *= v.tineDecay;
+            advance(v.phase[0], inc);
+            advance(v.phase[1], inc * 2.0);
+            advance(v.phase[2], inc * 7.0);
             break;
-        case 1:
-            x = 0.6 * hba::dsp::polyBlepSaw(v.phase[0], inc) + 1.1 * std::sin(2.0 * hba::dsp::kPi * v.phase[1]);
+        }
+        case 1: { // focused mono analog-sub bass
+            const double sub = std::sin(hba::dsp::kTwoPi * v.phase[1]);
+            const double body = hba::dsp::polyBlepSaw(v.phase[0], inc);
+            x = std::tanh((0.78 * sub + 0.36 * body + 0.12 * std::sin(2.0 * hba::dsp::kTwoPi * v.phase[1])) * 1.15);
             advance(v.phase[0], inc);
             advance(v.phase[1], inc);
             break;
-        case 2:
-            x = triangle(v.phase[0]) + 0.22 * std::sin(2.0 * hba::dsp::kPi * v.phase[1]) +
-                0.05 * std::sin(2.0 * hba::dsp::kPi * v.phase[2]);
+        }
+        case 2: { // silky warm flute/celesta lead (zero square buzz)
+            const double p1 = hba::dsp::kTwoPi * v.phase[0];
+            const double chiff = std::sin(hba::dsp::kTwoPi * v.phase[2]) * 0.08 * v.tineEnv;
+            x = 0.62 * std::sin(p1) + 0.30 * triangle(v.phase[1]) + 0.14 * std::sin(2.0 * p1) + chiff;
+            v.tineEnv *= v.tineDecay;
             advance(v.phase[0], inc);
-            advance(v.phase[1], inc * 2.0);
-            advance(v.phase[2], inc * 3.01);
-            break;
-        default:
-            x = 0.55 * hba::dsp::polyBlepSquare(v.phase[0], inc) + 0.3 * triangle(v.phase[1]);
-            advance(v.phase[0], inc);
-            advance(v.phase[1], inc * 2.0);
+            advance(v.phase[1], inc);
+            advance(v.phase[2], inc * 4.0);
             break;
         }
-        const auto c = (v.role == 2) ? melodyCoefs_ : hba::dsp::SvfCoefs::make(v.cutoff, v.q, sr_);
+        default: { // delicate kalimba / harp pluck
+            const double fund = std::sin(hba::dsp::kTwoPi * v.phase[0]);
+            const double h2 = std::sin(hba::dsp::kTwoPi * v.phase[1]) * (0.14 + 0.20 * v.tineEnv);
+            const double h3 = std::sin(hba::dsp::kTwoPi * v.phase[2]) * 0.15 * v.tineEnv;
+            x = 0.72 * fund + h2 + h3;
+            v.tineEnv *= v.tineDecay;
+            advance(v.phase[0], inc);
+            advance(v.phase[1], inc * 2.0);
+            advance(v.phase[2], inc * 3.0);
+            break;
+        }
+        }
+        const auto c = hba::dsp::SvfCoefs::make(std::min(v.cutoff, 0.42 * sr_), v.q, sr_);
         return v.filter.lowpass(c, x) * v.env;
     }
 
+    // Subtle dry studio metronome (damped felt downbeat + clean woodblock ticks).
     double renderDrum(Drum& d) noexcept LG_NONBLOCKING {
         const double t = d.t;
         d.t += 1.0 / sr_;
         double out = 0.0;
         switch (d.kind) {
-        case DrumKind::kick: {
-            const double f = 46.0 + 104.0 * std::exp(-t / 0.035);
+        case DrumKind::kick: { // warm damped felt tap on bar 1
+            const double f = 76.0 + 74.0 * std::exp(-t / 0.016);
             d.phase += f / sr_;
-            out = std::sin(2.0 * hba::dsp::kPi * d.phase) * 0.55 * std::exp(-t / 0.11);
-            if (t > 0.4)
+            out = std::sin(hba::dsp::kTwoPi * d.phase) * 0.16 * std::exp(-t / 0.032);
+            if (t > 0.16)
                 d.active = false;
             break;
         }
-        case DrumKind::hat: {
-            out = d.filter.highpass(hatCoefs_, noise_.nextBipolar()) * 0.09 * std::exp(-t / 0.014);
-            if (t > 0.08)
+        case DrumKind::hat: { // gentle quarter-note woodblock tick (beats 2, 3, 4)
+            d.phase += 1180.0 / sr_;
+            const double env = std::exp(-t / 0.0095);
+            const double knock = d.filter.bandpass(woodMidCoefs_, noise_.nextBipolar()) * 0.35 * std::exp(-t / 0.003);
+            out = (std::sin(hba::dsp::kTwoPi * d.phase) * 0.09 + knock * 0.09) * env;
+            if (t > 0.06)
                 d.active = false;
             break;
         }
-        case DrumKind::clap: {
-            double env = 0.0;
-            for (const double start : {0.0, 0.012, 0.024})
-                if (t >= start)
-                    env += std::exp(-(t - start) / (start < 0.02 ? 0.006 : 0.05));
-            out = d.filter.bandpass(clapCoefs_, noise_.nextBipolar()) * 0.18 * env;
-            if (t > 0.25)
+        case DrumKind::clap: { // crisp higher woodblock downbeat accent
+            d.phase += 1740.0 / sr_;
+            const double env = std::exp(-t / 0.011);
+            const double knock = d.filter.bandpass(woodHighCoefs_, noise_.nextBipolar()) * 0.35 * std::exp(-t / 0.003);
+            out = (std::sin(hba::dsp::kTwoPi * d.phase) * 0.11 + knock * 0.11) * env;
+            if (t > 0.07)
                 d.active = false;
             break;
         }
@@ -315,16 +363,16 @@ class SketchSynth {
     }
 
     double sr_ = 48000.0;
-    hba::dsp::SvfCoefs melodyCoefs_ = hba::dsp::SvfCoefs::make(4200.0, 0.5, 48000.0);
-    hba::dsp::SvfCoefs hatCoefs_ = hba::dsp::SvfCoefs::make(7500.0, 0.7, 48000.0);
-    hba::dsp::SvfCoefs clapCoefs_ = hba::dsp::SvfCoefs::make(1500.0, 0.8, 48000.0);
+    hba::dsp::SvfCoefs chordHpCoefs_ = hba::dsp::SvfCoefs::make(150.0, 0.707, 48000.0);
+    hba::dsp::SvfCoefs melodyHpCoefs_ = hba::dsp::SvfCoefs::make(260.0, 0.707, 48000.0);
+    hba::dsp::SvfCoefs arpHpCoefs_ = hba::dsp::SvfCoefs::make(340.0, 0.707, 48000.0);
+    hba::dsp::SvfCoefs woodMidCoefs_ = hba::dsp::SvfCoefs::make(1400.0, 1.8, 48000.0);
+    hba::dsp::SvfCoefs woodHighCoefs_ = hba::dsp::SvfCoefs::make(1950.0, 1.8, 48000.0);
+    hba::dsp::SvfState chordHpL_, chordHpR_, melodyHpL_, melodyHpR_, arpHpL_, arpHpR_;
     std::array<Voice, kVoices> voices_{};
     std::array<Drum, kDrums> drums_{};
-    std::vector<float> delayL_, delayR_;
-    std::size_t writePos_ = 0;
-    int delaySamples_ = 1000;
     std::uint32_t counter_ = 0;
-    hba::dsp::XorShift32 noise_;
+    hba::dsp::XorShift32 noise_{0x6a09e667u};
 };
 
 } // namespace lg

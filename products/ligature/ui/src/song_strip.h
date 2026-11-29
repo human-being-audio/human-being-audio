@@ -28,6 +28,7 @@ class SongStrip final : public Panel {
         ItemRef item;
         int progress = 0; // 0..1000 of the playing item
         bool hold = false;
+        int holdPass = 0;
         int queuedTile = -1;
         std::string tileLabel;
         int queuedKnot = -1;
