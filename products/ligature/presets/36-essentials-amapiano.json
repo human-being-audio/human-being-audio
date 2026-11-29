@@ -1,0 +1,152 @@
+{
+    "format": 2,
+    "name": "Afro \u2014 Amapiano Log",
+    "category": "Essentials",
+    "bpm": 114.0,
+    "voiceLead": true,
+    "swing": 0.2,
+    "humanize": 0.24,
+    "modalBrightness": 0.5,
+    "energy": 0.55,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "off",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Groove A",
+            "key": {
+                "tonic": "A",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "A",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "shell"
+                },
+                {
+                    "root": "F",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "shell"
+                },
+                {
+                    "root": "D",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "shell"
+                },
+                {
+                    "root": "G",
+                    "quality": "six9",
+                    "beats": 4,
+                    "voicing": "shell"
+                }
+            ],
+            "stutter": {
+                "14": "accent"
+            }
+        },
+        {
+            "name": "Log Drop",
+            "key": {
+                "tonic": "A",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "F",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "G",
+                    "quality": "six9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "A",
+                    "quality": "m9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "C",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "46": "gate",
+                "62": "fill"
+            }
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 4,
+            "route": "strip",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 4,
+            "route": "lift",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "House",
+            "density": 0.56,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Bounce",
+            "density": 0.72,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 3,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Pentatonic",
+            "density": 0.46,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 2,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Off",
+            "density": 0.4,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

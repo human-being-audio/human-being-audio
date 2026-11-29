@@ -1,5 +1,7 @@
 add_executable(lg_plugin_tests
-    PluginTests.cpp)
+    PluginTests.cpp
+    "${PROJECT_SOURCE_DIR}/plugin/src/LinkProcessor.cpp"
+    "${PROJECT_SOURCE_DIR}/plugin/src/LinkEditor.cpp")
 
 if(WIN32)
     target_sources(lg_plugin_tests PRIVATE

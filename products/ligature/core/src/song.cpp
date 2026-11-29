@@ -13,14 +13,94 @@ namespace {
 
 using json = nlohmann::json;
 
-constexpr std::array<std::string_view, 5> kChordStyles{"Hold", "Stabs", "2-Step", "Push", "Pulse"};
-constexpr std::array<std::string_view, 4> kBassStyles{"Anchor", "Garage", "Offbeat", "Rolling"};
-constexpr std::array<std::string_view, 4> kMelodyStyles{"Motif", "Hook", "Answer", "Off"};
-constexpr std::array<std::string_view, 4> kArpStyles{"Up 16ths", "Pluck 8ths", "Counter", "Off"};
+constexpr std::uint16_t maskOf(std::initializer_list<int> steps) noexcept {
+    std::uint16_t m = 0;
+    for (int s : steps)
+        if (s >= 0 && s < 16)
+            m = static_cast<std::uint16_t>(m | (1u << static_cast<unsigned>(s)));
+    return m;
+}
+
+// clang-format off
+constexpr std::array<StyleInfo, 12> kChordCatalog{{
+    {"Hold",       "Sustain", false, maskOf({0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15})},
+    {"Stabs",      "Groove",  true,  maskOf({2, 6, 10, 14})},
+    {"2-Step",     "Groove",  true,  maskOf({0, 3, 6, 10, 13})},
+    {"Push",       "Sustain", false, maskOf({0, 10, 14})},
+    {"Pulse",      "Groove",  true,  maskOf({0, 2, 4, 6, 8, 10, 12, 14})},
+    {"Swell",      "Sustain", false, maskOf({0, 1, 2, 8, 9})},
+    {"House",      "Groove",  true,  maskOf({0, 3, 6, 11, 14})},
+    {"Neo-Soul",   "Groove",  true,  maskOf({0, 7, 10, 14})},
+    {"Funk",       "Groove",  true,  maskOf({0, 2, 7, 10, 12, 15})},
+    {"Broken",     "Motion",  true,  maskOf({0, 4, 6, 8, 12, 14})},
+    {"Strum",      "Motion",  true,  maskOf({0, 1, 6, 7, 10, 11})},
+    {"Arp Comp",   "Motion",  true,  maskOf({0, 2, 4, 6, 8, 10, 12, 14})},
+}};
+
+constexpr std::array<StyleInfo, 12> kBassCatalog{{
+    {"Anchor",     "Foundation", false, maskOf({0, 1, 2, 3, 12})},
+    {"Garage",     "Groove",     true,  maskOf({0, 3, 6, 10, 14})},
+    {"Offbeat",    "Groove",     true,  maskOf({2, 6, 10, 14})},
+    {"Rolling",    "Groove",     true,  maskOf({0, 2, 3, 6, 8, 10, 11, 14})},
+    {"Sub Pulse",  "Foundation", true,  maskOf({0, 4, 8, 12})},
+    {"Halftime",   "Foundation", false, maskOf({0, 1, 10, 14})},
+    {"Pedal",      "Foundation", true,  maskOf({0, 2, 4, 6, 8, 10, 12, 14})},
+    {"Octave",     "Groove",     true,  maskOf({0, 2, 4, 6, 8, 10, 12, 14})},
+    {"Funk",       "Groove",     true,  maskOf({0, 3, 7, 10, 12, 15})},
+    {"Acid",       "Groove",     true,  maskOf({0, 1, 3, 6, 8, 9, 11, 14})},
+    {"Walking",    "Melodic",    true,  maskOf({0, 4, 8, 12})},
+    {"Bounce",     "Melodic",    true,  maskOf({0, 3, 6, 8, 11, 14})},
+}};
+
+constexpr std::array<StyleInfo, 11> kMelodyCatalog{{
+    {"Motif",      "Lead",     false, maskOf({0, 3, 6, 8, 12})},
+    {"Hook",       "Lead",     false, maskOf({0, 3, 6})},
+    {"Answer",     "Lead",     false, maskOf({0, 2, 6, 10, 12})},
+    {"Lyrical",    "Lead",     false, maskOf({0, 4, 10, 12})},
+    {"Top-Line",   "Lead",     false, maskOf({0, 6, 8, 14})},
+    {"Pentatonic", "Riff",     false, maskOf({0, 2, 5, 8, 10, 14})},
+    {"Syncopated", "Riff",     false, maskOf({2, 5, 7, 11, 14})},
+    {"Ostinato",   "Riff",     false, maskOf({0, 3, 6, 9, 12})},
+    {"Cascade",    "Textural", false, maskOf({0, 2, 4, 6, 8, 10})},
+    {"Echo",       "Textural", false, maskOf({0, 2, 4, 8, 10})},
+    {"Off",        "Off",      false, 0},
+}};
+
+constexpr std::array<StyleInfo, 11> kArpCatalog{{
+    {"Up 16ths",   "Classic",  true,  maskOf({0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15})},
+    {"Pluck 8ths", "Classic",  true,  maskOf({0, 2, 4, 6, 8, 10, 12, 14})},
+    {"Counter",    "Harmonic", false, maskOf({0, 8})},
+    {"Pendulum",   "Classic",  true,  maskOf({0, 2, 4, 6, 8, 10, 12, 14})},
+    {"Cascade",    "Classic",  true,  maskOf({0, 1, 2, 3, 8, 9, 10, 11})},
+    {"Euclidean",  "Rhythmic", true,  maskOf({0, 3, 6, 10, 13})},
+    {"Poly 3:4",   "Rhythmic", true,  maskOf({0, 3, 6, 9, 12, 15})},
+    {"Gate",       "Rhythmic", true,  maskOf({0, 2, 3, 6, 8, 10, 11, 14})},
+    {"Alberti",    "Harmonic", true,  maskOf({0, 2, 4, 6, 8, 10, 12, 14})},
+    {"Harp",       "Harmonic", true,  maskOf({0, 1, 2, 3, 4, 8, 12})},
+    {"Off",        "Off",      false, 0},
+}};
+
+constexpr std::array<std::string_view, 12> kChordStyles{
+    "Hold", "Stabs", "2-Step", "Push", "Pulse", "Swell", "House", "Neo-Soul", "Funk", "Broken", "Strum", "Arp Comp"};
+constexpr std::array<std::string_view, 12> kBassStyles{
+    "Anchor", "Garage", "Offbeat", "Rolling", "Sub Pulse", "Halftime", "Pedal", "Octave", "Funk", "Acid", "Walking", "Bounce"};
+constexpr std::array<std::string_view, 11> kMelodyStyles{
+    "Motif", "Hook", "Answer", "Lyrical", "Top-Line", "Pentatonic", "Syncopated", "Ostinato", "Cascade", "Echo", "Off"};
+constexpr std::array<std::string_view, 11> kArpStyles{
+    "Up 16ths", "Pluck 8ths", "Counter", "Pendulum", "Cascade", "Euclidean", "Poly 3:4", "Gate", "Alberti", "Harp", "Off"};
+
+constexpr std::array<std::string_view, 3> kChordCategories{"Sustain", "Groove", "Motion"};
+constexpr std::array<std::string_view, 3> kBassCategories{"Foundation", "Groove", "Melodic"};
+constexpr std::array<std::string_view, 3> kMelodyCategories{"Lead", "Riff", "Textural"};
+constexpr std::array<std::string_view, 3> kArpCategories{"Classic", "Rhythmic", "Harmonic"};
+
 constexpr std::array<std::string_view, kRoleCount> kRoleNames{"Chords", "Bass", "Melody", "Arp"};
-constexpr std::array<std::string_view, 4> kStutterNames{"none", "r32", "r64", "gate"};
-constexpr std::array<std::string_view, 3> kVoicingNames{"close", "drop2", "spread"};
+constexpr std::array<std::string_view, 6> kStutterNames{"none", "r32", "r64", "gate", "accent", "fill"};
+constexpr std::array<std::string_view, 6> kGrooveLabels{"Off", "Roll 1/32", "Roll 1/64", "Rest", "Accent", "Fill"};
+constexpr std::array<std::string_view, 6> kVoicingNames{"close", "drop2", "spread", "shell", "quartal", "open"};
 constexpr std::array<std::string_view, 7> kFamilyNames{"maj", "min", "dom", "sus", "hdim", "dim", "aug"};
+constexpr std::array<std::string_view, 3> kKickModeNames{"off", "duck", "lock"};
+// clang-format on
 
 int parsePc(const json& j, int fallback) {
     if (j.is_number_integer())
@@ -99,6 +179,8 @@ json chordJson(const Chord& c) {
         j["inversion"] = c.inversion;
     if (c.family != qualityInfo(c.quality).family)
         j["family"] = std::string(kFamilyNames[static_cast<std::size_t>(c.family)]);
+    if (c.locked)
+        j["locked"] = true;
     return j;
 }
 
@@ -115,6 +197,7 @@ std::optional<Chord> parseChord(const json& j) {
     if (j.contains("family") && j["family"].is_string())
         c.family =
             static_cast<Family>(indexIn(kFamilyNames, j["family"].get<std::string>(), static_cast<int>(c.family)));
+    c.locked = j.value("locked", false);
     return c;
 }
 
@@ -129,13 +212,14 @@ ItemRef parseItem(const json& j) {
     return r;
 }
 
-void fitChords(Section& s) {
-    const float total = static_cast<float>(s.bars * 4);
-    if (s.chords.empty())
-        s.chords.push_back(makeChord(s.key.tonic, s.key.mode == Mode::major ? Quality::maj9 : Quality::m9, total));
+void fitChordList(std::vector<Chord>& chords, int bars, Key fallbackKey) {
+    const float total = static_cast<float>(bars * 4);
+    if (chords.empty())
+        chords.push_back(
+            makeChord(fallbackKey.tonic, fallbackKey.mode == Mode::major ? Quality::maj9 : Quality::m9, total));
     float at = 0.0f;
     std::vector<Chord> out;
-    for (auto c : s.chords) {
+    for (auto c : chords) {
         if (at >= total - 1e-4f)
             break;
         const float rawBeats = std::isfinite(c.beats) ? c.beats : 4.0f;
@@ -146,12 +230,29 @@ void fitChords(Section& s) {
     }
     if (at < total - 1e-4f)
         out.back().beats += total - at;
-    s.chords = std::move(out);
+    chords = std::move(out);
 }
+
+void fitChords(Section& s) { fitChordList(s.chords, s.bars, s.key); }
 
 } // namespace
 
 std::string_view roleName(Role r) noexcept { return kRoleNames[static_cast<std::size_t>(r)]; }
+
+std::span<const StyleInfo> styleCatalog(Role r) noexcept {
+    switch (r) {
+    case Role::chords:
+        return kChordCatalog;
+    case Role::bass:
+        return kBassCatalog;
+    case Role::melody:
+        return kMelodyCatalog;
+    case Role::arp:
+        return kArpCatalog;
+    default:
+        return {};
+    }
+}
 
 std::span<const std::string_view> styleNames(Role r) noexcept {
     switch (r) {
@@ -168,6 +269,21 @@ std::span<const std::string_view> styleNames(Role r) noexcept {
     }
 }
 
+std::span<const std::string_view> styleCategories(Role r) noexcept {
+    switch (r) {
+    case Role::chords:
+        return kChordCategories;
+    case Role::bass:
+        return kBassCategories;
+    case Role::melody:
+        return kMelodyCategories;
+    case Role::arp:
+        return kArpCategories;
+    default:
+        return {};
+    }
+}
+
 bool styleIsOff(Role r, int style) noexcept {
     const auto names = styleNames(r);
     return style >= 0 && static_cast<std::size_t>(style) < names.size() &&
@@ -175,19 +291,41 @@ bool styleIsOff(Role r, int style) noexcept {
 }
 
 bool rateApplies(Role r, int style) noexcept {
-    switch (r) {
-    case Role::chords:
-        return style == 1 || style == 2 || style == 4;
-    case Role::bass:
-        return style >= 1;
-    case Role::arp:
-        return style == 0 || style == 1;
-    default:
-        return false;
-    }
+    const auto cat = styleCatalog(r);
+    return style >= 0 && static_cast<std::size_t>(style) < cat.size() && cat[static_cast<std::size_t>(style)].usesRate;
 }
 
 std::string_view stutterString(Stutter s) noexcept { return kStutterNames[static_cast<std::size_t>(s)]; }
+
+std::string_view grooveLabel(Stutter s) noexcept { return kGrooveLabels[static_cast<std::size_t>(s)]; }
+
+std::string_view kickModeString(KickMode m) noexcept { return kKickModeNames[static_cast<std::size_t>(m)]; }
+
+BridgeChoreo effectiveBridgeChoreo(const Song& song, int bridge) {
+    if (bridge < 0 || bridge >= static_cast<int>(song.bridges.size()))
+        return {};
+    const auto& b = song.bridges[static_cast<std::size_t>(bridge)];
+    if (b.customChoreo)
+        return b.choreo;
+    const auto& from =
+        song.sections[static_cast<std::size_t>(std::clamp(b.from, 0, static_cast<int>(song.sections.size()) - 1))];
+    const auto& to =
+        song.sections[static_cast<std::size_t>(std::clamp(b.to, 0, static_cast<int>(song.sections.size()) - 1))];
+    return routeOrFirst(from.key, to.key, b.route).defaultChoreo;
+}
+
+bool effectiveDropBreath(const Song& song, int bridge) {
+    if (bridge < 0 || bridge >= static_cast<int>(song.bridges.size()))
+        return false;
+    const auto& b = song.bridges[static_cast<std::size_t>(bridge)];
+    if (b.dropBreath >= 0)
+        return b.dropBreath > 0;
+    const auto& from =
+        song.sections[static_cast<std::size_t>(std::clamp(b.from, 0, static_cast<int>(song.sections.size()) - 1))];
+    const auto& to =
+        song.sections[static_cast<std::size_t>(std::clamp(b.to, 0, static_cast<int>(song.sections.size()) - 1))];
+    return routeOrFirst(from.key, to.key, b.route).defaultDropBreath;
+}
 
 std::string sectionLetter(int index) { return std::string(1, static_cast<char>('A' + std::clamp(index, 0, 25))); }
 
@@ -208,8 +346,11 @@ void normaliseBridges(Song& song) {
                 b.from = i;
                 b.to = to;
                 const bool closing = to == 0;
+                const bool sameKey =
+                    song.sections[static_cast<std::size_t>(i)].key == song.sections[static_cast<std::size_t>(to)].key;
                 b.bars = closing ? 1 : 2;
-                b.route = closing ? RouteId::dominant : RouteId::backdoor;
+                b.route = sameKey ? (closing ? RouteId::strip : RouteId::lift)
+                                  : (closing ? RouteId::dominant : RouteId::backdoor);
                 out.push_back(b);
             }
         }
@@ -224,6 +365,13 @@ void normaliseBridges(Song& song) {
     for (auto& p : song.pins)
         if (p.item.isBridge())
             p.item.index = newIndex[static_cast<std::size_t>(p.item.index)];
+    std::erase_if(song.barSeeds, [&](const BarSeed& bs) {
+        return bs.item.isBridge() && (bs.item.index < 0 || static_cast<std::size_t>(bs.item.index) >= newIndex.size() ||
+                                      newIndex[static_cast<std::size_t>(bs.item.index)] < 0);
+    });
+    for (auto& bs : song.barSeeds)
+        if (bs.item.isBridge())
+            bs.item.index = newIndex[static_cast<std::size_t>(bs.item.index)];
 }
 
 void normalise(Song& song) {
@@ -235,9 +383,12 @@ void normalise(Song& song) {
     }
     if (song.sections.size() > static_cast<std::size_t>(kMaxSections))
         song.sections.resize(static_cast<std::size_t>(kMaxSections));
-    for (auto& s : song.sections) {
+    for (std::size_t si = 0; si < song.sections.size(); ++si) {
+        auto& s = song.sections[si];
         s.bars = std::clamp(s.bars, 1, kMaxSectionBars);
         s.key.tonic = mod12(s.key.tonic);
+        if (si == 0)
+            s.deriveFromA = false;
         fitChords(s);
         std::erase_if(s.stutter, [&](const auto& kv) { return kv.first < 0 || kv.first >= s.bars * kStepsPerBar; });
     }
@@ -251,6 +402,13 @@ void normalise(Song& song) {
     normaliseBridges(song);
     for (auto& b : song.bridges) {
         b.bars = std::clamp(b.bars, 1, kMaxBridgeBars);
+        b.dropBreath = std::clamp(b.dropBreath, -1, 1);
+        if (!b.customChords.empty()) {
+            const Key toKey =
+                song.sections[static_cast<std::size_t>(std::clamp(b.to, 0, static_cast<int>(song.sections.size()) - 1))]
+                    .key;
+            fitChordList(b.customChords, b.bars, toKey);
+        }
         std::erase_if(b.stutter, [&](const auto& kv) { return kv.first < 0 || kv.first >= b.bars * kStepsPerBar; });
     }
     for (int r = 0; r < kRoleCount; ++r) {
@@ -260,14 +418,23 @@ void normalise(Song& song) {
         p.reg = std::clamp(p.reg, -1, 1);
         const float rate = std::isfinite(p.rate) ? p.rate : 1.0f;
         p.rate = rate < 0.75f ? 0.5f : (rate > 1.5f ? 2.0f : 1.0f);
+        p.midiChannel = std::clamp(p.midiChannel, 0, 16);
     }
     song.bpm = std::clamp(std::isfinite(song.bpm) ? song.bpm : 122.0, 40.0, 220.0);
+    song.grooveMask &= 0x0Fu;
+    song.swing = std::clamp(std::isfinite(song.swing) ? song.swing : 0.0f, 0.0f, 0.65f);
+    song.humanize = std::clamp(std::isfinite(song.humanize) ? song.humanize : 0.0f, 0.0f, 1.0f);
+    song.modalBrightness = std::clamp(std::isfinite(song.modalBrightness) ? song.modalBrightness : 0.5f, 0.0f, 1.0f);
+    song.energy = std::clamp(std::isfinite(song.energy) ? song.energy : 0.55f, 0.0f, 1.0f);
     const auto validItem = [&](ItemRef r) {
         const auto count = r.isBridge() ? song.bridges.size() : song.sections.size();
         return r.index >= 0 && static_cast<std::size_t>(r.index) < count;
     };
     std::erase_if(song.pins, [&](const Pin& p) {
         return !validItem(p.item) || p.pitch < 0 || p.pitch > 127 || !std::isfinite(p.start) || !std::isfinite(p.dur);
+    });
+    std::erase_if(song.barSeeds, [&](const BarSeed& bs) {
+        return !validItem(bs.item) || bs.bar < 0 || bs.bar >= itemBars(song, bs.item);
     });
 }
 
@@ -310,39 +477,89 @@ std::string serialiseSong(const Song& song) {
     j["category"] = song.category;
     j["bpm"] = song.bpm;
     j["voiceLead"] = song.voiceLead;
+    if (song.harmonyLocked)
+        j["harmonyLocked"] = true;
+    if (song.harmonySeed != 1u)
+        j["harmonySeed"] = song.harmonySeed;
+    if (song.grooveMask != 0x0Fu)
+        j["grooveMask"] = song.grooveMask;
+    if (song.swing > 0.0f)
+        j["swing"] = song.swing;
+    if (song.humanize > 0.0f)
+        j["humanize"] = song.humanize;
+    if (std::abs(song.modalBrightness - 0.5f) > 1e-4f)
+        j["modalBrightness"] = song.modalBrightness;
+    if (std::abs(song.energy - 0.55f) > 1e-4f)
+        j["energy"] = song.energy;
+    if (song.hocketArp)
+        j["hocketArp"] = true;
+    if (song.contraryMotion)
+        j["contraryMotion"] = true;
+    if (song.kickMode != KickMode::off)
+        j["kickMode"] = std::string(kickModeString(song.kickMode));
+    if (song.kickMask != 0x1111u)
+        j["kickMask"] = song.kickMask;
     json sections = json::array();
     for (const auto& s : song.sections) {
         json chords = json::array();
         for (const auto& c : s.chords)
             chords.push_back(chordJson(c));
-        sections.push_back({{"name", s.name},
-                            {"key", keyJson(s.key)},
-                            {"bars", s.bars},
-                            {"chords", chords},
-                            {"stutter", stutterJson(s.stutter)}});
+        json sj = {{"name", s.name},
+                   {"key", keyJson(s.key)},
+                   {"bars", s.bars},
+                   {"chords", chords},
+                   {"stutter", stutterJson(s.stutter)}};
+        if (s.deriveFromA)
+            sj["deriveFromA"] = true;
+        sections.push_back(std::move(sj));
     }
     j["sections"] = sections;
     json bridges = json::array();
-    for (const auto& b : song.bridges)
-        bridges.push_back({{"from", b.from},
-                           {"to", b.to},
-                           {"bars", b.bars},
-                           {"route", std::string(routeIdString(b.route))},
-                           {"stutter", stutterJson(b.stutter)}});
+    for (const auto& b : song.bridges) {
+        json bj = {{"from", b.from},
+                   {"to", b.to},
+                   {"bars", b.bars},
+                   {"route", std::string(routeIdString(b.route))},
+                   {"stutter", stutterJson(b.stutter)}};
+        if (b.customChoreo) {
+            json cj = json::object();
+            for (int r = 0; r < kRoleCount; ++r) {
+                json row = json::array();
+                for (int q = 0; q < 4; ++q)
+                    row.push_back(std::string(
+                        bridgeRoleModeString(b.choreo[static_cast<std::size_t>(r)][static_cast<std::size_t>(q)])));
+                cj[std::string(roleName(static_cast<Role>(r)))] = std::move(row);
+            }
+            bj["choreo"] = std::move(cj);
+        }
+        if (b.dropBreath >= 0)
+            bj["dropBreath"] = b.dropBreath > 0;
+        if (!b.customChords.empty()) {
+            json cc = json::array();
+            for (const auto& c : b.customChords)
+                cc.push_back(chordJson(c));
+            bj["customChords"] = std::move(cc);
+        }
+        bridges.push_back(std::move(bj));
+    }
     j["bridges"] = bridges;
     json parts = json::object();
     for (int r = 0; r < kRoleCount; ++r) {
         const auto& p = song.parts[static_cast<std::size_t>(r)];
         const auto role = static_cast<Role>(r);
-        parts[std::string(roleName(role))] = {
-            {"style", std::string(styleNames(role)[static_cast<std::size_t>(p.style)])},
-            {"density", p.density},
-            {"register", p.reg},
-            {"rate", p.rate},
-            {"seedR", p.seedR},
-            {"seedP", p.seedP},
-            {"mute", p.mute},
-            {"solo", p.solo}};
+        json pj = {{"style", std::string(styleNames(role)[static_cast<std::size_t>(p.style)])},
+                   {"density", p.density},
+                   {"register", p.reg},
+                   {"rate", p.rate},
+                   {"seedR", p.seedR},
+                   {"seedP", p.seedP},
+                   {"mute", p.mute},
+                   {"solo", p.solo}};
+        if (p.locked)
+            pj["locked"] = true;
+        if (p.midiChannel > 0)
+            pj["channel"] = p.midiChannel;
+        parts[std::string(roleName(role))] = std::move(pj);
     }
     j["parts"] = parts;
     json pins = json::array();
@@ -353,6 +570,15 @@ std::string serialiseSong(const Song& song) {
                         {"dur", p.dur},
                         {"pitch", p.pitch}});
     j["pins"] = pins;
+    if (!song.barSeeds.empty()) {
+        json bs = json::array();
+        for (const auto& e : song.barSeeds)
+            bs.push_back({{"item", itemJson(e.item)},
+                          {"role", std::string(roleName(e.role))},
+                          {"bar", e.bar},
+                          {"seed", e.seed}});
+        j["barSeeds"] = bs;
+    }
     return j.dump(2);
 }
 
@@ -379,6 +605,17 @@ std::optional<Song> parseSongJson(std::string_view text) {
     song.category = j.value("category", std::string("User"));
     song.bpm = j.value("bpm", 122.0);
     song.voiceLead = j.value("voiceLead", true);
+    song.harmonyLocked = j.value("harmonyLocked", false);
+    song.harmonySeed = j.value("harmonySeed", 1u);
+    song.grooveMask = static_cast<std::uint8_t>(j.value("grooveMask", 15));
+    song.swing = j.value("swing", 0.0f);
+    song.humanize = j.value("humanize", 0.0f);
+    song.modalBrightness = j.value("modalBrightness", 0.5f);
+    song.energy = j.value("energy", 0.55f);
+    song.hocketArp = j.value("hocketArp", false);
+    song.contraryMotion = j.value("contraryMotion", false);
+    song.kickMode = static_cast<KickMode>(indexIn(kKickModeNames, j.value("kickMode", std::string("off")), 0));
+    song.kickMask = static_cast<std::uint16_t>(j.value("kickMask", 0x1111));
     for (const auto& sj : j["sections"]) {
         if (!sj.is_object())
             continue;
@@ -386,6 +623,7 @@ std::optional<Song> parseSongJson(std::string_view text) {
         s.name = sj.value("name", std::string("Section"));
         s.key = parseKey(sj.value("key", json::object()));
         s.bars = sj.value("bars", 4);
+        s.deriveFromA = sj.value("deriveFromA", false);
         if (sj.contains("chords") && sj["chords"].is_array())
             for (const auto& cj : sj["chords"])
                 if (auto c = parseChord(cj))
@@ -403,6 +641,25 @@ std::optional<Song> parseSongJson(std::string_view text) {
             b.bars = bj.value("bars", 2);
             b.route = routeFromString(bj.value("route", std::string("backdoor"))).value_or(RouteId::backdoor);
             b.stutter = parseStutter(bj.value("stutter", json::object()));
+            if (bj.contains("choreo") && bj["choreo"].is_object()) {
+                b.customChoreo = true;
+                for (int r = 0; r < kRoleCount; ++r) {
+                    const auto rName = std::string(roleName(static_cast<Role>(r)));
+                    if (bj["choreo"].contains(rName) && bj["choreo"][rName].is_array()) {
+                        const auto& arr = bj["choreo"][rName];
+                        for (std::size_t q = 0; q < 4 && q < arr.size(); ++q)
+                            if (arr[q].is_string())
+                                b.choreo[static_cast<std::size_t>(r)][q] =
+                                    bridgeRoleModeFromString(arr[q].get<std::string>()).value_or(BridgeRoleMode::play);
+                    }
+                }
+            }
+            if (bj.contains("dropBreath") && bj["dropBreath"].is_boolean())
+                b.dropBreath = bj["dropBreath"].get<bool>() ? 1 : 0;
+            if (bj.contains("customChords") && bj["customChords"].is_array())
+                for (const auto& cj : bj["customChords"])
+                    if (auto c = parseChord(cj))
+                        b.customChords.push_back(*c);
             song.bridges.push_back(std::move(b));
         }
     if (j.contains("parts") && j["parts"].is_object())
@@ -426,6 +683,8 @@ std::optional<Song> parseSongJson(std::string_view text) {
             p.seedP = pj.value("seedP", 1u);
             p.mute = pj.value("mute", false);
             p.solo = pj.value("solo", false);
+            p.locked = pj.value("locked", false);
+            p.midiChannel = pj.value("channel", 0);
         }
     if (j.contains("pins") && j["pins"].is_array())
         for (const auto& pj : j["pins"]) {
@@ -441,6 +700,20 @@ std::optional<Song> parseSongJson(std::string_view text) {
             p.dur = pj.value("dur", 1.0f);
             p.pitch = pj.value("pitch", 60);
             song.pins.push_back(p);
+        }
+    if (j.contains("barSeeds") && j["barSeeds"].is_array())
+        for (const auto& bj : j["barSeeds"]) {
+            if (!bj.is_object())
+                continue;
+            BarSeed bs;
+            bs.item = parseItem(bj.value("item", json::object()));
+            const auto role = bj.value("role", std::string("Melody"));
+            for (int r = 0; r < kRoleCount; ++r)
+                if (roleName(static_cast<Role>(r)) == role)
+                    bs.role = static_cast<Role>(r);
+            bs.bar = bj.value("bar", 0);
+            bs.seed = bj.value("seed", 1u);
+            song.barSeeds.push_back(bs);
         }
     normalise(song);
     return song;
@@ -458,14 +731,15 @@ Song defaultSong() {
     a.bars = 4;
     a.chords = {makeChord(5, Quality::m9), makeChord(1, Quality::maj9), makeChord(10, Quality::m9),
                 makeChord(0, Quality::d7b9)};
-    a.stutter = {{60, Stutter::r32}, {61, Stutter::r32}, {62, Stutter::r64}, {63, Stutter::r64}};
+    a.stutter = {
+        {14, Stutter::accent}, {30, Stutter::accent}, {46, Stutter::fill}, {60, Stutter::accent}, {62, Stutter::fill}};
     Section b;
     b.name = "Chorus";
     b.key = {0, Mode::major};
     b.bars = 4;
     b.chords = {makeChord(0, Quality::maj9), makeChord(7, Quality::add9, 4.0f, 11), makeChord(9, Quality::m9),
                 makeChord(5, Quality::maj9)};
-    b.stutter = {{44, Stutter::r32}, {62, Stutter::r32}, {63, Stutter::r64}};
+    b.stutter = {{14, Stutter::accent}, {30, Stutter::gate}, {46, Stutter::accent}, {62, Stutter::fill}};
     song.sections = {a, b};
     Bridge ab;
     ab.from = 0;

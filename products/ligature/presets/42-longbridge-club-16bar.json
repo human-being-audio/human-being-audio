@@ -1,0 +1,153 @@
+{
+    "format": 2,
+    "name": "16-Bar Breakdown \u2014 Club Build",
+    "category": "Long Bridges",
+    "bpm": 126.0,
+    "voiceLead": true,
+    "swing": 0.0,
+    "humanize": 0.16,
+    "modalBrightness": 0.5,
+    "energy": 0.68,
+    "hocketArp": true,
+    "contraryMotion": true,
+    "kickMode": "duck",
+    "kickMask": 4369,
+    "sections": [
+        {
+            "name": "Main Groove",
+            "key": {
+                "tonic": "F",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "chords": [
+                {
+                    "root": "F",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "Db",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "Ab",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "drop2"
+                },
+                {
+                    "root": "Eb",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "drop2"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "46": "accent"
+            }
+        },
+        {
+            "name": "Big Drop",
+            "key": {
+                "tonic": "F",
+                "mode": "minor"
+            },
+            "bars": 4,
+            "deriveFromA": true,
+            "chords": [
+                {
+                    "root": "Db",
+                    "quality": "maj7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "Eb",
+                    "quality": "add9",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "F",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "open"
+                },
+                {
+                    "root": "C",
+                    "quality": "m7",
+                    "beats": 4,
+                    "voicing": "open"
+                }
+            ],
+            "stutter": {
+                "14": "accent",
+                "30": "accent",
+                "62": "fill"
+            }
+        }
+    ],
+    "bridges": [
+        {
+            "from": 0,
+            "to": 1,
+            "bars": 16,
+            "route": "breakdown",
+            "stutter": {}
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "bars": 4,
+            "route": "riser",
+            "stutter": {}
+        }
+    ],
+    "parts": {
+        "Chords": {
+            "style": "House",
+            "density": 0.64,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Bass": {
+            "style": "Offbeat",
+            "density": 0.74,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        },
+        "Melody": {
+            "style": "Hook",
+            "density": 0.54,
+            "register": 0,
+            "rate": 1.0,
+            "seedR": 1,
+            "seedP": 2,
+            "mute": false,
+            "solo": false
+        },
+        "Arp": {
+            "style": "Pluck 8ths",
+            "density": 0.4,
+            "register": 1,
+            "rate": 1.0,
+            "seedR": 2,
+            "seedP": 1,
+            "mute": false,
+            "solo": false
+        }
+    }
+}

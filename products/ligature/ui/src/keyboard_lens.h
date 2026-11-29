@@ -13,10 +13,14 @@ class KeyboardPanel final : public Panel {
   public:
     explicit KeyboardPanel(Context& context) : Panel(context) {}
     void draw(visage::Canvas& canvas) override;
+    void mouseMove(const visage::MouseEvent& e) override;
+    void mouseExit(const visage::MouseEvent& e) override;
 
   private:
     void live() override;
+    int keyAt(visage::Point position) const;
     std::array<std::array<std::uint64_t, 2>, kRoleCount> shown_{};
+    int hoverKey_ = -1;
 };
 
 class LensCard final : public Panel {

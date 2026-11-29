@@ -65,8 +65,16 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     EngineTelemetry telemetry() const { return telemetry_.read(); }
     int outputRole() const; // -1 leads
     void setOutputRole(int role);
+    int linkGroup() const; // 0..3 (Group A..D)
+    void setLinkGroup(int group);
     bool leaderFound() const;
+    int linkedSatelliteCount() const;
     std::optional<Chord> playedChord() const; // the chord last held on the MIDI input, if three or more notes
+    bool sidechainActive() const noexcept { return sidechainActive_.load(std::memory_order_relaxed); }
+    std::uint16_t detectedKickMask() const noexcept { return sidechainKickMask_.load(std::memory_order_relaxed); }
+    bool riffRecording() const noexcept { return recordingRiff_.load(std::memory_order_relaxed); }
+    int capturedRiffNoteCount() const noexcept { return static_cast<int>(riffNotes_.size()); }
+    void toggleRiffCapture(int section);
     std::vector<TimedNote> capturedPerformance() const { return capture_; }
     double lastBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
     float paramValue(ParamId id) const;
@@ -90,6 +98,15 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     void publishSong();
     void handleInput(const juce::MidiBuffer& midi, int numSamples, bool perform, bool leading);
     void drainCapture();
+    void drainRiffCapture();
+    void drainRemoteCommands();
+    void analyzeSidechain(const juce::AudioBuffer<float>& sc, double beatStart, double beatsPerSample) noexcept;
+
+    struct RiffEvent {
+        float step = 0.0f;
+        std::uint8_t pitch = 60;
+        bool on = false;
+    };
 
     Document document_;
     Engine engine_;
@@ -114,11 +131,31 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     std::array<std::bitset<128>, 16> passedThrough_{}; // notes whose note-on passed through while bypassed
     std::bitset<128> heldInput_;                       // notes held on the MIDI input (outside the one-key chord range)
     std::atomic<std::uint32_t> heldChord_{0};          // pitch-class mask | lowest note << 16 | count << 24
+    std::uint64_t instanceId_ = 0;
+    int lastLinkGroup_ = 0;
     int lastScene_ = 0;
     std::uint64_t publishedRevision_ = 0;
     std::uint64_t followerSongGeneration_ = 0;
     std::atomic<double> lastBpm_{122.0};
     double sampleRate_ = 48000.0;
+
+    // Lock-free Sidechain Kick-Groove onset detector (Wave 3)
+    float scLp_ = 0.0f;
+    float scEnvFast_ = 0.0f;
+    float scEnvSlow_ = 0.0f;
+    int scCooldown_ = 0;
+    int scQuietBlocks_ = 200;
+    std::array<float, 16> scStepHeat_{};
+    std::atomic<bool> sidechainActive_{false};
+    std::atomic<std::uint16_t> sidechainKickMask_{0x1111u};
+
+    // Lock-free 4-bar Live MIDI Riff Capture -> Lock Melody & Reharmonize (Wave 3)
+    std::atomic<bool> recordingRiff_{false};
+    juce::AbstractFifo riffFifo_{512};
+    std::array<RiffEvent, 512> riffRing_{};
+    std::vector<Pin> riffNotes_;
+    std::map<int, float> riffOpen_; // pitch -> start step
+    int riffTargetSection_ = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

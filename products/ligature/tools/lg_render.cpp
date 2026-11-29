@@ -60,10 +60,15 @@ int main(int argc, char** argv) {
     int bars = 16;
     std::vector<Cue> cues;
     bool studio = false;
+    bool beat = false;
     for (int i = 2; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--studio") {
             studio = true;
+        } else if (arg == "--beat" || arg == "--click") {
+            beat = true;
+        } else if (arg == "--no-beat") {
+            beat = false;
         } else if (arg == "--bars" && i + 1 < argc) {
             bars = std::max(1, std::atoi(argv[++i]));
         } else if (arg == "--launch" && i + 1 < argc) {
@@ -105,6 +110,7 @@ int main(int argc, char** argv) {
     engine->songBuffer().publish();
 
     lg::EngineParams params;
+    params.beat = beat;
 #if LG_RENDER_STUDIO
     std::unique_ptr<lg::StudioVoices> voices;
     if (studio) {

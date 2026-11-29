@@ -15,6 +15,7 @@ class VoiceRenderer {
     virtual void noteOff(int role, int pitch) noexcept LG_NONBLOCKING = 0;
     virtual void drum(int kind, float velocity) noexcept LG_NONBLOCKING = 0;
     virtual void releaseAll() noexcept LG_NONBLOCKING = 0;
+    virtual void reset() noexcept LG_NONBLOCKING { releaseAll(); }
     // Adds `count` samples into left/right. bpm/beat/playing describe the clock at the first sample.
     virtual void render(float* left, float* right, int count, float gain, double bpm, double beat,
                         bool playing) noexcept LG_NONBLOCKING = 0;

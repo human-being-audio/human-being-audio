@@ -2,6 +2,7 @@
 // Renders the Ligature editor over the fake model to a PNG.
 #include "lg/ui/editor.h"
 #include "lg/ui/fake_model.h"
+#include "lg/ui/link_editor.h"
 
 #include <visage/ui.h>
 
@@ -75,6 +76,44 @@ int main(int argc, char** argv) {
 
     using lg::ItemRef;
     using lg::Role;
+
+    if (mode == "link") {
+        struct FakeLinkModel final : lg::ui::LinkModel {
+            lg::ui::FakeModel backing;
+            int r = static_cast<int>(Role::bass);
+            int g = 0;
+            int ch = 1;
+            bool aud = false;
+            FakeLinkModel() { backing.showLaunchQueued(); }
+            lg::Document& document() override { return backing.document(); }
+            int role() const override { return r; }
+            void setRole(int nr) override { r = nr; }
+            int linkGroup() const override { return g; }
+            void setLinkGroup(int ng) override { g = ng; }
+            int midiOutChannel() const override { return ch; }
+            void setMidiOutChannel(int nch) override { ch = nch; }
+            bool audition() const override { return aud; }
+            void setAudition(bool on) override { aud = on; }
+            bool leaderFound() const override { return true; }
+            std::string leaderSongName() const override { return backing.presetName(); }
+            int linkedSatelliteCount() const override { return 3; }
+            const lg::EngineTelemetry& telemetry() override { return backing.telemetry(); }
+            void remoteStepStyle(int) override {}
+            void remoteMutate(lg::Mutation) override {}
+            void remoteToggleLock() override {}
+            void remoteToggleMute() override {}
+            void remoteToggleSolo() override {}
+            void remoteStepRegister(int) override {}
+            void dragMidi(lg::ui::DragScope, ItemRef) override {}
+        } lm;
+        lg::ui::LinkEditor le(lm);
+        const int lw = argc >= 4 ? width : lg::ui::kLinkDefaultWidth;
+        const int lh = argc >= 4 ? height : lg::ui::kLinkDefaultHeight;
+        le.renderToPng(argv[1], lw, lh);
+        std::printf("%s %dx%d (link)\n", argv[1], lw, lh);
+        return 0;
+    }
+
     lg::ui::FakeModel model;
     lg::ui::Editor editor(model);
 
@@ -87,6 +126,18 @@ int main(int argc, char** argv) {
     } else if (mode == "bridge") {
         model.showInBridge();
         editor.setFollow(true); // the focus follows the playing bridge
+    } else if (mode == "bridgearr") {
+        model.edit([](lg::Document& d) {
+            d.setRoute(0, lg::RouteId::middle8);
+            d.setBridgeBars(0, 8);
+        });
+        model.showInBridge();
+        editor.setFollow(true);
+    } else if (mode == "bridgechord") {
+        editor.selectChord(ItemRef::bridge(0), 0);
+    } else if (mode == "sectionb") {
+        model.edit([](lg::Document& d) { d.toggleDeriveFromA(1); });
+        editor.focusItem(ItemRef::section(1));
     } else if (mode == "part") {
         // Pin two melody notes so the pinned outline shows.
         auto& doc = model.document();
@@ -110,6 +161,9 @@ int main(int argc, char** argv) {
     } else if (mode == "hold") {
         model.showHolding();
         editor.setFollow(true);
+    } else if (mode == "stage") {
+        model.showLaunchQueued();
+        editor.setStageMode(true);
     } else if (mode == "lensoff") {
         editor.selectChord(ItemRef::section(0), 1);
         editor.setLens(false);

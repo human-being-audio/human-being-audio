@@ -24,6 +24,7 @@ inline constexpr int kRingSize[3] = {6, 6, 8};
 
 // The chords a section's chord at `index` could become: up to 6 in key, 6 borrowed or secondary, 8 outside.
 std::vector<PaletteEntry> neighbourhood(const Section& section, int index);
+std::vector<PaletteEntry> neighbourhoodForChords(Key key, const std::vector<Chord>& chords, int index);
 
 struct ProgressionChord {
     int interval = 0; // above the section's tonic
@@ -46,5 +47,24 @@ std::span<const Progression> progressions();
 std::vector<const Progression*> progressionsFor(Mode mode);
 // The progression's chords in a key, sharing `bars` evenly.
 std::vector<Chord> realise(const Progression& p, Key key, int bars);
+
+// Weighted pitch classes (0..11) from locked Melody/Bass notes during each chord slot, for smart reharmonization.
+using SlotPitchWeights = std::vector<std::array<float, 12>>;
+
+// Generates or mutates a section's chords strictly in `section.key`, honoring every `chord.locked` block.
+// `depth`: 0 = Nudge (voicing/extension/relative swap), 1 = Twist (functional chord movement), 2 = Rewrite (fresh arc).
+std::vector<Chord> mutateSectionChords(const Section& section, int depth, std::uint32_t seed,
+                                       const SlotPitchWeights* slotWeights = nullptr);
+
+// Picks a fresh, voice-led musical replacement for a single chord slot in `section`.
+Chord mutateSingleChord(const Section& section, int index, std::uint32_t seed,
+                        const std::array<float, 12>* slotWeights = nullptr);
+
+// Bidirectional tension solver: picks the smoothest chord in `section.key` matching `targetTension` (0..1).
+Chord solveChordForTension(const Section& section, int index, float targetTension, std::uint32_t seed,
+                           const std::array<float, 12>* slotWeights = nullptr);
+
+// Mutates a bridge's chords while preserving smooth voice-leading toward `toKey`.
+std::vector<Chord> mutateBridgeChordList(Key fromKey, Key toKey, const std::vector<Chord>& current, std::uint32_t seed);
 
 } // namespace lg

@@ -55,7 +55,7 @@ void Context::validate() {
     }
     if (sel.kind == SelKind::chord) {
         const auto& pattern = doc().pattern(sel.item);
-        if (sel.item.isBridge() || sel.chord < 0 || sel.chord >= static_cast<int>(pattern.spans.size())) {
+        if (sel.chord < 0 || sel.chord >= static_cast<int>(pattern.spans.size())) {
             sel = {SelKind::item, sel.item, 0, sel.role};
             changed();
         }
@@ -180,6 +180,11 @@ unsigned gold() {
 
 unsigned stutter() {
     static const unsigned value = oklch(0.76f, 0.14f, 295.0f);
+    return value;
+}
+
+unsigned bridgeAccent() {
+    static const unsigned value = oklch(0.74f, 0.16f, 298.0f);
     return value;
 }
 
@@ -410,6 +415,44 @@ void Paint::diceIcon(unsigned argb, float cx, float cy, float size) const {
     circle(argb, cx - 2.4f * u, cy - 2.4f * u, 1.15f * u);
     circle(argb, cx, cy, 1.15f * u);
     circle(argb, cx + 2.4f * u, cy + 2.4f * u, 1.15f * u);
+}
+
+void Paint::lockIcon(unsigned argb, float cx, float cy, float size, bool locked) const {
+    const float u = size / 16.0f;
+    const float t = std::max(1.0f, 1.4f * u);
+    // Shackle arch
+    visage::Path shackle;
+    const float sx = cx - 3.2f * u;
+    const float sy = cy - 0.6f * u;
+    if (locked) {
+        shackle.moveTo(sx, sy);
+        shackle.lineTo(sx, sy - 3.2f * u);
+        shackle.bezierTo(sx, sy - 6.4f * u, cx + 3.2f * u, sy - 6.4f * u, cx + 3.2f * u, sy - 3.2f * u);
+        shackle.lineTo(cx + 3.2f * u, sy);
+    } else {
+        // Unlocked: shackle slightly lifted and open on the right
+        shackle.moveTo(sx, sy);
+        shackle.lineTo(sx, sy - 3.6f * u);
+        shackle.bezierTo(sx, sy - 6.8f * u, cx + 3.2f * u, sy - 6.8f * u, cx + 3.2f * u, sy - 3.6f * u);
+        shackle.lineTo(cx + 3.2f * u, sy - 2.2f * u);
+    }
+    stroke(shackle, argb, t);
+    // Padlock body
+    if (locked)
+        rect(argb, cx - 5.0f * u, cy - 0.6f * u, 10.0f * u, 7.2f * u, 1.8f * u);
+    else
+        border(argb, cx - 5.0f * u, cy - 0.6f * u, 10.0f * u, 7.2f * u, 1.8f * u, t);
+}
+
+void Paint::dragGripIcon(unsigned argb, float cx, float cy, float size) const {
+    const float u = size / 12.0f;
+    const float r = std::max(0.85f, 1.05f * u);
+    const float dx = 2.0f * u;
+    const float dy = 3.2f * u;
+    for (int row = -1; row <= 1; ++row) {
+        circle(argb, cx - dx, cy + static_cast<float>(row) * dy, r);
+        circle(argb, cx + dx, cy + static_cast<float>(row) * dy, r);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Studio voices: Ligature's parts played through the studio's own instruments instead of the sketch synth.
-//   chords  Torus Glide, "Live Capture Blank Slate" (Copedent, held notes spread over its five voices)
-//   bass    Lineage, "Velvet Analog Reese"
-//   melody  Torus Glide, "MPE Slide Manual" (a pulse lead in unison)
-//   arp     Strike Body, "Glass Bell Perc" (chromatic modal pluck)
-//   kick    Datum, "Twin-T 909 Club" (its sequencer and reference bass off)
-//   clap    Strike Body, "Layered Neuro Clap"
-//   hat     a small noise-and-metal hat of its own
-// Each voice is trimmed to sit at the sketch synth's level for its part. Allocation happens only in prepare();
-// every other call is [[clang::nonblocking]].
+// Studio voices: Ligature's parts played through the studio's own instruments instead of the built-in keys synth.
+//   chords  Torus Glide, "Super Organ Risset Cathedral" (dry, warm Copedent organ/keys)
+//   bass    Lineage, "Speaker-Safe Warm Sub" (focused mono sub/analog bass)
+//   melody  Torus Glide, "Glass Bell Shepard Halo" (dry centered bell-lead in tight unison)
+//   arp     Strike Body, "Glass Bell Perc" (retuned into a pure harmonic chromatic kalimba/marimba pluck)
+//   kick    Datum, "Damped Felt" (soft damped downbeat tap)
+//   clap    Strike Body, "Liquid Rim Snare" (dry rim-click downbeat accent)
+//   hat     a dry quarter-note studio woodblock tick
+// Each voice is EQ-separated and trimmed to sit at the keys synth's level for its part. Allocation happens only in
+// prepare(); every other call is [[clang::nonblocking]].
 #pragma once
 
 #include "lg/voice_renderer.h"
@@ -26,7 +26,7 @@ class StudioVoices final : public VoiceRenderer {
 
     // Message thread, before playback: builds every instrument from its embedded factory preset.
     void prepare(double sampleRate, int maxBlockSize);
-    void reset() noexcept LG_NONBLOCKING;
+    void reset() noexcept LG_NONBLOCKING override;
 
     // Samples the studio voices sound behind the notes that trigger them: the instruments' look-ahead limiters,
     // aligned to the slowest so the parts stay together. A host can report this as the plugin's latency.
