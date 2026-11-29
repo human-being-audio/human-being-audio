@@ -96,7 +96,8 @@ class PluginProcessor final : public juce::AudioProcessor,
     SceneMatrix audioMatrix_ = matrixForPack(0);
     OutMidiBuffer outMidi_{};
     juce::MidiBuffer generatedMidi_{};
-    std::array<float, 1024> monoScratchR_{};
+    static constexpr int kMaxRenderFrames = 1024;
+    std::array<float, kMaxRenderFrames> monoScratchR_{};
 
     std::atomic<int> lastNote_{41};
     std::atomic<double> lastBpm_{172.0};

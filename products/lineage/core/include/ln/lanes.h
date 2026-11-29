@@ -55,15 +55,6 @@ inline int laneSource(const Params& params, int lane) noexcept {
     return hba::dsp::resolveLaneSource(extractLaneConfigs(params), lane);
 }
 
-inline double laneLengthQuarters(const Params& params, int lane) noexcept {
-    return hba::dsp::resolveLaneLengthQuarters(extractLaneConfigs(params), lane);
-}
-
-inline LaneMode laneModeOf(const Params& params, int lane) noexcept {
-    return static_cast<LaneMode>(
-        std::clamp(params.choice(laneParam(lane, LaneField::mode)), 0, static_cast<int>(LaneMode::freeRetrig)));
-}
-
 inline LaneMode laneEffectiveMode(const Params& params, int lane) noexcept {
     return hba::dsp::resolveLaneMode(extractLaneConfigs(params), lane);
 }
@@ -84,12 +75,6 @@ inline double lanePhaseFor(const Params& params, int lane, double hostPpq, doubl
 inline double laneOutput(const Params& params, const LaneCurves& curves, int lane, double ppq, double notePpq = 0.0,
                          double freeSec = 0.0, double noteSec = 0.0) noexcept {
     return hba::dsp::evaluateLaneOutput(extractLaneConfigs(params), curves, lane, {ppq, notePpq, freeSec, noteSec});
-}
-
-inline double laneSend(const Params& params, const LaneCurves& curves, int lane, double ppq, double notePpq = 0.0,
-                       double freeSec = 0.0, double noteSec = 0.0) noexcept {
-    return hba::dsp::evaluateLaneSend(extractLaneConfigs(params), curves, lane, {ppq, notePpq, freeSec, noteSec},
-                                      static_cast<double>(params[ParamId::motion]));
 }
 
 inline LaneTarget laneTargetOf(const Params& params, int lane) noexcept {

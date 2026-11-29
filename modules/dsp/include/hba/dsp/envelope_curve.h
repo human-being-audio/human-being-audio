@@ -206,11 +206,13 @@ inline int insertEnvelopeNode(EnvelopeCurve& c, float t, float y, float tension 
     c.nodes[static_cast<std::size_t>(c.count)] = {tc, yc, tens, seg};
     ++c.count;
     sanitizeEnvelope(c);
+    // The insertion sort is stable, so the new node is the last of any nodes sharing its t:
+    // prefer later ties so callers get the node they just inserted.
     int best = 0;
     float bestDist = 2.0f;
     for (int i = 0; i < c.count; ++i) {
         const float d = std::abs(c.nodes[static_cast<std::size_t>(i)].t - tc);
-        if (d < bestDist) {
+        if (d <= bestDist) {
             bestDist = d;
             best = i;
         }
@@ -239,11 +241,12 @@ inline void moveEnvelopeNode(EnvelopeCurve& c, int index, float t, float y) noex
 }
 
 inline bool removeEnvelopeNode(EnvelopeCurve& c, int index) noexcept HBA_NONBLOCKING {
-    if (c.count <= 2 || index <= 0 || index >= c.count - 1)
+    const int count = std::min(c.count, kMaxEnvNodes);
+    if (count <= 2 || index <= 0 || index >= count - 1)
         return false;
-    for (int i = index; i < c.count - 1; ++i)
+    for (int i = index; i < count - 1; ++i)
         c.nodes[static_cast<std::size_t>(i)] = c.nodes[static_cast<std::size_t>(i + 1)];
-    --c.count;
+    c.count = count - 1;
     return true;
 }
 

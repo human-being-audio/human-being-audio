@@ -97,7 +97,6 @@ class Engine {
     void noteOff(int note) noexcept HBA_NONBLOCKING;
     void clearKeySwitch() noexcept HBA_NONBLOCKING { keySwitchScene_ = -1; }
     void pitchBend(float semitones) noexcept HBA_NONBLOCKING { pitchBendSt_ = semitones; }
-    void setPitchBendRange(float semitones) noexcept HBA_NONBLOCKING { pitchBendRangeSt_ = std::max(1.0f, semitones); }
     void setModWheel(float norm01) noexcept HBA_NONBLOCKING { modWheel_ = std::clamp(norm01, 0.0f, 1.0f); }
     void setTimbre(float norm01) noexcept HBA_NONBLOCKING { timbreCc_ = std::clamp(norm01, 0.0f, 1.0f); }
     void setAftertouch(float norm01) noexcept HBA_NONBLOCKING { aftertouch_ = std::clamp(norm01, 0.0f, 1.0f); }
@@ -148,7 +147,6 @@ class Engine {
         double formantRatio = 2.0;
         double foldAmt = 0.2;
         double pw = 0.5;
-        const std::array<double, kVoiceCount>* targetVoicePitches = nullptr;
         bool captureTelemetry = false;
     };
     void renderSpiralSample(const ModeRenderArgs& a, double& sumBodyL, double& sumBodyR, double& sumSub,
@@ -163,7 +161,6 @@ class Engine {
                          int rangeSt, double filterNorm) noexcept HBA_NONBLOCKING;
 
     double sampleRate_ = 48000.0;
-    int maxBlock_ = 512;
     int oversamplingFactor_ = 4;
 
     LaneCurves curves_ = defaultLaneCurves();
@@ -177,7 +174,6 @@ class Engine {
     int keySwitchScene_ = -1;
     float velocity_ = 0.9f;
     float pitchBendSt_ = 0.0f;
-    float pitchBendRangeSt_ = 2.0f;
     float modWheel_ = 0.0f;
     float timbreCc_ = 0.5f;
     float aftertouch_ = 0.0f;
@@ -187,8 +183,6 @@ class Engine {
     double freePpq_ = 0.0;
     double retrigPpqOffset_ = 0.0;
     double lastTransportPpq_ = 0.0;
-    bool wasPlaying_ = false;
-    double prevMorphCycle_ = 0.0;
     double prevLoopCycles_ = 0.0;
     bool hasPrevLoopCycles_ = false;
     double padSpiralOffset_ = 0.0;
@@ -207,6 +201,9 @@ class Engine {
     hba::dsp::Smoother padXSmooth_;
     hba::dsp::Smoother padYSmooth_;
     hba::dsp::Smoother spiralVelSmooth_;
+    // Set at each control tick and held across blocks, so the smoother's first
+    // samples of a block keep heading for the pad's velocity, not for 1x.
+    double targetSpiralVel_ = 1.0;
     hba::dsp::Smoother detuneSmooth_;
     hba::dsp::Smoother widthSmooth_;
     std::array<hba::dsp::Smoother, kVoiceCount> voicePitchSmooth_{};
@@ -215,7 +212,6 @@ class Engine {
 
     // Fixed-size oscillator partial bank: 5 voices × 7 octave copies
     std::array<std::array<PartialState, kOctaveCount>, kVoiceCount> partials_{};
-    double subOscPhase_ = 0.0;
 
     // Shared HBA DSP stages (all zero-allocation in process!)
     hba::dsp::Lr4Highpass bodyHpL_, bodyHpR_;

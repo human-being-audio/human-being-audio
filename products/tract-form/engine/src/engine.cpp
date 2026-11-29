@@ -317,14 +317,15 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             mid = midAp.process(cXover, mid) * base[midGain].value;
             side = sideHp.process(cXover, side) * base[sideGain].value;
 
-            // The growl clipper, linked (one gain from the larger channel) and
-            // at 2x, saturating towards the growl's static ceiling G (what the
-            // sub's peak leaves under the output ceiling). Any memoryless
+            // The growl clipper, at 4x (ClipTrip), saturating towards the growl's
+            // static ceiling G (what the sub's peak leaves under the output
+            // ceiling): pass 0 per channel through ADAA1, pass 1 linked (one
+            // gain from the larger channel). Any memoryless
             // nonlinearity on a harmonic growl regenerates f0 and 2 f0, so both
             // channels are high-passed at the sub frequency again after it. (A
             // second side high-pass at the crossover here measured 2 dB worse
             // for mono low end, not better, so there is none.) The sub and the
-            // master tap take the same 2x trip.
+            // master tap take the same 4x trip.
             // Sub lock: the same 4x trip + matched pass-0 ADAA1 linear midpoint, nothing else.
             std::array<float, ClipTrip::kFactor> upSub{}, upMaster{};
             clip2xSub.up(static_cast<float>(subLp.process(cSub, sub) * base[subLevel].value), upSub.data());

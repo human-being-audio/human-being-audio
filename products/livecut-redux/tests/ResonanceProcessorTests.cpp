@@ -155,7 +155,16 @@ TEST_CASE ("A Spectral worker fault remains gated until same-configuration stopp
     head.at (0, false);
     processor.setPlayHead (&head);
     juce::AudioBuffer<float> buffer (2, 2048);
-    buffer.clear ();
+    // A distinct value per input frame shows exactly which frame comes out.
+    const auto input = [](int block, int channel, int i) {
+        return (channel == 0 ? .25f : -.25f) + static_cast<float>(block * 2048 + i) / 16384.0f;
+    };
+    const auto fill = [&](int block) {
+        for (int channel = 0; channel < 2; ++channel)
+            for (int i = 0; i < 2048; ++i)
+                buffer.setSample(channel, i, input(block, channel, i));
+    };
+    fill(0);
     juce::MidiBuffer midi;
     std::size_t allocations = 0;
     {
@@ -166,11 +175,18 @@ TEST_CASE ("A Spectral worker fault remains gated until same-configuration stopp
     CHECK (allocations == 0);
     REQUIRE (processor.getDisplayState ().spectralFault.load () == livecut::spectral::Fault::deadline);
     CHECK (processor.getDisplayState ().status.load () == livecut::DisplayState::Status::streamError);
+    REQUIRE(processor.getLatencySamples() == 2048);
+    // Livecut 2.0: graceful dry passthrough on Spectral deadline miss (zero permanent brick-mute),
+    // still delayed by the reported L0+Ds: nothing is due yet, so never the undelayed input.
+    CHECK(buffer.getMagnitude(0, 2048) == 0.0f);
     hooks.pause = false;
-    juce::FloatVectorOperations::fill (buffer.getWritePointer (0), .4f, 2048);
+    fill(1);
     processor.processBlock (buffer, midi);
-    // Livecut 2.0: graceful dry passthrough on Spectral deadline miss (zero permanent brick-mute).
-    CHECK(buffer.getMagnitude(0, 2048) > 0.35f);
+    auto aligned = true;
+    for (int channel = 0; channel < 2; ++channel)
+        for (int i = 0; i < 2048; ++i)
+            aligned = aligned && juce::exactlyEqual(buffer.getSample(channel, i), input(0, channel, i));
+    CHECK(aligned);
     CHECK (processor.getDisplayState ().spectralFault.load () == livecut::spectral::Fault::deadline);
     processor.applyRequestedMode ();
     CHECK (processor.modeState () == LivecutAudioProcessor::ModeState::active);

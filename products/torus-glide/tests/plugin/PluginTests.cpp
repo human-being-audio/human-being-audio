@@ -11,7 +11,7 @@
 
 using Catch::Approx;
 
-TEST_CASE("PluginProcessor loads all 20 factory presets and renders audio cleanly", "[plugin]") {
+TEST_CASE("PluginProcessor renders Spiral, Copedent and Mobius factory presets cleanly", "[plugin]") {
     tg::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
@@ -42,6 +42,23 @@ TEST_CASE("PluginProcessor loads all 20 factory presets and renders audio cleanl
         }
         REQUIRE(energy > 0.05);
     }
+}
+
+TEST_CASE("A fresh instance's engine reads the factory preset the host and editor show", "[plugin][presets]") {
+    tg::PluginProcessor proc;
+    REQUIRE(proc.presets.currentIndex() == 0);
+    const auto params = proc.currentParams();
+    int changedFromDefault = 0;
+    for (const auto& spec : tg::paramSpecs()) {
+        CAPTURE(spec.key);
+        auto* parameter = proc.state.getParameter(std::string(spec.key));
+        REQUIRE(parameter != nullptr);
+        const float shown = parameter->convertFrom0to1(parameter->getValue());
+        CHECK(params.real(spec.id) == Approx(shown).margin(1e-3f));
+        if (std::abs(shown - spec.def) > 1e-3f)
+            ++changedFromDefault;
+    }
+    CHECK(changedFromDefault > 0);
 }
 
 TEST_CASE("PluginProcessor state serialization recalls params, curves, and custom SceneMatrix", "[plugin][recall]") {
@@ -234,4 +251,73 @@ TEST_CASE("torus-glide renders its longest release inside the reported host tail
     }
     REQUIRE(peakBefore > 0.01f);
     CHECK(peakAfter < 1.0e-6f);
+}
+
+TEST_CASE("torus-glide keeps its MPE output flowing through a large host block", "[plugin][mpe]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    tg::PluginProcessor proc;
+    constexpr int block = 8192;
+    proc.setRateAndBufferSizeDetails(48000.0, block);
+    proc.prepareToPlay(48000.0, block);
+    proc.state.getParameter("mpeOut")->setValueNotifyingHost(1.0f);
+    // A half-bar Spiral bends every voice at nearly every MPE update.
+    auto* loopBars = proc.state.getParameter("loopBars");
+    loopBars->setValueNotifyingHost(loopBars->convertTo0to1(0.0f));
+
+    juce::AudioBuffer<float> audio(2, block);
+    audio.clear();
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 41, 0.9f), 0);
+    proc.processBlock(audio, midi);
+
+    int noteOns = 0, lateBends = 0;
+    for (const auto event : midi) {
+        const auto message = event.getMessage();
+        if (message.isNoteOn())
+            ++noteOns;
+        if (message.isPitchWheel() && event.samplePosition >= block * 3 / 4)
+            ++lateBends;
+    }
+    CHECK(noteOns == tg::kVoiceCount);
+    CHECK(lateBends >= tg::kVoiceCount);
+}
+
+TEST_CASE("The dragged MIDI file moves its chords the way the engine does", "[plugin][mpe-export]") {
+    const auto voiceOneBends = [](const tg::RenderRequest& r) {
+        const auto bytes = tg::exportMpeSmf(r.params, r.curves, r.matrix, r.note, r.bpm);
+        juce::MemoryInputStream input(bytes.data(), bytes.size(), false);
+        juce::MidiFile file;
+        REQUIRE(file.readFrom(input, false));
+        std::vector<int> bends;
+        for (const auto* event : *file.getTrack(1))
+            if (event->message.isPitchWheel())
+                bends.push_back(event->message.getPitchWheelValue());
+        REQUIRE(!bends.empty());
+        return bends;
+    };
+    tg::RenderRequest r;
+    r.params.set(tg::ParamId::lane1Depth, 0.0f);
+    r.params.set(tg::ParamId::lane2Depth, 0.0f);
+    r.matrix = tg::matrixForPack(6); // Mobius Dim7: each scene a minor third above the last
+
+    SECTION("Mobius without Auto-Morph holds the chord Morph places") {
+        r.params.set(tg::ParamId::mode, 2.0f);
+        r.params.set(tg::ParamId::morphAuto, 0.0f);
+        CHECK(voiceOneBends(r).size() <= 2); // centring, then at most one bend to a fractional pitch
+    }
+    SECTION("Mobius Auto-Morph climbs, and descends with Fall") {
+        r.params.set(tg::ParamId::mode, 2.0f);
+        r.params.set(tg::ParamId::morphAuto, 1.0f);
+        CHECK(voiceOneBends(r).back() > 8192);
+        r.params.set(tg::ParamId::spiralDir, static_cast<float>(tg::SpiralDir::fall));
+        CHECK(voiceOneBends(r).back() < 8192);
+    }
+    SECTION("A lane aimed at the filter leaves Copedent's chord alone") {
+        r.params.set(tg::ParamId::mode, 1.0f);
+        r.params.set(tg::ParamId::morphAuto, 0.0f);
+        r.params.set(tg::ParamId::morph, 50.0f);
+        r.params.set(tg::ParamId::lane1Depth, 100.0f);
+        r.params.set(tg::ParamId::lane1Target, static_cast<float>(tg::LaneTarget::filter));
+        CHECK(voiceOneBends(r).size() <= 2);
+    }
 }

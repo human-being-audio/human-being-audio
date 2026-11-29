@@ -47,7 +47,7 @@ class Model : public hba::ui::PresetMenuHost {
     virtual void browseLoadWav() = 0;
     virtual void clearPrint() = 0;
 
-    // 16x offline WAV drag-to-DAW export
+    // 8x oversampled offline WAV drag-to-DAW export
     virtual ExportState exportState() const { return ExportState::idle; }
     virtual void startWavExport() {}
     virtual void dragExportedWav() {}

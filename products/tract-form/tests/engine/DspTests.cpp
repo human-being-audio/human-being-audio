@@ -120,7 +120,7 @@ TEST_CASE("every vowel passes broadband noise at the same level at tract = 1", "
     std::vector<double> levels;
     for (int v = 0; v < kVowelCount; ++v) {
         TractCoefs coefs;
-        coefs.snap(mixVowels(v, v, 0.0, comp), fs);
+        coefs.snap(mixVowels(v, v, 0.0, 0.0, 0.5, comp), fs);
         TractChannel ch;
         Signal out(in.size());
         for (std::size_t i = 0; i < in.size(); ++i) out[i] = ch.process(coefs, 1.0, in[i]);
@@ -142,7 +142,7 @@ TEST_CASE("formants are clamped below 0.45 fs", "[dsp][tract]") {
     const double fs = 8000.0;
     const auto comp = computeVowelCompDb(fs);
     TractCoefs coefs;
-    coefs.snap(mixVowels(1, 1, 0.0, comp), fs);
+    coefs.snap(mixVowels(1, 1, 0.0, 0.0, 0.5, comp), fs);
     for (const auto& c : coefs.coefs()) CHECK(c.g <= std::tan(kPi * 0.45) + 1e-12);
     TractChannel ch;
     double peak = 0;
@@ -158,9 +158,6 @@ TEST_CASE("each shaper's antiderivative matches the shaper", "[dsp][fold]") {
         CHECK(numeric == Catch::Approx(shape(type, u)).margin(1e-5));
         CHECK(std::abs(shape(type, u)) <= 1.2);
     }
-    // ADAA of nearly equal inputs falls back to the shaper itself.
-    CHECK(adaa(type, 0.3, 0.3) == Catch::Approx(shape(type, 0.3)));
-    CHECK(adaa(type, 0.3, 0.3 + 1e-9) == Catch::Approx(shape(type, 0.3)).margin(1e-6));
 }
 
 TEST_CASE("the triangle fold is the identity inside +-1 and folds outside", "[dsp][fold]") {

@@ -21,6 +21,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 namespace ln {
 
@@ -45,7 +46,7 @@ namespace {
 constexpr int kNumVoices = 7;
 constexpr int kMaxPolyVoices = 4;
 constexpr int kMaxHeldNotes = 16;
-constexpr int kCombMaxDelay = 4096;
+constexpr double kCombMinHz = 32.0; // lowest Filter 1 comb pitch
 constexpr int kDisperseStages = 6;
 constexpr int kPhaserStages = 4;
 constexpr double kControlSec = 0.005;
@@ -119,24 +120,37 @@ inline hba::dsp::ShaperModel toShaperModel(DriveType dt) noexcept LN_NONBLOCKING
 }
 
 struct CombUnit {
-    std::array<double, kCombMaxDelay> delay{};
+    // Power-of-two ring sized in prepare() so kCombMinHz fits at the oversampled rate (8x print/export included).
+    std::vector<double> delay;
+    int mask = 0;
     int writePos = 0;
     double lpState = 0.0;
 
+    void prepare(double osRate) {
+        int size = 1024;
+        while (static_cast<double>(size) < osRate / kCombMinHz + 8.0)
+            size *= 2;
+        delay.assign(static_cast<std::size_t>(size), 0.0);
+        mask = size - 1;
+        reset();
+    }
+
     void reset() noexcept LN_NONBLOCKING {
-        delay.fill(0.0);
+        std::fill(delay.begin(), delay.end(), 0.0);
         writePos = 0;
         lpState = 0.0;
     }
 
     double process(double x, double hz, double res01, double sr) noexcept LN_NONBLOCKING {
-        const double safeHz = std::clamp(hz, 32.0, std::min(8000.0, 0.35 * sr));
-        const double dSamp = std::clamp(sr / safeHz, 2.0, static_cast<double>(kCombMaxDelay - 4));
+        if (delay.empty())
+            return x;
+        const double safeHz = std::clamp(hz, kCombMinHz, std::min(8000.0, 0.35 * sr));
+        const double dSamp = std::clamp(sr / safeHz, 2.0, static_cast<double>(mask - 3));
         double readPos = static_cast<double>(writePos) - dSamp;
         if (readPos < 0.0)
-            readPos += static_cast<double>(kCombMaxDelay);
-        const int i0 = static_cast<int>(readPos) & (kCombMaxDelay - 1);
-        const int i1 = (i0 + 1) & (kCombMaxDelay - 1);
+            readPos += static_cast<double>(mask + 1);
+        const int i0 = static_cast<int>(readPos) & mask;
+        const int i1 = (i0 + 1) & mask;
         const double f = readPos - std::floor(readPos);
         const double delayed =
             delay[static_cast<std::size_t>(i0)] * (1.0 - f) + delay[static_cast<std::size_t>(i1)] * f;
@@ -145,7 +159,7 @@ struct CombUnit {
         const double fb = std::clamp(0.15 + 0.78 * res01, 0.0, 0.93);
         const double toWrite = hba::dsp::softGuard(x + fb * lpState, 1.8, 3.0);
         delay[static_cast<std::size_t>(writePos)] = toWrite;
-        writePos = (writePos + 1) & (kCombMaxDelay - 1);
+        writePos = (writePos + 1) & mask;
         return (x + 0.85 * delayed) * (1.0 / (1.0 + 0.75 * fb));
     }
 };
@@ -276,7 +290,6 @@ struct Engine::Impl {
     double velocityGain = 0.9;
     double ampEnv = 0.0;
     double pitchBendSt = 0.0;
-    double pitchBendRange = 2.0;
     double modWheel = 0.0;
     double timbreCtrl = 0.5;
     double aftertouch = 0.0;
@@ -315,6 +328,8 @@ struct Engine::Impl {
 
         for (auto& os : osDown)
             os.prepare(osFactor);
+        for (auto& comb : f1Comb)
+            comb.prepare(osRate);
         subRotator.prepare(sampleRate);
         limiter.prepare(sampleRate);
         cBandLo = hba::dsp::butterworth(260.0, sampleRate);
@@ -1481,9 +1496,6 @@ void Engine::reset() noexcept LN_NONBLOCKING { impl_->reset(); }
 void Engine::noteOn(int midiNote, float velocity) noexcept LN_NONBLOCKING { impl_->noteOn(midiNote, velocity); }
 void Engine::noteOff(int midiNote) noexcept LN_NONBLOCKING { impl_->noteOff(midiNote); }
 void Engine::pitchBend(float semitones) noexcept LN_NONBLOCKING { impl_->pitchBendSt = semitones; }
-void Engine::setPitchBendRange(float semitones) noexcept LN_NONBLOCKING {
-    impl_->pitchBendRange = std::clamp(static_cast<double>(semitones), 1.0, 48.0);
-}
 void Engine::setModWheel(float norm01) noexcept LN_NONBLOCKING {
     impl_->modWheel = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }

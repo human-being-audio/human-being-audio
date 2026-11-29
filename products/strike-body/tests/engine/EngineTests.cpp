@@ -167,7 +167,39 @@ TEST_CASE("All 4 articulations and sample rates produce finite bounded audio and
         }
         REQUIRE(eng.telemetry().triggerCount == 4u);
         REQUIRE(eng.telemetry().scopePeak > 0.05f);
+        REQUIRE(eng.telemetry().crestDb > 0.0f);
     }
+}
+
+TEST_CASE("Tail length covers the hit's ring-down, up to the longest Shell Decay", "[engine]") {
+    // After the reported tail the hit is at least 60 dB below its peak, also when full Drive lifts a long tail.
+    const auto checkRingDown = [](const sb::Params& p) {
+        const double tail = sb::Engine::tailSeconds(p);
+        const auto tailFrame = static_cast<int>(std::ceil(tail * 48000.0));
+        const auto out = renderHit(p, sb::Articulation::main, 48000.0, tailFrame + 4800);
+        float peak = 0.0f;
+        float afterTail = 0.0f;
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            const float a = std::abs(out[i]);
+            peak = std::max(peak, a);
+            if (i >= static_cast<std::size_t>(tailFrame) * 2u)
+                afterTail = std::max(afterTail, a);
+        }
+        INFO("tail " << tail << " s, peak " << peak << ", after the tail " << afterTail);
+        CHECK(afterTail < peak * 1.0e-3f);
+    };
+    sb::Params p = sb::Params::defaults();
+    checkRingDown(p);
+    sb::Params driven = p;
+    driven.set(sb::ParamId::bodyDecay, 1200.0f);
+    driven.set(sb::ParamId::drive, 100.0f);
+    checkRingDown(driven);
+
+    // Longest Shell Decay, Tight fully loose (x2.45) and full Metal (x1.35): a ~5 s time constant.
+    p.set(sb::ParamId::shellDecay, 1500.0f);
+    p.set(sb::ParamId::macroTight, -100.0f);
+    p.set(sb::ParamId::macroMetal, 100.0f);
+    CHECK(sb::Engine::tailSeconds(p) > std::log(1000.0) * 1.5 * 2.45 * 1.35);
 }
 
 TEST_CASE("One-shot WAV bounce strips leading latency so transient starts grid-locked at sample 0", "[engine]") {

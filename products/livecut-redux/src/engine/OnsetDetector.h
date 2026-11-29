@@ -48,13 +48,13 @@ struct OnsetMarker
 // markers still needed by a delayed renderer. reset/prepare start a new physical
 // stream, clear all markers and advance the ID; never reuse IDs after a reset.
 //
-// 8192 markers cover a <=64s voice lifetime plus <=22ms source margin within
-// the current render epoch (<=6403 at the 10ms minimum gap), plus <=500ms ahead
-// ingestion. Epoch restarts can defeat the refractory gap, but every additional
-// marker needs a complete ~1ms window: <=534 future markers over supported
-// sample rates. 6403 + 534 < 8192. This is NOT a promise to retain every marker
-// from 64s of rapid loops. Queries/source reads must stay in the current render
-// epoch; older epochs outside it must not be referenced.
+// 8192 markers cover the Cutter's <=24s retained source plus <=22ms source
+// margin within the current render epoch (<=2403 at the 10ms minimum gap), plus
+// <=500ms ahead ingestion. Epoch restarts can defeat the refractory gap, but every
+// additional marker needs a complete ~1ms window: <=534 future markers over
+// supported sample rates. 2403 + 534 < 8192. This is NOT a promise to retain
+// every marker from 24s of rapid loops. Queries/source reads must stay in the
+// current render epoch; older epochs outside it must not be referenced.
 class OnsetDetector
 {
 public:

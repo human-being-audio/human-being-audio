@@ -366,12 +366,6 @@ double Engine::Impl::lanePpqAhead(long long samplesAhead) const noexcept TF_NONB
                    : static_cast<double>(sinceNoteStart + samplesAhead) * qps;
 }
 
-// One control period of the lanes, at host position `ppq`: each lane's send
-// (tf::laneSend, the function the interface draws with) through its
-// smoother, then summed by target. The smoothing covers any step in a send
-// (a curve swapped by setLaneCurves, a retarget, a lane switched on), and
-// the same code runs while the DSP sleeps, so the interface sees the same
-// values either way.
 double Engine::Impl::notePpqAhead(long long samplesAhead) const noexcept TF_NONBLOCKING {
     return static_cast<double>(sinceNoteStart + samplesAhead) * qps;
 }
@@ -384,6 +378,12 @@ double Engine::Impl::noteSecAhead(long long samplesAhead) const noexcept TF_NONB
     return static_cast<double>(sinceNoteStart + samplesAhead) / fs;
 }
 
+// One control period of the lanes, at host position `ppq`: each lane's send
+// (tf::laneSend, the function the interface draws with) through its
+// smoother, then summed by target. The smoothing covers any step in a send
+// (a curve swapped by setLaneCurves, a retarget, a lane switched on), and
+// the same code runs while the DSP sleeps, so the interface sees the same
+// values either way.
 void Engine::Impl::laneTick(const Params& p, double ppq, double nPpq, double fSec, double nSec,
                             double c) noexcept TF_NONBLOCKING {
     uiPpq = ppq;
@@ -753,7 +753,7 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
 
     // Base rate.
     cSub = butterworth(splitHz, fs);
-    // Two post-clip BW4 HPs at 1.05x splitHz form an LR8 (-48 dB/oct, -64 dB at f0).
+    // Two post-clip BW4 HPs at 1.10x splitHz form an LR8 (-48 dB/oct, -64 dB at f0).
     cSubClip = Bw4Coefs::make(kPostClipSplitRatio * splitHz, fs * ClipTrip::kFactor);
     const double xoverHz = std::exp(sm(xoverLog));
     cXover = butterworth(xoverHz, fs);

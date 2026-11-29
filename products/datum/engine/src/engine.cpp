@@ -612,12 +612,14 @@ struct Engine::Impl {
     double internalPpq = 0.0;
     int lastSeqStep = -1;
     int lastRatchetSub = -1;
+    bool wasPlaying = false; // host transport state of the previous process() call
     double refBassPhase = 0.0;
     double refBassDuck = 1.0;
 
     // Sub-Link Sidechain capture & live scope ring
     std::array<float, kScRingSize> scLowRing{};
     int scRingPos = 0;
+    int scRootCountdown = 0; // samples until the next YIN root estimate (UI-only, so ~20 per second is plenty)
     hba::dsp::SvfState scLowpass;
 
     // Trigger-synced 256-point oscilloscope capture (~180 ms window)
@@ -670,12 +672,14 @@ struct Engine::Impl {
         truePeak.reset();
         scLowRing.fill(0.0f);
         scRingPos = 0;
+        scRootCountdown = 0;
         scLowpass.reset();
         scopeCapturing = false;
         scopeSampleIdx = 0;
         internalPpq = 0.0;
         lastSeqStep = -1;
         lastRatchetSub = -1;
+        wasPlaying = false;
         refBassPhase = 0.0;
         refBassDuck = 1.0;
         tel = {};
@@ -936,6 +940,14 @@ struct Engine::Impl {
         const double swing = static_cast<double>(p[ParamId::seqSwing]);
         const int refMode = p.choice(ParamId::refBassMode);
 
+        // When the host transport starts, the internal clock may have stopped on the very step the host starts from:
+        // forget the last fired step, or that step would be skipped.
+        if (tr.playing && !wasPlaying) {
+            lastSeqStep = -1;
+            lastRatchetSub = -1;
+        }
+        wasPlaying = tr.playing;
+
         const auto scLpCoefs = hba::dsp::SvfCoefs::make(180.0, 0.707, fs);
         const double refDuckCoef = 1.0 - std::exp(-1.0 / (0.045 * fs));
 
@@ -1148,8 +1160,13 @@ struct Engine::Impl {
 
         const bool hasScAudio = scL != nullptr && (scEnergy / std::max(1, numSamples) > 1.0e-7);
         tel.scActive = hasScAudio;
-        if (hasScAudio)
+        // YIN costs ~10^5 multiply-adds and only feeds the UI, so run it once per ~50 ms of audio, not every call
+        // (renderMidiBlock calls process() once per MIDI segment).
+        scRootCountdown = std::max(0, scRootCountdown - numSamples);
+        if (hasScAudio && scRootCountdown == 0) {
             tel.scRootHz = estimateSidechainRootHz();
+            scRootCountdown = static_cast<int>(0.05 * fs);
+        }
     }
 };
 
@@ -1536,18 +1553,25 @@ std::vector<std::uint8_t> Engine::encodePatternMidi(const Params& params, const 
         const auto& st = pattern.steps[static_cast<std::size_t>(i)];
         if (st.velocity == 0)
             continue;
-        const double swingTicks = ((i & 1) == 1) ? (swing * ticksPerStep) : 0.0;
+        // Mirror the live sequencer: a swung (odd) step starts `swing` into the step and squeezes its ratchets into
+        // the rest of it, and each repeat is softer (x0.74, x0.66).
+        const bool swung = (i & 1) == 1;
+        const double swingTicks = swung ? (swing * ticksPerStep) : 0.0;
+        const double stepSpan = swung ? std::max(0.05, 1.0 - swing) : 1.0;
         const int ratchet = std::clamp<int>(st.ratchet, 1, 3);
-        const double subStepTicks = ticksPerStep / static_cast<double>(ratchet);
+        const double subStepTicks = ticksPerStep * stepSpan / static_cast<double>(ratchet);
         const std::uint8_t note = static_cast<std::uint8_t>(36 + std::clamp<int>(st.slot, 0, kKitSlots - 1));
 
         for (int r = 0; r < ratchet; ++r) {
             const auto startTick =
                 static_cast<std::uint32_t>(std::max(0.0, std::round(static_cast<double>(i) * ticksPerStep + swingTicks +
                                                                     static_cast<double>(r) * subStepTicks)));
-            const auto durTick = static_cast<std::uint32_t>(std::max(24.0, std::round(subStepTicks * 0.6)));
-            const auto vel = static_cast<std::uint8_t>(std::clamp(
-                static_cast<int>(std::round(static_cast<float>(st.velocity) * (r == 0 ? 1.0f : 0.82f))), 1, 127));
+            // 60% of the spacing, at least 24 ticks, but always ending before the next repeat of the same note.
+            const auto durTick = static_cast<std::uint32_t>(
+                std::max(1.0, std::round(std::min(std::max(24.0, subStepTicks * 0.6), subStepTicks * 0.9))));
+            const float velScale = r == 0 ? 1.0f : (0.82f - 0.08f * static_cast<float>(r));
+            const auto vel = static_cast<std::uint8_t>(
+                std::clamp(static_cast<int>(std::round(static_cast<float>(st.velocity) * velScale)), 1, 127));
             events.push_back(hba::core::SmfEvent::msg(startTick, 1, 0x90u, note, vel));
             events.push_back(hba::core::SmfEvent::msg(startTick + durTick, 0, 0x80u, note, 0u));
         }

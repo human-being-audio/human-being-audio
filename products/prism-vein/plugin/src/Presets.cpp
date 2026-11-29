@@ -29,8 +29,10 @@ juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Pri
 Presets::Presets(juce::AudioProcessorValueTreeState& state, StateStore& stateStore)
     : state_(state), stateStore_(stateStore) {
     scanPresets();
+    // setValueNotifyingHost (no host is attached yet) so the APVTS values the
+    // engine reads follow preset 0 as well as what the host and editor show.
     if (!presets_.empty())
-        applyPreset(presets_[0], 0, false);
+        applyPreset(presets_[0], 0);
 }
 
 Presets::~Presets() { *alive_ = false; }
@@ -66,19 +68,14 @@ void Presets::setCurrentName(std::string name) {
     state_.state.setProperty(kPresetProp, juce::String(currentName_), nullptr);
 }
 
-void Presets::applyPreset(const Preset& data, int index, bool notifyHost) {
+void Presets::applyPreset(const Preset& data, int index) {
     for (std::size_t i = 0; i < kParamSpecs.size(); ++i) {
         const auto id = static_cast<ParamId>(i);
         // Never disrupt user's live demo switch or global OS quality on preset browse.
         if (id == ParamId::quality || id == ParamId::demoAudition)
             continue;
-        if (auto* p = state_.getParameter(std::string(kParamSpecs[i].key))) {
-            const float norm = p->convertTo0to1(data.params[id]);
-            if (notifyHost)
-                p->setValueNotifyingHost(norm);
-            else
-                p->setValue(norm);
-        }
+        if (auto* p = state_.getParameter(std::string(kParamSpecs[i].key)))
+            p->setValueNotifyingHost(p->convertTo0to1(data.params[id]));
     }
     stateStore_.setAll({data.chordMask, data.curves});
     currentIndex_ = index;

@@ -8,7 +8,45 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <vector>
+
+namespace {
+
+struct SmfNoteOn {
+    std::uint32_t tick = 0;
+    int note = 0;
+    int velocity = 0;
+};
+
+// Note-ons of the single-track SMF that encodePatternMidi writes (no running status, short meta events).
+std::vector<SmfNoteOn> smfNoteOns(const std::vector<std::uint8_t>& smf) {
+    std::vector<SmfNoteOn> out;
+    std::size_t pos = 14 + 8; // MThd chunk, then the MTrk header
+    std::uint32_t tick = 0;
+    while (pos < smf.size()) {
+        std::uint32_t delta = 0;
+        std::uint8_t b = 0x80u;
+        while ((b & 0x80u) != 0u && pos < smf.size()) {
+            b = smf[pos++];
+            delta = (delta << 7u) | (b & 0x7Fu);
+        }
+        tick += delta;
+        if (pos + 2 >= smf.size())
+            break;
+        if (smf[pos] == 0xFFu) {
+            pos += 3u + smf[pos + 2];
+            continue;
+        }
+        if ((smf[pos] & 0xF0u) == 0x90u && smf[pos + 2] > 0u)
+            out.push_back({tick, smf[pos + 1], smf[pos + 2]});
+        pos += 3;
+    }
+    return out;
+}
+
+} // namespace
 
 TEST_CASE("All 4 Nord core topologies x 6 ADAA2 shapers render finite, punchy, bounded stereo kicks", "[engine]") {
     constexpr double fs = 48000.0;
@@ -204,6 +242,75 @@ TEST_CASE("Sub band stays strictly mono even at 100% Air Width and Context Seque
     CHECK(mid[1] == 'T');
     CHECK(mid[2] == 'h');
     CHECK(mid[3] == 'd');
+}
+
+TEST_CASE("Context Sequencer MIDI export places swung ratchets where the live sequencer plays them", "[engine]") {
+    auto p = dt::Params::defaults(); // 1/16 rate: 240 ticks per step at 960 PPQ
+    p[dt::ParamId::seqSwing] = 0.5f;
+    dt::ComposePattern pat;
+    pat.slots = dt::defaultKitSlots();
+    pat.steps[1] = {100, 0, 3}; // swung step, triplet ratchet
+    pat.steps[2] = {90, 1, 2};  // straight step, double ratchet
+
+    const auto hits = smfNoteOns(dt::Engine::encodePatternMidi(p, pat, 172.0));
+    REQUIRE(hits.size() == 5u);
+    // Step 1 starts 50% late (240 + 120) and squeezes its 3 hits into the remaining 120 ticks, each one softer.
+    CHECK(hits[0].tick == 360u);
+    CHECK(hits[1].tick == 400u);
+    CHECK(hits[2].tick == 440u);
+    CHECK(hits[0].velocity == 100);
+    CHECK(hits[1].velocity == 74);
+    CHECK(hits[2].velocity == 66);
+    CHECK(hits[0].note == 36);
+    // Step 2 is not swung: its 2 hits split the whole step.
+    CHECK(hits[3].tick == 480u);
+    CHECK(hits[4].tick == 600u);
+    CHECK(hits[3].velocity == 90);
+    CHECK(hits[4].velocity == 67);
+    CHECK(hits[3].note == 37);
+}
+
+TEST_CASE("Host transport start fires the step the internal clock was on", "[engine]") {
+    auto p = dt::Params::defaults();
+    p[dt::ParamId::seqRun] = 1.0f;
+    p[dt::ParamId::chokeMode] = static_cast<float>(dt::ChokeMode::poly4); // a retrigger adds a voice
+    dt::ComposePattern pat;
+    pat.slots = dt::defaultKitSlots();
+    pat.steps[0] = {120, 0, 1};
+
+    dt::Engine eng;
+    eng.prepare(48000.0, 64, 4);
+    eng.setPattern(pat);
+    std::vector<float> l(64), r(64);
+    // Stopped host: the internal clock fires step 0 and is still inside it after 64 samples.
+    eng.process(p, {172.0, 0.0, false}, l.data(), r.data(), 64);
+    REQUIRE(eng.telemetry().activeVoices == 1);
+    // The host starts from beat 0, on that same step: it must fire again, not be skipped.
+    eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 64);
+    CHECK(eng.telemetry().activeVoices == 2);
+}
+
+TEST_CASE("Sub-Link root estimate keeps tracking the sidechain at tiny host blocks", "[engine]") {
+    constexpr double fs = 48000.0;
+    constexpr int kBlock = 16;
+    constexpr int total = 24000; // 0.25 s at 55 Hz, then 0.25 s at 82.41 Hz (E2)
+    dt::Engine eng;
+    eng.prepare(fs, kBlock, 4);
+    const auto p = dt::Params::defaults();
+
+    std::vector<float> sc(total, 0.0f), l(kBlock, 0.0f), r(kBlock, 0.0f);
+    double phase = 0.0;
+    for (int i = 0; i < total; ++i) {
+        phase += (i < total / 2 ? 55.0 : 82.41) / fs;
+        sc[static_cast<std::size_t>(i)] = 0.6f * static_cast<float>(std::sin(hba::dsp::kTwoPi * phase));
+    }
+    for (int pos = 0; pos < total; pos += kBlock) {
+        eng.process(p, {172.0, 0.0, false}, l.data(), r.data(), kBlock, sc.data() + pos, sc.data() + pos);
+        if (pos + kBlock == total / 2)
+            CHECK(eng.telemetry().scRootHz == Catch::Approx(55.0f).margin(2.5f));
+    }
+    CHECK(eng.telemetry().scActive);
+    CHECK(eng.telemetry().scRootHz == Catch::Approx(82.41f).margin(3.0f));
 }
 
 TEST_CASE("Datum supports 16x oversampling and 16x offline bounce renders finite punchy audio", "[engine]") {

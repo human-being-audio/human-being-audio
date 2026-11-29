@@ -41,8 +41,9 @@ Cutter::Cutter() = default;
 void Cutter::prepare (double newSampleRate, std::int64_t latencyFrames)
 {
     sampleRate = newSampleRate;
-    // 24s retained source covers 8-bar phrases and odd-meter Loops (e.g. 13/8 @ 80 BPM)
-    // while cutting total per-instance RAM ~3.7x vs the legacy 64s buffers.
+    // Retains 24 s of source plus the stream delay and the 20 ms fade / 2 ms
+    // interpolation guards, not LivePlayer's default eight 8 s extents (64 s):
+    // an 8-bar 4/4 phrase down to 80 BPM, in under 40% of the history memory.
     const auto retained = static_cast<std::size_t>(std::ceil(24.0 * sampleRate)) +
                           static_cast<std::size_t>(latencyFrames) +
                           static_cast<std::size_t>(std::ceil(.020 * sampleRate)) +

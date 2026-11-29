@@ -97,7 +97,7 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
 
   const ensureAnalyser = useCallback(() => {
     if (analyserRef.current) {
-      if (sharedAudioCtx?.state === "suspended") {
+      if (sharedAudioCtx && sharedAudioCtx.state !== "closed") {
         sharedAudioCtx.resume().catch(() => {});
       }
       return;
@@ -120,7 +120,7 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
         hasAudioGraphRef.current = true;
         sharedCtxUsers += 1;
       }
-      if (ctx.state === "suspended") {
+      if (ctx.state !== "closed") {
         ctx.resume().catch(() => {});
       }
     } catch {
@@ -362,7 +362,7 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
       playingDecks.add(slug);
       setIsPlaying(true);
       window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: { slug } }));
-      if (sharedAudioCtx?.state === "suspended") {
+      if (sharedAudioCtx && sharedAudioCtx.state !== "closed") {
         sharedAudioCtx.resume().catch(() => {});
       }
       syncMediaSession();

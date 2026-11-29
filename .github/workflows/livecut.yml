@@ -62,6 +62,12 @@ jobs:
       - uses: actions/cache@v5
         if: runner.os == 'Windows'
         with:
+          path: C:\Program Files\LLVM
+          key: llvm-win64-23.1.6
+
+      - uses: actions/cache@v5
+        if: runner.os == 'Windows'
+        with:
           path: .tools
           key: ccache-win64-4.14.3
 

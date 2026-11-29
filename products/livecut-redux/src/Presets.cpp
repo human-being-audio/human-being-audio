@@ -176,17 +176,6 @@ void Presets::step(int delta) {
     load(cur < 0 ? 0 : ((cur + delta) % count + count) % count);
 }
 
-bool Presets::save(const juce::String& name) {
-    const auto trimmed = name.trim();
-    if (trimmed.isEmpty())
-        return false;
-    const auto dir = userDirectory();
-    if (!dir.createDirectory())
-        return false;
-    const auto file = dir.getChildFile(juce::File::createLegalFileName(trimmed) + ".json");
-    return saveToFile(file);
-}
-
 bool Presets::saveToFile(const juce::File& target) {
     if (target == juce::File{})
         return false;

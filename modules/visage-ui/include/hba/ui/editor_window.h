@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <functional>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -98,8 +99,9 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
             onBeforeLiveTick();
         // Controls may add or remove themselves while ticking, so walk a copy
         // and verify each control is still registered before invoking tick().
-        const auto live = context_.live;
-        for (Live* frame : live) {
+        // The copy reuses its capacity, so a steady UI doesn't allocate every frame.
+        tickList_.assign(context_.live.begin(), context_.live.end());
+        for (auto* frame : tickList_) {
             if (std::find(context_.live.begin(), context_.live.end(), frame) != context_.live.end())
                 frame->tick();
         }
@@ -166,6 +168,7 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
     float defaultWidth_ = 1280.0f;
     visage::ApplicationWindow window_;
     std::vector<std::pair<visage::Frame*, DesignRect>> placed_;
+    std::remove_cvref_t<decltype(std::declval<ContextT&>().live)> tickList_;
 };
 
 } // namespace hba::ui

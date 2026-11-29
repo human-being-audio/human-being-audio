@@ -161,12 +161,14 @@ std::string PluginModel::presetName() const { return processor_.getPresets().cur
 void PluginModel::loadPreset(int index) {
     processor_.pushUndoSnapshot();
     processor_.getPresets().load(index);
+    processor_.clearMidiAxisOverride();
     processor_.applyRequestedMode();
 }
 
 void PluginModel::stepPreset(int delta) {
     processor_.pushUndoSnapshot();
     processor_.getPresets().step(delta);
+    processor_.clearMidiAxisOverride();
     processor_.applyRequestedMode();
 }
 
@@ -239,9 +241,7 @@ void PluginModel::refreshVisuals() {
     const bool onPad = state.getRawParameterValue(ids::surface)->load() < 0.5f;
 
     const auto status = d.status.load(std::memory_order_relaxed);
-    visuals_.statusCode = static_cast<int>(status);
     visuals_.cutting = (status == DisplayState::Status::cutting);
-    visuals_.waitingHost = (status == DisplayState::Status::waitingForHost);
     visuals_.bpm = d.bpm.load(std::memory_order_relaxed);
     visuals_.beatsPerBar = 4.0;
     visuals_.beat = d.beat.load(std::memory_order_relaxed);
@@ -332,7 +332,6 @@ void PluginModel::refreshVisuals() {
                             modeState != LivecutAudioProcessor::ModeState::pendingHostChange &&
                             (reqStudio != visuals_.activeStudio || reqSpectral != visuals_.activeSpectral ||
                              modeState != LivecutAudioProcessor::ModeState::active || fault);
-    visuals_.modePending = visuals_.canApplyMode;
 
     const auto modeLabel = [](bool studio) { return studio ? "Studio" : "Live"; };
     std::string spec = std::string("Active: ") + modeLabel(visuals_.activeStudio) +

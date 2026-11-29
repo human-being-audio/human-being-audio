@@ -197,19 +197,24 @@ TEST_CASE("PoleField preset load clears stale imprint and oversized mono blocks 
     CHECK(peak > 0.05f);
 }
 
-TEST_CASE("PoleField ships 42 loudness-calibrated factory presets across all 7 categories", "[plugin]") {
+TEST_CASE("PoleField ships 46 loudness-calibrated factory presets across all 7 categories", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
 
     pf::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
+    // Skip the "User" category appended from ~/Music/Pole Field/Presets on a developer machine.
     const auto& all = proc.presets.all();
-    REQUIRE(all.size() >= 42);
-
+    std::vector<std::size_t> factory;
     std::vector<std::string> categories;
-    for (const auto& p : all)
-        if (std::find(categories.begin(), categories.end(), p.category) == categories.end())
-            categories.push_back(p.category);
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (all[i].category == "User")
+            continue;
+        factory.push_back(i);
+        if (std::find(categories.begin(), categories.end(), all[i].category) == categories.end())
+            categories.push_back(all[i].category);
+    }
+    REQUIRE(factory.size() >= 46);
     REQUIRE(categories.size() == 7);
 
     // Rich harmonic neuro bass + mid-air benchmark signal (0.5 s)
@@ -227,7 +232,7 @@ TEST_CASE("PoleField ships 42 loudness-calibrated factory presets across all 7 c
 
     double minRmsDb = 100.0;
     double maxRmsDb = -100.0;
-    for (std::size_t idx = 0; idx < all.size(); ++idx) {
+    for (const std::size_t idx : factory) {
         proc.prepareToPlay(48000.0, 256);
         proc.presets.load(static_cast<int>(idx));
 

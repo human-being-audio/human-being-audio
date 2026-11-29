@@ -66,11 +66,6 @@ inline double laneLengthQuarters(const Params& params, int lane) noexcept {
     return hba::dsp::resolveLaneLengthQuarters(extractLaneConfigs(params), lane);
 }
 
-inline LaneMode laneModeOf(const Params& params, int lane) noexcept {
-    return static_cast<LaneMode>(
-        std::clamp(params.choice(laneParam(lane, LaneField::mode)), 0, static_cast<int>(LaneMode::freeRetrig)));
-}
-
 // Effective timing mode for `lane`. When following a Free / Free R leader, the
 // follower automatically inherits the leader's Hz clock domain so linked lanes stay
 // phase-locked and ratio-accurate across arbitrary BPM or transport changes.

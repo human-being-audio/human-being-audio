@@ -207,6 +207,8 @@ void PluginModel::mutateKick() {
         set(id, get(id) + delta);
         end(id);
     };
+    // One Mutate is one undo step: the nudges keep their host gestures but push no boundaries of their own.
+    applyingSnapshot_ = true;
     nudge(ParamId::punchAmt, nextFloat(-0.16f, 0.16f));
     nudge(ParamId::clickAmt, nextFloat(-0.20f, 0.20f));
     nudge(ParamId::drive, nextFloat(-0.16f, 0.16f));
@@ -215,6 +217,7 @@ void PluginModel::mutateKick() {
     nudge(ParamId::fmRatio, nextFloat(-0.75f, 0.75f));
     nudge(ParamId::beaterTone, nextFloat(-1200.0f, 1200.0f));
     nudge(ParamId::disperseAmt, nextFloat(-0.12f, 0.12f));
+    applyingSnapshot_ = false;
     previewValid_ = false;
 }
 

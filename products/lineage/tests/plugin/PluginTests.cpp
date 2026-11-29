@@ -75,6 +75,25 @@ TEST_CASE("Lineage processor loads all factory presets cleanly with finite bound
     }
 }
 
+TEST_CASE("A fresh Lineage instance's engine reads the factory preset the host and editor show", "[plugin][presets]") {
+    ensureJuce();
+    ln::PluginProcessor proc;
+    REQUIRE(proc.presets.currentIndex() == 0);
+    const auto params = proc.currentParams();
+    int changedFromDefault = 0;
+    for (std::size_t i = 0; i < ln::kParams.size(); ++i) {
+        const auto& spec = ln::kParams[i];
+        CAPTURE(spec.key);
+        auto* parameter = proc.state.getParameter(std::string(spec.key));
+        REQUIRE(parameter != nullptr);
+        const float shown = parameter->convertFrom0to1(parameter->getValue());
+        CHECK(params[static_cast<ln::ParamId>(i)] == Catch::Approx(shown).margin(1e-3f));
+        if (std::abs(shown - spec.def) > 1e-3f)
+            ++changedFromDefault;
+    }
+    CHECK(changedFromDefault > 0);
+}
+
 TEST_CASE("Lineage live PrintStore Gen-2 bake and Gen-3 stack publish lock-free", "[plugin]") {
     ensureJuce();
     ln::PluginProcessor proc;

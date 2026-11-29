@@ -27,7 +27,6 @@ struct VoicingPackInfo {
     std::string_view name;
     std::array<std::string_view, kSceneCount> sceneLabels;
     std::array<std::array<float, kVoiceCount>, kSceneCount> offsets;
-    bool mobiusLoop = false; // If true, Scene D wraps continuously into Scene A + 12 st
 };
 
 const std::array<VoicingPackInfo, kVoicingPackCount>& voicingPacks();

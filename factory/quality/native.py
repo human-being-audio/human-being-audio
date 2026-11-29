@@ -27,6 +27,10 @@ SHOWCASE_SOURCES = (
       for p in ("tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "prism-vein")
       for part in ("core/", "engine/")),
 )
+# Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
+WEBSITE_INPUTS = re.compile(
+    r"products/[^/]+/presets/|products/cutline/(patterns|fills)/|"
+    r"products/pole-field/core/src/factory_cubes_data\.cpp$|factory/release/release\.py$")
 
 
 def affected(products, changes):
@@ -71,7 +75,8 @@ def plan_checks(products, changes, version_only=()):
     if livecut_all_platforms or livecut_windows_only:
         jobs.append("livecut")
     if full or "studio.json" in paths or any(p.startswith(("web/", "design/studio/")) or
-            "/press/screenshots/" in p or p == ".github/workflows/website.yml" for p in paths):
+            "/press/screenshots/" in p or p == ".github/workflows/website.yml" or WEBSITE_INPUTS.match(p)
+            for p in paths):
         jobs.append("website")
     if full or "studio.json" in paths or any(p.startswith(("factory/", "design/studio/")) or "/docs/releases/" in p or
             (p.startswith("products/") and len(Path(p).parts) == 3 and p.endswith("/CMakeLists.txt")) or

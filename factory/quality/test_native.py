@@ -36,6 +36,12 @@ class NativeQualityTests(unittest.TestCase):
     def test_docs_only_and_web_changes_do_not_wait_for_an_unselected_plugin(self):
         self.assertEqual(native.plan_checks(self.products, ["README.md"])["jobs"], [])
         self.assertEqual(native.plan_checks(self.products, ["web/src/index.ts"])["jobs"], ["website"])
+        # The website's tests read these files from outside web/.
+        for path in ("products/cutline/presets/99 New.json", "products/cutline/fills/new.json",
+                     "products/pole-field/core/src/factory_cubes_data.cpp"):
+            self.assertIn("website", native.plan_checks(self.products, [path])["jobs"], path)
+        self.assertEqual(native.plan_checks(self.products, ["factory/release/release.py"])["jobs"],
+                         ["website", "factory"])
         self.assertEqual(native.plan_checks(self.products, ["products/pole-field/docs/releases/2.md"])["jobs"], ["factory"])
         plan = native.plan_checks(self.products, ["products/future-instrument/core/new.cpp"])
         self.assertEqual(plan["products"], ["future-instrument"])

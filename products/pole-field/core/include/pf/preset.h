@@ -23,9 +23,6 @@ struct Preset {
 std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);
 std::string serialisePreset(const Preset& preset);
 
-std::optional<Curve> parseCurve(std::string_view json);
-std::string serialiseCurve(const Curve& curve);
-
 std::optional<ImprintData> parseImprint(std::string_view json);
 std::string serialiseImprint(const ImprintData& imprint);
 

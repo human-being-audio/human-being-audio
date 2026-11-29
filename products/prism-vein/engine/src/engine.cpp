@@ -191,6 +191,7 @@ void Engine::reset() noexcept PV_NONBLOCKING {
     freezeFade_ = 0.0f;
     freezeCaptured_ = false;
     prevFreezeParam_ = false;
+    stftRunning_ = true;
 
     buf_->telInRing.fill(0.0f);
     buf_->telOutRing.fill(0.0f);
@@ -431,7 +432,7 @@ void Engine::updateActiveChordTargets(const Params& p, double totalShiftSt,
             } else {
                 hz = midiToHzEqual(static_cast<double>(n) + totalShiftSt + microDetune);
             }
-            v.targetHz = std::clamp(hz, 24.0, 0.42 * sampleRate_);
+            v.targetHz = std::clamp(hz, kMinCombHz, 0.42 * sampleRate_);
             if (v.weight <= 0.001f)
                 v.freqHz = v.targetHz;
             v.weight = static_cast<float>(invSqrtN);
@@ -1375,6 +1376,19 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
             const bool runStft = (combBlend < 0.999);
             const bool runComb = (combBlend > 0.001);
 
+            if (runStft && !stftRunning_) {
+                // Resuming after Harmonic Comb: drop stale accumulators and spectral tails (RT-safe fills).
+                buf_->stft.reset();
+                buf_->tailReL.fill(0.0f);
+                buf_->tailImL.fill(0.0f);
+                buf_->tailReR.fill(0.0f);
+                buf_->tailImR.fill(0.0f);
+                // Glass Freeze's continuous cloud is stale input memory too; a latched Freeze is kept.
+                if (!p.on(ParamId::freeze))
+                    freezeCaptured_ = false;
+            }
+            stftRunning_ = runStft;
+
             if (runStft) {
                 buf_->stft.processSample(static_cast<float>(bodyL), static_cast<float>(bodyR), static_cast<float>(scL),
                                          static_cast<float>(scR), analyzeSc, stftOutL, stftOutR,
@@ -1409,6 +1423,7 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
             wetBodyR = (1.0 - combBlend) * static_cast<double>(stftOutR) + combBlend * combOutR;
         } else {
             // Exact 0-sample latency Harmonic Comb mode with zero-latency real FFT telemetry!
+            stftRunning_ = false;
             double cL = 0.0, cR = 0.0;
             processCombSample(bodyL, bodyR, combParams, cL, cR);
             const double pk = std::max(std::abs(cL), std::abs(cR));
@@ -1427,22 +1442,26 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         if (gritAmt > 1.0e-4) {
             const double driveGain = 1.0 + gritAmt * 5.2;
             const double invComp = 1.0 / (1.0 + gritAmt * 1.15);
-            osL_.up(static_cast<float>(midHighL), osBufL.data());
-            osR_.up(static_cast<float>(midHighR), osBufR.data());
-            for (int os = 0; os < preparedOsFactor_; ++os) {
-                double dryL = 0.0;
-                double dryR = 0.0;
-                const double sL = shaperL_.process(static_cast<double>(osBufL[static_cast<std::size_t>(os)]), driveGain,
-                                                   0.06 * gritAmt, shaperModel, shaperModel, 1.0, dryL);
-                const double sR = shaperR_.process(static_cast<double>(osBufR[static_cast<std::size_t>(os)]), driveGain,
-                                                   0.06 * gritAmt, shaperModel, shaperModel, 1.0, dryR);
-                osBufL[static_cast<std::size_t>(os)] =
-                    static_cast<float>(dryL * (1.0 - gritAmt) + sL * invComp * gritAmt);
-                osBufR[static_cast<std::size_t>(os)] =
-                    static_cast<float>(dryR * (1.0 - gritAmt) + sR * invComp * gritAmt);
+            const auto shapeGrit = [&](hba::dsp::MultiShaperAdaa2& shaper, double x) noexcept {
+                double dry = 0.0;
+                const double s = shaper.process(x, driveGain, 0.06 * gritAmt, shaperModel, shaperModel, 1.0, dry);
+                return dry * (1.0 - gritAmt) + s * invComp * gritAmt;
+            };
+            if (preparedOsFactor_ <= 1) {
+                // 1x: shape the base-rate sample directly (hba::dsp::Oversampler has no 1x mode).
+                midHighL = shapeGrit(shaperL_, midHighL);
+                midHighR = shapeGrit(shaperR_, midHighR);
+            } else {
+                osL_.up(static_cast<float>(midHighL), osBufL.data());
+                osR_.up(static_cast<float>(midHighR), osBufR.data());
+                for (int os = 0; os < preparedOsFactor_; ++os) {
+                    const auto idx = static_cast<std::size_t>(os);
+                    osBufL[idx] = static_cast<float>(shapeGrit(shaperL_, static_cast<double>(osBufL[idx])));
+                    osBufR[idx] = static_cast<float>(shapeGrit(shaperR_, static_cast<double>(osBufR[idx])));
+                }
+                midHighL = static_cast<double>(osL_.down(osBufL.data()));
+                midHighR = static_cast<double>(osR_.down(osBufR.data()));
             }
-            midHighL = static_cast<double>(osL_.down(osBufL.data()));
-            midHighR = static_cast<double>(osR_.down(osBufR.data()));
         } else {
             (void)shaperL_.bypass(midHighL);
             (void)shaperR_.bypass(midHighR);

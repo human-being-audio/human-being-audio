@@ -28,9 +28,6 @@ struct VisualState {
 
     // Transport & phrase state
     bool cutting = false;
-    bool bypass = false;
-    bool waitingHost = true;
-    int statusCode = 0; // matches DisplayState::Status
     double bpm = 120.0;
     double beatsPerBar = 4.0;
     double beat = 0.0;
@@ -39,8 +36,6 @@ struct VisualState {
     double blockStart = 0.0;
     double blockEnd = 0.0;
     double positionInPhrase = 0.0;
-    int cutCount = 0;
-    int activeCut = 0;
 
     // Pad performance state
     int padActiveProgram = 0;
@@ -65,7 +60,6 @@ struct VisualState {
     std::string resonatorStatus;
     std::string spectralStatus;
     bool canApplyMode = false;
-    bool modePending = false;
     bool activeStudio = false;
     bool activeSpectral = false;
 };

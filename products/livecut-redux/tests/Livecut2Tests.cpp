@@ -4,11 +4,13 @@
 #include "Parameters.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "engine/PadPrograms.h"
 #include "lc/ui/fake_model.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <memory>
@@ -44,6 +46,43 @@ void setParam(LivecutAudioProcessor& proc, const char* id, float realValue) {
     auto* p = proc.getParameterState().getParameter(id);
     REQUIRE(p != nullptr);
     p->setValueNotifyingHost(p->convertTo0to1(realValue));
+}
+
+constexpr int kBeat = 24000; // frames at 120 BPM and 48 kHz
+constexpr int kBar = 4 * kBeat;
+
+// Plays `frames` of a tone in 256-frame blocks on a running 120 BPM transport,
+// sending `midi` with the first block.
+void play(LivecutAudioProcessor& proc, TestPlayHead& head, double& ppq, int frames, juce::MidiBuffer midi = {}) {
+    juce::AudioBuffer<float> buf(2, 256);
+    for (int done = 0; done < frames; done += 256) {
+        for (int s = 0; s < 256; ++s) {
+            const float v = 0.4f * std::sin(0.08f * static_cast<float>(done + s));
+            buf.setSample(0, s, v);
+            buf.setSample(1, s, -v);
+        }
+        head.set(120.0, ppq, true);
+        proc.processBlock(buf, midi);
+        midi.clear();
+        ppq += 256.0 / kBeat;
+    }
+}
+
+// A cut's envelope opens both band edges by the same octaves, so the band's
+// geometric centre is where Suction's X (centre) and Y (squeeze) put it.
+double suctionCentreHz(float x, float y) {
+    const auto mapping = livecut::engine::mapPad(livecut::engine::PadProgram::suction, x, y, {});
+    return std::sqrt(static_cast<double>(mapping.impact.filter.bandLowHz) * mapping.impact.filter.bandHighHz);
+}
+
+double playedCentreHz(const LivecutAudioProcessor& proc) {
+    const auto& band = proc.getCutter().impact().diagnostics();
+    REQUIRE(band.filterActive);
+    return std::sqrt(band.bandLowHz * band.bandHighHz);
+}
+
+float parameter(LivecutAudioProcessor& proc, const char* id) {
+    return proc.getParameterState().getRawParameterValue(id)->load();
 }
 
 } // namespace
@@ -150,12 +189,71 @@ TEST_CASE("MIDI C1-G1 notes trigger Pad programs, CC1/CC74 drive XY, and CC123 r
     CHECK(proc.getDisplayState().padActiveProgram.load() == 3);
     CHECK((proc.getDisplayState().midiPadMask.load() & (1u << 3)) != 0);
 
+    // CC1 sets X, Suction's band centre, and CC74 sets Y, its squeeze, over the Pad X/Y parameters.
+    double ppq = 256.0 / kBeat;
+    play(proc, head, ppq, 2 * kBeat);
+    CHECK(playedCentreHz(proc) == Catch::Approx(suctionCentreHz(100.0f / 127.0f, 80.0f / 127.0f)).epsilon(0.01));
+    CHECK(playedCentreHz(proc) !=
+          Catch::Approx(suctionCentreHz(parameter(proc, livecut::ids::padX), 80.0f / 127.0f)).epsilon(0.05));
+    CHECK(playedCentreHz(proc) !=
+          Catch::Approx(suctionCentreHz(100.0f / 127.0f, parameter(proc, livecut::ids::padY))).epsilon(0.05));
+
     // CC123 All Notes Off releases held MIDI pad mask
     juce::MidiBuffer panic;
     panic.addEvent(juce::MidiMessage::controllerEvent(1, 123, 0), 0);
-    head.set(120.0, 0.25, true);
+    head.set(120.0, ppq, true);
     proc.processBlock(buf, panic);
     CHECK(proc.getDisplayState().midiPadMask.load() == 0);
+}
+
+TEST_CASE("State restore, preset loads and re-preparation hand Pad X/Y back from MIDI", "[v2][midi]") {
+    LivecutAudioProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    setParam(proc, livecut::ids::surface, 0.0f); // Pad
+    setParam(proc, livecut::ids::padX, 0.25f);
+    setParam(proc, livecut::ids::padY, 0.75f);
+    juce::MemoryBlock session;
+    proc.getStateInformation(session);
+
+    TestPlayHead head;
+    proc.setPlayHead(&head);
+    double ppq = 0.0;
+    const auto holdSuction = [] {
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, 39, 0.9f), 0);
+        return midi;
+    };
+    const auto moveWithMidi = [&] {
+        auto midi = holdSuction();
+        midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
+        midi.addEvent(juce::MidiMessage::controllerEvent(1, 74, 127), 0);
+        play(proc, head, ppq, 2 * kBar, midi);
+        REQUIRE(playedCentreHz(proc) == Catch::Approx(suctionCentreHz(1.0f, 1.0f)).epsilon(0.01));
+    };
+    const auto parametersCentreHz = [&] {
+        return suctionCentreHz(parameter(proc, livecut::ids::padX), parameter(proc, livecut::ids::padY));
+    };
+
+    // Each change is heard from the cuts' next planned block, so play two bars after it.
+    moveWithMidi();
+    proc.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    play(proc, head, ppq, 2 * kBar);
+    CHECK(parameter(proc, livecut::ids::padX) == Catch::Approx(0.25f));
+    CHECK(playedCentreHz(proc) == Catch::Approx(parametersCentreHz()).epsilon(0.01));
+
+    moveWithMidi();
+    const auto& bank = proc.getPresets().all();
+    const auto cutBreaks = std::find_if(bank.begin(), bank.end(), [](const auto& e) { return e.name == "Cut Breaks"; });
+    REQUIRE(cutBreaks != bank.end());
+    proc.setCurrentProgram(static_cast<int>(cutBreaks - bank.begin()));
+    play(proc, head, ppq, 2 * kBar);
+    CHECK(parameter(proc, livecut::ids::padX) == Catch::Approx(0.62f));
+    CHECK(playedCentreHz(proc) == Catch::Approx(parametersCentreHz()).epsilon(0.01));
+
+    moveWithMidi();
+    proc.prepareToPlay(48000.0, 256); // also releases the held note
+    play(proc, head, ppq, 2 * kBar, holdSuction());
+    CHECK(playedCentreHz(proc) == Catch::Approx(parametersCentreHz()).epsilon(0.01));
 }
 
 TEST_CASE("Processor-owned Undo/Redo, A/B compare, and Roll Seed work reliably", "[v2][history]") {

@@ -83,3 +83,54 @@ TEST_CASE(
     CHECK(restored.currentParams().real(pv::ParamId::tame) == Catch::Approx(0.73f).margin(0.01f));
     CHECK(restored.getLatencySamples() == 0);
 }
+
+TEST_CASE("Prism Vein host bypass nulls against dry audio delayed by the reported latency", "[plugin][bypass]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    pv::PluginProcessor proc;
+    auto* latencyMode = proc.state.getParameter("latencyMode");
+    REQUIRE(latencyMode != nullptr);
+    for (double rate : {44100.0, 96000.0}) {
+        for (float mode : {0.0f, 1.0f}) { // STFT 1024, Live 0ms
+            latencyMode->setValueNotifyingHost(mode);
+            proc.prepareToPlay(rate, 64);
+            const int latency = proc.getLatencySamples();
+            CHECK(latency == (mode < 0.5f ? pv::Engine::kFftSize : 0));
+            juce::MidiBuffer midi;
+            juce::AudioBuffer<float> active(2, 64);
+            active.clear();
+            active.setSample(0, 63, 0.7f);
+            active.setSample(1, 63, -0.4f);
+            proc.processBlock(active, midi);
+            juce::AudioBuffer<float> bypass(2, latency + 64);
+            bypass.clear();
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 8);
+            proc.processBlockBypassed(bypass, midi);
+            CHECK(midi.isEmpty());
+            if (latency > 0) {
+                bypass.addSample(0, latency - 1, -0.7f);
+                bypass.addSample(1, latency - 1, 0.4f);
+            }
+            CAPTURE(rate, mode, latency);
+            CHECK(bypass.getMagnitude(0, bypass.getNumSamples()) == 0.0f);
+        }
+    }
+}
+
+TEST_CASE("A fresh Prism Vein instance's engine reads the factory preset the host and editor show",
+          "[plugin][presets]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    pv::PluginProcessor proc;
+    REQUIRE(proc.presets.currentIndex() == 0);
+    const auto params = proc.currentParams();
+    int changedFromDefault = 0;
+    for (const auto& spec : pv::kParamSpecs) {
+        CAPTURE(spec.key);
+        auto* parameter = proc.state.getParameter(std::string(spec.key));
+        REQUIRE(parameter != nullptr);
+        const float shown = parameter->convertFrom0to1(parameter->getValue());
+        CHECK(params[spec.id] == Catch::Approx(shown).margin(1e-3f));
+        if (std::abs(shown - spec.def) > 1e-3f)
+            ++changedFromDefault;
+    }
+    CHECK(changedFromDefault > 0);
+}

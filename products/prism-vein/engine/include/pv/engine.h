@@ -99,8 +99,14 @@ class Engine {
     const TelemetrySnapshot& telemetry() const noexcept PV_NONBLOCKING { return telemetry_; }
 
   private:
-    static constexpr int kCombBufSize = 4096;
+    // Comb voices clamp to >= kMinCombHz (updateActiveChordTargets); the ring must hold that period, with
+    // the +/-0.28% stereo fan detune and interpolation guard, at the highest supported rate.
+    static constexpr double kMinCombHz = 24.0;
+    static constexpr double kMaxCombSampleRate = 192000.0;
+    static constexpr int kCombBufSize = 8192;
     static constexpr int kCombBufMask = kCombBufSize - 1;
+    static_assert(kMaxCombSampleRate / (kMinCombHz * (1.0 - 0.0028)) < static_cast<double>(kCombBufSize - 8),
+                  "Harmonic Comb ring too short for the lowest comb pitch at 192 kHz");
 
     struct CombVoice {
         // Fractional-delay stereo waveguide comb resonator (all harmonics 1..N up to Nyquist).
@@ -242,6 +248,7 @@ class Engine {
     float freezeFade_ = 0.0f;
     bool freezeCaptured_ = false;
     bool prevFreezeParam_ = false;
+    bool stftRunning_ = true; // false while Harmonic Comb / Live 0ms leave the STFT buffers stale
     int telPos_ = 0;
     int telHopCount_ = 0;
 

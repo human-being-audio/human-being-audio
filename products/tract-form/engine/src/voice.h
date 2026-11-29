@@ -64,7 +64,6 @@ public:
         return current_;
     }
     double current() const noexcept TF_NONBLOCKING { return current_; }
-    double target() const noexcept TF_NONBLOCKING { return to_; }
 
 private:
     double from_ = 0.0, to_ = 0.0, current_ = 0.0;
@@ -77,8 +76,6 @@ class Gate {
 public:
   enum class Stage : std::uint8_t { closed, attack, decay, sustain, release, fade };
 
-  static constexpr double kAttackSeconds = 0.002;
-  static constexpr double kReleaseSeconds = 0.030;
   static constexpr double kFadeSeconds = 0.001;
 
   void prepare(double sampleRate) noexcept TF_NONBLOCKING {

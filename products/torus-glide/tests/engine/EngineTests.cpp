@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "tg/engine.h"
 #include "tg/export.h"
@@ -417,4 +418,53 @@ TEST_CASE("Manifold Space starts silent and renders a finite tail at high sample
         }
         REQUIRE(peak > 0.0f);
     }
+}
+
+TEST_CASE("Spiral MPE and telemetry pitches move the way the partial bank does", "[engine][mpe][spiral]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 256;
+    const auto direction = GENERATE(tg::SpiralDir::rise, tg::SpiralDir::fall);
+    CAPTURE(static_cast<int>(direction));
+    auto params = tg::Params::defaults();
+    params.set(tg::ParamId::mode, 0.0f);
+    params.set(tg::ParamId::spiralDir, static_cast<float>(direction));
+    params.set(tg::ParamId::phaseOffset, 25.0f);
+    params.set(tg::ParamId::loopBars, 3.0f); // 4 bars = 16 beats
+
+    tg::Engine engine;
+    engine.prepare(sr, block, 2);
+    engine.noteOn(41, 0.9f);
+    std::vector<float> L(block), R(block);
+    tg::OutMidiBuffer midi;
+    for (int b = 0; b < 40; ++b) // let the key glide settle
+        engine.process(params, {120.0, 0.0, true}, L.data(), R.data(), block, &midi);
+
+    for (double beat : {1.0, 2.0, 3.0}) {
+        CAPTURE(beat);
+        engine.process(params, {120.0, beat, true}, L.data(), R.data(), block, &midi);
+        // A Rise octave Shepard rises one octave per loop, a Fall one falls: the pitch class of
+        // the partials is frac(+-cycle) of an octave above the played note.
+        const double cycle = 0.25 + beat / 16.0;
+        const double step = direction == tg::SpiralDir::rise ? cycle : 1.0 - cycle;
+        CHECK(engine.telemetry().voicePitches[0] == Approx(41.0 + 12.0 * step).margin(0.05));
+    }
+}
+
+TEST_CASE("A frozen pad Spiral stays frozen at any host block size", "[engine][pad]") {
+    constexpr double sr = 48000.0;
+    const int block = GENERATE(16, 512);
+    CAPTURE(block);
+    auto p = tg::Params::defaults();
+    p.set(tg::ParamId::padProgram, 0.0f); // Spiral
+    p.set(tg::ParamId::padTouch, 1.0f);
+    p.set(tg::ParamId::padX, 25.0f); // 0x freeze detent
+
+    tg::Engine engine;
+    engine.prepare(sr, block, 2);
+    std::vector<float> L(static_cast<std::size_t>(block)), R(static_cast<std::size_t>(block));
+    const int blocks = static_cast<int>(sr) / block;
+    for (int b = 0; b < blocks; ++b)
+        engine.process(p, {172.0, static_cast<double>(b * block) / sr * (172.0 / 60.0), true}, L.data(), R.data(),
+                       block, nullptr);
+    CHECK(std::abs(engine.telemetry().spiralVel) < 0.005f);
 }

@@ -3,6 +3,7 @@
 #include "cl/pad_programs.h"
 
 #include <hba/dsp/denormals.h>
+#include <hba/dsp/gain.h>
 
 #include <algorithm>
 #include <array>
@@ -180,7 +181,7 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
     if (isDrum)
         audition.triggerDrumLane(laneHint >= 0 ? laneHint : 0, clampedVel);
     else
-        audition.noteOn(noteNum, clampedVel, false, laneHint);
+        audition.noteOn(noteNum, clampedVel);
     return true;
 }
 
@@ -219,6 +220,7 @@ void Engine::Impl::recordClipNoteOn(int midiNote, int vel, double ppq) noexcept 
     slot.vel = static_cast<std::uint8_t>(std::clamp(vel, 1, 127));
     slot.barIndex = bar;
     slot.active = true;
+    slot.open = true;
     capturedWrite = (capturedWrite + 1) % kMaxCapturedEvents;
 
     int cnt = 0;
@@ -232,14 +234,18 @@ void Engine::Impl::recordClipNoteOn(int midiNote, int vel, double ppq) noexcept 
 void Engine::Impl::recordClipNoteOff(int midiNote, double ppq) noexcept CL_NONBLOCKING {
     const double safePpq = ppq >= 0.0 ? ppq : lastTransportPpq;
     const double barBeat = safePpq - std::floor(safePpq / 4.0) * 4.0;
-    for (auto& c : captured) {
-        if (c.active && c.note == midiNote) {
-            double d = barBeat - c.barBeat;
-            if (d <= 0.01)
-                d += 4.0;
-            if (d > 0.02 && d < 3.9)
-                c.durBeats = d;
-        }
+    // A note-off closes only the newest still-held capture of its pitch, not every earlier note of that pitch.
+    for (int k = 1; k <= kMaxCapturedEvents; ++k) {
+        auto& c = captured[static_cast<std::size_t>((capturedWrite - k + kMaxCapturedEvents) % kMaxCapturedEvents)];
+        if (!c.active || !c.open || c.note != midiNote)
+            continue;
+        c.open = false;
+        double d = barBeat - c.barBeat;
+        if (d <= 0.01)
+            d += 4.0;
+        if (d > 0.02 && d < 3.9)
+            c.durBeats = d;
+        break;
     }
 }
 

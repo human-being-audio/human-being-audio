@@ -112,7 +112,7 @@ public:
         bool usedTwoSats = false;
 
         if (topology == Topology::serial) {
-            const double stageScale = std::pow(std::max(makeup, 1.0e-5), 1.0 / std::max(activeWeight, 1.0));
+            const double stageScale = scaleCache_[0].get(makeup, activeWeight);
             double sig = x;
             for (int i = 0; i < kNumStages; ++i) {
                 sig = tickDipole(static_cast<std::size_t>(i), sig, stageScale);
@@ -156,8 +156,8 @@ public:
                 else
                     oddW += stageMix[static_cast<std::size_t>(i)];
             }
-            const double scaleA = std::pow(std::max(makeup, 1.0e-5), 1.0 / std::max(evenW, 1.0));
-            const double scaleB = std::pow(std::max(makeup, 1.0e-5), 1.0 / std::max(oddW, 1.0));
+            const double scaleA = scaleCache_[0].get(makeup, evenW);
+            const double scaleB = scaleCache_[1].get(makeup, oddW);
             double branchA = x;
             double branchB = x;
             for (int i = 0; i < kNumStages; ++i) {
@@ -191,10 +191,30 @@ public:
     }
 
 private:
+  // Per-stage makeup root makeup^(1/weight). makeup and stage weights only change at the base rate (makeup every
+  // 8th sample), so this memo runs pow() once per change instead of once per oversampled sample.
+  struct StageScaleCache {
+      double makeup = 1.0;
+      double weight = 1.0;
+      double scale = 1.0;
+      bool valid = false;
+
+      double get(double newMakeup, double newWeight) noexcept PF_NONBLOCKING {
+          if (!valid || newMakeup != makeup || newWeight != weight) {
+              makeup = newMakeup;
+              weight = newWeight;
+              scale = std::pow(std::max(newMakeup, 1.0e-5), 1.0 / std::max(newWeight, 1.0));
+              valid = true;
+          }
+          return scale;
+      }
+  };
+
   std::array<hba::dsp::SvfState, kNumStages> states_{};
   std::array<Saturator, 2> sat_{};
   hba::dsp::DcBlocker exitDc_;
   double padDelay_ = 0.0;
+  std::array<StageScaleCache, 2> scaleCache_{};
 };
 
 }

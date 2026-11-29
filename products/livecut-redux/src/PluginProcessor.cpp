@@ -135,6 +135,7 @@ void LivecutAudioProcessor::prepareToPlay (double sampleRate, int)
             mixer.prepare(sampleRate, effective.wet, effective.outputTrimDb, effective.subAnchorHz, effective.limiter);
             midiPadMask = 0;
             display.midiPadMask.store(0, std::memory_order_relaxed);
+            clearMidiAxisOverride();
             lastWaveformBin = livecut::DisplayState::waveformBins;
             for (auto& bin : display.waveform)
                 bin.store(0.0f, std::memory_order_relaxed);
@@ -501,6 +502,26 @@ void LivecutAudioProcessor::failStream ()
     display.status = livecut::DisplayState::Status::streamError;
 }
 
+void LivecutAudioProcessor::passDelayedRaw(float* left, float* right, int first, int frames) noexcept HBA_NONBLOCKING {
+    // The host still compensates the declared L0+Ds, so this is the raw input
+    // from exactly that long ago, as bypass would play it. History keeps
+    // ingesting; audio not yet (or no longer) retained is silence, never the
+    // undelayed input. A null right channel is a mono buffer.
+    auto& resources = *stream;
+    auto ingesting = true;
+    for (int i = first; i < frames; ++i) {
+        const auto inLeft = std::isfinite(left[i]) ? left[i] : 0.0f;
+        const auto inRight = right == nullptr ? inLeft : (std::isfinite(right[i]) ? right[i] : 0.0f);
+        ingesting = ingesting && resources.cutter.ingestInputFrame(resources.inputFrame, {inLeft, inRight});
+        std::optional<livecut::engine::StereoFrame> delayed;
+        if (ingesting)
+            delayed = resources.cutter.rawInputFrame(resources.inputFrame++ - resources.latency);
+        left[i] = delayed ? delayed->left : 0.0f;
+        if (right != nullptr)
+            right[i] = delayed ? delayed->right : 0.0f;
+    }
+}
+
 void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypass)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -521,9 +542,13 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
         if (frames > 0)
             observeTransport ();
         failStream ();
-        // Graceful fallback on Spectral worker deadline: pass dry input cleanly instead of brick-muting.
-        if (resources.spectral && resources.spectral->fault() == livecut::spectral::Fault::deadline)
+        // Graceful fallback on Spectral worker deadline: delayed dry input instead of brick-muting.
+        if (resources.spectral && resources.spectral->fault() == livecut::spectral::Fault::deadline &&
+            buffer.getNumChannels() >= 1) {
+            passDelayedRaw(buffer.getWritePointer(0),
+                           buffer.getNumChannels() >= 2 ? buffer.getWritePointer(1) : nullptr, 0, frames);
             return;
+        }
         buffer.clear ();
         return;
     }
@@ -788,10 +813,12 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
             if (result.recoveryRequired)
             {
                 failStream ();
-                // Graceful dry fallback on Spectral deadline miss instead of brick-muting remaining samples.
+                // Graceful delayed-dry fallback on Spectral deadline miss instead of brick-muting remaining samples.
                 if (result.fault == livecut::spectral::Fault::deadline) {
-                    left = raw->left;
-                    right = raw->right;
+                    const auto delayed = resources.cutter.rawInputFrame(physical - resources.latency);
+                    left = delayed ? delayed->left : 0.0f;
+                    right = delayed ? delayed->right : 0.0f;
+                    passDelayedRaw(ch0, ch1, i + 1, frames);
                 } else {
                     buffer.clear(i, frames - i);
                 }
@@ -1127,8 +1154,10 @@ int LivecutAudioProcessor::getCurrentProgram ()
     return idx >= 0 ? idx : 0;
 }
 void LivecutAudioProcessor::setCurrentProgram(int index) {
-    if (index >= 0 && index < static_cast<int>(presets.all().size()))
+    if (index >= 0 && index < static_cast<int>(presets.all().size())) {
         presets.load(index);
+        clearMidiAxisOverride(); // the preset's Pad X/Y, until MIDI moves them again
+    }
 }
 const juce::String LivecutAudioProcessor::getProgramName(int index) {
     if (index >= 0 && index < static_cast<int>(presets.all().size()))
@@ -1237,6 +1266,7 @@ void LivecutAudioProcessor::setStateInformation (const void *data, int sizeInByt
             }
         }
     }
+    clearMidiAxisOverride(); // the restored Pad X/Y, until MIDI moves them again
     resetHoldRequested.store (true, std::memory_order_release);
     applyPending.store (true, std::memory_order_release);
 }

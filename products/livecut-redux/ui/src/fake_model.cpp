@@ -165,7 +165,6 @@ void FakeModel::addChoice(std::string id, std::vector<std::string> choices, int 
 
 void FakeModel::populateDemoTelemetry() {
     visuals_.cutting = true;
-    visuals_.waitingHost = false;
     visuals_.bpm = 172.0;
     visuals_.beatsPerBar = 4.0;
     visuals_.beat = 2.35;

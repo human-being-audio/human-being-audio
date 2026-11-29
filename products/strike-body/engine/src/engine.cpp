@@ -48,9 +48,8 @@ inline double bodyShape(BodyWave wave, double theta) noexcept HBA_NONBLOCKING {
 }
 } // namespace
 
-void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor) {
+void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFactor) {
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
-    maxBlock_ = std::max(1, maxBlockSize);
     oversamplingFactor_ =
         (oversamplingFactor == 2 || oversamplingFactor == 4 || oversamplingFactor == 8) ? oversamplingFactor : 4;
 
@@ -123,10 +122,28 @@ int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
     return limiter_.latency() + oversamplerL_.latencySamples();
 }
 
+double Engine::tailSeconds(const Params& params) noexcept {
+    // Body, shell modes and wire all decay exponentially with these time constants (a shell mode's is the Shell Decay
+    // divided by a factor >= 1, and Humanize stretches any of them by up to 14%). The hit is 60 dB below its peak once
+    // the longest one has fallen 80 dB (ln 1e4 time constants): Drive's small-signal gain of up to x8.5 lifts a quiet
+    // tail ~18 dB relative to the clipped peak. The Micro-Room (loops <= 32 ms at feedback <= 0.72) then falls 60 dB
+    // within 0.7 s.
+    const double mTight = std::clamp(static_cast<double>(params.real(ParamId::macroTight)) * 0.01, -1.0, 1.0);
+    const double mMetal = std::clamp(static_cast<double>(params.real(ParamId::macroMetal)) * 0.01, 0.0, 1.0);
+    const double hum = std::clamp(static_cast<double>(params.real(ParamId::humanize)) * 0.01, 0.0, 1.0);
+    const double decayScale = tightDecayScale(mTight);
+    const double shellSec =
+        static_cast<double>(params.real(ParamId::shellDecay)) * 0.001 * decayScale * (1.0 + 0.35 * mMetal);
+    const double bodySec = static_cast<double>(params.real(ParamId::bodyDecay)) * 0.001 * decayScale;
+    const double wireSec = static_cast<double>(params.real(ParamId::wireDecay)) * 0.001 * decayScale;
+    const double longestSec = std::max({shellSec, bodySec, wireSec, 0.018}) * (1.0 + 0.14 * hum);
+    constexpr double kRoomTailSec = 0.7;
+    return std::log(1.0e4) * longestSec + kRoomTailSec;
+}
+
 void Engine::process(const Params& params, float* outL, float* outR, int numSamples) noexcept HBA_NONBLOCKING {
     hba::dsp::ScopedFlushDenormals flushDenormals;
     cachedParams_ = params;
-    havePendingParams_ = true;
 
     if (numSamples <= 0 || outL == nullptr || outR == nullptr)
         return;
@@ -664,7 +681,6 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
                 telemetry_.scopePeak = static_cast<float>(std::max(0.15, scopePeakAbs_));
 
                 const double rms = std::sqrt(scopeRmsSum_ / static_cast<double>(scopeTotalSamples_));
-                telemetry_.peakDb = static_cast<float>(hba::dsp::gainToDb(std::max(1e-4, scopePeakAbs_)));
                 telemetry_.crestDb =
                     static_cast<float>(hba::dsp::gainToDb(std::max(1e-4, scopePeakAbs_) / std::max(1e-5, rms)));
 

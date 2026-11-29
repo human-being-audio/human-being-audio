@@ -30,14 +30,11 @@ struct TelemetrySnapshot {
     std::array<float, kScopeSamples> sumWave{};
     float scopePeak = 1.0f;
 
-    // Live 24-mode instantaneous amplitudes & normalized ratios for Chladni-ring visualizer
+    // Live 24-mode instantaneous amplitudes for the Chladni-ring visualizer
     std::array<float, kModeCount> modeEnergy{};
-    std::array<float, kModeCount> modeRadial{};
-    std::array<int, kModeCount> modeAngular{};
 
     float peakL = 0.0f;
     float peakR = 0.0f;
-    float peakDb = -60.0f;
     float crestDb = 0.0f;
     float phaseLockPct = 100.0f; // 0..100% constructive transient summation lock
     float gainReductionDb = 0.0f;
@@ -76,6 +73,9 @@ class Engine {
     void process(const Params& params, float* outL, float* outR, int numSamples) noexcept HBA_NONBLOCKING;
 
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING { return telemetry_; }
+
+    // Seconds until a hit under these parameters has rung down by 60 dB: the host's tail length.
+    static double tailSeconds(const Params& params) noexcept;
 
   private:
     struct ModeOsc {
@@ -138,12 +138,10 @@ class Engine {
     double nextNoise(std::uint32_t& state) noexcept HBA_NONBLOCKING;
 
     double sampleRate_ = 48000.0;
-    int maxBlock_ = 512;
     int oversamplingFactor_ = 4;
     std::uint32_t triggerSeq_ = 0;
 
     std::array<Voice, kMaxVoices> voices_{};
-    bool havePendingParams_ = false;
     Params cachedParams_ = Params::defaults();
 
     // Alignment micro-delays (stereo L/R for Body, Shell, Wire) + smoothers

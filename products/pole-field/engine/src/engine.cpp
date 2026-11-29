@@ -685,7 +685,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 }
 
 int Engine::latencySamples() const noexcept PF_NONBLOCKING {
-    return impl_->limiter.latency() + impl_->wetOs[0].latencySamples();
+    // Limiter lookahead + HIIR up/down round trip + the lattice's fixed oversampled delay (dry path matches it).
+    const double osLatency =
+        impl_->wetOs[0].latencyExact() +
+        static_cast<double>(dsp::PoleZeroLattice::kFixedOsLatency) / static_cast<double>(impl_->osFactor);
+    return impl_->limiter.latency() + static_cast<int>(std::lround(osLatency));
 }
 int Engine::oversamplingFactor() const noexcept PF_NONBLOCKING { return impl_->osFactor; }
 float Engine::gainReductionDb() const noexcept PF_NONBLOCKING { return impl_->lastGrDb; }

@@ -110,9 +110,6 @@ void Engine::startVoice(Voice& v, Articulation art, double vel, double pitchRati
         const double pan = (k < 2) ? 0.0 : (((k & 1) ? 1.0 : -1.0) * spread * std::min(1.0, 0.35 + 0.05 * k));
         m.gainL = std::cos((pan + 1.0) * 0.25 * hba::dsp::kPi);
         m.gainR = std::sin((pan + 1.0) * 0.25 * hba::dsp::kPi);
-
-        telemetry_.modeRadial[ki] = static_cast<float>(geom.radialOrder[ki]);
-        telemetry_.modeAngular[ki] = geom.angularOrder[ki];
     }
     const double normShell = 1.0 / std::sqrt(std::max(0.5, weightSum));
     for (auto& m : v.modes)
@@ -177,7 +174,6 @@ void Engine::trigger(Articulation art, float velocity, float pitchRatio) noexcep
 
 void Engine::noteOn(int midiNote, float velocity, const Params& params) noexcept HBA_NONBLOCKING {
     cachedParams_ = params;
-    havePendingParams_ = true;
 
     const auto mode = static_cast<KeyTrackMode>(std::clamp(params.choice(ParamId::keyTrack), 0, 1));
     if (mode == KeyTrackMode::chromatic) {

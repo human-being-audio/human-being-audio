@@ -62,15 +62,6 @@ inline LaneShape laneEffectiveShape(const Params& params, int lane) noexcept {
         std::clamp(params.choice(laneParam(source, LaneField::shape)), 0, static_cast<int>(LaneShape::env)));
 }
 
-inline double laneLengthQuarters(const Params& params, int lane) noexcept {
-    return hba::dsp::resolveLaneLengthQuarters(extractLaneConfigs(params), lane);
-}
-
-inline LaneMode laneModeOf(const Params& params, int lane) noexcept {
-    return static_cast<LaneMode>(
-        std::clamp(params.choice(laneParam(lane, LaneField::mode)), 0, static_cast<int>(LaneMode::freeRetrig)));
-}
-
 inline LaneMode laneEffectiveMode(const Params& params, int lane) noexcept {
     return hba::dsp::resolveLaneMode(extractLaneConfigs(params), lane);
 }

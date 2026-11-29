@@ -8,6 +8,7 @@
 #include "Telemetry.h"
 #include "pv/engine.h"
 
+#include <hba/dsp/control.h>
 #include <hba/host/midi_expression.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -29,6 +30,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -74,9 +76,11 @@ class PluginProcessor final : public juce::AudioProcessor,
     void handleAsyncUpdate() override;
     void schedulePrepare();
     void prepareEngine();
+    void advanceDryDelay(juce::AudioBuffer<float>& buffer, bool bypassed);
     Transport readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
+    std::array<hba::dsp::DelayLine<float>, 2> dryDelay_;
     hba::host::MidiExpressionParser midiParser_{2.0f};
     double sampleRate_ = 48000.0;
     int blockSize_ = 512;

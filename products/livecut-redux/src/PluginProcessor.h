@@ -118,6 +118,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor, private livecut
     void toggleAB();
     void copyAB();
     void rollSeed();
+    // Hands Pad X/Y back to their parameters. Lock-free: any thread, while audio reads the atomics.
     void clearMidiAxisOverride() {
         midiXOverride.store(-1.0f, std::memory_order_relaxed);
         midiYOverride.store(-1.0f, std::memory_order_relaxed);
@@ -147,6 +148,8 @@ class LivecutAudioProcessor final : public juce::AudioProcessor, private livecut
     livecut::spectral::DisplaySnapshot sourceDisplay () const;
     void publishSourceDisplay (const livecut::spectral::DisplaySnapshot &);
     void failStream ();
+    // Spectral deadline fallback from sample `first`: unity raw input delayed by the whole declared L0+Ds.
+    void passDelayedRaw(float* left, float* right, int first, int frames) noexcept HBA_NONBLOCKING;
     void enterReplacementLock ();
     bool enterCurrentOperation (std::uint64_t);
     void publishStopHandle ();

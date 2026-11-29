@@ -228,6 +228,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
             }
             state.replaceState(juce::ValueTree::fromXml(*xml));
             curves.reloadFromState();
+            resampler.invalidate();
         }
 }
 

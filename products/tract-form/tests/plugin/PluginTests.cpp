@@ -159,6 +159,35 @@ TEST_CASE("state survives a save and restore") {
     CHECK(restoredModel.presetName() == model.presetName());
 }
 
+TEST_CASE("a session without a parameter restores that parameter's default") {
+    // A session saved before aModel and stack existed, loaded into an edited instance.
+    // APVTS gives each parameter missing from the restored tree an empty PARAM
+    // child, and adding it applies the parameter's default.
+    Host saved;
+    juce::MemoryBlock block;
+    saved.processor.getStateInformation(block);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), static_cast<int>(block.getSize()));
+    REQUIRE(xml != nullptr);
+    for (const char* id : {"aModel", "stack"}) {
+        auto* param = xml->getChildByAttribute("id", id);
+        REQUIRE(param != nullptr);
+        xml->removeChildElement(param, true);
+    }
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*xml, old);
+
+    Host host;
+    PluginModel model(host.processor);
+    model.set(ParamId::aModel, 3.0f);
+    model.set(ParamId::stack, 4.0f);
+    model.set(ParamId::coupling, 0.25f);
+    host.processor.setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    CHECK(model.get(ParamId::aModel) == Approx(spec(ParamId::aModel).def));
+    CHECK(model.get(ParamId::stack) == Approx(spec(ParamId::stack).def));
+    CHECK(host.processor.currentParams()[ParamId::stack] == Approx(spec(ParamId::stack).def));
+    CHECK(model.get(ParamId::coupling) == Approx(spec(ParamId::coupling).def));
+}
+
 TEST_CASE("every factory preset loads") {
     Host host;
     PluginModel model(host.processor);
@@ -432,10 +461,10 @@ TEST_CASE("PluginProcessor chunks oversized host blocks cleanly and filters Poly
     CHECK(model.visuals().effCoupling == Approx(host.processor.currentParams()[ParamId::coupling]).margin(0.05f));
 }
 
-TEST_CASE("PluginModel audition pill triggers lock-free F1 note and bank exposes all 42 factory presets") {
+TEST_CASE("PluginModel audition pill triggers lock-free F1 note and bank exposes all 54 factory presets") {
     Host host;
     PluginModel model(host.processor);
-    CHECK(model.presets().size() >= 42);
+    CHECK(model.presets().size() >= 54);
 
     model.setAudition(true);
     juce::MidiBuffer midi;

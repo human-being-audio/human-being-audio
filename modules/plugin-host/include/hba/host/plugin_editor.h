@@ -17,6 +17,7 @@ struct StudioAboutConfig {
     std::size_t wordmarkSize = 0;
     const void* monogramData = nullptr;
     std::size_t monogramSize = 0;
+    // UTF-8 text (juce::String's plain const char* constructor is ASCII-only).
     const char* accessibilitySuffix = "";
     const char* headline = "";
     const char* body = "";
@@ -41,7 +42,7 @@ class StudioAboutPage : public hba::StudioAbout {
         if (config_.monogramData != nullptr && config_.monogramSize > 0u)
             monogram_ = juce::Drawable::createFromImageData(config_.monogramData, config_.monogramSize);
         if (config_.accessibilitySuffix != nullptr && config_.accessibilitySuffix[0] != '\0')
-            setDescription(getDescription() + config_.accessibilitySuffix);
+            setDescription(getDescription() + juce::String::fromUTF8(config_.accessibilitySuffix));
     }
 
     void paint(juce::Graphics& g) override {
@@ -63,11 +64,11 @@ class StudioAboutPage : public hba::StudioAbout {
         body.removeFromTop(20);
         g.setFont(juce::FontOptions(config_.headlineFont));
         g.setColour(juce::Colour(0xffe6ebf0));
-        g.drawText(config_.headline, body.removeFromTop(34), juce::Justification::centredLeft);
+        g.drawText(juce::String::fromUTF8(config_.headline), body.removeFromTop(34), juce::Justification::centredLeft);
         body.removeFromTop(12);
         g.setColour(juce::Colour(0xffb2bbc8));
         g.setFont(juce::FontOptions(config_.bodyFont));
-        g.drawFittedText(config_.body,
+        g.drawFittedText(juce::String::fromUTF8(config_.body),
                          body.removeFromTop(config_.bodyHeight)
                              .withWidth(juce::jmin(config_.bodyMaxWidth, body.getWidth()))
                              .toNearestInt(),

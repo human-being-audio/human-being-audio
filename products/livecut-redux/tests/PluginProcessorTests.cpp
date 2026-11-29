@@ -78,15 +78,13 @@ TEST_CASE ("Plug-in is Livecut Redux by Human Being Audio, with Livecut's codes"
     STATIC_CHECK (JUCE_VST3_CAN_REPLACE_VST2 == 0);
 }
 
-// Cuts replay up to a bar of input after the input itself has stopped.
-TEST_CASE ("Processor reports a tail as long as the longest bar it cuts", "[processor]")
-{
+// A requested Hold can play indefinitely; JUCE maps infinity to VST3 kInfiniteTail.
+TEST_CASE("Processor reports an infinite tail for an indefinite Hold", "[processor]") {
     LivecutAudioProcessor processor;
 
     CHECK (std::isinf (processor.getTailLengthSeconds()));
 }
 
-// Steinberg's VST3 validator rejects a program list containing an unnamed program.
 TEST_CASE("Pad switches are exposed to the host focus traversal", "[editor][accessibility]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     LivecutAudioProcessor processor;
@@ -103,6 +101,7 @@ TEST_CASE("Pad switches are exposed to the host focus traversal", "[editor][acce
         CHECK(names.contains(name));
 }
 
+// Steinberg's VST3 validator rejects a program list containing an unnamed program.
 TEST_CASE("Processor exposes named factory presets", "[processor][programs]") {
     LivecutAudioProcessor processor;
 

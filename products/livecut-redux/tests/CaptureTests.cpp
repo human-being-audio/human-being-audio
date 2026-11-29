@@ -342,3 +342,29 @@ TEST_CASE("Repeated drags retain every exported phrase and explain write failure
     REQUIRE(service.prepareDragWav("Break", obstruction.getFile(), output).wasOk());
     CHECK(output.existsAsFile());
 }
+
+TEST_CASE("Dragging after Capture exports the captured phrase, not a newer one", "[capture][drag-export]") {
+    livecut::CaptureService service;
+    auto& capture = service.rolling();
+    capture.prepare(48000.0, 16);
+    capture.startPhrase(true);
+    phrase(capture, 0.25f);
+    REQUIRE(service.requestCapture());
+    REQUIRE(awaitWorker(service));
+    phrase(capture, 0.5f);
+    REQUIRE(capture.acquireLatest().channel(0)[0] == 0.5f);
+
+    juce::TemporaryFile folder;
+    juce::File output;
+    REQUIRE(service.prepareDragWav("Break", folder.getFile(), output).wasOk());
+    juce::WavAudioFormat format;
+    std::unique_ptr<juce::AudioFormatReader> reader(format.createReaderFor(output.createInputStream().release(), true));
+    REQUIRE(reader != nullptr);
+    REQUIRE(reader->lengthInSamples == 8);
+    juce::AudioBuffer<float> exported(2, 8);
+    REQUIRE(reader->read(&exported, 0, 8, 0, true, true));
+    for (int i = 0; i < 8; ++i) {
+        CHECK(juce::exactlyEqual(exported.getSample(0, i), 0.25f));
+        CHECK(juce::exactlyEqual(exported.getSample(1, i), -0.25f));
+    }
+}

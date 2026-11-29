@@ -107,56 +107,48 @@ const std::array<VoicingPackInfo, kVoicingPackCount>& voicingPacks() {
             "Phrygian Tension",
             {"i Phryg b9", "bVI Lyd #11", "bVII Quartal", "i Sub Collapse"},
             {{{0, 7, 13, 15, 22}, {-4, 3, 14, 19, 24}, {-2, 5, 12, 15, 20}, {0, 0, 12, 19, 24}}},
-            false,
         },
         // 1: Unison Seed -> Min9 -> Maj7#11 Bloom
         {
             "Unison Bloom",
             {"Unison Seed", "i Min9 Bloom", "bVI Maj7#11", "iv Phryg Sus"},
             {{{0, 12, 12, 12, 12}, {0, 7, 14, 15, 22}, {-4, 3, 12, 14, 19}, {-7, 0, 6, 10, 15}}},
-            false,
         },
         // 2: Neo-Riemannian PLR Cinema (Chromatic Mediants)
         {
             "Neo-Riemann PLR",
             {"i (add9)", "bVI Maj7#11", "bIII m(maj7)", "i Open 5th"},
             {{{0, 7, 14, 15, 22}, {-4, 3, 12, 14, 19}, {-8, -1, 7, 15, 18}, {0, 7, 12, 19, 24}}},
-            false,
         },
         // 3: Neuro Cluster Collapse
         {
             "Neuro Cluster",
             {"b9 Cluster", "bII Sus4", "Tritone Split", "Octave Reese"},
             {{{0, 1, 7, 13, 18}, {1, 6, 8, 13, 20}, {0, 6, 12, 18, 24}, {0, 0, 12, 12, 24}}},
-            false,
         },
         // 4: Dark Pedal-Steel Copedent Pulls
         {
             "Slide Steel Dark",
             {"i Pedal 6/9", "iv9 Pull", "bVII13 Glide", "i (add9)"},
             {{{0, 7, 9, 14, 15}, {0, 5, 8, 14, 17}, {-2, 5, 9, 12, 17}, {0, 7, 12, 14, 15}}},
-            false,
         },
         // 5: Quartal Drift Pad
         {
             "Quartal Drift",
             {"Quartal i", "Quartal bII", "Quartal bVI", "Unison Lock"},
             {{{0, 5, 10, 15, 20}, {1, 6, 11, 16, 21}, {-4, 1, 6, 11, 16}, {0, 7, 12, 17, 24}}},
-            false,
         },
         // 6: Mobius Dim7 Axis (0 -> +3 -> +6 -> +9 -> +12 seamless octave torus!)
         {
             "Mobius Dim7",
             {"i Min7 (0)", "biii Min7 (+3)", "#iv Min7 (+6)", "vi Min7 (+9)"},
             {{{0, 7, 10, 15, 19}, {3, 10, 13, 18, 22}, {6, 13, 16, 21, 25}, {9, 16, 19, 24, 28}}},
-            true,
         },
         // 7: Mobius Whole-Tone Augmented Spiral (0 -> +3 -> +6 -> +9 on augmented/tritone axis)
         {
             "Mobius Whole-Tone",
             {"Aug 0", "Aug +3", "Aug +6", "Aug +9"},
             {{{0, 4, 8, 14, 18}, {3, 7, 11, 17, 21}, {6, 10, 14, 20, 24}, {9, 13, 17, 23, 27}}},
-            true,
         },
     }};
     return kPacks;

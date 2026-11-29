@@ -177,13 +177,6 @@ std::string serialisePreset(const Preset& preset) {
     return root.dump(2) + "\n";
 }
 
-std::optional<Curve> parseCurve(std::string_view json) {
-    const Json value = Json::parse(json, nullptr, false);
-    return value.is_discarded() ? std::nullopt : readCurve(value);
-}
-
-std::string serialiseCurve(const Curve& curve) { return writeCurve(curve).dump(); }
-
 std::optional<ImprintData> parseImprint(std::string_view json) {
     const Json value = Json::parse(json, nullptr, false);
     return value.is_discarded() ? std::nullopt : readImprint(value);

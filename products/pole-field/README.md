@@ -6,8 +6,8 @@ Seven cascaded second-order pole-zero TPT SVF sections interpolate across 3D mor
 
 ## What it does
 
-- **14-pole Z-plane morphing** across 8 curated 3D cubes (Serial, Hybrid or Parallel topology; 4P to 14P).
-- **Inter-stage ADAA drive** (Tube, Fold, Sine with asymmetry) selectable Pre, Inter or Post lattice inside HIIR oversampling (2×, 4× or 8×).
+- **14-pole Z-plane morphing** across 11 curated 3D cubes plus a WAV-imprintable Imprint Cube (Serial, Hybrid or Parallel topology; 4P to 14P).
+- **Inter-stage ADAA drive** (Tube, Clip, Fold, Buchla, Sine with asymmetry) selectable Pre, Inter or Post lattice inside HIIR oversampling (2×, 4× or 8×).
 - **Sub lock** splits and phase-aligns a clean mono sub below `Sub split` with continuous `Fit` phase rotation.
 - **MIDI pitch tracking & expression** shifts all 14 poles and zeros smoothly with glide relative to F1, responds to `CC1`, `CC74`, aftertouch, `CC121`, and RPN `00 00` pitch bend, and displays live modulation ghost arcs across the top-bar macros.
 - **Burg LPC WAV Imprint** extracts 7 conjugate pole pairs from any audio file into the Imprint Cube.

@@ -51,20 +51,30 @@ private:
     bool primed_ = false;
 };
 
-// A value that moves linearly to a new end point over a fixed number of steps.
+// A value that moves linearly to a new end point over a fixed number of steps, then holds there.
 struct Ramp {
     double value = 0.0;
     double increment = 0.0;
+    double target = 0.0;
+    int remaining = 0;
     void to(double end, int steps) noexcept HBA_NONBLOCKING {
-        increment = steps > 0 ? (end - value) / steps : 0.0;
-        if (steps <= 0) value = end;
+        if (steps <= 0) {
+            snap(end);
+            return;
+        }
+        target = end;
+        increment = (end - value) / steps;
+        remaining = steps;
     }
     void snap(double v) noexcept HBA_NONBLOCKING {
         value = v;
+        target = v;
         increment = 0.0;
+        remaining = 0;
     }
     double next() noexcept HBA_NONBLOCKING {
-        value += increment;
+        if (remaining > 0)
+            value = --remaining == 0 ? target : value + increment;
         return value;
     }
 };

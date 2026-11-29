@@ -6,10 +6,6 @@ namespace pf {
 
 Analysis::Analysis() { envHistory_.fill(0.0f); }
 
-void Analysis::push(const float* leftOut, const float* rightOut, int numSamples) noexcept {
-    push(nullptr, leftOut, rightOut, numSamples);
-}
-
 void Analysis::push(const float* preInMono, const float* leftOut, const float* rightOut, int numSamples) noexcept {
     core_.pushChannels({leftOut, rightOut, preInMono}, numSamples, preIn, left, right);
 }

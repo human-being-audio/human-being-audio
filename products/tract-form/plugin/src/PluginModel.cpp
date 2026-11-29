@@ -31,6 +31,7 @@ void PluginModel::begin(ParamId id) {
 void PluginModel::set(ParamId id, float real) {
     auto* parameter = parameters_[static_cast<std::size_t>(id)];
     parameter->setValueNotifyingHost(parameter->convertTo0to1(real));
+    processor_.resampler.invalidate();
 }
 
 void PluginModel::end(ParamId id) { parameters_[static_cast<std::size_t>(id)]->endChangeGesture(); }
@@ -50,6 +51,7 @@ void PluginModel::setLaneCurve(int lane, const Curve& curve) {
         processor_.history.pushCoalesced(captureSnapshot(), 0x1000u + static_cast<std::uint64_t>(lane),
                                          static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
     processor_.curves.set(lane, curve);
+    processor_.resampler.invalidate();
 }
 
 std::string PluginModel::presetName() const { return processor_.presets.currentName(); }
@@ -62,11 +64,13 @@ void PluginModel::loadPreset(int index) {
     if (!applyingSnapshot_)
         processor_.history.push(captureSnapshot());
     processor_.presets.load(index);
+    processor_.resampler.invalidate();
 }
 void PluginModel::stepPreset(int delta) {
     if (!applyingSnapshot_)
         processor_.history.push(captureSnapshot());
     processor_.presets.step(delta);
+    processor_.resampler.invalidate();
 }
 
 // The name is typed into a native dialog: text entry inside a plugin's own view
@@ -128,6 +132,7 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
     processor_.curves.setAll(snapshot.curves);
     if (!snapshot.presetName.empty())
         processor_.presets.setCurrentName(snapshot.presetName);
+    processor_.resampler.invalidate();
     applyingSnapshot_ = false;
 }
 

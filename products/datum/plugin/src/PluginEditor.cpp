@@ -15,8 +15,8 @@ hba::host::StudioAboutConfig makeAboutConfig() {
     cfg.accessibilitySuffix = ". Phase-locked neurofunk kick synthesizer.";
     cfg.headline = "Phase-locked neurofunk kick drum synthesizer";
     cfg.body = "Four pure-DSP kick cores (Sine, Twin-T, Schroeder Harmonic, Berger Membrane + Helmholtz Cavity), "
-               "analytical pitch & amp splines with Zero-X tail snap, phase-native 3-band sculpting, 8x ADAA2 "
-               "shaping, and Sub-Link live sidechain bass alignment.";
+               "analytical pitch & amp splines with Zero-X tail snap, phase-native 3-band sculpting, 4-16x "
+               "oversampled ADAA2 shaping, and Sub-Link live sidechain bass alignment.";
     cfg.backgroundArgb = 0xff090c12u;
     cfg.wordmarkWidth = 250.0f;
     cfg.wordmarkHeight = 66.0f;

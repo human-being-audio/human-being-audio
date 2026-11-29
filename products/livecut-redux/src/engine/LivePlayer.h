@@ -43,7 +43,8 @@ public:
         Cut requested;
     };
 
-    // Declares the classic source extent; retains eight such extents plus two guards.
+    // Declares the classic source extent and retains retainedFrames of history
+    // (the Cutter's 24 s budget); 0 retains eight such extents plus two guards.
     void prepare (int capacity, std::size_t retainedFrames = 0);
 
     void setFadeSamples(int samples) noexcept HBA_NONBLOCKING;

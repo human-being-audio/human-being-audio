@@ -50,6 +50,8 @@ void PluginProcessor::prepareEngine() {
     audioCurves_ = extra.curves;
     engine_.setChordMask(audioChordMask_);
     engine_.setLaneCurves(audioCurves_);
+    for (auto& delay : dryDelay_)
+        delay.prepare(engine_.latencySamples());
     setLatencySamples(engine_.latencySamples());
 }
 
@@ -130,6 +132,29 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_});
 }
 
+// Keeps a latency-aligned dry copy so host bypass stays in time with the processed path.
+void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool bypassed) {
+    const int channels =
+        std::min({getMainBusNumInputChannels(), buffer.getNumChannels(), static_cast<int>(dryDelay_.size())});
+    for (int ch = 0; ch < channels; ++ch) {
+        auto& delay = dryDelay_[static_cast<std::size_t>(ch)];
+        auto* data = buffer.getWritePointer(ch);
+        for (int i = 0; i < buffer.getNumSamples(); ++i) {
+            const float dry = delay.process(data[i]);
+            if (bypassed)
+                data[i] = dry;
+        }
+    }
+}
+
+void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    advanceDryDelay(buffer, true);
+    for (const auto event : midi)
+        if (event.numBytes <= 3)
+            handleMidi(event.getMessage());
+    midi.clear();
+}
+
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
 
@@ -139,6 +164,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         midi.clear();
         return;
     }
+
+    advanceDryDelay(buffer, false);
 
     const int bus0Count = std::max(1, getChannelCountOfBus(true, 0));
     const int mainCh = std::min(totalChannels, bus0Count);

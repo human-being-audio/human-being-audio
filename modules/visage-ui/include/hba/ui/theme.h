@@ -50,7 +50,6 @@ namespace type {
 inline constexpr float label = 11.5f;
 inline constexpr float title = 12.0f;
 inline constexpr float small = 10.0f;
-inline constexpr float wordmark = 17.0f;
 } // namespace type
 
 inline visage::Font fontPx(float pixelSize, Weight weight = Weight::regular) {

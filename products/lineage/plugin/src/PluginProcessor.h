@@ -15,6 +15,7 @@
 
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -38,7 +39,10 @@ class PluginProcessor final : public juce::AudioProcessor,
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.5; }
+    // Release is a one-pole time constant (up to 2 s): cover its decay to -60 dB (ln(1000) time constants).
+    double getTailLengthSeconds() const override {
+        return std::log(1000.0) * static_cast<double>(spec(ParamId::release).max) * 0.001;
+    }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -74,6 +78,10 @@ class PluginProcessor final : public juce::AudioProcessor,
   private:
     ParameterValues values_;
     Engine engine_;
+    // Read by the auto-print callback, which Presets can fire from its constructor: declare before `presets`.
+    double sampleRate_ = 48000.0;
+    std::atomic<int> lastNote_{29};
+    std::atomic<double> lastBpm_{172.0};
 
   public:
     CurveStore curves;
@@ -91,15 +99,12 @@ class PluginProcessor final : public juce::AudioProcessor,
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     hba::host::MidiExpressionParser midiParser_{2.0f};
-    double sampleRate_ = 48000.0;
     int blockSize_ = 512;
     double standalonePpq_ = 0.0;
 
     LaneCurves audioCurves_ = defaultLaneCurves();
     std::array<float, 1024> monoScratchR_{};
 
-    std::atomic<int> lastNote_{29};
-    std::atomic<double> lastBpm_{172.0};
     std::atomic<bool> pendingPrepare_{false};
     int lastBendChoice_ = 0;
 

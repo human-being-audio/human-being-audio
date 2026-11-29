@@ -100,7 +100,6 @@ class Engine {
     void noteOn(int midiNote, float velocity = 0.9f) noexcept LN_NONBLOCKING;
     void noteOff(int midiNote) noexcept LN_NONBLOCKING;
     void pitchBend(float semitones) noexcept LN_NONBLOCKING;
-    void setPitchBendRange(float semitones) noexcept LN_NONBLOCKING;
     void setModWheel(float norm01) noexcept LN_NONBLOCKING;
     void setTimbre(float norm01) noexcept LN_NONBLOCKING;
     void setAftertouch(float norm01) noexcept LN_NONBLOCKING;

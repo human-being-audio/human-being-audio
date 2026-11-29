@@ -48,7 +48,12 @@ TEST_CASE("hba::dsp control primitives smooth, ramp, delay, and DC-block cleanly
     CHECK(ramp.next() == Catch::Approx(2.0));
     CHECK(ramp.next() == Catch::Approx(3.0));
     CHECK(ramp.next() == Catch::Approx(4.0));
-    CHECK(ramp.next() == Catch::Approx(5.0));
+    CHECK(ramp.next() == 5.0);
+    // ...and holds it once the steps run out instead of overshooting.
+    ramp.to(1.0, 3);
+    for (int i = 0; i < 5; ++i)
+        (void)ramp.next();
+    CHECK(ramp.value == 1.0);
 
     // frac and DelayLine identities.
     CHECK(frac(-0.25) == Catch::Approx(0.75));
@@ -356,6 +361,19 @@ TEST_CASE("hba::dsp::EnvelopeCurve integrates log-Hz smoothly and maintains node
     CHECK(c.nodes[static_cast<std::size_t>(c.count - 1)].t == 1.0f);
     CHECK(removeEnvelopeNode(c, idx));
     CHECK(c.count == 4);
+
+    // Inserting on top of an existing node returns the new node, not its twin.
+    const float sharedT = c.nodes[1].t;
+    const int twin = insertEnvelopeNode(c, sharedT, 0.9f);
+    REQUIRE(twin > 0);
+    CHECK(c.nodes[static_cast<std::size_t>(twin)].y == 0.9f);
+    CHECK(c.nodes[static_cast<std::size_t>(twin)].t == sharedT);
+
+    // A corrupt count never walks past the node array.
+    auto corrupt = defaultKickPitchCurve();
+    corrupt.count = kMaxEnvNodes + 5;
+    CHECK(removeEnvelopeNode(corrupt, kMaxEnvNodes - 2));
+    CHECK(corrupt.count == kMaxEnvNodes - 1);
 }
 
 TEST_CASE("hba::dsp harmonic crest optimizer, TwinTResonator, and analyticAsymShape meet precision specs", "[dsp]") {

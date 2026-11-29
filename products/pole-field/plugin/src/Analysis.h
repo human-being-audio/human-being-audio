@@ -15,7 +15,6 @@ class Analysis {
   public:
     Analysis();
 
-    void push(const float* leftOut, const float* rightOut, int numSamples) noexcept;
     void push(const float* preInMono, const float* leftOut, const float* rightOut, int numSamples) noexcept;
 
     struct Status {

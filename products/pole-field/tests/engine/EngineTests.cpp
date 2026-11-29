@@ -626,7 +626,7 @@ TEST_CASE("Mid and Side stereo routing cleanly isolate their respective componen
     }
 }
 
-TEST_CASE("PDC latency includes oversampling HIIR group delay plus limiter lookahead", "[engine]") {
+TEST_CASE("PDC latency includes oversampling HIIR group delay, lattice delay, and limiter lookahead", "[engine]") {
     pf::Engine eng2, eng4, eng8;
     eng2.prepare(48000.0, 256, 2);
     eng4.prepare(48000.0, 256, 4);
@@ -634,8 +634,35 @@ TEST_CASE("PDC latency includes oversampling HIIR group delay plus limiter looka
     CHECK(eng2.oversamplingFactor() == 2);
     CHECK(eng4.oversamplingFactor() == 4);
     CHECK(eng8.oversamplingFactor() == 8);
+    // HIIR round trip + 2 oversampled samples: 4.05 + 1.0, 5.45 + 0.5, 5.88 + 0.25 -> 5, 6, 6 samples.
     CHECK(eng4.latencySamples() == eng2.latencySamples() + 1);
-    CHECK(eng8.latencySamples() == eng4.latencySamples() + 1);
+    CHECK(eng8.latencySamples() == eng4.latencySamples());
+
+    // Measured DC group delay (impulse centroid) of the dry path rounds to the reported latency.
+    for (double fs : {44100.0, 48000.0, 96000.0}) {
+        for (int factor : {2, 4, 8}) {
+            pf::Engine eng;
+            eng.prepare(fs, 256, factor);
+            auto params = pf::Params::defaults();
+            params[pf::ParamId::mix] = 0.0f;
+            params[pf::ParamId::subLock] = 0.0f;
+            params[pf::ParamId::limit] = 0.0f;
+            params[pf::ParamId::motion] = 0.0f;
+            constexpr int total = 8192;
+            std::vector<float> l(total, 0.0f), r(total, 0.0f);
+            l[0] = r[0] = 0.25f;
+            for (int pos = 0; pos < total; pos += 256)
+                eng.process(params, {172.0, 0.0, false}, l.data() + pos, r.data() + pos, 256);
+            double sum = 0.0, moment = 0.0;
+            for (int i = 0; i < total; ++i) {
+                sum += static_cast<double>(l[static_cast<std::size_t>(i)]);
+                moment += static_cast<double>(i) * static_cast<double>(l[static_cast<std::size_t>(i)]);
+            }
+            const double groupDelay = moment / sum;
+            CAPTURE(fs, factor, groupDelay, eng.latencySamples());
+            CHECK(std::abs(groupDelay - static_cast<double>(eng.latencySamples())) < 0.2);
+        }
+    }
 }
 
 TEST_CASE(

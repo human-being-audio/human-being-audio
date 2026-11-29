@@ -42,6 +42,7 @@ struct Engine::Impl {
         std::uint8_t vel = 100;
         std::int64_t barIndex = -1;
         bool active = false;
+        bool open = false; // held: its note-off has not arrived yet
     };
 
     // A note this block will start, in host beats.

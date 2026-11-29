@@ -7,6 +7,7 @@
 
 #include <hba/core/wav.h>
 
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -182,6 +183,27 @@ TEST_CASE("Datum retains its aliased stereo sidechain throughout a large callbac
     CHECK(proc.telemetry.read().scRootHz == Approx(55.0f).margin(4.0f));
 }
 
+TEST_CASE("Datum Mutate is a single undo step", "[plugin][history]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor processor;
+    dt::PluginModel model(processor);
+    REQUIRE_FALSE(model.canUndo());
+
+    constexpr std::array kNudged{dt::ParamId::punchAmt,   dt::ParamId::clickAmt,   dt::ParamId::drive,
+                                 dt::ParamId::harm2,      dt::ParamId::harm3,      dt::ParamId::fmRatio,
+                                 dt::ParamId::beaterTone, dt::ParamId::disperseAmt};
+    std::array<float, kNudged.size()> before{};
+    for (std::size_t i = 0; i < kNudged.size(); ++i)
+        before[i] = model.get(kNudged[i]);
+
+    model.mutateKick();
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK_FALSE(model.canUndo());
+    for (std::size_t i = 0; i < kNudged.size(); ++i)
+        CHECK(model.get(kNudged[i]) == Approx(before[i]).epsilon(1.0e-4).margin(1.0e-4));
+}
+
 TEST_CASE("Datum redraws the preview at the new device rate after prepare", "[plugin][preview]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     dt::PluginProcessor processor;
@@ -201,4 +223,22 @@ TEST_CASE("Datum redraws the preview at the new device rate after prepare", "[pl
     const auto& actual = model.preview().sumWave;
     const auto mismatch = std::mismatch(actual.begin(), actual.end(), expected.sumWave.begin());
     CHECK(std::distance(actual.begin(), mismatch.first) == static_cast<std::ptrdiff_t>(actual.size()));
+}
+
+TEST_CASE("A fresh Datum instance's engine reads the factory preset the host and editor show", "[plugin][presets]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor proc;
+    REQUIRE(proc.presets.currentIndex() == 0);
+    const auto params = proc.currentParams();
+    int changedFromDefault = 0;
+    for (const auto& spec : dt::kParamSpecs) {
+        CAPTURE(spec.key);
+        auto* parameter = proc.state.getParameter(std::string(spec.key));
+        REQUIRE(parameter != nullptr);
+        const float shown = parameter->convertFrom0to1(parameter->getValue());
+        CHECK(params[spec.id] == Catch::Approx(shown).margin(1e-3f));
+        if (std::abs(shown - spec.def) > 1e-3f)
+            ++changedFromDefault;
+    }
+    CHECK(changedFromDefault > 0);
 }

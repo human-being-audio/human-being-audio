@@ -114,13 +114,6 @@ template <typename SpecT> constexpr float specMin(const SpecT& s) noexcept {
         return s.low;
 }
 
-template <typename SpecT> constexpr float specMax(const SpecT& s) noexcept {
-    if constexpr (requires { s.max; })
-        return s.max;
-    else
-        return s.high;
-}
-
 template <typename ParamIdT> const auto& lookupParamSpec(ParamIdT id) {
     if constexpr (requires { spec(id); })
         return spec(id);

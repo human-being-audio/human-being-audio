@@ -379,8 +379,6 @@ inline constexpr const ParamSpec& spec(ParamId id) noexcept PV_NONBLOCKING {
     return kParamSpecs[static_cast<std::size_t>(id)];
 }
 
-inline constexpr const ParamSpec& specOf(ParamId id) noexcept PV_NONBLOCKING { return spec(id); }
-
 inline float clampParam(const ParamSpec& s, float v) noexcept PV_NONBLOCKING {
     return hba::core::clampParam(v, s.low, s.high, s.def, s.kind == ParamKind::continuous);
 }
@@ -418,7 +416,6 @@ struct Params {
         return std::clamp(static_cast<int>(real(id) + 0.5f), static_cast<int>(s.low), static_cast<int>(s.high));
     }
     constexpr bool on(ParamId id) const noexcept PV_NONBLOCKING { return real(id) >= 0.5f; }
-    constexpr bool flag(ParamId id) const noexcept PV_NONBLOCKING { return on(id); }
 };
 
 struct ChordPreset {

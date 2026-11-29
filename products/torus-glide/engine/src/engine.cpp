@@ -41,9 +41,8 @@ inline double padVelocityCurve(double px, double minVel, double maxVel) noexcept
 }
 } // namespace
 
-void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor) {
+void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFactor) {
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
-    maxBlock_ = std::max(1, maxBlockSize);
     oversamplingFactor_ =
         (oversamplingFactor == 2 || oversamplingFactor == 4 || oversamplingFactor == 8) ? oversamplingFactor : 4;
 
@@ -77,8 +76,6 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     freePpq_ = 0.0;
     retrigPpqOffset_ = 0.0;
     lastTransportPpq_ = 0.0;
-    wasPlaying_ = false;
-    prevMorphCycle_ = 0.0;
     prevLoopCycles_ = 0.0;
     hasPrevLoopCycles_ = false;
     padSpiralOffset_ = 0.0;
@@ -97,6 +94,7 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     padXSmooth_.reset();
     padYSmooth_.reset();
     spiralVelSmooth_.reset();
+    targetSpiralVel_ = 1.0;
     detuneSmooth_.reset();
     widthSmooth_.reset();
     for (auto& s : voicePitchSmooth_)
@@ -113,7 +111,6 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
                                                                                    seed};
         }
     }
-    subOscPhase_ = 0.0;
 
     bodyHpL_.reset();
     bodyHpR_.reset();
@@ -184,12 +181,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const double bpm = std::clamp(transport.bpm, 30.0, 300.0);
     const double beatsPerSample = (bpm / 60.0) * invSr;
 
-    if (transport.playing) {
+    if (transport.playing)
         freePpq_ = transport.ppq;
-        wasPlaying_ = true;
-    } else if (wasPlaying_) {
-        wasPlaying_ = false;
-    }
 
     const auto mode = static_cast<Mode>(std::clamp(params.choice(ParamId::mode), 0, 2));
     const int rootPc = std::clamp(params.choice(ParamId::rootKey), 0, 11);
@@ -295,7 +288,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     double curLane2Val = 0.0;
     double curLane1Phase = 0.0;
     double curLane2Phase = 0.0;
-    double targetSpiralVel = 1.0;
     double targetSubAnchorEff = targetSubAnchorBase;
     double targetDetuneCtEff = baseDetuneCt;
     double targetWidthEff = baseWidth;
@@ -352,7 +344,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             prevLoopCycles_ = rawCycles;
         }
 
-        const double curVel = spiralVelSmooth_.step(targetSpiralVel, smoothFast);
+        const double curVel = spiralVelSmooth_.step(targetSpiralVel_, smoothFast);
         lastSpiralVel = curVel;
         if (padAmt > 1e-4 && (padProg == PadProgram::spiral || padProg == PadProgram::mobius)) {
             if (mode == Mode::spiral)
@@ -417,7 +409,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             applyLane(lane2Target, curLane2Val, lane2Depth);
 
             // Compute X/Y Manifold Pad macro overrides/offsets (exact 0 effect when padAmt == 0!)
-            targetSpiralVel = 1.0;
+            targetSpiralVel_ = 1.0;
             double padBellOct = 0.0;
             double padFilterOct = 0.0;
             double padResAdd = 0.0;
@@ -436,13 +428,13 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             if (padAmt > 1e-4) {
                 switch (padProg) {
                 case PadProgram::spiral:
-                    targetSpiralVel = 1.0 + padAmt * (padVelocityCurve(padX, -2.0, 3.0) - 1.0);
+                    targetSpiralVel_ = 1.0 + padAmt * (padVelocityCurve(padX, -2.0, 3.0) - 1.0);
                     padBellOct = padAmt * (padY - 0.5) * 3.2;
                     padFilterOct = padAmt * (padY - 0.45) * 3.4;
                     padSpaceTarget += padAmt * padY * 0.35;
                     break;
                 case PadProgram::mobius:
-                    targetSpiralVel = 1.0 + padAmt * (padVelocityCurve(padX, -1.5, 2.5) - 1.0);
+                    targetSpiralVel_ = 1.0 + padAmt * (padVelocityCurve(padX, -1.5, 2.5) - 1.0);
                     padGravTarget = padGravTarget + padAmt * (padY - padGravTarget);
                     padSpaceTarget += padAmt * (0.18 + 0.55 * padY);
                     targetWidthEff = std::clamp(baseWidth + padAmt * 0.35 * padY, 0.0, 1.0);
@@ -496,7 +488,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                 curMorph = hba::dsp::frac(dirMob);
                 morphSmooth_.snap(curMorph);
                 mobiusCycleOffset_ = static_cast<int>(std::floor(dirMob));
-                prevMorphCycle_ = dirMob;
             } else {
                 curMorph = morphSmooth_.step(std::clamp(rawMorph, 0.0, 1.0), ctrlCoef10ms);
             }
@@ -527,10 +518,15 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             if (mode == Mode::spiral) {
                 curActiveScene = 0;
                 const int activeChords = spiralChord.count;
+                // The partial bank sounds frac(curSpiralPos) of a ratio step: a rising
+                // saw for Rise, a falling one for Fall. Pendulum's 0..1 swing is used
+                // as is so the bend turns round instead of wrapping at its top.
+                const double spiralStep =
+                    spiralDir == SpiralDir::pendulum ? curSpiralPos : hba::dsp::frac(curSpiralPos);
                 for (int v = 0; v < kVoiceCount; ++v) {
                     const int ci = std::min(v, activeChords - 1);
                     targetVoicePitches[static_cast<std::size_t>(v)] =
-                        rootMidi + spiralChord.intervals[static_cast<std::size_t>(ci)] + curBarPhase * ratioSemi;
+                        rootMidi + spiralChord.intervals[static_cast<std::size_t>(ci)] + spiralStep * ratioSemi;
                 }
             } else {
                 const MorphEval eval =
@@ -612,7 +608,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             formantRatio,
             foldAmt,
             pw,
-            &targetVoicePitches,
             i == numSamples - 1,
         };
         if (mode == Mode::spiral)

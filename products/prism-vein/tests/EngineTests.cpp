@@ -21,6 +21,36 @@ double computeRms(const std::vector<float>& buf, int start) {
     return cnt > 0 ? std::sqrt(sum / static_cast<double>(cnt)) : 0.0;
 }
 
+// Hann-windowed single-bin DFT magnitude of buf[start, start + n) at `hz`.
+double toneMagnitude(const std::vector<float>& buf, int start, int n, double hz, double sr) {
+    double re = 0.0;
+    double im = 0.0;
+    for (int i = 0; i < n; ++i) {
+        const double w = 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * static_cast<double>(i) / static_cast<double>(n));
+        const double ph = hba::dsp::kTwoPi * hz * static_cast<double>(start + i) / sr;
+        const double x = static_cast<double>(buf[static_cast<std::size_t>(start + i)]) * w;
+        re += x * std::cos(ph);
+        im -= x * std::sin(ph);
+    }
+    return std::hypot(re, im);
+}
+
+// Grit-only path: Live 0ms, Color 0, no Shield/Air/limiter/lanes, so the body is the dry high band.
+pv::Params gritOnlyParams(int quality) {
+    auto p = pv::Params::defaults();
+    p.set(pv::ParamId::quality, static_cast<float>(quality));
+    p.set(pv::ParamId::latencyMode, static_cast<float>(pv::LatencyMode::live0ms));
+    p.set(pv::ParamId::color, 0.0f);
+    p.set(pv::ParamId::transientShield, 0.0f);
+    p.set(pv::ParamId::grit, 1.0f);
+    p.set(pv::ParamId::airDb, 0.0f);
+    p.set(pv::ParamId::limitOn, 0.0f);
+    p.set(pv::ParamId::subLockHz, 50.0f);
+    for (int l = 0; l < pv::kLaneCount; ++l)
+        p.set(pv::laneParam(l, pv::LaneField::on), 0.0f);
+    return p;
+}
+
 } // namespace
 
 TEST_CASE("Prism Vein Engine stays finite across all 4 engines, MIDI chords, sidechain, and latency modes",
@@ -337,4 +367,138 @@ TEST_CASE("Prism Vein Demo Audition generates stereo audio without external inpu
 
     CHECK(computeRms(outL, 2048) > 0.04);
     CHECK(computeRms(outR, 2048) > 0.04);
+}
+
+TEST_CASE("Prism Vein 1x Quality shapes Grit at the base rate with full-strength harmonics", "[engine]") {
+    // 375 Hz = 128-sample period at 48 kHz; harmonics 2..12 stay well below Nyquist.
+    constexpr double sr = 48000.0;
+    constexpr double f0 = 375.0;
+    constexpr int total = 32768;
+    constexpr int start = 16384;
+    constexpr int window = 16384;
+
+    const auto thdDb = [&](int quality) {
+        pv::Engine engine;
+        engine.setParams(gritOnlyParams(quality));
+        engine.prepare(sr, 256);
+        std::vector<float> in(total), outL(total), outR(total);
+        for (int i = 0; i < total; ++i)
+            in[static_cast<std::size_t>(i)] =
+                static_cast<float>(0.3 * std::sin(hba::dsp::kTwoPi * f0 * static_cast<double>(i) / sr));
+        for (int off = 0; off < total; off += 256)
+            engine.process(in.data() + off, in.data() + off, nullptr, nullptr, outL.data() + off, outR.data() + off,
+                           256);
+        double harmonicPower = 0.0;
+        for (int h = 2; h <= 12; ++h) {
+            const double m = toneMagnitude(outL, start, window, f0 * h, sr);
+            harmonicPower += m * m;
+        }
+        return 20.0 * std::log10(std::sqrt(harmonicPower) / toneMagnitude(outL, start, window, f0, sr));
+    };
+
+    const double thd1x = thdDb(0);
+    const double thd2x = thdDb(1);
+    const double thd4x = thdDb(2);
+    CAPTURE(thd1x, thd2x, thd4x);
+    // Before the base-rate path, 1x ran the 4x oversampler but shaped only one of four sub-samples (~9 dB weaker).
+    CHECK(std::abs(thd1x - thd4x) < 1.5);
+    CHECK(std::abs(thd2x - thd4x) < 1.5);
+}
+
+TEST_CASE("Prism Vein spectral engines restart clean after leaving Harmonic Comb", "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 256;
+    for (const auto mode : {pv::EngineMode::chordLattice, pv::EngineMode::carrierMorph, pv::EngineMode::glassFreeze}) {
+        pv::Engine engine;
+        auto p = pv::Params::defaults();
+        p.set(pv::ParamId::engineMode, static_cast<float>(mode));
+        p.set(pv::ParamId::decay, 0.0f);
+        p.set(pv::ParamId::grit, 0.0f);
+        p.set(pv::ParamId::limitOn, 0.0f);
+        engine.setParams(p);
+        engine.prepare(sr, block);
+
+        hba::dsp::XorShift32 rng;
+        rng.seed(0x5eedu);
+        std::vector<float> noise(block), zero(block, 0.0f), outL(block), outR(block);
+        const auto run = [&](int blocks, bool loud) {
+            float peak = 0.0f;
+            for (int b = 0; b < blocks; ++b) {
+                for (auto& v : noise)
+                    v = static_cast<float>(0.5 * rng.nextBipolar());
+                const float* in = loud ? noise.data() : zero.data();
+                engine.process(in, in, nullptr, nullptr, outL.data(), outR.data(), block);
+                for (int i = 0; i < block; ++i)
+                    peak = std::max(peak, std::max(std::abs(outL[static_cast<std::size_t>(i)]),
+                                                   std::abs(outR[static_cast<std::size_t>(i)])));
+            }
+            return peak;
+        };
+
+        run(94, true); // 0.5 s spectral engine on loud noise
+        p.set(pv::ParamId::engineMode, static_cast<float>(pv::EngineMode::harmonicComb));
+        engine.setParams(p);
+        run(47, true);   // STFT stops mid-signal once the comb crossfade completes
+        run(375, false); // 2 s of silence lets the comb ring out
+        CHECK(run(1, false) < 1.0e-5f);
+
+        p.set(pv::ParamId::engineMode, static_cast<float>(mode));
+        engine.setParams(p);
+        CAPTURE(static_cast<int>(mode));
+        // Silent input must stay silent: no 2-second-old STFT accumulators or spectral tails.
+        CHECK(run(19, false) < 1.0e-5f);
+    }
+}
+
+TEST_CASE("Prism Vein Harmonic Comb reaches its lowest -2 Oct pitch at 192 kHz without clamping", "[engine]") {
+    constexpr double sr = 192000.0;
+    constexpr int block = 512;
+    constexpr int total = 288000; // 1.5 s
+    pv::Engine engine;
+    auto p = pv::Params::defaults();
+    p.set(pv::ParamId::latencyMode, static_cast<float>(pv::LatencyMode::live0ms));
+    p.set(pv::ParamId::engineMode, static_cast<float>(pv::EngineMode::harmonicComb));
+    p.set(pv::ParamId::octaveShift, 0.0f); // -2 Oct
+    p.set(pv::ParamId::color, 1.0f);
+    p.set(pv::ParamId::velToColor, 0.0f);
+    p.set(pv::ParamId::inHarmMix, 0.0f);
+    p.set(pv::ParamId::transientShield, 0.0f);
+    p.set(pv::ParamId::grit, 0.0f);
+    p.set(pv::ParamId::airDb, 0.0f);
+    p.set(pv::ParamId::tame, 0.0f);
+    p.set(pv::ParamId::stereoFan, 0.0f);
+    p.set(pv::ParamId::decay, 1.0f);
+    p.set(pv::ParamId::limitOn, 0.0f);
+    p.set(pv::ParamId::subLevelDb, -12.0f);
+    p.set(pv::ParamId::subLockHz, 50.0f);
+    for (int l = 0; l < pv::kLaneCount; ++l)
+        p.set(pv::laneParam(l, pv::LaneField::on), 0.0f);
+    engine.setParams(p);
+    engine.setChordMask(0x0001u); // C only -> MIDI 24 (32.70 Hz) at -2 Oct
+    engine.prepare(sr, block);
+
+    hba::dsp::XorShift32 rng;
+    rng.seed(7u);
+    std::vector<float> in(total), outL(total), outR(total);
+    for (auto& v : in)
+        v = static_cast<float>(0.2 * rng.nextBipolar());
+    for (int off = 0; off < total; off += block)
+        engine.process(in.data() + off, in.data() + off, nullptr, nullptr, outL.data() + off, outR.data() + off,
+                       std::min(block, total - off));
+
+    const auto autocorr = [&](int lag) {
+        double num = 0.0;
+        double den = 0.0;
+        for (int i = total / 3; i < total - lag; ++i) {
+            const auto a = static_cast<double>(outL[static_cast<std::size_t>(i)]);
+            num += a * static_cast<double>(outL[static_cast<std::size_t>(i + lag)]);
+            den += a * a;
+        }
+        return num / den;
+    };
+    const double atPitch = autocorr(5871);    // 192000 / 32.703 Hz
+    const double atOldClamp = autocorr(4088); // former kCombBufSize - 8 clamp (47 Hz)
+    CAPTURE(atPitch, atOldClamp);
+    CHECK(atPitch > 0.4);
+    CHECK(atOldClamp < 0.2);
 }

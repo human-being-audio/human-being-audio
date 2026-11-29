@@ -228,11 +228,6 @@ public:
     double depth() const noexcept TF_NONBLOCKING { return depth_.value; }
     double resonance() const noexcept TF_NONBLOCKING { return res_.value; }
     double combDelay() const noexcept TF_NONBLOCKING { return combDelay_.value; }
-    bool any() const noexcept TF_NONBLOCKING {
-        for (const auto& b : bands_)
-            if (active(b)) return true;
-        return false;
-    }
 
 private:
     struct Band {
