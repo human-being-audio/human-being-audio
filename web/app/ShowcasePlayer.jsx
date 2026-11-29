@@ -1,10 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import manifest from "./audioManifest.json";
 import { drawShowcaseFrame } from "./showcase/drawSpectrum";
 
 const PLAY_EVENT = "hba:showcase-play";
+const NO_TRACKS = [];
+
+// Hydration and the reduced-motion preference as external stores: the server snapshot keeps the
+// first client render identical to the static HTML, then React re-renders with the live value.
+const subscribeNothing = () => () => {};
+const onClient = () => true;
+const onServer = () => false;
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+function subscribeReducedMotion(onChange) {
+  const mq = window.matchMedia(REDUCED_MOTION);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+const prefersReducedMotion = () => window.matchMedia(REDUCED_MOTION).matches;
 
 // Share a single AudioContext across all ShowcasePlayer decks so auditioning multiple
 // products never hits browser per-tab AudioContext limits.
@@ -31,19 +45,20 @@ function formatTime(sec) {
 }
 
 export default function ShowcasePlayer({ slug, productName, hue }) {
-  const tracks = manifest[slug] ?? [];
+  const tracks = manifest[slug] ?? NO_TRACKS;
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(tracks[0]?.duration ?? 0);
   const [autoAdvance, setAutoAdvance] = useState(true);
-  const [hydrated, setHydrated] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const hydrated = useSyncExternalStore(subscribeNothing, onClient, onServer);
+  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion, onServer);
 
   const rootRef = useRef(null);
   const audioRef = useRef(null);
   const canvasRef = useRef(null);
-  const stageRef = useRef(null);
+  // The canvas's CSS size, kept by a ResizeObserver so drawing never forces layout.
+  const canvasSizeRef = useRef({ width: 0, height: 0 });
 
   // Lazy Web Audio graph refs (connected only on first real playback)
   const hasAudioGraphRef = useRef(false);
@@ -56,6 +71,7 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
   const visibleRef = useRef(true);
   const playingRef = useRef(false);
   const energyRef = useRef(0);
+  const writtenEnergyRef = useRef(0);
   const hoverRef = useRef(null);
   const activeIndexRef = useRef(0);
   const activeTrackRef = useRef(tracks[0]);
@@ -83,21 +99,12 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
   }, [isPlaying]);
 
   useEffect(() => {
-    setHydrated(true);
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const syncMq = (matches) => {
-      reducedMotionRef.current = matches;
-      setReducedMotion(matches);
-    };
-    syncMq(mq.matches);
-    const onMqChange = (e) => syncMq(e.matches);
-    mq.addEventListener("change", onMqChange);
-    return () => mq.removeEventListener("change", onMqChange);
-  }, []);
+    reducedMotionRef.current = reducedMotion;
+  }, [reducedMotion]);
 
   const ensureAnalyser = useCallback(() => {
     if (analyserRef.current) {
-      if (sharedAudioCtx?.state === "suspended") {
+      if (sharedAudioCtx && sharedAudioCtx.state !== "closed") {
         sharedAudioCtx.resume().catch(() => {});
       }
       return;
@@ -120,7 +127,7 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
         hasAudioGraphRef.current = true;
         sharedCtxUsers += 1;
       }
-      if (ctx.state === "suspended") {
+      if (ctx.state !== "closed") {
         ctx.resume().catch(() => {});
       }
     } catch {
@@ -131,6 +138,8 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
   const drawFrame = useCallback(() => {
     drawShowcaseFrame({
       canvas: canvasRef.current,
+      width: canvasSizeRef.current.width,
+      height: canvasSizeRef.current.height,
       root: rootRef.current,
       audio: audioRef.current,
       track: activeTrackRef.current,
@@ -140,6 +149,7 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
       analyser: analyserRef.current,
       freqData: freqDataRef.current,
       energyRef,
+      writtenEnergyRef,
       hover: hoverRef.current,
       currentTime: currentTimeRef.current,
       duration: durationRef.current,
@@ -174,10 +184,18 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
   }, [activeIndex, currentTime, duration, isPlaying, reducedMotion, drawFrame]);
 
   useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => drawFrame());
-    ro.observe(stage);
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const measure = (width, height) => {
+      canvasSizeRef.current = { width, height };
+      drawFrame();
+    };
+    if (typeof ResizeObserver === "undefined") {
+      measure(canvas.clientWidth, canvas.clientHeight);
+      return;
+    }
+    const ro = new ResizeObserver(([entry]) => measure(entry.contentRect.width, entry.contentRect.height));
+    ro.observe(canvas);
     return () => ro.disconnect();
   }, [drawFrame]);
 
@@ -293,12 +311,16 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
     },
     [startPlayback, togglePlay, tracks],
   );
-  selectTrackRef.current = selectTrack;
+  // Media Session and `ended` handlers call the latest selectTrack through this ref.
+  useEffect(() => {
+    selectTrackRef.current = selectTrack;
+  }, [selectTrack]);
 
   // Release Web Audio graph & MediaSession handlers on unmount
   useEffect(() => {
+    const audio = audioRef.current;
     return () => {
-      if (audioRef.current) audioRef.current.pause();
+      audio?.pause();
       playingDecks.delete(slug);
       sourceNodeRef.current?.disconnect();
       analyserRef.current?.disconnect();
@@ -362,7 +384,7 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
       playingDecks.add(slug);
       setIsPlaying(true);
       window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: { slug } }));
-      if (sharedAudioCtx?.state === "suspended") {
+      if (sharedAudioCtx && sharedAudioCtx.state !== "closed") {
         sharedAudioCtx.resume().catch(() => {});
       }
       syncMediaSession();
@@ -373,6 +395,7 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
       playingDecks.delete(slug);
       setIsPlaying(false);
       energyRef.current = 0;
+      writtenEnergyRef.current = 0;
       if (rootRef.current) rootRef.current.style.setProperty("--energy", "0");
       if (playingDecks.size === 0 && sharedAudioCtx?.state === "running") {
         sharedAudioCtx.suspend().catch(() => {});
@@ -575,7 +598,6 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
         </div>
 
         <div
-          ref={stageRef}
           className="showcase__stage"
           onPointerMove={handlePointerMove}
           onPointerLeave={handlePointerLeave}

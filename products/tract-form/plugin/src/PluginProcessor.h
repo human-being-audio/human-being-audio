@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Analysis.h"
-#include "CurveStore.h"
 #include "Parameters.h"
 #include "Presets.h"
 #include "Resampler.h"

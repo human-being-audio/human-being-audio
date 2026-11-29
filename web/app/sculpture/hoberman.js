@@ -57,7 +57,7 @@ function createHoberman() {
   });
 
   const CLICKABLE = 'a[href], button:not(:disabled), summary, label, [role="button"], input[type="range"], select';
-  const HIDE_OVER = 'input[type="search"], input[type="text"], textarea, [data-vowel-pad], .fg-canvas-box--interactive, dialog';
+  const HIDE_OVER = 'input[type="search"], input[type="text"], textarea, [data-vowel-pad], dialog';
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const s = {
     x: innerWidth / 2,

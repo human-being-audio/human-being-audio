@@ -377,6 +377,28 @@ TEST_CASE("Bridge pins stay with their bridge when a section is added", "[docume
     CHECK(on == std::vector<ItemRef>{ItemRef::bridge(0)});
 }
 
+TEST_CASE("Bridge pins and bar seeds stay with their bridge when a section is removed", "[document]") {
+    Document doc;
+    doc.addSection(); // A B C: bridges A -> B, B -> C, C -> A
+    REQUIRE(doc.song().sections.size() == 3);
+    doc.togglePin(ItemRef::bridge(0), {0.0f, 2.0f, 72, 0.9f, Role::melody, 0, 0});
+    doc.togglePin(ItemRef::bridge(1), {4.0f, 2.0f, 74, 0.9f, Role::melody, 0, 0});
+    doc.mutateBar(ItemRef::bridge(0), Role::melody, 0);
+    doc.mutateBar(ItemRef::bridge(1), Role::melody, 0);
+    REQUIRE(doc.song().pins.size() == 2);
+    REQUIRE(doc.song().barSeeds.size() == 2);
+    REQUIRE(doc.removeSection(2)); // A B: A -> B survives, B -> C goes with C
+    REQUIRE(doc.song().barSeeds.size() == 1);
+    CHECK(doc.song().barSeeds.front().item == ItemRef::bridge(0));
+    REQUIRE(doc.song().pins.size() == 1);
+    const auto& pin = doc.song().pins.front();
+    CHECK(pin.item == ItemRef::bridge(0));
+    CHECK(pin.pitch == 72);
+    const auto& bridge = doc.song().bridges[static_cast<std::size_t>(pin.item.index)];
+    CHECK(bridge.from == 0);
+    CHECK(bridge.to == 1);
+}
+
 TEST_CASE("A mode change drops a slash bass the new mode does not have", "[document]") {
     Document doc;
     doc.setSectionKey(1, Key{0, Mode::minor});

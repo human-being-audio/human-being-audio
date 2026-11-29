@@ -15,17 +15,14 @@ export const metadata: Metadata = {
   description: siteDescription,
   alternates: { canonical: "/" },
   icons: { icon: mark.src },
+  // Leave og/twitter title, description and url unset so each route fills them from its own
+  // title/description; child segments inherit these objects wholesale otherwise.
   openGraph: {
     type: "website",
-    url: "/",
     siteName: STUDIO.publisher,
-    title: siteTitle,
-    description: siteDescription,
   },
   twitter: {
     card: "summary",
-    title: siteTitle,
-    description: siteDescription,
   },
 };
 export default function Layout({ children }: { children: React.ReactNode }) {

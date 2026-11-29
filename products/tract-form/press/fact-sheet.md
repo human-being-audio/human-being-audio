@@ -26,7 +26,8 @@ own ceiling under the sub, so however hard it is driven, the sub does not move.
 - **Beat lock**: the two voices beat exactly once per note division, so a reese
   rolls in time with the track.
 - **Tract**: a five-formant filter that morphs between two of six vowels.
-- **Fold**: three wave shapers with drive and asymmetry, anti-aliased.
+- **Fold**: five wave shapers (Fold, Sine, Tube, Buchla, Clip) with drive and
+  asymmetry, anti-aliased.
 - **Filter**: Clean, Ladder, MS-20, Low-pass or Notch, with resonance and
   drive, before or after the fold. Its cutoff, Reach, is a harmonic number, so
   it follows the pitch.
@@ -48,13 +49,14 @@ own ceiling under the sub, so however hard it is driven, the sub does not move.
 |---|---|
 | Voices | 1 (monophonic, last-note priority, glide) |
 | Oversampling | 2×, 4× or 8× live; 16× for Resample |
-| Latency | 106 samples at 48 kHz, reported to the host |
-| Parameters | 75, of which 54 can be automated |
-| Sub stability | The sub band varies by under 0.15 dB while all four lanes modulate their default targets at full depth |
+| Latency | 108 samples at 48 kHz (2× and 4×), reported to the host |
+| Parameters | 109, of which 64 can be automated |
+| Sub stability | The sub band varies by under 0.25 dB while all four lanes modulate their default targets at full depth |
 | Processor use | About 6% of one core at 4× on an Apple M4 Max |
 | Interface | One resizable screen, drawn entirely as vectors |
 
-Figures are measurements from the project's own test suite at the 0.2 beta.
+Figures are measurements from the project's own test suite at 2.0, except processor use, last
+measured at the 0.2 beta.
 
 ## Built with
 

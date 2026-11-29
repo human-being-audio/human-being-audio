@@ -32,7 +32,7 @@ output trim.
 ![The eight programs: Cut, Bounce, Glitch, Suction, Filter, Tape, Loops and Rush](docs/programs.jpg)
 
 The wordmark opens an About sheet with the plug-in's story. [docs/skin.md](docs/skin.md)
-has the editor's design rules.
+has the editor's design rules. New instances start on the Cut Breaks preset.
 
 ## Install
 
@@ -66,6 +66,23 @@ Hold keeps cutting after you let go, Mix blends the input with the program,
 and Straight keeps every cut on even divisions of the beat, so a program
 plays no triplets.
 
+MIDI plays the pad too: notes C1 to G1 (36 to 43) press Cut to Rush (the
+newest note plays; letting it go falls back to the highest note still held),
+and the mod wheel (CC1) moves X while CC74 or aftertouch moves Y. Moving the pad with the mouse hands X and Y back to it.
+The pad's position, touch, Hold latch and program are performance, so Undo
+and A/B leave them where they are.
+
+## Output
+
+Two controls in the header shape what leaves the plug-in on either surface:
+
+- **Sub Anchor** (Off, 40 to 200 Hz) keeps the input's sub-bass under the
+  cuts: below the crossover the dry low end plays in mono, untouched, and only
+  the band above it is cut, so the kick and sub stay steady on a club system.
+- **Limiter** is a zero-latency linked stereo safety limiter: the identity up
+  to -1.1 dBFS, then a smooth shoulder that never reaches 0 dBFS. The header's
+  meter shows its gain reduction under the output peaks.
+
 ## Classic
 
 The Classic surface keeps the four cut procedures with every one of their
@@ -94,15 +111,15 @@ cd human-being-audio/products/livecut-redux
 cmake --workflow --preset check
 ```
 
-The plugins end up in `build/Livecut_artefacts/Release/{VST3,AU,Standalone}`,
+The plugins end up in `build/dev/Livecut_artefacts/RelWithDebInfo/{VST3,AU,Standalone}`,
 as `Livecut Redux.vst3`, `Livecut Redux.component` and `Livecut Redux.app`.
 
 Useful options:
 
 - `-DLIVECUT_COPY_PLUGIN_AFTER_BUILD=ON` installs the plugins into your user
   plug-in folders after each build.
-- `-DCMAKE_OSX_ARCHITECTURES=arm64` builds for Apple Silicon only, which halves
-  build times while developing. The default is a universal binary.
+- The `dev` preset builds for this Mac's architecture; the `release` preset
+  builds the universal (`arm64;x86_64`) binary.
 
 CI validates every build with [pluginval](https://github.com/Tracktion/pluginval)
 at strictness level 10 (including Steinberg's VST3 validator) and with `auval`.

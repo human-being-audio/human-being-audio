@@ -7,7 +7,10 @@ namespace sb {
 
 juce::File Bouncer::directory() { return hba::host::studioUserDirectory("Strike Body", "One-Shots"); }
 
-Bouncer::Bouncer() : worker_("Strike Body bounce", [](const OneShotRequest& req) { return renderOneShot(req); }) {}
+Bouncer::Bouncer()
+    : worker_("Strike Body bounce", [](const OneShotRequest& req, const hba::host::RenderCancel& cancel) {
+          return renderOneShot(req, [&cancel] { return cancel.requested(); });
+      }) {}
 
 void Bouncer::start(const OneShotRequest& request, const juce::String& presetName) {
     const std::string stem = keyTaggedStem(presetName.isEmpty() ? std::string("Strike Body") : presetName.toStdString(),

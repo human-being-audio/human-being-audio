@@ -27,11 +27,13 @@ class PluginModel final : public lc::ui::Model {
     float getReal(std::string_view id) const override;
     float defaultNormalised(std::string_view id) const override;
     void beginGesture(std::string_view id) override;
+    void beginNudge(std::string_view id) override;
     void setNormalised(std::string_view id, float normalised) override;
     void endGesture(std::string_view id) override;
     std::string formatValue(std::string_view id) const override;
     std::vector<std::string> choices(std::string_view id) const override;
     bool isBool(std::string_view id) const override;
+    float normalisedStep(std::string_view id) const override;
 
     std::vector<lc::ui::PresetEntry> presets() const override;
     std::string presetName() const override;

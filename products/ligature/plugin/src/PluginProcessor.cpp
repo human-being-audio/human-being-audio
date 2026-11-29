@@ -49,7 +49,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     engine_.setVoiceRenderer(&voices_);
 #endif
     engine_.prepare(sampleRate_, samplesPerBlock);
-    lastScene_ = values_.snapshot().choice(ParamId::scene);
+    lastScene_.store(values_.snapshot().choice(ParamId::scene), std::memory_order_relaxed);
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
@@ -171,11 +171,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     // Scene launches only while something plays: a host chasing automation on locate, or a session restore, must
     // not start the preview by itself.
     const int scene = params.choice(ParamId::scene);
-    if (scene != lastScene_) {
+    if (scene != lastScene_.load(std::memory_order_relaxed)) {
         const bool running = transport.playing || engine_.telemetry().previewPlaying;
         if (scene > 0 && leading && running)
             engine_.command({CommandKind::launch, static_cast<std::int16_t>(scene - 1)});
-        lastScene_ = scene;
+        lastScene_.store(scene, std::memory_order_relaxed);
     }
     if (!leading) {
         Performance p;
@@ -297,7 +297,6 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginE
 void PluginProcessor::publishSong() {
     compileSong(document_.song(), engine_.songBuffer().write(), document_.revision());
     engine_.songBuffer().publish();
-    publishedRevision_ = document_.revision();
 }
 
 void PluginProcessor::songChanged() {
@@ -652,7 +651,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         document_.load(index >= 0 ? presets.all()[static_cast<std::size_t>(index)] : defaultSong(), false);
         state.state.setProperty(kPresetNameProp, toJuce(document_.song().name), nullptr);
     }
-    lastScene_ = values_.snapshot().choice(ParamId::scene);
+    lastScene_.store(values_.snapshot().choice(ParamId::scene), std::memory_order_relaxed);
     const int group = linkGroup();
     if (group != lastLinkGroup_) {
         LinkHub::instance().releaseLeader(lastLinkGroup_, instanceId_);

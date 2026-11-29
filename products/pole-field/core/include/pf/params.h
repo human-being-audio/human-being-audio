@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The parameter table for Pole Field. The engine, host parameters and interface
 // all derive from this single definition, verified at compile time.
 #pragma once

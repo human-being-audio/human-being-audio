@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   FACTORY_CUBES,
   SAMPLE_RATE,
@@ -41,6 +42,39 @@ test("all factory cube corners resolve to strictly stable Z-plane poles inside |
       const mag = evaluateMagnitudeDb(lat, 7, 0, 1000, SAMPLE_RATE);
       assert.ok(Number.isFinite(mag) && mag > -80 && mag < 48);
     }
+  }
+});
+
+test("web factory cubes mirror the corners shipped in factory_cubes_data.cpp", () => {
+  const cpp = readFileSync(
+    new URL("../../products/pole-field/core/src/factory_cubes_data.cpp", import.meta.url),
+    "utf8",
+  );
+  const shipped = new Map();
+  for (const block of cpp.split(/\n\s*\/\/ \d+: /).slice(1)) {
+    const [, name, nameList] = block.match(/\{"([^"]+)",\s*\{([^}]*)\}/);
+    const cornerNames = [...nameList.matchAll(/"([^"]*)"/g)].map(([, label]) =>
+      label.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))),
+    );
+    const corners =[...block.matchAll(/makeCorner\(\{\{([\s\S]*?)\}\}(?:,\s*(-?[\d.]+)f)?\)/g)].map(([, body, makeup]) => ({
+      makeupDb: Number(makeup ?? 0),
+      stages: [...body.matchAll(/\{(-?[\d.]+)f,\s*(-?[\d.]+)f,\s*(-?[\d.]+)f,\s*(-?[\d.]+)f\}/g)].map(
+        ([, poleHz, poleQ, zeroHz, zeroQ]) => ({
+          poleHz: Number(poleHz),
+          poleQ: Number(poleQ),
+          zeroHz: Number(zeroHz),
+          zeroQ: Number(zeroQ),
+        }),
+      ),
+    }));
+    shipped.set(name, { cornerNames, corners });
+  }
+  assert.ok(shipped.size > 0, "parsed no cubes from factory_cubes_data.cpp");
+  for (const cube of FACTORY_CUBES) {
+    assert.ok(shipped.has(cube.name), `${cube.name} is not a shipped cube`);
+    const { cornerNames, corners } = shipped.get(cube.name);
+    assert.deepEqual(cube.cornerNames, cornerNames, `${cube.name} corner names drifted from C++`);
+    assert.deepEqual(cube.corners, corners, `${cube.name} corners drifted from C++`);
   }
 });
 

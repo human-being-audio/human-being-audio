@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Four movement lanes with Free Hz LFOs and optional Envelope Follower mode, powered by hba::ui::StudioMovementPanel.
 #include "panels.h"
 

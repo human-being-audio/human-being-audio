@@ -80,19 +80,9 @@ CutProcedure& procedureFor (const PadMapping& mapping, CutProc11& cut, Bounce& b
 }
 } // namespace
 
-TEST_CASE ("Every program is available, and nothing outside the eight is", "[pad]")
-{
+TEST_CASE("There are eight programs and zones start unset", "[pad]") {
     CHECK (padProgramCount == 8);
-    CHECK (isAvailable (PadProgram::cut));
-    CHECK (isAvailable (PadProgram::bounce));
-    CHECK (isAvailable (PadProgram::glitch));
-    CHECK (isAvailable (PadProgram::suction));
-    CHECK (isAvailable (PadProgram::filter));
-    CHECK (isAvailable (PadProgram::tape));
-    CHECK (isAvailable (PadProgram::loops));
-    CHECK (isAvailable (PadProgram::rush));
-    CHECK_FALSE (isAvailable (static_cast<PadProgram> (padProgramCount)));
-    CHECK_FALSE (isAvailable (static_cast<PadProgram> (-1)));
+    CHECK(static_cast<std::size_t>(PadProgram::rush) + 1 == padProgramCount);
     CHECK (PadZones{}.x == -1);
     CHECK (PadZones{}.y == -1);
 }
@@ -343,9 +333,7 @@ TEST_CASE ("Pad programs use the pinned curves and preserve other defaults", "[p
     }
 }
 
-TEST_CASE ("Suction is available, with Band and Squeeze", "[pad]")
-{
-    CHECK (isAvailable (PadProgram::suction));
+TEST_CASE("Suction has Band and Squeeze", "[pad]") {
     CHECK (std::string_view (padCaptions (PadProgram::suction).x) == "Band");
     CHECK (std::string_view (padCaptions (PadProgram::suction).y) == "Squeeze");
     const auto mapping = mapPad (PadProgram::suction, .5f, .5f, {});
@@ -453,9 +441,7 @@ TEST_CASE ("Only Tape leaves Fracture's Classic family", "[pad]")
     CHECK_THAT (mapping.fracture.tape.stopDensity, WithinAbs (classic.tape.stopDensity, 0.0));
 }
 
-TEST_CASE ("Tape is available, with Length and Stops", "[pad]")
-{
-    CHECK (isAvailable (PadProgram::tape));
+TEST_CASE("Tape has Length and Stops", "[pad]") {
     CHECK (std::string_view (padCaptions (PadProgram::tape).x) == "Length");
     CHECK (std::string_view (padCaptions (PadProgram::tape).y) == "Stops");
     const auto mapping = mapPad (PadProgram::tape, .5f, .5f, {});
@@ -547,9 +533,7 @@ TEST_CASE ("Discrete state compares only procedure, subdivision and zones", "[pa
     CHECK_FALSE (sameDiscreteState (changed, original));
 }
 
-TEST_CASE ("Filter is available, with Cutoff and Ring", "[pad]")
-{
-    CHECK (isAvailable (PadProgram::filter));
+TEST_CASE("Filter has Cutoff and Ring", "[pad]") {
     CHECK (std::string_view (padCaptions (PadProgram::filter).x) == "Cutoff");
     CHECK (std::string_view (padCaptions (PadProgram::filter).y) == "Ring");
     const auto mapping = mapPad (PadProgram::filter, .5f, .5f, {});
@@ -683,9 +667,7 @@ TEST_CASE ("Filter is never louder than Cut on bass-heavy material", "[pad][leve
         }
 }
 
-TEST_CASE ("Rush is available, with Push and Roll", "[pad]")
-{
-    CHECK (isAvailable (PadProgram::rush));
+TEST_CASE("Rush has Push and Roll", "[pad]") {
     CHECK (std::string_view (padCaptions (PadProgram::rush).x) == "Push");
     CHECK (std::string_view (padCaptions (PadProgram::rush).y) == "Roll");
     const auto mapping = mapPad (PadProgram::rush, .5f, .5f, {});
@@ -752,9 +734,7 @@ TEST_CASE ("Rush never restarts the cutting while you move", "[pad]")
         }
 }
 
-TEST_CASE ("Loops is available, with Loop and Depth", "[pad]")
-{
-    CHECK (isAvailable (PadProgram::loops));
+TEST_CASE("Loops has Loop and Depth", "[pad]") {
     CHECK (std::string_view (padCaptions (PadProgram::loops).x) == "Loop");
     CHECK (std::string_view (padCaptions (PadProgram::loops).y) == "Depth");
     const auto mapping = mapPad (PadProgram::loops, .5f, .5f, {});

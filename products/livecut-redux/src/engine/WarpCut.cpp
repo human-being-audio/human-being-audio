@@ -4,6 +4,7 @@
 // WarpCutProc1 from Nick Collins' BBCut library for SuperCollider.
 
 #include "engine/CutProcedures.h"
+#include "engine/RealtimeAssert.h"
 #include "engine/CutShaping.h"
 
 #include <algorithm>
@@ -59,7 +60,7 @@ void WarpCut::chooseBlock(Random& random, const CutParameters& params, const Blo
     {
         // Cut lengths form a geometric series with ratio `accel` that sums to the block.
         const auto accel = params.accel;
-        assert (accel > 0.0 && accel < 1.0);
+        LC_ASSERT(accel > 0.0 && accel < 1.0);
         const auto first = blockUnits * (1.0 - accel) / (1.0 - std::pow (accel, repeats));
 
         for (std::size_t i = 0; i < cuts.size(); ++i)

@@ -4,15 +4,9 @@
 #include <embedded/pv_brand.h>
 #include <hba/ui/top_bar.h>
 
-#include <algorithm>
-#include <cmath>
 #include <initializer_list>
 
 namespace pv::ui {
-
-namespace {
-float linearToDb(float v) { return v <= 1e-5f ? -100.0f : 20.0f * std::log10(v); }
-} // namespace
 
 TopBar::TopBar(Context& ctx, std::function<void()> showAbout, std::function<void(Editor::View)> onViewChanged)
     : context_(ctx), onViewChanged_(std::move(onViewChanged)),
@@ -112,11 +106,7 @@ void TopBar::tick() {
     demoBtn_.setActive(context_.model.get(ParamId::demoAudition) >= 0.5f);
 
     const auto& tel = context_.model.visuals();
-    const float nextL = linearToDb(tel.peakL);
-    const float nextR = linearToDb(tel.peakR);
-    peakDbL_ = std::max(nextL, peakDbL_ - 1.3f);
-    peakDbR_ = std::max(nextR, peakDbR_ - 1.3f);
-    grDb_ = std::min(tel.grDb, grDb_ * 0.85f);
+    meter_.update(tel.peakL, tel.peakR, -tel.grDb);
     redraw();
 }
 
@@ -137,8 +127,8 @@ void TopBar::draw(visage::Canvas& canvas) {
     const float meterY = (height() - meterH) * 0.5f;
     canvas.saveState();
     canvas.setPosition(meterX, meterY);
-    hba::ui::drawStereoOutputMeter(canvas, sc, 2.0f * sc, meterW, peakDbL_, peakDbR_, std::abs(grDb_),
-                                   context_.model.get(ParamId::ceilingDb), colour::alert);
+    hba::ui::drawStereoOutputMeter(canvas, sc, 2.0f * sc, meterW, meter_.peakDbLeft(), meter_.peakDbRight(),
+                                   meter_.reductionDb(), context_.model.get(ParamId::ceilingDb), colour::alert);
     canvas.restoreState();
 }
 

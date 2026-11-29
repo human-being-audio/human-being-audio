@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Cutline 3 PLAY: six program tabs (played from C3 to F3 while Pad MIDI is on, in drum mode), the surface that
+// Cutline 3 PLAY: six program tabs (played from C4 to F4 while Pad MIDI is on, in drum mode), the surface that
 // draws the notes the engine sent with the X/Y puck and the program's zones over it, and the performance dock.
 #pragma once
 

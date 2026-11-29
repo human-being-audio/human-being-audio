@@ -1230,20 +1230,37 @@ bool Document::removeSection(int section) {
     change([&](Song& s) {
         s.sections.erase(s.sections.begin() + section);
         const auto remap = [section](int x) { return x > section ? x - 1 : x; };
+        // Pins and bar seeds move with their bridge and go when it does (see normaliseBridges), so map each
+        // surviving bridge's old index to its index in `kept` rather than dropping everything on a bridge.
         std::vector<Bridge> kept;
-        for (auto b : s.bridges)
+        std::vector<int> keptIndex(s.bridges.size(), -1);
+        for (std::size_t i = 0; i < s.bridges.size(); ++i) {
+            auto b = s.bridges[i];
             if (b.from != section && b.to != section) {
                 b.from = remap(b.from);
                 b.to = remap(b.to);
+                keptIndex[i] = static_cast<int>(kept.size());
                 kept.push_back(b);
             }
+        }
         s.bridges = kept;
-        std::erase_if(s.pins, [&](const Pin& p) { return p.item.isBridge() || p.item.index == section; });
+        const auto keptBridge = [&](int old) {
+            return old >= 0 && static_cast<std::size_t>(old) < keptIndex.size()
+                       ? keptIndex[static_cast<std::size_t>(old)]
+                       : -1;
+        };
+        const auto gone = [&](const ItemRef& item) {
+            return item.isBridge() ? keptBridge(item.index) < 0 : item.index == section;
+        };
+        const auto moved = [&](const ItemRef& item) {
+            return item.isBridge() ? keptBridge(item.index) : remap(item.index);
+        };
+        std::erase_if(s.pins, [&](const Pin& p) { return gone(p.item); });
         for (auto& p : s.pins)
-            p.item.index = remap(p.item.index);
-        std::erase_if(s.barSeeds, [&](const BarSeed& bs) { return bs.item.isBridge() || bs.item.index == section; });
+            p.item.index = moved(p.item);
+        std::erase_if(s.barSeeds, [&](const BarSeed& bs) { return gone(bs.item); });
         for (auto& bs : s.barSeeds)
-            bs.item.index = remap(bs.item.index);
+            bs.item.index = moved(bs.item);
     });
     return true;
 }

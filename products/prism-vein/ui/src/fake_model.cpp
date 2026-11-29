@@ -8,7 +8,7 @@
 namespace pv::ui {
 
 FakeModel::FakeModel() {
-    engine_.prepare(48000.0, 256);
+    engine_.prepare(48000.0, 256, qualityFactor(params_));
     warmUpEngine(false, false);
 }
 
@@ -32,6 +32,13 @@ void FakeModel::setLaneCurve(int lane, const hba::dsp::Curve& curve) {
         curves_[static_cast<std::size_t>(lane)] = curve;
         engine_.setLaneCurves(curves_);
     }
+}
+
+void FakeModel::setCustomLaneCurve(int lane, const hba::dsp::Curve& curve) {
+    if (lane < 0 || lane >= kLaneCount)
+        return;
+    setLaneCurve(lane, curve);
+    set(laneParam(lane, LaneField::shape), static_cast<float>(LaneShape::custom));
 }
 
 void FakeModel::warmUpEngine(bool simulateSidechain, bool simulateMidi) {

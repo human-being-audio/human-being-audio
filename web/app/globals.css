@@ -226,8 +226,6 @@
     }
   }
 
-  /* Below-the-fold sections: skip rendering work until they're near. */
-  .cv { content-visibility: auto; contain-intrinsic-block-size: auto 60rem; }
   .install { background: var(--paper); position: relative; z-index: 2; }
   .site-footer { background: var(--paper); position: relative; z-index: 2; }
 }
@@ -485,7 +483,6 @@
 
 /* ------------------------------------------------------------ utilities -- */
 @layer utilities {
-  .visually-hidden { position: absolute !important; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .muted { color: var(--ink-2); }
 }
 

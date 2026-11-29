@@ -2,10 +2,12 @@
 // Shared TopBar helpers: accessible SVG wordmark button, categorized preset menu, and A/B copy menu.
 #pragma once
 
+#include <hba/ui/preset_menu.h>
 #include <hba/ui/theme.h>
 #include <visage/ui.h>
 
 #include <cmath>
+#include <cstddef>
 #include <functional>
 #include <string>
 #include <unordered_map>
@@ -57,21 +59,19 @@ template <typename Model> inline void showStudioPresetMenu(Model& model, visage:
         model.openHostPresetMenu(*anchor);
         return;
     }
+    // Item ids: preset index 0..N-1, then kSaveId / kSaveId + 1 (the JUCE host menu uses 1..N).
     const auto presets = model.presets();
     constexpr int kSaveId = 10000;
     visage::PopupMenu menu;
-    std::size_t i = 0;
-    while (i < presets.size()) {
-        const std::string& category = presets[i].category;
+    forEachPresetGroup(presets, [&](const auto& category, std::size_t first, std::size_t last) {
         visage::PopupMenu group(category);
-        for (; i < presets.size() && presets[i].category == category; ++i)
+        for (std::size_t i = first; i < last; ++i)
             group.addOption(static_cast<int>(i), presets[i].name);
         menu.addSubMenu(std::move(group));
-    }
+    });
     menu.addBreak();
-    menu.addOption(kSaveId, "Save User Preset...");
-    menu.addOption(kSaveId + 1,
-                   model.isSlotB() ? "Copy B to A (Shift+Enter on A/B)" : "Copy A to B (Shift+Enter on A/B)");
+    menu.addOption(kSaveId, kSaveUserPresetLabel);
+    menu.addOption(kSaveId + 1, copyABMenuLabel(model.isSlotB()));
     menu.onSelection() = [&model](int index) {
         if (index == kSaveId)
             model.savePreset();

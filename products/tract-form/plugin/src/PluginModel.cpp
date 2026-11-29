@@ -4,6 +4,13 @@
 
 namespace tf {
 
+namespace {
+// Undo coalescing tag for one lane's curve edits: a drag is one step.
+std::uint64_t laneCurveTag(int lane) { return 0x1000u + static_cast<std::uint64_t>(lane); }
+
+std::int64_t nowMs() { return static_cast<std::int64_t>(juce::Time::currentTimeMillis()); }
+} // namespace
+
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         parameters_[i] = processor_.state.getParameter(toJuce(kParams[i].key));
@@ -28,9 +35,16 @@ void PluginModel::begin(ParamId id) {
     parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
 }
 
+void PluginModel::beginNudge(ParamId id) {
+    if (!applyingSnapshot_ && id != ParamId::quality)
+        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id), nowMs());
+    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
+}
+
 void PluginModel::set(ParamId id, float real) {
     auto* parameter = parameters_[static_cast<std::size_t>(id)];
     parameter->setValueNotifyingHost(parameter->convertTo0to1(real));
+    processor_.resampler.invalidate();
 }
 
 void PluginModel::end(ParamId id) { parameters_[static_cast<std::size_t>(id)]->endChangeGesture(); }
@@ -47,9 +61,23 @@ const ui::Visuals& PluginModel::visuals() { return visuals_; }
 Curve PluginModel::laneCurve(int lane) const { return processor_.curves.get(lane); }
 void PluginModel::setLaneCurve(int lane, const Curve& curve) {
     if (!applyingSnapshot_)
-        processor_.history.pushCoalesced(captureSnapshot(), 0x1000u + static_cast<std::uint64_t>(lane),
-                                         static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
+        processor_.history.pushCoalesced(captureSnapshot(), laneCurveTag(lane), nowMs());
     processor_.curves.set(lane, curve);
+    processor_.resampler.invalidate();
+}
+
+// The curve and the switch to Custom are one undo step: the shape changes as a host gesture only.
+void PluginModel::setCustomLaneCurve(int lane, const Curve& curve) {
+    if (lane < 0 || lane >= kLaneCount)
+        return;
+    setLaneCurve(lane, curve);
+    auto* shape = parameters_[static_cast<std::size_t>(laneParam(lane, LaneField::shape))];
+    const auto custom = static_cast<float>(LaneShape::custom);
+    if (static_cast<int>(shape->convertFrom0to1(shape->getValue()) + 0.5f) != static_cast<int>(custom)) {
+        shape->beginChangeGesture();
+        shape->setValueNotifyingHost(shape->convertTo0to1(custom));
+        shape->endChangeGesture();
+    }
 }
 
 std::string PluginModel::presetName() const { return processor_.presets.currentName(); }
@@ -62,11 +90,13 @@ void PluginModel::loadPreset(int index) {
     if (!applyingSnapshot_)
         processor_.history.push(captureSnapshot());
     processor_.presets.load(index);
+    processor_.resampler.invalidate();
 }
 void PluginModel::stepPreset(int delta) {
     if (!applyingSnapshot_)
         processor_.history.push(captureSnapshot());
     processor_.presets.step(delta);
+    processor_.resampler.invalidate();
 }
 
 // The name is typed into a native dialog: text entry inside a plugin's own view
@@ -128,6 +158,7 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
     processor_.curves.setAll(snapshot.curves);
     if (!snapshot.presetName.empty())
         processor_.presets.setCurrentName(snapshot.presetName);
+    processor_.resampler.invalidate();
     applyingSnapshot_ = false;
 }
 

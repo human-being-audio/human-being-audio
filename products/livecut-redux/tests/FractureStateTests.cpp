@@ -54,7 +54,7 @@ TEST_CASE ("Pre-Fracture state clears every adjusted Fracture control and retain
         REQUIRE (child != nullptr);
         xml->removeChildElement (child, true);
         parameter->setValueNotifyingHost (parameter->getDefaultValue() < 0.5f ? 1.0f : 0.0f);
-        REQUIRE (parameter->getValue() != parameter->getDefaultValue());
+        REQUIRE(!juce::exactlyEqual(parameter->getValue(), parameter->getDefaultValue()));
     }
 
     juce::AudioProcessor::copyXmlToBinary (*xml, saved);

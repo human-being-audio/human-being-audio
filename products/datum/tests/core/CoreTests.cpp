@@ -20,7 +20,7 @@ TEST_CASE("Datum parameter table round-trips normalised values and formats clean
 
 TEST_CASE("Datum preset JSON round-trips params, pitch/amp splines, kit slots, and step pattern", "[core]") {
     dt::Preset orig;
-    orig.name = "Dan Worrall Test Kick";
+    orig.name = "Reference Test Kick";
     orig.category = "Neurofunk";
     orig.params[dt::ParamId::tuneHz] = 49.0f;
     orig.params[dt::ParamId::coreTopology] = static_cast<float>(dt::CoreTopology::membrane);

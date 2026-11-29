@@ -3,6 +3,8 @@
 
 #include "theme.h"
 
+#include <hba/ui/controls.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -10,8 +12,8 @@
 namespace tg::ui {
 
 namespace {
-constexpr float kPi = 3.14159265358979323846f;
-constexpr float kTwoPi = 2.0f * kPi;
+using hba::ui::kUiPi;
+constexpr float kTwoPi = 2.0f * kUiPi;
 
 inline unsigned tone(unsigned base, float lightness, float alpha) {
     return colour::withAlpha(colour::scaleRgb(base, lightness), std::clamp(alpha, 0.0f, 1.0f));
@@ -148,8 +150,9 @@ void drawSpiralWorld(visage::Canvas& canvas, float x, float y, float w, float h,
         const float uFrac = (m.partialGain[ki] > 1e-4f)
                                 ? (m.partialU[ki] / static_cast<float>(kOctaveCount))
                                 : std::fmod(std::fmod((static_cast<float>(k) + m.spiralPos) / 7.0f, 1.0f) + 1.0f, 1.0f);
-        const float gain = (m.partialGain[ki] > 1e-4f) ? m.partialGain[ki]
-                                                       : std::pow(std::sin(kPi * std::clamp(uFrac, 0.0f, 1.0f)), 2.0f);
+        const float gain = (m.partialGain[ki] > 1e-4f)
+                               ? m.partialGain[ki]
+                               : std::pow(std::sin(kUiPi * std::clamp(uFrac, 0.0f, 1.0f)), 2.0f);
         const float u = uFrac * kTwoPi * 2.0f + spinU;
         const float v = uFrac * kTwoPi * 7.0f + m.spiralPos * kTwoPi;
         float sx = 0.0f, sy = 0.0f, d = 0.0f;
@@ -276,7 +279,7 @@ void drawCopedentWorld(visage::Canvas& canvas, float x, float y, float w, float 
             for (int i = 0; i <= kPts; ++i) {
                 const float t = static_cast<float>(i) / static_cast<float>(kPts);
                 const float sx = t * w;
-                const float env = std::sin(kPi * t);
+                const float env = std::sin(kUiPi * t);
                 const float pullDist = (t - m.x) / 0.24f;
                 const float fingerPull = std::exp(-0.5f * pullDist * pullDist) * ((1.0f - m.y) * h - anchorY) * 0.32f;
                 const float vib =
@@ -328,7 +331,7 @@ void drawAbyssWorld(visage::Canvas& canvas, float x, float y, float w, float h, 
     for (int r = 0; r < kRings; ++r) {
         const float rawT = std::fmod((static_cast<float>(r) / static_cast<float>(kRings)) + (1.0f - diveFlow), 1.0f);
         const float radius = maxR * std::pow(rawT, 1.45f) + 18.0f * scale;
-        const float fade = std::sin(kPi * rawT);
+        const float fade = std::sin(kUiPi * rawT);
         visage::Path ring;
         for (int s = 0; s <= kSegs; ++s) {
             const float ang = (static_cast<float>(s) / static_cast<float>(kSegs)) * kTwoPi;
@@ -404,7 +407,7 @@ void drawRissetWorld(visage::Canvas& canvas, float x, float y, float w, float h,
 
     // Sweeping logarithmic chronometer arms
     for (int arm = 0; arm < 2; ++arm) {
-        const float a = m.barPhase * kTwoPi * (arm == 0 ? 1.0f : 2.0f) - 0.5f * kPi;
+        const float a = m.barPhase * kTwoPi * (arm == 0 ? 1.0f : 2.0f) - 0.5f * kUiPi;
         const float rArm = maxR * (arm == 0 ? 0.96f : 0.68f);
         canvas.setColor(tintWhite(col, arm == 0 ? 0.55f : 0.25f, (0.75f * pulse + 0.15f) * alpha));
         canvas.segment(cx, cy, cx + std::cos(a) * rArm, cy + std::sin(a) * rArm, (arm == 0 ? 2.6f : 1.7f) * scale,
@@ -438,7 +441,7 @@ void drawVoidWorld(visage::Canvas& canvas, float x, float y, float w, float h, c
     for (int i = 0; i < kRipples; ++i) {
         const float u = std::fmod((static_cast<float>(i) / static_cast<float>(kRipples)) + flow, 1.0f);
         const float rad = (20.0f + u * maxR * (0.55f + 0.45f * m.x));
-        const float env = std::sin(kPi * u);
+        const float env = std::sin(kUiPi * u);
         const float a = (0.10f + 0.34f * env * (0.4f + 0.6f * m.x)) * alpha;
         const unsigned cL = colour::lerpArgb(col, colour::spiral, 0.32f * u);
         const unsigned cR = colour::lerpArgb(col, colour::copedent, 0.35f * u);

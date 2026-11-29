@@ -4,6 +4,7 @@
 #include "sb/engine.h"
 #include "sb/params.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -19,8 +20,11 @@ struct OneShotRequest {
     bool normalizePeak = true;
 };
 
-// Renders a single peak-locked, zero-crossing-trimmed stereo one-shot hit (interleaved L/R).
-std::vector<float> renderOneShot(const OneShotRequest& req);
+// Renders a single peak-locked, zero-crossing-trimmed stereo one-shot hit (interleaved L/R), long enough for
+// Engine::tailSeconds (capped at kMaxOneShotSeconds) before trailing silence is trimmed. Bypass is ignored.
+// `cancelled` is polled every block; once it returns true the render stops and returns nothing.
+inline constexpr double kMaxOneShotSeconds = 12.0;
+std::vector<float> renderOneShot(const OneShotRequest& req, const std::function<bool()>& cancelled = {});
 
 // Writes 32-bit IEEE float stereo WAV.
 bool writeWavFloat(const std::string& path, const std::vector<float>& interleavedStereo, int sampleRate);

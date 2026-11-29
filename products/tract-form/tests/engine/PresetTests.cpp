@@ -124,7 +124,7 @@ std::vector<Rendered> renderBank(bool lanesOff) {
             q.f0 = noteHz(kNote);
             q.tiltUpperHz = 0.8 * request.params[ParamId::reach] * q.f0;
             const auto spread = harmonicSpreadHz(request.params, q.f0, request.bpm);
-            q.harmonicToleranceHz = analysis::harmonicToleranceHz(spread.flatHz, spread.flatHz);
+            q.harmonicToleranceHz = analysis::harmonicToleranceHz(spread.flatHz);
             q.perHarmonicHz = spread.perHarmonicHz;
             r.metrics = analysis::computeMetrics(audio, q);
             return r;

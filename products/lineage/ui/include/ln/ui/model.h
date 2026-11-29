@@ -29,12 +29,28 @@ class Model : public hba::ui::PresetMenuHost {
     virtual void begin(ParamId id) = 0;
     virtual void set(ParamId id, float real) = 0;
     virtual void end(ParamId id) = 0;
+    // A discrete step (mouse-wheel notch, arrow key) instead of begin(id): models may coalesce a burst
+    // of nudges on one control into one undo step. Followed by set() and end() like begin().
+    virtual void beginNudge(ParamId id) { begin(id); }
 
     virtual void refreshVisuals() {}
     virtual const TelemetrySnapshot& visuals() = 0;
 
     virtual Curve laneCurve(int lane) const = 0;
     virtual void setLaneCurve(int lane, const Curve& curve) = 0;
+    // A drawn-curve edit: writes `curve` and switches the lane's shape to Custom. Models may record the
+    // pair as one undo step.
+    virtual void setCustomLaneCurve(int lane, const Curve& curve) {
+        if (lane < 0 || lane >= kLaneCount)
+            return;
+        setLaneCurve(lane, curve);
+        const ParamId shape = laneParam(lane, LaneField::shape);
+        if (static_cast<LaneShape>(static_cast<int>(get(shape) + 0.5f)) != LaneShape::custom) {
+            begin(shape);
+            set(shape, static_cast<float>(LaneShape::custom));
+            end(shape);
+        }
+    }
 
     // Non-destructive Gen-2 / Gen-N resampling controls
     virtual const std::array<float, PrintBuffer::kWaveformPoints>& printPeaks() const = 0;
@@ -47,7 +63,7 @@ class Model : public hba::ui::PresetMenuHost {
     virtual void browseLoadWav() = 0;
     virtual void clearPrint() = 0;
 
-    // 16x offline WAV drag-to-DAW export
+    // 8x oversampled offline WAV drag-to-DAW export
     virtual ExportState exportState() const { return ExportState::idle; }
     virtual void startWavExport() {}
     virtual void dragExportedWav() {}

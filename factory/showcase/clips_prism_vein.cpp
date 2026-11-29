@@ -74,8 +74,8 @@ std::vector<float> processWithPrismVein(const fs::path& presetPath, double bpm, 
         setup(params);
 
     pv::Engine engine;
-    engine.prepare(kSr, kBlock);
     engine.setParams(params);
+    engine.prepare(kSr, kBlock, pv::qualityFactor(params));
     engine.setChordMask(parsed->chordMask);
     engine.setLaneCurves(parsed->curves);
 

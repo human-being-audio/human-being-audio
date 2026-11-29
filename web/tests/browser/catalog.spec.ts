@@ -66,7 +66,11 @@ test("browse the studio products, inspect images and open install notes", async 
   }
   const response = await request.get("/api/releases");
   expect(response.ok()).toBe(true);
-  for (const release of await response.json()) {
+  const { releases, unavailable } = await response.json();
+  expect(Array.isArray(unavailable)).toBe(true);
+  for (const slug of unavailable)
+    await expect(page.locator("#" + slug)).toContainText("Download status is temporarily unavailable.");
+  for (const release of releases) {
     const card = page.locator("#" + release.product);
     for (const asset of release.downloads)
       await expect(

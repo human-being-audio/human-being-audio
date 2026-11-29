@@ -40,24 +40,6 @@ inline double clampFormantHz(double hz, double sampleRate) noexcept TF_NONBLOCKI
     return std::min(hz, kMaxFormantRatio * sampleRate);
 }
 
-// Magnitude response of the comp-less formant sum at `hz`, for the digital bank.
-inline double formantSumPower(const FormantTargets& t, double hz, double sampleRate) {
-    std::complex<double> sum { 0.0, 0.0 };
-    const double w = std::tan(hba::dsp::kPi * hz / sampleRate);
-    for (int i = 0; i < kFormantCount; ++i) {
-        const double f = clampFormantHz(std::exp(t.logHz[static_cast<std::size_t>(i)]), sampleRate);
-        const double bw = std::exp(t.logBandwidth[static_cast<std::size_t>(i)]);
-        const double g = std::tan(hba::dsp::kPi * f / sampleRate);
-        const double k = bw / f;
-        const double omega = w / g;
-        const std::complex<double> s { 0.0, omega };
-        const std::complex<double> h = k * s / (s * s + k * s + 1.0);
-        sum +=
-            kFormantSign[static_cast<std::size_t>(i)] * hba::dsp::dbToGain(t.gainDb[static_cast<std::size_t>(i)]) * h;
-    }
-    return std::norm(sum);
-}
-
 inline FormantTargets vowelTargets(int vowel) {
     const auto& v = kVowels[static_cast<std::size_t>(std::clamp(vowel, 0, kVowelCount - 1))];
     FormantTargets t;
@@ -135,11 +117,6 @@ inline FormantTargets mixVowels(int a, int b, double morph, double shiftSt, doub
     t.compDb = (1.0 - m) * compDb[static_cast<std::size_t>(std::clamp(a, 0, kVowelCount - 1))] +
                m * compDb[static_cast<std::size_t>(std::clamp(b, 0, kVowelCount - 1))] + qCompDb;
     return t;
-}
-
-inline FormantTargets mixVowels(int a, int b, double morph,
-                                const std::array<double, kVowelCount>& compDb) noexcept TF_NONBLOCKING {
-    return mixVowels(a, b, morph, 0.0, 0.5, compDb);
 }
 
 // Smoothed formant targets become SVF coefficients at control rate; between

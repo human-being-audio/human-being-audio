@@ -15,6 +15,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <mutex>
+#include <string_view>
 #include <vector>
 
 struct LivecutSnapshot {
@@ -108,8 +109,10 @@ class LivecutAudioProcessor final : public juce::AudioProcessor, private livecut
     const livecut::Presets& getPresets() const { return presets; }
     LivecutSnapshot captureSnapshot() const;
     void restoreSnapshot(const LivecutSnapshot&);
+    // Undo, Redo and A/B cover every parameter except the live-performance ones
+    // (livecut::isPerformanceParameter), which a performer plays rather than sets.
     void pushUndoSnapshot();
-    void pushCoalescedUndo(std::uint64_t tag);
+    void pushCoalescedUndo(std::string_view parameterId);
     bool canUndo() const { return history.canUndo(); }
     bool canRedo() const { return history.canRedo(); }
     void undo();
@@ -118,6 +121,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor, private livecut
     void toggleAB();
     void copyAB();
     void rollSeed();
+    // Hands Pad X/Y back to their parameters. Lock-free: any thread, while audio reads the atomics.
     void clearMidiAxisOverride() {
         midiXOverride.store(-1.0f, std::memory_order_relaxed);
         midiYOverride.store(-1.0f, std::memory_order_relaxed);
@@ -147,6 +151,8 @@ class LivecutAudioProcessor final : public juce::AudioProcessor, private livecut
     livecut::spectral::DisplaySnapshot sourceDisplay () const;
     void publishSourceDisplay (const livecut::spectral::DisplaySnapshot &);
     void failStream ();
+    // Spectral deadline fallback from sample `first`: unity raw input delayed by the whole declared L0+Ds.
+    void passDelayedRaw(float* left, float* right, int first, int frames) noexcept HBA_NONBLOCKING;
     void enterReplacementLock ();
     bool enterCurrentOperation (std::uint64_t);
     void publishStopHandle ();
@@ -156,6 +162,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor, private livecut
     livecut::SettingsReader settingsReader;
     livecut::Presets presets;
     hba::studio::History<LivecutSnapshot> history;
+    std::vector<int> snapshotParameters; // indices into getParameters() that undo and A/B restore
     livecut::spectral::TestHooks* spectralTestHooks = nullptr;
     std::unique_ptr<livecut::StreamResources> stream;
     livecut::DisplayState display;
@@ -180,7 +187,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor, private livecut
     bool processingRunning = false;
     livecut::spectral::Packet *collectingPacket = nullptr;
     bool collectingAfter = false, haveDelayedDisplay = false;
-    livecut::spectral::DisplaySnapshot delayedDisplay;
+    livecut::spectral::DisplaySnapshot delayedDisplay, chunkDisplay;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> spectralMix{1.0f};
     // Lifecycle-only mutex-protected stop handle; audio never acquires this lock.
     mutable std::mutex stopHandleMutex;

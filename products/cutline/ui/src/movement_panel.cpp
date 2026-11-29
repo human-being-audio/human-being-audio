@@ -97,11 +97,9 @@ class ExprCurveView final : public visage::Frame {
         const auto shape = static_cast<LaneShape>(
             std::clamp(p.choice(laneParam(lane_, LaneField::shape)), 0, static_cast<int>(LaneShape::custom)));
         Curve c = shape == LaneShape::custom ? ctx_.model.laneCurve(lane_) : startingCurve(shape, lane_);
-        if (shape != LaneShape::custom) {
-            ctx_.model.begin(laneParam(lane_, LaneField::shape));
-            ctx_.model.set(laneParam(lane_, LaneField::shape), static_cast<float>(LaneShape::custom));
-            ctx_.model.end(laneParam(lane_, LaneField::shape));
-        }
+        // Clicking a stock shape turns it into a Custom curve; that and the click's edit are one undo step.
+        if (shape != LaneShape::custom)
+            ctx_.model.makeLaneCustom(lane_, c);
         if (gesture_.press(c, area, {e.position.x, e.position.y}, e.repeatClickCount(), e.isShiftDown(), reach))
             ctx_.model.setLaneCurve(lane_, c);
         redraw();

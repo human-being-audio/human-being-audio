@@ -99,10 +99,20 @@ float PluginModel::defaultNormalised(std::string_view id) const {
     return 0.0f;
 }
 
+// A drag, click or menu pick is one undo step; performance controls take none.
 void PluginModel::beginGesture(std::string_view id) {
     if (auto* p = findParam(id)) {
-        const std::uint64_t tag = std::hash<std::string_view>{}(id);
-        processor_.pushCoalescedUndo(tag);
+        if (!isPerformanceParameter(id))
+            processor_.pushUndoSnapshot();
+        p->beginChangeGesture();
+    }
+}
+
+// A burst of wheel notches or arrow keys on one control coalesces into one undo step.
+void PluginModel::beginNudge(std::string_view id) {
+    if (auto* p = findParam(id)) {
+        if (!isPerformanceParameter(id))
+            processor_.pushCoalescedUndo(id);
         p->beginChangeGesture();
     }
 }
@@ -147,6 +157,15 @@ bool PluginModel::isBool(std::string_view id) const {
     return false;
 }
 
+float PluginModel::normalisedStep(std::string_view id) const {
+    if (auto* p = findParam(id)) {
+        const auto& range = p->getNormalisableRange();
+        const float span = range.end - range.start;
+        return range.interval > 0.0f && span > 0.0f ? std::min(1.0f, range.interval / span) : 0.0f;
+    }
+    return 0.0f;
+}
+
 std::vector<lc::ui::PresetEntry> PluginModel::presets() const {
     const auto& entries = processor_.getPresets().all();
     std::vector<lc::ui::PresetEntry> out;
@@ -161,12 +180,14 @@ std::string PluginModel::presetName() const { return processor_.getPresets().cur
 void PluginModel::loadPreset(int index) {
     processor_.pushUndoSnapshot();
     processor_.getPresets().load(index);
+    processor_.clearMidiAxisOverride();
     processor_.applyRequestedMode();
 }
 
 void PluginModel::stepPreset(int delta) {
     processor_.pushUndoSnapshot();
     processor_.getPresets().step(delta);
+    processor_.clearMidiAxisOverride();
     processor_.applyRequestedMode();
 }
 
@@ -219,7 +240,7 @@ void PluginModel::saveCapture() {
 
 void PluginModel::beginDragCaptureWav() {
     juce::File file;
-    const auto dir = hba::host::studioUserDirectory("Livecut Redux", "Captures", false);
+    const auto dir = hba::host::studioUserDirectory("Livecut Redux", "Captures");
     const auto result = processor_.getCaptureService().prepareDragWav(juce::String(presetName()), dir, file);
     if (result.failed()) {
         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "WAV export failed",
@@ -239,11 +260,9 @@ void PluginModel::refreshVisuals() {
     const bool onPad = state.getRawParameterValue(ids::surface)->load() < 0.5f;
 
     const auto status = d.status.load(std::memory_order_relaxed);
-    visuals_.statusCode = static_cast<int>(status);
     visuals_.cutting = (status == DisplayState::Status::cutting);
-    visuals_.waitingHost = (status == DisplayState::Status::waitingForHost);
     visuals_.bpm = d.bpm.load(std::memory_order_relaxed);
-    visuals_.beatsPerBar = 4.0;
+    visuals_.beatsPerBar = d.beatsPerBar.load(std::memory_order_relaxed);
     visuals_.beat = d.beat.load(std::memory_order_relaxed);
     visuals_.unitsPerBar = std::max(1, d.unitsPerBar.load(std::memory_order_relaxed));
     visuals_.phraseBars = std::max(1, d.phraseBars.load(std::memory_order_relaxed));
@@ -332,7 +351,6 @@ void PluginModel::refreshVisuals() {
                             modeState != LivecutAudioProcessor::ModeState::pendingHostChange &&
                             (reqStudio != visuals_.activeStudio || reqSpectral != visuals_.activeSpectral ||
                              modeState != LivecutAudioProcessor::ModeState::active || fault);
-    visuals_.modePending = visuals_.canApplyMode;
 
     const auto modeLabel = [](bool studio) { return studio ? "Studio" : "Live"; };
     std::string spec = std::string("Active: ") + modeLabel(visuals_.activeStudio) +

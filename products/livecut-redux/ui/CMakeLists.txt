@@ -21,16 +21,8 @@ add_library(lc_ui STATIC
 
 target_include_directories(lc_ui PUBLIC include)
 target_compile_features(lc_ui PUBLIC cxx_std_20)
-target_link_libraries(lc_ui PUBLIC LivecutEngine hba_visage_ui PRIVATE visage)
-
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    target_compile_options(lc_ui PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
-elseif(MSVC)
-    target_compile_options(lc_ui PRIVATE /W4)
-else()
-    target_compile_options(lc_ui PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
-endif()
+target_link_libraries(lc_ui PUBLIC LivecutEngine hba_visage_ui PRIVATE visage lc_warnings)
 
 add_executable(lc-ui-snapshot tools/snapshot.cpp)
 hba_build_for_host_only(lc-ui-snapshot)
-target_link_libraries(lc-ui-snapshot PRIVATE lc_ui)
+target_link_libraries(lc-ui-snapshot PRIVATE lc_ui lc_warnings)

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Preset loading and saving as JSON, including custom movement curves and
 // optional Burg LPC imprinted corner data.
 #pragma once
@@ -22,9 +23,6 @@ struct Preset {
 
 std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);
 std::string serialisePreset(const Preset& preset);
-
-std::optional<Curve> parseCurve(std::string_view json);
-std::string serialiseCurve(const Curve& curve);
 
 std::optional<ImprintData> parseImprint(std::string_view json);
 std::string serialiseImprint(const ImprintData& imprint);

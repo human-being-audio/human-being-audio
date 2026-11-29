@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
+#include "spiral_math.h"
 #include "tg/engine.h"
 #include "tg/export.h"
+
+#include <hba/dsp/pitch.h>
 
 #include <algorithm>
 #include <array>
@@ -417,4 +421,186 @@ TEST_CASE("Manifold Space starts silent and renders a finite tail at high sample
         }
         REQUIRE(peak > 0.0f);
     }
+}
+
+TEST_CASE("Spiral MPE and telemetry pitches move the way the partial bank does", "[engine][mpe][spiral]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 256;
+    const auto direction = GENERATE(tg::SpiralDir::rise, tg::SpiralDir::fall);
+    CAPTURE(static_cast<int>(direction));
+    auto params = tg::Params::defaults();
+    params.set(tg::ParamId::mode, 0.0f);
+    params.set(tg::ParamId::spiralDir, static_cast<float>(direction));
+    params.set(tg::ParamId::phaseOffset, 25.0f);
+    params.set(tg::ParamId::loopBars, 3.0f); // 4 bars = 16 beats
+
+    tg::Engine engine;
+    engine.prepare(sr, block, 2);
+    engine.noteOn(41, 0.9f);
+    std::vector<float> L(block), R(block);
+    tg::OutMidiBuffer midi;
+    for (int b = 0; b < 40; ++b) // let the key glide settle
+        engine.process(params, {120.0, 0.0, true}, L.data(), R.data(), block, &midi);
+
+    for (double beat : {1.0, 2.0, 3.0}) {
+        CAPTURE(beat);
+        engine.process(params, {120.0, beat, true}, L.data(), R.data(), block, &midi);
+        // A Rise octave Shepard rises one octave per loop, a Fall one falls: the pitch class of
+        // the partials is frac(+-cycle) of an octave above the played note.
+        const double cycle = 0.25 + beat / 16.0;
+        const double step = direction == tg::SpiralDir::rise ? cycle : 1.0 - cycle;
+        CHECK(engine.telemetry().voicePitches[0] == Approx(41.0 + 12.0 * step).margin(0.05));
+    }
+}
+
+TEST_CASE("A frozen pad Spiral stays frozen at any host block size", "[engine][pad]") {
+    constexpr double sr = 48000.0;
+    const int block = GENERATE(16, 512);
+    CAPTURE(block);
+    auto p = tg::Params::defaults();
+    p.set(tg::ParamId::padProgram, 0.0f); // Spiral
+    p.set(tg::ParamId::padTouch, 1.0f);
+    p.set(tg::ParamId::padX, 25.0f); // 0x freeze detent
+
+    tg::Engine engine;
+    engine.prepare(sr, block, 2);
+    std::vector<float> L(static_cast<std::size_t>(block)), R(static_cast<std::size_t>(block));
+    const int blocks = static_cast<int>(sr) / block;
+    for (int b = 0; b < blocks; ++b)
+        engine.process(p, {172.0, static_cast<double>(b * block) / sr * (172.0 / 60.0), true}, L.data(), R.data(),
+                       block, nullptr);
+    CHECK(std::abs(engine.telemetry().spiralVel) < 0.005f);
+}
+
+TEST_CASE("Spiral closed forms equal the expressions they replaced", "[engine][spiral]") {
+    using hba::dsp::midiToHz;
+    for (const double ratioSemi : tg::kSpiralRatioSemitones) {
+        for (double rootMidi = 18.0; rootMidi < 96.0; rootMidi += 0.37) {
+            const double playedPc = std::fmod(rootMidi, 12.0);
+            const double baseOctaveMidi = 12.0 + playedPc;
+            const double octaveShift = std::clamp((rootMidi - (36.0 + playedPc)) / 12.0, -2.0, 2.5);
+            for (double bellHz = 80.0; bellHz <= 3200.0; bellHz *= 1.19) {
+                const double effBellHz = std::clamp(bellHz * std::pow(2.0, octaveShift * 0.75), 65.0, 4800.0);
+                const double original = std::clamp(
+                    (12.0 * std::log2(effBellHz / std::max(12.0, midiToHz(baseOctaveMidi)))) / ratioSemi, 0.75, 6.25);
+                const double effLog2 = tg::spiral::effectiveBellLog2(std::log2(bellHz), octaveShift);
+                CHECK(std::exp2(effLog2) == Approx(effBellHz).epsilon(1e-12));
+                CHECK(tg::spiral::bellCentreSteps(effLog2, baseOctaveMidi, ratioSemi) ==
+                      Approx(original).margin(1e-10));
+            }
+            for (double u = 0.0; u < 7.0; u += 0.23) {
+                for (const double chordSemi : {0.0, 3.0, 7.0, 13.0, 15.0}) {
+                    const double midi = baseOctaveMidi + u * ratioSemi + chordSemi;
+                    const double partialMidi = baseOctaveMidi + u * ratioSemi;
+                    const double hz = midiToHz(partialMidi) * std::exp2(chordSemi / 12.0);
+                    CHECK(hz == Approx(midiToHz(midi)).epsilon(1e-12));
+                    const double clamped = std::clamp(hz, 16.0, 0.44 * 48000.0);
+                    double originalSub = 0.0;
+                    if (clamped >= 18.0 && clamped <= 180.0) {
+                        const double logDist = std::log2(clamped / 52.0);
+                        originalSub = std::exp(-0.5 * (logDist / 0.44) * (logDist / 0.44));
+                    }
+                    CHECK(tg::spiral::subAnchorWeightAtMidi(partialMidi + chordSemi, clamped) ==
+                          Approx(originalSub).margin(1e-12));
+                }
+            }
+        }
+    }
+    for (double p = 0.0; p < 1.0; p += 1.0 / 4096.0) {
+        constexpr double kInvLn2 = 1.4426950408889634;
+        const double pulseA = 0.5 + 0.5 * std::cos(hba::dsp::kTwoPi * 4.0 * (std::pow(2.0, p) - 1.0) * kInvLn2);
+        const double pulseB = 0.5 + 0.5 * std::cos(hba::dsp::kTwoPi * 8.0 * (std::pow(2.0, p) - 1.0) * kInvLn2);
+        const double wA = std::sin(hba::dsp::kPi * (0.5 * p + 0.5));
+        const double wB = std::sin(hba::dsp::kPi * (0.5 * p));
+        const double original = (wA * wA * pulseA + wB * wB * pulseB) / std::max(1e-6, wA * wA + wB * wB);
+        CHECK(tg::spiral::rissetPulse(p) == Approx(original).margin(1e-12));
+    }
+}
+
+TEST_CASE("Releasing the sounding key returns to the key held before it", "[engine][notes]") {
+    tg::Engine engine;
+    engine.prepare(48000.0, 64, 2);
+
+    SECTION("note off") {
+        engine.noteOn(48, 0.9f);
+        engine.noteOn(41, 0.9f);
+        engine.noteOn(45, 0.9f);
+        CHECK(engine.activeNote() == 45);
+        engine.noteOff(45);
+        CHECK(engine.activeNote() == 41); // the previous key, not the highest one held (48)
+        engine.noteOff(41);
+        CHECK(engine.activeNote() == 48);
+    }
+    SECTION("a released key that is not sounding changes nothing") {
+        engine.noteOn(48, 0.9f);
+        engine.noteOn(41, 0.9f);
+        engine.noteOn(45, 0.9f);
+        engine.noteOff(41);
+        CHECK(engine.activeNote() == 45);
+        engine.noteOff(45);
+        CHECK(engine.activeNote() == 48);
+    }
+    SECTION("sustain pedal up") {
+        engine.noteOn(48, 0.9f);
+        engine.noteOn(41, 0.9f);
+        engine.sustain(true);
+        engine.noteOn(45, 0.9f);
+        engine.noteOff(45);
+        CHECK(engine.activeNote() == 45); // held by the pedal
+        engine.sustain(false);
+        CHECK(engine.activeNote() == 41);
+    }
+    SECTION("pressing a held key again makes it the latest") {
+        engine.noteOn(41, 0.9f);
+        engine.noteOn(48, 0.9f);
+        engine.noteOn(41, 0.9f);
+        engine.noteOn(45, 0.9f);
+        engine.noteOff(45);
+        CHECK(engine.activeNote() == 41);
+    }
+}
+
+TEST_CASE("Sub Warmth fades in from zero instead of switching in", "[engine][sub]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 256;
+    const auto render = [&](float warmthPercent) {
+        auto params = tg::Params::defaults();
+        params.set(tg::ParamId::mode, 0.0f);
+        params.set(tg::ParamId::subAnchor, 100.0f);
+        params.set(tg::ParamId::subWarmth, warmthPercent);
+        tg::Engine engine;
+        engine.prepare(sr, block, 2);
+        engine.noteOn(41, 0.9f);
+        std::vector<float> L(block), R(block), out;
+        for (int b = 0; b < 60; ++b) {
+            engine.process(params, {172.0, static_cast<double>(b * block) / sr * (172.0 / 60.0), true}, L.data(),
+                           R.data(), block, nullptr);
+            if (b >= 20)
+                out.insert(out.end(), L.begin(), L.end());
+        }
+        return out;
+    };
+    const auto maxDiff = [](const std::vector<float>& a, const std::vector<float>& b) {
+        float m = 0.0f;
+        for (std::size_t i = 0; i < a.size(); ++i)
+            m = std::max(m, std::abs(a[i] - b[i]));
+        return m;
+    };
+    const auto dry = render(0.0f);
+    const float atSmallWarmth = maxDiff(dry, render(0.6f));
+    const float atFivePercent = maxDiff(dry, render(5.0f));
+    REQUIRE(atFivePercent > 1.0e-3f);
+    // 0.6% moves the sub about an eighth of the way, not all the way at once.
+    CHECK(atSmallWarmth < 0.2f * atFivePercent);
+    CHECK(atSmallWarmth > 0.0f);
+}
+
+TEST_CASE("A cancelled offline bounce stops and returns nothing", "[engine][export]") {
+    tg::RenderRequest request;
+    request.oversampling = 2;
+    int polls = 0;
+    const auto audio = tg::renderOfflineLoop(request, [&polls] { return ++polls > 3; });
+    CHECK(audio.empty());
+    CHECK(polls == 4);
+    CHECK_FALSE(tg::renderOfflineLoop(request, [] { return false; }).empty());
 }

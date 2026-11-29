@@ -2,6 +2,8 @@
 // Shared MIDI note and frequency note-name formatting helpers.
 #pragma once
 
+#include <hba/dsp/pitch.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -22,7 +24,7 @@ inline std::string midiNoteName(int midiNote, bool useFlats = false) {
 
 inline std::string hzToNoteName(float hz, bool useFlats = false) {
     const double safeHz = std::max(16.0, std::isfinite(hz) ? static_cast<double>(hz) : 440.0);
-    const int midi = static_cast<int>(std::lround(69.0 + 12.0 * std::log2(safeHz / 440.0)));
+    const int midi = static_cast<int>(std::lround(hba::dsp::hzToMidi(safeHz)));
     return midiNoteName(midi, useFlats);
 }
 

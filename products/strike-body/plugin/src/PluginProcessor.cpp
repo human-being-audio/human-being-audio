@@ -157,6 +157,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         return;
     state.replaceState(juce::ValueTree::fromXml(*xml));
     presets.reloadFromState();
+    history = {};
     seedPreviewTelemetry();
 }
 

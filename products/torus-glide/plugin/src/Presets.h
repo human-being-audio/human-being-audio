@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "CurveStore.h"
 #include "MatrixStore.h"
 #include "tg/preset.h"
 #include "tg/ui/model.h"
 
+#include <hba/host/curve_store.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
@@ -13,6 +13,8 @@
 #include <vector>
 
 namespace tg {
+
+using CurveStore = hba::host::CurveStore<kLaneCount>;
 
 class Presets {
   public:
@@ -33,7 +35,7 @@ class Presets {
 
   private:
     void scanPresets();
-    void applyPreset(const PresetData& data, int index, bool notifyHost = true);
+    void applyPreset(const PresetData& data, int index);
     void syncIndexFromName();
 
     juce::AudioProcessorValueTreeState& state_;

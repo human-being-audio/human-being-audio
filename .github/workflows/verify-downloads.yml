@@ -21,6 +21,7 @@ permissions:
 jobs:
   downloads:
     runs-on: ubuntu-26.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: web

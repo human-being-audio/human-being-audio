@@ -43,9 +43,7 @@ class TopBar final : public visage::Frame, public Live {
     PillButton demoBtn_;
 
     std::string shownPreset_;
-    float peakDbL_ = -100.0f;
-    float peakDbR_ = -100.0f;
-    float grDb_ = 0.0f;
+    hba::ui::PeakHoldMeter meter_;
 };
 
 } // namespace pv::ui

@@ -7,6 +7,7 @@
 
 #include <hba/core/wav.h>
 
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -128,7 +129,7 @@ TEST_CASE("Datum session recalls the imported click after its source is removed"
     samples[42] = -0.7f;
     REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 1, 44100));
     REQUIRE(source.clickStore.loadAudioFile(wav.getFile(), source.currentParams(), source.stateStore.pitchCurve(),
-                                            source.stateStore.ampCurve()));
+                                            source.stateStore.ampCurve(), source.stateStore.pattern()));
     const auto expected = source.clickStore.copySample();
     juce::MemoryBlock saved;
     source.getStateInformation(saved);
@@ -182,6 +183,27 @@ TEST_CASE("Datum retains its aliased stereo sidechain throughout a large callbac
     CHECK(proc.telemetry.read().scRootHz == Approx(55.0f).margin(4.0f));
 }
 
+TEST_CASE("Datum Mutate is a single undo step", "[plugin][history]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor processor;
+    dt::PluginModel model(processor);
+    REQUIRE_FALSE(model.canUndo());
+
+    constexpr std::array kNudged{dt::ParamId::punchAmt,   dt::ParamId::clickAmt,   dt::ParamId::drive,
+                                 dt::ParamId::harm2,      dt::ParamId::harm3,      dt::ParamId::fmRatio,
+                                 dt::ParamId::beaterTone, dt::ParamId::disperseAmt};
+    std::array<float, kNudged.size()> before{};
+    for (std::size_t i = 0; i < kNudged.size(); ++i)
+        before[i] = model.get(kNudged[i]);
+
+    model.mutateKick();
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK_FALSE(model.canUndo());
+    for (std::size_t i = 0; i < kNudged.size(); ++i)
+        CHECK(model.get(kNudged[i]) == Approx(before[i]).epsilon(1.0e-4).margin(1.0e-4));
+}
+
 TEST_CASE("Datum redraws the preview at the new device rate after prepare", "[plugin][preview]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     dt::PluginProcessor processor;
@@ -201,4 +223,80 @@ TEST_CASE("Datum redraws the preview at the new device rate after prepare", "[pl
     const auto& actual = model.preview().sumWave;
     const auto mismatch = std::mismatch(actual.begin(), actual.end(), expected.sumWave.begin());
     CHECK(std::distance(actual.begin(), mismatch.first) == static_cast<std::ptrdiff_t>(actual.size()));
+}
+
+TEST_CASE("A fresh Datum instance's engine reads the factory preset the host and editor show", "[plugin][presets]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor proc;
+    REQUIRE(proc.presets.currentIndex() == 0);
+    const auto params = proc.currentParams();
+    int changedFromDefault = 0;
+    for (const auto& spec : dt::kParamSpecs) {
+        CAPTURE(spec.key);
+        auto* parameter = proc.state.getParameter(std::string(spec.key));
+        REQUIRE(parameter != nullptr);
+        const float shown = parameter->convertFrom0to1(parameter->getValue());
+        CHECK(params[spec.id] == Catch::Approx(shown).margin(1e-3f));
+        if (std::abs(shown - spec.def) > 1e-3f)
+            ++changedFromDefault;
+    }
+    CHECK(changedFromDefault > 0);
+}
+
+TEST_CASE("Datum restores a session whose click child is malformed, minus the click", "[plugin][recall]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor source;
+    auto* tune = source.state.getParameter("tuneHz");
+    REQUIRE(tune != nullptr);
+    tune->setValueNotifyingHost(tune->convertTo0to1(61.5f));
+    // An unknown version, and a well-formed click claiming a sample rate no file can have.
+    juce::MemoryBlock pcm;
+    juce::MemoryOutputStream(pcm, false).writeFloat(0.5f);
+    for (const double rate : {48000.0, 1.0e12}) {
+        CAPTURE(rate);
+        auto session = source.state.copyState();
+        juce::ValueTree click("ClickSample");
+        click.setProperty("version", rate == 48000.0 ? 99 : 1, nullptr);
+        click.setProperty("pcm", pcm, nullptr);
+        click.setProperty("rate", rate, nullptr);
+        click.setProperty("offset", 0, nullptr);
+        click.setProperty("polarity", 1.0f, nullptr);
+        session.appendChild(click, nullptr);
+        juce::MemoryBlock saved;
+        const auto xml = session.createXml();
+        REQUIRE(xml != nullptr);
+        juce::AudioProcessor::copyXmlToBinary(*xml, saved);
+
+        dt::PluginProcessor restored;
+        restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored.currentParams()[dt::ParamId::tuneHz] == Approx(61.5f).margin(0.05f));
+        CHECK_FALSE(restored.clickStore.hasSample());
+        CHECK_FALSE(restored.state.state.getChildWithName("ClickSample").isValid());
+    }
+}
+
+TEST_CASE("Datum wheel nudges coalesce into one undo step and a session load clears history", "[plugin][history]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor processor;
+    dt::PluginModel model(processor);
+    const float start = model.get(dt::ParamId::punchAmt);
+    for (int i = 0; i < 5; ++i) {
+        model.beginNudge(dt::ParamId::punchAmt);
+        model.set(dt::ParamId::punchAmt, model.get(dt::ParamId::punchAmt) + 0.01f);
+        model.end(dt::ParamId::punchAmt);
+    }
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(dt::ParamId::punchAmt) == Approx(start).margin(1.0e-4));
+    CHECK_FALSE(model.canUndo());
+
+    model.begin(dt::ParamId::drive);
+    model.set(dt::ParamId::drive, 0.9f);
+    model.end(dt::ParamId::drive);
+    REQUIRE(model.canUndo());
+    juce::MemoryBlock saved;
+    processor.getStateInformation(saved);
+    processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK_FALSE(model.canUndo());
+    CHECK(processor.resampler.cancellable());
 }

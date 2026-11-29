@@ -2,6 +2,8 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/render_midi_block.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -17,10 +19,8 @@ int noteForHz(float hz) {
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "TractForm", makeParameterLayout()),
-      curves(state),
-      presets(state, curves),
-      values_(state) {
+      state(*this, nullptr, "TractForm", makeParameterLayout()), curves(state, defaultLaneCurves()),
+      presets(state, curves), values_(state) {
     state.addParameterListener(kQualityId, this);
 }
 
@@ -127,8 +127,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         buffer.clear();
         return;
     }
-    float* left = buffer.getWritePointer(0);
-    float* right = buffer.getWritePointer(1);
 
     const Params params = values_.snapshot();
     const int bendChoice =
@@ -156,36 +154,24 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const double quartersPerSample = blockStart.bpm / 60.0 / safeSr;
     const int tapCap = static_cast<int>(masterTap_.size());
 
-    // Render up to each MIDI event, then apply it, so notes land on their sample.
-    // Chunk through the preallocated tap buffers so oversized host blocks never
-    // drop audio or MIDI events.
-    const auto render = [&](int from, int to) {
-        while (from < to) {
-            const int chunk = tapCap > 0 ? std::min(to - from, tapCap) : (to - from);
+    // Render up to each MIDI event, then apply it, so notes land on their sample. Spans are at most
+    // the preallocated taps long, so oversized host blocks never drop audio or MIDI; messages longer
+    // than three bytes (SysEx, which would allocate when copied) are skipped unread.
+    hba::host::renderMidiBlock(
+        buffer, midi, {}, tapCap > 0 ? tapCap : numSamples,
+        [&](int offset, int count, float* left, float* right) {
             Transport transport = blockStart;
-            transport.ppq += quartersPerSample * from;
+            transport.ppq += quartersPerSample * offset;
             Taps taps{};
             if (tapCap > 0) {
                 taps.master = masterTap_.data();
                 taps.growl = growlTap_.data();
             }
-            engine_.process(params, transport, left + from, right + from, chunk, taps);
+            engine_.process(params, transport, left, right, count, taps);
             if (tapCap > 0)
-                analysis.push(masterTap_.data(), growlTap_.data(), left + from, right + from, chunk);
-            from += chunk;
-        }
-    };
-    int cursor = 0;
-    for (const auto metadata : midi) {
-        // Everything this synth plays fits in three bytes. A longer message
-        // (SysEx) would allocate when copied, so it is skipped unread.
-        if (metadata.numBytes > 3) continue;
-        const int position = juce::jlimit(0, numSamples, metadata.samplePosition);
-        render(cursor, position);
-        cursor = std::max(cursor, position);
-        handleMidi(metadata.getMessage());
-    }
-    render(cursor, numSamples);
+                analysis.push(masterTap_.data(), growlTap_.data(), left, right, count);
+        },
+        [&](const juce::MidiMessage& message) { handleMidi(message); });
     midi.clear();
 
     Analysis::Status status;
@@ -228,6 +214,8 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
             }
             state.replaceState(juce::ValueTree::fromXml(*xml));
             curves.reloadFromState();
+            resampler.invalidate();
+            history = {}; // undo and A/B belong to the session that was replaced
         }
 }
 

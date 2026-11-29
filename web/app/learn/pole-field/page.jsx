@@ -1,5 +1,11 @@
+import { PRODUCTS_BY_SLUG } from "../../../lib/catalog.mjs";
 import "../learn.css";
 import PoleFieldGuide from "./PoleFieldGuide";
+
+const poleField = PRODUCTS_BY_SLUG["pole-field"];
+// tests/catalog.test.mjs checks these credits against products/pole-field/presets.
+const presetCount = Number(/(\d+) factory presets/.exec(poleField.credits)?.[1]);
+if (!Number.isInteger(presetCount)) throw new Error("Pole Field credits name no factory preset count");
 
 export const metadata = {
   title: "Painting With Poles: 14-Pole Z-Plane Morphing & Burg LPC · Human Being Audio",
@@ -9,5 +15,5 @@ export const metadata = {
 };
 
 export default function PoleFieldGuidePage() {
-  return <PoleFieldGuide />;
+  return <PoleFieldGuide hue={poleField.hue} presetCount={presetCount} />;
 }

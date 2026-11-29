@@ -14,6 +14,7 @@ class PluginModel final : public ui::Model {
 
     float get(ParamId id) const override;
     void begin(ParamId id) override;
+    void beginNudge(ParamId id) override;
     void set(ParamId id, float real) override;
     void end(ParamId id) override;
 
@@ -22,6 +23,7 @@ class PluginModel final : public ui::Model {
 
     hba::dsp::Curve laneCurve(int lane) const override { return processor_.stateStore.laneCurve(lane); }
     void setLaneCurve(int lane, const hba::dsp::Curve& curve) override;
+    void setCustomLaneCurve(int lane, const hba::dsp::Curve& curve) override;
 
     const TelemetrySnapshot& visuals() override { return visuals_; }
     void refreshVisuals() override { visuals_ = processor_.telemetry.read(); }

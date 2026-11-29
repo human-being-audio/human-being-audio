@@ -26,6 +26,9 @@ class Model : public hba::ui::PresetMenuHost {
     // Parameters
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
+    // A discrete step (mouse-wheel notch, arrow key) instead of begin(): a burst of them on one control
+    // is one undo step.
+    virtual void beginNudge(ParamId id) { begin(id); }
     virtual void set(ParamId id, float real) = 0;
     virtual void end(ParamId id) = 0;
 

@@ -645,3 +645,116 @@ TEST_CASE("Shared studio button supports keyboard activation and disabled histor
     CHECK_FALSE(button.acceptsKeystrokes());
     CHECK(clicks == 1);
 }
+
+TEST_CASE("Playing the pad records no undo step, and Undo or A/B never re-engage Hold", "[plugin]") {
+    ScopedJuceGui gui;
+    PluginProcessor proc;
+    PluginModel model(proc);
+
+    model.begin(ParamId::density);
+    model.set(ParamId::density, 0.8f);
+    model.end(ParamId::density);
+    REQUIRE(model.canUndo());
+
+    // Hold engaged, the pad dragged and Fill now pressed: performance, not edits.
+    for (const auto id : {ParamId::padHold, ParamId::padX, ParamId::padY, ParamId::padTouch, ParamId::fillNow}) {
+        model.begin(id);
+        model.set(id, 1.0f);
+        model.end(id);
+    }
+    model.undo(); // the density edit, not the pad
+    CHECK(model.get(ParamId::density) == Approx(spec(ParamId::density).def).margin(1e-3f));
+    CHECK_FALSE(model.canUndo());
+    CHECK(model.get(ParamId::padHold) == Approx(1.0f));
+    CHECK(model.get(ParamId::padX) == Approx(1.0f));
+
+    model.set(ParamId::padHold, 0.0f); // released
+    model.redo();
+    CHECK(model.get(ParamId::padHold) == Approx(0.0f));
+    model.toggleAB();
+    model.toggleAB();
+    CHECK(model.get(ParamId::padHold) == Approx(0.0f));
+}
+
+TEST_CASE("Turning a stock lane shape into a curve edit is one undo step", "[plugin]") {
+    ScopedJuceGui gui;
+    PluginProcessor proc;
+    PluginModel model(proc);
+    const ParamId shape = laneParam(0, LaneField::shape);
+    REQUIRE(model.get(shape) != Approx(static_cast<float>(LaneShape::custom)));
+    const float stock = model.get(shape);
+    const Curve before = model.laneCurve(0);
+
+    // What one click in the lane editor does: switch to Custom from the stock curve, then the click's edit.
+    model.makeLaneCustom(0, curves::sine());
+    model.setLaneCurve(0, curves::triangle());
+    CHECK(model.get(shape) == Approx(static_cast<float>(LaneShape::custom)));
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(shape) == Approx(stock));
+    CHECK(model.laneCurve(0) == before);
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("Wheel nudges coalesce into one undo step and a session load clears history", "[plugin]") {
+    ScopedJuceGui gui;
+    PluginProcessor proc;
+    PluginModel model(proc);
+    const float start = model.get(ParamId::swing);
+    for (int i = 0; i < 4; ++i) {
+        model.beginNudge(ParamId::swing);
+        model.set(ParamId::swing, model.get(ParamId::swing) + 0.05f);
+        model.end(ParamId::swing);
+    }
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(ParamId::swing) == Approx(start).margin(1e-3f));
+    CHECK_FALSE(model.canUndo());
+
+    model.begin(ParamId::density);
+    model.set(ParamId::density, 0.3f);
+    model.end(ParamId::density);
+    REQUIRE(model.canUndo());
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+    proc.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("Telemetry copies the slicer plan only when the engine recompiles it", "[plugin]") {
+    Engine engine;
+    engine.prepare(48000.0, 256);
+    Params params;
+    params[ParamId::engineMode] = static_cast<float>(EngineMode::slicer);
+    params[ParamId::slicerLatch] = 1.0f;
+    engine.inputNoteOn(48, 100);
+    engine.inputNoteOn(55, 100);
+    MidiEventBuffer midi;
+    engine.process(params, {172.0, 0.0, true}, midi, nullptr, nullptr, 256);
+    const std::uint32_t first = engine.slicerPlanRevision();
+    REQUIRE(engine.slicerPlan().noteCount > 0);
+
+    Telemetry telemetry;
+    telemetry.publish(engine, 172.0, true);
+    ui::Visuals out;
+    telemetry.read(out);
+    CHECK(out.slicerPlanRevision == first);
+    CHECK(out.slicerPlan.noteCount == engine.slicerPlan().noteCount);
+
+    // Same inputs: no recompile, and a read leaves the reader's plan alone.
+    engine.process(params, {172.0, 256.0 * 172.0 / 60.0 / 48000.0, true}, midi, nullptr, nullptr, 256);
+    CHECK(engine.slicerPlanRevision() == first);
+    out.slicerPlan.noteCount = -1; // a marker a copy would overwrite
+    telemetry.publish(engine, 172.0, true);
+    telemetry.read(out);
+    CHECK(out.slicerPlan.noteCount == -1);
+
+    // A new chord recompiles: the next read copies it.
+    engine.inputNoteOn(62, 100);
+    engine.process(params, {172.0, 512.0 * 172.0 / 60.0 / 48000.0, true}, midi, nullptr, nullptr, 256);
+    REQUIRE(engine.slicerPlanRevision() != first);
+    telemetry.publish(engine, 172.0, true);
+    telemetry.read(out);
+    CHECK(out.slicerPlanRevision == engine.slicerPlanRevision());
+    CHECK(out.slicerPlan.noteCount == engine.slicerPlan().noteCount);
+}

@@ -4,6 +4,8 @@
 
 #include "theme.h"
 
+#include <hba/ui/controls.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -11,8 +13,8 @@
 namespace ln::ui {
 
 namespace {
-constexpr float kPi = 3.14159265358979323846f;
-constexpr float kTwoPi = 2.0f * kPi;
+using hba::ui::kUiPi;
+constexpr float kTwoPi = 2.0f * kUiPi;
 
 inline unsigned tintWhite(unsigned base, float mixW, float alpha) {
     return colour::withAlpha(colour::lerpArgb(base, 0xffffffffu, std::clamp(mixW, 0.0f, 1.0f)),
@@ -90,7 +92,7 @@ void drawSculptWorld(visage::Canvas& canvas, float x, float y, float w, float h,
             const float scopeIdx = u * static_cast<float>(TelemetrySnapshot::kScopePoints - 1);
             const float sc = m.scope[static_cast<std::size_t>(
                 std::clamp(static_cast<int>(scopeIdx), 0, TelemetrySnapshot::kScopePoints - 1))];
-            const float elev = (peak1 - 0.58f * notch2 + wave + 0.22f * sc * depth) * std::sin(kPi * u);
+            const float elev = (peak1 - 0.58f * notch2 + wave + 0.22f * sc * depth) * std::sin(kUiPi * u);
             const float sx = xOff + u * xSpan;
             const float sy = std::clamp(baseY - elev * amp, 14.0f * scale, h - 10.0f * scale);
             if (i == 0)
@@ -162,7 +164,7 @@ void drawReeseWorld(visage::Canvas& canvas, float x, float y, float w, float h, 
         visage::Path strand;
         for (int i = 0; i <= kSteps; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kSteps);
-            const float env = std::sin(kPi * u);
+            const float env = std::sin(kUiPi * u);
             const float pull = std::exp(-0.5f * std::pow((u - m.x) / 0.22f, 2.0f));
             const float beat = std::sin(u * kTwoPi * freqMult + vPhase);
             const float syncHarm = 0.28f * m.tone * std::sin(u * kTwoPi * (freqMult * 2.5f) - vPhase * 1.3f);
@@ -315,7 +317,7 @@ void drawDisperseWorld(visage::Canvas& canvas, float x, float y, float w, float 
     for (int r = 0; r < kRings; ++r) {
         const float u = std::fmod(static_cast<float>(r) / static_cast<float>(kRings) + flow, 1.0f);
         const float rad = (22.0f + u * maxR);
-        const float fade = std::sin(kPi * u);
+        const float fade = std::sin(kUiPi * u);
         // Chromatic dispersion shift: emerald -> cyan -> amber as group delay stretches!
         const unsigned rCol = u < 0.5f ? colour::lerpArgb(col, colour::reese, u * 2.0f)
                                        : colour::lerpArgb(colour::reese, colour::sculpt, (u - 0.5f) * 2.0f);

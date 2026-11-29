@@ -9,7 +9,9 @@ namespace tg {
 juce::File Resampler::directory() { return hba::host::studioUserDirectory("Torus Glide", "Resamples"); }
 
 Resampler::Resampler()
-    : worker_("Torus Glide resample", [](const RenderRequest& req) { return renderOfflineLoop(req); }) {}
+    : worker_("Torus Glide resample", [](const RenderRequest& req, const hba::host::RenderCancel& cancel) {
+          return renderOfflineLoop(req, [&cancel] { return cancel.requested(); });
+      }) {}
 
 void Resampler::start(const RenderRequest& request, const juce::String& presetName) {
     const auto safe = juce::File::createLegalFileName(presetName.isEmpty() ? juce::String("Torus Glide") : presetName);

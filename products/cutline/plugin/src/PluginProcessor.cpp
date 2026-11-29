@@ -10,7 +10,7 @@ namespace cl {
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Cutline", makeParameterLayout()), curves(state), patterns(state),
+      state(*this, nullptr, "Cutline", makeParameterLayout()), curves(state, defaultLaneCurves()), patterns(state),
       presets(state, curves, patterns), values_(state) {}
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -112,8 +112,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
         engine_.setLaneCurves(audioCurves_);
-    if (patterns.pull(audioGroove_))
-        engine_.setGroove(audioGroove_);
+    engine_.pullGroove([this](GrooveState& destination) noexcept { return patterns.pull(destination); });
 
     const int numChannels = buffer.getNumChannels();
     const bool pureMidiHost = (numChannels < 1) || (wrapperType == wrapperType_AudioUnit);
@@ -199,6 +198,8 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
 // Cutline 3 state carries format="3". Anything else (a Cutline 2 session, or bytes that do not parse)
 // loads the default state, as the spec says.
 void PluginProcessor::setStateInformation(const void* data, int size) {
+    // A loaded session starts a fresh Undo/Redo and A/B history: neither the old steps nor the old B slot apply to it.
+    history = {};
     const auto xml = getXmlFromBinary(data, size);
     const bool current = xml != nullptr && xml->hasTagName(state.state.getType()) &&
                          xml->getIntAttribute(kFormatProp.toString(), 0) >= kGrooveFormat;

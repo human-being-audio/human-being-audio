@@ -3,9 +3,11 @@
 // Ported from Livecut, Copyright 2003-2004 Remy Muller.
 
 #include "engine/Cutter.h"
+#include "engine/RealtimeAssert.h"
 #include "engine/PhraseSeed.h"
 #include "engine/SwingGrid.h"
 #include "engine/Accent.h"
+#include "engine/Primitives.h"
 #include "engine/TransformSpan.h"
 #include <bit>
 #include <algorithm>
@@ -41,8 +43,9 @@ Cutter::Cutter() = default;
 void Cutter::prepare (double newSampleRate, std::int64_t latencyFrames)
 {
     sampleRate = newSampleRate;
-    // 24s retained source covers 8-bar phrases and odd-meter Loops (e.g. 13/8 @ 80 BPM)
-    // while cutting total per-instance RAM ~3.7x vs the legacy 64s buffers.
+    // Retains 24 s of source plus the stream delay and the 20 ms fade / 2 ms
+    // interpolation guards, not LivePlayer's default eight 8 s extents (64 s):
+    // an 8-bar 4/4 phrase down to 80 BPM, in under 40% of the history memory.
     const auto retained = static_cast<std::size_t>(std::ceil(24.0 * sampleRate)) +
                           static_cast<std::size_t>(latencyFrames) +
                           static_cast<std::size_t>(std::ceil(.020 * sampleRate)) +
@@ -270,7 +273,7 @@ void Cutter::startLoopsBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
         }
         return;
     }
-    assert (loop.captureFrame >= 0);
+    LC_ASSERT(loop.captureFrame >= 0);
     if (! hold.done)
     {
         // Finish the level hold at the lengths the repeats play at, this block's
@@ -290,7 +293,7 @@ void Cutter::startLoopsBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
             const auto part = lengths[level] <= recorded ? loopHoldSumTo (lengths[level], frame) / static_cast<double> (lengths[level]) : 0.0;
             loop.gains[level] = part > whole && part > 0.0 ? static_cast<float> (std::sqrt (whole / part)) : 1.0f;
             // The loop holds at least its first part's energy, so no gain falls under 2^(-level/2).
-            assert (loop.gains[level] >= std::exp2 (-.5 * static_cast<double> (level)) - 1.0e-3);
+            LC_ASSERT(loop.gains[level] >= std::exp2(-.5 * static_cast<double>(level)) - 1.0e-3);
         }
         hold.done = true;
     }
@@ -872,7 +875,7 @@ CutProcedure& Cutter::procedureFor(Procedure p) noexcept HBA_NONBLOCKING {
         case Procedure::loops:     return loops;
     }
 
-    assert (false);
+    LC_ASSERT(false);
     return cutProc11;
 }
 
@@ -906,7 +909,7 @@ void Cutter::startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timin
     cutOrdinal = 0;
     loop = {}; // a new phrase captures a new loop
     hold = {};
-    assert (phraseBars >= 1);
+    LC_ASSERT(phraseBars >= 1);
 
     cutting = true;
     phraseCompletionNotified = false;
@@ -1418,14 +1421,10 @@ void Cutter::selectTransform(std::int64_t frame) noexcept HBA_NONBLOCKING {
 
     // Independent, stateless decision. Neither planning nor activation consumes
     // a draw from the legacy musical/effect RNG, including ineligible cuts.
-    auto hash = static_cast<std::uint64_t> (activePlan.phraseBar)
-              ^ (static_cast<std::uint64_t> (activePlan.transformSeed) << 32)
-              ^ std::bit_cast<std::uint64_t> (activePlan.start)
-              ^ (std::bit_cast<std::uint64_t> (cut.logicalStart) * 0x9e3779b97f4a7c15ULL)
-              ^ 0xd6e8feb86659fd93ULL;
-    hash = (hash ^ (hash >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    hash = (hash ^ (hash >> 27)) * 0x94d049bb133111ebULL;
-    hash ^= hash >> 31;
+    const auto hash = mix64(
+        static_cast<std::uint64_t>(activePlan.phraseBar) ^
+        (static_cast<std::uint64_t>(activePlan.transformSeed) << 32) ^ std::bit_cast<std::uint64_t>(activePlan.start) ^
+        (std::bit_cast<std::uint64_t>(cut.logicalStart) * 0x9e3779b97f4a7c15ULL) ^ 0xd6e8feb86659fd93ULL);
     const auto reverse = parameters.reverseChance >= 1.0
                       || static_cast<double> (hash >> 11) * 0x1p-53 < parameters.reverseChance;
     if ((parameters.attackAlign || reverse)

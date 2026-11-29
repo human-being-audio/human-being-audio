@@ -21,6 +21,7 @@ class PluginModel final : public ui::Model {
 
     float get(ParamId id) const override;
     void begin(ParamId id) override;
+    void beginNudge(ParamId id) override;
     void set(ParamId id, float real) override;
     void end(ParamId id) override;
 
@@ -29,6 +30,7 @@ class PluginModel final : public ui::Model {
 
     Curve laneCurve(int lane) const override;
     void setLaneCurve(int lane, const Curve& curve) override;
+    void makeLaneCustom(int lane, const Curve& curve) override;
 
     const GrooveState& groove() const override;
     void setGrooveBank(const GrooveBank& bank) override;
@@ -76,6 +78,7 @@ class PluginModel final : public ui::Model {
     mutable std::uint32_t grooveRevision_ = 0xffffffffu; // never equal to the store's first revision
     SlicerPlan previewPlan_{};                           // the slicer phrase shown while the transport is stopped
     SlicerInputs previewInputs_{};                       // what previewPlan_ was compiled from
+    std::uint32_t previewSerial_ = 0;                    // bumps on every preview compile (tags visuals_.slicerPlan)
     std::unique_ptr<juce::AlertWindow> saveDialog_;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
     juce::Component* dragSource_ = nullptr;

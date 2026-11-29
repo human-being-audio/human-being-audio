@@ -19,7 +19,7 @@ The workflow configures, builds and tests the selected product. The first config
 | Native environment | One-time setup |
 | --- | --- |
 | macOS | Install Xcode with its command-line tools, CMake 3.25+ and Ninja. Use Apple Clang. The development preset builds for the current CPU and the release preset builds arm64 and x86_64. |
-| Windows x64 | Open the x64 Visual Studio developer shell with the Desktop development with C++ workload, Windows SDK, CMake and Ninja on PATH. Put upstream LLVM on PATH and set PowerShell variables `$env:CC = 'clang'` and `$env:CXX = 'clang++'` before the first configure (see `cmake/windows-release.ps1`). [LLVM 23.1.6](https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.6) was tested with VS 2022. Use a fresh build directory when changing compiler. |
+| Windows x64 | Open the x64 Visual Studio developer shell with the Desktop development with C++ workload, Windows SDK, CMake and Ninja on PATH. Put upstream LLVM on PATH and set PowerShell variables `$env:CC = 'clang'` and `$env:CXX = 'clang++'` before the first configure (see `cmake/windows-release.ps1`). CI uses [LLVM 23.1.6](https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.6) with Visual Studio 2026 on GitHub's `windows-2025-vs2026` image. Use a fresh build directory when changing compiler. |
 | Ubuntu 26.04 x86_64 | At the repo root run `sudo apt-get update` and `xargs -a cmake/ubuntu-26.04-packages.txt sudo apt-get install --no-install-recommends`. Set `export CC=clang-22 CXX=clang++-22`. On a headless machine prefix the workflow or CTest command with `xvfb-run -a ../../cmake/with-window-manager.sh` from the product directory. Livecut’s editor tests exercise real window and focus behavior. |
 
 Studio engines check at configure time that the compiler both accepts an annotated audio function and rejects an allocation inside it. See [Clang function effect analysis](https://clang.llvm.org/docs/FunctionEffectAnalysis.html).
@@ -42,7 +42,7 @@ Release targets produce a VST3 bundle and standalone application on all three pl
 
 When switching JUCE versions, start the affected product preset in a fresh build directory. For example, move an existing `build/dev` to an unused sibling name before running `cmake --preset dev`. JUCE’s juceaide and VST3 manifest helper each keep a nested CMake cache tied to the SDK source path. The shared CPM source cache can be reused.
 
-CTest covers the product engines and host integrations. Tract Form also runs its Apple libmalloc instrumentation on macOS. Its [fixed-lane audio fixtures](products/tract-form/tests/engine/fixtures) preserve the pre-migration samples and original hashes. See each product's tests for host state, presets and DSP behavior.
+CTest covers the product engines and host integrations. Tract Form also runs its Apple libmalloc instrumentation on macOS. See each product's tests for host state, presets and DSP behavior.
 
 ## C++ editor and quality checks
 
@@ -87,7 +87,9 @@ For the next product, reserve its slug and stable identifiers in the catalogue, 
 
 The protected `main` branch requires an up-to-date pull request and the GitHub Actions check
 `Studio PR checks`. That check waits for every job selected for the change. A documentation-only
-PR runs the workflow planner and the required check. See the [measured PR timings](docs/native-pr-timing.md).
+PR runs the workflow planner and the required check. Pull requests and the merge queue restore compiler caches from
+`main` without saving their own. A push to `main` reruns only the jobs whose caches it made stale (dependencies,
+toolchains, compiler flags, the website lockfile or a workflow's cache keys) and saves fresh ones. See the [measured PR timings](docs/native-pr-timing.md).
 
 ## Website development
 

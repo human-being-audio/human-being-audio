@@ -166,7 +166,6 @@ public:
     std::size_t maximumQueuedPlans() const { return maximumQueued; }
     enum class Error { none, planOverflow, sourceUnavailable, renderDiscontinuity };
     Error error() const { return processingError; }
-    double swingPercent() const { return swing; }
     const LivePlayer& player() const { return livePlayer; }
     const BitCrusher& crusher() const { return bitCrusher; }
     const Comb& comb() const { return combFilter; }

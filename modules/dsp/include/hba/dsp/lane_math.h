@@ -3,6 +3,7 @@
 // Free Retrig), and deterministic waveforms shared across studio engines.
 #pragma once
 
+#include <hba/dsp/control.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/nonblocking.h>
 
@@ -112,7 +113,7 @@ inline double laneWaveform(LaneWaveform shape, double phase, int lane) noexcept 
     const double p = phase - std::floor(phase);
     switch (shape) {
     case LaneWaveform::sine:
-        return std::sin(6.283185307179586 * p);
+        return std::sin(kTwoPi * p);
     case LaneWaveform::triangle:
         if (p < 0.25)
             return 4.0 * p;
@@ -156,9 +157,28 @@ inline int resolveLaneSource(const std::array<LaneConfig, N>& lanes, int lane) n
     return lane;
 }
 
-// Effective timing mode for `lane`: followers automatically inherit their leader's clock domain
-// (Free / Free R Hz vs tempo-synced PPQ) so linked lanes stay phase-locked and ratio-accurate
-// across BPMs instead of reading a tempo-synced leader's hidden Hz rate.
+// True for modes whose phase restarts on each note (Retrig, 1-Shot, Free R).
+constexpr bool laneModeRetriggers(LaneMode mode) noexcept HBA_NONBLOCKING {
+    return mode == LaneMode::retrig || mode == LaneMode::oneShot || mode == LaneMode::freeRetrig;
+}
+
+// `mode` carried into the free-running (Hz) or tempo-synced (PPQ) clock domain, keeping whether it
+// restarts on notes. 1-Shot has no free-running form and becomes Free R.
+constexpr LaneMode laneModeInDomain(LaneMode mode, bool free) noexcept HBA_NONBLOCKING {
+    if (free)
+        return laneModeRetriggers(mode) ? LaneMode::freeRetrig : LaneMode::freeRun;
+    if (mode == LaneMode::freeRun)
+        return LaneMode::sync;
+    if (mode == LaneMode::freeRetrig)
+        return LaneMode::retrig;
+    return mode;
+}
+
+// Effective timing mode for `lane`. A follower always runs in its leader's clock domain (Free / Free R
+// Hz vs tempo-synced PPQ), so linked lanes stay ratio-accurate across BPMs instead of reading a
+// tempo-synced leader's hidden Hz rate. Within that domain the rule is the same either way: if the
+// leader restarts on notes (Retrig, 1-Shot, Free R) the follower takes the leader's mode so the pair
+// stays phase-locked; otherwise the follower keeps its own mode, carried into the leader's domain.
 template <std::size_t N>
 inline LaneMode resolveLaneMode(const std::array<LaneConfig, N>& lanes, int lane) noexcept HBA_NONBLOCKING {
     if constexpr (N == 0)
@@ -170,11 +190,9 @@ inline LaneMode resolveLaneMode(const std::array<LaneConfig, N>& lanes, int lane
     if (source == lane)
         return own;
     const LaneMode leader = lanes[static_cast<std::size_t>(source)].mode;
-    if (laneModeIsFree(leader))
-        return (own == LaneMode::freeRetrig || own == LaneMode::retrig) ? LaneMode::freeRetrig : leader;
-    if (laneModeIsFree(own))
-        return (own == LaneMode::freeRetrig) ? LaneMode::retrig : leader;
-    return own;
+    if (laneModeRetriggers(leader))
+        return leader;
+    return laneModeInDomain(own, laneModeIsFree(leader));
 }
 
 template <std::size_t N>

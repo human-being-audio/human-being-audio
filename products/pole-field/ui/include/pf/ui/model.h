@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <hba/ui/accessible_controls.h>
@@ -65,12 +66,26 @@ class Model : public hba::ui::PresetMenuHost {
     virtual void begin(ParamId id) = 0;
     virtual void set(ParamId id, float real) = 0;
     virtual void end(ParamId id) = 0;
+    // A discrete step (mouse-wheel notch, arrow key). Models with undo history coalesce a burst on one
+    // control into a single step; by default it is a plain begin().
+    virtual void beginNudge(ParamId id) { begin(id); }
 
     virtual void refreshVisuals() {}
     virtual const Visuals& visuals() = 0;
 
     virtual Curve laneCurve(int lane) const = 0;
     virtual void setLaneCurve(int lane, const Curve& curve) = 0;
+    // A drawn edit of `lane`'s curve: writes it and switches the lane's shape to Custom. Models with undo
+    // history record both as one step; by default they are two separate writes.
+    virtual void setCustomLaneCurve(int lane, const Curve& curve) {
+        setLaneCurve(lane, curve);
+        const ParamId shape = laneParam(lane, LaneField::shape);
+        if (static_cast<LaneShape>(static_cast<int>(get(shape) + 0.5f)) != LaneShape::custom) {
+            begin(shape);
+            set(shape, static_cast<float>(LaneShape::custom));
+            end(shape);
+        }
+    }
 
     virtual ImprintData imprint() const = 0;
     virtual std::string imprintLabel() const = 0;

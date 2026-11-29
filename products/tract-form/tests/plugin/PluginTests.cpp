@@ -12,11 +12,20 @@
 #include <vector>
 
 #if JUCE_MAC
+#include <CoreFoundation/CoreFoundation.h>
 #include <atomic>
 #include <pthread.h>
 // libmalloc calls this hook, when set, for every allocation and free. It is how
 // Apple's own memory tools watch a process, and it sees malloc as well as new.
 extern "C" void (*malloc_logger)(uint32_t type, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uint32_t);
+#endif
+
+#if !JUCE_MAC
+// JUCE's own dispatch step (juce_Messaging_linux.cpp / juce_Messaging_windows.cpp), which its modal
+// runDispatchLoopUntil wraps.
+namespace juce::detail {
+bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
+}
 #endif
 
 using Catch::Approx;
@@ -83,8 +92,19 @@ std::atomic<pthread_t> AllocationCount::owner_{};
 std::atomic<int> AllocationCount::count_{0};
 #endif
 
-// Lets the message thread's queued callbacks run.
-void runMessageLoop() { juce::MessageManager::getInstance()->runDispatchLoopUntil(50); }
+// Runs every callback already queued for the message thread, without a modal loop (the plugin is
+// built with JUCE_MODAL_LOOPS_PERMITTED=0): a marker queued behind them ends the run when its turn comes.
+void runMessageLoop() {
+#if JUCE_MAC
+    REQUIRE(juce::MessageManager::callAsync([] { CFRunLoopStop(CFRunLoopGetCurrent()); }));
+    CFRunLoopRun();
+#else
+    bool reached = false;
+    REQUIRE(juce::MessageManager::callAsync([&reached] { reached = true; }));
+    while (!reached)
+        juce::detail::dispatchNextMessageOnSystemQueue(false);
+#endif
+}
 
 float bandHz(int band) {
     return 20.0f * std::pow(1000.0f, (static_cast<float>(band) + 0.5f) / ui::Visuals::kSpectrumBands);
@@ -157,6 +177,35 @@ TEST_CASE("state survives a save and restore") {
     CHECK(restoredModel.get(ParamId::vowelB) == Approx(3.0f));
     CHECK(restoredModel.get(ParamId::lane2Depth) == Approx(-0.5f));
     CHECK(restoredModel.presetName() == model.presetName());
+}
+
+TEST_CASE("a session without a parameter restores that parameter's default") {
+    // A session saved before aModel and stack existed, loaded into an edited instance.
+    // APVTS gives each parameter missing from the restored tree an empty PARAM
+    // child, and adding it applies the parameter's default.
+    Host saved;
+    juce::MemoryBlock block;
+    saved.processor.getStateInformation(block);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), static_cast<int>(block.getSize()));
+    REQUIRE(xml != nullptr);
+    for (const char* id : {"aModel", "stack"}) {
+        auto* param = xml->getChildByAttribute("id", id);
+        REQUIRE(param != nullptr);
+        xml->removeChildElement(param, true);
+    }
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*xml, old);
+
+    Host host;
+    PluginModel model(host.processor);
+    model.set(ParamId::aModel, 3.0f);
+    model.set(ParamId::stack, 4.0f);
+    model.set(ParamId::coupling, 0.25f);
+    host.processor.setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    CHECK(model.get(ParamId::aModel) == Approx(spec(ParamId::aModel).def));
+    CHECK(model.get(ParamId::stack) == Approx(spec(ParamId::stack).def));
+    CHECK(host.processor.currentParams()[ParamId::stack] == Approx(spec(ParamId::stack).def));
+    CHECK(model.get(ParamId::coupling) == Approx(spec(ParamId::coupling).def));
 }
 
 TEST_CASE("every factory preset loads") {
@@ -432,10 +481,10 @@ TEST_CASE("PluginProcessor chunks oversized host blocks cleanly and filters Poly
     CHECK(model.visuals().effCoupling == Approx(host.processor.currentParams()[ParamId::coupling]).margin(0.05f));
 }
 
-TEST_CASE("PluginModel audition pill triggers lock-free F1 note and bank exposes all 42 factory presets") {
+TEST_CASE("PluginModel audition pill triggers lock-free F1 note and bank exposes all 54 factory presets") {
     Host host;
     PluginModel model(host.processor);
-    CHECK(model.presets().size() >= 42);
+    CHECK(model.presets().size() >= 54);
 
     model.setAudition(true);
     juce::MidiBuffer midi;
@@ -486,4 +535,66 @@ TEST_CASE("tract-form renders its longest release inside the reported host tail"
     }
     REQUIRE(peakBefore > 0.01f);
     CHECK(peakAfter < 1.0e-6f);
+}
+
+TEST_CASE("the first movement-panel edit of a preset-shape lane is one undo step") {
+    Host host;
+    PluginModel model(host.processor);
+    const ParamId shape = laneParam(0, LaneField::shape);
+    const float shapeBefore = model.get(shape);
+    const Curve curveBefore = model.laneCurve(0);
+    REQUIRE(static_cast<int>(shapeBefore + 0.5f) != static_cast<int>(LaneShape::custom));
+
+    model.setCustomLaneCurve(0, curves::rampUp());
+    model.setCustomLaneCurve(0, curves::rampDown()); // the same drag, inside the coalescing window
+    CHECK(static_cast<int>(model.get(shape) + 0.5f) == static_cast<int>(LaneShape::custom));
+    CHECK(model.laneCurve(0) == curves::rampDown());
+
+    model.undo();
+    CHECK(model.get(shape) == Approx(shapeBefore));
+    CHECK(model.laneCurve(0) == curveBefore);
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("a burst of nudges on one control is one undo step") {
+    Host host;
+    PluginModel model(host.processor);
+    const float before = model.get(ParamId::coupling);
+    for (int i = 1; i <= 4; ++i) {
+        model.beginNudge(ParamId::coupling);
+        model.set(ParamId::coupling, before - 0.05f * static_cast<float>(i));
+        model.end(ParamId::coupling);
+    }
+    model.undo();
+    CHECK(model.get(ParamId::coupling) == Approx(before).margin(1e-3f));
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("restoring a session clears undo and A/B") {
+    Host host;
+    PluginModel model(host.processor);
+    model.begin(ParamId::coupling);
+    model.set(ParamId::coupling, 0.2f);
+    model.end(ParamId::coupling);
+    model.toggleAB();
+    REQUIRE(model.isSlotB());
+    juce::MemoryBlock saved;
+    host.processor.getStateInformation(saved);
+    host.processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK_FALSE(model.canUndo());
+    CHECK_FALSE(model.isSlotB());
+}
+
+TEST_CASE("a note lands on its sample inside the host block") {
+    Host host;
+    const int latency = host.processor.getLatencySamples();
+    constexpr int kAt = 300;
+    REQUIRE(kAt + latency < kBlock);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 29, 1.0f), kAt);
+    host.buffer.clear();
+    host.processor.processBlock(host.buffer, midi);
+    CHECK(host.buffer.getMagnitude(0, 0, kAt + latency) == 0.0f);
+    host.run(4);
+    CHECK(host.buffer.getMagnitude(0, 0, kBlock) > 0.05f);
 }

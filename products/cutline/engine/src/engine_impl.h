@@ -42,6 +42,7 @@ struct Engine::Impl {
         std::uint8_t vel = 100;
         std::int64_t barIndex = -1;
         bool active = false;
+        bool open = false; // held: its note-off has not arrived yet
     };
 
     // A note this block will start, in host beats.
@@ -137,6 +138,10 @@ struct Engine::Impl {
     // MIDI Slicer: the compiled phrase, and what it was last compiled from
     SlicerPlan slicerPlanData{};
     SlicerInputs slicerKey{};
+    std::uint32_t slicerPlanRevision = 1; // 1..2^31-1, bumped whenever slicerPlanData changes
+    void bumpSlicerPlanRevision() noexcept CL_NONBLOCKING {
+        slicerPlanRevision = slicerPlanRevision % 0x7fffffffu + 1u;
+    }
 
     // Transport tracking
     bool wasPlaying = false;

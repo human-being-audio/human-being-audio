@@ -2,6 +2,7 @@
 #include "dt/params.h"
 
 #include <hba/core/note_name.h>
+#include <hba/dsp/pitch.h>
 
 #include <algorithm>
 #include <cmath>
@@ -12,8 +13,7 @@ namespace dt {
 std::string noteNameForHz(float hz) {
     if (!(hz > 10.0f) || !std::isfinite(hz))
         return "--";
-    const int midi =
-        std::clamp(static_cast<int>(std::lround(69.0 + 12.0 * std::log2(static_cast<double>(hz) / 440.0))), 0, 127);
+    const int midi = std::clamp(static_cast<int>(std::lround(hba::dsp::hzToMidi(static_cast<double>(hz)))), 0, 127);
     return hba::core::midiNoteName(midi, false);
 }
 

@@ -14,8 +14,7 @@ add_executable(tf_engine_tests
 hba_build_for_host_only(tf_engine_tests)
 target_link_libraries(tf_engine_tests PRIVATE tf_engine_internal tf_engine tf_core tf_analysis Catch2::Catch2WithMain
                       tf_warnings)
-target_compile_definitions(tf_engine_tests PRIVATE TF_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets"
-    TF_LANE_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+target_compile_definitions(tf_engine_tests PRIVATE TF_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets")
 if(HBA_RTSAN)
     hba_realtime_suite(tf_engine_tests "[engine]~[benchmark]")
 else()

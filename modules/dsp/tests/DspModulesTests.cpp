@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Comprehensive tests for shared studio DSP primitives (control, SVF, crossover,
-// PhaseRotator, Limiter, Oversampler, MultiShaperAdaa2, denormals) and StudioHistory.
+// PhaseRotator, Limiter, Oversampler, MultiShaperAdaa2, denormals).
 #include <hba/dsp/sample_exchange.h>
 
 #include <hba/dsp/adaa.h>
@@ -12,6 +12,7 @@
 #include <hba/dsp/lane_math.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/oversampling.h>
+#include <hba/dsp/random.h>
 #include <hba/dsp/stft.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/transient_split.h>
@@ -19,7 +20,6 @@
 #include <hba/dsp/allpass.h>
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/va_filter.h>
-#include <StudioHistory.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 TEST_CASE("hba::dsp control primitives smooth, ramp, delay, and DC-block cleanly", "[dsp][engine]") {
@@ -48,7 +49,12 @@ TEST_CASE("hba::dsp control primitives smooth, ramp, delay, and DC-block cleanly
     CHECK(ramp.next() == Catch::Approx(2.0));
     CHECK(ramp.next() == Catch::Approx(3.0));
     CHECK(ramp.next() == Catch::Approx(4.0));
-    CHECK(ramp.next() == Catch::Approx(5.0));
+    CHECK(ramp.next() == 5.0);
+    // ...and holds it once the steps run out instead of overshooting.
+    ramp.to(1.0, 3);
+    for (int i = 0; i < 5; ++i)
+        (void)ramp.next();
+    CHECK(ramp.value == 1.0);
 
     // frac and DelayLine identities.
     CHECK(frac(-0.25) == Catch::Approx(0.75));
@@ -241,38 +247,6 @@ TEST_CASE("hba::dsp::Oversampler and MultiShaperAdaa2 preserve unity passband an
     }
 }
 
-TEST_CASE("hba::studio::History supports undo/redo, coalescing, capacity cap, and A/B compare", "[dsp]") {
-    hba::studio::History<int> h;
-    CHECK_FALSE(h.canUndo());
-    CHECK_FALSE(h.canRedo());
-    CHECK_FALSE(h.isSlotB());
-
-    h.push(1);
-    h.pushCoalesced(2, 42u, 1000);
-    h.pushCoalesced(3, 42u, 1200); // coalesced within 450 ms window -> still one undo entry!
-    CHECK(h.canUndo());
-
-    const auto u1 = h.undo(4);
-    REQUIRE(u1.has_value());
-    CHECK(*u1 == 2);
-    const auto u2 = h.undo(2);
-    REQUIRE(u2.has_value());
-    CHECK(*u2 == 1);
-    CHECK_FALSE(h.canUndo());
-
-    const auto r1 = h.redo(1);
-    REQUIRE(r1.has_value());
-    CHECK(*r1 == 2);
-
-    // A/B slot isolation + copyActiveToOther.
-    CHECK(h.toggleAB(10) == 10);
-    CHECK(h.isSlotB());
-    CHECK(h.toggleAB(20) == 10);
-    CHECK_FALSE(h.isSlotB());
-    h.copyActiveToOther(10);
-    CHECK(h.toggleAB(10) == 10);
-}
-
 TEST_CASE("hba::dsp::BaseRate4x, SoftClipAdaa1, and lanePhaseHz meet anti-aliasing and precision specs",
           "[dsp][engine]") {
     using namespace hba::dsp;
@@ -331,21 +305,39 @@ TEST_CASE("hba::dsp::BaseRate4x, SoftClipAdaa1, and lanePhaseHz meet anti-aliasi
     CHECK(lanePhaseHz(2.0, -1.0, 180.0) == Catch::Approx(0.5));
 }
 
-TEST_CASE("hba::dsp::EnvelopeCurve integrates log-Hz smoothly and maintains node invariants", "[dsp]") {
+TEST_CASE("hba::dsp::EnvelopeCurve evaluates, prepares bit-exactly and maintains node invariants", "[dsp]") {
     using namespace hba::dsp;
     auto c = defaultKickPitchCurve();
     CHECK(c.count == 4);
     CHECK(evaluateEnvelope(c, 0.0) == Catch::Approx(0.78));
     CHECK(evaluateEnvelope(c, 1.0) == Catch::Approx(0.19));
 
-    // Exact integral consistency: full integral == sum of 1000 sub-intervals
-    const double whole = integrateEnvelopeLogHz(c, 0.0, 1.0, 20.0, 2400.0);
-    double fine = 0.0;
-    constexpr int N = 1000;
-    for (int i = 0; i < N; ++i)
-        fine += integrateEnvelopeLogHz(c, static_cast<double>(i) / N, static_cast<double>(i + 1) / N, 20.0, 2400.0);
-    CHECK(whole == Catch::Approx(fine).epsilon(1e-5));
-    CHECK(whole > 50.0);
+    // PreparedEnvelope matches evaluateEnvelope bit for bit across every segment kind and tension,
+    // including the near-zero-tension shortcut and out-of-range / non-finite times.
+    {
+        EnvelopeCurve all{};
+        all.count = 9;
+        all.nodes[0] = {0.00f, 1.00f, -0.68f, EnvSegment::exp};
+        all.nodes[1] = {0.10f, 0.40f, 0.00005f, EnvSegment::exp};
+        all.nodes[2] = {0.20f, 0.70f, 0.90f, EnvSegment::exp};
+        all.nodes[3] = {0.35f, 0.20f, -1.00f, EnvSegment::line};
+        all.nodes[4] = {0.45f, 0.90f, 0.00002f, EnvSegment::line};
+        all.nodes[5] = {0.55f, 0.30f, 0.65f, EnvSegment::line};
+        all.nodes[6] = {0.70f, 0.80f, 0.30f, EnvSegment::smooth};
+        all.nodes[7] = {0.85f, 0.50f, -0.20f, EnvSegment::hold};
+        all.nodes[8] = {1.00f, 0.10f, 0.00f, EnvSegment::line};
+        for (const EnvelopeCurve& curve : {all, defaultKickPitchCurve(), defaultKickAmpCurve()}) {
+            const PreparedEnvelope prepared(curve);
+            CHECK(prepared.curve() == curve);
+            for (int i = -8; i <= 4104; ++i) {
+                const double t = static_cast<double>(i) / 4096.0;
+                REQUIRE(prepared.evaluate(t) == evaluateEnvelope(curve, t));
+            }
+            CHECK(prepared.evaluate(std::numeric_limits<double>::quiet_NaN()) == 0.0);
+        }
+        PreparedEnvelope empty;
+        CHECK(empty.evaluate(0.5) == 0.0);
+    }
 
     // Edit helpers preserve sorted endpoints
     const int idx = insertEnvelopeNode(c, 0.5f, 0.25f);
@@ -356,9 +348,23 @@ TEST_CASE("hba::dsp::EnvelopeCurve integrates log-Hz smoothly and maintains node
     CHECK(c.nodes[static_cast<std::size_t>(c.count - 1)].t == 1.0f);
     CHECK(removeEnvelopeNode(c, idx));
     CHECK(c.count == 4);
+
+    // Inserting on top of an existing node returns the new node, not its twin.
+    const float sharedT = c.nodes[1].t;
+    const int twin = insertEnvelopeNode(c, sharedT, 0.9f);
+    REQUIRE(twin > 0);
+    CHECK(c.nodes[static_cast<std::size_t>(twin)].y == 0.9f);
+    CHECK(c.nodes[static_cast<std::size_t>(twin)].t == sharedT);
+
+    // A corrupt count never walks past the node array.
+    auto corrupt = defaultKickPitchCurve();
+    corrupt.count = kMaxEnvNodes + 5;
+    CHECK(removeEnvelopeNode(corrupt, kMaxEnvNodes - 2));
+    CHECK(corrupt.count == kMaxEnvNodes - 1);
 }
 
-TEST_CASE("hba::dsp harmonic crest optimizer, TwinTResonator, and analyticAsymShape meet precision specs", "[dsp]") {
+TEST_CASE("hba::dsp harmonic crest optimizer, TwinTResonator, and analytic asymmetric shaper meet precision specs",
+          "[dsp]") {
     using namespace hba::dsp;
     const std::array<double, 6> amps{1.0, 0.45, 0.30, 0.22, 0.16, 0.10};
     const auto optPh = optimizeCrestPhases(amps, 0.0);
@@ -381,6 +387,43 @@ TEST_CASE("hba::dsp harmonic crest optimizer, TwinTResonator, and analyticAsymSh
     INFO("Zero-phase peak=" << zeroPeak << " optPeak=" << optPeak << " crest reduction=" << crestGainDb << " dB");
     CHECK(crestGainDb >= 1.5);
 
+    // Schroeder phases are a cosine-basis formula: the sine-basis variant reproduces the cosine-basis
+    // waveform shifted in time (same crest), pins the fundamental, and the guarded pick is never
+    // above zero phase on the true sine-basis waveform.
+    const auto measureCosPeak = [&](const std::array<double, 6>& ph) {
+        double pk = 0.0;
+        for (int i = 0; i < 4096; ++i) {
+            const double th = kTwoPi * (static_cast<double>(i) / 4096.0);
+            double y = 0.0;
+            for (std::size_t k = 0; k < 6; ++k)
+                y += amps[k] * std::cos(static_cast<double>(k + 1) * th + ph[k]);
+            pk = std::max(pk, std::abs(y));
+        }
+        return pk;
+    };
+    for (const double base : {0.0, 0.7, -2.1}) {
+        const auto sinePh = schroederPhasesSine(amps, base);
+        CHECK(sinePh[0] == Catch::Approx(base));
+        CHECK(harmonicPeakSine(amps, sinePh) ==
+              Catch::Approx(measureCosPeak(schroederPhases(amps, 0.0))).epsilon(2e-3));
+    }
+    XorShift32 rng(2000u);
+    int schroederWins = 0;
+    for (int trial = 0; trial < 400; ++trial) {
+        std::array<double, 6> spectrum{1.0};
+        for (std::size_t k = 1; k < 6; ++k)
+            spectrum[k] = rng.nextUnit() < 0.3 ? 0.0 : rng.nextUnit();
+        const double base = kTwoPi * rng.nextUnit();
+        std::array<double, 6> zero{};
+        zero.fill(base);
+        const auto picked = schroederOrZeroPhasesSine(spectrum, base);
+        CHECK(picked[0] == base);
+        CHECK(harmonicPeakSine(spectrum, picked) <= harmonicPeakSine(spectrum, zero));
+        if (picked != zero)
+            ++schroederWins;
+    }
+    CHECK(schroederWins > 0);
+
     // Twin-T resonator decays smoothly and remains finite under rapid pitch sweep
     TwinTResonator tt;
     tt.prepare(48000.0);
@@ -400,7 +443,7 @@ TEST_CASE("hba::dsp harmonic crest optimizer, TwinTResonator, and analyticAsymSh
     constexpr int M = 1024;
     for (int i = 0; i < M; ++i) {
         const double x = 0.9 * std::sin(kTwoPi * static_cast<double>(i) / static_cast<double>(M));
-        dcSum += analyticAsymShape(x, 0.42, 0.9);
+        dcSum += analyticAsymShapeWithDc(x, 0.42, analyticAsymDcOffset(0.42, 0.9));
     }
     const double dcMean = std::abs(dcSum / static_cast<double>(M));
     CHECK(dcMean < 3.0e-5); // < -90 dBFS
@@ -534,7 +577,7 @@ TEST_CASE("hba::dsp::TransientSplit maintains exact unity sum and isolates attac
     CHECK(peakBurstMask > 0.65);
 }
 
-TEST_CASE("hba::dsp edge guards, 16x Oversampler, curve invariants, and History edge cases", "[dsp][engine]") {
+TEST_CASE("hba::dsp edge guards, 16x Oversampler, and curve invariants", "[dsp][engine]") {
     using namespace hba::dsp;
 
     // 1. Oversampler 2x/4x/8x/16x preserve unity passband and match latencyExact() / latencySamples().
@@ -621,6 +664,22 @@ TEST_CASE("hba::dsp edge guards, 16x Oversampler, curve invariants, and History 
         const auto opt = optimizeCrestPhases(amps, 0.0);
         for (double ph : opt)
             CHECK(std::isfinite(ph));
+        CHECK(opt[0] == 0.0);
+        const auto densePeak = [&](const std::array<double, 4>& ph) {
+            double pk = 0.0;
+            for (int i = 0; i < 8192; ++i) {
+                const double th = kTwoPi * (static_cast<double>(i) / 8192.0);
+                double y = 0.0;
+                for (std::size_t k = 0; k < amps.size(); ++k)
+                    y += amps[k] * std::sin(static_cast<double>(k + 1) * th + ph[k]);
+                pk = std::max(pk, std::abs(y));
+            }
+            return pk;
+        };
+        const double zeroPeak = densePeak({});
+        const double optPeak = densePeak(opt);
+        INFO("zero-phase peak " << zeroPeak << ", optimised peak " << optPeak);
+        CHECK(optPeak < 0.9 * zeroPeak);
     }
 
     // 6. Low sample rate BiquadCoefs/AllpassPair, Korg35 singularity, lane_math bounds.
@@ -631,30 +690,41 @@ TEST_CASE("hba::dsp edge guards, 16x Oversampler, curve invariants, and History 
 
         const auto lp = BiquadCoefs::lowpass(10.0, 0.707, 15.0);
         CHECK(std::isfinite(lp.b0));
-        const auto ls = BiquadCoefs::lowShelf(100.0, std::numeric_limits<double>::quiet_NaN(), 6.0, 48000.0);
-        CHECK(ls.b0 == 1.0);
+        const auto hs = BiquadCoefs::highShelf(100.0, std::numeric_limits<double>::quiet_NaN(), 6.0, 48000.0);
+        CHECK(hs.b0 == 1.0);
+
+        // Zero, negative and tiny Q (and shelf slope) all clamp to the same broadest filter, never a wire.
+        // Within rounding: a constant-folded Q and a runtime one may differ by an FMA's last bit.
+        const auto sameCoefs = [](const BiquadCoefs& a, const BiquadCoefs& b) {
+            const auto near = [](double x, double y) { return std::abs(x - y) <= 1e-12 * std::max(1.0, std::abs(y)); };
+            return near(a.b0, b.b0) && near(a.b1, b.b1) && near(a.b2, b.b2) && near(a.a1, b.a1) && near(a.a2, b.a2);
+        };
+        for (const double q : {0.0, -1.0, 1.0e-9}) {
+            CHECK(sameCoefs(BiquadCoefs::lowpass(1000.0, q, 48000.0), BiquadCoefs::lowpass(1000.0, 0.05, 48000.0)));
+            CHECK(sameCoefs(BiquadCoefs::highpass(1000.0, q, 48000.0), BiquadCoefs::highpass(1000.0, 0.05, 48000.0)));
+            CHECK(sameCoefs(BiquadCoefs::bandpass(1000.0, q, 48000.0), BiquadCoefs::bandpass(1000.0, 0.05, 48000.0)));
+            CHECK(sameCoefs(BiquadCoefs::peak(1000.0, q, 6.0, 48000.0), BiquadCoefs::peak(1000.0, 0.05, 6.0, 48000.0)));
+            CHECK(sameCoefs(BiquadCoefs::highShelf(1000.0, q, 6.0, 48000.0),
+                            BiquadCoefs::highShelf(1000.0, 0.1, 6.0, 48000.0)));
+            CHECK_FALSE(sameCoefs(BiquadCoefs::lowpass(1000.0, q, 48000.0), BiquadCoefs::bypass()));
+        }
 
         TptKorg35 korg;
         const double y = korg.process(0.5, 1.0, 4.0, 1.0); // G=0.5, a=0.5, G*k*a=1.0 -> denom 0!
         CHECK(std::isfinite(y));
         CHECK(softSaturate(1.0, 0.0) == 0.0);
 
+        // One tanh soft clipper: softGuard and softSaturate are softClip with other parameters.
+        for (const double x : {-9.0, -2.7, -0.3, 0.0, 0.4, 1.9, 3.3, 12.0}) {
+            CHECK(softGuard(x) == softClip(x, 2.5, 4.0));
+            CHECK(softGuard(x, 1.2, 2.2) == softClip(x, 1.2, 2.2));
+            CHECK(softSaturate(x, 1.5) == Catch::Approx(1.5 * std::tanh(x / 1.5)).margin(1e-15));
+        }
+        CHECK(softSaturate(std::numeric_limits<double>::quiet_NaN(), 1.0) == 0.0);
+
         CHECK(lanePhase(1.0, 0.0, 0.0) == 0.0);
         std::array<LaneConfig, 2> lanes{};
         CHECK(resolveLaneMode(lanes, 5) == LaneMode::sync);
         CHECK(resolveLanePhase(lanes, -1, {}) == 0.0);
-    }
-
-    // 7. History backward-clock coalescing guard and duplicate push clearing redo.
-    {
-        hba::studio::History<int> h;
-        h.pushCoalesced(1, 7u, 1000);
-        h.pushCoalesced(2, 7u, 500); // clock went backwards: must NOT coalesce
-        const auto u1 = h.undo(3);
-        REQUIRE(u1.has_value());
-        CHECK(*u1 == 2);
-        CHECK(h.canRedo());
-        h.push(1); // duplicate of undo_.back(), must still clear stale redo
-        CHECK_FALSE(h.canRedo());
     }
 }

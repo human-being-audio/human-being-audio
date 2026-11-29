@@ -111,6 +111,29 @@ TEST_CASE("PluginModel Undo/Redo, A/B, Archetypes, Mutate, and Auto-Align work e
     REQUIRE(model.visuals().triggerCount >= 1u);
 }
 
+TEST_CASE("PluginModel Undo, Redo and A/B leave the host's Bypass alone", "[plugin][model]") {
+    sb::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    sb::PluginModel model(proc);
+
+    model.begin(sb::ParamId::shellTension);
+    model.set(sb::ParamId::shellTension, 84.0f);
+    model.end(sb::ParamId::shellTension);
+
+    auto* bypass = proc.state.getParameter("bypass");
+    REQUIRE(bypass != nullptr);
+    bypass->setValueNotifyingHost(1.0f);
+
+    model.undo();
+    CHECK(bypass->getValue() == Approx(1.0f));
+    model.redo();
+    CHECK(bypass->getValue() == Approx(1.0f));
+    model.toggleAB();
+    CHECK(bypass->getValue() == Approx(1.0f));
+    model.toggleAB();
+    CHECK(bypass->getValue() == Approx(1.0f));
+}
+
 TEST_CASE("strike-body renders a mono host block beyond the prepared size", "[plugin][oversized]") {
     juce::ScopedJuceInitialiser_GUI gui;
     sb::PluginProcessor proc;
@@ -125,4 +148,55 @@ TEST_CASE("strike-body renders a mono host block beyond the prepared size", "[pl
     midi.addEvent(juce::MidiMessage::noteOff(1, 36), 7800);
     proc.processBlock(audio, midi);
     CHECK(audio.getMagnitude(4096, 4096) > 0.001f);
+}
+
+TEST_CASE("A fresh Strike Body instance's engine reads the factory preset the host and editor show",
+          "[plugin][presets]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    sb::PluginProcessor proc;
+    REQUIRE(proc.presets.currentIndex() == 0);
+    const auto params = proc.currentParams();
+    int changedFromDefault = 0;
+    for (const auto& spec : sb::paramSpecs()) {
+        CAPTURE(spec.key);
+        auto* parameter = proc.state.getParameter(std::string(spec.key));
+        REQUIRE(parameter != nullptr);
+        const float shown = parameter->convertFrom0to1(parameter->getValue());
+        CHECK(params.real(spec.id) == Catch::Approx(shown).margin(1e-3f));
+        if (std::abs(shown - spec.def) > 1e-3f)
+            ++changedFromDefault;
+    }
+    CHECK(changedFromDefault > 0);
+}
+
+TEST_CASE("Strike Body's Bypass parameter is the host bypass", "[plugin]") {
+    sb::PluginProcessor proc;
+    auto* bypass = proc.state.getParameter("bypass");
+    REQUIRE(bypass != nullptr);
+    CHECK(proc.getBypassParameter() == bypass);
+    CHECK(proc.bouncer.cancellable());
+}
+
+TEST_CASE("Strike Body wheel nudges coalesce into one undo step and a session load clears history", "[plugin][model]") {
+    sb::PluginProcessor proc;
+    sb::PluginModel model(proc);
+    const float start = model.get(sb::ParamId::shellTension);
+    for (int i = 0; i < 5; ++i) {
+        model.beginNudge(sb::ParamId::shellTension);
+        model.set(sb::ParamId::shellTension, model.get(sb::ParamId::shellTension) + 1.0f);
+        model.end(sb::ParamId::shellTension);
+    }
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(sb::ParamId::shellTension) == Approx(start).margin(1.0e-3));
+    CHECK_FALSE(model.canUndo());
+
+    model.begin(sb::ParamId::drive);
+    model.set(sb::ParamId::drive, 80.0f);
+    model.end(sb::ParamId::drive);
+    REQUIRE(model.canUndo());
+    juce::MemoryBlock saved;
+    proc.getStateInformation(saved);
+    proc.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK_FALSE(model.canUndo());
 }

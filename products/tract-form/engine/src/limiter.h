@@ -13,10 +13,6 @@ namespace tf::dsp {
 // The growl clipper: clip the mids, keep the sub clean.
 inline constexpr double kGrowlClipKnee = 0.6;
 
-inline double growlClip(double& left, double& right, double ceiling) noexcept TF_NONBLOCKING {
-    return hba::dsp::softClipLinked(left, right, kGrowlClipKnee * ceiling, ceiling);
-}
-
 // Per-channel ADAA1 growl clipper at 4x: C^2-smooth (zero stereo max(|L|,|R|) kinks),
 // bit-identical 0.5*(x + prevX) below knee regardless of ceiling, bit-exact mono when
 // width == 0, and returns instantaneous stereo peak gain reduction for growlClipDb metering.

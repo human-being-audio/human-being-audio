@@ -154,8 +154,8 @@ void FakeModel::matchSubLinkPhase() {
     if (!telemetry_.scActive)
         return;
     float bestCorr = 0.0f;
-    const float bestDeg =
-        Engine::solveSubLinkPhase(params_, pitchCurve_, ampCurve_, pattern_, telemetry_.scScope, &bestCorr);
+    const float bestDeg = Engine::solveSubLinkPhase(params_, pitchCurve_, ampCurve_, pattern_, telemetry_.scScope,
+                                                    telemetry_.lastSlot, &bestCorr);
     params_.set(ParamId::startPhase, bestDeg);
     telemetry_.scCorrelation = bestCorr;
     previewDirty_ = true;

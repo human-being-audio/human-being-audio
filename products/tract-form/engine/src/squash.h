@@ -115,8 +115,6 @@ public:
 
     double makeupDb() const noexcept TF_NONBLOCKING { return makeupDb_; }
 
-    double bandGainDb(int band) const noexcept TF_NONBLOCKING { return gainDb_[static_cast<std::size_t>(band)]; }
-
 private:
   hba::dsp::SvfCoefs cLow_, cHigh_;
   std::array<hba::dsp::ThreeBandSplit, 2> split_{};

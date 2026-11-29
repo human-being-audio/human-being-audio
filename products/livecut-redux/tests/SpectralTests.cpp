@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <juce_core/juce_core.h>
 #include <catch2/generators/catch_generators.hpp>
 #include <chrono>
 #include <cmath>
@@ -68,8 +69,9 @@ void identityAndEvents ()
         }
         require (r.valid && r.packet.sourceFrame == n - s.latency (), "measured exact packet delay");
         const auto source = r.packet.sourceFrame;
-        require (r.packet.raw.left == static_cast<float> (source) / 100000.f, "original dry aligned");
-        require (r.packet.output.globalMix == (source % 19) / 19.f, "owned scalar settings aligned");
+        require(juce::exactlyEqual(r.packet.raw.left, static_cast<float>(source) / 100000.f), "original dry aligned");
+        require(juce::exactlyEqual(r.packet.output.globalMix, static_cast<float>(source % 19) / 19.f),
+                "owned scalar settings aligned");
         const auto expected = source == impulse ? 1. : 0.;
         if (source > 8192)
             maxError = std::max (maxError, std::abs (r.spectralWet.left - expected));
@@ -81,10 +83,11 @@ void identityAndEvents ()
         if (source == exclusiveEnd - 1)
         {
             require (r.packet.before.count == 4 && r.packet.after.count == 1, "all bounded events retained");
-            require (r.packet.before.items[0].kind == EventKind::discontinuity &&
-                         r.packet.before.items[1].kind == EventKind::phraseCompleted && r.packet.before.items[2].bar == 43 &&
-                         r.packet.before.items[3].phraseQuarterNotes == 16,
-                     "event order/payload identity");
+            require(r.packet.before.items[0].kind == EventKind::discontinuity &&
+                        r.packet.before.items[1].kind == EventKind::phraseCompleted &&
+                        r.packet.before.items[2].bar == 43 &&
+                        juce::exactlyEqual(r.packet.before.items[3].phraseQuarterNotes, 16.0),
+                    "event order/payload identity");
             require (r.packet.sourceFrame + 1 == exclusiveEnd, "completion exclusive end unchanged");
             ++completions;
         }
@@ -115,7 +118,7 @@ void rapidEpochs ()
                                     : source < boundary + churn ? static_cast<unsigned long long> (2 + source - boundary)
                                                                 : static_cast<unsigned long long> (2 + churn)),
                  "old/new output epoch identity");
-        require (r.packet.raw.left == .31f, "explicit dry remains aligned");
+        require(juce::exactlyEqual(r.packet.raw.left, .31f), "explicit dry remains aligned");
         if (source == boundary - 2)
         {
             require (std::abs (r.spectralWet.left - 1) < 3e-7 && r.availability == Availability::ready,
@@ -124,7 +127,8 @@ void rapidEpochs ()
         }
         if (source >= boundary && source < boundary + churn)
         {
-            require (r.availability == Availability::waiting && r.spectralWet.left == 0, "short epochs deliberately Waiting");
+            require(r.availability == Availability::waiting && juce::exactlyEqual(r.spectralWet.left, 0.0f),
+                    "short epochs deliberately Waiting");
             ++waiting;
         }
         if (source > boundary + churn + 6000 && r.availability == Availability::ready)
@@ -173,8 +177,9 @@ void disabled ()
         p.raw = {.1f, .2f};
         auto r = s.process (p);
         good (r);
-        require (r.valid && r.packet.sourceFrame == n && r.localWet ().right == -.75f && r.availability == Availability::disabled,
-                 "unconfigured exact prior processed path");
+        require(r.valid && r.packet.sourceFrame == n && juce::exactlyEqual(r.localWet().right, -.75f) &&
+                    r.availability == Availability::disabled,
+                "unconfigured exact prior processed path");
     }
     s.endCallback ();
 }

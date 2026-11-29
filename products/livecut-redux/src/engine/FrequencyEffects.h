@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "engine/Primitives.h"
 #include "hba/dsp/nonblocking.h"
 
 #include <array>
@@ -37,13 +38,6 @@ public:
                  bool selected = true) noexcept HBA_NONBLOCKING;
 
   private:
-    struct Ramp
-    {
-        double current = 0.0, target = 0.0, increment = 0.0;
-        std::uint32_t remaining = 0;
-        void setTarget(double value, std::uint32_t samples) noexcept HBA_NONBLOCKING;
-        double next() noexcept HBA_NONBLOCKING;
-    };
     struct Allpass
     {
         double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
@@ -60,7 +54,7 @@ public:
     FrequencyParameters parameters;
     std::array<double, coefficientCount> coefficients {};
     std::array<Quadrature, 2> channels;
-    Ramp frequency, wet, mode;
+    TargetRamp frequency, wet, mode;
     double sampleRate = 48000.0, phase = 0.0;
     std::uint32_t rampSamples = 96;
 };

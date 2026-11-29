@@ -90,6 +90,8 @@ void append (Stereo& result, const juce::AudioBuffer<float>& buffer)
 TEST_CASE ("Grain processor publishes actual source waiting instead of substituting Classic audio", "[fracture][processor][waiting]")
 {
     LivecutAudioProcessor live, studio;
+    useLayoutDefaults(live);
+    useLayoutDefaults(studio);
     useClassicSurface (live);
     useClassicSurface (studio);
     configure (live, false, 1.0f);
@@ -196,6 +198,9 @@ TEST_CASE ("Fracture Hold retains the post Frequency wet chain and Capture retai
     const auto latency = studio ? studioLatency : 0;
     const auto total = latency + barFrames + 8800;
     LivecutAudioProcessor processor, wetReference, unmodulated;
+    useLayoutDefaults(processor);
+    useLayoutDefaults(wetReference);
+    useLayoutDefaults(unmodulated);
     useClassicSurface (processor);
     useClassicSurface (wetReference);
     useClassicSurface (unmodulated);
@@ -272,6 +277,7 @@ TEST_CASE ("Fracture Hold retains the post Frequency wet chain and Capture retai
 TEST_CASE ("Zero speed Tape reaches the processor output as silence rather than held input", "[fracture][processor][tape-zero]")
 {
     LivecutAudioProcessor processor;
+    useLayoutDefaults(processor);
     useClassicSurface (processor);
     configure (processor, false, 2.0f);
     set (processor, livecut::ids::fractureTapeStartSpeed, 0.0f);

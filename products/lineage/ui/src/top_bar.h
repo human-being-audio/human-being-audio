@@ -41,9 +41,11 @@ class TopBar final : public visage::Frame, public Live {
 
     std::string shownPreset_;
     bool studioView_ = false;
-    float peakDbL_ = -96.0f;
-    float peakDbR_ = -96.0f;
-    float grDb_ = 0.0f;
+    hba::ui::PeakHoldMeter meter_ = [] {
+        hba::ui::PeakHoldMeter meter;
+        meter.fallDbPerSecond = 72.0f; // Lineage's 1.2 dB per 60 Hz tick
+        return meter;
+    }();
 };
 
 } // namespace ln::ui

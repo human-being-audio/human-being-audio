@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Closed-form Schroeder/Peak-Min crest-factor phase solver, discrete nonlinear
+// Closed-form Schroeder/Peak-Min crest-factor phase solvers, discrete nonlinear
 // Twin-T analog drum resonator, and analytical DC-cancelled asymmetric waveshaper.
 #pragma once
 
@@ -13,8 +13,11 @@
 
 namespace hba::dsp {
 
-// Closed-form Schroeder phase assignment minimizing peak-to-RMS crest factor for
-// harmonic spectra a_0..a_{N-1} (k = 1..N). Strictly deterministic and nonblocking.
+// Closed-form Schroeder (1970) low-crest phases for a COSINE-basis harmonic sum
+//   y(theta) = sum_{k=0}^{N-1} amps[k] * cos((k+1) * theta + ph[k]),
+// with basePhaseRad added to every partial. Schroeder's rule is a heuristic (best for flat-ish spectra),
+// and it is not valid as-is in a sine basis: a uniform 90-degree shift is not a time shift, so the
+// same phases under sin() give a different waveform. Sine-basis callers want schroederPhasesSine().
 template <std::size_t N>
 inline std::array<double, N> schroederPhases(const std::array<double, N>& amps,
                                              double basePhaseRad = 0.0) noexcept HBA_NONBLOCKING {
@@ -43,18 +46,99 @@ inline std::array<double, N> schroederPhases(const std::array<double, N>& amps,
     return phases;
 }
 
+namespace detail {
+// Power-of-two grid of at least `minimum` points and at least 4 per period of the highest of N partials.
+template <std::size_t N> constexpr int crestGrid(std::size_t minimum) noexcept {
+    std::size_t samples = minimum;
+    while (samples < 4 * N)
+        samples *= 2;
+    return static_cast<int>(samples);
+}
+// Grid optimizeCrestPhases searches on (64 points for N <= 16, as it always has).
+template <std::size_t N> constexpr int crestSearchGrid() noexcept { return crestGrid<N>(64); }
+// Grid peaks are measured and compared on: >= 256 points, so between grid points the continuous peak
+// exceeds the measured one by at most about 1 / cos(pi * N / grid) (0.3% for N = 6).
+template <std::size_t N> constexpr int crestCheckGrid() noexcept { return crestGrid<N>(256); }
+} // namespace detail
+
+// Peak |y| of the sine-basis sum y(theta) = sum_k amps[k] * sin((k+1) * theta + phases[k]) over a
+// uniform grid of detail::crestCheckGrid<N>() points per fundamental period.
+template <std::size_t N>
+inline double harmonicPeakSine(const std::array<double, N>& amps,
+                               const std::array<double, N>& phases) noexcept HBA_NONBLOCKING {
+    constexpr int kSamples = detail::crestCheckGrid<N>();
+    // y = Im(sum_k c_k z^(k+1)) with c_k = amps[k] * e^(i phases[k]) and z = e^(i theta).
+    std::array<double, N> cRe{};
+    std::array<double, N> cIm{};
+    for (std::size_t k = 0; k < N; ++k) {
+        cRe[k] = amps[k] * std::cos(phases[k]);
+        cIm[k] = amps[k] * std::sin(phases[k]);
+    }
+    double peak = 0.0;
+    for (int s = 0; s < kSamples; ++s) {
+        const double theta = kTwoPi * static_cast<double>(s) / static_cast<double>(kSamples);
+        const double zRe = std::cos(theta);
+        const double zIm = std::sin(theta);
+        double wRe = zRe;
+        double wIm = zIm;
+        double y = 0.0;
+        for (std::size_t k = 0; k < N; ++k) {
+            y += cRe[k] * wIm + cIm[k] * wRe;
+            const double nextRe = wRe * zRe - wIm * zIm;
+            wIm = wRe * zIm + wIm * zRe;
+            wRe = nextRe;
+        }
+        peak = std::max(peak, std::abs(y));
+    }
+    return peak;
+}
+
+// Schroeder phases for a SINE-basis sum y(theta) = sum_k amps[k] * sin((k+1) * theta + ph[k]) with the
+// fundamental pinned at ph[0] = basePhaseRad. This is the cosine-basis Schroeder waveform (amps as
+// given, ph[0] = 0) shifted in time so its fundamental starts at basePhaseRad, so its crest factor is
+// exactly Schroeder's.
+template <std::size_t N>
+inline std::array<double, N> schroederPhasesSine(const std::array<double, N>& amps,
+                                                 double basePhaseRad = 0.0) noexcept HBA_NONBLOCKING {
+    // sin(x + pi/2) = cos(x); then delay by tau = basePhaseRad - pi/2 so partial k gains (k+1) * tau.
+    std::array<double, N> phases = schroederPhases(amps, 0.0);
+    const double tau = basePhaseRad - 0.5 * kPi;
+    for (std::size_t k = 0; k < N; ++k) {
+        const double ph = phases[k] + 0.5 * kPi + static_cast<double>(k + 1) * tau;
+        phases[k] = ph - kTwoPi * std::floor(ph / kTwoPi);
+    }
+    if constexpr (N > 0)
+        phases[0] = basePhaseRad;
+    return phases;
+}
+
+// Sine-basis Schroeder phases, unless plain zero phase (every partial at basePhaseRad) already has
+// the lower peak on the true waveform, in which case those are returned. Schroeder's rule is a
+// heuristic and loses to zero phase on many sparse or steeply tilted spectra; this never does.
+template <std::size_t N>
+inline std::array<double, N> schroederOrZeroPhasesSine(const std::array<double, N>& amps,
+                                                       double basePhaseRad = 0.0) noexcept HBA_NONBLOCKING {
+    std::array<double, N> zero{};
+    zero.fill(basePhaseRad);
+    const auto schroeder = schroederPhasesSine(amps, basePhaseRad);
+    return harmonicPeakSine(amps, schroeder) < harmonicPeakSine(amps, zero) ? schroeder : zero;
+}
+
 // Peak-Min harmonic phase solver for sine-basis additive oscillators:
 //   y(theta) = sum_{k=0}^{N-1} amps[k] * sin((k+1) * theta + ph[k])
-// Evaluates zero-phase, Schroeder, Newman, and 2 deterministic passes of coordinate
-// angle refinement on a 64-point fundamental grid, strictly guaranteeing peak <= zero-phase
-// and achieving minimum possible crest factor on arbitrary harmonic spectra.
+// Seeds zero phase, Schroeder, Newman and a quadrature variant, then runs 2 deterministic passes of
+// coordinate angle refinement (fundamental locked at basePhaseRad) on detail::crestSearchGrid<N>().
+// A fast heuristic, not a global optimum. The guarantee is checked, not assumed: the result is
+// returned only if its peak on the finer detail::crestCheckGrid<N>() (>= 256 points) is no higher
+// than zero phase's, otherwise zero phase is returned. Between check-grid points the continuous
+// peak can still exceed that by about 1 / cos(pi * N / grid) at most (0.3% for N = 6).
 template <std::size_t N>
 inline std::array<double, N> optimizeCrestPhases(const std::array<double, N>& amps,
                                                  double basePhaseRad = 0.0) noexcept HBA_NONBLOCKING {
-    constexpr int kSamples = 64;
+    constexpr int kSamples = detail::crestSearchGrid<N>();
     constexpr int kMask = kSamples - 1;
 
-    // Precompute the 64-point unit circle once; sin((k+1)*th + ph) = sin_tbl*cos(ph) + cos_tbl*sin(ph).
+    // Precompute the unit circle once; sin((k+1)*th + ph) = sin_tbl*cos(ph) + cos_tbl*sin(ph).
     std::array<double, kSamples> sinTbl{};
     std::array<double, kSamples> cosTbl{};
     for (int s = 0; s < kSamples; ++s) {
@@ -163,7 +247,9 @@ inline std::array<double, N> optimizeCrestPhases(const std::array<double, N>& am
         }
     }
 
-    return best;
+    std::array<double, N> zero{};
+    zero.fill(basePhaseRad);
+    return harmonicPeakSine(amps, best) <= harmonicPeakSine(amps, zero) ? best : zero;
 }
 
 // Nonlinear discrete-time Bridged-T analog drum resonator (TR-808 / Nord Drum style).
@@ -256,11 +342,6 @@ inline double analyticAsymDcOffset(double asym, double envAmp) noexcept HBA_NONB
 inline double analyticAsymShapeWithDc(double x, double asym, double dcOffset) noexcept HBA_NONBLOCKING {
     const double a = std::clamp(asym, -0.48, 0.48);
     return std::tanh(x + a * x * x) - dcOffset;
-}
-
-// Smooth asymmetric waveshaper with exact analytical DC cancellation!
-inline double analyticAsymShape(double x, double asym, double envAmp) noexcept HBA_NONBLOCKING {
-    return analyticAsymShapeWithDc(x, asym, analyticAsymDcOffset(asym, envAmp));
 }
 
 } // namespace hba::dsp

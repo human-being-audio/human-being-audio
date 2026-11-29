@@ -48,6 +48,7 @@ struct DisplayState
     std::atomic<double> position { 0.0 };
     std::atomic<double> beat { 0.0 };  // the host's own place, in quarter notes, when `position` was taken
     std::atomic<double> bpm { 120.0 }; // and its tempo, in quarter notes a minute
+    std::atomic<double> beatsPerBar{4.0}; // and its meter, in quarter notes a bar (3.5 in 7/8)
     using TransformReason = engine::Cutter::TransformReason;
     std::atomic<TransformReason> transformReason { TransformReason::off };
     std::atomic<std::uint64_t> transformEligible { 0 }, attackApplied { 0 }, reverseApplied { 0 }, transformIneligible { 0 };

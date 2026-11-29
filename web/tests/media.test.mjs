@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
-import { openSync, readSync, closeSync, readFileSync, statSync } from "node:fs";
+import { existsSync, openSync, readSync, closeSync, readFileSync, statSync } from "node:fs";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { PRODUCT_SLUGS } from "../lib/catalog.mjs";
 import { PRODUCT_MEDIA } from "../lib/media.mjs";
+
+// lib/productImages.mjs statically imports PNGs for next/image; outside the bundler each one
+// loads as { src: <its file URL> }, so the test can still check the file exists.
+registerHooks({
+  load: (url, context, nextLoad) =>
+    url.endsWith(".png")
+      ? { format: "module", source: `export default ${JSON.stringify({ src: url })};`, shortCircuit: true }
+      : nextLoad(url, context),
+});
+const { PRODUCT_IMAGES } = await import("../lib/productImages.mjs");
 
 const PUBLIC = path.resolve(import.meta.dirname, "../public");
 const VIDEO_BUDGET = 12 * 1024 * 1024; // per encode; the page only fetches one, and only on play
@@ -81,9 +93,22 @@ test("every product media entry points at real, correctly sized, budgeted files"
 });
 
 test("every product with a demo ships a 30-60 s video and an eight-shot gallery", () => {
-  for (const slug of ["livecut-redux", "tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "lineage", "datum", "prism-vein"]) {
-    const { video, gallery } = PRODUCT_MEDIA[slug];
+  for (const [slug, { video, gallery }] of Object.entries(PRODUCT_MEDIA)) {
+    if (!video) continue;
     assert.ok(video.seconds >= 30 && video.seconds <= 60, slug);
-    assert.equal(gallery.length, 8, slug);
+    assert.equal(gallery?.length, 8, slug);
+  }
+});
+
+test("every product card shows a demo video or a fallback interface screenshot", () => {
+  for (const slug of PRODUCT_SLUGS) {
+    assert.ok(
+      PRODUCT_MEDIA[slug]?.video || PRODUCT_IMAGES[slug],
+      `${slug} needs a video in lib/media.mjs or a screenshot in lib/productImages.mjs`,
+    );
+  }
+  for (const [slug, image] of Object.entries(PRODUCT_IMAGES)) {
+    assert.ok(PRODUCT_SLUGS.includes(slug), `Unknown product ${slug}`);
+    assert.ok(existsSync(fileURLToPath(image.src)), `${slug} screenshot ${image.src} is missing`);
   }
 });

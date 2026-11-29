@@ -110,8 +110,7 @@ TEST_CASE ("Loops phrases are four passes, drawn from nothing", "[loops][layout]
     CutParameters params;
     params.minPhraseBars = 2;
     params.maxPhraseBars = 3;
-    for (const auto [bars, expected] : { std::pair { 1.0, 4 }, { .5, 2 }, { .25, 1 }, { 0.0, 1 } })
-    {
+    for (const auto& [bars, expected] : {std::pair{1.0, 4}, {.5, 2}, {.25, 1}, {0.0, 1}}) {
         params.loopBars = bars;
         CHECK (procedure.choosePhraseBars (random, params) == expected);
     }
@@ -374,12 +373,17 @@ struct LoopsHost {
     void recordBlock(std::int64_t at) {
         if (! cutter.isCutting())
             return;
-        const auto source = cutter.activeSourceRegion();
-        if (blocks.empty() || blocks.back().start != cutter.blockStartUnits() || blocks.back().phraseBar != cutter.phraseStartBar()
-            || blocks.back().source.firstFrame != source.firstFrame)
-        {
+        const auto region = cutter.activeSourceRegion();
+        if (blocks.empty() || blocks.back().start != cutter.blockStartUnits() ||
+            blocks.back().phraseBar != cutter.phraseStartBar() ||
+            blocks.back().source.firstFrame != region.firstFrame) {
             const auto cuts = cutter.currentCuts();
-            blocks.push_back ({ at, cutter.phraseStartBar(), cutter.blockStartUnits(), source, { cuts.begin(), cuts.end() }, cutter.loopDiagnostics() });
+            blocks.push_back({at,
+                              cutter.phraseStartBar(),
+                              cutter.blockStartUnits(),
+                              region,
+                              {cuts.begin(), cuts.end()},
+                              cutter.loopDiagnostics()});
         }
     }
 
@@ -527,8 +531,7 @@ void checkEveryTempo (double rate)
     {
         constexpr double lengths[] { 1.0, .5, .25 };
         // Each tempo plays one loop length, at the top of Y or one step down.
-        for (const auto [bars, depth] : { std::pair { lengths[bpm % 3], bpm % 2 == 0 ? 3 : 1 } })
-        {
+        for (const auto& [bars, depth] : {std::pair{lengths[bpm % 3], bpm % 2 == 0 ? 3 : 1}}) {
             CAPTURE (rate, bpm, bars, depth);
             LoopsHost host (loops (bars, depth), rate, bpm);
             host.run (static_cast<std::int64_t> (8 * 4 * 60.0 / bpm * rate));
@@ -855,8 +858,7 @@ TEST_CASE ("Without a hit within the tolerance, repeats read from 2 ms before th
 TEST_CASE ("The tolerance is a quarter of the loop when that is under 20 ms", "[loops][snap]")
 {
     // A quarter of a 1/8 bar at 180 bpm is 2,000 frames (41.7 ms), so the tolerance is 500 frames.
-    for (const auto [offset, snapped] : { std::pair { 576, false }, { 432, true }, { -576, false }, { -432, true } })
-    {
+    for (const auto& [offset, snapped] : {std::pair{576, false}, {432, true}, {-576, false}, {-432, true}}) {
         CAPTURE (offset);
         clickOffset = offset;
         clickPass = 2000;
@@ -1445,9 +1447,9 @@ Scenario playScenario (std::uint64_t seed, int (*size) (std::int64_t))
         return static_cast<double> (state >> 11) * 0x1p-53;
     };
     const double rates[] { 44100.0, 48000.0, 96000.0 };
-    const double meters[] { 4.0, 3.0, 5.0, 7.0, 2.5, 3.5, 6.5, 6.0 };
+    const double fuzzMeters[]{4.0, 3.0, 5.0, 7.0, 2.5, 3.5, 6.5, 6.0};
     const auto rate = rates[static_cast<std::size_t> (next() * 3)];
-    const auto meter = meters[static_cast<std::size_t> (next() * 8)];
+    const auto meter = fuzzMeters[static_cast<std::size_t>(next() * 8)];
     auto bpm = 80.0 + 100.0 * next();
     Cutter cutter;
     OnsetDetector detector;
@@ -1561,8 +1563,7 @@ TEST_CASE ("An arrangement loop that wraps a frame into a pass boundary's join k
     // takes the pass boundary and its join, and a host wrapping on the later frame
     // reset the rendering one frame into the join, cutting its fade to the
     // incoming repeat off at once. Spliced, it stepped 2.05 times the bound.
-    for (const auto [bars, depth] : { std::pair { 1.0, 0 }, { .5, 2 }, { .25, 3 } })
-    {
+    for (const auto& [bars, depth] : {std::pair{1.0, 0}, {.5, 2}, {.25, 3}}) {
         CAPTURE (bars, depth);
         const auto wrapped = wrapLoop (heldBass<55>, 3, 4.0, 128.0, 0, 44100.0, loops (bars, depth));
         CAPTURE (wrapped.worstRatio);
@@ -1647,8 +1648,8 @@ TEST_CASE ("The level hold reads a bounded number of frames for each frame it re
         double rate, bpm, meter;
         int buffer;
     };
-    for (const auto [rate, bpm, meter, buffer] : { Config { 96000.0, 60.0, 4.0, 32 }, Config { 96000.0, 70.0, 7.0, 64 }, Config { 192000.0, 30.0, 4.0, 128 } })
-    {
+    for (const auto& [rate, bpm, meter, buffer] :
+         {Config{96000.0, 60.0, 4.0, 32}, Config{96000.0, 70.0, 7.0, 64}, Config{192000.0, 30.0, 4.0, 128}}) {
         CAPTURE (rate, bpm, meter, buffer);
         LoopsHost host (loops (1.0, 3), rate, bpm, meter, true);
         host.source = drums<0>;
@@ -1673,7 +1674,7 @@ TEST_CASE ("The level hold sums the snapped loop exactly", "[loops][level]")
     // Spread over the track pass or not, the gains are the same sum, in the same
     // order, of the same frames: from the read frame for a loop's length, up to the
     // frame of the first repeat.
-    for (const auto [rate, bpm] : { std::pair { 48000.0, 120.0 }, { 44100.0, 128.0 }, { 96000.0, 93.0 } })
+    for (const auto& [rate, bpm] : {std::pair{48000.0, 120.0}, {44100.0, 128.0}, {96000.0, 93.0}})
         for (const auto bars : { 1.0, .5, .25 })
         {
             CAPTURE (rate, bpm, bars);
@@ -1814,8 +1815,9 @@ TEST_CASE ("Through tempo automation, a late press captures the frame its pass b
     {
         double ramp, stepBpm, stepBeat;
     };
-    for (const auto [ramp, stepBpm, stepBeat] : { Automation { 3.0, 0.0, 0.0 }, Automation { -3.0, 0.0, 0.0 }, Automation { 0.0, 100.0, 1.0 },
-                                                  Automation { .5, 0.0, 0.0 }, Automation { 0.0, 140.0, 2.0 } })
+    for (const auto& [ramp, stepBpm, stepBeat] :
+         {Automation{3.0, 0.0, 0.0}, Automation{-3.0, 0.0, 0.0}, Automation{0.0, 100.0, 1.0}, Automation{.5, 0.0, 0.0},
+          Automation{0.0, 140.0, 2.0}})
         for (const auto rate : { 44100.0, 48000.0 })
         {
             CAPTURE (ramp, stepBpm, stepBeat, rate);
@@ -1847,7 +1849,10 @@ TEST_CASE ("Through tempo automation, a late press captures the frame its pass b
             };
             const auto engaged = play (false), late = play (true);
             // Where bar 1's line activated, engaged from the start under the same automation.
-            const auto barLine = std::find_if (engaged->blocks.begin(), engaged->blocks.end(), [] (const Activated& b) { return b.phraseBar * 4 + b.start / 16.0 * 4 == 4 || (b.phraseBar == 1 && b.start == 0.0) || (b.phraseBar == 0 && b.start == 16.0); });
+            const auto barLine = std::find_if(engaged->blocks.begin(), engaged->blocks.end(), [](const Activated& b) {
+                return static_cast<double>(b.phraseBar) * 4 + b.start / 16.0 * 4 == 4 ||
+                       (b.phraseBar == 1 && b.start == 0.0) || (b.phraseBar == 0 && b.start == 16.0);
+            });
             REQUIRE (barLine != engaged->blocks.end());
             const auto repeat = std::find_if (late->blocks.begin(), late->blocks.end(), [] (const Activated& b) { return b.replay(); });
             REQUIRE (repeat != late->blocks.end());

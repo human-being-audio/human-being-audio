@@ -10,6 +10,7 @@
 // `g` is the pre-warped cutoff, tan(pi fc / fs) (SvfCoefs::prewarp).
 #pragma once
 
+#include <hba/dsp/limiter.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <array>
@@ -17,11 +18,12 @@
 
 namespace hba::dsp {
 
-// Soft saturation with unit slope at zero that levels off at +-limit.
+// Soft saturation with unit slope at zero that levels off at +-limit: limit * tanh(x / limit),
+// i.e. softClip (limiter.h) with no linear knee. Non-finite input or limit returns 0.
 inline double softSaturate(double x, double limit) noexcept HBA_NONBLOCKING {
     if (!std::isfinite(limit) || !(limit > 0.0))
         return 0.0;
-    return limit * std::tanh(x / limit);
+    return softClip(x, 0.0, limit);
 }
 
 // Four TPT one-poles under global negative feedback (the Moog ladder's

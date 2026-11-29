@@ -18,33 +18,9 @@ using Knob = hba::ui::StandardKnob<ParamFrame>;
 using Row = hba::ui::StandardRow<ParamFrame, ParamKind>;
 using Chip = hba::ui::StandardChip<ParamFrame>;
 
-class PillButton final : public hba::ui::ActionButtonBase<Context> {
-  public:
-    using ActionButtonBase::ActionButtonBase;
-
-    void setFontSize(float designSize) {
-        fontSize_ = designSize;
-        redraw();
-    }
-
-    void draw(visage::Canvas& canvas) override {
-        const float px = context_.scale;
-        const unsigned fill =
-            active_ ? colour::withAlpha(accent_, pressed_ ? 0.92f : 0.86f)
-                    : (pressed_ ? colour::track : (hovered_ ? colour::withAlpha(accent_, 0.16f) : colour::raised));
-        const unsigned ink = active_ ? colour::onColour : (hovered_ ? colour::text : accent_);
-        hba::ui::drawPanel(canvas, px, 0.0f, 0.0f, width(), height(), fill, metric::radiusSmall);
-        if (active_ || hovered_) {
-            canvas.setColor(colour::withAlpha(accent_, active_ ? 0.96f : 0.50f));
-            canvas.roundedRectangleBorder(0.0f, 0.0f, width(), height(), metric::radiusSmall * px, 1.0f * px);
-        }
-        hba::ui::drawLabel(canvas, px, label_, 4.0f * px, 0.0f, width() - 8.0f * px, height(), ink,
-                           visage::Font::kCenter, fontSize_, active_ ? Weight::semibold : Weight::medium);
-    }
-
-  private:
-    float fontSize_ = type::label;
-};
+// Accent pill (filled when active, tinted outline on hover); PV's ink on lit pills is colour::onColour.
+static_assert(hba::ui::PillStyle{}.activeInk == colour::onColour);
+using PillButton = hba::ui::PillButton<Context>;
 
 // Large sculptural luminous dial for the 6 hero macros in COLOR.
 class HeroKnob final : public ParamFrame {

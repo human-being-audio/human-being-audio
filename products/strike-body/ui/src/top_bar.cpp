@@ -2,6 +2,7 @@
 #include "top_bar.h"
 
 #include <embedded/sb_brand.h>
+#include <hba/core/note_name.h>
 #include <hba/ui/top_bar.h>
 
 #include <algorithm>
@@ -10,10 +11,15 @@
 namespace sb::ui {
 
 TopBar::TopBar(Context& ctx, std::function<void()> showAbout)
-    : context_(ctx), padMain_(ctx, "MAIN C1", [this] { context_.model.triggerAudition(Articulation::main, 1.0f); }),
-      padGhost_(ctx, "GHOST C#", [this] { context_.model.triggerAudition(Articulation::ghost, 0.72f); }),
-      padRim_(ctx, "RIM D1", [this] { context_.model.triggerAudition(Articulation::rim, 0.96f); }),
-      padRoll_(ctx, "ROLL D#", [this] { context_.model.triggerAudition(Articulation::roll, 0.92f); }),
+    // Kit Map notes (36..39) named with C4 = MIDI 60, like the HUD and bounce filenames.
+    : context_(ctx), padMain_(ctx, "MAIN " + hba::core::midiNoteName(36),
+                              [this] { context_.model.triggerAudition(Articulation::main, 1.0f); }),
+      padGhost_(ctx, "GHOST " + hba::core::midiNoteName(37),
+                [this] { context_.model.triggerAudition(Articulation::ghost, 0.72f); }),
+      padRim_(ctx, "RIM " + hba::core::midiNoteName(38),
+              [this] { context_.model.triggerAudition(Articulation::rim, 0.96f); }),
+      padRoll_(ctx, "ROLL " + hba::core::midiNoteName(39),
+               [this] { context_.model.triggerAudition(Articulation::roll, 0.92f); }),
       prevPreset_(ctx, "\xe2\x80\xb9", [this] { context_.model.stepPreset(-1); }),
       presetName_(ctx, "Neuro Crack 185Hz", [this] { showPresetMenu(); }),
       nextPreset_(ctx, "\xe2\x80\xba", [this] { context_.model.stepPreset(1); }),

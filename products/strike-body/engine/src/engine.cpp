@@ -48,9 +48,8 @@ inline double bodyShape(BodyWave wave, double theta) noexcept HBA_NONBLOCKING {
 }
 } // namespace
 
-void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor) {
+void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFactor) {
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
-    maxBlock_ = std::max(1, maxBlockSize);
     oversamplingFactor_ =
         (oversamplingFactor == 2 || oversamplingFactor == 4 || oversamplingFactor == 8) ? oversamplingFactor : 4;
 
@@ -86,6 +85,10 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
         ap.reset();
     for (auto& ap : dispR_)
         ap.reset();
+    dispActive_.fill(false);
+    dispBudgetSmooth_.reset();
+    dispHzSmooth_.reset();
+    dispHzNow_ = -1.0;
     scoopBellL_.reset();
     scoopBellR_.reset();
     scoopShelfL_.reset();
@@ -119,14 +122,44 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     telemetry_ = {};
 }
 
+void Engine::updateDisperserTargets(double dispHz) noexcept HBA_NONBLOCKING {
+    const double sr = sampleRate_;
+    const double maxCorner = 0.44 * sr;
+    for (int p = 0; p < kDisperserPairs; ++p) {
+        const double targetHz = std::min(maxCorner, dispHz * (0.82 + 0.052 * static_cast<double>(p)));
+        hba::dsp::AllpassPair probe;
+        probe.setFreq(targetHz, sr);
+        dispTargetC_[static_cast<std::size_t>(p)] = probe.c;
+    }
+    dispHzNow_ = dispHz;
+}
+
 int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
     return limiter_.latency() + oversamplerL_.latencySamples();
+}
+
+double Engine::tailSeconds(const Params& params) noexcept {
+    // Body, shell modes and wire all decay exponentially with these time constants (a shell mode's is the Shell Decay
+    // divided by a factor >= 1, and Humanize stretches any of them by up to 14%). The hit is 60 dB below its peak once
+    // the longest one has fallen 80 dB (ln 1e4 time constants): Drive's small-signal gain of up to x8.5 lifts a quiet
+    // tail ~18 dB relative to the clipped peak. The Micro-Room (loops <= 32 ms at feedback <= 0.72) then falls 60 dB
+    // within 0.7 s.
+    const double mTight = std::clamp(static_cast<double>(params.real(ParamId::macroTight)) * 0.01, -1.0, 1.0);
+    const double mMetal = std::clamp(static_cast<double>(params.real(ParamId::macroMetal)) * 0.01, 0.0, 1.0);
+    const double hum = std::clamp(static_cast<double>(params.real(ParamId::humanize)) * 0.01, 0.0, 1.0);
+    const double decayScale = tightDecayScale(mTight);
+    const double shellSec =
+        static_cast<double>(params.real(ParamId::shellDecay)) * 0.001 * decayScale * (1.0 + 0.35 * mMetal);
+    const double bodySec = static_cast<double>(params.real(ParamId::bodyDecay)) * 0.001 * decayScale;
+    const double wireSec = static_cast<double>(params.real(ParamId::wireDecay)) * 0.001 * decayScale;
+    const double longestSec = std::max({shellSec, bodySec, wireSec, 0.018}) * (1.0 + 0.14 * hum);
+    constexpr double kRoomTailSec = 0.7;
+    return std::log(1.0e4) * longestSec + kRoomTailSec;
 }
 
 void Engine::process(const Params& params, float* outL, float* outR, int numSamples) noexcept HBA_NONBLOCKING {
     hba::dsp::ScopedFlushDenormals flushDenormals;
     cachedParams_ = params;
-    havePendingParams_ = true;
 
     if (numSamples <= 0 || outL == nullptr || outR == nullptr)
         return;
@@ -211,22 +244,8 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
     const double dispAmt =
         std::clamp(static_cast<double>(params.real(ParamId::disperserAmt)) * 0.01 + mSmack * 0.55, 0.0, 1.0);
     const double dispHz = std::clamp(static_cast<double>(params.real(ParamId::disperserHz)), 70.0, 2400.0);
-    const double dispBudget = dispAmt * static_cast<double>(kDisperserPairs);
-    int activeDispPairs = 0;
-    if (dispAmt > 0.003) {
-        const double maxCorner = 0.44 * sr;
-        for (int p = 0; p < kDisperserPairs; ++p) {
-            const double frac = std::clamp(dispBudget - static_cast<double>(p), 0.0, 1.0);
-            if (frac <= 1e-4)
-                break;
-            activeDispPairs = p + 1;
-            const double targetHz = std::min(maxCorner, dispHz * (0.82 + 0.052 * static_cast<double>(p)));
-            // Logarithmic sweep from near-Nyquist (zero bass group delay) down to targetHz!
-            const double pairHz = maxCorner * std::pow(targetHz / maxCorner, frac);
-            dispL_[static_cast<std::size_t>(p)].setFreq(pairHz, sr);
-            dispR_[static_cast<std::size_t>(p)].setFreq(pairHz, sr);
-        }
-    }
+    // Pair budget 0..8: pair p is fully in at budget >= p + 1 and eases in from identity over (p, p + 1).
+    const double targetDispBudget = dispAmt > 0.003 ? dispAmt * static_cast<double>(kDisperserPairs) : 0.0;
 
     // Tone Scoop (380 Hz boxiness carve + 6.2 kHz presence/air lift)
     const double scoop = std::clamp(
@@ -266,15 +285,17 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
     const double stealFadeCoef = std::exp(-1.0 / (0.0022 * sr));
     const double bodyAttackSamples = std::max(6.0, 0.00020 * sr); // 0.20 ms anti-click micro-attack!
     const double smoothFast = hba::dsp::onePoleCoef(0.005, invSr);
+    const double smoothDisperser = hba::dsp::onePoleCoef(0.020, invSr);
     const double shellTensionDecay = std::exp(-1.0 / (0.016 * sr));
     const double crushInc = std::clamp((wireToneHz * 1.4) / sr, 0.02, 0.48);
     const double lockLpAlpha = 1.0 - std::exp(-hba::dsp::kTwoPi * 700.0 * invSr);
     const int totalLat = latencySamples();
 
     // Hoist per-voice decay coefficients out of the inner sample loop
-    std::array<double, kMaxVoices> voiceBodyDecays{};
-    std::array<double, kMaxVoices> voiceWireDecays{};
-    for (int vi = 0; vi < kMaxVoices; ++vi) {
+    constexpr int kVoiceSlots = kMaxVoices + kReleaseVoices;
+    std::array<double, kVoiceSlots> voiceBodyDecays{};
+    std::array<double, kVoiceSlots> voiceWireDecays{};
+    for (int vi = 0; vi < kVoiceSlots; ++vi) {
         const auto& v = voices_[static_cast<std::size_t>(vi)];
         if (!v.active)
             continue;
@@ -294,7 +315,7 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
         double rawShellL = 0.0, rawShellR = 0.0;
         double rawWireL = 0.0, rawWireR = 0.0;
 
-        for (int vi = 0; vi < kMaxVoices; ++vi) {
+        for (int vi = 0; vi < kVoiceSlots; ++vi) {
             auto& v = voices_[static_cast<std::size_t>(vi)];
             if (!v.active)
                 continue;
@@ -303,7 +324,13 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
             const ArtProfile prof = profileFor(v.art);
             const double velGain = 0.25 + 0.75 * v.velocity;
 
-            if (v.stealing) {
+            if (v.releaseStep > 0.0) {
+                v.fadeOutGain -= v.releaseStep;
+                if (v.fadeOutGain <= 0.0) {
+                    v.active = false;
+                    continue;
+                }
+            } else if (v.stealing) {
                 v.fadeOutGain *= stealFadeCoef;
                 if (v.fadeOutGain < 1e-4) {
                     v.active = false;
@@ -545,10 +572,39 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
         double sumL = alignedBodyL + alignedShellL + alignedWireL;
         double sumR = alignedBodyR + alignedShellR + alignedWireR;
 
-        // 16-stage (8 matched pairs) 100% Series Flat-Magnitude Allpass Micro-Disperser!
-        for (int p = 0; p < activeDispPairs; ++p) {
-            sumL = dispL_[static_cast<std::size_t>(p)].process(sumL);
-            sumR = dispR_[static_cast<std::size_t>(p)].process(sumR);
+        // 16-stage (8 matched pairs) 100% Series Flat-Magnitude Allpass Micro-Disperser! Amount and corner glide
+        // (20 ms) so automating Disperser or Smack moves pairs in and out without a step.
+        double dispBudgetNow = dispBudgetSmooth_.step(targetDispBudget, smoothDisperser);
+        if (std::abs(dispBudgetNow - targetDispBudget) < 1.0e-4) {
+            dispBudgetSmooth_.snap(targetDispBudget);
+            dispBudgetNow = targetDispBudget;
+        }
+        double dispHzNow = dispHzSmooth_.step(dispHz, smoothDisperser);
+        if (std::abs(dispHzNow - dispHz) < 1.0e-4 * dispHz) {
+            dispHzSmooth_.snap(dispHz);
+            dispHzNow = dispHz;
+        }
+        if (dispHzNow != dispHzNow_ && ((i & 3) == 0 || dispHzNow == dispHz))
+            updateDisperserTargets(dispHzNow);
+        for (int p = 0; p < kDisperserPairs; ++p) {
+            const auto pi = static_cast<std::size_t>(p);
+            const double frac = std::clamp(dispBudgetNow - static_cast<double>(p), 0.0, 1.0);
+            if (frac <= 0.0) {
+                dispActive_[pi] = false;
+                continue;
+            }
+            // A pair joining the chain starts from the identity's (zero) state, not whatever it held when it left.
+            if (!dispActive_[pi]) {
+                dispL_[pi].reset();
+                dispR_[pi].reset();
+                dispActive_[pi] = true;
+            }
+            const double ease = frac * frac * (3.0 - 2.0 * frac);
+            const double c = -1.0 + (dispTargetC_[pi] + 1.0) * ease;
+            dispL_[pi].c = c;
+            dispR_[pi].c = c;
+            sumL = dispL_[pi].process(sumL);
+            sumR = dispR_[pi].process(sumR);
         }
 
         // Tone Scoop (380 Hz boxiness carve + 6.2 kHz crack/air shelf before clipping)
@@ -664,7 +720,6 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
                 telemetry_.scopePeak = static_cast<float>(std::max(0.15, scopePeakAbs_));
 
                 const double rms = std::sqrt(scopeRmsSum_ / static_cast<double>(scopeTotalSamples_));
-                telemetry_.peakDb = static_cast<float>(hba::dsp::gainToDb(std::max(1e-4, scopePeakAbs_)));
                 telemetry_.crestDb =
                     static_cast<float>(hba::dsp::gainToDb(std::max(1e-4, scopePeakAbs_) / std::max(1e-5, rms)));
 

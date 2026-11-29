@@ -3,6 +3,7 @@
 // Ported from Livecut, Copyright 2003-2004 Remy Muller.
 
 #include "engine/Effects.h"
+#include "engine/RealtimeAssert.h"
 
 #include <hba/dsp/limiter.h>
 
@@ -93,7 +94,7 @@ void Comb::startCut(std::size_t cut, std::size_t cuts) noexcept HBA_NONBLOCKING 
     // The parameter range keeps delays within the line; clamping keeps reads inside it regardless.
     const auto maxDelay = static_cast<double>(lineLeft.size() - 4);
     const auto delay = sweepSetting (startMs, endMs, cut, cuts) / 1000.0 * sampleRate;
-    assert (delay >= 1.0 && delay <= maxDelay);
+    LC_ASSERT(delay >= 1.0 && delay <= maxDelay);
     targetDelay = std::clamp (delay, 1.0, maxDelay);
 
     if (! smootherPrimed)

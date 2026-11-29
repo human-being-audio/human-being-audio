@@ -10,11 +10,12 @@ namespace dt {
 juce::File Resampler::directory() { return hba::host::studioUserDirectory("Datum", "Bounces"); }
 
 Resampler::Resampler()
-    : worker_("Datum WAV Bounce", [](const ExportRequest& req) {
+    : worker_("Datum WAV Bounce", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
           std::vector<float> left, right;
           Engine::renderOffline(req.params, req.pitchCurve, req.ampCurve, req.pattern,
                                 req.click.valid() ? &req.click : nullptr, req.sampleRate, req.bpm,
-                                req.renderPatternLoop, req.slotIndex, left, right);
+                                req.renderPatternLoop, req.slotIndex, left, right,
+                                [&cancel] { return cancel.requested(); });
           std::vector<float> interleaved(left.size() * 2u);
           for (std::size_t i = 0; i < left.size(); ++i) {
               interleaved[i * 2u] = left[i];

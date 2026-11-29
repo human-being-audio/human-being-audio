@@ -226,8 +226,8 @@ TEST_CASE ("A tempo change re-times each motion by its own curve", "[tape][motio
     }
     SECTION ("A spin-up lands on the track at its new end, shorter or longer, then plays on")
     {
-        for (const auto [at, remaining] : { std::pair { 100, 1400 }, std::pair { 1000, 500 }, std::pair { 1000, 3000 }, std::pair { 2900, 50 } })
-        {
+        for (const auto& [at, remaining] :
+             {std::pair{100, 1400}, std::pair{1000, 500}, std::pair{1000, 3000}, std::pair{2900, 50}}) {
             CAPTURE (at, remaining);
             Rig rig;
             rig.start (TapeMotion::spinUp, 3000);
@@ -624,8 +624,8 @@ TEST_CASE ("Tape plays the input exactly outside its stops and spin-ups", "[tape
     {
         double bpm, meter, ramp;
     };
-    for (const auto [bpm, meter, ramp] : { Case { 120.0, 4.0, 0.0 }, Case { 93.0, 4.0, 0.0 }, Case { 124.0, 5.0, 0.0 },
-                                           Case { 140.0, 2.5, 0.0 }, Case { 120.0, 4.0, .5 } })
+    for (const auto& [bpm, meter, ramp] : {Case{120.0, 4.0, 0.0}, Case{93.0, 4.0, 0.0}, Case{124.0, 5.0, 0.0},
+                                           Case{140.0, 2.5, 0.0}, Case{120.0, 4.0, .5}})
         for (const auto density : { 0.0, 2.0, 4.0 })
         {
             CAPTURE (bpm, meter, ramp, density);

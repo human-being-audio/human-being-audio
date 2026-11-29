@@ -11,7 +11,7 @@
 - **Sub-Safe LR4 Bypass:** Phase-locked Linkwitz-Riley 4th-order crossover (`50–240 Hz`) with mono collapse and exact latency alignment so sub weight stays punchy and phase-intact even at 100% Color.
 - **Exact Unity Transient Shield:** Dual-time-constant RMS-power transient separator (`transient + body == input`) keeping kick, snare, and pluck attacks razor-sharp while bodies bloom into iridescent chords.
 - **In-Frame Bark Auto-Tame:** Zero-extra-latency local spectral prominence attenuator targeting harsh `2–8 kHz` whistles before IFFT synthesis.
-- **Zero-Latency Live Mode (`Live 0ms`):** Switchable between `STFT 1024` precision and `0 ms` waveguide comb playback in the Studio Voice Bar.
+- **Zero-Latency Live Mode (`Live 0ms`):** Switchable between `STFT 1024` precision and STFT-free waveguide comb playback in the Studio Voice Bar. The only latency left is the always-on Grit stage's oversampler (1 sample at 1×, 5 at 2×, 6 at 4× Quality), which keeps the sub and transient bands phase-aligned with the colored body at every Grit setting.
 - **Built-In `DEMO` Audition:** Instant internal 172 BPM Neuro Reese + Breakbeat exciter for Standalone and quick sound design.
 
 ## Build & Test

@@ -26,6 +26,9 @@ class Model : public hba::ui::PresetMenuHost {
 
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
+    // A discrete step (mouse-wheel notch, arrow key): like begin(), but a burst on one control
+    // coalesces into a single undo step. Followed by set() and end().
+    virtual void beginNudge(ParamId id) = 0;
     virtual void set(ParamId id, float real) = 0;
     virtual void end(ParamId id) = 0;
 
@@ -34,6 +37,8 @@ class Model : public hba::ui::PresetMenuHost {
 
     virtual hba::dsp::Curve laneCurve(int lane) const = 0;
     virtual void setLaneCurve(int lane, const hba::dsp::Curve& curve) = 0;
+    // Draws `curve` into `lane` and switches its shape to Custom as one undo step.
+    virtual void setCustomLaneCurve(int lane, const hba::dsp::Curve& curve) = 0;
 
     virtual const TelemetrySnapshot& visuals() = 0;
     virtual void refreshVisuals() {}

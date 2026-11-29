@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "tg/engine.h"
 
+#include "spiral_math.h"
+
 #include <hba/dsp/oscillator.h>
 #include <hba/dsp/pitch.h>
 
@@ -124,24 +126,28 @@ double Engine::oscSample(TimbreKind kind, double phase, double inc, double forma
 }
 
 void Engine::renderSpiralSample(const ModeRenderArgs& a, double& sumBodyL, double& sumBodyR, double& sumSub,
-                                double& lastEffectiveBellHz) noexcept HBA_NONBLOCKING {
+                                double& lastEffectiveBellLog2) noexcept HBA_NONBLOCKING {
     const double playedPc = std::fmod(a.rootMidi, 12.0);
     const double normPc = playedPc < 0.0 ? playedPc + 12.0 : playedPc;
     const double baseOctaveMidi = 12.0 + normPc; // ~16..31 Hz floor
     const double octaveShift = std::clamp((a.rootMidi - (36.0 + normPc)) / 12.0, -2.0, 2.5);
-    const double effBellHz = std::clamp(a.curBellCenter * std::pow(2.0, octaveShift * 0.75), 65.0, 4800.0);
-    lastEffectiveBellHz = effBellHz;
-    const double bellCenterU =
-        std::clamp((12.0 * std::log2(effBellHz / std::max(12.0, midiToHz(baseOctaveMidi)))) / a.ratioSemi, 0.75, 6.25);
+    const double effBellLog2 = spiral::effectiveBellLog2(a.bellLog2, octaveShift);
+    lastEffectiveBellLog2 = effBellLog2;
+    const double bellCenterU = spiral::bellCentreSteps(effBellLog2, baseOctaveMidi, a.ratioSemi);
 
+    // One exp2 per partial: every chord voice plays the same seven partials times its own ratio.
     std::array<double, kOctaveCount> bellW{};
     std::array<double, kOctaveCount> partialU{};
+    std::array<double, kOctaveCount> partialMidi{};
+    std::array<double, kOctaveCount> partialHz{};
     double bellPow = 0.0;
     for (int k = 0; k < kOctaveCount; ++k) {
         const auto ki = static_cast<std::size_t>(k);
         const double u = hba::dsp::frac((static_cast<double>(k) + a.curSpiralPos) / static_cast<double>(kOctaveCount)) *
                          static_cast<double>(kOctaveCount);
         partialU[ki] = u;
+        partialMidi[ki] = baseOctaveMidi + u * a.ratioSemi;
+        partialHz[ki] = midiToHz(partialMidi[ki]);
         const double b = spiralBellWeight(u, static_cast<double>(kOctaveCount), bellCenterU, a.bellWidth);
         bellW[ki] = b;
         bellPow += b * b;
@@ -154,6 +160,7 @@ void Engine::renderSpiralSample(const ModeRenderArgs& a, double& sumBodyL, doubl
     for (int v = 0; v < chordVoices; ++v) {
         const auto vi = static_cast<std::size_t>(v);
         const double chordSemi = a.spiralChord.intervals[vi];
+        const double chordRatio = a.chordRatio[vi];
         const double pan = (chordVoices == 1) ? 0.0 : (kBasePans[vi] * a.width);
         const double panL = std::cos((pan + 1.0) * 0.25 * hba::dsp::kPi);
         const double panR = std::sin((pan + 1.0) * 0.25 * hba::dsp::kPi);
@@ -161,8 +168,7 @@ void Engine::renderSpiralSample(const ModeRenderArgs& a, double& sumBodyL, doubl
         for (int k = 0; k < kOctaveCount; ++k) {
             const auto ki = static_cast<std::size_t>(k);
             const double u = partialU[ki];
-            const double midi = baseOctaveMidi + u * a.ratioSemi + chordSemi;
-            const double hz = std::clamp(midiToHz(midi), 16.0, 0.44 * a.sr);
+            const double hz = std::clamp(partialHz[ki] * chordRatio, 16.0, 0.44 * a.sr);
             const double bell = bellW[ki] * rmsNorm;
 
             if (v == 0 && a.captureTelemetry) {
@@ -187,7 +193,8 @@ void Engine::renderSpiralSample(const ModeRenderArgs& a, double& sumBodyL, doubl
             }
 
             if (v == 0) {
-                const double subW = subAnchorWeight(hz) * wrapSubBoundaryGuard(u, static_cast<double>(kOctaveCount));
+                const double subW = spiral::subAnchorWeightAtMidi(partialMidi[ki] + chordSemi, hz) *
+                                    wrapSubBoundaryGuard(u, static_cast<double>(kOctaveCount));
                 ps.phaseSub = hba::dsp::frac(ps.phaseSub + hz * a.invSr);
                 if (subW > 1e-5)
                     sumSub += subW * std::sin(hba::dsp::kTwoPi * ps.phaseSub) * 0.62;

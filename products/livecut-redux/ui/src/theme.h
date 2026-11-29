@@ -45,18 +45,6 @@ inline constexpr std::array<unsigned, 8> program{
 
 inline unsigned programArgb(int index) { return program[static_cast<std::size_t>(std::clamp(index, 0, 7))]; }
 
-inline unsigned lerpArgb(unsigned a, unsigned b, float t) {
-    t = std::clamp(t, 0.0f, 1.0f);
-    const auto mixByte = [t](unsigned ca, unsigned cb) {
-        return static_cast<unsigned>(
-            std::lround(static_cast<float>(ca) + (static_cast<float>(cb) - static_cast<float>(ca)) * t));
-    };
-    const unsigned oa = mixByte((a >> 24) & 0xffu, (b >> 24) & 0xffu);
-    const unsigned or_ = mixByte((a >> 16) & 0xffu, (b >> 16) & 0xffu);
-    const unsigned og = mixByte((a >> 8) & 0xffu, (b >> 8) & 0xffu);
-    const unsigned ob = mixByte(a & 0xffu, b & 0xffu);
-    return (oa << 24) | (or_ << 16) | (og << 8) | ob;
-}
 } // namespace colour
 
 namespace metric {

@@ -13,7 +13,6 @@ permissions:
 env:
   CTEST_PARALLEL_LEVEL: 4
   CMAKE_BUILD_PARALLEL_LEVEL: 4
-  PLUGINVAL_VERSION: v1.0.4
   VST3SDK_TAG: v3.8.1_build_84
   ARTEFACTS: build/dev/Livecut_artefacts/RelWithDebInfo
   CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
@@ -38,26 +37,47 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.windows_only && '["windows-2025-vs2026"]' || '["macos-26","windows-2025-vs2026"]') }}
-    env:
-      PLUGINVAL_BIN: ${{ matrix.os == 'macos-26' && 'pluginval.app/Contents/MacOS/pluginval' || 'pluginval.exe' }}
-      PLUGINVAL_ZIP: ${{ matrix.os == 'macos-26' && 'pluginval_macOS.zip' || 'pluginval_Windows.zip' }}
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
+          sparse-checkout: |
+            /*
+            !/web/
+          sparse-checkout-cone-mode: false
 
-      - if: runner.os == 'macOS'
-        run: brew install ninja ccache
+      - name: Install Ninja and ccache if the image lacks them
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          missing=()
+          for tool in ninja ccache; do
+            command -v "$tool" >/dev/null || missing+=("$tool")
+          done
+          if ((${#missing[@]} > 0)); then
+            brew install "${missing[@]}"
+          fi
 
       - uses: actions/cache@v5
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
 
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
+        id: ccache
         with:
           path: .ccache
           key: ccache-livecut-${{ runner.os }}-${{ github.sha }}
           restore-keys: ccache-livecut-${{ runner.os }}-
+
+      - uses: actions/cache@v5
+        if: runner.os == 'Windows'
+        with:
+          path: C:\Program Files\LLVM
+          key: llvm-win64-23.1.6
 
       - uses: actions/cache@v5
         if: runner.os == 'Windows'
@@ -73,7 +93,7 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: .pluginval
-          key: pluginval-${{ runner.os }}-${{ env.PLUGINVAL_VERSION }}
+          key: pluginval-${{ runner.os }}-${{ hashFiles('factory/release/pluginval.sh') }}
 
       - name: Test installer preinstall script
         if: runner.os == 'macOS'
@@ -138,18 +158,14 @@ jobs:
             Copy-Item -Path $found.FullName -Destination $valBin -Force
           }
 
-      - name: Download pluginval (if not cached)
+      - name: Fetch the pinned pluginval
         run: |
-          PV_BIN="$GITHUB_WORKSPACE/.pluginval/$PLUGINVAL_BIN"
-          if [[ ! -f "$PV_BIN" ]]; then
-            mkdir -p "$GITHUB_WORKSPACE/.pluginval"
-            curl -sSfL -o "$RUNNER_TEMP/pluginval.zip" "https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_VERSION}/$PLUGINVAL_ZIP"
-            unzip -q -o "$RUNNER_TEMP/pluginval.zip" -d "$GITHUB_WORKSPACE/.pluginval"
-          fi
+          pluginval=$(bash "$GITHUB_WORKSPACE/factory/release/pluginval.sh" --fetch "$GITHUB_WORKSPACE/.pluginval")
+          echo "PLUGINVAL=$pluginval" >> "$GITHUB_ENV"
 
       - name: Validate VST3
         run: |
-          "$GITHUB_WORKSPACE/.pluginval/$PLUGINVAL_BIN" --strictness-level 10 --skip-gui-tests --timeout-ms 300000 \
+          "$PLUGINVAL" --strictness-level 10 --skip-gui-tests --timeout-ms 300000 \
             --vst3validator "$GITHUB_WORKSPACE/.vst3validator/validator${{ runner.os == 'Windows' && '.exe' || '' }}" \
             --validate "$ARTEFACTS/VST3/Livecut Redux.vst3"
 
@@ -161,15 +177,12 @@ jobs:
           cp -R "$ARTEFACTS/AU/Livecut Redux.component" ~/Library/Audio/Plug-Ins/Components/
           pkill -9 -x -u "$UID" AudioComponentRegistrar || [ "$?" -eq 1 ]  # exit 1 means it was not running
           auval -strict -v aumf Lvct Sdrn
-          "$GITHUB_WORKSPACE/.pluginval/$PLUGINVAL_BIN" --strictness-level 10 --skip-gui-tests --timeout-ms 300000 \
+          "$PLUGINVAL" --strictness-level 10 --skip-gui-tests --timeout-ms 300000 \
             --validate ~/"Library/Audio/Plug-Ins/Components/Livecut Redux.component"
 
-      - name: Upload plugins
-        uses: actions/upload-artifact@v7
+      # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
+      - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
         with:
-          name: Livecut-Redux-${{ runner.os == 'macOS' && 'macOS' || 'Windows-x64' }}
-          path: |
-            products/livecut-redux/${{ env.ARTEFACTS }}/VST3
-            products/livecut-redux/${{ env.ARTEFACTS }}/AU
-            products/livecut-redux/${{ env.ARTEFACTS }}/Standalone
-          if-no-files-found: error
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}

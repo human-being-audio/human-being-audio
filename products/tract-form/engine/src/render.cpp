@@ -2,6 +2,8 @@
 
 #include "tf/engine.h"
 
+#include <hba/dsp/control.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -9,7 +11,7 @@ namespace tf {
 
 std::vector<float> renderOffline(const RenderRequest& request) { return renderOffline(request, nullptr); }
 
-std::vector<float> renderOffline(const RenderRequest& request, RenderStats* stats) {
+std::vector<float> renderOffline(const RenderRequest& request, RenderStats* stats, const RenderCancelFn& cancelled) {
     constexpr int kBlock = 64;  // small, so the gain-reduction statistics are fine-grained
     const double sampleRate = request.sampleRate > 0.0 ? request.sampleRate : 48000.0;
     const double bpm = std::clamp(request.bpm, 20.0, 999.0);
@@ -37,6 +39,8 @@ std::vector<float> renderOffline(const RenderRequest& request, RenderStats* stat
     double grSum = 0.0, grMax = 0.0, clipSum = 0.0, clipMax = 0.0;
     long long blocks = 0;
     for (long long pos = 0; pos < rendered;) {
+        if (cancelled && cancelled())
+            return {};
         // The note-off lands exactly on frame `held` of the input timeline.
         long long end = std::min(rendered, pos + kBlock);
         if (!released && pos < held && end > held) end = held;
@@ -67,10 +71,9 @@ std::vector<float> renderOffline(const RenderRequest& request, RenderStats* stat
         const long long fadeFrames =
             std::min(total, std::max(1LL, static_cast<long long>(std::llround(0.002 * sampleRate))));
         const long long fadeStart = total - fadeFrames;
-        constexpr double kPi = 3.14159265358979323846;
         for (long long i = 0; i < fadeFrames; ++i) {
             const double t = static_cast<double>(i + 1) / static_cast<double>(fadeFrames);
-            const auto gain = static_cast<float>(0.5 * (1.0 + std::cos(kPi * t)));
+            const auto gain = static_cast<float>(0.5 * (1.0 + std::cos(hba::dsp::kPi * t)));
             const auto frame = static_cast<std::size_t>(fadeStart + i) * 2;
             out[frame] *= gain;
             out[frame + 1] *= gain;
@@ -88,5 +91,4 @@ std::vector<float> renderOffline(const RenderRequest& request, RenderStats* stat
     }
     return out;
 }
-
 }

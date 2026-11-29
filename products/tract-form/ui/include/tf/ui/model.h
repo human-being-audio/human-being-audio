@@ -76,6 +76,9 @@ class Model : public hba::ui::PresetMenuHost {
     // Real parameter values, as in tf::Params.
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
+    // A discrete step (mouse-wheel notch, arrow key) instead of begin(): a burst of them on one
+    // control is one undo step.
+    virtual void beginNudge(ParamId id) { begin(id); }
     virtual void set(ParamId id, float real) = 0;
     virtual void end(ParamId id) = 0;
 
@@ -85,6 +88,17 @@ class Model : public hba::ui::PresetMenuHost {
     // A lane's drawn curve, played when its shape is Custom.
     virtual Curve laneCurve(int lane) const = 0;
     virtual void setLaneCurve(int lane, const Curve& curve) = 0;
+    // An edit in the movement panel: the curve, and the lane set to play it (shape Custom). The
+    // plugin makes this one undo step.
+    virtual void setCustomLaneCurve(int lane, const Curve& curve) {
+        setLaneCurve(lane, curve);
+        const ParamId shape = laneParam(lane, LaneField::shape);
+        if (static_cast<int>(get(shape) + 0.5f) != static_cast<int>(LaneShape::custom)) {
+            begin(shape);
+            set(shape, static_cast<float>(LaneShape::custom));
+            end(shape);
+        }
+    }
 
     virtual std::string presetName() const = 0;
     // In menu order: grouped by category.

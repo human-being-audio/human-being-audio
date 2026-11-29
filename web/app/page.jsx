@@ -1,8 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import ligatureImage from "../../products/ligature/press/screenshots/ligature-interface.png";
 import { PLATFORMS, PRODUCTS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.mjs";
 import { PRODUCT_MEDIA } from "../lib/media.mjs";
+import { PRODUCT_IMAGES } from "../lib/productImages.mjs";
 import { readCatalog } from "../lib/releases.mjs";
 import Hero from "./Hero";
 import { ProductGallery, ProductVideo } from "./ProductMedia";
@@ -10,10 +10,7 @@ import ShowcasePlayer from "./ShowcasePlayer";
 
 export const revalidate = 60;
 
-// Fallback static screenshots only for products without a video in PRODUCT_MEDIA.
-const PRODUCT_IMAGES = {
-  ligature: ligatureImage,
-};
+const REPOSITORY_SLUG = new URL(STUDIO.repository).pathname.slice(1);
 
 function Product({ product, release, unavailable }) {
   const { slug } = product;
@@ -259,10 +256,7 @@ export default async function Page() {
                 Compare its SHA-256 with the value under Files and checksums.
                 The GitHub release also includes SHA256SUMS and build
                 provenance. Check provenance with{" "}
-                <code>
-                  gh attestation verify FILE --repo
-                  seandearnaley/human-being-audio
-                </code>
+                <code>gh attestation verify FILE --repo {REPOSITORY_SLUG}</code>
                 .
               </div>
             </details>

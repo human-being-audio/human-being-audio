@@ -31,7 +31,7 @@ class Presets {
 
   private:
     void scanPresets();
-    void applyPreset(const PresetData& data, int index, bool notifyHost = true);
+    void applyPreset(const PresetData& data, int index);
     void syncIndexFromName();
 
     juce::AudioProcessorValueTreeState& state_;

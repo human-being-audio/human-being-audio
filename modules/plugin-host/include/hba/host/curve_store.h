@@ -32,7 +32,7 @@ template <int LaneCount> class CurveStore {
     hba::dsp::Curve get(int lane) const {
         if (lane < 0 || lane >= LaneCount)
             return defaults_[0];
-        return mailbox_.get()[static_cast<std::size_t>(lane)];
+        return mailbox_.read([lane](const LaneCurves& curves) { return curves[static_cast<std::size_t>(lane)]; });
     }
 
     void set(int lane, const hba::dsp::Curve& curve) {

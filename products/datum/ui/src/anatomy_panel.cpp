@@ -158,7 +158,7 @@ class ImpactColumn final : public Panel, public Live {
     std::string wavName_;
 };
 
-// Column 3: 03 SHAPE (Phase-Native 3-Band + Transient + 8x ADAA2 + Box-Cut)
+// Column 3: 03 SHAPE (Phase-Native 3-Band + Transient + 4-16x oversampled ADAA2 + Box-Cut)
 class ShapeColumn final : public Panel {
   public:
     explicit ShapeColumn(Context& ctx)

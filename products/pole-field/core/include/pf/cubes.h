@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // 14-pole Z-plane filter cubes (7 cascaded 2nd-order pole-zero stages),
 // polar-stable trilinear interpolation, analytical passband auto-makeup,
 // exact TPT transfer response evaluation, and offline 14th-order Burg LPC imprinting.

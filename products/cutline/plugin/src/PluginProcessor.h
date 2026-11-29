@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "CurveStore.h"
 #include "MidiExporter.h"
 #include "Parameters.h"
 #include "PatternStore.h"
@@ -76,7 +75,6 @@ class PluginProcessor final : public juce::AudioProcessor {
     ParameterValues values_;
     Engine engine_;
     LaneCurves audioCurves_ = defaultLaneCurves();
-    GrooveState audioGroove_{};
     MidiEventBuffer outEvents_{};
     juce::MidiBuffer bypassMidi_; // note-offs then the pass-through input, while bypassed
     // Notes whose note-on passed through while bypassed, per channel: their note-offs must reach the instrument even

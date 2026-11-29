@@ -12,7 +12,10 @@
 #include <hba/dsp/envelope_curve.h>
 
 #include <array>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -27,13 +30,39 @@ struct Transport {
 
 struct ClickSample {
     static constexpr int kMaxSamples = 48000;
+    // A voice plays its impact layer (beater, FM, noise and this sample) for its first kWindowSeconds.
+    static constexpr double kWindowSeconds = 0.140;
+    // Auto-align may delay the sample (negative offsetSamples) by up to this much to land its peak on
+    // the core's first peak, so only kWindowSeconds - kMaxDelaySeconds of it can ever play in full.
+    static constexpr double kMaxDelaySeconds = 0.008;
+    static constexpr double kPlayableSeconds = kWindowSeconds - kMaxDelaySeconds;
+    static constexpr double kFadeOutSeconds = 0.004;
+    // Rates a click may carry. Files and sessions are untrusted, and every size derived from the rate
+    // (playable length, auto-align window) must stay small.
+    static constexpr double kMinSampleRate = 8000.0;
+    static constexpr double kMaxSampleRate = 768000.0;
+    static bool supportedRate(double rate) noexcept {
+        return std::isfinite(rate) && rate >= kMinSampleRate && rate <= kMaxSampleRate;
+    }
+
     std::vector<float> mono;
     double sampleRate = 48000.0;
-    int offsetSamples = 0; // auto-aligned onset offset
+    // Source sample read at the voice's first output sample. Positive skips into the sample;
+    // negative (down to -kMaxDelaySeconds) delays it.
+    int offsetSamples = 0;
     float polarity = 1.0f; // +1 or -1
     std::string name;
 
     bool valid() const noexcept { return !mono.empty(); }
+
+    // Cuts the sample to kPlayableSeconds (and kMaxSamples) and fades its last kFadeOutSeconds out, so
+    // whatever offset auto-align picks, the voice's impact window never cuts it off mid-waveform.
+    // (Import does this; a recalled session only needs it if it holds more than playableSamples().)
+    void trimToPlayable();
+    std::size_t playableSamples() const noexcept;
+    int maxDelaySamples() const noexcept;
+    // sampleRate if supported, else 48 kHz.
+    double effectiveRate() const noexcept { return supportedRate(sampleRate) ? sampleRate : 48000.0; }
 };
 
 struct PreviewSnapshot {
@@ -103,6 +132,7 @@ class Engine {
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
                  const float* sidechainL = nullptr, const float* sidechainR = nullptr) noexcept DT_NONBLOCKING;
 
+    // Whole-sample delay of every output path (the body shaper's oversampler; sub and impact are matched to it).
     int latencySamples() const noexcept DT_NONBLOCKING;
     int oversamplingFactor() const noexcept DT_NONBLOCKING;
     const TelemetrySnapshot& telemetry() const noexcept DT_NONBLOCKING;
@@ -122,19 +152,27 @@ class Engine {
                                          double sampleRate = 48000.0);
 
     // Sub-Link solvers: find optimal startPhase (0..360 deg) aligning kick to captured sidechain wave.
+    // slotIndex is the kit slot the scope was captured from (TelemetrySnapshot::lastSlot).
     static float solveSubLinkPhase(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
                                    const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
-                                   const std::array<float, kScopePoints>& sidechainScope, float* outBestCorr = nullptr);
+                                   const std::array<float, kScopePoints>& sidechainScope, int slotIndex = 0,
+                                   float* outBestCorr = nullptr);
 
-    // Auto-align an external click sample against the core's first peak cycle.
+    // Auto-aligns an external click sample to the core: the sample's main peak (largest |x| in its first
+    // 20 ms) is placed on the core's first peak (first extremum reaching half the core's largest |y| in
+    // its first 8 ms, active slot, no click layer), and its polarity is flipped if the two peaks disagree.
     static void autoAlignClick(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                               const hba::dsp::EnvelopeCurve& ampCurve, ClickSample& sample);
+                               const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
+                               ClickSample& sample);
 
-    // Offline high-precision WAV renderer (one-shot at sample 0 OR full context pattern loop).
+    // Offline high-precision WAV renderer (one-shot at sample 0 OR full context pattern loop). The
+    // oversampler latency is removed, so a one-shot starts at sample 0. `cancelled` is polled every block;
+    // once it returns true the render stops and both outputs come back empty.
     static void renderOffline(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
                               const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
                               const ClickSample* click, double sampleRate, double bpm, bool renderPatternLoop,
-                              int slotIndex, std::vector<float>& outLeft, std::vector<float>& outRight);
+                              int slotIndex, std::vector<float>& outLeft, std::vector<float>& outRight,
+                              const std::function<bool()>& cancelled = {});
 
     // Export current ComposePattern as 960-PPQ Type-0 Standard MIDI File bytes.
     static std::vector<std::uint8_t> encodePatternMidi(const Params& params, const ComposePattern& pattern, double bpm);

@@ -344,8 +344,8 @@ double offHarmonicDb(const Signal& x, std::size_t begin, std::size_t end, double
     return std::max(-300.0, 10.0 * std::log10(std::max(off, 1e-300) / total));
 }
 
-double harmonicToleranceHz(double voiceOffsetAHz, double voiceOffsetBHz) {
-    return std::max(kMinHarmonicToleranceHz, 1.5 * std::max(std::abs(voiceOffsetAHz), std::abs(voiceOffsetBHz)));
+double harmonicToleranceHz(double voiceOffsetHz) {
+    return std::max(kMinHarmonicToleranceHz, 1.5 * std::abs(voiceOffsetHz));
 }
 
 double bandPowerDb(const Signal& x, std::size_t begin, std::size_t end, double sampleRate, double lo, double hi) {

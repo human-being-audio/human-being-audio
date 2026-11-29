@@ -43,7 +43,7 @@ constexpr double kSteadyFrom = 0.5;  // seconds: attack and smoothing are over
 double offHarmonic(const Rendered& out, const Params& p, int note, double fs, double bpm) {
     const double f0 = noteHz(note);
     const auto spread = harmonicSpreadHz(p, f0, bpm);
-    const double tol = analysis::harmonicToleranceHz(spread.flatHz, spread.flatHz);
+    const double tol = analysis::harmonicToleranceHz(spread.flatHz);
     const Signal m = mid(out);
     return analysis::offHarmonicDb(m, static_cast<std::size_t>(kSteadyFrom * fs), m.size(), fs, f0, tol,
                                    spread.perHarmonicHz);

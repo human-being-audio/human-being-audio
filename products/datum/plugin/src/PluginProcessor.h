@@ -39,7 +39,8 @@ class PluginProcessor final : public juce::AudioProcessor,
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.9; }
+    // Longest voice: Length 900 ms x slot Length 2.0 clamps to 1.40 s, plus up to 15 ms of Zero-X snap.
+    double getTailLengthSeconds() const override { return 1.5; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
