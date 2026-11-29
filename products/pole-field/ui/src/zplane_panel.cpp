@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The main upper deck:
 //   Left  — Interactive 3D Z-plane unit circle + X/Y morph surface + Z depth rail
 //   Mid   — Real-time 14-pole transfer curve overlaid on live FFT spectrum + Sub Lock + Goniometer
@@ -14,7 +15,6 @@
 namespace pf::ui {
 
 namespace {
-constexpr float kPi = 3.14159265f;
 constexpr float kSqrtHalf = 0.70710678f;
 constexpr float kLeftWidth = 408.0f;
 constexpr float kRightWidth = 304.0f;
@@ -100,8 +100,8 @@ public:
         for (int s = 0; s < stages; ++s) {
             const ZPlanePoint zp = stageZPoint(lat.stages[static_cast<std::size_t>(s)], vis.sampleRate);
             // Warp angle visually with power 0.45 so low/mid neuro frequencies spread clearly around the unit circle.
-            const float pAng = std::pow(zp.poleTheta / kPi, 0.45f) * kPi;
-            const float zAng = std::pow(zp.zeroTheta / kPi, 0.45f) * kPi;
+            const float pAng = std::pow(zp.poleTheta / hba::ui::kUiPi, 0.45f) * hba::ui::kUiPi;
+            const float zAng = std::pow(zp.zeroTheta / hba::ui::kUiPi, 0.45f) * hba::ui::kUiPi;
 
             for (float sign : { 1.0f, -1.0f }) {
                 const float zx = cx + std::cos(sign * zAng) * zp.zeroR * rad;
@@ -720,7 +720,7 @@ private:
     float div2Y_ = 0.0f;
     float div3Y_ = 0.0f;
 };
-}
+} // namespace
 
 std::unique_ptr<Panel> makeZPlanePanel(Context& context) { return std::make_unique<ZPlanePanel>(context); }
 

@@ -1049,7 +1049,7 @@ void fuzz(std::uint32_t seed, bool slicer, int blocks) {
     double ppq = static_cast<double>(rng.range(-8, 8));
     const double bpm = std::vector<double>{60.0, 120.0, 172.0, 240.0}[static_cast<std::size_t>(rng.range(0, 3))];
     bool playing = true;
-    const std::array<int, 4> inputNotes{48, 55, 60, 63}; // 60 and 63 are also Pad MIDI's C3 and D#3
+    const std::array<int, 4> inputNotes{48, 55, 60, 63}; // 60 and 63 are also Pad MIDI's C4 and D#4
     std::array<bool, 4> inputOn{};
     int noteOns = 0;
     for (int blk = 0; blk < blocks; ++blk) {

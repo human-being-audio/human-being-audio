@@ -10,9 +10,9 @@
 using namespace livecut::engine;
 
 TEST_CASE("Livecut 2.0 engine is deterministic, block-size invariant, and bounded across all Classic procedures",
-          "[cutter][perform][legacy]") {
-    const auto procedure = GENERATE (0, 1, 2, 3);
-    const auto blockSize = GENERATE (137, 512);
+          "[cutter][perform][blocksize]") {
+    const auto procedure = GENERATE(0, 1, 2, 3);
+    const auto blockSize = GENERATE(137, 512);
     Cutter a, b;
     constexpr double rate = 48000.0;
     a.prepare(rate);
@@ -54,8 +54,8 @@ TEST_CASE("Livecut 2.0 engine is deterministic, block-size invariant, and bounde
     double beats = 0.0;
     for (int done = 0; done < totalFrames;) {
         const int n = std::min(blockSize, totalFrames - done);
-        const auto bar = static_cast<std::int64_t> (std::floor (beats / 4.0));
-        const auto into = beats - static_cast<double> (bar) * 4.0;
+        const auto bar = static_cast<std::int64_t>(std::floor(beats / 4.0));
+        const auto into = beats - static_cast<double>(bar) * 4.0;
         a.process(leftA.data() + done, rightA.data() + done, n, {172.0, 4.0}, {bar, into});
         done += n;
         beats += n * 172.0 / 60.0 / rate;

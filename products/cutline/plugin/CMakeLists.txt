@@ -27,8 +27,6 @@ juce_add_binary_data(CutlineLibrary HEADER_NAME CutlineLibraryData.h NAMESPACE C
 # Compile plugin sources once into Cutline (JUCE's SharedCode static archive)
 # so tests link directly instead of recompiling plugin & JUCE.
 target_sources(Cutline PRIVATE
-    src/CurveStore.cpp
-    src/CurveStore.h
     src/Library.cpp
     src/Library.h
     src/MidiExporter.cpp

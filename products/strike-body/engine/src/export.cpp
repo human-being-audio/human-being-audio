@@ -12,22 +12,18 @@
 
 namespace sb {
 
-std::vector<float> renderOneShot(const OneShotRequest& req) {
+std::vector<float> renderOneShot(const OneShotRequest& req, const std::function<bool()>& cancelled) {
     const double sr = req.sampleRate > 8000.0 ? req.sampleRate : 48000.0;
-    const double tight = std::clamp(static_cast<double>(req.params.real(ParamId::macroTight)) * 0.01, -1.0, 1.0);
-    const double decayScale = std::pow(2.45, -tight);
-    const double maxDecaySec = std::max({static_cast<double>(req.params.real(ParamId::bodyDecay)),
-                                         static_cast<double>(req.params.real(ParamId::shellDecay)),
-                                         static_cast<double>(req.params.real(ParamId::wireDecay))}) *
-                               0.001 * decayScale;
-    const double maxSec = std::clamp(maxDecaySec * 5.2 + 0.25, 0.40, 3.8);
-    const int totalFrames = static_cast<int>(std::llround(maxSec * sr));
+    Params p = req.params;
+    p.set(ParamId::humanize, 0.0f);
+    p.set(ParamId::bypass, 0.0f); // the host's bypass mutes playback, not a bounce
 
     constexpr int kBlock = 256;
     auto engine = std::make_unique<Engine>();
     engine->prepare(sr, kBlock, req.oversampling);
-    Params p = req.params;
-    p.set(ParamId::humanize, 0.0f);
+    // Tail as the host is told it (60 dB down, incl. Metal's shell-decay stretch and the Micro-Room), plus latency.
+    const double maxSec = std::clamp(Engine::tailSeconds(p), 0.40, kMaxOneShotSeconds);
+    const int totalFrames = static_cast<int>(std::llround(maxSec * sr)) + engine->latencySamples();
     // Prime cached params and trigger directly (invariant to Kit Map vs Chromatic mode!)
     engine->process(p, nullptr, nullptr, 0);
     engine->trigger(req.articulation, req.velocity, req.pitchRatio);
@@ -36,6 +32,8 @@ std::vector<float> renderOneShot(const OneShotRequest& req) {
     std::vector<float> bufL(kBlock), bufR(kBlock);
     int done = 0;
     while (done < totalFrames) {
+        if (cancelled && cancelled())
+            return {};
         const int n = std::min(kBlock, totalFrames - done);
         engine->process(p, bufL.data(), bufR.data(), n);
         for (int i = 0; i < n; ++i) {
@@ -91,7 +89,9 @@ std::vector<float> renderOneShot(const OneShotRequest& req) {
     }
     const int fadeOut = std::min(outFrames / 4, static_cast<int>(0.006 * sr));
     for (int i = 0; i < fadeOut; ++i) {
-        const float g = 0.5f * (1.0f + std::cos(3.14159265f * static_cast<float>(i) / static_cast<float>(fadeOut)));
+        const float g =
+            0.5f *
+            (1.0f + std::cos(static_cast<float>(hba::dsp::kPi) * static_cast<float>(i) / static_cast<float>(fadeOut)));
         const auto idx = static_cast<std::size_t>(outFrames - fadeOut + i) * 2u;
         out[idx] *= g;
         out[idx + 1u] *= g;

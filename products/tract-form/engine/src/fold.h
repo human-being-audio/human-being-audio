@@ -36,14 +36,6 @@ inline double shapeAntiderivative(FoldType type, double u) noexcept TF_NONBLOCKI
     return hba::dsp::ad1Shaper(toShaperModel(type), u);
 }
 
-inline constexpr double kAdaaEpsilon = hba::dsp::Adaa1<hba::dsp::TanhShaper>::kEps;
-
-inline double adaa(FoldType type, double u, double u1) noexcept TF_NONBLOCKING {
-    const double d = u - u1;
-    if (std::abs(d) < kAdaaEpsilon) return shape(type, 0.5 * (u + u1));
-    return (shapeAntiderivative(type, u) - shapeAntiderivative(type, u1)) / d;
-}
-
 class Folder {
 public:
     void prepare(double sampleRate) noexcept TF_NONBLOCKING {

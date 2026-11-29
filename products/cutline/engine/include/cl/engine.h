@@ -62,8 +62,16 @@ class Engine {
 
     void setLaneCurves(const LaneCurves& curves) noexcept CL_NONBLOCKING;
     void setGroove(const GrooveState& groove) noexcept CL_NONBLOCKING;
+    // setGroove without the intermediate copy: `pull(GrooveState&)` (a mailbox pull) writes straight into the
+    // engine's groove and returns whether it did.
+    template <typename Pull> bool pullGroove(Pull&& pull) noexcept CL_NONBLOCKING {
+        if (!pull(grooveStorage()))
+            return false;
+        grooveChanged();
+        return true;
+    }
 
-    // Live MIDI input: C3-F3 engage the six pad programs when Pad MIDI is on (drum mode); in MIDI Slicer
+    // Live MIDI input: C4-F4 (60-65) engage the six pad programs when Pad MIDI is on (drum mode); in MIDI Slicer
     // mode the notes are the chord to slice, or the clip to capture.
     void inputNoteOn(int midiNote, int velocity, double ppq = -1.0) noexcept CL_NONBLOCKING;
     void inputNoteOff(int midiNote, double ppq = -1.0) noexcept CL_NONBLOCKING;
@@ -83,6 +91,8 @@ class Engine {
     std::span<const SentNote> sentNotes() const noexcept CL_NONBLOCKING;
     PlayPosition position() const noexcept CL_NONBLOCKING;
     const SlicerPlan& slicerPlan() const noexcept CL_NONBLOCKING;
+    // Changes whenever slicerPlan() does (always in 1..2^31-1), so telemetry copies the ~18 KB plan only then.
+    std::uint32_t slicerPlanRevision() const noexcept CL_NONBLOCKING;
     HeldNotes activeHeldNotes() const noexcept CL_NONBLOCKING;
     int activeScene() const noexcept CL_NONBLOCKING;
     int pendingScene() const noexcept CL_NONBLOCKING;
@@ -102,6 +112,9 @@ class Engine {
     bool isPlaying() const noexcept CL_NONBLOCKING;
 
   private:
+    GrooveState& grooveStorage() noexcept CL_NONBLOCKING;
+    void grooveChanged() noexcept CL_NONBLOCKING;
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

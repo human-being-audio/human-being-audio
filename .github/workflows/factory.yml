@@ -1,5 +1,11 @@
 name: Release factory
-on: workflow_call
+on:
+  workflow_call:
+    inputs:
+      research_gain:
+        description: Also compile research/gain against the Livecut Redux and Tract Form engines
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,13 +21,21 @@ env:
 jobs:
   release-metadata:
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
+          sparse-checkout: |
+            /*
+            !/web/
+          sparse-checkout-cone-mode: false
       - uses: actions/cache/restore@v5
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
+        id: ccache
         with:
           path: .ccache
           key: ccache-showcase-${{ github.sha }}
@@ -40,3 +54,19 @@ jobs:
         run: |
           cmake -S factory/showcase -B factory/showcase/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build factory/showcase/build --parallel
+      # The binary directory mirrors the showcase's depth and subdirectory names, so the
+      # shared engines' objects come from ccache. The study is compiled, not rendered.
+      - name: Verify the gain study compiles against the Livecut Redux and Tract Form engines
+        if: inputs.research_gain
+        env:
+          CC: clang-22
+          CXX: clang++-22
+        run: |
+          cmake -S research/gain -B research/gain/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build research/gain/build --target render-gain
+      # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
+      - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}

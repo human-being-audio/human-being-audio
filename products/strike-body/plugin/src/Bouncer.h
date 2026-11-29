@@ -17,6 +17,7 @@ class Bouncer {
     ui::BounceState state() const noexcept { return worker_.state(); }
     void start(const OneShotRequest& request, const juce::String& presetName);
     void invalidate() noexcept { worker_.invalidate(); }
+    bool cancellable() const noexcept { return worker_.cancellable(); }
     juce::File file() const { return worker_.file(); }
 
   private:

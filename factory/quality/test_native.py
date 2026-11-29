@@ -1,9 +1,13 @@
+import ast
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 import native
+
+CATALOGUE = list(json.loads((native.ROOT / "studio.json").read_text())["products"])
 
 
 class NativeQualityTests(unittest.TestCase):
@@ -25,6 +29,45 @@ class NativeQualityTests(unittest.TestCase):
     def test_editor_probe_and_research_formats_trigger_their_consumers(self):
         self.assertEqual(native.affected(self.products, ["factory/release/standalone-linux.py"]), self.products)
         self.assertEqual(native.plan_checks(self.products, ["research/idea.cpp"])["jobs"], ["format"])
+        self.assertEqual(native.plan_checks(self.products, ["factory/showcase/clips_cutline.cpp"])["jobs"],
+                         ["format", "factory"])
+        self.assertEqual(native.plan_checks(self.products, ["factory/showcase/build_showcase.py"])["jobs"], ["factory"])
+
+    def test_gain_study_compiles_when_it_or_the_engine_apis_it_calls_change(self):
+        for path in ("research/gain/render.cpp", "research/gain/CMakeLists.txt",
+                     "products/livecut-redux/src/engine/Cutter.h", "products/livecut-redux/tests/engine/DrumLoop.h",
+                     "products/tract-form/engine/include/tf/engine.h", "cmake/StudioDependencies.cmake"):
+            with self.subTest(path=path):
+                plan = native.plan_checks(CATALOGUE, [path])
+                self.assertTrue(plan["research_gain"])
+                self.assertIn("factory", plan["jobs"])
+        for path in ("research/README.md", "products/livecut-redux/src/PluginEditor.cpp",
+                     "products/tract-form/ui/src/editor.cpp", "products/pole-field/engine/src/engine.cpp"):
+            with self.subTest(path=path):
+                self.assertFalse(native.plan_checks(CATALOGUE, [path])["research_gain"])
+        self.assertEqual(native.plan_checks(CATALOGUE, ["research/gain/README.md"])["jobs"], ["factory"])
+        version_bump = "products/tract-form/CMakeLists.txt"
+        self.assertFalse(native.plan_checks(CATALOGUE, [version_bump], {version_bump})["research_gain"])
+
+    def test_showcase_product_lists_agree(self):
+        showcase = native.ROOT / "factory/showcase"
+        built = re.findall(r'add_subdirectory\("\$\{STUDIO_ROOT\}/products/([^"/]+)"', (showcase / "CMakeLists.txt").read_text())
+        script = ast.parse((showcase / "build_showcase.py").read_text())
+        encoded = next(ast.literal_eval(node.value) for node in script.body if isinstance(node, ast.Assign)
+                       and any(getattr(t, "id", None) == "SHOWCASE_PRODUCTS" for t in node.targets))
+        self.assertEqual(tuple(built), native.SHOWCASE_PRODUCTS)
+        self.assertEqual(tuple(encoded), native.SHOWCASE_PRODUCTS)
+        self.assertLessEqual(set(native.SHOWCASE_PRODUCTS), set(CATALOGUE))
+        for source in native.SHOWCASE_SOURCES:
+            self.assertTrue((native.ROOT / source).is_dir(), source)
+
+    def test_linux_only_inputs_rebuild_every_product_on_ubuntu_alone(self):
+        for path in sorted(native.LINUX_TOOLCHAIN):
+            with self.subTest(path=path):
+                plan = native.plan_checks(self.products, [path])
+                self.assertEqual(plan["jobs"], ["ubuntu"])
+                self.assertEqual(plan["products"], self.products)
+                self.assertEqual((plan["macos"], plan["windows"]), ([], []))
 
     def test_header_checks_consumers_and_source_change_only_checks_its_translation_unit(self):
         sources = {"products/p/src/a.cpp", "products/p/src/b.cpp", "modules/dsp/tests/Gain.cpp"}
@@ -36,6 +79,13 @@ class NativeQualityTests(unittest.TestCase):
     def test_docs_only_and_web_changes_do_not_wait_for_an_unselected_plugin(self):
         self.assertEqual(native.plan_checks(self.products, ["README.md"])["jobs"], [])
         self.assertEqual(native.plan_checks(self.products, ["web/src/index.ts"])["jobs"], ["website"])
+        # The website's tests read these files from outside web/.
+        for path in ("products/cutline/presets/99 New.json", "products/cutline/fills/new.json",
+                     "products/pole-field/core/src/factory_cubes_data.cpp",
+                     "products/pole-field/engine/src/pole_zero.h", "modules/dsp/include/hba/dsp/adaa.h"):
+            self.assertIn("website", native.plan_checks(self.products, [path])["jobs"], path)
+        self.assertEqual(native.plan_checks(self.products, ["factory/release/release.py"])["jobs"],
+                         ["website", "factory"])
         self.assertEqual(native.plan_checks(self.products, ["products/pole-field/docs/releases/2.md"])["jobs"], ["factory"])
         plan = native.plan_checks(self.products, ["products/future-instrument/core/new.cpp"])
         self.assertEqual(plan["products"], ["future-instrument"])
@@ -116,6 +166,99 @@ class NativeQualityTests(unittest.TestCase):
         self.assertNotIn("factory", ui_plan["jobs"])
         datum_plan = native.plan_checks(products, ["products/datum/engine/src/engine.cpp"])
         self.assertNotIn("factory", datum_plan["jobs"])
+
+    def test_shared_module_tests_rebuild_only_the_products_that_compile_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = {
+                "modules/CMakeLists.txt": "add_executable(hba_modules_tests\n    dsp/tests/GainTests.cpp\n    dsp/tests/VoiceTests.cpp)\n",
+                "products/a/tests/CMakeLists.txt": 'add_executable(t\n  "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/GainTests.cpp")\n',
+                "products/b/tests/CMakeLists.txt": 'target_sources(t PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/host/tests/Drop.mm")\n'
+                                                   'add_subdirectory("${PROJECT_SOURCE_DIR}/../../modules/host/tests/extra" extra)\n',
+                "products/c/CMakeLists.txt": "add_subdirectory(engine)\n",
+                # Build trees are skipped even when a fetched dependency spells the same path.
+                "products/c/build/dev/_deps/x/CMakeLists.txt": "modules/dsp/tests/GainTests.cpp\n",
+            }
+            for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+            products = ["a", "b", "c"]
+
+            def plan(path):
+                return native.plan_checks(products, [path], root=root)
+
+            gain = plan("modules/dsp/tests/GainTests.cpp")
+            self.assertEqual(gain["products"], ["a"])
+            self.assertEqual(gain["macos"], ["a"])
+            self.assertEqual(set(gain["jobs"]), {"ubuntu", "format", "realtime", "modules", "windows", "macos"})
+            # Only the modules job compiles this one.
+            self.assertEqual(plan("modules/dsp/tests/VoiceTests.cpp")["jobs"], ["format", "modules"])
+            drop = plan("modules/host/tests/Drop.mm")
+            self.assertEqual(drop["products"], ["b"])
+            self.assertNotIn("modules", drop["jobs"])
+            # A file inside a test directory that a product adds whole.
+            self.assertEqual(plan("modules/host/tests/extra/Nested.cpp")["products"], ["b"])
+            self.assertEqual(plan("modules/host/tests/extra/CMakeLists.txt")["products"], ["b"])
+            # Helper headers count for every consumer of their module's tests.
+            self.assertEqual(plan("modules/dsp/tests/Helpers.h")["products"], ["a"])
+            self.assertIn("modules", plan("modules/dsp/tests/Helpers.h")["jobs"])
+            # An unreferenced new test is only format-checked; shared code outside tests/ still reaches everyone.
+            self.assertEqual(plan("modules/dsp/tests/Orphan.cpp")["jobs"], ["format"])
+            self.assertEqual(plan("modules/dsp/include/hba/dsp/gain.h")["products"], products)
+
+    def test_every_shared_test_spelled_in_product_cmake_selects_its_product(self):
+        pattern = re.compile(r"modules/[^/\s\"]+/tests/[^\s\")]+")
+        found = 0
+        for product in CATALOGUE:
+            for path in sorted(set(pattern.findall(native.cmake_text(native.ROOT / "products" / product)))):
+                if path.startswith("modules/plugin-host/tests/windows"):
+                    continue  # Planned separately as the Windows editor target.
+                found += 1
+                with self.subTest(product=product, path=path):
+                    self.assertIn(product, native.affected(CATALOGUE, [path]))
+        self.assertGreater(found, 0)
+
+    def test_pushes_to_main_rerun_only_the_jobs_whose_caches_went_stale(self):
+        plugins = [p for p in self.products if p != "livecut-redux"]
+        lock = native.refresh_checks(self.products, ["web/package-lock.json", "web/app/page.tsx"])
+        self.assertEqual(lock["jobs"], ["website"])
+        self.assertEqual(lock["products"], [])
+        flags = native.refresh_checks(self.products, ["cmake/native-presets.json", "products/tract-form/engine/x.cpp"])
+        self.assertEqual(flags["jobs"], ["ubuntu", "realtime", "modules", "windows", "macos", "livecut", "factory"])
+        self.assertEqual((flags["products"], flags["macos"], flags["windows"]), (self.products, plugins, plugins))
+        self.assertFalse(flags["livecut_windows_only"])
+        toolchain = native.refresh_checks(self.products, ["cmake/windows-release.ps1"])
+        self.assertEqual(toolchain["jobs"], ["windows", "livecut"])
+        self.assertTrue(toolchain["livecut_windows_only"])
+        self.assertEqual(native.refresh_checks(self.products, ["cmake/patches/windows/visage.cmake"])["jobs"],
+                         ["windows", "livecut"])
+        self.assertEqual(native.refresh_checks(self.products, ["cmake/ubuntu-26.04-packages.txt"])["jobs"], ["ubuntu"])
+        self.assertEqual(native.refresh_checks(self.products, ["README.md", "products/datum/engine/a.cpp"])["jobs"], [])
+        # Workflow edits count only when they touch cache keys, pinned tools or compilers.
+        workflow = ".github/workflows/livecut.yml"
+        self.assertEqual(native.refresh_checks(self.products, [workflow], lambda path: False)["jobs"], [])
+        self.assertEqual(native.refresh_checks(self.products, [workflow], lambda path: True)["jobs"], ["livecut"])
+        self.assertEqual(native.refresh_checks(self.products, [".github/workflows/native.yml"])["jobs"],
+                         ["ubuntu", "realtime", "modules", "windows"])
+        everything = native.refresh_checks(self.products, None)
+        self.assertNotIn("format", everything["jobs"])
+        self.assertIn("website", everything["jobs"])
+        self.assertTrue(all(native.refresh_checks(self.products, c)["research_gain"] is False
+                            for c in (None, ["cmake/CPM.cmake"])))
+
+    def test_cache_key_lines_are_recognised(self):
+        for line in ("          key: vst3sdk-validator-${{ runner.os }}-${{ env.VST3SDK_TAG }}",
+                     "  VST3SDK_TAG: v3.8.2_build_1", "  PLUGINVAL_VERSION: v1.0.5", "      CC: clang-23",
+                     "            ccache-ubuntu-${{ matrix.product }}-", "  CCACHE_MAXSIZE: 750M",
+                     "          cache-dependency-path: web/package-lock.json"):
+            self.assertTrue(native.CACHE_KEY_LINE.search(line), line)
+        for line in ("      - run: ctest --preset dev", "    timeout-minutes: 45", "  CMAKE_BUILD_PARALLEL_LEVEL: 4"):
+            self.assertFalse(native.CACHE_KEY_LINE.search(line), line)
+
+    def test_pluginval_script_changes_exercise_its_macos_and_windows_fetch(self):
+        plan = native.plan_checks(self.products, ["factory/release/pluginval.sh"])
+        self.assertIn("livecut", plan["jobs"])
+        self.assertFalse(plan["livecut_windows_only"])
 
     def test_unreachable_or_zero_base_falls_back_to_full_build(self):
         self.assertIsNone(native.changed_files(""))

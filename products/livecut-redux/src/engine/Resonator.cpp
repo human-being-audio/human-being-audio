@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/dsp/gain.h>
+#include "engine/RealtimeAssert.h"
 #include "engine/Resonator.h"
 
 #include <algorithm>
@@ -172,7 +173,7 @@ std::array<double, 2> Resonator::processBank(Bank& bank, double left, double rig
 }
 
 void Resonator::process(float& left, float& right) noexcept HBA_NONBLOCKING {
-    assert (std::isfinite (left) && std::isfinite (right));
+    LC_ASSERT(std::isfinite(left) && std::isfinite(right));
     if (controlRemaining > 0)
         wet = --controlRemaining == 0 ? wetTarget : wet + wetStep;
     status.wet = wet;

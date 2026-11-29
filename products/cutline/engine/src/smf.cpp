@@ -122,12 +122,16 @@ std::vector<std::uint8_t> exportSmf(const Params& params, const LaneCurves& curv
     }
     notes = std::move(merged);
 
-    // A note ends when the same pitch starts again.
+    // A note ends when the same pitch starts again. Notes are sorted by start, so only the previous note of a pitch
+    // can still be sounding when the next one starts: every earlier one was already cut at that previous start.
+    constexpr std::size_t kNone = static_cast<std::size_t>(-1);
+    std::array<std::size_t, 128> lastOfPitch{};
+    lastOfPitch.fill(kNone);
     for (std::size_t i = 0; i < notes.size(); ++i) {
-        for (std::size_t j = 0; j < i; ++j) {
-            if (notes[j].note == notes[i].note && notes[j].end > notes[i].start)
-                notes[j].end = notes[i].start > notes[j].start ? notes[i].start : notes[j].start + 1U;
-        }
+        std::size_t& prev = lastOfPitch[notes[i].note & 0x7Fu];
+        if (prev != kNone && notes[prev].end > notes[i].start)
+            notes[prev].end = notes[i].start > notes[prev].start ? notes[i].start : notes[prev].start + 1U;
+        prev = i;
     }
 
     const auto endTick = static_cast<std::uint32_t>(clipTicks);

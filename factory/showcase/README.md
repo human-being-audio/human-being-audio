@@ -1,6 +1,6 @@
 # Showcase Audio Clips
 
-All 60 clips (6 composed, automated musical examples per plugin) are rendered offline directly from the ten C++20 DSP engines in this repository at 48 kHz stereo and encoded to stripped VBR MP3 (`libmp3lame -q:a 2`) alongside precomputed 64-bar peak envelopes in `web/app/audioManifest.json` (served from `web/public/audio/`).
+All 60 clips (6 composed, automated musical examples per plugin) are rendered offline directly from the ten C++20 DSP engines in this repository at 48 kHz stereo and encoded to stripped VBR MP3 (`libmp3lame -q:a 2`) alongside precomputed 64-bar peak envelopes in `web/app/audioManifest.json` (served from `web/public/audio/`). `build_showcase.py` regenerates the 42 clips of the seven products below that have composition recipes; the Lineage, Datum and Ligature clips come from those products' own renderers (`ln-render`, `dt-render`, `lg-render`).
 
 - `livecut-redux/` — 6 clips driven through `LivecutEngine` (`CutProc11`, `Rush`, `Bounce`, `Tape` stops, `Filter`/`Suction`, and `Loops`/`Glitch`).
 - `tract-form/` — 6 clips rendered from `tf_engine` (`Dark Techstep Roller` and `Throat Wobble` over a stepper groove, `808 Sub Hammer`, `Talking Vowel Slap`, `West-Coast Buchla`, and one sustained `Cathedral Sub Drone`).

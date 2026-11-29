@@ -126,10 +126,11 @@ std::optional<double> tiltDbPerOct(const Signal& x, std::size_t begin, std::size
 double offHarmonicDb(const Signal& x, std::size_t begin, std::size_t end, double sampleRate, double f0,
                      double toleranceHz, double perHarmonicHz = 0.0);
 
-// The tolerance for offHarmonicDb: max(5 Hz, 1.5 x the larger voice offset
-// from f0 x its ratio). A detuned or beat-locked voice puts its partials that
-// far from the harmonics on purpose; that beating is not noise.
-double harmonicToleranceHz(double voiceOffsetAHz, double voiceOffsetBHz);
+// The tolerance for offHarmonicDb: max(5 Hz, 1.5 x the largest voice offset
+// from f0 x its ratio, tf::harmonicSpreadHz's flatHz). A detuned or
+// beat-locked voice puts its partials that far from the harmonics on purpose;
+// that beating is not noise.
+double harmonicToleranceHz(double voiceOffsetHz);
 
 // Power (dB, arbitrary reference) of x[begin, end) between lo and hi Hz, from
 // a Welch spectrum. Comparable between signals of the same length.

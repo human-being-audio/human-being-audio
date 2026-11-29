@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Headless Cutline 3 renderer: exports a preset's 960-PPQ .mid groove/slice and/or
-// stereo 48 kHz float32 audition audio (supports optional --chord "48,55,58,62" for MIDI Slicer).
+// Headless Cutline 3 renderer: exports a preset's 960-PPQ .mid groove/slice (--mid) and/or its audition kit as a
+// stereo 48 kHz 32-bit float WAV (--wav), like every other product renderer. Optional --chord "48,55,58,62" holds
+// a chord for the MIDI Slicer.
 #include "cl/engine.h"
 #include "cl/groove_state.h"
 #include "cl/preset.h"
 #include "cl/smf.h"
+
+#include <hba/core/wav.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -18,7 +21,7 @@
 int main(int argc, char** argv) {
     std::string presetPath;
     std::string midiOut;
-    std::string pcmOut;
+    std::string wavOut;
     std::string chordArg;
     double bpm = 172.0;
     double seconds = 5.6;
@@ -28,8 +31,8 @@ int main(int argc, char** argv) {
             presetPath = argv[++i];
         else if (std::strcmp(argv[i], "--mid") == 0 && i + 1 < argc)
             midiOut = argv[++i];
-        else if (std::strcmp(argv[i], "--pcm") == 0 && i + 1 < argc)
-            pcmOut = argv[++i];
+        else if (std::strcmp(argv[i], "--wav") == 0 && i + 1 < argc)
+            wavOut = argv[++i];
         else if (std::strcmp(argv[i], "--chord") == 0 && i + 1 < argc)
             chordArg = argv[++i];
         else if (std::strcmp(argv[i], "--bpm") == 0 && i + 1 < argc)
@@ -78,7 +81,7 @@ int main(int argc, char** argv) {
         std::printf("Wrote %zu bytes to %s\n", bytes.size(), midiOut.c_str());
     }
 
-    if (!pcmOut.empty()) {
+    if (!wavOut.empty()) {
         constexpr double kSr = 48000.0;
         constexpr int kBlock = 64;
         const int totalFrames = static_cast<int>(kSr * seconds);
@@ -113,14 +116,11 @@ int main(int argc, char** argv) {
             done += n;
         }
 
-        std::ofstream out(pcmOut, std::ios::binary);
-        out.write(reinterpret_cast<const char*>(interleaved.data()),
-                  static_cast<std::streamsize>(interleaved.size() * sizeof(float)));
-        if (!out) {
-            std::fprintf(stderr, "Failed to write PCM file: %s\n", pcmOut.c_str());
+        if (!hba::core::writeWavFloat(wavOut, interleaved, 2, static_cast<int>(kSr))) {
+            std::fprintf(stderr, "Failed to write WAV file: %s\n", wavOut.c_str());
             return 1;
         }
-        std::printf("Wrote %d stereo frames to %s\n", totalFrames, pcmOut.c_str());
+        std::printf("Wrote %d stereo frames to %s\n", totalFrames, wavOut.c_str());
     }
 
     return 0;

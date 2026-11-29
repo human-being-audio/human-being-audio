@@ -12,7 +12,8 @@
 
 namespace tg {
 
-std::vector<float> renderOfflineLoop(const RenderRequest& request) {
+std::vector<float> renderOfflineLoop(const RenderRequest& request, const RenderCancelFn& cancelled) {
+    const auto stop = [&cancelled] { return cancelled && cancelled(); };
     const double sr = request.sampleRate > 8000.0 ? request.sampleRate : 48000.0;
     const double bpm = std::clamp(request.bpm, 30.0, 300.0);
     const int loopIdx =
@@ -39,6 +40,8 @@ std::vector<float> renderOfflineLoop(const RenderRequest& request) {
     const int totalWarmup = warmupSamples + latency;
     int done = 0;
     while (done < totalWarmup) {
+        if (stop())
+            return {};
         const int n = std::min(kBlock, totalWarmup - done);
         const double ppq = -4.0 + (static_cast<double>(done) / sr) / secondsPerBeat;
         Transport t{bpm, ppq, true};
@@ -50,6 +53,8 @@ std::vector<float> renderOfflineLoop(const RenderRequest& request) {
     std::vector<float> interleaved(static_cast<std::size_t>(loopSamples) * 2u, 0.0f);
     done = 0;
     while (done < loopSamples) {
+        if (stop())
+            return {};
         const int n = std::min(kBlock, loopSamples - done);
         const double ppq = (static_cast<double>(done + latency) / sr) / secondsPerBeat;
         Transport t{bpm, ppq, true};
@@ -89,6 +94,11 @@ std::vector<std::uint8_t> exportMpeSmf(const Params& params, const LaneCurves& c
     const int lane1Idx = std::clamp(params.choice(ParamId::lane1Rate), 0, static_cast<int>(kLoopBarBeats.size()) - 1);
     const double lane1Beats = kLoopBarBeats[static_cast<std::size_t>(lane1Idx)];
     const double lane1Depth = static_cast<double>(params.real(ParamId::lane1Depth)) * 0.01;
+    const auto lane1Target = static_cast<LaneTarget>(std::clamp(params.choice(ParamId::lane1Target), 0, 6));
+    const int lane2Idx = std::clamp(params.choice(ParamId::lane2Rate), 0, static_cast<int>(kLane2BarBeats.size()) - 1);
+    const double lane2Beats = kLane2BarBeats[static_cast<std::size_t>(lane2Idx)];
+    const double lane2Depth = static_cast<double>(params.real(ParamId::lane2Depth)) * 0.01;
+    const auto lane2Target = static_cast<LaneTarget>(std::clamp(params.choice(ParamId::lane2Target), 0, 6));
     const bool morphAuto = params.flag(ParamId::morphAuto);
     const double baseMorph = std::clamp(static_cast<double>(params.real(ParamId::morph)) * 0.01, 0.0, 1.0);
     const SpiralChord spiralChord = spiralChordForStack(params.choice(ParamId::spiralStack));
@@ -121,13 +131,13 @@ std::vector<std::uint8_t> exportMpeSmf(const Params& params, const LaneCurves& c
         addMsg(0, static_cast<std::uint8_t>(0xB0 | ch), 38, 0);
     }
 
+    // Pitches as Engine::process sets them, without the live-only inputs (mod
+    // wheel, pad, key switch, smoothing). Only lanes aimed at Morph or Gravity
+    // move pitch.
     const auto samplePitchesAt = [&](double beats) {
         std::array<double, kVoiceCount> p{};
-        const double l1Val = static_cast<double>(hba::dsp::evaluate(curves[0], beats / lane1Beats));
-        const double morph01 = morphAuto ? std::clamp(0.5 * (l1Val + 1.0) * lane1Depth + baseMorph, 0.0, 1.0)
-                                         : std::clamp(baseMorph + 0.5 * l1Val * lane1Depth, 0.0, 1.0);
+        const double cycleCount = (beats / loopBeats) + phaseOffset;
         if (mode == Mode::spiral) {
-            const double cycleCount = (beats / loopBeats) + phaseOffset;
             const double barPhase = hba::dsp::frac(cycleCount);
             double spiralPos = cycleCount;
             if (spiralDir == SpiralDir::fall)
@@ -141,10 +151,35 @@ std::vector<std::uint8_t> exportMpeSmf(const Params& params, const LaneCurves& c
                                                  spiralPos * ratioSemi;
             }
         } else {
-            const auto eval = evaluateMorphPitches(matrix, static_cast<double>(rootNote), rootPc, scaleIdx,
-                                                   mode == Mode::mobius ? (beats / loopBeats) : morph01, baseGravity,
-                                                   gravMode, stagger, staggerOrder, anchorSub, mode == Mode::mobius);
-            p = eval.pitches;
+            double modMorph = 0.0;
+            double modGrav = 0.0;
+            const auto applyLane = [&](LaneTarget target, const hba::dsp::Curve& curve, double laneBeats,
+                                       double depth) {
+                const double val = static_cast<double>(hba::dsp::evaluate(curve, beats / laneBeats));
+                if (target == LaneTarget::morph)
+                    modMorph += morphAuto ? 0.5 * (val + 1.0) * depth : 0.5 * val * depth;
+                else if (target == LaneTarget::gravity)
+                    modGrav += val * depth;
+            };
+            applyLane(lane1Target, curves[0], lane1Beats, lane1Depth);
+            applyLane(lane2Target, curves[1], lane2Beats, lane2Depth);
+
+            double morph01 = std::clamp(baseMorph + modMorph, 0.0, 1.0);
+            double cycleShift = 0.0;
+            if (mode == Mode::mobius) {
+                // Auto-Morph runs the bar clock round the torus; otherwise Morph (and its
+                // lanes) place it. Each full turn shifts the chord by an octave.
+                const double mobCycle = morphAuto ? (cycleCount + baseMorph) : (baseMorph + modMorph);
+                const double dirMob = (spiralDir == SpiralDir::fall) ? -mobCycle : mobCycle;
+                morph01 = hba::dsp::frac(dirMob);
+                cycleShift = std::floor(dirMob) * 12.0;
+            }
+            const double gravity = std::clamp(baseGravity + modGrav * 0.5, 0.0, 1.0);
+            const auto eval =
+                evaluateMorphPitches(matrix, static_cast<double>(rootNote), rootPc, scaleIdx, morph01, gravity,
+                                     gravMode, stagger, staggerOrder, anchorSub, mode == Mode::mobius);
+            for (int v = 0; v < kVoiceCount; ++v)
+                p[static_cast<std::size_t>(v)] = eval.pitches[static_cast<std::size_t>(v)] + cycleShift;
         }
         return p;
     };

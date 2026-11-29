@@ -1,14 +1,20 @@
 // Factory presets (embedded) and user presets (~/Music/Tract Form/Presets).
 #pragma once
 
-#include "CurveStore.h"
 #include "Parameters.h"
+#include "tf/lanes.h"
 #include "tf/preset.h"
+
+#include <hba/host/curve_store.h>
 
 #include <string>
 #include <vector>
 
 namespace tf {
+
+// The lanes' drawn curves. They are not host parameters: they live in the session state, are edited
+// on the message thread, and reach the audio thread through the store's mailbox.
+using CurveStore = hba::host::CurveStore<kLaneCount>;
 
 class Presets {
 public:

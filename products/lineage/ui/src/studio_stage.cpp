@@ -45,7 +45,7 @@ float evalFilter1Visual(Filt1Mode mode, float f, float fc, float res) {
         return std::clamp(0.70f - 0.58f * dip + rim, 0.06f, 0.94f);
     }
     case Filt1Mode::comb: {
-        const float ripples = 0.5f + 0.5f * std::cos(f / std::max(fc * 0.35f, 12.0f) * 6.2831853f);
+        const float ripples = 0.5f + 0.5f * std::cos(f / std::max(fc * 0.35f, 12.0f) * (2.0f * hba::ui::kUiPi));
         const float depth = 0.28f + res * 0.48f;
         return std::clamp(0.42f + (ripples - 0.5f) * depth * 1.4f, 0.08f, 0.94f);
     }

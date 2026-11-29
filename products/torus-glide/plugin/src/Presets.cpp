@@ -25,8 +25,10 @@ juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Tor
 Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, MatrixStore& matrix)
     : state_(state), curves_(curves), matrix_(matrix) {
     scanPresets();
+    // setValueNotifyingHost (no host is attached yet) so the APVTS values the
+    // engine reads follow preset 0 as well as what the host and editor show.
     if (!presets_.empty())
-        applyPreset(presets_[0], 0, false);
+        applyPreset(presets_[0], 0);
 }
 
 Presets::~Presets() { *alive_ = false; }
@@ -62,18 +64,13 @@ void Presets::setCurrentName(std::string name) {
     state_.state.setProperty(kPresetProp, juce::String(currentName_), nullptr);
 }
 
-void Presets::applyPreset(const PresetData& data, int index, bool notifyHost) {
+void Presets::applyPreset(const PresetData& data, int index) {
     for (const auto& spec : paramSpecs()) {
         if (spec.id == ParamId::quality || spec.id == ParamId::bypass || spec.id == ParamId::padTouch ||
             spec.id == ParamId::padHold)
             continue;
-        if (auto* p = state_.getParameter(std::string(spec.key))) {
-            const float norm = p->convertTo0to1(data.params.real(spec.id));
-            if (notifyHost)
-                p->setValueNotifyingHost(norm);
-            else
-                p->setValue(norm);
-        }
+        if (auto* p = state_.getParameter(std::string(spec.key)))
+            p->setValueNotifyingHost(p->convertTo0to1(data.params.real(spec.id)));
     }
     curves_.setAll(data.curves);
     matrix_.set(data.matrix);

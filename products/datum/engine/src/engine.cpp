@@ -43,16 +43,36 @@ struct ClickSlot {
     float polarity = 1.0f;
 };
 
-double evalPitchHz(const hba::dsp::EnvelopeCurve& curve, double u, double baseHz, double endY,
+// What a voice reads its click sample from: the audio thread's ClickSlot, or a ClickSample directly
+// (preview and solvers), so nothing is copied into a 192 KB slot per render.
+struct ClickView {
+    const float* mono = nullptr;
+    int length = 0;
+    double sampleRate = 48000.0;
+    int offsetSamples = 0;
+    float polarity = 1.0f;
+
+    static ClickView of(const ClickSlot& slot) noexcept DT_NONBLOCKING {
+        return {slot.mono.data(), slot.length, slot.sampleRate, slot.offsetSamples, slot.polarity};
+    }
+    static ClickView of(const ClickSample* sample) noexcept {
+        if (sample == nullptr || !sample->valid())
+            return {};
+        return {sample->mono.data(), std::min(ClickSample::kMaxSamples, static_cast<int>(sample->mono.size())),
+                sample->effectiveRate(), sample->offsetSamples, sample->polarity >= 0.0f ? 1.0f : -1.0f};
+    }
+};
+
+double evalPitchHz(const hba::dsp::PreparedEnvelope& curve, double u, double baseHz, double endY,
                    double sweepOctaves) noexcept DT_NONBLOCKING {
-    const double y = hba::dsp::evaluateEnvelope(curve, u);
+    const double y = curve.evaluate(u);
     const double rel = std::max(-0.5, y - endY);
     const double oct = rel * sweepOctaves;
     return std::clamp(baseHz * std::pow(2.0, oct), 18.0, 14000.0);
 }
 
 // 4-point Gauss-Legendre integral of instantaneous frequency across [u0, u1] in cycles (multiply by lengthSec).
-double integratePitchCycles(const hba::dsp::EnvelopeCurve& curve, double u0, double u1, double baseHz, double endY,
+double integratePitchCycles(const hba::dsp::PreparedEnvelope& curve, double u0, double u1, double baseHz, double endY,
                             double sweepOctaves) noexcept DT_NONBLOCKING {
     if (!(u1 > u0))
         return 0.0;
@@ -67,7 +87,7 @@ double integratePitchCycles(const hba::dsp::EnvelopeCurve& curve, double u0, dou
     return half * sum;
 }
 
-double computeTotalPhaseRad(const hba::dsp::EnvelopeCurve& curve, double lengthSec, double baseHz, double endY,
+double computeTotalPhaseRad(const hba::dsp::PreparedEnvelope& curve, double lengthSec, double baseHz, double endY,
                             double sweepOctaves) noexcept DT_NONBLOCKING {
     constexpr int kPanels = 32;
     double cycles = 0.0;
@@ -129,6 +149,11 @@ struct Voice {
     double chokeStep = 0.0;
     bool choking = false;
 
+    // Split Sub: a newer hit fades this voice's sub out (body and impact ring on) instead of cutting it.
+    double subGain = 1.0;
+    double subFadeStep = 0.0;
+    bool subFading = false;
+
     double clickReadPos = 0.0;
     hba::dsp::Lcg32 rng{0x51A7E123u};
     hba::dsp::Lcg32 rngR{0x9E3779B9u};
@@ -159,6 +184,9 @@ struct Voice {
         subActive = false;
         choking = false;
         chokeGain = 1.0;
+        subGain = 1.0;
+        subFadeStep = 0.0;
+        subFading = false;
         timeSec = 0.0;
         phaseRad = 0.0;
         fmCarrierPhase = 0.0;
@@ -186,7 +214,14 @@ struct Voice {
         chokeStep = chokeGain / samples;
     }
 
-    void trigger(double fs, const Params& p, const hba::dsp::EnvelopeCurve& pitchCurve, const ComposePattern& pat,
+    void beginSubFade(double fs, double ms = 1.2) noexcept DT_NONBLOCKING {
+        if (!active || !subActive || subFading)
+            return;
+        subFading = true;
+        subFadeStep = subGain / std::max(8.0, fs * ms * 0.001);
+    }
+
+    void trigger(double fs, const Params& p, const hba::dsp::PreparedEnvelope& pitchCurve, const ComposePattern& pat,
                  int note, int slot, float vel, std::uint64_t triggerId,
                  std::uint32_t randSeed) noexcept DT_NONBLOCKING {
         reset(fs);
@@ -231,8 +266,8 @@ struct Voice {
             static_cast<double>(p[ParamId::lengthMs]) * 0.001 * slLen * humLen * (1.0 - 0.42 * tight);
         lengthSec = std::clamp(rawLenSec, 0.038, 1.40);
 
-        const int lastNode = std::clamp(pitchCurve.count, 1, hba::dsp::kMaxEnvNodes) - 1;
-        endY = static_cast<double>(pitchCurve.nodes[static_cast<std::size_t>(lastNode)].y);
+        const int lastNode = std::clamp(pitchCurve.curve().count, 1, hba::dsp::kMaxEnvNodes) - 1;
+        endY = static_cast<double>(pitchCurve.curve().nodes[static_cast<std::size_t>(lastNode)].y);
         const double punch = static_cast<double>(p[ParamId::punchAmt]);
         const double pDepth = static_cast<double>(p[ParamId::pitchDepth]);
         sweepOctaves = (2.2 + 5.6 * pDepth) * (0.55 + 0.65 * punch) * velPunch;
@@ -263,7 +298,8 @@ struct Voice {
         };
         const int hMode = p.choice(ParamId::headroomMode);
         if (hMode == static_cast<int>(HeadroomMode::schroeder)) {
-            harmPhases = hba::dsp::schroederPhases(hAmps, startPhaseRad);
+            // The partials are summed as sin(k * (phase - start) + harmPhases[k]): a sine basis.
+            harmPhases = hba::dsp::schroederOrZeroPhasesSine(hAmps, startPhaseRad);
         } else if (hMode == static_cast<int>(HeadroomMode::peakMin)) {
             harmPhases = hba::dsp::optimizeCrestPhases(hAmps, startPhaseRad);
         } else {
@@ -283,8 +319,8 @@ struct Voice {
         double envAmp = 0.0;
     };
 
-    Bands renderSample(double fs, const Params& p, const hba::dsp::EnvelopeCurve& pitchCurve,
-                       const hba::dsp::EnvelopeCurve& ampCurve, const ClickSlot* clickSlot) noexcept DT_NONBLOCKING {
+    Bands renderSample(double fs, const Params& p, const hba::dsp::PreparedEnvelope& pitchCurve,
+                       const hba::dsp::PreparedEnvelope& ampCurve, const ClickView& clickSlot) noexcept DT_NONBLOCKING {
         Bands out{};
         if (!active)
             return out;
@@ -305,7 +341,7 @@ struct Voice {
         const double instHz = evalPitchHz(pitchCurve, u0, baseHz, endY, sweepOctaves);
 
         // Amplitude envelope + envelope-native Attack/Punch/Tail sculpting + smooth Zero-X end taper
-        double amp = hba::dsp::evaluateEnvelope(ampCurve, u0);
+        double amp = ampCurve.evaluate(u0);
         // Ultra-fast 0.15ms anti-click rise only if startPhase != 0 (preserves sample-0 punch!)
         if (timeSec < 0.00015 && std::abs(std::sin(startPhaseRad)) > 0.05)
             amp *= (timeSec / 0.00015);
@@ -443,12 +479,20 @@ struct Voice {
 
         phaseRad += dPhi;
 
-        out.sub = subActive ? (subSig * amp) : 0.0;
+        if (subFading) {
+            subGain -= subFadeStep;
+            if (subGain <= 0.0) {
+                subGain = 0.0;
+                subFading = false;
+                subActive = false;
+            }
+        }
+        out.sub = subActive ? (subSig * amp * subGain) : 0.0;
         out.body = bodySig * amp;
 
         // --- 2. IMPACT ENGINE (Pure-DSP Beater + 2-Op FM + Dynamic Filter Noise + Optional Click WAV) ---
         const double clickAmt = static_cast<double>(p[ParamId::clickAmt]) * clickScale * velPunch;
-        if (clickAmt > 1.0e-4 && timeMs < 140.0) {
+        if (clickAmt > 1.0e-4 && timeMs < ClickSample::kWindowSeconds * 1000.0) {
             const double bHard = static_cast<double>(p[ParamId::beaterHard]);
             const double bTone = static_cast<double>(p[ParamId::beaterTone]);
             const int bType = p.choice(ParamId::beaterType);
@@ -554,16 +598,16 @@ struct Voice {
             // Optional user click WAV (lock-free read, cubic/linear interpolation)
             double wavClick = 0.0;
             const double wavMix = static_cast<double>(p[ParamId::clickWavMix]);
-            if (clickSlot != nullptr && clickSlot->length > 8 && wavMix > 1.0e-4) {
-                const double step = clickSlot->sampleRate / fs;
-                const double pos = clickReadPos + static_cast<double>(clickSlot->offsetSamples);
+            if (clickSlot.mono != nullptr && clickSlot.length > 8 && wavMix > 1.0e-4) {
+                const double step = clickSlot.sampleRate / fs;
+                const double pos = clickReadPos + static_cast<double>(clickSlot.offsetSamples);
                 clickReadPos += step;
-                if (pos >= 0.0 && pos < static_cast<double>(clickSlot->length - 1)) {
+                if (pos >= 0.0 && pos < static_cast<double>(clickSlot.length - 1)) {
                     const int idx = static_cast<int>(pos);
                     const double frac = pos - static_cast<double>(idx);
-                    const double s0 = clickSlot->mono[static_cast<std::size_t>(idx)];
-                    const double s1 = clickSlot->mono[static_cast<std::size_t>(idx + 1)];
-                    wavClick = (s0 + (s1 - s0) * frac) * static_cast<double>(clickSlot->polarity) * wavMix;
+                    const double s0 = clickSlot.mono[idx];
+                    const double s1 = clickSlot.mono[idx + 1];
+                    wavClick = (s0 + (s1 - s0) * frac) * static_cast<double>(clickSlot.polarity) * wavMix;
                 }
             }
 
@@ -578,14 +622,101 @@ struct Voice {
     }
 };
 
+// Drive below this fades in from a clean (identity) pass, so 0 -> a little drive is continuous.
+inline constexpr double kDriveFadeIn = 0.04;
+
+// Oversampled ADAA2 body shaper plus the matched paths for everything that bypasses it. The body
+// always runs through the oversampler, even at zero drive (where the shaper is an identity), and the
+// dry sub and impact paths run through the same up/down filter pair with nothing in between, so every
+// path has the same magnitude and phase response: a sub and body split from one oscillator (Sine,
+// Twin-T) sum back without combing, and switching drive on never jumps the body by the filter delay.
+struct BodyShaper {
+    hba::dsp::Oversampler os;
+    hba::dsp::Oversampler dryL;
+    hba::dsp::Oversampler dryR;
+    hba::dsp::Adaa2<hba::dsp::TanhShaper> tube;
+    hba::dsp::Adaa2<hba::dsp::HardClipShaper> hard;
+    hba::dsp::Adaa2<hba::dsp::SineFoldShaper> fold;
+    hba::dsp::SoftClipAdaa1 soft;
+
+    void prepare(int factor) {
+        os.prepare(factor);
+        dryL.prepare(factor);
+        dryR.prepare(factor);
+        reset();
+    }
+
+    void reset() noexcept DT_NONBLOCKING {
+        os.reset();
+        dryL.reset();
+        dryR.reset();
+        tube.reset();
+        hard.reset();
+        fold.reset();
+        soft.reset();
+    }
+
+    int factor() const noexcept DT_NONBLOCKING { return os.factor(); }
+    int latencySamples() const noexcept DT_NONBLOCKING { return os.latencySamples(); }
+
+    static double passThrough(hba::dsp::Oversampler& o, double x) noexcept DT_NONBLOCKING {
+        float buf[hba::dsp::kMaxOversampling]{};
+        o.up(static_cast<float>(x), buf);
+        return static_cast<double>(o.down(buf));
+    }
+
+    double shape(double x, double envAmp, double drive, int shaperType) noexcept DT_NONBLOCKING {
+        const double d = std::clamp(drive, 0.0, 1.0);
+        const double fade = std::min(1.0, d / kDriveFadeIn);
+        const double wet = fade * fade * (3.0 - 2.0 * fade);
+        const double gain = 1.0 + d * 6.5;
+        const double invComp = 1.0 / (1.0 + d * 1.45);
+        const double asymAmt = 0.38 * d;
+        const double asymDc =
+            (shaperType == static_cast<int>(ShaperType::asym) || shaperType > static_cast<int>(ShaperType::asym))
+                ? hba::dsp::analyticAsymDcOffset(asymAmt, std::min(1.5, envAmp * gain))
+                : 0.0;
+        float osBuf[hba::dsp::kMaxOversampling]{};
+        os.up(static_cast<float>(x * gain), osBuf);
+        const int fac = os.factor();
+        for (int s = 0; s < fac; ++s) {
+            const double u = static_cast<double>(osBuf[s]);
+            double y = u;
+            switch (shaperType) {
+            case static_cast<int>(ShaperType::tube):
+                y = tube.process(u);
+                break;
+            case static_cast<int>(ShaperType::tape):
+                y = soft.process(u, 0.55, 1.0);
+                break;
+            case static_cast<int>(ShaperType::soft):
+                y = soft.process(u, 0.72, 1.0);
+                break;
+            case static_cast<int>(ShaperType::hard):
+                y = hard.process(u);
+                break;
+            case static_cast<int>(ShaperType::fold):
+                y = fold.process(u * 0.75);
+                break;
+            case static_cast<int>(ShaperType::asym):
+            default:
+                y = hba::dsp::analyticAsymShapeWithDc(u, asymAmt, asymDc);
+                break;
+            }
+            osBuf[s] = static_cast<float>(u + wet * (y - u));
+        }
+        return static_cast<double>(os.down(osBuf)) * invComp;
+    }
+};
+
 } // namespace
 
 struct Engine::Impl {
     double fs = 48000.0;
     int osFactor = 4;
 
-    hba::dsp::EnvelopeCurve pitchCurve = hba::dsp::defaultKickPitchCurve();
-    hba::dsp::EnvelopeCurve ampCurve = hba::dsp::defaultKickAmpCurve();
+    hba::dsp::PreparedEnvelope pitchCurve{hba::dsp::defaultKickPitchCurve()};
+    hba::dsp::PreparedEnvelope ampCurve{hba::dsp::defaultKickAmpCurve()};
     ComposePattern pattern = defaultComposePattern();
 
     std::array<Voice, kMaxVoices> voices{};
@@ -595,11 +726,7 @@ struct Engine::Impl {
     hba::dsp::SampleExchange<ClickSlot> clicks;
 
     // Up to 16x HIIR Oversampled ADAA2 Body Shaper (mono — body + sub are strictly mono)
-    hba::dsp::Oversampler osBody;
-    hba::dsp::Adaa2<hba::dsp::TanhShaper> tubeBody;
-    hba::dsp::Adaa2<hba::dsp::HardClipShaper> hardBody;
-    hba::dsp::Adaa2<hba::dsp::SineFoldShaper> foldBody;
-    hba::dsp::SoftClipAdaa1 softClipBody;
+    BodyShaper shaper;
 
     // Master Orchard/Bedrosian PhaseRotator (0..360 deg) + 8-stage Allpass Disperser
     hba::dsp::PhaseRotator rotL, rotR;
@@ -612,12 +739,17 @@ struct Engine::Impl {
     double internalPpq = 0.0;
     int lastSeqStep = -1;
     int lastRatchetSub = -1;
+    bool wasPlaying = false; // host transport state of the previous process() call
     double refBassPhase = 0.0;
     double refBassDuck = 1.0;
 
     // Sub-Link Sidechain capture & live scope ring
     std::array<float, kScRingSize> scLowRing{};
+    // The kick leaves latencySamples() late, so the scope compares it with the sidechain delayed as much.
+    std::array<double, 8> scAlignDelay{};
+    int scAlignPos = 0;
     int scRingPos = 0;
+    int scRootCountdown = 0; // samples until the next YIN root estimate (UI-only, so ~20 per second is plenty)
     hba::dsp::SvfState scLowpass;
 
     // Trigger-synced 256-point oscilloscope capture (~180 ms window)
@@ -636,9 +768,10 @@ struct Engine::Impl {
     double capScSq = 0.0;
     int capCount = 0;
 
-    // Smoothed controls
+    // Smoothed controls (snapped to their targets on the first block after a reset)
     double phaseCos = 1.0;
     double phaseSin = 0.0;
+    bool snapControls = true;
 
     TelemetrySnapshot tel{};
 
@@ -646,7 +779,7 @@ struct Engine::Impl {
         fs = std::max(8000.0, sampleRate);
         osFactor = (factor == 16) ? 16 : ((factor == 8) ? 8 : ((factor == 2) ? 2 : 4));
         scopeWindowSamples = std::max(kScopePoints, static_cast<int>(std::round(fs * 0.180)));
-        osBody.prepare(osFactor);
+        shaper.prepare(osFactor);
         rotL.prepare(fs);
         rotR.prepare(fs);
         scLowpass.reset();
@@ -656,11 +789,7 @@ struct Engine::Impl {
     void reset() noexcept DT_NONBLOCKING {
         for (auto& v : voices)
             v.reset(fs);
-        osBody.reset();
-        tubeBody.reset();
-        hardBody.reset();
-        foldBody.reset();
-        softClipBody.reset();
+        shaper.reset();
         rotL.reset();
         rotR.reset();
         for (auto& ap : dispL)
@@ -670,12 +799,17 @@ struct Engine::Impl {
         truePeak.reset();
         scLowRing.fill(0.0f);
         scRingPos = 0;
+        scAlignDelay.fill(0.0);
+        scAlignPos = 0;
+        snapControls = true;
+        scRootCountdown = 0;
         scLowpass.reset();
         scopeCapturing = false;
         scopeSampleIdx = 0;
         internalPpq = 0.0;
         lastSeqStep = -1;
         lastRatchetSub = -1;
+        wasPlaying = false;
         refBassPhase = 0.0;
         refBassDuck = 1.0;
         tel = {};
@@ -704,9 +838,9 @@ struct Engine::Impl {
                 }
             }
         } else if (choke == static_cast<int>(ChokeMode::splitSub)) {
-            // Mute sub on older voices while allowing their click/air tails to ring cleanly
+            // Fade the sub of older voices out over 1.2 ms while their body and click/air tails ring on
             for (auto& v : voices)
-                v.subActive = false;
+                v.beginSubFade(fs, 1.2);
             chosen = 0;
             std::uint64_t oldest = UINT64_MAX;
             for (int i = 0; i < kMaxVoices; ++i) {
@@ -740,9 +874,9 @@ struct Engine::Impl {
         voices[static_cast<std::size_t>(chosen)].trigger(fs, p, pitchCurve, pattern, midiNote, slotIndex, velocity,
                                                          triggerCounter, randSeed);
 
-        // Start trigger-synced oscilloscope capture window
+        // Start trigger-synced oscilloscope capture window when the hit leaves the oversampler
         scopeCapturing = true;
-        scopeSampleIdx = 0;
+        scopeSampleIdx = -shaper.latencySamples();
         capKick.fill(0.0f);
         capSc.fill(0.0f);
         capSum.fill(0.0f);
@@ -757,51 +891,6 @@ struct Engine::Impl {
         refBassDuck = 0.0;
         tel.lastSlot = slotIndex;
         tel.lastMidiNote = midiNote;
-    }
-
-    double shapeBodySample(double x, double envAmp, double drive, int shaperType, hba::dsp::Oversampler& os,
-                           hba::dsp::Adaa2<hba::dsp::TanhShaper>& tube, hba::dsp::Adaa2<hba::dsp::HardClipShaper>& hard,
-                           hba::dsp::Adaa2<hba::dsp::SineFoldShaper>& fold,
-                           hba::dsp::SoftClipAdaa1& soft) noexcept DT_NONBLOCKING {
-        if (drive <= 1.0e-4)
-            return x;
-        const double gain = 1.0 + drive * 6.5;
-        const double invComp = 1.0 / (1.0 + drive * 1.45);
-        const double asymAmt = 0.38 * drive;
-        const double asymDc =
-            (shaperType == static_cast<int>(ShaperType::asym) || shaperType > static_cast<int>(ShaperType::asym))
-                ? hba::dsp::analyticAsymDcOffset(asymAmt, std::min(1.5, envAmp * gain))
-                : 0.0;
-        float osBuf[hba::dsp::kMaxOversampling]{};
-        os.up(static_cast<float>(x * gain), osBuf);
-        const int fac = os.factor();
-        for (int s = 0; s < fac; ++s) {
-            const double u = static_cast<double>(osBuf[s]);
-            double y = u;
-            switch (shaperType) {
-            case static_cast<int>(ShaperType::tube):
-                y = tube.process(u);
-                break;
-            case static_cast<int>(ShaperType::tape):
-                y = soft.process(u, 0.55, 1.0);
-                break;
-            case static_cast<int>(ShaperType::soft):
-                y = soft.process(u, 0.72, 1.0);
-                break;
-            case static_cast<int>(ShaperType::hard):
-                y = hard.process(u);
-                break;
-            case static_cast<int>(ShaperType::fold):
-                y = fold.process(u * 0.75);
-                break;
-            case static_cast<int>(ShaperType::asym):
-            default:
-                y = hba::dsp::analyticAsymShapeWithDc(u, asymAmt, asymDc);
-                break;
-            }
-            osBuf[s] = static_cast<float>(y);
-        }
-        return static_cast<double>(os.down(osBuf)) * invComp;
     }
 
     // Lightweight YIN fundamental detector over scLowRing (30..140 Hz), strictly [[clang::nonblocking]]
@@ -897,7 +986,7 @@ struct Engine::Impl {
         pendingCount = 0;
 
         clicks.pull();
-        const ClickSlot* clickPtr = &clicks.current();
+        const ClickView clickView = ClickView::of(clicks.current());
 
         const double subLvl = static_cast<double>(p[ParamId::subLevel]);
         const double bodyLvl = static_cast<double>(p[ParamId::bodyLevel]);
@@ -911,6 +1000,12 @@ struct Engine::Impl {
         const double targetSin = std::sin(rotRad);
         const bool useRot =
             std::abs(p[ParamId::phaseRotate]) > 0.25f && std::abs(p[ParamId::phaseRotate] - 360.0f) > 0.25f;
+        if (snapControls) {
+            phaseCos = targetCos;
+            phaseSin = targetSin;
+            snapControls = false;
+        }
+        const int scAlignLatency = std::min(static_cast<int>(scAlignDelay.size()) - 1, shaper.latencySamples());
 
         const double dispAmt = static_cast<double>(p[ParamId::disperseAmt]);
         const double dispHz = static_cast<double>(p[ParamId::disperseHz]);
@@ -935,6 +1030,14 @@ struct Engine::Impl {
         const double ppqPerSample = (bpm / 60.0) / fs;
         const double swing = static_cast<double>(p[ParamId::seqSwing]);
         const int refMode = p.choice(ParamId::refBassMode);
+
+        // When the host transport starts, the internal clock may have stopped on the very step the host starts from:
+        // forget the last fired step, or that step would be skipped.
+        if (tr.playing && !wasPlaying) {
+            lastSeqStep = -1;
+            lastRatchetSub = -1;
+        }
+        wasPlaying = tr.playing;
 
         const auto scLpCoefs = hba::dsp::SvfCoefs::make(180.0, 0.707, fs);
         const double refDuckCoef = 1.0 - std::exp(-1.0 / (0.045 * fs));
@@ -994,7 +1097,7 @@ struct Engine::Impl {
             for (auto& v : voices) {
                 if (!v.active)
                     continue;
-                const auto b = v.renderSample(fs, p, pitchCurve, ampCurve, clickPtr);
+                const auto b = v.renderSample(fs, p, pitchCurve, ampCurve, clickView);
                 sumSub += b.sub;
                 sumBody += b.body;
                 sumClickL += b.clickL;
@@ -1009,13 +1112,14 @@ struct Engine::Impl {
             const double bodyDry = sumBody * bodyLvl;
             const double effDrive = std::clamp(drive * activeDriveScale, 0.0, 1.0);
 
-            // Phase-Native 3-Band Shaping: mono Body (plus optional Glue share of Sub) through oversampled ADAA2!
+            // Phase-Native 3-Band Shaping: mono Body (plus optional Glue share of Sub) through oversampled ADAA2,
+            // the rest of the sub and the impact layer through the matched dry paths.
             const double intoShaper = bodyDry + subDry * glue;
-            const double shaped = shapeBodySample(intoShaper, maxEnvAmp, effDrive, shaperType, osBody, tubeBody,
-                                                  hardBody, foldBody, softClipBody);
+            const double shaped = shaper.shape(intoShaper, maxEnvAmp, effDrive, shaperType);
+            const double subRest = subDry * (1.0 - glue);
 
-            double outL = subDry * (1.0 - glue) + shaped + sumClickL * clickLvl;
-            double outR = subDry * (1.0 - glue) + shaped + sumClickR * clickLvl;
+            double outL = BodyShaper::passThrough(shaper.dryL, subRest + sumClickL * clickLvl) + shaped;
+            double outR = BodyShaper::passThrough(shaper.dryR, subRest + sumClickR * clickLvl) + shaped;
 
             // Smooth Orchard/Bedrosian PhaseRotator (0..360 deg)
             phaseCos += (targetCos - phaseCos) * 0.01;
@@ -1054,15 +1158,22 @@ struct Engine::Impl {
             // Sidechain capture (Sub-Link)
             double scSample = 0.0;
             if (scL != nullptr && scR != nullptr) {
-                scSample = 0.5 * (static_cast<double>(scL[i]) + static_cast<double>(scR[i]));
-                const double scLow = scLowpass.lowpass(scLpCoefs, scSample);
+                const double scIn = 0.5 * (static_cast<double>(scL[i]) + static_cast<double>(scR[i]));
+                const double scLow = scLowpass.lowpass(scLpCoefs, scIn);
                 scLowRing[static_cast<std::size_t>(scRingPos)] = static_cast<float>(scLow);
                 scRingPos = (scRingPos + 1) % kScRingSize;
-                scEnergy += scSample * scSample;
+                scEnergy += scIn * scIn;
+                const auto delaySize = static_cast<int>(scAlignDelay.size());
+                scAlignDelay[static_cast<std::size_t>(scAlignPos)] = scIn;
+                scSample =
+                    scAlignDelay[static_cast<std::size_t>((scAlignPos - scAlignLatency + delaySize) % delaySize)];
+                scAlignPos = (scAlignPos + 1) % delaySize;
             }
 
             // Trigger-synced 256-point oscilloscope capture (Kick, Sidechain, Sum)
-            if (scopeCapturing) {
+            if (scopeCapturing && scopeSampleIdx < 0) {
+                ++scopeSampleIdx;
+            } else if (scopeCapturing) {
                 const double kickMono = 0.5 * (outL + outR);
                 const double sumMono = kickMono + scSample;
                 const int bin =
@@ -1148,8 +1259,13 @@ struct Engine::Impl {
 
         const bool hasScAudio = scL != nullptr && (scEnergy / std::max(1, numSamples) > 1.0e-7);
         tel.scActive = hasScAudio;
-        if (hasScAudio)
+        // YIN costs ~10^5 multiply-adds and only feeds the UI, so run it once per ~50 ms of audio, not every call
+        // (renderMidiBlock calls process() once per MIDI segment).
+        scRootCountdown = std::max(0, scRootCountdown - numSamples);
+        if (hasScAudio && scRootCountdown == 0) {
             tel.scRootHz = estimateSidechainRootHz();
+            scRootCountdown = static_cast<int>(0.05 * fs);
+        }
     }
 };
 
@@ -1181,8 +1297,10 @@ void Engine::allNotesOff() noexcept DT_NONBLOCKING {
 
 void Engine::setCurves(const hba::dsp::EnvelopeCurve& pitchCurve,
                        const hba::dsp::EnvelopeCurve& ampCurve) noexcept DT_NONBLOCKING {
-    impl_->pitchCurve = pitchCurve;
-    impl_->ampCurve = ampCurve;
+    if (!(impl_->pitchCurve.curve() == pitchCurve))
+        impl_->pitchCurve.prepare(pitchCurve);
+    if (!(impl_->ampCurve.curve() == ampCurve))
+        impl_->ampCurve.prepare(ampCurve);
 }
 
 void Engine::setPattern(const ComposePattern& pattern) noexcept DT_NONBLOCKING { impl_->pattern = pattern; }
@@ -1193,12 +1311,12 @@ void Engine::publishClickSample(const ClickSample& sample) {
         return;
     }
     auto& slot = impl_->clicks.writable();
-    const int n = std::min(ClickSample::kMaxSamples, static_cast<int>(sample.mono.size()));
-    std::copy_n(sample.mono.data(), n, slot.mono.data());
-    slot.length = n;
-    slot.sampleRate = sample.sampleRate > 8000.0 ? sample.sampleRate : 48000.0;
-    slot.offsetSamples = sample.offsetSamples;
-    slot.polarity = sample.polarity >= 0.0f ? 1.0f : -1.0f;
+    const ClickView view = ClickView::of(&sample);
+    std::copy_n(view.mono, view.length, slot.mono.data());
+    slot.length = view.length;
+    slot.sampleRate = view.sampleRate;
+    slot.offsetSamples = std::max(sample.offsetSamples, -sample.maxDelaySamples());
+    slot.polarity = view.polarity;
     impl_->clicks.publish();
 }
 
@@ -1212,9 +1330,36 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     impl_->process(params, transport, left, right, numSamples, sidechainL, sidechainR);
 }
 
-int Engine::latencySamples() const noexcept DT_NONBLOCKING { return 0; }
+int Engine::latencySamples() const noexcept DT_NONBLOCKING { return impl_->shaper.latencySamples(); }
 int Engine::oversamplingFactor() const noexcept DT_NONBLOCKING { return impl_->osFactor; }
 const TelemetrySnapshot& Engine::telemetry() const noexcept DT_NONBLOCKING { return impl_->tel; }
+
+int ClickSample::maxDelaySamples() const noexcept {
+    return static_cast<int>(std::floor(effectiveRate() * kMaxDelaySeconds));
+}
+
+std::size_t ClickSample::playableSamples() const noexcept {
+    return static_cast<std::size_t>(
+        std::min<double>(ClickSample::kMaxSamples, std::floor(effectiveRate() * kPlayableSeconds)));
+}
+
+void ClickSample::trimToPlayable() {
+    if (mono.empty())
+        return;
+    const double rate = effectiveRate();
+    if (mono.size() > playableSamples())
+        mono.resize(playableSamples());
+    const std::size_t fade = std::min(mono.size(), static_cast<std::size_t>(std::ceil(rate * kFadeOutSeconds)));
+    if (fade == 0)
+        return;
+    // Raised-cosine fade ending on an exact zero at the last sample.
+    const std::size_t first = mono.size() - fade;
+    for (std::size_t i = 0; i < fade; ++i) {
+        const double w = static_cast<double>(fade - 1 - i) / static_cast<double>(std::max<std::size_t>(1, fade - 1));
+        mono[first + i] *= static_cast<float>(0.5 - 0.5 * std::cos(hba::dsp::kPi * w));
+    }
+    offsetSamples = std::clamp(offsetSamples, -maxDelaySamples(), static_cast<int>(mono.size()) - 1);
+}
 
 PreviewSnapshot Engine::renderPreview(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
                                       const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
@@ -1223,32 +1368,26 @@ PreviewSnapshot Engine::renderPreview(const Params& params, const hba::dsp::Enve
     const double fs = std::max(22050.0, sampleRate);
 
     const Params p = previewParameters(params);
-
-    ClickSlot clickSlot{};
-    const ClickSlot* clickPtr = nullptr;
-    if (click != nullptr && click->valid()) {
-        const int n = std::min(ClickSample::kMaxSamples, static_cast<int>(click->mono.size()));
-        std::copy_n(click->mono.data(), n, clickSlot.mono.data());
-        clickSlot.length = n;
-        clickSlot.sampleRate = click->sampleRate;
-        clickSlot.offsetSamples = click->offsetSamples;
-        clickSlot.polarity = click->polarity;
-        clickPtr = &clickSlot;
-    }
+    const hba::dsp::PreparedEnvelope pitchEnv{pitchCurve};
+    const hba::dsp::PreparedEnvelope ampEnv{ampCurve};
+    const ClickView clickView = ClickView::of(click);
 
     Voice voice;
-    voice.trigger(fs, p, pitchCurve, pattern, 36 + slotIndex, slotIndex, 0.96f, 1, 0x51A7E123u);
+    voice.trigger(fs, p, pitchEnv, pattern, 36 + slotIndex, slotIndex, 0.96f, 1, 0x51A7E123u);
     snap.effectiveLengthMs = static_cast<float>(voice.lengthSec * 1000.0);
     snap.zeroCrossNorm = p.flag(ParamId::zeroCross) ? 1.0f : 0.0f;
 
     const int totalSamples = std::max(kScopePoints, static_cast<int>(std::ceil(voice.lengthSec * fs)) + 64);
 
-    hba::dsp::Oversampler os;
-    os.prepare(4);
-    hba::dsp::Adaa2<hba::dsp::TanhShaper> tube;
-    hba::dsp::Adaa2<hba::dsp::HardClipShaper> hard;
-    hba::dsp::Adaa2<hba::dsp::SineFoldShaper> fold;
-    hba::dsp::SoftClipAdaa1 soft;
+    // Same shaper and matched dry path as the live engine; the band waves get their own matched paths so they
+    // line up with the sum, and the first `latency` samples (the oversampler's delay) are dropped.
+    BodyShaper shaper;
+    shaper.prepare(4);
+    hba::dsp::Oversampler subView;
+    hba::dsp::Oversampler clickViewPath;
+    subView.prepare(4);
+    clickViewPath.prepare(4);
+    const int latency = shaper.latencySamples();
     hba::dsp::PhaseRotator rot;
     rot.prepare(fs);
     std::array<hba::dsp::AllpassPair, kDisperserPairs> disp{};
@@ -1274,51 +1413,15 @@ PreviewSnapshot Engine::renderPreview(const Params& params, const hba::dsp::Enve
     double sumSq = 0.0;
     double dcSum = 0.0;
 
-    for (int i = 0; i < totalSamples; ++i) {
-        const auto b = voice.renderSample(fs, p, pitchCurve, ampCurve, clickPtr);
+    for (int n = 0; n < totalSamples + latency; ++n) {
+        const auto b = voice.renderSample(fs, p, pitchEnv, ampEnv, clickView);
         const double subDry = b.sub * subLvl;
         const double bodyDry = b.body * bodyLvl;
-        double shaped = bodyDry + subDry * glue;
-        if (drive > 1.0e-4) {
-            const double gain = 1.0 + drive * 6.5;
-            const double invComp = 1.0 / (1.0 + drive * 1.45);
-            const double asymAmt = 0.38 * drive;
-            const double asymDc =
-                (shaperType == static_cast<int>(ShaperType::asym) || shaperType > static_cast<int>(ShaperType::asym))
-                    ? hba::dsp::analyticAsymDcOffset(asymAmt, std::min(1.5, b.envAmp * gain))
-                    : 0.0;
-            float buf[4]{};
-            os.up(static_cast<float>(shaped * gain), buf);
-            for (int s = 0; s < 4; ++s) {
-                const double u = static_cast<double>(buf[s]);
-                double y = u;
-                switch (shaperType) {
-                case static_cast<int>(ShaperType::tube):
-                    y = tube.process(u);
-                    break;
-                case static_cast<int>(ShaperType::tape):
-                    y = soft.process(u, 0.55, 1.0);
-                    break;
-                case static_cast<int>(ShaperType::soft):
-                    y = soft.process(u, 0.72, 1.0);
-                    break;
-                case static_cast<int>(ShaperType::hard):
-                    y = hard.process(u);
-                    break;
-                case static_cast<int>(ShaperType::fold):
-                    y = fold.process(u * 0.75);
-                    break;
-                case static_cast<int>(ShaperType::asym):
-                default:
-                    y = hba::dsp::analyticAsymShapeWithDc(u, asymAmt, asymDc);
-                    break;
-                }
-                buf[s] = static_cast<float>(y);
-            }
-            shaped = static_cast<double>(os.down(buf)) * invComp;
-        }
-        const double clk = 0.5 * (b.clickL + b.clickR) * clickLvl;
-        double sum = subDry * (1.0 - glue) + shaped + clk;
+        const double shaped = shaper.shape(bodyDry + subDry * glue, b.envAmp, drive, shaperType);
+        const double clkRaw = 0.5 * (b.clickL + b.clickR) * clickLvl;
+        double sum = BodyShaper::passThrough(shaper.dryL, subDry * (1.0 - glue) + clkRaw) + shaped;
+        const double subAligned = BodyShaper::passThrough(subView, subDry);
+        const double clk = BodyShaper::passThrough(clickViewPath, clkRaw);
         if (useRot)
             sum = rot.process(sum, static_cast<double>(p[ParamId::phaseRotate]));
         if (dispAmt > 1.0e-4) {
@@ -1333,6 +1436,10 @@ PreviewSnapshot Engine::renderPreview(const Params& params, const hba::dsp::Enve
         else
             sum = hba::dsp::softClip(sum, 0.92, 1.15);
 
+        const int i = n - latency;
+        if (i < 0)
+            continue;
+
         truePk = std::max(truePk, tpDet.process(sum, sum));
         peak = std::max(peak, std::abs(sum));
         sumSq += sum * sum;
@@ -1340,7 +1447,7 @@ PreviewSnapshot Engine::renderPreview(const Params& params, const hba::dsp::Enve
 
         const int bin = std::min(kScopePoints - 1, (i * kScopePoints) / totalSamples);
         const auto bi = static_cast<std::size_t>(bin);
-        const double subScaled = subDry * outGain;
+        const double subScaled = subAligned * outGain;
         const double bodyScaled = shaped * outGain;
         const double clkScaled = clk * outGain;
         if (std::abs(subScaled) >= std::abs(snap.subWave[bi]))
@@ -1355,7 +1462,7 @@ PreviewSnapshot Engine::renderPreview(const Params& params, const hba::dsp::Enve
 
     for (int k = 0; k < kScopePoints; ++k) {
         const double u = static_cast<double>(k) / static_cast<double>(kScopePoints - 1);
-        snap.pitchNorm[static_cast<std::size_t>(k)] = static_cast<float>(hba::dsp::evaluateEnvelope(pitchCurve, u));
+        snap.pitchNorm[static_cast<std::size_t>(k)] = static_cast<float>(pitchEnv.evaluate(u));
     }
 
     const double rms = std::sqrt(sumSq / std::max(1, totalSamples));
@@ -1368,7 +1475,8 @@ PreviewSnapshot Engine::renderPreview(const Params& params, const hba::dsp::Enve
 
 float Engine::solveSubLinkPhase(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
                                 const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
-                                const std::array<float, kScopePoints>& sidechainScope, float* outBestCorr) {
+                                const std::array<float, kScopePoints>& sidechainScope, int slotIndex,
+                                float* outBestCorr) {
     double scNormSq = 0.0;
     for (float s : sidechainScope)
         scNormSq += static_cast<double>(s) * static_cast<double>(s);
@@ -1384,26 +1492,32 @@ float Engine::solveSubLinkPhase(const Params& params, const hba::dsp::EnvelopeCu
     float bestAngle = params[ParamId::startPhase];
     double bestCorr = -2.0;
 
+    // One engine for every candidate angle, reset between them (a fresh Engine zero-fills ~800 KB).
+    Engine eng;
+    eng.prepare(kFs, 256, 2);
+    eng.setCurves(pitchCurve, ampCurve);
+    eng.setPattern(pattern);
+    const int slot = std::clamp(slotIndex, 0, kKitSlots - 1);
+    // Like the live scope, start the window when the hit leaves the oversampler.
+    const int latency = eng.latencySamples();
+    const int total = kWinSamples + latency;
+    Params trial = previewParameters(params);
+    std::array<float, kScopePoints> kBins{};
+    std::array<float, 256> bufL{}, bufR{};
+
     auto evalAngle = [&](float deg) -> double {
-        Params trial = params;
         trial[ParamId::startPhase] = std::fmod(deg + 360.0f, 360.0f);
-        trial[ParamId::seqRun] = 0.0f;
-        trial[ParamId::refBassMode] = 0.0f;
-        trial[ParamId::humanize] = 0.0f;
-
-        Engine eng;
-        eng.prepare(kFs, 256, 2);
-        eng.setCurves(pitchCurve, ampCurve);
-        eng.setPattern(pattern);
-        eng.triggerSlot(0, 0.95f);
-
-        std::array<float, kScopePoints> kBins{};
-        std::array<float, 256> bufL{}, bufR{};
-        for (int pos = 0; pos < kWinSamples; pos += 256) {
-            const int n = std::min(256, kWinSamples - pos);
+        eng.reset();
+        eng.triggerSlot(slot, 0.95f);
+        kBins.fill(0.0f);
+        for (int pos = 0; pos < total; pos += 256) {
+            const int n = std::min(256, total - pos);
             eng.process(trial, {172.0, 0.0, false}, bufL.data(), bufR.data(), n);
             for (int i = 0; i < n; ++i) {
-                const int bin = std::min(kScopePoints - 1, ((pos + i) * kScopePoints) / kWinSamples);
+                const int t = pos + i - latency;
+                if (t < 0)
+                    continue;
+                const int bin = std::min(kScopePoints - 1, (t * kScopePoints) / kWinSamples);
                 const float m = 0.5f * (bufL[static_cast<std::size_t>(i)] + bufR[static_cast<std::size_t>(i)]);
                 if (std::abs(m) >= std::abs(kBins[static_cast<std::size_t>(bin)]))
                     kBins[static_cast<std::size_t>(bin)] = m;
@@ -1449,12 +1563,14 @@ float Engine::solveSubLinkPhase(const Params& params, const hba::dsp::EnvelopeCu
 }
 
 void Engine::autoAlignClick(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                            const hba::dsp::EnvelopeCurve& ampCurve, ClickSample& sample) {
+                            const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
+                            ClickSample& sample) {
     if (!sample.valid())
         return;
-    // Locate click sample's main peak within first 20 ms
-    const int searchN =
-        std::min<int>(static_cast<int>(sample.mono.size()), static_cast<int>(sample.sampleRate * 0.020));
+    const double rate = sample.effectiveRate();
+
+    // The sample's main peak: largest |x| within its first 20 ms
+    const int searchN = std::min<int>(static_cast<int>(sample.mono.size()), static_cast<int>(rate * 0.020));
     int clickPeakIdx = 0;
     float clickPeakVal = 0.0f;
     for (int i = 0; i < searchN; ++i) {
@@ -1464,23 +1580,57 @@ void Engine::autoAlignClick(const Params& params, const hba::dsp::EnvelopeCurve&
         }
     }
 
-    // Measure core's first peak polarity & time within first 8 ms
-    Params coreOnly = params;
-    coreOnly[ParamId::clickAmt] = 0.0f;
-    const auto pv = renderPreview(coreOnly, pitchCurve, ampCurve, defaultComposePattern(), nullptr, 0, 48000.0);
-    float corePeakVal = 0.0f;
-    for (int i = 0; i < 32; ++i) {
-        if (std::abs(pv.sumWave[static_cast<std::size_t>(i)]) > std::abs(corePeakVal))
-            corePeakVal = pv.sumWave[static_cast<std::size_t>(i)];
+    // The core's first peak: render the active slot's sub + body (no impact layer) for its first 8 ms at the
+    // sample's own rate, so the offset comes out in sample frames. The shaper and the dry click path share
+    // one latency, so the un-shaped core peaks where the output does relative to the click.
+    Params core = previewParameters(params);
+    core[ParamId::clickAmt] = 0.0f;
+    const int slot = core.choice(ParamId::activeSlot);
+    const hba::dsp::PreparedEnvelope pitchEnv{pitchCurve};
+    const hba::dsp::PreparedEnvelope ampEnv{ampCurve};
+    Voice voice;
+    voice.trigger(rate, core, pitchEnv, pattern, 36 + slot, slot, 0.96f, 1, 0x51A7E123u);
+    const double subLvl = static_cast<double>(core[ParamId::subLevel]);
+    const double bodyLvl = static_cast<double>(core[ParamId::bodyLevel]);
+    const int window = std::max(4, sample.maxDelaySamples());
+    std::vector<double> y(static_cast<std::size_t>(window) + 1u, 0.0);
+    double maxAbs = 0.0;
+    for (auto& v : y) {
+        const auto b = voice.renderSample(rate, core, pitchEnv, ampEnv, ClickView{});
+        v = b.sub * subLvl + b.body * bodyLvl;
+        maxAbs = std::max(maxAbs, std::abs(v));
     }
-    sample.offsetSamples = std::max(0, clickPeakIdx - 4);
-    sample.polarity = (corePeakVal * clickPeakVal < 0.0f) ? -1.0f : 1.0f;
+    int corePeakIdx = 0;
+    double corePeakVal = 0.0;
+    for (int i = 0; i <= window; ++i) {
+        if (std::abs(y[static_cast<std::size_t>(i)]) > std::abs(corePeakVal)) {
+            corePeakIdx = i;
+            corePeakVal = y[static_cast<std::size_t>(i)];
+        }
+    }
+    if (maxAbs > 1.0e-9) {
+        for (int i = 0; i < window; ++i) {
+            const double a = std::abs(y[static_cast<std::size_t>(i)]);
+            const double prev = i > 0 ? std::abs(y[static_cast<std::size_t>(i - 1)]) : 0.0;
+            if (a >= 0.5 * maxAbs && a >= prev && a >= std::abs(y[static_cast<std::size_t>(i + 1)])) {
+                corePeakIdx = i;
+                corePeakVal = y[static_cast<std::size_t>(i)];
+                break;
+            }
+        }
+    }
+
+    // Read the sample's peak on the core's peak; a click peaking before the core's is delayed (negative offset).
+    sample.offsetSamples =
+        std::clamp(clickPeakIdx - corePeakIdx, -sample.maxDelaySamples(), static_cast<int>(sample.mono.size()) - 1);
+    sample.polarity = (corePeakVal * static_cast<double>(clickPeakVal) < 0.0) ? -1.0f : 1.0f;
 }
 
 void Engine::renderOffline(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
                            const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
                            const ClickSample* click, double sampleRate, double bpm, bool renderPatternLoop,
-                           int slotIndex, std::vector<float>& outLeft, std::vector<float>& outRight) {
+                           int slotIndex, std::vector<float>& outLeft, std::vector<float>& outRight,
+                           const std::function<bool()>& cancelled) {
     const double fs = std::max(22050.0, sampleRate);
     Engine eng;
     eng.prepare(fs, 256, 16);
@@ -1510,15 +1660,25 @@ void Engine::renderOffline(const Params& params, const hba::dsp::EnvelopeCurve& 
         eng.triggerSlot(slotIndex, 0.96f);
     }
 
-    outLeft.assign(static_cast<std::size_t>(totalFrames), 0.0f);
-    outRight.assign(static_cast<std::size_t>(totalFrames), 0.0f);
+    // Render `latency` extra frames and drop that many from the front, so the hit starts at sample 0.
+    const int latency = eng.latencySamples();
+    const int rendered = totalFrames + latency;
+    outLeft.assign(static_cast<std::size_t>(rendered), 0.0f);
+    outRight.assign(static_cast<std::size_t>(rendered), 0.0f);
     const double ppqPerSample = (std::clamp(bpm, 40.0, 260.0) / 60.0) / fs;
 
-    for (int pos = 0; pos < totalFrames; pos += 256) {
-        const int n = std::min(256, totalFrames - pos);
+    for (int pos = 0; pos < rendered; pos += 256) {
+        if (cancelled && cancelled()) {
+            outLeft.clear();
+            outRight.clear();
+            return;
+        }
+        const int n = std::min(256, rendered - pos);
         Transport tr{bpm, ppqPerSample * static_cast<double>(pos), renderPatternLoop};
         eng.process(p, tr, outLeft.data() + pos, outRight.data() + pos, n);
     }
+    outLeft.erase(outLeft.begin(), outLeft.begin() + latency);
+    outRight.erase(outRight.begin(), outRight.begin() + latency);
 }
 
 std::vector<std::uint8_t> Engine::encodePatternMidi(const Params& params, const ComposePattern& pattern, double bpm) {
@@ -1536,18 +1696,25 @@ std::vector<std::uint8_t> Engine::encodePatternMidi(const Params& params, const 
         const auto& st = pattern.steps[static_cast<std::size_t>(i)];
         if (st.velocity == 0)
             continue;
-        const double swingTicks = ((i & 1) == 1) ? (swing * ticksPerStep) : 0.0;
+        // Mirror the live sequencer: a swung (odd) step starts `swing` into the step and squeezes its ratchets into
+        // the rest of it, and each repeat is softer (x0.74, x0.66).
+        const bool swung = (i & 1) == 1;
+        const double swingTicks = swung ? (swing * ticksPerStep) : 0.0;
+        const double stepSpan = swung ? std::max(0.05, 1.0 - swing) : 1.0;
         const int ratchet = std::clamp<int>(st.ratchet, 1, 3);
-        const double subStepTicks = ticksPerStep / static_cast<double>(ratchet);
+        const double subStepTicks = ticksPerStep * stepSpan / static_cast<double>(ratchet);
         const std::uint8_t note = static_cast<std::uint8_t>(36 + std::clamp<int>(st.slot, 0, kKitSlots - 1));
 
         for (int r = 0; r < ratchet; ++r) {
             const auto startTick =
                 static_cast<std::uint32_t>(std::max(0.0, std::round(static_cast<double>(i) * ticksPerStep + swingTicks +
                                                                     static_cast<double>(r) * subStepTicks)));
-            const auto durTick = static_cast<std::uint32_t>(std::max(24.0, std::round(subStepTicks * 0.6)));
-            const auto vel = static_cast<std::uint8_t>(std::clamp(
-                static_cast<int>(std::round(static_cast<float>(st.velocity) * (r == 0 ? 1.0f : 0.82f))), 1, 127));
+            // 60% of the spacing, at least 24 ticks, but always ending before the next repeat of the same note.
+            const auto durTick = static_cast<std::uint32_t>(
+                std::max(1.0, std::round(std::min(std::max(24.0, subStepTicks * 0.6), subStepTicks * 0.9))));
+            const float velScale = r == 0 ? 1.0f : (0.82f - 0.08f * static_cast<float>(r));
+            const auto vel = static_cast<std::uint8_t>(
+                std::clamp(static_cast<int>(std::round(static_cast<float>(st.velocity) * velScale)), 1, 127));
             events.push_back(hba::core::SmfEvent::msg(startTick, 1, 0x90u, note, vel));
             events.push_back(hba::core::SmfEvent::msg(startTick + durTick, 0, 0x80u, note, 0u));
         }

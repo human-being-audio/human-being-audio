@@ -142,3 +142,46 @@ TEST_CASE("hba::dsp shared lane router handles follow chains, loops, Free Hz inh
     lanes[1].mode = LaneMode::freeRun;
     CHECK(resolveLaneMode(lanes, 1) == LaneMode::oneShot);
 }
+
+TEST_CASE("hba::dsp lane followers inherit a retriggering leader's mode symmetrically in both clock domains",
+          "[dsp][curve]") {
+    std::array<LaneConfig, 2> lanes{};
+    lanes[1].follow = 1; // lane 1 follows lane 0
+    const auto followerMode = [&](LaneMode leader, LaneMode own) {
+        lanes[0].mode = leader;
+        lanes[1].mode = own;
+        return resolveLaneMode(lanes, 1);
+    };
+
+    // Tempo domain: a Retrig or 1-Shot leader takes its follower with it; a Sync leader leaves the
+    // follower's own mode alone.
+    for (const LaneMode own : {LaneMode::sync, LaneMode::retrig, LaneMode::oneShot}) {
+        INFO("follower mode " << static_cast<int>(own));
+        CHECK(followerMode(LaneMode::sync, own) == own);
+        CHECK(followerMode(LaneMode::retrig, own) == LaneMode::retrig);
+        CHECK(followerMode(LaneMode::oneShot, own) == LaneMode::oneShot);
+    }
+    // Free domain: the same rule.
+    for (const LaneMode own : {LaneMode::freeRun, LaneMode::freeRetrig}) {
+        INFO("follower mode " << static_cast<int>(own));
+        CHECK(followerMode(LaneMode::freeRun, own) == own);
+        CHECK(followerMode(LaneMode::freeRetrig, own) == LaneMode::freeRetrig);
+    }
+
+    // Across domains the follower takes the leader's clock domain and keeps whether it retriggers.
+    CHECK(followerMode(LaneMode::sync, LaneMode::freeRun) == LaneMode::sync);
+    CHECK(followerMode(LaneMode::sync, LaneMode::freeRetrig) == LaneMode::retrig);
+    CHECK(followerMode(LaneMode::retrig, LaneMode::freeRun) == LaneMode::retrig);
+    CHECK(followerMode(LaneMode::oneShot, LaneMode::freeRetrig) == LaneMode::oneShot);
+    CHECK(followerMode(LaneMode::freeRun, LaneMode::sync) == LaneMode::freeRun);
+    CHECK(followerMode(LaneMode::freeRun, LaneMode::retrig) == LaneMode::freeRetrig);
+    CHECK(followerMode(LaneMode::freeRun, LaneMode::oneShot) == LaneMode::freeRetrig);
+    CHECK(followerMode(LaneMode::freeRetrig, LaneMode::sync) == LaneMode::freeRetrig);
+
+    // A Sync follower of a Retrig leader now runs on the note clock, so the pair stays phase-locked.
+    lanes[0] = {true, 5, 0.0, 1.0, 0, 0, 3, LaneMode::retrig, 0.5}; // 1/4 note
+    lanes[1] = {true, 0, 0.0, 1.0, 0, 1, 4, LaneMode::sync, 0.5};   // follows lane 1 at x2
+    const LaneClock clock{13.7, 0.3, 2.0, 0.1};
+    CHECK(resolveLanePhase(lanes, 0, clock) == Approx(0.3));
+    CHECK(resolveLanePhase(lanes, 1, clock) == Approx(0.6));
+}

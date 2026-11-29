@@ -6,18 +6,17 @@ import { basename, dirname } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { expect, test } from "@playwright/test";
 import studio from "../../studio.json" with { type: "json" };
+import { PLATFORMS } from "../lib/catalog.mjs";
 
-const platforms = [
-  ["macos", "macOS"],
-  ["windows", "Windows x64"],
-  ["linux", "Ubuntu 26.04 x86_64"],
-] as const;
+type Platform = keyof typeof PLATFORMS;
+// The button labels the catalogue renders, in its order.
+const platforms = Object.entries(PLATFORMS) as [Platform, string][];
 const tag = process.env.RELEASE_TAG ?? "";
 const repo = new URL(studio.repository).pathname.slice(1);
 let record: {
   product: keyof typeof studio.products;
   version: string;
-  downloads: Record<typeof platforms[number][0], { file: string; bytes: number; sha256: string }>;
+  downloads: Record<Platform, { file: string; bytes: number; sha256: string }>;
 };
 
 function ghRelease(...args: string[]) {

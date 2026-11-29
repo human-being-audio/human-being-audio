@@ -92,27 +92,6 @@ private:
     hiir::Downsampler2xFpu<2> s16_;
 };
 
-// Steep 2x up/down trip around a base-rate nonlinearity.
-class BaseRate2x {
-public:
-    static constexpr int kFactor = 2;
-    void prepare() {
-        up_.set_coefs(decimator_coefs::k2.data());
-        down_.set_coefs(decimator_coefs::k2.data());
-        reset();
-    }
-    void reset() noexcept HBA_NONBLOCKING {
-        up_.clear_buffers();
-        down_.clear_buffers();
-    }
-    void up(float x, float* out) noexcept HBA_NONBLOCKING { halfBandUp(up_, x, out); }
-    float down(const float* in) noexcept HBA_NONBLOCKING { return halfBand(down_, in); }
-
-private:
-    hiir::Upsampler2xFpu<10> up_;
-    hiir::Downsampler2xFpu<10> down_;
-};
-
 // Steep 4x up/down trip (130 dB + 144 dB HIIR stopband) around a base-rate nonlinearity.
 class BaseRate4x {
   public:

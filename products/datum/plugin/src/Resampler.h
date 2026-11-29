@@ -29,6 +29,7 @@ class Resampler {
     ui::ExportState state() const noexcept { return worker_.state(); }
     void start(const ExportRequest& request, const juce::String& presetName);
     void invalidate() noexcept { worker_.invalidate(); }
+    bool cancellable() const noexcept { return worker_.cancellable(); }
     juce::File file() const { return worker_.file(); }
 
   private:

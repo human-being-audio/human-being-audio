@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "tg/engine.h"
 
+#include "spiral_math.h"
+
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/oscillator.h>
@@ -13,6 +15,8 @@ namespace tg {
 
 namespace {
 constexpr double kFdnModulationMs = 0.42;
+// Sub Warmth reaches its full low-passed path at 5% (1 / 0.05).
+constexpr double kSubWarmthFadeIn = 20.0;
 
 inline hba::dsp::ShaperModel shaperFromChoice(int idx) noexcept HBA_NONBLOCKING {
     switch (std::clamp(idx, 0, 4)) {
@@ -41,9 +45,8 @@ inline double padVelocityCurve(double px, double minVel, double maxVel) noexcept
 }
 } // namespace
 
-void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor) {
+void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFactor) {
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
-    maxBlock_ = std::max(1, maxBlockSize);
     oversamplingFactor_ =
         (oversamplingFactor == 2 || oversamplingFactor == 4 || oversamplingFactor == 8) ? oversamplingFactor : 4;
 
@@ -70,6 +73,7 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
 
 void Engine::reset() noexcept HBA_NONBLOCKING {
     keysDown_.fill(false);
+    heldNotes_.clear();
     sustainDown_ = false;
     gateOpen_ = false;
     keySwitchScene_ = -1;
@@ -77,8 +81,6 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     freePpq_ = 0.0;
     retrigPpqOffset_ = 0.0;
     lastTransportPpq_ = 0.0;
-    wasPlaying_ = false;
-    prevMorphCycle_ = 0.0;
     prevLoopCycles_ = 0.0;
     hasPrevLoopCycles_ = false;
     padSpiralOffset_ = 0.0;
@@ -91,12 +93,14 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     driveSmooth_.reset();
     spaceSmooth_.reset();
     subAnchorSmooth_.reset();
+    subWarmthSmooth_.reset();
     bellCenterSmooth_.reset();
     outputGainSmooth_.reset();
     padActiveSmooth_.reset();
     padXSmooth_.reset();
     padYSmooth_.reset();
     spiralVelSmooth_.reset();
+    targetSpiralVel_ = 1.0;
     detuneSmooth_.reset();
     widthSmooth_.reset();
     for (auto& s : voicePitchSmooth_)
@@ -113,7 +117,6 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
                                                                                    seed};
         }
     }
-    subOscPhase_ = 0.0;
 
     bodyHpL_.reset();
     bodyHpR_.reset();
@@ -184,12 +187,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const double bpm = std::clamp(transport.bpm, 30.0, 300.0);
     const double beatsPerSample = (bpm / 60.0) * invSr;
 
-    if (transport.playing) {
+    if (transport.playing)
         freePpq_ = transport.ppq;
-        wasPlaying_ = true;
-    } else if (wasPlaying_) {
-        wasPlaying_ = false;
-    }
 
     const auto mode = static_cast<Mode>(std::clamp(params.choice(ParamId::mode), 0, 2));
     const int rootPc = std::clamp(params.choice(ParamId::rootKey), 0, 11);
@@ -201,6 +200,9 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         std::clamp(params.choice(ParamId::spiralRatio), 0, static_cast<int>(kSpiralRatioSemitones.size()) - 1);
     const double ratioSemi = kSpiralRatioSemitones[static_cast<std::size_t>(ratioIdx)];
     const SpiralChord spiralChord = spiralChordForStack(params.choice(ParamId::spiralStack));
+    std::array<double, kVoiceCount> spiralChordRatio{};
+    for (std::size_t v = 0; v < spiralChordRatio.size(); ++v)
+        spiralChordRatio[v] = std::exp2(spiralChord.intervals[v] / 12.0);
     const double baseBellWidth = std::clamp(static_cast<double>(params.real(ParamId::bellWidth)) * 0.01, 0.25, 1.0);
     const double phaseOffset = std::clamp(static_cast<double>(params.real(ParamId::phaseOffset)) * 0.01, 0.0, 1.0);
 
@@ -290,12 +292,12 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     double curFormantRatio = std::clamp(1.6 + std::log2(std::max(120.0, curFilterHz) / 120.0) * 0.68, 1.6, 6.2);
     double curRevMix = std::pow(curSpace, 1.25) * 0.48;
     double curBellCenter = targetBellCenter;
+    double curBellLog2 = std::log2(curBellCenter);
     double curRissetGate = baseRissetGate;
     double curLane1Val = 0.0;
     double curLane2Val = 0.0;
     double curLane1Phase = 0.0;
     double curLane2Phase = 0.0;
-    double targetSpiralVel = 1.0;
     double targetSubAnchorEff = targetSubAnchorBase;
     double targetDetuneCtEff = baseDetuneCt;
     double targetWidthEff = baseWidth;
@@ -314,7 +316,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     float blockSubPeak = 0.0f;
     double blockRmsSum = 0.0;
     double lastGateEnv = 1.0;
-    double lastEffectiveBellHz = targetBellCenter;
+    double lastEffectiveBellLog2 = curBellLog2;
     double lastSpiralVel = 1.0;
     double lastPadAmt = 0.0;
 
@@ -352,7 +354,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             prevLoopCycles_ = rawCycles;
         }
 
-        const double curVel = spiralVelSmooth_.step(targetSpiralVel, smoothFast);
+        const double curVel = spiralVelSmooth_.step(targetSpiralVel_, smoothFast);
         lastSpiralVel = curVel;
         if (padAmt > 1e-4 && (padProg == PadProgram::spiral || padProg == PadProgram::mobius)) {
             if (mode == Mode::spiral)
@@ -417,7 +419,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             applyLane(lane2Target, curLane2Val, lane2Depth);
 
             // Compute X/Y Manifold Pad macro overrides/offsets (exact 0 effect when padAmt == 0!)
-            targetSpiralVel = 1.0;
+            targetSpiralVel_ = 1.0;
             double padBellOct = 0.0;
             double padFilterOct = 0.0;
             double padResAdd = 0.0;
@@ -436,13 +438,13 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             if (padAmt > 1e-4) {
                 switch (padProg) {
                 case PadProgram::spiral:
-                    targetSpiralVel = 1.0 + padAmt * (padVelocityCurve(padX, -2.0, 3.0) - 1.0);
+                    targetSpiralVel_ = 1.0 + padAmt * (padVelocityCurve(padX, -2.0, 3.0) - 1.0);
                     padBellOct = padAmt * (padY - 0.5) * 3.2;
                     padFilterOct = padAmt * (padY - 0.45) * 3.4;
                     padSpaceTarget += padAmt * padY * 0.35;
                     break;
                 case PadProgram::mobius:
-                    targetSpiralVel = 1.0 + padAmt * (padVelocityCurve(padX, -1.5, 2.5) - 1.0);
+                    targetSpiralVel_ = 1.0 + padAmt * (padVelocityCurve(padX, -1.5, 2.5) - 1.0);
                     padGravTarget = padGravTarget + padAmt * (padY - padGravTarget);
                     padSpaceTarget += padAmt * (0.18 + 0.55 * padY);
                     targetWidthEff = std::clamp(baseWidth + padAmt * 0.35 * padY, 0.0, 1.0);
@@ -496,7 +498,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                 curMorph = hba::dsp::frac(dirMob);
                 morphSmooth_.snap(curMorph);
                 mobiusCycleOffset_ = static_cast<int>(std::floor(dirMob));
-                prevMorphCycle_ = dirMob;
             } else {
                 curMorph = morphSmooth_.step(std::clamp(rawMorph, 0.0, 1.0), ctrlCoef10ms);
             }
@@ -511,6 +512,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             curSpace = spaceSmooth_.step(std::clamp(padSpaceTarget, 0.0, 1.0), ctrlCoef15ms);
             curBellCenter = bellCenterSmooth_.step(
                 std::clamp(targetBellCenter * std::pow(2.0, modBell * 2.0 + padBellOct), 80.0, 3200.0), ctrlCoef12ms);
+            curBellLog2 = std::log2(curBellCenter);
             const double filterModOct = modFilter * 3.0 + padFilterOct + (static_cast<double>(timbreCc_) - 0.5) * 2.0;
             curFilterHz = filterSmooth_.step(std::clamp(targetFilterBase * std::pow(2.0, filterModOct), 100.0, 18000.0),
                                              ctrlCoef10ms);
@@ -527,10 +529,15 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             if (mode == Mode::spiral) {
                 curActiveScene = 0;
                 const int activeChords = spiralChord.count;
+                // The partial bank sounds frac(curSpiralPos) of a ratio step: a rising
+                // saw for Rise, a falling one for Fall. Pendulum's 0..1 swing is used
+                // as is so the bend turns round instead of wrapping at its top.
+                const double spiralStep =
+                    spiralDir == SpiralDir::pendulum ? curSpiralPos : hba::dsp::frac(curSpiralPos);
                 for (int v = 0; v < kVoiceCount; ++v) {
                     const int ci = std::min(v, activeChords - 1);
                     targetVoicePitches[static_cast<std::size_t>(v)] =
-                        rootMidi + spiralChord.intervals[static_cast<std::size_t>(ci)] + curBarPhase * ratioSemi;
+                        rootMidi + spiralChord.intervals[static_cast<std::size_t>(ci)] + spiralStep * ratioSemi;
                 }
             } else {
                 const MorphEval eval =
@@ -612,11 +619,12 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             formantRatio,
             foldAmt,
             pw,
-            &targetVoicePitches,
             i == numSamples - 1,
+            curBellLog2,
+            spiralChordRatio,
         };
         if (mode == Mode::spiral)
-            renderSpiralSample(modeArgs, sumBodyL, sumBodyR, sumSub, lastEffectiveBellHz);
+            renderSpiralSample(modeArgs, sumBodyL, sumBodyR, sumSub, lastEffectiveBellLog2);
         else if (mode == Mode::copedent)
             renderCopedentSample(modeArgs, sumBodyL, sumBodyR, sumSub);
         else
@@ -626,10 +634,17 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         double bodyL = bodyHpL_.process(subSplitCoefs, sumBodyL);
         double bodyR = bodyHpR_.process(subSplitCoefs, sumBodyR);
         double subMono = subLp_.process(subSplitCoefs, sumSub) * subAnchor;
-        if (curSubWarmth > 0.005) {
+        // Sub Warmth fades its saturated, low-passed path in over its first 5% rather than switching it in,
+        // and the low-pass always runs, so sweeping warmth up from zero (the Abyss pad) cannot click.
+        {
+            const double subWarmth = subWarmthSmooth_.step(curSubWarmth, smoothFast);
             const double warmed =
-                subMono + curSubWarmth * 0.28 * (std::tanh(2.4 * subMono) + 0.30 * (subMono * subMono - 0.12));
-            subMono = subWarmthLp_.lowpass(subWarmthCoefs, warmed);
+                subWarmth > 0.0
+                    ? subMono + subWarmth * 0.28 * (std::tanh(2.4 * subMono) + 0.30 * (subMono * subMono - 0.12))
+                    : subMono;
+            const double warmedLp = subWarmthLp_.lowpass(subWarmthCoefs, warmed);
+            const double blend = subWarmth * kSubWarmthFadeIn;
+            subMono = blend >= 1.0 ? warmedLp : subMono + blend * (warmedLp - subMono);
         }
 
         // HIIR Oversampled ADAA2 Nonlinear Waveshaper on stereo upper body (constant latency!)
@@ -687,13 +702,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         // Placed BEFORE Manifold Space so Reverb Halo rings out naturally between gated stabs!
         double gateGain = 1.0;
         if (curRissetGate > 0.005) {
-            constexpr double kInvLn2 = 1.4426950408889634;
-            const double p = curBarPhase;
-            const double pulseA = 0.5 + 0.5 * std::cos(hba::dsp::kTwoPi * 4.0 * (std::pow(2.0, p) - 1.0) * kInvLn2);
-            const double pulseB = 0.5 + 0.5 * std::cos(hba::dsp::kTwoPi * 8.0 * (std::pow(2.0, p) - 1.0) * kInvLn2);
-            const double wA = std::sin(hba::dsp::kPi * (0.5 * p + 0.5));
-            const double wB = std::sin(hba::dsp::kPi * (0.5 * p));
-            const double pulse = (wA * wA * pulseA + wB * wB * pulseB) / std::max(1e-6, wA * wA + wB * wB);
+            const double pulse = spiral::rissetPulse(curBarPhase);
             gateGain = (1.0 - curRissetGate) + curRissetGate * (0.12 + 0.88 * pulse);
         }
         lastGateEnv = gateGain;
@@ -839,7 +848,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     telemetry_.subPeak = blockSubPeak;
     telemetry_.rmsLevel = static_cast<float>(std::sqrt(blockRmsSum / static_cast<double>(numSamples)));
     telemetry_.limiterGain = static_cast<float>(limiter_.gain());
-    telemetry_.effectiveBellHz = static_cast<float>(lastEffectiveBellHz);
+    telemetry_.effectiveBellHz = static_cast<float>(std::exp2(lastEffectiveBellLog2));
     telemetry_.effectiveFilterHz = static_cast<float>(curFilterHz);
     telemetry_.effectiveSpace = static_cast<float>(curSpace);
     telemetry_.effectiveDrive = static_cast<float>(curDrive);

@@ -19,11 +19,13 @@ class FakeModel final : public Model {
     float getReal(std::string_view id) const override;
     float defaultNormalised(std::string_view id) const override;
     void beginGesture(std::string_view id) override;
+    void beginNudge(std::string_view id) override;
     void setNormalised(std::string_view id, float normalised) override;
     void endGesture(std::string_view id) override;
     std::string formatValue(std::string_view id) const override;
     std::vector<std::string> choices(std::string_view id) const override;
     bool isBool(std::string_view id) const override;
+    float normalisedStep(std::string_view id) const override;
 
     std::vector<PresetEntry> presets() const override { return presets_; }
     std::string presetName() const override { return currentPreset_; }

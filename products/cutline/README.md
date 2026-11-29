@@ -34,7 +34,7 @@ Six programs on the PLAY surface, locked to the grid. They engage on the next 1/
 
 The surface draws the notes Cutline actually sent, one row per lane, fading over a bar, over faint outlines of the pattern. In MIDI Slicer mode it draws one row per pitch; Density and Fill do nothing there, and Drop only silences.
 
-Pad MIDI (C3 to F3, in drum mode) and XY to CC are off by default. Bypassing Cutline sends a note-off for every note it has sounding.
+Pad MIDI (MIDI notes 60 to 65, C4 to F4 with C4 = 60, in drum mode) and XY to CC are off by default. Bypassing Cutline sends a note-off for every note it has sounding.
 
 ## MIDI Slicer
 
@@ -51,7 +51,7 @@ Patterns and presets are JSON with `"format": 3`. Cutline 2 presets are not load
 ## For developers
 
 - `engine` preset: core, engine and their tests, no JUCE or Visage. `dev` preset: everything.
-- `cutline-render` renders a preset to MIDI or audio. `cl-ui-snapshot` renders the editor to a PNG.
+- `cutline-render` renders a preset to MIDI (`--mid out.mid`) or its audition kit to a 32-bit float WAV (`--wav out.wav`). `cl-ui-snapshot` renders the editor to a PNG.
 - Spec: `docs/specs/`. Plans: `docs/plans/`.
 
 ## Building

@@ -7,17 +7,20 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <array>
+#include <memory>
 
 namespace ln {
 
 class PluginModel final : public ui::Model {
   public:
     explicit PluginModel(PluginProcessor& processor);
+    ~PluginModel() override { *alive_ = false; }
 
     void setDragSource(juce::Component* source) { dragSource_ = source; }
 
     float get(ParamId id) const override;
     void begin(ParamId id) override;
+    void beginNudge(ParamId id) override;
     void set(ParamId id, float real) override;
     void end(ParamId id) override;
 
@@ -29,6 +32,7 @@ class PluginModel final : public ui::Model {
 
     Curve laneCurve(int lane) const override { return processor_.curves.get(lane); }
     void setLaneCurve(int lane, const Curve& curve) override;
+    void setCustomLaneCurve(int lane, const Curve& curve) override;
 
     const std::array<float, PrintBuffer::kWaveformPoints>& printPeaks() const override { return peaks_; }
     std::string printLabel() const override { return processor_.printStore.label(); }
@@ -38,6 +42,9 @@ class PluginModel final : public ui::Model {
     bool canStepBackPrint() const override { return processor_.printStore.canStepBack(); }
     void stepBackPrint() override { processor_.printStore.stepBack(); }
     void browseLoadWav() override;
+    // Loads an audio file as the Strata print; on success opens Gen Mix to 85% if it was off. The load and
+    // that Gen Mix change are one undo step. Returns false (changing nothing) if the file does not load.
+    bool loadAudioFile(const juce::File& file);
     void clearPrint() override;
 
     ui::ExportState exportState() const override { return processor_.resampler.state(); }
@@ -70,6 +77,7 @@ class PluginModel final : public ui::Model {
     TelemetrySnapshot visuals_{};
     std::array<float, PrintBuffer::kWaveformPoints> peaks_{};
     bool applyingSnapshot_ = false;
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
 } // namespace ln

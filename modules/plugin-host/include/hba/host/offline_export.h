@@ -8,9 +8,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <concepts>
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace hba::host {
@@ -46,14 +48,51 @@ inline juce::File writeTempMidiFile(const juce::String& productSubdir, const juc
     return file;
 }
 
+// Handed to a cancellable render callback. requested() turns true once the worker is being destroyed
+// or the render it is running has been superseded (invalidate()); the callback should then return
+// promptly (any partial audio is discarded). Poll it every block or so; it is a few atomic loads.
+class RenderCancel {
+  public:
+    RenderCancel(const juce::Thread& worker, const std::atomic<std::uint64_t>& generation,
+                 std::uint64_t renderGeneration) noexcept
+        : worker_(&worker), generation_(&generation), renderGeneration_(renderGeneration) {}
+
+    bool requested() const noexcept {
+        return worker_->threadShouldExit() || generation_->load(std::memory_order_acquire) != renderGeneration_;
+    }
+    explicit operator bool() const noexcept { return requested(); }
+
+  private:
+    const juce::Thread* worker_;
+    const std::atomic<std::uint64_t>* generation_;
+    std::uint64_t renderGeneration_;
+};
+
+// Renders a stereo-interleaved WAV on a background thread. The render callback is either
+//   std::vector<float>(const RequestT&)                       -- runs to completion, or
+//   std::vector<float>(const RequestT&, const RenderCancel&)  -- cancellable (preferred).
+// Destroying the worker (e.g. closing the plugin mid-bounce) waits for a non-cancellable render to
+// finish, but gives a cancellable one only kCancelledStopTimeoutMs to notice RenderCancel and return.
 template <typename RequestT, typename StateT> class OfflineWavWorker final : private juce::Thread {
   public:
-    using RenderFn = std::function<std::vector<float>(const RequestT&)>;
+    using RenderFn = std::function<std::vector<float>(const RequestT&, const RenderCancel&)>;
 
-    OfflineWavWorker(const juce::String& threadName, RenderFn renderFn)
-        : juce::Thread(threadName), renderFn_(std::move(renderFn)) {}
+    static constexpr int kCancelledStopTimeoutMs = 2000;
 
-    ~OfflineWavWorker() override { stopThread(-1); }
+    template <typename Fn>
+        requires std::invocable<Fn&, const RequestT&, const RenderCancel&> || std::invocable<Fn&, const RequestT&>
+    OfflineWavWorker(const juce::String& threadName, Fn&& renderFn)
+        : juce::Thread(threadName), renderFn_(wrap(std::forward<Fn>(renderFn))),
+          cancellable_(std::invocable<Fn&, const RequestT&, const RenderCancel&>) {}
+
+    ~OfflineWavWorker() override {
+        if (cancellable_)
+            stopThread(kCancelledStopTimeoutMs);
+        else
+            stopThread();
+    }
+
+    bool cancellable() const noexcept { return cancellable_; }
 
     StateT state() const noexcept {
         const auto result = state_.load(std::memory_order_acquire);
@@ -79,6 +118,7 @@ template <typename RequestT, typename StateT> class OfflineWavWorker final : pri
         return false;
     }
 
+    // Supersedes the running render: its result is discarded and a cancellable callback is told to stop.
     void invalidate() noexcept { generation_.fetch_add(1, std::memory_order_acq_rel); }
 
     juce::File file() const {
@@ -87,6 +127,15 @@ template <typename RequestT, typename StateT> class OfflineWavWorker final : pri
     }
 
   private:
+    template <typename Fn> static RenderFn wrap(Fn&& fn) {
+        if constexpr (std::invocable<Fn&, const RequestT&, const RenderCancel&>)
+            return RenderFn(std::forward<Fn>(fn));
+        else
+            return [render = std::forward<Fn>(fn)](const RequestT& request, const RenderCancel&) mutable {
+                return render(request);
+            };
+    }
+
     void run() override {
         try {
             renderToFile();
@@ -107,7 +156,7 @@ template <typename RequestT, typename StateT> class OfflineWavWorker final : pri
             target = target_;
             sampleRate = sampleRate_;
         }
-        const auto audio = renderFn_(req);
+        const auto audio = renderFn_(req, RenderCancel(*this, generation_, myGen));
         if (threadShouldExit() || generation_.load(std::memory_order_acquire) != myGen) {
             state_.store(StateT::idle, std::memory_order_release);
             return;
@@ -121,6 +170,7 @@ template <typename RequestT, typename StateT> class OfflineWavWorker final : pri
     }
 
     RenderFn renderFn_;
+    bool cancellable_ = false;
     mutable juce::CriticalSection lock_;
     RequestT request_{};
     juce::File target_{};

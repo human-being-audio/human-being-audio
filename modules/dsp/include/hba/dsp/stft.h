@@ -106,28 +106,6 @@ template <int MaxN = 2048> class RealFft {
         }
     }
 
-    // Mono real-to-complex forward FFT -> populates bins 0..N/2 (and full conjugate spectrum).
-    void forwardReal(const float* timeIn, float* re, float* im) const noexcept HBA_NONBLOCKING {
-        for (int i = 0; i < size_; ++i) {
-            re[i] = timeIn[i];
-            im[i] = 0.0f;
-        }
-        transformComplex(re, im, false);
-    }
-
-    // Mono complex-to-real inverse FFT reading bins 0..N/2 and enforcing Hermitian symmetry.
-    void inverseReal(float* re, float* im, float* timeOut) const noexcept HBA_NONBLOCKING {
-        im[0] = 0.0f;
-        im[half_] = 0.0f;
-        for (int k = 1; k < half_; ++k) {
-            re[size_ - k] = re[k];
-            im[size_ - k] = -im[k];
-        }
-        transformComplex(re, im, true);
-        for (int i = 0; i < size_; ++i)
-            timeOut[i] = re[i];
-    }
-
     // 2-for-1 stereo real-to-complex forward FFT: packs L + jR into one complex FFT,
     // then unpacks exact half-spectra (0..N/2) for Left and Right.
     void forwardStereo(const float* timeL, const float* timeR, float* reL, float* imL, float* reR, float* imR,

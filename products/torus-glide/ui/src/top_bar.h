@@ -43,9 +43,7 @@ class TopBar final : public visage::Frame, public Live {
 
     std::string shownPreset_;
     bool studioView_ = false;
-    float peakDbL_ = -96.0f;
-    float peakDbR_ = -96.0f;
-    float grDb_ = 0.0f;
+    hba::ui::PeakHoldMeter meter_;
 };
 
 } // namespace tg::ui

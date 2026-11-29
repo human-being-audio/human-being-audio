@@ -29,6 +29,14 @@ void PluginModel::begin(ParamId id) {
         p->beginChangeGesture();
 }
 
+void PluginModel::beginNudge(ParamId id) {
+    if (!applyingSnapshot_ && id != ParamId::seqRun && id != ParamId::refBassMode)
+        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
+                                         juce::Time::currentTimeMillis());
+    if (auto* p = params_[static_cast<std::size_t>(id)])
+        p->beginChangeGesture();
+}
+
 void PluginModel::set(ParamId id, float real) {
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->setValueNotifyingHost(p->convertTo0to1(clampParam(spec(id), real)));
@@ -207,6 +215,8 @@ void PluginModel::mutateKick() {
         set(id, get(id) + delta);
         end(id);
     };
+    // One Mutate is one undo step: the nudges keep their host gestures but push no boundaries of their own.
+    applyingSnapshot_ = true;
     nudge(ParamId::punchAmt, nextFloat(-0.16f, 0.16f));
     nudge(ParamId::clickAmt, nextFloat(-0.20f, 0.20f));
     nudge(ParamId::drive, nextFloat(-0.16f, 0.16f));
@@ -215,13 +225,15 @@ void PluginModel::mutateKick() {
     nudge(ParamId::fmRatio, nextFloat(-0.75f, 0.75f));
     nudge(ParamId::beaterTone, nextFloat(-1200.0f, 1200.0f));
     nudge(ParamId::disperseAmt, nextFloat(-0.12f, 0.12f));
+    applyingSnapshot_ = false;
     previewValid_ = false;
 }
 
 void PluginModel::browseClickSample() {
     processor_.clickStore.browseLoadWavAsync([this](const juce::File& file) {
         const auto bundle = processor_.stateStore.all();
-        if (processor_.clickStore.loadAudioFile(file, processor_.currentParams(), bundle.pitchCurve, bundle.ampCurve)) {
+        if (processor_.clickStore.loadAudioFile(file, processor_.currentParams(), bundle.pitchCurve, bundle.ampCurve,
+                                                bundle.pattern)) {
             if (get(ParamId::clickWavMix) < 0.05f) {
                 begin(ParamId::clickWavMix);
                 set(ParamId::clickWavMix, 0.65f);
@@ -234,7 +246,7 @@ void PluginModel::browseClickSample() {
 
 void PluginModel::alignClickSample() {
     const auto bundle = processor_.stateStore.all();
-    processor_.clickStore.alignCurrent(processor_.currentParams(), bundle.pitchCurve, bundle.ampCurve);
+    processor_.clickStore.alignCurrent(processor_.currentParams(), bundle.pitchCurve, bundle.ampCurve, bundle.pattern);
     previewValid_ = false;
 }
 
@@ -249,7 +261,7 @@ void PluginModel::matchSubLinkPhase() {
     const auto bundle = processor_.stateStore.all();
     float bestCorr = 0.0f;
     const float bestDeg = Engine::solveSubLinkPhase(processor_.currentParams(), bundle.pitchCurve, bundle.ampCurve,
-                                                    bundle.pattern, visuals_.scScope, &bestCorr);
+                                                    bundle.pattern, visuals_.scScope, visuals_.lastSlot, &bestCorr);
     begin(ParamId::startPhase);
     set(ParamId::startPhase, bestDeg);
     end(ParamId::startPhase);

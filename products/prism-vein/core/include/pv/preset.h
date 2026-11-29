@@ -32,7 +32,10 @@ struct Preset {
     LaneCurves curves = defaultLaneCurves();
 };
 
-std::string serializePreset(const Preset& preset);
-std::optional<Preset> parsePreset(std::string_view jsonText, std::string* errorOut = nullptr);
+// Preset JSON: "name", "category", "chordMask" (12-bit pitch-class mask, bit 0 = C), every parameter by key,
+// and "lane<N>Curve" point arrays for lanes whose shape is Custom. Unknown keys and bad values are
+// rejected (with a message in `error`), matching Lineage and Pole Field.
+std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);
+std::string serialisePreset(const Preset& preset);
 
 } // namespace pv

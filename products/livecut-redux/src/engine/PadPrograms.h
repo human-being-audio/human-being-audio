@@ -16,8 +16,6 @@ namespace livecut::engine
 enum class PadProgram { cut, bounce, glitch, suction, filter, tape, loops, rush };
 inline constexpr std::size_t padProgramCount = 8;
 
-bool isAvailable(PadProgram program) noexcept HBA_NONBLOCKING;
-
 struct PadZones
 {
     int x = -1, y = -1;
@@ -43,13 +41,13 @@ struct PadCaptions
     const char* y;
 };
 
-// What the pad's axes do for a program. Empty for programs not yet built.
+// What the pad's axes do for a program.
 PadCaptions padCaptions(PadProgram program) noexcept HBA_NONBLOCKING;
 
 // Normalized value in [0, 1], with 0.03 hysteresis around the previous zone.
 int padZone(float value, int zones, int previous) noexcept HBA_NONBLOCKING;
 
-// Requires an available program and normalized coordinates in [0, 1].
+// Requires one of the eight programs and normalized coordinates in [0, 1].
 PadMapping mapPad(PadProgram program, float x, float y, PadZones previous) noexcept HBA_NONBLOCKING;
 bool sameDiscreteState(const PadMapping& a, const PadMapping& b) noexcept HBA_NONBLOCKING;
 

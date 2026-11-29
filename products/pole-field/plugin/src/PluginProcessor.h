@@ -1,7 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "Analysis.h"
-#include "CurveStore.h"
 #include "ImprintStore.h"
 #include "Parameters.h"
 #include "Presets.h"

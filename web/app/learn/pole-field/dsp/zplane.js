@@ -151,7 +151,7 @@ export function resolveLattice({
   const freqMul = Math.pow(2, freqSemitones / 12);
 
   const stages = [];
-  let cornerMakeupDb = 0;
+  let cornerMakeupDb;
 
   if (customCorner) {
     cornerMakeupDb = customCorner.makeupDb ?? 0;

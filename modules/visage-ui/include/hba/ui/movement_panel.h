@@ -298,13 +298,21 @@ template <typename Traits> class StudioCurveEditor final : public visage::Frame 
         redraw();
     }
 
+    // Models that implement setCustomLaneCurve(lane, curve) do the whole edit as ONE coalesced undo
+    // step: push (History::pushCoalesced with the lane's curve tag), write the curve, and flip the
+    // lane's shape to custom without a second history entry. Otherwise the curve and the shape are
+    // written separately, which costs an extra undo step on the first edit of a preset shape.
     void commit(const hba::dsp::Curve& curve) {
-        context_.model.setLaneCurve(lane_, curve);
-        const ParamId shape = Traits::field(lane_, LaneField::shape);
-        if (static_cast<LaneShape>(static_cast<int>(context_.model.get(shape) + 0.5f)) != LaneShape::custom) {
-            context_.model.begin(shape);
-            context_.model.set(shape, static_cast<float>(LaneShape::custom));
-            context_.model.end(shape);
+        if constexpr (requires { context_.model.setCustomLaneCurve(lane_, curve); }) {
+            context_.model.setCustomLaneCurve(lane_, curve);
+        } else {
+            context_.model.setLaneCurve(lane_, curve);
+            const ParamId shape = Traits::field(lane_, LaneField::shape);
+            if (static_cast<LaneShape>(static_cast<int>(context_.model.get(shape) + 0.5f)) != LaneShape::custom) {
+                context_.model.begin(shape);
+                context_.model.set(shape, static_cast<float>(LaneShape::custom));
+                context_.model.end(shape);
+            }
         }
         redraw();
         if (onEdit)

@@ -143,6 +143,8 @@ TEST_CASE ("Impact Hold stores effected wet while Capture stores the heard mix",
     const auto latency = studio ? 4000 : 0;
     const auto total = latency + 16000 + 8800;
     LivecutAudioProcessor processor, wetReference;
+    useLayoutDefaults(processor);
+    useLayoutDefaults(wetReference);
     useClassicSurface (processor);
     useClassicSurface (wetReference);
     configureImpactProcessor (processor, studio);

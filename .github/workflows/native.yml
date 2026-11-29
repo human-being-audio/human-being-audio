@@ -4,14 +4,20 @@ on:
   merge_group:
   push:
     branches: [main]
-    # PR and merge-group runs validate the combined tree. Only dependency or
-    # toolchain changes need to populate caches visible to future branches.
+    # PR and merge-group runs validate the combined tree and only restore the per-commit
+    # ccache entries; only main saves them. A push to main reruns just the jobs whose
+    # caches it made stale: dependencies, toolchains, compiler flags, the website
+    # lockfile, or a cache key or pinned tool inside a workflow (native.py plan --refresh).
     paths:
       - cmake/CPM.cmake
       - cmake/StudioDependencies.cmake
+      - cmake/StudioHelpers.cmake
+      - cmake/native-presets.json
       - cmake/patches/**
       - cmake/ubuntu-26.04-packages.txt
       - cmake/windows-release.ps1
+      - web/package-lock.json
+      - .github/workflows/*.yml
 
 permissions:
   contents: read
@@ -23,6 +29,7 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       products: ${{ steps.plan.outputs.products }}
@@ -30,27 +37,40 @@ jobs:
       windows: ${{ steps.plan.outputs.windows }}
       windows_editor_only: ${{ steps.plan.outputs.windows_editor_only }}
       livecut_windows_only: ${{ steps.plan.outputs.livecut_windows_only }}
+      research_gain: ${{ steps.plan.outputs.research_gain }}
       base: ${{ steps.plan.outputs.base }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
+          sparse-checkout: |
+            /*
+            !/web/
+          sparse-checkout-cone-mode: false
       - run: python3 -m unittest discover -s factory/quality
       - id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          MODE: ${{ github.event_name == 'push' && '--refresh' || '' }}
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          python3 factory/quality/native.py plan --base "$BASE" >> "$GITHUB_OUTPUT"
+          python3 factory/quality/native.py plan --base "$BASE" $MODE >> "$GITHUB_OUTPUT"
 
   format:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'format')
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
+          sparse-checkout: |
+            /*
+            !/web/
+          sparse-checkout-cone-mode: false
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends clang-format-22
       - name: Check changed studio C++ lines
         env:
@@ -60,7 +80,8 @@ jobs:
             echo "Skipping diff-only clang-format check: base commit '$BASE' is empty or unreachable."
             exit 0
           fi
-          git-clang-format-22 --binary clang-format-22 --diff "$BASE" HEAD -- products modules research \
+          # Keep in step with FORMATTED in factory/quality/native.py.
+          git-clang-format-22 --binary clang-format-22 --diff "$BASE" HEAD -- products modules research factory/showcase \
             ':(exclude,glob)**/third_party/**' ':(exclude,glob)**/libs/**'
 
   modules:
@@ -68,6 +89,7 @@ jobs:
     if: contains(fromJSON(needs.plan.outputs.jobs), 'modules')
     name: Shared C++ modules
     runs-on: ubuntu-26.04
+    timeout-minutes: 20
     env:
       CC: clang-22
       CXX: clang++-22
@@ -80,11 +102,18 @@ jobs:
       CCACHE_MAXSIZE: 250M
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
+          sparse-checkout: |
+            /*
+            !/web/
+          sparse-checkout-cone-mode: false
       - uses: actions/cache/restore@v5
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
+        id: ccache
         with:
           path: .ccache
           key: ccache-modules-${{ github.sha }}
@@ -96,12 +125,19 @@ jobs:
       - run: cmake -S modules -B modules/build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build modules/build
       - run: ctest --test-dir modules/build --output-on-failure
+      # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
+      - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
 
   ubuntu:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'ubuntu')
     name: ${{ matrix.product }} · Ubuntu x64
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -124,11 +160,17 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
+          sparse-checkout: |
+            /*
+            !/web/
+          sparse-checkout-cone-mode: false
       - uses: actions/cache@v5
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
+        id: ccache
         with:
           path: .ccache
           key: ccache-ubuntu-${{ matrix.product }}-${{ github.sha }}
@@ -146,12 +188,19 @@ jobs:
         env:
           HBA_QUALITY_BASE: ${{ needs.plan.outputs.base }}
         run: cmake --build build/release --target studio-lint
+      # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
+      - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
 
   realtime:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'realtime')
     name: ${{ matrix.product }} · RealtimeSanitizer
     runs-on: ubuntu-26.04
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -169,11 +218,18 @@ jobs:
         working-directory: products/${{ matrix.product }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
+          sparse-checkout: |
+            /*
+            !/web/
+          sparse-checkout-cone-mode: false
       - uses: actions/cache/restore@v5
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
+        id: ccache
         with:
           path: .ccache
           key: ccache-rtsan-${{ matrix.product }}-${{ github.sha }}
@@ -187,12 +243,19 @@ jobs:
       - run: cmake --workflow --preset rtsan
         env:
           CTEST_PARALLEL_LEVEL: 4
+      # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
+      - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
 
   windows:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'windows')
     name: ${{ matrix.product == 'torus-glide' && fromJSON(needs.plan.outputs.windows_editor_only) && 'Shared editor' || matrix.product }} · Windows x64
     runs-on: windows-2025-vs2026
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -209,6 +272,12 @@ jobs:
       CCACHE_MAXSIZE: 500M
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
+          sparse-checkout: |
+            /*
+            !/web/
+          sparse-checkout-cone-mode: false
       - uses: actions/cache@v5
         with:
           path: .cpm-cache
@@ -221,7 +290,8 @@ jobs:
         with:
           path: .tools
           key: ccache-win64-4.14.3
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
+        id: ccache
         with:
           path: .ccache
           key: ccache-windows-${{ matrix.product }}-${{ github.sha }}
@@ -232,6 +302,12 @@ jobs:
           PRODUCT: ${{ matrix.product }}
           PRESET: ${{ matrix.product == 'torus-glide' && fromJSON(needs.plan.outputs.windows_editor_only) && 'windows-editor' || 'release' }}
         run: ./cmake/windows-release.ps1 -Product $env:PRODUCT -Preset $env:PRESET
+      # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
+      - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
 
   macos:
     needs: plan
@@ -260,12 +336,15 @@ jobs:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'factory')
     uses: ./.github/workflows/factory.yml
+    with:
+      research_gain: ${{ fromJSON(needs.plan.outputs.research_gain) }}
 
   required:
     name: Studio PR checks
     if: always()
     needs: [plan, format, modules, ubuntu, realtime, windows, macos, livecut, website, factory]
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     steps:
       - name: Require success from every selected job
         env:

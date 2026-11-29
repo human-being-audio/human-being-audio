@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "CurveStore.h"
+#include "ln/lanes.h"
 #include "ln/preset.h"
 #include "ln/ui/model.h"
 
+#include <hba/host/curve_store.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -14,6 +15,9 @@
 #include <vector>
 
 namespace ln {
+
+// APVTS-backed lane curves (under the "LineageCurves" child node) bridged to the audio thread.
+using CurveStore = hba::host::CurveStore<kLaneCount>;
 
 class Presets {
   public:
@@ -37,7 +41,7 @@ class Presets {
 
   private:
     void scanPresets();
-    void applyPreset(const Preset& data, int index, bool notifyHost = true);
+    void applyPreset(const Preset& data, int index);
     void syncIndexFromName();
 
     juce::AudioProcessorValueTreeState& state_;

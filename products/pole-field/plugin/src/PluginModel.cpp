@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 namespace pf {
@@ -27,9 +29,20 @@ float PluginModel::get(ParamId id) const {
     return parameter->convertFrom0to1(parameter->getValue());
 }
 
+namespace {
+std::int64_t nowMs() { return static_cast<std::int64_t>(juce::Time::currentTimeMillis()); }
+std::uint64_t laneCurveTag(int lane) { return 0x1000u + static_cast<std::uint64_t>(lane); }
+} // namespace
+
 void PluginModel::begin(ParamId id) {
     if (!applyingSnapshot_ && id != ParamId::quality)
         processor_.history.push(captureSnapshot());
+    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
+}
+
+void PluginModel::beginNudge(ParamId id) {
+    if (!applyingSnapshot_ && id != ParamId::quality)
+        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id), nowMs());
     parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
 }
 
@@ -52,9 +65,22 @@ const ui::Visuals& PluginModel::visuals() { return visuals_; }
 Curve PluginModel::laneCurve(int lane) const { return processor_.curves.get(lane); }
 void PluginModel::setLaneCurve(int lane, const Curve& curve) {
     if (!applyingSnapshot_)
-        processor_.history.pushCoalesced(captureSnapshot(), 0x1000u + static_cast<std::uint64_t>(lane),
-                                         static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
+        processor_.history.pushCoalesced(captureSnapshot(), laneCurveTag(lane), nowMs());
     processor_.curves.set(lane, curve);
+}
+
+void PluginModel::setCustomLaneCurve(int lane, const Curve& curve) {
+    if (lane < 0 || lane >= kLaneCount)
+        return;
+    // One coalesced undo step for the curve write and the switch to Custom (no second push for the shape).
+    setLaneCurve(lane, curve);
+    const ParamId shape = laneParam(lane, LaneField::shape);
+    if (static_cast<LaneShape>(static_cast<int>(get(shape) + 0.5f)) != LaneShape::custom) {
+        auto* parameter = parameters_[static_cast<std::size_t>(shape)];
+        parameter->beginChangeGesture();
+        set(shape, static_cast<float>(LaneShape::custom));
+        parameter->endChangeGesture();
+    }
 }
 
 ImprintData PluginModel::imprint() const { return processor_.imprint.get(); }

@@ -19,6 +19,7 @@ class PluginModel final : public ui::Model {
 
     float get(ParamId id) const override;
     void begin(ParamId id) override;
+    void beginNudge(ParamId id) override;
     void set(ParamId id, float real) override;
     void end(ParamId id) override;
 

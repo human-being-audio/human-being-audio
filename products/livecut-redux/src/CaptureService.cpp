@@ -103,15 +103,16 @@ bool CaptureService::requestSave (const juce::File& target)
 juce::Result CaptureService::prepareDragWav(const juce::String& label, const juce::File& dir, juce::File& output) {
     output = juce::File{};
     CapturedPhrase phrase;
-    if (auto lease = recorder.acquireLatest()) {
+    // Like Save, Drag exports the phrase Capture froze; only without one does it take the latest.
+    if (const auto snap = captured(); snap != nullptr) {
+        phrase = *snap;
+    } else if (auto lease = recorder.acquireLatest()) {
         phrase.sampleRate = lease.sampleRate();
         phrase.spectralWarmup = lease.spectralWarmup();
         for (std::size_t ch = 0; ch < 2; ++ch) {
             const auto samples = lease.channel(ch);
             phrase.channels[ch].assign(samples.begin(), samples.end());
         }
-    } else if (const auto snap = captured(); snap != nullptr) {
-        phrase = *snap;
     }
     if (phrase.size() == 0 || !(phrase.sampleRate > 0.0))
         return juce::Result::fail("Play a complete phrase before dragging a WAV.");

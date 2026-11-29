@@ -12,7 +12,6 @@
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/control.h>
-#include <hba/dsp/gain.h>
 #include <hba/dsp/oscillator.h>
 #include <hba/dsp/pitch.h>
 #include <hba/dsp/random.h>
@@ -84,44 +83,10 @@ class AuditionSynth {
 
     void triggerDrumLane(int lane, int velocity) noexcept CL_NONBLOCKING {
         const double v = static_cast<double>(std::clamp(velocity, 1, 127)) / 127.0;
-        kit_.trigger(std::clamp(lane, 0, kDrumLaneCount - 1), v, fs_);
+        kit_.trigger(std::clamp(lane, 0, kDrumLaneCount - 1), v);
     }
 
-    void noteOn(int note, int velocity, bool isDrum, int laneHint = -1) noexcept CL_NONBLOCKING {
-        if (isDrum) {
-            int lane = laneHint;
-            if (lane < 0 || lane >= kDrumLaneCount) {
-                switch (note) {
-                case 36:
-                    lane = 0;
-                    break;
-                case 38:
-                    lane = 1;
-                    break;
-                case 37:
-                    lane = 2;
-                    break;
-                case 39:
-                    lane = 3;
-                    break;
-                case 42:
-                    lane = 4;
-                    break;
-                case 46:
-                    lane = 5;
-                    break;
-                case 43:
-                    lane = 6;
-                    break;
-                default:
-                    lane = 7;
-                    break;
-                }
-            }
-            triggerDrumLane(lane, velocity);
-            return;
-        }
-
+    void noteOn(int note, int velocity) noexcept CL_NONBLOCKING {
         const int clampedNote = std::clamp(note, 12, 120);
         const double v = static_cast<double>(std::clamp(velocity, 1, 127)) / 127.0;
 
@@ -154,6 +119,7 @@ class AuditionSynth {
         voice.gate = true;
         voice.stabEnv = 1.0;
         voice.age = ++ageCounter_;
+        voice.inc = stabIncrement(clampedNote);
         voice.cutoffSmooth.snap(slideCutoff_);
         voice.qSmooth.snap(pressureQ_);
     }
@@ -180,11 +146,13 @@ class AuditionSynth {
         pressure_ = std::clamp(norm01, 0.0, 1.0);
         pressureQ_ = pressureToQ(pressure_);
     }
-    void setPitchScoop(double semitones) noexcept CL_NONBLOCKING { pitchScoopSt_ = std::clamp(semitones, -12.0, 12.0); }
-
-    void renderSample(float gainDb, bool enabled, float& outL, float& outR) noexcept CL_NONBLOCKING {
-        const double targetGain = enabled ? hba::dsp::dbToGain(static_cast<double>(gainDb)) : 0.0;
-        renderSampleLinear(targetGain, outL, outR);
+    void setPitchScoop(double semitones) noexcept CL_NONBLOCKING {
+        const double st = std::clamp(semitones, -12.0, 12.0);
+        if (st == pitchScoopSt_)
+            return;
+        pitchScoopSt_ = st;
+        for (auto& v : voices_)
+            v.inc = stabIncrement(v.note);
     }
 
     void renderSampleLinear(double targetGain, float& outL, float& outR) noexcept CL_NONBLOCKING {
@@ -221,8 +189,7 @@ class AuditionSynth {
             v.stabEnv *= stabEnvDecay_;
 
             // Subtle ±3.5 cent warm chorus detune — ALWAYS dead-center in tune!
-            const double freq = hba::dsp::midiToHz(static_cast<double>(v.note) + pitchScoopSt_);
-            const double inc = std::clamp(freq / fs_, 1.0e-5, 0.44);
+            const double inc = v.inc;
             const double incUp = std::clamp(inc * 1.0020, 1.0e-5, 0.44);
             const double incDn = std::clamp(inc * 0.9980, 1.0e-5, 0.44);
 
@@ -266,6 +233,11 @@ class AuditionSynth {
         return 0.85 + 2.2 * std::clamp(norm01, 0.0, 1.0);
     }
 
+    // Phase increment of a stab voice at the current Pitch Scoop.
+    double stabIncrement(int note) const noexcept CL_NONBLOCKING {
+        return std::clamp(hba::dsp::midiToHz(static_cast<double>(note) + pitchScoopSt_) / fs_, 1.0e-5, 0.44);
+    }
+
     struct DrumKit {
         double kickEnv = 0.0, kickPitch = 190.0, kickPhase = 0.0, kickClick = 0.0, kickVel = 1.0;
         double snareBodyEnv = 0.0, snareSnapEnv = 0.0, snarePitch = 240.0, snarePhase1 = 0.0, snarePhase2 = 0.0,
@@ -303,7 +275,7 @@ class AuditionSynth {
                    rimEnv > 1e-5 || chEnv > 1e-5 || ohEnv > 1e-5 || percEnv > 1e-5 || crashEnv > 1e-5;
         }
 
-        void trigger(int lane, double vel, double /*fs*/) noexcept CL_NONBLOCKING {
+        void trigger(int lane, double vel) noexcept CL_NONBLOCKING {
             switch (lane) {
             case 0: // Kick
                 kickEnv = 1.0;
@@ -495,6 +467,7 @@ class AuditionSynth {
         double env = 0.0;
         double stabEnv = 0.0;
         double vel = 0.8;
+        double inc = 0.0; // phase increment, kept current by noteOn and setPitchScoop
         int note = 60;
         bool gate = false;
         std::uint64_t age = 0;

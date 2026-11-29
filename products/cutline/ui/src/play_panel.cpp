@@ -659,7 +659,7 @@ void PlayPanel::draw(visage::Canvas& canvas) {
         colour::lerpArgb(colour::programArgb(programBefore_), colour::programArgb(program_), easeOut(change_));
     const unsigned accent = programDoesNothing(program_) ? colour::lerpArgb(sheetCol, colour::raised, 0.55f) : sheetCol;
 
-    // 1. The program tabs, Repeat to Fill, with their keys (C3 to F3) while Pad MIDI is on in drum mode.
+    // 1. The program tabs, Repeat to Fill, with their keys (C4 to F4) while Pad MIDI is on in drum mode.
     drawTabs(canvas);
 
     // 2. The coloured sheet, fused to the playing program's tab.
@@ -766,7 +766,8 @@ void PlayPanel::toggleHold() {
     redraw();
 }
 
-// Pad MIDI: while it is on, C3 to F3 on the MIDI input play the six programs in drum mode. It is off by default.
+// Pad MIDI: while it is on, C4 to F4 (60 to 65) on the MIDI input play the six programs in drum mode. It is off by
+// default.
 bool PlayPanel::padMidiOn() const { return context_.model.get(ParamId::padMidi) >= 0.5f; }
 
 void PlayPanel::togglePadMidi() {

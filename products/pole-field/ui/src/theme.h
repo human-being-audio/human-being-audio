@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Design tokens for Pole Field. Shared studio chrome from hba::ui plus
 // Pole Field's signature phosphor magenta (poles), cyan (sub lock & zeros),
 // amber (resonance & inter-stage drive), and violet (movement lanes).

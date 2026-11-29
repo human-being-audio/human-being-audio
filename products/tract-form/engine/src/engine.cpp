@@ -60,7 +60,7 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     const double lockA = std::sin(phiLockA + modA);
     const double lockB = std::sin(phiLockB + modB);
 
-    feedback.write(static_cast<float>(feedbackLp.process(ReachCoefs::make(os[loopG].value), 0.5 * (lockA + lockB))));
+    feedback.write(static_cast<float>(feedbackLp.process(reachCoefs(os[loopG].value), 0.5 * (lockA + lockB))));
 
     // The filter in the Pre position, before Tract and Fold (crossfaded with the Post position).
     const FilterControls fc =
@@ -132,7 +132,7 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
         const double pa = filterPostA.process(filterFrom, filterTo, filterMix, fc, ya);
         const double pb = filterPostB.process(filterFrom, filterTo, filterMix, fc, yb);
         if (filterPost < 1.0 - 1.0e-5) {
-            const ReachCoefs top = ReachCoefs::make(os[topG].value);
+            const ReachCoefs top = reachCoefs(os[topG].value);
             filtA = filterPost * pa + (1.0 - filterPost) * topA.process(top, ya);
             filtB = filterPost * pb + (1.0 - filterPost) * topB.process(top, yb);
             topActive = true;
@@ -148,7 +148,7 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     } else {
         filterPostA.reset();
         filterPostB.reset();
-        const ReachCoefs top = ReachCoefs::make(os[topG].value);
+        const ReachCoefs top = reachCoefs(os[topG].value);
         filtA = topA.process(top, ya);
         filtB = topB.process(top, yb);
         topActive = true;
@@ -317,14 +317,15 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             mid = midAp.process(cXover, mid) * base[midGain].value;
             side = sideHp.process(cXover, side) * base[sideGain].value;
 
-            // The growl clipper, linked (one gain from the larger channel) and
-            // at 2x, saturating towards the growl's static ceiling G (what the
-            // sub's peak leaves under the output ceiling). Any memoryless
+            // The growl clipper, at 4x (ClipTrip), saturating towards the growl's
+            // static ceiling G (what the sub's peak leaves under the output
+            // ceiling): pass 0 per channel through ADAA1, pass 1 linked (one
+            // gain from the larger channel). Any memoryless
             // nonlinearity on a harmonic growl regenerates f0 and 2 f0, so both
             // channels are high-passed at the sub frequency again after it. (A
             // second side high-pass at the crossover here measured 2 dB worse
             // for mono low end, not better, so there is none.) The sub and the
-            // master tap take the same 2x trip.
+            // master tap take the same 4x trip.
             // Sub lock: the same 4x trip + matched pass-0 ADAA1 linear midpoint, nothing else.
             std::array<float, ClipTrip::kFactor> upSub{}, upMaster{};
             clip2xSub.up(static_cast<float>(subLp.process(cSub, sub) * base[subLevel].value), upSub.data());
@@ -454,33 +455,14 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
                 const double mw = smooth[modWheel_].step(modWheelTarget, tickCoef);
                 const double ti = smooth[timbreOffset_].step(timbreOffsetTarget, tickCoef);
                 const double at = smooth[aftertouch_].step(aftertouchTarget, tickCoef);
-                effective.coupling = static_cast<float>(std::clamp(
-                    moved(LaneTarget::coupling, static_cast<double>(p[ParamId::coupling]), 0.0, 1.0) + 0.35 * at, 0.0,
-                    1.0));
-                effective.beat =
-                    static_cast<float>(moved(LaneTarget::beat, static_cast<double>(p[ParamId::beat]), 0.0, 1.0));
-                effective.reach =
-                    static_cast<float>(moved(LaneTarget::reach,
-                                             static_cast<double>(std::clamp(p[ParamId::reach], spec(ParamId::reach).min,
-                                                                            spec(ParamId::reach).max)),
-                                             spec(ParamId::reach).min, spec(ParamId::reach).max));
-                effective.morph = static_cast<float>(std::clamp(
-                    moved(LaneTarget::morph, static_cast<double>(p[ParamId::morph]), 0.0, 1.0) + ti, 0.0, 1.0));
-                effective.shift = static_cast<float>(
-                    moved(LaneTarget::shift, static_cast<double>(p[ParamId::tractShift]), -24.0, 24.0));
-                effective.drive = static_cast<float>(std::clamp(
-                    moved(LaneTarget::drive, static_cast<double>(p[ParamId::drive]), 0.0, 1.0) + 0.35 * mw, 0.0, 1.0));
-                double sc = moved(LaneTarget::sculpt,
-                                  static_cast<double>(std::clamp(p[ParamId::sculpt], spec(ParamId::sculpt).min,
-                                                                 spec(ParamId::sculpt).max)),
-                                  spec(ParamId::sculpt).min, spec(ParamId::sculpt).max);
-                if (at > 0.0)
-                    sc = std::clamp(sc * std::exp2(at), static_cast<double>(spec(ParamId::sculpt).min),
-                                    static_cast<double>(spec(ParamId::sculpt).max));
-                effective.sculpt = static_cast<float>(sc);
-                effective.width =
-                    static_cast<float>(moved(LaneTarget::width, static_cast<double>(p[ParamId::width]), 0.0, 1.0));
-                effective.active = true;
+                // The smoothers are asleep with the DSP (they snap on wake), so the raw values stand in.
+                const auto raw = [&p](ParamId id) noexcept TF_NONBLOCKING {
+                    return static_cast<double>(std::clamp(p[id], spec(id).min, spec(id).max));
+                };
+                publishEffective(
+                    movedMacros({raw(ParamId::coupling), raw(ParamId::beat), raw(ParamId::reach), raw(ParamId::morph),
+                                 raw(ParamId::tractShift), raw(ParamId::drive), raw(ParamId::sculpt),
+                                 raw(ParamId::width), at, mw, ti, raw(ParamId::velSens)}));
                 countdown = controlBase;
             }
             --countdown;

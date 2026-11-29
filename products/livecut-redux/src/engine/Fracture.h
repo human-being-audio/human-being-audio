@@ -5,6 +5,7 @@
 #include "engine/AudioHistory.h"
 #include "engine/Cut.h"
 #include "engine/ImpactEffects.h"
+#include "engine/Primitives.h"
 
 #include <array>
 #include <cstddef>
@@ -166,7 +167,7 @@ struct TapeTail
     TapeTrajectory trajectory;
     double base = 0.0;
     int age = 0, segmentAge = 0;
-    float ll = 1, lr = 0, rl = 0, rr = 1;
+    PanMatrix pan;
     // Renders the next frame of the motion; false once its source is gone.
     bool next(const LivePlayer&, float& left, float& right) noexcept HBA_NONBLOCKING;
 };
@@ -197,7 +198,7 @@ public:
         bool active = false;
         int age = 0;
         double sourceOffset = 0.0, rate = 1.0;
-        float ll = 1, lr = 0, rl = 0, rr = 1;
+        PanMatrix pan;
         GrainResampler::Kernel kernel;
     };
     bool launch() noexcept HBA_NONBLOCKING;
@@ -208,6 +209,7 @@ public:
     GrainResampler resampler;
     std::array<Voice,8> voices {};
     TapeTrajectory tape;
+    PanMatrix tapePan; // the cut's pan and level, fixed when it starts
     int grainFrames = 2, firstReady = -1, tapeSegmentAge = 0, nextAge = 0;
     std::uint64_t nextGrain = 0;
     double tapeBase = 0.0;

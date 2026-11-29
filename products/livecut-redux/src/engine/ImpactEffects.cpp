@@ -105,16 +105,9 @@ const detail::PinkPowerTable& sweepPowerTable() {
     return table;
 }
 
-// SplitMix64's finaliser, used as a stateless hash rather than an RNG stream.
-std::uint64_t hash(std::uint64_t x) noexcept HBA_NONBLOCKING {
-    x = (x ^ (x >> 30)) * UINT64_C (0xbf58476d1ce4e5b9);
-    x = (x ^ (x >> 27)) * UINT64_C (0x94d049bb133111eb);
-    return x ^ (x >> 31);
-}
-
 std::uint64_t identityHash(const CutIdentity& id) noexcept HBA_NONBLOCKING {
-    auto result = hash (id.seed + UINT64_C (0x9e3779b97f4a7c15));
-    const auto add = [&result](std::uint64_t value) noexcept { result = hash(result ^ hash(value)); };
+    auto result = mix64(id.seed + UINT64_C(0x9e3779b97f4a7c15));
+    const auto add = [&result](std::uint64_t value) noexcept { result = mix64(result ^ mix64(value)); };
     add (static_cast<std::uint64_t> (id.phraseBar));
     add (std::bit_cast<std::uint64_t> (id.blockStartUnits == 0.0 ? 0.0 : id.blockStartUnits));
     add (std::bit_cast<std::uint64_t> (id.cutStartUnits == 0.0 ? 0.0 : id.cutStartUnits));
@@ -128,7 +121,7 @@ bool choose(std::uint64_t identity, std::uint64_t tag, bool enabled, float chanc
         return false;
     if (chance >= 1.0f)
         return true;
-    const auto draw = static_cast<double> (hash (identity ^ tag) >> 11) * 0x1.0p-53;
+    const auto draw = static_cast<double>(mix64(identity ^ tag) >> 11) * 0x1.0p-53;
     return draw < chance;
 }
 
@@ -179,26 +172,12 @@ double tailNoteHz(double cutoffHz) noexcept HBA_NONBLOCKING {
 }
 } // namespace detail
 
-void ImpactEffects::Ramp::setTarget(double value, std::uint32_t samples) noexcept HBA_NONBLOCKING {
-    if (value == target)
-        return;
-    target = value;
-    remaining = samples;
-    increment = (target - current) / samples;
-}
-
-double ImpactEffects::Ramp::next() noexcept HBA_NONBLOCKING {
-    if (remaining > 0)
-        current = --remaining == 0 ? target : current + increment;
-    return current;
-}
-
 void ImpactEffects::prepare (double newSampleRate)
 {
     assert (std::isfinite (newSampleRate) && newSampleRate >= 1000.0 && newSampleRate <= 384000.0);
     sampleRate = newSampleRate;
-    rampSamples = static_cast<std::uint32_t> (std::ceil (0.002 * sampleRate));
-    dcPole = std::exp (-2.0 * pi * 5.0 / sampleRate);
+    driveDcBlocker.prepare(5.0, sampleRate); // after the shaper, which is asymmetric once primed
+    rampSamples = static_cast<std::uint32_t>(std::ceil(0.002 * sampleRate));
     smoothingPole = std::exp (-1.0 / (0.020 * sampleRate));
     tailRecoveryPole = std::exp (-1.0 / (0.040 * sampleRate));
     bandPowerTable = &pinkPowerTable(); // Builds and caches the makeup tables off the audio thread.
@@ -212,7 +191,7 @@ void ImpactEffects::reset() noexcept HBA_NONBLOCKING {
     wet = {};
     adoptFilter();
     filterState = {};
-    driveState = {};
+    resetDrive();
     resetBand();
     fastEnvelope = slowEnvelope = adEnvelope = 0.0;
     attackPosition = 0;
@@ -272,7 +251,7 @@ void ImpactEffects::setParameters(const ImpactParameters& next) noexcept HBA_NON
     // new filter comes in on a later cut. Classic types, which never involve a
     // band or sweep, adopt the new parameters at once, as they always have.
     const auto sounding = parameters.filter.type;
-    const auto audible = wet[0].current != 0.0 || wet[0].target != 0.0;
+    const auto audible = !wet[0].restingAtZero();
     if (audible && (smoothed (sounding) || smoothed (f.type)) && (! f.enabled || f.type != sounding))
     {
         if (! filterHeld)
@@ -541,7 +520,7 @@ void ImpactEffects::processDrive(double& left, double& right, double envelope) n
     const auto mix = wet[1].next();
     if (mix == 0.0)
     {
-        driveState = {};
+        resetDrive();
         return;
     }
     const auto& p = parameters.drive;
@@ -574,13 +553,19 @@ void ImpactEffects::processDrive(double& left, double& right, double envelope) n
         }
         s.previous = x;
         s.primed = true;
-        const auto blocked = cleanState (shaped - s.dcInput + dcPole * s.dcOutput);
-        s.dcInput = shaped;
-        s.dcOutput = blocked;
+        const auto blocked = s.dcBlocker.process(shaped);
         return input + mix * (blocked - input);
     };
     left = channel (left, driveState[0]);
     right = channel (right, driveState[1]);
+}
+
+void ImpactEffects::resetDrive() noexcept HBA_NONBLOCKING {
+    for (auto& s : driveState) {
+        s.previous = s.previousPrimitive = 0.0;
+        s.primed = false;
+        s.dcBlocker = driveDcBlocker;
+    }
 }
 
 void ImpactEffects::processTransient(double& left, double& right) noexcept HBA_NONBLOCKING {
@@ -608,9 +593,7 @@ void ImpactEffects::processTransient(double& left, double& right) noexcept HBA_N
 
 void ImpactEffects::process(float& left, float& right) noexcept HBA_NONBLOCKING {
     const auto envelope = nextEnvelope();
-    if (wet[0].current == 0.0 && wet[0].target == 0.0
-        && wet[1].current == 0.0 && wet[1].target == 0.0
-        && wet[2].current == 0.0 && wet[2].target == 0.0)
+    if (wet[0].restingAtZero() && wet[1].restingAtZero() && wet[2].restingAtZero())
         return;
     auto l = static_cast<double> (left), r = static_cast<double> (right);
     if (filterDetached)

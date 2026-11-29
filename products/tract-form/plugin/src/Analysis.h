@@ -6,6 +6,7 @@
 #include "tf/ui/model.h"
 
 #include <hba/host/stereo_analysis.h>
+#include <hba/host/telemetry_channel.h>
 
 #include <array>
 #include <atomic>
@@ -20,7 +21,8 @@ class Analysis {
     // when the queue is full, which is what happens while the editor is closed.
     void push(const float* master, const float* growl, const float* left, const float* right, int numSamples) noexcept;
 
-    // Audio thread: state of the engine after the block.
+    // Audio thread: state of the engine after the block, published whole so the interface never
+    // reads one block's gate with another's note.
     struct Status {
         float hz = 0.0f;
         int note = -1;
@@ -51,25 +53,7 @@ class Analysis {
     hba::host::StereoAnalyzerBase<numChannels, kQueueSize, kHistorySize, kFftOrder, ui::Visuals::kSpectrumBands> core_;
 
     std::atomic<double> sampleRate_{48000.0};
-    std::atomic<float> hz_{0.0f};
-    std::atomic<int> note_{-1};
-    std::atomic<bool> gate_{false};
-    std::atomic<float> gainReductionDb_{0.0f};
-    std::atomic<double> ppq_{0.0};
-    std::atomic<double> notePpq_{0.0};
-    std::atomic<double> freeSec_{0.0};
-    std::atomic<double> noteSec_{0.0};
-    std::array<std::atomic<float>, kLaneCount> lanePhase_{};
-    std::array<std::atomic<float>, kLaneCount> laneValue_{};
-    std::atomic<float> effCoupling_{0.72f};
-    std::atomic<float> effBeat_{0.38f};
-    std::atomic<float> effReach_{96.0f};
-    std::atomic<float> effMorph_{0.63f};
-    std::atomic<float> effShift_{0.0f};
-    std::atomic<float> effDrive_{0.42f};
-    std::atomic<float> effSculpt_{6.0f};
-    std::atomic<float> effWidth_{0.64f};
-    std::atomic<bool> effActive_{false};
+    hba::host::TelemetryChannel<Status> status_;
 };
 
 } // namespace tf

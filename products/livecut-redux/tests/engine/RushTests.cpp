@@ -137,10 +137,10 @@ TEST_CASE ("Engaged on the bar line, the roll fills the last rollBeats of the ba
     {
         double meter, beats, rolled;
     };
-    for (const auto [meter, beats, rolled] : { Case { 4.0, 1.0, 1.0 }, Case { 4.0, 2.0, 2.0 }, Case { 4.0, 3.0, 3.0 },
-                                               Case { 4.0, 4.0, 4.0 }, Case { 3.0, 4.0, 3.0 }, Case { 3.0, 3.0, 3.0 },
-                                               Case { 7.0, 4.0, 4.0 }, Case { 2.5, 3.0, 2.5 }, Case { 2.5, 1.0, 1.0 },
-                                               Case { 6.5, 2.0, 2.0 }, Case { .5, 1.0, .5 } })
+    for (const auto& [meter, beats, rolled] :
+         {Case{4.0, 1.0, 1.0}, Case{4.0, 2.0, 2.0}, Case{4.0, 3.0, 3.0}, Case{4.0, 4.0, 4.0}, Case{3.0, 4.0, 3.0},
+          Case{3.0, 3.0, 3.0}, Case{7.0, 4.0, 4.0}, Case{2.5, 3.0, 2.5}, Case{2.5, 1.0, 1.0}, Case{6.5, 2.0, 2.0},
+          Case{.5, 1.0, .5}})
         for (const auto curve : { -1.0, 0.0, .5 })
         {
             CAPTURE (meter, beats, curve);

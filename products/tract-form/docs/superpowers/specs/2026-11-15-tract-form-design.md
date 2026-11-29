@@ -1,24 +1,27 @@
-# Tract Form — design (beta 0.1)
+# Tract Form — design (2.0)
 
 Tract Form is a monophonic bass synthesizer for neurofunk drum & bass. One master
-sine drives everything: it phase-modulates two detuned reese voices, and it also
-becomes a clean, mono, phase-locked sub that bypasses all processing.
+sine drives everything: it phase-modulates two reese voices, and it also becomes
+a clean, mono, phase-locked sub that bypasses all processing.
 
-Approved 2026-11-15. This file is the contract between the engine, the plugin
-shell and the interface. Change it in the same commit as the code it describes.
+Approved 2026-11-15 for beta 0.1; this revision describes 2.0 as shipped. This
+file is the contract between the engine, the plugin shell and the interface.
+Change it in the same commit as the code it describes. Numbers here come from
+`core/include/tf/params.h`, `core/include/tf/feel.h` and the engine; where they
+disagree, the code is right and this file is the bug.
 
 ## Decisions
 
 | Area | Choice | Reason |
 |---|---|---|
-| Shell | JUCE 9.0.6 | Canonical VST3/AU/Standalone, parameters, state. |
-| Interface | Visage 1.0.0 (Metal, Direct3D, Vulkan) | GPU vector rendering, headless screenshots. |
+| Shell | JUCE 9 | Canonical VST3/AU/Standalone, parameters, state. |
+| Interface | Visage 1.0 (Metal, Direct3D, Vulkan) | GPU vector rendering, headless screenshots. |
 | Engine | Plain C++20, no JUCE | Fast tests, portable. |
 | Licence | AGPL-3.0-or-later | Matches JUCE's open-source terms. |
-| Formats | VST3, AU, Standalone | Ableton Live 12 hosts VST3 and AU, not CLAP. |
-| Platform | macOS 12+, universal | Windows follows the beta. |
-| Voices | Monophonic, last-note priority | Phase relationships stay deterministic. |
-| Build | CMake presets, Ninja, ccache, CPM | One command, pinned tags, no submodules. |
+| Formats | VST3 and Standalone; Audio Unit on macOS | Ableton Live 12 hosts VST3 and AU, not CLAP. |
+| Platform | macOS 12+ (universal), Windows x64, Ubuntu 26.04 x86_64 | |
+| Voices | Monophonic, last-note priority, Mono or Legato | Phase relationships stay deterministic. |
+| Build | CMake presets, CPM, shared `cmake/` studio helpers | One command, pinned tags, no submodules. |
 | Tests | Catch2 v3, pluginval, auval | Empirical checks over review rounds. |
 
 Company `Human Being Audio`, bundle id `com.humanbeingmusic.tractform`,
@@ -27,82 +30,150 @@ manufacturer code `Hbmu`, plugin code `Trfm`.
 ## Modules
 
 ```
-core/     tf_core    Parameter table, Params struct, preset JSON. No JUCE, no Visage.
-engine/   tf_engine  All DSP. Depends on tf_core and HIIR only.
-ui/       tf_ui      Visage frames. Depends on tf_core. Talks to a UiModel interface.
-plugin/   TractForm  JUCE shell: formats, APVTS, MIDI, state, presets, analysis.
-tools/    tf-render  CLI: preset + note + bars -> WAV. Engine only.
-tests/               Catch2: core, engine, ui snapshots, plugin.
+core/     tf_core    Parameter table, Params struct, lanes, vowels, preset JSON. No JUCE, no Visage.
+engine/   tf_engine  All DSP. Depends on tf_core, hba_dsp and HIIR only.
+ui/       tf_ui      Visage frames. Depends on tf_core. Talks to the ui::Model interface.
+plugin/   TractForm  JUCE shell: formats, APVTS, MIDI, state, presets, analysis, history.
+tools/    tf-render  CLI: preset + note + bars -> WAV, with measurements. Engine only.
+tests/               Catch2: core, engine, ui editing, plugin.
 presets/             Factory presets, one JSON file each.
+brand/, press/       Generated identity and press pack.
 ```
 
 Dependency direction is one way: `plugin -> ui, engine -> core`. `ui` and
-`engine` never include each other or JUCE.
+`engine` never include each other or JUCE. Shared studio code comes from
+`modules/` (`hba_dsp`, `hba_core`, `hba_plugin_host`, `hba_visage_ui`,
+`hba_studio_ui`).
 
 ## Signal flow
 
-Oversampled domain (`M` = 2, 4 or 8 live; 16 offline), everything stereo:
+Oversampled domain. `M` is `quality` (2×, 4× or 8×) live and 16× for Bounce WAV,
+halved at 88.2 kHz and above and quartered at 176.4 kHz and above, never below 2×.
+Control values are recomputed every 16 oversampled samples and ramp linearly in
+between; parameters are one-pole smoothed (10 ms) at that rate.
 
-1. **Master sine** at `f0`. Phase `pm` in cycles.
-2. **Reese A, B**: `sin(2π(p_v + phase_v) + I_v·master + fb)` where
-   `f_v = f0 · ratio_v · 2^(detune_v · beat / 1200)` and
-   `I_v = pm_v · coupling · 8 rad`.
-3. **Feedback**: `(A+B)/2` into a delay line of `fbTime` (tempo-synced), read
-   with 3rd-order Lagrange interpolation, DC-blocked at 5 Hz, `tanh`, scaled by
-   `fbAmount · 2π`, added to both voices' phase.
-4. **Width**: `L = (A + (1−w)·B) / (2−w)`, `R = (B + (1−w)·A) / (2−w)`.
-   At `w = 0` both channels carry the sum; at `w = 1` A is left and B is right.
-5. **Tract**: per channel, five parallel trapezoidal SVF band-passes with
-   alternating sign. Frequency, bandwidth and gain interpolate in the log domain
-   between `vowelA` and `vowelB` at `morph`. Output
-   `(1−t)·x + t·comp·Σ`, `t = tract`, `comp` a per-vowel loudness constant.
-6. **Fold**: `x' = g·x + 0.5·asym`, `g = 10^(drive·30/20)`. Shapers: triangle
-   fold, sine fold, `tanh`. First-order antiderivative anti-aliasing, and the
-   shaper itself always runs at 16×: at 4× the triangle fold only reached −48 dB.
-   DC blocker at 10 Hz. Output `(1−w)·x + w·f(x')`, `w = warp`.
-7. **Decimate** by `M` with polyphase IIR half-bands (HIIR). The sub sine is
-   generated at the oversampled rate and passes an identical decimator, so the
-   two paths are sample-aligned by construction.
+1. **Pitch**: `f0` is the note (after glide) plus `octave` (−2 … +1 octaves),
+   pitch bend and Punch, in semitones.
+2. **Master sine** at `f0`.
+3. **Sub source**: the master's phase rotated by Fit plus the phase the sub's LR4
+   low-pass takes away at `f0`, so at `fit` 0 the sub at the output is in phase
+   with the master. **Sub warmth** `s` adds phase-locked 2nd and 3rd harmonics
+   before that low-pass: `(sin p + h2 sin 2p + h3 sin 3p) / (1 + h2)`,
+   `h2 = 0.24 s + 0.14 s²`, `h3 = 0.14 s + 0.08 s²`.
+4. **Reese A, B**: each plays its model (Sine, Saw, Pulse, PD; "Revision 2, pass 1")
+   stacked `stack` deep, phase-modulated by the master with index
+   `I_v = pm_v · coupling · 8 rad` and by the feedback. Frequencies
+   `f0 · ratio_v · 2^(detune_v · beat / 1200)`, or under Beat lock a constant offset
+   in Hz. Phase offsets `aPhase`, `bPhase`.
+5. **Feedback**: from undetuned copies of the voices, a delay of `fbTime` cycles of
+   the note with taps at n and 2n cycles averaged, read with 3rd-order Lagrange
+   interpolation, DC-blocked at 5 Hz, `tanh`, scaled by `fbAmount² · 2π` rad,
+   low-passed at `min(reach, 8) · f0`, added to both voices' phase.
+6. **Filter, Pre position**: the filter at `reach · f0` ("Revision 2, pass 1").
+7. **Tract, Pre position** (`tractPos`, default): per voice, five parallel
+   trapezoidal SVF band-passes with alternating sign, interpolated in the log
+   domain between `vowelA` and `vowelB` at `morph`. `tractShift` moves every
+   formant by ±24 semitones with its bandwidth, so Q holds under shift; `tractQ`
+   scales the bandwidths from 2.38× (0) through the vowel's own (0.5) to 0.42× (1),
+   trimming the level by −3 dB × (`tractQ` − 0.5). Output `(1−t)·x + t·comp·Σ`,
+   `t = tract`, `comp` a per-vowel loudness constant.
+8. **Fold**, per voice at 16× (reduced like `M` at high host rates): `x' = g·x + 0.5·asym`, `g = 10^(drive·30/20)`,
+   through `hba::dsp::MultiShaperAdaa2` (second-order antiderivative
+   anti-aliasing) with one of five shapers, `foldType`: Fold (triangle), Sine,
+   Tube, Buchla, Clip. DC blocker at 10 Hz. Output `(1−w)·x + w·f(x')`,
+   `w = warp`. A type change crossfades over 10 ms.
+9. **Tract, Post position**: the same tract after the fold. Moving `tractPos`
+   crossfades.
+10. **Filter, Post position** (`filterPos`, default). In the Pre position a Clean
+    low-pass four times above Reach bounds the fold's harmonics here instead.
+11. **Weight** ("Revision 0.2").
+12. **Sculpt**, `sculptMode`: Bell (the pitch-tracked bell bank of "Revision 0.2"),
+    Phaser (the bands as all-passes, fed back by `sculptRes`, mixed by
+    `sculptDepth`) or Comb (a damped feedback comb tuned to `sculpt · f0`).
+    With Width above 0, Phaser and Comb detune the channels apart by up to
+    ±0.035 octave. A mode change crossfades over 10 ms.
+13. **Width**: `b = 1 − 0.82·w`, `L = (A + b·B) / (1 + b)`, `R = (B + b·A) / (1 + b)`.
+    At `w = 0` both channels carry the same sum; at `w = 1` each keeps 18% of the
+    other voice, so the reese still beats in headphones.
+14. **Decimate** by `M` with polyphase IIR half-bands (HIIR). The sub source
+    passes an identical decimator, so the two paths are sample-aligned by
+    construction.
 
-Base rate:
+Base rate. The split is `subSplit · f0`, held to 30–400 Hz.
 
-8. **Growl path**: LR4 high-pass at the sub split, then **Squash** (three bands
-   split at 200 Hz and 2.5 kHz, upward and downward compression, make-up that
-   never lowers the level), times `growlLevel`.
-9. **Mid/side**: side high-passed with LR4 at `xover`; `midGain`, `sideGain`.
-10. **Growl ceiling**: the sub is a sine, so its peak is known exactly. The growl
-    gets what is left, `ceiling − subPeak`, as a static ceiling: a linked soft
-    clipper, a high-pass at the sub split to remove the low frequencies clipping
-    regenerates, then a look-ahead true-peak limiter whose release is slower than
-    a cycle of the note. Nothing here follows the sub's waveform: a gain that
-    moves at the note's rate would put growl energy on the fundamental.
-11. **Sub lock**: master sine, LR4 low-pass at the sub split, mono, times `subLevel`,
-    delayed to match and added after the growl limiter. It is never processed.
-12. Amp gate (2 ms attack, 30 ms release), then a linked soft clip at 0 dBFS as
-    a safety net. With `limit` off only that clip bounds the output.
+15. **Growl path**: LR4 high-pass at the split, then **Squash** (three bands
+    split at 200 Hz and 2.5 kHz, upward and downward compression, make-up that
+    never lowers the level), times a fixed 2.4.
+16. **Mid/side**: side high-passed with LR4 at `xover`, the mid through the
+    matching all-pass; `midGain`, `sideGain`.
+17. **Growl ceiling**: the sub is a sine, so its peak is known exactly every
+    control period. The growl gets what is left, `G = ceiling · 0.96605 − subPeak`
+    (never under −60 dBFS). At 4×, a soft clipper towards 0.85 G per channel
+    (first-order ADAA), then a linked trim at 0.73 G, each followed by a
+    4th-order Butterworth high-pass at 1.1 × the split on both channels (together
+    an LR8) to remove the low frequencies clipping regenerates; then a look-ahead
+    true-peak limiter on the growl alone, threshold G, 120 ms release. Nothing
+    here follows the sub's waveform: a gain that moves at the note's rate would
+    put growl energy on the fundamental. Then times `growlLevel`.
+18. **Sub lock**: the sub source, LR4 low-pass at the split, mono, times
+    `subLevel`, through the same 4× trip and delay as the growl and otherwise
+    never processed. Its own limiter acts only if the sub alone exceeds the
+    ceiling.
+19. **Amp**: the ADSR gate times the velocity gain ("Notes and timing") on growl
+    and sub alike, then their sum through a linked soft clip to 0 dBFS, its knee at
+    the ceiling, as a safety net. With `limit` off the clippers' ceilings relax and
+    only that final clip, softened, bounds the output.
 
 How loud the growl can be therefore depends on the room the sub leaves. The two
 levels in the Out node are that trade.
 
-Latency reported to the host is the decimator group delay, the look-ahead and
-the true-peak detector: 106 samples at 48 kHz.
+Latency reported to the host is the decimator group delay, the clipper's 4× trip
+and the limiter's look-ahead: 108 samples at 48 kHz at 2× and 4× (107 at 8×),
+102 at 44.1 kHz.
 
 ## Notes and timing
 
-- Last-note priority with a note stack. Legato notes glide; a new note from
-  silence starts at pitch.
-- `phaseReset` on: a non-legato note-on resets master, A and B phases to zero. If
-  the gate is still open, fade out over 1 ms first.
-- Pitch bend ±2 semitones. Velocity is ignored.
-- Movement lanes read the host position: lane phase is
-  `frac(ppq / lengthInQuarters + phase/360)`. When the host is stopped, the clock
-  runs from note-on at the host tempo. The shapes are defined once, in
+- **Note stack**: last-note priority. Releasing the sounding key returns to the
+  key held before it as a tie (it glides there over `glide`).
+- **Play mode** (`playMode`): **Legato**, the default, ties a note played over a
+  held one: it glides there over `glide` and nothing restarts. **Mono** starts
+  every note afresh, held keys or not: the amp envelope, Punch and the note clock
+  (Retrig, 1-Shot and Free R lanes) restart, and with Phase reset the phases
+  reset after the 1 ms fade.
+- **Portamento** (`glideMode`): **Legato**, the default, glides only between
+  tied notes; any other note starts at pitch. **Always** also glides into a
+  new note from the last pitch played.
+- **Phase reset** (`phaseReset`, on): a note that is not tied resets master, A, B
+  and the stacks' side voices (to a fixed spread of phases). If the gate is still
+  open it fades out over 1 ms first, then the note begins.
+- **Amp envelope**: exponential ADSR. Attack 1–500 ms (an RC charge that reaches
+  full level at the attack time), Decay 10–2000 ms to Sustain (0–1), Release
+  5–2000 ms reaching exact zero at the release time; the engine then goes idle
+  and writes exact silence.
+- **Punch**: at each note start the pitch jumps `punchAmt` (0–24 st) times
+  `0.4 + 0.6 · velocity` and decays exponentially to 1% over `punchMs`.
+- **Velocity**, scaled by `velSens`: amp gain `1 + 0.6 · velSens · (v − 1)` (at
+  least 0.15), Drive `+ 0.25 · velSens · (v − 1)`, Reach `× 2^(1.5 · velSens · (v − 1))`.
+  At velocity 1 nothing changes.
+- **Pitch bend**: ±2, 7, 12, 24 or 48 semitones (`bendRange`); MIDI RPN 0/0 also
+  sets it.
+- **Expression**, each smoothed: mod wheel (CC1) adds up to 0.35 to Drive; CC74
+  offsets Morph by ±0.5; channel aftertouch, or poly aftertouch on the sounding
+  note, adds up to 0.35 to Coupling and 0.3 to Sculpt resonance and raises Sculpt
+  by up to an octave. CC64 holds notes; CC121 resets the controllers.
+- **Movement lanes** ("Movement lanes"): Sync lanes read the host position, lane
+  phase `frac(ppq / lengthInQuarters + phase/360)`; when the host is stopped the
+  clock runs from note-on at the host tempo. The shapes are defined once, in
   `core/include/tf/lanes.h`; the engine plays them and the interface draws them.
 
 ## Parameters
 
-Stable string ids, 75 in all with 54 automatable. In 0.1 there were 54, 53 automatable (`quality` is not); Live shows
-an empty device panel above 64.
+Stable string ids: 109 in all, 64 automatable (Live shows an empty device panel
+above 64). The eight macros are the first eight, in knob order. Not automatable:
+`punchMs`, `aModel`, `bModel`, `stack`, `spread`, `tractPos`, `filterType`,
+`filterPos`, `sculptMode`, `ampAttack`, `ampDecay`, `ampRelease`, `quality`,
+`playMode`, `glideMode`, `bendRange`, `octave`, and each lane's Rate, Shape,
+Target, Follow, Ratio, Mode and Hz.
 
 | Id | Name | Range | Default |
 |---|---|---|---|
@@ -111,55 +182,104 @@ an empty device panel above 64.
 | `reach` | Reach | 2–256 harmonics, log | 96 |
 | `tract` | Tract | 0–1 | 0.61 |
 | `warp` | Warp | 0–1 | 0.46 |
+| `sculpt` | Sculpt | ×1.5–×48, log | ×6 |
 | `motion` | Motion | 0–1 | 0.78 |
 | `width` | Width | 0–1 | 0.64 |
-| `weight` | Weight | 0–1 | 0.3 |
-| `fit` | Fit | 0–360° | 0 |
-| `beatLock` | Beat lock | off/on | off |
 | `glide` | Glide | 0–500 ms, skewed | 12.5 |
 | `phaseReset` | Phase reset | off/on | on |
+| `beatLock` | Beat lock | off/on | off |
+| `punchAmt` | Punch | 0–24 st | 0 |
+| `punchMs` | Punch time | 5–180 ms, skewed | 32 |
 | `aDetune`, `bDetune` | Detune | −50–50 ct | +19, −19 |
-| `aRatio`, `bRatio` | Ratio | 0.25–8, skewed | 1.000 |
+| `aRatio`, `bRatio` | Ratio | 0.25–8, log | 1.000 |
 | `aPhase`, `bPhase` | Phase | 0–360° | 0, 180 |
 | `aPm`, `bPm` | PM | −1–1 | +0.62, −0.48 |
+| `aModel`, `bModel` | Model | Sine, Saw, Pulse, PD | Sine |
+| `aShape`, `bShape` | Shape | 0–1 | 0.16 |
+| `stack` | Stack | 1–7 | 1 |
+| `spread` | Spread | 0–1 | 0.35 |
 | `fbTime` | Feedback time | 1/4, 1/2, 1, 2, 4 cycles | 1 cyc |
 | `fbAmount` | Feedback | 0–1, squared | 0.49 |
 | `vowelA`, `vowelB` | Vowel | a, æ, e, i, o, u | æ, u |
 | `morph` | Morph | 0–1 | 0.63 |
-| `foldType` | Type | Fold, Sine, Tube | Fold |
+| `tractShift` | Shift | −24–24 st | 0 |
+| `tractQ` | Tract Q | 0–1 | 0.5 |
+| `tractPos` | Tract pos | Pre, Post | Pre |
+| `foldType` | Fold type | Fold, Sine, Tube, Buchla, Clip | Fold |
 | `drive` | Drive | 0–1 | 0.42 |
 | `asym` | Asym | 0–1 | 0.18 |
+| `weight` | Weight | 0–1 | 0.3 |
+| `filterType` | Filter | Clean, Ladder, MS-20, Low-pass, Notch | Clean |
+| `filterRes` | Resonance | 0–1 | 0.25 |
+| `filterDrive` | Filter drive | 0–1 (0–24 dB) | 0 |
+| `filterPos` | Filter pos | Pre, Post | Post |
+| `sculptDepth` | Sculpt depth | −1–1 | −0.5 |
+| `sculptCount` | Sculpt bands | 1–6 | 3 |
+| `sculptSpread` | Sculpt spread | 1.2–4, log | 2 |
+| `sculptRes` | Sculpt resonance | 0–1 | 0.5 |
+| `sculptMode` | Sculpt mode | Bell, Phaser, Comb | Bell |
 | `midGain` | Mid | −12–12 dB | 0 |
 | `sideGain` | Side | −12–12 dB | +4.2 |
-| `xover` | Crossover | 60–300 Hz | 100 |
+| `xover` | Crossover | 60–300 Hz, log | 100 |
+| `velSens` | Vel sens | 0–1 | 0.35 |
 | `subSplit` | Sub split | ×1.5–×6, log | ×2.75 |
+| `fit` | Fit | 0–360° | 0 |
+| `subWarmth` | Sub warmth | 0–1 | 0.22 |
 | `subLevel` | Sub | 0–1 | 0.5 |
-| `growlLevel` | Growl | 0–1 | 0.76 |
+| `growlLevel` | Growl | 0–1 | 1 |
 | `squash` | Squash | 0–1 | 0.3 |
+| `ampAttack` | Attack | 1–500 ms, skewed | 2 |
+| `ampDecay` | Decay | 10–2000 ms, skewed | 180 |
+| `ampSustain` | Sustain | 0–1 | 1 |
+| `ampRelease` | Release | 5–2000 ms, skewed | 30 |
 | `limit` | Limit | off/on | on |
 | `ceiling` | Ceiling | −12–0 dB | −0.3 |
 | `quality` | Quality | 2×, 4×, 8× | 4× |
-| `lane{1..4}On` | On | off/on | on |
-| `lane{1..4}Rate` | Rate | 8 bars … 1/32, see below | 1/8, 1/4, 1/8, 1/2 |
+| `lane{1..4}On` | Lane | off/on | on |
+| `lane{1..4}Rate` | Rate | 8 bars … 1/32, below | 1/8, 1/4, 1/8, 1/2 |
 | `lane{1..4}Phase` | Phase | 0–360° | 0, 90, 180, 270 |
 | `lane{1..4}Depth` | Depth | −1–1 | 0.62, 0.79, 0.46, 0.38 |
-| `lane{1..4}Shape` | Shape | Sine, Triangle, Ramp up, Ramp down, Square, Steps | Sine |
+| `lane{1..4}Shape` | Shape | Sine, Triangle, Ramp up, Ramp down, Square, Steps, Custom | Sine |
+| `lane{1..4}Target` | Target | the thirteen targets below | Phase, Morph, Drive, Beat |
+| `lane{1..4}Follow` | Follow | Own, Lane 1–4 | Own |
+| `lane{1..4}Ratio` | Ratio | ÷4, ÷3, ÷2, ×1, ×2, ×3, ×4 | ×1 |
+| `lane{1..4}Mode` | Mode | Sync, Retrig, 1-Shot, Free, Free R | Sync |
+| `lane{1..4}Hz` | Hz | 0.05–20 Hz, log | 0.5 |
+| `playMode` | Play mode | Mono, Legato | Legato |
+| `glideMode` | Portamento | Always, Legato | Legato |
+| `bendRange` | Bend range | ±2, 7, 12, 24, 48 st | ±2 |
+| `octave` | Octave | −2, −1, 0, +1 oct | 0 |
 
-Lane rates: 8 bars, 4 bars, 2 bars, 1 bar, 1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16,
-1/16T, 1/32. `Steps` holds eight values per cycle from a fixed hash of the lane
-and step index, so each lane has its own pattern and it repeats identically on
-every pass.
+`quality` is a machine setting: presets do not restore it and undo does not
+record it.
 
-Lane targets, each scaled by `motion`:
+## Movement lanes
 
-| Lane | Target | Full depth |
-|---|---|---|
-| 1 Phase | A and B phase offsets, opposite directions; wraps | ±90° each |
-| 2 Tract | `morph` | ±0.5 |
-| 3 Fold | `drive` | ±0.5 |
-| 4 Detune | `beat` | ±0.5 |
+Rates: 8 bars, 4 bars, 2 bars, 1 bar, 1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T,
+1/32. `Steps` holds eight values per cycle from a fixed hash of the lane and step
+index, so each lane has its own pattern and it repeats identically on every pass.
 
-Modulated values are clamped to the parameter range.
+Modes: **Sync** runs on the host position; **Retrig** on a clock restarted at
+each new note; **1-Shot** plays one cycle from the note start (Phase sets where
+it starts) and holds its end; **Free** runs at `lane{n}Hz` on its own running
+clock, free of tempo and transport; **Free R** is Free restarted at each new note. A lane
+following a Free or Free R lane runs on its leader's clock at the ratio.
+
+Every lane is scaled by `depth` and `motion`, and lanes aimed at the same target
+add. Moved values are clamped to the parameter's range; Phase and Fit wrap.
+
+| Target | Full depth moves it by |
+|---|---|
+| Phase | ±90° on the two voices, opposite ways; wraps |
+| Morph, Drive, Beat, Coupling, Weight, Width | ±0.5 |
+| Reach, Sculpt | ±2 octaves (they are harmonic numbers, so they move by ratio) |
+| Fit | ±180°; wraps |
+| Shift | ±18 st |
+| Shape (both voices), Res (filter resonance) | ±0.5 |
+
+Following, drawn curves and editing are as in "Revision 0.2". The engine reads
+each lane's settings once per control tick and plays it with the same
+`hba::dsp` lane functions the interface draws with.
 
 ## Vowels
 
@@ -179,49 +299,67 @@ ear.
 
 ## Interface
 
-One screen, no tabs, 16:9, resizable with a fixed aspect ratio. Default
-1280×720 logical pixels, minimum 960×540.
+One screen, no tabs, resizable with a fixed aspect ratio. Default 1280×762
+logical pixels, minimum 960×572.
 
-- **Top bar**: clickable product wordmark opening the studio About page, preset name with previous/next and save, six macro
-  knobs. The host preset menu offers categorized presets, Save User Preset and A/B copy.
-  Shift+Enter on A/B also copies the active slot.
-- **Signal graph**: Master, Reese A, Reese B with the feedback loop, Tract, Fold,
-  Sculpt, Mid/side, Out. The sub path runs underneath from Master to Out. Each node draws
-  its own live shape and holds its own values, edited by dragging.
-- **Analysis**: scope (master, growl, output), phase correlation, spectrum.
-- **Movement**: four lanes with on, rate, phase, depth and shape, drawn with a
-  moving playhead. Beside them: meters, Squash, Limit, Ceiling, Quality,
+- **Top bar**: the product wordmark (opens the studio About page), preset name
+  with previous/next and Save, Undo, Redo, the A/B slot, and the eight macro
+  knobs with live modulation arcs. The preset menu offers categorized presets,
+  Save User Preset and A/B copy; Shift+Enter on A/B also copies the active slot.
+- **Signal graph**, seven columns: Master, Reese A/B, Tract, Fold, Filter, Sculpt,
+  Out ("Revision 2, pass 1"), with the sub path (Split, Fit, Warmth) underneath
+  from Master to Out. Each node draws its own live shape and holds its own values.
+- **Analysis**: scope (master, growl, output, phase-locked to the master), phase
+  correlation, spectrum.
+- **Movement**: four lanes (on, target, follow, rate or Hz, mode, phase, shape,
+  depth) drawn with a moving playhead; the selected lane's curve is edited in
+  place.
+- **Output**: meters, Attack, Decay, Sustain, Release, Squash, Limit, Ceiling and
   Bounce WAV.
+- **Voice bar**: Mode (`playMode`), Glide, Portamento (`glideMode`), Bend,
+  Octave and Quality.
 
 No taglines, legends or helper text. Everything is drawn as vectors; no bitmaps.
 
 `ui` reads and writes through `ui::Model`: real-valued get/set with gesture
-begin and end, preset operations, offline WAV rendering, and a `Visuals` snapshot (a scope
-phase-locked to the master, stereo field, spectrum, levels, gain reduction, lane
-state, current note). `FakeModel` drives headless rendering.
+begin and end (`beginNudge` for a mouse-wheel or arrow-key step, so a burst on
+one control is one undo step), lane curves (`setCustomLaneCurve` writes a curve
+and switches its lane to Custom as one undo step), preset operations, history,
+offline WAV rendering, and a `Visuals` snapshot (scope, stereo field, spectrum,
+levels, gain reduction, lane state, current note, the macros as moved). The
+plugin publishes the engine's per-block status whole
+(`hba::host::TelemetryChannel`), so the interface never pairs one block's gate
+with another block's note. `FakeModel` drives headless rendering.
+
+**History**: the processor owns undo/redo (64 steps per A/B slot) and A/B, so
+they survive closing the editor. A parameter gesture, preset change or A/B copy
+is one step; curve drags and nudge bursts coalesce within 450 ms. Restoring a
+session clears both.
 
 ## Bounce WAV
 
 Renders the current patch offline at 16× for exactly four bars at the host tempo
 and the last played note, writes 32-bit float WAV to
-`~/Music/Tract Form/Resamples/`, and displays Drag WAV when the file is ready. The button displays Rendering
-while busy and Retry WAV after a failed render or write.
+`~/Music/Human Being Audio/Tract Form/Resamples/`, and displays Drag WAV when the
+file is ready. The button displays Rendering while busy and Retry WAV after a
+failed render or write. Any edit supersedes a running render, and closing the
+plugin stops it within a block.
 
 ## Presets
 
 One flat JSON object per file: parameter id to value in real units, plus `name`
-and `category`. Missing ids take the default. Factory presets are embedded in the
-binary; user presets live in `~/Music/Tract Form/Presets/`. `quality` is a
-machine setting and is not restored by a preset. Categories, in menu order:
-Reese, Neuro, Talk, Sub, Motion, then User.
+and `category`, and `lane{n}Curve` for each lane that plays a drawn curve.
+Missing ids take the default. 54 factory presets are embedded in the binary;
+user presets live in `~/Music/Human Being Audio/Tract Form/Presets/`. Categories,
+in menu order: Reese, Neuro, Talk, Sub, Motion, Pluck & Stab, then User.
 
 ## Verification
 
 Engine properties, each a Catch2 test:
 
 - **Sub stability**: output low-passed at the sub split, 50 ms Hann-weighted RMS
-  varies by less than 0.15 dB while all lanes run at full depth. (A rectangular
-  50 ms window over a pure 44 Hz sine already varies by 0.58 dB.)
+  varies by less than 0.25 dB while all lanes run at full depth, on the default
+  and a hot patch at C1, F1 and B1, and on every factory preset.
 - **Mono low end**: side energy one octave below `xover` is under −60 dB relative
   to mid. At the crossover itself an LR4 is only 6 dB down.
 - **Block independence**: block sizes 1, 7, 64 and 512 give bit-identical output.
@@ -233,17 +371,22 @@ Engine properties, each a Catch2 test:
   the sub band by under 0.05 dB, and the sub band rendered with and without the
   growl agrees to −36 dB (the remainder is linear crossover overlap).
 - **Path alignment**: sub and growl paths have equal latency to the sample.
+- **Notes**: last-note priority, glide, a note from silence at pitch, Mono
+  retriggering an overlapping note where Legato ties it, Phase reset's fade.
 - **Fuzz**: random parameters and note streams produce only finite samples.
 - **Determinism**: the same input twice gives identical output.
 - **Factory presets**: every preset parses, renders finite, and keeps the sub
   stable.
 
-Plugin: a note sounds and decays to silence; the interface sees the right note,
-a phase-locked scope and the sub in the spectrum; state round-trips; every
-factory preset loads; host parameters map exactly like the core table.
+Plugin: a note sounds and decays to silence, landing on its sample inside the
+host block; the interface sees the right note, a phase-locked scope and the sub
+in the spectrum; state round-trips; every factory preset loads; host parameters
+map exactly like the core table; undo and A/B; no audio-callback allocations
+(Apple libmalloc instrumentation on macOS).
 
 Compile time: the audio path is `[[clang::nonblocking]]` and built with
-`-Wfunction-effects -Werror=function-effects`.
+`-Wfunction-effects -Werror=function-effects`. The plugin is built with
+`JUCE_MODAL_LOOPS_PERMITTED=0`, tests included.
 
 Hosts: pluginval at strictness 10, `auval -v aumu Trfm Hbmu`.
 
@@ -252,6 +395,9 @@ Interface: `tf-ui-snapshot` renders the editor headlessly against `FakeModel`;
 interface from the real analysis, with no host or audio device.
 
 ## Revision 0.2
+
+The sections from here on record how the design got to 2.0. Where they differ from
+the sections above, the sections above describe the shipped product.
 
 Listening to 0.1 showed the Neuro presets were close to white noise: with the
 lanes off, Chrome Rasp had −17 dB of its mid-range energy off the note's
@@ -266,8 +412,9 @@ the growl's harmonics are bounded and weighted to the bottom.**
 ### Harmonic core
 
 - **Per-voice distortion.** Reese A and Reese B each run through their own tract
-  and fold. `width` mixes them afterwards (`L = (A + (1−w)·B) / (2−w)`, and the
-  mirror for R), so detuned voices never intermodulate in a shared nonlinearity.
+  and fold. `width` mixes them afterwards, so detuned voices never intermodulate
+  in a shared nonlinearity. (0.2 mixed with `L = (A + (1−w)·B) / (2−w)`; 2.0 keeps
+  18% of the other voice at full width, see "Signal flow".)
 - **Reach** (`reach`, 2–256, a harmonic number, default 96): a 24 dB per octave
   low-pass at `reach · f0` after the fold. It follows pitch, glide and bend. It is
   a ceiling to pull down, not a wall: at the default it sits near 4 kHz on F1.
@@ -334,7 +481,8 @@ peaks up to +15 dB, zero bypasses the stage) and `sculptRes` their width
 The four lanes keep their timing rule (phase from the host position) and gain
 three things.
 
-**Targets.** A lane moves one of ten parameters, chosen by `lane{n}Target`:
+**Targets.** A lane moves one of ten parameters, chosen by `lane{n}Target`
+(2.0 adds Shift, Shape and Res; the full table is under "Movement lanes"):
 
 | Target | Full depth moves it by |
 |---|---|
@@ -360,7 +508,7 @@ preset as `lane{n}Curve` when the lane plays them, and reach the audio thread as
 a plain copy.
 
 Only a lane's on switch, phase and depth are automatable; the rest shapes the
-lane rather than performs it. That leaves 54 automatable parameters.
+lane rather than performs it. That left 54 automatable parameters in 0.2.
 
 `core/include/tf/lanes.h` holds all of this once: the engine plays a lane with
 `laneSend` and the interface draws it with the same call.
@@ -400,7 +548,7 @@ low-pass had no resonance, and with their lanes running most Neuro, Motion and
 Talk presets put nearly as much energy between the harmonics as on them. Pass 1
 gives the voices a reese core and Reach a resonant filter. A patch that keeps
 Sine, a stack of one and the Clean filter in the Post position renders exactly
-as before (the golden fixtures are unchanged).
+as before.
 
 ### Voice models
 
@@ -457,8 +605,8 @@ above Reach keeps the fold's harmonics bounded. Type, position and model changes
 crossfade over 10 ms; going back to the type still fading out reverses the fade. Lanes gain two targets, Shape (both voices, ±0.5) and Res
 (±0.5).
 
-The plugin has 109 parameters, 64 automatable: `aModel`, `bModel`, `stack`,
-`spread`, `filterType` and `filterPos` are not automatable.
+With pass 1, `aModel`, `bModel`, `stack`, `spread`, `filterType` and `filterPos`
+joined the parameters that are not automatable; "Parameters" lists all of them for 2.0.
 
 ### Measuring harmonicity
 

@@ -5,6 +5,7 @@
 #include "harmonic.h"
 #include "limiter.h"
 #include "squash.h"
+#include "tf/render.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
@@ -724,6 +725,87 @@ TEST_CASE("last-note priority", "[engine]") {
     CHECK_FALSE(e.gateOpen());
 }
 
+// Mono starts every note afresh; Legato ties a note played over a held one.
+TEST_CASE("Mono retriggers an overlapping note, Legato ties it", "[engine][mono]") {
+    Setup s;
+    s.params = staticPatch();
+    s.params[ParamId::glide] = 0.0f;
+    s.params[ParamId::ampAttack] = 100.0f;
+    s.block = 16;
+    const long long second = 24000; // the first note's attack is long done
+    const auto run = [&](PlayMode mode) {
+        s.params[ParamId::playMode] = static_cast<float>(mode);
+        return render(s, {{0, 29, true}, {second, 33, true}}, second + 12000);
+    };
+    // Level over 5 ms starting `at` frames in.
+    const auto level = [](const Rendered& r, long long at) {
+        const auto m = mid(r);
+        return analysis::toDb(analysis::rms(m.data() + at + r.latency, 240));
+    };
+    const auto mono = run(PlayMode::mono);
+    const auto legato = run(PlayMode::legato);
+    const double held = level(legato, second - 1200);
+    REQUIRE(level(mono, second - 1200) == Catch::Approx(held).margin(0.01));
+    // Legato: the tied note carries straight on at the same level.
+    CHECK(level(legato, second + 48) > held - 3.0);
+    // Mono: a 1 ms fade, then the 100 ms attack from silence.
+    CHECK(level(mono, second + 48) < held - 15.0);
+    CHECK(level(mono, second + 9600) > held - 3.0);
+}
+
+TEST_CASE("Mono retriggers the envelope without Phase reset, and restarts the note clock", "[engine][mono]") {
+    Setup s;
+    s.params = staticPatch();
+    s.params[ParamId::glide] = 0.0f;
+    s.params[ParamId::phaseReset] = 0.0f;
+    s.params[ParamId::ampDecay] = 60.0f;
+    s.params[ParamId::ampSustain] = 0.25f;
+    s.playing = false;
+    s.block = 16;
+    const long long second = 24000;
+    const auto run = [&](PlayMode mode, Engine& e) {
+        s.params[ParamId::playMode] = static_cast<float>(mode);
+        e.prepare(s.sampleRate, s.block, s.oversampling);
+        return render(e, s, {{0, 29, true}, {second, 33, true}}, second + 960);
+    };
+    const auto level = [](const Rendered& r, long long at) {
+        const auto m = mid(r);
+        return analysis::toDb(analysis::rms(m.data() + at + r.latency, 240));
+    };
+    Engine monoEngine, legatoEngine;
+    const auto mono = run(PlayMode::mono, monoEngine);
+    const auto legato = run(PlayMode::legato, legatoEngine);
+    const double sustained = level(legato, second - 1200);
+    // Legato stays at the sustain level; Mono goes back up through the attack to the peak.
+    CHECK(level(legato, second + 240) < sustained + 2.0);
+    CHECK(level(mono, second + 240) > sustained + 6.0);
+    // The note clock (Retrig, One-Shot and Free R lanes) restarts only in Mono.
+    const double sinceSecond = 960.0 * s.bpm / 60.0 / s.sampleRate;
+    CHECK(monoEngine.notePpq() < sinceSecond + 0.01);
+    CHECK(legatoEngine.notePpq() > sinceSecond + 1.0);
+}
+
+TEST_CASE("Mono: releasing the sounding key returns to the held one without a retrigger", "[engine][mono]") {
+    Setup s;
+    s.params = staticPatch();
+    s.params[ParamId::glide] = 0.0f;
+    s.params[ParamId::playMode] = static_cast<float>(PlayMode::mono);
+    s.block = 16;
+    Engine e;
+    e.prepare(s.sampleRate, s.block, s.oversampling);
+    render(e, s, {{0, 29, true}}, 9600);
+    render(e, s, {{0, 33, true}}, 9600);
+    CHECK(e.activeNote() == 33);
+    const auto out = render(e, s, {{0, 33, false}}, 4800);
+    CHECK(e.activeNote() == 29);
+    CHECK(semitones(e.currentHz(), noteHz(29)) == Catch::Approx(0.0).margin(1e-3));
+    const auto m = mid(out);
+    const auto c = static_cast<std::size_t>(out.latency);
+    // No fade or attack: the level just after the return is the level just before it.
+    CHECK(analysis::toDb(analysis::rms(m.data() + c + 48, 240)) >
+          analysis::toDb(analysis::rms(m.data() + c + 4000, 240)) - 3.0);
+}
+
 TEST_CASE("pitch bend spans +-2 semitones", "[engine]") {
     Setup s;
     s.params = staticPatch();
@@ -977,6 +1059,31 @@ TEST_CASE("Idle modulation state refreshes cleanly and CC64 Sustain holds monoph
     CHECK_FALSE(e.gateOpen());
 }
 
+TEST_CASE("the interface's moved macros read the same playing and idle", "[engine]") {
+    // One definition (Impl::movedMacros) for both: velocity, aftertouch and the lanes move them alike.
+    Engine e;
+    e.prepare(48000.0, 256, 4);
+    Params p = staticPatch();
+    p[ParamId::velSens] = 1.0f;
+    p[ParamId::ampRelease] = 5.0f;
+    std::array<float, 256> l{}, r{};
+    e.setAftertouch(0.4f);
+    e.noteOn(29, 0.5f);
+    for (int i = 0; i < 40; ++i)
+        e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 256);
+    const auto playing = e.effectiveState();
+    REQUIRE(playing.reach < spec(ParamId::reach).def * 0.9f); // velocity 0.5 closes Reach
+    e.noteOff(29);
+    for (int i = 0; i < 40; ++i)
+        e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 256);
+    const auto idle = e.effectiveState();
+    CHECK(idle.reach == Catch::Approx(playing.reach).epsilon(1e-4));
+    CHECK(idle.drive == Catch::Approx(playing.drive).margin(1e-4));
+    CHECK(idle.coupling == Catch::Approx(playing.coupling).margin(1e-4));
+    CHECK(idle.sculpt == Catch::Approx(playing.sculpt).epsilon(1e-4));
+    CHECK(idle.morph == Catch::Approx(playing.morph).margin(1e-4));
+}
+
 TEST_CASE("Phase 4: Sub Warmth adds phase-locked 2nd/3rd harmonics with zero DC", "[engine][phase4]") {
     Setup s;
     s.params = staticPatch();
@@ -1223,4 +1330,14 @@ TEST_CASE("Phase 4: Carrier Shape enriches harmonics and Width 100% retains ster
                                                wide.left.size(), w.sampleRate);
     const double beatRange = *std::max_element(env.begin(), env.end()) - *std::min_element(env.begin(), env.end());
     CHECK(beatRange > 1.5);
+}
+
+TEST_CASE("a cancelled offline render stops and returns nothing", "[engine]") {
+    RenderRequest request;
+    request.oversampling = 2;
+    request.bars = 1.0;
+    int polls = 0;
+    CHECK(renderOffline(request, nullptr, [&polls] { return ++polls > 3; }).empty());
+    CHECK(polls == 4);
+    CHECK_FALSE(renderOffline(request, nullptr, [] { return false; }).empty());
 }

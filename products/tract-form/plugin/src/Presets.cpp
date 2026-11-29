@@ -21,7 +21,7 @@ std::ptrdiff_t categoryRank(const std::string& category) {
 }
 } // namespace
 
-juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Tract Form", "Presets", false); }
+juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Tract Form", "Presets"); }
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves) : state_(state), curves_(curves) {
     scan();

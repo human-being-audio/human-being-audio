@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Four tempo-locked and free-Hz movement lanes (plus Envelope Follower shape) shared between the engine and interface.
 #pragma once
 
@@ -34,8 +35,10 @@ inline LaneCurves defaultLaneCurves() noexcept {
     return curves;
 }
 
-inline std::array<hba::dsp::LaneConfig, kLaneCount> extractLaneConfigs(const Params& params) noexcept {
-    std::array<hba::dsp::LaneConfig, kLaneCount> lanes{};
+using LaneConfigs = std::array<hba::dsp::LaneConfig, kLaneCount>;
+
+inline LaneConfigs extractLaneConfigs(const Params& params) noexcept {
+    LaneConfigs lanes{};
     for (int i = 0; i < kLaneCount; ++i) {
         auto& cfg = lanes[static_cast<std::size_t>(i)];
         cfg.on = params.on(laneParam(i, LaneField::on));
@@ -62,15 +65,6 @@ inline LaneShape laneEffectiveShape(const Params& params, int lane) noexcept {
         std::clamp(params.choice(laneParam(source, LaneField::shape)), 0, static_cast<int>(LaneShape::env)));
 }
 
-inline double laneLengthQuarters(const Params& params, int lane) noexcept {
-    return hba::dsp::resolveLaneLengthQuarters(extractLaneConfigs(params), lane);
-}
-
-inline LaneMode laneModeOf(const Params& params, int lane) noexcept {
-    return static_cast<LaneMode>(
-        std::clamp(params.choice(laneParam(lane, LaneField::mode)), 0, static_cast<int>(LaneMode::freeRetrig)));
-}
-
 inline LaneMode laneEffectiveMode(const Params& params, int lane) noexcept {
     return hba::dsp::resolveLaneMode(extractLaneConfigs(params), lane);
 }
@@ -89,28 +83,47 @@ inline double lanePhaseFor(const Params& params, int lane, double hostPpq, doubl
     return hba::dsp::resolveLanePhase(extractLaneConfigs(params), lane, {hostPpq, notePpq, freeSec, noteSec});
 }
 
-inline double laneOutput(const Params& params, const LaneCurves& curves, int lane, double ppq, double envValue = 0.0,
-                         double notePpq = 0.0, double freeSec = 0.0, double noteSec = 0.0) noexcept {
-    const auto lanes = extractLaneConfigs(params);
+// Lane output in [-1, 1] (or the envelope level in [0, 1] for an Env lane) from configs extracted once
+// per block, so the engine does not rebuild them for every lane on every sample.
+inline double laneOutput(const LaneConfigs& lanes, const LaneCurves& curves, int lane, const hba::dsp::LaneClock& clock,
+                         double envValue) noexcept HBA_NONBLOCKING {
     const int source = hba::dsp::resolveLaneSource(lanes, lane);
     const auto shape = static_cast<LaneShape>(
         std::clamp(lanes[static_cast<std::size_t>(source)].shape, 0, static_cast<int>(LaneShape::env)));
     if (shape == LaneShape::env)
         return std::clamp(envValue, 0.0, 1.0);
-    return hba::dsp::evaluateLaneOutput(lanes, curves, lane, {ppq, notePpq, freeSec, noteSec});
+    return hba::dsp::evaluateLaneOutput(lanes, curves, lane, clock);
+}
+
+// Lane send scaled by depth and global Motion (0 when the lane is off), handling the Env shape.
+inline double laneSend(const LaneConfigs& lanes, const LaneCurves& curves, int lane, const hba::dsp::LaneClock& clock,
+                       double envValue, double motion) noexcept HBA_NONBLOCKING {
+    const auto& cfg = lanes[static_cast<std::size_t>(lane)];
+    if (!cfg.on)
+        return 0.0;
+    return laneOutput(lanes, curves, lane, clock, envValue) * cfg.depth * motion;
+}
+
+inline double laneOutput(const Params& params, const LaneCurves& curves, int lane, double ppq, double envValue = 0.0,
+                         double notePpq = 0.0, double freeSec = 0.0, double noteSec = 0.0) noexcept {
+    return laneOutput(extractLaneConfigs(params), curves, lane, {ppq, notePpq, freeSec, noteSec}, envValue);
 }
 
 inline double laneSend(const Params& params, const LaneCurves& curves, int lane, double ppq, double envValue = 0.0,
                        double notePpq = 0.0, double freeSec = 0.0, double noteSec = 0.0) noexcept {
-    if (!params.on(laneParam(lane, LaneField::on)))
-        return 0.0;
-    return laneOutput(params, curves, lane, ppq, envValue, notePpq, freeSec, noteSec) *
-           static_cast<double>(params[laneParam(lane, LaneField::depth)]) *
-           static_cast<double>(params[ParamId::motion]);
+    return laneSend(extractLaneConfigs(params), curves, lane, {ppq, notePpq, freeSec, noteSec}, envValue,
+                    static_cast<double>(params[ParamId::motion]));
 }
 
 inline LaneTarget laneTargetOf(const Params& params, int lane) noexcept {
     return static_cast<LaneTarget>(std::clamp(params.choice(laneParam(lane, LaneField::target)), 0, kLaneTargetCount - 1));
+}
+
+inline std::array<LaneTarget, kLaneCount> laneTargets(const Params& params) noexcept {
+    std::array<LaneTarget, kLaneCount> targets{};
+    for (int lane = 0; lane < kLaneCount; ++lane)
+        targets[static_cast<std::size_t>(lane)] = laneTargetOf(params, lane);
+    return targets;
 }
 
 // How far a full-depth lane moves each target in the target's own units.
@@ -133,6 +146,16 @@ inline float laneSum(const Params& params, const std::array<float, kLaneCount>& 
     for (int lane = 0; lane < kLaneCount; ++lane)
         if (laneTargetOf(params, lane) == target) sum += sends[static_cast<std::size_t>(lane)];
     return sum;
+}
+
+// Every target's summed lane sends in one pass (same lane order, so identical to laneSum per target).
+inline std::array<float, kLaneTargetCount>
+laneSums(const std::array<LaneTarget, kLaneCount>& targets,
+         const std::array<float, kLaneCount>& sends) noexcept HBA_NONBLOCKING {
+    std::array<float, kLaneTargetCount> sums{};
+    for (std::size_t lane = 0; lane < kLaneCount; ++lane)
+        sums[static_cast<std::size_t>(targets[lane])] += sends[lane];
+    return sums;
 }
 
 inline float laneApply(LaneTarget target, float base, float sum) noexcept {

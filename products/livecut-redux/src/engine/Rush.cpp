@@ -5,6 +5,7 @@
 // an exact length that ends on the bar line, and WarpCut's geometric curve.
 
 #include <hba/dsp/gain.h>
+#include "engine/RealtimeAssert.h"
 #include "engine/CutProcedures.h"
 
 #include <algorithm>
@@ -114,8 +115,8 @@ void rollLengths(double beats, double curve, bool straight, double shortest, Cut
 
 void Rush::chooseBlock(Random&, const CutParameters& params, const BlockContext& context,
                        CutList& cuts) noexcept HBA_NONBLOCKING {
-    assert (params.rollBeats >= 0.0 && params.rollBeats <= 4.0);
-    assert (params.rollCurve >= -1.0 && params.rollCurve <= 1.0);
+    LC_ASSERT(params.rollBeats >= 0.0 && params.rollBeats <= 4.0);
+    LC_ASSERT(params.rollCurve >= -1.0 && params.rollCurve <= 1.0);
     cuts.clear();
 
     const auto unitsPerBar = static_cast<double> (context.unitsPerBar);
@@ -165,12 +166,12 @@ void Rush::chooseBlock(Random&, const CutParameters& params, const BlockContext&
         return;
     }
     const auto n = cuts.size();
-    assert (n <= maxCutsPerBlock);
+    LC_ASSERT(n <= maxCutsPerBlock);
     auto done = 0.0;
     for (std::size_t k = 0; k < n; ++k)
     {
         auto& cut = cuts[k];
-        assert (cut.units >= std::max (floorBeats, shortest) - epsilon);
+        LC_ASSERT(cut.units >= std::max(floorBeats, shortest) - epsilon);
         // The last cut takes the exact remainder of the bar, so the roll lands on the bar line.
         cut.units = k + 1 < n ? cut.units * unitsPerBeat : barUnits - done;
         done += cut.units;

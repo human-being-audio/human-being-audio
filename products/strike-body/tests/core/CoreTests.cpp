@@ -33,6 +33,8 @@ TEST_CASE("Strike Body parameter specs round-trip normalization and JSON", "[cor
     orig.params.set(sb::ParamId::shellInvert, 1.0f);
 
     const std::string json = sb::serialisePresetJson(orig);
+    // User presets are written in the factory presets' format version.
+    CHECK(json.find("\"version\": 2") != std::string::npos);
     const auto parsed = sb::parsePresetJson(json);
     REQUIRE(parsed.has_value());
     REQUIRE(parsed->name == orig.name);

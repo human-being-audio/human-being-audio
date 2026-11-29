@@ -21,6 +21,7 @@
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/oversampling.h>
+#include <hba/dsp/pitch.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/unison.h>
 
@@ -59,8 +60,8 @@ constexpr double kPpqTolerance = 1e-5; // quarters; larger jumps re-anchor the c
 // G = ceiling x margin - sub peak (lowered further only while the sub's own
 // transients rise above that peak). The growl path, in order:
 //   LR4 high-pass at the split -> detail::Squash -> x kGrowlGain -> mid/side
-//   -> at 2x, kClipPasses times: linked soft clipper towards G, then LR4
-//      high-pass at the split on both channels (the clipper regenerates f0 and
+//   -> at 4x, kClipPasses times: soft clipper towards G, then BW4
+//      high-pass at kPostClipSplitRatio x the split on both channels (the clipper regenerates f0 and
 //      2 f0 from a harmonic growl; the high-pass keeps them out of the sub
 //      band but lifts the clipped peaks, which the next pass trims)
 //   -> look-ahead true-peak limiter on the growl alone, threshold G, slow
@@ -68,7 +69,7 @@ constexpr double kPpqTolerance = 1e-5; // quarters; larger jumps re-anchor the c
 //   -> x growlLevel (linear), then the sub is added.
 // So the clipper is driven by the patch and kGrowlGain alone, and growlLevel
 // is a level: the growl reaches at most G x growlLevel <= G.
-// The sub and the master tap take the same 2x trip and the limiter's delay
+// The sub and the master tap take the same 4x trip and the limiter's delay
 // and are never processed, so nothing the growl does modulates the sub band;
 // a second limiter touches the sub only if the sub alone exceeds the ceiling.
 // With limit on, sum peak <= G + sub peak <= ceiling. The final linked soft
@@ -95,8 +96,8 @@ constexpr double kSubReleaseSeconds = 0.25;
 // The growl clipper's oversampling (the sub and master tap take the same
 // 4x trip + matched 2-pass linear midpoint so latency and phase stay exact).
 using ClipTrip = BaseRate4x;
-// Two 2x-oversampled growl clipper passes each followed by a 4th-order
-// Butterworth high-pass at 1.05x splitHz (combined LR8: -48 dB/oct, -64 dB at f0):
+// Two 4x-oversampled growl clipper passes each followed by a 4th-order
+// Butterworth high-pass at 1.10x splitHz (combined LR8: -48 dB/oct, -64 dB at f0):
 // restores +13 dB of lower-growl punch at 3*f0 while trimming filter overshoot cleanly
 // before the look-ahead limiter.
 constexpr std::size_t kClipPasses = 2;
@@ -226,8 +227,6 @@ enum Sm : std::size_t {
     smCount
 };
 
-inline double noteToHz(double note) noexcept TF_NONBLOCKING { return 440.0 * std::exp2((note - 69.0) / 12.0); }
-
 } // namespace detail
 
 struct Engine::Impl {
@@ -299,7 +298,7 @@ struct Engine::Impl {
     // Base rate.
     detail::Lr4Highpass growlHpL, growlHpR;
     detail::Lr4Highpass sideHp, sideHpPost;
-    // After each pass of the growl clipper, at the clipper's 2x rate, per channel.
+    // After each pass of the growl clipper, at the clipper's 4x rate, per channel.
     std::array<std::array<hba::dsp::Bw4Highpass, 2>, detail::kClipPasses> postClipHp{};
     detail::Lr4Allpass midAp, midApPost;
     detail::Lr4Lowpass subLp;
@@ -398,9 +397,20 @@ struct Engine::Impl {
     double moved(LaneTarget target, double value, double lo, double hi) const noexcept TF_NONBLOCKING;
     double movedCycles(LaneTarget target) const noexcept TF_NONBLOCKING;
     void smoothParameters(const Params& p, double c, bool snap) noexcept TF_NONBLOCKING;
-    void updateSculptTargets(const Params& p, double f0, double widthVal, double c, bool snap) noexcept TF_NONBLOCKING;
-    void updateEffectiveState(double couplingMod, double reachHarmonic, double morphMod, double shiftMod,
-                              double driveMod, double widthVal) noexcept TF_NONBLOCKING;
+    // The macros as moved by the lanes and by expression (aftertouch, mod wheel, MIDI timbre and
+    // velocity): what the DSP plays and the interface shows. From the smoothed parameters while the
+    // DSP runs and the raw ones while it sleeps, so both read one definition.
+    struct MovementBase {
+        double coupling, beat, reach, morph, shift, drive, sculpt, width;
+        double aftertouch, modWheel, timbreOffset, velSens;
+    };
+    struct Moved {
+        double coupling, beat, reach, morph, shift, drive, sculpt, width;
+    };
+    Moved movedMacros(const MovementBase& b) const noexcept TF_NONBLOCKING;
+    void publishEffective(const Moved& m) noexcept TF_NONBLOCKING;
+    void updateSculptTargets(const Params& p, double f0, double first, double widthVal, double c,
+                             bool snap) noexcept TF_NONBLOCKING;
     void controlTick(const Params& p) noexcept TF_NONBLOCKING;
     double anchorBpmOrCurrent() const noexcept TF_NONBLOCKING { return qps * 60.0 * fs; }
 

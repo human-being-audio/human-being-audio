@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The movement panel's editing logic, without a window: picking, snapping,
 // bending and press-drag-release gestures on a curve.
 #include "movement_edit.h"

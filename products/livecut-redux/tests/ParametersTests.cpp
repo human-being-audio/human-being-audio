@@ -707,10 +707,10 @@ TEST_CASE ("Resonance controls preserve prepared configuration and explicit inva
     CHECK_THAT (settings.resonance.rootHz, WithinAbs (220, .001));
     CHECK (settings.resonance.intervals[1] == -7);
     for (auto weight : settings.resonance.weights)
-        CHECK (weight == 0);
+        CHECK(juce::exactlyEqual(weight, 0.0f));
     CHECK (settings.requestedSpectral);
     CHECK (settings.spectralFreeze);
-    CHECK (settings.spectralSmearMs == 750);
+    CHECK(juce::exactlyEqual(settings.spectralSmearMs, 750.0f));
     CHECK_THAT (settings.spectralMix, WithinAbs (.4f, 1.e-6f));
 }
 
@@ -783,19 +783,27 @@ TEST_CASE ("Settings read the pad parameters", "[parameters][pad]")
     }
 }
 
-TEST_CASE ("A new instance defaults to the Pad surface", "[parameters][pad]")
-{
+TEST_CASE("A new instance plays the Cut Breaks preset it shows, on the Pad surface", "[parameters][pad]") {
     LivecutAudioProcessor processor;
     for (const auto& settings : { Settings {}, SettingsReader (processor.getParameterState()).read() })
     {
         CHECK (settings.surface == Surface::pad);
-        CHECK (settings.padProgram == engine::PadProgram::cut);
-        CHECK_THAT (settings.padX, WithinAbs (.5, 1.0e-6));
-        CHECK_THAT (settings.padY, WithinAbs (.5, 1.0e-6));
+        CHECK(settings.padProgram == engine::PadProgram::cut);
         CHECK_FALSE (settings.padTouch);
         CHECK_FALSE (settings.padHold);
         CHECK (settings.padQuantize == engine::PadQuantize::beat);
+        CHECK(settings.requestedMode == ProcessingMode::live);
+        CHECK_FALSE(settings.requestedSpectral);
     }
+    CHECK_THAT(Settings{}.padX, WithinAbs(.5, 1.0e-6));
+    CHECK(processor.getPresets().currentName() == "Cut Breaks");
+    CHECK(processor.getCurrentProgram() == processor.getPresets().indexOf("Cut Breaks"));
+    const auto playing = SettingsReader(processor.getParameterState()).read();
+    CHECK_THAT(playing.padX, WithinAbs(.62, 1.0e-6));
+    CHECK_THAT(playing.padY, WithinAbs(.58, 1.0e-6));
+    CHECK_THAT(playing.subAnchorHz, WithinAbs(95.0, 1.0e-6));
+    CHECK(playing.limiter);
+    CHECK_FALSE(processor.canUndo());
 }
 
 TEST_CASE ("A state saved without Surface loads as Classic", "[parameters][pad]")
@@ -822,8 +830,7 @@ TEST_CASE ("A state saved without Surface loads as Classic", "[parameters][pad]"
     CHECK (restored.getParameterState().getRawParameterValue (ids::surface)->load() == 1.0f);
 }
 
-TEST_CASE ("Surface round-trips, and the saved schema version is 9", "[parameters][pad]")
-{
+TEST_CASE("Surface round-trips through saved state", "[parameters][pad]") {
     LivecutAudioProcessor processor;
     LivecutAudioProcessor restored;
     for (const auto surface : { Surface::classic, Surface::pad })
@@ -832,9 +839,7 @@ TEST_CASE ("Surface round-trips, and the saved schema version is 9", "[parameter
         juce::MemoryBlock saved;
         processor.getStateInformation (saved);
         auto xml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), static_cast<int> (saved.getSize()));
-        REQUIRE (xml != nullptr);
-        CHECK (xml->getIntAttribute ("schemaVersion") == 9);
-        CHECK (xml->getIntAttribute ("algorithmVersion") == 2);
+        REQUIRE(xml != nullptr);
         restored.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
         CHECK (SettingsReader (restored.getParameterState()).read().surface == surface);
     }

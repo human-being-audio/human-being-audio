@@ -67,7 +67,7 @@ enum class ParamId : std::size_t {
     noiseDecayMs,
     clickWavMix,
 
-    // 3. SHAPE (Phase-native 3-band + envelope-native transient + 8x ADAA2 + Box-Cut)
+    // 3. SHAPE (Phase-native 3-band + envelope-native transient + 4-16x oversampled ADAA2 + Box-Cut)
     subLevel,
     bodyLevel,
     clickLevel,

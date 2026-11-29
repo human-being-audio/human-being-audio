@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 
@@ -46,6 +47,14 @@ class ProductNotesTests(unittest.TestCase):
             self.assertIn(item["version"], text)
             self.assertIn(f"/tree/{sha}/products/{slug}", text)
             self.assertIn("SHA256SUMS", text)
+
+
+class ReleaseSelectorTests(unittest.TestCase):
+    def test_release_dispatch_offers_every_catalogue_product_in_order(self):
+        workflow = (release.ROOT / ".github/workflows/release.yml").read_text()
+        options = re.search(r"^\s+options:\s*\[([^\]]*)\]", workflow, re.M)
+        self.assertIsNotNone(options, "release.yml product choice must stay a one-line options list")
+        self.assertEqual([slug.strip() for slug in options.group(1).split(",")], list(release.PRODUCTS))
 
 
 class ProductIdentityTests(unittest.TestCase):

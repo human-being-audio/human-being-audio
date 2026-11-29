@@ -455,6 +455,48 @@ TEST_CASE("Clip Slice replays every captured note in every bar, also across bar 
     CHECK(backbeats == 4); // beats 5, 9, 13, 17
 }
 
+TEST_CASE("Clip Slice keeps each captured length when a pitch repeats", "[engine][slicer]") {
+    Engine eng;
+    eng.prepare(kSr, kBlock);
+    const Params p = slicerParams(SlicerStyle::clipSlice);
+
+    // The second note-off must close only the second C, not stretch the first one to 2.25 beats.
+    eng.inputNoteOn(48, 110, 0.0);
+    eng.inputNoteOff(48, 0.5);
+    eng.inputNoteOn(48, 100, 2.0);
+    eng.inputNoteOff(48, 2.25);
+    REQUIRE(eng.capturedClipCount() == 2);
+
+    std::vector<float> l(kBlock), r(kBlock);
+    MidiEventBuffer midi;
+    NotesOn notes;
+    const double bps = 120.0 / 60.0 / kSr;
+    double ppq = 4.0;
+    double onBeat = -1.0;
+    std::vector<double> lengths;
+    const int blocks = static_cast<int>(std::ceil(4.0 / bps / static_cast<double>(kBlock)));
+    for (int blk = 0; blk < blocks; ++blk) {
+        eng.process(p, {120.0, ppq, true}, midi, l.data(), r.data(), kBlock);
+        notes.take(midi);
+        for (int i = 0; i < midi.count; ++i) {
+            const auto& ev = midi.events[static_cast<std::size_t>(i)];
+            if (ev.noteNumber() != 48)
+                continue;
+            const double beat = ppq + static_cast<double>(ev.sampleOffset) * bps;
+            if (ev.isNoteOn()) {
+                onBeat = beat;
+            } else if (ev.isNoteOff() && onBeat >= 0.0) {
+                lengths.push_back(beat - onBeat);
+                onBeat = -1.0;
+            }
+        }
+        ppq += bps * static_cast<double>(kBlock);
+    }
+    REQUIRE(lengths.size() == 2u);
+    CHECK(lengths[0] == Approx(0.5).margin(0.01));
+    CHECK(lengths[1] == Approx(0.25).margin(0.01));
+}
+
 TEST_CASE("Pads in MIDI Slicer mode release every note", "[engine][slicer]") {
     for (int program = 0; program < kPerfPadCount; ++program) {
         Engine eng;

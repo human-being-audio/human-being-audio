@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A drawn movement curve: delegates to the shared studio definition in modules/dsp.
 #pragma once
 

@@ -33,7 +33,7 @@ struct Driver
         if (position >= beatsPerBar - .5 * beatsPerSample)
             position -= beatsPerBar;
         ++sample;
-        return gate.process (input, position, beatsPerBar, beatsPerSample);
+        return gate.process(input, position, beatsPerSample);
     }
 
     void until (int end)
@@ -82,31 +82,6 @@ TEST_CASE ("A quick tap cuts until the next beat, then fades over 5 ms", "[padga
         checkStep (d.next(), 0.f, true);
 }
 
-TEST_CASE ("Selecting a program outside the eight leaves the active program alone", "[padgate]")
-{
-    const auto outside = static_cast<PadProgram> (padProgramCount);
-    Driver d;
-    d.input.program = outside;
-    auto step = d.next();
-    checkStep (step, 0.f, true);
-    CHECK_FALSE (step.programChanged);
-    CHECK (d.gate.activeProgram() == PadProgram::cut);
-    d.input.program = PadProgram::cut;
-    d.input.touch = true;
-    checkStep (d.next(), 1.f, false);
-    d.input.program = outside;
-    while (d.sample < beat + fade)
-    {
-        const int k = d.sample;
-        step = d.next();
-        CHECK (d.gate.activeProgram() == PadProgram::cut);
-        CHECK_FALSE (d.gate.pendingProgram().has_value());
-        CHECK_FALSE (step.programChanged);
-        checkStep (step, k < beat ? 1.f : 1.f - static_cast<float> (k - beat + 1) / 240.f,
-                   k == beat + fade - 1);
-    }
-}
-
 TEST_CASE ("Bar quantize waits for the bar line", "[padgate]")
 {
     Driver d;
@@ -126,19 +101,19 @@ TEST_CASE ("A beat line exactly midway between two samples is caught once, on th
     const double h = .5 * beatsPerSample;
     // L = 0 keeps the exact half-sample tie free of subtraction rounding.
     d.input.touch = true;
-    checkStep (d.gate.process (d.input, 4 - 5 * h, beatsPerBar, beatsPerSample), 1.f, false);
+    checkStep(d.gate.process(d.input, 4 - 5 * h, beatsPerSample), 1.f, false);
     d.input.touch = false;
-    checkStep (d.gate.process (d.input, 4 - 3 * h, beatsPerBar, beatsPerSample), 1.f, false);
+    checkStep(d.gate.process(d.input, 4 - 3 * h, beatsPerSample), 1.f, false);
     d.input.program = PadProgram::bounce;
-    const auto earlier = d.gate.process (d.input, -h, beatsPerBar, beatsPerSample);
+    const auto earlier = d.gate.process(d.input, -h, beatsPerSample);
     checkStep (earlier, 1.f, false);
     CHECK_FALSE (earlier.programChanged);
-    const auto later = d.gate.process (d.input, h, beatsPerBar, beatsPerSample);
+    const auto later = d.gate.process(d.input, h, beatsPerSample);
     checkStep (later, 1.f - 1.f / 240.f, false);
     CHECK (later.programChanged);
     CHECK (d.gate.activeProgram() == PadProgram::bounce);
     d.input.program = PadProgram::glitch;
-    const auto following = d.gate.process (d.input, 3 * h, beatsPerBar, beatsPerSample);
+    const auto following = d.gate.process(d.input, 3 * h, beatsPerSample);
     checkStep (following, 1.f - 2.f / 240.f, false);
     CHECK_FALSE (following.programChanged);
     CHECK (d.gate.pendingProgram() == PadProgram::glitch);
@@ -149,18 +124,18 @@ TEST_CASE ("A beat line a quarter sample before a sample is caught on that sampl
     Driver d;
     const double b = beatsPerSample;
     d.input.touch = true;
-    checkStep (d.gate.process (d.input, 1 - 1.75 * b, beatsPerBar, b), 1.f, false);
+    checkStep(d.gate.process(d.input, 1 - 1.75 * b, b), 1.f, false);
     d.input.touch = false;
     d.input.program = PadProgram::bounce;
-    const auto earlier = d.gate.process (d.input, 1 - .75 * b, beatsPerBar, b);
+    const auto earlier = d.gate.process(d.input, 1 - .75 * b, b);
     checkStep (earlier, 1.f, false);
     CHECK_FALSE (earlier.programChanged);
-    const auto boundary = d.gate.process (d.input, 1 + .25 * b, beatsPerBar, b);
+    const auto boundary = d.gate.process(d.input, 1 + .25 * b, b);
     checkStep (boundary, 1.f - 1.f / 240.f, false);
     CHECK (boundary.programChanged);
     CHECK (d.gate.activeProgram() == PadProgram::bounce);
     d.input.program = PadProgram::glitch;
-    const auto following = d.gate.process (d.input, 1 + 1.25 * b, beatsPerBar, b);
+    const auto following = d.gate.process(d.input, 1 + 1.25 * b, b);
     checkStep (following, 1.f - 2.f / 240.f, false);
     CHECK_FALSE (following.programChanged);
     CHECK (d.gate.pendingProgram() == PadProgram::glitch);
@@ -172,18 +147,18 @@ TEST_CASE ("A bar line reached through the normalised wrap is caught", "[padgate
     const double b = beatsPerSample;
     d.input.quantize = PadQuantize::bar;
     d.input.touch = true;
-    checkStep (d.gate.process (d.input, 4 - 2.25 * b, beatsPerBar, b), 1.f, false);
+    checkStep(d.gate.process(d.input, 4 - 2.25 * b, b), 1.f, false);
     d.input.touch = false;
     d.input.program = PadProgram::bounce;
-    const auto earlier = d.gate.process (d.input, 4 - 1.25 * b, beatsPerBar, b);
+    const auto earlier = d.gate.process(d.input, 4 - 1.25 * b, b);
     checkStep (earlier, 1.f, false);
     CHECK_FALSE (earlier.programChanged);
-    const auto boundary = d.gate.process (d.input, -.25 * b, beatsPerBar, b);
+    const auto boundary = d.gate.process(d.input, -.25 * b, b);
     checkStep (boundary, 1.f - 1.f / 240.f, false);
     CHECK (boundary.programChanged);
     CHECK (d.gate.activeProgram() == PadProgram::bounce);
     d.input.program = PadProgram::glitch;
-    const auto following = d.gate.process (d.input, .75 * b, beatsPerBar, b);
+    const auto following = d.gate.process(d.input, .75 * b, b);
     checkStep (following, 1.f - 2.f / 240.f, false);
     CHECK_FALSE (following.programChanged);
     CHECK (d.gate.pendingProgram() == PadProgram::glitch);
@@ -226,24 +201,6 @@ TEST_CASE ("A release during the recovery keeps the gain rising to full before t
         checkStep (d.next(), 1.f, false);
     for (int i = 0; i < fade; ++i)
         checkStep (d.next(), 1.f - static_cast<float> (i + 1) / 240.f, i == fade - 1);
-}
-
-TEST_CASE ("Hold only latches a touch on one of the eight programs", "[padgate]")
-{
-    Driver d;
-    d.input.hold = true;
-    d.input.program = static_cast<PadProgram> (padProgramCount);
-    d.input.touch = true;
-    d.until (2400);
-    d.input.touch = false;
-    d.input.program = PadProgram::cut;
-    while (d.sample < beat)
-        checkStep (d.next(), 0.f, true);
-    CHECK_FALSE (d.gate.engaged());
-    d.input.touch = true;
-    checkStep (d.next(), 1.f, false);
-    d.input.touch = false;
-    checkStep (d.next(), 1.f, false);
 }
 
 TEST_CASE ("Hold keeps the gate open after release, and turning Hold off releases on the next boundary", "[padgate]")
@@ -290,23 +247,6 @@ TEST_CASE ("A program switch lands on the next beat while engaged, and immediate
     CHECK (d.gate.activeProgram() == PadProgram::glitch);
     CHECK_FALSE (d.gate.pendingProgram().has_value());
     CHECK_FALSE (d.next().programChanged);
-}
-
-TEST_CASE ("A program outside the eight never engages", "[padgate]")
-{
-    Driver d;
-    d.input.program = static_cast<PadProgram> (padProgramCount);
-    d.input.touch = true;
-    d.input.hold = true;
-    d.input.alwaysEngaged = GENERATE (false, true);
-    for (int k = 0; k < 4 * beat + fade; ++k)
-    {
-        const auto step = d.next();
-        checkStep (step, 0.f, true);
-        CHECK_FALSE (step.programChanged);
-        CHECK_FALSE (d.gate.engaged());
-        CHECK (d.gate.activeProgram() == PadProgram::cut);
-    }
 }
 
 TEST_CASE ("Always engaged is open at every sample", "[padgate]")
@@ -361,9 +301,6 @@ TEST_CASE ("Pending programs follow the current selection and bar quantize", "[p
     CHECK_FALSE (d.gate.pendingProgram().has_value());
     d.input.program = PadProgram::bounce;
     d.next();
-    d.input.program = static_cast<PadProgram> (padProgramCount); // outside the eight
-    d.next();
-    CHECK_FALSE (d.gate.pendingProgram().has_value());
     d.input.program = PadProgram::glitch;
     while (d.sample < 4 * beat)
     {

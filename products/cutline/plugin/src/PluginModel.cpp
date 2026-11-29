@@ -34,8 +34,15 @@ float PluginModel::get(ParamId id) const {
 }
 
 void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_)
+    if (!applyingSnapshot_ && !isPerformanceParam(id))
         processor_.history.push(captureSnapshot());
+    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
+}
+
+void PluginModel::beginNudge(ParamId id) {
+    if (!applyingSnapshot_ && !isPerformanceParam(id))
+        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
+                                         static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
     parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
 }
 
@@ -78,8 +85,14 @@ void PluginModel::refreshVisuals() {
         if (!now.sameAs(previewInputs_)) {
             compileSlicer(p, state, scene, visuals_.heldNotes, bpm, previewPlan_);
             previewInputs_ = now;
+            previewSerial_ = (previewSerial_ + 1u) & 0x7fffffffu;
         }
-        visuals_.slicerPlan = previewPlan_;
+        // Copied only when visuals_ holds something else (the engine's plan from playback, or an older preview).
+        const std::uint32_t previewTag = 0x80000000u | previewSerial_;
+        if (visuals_.slicerPlanRevision != previewTag) {
+            visuals_.slicerPlan = previewPlan_;
+            visuals_.slicerPlanRevision = previewTag;
+        }
     }
 }
 
@@ -91,6 +104,19 @@ void PluginModel::setLaneCurve(int lane, const Curve& curve) {
         processor_.history.pushCoalesced(captureSnapshot(), 0x1000u + static_cast<std::uint64_t>(lane),
                                          static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
     processor_.curves.set(lane, curve);
+}
+
+// The curve write takes the undo snapshot (still showing the stock shape); the switch to Custom joins that step, and
+// so do the gesture's following setLaneCurve calls (same coalescing tag).
+void PluginModel::makeLaneCustom(int lane, const Curve& curve) {
+    setLaneCurve(lane, curve);
+    const ParamId shape = laneParam(lane, LaneField::shape);
+    const bool wasApplying = applyingSnapshot_;
+    applyingSnapshot_ = true;
+    begin(shape);
+    set(shape, static_cast<float>(LaneShape::custom));
+    end(shape);
+    applyingSnapshot_ = wasApplying;
 }
 
 // The model keeps a copy of the published GrooveState and refetches it only when the store changed.
@@ -229,7 +255,9 @@ void PluginModel::savePreset() {
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
     for (std::size_t i = 0; i < kParams.size(); ++i)
-        s.params[i] = parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
+        s.params[i] = isPerformanceParam(static_cast<ParamId>(i))
+                          ? kParams[i].def // not part of a snapshot: see isPerformanceParam
+                          : parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
     s.curves = processor_.curves.all();
     s.bank = processor_.patterns.bank();
     s.presetName = processor_.presets.currentName();
@@ -239,7 +267,8 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
     for (std::size_t i = 0; i < kParams.size(); ++i)
-        parameters_[i]->setValueNotifyingHost(parameters_[i]->convertTo0to1(snapshot.params[i]));
+        if (!isPerformanceParam(static_cast<ParamId>(i)))
+            parameters_[i]->setValueNotifyingHost(parameters_[i]->convertTo0to1(snapshot.params[i]));
     processor_.curves.setAll(snapshot.curves);
     processor_.patterns.set(snapshot.bank);
     if (!snapshot.presetName.empty())

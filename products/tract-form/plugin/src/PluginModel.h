@@ -20,6 +20,7 @@ public:
 
     float get(ParamId id) const override;
     void begin(ParamId id) override;
+    void beginNudge(ParamId id) override;
     void set(ParamId id, float real) override;
     void end(ParamId id) override;
 
@@ -28,6 +29,7 @@ public:
 
     Curve laneCurve(int lane) const override;
     void setLaneCurve(int lane, const Curve& curve) override;
+    void setCustomLaneCurve(int lane, const Curve& curve) override;
 
     std::string presetName() const override;
     std::vector<ui::PresetInfo> presets() const override;

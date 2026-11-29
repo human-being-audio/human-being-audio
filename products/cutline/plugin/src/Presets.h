@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "CurveStore.h"
 #include "PatternStore.h"
+#include "cl/lanes.h"
 #include "cl/preset.h"
 
+#include <hba/host/curve_store.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <string>
 #include <vector>
 
 namespace cl {
+
+// The two expression lanes' curves, in the plugin state (lane1Curve, lane2Curve) and mailed to the audio thread.
+using CurveStore = hba::host::CurveStore<kLaneCount>;
 
 class Presets {
   public:

@@ -27,7 +27,7 @@ std::optional<PresetData> parsePresetJson(std::string_view json) {
 std::string serialisePresetJson(const PresetData& preset) {
     hba::core::Json root = hba::core::Json::object();
     root["format"] = "strike-body-preset";
-    root["version"] = 1;
+    root["version"] = 2;
     root["name"] = preset.name;
     root["category"] = preset.category;
 

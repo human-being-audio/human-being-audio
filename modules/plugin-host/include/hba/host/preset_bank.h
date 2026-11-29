@@ -14,12 +14,13 @@
 
 namespace hba::host {
 
-inline juce::File studioUserDirectory(const juce::String& productFolder, const juce::String& leafFolder,
-                                      bool underStudioRoot = true) {
-    auto root = juce::File::getSpecialLocation(juce::File::userMusicDirectory);
-    if (underStudioRoot)
-        root = root.getChildFile("Human Being Audio");
-    return root.getChildFile(productFolder).getChildFile(leafFolder);
+// Every product keeps its user files (presets, bounces, captures) in
+// ~/Music/Human Being Audio/<productFolder>/<leafFolder>.
+inline juce::File studioUserDirectory(const juce::String& productFolder, const juce::String& leafFolder) {
+    return juce::File::getSpecialLocation(juce::File::userMusicDirectory)
+        .getChildFile("Human Being Audio")
+        .getChildFile(productFolder)
+        .getChildFile(leafFolder);
 }
 
 inline int wrappedStepIndex(int current, int delta, int count) noexcept {

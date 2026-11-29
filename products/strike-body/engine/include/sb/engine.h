@@ -20,6 +20,9 @@
 namespace sb {
 
 inline constexpr int kMaxVoices = 4;
+// A voice stolen while all kMaxVoices are busy moves to one of these and fades out over kStealFadeSeconds.
+inline constexpr int kReleaseVoices = 2;
+inline constexpr double kStealFadeSeconds = 0.002;
 inline constexpr int kDisperserPairs = 8; // 8 matched pairs = 16 flat-magnitude 1st-order allpass stages!
 
 struct TelemetrySnapshot {
@@ -30,14 +33,11 @@ struct TelemetrySnapshot {
     std::array<float, kScopeSamples> sumWave{};
     float scopePeak = 1.0f;
 
-    // Live 24-mode instantaneous amplitudes & normalized ratios for Chladni-ring visualizer
+    // Live 24-mode instantaneous amplitudes for the Chladni-ring visualizer
     std::array<float, kModeCount> modeEnergy{};
-    std::array<float, kModeCount> modeRadial{};
-    std::array<int, kModeCount> modeAngular{};
 
     float peakL = 0.0f;
     float peakR = 0.0f;
-    float peakDb = -60.0f;
     float crestDb = 0.0f;
     float phaseLockPct = 100.0f; // 0..100% constructive transient summation lock
     float gainReductionDb = 0.0f;
@@ -77,6 +77,9 @@ class Engine {
 
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING { return telemetry_; }
 
+    // Seconds until a hit under these parameters has rung down by 60 dB: the host's tail length.
+    static double tailSeconds(const Params& params) noexcept;
+
   private:
     struct ModeOsc {
         double re = 0.0;
@@ -101,6 +104,7 @@ class Engine {
         double ageSamples = 0.0;
         double fadeOutGain = 1.0;
         double bodyFadeGain = 1.0;
+        double releaseStep = 0.0; // > 0: a stolen voice in a release slot, fading linearly to silence
         bool stealing = false;
         bool bodyStealing = false;
 
@@ -137,13 +141,15 @@ class Engine {
                     const Params& params) noexcept HBA_NONBLOCKING;
     double nextNoise(std::uint32_t& state) noexcept HBA_NONBLOCKING;
 
+    void releaseVoice(Voice& v) noexcept HBA_NONBLOCKING;
+    void updateDisperserTargets(double dispHz) noexcept HBA_NONBLOCKING;
+
     double sampleRate_ = 48000.0;
-    int maxBlock_ = 512;
     int oversamplingFactor_ = 4;
     std::uint32_t triggerSeq_ = 0;
 
-    std::array<Voice, kMaxVoices> voices_{};
-    bool havePendingParams_ = false;
+    // [0, kMaxVoices) take new hits; the rest are release slots for stolen voices.
+    std::array<Voice, kMaxVoices + kReleaseVoices> voices_{};
     Params cachedParams_ = Params::defaults();
 
     // Alignment micro-delays (stereo L/R for Body, Shell, Wire) + smoothers
@@ -157,9 +163,15 @@ class Engine {
     // Latency-matching scope delay lines so BODY/SHELL/WIRE align sample-for-sample with SUM!
     DelayBuf scopeLatBody_{}, scopeLatShell_{}, scopeLatWire_{};
 
-    // 16-stage (8 matched pairs) 100% Series Flat-Magnitude Allpass Disperser (L/R)
+    // 16-stage (8 matched pairs) 100% Series Flat-Magnitude Allpass Disperser (L/R). The pair budget and corner
+    // glide per sample; a pair joins with cleared state as an exact identity (c = -1) and eases to its corner.
     std::array<AllpassPair, kDisperserPairs> dispL_{};
     std::array<AllpassPair, kDisperserPairs> dispR_{};
+    std::array<double, kDisperserPairs> dispTargetC_{};
+    std::array<bool, kDisperserPairs> dispActive_{};
+    hba::dsp::Smoother dispBudgetSmooth_{};
+    hba::dsp::Smoother dispHzSmooth_{};
+    double dispHzNow_ = -1.0;
 
     // Tone Scoop (380 Hz bell + 6.2 kHz shelf) & Stereo Micro-Room
     Biquad scoopBellL_{}, scoopBellR_{};

@@ -17,7 +17,8 @@ const juce::String kVoicingPackId{"voicingPack"};
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "TorusGlide", makeParameterLayout()), curves(state), matrix(state),
+      state(*this, nullptr, "TorusGlide", makeParameterLayout()),
+      curves(state, defaultLaneCurves(), juce::Identifier("TorusGlideCurves"), true), matrix(state),
       presets(state, curves, matrix), values_(state) {
     for (const auto& s : paramSpecs())
         state.addParameterListener(std::string(s.key), this);
@@ -39,7 +40,10 @@ double PluginProcessor::getTailLengthSeconds() const {
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
-    generatedMidi_.ensureSize(4096);
+    // Room for a full OutMidiBuffer (events take up to 9 bytes in a MidiBuffer) from
+    // each kMaxRenderFrames-long engine call a block of this size makes.
+    const int callsPerBlock = (blockSize_ + kMaxRenderFrames - 1) / kMaxRenderFrames;
+    generatedMidi_.ensureSize(static_cast<std::size_t>(std::max(4096, callsPerBlock * OutMidiBuffer::kCapacity * 9)));
     standalonePpq_ = 0.0;
     prepareEngine();
 }
@@ -48,7 +52,6 @@ void PluginProcessor::prepareEngine() {
     const auto qualityIdx = static_cast<std::size_t>(
         std::clamp(values_.snapshot().choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1));
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[qualityIdx]);
-    engine_.setPitchBendRange(midiParser_.pitchBendRangeSt());
     engine_.setLaneCurves(curves.all());
     engine_.setSceneMatrix(matrix.get());
     pipelineTailSeconds_.store((engine_.latencySamples() + 3.0) / sampleRate_, std::memory_order_relaxed);
@@ -123,7 +126,8 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message, bool allowKey
         }
         void onNoteOff(int note) noexcept { engine.noteOff(note); }
         void onPitchBend(float semitones) noexcept { engine.pitchBend(semitones); }
-        void onPitchBendRange(float semitones) noexcept { engine.setPitchBendRange(semitones); }
+        // The parser scales onPitchBend by the RPN range itself.
+        void onPitchBendRange(float) noexcept {}
         void onModWheel(float norm01) noexcept { engine.setModWheel(norm01); }
         void onSustain(bool down) noexcept { engine.sustain(down); }
         void onTimbre(float norm01) noexcept { engine.setTimbre(norm01); }
@@ -187,8 +191,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const double beatsPerSample = (transportStart.bpm / 60.0) / sampleRate_;
 
     generatedMidi_.clear();
+    // At most kMaxRenderFrames per engine call: one call's MPE output (a bend and a
+    // timbre per voice every 64+ samples) then always fits in OutMidiBuffer.
     hba::host::renderMidiBlock(
-        buffer, midi, monoScratchR_, numSamples,
+        buffer, midi, monoScratchR_, kMaxRenderFrames,
         [&](int offset, int count, float* left, float* right) {
             Transport seg = transportStart;
             if (seg.playing)
@@ -228,6 +234,8 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     curves.reloadFromState();
     matrix.reloadFromState();
     presets.reloadFromState();
+    resampler.invalidate();
+    history = {}; // undo and A/B belong to the session that was replaced
     restoringState_.store(false, std::memory_order_relaxed);
 }
 

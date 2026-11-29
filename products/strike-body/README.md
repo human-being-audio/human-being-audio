@@ -18,8 +18,10 @@
 
 ## MIDI Modes
 
-- **Kit Map (default):** `C1 (36)` = Main, `C#1 (37)` = Ghost, `D1 (38)` = Rim, `D#1 (39)` / `E1 (40)` = Roll (mirrored per octave).
-- **Chromatic:** `C3 (60)` plays nominal `Body Hz`; all other keys track pitch chromatically.
+Note names use C4 = MIDI 60 (as the HUD and bounce filenames do).
+
+- **Kit Map (default):** `C2 (36)` = Main, `C#2 (37)` = Ghost, `D2 (38)` = Rim, `D#2 (39)` / `E2 (40)` = Roll (mirrored per octave).
+- **Chromatic:** `C4 (60)` plays nominal `Body Hz`; all other keys track pitch chromatically.
 - **Voice Choke:** `Split Sub` (default — chokes only sub/body on re-trigger while letting 4 modal shells ring naturally), `Poly 4x`, or `Mono Cut`.
 
 ## Build & Test

@@ -23,8 +23,6 @@ juce_add_binary_data(TorusGlidePresets HEADER_NAME TorusGlidePresetsData.h NAMES
     SOURCES ${TG_PRESET_FILES})
 
 target_sources(TorusGlide PRIVATE
-    src/CurveStore.cpp
-    src/CurveStore.h
     src/MatrixStore.cpp
     src/MatrixStore.h
     src/MidiExporter.cpp
@@ -58,7 +56,6 @@ target_link_libraries(TorusGlide
         tg_warnings
         TorusGlidePresets
         juce::juce_audio_utils
-        juce::juce_dsp
     PUBLIC
         hba_studio_ui
         hba_plugin_host_headers

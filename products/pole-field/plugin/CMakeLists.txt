@@ -28,8 +28,6 @@ juce_add_binary_data(PoleFieldPresets HEADER_NAME PoleFieldPresetsData.h NAMESPA
 target_sources(PoleField PRIVATE
     src/Analysis.cpp
     src/Analysis.h
-    src/CurveStore.cpp
-    src/CurveStore.h
     src/ImprintStore.cpp
     src/ImprintStore.h
     src/Parameters.cpp
@@ -58,7 +56,7 @@ target_link_libraries(PoleField
         PoleFieldPresets
         juce::juce_audio_formats
         juce::juce_audio_utils
-        juce::juce_dsp
+        juce::juce_dsp # hba::host::StereoAnalyzerBase (Analysis) uses juce::dsp::FFT
     PUBLIC
         hba_studio_ui
         hba_plugin_host_headers

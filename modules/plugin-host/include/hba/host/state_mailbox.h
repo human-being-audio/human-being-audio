@@ -5,10 +5,15 @@
 #include <juce_core/juce_core.h>
 
 #include <atomic>
+#include <type_traits>
+#include <utility>
 
 namespace hba::host {
 
 template <typename T> class StateMailbox {
+    // pull() copies T on the audio thread under a spin lock: the copy must not allocate or lock.
+    static_assert(std::is_trivially_copyable_v<T>, "StateMailbox payloads are copied on the audio thread");
+
   public:
     StateMailbox() = default;
     explicit StateMailbox(const T& initial) : value_(initial) {}
@@ -17,6 +22,14 @@ template <typename T> class StateMailbox {
     T get() const {
         const juce::SpinLock::ScopedLockType scoped(lock_);
         return value_;
+    }
+
+    // Message thread: runs fn(const T&) under the lock and returns its result by value, so a caller
+    // that needs one field does not copy the whole payload. Keep fn short; the audio thread's
+    // try-lock pull skips a block while it runs.
+    template <typename Fn> auto read(Fn&& fn) const {
+        const juce::SpinLock::ScopedLockType scoped(lock_);
+        return std::forward<Fn>(fn)(std::as_const(value_));
     }
 
     void set(const T& next) {

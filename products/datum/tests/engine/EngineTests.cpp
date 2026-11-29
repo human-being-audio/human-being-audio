@@ -8,7 +8,46 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <cstddef>
+#include <cstdint>
 #include <vector>
+
+namespace {
+
+struct SmfNoteOn {
+    std::uint32_t tick = 0;
+    int note = 0;
+    int velocity = 0;
+};
+
+// Note-ons of the single-track SMF that encodePatternMidi writes (no running status, short meta events).
+std::vector<SmfNoteOn> smfNoteOns(const std::vector<std::uint8_t>& smf) {
+    std::vector<SmfNoteOn> out;
+    std::size_t pos = 14 + 8; // MThd chunk, then the MTrk header
+    std::uint32_t tick = 0;
+    while (pos < smf.size()) {
+        std::uint32_t delta = 0;
+        std::uint8_t b = 0x80u;
+        while ((b & 0x80u) != 0u && pos < smf.size()) {
+            b = smf[pos++];
+            delta = (delta << 7u) | (b & 0x7Fu);
+        }
+        tick += delta;
+        if (pos + 2 >= smf.size())
+            break;
+        if (smf[pos] == 0xFFu) {
+            pos += 3u + smf[pos + 2];
+            continue;
+        }
+        if ((smf[pos] & 0xF0u) == 0x90u && smf[pos + 2] > 0u)
+            out.push_back({tick, smf[pos + 1], smf[pos + 2]});
+        pos += 3;
+    }
+    return out;
+}
+
+} // namespace
 
 TEST_CASE("All 4 Nord core topologies x 6 ADAA2 shapers render finite, punchy, bounded stereo kicks", "[engine]") {
     constexpr double fs = 48000.0;
@@ -161,7 +200,7 @@ TEST_CASE("Sub-Link sidechain alignment detects bass root and solves constructiv
     float bestCorr = 0.0f;
     const float bestDeg =
         dt::Engine::solveSubLinkPhase(p, hba::dsp::defaultKickPitchCurve(), hba::dsp::defaultKickAmpCurve(),
-                                      dt::defaultComposePattern(), tel.scScope, &bestCorr);
+                                      dt::defaultComposePattern(), tel.scScope, tel.lastSlot, &bestCorr);
     INFO("Sub-Link bestDeg=" << bestDeg << " bestCorr=" << bestCorr);
     CHECK(bestDeg >= 0.0f);
     CHECK(bestDeg < 360.0f);
@@ -206,6 +245,75 @@ TEST_CASE("Sub band stays strictly mono even at 100% Air Width and Context Seque
     CHECK(mid[3] == 'd');
 }
 
+TEST_CASE("Context Sequencer MIDI export places swung ratchets where the live sequencer plays them", "[engine]") {
+    auto p = dt::Params::defaults(); // 1/16 rate: 240 ticks per step at 960 PPQ
+    p[dt::ParamId::seqSwing] = 0.5f;
+    dt::ComposePattern pat;
+    pat.slots = dt::defaultKitSlots();
+    pat.steps[1] = {100, 0, 3}; // swung step, triplet ratchet
+    pat.steps[2] = {90, 1, 2};  // straight step, double ratchet
+
+    const auto hits = smfNoteOns(dt::Engine::encodePatternMidi(p, pat, 172.0));
+    REQUIRE(hits.size() == 5u);
+    // Step 1 starts 50% late (240 + 120) and squeezes its 3 hits into the remaining 120 ticks, each one softer.
+    CHECK(hits[0].tick == 360u);
+    CHECK(hits[1].tick == 400u);
+    CHECK(hits[2].tick == 440u);
+    CHECK(hits[0].velocity == 100);
+    CHECK(hits[1].velocity == 74);
+    CHECK(hits[2].velocity == 66);
+    CHECK(hits[0].note == 36);
+    // Step 2 is not swung: its 2 hits split the whole step.
+    CHECK(hits[3].tick == 480u);
+    CHECK(hits[4].tick == 600u);
+    CHECK(hits[3].velocity == 90);
+    CHECK(hits[4].velocity == 67);
+    CHECK(hits[3].note == 37);
+}
+
+TEST_CASE("Host transport start fires the step the internal clock was on", "[engine]") {
+    auto p = dt::Params::defaults();
+    p[dt::ParamId::seqRun] = 1.0f;
+    p[dt::ParamId::chokeMode] = static_cast<float>(dt::ChokeMode::poly4); // a retrigger adds a voice
+    dt::ComposePattern pat;
+    pat.slots = dt::defaultKitSlots();
+    pat.steps[0] = {120, 0, 1};
+
+    dt::Engine eng;
+    eng.prepare(48000.0, 64, 4);
+    eng.setPattern(pat);
+    std::vector<float> l(64), r(64);
+    // Stopped host: the internal clock fires step 0 and is still inside it after 64 samples.
+    eng.process(p, {172.0, 0.0, false}, l.data(), r.data(), 64);
+    REQUIRE(eng.telemetry().activeVoices == 1);
+    // The host starts from beat 0, on that same step: it must fire again, not be skipped.
+    eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 64);
+    CHECK(eng.telemetry().activeVoices == 2);
+}
+
+TEST_CASE("Sub-Link root estimate keeps tracking the sidechain at tiny host blocks", "[engine]") {
+    constexpr double fs = 48000.0;
+    constexpr int kBlock = 16;
+    constexpr int total = 24000; // 0.25 s at 55 Hz, then 0.25 s at 82.41 Hz (E2)
+    dt::Engine eng;
+    eng.prepare(fs, kBlock, 4);
+    const auto p = dt::Params::defaults();
+
+    std::vector<float> sc(total, 0.0f), l(kBlock, 0.0f), r(kBlock, 0.0f);
+    double phase = 0.0;
+    for (int i = 0; i < total; ++i) {
+        phase += (i < total / 2 ? 55.0 : 82.41) / fs;
+        sc[static_cast<std::size_t>(i)] = 0.6f * static_cast<float>(std::sin(hba::dsp::kTwoPi * phase));
+    }
+    for (int pos = 0; pos < total; pos += kBlock) {
+        eng.process(p, {172.0, 0.0, false}, l.data(), r.data(), kBlock, sc.data() + pos, sc.data() + pos);
+        if (pos + kBlock == total / 2)
+            CHECK(eng.telemetry().scRootHz == Catch::Approx(55.0f).margin(2.5f));
+    }
+    CHECK(eng.telemetry().scActive);
+    CHECK(eng.telemetry().scRootHz == Catch::Approx(82.41f).margin(3.0f));
+}
+
 TEST_CASE("Datum supports 16x oversampling and 16x offline bounce renders finite punchy audio", "[engine]") {
     constexpr double fs = 48000.0;
     dt::Engine eng;
@@ -228,4 +336,342 @@ TEST_CASE("Datum supports 16x oversampling and 16x offline bounce renders finite
     }
     CHECK(peak > 0.25f);
     CHECK(peak <= 1.05f);
+}
+
+namespace {
+
+struct Hit {
+    int at = 0;
+    int slot = 0;
+    float velocity = 0.95f;
+};
+
+// Renders a mono (left) channel with the given hits, each triggered at the start of the block that begins on it.
+std::vector<float> renderHits(const dt::Params& p, const std::vector<Hit>& hits, int total, int factor = 4,
+                              double fs = 48000.0) {
+    dt::Engine eng;
+    eng.prepare(fs, 64, factor);
+    std::vector<float> l(static_cast<std::size_t>(total), 0.0f), r(static_cast<std::size_t>(total), 0.0f);
+    for (int pos = 0; pos < total;) {
+        int next = total;
+        for (const auto& h : hits) {
+            if (h.at == pos)
+                eng.triggerSlot(h.slot, h.velocity);
+            if (h.at > pos)
+                next = std::min(next, h.at);
+        }
+        const int n = std::min(64, next - pos);
+        eng.process(p, {172.0, 0.0, false}, l.data() + pos, r.data() + pos, n);
+        pos += n;
+    }
+    return l;
+}
+
+// A linear patch: no drive (identity shaper), no click, no limiter or rotator, levels well below the soft clip.
+dt::Params linearPatch(dt::CoreTopology topology) {
+    auto p = dt::Params::defaults();
+    p[dt::ParamId::coreTopology] = static_cast<float>(topology);
+    p[dt::ParamId::drive] = 0.0f;
+    p[dt::ParamId::clickAmt] = 0.0f;
+    p[dt::ParamId::shaperGlue] = 0.0f;
+    p[dt::ParamId::boxCutDb] = 0.0f;
+    p[dt::ParamId::tight] = 0.0f;
+    p[dt::ParamId::cavityQ] = 0.0f;
+    p[dt::ParamId::disperseAmt] = 0.0f;
+    p[dt::ParamId::phaseRotate] = 0.0f;
+    p[dt::ParamId::limitOn] = 0.0f;
+    p[dt::ParamId::outputDb] = -12.0f;
+    p[dt::ParamId::humanize] = 0.0f;
+    p[dt::ParamId::zeroCross] = 0.0f;
+    return p;
+}
+
+double maxAbsDiff(const std::vector<float>& a, const std::vector<float>& b, std::size_t from = 0,
+                  std::size_t to = ~std::size_t{0}) {
+    double m = 0.0;
+    for (std::size_t i = from; i < std::min({a.size(), b.size(), to}); ++i)
+        m = std::max(m, std::abs(static_cast<double>(a[i]) - static_cast<double>(b[i])));
+    return m;
+}
+
+double peakOf(const std::vector<float>& a) {
+    double m = 0.0;
+    for (float v : a)
+        m = std::max(m, std::abs(static_cast<double>(v)));
+    return m;
+}
+
+double maxStep(const std::vector<double>& a, std::size_t from, std::size_t to) {
+    double m = 0.0;
+    for (std::size_t i = std::max<std::size_t>(1, from); i < std::min(a.size(), to); ++i)
+        m = std::max(m, std::abs(a[i] - a[i - 1]));
+    return m;
+}
+
+} // namespace
+
+TEST_CASE("Sine and Twin-T sub/body split sums back to the unsplit oscillator through matched latency", "[engine]") {
+    constexpr int total = 9600;
+    for (const auto topology : {dt::CoreTopology::sine, dt::CoreTopology::twinT}) {
+        for (const int factor : {4, 16}) {
+            auto split = linearPatch(topology);
+            split[dt::ParamId::shaperGlue] = 0.0f; // sub on the dry path, body through the oversampled shaper
+            auto unsplit = split;
+            unsplit[dt::ParamId::shaperGlue] = 1.0f; // the whole oscillator through the shaper path
+            const auto a = renderHits(split, {{0, 0}}, total, factor);
+            const auto b = renderHits(unsplit, {{0, 0}}, total, factor);
+            const double peak = peakOf(b);
+            const double diff = maxAbsDiff(a, b);
+            INFO("topology=" << static_cast<int>(topology) << " factor=" << factor << " peak=" << peak
+                             << " max |split - unsplit| = " << diff);
+            REQUIRE(peak > 0.05);
+            CHECK(diff < 1.0e-5 * peak * 10.0);
+        }
+    }
+
+    // With drive on (Hard shaper kept in its linear range) the shaped body still lines up with the dry sub:
+    // sub alone + body alone / shaper gain rebuilds the drive-0 kick. A body late by the oversampler delay
+    // (5.45 samples) combs the sweep instead: first notch ~4.4 kHz, max error ~16% of peak.
+    auto hard = linearPatch(dt::CoreTopology::sine);
+    hard[dt::ParamId::shaperType] = static_cast<float>(dt::ShaperType::hard);
+    hard[dt::ParamId::subLevel] = 0.3f;
+    hard[dt::ParamId::bodyLevel] = 0.3f;
+    hard[dt::ParamId::drive] = 0.05f;
+    auto subOnly = hard;
+    subOnly[dt::ParamId::bodyLevel] = 0.0f;
+    auto bodyOnly = hard;
+    bodyOnly[dt::ParamId::subLevel] = 0.0f;
+    auto clean = hard;
+    clean[dt::ParamId::drive] = 0.0f;
+    const double gain = (1.0 + 6.5 * 0.05) / (1.0 + 1.45 * 0.05);
+    const auto so = renderHits(subOnly, {{0, 0}}, total);
+    const auto bo = renderHits(bodyOnly, {{0, 0}}, total);
+    const auto ref = renderHits(clean, {{0, 0}}, total);
+    std::vector<float> rebuilt(so.size());
+    for (std::size_t i = 0; i < so.size(); ++i)
+        rebuilt[i] = static_cast<float>(static_cast<double>(so[i]) + static_cast<double>(bo[i]) / gain);
+    INFO("max |sub + body/gain - drive 0| / peak = " << maxAbsDiff(rebuilt, ref) / peakOf(ref));
+    CHECK(maxAbsDiff(rebuilt, ref) < 0.03 * peakOf(ref));
+
+    dt::Engine eng;
+    eng.prepare(48000.0, 64, 4);
+    CHECK(eng.latencySamples() == 5); // HIIR 4x round trip: 5.45 samples at DC
+    eng.prepare(48000.0, 64, 16);
+    CHECK(eng.latencySamples() == 6); // 16x: 6.02 samples at DC
+}
+
+TEST_CASE("Drive from 0 to a little is continuous (the body never jumps by the oversampler delay)", "[engine]") {
+    constexpr int total = 7200;
+    for (const auto topology : {dt::CoreTopology::sine, dt::CoreTopology::harmonic}) {
+        auto clean = linearPatch(topology);
+        auto touched = clean;
+        touched[dt::ParamId::drive] = 0.002f;
+        const auto a = renderHits(clean, {{0, 0}}, total);
+        const auto b = renderHits(touched, {{0, 0}}, total);
+        const double peak = peakOf(a);
+        INFO("topology=" << static_cast<int>(topology)
+                         << " max |drive 0.002 - drive 0| / peak = " << maxAbsDiff(a, b) / peak);
+        CHECK(maxAbsDiff(a, b) < 0.01 * peak);
+    }
+
+    // Automating drive up from 0 mid-note leaves no step.
+    auto p = linearPatch(dt::CoreTopology::sine);
+    dt::Engine eng;
+    eng.prepare(48000.0, 64, 4);
+    eng.triggerSlot(0, 0.95f);
+    std::vector<double> out;
+    std::vector<float> l(64), r(64);
+    for (int block = 0; block < 60; ++block) {
+        p[dt::ParamId::drive] = block < 30 ? 0.0f : 0.01f * static_cast<float>(block - 29);
+        eng.process(p, {172.0, 0.0, false}, l.data(), r.data(), 64);
+        out.insert(out.end(), l.begin(), l.end());
+    }
+    const double around = maxStep(out, 30 * 64 - 8, 30 * 64 + 8);
+    const double before = maxStep(out, 25 * 64, 30 * 64 - 8);
+    INFO("max step at the drive change = " << around << ", just before = " << before);
+    CHECK(around < 1.5 * before);
+}
+
+TEST_CASE("Split Sub fades the older voice's sub instead of cutting it", "[engine]") {
+    constexpr int total = 7200;
+    constexpr int t0 = 2400; // 50 ms in, the first hit's sub is ringing near full level
+    auto p = linearPatch(dt::CoreTopology::sine);
+    p[dt::ParamId::chokeMode] = static_cast<float>(dt::ChokeMode::splitSub);
+    p[dt::ParamId::lengthMs] = 400.0f;
+
+    // The engine is linear in this patch, so (A then B) - (B alone) isolates A as Split Sub leaves it.
+    const auto both = renderHits(p, {{0, 0}, {t0, 0}}, total);
+    const auto onlyB = renderHits(p, {{t0, 0}}, total);
+    const auto onlyA = renderHits(p, {{0, 0}}, total);
+    std::vector<double> a(total), aAlone(total);
+    for (std::size_t i = 0; i < static_cast<std::size_t>(total); ++i) {
+        a[i] = static_cast<double>(both[i]) - static_cast<double>(onlyB[i]);
+        aAlone[i] = static_cast<double>(onlyA[i]);
+    }
+    const double stepAtSplit = maxStep(a, t0 - 4, t0 + 120);
+    const double naturalStep = maxStep(aAlone, t0 - 4, t0 + 120);
+    double level = 0.0;
+    for (std::size_t i = t0 - 200; i < t0; ++i)
+        level = std::max(level, std::abs(aAlone[i]));
+    INFO("A's level before the split = " << level << ", max step after it = " << stepAtSplit
+                                         << ", A alone = " << naturalStep);
+    REQUIRE(level > 0.05);
+    CHECK(stepAtSplit < 0.05 * level);
+    CHECK(stepAtSplit < 4.0 * naturalStep);
+    // ...and the sub is gone a few ms later (only A's body is left, which is ~0 on a settled Sine sweep).
+    double tail = 0.0;
+    for (std::size_t i = t0 + 240; i < t0 + 480; ++i)
+        tail = std::max(tail, std::abs(a[i]));
+    CHECK(tail < 0.1 * level);
+}
+
+TEST_CASE("One-shot bounce is the live 16x engine with its latency removed", "[engine]") {
+    auto p = dt::Params::defaults();
+    p[dt::ParamId::drive] = 0.5f;
+    std::vector<float> left, right;
+    dt::Engine::renderOffline(p, hba::dsp::defaultKickPitchCurve(), hba::dsp::defaultKickAmpCurve(),
+                              dt::defaultComposePattern(), nullptr, 48000.0, 172.0, false, 0, left, right);
+    dt::Engine eng;
+    eng.prepare(48000.0, 256, 16);
+    const int latency = eng.latencySamples();
+    auto live = renderHits(p, {{0, 0, 0.96f}}, static_cast<int>(left.size()) + latency, 16);
+    live.erase(live.begin(), live.begin() + latency);
+    CHECK(maxAbsDiff(left, live) < 1.0e-6);
+}
+
+TEST_CASE("Engine::reset makes a reused engine render exactly like a fresh one", "[engine]") {
+    auto p = dt::Params::defaults();
+    p[dt::ParamId::phaseRotate] = 90.0f;
+    p[dt::ParamId::disperseAmt] = 0.4f;
+    const auto fresh = renderHits(p, {{0, 1}}, 4096);
+
+    dt::Engine eng;
+    eng.prepare(48000.0, 64, 4);
+    std::vector<float> l(4096), r(4096);
+    eng.triggerSlot(2, 0.7f);
+    eng.process(p, {172.0, 0.0, false}, l.data(), r.data(), 4096);
+    eng.reset();
+    eng.triggerSlot(1, 0.95f);
+    for (int pos = 0; pos < 4096; pos += 64)
+        eng.process(p, {172.0, 0.0, false}, l.data() + pos, r.data() + pos, 64);
+    CHECK(maxAbsDiff(fresh, l) == 0.0);
+}
+
+TEST_CASE("Auto-align lands the click sample's peak on the core's first peak with matching polarity", "[engine]") {
+    constexpr double fs = 48000.0;
+    auto p = linearPatch(dt::CoreTopology::sine);
+    p[dt::ParamId::clickAmt] = 0.8f;
+    p[dt::ParamId::clickWavMix] = 1.0f;
+
+    // A short negative transient peaking 30 samples in, followed by a decaying ring.
+    dt::ClickSample click;
+    click.sampleRate = fs;
+    click.mono.assign(2000, 0.0f);
+    for (std::size_t i = 0; i < click.mono.size(); ++i) {
+        const double t = static_cast<double>(i) - 30.0;
+        click.mono[i] =
+            static_cast<float>(-std::exp(-0.5 * t * t / 9.0) + 0.2 * std::exp(-static_cast<double>(i) / 200.0) *
+                                                                   std::sin(0.3 * static_cast<double>(i)));
+    }
+    click.trimToPlayable();
+    dt::Engine::autoAlignClick(p, hba::dsp::defaultKickPitchCurve(), hba::dsp::defaultKickAmpCurve(),
+                               dt::defaultComposePattern(), click);
+
+    const auto render = [&](const dt::Params& params, bool withClick) {
+        dt::Engine eng;
+        eng.prepare(fs, 64, 4);
+        if (withClick)
+            eng.publishClickSample(click);
+        eng.triggerSlot(0, 0.96f);
+        std::vector<float> l(960), r(960);
+        for (int pos = 0; pos < 960; pos += 64)
+            eng.process(params, {172.0, 0.0, false}, l.data() + pos, r.data() + pos, 64);
+        return l;
+    };
+    auto coreOnly = p;
+    coreOnly[dt::ParamId::clickAmt] = 0.0f;
+    const auto core = render(coreOnly, false);
+    const auto withClick = render(p, true);
+    const auto withoutClick = render(p, false); // beater/FM/noise only
+    std::vector<double> clickOut(core.size());
+    for (std::size_t i = 0; i < core.size(); ++i)
+        clickOut[i] = static_cast<double>(withClick[i]) - static_cast<double>(withoutClick[i]);
+
+    std::size_t clickPeak = 0;
+    for (std::size_t i = 0; i < clickOut.size(); ++i)
+        if (std::abs(clickOut[i]) > std::abs(clickOut[clickPeak]))
+            clickPeak = i;
+    double coreMax = 0.0;
+    for (std::size_t i = 0; i < 400; ++i)
+        coreMax = std::max(coreMax, std::abs(static_cast<double>(core[i])));
+    std::size_t coreFirstPeak = 0;
+    for (std::size_t i = 1; i + 1 < 400; ++i) {
+        const double a = std::abs(static_cast<double>(core[i]));
+        if (a >= 0.5 * coreMax && a >= std::abs(static_cast<double>(core[i - 1])) &&
+            a >= std::abs(static_cast<double>(core[i + 1]))) {
+            coreFirstPeak = i;
+            break;
+        }
+    }
+    INFO("offset=" << click.offsetSamples << " polarity=" << click.polarity << " click peak @" << clickPeak
+                   << " core first peak @" << coreFirstPeak);
+    CHECK(std::abs(static_cast<int>(clickPeak) - static_cast<int>(coreFirstPeak)) <= 1);
+    CHECK(clickOut[clickPeak] * static_cast<double>(core[coreFirstPeak]) > 0.0);
+}
+
+TEST_CASE("Imported clicks are cut to what a voice can play and end on a fade", "[engine]") {
+    dt::ClickSample click;
+    click.sampleRate = 44100.0;
+    click.mono.assign(44100, 0.5f);
+    click.offsetSamples = -5000;
+    click.trimToPlayable();
+    const auto expected = static_cast<std::size_t>(std::floor(44100.0 * dt::ClickSample::kPlayableSeconds));
+    REQUIRE(click.mono.size() == expected);
+    CHECK(click.mono.back() == 0.0f);
+    CHECK(click.mono[expected - static_cast<std::size_t>(44100.0 * 0.004) - 2] == 0.5f);
+    for (std::size_t i = expected - 200; i < expected; ++i)
+        CHECK(click.mono[i] <= click.mono[i - 1]);
+    CHECK(click.offsetSamples == -click.maxDelaySamples());
+}
+
+TEST_CASE("A click's derived sizes stay bounded whatever rate a file or session claims", "[engine]") {
+    for (const double rate : {1.0e12, -1.0, 0.0, 1.0, std::nan(""), std::numeric_limits<double>::infinity()}) {
+        dt::ClickSample click;
+        click.sampleRate = rate;
+        click.mono.assign(dt::ClickSample::kMaxSamples, 0.5f);
+        CHECK_FALSE(dt::ClickSample::supportedRate(rate));
+        CHECK(click.effectiveRate() == 48000.0);
+        CHECK(click.maxDelaySamples() == static_cast<int>(std::floor(48000.0 * dt::ClickSample::kMaxDelaySeconds)));
+        CHECK(click.playableSamples() <= static_cast<std::size_t>(dt::ClickSample::kMaxSamples));
+        click.trimToPlayable();
+        CHECK(click.mono.size() == click.playableSamples());
+    }
+    CHECK(dt::ClickSample::supportedRate(44100.0));
+    CHECK(dt::ClickSample::supportedRate(dt::ClickSample::kMaxSampleRate));
+}
+
+TEST_CASE("Schroeder headroom never peaks above zero phase on the harmonic core", "[engine]") {
+    for (const float tilt : {0.0f, 0.6f}) {
+        auto p = dt::Params::defaults();
+        p[dt::ParamId::coreTopology] = static_cast<float>(dt::CoreTopology::harmonic);
+        p[dt::ParamId::harm2] = 0.0f;
+        p[dt::ParamId::harm3] = 0.9f;
+        p[dt::ParamId::harm4] = 0.0f;
+        p[dt::ParamId::harm5] = 0.0f;
+        p[dt::ParamId::harm6] = 0.05f;
+        p[dt::ParamId::harmTilt] = tilt;
+        p[dt::ParamId::clickAmt] = 0.0f;
+        p[dt::ParamId::drive] = 0.0f;
+        p[dt::ParamId::limitOn] = 0.0f;
+        p[dt::ParamId::outputDb] = -6.0f;
+        p[dt::ParamId::pitchDepth] = 0.0f;
+        p[dt::ParamId::headroomMode] = static_cast<float>(dt::HeadroomMode::zero);
+        const auto zero = dt::Engine::renderPreview(p, hba::dsp::defaultKickPitchCurve(),
+                                                    hba::dsp::defaultKickAmpCurve(), dt::defaultComposePattern());
+        p[dt::ParamId::headroomMode] = static_cast<float>(dt::HeadroomMode::schroeder);
+        const auto schr = dt::Engine::renderPreview(p, hba::dsp::defaultKickPitchCurve(),
+                                                    hba::dsp::defaultKickAmpCurve(), dt::defaultComposePattern());
+        INFO("tilt=" << tilt << " zero crest=" << zero.crestDb << " schroeder crest=" << schr.crestDb);
+        CHECK(schr.crestDb <= zero.crestDb + 0.05f);
+    }
 }

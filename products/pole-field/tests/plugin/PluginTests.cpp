@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
@@ -168,6 +169,49 @@ TEST_CASE("PoleField PluginModel supports Undo/Redo and A/B compare across param
     }
 }
 
+TEST_CASE("PoleField nudges coalesce, drawn curves are one undo step, and state loads clear history", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+
+    pf::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    pf::PluginModel model(proc);
+
+    // A burst of wheel nudges on one knob is a single undo step; a drag (begin) starts a new one.
+    const float initialRes = model.get(pf::ParamId::res);
+    for (int step = 1; step <= 5; ++step) {
+        model.beginNudge(pf::ParamId::res);
+        model.set(pf::ParamId::res, initialRes + 0.02f * static_cast<float>(step));
+        model.end(pf::ParamId::res);
+    }
+    CHECK(model.get(pf::ParamId::res) == Catch::Approx(initialRes + 0.10f).margin(1e-3f));
+    model.undo();
+    CHECK(model.get(pf::ParamId::res) == Catch::Approx(initialRes).margin(1e-3f));
+    CHECK_FALSE(model.canUndo());
+
+    // Drawing on a preset-shape lane writes the curve and flips the shape to Custom as ONE step.
+    const auto shape = pf::laneParam(2, pf::LaneField::shape);
+    REQUIRE(static_cast<int>(model.get(shape) + 0.5f) != static_cast<int>(pf::LaneShape::custom));
+    const pf::Curve before = model.laneCurve(2);
+    model.setCustomLaneCurve(2, pf::curves::square());
+    CHECK(model.laneCurve(2) == pf::curves::square());
+    CHECK(static_cast<int>(model.get(shape) + 0.5f) == static_cast<int>(pf::LaneShape::custom));
+    model.undo();
+    CHECK(model.laneCurve(2) == before);
+    CHECK(static_cast<int>(model.get(shape) + 0.5f) != static_cast<int>(pf::LaneShape::custom));
+    CHECK_FALSE(model.canUndo());
+
+    // Loading a session (host state) drops the undo stack, so Undo cannot reach the previous session.
+    model.begin(pf::ParamId::morphX);
+    model.set(pf::ParamId::morphX, 0.9f);
+    model.end(pf::ParamId::morphX);
+    REQUIRE(model.canUndo());
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+    proc.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK_FALSE(model.canUndo());
+    CHECK_FALSE(model.canRedo());
+}
+
 TEST_CASE("PoleField preset load clears stale imprint and oversized mono blocks render cleanly", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
 
@@ -197,19 +241,24 @@ TEST_CASE("PoleField preset load clears stale imprint and oversized mono blocks 
     CHECK(peak > 0.05f);
 }
 
-TEST_CASE("PoleField ships 42 loudness-calibrated factory presets across all 7 categories", "[plugin]") {
+TEST_CASE("PoleField ships 46 loudness-calibrated factory presets across all 7 categories", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
 
     pf::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
+    // Skip the "User" category appended from ~/Music/Human Being Audio/Pole Field/Presets on a developer machine.
     const auto& all = proc.presets.all();
-    REQUIRE(all.size() >= 42);
-
+    std::vector<std::size_t> factory;
     std::vector<std::string> categories;
-    for (const auto& p : all)
-        if (std::find(categories.begin(), categories.end(), p.category) == categories.end())
-            categories.push_back(p.category);
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (all[i].category == "User")
+            continue;
+        factory.push_back(i);
+        if (std::find(categories.begin(), categories.end(), all[i].category) == categories.end())
+            categories.push_back(all[i].category);
+    }
+    REQUIRE(factory.size() >= 46);
     REQUIRE(categories.size() == 7);
 
     // Rich harmonic neuro bass + mid-air benchmark signal (0.5 s)
@@ -227,7 +276,7 @@ TEST_CASE("PoleField ships 42 loudness-calibrated factory presets across all 7 c
 
     double minRmsDb = 100.0;
     double maxRmsDb = -100.0;
-    for (std::size_t idx = 0; idx < all.size(); ++idx) {
+    for (const std::size_t idx : factory) {
         proc.prepareToPlay(48000.0, 256);
         proc.presets.load(static_cast<int>(idx));
 
@@ -304,6 +353,53 @@ TEST_CASE("PoleField supports sidechain bus layout and 1-click Live Capture mult
     // Undo restores previous clean state
     model.undo();
     CHECK_FALSE(model.imprint().slotEnabled(1));
+}
+
+TEST_CASE("PoleField mono track with a stereo sidechain renders only the main bus", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+
+    const auto render = [](bool withSidechain) {
+        pf::PluginProcessor proc;
+        juce::AudioProcessor::BusesLayout layout;
+        layout.inputBuses.add(juce::AudioChannelSet::mono());
+        layout.inputBuses.add(withSidechain ? juce::AudioChannelSet::stereo() : juce::AudioChannelSet::disabled());
+        layout.outputBuses.add(juce::AudioChannelSet::mono());
+        REQUIRE(proc.setBusesLayout(layout));
+        proc.prepareToPlay(48000.0, 256);
+
+        std::vector<float> out;
+        juce::AudioBuffer<float> buf(withSidechain ? 3 : 1, 256);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 16; ++b) {
+            buf.clear();
+            for (int i = 0; i < 256; ++i)
+                buf.setSample(
+                    0, i, 0.4f * std::sin(2.0f * 3.14159265f * 180.0f * static_cast<float>(b * 256 + i) / 48000.0f));
+            if (b == 4)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 41, 0.8f), 100); // splits the block mid-way
+            proc.processBlock(buf, midi);
+            midi.clear();
+            for (int i = 0; i < 256; ++i)
+                out.push_back(buf.getSample(0, i));
+            if (withSidechain)
+                for (int ch = 1; ch < 3; ++ch)
+                    for (int i = 0; i < 256; ++i)
+                        REQUIRE(buf.getSample(ch, i) == 0.0f); // the sidechain is never written as "right"
+        }
+        return out;
+    };
+
+    const auto plain = render(false);
+    const auto withSc = render(true);
+    REQUIRE(plain.size() == withSc.size());
+    float maxDiff = 0.0f;
+    float peak = 0.0f;
+    for (std::size_t i = 0; i < plain.size(); ++i) {
+        maxDiff = std::max(maxDiff, std::abs(plain[i] - withSc[i]));
+        peak = std::max(peak, std::abs(plain[i]));
+    }
+    CHECK(peak > 0.05f);
+    CHECK(maxDiff == 0.0f);
 }
 
 TEST_CASE("Pole Field host bypass nulls against dry audio delayed by the reported latency", "[plugin][bypass]") {

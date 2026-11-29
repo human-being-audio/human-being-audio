@@ -3,6 +3,7 @@
 // segments. Shared across studio engines and editors as a plain value type.
 #pragma once
 
+#include <hba/dsp/control.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
@@ -56,7 +57,7 @@ inline float segmentShape(Segment segment, float tension, float t) noexcept HBA_
     case Segment::hold:
         return 0.0f;
     case Segment::smooth:
-        return 0.5f - 0.5f * std::cos(3.14159265f * t);
+        return 0.5f - 0.5f * std::cos(static_cast<float>(kPi) * t);
     case Segment::line:
         break;
     }

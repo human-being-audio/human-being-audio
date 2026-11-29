@@ -23,7 +23,7 @@ std::ptrdiff_t categoryRank(const std::string& category) {
 }
 } // namespace
 
-juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Cutline", "Presets", false); }
+juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Cutline", "Presets"); }
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, PatternStore& patterns)
     : state_(state), curves_(curves), patterns_(patterns) {

@@ -5,7 +5,6 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # Minimum macOS version matching the studio Visage + CPM baseline.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
-set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "macOS architectures to build")
 
 project(Livecut VERSION 2.0.4 LANGUAGES C CXX)
 
@@ -21,6 +20,9 @@ include(CMakeDependentOption)
 cmake_dependent_option(LIVECUT_BUILD_PLUGIN "Build the interface and the plugin (fetches JUCE and Visage)" ON "NOT HBA_RTSAN" OFF)
 option(LIVECUT_BUILD_TESTS "Build the unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(LIVECUT_COPY_PLUGIN_AFTER_BUILD "Install the plugins into the user's plug-in folders after building" OFF)
+
+add_library(lc_warnings INTERFACE)
+target_compile_options(lc_warnings INTERFACE -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
 
 include("${PROJECT_SOURCE_DIR}/../../cmake/CPM.cmake")
 include("${PROJECT_SOURCE_DIR}/../../cmake/StudioHelpers.cmake")
@@ -60,15 +62,8 @@ add_library(LivecutEngine STATIC
     src/engine/WarpCut.cpp)
 target_include_directories(LivecutEngine PUBLIC src)
 target_compile_features(LivecutEngine PUBLIC cxx_std_20)
-target_link_libraries(LivecutEngine PUBLIC hba_dsp)
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    target_compile_options(LivecutEngine PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
-    hba_require_nonblocking(LivecutEngine)
-elseif(MSVC)
-    target_compile_options(LivecutEngine PRIVATE /W4)
-else()
-    target_compile_options(LivecutEngine PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
-endif()
+target_link_libraries(LivecutEngine PUBLIC hba_dsp PRIVATE lc_warnings)
+hba_require_nonblocking(LivecutEngine)
 
 if(LIVECUT_BUILD_PLUGIN)
     hba_add_visage()
@@ -87,7 +82,7 @@ if(LIVECUT_BUILD_PLUGIN)
     target_include_directories(LivecutSpectral PUBLIC src)
     target_compile_features(LivecutSpectral PUBLIC cxx_std_20)
     target_link_libraries(LivecutSpectral PRIVATE juce::juce_dsp
-        juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+        juce::juce_recommended_config_flags juce::juce_recommended_warning_flags lc_warnings)
 
     include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProduct.cmake")
     hba_product(livecut-redux)
@@ -154,6 +149,7 @@ if(LIVECUT_BUILD_PLUGIN)
         PRIVATE
             hba_plugin_host
             lc_ui
+            lc_warnings
             LivecutPresets
         PUBLIC
             hba_core
@@ -165,6 +161,14 @@ if(LIVECUT_BUILD_PLUGIN)
             juce::juce_recommended_config_flags
             juce::juce_recommended_lto_flags
             juce::juce_recommended_warning_flags)
+
+    # JUCE's module sources compile into these targets too, so Clang's effect analysis
+    # (verified by hba_require_nonblocking above) applies to Livecut's own sources.
+    set_source_files_properties(
+        src/CaptureService.cpp src/HostSync.cpp src/PadSurface.cpp src/Parameters.cpp src/PhraseCapture.cpp
+        src/PluginEditor.cpp src/PluginModel.cpp src/PluginProcessor.cpp src/Presets.cpp
+        src/spectral/SpectralStage.cpp src/spectral/SpectralKernel.cpp src/spectral/JuceFft.cpp
+        PROPERTIES COMPILE_OPTIONS "-Wfunction-effects;-Werror=function-effects")
 endif()
 
 if(LIVECUT_BUILD_TESTS)
@@ -191,10 +195,12 @@ if(LIVECUT_BUILD_TESTS)
             tests/RecutProcessorTests.cpp
             tests/Livecut2Tests.cpp)
         hba_build_for_host_only(LivecutTests)
+        target_include_directories(LivecutTests PRIVATE ui/src)
         target_link_libraries(LivecutTests
             PRIVATE
                 Livecut
                 lc_ui
+                lc_warnings
                 Catch2::Catch2WithMain
                 juce::juce_recommended_config_flags
                 juce::juce_recommended_warning_flags)
@@ -207,9 +213,7 @@ if(LIVECUT_BUILD_TESTS)
         tests/engine/AttackCandidatesTests.cpp
         tests/engine/TransformPlaybackTests.cpp
         tests/engine/RecutSelectionTests.cpp
-        tests/legacy/LegacyCutter.cpp
-        tests/legacy/LegacyPlayer.cpp
-        tests/engine/LegacyEquivalenceTests.cpp
+        tests/engine/BlockSizeInvarianceTests.cpp
         tests/engine/PerformTests.cpp
         tests/engine/StudioTests.cpp
         tests/engine/TransformSpanTests.cpp
@@ -246,6 +250,7 @@ if(LIVECUT_BUILD_TESTS)
     target_link_libraries(LivecutEngineTests
         PRIVATE
             LivecutEngine
+            lc_warnings
             Catch2::Catch2WithMain)
 
     if(HBA_RTSAN)

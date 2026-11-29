@@ -36,7 +36,8 @@ struct PresetInfo {
 // The most note-ons one UI refresh takes from the engine (7,680 a second at 60 Hz).
 inline constexpr int kMaxSentPerRefresh = 128;
 
-struct Visuals {
+// Everything the plugin's telemetry refreshes on every read (the slicer plan, ~18 KB, is copied only when it changed).
+struct VisualsState {
     // Absolute bar, bar in pattern, step in bar, fill live, Repeat window, and the Density and Dynamics the drums
     // resolve with: the grid and ribbon resolve with these, so they show what plays.
     PlayPosition position{};
@@ -44,7 +45,6 @@ struct Visuals {
     // reader that sees the same notes twice can tell.
     std::array<SentNote, kMaxSentPerRefresh> sent{};
     int sentCount = 0;
-    SlicerPlan slicerPlan{}; // the slicer keeps its plan snapshot
     HeldNotes heldNotes{};
     int activeScene = 0;
     int pendingScene = -1;
@@ -65,11 +65,19 @@ struct Visuals {
     bool playing = false;
 };
 
+struct Visuals : VisualsState {
+    SlicerPlan slicerPlan{}; // the slicer keeps its plan snapshot
+    // Identifies slicerPlan: the engine's plan revision (1..2^31-1), a preview tag with the top bit set, or 0.
+    std::uint32_t slicerPlanRevision = 0;
+};
+
 struct Model : public hba::ui::PresetMenuHost {
     virtual ~Model() = default;
 
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
+    // A discrete step (wheel notch, arrow key): models coalesce a burst on one control into one undo step.
+    virtual void beginNudge(ParamId id) { begin(id); }
     virtual void set(ParamId id, float real) = 0;
     virtual void end(ParamId id) = 0;
 
@@ -78,6 +86,15 @@ struct Model : public hba::ui::PresetMenuHost {
 
     virtual Curve laneCurve(int lane) const = 0;
     virtual void setLaneCurve(int lane, const Curve& curve) = 0;
+    // Switches a stock-shape lane to Custom, starting from `curve`. With the setLaneCurve edits of the same
+    // gesture that follow, this is one undo step.
+    virtual void makeLaneCustom(int lane, const Curve& curve) {
+        setLaneCurve(lane, curve);
+        const ParamId shape = laneParam(lane, LaneField::shape);
+        begin(shape);
+        set(shape, static_cast<float>(LaneShape::custom));
+        end(shape);
+    }
 
     // The bank and the density maps the engine plays from. The grid and ribbon resolve with these.
     virtual const GrooveState& groove() const = 0;

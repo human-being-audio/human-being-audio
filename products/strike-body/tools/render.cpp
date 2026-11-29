@@ -97,6 +97,7 @@ int main(int argc, char** argv) {
 
         sb::Engine engine;
         engine.prepare(kSr, kBlock, 4);
+        engine.process(params, nullptr, nullptr, 0); // the beat-0 hit must start from the preset, not the defaults
         std::vector<float> out(static_cast<std::size_t>(totalFrames) * 2u, 0.0f);
         std::vector<float> bufL(kBlock), bufR(kBlock);
         std::size_t nextHit = 0;

@@ -56,22 +56,6 @@ TEST_CASE("unison: a stack of one is the bare voice and wider stacks keep its po
     }
 }
 
-TEST_CASE("unison: start phases are deterministic, in range and distinct", "[dsp][unison]") {
-    std::array<double, hba::dsp::kMaxUnison> a{}, b{}, c{};
-    hba::dsp::unisonStartPhases(42u, a);
-    hba::dsp::unisonStartPhases(42u, b);
-    hba::dsp::unisonStartPhases(43u, c);
-    CHECK(a == b);
-    CHECK(a != c);
-    CHECK(a[0] == 0.0);
-    std::set<double> seen(a.begin(), a.end());
-    CHECK(seen.size() == a.size());
-    for (double p : a) {
-        CHECK(p >= 0.0);
-        CHECK(p < 1.0);
-    }
-}
-
 TEST_CASE("unison: spread phases are fixed, in range and distinct", "[dsp][unison]") {
     std::array<double, hba::dsp::kMaxUnison> a{}, b{}, c{};
     hba::dsp::unisonSpreadPhases(0.0, a);

@@ -127,7 +127,7 @@ inline FilterControls filterControls(double g, double res, double drive, FilterT
                                      FilterType to) noexcept TF_NONBLOCKING {
     FilterControls c{g, res, drive, {}, {}};
     if (from == FilterType::clean || to == FilterType::clean)
-        c.clean = ReachCoefs::make(g);
+        c.clean = reachCoefs(g);
     if (usesSvf(from) || usesSvf(to))
         c.svf = hba::dsp::SvfCoefs::fromGK(g, svfDamping(res));
     return c;

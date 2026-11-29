@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Canonical studio bottom Voice / Playability / Quality footer bar shared across all HBA instruments.
+// Canonical studio bottom Voice / Playability / Quality footer bar shared by the HBA instruments.
 #pragma once
 
 #include <hba/ui/controls.h>

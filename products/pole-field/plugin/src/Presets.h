@@ -1,15 +1,20 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "CurveStore.h"
 #include "ImprintStore.h"
+#include "pf/lanes.h"
 #include "pf/preset.h"
 
+#include <hba/host/curve_store.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <string>
 #include <vector>
 
 namespace pf {
+
+// Lane curves live on the APVTS root and reach the audio thread through the shared mailbox store.
+using CurveStore = hba::host::CurveStore<kLaneCount>;
 
 class Presets {
 public:

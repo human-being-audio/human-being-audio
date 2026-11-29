@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pf/cubes.h"
 #include "pf/lanes.h"
 #include "pf/params.h"
@@ -6,7 +7,10 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 TEST_CASE("Parameter table maps and formats cleanly", "[core]") {
@@ -220,4 +224,80 @@ TEST_CASE("Free Hz lane formatting, follower clock inheritance, and Env exclusio
     REQUIRE(reloaded.has_value());
     CHECK(reloaded->params.choice(pf::ParamId::lane1Mode) == static_cast<int>(pf::LaneMode::freeRun));
     CHECK(reloaded->params[pf::ParamId::lane1Hz] == Catch::Approx(1.25f).margin(1e-4f));
+}
+
+TEST_CASE("Per-block lane configs and target sums match the per-sample Params path bit-exactly", "[core]") {
+    // The per-sample reference the engine used before hoisting: rebuild every lane config from Params on each
+    // call, handle the Env shape, scale by depth and Motion, then scan all lanes once per target.
+    const auto referenceSend = [](const pf::Params& p, const pf::LaneCurves& curves, int lane, double ppq, double env,
+                                  double notePpq, double freeSec, double noteSec) {
+        if (!p.on(pf::laneParam(lane, pf::LaneField::on)))
+            return 0.0;
+        const auto lanes = pf::extractLaneConfigs(p);
+        const int source = hba::dsp::resolveLaneSource(lanes, lane);
+        const auto shape = static_cast<pf::LaneShape>(
+            std::clamp(lanes[static_cast<std::size_t>(source)].shape, 0, static_cast<int>(pf::LaneShape::env)));
+        const double out = shape == pf::LaneShape::env
+                               ? std::clamp(env, 0.0, 1.0)
+                               : hba::dsp::evaluateLaneOutput(lanes, curves, lane, {ppq, notePpq, freeSec, noteSec});
+        return out * static_cast<double>(p[pf::laneParam(lane, pf::LaneField::depth)]) *
+               static_cast<double>(p[pf::ParamId::motion]);
+    };
+
+    pf::LaneCurves curves = pf::defaultLaneCurves();
+    curves[1] = pf::curves::triangle();
+    curves[2] = pf::curves::square();
+    curves[3] = pf::curves::rampUp();
+
+    std::uint32_t seed = 0x9e3779b9u;
+    const auto rnd = [&seed](int n) {
+        seed = seed * 1664525u + 1013904223u;
+        return static_cast<int>((seed >> 8) % static_cast<std::uint32_t>(n));
+    };
+
+    int checked = 0;
+    for (int trial = 0; trial < 64; ++trial) {
+        auto p = pf::Params::defaults();
+        p[pf::ParamId::motion] = 0.25f + 0.75f * static_cast<float>(rnd(100)) / 99.0f;
+        for (int l = 0; l < pf::kLaneCount; ++l) {
+            p[pf::laneParam(l, pf::LaneField::on)] = rnd(4) == 0 ? 0.0f : 1.0f;
+            p[pf::laneParam(l, pf::LaneField::rate)] = static_cast<float>(rnd(12));
+            p[pf::laneParam(l, pf::LaneField::phase)] = static_cast<float>(rnd(360));
+            p[pf::laneParam(l, pf::LaneField::depth)] = static_cast<float>(rnd(201) - 100) / 100.0f;
+            p[pf::laneParam(l, pf::LaneField::shape)] = static_cast<float>(rnd(8)); // includes Custom and Env
+            p[pf::laneParam(l, pf::LaneField::target)] = static_cast<float>(rnd(pf::kLaneTargetCount));
+            p[pf::laneParam(l, pf::LaneField::follow)] = static_cast<float>(rnd(5));
+            p[pf::laneParam(l, pf::LaneField::ratio)] = static_cast<float>(rnd(7));
+            p[pf::laneParam(l, pf::LaneField::mode)] = static_cast<float>(rnd(5));
+            p[pf::laneParam(l, pf::LaneField::hz)] = 0.05f + static_cast<float>(rnd(2000)) / 100.0f;
+        }
+
+        const pf::LaneConfigs cfgs = pf::extractLaneConfigs(p);
+        const auto targets = pf::laneTargets(p);
+        const double motion = static_cast<double>(p[pf::ParamId::motion]);
+        for (int n = 0; n < 200; ++n) {
+            const double ppq = 0.0137 * n + 0.5 * trial;
+            const double notePpq = 0.011 * n;
+            const double freeSec = 0.0071 * n + 0.3 * trial;
+            const double noteSec = 0.0053 * n;
+            const double env = 0.005 * n;
+
+            std::array<float, pf::kLaneCount> refSends{};
+            std::array<float, pf::kLaneCount> sends{};
+            for (int l = 0; l < pf::kLaneCount; ++l) {
+                const auto li = static_cast<std::size_t>(l);
+                refSends[li] = static_cast<float>(referenceSend(p, curves, l, ppq, env, notePpq, freeSec, noteSec));
+                sends[li] =
+                    static_cast<float>(pf::laneSend(cfgs, curves, l, {ppq, notePpq, freeSec, noteSec}, env, motion));
+                REQUIRE(sends[li] == refSends[li]);
+            }
+            const auto sums = pf::laneSums(targets, sends);
+            for (int t = 0; t < pf::kLaneTargetCount; ++t) {
+                const auto target = static_cast<pf::LaneTarget>(t);
+                REQUIRE(sums[static_cast<std::size_t>(t)] == pf::laneSum(p, refSends, target));
+                ++checked;
+            }
+        }
+    }
+    CHECK(checked == 64 * 200 * pf::kLaneTargetCount);
 }

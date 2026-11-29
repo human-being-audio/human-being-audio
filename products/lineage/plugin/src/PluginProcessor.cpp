@@ -17,7 +17,8 @@ const juce::String kDroneNoteId{"droneNote"};
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Lineage", makeParameterLayout()), values_(state), curves(state),
+      state(*this, nullptr, "Lineage", makeParameterLayout()), values_(state),
+      curves(state, defaultLaneCurves(), juce::Identifier("LineageCurves"), true),
       printStore([this](PrintHandle print) { engine_.publishPrint(std::move(print)); }),
       presets(state, curves, [this](const Params& p, const LaneCurves& c, bool autoPrint) {
           if (autoPrint) {
@@ -46,7 +47,6 @@ void PluginProcessor::prepareEngine() {
     const auto qualityIdx = static_cast<std::size_t>(
         std::clamp(values_.snapshot().choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1));
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[qualityIdx]);
-    engine_.setPitchBendRange(midiParser_.pitchBendRangeSt());
     engine_.setLaneCurves(curves.all());
     setLatencySamples(engine_.latencySamples());
 }
@@ -113,7 +113,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         }
         void onNoteOff(int note) noexcept { engine.noteOff(note); }
         void onPitchBend(float semitones) noexcept { engine.pitchBend(semitones); }
-        void onPitchBendRange(float semitones) noexcept { engine.setPitchBendRange(semitones); }
+        void onPitchBendRange(float) noexcept {} // MidiExpressionParser already scales onPitchBend
         void onModWheel(float norm01) noexcept { engine.setModWheel(norm01); }
         void onSustain(bool down) noexcept { engine.sustain(down); }
         void onTimbre(float norm01) noexcept { engine.setTimbre(norm01); }
@@ -149,7 +149,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         lastBendChoice_ = bendChoice;
         const float st = static_cast<float>(kBendSemitones[static_cast<std::size_t>(bendChoice)]);
         midiParser_.setPitchBendRange(st);
-        engine_.setPitchBendRange(st);
     }
     if (curves.pull(audioCurves_))
         engine_.setLaneCurves(audioCurves_);

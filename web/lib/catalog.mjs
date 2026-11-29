@@ -14,7 +14,6 @@ const PRODUCT_DETAILS = {
     hue: 43,
     bpm: 168,
     form: "monoliths",
-    formLabel: "Monoliths",
     alt: "Livecut Redux 2.0’s GPU performance pad, eight MIDI-playable program tabs, live phrase waveform tape and output peak meter",
     body: "Cut a break into tempo-locked phrases of repeats with causal cubic resampling and mono Sub-Anchor. Play eight GPU-rendered programs from the pad or over MIDI C1–G1, or open Classic for deep BBCut, Fracture and Tuned Resonator control.",
     features: [
@@ -39,7 +38,6 @@ const PRODUCT_DETAILS = {
     hue: 194,
     bpm: 172,
     form: "prisms",
-    formLabel: "Prisms",
     alt: "Tract Form’s oscillator flow, Pre/Post formant tract, live analysis, modulation arcs and four movement lanes",
     body: "One master sine phase-modulates two reese voices, each a sine, saw, pulse or resonant phase-distortion oscillator stacked up to seven deep, and becomes a clean, locked mono sub underneath. Shape them through a resonant filter that follows the note, morph vowels, fold, carve Sculpt notches and animate four tempo-locked lanes.",
     features: [
@@ -63,7 +61,6 @@ const PRODUCT_DETAILS = {
     hue: 318,
     bpm: 172,
     form: "rings",
-    formLabel: "Rings",
     learnHref: "/learn/pole-field",
     alt: "Pole Field’s 2D Z-plane unit circle, 14-pole magnitude curve, stereo goniometer, modulation arcs and four movement lanes",
     body: "Morph fourteen poles and fourteen zeros across twelve 3D filter cubes with polar interpolation, audio-rate FM, envelope following, inter-stage ADAA2 drive, mono Sub Lock and Burg LPC audio imprinting.",
@@ -88,7 +85,6 @@ const PRODUCT_DETAILS = {
     hue: 262,
     bpm: 172,
     form: "tube",
-    formLabel: "Tube",
     alt: "Cutline’s eight-lane drum grid with four scene selectors, density and swing controls, and its GRID and PLAY tabs",
     body: "Write a beat across eight lanes, switch between four scenes and use the PLAY pad to repeat, roll or drop parts without losing your place. MIDI Slicer plays held chords and captured clips through a gate pattern.",
     features: [
@@ -103,7 +99,6 @@ const PRODUCT_DETAILS = {
     hue: 198,
     bpm: 172,
     form: "helix",
-    formLabel: "Helix",
     alt: "Torus Glide’s interactive 5-voice Möbius ribbon canvas, Scale Gravity rails, live chord capture pills, sound and stereo space core, and two tempo-locked movement lanes",
     body: "Unify bar-locked Shepard-Risset bass spirals, programmable non-pop polyphonic chord bends and hybrid Möbius endless chord glides in one engine. Lock a mono Sub-Anchor beneath 7-octave spirals, bend five voices smoothly through Scale and Just-Intonation Gravity Wells, or stream live MPE.",
     features: [
@@ -127,7 +122,6 @@ const PRODUCT_DETAILS = {
     hue: 24,
     bpm: 172,
     form: "membrane",
-    formLabel: "Membrane",
     alt: "Strike Body’s 40 ms Transient Microscope, glowing interactive Chladni modal drumhead, six performance macro dials, Quick-Start Archetypes, Mutate pad, and four-column percussion rack",
     body: "Synthesize phase-locked neuro snares, kicks, claps, metallic anvils and chromatic toms from three coupled layers: a pitch-whip Fundamental Body, a 24-mode nonlinear tensioned Modal Shell, and transient-ducked Wire & Click.",
     features: [
@@ -151,7 +145,6 @@ const PRODUCT_DETAILS = {
     hue: 166,
     bpm: 172,
     form: "strata",
-    formLabel: "Strata",
     alt: "Lineage’s glowing geological strata pad, non-destructive Print/Stack Gen-2 resampler ribbon, PLAY/STUDIO view switch, and unified studio Voice footer bar",
     body: "Sculpt analog, sync and TZFM Reese basses, then print and stack them non-destructively into a live Strata resampler without leaving the synth. Lock a phase-pure mono sub beneath 4-voice polyphonic chords, crossfade-scrub reversed or pitched Gen-2 layers across an LR4 crossover, or drop in your own audio.",
     features: [
@@ -175,7 +168,6 @@ const PRODUCT_DETAILS = {
     hue: 152,
     bpm: 172,
     form: "piston",
-    formLabel: "Piston",
     alt: "Datum’s phase-separated Sub/Body/Click/Sum waveform stage with direct-manipulation Pitch and Amp splines, six luminous macro dials, Quick-Start Archetypes, and unified Voice footer bar",
     body: "Synthesize phase-locked neurofunk, Twin-T, and modal membrane kicks from pure DSP before any FX chain. Sculpt analytical pitch and amplitude splines with Zero-X tail snap, balance Sub/Body/Click without crossover phase smear, align directly against a live sidechain sub-bass with Sub-Link, and compose 4-slot A/B/C/D grooves.",
     features: [
@@ -199,7 +191,6 @@ const PRODUCT_DETAILS = {
     hue: 212,
     bpm: 172,
     form: "lattice",
-    formLabel: "Lattice",
     alt: "Prism Vein’s 60 FPS Spectral Prism Lattice with interactive 12-note chord strip, upward harmonic bloom and downward Bark Auto-Tame overlay, COLOR/LATTICE switcher, four movement lanes, and Voice footer bar",
     body: "Turn raw neuro reeses, drum breaks and growls into phase-locked harmonic glass. Drive four real-time spectral engines—Chord Lattice, Carrier Morph, Harmonic Comb and Glass Freeze—from MIDI chords, an interactive chord strip or a live stereo sidechain while Bark Auto-Tame melts harshness and a mono LR4 Sub Shield protects the low end.",
     features: [
@@ -224,7 +215,6 @@ const PRODUCT_DETAILS = {
     hue: 295,
     bpm: 122,
     form: "knot",
-    formLabel: "Knot",
     alt: "Ligature’s song strip of a Verse and Chorus joined by a backdoor bridge, harmony lane with Roman numerals, function words and tension line, Melody, Chords, Arp and Bass part lanes over a stutter row, chord-neighbourhood ring inspector, and keyboard lens",
     body: "Write up to four sections, each with its own key, length and chord progression, joined in a ring by short bridges that modulate between their keys. Ligature generates chords, bass, melody and arp parts, then lets you launch sections and fire bridges like clips, locked to your DAW’s transport and timed backwards so the next section lands on the grid.",
     features: [
@@ -242,7 +232,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 24 factory songs from pop and garage to DnB and ambient, a Studio audition sound built on Torus Glide, Lineage, Strike Body and Datum, Undo/Redo and A/B compare.",
+      "Includes 44 factory songs from pop and garage to DnB and ambient, a Studio audition sound built on Torus Glide, Lineage, Strike Body and Datum, Undo/Redo and A/B compare.",
   },
 };
 
@@ -295,12 +285,13 @@ export const FIELD_GUIDE_CHAPTERS = [
     status: "Coming Next",
     live: false,
     hue: PRODUCTS_BY_SLUG["tract-form"].hue,
-    title: "Why Sub-Bass Falls Apart: LR8 Crossovers, Hilbert Phase Rotation & Wavefolding",
+    title: "Why Sub-Bass Falls Apart: Phase-Locked Subs, Reese Stacks & Wavefolding",
     summary:
-      "Hear phase cancellation tear a neuro reese apart, lock the sub with a phase-aligned 8th-order Linkwitz-Riley split + Dome Hilbert rotator, and inspect 5-cell Buchla 259 ADAA2 antiderivatives.",
+      "Hear phase cancellation tear a detuned reese apart, lock a pure sine sub to the master phase beneath a note-tracking LR4 split whose lag is compensated and turned by Fit, keep clipper regrowth out of the sub band with a post-clip LR8 high-pass, and inspect 5-cell Buchla 259 ADAA2 antiderivatives.",
     topics: [
-      "LR8 Mono Sub-Lock",
-      "Dome Hilbert Phase Rotation",
+      "Phase-Compensated LR4 Sub Lock",
+      "Post-Clip LR8 Growl High-Pass",
+      "Reese Stacks & Note-Tracking Filters",
       "Pre/Post Formant Tracts",
       "HIIR Polyphase Oversampling",
     ],

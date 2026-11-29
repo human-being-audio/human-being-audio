@@ -47,7 +47,7 @@ StereoFrame tick (Cutter& cutter, int frame)
     auto l = .5f, r = .25f;
     const auto beat = frame / 4000.0;
     const auto bar = static_cast<std::int64_t> (beat / 4.0);
-    cutter.process (&l, &r, 1, { 120,4 }, {bar,beat-bar*4.0});
+    cutter.process(&l, &r, 1, {120, 4}, {bar, beat - static_cast<double>(bar) * 4.0});
     return {l,r};
 }
 }
@@ -489,9 +489,9 @@ namespace
 // at a tempo whose bars aren't whole samples.
 std::uint64_t pinnedEventHash (int which)
 {
-    constexpr double rate = 44100.0;
+    constexpr double hashRate = 44100.0;
     Cutter cutter;
-    cutter.prepare (rate);
+    cutter.prepare(hashRate);
     OnsetDetector detector;
     struct EpochBounds final : Cutter::SourceContext
     {
@@ -507,7 +507,7 @@ std::uint64_t pinnedEventHash (int which)
     const auto analysed = which == 14 || which == 15;
     if (analysed)
     {
-        detector.prepare (rate, 8192, 3.0);
+        detector.prepare(hashRate, 8192, 3.0);
         bounds.epoch = detector.epoch();
     }
     cutter.setTransformSource (detector, bounds);
@@ -627,7 +627,7 @@ std::uint64_t pinnedEventHash (int which)
             add (right[i]);
         }
         frame += 512;
-        beats += 512.0 * bpm / 60.0 / rate;
+        beats += 512.0 * bpm / 60.0 / hashRate;
         if (! restarted && beats > 9.3) { cutter.restartAtNextUnit(); restarted = true; }
         if (! idled && beats > 16.4) { cutter.setIdle (true); idled = true; }
         if (! resumed && beats > 18.5) { cutter.setIdle (false); resumed = true; }

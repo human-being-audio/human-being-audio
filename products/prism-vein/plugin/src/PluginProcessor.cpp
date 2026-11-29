@@ -3,6 +3,8 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/sidechain.h>
+
 #include <algorithm>
 #include <cstring>
 
@@ -33,23 +35,23 @@ PluginProcessor::~PluginProcessor() {
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
-    const std::size_t scratchN = static_cast<std::size_t>(std::max(4096, blockSize_));
-    monoScratchR_.assign(scratchN, 0.0f);
-    scScratchL_.assign(scratchN, 0.0f);
-    scScratchR_.assign(scratchN, 0.0f);
+    monoScratchR_.assign(static_cast<std::size_t>(std::max(4096, blockSize_)), 0.0f);
     standalonePpq_ = 0.0;
     midiParser_.reset(2.0f);
     prepareEngine();
 }
 
 void PluginProcessor::prepareEngine() {
-    engine_.setParams(values_.snapshot());
-    engine_.prepare(sampleRate_, blockSize_);
+    const Params params = values_.snapshot();
+    engine_.setParams(params);
+    engine_.prepare(sampleRate_, blockSize_, qualityFactor(params));
     const auto extra = stateStore.all();
     audioChordMask_ = extra.chordMask;
     audioCurves_ = extra.curves;
     engine_.setChordMask(audioChordMask_);
     engine_.setLaneCurves(audioCurves_);
+    for (auto& delay : dryDelay_)
+        delay.prepare(engine_.latencySamples());
     setLatencySamples(engine_.latencySamples());
 }
 
@@ -130,6 +132,29 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_});
 }
 
+// Keeps a latency-aligned dry copy so host bypass stays in time with the processed path.
+void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool bypassed) {
+    const int channels =
+        std::min({getMainBusNumInputChannels(), buffer.getNumChannels(), static_cast<int>(dryDelay_.size())});
+    for (int ch = 0; ch < channels; ++ch) {
+        auto& delay = dryDelay_[static_cast<std::size_t>(ch)];
+        auto* data = buffer.getWritePointer(ch);
+        for (int i = 0; i < buffer.getNumSamples(); ++i) {
+            const float dry = delay.process(data[i]);
+            if (bypassed)
+                data[i] = dry;
+        }
+    }
+}
+
+void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    advanceDryDelay(buffer, true);
+    for (const auto event : midi)
+        if (event.numBytes <= 3)
+            handleMidi(event.getMessage());
+    midi.clear();
+}
+
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
 
@@ -140,16 +165,17 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
     }
 
+    advanceDryDelay(buffer, false);
+
     const int bus0Count = std::max(1, getChannelCountOfBus(true, 0));
     const int mainCh = std::min(totalChannels, bus0Count);
     const bool isMono = mainCh == 1;
 
-    // Optional Sidechain Carrier bus (input bus 1 on Audio FX plugins).
-    const bool scEnabled = getBusCount(true) > 1 && getBus(true, 1)->isEnabled();
-    const int scCount = scEnabled ? getChannelCountOfBus(true, 1) : 0;
-    const int scIdx0 = scCount > 0 ? getChannelIndexInProcessBlockBuffer(true, 1, 0) : -1;
-    const int scIdx1 = scCount > 1 ? getChannelIndexInProcessBlockBuffer(true, 1, 1) : scIdx0;
-    const bool hasSc = scIdx0 >= 0 && scIdx0 < totalChannels && scIdx1 >= 0 && scIdx1 < totalChannels;
+    // Optional Sidechain Carrier bus (input bus 1 on Audio FX plugins). Its channels sit beyond the main
+    // bus's, so the in-place render below never overwrites them.
+    const float* scBusL = nullptr;
+    const float* scBusR = nullptr;
+    const bool hasSc = hba::host::getSidechainPointers(*this, buffer, scBusL, scBusR, 1);
 
     const Params params = values_.snapshot();
     engine_.setParams(params);
@@ -158,7 +184,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.setLaneCurves(audioCurves_);
     }
 
-    const int maxChunk = static_cast<int>(std::min({monoScratchR_.size(), scScratchL_.size(), scScratchR_.size()}));
+    const int maxChunk = static_cast<int>(monoScratchR_.size());
     if (maxChunk <= 0) {
         buffer.clear();
         midi.clear();
@@ -179,16 +205,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             if (isMono)
                 std::memcpy(right, left, static_cast<std::size_t>(chunk) * sizeof(float));
 
-            const float* scL = nullptr;
-            const float* scR = nullptr;
-            if (hasSc) {
-                std::memcpy(scScratchL_.data(), buffer.getReadPointer(scIdx0) + pos,
-                            static_cast<std::size_t>(chunk) * sizeof(float));
-                std::memcpy(scScratchR_.data(), buffer.getReadPointer(scIdx1) + pos,
-                            static_cast<std::size_t>(chunk) * sizeof(float));
-                scL = scScratchL_.data();
-                scR = scScratchR_.data();
-            }
+            const float* scL = hasSc ? scBusL + pos : nullptr;
+            const float* scR = hasSc ? scBusR + pos : nullptr;
 
             Transport seg = transportStart;
             if (seg.playing)
@@ -239,6 +257,8 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     state.replaceState(juce::ValueTree::fromXml(*xml));
     stateStore.reloadFromState();
     presets.reloadFromState();
+    // Undo steps from before the session load would restore a different song's state.
+    history.clearHistory();
     // Ensure recalled latencyMode / OS quality updates engine latency immediately.
     schedulePrepare();
 }

@@ -379,8 +379,6 @@ inline constexpr const ParamSpec& spec(ParamId id) noexcept PV_NONBLOCKING {
     return kParamSpecs[static_cast<std::size_t>(id)];
 }
 
-inline constexpr const ParamSpec& specOf(ParamId id) noexcept PV_NONBLOCKING { return spec(id); }
-
 inline float clampParam(const ParamSpec& s, float v) noexcept PV_NONBLOCKING {
     return hba::core::clampParam(v, s.low, s.high, s.def, s.kind == ParamKind::continuous);
 }
@@ -418,8 +416,12 @@ struct Params {
         return std::clamp(static_cast<int>(real(id) + 0.5f), static_cast<int>(s.low), static_cast<int>(s.high));
     }
     constexpr bool on(ParamId id) const noexcept PV_NONBLOCKING { return real(id) >= 0.5f; }
-    constexpr bool flag(ParamId id) const noexcept PV_NONBLOCKING { return on(id); }
 };
+
+// Grit oversampling factor selected by the Quality parameter (pass to Engine::prepare).
+constexpr int qualityFactor(const Params& p) noexcept PV_NONBLOCKING {
+    return kQualityFactors[static_cast<std::size_t>(p.choice(ParamId::quality))];
+}
 
 struct ChordPreset {
     std::string_view label;
@@ -427,13 +429,14 @@ struct ChordPreset {
 };
 
 inline constexpr std::array<ChordPreset, 8> kChordPresets{{
-    {"F m9", 0x01A9u},    // C, D#, F, G, G#
-    {"Eb M9", 0x059Au},   // D, D#, F, G, A#
-    {"F Phryg", 0x0161u}, // C, F, F#, G#
-    {"Ab Lyd", 0x0998u},  // D, D#, G, G#, A#
-    {"C m11", 0x04ADu},   // C, D, D#, F, G, A#
+    // Bit n = pitch class n (C = bit 0 ... B = bit 11).
+    {"F m9", 0x01A9u},    // C, D#, F, G, G#     = F Ab C Eb G
+    {"Eb M9", 0x04ACu},   // D, D#, F, G, A#     = Eb G Bb D F
+    {"F Phryg", 0x0161u}, // C, F, F#, G#        = F Gb Ab C
+    {"Ab Lyd", 0x058Cu},  // D, D#, G, G#, A#    = Ab Bb D Eb G (maj9#11, no 3rd)
+    {"C m11", 0x04ADu},   // C, D, D#, F, G, A#  = C Eb G Bb D F
     {"D sus2", 0x0214u},  // D, E, A
-    {"Tritone", 0x0861u}, // C, F, F#, B
+    {"Tritone", 0x0861u}, // C, F, F#, B         = C-F# + F-B
     {"F 5th", 0x0021u},   // C, F
 }};
 

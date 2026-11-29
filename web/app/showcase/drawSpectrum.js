@@ -1,7 +1,13 @@
 // DPR-aware canvas waveform + live Web Audio FFT spectrum renderer for ShowcasePlayer.
+// `width` and `height` are the canvas's CSS size, cached by the caller's ResizeObserver so a
+// frame never reads layout; `--energy` is written to `root` only when it moves by over 0.01.
+
+const ENERGY_WRITE_STEP = 0.01;
 
 export function drawShowcaseFrame({
   canvas,
+  width,
+  height,
   root,
   audio,
   track,
@@ -11,16 +17,15 @@ export function drawShowcaseFrame({
   analyser,
   freqData,
   energyRef,
+  writtenEnergyRef,
   hover,
   currentTime,
   duration,
 }) {
   if (!canvas || !track) return;
+  if (!(width > 0 && height > 0)) return;
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
-  if (width <= 0 || height <= 0) return;
 
   const targetW = Math.round(width * dpr);
   const targetH = Math.round(height * dpr);
@@ -57,7 +62,8 @@ export function drawShowcaseFrame({
   energyRef.current += (energy - energyRef.current) * 0.16;
   const smoothEnergy = energyRef.current;
 
-  if (root && !reducedMotion) {
+  if (root && !reducedMotion && Math.abs(smoothEnergy - writtenEnergyRef.current) > ENERGY_WRITE_STEP) {
+    writtenEnergyRef.current = smoothEnergy;
     root.style.setProperty("--energy", smoothEnergy.toFixed(3));
   }
 

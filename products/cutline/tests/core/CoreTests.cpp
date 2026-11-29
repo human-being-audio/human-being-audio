@@ -70,7 +70,10 @@ TEST_CASE("The Cutline 2 generator parameters are gone", "[core]") {
     CHECK(spec(ParamId::padProgram).choices.size() == 6);
     CHECK(kPerfPadLabels[0] == "Repeat");
     CHECK(kPerfPadLabels[5] == "Fill");
-    CHECK(kPerfPadHints[5] == "F3");
+    CHECK(kPerfPadHints[5] == "F4");
+    // The key hints name Pad MIDI's notes 60..65 the way every other note label does (C4 = 60).
+    for (int i = 0; i < kPerfPadCount; ++i)
+        CHECK(kPerfPadHints[static_cast<std::size_t>(i)] == midiNoteLabel(60 + i));
 }
 
 TEST_CASE("Kit note maps resolve built-in notes and per-lane overrides", "[core]") {

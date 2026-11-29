@@ -3,6 +3,11 @@
 
 namespace pv {
 
+namespace {
+constexpr std::uint64_t kChordMaskTag = 301u;
+constexpr std::uint64_t laneCurveTag(int lane) { return 310u + static_cast<std::uint64_t>(lane); }
+} // namespace
+
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
     for (std::size_t i = 0; i < kParamCount; ++i)
         params_[i] = processor_.state.getParameter(std::string(kParamSpecs[i].key));
@@ -22,6 +27,14 @@ void PluginModel::begin(ParamId id) {
         p->beginChangeGesture();
 }
 
+void PluginModel::beginNudge(ParamId id) {
+    if (!applyingSnapshot_ && id != ParamId::demoAudition)
+        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
+                                         juce::Time::currentTimeMillis());
+    if (auto* p = params_[static_cast<std::size_t>(id)])
+        p->beginChangeGesture();
+}
+
 void PluginModel::set(ParamId id, float real) {
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->setValueNotifyingHost(p->convertTo0to1(clampParam(spec(id), real)));
@@ -34,15 +47,27 @@ void PluginModel::end(ParamId id) {
 
 void PluginModel::setChordMask(std::uint16_t mask) {
     if (!applyingSnapshot_)
-        processor_.history.pushCoalesced(captureSnapshot(), 301u, juce::Time::currentTimeMillis());
+        processor_.history.pushCoalesced(captureSnapshot(), kChordMaskTag, juce::Time::currentTimeMillis());
     processor_.stateStore.setChordMask(mask);
 }
 
 void PluginModel::setLaneCurve(int lane, const hba::dsp::Curve& curve) {
     if (!applyingSnapshot_)
-        processor_.history.pushCoalesced(captureSnapshot(), 310u + static_cast<std::uint32_t>(lane),
-                                         juce::Time::currentTimeMillis());
+        processor_.history.pushCoalesced(captureSnapshot(), laneCurveTag(lane), juce::Time::currentTimeMillis());
     processor_.stateStore.setLaneCurve(lane, curve);
+}
+
+void PluginModel::setCustomLaneCurve(int lane, const hba::dsp::Curve& curve) {
+    if (lane < 0 || lane >= kLaneCount)
+        return;
+    setLaneCurve(lane, curve); // the one coalesced undo step for this edit
+    const auto shapeId = laneParam(lane, LaneField::shape);
+    auto* shape = params_[static_cast<std::size_t>(shapeId)];
+    if (shape == nullptr || static_cast<int>(get(shapeId) + 0.5f) == static_cast<int>(LaneShape::custom))
+        return;
+    shape->beginChangeGesture();
+    shape->setValueNotifyingHost(shape->convertTo0to1(static_cast<float>(LaneShape::custom)));
+    shape->endChangeGesture();
 }
 
 void PluginModel::loadPreset(int index) {

@@ -1,6 +1,5 @@
-"use client";
-import { useEffect } from "react";
 import { PRODUCTS, SCULPTURE_FORMS } from "../lib/catalog.mjs";
+import SculptureMount from "./SculptureMount";
 
 const FORM_GLYPHS = {
   monoliths: (
@@ -73,21 +72,11 @@ const FORM_GLYPHS = {
   ),
 };
 
+// A server component: the sculpture's DOM is rendered here and SculptureMount wires it up.
 export default function Hero() {
-  useEffect(() => {
-    let teardown = null;
-    let cancelled = false;
-    import("./sculpture.js").then((mod) => {
-      if (cancelled) return;
-      teardown = mod.mountSculpture?.() ?? null;
-    });
-    return () => {
-      cancelled = true;
-      teardown?.();
-    };
-  }, []);
   return (
     <section className="hero wrap" aria-labelledby="hero-title">
+      <SculptureMount />
       <div className="hero__copy">
         <h1 className="hero__title" id="hero-title">
           <span>Free plugins</span>

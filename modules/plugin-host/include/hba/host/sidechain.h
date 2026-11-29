@@ -32,21 +32,23 @@ inline bool isSynthWithSidechainLayoutSupported(const juce::AudioProcessor::Buse
     return true;
 }
 
-// Audio-thread safe helper returning read pointers for the optional sidechain input bus (or nullptr if inactive).
+// Audio-thread safe helper returning read pointers for an optional sidechain input bus (or nullptr if
+// inactive). Synths expose the sidechain as input bus 0 (the default); effects with a main input,
+// such as Pole Field and Prism Vein, pass inputBus = 1. A mono bus returns the same pointer twice.
 inline bool getSidechainPointers(const juce::AudioProcessor& proc, const juce::AudioBuffer<float>& buffer,
-                                 const float*& scL, const float*& scR) noexcept {
+                                 const float*& scL, const float*& scR, int inputBus = 0) noexcept {
     scL = nullptr;
     scR = nullptr;
-    if (proc.getBusCount(true) <= 0)
+    if (inputBus < 0 || proc.getBusCount(true) <= inputBus)
         return false;
-    const auto* bus = proc.getBus(true, 0);
+    const auto* bus = proc.getBus(true, inputBus);
     if (bus == nullptr || !bus->isEnabled())
         return false;
-    const int scCount = proc.getChannelCountOfBus(true, 0);
+    const int scCount = proc.getChannelCountOfBus(true, inputBus);
     if (scCount <= 0)
         return false;
-    const int idx0 = proc.getChannelIndexInProcessBlockBuffer(true, 0, 0);
-    const int idx1 = scCount > 1 ? proc.getChannelIndexInProcessBlockBuffer(true, 0, 1) : idx0;
+    const int idx0 = proc.getChannelIndexInProcessBlockBuffer(true, inputBus, 0);
+    const int idx1 = scCount > 1 ? proc.getChannelIndexInProcessBlockBuffer(true, inputBus, 1) : idx0;
     const int total = buffer.getNumChannels();
     if (idx0 < 0 || idx0 >= total || idx1 < 0 || idx1 >= total)
         return false;

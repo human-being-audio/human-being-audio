@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "engine/RouteRack.h"
+#include "engine/RealtimeAssert.h"
 
 #include <algorithm>
 #include <cassert>
@@ -48,8 +49,8 @@ void RouteRack::setParameters(const RouteParameters& p) noexcept HBA_NONBLOCKING
 }
 
 void RouteRack::requestRoute(EffectRoute route) noexcept HBA_NONBLOCKING {
-    assert (route == EffectRoute::impactResonatorFrequency || route == EffectRoute::resonatorImpactFrequency
-         || route == EffectRoute::impactFrequencyResonator);
+    LC_ASSERT(route == EffectRoute::impactResonatorFrequency || route == EffectRoute::resonatorImpactFrequency ||
+              route == EffectRoute::impactFrequencyResonator);
     status.requested = route;
 }
 
@@ -99,7 +100,7 @@ void RouteRack::Lane::process(float& left, float& right, bool selected) noexcept
             resonator.process (left, right);
             return;
     }
-    assert (false);
+    LC_ASSERT(false);
 }
 
 void RouteRack::process(float& left, float& right) noexcept HBA_NONBLOCKING {

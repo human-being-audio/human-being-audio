@@ -4,6 +4,7 @@
 #include "tf/lanes.h"
 #include "tf/params.h"
 
+#include <functional>
 #include <vector>
 
 namespace tf {
@@ -30,9 +31,12 @@ struct RenderStats {
     float meanGrowlClipDb = 0;     // per sample, while the note is held
 };
 
-// Interleaved stereo. Transport plays from ppq 0. The engine latency is removed,
-// so frame 0 is the note-on.
-std::vector<float> renderOffline(const RenderRequest& request);
-std::vector<float> renderOffline(const RenderRequest& request, RenderStats* stats);
+// Polled once per block; returning true abandons the render.
+using RenderCancelFn = std::function<bool()>;
 
+// Interleaved stereo. Transport plays from ppq 0. The engine latency is removed,
+// so frame 0 is the note-on. Empty when `cancelled` stopped it.
+std::vector<float> renderOffline(const RenderRequest& request);
+std::vector<float> renderOffline(const RenderRequest& request, RenderStats* stats,
+                                 const RenderCancelFn& cancelled = {});
 }

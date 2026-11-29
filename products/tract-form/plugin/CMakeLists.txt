@@ -27,8 +27,6 @@ juce_add_binary_data(TractFormPresets SOURCES ${TF_PRESET_FILES})
 target_sources(TractForm PRIVATE
     src/Analysis.cpp
     src/Analysis.h
-    src/CurveStore.cpp
-    src/CurveStore.h
     src/Parameters.cpp
     src/Parameters.h
     src/PluginEditor.cpp
@@ -48,7 +46,7 @@ target_compile_definitions(TractForm PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_MODAL_LOOPS_PERMITTED=$<BOOL:${TF_BUILD_TESTS}>)
+    JUCE_MODAL_LOOPS_PERMITTED=0)
 
 target_link_libraries(TractForm
     PRIVATE
@@ -56,7 +54,7 @@ target_link_libraries(TractForm
         tf_warnings
         TractFormPresets
         juce::juce_audio_utils
-        juce::juce_dsp
+        juce::juce_dsp # hba::host::StereoAnalyzerBase's FFT, for Analysis
     PUBLIC
         hba_studio_ui
         hba_plugin_host_headers

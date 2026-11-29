@@ -110,9 +110,6 @@ void Engine::startVoice(Voice& v, Articulation art, double vel, double pitchRati
         const double pan = (k < 2) ? 0.0 : (((k & 1) ? 1.0 : -1.0) * spread * std::min(1.0, 0.35 + 0.05 * k));
         m.gainL = std::cos((pan + 1.0) * 0.25 * hba::dsp::kPi);
         m.gainR = std::sin((pan + 1.0) * 0.25 * hba::dsp::kPi);
-
-        telemetry_.modeRadial[ki] = static_cast<float>(geom.radialOrder[ki]);
-        telemetry_.modeAngular[ki] = geom.angularOrder[ki];
     }
     const double normShell = 1.0 / std::sqrt(std::max(0.5, weightSum));
     for (auto& m : v.modes)
@@ -146,6 +143,23 @@ void Engine::startVoice(Voice& v, Articulation art, double vel, double pitchRati
     telemetry_.triggerCount = triggerSeq_;
 }
 
+void Engine::releaseVoice(Voice& v) noexcept HBA_NONBLOCKING {
+    // A free release slot, else the one that has faded furthest.
+    auto slot = static_cast<std::size_t>(kMaxVoices);
+    double quietest = 2.0;
+    for (auto r = static_cast<std::size_t>(kMaxVoices); r < voices_.size(); ++r) {
+        const double g = voices_[r].active ? voices_[r].fadeOutGain : -1.0;
+        if (g < quietest) {
+            quietest = g;
+            slot = r;
+        }
+    }
+    auto& rv = voices_[slot];
+    rv = v;
+    rv.stealing = false;
+    rv.releaseStep = std::max(rv.fadeOutGain, 1.0e-6) / std::max(1.0, kStealFadeSeconds * sampleRate_);
+}
+
 void Engine::trigger(Articulation art, float velocity, float pitchRatio) noexcept HBA_NONBLOCKING {
     int chosen = -1;
     double oldestAge = -1.0;
@@ -159,6 +173,10 @@ void Engine::trigger(Articulation art, float velocity, float pitchRatio) noexcep
             chosen = i;
         }
     }
+
+    // All voices busy: the oldest keeps ringing in a release slot and fades out instead of being cut.
+    if (voices_[static_cast<std::size_t>(chosen)].active)
+        releaseVoice(voices_[static_cast<std::size_t>(chosen)]);
 
     const auto choke = static_cast<ChokeMode>(std::clamp(cachedParams_.choice(ParamId::chokeMode), 0, 2));
     for (int i = 0; i < kMaxVoices; ++i) {
@@ -177,7 +195,6 @@ void Engine::trigger(Articulation art, float velocity, float pitchRatio) noexcep
 
 void Engine::noteOn(int midiNote, float velocity, const Params& params) noexcept HBA_NONBLOCKING {
     cachedParams_ = params;
-    havePendingParams_ = true;
 
     const auto mode = static_cast<KeyTrackMode>(std::clamp(params.choice(ParamId::keyTrack), 0, 1));
     if (mode == KeyTrackMode::chromatic) {

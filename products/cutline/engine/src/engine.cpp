@@ -3,6 +3,7 @@
 #include "cl/pad_programs.h"
 
 #include <hba/dsp/denormals.h>
+#include <hba/dsp/gain.h>
 
 #include <algorithm>
 #include <array>
@@ -99,6 +100,7 @@ void Engine::Impl::reset() noexcept CL_NONBLOCKING {
     fillLatch = {};
     slicerKey = {};
     slicerPlanData.noteCount = 0;
+    bumpSlicerPlanRevision();
     wasPlaying = false;
     expectedNextPpq = 0.0;
     nextWindowStart = 0.0;
@@ -180,7 +182,7 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
     if (isDrum)
         audition.triggerDrumLane(laneHint >= 0 ? laneHint : 0, clampedVel);
     else
-        audition.noteOn(noteNum, clampedVel, false, laneHint);
+        audition.noteOn(noteNum, clampedVel);
     return true;
 }
 
@@ -219,6 +221,7 @@ void Engine::Impl::recordClipNoteOn(int midiNote, int vel, double ppq) noexcept 
     slot.vel = static_cast<std::uint8_t>(std::clamp(vel, 1, 127));
     slot.barIndex = bar;
     slot.active = true;
+    slot.open = true;
     capturedWrite = (capturedWrite + 1) % kMaxCapturedEvents;
 
     int cnt = 0;
@@ -232,14 +235,18 @@ void Engine::Impl::recordClipNoteOn(int midiNote, int vel, double ppq) noexcept 
 void Engine::Impl::recordClipNoteOff(int midiNote, double ppq) noexcept CL_NONBLOCKING {
     const double safePpq = ppq >= 0.0 ? ppq : lastTransportPpq;
     const double barBeat = safePpq - std::floor(safePpq / 4.0) * 4.0;
-    for (auto& c : captured) {
-        if (c.active && c.note == midiNote) {
-            double d = barBeat - c.barBeat;
-            if (d <= 0.01)
-                d += 4.0;
-            if (d > 0.02 && d < 3.9)
-                c.durBeats = d;
-        }
+    // A note-off closes only the newest still-held capture of its pitch, not every earlier note of that pitch.
+    for (int k = 1; k <= kMaxCapturedEvents; ++k) {
+        auto& c = captured[static_cast<std::size_t>((capturedWrite - k + kMaxCapturedEvents) % kMaxCapturedEvents)];
+        if (!c.active || !c.open || c.note != midiNote)
+            continue;
+        c.open = false;
+        double d = barBeat - c.barBeat;
+        if (d <= 0.01)
+            d += 4.0;
+        if (d > 0.02 && d < 3.9)
+            c.durBeats = d;
+        break;
     }
 }
 
@@ -494,6 +501,7 @@ void Engine::Impl::ensureSlicerPlan(const Params& params, double bpm) noexcept C
         return;
     compileSlicer(params, groove, currentScene, lastEffectiveHeld, bpm, slicerPlanData);
     slicerKey = now;
+    bumpSlicerPlanRevision();
 }
 
 // The compiled phrase, looping at the pattern's length.
@@ -708,7 +716,7 @@ void Engine::Impl::process(const Params& params, const Transport& transport, Mid
     wasSlicerLatch = latchNow;
     lastEffectiveHeld = effectiveHeld(params);
 
-    // What the pad surface is asked to do: touch, hold, or C3-F3 when Pad MIDI is on.
+    // What the pad surface is asked to do: touch, hold, or C4-F4 (60-65) when Pad MIDI is on.
     const bool midiPadActive = isDrum && params.on(ParamId::padMidi) && (midiPadHeld != 0u);
     const int reqProg = (midiPadActive && lastMidiPadProg >= 0)
                             ? std::clamp(lastMidiPadProg, 0, kPerfPadCount - 1)
@@ -1008,6 +1016,8 @@ void Engine::setGroove(const GrooveState& groove) noexcept CL_NONBLOCKING {
     impl_->groove = groove;
     ++impl_->grooveRevision;
 }
+GrooveState& Engine::grooveStorage() noexcept CL_NONBLOCKING { return impl_->groove; }
+void Engine::grooveChanged() noexcept CL_NONBLOCKING { ++impl_->grooveRevision; }
 
 void Engine::inputNoteOn(int midiNote, int velocity, double ppq) noexcept CL_NONBLOCKING {
     if (midiNote >= 60 && midiNote < 60 + kPerfPadCount) {
@@ -1072,6 +1082,7 @@ std::span<const SentNote> Engine::sentNotes() const noexcept CL_NONBLOCKING {
 
 PlayPosition Engine::position() const noexcept CL_NONBLOCKING { return impl_->pos; }
 const SlicerPlan& Engine::slicerPlan() const noexcept CL_NONBLOCKING { return impl_->slicerPlanData; }
+std::uint32_t Engine::slicerPlanRevision() const noexcept CL_NONBLOCKING { return impl_->slicerPlanRevision; }
 HeldNotes Engine::activeHeldNotes() const noexcept CL_NONBLOCKING { return impl_->lastEffectiveHeld; }
 int Engine::activeScene() const noexcept CL_NONBLOCKING { return impl_->currentScene; }
 int Engine::pendingScene() const noexcept CL_NONBLOCKING { return impl_->pendingSceneIdx; }

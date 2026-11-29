@@ -61,14 +61,20 @@ void PhraseTape::draw(visage::Canvas& canvas) {
         canvas.rectangle(tapeX + b0 * tapeW, tapeY + 1.0f * px, std::max(2.0f * px, (b1 - b0) * tapeW), 2.0f * px);
     }
 
-    // Subtle bar & beat gridlines
-    const int beatsTotal = std::max(1, static_cast<int>(std::lround(bars * v.beatsPerBar)));
-    for (int b = 1; b < beatsTotal; ++b) {
-        const float gx = tapeX + (static_cast<float>(b) / static_cast<float>(beatsTotal)) * tapeW;
-        const bool isBar =
-            (v.beatsPerBar >= 1.0) && (std::abs(std::fmod(static_cast<double>(b), v.beatsPerBar)) < 1.0e-4);
+    // Subtle beat (quarter-note) and bar gridlines, in the host's meter
+    const double beatsPerBar = v.beatsPerBar > 0.0 && std::isfinite(v.beatsPerBar) ? v.beatsPerBar : 4.0;
+    const double phraseBeats = static_cast<double>(bars) * beatsPerBar;
+    const auto gridLine = [&](double beat, bool isBar) {
+        const float gx = tapeX + static_cast<float>(beat / phraseBeats) * tapeW;
         canvas.setColor(isBar ? colour::withAlpha(colour::text, 0.18f) : colour::withAlpha(colour::text, 0.07f));
         canvas.rectangle(gx, tapeY + 2.0f * px, 1.0f * px, tapeH - 4.0f * px);
+    };
+    for (int bar = 0; bar < bars; ++bar) {
+        const double barStart = static_cast<double>(bar) * beatsPerBar;
+        if (bar > 0)
+            gridLine(barStart, true);
+        for (double beat = 1.0; beat < beatsPerBar - 1.0e-6; beat += 1.0)
+            gridLine(barStart + beat, false);
     }
 
     // Center zero line

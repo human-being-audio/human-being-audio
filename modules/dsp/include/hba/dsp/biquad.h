@@ -10,6 +10,9 @@
 
 namespace hba::dsp {
 
+// Builders return bypass() for a non-finite argument or a non-positive sample rate. Frequency is
+// clamped to 10 Hz .. 0.48 fs, Q to >= 0.05 (so 0, negative and tiny Q all give the broadest
+// response rather than a wire) and shelf slope to 0.1 .. 2.
 struct BiquadCoefs {
     double b0 = 1.0;
     double b1 = 0.0;
@@ -20,7 +23,7 @@ struct BiquadCoefs {
     static BiquadCoefs bypass() noexcept HBA_NONBLOCKING { return {}; }
 
     static BiquadCoefs lowpass(double hz, double q, double sampleRate) noexcept HBA_NONBLOCKING {
-        if (!(sampleRate > 0.0) || !(q > 0.0) || !std::isfinite(hz) || !std::isfinite(q) || !std::isfinite(sampleRate))
+        if (!(sampleRate > 0.0) || !std::isfinite(hz) || !std::isfinite(q) || !std::isfinite(sampleRate))
             return bypass();
         const double maxHz = 0.48 * sampleRate;
         const double f = std::clamp(hz, std::min(10.0, maxHz), maxHz);
@@ -33,7 +36,7 @@ struct BiquadCoefs {
     }
 
     static BiquadCoefs highpass(double hz, double q, double sampleRate) noexcept HBA_NONBLOCKING {
-        if (!(sampleRate > 0.0) || !(q > 0.0) || !std::isfinite(hz) || !std::isfinite(q) || !std::isfinite(sampleRate))
+        if (!(sampleRate > 0.0) || !std::isfinite(hz) || !std::isfinite(q) || !std::isfinite(sampleRate))
             return bypass();
         const double maxHz = 0.48 * sampleRate;
         const double f = std::clamp(hz, std::min(10.0, maxHz), maxHz);
@@ -46,7 +49,7 @@ struct BiquadCoefs {
     }
 
     static BiquadCoefs bandpass(double hz, double q, double sampleRate) noexcept HBA_NONBLOCKING {
-        if (!(sampleRate > 0.0) || !(q > 0.0) || !std::isfinite(hz) || !std::isfinite(q) || !std::isfinite(sampleRate))
+        if (!(sampleRate > 0.0) || !std::isfinite(hz) || !std::isfinite(q) || !std::isfinite(sampleRate))
             return bypass();
         const double maxHz = 0.48 * sampleRate;
         const double f = std::clamp(hz, std::min(10.0, maxHz), maxHz);
@@ -58,7 +61,7 @@ struct BiquadCoefs {
     }
 
     static BiquadCoefs peak(double hz, double q, double gainDb, double sampleRate) noexcept HBA_NONBLOCKING {
-        if (!(sampleRate > 0.0) || !(q > 0.0) || !std::isfinite(hz) || !std::isfinite(q) || !std::isfinite(gainDb) ||
+        if (!(sampleRate > 0.0) || !std::isfinite(hz) || !std::isfinite(q) || !std::isfinite(gainDb) ||
             !std::isfinite(sampleRate))
             return bypass();
         const double maxHz = 0.48 * sampleRate;
@@ -72,28 +75,9 @@ struct BiquadCoefs {
                 (1.0 - alpha / a) * invA0};
     }
 
-    static BiquadCoefs lowShelf(double hz, double slope, double gainDb, double sampleRate) noexcept HBA_NONBLOCKING {
-        if (!(sampleRate > 0.0) || !(slope > 0.0) || !std::isfinite(slope) || !std::isfinite(hz) ||
-            !std::isfinite(gainDb) || !std::isfinite(sampleRate))
-            return bypass();
-        const double maxHz = 0.48 * sampleRate;
-        const double f = std::clamp(hz, std::min(10.0, maxHz), maxHz);
-        const double a = std::pow(10.0, std::clamp(gainDb, -96.0, 96.0) / 40.0);
-        const double w0 = kTwoPi * f / sampleRate;
-        const double c = std::cos(w0);
-        const double s = std::sin(w0);
-        const double alpha =
-            0.5 * s * std::sqrt(std::max(1.0e-6, (a + 1.0 / a) * (1.0 / std::clamp(slope, 0.1, 2.0) - 1.0) + 2.0));
-        const double twoSqrtAAlpha = 2.0 * std::sqrt(a) * alpha;
-        const double invA0 = 1.0 / ((a + 1.0) + (a - 1.0) * c + twoSqrtAAlpha);
-        return {a * ((a + 1.0) - (a - 1.0) * c + twoSqrtAAlpha) * invA0, 2.0 * a * ((a - 1.0) - (a + 1.0) * c) * invA0,
-                a * ((a + 1.0) - (a - 1.0) * c - twoSqrtAAlpha) * invA0, -2.0 * ((a - 1.0) + (a + 1.0) * c) * invA0,
-                ((a + 1.0) + (a - 1.0) * c - twoSqrtAAlpha) * invA0};
-    }
-
     static BiquadCoefs highShelf(double hz, double slope, double gainDb, double sampleRate) noexcept HBA_NONBLOCKING {
-        if (!(sampleRate > 0.0) || !(slope > 0.0) || !std::isfinite(slope) || !std::isfinite(hz) ||
-            !std::isfinite(gainDb) || !std::isfinite(sampleRate))
+        if (!(sampleRate > 0.0) || !std::isfinite(slope) || !std::isfinite(hz) || !std::isfinite(gainDb) ||
+            !std::isfinite(sampleRate))
             return bypass();
         const double maxHz = 0.48 * sampleRate;
         const double f = std::clamp(hz, std::min(10.0, maxHz), maxHz);

@@ -19,7 +19,7 @@ public:
     struct Input
     {
         bool alwaysEngaged = false, touch = false, hold = false;
-        PadProgram program = PadProgram::cut;
+        PadProgram program = PadProgram::cut; // one of the eight
         PadQuantize quantize = PadQuantize::beat;
     };
 
@@ -42,8 +42,9 @@ public:
     // boundary and fade rather than cutting to the input.
     void arm() noexcept HBA_NONBLOCKING;
     // beatsIntoBar must be normalised to [-h, beatsPerBar - h), where h = .5 *
-    // beatsPerSample, as returned by Cutter::renderPosition().
-    Step process(const Input&, double beatsIntoBar, double beatsPerBar, double beatsPerSample) noexcept HBA_NONBLOCKING;
+    // beatsPerSample, as returned by Cutter::renderPosition(), so a bar line
+    // is always near zero whatever the meter.
+    Step process(const Input&, double beatsIntoBar, double beatsPerSample) noexcept HBA_NONBLOCKING;
 
     PadProgram activeProgram() const noexcept HBA_NONBLOCKING { return active; }
     std::optional<PadProgram> pendingProgram() const noexcept HBA_NONBLOCKING { return pending; }
