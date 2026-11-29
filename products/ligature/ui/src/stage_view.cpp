@@ -2,7 +2,9 @@
 #include "stage_view.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <optional>
 
 namespace lg::ui {
 

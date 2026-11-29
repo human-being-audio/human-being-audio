@@ -6,6 +6,7 @@
 
 #include <hba/host/plugin_editor.h>
 
+#include <functional>
 #include <string>
 
 namespace lg {

@@ -8,6 +8,7 @@
 #include <hba/host/offline_export.h>
 #include <hba/host/parameters.h>
 
+#include <algorithm>
 #include <span>
 
 namespace lg {

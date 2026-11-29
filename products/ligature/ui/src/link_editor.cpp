@@ -13,6 +13,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <string>
 
 namespace lg::ui {

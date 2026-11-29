@@ -5,6 +5,7 @@
 #include "lg/palette.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace lg {
 

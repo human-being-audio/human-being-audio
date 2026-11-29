@@ -6,6 +6,7 @@
 
 #include <visage/widgets.h>
 
+#include <array>
 #include <chrono>
 #include <functional>
 #include <string>

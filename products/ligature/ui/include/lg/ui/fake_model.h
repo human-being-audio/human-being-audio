@@ -4,6 +4,10 @@
 
 #include "lg/ui/model.h"
 
+#include <algorithm>
+#include <functional>
+#include <optional>
+
 namespace lg::ui {
 
 class FakeModel final : public Model {
