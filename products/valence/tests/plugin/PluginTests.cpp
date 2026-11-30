@@ -211,6 +211,34 @@ TEST_CASE("Valence state round-trip, Undo/Redo, and A/B history persist", "[plug
     CHECK(restored.modMatrix()[2].amount == Catch::Approx(testSlot.amount).margin(0.005f));
 }
 
+TEST_CASE("Valence takes back a drawn LFO shape and its switch-on in one Undo", "[plugin]") {
+    ensureJuce();
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+
+    const float shapeBefore = model.get(vl::ParamId::lfo1Shape);
+    const hba::dsp::Curve curveBefore = model.customLfoCurve(0);
+    REQUIRE(shapeBefore != static_cast<float>(vl::LfoShape::syncCustom));
+    REQUIRE_FALSE(model.canUndo());
+
+    // What the curve editor does when a quick shape is applied to a lane on a built-in shape.
+    hba::dsp::Curve drawn{};
+    hba::dsp::addPoint(drawn, {0.0f, 0.4f, 0.0f, hba::dsp::Segment::line});
+    hba::dsp::addPoint(drawn, {0.6f, -0.8f, 0.0f, hba::dsp::Segment::smooth});
+    model.setCustomLfoCurveSingleStep(0, drawn);
+    model.beginJoined(vl::ParamId::lfo1Shape);
+    model.set(vl::ParamId::lfo1Shape, static_cast<float>(vl::LfoShape::syncCustom));
+    model.end(vl::ParamId::lfo1Shape);
+    REQUIRE(model.customLfoCurve(0) == drawn);
+    REQUIRE(model.get(vl::ParamId::lfo1Shape) == static_cast<float>(vl::LfoShape::syncCustom));
+
+    model.undo();
+    CHECK(model.get(vl::ParamId::lfo1Shape) == shapeBefore);
+    CHECK(model.customLfoCurve(0) == curveBefore);
+    CHECK_FALSE(model.canUndo());
+}
+
 TEST_CASE("Valence renders a mono host block beyond prepared size", "[plugin][oversized]") {
     ensureJuce();
     vl::PluginProcessor proc;

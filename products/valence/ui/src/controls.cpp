@@ -692,6 +692,8 @@ void TabRow::mouseExit(const visage::MouseEvent&) {
 
 TextButton::TextButton(Context& context, std::string label, std::function<void()> onClick, float designSize)
     : context_(context), label_(std::move(label)), onClick_(std::move(onClick)), size_(designSize) {
+    setName(label_);
+    setAcceptsKeystrokes(true);
     context_.live.push_back(this);
 }
 
@@ -708,6 +710,7 @@ void TextButton::setEnabled(bool enabled) {
     if (enabled == enabled_)
         return;
     enabled_ = enabled;
+    setAcceptsKeystrokes(enabled);
     redraw();
 }
 
@@ -731,6 +734,7 @@ void TextButton::draw(visage::Canvas& canvas) {
     const float rest = !enabled_ ? 0.18f : (active_ ? 1.0f : 0.42f);
     const float a = lerp(rest, 1.0f, hover_.value) * (1.0f - 0.35f * press_.value);
     text(canvas, context_, label_, 0.0f, 0.0f, width(), height(), size_, a, active_ ? Weight::medium : weight_, just_);
+    hba::ui::drawKeyboardFocus(canvas, *this, context_.scale);
 }
 
 void TextButton::mouseEnter(const visage::MouseEvent&) {
@@ -752,10 +756,31 @@ void TextButton::mouseDown(const visage::MouseEvent& e) {
             onRight_();
         return;
     }
+    activate();
+}
+
+void TextButton::activate() {
+    if (!enabled_)
+        return;
     press_.snap(1.0f);
     redraw();
     if (onClick_)
         onClick_();
+}
+
+// Return or Space presses it; with Shift, its secondary action (what a right-click opens).
+bool TextButton::keyPress(const visage::KeyEvent& key) {
+    if (!enabled_ || key.isMainModifier())
+        return false;
+    if (key.keyCode() != visage::KeyCode::Return && key.keyCode() != visage::KeyCode::Space)
+        return false;
+    if (!key.isRepeat()) {
+        if (key.isShiftDown() && onRight_)
+            onRight_();
+        else
+            activate();
+    }
+    return true;
 }
 
 // ---------------------------------------------------------------------------------------------

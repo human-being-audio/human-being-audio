@@ -194,10 +194,12 @@ class CurveEditor final : public Panel {
   private:
     ParamId shapeId() const { return lane_ == 0 ? ParamId::lfo1Shape : ParamId::lfo2Shape; }
 
+    // Switches the lane to its drawn shape as part of the curve edit already begun, so one Undo
+    // takes back both the curve and the switch.
     void useCustom() {
         const int shape = static_cast<int>(std::lround(context_.model.get(shapeId())));
         if (!isLfoCustom(shape)) {
-            context_.model.begin(shapeId());
+            context_.model.beginJoined(shapeId());
             context_.model.set(shapeId(), static_cast<float>(LfoShape::syncCustom));
             context_.model.end(shapeId());
         }

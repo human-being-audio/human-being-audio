@@ -65,7 +65,8 @@ enum class StageTap : std::uint8_t {
 inline constexpr std::size_t kStageTapCount = static_cast<std::size_t>(StageTap::count);
 
 // Lock-free history of the stage taps: one writer (audio thread), one reader (editor).
-// The reader only touches the newest half of the ring, which the writer cannot reach during a copy.
+// Every cell is an atomic, so a read that overlaps a write is never a data race. A read the writer
+// lapped while it was copying is noticed afterwards and taken again.
 class StageScope {
   public:
     static constexpr std::size_t kCapacity = 8192;
@@ -74,22 +75,38 @@ class StageScope {
 
     void push(const Frame& frame) noexcept VL_NONBLOCKING {
         const std::uint64_t w = written_.load(std::memory_order_relaxed);
-        frames_[static_cast<std::size_t>(w) & (kCapacity - 1)] = frame;
+        auto& cells = frames_[static_cast<std::size_t>(w) & (kCapacity - 1)];
+        for (std::size_t t = 0; t < kStageTapCount; ++t)
+            cells[t].store(frame[t], std::memory_order_relaxed);
         written_.store(w + 1, std::memory_order_release);
     }
 
     // Copies the newest `count` samples of one tap into `dst`, oldest first (zero-filled before the
-    // start of the stream). Returns the total number of frames written so far.
+    // start of the stream). Returns the total number of frames written so far. If the writer keeps
+    // overtaking the copy (a render running far faster than real time), `dst` is silence.
     std::uint64_t read(StageTap tap, float* dst, std::size_t count) const noexcept {
         reads_.fetch_add(1, std::memory_order_relaxed);
         const std::size_t n = count < kMaxRead ? count : kMaxRead;
-        const std::uint64_t w = written_.load(std::memory_order_acquire);
         const auto t = static_cast<std::size_t>(tap);
-        for (std::size_t i = 0; i < n; ++i) {
-            const std::uint64_t age = n - i; // 1 = newest
-            dst[count - n + i] = age <= w ? frames_[static_cast<std::size_t>(w - age) & (kCapacity - 1)][t] : 0.0f;
-        }
         for (std::size_t i = 0; i < count - n; ++i)
+            dst[i] = 0.0f;
+        std::uint64_t w = 0;
+        for (int attempt = 0; attempt < kReadAttempts; ++attempt) {
+            w = written_.load(std::memory_order_acquire);
+            for (std::size_t i = 0; i < n; ++i) {
+                const std::uint64_t age = n - i; // 1 = newest
+                dst[count - n + i] = age <= w ? frames_[static_cast<std::size_t>(w - age) & (kCapacity - 1)][t].load(
+                                                    std::memory_order_relaxed)
+                                              : 0.0f;
+            }
+            // The oldest sample copied is replaced once the writer has moved on by kCapacity - n,
+            // and its cell is written just before the count that says so.
+            const std::uint64_t after = written_.load(std::memory_order_acquire);
+            if (after - w < kCapacity - n)
+                return w;
+            w = after;
+        }
+        for (std::size_t i = count - n; i < count; ++i)
             dst[i] = 0.0f;
         return w;
     }
@@ -99,7 +116,10 @@ class StageScope {
     std::uint64_t reads() const noexcept VL_NONBLOCKING { return reads_.load(std::memory_order_relaxed); }
 
   private:
-    std::array<Frame, kCapacity> frames_{};
+    static_assert(std::atomic<float>::is_always_lock_free, "the audio thread must not block on a scope cell");
+    static constexpr int kReadAttempts = 3;
+
+    std::array<std::array<std::atomic<float>, kStageTapCount>, kCapacity> frames_{};
     std::atomic<std::uint64_t> written_{0};
     mutable std::atomic<std::uint64_t> reads_{0};
 };

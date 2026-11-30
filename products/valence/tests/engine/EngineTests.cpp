@@ -15,8 +15,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -684,4 +686,45 @@ TEST_CASE("Valence 2.0: FreqShift, VariSlope, all 17 SatTypes, 8 Characters, Uni
         }
         CHECK(pk > 0.05f);
     }
+}
+
+TEST_CASE("Stage scope returns the newest samples in order across a wrap", "[engine]") {
+    const auto out = static_cast<std::size_t>(vl::StageTap::output);
+    const auto src = static_cast<std::size_t>(vl::StageTap::sourceA);
+    auto scope = std::make_unique<vl::StageScope>();
+    const auto push = [&](int value) {
+        vl::StageScope::Frame frame{};
+        frame[out] = static_cast<float>(value);
+        frame[src] = -static_cast<float>(value);
+        scope->push(frame);
+    };
+
+    std::array<float, 8> got{};
+    got.fill(9.0f);
+    REQUIRE(scope->read(vl::StageTap::output, got.data(), got.size()) == 0);
+    for (float v : got)
+        REQUIRE(v == 0.0f);
+
+    for (int i = 1; i <= 5; ++i)
+        push(i);
+    REQUIRE(scope->read(vl::StageTap::output, got.data(), got.size()) == 5);
+    REQUIRE(got == std::array<float, 8>{0.0f, 0.0f, 0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f});
+    REQUIRE(scope->read(vl::StageTap::sourceA, got.data(), got.size()) == 5);
+    REQUIRE(got[7] == -5.0f);
+
+    // Past the end of the ring the newest samples still come back, oldest first.
+    const int total = static_cast<int>(vl::StageScope::kCapacity) + 7;
+    for (int i = 6; i <= total; ++i)
+        push(i);
+    REQUIRE(scope->read(vl::StageTap::output, got.data(), got.size()) == static_cast<std::uint64_t>(total));
+    for (std::size_t i = 0; i < got.size(); ++i)
+        REQUIRE(got[i] == static_cast<float>(total - 7 + static_cast<int>(i)));
+
+    // A request longer than the readable half is padded with silence at the front.
+    std::vector<float> wide(vl::StageScope::kMaxRead + 4, 9.0f);
+    scope->read(vl::StageTap::output, wide.data(), wide.size());
+    REQUIRE(wide[0] == 0.0f);
+    REQUIRE(wide[3] == 0.0f);
+    REQUIRE(wide[4] == static_cast<float>(total - static_cast<int>(vl::StageScope::kMaxRead) + 1));
+    REQUIRE(wide.back() == static_cast<float>(total));
 }

@@ -203,8 +203,8 @@ class TabRow final : public visage::Frame, public Live {
     int drawn_ = -2;
 };
 
-// A quiet text button (top bar).
-class TextButton final : public visage::Frame, public Live {
+// A quiet text button (top bar). An action control, so keyboard focus and screen readers reach it.
+class TextButton final : public visage::Frame, public Live, public hba::ui::ActionControl {
   public:
     TextButton(Context& context, std::string label, std::function<void()> onClick, float designSize = 11.5f);
     ~TextButton() override;
@@ -220,6 +220,9 @@ class TextButton final : public visage::Frame, public Live {
     void mouseEnter(const visage::MouseEvent&) override;
     void mouseExit(const visage::MouseEvent&) override;
     void mouseDown(const visage::MouseEvent& e) override;
+    bool keyPress(const visage::KeyEvent& key) override;
+    void focusChanged(bool, bool) override { redraw(); }
+    void activate() override;
 
   private:
     Context& context_;
