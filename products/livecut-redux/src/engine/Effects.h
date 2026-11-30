@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "engine/ExactEquality.h"
 #include "hba/dsp/nonblocking.h"
 
 #include <cstddef>
@@ -23,6 +24,7 @@ struct CrusherParameters
     float maxBits = 32.0f;
     double minHz = 192000.0; // sample-and-hold rate; at or above the sample rate it does nothing
     double maxHz = 192000.0;
+    LIVECUT_EXACT_EQUALITY(CrusherParameters)
 };
 
 // Reduces bit depth and sample rate, after BBCut's CutBit1.
@@ -61,6 +63,7 @@ struct CombParameters
     float feedback = 0.5f;
     float minDelayMs = 10.0f;
     float maxDelayMs = 10.0f;
+    LIVECUT_EXACT_EQUALITY(CombParameters)
 };
 
 // A comb filter whose delay follows the cuts.

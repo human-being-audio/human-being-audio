@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "engine/ExactEquality.h"
 #include "engine/Primitives.h"
 #include "hba/dsp/nonblocking.h"
 #include "hba/dsp/svf.h"
@@ -45,6 +46,7 @@ struct ImpactParameters
         float tailLevel = 0.0f; // [0, 1], sweep only
         float tailDecayMs = 600.0f; // [50, 2000], sweep only
         float mix = 1.0f;
+        LIVECUT_EXACT_EQUALITY(Filter)
     } filter;
 
     struct Drive
@@ -57,6 +59,7 @@ struct ImpactParameters
         float envelopeDb = 0.0f; // [-24, 24]
         float repeatDb = 0.0f; // [-24, 24]
         float mix = 1.0f;
+        LIVECUT_EXACT_EQUALITY(Drive)
     } drive;
 
     struct Transient
@@ -67,10 +70,12 @@ struct ImpactParameters
         float sustainDb = 0.0f; // [-18, 18]
         float timeMs = 40.0f; // [10, 200]
         float mix = 1.0f;
+        LIVECUT_EXACT_EQUALITY(Transient)
     } transient;
 
     float attackMs = 1.0f; // [0, 25]
     float decayMs = 80.0f; // [5, 1000], decay time to -60 dB
+    LIVECUT_EXACT_EQUALITY(ImpactParameters)
 };
 
 namespace detail

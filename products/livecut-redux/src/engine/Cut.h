@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "engine/ExactEquality.h"
 #include "hba/dsp/nonblocking.h"
 
 #include <algorithm>
@@ -134,6 +135,7 @@ struct CutParameters
     // Loops
     double loopBars = 0.0; // the outer loop as a fraction of the bar: 1, 1/2 or 1/4; 0 plays no loop
     int loopDepth = 0;     // the levels nested inside it, 0 to 3
+    LIVECUT_EXACT_EQUALITY(CutParameters)
 };
 
 inline double totalUnits(std::span<const Cut> cuts) noexcept HBA_NONBLOCKING {

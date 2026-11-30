@@ -90,6 +90,7 @@ void FrequencyEffects::reset() noexcept HBA_NONBLOCKING {
     channels = {};
     frequency = wet = mode = {};
     phase = 0.0;
+    quadratureStale = false;
 }
 
 void FrequencyEffects::setParameters(const FrequencyParameters& next) noexcept HBA_NONBLOCKING {
@@ -117,23 +118,35 @@ void FrequencyEffects::process(float& left, float& right, double envelope, doubl
     wet.setTarget (parameters.enabled && selected && target != 0.0 ? parameters.mix : 0.0, rampSamples);
     const auto hz = frequency.next(), mix = wet.next(), shiftMix = mode.next();
     const bool audible = mix > 0.0;
+    // The allpass pair only feeds the frequencyShift blend. Switched off
+    // (disabled or zero mix, not merely an unselected cut) and faded out, or
+    // settled in Ring, it cannot reach the output, so it is not run. When next
+    // needed it restarts from rest under the 2 ms wet/mode ramp; its image
+    // sideband settles with the IIR's own time constants. Unselected cuts keep
+    // it warm, so chance gating stays sample-exact to a never-gated run.
+    const bool switchedOff = !(parameters.enabled && parameters.mix > 0.0f) && wet.restingAtZero();
+    const bool quadrature = !switchedOff && !mode.restingAtZero();
+    if (quadrature && quadratureStale)
+        channels = {};
+    quadratureStale = !quadrature;
     const auto cosine = audible ? std::cos(phase) : 1.0;
     const auto sine = audible ? std::sin(phase) : 0.0;
     const std::array<float*, 2> samples { &left, &right };
     for (std::size_t channel = 0; channel < samples.size(); ++channel)
     {
         const auto dry = static_cast<double> (*samples[channel]);
-        const auto pair = channels[channel].process (dry, coefficients);
-        if (audible) {
-            const auto ring = dry * cosine;
+        const auto ring = dry * cosine;
+        auto processed = ring;
+        if (quadrature) {
+            const auto pair = channels[channel].process(dry, coefficients);
             const auto translated = pair[0] * cosine - pair[1] * sine;
-            const auto processed = ring + shiftMix * (translated - ring);
-            *samples[channel] = static_cast<float> (dry + mix * (processed - dry));
+            processed = ring + shiftMix * (translated - ring);
         }
+        if (audible)
+            *samples[channel] = static_cast<float>(dry + mix * (processed - dry));
     }
-    // Keep carrier and quadrature warm while disabled or chance-false, so a
-    // re-enable is sample-exact to a never-disabled run (no sideband smear while
-    // the IIR pair settles). No cut-local oscillator reset or musical
+    // The carrier always turns, so a re-enabled shift keeps the phase of a
+    // never-disabled run. No cut-local oscillator reset or musical
     // random-stream consumption occurs.
     phase += 2.0 * pi * hz / sampleRate;
     if (phase >= pi)
