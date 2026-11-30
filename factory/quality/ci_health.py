@@ -32,6 +32,15 @@ AGGREGATOR = "Studio PR checks"  # Fails whenever any lane fails, so it never sa
 LANES = ("ubuntu", "windows", "macos", "rtsan", "livecut-macos", "livecut-windows")
 
 
+UNSAFE = re.compile(r"[^A-Za-z0-9._/@()· :+-]")
+
+
+def safe(text, limit=100):
+    """Branch names, job names and cache keys can come from anyone's pull request (this repository is public), and an
+    unattended agent reads this report. Keep only plain identifier characters so none of it can read as instructions."""
+    return UNSAFE.sub("?", str(text))[:limit]
+
+
 def parse_time(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00")) if text else None
 
@@ -80,7 +89,7 @@ def summarize_runs(runs, products):
         start = min(parse_time(j["started_at"]) for j in jobs)
         end = max(parse_time(j["completed_at"]) for j in jobs)
         summaries.append({
-            "id": run["id"], "event": run["event"], "branch": run["branch"],
+            "id": run["id"], "event": safe(run["event"]), "branch": safe(run["branch"]),
             "full": full,
             "wall": round(minutes(start, end), 1),
             "runner_minutes": round(sum(minutes(parse_time(j["started_at"]), parse_time(j["completed_at"]))
@@ -90,8 +99,10 @@ def summarize_runs(runs, products):
                     "max": round(max(v), 1)} for name, v in lane_minutes.items() if name in LANES}
     queue = {"jobs": len(waits), "over_1_min": sum(w > 1 for w in waits),
              "p90": round(percentile(waits, 0.9), 1) if waits else 0.0, "max": round(max(waits), 1) if waits else 0.0}
+    # Only catalogue products can be ranked: a pull request's own workflow file can name jobs anything.
+    known = {p: v for p, v in mac_minutes.items() if p in products}
     return {"runs": summaries, "lanes": stats, "macos_queue": queue,
-            "macos_ranking": ranking(mac_minutes, native.MACOS_LONGEST_FIRST)}
+            "macos_ranking": ranking(known, native.MACOS_LONGEST_FIRST)}
 
 
 def ranking(mac_minutes, current, min_samples=3):
@@ -112,7 +123,7 @@ def dead_caches(caches, open_prs):
     for cache in caches:
         pr = PR_REF.match(cache["ref"])
         if pr and int(pr.group(1)) not in open_prs:
-            dead.append((cache, f"PR #{pr.group(1)} is closed"))
+            dead.append((cache, f"PR #{pr.group(1)} is closed"))  # group(1) is digits only
             continue
         per_commit = PER_COMMIT.match(cache["key"])
         if per_commit:
@@ -120,7 +131,7 @@ def dead_caches(caches, open_prs):
             newest.setdefault(slot, []).append(cache)
     for (ref, family), entries in newest.items():
         entries.sort(key=lambda c: c["created_at"], reverse=True)
-        dead += [(c, f"superseded by a newer {family} entry on {ref}") for c in entries[1:]]
+        dead += [(c, f"superseded by a newer {safe(family)} entry on {safe(ref)}") for c in entries[1:]]
     return dead
 
 
@@ -132,9 +143,9 @@ def summarize_caches(caches, dead):
     total = sum(c["size_in_bytes"] for c in caches)
     return {"count": len(caches), "total_mb": round(total / 2**20), "quota_pct": round(100 * total / CACHE_QUOTA),
             "by_ref_mb": {k: round(v / 2**20) for k, v in by_ref.items()},
-            "largest": [(c["key"], round(c["size_in_bytes"] / 2**20)) for c in
+            "largest": [(safe(c["key"]), round(c["size_in_bytes"] / 2**20)) for c in
                         sorted(caches, key=lambda c: -c["size_in_bytes"])[:5]],
-            "dead": [{"id": c["id"], "key": c["key"], "ref": c["ref"], "mb": round(c["size_in_bytes"] / 2**20),
+            "dead": [{"id": c["id"], "key": safe(c["key"]), "ref": safe(c["ref"]), "mb": round(c["size_in_bytes"] / 2**20),
                       "why": why} for c, why in dead],
             "dead_mb": round(sum(c["size_in_bytes"] for c, _ in dead) / 2**20)}
 
@@ -158,7 +169,9 @@ def collect(repo, days):
     since = (datetime.now(timezone.utc) - timedelta(days=days)).date().isoformat()
     listed = gh_lines("api", "-X", "GET", f"repos/{repo}/actions/workflows/{WORKFLOW}/runs", "-f", f"created=>={since}",
                       "-f", "per_page=100", "--paginate", "--jq", ".workflow_runs[]")
-    finished = [r for r in listed if r["status"] == "completed" and r["conclusion"] in ("success", "failure")]
+    # Runs from forks carry the fork's own workflow file and branch name: leave them out of every statistic.
+    finished = [r for r in listed if r["status"] == "completed" and r["conclusion"] in ("success", "failure")
+                and (r.get("head_repository") or {}).get("full_name") == repo]
     runs = []
     for r in sorted(finished, key=lambda r: r["created_at"]):
         try:
@@ -174,9 +187,9 @@ def collect(repo, days):
         if r["attempt"] > 1 and r["conclusion"] == "success":
             first = gh_lines("api", f"repos/{repo}/actions/runs/{r['id']}/attempts/1/jobs?per_page=100", "--paginate",
                              "--jq", ".jobs[]")
-            failed = sorted(j["name"] for j in first if j["conclusion"] == "failure" and j["name"] != AGGREGATOR)
+            failed = sorted(safe(j["name"]) for j in first if j["conclusion"] == "failure" and j["name"] != AGGREGATOR)
             if failed:
-                flaky.append({"run": r["id"], "branch": r["branch"], "failed_then_passed": failed})
+                flaky.append({"run": r["id"], "branch": safe(r["branch"]), "failed_then_passed": failed})
     caches = gh_lines("api", f"repos/{repo}/actions/caches?per_page=100", "--paginate", "--jq", ".actions_caches[]")
     open_prs = {p["number"] for p in json.loads(gh("pr", "list", "-R", repo, "--state", "open", "--limit", "500",
                                                    "--json", "number"))}
