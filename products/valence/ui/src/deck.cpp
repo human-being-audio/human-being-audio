@@ -3,10 +3,14 @@
 // zones - what it is (left), its scales (centre), what it is doing right now (right).
 #include "panels.h"
 
+#include <hba/dsp/unison.h>
+
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <memory>
 
 namespace vl::ui {
 
@@ -241,6 +245,261 @@ void envelopeZone(Page& page, const char* caption, ParamId a, ParamId d, ParamId
 }
 
 // ---------------------------------------------------------------------------------------------
+// Oscillator display. A table's frames recede in depth with the live morph position lit among
+// them; the Hyper modes show every voice of the swarm, drifting at its real detune while it sounds.
+
+class OscView {
+  public:
+    OscView(Context& ctx, int osc) : ctx_(ctx), osc_(osc) {}
+
+    bool hyper() const { return mode_ == OscMode::hyperSaw || mode_ == OscMode::hyperPulse; }
+    // Classic VA is the one table-free mode besides the swarms.
+    bool userTable() const { return !hyper() && mode_ != OscMode::classicVa && wave_ == 16; }
+    int voices() const { return voiceCount_; }
+
+    // Returns true when the picture changed.
+    bool tick() {
+        auto& m = ctx_.model;
+        const auto& tel = m.visuals();
+        const auto pick = [&m](ParamId id) { return static_cast<int>(std::lround(m.get(id))); };
+        const auto mode = static_cast<OscMode>(pick(osc_ == 0 ? ParamId::osc1Mode : ParamId::osc2Mode));
+        const int wave = pick(osc_ == 0 ? ParamId::osc1Wave : ParamId::osc2Wave);
+        const float shape = m.get(ParamId::osc1Shape);
+        const float detune = std::round(tel.effDetune * 100.0f) / 100.0f;
+        const float density = std::min(m.get(ParamId::hyperDensity), osc_ == 0 ? 9.0f : 5.0f);
+        const float morph = tel.effMorph, base = m.get(ParamId::wtMorph);
+
+        bool dirty = !primed_;
+        const bool shapeChanged = !primed_ || mode != mode_ || wave != wave_ || shape != shape_ || detune != detune_;
+        mode_ = mode;
+        wave_ = wave;
+        shape_ = shape;
+        detune_ = detune;
+        if (base != base_) {
+            base_ = base;
+            dirty = true;
+        }
+
+        if (hyper()) {
+            if (shapeChanged || density != density_ || std::abs(morph - morph_) > 0.002f) {
+                density_ = density;
+                morph_ = morph;
+                buildSwarm();
+                dirty = true;
+            }
+            if (tel.sounding && voiceCount_ > 1) {
+                for (int i = 0; i < voiceCount_; ++i) {
+                    auto& v = swarm_[static_cast<std::size_t>(i)];
+                    v.phase += v.beatHz * ctx_.dt;
+                    v.phase -= std::floor(v.phase);
+                }
+                dirty = true;
+            }
+        } else {
+            if (shapeChanged) {
+                for (std::size_t i = 0; i < kFrames; ++i)
+                    Engine::oscillatorCycle(mode_, wave_, static_cast<float>(i) / static_cast<float>(kFrames - 1),
+                                            shape_, detune_, 0.0f, frames_[i].data(), kPoints);
+                dirty = true;
+            }
+            if (shapeChanged || std::abs(morph - morph_) > 0.0015f) {
+                morph_ = morph;
+                Engine::oscillatorCycle(mode_, wave_, morph_, shape_, detune_, 0.0f, live_.data(), kPoints);
+                dirty = true;
+            }
+            if (userTable() && osc_ == 0) { // the engine's own preview knows the imported table
+                const auto& w = tel.oscWave;
+                float sum = 0.0f;
+                for (std::size_t i = 0; i < kPoints; ++i) {
+                    const float at = static_cast<float>(i) * static_cast<float>(w.size()) / static_cast<float>(kPoints);
+                    const auto i0 = static_cast<std::size_t>(at) % w.size();
+                    const float f = at - std::floor(at);
+                    live_[i] = lerp(w[i0], w[(i0 + 1) % w.size()], f);
+                    sum += live_[i] * static_cast<float>(i + 1);
+                }
+                if (sum != userSum_) {
+                    userSum_ = sum;
+                    dirty = true;
+                }
+            }
+        }
+        primed_ = true;
+        return dirty;
+    }
+
+    // All arguments in physical pixels; `frame` is the panel being drawn into.
+    void draw(visage::Canvas& canvas, const visage::Frame& frame, float x, float y, float w, float h) const {
+        const float depthX = w * 0.2f, depthY = h * 0.5f;
+        const float tw = w - depthX, amp = h * 0.21f;
+        const float yb = y + h - amp * 1.25f;
+        const float thin = std::max(1.0f, ctx_.px(0.9f));
+
+        const auto trace = [&](const Cycle& c, float shift, float t, unsigned stroke, float thickness, float cover,
+                               unsigned glow) {
+            const float ox = x + depthX * t, oy = yb - depthY * t;
+            visage::Path line, area;
+            float last = 0.0f;
+            for (int i = 0; i <= kPoints; ++i) {
+                const int at = i + static_cast<int>(std::lround(shift * static_cast<float>(kPoints)));
+                const float v = c[static_cast<std::size_t>(at % kPoints)];
+                const float px_ = ox + tw * static_cast<float>(i) / static_cast<float>(kPoints);
+                const float py_ = oy - std::clamp(v, -1.25f, 1.25f) * amp;
+                // An edge (a saw's flyback, a pulse's step) is a gap, not a line: the wave is not there.
+                if (i == 0 || std::abs(v - last) > 0.8f)
+                    line.moveTo(px_, py_);
+                else
+                    line.lineTo(px_, py_);
+                if (i == 0)
+                    area.moveTo(px_, py_);
+                else
+                    area.lineTo(px_, py_);
+                last = v;
+            }
+            if (cover > 0.0f) {
+                // Nearer traces hide the ones behind them, so the stack reads as a surface.
+                area.lineTo(ox + tw, oy + amp * 1.3f);
+                area.lineTo(ox, oy + amp * 1.3f);
+                area.close();
+                canvas.setColor(colour::withAlpha(colour::bg, cover));
+                canvas.fill(area, 0.0f, 0.0f, frame.width(), frame.height());
+            }
+            if (glow != 0u) {
+                canvas.setColor(glow);
+                canvas.stroke(line, 0.0f, 0.0f, frame.width(), frame.height(), thickness * 3.6f);
+            }
+            canvas.setColor(stroke);
+            canvas.stroke(line, 0.0f, 0.0f, frame.width(), frame.height(), thickness);
+        };
+
+        if (hyper()) {
+            // One lane per voice, flattest pitch at the top. Two cycles across, so the edges of
+            // neighbouring voices line up into a slant that turns as they slip against each other.
+            const auto n = static_cast<float>(voiceCount_);
+            const float lane = h / n, la = std::min(lane * 0.34f, h * 0.11f);
+            const float gx = x + ctx_.px(10.0f), gw = w - ctx_.px(10.0f);
+            for (int k = 0; k < voiceCount_; ++k) {
+                const auto& v = swarm_[static_cast<std::size_t>(order_[static_cast<std::size_t>(voiceCount_ - 1 - k)])];
+                const bool centre = v.pos == 0.0f;
+                const float cy = y + lane * (static_cast<float>(k) + 0.5f);
+                const int shift = static_cast<int>(std::lround(v.phase * static_cast<float>(kPoints)));
+                visage::Path line;
+                for (int i = 0; i <= kPoints; ++i) {
+                    const float c = v.cycle[static_cast<std::size_t>((i * 2 + shift) % kPoints)];
+                    const float px_ = gx + gw * static_cast<float>(i) / static_cast<float>(kPoints);
+                    const float py_ = cy - std::clamp(c, -1.25f, 1.25f) * la;
+                    if (i == 0)
+                        line.moveTo(px_, py_);
+                    else
+                        line.lineTo(px_, py_);
+                }
+                const float away = std::abs(v.pos);
+                if (centre) {
+                    canvas.setColor(colour::inkA(0.12f));
+                    canvas.stroke(line, 0.0f, 0.0f, frame.width(), frame.height(), ctx_.px(4.6f));
+                }
+                canvas.setColor(colour::inkA((centre ? 1.0f : 0.62f - 0.3f * away) * v.weight));
+                canvas.stroke(line, 0.0f, 0.0f, frame.width(), frame.height(), ctx_.px(centre ? 1.5f : 1.0f));
+                const float r = ctx_.px(centre ? 2.2f : 1.4f);
+                canvas.setColor(centre ? colour::accent : colour::inkA(0.4f * v.weight));
+                canvas.circle(x - r, cy - r, 2.0f * r);
+            }
+            return;
+        }
+
+        if (userTable() && osc_ != 0) { // only Osc 1's imported cycle is reported by the engine
+            vl::ui::text(canvas, ctx_, "Imported table", x, y + ctx_.px(4.0f), w, ctx_.px(14.0f), 11.0f, 0.4f);
+            return;
+        }
+
+        // Depth axis, running back from the front-left corner.
+        const float ax = x - ctx_.px(7.0f);
+        const auto axisAt = [&](float t) { return std::pair<float, float>{ax + depthX * t, yb - depthY * t}; };
+        canvas.setColor(colour::inkA(0.12f));
+        canvas.segment(ax, yb, ax + depthX, yb - depthY, thin, true);
+
+        const float liveT = std::clamp(morph_, 0.0f, 1.0f);
+        const auto drawLive = [&] {
+            trace(live_, 0.0f, liveT, colour::ink, ctx_.px(1.6f), 0.78f, colour::inkA(0.13f));
+        };
+        bool liveDrawn = userTable();
+        if (!userTable()) {
+            for (int i = static_cast<int>(kFrames) - 1; i >= 0; --i) {
+                const float t = static_cast<float>(i) / static_cast<float>(kFrames - 1);
+                if (!liveDrawn && t < liveT) {
+                    drawLive();
+                    liveDrawn = true;
+                }
+                const float beside =
+                    1.0f - std::min(1.0f, std::abs(t - liveT) * 3.0f); // frames beside the live one lift
+                trace(frames_[static_cast<std::size_t>(i)], 0.0f, t,
+                      colour::inkA(0.1f + 0.14f * (1.0f - t) + 0.12f * beside), thin, t < liveT ? 0.5f : 0.8f, 0u);
+            }
+        }
+        if (!liveDrawn || userTable())
+            drawLive();
+
+        // Where the control sits (accent) and where modulation has it right now (ink).
+        const auto [bx, by] = axisAt(std::clamp(base_, 0.0f, 1.0f));
+        const auto [lx, ly] = axisAt(liveT);
+        if (std::abs(base_ - liveT) > 0.004f) {
+            canvas.setColor(colour::accentA(0.55f));
+            canvas.segment(bx, by, lx, ly, ctx_.px(1.6f), true);
+        }
+        const float r = ctx_.px(2.4f);
+        canvas.setColor(colour::accent);
+        canvas.circle(bx - r, by - r, 2.0f * r);
+        canvas.setColor(colour::ink);
+        canvas.circle(lx - r * 0.75f, ly - r * 0.75f, 1.5f * r);
+    }
+
+  private:
+    static constexpr int kPoints = 96;
+    static constexpr std::size_t kFrames = 9;
+    using Cycle = std::array<float, kPoints>;
+    struct Voice {
+        Cycle cycle{};
+        float pos = 0.0f, depth = 0.5f, weight = 1.0f, beatHz = 0.0f, phase = 0.0f;
+    };
+
+    void buildSwarm() {
+        // The same layout VoiceOscillator uses: a centre voice, then pairs stepping outwards.
+        constexpr std::array<float, 9> kRingSign{0.0f, 1.0f, -1.0f, 2.0f, -2.0f, 3.0f, -3.0f, 4.0f, -4.0f};
+        const float dens = std::clamp(density_, 1.0f, 9.0f);
+        const int full = static_cast<int>(std::floor(dens));
+        const float frac = dens - static_cast<float>(full);
+        voiceCount_ = std::min(9, frac > 1.0e-4f ? full + 1 : full);
+        const float denom = std::max(1.0f, (dens - 1.0f) * 0.5f);
+        const double span = hba::dsp::hyperSpreadSpan(static_cast<double>(dens));
+        const double curve = hba::dsp::hyperDetuneCurve(static_cast<double>(detune_));
+        for (int i = 0; i < voiceCount_; ++i) {
+            auto& v = swarm_[static_cast<std::size_t>(i)];
+            v.pos = voiceCount_ > 1 ? kRingSign[static_cast<std::size_t>(i)] / denom : 0.0f;
+            v.depth = 0.5f - 0.5f * std::clamp(v.pos, -1.0f, 1.0f);
+            v.weight = (i == full && frac > 1.0e-4f) ? frac : 1.0f;
+            // Beat rate against the centre voice, as heard on a low A.
+            const double semi = static_cast<double>(v.pos) * 0.5 * span * curve * 0.56;
+            v.beatHz = static_cast<float>(110.0 * (std::exp2(semi / 12.0) - 1.0));
+            Engine::oscillatorCycle(mode_, wave_, morph_, shape_, detune_, v.pos, v.cycle.data(), kPoints);
+            order_[static_cast<std::size_t>(i)] = i;
+        }
+        std::sort(order_.begin(), order_.begin() + voiceCount_, [this](int a, int b) {
+            return swarm_[static_cast<std::size_t>(a)].depth < swarm_[static_cast<std::size_t>(b)].depth;
+        });
+    }
+
+    Context& ctx_;
+    int osc_;
+    OscMode mode_ = OscMode::hyperSaw;
+    int wave_ = 0, voiceCount_ = 0;
+    float shape_ = 0.0f, detune_ = 0.0f, density_ = 0.0f, morph_ = 0.0f, base_ = -1.0f, userSum_ = 0.0f;
+    bool primed_ = false;
+    std::array<Cycle, kFrames> frames_{};
+    Cycle live_{};
+    std::array<Voice, 9> swarm_{};
+    std::array<int, 9> order_{};
+};
+
+// ---------------------------------------------------------------------------------------------
 // Pages
 
 std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
@@ -262,61 +521,56 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
         p.tape(ParamId::hyperSpread, "SPREAD");
         p.tape(ParamId::wtMorph, "MORPH").setLive([&ctx] { return ctx.model.visuals().effMorph; });
         p.tape(ParamId::osc1Shape, "SHAPE / PULSE WIDTH");
-        p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
-            caps(canvas, ctx, "OSC 1 WAVE", p.px(kRightX), p.px(24.0f), p.px(12.0f), 0.5f);
-            const auto& wave = ctx.model.visuals().oscWave;
-            const float x = p.px(kRightX), y = p.px(46.0f), w = p.px(kRightW), h = p.px(112.0f);
-            hline(canvas, x, y + h * 0.5f, w, std::max(1.0f, p.px(0.7f)), colour::inkA(0.14f));
-            visage::Path path;
-            for (std::size_t i = 0; i < wave.size(); ++i) {
-                const float px_ = x + w * static_cast<float>(i) / static_cast<float>(wave.size() - 1);
-                const float py_ = y + h * 0.5f - std::clamp(wave[i], -1.2f, 1.2f) * h * 0.4f;
-                if (i == 0)
-                    path.moveTo(px_, py_);
-                else
-                    path.lineTo(px_, py_);
-            }
-            canvas.setColor(colour::inkA(0.16f));
-            canvas.stroke(path, 0.0f, 0.0f, p.width(), p.height(), p.px(5.0f));
-            canvas.setColor(colour::ink);
-            canvas.stroke(path, 0.0f, 0.0f, p.width(), p.height(), p.px(1.5f));
+        auto view = std::make_shared<OscView>(ctx, 0);
+        p.onDraw = [&p, &ctx, view](visage::Canvas& canvas) {
+            const float x = p.px(kRightX), w = p.px(kRightW);
+            const std::string cap =
+                view->hyper() ? "OSC 1  \xc2\xb7  " + std::to_string(view->voices()) +
+                                    (view->voices() == 1 ? " VOICE" : " VOICES")
+                              : (view->userTable() ? "OSC 1  \xc2\xb7  USER TABLE" : "OSC 1  \xc2\xb7  MORPH");
+            caps(canvas, ctx, cap, x, p.px(24.0f), p.px(12.0f), 0.5f);
+            view->draw(canvas, p, x + p.px(8.0f), p.px(44.0f), w - p.px(8.0f), p.px(128.0f));
 
             hline(canvas, x, p.px(180.0f), w, std::max(1.0f, p.px(0.8f)), colour::inkA(0.1f));
             caps(canvas, ctx, "MIX", x, p.px(194.0f), p.px(12.0f), 0.5f);
             const float bal = ctx.model.get(ParamId::oscBalance);
-            const float g1 = std::clamp(1.0f - std::max(0.0f, bal), 0.0f, 1.0f),
-                        g2 = std::clamp(1.0f + std::min(0.0f, bal), 0.0f, 1.0f);
-            const float total = std::max(0.001f, g1 + g2);
+            // The engine's law: balance is Osc 2's share of an equal-power crossfade.
+            const float g2 = std::clamp((bal + 1.0f) * 0.5f, 0.0f, 1.0f), g1 = 1.0f - g2;
             const float cw = p.px(62.0f), pitch = p.px(78.0f);
-            gauge(canvas, ctx, x, p.px(216.0f), cw, "Osc 1", static_cast<int>(std::lround(g1 / total * 100.0f)),
-                  g1 / total);
-            gauge(canvas, ctx, x + pitch, p.px(216.0f), cw, "Osc 2", static_cast<int>(std::lround(g2 / total * 100.0f)),
-                  g2 / total);
+            const int o2 = static_cast<int>(std::lround(g2 * 100.0f));
+            gauge(canvas, ctx, x, p.px(216.0f), cw, "Osc 1", 100 - o2, g1);
+            gauge(canvas, ctx, x + pitch, p.px(216.0f), cw, "Osc 2", o2, g2);
             const float sub = ctx.model.get(ParamId::subLevel), noise = ctx.model.get(ParamId::noiseLevel);
             gauge(canvas, ctx, x + 2.0f * pitch, p.px(216.0f), cw, "Sub", static_cast<int>(std::lround(sub * 100.0f)),
                   sub);
             gauge(canvas, ctx, x + 3.0f * pitch, p.px(216.0f), cw, "Noise",
                   static_cast<int>(std::lround(noise * 100.0f)), noise);
         };
-        p.onTick = [&ctx, last = 0.0f]() mutable {
-            const auto& wave = ctx.model.visuals().oscWave;
-            float sum = ctx.model.get(ParamId::oscBalance) + ctx.model.get(ParamId::subLevel) * 1.3f +
-                        ctx.model.get(ParamId::noiseLevel) * 1.7f;
-            for (std::size_t i = 0; i < wave.size(); i += 4)
-                sum += wave[i] * static_cast<float>(i + 1);
-            const bool changed = sum != last;
+        p.onTick = [&ctx, view, last = 0.0f]() mutable {
+            const float sum = ctx.model.get(ParamId::oscBalance) + ctx.model.get(ParamId::subLevel) * 1.3f +
+                              ctx.model.get(ParamId::noiseLevel) * 1.7f;
+            const bool changed = view->tick() || sum != last;
             last = sum;
             return changed;
         };
     } else if (which == 1) {
         p.tokens(ParamId::osc2Mode);
         p.chooser(ParamId::osc2Wave, "TABLE");
-        p.tape(ParamId::oscBalance, "BALANCE  \xc2\xb7  OSC 1 / OSC 2");
+        p.tape(ParamId::oscBalance, "OSC 1 : OSC 2").setText([](float v) {
+            const int o2 = static_cast<int>(std::lround(std::clamp((v + 1.0f) * 0.5f, 0.0f, 1.0f) * 100.0f));
+            return std::to_string(100 - o2) + ":" + std::to_string(o2);
+        });
         p.tape(ParamId::osc2Semi, "SEMITONES");
         p.tape(ParamId::osc2Fine, "FINE");
         p.tape(ParamId::syncAmount, "HARD SYNC", true);
         p.tape(ParamId::fmAmount, "PHASE FM", true);
         p.tape(ParamId::ringMod, "RING MOD", true);
+        auto view = std::make_shared<OscView>(ctx, 1);
+        p.onDraw = [&p, view](visage::Canvas& canvas) {
+            const float top = p.leftBottom() + p.px(6.0f);
+            view->draw(canvas, p, p.px(kLeftX + 8.0f), top, p.px(236.0f), std::max(p.px(40.0f), p.px(268.0f) - top));
+        };
+        p.onTick = [view] { return view->tick(); };
     } else {
         p.tokens(ParamId::subShape, "SUB SHAPE");
         p.setNote("Direct shapes bypass the filters and stay mono.");
@@ -585,6 +839,7 @@ class Deck final : public Panel {
         pages_.push_back(lfoPage(ctx, 0));
         pages_.push_back(lfoPage(ctx, 1));
         pages_.push_back(matrixPage(ctx));
+        pages_.push_back(makeLibrary(ctx));
         for (auto& page : pages_) {
             addChild(page.get());
             page->setVisible(false);
@@ -635,6 +890,8 @@ class Deck final : public Panel {
             return 7;
         case Focus::motion:
             return 8 + static_cast<std::size_t>(context_.motionTab);
+        case Focus::library:
+            return 13;
         }
         return 3;
     }
@@ -647,7 +904,7 @@ class Deck final : public Panel {
         page.setAlphaTransparency(reveal_.value >= 1.0f ? 1.0f : t);
     }
 
-    std::vector<std::unique_ptr<Page>> pages_;
+    std::vector<std::unique_ptr<Panel>> pages_;
     std::size_t current_ = 3;
     Smooth reveal_;
 };

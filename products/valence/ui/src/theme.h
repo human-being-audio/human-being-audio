@@ -20,7 +20,7 @@ using hba::ui::Live;
 using hba::ui::Weight;
 
 // What the lower deck is showing. The bench selects it; the deck follows.
-enum class Focus { source, filter1, saturate, filter2, space, output, motion };
+enum class Focus { source, filter1, saturate, filter2, space, output, motion, library };
 enum class MotionTab { ampEnv, filtEnv, lfo1, lfo2, matrix };
 
 struct Context {
@@ -33,6 +33,7 @@ struct Context {
     std::vector<Live*> live;
 
     Focus focus = Focus::filter1;
+    Focus beforeLibrary = Focus::filter1;
     MotionTab motionTab = MotionTab::lfo1;
     int sourceTab = 0; // 0 = Osc 1, 1 = Osc 2, 2 = Sub and noise
     std::function<void()> onFocusChanged;
@@ -45,6 +46,16 @@ struct Context {
         focus = f;
         if (onFocusChanged)
             onFocusChanged();
+    }
+
+    // The preset library takes over the deck; asking again returns to what was there.
+    void toggleLibrary() {
+        if (focus == Focus::library) {
+            setFocus(beforeLibrary);
+        } else {
+            beforeLibrary = focus;
+            setFocus(Focus::library);
+        }
     }
 
     void setMotion(MotionTab tab) {
@@ -114,6 +125,15 @@ inline void text(visage::Canvas& canvas, const Context& context, const std::stri
 }
 
 float textWidth(const Context& context, std::string_view s, float designSize, Weight weight = Weight::regular);
+
+// Text whose digits all take the width of a zero, so a changing number does not shiver. Returns the width.
+float tabular(visage::Canvas& canvas, const Context& context, std::string_view s, float x, float y, float h,
+              float designSize, float alpha = 1.0f, Weight weight = Weight::regular,
+              visage::Font::Justification just = visage::Font::kLeft, float w = 0.0f, unsigned argb = colour::ink);
+float tabularWidth(const Context& context, std::string_view s, float designSize, Weight weight = Weight::regular);
+
+// "G#7" for a frequency (nearest equal-tempered note).
+std::string noteName(float hz);
 
 // Small tracked capitals: the label voice of the interface. Returns the drawn width.
 float caps(visage::Canvas& canvas, const Context& context, std::string_view s, float x, float y, float h,

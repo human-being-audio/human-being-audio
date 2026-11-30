@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <initializer_list>
 
@@ -130,6 +131,36 @@ class Bench final : public Panel {
 
         motion_.setRightAligned(true);
         motion_.setDots([this](int i) { return sourceActive(static_cast<MotionTab>(i)); });
+        motion_.setDotLevels([this](int i) {
+            const auto& tel = context_.model.visuals();
+            if (!tel.sounding)
+                return 1.0f; // the LFOs free-run in silence; an idle editor should not repaint for them
+            switch (static_cast<MotionTab>(i)) {
+            case MotionTab::filtEnv:
+                return std::clamp(tel.envFiltValue, 0.0f, 1.0f);
+            case MotionTab::lfo1:
+                return 0.5f + 0.5f * std::clamp(tel.lfo1Value, -1.0f, 1.0f);
+            case MotionTab::lfo2:
+                return 0.5f + 0.5f * std::clamp(tel.lfo2Value, -1.0f, 1.0f);
+            default:
+                return 1.0f;
+            }
+        });
+        // Dust in the beam: fixed pseudo-random motes, so the picture is stable from run to run.
+        std::uint32_t seed = 0x9e3779b9u;
+        const auto rnd = [&seed] {
+            seed = seed * 1664525u + 1013904223u;
+            return static_cast<float>(seed >> 8) / 16777216.0f;
+        };
+        for (auto& m : motes_) {
+            m.x = kLens + rnd() * (kOut - kLens);
+            m.speed = 26.0f + rnd() * 70.0f;
+            m.spec = 0.04f + rnd() * 0.92f;
+            m.size = 0.7f + rnd() * 0.9f;
+            m.phase = rnd() * 6.2831853f;
+            m.rate = 1.5f + rnd() * 3.5f;
+            m.lane = rnd() > 0.5f ? 1 : 0;
+        }
         // Keep the token rows above the drawing layers.
         removeChild(&route_);
         removeChild(&motion_);
@@ -140,10 +171,8 @@ class Bench final : public Panel {
 
     ~Bench() override {
         // Closing the editor mid-drag must still end the host gesture.
-        if (dragElem_ != Elem::none) {
-            if (const auto id = dragParam(dragElem_))
-                context_.model.end(*id);
-        }
+        if (dragElem_ != Elem::none)
+            endDrag();
     }
 
     void resized() override {
@@ -159,6 +188,7 @@ class Bench final : public Panel {
         const float dt = context_.dt;
         spectra_.update(context_.model, dt);
         bool moving = updateLayout(dt);
+        moving = updateLight(dt) || moving;
 
         for (std::size_t i = 0; i < kElems; ++i) {
             const auto e = static_cast<Elem>(i);
@@ -206,6 +236,8 @@ class Bench final : public Panel {
     void mouseExit(const visage::MouseEvent&) override { setHover(Elem::none); }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (dragElem_ != Elem::none)
+            return; // a second button during a drag must not open the gesture twice
         const Elem el = hit(e.position.x, e.position.y);
         if (el == Elem::none)
             return;
@@ -220,7 +252,10 @@ class Bench final : public Panel {
             return;
         }
         dragElem_ = el;
+        lastX_ = e.position.x;
         lastY_ = e.position.y;
+        sideTravel_ = 0.0f;
+        sideOpen_ = false;
         context_.model.begin(*id);
     }
 
@@ -231,7 +266,9 @@ class Bench final : public Panel {
         if (!id)
             return;
         const float fine = e.isShiftDown() ? 0.1f : 1.0f;
+        const float dx = (e.position.x - lastX_) * fine;
         const float dy = (e.position.y - lastY_) * fine;
+        lastX_ = e.position.x;
         lastY_ = e.position.y;
         const auto& s = spec(*id);
         const float v = context_.model.get(*id);
@@ -245,19 +282,36 @@ class Bench final : public Panel {
             next = fromNormalised(s, std::clamp(toNormalised(s, v) - dy / px(170.0f), 0.0f, 1.0f));
         }
         context_.model.set(*id, clampToRange(s, next));
+        // A filter is an XY surface: up and down is cutoff, side to side is resonance. Resonance is
+        // only touched once the hand has clearly moved sideways, so a plain cutoff drag leaves its
+        // automation alone.
+        if (const auto side = sideParam(dragElem_)) {
+            if (!sideOpen_) {
+                sideTravel_ += dx;
+                if (std::abs(sideTravel_) > px(5.0f)) {
+                    context_.model.beginJoined(*side);
+                    sideOpen_ = true;
+                }
+            }
+            if (sideOpen_ && dx != 0.0f) {
+                const auto& rs = spec(*side);
+                context_.model.set(
+                    *side, fromNormalised(rs, std::clamp(toNormalised(rs, context_.model.get(*side)) + dx / px(230.0f),
+                                                         0.0f, 1.0f)));
+            }
+        }
     }
 
     void mouseUp(const visage::MouseEvent&) override {
-        if (dragElem_ == Elem::none)
-            return;
-        if (const auto id = dragParam(dragElem_))
-            context_.model.end(*id);
-        dragElem_ = Elem::none;
+        if (dragElem_ != Elem::none)
+            endDrag();
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
         if (e.wheel_delta_y == 0.0f)
             return false;
+        if (dragElem_ != Elem::none)
+            return true; // the drag owns these parameters until it ends
         const Elem el = hit(e.position.x, e.position.y);
         ParamId id = ParamId::count;
         if (el == Elem::filter1)
@@ -319,6 +373,25 @@ class Bench final : public Panel {
         default:
             return Focus::source;
         }
+    }
+
+    // The second parameter a drag controls sideways, if the element has one.
+    static std::optional<ParamId> sideParam(Elem e) {
+        if (e == Elem::filter1)
+            return ParamId::res1;
+        if (e == Elem::filter2)
+            return ParamId::res2;
+        return std::nullopt;
+    }
+
+    void endDrag() {
+        if (const auto id = dragParam(dragElem_)) {
+            context_.model.end(*id);
+            if (const auto side = sideParam(dragElem_); side && sideOpen_)
+                context_.model.end(*side);
+        }
+        sideOpen_ = false;
+        dragElem_ = Elem::none;
     }
 
     static std::optional<ParamId> dragParam(Elem e) {
@@ -526,15 +599,167 @@ class Bench final : public Panel {
     static float specY(float spec, float yc, float scale) { return yc + (0.5f - spec) * 2.0f * kBeamHalf * scale; }
 
     // -------------------------------------------------------------------------------------
+    // Light that moves: wavefronts on new notes, and dust drifting in the beam.
+
+    struct LanePoint {
+        float yc = kAxis, scale = 1.0f;
+        StageTap tap = StageTap::sourceA;
+        bool valid = false, forked = false; // forked: the two lanes differ here
+    };
+
+    // Which stage, and where, the beam is at a given x on a given lane (0 = upper, 1 = lower).
+    LanePoint laneAt(float x, int lane) const {
+        using T = StageTap;
+        LanePoint p;
+        if (x < kLens || x > kOut)
+            return p;
+        p.valid = true;
+        const bool post = satPost();
+        const float sat0 = sat_.x.value - satHalfLength();
+        if (x >= kSpace0) {
+            p.tap = T::output;
+            return p;
+        }
+        if (!(branch_.value > 0.02f || lanes())) {
+            if (x < f1_.x.value)
+                p.tap = T::sourceA;
+            else if (!post)
+                p.tap = x < sat0 ? T::filter1 : (x < f2_.x.value ? T::saturator : T::voices);
+            else
+                p.tap = x < f2_.x.value ? T::filter1 : (x < sat0 ? T::filter2 : T::voices);
+            return p;
+        }
+        const float sx = splitX_.value, mx = sumX_.value;
+        if (x < sx) {
+            p.tap = T::sourceA;
+            return p;
+        }
+        if (x > mx) {
+            p.tap = post && x < sat0 ? T::filter1 : T::voices;
+            return p;
+        }
+        const float b = branch_.value;
+        const float ramp = std::clamp(std::min(x - sx, mx - x) / kDiag, 0.0f, 1.0f);
+        p.forked = true;
+        p.yc = kAxis + (lane == 0 ? -1.0f : 1.0f) * kLane * b * ramp;
+        p.scale = lerp(1.0f, kLaneScale, b);
+        if (lane == 0)
+            p.tap = x < f1_.x.value ? T::sourceA : (!post && x >= sat0 ? T::saturator : T::filter1);
+        else
+            p.tap = x < f2_.x.value ? T::sourceB : T::filter2;
+        return p;
+    }
+
+    bool updateLight(float dt) {
+        const auto& tel = context_.model.visuals();
+        const float energy = std::max(spectra_.energy(StageTap::sourceA), spectra_.energy(StageTap::sourceB));
+        // Out of darkness the light has to travel: later stages stay dark until the front reaches them.
+        // A tail still ringing downstream is light already on the bench, so that gets a crest instead.
+        const float tail = std::max(spectra_.energy(StageTap::voices), spectra_.energy(StageTap::output));
+        bool started = false;
+        if (!beamOn_ && energy > 0.03f) {
+            beamOn_ = true;
+            if (lastTail_ < 0.03f) {
+                frontActive_ = true;
+                front_ = kLens;
+                started = true;
+            }
+        } else if (beamOn_ && std::max(energy, tail) < 0.006f) {
+            beamOn_ = false;
+        }
+        lastTail_ = tail;
+        if (frontActive_) {
+            front_ += 3400.0f * dt; // the length of the bench in a quarter of a second
+            if (front_ >= kOut)
+                frontActive_ = false;
+        }
+        const bool noteChanged = tel.activeNote >= 0 && (tel.activeVoices > lastVoices_ || tel.activeNote != lastNote_);
+        if (!started && !frontActive_ && (noteChanged || energy - lastEnergy_ > 0.3f) && pulseCount_ < pulses_.size())
+            pulses_[pulseCount_++] = {kLens, 1.0f};
+        lastVoices_ = tel.activeVoices;
+        lastNote_ = tel.activeNote;
+        lastEnergy_ = energy;
+
+        std::size_t kept = 0;
+        for (std::size_t i = 0; i < pulseCount_; ++i) {
+            pulses_[i].x += 2200.0f * dt;
+            if (pulses_[i].x < kOut)
+                pulses_[kept++] = pulses_[i];
+        }
+        pulseCount_ = kept;
+
+        if (spectra_.lit()) {
+            for (auto& m : motes_) {
+                m.x += m.speed * dt;
+                if (m.x > kOut)
+                    m.x = kLens + (m.x - kOut);
+            }
+        }
+        return pulseCount_ > 0 || frontActive_;
+    }
+
+    float frontX() const { return frontActive_ ? front_ : 1.0e9f; }
+
+    // The leading edge of travelling light: the beam's own colours laid over themselves, brightest at the front.
+    void crest(visage::Canvas& canvas, float x, float strength) const {
+        for (int lane = 0; lane < 2; ++lane) {
+            const LanePoint lp = laneAt(x, lane);
+            if (!lp.valid || (lane == 1 && !lp.forked))
+                continue;
+            const StageTap tap = lp.tap;
+            const auto gradient =
+                beamGradient([this, tap](float sp) { return spectra_.levelAt(tap, sp); }, 0.2f * strength, false);
+            for (int k = 0; k < 8; ++k) {
+                const float w = 52.0f * std::pow(0.68f, static_cast<float>(k));
+                const float x0 = std::max(kLens, x - w);
+                const LanePoint from = laneAt(x0, lane);
+                rawSegment(canvas, gradient, x0, from.forked ? from.yc : lp.yc, x, lp.yc, lp.scale);
+            }
+            const float e = std::min(1.0f, spectra_.energy(lp.tap) * 2.2f) * strength;
+            if (e > 0.02f) {
+                const float hh = px(kBeamHalf * lp.scale);
+                canvas.setColor(visage::Brush::linear(
+                    visage::Gradient(lit(colour::ink, 0.0f), lit(colour::ink, 0.5f * e, 1.8f), lit(colour::ink, 0.0f)),
+                    {0.0f, px(lp.yc) - hh}, {0.0f, px(lp.yc) + hh}));
+                canvas.rectangle(px(x) - px(1.0f), px(lp.yc) - hh, px(1.6f), 2.0f * hh);
+            }
+        }
+    }
+
+    void drawLight(visage::Canvas& canvas) const {
+        if (frontActive_)
+            crest(canvas, front_, 1.0f);
+        for (std::size_t i = 0; i < pulseCount_; ++i) {
+            const float travelled = (pulses_[i].x - kLens) / (kOut - kLens);
+            crest(canvas, pulses_[i].x, pulses_[i].strength * (1.0f - 0.7f * travelled));
+        }
+        // Motes
+        const float now = static_cast<float>(context_.now);
+        for (const auto& m : motes_) {
+            const LanePoint lp = laneAt(m.x, m.lane);
+            if (!lp.valid || m.x > frontX())
+                continue;
+            const float lv = spectra_.levelAt(lp.tap, m.spec);
+            if (lv < 0.06f)
+                continue;
+            const float twinkle = 0.55f + 0.45f * std::sin(now * m.rate + m.phase);
+            const float r = px(m.size) * (0.8f + 0.5f * lv);
+            canvas.setColor(lit(colour::lerpArgb(spectralArgb(m.spec), colour::ink, 0.45f),
+                                std::pow(lv, 1.3f) * twinkle * 0.85f, 1.9f));
+            canvas.circle(px(m.x) - r, px(specY(m.spec, lp.yc, lp.scale)) - r, 2.0f * r);
+        }
+    }
+
+    // -------------------------------------------------------------------------------------
     // Beam
 
-    template <typename LevelFn> visage::Gradient beamGradient(LevelFn&& level, float gain) const {
+    template <typename LevelFn> visage::Gradient beamGradient(LevelFn&& level, float gain, bool standby = true) const {
         return visage::Gradient::fromSampleFunction(StageSpectra::kBands, [&](float t) {
             const float sp = 1.0f - t;
             const float lv = level(sp);
             // A trace of standby light keeps the path visible when nothing is playing.
             const float edge = smoothstep(std::min(t, 1.0f - t) * 9.0f);
-            const float a = 0.03f * edge + std::pow(lv, 1.7f) * gain;
+            const float a = (standby ? 0.03f * edge : 0.0f) + std::pow(lv, 1.7f) * gain;
             return lit(spectralArgb(sp), a, 1.0f + 1.3f * lv * lv);
         });
     }
@@ -549,6 +774,22 @@ class Bench final : public Panel {
 
     void segment(visage::Canvas& canvas, const visage::Gradient& gradient, float x0, float y0, float x1, float y1,
                  float scale) const {
+        if (x1 - x0 < 0.5f)
+            return;
+        const float front = frontX();
+        if (x1 > front) {
+            // Past the front there is only the standby trace.
+            const float cut = std::max(x0, front);
+            const float yc = y0 + (y1 - y0) * (cut - x0) / (x1 - x0);
+            rawSegment(canvas, dark_, cut, yc, x1, y1, scale);
+            x1 = cut;
+            y1 = yc;
+        }
+        rawSegment(canvas, gradient, x0, y0, x1, y1, scale);
+    }
+
+    void rawSegment(visage::Canvas& canvas, const visage::Gradient& gradient, float x0, float y0, float x1, float y1,
+                    float scale) const {
         if (x1 - x0 < 0.5f)
             return;
         const float h = kBeamHalf * scale;
@@ -581,6 +822,8 @@ class Bench final : public Panel {
         for (std::size_t i = 0; i < kStageTapCount; ++i)
             g[i] = beamGradient(tapLevel(static_cast<T>(i)), 0.92f);
         const auto at = [&g](T tap) -> const visage::Gradient& { return g[static_cast<std::size_t>(tap)]; };
+        if (frontActive_)
+            dark_ = beamGradient([](float) { return 0.0f; }, 0.0f);
 
         canvas.setBlendMode(visage::BlendMode::Add);
         const bool par = branch_.value > 0.02f || lanes();
@@ -658,7 +901,7 @@ class Bench final : public Panel {
 
         // A hot core inside the crystal: brighter the harder it is driven and the more light reaches it.
         const float heat = spectra_.energy(T::saturator) * (0.25f + 0.9f * drive_.value);
-        if (heat > 0.01f) {
+        if (heat > 0.01f && satX < frontX()) {
             const float cy = px(sat_.y.value), cs = sat_.s.value;
             const float x0 = px(satX - sh), x1 = px(satX + sh);
             canvas.setColor(visage::Brush::linear(visage::Gradient(lit(colour::ink, 0.0f),
@@ -671,6 +914,7 @@ class Bench final : public Panel {
         // Faint reflection of the main beam on the bench surface.
         const float ry = px(kRail + 5.0f), rh = px(34.0f);
         const auto reflect = [&](T tap, float x0, float x1) {
+            x1 = std::min(x1, frontX());
             if (x1 - x0 < 1.0f)
                 return;
             canvas.setColor(visage::Brush::linear(reflectionGradient(tap), {px(x0), ry}, {px(x0), ry + rh}));
@@ -681,6 +925,7 @@ class Bench final : public Panel {
             reflect(T::voices, std::max(f1x, f2x), kSpace0);
         }
         reflect(last, kSpace0, kOut);
+        drawLight(canvas);
         canvas.setBlendMode(visage::BlendMode::Alpha);
     }
 
@@ -794,7 +1039,8 @@ class Bench final : public Panel {
     }
 
     void drawPlate(visage::Canvas& canvas, Elem e, const Xf& xf, float cutSpec, BladeInfo info, float liveHz,
-                   const std::string& value, bool labelRight, const char* caption) const {
+                   const std::string& value, bool labelRight, const char* caption, float hz, float res,
+                   StageTap after) const {
         const float x = xf.x.value, yc = xf.y.value, sc = xf.s.value;
         const float hw = 24.0f, slant = 13.0f * std::sqrt(sc);
         const float top = yc - 90.0f * sc, bot = yc + 90.0f * sc;
@@ -834,10 +1080,10 @@ class Bench final : public Panel {
             for (int n = 0; n < 14; ++n) {
                 const float mult =
                     info.blade == Blade::combPos ? static_cast<float>(n) + 1.5f : static_cast<float>(n) + 1.0f;
-                const float hz = baseHz * mult;
-                if (hz > kSpecHighHz)
+                const float toothHz = baseHz * mult;
+                if (toothHz > kSpecHighHz)
                     break;
-                const float yy = specY(hzToSpec(hz), yc, sc);
+                const float yy = specY(hzToSpec(toothHz), yc, sc);
                 drawBladeRegion(canvas, x, yy - 1.4f * sc, yy + 1.4f * sc, slant, f, f);
             }
             break;
@@ -894,29 +1140,49 @@ class Bench final : public Panel {
                         ly + slant - 2.0f * slant * t1, 0.8f, colour::inkA(0.6f));
                 }
             }
+            // Resonance rings at the edge: a halo in the colour of that frequency, as bright as the
+            // filter is resonant and as there is light arriving to excite it.
+            const unsigned tint = spectralArgb(cutSpec);
+            const float ring = res * (0.25f + 0.75f * spectra_.levelAt(after, cutSpec));
+            if (ring > 0.01f) {
+                const float r = px((22.0f + 34.0f * res) * sc);
+                canvas.setColor(visage::Brush::radial(
+                    visage::Gradient(colour::withAlpha(tint, 0.5f * ring), colour::withAlpha(tint, 0.0f)),
+                    {px(x), px(cy)}, r));
+                canvas.circle(px(x) - r, px(cy) - r, 2.0f * r);
+            }
             // The cutoff edge itself
-            seg(canvas, x - hw, cy + slant, x + hw, cy - slant, 3.6f, colour::inkA(0.2f * glow));
-            seg(canvas, x - hw, cy + slant, x + hw, cy - slant, 1.3f, colour::inkA(glow));
+            const unsigned edge = colour::lerpArgb(colour::ink, tint, 0.5f * res);
+            seg(canvas, x - hw, cy + slant, x + hw, cy - slant, 3.6f, colour::withAlpha(edge, 0.2f * glow));
+            seg(canvas, x - hw, cy + slant, x + hw, cy - slant, 1.3f, colour::withAlpha(edge, glow));
             flare(canvas, x, cy, 46.0f * sc + 20.0f * h, 0.55f + 0.45f * h);
 
             // Handle and read-out
             const float ty = labelRight ? cy - slant : cy + slant;
             const float tri = 4.5f + 1.5f * h;
+            const float detail = smoothstep(std::max(h, s * 0.6f) * 1.6f);
+            char extra[40];
+            std::snprintf(extra, sizeof extra, "%s  \xc2\xb7  res %d", noteName(hz).c_str(),
+                          static_cast<int>(std::lround(res * 100.0f)));
             canvas.setColor(colour::ink);
             if (labelRight) {
                 canvas.triangle(px(x + hw + 9.0f), px(ty - tri), px(x + hw + 2.0f), px(ty), px(x + hw + 9.0f),
                                 px(ty + tri));
-                text(canvas, context_, value, px(x + hw + 14.0f), px(ty - 8.0f), px(110.0f), px(16.0f), 11.5f, 1.0f,
-                     Weight::medium);
+                tabular(canvas, context_, value, px(x + hw + 14.0f), px(ty - 8.0f), px(16.0f), 11.5f, 1.0f,
+                        Weight::medium);
                 caps(canvas, context_, caption, px(x + hw + 14.0f), px(ty + 9.0f), px(12.0f),
                      0.45f + 0.3f * std::max(h, s), 8.5f);
+                text(canvas, context_, extra, px(x + hw + 14.0f), px(ty + 21.0f), px(130.0f), px(14.0f), 9.5f,
+                     0.6f * detail);
             } else {
                 canvas.triangle(px(x - hw - 9.0f), px(ty - tri), px(x - hw - 2.0f), px(ty), px(x - hw - 9.0f),
                                 px(ty + tri));
-                text(canvas, context_, value, px(x - hw - 124.0f), px(ty - 8.0f), px(110.0f), px(16.0f), 11.5f, 1.0f,
-                     Weight::medium, visage::Font::kRight);
+                tabular(canvas, context_, value, px(x - hw - 124.0f), px(ty - 8.0f), px(16.0f), 11.5f, 1.0f,
+                        Weight::medium, visage::Font::kRight, px(110.0f));
                 caps(canvas, context_, caption, px(x - hw - 124.0f), px(ty - 22.0f), px(12.0f),
                      0.45f + 0.3f * std::max(h, s), 8.5f, visage::Font::kRight, px(110.0f));
+                text(canvas, context_, extra, px(x - hw - 144.0f), px(ty + 9.0f), px(130.0f), px(14.0f), 9.5f,
+                     0.6f * detail, Weight::regular, visage::Font::kRight);
             }
         }
     }
@@ -958,8 +1224,8 @@ class Bench final : public Panel {
         const bool hyper =
             mode1 == static_cast<int>(OscMode::hyperSaw) || mode1 == static_cast<int>(OscMode::hyperPulse);
         const float bal = get(ParamId::oscBalance);
-        const float g1 = std::clamp(1.0f - std::max(0.0f, bal), 0.0f, 1.0f),
-                    g2 = std::clamp(1.0f + std::min(0.0f, bal), 0.0f, 1.0f);
+        // The engine's law: balance is Osc 2's share of an equal-power crossfade.
+        const float g2 = std::clamp((bal + 1.0f) * 0.5f, 0.0f, 1.0f), g1 = 1.0f - g2;
         const float ex = kSourceX;
         const float pitch = 8.6f + detune * 10.0f;
 
@@ -1034,7 +1300,7 @@ class Bench final : public Panel {
         char buf[48];
         std::snprintf(buf, sizeof buf, "%s  %d",
                       std::string(modes[static_cast<std::size_t>(std::clamp(mode2, 0, 7))]).c_str(),
-                      static_cast<int>(std::lround(g2 / std::max(0.001f, g1 + g2) * 100.0f)));
+                      static_cast<int>(std::lround(g2 * 100.0f)));
         row(y2, "OSC 2", buf);
         const auto& subs = spec(ParamId::subShape).choices;
         std::snprintf(buf, sizeof buf, "%s  %d",
@@ -1044,9 +1310,8 @@ class Bench final : public Panel {
         std::snprintf(buf, sizeof buf, "%d", static_cast<int>(std::lround(noise * 100.0f)));
         row(y4, "NOISE", buf);
 
-        std::snprintf(buf, sizeof buf, "%d : %d",
-                      static_cast<int>(std::lround(g1 / std::max(0.001f, g1 + g2) * 100.0f)),
-                      static_cast<int>(std::lround(g2 / std::max(0.001f, g1 + g2) * 100.0f)));
+        std::snprintf(buf, sizeof buf, "%d : %d", 100 - static_cast<int>(std::lround(g2 * 100.0f)),
+                      static_cast<int>(std::lround(g2 * 100.0f)));
         carriage(canvas, Elem::source, kSourceX + 8.0f, kAxis + 138.0f, "SOURCE", "4 emitters");
         // The mixing lens
         const float lh = hov(Elem::lens);
@@ -1111,10 +1376,10 @@ class Bench final : public Panel {
         const bool laneLabels = b > 0.5f; // in lanes the plates carry their own names; the rail would be too crowded
         drawPlate(canvas, Elem::filter1, f1_, cut1_.value, bladeFor(static_cast<Filt1Type>(choice(ParamId::filt1Type))),
                   tel.effCutoff1, formatValue(spec(ParamId::cutoff1), get(ParamId::cutoff1)), false,
-                  laneLabels ? "FILTER 1" : "CUTOFF");
+                  laneLabels ? "FILTER 1" : "CUTOFF", get(ParamId::cutoff1), get(ParamId::res1), StageTap::filter1);
         drawPlate(canvas, Elem::filter2, f2_, cut2_.value, bladeFor(static_cast<Filt2Type>(choice(ParamId::filt2Type))),
                   tel.effCutoff2, formatValue(spec(ParamId::cutoff2), get(ParamId::cutoff2)), laneLabels,
-                  laneLabels ? "FILTER 2" : "CUTOFF");
+                  laneLabels ? "FILTER 2" : "CUTOFF", get(ParamId::cutoff2), get(ParamId::res2), StageTap::filter2);
         const float railFade = 1.0f - smoothstep(b * 2.0f);
         if (railFade > 0.01f) {
             carriage(canvas, Elem::filter1, f1_.x.value, f1_.y.value + 90.0f * f1_.s.value + 13.0f, "FILTER 1", name1,
@@ -1208,7 +1473,7 @@ class Bench final : public Panel {
         }
 
         // The focus connector drops from the selected carriage into the deck.
-        if (context_.focus != Focus::motion) {
+        if (context_.focus != Focus::motion && context_.focus != Focus::library) {
             const float x = focusX_.value;
             seg(canvas, x, kRail + 46.0f, x, height() / context_.scale, 0.8f, colour::inkA(0.35f));
             const float d = px(4.4f);
@@ -1228,7 +1493,26 @@ class Bench final : public Panel {
     Spring branch_, splitX_, sumX_, cut1_, cut2_, drive_, focusX_;
     std::array<Smooth, kElems> hover_{}, select_{};
     Elem hoverElem_ = Elem::none, dragElem_ = Elem::none;
-    float lastY_ = 0.0f;
+    float sideTravel_ = 0.0f;
+    bool sideOpen_ = false;
+    float lastX_ = 0.0f, lastY_ = 0.0f;
+
+    struct Pulse {
+        float x = 0.0f, strength = 0.0f;
+    };
+    struct Mote {
+        float x = 0.0f, speed = 0.0f, spec = 0.0f, size = 1.0f, phase = 0.0f, rate = 1.0f;
+        int lane = 0;
+    };
+    std::array<Pulse, 6> pulses_{};
+    std::size_t pulseCount_ = 0;
+    std::array<Mote, 44> motes_{};
+    int lastVoices_ = 0, lastNote_ = -1;
+    float lastEnergy_ = 0.0f;
+    float front_ = 0.0f;
+    float lastTail_ = 0.0f;
+    bool frontActive_ = false, beamOn_ = false;
+    mutable visage::Gradient dark_;
     float peakL_ = -96.0f, peakR_ = -96.0f;
     float signature_ = 0.0f;
     bool wasLit_ = false, primed_ = false, layoutPrimed_ = false;

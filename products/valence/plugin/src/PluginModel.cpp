@@ -40,6 +40,11 @@ void PluginModel::beginPair(ParamId a, ParamId b) {
         pb->beginChangeGesture();
 }
 
+void PluginModel::beginJoined(ParamId id) {
+    if (auto* p = params_[static_cast<std::size_t>(id)])
+        p->beginChangeGesture();
+}
+
 void PluginModel::set(ParamId id, float real) {
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->setValueNotifyingHost(p->convertTo0to1(clampToRange(spec(id), real)));

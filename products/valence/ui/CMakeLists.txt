@@ -10,6 +10,7 @@ add_library(vl_ui STATIC
     src/controls.h
     src/deck.cpp
     src/editor.cpp
+    src/library.cpp
     src/motion.cpp
     src/panels.h
     src/spectrum.cpp

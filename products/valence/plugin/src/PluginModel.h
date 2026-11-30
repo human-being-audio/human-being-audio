@@ -16,6 +16,7 @@ class PluginModel final : public ui::Model {
     void begin(ParamId id) override;
     void beginNudge(ParamId id) override;
     void beginPair(ParamId a, ParamId b) override;
+    void beginJoined(ParamId id) override;
     void set(ParamId id, float real) override;
     void end(ParamId id) override;
     void endPair(ParamId a, ParamId b) override;
@@ -40,6 +41,7 @@ class PluginModel final : public ui::Model {
 
     std::string presetName() const override { return processor_.presets.currentName(); }
     std::vector<ui::PresetInfo> presets() const override { return processor_.presets.entries(); }
+    bool presetParams(int index, Params& out) const override { return processor_.presets.params(index, out); }
     void loadPreset(int index) override;
     void stepPreset(int delta) override;
     void savePreset() override { processor_.presets.saveUserPresetAsync(); }

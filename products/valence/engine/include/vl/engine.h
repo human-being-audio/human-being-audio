@@ -151,6 +151,12 @@ class Engine {
     // the audio thread.
     static void saturatorCycle(SatType type, float drive01, float* shaped, int count);
 
+    // One cycle of an oscillator's raw shape for display (count samples, factory tables only: the
+    // User table reads as its fallback). `voicePos` in [-1, 1] picks a voice of a Hyper swarm.
+    // Not for the audio thread.
+    static void oscillatorCycle(OscMode mode, int wave, float morph01, float shape01, float detune01, float voicePos,
+                                float* cycle, int count);
+
     // Convenience helper for offline CLI rendering & unit tests
     static void renderChord(const Params& params, double sampleRate, const std::vector<int>& notes, double holdSeconds,
                             double tailSeconds, int oversamplingFactor, std::vector<float>& outL,

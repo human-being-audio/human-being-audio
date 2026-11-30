@@ -27,6 +27,8 @@ class Model : public hba::ui::PresetMenuHost {
         begin(a);
         begin(b);
     }
+    // Opens a second parameter's gesture inside one already begun, as part of the same undo step.
+    virtual void beginJoined(ParamId id) { begin(id); }
     virtual void set(ParamId id, float real) = 0;
     virtual void end(ParamId id) = 0;
     virtual void endPair(ParamId a, ParamId b) {
@@ -59,6 +61,8 @@ class Model : public hba::ui::PresetMenuHost {
 
     virtual std::string presetName() const = 0;
     virtual std::vector<PresetInfo> presets() const = 0;
+    // The parameter values a preset would load, for previews. False if unavailable.
+    virtual bool presetParams(int /*index*/, Params& /*out*/) const { return false; }
     virtual void loadPreset(int index) = 0;
     virtual void stepPreset(int delta) = 0;
     virtual void savePreset() = 0;

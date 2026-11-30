@@ -36,6 +36,7 @@ class Panel : public visage::Frame, public Live {
 std::unique_ptr<Panel> makeBench(Context& context);    // the signal path
 std::unique_ptr<Panel> makeDeck(Context& context);     // the focused element's controls
 std::unique_ptr<Panel> makeMacroBar(Context& context); // eight macros and the voice line
+std::unique_ptr<Panel> makeLibrary(Context& context);  // the preset browser (a deck page)
 
 // Motion editors used by the deck.
 std::unique_ptr<Panel> makeCurveEditor(Context& context, int lane);

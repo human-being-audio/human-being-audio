@@ -27,6 +27,12 @@ class Presets {
 
     std::vector<ui::PresetInfo> entries() const;
     std::string currentName() const { return currentName_; }
+    bool params(int index, Params& out) const {
+        if (index < 0 || index >= static_cast<int>(presets_.size()))
+            return false;
+        out = presets_[static_cast<std::size_t>(index)].params;
+        return true;
+    }
     void setCurrentName(std::string name);
 
     void load(int index);

@@ -15,7 +15,7 @@ TopBar::TopBar(Context& ctx, std::function<void()> showAbout)
       prev_(
           ctx, "\xe2\x80\xb9", [this] { context_.model.stepPreset(-1); }, 19.0f),
       name_(
-          ctx, "", [this] { showPresetMenu(); }, 14.0f),
+          ctx, "", [this] { context_.toggleLibrary(); }, 14.0f),
       next_(
           ctx, "\xe2\x80\xba", [this] { context_.model.stepPreset(1); }, 19.0f),
       slotA_(ctx, "A",
@@ -37,6 +37,7 @@ TopBar::TopBar(Context& ctx, std::function<void()> showAbout)
     next_.setName("Next preset");
     name_.setName("Preset");
     name_.setActive(true);
+    name_.setOnRightClick([this] { showPresetMenu(); });
     const auto copyMenu = [this] {
         hba::ui::showCopyABMenu(
             context_.model.isSlotB(), context_.model.isSlotB() ? &slotB_ : &slotA_, [this] { context_.model.copyAB(); },
@@ -79,6 +80,10 @@ void TopBar::tick() {
     slotB_.setActive(context_.model.isSlotB());
     undo_.setEnabled(context_.model.canUndo());
     redo_.setEnabled(context_.model.canRedo());
+
+    libraryOpen_.target = context_.focus == Focus::library ? 1.0f : 0.0f;
+    if (libraryOpen_.step(context_.dt, 0.05f))
+        redraw();
 
     const auto& tel = context_.model.visuals();
     peakL_ = std::max(tel.peakDbLeft, peakL_ - 36.0f * context_.dt);
@@ -136,6 +141,13 @@ void TopBar::draw(visage::Canvas& canvas) {
     text(canvas, context_, number_, nameX - px(46.0f), 0.0f, px(40.0f), height(), 11.0f, 0.4f, Weight::regular,
          visage::Font::kRight);
     text(canvas, context_, category_, nameX + nameW + px(6.0f), 0.0f, px(160.0f), height(), 11.0f, 0.4f);
+
+    // The name is the door to the library: a rule under it draws out from the centre while it is open.
+    if (libraryOpen_.value > 0.01f) {
+        const float half = (nameW * 0.5f - px(8.0f)) * libraryOpen_.value;
+        canvas.setColor(colour::accentA(libraryOpen_.value));
+        canvas.rectangle(nameX + nameW * 0.5f - half, cy + px(13.0f), 2.0f * half, std::max(1.0f, px(1.4f)));
+    }
 
     // Output: two hairlines and the peak.
     const auto& tel = context_.model.visuals();

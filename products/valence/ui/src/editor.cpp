@@ -29,7 +29,8 @@ struct Editor::Impl final {
         // One clock for every animation in the editor.
         host.onBeforeLiveTick = [this] {
             const auto now = std::chrono::steady_clock::now();
-            const float dt = primed ? std::chrono::duration<float>(now - last).count() : 1.0f / 60.0f;
+            const float dt =
+                forcedDt > 0.0f ? forcedDt : (primed ? std::chrono::duration<float>(now - last).count() : 1.0f / 60.0f);
             last = now;
             primed = true;
             context.dt = std::clamp(dt, 1.0f / 480.0f, 0.1f);
@@ -47,6 +48,9 @@ struct Editor::Impl final {
     std::unique_ptr<Panel> bench, deck, macroBar;
     std::chrono::steady_clock::time_point last{};
     bool primed = false;
+    float forcedDt = 0.0f;            // > 0 while a test script is stepping time itself
+    visage::Frame* pressed = nullptr; // scripted pointer state
+    visage::Frame* hovered = nullptr;
 };
 
 Editor::Editor(Model& model, std::function<void()> showAbout)
@@ -60,7 +64,9 @@ void Editor::setSize(int width, int height) { impl_->host.setSize(width, height)
 
 void Editor::setFocus(int focus, int tab) {
     auto& c = impl_->context;
-    if (focus == static_cast<int>(Focus::motion)) {
+    if (focus == static_cast<int>(Focus::library)) {
+        c.setFocus(Focus::library);
+    } else if (focus == static_cast<int>(Focus::motion)) {
         c.setMotion(static_cast<MotionTab>(std::clamp(tab, 0, 4)));
     } else {
         c.sourceTab = std::clamp(tab, 0, 2);
@@ -73,11 +79,84 @@ int Editor::eventFd() const { return impl_->host.eventFd(); }
 void Editor::dispatchEvents() { impl_->host.dispatchEvents(); }
 #endif
 
-void Editor::renderToPng(const std::string& path, int width, int height) {
-    // Run a few ticks first so springs settle and the spectrum eases in before the capture.
-    for (int i = 0; i < 40; ++i)
+void Editor::openOffscreen(int width, int height) {
+    auto& window = impl_->host.window();
+    window.setWindowDimensions(static_cast<float>(width), static_cast<float>(height));
+    window.setWindowless(width, height);
+    impl_->host.layout();
+}
+
+void Editor::advance(int ticks, float dtSeconds) {
+    impl_->forcedDt = dtSeconds;
+    for (int i = 0; i < ticks; ++i)
         impl_->host.timerCallback();
-    impl_->host.renderToPng(path, width, height, true);
+    impl_->forcedDt = 0.0f;
+}
+
+void Editor::pointer(Pointer phase, float designX, float designY, bool shift, float wheel) {
+    auto& window = impl_->host.window();
+    const visage::Point at(designX * impl_->context.scale, designY * impl_->context.scale);
+    const auto eventFor = [&](visage::Frame* frame) {
+        visage::MouseEvent e;
+        e.event_frame = frame;
+        e.window_position = at;
+        e.position = at - frame->positionInWindow();
+        e.relative_position = e.position;
+        e.button_id = visage::kMouseButtonLeft;
+        e.button_state = phase == Pointer::down || phase == Pointer::drag || phase == Pointer::doubleClick
+                             ? visage::kMouseButtonLeft
+                             : 0;
+        e.is_down = e.button_state != 0;
+        e.modifiers = shift ? visage::kModifierShift : 0;
+        e.repeat_click_count = phase == Pointer::doubleClick ? 2 : 1;
+        e.wheel_delta_y = wheel;
+        e.precise_wheel_delta_y = wheel;
+        return e;
+    };
+    visage::Frame* target = window.frameAtPoint(at);
+    if (target == nullptr)
+        target = &window;
+    switch (phase) {
+    case Pointer::move:
+        if (target != impl_->hovered) {
+            if (impl_->hovered)
+                impl_->hovered->mouseExit(eventFor(impl_->hovered));
+            impl_->hovered = target;
+            target->mouseEnter(eventFor(target));
+        }
+        target->mouseMove(eventFor(target));
+        break;
+    case Pointer::down:
+    case Pointer::doubleClick:
+        impl_->pressed = target;
+        target->mouseDown(eventFor(target));
+        break;
+    case Pointer::drag:
+        if (impl_->pressed)
+            impl_->pressed->mouseDrag(eventFor(impl_->pressed));
+        break;
+    case Pointer::up:
+        if (impl_->pressed)
+            impl_->pressed->mouseUp(eventFor(impl_->pressed));
+        impl_->pressed = nullptr;
+        break;
+    case Pointer::wheel:
+        target->mouseWheel(eventFor(target));
+        break;
+    }
+}
+
+void Editor::capture(const std::string& path) {
+    // A windowless canvas renders only when asked: draw the current state, then read it back.
+    impl_->host.window().drawWindow();
+    impl_->host.window().takeScreenshot().save(path);
+}
+
+void Editor::renderToPng(const std::string& path, int width, int height) {
+    // Lay out first, then let the springs settle and the spectrum ease in, exactly as a window would.
+    openOffscreen(width, height);
+    advance(45);
+    capture(path);
 }
 
 } // namespace vl::ui

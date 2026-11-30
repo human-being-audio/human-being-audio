@@ -90,9 +90,16 @@ class CurveEditor final : public Panel {
         const int shape = static_cast<int>(std::lround(context_.model.get(shapeId())));
         const bool custom = isLfoCustom(shape);
 
-        caps(canvas, context_, custom ? "CURVE" : "CURVE  \xc2\xb7  DRAW TO USE IT", 0.0f, px(2.0f), px(12.0f), 0.5f);
-        caps(canvas, context_, "START FROM", width() - px(190.0f) - px(96.0f), px(2.0f), px(12.0f), 0.4f, 8.5f,
-             visage::Font::kRight, px(90.0f));
+        // The narrow layout has room for one caption only; the hint moves into the plot.
+        const bool roomy = width() > px(430.0f);
+        caps(canvas, context_, custom || !roomy ? "CURVE" : "CURVE  \xc2\xb7  DRAW TO USE IT", 0.0f, px(2.0f),
+             px(12.0f), 0.5f);
+        if (roomy)
+            caps(canvas, context_, "START FROM", width() - px(190.0f) - px(96.0f), px(2.0f), px(12.0f), 0.4f, 8.5f,
+                 visage::Font::kRight, px(90.0f));
+        else if (!custom)
+            text(canvas, context_, "Draw to use it", area.x + px(6.0f), area.y + area.height - px(17.0f), px(120.0f),
+                 px(13.0f), 10.0f, 0.36f);
 
         for (int k = 0; k <= 16; ++k) {
             const bool beat = k % 4 == 0;

@@ -471,6 +471,90 @@ inline double sampleWave(const detail::WavetableBank& wtBank, const detail::User
     return wtBank.sample(safeBank, phase, morph01, dt);
 }
 
+// One point of an oscillator's single-cycle shape for display (no band-limiting, no unison sum).
+// `voicePos` is a swarm voice's position in [-1, 1]; it only matters to the Hyper modes.
+inline double oscPreviewSample(const detail::WavetableBank& wtBank, const detail::UserWavetable* userWt, OscMode mode,
+                               int bank, double ph, double morph01, double shape01, double detune01,
+                               double voicePos) noexcept VL_NONBLOCKING {
+    double v = 0.0;
+    switch (mode) {
+    case OscMode::classicVa: {
+        const double pw = std::clamp(0.08 + 0.84 * shape01, 0.08, 0.92);
+        const double saw = 2.0 * ph - 1.0;
+        const double pulse = (ph < pw) ? 0.85 : -0.85;
+        const double tri = 1.0 - 4.0 * std::abs(ph - 0.5);
+        const double sine = std::sin(hba::dsp::kTwoPi * ph);
+        const int b = bank & 3;
+        if (b == 0)
+            v = saw * (1.0 - morph01) + pulse * morph01;
+        else if (b == 1)
+            v = pulse * (1.0 - morph01) + tri * morph01;
+        else if (b == 2)
+            v = tri * (1.0 - morph01) + sine * morph01;
+        else
+            v = sine * (1.0 - morph01) + saw * morph01;
+        break;
+    }
+    case OscMode::wavetable:
+        v = sampleWave(wtBank, userWt, bank, ph, morph01, 0.002);
+        break;
+    case OscMode::wavePwm: {
+        const double pw = std::clamp(0.06 + 0.88 * shape01, 0.06, 0.94);
+        v = 0.78 * (sampleWave(wtBank, userWt, bank, ph, morph01, 0.002) -
+                    sampleWave(wtBank, userWt, bank, ph + pw, morph01, 0.002));
+        break;
+    }
+    case OscMode::formant:
+    case OscMode::grainComplex: {
+        const bool isGrain = (mode == OscMode::grainComplex);
+        const double ratio = isGrain ? std::exp2(3.8 * (shape01 - 0.18)) : std::exp2(3.4 * (shape01 - 0.22));
+        const double duty = isGrain ? std::clamp(0.95 - 0.62 * detune01, 0.25, 0.95) : 0.85;
+        const double phB = (ph + 0.5) - std::floor(ph + 0.5);
+        const double wA = ph < duty ? (0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * ph / duty)) : 0.0;
+        const double wB = phB < duty ? (0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * phB / duty)) : 0.0;
+        v = 0.85 * (wA * sampleWave(wtBank, userWt, bank, (ph / duty) * ratio, morph01, 0.004) +
+                    wB * sampleWave(wtBank, userWt, bank, (phB / duty) * ratio, morph01, 0.004));
+        break;
+    }
+    case OscMode::tzfm: {
+        constexpr std::array<double, 7> kRatios{1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0};
+        const double rPos = std::clamp(morph01, 0.0, 1.0) * static_cast<double>(kRatios.size() - 1u);
+        const auto r0 = static_cast<std::size_t>(std::floor(rPos));
+        const std::size_t r1 = std::min(r0 + 1u, kRatios.size() - 1u);
+        const double ratio = kRatios[r0] + (rPos - static_cast<double>(r0)) * (kRatios[r1] - kRatios[r0]);
+        const double beta = 0.25 + 3.2 * shape01 * shape01;
+        const double tzPh = ph + (beta / (hba::dsp::kTwoPi * ratio)) * (1.0 - std::cos(hba::dsp::kTwoPi * ratio * ph));
+        v = sampleWave(wtBank, userWt, bank, tzPh, 0.35 * morph01, 0.003);
+        break;
+    }
+    case OscMode::hyperSaw:
+    case OscMode::hyperPulse: {
+        // One voice of the swarm, as VoiceOscillator shapes it (without the band-limiting steps).
+        const double pv = ph - std::floor(ph);
+        const auto second = [pv](double pw) noexcept VL_NONBLOCKING {
+            double pv2 = pv + pw;
+            if (pv2 >= 1.0)
+                pv2 -= 1.0;
+            return 2.0 * pv2 - 1.0;
+        };
+        v = 2.0 * pv - 1.0;
+        if (mode == OscMode::hyperPulse) {
+            const double basePw = std::clamp(0.08 + 0.84 * shape01, 0.08, 0.92);
+            v = (v - second(std::clamp(basePw + voicePos * 0.22 * morph01, 0.07, 0.93))) * 0.72;
+        } else {
+            const double pwMix = std::clamp((shape01 - 0.5) * 2.0, -1.0, 1.0);
+            if (std::abs(pwMix) > 0.02) {
+                const double pulse = (v - second(std::clamp(0.5 + 0.38 * pwMix, 0.12, 0.88))) * 0.65;
+                const double blend = std::abs(pwMix) * 0.75;
+                v = v * (1.0 - blend) + pulse * blend;
+            }
+        }
+        break;
+    }
+    }
+    return v;
+}
+
 // Multi-mode stereo oscillator: HyperSaw, Classic VA, IFFT Wavetable, WavePWM, Formant, HyperPulse, Grain Complex, TZFM
 class VoiceOscillator {
   public:
@@ -1195,63 +1279,7 @@ struct Engine::Impl {
         const detail::UserWavetable* userWt = currentUserWt();
         for (std::size_t k = 0; k < N; ++k) {
             const double ph = static_cast<double>(k) * invN;
-            double v = 0.0;
-            switch (mode) {
-            case OscMode::classicVa: {
-                const double pw = std::clamp(0.08 + 0.84 * shape01, 0.08, 0.92);
-                const double saw = 2.0 * ph - 1.0;
-                const double pulse = (ph < pw) ? 0.85 : -0.85;
-                const double tri = 1.0 - 4.0 * std::abs(ph - 0.5);
-                const double sine = std::sin(hba::dsp::kTwoPi * ph);
-                const int b = bank & 3;
-                if (b == 0)
-                    v = saw * (1.0 - morph01) + pulse * morph01;
-                else if (b == 1)
-                    v = pulse * (1.0 - morph01) + tri * morph01;
-                else if (b == 2)
-                    v = tri * (1.0 - morph01) + sine * morph01;
-                else
-                    v = sine * (1.0 - morph01) + saw * morph01;
-                break;
-            }
-            case OscMode::wavetable:
-                v = sampleWave(wtBank, userWt, bank, ph, morph01, 0.002);
-                break;
-            case OscMode::wavePwm: {
-                const double pw = std::clamp(0.06 + 0.88 * shape01, 0.06, 0.94);
-                v = 0.78 * (sampleWave(wtBank, userWt, bank, ph, morph01, 0.002) -
-                            sampleWave(wtBank, userWt, bank, ph + pw, morph01, 0.002));
-                break;
-            }
-            case OscMode::formant:
-            case OscMode::grainComplex: {
-                const bool isGrain = (mode == OscMode::grainComplex);
-                const double ratio = isGrain ? std::exp2(3.8 * (shape01 - 0.18)) : std::exp2(3.4 * (shape01 - 0.22));
-                const double duty = isGrain ? std::clamp(0.95 - 0.62 * detune01, 0.25, 0.95) : 0.85;
-                const double phB = (ph + 0.5) - std::floor(ph + 0.5);
-                const double wA = ph < duty ? (0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * ph / duty)) : 0.0;
-                const double wB = phB < duty ? (0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * phB / duty)) : 0.0;
-                v = 0.85 * (wA * sampleWave(wtBank, userWt, bank, (ph / duty) * ratio, morph01, 0.004) +
-                            wB * sampleWave(wtBank, userWt, bank, (phB / duty) * ratio, morph01, 0.004));
-                break;
-            }
-            case OscMode::tzfm: {
-                constexpr std::array<double, 7> kRatios{1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0};
-                const double rPos = std::clamp(morph01, 0.0, 1.0) * static_cast<double>(kRatios.size() - 1u);
-                const auto r0 = static_cast<std::size_t>(std::floor(rPos));
-                const std::size_t r1 = std::min(r0 + 1u, kRatios.size() - 1u);
-                const double ratio = kRatios[r0] + (rPos - static_cast<double>(r0)) * (kRatios[r1] - kRatios[r0]);
-                const double beta = 0.25 + 3.2 * shape01 * shape01;
-                const double tzPh =
-                    ph + (beta / (hba::dsp::kTwoPi * ratio)) * (1.0 - std::cos(hba::dsp::kTwoPi * ratio * ph));
-                v = sampleWave(wtBank, userWt, bank, tzPh, 0.35 * morph01, 0.003);
-                break;
-            }
-            case OscMode::hyperSaw:
-            case OscMode::hyperPulse:
-                v = 2.0 * ph - 1.0;
-                break;
-            }
+            const double v = oscPreviewSample(wtBank, userWt, mode, bank, ph, morph01, shape01, detune01, 0.0);
             snap.oscWave[k] = static_cast<float>(std::clamp(v, -1.25, 1.25));
         }
     }
@@ -2091,6 +2119,20 @@ TelemetrySnapshot Engine::telemetry() const noexcept VL_NONBLOCKING { return imp
 const StageScope& Engine::stageScope() const noexcept { return impl_->stageScope; }
 
 double Engine::sampleRate() const noexcept { return impl_->sampleRate; }
+
+void Engine::oscillatorCycle(OscMode mode, int wave, float morph01, float shape01, float detune01, float voicePos,
+                             float* cycle, int count) {
+    if (cycle == nullptr || count <= 0)
+        return;
+    const auto& bank = detail::sharedWavetableBank();
+    for (int i = 0; i < count; ++i) {
+        const double ph = static_cast<double>(i) / static_cast<double>(count);
+        const double v =
+            oscPreviewSample(bank, nullptr, mode, wave, ph, static_cast<double>(morph01), static_cast<double>(shape01),
+                             static_cast<double>(detune01), static_cast<double>(voicePos));
+        cycle[i] = static_cast<float>(std::clamp(v, -1.25, 1.25));
+    }
+}
 
 void Engine::saturatorCycle(SatType type, float drive01, float* shaped, int count) {
     if (shaped == nullptr || count <= 0)

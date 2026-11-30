@@ -40,6 +40,13 @@ class Editor {
 
     void renderToPng(const std::string& path, int width = kDefaultWidth, int height = kDefaultHeight);
 
+    // Off-screen test driving (used by vl-ui-snapshot scripts; no window is involved).
+    enum class Pointer { move, down, drag, up, doubleClick, wheel };
+    void openOffscreen(int width = kDefaultWidth, int height = kDefaultHeight);
+    void advance(int ticks, float dtSeconds = 1.0f / 60.0f);
+    void pointer(Pointer phase, float designX, float designY, bool shift = false, float wheel = 0.0f);
+    void capture(const std::string& path);
+
   private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

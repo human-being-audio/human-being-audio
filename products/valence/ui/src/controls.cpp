@@ -211,7 +211,13 @@ bool Tape::mouseWheel(const visage::MouseEvent& e) {
 }
 
 bool Tape::keyPress(const visage::KeyEvent& key) {
-    endGesture();
+    // Only an arrow nudge needs the gesture closed first. Bare modifiers arrive as key presses
+    // too, and Shift mid-drag (fine control, crossing the centre notch) must not drop the drag.
+    using Key = visage::KeyCode;
+    const auto code = key.keyCode();
+    const bool arrow = code == Key::Left || code == Key::Right || code == Key::Up || code == Key::Down;
+    if (arrow && !key.isMainModifier())
+        endGesture();
     return ParamFrame::keyPress(key);
 }
 
@@ -226,8 +232,8 @@ void Tape::mouseExit(const visage::MouseEvent& e) {
 }
 
 void Tape::mouseDown(const visage::MouseEvent& e) {
-    if (e.shouldTriggerPopup())
-        return;
+    if (e.shouldTriggerPopup() || dragging_)
+        return; // a second button during a drag must not open the gesture twice
     if (coasting_)
         endGesture();
     if (e.repeatClickCount() >= 2) {
@@ -236,6 +242,8 @@ void Tape::mouseDown(const visage::MouseEvent& e) {
     }
     dragging_ = true;
     velocity_ = 0.0f;
+    pulled_ = 0.0f;
+    dragTape_ = toTape(value());
     lastX_ = e.position.x;
     lastY_ = e.position.y;
     context_.model.begin(id());
@@ -252,17 +260,20 @@ void Tape::mouseDrag(const visage::MouseEvent& e) {
     lastY_ = e.position.y;
 
     const auto& s = spec();
-    // Sideways: the tape follows the pointer one-to-one. Vertical: classic full-range drag.
+    const float lo = toTape(s.min), hi = toTape(s.max);
+    // Sideways the tape follows the pointer one-to-one; vertically the full range is one hand-span.
+    // The un-snapped position is kept separately so a detent can never trap small movements.
     const float pulled = -dx / pxPerUnit() * fine;
-    float real = fromTape(toTape(value()) + pulled);
-    if (dy != 0.0f) {
-        const float n = std::clamp(toNormalised(s, real) - dy / context_.px(kDragRange) * fine, 0.0f, 1.0f);
-        real = fromNormalised(s, n);
-    }
+    dragTape_ = std::clamp(dragTape_ + pulled - dy / context_.px(kDragRange) * (hi - lo) * fine, lo, hi);
+    float real = fromTape(dragTape_);
+    if (!e.isShiftDown() && s.min < 0.0f && s.max > 0.0f && std::abs(real) < 0.012f * (s.max - s.min))
+        real = 0.0f; // a soft notch at centre; hold shift to pass through it
     context_.model.set(id(), real);
 
-    const float instant = pulled / std::max(context_.dt, 1.0f / 240.0f);
-    velocity_ = std::abs(dx) > std::abs(dy) ? lerp(velocity_, instant, 0.45f) : velocity_ * 0.5f;
+    if (std::abs(dx) > std::abs(dy))
+        pulled_ += pulled;
+    else
+        pulled_ = velocity_ = 0.0f;
     redraw();
 }
 
@@ -270,7 +281,9 @@ void Tape::mouseUp(const visage::MouseEvent&) {
     if (!dragging_)
         return;
     dragging_ = false;
-    if (std::abs(velocity_) * pxPerUnit() > context_.px(260.0f)) {
+    const float limit = context_.px(2600.0f) / pxPerUnit();
+    velocity_ = std::clamp(velocity_, -limit, limit);
+    if (std::abs(velocity_) * pxPerUnit() > context_.px(340.0f)) {
         coasting_ = true; // the gesture stays open until the tape comes to rest
         coastValue_ = value();
         return;
@@ -282,6 +295,11 @@ void Tape::mouseUp(const visage::MouseEvent&) {
 
 void Tape::tick() {
     bool moving = false;
+    if (dragging_) {
+        // Speed is measured per frame, so a hand that stops before letting go leaves no momentum.
+        velocity_ = lerp(velocity_, pulled_ / std::max(context_.dt, 1.0f / 240.0f), 0.6f);
+        pulled_ = 0.0f;
+    }
     if (coasting_ && value() != coastValue_) {
         // Something else moved the parameter (a preset, undo, automation, another control): let go.
         endGesture();
@@ -291,7 +309,7 @@ void Tape::tick() {
         const float real = fromTape(toTape(before) + velocity_ * context_.dt);
         context_.model.set(id(), real);
         coastValue_ = value();
-        velocity_ *= std::exp2(-context_.dt / 0.11f);
+        velocity_ *= std::exp2(-context_.dt / 0.09f);
         const auto& s = spec();
         if (std::abs(velocity_) * pxPerUnit() < context_.px(14.0f) || real <= s.min || real >= s.max)
             endGesture();
@@ -335,8 +353,9 @@ void Tape::paint(visage::Canvas& canvas) {
     caps(canvas, ctx, label_, 0.0f, ctx.px(1.0f), ctx.px(12.0f), lerp(0.5f, 0.85f, hov));
     drawnText_ = textProvider_ ? textProvider_(value()) : text();
     const auto [number, unit] = splitValue(drawnText_);
-    const float numW = textWidth(ctx, number, 19.0f);
-    vl::ui::text(canvas, ctx, number, 0.0f, ctx.px(15.0f), numW + ctx.px(6.0f), ctx.px(24.0f), 19.0f, 1.0f);
+    const float numSize = lerp(19.0f, 20.5f, grab_.value); // the read-out swells a touch while held
+    const float numW =
+        tabular(canvas, ctx, number, 0.0f, ctx.px(15.0f) - ctx.px(0.75f) * grab_.value, ctx.px(24.0f), numSize, 1.0f);
     if (!unit.empty())
         vl::ui::text(canvas, ctx, unit, numW + ctx.px(5.0f), ctx.px(22.0f), ctx.px(60.0f), ctx.px(14.0f), 10.5f, 0.45f);
 
@@ -589,7 +608,18 @@ float TabRow::originX() { return right_ ? std::max(0.0f, width() - contentWidth(
 void TabRow::tick() {
     strip_.layout(context_, 4096.0f);
     const int sel = selected_ ? selected_() : -1;
-    if (strip_.step(context_, sel) || sel != drawn_)
+    bool dirty = strip_.step(context_, sel) || sel != drawn_;
+    if (dots_) {
+        float key = 0.0f;
+        for (std::size_t i = 0; i < strip_.items().size(); ++i) {
+            const int idx = static_cast<int>(i);
+            if (dots_(idx))
+                key += (1.0f + std::round((dotLevels_ ? dotLevels_(idx) : 1.0f) * 24.0f)) * static_cast<float>(i + 1);
+        }
+        dirty = dirty || key != dotKey_;
+        dotKey_ = key;
+    }
+    if (dirty)
         redraw();
 }
 
@@ -606,9 +636,10 @@ void TabRow::draw(visage::Canvas& canvas) {
         for (std::size_t i = 0; i < strip_.items().size(); ++i) {
             const float w = textWidth(context_, strip_.items()[i], 11.5f, Weight::medium);
             if (dots_(static_cast<int>(i))) {
-                const float d = context_.px(3.2f);
-                canvas.setColor(colour::ink);
-                canvas.circle(x - context_.px(7.5f), context_.px(7.0f), d);
+                const float level = dotLevels_ ? std::clamp(dotLevels_(static_cast<int>(i)), 0.0f, 1.0f) : 1.0f;
+                const float d = context_.px(lerp(2.6f, 4.0f, level));
+                canvas.setColor(colour::inkA(lerp(0.35f, 1.0f, level)));
+                canvas.circle(x - context_.px(6.0f) - d * 0.5f, context_.px(8.6f) - d * 0.5f, d);
             }
             x += w + context_.px(18.0f);
         }

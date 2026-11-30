@@ -5,8 +5,12 @@
 
 #include <array>
 #include <cmath>
+#include <algorithm>
+#include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <memory>
+#include <thread>
 #include <vector>
 #include <fstream>
 #include <iostream>
@@ -74,13 +78,68 @@ class SnapshotModel final : public vl::ui::Model {
     double sampleRate() const override { return 48000.0; }
 
     float get(vl::ParamId id) const override { return params_[id]; }
-    void begin(vl::ParamId) override {}
+    void begin(vl::ParamId) override { ++open_; }
     void set(vl::ParamId id, float real) override { params_[id] = vl::clampToRange(vl::spec(id), real); }
-    void end(vl::ParamId) override {}
+    void end(vl::ParamId) override { --open_; }
+    int openGestures() const { return open_; }
+    void setParamLive(vl::ParamId id, float real) { params_[id] = vl::clampToRange(vl::spec(id), real); }
+    void note(bool on) {
+        if (!engine_)
+            return;
+        if (on) {
+            engine_->noteOn(39, 0.9f);
+            engine_->noteOn(51, 0.85f);
+        } else {
+            engine_->allNotesOff();
+        }
+    }
     const vl::TelemetrySnapshot& visuals() override { return vis_; }
     std::string presetName() const override { return name_; }
-    std::vector<vl::ui::PresetInfo> presets() const override { return {{name_, "Leads"}}; }
-    void loadPreset(int) override {}
+    std::vector<vl::ui::PresetInfo> presets() const override {
+        std::vector<vl::ui::PresetInfo> out;
+        for (const auto& p : bank_)
+            out.push_back({p.name, p.category});
+        if (out.empty())
+            out.push_back({name_, "Leads"});
+        return out;
+    }
+    bool presetParams(int index, vl::Params& out) const override {
+        if (index < 0 || index >= static_cast<int>(bank_.size()))
+            return false;
+        out = bank_[static_cast<std::size_t>(index)].params;
+        return true;
+    }
+    // Loads every preset beside the given one, so the library has a real bank to show.
+    void loadBank(const std::string& presetPath) {
+        namespace fs = std::filesystem;
+        std::vector<fs::path> files;
+        auto dir = fs::path(presetPath).parent_path();
+        if (dir.empty())
+            dir = ".";
+        std::error_code ec;
+        for (const auto& entry : fs::directory_iterator(dir, ec)) {
+            if (entry.path().extension() == ".json")
+                files.push_back(entry.path());
+        }
+        std::sort(files.begin(), files.end());
+        for (const auto& file : files) {
+            std::ifstream f(file);
+            std::ostringstream ss;
+            ss << f.rdbuf();
+            if (auto p = vl::parsePreset(ss.str()))
+                bank_.push_back(*p);
+        }
+    }
+    void loadPreset(int index) override {
+        if (index < 0 || index >= static_cast<int>(bank_.size()))
+            return;
+        const auto& p = bank_[static_cast<std::size_t>(index)];
+        params_ = p.params;
+        curves_ = p.curves;
+        name_ = p.name;
+        if (engine_)
+            engine_->setCustomLfoCurves(curves_);
+    }
     void stepPreset(int) override {}
     void savePreset() override {}
 
@@ -94,16 +153,99 @@ class SnapshotModel final : public vl::ui::Model {
     vl::TelemetrySnapshot vis_{};
     std::unique_ptr<vl::Engine> engine_;
     bool silent_ = false;
+    int open_ = 0;
+    std::vector<vl::Preset> bank_;
     std::string name_ = "HyperSaw Cathedral";
 };
 } // namespace
+
+// Script mode: vl-ui-snapshot --script <file> [preset.json]
+//   focus F [TAB] | move X Y | down X Y | drag X Y | up X Y | dbl X Y | wheel X Y D | shift 0|1
+//   tick N | param KEY VALUE | print KEY | note on|off | shot FILE        (X, Y in 1280x800 design pixels)
+int runScript(const std::string& scriptPath, SnapshotModel& model) {
+    using P = vl::ui::Editor::Pointer;
+    vl::ui::Editor editor(model, [] {});
+    editor.openOffscreen();
+    editor.advance(30);
+    std::ifstream in(scriptPath);
+    std::string line;
+    bool shift = false;
+    while (std::getline(in, line)) {
+        std::istringstream ls(line);
+        std::string cmd;
+        if (!(ls >> cmd) || cmd[0] == '#')
+            continue;
+        float x = 0.0f, y = 0.0f, d = 0.0f;
+        if (cmd == "focus") {
+            int f = 1, t = 0;
+            ls >> f >> t;
+            editor.setFocus(f, t);
+        } else if (cmd == "shift") {
+            int v = 0;
+            ls >> v;
+            shift = v != 0;
+        } else if (cmd == "move" && ls >> x >> y) {
+            editor.pointer(P::move, x, y, shift);
+        } else if (cmd == "down" && ls >> x >> y) {
+            editor.pointer(P::move, x, y, shift);
+            editor.pointer(P::down, x, y, shift);
+        } else if (cmd == "drag" && ls >> x >> y) {
+            editor.pointer(P::drag, x, y, shift);
+        } else if (cmd == "up" && ls >> x >> y) {
+            editor.pointer(P::up, x, y, shift);
+        } else if (cmd == "dbl" && ls >> x >> y) {
+            editor.pointer(P::doubleClick, x, y, shift);
+            editor.pointer(P::up, x, y, shift);
+        } else if (cmd == "wheel" && ls >> x >> y >> d) {
+            editor.pointer(P::wheel, x, y, shift, d);
+        } else if (cmd == "tick") {
+            int n = 1;
+            ls >> n;
+            editor.advance(n);
+        } else if (cmd == "param") {
+            std::string key;
+            float v = 0.0f;
+            ls >> key >> v;
+            if (auto id = vl::findParam(key))
+                model.setParamLive(*id, v);
+        } else if (cmd == "print") {
+            std::string key;
+            ls >> key;
+            if (auto id = vl::findParam(key))
+                std::cout << key << " = " << model.get(*id) << "  (gestures open: " << model.openGestures() << ")\n";
+        } else if (cmd == "note") {
+            std::string state;
+            ls >> state;
+            model.note(state == "on");
+        } else if (cmd == "wait") { // real milliseconds, for background work such as fingerprints
+            int ms = 0;
+            ls >> ms;
+            std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+        } else if (cmd == "shot") {
+            std::string file;
+            ls >> file;
+            editor.capture(file);
+        }
+    }
+    std::cout << "gestures open at end: " << model.openGestures() << "\n";
+    return model.openGestures() == 0 ? 0 : 2;
+}
 
 // vl-ui-snapshot <out.png> [preset.json] [focus 0..6] [tab] [route 0..3] [satPost 0|1] [silent 0|1] [width height]
 int main(int argc, char** argv) {
     const std::string out = argc > 1 ? argv[1] : "valence-snapshot.png";
     SnapshotModel model;
+    if (out == "--script" && argc > 2) {
+        if (argc > 3)
+            model.loadPresetFile(argv[3]);
+        if (argc > 3)
+            model.loadBank(argv[3]);
+        return runScript(argv[2], model);
+    }
     if (argc > 2 && std::string(argv[2]) != "-")
         model.loadPresetFile(argv[2]);
+    if (argc > 2 && std::string(argv[2]) != "-")
+        model.loadBank(argv[2]);
     if (argc > 5)
         model.setParam(vl::ParamId::filterRouting, static_cast<float>(std::atoi(argv[5])));
     if (argc > 6)

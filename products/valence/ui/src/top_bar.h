@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "anim.h"
 #include "controls.h"
 
 #include <functional>
@@ -25,6 +26,7 @@ class TopBar final : public visage::Frame, public Live {
     std::string shownPreset_, category_, number_;
     float peakL_ = -96.0f, peakR_ = -96.0f;
     float drawnKey_ = 0.0f;
+    Smooth libraryOpen_;
 };
 
 } // namespace vl::ui

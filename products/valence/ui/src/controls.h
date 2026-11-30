@@ -102,6 +102,8 @@ class Tape final : public ParamFrame {
     bool coasting_ = false;
     float lastX_ = 0.0f, lastY_ = 0.0f;
     float velocity_ = 0.0f;   // tape units per second
+    float pulled_ = 0.0f;     // sideways travel since the last tick, in tape units
+    float dragTape_ = 0.0f;   // un-snapped tape position while dragging
     float coastValue_ = 0.0f; // what the coast last wrote; a different value means someone else moved it
     float drawnLive_ = 0.0f;
     std::string drawnText_;
@@ -166,7 +168,13 @@ class TabRow final : public visage::Frame, public Live {
     ~TabRow() override;
 
     void setRightAligned(bool right) { right_ = right; }
+    void setItems(std::vector<std::string> items) {
+        strip_.setItems(std::move(items));
+        redraw();
+    }
     void setDots(std::function<bool(int)> active) { dots_ = std::move(active); }
+    // 0..1 brightness for each lit dot, so a source can be seen breathing.
+    void setDotLevels(std::function<float(int)> level) { dotLevels_ = std::move(level); }
     float contentWidth();
     void tick() override;
     void draw(visage::Canvas& canvas) override;
@@ -182,6 +190,8 @@ class TabRow final : public visage::Frame, public Live {
     std::function<int()> selected_;
     std::function<void(int)> onSelect_;
     std::function<bool(int)> dots_;
+    std::function<float(int)> dotLevels_;
+    float dotKey_ = -1.0f;
     bool right_ = false;
     int drawn_ = -2;
 };
