@@ -1,20 +1,45 @@
 # Driving Live 12 in the background
 
 The whole capture runs with the computer-use `app_*` tools on `com.ableton.live` (background mode) plus the two
-ScreenCaptureKit tools. Nothing takes the user's screen. Ask for full-screen control only if a step truly needs
-it, and say which step and why.
+ScreenCaptureKit tools. One step is not background: opening a plug-in window makes Live the active app, and the
+window stays up only while Live keeps focus. So each take needs the Mac to itself from the wrench click until
+`REC_CLOSED`, about 45 s (see "Live must keep focus during a take"). Ask for full-screen control only if a step
+truly needs it, and say which step and why.
 
 ## What works and what doesn't
 
 | Works in the background | Doesn't |
 |---|---|
 | Menus via `app_menu` (Live ▸ Quit Live, View ▸ Zoom to Time Selection, View ▸ Device View, View ▸ Plug-In Windows) | Clicks on Live's own canvas (arrangement, clips, knobs) |
-| Transport and device buttons by AX (`app_click` with `element_index`) | Anything that activates Live: after Live has been front and lost focus, its floating plug-in windows hide until Live is relaunched |
+| Transport and device buttons by AX (`app_click` with `element_index`); of these only the device wrench activates Live | Any other app taking focus after the wrench click: Live hides its floating plug-in windows, and they stay hidden until Live is relaunched |
 | An AX click inside the plug-in window right after one `app_screenshot` of it | Repeated `app_screenshot`s of the plug-in window: one is fine, more make it hide seconds later |
 | A raw coordinate click inside the plug-in window when the control isn't in the AX tree (Cutline's PLAY pill) | Checking the plug-in window with `app_screenshot` during a take: use `snap` |
 
 Bash has Screen Recording permission, not Accessibility, so `rec`/`snap` (ScreenCaptureKit) record only
 Live's windows and Live's audio, wherever Live sits in the window stack.
+
+## Live must keep focus during a take
+
+Clicking the device wrench, by AX or by coordinate, makes Live the active app. In testing, `open -g`, the View
+menu items and Play/Stop did not. Live's plug-in windows are floating panels that Live hides as soon as it stops
+being the active app. Under background control nothing activates Live again, so a hidden plug-in window stays
+hidden until Live is relaunched. A take therefore works only if no other app takes focus between the wrench
+click and `REC_CLOSED`.
+
+- Before the first wrench click, tell the user that each take brings Live forward for about 45 s. During that
+  time they shouldn't click or type in another app: keystrokes would go to Live, where space starts and stops the
+  transport. Ask them to quit Screen Sharing (in testing it took focus back 0.5–1.5 s after most wrench clicks)
+  and anything else they're driving, or run the takes while they're away from the Mac.
+- Right after the wrench click, check both: `lsappinfo info -only name "$(lsappinfo front)"` names `"Live"`, and
+  `snap` writes a 2560-wide PNG. If either fails, the window has already hidden; relaunch Live (step 1) and retry.
+- After the take, `check_takes.py` counts plug-in stills that fell back to the 5120x2880 composite. Any such still
+  means the window hid mid-take, so redo it.
+- To see who took focus and when: `/usr/bin/log show --last 5m --style compact --predicate 'process ==
+  "runningboardd" AND eventMessage CONTAINS "role to: UserInteractiveFocal"'`. Each line is one app gaining focus.
+  (Plain `log` is a zsh builtin, so use the full path.)
+
+Capturing the hidden window doesn't help: ScreenCaptureKit with `onScreenWindowsOnly: false` and a
+desktop-independent window filter returns its last frame, and that frame didn't change while the transport played.
 
 ## Per-take routine
 
@@ -23,9 +48,11 @@ Live's windows and Live's audio, wherever Live sits in the window stack.
 2. `open -g "<project>/<set>.als"`, wait until the process exists, then ~15 s for the set to load.
 3. `app_list_windows` → the main window id. `app_menu` View ▸ Zoom to Time Selection, View ▸ Device View.
 4. `app_screenshot` the main window at a small scale, `app_ax_find` title "plug" → the wrench AXCheckBox
-   (≈ (29, 659) in the 1512x787 frame), `app_click` it. Wait 2–3 s.
+   (≈ (29, 659) in the 1512x787 frame), `app_click` it. This makes Live the active app; from here until
+   `REC_CLOSED` the user must not use another app. Wait 2–3 s.
 5. `~/.cache/hba-media/bin/snap com.ableton.live <png> "<Product>/"` — a 2560-wide PNG means the plug-in window
-   is up (5120x2880 means it fell back to the full composite: no such window). The `rec` log's `windows:` line,
+   is up (5120x2880 means it fell back to the full composite: no such window). Also check that
+   `lsappinfo info -only name "$(lsappinfo front)"` still names `"Live"`. The `rec` log's `windows:` line,
    or a 1 s probe recording, lists every on-screen Live window with its position.
 6. Change the editor view if needed: one `app_screenshot` of the plug-in window (it returns the AX list: view
    tabs, preset arrows), then one AX click. Snap again to confirm.
@@ -35,8 +62,8 @@ Live's windows and Live's audio, wherever Live sits in the window stack.
 8. Wait with an until-loop (not chained sleeps) for `REC_CLOSED` in `takes/<take>.log` and `stills/<take>/DONE`,
    then run `check_takes.py`.
 
-Quit and relaunch Live for every take: it is the only reliable way to get the plug-in window back, and it
-resets the playhead and any state the previous take changed.
+Quit and relaunch Live for every take: in the background it is the only way to get a hidden plug-in window
+back, and it resets the playhead and any state the previous take changed.
 
 ## Capture tools (scripts/capture, built by setup.sh into ~/.cache/hba-media/bin)
 
@@ -54,18 +81,23 @@ Commands here run from the skill directory, like SKILL.md's.
 ## Failures seen, and fixes
 
 - **"Stream failed to start audio"** from `rec`: record a 2 s probe take first; the next one works.
-- **Plug-in window gone after a click on Live** or after Live was activated: quit and relaunch; there is no
-  in-session fix.
+- **Plug-in window gone after a click on Live**, or after another app took focus from Live: quit and relaunch.
+  There is no background in-session fix.
 - **Lineage** re-centres its window and activates Live about 3 s after it opens. Expect its window somewhere
   other than WinPos; `build_video.py` reads the real position from each take's log, and `takes.<take>.window`
   overrides it.
 - **Live loads an old system copy** of the plug-in from `/Library/Audio/Plug-Ins/VST3`: check versions in both
   folders before capturing (Live's Log.txt prints "plugin processor successfully loaded: ... vX.Y.Z").
-- **Plug-in windows never appear, for every plug-in, even right after a fresh launch** (seen 2026-11-30 after a
-  reboot; Live's log shows the device restored and no editor error). Not solved yet. What didn't help: toggling
-  the wrench, View ▸ Plug-In Windows, relaunching. Next things to try: have the user bring Live forward once and
-  open any plug-in window by hand, quit, then relaunch from the background; check Live ▸ Settings ▸ Plug-Ins
-  (auto-hide, multiple windows); ask the user for full-screen control for one wrench click. Write down what
-  works here.
+- **Plug-in windows never appear, for every plug-in, even right after a fresh launch** (2026-11-29 and -30;
+  Live's log shows the device restored and no editor error). Solved: the window does open, then hides at once,
+  because the user was working at the Mac. The wrench clicks made Live the active app, and each time, 0.5–2.6 s
+  later, the app they were using took focus back: Screen Sharing three times (0.5–1.5 s), Claude once, Windows
+  App once. Live then hid the plug-in window, before `snap` checked for it about 2.5 s after the click. The takes
+  on 2026-11-27 ran with nobody using the Mac, so Live kept focus. Fix: keep Live focused for the whole take, as
+  described in "Live must keep focus during a take". Ruled out: the ASUS MB14AC display added at the 2026-11-29
+  reboot (left of the Studio Display; the window still opens at WinPos on the Studio Display; display IDs
+  changed with it, so `rec` now reports display 1 instead of 4), Live's Plug-Ins settings (Live defaults), and a
+  macOS update (none). Toggling the wrench again only repeats the gain-then-lose-focus cycle, and View ▸ Plug-In
+  Windows can't show a window that Live hid because it lost focus.
 - **Live's log**: `~/Library/Preferences/Ableton/Live <version>/Log.txt` — device restore lines, plug-in
   versions, load errors.
