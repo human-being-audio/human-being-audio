@@ -189,7 +189,7 @@ TEST_CASE ("Frequency reset reproduces the complete stereo sequence without call
 }
 
 TEST_CASE("Frequency carrier and quadrature stay sample-exact across unselected cuts", "[frequency][continuity]") {
-    const auto rate = GENERATE (8000.0, 48000.0, 192000.0);
+    const auto rate = GENERATE(8000.0, 48000.0, 192000.0);
     FrequencyEffects reference, gated;
     reference.prepare (rate);
     gated.prepare (rate);
@@ -198,8 +198,7 @@ TEST_CASE("Frequency carrier and quadrature stay sample-exact across unselected 
     gated.setParameters (parameters);
     const auto ramp = static_cast<int> (std::ceil (.002 * rate));
     bool exactAfterReentry = true, warmWhileUnselected = true;
-    for (int frame = 0; frame < 7000 + ramp; ++frame)
-    {
+    for (int frame = 0; frame < 7000 + ramp; ++frame) {
         const auto input = static_cast<float> (.4 * std::sin (frame * .47) + .1 * std::cos (frame * .13));
         auto left = input, right = -.3f * input;
         auto expectedLeft = left, expectedRight = right;

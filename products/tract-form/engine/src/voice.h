@@ -86,7 +86,8 @@ public:
     }
 
     void fade() noexcept TF_NONBLOCKING {
-        if (stage_ == Stage::fade) return;
+        if (stage_ == Stage::fade)
+            return;
         stage_ = Stage::fade;
         fadeFrom_ = value_;
         fadePos_ = 0.0;

@@ -308,8 +308,10 @@ TEST_CASE("the gate ramps 2 ms up, 30 ms down and fades in 1 ms", "[dsp][voice]"
     double first = -1.0, last = 1.0;
     while (!done) {
         done = g.step();
-        if (first < 0.0) first = g.value();
-        if (!done) last = g.value();
+        if (first < 0.0)
+            first = g.value();
+        if (!done)
+            last = g.value();
         ++n;
     }
     CHECK(std::abs(n - 48) <= 1);
