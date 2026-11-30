@@ -144,8 +144,7 @@ struct StaggeredFilter5 {
             sum += kWeights[i] * softS1Limit(bp, 1.45);
         }
         // Preserve low-end anchor below the staggered peaks so bass lines stay weighty
-        const auto bodyC = SvfCoefs::make(std::clamp(fc * 0.55, 30.0, 0.42 * sr), 0.72, sr);
-        const double body = stages[0].ic2 * 0.35 + (bodyC.a2 > 0.0 ? 0.25 * in : 0.0);
+        const double body = stages[0].ic2 * 0.35 + 0.25 * in;
         const double out = softS1Limit(sum * 0.78 + body, 1.8);
         fbState = out;
         return out;

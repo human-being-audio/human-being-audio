@@ -958,7 +958,6 @@ struct Engine::Impl {
         double runningSum = 0.0;
         bool inValley = false;
         double prevCmn = 1.0;
-        double nextCmnVal = 1.0;
         for (int lag = minLag; lag <= maxLag; lag += 2) {
             double diff = 0.0;
             for (int i = 0; i < kWin; i += 4) {
@@ -978,16 +977,12 @@ struct Engine::Impl {
             if (cmn < 0.14 && lag > minLag + 8) {
                 inValley = true;
             } else if (inValley && cmn > prevCmn) {
-                nextCmnVal = cmn;
                 break;
             }
-            if (inValley && cmn > bestCmn + 0.01) {
-                nextCmnVal = cmn;
+            if (inValley && cmn > bestCmn + 0.01)
                 break;
-            }
             prevCmn = cmn;
         }
-        (void)nextCmnVal;
         if (bestLag <= 0 || bestCmn > 0.35)
             return 0.0f;
         return static_cast<float>(fs / static_cast<double>(bestLag));

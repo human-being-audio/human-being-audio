@@ -21,6 +21,8 @@ add_library(lc_ui STATIC
 
 target_include_directories(lc_ui PUBLIC include)
 target_compile_features(lc_ui PUBLIC cxx_std_20)
+# The wordmark shows major.minor, so it tracks the project version.
+target_compile_definitions(lc_ui PRIVATE LC_VERSION_TAG="${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
 target_link_libraries(lc_ui PUBLIC LivecutEngine hba_visage_ui PRIVATE visage lc_warnings)
 
 add_executable(lc-ui-snapshot tools/snapshot.cpp)
