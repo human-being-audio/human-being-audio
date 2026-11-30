@@ -1,0 +1,55 @@
+{
+ "accent": "#45dc98",
+ "caps": {
+  "title": {
+   "type": "title",
+   "word": [
+    "Da",
+    "tum"
+   ],
+   "sub": "Phase-locked kicks from pure DSP, live in your DAW."
+  },
+  "context": {
+   "type": "lower",
+   "kicker": "Neuro Core 52 · Ableton Live 12",
+   "title": "Kicks on a groove",
+   "desc": "Datum's own context sequencer plays the kick while Live automates Punch, Drive and Tight."
+  },
+  "neuro": {
+   "type": "lower",
+   "color": "#5fe0a8",
+   "kicker": "SCULPT · Harmonic core",
+   "title": "Neuro Core 52",
+   "desc": "Pitch and amp splines over phase-separated Sub, Body and Click, with six macro dials."
+  },
+  "twint": {
+   "type": "lower",
+   "color": "#e8a23c",
+   "kicker": "ANATOMY · Twin-T core",
+   "title": "Twin-T 909 Club",
+   "desc": "A nonlinear bridged-T core with every Core, Impact, Shape and Master rail in reach."
+  },
+  "membrane": {
+   "type": "lower",
+   "color": "#9b8cff",
+   "kicker": "Membrane core · Helmholtz cavity",
+   "title": "Birch 22 Studio",
+   "desc": "A tensioned membrane and its cavity, with Tension and Cavity Hz swept by Live automation."
+  },
+  "compose": {
+   "type": "lower",
+   "color": "#5fcfe8",
+   "kicker": "COMPOSE · Kit Composer",
+   "title": "Four kit slots",
+   "desc": "Main, Ghost, Double and Sub variations on a 16-step velocity sequencer."
+  },
+  "end": {
+   "type": "end",
+   "word": [
+    "Da",
+    "tum"
+   ],
+   "sub": "Neuro kick synth."
+  }
+ }
+}
