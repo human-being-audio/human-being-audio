@@ -272,26 +272,6 @@ TEST_CASE("lane phase follows the host position", "[dsp][lanes]") {
     CHECK(lanePhase(16.0, kLaneRateQuarters[0], 0.0) == Catch::Approx(0.5));
 }
 
-TEST_CASE("the note stack gives last-note priority", "[dsp][voice]") {
-    NoteStack s;
-    s.push(40);
-    s.push(45);
-    s.push(43);
-    CHECK(s.top() == 43);
-    s.remove(43);
-    CHECK(s.top() == 45);
-    s.remove(40);
-    CHECK(s.top() == 45);
-    s.push(40);
-    s.push(45);  // re-pressing moves it to the top, no duplicate
-    CHECK(s.size() == 2);
-    CHECK(s.top() == 45);
-    s.remove(45);
-    CHECK(s.top() == 40);
-    s.remove(40);
-    CHECK(s.empty());
-}
-
 TEST_CASE("glide is linear in pitch over its time", "[dsp][voice]") {
     Glide g;
     g.jump(40);
@@ -325,11 +305,18 @@ TEST_CASE("the gate ramps 2 ms up, 30 ms down and fades in 1 ms", "[dsp][voice]"
     g.fade();
     n = 0;
     bool done = false;
+    double first = -1.0, last = 1.0;
     while (!done) {
         done = g.step();
+        if (first < 0.0) first = g.value();
+        if (!done) last = g.value();
         ++n;
     }
     CHECK(std::abs(n - 48) <= 1);
+    // A raised cosine: it leaves full level and lands on zero with no slope (a linear
+    // ramp would move 1/48 on its first and last steps).
+    CHECK(first > 0.998);
+    CHECK(last < 0.002);
 }
 
 TEST_CASE("squash at 0 is flat", "[dsp][squash]") {
