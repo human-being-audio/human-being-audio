@@ -49,6 +49,12 @@ function(hba_add_juce)
         URL_HASH SHA256=103e6c9d5f17f19bc7b5485a890573609d326513aad4db6b045181f4936ef424
         SYSTEM YES
     )
+    # Release artifacts keep JUCE's whole-program LTO. CI check builds (the "ci" preset) turn it off: each LTO link
+    # takes 50-90 s and only the release workflow ships what it produces.
+    option(HBA_LTO "Apply juce::juce_recommended_lto_flags to Release builds" ON)
+    if(NOT HBA_LTO)
+        set_target_properties(juce_recommended_lto_flags PROPERTIES INTERFACE_COMPILE_OPTIONS "" INTERFACE_LINK_LIBRARIES "")
+    endif()
     set(JUCE_SOURCE_DIR "${JUCE_SOURCE_DIR}" PARENT_SCOPE)
 endfunction()
 
