@@ -4,64 +4,49 @@
 #include "panels.h"
 #include "top_bar.h"
 
-#include <hba/core/note_name.h>
 #include <hba/ui/editor_window.h>
-#include <hba/ui/voice_bar.h>
 
-#include <algorithm>
-#include <cmath>
-#include <string>
+#include <chrono>
 
 namespace vl::ui {
 
 namespace {
-constexpr float kM = metric::margin;
-constexpr float kW = static_cast<float>(kDefaultWidth) - 2.0f * kM;
-constexpr hba::ui::DesignRect kTopBar{kM, 10.0f, kW, 52.0f};
-constexpr hba::ui::DesignRect kStage{kM, 70.0f, kW, 196.0f};
-constexpr hba::ui::DesignRect kSynthDeck{kM, 274.0f, kW, 284.0f};
-constexpr hba::ui::DesignRect kModFxDeck{kM, 566.0f, kW, 182.0f};
-constexpr hba::ui::DesignRect kVoiceBar{kM, 756.0f, kW, hba::ui::kVoiceBarHeight};
-
-using VoiceBar = hba::ui::StudioVoiceBar<Context, ParamFrame, ParamId, ParamKind>;
+constexpr float kW = static_cast<float>(kDefaultWidth);
+constexpr hba::ui::DesignRect kTopBar{0.0f, 0.0f, kW, 56.0f};
+constexpr hba::ui::DesignRect kBench{0.0f, 56.0f, kW, 411.0f};
+constexpr hba::ui::DesignRect kDeck{0.0f, 467.0f, kW, 281.0f};
+constexpr hba::ui::DesignRect kMacroBar{0.0f, 748.0f, kW, 52.0f};
 } // namespace
 
 struct Editor::Impl final {
     Impl(Model& model, std::function<void()> showAbout)
-        : context(model), host(context, static_cast<float>(kDefaultWidth)), topBar(context, std::move(showAbout)),
-          stage(makeStagePanel(context)), synthDeck(makeSynthDeck(context)), modFxDeck(makeModFxDeck(context)),
-          voiceBar(context, colour::osc, "VOICE",
-                   {
-                       {ParamId::playMode, "Mode", colour::osc, 114.0f, false, false},
-                       {ParamId::glide, "Glide", colour::osc, 124.0f, true, false},
-                       {ParamId::bendRange, "Bend", colour::filt, 94.0f, false, false},
-                       {ParamId::octave, "Oct", colour::mod, 94.0f, false, false},
-                       {ParamId::monoSubHz, "Mono Sub", colour::mod, 146.0f, true, false},
-                       {ParamId::outputGain, "Output", colour::text, 134.0f, true, false},
-                       {ParamId::quality, "OS", colour::osc, 72.0f, false, true},
-                   },
-                   [this]() -> std::string {
-                       const auto& v = context.model.visuals();
-                       const int note = v.activeNote >= 0 ? v.activeNote : 60;
-                       const bool isPoly = static_cast<int>(std::lround(context.model.get(ParamId::playMode))) ==
-                                           static_cast<int>(PlayMode::poly16);
-                       const std::string n = hba::core::midiNoteName(note, false);
-                       if (isPoly)
-                           return n + " \xc2\xb7 " + std::to_string(std::max(0, v.activeVoices)) + "/16v";
-                       return n + (v.sounding ? " \xc2\xb7 1v" : "");
-                   }) {
+        : context(model), host(context, kW), topBar(context, std::move(showAbout)), bench(makeBench(context)),
+          deck(makeDeck(context)), macroBar(makeMacroBar(context)) {
+        host.onDrawBackground = [](visage::Canvas& canvas, float w, float h) {
+            canvas.setColor(colour::bg);
+            canvas.fill(0, 0, w, h);
+        };
+        // One clock for every animation in the editor.
+        host.onBeforeLiveTick = [this] {
+            const auto now = std::chrono::steady_clock::now();
+            const float dt = primed ? std::chrono::duration<float>(now - last).count() : 1.0f / 60.0f;
+            last = now;
+            primed = true;
+            context.dt = std::clamp(dt, 1.0f / 480.0f, 0.1f);
+            context.now += static_cast<double>(context.dt);
+        };
         host.addPlaced(&topBar, kTopBar);
-        host.addPlaced(stage.get(), kStage);
-        host.addPlaced(synthDeck.get(), kSynthDeck);
-        host.addPlaced(modFxDeck.get(), kModFxDeck);
-        host.addPlaced(&voiceBar, kVoiceBar);
+        host.addPlaced(bench.get(), kBench);
+        host.addPlaced(deck.get(), kDeck);
+        host.addPlaced(macroBar.get(), kMacroBar);
     }
 
     Context context;
     hba::ui::StudioEditorWindow<Context> host;
     TopBar topBar;
-    std::unique_ptr<Panel> stage, synthDeck, modFxDeck;
-    VoiceBar voiceBar;
+    std::unique_ptr<Panel> bench, deck, macroBar;
+    std::chrono::steady_clock::time_point last{};
+    bool primed = false;
 };
 
 Editor::Editor(Model& model, std::function<void()> showAbout)
@@ -73,12 +58,25 @@ void Editor::detach() { impl_->host.detach(); }
 visage::Frame& Editor::rootFrame() { return impl_->host.window(); }
 void Editor::setSize(int width, int height) { impl_->host.setSize(width, height); }
 
+void Editor::setFocus(int focus, int tab) {
+    auto& c = impl_->context;
+    if (focus == static_cast<int>(Focus::motion)) {
+        c.setMotion(static_cast<MotionTab>(std::clamp(tab, 0, 4)));
+    } else {
+        c.sourceTab = std::clamp(tab, 0, 2);
+        c.focus = static_cast<Focus>(std::clamp(focus, 0, static_cast<int>(Focus::output)));
+    }
+}
+
 #if defined(__linux__)
 int Editor::eventFd() const { return impl_->host.eventFd(); }
 void Editor::dispatchEvents() { impl_->host.dispatchEvents(); }
 #endif
 
 void Editor::renderToPng(const std::string& path, int width, int height) {
+    // Run a few ticks first so springs settle and the spectrum eases in before the capture.
+    for (int i = 0; i < 40; ++i)
+        impl_->host.timerCallback();
     impl_->host.renderToPng(path, width, height, true);
 }
 

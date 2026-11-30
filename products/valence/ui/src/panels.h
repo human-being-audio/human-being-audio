@@ -8,10 +8,11 @@
 
 namespace vl::ui {
 
+// A frame that ticks with the editor and owns its children.
 class Panel : public visage::Frame, public Live {
   public:
-    explicit Panel(Context& context);
-    ~Panel() override;
+    explicit Panel(Context& context) : context_(context) { context_.live.push_back(this); }
+    ~Panel() override { std::erase(context_.live, static_cast<Live*>(this)); }
 
     void tick() override {}
 
@@ -25,7 +26,6 @@ class Panel : public visage::Frame, public Live {
     }
 
     float px(float designPixels) const { return context_.px(designPixels); }
-    void drawChrome(visage::Canvas& canvas) const { drawPanel(canvas, context_, 0.0f, 0.0f, width(), height()); }
 
     Context& context_;
 
@@ -33,8 +33,12 @@ class Panel : public visage::Frame, public Live {
     std::vector<std::unique_ptr<visage::Frame>> owned_;
 };
 
-std::unique_ptr<Panel> makeStagePanel(Context& context);
-std::unique_ptr<Panel> makeSynthDeck(Context& context);
-std::unique_ptr<Panel> makeModFxDeck(Context& context);
+std::unique_ptr<Panel> makeBench(Context& context);    // the signal path
+std::unique_ptr<Panel> makeDeck(Context& context);     // the focused element's controls
+std::unique_ptr<Panel> makeMacroBar(Context& context); // eight macros and the voice line
+
+// Motion editors used by the deck.
+std::unique_ptr<Panel> makeCurveEditor(Context& context, int lane);
+std::unique_ptr<Panel> makeMatrixEditor(Context& context);
 
 } // namespace vl::ui

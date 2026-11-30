@@ -1,0 +1,892 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "controls.h"
+
+#include <cmath>
+#include <cstdio>
+
+namespace vl::ui {
+
+namespace {
+constexpr float kDragRange = 190.0f; // design px of vertical travel for the full range
+constexpr float kFine = 0.1f;
+
+float niceStep(float x) {
+    const float p = std::pow(10.0f, std::floor(std::log10(std::max(x, 1.0e-6f))));
+    const float m = x / p;
+    return (m <= 1.0f ? 1.0f : m <= 2.0f ? 2.0f : m <= 5.0f ? 5.0f : 10.0f) * p;
+}
+
+// "2.40 kHz" -> {"2.40", "kHz"}; "75%" -> {"75", "%"}; "Center" -> {"Center", ""}.
+std::pair<std::string, std::string> splitValue(const std::string& s) {
+    if (s.empty())
+        return {s, {}};
+    const bool numeric = std::isdigit(static_cast<unsigned char>(s[0])) != 0 || s[0] == '+' || s[0] == '-';
+    if (!numeric)
+        return {s, {}};
+    if (const auto space = s.find(' '); space != std::string::npos)
+        return {s.substr(0, space), s.substr(space + 1)};
+    if (s.back() == '%')
+        return {s.substr(0, s.size() - 1), "%"};
+    return {s, {}};
+}
+
+std::string trimNumber(float v, int decimals) {
+    char buf[24];
+    std::snprintf(buf, sizeof buf, "%.*f", decimals, static_cast<double>(v));
+    return buf;
+}
+} // namespace
+
+// ---------------------------------------------------------------------------------------------
+// TokenStrip
+
+void TokenStrip::layout(const Context& context, float width) {
+    if (!dirty_ && width == laidOutWidth_ && context.scale == laidOutScale_)
+        return;
+    dirty_ = false;
+    laidOutWidth_ = width;
+    laidOutScale_ = context.scale;
+    cells_.assign(items_.size(), Cell{});
+    glow_.resize(items_.size());
+    const float gap = context.px(gap_);
+    float x = 0.0f, y = 0.0f;
+    for (std::size_t i = 0; i < items_.size(); ++i) {
+        const float w = textWidth(context, items_[i], size_, Weight::medium);
+        if (x > 0.0f && x + w > width + 0.5f) {
+            x = 0.0f;
+            y += context.px(pitch_);
+        }
+        cells_[i] = {x, y, w};
+        x += w + gap;
+    }
+    primed_ = false;
+}
+
+float TokenStrip::contentHeight(const Context& context) const {
+    const float last = cells_.empty() ? 0.0f : cells_.back().y;
+    return last + context.px(size_ + 10.0f);
+}
+
+int TokenStrip::hit(float x, float y) const {
+    const float gapHalf = laidOutScale_ * gap_ * 0.5f;
+    const float rowH = laidOutScale_ * pitch_;
+    for (std::size_t i = 0; i < cells_.size(); ++i) {
+        const auto& c = cells_[i];
+        if (x >= c.x - gapHalf && x < c.x + c.w + gapHalf && y >= c.y - laidOutScale_ * 3.0f && y < c.y + rowH)
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+
+bool TokenStrip::step(const Context& context, int selected) {
+    // The first step after a (re)layout snaps everything into place: that must reach the screen,
+    // because the frame may already have been painted with unprimed state.
+    bool moving = !primed_;
+    for (std::size_t i = 0; i < glow_.size(); ++i) {
+        const int idx = static_cast<int>(i);
+        glow_[i].target = idx == selected ? 1.0f : (idx == hover_ ? 0.78f : 0.38f);
+        if (!primed_)
+            glow_[i].snap(glow_[i].target);
+        moving = glow_[i].step(context.dt, 0.05f) || moving;
+    }
+    if (selected >= 0 && selected < static_cast<int>(cells_.size())) {
+        const auto& c = cells_[static_cast<std::size_t>(selected)];
+        lineX_.target = c.x;
+        lineW_.target = c.w;
+        lineY_.target = c.y;
+        if (!primed_ || std::abs(lineY_.value - c.y) > 0.5f) { // never slide diagonally across rows
+            lineX_.snap(c.x);
+            lineW_.snap(c.w);
+            lineY_.snap(c.y);
+        }
+        moving = lineX_.step(context.dt, 0.2f, 0.82f, 0.05f) || moving;
+        moving = lineW_.step(context.dt, 0.2f, 0.9f, 0.05f) || moving;
+    }
+    primed_ = true;
+    return moving;
+}
+
+void TokenStrip::draw(visage::Canvas& canvas, const Context& context, int selected, float dim) const {
+    const float rowH = context.px(size_ + 6.0f);
+    for (std::size_t i = 0; i < items_.size() && i < cells_.size(); ++i) {
+        const auto& c = cells_[i];
+        const bool on = static_cast<int>(i) == selected;
+        const float a = (i < glow_.size() ? glow_[i].value : 0.38f) * dim;
+        text(canvas, context, items_[i], c.x, c.y, c.w + context.px(8.0f), rowH, size_, a,
+             on ? Weight::medium : Weight::regular);
+    }
+    if (selected >= 0 && selected < static_cast<int>(cells_.size())) {
+        // Straight after a relayout the springs still hold the old geometry: draw at the cell itself.
+        const auto& c = cells_[static_cast<std::size_t>(selected)];
+        const float lx = primed_ ? lineX_.value : c.x, lw = primed_ ? lineW_.value : c.w,
+                    ly = primed_ ? lineY_.value : c.y;
+        canvas.setColor(colour::inkA(dim));
+        canvas.rectangle(lx, ly + context.px(size_ + 7.0f), std::max(0.0f, lw), std::max(1.0f, context.px(1.2f)));
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tape
+
+Tape::Tape(Context& context, ParamId id, std::string label)
+    : ParamFrame(context, id, colour::accent), label_(std::move(label)) {
+    const auto& s = spec();
+    if (label_.empty())
+        label_ = std::string(s.name);
+    log_ = s.skew == 0.0f && s.min > 0.0f;
+    if (log_) {
+        designPx_ = 96.0f; // per octave
+    } else {
+        // Percentages and the two unit-less balances (-1..1) read as whole numbers on the scale.
+        mul_ = s.unit == "%" || (s.unit.empty() && s.min == -1.0f && s.max == 1.0f) ? 100.0f : 1.0f;
+        const float span = (s.max - s.min) * mul_ * 0.53f;
+        designPx_ = 340.0f / span;
+        major_ = niceStep(span / 5.3f);
+        minor_ = major_ / 5.0f;
+        if (id == ParamId::osc2Semi) {
+            major_ = 12.0f;
+            minor_ = 1.0f;
+            designPx_ = 9.0f;
+        } else if (id == ParamId::outputGain) {
+            major_ = 6.0f;
+            minor_ = 1.0f;
+        } else if (id == ParamId::hyperDensity) {
+            major_ = 1.0f;
+            minor_ = 0.25f;
+        } else if (id == ParamId::osc2Fine) {
+            major_ = 25.0f;
+            minor_ = 5.0f;
+        }
+    }
+}
+
+float Tape::toTape(float real) const {
+    const auto& s = spec();
+    return log_ ? std::log2(std::max(real, s.min) / s.min) : real * mul_;
+}
+
+float Tape::fromTape(float tape) const {
+    const auto& s = spec();
+    return clampToRange(s, log_ ? s.min * std::exp2(tape) : tape / mul_);
+}
+
+float Tape::pxPerUnit() const { return context_.px(designPx_); }
+
+std::string Tape::tickLabel(float tape) const {
+    const auto& s = spec();
+    if (log_) {
+        const float v = s.min * std::exp2(tape);
+        char buf[24];
+        if (s.unit == "s") {
+            if (v < 0.9995f)
+                std::snprintf(buf, sizeof buf, "%gms", static_cast<double>(std::round(v * 1000.0f)));
+            else
+                std::snprintf(buf, sizeof buf, "%gs", static_cast<double>(std::round(v * 10.0f) / 10.0f));
+        } else if (v >= 999.5f) {
+            std::snprintf(buf, sizeof buf, "%gk", static_cast<double>(std::round(v / 100.0f) / 10.0f));
+        } else {
+            std::snprintf(buf, sizeof buf, "%g", static_cast<double>(std::round(v * 10.0f) / 10.0f));
+        }
+        return buf;
+    }
+    const int decimals = major_ >= 1.0f ? 0 : (major_ >= 0.1f ? 1 : 2);
+    std::string out = trimNumber(std::abs(tape) < 1.0e-4f ? 0.0f : tape, decimals);
+    if (s.min < 0.0f && tape > 1.0e-4f)
+        out.insert(out.begin(), '+');
+    return out;
+}
+
+void Tape::endGesture() {
+    if (!dragging_ && !coasting_)
+        return;
+    dragging_ = false;
+    coasting_ = false;
+    velocity_ = 0.0f;
+    context_.model.end(id());
+}
+
+bool Tape::mouseWheel(const visage::MouseEvent& e) {
+    endGesture(); // a wheel notch during a flick must not nest inside the open gesture
+    return ParamFrame::mouseWheel(e);
+}
+
+bool Tape::keyPress(const visage::KeyEvent& key) {
+    endGesture();
+    return ParamFrame::keyPress(key);
+}
+
+void Tape::mouseEnter(const visage::MouseEvent& e) {
+    ParamFrame::mouseEnter(e);
+    setCursorStyle(visage::MouseCursor::HorizontalResize);
+}
+
+void Tape::mouseExit(const visage::MouseEvent& e) {
+    ParamFrame::mouseExit(e);
+    setCursorStyle(visage::MouseCursor::Arrow);
+}
+
+void Tape::mouseDown(const visage::MouseEvent& e) {
+    if (e.shouldTriggerPopup())
+        return;
+    if (coasting_)
+        endGesture();
+    if (e.repeatClickCount() >= 2) {
+        commit(spec().def);
+        return;
+    }
+    dragging_ = true;
+    velocity_ = 0.0f;
+    lastX_ = e.position.x;
+    lastY_ = e.position.y;
+    context_.model.begin(id());
+    redraw();
+}
+
+void Tape::mouseDrag(const visage::MouseEvent& e) {
+    if (!dragging_)
+        return;
+    const float fine = e.isShiftDown() ? kFine : 1.0f;
+    const float dx = e.position.x - lastX_;
+    const float dy = e.position.y - lastY_;
+    lastX_ = e.position.x;
+    lastY_ = e.position.y;
+
+    const auto& s = spec();
+    // Sideways: the tape follows the pointer one-to-one. Vertical: classic full-range drag.
+    const float pulled = -dx / pxPerUnit() * fine;
+    float real = fromTape(toTape(value()) + pulled);
+    if (dy != 0.0f) {
+        const float n = std::clamp(toNormalised(s, real) - dy / context_.px(kDragRange) * fine, 0.0f, 1.0f);
+        real = fromNormalised(s, n);
+    }
+    context_.model.set(id(), real);
+
+    const float instant = pulled / std::max(context_.dt, 1.0f / 240.0f);
+    velocity_ = std::abs(dx) > std::abs(dy) ? lerp(velocity_, instant, 0.45f) : velocity_ * 0.5f;
+    redraw();
+}
+
+void Tape::mouseUp(const visage::MouseEvent&) {
+    if (!dragging_)
+        return;
+    dragging_ = false;
+    if (std::abs(velocity_) * pxPerUnit() > context_.px(260.0f)) {
+        coasting_ = true; // the gesture stays open until the tape comes to rest
+        coastValue_ = value();
+        return;
+    }
+    velocity_ = 0.0f;
+    context_.model.end(id());
+    redraw();
+}
+
+void Tape::tick() {
+    bool moving = false;
+    if (coasting_ && value() != coastValue_) {
+        // Something else moved the parameter (a preset, undo, automation, another control): let go.
+        endGesture();
+    }
+    if (coasting_) {
+        const float before = value();
+        const float real = fromTape(toTape(before) + velocity_ * context_.dt);
+        context_.model.set(id(), real);
+        coastValue_ = value();
+        velocity_ *= std::exp2(-context_.dt / 0.11f);
+        const auto& s = spec();
+        if (std::abs(velocity_) * pxPerUnit() < context_.px(14.0f) || real <= s.min || real >= s.max)
+            endGesture();
+        moving = true;
+    }
+
+    const float target = toTape(value());
+    if (!primed_ || dragging_ || coasting_) {
+        moving = moving || !primed_;
+        shown_.snap(target);
+        primed_ = true;
+    } else {
+        shown_.target = target;
+        moving = shown_.step(context_.dt, 0.26f, 0.9f, 0.002f) || moving;
+    }
+
+    hover_.target = active() || dragging_ ? 1.0f : 0.0f;
+    grab_.target = dragging_ || coasting_ ? 1.0f : 0.0f;
+    moving = hover_.step(context_.dt, 0.05f) || moving;
+    moving = grab_.step(context_.dt, 0.06f) || moving;
+
+    if (live_) {
+        const float lv = toTape(live_());
+        if (std::abs(lv - drawnLive_) * pxPerUnit() > 0.4f)
+            moving = true;
+    }
+    if (textProvider_ && textProvider_(value()) != drawnText_)
+        moving = true;
+    if (moving)
+        redraw();
+    ParamFrame::tick();
+}
+
+void Tape::paint(visage::Canvas& canvas) {
+    const auto& ctx = context_;
+    const auto& s = spec();
+    const float w = width();
+    const float hov = hover_.value;
+
+    // Label and read-out
+    caps(canvas, ctx, label_, 0.0f, ctx.px(1.0f), ctx.px(12.0f), lerp(0.5f, 0.85f, hov));
+    drawnText_ = textProvider_ ? textProvider_(value()) : text();
+    const auto [number, unit] = splitValue(drawnText_);
+    const float numW = textWidth(ctx, number, 19.0f);
+    vl::ui::text(canvas, ctx, number, 0.0f, ctx.px(15.0f), numW + ctx.px(6.0f), ctx.px(24.0f), 19.0f, 1.0f);
+    if (!unit.empty())
+        vl::ui::text(canvas, ctx, unit, numW + ctx.px(5.0f), ctx.px(22.0f), ctx.px(60.0f), ctx.px(14.0f), 10.5f, 0.45f);
+
+    // Tape window
+    const float xw = ctx.px(labelWidth_);
+    const float ww = std::max(ctx.px(40.0f), w - xw);
+    const float xi = xw + ww * 0.5f;
+    const float base = ctx.px(37.0f);
+    const float ppu = pxPerUnit();
+    const float centre = shown_.value;
+    const float lo = toTape(s.min), hi = toTape(s.max);
+    const float half = ww * 0.5f / ppu;
+    const float line = std::max(1.0f, ctx.px(0.8f));
+    const auto edge = [&](float x) { return smoothstep(std::min(x - xw, xw + ww - x) / (0.2f * ww)); };
+
+    // Baseline runs only where the scale exists, so the ends of the range are visible.
+    const float bx0 = std::max(xw, xi + (lo - centre) * ppu);
+    const float bx1 = std::min(xw + ww, xi + (hi - centre) * ppu);
+    if (bx1 > bx0) {
+        const unsigned mid = colour::inkA(lerp(0.22f, 0.34f, hov));
+        const unsigned clear = colour::inkA(0.0f);
+        const float fade = 0.2f * ww;
+        const float a = std::clamp((bx0 - xw) / fade, 0.0f, 1.0f), b = std::clamp((xw + ww - bx1) / fade, 0.0f, 1.0f);
+        canvas.setColor(visage::Brush::linear(
+            visage::Gradient(colour::lerpArgb(clear, mid, a), mid, mid, colour::lerpArgb(clear, mid, b)), {bx0, 0.0f},
+            {bx1, 0.0f}));
+        canvas.rectangle(bx0, base, bx1 - bx0, line);
+    }
+
+    const auto drawTick = [&](float tape, bool major) {
+        const float x = xi + (tape - centre) * ppu;
+        if (x < xw || x > xw + ww)
+            return;
+        const float a = edge(x);
+        const float len = ctx.px(major ? 11.0f : 5.0f);
+        canvas.setColor(colour::inkA((major ? lerp(0.7f, 0.95f, hov) : lerp(0.34f, 0.5f, hov)) * a));
+        canvas.rectangle(x - line * 0.5f, base - len, major ? std::max(1.0f, ctx.px(1.0f)) : line, len);
+        if (major && std::abs(x - xi) > ctx.px(17.0f)) {
+            const float lw = ctx.px(48.0f);
+            vl::ui::text(canvas, ctx, tickLabel(tape), x - lw * 0.5f, base - ctx.px(27.0f), lw, ctx.px(12.0f), 9.5f,
+                         lerp(0.6f, 0.85f, hov) * a, Weight::regular, visage::Font::kCenter);
+        }
+    };
+
+    if (log_) {
+        const float eLo = std::floor(std::log10(s.min)), eHi = std::ceil(std::log10(s.max));
+        for (float e = eLo; e <= eHi; e += 1.0f) {
+            for (int m = 1; m <= 9; ++m) {
+                const float v = static_cast<float>(m) * std::pow(10.0f, e);
+                if (v < s.min * 0.999f || v > s.max * 1.001f)
+                    continue;
+                drawTick(std::log2(v / s.min), m == 1 || m == 2 || m == 5);
+            }
+        }
+    } else {
+        const float first = std::ceil(std::max(lo, centre - half) / minor_ - 1.0e-4f) * minor_;
+        const float last = std::min(hi, centre + half);
+        for (float t = first; t <= last + 1.0e-4f; t += minor_) {
+            const float ratio = t / major_;
+            drawTick(t, std::abs(ratio - std::round(ratio)) < 1.0e-3f);
+        }
+    }
+
+    // Live modulation: a span from where the value is set to where it is right now.
+    if (live_) {
+        drawnLive_ = toTape(live_());
+        const float span = std::clamp((drawnLive_ - centre) * ppu, -ww * 0.5f, ww * 0.5f);
+        if (std::abs(span) > ctx.px(1.5f)) {
+            canvas.setColor(colour::inkA(0.9f));
+            canvas.rectangle(std::min(xi, xi + span), base + ctx.px(3.0f), std::abs(span), ctx.px(2.0f));
+            canvas.rectangle(xi + span - line * 0.5f, base - ctx.px(1.0f), line, ctx.px(7.0f));
+        }
+    }
+
+    // Index
+    const float grab = grab_.value;
+    if (hov > 0.01f) {
+        canvas.setColor(colour::accentA(0.22f * hov + 0.18f * grab));
+        canvas.rectangle(xi - ctx.px(2.5f), ctx.px(2.0f), ctx.px(5.0f), base + ctx.px(5.0f));
+    }
+    const float iw = ctx.px(lerp(1.4f, 2.0f, grab));
+    canvas.setColor(colour::accent);
+    canvas.rectangle(xi - iw * 0.5f, ctx.px(1.0f), iw, base + ctx.px(7.0f));
+    const float tri = ctx.px(lerp(4.0f, 5.0f, grab));
+    canvas.triangle(xi - tri, 0.0f, xi + tri, 0.0f, xi, tri * 1.25f);
+}
+
+// ---------------------------------------------------------------------------------------------
+// TokenRow
+
+TokenRow::TokenRow(Context& context, ParamId id, float designSize, float designGap, float designPitch)
+    : ParamFrame(context, id, colour::ink) {
+    std::vector<std::string> items;
+    for (auto c : spec().choices)
+        items.emplace_back(c);
+    strip_.setItems(std::move(items));
+    strip_.setStyle(designSize, designGap, designPitch);
+}
+
+float TokenRow::preferredHeight(float width) {
+    strip_.layout(context_, width);
+    return strip_.contentHeight(context_);
+}
+
+void TokenRow::resized() { strip_.layout(context_, width()); }
+
+void TokenRow::tick() {
+    strip_.layout(context_, width());
+    if (strip_.step(context_, static_cast<int>(std::lround(value()))))
+        redraw();
+    ParamFrame::tick();
+}
+
+void TokenRow::mouseDown(const visage::MouseEvent& e) {
+    if (e.shouldTriggerPopup())
+        return;
+    const int idx = strip_.hit(e.position.x, e.position.y);
+    if (idx >= 0 && idx != static_cast<int>(std::lround(value())))
+        commit(static_cast<float>(idx));
+}
+
+void TokenRow::mouseMove(const visage::MouseEvent& e) {
+    const int idx = strip_.hit(e.position.x, e.position.y);
+    if (idx != strip_.hover()) {
+        strip_.setHover(idx);
+        setCursorStyle(idx >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
+        redraw();
+    }
+}
+
+void TokenRow::mouseExit(const visage::MouseEvent& e) {
+    ParamFrame::mouseExit(e);
+    strip_.setHover(-1);
+    setCursorStyle(visage::MouseCursor::Arrow);
+}
+
+void TokenRow::paint(visage::Canvas& canvas) { strip_.draw(canvas, context_, static_cast<int>(std::lround(value()))); }
+
+// ---------------------------------------------------------------------------------------------
+// Toggle
+
+Toggle::Toggle(Context& context, ParamId id, std::string label)
+    : ParamFrame(context, id, colour::ink), label_(std::move(label)) {}
+
+void Toggle::tick() {
+    knob_.target = value() >= 0.5f ? 1.0f : 0.0f;
+    if (!primed_) {
+        knob_.snap(knob_.target);
+        primed_ = true;
+        redraw();
+    }
+    hover_.target = active() ? 1.0f : 0.0f;
+    const bool a = knob_.step(context_.dt, 0.2f, 0.78f);
+    const bool b = hover_.step(context_.dt, 0.05f);
+    if (a || b)
+        redraw();
+    ParamFrame::tick();
+}
+
+void Toggle::paint(visage::Canvas& canvas) {
+    const auto& ctx = context_;
+    const float k = std::clamp(knob_.value, -0.15f, 1.15f);
+    const float on = std::clamp(k, 0.0f, 1.0f);
+    const float pw = ctx.px(24.0f), ph = ctx.px(13.0f);
+    const float y = (height() - ph) * 0.5f;
+    canvas.setColor(colour::inkA(on));
+    canvas.roundedRectangle(0.0f, y, pw, ph, ph * 0.5f);
+    canvas.setColor(colour::inkA(lerp(0.42f + 0.25f * hover_.value, 1.0f, on)));
+    canvas.roundedRectangleBorder(0.0f, y, pw, ph, ph * 0.5f, std::max(1.0f, ctx.px(0.9f)));
+    const float d = ctx.px(8.8f);
+    const float kx = lerp(ctx.px(2.1f), pw - d - ctx.px(2.1f), k);
+    canvas.setColor(colour::lerpArgb(colour::inkA(0.55f + 0.3f * hover_.value), colour::bg, on));
+    canvas.circle(kx, y + (ph - d) * 0.5f, d);
+    vl::ui::text(canvas, ctx, label_, ctx.px(34.0f), 0.0f, width() - ctx.px(34.0f), height(), 12.0f,
+                 lerp(0.45f + 0.25f * hover_.value, 0.92f, on));
+}
+
+// ---------------------------------------------------------------------------------------------
+// MacroCell
+
+MacroCell::MacroCell(Context& context, ParamId id, int number, std::string label)
+    : ParamFrame(context, id, colour::ink), number_(number), label_(std::move(label)) {}
+
+void MacroCell::tick() {
+    shown_.target = normalised();
+    if (!primed_) {
+        shown_.snap(shown_.target);
+        primed_ = true;
+        redraw();
+    }
+    hover_.target = active() ? 1.0f : 0.0f;
+    bool moving = shown_.step(context_.dt, 0.24f, 0.9f);
+    moving = hover_.step(context_.dt, 0.05f) || moving;
+    if (live_ && std::abs(toNormalised(spec(), live_()) - drawnLive_) > 0.003f)
+        moving = true;
+    if (moving)
+        redraw();
+    ParamFrame::tick();
+}
+
+void MacroCell::paint(visage::Canvas& canvas) {
+    const auto& ctx = context_;
+    const float w = width();
+    const float hov = hover_.value;
+    vl::ui::text(canvas, ctx, std::to_string(number_), 0.0f, 0.0f, ctx.px(12.0f), ctx.px(16.0f), 9.5f,
+                 0.3f + 0.3f * hov);
+    caps(canvas, ctx, label_, ctx.px(12.0f), ctx.px(1.5f), ctx.px(13.0f), lerp(0.5f, 0.9f, hov), 8.0f);
+    const auto [number, unit] = splitValue(this->text());
+    vl::ui::text(canvas, ctx, number, 0.0f, 0.0f, w, ctx.px(16.0f), 10.5f, 0.95f, Weight::regular,
+                 visage::Font::kRight);
+    const float y = ctx.px(22.0f);
+    const float line = std::max(1.0f, ctx.px(1.0f));
+    canvas.setColor(colour::inkA(0.16f + 0.1f * hov));
+    canvas.rectangle(0.0f, y, w, line);
+    canvas.setColor(colour::inkA(0.95f));
+    canvas.rectangle(0.0f, y - ctx.px(0.5f), w * std::clamp(shown_.value, 0.0f, 1.0f), ctx.px(2.0f));
+    if (live_) {
+        drawnLive_ = toNormalised(spec(), live_());
+        if (std::abs(drawnLive_ - shown_.value) > 0.006f) {
+            canvas.setColor(colour::accent);
+            canvas.rectangle(w * std::clamp(drawnLive_, 0.0f, 1.0f) - line, y - ctx.px(3.0f), ctx.px(2.0f),
+                             ctx.px(7.0f));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// TabRow
+
+TabRow::TabRow(Context& context, std::vector<std::string> items, std::function<int()> selected,
+               std::function<void(int)> onSelect, float designSize, float designGap)
+    : context_(context), selected_(std::move(selected)), onSelect_(std::move(onSelect)) {
+    strip_.setItems(std::move(items));
+    strip_.setStyle(designSize, designGap, 24.0f);
+    context_.live.push_back(this);
+}
+
+TabRow::~TabRow() { std::erase(context_.live, static_cast<Live*>(this)); }
+
+float TabRow::contentWidth() {
+    strip_.layout(context_, 4096.0f);
+    float w = 0.0f;
+    for (const auto& item : strip_.items())
+        w += textWidth(context_, item, 11.5f, Weight::medium);
+    return w + context_.px(18.0f) * static_cast<float>(std::max<std::size_t>(1, strip_.items().size()) - 1);
+}
+
+float TabRow::originX() { return right_ ? std::max(0.0f, width() - contentWidth()) : 0.0f; }
+
+void TabRow::tick() {
+    strip_.layout(context_, 4096.0f);
+    const int sel = selected_ ? selected_() : -1;
+    if (strip_.step(context_, sel) || sel != drawn_)
+        redraw();
+}
+
+void TabRow::draw(visage::Canvas& canvas) {
+    drawn_ = selected_ ? selected_() : -1;
+    const float ox = originX();
+    canvas.saveState();
+    canvas.setPosition(ox, 0.0f);
+    strip_.draw(canvas, context_, drawn_);
+    canvas.restoreState();
+    if (dots_) {
+        // A lit dot before a tab marks a source that is currently moving something.
+        float x = ox;
+        for (std::size_t i = 0; i < strip_.items().size(); ++i) {
+            const float w = textWidth(context_, strip_.items()[i], 11.5f, Weight::medium);
+            if (dots_(static_cast<int>(i))) {
+                const float d = context_.px(3.2f);
+                canvas.setColor(colour::ink);
+                canvas.circle(x - context_.px(7.5f), context_.px(7.0f), d);
+            }
+            x += w + context_.px(18.0f);
+        }
+    }
+}
+
+void TabRow::mouseDown(const visage::MouseEvent& e) {
+    const int idx = strip_.hit(e.position.x - originX(), e.position.y);
+    if (idx >= 0 && onSelect_)
+        onSelect_(idx);
+}
+
+void TabRow::mouseMove(const visage::MouseEvent& e) {
+    const int idx = strip_.hit(e.position.x - originX(), e.position.y);
+    if (idx != strip_.hover()) {
+        strip_.setHover(idx);
+        setCursorStyle(idx >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
+        redraw();
+    }
+}
+
+void TabRow::mouseExit(const visage::MouseEvent&) {
+    strip_.setHover(-1);
+    setCursorStyle(visage::MouseCursor::Arrow);
+    redraw();
+}
+
+// ---------------------------------------------------------------------------------------------
+// TextButton
+
+TextButton::TextButton(Context& context, std::string label, std::function<void()> onClick, float designSize)
+    : context_(context), label_(std::move(label)), onClick_(std::move(onClick)), size_(designSize) {
+    context_.live.push_back(this);
+}
+
+TextButton::~TextButton() { std::erase(context_.live, static_cast<Live*>(this)); }
+
+void TextButton::setLabel(std::string label) {
+    if (label == label_)
+        return;
+    label_ = std::move(label);
+    redraw();
+}
+
+void TextButton::setEnabled(bool enabled) {
+    if (enabled == enabled_)
+        return;
+    enabled_ = enabled;
+    redraw();
+}
+
+void TextButton::setActive(bool active) {
+    if (active == active_)
+        return;
+    active_ = active;
+    redraw();
+}
+
+void TextButton::tick() {
+    hover_.target = hovered_ && enabled_ ? 1.0f : 0.0f;
+    press_.target = 0.0f;
+    const bool a = hover_.step(context_.dt, 0.05f);
+    const bool b = press_.step(context_.dt, 0.09f);
+    if (a || b)
+        redraw();
+}
+
+void TextButton::draw(visage::Canvas& canvas) {
+    const float rest = !enabled_ ? 0.18f : (active_ ? 1.0f : 0.42f);
+    const float a = lerp(rest, 1.0f, hover_.value) * (1.0f - 0.35f * press_.value);
+    text(canvas, context_, label_, 0.0f, 0.0f, width(), height(), size_, a, active_ ? Weight::medium : weight_, just_);
+}
+
+void TextButton::mouseEnter(const visage::MouseEvent&) {
+    hovered_ = true;
+    if (enabled_)
+        setCursorStyle(visage::MouseCursor::Pointing);
+}
+
+void TextButton::mouseExit(const visage::MouseEvent&) {
+    hovered_ = false;
+    setCursorStyle(visage::MouseCursor::Arrow);
+}
+
+void TextButton::mouseDown(const visage::MouseEvent& e) {
+    if (!enabled_)
+        return;
+    if (e.shouldTriggerPopup() || e.isRightButton()) {
+        if (onRight_)
+            onRight_();
+        return;
+    }
+    press_.snap(1.0f);
+    redraw();
+    if (onClick_)
+        onClick_();
+}
+
+// ---------------------------------------------------------------------------------------------
+// EnvGraph
+
+EnvGraph::EnvGraph(Context& context, ParamId attack, ParamId decay, ParamId sustain, ParamId release,
+                   std::function<float()> liveLevel)
+    : context_(context), ids_{attack, decay, sustain, release}, live_(std::move(liveLevel)) {
+    context_.live.push_back(this);
+}
+
+EnvGraph::~EnvGraph() {
+    finishDrag();
+    std::erase(context_.live, static_cast<Live*>(this));
+}
+
+void EnvGraph::finishDrag() {
+    if (drag_ < 0)
+        return;
+    if (drag_ == 0)
+        context_.model.end(ids_[0]);
+    else
+        context_.model.endPair(ids_[drag_ == 1 ? 1 : 3], ids_[2]);
+    drag_ = -1;
+}
+
+float EnvGraph::timeNorm(ParamId id) const { return toNormalised(spec(id), context_.model.get(id)); }
+
+EnvGraph::Geometry EnvGraph::geometry() const {
+    Geometry g{};
+    g.x0 = context_.px(4.0f);
+    g.y0 = context_.px(6.0f);
+    g.w = width() - context_.px(8.0f);
+    g.h = height() - context_.px(12.0f);
+    const float seg = 0.27f * g.w;
+    g.xa = g.x0 + g.w * 0.015f + seg * timeNorm(ids_[0]);
+    g.xd = g.xa + g.w * 0.03f + seg * timeNorm(ids_[1]);
+    g.xr = g.x0 + g.w;
+    g.xs = g.xr - g.w * 0.03f - seg * timeNorm(ids_[3]);
+    g.ys = g.y0 + g.h * (1.0f - std::clamp(context_.model.get(ids_[2]), 0.0f, 1.0f));
+    return g;
+}
+
+int EnvGraph::nodeAt(float x, float y) const {
+    const Geometry g = geometry();
+    const float reach = context_.px(11.0f);
+    const std::array<std::pair<float, float>, 3> nodes{{{g.xa, g.y0}, {g.xd, g.ys}, {g.xs, g.ys}}};
+    int best = -1;
+    float bestD = reach * reach;
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        const float dx = x - nodes[i].first, dy = y - nodes[i].second;
+        const float d = dx * dx + dy * dy;
+        if (d < bestD) {
+            bestD = d;
+            best = static_cast<int>(i);
+        }
+    }
+    return best;
+}
+
+void EnvGraph::tick() {
+    bool moving = false;
+    for (std::size_t i = 0; i < nodeGlow_.size(); ++i) {
+        const int idx = static_cast<int>(i);
+        nodeGlow_[i].target = idx == drag_ ? 1.0f : (idx == hover_ ? 0.6f : 0.0f);
+        moving = nodeGlow_[i].step(context_.dt, 0.05f) || moving;
+    }
+    for (std::size_t i = 0; i < ids_.size(); ++i)
+        moving = moving || context_.model.get(ids_[i]) != drawn_[i];
+    if (live_ && std::abs(live_() - drawnLive_) > 0.004f)
+        moving = true;
+    if (moving)
+        redraw();
+}
+
+void EnvGraph::draw(visage::Canvas& canvas) {
+    const auto& ctx = context_;
+    for (std::size_t i = 0; i < ids_.size(); ++i)
+        drawn_[i] = ctx.model.get(ids_[i]);
+    const Geometry g = geometry();
+    const float bottom = g.y0 + g.h;
+    const float line = std::max(1.0f, ctx.px(0.7f));
+
+    for (int k = 0; k <= 4; ++k)
+        vline(canvas, g.x0 + g.w * static_cast<float>(k) / 4.0f, g.y0, g.h, line, colour::inkA(0.07f));
+    hline(canvas, g.x0, bottom, g.w, line, colour::inkA(0.25f));
+
+    visage::Path path;
+    path.moveTo(g.x0, bottom);
+    path.lineTo(g.xa, g.y0);
+    path.quadraticTo(g.xa + (g.xd - g.xa) * 0.22f, g.ys, g.xd, g.ys);
+    path.lineTo(g.xs, g.ys);
+    path.quadraticTo(g.xs + (g.xr - g.xs) * 0.22f, bottom, g.xr, bottom);
+    visage::Path area = path;
+    area.close();
+    canvas.setColor(visage::Brush::vertical(visage::Gradient(colour::inkA(0.085f), colour::inkA(0.01f))));
+    canvas.fill(area, 0.0f, 0.0f, width(), height());
+    canvas.setColor(colour::ink);
+    canvas.stroke(path, 0.0f, 0.0f, width(), height(), ctx.px(1.4f));
+
+    if (live_) {
+        drawnLive_ = std::clamp(live_(), 0.0f, 1.0f);
+        if (drawnLive_ > 0.004f) {
+            const float y = g.y0 + g.h * (1.0f - drawnLive_);
+            hline(canvas, g.x0, y, g.w, line, colour::accentA(0.55f));
+            canvas.setColor(colour::accent);
+            const float d = ctx.px(5.0f);
+            canvas.circle(g.x0 - d * 0.5f, y - d * 0.5f, d);
+        }
+    }
+
+    const std::array<std::pair<float, float>, 3> nodes{{{g.xa, g.y0}, {g.xd, g.ys}, {g.xs, g.ys}}};
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        const float glow = nodeGlow_[i].value;
+        const float r = ctx.px(lerp(3.4f, 5.0f, glow));
+        if (glow > 0.01f) {
+            canvas.setColor(colour::inkA(0.14f * glow));
+            canvas.circle(nodes[i].first - r * 2.2f, nodes[i].second - r * 2.2f, r * 4.4f);
+        }
+        canvas.setColor(colour::lerpArgb(colour::bg, colour::ink, glow));
+        canvas.circle(nodes[i].first - r, nodes[i].second - r, 2.0f * r);
+        canvas.setColor(colour::ink);
+        canvas.ring(nodes[i].first - r, nodes[i].second - r, 2.0f * r, ctx.px(1.3f));
+    }
+}
+
+void EnvGraph::mouseDown(const visage::MouseEvent& e) {
+    drag_ = nodeAt(e.position.x, e.position.y);
+    if (drag_ < 0)
+        return;
+    lastX_ = e.position.x;
+    lastY_ = e.position.y;
+    if (drag_ == 0)
+        context_.model.begin(ids_[0]);
+    else
+        context_.model.beginPair(ids_[drag_ == 1 ? 1 : 3], ids_[2]);
+    redraw();
+}
+
+void EnvGraph::mouseDrag(const visage::MouseEvent& e) {
+    if (drag_ < 0)
+        return;
+    const Geometry g = geometry();
+    const float fine = e.isShiftDown() ? kFine : 1.0f;
+    const float dn = (e.position.x - lastX_) / (0.27f * g.w) * fine;
+    const float dv = -(e.position.y - lastY_) / g.h * fine;
+    lastX_ = e.position.x;
+    lastY_ = e.position.y;
+    const auto nudgeTime = [&](ParamId id, float delta) {
+        const auto& s = spec(id);
+        context_.model.set(id,
+                           fromNormalised(s, std::clamp(toNormalised(s, context_.model.get(id)) + delta, 0.0f, 1.0f)));
+    };
+    if (drag_ == 0) {
+        nudgeTime(ids_[0], dn);
+    } else {
+        nudgeTime(ids_[drag_ == 1 ? 1 : 3], drag_ == 1 ? dn : -dn);
+        context_.model.set(ids_[2], std::clamp(context_.model.get(ids_[2]) + dv, 0.0f, 1.0f));
+    }
+    redraw();
+}
+
+void EnvGraph::mouseUp(const visage::MouseEvent&) {
+    if (drag_ < 0)
+        return;
+    finishDrag();
+    redraw();
+}
+
+void EnvGraph::mouseMove(const visage::MouseEvent& e) {
+    const int idx = nodeAt(e.position.x, e.position.y);
+    if (idx != hover_) {
+        hover_ = idx;
+        setCursorStyle(idx >= 0 ? visage::MouseCursor::Dragging : visage::MouseCursor::Arrow);
+        redraw();
+    }
+}
+
+void EnvGraph::mouseExit(const visage::MouseEvent&) {
+    hover_ = -1;
+    setCursorStyle(visage::MouseCursor::Arrow);
+    redraw();
+}
+
+} // namespace vl::ui

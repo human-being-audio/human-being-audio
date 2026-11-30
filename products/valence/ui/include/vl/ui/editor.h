@@ -35,6 +35,9 @@ class Editor {
     void dispatchEvents();
 #endif
 
+    // Selects what the lower deck shows (see Focus in the UI theme); `tab` picks the source or motion tab.
+    void setFocus(int focus, int tab = 0);
+
     void renderToPng(const std::string& path, int width = kDefaultWidth, int height = kDefaultHeight);
 
   private:

@@ -6,6 +6,7 @@
 #include "vl/params.h"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -47,6 +48,60 @@ struct TelemetrySnapshot {
     std::array<float, kOscWavePoints> oscWave{};
 };
 
+// Where the editor's signal-path display listens. Each tap is mono, at the host sample rate, and
+// weighted by every sounding voice's amplitude envelope, so the display fades with the note.
+enum class StageTap : std::uint8_t {
+    sourceA,   // what feeds Filter 1 (the full mix, or Osc 1 + Sub in Split)
+    sourceB,   // what feeds Filter 2 when it reads the source directly (Parallel, Split)
+    filter1,   // Filter 1 output, before the saturator
+    saturator, // saturator output, wherever the routing places it
+    filter2,   // Filter 2 output
+    voices,    // summed voices, before character and effects
+    output,    // final output, after effects and the limiter
+    count
+};
+inline constexpr std::size_t kStageTapCount = static_cast<std::size_t>(StageTap::count);
+
+// Lock-free history of the stage taps: one writer (audio thread), one reader (editor).
+// The reader only touches the newest half of the ring, which the writer cannot reach during a copy.
+class StageScope {
+  public:
+    static constexpr std::size_t kCapacity = 8192;
+    static constexpr std::size_t kMaxRead = kCapacity / 2;
+    using Frame = std::array<float, kStageTapCount>;
+
+    void push(const Frame& frame) noexcept VL_NONBLOCKING {
+        const std::uint64_t w = written_.load(std::memory_order_relaxed);
+        frames_[static_cast<std::size_t>(w) & (kCapacity - 1)] = frame;
+        written_.store(w + 1, std::memory_order_release);
+    }
+
+    // Copies the newest `count` samples of one tap into `dst`, oldest first (zero-filled before the
+    // start of the stream). Returns the total number of frames written so far.
+    std::uint64_t read(StageTap tap, float* dst, std::size_t count) const noexcept {
+        reads_.fetch_add(1, std::memory_order_relaxed);
+        const std::size_t n = count < kMaxRead ? count : kMaxRead;
+        const std::uint64_t w = written_.load(std::memory_order_acquire);
+        const auto t = static_cast<std::size_t>(tap);
+        for (std::size_t i = 0; i < n; ++i) {
+            const std::uint64_t age = n - i; // 1 = newest
+            dst[count - n + i] = age <= w ? frames_[static_cast<std::size_t>(w - age) & (kCapacity - 1)][t] : 0.0f;
+        }
+        for (std::size_t i = 0; i < count - n; ++i)
+            dst[i] = 0.0f;
+        return w;
+    }
+
+    // How many times an editor has read the scope. The engine stops feeding it when this stops
+    // moving, so the taps cost nothing while no editor is open.
+    std::uint64_t reads() const noexcept VL_NONBLOCKING { return reads_.load(std::memory_order_relaxed); }
+
+  private:
+    std::array<Frame, kCapacity> frames_{};
+    std::atomic<std::uint64_t> written_{0};
+    mutable std::atomic<std::uint64_t> reads_{0};
+};
+
 class Engine {
   public:
     static constexpr int kMaxVoices = 16;
@@ -86,6 +141,15 @@ class Engine {
                  int numSamples) noexcept VL_NONBLOCKING;
 
     TelemetrySnapshot telemetry() const noexcept VL_NONBLOCKING;
+
+    // Stage taps for the editor (lock-free; safe to read from the UI thread while audio runs).
+    const StageScope& stageScope() const noexcept;
+    double sampleRate() const noexcept;
+
+    // What the saturator does to a sine at a given drive, for display. Fills `shaped` with one cycle
+    // of output for one cycle of unit sine input (count samples). Runs a private saturator: not for
+    // the audio thread.
+    static void saturatorCycle(SatType type, float drive01, float* shaped, int count);
 
     // Convenience helper for offline CLI rendering & unit tests
     static void renderChord(const Params& params, double sampleRate, const std::vector<int>& notes, double holdSeconds,

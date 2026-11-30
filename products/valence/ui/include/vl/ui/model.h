@@ -50,6 +50,10 @@ class Model : public hba::ui::PresetMenuHost {
     virtual void setModSlot(int /*index*/, const ModSlot& /*slot*/) {}
     virtual std::string userWavName() const { return {}; }
 
+    // Per-stage signal history for the spectral bench; null when no engine is attached.
+    virtual const StageScope* stageScope() const { return nullptr; }
+    virtual double sampleRate() const { return 48000.0; }
+
     virtual void refreshVisuals() {}
     virtual const TelemetrySnapshot& visuals() = 0;
 

@@ -33,7 +33,7 @@ hba::host::StudioAboutConfig makeAboutConfig() {
 } // namespace
 
 PluginEditor::PluginEditor(PluginProcessor& processor)
-    : StudioPluginEditor(processor, ui::kMinWidth, ui::kMinHeight, ui::kDefaultWidth, ui::kDefaultHeight, 0xff0a0d12u,
+    : StudioPluginEditor(processor, ui::kMinWidth, ui::kMinHeight, ui::kDefaultWidth, ui::kDefaultHeight, 0xff09090bu,
                          makeAboutConfig()),
       processor_(processor) {}
 

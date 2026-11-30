@@ -65,6 +65,9 @@ class PluginProcessor final : public juce::AudioProcessor,
     bool importUserWavFile(const juce::File& file);
     std::string userWavName() const { return userWavName_; }
 
+    // Read-only view of the engine for the editor (stage taps are lock-free).
+    const Engine& engine() const noexcept { return engine_; }
+
     juce::AudioProcessorValueTreeState state;
 
   private:

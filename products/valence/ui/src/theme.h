@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Valence dark-chrome & harmonic-valence luminous accent design tokens.
+// Valence "Spectral Bench" design tokens: monochrome chrome, one accent, and a spectral palette
+// reserved for the signal itself.
 #pragma once
 
 #include "vl/ui/model.h"
 
 #include <hba/ui/theme.h>
 
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace vl::ui {
@@ -13,54 +19,116 @@ namespace vl::ui {
 using hba::ui::Live;
 using hba::ui::Weight;
 
+// What the lower deck is showing. The bench selects it; the deck follows.
+enum class Focus { source, filter1, saturate, filter2, space, output, motion };
+enum class MotionTab { ampEnv, filtEnv, lfo1, lfo2, matrix };
+
 struct Context {
     explicit Context(Model& m) : model(m) {}
 
     Model& model;
     float scale = 1.0f;
+    float dt = 1.0f / 60.0f; // seconds since the previous UI tick, clamped
+    double now = 0.0;        // seconds since the editor opened
     std::vector<Live*> live;
 
+    Focus focus = Focus::filter1;
+    MotionTab motionTab = MotionTab::lfo1;
+    int sourceTab = 0; // 0 = Osc 1, 1 = Osc 2, 2 = Sub and noise
+    std::function<void()> onFocusChanged;
+
     float px(float designPixels) const { return designPixels * scale; }
+
+    void setFocus(Focus f) {
+        if (f == focus)
+            return;
+        focus = f;
+        if (onFocusChanged)
+            onFocusChanged();
+    }
+
+    void setMotion(MotionTab tab) {
+        if (focus == Focus::motion && tab == motionTab)
+            return;
+        motionTab = tab;
+        focus = Focus::motion;
+        if (onFocusChanged)
+            onFocusChanged();
+    }
 };
 
 namespace colour {
-using hba::ui::colour::edge;
 using hba::ui::colour::lerpArgb;
-using hba::ui::colour::panel;
-using hba::ui::colour::raised;
-using hba::ui::colour::scaleRgb;
-using hba::ui::colour::text;
-using hba::ui::colour::textDim;
-using hba::ui::colour::textFaint;
-using hba::ui::colour::track;
-using hba::ui::colour::window;
 using hba::ui::colour::withAlpha;
 
-inline constexpr unsigned osc = 0xff3be2f0u;      // Glacial cyan — HyperSaw / Osc 1
-inline constexpr unsigned osc2 = 0xff62b6ffu;     // Electric azure — Osc 2 / Cross-Mod
-inline constexpr unsigned filt = 0xfff5a638u;     // Molten amber — Dual Filter / Ladder
-inline constexpr unsigned sat = 0xffff5c7cu;      // Luminous coral — Inter-Filter ADAA2 Saturation
-inline constexpr unsigned mod = 0xff3ee5a0u;      // Emerald — Envelopes & LFOs
-inline constexpr unsigned fx = 0xffb184ffu;       // Velvet violet — Master FX Rack
-inline constexpr unsigned alert = 0xffff5d5du;    // Limiter / clip
-inline constexpr unsigned onColour = 0xff090c12u; // Dark ink on active pills
+inline constexpr unsigned bg = 0xff09090bu;     // deck and chrome
+inline constexpr unsigned bgDeep = 0xff040405u; // bench edges
+inline constexpr unsigned bgLift = 0xff101013u; // bench centre
+inline constexpr unsigned ink = 0xfff3f1ecu;    // all type and line work
+inline constexpr unsigned accent = 0xffff5a2au; // index lines, playheads, the selected thing
+inline constexpr unsigned alert = 0xffff453au;  // limiter / clip only
+inline constexpr unsigned glassDark = 0xff000000u;
+
+inline unsigned inkA(float alpha) { return withAlpha(ink, alpha); }
+inline unsigned accentA(float alpha) { return withAlpha(accent, alpha); }
 } // namespace colour
 
-namespace metric {
-using namespace hba::ui::metric;
+// The spectral palette: 0 = lowest audible, 1 = highest. Only the signal is ever drawn with it.
+inline unsigned spectralArgb(float t) {
+    struct Stop {
+        float t;
+        unsigned c;
+    };
+    static constexpr Stop kStops[] = {{0.0f, 0xffff2d2du},  {0.2f, 0xffff7a1au}, {0.38f, 0xffffd21au},
+                                      {0.55f, 0xff3ddc6au}, {0.7f, 0xff25c6ffu}, {0.85f, 0xff3a6bffu},
+                                      {1.0f, 0xffa64bffu}};
+    const float u = std::clamp(t, 0.0f, 1.0f);
+    for (std::size_t i = 1; i < std::size(kStops); ++i) {
+        if (u <= kStops[i].t)
+            return hba::ui::colour::lerpArgb(kStops[i - 1].c, kStops[i].c,
+                                             (u - kStops[i - 1].t) / (kStops[i].t - kStops[i - 1].t));
+    }
+    return kStops[std::size(kStops) - 1].c;
 }
 
-namespace type {
-using namespace hba::ui::type;
+// Frequency <-> position on the spectral axis (40 Hz .. 20 kHz, logarithmic).
+inline constexpr float kSpecLowHz = 40.0f;
+inline constexpr float kSpecHighHz = 20000.0f;
+inline float hzToSpec(float hz) {
+    return std::clamp(std::log(std::max(hz, 1.0f) / kSpecLowHz) / std::log(kSpecHighHz / kSpecLowHz), 0.0f, 1.0f);
 }
+inline float specToHz(float t) { return kSpecLowHz * std::pow(kSpecHighHz / kSpecLowHz, std::clamp(t, 0.0f, 1.0f)); }
 
 inline visage::Font font(const Context& context, float designSize, Weight weight = Weight::regular) {
     return hba::ui::fontPx(context.px(designSize), weight);
 }
 
-inline void drawPanel(visage::Canvas& canvas, const Context& context, float x, float y, float width, float height,
-                      unsigned fill = colour::panel, float designRadius = metric::radius) {
-    hba::ui::drawPanel(canvas, context.scale, x, y, width, height, fill, designRadius);
+// Plain text in ink at an opacity. Coordinates are in pixels of the current frame.
+inline void text(visage::Canvas& canvas, const Context& context, const std::string& s, float x, float y, float w,
+                 float h, float designSize, float alpha = 1.0f, Weight weight = Weight::regular,
+                 visage::Font::Justification just = visage::Font::kLeft, unsigned argb = colour::ink) {
+    if (alpha <= 0.003f || s.empty())
+        return;
+    canvas.setColor(colour::withAlpha(argb, alpha));
+    canvas.text(s, font(context, designSize, weight), just, x, y, w, h);
+}
+
+float textWidth(const Context& context, std::string_view s, float designSize, Weight weight = Weight::regular);
+
+// Small tracked capitals: the label voice of the interface. Returns the drawn width.
+float caps(visage::Canvas& canvas, const Context& context, std::string_view s, float x, float y, float h,
+           float alpha = 0.5f, float designSize = 9.5f, visage::Font::Justification just = visage::Font::kLeft,
+           float w = 0.0f, unsigned argb = colour::ink);
+float capsWidth(const Context& context, std::string_view s, float designSize = 9.5f);
+
+inline void hline(visage::Canvas& canvas, float x, float y, float w, float thickness, unsigned argb) {
+    canvas.setColor(argb);
+    canvas.rectangle(x, y - thickness * 0.5f, w, thickness);
+}
+
+inline void vline(visage::Canvas& canvas, float x, float y, float h, float thickness, unsigned argb) {
+    canvas.setColor(argb);
+    canvas.rectangle(x - thickness * 0.5f, y, thickness, h);
 }
 
 } // namespace vl::ui

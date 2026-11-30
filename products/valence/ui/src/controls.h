@@ -1,35 +1,253 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// The controls of the Spectral Bench: engraved tapes, token rows, switches. Each is a parameter
+// control (keyboard, wheel, double-click reset and accessibility come from the shared base).
 #pragma once
 
+#include "anim.h"
 #include "theme.h"
 
 #include <hba/ui/controls.h>
 
-#include <span>
+#include <array>
+#include <functional>
 #include <string>
+#include <vector>
 
 namespace vl::ui {
 
 using ParamFrame = hba::ui::ParamFrameBase<Context, ParamId, ParamSpec, ParamKind>;
-using Knob = hba::ui::StandardKnob<ParamFrame>;
-using Row = hba::ui::StandardRow<ParamFrame, ParamKind>;
-using Chip = hba::ui::StandardChip<ParamFrame>;
 
-inline constexpr hba::ui::PillStyle kPillStyle{0.86f, 0.92f, 0.16f, 0.95f, 0.48f, colour::onColour};
-using PillButton = hba::ui::PillButton<Context, kPillStyle>;
+// A row (or wrapped rows) of text tokens with one selected. Shared by parameter rows and tabs.
+class TokenStrip {
+  public:
+    void setItems(std::vector<std::string> items) {
+        items_ = std::move(items);
+        dirty_ = true;
+    }
+    const std::vector<std::string>& items() const { return items_; }
+    void setStyle(float designSize, float designGap, float designRowPitch) {
+        size_ = designSize;
+        gap_ = designGap;
+        pitch_ = designRowPitch;
+        dirty_ = true;
+    }
 
-inline void drawLabel(visage::Canvas& canvas, const Context& context, const std::string& text, float x, float y,
-                      float width, float height, unsigned colourArgb = colour::textDim,
-                      visage::Font::Justification justification = visage::Font::kLeft, float designSize = type::label,
-                      Weight weight = Weight::medium) {
-    hba::ui::drawLabel(canvas, context.scale, text, x, y, width, height, colourArgb, justification, designSize, weight);
-}
+    void layout(const Context& context, float width);
+    float contentHeight(const Context& context) const;
+    int hit(float x, float y) const;
+    void setHover(int index) { hover_ = index; }
+    int hover() const { return hover_; }
+    // Returns true while the underline or a fade is still moving.
+    bool step(const Context& context, int selected);
+    void draw(visage::Canvas& canvas, const Context& context, int selected, float dim = 1.0f) const;
 
-inline void drawCurve(visage::Canvas& canvas, const Context& context, std::span<const float> values, float x, float y,
-                      float width, float height, unsigned colourArgb, float low = -1.0f, float high = 1.0f,
-                      float fillAlpha = 0.0f, float baseline = 0.0f, float designThickness = metric::stroke) {
-    hba::ui::drawCurve(canvas, context.scale, values, x, y, width, height, colourArgb, low, high, fillAlpha, baseline,
-                       designThickness);
-}
+  private:
+    struct Cell {
+        float x = 0.0f, y = 0.0f, w = 0.0f;
+    };
+    std::vector<std::string> items_;
+    std::vector<Cell> cells_;
+    std::vector<Smooth> glow_;
+    float size_ = 12.0f, gap_ = 14.0f, pitch_ = 24.0f;
+    float laidOutWidth_ = -1.0f, laidOutScale_ = -1.0f;
+    bool dirty_ = true;
+    int hover_ = -1;
+    Spring lineX_, lineW_, lineY_;
+    bool primed_ = false;
+};
+
+// An engraved scale that slides under a fixed index line. Drag up to raise the value, or pull the
+// tape sideways like a ruler; a flick keeps it gliding. Shift is fine control.
+class Tape final : public ParamFrame {
+  public:
+    Tape(Context& context, ParamId id, std::string label = {});
+    ~Tape() override { endGesture(); }
+
+    // Live, modulated value in real units; drawn as a span from the index.
+    void setLive(std::function<float()> provider) { live_ = std::move(provider); }
+    // Replaces the numeric read-out (e.g. tempo divisions for a synced rate).
+    void setText(std::function<std::string(float)> provider) { textProvider_ = std::move(provider); }
+    // Width reserved for the label and read-out before the scale begins (design px).
+    void setLabelWidth(float designPx) { labelWidth_ = designPx; }
+
+    void tick() override;
+    void mouseDown(const visage::MouseEvent& e) override;
+    void mouseDrag(const visage::MouseEvent& e) override;
+    void mouseUp(const visage::MouseEvent& e) override;
+    void mouseEnter(const visage::MouseEvent& e) override;
+    void mouseExit(const visage::MouseEvent& e) override;
+    bool mouseWheel(const visage::MouseEvent& e) override;
+    bool keyPress(const visage::KeyEvent& key) override;
+
+  private:
+    void paint(visage::Canvas& canvas) override;
+    float toTape(float real) const;   // real value -> tape units (display units, or octaves for log)
+    float fromTape(float tape) const; // inverse, clamped to the parameter range
+    float pxPerUnit() const;          // physical pixels per tape unit
+    std::string tickLabel(float tape) const;
+    void endGesture();
+
+    std::string label_;
+    std::function<float()> live_;
+    std::function<std::string(float)> textProvider_;
+    bool log_ = false;
+    float mul_ = 1.0f; // real -> display units
+    float designPx_ = 6.4f;
+    float labelWidth_ = 148.0f;
+    float minor_ = 2.0f, major_ = 10.0f;
+    Spring shown_; // tape position being drawn
+    Smooth hover_;
+    Smooth grab_;
+    bool dragging_ = false;
+    bool coasting_ = false;
+    float lastX_ = 0.0f, lastY_ = 0.0f;
+    float velocity_ = 0.0f;   // tape units per second
+    float coastValue_ = 0.0f; // what the coast last wrote; a different value means someone else moved it
+    float drawnLive_ = 0.0f;
+    std::string drawnText_;
+    bool primed_ = false;
+};
+
+// A choice parameter as a row of tokens; the underline slides to the selection.
+class TokenRow final : public ParamFrame {
+  public:
+    TokenRow(Context& context, ParamId id, float designSize = 12.0f, float designGap = 14.0f,
+             float designPitch = 24.0f);
+
+    float preferredHeight(float width);
+    void tick() override;
+    void resized() override;
+    void mouseDown(const visage::MouseEvent& e) override;
+    void mouseMove(const visage::MouseEvent& e) override;
+    void mouseExit(const visage::MouseEvent& e) override;
+
+  private:
+    void paint(visage::Canvas& canvas) override;
+    TokenStrip strip_;
+};
+
+// A two-state parameter: a small switch with its sentence.
+class Toggle final : public ParamFrame {
+  public:
+    Toggle(Context& context, ParamId id, std::string label);
+    void tick() override;
+
+  private:
+    void paint(visage::Canvas& canvas) override;
+    std::string label_;
+    Spring knob_;
+    Smooth hover_;
+    bool primed_ = false;
+};
+
+// One of the eight macro read-outs on the bottom line (drag vertically).
+class MacroCell final : public ParamFrame {
+  public:
+    MacroCell(Context& context, ParamId id, int number, std::string label);
+    void setLive(std::function<float()> provider) { live_ = std::move(provider); }
+    void tick() override;
+
+  private:
+    void paint(visage::Canvas& canvas) override;
+    int number_;
+    std::string label_;
+    std::function<float()> live_;
+    Spring shown_;
+    Smooth hover_;
+    float drawnLive_ = -1.0f;
+    bool primed_ = false;
+};
+
+// Tabs that are not parameters (deck pages, motion sources).
+class TabRow final : public visage::Frame, public Live {
+  public:
+    TabRow(Context& context, std::vector<std::string> items, std::function<int()> selected,
+           std::function<void(int)> onSelect, float designSize = 11.5f, float designGap = 18.0f);
+    ~TabRow() override;
+
+    void setRightAligned(bool right) { right_ = right; }
+    void setDots(std::function<bool(int)> active) { dots_ = std::move(active); }
+    float contentWidth();
+    void tick() override;
+    void draw(visage::Canvas& canvas) override;
+    void resized() override { strip_.layout(context_, 4096.0f); }
+    void mouseDown(const visage::MouseEvent& e) override;
+    void mouseMove(const visage::MouseEvent& e) override;
+    void mouseExit(const visage::MouseEvent& e) override;
+
+  private:
+    float originX();
+    Context& context_;
+    TokenStrip strip_;
+    std::function<int()> selected_;
+    std::function<void(int)> onSelect_;
+    std::function<bool(int)> dots_;
+    bool right_ = false;
+    int drawn_ = -2;
+};
+
+// A quiet text button (top bar).
+class TextButton final : public visage::Frame, public Live {
+  public:
+    TextButton(Context& context, std::string label, std::function<void()> onClick, float designSize = 11.5f);
+    ~TextButton() override;
+
+    void setLabel(std::string label);
+    void setEnabled(bool enabled);
+    void setActive(bool active);
+    void setJustification(visage::Font::Justification j) { just_ = j; }
+    void setWeight(Weight w) { weight_ = w; }
+    void setOnRightClick(std::function<void()> fn) { onRight_ = std::move(fn); }
+    void tick() override;
+    void draw(visage::Canvas& canvas) override;
+    void mouseEnter(const visage::MouseEvent&) override;
+    void mouseExit(const visage::MouseEvent&) override;
+    void mouseDown(const visage::MouseEvent& e) override;
+
+  private:
+    Context& context_;
+    std::string label_;
+    std::function<void()> onClick_, onRight_;
+    float size_;
+    Weight weight_ = Weight::regular;
+    visage::Font::Justification just_ = visage::Font::kCenter;
+    Smooth hover_;
+    Smooth press_;
+    bool enabled_ = true, active_ = false, hovered_ = false;
+};
+
+// Interactive ADSR. Drag the nodes: attack and release sideways, the decay/sustain corner both ways.
+class EnvGraph final : public visage::Frame, public Live {
+  public:
+    EnvGraph(Context& context, ParamId attack, ParamId decay, ParamId sustain, ParamId release,
+             std::function<float()> liveLevel);
+    ~EnvGraph() override;
+
+    void tick() override;
+    void draw(visage::Canvas& canvas) override;
+    void mouseDown(const visage::MouseEvent& e) override;
+    void mouseDrag(const visage::MouseEvent& e) override;
+    void mouseUp(const visage::MouseEvent& e) override;
+    void mouseMove(const visage::MouseEvent& e) override;
+    void mouseExit(const visage::MouseEvent& e) override;
+
+  private:
+    struct Geometry {
+        float x0, y0, w, h, xa, xd, xs, xr, ys;
+    };
+    Geometry geometry() const;
+    int nodeAt(float x, float y) const;
+    float timeNorm(ParamId id) const;
+    void finishDrag();
+
+    Context& context_;
+    std::array<ParamId, 4> ids_;
+    std::function<float()> live_;
+    std::array<Smooth, 3> nodeGlow_{};
+    std::array<float, 4> drawn_{};
+    int hover_ = -1, drag_ = -1;
+    float lastX_ = 0.0f, lastY_ = 0.0f;
+    float drawnLive_ = 0.0f;
+};
 
 } // namespace vl::ui

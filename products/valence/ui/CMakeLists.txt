@@ -4,13 +4,17 @@ add_embedded_resources(vl_ui_brand "vl_brand.h" "vl::ui::brand"
 add_library(vl_ui STATIC
     include/vl/ui/editor.h
     include/vl/ui/model.h
+    src/anim.h
+    src/bench.cpp
+    src/controls.cpp
     src/controls.h
+    src/deck.cpp
     src/editor.cpp
-    src/mod_fx_deck.cpp
-    src/panel.cpp
+    src/motion.cpp
     src/panels.h
-    src/stage_panel.cpp
-    src/synth_deck.cpp
+    src/spectrum.cpp
+    src/spectrum.h
+    src/theme.cpp
     src/theme.h
     src/top_bar.cpp
     src/top_bar.h)

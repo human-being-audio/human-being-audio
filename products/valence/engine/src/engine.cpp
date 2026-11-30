@@ -863,6 +863,11 @@ struct Engine::Impl {
     hba::dsp::Decimator decimatorL{};
     hba::dsp::Decimator decimatorR{};
     hba::dsp::Decimator decimatorDirectSub{};
+    // Editor stage taps: decimated like the audio so the display shows no aliases the output lacks.
+    std::array<hba::dsp::Decimator, kStageTapCount - 1> tapDecimators{};
+    std::uint64_t tapReads = 0;
+    int tapIdleSamples = 0;
+    bool tapsOn = false;
 
     // Master Character Engine + FX rack + LR4 Mono Sub Crossover + True-Peak Limiter
     hba::dsp::CharacterStage character{};
@@ -881,6 +886,7 @@ struct Engine::Impl {
     Smoother smPitchBend{}, smModWheel{}, smAftertouch{};
 
     TelemetrySnapshot snap{};
+    StageScope stageScope{};
     std::size_t scopeWrite = 0;
     int scopeDecim = 0;
     float meterPeakL = 0.0f;
@@ -923,6 +929,8 @@ struct Engine::Impl {
         decimatorL.prepare(osFactor);
         decimatorR.prepare(osFactor);
         decimatorDirectSub.prepare(osFactor);
+        for (auto& dec : tapDecimators)
+            dec.prepare(osFactor);
 
         for (std::size_t i = 0; i < voices.size(); ++i)
             voices[i].prepare(osRate, 0x9E3779B9u + static_cast<std::uint32_t>(i * 7919u));
@@ -971,6 +979,8 @@ struct Engine::Impl {
         decimatorL.reset();
         decimatorR.reset();
         decimatorDirectSub.reset();
+        for (auto& dec : tapDecimators)
+            dec.reset();
         character.reset();
         phaser.reset();
         chorus.reset();
@@ -1348,6 +1358,17 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const double baseDt = 1.0 / d.sampleRate;
     const double osDt = 1.0 / d.osRate;
     const int osN = d.osFactor;
+
+    // Feed the editor's stage taps only while something is reading them.
+    if (const std::uint64_t reads = d.stageScope.reads(); reads != d.tapReads) {
+        d.tapReads = reads;
+        d.tapIdleSamples = 0;
+        d.tapsOn = true;
+    } else if (d.tapsOn) {
+        d.tapIdleSamples += numSamples;
+        if (static_cast<double>(d.tapIdleSamples) > d.sampleRate * 0.5)
+            d.tapsOn = false;
+    }
     const double punchDecay = std::exp(-osDt / 0.022);
 
     const auto osc1Mode = static_cast<OscMode>(params.choice(ParamId::osc1Mode));
@@ -1571,7 +1592,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const detail::UserWavetable* activeUserWt = d.currentUserWt();
         double matrixPhaserMod = 0.0;
 
+        std::array<double, kStageTapCount> stageAcc{};
+        std::array<std::array<float, 4>, kStageTapCount - 1> stageOs{};
         for (int s = 0; s < osN; ++s) {
+            stageAcc.fill(0.0);
             double busL = 0.0;
             double busR = 0.0;
             double busDirectSub = 0.0;
@@ -1801,23 +1825,34 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 double sigL = mixL;
                 double sigR = mixR;
 
+                // Editor stage taps (see StageTap); the routing cases below fill in what they produce.
+                double tapSrcA = 0.5 * (mixL + mixR);
+                double tapSrcB = tapSrcA;
+                double tapF1 = 0.0;
+                double tapSat = 0.0;
+                double tapF2 = 0.0;
+
                 switch (routing) {
                 case FilterRouting::serial4: {
                     double f1L = v.filt1L.processFilt1(sigL, filt1Type, fc1, vRes1, d.osRate, postPole1Sat,
                                                        d.hilbertCoefs, -1.0);
                     double f1R =
                         v.filt1R.processFilt1(sigR, filt1Type, fc1, vRes1, d.osRate, postPole1Sat, d.hilbertCoefs, 1.0);
+                    tapF1 = 0.5 * (f1L + f1R);
                     if (!satPost) {
                         f1L = v.satL.process(f1L, satType, vDrive, freq1);
                         f1R = v.satR.process(f1R, satType, vDrive, freq1);
+                        tapSat = 0.5 * (f1L + f1R);
                     }
                     double f2L =
                         v.filt2L.processFilt2(f1L, filt2Type, fc2, vRes2, d.osRate, postPole1Sat, d.hilbertCoefs, -1.0);
                     double f2R =
                         v.filt2R.processFilt2(f1R, filt2Type, fc2, vRes2, d.osRate, postPole1Sat, d.hilbertCoefs, 1.0);
+                    tapF2 = 0.5 * (f2L + f2R);
                     if (satPost) {
                         f2L = v.satL.process(f2L, satType, vDrive, freq1);
                         f2R = v.satR.process(f2R, satType, vDrive, freq1);
+                        tapSat = 0.5 * (f2L + f2R);
                     }
                     const double f2Weight = std::clamp((vFBal + 1.0) * 0.5, 0.0, 1.0);
                     const double blend2 = vFBal < 0.0 ? f2Weight * 2.0 : 1.0;
@@ -1832,9 +1867,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                                                        d.hilbertCoefs, -1.0);
                     double f1R =
                         v.filt1R.processFilt1(sigR, filt1Type, fc1, vRes1, d.osRate, postPole1Sat, d.hilbertCoefs, 1.0);
+                    tapF1 = 0.5 * (f1L + f1R);
                     if (!satPost) {
                         f1L = v.satL.process(f1L, satType, vDrive, freq1);
                         f1R = v.satR.process(f1R, satType, vDrive, freq1);
+                        tapSat = 0.5 * (f1L + f1R);
                     }
                     const double qSer6 = 0.78 + 4.8 * vRes1 * vRes1;
                     const auto extraC = hba::dsp::SvfCoefs::make(std::min(fc1 * 1.08, 19000.0), qSer6, d.osRate);
@@ -1844,9 +1881,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                         v.filt2L.processFilt2(f1L, filt2Type, fc2, vRes2, d.osRate, postPole1Sat, d.hilbertCoefs, -1.0);
                     double f2R =
                         v.filt2R.processFilt2(f1R, filt2Type, fc2, vRes2, d.osRate, postPole1Sat, d.hilbertCoefs, 1.0);
+                    tapF2 = 0.5 * (f2L + f2R);
                     if (satPost) {
                         f2L = v.satL.process(f2L, satType, vDrive, freq1);
                         f2R = v.satR.process(f2R, satType, vDrive, freq1);
+                        tapSat = 0.5 * (f2L + f2R);
                     }
                     sigL = f2L;
                     sigR = f2R;
@@ -1858,9 +1897,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                                                        d.hilbertCoefs, -1.0);
                     double f1R =
                         v.filt1R.processFilt1(sigR, filt1Type, fc1, vRes1, d.osRate, postPole1Sat, d.hilbertCoefs, 1.0);
+                    tapF1 = 0.5 * (f1L + f1R);
                     if (!satPost) {
                         f1L = v.satL.process(f1L, satType, vDrive, freq1);
                         f1R = v.satR.process(f1R, satType, vDrive, freq1);
+                        tapSat = 0.5 * (f1L + f1R);
                     }
                     const double f2L = v.filt2L.processFilt2(sigL, filt2Type, fc2, vRes2, d.osRate, postPole1Sat,
                                                              d.hilbertCoefs, -1.0);
@@ -1870,9 +1911,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     const double w1 = 1.0 - w2;
                     sigL = f1L * w1 + f2L * w2;
                     sigR = f1R * w1 + f2R * w2;
+                    tapF2 = 0.5 * (f2L + f2R);
                     if (satPost) {
                         sigL = v.satL.process(sigL, satType, vDrive, freq1);
                         sigR = v.satR.process(sigR, satType, vDrive, freq1);
+                        tapSat = 0.5 * (sigL + sigR);
                     }
                     break;
                 }
@@ -1882,14 +1925,18 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     double src1R = o1R * o1Gain + filteredSub + nR * 0.5;
                     double src2L = o2L * o2Gain + ringL + nL * 0.5;
                     double src2R = o2R * o2Gain + ringR + nR * 0.5;
+                    tapSrcA = 0.5 * (src1L + src1R);
+                    tapSrcB = 0.5 * (src2L + src2R);
 
                     double f1L = v.filt1L.processFilt1(src1L, filt1Type, fc1, vRes1, d.osRate, postPole1Sat,
                                                        d.hilbertCoefs, -1.0);
                     double f1R = v.filt1R.processFilt1(src1R, filt1Type, fc1, vRes1, d.osRate, postPole1Sat,
                                                        d.hilbertCoefs, 1.0);
+                    tapF1 = 0.5 * (f1L + f1R);
                     if (!satPost) {
                         f1L = v.satL.process(f1L, satType, vDrive, freq1);
                         f1R = v.satR.process(f1R, satType, vDrive, freq1);
+                        tapSat = 0.5 * (f1L + f1R);
                     }
                     const double f2L = v.filt2L.processFilt2(src2L, filt2Type, fc2, vRes2, d.osRate, postPole1Sat,
                                                              d.hilbertCoefs, -1.0);
@@ -1899,9 +1946,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     const double w1 = 1.0 - w2;
                     sigL = (f1L * w1 + f2L * w2) * 1.45;
                     sigR = (f1R * w1 + f2R * w2) * 1.45;
+                    tapF2 = 0.5 * (f2L + f2R);
                     if (satPost) {
                         sigL = v.satL.process(sigL, satType, vDrive, freq1);
                         sigR = v.satR.process(sigR, satType, vDrive, freq1);
+                        tapSat = 0.5 * (sigL + sigR);
                     }
                     break;
                 }
@@ -1915,6 +1964,14 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double panR = std::clamp(1.0 + totalPan * 0.5, 0.15, 1.45);
                 busL += sigL * vGain * panL;
                 busR += sigR * vGain * panR;
+                if (d.tapsOn) {
+                    stageAcc[static_cast<std::size_t>(StageTap::sourceA)] += tapSrcA * vGain;
+                    stageAcc[static_cast<std::size_t>(StageTap::sourceB)] += tapSrcB * vGain;
+                    stageAcc[static_cast<std::size_t>(StageTap::filter1)] += tapF1 * vGain;
+                    stageAcc[static_cast<std::size_t>(StageTap::saturator)] += tapSat * vGain;
+                    stageAcc[static_cast<std::size_t>(StageTap::filter2)] += tapF2 * vGain;
+                    stageAcc[static_cast<std::size_t>(StageTap::voices)] += 0.5 * (sigL + sigR) * vGain;
+                }
                 // Only primary unison voice (slot 0) feeds Direct Sub so sub stays 100% phase-locked under 4x Unison!
                 if (subIsDirect && subLvl > 0.001 && v.unisonSlot == 0)
                     busDirectSub += subSig * subLvl * ampEnvVal * velGain * punchAmpBoost * 0.46;
@@ -1927,6 +1984,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 }
             }
 
+            for (std::size_t t = 0; t < stageOs.size(); ++t)
+                stageOs[t][static_cast<std::size_t>(s)] = static_cast<float>(stageAcc[t]);
             osBufL[static_cast<std::size_t>(s)] = static_cast<float>(busL);
             osBufR[static_cast<std::size_t>(s)] = static_cast<float>(busR);
             osDirectSub[static_cast<std::size_t>(s)] = static_cast<float>(busDirectSub);
@@ -1968,6 +2027,16 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         blockPeakL = std::max(blockPeakL, std::abs(fL));
         blockPeakR = std::max(blockPeakR, std::abs(fR));
+
+        if (d.tapsOn) {
+            StageScope::Frame stageFrame{};
+            for (std::size_t t = 0; t < stageOs.size(); ++t) {
+                const float tap = d.tapDecimators[t].process(stageOs[t].data());
+                stageFrame[t] = std::isfinite(tap) ? tap : 0.0f; // one bad sample must not poison the display
+            }
+            stageFrame[static_cast<std::size_t>(StageTap::output)] = 0.5f * (fL + fR);
+            d.stageScope.push(stageFrame);
+        }
 
         if (++d.scopeDecim >= 3) {
             d.scopeDecim = 0;
@@ -2018,6 +2087,30 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 }
 
 TelemetrySnapshot Engine::telemetry() const noexcept VL_NONBLOCKING { return impl_->snap; }
+
+const StageScope& Engine::stageScope() const noexcept { return impl_->stageScope; }
+
+double Engine::sampleRate() const noexcept { return impl_->sampleRate; }
+
+void Engine::saturatorCycle(SatType type, float drive01, float* shaped, int count) {
+    if (shaped == nullptr || count <= 0)
+        return;
+    // A 187.5 Hz sine at 48 kHz: far above the DC blocker, slow enough that the anti-aliased
+    // shapers behave as their static curves. Three cycles settle the state; the fourth is kept.
+    constexpr double kRate = 48000.0;
+    constexpr int kSettleCycles = 3;
+    detail::ChannelSaturator sat;
+    sat.prepare(kRate);
+    const double step = hba::dsp::kTwoPi / static_cast<double>(count);
+    for (int c = 0; c <= kSettleCycles; ++c) {
+        for (int i = 0; i < count; ++i) {
+            const double y = sat.process(std::sin(step * static_cast<double>(i)), type, static_cast<double>(drive01),
+                                         kRate / static_cast<double>(count));
+            if (c == kSettleCycles)
+                shaped[i] = static_cast<float>(y);
+        }
+    }
+}
 
 void Engine::renderChord(const Params& params, double sampleRate, const std::vector<int>& notes, double holdSeconds,
                          double tailSeconds, int oversamplingFactor, std::vector<float>& outL,

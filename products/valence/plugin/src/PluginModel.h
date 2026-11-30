@@ -32,6 +32,9 @@ class PluginModel final : public ui::Model {
     void setModSlot(int index, const ModSlot& slot) override { processor_.setModSlot(index, slot); }
     std::string userWavName() const override { return processor_.userWavName(); }
 
+    const StageScope* stageScope() const override { return &processor_.engine().stageScope(); }
+    double sampleRate() const override { return processor_.engine().sampleRate(); }
+
     void refreshVisuals() override { visuals_ = processor_.telemetry.read(); }
     const TelemetrySnapshot& visuals() override { return visuals_; }
 

@@ -3,8 +3,6 @@
 
 #include "controls.h"
 
-#include <visage/widgets.h>
-
 #include <functional>
 #include <string>
 
@@ -21,17 +19,12 @@ class TopBar final : public visage::Frame, public Live {
 
   private:
     void showPresetMenu();
-    void drawWordmark(visage::Canvas& canvas);
 
     Context& context_;
-    visage::Button wordmark_;
-    PillButton prevPreset_;
-    PillButton presetName_;
-    PillButton nextPreset_;
-    PillButton undo_;
-    PillButton redo_;
-    PillButton ab_;
-    std::string shownPreset_;
+    TextButton wordmark_, prev_, name_, next_, slotA_, slotB_, undo_, redo_;
+    std::string shownPreset_, category_, number_;
+    float peakL_ = -96.0f, peakR_ = -96.0f;
+    float drawnKey_ = 0.0f;
 };
 
 } // namespace vl::ui
