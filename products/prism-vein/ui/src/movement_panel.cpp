@@ -3,6 +3,7 @@
 #include "panels.h"
 
 #include <hba/dsp/lane_math.h>
+#include <hba/ui/movement_edit.h>
 #include <hba/ui/movement_panel.h>
 
 #include <algorithm>
@@ -42,33 +43,6 @@ std::array<hba::dsp::LaneConfig, kLaneCount> laneConfigs(const Params& p) {
         c.hz = static_cast<double>(p.real(laneParam(l, LaneField::hz)));
     }
     return cfgs;
-}
-
-hba::dsp::Curve builtInCurve(LaneShape shape, int lane) {
-    switch (shape) {
-    case LaneShape::sine:
-        return hba::dsp::curves::sine();
-    case LaneShape::triangle:
-        return hba::dsp::curves::triangle();
-    case LaneShape::rampUp:
-        return hba::dsp::curves::rampUp();
-    case LaneShape::rampDown:
-        return hba::dsp::curves::rampDown();
-    case LaneShape::square:
-        return hba::dsp::curves::square();
-    case LaneShape::steps: {
-        hba::dsp::Curve c;
-        for (int s = 0; s < hba::dsp::kLaneStepsPerCycle; ++s) {
-            hba::dsp::addPoint(c,
-                               {static_cast<float>(s) / static_cast<float>(hba::dsp::kLaneStepsPerCycle),
-                                static_cast<float>(hba::dsp::laneStepValue(lane, s)), 0.0f, hba::dsp::Segment::hold});
-        }
-        return c;
-    }
-    case LaneShape::custom:
-        break;
-    }
-    return hba::dsp::curves::sine();
 }
 
 struct MovementTraits {
@@ -153,7 +127,7 @@ struct MovementTraits {
         const auto cfgs = laneConfigs(p);
         const int src = hba::dsp::resolveLaneSource(cfgs, lane);
         const auto shape = static_cast<LaneShape>(p.choice(laneParam(src, LaneField::shape)));
-        return shape == LaneShape::custom ? m.laneCurve(src) : builtInCurve(shape, src);
+        return shape == LaneShape::custom ? m.laneCurve(src) : hba::ui::edit::startingCurve(shape, src);
     }
 
     static float editorPhase(Model& m, const Params& p, int lane) {

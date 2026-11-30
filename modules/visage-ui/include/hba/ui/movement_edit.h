@@ -3,10 +3,40 @@
 #pragma once
 
 #include <hba/dsp/curve.h>
+#include <hba/dsp/lane_math.h>
 
 namespace hba::ui::edit {
 
 inline constexpr int kSnapDivisions = 16;
+
+// The editable curve a lane starts from when its built-in shape is turned into a custom curve. LaneShapeT
+// is a product's lane-shape enum with sine / triangle / rampUp / rampDown / square / steps / custom.
+template <typename LaneShapeT> hba::dsp::Curve startingCurve(LaneShapeT shape, int lane) {
+    namespace dsp = hba::dsp;
+    switch (shape) {
+    case LaneShapeT::sine:
+        return dsp::curves::sine();
+    case LaneShapeT::triangle:
+        return dsp::curves::triangle();
+    case LaneShapeT::rampUp:
+        return dsp::curves::rampUp();
+    case LaneShapeT::rampDown:
+        return dsp::curves::rampDown();
+    case LaneShapeT::square:
+        return dsp::curves::square();
+    case LaneShapeT::steps: {
+        dsp::Curve curve;
+        for (int step = 0; step < dsp::kLaneStepsPerCycle; ++step) {
+            dsp::addPoint(curve, {static_cast<float>(step) / static_cast<float>(dsp::kLaneStepsPerCycle),
+                                  static_cast<float>(dsp::laneStepValue(lane, step)), 0.0f, dsp::Segment::hold});
+        }
+        return curve;
+    }
+    case LaneShapeT::custom:
+        break;
+    }
+    return dsp::curves::sine();
+}
 
 struct Pos {
     float x = 0.0f;

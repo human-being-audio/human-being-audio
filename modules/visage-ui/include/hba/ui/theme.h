@@ -7,14 +7,35 @@
 
 #include <algorithm>
 #include <cmath>
+#include <concepts>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace hba::ui {
 
 struct Live {
     virtual ~Live() = default;
     virtual void tick() = 0;
+};
+
+// What every frame of a product editor shares: the product's model, the design-to-pixel scale
+// (window width / default width) and the frames the editor ticks at 60 fps.
+template <typename ModelT> struct StudioContext {
+    explicit StudioContext(ModelT& m) : model(m) {}
+
+    ModelT& model;
+    float scale = 1.0f;
+    std::vector<Live*> live;
+
+    float px(float designPixels) const { return designPixels * scale; }
+};
+
+// Any editor context with a design-to-pixel `scale` and `px()`, such as StudioContext.
+template <typename T>
+concept ScaledContext = requires(const T& context, float designPixels) {
+    { context.scale } -> std::convertible_to<float>;
+    { context.px(designPixels) } -> std::convertible_to<float>;
 };
 
 namespace colour {
@@ -125,6 +146,34 @@ inline void drawCurve(visage::Canvas& canvas, float scale, std::span<const float
 
     canvas.setColor(colourArgb);
     canvas.stroke(line, x, y, width, height, designThickness * scale);
+}
+
+// Context-scaled forms of the primitives above: sizes are in design pixels, scaled by context.scale.
+template <ScaledContext ContextT>
+visage::Font font(const ContextT& context, float designSize, Weight weight = Weight::regular) {
+    return fontPx(context.px(designSize), weight);
+}
+
+template <ScaledContext ContextT>
+void drawPanel(visage::Canvas& canvas, const ContextT& context, float x, float y, float width, float height,
+               unsigned fill = colour::panel, float designRadius = metric::radius) {
+    drawPanel(canvas, context.scale, x, y, width, height, fill, designRadius);
+}
+
+template <ScaledContext ContextT>
+void drawLabel(visage::Canvas& canvas, const ContextT& context, const std::string& text, float x, float y, float width,
+               float height, unsigned colourArgb = colour::textDim,
+               visage::Font::Justification justification = visage::Font::kLeft, float designSize = type::label,
+               Weight weight = Weight::medium) {
+    drawLabel(canvas, context.scale, text, x, y, width, height, colourArgb, justification, designSize, weight);
+}
+
+template <ScaledContext ContextT>
+void drawCurve(visage::Canvas& canvas, const ContextT& context, std::span<const float> values, float x, float y,
+               float width, float height, unsigned colourArgb, float low = -1.0f, float high = 1.0f,
+               float fillAlpha = 0.0f, float baseline = 0.0f, float designThickness = metric::stroke) {
+    drawCurve(canvas, context.scale, values, x, y, width, height, colourArgb, low, high, fillAlpha, baseline,
+              designThickness);
 }
 
 inline void drawChip(visage::Canvas& canvas, float scale, const std::string& text, float width, float height,

@@ -5,6 +5,7 @@
 #include "top_bar.h"
 
 #include <hba/ui/editor_window.h>
+#include <hba/ui/panel.h>
 #include <hba/ui/voice_bar.h>
 
 #include <algorithm>
@@ -21,57 +22,16 @@ constexpr hba::ui::DesignRect kWorkspace{kM, 68.0f, kW, 644.0f};
 constexpr hba::ui::DesignRect kVoiceBar{kM, 720.0f, kW, hba::ui::kVoiceBarHeight};
 
 using VoiceBar = hba::ui::StudioVoiceBar<Context, ParamFrame, ParamId, ParamKind>;
-
-class WorkspaceFrame final : public visage::Frame {
-  public:
-    WorkspaceFrame(Context& ctx, std::unique_ptr<visage::Frame> stage, std::unique_ptr<visage::Frame> color,
-                   std::unique_ptr<visage::Frame> lattice)
-        : context_(ctx), stage_(std::move(stage)), color_(std::move(color)), lattice_(std::move(lattice)) {
-        addChild(stage_.get());
-        addChild(color_.get());
-        addChild(lattice_.get());
-        setView(Editor::View::color);
-    }
-
-    void setView(Editor::View v) {
-        view_ = v;
-        color_->setVisible(v == Editor::View::color);
-        lattice_->setVisible(v == Editor::View::lattice);
-        layoutChildren();
-    }
-
-    void resized() override { layoutChildren(); }
-
-  private:
-    void layoutChildren() {
-        const auto px = [this](float v) { return context_.px(v); };
-        const float gap = px(metric::gap);
-        const float w = width();
-        const float h = height();
-
-        if (view_ == Editor::View::color) {
-            const float stageH = px(434.0f);
-            stage_->setBounds(0.0f, 0.0f, w, stageH);
-            color_->setBounds(0.0f, stageH + gap, w, std::max(px(120.0f), h - stageH - gap));
-        } else {
-            const float stageH = px(206.0f);
-            stage_->setBounds(0.0f, 0.0f, w, stageH);
-            lattice_->setBounds(0.0f, stageH + gap, w, std::max(px(280.0f), h - stageH - gap));
-        }
-    }
-
-    Context& context_;
-    Editor::View view_ = Editor::View::color;
-    std::unique_ptr<visage::Frame> stage_, color_, lattice_;
-};
-
+using Workspace = hba::ui::StageWorkspace<Context, Editor::View>;
 } // namespace
 
 struct Editor::Impl final {
     Impl(Model& model, std::function<void()> showAbout)
         : context(model), host(context, static_cast<float>(kDefaultWidth)),
           topBar(context, std::move(showAbout), [this](Editor::View v) { workspace.setView(v); }),
-          workspace(context, makeStagePanel(context), makeColorPanel(context), makeLatticePanel(context)),
+          workspace(context, Editor::View::color, makeStagePanel(context),
+                    Workspace::Surface{Editor::View::color, makeColorPanel(context), 434.0f, 120.0f},
+                    Workspace::Surface{Editor::View::lattice, makeLatticePanel(context), 206.0f, 280.0f}),
           voiceBar(context, colour::prism, "VOICE",
                    {
                        {ParamId::pitchSource, "Source", colour::prism, 152.0f, false, false},
@@ -106,27 +66,16 @@ struct Editor::Impl final {
     Context context;
     hba::ui::StudioEditorWindow<Context> host;
     TopBar topBar;
-    WorkspaceFrame workspace;
+    Workspace workspace;
     VoiceBar voiceBar;
 };
 
 Editor::Editor(Model& model, std::function<void()> showAbout)
-    : impl_(std::make_unique<Impl>(model, std::move(showAbout))) {}
+    : impl_(std::make_unique<Impl>(model, std::move(showAbout))) {
+    bindHost(impl_->host, true);
+}
 
 Editor::~Editor() { detach(); }
-void Editor::attach(void* parentView, int width, int height) { impl_->host.attach(parentView, width, height); }
-void Editor::detach() { impl_->host.detach(); }
-visage::Frame& Editor::rootFrame() { return impl_->host.window(); }
-void Editor::setSize(int width, int height) { impl_->host.setSize(width, height); }
 void Editor::setView(View view) { impl_->topBar.setView(view); }
-
-#if defined(__linux__)
-int Editor::eventFd() const { return impl_->host.eventFd(); }
-void Editor::dispatchEvents() { impl_->host.dispatchEvents(); }
-#endif
-
-void Editor::renderToPng(const std::string& path, int width, int height) {
-    impl_->host.renderToPng(path, width, height, true);
-}
 
 } // namespace pv::ui
