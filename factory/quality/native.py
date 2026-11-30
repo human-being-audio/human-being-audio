@@ -54,7 +54,7 @@ RESEARCH_GAIN_SOURCES = (
 # The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs).
 # macOS plugin jobs, longest first (CI timings, November 2026). GitHub starts at most five macOS jobs at a time, so the
 # rest queue: starting the slowest first ends the lane sooner. A product missing here starts first, its cost unknown.
-MACOS_LONGEST_FIRST = ("cutline", "valence", "tract-form", "ligature", "datum", "torus-glide", "lineage", "prism-vein",
+MACOS_LONGEST_FIRST = ("valence", "tract-form", "ligature", "cutline", "lineage", "datum", "prism-vein", "torus-glide",
                        "strike-body", "pole-field")
 WEBSITE_INPUTS = re.compile(
     r"products/[^/]+/presets/|products/cutline/(patterns|fills)/|products/pole-field/(core|engine)/src/|"
