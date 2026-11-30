@@ -52,6 +52,10 @@ RESEARCH_GAIN_SOURCES = (
 )
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
 # The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs).
+# macOS plugin jobs, longest first (CI timings, November 2026). GitHub starts at most five macOS jobs at a time, so the
+# rest queue: starting the slowest first ends the lane sooner. A product missing here starts first, its cost unknown.
+MACOS_LONGEST_FIRST = ("cutline", "valence", "tract-form", "ligature", "datum", "torus-glide", "lineage", "prism-vein",
+                       "strike-body", "pole-field")
 WEBSITE_INPUTS = re.compile(
     r"products/[^/]+/presets/|products/cutline/(patterns|fills)/|products/pole-field/(core|engine)/src/|"
     r"modules/dsp/include/hba/dsp/adaa\.h$|factory/release/release\.py$")
@@ -80,6 +84,12 @@ def names_shared_test(text, path, prefix):
         spellings = ["/".join(parts[:end]) for end in range(len(parts), 1, -1)]
         return any(re.search(rf"(?<![\w.-]){re.escape(prefix + s)}(?![\w./-])", text) for s in spellings)
     return re.search(rf"(?<![\w.-]){re.escape(prefix + tree)}", text) is not None
+
+
+def longest_first(products):
+    """Order macOS jobs by MACOS_LONGEST_FIRST, unranked products first and in catalogue order."""
+    rank = {name: i for i, name in enumerate(MACOS_LONGEST_FIRST)}
+    return sorted(products, key=lambda name: rank.get(name, -1))
 
 
 def affected(products, changes, root=ROOT):
@@ -146,8 +156,9 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
             p in {".github/workflows/factory.yml", ".github/workflows/release.yml"} for p in paths) or any(
             p.startswith(SHOWCASE_SOURCES) for p in cross_platform - shared_tests):
         jobs.append("factory")
-    return {"products": ubuntu, "macos": macos, "windows": windows, "windows_editor_only": windows_editor_only,
-            "livecut_windows_only": livecut_windows_only, "research_gain": research_gain, "jobs": jobs}
+    return {"products": ubuntu, "macos": longest_first(macos), "windows": windows,
+            "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only,
+            "research_gain": research_gain, "jobs": jobs}
 
 
 # Inputs that set a saved CI cache's key or contents, and the jobs that save those caches. Pull requests restore caches
@@ -197,7 +208,7 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
         stale.add("livecut")
     order = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "website", "factory")
     return {"products": products if stale & {"ubuntu", "realtime"} else [],
-            "macos": plugins if "macos" in stale else [], "windows": plugins if "windows" in stale else [],
+            "macos": longest_first(plugins) if "macos" in stale else [], "windows": plugins if "windows" in stale else [],
             "windows_editor_only": False, "livecut_windows_only": livecut_windows_only, "research_gain": False,
             "jobs": [job for job in order if job in stale]}
 

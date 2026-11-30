@@ -154,7 +154,16 @@ class NativeQualityTests(unittest.TestCase):
 
         mac_plan = native.plan_checks(self.products, [".github/workflows/macos-product.yml"])
         self.assertEqual(mac_plan["jobs"], ["macos"])
-        self.assertEqual(mac_plan["macos"], ["tract-form", "pole-field", "future-instrument"])
+        self.assertEqual(mac_plan["macos"], ["future-instrument", "tract-form", "pole-field"])
+
+    def test_macos_jobs_start_longest_first_and_the_ranking_names_real_plugins(self):
+        # Unranked (new) products lead; ranked ones follow MACOS_LONGEST_FIRST whatever the catalogue order.
+        self.assertEqual(native.longest_first(["pole-field", "next-a", "cutline", "next-b", "tract-form"]),
+                         ["next-a", "next-b", "cutline", "tract-form", "pole-field"])
+        self.assertEqual(len(set(native.MACOS_LONGEST_FIRST)), len(native.MACOS_LONGEST_FIRST))
+        self.assertLessEqual(set(native.MACOS_LONGEST_FIRST), set(CATALOGUE) - {"livecut-redux"})
+        plan = native.plan_checks(CATALOGUE, None)
+        self.assertEqual(plan["macos"], native.longest_first([p for p in CATALOGUE if p != "livecut-redux"]))
 
     def test_showcase_engine_changes_trigger_factory_without_rebuilding_on_ui_only_edits(self):
         products = ["cutline", "livecut-redux", "datum"]
@@ -225,7 +234,8 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(lock["products"], [])
         flags = native.refresh_checks(self.products, ["cmake/native-presets.json", "products/tract-form/engine/x.cpp"])
         self.assertEqual(flags["jobs"], ["ubuntu", "realtime", "modules", "windows", "macos", "livecut", "factory"])
-        self.assertEqual((flags["products"], flags["macos"], flags["windows"]), (self.products, plugins, plugins))
+        self.assertEqual((flags["products"], flags["macos"], flags["windows"]),
+                         (self.products, native.longest_first(plugins), plugins))
         self.assertFalse(flags["livecut_windows_only"])
         toolchain = native.refresh_checks(self.products, ["cmake/windows-release.ps1"])
         self.assertEqual(toolchain["jobs"], ["windows", "livecut"])

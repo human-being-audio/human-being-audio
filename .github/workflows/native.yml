@@ -181,13 +181,14 @@ jobs:
         run: |
           sudo apt-get update -qq
           xargs -a cmake/ubuntu-26.04-packages.txt sudo apt-get install -y --no-install-recommends clang-tidy-22
-      - run: cmake --preset release
-      - run: cmake --build --preset release
-      - run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset release
+      # The ci preset is Release without LTO; release.yml builds the shipped LTO binaries.
+      - run: cmake --preset ci
+      - run: cmake --build --preset ci
+      - run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset ci
       - name: Check studio C++ with clang-tidy
         env:
           HBA_QUALITY_BASE: ${{ needs.plan.outputs.base }}
-        run: cmake --build build/release --target studio-lint
+        run: cmake --build build/ci --target studio-lint
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
@@ -300,7 +301,7 @@ jobs:
       - shell: pwsh
         env:
           PRODUCT: ${{ matrix.product }}
-          PRESET: ${{ matrix.product == 'torus-glide' && fromJSON(needs.plan.outputs.windows_editor_only) && 'windows-editor' || 'release' }}
+          PRESET: ${{ matrix.product == 'torus-glide' && fromJSON(needs.plan.outputs.windows_editor_only) && 'windows-editor' || 'ci' }}
         run: ./cmake/windows-release.ps1 -Product $env:PRODUCT -Preset $env:PRESET
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
