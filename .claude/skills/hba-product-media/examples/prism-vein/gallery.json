@@ -1,0 +1,65 @@
+{
+ "work": "~/.cache/hba-media/work/prism-vein",
+ "slug": "prism-vein",
+ "pluginTitle": "Prism Vein/",
+ "bpm": 172,
+ "bg": "0x0b0d12",
+ "items": [
+  {
+   "file": "01-live-session-reese",
+   "take": "reese",
+   "kind": "session"
+  },
+  {
+   "file": "02-iridescent-f-min9",
+   "take": "reese",
+   "kind": "full"
+  },
+  {
+   "file": "03-glass-halo-freeze",
+   "take": "chords",
+   "kind": "full"
+  },
+  {
+   "file": "04-harmonic-comb",
+   "take": "comb",
+   "kind": "full"
+  },
+  {
+   "file": "05-spectrum-and-chord-keys",
+   "take": "reese",
+   "kind": "detail",
+   "offset": [
+    24,
+    422
+   ]
+  },
+  {
+   "file": "06-lattice-rails",
+   "take": "chords",
+   "kind": "detail",
+   "offset": [
+    24,
+    444
+   ]
+  },
+  {
+   "file": "07-engines",
+   "take": "comb",
+   "kind": "detail",
+   "offset": [
+    632,
+    422
+   ]
+  },
+  {
+   "file": "08-live-session-chords",
+   "take": "chords",
+   "kind": "session"
+  }
+ ],
+ "poster": {
+  "take": "reese",
+  "bar": 7.5
+ }
+}

@@ -1,0 +1,48 @@
+{
+ "accent": "#5aa9ff",
+ "caps": {
+  "title": {
+   "type": "title",
+   "word": [
+    "Prism ",
+    "Vein"
+   ],
+   "sub": "Spectral colour for basses, pads and chords, live in your DAW."
+  },
+  "context": {
+   "type": "lower",
+   "kicker": "Iridescent F Min9 · Ableton Live 12",
+   "title": "Colour on a reese",
+   "desc": "A dry reese stem plays through Prism Vein while Live automates Color, Motion and Fan."
+  },
+  "reese": {
+   "type": "lower",
+   "color": "#5fcfe8",
+   "kicker": "COLOR · Chord Lattice",
+   "title": "Iridescent F Min9",
+   "desc": "The lattice refracts the reese into F min9 harmonics while the bass itself stays up front."
+  },
+  "chords": {
+   "type": "lower",
+   "color": "#9b8cff",
+   "kicker": "LATTICE · Glass Freeze",
+   "title": "Glass Halo Freeze",
+   "desc": "Held chords under a frozen glass halo, with Decay, Shimmer and Fan automated."
+  },
+  "comb": {
+   "type": "lower",
+   "color": "#e8a23c",
+   "kicker": "Harmonic Comb · Live 0 ms",
+   "title": "Live 0ms Neuro Jam",
+   "desc": "Saw fifths through the 12-voice Harmonic Comb at zero latency, with Decay, Tame and Grit automated."
+  },
+  "end": {
+   "type": "end",
+   "word": [
+    "Prism ",
+    "Vein"
+   ],
+   "sub": "Spectral colorizer."
+  }
+ }
+}
