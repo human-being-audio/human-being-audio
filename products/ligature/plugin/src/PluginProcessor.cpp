@@ -295,7 +295,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::publishSong() {
-    compileSong(document_.song(), engine_.songBuffer().write(), document_.revision());
+    compileSong(document_, engine_.songBuffer().write());
     engine_.songBuffer().publish();
 }
 
