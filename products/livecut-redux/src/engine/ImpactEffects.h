@@ -49,7 +49,7 @@ struct ImpactParameters
 
     struct Drive
     {
-        enum class Mode { drive, wavefold };
+        enum class Mode { drive, wavefold, wrap, rectifier, bounce, asymTube };
         bool enabled = false;
         Mode mode = Mode::drive;
         float chance = 1.0f;

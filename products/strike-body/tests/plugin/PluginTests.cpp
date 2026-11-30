@@ -14,7 +14,7 @@ TEST_CASE("PluginProcessor loads all 24 factory presets and renders audio cleanl
     proc.prepareToPlay(48000.0, 256);
 
     const auto list = proc.presets.entries();
-    REQUIRE(list.size() >= 24);
+    REQUIRE(list.size() >= 28);
 
     juce::AudioBuffer<float> audio(2, 256);
     juce::MidiBuffer midi;

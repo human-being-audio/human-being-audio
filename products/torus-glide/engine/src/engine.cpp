@@ -19,7 +19,7 @@ constexpr double kFdnModulationMs = 0.42;
 constexpr double kSubWarmthFadeIn = 20.0;
 
 inline hba::dsp::ShaperModel shaperFromChoice(int idx) noexcept HBA_NONBLOCKING {
-    switch (std::clamp(idx, 0, 4)) {
+    switch (std::clamp(idx, 0, 10)) {
     case 0:
         return hba::dsp::ShaperModel::tube;
     case 1:
@@ -30,6 +30,18 @@ inline hba::dsp::ShaperModel shaperFromChoice(int idx) noexcept HBA_NONBLOCKING 
         return hba::dsp::ShaperModel::sine;
     case 4:
         return hba::dsp::ShaperModel::clip;
+    case 5:
+        return hba::dsp::ShaperModel::parabolic;
+    case 6:
+        return hba::dsp::ShaperModel::asymSoft;
+    case 7:
+        return hba::dsp::ShaperModel::asymTube;
+    case 8:
+        return hba::dsp::ShaperModel::wrap;
+    case 9:
+        return hba::dsp::ShaperModel::rectifier;
+    case 10:
+        return hba::dsp::ShaperModel::bounce;
     }
     return hba::dsp::ShaperModel::tube;
 }
@@ -52,6 +64,7 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
 
     oversamplerL_.prepare(oversamplingFactor_);
     oversamplerR_.prepare(oversamplingFactor_);
+    hilbertCoefs_ = hba::dsp::HilbertCoefs::make(sampleRate_);
     dcL_.prepare(16.0, sampleRate_);
     dcR_.prepare(16.0, sampleRate_);
     limiter_.prepare(sampleRate_);
@@ -130,6 +143,14 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     filterR_.reset();
     filter2L_.reset();
     filter2R_.reset();
+    postP1L_.reset(0x5A170001u);
+    postP1R_.reset(0x5A170002u);
+    stagger5L_.reset();
+    stagger5R_.reset();
+    freqShiftL_.reset();
+    freqShiftR_.reset();
+    variSlopeL_.reset();
+    variSlopeR_.reset();
     spaceBufL_.fill(0.0);
     spaceBufR_.fill(0.0);
     spaceWritePos_ = 0;
@@ -221,7 +242,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const double baseSubWarmth = std::clamp(static_cast<double>(params.real(ParamId::subWarmth)) * 0.01, 0.0, 1.0);
     const double subCutoffHz = std::clamp(static_cast<double>(params.real(ParamId::subCutoff)), 45.0, 120.0);
     const auto shaperModel = shaperFromChoice(params.choice(ParamId::driveModel));
-    const auto filterMode = static_cast<FilterMode>(std::clamp(params.choice(ParamId::filterMode), 0, 3));
+    const auto filterMode = static_cast<FilterMode>(std::clamp(params.choice(ParamId::filterMode), 0, 5));
     const double baseFilterRes = std::clamp(static_cast<double>(params.real(ParamId::filterRes)) * 0.01, 0.0, 0.92);
     const double baseRissetGate = std::clamp(static_cast<double>(params.real(ParamId::rissetGate)) * 0.01, 0.0, 1.0);
 
@@ -307,6 +328,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     int curActiveScene = 0;
     std::array<double, kVoiceCount> targetVoicePitches{};
     const double initQ = 0.707 + baseFilterRes * baseFilterRes * 7.5;
+    double curFilterRes = baseFilterRes;
+    double curFilterG = std::tan(hba::dsp::kPi * std::clamp(curFilterHz / sr, 1.0e-4, 0.45));
     hba::dsp::SvfCoefs filterCoefs = hba::dsp::SvfCoefs::make(curFilterHz, initQ, sr);
     hba::dsp::SvfCoefs filter2Coefs =
         hba::dsp::SvfCoefs::make(std::min(16000.0, curFilterHz * 1.85), std::max(0.707, initQ * 0.85), sr);
@@ -521,6 +544,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             curRissetGate = std::clamp(padGateTarget, 0.0, 1.0);
 
             const double effFilterRes = std::clamp(baseFilterRes + padResAdd, 0.0, 0.94);
+            curFilterRes = effFilterRes;
+            curFilterG = std::tan(hba::dsp::kPi * std::clamp(curFilterHz / sr, 1.0e-4, 0.45));
             const double filterQ = 0.707 + effFilterRes * effFilterRes * 7.5;
             filterCoefs = hba::dsp::SvfCoefs::make(curFilterHz, filterQ, sr);
             filter2Coefs = hba::dsp::SvfCoefs::make(std::clamp(curFilterHz * 1.85, 160.0, 18000.0),
@@ -673,15 +698,15 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             bodyR = runChannel(bodyR, oversamplerR_, shaperR_);
         }
 
-        // 4-Mode Dual-Stage Cascaded Cytomic TPT SVF (LP 12 / LP 24 / Bandpass / Neuro Notch!)
+        // 6-Mode Dual-Stage SVF + Post-Pole-1 Analog Ladder + 5-Stage Staggered Neuro Filter
         switch (filterMode) {
         case FilterMode::lp12:
             bodyL = filterL_.lowpass(filterCoefs, bodyL);
             bodyR = filterR_.lowpass(filterCoefs, bodyR);
             break;
         case FilterMode::lp24:
-            bodyL = filter2L_.lowpass(filterCoefs, filterL_.lowpass(filterCoefs, bodyL));
-            bodyR = filter2R_.lowpass(filterCoefs, filterR_.lowpass(filterCoefs, bodyR));
+            bodyL = filter2L_.lowpass(filterCoefs, hba::dsp::softS1Limit(filterL_.lowpass(filterCoefs, bodyL), 1.45));
+            bodyR = filter2R_.lowpass(filterCoefs, hba::dsp::softS1Limit(filterR_.lowpass(filterCoefs, bodyR), 1.45));
             break;
         case FilterMode::bandpass:
             bodyL = filterL_.bandpass(filterCoefs, bodyL) * 1.45;
@@ -694,6 +719,28 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             const double bpR2 = filter2R_.bandpass(filter2Coefs, bodyR);
             bodyL = bodyL - 1.38 * bpL1 + 0.34 * bpL2;
             bodyR = bodyR - 1.38 * bpR1 + 0.34 * bpR2;
+            break;
+        }
+        case FilterMode::postPole1: {
+            const double ladderDrive = 1.0 + 0.85 * curDrive;
+            bodyL = postP1L_.process(bodyL, curFilterG, curFilterRes, 4, true, ladderDrive);
+            bodyR = postP1R_.process(bodyR, curFilterG, curFilterRes, 4, true, ladderDrive);
+            break;
+        }
+        case FilterMode::stagger5:
+            bodyL = stagger5L_.process(bodyL, curFilterHz, curFilterRes, sr);
+            bodyR = stagger5R_.process(bodyR, curFilterHz, curFilterRes, sr);
+            break;
+        case FilterMode::freqShift: {
+            const double shiftHz = std::clamp(std::log2(std::max(curFilterHz, 24.0) / 800.0) * 155.0, -780.0, 780.0);
+            bodyL = freqShiftL_.process(bodyL, shiftHz, curFilterRes * 0.65, hilbertCoefs_, 1.0);
+            bodyR = freqShiftR_.process(bodyR, -shiftHz, curFilterRes * 0.65, hilbertCoefs_, 1.0);
+            break;
+        }
+        case FilterMode::variSlope: {
+            const double slope01 = std::clamp(0.18 + 0.82 * curFilterRes, 0.0, 1.0);
+            bodyL = variSlopeL_.process(bodyL, curFilterHz, curFilterRes, slope01, sr, 0);
+            bodyR = variSlopeR_.process(bodyR, curFilterHz, curFilterRes, slope01, sr, 0);
             break;
         }
         }

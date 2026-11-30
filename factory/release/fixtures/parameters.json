@@ -38,5 +38,9 @@
   "ligature": {
     "land": 0.5,
     "sound_level": 0.63
+  },
+  "valence": {
+    "cutoff_1": 0.64,
+    "drive": 0.58
   }
 }

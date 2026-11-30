@@ -105,7 +105,7 @@ TEST_CASE("Pad switches are exposed to the host focus traversal", "[editor][acce
 TEST_CASE("Processor exposes named factory presets", "[processor][programs]") {
     LivecutAudioProcessor processor;
 
-    REQUIRE(processor.getNumPrograms() >= 28);
+    REQUIRE(processor.getNumPrograms() >= 32);
     for (int i = 0; i < processor.getNumPrograms(); ++i)
         CHECK(processor.getProgramName(i).isNotEmpty());
 }

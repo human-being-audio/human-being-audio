@@ -70,9 +70,12 @@ class StrataRibbon final : public Panel {
         const float pillH = px(34.0f);
         const float pillY = (height() - pillH) * 0.5f;
 
-        const int coreIdx = std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::coreMode))), 0, 5);
-        const int f1Idx = std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::filt1Mode))), 0, 4);
-        const int drvIdx = std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::driveType))), 0, 4);
+        const int coreIdx = std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::coreMode))), 0,
+                                       static_cast<int>(choices::coreMode.size()) - 1);
+        const int f1Idx = std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::filt1Mode))), 0,
+                                     static_cast<int>(choices::filt1Mode.size()) - 1);
+        const int drvIdx = std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::driveType))), 0,
+                                      static_cast<int>(choices::driveType.size()) - 1);
 
         const float g0W = px(152.0f);
         drawPanel(canvas, context_, pad, pillY, g0W, pillH, colour::raised, metric::radiusSmall);

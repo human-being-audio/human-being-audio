@@ -136,7 +136,10 @@ inline constexpr std::array<std::string_view, 4> stages { "4P", "8P", "12P", "14
 inline constexpr std::array<std::string_view, 3> stereoMode{"Stereo", "Mid", "Side"};
 inline constexpr std::array<std::string_view, 3> fmSource{"Input", "Sidechain", "Pitch Sine"};
 inline constexpr std::array<std::string_view, 2> envSource{"Input", "Sidechain"};
-inline constexpr std::array<std::string_view, 5> foldType { "Tube", "Clip", "Fold", "Buchla", "Sine" };
+inline constexpr std::array<std::string_view, 11> foldType{
+    "Tube",     "Clip",     "Fold",         "Buchla",    "Sine",        "Parabolic",
+    "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce",
+};
 inline constexpr std::array<std::string_view, 3> drivePos { "Pre", "Inter", "Post" };
 inline constexpr std::array<std::string_view, 3> quality { "2\u00d7", "4\u00d7", "8\u00d7" };
 inline constexpr auto& laneRate = hba::dsp::kLaneRateLabels;
@@ -158,7 +161,19 @@ enum class Topology : std::uint8_t { serial, hybrid, parallel };
 enum class StereoMode : std::uint8_t { stereo, mid, side };
 enum class FmSource : std::uint8_t { input, sidechain, pitchSine };
 enum class EnvSource : std::uint8_t { input, sidechain };
-enum class FoldType : std::uint8_t { tube, clip, fold, buchla, sine };
+enum class FoldType : std::uint8_t {
+    tube,
+    clip,
+    fold,
+    buchla,
+    sine,
+    parabolic,
+    asymSoft,
+    asymTube,
+    wrap,
+    rectifier,
+    bounce
+};
 enum class DrivePos : std::uint8_t { pre, inter, post };
 enum class LaneShape : std::uint8_t { sine, triangle, rampUp, rampDown, square, steps, custom, env };
 using LaneMode = hba::dsp::LaneMode;

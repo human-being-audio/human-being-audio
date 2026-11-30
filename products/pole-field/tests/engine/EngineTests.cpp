@@ -86,7 +86,8 @@ TEST_CASE("BIBO stability under extreme audio-rate X/Y/Z sweeps and full resonan
         params[pf::ParamId::cube] = static_cast<float>(block % pf::kNumCubes);
         params[pf::ParamId::topology] = static_cast<float>(block % 3);
         params[pf::ParamId::drivePos] = static_cast<float>((block / 3) % 3);
-        params[pf::ParamId::foldType] = static_cast<float>((block / 9) % 5);
+        params[pf::ParamId::foldType] =
+            static_cast<float>((block / 9) % static_cast<int>(pf::choices::foldType.size()));
 
         for (int i = 0; i < 128; ++i) {
             bufL[static_cast<std::size_t>(i)] = randFloat(seed) * 2.0f - 1.0f;

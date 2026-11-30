@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/dsp/adaa.h>
+#include <hba/dsp/character.h>
+#include <hba/dsp/freq_shift.h>
+#include <hba/dsp/gain.h>
+#include <hba/dsp/spice_drive.h>
+#include <hba/dsp/svf.h>
+#include <hba/dsp/unison.h>
+#include <hba/dsp/va_filter.h>
 
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -59,9 +66,10 @@ double measureAliasingRatioDb(Fn&& fn, double drive) {
 
 }  // namespace
 
-TEMPLATE_TEST_CASE("ADAA2 shapers satisfy exact antiderivative identities", "[dsp][adaa]",
-                   hba::dsp::TanhShaper, hba::dsp::HardClipShaper, hba::dsp::TriangleFoldShaper,
-                   hba::dsp::Buchla259Shaper, hba::dsp::SineFoldShaper) {
+TEMPLATE_TEST_CASE("ADAA2 shapers satisfy exact antiderivative identities", "[dsp][adaa]", hba::dsp::TanhShaper,
+                   hba::dsp::HardClipShaper, hba::dsp::TriangleFoldShaper, hba::dsp::Buchla259Shaper,
+                   hba::dsp::SineFoldShaper, hba::dsp::ParabolicClipShaper, hba::dsp::ModuloWrapShaper,
+                   hba::dsp::SoftBounceShaper) {
     using S = TestType;
 
     // Odd symmetry of f and F2, even symmetry of F1, bounded output.
@@ -88,7 +96,8 @@ TEMPLATE_TEST_CASE("ADAA2 shapers satisfy exact antiderivative identities", "[ds
 
 TEMPLATE_TEST_CASE("ADAA2 handles turning points, plateaus, and extreme sweeps cleanly", "[dsp][adaa]",
                    hba::dsp::TanhShaper, hba::dsp::HardClipShaper, hba::dsp::TriangleFoldShaper,
-                   hba::dsp::Buchla259Shaper, hba::dsp::SineFoldShaper) {
+                   hba::dsp::Buchla259Shaper, hba::dsp::SineFoldShaper, hba::dsp::ParabolicClipShaper,
+                   hba::dsp::ModuloWrapShaper, hba::dsp::SoftBounceShaper) {
     using S = TestType;
     hba::dsp::Adaa2<S> proc;
 
@@ -118,7 +127,8 @@ TEMPLATE_TEST_CASE("ADAA2 handles turning points, plateaus, and extreme sweeps c
 
 TEMPLATE_TEST_CASE("ADAA2 materially beats naive shaping and ADAA1 on high-drive aliasing", "[dsp][adaa]",
                    hba::dsp::TanhShaper, hba::dsp::HardClipShaper, hba::dsp::TriangleFoldShaper,
-                   hba::dsp::Buchla259Shaper, hba::dsp::SineFoldShaper) {
+                   hba::dsp::Buchla259Shaper, hba::dsp::SineFoldShaper, hba::dsp::ParabolicClipShaper,
+                   hba::dsp::SoftBounceShaper) {
     using S = TestType;
     const double drive = 6.0;
 
@@ -155,4 +165,284 @@ TEST_CASE("softGuard is C^2 continuous across knee and strictly bounded", "[dsp]
     // Zero curvature at knee (C^2 smoothness).
     const double curvAbove = (softGuard(2.5 + 2.0 * h) - 2.0 * softGuard(2.5 + h) + softGuard(2.5)) / (h * h);
     CHECK(std::abs(curvAbove) < 1e-3);
+}
+
+TEST_CASE("ParabolicClipShaper is exact identity below -6 dBFS (0% THD)", "[dsp][adaa]") {
+    for (double u : {-0.5, -0.37, -0.1, 0.0, 0.1, 0.37, 0.5})
+        CHECK_THAT(hba::dsp::ParabolicClipShaper::eval(u), Catch::Matchers::WithinAbs(u, 1e-15));
+    CHECK_THAT(hba::dsp::ParabolicClipShaper::eval(1.5), Catch::Matchers::WithinAbs(1.0, 1e-15));
+    CHECK_THAT(hba::dsp::ParabolicClipShaper::eval(-3.0), Catch::Matchers::WithinAbs(-1.0, 1e-15));
+}
+
+TEMPLATE_TEST_CASE(
+    "Dual-ceiling asymmetric ADAA2 shapers satisfy C^2 antiderivative identities and generate 2nd harmonics",
+    "[dsp][adaa][asym]", hba::dsp::AsymLightShaper, hba::dsp::AsymMiddleShaper, hba::dsp::AsymSoftShaper) {
+    using S = TestType;
+
+    // Exact zero & C^1 unity slope across zero.
+    CHECK(S::eval(0.0) == 0.0);
+    CHECK(S::ad1(0.0) == 0.0);
+    CHECK(S::ad2(0.0) == 0.0);
+    CHECK_THAT((S::eval(1e-6) - S::eval(-1e-6)) / 2e-6, Catch::Matchers::WithinAbs(1.0, 1e-5));
+
+    // Exact asymmetric ceilings at large magnitudes.
+    CHECK_THAT(S::eval(40.0), Catch::Matchers::WithinAbs(S::kPos, 1e-10));
+    CHECK_THAT(S::eval(-40.0), Catch::Matchers::WithinAbs(-S::kNeg, 1e-10));
+
+    // Antiderivative finite-difference proof across both positive and negative regions.
+    const double h = 1e-6;
+    for (double u : {-12.0, -3.5, -0.75, -0.12, 0.0, 0.06, 0.25, 1.2, 4.5, 12.0}) {
+        const double d1 = (S::ad1(u + h) - S::ad1(u - h)) / (2.0 * h);
+        const double d2 = (S::ad2(u + h) - S::ad2(u - h)) / (2.0 * h);
+        CHECK_THAT(d1, Catch::Matchers::WithinAbs(S::eval(u), 1e-5));
+        CHECK_THAT(d2, Catch::Matchers::WithinAbs(S::ad1(u), 1e-4));
+    }
+
+    // Verify genuine 2nd-harmonic (even-order) generation under sinusoidal drive via ADAA2.
+    hba::dsp::Adaa2<S> adaa;
+    constexpr int kN = 1024;
+    constexpr int kBin = 17;
+    for (int i = -32; i < 0; ++i)
+        (void)adaa.process(1.2 * std::sin(2.0 * kPi * kBin * i / kN));
+    std::vector<double> y(kN, 0.0);
+    for (int i = 0; i < kN; ++i)
+        y[static_cast<std::size_t>(i)] = adaa.process(1.2 * std::sin(2.0 * kPi * kBin * i / kN));
+
+    const auto binMag = [&](int bin) {
+        double re = 0.0, im = 0.0;
+        const double w = 2.0 * kPi * bin / kN;
+        for (int n = 0; n < kN; ++n) {
+            re += y[static_cast<std::size_t>(n)] * std::cos(w * n);
+            im -= y[static_cast<std::size_t>(n)] * std::sin(w * n);
+        }
+        return std::hypot(re, im);
+    };
+    const double fund = binMag(kBin);
+    const double second = binMag(2 * kBin);
+    INFO("fund=" << fund << " 2nd=" << second << " ratio=" << (second / fund));
+    CHECK(fund > 1.0);
+    CHECK(second / fund > 0.10);
+}
+
+TEST_CASE("Shared HyperSaw, DriveMakeup, Post-Pole-1 Ladder, and SvfCascade24 primitives behave cleanly", "[dsp]") {
+    // HyperSaw expanding spread & 1/sqrt(N) RMS
+    CHECK_THAT(hba::dsp::hyperSpreadSpan(2.0), Catch::Matchers::WithinAbs(0.500, 1e-9));
+    CHECK_THAT(hba::dsp::hyperSpreadSpan(9.0), Catch::Matchers::WithinAbs(1.375, 1e-9));
+    CHECK_THAT(hba::dsp::hyperRmsGain(4.0), Catch::Matchers::WithinAbs(0.500, 1e-9));
+    CHECK_THAT(hba::dsp::hyperDetuneCurve(0.25), Catch::Matchers::WithinAbs(0.0316227766, 1e-6));
+    CHECK_THAT(hba::dsp::hyperDetuneCurve(1.0), Catch::Matchers::WithinAbs(1.0, 1e-9));
+
+    // Reciprocal drive/makeup stays bounded and unity at drive=0
+    const auto dm0 = hba::dsp::reciprocalDriveMakeup(0.0);
+    CHECK_THAT(dm0.inGain, Catch::Matchers::WithinAbs(1.0, 1e-12));
+    CHECK_THAT(dm0.outGain, Catch::Matchers::WithinAbs(1.0, 1e-12));
+    const auto dm1 = hba::dsp::reciprocalDriveMakeup(1.0);
+    CHECK(dm1.inGain > 5.0);
+    CHECK(dm1.outGain < 0.5);
+
+    // Post-Pole-1 Ladder self-oscillates from zero input via thermal seeder and stays bounded
+    hba::dsp::TptPostPole1Ladder ladder;
+    ladder.reset(0x12345678u);
+    const double g = hba::dsp::SvfCoefs::prewarp(880.0, 96000.0);
+    double peak = 0.0;
+    for (int i = 0; i < 8000; ++i) {
+        const double y = ladder.process(0.0, g, 0.98, 4, true, 1.0);
+        REQUIRE(std::isfinite(y));
+        if (i > 3000)
+            peak = std::max(peak, std::abs(y));
+    }
+    CHECK(peak > 0.05);
+    CHECK(peak < 3.0);
+
+    // SvfCascade24 bounds hot resonant peaks cleanly
+    hba::dsp::SvfCascade24 svf24;
+    const auto c = hba::dsp::SvfCoefs::make(1200.0, 8.0, 48000.0);
+    double maxY = 0.0;
+    for (int i = 0; i < 512; ++i) {
+        const double x = std::sin(2.0 * kPi * 1200.0 * i / 48000.0);
+        const double y = svf24.lowpass(c, x, 1.2);
+        REQUIRE(std::isfinite(y));
+        maxY = std::max(maxY, std::abs(y));
+    }
+    CHECK(maxY > 0.5);
+    CHECK(maxY < 16.0);
+
+    // ModuloWrapShaper ADAA2 beats naive modulo wrap significantly on aliasing
+    {
+        constexpr double drive = 2.6;
+        const double naiveDb =
+            measureAliasingRatioDb([](double x) { return hba::dsp::ModuloWrapShaper::eval(x); }, drive);
+        hba::dsp::Adaa2<hba::dsp::ModuloWrapShaper> adaa2;
+        const double adaa2Db = measureAliasingRatioDb([&](double x) { return adaa2.process(x); }, drive);
+        INFO("ModuloWrap naive=" << naiveDb << " dB, ADAA2=" << adaa2Db << " dB");
+        CHECK(adaa2Db < naiveDb - 10.0);
+    }
+
+    // StaggeredFilter5 stays bounded across full resonance & sweeps cleanly
+    {
+        hba::dsp::StaggeredFilter5 stag;
+        double stagPeak = 0.0;
+        for (int i = 0; i < 2048; ++i) {
+            const double fc = 200.0 + 1800.0 * (static_cast<double>(i) / 2048.0);
+            const double x = 0.7 * std::sin(2.0 * kPi * 110.0 * i / 48000.0);
+            const double y = stag.process(x, fc, 0.95, 48000.0);
+            REQUIRE(std::isfinite(y));
+            stagPeak = std::max(stagPeak, std::abs(y));
+        }
+        CHECK(stagPeak > 0.05);
+        CHECK(stagPeak <= 2.0);
+    }
+
+    // CharacterStage: Clean is identity, AnalogBoost boosts 60 Hz, Disperser keeps flat steady-state magnitude
+    {
+        hba::dsp::CharacterStage ch;
+        ch.prepare(48000.0);
+        double l = 0.42, r = -0.37;
+        ch.process(l, r, hba::dsp::CharacterMode::clean);
+        CHECK_THAT(l, Catch::Matchers::WithinAbs(0.42, 1e-12));
+        CHECK_THAT(r, Catch::Matchers::WithinAbs(-0.37, 1e-12));
+
+        ch.reset();
+        double boostPeak = 0.0;
+        for (int i = 0; i < 2048; ++i) {
+            double sL = 0.35 * std::sin(2.0 * kPi * 55.0 * i / 48000.0);
+            double sR = sL;
+            ch.process(sL, sR, hba::dsp::CharacterMode::analogBoost);
+            REQUIRE(std::isfinite(sL));
+            if (i > 1024)
+                boostPeak = std::max(boostPeak, std::abs(sL));
+        }
+        CHECK(boostPeak > 0.42); // noticeable sub-bass lift over 0.35
+
+        ch.reset();
+        double dispPeak = 0.0;
+        for (int i = 0; i < 2048; ++i) {
+            double sL = 0.5 * std::sin(2.0 * kPi * 180.0 * i / 48000.0);
+            double sR = sL;
+            ch.process(sL, sR, hba::dsp::CharacterMode::disperser);
+            REQUIRE(std::isfinite(sL));
+            if (i > 1024)
+                dispPeak = std::max(dispPeak, std::abs(sL));
+        }
+        CHECK_THAT(dispPeak, Catch::Matchers::WithinAbs(0.5, 0.015)); // exact flat allpass magnitude
+
+        ch.reset();
+        for (auto m : {hba::dsp::CharacterMode::vintageAir, hba::dsp::CharacterMode::fixedPoint24,
+                       hba::dsp::CharacterMode::bassEnhancer, hba::dsp::CharacterMode::stereoWidener,
+                       hba::dsp::CharacterMode::speakerCab}) {
+            double sL = 0.5, sR = -0.5;
+            ch.process(sL, sR, m);
+            CHECK(std::isfinite(sL));
+            CHECK(std::isfinite(sR));
+        }
+    }
+}
+
+TEST_CASE(
+    "RectifierShaper, HilbertFreqShifter, SpiceOverdrive, KeyTrackRateReducer, and VariSlopeFilter meet DSP specs",
+    "[dsp][virus2]") {
+    // 1. RectifierShaper: even symmetry of f & F2, odd F1, exact antiderivatives, octave-doubling
+    {
+        using R = hba::dsp::RectifierShaper;
+        CHECK(R::eval(0.0) == 0.0);
+        const double h = 1e-6;
+        for (double u : {-8.5, -1.7, -0.65, -0.2, 0.2, 0.65, 1.7, 8.5}) {
+            CHECK_THAT(R::eval(-u), Catch::Matchers::WithinAbs(R::eval(u), 1e-13));
+            CHECK_THAT(R::ad1(-u), Catch::Matchers::WithinAbs(-R::ad1(u), 1e-13));
+            CHECK_THAT(R::ad2(-u), Catch::Matchers::WithinAbs(R::ad2(u), 1e-12));
+            const double d1 = (R::ad1(u + h) - R::ad1(u - h)) / (2.0 * h);
+            const double d2 = (R::ad2(u + h) - R::ad2(u - h)) / (2.0 * h);
+            CHECK_THAT(d1, Catch::Matchers::WithinAbs(R::eval(u), 1e-5));
+            CHECK_THAT(d2, Catch::Matchers::WithinAbs(R::ad1(u), 1e-4));
+        }
+        hba::dsp::Adaa2<R> rect;
+        for (int i = 0; i < 8; ++i)
+            CHECK_THAT(rect.process(0.0), Catch::Matchers::WithinAbs(0.0, 1e-12));
+    }
+
+    // 2. HilbertFreqShifter: exact single-sideband frequency shift (+250 Hz -> 1250 Hz, image < -40 dB)
+    {
+        constexpr double sr = 48000.0;
+        constexpr int kN = 4096;
+        constexpr double fIn = 1000.0;
+        constexpr double fShift = 250.0;
+        hba::dsp::StereoFreqShifter fs;
+        fs.prepare(sr);
+        std::vector<double> out(kN);
+        for (int i = 0; i < kN + 512; ++i) {
+            double l = std::sin(2.0 * kPi * fIn * i / sr);
+            double r = l;
+            fs.process(l, r, fShift, 0.0, 0.0, 1.0);
+            if (i >= 512)
+                out[static_cast<std::size_t>(i - 512)] = l;
+        }
+        auto dftPowerAt = [&](double hz) {
+            double re = 0.0, im = 0.0;
+            for (int n = 0; n < kN; ++n) {
+                const double w = 0.5 - 0.5 * std::cos(2.0 * kPi * n / kN);
+                const double ang = 2.0 * kPi * hz * n / sr;
+                re += out[static_cast<std::size_t>(n)] * w * std::cos(ang);
+                im -= out[static_cast<std::size_t>(n)] * w * std::sin(ang);
+            }
+            return re * re + im * im;
+        };
+        const double pTarget = dftPowerAt(fIn + fShift);
+        const double pImage = dftPowerAt(fIn - fShift);
+        const double rejectDb = 10.0 * std::log10((pTarget + 1e-30) / (pImage + 1e-30));
+        INFO("SSB image rejection: " << rejectDb << " dB");
+        CHECK(rejectDb > 40.0);
+    }
+
+    // 3. SpiceOverdrive: all 6 stompbox models stay finite, bounded, and audible across drives
+    {
+        hba::dsp::SpiceOverdrive spice;
+        spice.prepare(48000.0);
+        for (int m = 0; m < 6; ++m) {
+            spice.reset();
+            double peak = 0.0;
+            for (int i = 0; i < 1024; ++i) {
+                const double x = 0.65 * std::sin(2.0 * kPi * 110.0 * i / 48000.0);
+                const double y = spice.process(x, 0.85, static_cast<hba::dsp::SpiceModel>(m));
+                REQUIRE(std::isfinite(y));
+                peak = std::max(peak, std::abs(y));
+            }
+            CHECK(peak > 0.15);
+            CHECK(peak <= 2.0);
+        }
+    }
+
+    // 4. KeyTrackRateReducer: stays finite and produces harmonic stepping when clocked at noteHz * ratio
+    {
+        hba::dsp::KeyTrackRateReducer rr;
+        double diffSum = 0.0;
+        for (int i = 0; i < 1024; ++i) {
+            const double x = 0.7 * std::sin(2.0 * kPi * 110.0 * i / 48000.0);
+            const double y = rr.process(x, 110.0 * 7.0, 48000.0, 1.0, 0.0);
+            REQUIRE(std::isfinite(y));
+            diffSum += std::abs(y - x);
+        }
+        CHECK(diffSum > 10.0);
+    }
+
+    // 5. VariSlopeFilter: 36 dB/oct attenuates stopband significantly more than 6 dB/oct
+    {
+        auto measureStopband = [](double slope01) {
+            hba::dsp::VariSlopeFilter vf;
+            double rms = 0.0;
+            for (int i = 0; i < 2048; ++i) {
+                const double x = std::sin(2.0 * kPi * 4000.0 * i / 48000.0);
+                const double y = vf.process(x, 500.0, 0.0, slope01, 48000.0, 0);
+                REQUIRE(std::isfinite(y));
+                if (i >= 1024)
+                    rms += y * y;
+            }
+            return std::sqrt(rms / 1024.0);
+        };
+        const double r6 = measureStopband(0.0);
+        const double r24 = measureStopband(0.67);
+        const double r36 = measureStopband(1.0);
+        INFO("VariSlope 4kHz @ 500Hz fc: 6dB=" << r6 << ", 24dB=" << r24 << ", 36dB=" << r36);
+        CHECK(r24 < r6 * 0.25);
+        CHECK(r36 < r24 * 0.45);
+    }
 }

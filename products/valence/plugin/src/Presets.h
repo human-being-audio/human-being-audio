@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+
+#include "vl/preset.h"
+#include "vl/ui/model.h"
+
+#include <hba/host/curve_store.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace vl {
+
+using CurveStore = hba::host::CurveStore<kLfoLaneCount>;
+
+class Presets {
+  public:
+    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, std::function<ModMatrix()> getMatrix,
+            std::function<void(const ModMatrix&)> setMatrix);
+    ~Presets();
+
+    static juce::File userDirectory();
+
+    std::vector<ui::PresetInfo> entries() const;
+    std::string currentName() const { return currentName_; }
+    void setCurrentName(std::string name);
+
+    void load(int index);
+    void step(int delta);
+    void saveUserPresetAsync();
+    void reloadFromState();
+
+  private:
+    void scanPresets();
+    void syncIndexFromName();
+    void applyPreset(const Preset& data, int index);
+
+    juce::AudioProcessorValueTreeState& state_;
+    CurveStore& curves_;
+    std::function<ModMatrix()> getMatrix_;
+    std::function<void(const ModMatrix&)> setMatrix_;
+    std::vector<Preset> presets_;
+    std::string currentName_;
+    int currentIndex_ = 0;
+    std::unique_ptr<juce::FileChooser> chooser_;
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+};
+
+} // namespace vl

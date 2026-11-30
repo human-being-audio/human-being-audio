@@ -153,7 +153,7 @@ TEST_CASE("All 28 factory presets load cleanly and produce finite stereo audio",
     proc.prepareToPlay(48000.0, 256);
 
     const auto& bank = proc.getPresets().all();
-    REQUIRE(bank.size() >= 28);
+    REQUIRE(bank.size() >= 32);
     CHECK(proc.getNumPrograms() == static_cast<int>(bank.size()));
 
     TestPlayHead head;
@@ -373,7 +373,7 @@ TEST_CASE("PluginModel and FakeModel expose all studio controls and telemetry", 
     proc.prepareToPlay(48000.0, 256);
     livecut::PluginModel model(proc);
 
-    CHECK(model.presets().size() >= 28);
+    CHECK(model.presets().size() >= 32);
     CHECK_FALSE(model.presetName().empty());
     CHECK_FALSE(model.formatValue(livecut::ids::subAnchor).empty());
     CHECK(model.choices(livecut::ids::procedure).size() == 4);

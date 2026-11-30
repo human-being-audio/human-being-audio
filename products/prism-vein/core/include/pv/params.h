@@ -25,7 +25,19 @@ inline constexpr std::uint16_t kDefaultChordMask = 0x01A9u; // F min9: C(0), D#(
 
 enum class ParamKind : std::uint8_t { continuous, choice, toggle };
 enum class EngineMode : std::uint8_t { chordLattice = 0, carrierMorph = 1, harmonicComb = 2, glassFreeze = 3 };
-enum class GritType : std::uint8_t { tube = 0, tape = 1, fold = 2, buchla = 3, clip = 4 };
+enum class GritType : std::uint8_t {
+    tube = 0,
+    tape = 1,
+    fold = 2,
+    buchla = 3,
+    clip = 4,
+    parabolic = 5,
+    asymSoft = 6,
+    asymTube = 7,
+    wrap = 8,
+    rectifier = 9,
+    bounce = 10
+};
 enum class PitchSource : std::uint8_t { internal = 0, midi = 1, midiPlusKeys = 2 };
 enum class TuningMode : std::uint8_t { equal = 0, just = 1, neuro = 2 };
 enum class LatencyMode : std::uint8_t { stft1024 = 0, live0ms = 1 };
@@ -168,7 +180,9 @@ inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
 inline constexpr std::array<std::string_view, 4> engineMode{"Chord Lattice", "Carrier Morph", "Harmonic Comb",
                                                             "Glass Freeze"};
 inline constexpr std::array<std::string_view, 5> octaveShift{"-2 Oct", "-1 Oct", "0 Oct", "+1 Oct", "+2 Oct"};
-inline constexpr std::array<std::string_view, 5> gritType{"Tube", "Tape", "Fold", "Buchla", "Clip"};
+inline constexpr std::array<std::string_view, 11> gritType{"Tube",         "Tape",      "Fold",       "Buchla",
+                                                           "Clip",         "Parabolic", "Asym 7:1",   "Asym 4:1",
+                                                           "Digital Wrap", "Rectifier", "Soft Bounce"};
 inline constexpr std::array<std::string_view, 3> pitchSource{"Internal", "MIDI", "MIDI + Keys"};
 inline constexpr std::array<std::string_view, 3> tuningMode{"Equal", "Just", "Neuro"};
 inline constexpr std::array<std::string_view, 2> latencyMode{"STFT 1024", "Live 0ms"};
@@ -322,7 +336,7 @@ inline constexpr std::array<ParamSpec, kParamCount> kParamSpecs{{
     // 5. LATTICE — Col 03 TAME · GRIT
     {ParamId::tameFocusHz, "tameFocusHz", "Tame Hz", "Hz", ParamKind::continuous, 800.0f, 9000.0f, 3400.0f, 0.42f},
     {ParamId::tameSelect, "tameSelect", "Select", "%", ParamKind::continuous, 0.0f, 1.0f, 0.58f, 1.0f},
-    {ParamId::gritType, "gritType", "Shaper", "", ParamKind::choice, 0.0f, 4.0f, 0.0f, 1.0f, choices::gritType},
+    {ParamId::gritType, "gritType", "Shaper", "", ParamKind::choice, 0.0f, 10.0f, 0.0f, 1.0f, choices::gritType},
     {ParamId::airDb, "airDb", "Air", "dB", ParamKind::continuous, -6.0f, 9.0f, 1.5f, 1.0f},
     {ParamId::subLevelDb, "subLevelDb", "Sub Gain", "dB", ParamKind::continuous, -12.0f, 6.0f, 0.0f, 1.0f},
 

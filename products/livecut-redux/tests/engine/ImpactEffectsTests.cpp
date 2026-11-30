@@ -795,6 +795,51 @@ TEST_CASE ("Impact extremes remain finite across supported rates and silence rem
         }
 }
 
+TEST_CASE("Extended Virus ADAA1 drive modes stay finite, bounded, DC-clean, and distinct", "[impact][drive]") {
+    std::array<std::uint64_t, 4> hashes{};
+    const std::array<ImpactParameters::Drive::Mode, 4> modes{
+        ImpactParameters::Drive::Mode::wrap,
+        ImpactParameters::Drive::Mode::rectifier,
+        ImpactParameters::Drive::Mode::bounce,
+        ImpactParameters::Drive::Mode::asymTube,
+    };
+    for (std::size_t m = 0; m < modes.size(); ++m) {
+        ImpactEffects effects;
+        effects.prepare(rate);
+        ImpactParameters p;
+        p.drive.enabled = true;
+        p.drive.mode = modes[m];
+        p.drive.driveDb = 16.0f;
+        p.drive.mix = 1.0f;
+        effects.setParameters(p);
+        effects.startCut({1, 0, 0.0, 0.0, 0, 4});
+
+        double dcSum = 0.0;
+        double peak = 0.0;
+        Fnv1a hash;
+        // Run 0.5 s so the 5 Hz DC blocker (tau ~32 ms) reaches steady state before measuring DC.
+        for (int i = 0; i < 24576; ++i) {
+            float l = static_cast<float>(0.75 * std::sin(2.0 * pi * 220.0 * i / rate));
+            float r = l;
+            effects.process(l, r);
+            REQUIRE(std::isfinite(l));
+            REQUIRE(std::isfinite(r));
+            peak = std::max(peak, std::abs(static_cast<double>(l)));
+            if (i >= 16384)
+                dcSum += static_cast<double>(l);
+            if (i < 4096)
+                hash.add(l);
+        }
+        CHECK(peak > 0.25);
+        CHECK(peak < 3.0);
+        CHECK(std::abs(dcSum / 8192.0) < 0.02);
+        hashes[m] = hash.value;
+    }
+    for (std::size_t i = 0; i < hashes.size(); ++i)
+        for (std::size_t j = i + 1; j < hashes.size(); ++j)
+            CHECK(hashes[i] != hashes[j]);
+}
+
 TEST_CASE ("Classic filter types are bit-identical", "[impact]")
 {
     // Measured on the single-SVF filter before the band type existed.

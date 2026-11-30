@@ -1,0 +1,19 @@
+{
+    "name": "Asym Tube Jungle Roller",
+    "category": "Jungle",
+    "surface": "Classic",
+    "procedure": "CutProc11",
+    "subdivision": "8",
+    "seed": 14,
+    "fade": 2.5,
+    "impactDriveEnabled": true,
+    "impactDriveMode": "Asym 4:1",
+    "impactDriveDb": 10.5,
+    "impactDriveEnvDb": 4.5,
+    "impactDriveMix": 0.7,
+    "impactTransientEnabled": true,
+    "impactTransientAttackDb": 4.0,
+    "impactTransientSustainDb": -2.0,
+    "subAnchor": 105.0,
+    "limiter": true
+}

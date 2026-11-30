@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="334" viewBox="0 0 1520 334">
+  <g transform="translate(46, 256)" fill="none" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Valence dual-orbital resonance emblem -->
+    <circle cx="116" cy="-110" r="88" stroke="#3be2f0" stroke-width="20"/>
+    <path d="M44,-146 C86,-42 146,-42 188,-146" stroke="#f5a638" stroke-width="24"/>
+    <path d="M44,-74 C86,-178 146,-178 188,-74" stroke="#ff5c7c" stroke-width="24"/>
+    <circle cx="116" cy="-110" r="16" fill="#e6ebf0" stroke="none"/>
+    <!-- v (glacial cyan accent) -->
+    <path d="M294,-140 L362,0 L430,-140" stroke="#3be2f0"/>
+    <!-- a -->
+    <circle cx="536" cy="-70" r="68" stroke="#e6ebf0"/>
+    <path d="M604,-140 V0" stroke="#e6ebf0"/>
+    <!-- l (amber molten spine) -->
+    <path d="M694,-222 V0" stroke="#f5a638"/>
+    <!-- e -->
+    <path d="M774,-70 H912 A68,68 0 1 0 890,-18" stroke="#e6ebf0"/>
+    <!-- n -->
+    <path d="M992,0 V-140 M992,-84 A60,54 0 0 1 1112,-84 V0" stroke="#e6ebf0"/>
+    <!-- c (coral saturation arc) -->
+    <path d="M1308,-116 A68,68 0 1 0 1308,-24" stroke="#ff5c7c"/>
+    <!-- e -->
+    <path d="M1374,-70 H1512 A68,68 0 1 0 1490,-18" stroke="#e6ebf0"/>
+  </g>
+</svg>

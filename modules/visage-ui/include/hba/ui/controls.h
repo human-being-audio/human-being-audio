@@ -451,6 +451,7 @@ template <typename ParamFrameT> class StandardKnob final : public ParamFrameT {
 template <typename ParamFrameT, typename ParamKindT> class StandardRow final : public ParamFrameT {
   public:
     using ModProvider = std::function<float()>;
+    using TextProvider = std::function<std::string(float)>;
 
     template <typename ContextT, typename ParamIdT>
     StandardRow(ContextT& context, ParamIdT id, unsigned accent, std::string label = {}, bool bar = false)
@@ -462,11 +463,23 @@ template <typename ParamFrameT, typename ParamKindT> class StandardRow final : p
         this->redraw();
     }
 
+    void setTextProvider(TextProvider provider) {
+        textProvider_ = std::move(provider);
+        this->redraw();
+    }
+
     void tick() override {
         if (modProvider_ && bar_ && this->spec().kind != ParamKindT::toggle) {
             const float live = std::clamp(modProvider_(), 0.0f, 1.0f);
             if (std::abs(live - drawnMod_) > 0.002f)
                 this->redraw();
+        }
+        if (textProvider_) {
+            const std::string liveText = textProvider_(this->value());
+            if (liveText != drawnText_) {
+                drawnText_ = liveText;
+                this->redraw();
+            }
         }
         ParamFrameT::tick();
     }
@@ -490,8 +503,10 @@ template <typename ParamFrameT, typename ParamKindT> class StandardRow final : p
             canvas.triangleDown(w - 2.0f * half, (h - half) * 0.5f, half);
             valueRight = w - 2.0f * half - 5.0f * scale;
         }
-        drawLabel(canvas, scale, this->text(), 0.0f, 0.0f, valueRight, h, colour::text, visage::Font::kRight,
-                  type::label, Weight::regular);
+        const std::string valueTxt = textProvider_ ? textProvider_(this->value()) : this->text();
+        drawnText_ = valueTxt;
+        drawLabel(canvas, scale, valueTxt, 0.0f, 0.0f, valueRight, h, colour::text, visage::Font::kRight, type::label,
+                  Weight::regular);
 
         if (bar_) {
             const float thickness = 2.0f * scale;
@@ -521,6 +536,8 @@ template <typename ParamFrameT, typename ParamKindT> class StandardRow final : p
     std::string label_;
     bool bar_;
     ModProvider modProvider_;
+    TextProvider textProvider_;
+    std::string drawnText_;
     float drawnMod_ = -1.0f;
 };
 

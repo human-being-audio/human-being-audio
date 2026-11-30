@@ -7,14 +7,17 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/denormals.h>
+#include <hba/dsp/freq_shift.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/oscillator.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/pitch.h>
 #include <hba/dsp/sample_exchange.h>
+#include <hba/dsp/spice_drive.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/unison.h>
+#include <hba/dsp/va_filter.h>
 
 #include <algorithm>
 #include <array>
@@ -116,8 +119,27 @@ inline hba::dsp::ShaperModel toShaperModel(DriveType dt) noexcept LN_NONBLOCKING
         return hba::dsp::ShaperModel::sine;
     case DriveType::clip:
         return hba::dsp::ShaperModel::clip;
+    case DriveType::parabolic:
+        return hba::dsp::ShaperModel::parabolic;
+    case DriveType::asymSoft:
+        return hba::dsp::ShaperModel::asymSoft;
+    case DriveType::asymTube:
+        return hba::dsp::ShaperModel::asymTube;
+    case DriveType::wrap:
+        return hba::dsp::ShaperModel::wrap;
+    case DriveType::rectifier:
+        return hba::dsp::ShaperModel::rectifier;
+    case DriveType::bounce:
+        return hba::dsp::ShaperModel::bounce;
+    case DriveType::curry:
+    case DriveType::chili:
+        return hba::dsp::ShaperModel::asymTube;
     }
     return hba::dsp::ShaperModel::tube;
+}
+
+inline bool isSpiceDrive(DriveType dt) noexcept LN_NONBLOCKING {
+    return dt == DriveType::curry || dt == DriveType::chili;
 }
 
 struct CombUnit {
@@ -221,9 +243,16 @@ struct Engine::Impl {
 
     // Gen-1 Filters, Shaper, Dispersion & 3-band Density (stereo)
     std::array<hba::dsp::SvfState, 2> f1A{}, f1B{};
+    std::array<hba::dsp::TptPostPole1Ladder, 2> f1PostP1{};
+    std::array<hba::dsp::StaggeredFilter5, 2> f1Stagger5{};
+    hba::dsp::HilbertCoefs hilbertCoefs{};
+    std::array<hba::dsp::FreqShifterVoice, 2> f1FreqShift{};
+    std::array<hba::dsp::VariSlopeFilter, 2> f1VariSlope{};
     std::array<std::array<hba::dsp::SvfState, 3>, 2> f1Formant{};
     std::array<CombUnit, 2> f1Comb{};
     std::array<hba::dsp::MultiShaperAdaa2, 2> shaper{};
+    std::array<hba::dsp::DcBlocker, 2> shaperDc{};
+    std::array<hba::dsp::SpiceOverdrive, 2> spiceDrive{};
     DriveType activeDriveType = DriveType::tube;
     DriveType prevDriveType = DriveType::tube;
     double shaperXfade = 1.0;
@@ -337,6 +366,11 @@ struct Engine::Impl {
         decimatorLatency = static_cast<int>(std::lround(measureDecimatorDelay(osFactor)));
         for (auto& comb : f1Comb)
             comb.prepare(osRate);
+        hilbertCoefs = hba::dsp::HilbertCoefs::make(osRate);
+        for (int c = 0; c < 2; ++c) {
+            shaperDc[static_cast<std::size_t>(c)].prepare(12.0, osRate);
+            spiceDrive[static_cast<std::size_t>(c)].prepare(osRate);
+        }
         subRotator.prepare(sampleRate);
         limiter.prepare(sampleRate);
         cBandLo = hba::dsp::butterworth(260.0, sampleRate);
@@ -375,10 +409,16 @@ struct Engine::Impl {
             const auto ci = static_cast<std::size_t>(c);
             f1A[ci].reset();
             f1B[ci].reset();
+            f1PostP1[ci].reset(0x5A170001u + static_cast<std::uint32_t>(c) * 919u);
+            f1Stagger5[ci].reset();
+            f1FreqShift[ci].reset();
+            f1VariSlope[ci].reset();
             for (auto& fm : f1Formant[ci])
                 fm.reset();
             f1Comb[ci].reset();
             shaper[ci].reset();
+            shaperDc[ci].reset();
+            spiceDrive[ci].reset();
             f2A[ci].reset();
             f2B[ci].reset();
             f2Phaser[ci].reset();
@@ -742,9 +782,12 @@ struct Engine::Impl {
         const double bpm = std::clamp(transport.bpm, 20.0, 400.0);
         const double quartersPerSample = bpm / (60.0 * sampleRate);
 
-        const auto coreMode = static_cast<CoreMode>(std::clamp(params.choice(ParamId::coreMode), 0, 5));
-        const auto filt1Mode = static_cast<Filt1Mode>(std::clamp(params.choice(ParamId::filt1Mode), 0, 4));
-        const auto driveType = static_cast<DriveType>(std::clamp(params.choice(ParamId::driveType), 0, 4));
+        const auto coreMode = static_cast<CoreMode>(
+            std::clamp(params.choice(ParamId::coreMode), 0, static_cast<int>(choices::coreMode.size()) - 1));
+        const auto filt1Mode = static_cast<Filt1Mode>(
+            std::clamp(params.choice(ParamId::filt1Mode), 0, static_cast<int>(choices::filt1Mode.size()) - 1));
+        const auto driveType = static_cast<DriveType>(
+            std::clamp(params.choice(ParamId::driveType), 0, static_cast<int>(choices::driveType.size()) - 1));
         const auto filt2Mode = static_cast<Filt2Mode>(std::clamp(params.choice(ParamId::filt2Mode), 0, 4));
         const auto strataDir = static_cast<StrataDir>(std::clamp(params.choice(ParamId::strataDir), 0, 3));
         const auto strataBlend = static_cast<StrataBlend>(std::clamp(params.choice(ParamId::strataBlend), 0, 2));
@@ -1188,6 +1231,14 @@ struct Engine::Impl {
                               0.35 * std::sin(baseWave * foldDrive * 1.4);
                         break;
                     }
+                    case CoreMode::hyperSaw: {
+                        // Hardware-style multi-saw swarm with Tone crossfading crisp Hyper-Pulse sheen!
+                        const double saw = hba::dsp::polyBlepSaw(p, inc);
+                        const double pw = std::clamp(0.50 - 0.34 * sTone + 0.05 * kDetuneOffsets[vi], 0.10, 0.90);
+                        const double pulse = hba::dsp::polyBlepPulse(p, inc, pw);
+                        sig = saw * (1.0 - 0.45 * sTone) + pulse * (0.45 * sTone);
+                        break;
+                    }
                     }
 
                     accL += sig * vPanGainL[vi] * gainScale;
@@ -1218,7 +1269,8 @@ struct Engine::Impl {
                     const auto ci = static_cast<std::size_t>(ch);
                     switch (filt1Mode) {
                     case Filt1Mode::lp24: {
-                        const double s1 = f1A[ci].lowpass(cF1, std::tanh(x * 1.15) * 0.92);
+                        // S1-style inter-stage soft limit between Stage 1 and Stage 2 for analog peak thickness
+                        const double s1 = hba::dsp::softS1Limit(f1A[ci].lowpass(cF1, std::tanh(x * 1.15) * 0.92), 1.38);
                         return f1B[ci].lowpass(cF1, s1);
                     }
                     case Filt1Mode::bp12:
@@ -1236,21 +1288,47 @@ struct Engine::Impl {
                             out += f1Formant[ci][fi].bandpass(cFormant[fi], x) * formGain[fi];
                         return out * 1.85 + x * 0.16;
                     }
+                    case Filt1Mode::postPole1:
+                        return f1PostP1[ci].process(x, hba::dsp::SvfCoefs::prewarp(sF1, osRate), sF1Res, 4, true, 1.0);
+                    case Filt1Mode::stagger5:
+                        return f1Stagger5[ci].process(x, sF1, sF1Res, osRate);
+                    case Filt1Mode::freqShift: {
+                        const double shiftHz =
+                            std::clamp(std::log2(std::max(sF1, 20.0) / 600.0) * 145.0, -720.0, 720.0);
+                        const double sign = (ch == 0) ? 1.0 : -1.0;
+                        return f1FreqShift[ci].process(x, shiftHz * sign, sF1Res * 0.68, hilbertCoefs, 1.0);
+                    }
+                    case Filt1Mode::variSlope:
+                        return f1VariSlope[ci].process(x, sF1, sF1Res, std::clamp(sTone, 0.0, 1.0), osRate, 0);
                     }
                     return x;
                 };
                 xL = applyF1(0, xL);
                 xR = applyF1(1, xR);
 
-                // ADAA2 Inter-stage Nonlinear Shaper (with click-free model crossfade & gain match!)
+                // ADAA2 Inter-stage Nonlinear Shaper / Spice Stompbox (with click-free model crossfade & gain match!)
                 double dryL = 0.0, dryR = 0.0;
-                const double wetL = shaper[0].process(xL, driveGain, asymBias, fromShaper, toShaper, shaperXfade, dryL);
-                const double wetR = shaper[1].process(xR, driveGain, asymBias, fromShaper, toShaper, shaperXfade, dryR);
+                const double wetAdaaL =
+                    shaper[0].process(xL, driveGain, asymBias, fromShaper, toShaper, shaperXfade, dryL);
+                const double wetAdaaR =
+                    shaper[1].process(xR, driveGain, asymBias, fromShaper, toShaper, shaperXfade, dryR);
+                const double adaaOutL = shaperDc[0].process(wetAdaaL) * driveMakeup * 1.18;
+                const double adaaOutR = shaperDc[1].process(wetAdaaR) * driveMakeup * 1.18;
+                double wetOutL = adaaOutL;
+                double wetOutR = adaaOutR;
+                if (isSpiceDrive(activeDriveType)) {
+                    const auto sm = (activeDriveType == DriveType::curry) ? hba::dsp::SpiceModel::curry
+                                                                          : hba::dsp::SpiceModel::chili;
+                    const double spL = spiceDrive[0].process(xL, sDrive, sm) * 1.12;
+                    const double spR = spiceDrive[1].process(xR, sDrive, sm) * 1.12;
+                    wetOutL = adaaOutL * (1.0 - shaperXfade) + spL * shaperXfade;
+                    wetOutR = adaaOutR * (1.0 - shaperXfade) + spR * shaperXfade;
+                }
                 if (shaperXfade < 1.0)
                     shaperXfade = std::min(1.0, shaperXfade + shaperStep);
                 const double dBlend = std::clamp(sDrive * 1.25, 0.0, 1.0);
-                xL = dryL * (1.0 - dBlend) + (wetL * driveMakeup * 1.18) * dBlend;
-                xR = dryR * (1.0 - dBlend) + (wetR * driveMakeup * 1.18) * dBlend;
+                xL = dryL * (1.0 - dBlend) + wetOutL * dBlend;
+                xR = dryR * (1.0 - dBlend) + wetOutR * dBlend;
 
                 // Filter 2 (post-distortion liquid Reese canyons / phaser!)
                 const auto applyF2 = [&](int ch, double x, const hba::dsp::SvfCoefs& c) noexcept -> double {

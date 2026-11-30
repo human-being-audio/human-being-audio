@@ -17,7 +17,7 @@ TEST_CASE("Datum plugin exposes canonical parameter count, sidechain bus, and fa
     dt::PluginProcessor proc;
 
     CHECK(proc.getParameters().size() == static_cast<int>(dt::kParamCount));
-    CHECK(proc.presets.count() == 32);
+    CHECK(proc.presets.count() == 36);
 
     // VST3 Aux sidechain extension reports no main audio input
     auto* vst3Ext = proc.getVST3ClientExtensions();
@@ -41,7 +41,7 @@ TEST_CASE("Datum plugin loads all 32 presets and recalls full state including sp
     proc.prepareToPlay(48000.0, 256);
 
     const int nPresets = proc.presets.count();
-    REQUIRE(nPresets == 32);
+    REQUIRE(nPresets == 36);
 
     for (int i = 0; i < nPresets; ++i) {
         proc.presets.load(i);

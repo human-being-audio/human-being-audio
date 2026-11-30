@@ -24,6 +24,18 @@ inline hba::dsp::ShaperModel toShaperModel(FoldType type) noexcept TF_NONBLOCKIN
         return hba::dsp::ShaperModel::buchla;
     case FoldType::clip:
         return hba::dsp::ShaperModel::clip;
+    case FoldType::parabolic:
+        return hba::dsp::ShaperModel::parabolic;
+    case FoldType::asymSoft:
+        return hba::dsp::ShaperModel::asymSoft;
+    case FoldType::asymTube:
+        return hba::dsp::ShaperModel::asymTube;
+    case FoldType::wrap:
+        return hba::dsp::ShaperModel::wrap;
+    case FoldType::rectifier:
+        return hba::dsp::ShaperModel::rectifier;
+    case FoldType::bounce:
+        return hba::dsp::ShaperModel::bounce;
     }
     return hba::dsp::ShaperModel::fold;
 }

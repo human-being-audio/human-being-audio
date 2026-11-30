@@ -24,7 +24,20 @@ enum class ParamKind : std::uint8_t { continuous, choice, toggle };
 enum class CoreTopology : std::uint8_t { sine = 0, twinT = 1, harmonic = 2, membrane = 3 };
 enum class BeaterType : std::uint8_t { felt = 0, wood = 1, plastic = 2, leather = 3, metal = 4, dirac = 5 };
 enum class NoiseMode : std::uint8_t { lp = 0, bp = 1, hp = 2 };
-enum class ShaperType : std::uint8_t { tube = 0, tape = 1, soft = 2, hard = 3, fold = 4, asym = 5 };
+enum class ShaperType : std::uint8_t {
+    tube = 0,
+    tape = 1,
+    soft = 2,
+    hard = 3,
+    fold = 4,
+    asym = 5,
+    parabolic = 6,
+    asymSoft = 7,
+    asymTube = 8,
+    wrap = 9,
+    rectifier = 10,
+    bounce = 11,
+};
 enum class KeyTrackMode : std::uint8_t { kit = 0, chromatic = 1 };
 enum class ChokeMode : std::uint8_t { mono = 0, splitSub = 1, poly4 = 2 };
 enum class HeadroomMode : std::uint8_t { zero = 0, schroeder = 1, peakMin = 2 };
@@ -130,7 +143,10 @@ namespace choices {
 inline constexpr std::array<std::string_view, 4> coreTopology{"Sine", "Twin-T", "Harmonic", "Membrane"};
 inline constexpr std::array<std::string_view, 6> beaterType{"Felt", "Wood", "Plastic", "Leather", "Metal", "Dirac"};
 inline constexpr std::array<std::string_view, 3> noiseMode{"LP", "BP", "HP"};
-inline constexpr std::array<std::string_view, 6> shaperType{"Tube", "Tape", "Soft", "Hard", "Fold", "Asym"};
+inline constexpr std::array<std::string_view, 12> shaperType{
+    "Tube",      "Tape",     "Soft",     "Hard",         "Fold",      "Asym",
+    "Parabolic", "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce",
+};
 inline constexpr std::array<std::string_view, 4> activeSlot{"A · Main", "B · Ghost", "C · Double", "D · Sub"};
 inline constexpr std::array<std::string_view, 2> seqSteps{"16", "32"};
 inline constexpr std::array<std::string_view, 3> seqRate{"1/16", "1/16T", "1/32"};
@@ -186,7 +202,7 @@ inline constexpr std::array<ParamSpec, kParamCount> kParamSpecs{{
     {ParamId::envAttack, "envAttack", "Attack", "%", ParamKind::continuous, -1.0f, 1.0f, 0.18f, 1.0f},
     {ParamId::envPunch, "envPunch", "Body", "%", ParamKind::continuous, -1.0f, 1.0f, 0.15f, 1.0f},
     {ParamId::envTail, "envTail", "Tail", "%", ParamKind::continuous, -1.0f, 1.0f, 0.0f, 1.0f},
-    {ParamId::shaperType, "shaperType", "Shaper", "", ParamKind::choice, 0.0f, 5.0f, 0.0f, 1.0f, choices::shaperType},
+    {ParamId::shaperType, "shaperType", "Shaper", "", ParamKind::choice, 0.0f, 11.0f, 0.0f, 1.0f, choices::shaperType},
     {ParamId::shaperGlue, "shaperGlue", "Glue", "%", ParamKind::continuous, 0.0f, 1.0f, 0.20f, 1.0f},
     {ParamId::boxCutHz, "boxCutHz", "Box Hz", "Hz", ParamKind::continuous, 180.0f, 520.0f, 310.0f, 0.65f},
     {ParamId::boxCutDb, "boxCutDb", "Box Cut", "dB", ParamKind::continuous, 0.0f, 18.0f, 3.5f, 1.0f},
