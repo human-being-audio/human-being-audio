@@ -24,12 +24,13 @@ float harmonicPosition(float harmonic) { return std::log(harmonic) / std::log(kS
 GraphCurve<kShapePoints> subPeriod(float subWarmth) {
     GraphCurve<kShapePoints> values{};
     const float sw = std::clamp(subWarmth, 0.0f, 1.0f);
+    // Same harmonic weights as the engine's Sub Warmth (engine/src/engine.cpp, oversampledSample).
+    const float sw2 = 0.24f * sw + 0.14f * sw * sw;
+    const float sw3 = 0.14f * sw + 0.08f * sw * sw;
     for (std::size_t i = 0; i < values.size(); ++i) {
         const float p = kTwoPi * static_cast<float>(i) / static_cast<float>(values.size() - 1);
         const float fund = std::sin(p);
-        values[i] = sw <= 1.0e-4f
-                        ? fund
-                        : (fund + sw * (0.24f * std::sin(2.0f * p) + 0.14f * std::sin(3.0f * p))) / (1.0f + 0.24f * sw);
+        values[i] = sw <= 1.0e-4f ? fund : (fund + sw2 * std::sin(2.0f * p) + sw3 * std::sin(3.0f * p)) / (1.0f + sw2);
     }
     return values;
 }

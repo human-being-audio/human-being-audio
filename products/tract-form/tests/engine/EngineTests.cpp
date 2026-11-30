@@ -1084,7 +1084,7 @@ TEST_CASE("the interface's moved macros read the same playing and idle", "[engin
     CHECK(idle.morph == Catch::Approx(playing.morph).margin(1e-4));
 }
 
-TEST_CASE("Phase 4: Sub Warmth adds phase-locked 2nd/3rd harmonics with zero DC", "[engine][phase4]") {
+TEST_CASE("Sub Warmth adds phase-locked 2nd/3rd harmonics with zero DC", "[engine]") {
     Setup s;
     s.params = staticPatch();
     s.params[ParamId::growlLevel] = 0.0f;
@@ -1126,7 +1126,7 @@ TEST_CASE("Phase 4: Sub Warmth adds phase-locked 2nd/3rd harmonics with zero DC"
     CHECK(goertzel(warm.left, f0) > 0.5);
 }
 
-TEST_CASE("Phase 4: Exponential ADSR, Pitch Punch, and Velocity sensitivity shape plucks cleanly", "[engine][phase4]") {
+TEST_CASE("Exponential ADSR, Pitch Punch, and Velocity sensitivity shape plucks cleanly", "[engine]") {
     Setup s;
     s.params = staticPatch();
     s.params[ParamId::ampAttack] = 2.0f;
@@ -1184,7 +1184,7 @@ TEST_CASE("Phase 4: Exponential ADSR, Pitch Punch, and Velocity sensitivity shap
     CHECK(maxAbsDiff(loudFlat, softFlat) == 0.0);
 }
 
-TEST_CASE("Phase 4: Retrig and One-Shot lane modes follow note clock cleanly", "[engine][phase4]") {
+TEST_CASE("Retrig and One-Shot lane modes follow note clock cleanly", "[engine]") {
     Params p = staticPatch();
     p[ParamId::motion] = 1.0f;
     p[ParamId::lane1On] = 1.0f;
@@ -1205,7 +1205,7 @@ TEST_CASE("Phase 4: Retrig and One-Shot lane modes follow note clock cleanly", "
     CHECK(lanePhaseFor(p, 0, 13.7, 1.25) == Catch::Approx(0.25).margin(1e-6));
 }
 
-TEST_CASE("Phase 4: Pre/Post Tract, Formant Shift, and Tract Q are click-free and expressive", "[engine][phase4]") {
+TEST_CASE("Pre/Post Tract, Formant Shift, and Tract Q are click-free and expressive", "[engine]") {
     Setup s;
     s.params = staticPatch();
     s.params[ParamId::tract] = 0.85f;
@@ -1244,7 +1244,7 @@ TEST_CASE("Phase 4: Pre/Post Tract, Formant Shift, and Tract Q are click-free an
     CHECK(maxJump < 0.35);
 }
 
-TEST_CASE("Phase 4: Stereo Sculpt Bell/Phaser/Comb modes and click-free mode switching", "[engine][phase4]") {
+TEST_CASE("Stereo Sculpt Bell/Phaser/Comb modes and click-free mode switching", "[engine]") {
     Setup s;
     s.params = staticPatch();
     s.params[ParamId::sculptDepth] = -0.8f;
@@ -1300,7 +1300,7 @@ TEST_CASE("Phase 4: Stereo Sculpt Bell/Phaser/Comb modes and click-free mode swi
     CHECK(maxJump < 0.45);
 }
 
-TEST_CASE("Phase 4: Carrier Shape enriches harmonics and Width 100% retains stereo Reese beating", "[engine][phase4]") {
+TEST_CASE("Carrier Shape enriches harmonics and Width 100% retains stereo Reese beating", "[engine]") {
     Setup s;
     s.params = staticPatch();
     s.params[ParamId::coupling] = 0.0f;

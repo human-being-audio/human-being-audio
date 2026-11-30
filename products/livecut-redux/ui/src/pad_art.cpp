@@ -599,10 +599,10 @@ void drawWordmark(visage::Canvas& canvas, float x, float y, float width, float h
     canvas.setColor(colour::text);
     canvas.text("CUT", font, visage::Font::kLeft, slashX + 5.0f * scale, y + 2.0f * scale, cutW, height);
 
-    // Subtle "2.0" studio tag
+    // Subtle major.minor version tag
     canvas.setColor(colour::textFaint);
-    canvas.text("2.0", hba::ui::fontPx(9.5f * scale, Weight::semibold), visage::Font::kLeft, slashX + 46.0f * scale,
-                y + 4.0f * scale, 26.0f * scale, height);
+    canvas.text(LC_VERSION_TAG, hba::ui::fontPx(9.5f * scale, Weight::semibold), visage::Font::kLeft,
+                slashX + 46.0f * scale, y + 4.0f * scale, 26.0f * scale, height);
 
     if (focused) {
         canvas.setColor(colour::accent);
