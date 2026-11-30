@@ -1,4 +1,5 @@
-node_modules/
+# No trailing slash: worktrees often symlink node_modules, and "node_modules/" misses a symlink.
+node_modules
 .next/
 playwright-report/
 test-results/
