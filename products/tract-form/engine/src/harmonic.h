@@ -45,12 +45,11 @@ inline double lr4LowpassLagCycles(double hz, double cutoff, double sampleRate) n
 
 // ---- Reach -----------------------------------------------------------------
 
-// 4th-order Butterworth as two SVF sections: k = 2 cos(pi/8) and 2 cos(3 pi/8)
-// (Q 0.54 and 1.31). -3 dB at the cutoff, flat below it, 24 dB/oct above. The
-// sections of hba::dsp::Bw4Coefs, which takes its cutoff in Hz; Reach ramps its
-// pre-warped cutoff per sample, so it builds the same pair from that.
-inline constexpr double kButterworth4K1 = 1.8477590650225735;
-inline constexpr double kButterworth4K2 = 0.7653668647301796;
+// 4th-order Butterworth low-pass: the two SVF sections of hba::dsp::Bw4Coefs
+// (Q 0.54 and 1.31). -3 dB at the cutoff, flat below it, 24 dB/oct above.
+// Reach ramps its pre-warped cutoff per sample, so it builds them from that.
+using hba::dsp::kButterworth4K1;
+using hba::dsp::kButterworth4K2;
 
 // The feedback loop's low-pass sits at min(reach, this) x f0: the loop's
 // stability depends on how many harmonics it feeds back, so Reach opening the
@@ -60,9 +59,7 @@ inline constexpr double kLoopMaxHarmonic = 8.0;
 using ReachCoefs = hba::dsp::Bw4Coefs;
 
 // Reach's coefficients for a pre-warped cutoff g = tan(pi fc / fs).
-inline ReachCoefs reachCoefs(double g) noexcept TF_NONBLOCKING {
-    return {hba::dsp::SvfCoefs::fromGK(g, kButterworth4K1), hba::dsp::SvfCoefs::fromGK(g, kButterworth4K2)};
-}
+inline ReachCoefs reachCoefs(double g) noexcept TF_NONBLOCKING { return ReachCoefs::fromPrewarped(g); }
 
 class ReachFilter {
 public:

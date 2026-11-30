@@ -63,8 +63,8 @@ inline float segmentShape(Segment segment, float tension, float t) noexcept HBA_
     }
     if (tension == 0.0f)
         return t;
-    // An exponent from 1/8 to 8: symmetric about the straight line.
-    const float exponent = std::pow(8.0f, std::clamp(tension, -1.0f, 1.0f));
+    // An exponent from 1/8 to 8: symmetric about the straight line. 8^x as 2^(3x): exp2 is cheaper than pow.
+    const float exponent = std::exp2(3.0f * std::clamp(tension, -1.0f, 1.0f));
     return std::pow(t, exponent);
 }
 } // namespace detail

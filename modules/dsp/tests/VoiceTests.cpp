@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/dsp/control.h>
+#include <hba/dsp/note_stack.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/unison.h>
 #include <hba/dsp/va_filter.h>
@@ -120,4 +121,39 @@ TEST_CASE("va filters: below self-oscillation an impulse dies away", "[dsp][vafi
     const auto [kp, khz] = ring(korg, g, 1.5);
     CHECK(lp < 1e-6);
     CHECK(kp < 1e-6);
+}
+
+TEST_CASE("NoteStack gives last-note priority", "[dsp][voice]") {
+    hba::dsp::NoteStack s;
+    CHECK(s.top() == -1);
+    s.push(40);
+    s.push(45);
+    s.push(43);
+    CHECK(s.top() == 43);
+    CHECK(s.remove(43));
+    CHECK(s.top() == 45);
+    CHECK(s.remove(40));
+    CHECK(s.top() == 45);
+    CHECK_FALSE(s.remove(40));
+    s.push(40);
+    s.push(45); // re-pressing moves it to the top, no duplicate
+    CHECK(s.size() == 2);
+    CHECK(s.top() == 45);
+    s.remove(45);
+    CHECK(s.top() == 40);
+    s.remove(40);
+    CHECK(s.empty());
+}
+
+TEST_CASE("NoteStack holds every MIDI note at once and ignores notes outside the range", "[dsp][voice]") {
+    hba::dsp::NoteStack s;
+    for (int n = 0; n < 128; ++n)
+        s.push(n);
+    s.push(64); // re-press at capacity: moves, never overflows
+    s.push(-1);
+    s.push(128);
+    CHECK(s.size() == 128);
+    CHECK(s.top() == 64);
+    s.clear();
+    CHECK(s.empty());
 }

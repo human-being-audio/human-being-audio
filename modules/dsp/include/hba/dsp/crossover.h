@@ -33,13 +33,21 @@ private:
     SvfState a_, b_;
 };
 
-// 4th-order Butterworth high-pass (2 cascaded TPT SVF sections: Q 0.54 and 1.31).
+// 4th-order Butterworth as 2 cascaded TPT SVF sections: k = 2 cos(pi/8) and 2 cos(3 pi/8)
+// (Q 0.54 and 1.31). -3 dB at the cutoff. Run the sections as high-passes (Bw4Highpass) or
+// low-passes; the coefficients are the same.
+inline constexpr double kButterworth4K1 = 1.8477590650225735;
+inline constexpr double kButterworth4K2 = 0.7653668647301796;
+
 struct Bw4Coefs {
     SvfCoefs first, second;
 
     static Bw4Coefs make(double hz, double sampleRate) noexcept HBA_NONBLOCKING {
-        const double g = SvfCoefs::prewarp(hz, sampleRate);
-        return {SvfCoefs::fromGK(g, 1.8477590650225735), SvfCoefs::fromGK(g, 0.7653668647301796)};
+        return fromPrewarped(SvfCoefs::prewarp(hz, sampleRate));
+    }
+    // For a cutoff already pre-warped, g = tan(pi fc / fs): lets a caller ramp g per sample.
+    static Bw4Coefs fromPrewarped(double g) noexcept HBA_NONBLOCKING {
+        return {SvfCoefs::fromGK(g, kButterworth4K1), SvfCoefs::fromGK(g, kButterworth4K2)};
     }
 };
 
