@@ -1,10 +1,45 @@
+# One ignore file for the whole monorepo. web/.gitignore only adds Node rules.
+
+# Build trees and tool caches
+build/
+build-*/
+cmake-build-*/
+.cpm-cache/
 /compile_commands.json
 /.cache/clangd/
 /.ccache/
-/.cpm-cache/
 /.tools/
 /.vst3validator/
 /.pluginval/
-/factory/showcase/build/
-/modules/build/
 __pycache__/
+
+# Offline renders and UI snapshots written into the working tree
+*.wav
+*-snapshot.png
+/products/*/*.png
+
+# Secrets and local environment (web reads STUDIO_RELEASES_TOKEN from the env)
+.env
+.env.*
+!.env.example
+
+# OS and editor clutter
+.DS_Store
+.idea/
+.vscode/
+*.user
+*.bak
+
+# Local agent state
+.claude/worktrees/
+.claude/settings.local.json
+/products/*/.claude/
+/.worktrees/
+/.superpowers/
+
+# This repository is public. Research dossiers and notes stay local unless listed here.
+/research/*
+!/research/README.md
+!/research/gain/
+!/research/ligature-2-design.html
+!/research/ligature-2-assets/
