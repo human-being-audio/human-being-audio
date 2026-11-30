@@ -6,15 +6,24 @@ Lineage pairs a zero-aliasing 7-voice analog Reese, soft/hard sync, and through-
 
 ## Highlights
 
-- **Gen 0 · Zero-Aliasing Reese & Sync Core**: 6 oscillator engines (`Analog Reese`, `Soft Sync`, `Hard Sync`, `TZFM`, `Pulse Reese`, `Sub Fold`), up to 7-voice stereo unison, and a dedicated phase-locked mono sub with small-speaker 2nd/3rd harmonic warmth.
-- **Gen 1 · Serial Sculpting Bench**: Cytomic TPT SVF + Comb/Formant Filter 1, 5-model ADAA2 waveshaper (`Tube`, `Fold`, `Buchla`, `Sine`, `Clip`) with gain compensation, post-drive Dual-Notch/Phaser Filter 2, 6-stage allpass Dispersion, and phase-coherent 3-band Density.
+- **Gen 0 · Zero-Aliasing Reese & Sync Core**: 7 oscillator engines (`Analog Reese`, `Soft Sync`, `Hard Sync`, `TZFM`, `Pulse Reese`, `Sub Fold`, `HyperSaw`), up to 7-voice stereo unison, Mono, Legato and 4-voice poly play modes, and a dedicated phase-locked mono sub with small-speaker 2nd/3rd harmonic warmth.
+- **Gen 1 · Serial Sculpting Bench**: 9-mode Filter 1 (`LP 24`, `BP 12`, `Notch`, `Comb`, `Formant`, `Post-P1`, `Stagger 5`, `FreqShift`, `VariSlope`), 13-mode drive bank with gain compensation (ADAA2 shapers `Tube`, `Fold`, `Buchla`, `Sine`, `Clip`, `Parabolic`, `Asym 7:1`, `Asym 4:1`, `Digital Wrap`, `Rectifier`, `Soft Bounce`, plus the `Curry Drive` and `Chili Metal` overdrives), post-drive Filter 2 (`Notch`, `Dual Notch`, `LP 12`, `BP 12`, `Phaser`), 6-stage allpass Dispersion, and phase-coherent 3-band Density.
 - **Gen 2 · Live Non-Destructive Resampling (Strata)**: 1-click internal resampling (`PRINT GEN`) & multi-generation stacking (`STACK +1`) with Hermite key-tracked playback, loop-window scrubbing, Ping-Pong/Reverse/Scrub modes, external WAV loading, and instant 8× oversampled drag-to-DAW WAV export.
-- **Sculptural PLAY & STUDIO UI**: 5 living 60 fps organic X/Y performance worlds (`Sculpt`, `Reese`, `Strata`, `Disperse`, `Abyss`) with touch-to-play and `Space` Drone, plus a 1-click STUDIO deck with interactive filter/strata canvases and the unified 4-lane Free-Hz movement engine.
+- **Sculptural PLAY & STUDIO UI**: 5 living 60 fps organic X/Y performance worlds (`Sculpt`, `Reese`, `Strata`, `Disperse`, `Abyss`) with touch-to-play and a Drone on the `D` key, plus a 1-click STUDIO deck with interactive filter/strata canvases and the unified 4-lane Free-Hz movement engine.
 
 ## Opening an older Strata session
 
 Lineage imports a referenced audio file when it is still available and embeds its stereo samples the next time the project is saved. For a Gen 2 print stored as a recipe, Lineage renders it using the previous reader’s root and tempo rules. The Strata label shows “Stack unavailable” for a metadata-only stack or “File unavailable” for a missing import. Saving preserves the file reference. Put the original file back at its saved path and reopen the project to recover it. Clear or replace the print to remove the reference.
 
+## For developers
+
+- `engine` preset: core, engine and their tests, no JUCE or Visage. `dev` preset: everything. The 28 factory presets are in `presets/`.
+- `ln-render <out.wav> [--preset <file.json>] [--note <midi>] [--bpm <bpm>] [--bars <n>]` renders a preset to a 48 kHz stereo `.wav`, printing a Strata generation first when the preset asks for one. `ln-ui-snapshot` renders the editor to a PNG.
+
+```sh
+cmake --preset engine && cmake --build --preset engine && ctest --preset engine
+```
+
 ## Licence
 
-AGPL-3.0-or-later.
+`AGPL-3.0-or-later`. See [LICENSE](LICENSE).

@@ -86,7 +86,7 @@
   }
   @media (pointer: coarse) { :root { --hit: 2.75rem; } }       /* 44px on touch */
 
-  /* Per-plugin colour, derived from one number in the manifest.
+  /* Per-plugin colour, derived from one number: the product's `hue` in lib/catalog.mjs.
      Tints come from color-mix in oklab — never by nudging oklch lightness. */
   [style*="--hue"] {
     --accent:     oklch(0.75 0.16 var(--hue));
@@ -272,8 +272,8 @@
 
   /* Hero ------------------------------------------------------------------- */
   .hero__title {
-    /* The Formant macro drives the width axis: drag it and the headline's
-       letters stretch like a vowel opening up. */
+    /* The vowel pad's front–back position (--formant) drives the width axis:
+       drag it and the headline's letters stretch like a vowel opening up. */
     font-size: clamp(2.6rem, 10.5cqi, 7.4rem);
     font-stretch: calc(104% + var(--formant, 0.35) * 46%);
     font-weight: 800;
@@ -455,7 +455,7 @@
   /* Release notes ---------------------------------------------------------- */
   .notes__list { display: grid; gap: 0; border-block-start: 1px solid var(--line); }
 
-  /* Install notes (exclusive accordion) ------------------------------------ */
+  /* Install notes (accordion) ---------------------------------------------- */
   .faq { display: grid; border-block-start: 1px solid var(--line); max-inline-size: 60rem; }
   .faq details { border-block-end: 1px solid var(--line); }
   .faq summary {

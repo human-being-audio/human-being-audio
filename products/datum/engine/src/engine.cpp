@@ -71,7 +71,8 @@ double evalPitchHz(const hba::dsp::PreparedEnvelope& curve, double u, double bas
     return std::clamp(baseHz * std::pow(2.0, oct), 18.0, 14000.0);
 }
 
-// 4-point Gauss-Legendre integral of instantaneous frequency across [u0, u1] in cycles (multiply by lengthSec).
+// 4-point Gauss-Legendre integral of instantaneous frequency (Hz) over normalised time [u0, u1]. Multiply by
+// lengthSec to get cycles.
 double integratePitchCycles(const hba::dsp::PreparedEnvelope& curve, double u0, double u1, double baseHz, double endY,
                             double sweepOctaves) noexcept DT_NONBLOCKING {
     if (!(u1 > u0))
@@ -99,10 +100,12 @@ double computeTotalPhaseRad(const hba::dsp::PreparedEnvelope& curve, double leng
     return hba::dsp::kTwoPi * cycles * lengthSec;
 }
 
-// Envelope-native transient shaper: modulates Attack (0..12ms), Punch (12..55ms), Tail (55ms..end)
-// directly on the analytical envelope with zero lookahead latency and zero follower lag.
+// Envelope-native transient shaper: a gain applied to the analytical envelope around the Attack (first ~10 ms),
+// Punch (around 24 ms) and Tail (from ~58 ms) regions, with no lookahead latency and no follower lag.
+// envAttack / envPunch / envTail are -1..+1 and scale to +-6.5 / 5.5 / 7 dB.
 double transientRegionGain(double timeMs, double envAttack, double envPunch, double envTail) noexcept DT_NONBLOCKING {
-    // Smooth cosine partition of unity across Attack / Punch / Tail time windows
+    // Overlapping windows: Gaussian attack (sigma 5.5 ms), Gaussian punch (centre 24 ms, sigma 18 ms),
+    // logistic tail (centre 58 ms). They do not sum to one.
     const double wAttack = std::exp(-0.5 * (timeMs / 5.5) * (timeMs / 5.5));
     const double wPunch = std::exp(-0.5 * ((timeMs - 24.0) / 18.0) * ((timeMs - 24.0) / 18.0));
     const double wTail = 1.0 / (1.0 + std::exp(-(timeMs - 58.0) / 14.0));
@@ -342,10 +345,10 @@ struct Voice {
 
         // Amplitude envelope + envelope-native Attack/Punch/Tail sculpting + smooth Zero-X end taper
         double amp = ampCurve.evaluate(u0);
-        // Ultra-fast 0.15ms anti-click rise only if startPhase != 0 (preserves sample-0 punch!)
+        // 0.15 ms anti-click rise, only when the start phase is off a zero crossing (keeps sample-0 punch otherwise)
         if (timeSec < 0.00015 && std::abs(std::sin(startPhaseRad)) > 0.05)
             amp *= (timeSec / 0.00015);
-        // Smooth closure over final 6ms so zero-cross tail reaches exact zero cleanly
+        // Raised-cosine closure over the final 8 ms (or 12% of the length if shorter) so the tail reaches exact zero
         const double remSec = lengthSec - timeSec;
         const double closeSec = std::min(0.008, lengthSec * 0.12);
         if (remSec < closeSec) {
@@ -384,7 +387,8 @@ struct Voice {
 
         // --- 1. CORE TOPOLOGY (Native Sub + Body separation) ---
         const double pureSin = std::sin(phaseRad);
-        // Frequency-proportional split: below 1.45*baseHz lives in pure Sub; upper pitch sweep feeds Body!
+        // Frequency-proportional split: sweepWeight is 0 at or below 1.15x baseHz and 1 from 2.55x up. It sets how
+        // much of the fundamental's pitch sweep is routed to Body instead of the pure Sub.
         const double sweepWeight = std::clamp((instHz / std::max(24.0, baseHz) - 1.15) / 1.4, 0.0, 1.0);
 
         double subSig = 0.0;
@@ -425,7 +429,7 @@ struct Voice {
                 hSum += a * decayEnv * dip * std::sin(kNum * (phaseRad - startPhaseRad) + harmPhases[k]);
             }
             bodySig = hSum;
-        } else { // Membrane: Berger tension + 6 stiff Bessel partials + Helmholtz Cavity Port Resonator
+        } else { // Membrane: Berger tension + fundamental and 5 stiff Bessel overtones
             subSig = pureSin;
             double mSum = pureSin * (0.35 * sweepWeight) * zeroPhDip;
             const double stiffB = 0.008 + 0.045 * tens;
@@ -527,7 +531,7 @@ struct Voice {
                     break;
                 case static_cast<int>(BeaterType::dirac):
                 default: {
-                    // Bandlimited single-cycle Dirac click (0.4..1.8 ms)
+                    // Single-cycle sine click, 0.45..1.85 ms wide (shorter with Hardness)
                     const double widthMs = 0.45 + (1.0 - bHard) * 1.4;
                     if (timeMs < widthMs)
                         beater = std::sin(hba::dsp::kTwoPi * (timeMs / widthMs)) * 1.15;
@@ -595,7 +599,7 @@ struct Voice {
                 }
             }
 
-            // Optional user click WAV (lock-free read, cubic/linear interpolation)
+            // Optional user click WAV (lock-free read, linear interpolation)
             double wavClick = 0.0;
             const double wavMix = static_cast<double>(p[ParamId::clickWavMix]);
             if (clickSlot.mono != nullptr && clickSlot.length > 8 && wavMix > 1.0e-4) {
@@ -859,7 +863,7 @@ struct Engine::Impl {
         int chosen = 0;
 
         if (choke == static_cast<int>(ChokeMode::mono)) {
-            // Choke all currently sounding voices smoothly over 1.2ms, pick quietest/oldest slot
+            // Choke all sounding voices over 1.2 ms, then take the first free voice (else the oldest)
             for (int i = 0; i < kMaxVoices; ++i) {
                 if (voices[static_cast<std::size_t>(i)].active)
                     voices[static_cast<std::size_t>(i)].beginChoke(fs, 1.2);
@@ -1262,7 +1266,7 @@ struct Engine::Impl {
                 if (refBassPhase >= hba::dsp::kTwoPi)
                     refBassPhase -= hba::dsp::kTwoPi;
 
-                // Clean ducking envelope recovering over ~65 ms after kick trigger
+                // Ducking envelope: drops to 0 on a kick trigger and recovers with a 45 ms time constant
                 refBassDuck += (1.0 - refBassDuck) * refDuckCoef;
                 double gate = 1.0;
                 const double beatFrac = std::fmod(std::max(0.0, curPpq), 1.0);

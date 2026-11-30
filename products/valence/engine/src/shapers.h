@@ -2,7 +2,8 @@
 // Valence inter-filter ADAA2 saturation bank built on shared hba::dsp primitives:
 //   - Dual-ceiling asymmetric tube/diode curves (2:1 Light, 7.6:1 Soft, 4.0:1 Tube)
 //   - Exact C^1 parabolic soft clipper (0% THD below -6 dBFS)
-//   - Sine wavefolder, digital triangle fold, hard asymmetric clip, and bit/rate reduction
+//   - Sine wavefolder, modulo Digital Wrap, hard asymmetric clip, rectifier and soft bounce
+//   - Bit/rate reduction, key-tracked Rate+Follow rate reduction and the five hba::dsp spice drives
 //   - Constant-perceived-loudness reciprocal exponential drive/makeup + 14 Hz DC blocker
 #pragma once
 

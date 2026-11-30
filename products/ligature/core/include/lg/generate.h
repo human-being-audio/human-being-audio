@@ -56,14 +56,14 @@ struct Pattern {
 Pattern buildPattern(const Song& song, ItemRef item, int barsOverride = 0,
                      const std::array<PartSettings, kRoleCount>* partsOverride = nullptr);
 
-// Evaluates how musical, balanced, and well-interlocked `role` is in `candidate` relative to `previous` (optional).
-// Used by Document's Best-of-N mutation so one-click Mutate reliably picks inspiring, clean musical ideas.
+// Scores how musical, balanced and well-interlocked `role` is in `candidate` (higher is better), rewarding change
+// from `previous` when given. Document's mutations try several seeds and keep the best-scoring one.
 float scorePartCandidate(const Pattern& candidate, Role role, const Pattern* previous = nullptr);
 
 // The chords an item plays, with beats scaled to its length (a bridge's route chords are written in 8 beats).
 std::vector<Chord> itemChords(const Song& song, ItemRef item, int barsOverride = 0);
 
-// The voice-leading shape the item's last chord leaves, which the next chord voices from.
+// The voice-leading shape the section's last chord leaves, which the next chord voices from.
 std::vector<int> closingLead(const Song& song, int section);
 
 } // namespace lg

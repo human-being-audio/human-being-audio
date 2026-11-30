@@ -195,7 +195,7 @@ void PulseRibbon::draw(visage::Canvas& canvas) {
     canvas.setColor(hoveredTimeline_ ? colour::withAlpha(accent, 0.65f) : colour::edge);
     canvas.roundedRectangleBorder(wellX, wellY, wellW, wellH, 6.0f * px, 1.0f * px);
 
-    // 2. Right Telemetry Pill: Style / Scene + BPM + Live MIDI LEDs
+    // 2. Right telemetry pill: scene and bars (the slicer style in MIDI Slicer mode), BPM and Rate, live MIDI LEDs
     const float pillX = wellX + wellW + padX;
     canvas.setColor(colour::raised);
     canvas.roundedRectangle(pillX, wellY, pillW, wellH, 6.0f * px);

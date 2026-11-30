@@ -144,8 +144,8 @@ void Comb::process(float& left, float& right) noexcept HBA_NONBLOCKING {
     } else {
         const auto delayedLeft = read (lineLeft, smoothedDelay);
         const auto delayedRight = read (lineRight, smoothedDelay);
-        // C^2-smooth soft saturation (identity <= 0.80, asymptotes strictly to 1.0)
-        // eliminates legacy hard-clamp metallic buzz while staying bounded <= full scale.
+        // C^2-smooth soft saturation (identity <= 0.80, asymptote 1.0) keeps the feedback
+        // path within full scale without the metallic buzz of a hard clamp.
         left = static_cast<float>(
             hba::dsp::softClip(static_cast<double>((0.99f - feedback) * left + feedback * delayedLeft), 0.80, 1.0));
         right = static_cast<float>(

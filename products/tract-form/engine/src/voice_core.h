@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The reese voices' oscillator models and the filter that replaced Reach's
-// fixed low-pass (spec, "Revision 2, pass 1").
+// The reese voices' oscillator models and the filter at Reach, with its types
+// (spec, "Revision 2, pass 1").
 //
-// Models, each phase-modulated by the master exactly as the sine always was:
-//   Sine   the original warped sine, sin(phi + 0.85 shape sin phi) blended in
+// Models, each phase-modulated by the master:
+//   Sine   a pure sine with the warped sine sin(phi + 0.85 shape sin phi) blended in
 //   Saw    a PolyBLEP saw whose ramp Shape bends by the same warp
 //   Pulse  a PolyBLEP pulse, width 0.5 down to 0.05 with Shape, DC removed
 //   PD     Casio-style resonant phase distortion: (1 - t)(1 - cos 2 pi k t),
 //          k = 2^(4 shape), restarted every cycle, so it stays harmonic
-// The filter's cutoff is Reach (harmonics of the note). Clean is Reach's
-// original 24 dB/oct Butterworth and ignores Resonance and Drive.
+// The filter's cutoff is Reach (harmonics of the note). Clean is a plain
+// 24 dB/oct Butterworth and ignores Resonance and Drive.
 #pragma once
 
 #include "harmonic.h"
@@ -29,7 +29,7 @@ namespace tf::dsp {
 
 // ---- oscillator models -------------------------------------------------------
 
-// The original oscillator, now the Sine model: a pure PM sine blended with the
+// The Sine model: a pure PM sine blended with the
 // warped sine sin(rad + k sin rad), the warp eased off near Nyquist. Under Beat
 // lock it warps against the locked phase so every harmonic beats at one rate.
 inline double warpedSine(double shp, double phi, double phiLock, double mod, double inc,
@@ -48,7 +48,7 @@ inline double warpedSine(double shp, double phi, double phiLock, double mod, dou
     return (1.0 - shp) * s1 + shp * rich;
 }
 
-inline constexpr double kWarpDepth = 0.85; // the original Shape warp's depth
+inline constexpr double kWarpDepth = 0.85; // Saw's bend at Shape 1: the Sine model's warp depth
 inline constexpr double kPdMaxOctaves = 4.0;
 
 // Model-dependent constants, recomputed per control period.

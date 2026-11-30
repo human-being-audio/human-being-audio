@@ -1,4 +1,4 @@
-# The Livecut Redux 2.0 Visage GPU UI library (JUCE-free for fast isolated snapshots and tests).
+# Livecut Redux's Visage UI library. It has no JUCE dependency, so snapshots and tests build without the plugin.
 add_library(lc_ui STATIC
     include/lc/ui/editor.h
     include/lc/ui/fake_model.h

@@ -433,7 +433,7 @@ void Engine::Impl::playPattern(const Block& b) noexcept CL_NONBLOCKING {
         }
     };
     // Silent before beat 0: of the hits that start before it, only bar 0's own early hits play. A hit of an earlier
-    // bar that lands at or after beat 0 (late Swing, nudge or offset on its last step) plays as it always has.
+    // bar that lands at or after beat 0 (late Swing, nudge or offset on its last step) still plays.
     const double silentBefore = kTimelineStart * b.rate;
 
     // The scenes that can own a step with a hit in this block. A step at grid time g starts its hits no earlier than
@@ -623,7 +623,7 @@ void Engine::Impl::releaseEndingBy(const Block& b, double beat, bool strict,
 
 // Sorts this block's hits by time (stable, so equal times keep lane order) and starts them. Note-offs are sent in
 // the same time order: a note that ends after a hit starts is still active when the hit retriggers it, so its
-// note-off comes before the new note-on rather than cutting it. `silenceAt` (Drop's left half committing in this
+// note-off comes before the new note-on rather than cutting it. `silenceAt` (Drop's silence zone committing in this
 // block; the double maximum when none) releases everything still sounding at that beat, after the hits before it have
 // started. A hit before the block's first sample (the window can start there, after tempo or Shift automation) is
 // sent on that sample and keeps its full length from there.
@@ -749,8 +749,8 @@ void Engine::Impl::process(const Params& params, const Transport& transport, Mid
     const double windowStart = continuous ? nextWindowStart : rawStart;
     const double windowEnd = std::max(windowStart, rawStart + static_cast<double>(numSamples) * beatsPerSample);
 
-    // A pad that starts sounding at window beat `beat`. Returns true when it silences what is sounding (Drop's left
-    // half); the caller does that in time order.
+    // A pad that starts sounding at window beat `beat`. Returns true when it silences what is sounding (Drop's
+    // silence zone, the leftmost quarter of X); the caller does that in time order.
     const auto beginPad = [&](int program, double beat) noexcept CL_NONBLOCKING {
         if (static_cast<PadProgram>(program) == PadProgram::repeat)
             beginRepeat(beat, baseRate, params.on(ParamId::fillNow), everyBars);

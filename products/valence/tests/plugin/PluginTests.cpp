@@ -256,8 +256,8 @@ TEST_CASE("Valence rejects WAV headers with absurd sample rates", "[plugin][impo
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
-    // RF64 claiming 3e9 8-bit frames at 1 GHz: the old 8 s cap let a >INT_MAX count through, truncated it to
-    // size the int buffer, then walked the full 64-bit count in the downmix
+    // RF64 claiming 3e9 8-bit frames at 1 GHz: 8 s at that rate is a >INT_MAX frame count, which must be rejected
+    // by the rate check instead of being truncated to size the int buffer and then walked in full by the downmix
     RawWav huge;
     huge.sampleRate = 1'000'000'000u;
     huge.bitsPerSample = 8;

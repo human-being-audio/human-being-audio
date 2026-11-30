@@ -54,6 +54,7 @@ public:
     Performance lastPerformance() const noexcept;
     Params currentParams() const noexcept { return values_.snapshot(); }
     int engineOversamplingFactor() const noexcept { return engine_.oversamplingFactor(); }
+    // Message thread: holds F1 while `down`. The audio thread picks the change up at its next block.
     void setAudition(bool down) noexcept { auditionWanted_.store(down, std::memory_order_relaxed); }
 
     struct HistorySnapshot {
@@ -69,6 +70,7 @@ public:
     Presets presets;
     Analysis analysis;
     Resampler resampler;
+    // Owned here rather than by the editor, so undo and A/B survive closing and reopening it.
     hba::studio::History<HistorySnapshot> history;
 
   private:

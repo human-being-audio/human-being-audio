@@ -18,7 +18,7 @@ class TransientSplit {
     void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         const double sr = std::isfinite(sampleRate) ? std::max(sampleRate, 1.0) : 48000.0;
         const double dt = 1.0 / sr;
-        // Cascaded 1-pole high-pass at 240 Hz on detector mono sidechain to ignore sub cycles.
+        // Two cascaded 1-pole high-passes at 240 Hz on the mono detector sidechain, to ignore sub cycles.
         hpCoef_ = std::exp(-kTwoPi * 240.0 * dt);
         // Symmetric one-pole lowpass filters on instantaneous power (x^2):
         // DC gain is identical (1.0) so any sustained harmonic tone yields fastPow == slowPow.
@@ -41,7 +41,7 @@ class TransientSplit {
     //   transL + bodyL == inL, transR + bodyR == inR.
     // `amount` in [0, 1] scales maximum transient extraction;
     // `sensitivity` in [0, 1] lowers the fast/slow RMS crest threshold.
-    // Returns the smoothed transient mask in [0, 1] for metering.
+    // Returns the applied mask (smoothed mask * amount) in [0, 1] for metering; mask() is the unscaled one.
     double process(double inL, double inR, double amount, double sensitivity, double& transL, double& transR,
                    double& bodyL, double& bodyR) noexcept HBA_NONBLOCKING {
         const double mono = 0.5 * (inL + inR);

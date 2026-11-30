@@ -16,8 +16,8 @@ struct ArtMotion {
     int cuts = 0;
 };
 
-// Draws one of Livecut's 8 iconic procedural GPU cut-card artworks inside (x, y, width, height)
-// clipped to that rectangle. `opacity` in [0, 1] supports smooth crossfading between programs.
+// Draws the scene of `program` (0..7) inside (x, y, width, height), clipped to that
+// rectangle. `opacity` in [0, 1] lets the caller crossfade between programs.
 void drawProgramArt(visage::Canvas& canvas, int program, float x, float y, float width, float height,
                     const ArtMotion& motion, float scale, float opacity = 1.0f);
 

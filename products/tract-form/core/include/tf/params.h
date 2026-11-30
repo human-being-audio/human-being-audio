@@ -187,11 +187,11 @@ inline constexpr std::array<std::string_view, 9> beatLock {
 };
 inline constexpr std::array<std::string_view, 6> vowel { "a", "æ", "e", "i", "o", "u" };
 inline constexpr std::array<std::string_view, 2> tractPos{"Pre", "Post"};
-// What each reese voice plays: today's warped sine, a PolyBLEP saw or pulse, or Casio-style
+// What each reese voice plays: a warped sine, a PolyBLEP saw or pulse, or Casio-style
 // resonant phase distortion.
 inline constexpr std::array<std::string_view, 4> voiceModel{"Sine", "Saw", "Pulse", "PD"};
 inline constexpr std::array<std::string_view, 7> stack{"1", "2", "3", "4", "5", "6", "7"};
-// Clean is Reach's original 24 dB/oct Butterworth, which ignores Resonance and Drive.
+// Clean is a plain 24 dB/oct Butterworth, which ignores Resonance and Drive.
 inline constexpr std::array<std::string_view, 6> filterType{"Clean", "Ladder", "MS-20", "Low-pass", "Notch", "Post-P1"};
 inline constexpr std::array<std::string_view, 11> foldType{
     "Fold",     "Sine",     "Tube",         "Buchla",    "Clip",        "Parabolic",

@@ -14,7 +14,7 @@ struct PresetEntry {
     std::string json;
 };
 
-// Factory + user JSON preset bank for Livecut Redux 2.0.
+// Factory + user JSON preset bank.
 // Embedded factory presets live in LivecutPresetsData; user presets live in
 // ~/Music/Human Being Audio/Livecut Redux/Presets/*.json.
 //

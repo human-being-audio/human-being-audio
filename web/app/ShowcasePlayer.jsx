@@ -178,7 +178,7 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
   }, [drawFrame, stopLoop]);
 
   // Redraw static frame on track switch, seek, play/pause, or reduced-motion toggle
-  // (skip redundant redraw when the 60 fps RAF loop is already active).
+  // (skipped while the RAF loop is running, which redraws every frame anyway).
   useEffect(() => {
     if (!rafRef.current) drawFrame();
   }, [activeIndex, currentTime, duration, isPlaying, reducedMotion, drawFrame]);
@@ -351,7 +351,7 @@ export default function ShowcasePlayer({ slug, productName, hue }) {
     };
   }, [productName, slug]);
 
-  // Wire Media Session metadata & hardware media keys from live refs (never stale across synchronous track switches)
+  // Media Session metadata and hardware media keys read live refs, so they are never stale after a track switch.
   const syncMediaSession = useCallback(() => {
     const track = activeTrackRef.current;
     if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !track) return;

@@ -20,8 +20,9 @@ struct OneShotRequest {
     bool normalizePeak = true;
 };
 
-// Renders a single peak-locked, zero-crossing-trimmed stereo one-shot hit (interleaved L/R), long enough for
-// Engine::tailSeconds (capped at kMaxOneShotSeconds) before trailing silence is trimmed. Bypass is ignored.
+// Renders a single stereo one-shot hit (interleaved L/R) that starts at its onset (latency and leading silence
+// removed), long enough for Engine::tailSeconds (capped at kMaxOneShotSeconds) before trailing silence below
+// -72 dBFS is trimmed. Peak-normalised to -0.5 dBFS when normalizePeak is set. Bypass and Humanize are ignored.
 // `cancelled` is polled every block; once it returns true the render stops and returns nothing.
 inline constexpr double kMaxOneShotSeconds = 12.0;
 std::vector<float> renderOneShot(const OneShotRequest& req, const std::function<bool()>& cancelled = {});

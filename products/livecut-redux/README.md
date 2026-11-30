@@ -103,7 +103,10 @@ built between 0.2.0 and the pad:
 
 ## Building
 
-Requirements: CMake 3.25+, and a recent Xcode (macOS) or Visual Studio (Windows).
+Requirements: CMake 3.25+, Ninja and Clang: Apple Clang from Xcode on macOS,
+upstream LLVM with the Visual Studio C++ tools on Windows, clang-22 on Ubuntu
+26.04. The engine does not build with MSVC or GCC. The
+[repository README](../../README.md) has the setup for each platform.
 
 ```sh
 git clone https://github.com/seandearnaley/human-being-audio.git

@@ -368,7 +368,7 @@ class StepGrid final : public visage::Frame, public Live {
         }
 
         painting_ = true;
-        // Toggle off if clicking a step already near the bottom or double-clicking
+        // A double-click clears the step
         if (e.repeatClickCount() >= 2) {
             st.velocity = 0;
             context_.model.setPattern(pat);

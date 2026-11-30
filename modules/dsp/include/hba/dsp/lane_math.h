@@ -53,6 +53,9 @@ enum class LaneMode : std::uint8_t {
     freeRetrig = 4,
 };
 
+// Time bases a lane can run on. hostPpq is the host position and notePpq the time since the current note
+// began, both in quarter notes; noteSec is that note time in seconds and freeSec a free-running clock in
+// seconds.
 struct LaneClock {
     double hostPpq = 0.0;
     double notePpq = 0.0;
@@ -60,6 +63,8 @@ struct LaneClock {
     double noteSec = 0.0;
 };
 
+// rateIndex indexes kLaneRateQuarters, phaseDeg is a phase offset in degrees, shape is a LaneWaveform as
+// an int, and hz is the free-running rate (kLaneMinHz..kLaneMaxHz) used by the Free and Free R modes.
 struct LaneConfig {
     bool on = false;
     int rateIndex = 0;

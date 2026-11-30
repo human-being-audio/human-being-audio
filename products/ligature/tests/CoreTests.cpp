@@ -600,7 +600,7 @@ TEST_CASE("Wave 1: Arrangement bridge routes, Choreography matrix, Drop Breath, 
     REQUIRE(!ranked.empty());
     CHECK(ranked.front().arrangement);
 
-    // Every one of the 6 arrangement routes generates valid non-overlapping notes.
+    // Each of these six arrangement routes generates valid non-overlapping notes.
     for (const RouteId rid :
          {RouteId::lift, RouteId::strip, RouteId::riser, RouteId::gospel, RouteId::halftime, RouteId::solofill}) {
         doc.setRoute(0, rid);
@@ -715,7 +715,7 @@ TEST_CASE("Wave 2: Tension Curve solver, Song DNA, Mood x Energy, Counterpoint, 
     CHECK(doc.song().part(Role::melody).locked);
     CHECK(doc.pinCount(ItemRef::section(0), Role::melody) == 4);
 
-    // Full Wave 2 state round-trips through JSON cleanly.
+    // The whole song state round-trips through JSON.
     const auto parsed = parseSong(serialiseSong(doc.song()));
     REQUIRE(parsed.has_value());
     CHECK(*parsed == doc.song());

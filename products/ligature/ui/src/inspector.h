@@ -85,7 +85,7 @@ class Inspector final : public Panel {
     int lastPartStyle_ = -1;
     int activeCategory_ = 0;
 
-    // Bridge Studio (Wave 1)
+    // Bridge
     Segmented routeCat_; // Arrangement | Modulation
     std::unique_ptr<RouteList> routeListView_;
     ControlPool choreoCells_; // 4 roles x 4 quarters = 16 clickable Play/Build/Fill/Drop cells

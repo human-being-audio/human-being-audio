@@ -59,7 +59,7 @@ std::optional<ImprintData> readImprint(const Json& value) {
     if (!value.is_object())
         return std::nullopt;
     ImprintData out;
-    // Multi-corner v1.0 format: { "slots": [ null | { makeupDb, stages }, ... ] }
+    // Multi-corner layout: { "slots": [ null | { makeupDb, stages }, ... ] }
     if (value.contains("slots") && value["slots"].is_array()) {
         const auto& arr = value["slots"];
         for (std::size_t i = 0; i < arr.size() && i < static_cast<std::size_t>(kNumImprintSlots); ++i) {
@@ -72,7 +72,7 @@ std::optional<ImprintData> readImprint(const Json& value) {
         }
         return out;
     }
-    // Legacy v0.2 single-corner format: { "active": bool, "makeupDb": ..., "stages": [...] }
+    // Single-corner layout (written when only slot 0 is set): { "active": bool, "makeupDb": ..., "stages": [...] }
     const bool active = value.contains("active") && value["active"].is_boolean() && value["active"].get<bool>();
     if (!active)
         return out;

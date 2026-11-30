@@ -1,5 +1,5 @@
 // The interface's view of the plugin: parameters through the host, visuals from
-// the processor's analysis, presets from disk.
+// the processor's analysis, presets from the processor's bank. Message thread only.
 #pragma once
 
 #include "PluginProcessor.h"
