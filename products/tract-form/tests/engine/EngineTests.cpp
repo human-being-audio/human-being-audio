@@ -852,8 +852,8 @@ TEST_CASE("phase reset while the gate is open fades out first", "[engine]") {
     double quietest = 0.0;
     for (long long t = retrigger; t < retrigger + 96; ++t) quietest = std::min(quietest, rmsAt(t) - before);
     INFO("dip " << quietest << " dB");
-    // An 8-sample window around a linear 1 ms fade's zero cannot read much
-    // below -26..-30 dB however clean the reset is.
+    // An 8-sample window around the 1 ms fade's zero cannot read much below
+    // -26..-30 dB however clean the reset is.
     CHECK(quietest < -25.0);
     (void)fs;
 }

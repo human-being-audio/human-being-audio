@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "lg/compiled.h"
 
+#include "lg/document.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -49,7 +51,12 @@ void compilePattern(const Pattern& pattern, CompiledPattern& out) {
     }
 }
 
-void compileSong(const Song& song, CompiledSong& out, std::uint64_t revision) {
+namespace {
+
+// `patternOf(item, bars)` gives the item's pattern at `bars` (0 for a section, the full length or a squeeze for a
+// bridge), either freshly built or from the document's cache.
+template <typename PatternOf>
+void compileWith(const Song& song, CompiledSong& out, std::uint64_t revision, PatternOf&& patternOf) {
     out.revision = revision;
     out.bpm = static_cast<float>(song.bpm);
     out.sectionCount = std::min(static_cast<int>(song.sections.size()), kMaxSections);
@@ -67,7 +74,7 @@ void compileSong(const Song& song, CompiledSong& out, std::uint64_t revision) {
             static_cast<std::uint8_t>(std::clamp(song.channelFor(role) - 1, 0, 15));
     }
     for (int s = 0; s < out.sectionCount; ++s) {
-        compilePattern(buildPattern(song, ItemRef::section(s)), out.sections[static_cast<std::size_t>(s)]);
+        compilePattern(patternOf(ItemRef::section(s), 0), out.sections[static_cast<std::size_t>(s)]);
         auto& kc = out.keyChords[static_cast<std::size_t>(s)];
         std::vector<int> lead;
         for (int d = 0; d < 7; ++d) {
@@ -89,11 +96,24 @@ void compileSong(const Song& song, CompiledSong& out, std::uint64_t revision) {
         dst.from = src.from;
         dst.to = src.to;
         dst.bars = src.bars;
-        compilePattern(buildPattern(song, ItemRef::bridge(b), src.bars), dst.full);
+        compilePattern(patternOf(ItemRef::bridge(b), src.bars), dst.full);
         const int maxFit = std::min(src.bars, kMaxBridgeSqueezeBars);
         for (int fit = 1; fit <= maxFit; ++fit)
-            compilePattern(buildPattern(song, ItemRef::bridge(b), fit), dst.fits[static_cast<std::size_t>(fit - 1)]);
+            compilePattern(patternOf(ItemRef::bridge(b), fit), dst.fits[static_cast<std::size_t>(fit - 1)]);
     }
+}
+
+} // namespace
+
+void compileSong(const Song& song, CompiledSong& out, std::uint64_t revision) {
+    compileWith(song, out, revision, [&song](ItemRef item, int bars) { return buildPattern(song, item, bars); });
+}
+
+// Document::pattern(bridge, its full length) is the cached full pattern, which buildPattern builds identically with
+// barsOverride 0 or the bridge's own length; every other squeeze is cached under its own length.
+void compileSong(Document& document, CompiledSong& out) {
+    compileWith(document.song(), out, document.revision(),
+                [&document](ItemRef item, int bars) -> const Pattern& { return document.pattern(item, bars); });
 }
 
 } // namespace lg

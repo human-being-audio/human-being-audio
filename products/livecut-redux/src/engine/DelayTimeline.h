@@ -201,6 +201,9 @@ public:
     std::size_t segmentCount() const noexcept HBA_NONBLOCKING { return segmentSize; }
     std::size_t boundaryCount() const noexcept HBA_NONBLOCKING { return boundarySize; }
     std::size_t capacity() const noexcept HBA_NONBLOCKING { return segments.size(); }
+    std::size_t allocatedBytes() const noexcept HBA_NONBLOCKING {
+        return segments.capacity() * sizeof(std::optional<Segment>) + boundaries.capacity() * sizeof(Boundary);
+    }
 
   private:
     struct Boundary { std::uint64_t id; std::int64_t start; };

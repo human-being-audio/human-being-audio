@@ -1,0 +1,92 @@
+# Top-level setup shared by every studio product. A product's CMakeLists.txt is:
+#
+#   cmake_minimum_required(VERSION 3.25)
+#   set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
+#   project(<Name> VERSION <x.y.z> LANGUAGES C CXX)
+#   include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProject.cmake")
+#   hba_product_setup(<NS>)            # NS: the product's namespace prefix, e.g. DT for Datum
+#   add_subdirectory(core)             # the product's own JUCE-free targets
+#   add_subdirectory(engine)
+#   hba_product_plugin(<NS> ui plugin) # only when <NS>_BUILD_PLUGIN
+#   hba_product_tests(<NS>)            # tests/, only when <NS>_BUILD_TESTS
+#
+# Options, per product:
+#   <NS>_BUILD_PLUGIN   the interface and plugin (fetches JUCE and Visage). Off under HBA_RTSAN, under
+#                       HBA_ENGINE_ONLY (the shared `engine` preset), and when another project includes the
+#                       product with add_subdirectory (the showcase renderer, research/gain).
+#   <NS>_BUILD_TESTS    the tests. Off when another project includes the product.
+#   <NS>_INSTALL_PLUGIN copy the built plugins into ~/Library/Audio/Plug-Ins.
+# The macros run in the caller's scope, so the language settings and Catch's module path reach the
+# product's subdirectories.
+
+# No include_guard: each product's directory scope needs HBA_STUDIO_ROOT, and several products can share
+# one configure (the showcase renderer). Redefining the macros is harmless.
+set(HBA_STUDIO_ROOT "${CMAKE_CURRENT_LIST_DIR}/..")
+
+include("${CMAKE_CURRENT_LIST_DIR}/CPM.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/StudioHelpers.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/StudioDependencies.cmake")
+include(CMakeDependentOption)
+
+macro(hba_product_setup ns)
+    # The engine and UI libraries are linked into loadable plugin modules.
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    if(APPLE)
+        # Visage's and JUCE's macOS sources are Objective-C++.
+        enable_language(OBJC OBJCXX)
+    endif()
+    set(CMAKE_CXX_STANDARD 20)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+
+    cmake_dependent_option(${ns}_BUILD_PLUGIN "Build the interface and the plugin (fetches JUCE and Visage)" ON
+        "PROJECT_IS_TOP_LEVEL;NOT HBA_RTSAN;NOT HBA_ENGINE_ONLY" OFF)
+    option(${ns}_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
+    option(${ns}_INSTALL_PLUGIN "Copy the plugins into ~/Library/Audio/Plug-Ins after building" OFF)
+
+    # Warnings for the product's own targets only; dependencies keep their own flags.
+    string(TOLOWER "${ns}" _hba_ns)
+    add_library(${_hba_ns}_warnings INTERFACE)
+    target_compile_options(${_hba_ns}_warnings INTERFACE -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
+    unset(_hba_ns)
+
+    hba_enable_ccache()
+    hba_add_nlohmann_json()
+    add_subdirectory("${HBA_STUDIO_ROOT}/modules/dsp" "${PROJECT_BINARY_DIR}/studio-dsp")
+    add_subdirectory("${HBA_STUDIO_ROOT}/modules/core" "${PROJECT_BINARY_DIR}/studio-core")
+endmacro()
+
+# JUCE, Visage and the shared plugin modules. Call inside `if(<NS>_BUILD_PLUGIN)` when the product
+# declares plugin targets itself; hba_product_plugin does both.
+macro(hba_add_plugin_modules)
+    hba_add_visage()
+    hba_add_juce()
+    add_subdirectory("${HBA_STUDIO_ROOT}/modules/visage-ui" "${PROJECT_BINARY_DIR}/studio-visage-ui")
+    add_subdirectory("${HBA_STUDIO_ROOT}/modules/plugin-host" "${PROJECT_BINARY_DIR}/studio-plugin-host")
+endmacro()
+
+macro(hba_product_plugin ns)
+    if(${ns}_BUILD_PLUGIN)
+        hba_add_plugin_modules()
+        foreach(_hba_dir ${ARGN})
+            add_subdirectory(${_hba_dir})
+        endforeach()
+        unset(_hba_dir)
+    endif()
+endmacro()
+
+# Catch2 plus catch_discover_tests. Call inside `if(<NS>_BUILD_TESTS)` when the product declares its
+# test targets itself; hba_product_tests does both.
+macro(hba_enable_catch2_tests)
+    enable_testing()
+    hba_add_catch2()
+    list(APPEND CMAKE_MODULE_PATH "${Catch2_SOURCE_DIR}/extras")
+    include(Catch)
+endmacro()
+
+macro(hba_product_tests ns)
+    if(${ns}_BUILD_TESTS)
+        hba_enable_catch2_tests()
+        add_subdirectory(tests)
+    endif()
+endmacro()

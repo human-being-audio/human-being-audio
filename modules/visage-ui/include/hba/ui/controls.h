@@ -562,6 +562,100 @@ template <typename ParamFrameT> class StandardChip final : public ParamFrameT {
     std::string textOverride_;
 };
 
+// Look of a HeroKnob, in design pixels / alpha.
+struct HeroKnobStyle {
+    float minDial = 36.0f;   // smallest dial diameter
+    float wellAlpha = 0.72f; // alpha of the dark well inside the dial
+    float valueSize = 12.6f; // centre readout type size
+};
+
+// Large luminous macro dial: an accent arc over a dark well, a value readout in the centre (optionally a
+// main + second line from text providers) and the uppercase parameter name underneath.
+template <typename ParamFrameT, HeroKnobStyle Style = HeroKnobStyle{}> class HeroKnob final : public ParamFrameT {
+  public:
+    using ParamFrameT::ParamFrameT;
+
+    void setMainTextProvider(std::function<std::string(float)> fn) {
+        mainProvider_ = std::move(fn);
+        this->redraw();
+    }
+
+    void setSubTextProvider(std::function<std::string(float)> fn) {
+        subProvider_ = std::move(fn);
+        this->redraw();
+    }
+
+  private:
+    void paint(visage::Canvas& canvas) override {
+        const float sc = this->context_.scale;
+        const bool lit = this->active();
+        const unsigned accent = this->accent_;
+        const float w = this->width();
+        const float h = this->height();
+        const float titleH = 18.0f * sc;
+        const float dialMax = std::min(w - 10.0f * sc, h - titleH - 4.0f * sc);
+        const float d = std::max(Style.minDial * sc, dialMax);
+        const float cx = w * 0.5f;
+        const float cy = d * 0.5f + 2.0f * sc;
+        const float rx = cx - d * 0.5f;
+        const float ry = cy - d * 0.5f;
+
+        canvas.setColor(colour::withAlpha(colour::window, Style.wellAlpha));
+        canvas.circle(rx + 6.0f * sc, ry + 6.0f * sc, d - 12.0f * sc);
+        canvas.setColor(colour::withAlpha(colour::edge, lit ? 0.95f : 0.65f));
+        canvas.ring(rx + 6.0f * sc, ry + 6.0f * sc, d - 12.0f * sc, 1.0f * sc);
+
+        constexpr float sweep = 1.5f * kUiPi;
+        constexpr float start = 0.75f * kUiPi;
+        const float pos = std::clamp(this->normalised(), 0.0f, 1.0f);
+        const float origin = this->spec().low < 0.0f ? 0.5f : 0.0f;
+        const float from = std::min(origin, pos);
+        const float to = std::max(origin, pos);
+        const float thick = 4.2f * sc;
+
+        canvas.setColor(colour::track);
+        canvas.roundedArc(rx, ry, d, thick, start + sweep * 0.5f, sweep * 0.5f);
+
+        // Soft outer halo + crisp luminous arc
+        if (to - from > 0.002f) {
+            canvas.setColor(colour::withAlpha(accent, lit ? 0.24f : 0.14f));
+            canvas.roundedArc(rx - 1.5f * sc, ry - 1.5f * sc, d + 3.0f * sc, thick + 3.0f * sc,
+                              start + sweep * (from + to) * 0.5f, sweep * (to - from) * 0.5f);
+            canvas.setColor(accent);
+            canvas.roundedArc(rx, ry, d, thick, start + sweep * (from + to) * 0.5f, sweep * (to - from) * 0.5f);
+        }
+
+        const float angle = start + sweep * pos;
+        const float radius = d * 0.5f - thick * 0.5f;
+        const float dot = 5.4f * sc;
+        canvas.setColor(colour::text);
+        canvas.circle(cx + radius * std::cos(angle) - dot * 0.5f, cy + radius * std::sin(angle) - dot * 0.5f, dot);
+
+        const std::string valueText = mainProvider_ ? mainProvider_(this->value()) : this->text();
+        const std::string sub = subProvider_ ? subProvider_(this->value()) : std::string{};
+        if (!sub.empty()) {
+            drawLabel(canvas, sc, valueText, 0.0f, ry + d * 0.30f, w, 17.0f * sc, colour::text, visage::Font::kCenter,
+                      Style.valueSize, Weight::semibold);
+            drawLabel(canvas, sc, sub, 0.0f, ry + d * 0.53f, w, 14.0f * sc, accent, visage::Font::kCenter, 10.4f,
+                      Weight::semibold);
+        } else {
+            drawLabel(canvas, sc, valueText, 0.0f, ry, w, d, colour::text, visage::Font::kCenter, Style.valueSize,
+                      Weight::semibold);
+        }
+
+        std::string title(this->spec().name);
+        for (char& ch : title) {
+            if (ch >= 'a' && ch <= 'z')
+                ch = static_cast<char>(ch - 'a' + 'A');
+        }
+        drawLabel(canvas, sc, title, 0.0f, h - titleH, w, titleH, lit ? colour::text : colour::textDim,
+                  visage::Font::kCenter, 10.2f, Weight::semibold);
+    }
+
+    std::function<std::string(float)> mainProvider_;
+    std::function<std::string(float)> subProvider_;
+};
+
 template <typename ContextT> class ActionButtonBase : public visage::Frame, public ActionControl {
   public:
     ActionButtonBase(ContextT& ctx, std::string label, std::function<void()> onClick = {})

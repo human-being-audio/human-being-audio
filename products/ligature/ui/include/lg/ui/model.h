@@ -50,7 +50,8 @@ struct Model : public hba::ui::PresetMenuHost {
     virtual void setAudition(bool) {}
     virtual bool studioVoices() const { return false; }
     virtual void setStudioVoices(bool) {}
-    // Plays one chord through the built-in sound (used while stopped, when a chord is clicked or swapped).
+    // Plays one chord and its bass while stopped, when a chord is clicked or swapped: out as MIDI, and through the
+    // selected sound source (Studio by default, or Keys) when Sound is on.
     virtual void auditionChord(ItemRef item, int span) = 0;
 
     // Followers & Breakout Link Satellites: -1 leads (all parts, channels 1-4); 0..3 follows the leader on channel 1.

@@ -5,6 +5,7 @@
 #include "top_bar.h"
 
 #include <hba/ui/editor_window.h>
+#include <hba/ui/panel.h>
 #include <hba/ui/voice_bar.h>
 
 #include <algorithm>
@@ -24,64 +25,17 @@ constexpr hba::ui::DesignRect kVoiceBar{kM, 720.0f, kW, hba::ui::kVoiceBarHeight
 using VoiceBar = hba::ui::StudioVoiceBar<Context, ParamFrame, ParamId, ParamKind>;
 
 // Hosts the adaptive StagePanel + mutually exclusive SCULPT / ANATOMY / COMPOSE surfaces.
-class WorkspaceFrame final : public visage::Frame {
-  public:
-    WorkspaceFrame(Context& ctx, std::unique_ptr<visage::Frame> stage, std::unique_ptr<visage::Frame> sculpt,
-                   std::unique_ptr<visage::Frame> anatomy, std::unique_ptr<visage::Frame> compose)
-        : context_(ctx), stage_(std::move(stage)), sculpt_(std::move(sculpt)), anatomy_(std::move(anatomy)),
-          compose_(std::move(compose)) {
-        addChild(stage_.get());
-        addChild(sculpt_.get());
-        addChild(anatomy_.get());
-        addChild(compose_.get());
-        setView(Editor::View::sculpt);
-    }
-
-    void setView(Editor::View v) {
-        view_ = v;
-        sculpt_->setVisible(v == Editor::View::sculpt);
-        anatomy_->setVisible(v == Editor::View::anatomy);
-        compose_->setVisible(v == Editor::View::compose);
-        layoutChildren();
-    }
-
-    void resized() override { layoutChildren(); }
-
-  private:
-    void layoutChildren() {
-        const auto px = [this](float v) { return context_.px(v); };
-        const float gap = px(metric::gap);
-        const float w = width();
-        const float h = height();
-
-        if (view_ == Editor::View::sculpt) {
-            const float stageH = px(468.0f);
-            stage_->setBounds(0.0f, 0.0f, w, stageH);
-            sculpt_->setBounds(0.0f, stageH + gap, w, std::max(px(80.0f), h - stageH - gap));
-        } else if (view_ == Editor::View::anatomy) {
-            const float stageH = px(236.0f);
-            stage_->setBounds(0.0f, 0.0f, w, stageH);
-            anatomy_->setBounds(0.0f, stageH + gap, w, std::max(px(120.0f), h - stageH - gap));
-        } else {
-            const float stageH = px(218.0f);
-            stage_->setBounds(0.0f, 0.0f, w, stageH);
-            compose_->setBounds(0.0f, stageH + gap, w, std::max(px(120.0f), h - stageH - gap));
-        }
-    }
-
-    Context& context_;
-    Editor::View view_ = Editor::View::sculpt;
-    std::unique_ptr<visage::Frame> stage_, sculpt_, anatomy_, compose_;
-};
-
+using Workspace = hba::ui::StageWorkspace<Context, Editor::View>;
 } // namespace
 
 struct Editor::Impl final {
     Impl(Model& model, std::function<void()> showAbout)
         : context(model), host(context, static_cast<float>(kDefaultWidth)),
           topBar(context, std::move(showAbout), [this](Editor::View v) { workspace.setView(v); }),
-          workspace(context, makeStagePanel(context), makeSculptPanel(context), makeAnatomyPanel(context),
-                    makeComposePanel(context)),
+          workspace(context, Editor::View::sculpt, makeStagePanel(context),
+                    Workspace::Surface{Editor::View::sculpt, makeSculptPanel(context), 468.0f, 80.0f},
+                    Workspace::Surface{Editor::View::anatomy, makeAnatomyPanel(context), 236.0f, 120.0f},
+                    Workspace::Surface{Editor::View::compose, makeComposePanel(context), 218.0f, 120.0f}),
           voiceBar(context, colour::sub, "VOICE",
                    {
                        {ParamId::keyTrack, "Track", colour::sub, 132.0f, false, false},
@@ -126,28 +80,16 @@ struct Editor::Impl final {
     Context context;
     hba::ui::StudioEditorWindow<Context> host;
     TopBar topBar;
-    WorkspaceFrame workspace;
+    Workspace workspace;
     VoiceBar voiceBar;
 };
 
 Editor::Editor(Model& model, std::function<void()> showAbout)
-    : impl_(std::make_unique<Impl>(model, std::move(showAbout))) {}
+    : impl_(std::make_unique<Impl>(model, std::move(showAbout))) {
+    bindHost(impl_->host, true);
+}
 
 Editor::~Editor() { detach(); }
-void Editor::attach(void* parentView, int width, int height) { impl_->host.attach(parentView, width, height); }
-void Editor::detach() { impl_->host.detach(); }
-visage::Frame& Editor::rootFrame() { return impl_->host.window(); }
-
-void Editor::setSize(int width, int height) { impl_->host.setSize(width, height); }
 void Editor::setView(View view) { impl_->topBar.setView(view); }
-
-#if defined(__linux__)
-int Editor::eventFd() const { return impl_->host.eventFd(); }
-void Editor::dispatchEvents() { impl_->host.dispatchEvents(); }
-#endif
-
-void Editor::renderToPng(const std::string& path, int width, int height) {
-    impl_->host.renderToPng(path, width, height, true);
-}
 
 } // namespace dt::ui

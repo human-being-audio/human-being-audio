@@ -143,7 +143,7 @@ void LinkProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce:
 juce::AudioProcessorEditor* LinkProcessor::createEditor() { return new LinkPluginEditor(*this); }
 
 void LinkProcessor::publishSong() {
-    compileSong(document_.song(), engine_.songBuffer().write(), document_.revision());
+    compileSong(document_, engine_.songBuffer().write());
     engine_.songBuffer().publish();
 }
 

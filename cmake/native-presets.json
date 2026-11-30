@@ -11,6 +11,12 @@
         "CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "${sourceDir}/../../cmake/StudioQuality.cmake" }
     },
     {
+      "name": "engine",
+      "inherits": "base",
+      "displayName": "Core, engine and offline tools (no JUCE or Visage)",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "HBA_ENGINE_ONLY": "ON" }
+    },
+    {
       "name": "dev",
       "inherits": "base",
       "displayName": "Native development build",
@@ -45,6 +51,7 @@
   "buildPresets": [
     { "name": "lint", "configurePreset": "dev", "targets": ["studio-lint"] },
     { "name": "rtsan", "configurePreset": "rtsan", "targets": ["realtime-engine"] },
+    { "name": "engine", "configurePreset": "engine" },
     { "name": "dev", "configurePreset": "dev" },
     { "name": "release", "configurePreset": "release" },
     { "name": "ci", "configurePreset": "ci" }
@@ -52,6 +59,7 @@
   "testPresets": [
     { "name": "rtsan", "configurePreset": "rtsan", "filter": { "include": { "label": "^realtime$" } },
       "execution": { "noTestsAction": "error" }, "output": { "outputOnFailure": true } },
+    { "name": "engine", "configurePreset": "engine", "output": { "outputOnFailure": true } },
     { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } },
     { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
     { "name": "ci", "configurePreset": "ci", "output": { "outputOnFailure": true } }

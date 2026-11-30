@@ -11,7 +11,6 @@ add_library(pv_ui STATIC
     src/fake_model.cpp
     src/lattice_panel.cpp
     src/movement_panel.cpp
-    src/panel.cpp
     src/panels.h
     src/stage_panel.cpp
     src/theme.h
