@@ -227,8 +227,8 @@ TEST_CASE("Free Hz lane formatting, follower clock inheritance, and Env exclusio
 }
 
 TEST_CASE("Per-block lane configs and target sums match the per-sample Params path bit-exactly", "[core]") {
-    // The per-sample reference the engine used before hoisting: rebuild every lane config from Params on each
-    // call, handle the Env shape, scale by depth and Motion, then scan all lanes once per target.
+    // Per-sample reference: rebuild every lane config from Params on each call, handle the Env shape, scale by
+    // depth and Motion, then scan all lanes once per target.
     const auto referenceSend = [](const pf::Params& p, const pf::LaneCurves& curves, int lane, double ppq, double env,
                                   double notePpq, double freeSec, double noteSec) {
         if (!p.on(pf::laneParam(lane, pf::LaneField::on)))

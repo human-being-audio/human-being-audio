@@ -35,7 +35,8 @@ class Analysis {
 
     void update(ui::Visuals& visuals, float secondsSinceLastUpdate);
 
-    // Copies the most recent ~0.68 s of pre-filter mono input audio for 1-click Live Capture Imprint.
+    // Copies the most recent kHistorySize samples (~0.68 s at 48 kHz) of pre-filter mono input for Live Capture
+    // Imprint. Message thread.
     void snapshotInput(std::vector<float>& destination, double& outSampleRate);
 
   private:

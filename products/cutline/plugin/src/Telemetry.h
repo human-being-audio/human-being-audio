@@ -24,7 +24,7 @@ class Telemetry {
         if (!scoped.isLocked())
             return;
         snapshot_.position = engine.position();
-        // The slicer keeps its plan snapshot, copied only when the engine recompiled it.
+        // The MIDI Slicer phrase is kept apart from the snapshot and copied only when the engine recompiled it.
         if (slicerMode && engine.slicerPlanRevision() != planRevision_) {
             plan_ = engine.slicerPlan();
             planRevision_ = engine.slicerPlanRevision();

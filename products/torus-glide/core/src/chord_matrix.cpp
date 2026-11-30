@@ -43,7 +43,7 @@ double applyAnchorWell(double midi, const double* anchors, int count, double str
     }
     const double span = std::max(hi - lo, 1e-4);
     const double u = std::clamp((midi - lo) / span, 0.0, 1.0);
-    // Monotonic C^infinity potential well: derivative = 1 - g*cos(2*pi*u) >= 0.08 > 0 for g <= 0.92.
+    // Monotonic C^infinity potential well: derivative = 1 - g*cos(2*pi*u) >= 0.10 > 0 because g <= 0.90.
     const double g = std::clamp(strength, 0.0, 1.0) * 0.90;
     const double warped = u - (g / hba::dsp::kTwoPi) * std::sin(hba::dsp::kTwoPi * u);
     return lo + warped * span;

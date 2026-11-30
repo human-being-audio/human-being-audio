@@ -14,7 +14,7 @@
 namespace cl::ui {
 
 // Drum rows, top to bottom: high to low, so Roll's Y picks the lane under the finger (bottom third kick, middle
-// snare, top closed hat) and Rate's "Kick to Tops" reads the same way.
+// snare, top closed hat) and Rate's Y (kick and snare at the bottom, no kick at the top) reads the same way.
 inline constexpr std::array<int, kDrumLaneCount> kSurfaceLaneOrder{4, 5, 7, 3, 1, 2, 6, 0};
 
 constexpr int surfaceRowOfLane(int lane) {

@@ -168,7 +168,8 @@ inline constexpr std::array<int, 3> kQualityFactors{2, 4, 8};
 // MPE pitch-bend range choices (semitones)
 inline constexpr std::array<float, 3> kMpeRanges{12.0f, 24.0f, 48.0f};
 // Pitch ratio per Shepard cycle in semitones:
-// Octave (12), Fifth (7.01955), Tritone (6), Minor 3rd (3), Bohlen-Pierce tritave (19.01955 / 1.5 -> 14.63)
+// Octave (12), Fifth (7.01955), Tritone (6), Minor 3rd (3), Bohlen-Pierce (10 of the tritave's 13 steps:
+// 19.01955 * 10 / 13 = 14.63042)
 inline constexpr std::array<double, 5> kSpiralRatioSemitones{12.0, 7.01955, 6.0, 3.0, 14.63042};
 
 struct Params {

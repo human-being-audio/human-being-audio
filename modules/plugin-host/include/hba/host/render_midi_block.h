@@ -7,8 +7,11 @@
 
 namespace hba::host {
 
-// Process each short MIDI event once. Sample offsets always refer to the original
-// callback, even when a mono downmix or an auxiliary bus needs bounded workspace.
+// Audio thread. Renders `bus` in slices that end at each MIDI event, so events land sample-accurately:
+// render(offset, count, left, right) fills at most maxFrames frames per call, and handle(message) sees
+// every event of up to 3 bytes once, in order (longer ones, i.e. SysEx, are skipped). `offset` counts
+// frames from the start of the callback's buffer. A mono bus renders its right channel into monoScratch,
+// which caps a slice at monoScratch.size() frames, and outputs the average of the two.
 template <typename Render, typename Handle>
 void renderMidiBlock(juce::AudioBuffer<float>& bus, const juce::MidiBuffer& midi, std::span<float> monoScratch,
                      int maxFrames, Render render, Handle handle) {

@@ -25,19 +25,18 @@ inline constexpr std::array<std::string_view, kPerfPadCount> kPerfPadLabels{"Rep
 // this order.
 inline constexpr std::array<std::string_view, kPerfPadCount> kPerfPadHints{"C4", "C#4", "D4", "D#4", "E4", "F4"};
 
-// Ten built-in MIDI output maps for the 8 drum lanes, in the order of the noteMap parameter's choices (note names
-// with C4 = 60):
-//   0 = Live Rack / GM:     Kick 36, Snare 38, Sidestick 37, Clap 39, CH 42, OH 46, Floor Tom 43, Crash 49
-//   1 = Strike Body:        Native articulation map (Main 36, Ghost 37, Rim 38, Roll 39/40)
-//   2 = Chromatic (C2..G2): 36..43 for Simpler Slice / Atlas 2 / 8-pad Drum Racks
-//   3 = Addictive Drums 2:  XLN AD2 native map (Kick 36, Snare 38, Shallow Ghost 43, Rimshot 37, CH 49, OH 55, Tom 67,
-//   Crash 77) 4 = Toontrack (SD3/EZD): Superior Drummer 3 / EZdrummer 2-3 (Kick 36, Snare 38, Ghost 38, Rimshot 40, CH
-//   42, OH 46, FlTom 43, Crash 49) 5 = BFD3:               BFD3 native keymap (C1 Kick 24, D1 Snare 26, E1 SnAlt 28, F1
-//   Rim 29, CH 42, OH 46, G1 FlTom 31, Crash 49) 6 = GetGood Drums:      GGD Invasion / Modern & Massive (C1 Kick 24,
-//   D1 Snare 26, Ghost 26, Sidestick 30, CH 43, OH 46, FlTom 35, Crash 52) 7 = Slate SSD5:         Steven Slate Drums 5
-//   (Kick 36, Snare 38, Ghost 38, Rimshot 40, CH 42, OH 46, MidTom 45, Crash 49) 8 = NI Studio / Abbey:  Kontakt Studio
-//   Drummer / Abbey Road (Kick 36, Snare 38, Ghost 38, Rimshot 40, CH 42, OH 46, HiTom 48, Ride 51) 9 = XLN XO:
-//   Hardcoded 8-slot XO layout (Kick 36, Snare 38, Ghost 38, Clap 39, CH 40, OH 41, Flex1 42, Flex2 43)
+// Ten built-in MIDI output maps for the 8 drum lanes, in the order of the noteMap parameter's choices. Each row is
+// the MIDI note of lanes 0..7; kKitLaneNames below names what each note plays in that kit.
+//   0 = Live Rack / GM:      General MIDI drum notes
+//   1 = Strike Body:         its articulation map (Main 36, Ghost 37, Rim 38, Roll 39/40); kick and snare share Main
+//   2 = Chromatic:           36..43 (C2..G2 with C4 = 60) for Simpler Slice / Atlas 2 / 8-pad Drum Racks
+//   3 = Addictive Drums 2:   XLN AD2
+//   4 = Toontrack (SD3/EZD): Superior Drummer 3 / EZdrummer 2-3
+//   5 = BFD3
+//   6 = GetGood Drums:       GGD Invasion / Modern & Massive
+//   7 = Slate SSD5:          Steven Slate Drums 5
+//   8 = NI Studio / Abbey:   Kontakt Studio Drummer / Abbey Road
+//   9 = XLN XO:              XO's fixed 8-slot layout
 inline constexpr std::array<std::array<std::int8_t, kDrumLaneCount>, kNoteMapCount> kKitNoteMaps{{
     {36, 38, 37, 39, 42, 46, 43, 49}, // 0: Live Rack / GM
     {36, 36, 37, 38, 37, 38, 39, 40}, // 1: Strike Body

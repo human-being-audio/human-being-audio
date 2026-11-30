@@ -29,8 +29,8 @@ juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Dat
 Presets::Presets(juce::AudioProcessorValueTreeState& state, StateStore& stateStore)
     : state_(state), stateStore_(stateStore) {
     scanPresets();
-    // setValueNotifyingHost (no host is attached yet) so the APVTS values the
-    // engine reads follow preset 0 as well as what the host and editor show.
+    // Apply preset 0 so the APVTS values the engine reads match what the host and editor show.
+    // applyPreset calls setValueNotifyingHost, which is safe here: no host is attached yet.
     if (!presets_.empty())
         applyPreset(presets_[0], 0);
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Ligature editor: one window with the song strip, the timeline (harmony lane, four part rolls, stutter lane),
-// the inspector, the keyboard and the theory lens. Visage; no JUCE.
+// The Ligature editor: one window with the song strip, the timeline (harmony lane, four part rolls, Groove lane),
+// the inspector, the keyboard and the theory lens, or the Stage performance deck in their place. Visage; no JUCE.
 #pragma once
 
 #include "lg/ui/model.h"

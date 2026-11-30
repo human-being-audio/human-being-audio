@@ -56,7 +56,7 @@ struct Biquad {
     double process(double x) noexcept HBA_NONBLOCKING { return state.process(coefs, x); }
 };
 
-// Tight zero-alloc 4-line Hadamard Stereo Early-Reflection Micro-Room (8-35 ms).
+// Tight zero-alloc 4-line Hadamard Stereo Early-Reflection Micro-Room (8-32 ms).
 struct MicroRoom {
     static constexpr int kLineSize = 8192; // > 42 ms even at 192 kHz
     static constexpr int kLineMask = kLineSize - 1;

@@ -20,9 +20,10 @@ orange comes from it.
 - **Colour belongs to the programs.** Controls use the studio chrome. Outside
   the pad, a program's colour marks its tab, the pad's dock controls and the
   block being cut on the phrase tape.
-- **A control's name is its label.** No captions or helper text on the pad.
-  Every control has a name and a keyboard path, so screen readers reach it
-  (each end of a min/max range is its own control).
+- **A control's name is its label.** The pad has no helper text: its only
+  captions are the two axis tags, which say what X and Y do in the program,
+  and the MIDI note on each tab. Every control has a name and a keyboard path,
+  so screen readers reach it (each end of a min/max range is its own control).
 - **Motion keeps time.** While the pad cuts, its art follows the host's beat,
   in the host's meter; each new block of cuts kicks the art and sends a ring
   out from the pointer. A program change crossfades the pad (180 ms).
@@ -37,10 +38,10 @@ orange comes from it.
   marks on a program's colour, and the `Context` every control draws with.
 - `ui/src/pad_art.cpp`: one scene per program, each a pure function of an
   `ArtMotion` (beats, the two axes, the last block's kick), plus the wordmark.
-  To add a program, give it a colour in `theme.h` and a scene here; its tab
-  follows from the Pad Program parameter's choices.
+  To add a program, give it a colour in `theme.h`, a scene here, and a tab name
+  and MIDI note in `pad_panel.cpp`, whose tab row is fixed at eight.
 - `ui/src/pad_panel.cpp`, `classic_panel.cpp`, `top_bar.cpp`, `phrase_tape.cpp`:
-  the two surfaces, the header (presets, undo, A/B, surface switch, Sub-Anchor,
+  the two surfaces, the header (presets, undo, A/B, surface switch, Sub Anchor,
   Limiter and the output meter) and the phrase tape.
 - `ui/src/controls.cpp`: Livecut's sliders, range sliders, pills and segmented
   switches, built on `hba::ui::ParameterControl` so the plug-in's accessible

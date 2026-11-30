@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
     } else if (mode == "slicer") {
         model.showSlicer();
     } else if (mode == "padmidi") {
-        showGrid = false; // PLAY with Pad MIDI on, Roll held from its key (C#3)
+        showGrid = false; // PLAY with Pad MIDI on, Roll held from its key (C#4)
         model.showPad(1, true);
     } else if (mode.rfind("slicerpad", 0) == 0) {
         showGrid = false; // PLAY in MIDI Slicer mode with a program engaged

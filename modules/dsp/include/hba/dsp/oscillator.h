@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Band-limited PolyBLEP oscillator primitives (zero-allocation, [[clang::nonblocking]]).
+// `phase` is in cycles, [0, 1); `inc` is the phase increment per sample (frequency / sample rate).
+// Outputs span -1..1; the caller advances and wraps the phase.
 #pragma once
 
 #include <hba/dsp/nonblocking.h>

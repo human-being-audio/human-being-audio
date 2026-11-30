@@ -142,8 +142,8 @@ std::vector<std::uint8_t> exportSmf(const Params& params, const LaneCurves& curv
         events.push_back(hba::core::SmfEvent::msg(n.end, 18, 0x80, n.note, 0));
     }
 
-    // Expression lanes as CC and aftertouch. Pitch bend is written only if a lane targets Pitch Scoop,
-    // and this exporter never writes it.
+    // Expression lanes as CC and aftertouch. This exporter writes no pitch bend, so a lane that targets
+    // Pitch Scoop is left out of the file.
     constexpr std::array<std::pair<LaneTarget, int>, 4> kCcMap{{
         {LaneTarget::cc74Slide, 74},
         {LaneTarget::cc1Mod, 1},

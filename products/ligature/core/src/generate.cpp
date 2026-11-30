@@ -697,8 +697,7 @@ std::vector<int> scalePcs(Key k) {
 std::vector<int> modalScalePcs(Key k, float brightness) {
     if (std::abs(brightness - 0.5f) <= 0.04f)
         return scalePcs(k);
-    // Smooth 7-mode brightness spectrum: Phrygian (dark) -> Aeolian -> Dorian -> Mixolydian -> Ionian -> Lydian
-    // (bright).
+    // Six-mode brightness spectrum: Phrygian (dark) -> Aeolian -> Dorian -> Mixolydian -> Ionian -> Lydian (bright).
     static constexpr std::array<std::array<int, 7>, 6> kModes{{
         {0, 1, 3, 5, 7, 8, 10}, // 0: Phrygian (darkest)
         {0, 2, 3, 5, 7, 8, 10}, // 1: Aeolian
@@ -1762,7 +1761,7 @@ void applyBridgeChoreography(std::vector<Note>& notes, const std::vector<Span>& 
         return std::clamp(static_cast<int>(std::floor((step + 0.02f) / std::max(1.0f, qLen))), 0, 3);
     };
 
-    // Fast path: if all 16 cells are Play and dropBreath is false, nothing to transform (100% legacy identity!).
+    // Fast path: if all 16 cells are Play and dropBreath is false, the notes are left exactly as generated.
     bool anyActive = it.dropBreath;
     for (int r = 0; r < kRoleCount && !anyActive; ++r)
         for (int q = 0; q < 4 && !anyActive; ++q)
@@ -1775,7 +1774,7 @@ void applyBridgeChoreography(std::vector<Note>& notes, const std::vector<Span>& 
     std::vector<Note> extras;
     out.reserve(notes.size() * 2);
 
-    // Pre-Drop Breath window: final beat (4 steps) on 1-bar bridges, or final half-bar (6..8 steps) on >=2-bar bridges.
+    // Pre-Drop Breath window: the final beat (4 steps) on 1-bar bridges, the final 6 steps on longer ones.
     const float breathStart = it.dropBreath ? static_cast<float>(totalSteps) - (totalSteps >= 32 ? 6.0f : 4.0f)
                                             : static_cast<float>(totalSteps) + 1.0f;
 
@@ -1897,7 +1896,7 @@ void applyBridgeChoreography(std::vector<Note>& notes, const std::vector<Span>& 
         }
     }
 
-    // Add tasteful rhythmic build momentum on Arp in Q3 (or final bar of a long bridge) so risers escalate cleanly!
+    // Add rhythmic build momentum on Arp in the third and fourth quarters where they are marked Build.
     for (int q = 2; q < 4; ++q) {
         if (it.choreo[static_cast<std::size_t>(Role::arp)][static_cast<std::size_t>(q)] != BridgeRoleMode::build)
             continue;
@@ -1911,7 +1910,8 @@ void applyBridgeChoreography(std::vector<Note>& notes, const std::vector<Span>& 
             continue;
         const float qs = static_cast<float>(q) * qLen;
         const float qe = qs + qLen;
-        // On long bridges (8-16 bars), pulse 8th-notes during Q2 and tighten to 16ths in the final bar of Q3!
+        // Third quarter: 8ths on bridges of 4 bars or more, 16ths on shorter ones. Fourth quarter: 16ths, except on
+        // 8- and 16-bar bridges, which pulse 8ths through their final bar only.
         const float stepGrid = (it.bars >= 4 && q == 2) ? 2.0f : (it.bars >= 8 ? 2.0f : 1.0f);
         const float activeStart = (it.bars >= 8 && q == 3) ? std::max(qs, qe - 16.0f) : qs;
         for (float t = activeStart; t < qe - 0.1f; t += stepGrid) {
@@ -2022,7 +2022,7 @@ Pattern buildPattern(const Song& song, ItemRef item, int barsOverride,
     if (useDna)
         motifDna = extractMotifDNA(song);
 
-    // Apply Energy macro gently around neutral 0.55 so default songs stay 100% bit-identical.
+    // Energy scales density around its neutral 0.55; within 0.02 of neutral it changes nothing.
     const float energyDelta = std::abs(song.energy - 0.55f) > 0.02f ? (song.energy - 0.55f) : 0.0f;
 
     // Generate LOCKED parts first (as rhythmic/harmonic anchors), then UNLOCKED parts in musical order

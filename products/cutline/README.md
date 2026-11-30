@@ -51,7 +51,7 @@ Patterns and presets are JSON with `"format": 3`. Cutline 2 presets are not load
 ## For developers
 
 - `engine` preset: core, engine and their tests, no JUCE or Visage. `dev` preset: everything.
-- `cutline-render` renders a preset to MIDI (`--mid out.mid`) or its audition kit to a 32-bit float WAV (`--wav out.wav`). `cl-ui-snapshot` renders the editor to a PNG.
+- `cutline-render --preset preset.json` renders a preset to MIDI (`--mid out.mid`) or its audition kit to a 32-bit float WAV (`--wav out.wav`); without `--preset` it renders the default beat. `cl-ui-snapshot` renders the editor to a PNG.
 - Spec: `docs/specs/`. Plans: `docs/plans/`.
 
 ## Building

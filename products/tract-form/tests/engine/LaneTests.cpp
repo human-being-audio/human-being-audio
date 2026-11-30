@@ -1,6 +1,6 @@
 // Movement lanes through the engine (spec, "Revision 0.2", movement): every lane
 // plays tf::laneSend (core's definition, which the interface draws), is
-// smoothed, and moves its target by core's kLaneSpans; lanes can target ten
+// smoothed, and moves its target by core's kLaneSpans; lanes can target thirteen
 // parameters, follow another lane, and play drawn curves.
 #include "helpers.h"
 

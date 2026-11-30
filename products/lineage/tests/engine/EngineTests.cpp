@@ -154,7 +154,7 @@ TEST_CASE("Mono sub band below subSplit maintains >0.99 correlation even at 100%
         const int n = std::min(256, total - pos);
         eng.process(p, {172.0, 0.0, true}, l.data() + pos, r.data() + pos, n);
     }
-    // Extract sub band via 2nd-order LP @ 80 Hz and measure L/R correlation
+    // Extract the sub band with a one-pole low-pass at 70 Hz and measure L/R correlation
     double lpL = 0.0, lpR = 0.0;
     const double c = 1.0 - std::exp(-2.0 * 3.141592653589793 * 70.0 / fs);
     double dot = 0.0, eL = 0.0, eR = 0.0;
@@ -333,7 +333,7 @@ TEST_CASE("Lineage Poly 4 telemetry voice phases follow the sounding voice", "[e
     double moved = 0.0;
     for (std::size_t v = 0; v < first.size(); ++v)
         moved += std::abs(static_cast<double>(second[v] - first[v]));
-    // The mono bank never advances in Poly 4; before the fix these were frozen at their start phases.
+    // The mono bank never advances in Poly 4, so the phases must come from the sounding pool voice.
     CHECK(moved > 0.05);
 }
 
@@ -362,7 +362,7 @@ TEST_CASE("Lineage Filter 1 comb reaches the 24 Hz parameter minimum", "[engine]
             diff = std::max(diff, static_cast<double>(std::abs(at24[i] - at32[i])));
         }
         CAPTURE(fs, diff);
-        // With the old 32 Hz floor a 24 Hz setting rendered exactly the 32 Hz comb.
+        // A comb floor above 24 Hz would render the 24 Hz setting identically to 32 Hz.
         CHECK(diff > 1.0e-3);
     }
 }

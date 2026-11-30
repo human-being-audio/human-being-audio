@@ -27,7 +27,8 @@ bool writeWavFloat32(const fs::path& path, const std::vector<float>& stereo, int
     return hba::core::writeWavFloat(path.string(), stereo, 2, sampleRate);
 }
 
-// Gentle studio polish: DC block, RMS-aware target normalization, soft safety ceiling (-1.2 dBFS), clean fades
+// Gentle studio polish: DC block, RMS-aware target normalization, soft ceiling at peakCeilDb (default
+// -1.2 dBFS), 6 ms / 65 ms fades, then a linear trim to -2 dBTP if the true peak is still above it
 void masterClip(std::vector<float>& stereo, double targetRmsDb, double peakCeilDb) {
     const std::size_t frames = stereo.size() / 2;
     if (frames < 128) return;

@@ -163,7 +163,7 @@ if(LIVECUT_BUILD_PLUGIN)
             juce::juce_recommended_warning_flags)
 
     # JUCE's module sources compile into these targets too, so Clang's effect analysis
-    # (verified by hba_require_nonblocking above) applies to Livecut's own sources.
+    # (verified by hba_require_nonblocking above) is enabled per file, on Livecut's own sources only.
     set_source_files_properties(
         src/CaptureService.cpp src/HostSync.cpp src/PadSurface.cpp src/Parameters.cpp src/PhraseCapture.cpp
         src/PluginEditor.cpp src/PluginModel.cpp src/PluginProcessor.cpp src/Presets.cpp

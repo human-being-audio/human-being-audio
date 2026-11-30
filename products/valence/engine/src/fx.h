@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Valence master stereo FX rack:
-//   1. Vintage Air gentle +1.5 dB @ 17 kHz shelf (honoring hardware BLIT HF lift cleanly)
-//   2. 6-Stage Stereo Allpass Phaser (quadrature LFO + warm feedback)
-//   3. Stereo Ensemble Chorus (dual modulated fractional delay lines)
-//   4. Stereo Ping-Pong Delay (warm filtered analog feedback)
-//   5. 4-Line Modulated Hadamard FDN Reverb (smooth lush tail, zero metallic ring)
+// Valence master stereo FX rack, in processing order (it follows hba::dsp::CharacterStage, which holds
+// Vintage Air and the other Character modes):
+//   1. 6-Stage Stereo Allpass Phaser (quadrature LFO + warm feedback)
+//   2. Stereo Ensemble Chorus (dual modulated fractional delay lines)
+//   3. Stereo Ping-Pong Delay (warm filtered analog feedback)
+//   4. 4-Line Modulated Hadamard FDN Reverb (smooth lush tail, zero metallic ring)
 // Zero audio-thread allocations, strictly [[clang::nonblocking]].
 #pragma once
 

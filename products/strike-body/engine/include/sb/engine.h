@@ -67,12 +67,15 @@ class Engine {
     void reset() noexcept HBA_NONBLOCKING;
     int latencySamples() const noexcept HBA_NONBLOCKING;
 
-    // Trigger via explicit articulation (from UI pads or tests) or MIDI note.
+    // Trigger via explicit articulation (from UI pads or tests) or MIDI note. Audio thread. trigger() starts the
+    // voice from the Params of the last process() or noteOn() call.
     void trigger(Articulation art, float velocity = 1.0f, float pitchRatio = 1.0f) noexcept HBA_NONBLOCKING;
     void noteOn(int midiNote, float velocity, const Params& params) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
     void allNotesOff() noexcept HBA_NONBLOCKING;
 
+    // Audio thread. With numSamples <= 0 or a null buffer it only stores `params` for the next trigger(). While the
+    // Bypass parameter is on it writes silence and the voices do not advance.
     void process(const Params& params, float* outL, float* outR, int numSamples) noexcept HBA_NONBLOCKING;
 
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING { return telemetry_; }
@@ -212,8 +215,10 @@ class Engine {
     TelemetrySnapshot telemetry_{};
 };
 
-// Offline Auto Phase-Align solver: searches bodyPhase (22.5 deg steps) x grid-locked [0..+3.2 ms] shell/wire offsets
-// x polarity to maximize 0-14 ms low/mid constructive transient summation without delaying Body off the DAW grid!
+// Offline Auto Phase-Align solver (allocates; never call on the audio thread): searches bodyPhase (22.5 deg steps)
+// x shell offset [0..+3.2 ms] x polarity, then wire offset [0..+2.0 ms] x polarity, to maximize the correlation of
+// the layers below 700 Hz over the first 18 ms (weighted towards the first 8 ms). Offsets are never negative, so
+// Body is not delayed off the DAW grid.
 AlignResult solveAutoAlign(const Params& baseParams, double sampleRate = 48000.0);
 
 } // namespace sb

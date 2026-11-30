@@ -30,7 +30,7 @@ CornerSpec imprintFromAudio(std::span<const float> monoSamples, double sampleRat
     if (monoSamples.size() < 64 || sampleRate < 8000.0)
         return fallback;
 
-    // Choose integer decimation factor to land effFs in ~16..28 kHz for any rate up to 192 kHz.
+    // Integer decimation factor (1..8) that lands effFs near 24 kHz (18..36 kHz) for any rate up to 192 kHz.
     const int decim = std::clamp(static_cast<int>(std::lround(sampleRate / 24000.0)), 1, 8);
     const double effFs = sampleRate / static_cast<double>(decim);
 

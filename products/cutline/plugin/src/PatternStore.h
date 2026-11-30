@@ -35,7 +35,7 @@ class PatternStore {
     // the store then holds the default bank.
     bool reloadFromState();
 
-    // Bumps on every set, clear and reload, so the UI knows when to fetch the state again.
+    // Bumps on every set, setLive, clear and reload, so the UI knows when to fetch the state again.
     std::uint32_t revision() const noexcept { return revision_.load(std::memory_order_relaxed); }
 
     bool pull(GrooveState& destination) noexcept { return mailbox_.pull(destination); }
