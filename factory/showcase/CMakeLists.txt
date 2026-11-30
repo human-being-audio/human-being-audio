@@ -11,22 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(STUDIO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 
-# Engine-only build for the studio products (zero JUCE / Visage / Catch2 overhead)
-set(LIVECUT_BUILD_PLUGIN OFF CACHE BOOL "" FORCE)
-set(LIVECUT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(TF_BUILD_PLUGIN OFF CACHE BOOL "" FORCE)
-set(TF_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(PF_BUILD_PLUGIN OFF CACHE BOOL "" FORCE)
-set(PF_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(CL_BUILD_PLUGIN OFF CACHE BOOL "" FORCE)
-set(CL_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(TG_BUILD_PLUGIN OFF CACHE BOOL "" FORCE)
-set(TG_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(SB_BUILD_PLUGIN OFF CACHE BOOL "" FORCE)
-set(SB_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(PV_BUILD_PLUGIN OFF CACHE BOOL "" FORCE)
-set(PV_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-
+# Engine-only: a product included with add_subdirectory builds no plugin and no tests (cmake/StudioProject.cmake).
 add_subdirectory("${STUDIO_ROOT}/products/livecut-redux" livecut EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/tract-form" tract EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/pole-field" pole EXCLUDE_FROM_ALL)

@@ -158,6 +158,7 @@ CACHE_INPUTS = {
     "cmake/CPM.cmake": EVERY_NATIVE_CACHE,
     "cmake/StudioDependencies.cmake": EVERY_NATIVE_CACHE,
     "cmake/StudioHelpers.cmake": EVERY_NATIVE_CACHE,
+    "cmake/StudioProject.cmake": EVERY_NATIVE_CACHE,
     "cmake/native-presets.json": EVERY_NATIVE_CACHE,
     "cmake/ubuntu-26.04-packages.txt": ("ubuntu",),
     "cmake/windows-release.ps1": WINDOWS_CACHES,

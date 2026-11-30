@@ -116,7 +116,7 @@ as `Livecut Redux.vst3`, `Livecut Redux.component` and `Livecut Redux.app`.
 
 Useful options:
 
-- `-DLIVECUT_COPY_PLUGIN_AFTER_BUILD=ON` installs the plugins into your user
+- `-DLC_INSTALL_PLUGIN=ON` installs the plugins into your user
   plug-in folders after each build.
 - The `dev` preset builds for this Mac's architecture; the `release` preset
   builds the universal (`arm64;x86_64`) binary.
