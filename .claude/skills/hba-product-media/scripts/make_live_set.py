@@ -146,8 +146,9 @@ def build_device(product, track, spec, ids, cache):
     meta, values, names = ({}, {}, {})
     if track.get("preset"):
         meta, values, names = preset_rows(product, track["preset"])
+    known = set(values)  # validate overrides only against the preset's own parameters, if a preset was loaded
     for k, v in track.get("state", {}).items():
-        if values and k not in values:
+        if known and k not in known:
             sys.exit(f"{product}: unknown parameter '{k}' in state")
         values[k] = str(v)
 
