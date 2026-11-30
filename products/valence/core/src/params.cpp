@@ -85,7 +85,8 @@ constexpr std::array<std::string_view, 5> kOctaveLabels{"-2 oct", "-1 oct", "0",
 constexpr std::array<std::string_view, 3> kQualityLabels{"1x", "2x", "4x"};
 
 constexpr std::array<std::string_view, static_cast<std::size_t>(ModSource::count)> kModSourceNames{
-    "Off", "Velocity", "ModWheel", "Aftertouch", "MPE Slide", "KeyTrack", "Env Amp", "Env Filt", "LFO 1", "LFO 2",
+    "Off",   "Velocity", "ModWheel", "Aftertouch", "MPE Slide", "KeyTrack", "Env Amp", "Env Filt", "LFO 1",
+    "LFO 2", "Macro 1",  "Macro 2",  "Macro 3",    "Macro 4",   "Macro 5",  "Macro 6", "Macro 7",  "Macro 8",
 };
 
 constexpr std::array<std::string_view, static_cast<std::size_t>(ModDest::count)> kModDestNames{
@@ -179,9 +180,20 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::quality, "quality", "Oversample", "", ParamKind::choice, 0.0f, 2.0f, 1.0f, 1.0f, kQualityLabels, false},
     {ParamId::outputGain, "outputGain", "Output", "dB", ParamKind::continuous, -24.0f, 12.0f, -3.0f, 1.0f},
     {ParamId::monoSubHz, "monoSubHz", "Mono Sub", "Hz", ParamKind::continuous, 20.0f, 180.0f, 95.0f, 0.0f},
+
+    // Bank 9 (64..71): assignable macros
+    {ParamId::macro1, "macro1", "Macro 1", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro2, "macro2", "Macro 2", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro3, "macro3", "Macro 3", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro4, "macro4", "Macro 4", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro5, "macro5", "Macro 5", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro6, "macro6", "Macro 6", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro7, "macro7", "Macro 7", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro8, "macro8", "Macro 8", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
 }};
 
-static_assert(kParamCount <= 64, "Keep Valence parameters within 64 for 8-bank Push/DAW ergonomics");
+// Whole banks of eight for Push and other controllers: the instrument's eight, then the macros.
+static_assert(kParamCount == 72, "Valence keeps nine banks of eight host parameters; the ninth is the macros");
 
 std::optional<ParamId> findParam(std::string_view key) noexcept {
     for (std::size_t i = 0; i < kParams.size(); ++i) {

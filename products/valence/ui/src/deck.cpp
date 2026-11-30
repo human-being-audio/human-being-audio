@@ -1569,10 +1569,10 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
         "Click a source or destination to choose;\nshift-click steps back through them.\nDrag a bar to set depth.");
     auto* editor = p.adopt(makeMatrixEditor(ctx));
     p.onLayout = [&p, editor] {
-        editor->setBounds(p.px(kCentreX), p.px(40.0f), p.px(kRightX + kRightW - kCentreX), p.px(170.0f));
+        editor->setBounds(p.px(kCentreX), p.px(40.0f), p.px(kRightX + kRightW - kCentreX), p.px(232.0f));
     };
     p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
-        caps(canvas, ctx, "EIGHT ROUTES", p.px(kCentreX), p.px(24.0f), p.px(12.0f), 0.5f);
+        caps(canvas, ctx, "SIXTEEN ROUTES", p.px(kCentreX), p.px(24.0f), p.px(12.0f), 0.5f);
     };
     return page;
 }
@@ -1663,69 +1663,8 @@ class Deck final : public Panel {
     Smooth reveal_;
 };
 
-// ---------------------------------------------------------------------------------------------
-// Bottom line: the eight macros a controller sees first, and what the voice engine is doing.
-
-class MacroBar final : public Panel {
-  public:
-    explicit MacroBar(Context& ctx) : Panel(ctx) {
-        struct Def {
-            ParamId id;
-            const char* label;
-        };
-        static constexpr Def kDefs[] = {{ParamId::cutoff1, "CUTOFF 1"},     {ParamId::res1, "RES 1"},
-                                        {ParamId::drive, "DRIVE"},          {ParamId::filterBalance, "BALANCE"},
-                                        {ParamId::cutoff2, "CUTOFF 2"},     {ParamId::hyperDetune, "DETUNE"},
-                                        {ParamId::hyperDensity, "DENSITY"}, {ParamId::wtMorph, "MORPH"}};
-        int n = 1;
-        for (const auto& def : kDefs)
-            cells_.push_back(&add<MacroCell>(ctx, def.id, n++, def.label));
-        cells_[0]->setLive([&ctx] { return ctx.model.visuals().effCutoff1; });
-        cells_[2]->setLive([&ctx] { return ctx.model.visuals().effDrive; });
-        cells_[3]->setLive([&ctx] { return ctx.model.visuals().effFilterBal; });
-        cells_[4]->setLive([&ctx] { return ctx.model.visuals().effCutoff2; });
-        cells_[5]->setLive([&ctx] { return ctx.model.visuals().effDetune; });
-        cells_[7]->setLive([&ctx] { return ctx.model.visuals().effMorph; });
-    }
-
-    void resized() override {
-        for (std::size_t i = 0; i < cells_.size(); ++i)
-            cells_[i]->setBounds(px(60.0f + 124.0f * static_cast<float>(i)), px(14.0f), px(108.0f), px(30.0f));
-    }
-
-    void tick() override {
-        const auto& tel = context_.model.visuals();
-        const float key = static_cast<float>(tel.activeNote) * 31.0f + static_cast<float>(tel.activeVoices) +
-                          context_.model.get(ParamId::playMode) * 7.0f + context_.model.get(ParamId::quality) * 3.0f;
-        if (key != key_) {
-            key_ = key;
-            redraw();
-        }
-    }
-
-    void draw(visage::Canvas& canvas) override {
-        canvas.setColor(colour::bg);
-        canvas.rectangle(0.0f, 0.0f, width(), height());
-        hline(canvas, 0.0f, 0.5f, width(), 1.0f, colour::inkA(0.07f));
-        const auto& tel = context_.model.visuals();
-        static constexpr const char* kNames[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-        std::string line;
-        if (tel.activeNote >= 0)
-            line = std::string(kNames[tel.activeNote % 12]) + std::to_string(tel.activeNote / 12 - 1) + "     ";
-        line += choiceName(context_, ParamId::playMode) + "     " + std::to_string(std::max(0, tel.activeVoices)) +
-                " / 16     " + choiceName(context_, ParamId::quality) + " OS";
-        text(canvas, context_, line, width() - px(44.0f) - px(260.0f), px(13.0f), px(260.0f), px(18.0f), 11.0f, 0.5f,
-             Weight::regular, visage::Font::kRight);
-    }
-
-  private:
-    std::vector<MacroCell*> cells_;
-    float key_ = -1.0f;
-};
-
 } // namespace
 
 std::unique_ptr<Panel> makeDeck(Context& context) { return std::make_unique<Deck>(context); }
-std::unique_ptr<Panel> makeMacroBar(Context& context) { return std::make_unique<MacroBar>(context); }
 
 } // namespace vl::ui

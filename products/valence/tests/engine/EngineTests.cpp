@@ -867,3 +867,34 @@ TEST_CASE("A route to glide slides from the first sample of a note", "[engine][m
     // once; a glide is still well short of that after one block.
     CHECK(pitchAfter(true) < 0.8f * pitchAfter(false));
 }
+
+TEST_CASE("A macro moves what it is routed to, from the last of sixteen slots", "[engine][matrix]") {
+    vl::Params p;
+    vl::ModMatrix matrix{};
+    matrix[static_cast<std::size_t>(vl::kModSlotCount - 1)] = {vl::ModSource::macro3, vl::ModDest::cutoff1, -1.0f};
+    const Render open = renderRouted(p, matrix, 48, 0.9f);
+    p[vl::ParamId::macro3] = 1.0f; // four octaves down
+    const Render closed = renderRouted(p, matrix, 48, 0.9f);
+    // Closing the filter takes the top end away: compare the sample-to-sample change, which is mostly highs.
+    const auto brightness = [](const Render& x) {
+        double sum = 0.0;
+        for (std::size_t i = 4801; i < 24000; ++i) {
+            const double d = static_cast<double>(x.l[i] - x.l[i - 1]);
+            sum += d * d;
+        }
+        return std::sqrt(sum / 19199.0);
+    };
+    CHECK(brightness(closed) < 0.5 * brightness(open));
+
+    // A macro routed to a shared destination acts with no voice at all.
+    vl::Params q;
+    q[vl::ParamId::reverbMix] = 0.0f;
+    q[vl::ParamId::delayMix] = 0.0f;
+    q[vl::ParamId::ampRelease] = 0.02f;
+    vl::ModMatrix wet{};
+    wet[0] = {vl::ModSource::macro8, vl::ModDest::reverbMix, 1.0f};
+    const Render dry = renderRouted(q, wet, 48, 0.8f);
+    q[vl::ParamId::macro8] = 1.0f;
+    const Render tail = renderRouted(q, wet, 48, 0.8f);
+    CHECK(rmsRange(tail, 30000, 38400) > 2.0 * rmsRange(dry, 30000, 38400));
+}

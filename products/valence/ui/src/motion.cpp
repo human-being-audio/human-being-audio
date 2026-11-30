@@ -172,7 +172,7 @@ class CurveEditor final : public Panel {
     float drawnKey_ = -1.0f;
 };
 
-// Eight routes in two columns: source, destination, a bipolar amount you drag.
+// Sixteen routes in two columns: source, destination, a bipolar amount you drag.
 class MatrixEditor final : public Panel {
   public:
     explicit MatrixEditor(Context& ctx) : Panel(ctx) {}
@@ -386,14 +386,15 @@ class MatrixEditor final : public Panel {
     };
 
     Row row(int i) const {
+        constexpr int kPerColumn = kModSlotCount / 2;
         const float gap = px(56.0f);
         const float w = (width() - gap) * 0.5f;
-        const float h = std::min(px(40.0f), height() / 4.0f);
+        const float h = std::min(px(40.0f), height() / static_cast<float>(kPerColumn));
         Row r{};
-        r.x = static_cast<float>(i / 4) * (w + gap);
-        r.y = static_cast<float>(i % 4) * h;
+        r.x = static_cast<float>(i / kPerColumn) * (w + gap);
+        r.y = static_cast<float>(i % kPerColumn) * h;
         r.w = w;
-        r.h = h - px(6.0f);
+        r.h = h - px(4.0f);
         r.srcX = px(22.0f);
         r.srcW = px(96.0f);
         r.dstX = px(142.0f);
@@ -406,7 +407,7 @@ class MatrixEditor final : public Panel {
     Hit hit(float mx, float my) const {
         for (int i = 0; i < kModSlotCount; ++i) {
             const Row r = row(i);
-            if (mx < r.x || mx > r.x + r.w || my < r.y || my > r.y + r.h + px(6.0f))
+            if (mx < r.x || mx > r.x + r.w || my < r.y || my > r.y + r.h + px(4.0f)) // up to the next row
                 continue;
             const float lx = mx - r.x;
             return {i, lx < r.dstX - px(20.0f) ? 0 : (lx < r.amtX - px(6.0f) ? 1 : 2)};

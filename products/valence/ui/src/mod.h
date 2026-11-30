@@ -42,6 +42,18 @@ int ensureRoute(Model& model, ModSource source, ModDest dest, float amount = 0.3
 
 // The menu every control opens on a right-click: what moves it, add or remove a source, reset.
 void showControlMenu(Context& ctx, visage::Frame& anchor, ParamId id, visage::Point at);
+// A macro's own menu: what it moves, with depth, invert and remove for each.
+void showMacroMenu(Context& ctx, visage::Frame& anchor, ModSource macro, visage::Point at);
+
+// Carrying a source onto a control (window pixels). `carryDrop` routes it to the control under the
+// pointer as one undo step and ends the carry; it returns whether a route was made.
+void carryStart(Context& ctx, ModSource source, visage::Point from);
+void carryMove(Context& ctx, visage::Point at);
+bool carryDrop(Context& ctx);
+void carryCancel(Context& ctx);
+
+bool isMacro(ModSource source);
+ParamId macroParam(ModSource source);
 
 // The row of sources above the bench. Hover one to see what it moves, click to open it, drag it
 // onto a control to route it there.

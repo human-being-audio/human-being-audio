@@ -215,9 +215,35 @@ const char* sourceTag(ModSource source) {
         return "LFO 1";
     case ModSource::lfo2:
         return "LFO 2";
+    case ModSource::macro1:
+        return "M1";
+    case ModSource::macro2:
+        return "M2";
+    case ModSource::macro3:
+        return "M3";
+    case ModSource::macro4:
+        return "M4";
+    case ModSource::macro5:
+        return "M5";
+    case ModSource::macro6:
+        return "M6";
+    case ModSource::macro7:
+        return "M7";
+    case ModSource::macro8:
+        return "M8";
     default:
         return "Matrix";
     }
+}
+
+bool isMacro(ModSource source) {
+    return static_cast<int>(source) >= static_cast<int>(ModSource::macro1) &&
+           static_cast<int>(source) < static_cast<int>(ModSource::macro1) + kMacroCount;
+}
+
+ParamId macroParam(ModSource source) {
+    const int k = std::clamp(static_cast<int>(source) - static_cast<int>(ModSource::macro1), 0, kMacroCount - 1);
+    return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + k);
 }
 
 bool sourceBipolar(ModSource source) {
@@ -265,6 +291,10 @@ bool sourceLive(Model& model, ModSource source, float& value) {
         value = tel.envFiltValue;
         return tel.sounding;
     default:
+        if (isMacro(source)) { // a macro is where its control is, sounding or not
+            value = model.get(macroParam(source));
+            return true;
+        }
         return false;
     }
 }
@@ -398,6 +428,100 @@ void showControlMenu(Context& ctx, visage::Frame& anchor, ParamId id, visage::Po
                 return;
             if (s.source != ModSource::off)
                 ctx.selectedSource = s.source;
+            m.beginMatrixEdit();
+            m.setModSlot(slot, s);
+        }
+    };
+    menu.show(&anchor, at);
+}
+
+void carryStart(Context& ctx, ModSource source, visage::Point from) {
+    ctx.dragSource = source;
+    ctx.hoverSource = source;
+    ctx.dragFrom = from;
+    ctx.dragAt = from;
+    ctx.dropTarget = -1;
+}
+
+void carryMove(Context& ctx, visage::Point at) {
+    ctx.dragAt = at;
+    ctx.dropTarget = targetAt(ctx, at);
+}
+
+bool carryDrop(Context& ctx) {
+    const ModSource source = ctx.dragSource;
+    const int target = ctx.dropTarget;
+    bool routed = false;
+    if (source != ModSource::off && target >= 0 && target < static_cast<int>(ctx.modTargets.size())) {
+        if (const auto dest = destFor(ctx.modTargets[static_cast<std::size_t>(target)].id)) {
+            routed = ensureRoute(ctx.model, source, *dest) >= 0;
+            if (routed)
+                ctx.selectedSource = source;
+        }
+    }
+    carryCancel(ctx);
+    return routed;
+}
+
+void carryCancel(Context& ctx) {
+    ctx.dragSource = ModSource::off;
+    ctx.dropTarget = -1;
+}
+
+void showMacroMenu(Context& ctx, visage::Frame& anchor, ModSource macro, visage::Point at) {
+    Model& model = ctx.model;
+    struct Held {
+        int slot;
+        ModSlot route;
+    };
+    std::vector<Held> routes;
+    for (int i = 0; i < kModSlotCount; ++i) {
+        const ModSlot slot = model.modSlot(i);
+        if (slot.source == macro)
+            routes.push_back({i, slot});
+    }
+    visage::PopupMenu menu;
+    menu.addOption(-2, std::string(modSourceName(macro))).enable(false);
+    for (const Held& h : routes) {
+        visage::PopupMenu sub(std::string(modDestName(h.route.dest)) + "   " + percent(h.route.amount));
+        for (std::size_t d = 0; d < kDepths.size(); ++d)
+            sub.addOption(kRouteBase + h.slot * 16 + kFirstDepth + static_cast<int>(d), percent(kDepths[d]));
+        sub.addBreak();
+        sub.addOption(kRouteBase + h.slot * 16 + kInvert, "Invert");
+        sub.addOption(kRouteBase + h.slot * 16 + kRemove, "Remove");
+        menu.addSubMenu(std::move(sub));
+    }
+    menu.addOption(-3, routes.empty() ? "Drag the number onto a control to assign" : "Drag the number to add a target")
+        .enable(false);
+    menu.addBreak();
+    menu.addOption(kReset, "Set to zero");
+    menu.addOption(kShowMatrix, "Show the matrix");
+    menu.onSelection() = [&ctx, macro, routes](int option) {
+        Model& m = ctx.model;
+        if (option == kReset) {
+            const ParamId id = macroParam(macro);
+            m.begin(id);
+            m.set(id, spec(id).def);
+            m.end(id);
+        } else if (option == kShowMatrix) {
+            ctx.setMotion(MotionTab::matrix);
+        } else if (option >= kRouteBase && option < kRouteBase + kModSlotCount * 16) {
+            const int slot = (option - kRouteBase) / 16, action = (option - kRouteBase) % 16;
+            ModSlot s = m.modSlot(slot);
+            // Act only if the slot still holds the route the menu was built for.
+            bool same = false;
+            for (const Held& h : routes)
+                same = same || (h.slot == slot && h.route.source == s.source && h.route.dest == s.dest);
+            if (!same)
+                return;
+            if (action == kRemove)
+                s = ModSlot{};
+            else if (action == kInvert)
+                s.amount = -s.amount;
+            else if (action - kFirstDepth < static_cast<int>(kDepths.size()))
+                s.amount = kDepths[static_cast<std::size_t>(action - kFirstDepth)];
+            if (s == m.modSlot(slot))
+                return;
             m.beginMatrixEdit();
             m.setModSlot(slot, s);
         }
@@ -591,12 +715,9 @@ void SourceStrip::mouseDrag(const visage::MouseEvent& e) {
         if (std::hypot(e.position.x - downX_, e.position.y - downY_) < context_.px(5.0f))
             return;
         carrying_ = true;
-        context_.dragSource = chip.source;
-        context_.hoverSource = chip.source;
-        context_.dragFrom = positionInWindow() + visage::Point(chip.x + chip.w * 0.5f, height() * 0.5f);
+        carryStart(context_, chip.source, positionInWindow() + visage::Point(chip.x + chip.w * 0.5f, height() * 0.5f));
     }
-    context_.dragAt = positionInWindow() + e.position;
-    context_.dropTarget = targetAt(context_, context_.dragAt);
+    carryMove(context_, positionInWindow() + e.position);
 }
 
 void SourceStrip::mouseUp(const visage::MouseEvent& e) {
@@ -610,14 +731,10 @@ void SourceStrip::mouseUp(const visage::MouseEvent& e) {
         return;
     const ModSource source = chips_[static_cast<std::size_t>(pressed)].source;
     if (carrying_) {
-        const int target = context_.dropTarget;
-        if (target >= 0 && target < static_cast<int>(context_.modTargets.size())) {
-            if (const auto dest = destFor(context_.modTargets[static_cast<std::size_t>(target)].id)) {
-                if (ensureRoute(context_.model, source, *dest) >= 0)
-                    context_.selectedSource = source;
-            }
-        }
-        endCarry();
+        carrying_ = false;
+        carryDrop(context_);
+        if (hover_ < 0)
+            context_.hoverSource = ModSource::off;
         return;
     }
     if (source != ModSource::off)
@@ -629,8 +746,7 @@ void SourceStrip::endCarry() {
     if (!carrying_)
         return;
     carrying_ = false;
-    context_.dragSource = ModSource::off;
-    context_.dropTarget = -1;
+    carryCancel(context_);
     if (hover_ < 0)
         context_.hoverSource = ModSource::off;
 }

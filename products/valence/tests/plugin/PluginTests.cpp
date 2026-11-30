@@ -420,3 +420,44 @@ TEST_CASE("Valence About page draws the current logo", "[plugin][brand]") {
     CHECK(ink > 400);
     CHECK(coloured == 0);
 }
+
+TEST_CASE("Valence keeps sixteen matrix slots and loads eight-slot sessions", "[plugin][state]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+    const vl::ModSlot last{vl::ModSource::macro2, vl::ModDest::reverbMix, -0.4f};
+    model.beginMatrixEdit();
+    model.setModSlot(vl::kModSlotCount - 1, last);
+    model.set(vl::ParamId::macro2, 0.6f);
+
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+    vl::PluginProcessor restored;
+    restored.prepareToPlay(48000.0, 256);
+    restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    const auto back = restored.modMatrix()[static_cast<std::size_t>(vl::kModSlotCount - 1)];
+    CHECK(back.source == last.source);
+    CHECK(back.dest == last.dest);
+    CHECK(back.amount == Catch::Approx(last.amount).margin(0.001f));
+    CHECK(restored.currentParams()[vl::ParamId::macro2] == Catch::Approx(0.6f).margin(0.001f));
+
+    // A session saved when the matrix had eight slots: the first eight come back, the rest are off.
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(blob.getData(), static_cast<int>(blob.getSize()));
+    REQUIRE(xml != nullptr);
+    auto tree = juce::ValueTree::fromXml(*xml);
+    juce::String eight;
+    for (int i = 0; i < 8; ++i)
+        eight << (i > 0 ? ";" : "") << (i == 0 ? "8,0,0.5000" : "0,0,0.0000");
+    REQUIRE(tree.hasProperty("ValenceMatrix"));
+    tree.setProperty("ValenceMatrix", eight, nullptr);
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), old);
+    // Loaded into the processor that already has slot 16 in use, so clearing the rest is what is tested.
+    REQUIRE(restored.modMatrix()[static_cast<std::size_t>(vl::kModSlotCount - 1)].source == vl::ModSource::macro2);
+    restored.setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    CHECK(restored.modMatrix()[0].source == vl::ModSource::lfo1);
+    CHECK(restored.modMatrix()[0].amount == Catch::Approx(0.5f).margin(0.001f));
+    for (int i = 1; i < vl::kModSlotCount; ++i)
+        CHECK(restored.modMatrix()[static_cast<std::size_t>(i)].source == vl::ModSource::off);
+}

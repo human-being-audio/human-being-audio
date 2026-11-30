@@ -178,8 +178,9 @@ enum class PlayMode : std::uint8_t {
     unison4Spread = 6,
 };
 
-// 8-Slot Visual Modulation Matrix (persisted in state/presets while keeping <= 64 DAW params)
-inline constexpr int kModSlotCount = 8;
+// 16-slot modulation matrix, persisted in state and presets rather than as host parameters.
+// Saved matrices with fewer slots load with the rest off.
+inline constexpr int kModSlotCount = 16;
 
 enum class ModSource : std::uint8_t {
     off = 0,
@@ -192,8 +193,19 @@ enum class ModSource : std::uint8_t {
     envFilt = 7,
     lfo1 = 8,
     lfo2 = 9,
-    count = 10,
+    // The eight macros: host-automatable controls whose only job is to move whatever they are routed to.
+    macro1 = 10,
+    macro2 = 11,
+    macro3 = 12,
+    macro4 = 13,
+    macro5 = 14,
+    macro6 = 15,
+    macro7 = 16,
+    macro8 = 17,
+    count = 18,
 };
+
+inline constexpr int kMacroCount = 8;
 
 enum class ModDest : std::uint8_t {
     cutoff1 = 0,
@@ -345,6 +357,16 @@ enum class ParamId : std::size_t {
     quality,
     outputGain,
     monoSubHz,
+
+    // Bank 9 (64..71): assignable macros, after everything else so existing automation keeps its place
+    macro1,
+    macro2,
+    macro3,
+    macro4,
+    macro5,
+    macro6,
+    macro7,
+    macro8,
 
     count
 };

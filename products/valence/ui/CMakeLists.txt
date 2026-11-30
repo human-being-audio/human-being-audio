@@ -11,6 +11,7 @@ add_library(vl_ui STATIC
     src/deck.cpp
     src/editor.cpp
     src/library.cpp
+    src/macros.cpp
     src/mod.cpp
     src/mod.h
     src/motion.cpp

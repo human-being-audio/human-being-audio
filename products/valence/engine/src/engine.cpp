@@ -41,6 +41,15 @@ namespace vl {
 
 namespace {
 
+constexpr ParamId macroParam(int k) noexcept {
+    return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + std::clamp(k, 0, kMacroCount - 1));
+}
+
+// 0..7 for a macro source (callers only pass macros).
+constexpr int macroIndex(ModSource s) noexcept {
+    return std::clamp(static_cast<int>(s) - static_cast<int>(ModSource::macro1), 0, kMacroCount - 1);
+}
+
 inline double polyBlep(double t, double dt) noexcept VL_NONBLOCKING {
     if (dt <= 0.0)
         return 0.0;
@@ -981,6 +990,7 @@ struct Engine::Impl {
     Smoother smCutoff1{}, smCutoff2{}, smRes1{}, smRes2{}, smDrive{}, smFilterBal{};
     Smoother smHyperDetune{}, smHyperDensity{}, smHyperSpread{}, smWtMorph{}, smOsc1Shape{};
     Smoother smOscBalance{}, smSubLevel{}, smNoiseLevel{}, smSync{}, smFm{}, smRing{}, smOutputGain{}, smMonoSubHz{};
+    std::array<Smoother, kMacroCount> smMacro{};
     Smoother smPitchBend{}, smModWheel{}, smAftertouch{};
 
     TelemetrySnapshot snap{};
@@ -1007,6 +1017,8 @@ struct Engine::Impl {
         smOscBalance.snap(static_cast<double>(params[ParamId::oscBalance]));
         smSubLevel.snap(static_cast<double>(params[ParamId::subLevel]));
         smNoiseLevel.snap(static_cast<double>(params[ParamId::noiseLevel]));
+        for (int k = 0; k < kMacroCount; ++k)
+            smMacro[static_cast<std::size_t>(k)].snap(static_cast<double>(params[macroParam(k)]));
         smSync.snap(static_cast<double>(params[ParamId::syncAmount]));
         smFm.snap(static_cast<double>(params[ParamId::fmAmount]));
         smRing.snap(static_cast<double>(params[ParamId::ringMod]));
@@ -1060,6 +1072,8 @@ struct Engine::Impl {
         smOscBalance.prepare(sampleRate, 0.015, def[ParamId::oscBalance]);
         smSubLevel.prepare(sampleRate, 0.015, def[ParamId::subLevel]);
         smNoiseLevel.prepare(sampleRate, 0.015, def[ParamId::noiseLevel]);
+        for (int k = 0; k < kMacroCount; ++k)
+            smMacro[static_cast<std::size_t>(k)].prepare(sampleRate, 0.015, def[macroParam(k)]);
         smSync.prepare(sampleRate, 0.015, def[ParamId::syncAmount]);
         smFm.prepare(sampleRate, 0.015, def[ParamId::fmAmount]);
         smRing.prepare(sampleRate, 0.015, def[ParamId::ringMod]);
@@ -1499,6 +1513,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double oscBal = d.smOscBalance.next(static_cast<double>(params[ParamId::oscBalance]));
         const double subLvl = d.smSubLevel.next(static_cast<double>(params[ParamId::subLevel]));
         const double noiseLvl = d.smNoiseLevel.next(static_cast<double>(params[ParamId::noiseLevel]));
+        std::array<double, kMacroCount> macros{};
+        for (int k = 0; k < kMacroCount; ++k)
+            macros[static_cast<std::size_t>(k)] =
+                d.smMacro[static_cast<std::size_t>(k)].next(static_cast<double>(params[macroParam(k)]));
         const double syncBase = d.smSync.next(static_cast<double>(params[ParamId::syncAmount]));
         const double fmBase = d.smFm.next(static_cast<double>(params[ParamId::fmAmount]));
         const double ringBase = d.smRing.next(static_cast<double>(params[ParamId::ringMod]));
@@ -1547,6 +1565,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 break;
             case ModSource::lfo2:
                 src = d.prevL2;
+                break;
+            default: // the macros
+                src = macros[static_cast<std::size_t>(macroIndex(slot.source))];
                 break;
             }
             const double val = src * static_cast<double>(slot.amount) * modDestInfo(slot.dest).reach;
@@ -1824,6 +1845,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                         break;
                     case ModSource::lfo2:
                         src = vL2;
+                        break;
+                    default: // the macros
+                        src = macros[static_cast<std::size_t>(macroIndex(slot.source))];
                         break;
                     }
                     // How far a full-depth route moves each destination comes from one table, which

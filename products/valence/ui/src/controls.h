@@ -165,30 +165,6 @@ class Toggle final : public ParamFrame {
     bool primed_ = false;
 };
 
-// One of the eight macro read-outs on the bottom line (drag vertically).
-class MacroCell final : public ParamFrame {
-  public:
-    MacroCell(Context& context, ParamId id, int number, std::string label);
-    ~MacroCell() override;
-    void setLive(std::function<float()> provider) { live_ = std::move(provider); }
-    void tick() override;
-    void mouseDown(const visage::MouseEvent& e) override;
-    void mouseUp(const visage::MouseEvent& e) override;
-    void mouseEnter(const visage::MouseEvent& e) override;
-    void mouseExit(const visage::MouseEvent& e) override;
-
-  private:
-    void paint(visage::Canvas& canvas) override;
-    bool held_ = false;
-    int number_;
-    std::string label_;
-    std::function<float()> live_;
-    Spring shown_;
-    Smooth hover_;
-    float drawnLive_ = -1.0f, modKey_ = -1.0f;
-    bool primed_ = false;
-};
-
 // Tabs that are not parameters (deck pages, motion sources).
 class TabRow final : public visage::Frame, public Live {
   public:
