@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "vl/ui/editor.h"
 
+#include "field.h"
 #include "mod.h"
 #include "panels.h"
 #include "top_bar.h"
@@ -43,12 +44,24 @@ struct Editor::Impl final {
         host.addPlaced(deck.get(), kDeck);
         host.addPlaced(macroBar.get(), kMacroBar);
         host.addPlaced(overlay.get(), kWhole); // last, so a carried source is drawn over everything
+        context.editText = [this](visage::Frame& anchor, float x, float y, float w, float h, const std::string& text,
+                                  float size, std::function<void(const std::string&)> commit) {
+            field.open(anchor, x, y, w, h, text, size, std::move(commit));
+        };
+    }
+
+    ~Impl() {
+        // The field may be parented to a control that is about to go: take it out first.
+        if (field.parent() != nullptr)
+            field.parent()->removeChild(&field);
+        context.editText = nullptr;
     }
 
     Context context;
     hba::ui::StudioEditorWindow<Context> host;
     TopBar topBar;
     std::unique_ptr<Panel> bench, deck, macroBar, overlay;
+    EditField field{context, "Value"};
     std::chrono::steady_clock::time_point last{};
     bool primed = false;
     float forcedDt = 0.0f;            // > 0 while a test script is stepping time itself
@@ -95,6 +108,29 @@ void Editor::advance(int ticks, float dtSeconds) {
     for (int i = 0; i < ticks; ++i)
         impl_->host.timerCallback();
     impl_->forcedDt = 0.0f;
+}
+
+bool Editor::typeText(const std::string& text) {
+    if (impl_->field.isOpen()) {
+        impl_->field.enter(text);
+        return true;
+    }
+    EditField* found = nullptr;
+    const std::function<void(visage::Frame&)> walk = [&](visage::Frame& f) {
+        for (auto* child : f.children()) {
+            if (!child->isVisible() || found != nullptr)
+                continue;
+            if (auto* field = dynamic_cast<EditField*>(child))
+                found = field;
+            else
+                walk(*child);
+        }
+    };
+    walk(impl_->host.window());
+    if (found == nullptr)
+        return false;
+    found->enter(text);
+    return true;
 }
 
 void Editor::setPointerState(bool alt, bool rightButton) {

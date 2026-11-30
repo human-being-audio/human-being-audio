@@ -50,6 +50,10 @@ class MacroSlot final : public ParamFrame {
             if (slot.source == source())
                 key += static_cast<float>(i + 1) * 13.0f + static_cast<float>(slot.dest) * 3.0f + slot.amount * 31.0f;
         }
+        if (const std::string named = context_.model.macroName(k_); named != drawnName_) {
+            drawnName_ = named;
+            moving = true;
+        }
         if (key != key_) {
             key_ = key;
             moving = true;
@@ -79,7 +83,11 @@ class MacroSlot final : public ParamFrame {
         if (carrying_ || onHandleDown_ || held_)
             return; // a second button mid-gesture
         if (e.shouldTriggerPopup()) {
-            showMacroMenu(context_, *this, source(), e.position);
+            showMacroMenu(context_, *this, source(), e.position, [this] { rename(); });
+            return;
+        }
+        if (e.repeatClickCount() >= 2 && onLabel(e.position.x)) { // double-click the name to rename
+            rename();
             return;
         }
         button_ = e.button_id;
@@ -131,6 +139,26 @@ class MacroSlot final : public ParamFrame {
 
   private:
     ModSource source() const { return macroSource(k_); }
+    bool onLabel(float x) const { return x >= context_.px(16.0f) && x < width() - context_.px(30.0f); }
+
+    void rename() {
+        if (!context_.editText)
+            return;
+        context_.editText(*this, context_.px(12.0f), -context_.px(3.0f), width() - context_.px(10.0f),
+                          context_.px(22.0f), context_.model.macroName(k_), 11.5f, [this](const std::string& typed) {
+                              // At most 24 characters, cut between characters, not inside one.
+                              std::string name;
+                              int count = 0;
+                              for (std::size_t i = 0; i < typed.size(); ++i) {
+                                  const auto c = static_cast<unsigned char>(typed[i]);
+                                  if ((c & 0xC0u) != 0x80u && ++count > 24)
+                                      break;
+                                  name.push_back(typed[i]);
+                              }
+                              context_.model.setMacroName(k_, name);
+                              redraw();
+                          });
+    }
     float handleX() const { return context_.px(7.0f); }
     bool onHandle(float x) const { return x < context_.px(16.0f); }
 
@@ -161,9 +189,11 @@ class MacroSlot final : public ParamFrame {
                      lit ? 1.0f : (routes.empty() ? 0.5f : 0.9f), Weight::medium, visage::Font::kCenter,
                      lit ? colour::bg : colour::ink);
 
-        // Its name is what it moves.
+        // Its own name if it has one, else what it moves.
         std::string label = "MACRO " + std::to_string(k_ + 1);
-        if (!routes.empty()) {
+        if (const std::string named = ctx.model.macroName(k_); !named.empty()) {
+            label = named;
+        } else if (!routes.empty()) {
             label = std::string(modDestName(routes.front().dest));
             if (routes.size() > 1)
                 label += " +" + std::to_string(routes.size() - 1);
@@ -191,6 +221,7 @@ class MacroSlot final : public ParamFrame {
     Spring shown_;
     Smooth hover_;
     float key_ = -1.0f, downX_ = 0.0f, downY_ = 0.0f;
+    std::string drawnName_;
     bool primed_ = false, carrying_ = false, onHandleDown_ = false, held_ = false;
     visage::MouseButton button_ = visage::kMouseButtonNone;
 };

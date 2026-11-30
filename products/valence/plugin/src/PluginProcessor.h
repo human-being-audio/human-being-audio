@@ -54,9 +54,14 @@ class PluginProcessor final : public juce::AudioProcessor,
         LfoCurves curves = defaultLfoCurves();
         ModMatrix modMatrix = defaultModMatrix();
         std::string presetName;
+        MacroNames macroNames{};
 
         bool operator==(const HistorySnapshot&) const = default;
     };
+
+    // The macros' names live in the session (message thread only), saved with it and with presets.
+    MacroNames macroNames() const;
+    void setMacroNames(const MacroNames& names);
 
     ModMatrix modMatrix() const noexcept { return matrixState_; }
     void setModMatrix(const ModMatrix& matrix);

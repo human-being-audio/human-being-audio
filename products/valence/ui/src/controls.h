@@ -69,6 +69,17 @@ class Tape final : public ParamFrame, public Context::Settler {
     void setText(std::function<std::string(float)> provider) { textProvider_ = std::move(provider); }
     // Replaces the labels engraved on the scale, for a control read in other terms than its units.
     void setTickText(std::function<std::string(float)> provider) { tickProvider_ = std::move(provider); }
+    // A scale of named steps instead of the parameter's own ticks (a synced LFO's note values). An empty
+    // list means the ordinary scale.
+    struct GridTick {
+        float value = 0.0f; // real units
+        std::string label;
+    };
+    void setGrid(std::function<std::vector<GridTick>()> grid) { grid_ = std::move(grid); }
+
+    // The values the scale snaps to: the ticks it draws. Shift moves freely between them.
+    std::vector<float> snapPoints() const;
+    float snap(float real) const;
     // Width reserved for the label and read-out before the scale begins (design px).
     void setLabelWidth(float designPx) { labelWidth_ = designPx; }
     // When this returns false the scale recedes: still usable, but plainly not in play right now.
@@ -100,9 +111,17 @@ class Tape final : public ParamFrame, public Context::Settler {
     float railReal(float norm) const;
     float modKey() const; // changes whenever what is drawn about modulation changes
 
+    void stepGrid(int direction); // one tick up or down, as one nudge
+    void typeValue();             // opens the text field over the read-out
+    bool onReadout(float x, float y) const;
+
     std::string label_;
     std::function<float()> live_;
     std::function<std::string(float)> textProvider_, tickProvider_;
+    std::function<std::vector<GridTick>()> grid_;
+    bool readoutPress_ = false; // the press began on the number: a click there types a value
+    bool coastFree_ = false;    // a flick made with Shift glides off the grid
+    float pressX_ = 0.0f, pressY_ = 0.0f, wheelAccum_ = 0.0f;
     std::function<bool()> relevant_;
     Smooth presence_;
     float shownPresence_ = 1.0f;

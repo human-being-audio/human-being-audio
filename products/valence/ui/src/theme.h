@@ -66,6 +66,12 @@ struct Context {
     visage::Point dragFrom{}, dragAt{}; // window pixels
     int dropTarget = -1;                // index into modTargets while a carried source is over one
 
+    // Type a value or a name over a control: shows one shared text field at `anchor`'s local bounds.
+    // Set by the editor; empty in a context without one.
+    std::function<void(visage::Frame& anchor, float x, float y, float w, float h, const std::string& text,
+                       float designSize, std::function<void(const std::string&)> commit)>
+        editText;
+
     Focus focus = Focus::filter1;
     Focus beforeLibrary = Focus::filter1;
     MotionTab motionTab = MotionTab::lfo1;

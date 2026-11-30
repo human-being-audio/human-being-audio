@@ -139,6 +139,11 @@ LfoCurves defaultLfoCurves() noexcept;
 double lfoRateToBeats(float rateHz) noexcept VL_NONBLOCKING;
 std::string_view formatSyncDivision(float rateHz) noexcept;
 
+// A synced LFO's rate control picks one of these note values; each has a rate value that selects it.
+inline constexpr int kSyncDivisionCount = 14;
+float syncDivisionRate(int index) noexcept;
+std::string_view syncDivisionLabel(int index) noexcept;
+
 enum class Lfo1Dest : std::uint8_t {
     cutoff1 = 0,
     cutoffBoth = 1,
@@ -515,6 +520,9 @@ float clampToRange(const ParamSpec& s, float real) noexcept VL_NONBLOCKING;
 float toNormalised(const ParamSpec& s, float real) noexcept VL_NONBLOCKING;
 float fromNormalised(const ParamSpec& s, float norm) noexcept VL_NONBLOCKING;
 std::string formatValue(const ParamSpec& s, float real);
+// A typed value, read the way formatValue writes it ("2.4k", "350 ms", "-3 dB", "40%", "On", a choice's
+// name). Clamped to the range; nothing if it cannot be read.
+std::optional<float> parseValueText(const ParamSpec& s, std::string_view text);
 
 struct Params {
     std::array<float, kParamCount> values{};

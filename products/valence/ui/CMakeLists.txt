@@ -10,6 +10,8 @@ add_library(vl_ui STATIC
     src/controls.h
     src/deck.cpp
     src/editor.cpp
+    src/field.cpp
+    src/field.h
     src/library.cpp
     src/macros.cpp
     src/mod.cpp

@@ -1548,9 +1548,19 @@ std::unique_ptr<Page> lfoPage(Context& ctx, int lane) {
     Page& p = *page;
     p.tokens(shape, nullptr, 11.5f, 12.0f);
     p.chooser(dest, "MOVES");
-    p.tape(rate, "RATE").setText([&ctx, shape, rate](float v) {
+    auto& rateTape = p.tape(rate, "RATE");
+    rateTape.setText([&ctx, shape, rate](float v) {
         const int s = static_cast<int>(std::lround(ctx.model.get(shape)));
         return isLfoSynced(s) ? std::string(formatSyncDivision(v)) : formatValue(spec(rate), v);
+    });
+    // Synced, the scale is the note values themselves, and it snaps from one to the next.
+    rateTape.setGrid([&ctx, shape] {
+        std::vector<Tape::GridTick> ticks;
+        if (isLfoSynced(static_cast<int>(std::lround(ctx.model.get(shape))))) {
+            for (int i = 0; i < kSyncDivisionCount; ++i)
+                ticks.push_back({syncDivisionRate(i), std::string(syncDivisionLabel(i))});
+        }
+        return ticks;
     });
     p.tape(amt, "DEPTH");
     auto* editor = p.adopt(makeCurveEditor(ctx, lane));

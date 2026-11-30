@@ -468,7 +468,8 @@ void carryCancel(Context& ctx) {
     ctx.dropTarget = -1;
 }
 
-void showMacroMenu(Context& ctx, visage::Frame& anchor, ModSource macro, visage::Point at) {
+void showMacroMenu(Context& ctx, visage::Frame& anchor, ModSource macro, visage::Point at,
+                   std::function<void()> rename) {
     Model& model = ctx.model;
     struct Held {
         int slot;
@@ -494,11 +495,16 @@ void showMacroMenu(Context& ctx, visage::Frame& anchor, ModSource macro, visage:
     menu.addOption(-3, routes.empty() ? "Drag the number onto a control to assign" : "Drag the number to add a target")
         .enable(false);
     menu.addBreak();
+    constexpr int kRename = 3002;
+    menu.addOption(kRename, "Rename");
     menu.addOption(kReset, "Set to zero");
     menu.addOption(kShowMatrix, "Show the matrix");
-    menu.onSelection() = [&ctx, macro, routes](int option) {
+    menu.onSelection() = [&ctx, macro, routes, rename = std::move(rename)](int option) {
         Model& m = ctx.model;
-        if (option == kReset) {
+        if (option == kRename) {
+            if (rename)
+                rename();
+        } else if (option == kReset) {
             const ParamId id = macroParam(macro);
             m.begin(id);
             m.set(id, spec(id).def);

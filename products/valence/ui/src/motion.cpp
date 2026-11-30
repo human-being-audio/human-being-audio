@@ -18,7 +18,10 @@ namespace {
 
 class CurveEditor final : public Panel {
   public:
-    CurveEditor(Context& ctx, int lane) : Panel(ctx), lane_(std::clamp(lane, 0, kLfoLaneCount - 1)) {}
+    CurveEditor(Context& ctx, int lane) : Panel(ctx), lane_(std::clamp(lane, 0, kLfoLaneCount - 1)) {
+        // Points land on the grid both ways: sixteenths across, quarters of the swing up and down.
+        gesture_.setValueDivisions(kValueSteps);
+    }
 
     void tick() override {
         if (!isVisible())
@@ -45,15 +48,20 @@ class CurveEditor final : public Panel {
         const int shape = static_cast<int>(std::lround(context_.model.get(shapeId())));
         const bool custom = isLfoCustom(shape);
 
-        caps(canvas, context_, custom ? "CURVE" : "CURVE  \xc2\xb7  DRAW, OR PICK A SHAPE", 0.0f, px(2.0f), px(12.0f),
-             0.5f);
+        caps(canvas, context_, custom ? "CURVE" : "CURVE  \xc2\xb7  DRAW OR PICK", 0.0f, px(2.0f), px(12.0f), 0.5f);
 
         for (int k = 0; k <= 16; ++k) {
             const bool beat = k % 4 == 0;
             vline(canvas, area.x + area.width * static_cast<float>(k) / 16.0f, area.y, area.height, line,
                   colour::inkA(beat ? 0.16f : 0.06f));
         }
-        hline(canvas, area.x, area.y + area.height * 0.5f, area.width, line, colour::inkA(0.12f));
+        // The levels a point snaps to; the centre line a little stronger.
+        const auto inner0 = innerArea(area);
+        for (int k = 0; k <= kValueSteps; ++k) {
+            const float v = -1.0f + 2.0f * static_cast<float>(k) / static_cast<float>(kValueSteps);
+            hline(canvas, area.x, hba::ui::edit::toY(inner0, v), area.width, line,
+                  colour::inkA(k * 2 == kValueSteps ? 0.14f : 0.05f));
+        }
         hline(canvas, area.x, area.y + area.height, area.width, line, colour::inkA(0.25f));
         for (int k = 0; k < 4; ++k)
             text(canvas, context_, std::to_string(k + 1), area.x + area.width * static_cast<float>(k) / 4.0f + px(5.0f),
@@ -167,6 +175,7 @@ class CurveEditor final : public Panel {
     }
 
     int lane_;
+    static constexpr int kValueSteps = 8;
     hba::ui::edit::Gesture gesture_{};
     hba::dsp::Curve editCurve_{};
     float drawnKey_ = -1.0f;

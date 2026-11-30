@@ -4,6 +4,8 @@
 #include <hba/core/param_math.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 
@@ -296,6 +298,110 @@ std::string formatValue(const ParamSpec& s, float real) {
 double lfoRateToBeats(float rateHz) noexcept VL_NONBLOCKING { return kSyncBeats[syncDivIndex(rateHz)]; }
 
 std::string_view formatSyncDivision(float rateHz) noexcept { return kSyncLabels[syncDivIndex(rateHz)]; }
+
+static_assert(kSyncDivisionCount == static_cast<int>(kSyncBeats.size()));
+
+float syncDivisionRate(int index) noexcept {
+    const double t =
+        static_cast<double>(std::clamp(index, 0, kSyncDivisionCount - 1)) / static_cast<double>(kSyncDivisionCount - 1);
+    return static_cast<float>(0.05 * std::pow(20.0 / 0.05, t));
+}
+
+std::string_view syncDivisionLabel(int index) noexcept {
+    return kSyncLabels[static_cast<std::size_t>(std::clamp(index, 0, kSyncDivisionCount - 1))];
+}
+
+std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
+    std::string t;
+    for (char c : text)
+        t.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    const auto first = t.find_first_not_of(" \t");
+    if (first == std::string::npos)
+        return std::nullopt;
+    t = t.substr(first, t.find_last_not_of(" \t") - first + 1);
+    const auto lower = [](std::string_view v) {
+        std::string out;
+        for (char c : v)
+            out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        return out;
+    };
+
+    if (s.kind == ParamKind::toggle) {
+        if (t == "on" || t == "1" || t == "true" || t == "yes")
+            return 1.0f;
+        if (t == "off" || t == "0" || t == "false" || t == "no")
+            return 0.0f;
+        return std::nullopt;
+    }
+    if (s.kind == ParamKind::choice) {
+        for (std::size_t i = 0; i < s.choices.size(); ++i) {
+            if (lower(s.choices[i]) == t)
+                return static_cast<float>(i);
+        }
+        return std::nullopt;
+    }
+    if (t == "off" && (s.id == ParamId::monoSubHz || s.min <= 0.0f))
+        return s.min;
+    if (s.id == ParamId::filterBalance && t == "center")
+        return 0.0f;
+    if (s.id == ParamId::oscBalance) {
+        // The forms the instrument writes: "50/50", "O1:65%", "O2:65%", and the editor's "70:30".
+        if (t == "50/50" || t == "50:50")
+            return 0.0f;
+        const auto colon = t.find(':');
+        if (colon != std::string::npos) {
+            const std::string head = t.substr(0, colon);
+            const double share = std::strtod(t.c_str() + colon + 1, nullptr) / 100.0;
+            if (head == "o1")
+                return clampToRange(s, static_cast<float>(1.0 - 2.0 * share));
+            if (head == "o2")
+                return clampToRange(s, static_cast<float>(2.0 * share - 1.0));
+            const double a = std::strtod(head.c_str(), nullptr), b = share * 100.0;
+            if (a + b > 0.0)
+                return clampToRange(s, static_cast<float>(2.0 * b / (a + b) - 1.0));
+            return std::nullopt;
+        }
+    }
+    float sign = 1.0f;
+    if (s.id == ParamId::filterBalance && (t.rfind("f1", 0) == 0 || t.rfind("f2", 0) == 0)) {
+        sign = t[1] == '1' ? -1.0f : 1.0f;
+        t = t.substr(2);
+    }
+
+    char* end = nullptr;
+    const double number = std::strtod(t.c_str(), &end);
+    if (end == t.c_str() || !std::isfinite(number))
+        return std::nullopt;
+    std::string suffix;
+    for (const char* c = end; *c != '\0'; ++c) {
+        if (*c != ' ')
+            suffix.push_back(*c);
+    }
+
+    double v = number;
+    const bool percent = s.unit == "%" || (s.unit.empty() && s.min == -1.0f && s.max == 1.0f);
+    if (s.unit == "Hz") {
+        if (suffix == "k" || suffix == "khz")
+            v *= 1000.0;
+        else if (!suffix.empty() && suffix != "hz")
+            return std::nullopt;
+    } else if (s.unit == "s") {
+        if (suffix == "ms")
+            v *= 0.001;
+        else if (suffix.empty() && v > static_cast<double>(s.max)) // "350" for a decay means ms
+            v *= 0.001;
+        else if (!suffix.empty() && suffix != "s" && suffix != "sec")
+            return std::nullopt;
+    } else if (percent) {
+        if (!suffix.empty() && suffix != "%")
+            return std::nullopt;
+        v *= 0.01;
+    } else if (!suffix.empty() && lower(s.unit) != suffix && !(s.unit == "st" && suffix == "semi") &&
+               !(s.unit == "ct" && suffix == "cents")) {
+        return std::nullopt;
+    }
+    return clampToRange(s, static_cast<float>(v) * sign);
+}
 
 LfoCurves defaultLfoCurves() noexcept {
     LfoCurves out{};

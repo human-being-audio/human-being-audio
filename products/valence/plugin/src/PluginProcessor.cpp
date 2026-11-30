@@ -365,6 +365,10 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     history = {};
 }
 
+MacroNames PluginProcessor::macroNames() const { return readMacroNames(state.state); }
+
+void PluginProcessor::setMacroNames(const MacroNames& names) { writeMacroNames(state.state, names); }
+
 } // namespace vl
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new vl::PluginProcessor(); }

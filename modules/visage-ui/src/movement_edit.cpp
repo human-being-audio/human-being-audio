@@ -28,6 +28,13 @@ float valueAt(const Area& area, float y) {
 }
 Pos pointPos(const Area& area, const hba::dsp::CurvePoint& point) { return {toX(area, point.x), toY(area, point.y)}; }
 
+float Gesture::snapValue(float value, bool free) const {
+    if (free || valueDivisions_ <= 0)
+        return value;
+    const float step = 2.0f / static_cast<float>(valueDivisions_);
+    return std::clamp(std::round(value / step) * step, -1.0f, 1.0f);
+}
+
 float snap(float cycle, bool free) {
     if (free)
         return cycle;
@@ -108,7 +115,8 @@ bool Gesture::press(hba::dsp::Curve& curve, const Area& area, Pos at, int clicks
         tension_ = curve.points[static_cast<std::size_t>(segment)].tension;
         return false;
     }
-    const int added = hba::dsp::addPoint(curve, {snap(cycleAt(area, at.x), free), valueAt(area, at.y)});
+    const int added =
+        hba::dsp::addPoint(curve, {snap(cycleAt(area, at.x), free), snapValue(valueAt(area, at.y), free)});
     if (added < 0)
         return false;
     mode_ = Mode::point;
@@ -125,7 +133,7 @@ bool Gesture::drag(hba::dsp::Curve& curve, const Area& area, Pos at, bool free) 
 
     if (mode_ == Mode::point) {
         hba::dsp::movePoint(curve, index_, snap(cycleAt(area, at.x + offset_.x), free),
-                            valueAt(area, at.y + offset_.y));
+                            snapValue(valueAt(area, at.y + offset_.y), free));
         return !(curve.points[i] == before);
     }
 
@@ -143,7 +151,8 @@ bool Gesture::release(hba::dsp::Curve& curve, const Area& area, bool free) {
     mode_ = Mode::none;
     index_ = -1;
     if (clickedSegment)
-        return hba::dsp::addPoint(curve, {snap(cycleAt(area, press_.x), free), valueAt(area, press_.y)}) >= 0;
+        return hba::dsp::addPoint(curve,
+                                  {snap(cycleAt(area, press_.x), free), snapValue(valueAt(area, press_.y), free)}) >= 0;
     return false;
 }
 

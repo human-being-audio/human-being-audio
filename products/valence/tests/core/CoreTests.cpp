@@ -65,3 +65,59 @@ TEST_CASE("Valence curve shapes round-trip and skip what does not parse", "[core
     REQUIRE(partial.size() == 1);
     CHECK(partial[0].name == "Good");
 }
+
+TEST_CASE("Valence macro names and favourite lists round-trip", "[core]") {
+    vl::Preset preset;
+    preset.macroNames[0] = "Tone";
+    preset.macroNames[7] = "Space";
+    const auto back = vl::parsePreset(vl::serialisePreset(preset));
+    REQUIRE(back.has_value());
+    CHECK(back->macroNames[0] == "Tone");
+    CHECK(back->macroNames[3].empty());
+    CHECK(back->macroNames[7] == "Space");
+    CHECK(vl::serialisePreset(vl::Preset{}).find("macroNames") == std::string::npos); // none set, none written
+
+    const std::vector<std::string> names{"Asym Reese Monolith", "Comb Neuro Metallic"};
+    CHECK(vl::parseNameList(vl::serialiseNameList(names)) == names);
+    CHECK(vl::parseNameList("{}").empty());
+}
+
+TEST_CASE("Valence reads typed values the way it writes them", "[core]") {
+    using vl::ParamId;
+    const auto read = [](ParamId id, const char* text) { return vl::parseValueText(vl::spec(id), text); };
+    CHECK(read(ParamId::cutoff1, "2.4k") == Catch::Approx(2400.0f));
+    CHECK(read(ParamId::cutoff1, "800 Hz") == Catch::Approx(800.0f));
+    CHECK(read(ParamId::ampDecay, "350 ms") == Catch::Approx(0.35f));
+    CHECK(read(ParamId::ampDecay, "350") == Catch::Approx(0.35f)); // more than the range in seconds: ms
+    CHECK(read(ParamId::ampDecay, "1.5") == Catch::Approx(1.5f));
+    CHECK(read(ParamId::res1, "40%") == Catch::Approx(0.4f));
+    CHECK(read(ParamId::res1, "40") == Catch::Approx(0.4f));
+    CHECK(read(ParamId::filtEnvAmt, "-25") == Catch::Approx(-0.25f));
+    CHECK(read(ParamId::outputGain, "-3 dB") == Catch::Approx(-3.0f));
+    CHECK(read(ParamId::osc2Semi, "+7 st") == Catch::Approx(7.0f));
+    CHECK(read(ParamId::oscBalance, "70:30") == Catch::Approx(-0.4f));
+    CHECK(read(ParamId::oscBalance, "O1:65%") == Catch::Approx(-0.3f));
+    CHECK(read(ParamId::oscBalance, "O2:65%") == Catch::Approx(0.3f));
+    CHECK(read(ParamId::oscBalance, "50/50") == Catch::Approx(0.0f));
+    // Whatever the instrument writes, it reads back.
+    for (const auto id : {ParamId::oscBalance, ParamId::filterBalance, ParamId::cutoff1, ParamId::ampDecay,
+                          ParamId::outputGain, ParamId::osc2Fine, ParamId::res1}) {
+        const auto& s = vl::spec(id);
+        for (float n : {0.0f, 0.2f, 0.5f, 0.8f, 1.0f}) {
+            const float v = vl::fromNormalised(s, n);
+            const auto back = vl::parseValueText(s, vl::formatValue(s, v));
+            REQUIRE(back.has_value());
+            CHECK(vl::toNormalised(s, *back) == Catch::Approx(n).margin(0.02));
+        }
+    }
+    CHECK(read(ParamId::filterBalance, "F1 70") == Catch::Approx(-0.7f));
+    CHECK(read(ParamId::cutoffLink, "on") == Catch::Approx(1.0f));
+    CHECK(read(ParamId::filt1Type, "ladder 24") == Catch::Approx(2.0f));
+    CHECK(read(ParamId::cutoff1, "99999") == Catch::Approx(20000.0f)); // clamped
+    CHECK_FALSE(read(ParamId::cutoff1, "loud").has_value());
+    CHECK_FALSE(read(ParamId::res1, "3 dB").has_value());
+
+    // Each note value has a rate that selects it.
+    for (int i = 0; i < vl::kSyncDivisionCount; ++i)
+        CHECK(vl::formatSyncDivision(vl::syncDivisionRate(i)) == vl::syncDivisionLabel(i));
+}

@@ -13,6 +13,7 @@ namespace vl {
 
 namespace {
 const juce::Identifier kPresetProp{"ValencePresetName"};
+const juce::Identifier kMacroNamesProp{"ValenceMacroNames"};
 
 int categoryOrder(const std::string& cat) {
     static constexpr std::array<std::string_view, 9> kOrder{
@@ -21,6 +22,21 @@ int categoryOrder(const std::string& cat) {
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), cat) - kOrder.begin());
 }
 } // namespace
+
+MacroNames readMacroNames(const juce::ValueTree& state) {
+    MacroNames names{};
+    const auto lines = juce::StringArray::fromLines(state.getProperty(kMacroNamesProp).toString());
+    for (int k = 0; k < std::min(lines.size(), kMacroCount); ++k)
+        names[static_cast<std::size_t>(k)] = lines[k].toStdString();
+    return names;
+}
+
+void writeMacroNames(juce::ValueTree& state, const MacroNames& names) {
+    juce::StringArray lines;
+    for (const auto& n : names) // a name is one line
+        lines.add(juce::String::fromUTF8(n.c_str()).replaceCharacters("\r\n", "  "));
+    state.setProperty(kMacroNamesProp, lines.joinIntoString("\n"), nullptr);
+}
 
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Valence", "Presets"); }
 
@@ -76,6 +92,7 @@ void Presets::applyPreset(const Preset& data, int index) {
     curves_.setAll(data.curves);
     if (setMatrix_)
         setMatrix_(data.modMatrix);
+    writeMacroNames(state_.state, data.macroNames);
     currentIndex_ = index;
     setCurrentName(data.name);
 }
@@ -119,6 +136,7 @@ void Presets::saveUserPresetAsync() {
                               data.curves = curves_.all();
                               if (getMatrix_)
                                   data.modMatrix = getMatrix_();
+                              data.macroNames = readMacroNames(state_.state);
                               file.replaceWithText(serialisePreset(data));
                               scanPresets();
                               setCurrentName(data.name);

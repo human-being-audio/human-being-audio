@@ -17,6 +17,10 @@ namespace vl {
 
 using CurveStore = hba::host::CurveStore<kLfoLaneCount>;
 
+// Macro names in a session's state tree: one property, the eight names on separate lines.
+MacroNames readMacroNames(const juce::ValueTree& state);
+void writeMacroNames(juce::ValueTree& state, const MacroNames& names);
+
 class Presets {
   public:
     Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, std::function<ModMatrix()> getMatrix,

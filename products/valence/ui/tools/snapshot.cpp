@@ -30,6 +30,8 @@ class SnapshotModel final : public vl::ui::Model {
             params_ = p->params;
             curves_ = p->curves;
             name_ = p->name;
+            matrix_ = p->modMatrix;
+            macroNames_ = p->macroNames;
             render();
         }
     }
@@ -137,6 +139,8 @@ class SnapshotModel final : public vl::ui::Model {
         params_ = p.params;
         curves_ = p.curves;
         name_ = p.name;
+        macroNames_ = p.macroNames;
+        matrix_ = p.modMatrix;
         if (engine_)
             engine_->setCustomLfoCurves(curves_);
     }
@@ -151,6 +155,19 @@ class SnapshotModel final : public vl::ui::Model {
         curves_[static_cast<std::size_t>(std::clamp(lane, 0, vl::kLfoLaneCount - 1))] = curve;
         if (engine_)
             engine_->setCustomLfoCurves(curves_);
+    }
+
+    std::string macroName(int k) const override {
+        return k >= 0 && k < vl::kMacroCount ? macroNames_[static_cast<std::size_t>(k)] : std::string();
+    }
+    void setMacroName(int k, const std::string& name) override {
+        if (k >= 0 && k < vl::kMacroCount)
+            macroNames_[static_cast<std::size_t>(k)] = name;
+    }
+    std::vector<std::string> favourites() const override { return favourites_; }
+    bool setFavourites(const std::vector<std::string>& names) override {
+        favourites_ = names;
+        return true;
     }
 
     std::vector<vl::CurveShape> userCurves() const override { return shapes_; }
@@ -172,6 +189,8 @@ class SnapshotModel final : public vl::ui::Model {
     vl::Params params_{};
     vl::ModMatrix matrix_ = vl::defaultModMatrix();
     std::vector<vl::CurveShape> shapes_;
+    vl::MacroNames macroNames_{};
+    std::vector<std::string> favourites_;
     vl::LfoCurves curves_ = vl::defaultLfoCurves();
     vl::TelemetrySnapshot vis_{};
     std::unique_ptr<vl::Engine> engine_;
@@ -204,6 +223,13 @@ int runScript(const std::string& scriptPath, SnapshotModel& model) {
             int f = 1, t = 0;
             ls >> f >> t;
             editor.setFocus(f, t);
+        } else if (cmd == "type") { // the rest of the line, into the field on show
+            std::string rest;
+            std::getline(ls, rest);
+            if (!rest.empty() && rest.front() == ' ')
+                rest.erase(0, 1);
+            if (!editor.typeText(rest))
+                std::cerr << "type: no text field is showing\n";
         } else if (cmd == "alt" || cmd == "right") {
             int v = 0;
             ls >> v;

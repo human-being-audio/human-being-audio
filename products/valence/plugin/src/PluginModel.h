@@ -25,6 +25,13 @@ class PluginModel final : public ui::Model {
     void beginCurveEdit() override { recordUndoBoundary(); }
     void setCustomLfoCurve(int lane, const hba::dsp::Curve& curve) override { processor_.curves.set(lane, curve); }
 
+    std::string macroName(int k) const override {
+        return k >= 0 && k < kMacroCount ? processor_.macroNames()[static_cast<std::size_t>(k)] : std::string();
+    }
+    void setMacroName(int k, const std::string& name) override;
+    std::vector<std::string> favourites() const override;
+    bool setFavourites(const std::vector<std::string>& names) override;
+
     std::vector<CurveShape> userCurves() const override;
     bool setUserCurves(const std::vector<CurveShape>& shapes) override;
 

@@ -48,6 +48,13 @@ class Model : public hba::ui::PresetMenuHost {
         setCustomLfoCurve(lane, curve);
     }
 
+    // The macros' names (empty: the editor names a macro after what it moves). Renaming is an undo step.
+    virtual std::string macroName(int /*k*/) const { return {}; }
+    virtual void setMacroName(int /*k*/, const std::string& /*name*/) {}
+    // Favourite presets, by name, kept for every session; false means they could not be kept.
+    virtual std::vector<std::string> favourites() const { return {}; }
+    virtual bool setFavourites(const std::vector<std::string>& /*names*/) { return false; }
+
     // The user's saved LFO shapes (the factory ones belong to the editor). The editor reads the
     // list fresh, edits it and hands it back whole; false means it could not be kept.
     virtual std::vector<CurveShape> userCurves() const { return {}; }

@@ -10,6 +10,34 @@ namespace {
 juce::File userCurveFile() { return hba::host::studioUserDirectory("Valence", "Curves").getChildFile("Shapes.json"); }
 } // namespace
 
+void PluginModel::setMacroName(int k, const std::string& name) {
+    if (k < 0 || k >= kMacroCount)
+        return;
+    auto names = processor_.macroNames();
+    if (names[static_cast<std::size_t>(k)] == name)
+        return;
+    recordUndoBoundary();
+    names[static_cast<std::size_t>(k)] = name;
+    processor_.setMacroNames(names);
+}
+
+namespace {
+juce::File favouritesFile() {
+    return hba::host::studioUserDirectory("Valence", "Library").getChildFile("Favourites.json");
+}
+} // namespace
+
+std::vector<std::string> PluginModel::favourites() const {
+    const juce::File file = favouritesFile();
+    return file.existsAsFile() ? parseNameList(file.loadFileAsString().toStdString()) : std::vector<std::string>{};
+}
+
+bool PluginModel::setFavourites(const std::vector<std::string>& names) {
+    const juce::File file = favouritesFile();
+    return file.getParentDirectory().createDirectory() &&
+           file.replaceWithText(juce::String::fromUTF8(serialiseNameList(names).c_str()));
+}
+
 std::vector<CurveShape> PluginModel::userCurves() const {
     const juce::File file = userCurveFile();
     if (!file.existsAsFile())
@@ -101,6 +129,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
     s.curves = processor_.curves.all();
     s.modMatrix = processor_.modMatrix();
     s.presetName = processor_.presets.currentName();
+    s.macroNames = processor_.macroNames();
     return s;
 }
 
@@ -116,6 +145,7 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
     processor_.setModMatrix(snapshot.modMatrix);
     if (!snapshot.presetName.empty())
         processor_.presets.setCurrentName(snapshot.presetName);
+    processor_.setMacroNames(snapshot.macroNames);
     applyingSnapshot_ = false;
 }
 

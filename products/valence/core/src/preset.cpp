@@ -3,6 +3,7 @@
 
 #include <hba/core/preset_json.h>
 
+#include <algorithm>
 #include <string_view>
 
 namespace vl {
@@ -41,6 +42,19 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
                 return std::nullopt;
             }
             preset.curves[static_cast<std::size_t>(curveLane)] = *parsed;
+            continue;
+        }
+        if (key == "macroNames") {
+            if (!value.is_array()) {
+                fail(error, "\"macroNames\" must be an array");
+                return std::nullopt;
+            }
+            std::size_t k = 0;
+            for (const auto& entry : value) {
+                if (k >= preset.macroNames.size())
+                    break;
+                preset.macroNames[k++] = entry.is_string() ? entry.get<std::string>() : std::string();
+            }
             continue;
         }
         if (key == "modMatrix") {
@@ -111,6 +125,12 @@ std::string serialisePreset(const Preset& preset) {
             break;
         }
     }
+    if (std::any_of(preset.macroNames.begin(), preset.macroNames.end(), [](const auto& n) { return !n.empty(); })) {
+        Json names = Json::array();
+        for (const auto& n : preset.macroNames)
+            names.push_back(n);
+        root["macroNames"] = std::move(names);
+    }
     if (hasMatrix) {
         Json arr = Json::array();
         for (const auto& slot : preset.modMatrix) {
@@ -120,6 +140,25 @@ std::string serialisePreset(const Preset& preset) {
         }
         root["modMatrix"] = std::move(arr);
     }
+    return root.dump(2) + "\n";
+}
+
+std::vector<std::string> parseNameList(std::string_view json) {
+    std::vector<std::string> out;
+    const Json root = Json::parse(json, nullptr, false);
+    if (!root.is_array())
+        return out;
+    for (const auto& entry : root) {
+        if (entry.is_string())
+            out.push_back(entry.get<std::string>());
+    }
+    return out;
+}
+
+std::string serialiseNameList(const std::vector<std::string>& names) {
+    Json root = Json::array();
+    for (const auto& n : names)
+        root.push_back(n);
     return root.dump(2) + "\n";
 }
 

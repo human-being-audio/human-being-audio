@@ -13,7 +13,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout() {
                 s.min, s.max, [s](float, float, float norm) { return fromNormalised(s, std::clamp(norm, 0.0f, 1.0f)); },
                 [s](float, float, float val) { return toNormalised(s, val); });
         },
-        [](const ParamSpec& s, float v) { return formatValue(s, v); });
+        [](const ParamSpec& s, float v) { return formatValue(s, v); },
+        [](const ParamSpec& s, const std::string& text) { return parseValueText(s, text); });
 }
 
 ParameterValues::ParameterValues(const juce::AudioProcessorValueTreeState& state) : snap_(state, kParams) {}

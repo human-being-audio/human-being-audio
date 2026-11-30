@@ -144,7 +144,9 @@ Tape::Tape(Context& context, ParamId id, std::string label)
         const float span = (s.max - s.min) * mul_ * 0.53f;
         designPx_ = 340.0f / span;
         major_ = niceStep(span / 5.3f);
-        minor_ = major_ / 5.0f;
+        // Minor ticks on round numbers: 20 splits into 5s, 10 into 2s, 50 into 10s.
+        const float mantissa = major_ / std::pow(10.0f, std::floor(std::log10(major_)));
+        minor_ = major_ / (std::abs(mantissa - 2.0f) < 0.01f ? 4.0f : 5.0f);
         if (id == ParamId::osc2Semi) {
             major_ = 12.0f;
             minor_ = 1.0f;
@@ -187,6 +189,117 @@ float Tape::railReal(float norm) const {
     const auto& s = spec();
     const float n = std::clamp(norm, 0.0f, 1.0f);
     return clampToRange(s, log_ ? s.min * std::pow(s.max / s.min, n) : s.min + (s.max - s.min) * n);
+}
+
+namespace {
+// The ladder a logarithmic scale is marked with, per decade: close enough to dial in, round enough to read.
+constexpr std::array<float, 10> kLogSteps{1.0f, 1.2f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f};
+} // namespace
+
+std::vector<float> Tape::snapPoints() const {
+    const auto& s = spec();
+    std::vector<float> out;
+    if (grid_) {
+        for (const auto& t : grid_())
+            out.push_back(t.value);
+        if (!out.empty()) {
+            std::sort(out.begin(), out.end());
+            return out;
+        }
+    }
+    if (log_) {
+        for (float e = std::floor(std::log10(s.min)); e <= std::ceil(std::log10(s.max)); e += 1.0f) {
+            for (float m : kLogSteps) {
+                const float v = m * std::pow(10.0f, e);
+                if (v >= s.min * 0.999f && v <= s.max * 1.001f)
+                    out.push_back(v);
+            }
+        }
+        if (out.empty() || out.front() > s.min * 1.001f)
+            out.insert(out.begin(), s.min);
+        if (out.back() < s.max * 0.999f)
+            out.push_back(s.max);
+        return out;
+    }
+    const float lo = toTape(s.min), hi = toTape(s.max);
+    for (float t = std::ceil(lo / minor_ - 1.0e-4f) * minor_; t <= hi + 1.0e-4f; t += minor_)
+        out.push_back(clampToRange(s, t / mul_));
+    if (out.empty() || out.front() > s.min + 1.0e-6f)
+        out.insert(out.begin(), s.min);
+    if (out.back() < s.max - 1.0e-6f)
+        out.push_back(s.max);
+    return out;
+}
+
+float Tape::snap(float real) const {
+    const auto points = snapPoints();
+    if (points.empty())
+        return real;
+    const auto far = [this](float a, float b) {
+        return log_ ? std::abs(std::log(std::max(a, 1.0e-6f) / std::max(b, 1.0e-6f))) : std::abs(a - b);
+    };
+    float best = points.front();
+    for (float p : points) {
+        if (far(p, real) < far(best, real))
+            best = p;
+    }
+    return best;
+}
+
+void Tape::stepGrid(int direction) {
+    const auto points = snapPoints();
+    if (points.empty())
+        return;
+    const float now = value();
+    float next = now;
+    if (direction > 0) {
+        const auto it = std::upper_bound(points.begin(), points.end(), now + std::abs(now) * 1.0e-4f + 1.0e-6f);
+        next = it != points.end() ? *it : points.back();
+    } else {
+        const auto it = std::lower_bound(points.begin(), points.end(), now - std::abs(now) * 1.0e-4f - 1.0e-6f);
+        next = it != points.begin() ? *std::prev(it) : points.front();
+    }
+    if (next == now)
+        return;
+    context_.settle(id());
+    context_.model.beginNudge(id());
+    context_.model.set(id(), next);
+    context_.model.end(id());
+    redraw();
+}
+
+bool Tape::onReadout(float x, float y) const {
+    // Above the rail, which starts at 34.
+    return x < context_.px(labelWidth_) - context_.px(10.0f) && y > context_.px(12.0f) && y < context_.px(33.0f);
+}
+
+void Tape::typeValue() {
+    if (!context_.editText)
+        return;
+    context_.editText(*this, -context_.px(7.0f), context_.px(11.0f), context_.px(labelWidth_) - context_.px(4.0f),
+                      context_.px(26.0f), drawnText_, 15.0f, [this](const std::string& typed) {
+                          std::optional<float> real;
+                          if (grid_) { // a named step: "1/8", "2 Bars"
+                              const auto fold = [](std::string v) {
+                                  for (auto& c : v)
+                                      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                                  return v;
+                              };
+                              for (const auto& t : grid_()) {
+                                  if (fold(t.label) == fold(typed))
+                                      real = t.value;
+                              }
+                          }
+                          if (!real)
+                              real = parseValueText(spec(), typed);
+                          if (!real)
+                              return; // unreadable: leave the value as it was
+                          context_.settle(id());
+                          context_.model.begin(id());
+                          context_.model.set(id(), *real);
+                          context_.model.end(id());
+                          redraw();
+                      });
 }
 
 float Tape::modKey() const {
@@ -255,8 +368,21 @@ void Tape::endGesture() {
 }
 
 bool Tape::mouseWheel(const visage::MouseEvent& e) {
-    endGesture(); // a wheel notch during a flick must not nest inside the open gesture
-    return ParamFrame::mouseWheel(e);
+    if (dragging_ || depthDrag_)
+        return true; // the hand is on it already
+    endGesture();    // a wheel notch during a flick must not nest inside the open gesture
+    if (e.isShiftDown())
+        return ParamFrame::mouseWheel(e);
+    // One tick per notch; a trackpad moves a tick per stretch of travel.
+    // A notch is about 1; touchpads (and Windows, which reports no separate precise delta) send
+    // fractions, which add up.
+    const bool precise = e.precise_wheel_delta_y != e.wheel_delta_y;
+    wheelAccum_ += precise ? e.precise_wheel_delta_y * 4.0f : e.wheel_delta_y;
+    while (std::abs(wheelAccum_) >= 1.0f) {
+        stepGrid(wheelAccum_ > 0.0f ? 1 : -1);
+        wheelAccum_ -= wheelAccum_ > 0.0f ? 1.0f : -1.0f;
+    }
+    return true;
 }
 
 bool Tape::keyPress(const visage::KeyEvent& key) {
@@ -267,6 +393,14 @@ bool Tape::keyPress(const visage::KeyEvent& key) {
     const bool arrow = code == Key::Left || code == Key::Right || code == Key::Up || code == Key::Down;
     if (arrow && !key.isMainModifier())
         endGesture();
+    if (arrow && !key.isMainModifier() && !key.isShiftDown() && !dragging_) {
+        stepGrid(code == Key::Right || code == Key::Up ? 1 : -1);
+        return true;
+    }
+    if (code == Key::Return && !key.isRepeat() && !dragging_) { // Return types a value
+        typeValue();
+        return true;
+    }
     return ParamFrame::keyPress(key);
 }
 
@@ -330,11 +464,16 @@ void Tape::mouseDown(const visage::MouseEvent& e) {
     dragTape_ = toTape(value());
     lastX_ = e.position.x;
     lastY_ = e.position.y;
+    pressX_ = e.position.x;
+    pressY_ = e.position.y;
+    readoutPress_ = onReadout(e.position.x, e.position.y);
     context_.model.begin(id());
     // On the rail the value goes straight to where the pointer is.
     railDrag_ = e.position.x <= railWidth() + context_.px(4.0f) && e.position.y >= context_.px(34.0f);
-    if (railDrag_)
-        context_.model.set(id(), railReal(e.position.x / railWidth()));
+    if (railDrag_) {
+        const float real = railReal(e.position.x / railWidth());
+        context_.model.set(id(), e.isShiftDown() ? real : snap(real));
+    }
     redraw();
 }
 
@@ -358,10 +497,13 @@ void Tape::mouseDrag(const visage::MouseEvent& e) {
     }
     if (!dragging_)
         return;
+    if (readoutPress_ && std::hypot(e.position.x - pressX_, e.position.y - pressY_) < context_.px(3.0f))
+        return; // still a click on the number: nothing moves until it is clearly a drag
     lastX_ = e.position.x;
     lastY_ = e.position.y;
     if (railDrag_) {
-        context_.model.set(id(), railReal(e.position.x / railWidth()));
+        const float real = railReal(e.position.x / railWidth());
+        context_.model.set(id(), e.isShiftDown() ? real : snap(real));
         redraw();
         return;
     }
@@ -373,8 +515,8 @@ void Tape::mouseDrag(const visage::MouseEvent& e) {
     const float pulled = -dx / pxPerUnit() * fine;
     dragTape_ = std::clamp(dragTape_ + pulled - dy / context_.px(kDragRange) * (hi - lo) * fine, lo, hi);
     float real = fromTape(dragTape_);
-    if (!e.isShiftDown() && s.min < 0.0f && s.max > 0.0f && std::abs(real) < 0.012f * (s.max - s.min))
-        real = 0.0f; // a soft notch at centre; hold shift to pass through it
+    if (!e.isShiftDown())
+        real = snap(real); // the index lands on a tick; Shift moves freely between them
     context_.model.set(id(), real);
 
     if (std::abs(dx) > std::abs(dy))
@@ -384,7 +526,8 @@ void Tape::mouseDrag(const visage::MouseEvent& e) {
     redraw();
 }
 
-void Tape::mouseUp(const visage::MouseEvent&) {
+void Tape::mouseUp(const visage::MouseEvent& e) {
+    coastFree_ = e.isShiftDown();
     if (depthDrag_) {
         depthDrag_ = false;
         // A depth dragged back to nothing leaves no route behind.
@@ -399,6 +542,14 @@ void Tape::mouseUp(const visage::MouseEvent&) {
     dragging_ = false;
     const bool onRail = railDrag_;
     railDrag_ = false;
+    const bool typed = readoutPress_ && std::hypot(lastX_ - pressX_, lastY_ - pressY_) < context_.px(3.0f);
+    readoutPress_ = false;
+    if (typed) { // a click, not a drag, on the number: type a value
+        velocity_ = 0.0f;
+        context_.model.end(id());
+        typeValue();
+        return;
+    }
     railJumped_ = onRail;
     const float limit = context_.px(2600.0f) / pxPerUnit();
     velocity_ = std::clamp(velocity_, -limit, limit);
@@ -425,8 +576,11 @@ void Tape::tick() {
         endGesture();
     }
     if (coasting_) {
-        const float before = value();
-        const float real = fromTape(toTape(before) + velocity_ * context_.dt);
+        // The glide runs on an unsnapped position and lands each frame on a tick, so it steps
+        // through them and comes to rest on one.
+        const auto& range = spec();
+        dragTape_ = std::clamp(dragTape_ + velocity_ * context_.dt, toTape(range.min), toTape(range.max));
+        const float real = coastFree_ ? fromTape(dragTape_) : snap(fromTape(dragTape_));
         context_.model.set(id(), real);
         coastValue_ = value();
         velocity_ *= std::exp2(-context_.dt / 0.09f);
@@ -603,7 +757,7 @@ void Tape::paint(visage::Canvas& canvas) {
         canvas.rectangle(bx0, base, bx1 - bx0, line);
     }
 
-    const auto drawTick = [&](float tape, bool major) {
+    const auto drawTick = [&](float tape, bool major, const std::string* named = nullptr) {
         const float x = xi + (tape - centre) * ppu;
         if (x < xw || x > xw + ww)
             return;
@@ -613,19 +767,24 @@ void Tape::paint(visage::Canvas& canvas) {
         canvas.rectangle(x - line * 0.5f, base - len, major ? std::max(1.0f, ctx.px(1.0f)) : line, len);
         if (major && std::abs(x - xi) > ctx.px(17.0f)) {
             const float lw = ctx.px(48.0f);
-            vl::ui::text(canvas, ctx, tickLabel(tape), x - lw * 0.5f, base - ctx.px(27.0f), lw, ctx.px(12.0f), 9.5f,
-                         lerp(0.6f, 0.85f, hov) * a, Weight::regular, visage::Font::kCenter);
+            vl::ui::text(canvas, ctx, named != nullptr ? *named : tickLabel(tape), x - lw * 0.5f, base - ctx.px(27.0f),
+                         lw, ctx.px(12.0f), 9.5f, lerp(0.6f, 0.85f, hov) * a, Weight::regular, visage::Font::kCenter);
         }
     };
 
-    if (log_) {
+    // Every tick drawn is a value the scale snaps to.
+    const auto named = grid_ ? grid_() : std::vector<GridTick>{};
+    if (!named.empty()) {
+        for (const auto& t : named)
+            drawTick(toTape(t.value), true, &t.label);
+    } else if (log_) {
         const float eLo = std::floor(std::log10(s.min)), eHi = std::ceil(std::log10(s.max));
         for (float e = eLo; e <= eHi; e += 1.0f) {
-            for (int m = 1; m <= 9; ++m) {
-                const float v = static_cast<float>(m) * std::pow(10.0f, e);
+            for (float m : kLogSteps) {
+                const float v = m * std::pow(10.0f, e);
                 if (v < s.min * 0.999f || v > s.max * 1.001f)
                     continue;
-                drawTick(std::log2(v / s.min), m == 1 || m == 2 || m == 5);
+                drawTick(std::log2(v / s.min), m == 1.0f || m == 2.0f || m == 5.0f);
             }
         }
     } else {

@@ -461,3 +461,39 @@ TEST_CASE("Valence keeps sixteen matrix slots and loads eight-slot sessions", "[
     for (int i = 1; i < vl::kModSlotCount; ++i)
         CHECK(restored.modMatrix()[static_cast<std::size_t>(i)].source == vl::ModSource::off);
 }
+
+TEST_CASE("Valence host parameters read typed values and factory presets carry named macros", "[plugin]") {
+    ensureJuce();
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    // A host's own value entry goes through the parameter: it reads what the editor shows.
+    auto* cutoff = proc.state.getParameter("cutoff1");
+    REQUIRE(cutoff != nullptr);
+    CHECK(cutoff->convertFrom0to1(cutoff->getValueForText("2.4k")) == Catch::Approx(2400.0f).margin(1.0f));
+    auto* decay = proc.state.getParameter("ampDecay");
+    CHECK(decay->convertFrom0to1(decay->getValueForText("350 ms")) == Catch::Approx(0.35f).margin(0.001f));
+
+    // Every factory preset names its eight macros and gives each one a target.
+    vl::PluginModel model(proc);
+    const auto presets = model.presets();
+    int factory = 0;
+    for (std::size_t i = 0; i < presets.size(); ++i) {
+        if (presets[i].category == "User")
+            continue;
+        ++factory;
+        model.loadPreset(static_cast<int>(i));
+        CAPTURE(presets[i].name);
+        std::array<int, vl::kMacroCount> targets{};
+        for (const auto& slot : proc.modMatrix()) {
+            const int k = static_cast<int>(slot.source) - static_cast<int>(vl::ModSource::macro1);
+            if (k >= 0 && k < vl::kMacroCount)
+                ++targets[static_cast<std::size_t>(k)];
+        }
+        for (int k = 0; k < vl::kMacroCount; ++k) {
+            CHECK_FALSE(model.macroName(k).empty());
+            CHECK(targets[static_cast<std::size_t>(k)] > 0);
+            CHECK(proc.currentParams()[static_cast<vl::ParamId>(static_cast<int>(vl::ParamId::macro1) + k)] == 0.0f);
+        }
+    }
+    CHECK(factory == 72);
+}

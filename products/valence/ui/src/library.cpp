@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The preset library: every preset with a measured spectral fingerprint, so bright and dark
 // patches can be told apart before they are loaded. The bench above stays live while you browse.
+#include "field.h"
 #include "panels.h"
 
 #include <hba/dsp/stft.h>
@@ -12,6 +13,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <set>
 #include <thread>
 
 namespace vl::ui {
@@ -105,15 +107,62 @@ struct Entry {
     std::uint64_t key = 0;
     bool hasParams = false;
     bool hasPrint = false;
+    bool favourite = false;
     Print print{};
 };
+
+std::string folded(std::string_view s) {
+    std::string out;
+    for (char c : s)
+        out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    return out;
+}
+
+// A favourite is remembered by category and name, so a user preset named like a factory one is its own.
+std::string favouriteKey(const Entry& e) { return e.category + "/" + e.name; }
+
+// Every word of the search must appear in the preset's name or category.
+bool matches(const Entry& e, const std::string& search) {
+    const std::string hay = folded(e.name + " " + e.category);
+    std::size_t at = 0;
+    while (at < search.size()) {
+        const std::size_t end = std::min(search.find(' ', at), search.size());
+        if (end > at && hay.find(search.substr(at, end - at)) == std::string::npos)
+            return false;
+        at = end + 1;
+    }
+    return true;
+}
+
+// A five-pointed star, filled or drawn as an outline.
+void star(visage::Canvas& canvas, float cx, float cy, float r, bool filled, float thickness, float w, float h) {
+    visage::Path path;
+    for (int i = 0; i < 10; ++i) {
+        const float a = -1.5707963f + static_cast<float>(i) * 0.6283185f;
+        const float rr = i % 2 == 0 ? r : r * 0.45f;
+        if (i == 0)
+            path.moveTo(cx + rr * std::cos(a), cy + rr * std::sin(a));
+        else
+            path.lineTo(cx + rr * std::cos(a), cy + rr * std::sin(a));
+    }
+    path.close();
+    if (filled)
+        canvas.fill(path, 0.0f, 0.0f, w, h);
+    else
+        canvas.stroke(path, 0.0f, 0.0f, w, h, thickness);
+}
 
 class Grid final : public Panel {
   public:
     static constexpr int kColumns = 4;
     static constexpr float kRowHeight = 30.0f;
 
-    explicit Grid(Context& ctx) : Panel(ctx) {}
+    explicit Grid(Context& ctx) : Panel(ctx) {
+        setName("Presets");
+        setAcceptsKeystrokes(true);
+    }
+
+    std::function<void(int entry)> onToggleFavourite;
 
     void setEntries(std::vector<Entry>* all, std::vector<int> shown) {
         all_ = all;
@@ -174,9 +223,16 @@ class Grid final : public Panel {
             char num[8];
             std::snprintf(num, sizeof num, "%03d", e.index + 1);
             tabular(canvas, context_, num, x, y, rh, 10.5f, 0.38f * fade);
-            text(canvas, context_, e.name, x + px(34.0f), y, cw - px(34.0f) - px(80.0f), rh, 12.5f,
+            text(canvas, context_, e.name, x + px(34.0f), y, cw - px(34.0f) - px(76.0f), rh, 12.5f,
                  (isCurrent ? 1.0f : (hot ? 0.95f : 0.8f)) * fade, isCurrent ? Weight::medium : Weight::regular);
-            const float sx = x + cw - px(74.0f), sy = y + rh * 0.5f - px(2.5f), sw = px(72.0f), sh = px(5.0f);
+            // The star: always there for a favourite, offered on hover for the rest.
+            if (e.favourite || hot) {
+                const bool overStar = hot && starHover_;
+                canvas.setColor(e.favourite ? colour::accentA(fade) : colour::inkA((overStar ? 0.8f : 0.32f) * fade));
+                star(canvas, x + cw - px(64.0f), y + rh * 0.5f, px(5.2f), e.favourite, std::max(1.0f, px(1.0f)),
+                     width(), height());
+            }
+            const float sx = x + cw - px(52.0f), sy = y + rh * 0.5f - px(2.5f), sw = px(50.0f), sh = px(5.0f);
             canvas.setColor(colour::inkA(0.07f * fade));
             canvas.roundedRectangle(sx, sy, sw, sh, sh * 0.5f);
             if (e.hasPrint) {
@@ -195,11 +251,50 @@ class Grid final : public Panel {
 
     void mouseMove(const visage::MouseEvent& e) override {
         const int idx = at(e.position.x, e.position.y);
-        if (idx != hover_) {
+        const bool onStar = idx >= 0 && overStar(e.position.x);
+        if (idx != hover_ || onStar != starHover_) {
             hover_ = idx;
+            starHover_ = onStar;
             setCursorStyle(idx >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
             redraw();
         }
+    }
+
+    // Arrow keys move through the presets on show, loading each; the view follows.
+    bool keyPress(const visage::KeyEvent& key) override {
+        if (all_ == nullptr || shown_.empty() || key.isMainModifier())
+            return false;
+        using Key = visage::KeyCode;
+        int step = 0;
+        switch (key.keyCode()) {
+        case Key::Right:
+            step = 1;
+            break;
+        case Key::Left:
+            step = -1;
+            break;
+        case Key::Down:
+            step = kColumns;
+            break;
+        case Key::Up:
+            step = -kColumns;
+            break;
+        default:
+            return false;
+        }
+        int at = -1;
+        const std::string current = context_.model.presetName();
+        for (std::size_t i = 0; i < shown_.size(); ++i) {
+            if ((*all_)[static_cast<std::size_t>(shown_[i])].name == current)
+                at = static_cast<int>(i);
+        }
+        const int next = at < 0 ? 0 : std::clamp(at + step, 0, static_cast<int>(shown_.size()) - 1);
+        if (next != at) {
+            context_.model.loadPreset((*all_)[static_cast<std::size_t>(shown_[static_cast<std::size_t>(next)])].index);
+            reveal(shown_[static_cast<std::size_t>(next)]);
+            redraw();
+        }
+        return true;
     }
 
     void mouseExit(const visage::MouseEvent&) override {
@@ -210,8 +305,15 @@ class Grid final : public Panel {
 
     void mouseDown(const visage::MouseEvent& e) override {
         const int idx = at(e.position.x, e.position.y);
-        if (idx >= 0 && all_ != nullptr)
-            context_.model.loadPreset((*all_)[static_cast<std::size_t>(shown_[static_cast<std::size_t>(idx)])].index);
+        if (idx < 0 || all_ == nullptr)
+            return;
+        const int entry = shown_[static_cast<std::size_t>(idx)];
+        if (overStar(e.position.x)) {
+            if (onToggleFavourite)
+                onToggleFavourite(entry);
+        } else {
+            context_.model.loadPreset((*all_)[static_cast<std::size_t>(entry)].index);
+        }
         redraw();
     }
 
@@ -224,6 +326,12 @@ class Grid final : public Panel {
     }
 
   private:
+    bool overStar(float mx) const {
+        const float cw = (width() - px(24.0f) * static_cast<float>(kColumns - 1)) / static_cast<float>(kColumns);
+        const float local = std::fmod(mx, cw + px(24.0f));
+        return std::abs(local - (cw - px(64.0f))) < px(10.0f);
+    }
+
     int at(float mx, float my) const {
         const float cw = (width() - px(24.0f) * static_cast<float>(kColumns - 1)) / static_cast<float>(kColumns);
         const int col = static_cast<int>(mx / (cw + px(24.0f)));
@@ -238,7 +346,7 @@ class Grid final : public Panel {
     std::vector<int> shown_;
     Spring scroll_;
     int hover_ = -1;
-    bool dirty_ = false;
+    bool dirty_ = false, starHover_ = false;
 };
 
 class Library final : public Panel {
@@ -251,7 +359,13 @@ class Library final : public Panel {
                               filter();
                           },
                           11.5f, 18.0f)),
-          grid_(add<Grid>(ctx)) {}
+          grid_(add<Grid>(ctx)), search_(add<EditField>(ctx, "Search presets")) {
+        search_.keepOpen(12.0f, "Search presets", [this](const std::string& text) {
+            search_text_ = folded(text);
+            filter();
+        });
+        grid_.onToggleFavourite = [this](int entry) { toggleFavourite(entry); };
+    }
 
     ~Library() override {
         stop_.store(true);
@@ -260,7 +374,9 @@ class Library final : public Panel {
     }
 
     void resized() override {
-        categories_.setBounds(px(60.0f), px(20.0f), width() - px(120.0f), px(24.0f));
+        categories_.setBounds(px(60.0f), px(20.0f), width() - px(120.0f) - px(240.0f), px(24.0f));
+        search_.setBounds(width() - px(60.0f) - px(220.0f), px(15.0f), px(220.0f), px(26.0f));
+        search_.restyle(12.0f); // the window may have been resized
         grid_.setBounds(px(60.0f), px(54.0f), width() - px(120.0f), height() - px(62.0f));
     }
 
@@ -298,6 +414,11 @@ class Library final : public Panel {
 
     void draw(visage::Canvas& canvas) override {
         hline(canvas, px(60.0f), px(48.0f), width() - px(120.0f), std::max(1.0f, px(0.8f)), colour::inkA(0.1f));
+        if (empty_)
+            text(canvas, context_,
+                 category_ == 1 && search_text_.empty() ? "No favourites yet: click the star beside a preset"
+                                                        : "No presets match",
+                 px(60.0f), px(70.0f), width() - px(120.0f), px(20.0f), 12.0f, 0.45f);
     }
 
   private:
@@ -309,8 +430,42 @@ class Library final : public Panel {
         return false;
     }
 
+    void toggleFavourite(int entry) {
+        auto& e = entries_[static_cast<std::size_t>(entry)];
+        auto names = context_.model.favourites(); // the latest list: another instance may have changed it
+        const std::string key = favouriteKey(e);
+        const auto it = std::find(names.begin(), names.end(), key);
+        if (it != names.end())
+            names.erase(it);
+        else
+            names.push_back(key);
+        if (!context_.model.setFavourites(names))
+            return;
+        const std::set<std::string> now(names.begin(), names.end());
+        for (auto& other : entries_)
+            other.favourite = now.count(favouriteKey(other)) > 0;
+        updateTabs();
+        if (category_ == 1)
+            filter(); // the Favourites tab itself changed
+        else
+            grid_.markDirty(); // keep the place in the list
+    }
+
+    void updateTabs() {
+        int favourites = 0;
+        for (const auto& e : entries_)
+            favourites += e.favourite ? 1 : 0;
+        std::vector<std::string> tabs{"All  " + std::to_string(entries_.size()),
+                                      "Favourites  " + std::to_string(favourites)};
+        for (const auto& [name, n] : counts_)
+            tabs.push_back(name + "  " + std::to_string(n));
+        categories_.setItems(std::move(tabs));
+    }
+
     void rebuild() {
         const auto list = context_.model.presets();
+        const auto favourites = context_.model.favourites();
+        const std::set<std::string> starred(favourites.begin(), favourites.end());
         entries_.clear();
         std::vector<std::pair<std::string, int>> counts;
         std::vector<std::pair<std::uint64_t, Params>> todo;
@@ -319,6 +474,7 @@ class Library final : public Panel {
             e.index = static_cast<int>(i);
             e.name = list[i].name;
             e.category = list[i].category;
+            e.favourite = starred.count(favouriteKey(e)) > 0;
             Params params;
             if (context_.model.presetParams(e.index, params)) {
                 e.hasParams = true;
@@ -335,13 +491,11 @@ class Library final : public Panel {
             entries_.push_back(std::move(e));
         }
         categoryNames_.clear();
-        std::vector<std::string> tabs{"All  " + std::to_string(entries_.size())};
-        for (const auto& [name, n] : counts) {
+        for (const auto& [name, n] : counts)
             categoryNames_.push_back(name);
-            tabs.push_back(name + "  " + std::to_string(n));
-        }
-        categories_.setItems(std::move(tabs));
-        category_ = std::clamp(category_, 0, static_cast<int>(categoryNames_.size()));
+        counts_ = counts;
+        updateTabs();
+        category_ = std::clamp(category_, 0, static_cast<int>(categoryNames_.size()) + 1);
         filter();
 
         pending_ = static_cast<int>(todo.size());
@@ -360,12 +514,19 @@ class Library final : public Panel {
         }
     }
 
+    // Tab 0 is everything, 1 the favourites, then one per category; the search narrows any of them.
     void filter() {
         std::vector<int> shown;
         for (std::size_t i = 0; i < entries_.size(); ++i) {
-            if (category_ == 0 || entries_[i].category == categoryNames_[static_cast<std::size_t>(category_ - 1)])
+            const auto& e = entries_[i];
+            const bool inTab =
+                category_ == 0 || (category_ == 1 && e.favourite) ||
+                (category_ >= 2 && e.category == categoryNames_[static_cast<std::size_t>(category_ - 2)]);
+            if (inTab && matches(e, search_text_))
                 shown.push_back(static_cast<int>(i));
         }
+        empty_ = shown.empty() && !entries_.empty();
+        redraw();
         grid_.setEntries(&entries_, std::move(shown));
         for (std::size_t i = 0; i < entries_.size(); ++i) {
             if (entries_[i].name == current_)
@@ -375,8 +536,12 @@ class Library final : public Panel {
 
     TabRow& categories_;
     Grid& grid_;
+    EditField& search_;
     std::vector<Entry> entries_;
     std::vector<std::string> categoryNames_;
+    std::vector<std::pair<std::string, int>> counts_;
+    std::string search_text_;
+    bool empty_ = false;
     std::string current_;
     int category_ = 0;
     int pending_ = 0;
