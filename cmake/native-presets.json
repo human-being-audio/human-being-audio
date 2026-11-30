@@ -40,6 +40,12 @@
       "inherits": "base",
       "displayName": "Release build",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_OSX_ARCHITECTURES": "arm64;x86_64" }
+    },
+    {
+      "name": "ci",
+      "inherits": "base",
+      "displayName": "CI check build (Release, no LTO)",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "HBA_LTO": "OFF" }
     }
   ],
   "buildPresets": [
@@ -47,14 +53,16 @@
     { "name": "rtsan", "configurePreset": "rtsan", "targets": ["realtime-engine"] },
     { "name": "engine", "configurePreset": "engine" },
     { "name": "dev", "configurePreset": "dev" },
-    { "name": "release", "configurePreset": "release" }
+    { "name": "release", "configurePreset": "release" },
+    { "name": "ci", "configurePreset": "ci" }
   ],
   "testPresets": [
     { "name": "rtsan", "configurePreset": "rtsan", "filter": { "include": { "label": "^realtime$" } },
       "execution": { "noTestsAction": "error" }, "output": { "outputOnFailure": true } },
     { "name": "engine", "configurePreset": "engine", "output": { "outputOnFailure": true } },
     { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } },
-    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } }
+    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+    { "name": "ci", "configurePreset": "ci", "output": { "outputOnFailure": true } }
   ],
   "workflowPresets": [
     {

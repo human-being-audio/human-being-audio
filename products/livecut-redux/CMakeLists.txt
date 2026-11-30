@@ -115,22 +115,24 @@ if(LC_BUILD_PLUGIN)
             src/PluginProcessor.h)
     target_include_directories(Livecut PUBLIC src)
     target_include_directories(Livecut SYSTEM INTERFACE "${JUCE_SOURCE_DIR}/modules")
+    # JUCE modules are INTERFACE libraries that add their sources to every target linking them. Keep them PRIVATE so
+    # they compile into the shared code once, not again into the tests and each format wrapper.
     target_link_libraries(Livecut
         PRIVATE
             hba_plugin_host
             lc_ui
             lc_warnings
             LivecutPresets
+            juce::juce_audio_utils
+            juce::juce_recommended_warning_flags
         PUBLIC
             hba_core
             hba_studio_ui
             hba_plugin_host_headers
             LivecutEngine
             LivecutSpectral
-            juce::juce_audio_utils
             juce::juce_recommended_config_flags
-            juce::juce_recommended_lto_flags
-            juce::juce_recommended_warning_flags)
+            juce::juce_recommended_lto_flags)
 
     # JUCE's module sources compile into these targets too, so Clang's effect analysis
     # (verified by hba_require_nonblocking above) is enabled per file, on Livecut's own sources only.

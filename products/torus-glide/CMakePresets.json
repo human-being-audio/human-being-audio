@@ -6,7 +6,7 @@
     "configurePresets": [
         {
             "name": "windows-editor",
-            "inherits": "release",
+            "inherits": "ci",
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
