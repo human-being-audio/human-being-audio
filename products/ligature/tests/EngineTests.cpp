@@ -571,3 +571,49 @@ TEST_CASE("An 8-bar long bridge plays all 8 bars cleanly without squeezing and l
     rig.block(false);
     CHECK(rig.balanced());
 }
+
+TEST_CASE("A follower takes a leader's position only when its own song has those sections and bridges", "[engine]") {
+    Rig follower; // two sections, two bridges
+    follower.params.outputRole = static_cast<int>(Role::bass);
+    follower.runBeats(1.0);
+    Performance p = follower.engine.performance();
+    p.generation = 77;
+    SECTION("a section the song does not have") { p.item = ItemRef::section(3); }
+    SECTION("a bridge the song does not have") { p.item = ItemRef::bridge(2); }
+    SECTION("a landing the song does not have") {
+        p.item = ItemRef::bridge(0);
+        p.target = 3;
+    }
+    SECTION("a planned bridge the song does not have") {
+        p.planActive = true;
+        p.planBridge = 3;
+        p.planTarget = 1;
+    }
+    SECTION("a planned landing the song does not have") {
+        p.planActive = true;
+        p.planBridge = -1;
+        p.planTarget = 2;
+    }
+    const auto before = follower.engine.performance();
+    follower.engine.follow(p);
+    const auto refused = follower.engine.performance();
+    CHECK(refused.item == before.item);
+    CHECK(refused.target == before.target);
+    CHECK(refused.planActive == before.planActive);
+    CHECK(refused.planBridge == before.planBridge);
+    CHECK(refused.planTarget == before.planTarget);
+
+    // Once the leader's song reaches the follower (four sections, so four bridges), the same position is taken.
+    follower.song.sections.push_back(follower.song.sections[0]);
+    follower.song.sections.push_back(follower.song.sections[1]);
+    normalise(follower.song);
+    follower.publish();
+    follower.block();
+    follower.engine.follow(p);
+    const auto taken = follower.engine.performance();
+    CHECK(taken.item == p.item);
+    CHECK(taken.target == p.target);
+    CHECK(taken.planActive == p.planActive);
+    CHECK(taken.planBridge == p.planBridge);
+    CHECK(taken.planTarget == p.planTarget);
+}

@@ -535,14 +535,18 @@ void PluginProcessor::drainRemoteCommands() {
     bool edited = false;
     const ItemRef activeItem = telemetry_.read().performance.item;
     for (const auto& c : cmds) {
-        const Role r = static_cast<Role>(std::clamp<int>(c.role, 0, kRoleCount - 1));
+        // From another process: a command no satellite sends, or one naming a section or bridge this song does not
+        // have (each is checked against the song as the commands before it left it), is dropped.
+        if (!link::validRemote(c, document_.song()))
+            continue;
+        const Role r = static_cast<Role>(c.role);
         switch (c.action) {
         case RemoteAction::stepStyle:
-            document_.stepStyle(r, c.arg >= 0 ? 1 : -1);
+            document_.stepStyle(r, c.arg);
             edited = true;
             break;
         case RemoteAction::mutate: {
-            const auto m = static_cast<Mutation>(std::clamp<int>(c.arg, 0, 2));
+            const auto m = static_cast<Mutation>(c.arg);
             document_.mutate(r, m, activeItem);
             edited = true;
             break;
@@ -561,7 +565,7 @@ void PluginProcessor::drainRemoteCommands() {
             break;
         case RemoteAction::stepRegister: {
             const int cur = document_.song().part(r).reg;
-            const int next = std::clamp(cur + (c.arg >= 0 ? 1 : -1), -1, 1);
+            const int next = std::clamp(cur + c.arg, -1, 1);
             if (next != cur) {
                 document_.setRegister(r, next);
                 edited = true;
@@ -575,7 +579,7 @@ void PluginProcessor::drainRemoteCommands() {
             pushCommand({CommandKind::fire, c.arg});
             break;
         case RemoteAction::globalMutate: {
-            const auto m = static_cast<Mutation>(std::clamp<int>(c.arg, 0, 2));
+            const auto m = static_cast<Mutation>(c.arg);
             document_.globalMutate(activeItem, m, false);
             edited = true;
             break;
@@ -608,7 +612,7 @@ void PluginProcessor::serviceMessageThread() {
         hub.releaseLeader(group, instanceId_);
         hub.satelliteHeartbeat(group, role, instanceId_);
         if (const auto json = hub.songIfNewer(group, followerSongGeneration_))
-            if (auto song = parseSong(*json)) {
+            if (auto song = link::decodeSong(*json)) {
                 document_.mirror(*song);
                 publishSong();
                 state.state.setProperty(kSongProp, juce::String::fromUTF8(json->c_str()), nullptr);
