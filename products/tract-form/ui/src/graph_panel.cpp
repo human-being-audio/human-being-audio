@@ -761,7 +761,8 @@ private:
         const Box box = nodeVisual(kFilter, kFilter.w - 2.0f * kInset);
         const float zero = box.y + box.h * kFilterCeilingDb / (kFilterCeilingDb - kFilterFloorDb);
         hairline(canvas, {box.x, zero}, {box.right(), zero}, colour::track);
-        const auto type = static_cast<FilterType>(std::clamp(static_cast<int>(get(ParamId::filterType) + 0.5f), 0, 4));
+        const auto type = static_cast<FilterType>(std::clamp(static_cast<int>(get(ParamId::filterType) + 0.5f), 0,
+                                                             static_cast<int>(choices::filterType.size()) - 1));
         const auto values = filterResponse(type, moved(params, visuals, ParamId::reach, LaneTarget::reach),
                                            moved(params, visuals, ParamId::filterRes, LaneTarget::res));
         curve(canvas, values, box, colour::growl, kFilterFloorDb, kFilterCeilingDb, 0.12f, kFilterFloorDb);

@@ -21,7 +21,7 @@ inline double midiToHzEqual(double midiNote) noexcept PV_NONBLOCKING {
 }
 
 inline hba::dsp::ShaperModel mapGritType(int choice) noexcept PV_NONBLOCKING {
-    switch (std::clamp(choice, 0, 4)) {
+    switch (std::clamp(choice, 0, 10)) {
     case 0:
         return hba::dsp::ShaperModel::tube;
     case 1:
@@ -32,6 +32,18 @@ inline hba::dsp::ShaperModel mapGritType(int choice) noexcept PV_NONBLOCKING {
         return hba::dsp::ShaperModel::buchla;
     case 4:
         return hba::dsp::ShaperModel::clip;
+    case 5:
+        return hba::dsp::ShaperModel::parabolic;
+    case 6:
+        return hba::dsp::ShaperModel::asymSoft;
+    case 7:
+        return hba::dsp::ShaperModel::asymTube;
+    case 8:
+        return hba::dsp::ShaperModel::wrap;
+    case 9:
+        return hba::dsp::ShaperModel::rectifier;
+    case 10:
+        return hba::dsp::ShaperModel::bounce;
     default:
         return hba::dsp::ShaperModel::tube;
     }

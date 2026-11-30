@@ -1,0 +1,21 @@
+{
+    "name": "Digital Wrap Break Shred",
+    "category": "Neuro",
+    "surface": "Classic",
+    "procedure": "SQPusher",
+    "subdivision": "16",
+    "seed": 19,
+    "fade": 2.0,
+    "activity": 0.74,
+    "impactDriveEnabled": true,
+    "impactDriveMode": "Digital Wrap",
+    "impactDriveDb": 14.0,
+    "impactDriveEnvDb": 8.0,
+    "impactDriveRepeatDb": 6.0,
+    "impactDriveMix": 0.72,
+    "impactTransientEnabled": true,
+    "impactTransientAttackDb": 5.5,
+    "impactTransientSustainDb": -3.5,
+    "subAnchor": 115.0,
+    "limiter": true
+}

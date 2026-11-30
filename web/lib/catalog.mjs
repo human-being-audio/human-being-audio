@@ -31,7 +31,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 28 factory presets, Undo/Redo and A/B compare. A modern Visage port of Remy Muller’s Livecut, based on Nick Collins’ BBCut.",
+      "Includes 32 factory presets, Undo/Redo and A/B compare. A modern Visage port of Remy Muller’s Livecut, based on Nick Collins’ BBCut.",
   },
   "tract-form": {
     kind: "Bass synthesizer",
@@ -54,7 +54,7 @@ const PRODUCT_DETAILS = {
         "Render four bars offline with 16× oversampling and drag the WAV into a session, with zero-latency C² safety limiting, 64-step Undo/Redo and A/B compare.",
       ],
     ],
-    credits: "Includes 54 factory presets, eight macros, Undo/Redo and A/B compare.",
+    credits: "Includes 58 factory presets, eight macros, Undo/Redo and A/B compare.",
   },
   "pole-field": {
     kind: "Morphing filterbank",
@@ -78,7 +78,7 @@ const PRODUCT_DETAILS = {
         "Stamp any WAV’s 14th-order Burg LPC pole structure into the Imprint Cube, modulate from internal Input/Sidechain envelope followers, and compare edits with 64-step Undo/Redo and A/B slots.",
       ],
     ],
-    credits: "Includes 46 factory presets, eight macros, Undo/Redo and A/B compare.",
+    credits: "Includes 50 factory presets, eight macros, Undo/Redo and A/B compare.",
   },
   cutline: {
     kind: "Drum sequencer & MIDI slicer",
@@ -115,7 +115,7 @@ const PRODUCT_DETAILS = {
         "Hold any MIDI chord and click Cap A–D to capture voicings live, switch scenes via C0–D#0 keyswitches, stream MPE Lower Zone (±48 st), or drag 8× bar-locked .wav loops and 960-PPQ .mid clips straight into your DAW.",
       ],
     ],
-    credits: "Includes 32 factory presets, two drawable movement lanes, Undo/Redo and A/B compare.",
+    credits: "Includes 36 factory presets, two drawable movement lanes, Undo/Redo and A/B compare.",
   },
   "strike-body": {
     kind: "Percussion synth",
@@ -138,7 +138,7 @@ const PRODUCT_DETAILS = {
         "Shape transients with a flat-magnitude 16-stage series allpass Disperser, Tone Scoop, stereo Studio Room, HIIR oversampled ADAA2 clipping, six automatable macros, Smart Mutate and sample-0 key-tagged one-shot .wav drag.",
       ],
     ],
-    credits: "Includes 24 factory presets, six Quick-Start Archetypes, Mutate, Undo/Redo and A/B compare.",
+    credits: "Includes 28 factory presets, six Quick-Start Archetypes, Mutate, Undo/Redo and A/B compare.",
   },
   lineage: {
     kind: "Resampling bass synth",
@@ -161,7 +161,7 @@ const PRODUCT_DETAILS = {
         "Perform across six expressive XY programs in PLAY or dial every filter rail, modulation lane and Voice bar control in STUDIO, backed by 64-step Undo/Redo, A/B compare and instant drag-out WAV export.",
       ],
     ],
-    credits: "Includes 24 factory presets, four modulation lanes, Undo/Redo and A/B compare.",
+    credits: "Includes 28 factory presets, four modulation lanes, Undo/Redo and A/B compare.",
   },
   datum: {
     kind: "Neuro kick synth",
@@ -184,7 +184,7 @@ const PRODUCT_DETAILS = {
         "Build Main, Ghost, Double and Sub kit variations across a 16/32-step velocity and ratchet sequencer with a built-in Reference Sub-Bass, or drag 16× sample-0 key-tagged .wav bounces and 960-PPQ .mid grooves straight into your DAW.",
       ],
     ],
-    credits: "Includes 32 factory presets, 4-slot Kit Composer, Sub-Link sidechain alignment, Undo/Redo and A/B compare.",
+    credits: "Includes 36 factory presets, 4-slot Kit Composer, Sub-Link sidechain alignment, Undo/Redo and A/B compare.",
   },
   "prism-vein": {
     kind: "Spectral colorizer",
@@ -208,7 +208,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 28 factory presets, built-in Neuro/Break audition loop, Undo/Redo and A/B compare.",
+      "Includes 32 factory presets, built-in Neuro/Break audition loop, Undo/Redo and A/B compare.",
   },
   ligature: {
     kind: "MIDI chord & bridge generator",
@@ -233,6 +233,30 @@ const PRODUCT_DETAILS = {
     ],
     credits:
       "Includes 44 factory songs from pop and garage to DnB and ambient, a Studio audition sound built on Torus Glide, Lineage, Strike Body and Datum, Undo/Redo and A/B compare.",
+  },
+  valence: {
+    kind: "Virtual-analog & wavetable synth",
+    hue: 16,
+    bpm: 128,
+    form: "prisms",
+    alt: "Valence 2.0’s dual-oscillator HyperSaw and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 17-mode ADAA2 saturation and Spice stage, visual 8-slot Mod Matrix and studio FX rack",
+    body: "Sixteen-voice virtual-analog, HyperSaw, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 17 ADAA2 and Spice distortion models, an interactive 8-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
+    features: [
+      [
+        "HyperSaw, 16 IFFT wavetables & User WAV",
+        "Layer 9-saw HyperSaw, Classic VA, Formant, WavePWM, Grain Complex, TZFM or 16 mipmapped IFFT wavetables—plus drag-and-drop mono WAV/AIFF/FLAC FFT resynthesis—with full-voice stereo unison and quadrature LFO phase spread.",
+      ],
+      [
+        "Dual filters, Bode FreqShift & 17-mode saturation",
+        "Route Post-Pole-1 asymmetric ladder, 5-pole Staggered Filter, elliptic Hilbert FreqShift and continuous VariSlope in Series, Split, Parallel or Stereo Spread with 17 ADAA2 shapers, key-tracked Rate+Follow and five Spice stompboxes.",
+      ],
+      [
+        "Visual 8-slot Mod Matrix, 12-pole Phaser & Tape Delay",
+        "Patch ten modulation sources to fourteen destinations inline beside drawable tempo-locked LFO curves, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and zero-latency safety limiting.",
+      ],
+    ],
+    credits:
+      "Includes 72 factory presets, visual 8-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
   },
 };
 
@@ -425,6 +449,23 @@ export const FIELD_GUIDE_CHAPTERS = [
       "Eight Modulation Route Families",
       "Pivot Chords & Hexatonic Poles",
       "Backtimed, Squeezable Bridge Scheduling",
+    ],
+  },
+  {
+    num: "Chapter 11",
+    slug: "valence",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.valence.hue,
+    title: "Virtual-Analog & Spectral Bass: HyperSaw Density, Post-Pole-1 Ladders & Hilbert Shift",
+    summary:
+      "Derive constant-RMS 9-saw HyperSaw phase spread, post-pole-1 asymmetric ladder feedback, elliptic two-path allpass Hilbert Bode frequency shifting, and closed-form ADAA2 waveshapers from first principles.",
+    topics: [
+      "1/sqrt(N) HyperSaw & Quadrature Unison",
+      "Post-Pole-1 Ladder & Continuous VariSlope",
+      "Elliptic Allpass Hilbert FreqShift",
+      "17-Mode ADAA2 & Spice Stompboxes",
     ],
   },
   {

@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "vl/params.h"
+
+#include <hba/core/param_math.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace vl {
+
+namespace {
+constexpr std::array<std::string_view, 8> kOscModes{
+    "HyperSaw", "Classic VA", "Wavetable", "WavePWM", "Formant", "HyperPulse", "Grain", "TZFM",
+};
+
+constexpr std::array<std::string_view, 17> kWaveBanks{
+    "Prism Saw",     "Choir Pulse",    "Glass Bell",  "Brass Stack", "Acid Hollow",   "Metal FM",
+    "Drawbar",       "Spectral Swarm", "Neuro Growl", "Reese Phase", "Sub Harmonics", "Riddim Metal",
+    "Talkbox Vowel", "TZFM Tear",      "Dirty Organ", "Laser Comb",  "User WAV",
+};
+
+constexpr std::array<std::string_view, 6> kSubShapes{
+    "Sine", "Triangle", "Square", "Direct Sine", "Direct Tri", "Direct Punch",
+};
+
+constexpr std::array<std::string_view, 15> kFilt1Types{
+    "LP 24", "LP 12", "Ladder 24", "Ladder 18", "Ladder 12", "Ladder 6",  "HP 12",     "BP 12",
+    "Notch", "Vowel", "Comb+",     "Comb-",     "Stagger 5", "FreqShift", "VariSlope",
+};
+
+constexpr std::array<std::string_view, 13> kFilt2Types{
+    "LP 12", "LP 24", "HP 12",  "BP 12",     "Notch",     "Ladder 24", "Vowel",
+    "Comb+", "Comb-", "Bypass", "Stagger 5", "FreqShift", "VariSlope",
+};
+
+constexpr std::array<std::string_view, 4> kFilterRoutings{"Serial 4", "Serial 6", "Parallel", "Split"};
+
+constexpr std::array<std::string_view, 17> kSatTypes{
+    "Off",        "Light Asym",   "Soft Asym",    "Tube Asym",  "Hard Asym",   "Parabolic C1",
+    "Sine Fold",  "Digital Wrap", "Bit/Rate",     "Rectifier",  "Soft Bounce", "Rate+Follow",
+    "Mint Drive", "Curry Drive",  "Saffron Fuzz", "Onion Bite", "Chili Metal",
+};
+
+constexpr std::array<std::string_view, 8> kCharacterModes{
+    "Clean", "Vintage Air", "Analog Boost", "Disperser", "Fixed-Pt 24", "Bass Enhancer", "Stereo Wide", "Speaker Cab",
+};
+
+constexpr std::array<std::string_view, 12> kLfoShapes{
+    "Sine",     "Triangle", "Saw",         "Square",   "S&H",    "Sync Sine",
+    "Sync Tri", "Sync Saw", "Sync Square", "Sync S&H", "Custom", "Sync Custom",
+};
+
+constexpr std::array<double, 14> kSyncBeats{
+    16.0, 8.0, 4.0, 3.0, 2.0, 1.5, 1.0, 0.75, 0.6667, 0.5, 0.3333, 0.25, 0.1667, 0.125,
+};
+
+constexpr std::array<std::string_view, 14> kSyncLabels{
+    "4 Bars", "2 Bars", "1 Bar", "3/4", "1/2", "1/4.", "1/4", "1/8.", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32",
+};
+
+std::size_t syncDivIndex(float rateHz) noexcept VL_NONBLOCKING {
+    const double r = std::clamp(static_cast<double>(rateHz), 0.05, 20.0);
+    const double norm = std::clamp(std::log(r / 0.05) / std::log(20.0 / 0.05), 0.0, 1.0);
+    return static_cast<std::size_t>(
+        std::clamp(static_cast<int>(std::lround(norm * static_cast<double>(kSyncBeats.size() - 1u))), 0,
+                   static_cast<int>(kSyncBeats.size() - 1u)));
+}
+
+constexpr std::array<std::string_view, 11> kLfo1Dests{
+    "Cutoff 1",   "Cutoff 1+2", "Wave Morph", "Pitch",     "Hyper Detune", "Shape / PW",
+    "Filter Bal", "Drive",      "Filter FM",  "Env Morph", "Env Drive",
+};
+
+constexpr std::array<std::string_view, 12> kLfo2Dests{
+    "Wave Morph", "Cutoff 2", "Osc 2 Pitch", "Shape / PW", "Phaser Freq", "FM Amount",
+    "Res 1",      "Pan",      "Filter FM",   "Env FM",     "Env Sync",    "Env Pitch",
+};
+
+constexpr std::array<std::string_view, 7> kPlayModes{
+    "Poly 16", "Mono", "Legato", "Mono Punch", "Unison 2x", "Unison 4x", "Uni 4x LFO",
+};
+constexpr std::array<std::string_view, 5> kBendLabels{"2 st", "5 st", "7 st", "12 st", "24 st"};
+constexpr std::array<std::string_view, 5> kOctaveLabels{"-2 oct", "-1 oct", "0", "+1 oct", "+2 oct"};
+constexpr std::array<std::string_view, 3> kQualityLabels{"1x", "2x", "4x"};
+
+constexpr std::array<std::string_view, static_cast<std::size_t>(ModSource::count)> kModSourceNames{
+    "Off", "Velocity", "ModWheel", "Aftertouch", "MPE Slide", "KeyTrack", "Env Amp", "Env Filt", "LFO 1", "LFO 2",
+};
+
+constexpr std::array<std::string_view, static_cast<std::size_t>(ModDest::count)> kModDestNames{
+    "Cutoff 1",   "Cutoff 2", "Res 1",     "Res 2",    "Drive",    "WT Morph",  "Shape/PW",
+    "Osc2 Pitch", "FM Amt",   "Hard Sync", "Ring Mod", "Filt Bal", "Phaser Hz", "Pan",
+};
+} // namespace
+
+const std::array<ParamSpec, kParamCount> kParams{{
+    // Bank 1 (0..7)
+    {ParamId::cutoff1, "cutoff1", "Cutoff 1", "Hz", ParamKind::continuous, 20.0f, 20000.0f, 2400.0f, 0.0f},
+    {ParamId::res1, "res1", "Res 1", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
+    {ParamId::drive, "drive", "Drive", "%", ParamKind::continuous, 0.0f, 1.0f, 0.30f, 1.0f},
+    {ParamId::filterBalance, "filterBalance", "Filter Bal", "", ParamKind::continuous, -1.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::cutoff2, "cutoff2", "Cutoff 2", "Hz", ParamKind::continuous, 20.0f, 20000.0f, 6500.0f, 0.0f},
+    {ParamId::hyperDetune, "hyperDetune", "Hyper Detune", "%", ParamKind::continuous, 0.0f, 1.0f, 0.38f, 1.0f},
+    {ParamId::hyperDensity, "hyperDensity", "Density", "saws", ParamKind::continuous, 1.0f, 9.0f, 5.0f, 1.0f},
+    {ParamId::wtMorph, "wtMorph", "Wave Morph", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
+
+    // Osc 1 & Sub / Noise (8..14)
+    {ParamId::osc1Mode, "osc1Mode", "Osc 1 Mode", "", ParamKind::choice, 0.0f, 7.0f, 0.0f, 1.0f, kOscModes},
+    {ParamId::osc1Wave, "osc1Wave", "Osc 1 Bank", "", ParamKind::choice, 0.0f, 16.0f, 0.0f, 1.0f, kWaveBanks},
+    {ParamId::hyperSpread, "hyperSpread", "Hyper Spread", "%", ParamKind::continuous, 0.0f, 1.0f, 0.65f, 1.0f},
+    {ParamId::osc1Shape, "osc1Shape", "Shape / PW", "%", ParamKind::continuous, 0.0f, 1.0f, 0.50f, 1.0f},
+    {ParamId::subLevel, "subLevel", "Sub Level", "%", ParamKind::continuous, 0.0f, 1.0f, 0.32f, 1.0f},
+    {ParamId::subShape, "subShape", "Sub Shape", "", ParamKind::choice, 0.0f, 5.0f, 0.0f, 1.0f, kSubShapes},
+    {ParamId::noiseLevel, "noiseLevel", "Noise", "%", ParamKind::continuous, 0.0f, 1.0f, 0.03f, 2.0f},
+
+    // Osc 2 & Cross-Mod (15..22)
+    {ParamId::osc2Mode, "osc2Mode", "Osc 2 Mode", "", ParamKind::choice, 0.0f, 7.0f, 1.0f, 1.0f, kOscModes},
+    {ParamId::osc2Wave, "osc2Wave", "Osc 2 Bank", "", ParamKind::choice, 0.0f, 16.0f, 1.0f, 1.0f, kWaveBanks},
+    {ParamId::osc2Semi, "osc2Semi", "Osc 2 Semi", "st", ParamKind::continuous, -24.0f, 24.0f, 0.0f, 1.0f},
+    {ParamId::osc2Fine, "osc2Fine", "Osc 2 Fine", "ct", ParamKind::continuous, -50.0f, 50.0f, 7.0f, 1.0f},
+    {ParamId::oscBalance, "oscBalance", "Osc Balance", "", ParamKind::continuous, -1.0f, 1.0f, -0.35f, 1.0f},
+    {ParamId::syncAmount, "syncAmount", "Hard Sync", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::fmAmount, "fmAmount", "Phase FM", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.8f},
+    {ParamId::ringMod, "ringMod", "Ring Mod", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+
+    // Dual Filters & Inter-Filter ADAA Saturation (23..33)
+    {ParamId::filt1Type, "filt1Type", "Filter 1", "", ParamKind::choice, 0.0f, 14.0f, 2.0f, 1.0f, kFilt1Types},
+    {ParamId::filt2Type, "filt2Type", "Filter 2", "", ParamKind::choice, 0.0f, 12.0f, 0.0f, 1.0f, kFilt2Types},
+    {ParamId::res2, "res2", "Res 2", "%", ParamKind::continuous, 0.0f, 1.0f, 0.15f, 1.0f},
+    {ParamId::filterRouting, "filterRouting", "Routing", "", ParamKind::choice, 0.0f, 3.0f, 0.0f, 1.0f,
+     kFilterRoutings},
+    {ParamId::cutoffLink, "cutoffLink", "Link Cutoffs", "", ParamKind::toggle, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::keyTrack, "keyTrack", "Key Track", "%", ParamKind::continuous, 0.0f, 1.0f, 0.50f, 1.0f},
+    {ParamId::satType, "satType", "Saturation", "", ParamKind::choice, 0.0f, 16.0f, 2.0f, 1.0f, kSatTypes},
+    {ParamId::satPost, "satPost", "Post-Filter Sat", "", ParamKind::toggle, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::ladderPreSat, "ladderPreSat", "Post-P1 Sat", "", ParamKind::toggle, 0.0f, 1.0f, 1.0f, 1.0f},
+    {ParamId::vintageAir, "vintageAir", "Character", "", ParamKind::choice, 0.0f, 7.0f, 0.0f, 1.0f, kCharacterModes},
+    {ParamId::filtEnvAmt, "filtEnvAmt", "Filt Env", "%", ParamKind::continuous, -1.0f, 1.0f, 0.42f, 1.0f},
+
+    // Envelopes (34..41)
+    {ParamId::ampAttack, "ampAttack", "Amp Atk", "s", ParamKind::continuous, 0.001f, 4.0f, 0.006f, 0.0f},
+    {ParamId::ampDecay, "ampDecay", "Amp Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 0.35f, 0.0f},
+    {ParamId::ampSustain, "ampSustain", "Amp Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.72f, 1.0f},
+    {ParamId::ampRelease, "ampRelease", "Amp Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 0.38f, 0.0f},
+    {ParamId::filtAttack, "filtAttack", "Filt Atk", "s", ParamKind::continuous, 0.001f, 4.0f, 0.008f, 0.0f},
+    {ParamId::filtDecay, "filtDecay", "Filt Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 0.45f, 0.0f},
+    {ParamId::filtSustain, "filtSustain", "Filt Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
+    {ParamId::filtRelease, "filtRelease", "Filt Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 0.45f, 0.0f},
+
+    // Dual LFOs (42..49)
+    {ParamId::lfo1Shape, "lfo1Shape", "LFO 1 Shape", "", ParamKind::choice, 0.0f, 11.0f, 0.0f, 1.0f, kLfoShapes},
+    {ParamId::lfo1Rate, "lfo1Rate", "LFO 1 Rate", "Hz", ParamKind::continuous, 0.05f, 20.0f, 0.85f, 0.0f},
+    {ParamId::lfo1Dest, "lfo1Dest", "LFO 1 Dest", "", ParamKind::choice, 0.0f, 10.0f, 0.0f, 1.0f, kLfo1Dests},
+    {ParamId::lfo1Amt, "lfo1Amt", "LFO 1 Depth", "%", ParamKind::continuous, -1.0f, 1.0f, 0.12f, 1.0f},
+    {ParamId::lfo2Shape, "lfo2Shape", "LFO 2 Shape", "", ParamKind::choice, 0.0f, 11.0f, 1.0f, 1.0f, kLfoShapes},
+    {ParamId::lfo2Rate, "lfo2Rate", "LFO 2 Rate", "Hz", ParamKind::continuous, 0.05f, 20.0f, 2.40f, 0.0f},
+    {ParamId::lfo2Dest, "lfo2Dest", "LFO 2 Dest", "", ParamKind::choice, 0.0f, 11.0f, 0.0f, 1.0f, kLfo2Dests},
+    {ParamId::lfo2Amt, "lfo2Amt", "LFO 2 Depth", "%", ParamKind::continuous, -1.0f, 1.0f, 0.0f, 1.0f},
+
+    // Master FX Rack (50..56)
+    {ParamId::phaserMix, "phaserMix", "Phaser", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::phaserRate, "phaserRate", "Phaser Rate", "Hz", ParamKind::continuous, 0.05f, 6.0f, 0.42f, 0.0f},
+    {ParamId::chorusMix, "chorusMix", "Chorus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.22f, 1.0f},
+    {ParamId::delayMix, "delayMix", "Delay", "%", ParamKind::continuous, 0.0f, 1.0f, 0.18f, 1.0f},
+    {ParamId::delayTime, "delayTime", "Delay Time", "s", ParamKind::continuous, 0.04f, 1.0f, 0.375f, 0.0f},
+    {ParamId::reverbMix, "reverbMix", "Reverb", "%", ParamKind::continuous, 0.0f, 1.0f, 0.22f, 1.0f},
+    {ParamId::reverbDecay, "reverbDecay", "Reverb Size", "s", ParamKind::continuous, 0.2f, 8.0f, 2.4f, 0.0f},
+
+    // Playability, Quality & Master Output (57..63)
+    {ParamId::playMode, "playMode", "Voice Mode", "", ParamKind::choice, 0.0f, 6.0f, 0.0f, 1.0f, kPlayModes},
+    {ParamId::glide, "glide", "Glide", "s", ParamKind::continuous, 0.0f, 1.5f, 0.0f, 2.5f},
+    {ParamId::bendRange, "bendRange", "Bend Range", "", ParamKind::choice, 0.0f, 4.0f, 0.0f, 1.0f, kBendLabels},
+    {ParamId::octave, "octave", "Octave", "", ParamKind::choice, 0.0f, 4.0f, 2.0f, 1.0f, kOctaveLabels},
+    {ParamId::quality, "quality", "Oversample", "", ParamKind::choice, 0.0f, 2.0f, 1.0f, 1.0f, kQualityLabels, false},
+    {ParamId::outputGain, "outputGain", "Output", "dB", ParamKind::continuous, -24.0f, 12.0f, -3.0f, 1.0f},
+    {ParamId::monoSubHz, "monoSubHz", "Mono Sub", "Hz", ParamKind::continuous, 20.0f, 180.0f, 95.0f, 0.0f},
+}};
+
+static_assert(kParamCount <= 64, "Keep Valence parameters within 64 for 8-bank Push/DAW ergonomics");
+
+std::optional<ParamId> findParam(std::string_view key) noexcept {
+    for (std::size_t i = 0; i < kParams.size(); ++i) {
+        if (kParams[i].key == key)
+            return static_cast<ParamId>(i);
+    }
+    return std::nullopt;
+}
+
+float clampToRange(const ParamSpec& s, float real) noexcept VL_NONBLOCKING {
+    return hba::core::clampParam(real, s.min, s.max, s.def, s.kind == ParamKind::continuous);
+}
+
+float toNormalised(const ParamSpec& s, float real) noexcept VL_NONBLOCKING {
+    return hba::core::toNormalisedLogSkew(real, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
+}
+
+float fromNormalised(const ParamSpec& s, float norm) noexcept VL_NONBLOCKING {
+    return hba::core::fromNormalisedLogSkew(norm, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
+}
+
+std::string formatValue(const ParamSpec& s, float real) {
+    const float v = clampToRange(s, real);
+    if (s.kind == ParamKind::toggle)
+        return v >= 0.5f ? "On" : "Off";
+    if (s.kind == ParamKind::choice) {
+        const int idx = std::clamp(static_cast<int>(std::lround(v)), 0, static_cast<int>(s.choices.size()) - 1);
+        return std::string(s.choices[static_cast<std::size_t>(idx)]);
+    }
+
+    char buf[48];
+    if (s.id == ParamId::monoSubHz && v <= 22.0f)
+        return "Off";
+    if (s.unit == "Hz") {
+        if (v >= 10000.0f)
+            std::snprintf(buf, sizeof buf, "%.1fk Hz", static_cast<double>(v * 0.001f));
+        else if (v >= 1000.0f)
+            std::snprintf(buf, sizeof buf, "%.2fk Hz", static_cast<double>(v * 0.001f));
+        else if (v >= 100.0f)
+            std::snprintf(buf, sizeof buf, "%.0f Hz", static_cast<double>(v));
+        else
+            std::snprintf(buf, sizeof buf, "%.1f Hz", static_cast<double>(v));
+        return buf;
+    }
+    if (s.unit == "s") {
+        if (v < 0.0005f)
+            return "Off";
+        if (v < 1.0f)
+            std::snprintf(buf, sizeof buf, "%.0f ms", static_cast<double>(v * 1000.0f));
+        else
+            std::snprintf(buf, sizeof buf, "%.2f s", static_cast<double>(v));
+        return buf;
+    }
+    if (s.unit == "%") {
+        if (s.min < 0.0f)
+            std::snprintf(buf, sizeof buf, "%+.0f%%", static_cast<double>(v * 100.0f));
+        else
+            std::snprintf(buf, sizeof buf, "%.0f%%", static_cast<double>(v * 100.0f));
+        return buf;
+    }
+    if (s.unit == "dB") {
+        std::snprintf(buf, sizeof buf, "%+.1f dB", static_cast<double>(v));
+        return buf;
+    }
+    if (s.unit == "saws") {
+        std::snprintf(buf, sizeof buf, "%.1f", static_cast<double>(v));
+        return buf;
+    }
+    if (s.unit == "st") {
+        std::snprintf(buf, sizeof buf, "%+.0f st", static_cast<double>(std::round(v)));
+        return buf;
+    }
+    if (s.unit == "ct") {
+        std::snprintf(buf, sizeof buf, "%+.1f ct", static_cast<double>(v));
+        return buf;
+    }
+    if (s.id == ParamId::oscBalance) {
+        if (std::abs(v) < 0.03f)
+            return "50/50";
+        if (v < 0.0f)
+            std::snprintf(buf, sizeof buf, "O1:%d%%",
+                          static_cast<int>(std::lround((1.0f - (v + 1.0f) * 0.5f) * 100.0f)));
+        else
+            std::snprintf(buf, sizeof buf, "O2:%d%%", static_cast<int>(std::lround(((v + 1.0f) * 0.5f) * 100.0f)));
+        return buf;
+    }
+    if (s.id == ParamId::filterBalance) {
+        if (std::abs(v) < 0.03f)
+            return "Center";
+        if (v < 0.0f)
+            std::snprintf(buf, sizeof buf, "F1 %.0f%%", static_cast<double>(-v * 100.0f));
+        else
+            std::snprintf(buf, sizeof buf, "F2 %.0f%%", static_cast<double>(v * 100.0f));
+        return buf;
+    }
+    std::snprintf(buf, sizeof buf, "%.2f", static_cast<double>(v));
+    return buf;
+}
+
+double lfoRateToBeats(float rateHz) noexcept VL_NONBLOCKING { return kSyncBeats[syncDivIndex(rateHz)]; }
+
+std::string_view formatSyncDivision(float rateHz) noexcept { return kSyncLabels[syncDivIndex(rateHz)]; }
+
+LfoCurves defaultLfoCurves() noexcept {
+    LfoCurves out{};
+    // Lane 0: Punchy neuro-wobble / swell-and-snap modulation curve
+    hba::dsp::addPoint(out[0], {0.0f, -0.85f, -0.45f, hba::dsp::Segment::line});
+    hba::dsp::addPoint(out[0], {0.22f, 1.0f, 0.35f, hba::dsp::Segment::line});
+    hba::dsp::addPoint(out[0], {0.58f, -0.15f, -0.35f, hba::dsp::Segment::line});
+    hba::dsp::addPoint(out[0], {0.78f, 0.72f, 0.45f, hba::dsp::Segment::line});
+
+    // Lane 1: Syncopated 3-hit UK/DnB rhythmic gate-step curve
+    hba::dsp::addPoint(out[1], {0.0f, 0.95f, 0.40f, hba::dsp::Segment::line});
+    hba::dsp::addPoint(out[1], {0.31f, -0.90f, 0.0f, hba::dsp::Segment::hold});
+    hba::dsp::addPoint(out[1], {0.375f, 0.78f, 0.45f, hba::dsp::Segment::line});
+    hba::dsp::addPoint(out[1], {0.68f, -0.90f, 0.0f, hba::dsp::Segment::hold});
+    hba::dsp::addPoint(out[1], {0.75f, 0.55f, 0.35f, hba::dsp::Segment::line});
+    return out;
+}
+
+std::string_view modSourceName(ModSource s) noexcept {
+    const auto idx = static_cast<std::size_t>(s);
+    return idx < kModSourceNames.size() ? kModSourceNames[idx] : "Off";
+}
+
+std::string_view modDestName(ModDest d) noexcept {
+    const auto idx = static_cast<std::size_t>(d);
+    return idx < kModDestNames.size() ? kModDestNames[idx] : "Cutoff 1";
+}
+
+std::optional<ModSource> findModSource(std::string_view name) noexcept {
+    for (std::size_t i = 0; i < kModSourceNames.size(); ++i) {
+        if (kModSourceNames[i] == name)
+            return static_cast<ModSource>(i);
+    }
+    return std::nullopt;
+}
+
+std::optional<ModDest> findModDest(std::string_view name) noexcept {
+    for (std::size_t i = 0; i < kModDestNames.size(); ++i) {
+        if (kModDestNames[i] == name)
+            return static_cast<ModDest>(i);
+    }
+    return std::nullopt;
+}
+
+ModMatrix defaultModMatrix() noexcept { return ModMatrix{}; }
+
+} // namespace vl

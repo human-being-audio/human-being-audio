@@ -7,10 +7,12 @@
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
+#include <hba/dsp/freq_shift.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/svf.h>
+#include <hba/dsp/va_filter.h>
 
 #include <array>
 #include <cstdint>
@@ -254,6 +256,11 @@ class Engine {
     hba::dsp::MultiShaperAdaa2 shaperL_, shaperR_;
     hba::dsp::SvfState filterL_, filterR_;
     hba::dsp::SvfState filter2L_, filter2R_;
+    hba::dsp::TptPostPole1Ladder postP1L_, postP1R_;
+    hba::dsp::StaggeredFilter5 stagger5L_, stagger5R_;
+    hba::dsp::HilbertCoefs hilbertCoefs_{};
+    hba::dsp::FreqShifterVoice freqShiftL_, freqShiftR_;
+    hba::dsp::VariSlopeFilter variSlopeL_, variSlopeR_;
 
     // Upper-band Stereo Ensemble + 4-Tap Hadamard FDN Manifold Reverb (prepared once, zero heap alloc in process!)
     static constexpr int kSpaceBufMask = 8191;

@@ -36,7 +36,16 @@ enum class TimbreKind : std::uint8_t {
     glassBell = 5,
     superOrgan = 6
 };
-enum class FilterMode : std::uint8_t { lp12 = 0, lp24 = 1, bandpass = 2, neuroNotch = 3 };
+enum class FilterMode : std::uint8_t {
+    lp12 = 0,
+    lp24 = 1,
+    bandpass = 2,
+    neuroNotch = 3,
+    postPole1 = 4,
+    stagger5 = 5,
+    freqShift = 6,
+    variSlope = 7
+};
 enum class PadProgram : std::uint8_t { spiral = 0, mobius = 1, copedent = 2, abyss = 3, risset = 4, voidSpace = 5 };
 enum class LaneTarget : std::uint8_t {
     morph = 0,

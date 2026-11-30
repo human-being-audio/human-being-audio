@@ -82,6 +82,14 @@
       "manufacturerCode": "Hbmu",
       "pluginCode": "Lgtr",
       "license": "AGPL-3.0-or-later"
+    },
+    "valence": {
+      "name": "Valence",
+      "artifacts": "plugin/Valence_artefacts/Release",
+      "bundle": "com.humanbeingmusic.valence",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Vlnc",
+      "license": "AGPL-3.0-or-later"
     }
   }
 }

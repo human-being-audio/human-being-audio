@@ -57,4 +57,27 @@ inline void unisonSpreadPhases(double offset, std::array<double, kMaxUnison>& ph
     }
 }
 
+// Piecewise linear (0..25% -> 0..0.03162) to exponential 10^(2*(x-1)) (25..100%)
+// unison detune response: fine micro-chorusing at low settings, wide swarm at high.
+inline double hyperDetuneCurve(double x01) noexcept HBA_NONBLOCKING {
+    const double x = std::isfinite(x01) ? std::clamp(x01, 0.0, 1.0) : 0.0;
+    constexpr double kKnee = 0.03162277660168379; // 10^(-1.5)
+    if (x <= 0.25)
+        return x * (kKnee / 0.25);
+    return std::pow(10.0, 2.0 * (x - 1.0));
+}
+
+// Expanding total detune span as voice density increases from 1..9:
+// grows linearly as 0.375 + 0.125 * (density - 1) so adding voices widens the swarm.
+inline double hyperSpreadSpan(double density) noexcept HBA_NONBLOCKING {
+    const double d = std::isfinite(density) ? std::clamp(density, 1.0, 9.0) : 1.0;
+    return 0.375 + 0.125 * (d - 1.0);
+}
+
+// Constant-power 1/sqrt(density) RMS gain for uncorrelated unison stacks.
+inline double hyperRmsGain(double density) noexcept HBA_NONBLOCKING {
+    const double d = std::isfinite(density) ? std::clamp(density, 1.0, 9.0) : 1.0;
+    return 1.0 / std::sqrt(d);
+}
+
 } // namespace hba::dsp

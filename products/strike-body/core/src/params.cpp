@@ -18,7 +18,9 @@ constexpr std::array<std::string_view, 6> kShellModelChoices{"Snare Shell",  "Ki
 constexpr std::array<std::string_view, 6> kMalletTypeChoices{"Wood Stick", "Hard Felt",  "Metal Hammer",
                                                              "Rim Flam",   "Skin Thump", "Laser Snap"};
 constexpr std::array<std::string_view, 3> kWireColorChoices{"Snare Wire", "Crushed Metal", "Air Sizzle"};
-constexpr std::array<std::string_view, 5> kDriveModelChoices{"Clip", "Tube", "Buchla", "Fold", "Sine"};
+constexpr std::array<std::string_view, 11> kDriveModelChoices{"Clip",         "Tube",      "Buchla",     "Fold",
+                                                              "Sine",         "Parabolic", "Asym 7:1",   "Asym 4:1",
+                                                              "Digital Wrap", "Rectifier", "Soft Bounce"};
 constexpr std::array<std::string_view, 3> kChokeModeChoices{"Split Sub", "Poly 4x", "Mono Cut"};
 constexpr std::array<std::string_view, 2> kKeyTrackChoices{"Kit Map", "Chromatic"};
 constexpr std::array<std::string_view, 3> kQualityChoices{"Live 2x", "Studio 4x", "Ultra 8x"};

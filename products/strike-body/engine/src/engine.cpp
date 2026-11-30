@@ -17,7 +17,7 @@ using detail::semitoneRatio;
 using detail::tightDecayScale;
 
 inline hba::dsp::ShaperModel shaperFromChoice(int idx) noexcept HBA_NONBLOCKING {
-    switch (std::clamp(idx, 0, 4)) {
+    switch (std::clamp(idx, 0, 10)) {
     case 0:
         return hba::dsp::ShaperModel::clip;
     case 1:
@@ -28,6 +28,18 @@ inline hba::dsp::ShaperModel shaperFromChoice(int idx) noexcept HBA_NONBLOCKING 
         return hba::dsp::ShaperModel::fold;
     case 4:
         return hba::dsp::ShaperModel::sine;
+    case 5:
+        return hba::dsp::ShaperModel::parabolic;
+    case 6:
+        return hba::dsp::ShaperModel::asymSoft;
+    case 7:
+        return hba::dsp::ShaperModel::asymTube;
+    case 8:
+        return hba::dsp::ShaperModel::wrap;
+    case 9:
+        return hba::dsp::ShaperModel::rectifier;
+    case 10:
+        return hba::dsp::ShaperModel::bounce;
     }
     return hba::dsp::ShaperModel::clip;
 }

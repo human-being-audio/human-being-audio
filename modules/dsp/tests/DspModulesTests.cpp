@@ -221,6 +221,21 @@ TEST_CASE("hba::dsp::Oversampler and MultiShaperAdaa2 preserve unity passband an
         run(ShaperModel::sine, ShaperModel::fold, static_cast<double>(i) / 100.0, 1, true);
     CHECK(maxJump < 0.06);
 
+    // Extended Virus-inspired models (parabolic, asymSoft, asymTube, wrap) stay finite and smooth.
+    for (ShaperModel model :
+         {ShaperModel::parabolic, ShaperModel::asymSoft, ShaperModel::asymTube, ShaperModel::wrap}) {
+        ms.reset();
+        double rms = 0.0;
+        for (int i = 0; i < 1024; ++i) {
+            const double x = 0.55 * std::sin(2.0 * kPi * 110.0 * static_cast<double>(i) / (48000.0 * 4.0));
+            double dry = 0.0;
+            const double y = ms.process(x, 3.5, 0.0, model, model, 1.0, dry);
+            REQUIRE(std::isfinite(y));
+            rms += y * y;
+        }
+        CHECK(std::sqrt(rms / 1024.0) > 0.1);
+    }
+
     // ScopedFlushDenormals flushes subnormals to zero while in scope.
     {
         ScopedFlushDenormals flush;

@@ -120,6 +120,10 @@ public:
                 if (drivePos == DrivePos::inter && (i == 1 || i == 4)) {
                     const std::size_t satIdx = (i == 1) ? 0u : 1u;
                     sig = sat_[satIdx].process(sig, drive01 * 0.78, asym01, foldType);
+                } else if (drive01 > 0.05 && (i == 0 || i == 2 || i == 3 || i == 5)) {
+                    // Subtle S1-style inter-stage soft limiting warms hot resonant Z-plane peaks
+                    const double s1Ceil = 2.8 - 0.9 * std::clamp(drive01, 0.0, 1.0);
+                    sig = hba::dsp::softS1Limit(sig, s1Ceil);
                 }
             }
             usedTwoSats = (drivePos == DrivePos::inter);

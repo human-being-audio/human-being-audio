@@ -236,6 +236,146 @@ struct SineFoldShaper {
     static double ad2(double u) noexcept HBA_DSP_NONBLOCKING { return -std::sin(u); }
 };
 
+// Exact C^1 parabolic soft-clipper: identity for |u| <= 0.5 (-6 dBFS, 0% THD),
+// smooth parabolic shoulder on 0.5 < |u| <= 1.5, hard ceiling +/-1.0 beyond.
+// Exact C^2 first antiderivative and C^3 second antiderivative for ADAA2.
+struct ParabolicClipShaper {
+    static double eval(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double a = std::abs(u);
+        double y = 1.0;
+        if (a <= 0.5) {
+            y = a;
+        } else if (a <= 1.5) {
+            const double t = a - 0.5;
+            y = a - 0.5 * t * t;
+        }
+        return u < 0.0 ? -y : y;
+    }
+
+    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double a = std::abs(u);
+        if (a <= 0.5)
+            return 0.5 * a * a;
+        if (a <= 1.5) {
+            const double t = a - 0.5;
+            return 0.125 + 0.5 * t + 0.5 * t * t - (1.0 / 6.0) * t * t * t;
+        }
+        return (23.0 / 24.0) + (a - 1.5);
+    }
+
+    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double a = std::abs(u);
+        double val = 0.0;
+        if (a <= 0.5) {
+            val = (1.0 / 6.0) * a * a * a;
+        } else if (a <= 1.5) {
+            const double t = a - 0.5;
+            const double t2 = t * t;
+            val = (1.0 / 48.0) + 0.125 * t + 0.25 * t2 + (1.0 / 6.0) * t2 * t - (1.0 / 24.0) * t2 * t2;
+        } else {
+            const double d = a - 1.5;
+            val = (25.0 / 48.0) + (23.0 / 24.0) * d + 0.5 * d * d;
+        }
+        return u < 0.0 ? -val : val;
+    }
+};
+
+// C^2-smooth dual-ceiling asymmetric saturator:
+//   f(u) = cPos * tanh(u / cPos)  for u >= 0
+//   f(u) = cNeg * tanh(u / cNeg)  for u <  0
+// Exact unity small-signal slope (f(0)=0, f'(0)=1, f''(0)=0) across zero,
+// generating rich even-order harmonics (2nd, 4th) with exact closed-form ADAA2
+// antiderivatives derived from TanhShaper. Pair with a DC blocker on audio output.
+template <int NegMilli, int PosMilli> struct AsymDualCeilingShaper {
+    static constexpr double kNeg = static_cast<double>(NegMilli) * 0.001;
+    static constexpr double kPos = static_cast<double>(PosMilli) * 0.001;
+
+    static double eval(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double c = u >= 0.0 ? kPos : kNeg;
+        return c * TanhShaper::eval(u / c);
+    }
+
+    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double c = u >= 0.0 ? kPos : kNeg;
+        return (c * c) * TanhShaper::ad1(u / c);
+    }
+
+    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double c = u >= 0.0 ? kPos : kNeg;
+        return (c * c * c) * TanhShaper::ad2(u / c);
+    }
+};
+
+// Canonical asymmetric hardware-inspired ceiling ratios (negative : positive):
+using AsymLightShaper = AsymDualCeilingShaper<1000, 500>;  // 2.0:1 gentle even-harmonic warmth
+using AsymMiddleShaper = AsymDualCeilingShaper<1000, 250>; // 4.0:1 creamy midrange tube saturation
+using AsymSoftShaper = AsymDualCeilingShaper<1000, 132>;   // 7.6:1 deep diode-like asymmetric bark
+
+// True fixed-point modulo sawtooth wraparound (f(u) = (u + 1) mod 2 - 1 in [-1, 1)),
+// capturing 24-bit DSP56300 raw accumulator overflow (MOVE A1, X0) with exact continuous
+// closed-form ADAA2 antiderivatives: F1(u) = 0.5*t^2, F2(u) = n/3 + t^3/6.
+struct ModuloWrapShaper {
+    static double eval(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double n = std::floor((u + 1.0) * 0.5);
+        return u - 2.0 * n;
+    }
+
+    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double n = std::floor((u + 1.0) * 0.5);
+        const double t = u - 2.0 * n;
+        return 0.5 * t * t;
+    }
+
+    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double n = std::floor((u + 1.0) * 0.5);
+        const double t = u - 2.0 * n;
+        return n * (1.0 / 3.0) + (t * t * t) * (1.0 / 6.0);
+    }
+};
+
+// Full-wave bounded rectifier: f(u) = min(|u|, 1.0) in [0, 1].
+// Even symmetry injects strong 2nd/4th harmonics and octave-doubling grit
+// (pair with DC blocker on audio output). Exact closed-form ADAA2:
+//   F1(u) = sgn(u) * (0.5*a^2 for a<=1; a - 0.5 for a>1)
+//   F2(u) = a^3/6 for a<=1; 1/6 + 0.5*a*(a - 1) for a>1.
+struct RectifierShaper {
+    static double eval(double u) noexcept HBA_DSP_NONBLOCKING { return std::min(std::abs(u), 1.0); }
+
+    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double a = std::abs(u);
+        const double g = a <= 1.0 ? 0.5 * a * a : (a - 0.5);
+        return u < 0.0 ? -g : g;
+    }
+
+    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double a = std::abs(u);
+        if (a <= 1.0)
+            return (1.0 / 6.0) * a * a * a;
+        return (1.0 / 6.0) + 0.5 * a * (a - 1.0);
+    }
+};
+
+// Rail-rebound wavefolder ("Soft Bounce"):
+// f(u) = 0.45 * tanh(u) + 0.55 * TriangleFold(u)
+// Exact unity small-signal slope (f'(0) = 1), strictly bounded in [-1, 1],
+// rebounding softly off each rail for hollow woody harmonic bounce.
+struct SoftBounceShaper {
+    static constexpr double kTanhW = 0.45;
+    static constexpr double kFoldW = 0.55;
+
+    static double eval(double u) noexcept HBA_DSP_NONBLOCKING {
+        return kTanhW * TanhShaper::eval(u) + kFoldW * TriangleFoldShaper::eval(u);
+    }
+
+    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+        return kTanhW * TanhShaper::ad1(u) + kFoldW * TriangleFoldShaper::ad1(u);
+    }
+
+    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+        return kTanhW * TanhShaper::ad2(u) + kFoldW * TriangleFoldShaper::ad2(u);
+    }
+};
+
 // -----------------------------------------------------------------------------
 // First-order ADAA processor (0.5-sample group delay, cached F1 state).
 // -----------------------------------------------------------------------------
@@ -328,10 +468,22 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// Studio 5-model ADAA2 switcher with click-free crossfade, exact 1-sample dry
+// Studio 11-model ADAA2 switcher with click-free crossfade, exact 1-sample dry
 // alignment, automatic A->B->A re-priming, and centroid DC-offset cancellation.
 // -----------------------------------------------------------------------------
-enum class ShaperModel : std::uint8_t { fold = 0, sine = 1, tube = 2, buchla = 3, clip = 4 };
+enum class ShaperModel : std::uint8_t {
+    fold = 0,
+    sine = 1,
+    tube = 2,
+    buchla = 3,
+    clip = 4,
+    parabolic = 5,
+    asymSoft = 6,
+    asymTube = 7,
+    wrap = 8,
+    rectifier = 9,
+    bounce = 10,
+};
 
 inline double evalShaper(ShaperModel model, double u) noexcept HBA_DSP_NONBLOCKING {
     switch (model) {
@@ -345,6 +497,18 @@ inline double evalShaper(ShaperModel model, double u) noexcept HBA_DSP_NONBLOCKI
         return Buchla259Shaper::eval(u);
     case ShaperModel::clip:
         return HardClipShaper::eval(u);
+    case ShaperModel::parabolic:
+        return ParabolicClipShaper::eval(u);
+    case ShaperModel::asymSoft:
+        return AsymSoftShaper::eval(u);
+    case ShaperModel::asymTube:
+        return AsymMiddleShaper::eval(u);
+    case ShaperModel::wrap:
+        return ModuloWrapShaper::eval(u);
+    case ShaperModel::rectifier:
+        return RectifierShaper::eval(u);
+    case ShaperModel::bounce:
+        return SoftBounceShaper::eval(u);
     }
     return u;
 }
@@ -361,6 +525,18 @@ inline double ad1Shaper(ShaperModel model, double u) noexcept HBA_DSP_NONBLOCKIN
         return Buchla259Shaper::ad1(u);
     case ShaperModel::clip:
         return HardClipShaper::ad1(u);
+    case ShaperModel::parabolic:
+        return ParabolicClipShaper::ad1(u);
+    case ShaperModel::asymSoft:
+        return AsymSoftShaper::ad1(u);
+    case ShaperModel::asymTube:
+        return AsymMiddleShaper::ad1(u);
+    case ShaperModel::wrap:
+        return ModuloWrapShaper::ad1(u);
+    case ShaperModel::rectifier:
+        return RectifierShaper::ad1(u);
+    case ShaperModel::bounce:
+        return SoftBounceShaper::ad1(u);
     }
     return 0.5 * u * u;
 }
@@ -373,6 +549,12 @@ class MultiShaperAdaa2 {
         tube_.reset();
         buchla_.reset();
         clip_.reset();
+        parabolic_.reset();
+        asymSoft_.reset();
+        asymTube_.reset();
+        wrap_.reset();
+        rectifier_.reset();
+        bounce_.reset();
         x1_ = 0.0;
         u1_ = 0.0;
         u2_ = 0.0;
@@ -460,6 +642,24 @@ class MultiShaperAdaa2 {
         case ShaperModel::clip:
             clip_.prime(u1, u2);
             return;
+        case ShaperModel::parabolic:
+            parabolic_.prime(u1, u2);
+            return;
+        case ShaperModel::asymSoft:
+            asymSoft_.prime(u1, u2);
+            return;
+        case ShaperModel::asymTube:
+            asymTube_.prime(u1, u2);
+            return;
+        case ShaperModel::wrap:
+            wrap_.prime(u1, u2);
+            return;
+        case ShaperModel::rectifier:
+            rectifier_.prime(u1, u2);
+            return;
+        case ShaperModel::bounce:
+            bounce_.prime(u1, u2);
+            return;
         }
     }
 
@@ -475,6 +675,18 @@ class MultiShaperAdaa2 {
             return buchla_.process(u);
         case ShaperModel::clip:
             return clip_.process(u);
+        case ShaperModel::parabolic:
+            return parabolic_.process(u);
+        case ShaperModel::asymSoft:
+            return asymSoft_.process(u);
+        case ShaperModel::asymTube:
+            return asymTube_.process(u);
+        case ShaperModel::wrap:
+            return wrap_.process(u);
+        case ShaperModel::rectifier:
+            return rectifier_.process(u);
+        case ShaperModel::bounce:
+            return bounce_.process(u);
         }
         return u;
     }
@@ -484,6 +696,12 @@ class MultiShaperAdaa2 {
     Adaa2<TanhShaper> tube_{};
     Adaa2<Buchla259Shaper> buchla_{};
     Adaa2<HardClipShaper> clip_{};
+    Adaa2<ParabolicClipShaper> parabolic_{};
+    Adaa2<AsymSoftShaper> asymSoft_{};
+    Adaa2<AsymMiddleShaper> asymTube_{};
+    Adaa2<ModuloWrapShaper> wrap_{};
+    Adaa2<RectifierShaper> rectifier_{};
+    Adaa2<SoftBounceShaper> bounce_{};
 
     double x1_ = 0.0;
     double u1_ = 0.0;

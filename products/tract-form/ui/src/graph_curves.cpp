@@ -87,9 +87,10 @@ GraphCurve<kShapePoints> filterResponse(FilterType type, float reach, float reso
         case FilterType::clean: // 24 dB/oct Butterworth
             denominator = std::sqrt(1.0f + std::pow(w, 8.0f));
             break;
-        case FilterType::ladder: { // four poles under negative feedback, passband loss made up part way
-            const float k = 4.2f * res;
-            numerator = 1.0f + 0.4f * k;
+        case FilterType::ladder: // four poles under negative feedback, passband loss made up part way
+        case FilterType::postPole1: {
+            const float k = (type == FilterType::postPole1 ? 4.35f : 4.2f) * res;
+            numerator = 1.0f + (type == FilterType::postPole1 ? 0.55f : 0.4f) * k;
             denominator = std::abs((one + s) * (one + s) * (one + s) * (one + s) + k);
             break;
         }
@@ -175,6 +176,24 @@ GraphCurve<kShapePoints> foldTransfer(FoldType type, float drive, float asym, fl
             break;
         case FoldType::clip:
             y = hba::dsp::HardClipShaper::eval(shaped) - hba::dsp::HardClipShaper::eval(bias);
+            break;
+        case FoldType::parabolic:
+            y = hba::dsp::ParabolicClipShaper::eval(shaped) - hba::dsp::ParabolicClipShaper::eval(bias);
+            break;
+        case FoldType::asymSoft:
+            y = hba::dsp::AsymSoftShaper::eval(shaped) - hba::dsp::AsymSoftShaper::eval(bias);
+            break;
+        case FoldType::asymTube:
+            y = hba::dsp::AsymMiddleShaper::eval(shaped) - hba::dsp::AsymMiddleShaper::eval(bias);
+            break;
+        case FoldType::wrap:
+            y = hba::dsp::ModuloWrapShaper::eval(shaped) - hba::dsp::ModuloWrapShaper::eval(bias);
+            break;
+        case FoldType::rectifier:
+            y = hba::dsp::RectifierShaper::eval(shaped) - hba::dsp::RectifierShaper::eval(bias);
+            break;
+        case FoldType::bounce:
+            y = hba::dsp::SoftBounceShaper::eval(shaped) - hba::dsp::SoftBounceShaper::eval(bias);
             break;
         }
         values[i] = static_cast<float>(std::clamp(y, -1.15, 1.15));

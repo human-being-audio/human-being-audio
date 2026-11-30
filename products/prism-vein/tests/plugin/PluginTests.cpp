@@ -11,7 +11,7 @@ TEST_CASE(
     "Prism Vein plugin loads all factory presets, recalls chord/curves/latency state, and handles MIDI expression",
     "[plugin]") {
     pv::PluginProcessor proc;
-    REQUIRE(proc.presets.count() >= 28);
+    REQUIRE(proc.presets.count() >= 32);
 
     // Verify Audio FX + Optional Sidechain bus layout support.
     juce::AudioProcessor::BusesLayout stereoWithSc;

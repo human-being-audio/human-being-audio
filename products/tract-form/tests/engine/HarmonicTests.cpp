@@ -692,7 +692,7 @@ TEST_CASE("every voice model and stack size stays on the harmonics with detune r
 }
 
 TEST_CASE("every filter type stays finite and bounded at full resonance and drive", "[engine][harmonic][models]") {
-    const int type = GENERATE(0, 1, 2, 3, 4);
+    const int type = GENERATE(0, 1, 2, 3, 4, 5);
     const int position = GENERATE(0, 1); // Pre, Post
     CAPTURE(type, position);
     Setup s;

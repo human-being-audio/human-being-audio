@@ -637,12 +637,25 @@ struct BodyShaper {
     hba::dsp::Adaa2<hba::dsp::TanhShaper> tube;
     hba::dsp::Adaa2<hba::dsp::HardClipShaper> hard;
     hba::dsp::Adaa2<hba::dsp::SineFoldShaper> fold;
+    hba::dsp::Adaa2<hba::dsp::ParabolicClipShaper> parabolic;
+    hba::dsp::Adaa2<hba::dsp::AsymSoftShaper> asymSoft;
+    hba::dsp::DcBlocker asymSoftDc;
+    hba::dsp::Adaa2<hba::dsp::AsymMiddleShaper> asymTube;
+    hba::dsp::DcBlocker asymTubeDc;
+    hba::dsp::Adaa2<hba::dsp::ModuloWrapShaper> wrap;
+    hba::dsp::Adaa2<hba::dsp::RectifierShaper> rectifier;
+    hba::dsp::DcBlocker rectifierDc;
+    hba::dsp::Adaa2<hba::dsp::SoftBounceShaper> bounce;
     hba::dsp::SoftClipAdaa1 soft;
 
-    void prepare(int factor) {
+    void prepare(int factor, double baseSampleRate = 48000.0) {
         os.prepare(factor);
         dryL.prepare(factor);
         dryR.prepare(factor);
+        const double osRate = baseSampleRate * static_cast<double>(os.factor());
+        asymSoftDc.prepare(10.0, osRate);
+        asymTubeDc.prepare(10.0, osRate);
+        rectifierDc.prepare(14.0, osRate);
         reset();
     }
 
@@ -653,6 +666,15 @@ struct BodyShaper {
         tube.reset();
         hard.reset();
         fold.reset();
+        parabolic.reset();
+        asymSoft.reset();
+        asymSoftDc.reset();
+        asymTube.reset();
+        asymTubeDc.reset();
+        wrap.reset();
+        rectifier.reset();
+        rectifierDc.reset();
+        bounce.reset();
         soft.reset();
     }
 
@@ -672,10 +694,9 @@ struct BodyShaper {
         const double gain = 1.0 + d * 6.5;
         const double invComp = 1.0 / (1.0 + d * 1.45);
         const double asymAmt = 0.38 * d;
-        const double asymDc =
-            (shaperType == static_cast<int>(ShaperType::asym) || shaperType > static_cast<int>(ShaperType::asym))
-                ? hba::dsp::analyticAsymDcOffset(asymAmt, std::min(1.5, envAmp * gain))
-                : 0.0;
+        const double asymDc = (shaperType == static_cast<int>(ShaperType::asym))
+                                  ? hba::dsp::analyticAsymDcOffset(asymAmt, std::min(1.5, envAmp * gain))
+                                  : 0.0;
         float osBuf[hba::dsp::kMaxOversampling]{};
         os.up(static_cast<float>(x * gain), osBuf);
         const int fac = os.factor();
@@ -697,6 +718,24 @@ struct BodyShaper {
                 break;
             case static_cast<int>(ShaperType::fold):
                 y = fold.process(u * 0.75);
+                break;
+            case static_cast<int>(ShaperType::parabolic):
+                y = parabolic.process(u * 0.85);
+                break;
+            case static_cast<int>(ShaperType::asymSoft):
+                y = asymSoftDc.process(asymSoft.process(u * 0.85) * 1.45);
+                break;
+            case static_cast<int>(ShaperType::asymTube):
+                y = asymTubeDc.process(asymTube.process(u * 0.95) * 1.32);
+                break;
+            case static_cast<int>(ShaperType::wrap):
+                y = wrap.process(u * 0.82);
+                break;
+            case static_cast<int>(ShaperType::rectifier):
+                y = rectifierDc.process(rectifier.process(u * 0.90) * 1.45);
+                break;
+            case static_cast<int>(ShaperType::bounce):
+                y = bounce.process(u * 0.92);
                 break;
             case static_cast<int>(ShaperType::asym):
             default:
@@ -779,7 +818,7 @@ struct Engine::Impl {
         fs = std::max(8000.0, sampleRate);
         osFactor = (factor == 16) ? 16 : ((factor == 8) ? 8 : ((factor == 2) ? 2 : 4));
         scopeWindowSamples = std::max(kScopePoints, static_cast<int>(std::round(fs * 0.180)));
-        shaper.prepare(osFactor);
+        shaper.prepare(osFactor, fs);
         rotL.prepare(fs);
         rotR.prepare(fs);
         scLowpass.reset();
