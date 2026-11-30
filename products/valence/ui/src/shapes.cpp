@@ -8,10 +8,12 @@
 #include <hba/dsp/curve.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace vl::ui {
@@ -423,8 +425,14 @@ class ShapeShelf final : public Panel {
         user_ = context_.model.userCurves();
         int next = 1;
         for (const auto& s : user_) {
+            // "Shape 12" -> 12; anything else (a renamed file, say) does not count.
+            constexpr std::string_view kPrefix = "Shape ";
+            if (s.name.rfind(kPrefix, 0) != 0)
+                continue;
             int n = 0;
-            if (std::sscanf(s.name.c_str(), "Shape %d", &n) == 1)
+            const char* first = s.name.data() + kPrefix.size();
+            const char* last = s.name.data() + s.name.size();
+            if (const auto [end, ec] = std::from_chars(first, last, n); ec == std::errc{} && end == last)
                 next = std::max(next, n + 1);
         }
         auto shapes = user_;

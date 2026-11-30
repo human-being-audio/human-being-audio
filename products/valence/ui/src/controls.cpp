@@ -1042,7 +1042,7 @@ void TextButton::activate() {
 
 // Return or Space presses it; with Shift, its secondary action (what a right-click opens).
 bool TextButton::keyPress(const visage::KeyEvent& key) {
-    if (!enabled_ || key.isMainModifier() || !focusCue_.visible) // after a click, Space is the host's
+    if (!enabled_ || key.isMainModifier() || focusCue_.byClick) // after a click, Space is the host's
         return false;
     if (key.keyCode() != visage::KeyCode::Return && key.keyCode() != visage::KeyCode::Space)
         return false;

@@ -728,7 +728,7 @@ template <typename ContextT> class ActionButtonBase : public visage::Frame, publ
     void setAlternateAction(std::function<void()> fn) { alternate_ = std::move(fn); }
 
     bool keyPress(const visage::KeyEvent& key) override {
-        if (!enabled_ || key.isMainModifier() || !focusCue_.visible)
+        if (!enabled_ || key.isMainModifier() || focusCue_.byClick) // after a click, Space is the host's
             return false;
         if (key.keyCode() != visage::KeyCode::Return && key.keyCode() != visage::KeyCode::Space)
             return false;

@@ -1756,7 +1756,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 v.lastEnvFilt = filtEnvVal;
                 v.punchEnv *= punchDecay;
 
-
                 // Evaluate per-voice 8-slot Modulation Matrix (and Virus Unison LFO Phase Spread!)
                 double mCut1 = 0.0, mCut2 = 0.0, mRes1 = 0.0, mRes2 = 0.0;
                 double mDrive = 0.0, mMorph = 0.0, mShape = 0.0, mOsc2Semi = 0.0;
