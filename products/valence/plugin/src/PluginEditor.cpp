@@ -5,21 +5,23 @@
 
 namespace vl {
 
-namespace {
-hba::host::StudioAboutConfig makeAboutConfig() {
+hba::host::StudioAboutConfig aboutConfig() {
     hba::host::StudioAboutConfig cfg;
     cfg.wordmarkData = ui::brand::valence_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::valence_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::valence_mark_on_dark_svg.data;
     cfg.monogramSize = static_cast<std::size_t>(ui::brand::valence_mark_on_dark_svg.size);
-    cfg.accessibilitySuffix = ". Dual-filter HyperSaw, wavetable, and inter-filter ADAA2 polyphonic synthesizer.";
-    cfg.headline = "Dual-filter HyperSaw, FFT wavetable & inter-filter ADAA2 poly-synth";
-    cfg.body = "16-voice stereo HyperSaw, Radix-2 IFFT & drag-drop User WAV wavetables, WavePWM, Grain, and TZFM "
-               "feeding dual ZDF filters (Post-P1 Ladder, Stagger 5, Bode FreqShift, VariSlope), 17-mode ADAA2 & Spice "
-               "saturation, 8-slot Mod Matrix, custom LFO curves, 12-pole Phaser, and Tape Doppler Delay.";
-    cfg.backgroundArgb = 0xff0a0d12u;
-    cfg.wordmarkWidth = 280.0f;
-    cfg.wordmarkHeight = 62.0f;
+    cfg.accessibilitySuffix = ". Dual-filter HyperSaw and wavetable polyphonic synthesizer.";
+    cfg.headline = "Dual-filter HyperSaw & wavetable poly-synth";
+    cfg.body = "16 voices of HyperSaw, wavetable, WavePWM, Grain and TZFM with drag-and-drop User WAV tables, "
+               "through dual ZDF filters and 17-mode ADAA2 saturation. Every control can be modulated: drag a "
+               "source onto it. Drawn LFO shapes, phaser, chorus, tape delay and reverb.";
+    // The editor's own black and ink, so the page reads as part of the same instrument.
+    cfg.backgroundArgb = 0xff09090bu;
+    cfg.headlineArgb = 0xfff3f1ecu;
+    cfg.bodyArgb = 0xffa9a7a2u;
+    cfg.wordmarkWidth = 250.0f;
+    cfg.wordmarkHeight = 54.0f;
     cfg.iconMaxSize = 210.0f;
     cfg.iconWidthFrac = 0.22f;
     cfg.topPadFrac = 0.17f;
@@ -30,11 +32,10 @@ hba::host::StudioAboutConfig makeAboutConfig() {
     cfg.bodyMaxLines = 4;
     return cfg;
 }
-} // namespace
 
 PluginEditor::PluginEditor(PluginProcessor& processor)
     : StudioPluginEditor(processor, ui::kMinWidth, ui::kMinHeight, ui::kDefaultWidth, ui::kDefaultHeight, 0xff09090bu,
-                         makeAboutConfig()),
+                         aboutConfig()),
       processor_(processor) {}
 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {

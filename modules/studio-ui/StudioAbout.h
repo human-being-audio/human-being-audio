@@ -45,7 +45,7 @@ public:
         auto row = getLocalBounds().removeFromTop(64).reduced(16, 10);
         closeButton.setBounds(row.removeFromRight(44));
         row.removeFromRight(8);
-        source.setBounds(row.removeFromRight(90));
+        source.setBounds(row.removeFromRight(112)); // room for "Source code" and its arrow without truncation
     }
     void paintOverChildren(juce::Graphics& g) override {
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);

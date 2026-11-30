@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <vector>
 
@@ -389,4 +391,32 @@ TEST_CASE("Valence ignores user WAV state with a forged length prefix", "[plugin
         restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
         CHECK(restored.userWavName().empty());
     }
+}
+
+TEST_CASE("Valence About page draws the current logo", "[plugin][brand]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    hba::host::StudioAboutPage page(vl::aboutConfig());
+    page.setSize(1280, 800);
+    const juce::Image shot = page.createComponentSnapshot(page.getLocalBounds(), true, 1.0f);
+    // Set VL_ABOUT_PNG to a path to look at the page.
+    if (const char* path = std::getenv("VL_ABOUT_PNG"); path != nullptr && path[0] != '\0') {
+        juce::FileOutputStream out{juce::File(juce::String::fromUTF8(path))};
+        out.setPosition(0);
+        out.truncate();
+        juce::PNGImageFormat().writeImageToStream(shot, out);
+    }
+    // The logo is ink on the editor's black: count the near-white pixels below the studio's masthead
+    // (which keeps the studio's own coloured mark).
+    int ink = 0, coloured = 0;
+    for (int y = 64; y < shot.getHeight(); y += 2) {
+        for (int x = 0; x < shot.getWidth(); x += 2) {
+            const juce::Colour c = shot.getPixelAt(x, y);
+            if (c.getBrightness() > 0.85f)
+                ++ink;
+            if (c.getSaturation() > 0.45f && c.getBrightness() > 0.4f)
+                ++coloured; // the old logo's cyan, amber and coral
+        }
+    }
+    CHECK(ink > 400);
+    CHECK(coloured == 0);
 }
