@@ -1,0 +1,238 @@
+"""Measure the Studio checks pipeline from GitHub: lane timings, macOS queueing, flaky re-runs and Actions cache health.
+
+The weekly CI-health task runs this, and so can anyone with the GitHub CLI signed in:
+
+    python3 factory/quality/ci_health.py                       # markdown report for the last 7 days
+    python3 factory/quality/ci_health.py --days 14 --json      # machine-readable (or --json-out FILE for both)
+    python3 factory/quality/ci_health.py --delete-dead-caches  # also delete the caches the report lists as dead
+
+Only the dead caches are ever deleted: entries saved for a pull request that is no longer open (nothing else can restore
+them) and per-commit ccache entries that a newer entry of the same family on the same ref has superseded (restore-keys
+picks the newest, so the older ones are never read again).
+"""
+import argparse
+import json
+import math
+import re
+import statistics
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import native  # noqa: E402  (shares the catalogue and the macOS ranking)
+
+WORKFLOW = "native.yml"
+CACHE_QUOTA = 10 * 1024**3
+PR_REF = re.compile(r"^refs/pull/(\d+)/merge$")
+PER_COMMIT = re.compile(r"^(?P<family>ccache-.+)-[0-9a-f]{40}$")
+AGGREGATOR = "Studio PR checks"  # Fails whenever any lane fails, so it never says which test flaked.
+LANES = ("ubuntu", "windows", "macos", "rtsan", "livecut-macos", "livecut-windows")
+
+
+def parse_time(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00")) if text else None
+
+
+def minutes(start, end):
+    return (end - start).total_seconds() / 60
+
+
+def percentile(values, q):
+    """Nearest-rank percentile, so p90 of a small sample is a value that actually occurred."""
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(q * len(ordered)) - 1)]
+
+
+def lane(job_name):
+    if job_name.startswith("livecut /"):
+        return "livecut-macos" if "macOS" in job_name else "livecut-windows"
+    for marker, name in (("macOS plugin", "macos"), ("RealtimeSanitizer", "rtsan"), ("Windows", "windows"),
+                         ("Ubuntu", "ubuntu")):
+        if marker in job_name:
+            return name
+    return job_name
+
+
+def macos_product(job_name):
+    """'macos (tract-form) / tract-form · macOS plugin' -> 'tract-form'."""
+    return job_name.split(" · ")[0].split(" / ")[-1]
+
+
+def summarize_runs(runs, products):
+    """runs: [{"id", "event", "branch", "jobs": [GitHub job objects]}] for completed runs, oldest first."""
+    lane_minutes, mac_minutes, waits, summaries = {}, {}, [], []
+    for run in runs:
+        jobs = [j for j in run["jobs"] if j.get("started_at") and j.get("completed_at") and j["conclusion"] != "skipped"]
+        if not jobs:
+            continue
+        # A full run builds (nearly) every product; 80 % tolerates a product added mid-window.
+        full = sum(lane(j["name"]) == "ubuntu" for j in jobs) >= 0.8 * len(products)
+        for job in jobs:
+            name, took = job["name"], minutes(parse_time(job["started_at"]), parse_time(job["completed_at"]))
+            lane_minutes.setdefault(lane(name), []).append(took)
+            if lane(name) == "macos" and full:  # Only full runs queue, so only they rank the macOS order.
+                mac_minutes.setdefault(macos_product(name), []).append(took)
+            if lane(name) in ("macos", "livecut-macos") and job.get("created_at"):
+                waits.append(minutes(parse_time(job["created_at"]), parse_time(job["started_at"])))
+        start = min(parse_time(j["started_at"]) for j in jobs)
+        end = max(parse_time(j["completed_at"]) for j in jobs)
+        summaries.append({
+            "id": run["id"], "event": run["event"], "branch": run["branch"],
+            "full": full,
+            "wall": round(minutes(start, end), 1),
+            "runner_minutes": round(sum(minutes(parse_time(j["started_at"]), parse_time(j["completed_at"]))
+                                        for j in jobs), 1),
+        })
+    stats = {name: {"n": len(v), "p50": round(statistics.median(v), 1), "p90": round(percentile(v, 0.9), 1),
+                    "max": round(max(v), 1)} for name, v in lane_minutes.items() if name in LANES}
+    queue = {"jobs": len(waits), "over_1_min": sum(w > 1 for w in waits),
+             "p90": round(percentile(waits, 0.9), 1) if waits else 0.0, "max": round(max(waits), 1) if waits else 0.0}
+    return {"runs": summaries, "lanes": stats, "macos_queue": queue,
+            "macos_ranking": ranking(mac_minutes, native.MACOS_LONGEST_FIRST)}
+
+
+def ranking(mac_minutes, current, min_samples=3):
+    """Median full-run macOS minutes per product, longest first, and whether that disagrees with the top five of
+    MACOS_LONGEST_FIRST. Products with fewer than `min_samples` full runs are left out."""
+    measured = {p: statistics.median(v) for p, v in mac_minutes.items() if len(v) >= min_samples}
+    suggested = sorted(measured, key=lambda p: -measured[p])
+    ranked = [p for p in current if p in measured]
+    return {"medians": {p: round(measured[p], 1) for p in suggested}, "suggested": suggested,
+            "current": list(current), "unranked": sorted(set(mac_minutes) - set(current)),
+            "drift": bool(suggested) and set(suggested[:5]) != set(ranked[:5])}
+
+
+def dead_caches(caches, open_prs):
+    """The cache entries nothing can restore again, each with the reason."""
+    dead = []
+    newest = {}
+    for cache in caches:
+        pr = PR_REF.match(cache["ref"])
+        if pr and int(pr.group(1)) not in open_prs:
+            dead.append((cache, f"PR #{pr.group(1)} is closed"))
+            continue
+        per_commit = PER_COMMIT.match(cache["key"])
+        if per_commit:
+            slot = (cache["ref"], per_commit.group("family"))
+            newest.setdefault(slot, []).append(cache)
+    for (ref, family), entries in newest.items():
+        entries.sort(key=lambda c: c["created_at"], reverse=True)
+        dead += [(c, f"superseded by a newer {family} entry on {ref}") for c in entries[1:]]
+    return dead
+
+
+def summarize_caches(caches, dead):
+    by_ref = {}
+    for cache in caches:
+        kind = "main" if cache["ref"] == "refs/heads/main" else "pull request" if PR_REF.match(cache["ref"]) else "other"
+        by_ref[kind] = by_ref.get(kind, 0) + cache["size_in_bytes"]
+    total = sum(c["size_in_bytes"] for c in caches)
+    return {"count": len(caches), "total_mb": round(total / 2**20), "quota_pct": round(100 * total / CACHE_QUOTA),
+            "by_ref_mb": {k: round(v / 2**20) for k, v in by_ref.items()},
+            "largest": [(c["key"], round(c["size_in_bytes"] / 2**20)) for c in
+                        sorted(caches, key=lambda c: -c["size_in_bytes"])[:5]],
+            "dead": [{"id": c["id"], "key": c["key"], "ref": c["ref"], "mb": round(c["size_in_bytes"] / 2**20),
+                      "why": why} for c, why in dead],
+            "dead_mb": round(sum(c["size_in_bytes"] for c, _ in dead) / 2**20)}
+
+
+def gh(*args, attempts=4):
+    """Run gh, retrying GitHub's intermittent 5xx and rate-limit failures with backoff."""
+    for attempt in range(attempts):
+        result = subprocess.run(["gh", *args], capture_output=True, text=True)
+        if result.returncode == 0:
+            return result.stdout
+        if attempt + 1 < attempts:
+            time.sleep(2 ** (attempt + 1))
+    raise RuntimeError(f"gh {' '.join(args)} failed: {result.stderr.strip()}")
+
+
+def gh_lines(*args):
+    return [json.loads(line) for line in gh(*args).splitlines() if line.strip()]
+
+
+def collect(repo, days):
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).date().isoformat()
+    listed = gh_lines("api", "-X", "GET", f"repos/{repo}/actions/workflows/{WORKFLOW}/runs", "-f", f"created=>={since}",
+                      "-f", "per_page=100", "--paginate", "--jq", ".workflow_runs[]")
+    finished = [r for r in listed if r["status"] == "completed" and r["conclusion"] in ("success", "failure")]
+    runs = []
+    for r in sorted(finished, key=lambda r: r["created_at"]):
+        try:
+            jobs = gh_lines("api", f"repos/{repo}/actions/runs/{r['id']}/jobs?per_page=100", "--paginate", "--jq",
+                            ".jobs[]")
+        except RuntimeError as error:
+            print(f"warning: skipped run {r['id']}: {error}", file=sys.stderr)
+            continue
+        runs.append({"id": r["id"], "event": r["event"], "branch": r["head_branch"], "jobs": jobs,
+                     "attempt": r["run_attempt"], "conclusion": r["conclusion"]})
+    flaky = []
+    for r in runs:
+        if r["attempt"] > 1 and r["conclusion"] == "success":
+            first = gh_lines("api", f"repos/{repo}/actions/runs/{r['id']}/attempts/1/jobs?per_page=100", "--paginate",
+                             "--jq", ".jobs[]")
+            failed = sorted(j["name"] for j in first if j["conclusion"] == "failure" and j["name"] != AGGREGATOR)
+            if failed:
+                flaky.append({"run": r["id"], "branch": r["branch"], "failed_then_passed": failed})
+    caches = gh_lines("api", f"repos/{repo}/actions/caches?per_page=100", "--paginate", "--jq", ".actions_caches[]")
+    open_prs = {p["number"] for p in json.loads(gh("pr", "list", "-R", repo, "--state", "open", "--limit", "500",
+                                                   "--json", "number"))}
+    return runs, flaky, caches, open_prs
+
+
+def markdown(report):
+    out = [f"# Studio checks health: last {report['days']} days ({report['generated']})", ""]
+    runs = report["runs"]
+    full = [r for r in runs if r["full"]]
+    out += [f"Completed runs: {len(runs)} ({len(full)} full). "
+            + (f"Full-run wall time: p50 {statistics.median(r['wall'] for r in full):.1f} min, "
+               f"max {max(r['wall'] for r in full):.1f} min." if full else "No full runs."), "",
+            "| Lane | Jobs | p50 min | p90 min | max min |", "|---|---|---|---|---|"]
+    out += [f"| {name} | {s['n']} | {s['p50']} | {s['p90']} | {s['max']} |" for name, s in sorted(report["lanes"].items())]
+    q = report["macos_queue"]
+    out += ["", f"macOS queueing: {q['over_1_min']} of {q['jobs']} macOS jobs waited over 1 min "
+            f"(p90 {q['p90']} min, max {q['max']} min).", ""]
+    r = report["macos_ranking"]
+    out += ["macOS medians, longest first: " + ", ".join(f"{p} {m}" for p, m in r["medians"].items()),
+            f"MACOS_LONGEST_FIRST drift: {'YES' if r['drift'] else 'no'}"
+            + (f"; unranked products: {', '.join(r['unranked'])}" if r["unranked"] else ""), ""]
+    out += ["## Flaky re-runs", ""] + ([f"- run {f['run']} ({f['branch']}): {', '.join(f['failed_then_passed'])}"
+                                        for f in report["flaky"]] or ["None."]) + [""]
+    c = report["caches"]
+    out += ["## Actions cache", "", f"{c['count']} entries, {c['total_mb']} MB ({c['quota_pct']} % of 10 GB). "
+            f"By ref: " + ", ".join(f"{k} {v} MB" for k, v in c["by_ref_mb"].items()) + ".",
+            "Largest: " + ", ".join(f"`{k}` {mb} MB" for k, mb in c["largest"]) + ".",
+            f"Dead: {len(c['dead'])} entries, {c['dead_mb']} MB."]
+    if report.get("deleted") is not None:
+        out.append(f"Deleted: {report['deleted']} dead entries.")
+    return "\n".join(out) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("--repo", help="owner/name (default: this checkout's GitHub repository)")
+    parser.add_argument("--json", action="store_true", help="print the report as JSON")
+    parser.add_argument("--json-out", type=Path, help="also write the JSON report to this file")
+    parser.add_argument("--delete-dead-caches", action="store_true")
+    args = parser.parse_args()
+    repo = args.repo or json.loads(gh("repo", "view", "--json", "nameWithOwner"))["nameWithOwner"]
+    products = list(json.loads((native.ROOT / "studio.json").read_text())["products"])
+    runs, flaky, caches, open_prs = collect(repo, args.days)
+    dead = dead_caches(caches, open_prs)
+    report = {"repo": repo, "days": args.days, "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+              **summarize_runs(runs, products), "flaky": flaky, "caches": summarize_caches(caches, dead)}
+    if args.delete_dead_caches:
+        for cache, _ in dead:
+            gh("api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache['id']}")
+        report["deleted"] = len(dead)
+    if args.json_out:
+        args.json_out.write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2) if args.json else markdown(report), end="")
+
+
+if __name__ == "__main__":
+    main()

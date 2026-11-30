@@ -154,12 +154,15 @@ class NativeQualityTests(unittest.TestCase):
 
         mac_plan = native.plan_checks(self.products, [".github/workflows/macos-product.yml"])
         self.assertEqual(mac_plan["jobs"], ["macos"])
-        self.assertEqual(mac_plan["macos"], ["future-instrument", "tract-form", "pole-field"])
+        ranked = sorted(["tract-form", "pole-field"], key=native.MACOS_LONGEST_FIRST.index)
+        self.assertEqual(mac_plan["macos"], ["future-instrument", *ranked])
 
     def test_macos_jobs_start_longest_first_and_the_ranking_names_real_plugins(self):
-        # Unranked (new) products lead; ranked ones follow MACOS_LONGEST_FIRST whatever the catalogue order.
-        self.assertEqual(native.longest_first(["pole-field", "next-a", "cutline", "next-b", "tract-form"]),
-                         ["next-a", "next-b", "cutline", "tract-form", "pole-field"])
+        # Unranked (new) products lead in catalogue order; ranked ones follow MACOS_LONGEST_FIRST, whatever the
+        # catalogue order. Written against the tuple, so the weekly CI-health task can re-rank it.
+        ranked = list(reversed(native.MACOS_LONGEST_FIRST))
+        self.assertEqual(native.longest_first(["next-a", *ranked, "next-b"]),
+                         ["next-a", "next-b", *native.MACOS_LONGEST_FIRST])
         self.assertEqual(len(set(native.MACOS_LONGEST_FIRST)), len(native.MACOS_LONGEST_FIRST))
         self.assertLessEqual(set(native.MACOS_LONGEST_FIRST), set(CATALOGUE) - {"livecut-redux"})
         plan = native.plan_checks(CATALOGUE, None)
