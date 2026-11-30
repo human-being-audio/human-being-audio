@@ -1,6 +1,6 @@
 ---
 name: hba-product-media
-description: Make a Human Being Audio "product treatment" — a 30–60 s demo video and an eight-shot Retina screenshot gallery of one studio plug-in, captured live in Ableton Live 12 in the background (generated .als sets, ScreenCaptureKit recording, no screen takeover), cut with captions, mastered, encoded, and wired into the homepage card via web/lib/media.mjs with passing web tests, then PR'd. Also covers re-making a product's website audio demo clips (factory/showcase). Use this whenever the user asks for a product treatment, demo video, product video, screenshots, gallery, poster, media or showcase clips for any HBA plug-in (Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Livecut Redux, Lineage, Datum, Prism Vein, Ligature, Valence or a new one), or to re-capture, re-cut or fix one, even if they don't say "treatment".
+description: Make a Human Being Audio "product treatment" — a 30–60 s demo video and an eight-shot Retina screenshot gallery of one studio plug-in, captured live in Ableton Live 12 under background control (generated .als sets, ScreenCaptureKit recording; Live needs focus only during each take), cut with captions, mastered, encoded, and wired into the homepage card via web/lib/media.mjs with passing web tests, then PR'd. Also covers re-making a product's website audio demo clips (factory/showcase). Use this whenever the user asks for a product treatment, demo video, product video, screenshots, gallery, poster, media or showcase clips for any HBA plug-in (Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Livecut Redux, Lineage, Datum, Prism Vein, Ligature, Valence or a new one), or to re-capture, re-cut or fix one, even if they don't say "treatment".
 ---
 
 # HBA product treatment
@@ -79,11 +79,16 @@ Write one `set-<take>.json` per take (see examples). Key ideas, explained in `re
 
 ### 3. Capture each take (background control; details in `references/live-control.md`)
 
+The wrench click makes Live the active app, and the plug-in window hides for good (until a relaunch) the moment
+another app takes focus. Before the first take, tell the user that each take needs about 45 s with Live in front
+and no clicks or typing in other apps. Ask them to quit Screen Sharing, or run the takes while they're away.
+
 Per take: quit Live (Don't Save), `open -g <set.als>`, View ▸ Zoom to Time Selection, View ▸ Device View,
 AX-click the device wrench (`app_ax_find` title "plug", an AXCheckBox ≈ (29, 659)), then confirm the plug-in
 window exists with `~/.cache/hba-media/bin/snap com.ableton.live <png> "<Product>/"` (it must be
-2560 wide, not the 5120 composite). Switch the editor's view if the take needs it (one `app_screenshot` of the
-plug-in window, then one AX click). Then:
+2560 wide, not the 5120 composite) and that `lsappinfo info -only name "$(lsappinfo front)"` names Live.
+Switch the editor's view if the take needs it (one `app_screenshot` of the plug-in window, then one AX click).
+Then:
 ```bash
 scripts/capture/take.sh <work> <take> 27 "<Product>/"   # records 27 s + stills in the background
 ```
@@ -93,8 +98,8 @@ Live 12.4). Wait for `REC_CLOSED` in the log and `stills/<take>/DONE` with an un
 ~/.cache/hba-media/venv/bin/python scripts/check_takes.py <work> "<Product>/" [--grid]
 ```
 It reports bar 1, usable bars, the window rect and the quietest 50 ms — a high floor between hits means a drone.
-Never `app_screenshot` the plug-in window mid-take and never bring Live to the front: either hides plug-in
-windows until Live is relaunched.
+It also flags plug-in stills that fell back to the composite, which means the window hid mid-take; redo that take.
+Never `app_screenshot` the plug-in window mid-take: it hides plug-in windows until Live is relaunched.
 
 ### 4. Cut, master, encode
 

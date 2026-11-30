@@ -7,6 +7,7 @@ Usage: check_takes.py <work dir> <plug-in window title prefix> [--bpm 172] [--gr
   --grid   also report how far each hit sits from the 16th-note grid (for drum/kick takes)
 """
 import argparse
+import struct
 import sys
 from pathlib import Path
 
@@ -14,6 +15,19 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from media_common import SR, take  # noqa: E402
+
+
+def png_size(path):
+    with open(path, "rb") as f:
+        return struct.unpack(">II", f.read(24)[16:24])
+
+
+def hidden_stills(stills):
+    """Count plug-in stills (p-*.png) that snap wrote as the full composite because the window was gone."""
+    if not stills.exists():
+        return 0
+    composite = {png_size(p) for p in stills.glob("f-*.png")}
+    return sum(1 for p in stills.glob("p-*.png") if png_size(p) in composite)
 
 
 def main():
@@ -49,6 +63,10 @@ def main():
                   f"(automate a run/hold parameter 0 -> 1 at beat 0.02) or set takes.{name}.onset by hand.")
         if tk["rect"] is None:
             print(f"  ! no '{title}' window when recording started: the plug-in window was hidden")
+        n_hidden = hidden_stills(stills)
+        if n_hidden:
+            print(f"  ! {n_hidden} of {n_p} plug-in stills are the full composite: the plug-in window hid mid-take "
+                  f"(another app took focus from Live). Redo the take with Live left in front.")
         if a.grid:
             st = bar / 16
             idx = np.flatnonzero(env > 10 ** (-45 / 20))
