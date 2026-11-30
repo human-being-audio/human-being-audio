@@ -78,12 +78,12 @@ def assign(path, check):
         preset["modMatrix"] = matrix
         path.write_text(json.dumps(preset, indent=4) + "\n")
     else:
-        # Append, leaving every existing line exactly as it was.
+        # Append, leaving every existing line exactly as it was, in the layout clang-format gives JSON
+        # (one element per line), which CI checks.
         body = text.rstrip()
         assert body.endswith("}")
-        extra = ',\n    "macroNames": ' + json.dumps(names) + ',\n    "modMatrix": [\n'
-        extra += ",\n".join("        " + json.dumps(e) for e in matrix) + "\n    ]\n}\n"
-        path.write_text(body[:-1].rstrip() + extra)
+        added = json.dumps({"macroNames": names, "modMatrix": matrix}, indent=4)
+        path.write_text(body[:-1].rstrip() + ",\n" + added[2:].rstrip()[:-1].rstrip() + "\n}\n")
     return True
 
 
