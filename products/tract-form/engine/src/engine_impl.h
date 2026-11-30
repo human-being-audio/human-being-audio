@@ -43,8 +43,8 @@ constexpr int kControlPeriodOs = 16;
 constexpr double kSmoothSeconds = 0.010;
 constexpr double kDelaySmoothSeconds = 0.050;
 constexpr double kFoldCrossfadeSeconds = 0.010;
-// The second feedback tap reads 2 x 4 cycles back: under 1.2 s for note 0 bent
-// down two semitones.
+// The second feedback tap reads up to 2 x 4 cycles back: under 1.2 s for MIDI
+// note 0 bent down two semitones. Longer periods are clamped to the buffer.
 constexpr double kMaxFeedbackDelaySeconds = 1.5;
 // The voice path (spec, "Harmonic core"), per oversampled sample:
 //   master -> voices A, B (phase-modulated by the master and the feedback)
@@ -73,8 +73,8 @@ constexpr double kPpqTolerance = 1e-5; // quarters; larger jumps re-anchor the c
 // and are never processed, so nothing the growl does modulates the sub band;
 // a second limiter touches the sub only if the sub alone exceeds the ceiling.
 // With limit on, sum peak <= G + sub peak <= ceiling. The final linked soft
-// clip at 0 dBFS is the safety net (the only bound with limit off). Latency is
-// unchanged. kGrowlGain sets how hard the clipper is driven: lightly on the
+// clip is the safety net: it caps at 0 dBFS with limit on and at +12 dBFS
+// with limit off. kGrowlGain sets how hard the clipper is driven: lightly on the
 // default patch, hard on a dense one. At F1, lanes off: the default patch's
 // clipper works 2.4 dB mean, the hot one's 2.1-2.5; the default's growl - sub
 // is -9.4 dB at growlLevel 0.76 and -7.0 at 1. (More gain does not raise it:
@@ -96,9 +96,10 @@ constexpr double kSubReleaseSeconds = 0.25;
 // The growl clipper's oversampling (the sub and master tap take the same
 // 4x trip + matched 2-pass linear midpoint so latency and phase stay exact).
 using ClipTrip = BaseRate4x;
-// Two 4x-oversampled growl clipper passes each followed by a 4th-order
-// Butterworth high-pass at 1.10x splitHz (combined LR8: -48 dB/oct, -64 dB at f0):
-// restores +13 dB of lower-growl punch at 3*f0 while trimming filter overshoot cleanly
+// Two 4x-oversampled growl clipper passes, each followed by a 4th-order
+// Butterworth high-pass at 1.10x splitHz (combined LR8: -48 dB/oct, about -77 dB
+// at f0 at the default Sub split): close enough to the split to keep the lower
+// growl at 3*f0, with the second pass trimming the first high-pass's overshoot
 // before the look-ahead limiter.
 constexpr std::size_t kClipPasses = 2;
 constexpr double kPostClipSplitRatio = 1.10;

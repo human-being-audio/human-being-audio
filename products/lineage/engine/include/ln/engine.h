@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Lineage DSP engine: zero-aliasing Reese/Sync/TZFM core + serial nonlinear sculpting bench +
+// Lineage DSP engine: oversampled Reese/Sync/TZFM core + serial nonlinear sculpting bench +
 // lock-free triple-buffered non-destructive multi-generation resampling (Strata).
 // Engine::process is strictly [[clang::nonblocking]] and zero-allocation.
 #pragma once
@@ -97,7 +97,8 @@ class Engine {
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
     void reset() noexcept LN_NONBLOCKING;
 
-    // Real-time safe MIDI & expression hooks (monophonic last-note priority).
+    // Real-time safe MIDI & expression hooks, called on the audio thread. Mono and Legato play the last held
+    // note; Poly 4 allocates up to four voices.
     void noteOn(int midiNote, float velocity = 0.9f) noexcept LN_NONBLOCKING;
     void noteOff(int midiNote) noexcept LN_NONBLOCKING;
     void pitchBend(float semitones) noexcept LN_NONBLOCKING;
@@ -119,6 +120,7 @@ class Engine {
 
     int latencySamples() const noexcept LN_NONBLOCKING;
     int oversamplingFactor() const noexcept LN_NONBLOCKING;
+    // State of the last processed block. process() writes it, so read it on the audio thread.
     const TelemetrySnapshot& telemetry() const noexcept LN_NONBLOCKING;
 
     // Polled by the offline renders once per 512-sample block; returning true abandons the render.

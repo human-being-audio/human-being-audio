@@ -75,7 +75,7 @@ constexpr float kSubLockRowX = 76.0f;  // from the card's left edge
 constexpr float kLowPassWidth = 76.0f;
 constexpr float kFitWidth = 60.0f;
 constexpr float kWarmthWidth = 96.0f;
-constexpr float kSubLockGap = 20.0f; // between rows
+constexpr float kSubLockGap = 20.0f; // between the controls on that line
 constexpr float kSubLockWidth =
     kSubLockRowX + kLowPassWidth + kSubLockGap + kFitWidth + kSubLockGap + kWarmthWidth + kInset;
 constexpr Box kSubLock { (kMaster.midX() + kOut.midX() - kSubLockWidth) * 0.5f, kSubY - 18.0f, kSubLockWidth, 36.0f };
@@ -103,7 +103,7 @@ constexpr float kLoopOut = 10.0f;             // the feedback loop's distance fr
 constexpr float kWireOpen = 0.85f;
 constexpr float kWireClosed = 0.55f;
 constexpr float kLoopAlpha = 0.6f;
-constexpr float kFlowSpeed = 56.0f;    // design pixels per second: one column gap per 0.5 s
+constexpr float kFlowSpeed = 56.0f;    // design pixels per second: one column gap in about 0.4 s
 constexpr float kDotSpacing = 112.0f;  // design pixels between dots on a wire
 constexpr float kDash = 4.0f;
 

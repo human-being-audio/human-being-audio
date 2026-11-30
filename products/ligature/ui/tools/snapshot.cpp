@@ -183,7 +183,7 @@ int main(int argc, char** argv) {
         model.showLaunchQueued();
         editor.setFollow(true);
     } else if (mode == "longname") {
-        // A long section name while playing: the position line stops before Lens.
+        // A long section name while playing: the position line stops before Theory.
         model.edit([](lg::Document& d) { d.setSectionName(0, "Extended Instrumental Breakdown"); });
         model.showLaunchQueued();
         editor.setFollow(true);

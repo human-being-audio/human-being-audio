@@ -560,7 +560,7 @@ TEST_CASE("Metrology: PDC latency, Poly16 glide, <15ms shared IFFT init, Hermite
 
         vl::Params p = dryCleanBase();
         p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::wavetable);
-        p[vl::ParamId::osc1Wave] = 8.0f; // Neuro Growl (new IFFT bank!)
+        p[vl::ParamId::osc1Wave] = 8.0f; // Neuro Growl
         p[vl::ParamId::lfo1Shape] = static_cast<float>(vl::LfoShape::syncCustom);
         p[vl::ParamId::lfo1Rate] = 1.0f; // 1/4 beat
 

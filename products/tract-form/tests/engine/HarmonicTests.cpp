@@ -289,7 +289,7 @@ TEST_CASE("noise: without detune the hot patch with one-cycle feedback is harmon
 
 TEST_CASE("noise: width does not decide how noisy the growl is", "[engine][harmonic]") {
     // The voices are distorted apart and mixed afterwards, so the width matrix
-    // no longer feeds detuned voices into one fold.
+    // never feeds detuned voices into one fold.
     const float feedback = GENERATE(0.0f, 0.6f);
     CAPTURE(feedback);
     Setup s;

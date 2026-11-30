@@ -92,7 +92,8 @@ class SoftClipAdaa1 {
     double prevX_ = 0.0;
 };
 
-// 4x Kaiser-windowed-sinc true-peak detector.
+// 4x Kaiser-windowed-sinc true-peak detector. process() returns the linear inter-sample peak of a stereo
+// frame as it stood kDelay samples ago.
 class TruePeakDetector {
 public:
     static constexpr int kPhases = 4;
@@ -167,7 +168,7 @@ inline double stereoTruePeak(std::span<const float> samples) {
     return peak;
 }
 
-// Monotonic-queue sliding minimum over the last `window` values.
+// Monotonic-queue sliding minimum over the last `window` values. prepare() allocates; process() does not.
 class MovingMinimum {
 public:
     void prepare(int window) {
@@ -212,6 +213,10 @@ private:
     long long index_ = 0;
 };
 
+// Stereo-linked look-ahead true-peak limiter. prepare() allocates, so call it off the audio thread;
+// process() is real-time safe and does nothing until prepare() has run. latency() is in samples.
+// `ceiling` is a linear gain (the limiter aims kMarginDb below it), `amount` in 0..1 scales the gain
+// reduction, and `delayed` carries up to kMaxDelayed extra signals through the same delay, ungained.
 class Limiter {
 public:
     static constexpr double kLookaheadSeconds = 0.0015;

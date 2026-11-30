@@ -755,7 +755,7 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
 
     // Base rate.
     cSub = butterworth(splitHz, fs);
-    // Two post-clip BW4 HPs at 1.10x splitHz form an LR8 (-48 dB/oct, -64 dB at f0).
+    // Two post-clip BW4 HPs at 1.10x splitHz form an LR8 (-48 dB/oct), at the clipper's 4x rate.
     cSubClip = Bw4Coefs::make(kPostClipSplitRatio * splitHz, fs * ClipTrip::kFactor);
     const double xoverHz = std::exp(sm(xoverLog));
     cXover = butterworth(xoverHz, fs);

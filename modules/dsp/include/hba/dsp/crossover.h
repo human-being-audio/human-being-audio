@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Linkwitz-Riley 4th-order (LR4) filters built from two Butterworth SVF
-// sections, plus a 4+4 Orchard/Bedrosian Dome Hilbert phase rotator (20-400 Hz).
+// sections, a two- and three-band split, a 4th-order Butterworth high-pass, and
+// a 4+4 Orchard/Bedrosian Dome Hilbert phase rotator (20-400 Hz).
 #pragma once
 
 #include <hba/dsp/svf.h>
@@ -109,8 +110,8 @@ private:
 };
 
 // Two-branch 4+4 Orchard/Bedrosian Dome all-pass Hilbert network rotating
-// phase continuously 0..360 deg across 20..400 Hz with <0.15 deg phase error
-// and <0.012 dB magnitude ripple across 44.1..192 kHz.
+// phase by any angle 0..360 deg, accurate over 20..400 Hz with <0.15 deg phase
+// error and <0.012 dB magnitude ripple at sample rates of 44.1..192 kHz.
 class PhaseRotator {
 public:
   static constexpr std::size_t kSections = 4;

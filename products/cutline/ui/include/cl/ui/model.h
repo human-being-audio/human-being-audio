@@ -66,7 +66,7 @@ struct VisualsState {
 };
 
 struct Visuals : VisualsState {
-    SlicerPlan slicerPlan{}; // the slicer keeps its plan snapshot
+    SlicerPlan slicerPlan{}; // the MIDI Slicer phrase: the engine's while playing, the model's preview while stopped
     // Identifies slicerPlan: the engine's plan revision (1..2^31-1), a preview tag with the top bit set, or 0.
     std::uint32_t slicerPlanRevision = 0;
 };

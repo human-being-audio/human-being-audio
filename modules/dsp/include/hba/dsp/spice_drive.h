@@ -162,7 +162,8 @@ class KeyTrackRateReducer {
     }
 
     // clockHz: effective sample-and-hold clock (clamped to [80 Hz, sampleRate]).
-    // drive01: blends from clean dry (0) to full sample-and-hold crush (1) with optional bit quantize.
+    // mix: blends from clean dry (0) to full sample-and-hold crush (1).
+    // bitDepth: above 1 also quantizes each held sample to 2..16 bits; 0 (default) leaves it unquantized.
     double process(double x, double clockHz, double sampleRate, double mix = 1.0,
                    double bitDepth = 0.0) noexcept HBA_NONBLOCKING {
         const double sr = std::max(sampleRate, 8000.0);

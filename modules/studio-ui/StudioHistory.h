@@ -53,6 +53,9 @@ constexpr std::uint64_t parameterTag(std::string_view key) noexcept {
 // keys) call pushCoalesced(snapshot, parameterTag(id), nowMs) so a burst on one control is one
 // step, while deliberate gestures (drag begin, click, menu pick) call push(), which always starts
 // a new step and breaks any pending coalescing run. A burst ends after `windowMs` of quiet.
+//
+// Not thread-safe: the processor owns it so history outlives the editor, but all calls must come from
+// one thread.
 template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
     static_assert(kMaxDepth > 0, "History kMaxDepth must be positive");
 

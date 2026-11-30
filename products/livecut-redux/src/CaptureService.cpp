@@ -149,7 +149,7 @@ juce::Result CaptureService::writeWav (const CapturedPhrase& phrase, const juce:
     auto writer = format.createWriterFor (stream, options);
     if (writer == nullptr)
         return juce::Result::fail ("Cannot create a stereo 32-bit float WAV writer");
-    // Bound the writer's interleaving scratch space even for a 64-second file.
+    // Bound the writer's interleaving scratch space, whatever the phrase's length (up to PhraseCapture::maxSeconds).
     constexpr std::size_t chunkFrames = 8192;
     for (std::size_t offset = 0; offset < phrase.size(); offset += chunkFrames)
     {

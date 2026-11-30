@@ -5,7 +5,7 @@
 | **Product** | Tract Form |
 | **Maker** | Human Being Audio |
 | **What it is** | A monophonic bass synthesizer for neurofunk and drum & bass |
-| **Status** | 2.0 |
+| **Status** | 2.1 |
 | **Formats** | VST3, Audio Unit, Standalone |
 | **Platform** | macOS 12 or later (universal), Windows x64, Ubuntu 26.04 x86_64 |
 | **Licence** | Open source, AGPL-3.0-or-later |
@@ -26,9 +26,10 @@ own ceiling under the sub, so however hard it is driven, the sub does not move.
 - **Beat lock**: the two voices beat exactly once per note division, so a reese
   rolls in time with the track.
 - **Tract**: a five-formant filter that morphs between two of six vowels.
-- **Fold**: five wave shapers (Fold, Sine, Tube, Buchla, Clip) with drive and
+- **Fold**: eleven wave shapers (Fold, Sine, Tube, Buchla, Clip, Parabolic,
+  Asym 7:1, Asym 4:1, Digital Wrap, Rectifier, Soft Bounce) with drive and
   asymmetry, anti-aliased.
-- **Filter**: Clean, Ladder, MS-20, Low-pass or Notch, with resonance and
+- **Filter**: Clean, Ladder, MS-20, Low-pass, Notch or Post-P1, with resonance and
   drive, before or after the fold. Its cutoff, Reach, is a harmonic number, so
   it follows the pitch.
 - **Weight**: how far the spectrum leans to the bottom.
@@ -40,7 +41,7 @@ own ceiling under the sub, so however hard it is driven, the sub does not move.
 - **Eight macros**: Coupling, Beat, Reach, Tract, Warp, Sculpt, Motion, Width.
   They are the plugin's first eight parameters, so a controller maps them first.
 - **Resample**: renders four bars offline at 16× oversampling to a WAV file.
-- **54 factory presets** in six categories: Reese, Neuro, Talk, Sub, Motion,
+- **58 factory presets** in six categories: Reese, Neuro, Talk, Sub, Motion,
   Pluck & Stab.
 
 ## Specifications

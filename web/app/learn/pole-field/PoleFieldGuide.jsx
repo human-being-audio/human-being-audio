@@ -62,7 +62,7 @@ export default function PoleFieldGuide({ hue, presetCount }) {
         </div>
       </section>
 
-      {/* Sticky Reading Depth & Master Audio Kill Switch */}
+      {/* Sticky reading-depth switch and master audio toggle (starts Lab 3, or stops whichever lab is playing) */}
       <div className="fg-toolbar" role="region" aria-label="Guide reading depth and audio control">
         <div className="wrap fg-toolbar__inner">
           <div className="fg-depth-group" role="group" aria-label="Reading depth">

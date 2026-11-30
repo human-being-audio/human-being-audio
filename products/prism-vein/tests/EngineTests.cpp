@@ -404,7 +404,7 @@ TEST_CASE("Prism Vein 1x Quality shapes Grit at the base rate with full-strength
     const double thd2x = thdDb(1);
     const double thd4x = thdDb(2);
     CAPTURE(thd1x, thd2x, thd4x);
-    // Before the base-rate path, 1x ran the 4x oversampler but shaped only one of four sub-samples (~9 dB weaker).
+    // 1x shapes every base-rate sample: shaping only one of four oversampled sub-samples would read ~9 dB weaker.
     CHECK(std::abs(thd1x - thd4x) < 1.5);
     CHECK(std::abs(thd2x - thd4x) < 1.5);
 }
@@ -501,7 +501,7 @@ TEST_CASE("Prism Vein Harmonic Comb reaches its lowest -2 Oct pitch at 192 kHz w
         return num / den;
     };
     const double atPitch = autocorr(5871);    // 192000 / 32.703 Hz
-    const double atOldClamp = autocorr(4088); // former kCombBufSize - 8 clamp (47 Hz)
+    const double atOldClamp = autocorr(4088); // the period a 4096-sample ring would clamp to (47 Hz)
     CAPTURE(atPitch, atOldClamp);
     CHECK(atPitch > 0.4);
     CHECK(atOldClamp < 0.2);
@@ -574,7 +574,7 @@ TEST_CASE("Prism Vein Grit keeps latency and phase constant as it crosses 0%", "
                 CHECK(static_cast<int>(peak - ir.begin()) - 100 == expected);
             }
 
-            // 0.05% Grit is a near-null against 0%: the paths line up (before: a 5-sample lag, +3 dB residual).
+            // 0.05% Grit is a near-null against 0%: the paths line up (a 5-sample lag would leave a +3 dB residual).
             const auto outOff = renderLeft(off, noise, 256);
             const auto outOn = renderLeft(on, noise, 256);
             double diff = 0.0;
@@ -629,7 +629,7 @@ TEST_CASE("Prism Vein output is independent of the host block size with fast lan
             const auto reference = renderLeft(p, noise, 64);
             for (const int block : {137, 512, 2048}) {
                 CAPTURE(static_cast<int>(mode), live, block);
-                // Before the control stride, lanes ran once per call: 512 vs 64 differed by +2.5 dB (RMS).
+                // Lanes run on the control stride, not once per call (which made 512 vs 64 differ by 2.5 dB RMS).
                 CHECK(renderLeft(p, noise, block) == reference);
             }
         }

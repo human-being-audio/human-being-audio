@@ -186,7 +186,7 @@ TEST_CASE("hba::dsp lane followers inherit a retriggering leader's mode symmetri
     CHECK(followerMode(LaneMode::freeRun, LaneMode::oneShot) == LaneMode::freeRetrig);
     CHECK(followerMode(LaneMode::freeRetrig, LaneMode::sync) == LaneMode::freeRetrig);
 
-    // A Sync follower of a Retrig leader now runs on the note clock, so the pair stays phase-locked.
+    // A Sync follower of a Retrig leader runs on the note clock, so the pair stays phase-locked.
     lanes[0] = {true, 5, 0.0, 1.0, 0, 0, 3, LaneMode::retrig, 0.5}; // 1/4 note
     lanes[1] = {true, 0, 0.0, 1.0, 0, 1, 4, LaneMode::sync, 0.5};   // follows lane 1 at x2
     const LaneClock clock{13.7, 0.3, 2.0, 0.1};

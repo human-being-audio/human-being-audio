@@ -12,6 +12,7 @@
 
 namespace hba::core {
 
+// One MIDI event at an absolute tick. `order` breaks ties between events on the same tick (lower first).
 struct SmfEvent {
     std::uint32_t tick = 0;
     int order = 0;
@@ -66,7 +67,8 @@ struct SmfTrack {
     std::vector<SmfEvent> events;
 };
 
-// Multiple tracks play simultaneously (Type 1). Only the first carries the tempo.
+// Multiple tracks play simultaneously (Type 1; a single track is written as Type 0). Only the first
+// carries the tempo. bpm is clamped to 20..400 and ppq (ticks per quarter note) to 1..32767.
 template <std::size_t N>
 std::vector<std::uint8_t> encodeSmf(std::array<SmfTrack, N> tracks, std::uint16_t ppq, double bpm,
                                     std::uint32_t endTick) {

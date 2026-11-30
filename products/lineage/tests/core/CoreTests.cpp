@@ -66,8 +66,8 @@ TEST_CASE("Lineage Free-Hz linked follower inherits clock and scales ratio", "[c
 }
 
 TEST_CASE("Lineage per-block lane routing matches the per-target lane scan exactly", "[core]") {
-    // The engine used to scan all lanes for each of the 11 targets every sample (with a pow for the
-    // octave targets); it now reads the destinations once per block and sums in one pass.
+    // The engine reads the lane destinations once per block and sums the sends in one pass. That must
+    // equal scanning all lanes for each of the 11 targets (with a pow for the octave targets).
     const auto referenceSum = [](const ln::Params& params, const std::array<float, ln::kLaneCount>& sends,
                                  ln::LaneTarget target) {
         float sum = 0.0f;

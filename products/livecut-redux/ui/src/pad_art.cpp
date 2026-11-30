@@ -103,8 +103,8 @@ unsigned hsvToArgb(float h, float s, float v, float alpha = 1.0f) {
     return (byte(alpha) << 24) | (byte(r + m) << 16) | (byte(g + m) << 8) | byte(b + m);
 }
 
-// Faithful port of Livecut's rich HSV card toning:
-// darker warm shades lean ember-red, darker cool shades lean deep-teal/blue, never muddy brown.
+// A program colour's shades. tone(amount > 0) tints toward white; tone(amount < 0) darkens, saturates and
+// pulls the hue toward red (warm colours and magenta) or blue (the rest), so a shadow never turns brown.
 struct Card {
     explicit Card(unsigned argb, float op) : base(argb), hsv(rgbToHsv(argb)), opacity(op) {}
 

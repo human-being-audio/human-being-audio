@@ -14,6 +14,8 @@
 
 namespace hba::host {
 
+// Message thread for everything except pull(). Edits go to the mailbox and to the APVTS state tree as
+// JSON; reloadFromState() re-reads the tree after the host restores state.
 template <int LaneCount> class CurveStore {
   public:
     using LaneCurves = std::array<hba::dsp::Curve, static_cast<std::size_t>(LaneCount)>;

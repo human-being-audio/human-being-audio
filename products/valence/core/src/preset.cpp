@@ -76,7 +76,7 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
             fail(error, "unknown parameter \"" + key + "\"");
             return std::nullopt;
         }
-        // Back-compat: legacy v1.0/v1.1 JSON presets stored vintageAir as a boolean toggle.
+        // Back-compat: v1.0/v1.1 JSON presets stored vintageAir (the Character choice) as a boolean toggle.
         if (*id == ParamId::vintageAir && value.is_boolean()) {
             preset.params[*id] = value.get<bool>() ? 1.0f : 0.0f;
             continue;

@@ -55,8 +55,8 @@ public:
     void startBlock(std::span<const Cut> cuts, double samplesPerUnit) noexcept HBA_NONBLOCKING;
     void startBlock(std::span<const Cut> cuts, double samplesPerUnit, SourceRegion source) noexcept HBA_NONBLOCKING;
 
-    // Raw ingestion and rendering are separate: a future delayed renderer can
-    // address an explicit older frame without ingesting that audio twice.
+    // Raw ingestion and rendering are separate: a delayed renderer (Studio's
+    // look-ahead) addresses an explicit older frame without ingesting that audio twice.
     SourceRegion sourceAtFrame(std::int64_t frame) const noexcept HBA_NONBLOCKING;
     SourceRegion sourceForNextFrame() const noexcept HBA_NONBLOCKING;
     bool ingestFrame(float left, float right) noexcept HBA_NONBLOCKING;

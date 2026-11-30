@@ -1073,7 +1073,7 @@ struct Engine::Impl {
             const double masterInc = baseHz / sampleRate;
             const double subTheta = kTwoPi * masterPhase;
             const double subFund = std::sin(subTheta);
-            // Phase-locked 2nd/3rd harmonics softly rolled off above 380 Hz for small-speaker authority
+            // Phase-locked 2nd/3rd harmonics, rolled off above 360 Hz by a one-pole, for small-speaker authority
             const double warmRaw = 0.34 * std::sin(2.0 * subTheta) + 0.14 * std::sin(3.0 * subTheta);
             subWarmthLpState += subWarmthCoef * (warmRaw - subWarmthLpState);
             const double subPre = (subFund + sSubWarm * subWarmthLpState) * (1.0 / (1.0 + 0.25 * sSubWarm));
@@ -1232,7 +1232,7 @@ struct Engine::Impl {
                         break;
                     }
                     case CoreMode::hyperSaw: {
-                        // Hardware-style multi-saw swarm with Tone crossfading crisp Hyper-Pulse sheen!
+                        // Detuned saw stack; Tone crossfades up to 45% of it to a narrowing pulse.
                         const double saw = hba::dsp::polyBlepSaw(p, inc);
                         const double pw = std::clamp(0.50 - 0.34 * sTone + 0.05 * kDetuneOffsets[vi], 0.10, 0.90);
                         const double pulse = hba::dsp::polyBlepPulse(p, inc, pw);
@@ -1684,7 +1684,7 @@ PrintBuffer Engine::renderPrint(const Params& params, const LaneCurves& curves, 
         pos += chunk;
     }
 
-    // Peak-normalize to -2.0 dBFS (~0.794) so Gen-2 matches Live Gen-1 loudness smoothly
+    // Peak-normalize to 0.76 (about -2.4 dBFS, at most 6x gain) so Gen-2 matches live Gen-1 loudness
     float pk = 0.0f;
     for (int i = 0; i < targetSamples; ++i) {
         const auto ii = static_cast<std::size_t>(i);

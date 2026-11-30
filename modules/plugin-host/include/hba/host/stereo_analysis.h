@@ -13,6 +13,12 @@
 
 namespace hba::host {
 
+// The audio thread only calls pushChannels(). Everything else, construction included (it allocates),
+// belongs to the UI thread: drainQueue() moves queued samples into the history ring, then history(),
+// computeStereo() and computeSpectrum() read it. HistorySize must cover 1 << FftOrder samples and
+// 8 * GonioPoints, or those reads wrap around the ring. computeSpectrum() and updatePeakMeters() report
+// dB with a floor of kFloorDb and fall at the k*FallDbPerSecond rates; `seconds` is the time since the
+// previous call.
 template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int SpectrumBands> class StereoAnalyzerBase {
     static_assert(NumChannels >= 1, "NumChannels must be >= 1");
     static_assert(QueueSize >= 1, "QueueSize must be >= 1");
@@ -49,7 +55,8 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
 
     static float linearToDb(float linear) noexcept { return linear > 1.0e-5f ? 20.0f * std::log10(linear) : kFloorDb; }
 
-    // Audio thread: lock-free copy of `NumChannels` pointers into the FIFO (null channels fill with 0).
+    // Audio thread: lock-free copy of `NumChannels` pointers into the FIFO. A null channel fills with 0, or
+    // with the mean of sumLeftCh and sumRightCh if it is fallbackSumChannel. Samples that do not fit are dropped.
     void pushChannels(const std::array<const float*, NumChannels>& sources, int numSamples, int fallbackSumChannel = -1,
                       int sumLeftCh = 0, int sumRightCh = 1) noexcept {
         const auto scope = queue_.write(std::min(numSamples, queue_.getFreeSpace()));
@@ -78,6 +85,7 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
         }
     }
 
+    // UI thread: raises peakLeft / peakRight to the linear peak of the drained samples (never lowers them).
     void drainQueue(int leftCh, int rightCh, float& peakLeft, float& peakRight) {
         const auto scope = queue_.read(queue_.getNumReady());
         const auto take = [&](int start, int count) {

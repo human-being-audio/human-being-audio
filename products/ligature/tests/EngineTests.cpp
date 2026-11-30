@@ -319,7 +319,7 @@ TEST_CASE("The sketch synth makes sound and stays bounded", "[engine]") {
 TEST_CASE("White keys play the section key's own chords; release ends them", "[engine]") {
     Rig rig;
     rig.block(false);
-    rig.engine.inputNote(60, 100, true, 10); // C3: degree 1 of F minor -> Fm9 with F in the bass
+    rig.engine.inputNote(60, 100, true, 10); // C4: degree 1 of F minor -> Fm9 with F in the bass
     rig.block(false);
     std::set<int> pitches;
     int bassCount = 0;

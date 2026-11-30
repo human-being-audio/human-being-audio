@@ -1,8 +1,8 @@
 # Human Being Audio
 
-* all plugins made with AI assistance by professional engineers with audio experience for free, made with love, care and support.
+Free plugins, made with AI assistance by professional engineers with audio experience, and with love, care and support.
 
-The studio makes ten plugins. [Datum](products/datum) designs kicks, [Strike Body](products/strike-body) synthesizes percussion, [Cutline](products/cutline) sequences drums and slices MIDI, and [Ligature](products/ligature) composes chords, bass, arps, melodies and transition bridges. [Livecut Redux](products/livecut-redux) slices live audio, [Pole Field](products/pole-field) morphs Z-plane filterbanks, and [Prism Vein](products/prism-vein) resonates audio into chordal color bass. [Tract Form](products/tract-form), [Lineage](products/lineage) and [Torus Glide](products/torus-glide) cover sub-locked bass, layered Reese synthesis and pitch glides. Each product owns its sound, presets, stable plugin IDs, license and release version. The [studio website](https://humanbeingaudio.com) lives in the same checkout.
+The studio makes eleven plugins. [Datum](products/datum) designs kicks, [Strike Body](products/strike-body) synthesizes percussion, [Cutline](products/cutline) sequences drums and slices MIDI, and [Ligature](products/ligature) composes chords, bass, arps, melodies and transition bridges. [Livecut Redux](products/livecut-redux) slices live audio, [Pole Field](products/pole-field) morphs Z-plane filterbanks, and [Prism Vein](products/prism-vein) resonates audio into chordal color bass. [Tract Form](products/tract-form), [Lineage](products/lineage) and [Torus Glide](products/torus-glide) cover sub-locked bass, layered Reese synthesis and pitch glides, and [Valence](products/valence) is a dual-filter polyphonic synth. Each product owns its sound, presets, stable plugin IDs, license and release version. The [studio website](https://humanbeingaudio.com) lives in the same checkout.
 
 ## First build
 
@@ -46,14 +46,12 @@ CTest covers the product engines and host integrations. Tract Form also runs its
 
 ## C++ editor and quality checks
 
-Use LLVM 22 for clang-format, clang-tidy and clangd. Ubuntu 26.04 provides
-`clang-format-22 clang-tidy-22 clangd-22 libclang-rt-22-dev`. On macOS use
-`brew install llvm@22` and select the tools in `$(brew --prefix llvm@22)/bin`
-in your editor. clangd skips inline header bodies and misidentifies some standard-library calls as blocking.
-The editor omits that diagnostic category. The engine compiler enforces it with complete function bodies.
-Keep using the native compiler from the build table above.
-Enable clangd and format on save in your editor. The repository's LLVM configuration
-sets the same formatting and diagnostic rules for every product.
+Use LLVM 22 for clang-format, clang-tidy and clangd, and keep building with the native compiler from the table above.
+Ubuntu 26.04 provides `clang-format-22 clang-tidy-22 clangd-22 libclang-rt-22-dev`. On macOS run
+`brew install llvm@22` and point your editor at the tools in `$(brew --prefix llvm@22)/bin`.
+Enable clangd and format on save. The repository's `.clang-format`, `.clang-tidy` and `.clangd` set the same
+rules for every product. clangd skips inline header bodies and misreports some standard-library calls as blocking,
+so `.clangd` turns the function-effect diagnostics off in the editor. The engine compiler still enforces them.
 
 - **Editor** — configure and build each product you work on with the existing `dev` preset.
   From the repository root run `python3 factory/quality/native.py editor` to index every registered

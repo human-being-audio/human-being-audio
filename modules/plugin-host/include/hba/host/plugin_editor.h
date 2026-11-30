@@ -83,6 +83,10 @@ class StudioAboutPage : public hba::StudioAbout {
     std::unique_ptr<juce::Drawable> monogram_;
 };
 
+// Message thread only. ModelT is built from the processor and supplies openHostPresetMenu, presets(),
+// isSlotB(), savePreset(), copyAB() and loadPreset(index). ViewT is built from (model, showAbout callback)
+// and supplies rootFrame(), attach(nativeHandle, width, height), detach() and setSize(width, height), plus
+// eventFd() and dispatchEvents() on Linux (hba::ui::StudioEditorWindow implements all but rootFrame()).
 template <typename ProcessorT, typename ModelT, typename ViewT, typename AboutPageT = StudioAboutPage>
 class StudioPluginEditor : public juce::AudioProcessorEditor {
   public:

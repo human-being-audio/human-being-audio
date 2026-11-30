@@ -15,8 +15,8 @@ struct MidiEvent {
     int sampleOffset = 0;
     std::uint8_t size = 0;
     std::uint8_t data[3]{0, 0, 0};
-    // Stable sub-sample tie-breaker: 0 = RPN/setup, 1 = PB/CC pre-note, 2 = NoteOff,
-    // 3 = NoteOn, 4 = continuous CC/PB/AT.
+    // Tie-breaker for events on the same sample, lowest first: 2 = NoteOff, 3 = NoteOn, 4 = CC/PB/AT.
+    // 0 and 1 are left for events that must precede the notes; the engine sends none.
     std::uint8_t order = 4;
 
     static constexpr MidiEvent noteOn(int offset, int channel1To16, int note, int velocity) noexcept CL_NONBLOCKING {

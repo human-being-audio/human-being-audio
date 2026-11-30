@@ -46,8 +46,9 @@ inline hba::dsp::ShaperModel shaperFromChoice(int idx) noexcept HBA_NONBLOCKING 
     return hba::dsp::ShaperModel::tube;
 }
 
-// Continuous signed velocity warp for Spiral / Mobius X-axis:
-// 0% -> -2x reverse, 25% -> 0x exact freeze, 50% -> +1x bar-locked, 100% -> +3x hyper-ascension.
+// Continuous signed velocity warp for the Spiral / Mobius pad X-axis (px is 0..1):
+// 0% -> minVel (reverse), 25% -> 0x exact freeze, 50% -> +1x bar-locked, 100% -> maxVel.
+// Spiral passes -2x / +3x, Mobius -1.5x / +2.5x.
 inline double padVelocityCurve(double px, double minVel, double maxVel) noexcept HBA_NONBLOCKING {
     if (px < 0.25)
         return minVel * (1.0 - 4.0 * px);
@@ -75,7 +76,7 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
         std::max(24, static_cast<int>(std::ceil(kFdnModulationMs * 0.001 * sampleRate_)) + 2);
     for (int j = 0; j < kFdnLines; ++j) {
         const auto ji = static_cast<std::size_t>(j);
-        // Keep the nominal tap used by the original reverb and reserve its full excursion at this rate.
+        // Nominal tap (the line length plus 40 samples), with room for its full modulation excursion at this rate.
         const int delay = static_cast<int>(std::lround(kFdnMs[ji] * 0.001 * sampleRate_)) + 40;
         fdnDelaySamples_[ji] = delay;
         fdnBuf_[ji].assign(static_cast<std::size_t>(delay + modulationHeadroom), 0.0);
@@ -698,7 +699,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             bodyR = runChannel(bodyR, oversamplerR_, shaperR_);
         }
 
-        // 6-Mode Dual-Stage SVF + Post-Pole-1 Analog Ladder + 5-Stage Staggered Neuro Filter
+        // 8 filter modes: dual-stage SVF (LP 12, LP 24, Bandpass, Neuro Notch), Post-Pole-1 ladder, 5-stage
+        // staggered filter, Hilbert frequency shifter (opposite shift on L and R) and variable-slope filter
         switch (filterMode) {
         case FilterMode::lp12:
             bodyL = filterL_.lowpass(filterCoefs, bodyL);

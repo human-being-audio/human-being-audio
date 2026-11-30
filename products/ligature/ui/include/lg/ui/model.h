@@ -65,7 +65,7 @@ struct Model : public hba::ui::PresetMenuHost {
     // The chord last held on the MIDI input (three or more notes outside the one-key range), for "Use played chord".
     virtual std::optional<Chord> playedChord() const { return std::nullopt; }
 
-    // Live-Set Sidechain Kick Listener & 4-Bar MIDI Riff Capture -> Reharmonize (Wave 3)
+    // Sidechain kick listener, and live MIDI riff capture (one section long) -> reharmonize
     virtual bool sidechainActive() const { return false; }
     virtual std::uint16_t detectedKickMask() const { return 0x1111u; }
     virtual bool riffRecording() const { return false; }

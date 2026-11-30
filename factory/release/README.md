@@ -4,7 +4,7 @@
 Add its musician-facing changes in `products/<product>/docs/releases/<version>.md`. The workflow publishes that file with the source link and verification instructions.
 
 2. To qualify a private release candidate, in GitHub Actions open **Studio release**, select **Run workflow**, keep the branch on **main** and choose the product. From any authenticated terminal, the equivalent command is `gh workflow run release.yml -R seandearnaley/human-being-audio --ref main -f product=livecut-redux`. Use the catalogue slug for the product you are shipping.
-3. GitHub builds and tests all three platforms, signs and installs their packages, checks the installed VST3 publisher and host class IDs, opens the plug-ins in pluginval, and verifies the Windows uninstaller. macOS also validates the Audio Unit.
+3. GitHub builds and tests all three platforms, signs and installs their packages, checks the installed VST3 publisher and host class IDs, opens the installed standalone, opens the plug-ins in pluginval, and verifies the Windows uninstaller. macOS also validates the Audio Unit and loads a saved VST3 session from `fixtures/` to confirm old projects still recall.
 4. When all three packages pass, the workflow verifies provenance and attaches the catalogue record and checksums to the draft. Maintainers can download the exact signed files with `gh release download <product>/v<version>`. The draft is visible to repository writers. After explicit release approval, publish the verified draft with `gh release edit <product>/v<version> --draft=false --latest=false`, then run **Verify live downloads** for that tag. To build and publish in one previously approved run, pass `-f publish=true` when dispatching the workflow.
 
 5. After publication, **Verify live downloads** opens the production site in Chromium and waits for the product card to show the published version. It clicks the macOS, Windows and Ubuntu links, checks the downloaded bytes against the attested release manifest, and runs `gh release verify-asset` on each file. The job log records the filename, size and verified SHA-256 for each platform.
@@ -16,6 +16,28 @@ gh workflow run verify-downloads.yml --ref main -f tag=pole-field/v0.1.0
 ```
 
 Each release contains a universal macOS PKG, a Windows x64 installer, an Ubuntu 26.04 x86_64 archive, SHA256SUMS and release.json. Verify a downloaded file with `gh attestation verify FILE -R seandearnaley/human-being-audio`. Clone the source at the commit recorded in release.json as described in the repository README.
+
+## Scripts in this directory
+
+The release workflow (`.github/workflows/release.yml`) runs these from the repository root. They read the product from environment variables that `release.py env` exports (`PRODUCT`, `NAME`, `VERSION`, `TAG`, `PUBLISHER`, `WEBSITE`, `BUNDLE`, `ARTIFACTS`, `MACOS_FILE`, `WINDOWS_FILE`, `LINUX_FILE`).
+
+| Script | Purpose |
+| --- | --- |
+| `release.py env\|notes\|record <product>` | Reads the version from the product's `CMakeLists.txt` and the identity from `studio.json`. `env` exports the variables above to `$GITHUB_ENV`, `notes` prints the release notes, `record` writes `dist/release.json` and `dist/SHA256SUMS`. |
+| `notarize.sh` | macOS: imports the signing certificates into a temporary keychain, runs `macos.sh --sign`, notarizes and staples the PKG, installs it and checks the installed signatures. |
+| `macos.sh ARTIFACTS VERSION OUTPUT --sign APPLICATION_ID INSTALLER_ID \| --unsigned` | Builds the universal PKG (VST3, AU, app and notices). `--unsigned` gives a local test package. Needs `PRODUCT`, `NAME` and `BUNDLE`. |
+| `macos-welcome.py` | Adds the welcome panel and background to the PKG's `distribution.xml`. Called by `macos.sh`. |
+| `audio-input.entitlements` | Hardened Runtime entitlement for standalones that process live input. |
+| `windows.nsi` | NSIS installer. `sign-uninstaller.ps1` signs the uninstaller it embeds. |
+| `windows-test.ps1` | Windows: installs silently, checks signatures and registry metadata, opens the standalone (`verify_windows_editor.py`), runs `verify_product.py` and pluginval, scans the event log for crashes, then uninstalls. |
+| `linux.sh` | Builds the Ubuntu archive with `INSTALL.txt`. |
+| `standalone-mac.swift`, `standalone-linux.py` | Launch the installed standalone and wait for its window (Linux also checks that the editor painted). |
+| `verify_product.py <product> <bundle.vst3>` | Checks the installed `moduleinfo.json` name, version, publisher and class IDs against `studio.json`. |
+| `verify_recall.py <product> <bundle.vst3>` | Loads `fixtures/<product>.vststate` into the installed VST3 and compares the parameters in `fixtures/parameters.json`. Needs `pedalboard` 0.9.26. |
+| `pluginval.sh PLUGIN` / `pluginval.sh --fetch DIR` | The one pinned, checksum-verified pluginval. Needs `RUNNER_OS`. |
+| `test_release.py`, `test_recall.py`, `test_linux_window.py` | Unit tests: `python3 -m unittest discover -s factory/release`. |
+
+A new product needs `fixtures/<product>.vststate` with its expected values in `fixtures/parameters.json`, and an entry in the `product` options of `release.yml`; the unit tests fail without them.
 
 ## Investigating a slow or failed qualification
 

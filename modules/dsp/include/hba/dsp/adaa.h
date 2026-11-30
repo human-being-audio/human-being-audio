@@ -72,8 +72,8 @@ inline double softGuard(double y, double knee = 2.5, double ceiling = 4.0) noexc
 }
 
 // -----------------------------------------------------------------------------
-// Canonical double-precision waveshaper traits (all odd, unity slope at 0,
-// bounded output, exact analytical 1st and 2nd antiderivatives).
+// Canonical double-precision waveshaper traits: bounded output, exact analytical 1st and 2nd antiderivatives.
+// All are odd with unity slope at 0, except the asymmetric dual-ceiling shapers (not odd) and RectifierShaper (even).
 // -----------------------------------------------------------------------------
 
 // Hyperbolic tangent soft saturator: f(u) = tanh(u).

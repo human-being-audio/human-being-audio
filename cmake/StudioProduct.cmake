@@ -1,4 +1,7 @@
-# Each product configures independently, including from an IDE.
+# hba_product(<slug>) reads the product's identity from studio.json into HBA_* variables, generates
+# studio/Product.h from modules/studio-ui/Product.h.in, and defines the hba_studio_ui target. Call it
+# after JUCE is available (it uses juce_add_binary_data). Each product configures on its own, so this
+# also works when an IDE opens a single product.
 function(hba_product slug)
     set(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/..")
     set(catalog "${root}/studio.json")

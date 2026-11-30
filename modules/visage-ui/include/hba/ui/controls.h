@@ -70,8 +70,8 @@ inline float linearToDb(float linear) noexcept {
 
 // Frame-rate-independent top-bar meter ballistics for drawStereoOutputMeter. Peaks rise instantly
 // and fall at fallDbPerSecond; gain reduction (a positive dB magnitude) rises instantly and releases
-// exponentially with time constant releaseSeconds. The defaults match the old per-tick constants
-// at 60 Hz (about 1.25 dB and x0.85 per tick). Call update() once per UI tick.
+// exponentially with time constant releaseSeconds. At 60 Hz the defaults come to about 1.25 dB and
+// x0.85 per tick. Call update() once per UI tick.
 class PeakHoldMeter {
   public:
     float fallDbPerSecond = 75.0f;
@@ -821,7 +821,7 @@ template <typename Button, typename State> void syncWavExport(Button& button, St
     }
 }
 
-// Look of a PillButton; the defaults are Datum's and Prism Vein's (Lineage used 0.85 / 0.95 / 0.48).
+// Look of a PillButton; the defaults are Datum's and Prism Vein's (Lineage and Valence pass their own).
 struct PillStyle {
     float activeFill = 0.86f;   // accent alpha when active
     float pressedFill = 0.92f;  // accent alpha when active and pressed

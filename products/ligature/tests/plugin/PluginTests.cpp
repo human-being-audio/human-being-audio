@@ -718,7 +718,7 @@ TEST_CASE("The link segment is per user and used only when no one else can open 
     CHECK_FALSE(link::segmentTrusted(0, 0600, 501));   // root's
     CHECK_FALSE(link::segmentTrusted(501, 0640, 501)); // the group can read it
     CHECK_FALSE(link::segmentTrusted(501, 0602, 501)); // anyone can write it
-    CHECK_FALSE(link::segmentTrusted(501, 0666, 501)); // as the old shared segment was
+    CHECK_FALSE(link::segmentTrusted(501, 0666, 501)); // anyone can read and write it
 
     const std::string name = "/hba_lgt_" + std::to_string(getpid());
     constexpr std::size_t kSize = std::size_t{1} << 16;

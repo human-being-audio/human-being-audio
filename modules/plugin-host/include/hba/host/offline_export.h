@@ -22,7 +22,8 @@ inline juce::File uniqueExportFile(const juce::File& target) {
                                  target.getFileExtension());
 }
 
-// Writes a temporary .mid file under <temp>/HumanBeingAudio/<productSubdir>/ and prunes older files.
+// Writes a uniquely named temporary .mid file under <temp>/HumanBeingAudio/<productSubdir>/ and returns it
+// (an invalid File on failure). Files beyond the newest maxKeep are deleted once they are over a day old.
 inline juce::File writeTempMidiFile(const juce::String& productSubdir, const juce::String& filename,
                                     std::span<const std::uint8_t> bytes, int maxKeep = 8) {
     const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
@@ -73,6 +74,10 @@ class RenderCancel {
 //   std::vector<float>(const RequestT&, const RenderCancel&)  -- cancellable (preferred).
 // Destroying the worker (e.g. closing the plugin mid-bounce) waits for a non-cancellable render to
 // finish, but gives a cancellable one only kCancelledStopTimeoutMs to notice RenderCancel and return.
+//
+// StateT is an enum with idle, rendering, ready and failed. start() returns false while a render is
+// running; the WAV goes to a uniquely named sibling of `target`, which file() returns once state() is
+// ready. start(), invalidate(), state() and file() are for the message thread.
 template <typename RequestT, typename StateT> class OfflineWavWorker final : private juce::Thread {
   public:
     using RenderFn = std::function<std::vector<float>(const RequestT&, const RenderCancel&)>;
