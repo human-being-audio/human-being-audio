@@ -4,9 +4,13 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/core/wav.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <limits>
+#include <vector>
 
 namespace {
 struct JuceGuard {
@@ -30,6 +34,77 @@ float peakAndFinite(const juce::AudioBuffer<float>& buf, bool& allFinite) {
         }
     }
     return peak;
+}
+
+struct TempDir {
+    juce::File dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                         .getChildFile("valence-import-" + juce::Uuid().toString());
+    TempDir() { dir.createDirectory(); }
+    ~TempDir() { dir.deleteRecursively(); }
+    TempDir(const TempDir&) = delete;
+    TempDir& operator=(const TempDir&) = delete;
+};
+
+// Hand-rolled PCM header so tests can claim sample rates, channel counts and RF64 data lengths that no
+// well-behaved writer would produce. The payload itself is a short byte ramp.
+struct RawWav {
+    std::uint32_t sampleRate = 48000;
+    std::uint16_t numChannels = 1;
+    std::uint16_t bitsPerSample = 16;
+    std::uint32_t payloadFrames = 2048;
+    juce::int64 rf64DataBytes = -1; // >= 0 writes RF64 whose ds64 chunk claims this many data bytes
+};
+
+juce::File writeRawWav(const juce::File& file, const RawWav& w) {
+    const auto blockAlign = static_cast<std::uint16_t>(w.numChannels * w.bitsPerSample / 8u);
+    const std::uint32_t payloadBytes = w.payloadFrames * blockAlign;
+    const bool rf64 = w.rf64DataBytes >= 0;
+    const std::uint32_t riffBytes = 4u + (rf64 ? 8u + 28u : 0u) + (8u + 16u) + 8u + payloadBytes;
+
+    juce::MemoryOutputStream out;
+    out.write(rf64 ? "RF64" : "RIFF", 4);
+    out.writeInt(rf64 ? -1 : static_cast<int>(riffBytes));
+    out.write("WAVE", 4);
+    if (rf64) {
+        out.write("ds64", 4);
+        out.writeInt(28);
+        out.writeInt64(static_cast<juce::int64>(riffBytes));
+        out.writeInt64(w.rf64DataBytes); // RF64 readers trust this over the data chunk's own length
+        out.writeInt64(0);               // sample count
+        out.writeInt(0);                 // table length
+    }
+    out.write("fmt ", 4);
+    out.writeInt(16);
+    out.writeShort(1); // WAVE_FORMAT_PCM
+    out.writeShort(static_cast<short>(w.numChannels));
+    out.writeInt(static_cast<int>(w.sampleRate));
+    out.writeInt(static_cast<int>(w.sampleRate * blockAlign));
+    out.writeShort(static_cast<short>(blockAlign));
+    out.writeShort(static_cast<short>(w.bitsPerSample));
+    out.write("data", 4);
+    out.writeInt(static_cast<int>(payloadBytes));
+    for (std::uint32_t i = 0; i < payloadBytes; ++i)
+        out.writeByte(static_cast<char>(i * 7u));
+    REQUIRE(file.replaceWithData(out.getData(), out.getDataSize()));
+    return file;
+}
+
+// Well-formed 32-bit float WAV via the studio writer; `poison` sprinkles NaN/Inf through the payload.
+juce::File writeFloatWav(const juce::File& file, int channels, int sampleRate, int frames, bool poison = false) {
+    std::vector<float> interleaved(static_cast<std::size_t>(channels) * static_cast<std::size_t>(frames));
+    for (std::size_t i = 0; i < interleaved.size(); ++i) {
+        const auto frame = static_cast<float>(i / static_cast<std::size_t>(channels));
+        interleaved[i] = 0.5f * std::sin(0.05f * frame);
+        if (poison && i % 97u == 0u)
+            interleaved[i] =
+                (i % 3u == 0u) ? std::numeric_limits<float>::quiet_NaN() : std::numeric_limits<float>::infinity();
+    }
+    REQUIRE(hba::core::writeWavFloat(file.getFullPathName().toStdString(), interleaved, channels, sampleRate));
+    return file;
+}
+
+juce::String storedUserWavPrefix(const vl::PluginProcessor& proc) {
+    return proc.state.state.getProperty("ValenceUserWav").toString().upToFirstOccurrenceOf(".", false, false);
 }
 } // namespace
 
@@ -151,4 +226,139 @@ TEST_CASE("Valence renders a mono host block beyond prepared size", "[plugin][ov
     midi.addEvent(juce::MidiMessage::noteOff(1, 60), 7000);
     proc.processBlock(audio, midi);
     CHECK(audio.getMagnitude(2048, 4096) > 0.005f);
+}
+
+TEST_CASE("Valence imports a normal WAV and restores it from session state", "[plugin][import]") {
+    ensureJuce();
+    TempDir tmp;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+
+    REQUIRE(proc.importUserWavFile(writeFloatWav(tmp.dir.getChildFile("Short Pad.wav"), 2, 48000, 4800)));
+    CHECK(proc.userWavName() == "Short Pad");
+    CHECK(storedUserWavPrefix(proc) == "9600"); // 4,800 mono int16 samples, stored as-is
+
+    // Longer than 16,384 samples: still down-sampled to exactly 16,384 for compact DAW state
+    REQUIRE(proc.importUserWavFile(writeFloatWav(tmp.dir.getChildFile("Long.wav"), 1, 44100, 44100 * 3)));
+    CHECK(proc.userWavName() == "Long");
+    CHECK(storedUserWavPrefix(proc) == "32768");
+
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+    vl::PluginProcessor restored;
+    restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(restored.userWavName() == "Long");
+}
+
+TEST_CASE("Valence rejects WAV headers with absurd sample rates", "[plugin][import]") {
+    ensureJuce();
+    TempDir tmp;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+
+    // RF64 claiming 3e9 8-bit frames at 1 GHz: the old 8 s cap let a >INT_MAX count through, truncated it to
+    // size the int buffer, then walked the full 64-bit count in the downmix
+    RawWav huge;
+    huge.sampleRate = 1'000'000'000u;
+    huge.bitsPerSample = 8;
+    huge.rf64DataBytes = 3'000'000'000;
+    CHECK_FALSE(proc.importUserWavFile(writeRawWav(tmp.dir.getChildFile("huge.wav"), huge)));
+
+    for (const std::uint32_t rate : {0u, 1000u, 7999u, 384001u, 1'000'000'000u, 0xFFFFFFFFu}) {
+        INFO("sampleRate=" << rate);
+        RawWav w;
+        w.sampleRate = rate;
+        CHECK_FALSE(
+            proc.importUserWavFile(writeRawWav(tmp.dir.getChildFile("rate-" + juce::String(rate) + ".wav"), w)));
+    }
+    CHECK(proc.userWavName().empty());
+    CHECK_FALSE(proc.state.state.hasProperty("ValenceUserWav"));
+
+    for (const std::uint32_t rate : {8000u, 384000u}) {
+        INFO("sampleRate=" << rate);
+        RawWav w;
+        w.sampleRate = rate;
+        CHECK(proc.importUserWavFile(writeRawWav(tmp.dir.getChildFile("ok-" + juce::String(rate) + ".wav"), w)));
+    }
+
+    // A sane rate with an RF64 length far beyond the payload is capped at 8 s instead of trusted
+    RawWav longClaim;
+    longClaim.rf64DataBytes = 3'000'000'000;
+    REQUIRE(proc.importUserWavFile(writeRawWav(tmp.dir.getChildFile("Long Claim.wav"), longClaim)));
+    CHECK(proc.userWavName() == "Long Claim");
+    CHECK(storedUserWavPrefix(proc) == "32768");
+}
+
+TEST_CASE("Valence rejects WAV files with too many channels", "[plugin][import]") {
+    ensureJuce();
+    TempDir tmp;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+
+    for (const std::uint16_t channels : {std::uint16_t{9}, std::uint16_t{64}, std::uint16_t{1024}}) {
+        INFO("channels=" << channels);
+        RawWav w;
+        w.numChannels = channels;
+        CHECK_FALSE(
+            proc.importUserWavFile(writeRawWav(tmp.dir.getChildFile("ch-" + juce::String(channels) + ".wav"), w)));
+    }
+    CHECK(proc.userWavName().empty());
+
+    RawWav eight;
+    eight.numChannels = 8;
+    CHECK(proc.importUserWavFile(writeRawWav(tmp.dir.getChildFile("Eight.wav"), eight)));
+    CHECK(proc.userWavName() == "Eight");
+}
+
+TEST_CASE("Valence scrubs NaN and Inf from imported float WAVs", "[plugin][import]") {
+    ensureJuce();
+    TempDir tmp;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    REQUIRE(proc.importUserWavFile(writeFloatWav(tmp.dir.getChildFile("Poison.wav"), 1, 48000, 4800, true)));
+
+    // Under 16,384 samples the PCM is stored as-is: the 0.5-amplitude sine survives and no Inf has been
+    // clamped into a full-scale spike
+    juce::MemoryBlock pcm;
+    REQUIRE(pcm.fromBase64Encoding(proc.state.state.getProperty("ValenceUserWav").toString()));
+    REQUIRE(pcm.getSize() == 4800u * sizeof(std::int16_t));
+    const auto* q = static_cast<const std::int16_t*>(pcm.getData());
+    int storedPeak = 0;
+    for (std::size_t i = 0; i < 4800u; ++i)
+        storedPeak = std::max(storedPeak, std::abs(static_cast<int>(q[i])));
+    CHECK(storedPeak > 8000);
+    CHECK(storedPeak <= 16384);
+
+    // Import selects the User WAV bank in wavetable mode, so this note plays straight from the imported table
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
+    bool finite = true;
+    float peak = 0.0f;
+    for (int blk = 0; blk < 32; ++blk) {
+        audio.clear();
+        proc.processBlock(audio, midi);
+        midi.clear();
+        peak = std::max(peak, peakAndFinite(audio, finite));
+    }
+    CHECK(finite);
+    CHECK(peak > 0.005f);
+}
+
+TEST_CASE("Valence ignores user WAV state with a forged length prefix", "[plugin][state]") {
+    ensureJuce();
+    // JUCE allocates whatever byte count precedes the '.', so none of these may reach the decoder
+    for (const char* forged :
+         {"-1.AAAA", "2000000000.AAAA", "99999999999.AAAA", "32770.AAAA", "30.AAAA", "x1.AAAA", "AAAA", ".AAAA"}) {
+        INFO("forged=" << forged);
+        vl::PluginProcessor source;
+        source.state.state.setProperty("ValenceUserWav", juce::String(forged), nullptr);
+        source.state.state.setProperty("ValenceUserWavName", "Forged", nullptr);
+        juce::MemoryBlock blob;
+        source.getStateInformation(blob);
+
+        vl::PluginProcessor restored;
+        restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+        CHECK(restored.userWavName().empty());
+    }
 }
