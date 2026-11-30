@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The focus deck: the controls of whatever is selected on the bench. Every page shares three
 // zones - what it is (left), its scales (centre), what it is doing right now (right).
+#include "mod.h"
 #include "panels.h"
 #include "spectrum.h"
 
@@ -73,6 +74,146 @@ class Chooser final : public ParamFrame {
     float shownPresence_ = 1.0f;
     bool primed_ = false;
 };
+
+// A patch of a display you can take hold of. Sideways and up-down each move a parameter (or both
+// move the same one); an axis can instead follow the pointer absolutely, as on a frequency plot.
+// It is a control like any other: right-click for its modulation, double-click to reset.
+class DragPad final : public visage::Frame {
+  public:
+    using Pick = std::function<std::optional<ParamId>()>;
+
+    DragPad(Context& ctx, Pick x, Pick y, float xSign = 1.0f, float ySign = 1.0f)
+        : ctx_(ctx), pickX_(std::move(x)), pickY_(std::move(y)), xSign_(xSign), ySign_(ySign) {}
+    ~DragPad() override { finish(); }
+
+    // Maps a position across the pad (0..1) straight to a value of the sideways parameter.
+    void setAbsoluteX(std::function<float(float)> map) { absoluteX_ = std::move(map); }
+    void setCursor(visage::MouseCursor cursor) { cursor_ = cursor; }
+
+    void mouseEnter(const visage::MouseEvent&) override {
+        const auto id = primary();
+        ctx_.hoverParam = id ? static_cast<int>(*id) : -1;
+        setCursorStyle(id ? cursor_ : visage::MouseCursor::Arrow);
+    }
+    void mouseExit(const visage::MouseEvent&) override {
+        ctx_.hoverParam = -1;
+        setCursorStyle(visage::MouseCursor::Arrow);
+    }
+
+    void mouseDown(const visage::MouseEvent& e) override {
+        if (open_)
+            return;
+        const auto id = primary();
+        if (!id)
+            return;
+        if (e.shouldTriggerPopup()) {
+            showControlMenu(ctx_, *this, *id, e.position);
+            return;
+        }
+        x_ = pickX_ ? pickX_() : std::nullopt;
+        y_ = pickY_ ? pickY_() : std::nullopt;
+        if (x_ && y_ && *x_ == *y_)
+            y_.reset();                        // one parameter on both axes
+        both_ = pickX_ && pickY_ && !y_ && x_; // ... in which case up-down moves it too
+        auto& m = ctx_.model;
+        const bool afterJump = jumped_;
+        jumped_ = false;
+        for (const auto& p : {x_, y_}) {
+            if (p)
+                ctx_.settle(*p); // a scale still gliding on this parameter lets go first
+        }
+        if (e.repeatClickCount() >= 2) {
+            // One step for the whole reset. If the first click of this double-click already
+            // jumped the value, the reset joins that step instead of adding another.
+            if (afterJump) {
+                for (const auto& p : {x_, y_}) {
+                    if (p)
+                        m.beginJoined(*p);
+                }
+            } else if (x_ && y_) {
+                m.beginPair(*x_, *y_);
+            } else {
+                m.begin(x_ ? *x_ : *y_);
+            }
+            for (const auto& p : {x_, y_}) {
+                if (p)
+                    m.set(*p, spec(*p).def);
+            }
+            if (x_ && y_)
+                m.endPair(*x_, *y_);
+            else
+                m.end(x_ ? *x_ : *y_);
+            return;
+        }
+        if (x_ && y_)
+            m.beginPair(*x_, *y_);
+        else
+            m.begin(x_ ? *x_ : *y_);
+        open_ = true;
+        lastX_ = e.position.x;
+        lastY_ = e.position.y;
+        if (x_ && absoluteX_) {
+            m.set(*x_, absoluteX_(std::clamp(e.position.x / std::max(1.0f, width()), 0.0f, 1.0f)));
+            jumped_ = true;
+        }
+    }
+
+    void mouseDrag(const visage::MouseEvent& e) override {
+        if (!open_)
+            return;
+        const float fine = e.isShiftDown() ? 0.1f : 1.0f;
+        const float dx = (e.position.x - lastX_) / std::max(1.0f, width()) * fine;
+        const float dy = (e.position.y - lastY_) / std::max(1.0f, height()) * fine;
+        lastX_ = e.position.x;
+        lastY_ = e.position.y;
+        auto& m = ctx_.model;
+        const auto nudge = [&m](ParamId id, float delta) {
+            const auto& s = spec(id);
+            m.set(id, fromNormalised(s, std::clamp(toNormalised(s, m.get(id)) + delta, 0.0f, 1.0f)));
+        };
+        if (x_) {
+            if (absoluteX_)
+                m.set(*x_, absoluteX_(std::clamp(e.position.x / std::max(1.0f, width()), 0.0f, 1.0f)));
+            else
+                nudge(*x_, dx * xSign_ - (both_ ? dy * ySign_ : 0.0f));
+        }
+        if (y_)
+            nudge(*y_, -dy * ySign_);
+    }
+
+    void mouseUp(const visage::MouseEvent&) override { finish(); }
+
+  private:
+    std::optional<ParamId> primary() const {
+        if (auto id = pickX_ ? pickX_() : std::nullopt)
+            return id;
+        return pickY_ ? pickY_() : std::nullopt;
+    }
+
+    void finish() {
+        if (!open_)
+            return;
+        open_ = false;
+        if (x_ && y_)
+            ctx_.model.endPair(*x_, *y_);
+        else
+            ctx_.model.end(x_ ? *x_ : *y_);
+    }
+
+    Context& ctx_;
+    Pick pickX_, pickY_;
+    float xSign_, ySign_;
+    std::function<float(float)> absoluteX_;
+    visage::MouseCursor cursor_ = visage::MouseCursor::Dragging;
+    std::optional<ParamId> x_, y_;
+    bool open_ = false, both_ = false;
+    bool jumped_ = false; // the last press set a value absolutely (see the double-click reset)
+    float lastX_ = 0.0f, lastY_ = 0.0f;
+};
+
+DragPad::Pick fixed(ParamId id) {
+    return [id] { return std::optional<ParamId>(id); };
+}
 
 class Page : public Panel {
   public:
@@ -903,6 +1044,22 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
         morph.setRelevant(oscUses(ctx, ParamId::wtMorph));
         p.tape(ParamId::osc1Shape, "SHAPE / PULSE WIDTH").setRelevant(oscUses(ctx, ParamId::osc1Shape));
         auto view = std::make_shared<OscView>(ctx, 0);
+        // The picture is the control: drag the table to scrub its morph, the swarm to open its detune.
+        const DragPad::Pick scrub = [view] {
+            return std::optional<ParamId>(view->hyper() ? ParamId::hyperDetune : ParamId::wtMorph);
+        };
+        auto& viewPad = p.own<DragPad>(ctx, scrub, scrub);
+        auto& mix1 = p.own<DragPad>(ctx, fixed(ParamId::oscBalance), fixed(ParamId::oscBalance), -1.0f, -1.0f);
+        auto& mix2 = p.own<DragPad>(ctx, fixed(ParamId::oscBalance), fixed(ParamId::oscBalance));
+        auto& mixSub = p.own<DragPad>(ctx, fixed(ParamId::subLevel), fixed(ParamId::subLevel));
+        auto& mixNoise = p.own<DragPad>(ctx, fixed(ParamId::noiseLevel), fixed(ParamId::noiseLevel));
+        p.onLayout = [&p, &viewPad, &mix1, &mix2, &mixSub, &mixNoise] {
+            viewPad.setBounds(p.px(kRightX), p.px(40.0f), p.px(kRightW), p.px(136.0f));
+            int k = 0;
+            for (DragPad* pad : {&mix1, &mix2, &mixSub, &mixNoise})
+                pad->setBounds(p.px(kRightX + 78.0f * static_cast<float>(k++) - 4.0f), p.px(208.0f), p.px(70.0f),
+                               p.px(36.0f));
+        };
         p.onDraw = [&p, &ctx, view](visage::Canvas& canvas) {
             const float x = p.px(kRightX), w = p.px(kRightW);
             const std::string cap =
@@ -1066,6 +1223,21 @@ std::unique_ptr<Page> filterPage(Context& ctx, int which) {
         p, "FILTER ENVELOPE", ParamId::filtAttack, ParamId::filtDecay, ParamId::filtSustain, ParamId::filtRelease,
         [&ctx] { return ctx.model.visuals().envFiltValue; }, 168.0f, 62.0f);
     auto view = std::make_shared<ResponseView>(ctx, !first);
+    // The plot is an XY pad: across is cutoff, up is resonance.
+    const ParamId cutoffId = first ? ParamId::cutoff1 : ParamId::cutoff2;
+    auto& xy = p.own<DragPad>(ctx, fixed(cutoffId), fixed(first ? ParamId::res1 : ParamId::res2));
+    xy.setCursor(visage::MouseCursor::Crosshair);
+    xy.setAbsoluteX([&ctx, first, cutoffId](float t) {
+        float hz = specToHz(t);
+        // A linked Filter 2 holds an offset from Filter 1: turn the place pointed at back into one.
+        if (!first && ctx.model.get(ParamId::cutoffLink) > 0.5f)
+            hz = hz * 2400.0f / std::max(20.0f, ctx.model.get(ParamId::cutoff1));
+        return clampToRange(spec(cutoffId), hz);
+    });
+    p.onLayout = [&p, &xy, envelope = std::move(p.onLayout)] {
+        envelope();
+        xy.setBounds(p.px(kRightX), p.px(44.0f), p.px(kRightW), p.px(82.0f));
+    };
     p.onDraw = [&p, &ctx, view, envelope = std::move(p.onDraw)](visage::Canvas& canvas) {
         envelope(canvas);
         caps(canvas, ctx, "RESPONSE", p.px(kRightX), p.px(24.0f), p.px(12.0f), 0.5f);
@@ -1094,7 +1266,11 @@ std::unique_ptr<Page> saturatePage(Context& ctx) {
         float key = -1.0f;
     };
     auto shape = std::make_shared<Shape>();
-    p.onLayout = [&p, &character] { character.setBounds(p.px(kCentreX), p.px(168.0f), p.px(kCentreW), p.px(60.0f)); };
+    auto& drivePad = p.own<DragPad>(ctx, fixed(ParamId::drive), fixed(ParamId::drive));
+    p.onLayout = [&p, &character, &drivePad] {
+        character.setBounds(p.px(kCentreX), p.px(168.0f), p.px(kCentreW), p.px(60.0f));
+        drivePad.setBounds(p.px(kRightX), p.px(46.0f), p.px(150.0f), p.px(150.0f));
+    };
     p.onTick = [&ctx, shape] {
         const int type = static_cast<int>(std::lround(ctx.model.get(ParamId::satType)));
         const float drive = ctx.model.get(ParamId::drive);
@@ -1266,7 +1442,13 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     p.tape(ParamId::glide, "GLIDE");
     p.tape(ParamId::monoSubHz, "MONO BELOW");
     auto& voicing = p.own<TokenRow>(ctx, ParamId::playMode, 12.0f, 14.0f, 24.0f);
-    p.onLayout = [&p, &voicing] { voicing.setBounds(p.px(kRightX), p.px(44.0f), p.px(kRightW), p.px(56.0f)); };
+    auto& monoPad = p.own<DragPad>(ctx, fixed(ParamId::monoSubHz), DragPad::Pick{});
+    monoPad.setCursor(visage::MouseCursor::HorizontalResize);
+    monoPad.setAbsoluteX([](float t) { return clampToRange(spec(ParamId::monoSubHz), specToHz(t)); });
+    p.onLayout = [&p, &voicing, &monoPad] {
+        voicing.setBounds(p.px(kRightX), p.px(44.0f), p.px(kRightW), p.px(56.0f));
+        monoPad.setBounds(p.px(kRightX), p.px(134.0f), p.px(kRightW), p.px(78.0f));
+    };
     p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
         const auto& tel = ctx.model.visuals();
         const float x = p.px(kRightX), w = p.px(kRightW);

@@ -58,10 +58,10 @@ class TokenStrip {
 
 // An engraved scale that slides under a fixed index line. Drag up to raise the value, or pull the
 // tape sideways like a ruler; a flick keeps it gliding. Shift is fine control.
-class Tape final : public ParamFrame {
+class Tape final : public ParamFrame, public Context::Settler {
   public:
     Tape(Context& context, ParamId id, std::string label = {});
-    ~Tape() override { endGesture(); }
+    ~Tape() override;
 
     // Live, modulated value in real units; drawn as a span from the index.
     void setLive(std::function<float()> provider) { live_ = std::move(provider); }
@@ -73,6 +73,11 @@ class Tape final : public ParamFrame {
     void setLabelWidth(float designPx) { labelWidth_ = designPx; }
     // When this returns false the scale recedes: still usable, but plainly not in play right now.
     void setRelevant(std::function<bool()> provider) { relevant_ = std::move(provider); }
+    // Lets go of a glide when something else takes hold of this parameter.
+    void settle(ParamId param) override {
+        if (param == id() && coasting_)
+            endGesture();
+    }
 
     void tick() override;
     void mouseDown(const visage::MouseEvent& e) override;
@@ -90,6 +95,10 @@ class Tape final : public ParamFrame {
     float pxPerUnit() const;          // physical pixels per tape unit
     std::string tickLabel(float tape) const;
     void endGesture();
+    float railWidth() const;          // the absolute-position rail under the read-out
+    float railNorm(float real) const; // where a value sits in the whole range, 0..1
+    float railReal(float norm) const;
+    float modKey() const; // changes whenever what is drawn about modulation changes
 
     std::string label_;
     std::function<float()> live_;
@@ -107,6 +116,13 @@ class Tape final : public ParamFrame {
     Smooth grab_;
     bool dragging_ = false;
     bool coasting_ = false;
+    bool railDrag_ = false;  // dragging the rail: the value follows the pointer absolutely
+    bool depthDrag_ = false; // Alt-drag: setting how far the selected source moves this control
+    int depthSlot_ = -1;
+    ModSlot depthRoute_{};    // the route being set, to notice if the matrix changes underneath
+    bool railJumped_ = false; // the last press was a plain click on the rail
+    bool isDest_ = false;
+    float modKey_ = -1.0f;
     float lastX_ = 0.0f, lastY_ = 0.0f;
     float velocity_ = 0.0f;   // tape units per second
     float pulled_ = 0.0f;     // sideways travel since the last tick, in tape units
@@ -153,17 +169,23 @@ class Toggle final : public ParamFrame {
 class MacroCell final : public ParamFrame {
   public:
     MacroCell(Context& context, ParamId id, int number, std::string label);
+    ~MacroCell() override;
     void setLive(std::function<float()> provider) { live_ = std::move(provider); }
     void tick() override;
+    void mouseDown(const visage::MouseEvent& e) override;
+    void mouseUp(const visage::MouseEvent& e) override;
+    void mouseEnter(const visage::MouseEvent& e) override;
+    void mouseExit(const visage::MouseEvent& e) override;
 
   private:
     void paint(visage::Canvas& canvas) override;
+    bool held_ = false;
     int number_;
     std::string label_;
     std::function<float()> live_;
     Spring shown_;
     Smooth hover_;
-    float drawnLive_ = -1.0f;
+    float drawnLive_ = -1.0f, modKey_ = -1.0f;
     bool primed_ = false;
 };
 

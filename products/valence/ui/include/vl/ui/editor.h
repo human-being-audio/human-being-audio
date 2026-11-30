@@ -45,6 +45,8 @@ class Editor {
     void openOffscreen(int width = kDefaultWidth, int height = kDefaultHeight);
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);
     void pointer(Pointer phase, float designX, float designY, bool shift = false, float wheel = 0.0f);
+    // Held for the scripted pointer events that follow: the Alt modifier, and the right button.
+    void setPointerState(bool alt, bool rightButton);
     void capture(const std::string& path);
     // Ticks and draws `frames` frames off-screen; returns the mean wall time of one, in milliseconds.
     double measureFrame(int frames);

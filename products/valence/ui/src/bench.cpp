@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Spectral Bench: the signal path drawn as a beam of light whose height is frequency.
 // What you see in the beam at each stage is the measured spectrum at that point in the engine.
+#include "mod.h"
 #include "panels.h"
 #include "spectrum.h"
 
@@ -117,10 +118,7 @@ class Bench final : public Panel {
   public:
     explicit Bench(Context& ctx)
         : Panel(ctx), route_(add<TokenRow>(ctx, ParamId::filterRouting, 11.5f, 18.0f, 22.0f)),
-          motion_(add<TabRow>(
-              ctx, std::vector<std::string>{"Env A", "Env F", "LFO 1", "LFO 2", "Matrix"},
-              [this] { return context_.focus == Focus::motion ? static_cast<int>(context_.motionTab) : -1; },
-              [this](int i) { context_.setMotion(static_cast<MotionTab>(i)); })) {
+          motion_(add<SourceStrip>(ctx)) {
         context_.spectra = &spectra_;
         addChild(&beamLayer_, true);
         addChild(&glassLayer_, true);
@@ -130,23 +128,10 @@ class Bench final : public Panel {
         glassLayer_.onDraw() = [this](visage::Canvas& canvas) { drawGlass(canvas); };
         beamLayer_.setPostEffect(&bloom_);
 
-        motion_.setRightAligned(true);
-        motion_.setDots([this](int i) { return sourceActive(static_cast<MotionTab>(i)); });
-        motion_.setDotLevels([this](int i) {
-            const auto& tel = context_.model.visuals();
-            if (!tel.sounding)
-                return 1.0f; // the LFOs free-run in silence; an idle editor should not repaint for them
-            switch (static_cast<MotionTab>(i)) {
-            case MotionTab::filtEnv:
-                return std::clamp(tel.envFiltValue, 0.0f, 1.0f);
-            case MotionTab::lfo1:
-                return 0.5f + 0.5f * std::clamp(tel.lfo1Value, -1.0f, 1.0f);
-            case MotionTab::lfo2:
-                return 0.5f + 0.5f * std::clamp(tel.lfo2Value, -1.0f, 1.0f);
-            default:
-                return 1.0f;
-            }
-        });
+        // The cutoff plates and the crystal take a carried source, like any other control.
+        for (Elem el : {Elem::filter1, Elem::saturate, Elem::filter2})
+            context_.modTargets.push_back(
+                {this, *dragParam(el), [this, el](float x, float y) { return hit(x, y) == el; }});
         // Dust in the beam: fixed pseudo-random motes, so the picture is stable from run to run.
         std::uint32_t seed = 0x9e3779b9u;
         const auto rnd = [&seed] {
@@ -175,13 +160,14 @@ class Bench final : public Panel {
         if (dragElem_ != Elem::none)
             endDrag();
         context_.spectra = nullptr;
+        std::erase_if(context_.modTargets, [this](const auto& t) { return t.frame == this; });
     }
 
     void resized() override {
         beamLayer_.setBounds(0.0f, 0.0f, width(), height());
         glassLayer_.setBounds(0.0f, 0.0f, width(), height());
         route_.setBounds(px(92.0f), px(22.0f), px(330.0f), px(26.0f));
-        motion_.setBounds(width() - px(40.0f) - px(420.0f), px(22.0f), px(420.0f), px(26.0f));
+        motion_.setBounds(width() - px(40.0f) - px(620.0f), px(22.0f), px(620.0f), px(26.0f));
         bloom_.setBloomSize(px(24.0f));
         bloom_.setBloomIntensity(0.85f);
     }
@@ -192,9 +178,17 @@ class Bench final : public Panel {
         bool moving = updateLayout(dt);
         moving = updateLight(dt) || moving;
 
+        // A carried source about to land on a plate lights it as a grab would.
+        std::optional<ParamId> landing;
+        if (context_.dropTarget >= 0) {
+            const auto& target = context_.modTargets[static_cast<std::size_t>(context_.dropTarget)];
+            if (target.frame == this)
+                landing = target.id;
+        }
         for (std::size_t i = 0; i < kElems; ++i) {
             const auto e = static_cast<Elem>(i);
-            hover_[i].target = e == dragElem_ ? 1.0f : (e == hoverElem_ ? 0.7f : 0.0f);
+            const bool lands = landing && dragParam(e) == landing;
+            hover_[i].target = e == dragElem_ || lands ? 1.0f : (e == hoverElem_ ? 0.7f : 0.0f);
             select_[i].target = focusFor(e) == context_.focus && e != Elem::lens ? 1.0f : 0.0f;
             moving = hover_[i].step(dt, 0.055f) || moving;
             moving = select_[i].step(dt, 0.07f) || moving;
@@ -205,7 +199,8 @@ class Bench final : public Panel {
         peakL_ = std::max(tel.peakDbLeft, peakL_ - 36.0f * dt);
         peakR_ = std::max(tel.peakDbRight, peakR_ - 36.0f * dt);
 
-        float signature = static_cast<float>(context_.focus) * 3.1f + tel.effCutoff1 * 0.001f +
+        float signature = static_cast<float>(context_.focus) * 3.1f + static_cast<float>(context_.dropTarget) * 0.7f +
+                          static_cast<float>(context_.dragSource) * 0.3f + tel.effCutoff1 * 0.001f +
                           tel.effCutoff2 * 0.0011f + tel.effDrive + peakL_ * 0.01f + peakR_ * 0.013f +
                           static_cast<float>(tel.activeNote);
         for (std::size_t i = 0; i < kParamCount; ++i)
@@ -247,12 +242,17 @@ class Bench final : public Panel {
         const auto id = dragParam(el);
         if (!id)
             return;
+        if (e.shouldTriggerPopup()) {
+            showControlMenu(context_, *this, *id, e.position);
+            return;
+        }
         if (e.repeatClickCount() >= 2) {
             context_.model.begin(*id);
             context_.model.set(*id, spec(*id).def);
             context_.model.end(*id);
             return;
         }
+        context_.settle(*id);
         dragElem_ = el;
         lastX_ = e.position.x;
         lastY_ = e.position.y;
@@ -589,6 +589,8 @@ class Bench final : public Panel {
         if (e == hoverElem_)
             return;
         hoverElem_ = e;
+        const auto over = dragParam(e);
+        context_.hoverParam = over ? static_cast<int>(*over) : -1;
         setCursorStyle(e == Elem::none
                            ? visage::MouseCursor::Arrow
                            : (dragParam(e) ? visage::MouseCursor::VerticalResize : visage::MouseCursor::Pointing));
@@ -1500,7 +1502,7 @@ class Bench final : public Panel {
 
     StageSpectra spectra_;
     TokenRow& route_;
-    TabRow& motion_;
+    SourceStrip& motion_;
     visage::BloomPostEffect bloom_; // declared before the layer that uses it, so it outlives it
     visage::Frame beamLayer_, glassLayer_;
 

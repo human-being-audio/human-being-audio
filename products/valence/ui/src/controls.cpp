@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "controls.h"
 
+#include "mod.h"
+
 #include <cmath>
 #include <cstdio>
 
@@ -158,6 +160,51 @@ Tape::Tape(Context& context, ParamId id, std::string label)
             minor_ = 5.0f;
         }
     }
+    isDest_ = destFor(id).has_value();
+    if (isDest_)
+        context_.modTargets.push_back({this, id, {}});
+    context_.settlers.push_back(this);
+}
+
+Tape::~Tape() {
+    endGesture();
+    std::erase(context_.settlers, static_cast<Context::Settler*>(this));
+    std::erase_if(context_.modTargets, [this](const auto& t) { return t.frame == this; });
+    if (context_.hoverParam == static_cast<int>(id()))
+        context_.hoverParam = -1;
+}
+
+float Tape::railWidth() const { return context_.px(std::max(40.0f, labelWidth_ - 30.0f)); }
+
+float Tape::railNorm(float real) const {
+    const auto& s = spec();
+    const float n =
+        log_ ? std::log(std::max(real, s.min) / s.min) / std::log(s.max / s.min) : (real - s.min) / (s.max - s.min);
+    return std::clamp(n, 0.0f, 1.0f);
+}
+
+float Tape::railReal(float norm) const {
+    const auto& s = spec();
+    const float n = std::clamp(norm, 0.0f, 1.0f);
+    return clampToRange(s, log_ ? s.min * std::pow(s.max / s.min, n) : s.min + (s.max - s.min) * n);
+}
+
+float Tape::modKey() const {
+    auto& m = context_.model;
+    float key = static_cast<float>(context_.hoverSource) * 7.0f +
+                (context_.dragSource != ModSource::off ? 0.5f : 0.0f) + (depthDrag_ ? 0.25f : 0.0f);
+    if (context_.dropTarget >= 0 && context_.modTargets[static_cast<std::size_t>(context_.dropTarget)].frame == this)
+        key += 100.0f;
+    if (!isDest_ && id() != ParamId::hyperDetune)
+        return key;
+    const auto dest = destFor(id());
+    for (int i = 0; i < kModSlotCount && dest; ++i) {
+        const ModSlot slot = m.modSlot(i);
+        if (slot.source != ModSource::off && slot.dest == *dest)
+            key += static_cast<float>(i + 1) * 13.0f + static_cast<float>(slot.source) * 3.0f + slot.amount * 31.0f;
+    }
+    return key + m.get(ParamId::lfo1Dest) * 1.7f + m.get(ParamId::lfo1Amt) * 5.1f + m.get(ParamId::lfo2Dest) * 2.3f +
+           m.get(ParamId::lfo2Amt) * 6.7f + m.get(ParamId::filtEnvAmt) * 9.1f;
 }
 
 float Tape::toTape(float real) const {
@@ -225,21 +272,56 @@ bool Tape::keyPress(const visage::KeyEvent& key) {
 
 void Tape::mouseEnter(const visage::MouseEvent& e) {
     ParamFrame::mouseEnter(e);
+    context_.hoverParam = static_cast<int>(id());
     setCursorStyle(visage::MouseCursor::HorizontalResize);
 }
 
 void Tape::mouseExit(const visage::MouseEvent& e) {
     ParamFrame::mouseExit(e);
+    if (context_.hoverParam == static_cast<int>(id()))
+        context_.hoverParam = -1;
     setCursorStyle(visage::MouseCursor::Arrow);
 }
 
 void Tape::mouseDown(const visage::MouseEvent& e) {
-    if (e.shouldTriggerPopup() || dragging_)
+    if (dragging_ || depthDrag_)
         return; // a second button during a drag must not open the gesture twice
     if (coasting_)
         endGesture();
+    if (e.shouldTriggerPopup()) {
+        showControlMenu(context_, *this, id(), e.position);
+        return;
+    }
+    const bool wasRailClick = railJumped_;
+    railJumped_ = false;
+    if (const auto dest = destFor(id()); e.isAltDown() && dest && context_.selectedSource != ModSource::off) {
+        // Alt-drag sets how far the selected source moves this control, routing it here if need be.
+        auto& m = context_.model;
+        depthSlot_ = findRoute(m, context_.selectedSource, *dest);
+        if (depthSlot_ >= 0)
+            m.beginMatrixEdit();
+        else
+            depthSlot_ = ensureRoute(m, context_.selectedSource, *dest, 0.0f);
+        if (depthSlot_ < 0)
+            return; // every slot is in use
+        depthRoute_ = m.modSlot(depthSlot_);
+        depthDrag_ = true;
+        lastX_ = e.position.x;
+        lastY_ = e.position.y;
+        redraw();
+        return;
+    }
     if (e.repeatClickCount() >= 2) {
-        commit(spec().def);
+        if (wasRailClick) {
+            // The first click of this double-click already moved the value: the reset joins
+            // that step, so one Undo goes back to where it was before either.
+            context_.model.beginJoined(id());
+            context_.model.set(id(), spec().def);
+            context_.model.end(id());
+            redraw();
+        } else {
+            commit(spec().def);
+        }
         return;
     }
     dragging_ = true;
@@ -249,17 +331,40 @@ void Tape::mouseDown(const visage::MouseEvent& e) {
     lastX_ = e.position.x;
     lastY_ = e.position.y;
     context_.model.begin(id());
+    // On the rail the value goes straight to where the pointer is.
+    railDrag_ = e.position.x <= railWidth() + context_.px(4.0f) && e.position.y >= context_.px(34.0f);
+    if (railDrag_)
+        context_.model.set(id(), railReal(e.position.x / railWidth()));
     redraw();
 }
 
 void Tape::mouseDrag(const visage::MouseEvent& e) {
-    if (!dragging_)
-        return;
     const float fine = e.isShiftDown() ? kFine : 1.0f;
     const float dx = e.position.x - lastX_;
     const float dy = e.position.y - lastY_;
+    if (depthDrag_) {
+        lastX_ = e.position.x;
+        lastY_ = e.position.y;
+        ModSlot slot = context_.model.modSlot(depthSlot_);
+        if (slot.source != depthRoute_.source || slot.dest != depthRoute_.dest) {
+            depthDrag_ = false; // the matrix was replaced underneath (a preset, an undo): let go
+            redraw();
+            return;
+        }
+        slot.amount = std::clamp(slot.amount + (dx - dy) / context_.px(170.0f) * fine, -1.0f, 1.0f);
+        context_.model.setModSlot(depthSlot_, slot);
+        redraw();
+        return;
+    }
+    if (!dragging_)
+        return;
     lastX_ = e.position.x;
     lastY_ = e.position.y;
+    if (railDrag_) {
+        context_.model.set(id(), railReal(e.position.x / railWidth()));
+        redraw();
+        return;
+    }
 
     const auto& s = spec();
     const float lo = toTape(s.min), hi = toTape(s.max);
@@ -280,12 +385,24 @@ void Tape::mouseDrag(const visage::MouseEvent& e) {
 }
 
 void Tape::mouseUp(const visage::MouseEvent&) {
+    if (depthDrag_) {
+        depthDrag_ = false;
+        // A depth dragged back to nothing leaves no route behind.
+        const ModSlot slot = context_.model.modSlot(depthSlot_);
+        if (slot.source == depthRoute_.source && slot.dest == depthRoute_.dest && std::abs(slot.amount) < 0.005f)
+            context_.model.setModSlot(depthSlot_, ModSlot{});
+        redraw();
+        return;
+    }
     if (!dragging_)
         return;
     dragging_ = false;
+    const bool onRail = railDrag_;
+    railDrag_ = false;
+    railJumped_ = onRail;
     const float limit = context_.px(2600.0f) / pxPerUnit();
     velocity_ = std::clamp(velocity_, -limit, limit);
-    if (std::abs(velocity_) * pxPerUnit() > context_.px(340.0f)) {
+    if (!onRail && std::abs(velocity_) * pxPerUnit() > context_.px(340.0f)) {
         coasting_ = true; // the gesture stays open until the tape comes to rest
         coastValue_ = value();
         return;
@@ -341,6 +458,10 @@ void Tape::tick() {
     }
     if (textProvider_ && textProvider_(value()) != drawnText_)
         moving = true;
+    if (const float key = modKey(); key != modKey_) {
+        modKey_ = key;
+        moving = true;
+    }
     if (relevant_) {
         // In the hand it is always fully present, whatever the mode says.
         presence_.target = relevant_() || dragging_ || coasting_ || active() ? 1.0f : 0.3f;
@@ -364,9 +485,35 @@ void Tape::paint(visage::Canvas& canvas) {
     const float w = width();
     const float hov = hover_.value;
 
-    // Label and read-out
-    caps(canvas, ctx, label_, 0.0f, ctx.px(1.0f), ctx.px(12.0f), lerp(0.5f, 0.85f, hov));
+    // Label, then the sources moving this control. A hovered source lights its own tag.
+    const auto routes = routesTo(ctx.model, id());
+    const std::string heading = depthDrag_ ? std::string(sourceTag(ctx.selectedSource)) + "  DEPTH" : label_;
+    float tagX = caps(canvas, ctx, heading, 0.0f, ctx.px(1.0f), ctx.px(12.0f), lerp(0.5f, 0.85f, hov)) + ctx.px(9.0f);
+    if (!depthDrag_) {
+        const float tagLimit = ctx.px(labelWidth_) - ctx.px(8.0f);
+        std::size_t drawn = 0;
+        for (const Route& r : routes) {
+            const std::string tag = sourceTag(r.source);
+            const float tw = capsWidth(ctx, tag, 8.0f);
+            if (tagX + tw > tagLimit)
+                break;
+            const bool lit = ctx.hoverSource == r.source;
+            caps(canvas, ctx, tag, tagX, ctx.px(1.5f), ctx.px(12.0f), lit ? 1.0f : 0.5f, 8.0f, visage::Font::kLeft,
+                 0.0f, lit ? colour::accent : colour::ink);
+            tagX += tw + ctx.px(7.0f);
+            ++drawn;
+        }
+        if (drawn < routes.size())
+            caps(canvas, ctx, "+" + std::to_string(routes.size() - drawn), tagX, ctx.px(1.5f), ctx.px(12.0f), 0.5f,
+                 8.0f);
+    }
     drawnText_ = textProvider_ ? textProvider_(value()) : text();
+    if (depthDrag_) {
+        char depth[16];
+        std::snprintf(depth, sizeof depth, "%+d%%",
+                      static_cast<int>(std::lround(ctx.model.modSlot(depthSlot_).amount * 100.0f)));
+        drawnText_ = depth;
+    }
     // A signed read-out at rest is just zero: "+0" or "-0" reads as a value that is not there.
     const bool signedZero = !drawnText_.empty() && (drawnText_[0] == '+' || drawnText_[0] == '-') &&
                             drawnText_.size() > 1 && drawnText_[1] == '0' &&
@@ -378,6 +525,57 @@ void Tape::paint(visage::Canvas& canvas) {
         tabular(canvas, ctx, number, 0.0f, ctx.px(15.0f) - ctx.px(0.75f) * grab_.value, ctx.px(24.0f), numSize, 1.0f);
     if (!unit.empty())
         vl::ui::text(canvas, ctx, unit, numW + ctx.px(5.0f), ctx.px(22.0f), ctx.px(60.0f), ctx.px(14.0f), 10.5f, 0.45f);
+
+    // The rail: where the value sits in its whole range, and how far each source reaches from it.
+    // Click or drag it to go straight to a value.
+    {
+        const float rw = railWidth(), ry = ctx.px(42.0f), rh = std::max(1.5f, ctx.px(2.0f));
+        const float thin = std::max(1.0f, ctx.px(0.8f));
+        const float pos = railNorm(value());
+        const float origin = s.min < 0.0f && s.max > 0.0f ? railNorm(0.0f) : 0.0f;
+        canvas.setColor(colour::inkA(lerp(0.13f, 0.22f, hov)));
+        canvas.rectangle(0.0f, ry, rw, rh);
+        canvas.setColor(colour::inkA(lerp(0.7f, 0.95f, hov)));
+        canvas.rectangle(rw * std::min(origin, pos), ry, std::max(thin, rw * std::abs(pos - origin)), rh);
+        vline(canvas, rw * railNorm(s.def), ry - ctx.px(2.0f), ctx.px(2.0f), thin, colour::inkA(0.4f));
+        int row = 0;
+        for (const Route& r : routes) {
+            const auto dest = destFor(id());
+            if (r.slot < 0 || !dest || row >= 3)
+                continue; // a source wired on its own page keeps its own scale: named above, not drawn here
+            // A source that swings both ways reaches both ways; the rest push one way from the value.
+            const float swing = r.amount * destReach(*dest);
+            const float far = std::clamp(pos + swing, 0.0f, 1.0f);
+            const float near = sourceBipolar(r.source) ? std::clamp(pos - swing, 0.0f, 1.0f) : pos;
+            const bool lit = ctx.hoverSource == r.source || (depthDrag_ && r.slot == depthSlot_);
+            const float yy = ry - ctx.px(3.5f) - ctx.px(3.0f) * static_cast<float>(row++);
+            canvas.setColor(lit ? colour::accent : colour::inkA(0.62f));
+            canvas.rectangle(rw * std::min(near, far), yy, std::max(thin, rw * std::abs(far - near)),
+                             std::max(1.0f, ctx.px(1.4f)));
+            for (float end : {near, far}) {
+                if (end != pos)
+                    canvas.rectangle(rw * end - thin * 0.5f, yy - ctx.px(1.5f), thin, ctx.px(4.4f));
+            }
+        }
+        if (live_) {
+            const float d = ctx.px(4.0f);
+            canvas.setColor(colour::bg);
+            canvas.circle(rw * railNorm(live_()) - d * 0.8f, ry + rh * 0.5f - d * 0.8f, d * 1.6f);
+            canvas.setColor(colour::ink);
+            canvas.circle(rw * railNorm(live_()) - d * 0.5f, ry + rh * 0.5f - d * 0.5f, d);
+        }
+        canvas.setColor(colour::accent);
+        canvas.rectangle(rw * pos - ctx.px(0.8f), ry - ctx.px(2.5f), ctx.px(1.6f), rh + ctx.px(4.0f));
+    }
+
+    // A carried source can land here: say so, and say when it is about to.
+    if (isDest_ && ctx.dragSource != ModSource::off) {
+        const bool landing =
+            ctx.dropTarget >= 0 && ctx.modTargets[static_cast<std::size_t>(ctx.dropTarget)].frame == this;
+        canvas.setColor(landing ? colour::accent : colour::inkA(0.2f));
+        canvas.roundedRectangleBorder(-ctx.px(1.0f), -ctx.px(1.0f), w + ctx.px(2.0f), height() + ctx.px(2.0f),
+                                      ctx.px(5.0f), ctx.px(landing ? 1.4f : 1.0f));
+    }
 
     // Tape window
     const float xw = ctx.px(labelWidth_);
@@ -557,7 +755,44 @@ void Toggle::paint(visage::Canvas& canvas) {
 // MacroCell
 
 MacroCell::MacroCell(Context& context, ParamId id, int number, std::string label)
-    : ParamFrame(context, id, colour::ink), number_(number), label_(std::move(label)) {}
+    : ParamFrame(context, id, colour::ink), number_(number), label_(std::move(label)) {
+    if (destFor(id))
+        context_.modTargets.push_back({this, id, {}});
+}
+
+MacroCell::~MacroCell() {
+    std::erase_if(context_.modTargets, [this](const auto& t) { return t.frame == this; });
+    if (context_.hoverParam == static_cast<int>(id()))
+        context_.hoverParam = -1;
+}
+
+void MacroCell::mouseDown(const visage::MouseEvent& e) {
+    if (held_)
+        return; // a second button during a drag
+    if (e.shouldTriggerPopup()) {
+        showControlMenu(context_, *this, id(), e.position);
+        return;
+    }
+    context_.settle(id());
+    held_ = true;
+    ParamFrame::mouseDown(e);
+}
+
+void MacroCell::mouseUp(const visage::MouseEvent& e) {
+    held_ = false;
+    ParamFrame::mouseUp(e);
+}
+
+void MacroCell::mouseEnter(const visage::MouseEvent& e) {
+    ParamFrame::mouseEnter(e);
+    context_.hoverParam = static_cast<int>(id());
+}
+
+void MacroCell::mouseExit(const visage::MouseEvent& e) {
+    ParamFrame::mouseExit(e);
+    if (context_.hoverParam == static_cast<int>(id()))
+        context_.hoverParam = -1;
+}
 
 void MacroCell::tick() {
     shown_.target = normalised();
@@ -571,6 +806,21 @@ void MacroCell::tick() {
     moving = hover_.step(context_.dt, 0.05f) || moving;
     if (live_ && std::abs(toNormalised(spec(), live_()) - drawnLive_) > 0.003f)
         moving = true;
+    // Routes to this macro, a hovered source, a carried one: all change what is drawn.
+    float key = static_cast<float>(context_.hoverSource) * 7.0f + (context_.dragSource != ModSource::off ? 0.5f : 0.0f);
+    if (context_.dropTarget >= 0 && context_.modTargets[static_cast<std::size_t>(context_.dropTarget)].frame == this)
+        key += 100.0f;
+    if (const auto dest = destFor(id())) {
+        for (int i = 0; i < kModSlotCount; ++i) {
+            const ModSlot slot = context_.model.modSlot(i);
+            if (slot.source != ModSource::off && slot.dest == *dest)
+                key += static_cast<float>(i + 1) * 13.0f + static_cast<float>(slot.source) * 3.0f + slot.amount * 31.0f;
+        }
+    }
+    if (key != modKey_) {
+        modKey_ = key;
+        moving = true;
+    }
     if (moving)
         redraw();
     ParamFrame::tick();
@@ -598,6 +848,27 @@ void MacroCell::paint(visage::Canvas& canvas) {
             canvas.setColor(colour::accent);
             canvas.rectangle(w * std::clamp(drawnLive_, 0.0f, 1.0f) - line, y - ctx.px(3.0f), ctx.px(2.0f),
                              ctx.px(7.0f));
+        }
+    }
+    // How far each matrix source reaches from the value, under the bar.
+    if (const auto dest = destFor(id())) {
+        int row = 0;
+        for (const Route& r : routesTo(ctx.model, id())) {
+            if (r.slot < 0 || row >= 2)
+                continue;
+            const float pos = std::clamp(shown_.value, 0.0f, 1.0f), swing = r.amount * destReach(*dest);
+            const float far = std::clamp(pos + swing, 0.0f, 1.0f);
+            const float near = sourceBipolar(r.source) ? std::clamp(pos - swing, 0.0f, 1.0f) : pos;
+            canvas.setColor(ctx.hoverSource == r.source ? colour::accent : colour::inkA(0.55f));
+            canvas.rectangle(w * std::min(near, far), y + ctx.px(4.0f) + ctx.px(2.5f) * static_cast<float>(row++),
+                             std::max(line, w * std::abs(far - near)), std::max(1.0f, ctx.px(1.2f)));
+        }
+        if (ctx.dragSource != ModSource::off) {
+            const bool landing =
+                ctx.dropTarget >= 0 && ctx.modTargets[static_cast<std::size_t>(ctx.dropTarget)].frame == this;
+            canvas.setColor(landing ? colour::accent : colour::inkA(0.2f));
+            canvas.roundedRectangleBorder(-ctx.px(3.0f), -ctx.px(3.0f), w + ctx.px(6.0f), height() + ctx.px(4.0f),
+                                          ctx.px(5.0f), ctx.px(landing ? 1.4f : 1.0f));
         }
     }
 }

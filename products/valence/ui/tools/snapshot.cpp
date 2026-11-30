@@ -171,6 +171,7 @@ class SnapshotModel final : public vl::ui::Model {
 
 // Script mode: vl-ui-snapshot --script <file> [preset.json]
 //   focus F [TAB] | move X Y | down X Y | drag X Y | up X Y | dbl X Y | wheel X Y D | shift 0|1
+//   alt 0|1 | right 0|1
 //   tick N | param KEY VALUE | print KEY | note on|off | shot FILE        (X, Y in 1280x800 design pixels)
 int runScript(const std::string& scriptPath, SnapshotModel& model) {
     using P = vl::ui::Editor::Pointer;
@@ -179,7 +180,7 @@ int runScript(const std::string& scriptPath, SnapshotModel& model) {
     editor.advance(30);
     std::ifstream in(scriptPath);
     std::string line;
-    bool shift = false;
+    bool shift = false, alt = false, right = false;
     while (std::getline(in, line)) {
         std::istringstream ls(line);
         std::string cmd;
@@ -190,6 +191,11 @@ int runScript(const std::string& scriptPath, SnapshotModel& model) {
             int f = 1, t = 0;
             ls >> f >> t;
             editor.setFocus(f, t);
+        } else if (cmd == "alt" || cmd == "right") {
+            int v = 0;
+            ls >> v;
+            (cmd == "alt" ? alt : right) = v != 0;
+            editor.setPointerState(alt, right);
         } else if (cmd == "shift") {
             int v = 0;
             ls >> v;

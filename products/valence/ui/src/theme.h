@@ -38,6 +38,34 @@ struct Context {
     double now = 0.0;        // seconds since the editor opened
     std::vector<Live*> live;
 
+    // Modulation. What the pointer is over (so a source can show its targets and a control its
+    // sources), the source whose depth Alt-drag sets, and a source being carried to a control.
+    struct ModTarget {
+        visage::Frame* frame = nullptr;
+        ParamId id{};
+        std::function<bool(float, float)> contains; // frame-local pixels; empty means the whole frame
+    };
+    std::vector<ModTarget> modTargets;
+
+    // A control still gliding after a flick holds its parameter's gesture open. Anything else
+    // about to take hold of that parameter asks it to let go first, so gestures never nest.
+    struct Settler {
+        virtual ~Settler() = default;
+        virtual void settle(ParamId id) = 0;
+    };
+    std::vector<Settler*> settlers;
+    void settle(ParamId id) {
+        for (Settler* s : settlers)
+            s->settle(id);
+    }
+
+    ModSource hoverSource = ModSource::off;
+    int hoverParam = -1; // a ParamId, or -1
+    ModSource selectedSource = ModSource::lfo1;
+    ModSource dragSource = ModSource::off;
+    visage::Point dragFrom{}, dragAt{}; // window pixels
+    int dropTarget = -1;                // index into modTargets while a carried source is over one
+
     Focus focus = Focus::filter1;
     Focus beforeLibrary = Focus::filter1;
     MotionTab motionTab = MotionTab::lfo1;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "vl/ui/editor.h"
 
+#include "mod.h"
 #include "panels.h"
 #include "top_bar.h"
 
@@ -16,12 +17,13 @@ constexpr hba::ui::DesignRect kTopBar{0.0f, 0.0f, kW, 56.0f};
 constexpr hba::ui::DesignRect kBench{0.0f, 56.0f, kW, 411.0f};
 constexpr hba::ui::DesignRect kDeck{0.0f, 467.0f, kW, 281.0f};
 constexpr hba::ui::DesignRect kMacroBar{0.0f, 748.0f, kW, 52.0f};
+constexpr hba::ui::DesignRect kWhole{0.0f, 0.0f, kW, 800.0f};
 } // namespace
 
 struct Editor::Impl final {
     Impl(Model& model, std::function<void()> showAbout)
         : context(model), host(context, kW), topBar(context, std::move(showAbout)), bench(makeBench(context)),
-          deck(makeDeck(context)), macroBar(makeMacroBar(context)) {
+          deck(makeDeck(context)), macroBar(makeMacroBar(context)), overlay(makeModOverlay(context)) {
         host.onDrawBackground = [](visage::Canvas& canvas, float w, float h) {
             canvas.setColor(colour::bg);
             canvas.fill(0, 0, w, h);
@@ -40,16 +42,18 @@ struct Editor::Impl final {
         host.addPlaced(bench.get(), kBench);
         host.addPlaced(deck.get(), kDeck);
         host.addPlaced(macroBar.get(), kMacroBar);
+        host.addPlaced(overlay.get(), kWhole); // last, so a carried source is drawn over everything
     }
 
     Context context;
     hba::ui::StudioEditorWindow<Context> host;
     TopBar topBar;
-    std::unique_ptr<Panel> bench, deck, macroBar;
+    std::unique_ptr<Panel> bench, deck, macroBar, overlay;
     std::chrono::steady_clock::time_point last{};
     bool primed = false;
     float forcedDt = 0.0f;            // > 0 while a test script is stepping time itself
     visage::Frame* pressed = nullptr; // scripted pointer state
+    bool scriptAlt = false, scriptRight = false;
     visage::Frame* hovered = nullptr;
 };
 
@@ -93,6 +97,11 @@ void Editor::advance(int ticks, float dtSeconds) {
     impl_->forcedDt = 0.0f;
 }
 
+void Editor::setPointerState(bool alt, bool rightButton) {
+    impl_->scriptAlt = alt;
+    impl_->scriptRight = rightButton;
+}
+
 void Editor::pointer(Pointer phase, float designX, float designY, bool shift, float wheel) {
     auto& window = impl_->host.window();
     const visage::Point at(designX * impl_->context.scale, designY * impl_->context.scale);
@@ -102,12 +111,11 @@ void Editor::pointer(Pointer phase, float designX, float designY, bool shift, fl
         e.window_position = at;
         e.position = at - frame->positionInWindow();
         e.relative_position = e.position;
-        e.button_id = visage::kMouseButtonLeft;
-        e.button_state = phase == Pointer::down || phase == Pointer::drag || phase == Pointer::doubleClick
-                             ? visage::kMouseButtonLeft
-                             : 0;
+        const visage::MouseButton button = impl_->scriptRight ? visage::kMouseButtonRight : visage::kMouseButtonLeft;
+        e.button_id = button;
+        e.button_state = phase == Pointer::down || phase == Pointer::drag || phase == Pointer::doubleClick ? button : 0;
         e.is_down = e.button_state != 0;
-        e.modifiers = shift ? visage::kModifierShift : 0;
+        e.modifiers = (shift ? visage::kModifierShift : 0) | (impl_->scriptAlt ? visage::kModifierAlt : 0);
         e.repeat_click_count = phase == Pointer::doubleClick ? 2 : 1;
         e.wheel_delta_y = wheel;
         e.precise_wheel_delta_y = wheel;
