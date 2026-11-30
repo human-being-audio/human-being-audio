@@ -399,8 +399,8 @@ TEST_CASE("Valence About page draws the current logo", "[plugin][brand]") {
     page.setSize(1280, 800);
     const juce::Image shot = page.createComponentSnapshot(page.getLocalBounds(), true, 1.0f);
     // Set VL_ABOUT_PNG to a path to look at the page.
-    if (const char* path = std::getenv("VL_ABOUT_PNG"); path != nullptr && path[0] != '\0') {
-        juce::FileOutputStream out{juce::File(juce::String::fromUTF8(path))};
+    if (const auto path = juce::SystemStats::getEnvironmentVariable("VL_ABOUT_PNG", {}); path.isNotEmpty()) {
+        juce::FileOutputStream out{juce::File(path)};
         out.setPosition(0);
         out.truncate();
         juce::PNGImageFormat().writeImageToStream(shot, out);
