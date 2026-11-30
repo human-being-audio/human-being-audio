@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <functional>
 #include <memory>
@@ -499,6 +500,48 @@ class OscView {
     std::array<int, 9> order_{};
 };
 
+// Which of the shared oscillator controls a mode actually reads (from VoiceOscillator).
+bool modeUses(OscMode mode, ParamId id) {
+    const bool hyper = mode == OscMode::hyperSaw || mode == OscMode::hyperPulse;
+    switch (id) {
+    case ParamId::hyperDensity:
+        return hyper;
+    case ParamId::hyperDetune:
+        return hyper || mode == OscMode::grainComplex || mode == OscMode::tzfm;
+    case ParamId::hyperSpread:
+        return hyper || mode == OscMode::formant || mode == OscMode::grainComplex;
+    case ParamId::wtMorph:
+        return mode != OscMode::hyperSaw;
+    case ParamId::osc1Shape:
+        return mode != OscMode::wavetable;
+    default:
+        return true;
+    }
+}
+
+// The oscillators share these controls, so one is in play if either oscillator's mode reads it.
+std::function<bool()> oscUses(Context& ctx, ParamId id) {
+    return [&ctx, id] {
+        const auto mode = [&ctx](ParamId m) {
+            return static_cast<OscMode>(static_cast<int>(std::lround(ctx.model.get(m))));
+        };
+        return modeUses(mode(ParamId::osc1Mode), id) || modeUses(mode(ParamId::osc2Mode), id);
+    };
+}
+
+float subSample(int shape, float phase) {
+    const float p = phase - std::floor(phase);
+    switch (static_cast<SubShape>(shape)) {
+    case SubShape::triangle:
+    case SubShape::directTri:
+        return 1.0f - 4.0f * std::abs(p - 0.5f);
+    case SubShape::square:
+        return p < 0.5f ? 0.8f : -0.8f;
+    default:
+        return std::sin(6.2831853f * p);
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Pages
 
@@ -516,11 +559,15 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
     if (which == 0) {
         p.tokens(ParamId::osc1Mode);
         p.chooser(ParamId::osc1Wave, "TABLE");
-        p.tape(ParamId::hyperDensity, "DENSITY");
-        p.tape(ParamId::hyperDetune, "DETUNE").setLive([&ctx] { return ctx.model.visuals().effDetune; });
-        p.tape(ParamId::hyperSpread, "SPREAD");
-        p.tape(ParamId::wtMorph, "MORPH").setLive([&ctx] { return ctx.model.visuals().effMorph; });
-        p.tape(ParamId::osc1Shape, "SHAPE / PULSE WIDTH");
+        p.tape(ParamId::hyperDensity, "DENSITY").setRelevant(oscUses(ctx, ParamId::hyperDensity));
+        auto& detune = p.tape(ParamId::hyperDetune, "DETUNE");
+        detune.setLive([&ctx] { return ctx.model.visuals().effDetune; });
+        detune.setRelevant(oscUses(ctx, ParamId::hyperDetune));
+        p.tape(ParamId::hyperSpread, "SPREAD").setRelevant(oscUses(ctx, ParamId::hyperSpread));
+        auto& morph = p.tape(ParamId::wtMorph, "MORPH");
+        morph.setLive([&ctx] { return ctx.model.visuals().effMorph; });
+        morph.setRelevant(oscUses(ctx, ParamId::wtMorph));
+        p.tape(ParamId::osc1Shape, "SHAPE / PULSE WIDTH").setRelevant(oscUses(ctx, ParamId::osc1Shape));
         auto view = std::make_shared<OscView>(ctx, 0);
         p.onDraw = [&p, &ctx, view](visage::Canvas& canvas) {
             const float x = p.px(kRightX), w = p.px(kRightW);
@@ -576,6 +623,81 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
         p.setNote("Direct shapes bypass the filters and stay mono.");
         p.tape(ParamId::subLevel, "SUB LEVEL");
         p.tape(ParamId::noiseLevel, "NOISE");
+
+        // Right: the sub against the oscillator it sits under, and the noise floor.
+        static constexpr int kN = 96;
+        struct State {
+            std::array<float, kN> osc{};
+            float key = -1.0f;
+        };
+        auto st = std::make_shared<State>();
+        p.onTick = [&ctx, st] {
+            auto& m = ctx.model;
+            const float mode = m.get(ParamId::osc1Mode), wave = m.get(ParamId::osc1Wave),
+                        shape = m.get(ParamId::osc1Shape);
+            const float morph = std::round(m.visuals().effMorph * 200.0f) / 200.0f;
+            const float key = mode * 97.0f + wave * 13.0f + shape * 5.3f + morph * 31.0f +
+                              m.get(ParamId::subShape) * 7.0f + m.get(ParamId::subLevel) * 3.7f +
+                              m.get(ParamId::noiseLevel) * 1.9f;
+            if (key == st->key)
+                return false;
+            st->key = key;
+            Engine::oscillatorCycle(static_cast<OscMode>(static_cast<int>(std::lround(mode))),
+                                    static_cast<int>(std::lround(wave)), morph, shape, m.visuals().effDetune, 0.0f,
+                                    st->osc.data(), kN);
+            return true;
+        };
+        p.onDraw = [&p, &ctx, st](visage::Canvas& canvas) {
+            const float x = p.px(kRightX), w = p.px(kRightW);
+            const int shape = static_cast<int>(std::lround(ctx.model.get(ParamId::subShape)));
+            const bool direct = shape >= static_cast<int>(SubShape::directSine);
+            const float level = ctx.model.get(ParamId::subLevel), noise = ctx.model.get(ParamId::noiseLevel);
+            caps(canvas, ctx,
+                 direct ? "SUB  \xc2\xb7  STRAIGHT TO THE OUTPUT" : "SUB  \xc2\xb7  ONE OCTAVE BELOW OSC 1", x,
+                 p.px(24.0f), p.px(12.0f), 0.5f);
+            const float thin = std::max(1.0f, p.px(0.8f));
+            const float top = p.px(46.0f), oscMid = p.px(66.0f), subMid = p.px(118.0f);
+            // Two of the oscillator's cycles to one of the sub's.
+            for (int k = 0; k <= 2; ++k)
+                vline(canvas, x + w * static_cast<float>(k) * 0.5f, top, p.px(108.0f), thin,
+                      colour::inkA(k == 1 ? 0.07f : 0.12f));
+            visage::Path osc, sub;
+            const int points = 2 * kN;
+            for (int i = 0; i <= points; ++i) {
+                const float px_ = x + w * static_cast<float>(i) / static_cast<float>(points);
+                const float o = st->osc[static_cast<std::size_t>(i % kN)];
+                const float sv = subSample(shape, static_cast<float>(i) / static_cast<float>(points));
+                const float oy = oscMid - std::clamp(o, -1.25f, 1.25f) * p.px(13.0f);
+                const float sy = subMid - sv * p.px(8.0f + 20.0f * std::sqrt(std::clamp(level, 0.0f, 1.0f)));
+                if (i == 0) {
+                    osc.moveTo(px_, oy);
+                    sub.moveTo(px_, sy);
+                } else {
+                    osc.lineTo(px_, oy);
+                    sub.lineTo(px_, sy);
+                }
+            }
+            canvas.setColor(colour::inkA(0.3f));
+            canvas.stroke(osc, 0.0f, 0.0f, p.width(), p.height(), thin);
+            const float on = level > 0.005f ? 1.0f : 0.3f;
+            canvas.setColor(colour::inkA(0.12f * on));
+            canvas.stroke(sub, 0.0f, 0.0f, p.width(), p.height(), p.px(5.0f));
+            canvas.setColor(colour::inkA(on));
+            canvas.stroke(sub, 0.0f, 0.0f, p.width(), p.height(), p.px(1.6f));
+
+            hline(canvas, x, p.px(172.0f), w, thin, colour::inkA(0.1f));
+            caps(canvas, ctx, "NOISE", x, p.px(186.0f), p.px(12.0f), 0.5f);
+            // A fixed scatter, so the picture holds still: taller and brighter with level.
+            std::uint32_t seed = 0x51ed270bu;
+            const float mid = p.px(228.0f);
+            for (int i = 0; i < 148; ++i) {
+                seed = seed * 1664525u + 1013904223u;
+                const float r = static_cast<float>(seed >> 8) / 16777216.0f;
+                const float hh = p.px(1.0f + 17.0f * r * r * std::sqrt(std::clamp(noise, 0.0f, 1.0f)));
+                canvas.setColor(colour::inkA(0.1f + 0.6f * noise * (0.4f + 0.6f * r)));
+                canvas.rectangle(x + w * static_cast<float>(i) / 148.0f, mid - hh, thin, 2.0f * hh);
+            }
+        };
     }
     return page;
 }
@@ -715,6 +837,73 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     p.tape(ParamId::delayTime, "DELAY TIME", true);
     p.tape(ParamId::reverbMix, "REVERB", true);
     p.tape(ParamId::reverbDecay, "REVERB SIZE", true);
+
+    // Left: what a single hit becomes. Delay repeats stand on a time line (left head up, right
+    // head down) at the engine's own times and levels; the reverb is the envelope beneath them.
+    p.onTick = [&ctx, last = -1.0f]() mutable {
+        const auto& m = ctx.model;
+        const float key = m.get(ParamId::delayMix) * 3.1f + m.get(ParamId::delayTime) * 17.0f +
+                          m.get(ParamId::reverbMix) * 7.3f + m.get(ParamId::reverbDecay) * 1.3f;
+        const bool changed = key != last;
+        last = key;
+        return changed;
+    };
+    p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
+        const auto& m = ctx.model;
+        const float delayMix = m.get(ParamId::delayMix), reverbMix = m.get(ParamId::reverbMix);
+        const float delaySec = m.get(ParamId::delayTime), decay = m.get(ParamId::reverbDecay);
+        const float x = p.px(kLeftX), w = p.px(264.0f);
+        const float mid = p.px(206.0f), reach = p.px(38.0f);
+        const float thin = std::max(1.0f, p.px(0.8f));
+        constexpr float kSpan = 2.4f; // seconds across
+        const auto at = [&](float seconds) { return x + w * seconds / kSpan; };
+
+        caps(canvas, ctx, "ONE HIT, AFTERWARDS", x, p.px(150.0f), p.px(12.0f), 0.45f, 8.5f);
+        // Reverb: a 60 dB fall over the decay time.
+        if (reverbMix > 0.005f) {
+            visage::Path tail;
+            constexpr int kSteps = 48;
+            const float start = 0.02f;
+            for (int i = 0; i <= kSteps; ++i) {
+                const float t = start + (kSpan - start) * static_cast<float>(i) / static_cast<float>(kSteps);
+                const float a = std::sqrt(reverbMix) * std::pow(10.0f, -3.0f * t / std::max(0.05f, decay));
+                const float px_ = at(t), py_ = mid - reach * a;
+                if (i == 0)
+                    tail.moveTo(px_, py_);
+                else
+                    tail.lineTo(px_, py_);
+            }
+            for (int i = kSteps; i >= 0; --i) {
+                const float t = start + (kSpan - start) * static_cast<float>(i) / static_cast<float>(kSteps);
+                const float a = std::sqrt(reverbMix) * std::pow(10.0f, -3.0f * t / std::max(0.05f, decay));
+                tail.lineTo(at(t), mid + reach * a);
+            }
+            tail.close();
+            canvas.setColor(visage::Brush::linear(colour::inkA(0.2f), colour::inkA(0.03f), {x, 0.0f}, {x + w, 0.0f}));
+            canvas.fill(tail, 0.0f, 0.0f, p.width(), p.height());
+        }
+        hline(canvas, x, mid, w, thin, colour::inkA(0.16f));
+        for (int k = 0; k <= 2; ++k) {
+            const float tx = at(static_cast<float>(k));
+            vline(canvas, tx, mid - p.px(3.0f), p.px(6.0f), thin, colour::inkA(0.3f));
+            text(canvas, ctx, k == 0 ? "0" : std::to_string(k) + " s", tx + p.px(3.0f), mid + reach + p.px(6.0f),
+                 p.px(30.0f), p.px(12.0f), 8.5f, 0.38f);
+        }
+        // The dry hit.
+        canvas.setColor(colour::ink);
+        canvas.rectangle(x, mid - reach, std::max(1.5f, p.px(1.6f)), 2.0f * reach);
+        // Repeats.
+        const float presence = delayMix > 0.005f ? 0.35f + 0.65f * std::sqrt(delayMix) : 0.14f;
+        for (const Echo& e : delayEchoes(delaySec)) {
+            if (e.time > kSpan || e.gain < 0.01f)
+                continue;
+            const float hh = reach * (0.16f + 0.84f * e.gain) * (delayMix > 0.005f ? std::sqrt(delayMix) : 0.5f);
+            canvas.setColor(colour::inkA(presence * (0.35f + 0.65f * std::sqrt(e.gain))));
+            canvas.rectangle(at(e.time), e.right ? mid : mid - hh, std::max(1.2f, p.px(1.3f)), hh);
+        }
+        caps(canvas, ctx, "L", x - p.px(12.0f), mid - p.px(16.0f), p.px(10.0f), 0.3f, 7.5f);
+        caps(canvas, ctx, "R", x - p.px(12.0f), mid + p.px(6.0f), p.px(10.0f), 0.3f, 7.5f);
+    };
     return page;
 }
 

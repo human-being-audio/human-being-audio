@@ -46,6 +46,8 @@ class Editor {
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);
     void pointer(Pointer phase, float designX, float designY, bool shift = false, float wheel = 0.0f);
     void capture(const std::string& path);
+    // Ticks and draws `frames` frames off-screen; returns the mean wall time of one, in milliseconds.
+    double measureFrame(int frames);
 
   private:
     struct Impl;

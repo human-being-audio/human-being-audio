@@ -152,6 +152,16 @@ void Editor::capture(const std::string& path) {
     impl_->host.window().takeScreenshot().save(path);
 }
 
+double Editor::measureFrame(int frames) {
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < frames; ++i) {
+        advance(1);
+        impl_->host.window().drawWindow();
+    }
+    const std::chrono::duration<double, std::milli> taken = std::chrono::steady_clock::now() - start;
+    return frames > 0 ? taken.count() / static_cast<double>(frames) : 0.0;
+}
+
 void Editor::renderToPng(const std::string& path, int width, int height) {
     // Lay out first, then let the springs settle and the spectrum ease in, exactly as a window would.
     openOffscreen(width, height);

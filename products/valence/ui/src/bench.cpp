@@ -1422,13 +1422,26 @@ class Bench final : public Panel {
             const float chorus = get(ParamId::chorusMix), delay = get(ParamId::delayMix),
                         reverb = get(ParamId::reverbMix), phaser = get(ParamId::phaserMix);
             const float y0 = kAxis - 76.0f, y1 = kAxis + 70.0f;
-            canvas.setColor(colour::inkA(0.02f + 0.1f * reverb));
+            // Frost: denser with reverb mix, and holding further across the block the longer it decays.
+            const float hold = std::clamp(get(ParamId::reverbDecay) / spec(ParamId::reverbDecay).max, 0.0f, 1.0f);
+            const float frost = 0.02f + 0.13f * reverb;
+            canvas.setColor(visage::Brush::linear(colour::inkA(frost), colour::inkA(frost * (0.15f + 0.85f * hold)),
+                                                  {px(kSpace0), 0.0f}, {px(kSpace1), 0.0f}));
             canvas.rectangle(px(kSpace0), px(y0), px(kSpace1 - kSpace0), px(y1 - y0));
             drawBlock(canvas, kSpace0, kSpace1, y0, y1, 1.0f, true, 0.85f + 0.5f * std::max(h, s));
-            const float offsets[] = {14.0f, 30.0f, 44.0f, 56.0f, 66.0f, 74.0f};
-            for (int i = 0; i < 6; ++i)
-                seg(canvas, kSpace0 + offsets[i], y0 + 6.0f, kSpace0 + offsets[i], y1 - 6.0f, 0.8f,
-                    colour::inkA((0.08f + 0.9f * delay) * (1.0f - static_cast<float>(i) * 0.13f)));
+            // Mirrors stand where the delay's repeats fall: left head above the axis, right head
+            // below, closer together the shorter the delay time, fainter with each pass.
+            const float span = kSpace1 - kSpace0 - 14.0f;
+            for (const Echo& e : delayEchoes(get(ParamId::delayTime))) {
+                const float xx = kSpace0 + 7.0f + span * e.time / (e.time + 0.7f);
+                const float a = (0.07f + 0.85f * delay) * std::sqrt(e.gain);
+                if (a < 0.02f)
+                    continue;
+                if (e.right)
+                    seg(canvas, xx, kAxis + 3.0f, xx, y1 - 6.0f, 0.8f, colour::inkA(a));
+                else
+                    seg(canvas, xx, y0 + 6.0f, xx, kAxis - 3.0f, 0.8f, colour::inkA(a));
+            }
             std::string sub;
             for (const auto& [mix, label] : {std::pair<float, const char*>{phaser, "Phaser"},
                                              {chorus, "Chorus"},

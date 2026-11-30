@@ -69,6 +69,8 @@ class Tape final : public ParamFrame {
     void setText(std::function<std::string(float)> provider) { textProvider_ = std::move(provider); }
     // Width reserved for the label and read-out before the scale begins (design px).
     void setLabelWidth(float designPx) { labelWidth_ = designPx; }
+    // When this returns false the scale recedes: still usable, but plainly not in play right now.
+    void setRelevant(std::function<bool()> provider) { relevant_ = std::move(provider); }
 
     void tick() override;
     void mouseDown(const visage::MouseEvent& e) override;
@@ -90,6 +92,9 @@ class Tape final : public ParamFrame {
     std::string label_;
     std::function<float()> live_;
     std::function<std::string(float)> textProvider_;
+    std::function<bool()> relevant_;
+    Smooth presence_;
+    float shownPresence_ = 1.0f;
     bool log_ = false;
     float mul_ = 1.0f; // real -> display units
     float designPx_ = 6.4f;

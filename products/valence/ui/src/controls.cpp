@@ -295,6 +295,7 @@ void Tape::mouseUp(const visage::MouseEvent&) {
 
 void Tape::tick() {
     bool moving = false;
+    const bool firstTick = !primed_;
     if (dragging_) {
         // Speed is measured per frame, so a hand that stops before letting go leaves no momentum.
         velocity_ = lerp(velocity_, pulled_ / std::max(context_.dt, 1.0f / 240.0f), 0.6f);
@@ -338,6 +339,18 @@ void Tape::tick() {
     }
     if (textProvider_ && textProvider_(value()) != drawnText_)
         moving = true;
+    if (relevant_) {
+        // In the hand it is always fully present, whatever the mode says.
+        presence_.target = relevant_() || dragging_ || coasting_ || active() ? 1.0f : 0.3f;
+        if (firstTick)
+            presence_.value = presence_.target;
+        presence_.step(context_.dt, 0.07f);
+        if (firstTick || std::abs(presence_.value - shownPresence_) > 0.004f) {
+            shownPresence_ = presence_.value > 0.996f ? 1.0f : presence_.value;
+            setAlphaTransparency(shownPresence_);
+            moving = true;
+        }
+    }
     if (moving)
         redraw();
     ParamFrame::tick();

@@ -202,6 +202,10 @@ int runScript(const std::string& scriptPath, SnapshotModel& model) {
             int n = 1;
             ls >> n;
             editor.advance(n);
+        } else if (cmd == "time") { // mean cost of a ticked and drawn frame
+            int n = 120;
+            ls >> n;
+            std::printf("frame = %.2f ms over %d frames\n", editor.measureFrame(n), n);
         } else if (cmd == "param") {
             std::string key;
             float v = 0.0f;

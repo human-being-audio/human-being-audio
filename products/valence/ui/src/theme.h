@@ -8,6 +8,7 @@
 #include <hba/ui/theme.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <string>
@@ -140,6 +141,28 @@ float caps(visage::Canvas& canvas, const Context& context, std::string_view s, f
            float alpha = 0.5f, float designSize = 9.5f, visage::Font::Justification just = visage::Font::kLeft,
            float w = 0.0f, unsigned argb = colour::ink);
 float capsWidth(const Context& context, std::string_view s, float designSize = 9.5f);
+
+// The ping-pong delay's repeats as the engine makes them: the left head reads at T and the right
+// at 0.75 T, each fed from the other's output at 0.42. `time` is seconds after the dry sound.
+struct Echo {
+    float time = 0.0f, gain = 0.0f;
+    bool right = false;
+};
+inline constexpr int kEchoGenerations = 6;
+inline std::array<Echo, 2 * kEchoGenerations> delayEchoes(float delaySeconds) {
+    const float t = std::clamp(delaySeconds, 0.03f, 1.15f);
+    std::array<Echo, 2 * kEchoGenerations> out{};
+    float left = t, right = 0.75f * t, gain = 1.0f;
+    for (int n = 0; n < kEchoGenerations; ++n) {
+        out[static_cast<std::size_t>(2 * n)] = {left, gain, false};
+        out[static_cast<std::size_t>(2 * n + 1)] = {right, gain, true};
+        const float nextLeft = right + t, nextRight = left + 0.75f * t;
+        left = nextLeft;
+        right = nextRight;
+        gain *= 0.42f;
+    }
+    return out;
+}
 
 inline void hline(visage::Canvas& canvas, float x, float y, float w, float thickness, unsigned argb) {
     canvas.setColor(argb);
