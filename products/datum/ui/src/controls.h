@@ -8,9 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <functional>
-#include <span>
-#include <string>
 
 namespace dt::ui {
 
@@ -23,94 +20,8 @@ using Chip = hba::ui::StandardChip<ParamFrame>;
 using PillButton = hba::ui::PillButton<Context>;
 static_assert(hba::ui::PillStyle{}.activeInk == colour::onColour);
 
-// Large sculptural luminous dial for the 6 hero macros in SCULPT.
-class HeroKnob final : public ParamFrame {
-  public:
-    using ParamFrame::ParamFrame;
-
-    void setMainTextProvider(std::function<std::string(float)> fn) {
-        mainProvider_ = std::move(fn);
-        redraw();
-    }
-
-    void setSubTextProvider(std::function<std::string(float)> fn) {
-        subProvider_ = std::move(fn);
-        redraw();
-    }
-
-  private:
-    void paint(visage::Canvas& canvas) override {
-        const float sc = context_.scale;
-        const float w = width();
-        const float h = height();
-        const float titleH = 18.0f * sc;
-        const float dialMax = std::min(w - 10.0f * sc, h - titleH - 4.0f * sc);
-        const float d = std::max(36.0f * sc, dialMax);
-        const float cx = w * 0.5f;
-        const float cy = d * 0.5f + 2.0f * sc;
-        const float rx = cx - d * 0.5f;
-        const float ry = cy - d * 0.5f;
-
-        // Subtle dark well inside dial
-        canvas.setColor(colour::withAlpha(colour::window, 0.72f));
-        canvas.circle(rx + 6.0f * sc, ry + 6.0f * sc, d - 12.0f * sc);
-        canvas.setColor(colour::withAlpha(colour::edge, active() ? 0.95f : 0.65f));
-        canvas.ring(rx + 6.0f * sc, ry + 6.0f * sc, d - 12.0f * sc, 1.0f * sc);
-
-        constexpr float sweep = 1.5f * hba::ui::kUiPi;
-        constexpr float start = 0.75f * hba::ui::kUiPi;
-        const float pos = std::clamp(normalised(), 0.0f, 1.0f);
-        const float origin = spec().low < 0.0f ? 0.5f : 0.0f;
-        const float from = std::min(origin, pos);
-        const float to = std::max(origin, pos);
-        const float thick = 4.2f * sc;
-
-        // Base track
-        canvas.setColor(colour::track);
-        canvas.roundedArc(rx, ry, d, thick, start + sweep * 0.5f, sweep * 0.5f);
-
-        // Soft outer halo + crisp luminous arc
-        if (to - from > 0.002f) {
-            canvas.setColor(colour::withAlpha(accent_, active() ? 0.24f : 0.14f));
-            canvas.roundedArc(rx - 1.5f * sc, ry - 1.5f * sc, d + 3.0f * sc, thick + 3.0f * sc,
-                              start + sweep * (from + to) * 0.5f, sweep * (to - from) * 0.5f);
-            canvas.setColor(accent_);
-            canvas.roundedArc(rx, ry, d, thick, start + sweep * (from + to) * 0.5f, sweep * (to - from) * 0.5f);
-        }
-
-        // Crisp indicator dot on arc tip
-        const float angle = start + sweep * pos;
-        const float radius = d * 0.5f - thick * 0.5f;
-        const float dot = 5.4f * sc;
-        canvas.setColor(colour::text);
-        canvas.circle(cx + radius * std::cos(angle) - dot * 0.5f, cy + radius * std::sin(angle) - dot * 0.5f, dot);
-
-        // Center readout (with optional second line for musical note on Tune)
-        const std::string valText = mainProvider_ ? mainProvider_(value()) : text();
-        const std::string sub = subProvider_ ? subProvider_(value()) : std::string{};
-        if (!sub.empty()) {
-            hba::ui::drawLabel(canvas, sc, valText, 0.0f, ry + d * 0.30f, w, 17.0f * sc, colour::text,
-                               visage::Font::kCenter, 12.6f, Weight::semibold);
-            hba::ui::drawLabel(canvas, sc, sub, 0.0f, ry + d * 0.53f, w, 14.0f * sc, accent_, visage::Font::kCenter,
-                               10.4f, Weight::semibold);
-        } else {
-            hba::ui::drawLabel(canvas, sc, valText, 0.0f, ry, w, d, colour::text, visage::Font::kCenter, 12.6f,
-                               Weight::semibold);
-        }
-
-        // Uppercase macro title
-        std::string title(spec().name);
-        for (char& ch : title) {
-            if (ch >= 'a' && ch <= 'z')
-                ch = static_cast<char>(ch - 'a' + 'A');
-        }
-        hba::ui::drawLabel(canvas, sc, title, 0.0f, h - titleH, w, titleH, active() ? colour::text : colour::textDim,
-                           visage::Font::kCenter, 10.2f, Weight::semibold);
-    }
-
-    std::function<std::string(float)> mainProvider_;
-    std::function<std::string(float)> subProvider_;
-};
+// Large sculptural luminous dial for the 6 hero macros in SCULPT (the shared default HeroKnobStyle is Datum's).
+using HeroKnob = hba::ui::HeroKnob<ParamFrame>;
 
 // Direct-drag H2..H6 harmonic bar editor for ANATOMY 01 CORE.
 class HarmonicBars final : public visage::Frame, public Live {
@@ -252,19 +163,5 @@ class HarmonicBars final : public visage::Frame, public Live {
     int hovered_ = -1;
     int dragging_ = -1;
 };
-
-inline void drawLabel(visage::Canvas& canvas, const Context& context, const std::string& text, float x, float y,
-                      float width, float height, unsigned colourArgb = colour::textDim,
-                      visage::Font::Justification justification = visage::Font::kLeft, float designSize = type::label,
-                      Weight weight = Weight::medium) {
-    hba::ui::drawLabel(canvas, context.scale, text, x, y, width, height, colourArgb, justification, designSize, weight);
-}
-
-inline void drawCurve(visage::Canvas& canvas, const Context& context, std::span<const float> values, float x, float y,
-                      float width, float height, unsigned colourArgb, float low = -1.0f, float high = 1.0f,
-                      float fillAlpha = 0.0f, float baseline = 0.0f, float designThickness = metric::stroke) {
-    hba::ui::drawCurve(canvas, context.scale, values, x, y, width, height, colourArgb, low, high, fillAlpha, baseline,
-                       designThickness);
-}
 
 } // namespace dt::ui

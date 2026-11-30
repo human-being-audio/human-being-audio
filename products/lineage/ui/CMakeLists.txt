@@ -8,8 +8,6 @@ add_library(ln_ui STATIC
     src/controls.h
     src/editor.cpp
     src/fake_model.cpp
-    src/movement_edit.cpp
-    src/movement_edit.h
     src/movement_panel.cpp
     src/panel.cpp
     src/panels.h

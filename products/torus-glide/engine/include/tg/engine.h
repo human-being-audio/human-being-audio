@@ -9,6 +9,7 @@
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/freq_shift.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/note_stack.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/svf.h>
@@ -84,35 +85,6 @@ struct TelemetrySnapshot {
     int keySwitchScene = -1;
     int heldNoteCount = 0;
     std::array<int, kVoiceCount> heldNotes{};
-};
-
-// Held keys in the order they were pressed, for last-note priority: releasing the sounding key returns
-// to the key pressed before it, not to the highest key still down.
-class HeldNotes {
-  public:
-    void press(int note) noexcept HBA_NONBLOCKING {
-        release(note);
-        notes_[static_cast<std::size_t>(count_++)] = static_cast<std::uint8_t>(note);
-    }
-    void release(int note) noexcept HBA_NONBLOCKING {
-        for (int i = 0; i < count_; ++i) {
-            if (notes_[static_cast<std::size_t>(i)] != note)
-                continue;
-            for (int j = i + 1; j < count_; ++j)
-                notes_[static_cast<std::size_t>(j - 1)] = notes_[static_cast<std::size_t>(j)];
-            --count_;
-            return;
-        }
-    }
-    void clear() noexcept HBA_NONBLOCKING { count_ = 0; }
-    // The most recently pressed key still held, or -1.
-    int latest() const noexcept HBA_NONBLOCKING {
-        return count_ > 0 ? static_cast<int>(notes_[static_cast<std::size_t>(count_ - 1)]) : -1;
-    }
-
-  private:
-    std::array<std::uint8_t, 128> notes_{};
-    int count_ = 0;
 };
 
 class Engine {
@@ -201,7 +173,7 @@ class Engine {
 
     // Note / envelope / expression state
     std::array<bool, 128> keysDown_{};
-    HeldNotes heldNotes_;
+    hba::dsp::NoteStack heldNotes_; // last-note priority
     bool sustainDown_ = false;
     bool gateOpen_ = false;
     int currentNote_ = 41; // F2 default

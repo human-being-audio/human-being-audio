@@ -29,7 +29,8 @@ class StudioVoices final : public VoiceRenderer {
     void reset() noexcept LG_NONBLOCKING override;
 
     // Samples the studio voices sound behind the notes that trigger them: the instruments' look-ahead limiters,
-    // aligned to the slowest so the parts stay together. A host can report this as the plugin's latency.
+    // aligned to the slowest so the parts stay together. Deliberately not reported to the host as plugin latency:
+    // Ligature's main output is MIDI for other instruments, and host delay compensation would shift that MIDI too.
     int latencySamples() const noexcept LG_NONBLOCKING;
     // False until prepare() has loaded every embedded preset; the voices stay silent until then.
     bool presetsLoaded() const noexcept LG_NONBLOCKING;

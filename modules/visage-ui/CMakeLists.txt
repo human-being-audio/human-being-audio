@@ -8,7 +8,9 @@ if(NOT TARGET hba_visage_ui)
         include/hba/ui/editor_window.h
         include/hba/ui/movement_edit.h
         include/hba/ui/movement_panel.h
+        include/hba/ui/panel.h
         include/hba/ui/preset_menu.h
+        include/hba/ui/studio_editor.h
         include/hba/ui/theme.h
         include/hba/ui/top_bar.h
         include/hba/ui/voice_bar.h

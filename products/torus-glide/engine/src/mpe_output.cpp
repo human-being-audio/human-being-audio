@@ -15,7 +15,7 @@ void Engine::noteOn(int note, float velocity, bool allowKeySwitch) noexcept HBA_
     }
     const bool wasClosed = !gateOpen_;
     keysDown_[static_cast<std::size_t>(n)] = true;
-    heldNotes_.press(n);
+    heldNotes_.push(n);
     currentNote_ = n;
     velocity_ = std::clamp(velocity, 0.05f, 1.0f);
     gateOpen_ = true;
@@ -29,12 +29,12 @@ void Engine::noteOff(int note) noexcept HBA_NONBLOCKING {
     if (n >= 12 && n <= 15 && !keysDown_[static_cast<std::size_t>(n)])
         return;
     keysDown_[static_cast<std::size_t>(n)] = false;
-    heldNotes_.release(n);
+    heldNotes_.remove(n);
     if (sustainDown_)
         return;
 
     // Last-note priority: fall back to the key pressed before this one.
-    if (const int previous = heldNotes_.latest(); previous >= 0)
+    if (const int previous = heldNotes_.top(); previous >= 0)
         currentNote_ = previous;
     else
         gateOpen_ = false;
@@ -44,7 +44,7 @@ void Engine::sustain(bool down) noexcept HBA_NONBLOCKING {
     sustainDown_ = down;
     if (down)
         return;
-    if (const int latest = heldNotes_.latest(); latest >= 0)
+    if (const int latest = heldNotes_.top(); latest >= 0)
         currentNote_ = latest;
     else
         gateOpen_ = false;

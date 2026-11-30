@@ -743,3 +743,17 @@ TEST_CASE("hba::dsp edge guards, 16x Oversampler, and curve invariants", "[dsp][
         CHECK(resolveLanePhase(lanes, -1, {}) == 0.0);
     }
 }
+
+TEST_CASE("Bw4Coefs::fromPrewarped matches make() for the same cutoff", "[dsp][crossover]") {
+    for (const double rate : {44100.0, 48000.0, 192000.0}) {
+        for (const double hz : {20.0, 120.0, 1000.0, 9000.0}) {
+            const auto a = hba::dsp::Bw4Coefs::make(hz, rate);
+            const auto b = hba::dsp::Bw4Coefs::fromPrewarped(hba::dsp::SvfCoefs::prewarp(hz, rate));
+            hba::dsp::Bw4Highpass fa, fb;
+            for (int n = 0; n < 256; ++n) {
+                const double x = n == 0 ? 1.0 : 0.0;
+                REQUIRE(fa.process(a, x) == fb.process(b, x));
+            }
+        }
+    }
+}

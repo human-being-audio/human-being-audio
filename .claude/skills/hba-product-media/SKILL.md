@@ -48,8 +48,8 @@ fonts and Playwright's Chromium: `cd web && npm ci && npx playwright install chr
 Build, test and validate the product, and install only if all pass: `cmake --preset dev` / `cmake --build
 --preset dev` / `ctest --preset dev` in `products/<slug>`, then
 `/Applications/pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate <built .vst3>`. To install,
-reconfigure with `-D<NS>_INSTALL_PLUGIN=ON` (`DT_INSTALL_PLUGIN`, `PV_INSTALL_PLUGIN`, ...; Livecut uses
-`LIVECUT_COPY_PLUGIN_AFTER_BUILD`) and rebuild, or copy the built `.vst3` into `~/Library/Audio/Plug-Ins/VST3`.
+reconfigure with `-D<NS>_INSTALL_PLUGIN=ON` (`DT_INSTALL_PLUGIN`, `PV_INSTALL_PLUGIN`, `LC_INSTALL_PLUGIN`,
+...) and rebuild, or copy the built `.vst3` into `~/Library/Audio/Plug-Ins/VST3`.
 Live loads a root-owned
 copy in `/Library/Audio/Plug-Ins/VST3` over the user folder — check both versions; if a stale system copy
 exists, ask the user to `sudo mv` it aside (never run sudo yourself).

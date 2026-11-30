@@ -661,17 +661,14 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
         const auto firstContextSample = !resources.rendering;
         if (firstContextSample)
         {
-            resources.rendering = resources.timeline.lookup (*rendered);
-            if (!resources.rendering || resources.rendering->offset != 0)
-            {
+            if (!resources.beginRendering(*rendered) || resources.rendering->offset != 0) {
                 failStream ();
                 buffer.clear (i, frames - i);
                 break;
             }
-            const auto &segment = resources.rendering->segment;
-            const auto &context = segment.context;
-            const auto newEpoch = resources.renderEpoch != segment.transportEpoch;
-            resources.renderEpoch = segment.transportEpoch;
+            const auto& context = resources.rendering->context;
+            const auto newEpoch = resources.renderEpoch != resources.rendering->transportEpoch;
+            resources.renderEpoch = resources.rendering->transportEpoch;
             if (newEpoch)
                 resources.cutter.resetRendering ();
             if (context.settings.surface == livecut::Surface::pad)
@@ -731,8 +728,8 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
             buffer.clear (i, frames - i);
             break;
         }
-        const auto &context = resources.rendering->segment.context;
-        packet.epoch = resources.rendering->segment.transportEpoch;
+        const auto& context = resources.rendering->context;
+        packet.epoch = resources.rendering->transportEpoch;
         if (resources.spectral)
         {
             packet.raw = {raw->left, raw->right};
@@ -805,7 +802,7 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
             resources.cutter.activeUnitsPerBar();
         processingBeat = context.ppq + static_cast<double> (resources.rendering->offset + 1) * processingBeatsPerSample;
         ++resources.nextRender;
-        const auto contextEnded = ++resources.rendering->offset == resources.rendering->segment.frameCount;
+        const auto contextEnded = ++resources.rendering->offset == resources.rendering->frameCount;
         if (contextEnded && context.running)
         {
             collectingAfter = true;
@@ -848,8 +845,7 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
             else
                 left = right = 0.0f;
         }
-        if (!resources.timeline.retireBefore (resources.nextRender))
-        {
+        if (!resources.retireBefore(resources.nextRender)) {
             failStream ();
             buffer.clear (i, frames - i);
             break;

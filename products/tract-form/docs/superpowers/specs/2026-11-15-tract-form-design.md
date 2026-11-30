@@ -145,7 +145,8 @@ and the limiter's look-ahead: 108 samples at 48 kHz at 2× and 4× (107 at 8×),
   new note from the last pitch played.
 - **Phase reset** (`phaseReset`, on): a note that is not tied resets master, A, B
   and the stacks' side voices (to a fixed spread of phases). If the gate is still
-  open it fades out over 1 ms first, then the note begins.
+  open it fades out over 1 ms first, as a raised cosine so the fade adds no
+  splatter of its own; then the note begins.
 - **Amp envelope**: exponential ADSR. Attack 1–500 ms (an RC charge that reaches
   full level at the attack time), Decay 10–2000 ms to Sustain (0–1), Release
   5–2000 ms reaching exact zero at the release time; the engine then goes idle

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "engine/ExactEquality.h"
 #include "hba/dsp/nonblocking.h"
 
 #include <array>
@@ -15,6 +16,7 @@ struct ResonatorParameters
     float rootHz = 110.0f, decayMs = 500.0f, excitationDb = 0.0f, mix = 1.0f;
     std::array<int, 4> intervals { 0, 7, 12, 19 };
     std::array<float, 4> weights { 1, 1, 1, 1 };
+    LIVECUT_EXACT_EQUALITY(ResonatorParameters)
 };
 
 class Resonator

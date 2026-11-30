@@ -30,6 +30,14 @@ TEST_CASE("hba::dsp::Curve evaluates periodic shapes and tensions cleanly", "[ds
     Curve bent = curves::make({{0.0f, -1.0f, -0.5f, Segment::line}, {0.5f, 1.0f, 0.5f, Segment::line}});
     CHECK(evaluate(bent, 0.25) > 0.0f);
     CHECK(evaluate(bent, 0.75) > 0.0f);
+
+    // Tension t bends a line segment to x^(8^t): t = 1 is x^8, t = -1 is x^(1/8), t = 0.5 is x^(2*sqrt 2).
+    for (const float t : {-1.0f, -0.5f, 0.25f, 0.5f, 1.0f}) {
+        for (const float x : {0.1f, 0.5f, 0.9f}) {
+            CHECK(hba::dsp::detail::segmentShape(Segment::line, t, x) ==
+                  Approx(std::pow(x, std::pow(8.0f, t))).epsilon(1e-5));
+        }
+    }
 }
 
 TEST_CASE("hba::dsp::Curve edit helpers preserve ordering, bounds and capacity", "[dsp][curve]") {

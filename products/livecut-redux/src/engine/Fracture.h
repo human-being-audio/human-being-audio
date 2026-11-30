@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "engine/ExactEquality.h"
 #include "engine/AudioHistory.h"
 #include "engine/Cut.h"
 #include "engine/ImpactEffects.h"
@@ -32,6 +33,7 @@ struct FractureParameters
         float positionSpreadMs = 40.0f;       // [0,250]
         float pitchSpreadCents = 300.0f;      // [0,1200]
         float panSpread = 0.3f;               // [0,1]
+        LIVECUT_EXACT_EQUALITY(Grain)
     } grain;
 
     struct Tape
@@ -51,7 +53,9 @@ struct FractureParameters
         Layout layout = Layout::cycle;
         float stopBeats = 1.0f;               // (0,16]: how long a stop is asked to be
         float stopDensity = 0.0f;             // [0,4]: 0 stops every four bars, 4 every beat
+        LIVECUT_EXACT_EQUALITY(Tape)
     } tape;
+    LIVECUT_EXACT_EQUALITY(FractureParameters)
 };
 
 enum class FractureState

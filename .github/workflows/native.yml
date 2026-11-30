@@ -12,6 +12,7 @@ on:
       - cmake/CPM.cmake
       - cmake/StudioDependencies.cmake
       - cmake/StudioHelpers.cmake
+      - cmake/StudioProject.cmake
       - cmake/native-presets.json
       - cmake/patches/**
       - cmake/ubuntu-26.04-packages.txt

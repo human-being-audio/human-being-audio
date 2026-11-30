@@ -1,43 +1,18 @@
-// Monophonic voice control: the note stack (last-note priority), glide and the
-// amp gate.
+// Monophonic voice control: glide and the amp gate. The note stack (last-note
+// priority) is hba::dsp::NoteStack.
 #pragma once
 
 #include "tf/nonblocking.h"
+
+#include <hba/dsp/note_stack.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 
 namespace tf::dsp {
-
-class NoteStack {
-public:
-    // Adds `note` as the most recent (moving it up if already held).
-    void push(int note) noexcept TF_NONBLOCKING {
-        remove(note);
-        if (count_ == static_cast<int>(notes_.size())) remove(notes_[0]);
-        notes_[static_cast<std::size_t>(count_++)] = static_cast<std::uint8_t>(note);
-    }
-    // Returns true if the note was held.
-    bool remove(int note) noexcept TF_NONBLOCKING {
-        for (int i = 0; i < count_; ++i) {
-            if (notes_[static_cast<std::size_t>(i)] != note) continue;
-            for (int j = i + 1; j < count_; ++j) notes_[static_cast<std::size_t>(j - 1)] = notes_[static_cast<std::size_t>(j)];
-            --count_;
-            return true;
-        }
-        return false;
-    }
-    void clear() noexcept TF_NONBLOCKING { count_ = 0; }
-    bool empty() const noexcept TF_NONBLOCKING { return count_ == 0; }
-    int size() const noexcept TF_NONBLOCKING { return count_; }
-    int top() const noexcept TF_NONBLOCKING { return count_ > 0 ? notes_[static_cast<std::size_t>(count_ - 1)] : -1; }
-
-private:
-    std::array<std::uint8_t, 128> notes_ {};
-    int count_ = 0;
-};
 
 // Pitch in semitones, moving linearly to a new note over a fixed time.
 class Glide {
@@ -70,8 +45,10 @@ public:
     double position_ = 0.0, length_ = 0.0;
 };
 
-// Shaped exponential ADSR amp envelope with a 1 ms linear fade used before a
-// phase reset while the gate is still open.
+// Shaped exponential ADSR amp envelope with a 1 ms raised-cosine fade used
+// before a phase reset while the gate is still open. The cosine leaves and
+// lands with zero slope: a linear ramp's corners splattered high frequencies
+// on every Mono retrigger, 15-30 dB above a fresh note's attack.
 class Gate {
 public:
   enum class Stage : std::uint8_t { closed, attack, decay, sustain, release, fade };
@@ -108,7 +85,13 @@ public:
         if (stage_ != Stage::closed) stage_ = Stage::release;
     }
 
-    void fade() noexcept TF_NONBLOCKING { stage_ = Stage::fade; }
+    void fade() noexcept TF_NONBLOCKING {
+        if (stage_ == Stage::fade)
+            return;
+        stage_ = Stage::fade;
+        fadeFrom_ = value_;
+        fadePos_ = 0.0;
+    }
 
     // Advances one sample. Returns true when a fade has just reached zero.
     bool step() noexcept TF_NONBLOCKING {
@@ -140,8 +123,12 @@ public:
                 }
                 return false;
             case Stage::fade:
-                value_ = std::max(0.0, value_ - fadeStep_);
-                if (value_ > 0.0) return false;
+                fadePos_ += fadeStep_;
+                if (fadePos_ < 1.0 && fadeFrom_ > 0.0) {
+                    value_ = fadeFrom_ * 0.5 * (1.0 + std::cos(std::numbers::pi * fadePos_));
+                    return false;
+                }
+                value_ = 0.0;
                 stage_ = Stage::closed;
                 return true;
         }
@@ -160,7 +147,9 @@ private:
   double attackCoef_ = 0.02;
   double decayCoef_ = 0.001;
   double releaseCoef_ = 0.003;
-  double fadeStep_ = 0.02;
+  double fadeStep_ = 0.02; // fade progress per sample: 1 / (kFadeSeconds x rate)
+  double fadeFrom_ = 0.0;
+  double fadePos_ = 0.0;
 };
 
 // Phase-locked exponential pitch transient envelope (0..1 -> +0..24 st).
