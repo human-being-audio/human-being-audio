@@ -192,8 +192,11 @@ inline constexpr std::array<std::string_view, 2> tractPos{"Pre", "Post"};
 inline constexpr std::array<std::string_view, 4> voiceModel{"Sine", "Saw", "Pulse", "PD"};
 inline constexpr std::array<std::string_view, 7> stack{"1", "2", "3", "4", "5", "6", "7"};
 // Clean is Reach's original 24 dB/oct Butterworth, which ignores Resonance and Drive.
-inline constexpr std::array<std::string_view, 5> filterType{"Clean", "Ladder", "MS-20", "Low-pass", "Notch"};
-inline constexpr std::array<std::string_view, 5> foldType { "Fold", "Sine", "Tube", "Buchla", "Clip" };
+inline constexpr std::array<std::string_view, 6> filterType{"Clean", "Ladder", "MS-20", "Low-pass", "Notch", "Post-P1"};
+inline constexpr std::array<std::string_view, 11> foldType{
+    "Fold",     "Sine",     "Tube",         "Buchla",    "Clip",        "Parabolic",
+    "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce",
+};
 inline constexpr std::array<std::string_view, 6> sculptCount { "1", "2", "3", "4", "5", "6" };
 inline constexpr std::array<std::string_view, 3> sculptMode{"Bell", "Phaser", "Comb"};
 inline constexpr std::array<std::string_view, 3> quality { "2×", "4×", "8×" };
@@ -237,9 +240,21 @@ using hba::dsp::kLaneRatios;
 
 enum class TractPos : std::uint8_t { pre, post };
 enum class SculptMode : std::uint8_t { bell, phaser, comb };
-enum class FoldType : std::uint8_t { fold, sine, tube, buchla, clip };
+enum class FoldType : std::uint8_t {
+    fold,
+    sine,
+    tube,
+    buchla,
+    clip,
+    parabolic,
+    asymSoft,
+    asymTube,
+    wrap,
+    rectifier,
+    bounce
+};
 enum class VoiceModel : std::uint8_t { sine, saw, pulse, pd };
-enum class FilterType : std::uint8_t { clean, ladder, ms20, lowpass, notch };
+enum class FilterType : std::uint8_t { clean, ladder, ms20, lowpass, notch, postPole1 };
 enum class PlayMode : std::uint8_t { mono, legato };
 enum class GlideMode : std::uint8_t { always, legato };
 enum class LaneShape : std::uint8_t { sine, triangle, rampUp, rampDown, square, steps, custom };

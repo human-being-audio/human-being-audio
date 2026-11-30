@@ -59,6 +59,7 @@ public:
         s4_.set_coefs(decimator_coefs::k4.data());
         s8_.set_coefs(decimator_coefs::k8.data());
         s16_.set_coefs(decimator_coefs::k16.data());
+        latencyExact_ = measureDelay();
         reset();
     }
     void reset() noexcept HBA_NONBLOCKING {
@@ -68,6 +69,8 @@ public:
         s16_.clear_buffers();
     }
     int factor() const noexcept HBA_NONBLOCKING { return factor_; }
+    double latencyExact() const noexcept HBA_NONBLOCKING { return latencyExact_; }
+    int latencySamples() const noexcept HBA_NONBLOCKING { return static_cast<int>(std::lround(latencyExact_)); }
 
     float process(float* in) noexcept HBA_NONBLOCKING {
         int n = factor_;
@@ -79,6 +82,24 @@ public:
     }
 
 private:
+  double measureDelay() {
+      if (factor_ <= 1)
+          return 0.0;
+      reset();
+      std::array<float, kMaxOversampling> buf{};
+      double moment = 0.0;
+      double sum = 0.0;
+      for (int n = 0; n < 2048; ++n) {
+          buf.fill(0.0f);
+          if (n == 0)
+              buf[0] = 1.0f;
+          const double y = static_cast<double>(process(buf.data()));
+          moment += static_cast<double>(n) * y;
+          sum += y;
+      }
+      return sum != 0.0 ? moment / sum : 0.0;
+  }
+
     template <class Stage>
     static int halve(Stage& stage, float* buf, int n) noexcept HBA_NONBLOCKING {
         for (int i = 0; i < n / 2; ++i) buf[i] = halfBand(stage, buf + 2 * i);
@@ -86,6 +107,7 @@ private:
     }
 
     int factor_ = 1;
+    double latencyExact_ = 0.0;
     hiir::Downsampler2xFpu<10> s2_;
     hiir::Downsampler2xFpu<5> s4_;
     hiir::Downsampler2xFpu<3> s8_;

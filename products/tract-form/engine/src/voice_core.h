@@ -140,6 +140,7 @@ class VoiceFilter {
     void reset() noexcept TF_NONBLOCKING {
         clean_.reset();
         ladder_.reset();
+        postPole1_.reset();
         korg_.reset();
         lowpass_.reset();
         notch_.reset();
@@ -160,6 +161,9 @@ class VoiceFilter {
             break;
         case FilterType::notch:
             notch_.reset();
+            break;
+        case FilterType::postPole1:
+            postPole1_.reset();
             break;
         }
     }
@@ -183,6 +187,8 @@ class VoiceFilter {
             notch_.tick(c.svf, in, band, low);
             return in - c.svf.k * band;
         }
+        case FilterType::postPole1:
+            return postPole1_.process(x, c.g, c.res, 4, true, c.drive);
         }
         return x;
     }
@@ -202,6 +208,7 @@ class VoiceFilter {
     static constexpr double kSvfLimit = 1.5;
     ReachFilter clean_;
     hba::dsp::TptLadder ladder_;
+    hba::dsp::TptPostPole1Ladder postPole1_;
     hba::dsp::TptKorg35 korg_;
     hba::dsp::SvfState lowpass_, notch_;
 };

@@ -29,8 +29,11 @@ constexpr std::array<std::string_view, 3> kGravityChoices{"Scale Wells", "Just I
 constexpr std::array<std::string_view, 4> kStaggerChoices{"Inner First", "Low to High", "High to Low", "Outside In"};
 constexpr std::array<std::string_view, 7> kTimbreChoices{"Reese Saw", "Pure Sine",  "Formant Choir", "Wavefold FM",
                                                          "Pulse Sub", "Glass Bell", "Super Organ"};
-constexpr std::array<std::string_view, 5> kDriveModelChoices{"Tube", "Buchla Fold", "Tri Fold", "Sine Fold", "Clip"};
-constexpr std::array<std::string_view, 4> kFilterModeChoices{"LP 12", "LP 24", "Bandpass", "Neuro Notch"};
+constexpr std::array<std::string_view, 11> kDriveModelChoices{"Tube",         "Buchla Fold", "Tri Fold",   "Sine Fold",
+                                                              "Clip",         "Parabolic",   "Asym 7:1",   "Asym 4:1",
+                                                              "Digital Wrap", "Rectifier",   "Soft Bounce"};
+constexpr std::array<std::string_view, 8> kFilterModeChoices{"LP 12",   "LP 24",     "Bandpass",  "Neuro Notch",
+                                                             "Post-P1", "Stagger 5", "FreqShift", "VariSlope"};
 constexpr std::array<std::string_view, 7> kLaneTargetChoices{"Morph",   "Bell Center", "Filter", "Drive",
                                                              "Gravity", "Risset Gate", "Space"};
 constexpr std::array<std::string_view, 3> kMpeRangeChoices{"12 st", "24 st", "48 st"};

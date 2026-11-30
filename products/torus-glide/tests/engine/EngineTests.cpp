@@ -188,14 +188,14 @@ TEST_CASE("Offline loop render and MPE SMF export produce valid exact-bar output
     REQUIRE(smf[3] == 'd');
 }
 
-TEST_CASE("All 4 filter modes and upper-band Stereo Space keep sub strictly mono and finite", "[engine][pass2]") {
+TEST_CASE("All 8 filter modes and upper-band Stereo Space keep sub strictly mono and finite", "[engine][pass2]") {
     constexpr double sr = 48000.0;
     constexpr int block = 256;
     tg::Engine engine;
     engine.prepare(sr, block, 4);
     std::vector<float> L(block), R(block);
 
-    for (int fm = 0; fm < 4; ++fm) {
+    for (int fm = 0; fm < 8; ++fm) {
         engine.reset();
         auto params = tg::Params::defaults();
         params.set(tg::ParamId::filterMode, static_cast<float>(fm));

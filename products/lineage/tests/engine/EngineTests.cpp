@@ -16,8 +16,8 @@ TEST_CASE("All 6 core modes x 5 filter modes render finite, punchy, bounded ster
     constexpr double fs = 48000.0;
     constexpr int total = 4800;
 
-    for (int core = 0; core < 6; ++core) {
-        for (int f1 = 0; f1 < 5; ++f1) {
+    for (int core = 0; core < static_cast<int>(ln::choices::coreMode.size()); ++core) {
+        for (int f1 = 0; f1 < static_cast<int>(ln::choices::filt1Mode.size()); ++f1) {
             ln::Engine eng;
             eng.prepare(fs, 256, 4);
             auto p = ln::Params::defaults();

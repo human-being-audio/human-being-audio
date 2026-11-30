@@ -484,7 +484,7 @@ TEST_CASE("PluginProcessor chunks oversized host blocks cleanly and filters Poly
 TEST_CASE("PluginModel audition pill triggers lock-free F1 note and bank exposes all 54 factory presets") {
     Host host;
     PluginModel model(host.processor);
-    CHECK(model.presets().size() >= 54);
+    CHECK(model.presets().size() >= 58);
 
     model.setAudition(true);
     juce::MidiBuffer midi;

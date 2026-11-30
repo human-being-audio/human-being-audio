@@ -28,7 +28,8 @@ float evalFilter1Visual(Filt1Mode mode, float f, float fc, float res) {
     const float lr = std::log2(r);
     const float qBoost = res * 0.44f;
     switch (mode) {
-    case Filt1Mode::lp24: {
+    case Filt1Mode::lp24:
+    case Filt1Mode::postPole1: {
         const float mag = 1.0f / std::sqrt(1.0f + std::pow(r, 8.0f));
         const float peak = qBoost * std::exp(-lr * lr * 16.0f);
         return std::clamp(0.14f + 0.64f * mag + peak, 0.05f, 0.96f);
@@ -60,6 +61,29 @@ float evalFilter1Visual(Filt1Mode mode, float f, float fc, float res) {
         const float sum =
             0.55f * std::exp(-lA * lA * w) + 0.72f * std::exp(-lB * lB * w) + 0.42f * std::exp(-lC * lC * (w * 1.2f));
         return std::clamp(0.18f + sum * (0.72f + qBoost * 0.45f), 0.06f, 0.96f);
+    }
+    case Filt1Mode::stagger5: {
+        constexpr std::array<float, 5> kRatios{0.36f, 0.64f, 1.00f, 1.62f, 2.55f};
+        constexpr std::array<float, 5> kGains{0.58f, 0.44f, 0.76f, 0.52f, 0.42f};
+        const float sharp = 4.5f + res * 11.0f;
+        float sum = 0.0f;
+        for (std::size_t k = 0; k < 5u; ++k) {
+            const float d = std::log2(std::max(f / std::max(fc * kRatios[k], 20.0f), 1e-4f));
+            sum += kGains[k] * std::exp(-d * d * sharp);
+        }
+        return std::clamp(0.18f + sum * (0.55f + res * 0.35f), 0.06f, 0.96f);
+    }
+    case Filt1Mode::freqShift: {
+        const float shiftPhase = (std::log2(std::max(f, 20.0f) / 600.0f)) * (3.2f + res * 5.0f);
+        const float wave = 0.5f + 0.5f * std::cos(shiftPhase - std::log2(std::max(fc, 20.0f) / 600.0f) * 3.0f);
+        const float focus = std::exp(-lr * lr * 2.2f);
+        return std::clamp(0.28f + (0.28f + 0.32f * res) * wave + 0.24f * focus, 0.08f, 0.95f);
+    }
+    case Filt1Mode::variSlope: {
+        const float order = 4.0f + res * 8.0f;
+        const float mag = 1.0f / std::sqrt(1.0f + std::pow(r, order));
+        const float peak = qBoost * 1.15f * std::exp(-lr * lr * (12.0f + res * 10.0f));
+        return std::clamp(0.14f + 0.64f * mag + peak, 0.05f, 0.96f);
     }
     }
     return 0.5f;
@@ -368,8 +392,9 @@ class StudioStage final : public Panel {
                   colour::withAlpha(colour::text, 0.20f), -1.0f, 1.0f, 0.0f, 0.0f, 1.2f);
 
         // Compute & draw Filter 2 (cyan) and Filter 1 (amber) curves
-        const auto f1Mode = static_cast<Filt1Mode>(
-            std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::filt1Mode))), 0, 4));
+        const auto f1Mode =
+            static_cast<Filt1Mode>(std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::filt1Mode))), 0,
+                                              static_cast<int>(choices::filt1Mode.size()) - 1));
         const auto f2Mode = static_cast<Filt2Mode>(
             std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::filt2Mode))), 0, 4));
         const float f1Res = context_.model.get(ParamId::filt1Res);

@@ -258,7 +258,7 @@ TEST_CASE("PoleField ships 46 loudness-calibrated factory presets across all 7 c
         if (std::find(categories.begin(), categories.end(), all[i].category) == categories.end())
             categories.push_back(all[i].category);
     }
-    REQUIRE(factory.size() >= 46);
+    REQUIRE(factory.size() >= 50);
     REQUIRE(categories.size() == 7);
 
     // Rich harmonic neuro bass + mid-air benchmark signal (0.5 s)

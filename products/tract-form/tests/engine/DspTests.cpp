@@ -151,8 +151,14 @@ TEST_CASE("formants are clamped below 0.45 fs", "[dsp][tract]") {
 }
 
 TEST_CASE("each shaper's antiderivative matches the shaper", "[dsp][fold]") {
-    const auto type = GENERATE(FoldType::fold, FoldType::sine, FoldType::tube, FoldType::buchla, FoldType::clip);
+    const auto type =
+        GENERATE(FoldType::fold, FoldType::sine, FoldType::tube, FoldType::buchla, FoldType::clip, FoldType::parabolic,
+                 FoldType::asymSoft, FoldType::asymTube, FoldType::wrap, FoldType::rectifier, FoldType::bounce);
     for (double u = -40.0; u <= 40.0; u += 0.0137) {
+        if (type == FoldType::wrap && std::abs(std::remainder(u + 1.0, 2.0)) < 1e-4)
+            continue;
+        if (type == FoldType::rectifier && std::abs(u) < 1e-4)
+            continue;
         const double h = 1e-6;
         const double numeric = (shapeAntiderivative(type, u + h) - shapeAntiderivative(type, u - h)) / (2 * h);
         CHECK(numeric == Catch::Approx(shape(type, u)).margin(1e-5));

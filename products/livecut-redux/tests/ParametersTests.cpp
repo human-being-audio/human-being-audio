@@ -481,20 +481,29 @@ TEST_CASE ("Impact parameters expose bounded musical controls and disabled defau
     LivecutAudioProcessor processor;
     auto& state = processor.getParameterState();
     struct Expected { const char* id; float low, high, initial; };
-    constexpr std::array<Expected, 23> expected {{
-        Expected { "impactFilterEnabled", 0, 1, 0 }, { "impactFilterType", 0, 2, 0 },
-        { "impactFilterChance", 0, 1, 1 }, { "impactFilterCutoff", 30, 18000, 12000 },
-        { "impactFilterQ", .5f, 8, .707f }, { "impactFilterEnvOctaves", -6, 6, 0 },
-        { "impactFilterRepeatOctaves", -4, 4, 0 }, { "impactFilterMix", 0, 1, 1 },
-        { "impactDriveEnabled", 0, 1, 0 }, { "impactDriveMode", 0, 1, 0 },
-        { "impactDriveChance", 0, 1, 1 }, { "impactDriveDb", 0, 30, 6 },
-        { "impactDriveEnvDb", -24, 24, 0 }, { "impactDriveRepeatDb", -24, 24, 0 },
-        { "impactDriveMix", 0, 1, 1 }, { "impactTransientEnabled", 0, 1, 0 },
-        { "impactTransientChance", 0, 1, 1 }, { "impactTransientAttackDb", -18, 18, 0 },
-        { "impactTransientSustainDb", -18, 18, 0 }, { "impactTransientTimeMs", 10, 200, 40 },
-        { "impactTransientMix", 0, 1, 1 }, { "impactAttackMs", 0, 25, 1 },
-        { "impactDecayMs", 5, 1000, 80 }
-    }};
+    constexpr std::array<Expected, 23> expected{{Expected{"impactFilterEnabled", 0, 1, 0},
+                                                 {"impactFilterType", 0, 2, 0},
+                                                 {"impactFilterChance", 0, 1, 1},
+                                                 {"impactFilterCutoff", 30, 18000, 12000},
+                                                 {"impactFilterQ", .5f, 8, .707f},
+                                                 {"impactFilterEnvOctaves", -6, 6, 0},
+                                                 {"impactFilterRepeatOctaves", -4, 4, 0},
+                                                 {"impactFilterMix", 0, 1, 1},
+                                                 {"impactDriveEnabled", 0, 1, 0},
+                                                 {"impactDriveMode", 0, 5, 0},
+                                                 {"impactDriveChance", 0, 1, 1},
+                                                 {"impactDriveDb", 0, 30, 6},
+                                                 {"impactDriveEnvDb", -24, 24, 0},
+                                                 {"impactDriveRepeatDb", -24, 24, 0},
+                                                 {"impactDriveMix", 0, 1, 1},
+                                                 {"impactTransientEnabled", 0, 1, 0},
+                                                 {"impactTransientChance", 0, 1, 1},
+                                                 {"impactTransientAttackDb", -18, 18, 0},
+                                                 {"impactTransientSustainDb", -18, 18, 0},
+                                                 {"impactTransientTimeMs", 10, 200, 40},
+                                                 {"impactTransientMix", 0, 1, 1},
+                                                 {"impactAttackMs", 0, 25, 1},
+                                                 {"impactDecayMs", 5, 1000, 80}}};
     for (const auto& spec : expected)
     {
         INFO (spec.id);

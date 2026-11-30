@@ -529,9 +529,20 @@ void ImpactEffects::processDrive(double& left, double& right, double envelope) n
     const auto channel = [&] (double input, DriveState& s)
     {
         const auto x = input * inputGain;
-        double shaped;
-        if (p.mode == ImpactParameters::Drive::Mode::wavefold)
-        {
+        double shaped = x;
+        const auto runAdaa1 = [&]<typename Shaper>(double scale) noexcept HBA_NONBLOCKING {
+            const double u = x * scale;
+            const double primitive = Shaper::ad1(u);
+            const double prevU = s.previous * scale;
+            const double difference = u - prevU;
+            const double out = !s.primed || std::abs(difference) < 1.0e-4
+                                   ? Shaper::eval(s.primed ? 0.5 * (u + prevU) : u)
+                                   : (primitive - s.previousPrimitive) / difference;
+            s.previousPrimitive = primitive;
+            return out;
+        };
+        switch (p.mode) {
+        case ImpactParameters::Drive::Mode::wavefold: {
             // F(x)=-cos(x). Its divided difference is evaluated with the exact
             // trig identity sin(midpoint)*sinc(halfDifference), avoiding cancellation.
             const auto previous = s.primed ? s.previous : x;
@@ -539,9 +550,22 @@ void ImpactEffects::processDrive(double& left, double& right, double envelope) n
             const auto sinc = std::abs (halfDifference) < 1.0e-4
                 ? 1.0 - halfDifference * halfDifference / 6.0 : std::sin (halfDifference) / halfDifference;
             shaped = std::sin (0.5 * (x + previous)) * sinc;
+            break;
         }
-        else
-        {
+        case ImpactParameters::Drive::Mode::wrap:
+            shaped = runAdaa1.template operator()<hba::dsp::ModuloWrapShaper>(0.85);
+            break;
+        case ImpactParameters::Drive::Mode::rectifier:
+            shaped = runAdaa1.template operator()<hba::dsp::RectifierShaper>(0.90) * 1.45;
+            break;
+        case ImpactParameters::Drive::Mode::bounce:
+            shaped = runAdaa1.template operator()<hba::dsp::SoftBounceShaper>(0.95);
+            break;
+        case ImpactParameters::Drive::Mode::asymTube:
+            shaped = runAdaa1.template operator()<hba::dsp::AsymMiddleShaper>(0.95) * 1.25;
+            break;
+        case ImpactParameters::Drive::Mode::drive:
+        default: {
             // First-order ADAA: [F(x[n])-F(x[n-1])]/[x[n]-x[n-1]].
             // Uses hba::dsp::TanhShaper::ad1 (Maclaurin-stabilized log(cosh(x))).
             const auto primitive = hba::dsp::TanhShaper::ad1(x);
@@ -550,6 +574,8 @@ void ImpactEffects::processDrive(double& left, double& right, double envelope) n
                 ? std::tanh (s.primed ? 0.5 * (x + s.previous) : x)
                 : (primitive - s.previousPrimitive) / difference;
             s.previousPrimitive = primitive;
+            break;
+        }
         }
         s.previous = x;
         s.primed = true;

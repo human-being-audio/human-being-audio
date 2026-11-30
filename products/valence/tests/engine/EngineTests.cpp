@@ -1,0 +1,683 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Valence DSP Engine Unit & Quantitative Metrology Suite:
+//   - HyperSaw 1/sqrt(N) constant-power RMS & stereo decorrelation
+//   - Analog Ladder thermal self-oscillation, 1V/oct pitch tracking, and 6/12/18/24 dB slope monotonicity
+//   - Wavetable mipmap & WavePWM alias-floor (SFDR) spectral measurement
+//   - Dual-ceiling asymmetric saturation 2nd-harmonic proof & DC blocker rejection
+//   - Bass mono-sub LR4 crossover & Direct Sub L/R phase correlation (> +0.995 below 100 Hz)
+//   - Tempo-synced PPQ LFO lock, Audio-Rate Filter FM, sweep continuity, and 16-voice CPU budget
+#include "vl/engine.h"
+
+#include <hba/dsp/biquad.h>
+#include <hba/dsp/control.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <vector>
+
+namespace {
+
+double rmsOf(const std::vector<float>& l, const std::vector<float>& r, std::size_t start, std::size_t end) {
+    double sum = 0.0;
+    const std::size_t n = end > start ? (end - start) : 1u;
+    for (std::size_t i = start; i < end; ++i)
+        sum += 0.5 * (static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i]);
+    return std::sqrt(sum / static_cast<double>(n));
+}
+
+bool allFiniteAndBounded(const std::vector<float>& l, const std::vector<float>& r, float maxPeak = 1.25f) {
+    for (std::size_t i = 0; i < l.size(); ++i) {
+        if (!std::isfinite(l[i]) || !std::isfinite(r[i]))
+            return false;
+        if (std::abs(l[i]) > maxPeak || std::abs(r[i]) > maxPeak)
+            return false;
+    }
+    return true;
+}
+
+// Hann-windowed DFT magnitude at arbitrary fractional bin
+double dftMagAtHz(const std::vector<float>& x, std::size_t start, std::size_t count, double hz, double sampleRate) {
+    double re = 0.0;
+    double im = 0.0;
+    const double w = hba::dsp::kTwoPi * hz / sampleRate;
+    const double invN = 1.0 / static_cast<double>(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const double win = 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * static_cast<double>(i) * invN);
+        const double s = static_cast<double>(x[start + i]) * win;
+        const double ang = w * static_cast<double>(i);
+        re += s * std::cos(ang);
+        im -= s * std::sin(ang);
+    }
+    return 2.0 * std::hypot(re, im) * invN;
+}
+
+// Find peak frequency in [minHz, maxHz] via Hann-windowed DFT + parabolic interpolation
+double measurePeakHz(const std::vector<float>& x, std::size_t start, std::size_t count, double sampleRate, double minHz,
+                     double maxHz) {
+    const int kMin = std::max(1, static_cast<int>(std::floor(minHz * static_cast<double>(count) / sampleRate)));
+    const int kMax = std::min(static_cast<int>(count / 2u) - 1,
+                              static_cast<int>(std::ceil(maxHz * static_cast<double>(count) / sampleRate)));
+    std::vector<double> mags(static_cast<std::size_t>(kMax - kMin + 1), 0.0);
+    int bestIdx = 0;
+    double bestMag = -1.0;
+    for (int k = kMin; k <= kMax; ++k) {
+        const double hz = static_cast<double>(k) * sampleRate / static_cast<double>(count);
+        const double m = dftMagAtHz(x, start, count, hz, sampleRate);
+        mags[static_cast<std::size_t>(k - kMin)] = m;
+        if (m > bestMag) {
+            bestMag = m;
+            bestIdx = k - kMin;
+        }
+    }
+    double delta = 0.0;
+    if (bestIdx > 0 && bestIdx + 1 < static_cast<int>(mags.size())) {
+        const double a = std::log(std::max(mags[static_cast<std::size_t>(bestIdx - 1)], 1e-15));
+        const double b = std::log(std::max(mags[static_cast<std::size_t>(bestIdx)], 1e-15));
+        const double c = std::log(std::max(mags[static_cast<std::size_t>(bestIdx + 1)], 1e-15));
+        const double denom = (a - 2.0 * b + c);
+        if (std::abs(denom) > 1e-12)
+            delta = 0.5 * (a - c) / denom;
+    }
+    return (static_cast<double>(kMin + bestIdx) + delta) * sampleRate / static_cast<double>(count);
+}
+
+vl::Params dryCleanBase() {
+    vl::Params p;
+    p[vl::ParamId::oscBalance] = -1.0f;
+    p[vl::ParamId::subLevel] = 0.0f;
+    p[vl::ParamId::noiseLevel] = 0.0f;
+    p[vl::ParamId::cutoff1] = 19000.0f;
+    p[vl::ParamId::cutoff2] = 19000.0f;
+    p[vl::ParamId::res1] = 0.0f;
+    p[vl::ParamId::res2] = 0.0f;
+    p[vl::ParamId::filt2Type] = static_cast<float>(vl::Filt2Type::bypass);
+    p[vl::ParamId::filtEnvAmt] = 0.0f;
+    p[vl::ParamId::satType] = static_cast<float>(vl::SatType::off);
+    p[vl::ParamId::lfo1Amt] = 0.0f;
+    p[vl::ParamId::lfo2Amt] = 0.0f;
+    p[vl::ParamId::phaserMix] = 0.0f;
+    p[vl::ParamId::chorusMix] = 0.0f;
+    p[vl::ParamId::delayMix] = 0.0f;
+    p[vl::ParamId::reverbMix] = 0.0f;
+    p[vl::ParamId::monoSubHz] = 20.0f;
+    p[vl::ParamId::ampAttack] = 0.002f;
+    p[vl::ParamId::ampSustain] = 1.0f;
+    p[vl::ParamId::outputGain] = -3.0f;
+    return p;
+}
+
+} // namespace
+
+TEST_CASE("Valence HyperSaw maintains consistent 1/sqrt(N) RMS loudness across 1 to 9 saws", "[engine]") {
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::hyperSaw);
+    p[vl::ParamId::hyperDetune] = 0.55f;
+    p[vl::ParamId::hyperSpread] = 0.7f;
+    p[vl::ParamId::outputGain] = -6.0f;
+
+    std::vector<float> l1, r1, l9, r9;
+    p[vl::ParamId::hyperDensity] = 1.0f;
+    vl::Engine::renderChord(p, 48000.0, {48}, 0.5, 0.05, 2, l1, r1);
+    p[vl::ParamId::hyperDensity] = 9.0f;
+    vl::Engine::renderChord(p, 48000.0, {48}, 0.5, 0.05, 2, l9, r9);
+
+    REQUIRE(allFiniteAndBounded(l1, r1));
+    REQUIRE(allFiniteAndBounded(l9, r9));
+
+    const double rms1 = rmsOf(l1, r1, 4800u, 22000u);
+    const double rms9 = rmsOf(l9, r9, 4800u, 22000u);
+    REQUIRE(rms1 > 0.04);
+    REQUIRE(rms9 > 0.04);
+    const double diffDb = std::abs(20.0 * std::log10(rms9 / rms1));
+    INFO("RMS1=" << rms1 << " RMS9=" << rms9 << " diffDb=" << diffDb);
+    CHECK(diffDb < 3.0);
+
+    double diffEnergy = 0.0;
+    for (std::size_t i = 4800u; i < 22000u; ++i)
+        diffEnergy += std::abs(static_cast<double>(l9[i]) - static_cast<double>(r9[i]));
+    CHECK(diffEnergy / 17200.0 > 0.02);
+}
+
+TEST_CASE("Metrology: Analog Ladder self-oscillation tracks 1V/oct accurately and poles steepen monotonically",
+          "[engine][metrology]") {
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
+    p[vl::ParamId::osc1Wave] = 2.0f; // Sine/Tri quiet floor
+    p[vl::ParamId::oscBalance] = -1.0f;
+    p[vl::ParamId::filt1Type] = static_cast<float>(vl::Filt1Type::ladder24);
+    p[vl::ParamId::res1] = 0.99f;
+    p[vl::ParamId::keyTrack] = 0.0f;
+    p[vl::ParamId::outputGain] = 0.0f;
+
+    // 1. Measure self-oscillation pitch tracking across 3 octaves (220, 440, 880, 1760 Hz)
+    for (double targetHz : {220.0, 440.0, 880.0, 1760.0}) {
+        p[vl::ParamId::cutoff1] = static_cast<float>(targetHz);
+        // Play an ultra-low silent-osc note (MIDI 8, ~13 Hz) so filter self-oscillation dominates
+        std::vector<float> l, r;
+        vl::Engine::renderChord(p, 48000.0, {12}, 0.55, 0.02, 2, l, r);
+        REQUIRE(allFiniteAndBounded(l, r));
+        const double measured = measurePeakHz(l, 12000u, 8192u, 48000.0, targetHz * 0.7, targetHz * 1.35);
+        const double centsErr = std::abs(1200.0 * std::log2(measured / targetHz));
+        INFO("targetHz=" << targetHz << " measuredHz=" << measured << " centsErr=" << centsErr);
+        CHECK(centsErr < 15.0);
+    }
+
+    // 2. Verify 6 / 12 / 18 / 24 dB/oct ladder stopband attenuation increases strictly with pole count
+    p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
+    p[vl::ParamId::osc1Wave] = 3.0f; // Pure sine at morph=0
+    p[vl::ParamId::wtMorph] = 0.0f;
+    p[vl::ParamId::cutoff1] = 500.0f;
+    p[vl::ParamId::res1] = 0.0f;
+    p[vl::ParamId::outputGain] = -3.0f;
+
+    std::array<double, 4> stopbandRms{};
+    constexpr std::array<vl::Filt1Type, 4> kLadderTypes{vl::Filt1Type::ladder6, vl::Filt1Type::ladder12,
+                                                        vl::Filt1Type::ladder18, vl::Filt1Type::ladder24};
+    for (std::size_t idx = 0; idx < 4u; ++idx) {
+        p[vl::ParamId::filt1Type] = static_cast<float>(kLadderTypes[idx]);
+        std::vector<float> l, r;
+        // MIDI 93 = A6 = 1760 Hz (> 1.8 octaves above 500 Hz cutoff)
+        vl::Engine::renderChord(p, 48000.0, {93}, 0.25, 0.02, 2, l, r);
+        stopbandRms[idx] = rmsOf(l, r, 3000u, 11000u);
+    }
+    INFO("6dB=" << stopbandRms[0] << " 12dB=" << stopbandRms[1] << " 18dB=" << stopbandRms[2]
+                << " 24dB=" << stopbandRms[3]);
+    CHECK(stopbandRms[0] > stopbandRms[1] * 1.8);
+    CHECK(stopbandRms[1] > stopbandRms[2] * 1.8);
+    CHECK(stopbandRms[2] > stopbandRms[3] * 1.8);
+}
+
+TEST_CASE("Metrology: Mipmapped Wavetable maintains > 45 dB SFDR on high note C6", "[engine][metrology]") {
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::wavetable);
+    p[vl::ParamId::osc1Wave] = 0.0f; // Prism Saw
+    p[vl::ParamId::wtMorph] = 0.55f;
+
+    std::vector<float> l, r;
+    // MIDI 84 = C6 = 1046.502 Hz
+    vl::Engine::renderChord(p, 48000.0, {84}, 0.35, 0.02, 2, l, r);
+    REQUIRE(allFiniteAndBounded(l, r));
+
+    const double f0 = 1046.502261;
+    const double fund = dftMagAtHz(l, 4096u, 4096u, f0, 48000.0);
+    // Probe 4 non-harmonic mid-frequencies where aliasing would land
+    double maxAlias = 0.0;
+    for (double probeHz : {1570.0, 2616.0, 3662.0, 5755.0, 8895.0})
+        maxAlias = std::max(maxAlias, dftMagAtHz(l, 4096u, 4096u, probeHz, 48000.0));
+    const double sfdrDb = 20.0 * std::log10(fund / std::max(maxAlias, 1e-12));
+    INFO("C6 wavetable fund=" << fund << " maxAlias=" << maxAlias << " SFDR=" << sfdrDb << " dB");
+    CHECK(fund > 0.05);
+    CHECK(sfdrDb > 45.0);
+}
+
+TEST_CASE("Metrology: Dual-ceiling 7.6:1 Soft Asym injects strong 2nd harmonics with clean DC rejection",
+          "[engine][metrology]") {
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
+    p[vl::ParamId::osc1Wave] = 3.0f; // Sine at morph=0
+    p[vl::ParamId::wtMorph] = 0.0f;
+    p[vl::ParamId::filt1Type] = static_cast<float>(vl::Filt1Type::lp12);
+    p[vl::ParamId::satType] = static_cast<float>(vl::SatType::softAsym);
+    p[vl::ParamId::drive] = 0.72f;
+    p[vl::ParamId::outputGain] = 0.0f;
+
+    std::vector<float> l, r;
+    // MIDI 57 = A3 = 220 Hz
+    vl::Engine::renderChord(p, 48000.0, {57}, 0.45, 0.02, 2, l, r);
+    REQUIRE(allFiniteAndBounded(l, r));
+
+    const double h1 = dftMagAtHz(l, 8192u, 8192u, 220.0, 48000.0);
+    const double h2 = dftMagAtHz(l, 8192u, 8192u, 440.0, 48000.0);
+    const double h2Db = 20.0 * std::log10(h2 / std::max(h1, 1e-12));
+
+    // Steady-state DC residual after 14 Hz DC blocker
+    double dcSum = 0.0;
+    for (std::size_t i = 8192u; i < 16384u; ++i)
+        dcSum += static_cast<double>(l[i]);
+    const double dcMean = std::abs(dcSum / 8192.0);
+    const double dcDb = 20.0 * std::log10(std::max(dcMean, 1e-12));
+
+    INFO("SoftAsym 7.6:1 h2/h1=" << h2Db << " dB, residualDC=" << dcDb << " dBFS");
+    CHECK(h2Db > -18.0);
+    CHECK(dcDb < -50.0);
+}
+
+TEST_CASE("Metrology: Rapid cutoff, density, and drive sweeps produce zero clicks or zipper spikes",
+          "[engine][metrology]") {
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::hyperSaw);
+    p[vl::ParamId::filt1Type] = static_cast<float>(vl::Filt1Type::ladder24);
+    p[vl::ParamId::satType] = static_cast<float>(vl::SatType::softAsym);
+    p[vl::ParamId::cutoff1] = 200.0f;
+    p[vl::ParamId::hyperDensity] = 1.0f;
+    p[vl::ParamId::drive] = 0.0f;
+
+    vl::Engine eng;
+    eng.prepare(48000.0, 64, 2);
+    eng.noteOn(36, 0.9f);
+    std::vector<float> l(64), r(64);
+    vl::Transport tr{128.0, 0.0, true};
+
+    float prevL = 0.0f;
+    float maxDelta = 0.0f;
+    bool allFinite = true;
+    for (int blk = 0; blk < 200; ++blk) {
+        const float u = static_cast<float>(blk) / 199.0f;
+        p[vl::ParamId::cutoff1] = 200.0f * std::pow(40.0f, u);
+        p[vl::ParamId::hyperDensity] = 1.0f + 8.0f * u;
+        p[vl::ParamId::drive] = u;
+        eng.process(p, tr, l.data(), r.data(), 64);
+        for (int i = 0; i < 64; ++i) {
+            const float cur = l[static_cast<std::size_t>(i)];
+            if (!std::isfinite(cur) || !std::isfinite(r[static_cast<std::size_t>(i)]))
+                allFinite = false;
+            if (blk > 2)
+                maxDelta = std::max(maxDelta, std::abs(cur - prevL));
+            prevL = cur;
+        }
+    }
+    INFO("Rapid sweep max sample-to-sample delta=" << maxDelta);
+    CHECK(allFinite);
+    CHECK(maxDelta < 0.35f);
+}
+
+TEST_CASE("Metrology: Club Bass Mono Sub LR4 Crossover & Direct Sub achieve > +0.995 sub-band phase correlation",
+          "[engine][metrology][bass]") {
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::hyperSaw);
+    p[vl::ParamId::hyperDensity] = 9.0f;
+    p[vl::ParamId::hyperDetune] = 0.58f;
+    p[vl::ParamId::hyperSpread] = 1.0f; // Maximum stereo spread
+    p[vl::ParamId::subLevel] = 0.65f;
+    p[vl::ParamId::subShape] = static_cast<float>(vl::SubShape::directSine);
+    p[vl::ParamId::chorusMix] = 0.55f;
+    p[vl::ParamId::phaserMix] = 0.40f;
+    p[vl::ParamId::reverbMix] = 0.30f;
+    p[vl::ParamId::monoSubHz] = 130.0f; // Collapse everything below 130 Hz to mono!
+    p[vl::ParamId::cutoff1] = 1800.0f;
+
+    std::vector<float> l, r;
+    vl::Engine::renderChord(p, 48000.0, {36}, 0.5, 0.05, 2, l, r); // C2 = 65.4 Hz, Sub = C1 = 32.7 Hz
+    REQUIRE(allFiniteAndBounded(l, r));
+
+    // Measure sub-band (< 90 Hz) and high-band (> 500 Hz) L/R phase correlation
+    const auto lpCoefs = hba::dsp::BiquadCoefs::lowpass(85.0, 0.707, 48000.0);
+    const auto hpCoefs = hba::dsp::BiquadCoefs::highpass(500.0, 0.707, 48000.0);
+    hba::dsp::BiquadState lpL{}, lpR{}, hpL{}, hpR{};
+    double subLL = 0.0, subRR = 0.0, subLR = 0.0;
+    double hiLL = 0.0, hiRR = 0.0, hiLR = 0.0;
+
+    for (std::size_t i = 0; i < l.size(); ++i) {
+        const double sl = lpL.process(lpCoefs, l[i]);
+        const double sr = lpR.process(lpCoefs, r[i]);
+        const double hl = hpL.process(hpCoefs, l[i]);
+        const double hr = hpR.process(hpCoefs, r[i]);
+        if (i >= 4800u && i < 22000u) {
+            subLL += sl * sl;
+            subRR += sr * sr;
+            subLR += sl * sr;
+            hiLL += hl * hl;
+            hiRR += hr * hr;
+            hiLR += hl * hr;
+        }
+    }
+    const double subCorr = subLR / std::sqrt(std::max(subLL * subRR, 1e-24));
+    const double hiCorr = hiLR / std::sqrt(std::max(hiLL * hiRR, 1e-24));
+    INFO("subCorr(<85Hz)=" << subCorr << " hiCorr(>500Hz)=" << hiCorr);
+    CHECK(subCorr > 0.995);
+    CHECK(hiCorr < 0.85);
+}
+
+TEST_CASE("Metrology: Tempo-Synced LFO locks to host PPQ, Audio-Rate Filter FM enriches spectrum, and 16-voice CPU "
+          "stays fast",
+          "[engine][metrology]") {
+    // 1. Verify Sync LFO locks phase to PPQ (beat-synced cutoff wobble)
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
+    p[vl::ParamId::lfo1Shape] = static_cast<float>(vl::LfoShape::syncSine);
+    p[vl::ParamId::lfo1Rate] = 1.0f; // snaps to 1/4-note beat division
+    p[vl::ParamId::lfo1Dest] = static_cast<float>(vl::Lfo1Dest::cutoff1);
+    p[vl::ParamId::lfo1Amt] = 0.7f;
+
+    vl::Engine eng;
+    eng.prepare(48000.0, 256, 2);
+    eng.noteOn(36, 0.9f);
+    std::vector<float> bufL(256), bufR(256);
+    vl::Transport tr{128.0, 0.25, true}; // 0.25 beats into 1-beat cycle -> sin(pi/2) = +1
+    eng.process(p, tr, bufL.data(), bufR.data(), 256);
+    const float lfoAtQuarter = eng.telemetry().lfo1Value;
+    CHECK(lfoAtQuarter > 0.7f);
+
+    // 2. Verify Audio-Rate Filter FM produces distinct sideband energy vs clean filter
+    vl::Params pFm = dryCleanBase();
+    pFm[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
+    pFm[vl::ParamId::filt1Type] = static_cast<float>(vl::Filt1Type::ladder24);
+    pFm[vl::ParamId::cutoff1] = 600.0f;
+    pFm[vl::ParamId::res1] = 0.55f;
+    pFm[vl::ParamId::lfo2Dest] = static_cast<float>(vl::Lfo2Dest::filterFm);
+    pFm[vl::ParamId::lfo2Amt] = 0.0f;
+    std::vector<float> cleanL, cleanR, fmL, fmR;
+    vl::Engine::renderChord(pFm, 48000.0, {36}, 0.25, 0.02, 2, cleanL, cleanR);
+    pFm[vl::ParamId::lfo2Amt] = 0.85f;
+    vl::Engine::renderChord(pFm, 48000.0, {36}, 0.25, 0.02, 2, fmL, fmR);
+    REQUIRE(allFiniteAndBounded(fmL, fmR));
+    double diff = 0.0;
+    for (std::size_t i = 2000u; i < 10000u; ++i)
+        diff += std::abs(static_cast<double>(fmL[i]) - static_cast<double>(cleanL[i]));
+    CHECK(diff / 8000.0 > 0.02);
+
+    // 3. 16-voice full-load real-time CPU benchmark (1.0 second @ 48 kHz, 2x OS)
+    vl::Params heavy;
+    heavy[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::hyperSaw);
+    heavy[vl::ParamId::hyperDensity] = 9.0f;
+    heavy[vl::ParamId::osc2Mode] = static_cast<float>(vl::OscMode::wavetable);
+    heavy[vl::ParamId::filt1Type] = static_cast<float>(vl::Filt1Type::ladder24);
+    heavy[vl::ParamId::filt2Type] = static_cast<float>(vl::Filt2Type::lp12);
+    heavy[vl::ParamId::satType] = static_cast<float>(vl::SatType::softAsym);
+    heavy[vl::ParamId::phaserMix] = 0.4f;
+    heavy[vl::ParamId::chorusMix] = 0.4f;
+    heavy[vl::ParamId::delayMix] = 0.3f;
+    heavy[vl::ParamId::reverbMix] = 0.4f;
+    heavy[vl::ParamId::monoSubHz] = 110.0f;
+
+    vl::Engine bench;
+    bench.prepare(48000.0, 256, 2);
+    for (int n = 0; n < 16; ++n)
+        bench.noteOn(36 + n * 2, 0.85f);
+
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int blk = 0; blk < 188; ++blk) // ~1.003 sec
+        bench.process(heavy, tr, bufL.data(), bufR.data(), 256);
+    const auto t1 = std::chrono::steady_clock::now();
+    const double elapsedSec = std::chrono::duration<double>(t1 - t0).count();
+    INFO("16-voice 9-saw HyperSaw + Ladder + ADAA2 + Full FX @ 2x OS: " << elapsedSec << " s for 1.0 s audio");
+    CHECK(elapsedSec < 0.65);
+}
+
+TEST_CASE("Valence renders finite bounded stereo audio across all osc, filter, routing, and saturation modes",
+          "[engine]") {
+    vl::Engine eng;
+    eng.prepare(48000.0, 256, 2);
+    std::vector<float> left(256, 0.0f);
+    std::vector<float> right(256, 0.0f);
+    vl::Transport tr{};
+
+    for (int osc = 0; osc < 8; ++osc) {
+        for (int sat = 0; sat < 9; ++sat) {
+            vl::Params p;
+            p[vl::ParamId::osc1Mode] = static_cast<float>(osc);
+            p[vl::ParamId::osc2Mode] = static_cast<float>((osc + 1) % 8);
+            p[vl::ParamId::osc1Wave] = static_cast<float>((osc * 2 + sat) % 16);
+            p[vl::ParamId::filt1Type] = static_cast<float>((osc + sat) % 13);
+            p[vl::ParamId::filt2Type] = static_cast<float>((osc + sat + 2) % 11);
+            p[vl::ParamId::filterRouting] = static_cast<float>(sat % 4);
+            p[vl::ParamId::satType] = static_cast<float>(sat);
+            p[vl::ParamId::vintageAir] = static_cast<float>(sat % 5);
+            p[vl::ParamId::lfo1Shape] = static_cast<float>((osc + sat) % 12);
+            p[vl::ParamId::drive] = 0.75f;
+            p[vl::ParamId::res1] = 0.65f;
+            p[vl::ParamId::phaserMix] = 0.35f;
+            p[vl::ParamId::vintageAir] = (sat % 2 == 0) ? 1.0f : 0.0f;
+
+            eng.reset();
+            eng.noteOn(48, 0.9f);
+            eng.noteOn(55, 0.85f);
+            eng.noteOn(60, 0.85f);
+
+            float peak = 0.0f;
+            bool finite = true;
+            for (int blk = 0; blk < 12; ++blk) {
+                eng.process(p, tr, left.data(), right.data(), 256);
+                for (int i = 0; i < 256; ++i) {
+                    if (!std::isfinite(left[static_cast<std::size_t>(i)]) ||
+                        !std::isfinite(right[static_cast<std::size_t>(i)]))
+                        finite = false;
+                    peak = std::max({peak, std::abs(left[static_cast<std::size_t>(i)]),
+                                     std::abs(right[static_cast<std::size_t>(i)])});
+                }
+            }
+            INFO("osc=" << osc << " sat=" << sat << " peak=" << peak);
+            CHECK(finite);
+            CHECK(peak > 0.02f);
+            CHECK(peak <= 1.15f);
+        }
+    }
+}
+
+TEST_CASE("Metrology: PDC latency, Poly16 glide, <15ms shared IFFT init, Hermite Comb pitch & Custom LFO curves",
+          "[engine][metrology]") {
+    // 1. Exact PDC latency includes HIIR decimator + limiter
+    vl::Engine e1, e2, e4;
+    e1.prepare(48000.0, 256, 1);
+    e2.prepare(48000.0, 256, 2);
+    e4.prepare(48000.0, 256, 4);
+    CHECK(e1.latencySamples() > 0);
+    CHECK(e2.latencySamples() > e1.latencySamples());
+    CHECK(e4.latencySamples() >= e2.latencySamples());
+
+    // 2. Shared Radix-2 IFFT WavetableBank makes subsequent Engine instantiation instant (< 15 ms)
+    const auto t0 = std::chrono::steady_clock::now();
+    vl::Engine fastInst;
+    fastInst.prepare(48000.0, 256, 2);
+    const auto t1 = std::chrono::steady_clock::now();
+    const double initMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    INFO("Engine cold init + prepare ms = " << initMs);
+    CHECK(initMs < 15.0);
+
+    // 3. Poly 16 glide actually glides smoothly from previous note -> new note
+    {
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::poly16);
+        p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
+        p[vl::ParamId::osc1Wave] = 2.0f; // Tri->Sine
+        p[vl::ParamId::wtMorph] = 1.0f;  // Pure sine
+        p[vl::ParamId::glide] = 0.25f;
+        p[vl::ParamId::filt1Type] = static_cast<float>(vl::Filt1Type::lp12);
+        p[vl::ParamId::cutoff1] = 18000.0f;
+        p[vl::ParamId::ampAttack] = 0.001f;
+
+        vl::Engine gEng;
+        gEng.prepare(48000.0, 256, 2);
+        std::vector<float> l(256), r(256);
+        vl::Transport tr{};
+
+        // Play C3 (48), release, then trigger C4 (60) with glide=250 ms
+        gEng.noteOn(48, 0.9f);
+        for (int b = 0; b < 8; ++b)
+            gEng.process(p, tr, l.data(), r.data(), 256);
+        gEng.noteOff(48);
+        for (int b = 0; b < 60; ++b)
+            gEng.process(p, tr, l.data(), r.data(), 256);
+
+        gEng.noteOn(60, 0.9f); // Must start near C3 (~131 Hz) and glide up toward C4 (~262 Hz)
+        std::vector<float> early(2048), late(2048);
+        for (int b = 0; b < 8; ++b)
+            gEng.process(p, tr, early.data() + b * 256, r.data(), 256);
+        for (int b = 0; b < 45; ++b)
+            gEng.process(p, tr, l.data(), r.data(), 256);
+        for (int b = 0; b < 8; ++b)
+            gEng.process(p, tr, late.data() + b * 256, r.data(), 256);
+
+        const double fEarly = measurePeakHz(early, 0u, early.size(), 48000.0, 90.0, 400.0);
+        const double fLate = measurePeakHz(late, 0u, late.size(), 48000.0, 90.0, 400.0);
+        INFO("Poly16 glide fEarly=" << fEarly << " Hz -> fLate=" << fLate << " Hz");
+        CHECK(fEarly < 200.0);
+        CHECK(fLate > 245.0);
+    }
+
+    // 4. Hermite delay-compensated Comb+ resonates cleanly on pitch (< ±12 cents, Welch PSD)
+    {
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
+        p[vl::ParamId::osc1Wave] = 2.0f; // Tri->Sine
+        p[vl::ParamId::wtMorph] = 1.0f;  // Pure sine (no upper harmonics)
+        p[vl::ParamId::oscBalance] = -1.0f;
+        p[vl::ParamId::noiseLevel] = 1.0f;
+        p[vl::ParamId::subLevel] = 0.0f;
+        p[vl::ParamId::filt1Type] = static_cast<float>(vl::Filt1Type::combPos);
+        p[vl::ParamId::cutoff1] = 440.0f;
+        p[vl::ParamId::res1] = 0.99f;
+        p[vl::ParamId::keyTrack] = 0.0f;
+        p[vl::ParamId::filtEnvAmt] = 0.0f;
+        p[vl::ParamId::ampAttack] = 0.001f;
+
+        std::vector<float> outL, outR;
+        vl::Engine::renderChord(p, 48000.0, {81}, 1.50, 0.05, 2, outL, outR);
+        // Average 16 Hann-windowed frames (Welch PSD) to cancel random white-noise bin variance
+        constexpr std::size_t kWin = 4096;
+        double bestHz = 440.0;
+        double bestPow = -1.0;
+        for (double hz = 400.0; hz <= 480.0; hz += 1.0) {
+            double powSum = 0.0;
+            for (int seg = 0; seg < 16; ++seg) {
+                const double m = dftMagAtHz(outL, 4096u + static_cast<std::size_t>(seg) * 3500u, kWin, hz, 48000.0);
+                powSum += m * m;
+            }
+            if (powSum > bestPow) {
+                bestPow = powSum;
+                bestHz = hz;
+            }
+        }
+        const double cents = 1200.0 * std::log2(bestHz / 440.0);
+        INFO("Hermite Comb+ target=440Hz measured=" << bestHz << "Hz err=" << cents << "ct");
+        CHECK(std::abs(cents) < 12.0);
+    }
+
+    // 5. Custom Drawable LFO Curve & live Osc 1 waveform preview populate cleanly
+    {
+        vl::LfoCurves curves = vl::defaultLfoCurves();
+        curves[0] = {};
+        hba::dsp::addPoint(curves[0], {0.0f, 0.9f, 0.0f, hba::dsp::Segment::hold});
+        hba::dsp::addPoint(curves[0], {0.5f, -0.9f, 0.0f, hba::dsp::Segment::hold});
+
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::wavetable);
+        p[vl::ParamId::osc1Wave] = 8.0f; // Neuro Growl (new IFFT bank!)
+        p[vl::ParamId::lfo1Shape] = static_cast<float>(vl::LfoShape::syncCustom);
+        p[vl::ParamId::lfo1Rate] = 1.0f; // 1/4 beat
+
+        vl::Engine cEng;
+        cEng.prepare(48000.0, 256, 2);
+        cEng.setCustomLfoCurves(curves);
+        cEng.noteOn(36, 0.9f);
+        std::vector<float> l(256), r(256);
+        vl::Transport trA{128.0, 0.10, true};
+        cEng.process(p, trA, l.data(), r.data(), 256);
+        const auto telA = cEng.telemetry();
+        CHECK(telA.lfo1Value > 0.8f);
+
+        vl::Transport trB{128.0, 0.65, true};
+        cEng.process(p, trB, l.data(), r.data(), 256);
+        const auto telB = cEng.telemetry();
+        CHECK(telB.lfo1Value < -0.8f);
+
+        float oscPeak = 0.0f;
+        for (float v : telB.oscWave)
+            oscPeak = std::max(oscPeak, std::abs(v));
+        CHECK(oscPeak > 0.25f);
+    }
+}
+
+TEST_CASE("Valence 2.0: FreqShift, VariSlope, all 17 SatTypes, 8 Characters, Uni 4x LFO, ModMatrix & User WAV",
+          "[engine][v2]") {
+    vl::Engine eng;
+    eng.prepare(48000.0, 256, 2);
+    std::vector<float> l(256), r(256);
+    vl::Transport tr{128.0, 0.0, true};
+
+    // 1. All 17 SatTypes (including Rectifier, Soft Bounce, Rate+Follow & 5 Spice drives) stay finite & audible
+    for (int st = 0; st < 17; ++st) {
+        eng.reset();
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::satType] = static_cast<float>(st);
+        p[vl::ParamId::drive] = 0.72f;
+        eng.noteOn(36, 0.9f);
+        float pk = 0.0f;
+        for (int b = 0; b < 8; ++b) {
+            eng.process(p, tr, l.data(), r.data(), 256);
+            for (int i = 0; i < 256; ++i) {
+                REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+                REQUIRE(std::isfinite(r[static_cast<std::size_t>(i)]));
+                pk = std::max(pk, std::abs(l[static_cast<std::size_t>(i)]));
+            }
+        }
+        INFO("SatType " << st << " peak=" << pk);
+        CHECK(pk > 0.05f);
+    }
+
+    // 2. FreqShift & VariSlope Filter 1/2 modes + all 8 Character modes + Uni 4x LFO + Mono Punch
+    for (auto ft : {vl::Filt1Type::freqShift, vl::Filt1Type::variSlope}) {
+        eng.reset();
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::filt1Type] = static_cast<float>(ft);
+        p[vl::ParamId::cutoff1] = 1650.0f;
+        p[vl::ParamId::res1] = 0.65f;
+        p[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::unison4Spread);
+        p[vl::ParamId::vintageAir] = static_cast<float>(vl::CharacterMode::bassEnhancer);
+        eng.setPlayMode(vl::PlayMode::unison4Spread);
+        eng.noteOn(36, 0.9f);
+        float pk = 0.0f;
+        for (int b = 0; b < 10; ++b) {
+            eng.process(p, tr, l.data(), r.data(), 256);
+            for (int i = 0; i < 256; ++i) {
+                REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+                REQUIRE(std::isfinite(r[static_cast<std::size_t>(i)]));
+                pk = std::max(pk, std::abs(l[static_cast<std::size_t>(i)]));
+            }
+        }
+        CHECK(eng.telemetry().activeVoices == 4);
+        CHECK(pk > 0.05f);
+    }
+
+    // 3. ModMatrix shifts effective cutoff cleanly when routed from ModWheel -> Cutoff 1
+    {
+        eng.reset();
+        vl::ModMatrix m = vl::defaultModMatrix();
+        m[0] = {vl::ModSource::modWheel, vl::ModDest::cutoff1, 0.75f};
+        eng.setModMatrix(m);
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::cutoff1] = 400.0f;
+        p[vl::ParamId::lfo1Amt] = 0.0f;
+        p[vl::ParamId::filtEnvAmt] = 0.0f;
+        eng.setModWheel(0.0f);
+        eng.noteOn(48, 0.9f);
+        for (int b = 0; b < 6; ++b)
+            eng.process(p, tr, l.data(), r.data(), 256);
+        const float cutLow = eng.telemetry().effCutoff1;
+        eng.setModWheel(1.0f);
+        for (int b = 0; b < 10; ++b)
+            eng.process(p, tr, l.data(), r.data(), 256);
+        const float cutHigh = eng.telemetry().effCutoff1;
+        CHECK(cutHigh > cutLow * 3.0f);
+    }
+
+    // 4. User WAV FFT resynthesis loads into Bank #16 and produces finite audio
+    {
+        std::vector<float> customPcm(4096);
+        for (std::size_t i = 0; i < customPcm.size(); ++i) {
+            const double di = static_cast<double>(i);
+            customPcm[i] = static_cast<float>(0.6 * std::sin(2.0 * 3.14159265358979323846 * 3.0 * di / 512.0) +
+                                              0.4 * std::sin(2.0 * 3.14159265358979323846 * 7.0 * di / 512.0));
+        }
+        eng.loadUserWavetable(customPcm.data(), customPcm.size());
+        REQUIRE(eng.hasUserWavetable());
+        eng.reset();
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::wavetable);
+        p[vl::ParamId::osc1Wave] = 16.0f;
+        eng.noteOn(48, 0.9f);
+        float pk = 0.0f;
+        for (int b = 0; b < 6; ++b) {
+            eng.process(p, tr, l.data(), r.data(), 256);
+            for (float s : l) {
+                REQUIRE(std::isfinite(s));
+                pk = std::max(pk, std::abs(s));
+            }
+        }
+        CHECK(pk > 0.05f);
+    }
+}

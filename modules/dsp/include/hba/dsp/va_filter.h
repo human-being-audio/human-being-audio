@@ -12,7 +12,9 @@
 
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/random.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -92,6 +94,83 @@ class TptKorg35 {
   private:
     static constexpr double kLimit = 1.5;
     double s1_ = 0.0, s2_ = 0.0, sh_ = 0.0;
+};
+
+// Four-pole ZDF/TPT analog ladder with selectable 1..4 pole tap (6/12/18/24 dB/oct),
+// optional post-Pole-1 saturation (Pole 1 pre-filters HF harmonics linearly before
+// saturation; Poles 2-4 smooth generated distortion harmonics), passband bass
+// compensation, and a -84 dBFS thermal noise seeder so self-oscillation blooms
+// organically even from zero input.
+class TptPostPole1Ladder {
+  public:
+    void reset(std::uint32_t seed = 0x23456789u) noexcept HBA_NONBLOCKING {
+        s_.fill(0.0);
+        rng_.seed(seed);
+    }
+
+    double process(double x, double g, double res01, int poles = 4, bool postPole1Sat = true,
+                   double drive = 1.0) noexcept HBA_NONBLOCKING {
+        if (!std::isfinite(x))
+            x = 0.0;
+        const double safeG = std::isfinite(g) ? std::clamp(g, 1.0e-5, 20.0) : 0.1;
+        const double G = safeG / (1.0 + safeG);
+        const double a = 1.0 - G;
+        const double G2 = G * G;
+        const double G4 = G2 * G2;
+
+        const double r = std::isfinite(res01) ? std::clamp(res01, 0.0, 1.0) : 0.0;
+        // Silky musical resonance up to ~0.88, crisp organic self-oscillation above 0.90 (k > 4.0)
+        const double k = 4.65 * r * (0.62 + 0.38 * r);
+
+        // -84 dBFS thermal noise seeder guarantees organic self-oscillation from silence
+        const double thermalNoise = 6.3e-5 * rng_.nextBipolar();
+        const double in = x * drive * (1.0 + 0.32 * r) + thermalNoise;
+
+        const double sigma = a * (G2 * G * s_[0] + G2 * s_[1] + G * s_[2] + s_[3]);
+        const double y4Est = (G4 * in + sigma) / (1.0 + k * G4);
+
+        const auto onePole = [G](double u, double& state) noexcept HBA_NONBLOCKING {
+            const double v = (u - state) * G;
+            const double y = v + state;
+            state = y + v;
+            return y;
+        };
+
+        double y1 = 0.0;
+        double y2 = 0.0;
+        double y3 = 0.0;
+        double y4 = 0.0;
+
+        if (postPole1Sat) {
+            const double u0 = softSaturate(in - k * y4Est, 2.8);
+            y1 = onePole(u0, s_[0]);
+            const double y1Sat = softSaturate(y1, 1.35);
+            y2 = onePole(y1Sat, s_[1]);
+            y3 = onePole(y2, s_[2]);
+            y4 = onePole(y3, s_[3]);
+        } else {
+            const double u0 = softSaturate(in - k * y4Est, 1.45);
+            y1 = onePole(u0, s_[0]);
+            y2 = onePole(y1, s_[1]);
+            y3 = onePole(y2, s_[2]);
+            y4 = onePole(y3, s_[3]);
+        }
+
+        switch (poles) {
+        case 1:
+            return y1;
+        case 2:
+            return y2;
+        case 3:
+            return y3;
+        default:
+            return y4;
+        }
+    }
+
+  private:
+    std::array<double, 4> s_{};
+    XorShift32 rng_{0x23456789u};
 };
 
 } // namespace hba::dsp

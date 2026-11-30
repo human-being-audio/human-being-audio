@@ -6,7 +6,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # Minimum macOS version matching the studio Visage + CPM baseline.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
-project(Livecut VERSION 2.0.4 LANGUAGES C CXX)
+project(Livecut VERSION 2.1.0 LANGUAGES C CXX)
 
 if(APPLE)
     enable_language(OBJC OBJCXX)

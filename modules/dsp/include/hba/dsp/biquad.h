@@ -93,6 +93,25 @@ struct BiquadCoefs {
                 a * ((a + 1.0) + (a - 1.0) * c - twoSqrtAAlpha) * invA0, 2.0 * ((a - 1.0) - (a + 1.0) * c) * invA0,
                 ((a + 1.0) - (a - 1.0) * c - twoSqrtAAlpha) * invA0};
     }
+
+    static BiquadCoefs lowShelf(double hz, double slope, double gainDb, double sampleRate) noexcept HBA_NONBLOCKING {
+        if (!(sampleRate > 0.0) || !std::isfinite(slope) || !std::isfinite(hz) || !std::isfinite(gainDb) ||
+            !std::isfinite(sampleRate))
+            return bypass();
+        const double maxHz = 0.48 * sampleRate;
+        const double f = std::clamp(hz, std::min(10.0, maxHz), maxHz);
+        const double a = std::pow(10.0, std::clamp(gainDb, -96.0, 96.0) / 40.0);
+        const double w0 = kTwoPi * f / sampleRate;
+        const double c = std::cos(w0);
+        const double s = std::sin(w0);
+        const double alpha =
+            0.5 * s * std::sqrt(std::max(1.0e-6, (a + 1.0 / a) * (1.0 / std::clamp(slope, 0.1, 2.0) - 1.0) + 2.0));
+        const double twoSqrtAAlpha = 2.0 * std::sqrt(a) * alpha;
+        const double invA0 = 1.0 / ((a + 1.0) + (a - 1.0) * c + twoSqrtAAlpha);
+        return {a * ((a + 1.0) - (a - 1.0) * c + twoSqrtAAlpha) * invA0, 2.0 * a * ((a - 1.0) - (a + 1.0) * c) * invA0,
+                a * ((a + 1.0) - (a - 1.0) * c - twoSqrtAAlpha) * invA0, -2.0 * ((a - 1.0) + (a + 1.0) * c) * invA0,
+                ((a + 1.0) + (a - 1.0) * c - twoSqrtAAlpha) * invA0};
+    }
 };
 
 struct BiquadState {

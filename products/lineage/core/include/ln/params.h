@@ -159,9 +159,23 @@ struct ParamSpec {
     bool automatable = true;
 };
 
-enum class CoreMode : std::uint8_t { analogReese, softSync, hardSync, tzfm, pulseReese, subFold };
-enum class Filt1Mode : std::uint8_t { lp24, bp12, notch, comb, formant };
-enum class DriveType : std::uint8_t { tube, fold, buchla, sine, clip };
+enum class CoreMode : std::uint8_t { analogReese, softSync, hardSync, tzfm, pulseReese, subFold, hyperSaw };
+enum class Filt1Mode : std::uint8_t { lp24, bp12, notch, comb, formant, postPole1, stagger5, freqShift, variSlope };
+enum class DriveType : std::uint8_t {
+    tube,
+    fold,
+    buchla,
+    sine,
+    clip,
+    parabolic,
+    asymSoft,
+    asymTube,
+    wrap,
+    rectifier,
+    bounce,
+    curry,
+    chili
+};
 enum class Filt2Mode : std::uint8_t { notch, dualNotch, lp12, bp12, phaser };
 enum class StrataDir : std::uint8_t { forward, pingPong, reverse, scrub };
 enum class StrataBlend : std::uint8_t { blend, hiStrata, loStrata };
@@ -175,11 +189,16 @@ using LaneMode = hba::dsp::LaneMode;
 
 namespace choices {
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
-inline constexpr std::array<std::string_view, 6> coreMode{"Analog Reese", "Soft Sync",   "Hard Sync",
-                                                          "TZFM",         "Pulse Reese", "Sub Fold"};
+inline constexpr std::array<std::string_view, 7> coreMode{"Analog Reese", "Soft Sync", "Hard Sync", "TZFM",
+                                                          "Pulse Reese",  "Sub Fold",  "HyperSaw"};
 inline constexpr std::array<std::string_view, 4> octave{"-2 oct", "-1 oct", "0 oct", "+1 oct"};
-inline constexpr std::array<std::string_view, 5> filt1Mode{"LP 24", "BP 12", "Notch", "Comb", "Formant"};
-inline constexpr std::array<std::string_view, 5> driveType{"Tube", "Fold", "Buchla", "Sine", "Clip"};
+inline constexpr std::array<std::string_view, 9> filt1Mode{
+    "LP 24", "BP 12", "Notch", "Comb", "Formant", "Post-P1", "Stagger 5", "FreqShift", "VariSlope",
+};
+inline constexpr std::array<std::string_view, 13> driveType{
+    "Tube",     "Fold",         "Buchla",    "Sine",        "Clip",        "Parabolic",   "Asym 7:1",
+    "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce", "Curry Drive", "Chili Metal",
+};
 inline constexpr std::array<std::string_view, 5> filt2Mode{"Notch", "Dual Notch", "LP 12", "BP 12", "Phaser"};
 inline constexpr std::array<std::string_view, 4> strataDir{"Forward", "Ping-Pong", "Reverse", "Scrub"};
 inline constexpr std::array<std::string_view, 3> strataBlend{"Blend", "Hi-Strata", "Lo-Strata"};

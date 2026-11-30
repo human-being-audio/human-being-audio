@@ -73,7 +73,7 @@ FakeModel::FakeModel() {
     addFloat("impactFilterRepeatOctaves", -4.0f, 4.0f, 1.0f, "oct");
     addFloat("impactFilterMix", 0.0f, 1.0f, 0.85f, "%");
     addBool("impactDriveEnabled", true);
-    addChoice("impactDriveMode", {"Soft Drive", "Wavefold"}, 0);
+    addChoice("impactDriveMode", {"Drive", "Wavefold", "Digital Wrap", "Rectifier", "Soft Bounce", "Asym 4:1"}, 0);
     addFloat("impactDriveChance", 0.0f, 1.0f, 0.7f, "%");
     addFloat("impactDriveDb", 0.0f, 30.0f, 9.0f, "dB");
     addFloat("impactDriveEnvDb", -24.0f, 24.0f, 6.0f, "dB");
