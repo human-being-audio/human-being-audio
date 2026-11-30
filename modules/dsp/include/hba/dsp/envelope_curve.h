@@ -63,7 +63,7 @@ inline EnvShapeConst envShapeConst(EnvSegment seg, double tension) noexcept HBA_
     case EnvSegment::smooth:
         return {};
     case EnvSegment::exp: {
-        // Exponential shaping parameterized by tension in [-1, 1] (default -0.55 = brisk pitch drop)
+        // Exponential shaping: rate k = 6 * tension, tension in [-1, 1] (negative moves fast early)
         const double k = std::clamp(tension, -1.0, 1.0) * 6.0;
         if (std::abs(k) < 1.0e-4)
             return {};
@@ -126,6 +126,7 @@ inline double evaluateEnvelopeWith(const EnvelopeCurve& c, double t, ShapeOf&& s
 
 } // namespace detail
 
+// The curve's value in 0..1 at normalised time t (clamped to 0..1). An empty curve or non-finite t reads 0.
 inline double evaluateEnvelope(const EnvelopeCurve& c, double t) noexcept HBA_NONBLOCKING {
     return detail::evaluateEnvelopeWith(c, t, [&c](int i) noexcept HBA_NONBLOCKING {
         const auto& node = c.nodes[static_cast<std::size_t>(i)];
@@ -161,6 +162,8 @@ class PreparedEnvelope {
     std::array<detail::EnvShapeConst, kMaxEnvNodes> shapes_{};
 };
 
+// Makes a curve safe to evaluate: clamps count and every field, sorts nodes by t, and pins the first node
+// to t = 0 and the last to t = 1. A curve with fewer than two nodes becomes the 1 -> 0 line.
 inline void sanitizeEnvelope(EnvelopeCurve& c) noexcept HBA_NONBLOCKING {
     c.count = std::clamp(c.count, 0, kMaxEnvNodes);
     if (c.count < 2) {
@@ -189,6 +192,7 @@ inline void sanitizeEnvelope(EnvelopeCurve& c) noexcept HBA_NONBLOCKING {
     c.nodes[static_cast<std::size_t>(c.count - 1)].t = 1.0f;
 }
 
+// Adds an interior node (t clamped to 0.005..0.995) and returns its index, or -1 when the curve is full.
 inline int insertEnvelopeNode(EnvelopeCurve& c, float t, float y, float tension = -0.35f,
                               EnvSegment seg = EnvSegment::exp) noexcept HBA_NONBLOCKING {
     if (c.count < 2)
@@ -215,6 +219,7 @@ inline int insertEnvelopeNode(EnvelopeCurve& c, float t, float y, float tension 
     return best;
 }
 
+// Moves a node. The end nodes keep t = 0 and t = 1; interior nodes stay 0.004 clear of their neighbours.
 inline void moveEnvelopeNode(EnvelopeCurve& c, int index, float t, float y) noexcept HBA_NONBLOCKING {
     const int count = std::min(c.count, kMaxEnvNodes);
     if (index < 0 || index >= count)
@@ -235,6 +240,7 @@ inline void moveEnvelopeNode(EnvelopeCurve& c, int index, float t, float y) noex
     }
 }
 
+// Removes an interior node. The two end nodes cannot be removed; returns false when nothing changed.
 inline bool removeEnvelopeNode(EnvelopeCurve& c, int index) noexcept HBA_NONBLOCKING {
     const int count = std::min(c.count, kMaxEnvNodes);
     if (count <= 2 || index <= 0 || index >= count - 1)

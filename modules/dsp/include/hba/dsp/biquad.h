@@ -12,7 +12,7 @@ namespace hba::dsp {
 
 // Builders return bypass() for a non-finite argument or a non-positive sample rate. Frequency is
 // clamped to 10 Hz .. 0.48 fs, Q to >= 0.05 (so 0, negative and tiny Q all give the broadest
-// response rather than a wire) and shelf slope to 0.1 .. 2.
+// response rather than a wire), shelf slope to 0.1 .. 2 and peak/shelf gain to +-96 dB.
 struct BiquadCoefs {
     double b0 = 1.0;
     double b1 = 0.0;

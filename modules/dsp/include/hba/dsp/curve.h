@@ -125,6 +125,7 @@ inline int addPoint(Curve& curve, CurvePoint point) noexcept HBA_NONBLOCKING {
     return index;
 }
 
+// Removes a point. The last remaining point cannot be removed.
 inline void removePoint(Curve& curve, int index) noexcept HBA_NONBLOCKING {
     const int count = std::min(curve.count, kMaxCurvePoints);
     if (index < 0 || index >= count || count <= 1)

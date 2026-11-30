@@ -637,8 +637,8 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
         copyXmlToBinary(*xml, destination);
 }
 
-// Ligature 2 state carries format="2". Anything else (a v1 session, or bytes that do not parse) loads the default
-// song.
+// Ligature 2 state carries format="2" (or later). Anything else (a v1 session, or bytes that do not parse) loads
+// the default song.
 void PluginProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
     bool loaded = false;

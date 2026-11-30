@@ -510,8 +510,8 @@ struct Engine::Impl {
         int start = nextBar, fit = full;
         if (landBars > 1) {
             if (full > landBars) {
-                // Long bridges (8 / 16 bars): never crush into a short phrase; start cleanly on the next Land
-                // boundary and play the entire multi-act bridge at full length!
+                // A bridge longer than the Land grid is never squeezed: it starts on the next Land boundary and
+                // plays at full length.
                 start = static_cast<int>(std::ceil(static_cast<double>(nextBar) / landBars)) * landBars;
                 fit = full;
             } else {

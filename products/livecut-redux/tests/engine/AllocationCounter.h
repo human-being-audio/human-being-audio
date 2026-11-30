@@ -7,9 +7,8 @@
 namespace livecut::engine::testing
 {
 
-// Counts heap allocations made on this thread while it is alive. The test
-// binary replaces the global operator new to do the counting.
-// One-shot, thread-local allocation interleave for deterministic ownership tests.
+// Calls `callback (context)` once, inside this thread's next heap allocation, so an
+// ownership test can interleave another operation at that exact point.
 class NextAllocation
 {
 public:
@@ -19,6 +18,8 @@ public:
     NextAllocation& operator= (const NextAllocation&) = delete;
 };
 
+// Counts heap allocations made on this thread while it is alive. The test
+// binary replaces the global operator new to do the counting.
 class AllocationCounter
 {
 public:

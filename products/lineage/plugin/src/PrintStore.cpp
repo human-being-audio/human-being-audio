@@ -151,7 +151,7 @@ static PrintBuffer readAudioFile(const juce::File& file, double targetSampleRate
         }
     }
 
-    // Gentle 2ms boundary fade for click-free loops
+    // Linear fade at both ends (up to 96 samples: 2 ms at 48 kHz) for click-free loops
     const int fade = std::min(96, dstLen / 16);
     for (int i = 0; i < fade; ++i) {
         const float w = static_cast<float>(i) / static_cast<float>(std::max(1, fade));

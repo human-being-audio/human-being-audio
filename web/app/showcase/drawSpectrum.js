@@ -73,7 +73,7 @@ export function drawShowcaseFrame({
   const maxUp = height * 0.44;
   const maxDown = height * 0.28;
 
-  // 4-bar musical grid hairlines (25%, 50%, 75%)
+  // Grid hairlines at 25%, 50% and 75% of the clip
   ctx.strokeStyle = "rgba(255, 255, 255, 0.065)";
   ctx.lineWidth = 1;
   for (let q = 1; q <= 3; q++) {

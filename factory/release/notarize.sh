@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Certificate handling follows the original Livecut release workflow.
+# Run from the repository root by release.yml with the release.py env variables and the signing secrets.
+# Imports the Developer ID certificates into a throwaway keychain, builds and signs the PKG (macos.sh),
+# notarizes and staples it, installs it, and checks each installed bundle's signature.
 set -euo pipefail
 umask 077
 work=$(mktemp -d)

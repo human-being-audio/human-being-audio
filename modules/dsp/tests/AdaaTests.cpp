@@ -80,7 +80,7 @@ TEMPLATE_TEST_CASE("ADAA2 shapers satisfy exact antiderivative identities", "[ds
         CHECK(std::abs(S::eval(u)) <= 1.2);
     }
 
-    // Exact unity small-signal slope around 0 across all 5 studio shapers.
+    // Exact unity small-signal slope around 0 for every shaper listed above.
     CHECK(S::eval(0.0) == 0.0);
     CHECK_THAT((S::eval(1e-6) - S::eval(-1e-6)) / 2e-6, Catch::Matchers::WithinAbs(1.0, 1e-5));
 
@@ -293,7 +293,7 @@ TEST_CASE("Shared HyperSaw, DriveMakeup, Post-Pole-1 Ladder, and SvfCascade24 pr
         CHECK(stagPeak <= 2.0);
     }
 
-    // CharacterStage: Clean is identity, AnalogBoost boosts 60 Hz, Disperser keeps flat steady-state magnitude
+    // CharacterStage: Clean is identity, AnalogBoost lifts a 55 Hz tone, Disperser keeps flat steady-state magnitude
     {
         hba::dsp::CharacterStage ch;
         ch.prepare(48000.0);
@@ -360,7 +360,7 @@ TEST_CASE(
             CHECK_THAT(rect.process(0.0), Catch::Matchers::WithinAbs(0.0, 1e-12));
     }
 
-    // 2. HilbertFreqShifter: exact single-sideband frequency shift (+250 Hz -> 1250 Hz, image < -40 dB)
+    // 2. StereoFreqShifter: exact single-sideband frequency shift (+250 Hz -> 1250 Hz, image < -40 dB)
     {
         constexpr double sr = 48000.0;
         constexpr int kN = 4096;

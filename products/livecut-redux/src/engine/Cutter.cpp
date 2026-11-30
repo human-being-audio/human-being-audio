@@ -460,8 +460,8 @@ void Cutter::beginRenderContext(const Timing& timing, const Position& position, 
     }
 
     // A queued swung onset belongs to its original meter, including when the
-    // new bar has no complete eighth pair. Identity-to-identity changes keep
-    // the 0.3 path.
+    // new bar has no complete eighth pair. A meter change with no swing warp
+    // on either side needs no reset.
     if (meterChanged && (hasSwingWarp (swing, previousBeatsPerBar) || hasSwingWarp (swing, timing.beatsPerBar)))
         resetRendering();
 
@@ -937,8 +937,8 @@ void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
         chooseFractureBlock (context);
     blockEnd = blockStart + totalUnits (cuts);
     // The pad's Tape lays out the rest of the bar. In meters whose units per beat
-    // aren't exact in binary its cuts can sum an ulp short of the line, which left a
-    // zero-length block there; it ends exactly on the bar or phrase line instead.
+    // aren't exact in binary its cuts can sum an ulp short of the line, which would leave
+    // a zero-length block there, so the block ends exactly on the bar or phrase line.
     if (fractureProcedure == FractureProcedure::tapeCut && fractureParams.tape.layout == FractureParameters::Tape::Layout::stops)
         blockEnd = std::min ((std::floor (blockStart / unitsPerBar) + 1.0) * unitsPerBar, context.phraseUnits);
 

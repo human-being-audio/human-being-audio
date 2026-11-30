@@ -38,7 +38,7 @@ inline ArtProfile profileFor(Articulation art) noexcept HBA_NONBLOCKING {
 
 // Compute effective macro-modulated decay multiplier from bipolar macroTight (-1..+1).
 inline double tightDecayScale(double macroTight) noexcept HBA_NONBLOCKING {
-    // +1.0 -> 0.34x (ultra-tight 174 BPM snap), 0.0 -> 1.0x, -1.0 -> 2.35x (booming halftime!)
+    // +1.0 -> 0.41x (ultra-tight 174 BPM snap), 0.0 -> 1.0x, -1.0 -> 2.45x (booming halftime!)
     return std::pow(2.45, -macroTight);
 }
 

@@ -21,7 +21,7 @@ TEST_CASE("PluginProcessor renders Spiral, Copedent and Mobius factory presets c
     juce::AudioBuffer<float> audio(2, 256);
     juce::MidiBuffer midi;
 
-    // Audition Spiral, Copedent, Mobius, and Pass-2 Neuro Notch / Space presets
+    // Audition Spiral, Copedent, Mobius, and Neuro Notch / Space presets
     for (int idx : {0, 7, 15, 20, 22, 25}) {
         proc.presets.load(idx);
         midi.clear();

@@ -46,7 +46,7 @@ voices beat once per note division, for a reese that rolls in time. A
 five-formant vowel filter and an anti-aliased wave folder give it a voice.
 
 Four tempo-locked movement lanes each play a curve you draw, aimed at any of
-ten parameters. A lane can follow another at a ratio, so one gesture can drive
+thirteen parameters. A lane can follow another at a ratio, so one gesture can drive
 several parts of the sound at once.
 
 Tract Form is open source and runs as VST3 and standalone on macOS, Windows and Ubuntu, with Audio Unit on macOS.

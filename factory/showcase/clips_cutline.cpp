@@ -325,7 +325,7 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
             p[cl::ParamId::seqRate] =
                 static_cast<float>(t < 0.50 ? cl::SeqRate::half : cl::SeqRate::normal);
             if (t >= 0.78) {
-                // The build: every bar plays its fill (Drop's old right half is now the Fill program).
+                // The build: every bar plays its fill through the Fill pad program.
                 p[cl::ParamId::padProgram] = static_cast<float>(cl::PadProgram::fill);
                 p[cl::ParamId::padTouch] = 1.0f;
             } else {

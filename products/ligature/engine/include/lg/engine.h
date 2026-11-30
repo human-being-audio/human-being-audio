@@ -46,7 +46,7 @@ struct MidiOutBuffer {
 
 struct EngineParams {
     int landBars = 4;          // 1 (next bar), 2, or 4 (phrase)
-    bool audition = true;      // render the sketch synth
+    bool audition = true;      // render the built-in sound (sketch synth, or the studio voices)
     float auditionGain = 0.8f; // linear
     bool beat = true;          // audition drums under the parts
     int outputRole = -1;       // -1 leads: all parts on channels 1-4. 0..3 follows: that part alone, on channel 1.
@@ -133,13 +133,13 @@ class Engine {
     void follow(const Performance& p) noexcept LG_NONBLOCKING;
     Performance performance() const noexcept LG_NONBLOCKING;
 
-    // Writes sample-accurate MIDI into `out` (cleared first) and, when `left`/`right` are not null, the sketch synth.
+    // Writes sample-accurate MIDI into `out` (cleared first) and, when `left`/`right` are not null, the built-in sound.
     void process(const EngineParams& params, const Transport& host, MidiOutBuffer& out, float* left, float* right,
                  int numSamples) noexcept LG_NONBLOCKING;
 
     // One-key chords (audio thread, before process()): white keys C4-B5 (MIDI 60-83) play the playing section's own
-    // chords on the chords channel; other notes are ignored. `sampleOffset` is the event's position in the coming
-    // block.
+    // chords (a bridge's destination section while it plays): the bass note on the bass channel, the rest on the
+    // chords channel. Other notes are ignored. `sampleOffset` is the event's position in the coming block.
     void inputNote(int note, int velocity, bool on, int sampleOffset) noexcept LG_NONBLOCKING;
 
     // Bypass or stop: a note-off for every sounding note at sample 0.

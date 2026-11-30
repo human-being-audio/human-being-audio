@@ -1,4 +1,5 @@
-// Procedural Three.js / TSL sculpture forms shared across the 10 Human Being Audio plugins.
+// The ten procedural Three.js / TSL sculpture forms. Each product picks one through `form` in
+// lib/catalog.mjs, and a form can serve more than one product.
 
 export function registerSculptureForms({ THREE, TSL, defineForm, U, stage, helpers }) {
   const {

@@ -12,7 +12,7 @@
 - **Exact Unity Transient Shield:** Dual-time-constant RMS-power transient separator (`transient + body == input`) keeping kick, snare, and pluck attacks razor-sharp while bodies bloom into iridescent chords.
 - **In-Frame Bark Auto-Tame:** Zero-extra-latency local spectral prominence attenuator targeting harsh `2–8 kHz` whistles before IFFT synthesis.
 - **Zero-Latency Live Mode (`Live 0ms`):** Switchable between `STFT 1024` precision and STFT-free waveguide comb playback in the Studio Voice Bar. The only latency left is the always-on Grit stage's oversampler (1 sample at 1×, 5 at 2×, 6 at 4× Quality), which keeps the sub and transient bands phase-aligned with the colored body at every Grit setting.
-- **Built-In `DEMO` Audition:** Instant internal 172 BPM Neuro Reese + Breakbeat exciter for Standalone and quick sound design.
+- **Built-In `DEMO` Audition:** Internal Neuro Reese + Breakbeat exciter for Standalone and quick sound design. It follows the host tempo (172 BPM when the host reports none).
 
 ## Build & Test
 ```bash

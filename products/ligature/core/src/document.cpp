@@ -1023,7 +1023,7 @@ void Document::importMelodyRiffAndHarmonize(int section, const std::vector<Pin>&
             auto& sec = s.sections[static_cast<std::size_t>(section)];
             sec.chords = mutateSectionChords(sec, 2, s.harmonySeed, &weights);
         }
-        // 3. Interlock unlocked Bass & Arp around the new harmony + locked melody riff!
+        // 3. Interlock unlocked Bass, Chords & Arp around the new harmony + locked melody riff!
         for (const Role role : {Role::bass, Role::chords, Role::arp}) {
             auto& p = s.part(role);
             if (p.locked || p.mute || styleIsOff(role, p.style))

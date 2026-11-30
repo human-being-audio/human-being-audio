@@ -225,8 +225,8 @@ export async function startStage({ root, stage, reducedMotion, backendEl, signal
   let W = 1;
   let H = 1;
 
-  // Scroll choreography with cached document-space layout rects (recomputed on resize/scroll-layout change,
-  // avoiding per-frame forced synchronous reflows inside the 60fps animation loop).
+  // Scroll choreography reads cached document-space rects, refreshed after the stage or body resizes
+  // or fonts load, so the animation loop never forces a synchronous reflow.
   const SCULPT = 3.0;
   const shots = [
     { el: $(".hero"), anchor: [$(".hero__grab"), $(".hero__dock")], zoom: 1.32, az: 0.0, elv: 0.14 },

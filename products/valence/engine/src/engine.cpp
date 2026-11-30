@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Valence Bass-Focused Polyphonic Synthesizer Engine (v1.2 "Full Magic").
+// Valence bass-focused polyphonic synthesizer engine.
 // Built on shared hba::dsp primitives:
 //   - Expanding-spread 1/sqrt(N) stereo HyperSaw & HyperPulse, Sub-Sample PolyBLEP Hard Sync
 //   - Shared Radix-2 IFFT 16-bank Cubic Hermite Wavetables, WavePWM, Formant, Grain Complex & Through-Zero FM
@@ -653,7 +653,7 @@ class VoiceOscillator {
         }
 
         case OscMode::formant: {
-            // Decoupled morph01 (wavetable frame) + shape01 (formant frequency shift 0.5x..6.0x)!
+            // Decoupled morph01 (wavetable frame) + shape01 (formant frequency ratio 0.6x..6.3x)
             const double formantRatio = std::exp2(3.4 * (shape01 - 0.22));
             const double duty = 0.85;
             const double fDt = std::clamp(dt * formantRatio, 1.0e-6, 0.45);

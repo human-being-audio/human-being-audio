@@ -69,8 +69,9 @@ package() {
 }
 
 mkdir -p "$work/packages" "$output"
-# The installer always installs all three packages, so the first one carries the
-# script that removes old copies of each.
+# The installer always installs every package, so the first one (VST3) carries
+# Livecut Redux's preinstall script, which removes old copies of all its bundles.
+# The standalone gets the audio-input entitlement when it processes live input.
 scripts=()
 entitlements=""
 if [[ $PRODUCT == livecut-redux ]]; then

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Two optional tempo-locked MIDI expression lanes (CC74 / CC1 / CC11 / Velocity / AT).
+// Two optional tempo-locked MIDI expression lanes. Each drives one LaneTarget: CC74, CC1, CC11, CC71, channel
+// pressure, note velocity or pitch bend (Pitch Scoop).
 #pragma once
 
 #include "cl/curve.h"

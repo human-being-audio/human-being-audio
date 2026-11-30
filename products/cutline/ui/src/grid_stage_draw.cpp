@@ -512,7 +512,7 @@ void GridStagePanel::drawDrumGrid(visage::Canvas& canvas, const Layout& lay, con
                     canvas.roundedRectangle(cx + px(1.5f), by + px(1.0f), cw - px(3.0f), px(2.5f), px(1.2f));
                 }
             }
-            // Timing ticks replace the ratchet badge. Outlines produce no note-ons, so they have none.
+            // Timing ticks, one per note-on, so a ratchet shows as its hits. Outlines produce no note-ons: no ticks.
             if (cell.look != grid::CellLook::outline) {
                 const grid::BarTicks& barTicks = ticks[static_cast<std::size_t>(fillView() ? 0 : st / kStepsPerBar)];
                 drawTicks(canvas, barTicks[li][static_cast<std::size_t>(st % kStepsPerBar)], cx, cw, cy, ch, dim);

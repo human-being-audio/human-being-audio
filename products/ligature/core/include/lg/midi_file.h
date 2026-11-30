@@ -12,11 +12,12 @@ namespace lg {
 
 inline constexpr int kMidiFilePpq = 960;
 
-// One item (a section, or a bridge at full length). With a role: one track on that part's channel.
-// Without: four tracks, one per part, on channels 1-4. Muted parts are left out.
+// One item (a section, or a bridge at full length). With a role: one track on channel 1.
+// Without: four tracks, one per part, each on its part's channel (1-4 unless reassigned). Muted parts are left out.
 std::vector<std::uint8_t> itemMidiFile(Document& doc, ItemRef item, std::optional<Role> role, double bpm);
 
-// The song in strip order: each section played `passes` times, then its bridge into the next section.
+// The song in strip order: each section played `passes` times, then its bridge into the next section. The closing
+// bridge back to the first section is left out.
 std::vector<std::uint8_t> songMidiFile(Document& doc, std::optional<Role> role, double bpm, int passes = 2);
 
 struct TimedNote {
@@ -27,7 +28,7 @@ struct TimedNote {
     Role role = Role::chords;
 };
 
-// A free list of notes (a captured performance) as a four-track file.
+// A free list of notes (a captured performance): four tracks, or one track on channel 1 when `role` is given.
 std::vector<std::uint8_t> notesMidiFile(const std::vector<TimedNote>& notes, std::optional<Role> role, double bpm);
 
 } // namespace lg

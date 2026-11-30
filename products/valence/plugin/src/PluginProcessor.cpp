@@ -17,7 +17,7 @@ const juce::String kQualityId{"quality"};
 const juce::Identifier kMatrixProp{"ValenceMatrix"};
 const juce::Identifier kUserWavProp{"ValenceUserWav"};
 const juce::Identifier kUserWavNameProp{"ValenceUserWavName"};
-constexpr std::size_t kMaxStoredWavSamples = 16384; // 32 frames x 512 samples (~65 KB XML)
+constexpr std::size_t kMaxStoredWavSamples = 16384; // 32 frames x 512 samples (int16: ~44 KB of base64 in the state)
 constexpr std::size_t kMinStoredWavSamples = 16;
 constexpr double kMinImportSampleRate = 8000.0;
 constexpr double kMaxImportSampleRate = 384000.0;

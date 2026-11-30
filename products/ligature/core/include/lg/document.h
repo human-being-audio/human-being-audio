@@ -116,7 +116,7 @@ class Document {
     void setSwing(float swing, bool gestureStart);
     void setHumanize(float humanize, bool gestureStart);
 
-    // Bridges (Wave 1 Bridge Choreography Studio)
+    // Bridges: route, length, choreography and chords
     void setRoute(int bridge, RouteId route);
     void setBridgeBars(int bridge, int bars);
     void cycleBridgeChoreo(int bridge, Role role, int quarter);

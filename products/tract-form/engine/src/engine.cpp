@@ -33,9 +33,9 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     phaseLockA -= std::floor(phaseLockA);
     phaseLockB -= std::floor(phaseLockB);
 
-    // Master sine + phase-locked Sub Warmth (2nd/3rd harmonics pre-subLp, zero DC/phase shift).
-    // Gentle at low settings for pure sub headroom; blooms warmly into rich 2nd/3rd harmonics
-    // at higher settings for effortless small-speaker translation.
+    // Master sine plus Sub Warmth: phase-locked 2nd and 3rd harmonics added before subLp (no DC,
+    // no phase shift). Their level grows faster than linearly with the control, so low settings
+    // stay close to a pure sine.
     const double master = std::sin(kTwoPi * phaseMaster);
     const double pSub = kTwoPi * frac(phaseMaster + os[subRot].value);
     const double subFund = std::sin(pSub);
@@ -169,7 +169,7 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
         yb = gNew * yb + gOld * oldB;
     }
 
-    // Width: exact mono at 0; retains 18% cross-bleed at 100% so stereo Reese beating stays alive in headphones!
+    // Width: exact mono at 0; 18% cross-bleed remains at 100%, so each ear still hears the reese beating.
     const double w = os[width].value;
     const double bleed = 1.0 - 0.82 * w;
     const double invNorm = 1.0 / (1.0 + bleed);
@@ -185,7 +185,7 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
 // One reese voice: its model at the centre phase plus the stack's side voices,
 // every one phase-modulated by the same `mod` (radians) and offset by the same
 // `offset` (cycles). The centre keeps the engine's own phase, so a stack of one
-// is the voice exactly as it was.
+// is the single voice exactly.
 double Engine::Impl::renderVoice(VoiceStack& v, double shape, double phi, double phiLock, double mod, double inc,
                                  double offset) noexcept TF_NONBLOCKING {
     const double modCycles = mod / kTwoPi;

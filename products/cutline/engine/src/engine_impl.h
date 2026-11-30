@@ -100,7 +100,8 @@ struct Engine::Impl {
     std::uint8_t midiPadHeld = 0;
     int lastMidiPadProg = -1;
 
-    // Rolling one-bar clip capture for SlicerStyle::clipSlice
+    // Clip capture for SlicerStyle::clipSlice: input notes by their place in the bar, replayed as a one-bar loop. A
+    // note is dropped once it is two bars old (checked when a note-on arrives in a new bar) or its slot is reused.
     std::array<CapturedEvent, kMaxCapturedEvents> captured{};
     int capturedCount = 0;
     int capturedWrite = 0;

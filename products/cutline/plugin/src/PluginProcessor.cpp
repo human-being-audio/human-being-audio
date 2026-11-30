@@ -195,8 +195,8 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
         copyXmlToBinary(*xml, destination);
 }
 
-// Cutline 3 state carries format="3". Anything else (a Cutline 2 session, or bytes that do not parse)
-// loads the default state, as the spec says.
+// Cutline 3 state carries format="3" (a higher number is accepted too). Anything else (a Cutline 2 session, bytes
+// that do not parse, or a missing or unreadable bank) loads the default state.
 void PluginProcessor::setStateInformation(const void* data, int size) {
     // A loaded session starts a fresh Undo/Redo and A/B history: neither the old steps nor the old B slot apply to it.
     history = {};

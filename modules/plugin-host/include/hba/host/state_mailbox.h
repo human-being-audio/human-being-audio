@@ -32,6 +32,8 @@ template <typename T> class StateMailbox {
         return std::forward<Fn>(fn)(std::as_const(value_));
     }
 
+    // Message thread: set() replaces the value and modify() edits it in place under the lock; both mark
+    // it for the audio thread's next pull().
     void set(const T& next) {
         const juce::SpinLock::ScopedLockType scoped(lock_);
         value_ = next;
@@ -44,7 +46,8 @@ template <typename T> class StateMailbox {
         dirty_.store(true, std::memory_order_release);
     }
 
-    // Audio thread: non-blocking try-lock pull. Returns true if new data was copied.
+    // Audio thread: non-blocking try-lock pull. Returns true if new data was copied; a contended lock
+    // returns false and the value stays pending. The first pull after construction always copies.
     bool pull(T& destination) noexcept {
         if (!dirty_.load(std::memory_order_acquire))
             return false;
