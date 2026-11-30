@@ -5,8 +5,10 @@
 #include "vl/nonblocking.h"
 #include "vl/params.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -156,6 +158,18 @@ class Engine {
     // Not for the audio thread.
     static void oscillatorCycle(OscMode mode, int wave, float morph01, float shape01, float detune01, float voicePos,
                                 float* cycle, int count);
+
+    // A filter slot's impulse response, for display (count samples at `sampleRate`, unit impulse in).
+    // Runs a private filter at a low level, where the ladder is in its linear range. `type` is a
+    // Filt1Type, or a Filt2Type when `second` is set. Not for the audio thread.
+    static void filterImpulse(bool second, int type, float cutoffHz, float res01, bool postPole1Sat, double sampleRate,
+                              float* response, int count);
+
+    // The frequency shifter's shift for a cutoff setting: centred on 1 kHz, exponential out to
+    // 1600 Hz either way.
+    static double frequencyShiftHz(double cutoffHz) noexcept VL_NONBLOCKING {
+        return std::clamp(std::log2(cutoffHz / 1000.0) / 4.3, -1.0, 1.0) * 1600.0;
+    }
 
     // Convenience helper for offline CLI rendering & unit tests
     static void renderChord(const Params& params, double sampleRate, const std::vector<int>& notes, double holdSeconds,

@@ -24,10 +24,15 @@ using hba::ui::Weight;
 enum class Focus { source, filter1, saturate, filter2, space, output, motion, library };
 enum class MotionTab { ampEnv, filtEnv, lfo1, lfo2, matrix };
 
+class StageSpectra;
+
 struct Context {
     explicit Context(Model& m) : model(m) {}
 
     Model& model;
+    // The bench's measured light at every stage, for deck pages that show the same signal. Null
+    // until the bench exists.
+    const StageSpectra* spectra = nullptr;
     float scale = 1.0f;
     float dt = 1.0f / 60.0f; // seconds since the previous UI tick, clamped
     double now = 0.0;        // seconds since the editor opened

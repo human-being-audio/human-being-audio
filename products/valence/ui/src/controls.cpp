@@ -174,6 +174,8 @@ float Tape::pxPerUnit() const { return context_.px(designPx_); }
 
 std::string Tape::tickLabel(float tape) const {
     const auto& s = spec();
+    if (tickProvider_)
+        return tickProvider_(fromTape(tape));
     if (log_) {
         const float v = s.min * std::exp2(tape);
         char buf[24];
@@ -365,7 +367,12 @@ void Tape::paint(visage::Canvas& canvas) {
     // Label and read-out
     caps(canvas, ctx, label_, 0.0f, ctx.px(1.0f), ctx.px(12.0f), lerp(0.5f, 0.85f, hov));
     drawnText_ = textProvider_ ? textProvider_(value()) : text();
-    const auto [number, unit] = splitValue(drawnText_);
+    // A signed read-out at rest is just zero: "+0" or "-0" reads as a value that is not there.
+    const bool signedZero = !drawnText_.empty() && (drawnText_[0] == '+' || drawnText_[0] == '-') &&
+                            drawnText_.size() > 1 && drawnText_[1] == '0' &&
+                            drawnText_.find_first_of("123456789") == std::string::npos;
+    const std::string shownText = signedZero ? drawnText_.substr(1) : drawnText_;
+    const auto [number, unit] = splitValue(shownText);
     const float numSize = lerp(19.0f, 20.5f, grab_.value); // the read-out swells a touch while held
     const float numW =
         tabular(canvas, ctx, number, 0.0f, ctx.px(15.0f) - ctx.px(0.75f) * grab_.value, ctx.px(24.0f), numSize, 1.0f);

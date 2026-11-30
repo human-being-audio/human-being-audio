@@ -121,6 +121,7 @@ class Bench final : public Panel {
               ctx, std::vector<std::string>{"Env A", "Env F", "LFO 1", "LFO 2", "Matrix"},
               [this] { return context_.focus == Focus::motion ? static_cast<int>(context_.motionTab) : -1; },
               [this](int i) { context_.setMotion(static_cast<MotionTab>(i)); })) {
+        context_.spectra = &spectra_;
         addChild(&beamLayer_, true);
         addChild(&glassLayer_, true);
         beamLayer_.setIgnoresMouseEvents(true, false);
@@ -173,6 +174,7 @@ class Bench final : public Panel {
         // Closing the editor mid-drag must still end the host gesture.
         if (dragElem_ != Elem::none)
             endDrag();
+        context_.spectra = nullptr;
     }
 
     void resized() override {

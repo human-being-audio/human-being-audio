@@ -236,7 +236,7 @@ class MatrixEditor final : public Panel {
     explicit MatrixEditor(Context& ctx) : Panel(ctx) {}
 
     void tick() override {
-        bool moving = !primed_;
+        bool moving = !primed_, anyLive = false;
         for (int i = 0; i < kModSlotCount; ++i) {
             const auto idx = static_cast<std::size_t>(i);
             const ModSlot slot = context_.model.modSlot(i);
@@ -247,12 +247,16 @@ class MatrixEditor final : public Panel {
                 shown_[idx].snap(shown_[idx].target);
             moving = shown_[idx].step(context_.dt, 0.22f, 0.9f) || moving;
             moving = moving || !(slot == drawn_[idx]);
+            float live = 0.0f;
+            if (std::abs(slot.amount) > 0.004f && liveValue(slot.source, live))
+                anyLive = true; // the source's position rides the bar while it sounds
             glow_[idx].target = hover_.slot == i ? 1.0f : 0.0f;
             moving = glow_[idx].step(context_.dt, 0.05f) || moving;
         }
         primed_ = true;
-        if (moving)
+        if (moving || anyLive || wasLive_) // once more as the sound stops, so no dot is left behind
             redraw();
+        wasLive_ = anyLive;
     }
 
     void draw(visage::Canvas& canvas) override {
@@ -287,6 +291,15 @@ class MatrixEditor final : public Panel {
                                  px(2.0f));
                 canvas.setColor(colour::accent);
                 canvas.rectangle(mid + amt * aw * 0.5f - px(0.7f), ay - px(6.0f), px(1.4f), px(12.0f));
+                float live = 0.0f;
+                if (liveValue(slot.source, live)) { // how much of that depth is being applied now
+                    const float lx = mid + amt * std::clamp(live, -1.0f, 1.0f) * aw * 0.5f;
+                    const float dot = px(2.3f);
+                    canvas.setColor(colour::bg);
+                    canvas.circle(lx - dot * 1.6f, ay - dot * 1.6f, 3.2f * dot);
+                    canvas.setColor(colour::ink);
+                    canvas.circle(lx - dot, ay - dot, 2.0f * dot);
+                }
             }
             char buf[16];
             std::snprintf(buf, sizeof buf, "%+d%%", static_cast<int>(std::lround(slot.amount * 100.0f)));
@@ -317,17 +330,20 @@ class MatrixEditor final : public Panel {
         if (h.slot < 0)
             return;
         ModSlot s = context_.model.modSlot(h.slot);
-        const int dir = (e.isRightButton() || e.isShiftDown()) ? -1 : 1;
+        if (h.zone < 2 && !(e.isRightButton() || e.isShiftDown())) {
+            chooseFrom(h.slot, h.zone == 0, s);
+            return;
+        }
         context_.model.beginMatrixEdit();
-        if (h.zone == 0) {
+        if (h.zone == 0) { // shift or the right button steps back one, as it always has
             constexpr int kN = static_cast<int>(ModSource::count);
-            s.source = static_cast<ModSource>((static_cast<int>(s.source) + dir + kN) % kN);
+            s.source = static_cast<ModSource>((static_cast<int>(s.source) - 1 + kN) % kN);
             if (s.source != ModSource::off && std::abs(s.amount) < 0.01f)
                 s.amount = 0.35f;
             context_.model.setModSlot(h.slot, s);
         } else if (h.zone == 1) {
             constexpr int kN = static_cast<int>(ModDest::count);
-            s.dest = static_cast<ModDest>((static_cast<int>(s.dest) + dir + kN) % kN);
+            s.dest = static_cast<ModDest>((static_cast<int>(s.dest) - 1 + kN) % kN);
             context_.model.setModSlot(h.slot, s);
         } else if (e.repeat_click_count >= 2) {
             s.amount = 0.0f;
@@ -358,6 +374,58 @@ class MatrixEditor final : public Panel {
     void mouseUp(const visage::MouseEvent&) override { dragSlot_ = -1; }
 
   private:
+    // The whole list at once, with the current choice marked.
+    void chooseFrom(int slot, bool source, const ModSlot& current) {
+        visage::PopupMenu menu;
+        const int count = source ? static_cast<int>(ModSource::count) : static_cast<int>(ModDest::count);
+        for (int i = 0; i < count; ++i) {
+            const auto name = source ? (i == 0 ? std::string_view("Off") : modSourceName(static_cast<ModSource>(i)))
+                                     : modDestName(static_cast<ModDest>(i));
+            menu.addOption(i, std::string(name))
+                .select(i == (source ? static_cast<int>(current.source) : static_cast<int>(current.dest)));
+        }
+        menu.onSelection() = [this, slot, source](int index) {
+            ModSlot s = context_.model.modSlot(slot);
+            if (source) {
+                if (index < 0 || index >= static_cast<int>(ModSource::count) || index == static_cast<int>(s.source))
+                    return; // nothing chosen, or the same thing: no undo step
+                s.source = static_cast<ModSource>(index);
+                if (s.source != ModSource::off && std::abs(s.amount) < 0.01f)
+                    s.amount = 0.35f; // a route that does nothing reads as broken
+            } else {
+                if (index < 0 || index >= static_cast<int>(ModDest::count) || index == static_cast<int>(s.dest))
+                    return;
+                s.dest = static_cast<ModDest>(index);
+            }
+            context_.model.beginMatrixEdit();
+            context_.model.setModSlot(slot, s);
+            redraw();
+        };
+        const Row r = row(slot);
+        menu.show(this, {r.x + (source ? r.srcX : r.dstX) - px(10.0f), r.y + r.h});
+    }
+
+    // Where a source stands right now, -1..1, for the sources the engine reports.
+    bool liveValue(ModSource source, float& value) const {
+        const auto& tel = context_.model.visuals();
+        switch (source) {
+        case ModSource::lfo1:
+            value = tel.lfo1Value;
+            return tel.sounding;
+        case ModSource::lfo2:
+            value = tel.lfo2Value;
+            return tel.sounding;
+        case ModSource::envAmp:
+            value = tel.envAmpValue;
+            return tel.sounding;
+        case ModSource::envFilt:
+            value = tel.envFiltValue;
+            return tel.sounding;
+        default:
+            return false;
+        }
+    }
+
     struct Row {
         float x, y, w, h, srcX, srcW, dstX, dstW, amtX, amtW;
     };
@@ -401,7 +469,7 @@ class MatrixEditor final : public Panel {
     Hit hover_{};
     int dragSlot_ = -1;
     float lastX_ = 0.0f;
-    bool primed_ = false;
+    bool primed_ = false, wasLive_ = false;
 };
 
 } // namespace

@@ -396,8 +396,7 @@ class MultiFilterChannel {
             return stagger5_.process(x, fc, res01, sampleRate);
         case Filt1Type::freqShift: {
             // Cutoff centered at 1 kHz maps exponentially to signed [-1600 Hz, +1600 Hz] Bode shift!
-            const double norm = std::clamp(std::log2(fc / 1000.0) / 4.3, -1.0, 1.0);
-            const double shiftHz = norm * 1600.0 + stereoShiftSign * (1.2 + 5.0 * r);
+            const double shiftHz = Engine::frequencyShiftHz(fc) + stereoShiftSign * (1.2 + 5.0 * r);
             return freqShift_.process(x, shiftHz, r * 0.78, hilbertCoefs, 1.0);
         }
         case Filt1Type::variSlope: {
@@ -2151,6 +2150,30 @@ void Engine::saturatorCycle(SatType type, float drive01, float* shaped, int coun
             if (c == kSettleCycles)
                 shaped[i] = static_cast<float>(y);
         }
+    }
+}
+
+void Engine::filterImpulse(bool second, int type, float cutoffHz, float res01, bool postPole1Sat, double sampleRate,
+                           float* response, int count) {
+    if (response == nullptr || count <= 0)
+        return;
+    // Two identical filters hear opposite impulses and the difference is kept: whatever a filter
+    // adds of its own (the ladder's noise floor, even-order colour) is the same in both and cancels.
+    constexpr double kLevel = 0.02; // well inside the ladder's linear range
+    MultiFilterChannel up, down;
+    up.reset(1u);
+    down.reset(1u);
+    const auto hilbert = hba::dsp::HilbertCoefs::make(sampleRate);
+    const auto fc = static_cast<double>(cutoffHz), res = static_cast<double>(res01);
+    const auto run = [&](MultiFilterChannel& filter, double x) {
+        return second ? filter.processFilt2(x, static_cast<Filt2Type>(type), fc, res, sampleRate, postPole1Sat, hilbert,
+                                            0.0)
+                      : filter.processFilt1(x, static_cast<Filt1Type>(type), fc, res, sampleRate, postPole1Sat, hilbert,
+                                            0.0);
+    };
+    for (int i = 0; i < count; ++i) {
+        const double x = i == 0 ? kLevel : 0.0;
+        response[i] = static_cast<float>((run(up, x) - run(down, -x)) / (2.0 * kLevel));
     }
 }
 

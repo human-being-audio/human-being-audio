@@ -67,6 +67,8 @@ class Tape final : public ParamFrame {
     void setLive(std::function<float()> provider) { live_ = std::move(provider); }
     // Replaces the numeric read-out (e.g. tempo divisions for a synced rate).
     void setText(std::function<std::string(float)> provider) { textProvider_ = std::move(provider); }
+    // Replaces the labels engraved on the scale, for a control read in other terms than its units.
+    void setTickText(std::function<std::string(float)> provider) { tickProvider_ = std::move(provider); }
     // Width reserved for the label and read-out before the scale begins (design px).
     void setLabelWidth(float designPx) { labelWidth_ = designPx; }
     // When this returns false the scale recedes: still usable, but plainly not in play right now.
@@ -91,7 +93,7 @@ class Tape final : public ParamFrame {
 
     std::string label_;
     std::function<float()> live_;
-    std::function<std::string(float)> textProvider_;
+    std::function<std::string(float)> textProvider_, tickProvider_;
     std::function<bool()> relevant_;
     Smooth presence_;
     float shownPresence_ = 1.0f;

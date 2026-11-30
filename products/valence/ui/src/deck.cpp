@@ -2,7 +2,9 @@
 // The focus deck: the controls of whatever is selected on the bench. Every page shares three
 // zones - what it is (left), its scales (centre), what it is doing right now (right).
 #include "panels.h"
+#include "spectrum.h"
 
+#include <hba/dsp/stft.h>
 #include <hba/dsp/unison.h>
 
 #include <algorithm>
@@ -27,10 +29,25 @@ class Chooser final : public ParamFrame {
     Chooser(Context& context, ParamId id, std::string caption)
         : ParamFrame(context, id, colour::ink), caption_(std::move(caption)) {}
 
+    // When this returns false the choice recedes: nothing is reading it right now.
+    void setRelevant(std::function<bool()> provider) { relevant_ = std::move(provider); }
+
     void tick() override {
         hover_.target = active() ? 1.0f : 0.0f;
         if (hover_.step(context_.dt, 0.05f))
             redraw();
+        if (relevant_) {
+            presence_.target = relevant_() || active() ? 1.0f : 0.3f;
+            if (!primed_)
+                presence_.value = presence_.target;
+            presence_.step(context_.dt, 0.07f);
+            if (!primed_ || std::abs(presence_.value - shownPresence_) > 0.004f) {
+                shownPresence_ = presence_.value > 0.996f ? 1.0f : presence_.value;
+                setAlphaTransparency(shownPresence_);
+                redraw();
+            }
+            primed_ = true;
+        }
         ParamFrame::tick();
     }
 
@@ -51,7 +68,10 @@ class Chooser final : public ParamFrame {
     }
 
     std::string caption_;
-    Smooth hover_;
+    std::function<bool()> relevant_;
+    Smooth hover_, presence_;
+    float shownPresence_ = 1.0f;
+    bool primed_ = false;
 };
 
 class Page : public Panel {
@@ -136,6 +156,8 @@ class Page : public Panel {
     }
 
     void tick() override {
+        if (!isVisible()) // a page that is not showing measures and animates nothing
+            return;
         bool dirty = false;
         if (title_) {
             auto t = title_();
@@ -227,7 +249,7 @@ void envelopeZone(Page& page, const char* caption, ParamId a, ParamId d, ParamId
     };
     const std::string cap = caption;
     page.onDraw = [&page, &ctx, cap, a, d, s, r, top, graphHeight](visage::Canvas& canvas) {
-        caps(canvas, ctx, cap, page.px(kRightX), page.px(24.0f), page.px(12.0f), 0.5f);
+        caps(canvas, ctx, cap, page.px(kRightX), page.px(top - 16.0f), page.px(12.0f), 0.5f);
         const std::array<std::pair<const char*, ParamId>, 4> cells{{{"A", a}, {"D", d}, {"S", s}, {"R", r}}};
         for (std::size_t i = 0; i < cells.size(); ++i) {
             const float x = page.px(kRightX + static_cast<float>(i) * 76.0f), y = page.px(top + graphHeight + 12.0f);
@@ -244,6 +266,279 @@ void envelopeZone(Page& page, const char* caption, ParamId a, ParamId d, ParamId
         return changed;
     };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Frequency plots. The bench stands frequency up the beam; these lay the same 40 Hz .. 20 kHz axis
+// flat, and show the same measured light.
+
+struct FreqPlot {
+    float x, y, w, h; // physical pixels
+    float at(float hz) const { return x + w * hzToSpec(hz); }
+};
+
+void freqGrid(visage::Canvas& canvas, const Context& ctx, const FreqPlot& plot) {
+    const float thin = std::max(1.0f, ctx.px(0.8f));
+    for (int decade = 100; decade <= 10000; decade *= 10) {
+        for (int m : {1, 2, 5}) {
+            const float hz = static_cast<float>(decade * m);
+            if (hz >= kSpecHighHz)
+                break;
+            vline(canvas, plot.at(hz), plot.y, plot.h, thin, colour::inkA(m == 1 ? 0.11f : 0.045f));
+        }
+        const float lx = plot.at(static_cast<float>(decade));
+        text(canvas, ctx, decade == 100 ? "100" : (decade == 1000 ? "1k" : "10k"), lx - ctx.px(20.0f),
+             plot.y + plot.h + ctx.px(4.0f), ctx.px(40.0f), ctx.px(11.0f), 8.5f, 0.38f, Weight::regular,
+             visage::Font::kCenter);
+    }
+    hline(canvas, plot.x, plot.y + plot.h, plot.w, thin, colour::inkA(0.16f));
+}
+
+// A stage's measured spectrum as fine vertical lines of light: in the beam's own colours, or in
+// plain ink when `coloured` is off (a ghost of the signal before a stage).
+void freqLight(visage::Canvas& canvas, const Context& ctx, const FreqPlot& plot, StageTap tap, float gain,
+               bool coloured) {
+    if (ctx.spectra == nullptr || ctx.spectra->energy(tap) < 0.004f)
+        return;
+    const float pitch = std::max(2.0f, ctx.px(2.0f));
+    const int columns = std::max(8, static_cast<int>(plot.w / pitch));
+    const float bar = std::max(1.0f, pitch * 0.5f);
+    for (int i = 0; i < columns; ++i) {
+        const float sp = (static_cast<float>(i) + 0.5f) / static_cast<float>(columns);
+        const float lv = ctx.spectra->levelAt(tap, sp);
+        if (lv < 0.01f)
+            continue;
+        const float hh = plot.h * std::min(1.0f, lv * 0.94f);
+        const float bx = plot.x + plot.w * sp - bar * 0.5f;
+        if (coloured) {
+            const unsigned c = spectralArgb(sp);
+            canvas.setColor(colour::withAlpha(c, gain * (0.16f + 0.5f * lv)));
+            canvas.rectangle(bx, plot.y + plot.h - hh, bar, hh);
+            canvas.setColor(colour::withAlpha(colour::lerpArgb(c, colour::ink, 0.35f), gain * (0.5f + 0.5f * lv)));
+            canvas.rectangle(bx, plot.y + plot.h - hh, bar, std::max(1.0f, ctx.px(1.4f)));
+        } else {
+            canvas.setColor(colour::inkA(gain * (0.3f + 0.7f * lv)));
+            canvas.rectangle(bx, plot.y + plot.h - hh, bar, hh);
+        }
+    }
+}
+
+// What a filter slot does to a flat signal, measured from the engine's own filter: its impulse
+// response, transformed. The curve follows the modulated cutoff, so it moves as the sound does.
+class ResponseView {
+  public:
+    ResponseView(Context& ctx, bool second) : ctx_(ctx), second_(second) {}
+
+    bool tick() {
+        auto& m = ctx_.model;
+        const auto& tel = m.visuals();
+        Key key;
+        key.type = static_cast<int>(std::lround(m.get(second_ ? ParamId::filt2Type : ParamId::filt1Type)));
+        float control = m.get(second_ ? ParamId::cutoff2 : ParamId::cutoff1);
+        if (second_ && m.get(ParamId::cutoffLink) > 0.5f) // the engine's law: Filter 2 rides Filter 1, offset
+            control = std::clamp(m.get(ParamId::cutoff1) * control / 2400.0f, 22.0f, 19500.0f);
+        const float live = tel.sounding ? (second_ ? tel.effCutoff2 : tel.effCutoff1) : control;
+        key.res = std::min(m.get(second_ ? ParamId::res2 : ParamId::res1), 0.99f); // as the engine clamps it
+        key.sat = m.get(ParamId::ladderPreSat) > 0.5f;
+        // Serial 6 follows Filter 1 with two more poles, tuned just above it.
+        key.extraPoles =
+            !second_ && static_cast<FilterRouting>(static_cast<int>(std::lround(m.get(ParamId::filterRouting)))) ==
+                            FilterRouting::serial6;
+        // A step of a 48th of an octave is under a pixel: no need to measure finer than that.
+        key.step = static_cast<int>(std::lround(std::log2(std::max(live, 10.0f)) * 48.0f));
+        bool dirty = control != control_;
+        control_ = control;
+        if (!(key == key_)) {
+            key_ = key;
+            type_ = key.type;
+            live_ = std::exp2(static_cast<float>(key.step) / 48.0f);
+            measure(key);
+            dirty = true;
+        }
+        const bool lit = ctx_.spectra != nullptr && ctx_.spectra->lit();
+        dirty = dirty || lit || wasLit_;
+        wasLit_ = lit;
+        return dirty;
+    }
+
+    void draw(visage::Canvas& canvas, const visage::Frame& frame, const FreqPlot& plot) const {
+        const float thin = std::max(1.0f, ctx_.px(0.8f));
+        freqGrid(canvas, ctx_, plot);
+        const auto dbY = [&plot](float db) {
+            return plot.y + plot.h * std::clamp((kTopDb - db) / (kTopDb - kBottomDb), 0.0f, 1.0f);
+        };
+        hline(canvas, plot.x, dbY(0.0f), plot.w, thin, colour::inkA(0.1f));
+
+        // The light that reaches the stage (a ghost), and the light that leaves it.
+        const auto routing =
+            static_cast<FilterRouting>(static_cast<int>(std::lround(ctx_.model.get(ParamId::filterRouting))));
+        const bool chained = routing == FilterRouting::serial4 || routing == FilterRouting::serial6;
+        const StageTap in =
+            !second_ ? StageTap::sourceA
+                     : (!chained ? StageTap::sourceB
+                                 : (ctx_.model.get(ParamId::satPost) > 0.5f ? StageTap::filter1 : StageTap::saturator));
+        freqLight(canvas, ctx_, plot, in, 0.16f, false);
+        freqLight(canvas, ctx_, plot, second_ ? StageTap::filter2 : StageTap::filter1, 1.0f, true);
+
+        if (shifter()) {
+            // A shifter moves every partial by the same number of hertz, so on a pitch axis the low
+            // ones travel furthest: that is why it turns a chord inharmonic.
+            const float shift = static_cast<float>(Engine::frequencyShiftHz(static_cast<double>(live_)));
+            // The partials of a low A: where they were (above), and where they land (below).
+            const float before = plot.y + plot.h * 0.36f, after = plot.y + plot.h * 0.74f;
+            for (int k = 1; k <= 14; ++k) {
+                const float from = 110.0f * static_cast<float>(k), to = from + shift;
+                const float x0 = plot.at(from);
+                vline(canvas, x0, before - ctx_.px(9.0f), ctx_.px(9.0f), thin, colour::inkA(0.34f));
+                if (to < kSpecLowHz || to > kSpecHighHz)
+                    continue;
+                const float x1 = plot.at(to);
+                canvas.setColor(colour::inkA(0.2f));
+                canvas.segment(x0, before, x1, after, thin, true);
+                vline(canvas, x1, after, ctx_.px(11.0f), std::max(1.0f, ctx_.px(1.3f)), colour::ink);
+            }
+            char buf[40];
+            std::snprintf(buf, sizeof buf, "every partial %+.0f Hz", static_cast<double>(shift));
+            text(canvas, ctx_, buf, plot.x, plot.y + ctx_.px(2.0f), plot.w, ctx_.px(13.0f), 10.5f, 0.6f,
+                 Weight::regular, visage::Font::kRight);
+            return;
+        }
+
+        visage::Path line, area;
+        for (int i = 0; i < kColumns; ++i) {
+            const float px_ = plot.x + plot.w * static_cast<float>(i) / static_cast<float>(kColumns - 1);
+            const float py_ = dbY(db_[static_cast<std::size_t>(i)]);
+            if (i == 0) {
+                line.moveTo(px_, py_);
+                area.moveTo(px_, py_);
+            } else {
+                line.lineTo(px_, py_);
+                area.lineTo(px_, py_);
+            }
+        }
+        area.lineTo(plot.x + plot.w, plot.y + plot.h);
+        area.lineTo(plot.x, plot.y + plot.h);
+        area.close();
+        canvas.setColor(
+            visage::Brush::linear(colour::inkA(0.11f), colour::inkA(0.015f), {0.0f, plot.y}, {0.0f, plot.y + plot.h}));
+        canvas.fill(area, 0.0f, 0.0f, frame.width(), frame.height());
+        canvas.setColor(colour::inkA(0.13f));
+        canvas.stroke(line, 0.0f, 0.0f, frame.width(), frame.height(), ctx_.px(5.0f));
+        canvas.setColor(colour::ink);
+        canvas.stroke(line, 0.0f, 0.0f, frame.width(), frame.height(), ctx_.px(1.5f));
+
+        if (type_ == bypassType())
+            return;
+        // Where the control sits (accent index, as on the scales) and where modulation has it now.
+        const float cx = plot.at(control_);
+        vline(canvas, cx, plot.y, plot.h, std::max(1.0f, ctx_.px(1.1f)), colour::accentA(0.9f));
+        visage::Path flag;
+        flag.moveTo(cx - ctx_.px(3.5f), plot.y);
+        flag.lineTo(cx + ctx_.px(3.5f), plot.y);
+        flag.lineTo(cx, plot.y + ctx_.px(5.0f));
+        flag.close();
+        canvas.setColor(colour::accent);
+        canvas.fill(flag, 0.0f, 0.0f, frame.width(), frame.height());
+        if (std::abs(std::log2(live_ / std::max(control_, 1.0f))) > 0.03f) {
+            const float lx = plot.at(live_);
+            const float at = std::clamp(hzToSpec(live_), 0.0f, 1.0f) * static_cast<float>(kColumns - 1);
+            const float ly = dbY(db_[static_cast<std::size_t>(std::lround(at))]);
+            const float r = ctx_.px(2.6f);
+            canvas.setColor(colour::bg);
+            canvas.circle(lx - r * 1.5f, ly - r * 1.5f, 3.0f * r);
+            canvas.setColor(colour::ink);
+            canvas.circle(lx - r, ly - r, 2.0f * r);
+        }
+    }
+
+  private:
+    // Everything the measured curve depends on.
+    struct Key {
+        int type = -1, step = 0;
+        float res = 0.0f;
+        bool sat = false, extraPoles = false;
+        bool operator==(const Key&) const = default;
+    };
+
+    static constexpr int kColumns = 150;
+    static constexpr int kImpulse = 8192, kFft = 16384;
+    static constexpr double kRate = 96000.0; // the engine's rate at 2x on a 48 kHz session
+    static constexpr float kTopDb = 20.0f, kBottomDb = -52.0f;
+
+    int bypassType() const { return second_ ? static_cast<int>(Filt2Type::bypass) : -1; }
+    bool shifter() const {
+        return type_ == (second_ ? static_cast<int>(Filt2Type::freqShift) : static_cast<int>(Filt1Type::freqShift));
+    }
+
+    // One transform and its scratch space, shared by both filter pages (editor thread only).
+    struct Scratch {
+        hba::dsp::RealFft<kFft> fft;
+        std::array<float, kFft> re{}, im{};
+        Scratch() { fft.prepare(kFft); }
+    };
+    static Scratch& scratch() {
+        static const auto shared = std::make_unique<Scratch>();
+        return *shared;
+    }
+
+    // Limits of this picture: it is measured at 96 kHz whatever the session runs at, and over a
+    // window of 43 to 85 ms, so a resonance or comb tuned under about 100 Hz reads a little soft.
+    void measure(const Key& key) {
+        if (shifter())
+            return;
+        const float cutoffHz = live_;
+        auto& sc = scratch();
+        sc.re.fill(0.0f);
+        sc.im.fill(0.0f);
+        // A filter tuned low rings for longer, so it is listened to for longer.
+        const int length = cutoffHz < 400.0f ? kImpulse : kImpulse / 2;
+        Engine::filterImpulse(second_, key.type, cutoffHz, key.res, key.sat, kRate, sc.re.data(), length);
+        // Ease the last quarter out, so a resonance still ringing at the end is not cut square.
+        for (int i = length * 3 / 4; i < length; ++i) {
+            const float t = static_cast<float>(i - length * 3 / 4) / static_cast<float>(length / 4);
+            sc.re[static_cast<std::size_t>(i)] *= 0.5f + 0.5f * std::cos(3.14159265f * t);
+        }
+        sc.fft.transformComplex(sc.re.data(), sc.im.data(), false);
+        const float binHz = static_cast<float>(kRate) / static_cast<float>(kFft);
+        const auto power = [&sc](int k) {
+            const auto i = static_cast<std::size_t>(k);
+            return sc.re[i] * sc.re[i] + sc.im[i] * sc.im[i];
+        };
+        for (int c = 0; c < kColumns; ++c) {
+            const float lo = specToHz((static_cast<float>(c) - 0.5f) / static_cast<float>(kColumns - 1)) / binHz;
+            const float hi = specToHz((static_cast<float>(c) + 0.5f) / static_cast<float>(kColumns - 1)) / binHz;
+            const int k0 = std::clamp(static_cast<int>(std::ceil(lo)), 1, kFft / 2 - 2);
+            const int k1 = std::clamp(static_cast<int>(std::floor(hi)), 1, kFft / 2 - 2);
+            float p = 0.0f;
+            if (k1 <= k0) { // narrower than a bin: interpolate between its neighbours
+                const float mid = std::clamp(0.5f * (lo + hi), 1.0f, static_cast<float>(kFft / 2 - 2));
+                const int k = static_cast<int>(mid);
+                const float f = mid - static_cast<float>(k);
+                p = power(k) * (1.0f - f) + power(k + 1) * f;
+            } else { // several bins: the power that gets through on average (a comb's teeth blur here)
+                for (int k = k0; k <= k1; ++k)
+                    p += power(k);
+                p /= static_cast<float>(k1 - k0 + 1);
+            }
+            float db = 10.0f * std::log10(std::max(p, 1.0e-12f));
+            if (key.extraPoles) {
+                // The engine's extra low-pass: 8% above the cutoff, Q = 0.78 + 4.8 res^2.
+                const float f = specToHz(static_cast<float>(c) / static_cast<float>(kColumns - 1));
+                const float fc = std::min(cutoffHz * 1.08f, 19000.0f), q = 0.78f + 4.8f * key.res * key.res;
+                const float r = f / fc, real = 1.0f - r * r, imag = r / q;
+                db -= 10.0f * std::log10(real * real + imag * imag);
+            }
+            db_[static_cast<std::size_t>(c)] = db;
+        }
+    }
+
+    Context& ctx_;
+    bool second_;
+    int type_ = -1;
+    Key key_;
+    float control_ = 0.0f, live_ = 1000.0f;
+    bool wasLit_ = false;
+    std::array<float, kColumns> db_{};
+};
 
 // ---------------------------------------------------------------------------------------------
 // Oscillator display. A table's frames recede in depth with the live morph position lit among
@@ -326,6 +621,37 @@ class OscView {
         }
         primed_ = true;
         return dirty;
+    }
+
+    // The live cycle alone, twice across a centre line: for where there is no room for the stack.
+    void drawFlat(visage::Canvas& canvas, const visage::Frame& frame, float x, float y, float w, float h) const {
+        const float thin = std::max(1.0f, ctx_.px(0.8f));
+        const float mid = y + h * 0.5f, amp = h * 0.36f;
+        hline(canvas, x, mid, w, thin, colour::inkA(0.1f));
+        for (int k = 0; k <= 2; ++k)
+            vline(canvas, x + w * static_cast<float>(k) * 0.5f, y, h, thin, colour::inkA(k == 1 ? 0.06f : 0.12f));
+        if (userTable() && osc_ != 0) { // only Osc 1's imported cycle is reported by the engine
+            vl::ui::text(canvas, ctx_, "Imported table", x + ctx_.px(8.0f), mid - ctx_.px(16.0f), w, ctx_.px(14.0f),
+                         11.0f, 0.45f);
+            return;
+        }
+        const Cycle& cycle = hyper() ? swarm_[0].cycle : live_;
+        visage::Path line;
+        float last = 0.0f;
+        for (int i = 0; i <= 2 * kPoints; ++i) {
+            const float v = cycle[static_cast<std::size_t>(i % kPoints)];
+            const float px_ = x + w * static_cast<float>(i) / static_cast<float>(2 * kPoints);
+            const float py_ = mid - std::clamp(v, -1.25f, 1.25f) * amp;
+            if (i == 0 || std::abs(v - last) > 0.8f) // an edge is a gap, as in the full view
+                line.moveTo(px_, py_);
+            else
+                line.lineTo(px_, py_);
+            last = v;
+        }
+        canvas.setColor(colour::inkA(0.13f));
+        canvas.stroke(line, 0.0f, 0.0f, frame.width(), frame.height(), ctx_.px(5.0f));
+        canvas.setColor(colour::ink);
+        canvas.stroke(line, 0.0f, 0.0f, frame.width(), frame.height(), ctx_.px(1.5f));
     }
 
     // All arguments in physical pixels; `frame` is the panel being drawn into.
@@ -529,6 +855,14 @@ std::function<bool()> oscUses(Context& ctx, ParamId id) {
     };
 }
 
+// A table is read by every mode except the swarms and Classic VA.
+std::function<bool()> readsTable(Context& ctx, ParamId modeId) {
+    return [&ctx, modeId] {
+        const auto mode = static_cast<OscMode>(static_cast<int>(std::lround(ctx.model.get(modeId))));
+        return mode != OscMode::hyperSaw && mode != OscMode::hyperPulse && mode != OscMode::classicVa;
+    };
+}
+
 float subSample(int shape, float phase) {
     const float p = phase - std::floor(phase);
     switch (static_cast<SubShape>(shape)) {
@@ -558,7 +892,7 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
     Page& p = *page;
     if (which == 0) {
         p.tokens(ParamId::osc1Mode);
-        p.chooser(ParamId::osc1Wave, "TABLE");
+        p.chooser(ParamId::osc1Wave, "TABLE").setRelevant(readsTable(ctx, ParamId::osc1Mode));
         p.tape(ParamId::hyperDensity, "DENSITY").setRelevant(oscUses(ctx, ParamId::hyperDensity));
         auto& detune = p.tape(ParamId::hyperDetune, "DETUNE");
         detune.setLive([&ctx] { return ctx.model.visuals().effDetune; });
@@ -602,11 +936,15 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
         };
     } else if (which == 1) {
         p.tokens(ParamId::osc2Mode);
-        p.chooser(ParamId::osc2Wave, "TABLE");
-        p.tape(ParamId::oscBalance, "OSC 1 : OSC 2").setText([](float v) {
+        p.chooser(ParamId::osc2Wave, "TABLE").setRelevant(readsTable(ctx, ParamId::osc2Mode));
+        // The engine's law: balance is Osc 2's share of the pair. Read-out and scale both say so.
+        const auto share = [](float v) {
             const int o2 = static_cast<int>(std::lround(std::clamp((v + 1.0f) * 0.5f, 0.0f, 1.0f) * 100.0f));
             return std::to_string(100 - o2) + ":" + std::to_string(o2);
-        });
+        };
+        auto& balance = p.tape(ParamId::oscBalance, "OSC 1 : OSC 2");
+        balance.setText(share);
+        balance.setTickText(share);
         p.tape(ParamId::osc2Semi, "SEMITONES");
         p.tape(ParamId::osc2Fine, "FINE");
         p.tape(ParamId::syncAmount, "HARD SYNC", true);
@@ -614,8 +952,8 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
         p.tape(ParamId::ringMod, "RING MOD", true);
         auto view = std::make_shared<OscView>(ctx, 1);
         p.onDraw = [&p, view](visage::Canvas& canvas) {
-            const float top = p.leftBottom() + p.px(6.0f);
-            view->draw(canvas, p, p.px(kLeftX + 8.0f), top, p.px(236.0f), std::max(p.px(40.0f), p.px(268.0f) - top));
+            const float top = p.leftBottom() + p.px(10.0f);
+            view->drawFlat(canvas, p, p.px(kLeftX), top, p.px(248.0f), std::max(p.px(36.0f), p.px(264.0f) - top));
         };
         p.onTick = [view] { return view->tick(); };
     } else {
@@ -724,8 +1062,19 @@ std::unique_ptr<Page> filterPage(Context& ctx, int which) {
         p.tape(ParamId::filtEnvAmt, "ENVELOPE  \xc2\xb7  SHARED");
         p.tape(ParamId::keyTrack, "KEY TRACK  \xc2\xb7  SHARED");
     }
-    envelopeZone(p, "FILTER ENVELOPE", ParamId::filtAttack, ParamId::filtDecay, ParamId::filtSustain,
-                 ParamId::filtRelease, [&ctx] { return ctx.model.visuals().envFiltValue; });
+    envelopeZone(
+        p, "FILTER ENVELOPE", ParamId::filtAttack, ParamId::filtDecay, ParamId::filtSustain, ParamId::filtRelease,
+        [&ctx] { return ctx.model.visuals().envFiltValue; }, 168.0f, 62.0f);
+    auto view = std::make_shared<ResponseView>(ctx, !first);
+    p.onDraw = [&p, &ctx, view, envelope = std::move(p.onDraw)](visage::Canvas& canvas) {
+        envelope(canvas);
+        caps(canvas, ctx, "RESPONSE", p.px(kRightX), p.px(24.0f), p.px(12.0f), 0.5f);
+        view->draw(canvas, p, FreqPlot{p.px(kRightX), p.px(44.0f), p.px(kRightW), p.px(82.0f)});
+    };
+    p.onTick = [view, envelope = std::move(p.onTick)] {
+        const bool moved = envelope();
+        return view->tick() || moved;
+    };
     return page;
 }
 
@@ -917,15 +1266,45 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     p.tape(ParamId::glide, "GLIDE");
     p.tape(ParamId::monoSubHz, "MONO BELOW");
     auto& voicing = p.own<TokenRow>(ctx, ParamId::playMode, 12.0f, 14.0f, 24.0f);
-    p.onLayout = [&p, &voicing] { voicing.setBounds(p.px(kRightX), p.px(46.0f), p.px(kRightW), p.px(80.0f)); };
+    p.onLayout = [&p, &voicing] { voicing.setBounds(p.px(kRightX), p.px(44.0f), p.px(kRightW), p.px(56.0f)); };
     p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
-        caps(canvas, ctx, "VOICING", p.px(kRightX), p.px(24.0f), p.px(12.0f), 0.5f);
         const auto& tel = ctx.model.visuals();
-        hline(canvas, p.px(kRightX), p.px(150.0f), p.px(kRightW), std::max(1.0f, p.px(0.8f)), colour::inkA(0.1f));
-        caps(canvas, ctx, "VOICES", p.px(kRightX), p.px(166.0f), p.px(12.0f), 0.5f);
+        const float x = p.px(kRightX), w = p.px(kRightW);
+        const float thin = std::max(1.0f, p.px(0.8f));
+        caps(canvas, ctx, "VOICING", x, p.px(24.0f), p.px(12.0f), 0.5f);
+
+        // What leaves the instrument, on the bench's frequency axis.
+        caps(canvas, ctx, "AT THE OUTPUT", x, p.px(114.0f), p.px(12.0f), 0.5f);
+        const bool limiting = tel.gainReductionDb > 0.1f;
+        char buf[40];
+        std::snprintf(buf, sizeof buf, "Limiter  %.1f dB", static_cast<double>(-tel.gainReductionDb));
+        text(canvas, ctx, buf, x, p.px(112.0f), w, p.px(15.0f), 11.0f, limiting ? 0.95f : 0.4f, Weight::regular,
+             visage::Font::kRight);
+        const FreqPlot plot{x, p.px(134.0f), w, p.px(78.0f)};
+        // Below this the output is summed to mono.
+        const float monoHz = ctx.model.get(ParamId::monoSubHz);
+        const float mx = plot.at(monoHz);
+        if (mx > plot.x + p.px(1.0f)) {
+            canvas.setColor(colour::inkA(0.055f));
+            canvas.rectangle(plot.x, plot.y, mx - plot.x, plot.h);
+            vline(canvas, mx, plot.y, plot.h, thin, colour::inkA(0.4f));
+            if (mx - plot.x > p.px(34.0f))
+                caps(canvas, ctx, "MONO", plot.x + p.px(5.0f), plot.y + p.px(4.0f), p.px(10.0f), 0.42f, 7.5f);
+        }
+        freqGrid(canvas, ctx, plot);
+        freqLight(canvas, ctx, plot, StageTap::output, 1.0f, true);
+        // The limiter's bite, hanging from the ceiling: 12 dB is the full height.
+        hline(canvas, plot.x, plot.y, plot.w, thin, colour::inkA(limiting ? 0.5f : 0.16f));
+        if (limiting) {
+            const float bite = plot.h * std::min(1.0f, tel.gainReductionDb / 12.0f);
+            canvas.setColor(colour::alert);
+            canvas.rectangle(plot.x + plot.w - p.px(2.5f), plot.y, p.px(2.5f), bite);
+        }
+
+        caps(canvas, ctx, "VOICES", x, p.px(246.0f), p.px(12.0f), 0.5f);
         for (int i = 0; i < Engine::kMaxVoices; ++i) {
-            const float d = p.px(7.0f);
-            const float vx = p.px(kRightX + static_cast<float>(i) * 17.0f), vy = p.px(190.0f);
+            const float d = p.px(6.0f);
+            const float vx = p.px(kRightX + 62.0f + static_cast<float>(i) * 14.5f), vy = p.px(249.0f);
             if (i < tel.activeVoices) {
                 canvas.setColor(colour::ink);
                 canvas.circle(vx, vy, d);
@@ -934,16 +1313,17 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
                 canvas.ring(vx, vy, d, std::max(1.0f, p.px(0.9f)));
             }
         }
-        char buf[40];
-        std::snprintf(buf, sizeof buf, "Limiter  %.1f dB", static_cast<double>(-tel.gainReductionDb));
-        text(canvas, ctx, buf, p.px(kRightX), p.px(216.0f), p.px(kRightW), p.px(16.0f), 11.5f,
-             tel.gainReductionDb > 0.1f ? 0.95f : 0.42f);
     };
-    p.onTick = [&ctx, last = -1.0f]() mutable {
+    p.onTick = [&ctx, voices = -1, reduction = -1.0f, monoHz = -1.0f, wasLit = false]() mutable {
         const auto& tel = ctx.model.visuals();
-        const float key = static_cast<float>(tel.activeVoices) + tel.gainReductionDb;
-        const bool changed = key != last;
-        last = key;
+        const float mono = ctx.model.get(ParamId::monoSubHz);
+        const bool lit = ctx.spectra != nullptr && ctx.spectra->energy(StageTap::output) > 0.004f;
+        const bool changed =
+            tel.activeVoices != voices || tel.gainReductionDb != reduction || mono != monoHz || lit || wasLit;
+        voices = tel.activeVoices;
+        reduction = tel.gainReductionDb;
+        monoHz = mono;
+        wasLit = lit;
         return changed;
     };
     return page;
@@ -1001,7 +1381,8 @@ std::unique_ptr<Page> lfoPage(Context& ctx, int lane) {
 std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
     Page& p = *page;
-    p.setNote("Click a source or destination to step\nthrough them; shift-click steps back.\nDrag a bar to set depth.");
+    p.setNote(
+        "Click a source or destination to choose;\nshift-click steps back through them.\nDrag a bar to set depth.");
     auto* editor = p.adopt(makeMatrixEditor(ctx));
     p.onLayout = [&p, editor] {
         editor->setBounds(p.px(kCentreX), p.px(40.0f), p.px(kRightX + kRightW - kCentreX), p.px(170.0f));
