@@ -1,0 +1,79 @@
+{
+ "product": "prism-vein",
+ "bpm": 172,
+ "bars": 16,
+ "window": [
+  1240,
+  580
+ ],
+ "laneHeight": 150,
+ "name": "Prism Vein Demo - Reese",
+ "tracks": [
+  {
+   "kind": "audio",
+   "name": "Reese",
+   "color": 3,
+   "stem": "~/.cache/hba-media/stems/stem-reese.wav",
+   "clip": "Held Reese",
+   "preset": "01-iridescent-f-min9",
+   "state": {
+    "color": 0.5,
+    "inHarmMix": 0.7
+   },
+   "params": {
+    "color": 0.5,
+    "motion": 0.4,
+    "stereoFan": 0.5
+   },
+   "automation": {
+    "color": [
+     [
+      0,
+      0.4
+     ],
+     [
+      32,
+      0.68
+     ],
+     [
+      64,
+      0.5
+     ]
+    ],
+    "motion": [
+     [
+      0,
+      0.3
+     ],
+     [
+      40,
+      0.8
+     ],
+     [
+      64,
+      0.5
+     ]
+    ],
+    "stereoFan": [
+     [
+      0,
+      0.4
+     ],
+     [
+      32,
+      0.85
+     ],
+     [
+      64,
+      0.6
+     ]
+    ]
+   },
+   "lanes": [
+    "color",
+    "motion",
+    "stereoFan"
+   ]
+  }
+ ]
+}

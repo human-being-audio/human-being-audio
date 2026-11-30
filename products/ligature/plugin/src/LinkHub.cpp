@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "LinkHub.h"
 
+#include "lg/document.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstring>
+#include <exception>
 #include <random>
 
 #if defined(_WIN32)
@@ -31,31 +35,48 @@ constexpr std::size_t kMaxSongBytes = 65536u;
 constexpr std::size_t kMaxNameBytes = 64u;
 constexpr std::size_t kRemoteRingSize = 32u;
 constexpr std::int64_t kStaleMs = 3000; // expire dead/crashed instances after 3 s
-#if !defined(_WIN32)
-constexpr const char* kShmName = "/hba_lg_link_v2"; // <= 31 chars for macOS Darwin shm_open
+#if defined(_WIN32)
+constexpr const char* kShmName = "Local\\hba_lg_link_v2"; // per logon session
 #else
-constexpr const char* kShmName = "Local\\hba_lg_link_v2";
+constexpr const char* kShmPrefix = "/hba_lg_link_v2_"; // + the user's uid
+static_assert(sizeof(uid_t) <= sizeof(std::uint32_t), "segmentName() bounds the name by a 32-bit uid");
 #endif
 
-// Trivially copyable wire representation of Performance for cross-process seqlock transfer.
-struct WirePerformance {
-    std::uint8_t itemKind = 0;
-    std::int32_t itemIndex = 0;
-    double anchor = 0.0;
-    std::int32_t fit = 0;
-    std::int32_t target = -1;
-    std::uint8_t hold = 0;
-    std::int32_t holdPass = 0;
-    std::uint8_t planActive = 0;
-    std::int32_t planBridge = -1;
-    std::int32_t planTarget = -1;
-    double planStart = 0.0;
-    std::int32_t planFit = 0;
-    std::uint8_t started = 0;
-    std::uint8_t previewing = 0;
-    double previewBeat = 0.0;
-    std::uint64_t generation = 0;
-};
+constexpr bool inRange(std::int32_t v, int first, int last) noexcept { return v >= first && v <= last; }
+constexpr bool isFlag(std::uint8_t v) noexcept { return v <= 1u; }
+
+// Length of the well-formed UTF-8 sequence starting at s[i], or 0 (Unicode Table 3-7: no overlongs or surrogates).
+std::size_t utf8Length(std::string_view s, std::size_t i) noexcept {
+    const auto byte = [&](std::size_t k) { return static_cast<unsigned char>(s[i + k]); };
+    const unsigned char lead = byte(0);
+    if (lead < 0x80u)
+        return 1;
+    std::size_t n = 0;
+    unsigned char lo = 0x80u, hi = 0xBFu; // the allowed range of the second byte
+    if (lead >= 0xC2u && lead <= 0xDFu) {
+        n = 2;
+    } else if (lead >= 0xE0u && lead <= 0xEFu) {
+        n = 3;
+        lo = lead == 0xE0u ? 0xA0u : lo;
+        hi = lead == 0xEDu ? 0x9Fu : hi;
+    } else if (lead >= 0xF0u && lead <= 0xF4u) {
+        n = 4;
+        lo = lead == 0xF0u ? 0x90u : lo;
+        hi = lead == 0xF4u ? 0x8Fu : hi;
+    } else {
+        return 0;
+    }
+    if (i + n > s.size() || byte(1) < lo || byte(1) > hi)
+        return 0;
+    for (std::size_t k = 2; k < n; ++k)
+        if (byte(k) < 0x80u || byte(k) > 0xBFu)
+            return 0;
+    return n;
+}
+
+} // namespace
+
+namespace link {
 
 WirePerformance toWire(const Performance& p, std::uint64_t epoch) noexcept {
     WirePerformance w;
@@ -79,9 +100,20 @@ WirePerformance toWire(const Performance& p, std::uint64_t epoch) noexcept {
     return w;
 }
 
-Performance fromWire(const WirePerformance& w) noexcept {
+bool fromWire(const WirePerformance& w, Performance& out) noexcept {
+    const bool bridge = w.itemKind == static_cast<std::uint8_t>(ItemRef::Kind::bridge);
+    const bool known = bridge || w.itemKind == static_cast<std::uint8_t>(ItemRef::Kind::section);
+    const bool indices = inRange(w.itemIndex, 0, (bridge ? kMaxBridges : kMaxSections) - 1) &&
+                         inRange(w.target, -1, kMaxSections - 1) && inRange(w.planBridge, -1, kMaxBridges - 1) &&
+                         inRange(w.planTarget, -1, kMaxSections - 1);
+    const bool counts = inRange(w.fit, 0, kMaxBridgeBars) && inRange(w.planFit, 0, kMaxBridgeBars) &&
+                        inRange(w.holdPass, 0, kMaxHoldPass);
+    const bool flags = isFlag(w.hold) && isFlag(w.planActive) && isFlag(w.started) && isFlag(w.previewing);
+    const bool clocks = std::isfinite(w.anchor) && std::isfinite(w.planStart) && std::isfinite(w.previewBeat);
+    if (!known || !indices || !counts || !flags || !clocks)
+        return false;
     Performance p;
-    p.item.kind = static_cast<ItemRef::Kind>(w.itemKind);
+    p.item.kind = bridge ? ItemRef::Kind::bridge : ItemRef::Kind::section;
     p.item.index = w.itemIndex;
     p.anchor = w.anchor;
     p.fit = w.fit;
@@ -97,8 +129,96 @@ Performance fromWire(const WirePerformance& w) noexcept {
     p.previewing = w.previewing != 0u;
     p.previewBeat = w.previewBeat;
     p.generation = w.generation;
-    return p;
+    out = p;
+    return true;
 }
+
+bool validRemote(const RemoteCommand& cmd, const Song& song) noexcept {
+    if (cmd.role >= kRoleCount || !std::isfinite(cmd.farg))
+        return false;
+    const int arg = cmd.arg;
+    switch (cmd.action) {
+    case RemoteAction::stepStyle:
+    case RemoteAction::stepRegister:
+        return arg == 1 || arg == -1;
+    case RemoteAction::mutate:
+    case RemoteAction::globalMutate:
+        return arg >= 0 && arg <= static_cast<int>(Mutation::rewrite);
+    case RemoteAction::toggleLock:
+    case RemoteAction::toggleMute:
+    case RemoteAction::toggleSolo:
+        return arg == 0;
+    case RemoteAction::launchSection:
+        return arg >= 0 && static_cast<std::size_t>(arg) < song.sections.size();
+    case RemoteAction::fireBridge:
+        return arg >= 0 && static_cast<std::size_t>(arg) < song.bridges.size();
+    case RemoteAction::none:
+        break;
+    }
+    return false; // none, or a value outside the enum
+}
+
+std::optional<Song> decodeSong(std::string_view json) {
+    if (json.empty() || json.size() >= kMaxSongBytes)
+        return std::nullopt;
+    try {
+        auto song = parseSong(json);
+        if (!song || serialiseSong(*song) != json)
+            return std::nullopt;
+        return song;
+    } catch (const std::exception&) { // parseSong already catches json errors; this is bad_alloc and the like
+        return std::nullopt;
+    }
+}
+
+std::string cleanSongName(std::string_view raw) {
+    raw = raw.substr(0, raw.find('\0'));
+    std::string out;
+    out.reserve(raw.size());
+    for (std::size_t i = 0; i < raw.size();) {
+        const std::size_t n = utf8Length(raw, i);
+        const auto lead = static_cast<unsigned char>(raw[i]);
+        if (n == 0) { // a stray byte: drop it and resynchronise on the next one
+            ++i;
+            continue;
+        }
+        if (n > 1 || (lead >= 0x20u && lead != 0x7Fu)) // no control characters
+            out.append(raw.substr(i, n));
+        i += n;
+    }
+    return out;
+}
+
+#if !defined(_WIN32)
+std::string segmentName(std::uint32_t uid) { return kShmPrefix + std::to_string(uid); }
+
+bool segmentTrusted(std::uint32_t ownerUid, std::uint32_t mode, std::uint32_t selfUid) noexcept {
+    return ownerUid == selfUid && (mode & 077u) == 0u;
+}
+
+int openSegment(const char* name, std::size_t size) noexcept {
+    // Without O_EXCL an existing segment is opened as it is, so its owner and mode are what decide (it may have been
+    // made by another user, or with other permissions): only one of ours that nobody else can open is used.
+    const int fd = shm_open(name, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR);
+    if (fd < 0)
+        return -1;
+    struct stat st{};
+    const bool trusted = fstat(fd, &st) == 0 &&
+                         segmentTrusted(static_cast<std::uint32_t>(st.st_uid), static_cast<std::uint32_t>(st.st_mode),
+                                        static_cast<std::uint32_t>(geteuid()));
+    const bool sized =
+        trusted && (static_cast<std::size_t>(st.st_size) >= size || ftruncate(fd, static_cast<off_t>(size)) == 0);
+    if (!sized) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+#endif
+
+} // namespace link
+
+namespace {
 
 struct RemoteSlot {
     std::atomic<std::uint64_t> seq{0};
@@ -118,7 +238,7 @@ struct SharedGroup {
     // Wait-free seqlock for real-time audio-thread performance sync
     std::atomic<std::uint64_t> perfSeq{0};
     std::atomic<std::uint8_t> hasPerf{0};
-    WirePerformance perf{};
+    link::WirePerformance perf{};
 
     // Seqlock for message-thread song JSON broadcast
     std::atomic<std::uint64_t> songSeq{0};
@@ -142,7 +262,7 @@ void initGroup(SharedGroup& g) noexcept {
     g.epoch.store(1, std::memory_order_relaxed);
     g.perfSeq.store(0, std::memory_order_relaxed);
     g.hasPerf.store(0, std::memory_order_relaxed);
-    g.perf = WirePerformance{};
+    g.perf = link::WirePerformance{};
     g.songSeq.store(0, std::memory_order_relaxed);
     g.songGen.store(0, std::memory_order_relaxed);
     g.songLen = 0;
@@ -214,20 +334,17 @@ LinkHub::LinkHub() {
             CloseHandle(h);
     }
 #else
-    int fd = shm_open(kShmName, O_CREAT | O_RDWR, 0666);
+    // Per user and owner-only: another user's segment, or one others can open, leaves linking within this process.
+    const std::string name = link::segmentName(static_cast<std::uint32_t>(geteuid()));
+    const int fd = link::openSegment(name.c_str(), size);
     if (fd >= 0) {
-        struct stat st{};
-        const bool okSize = (fstat(fd, &st) == 0 && static_cast<std::size_t>(st.st_size) >= size) ||
-                            (ftruncate(fd, static_cast<off_t>(size)) == 0);
-        if (okSize) {
-            void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-            if (p != MAP_FAILED) {
-                mapped = p;
-                shmFd_ = fd;
-            }
-        }
-        if (mapped == nullptr)
+        void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (p != MAP_FAILED) {
+            mapped = p;
+            shmFd_ = fd;
+        } else {
             close(fd);
+        }
     }
 #endif
 
@@ -363,7 +480,7 @@ LinkGroupStatus LinkHub::groupStatus(int group) const {
         buf[kMaxNameBytes - 1] = '\0';
         std::atomic_thread_fence(std::memory_order_acquire);
         if (g.songSeq.load(std::memory_order_acquire) == s1) {
-            st.songName = buf;
+            st.songName = link::cleanSongName(buf);
             break;
         }
     }
@@ -540,7 +657,7 @@ void LinkHub::publishPerformance(int group, std::uint64_t instanceId, const Perf
     if (g.leaderId.load(std::memory_order_acquire) != instanceId)
         return;
     const auto epoch = g.epoch.load(std::memory_order_acquire);
-    const WirePerformance w = toWire(p, epoch);
+    const link::WirePerformance w = link::toWire(p, epoch);
     const auto s = g.perfSeq.load(std::memory_order_relaxed);
     g.perfSeq.store(s + 1u, std::memory_order_release);
     std::atomic_thread_fence(std::memory_order_release);
@@ -560,13 +677,11 @@ bool LinkHub::pullPerformance(int group, Performance& out) const noexcept {
         const auto s1 = g.perfSeq.load(std::memory_order_acquire);
         if ((s1 & 1u) != 0u || s1 == 0u)
             continue;
-        const WirePerformance copy = g.perf;
+        const link::WirePerformance copy = g.perf;
         std::atomic_thread_fence(std::memory_order_acquire);
         const auto s2 = g.perfSeq.load(std::memory_order_acquire);
-        if (s1 == s2) {
-            out = fromWire(copy);
-            return true;
-        }
+        if (s1 == s2)
+            return link::fromWire(copy, out); // a consistent copy that is out of range is dropped, not retried
     }
     return false;
 }

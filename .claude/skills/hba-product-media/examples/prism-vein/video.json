@@ -1,0 +1,91 @@
+{
+ "work": "~/.cache/hba-media/work/prism-vein",
+ "bpm": 172,
+ "pluginTitle": "Prism Vein/",
+ "bg": "0x0b0d12",
+ "takes": {
+  "reese": {
+   "detail": [
+    24,
+    422
+   ]
+  },
+  "chords": {
+   "detail": [
+    24,
+    444
+   ]
+  },
+  "comb": {
+   "detail": [
+    632,
+    422
+   ]
+  }
+ },
+ "edl": [
+  [
+   "reese",
+   1,
+   3,
+   "wide",
+   "title"
+  ],
+  [
+   "reese",
+   3,
+   5,
+   "wide",
+   "context"
+  ],
+  [
+   "reese",
+   5,
+   9,
+   "close",
+   "reese"
+  ],
+  [
+   "reese",
+   9,
+   11,
+   "detail",
+   null
+  ],
+  [
+   "chords",
+   5,
+   9,
+   "close",
+   "chords"
+  ],
+  [
+   "chords",
+   9,
+   11,
+   "detail",
+   null
+  ],
+  [
+   "comb",
+   5,
+   9,
+   "close",
+   "comb"
+  ],
+  [
+   "comb",
+   9,
+   11,
+   "detail",
+   null
+  ],
+  [
+   "comb",
+   11,
+   13,
+   "wide",
+   "end"
+  ]
+ ]
+}

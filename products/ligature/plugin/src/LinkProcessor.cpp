@@ -216,7 +216,7 @@ void LinkProcessor::serviceMessageThread() {
     }
     hub.satelliteHeartbeat(group, role(), instanceId_);
     if (const auto json = hub.songIfNewer(group, seenSongGeneration_)) {
-        if (auto song = parseSong(*json)) {
+        if (auto song = link::decodeSong(*json)) {
             document_.mirror(*song);
             publishSong();
             state.state.setProperty(kSongProp, juce::String::fromUTF8(json->c_str()), nullptr);
