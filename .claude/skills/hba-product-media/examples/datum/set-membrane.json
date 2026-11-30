@@ -1,0 +1,94 @@
+{
+ "product": "datum",
+ "bpm": 172,
+ "bars": 16,
+ "window": [
+  1240,
+  580
+ ],
+ "laneHeight": 150,
+ "name": "Datum Demo - Membrane",
+ "tracks": [
+  {
+   "kind": "midi",
+   "name": "Datum",
+   "color": 20,
+   "notes": [],
+   "state": {
+    "seqRun": "1",
+    "refBassMode": "0"
+   },
+   "bundle": {
+    "seqRun": true,
+    "refBassMode": "Off"
+   },
+   "preset": "28-birch-22-studio",
+   "clip": "Seq · Birch 22 Studio",
+   "params": {
+    "tension": 0.3,
+    "punchAmt": 0.6,
+    "cavityHz": 0.2148,
+    "seqRun": 0.0
+   },
+   "automation": {
+    "tension": [
+     [
+      0,
+      0.15
+     ],
+     [
+      32,
+      0.75
+     ],
+     [
+      64,
+      0.35
+     ]
+    ],
+    "cavityHz": [
+     [
+      0,
+      0.1111
+     ],
+     [
+      40,
+      0.6296
+     ],
+     [
+      64,
+      0.2593
+     ]
+    ],
+    "punchAmt": [
+     [
+      0,
+      0.4
+     ],
+     [
+      48,
+      0.9
+     ],
+     [
+      64,
+      0.6
+     ]
+    ],
+    "seqRun": [
+     [
+      0,
+      0.0
+     ],
+     [
+      0.02,
+      1.0
+     ]
+    ]
+   },
+   "lanes": [
+    "tension",
+    "cavityHz",
+    "punchAmt"
+   ]
+  }
+ ]
+}

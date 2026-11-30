@@ -1,0 +1,94 @@
+{
+ "work": "~/.cache/hba-media/work/datum",
+ "bpm": 172,
+ "pluginTitle": "Datum/",
+ "bg": "0x0b0d12",
+ "takes": {
+  "neuro": {
+   "detail": [
+    24,
+    442
+   ]
+  },
+  "twint": {
+   "detail": [
+    24,
+    362
+   ]
+  },
+  "compose": {
+   "onset": 1.376,
+   "_why": "recorded with the transport stopped, the sequencer free-running: bar 1 is its first step-1 hit"
+  }
+ },
+ "gainDb": {
+  "twint": 2.0,
+  "membrane": 1.0,
+  "compose": 1.0
+ },
+ "edl": [
+  [
+   "neuro",
+   1,
+   3,
+   "wide",
+   "title"
+  ],
+  [
+   "neuro",
+   3,
+   5,
+   "wide",
+   "context"
+  ],
+  [
+   "neuro",
+   5,
+   9,
+   "close",
+   "neuro"
+  ],
+  [
+   "neuro",
+   9,
+   11,
+   "detail",
+   null
+  ],
+  [
+   "twint",
+   5,
+   9,
+   "close",
+   "twint"
+  ],
+  [
+   "twint",
+   9,
+   11,
+   "detail",
+   null
+  ],
+  [
+   "membrane",
+   5,
+   9,
+   "close",
+   "membrane"
+  ],
+  [
+   "compose",
+   1,
+   5,
+   "close",
+   "compose"
+  ],
+  [
+   "membrane",
+   11,
+   13,
+   "wide",
+   "end"
+  ]
+ ]
+}

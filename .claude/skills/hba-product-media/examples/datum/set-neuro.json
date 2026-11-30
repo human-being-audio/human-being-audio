@@ -1,0 +1,98 @@
+{
+ "product": "datum",
+ "bpm": 172,
+ "bars": 16,
+ "window": [
+  1240,
+  580
+ ],
+ "laneHeight": 150,
+ "name": "Datum Demo - Neuro",
+ "tracks": [
+  {
+   "kind": "midi",
+   "name": "Datum",
+   "color": 20,
+   "notes": [],
+   "state": {
+    "seqRun": "1",
+    "refBassMode": "0"
+   },
+   "bundle": {
+    "seqRun": true,
+    "refBassMode": "Off"
+   },
+   "preset": "01-neuro-core-52",
+   "clip": "Seq · Neuro Core 52",
+   "params": {
+    "punchAmt": 0.72,
+    "drive": 0.42,
+    "tight": 0.44,
+    "seqRun": 0.0
+   },
+   "automation": {
+    "punchAmt": [
+     [
+      0,
+      0.45
+     ],
+     [
+      32,
+      0.95
+     ],
+     [
+      48,
+      0.6
+     ],
+     [
+      64,
+      0.9
+     ]
+    ],
+    "drive": [
+     [
+      0,
+      0.3
+     ],
+     [
+      40,
+      0.75
+     ],
+     [
+      64,
+      0.5
+     ]
+    ],
+    "tight": [
+     [
+      0,
+      0.3
+     ],
+     [
+      32,
+      0.7
+     ],
+     [
+      64,
+      0.5
+     ]
+    ],
+    "seqRun": [
+     [
+      0,
+      0.0
+     ],
+     [
+      0.02,
+      1.0
+     ]
+    ]
+   },
+   "lanes": [
+    "punchAmt",
+    "drive",
+    "tight"
+   ]
+  }
+ ]
+}

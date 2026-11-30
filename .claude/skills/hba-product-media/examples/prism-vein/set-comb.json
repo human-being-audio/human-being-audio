@@ -1,0 +1,79 @@
+{
+ "product": "prism-vein",
+ "bpm": 172,
+ "bars": 16,
+ "window": [
+  1240,
+  580
+ ],
+ "laneHeight": 150,
+ "name": "Prism Vein Demo - Comb",
+ "tracks": [
+  {
+   "kind": "audio",
+   "name": "Fifths",
+   "color": 20,
+   "stem": "~/.cache/hba-media/stems/stem-fifths.wav",
+   "clip": "Saw Fifths",
+   "preset": "12-live-0ms-neuro-jam",
+   "state": {
+    "color": 0.5,
+    "inHarmMix": 0.66
+   },
+   "params": {
+    "decay": 0.5,
+    "tame": 0.5,
+    "grit": 0.3
+   },
+   "automation": {
+    "decay": [
+     [
+      0,
+      0.35
+     ],
+     [
+      32,
+      0.75
+     ],
+     [
+      64,
+      0.5
+     ]
+    ],
+    "tame": [
+     [
+      0,
+      0.3
+     ],
+     [
+      40,
+      0.8
+     ],
+     [
+      64,
+      0.55
+     ]
+    ],
+    "grit": [
+     [
+      0,
+      0.2
+     ],
+     [
+      32,
+      0.5
+     ],
+     [
+      64,
+      0.3
+     ]
+    ]
+   },
+   "lanes": [
+    "decay",
+    "tame",
+    "grit"
+   ]
+  }
+ ]
+}
