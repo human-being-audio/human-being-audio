@@ -25,6 +25,9 @@ class PluginModel final : public ui::Model {
     void beginCurveEdit() override { recordUndoBoundary(); }
     void setCustomLfoCurve(int lane, const hba::dsp::Curve& curve) override { processor_.curves.set(lane, curve); }
 
+    std::vector<CurveShape> userCurves() const override;
+    bool setUserCurves(const std::vector<CurveShape>& shapes) override;
+
     ModSlot modSlot(int index) const override {
         const auto m = processor_.modMatrix();
         return (index >= 0 && index < kModSlotCount) ? m[static_cast<std::size_t>(index)] : ModSlot{};

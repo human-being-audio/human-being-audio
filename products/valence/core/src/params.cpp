@@ -89,8 +89,12 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(ModSource::count
 };
 
 constexpr std::array<std::string_view, static_cast<std::size_t>(ModDest::count)> kModDestNames{
-    "Cutoff 1",   "Cutoff 2", "Res 1",     "Res 2",    "Drive",    "WT Morph",  "Shape/PW",
-    "Osc2 Pitch", "FM Amt",   "Hard Sync", "Ring Mod", "Filt Bal", "Phaser Hz", "Pan",
+    "Cutoff 1",   "Cutoff 2",    "Res 1",      "Res 2",      "Drive",       "WT Morph",  "Shape/PW", "Osc2 Pitch",
+    "FM Amt",     "Hard Sync",   "Ring Mod",   "Filt Bal",   "Phaser Hz",   "Pan",       "Detune",   "Density",
+    "Spread",     "Osc Mix",     "Sub",        "Noise",      "Osc2 Fine",   "Key Track", "Env Amt",  "Amp Atk",
+    "Amp Dec",    "Amp Sus",     "Amp Rel",    "Filt Atk",   "Filt Dec",    "Filt Sus",  "Filt Rel", "LFO1 Rate",
+    "LFO1 Depth", "LFO2 Rate",   "LFO2 Depth", "Phaser Mix", "Phaser Rate", "Chorus",    "Delay",    "Delay Time",
+    "Reverb",     "Reverb Size", "Glide",      "Level",      "Mono Sub",
 };
 } // namespace
 

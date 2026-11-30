@@ -861,6 +861,14 @@ struct Voice {
     double punchEnv = 0.0;
     double lastEnvFilt = 0.0;
 
+    // Matrix modulation of what a voice reads before its matrix runs (its envelopes and glide):
+    // taken from the previous sample, and cleared when the voice starts a new note.
+    struct HeldMods {
+        double ampA = 0.0, ampD = 0.0, ampS = 0.0, ampR = 0.0; // octaves of time; sustain in level
+        double fltA = 0.0, fltD = 0.0, fltS = 0.0, fltR = 0.0;
+        double glide = 0.0; // seconds
+    } held{};
+
     VoiceOscillator osc1{};
     VoiceOscillator osc2{};
     MultiFilterChannel filt1L{};
@@ -932,6 +940,13 @@ struct Engine::Impl {
     double modWheel = 0.0;
     double aftertouch = 0.0;
     double timbre = 0.5;
+
+    // The newest voice's per-voice sources and the LFOs' last values, a sample old: what the
+    // shared destinations (LFO rate and depth, the effects, the mono crossover) follow.
+    struct LeadSources {
+        double velocity = 0.0, key = 0.0, ampEnv = 0.0, filtEnv = 0.0;
+    } lead{};
+    double prevL1 = 0.0, prevL2 = 0.0;
     bool sustainDown = false;
     int lastNote = 60;
     int monoHeldCount = 0;
@@ -1165,6 +1180,7 @@ struct Engine::Impl {
             v.sustained = false;
             v.age = noteCounter;
             if (!alreadyLegato) {
+                v.held = {};
                 v.osc1.retrigger(true);
                 v.osc2.retrigger(true);
                 v.subPhase = 0.0;
@@ -1217,6 +1233,7 @@ struct Engine::Impl {
             v.gate = true;
             v.sustained = false;
             v.age = noteCounter;
+            v.held = {};
             v.ampEnv.trigger();
             v.filtEnv.trigger();
         }
@@ -1492,16 +1509,108 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double mw = d.smModWheel.next(d.modWheel);
         const double at = d.smAftertouch.next(d.aftertouch);
 
+        // Matrix routes to what every voice shares, once per sample.
+        double gLfo1Rate = 0.0, gLfo1Amt = 0.0, gLfo2Rate = 0.0, gLfo2Amt = 0.0;
+        double gPhaserMix = 0.0, gPhaserRate = 0.0, gChorus = 0.0, gDelay = 0.0, gDelayTime = 0.0;
+        double gReverb = 0.0, gReverbSize = 0.0, gMonoSub = 0.0;
+        for (const auto& slot : d.modMatrix) {
+            if (slot.source == ModSource::off || std::abs(slot.amount) < 1.0e-4f || modDestInfo(slot.dest).perVoice)
+                continue;
+            double src = 0.0;
+            switch (slot.source) {
+            case ModSource::off:
+            case ModSource::count:
+                continue;
+            case ModSource::velocity:
+                src = d.lead.velocity;
+                break;
+            case ModSource::modWheel:
+                src = mw;
+                break;
+            case ModSource::aftertouch:
+                src = at;
+                break;
+            case ModSource::timbre:
+                src = (d.timbre - 0.5) * 2.0;
+                break;
+            case ModSource::keyTrack:
+                src = d.lead.key;
+                break;
+            case ModSource::envAmp:
+                src = d.lead.ampEnv;
+                break;
+            case ModSource::envFilt:
+                src = d.lead.filtEnv;
+                break;
+            case ModSource::lfo1:
+                src = d.prevL1;
+                break;
+            case ModSource::lfo2:
+                src = d.prevL2;
+                break;
+            }
+            const double val = src * static_cast<double>(slot.amount) * modDestInfo(slot.dest).reach;
+            switch (slot.dest) {
+            case ModDest::lfo1Rate:
+                gLfo1Rate += val;
+                break;
+            case ModDest::lfo1Amt:
+                gLfo1Amt += val;
+                break;
+            case ModDest::lfo2Rate:
+                gLfo2Rate += val;
+                break;
+            case ModDest::lfo2Amt:
+                gLfo2Amt += val;
+                break;
+            case ModDest::phaserMix:
+                gPhaserMix += val;
+                break;
+            case ModDest::phaserRate:
+                gPhaserRate += val;
+                break;
+            case ModDest::chorusMix:
+                gChorus += val;
+                break;
+            case ModDest::delayMix:
+                gDelay += val;
+                break;
+            case ModDest::delayTime:
+                gDelayTime += val;
+                break;
+            case ModDest::reverbMix:
+                gReverb += val;
+                break;
+            case ModDest::reverbDecay:
+                gReverbSize += val;
+                break;
+            case ModDest::monoSubHz:
+                gMonoSub += val;
+                break;
+            default:
+                break;
+            }
+        }
+        const double l1Amt = std::clamp(lfo1Amt + gLfo1Amt, -1.0, 1.0);
+        const double l2Amt = std::clamp(lfo2Amt + gLfo2Amt, -1.0, 1.0);
+        // A tempo-synced LFO takes its rate from the host's position: moving it would jump the phase.
+        const bool l1Synced = isLfoSynced(static_cast<int>(lfo1Shape)),
+                   l2Synced = isLfoSynced(static_cast<int>(lfo2Shape));
+        const double l1Rate =
+            gLfo1Rate != 0.0 && !l1Synced ? std::clamp(lfo1Rate * std::exp2(gLfo1Rate), 0.01, 40.0) : lfo1Rate;
+        const double l2Rate =
+            gLfo2Rate != 0.0 && !l2Synced ? std::clamp(lfo2Rate * std::exp2(gLfo2Rate), 0.01, 40.0) : lfo2Rate;
+
         const double curPpq = transport.ppq + static_cast<double>(i) * beatsPerSample;
-        const double l1 =
-            d.lfo1.process(baseDt, lfo1Rate, lfo1Shape, d.customCurves[0], bpm, curPpq, transport.playing);
-        const double l2 =
-            d.lfo2.process(baseDt, lfo2Rate, lfo2Shape, d.customCurves[1], bpm, curPpq, transport.playing);
+        const double l1 = d.lfo1.process(baseDt, l1Rate, lfo1Shape, d.customCurves[0], bpm, curPpq, transport.playing);
+        const double l2 = d.lfo2.process(baseDt, l2Rate, lfo2Shape, d.customCurves[1], bpm, curPpq, transport.playing);
         lastLfo1 = l1;
         lastLfo2 = l2;
+        d.prevL1 = l1;
+        d.prevL2 = l2;
 
-        const double l1Mod = l1 * (lfo1Amt + 0.35 * mw);
-        const double l2Mod = l2 * lfo2Amt;
+        const double l1Mod = l1 * (l1Amt + 0.35 * mw);
+        const double l2Mod = l2 * l2Amt;
 
         double cut1OctMod = 0.45 * at;
         double cut2OctMod = 0.35 * at;
@@ -1551,13 +1660,13 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             driveMod += l1Mod * 0.5;
             break;
         case Lfo1Dest::filterFm:
-            filterFmDepth += std::max(0.0, lfo1Amt + 0.35 * mw) * (0.5 + 0.5 * l1);
+            filterFmDepth += std::max(0.0, l1Amt + 0.35 * mw) * (0.5 + 0.5 * l1);
             break;
         case Lfo1Dest::envMorph:
-            envToMorph += lfo1Amt;
+            envToMorph += l1Amt;
             break;
         case Lfo1Dest::envDrive:
-            envToDrive += lfo1Amt;
+            envToDrive += l1Amt;
             break;
         }
 
@@ -1587,16 +1696,16 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             panMod += l2Mod * 0.75;
             break;
         case Lfo2Dest::filterFm:
-            filterFmDepth += std::abs(lfo2Amt);
+            filterFmDepth += std::abs(l2Amt);
             break;
         case Lfo2Dest::envFm:
-            envToFm += lfo2Amt;
+            envToFm += l2Amt;
             break;
         case Lfo2Dest::envSync:
-            envToSync += lfo2Amt;
+            envToSync += l2Amt;
             break;
         case Lfo2Dest::envPitch:
-            envToPitchSt += lfo2Amt * 24.0;
+            envToPitchSt += l2Amt * 24.0;
             break;
         }
 
@@ -1618,6 +1727,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         const detail::UserWavetable* activeUserWt = d.currentUserWt();
         double matrixPhaserMod = 0.0;
+        Impl::LeadSources lead{};
+        std::uint64_t leadAge = 0;
+        bool leadFound = false;
 
         std::array<double, kStageTapCount> stageAcc{};
         std::array<std::array<float, 4>, kStageTapCount - 1> stageOs{};
@@ -1631,25 +1743,27 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 if (!v.active)
                     continue;
 
-                const double ampEnvVal = v.ampEnv.process(osDt, ampA, ampD, ampS, ampR);
+                const auto& hm = v.held;
+                const double ampEnvVal = v.ampEnv.process(osDt, ampA * std::exp2(hm.ampA), ampD * std::exp2(hm.ampD),
+                                                          ampS + hm.ampS, ampR * std::exp2(hm.ampR));
                 if (!v.ampEnv.active()) {
                     v.active = false;
                     v.lastEnvFilt = 0.0;
                     continue;
                 }
-                const double filtEnvVal = v.filtEnv.process(osDt, fltA, fltD, fltS, fltR);
+                const double filtEnvVal = v.filtEnv.process(osDt, fltA * std::exp2(hm.fltA), fltD * std::exp2(hm.fltD),
+                                                            fltS + hm.fltS, fltR * std::exp2(hm.fltR));
                 v.lastEnvFilt = filtEnvVal;
                 v.punchEnv *= punchDecay;
 
-                if (glideCoef < 1.0)
-                    v.currentPitchMidi += glideCoef * (v.targetPitchMidi - v.currentPitchMidi);
-                else
-                    v.currentPitchMidi = v.targetPitchMidi;
 
                 // Evaluate per-voice 8-slot Modulation Matrix (and Virus Unison LFO Phase Spread!)
                 double mCut1 = 0.0, mCut2 = 0.0, mRes1 = 0.0, mRes2 = 0.0;
                 double mDrive = 0.0, mMorph = 0.0, mShape = 0.0, mOsc2Semi = 0.0;
                 double mFm = 0.0, mSync = 0.0, mRing = 0.0, mFBal = 0.0, mPan = 0.0;
+                double mDetune = 0.0, mDensity = 0.0, mSpread = 0.0, mBal = 0.0, mSub = 0.0, mNoise = 0.0;
+                double mFine = 0.0, mKeyTrack = 0.0, mEnvAmt = 0.0, mLevelDb = 0.0;
+                Voice::HeldMods nextHeld{};
 
                 const double vL1 = (v.unisonLfoOffset > 1.0e-5)
                                        ? d.lfo1.evalAtOffset(v.unisonLfoOffset, lfo1Shape, d.customCurves[0])
@@ -1660,8 +1774,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
                 // In Uni 4x LFO mode, apply each voice's quadrature LFO phase spread even to primary LFO1/LFO2!
                 if (v.unisonLfoOffset > 1.0e-5) {
-                    const double dl1 = (vL1 - l1) * (lfo1Amt + 0.35 * mw);
-                    const double dl2 = (vL2 - l2) * lfo2Amt;
+                    const double dl1 = (vL1 - l1) * (l1Amt + 0.35 * mw);
+                    const double dl2 = (vL2 - l2) * l2Amt;
                     if (lfo1Dest == Lfo1Dest::cutoff1 || lfo1Dest == Lfo1Dest::cutoffBoth)
                         mCut1 += dl1 * 3.0;
                     if (lfo1Dest == Lfo1Dest::cutoffBoth)
@@ -1713,40 +1827,42 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                         src = vL2;
                         break;
                     }
-                    const double val = src * static_cast<double>(slot.amount);
+                    // How far a full-depth route moves each destination comes from one table, which
+                    // the editor draws from too.
+                    const double val = src * static_cast<double>(slot.amount) * modDestInfo(slot.dest).reach;
                     switch (slot.dest) {
                     case ModDest::cutoff1:
-                        mCut1 += val * 4.0;
+                        mCut1 += val;
                         break;
                     case ModDest::cutoff2:
-                        mCut2 += val * 4.0;
+                        mCut2 += val;
                         break;
                     case ModDest::res1:
-                        mRes1 += val * 0.65;
+                        mRes1 += val;
                         break;
                     case ModDest::res2:
-                        mRes2 += val * 0.65;
+                        mRes2 += val;
                         break;
                     case ModDest::drive:
-                        mDrive += val * 0.75;
+                        mDrive += val;
                         break;
                     case ModDest::wtMorph:
-                        mMorph += val * 0.75;
+                        mMorph += val;
                         break;
                     case ModDest::osc1Shape:
-                        mShape += val * 0.65;
+                        mShape += val;
                         break;
                     case ModDest::osc2Pitch:
-                        mOsc2Semi += val * 12.0;
+                        mOsc2Semi += val;
                         break;
                     case ModDest::fmAmount:
-                        mFm += val * 0.75;
+                        mFm += val;
                         break;
                     case ModDest::syncAmount:
-                        mSync += val * 0.75;
+                        mSync += val;
                         break;
                     case ModDest::ringMod:
-                        mRing += val * 0.75;
+                        mRing += val;
                         break;
                     case ModDest::filterBalance:
                         mFBal += val;
@@ -1758,13 +1874,104 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     case ModDest::pan:
                         mPan += val;
                         break;
-                    case ModDest::count:
+                    case ModDest::hyperDetune:
+                        mDetune += val;
+                        break;
+                    case ModDest::hyperDensity:
+                        mDensity += val;
+                        break;
+                    case ModDest::hyperSpread:
+                        mSpread += val;
+                        break;
+                    case ModDest::oscBalance:
+                        mBal += val;
+                        break;
+                    case ModDest::subLevel:
+                        mSub += val;
+                        break;
+                    case ModDest::noiseLevel:
+                        mNoise += val;
+                        break;
+                    case ModDest::osc2Fine:
+                        mFine += val;
+                        break;
+                    case ModDest::keyTrack:
+                        mKeyTrack += val;
+                        break;
+                    case ModDest::filtEnvAmt:
+                        mEnvAmt += val;
+                        break;
+                    case ModDest::ampAttack:
+                        nextHeld.ampA += val;
+                        break;
+                    case ModDest::ampDecay:
+                        nextHeld.ampD += val;
+                        break;
+                    case ModDest::ampSustain:
+                        nextHeld.ampS += val;
+                        break;
+                    case ModDest::ampRelease:
+                        nextHeld.ampR += val;
+                        break;
+                    case ModDest::filtAttack:
+                        nextHeld.fltA += val;
+                        break;
+                    case ModDest::filtDecay:
+                        nextHeld.fltD += val;
+                        break;
+                    case ModDest::filtSustain:
+                        nextHeld.fltS += val;
+                        break;
+                    case ModDest::filtRelease:
+                        nextHeld.fltR += val;
+                        break;
+                    case ModDest::glide:
+                        nextHeld.glide += val;
+                        break;
+                    case ModDest::level:
+                        mLevelDb += val;
+                        break;
+                    default: // shared destinations are applied once per sample, above
                         break;
                     }
                 }
+                v.held = nextHeld;
+
+                // Glide runs after the matrix, so a route to it acts from a note's first sample (the
+                // matrix's key source reads the pitch a sample old, which no one can hear).
+                double vGlideCoef = glideCoef;
+                if (nextHeld.glide != 0.0) {
+                    const double g = std::clamp(glideSec + nextHeld.glide, 0.0, 1.5);
+                    vGlideCoef = g > 0.0005 ? (1.0 - std::exp(-osDt / (g * 0.25))) : 1.0;
+                }
+                if (vGlideCoef < 1.0)
+                    v.currentPitchMidi += vGlideCoef * (v.targetPitchMidi - v.currentPitchMidi);
+                else
+                    v.currentPitchMidi = v.targetPitchMidi;
+
+                // This voice's own versions of what the matrix moves.
+                const double vDetune = std::clamp(effDetune + mDetune, 0.0, 1.0);
+                const double vDensity = std::clamp(densBase + mDensity, 1.0, 9.0);
+                const double vSpread = std::clamp(spreadBase + mSpread, 0.0, 1.0);
+                const double vSubLvl = std::clamp(subLvl + mSub, 0.0, 1.0);
+                const double vNoiseLvl = std::clamp(noiseLvl + mNoise, 0.0, 1.0);
+                const double vKeyTrack = std::clamp(keyTrack + mKeyTrack, 0.0, 1.0);
+                const double vEnvAmt = std::clamp(filtEnvAmt + mEnvAmt, -1.0, 1.0);
+                double vO1Gain = o1Gain, vO2Gain = o2Gain;
+                if (mBal != 0.0) {
+                    const double mix = std::clamp((oscBal + mBal + 1.0) * 0.5, 0.0, 1.0);
+                    vO1Gain = std::cos(mix * (0.5 * hba::dsp::kPi)) * 1.15;
+                    vO2Gain = std::sin(mix * (0.5 * hba::dsp::kPi)) * 1.15;
+                }
+
+                if (s == 0 && v.unisonSlot == 0 && (!leadFound || v.age > leadAge)) {
+                    leadFound = true;
+                    leadAge = v.age;
+                    lead = {static_cast<double>(v.velocity), vKeyNorm, ampEnvVal, filtEnvVal};
+                }
 
                 const double punchSemi = (subShape == SubShape::directPunch) ? (18.0 * v.punchEnv) : 0.0;
-                const double unisonDetuneSemi = v.unisonDetuneFactor * hba::dsp::hyperDetuneCurve(effDetune) * 0.42;
+                const double unisonDetuneSemi = v.unisonDetuneFactor * hba::dsp::hyperDetuneCurve(vDetune) * 0.42;
                 const double voiceMidi = v.currentPitchMidi + octaveSemi + bend + pitchModSemi +
                                          envToPitchSt * filtEnvVal + punchSemi + unisonDetuneSemi;
                 const double freq1 = hba::dsp::midiToHz(std::clamp(voiceMidi, 8.0, 127.0));
@@ -1780,21 +1987,21 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double vFBal = std::clamp(effFBal + mFBal, -1.0, 1.0);
 
                 const double syncSweepSemi = vSync * 24.0;
-                const double freq2 = hba::dsp::midiToHz(std::clamp(
-                    voiceMidi + osc2Semi + osc2Fine * 0.01 + syncSweepSemi + osc2PitchModSemi + mOsc2Semi, 8.0, 132.0));
+                const double freq2 = hba::dsp::midiToHz(std::clamp(voiceMidi + osc2Semi + (osc2Fine + mFine) * 0.01 +
+                                                                       syncSweepSemi + osc2PitchModSemi + mOsc2Semi,
+                                                                   8.0, 132.0));
 
                 double o1L = 0.0, o1R = 0.0, o1SyncFrac = 0.0;
                 const bool o1Wrapped =
-                    v.osc1.process(d.wtBank, activeUserWt, osc1Mode, osc1Wave, freq1, d.osRate, densBase, effDetune,
-                                   spreadBase, vMorph, vShape, 0.0, false, 0.0, o1SyncFrac, o1L, o1R);
+                    v.osc1.process(d.wtBank, activeUserWt, osc1Mode, osc1Wave, freq1, d.osRate, vDensity, vDetune,
+                                   vSpread, vMorph, vShape, 0.0, false, 0.0, o1SyncFrac, o1L, o1R);
                 const double o1Mono = 0.5 * (o1L + o1R);
 
                 const bool doSync = (vSync > 0.005) && o1Wrapped;
                 const double fmPhase = vFm * 1.85 * o1Mono;
                 double o2L = 0.0, o2R = 0.0, unusedSyncFrac = 0.0;
-                v.osc2.process(d.wtBank, activeUserWt, osc2Mode, osc2Wave, freq2, d.osRate, std::min(densBase, 5.0),
-                               effDetune, spreadBase, vMorph, vShape, fmPhase, doSync, o1SyncFrac, unusedSyncFrac, o2L,
-                               o2R);
+                v.osc2.process(d.wtBank, activeUserWt, osc2Mode, osc2Wave, freq2, d.osRate, std::min(vDensity, 5.0),
+                               vDetune, vSpread, vMorph, vShape, fmPhase, doSync, o1SyncFrac, unusedSyncFrac, o2L, o2R);
 
                 // Phase-coherent Sub Oscillator (-1 octave, or Direct Mono Sub Bypass!)
                 const double subFreq =
@@ -1810,7 +2017,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 if (v.subPhase >= 1.0)
                     v.subPhase -= std::floor(v.subPhase);
                 double subSig = 0.0;
-                if (subLvl > 0.001) {
+                if (vSubLvl > 0.001) {
                     if (subShape == SubShape::sine || subShape == SubShape::directSine ||
                         subShape == SubShape::directPunch)
                         subSig = std::sin(hba::dsp::kTwoPi * v.subPhase);
@@ -1822,20 +2029,20 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 }
 
                 double nL = 0.0, nR = 0.0;
-                if (noiseLvl > 0.0005) {
-                    nL = v.noiseRng.nextBipolar() * noiseLvl * 0.55;
-                    nR = v.noiseRng.nextBipolar() * noiseLvl * 0.55;
+                if (vNoiseLvl > 0.0005) {
+                    nL = v.noiseRng.nextBipolar() * vNoiseLvl * 0.55;
+                    nR = v.noiseRng.nextBipolar() * vNoiseLvl * 0.55;
                 }
 
                 const double ringL = o1L * o2L * 1.4 * vRing;
                 const double ringR = o1R * o2R * 1.4 * vRing;
 
-                const double filteredSub = subIsDirect ? 0.0 : (subSig * subLvl * 0.72);
-                const double mixL = o1L * o1Gain + o2L * o2Gain + filteredSub + nL + ringL;
-                const double mixR = o1R * o1Gain + o2R * o2Gain + filteredSub + nR + ringR;
+                const double filteredSub = subIsDirect ? 0.0 : (subSig * vSubLvl * 0.72);
+                const double mixL = o1L * vO1Gain + o2L * vO2Gain + filteredSub + nL + ringL;
+                const double mixR = o1R * vO1Gain + o2R * vO2Gain + filteredSub + nR + ringR;
 
-                const double ktOct = keyTrack * ((voiceMidi - 60.0) / 12.0);
-                const double envOct = filtEnvAmt * (0.45 + 0.55 * static_cast<double>(v.velocity)) * filtEnvVal * 5.2;
+                const double ktOct = vKeyTrack * ((voiceMidi - 60.0) / 12.0);
+                const double envOct = vEnvAmt * (0.45 + 0.55 * static_cast<double>(v.velocity)) * filtEnvVal * 5.2;
                 const double punchFiltOct = v.monoPunchMode ? (1.8 * v.punchEnv) : 0.0;
                 const double audioFmOct = filterFmDepth * 2.2 * o1Mono;
                 const double fc1 =
@@ -1948,10 +2155,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 }
 
                 case FilterRouting::split: {
-                    double src1L = o1L * o1Gain + filteredSub + nL * 0.5;
-                    double src1R = o1R * o1Gain + filteredSub + nR * 0.5;
-                    double src2L = o2L * o2Gain + ringL + nL * 0.5;
-                    double src2R = o2R * o2Gain + ringR + nR * 0.5;
+                    double src1L = o1L * vO1Gain + filteredSub + nL * 0.5;
+                    double src1R = o1R * vO1Gain + filteredSub + nR * 0.5;
+                    double src2L = o2L * vO2Gain + ringL + nL * 0.5;
+                    double src2R = o2R * vO2Gain + ringR + nR * 0.5;
                     tapSrcA = 0.5 * (src1L + src1R);
                     tapSrcB = 0.5 * (src2L + src2R);
 
@@ -1985,8 +2192,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
                 const double velGain = 0.25 + 0.75 * static_cast<double>(v.velocity);
                 const double punchAmpBoost = v.monoPunchMode ? (1.0 + 0.55 * v.punchEnv) : 1.0;
-                const double vGain = ampEnvVal * velGain * punchAmpBoost * v.unisonGain * 0.42;
-                const double totalPan = std::clamp(panMod + mPan + v.unisonPan * spreadBase * 0.85, -1.0, 1.0);
+                const double levelGain = mLevelDb != 0.0 ? hba::dsp::dbToGain(std::min(mLevelDb, 12.0)) : 1.0;
+                const double vGain = ampEnvVal * velGain * punchAmpBoost * v.unisonGain * 0.42 * levelGain;
+                const double totalPan = std::clamp(panMod + mPan + v.unisonPan * vSpread * 0.85, -1.0, 1.0);
                 const double panL = std::clamp(1.0 - totalPan * 0.5, 0.15, 1.45);
                 const double panR = std::clamp(1.0 + totalPan * 0.5, 0.15, 1.45);
                 busL += sigL * vGain * panL;
@@ -2000,8 +2208,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     stageAcc[static_cast<std::size_t>(StageTap::voices)] += 0.5 * (sigL + sigR) * vGain;
                 }
                 // Only primary unison voice (slot 0) feeds Direct Sub so sub stays 100% phase-locked under 4x Unison!
-                if (subIsDirect && subLvl > 0.001 && v.unisonSlot == 0)
-                    busDirectSub += subSig * subLvl * ampEnvVal * velGain * punchAmpBoost * 0.46;
+                if (subIsDirect && vSubLvl > 0.001 && v.unisonSlot == 0)
+                    busDirectSub += subSig * vSubLvl * ampEnvVal * velGain * punchAmpBoost * levelGain * 0.46;
 
                 if (s == 0 && v.note == d.lastNote && v.unisonSlot == 0) {
                     lastEffCut1 = fc1;
@@ -2018,20 +2226,34 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             osDirectSub[static_cast<std::size_t>(s)] = static_cast<float>(busDirectSub);
         }
 
+        // With every voice gone the envelopes are at rest, but the last velocity and key stand: an
+        // effect they set must not snap back and cut its own tail.
+        if (leadFound)
+            d.lead = lead;
+        else
+            d.lead.ampEnv = d.lead.filtEnv = 0.0;
+
         double outL = static_cast<double>(d.decimatorL.process(osBufL.data()));
         double outR = static_cast<double>(d.decimatorR.process(osBufR.data()));
         const double directSub = static_cast<double>(d.decimatorDirectSub.process(osDirectSub.data()));
 
         // Master Character Engine + FX chain
         d.character.process(outL, outR, charMode);
-        d.phaser.process(outL, outR, phaserMix, phaserRate, phaserMod + matrixPhaserMod);
-        d.chorus.process(outL, outR, chorusMix);
-        d.delay.process(outL, outR, delayMix, delayTime);
-        d.reverb.process(outL, outR, reverbMix, reverbDecay);
+        const auto unit = [](double v) { return std::clamp(v, 0.0, 1.0); };
+        const double fxPhaserRate = gPhaserRate != 0.0 ? phaserRate * std::exp2(gPhaserRate) : phaserRate;
+        const double fxDelayTime =
+            gDelayTime != 0.0 ? std::clamp(delayTime * std::exp2(gDelayTime), 0.04, 1.0) : delayTime;
+        const double fxReverbSize =
+            gReverbSize != 0.0 ? std::clamp(reverbDecay * std::exp2(gReverbSize), 0.2, 8.0) : reverbDecay;
+        d.phaser.process(outL, outR, unit(phaserMix + gPhaserMix), fxPhaserRate, phaserMod + matrixPhaserMod);
+        d.chorus.process(outL, outR, unit(chorusMix + gChorus));
+        d.delay.process(outL, outR, unit(delayMix + gDelay), fxDelayTime);
+        d.reverb.process(outL, outR, unit(reverbMix + gReverb), fxReverbSize);
 
         // LR4 Linkwitz-Riley Mono Sub Crossover
-        if (monoSubHz > 22.0) {
-            const auto xCoefs = hba::dsp::butterworth(monoSubHz, d.sampleRate);
+        const double crossHz = gMonoSub != 0.0 ? std::clamp(monoSubHz * std::exp2(gMonoSub), 20.0, 180.0) : monoSubHz;
+        if (crossHz > 22.0) {
+            const auto xCoefs = hba::dsp::butterworth(crossHz, d.sampleRate);
             double lowL = 0.0, hiL = 0.0, lowR = 0.0, hiR = 0.0;
             d.monoSplitL.process(xCoefs, outL, lowL, hiL);
             d.monoSplitR.process(xCoefs, outR, lowR, hiR);

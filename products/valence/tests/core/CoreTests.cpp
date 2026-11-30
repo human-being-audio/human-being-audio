@@ -48,3 +48,20 @@ TEST_CASE("Valence preset JSON serializes and parses losslessly", "[core]") {
     CHECK(parsed->params.choice(vl::ParamId::satType) == static_cast<int>(vl::SatType::parabolicC1));
     CHECK(parsed->params.flag(vl::ParamId::vintageAir));
 }
+
+TEST_CASE("Valence curve shapes round-trip and skip what does not parse", "[core]") {
+    hba::dsp::Curve curve{};
+    hba::dsp::addPoint(curve, {0.0f, -1.0f, 0.3f, hba::dsp::Segment::line});
+    hba::dsp::addPoint(curve, {0.4f, 0.8f, 0.0f, hba::dsp::Segment::hold});
+    const std::vector<vl::CurveShape> shapes{{"Mine", curve}, {"Two", curve}};
+    const auto back = vl::parseCurveShapes(vl::serialiseCurveShapes(shapes));
+    REQUIRE(back.size() == 2);
+    CHECK(back[0].name == "Mine");
+    CHECK(back[1].curve == curve);
+
+    CHECK(vl::parseCurveShapes("not json").empty());
+    const auto partial = vl::parseCurveShapes(R"({"shapes": [{"name": "Bad", "points": 3},
+        {"name": "Good", "points": [[0.0, 0.5, 0.0, "line"]]}]})");
+    REQUIRE(partial.size() == 1);
+    CHECK(partial[0].name == "Good");
+}

@@ -1554,8 +1554,10 @@ std::unique_ptr<Page> lfoPage(Context& ctx, int lane) {
     });
     p.tape(amt, "DEPTH");
     auto* editor = p.adopt(makeCurveEditor(ctx, lane));
-    p.onLayout = [&p, editor] {
+    auto* shelf = p.adopt(makeShapeShelf(ctx, lane));
+    p.onLayout = [&p, editor, shelf] {
         editor->setBounds(p.px(kRightX - 40.0f), p.px(20.0f), p.px(kRightW + 40.0f), p.height() - p.px(30.0f));
+        shelf->setBounds(p.px(kCentreX), p.px(150.0f), p.px(kCentreW), p.px(112.0f));
     };
     return page;
 }

@@ -728,3 +728,142 @@ TEST_CASE("Stage scope returns the newest samples in order across a wrap", "[eng
     REQUIRE(wide[4] == static_cast<float>(total - static_cast<int>(vl::StageScope::kMaxRead) + 1));
     REQUIRE(wide.back() == static_cast<float>(total));
 }
+
+namespace {
+
+// One note through a fresh engine with a modulation matrix, held then released.
+struct Render {
+    std::vector<float> l, r;
+};
+
+Render renderRouted(const vl::Params& p, const vl::ModMatrix& matrix, int note, float velocity, float modWheel = 0.0f) {
+    constexpr double kRate = 48000.0;
+    constexpr int kBlock = 256;
+    vl::Engine engine;
+    engine.prepare(kRate, kBlock, 2);
+    engine.setModMatrix(matrix);
+    engine.setModWheel(modWheel);
+    Render out;
+    const int hold = 24000, tail = 14400;
+    out.l.resize(static_cast<std::size_t>(hold + tail));
+    out.r.resize(out.l.size());
+    vl::Transport transport;
+    engine.noteOn(note, velocity);
+    bool released = false;
+    for (int at = 0; at < hold + tail; at += kBlock) {
+        if (at >= hold && !released) {
+            engine.noteOff(note);
+            released = true;
+        }
+        const int n = std::min(kBlock, hold + tail - at);
+        engine.process(p, transport, out.l.data() + at, out.r.data() + at, n);
+    }
+    return out;
+}
+
+double rmsRange(const Render& x, std::size_t start, std::size_t end) { return rmsOf(x.l, x.r, start, end); }
+
+} // namespace
+
+TEST_CASE("Every matrix destination moves the sound and stays bounded", "[engine][matrix]") {
+    vl::Params p;
+    p[vl::ParamId::lfo2Amt] = 0.3f;   // so LFO 2's rate is audible
+    p[vl::ParamId::phaserMix] = 0.4f; // so the phaser's frequency is audible
+    const int note = 48;              // away from middle C, so key tracking is audible
+    const Render base = renderRouted(p, vl::ModMatrix{}, note, 0.9f);
+
+    for (int d = 0; d < static_cast<int>(vl::ModDest::count); ++d) {
+        const auto dest = static_cast<vl::ModDest>(d);
+        CAPTURE(vl::modDestName(dest));
+        vl::ModMatrix matrix{};
+        matrix[0] = {vl::ModSource::velocity, dest, 1.0f};
+        const Render routed = renderRouted(p, matrix, note, 0.9f);
+
+        double diff = 0.0;
+        float peak = 0.0f;
+        for (std::size_t i = 0; i < routed.l.size(); ++i) {
+            REQUIRE(std::isfinite(routed.l[i]));
+            REQUIRE(std::isfinite(routed.r[i]));
+            peak = std::max({peak, std::abs(routed.l[i]), std::abs(routed.r[i])});
+            diff += std::abs(static_cast<double>(routed.l[i] - base.l[i])) +
+                    std::abs(static_cast<double>(routed.r[i] - base.r[i]));
+        }
+        CHECK(peak <= 1.0f);
+        // The limiter and the output guard keep anything finite and in range, so also ask that the
+        // note is still there: a destination that broke the voice would leave silence.
+        CHECK(rmsRange(routed, 4800, 24000) > 0.1 * rmsRange(base, 4800, 24000));
+        // One note has nowhere to glide from, and filter balance only acts in Parallel and Split.
+        if (dest != vl::ModDest::glide && dest != vl::ModDest::filterBalance)
+            CHECK(diff > 1.0e-3);
+    }
+}
+
+TEST_CASE("Velocity to level and to attack time act on each voice", "[engine][matrix]") {
+    vl::Params p;
+    const Render plain = renderRouted(p, vl::ModMatrix{}, 48, 1.0f);
+
+    vl::ModMatrix quieter{};
+    quieter[0] = {vl::ModSource::velocity, vl::ModDest::level, -1.0f}; // -24 dB at full velocity
+    const Render soft = renderRouted(p, quieter, 48, 1.0f);
+    CHECK(rmsRange(soft, 4800, 20000) < 0.1 * rmsRange(plain, 4800, 20000));
+
+    vl::ModMatrix slower{};
+    slower[0] = {vl::ModSource::velocity, vl::ModDest::ampAttack, 1.0f}; // four octaves longer
+    const Render swell = renderRouted(p, slower, 48, 1.0f);
+    CHECK(rmsRange(swell, 0, 480) < 0.5 * rmsRange(plain, 0, 480));
+    CHECK(rmsRange(swell, 12000, 20000) == Catch::Approx(rmsRange(plain, 12000, 20000)).epsilon(0.25));
+}
+
+TEST_CASE("Shared destinations follow a source with no voice of its own", "[engine][matrix]") {
+    vl::Params p;
+    p[vl::ParamId::reverbMix] = 0.0f;
+    p[vl::ParamId::delayMix] = 0.0f;
+    p[vl::ParamId::ampRelease] = 0.02f; // so the tail is all reverb
+    vl::ModMatrix matrix{};
+    matrix[0] = {vl::ModSource::modWheel, vl::ModDest::reverbMix, 1.0f};
+    const Render dry = renderRouted(p, matrix, 48, 0.8f, 0.0f);
+    const Render wet = renderRouted(p, matrix, 48, 0.8f, 1.0f);
+    // After the release the reverb's tail is what is left.
+    CHECK(rmsRange(wet, 30000, 38400) > 2.0 * rmsRange(dry, 30000, 38400));
+}
+
+TEST_CASE("Destination table names a distinct control for each destination", "[core][matrix]") {
+    for (int d = 0; d < static_cast<int>(vl::ModDest::count); ++d) {
+        const auto info = vl::modDestInfo(static_cast<vl::ModDest>(d));
+        CHECK(info.reach > 0.0);
+        if (info.param == vl::ParamId::count)
+            continue;
+        CHECK(vl::modDestFor(info.param) == static_cast<vl::ModDest>(d));
+        CHECK(vl::spec(info.param).kind == vl::ParamKind::continuous);
+        CHECK(vl::findModDest(vl::modDestName(static_cast<vl::ModDest>(d))) == static_cast<vl::ModDest>(d));
+    }
+}
+
+TEST_CASE("A route to glide slides from the first sample of a note", "[engine][matrix]") {
+    constexpr double kRate = 48000.0;
+    vl::Params p;
+    p[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::mono);
+    p[vl::ParamId::glide] = 0.0f;
+    const auto pitchAfter = [&](bool routed) {
+        vl::Engine engine;
+        engine.prepare(kRate, 256, 2);
+        engine.setPlayMode(vl::PlayMode::mono);
+        vl::ModMatrix matrix{};
+        if (routed)
+            matrix[0] = {vl::ModSource::modWheel, vl::ModDest::glide, 1.0f};
+        engine.setModMatrix(matrix);
+        engine.setModWheel(1.0f); // the same in both runs: the wheel also deepens LFO 1
+        std::vector<float> l(256), r(256);
+        vl::Transport transport;
+        engine.noteOn(36, 1.0f);
+        for (int b = 0; b < 40; ++b)
+            engine.process(p, transport, l.data(), r.data(), 256);
+        engine.noteOff(36);
+        engine.noteOn(60, 1.0f);
+        engine.process(p, transport, l.data(), r.data(), 256);
+        return engine.telemetry().effCutoff1; // key tracking follows the gliding pitch
+    };
+    // Two octaves up with key tracking at 50%: an instant jump lands the cutoff an octave higher at
+    // once; a glide is still well short of that after one block.
+    CHECK(pitchAfter(true) < 0.8f * pitchAfter(false));
+}

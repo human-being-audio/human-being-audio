@@ -1005,7 +1005,8 @@ void TextButton::draw(visage::Canvas& canvas) {
     const float rest = !enabled_ ? 0.18f : (active_ ? 1.0f : 0.42f);
     const float a = lerp(rest, 1.0f, hover_.value) * (1.0f - 0.35f * press_.value);
     text(canvas, context_, label_, 0.0f, 0.0f, width(), height(), size_, a, active_ ? Weight::medium : weight_, just_);
-    hba::ui::drawKeyboardFocus(canvas, *this, context_.scale);
+    if (focusCue_.visible)
+        hba::ui::drawKeyboardFocus(canvas, *this, context_.scale);
 }
 
 void TextButton::mouseEnter(const visage::MouseEvent&) {
@@ -1041,7 +1042,7 @@ void TextButton::activate() {
 
 // Return or Space presses it; with Shift, its secondary action (what a right-click opens).
 bool TextButton::keyPress(const visage::KeyEvent& key) {
-    if (!enabled_ || key.isMainModifier())
+    if (!enabled_ || key.isMainModifier() || !focusCue_.visible) // after a click, Space is the host's
         return false;
     if (key.keyCode() != visage::KeyCode::Return && key.keyCode() != visage::KeyCode::Space)
         return false;

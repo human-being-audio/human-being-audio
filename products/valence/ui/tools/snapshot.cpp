@@ -147,6 +147,18 @@ class SnapshotModel final : public vl::ui::Model {
         return curves_[static_cast<std::size_t>(std::clamp(lane, 0, vl::kLfoLaneCount - 1))];
     }
 
+    void setCustomLfoCurve(int lane, const hba::dsp::Curve& curve) override {
+        curves_[static_cast<std::size_t>(std::clamp(lane, 0, vl::kLfoLaneCount - 1))] = curve;
+        if (engine_)
+            engine_->setCustomLfoCurves(curves_);
+    }
+
+    std::vector<vl::CurveShape> userCurves() const override { return shapes_; }
+    bool setUserCurves(const std::vector<vl::CurveShape>& shapes) override {
+        shapes_ = shapes;
+        return true;
+    }
+
     // The matrix is held here only so its editor can be exercised; the snapshot engine ignores it.
     vl::ModSlot modSlot(int index) const override {
         return matrix_[static_cast<std::size_t>(std::clamp(index, 0, vl::kModSlotCount - 1))];
@@ -159,6 +171,7 @@ class SnapshotModel final : public vl::ui::Model {
   private:
     vl::Params params_{};
     vl::ModMatrix matrix_ = vl::defaultModMatrix();
+    std::vector<vl::CurveShape> shapes_;
     vl::LfoCurves curves_ = vl::defaultLfoCurves();
     vl::TelemetrySnapshot vis_{};
     std::unique_ptr<vl::Engine> engine_;

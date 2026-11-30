@@ -128,57 +128,70 @@ constexpr std::array<float, 8> kDepths{0.25f, 0.5f, 0.75f, 1.0f, -0.25f, -0.5f, 
 
 } // namespace
 
-std::optional<ModDest> destFor(ParamId id) {
-    switch (id) {
-    case ParamId::cutoff1:
-        return ModDest::cutoff1;
-    case ParamId::cutoff2:
-        return ModDest::cutoff2;
-    case ParamId::res1:
-        return ModDest::res1;
-    case ParamId::res2:
-        return ModDest::res2;
-    case ParamId::drive:
-        return ModDest::drive;
-    case ParamId::wtMorph:
-        return ModDest::wtMorph;
-    case ParamId::osc1Shape:
-        return ModDest::osc1Shape;
-    case ParamId::osc2Semi:
-        return ModDest::osc2Pitch;
-    case ParamId::fmAmount:
-        return ModDest::fmAmount;
-    case ParamId::syncAmount:
-        return ModDest::syncAmount;
-    case ParamId::ringMod:
-        return ModDest::ringMod;
-    case ParamId::filterBalance:
-        return ModDest::filterBalance;
-    default:
-        return std::nullopt;
-    }
+std::optional<ModDest> destFor(ParamId id) { return modDestFor(id); }
+
+// The engine's reach (octaves or units) as a share of the control's whole range.
+float destReach(ModDest dest) {
+    const auto info = modDestInfo(dest);
+    if (info.param == ParamId::count)
+        return 0.5f;
+    const auto& s = spec(info.param);
+    const bool log = s.skew == 0.0f && s.min > 0.0f;
+    const double span =
+        log ? std::log2(static_cast<double>(s.max) / static_cast<double>(s.min)) : static_cast<double>(s.max - s.min);
+    return span > 0.0 ? static_cast<float>(info.reach / span) : 0.0f;
 }
 
-// From the engine's matrix: +/-4 octaves on a cutoff, 12 semitones on Osc 2, and so on.
-float destReach(ModDest dest) {
+const char* destGroup(ModDest dest) {
     switch (dest) {
+    case ModDest::hyperDetune:
+    case ModDest::hyperDensity:
+    case ModDest::hyperSpread:
+    case ModDest::wtMorph:
+    case ModDest::osc1Shape:
+    case ModDest::osc2Pitch:
+    case ModDest::osc2Fine:
+    case ModDest::fmAmount:
+    case ModDest::syncAmount:
+    case ModDest::ringMod:
+    case ModDest::oscBalance:
+    case ModDest::subLevel:
+    case ModDest::noiseLevel:
+        return "Oscillators";
     case ModDest::cutoff1:
-    case ModDest::cutoff2: {
-        const auto& s = spec(dest == ModDest::cutoff1 ? ParamId::cutoff1 : ParamId::cutoff2);
-        return 4.0f / std::log2(s.max / s.min);
-    }
+    case ModDest::cutoff2:
     case ModDest::res1:
     case ModDest::res2:
-    case ModDest::osc1Shape:
-        return 0.65f;
-    case ModDest::osc2Pitch: {
-        const auto& s = spec(ParamId::osc2Semi);
-        return 12.0f / (s.max - s.min);
-    }
+    case ModDest::drive:
     case ModDest::filterBalance:
-        return 0.5f;
+    case ModDest::keyTrack:
+    case ModDest::filtEnvAmt:
+        return "Filters";
+    case ModDest::ampAttack:
+    case ModDest::ampDecay:
+    case ModDest::ampSustain:
+    case ModDest::ampRelease:
+    case ModDest::filtAttack:
+    case ModDest::filtDecay:
+    case ModDest::filtSustain:
+    case ModDest::filtRelease:
+        return "Envelopes";
+    case ModDest::lfo1Rate:
+    case ModDest::lfo1Amt:
+    case ModDest::lfo2Rate:
+    case ModDest::lfo2Amt:
+        return "LFOs";
+    case ModDest::phaserMix:
+    case ModDest::phaserRate:
+    case ModDest::phaserFreq:
+    case ModDest::chorusMix:
+    case ModDest::delayMix:
+    case ModDest::delayTime:
+    case ModDest::reverbMix:
+    case ModDest::reverbDecay:
+        return "Effects";
     default:
-        return 0.75f;
+        return "Voice";
     }
 }
 
@@ -346,7 +359,7 @@ void showControlMenu(Context& ctx, visage::Frame& anchor, ParamId id, visage::Po
         if (!routes.empty())
             menu.addOption(-3, "Alt-drag the control to set depth").enable(false);
     } else {
-        menu.addOption(-3, "Not a matrix destination yet").enable(false);
+        menu.addOption(-3, "A choice, not a modulation target").enable(false);
     }
     menu.addBreak();
     menu.addOption(kReset, "Reset to default");

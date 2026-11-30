@@ -22,6 +22,8 @@ struct Route {
 std::optional<ModDest> destFor(ParamId id);
 // How far a full-depth route moves the control, as a fraction of its whole range.
 float destReach(ModDest dest);
+// The section a destination belongs to, for grouped menus.
+const char* destGroup(ModDest dest);
 const char* sourceTag(ModSource source);
 // True for sources that swing both ways about the control's value (LFOs, slide, key position).
 bool sourceBipolar(ModSource source);

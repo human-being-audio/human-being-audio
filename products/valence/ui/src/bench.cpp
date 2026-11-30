@@ -129,7 +129,7 @@ class Bench final : public Panel {
         beamLayer_.setPostEffect(&bloom_);
 
         // The cutoff plates and the crystal take a carried source, like any other control.
-        for (Elem el : {Elem::filter1, Elem::saturate, Elem::filter2})
+        for (Elem el : {Elem::lens, Elem::filter1, Elem::saturate, Elem::filter2, Elem::output})
             context_.modTargets.push_back(
                 {this, *dragParam(el), [this, el](float x, float y) { return hit(x, y) == el; }});
         // Dust in the beam: fixed pseudo-random motes, so the picture is stable from run to run.

@@ -243,7 +243,10 @@ class TextButton final : public visage::Frame, public Live, public hba::ui::Acti
     void mouseExit(const visage::MouseEvent&) override;
     void mouseDown(const visage::MouseEvent& e) override;
     bool keyPress(const visage::KeyEvent& key) override;
-    void focusChanged(bool, bool) override { redraw(); }
+    void focusChanged(bool focused, bool clicked) override {
+        focusCue_.changed(focused, clicked);
+        redraw();
+    }
     void activate() override;
 
   private:
@@ -256,6 +259,7 @@ class TextButton final : public visage::Frame, public Live, public hba::ui::Acti
     Smooth hover_;
     Smooth press_;
     bool enabled_ = true, active_ = false, hovered_ = false;
+    hba::ui::FocusVisibility focusCue_;
 };
 
 // Interactive ADSR. Drag the nodes: attack and release sideways, the decay/sustain corner both ways.

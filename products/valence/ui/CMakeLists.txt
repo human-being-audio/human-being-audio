@@ -15,6 +15,7 @@ add_library(vl_ui STATIC
     src/mod.h
     src/motion.cpp
     src/panels.h
+    src/shapes.cpp
     src/spectrum.cpp
     src/spectrum.h
     src/theme.cpp

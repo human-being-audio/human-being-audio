@@ -29,6 +29,11 @@ function(hba_add_visage)
     )
     if(WIN32)
         include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/windows/visage.cmake")
+    elseif(APPLE)
+        # Keys the editor does not use reach the host (a DAW's computer keyboard), and macOS text
+        # input (the press-and-hold accent picker) runs only while a text field has focus.
+        set(visage_platform_patch PATCHES
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/macos/visage-1.0.0-macos-key-passthrough.patch")
     endif()
     CPMAddPackage(
         NAME visage

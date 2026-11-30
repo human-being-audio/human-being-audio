@@ -41,5 +41,6 @@ std::unique_ptr<Panel> makeLibrary(Context& context);  // the preset browser (a 
 // Motion editors used by the deck.
 std::unique_ptr<Panel> makeCurveEditor(Context& context, int lane);
 std::unique_ptr<Panel> makeMatrixEditor(Context& context);
+std::unique_ptr<Panel> makeShapeShelf(Context& context, int lane); // factory and saved LFO shapes
 
 } // namespace vl::ui

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Motion editors: the drawable LFO curve and the eight-route matrix.
+#include "mod.h"
 #include "panels.h"
 
 #include <hba/dsp/curve.h>
@@ -15,55 +16,9 @@ namespace vl::ui {
 
 namespace {
 
-hba::dsp::Curve presetCurve(int which) {
-    using hba::dsp::addPoint;
-    using hba::dsp::Segment;
-    hba::dsp::Curve c{};
-    switch (which) {
-    case 0: // Pump
-        addPoint(c, {0.0f, -0.85f, -0.45f, Segment::line});
-        addPoint(c, {0.22f, 1.0f, 0.35f, Segment::line});
-        addPoint(c, {0.58f, -0.15f, -0.35f, Segment::line});
-        addPoint(c, {0.78f, 0.72f, 0.45f, Segment::line});
-        break;
-    case 1: // Wob
-        addPoint(c, {0.0f, -1.0f, 0.0f, Segment::smooth});
-        addPoint(c, {0.25f, 1.0f, 0.0f, Segment::smooth});
-        addPoint(c, {0.50f, -1.0f, 0.0f, Segment::smooth});
-        addPoint(c, {0.75f, 0.65f, 0.0f, Segment::smooth});
-        break;
-    case 2: // Step
-        addPoint(c, {0.0f, 0.95f, 0.40f, Segment::line});
-        addPoint(c, {0.31f, -0.90f, 0.0f, Segment::hold});
-        addPoint(c, {0.375f, 0.78f, 0.45f, Segment::line});
-        addPoint(c, {0.68f, -0.90f, 0.0f, Segment::hold});
-        addPoint(c, {0.75f, 0.55f, 0.35f, Segment::line});
-        break;
-    default: // Gate
-        addPoint(c, {0.0f, 1.0f, 0.0f, Segment::hold});
-        addPoint(c, {0.18f, -1.0f, 0.0f, Segment::hold});
-        addPoint(c, {0.25f, 0.85f, 0.0f, Segment::hold});
-        addPoint(c, {0.43f, -1.0f, 0.0f, Segment::hold});
-        addPoint(c, {0.50f, 1.0f, 0.0f, Segment::hold});
-        addPoint(c, {0.68f, -1.0f, 0.0f, Segment::hold});
-        addPoint(c, {0.75f, 0.72f, 0.0f, Segment::hold});
-        addPoint(c, {0.90f, -1.0f, 0.0f, Segment::hold});
-        break;
-    }
-    return c;
-}
-
 class CurveEditor final : public Panel {
   public:
-    CurveEditor(Context& ctx, int lane)
-        : Panel(ctx), lane_(std::clamp(lane, 0, kLfoLaneCount - 1)),
-          shapes_(add<TabRow>(
-              ctx, std::vector<std::string>{"Pump", "Wob", "Step", "Gate"}, [] { return -1; },
-              [this](int i) { applyQuick(i); }, 11.5f, 14.0f)) {
-        shapes_.setRightAligned(true);
-    }
-
-    void resized() override { shapes_.setBounds(width() - px(190.0f), 0.0f, px(190.0f), px(20.0f)); }
+    CurveEditor(Context& ctx, int lane) : Panel(ctx), lane_(std::clamp(lane, 0, kLfoLaneCount - 1)) {}
 
     void tick() override {
         if (!isVisible())
@@ -90,16 +45,8 @@ class CurveEditor final : public Panel {
         const int shape = static_cast<int>(std::lround(context_.model.get(shapeId())));
         const bool custom = isLfoCustom(shape);
 
-        // The narrow layout has room for one caption only; the hint moves into the plot.
-        const bool roomy = width() > px(430.0f);
-        caps(canvas, context_, custom || !roomy ? "CURVE" : "CURVE  \xc2\xb7  DRAW TO USE IT", 0.0f, px(2.0f),
-             px(12.0f), 0.5f);
-        if (roomy)
-            caps(canvas, context_, "START FROM", width() - px(190.0f) - px(96.0f), px(2.0f), px(12.0f), 0.4f, 8.5f,
-                 visage::Font::kRight, px(90.0f));
-        else if (!custom)
-            text(canvas, context_, "Draw to use it", area.x + px(6.0f), area.y + area.height - px(17.0f), px(120.0f),
-                 px(13.0f), 10.0f, 0.36f);
+        caps(canvas, context_, custom ? "CURVE" : "CURVE  \xc2\xb7  DRAW, OR PICK A SHAPE", 0.0f, px(2.0f), px(12.0f),
+             0.5f);
 
         for (int k = 0; k <= 16; ++k) {
             const bool beat = k % 4 == 0;
@@ -205,12 +152,6 @@ class CurveEditor final : public Panel {
         }
     }
 
-    void applyQuick(int which) {
-        context_.model.setCustomLfoCurveSingleStep(lane_, presetCurve(which));
-        useCustom();
-        redraw();
-    }
-
     hba::dsp::Curve activeCurve() const {
         return gesture_.active() ? editCurve_ : context_.model.customLfoCurve(lane_);
     }
@@ -226,7 +167,6 @@ class CurveEditor final : public Panel {
     }
 
     int lane_;
-    TabRow& shapes_;
     hba::ui::edit::Gesture gesture_{};
     hba::dsp::Curve editCurve_{};
     float drawnKey_ = -1.0f;
@@ -379,12 +319,21 @@ class MatrixEditor final : public Panel {
     // The whole list at once, with the current choice marked.
     void chooseFrom(int slot, bool source, const ModSlot& current) {
         visage::PopupMenu menu;
-        const int count = source ? static_cast<int>(ModSource::count) : static_cast<int>(ModDest::count);
-        for (int i = 0; i < count; ++i) {
-            const auto name = source ? (i == 0 ? std::string_view("Off") : modSourceName(static_cast<ModSource>(i)))
-                                     : modDestName(static_cast<ModDest>(i));
-            menu.addOption(i, std::string(name))
-                .select(i == (source ? static_cast<int>(current.source) : static_cast<int>(current.dest)));
+        if (source) {
+            for (int i = 0; i < static_cast<int>(ModSource::count); ++i) {
+                const auto name = i == 0 ? std::string_view("Off") : modSourceName(static_cast<ModSource>(i));
+                menu.addOption(i, std::string(name)).select(i == static_cast<int>(current.source));
+            }
+        } else { // forty-odd destinations: one submenu per section of the instrument
+            for (const char* group : {"Oscillators", "Filters", "Envelopes", "LFOs", "Effects", "Voice"}) {
+                visage::PopupMenu sub(group);
+                for (int i = 0; i < static_cast<int>(ModDest::count); ++i) {
+                    const auto dest = static_cast<ModDest>(i);
+                    if (std::string_view(destGroup(dest)) == group)
+                        sub.addOption(i, std::string(modDestName(dest))).select(i == static_cast<int>(current.dest));
+                }
+                menu.addSubMenu(std::move(sub));
+            }
         }
         menu.onSelection() = [this, slot, source](int index) {
             ModSlot s = context_.model.modSlot(slot);

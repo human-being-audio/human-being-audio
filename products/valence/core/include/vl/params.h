@@ -210,7 +210,39 @@ enum class ModDest : std::uint8_t {
     filterBalance = 11,
     phaserFreq = 12,
     pan = 13,
-    count = 14,
+    // Added later, so saved matrices keep their meaning: every other continuous control.
+    hyperDetune = 14,
+    hyperDensity = 15,
+    hyperSpread = 16,
+    oscBalance = 17,
+    subLevel = 18,
+    noiseLevel = 19,
+    osc2Fine = 20,
+    keyTrack = 21,
+    filtEnvAmt = 22,
+    ampAttack = 23,
+    ampDecay = 24,
+    ampSustain = 25,
+    ampRelease = 26,
+    filtAttack = 27,
+    filtDecay = 28,
+    filtSustain = 29,
+    filtRelease = 30,
+    lfo1Rate = 31,
+    lfo1Amt = 32,
+    lfo2Rate = 33,
+    lfo2Amt = 34,
+    phaserMix = 35,
+    phaserRate = 36,
+    chorusMix = 37,
+    delayMix = 38,
+    delayTime = 39,
+    reverbMix = 40,
+    reverbDecay = 41,
+    glide = 42,
+    level = 43,
+    monoSubHz = 44,
+    count = 45,
 };
 
 struct ModSlot {
@@ -318,6 +350,124 @@ enum class ParamId : std::size_t {
 };
 
 inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
+
+// What a matrix destination moves and how far. `reach` is the swing of a route at full depth: in
+// octaves for a parameter on a logarithmic scale (cutoffs, times, rates), otherwise in the
+// parameter's own units (semitones, cents, dB, 0..1). Per-voice destinations follow each voice's
+// own sources; the rest (the LFOs, the effects, the mono crossover) are shared by every voice and
+// follow the newest one. The engine applies these numbers and the editor draws them.
+struct ModDestInfo {
+    ParamId param = ParamId::count; // the control it moves; ParamId::count for none
+    double reach = 1.0;
+    bool perVoice = true;
+};
+
+constexpr ModDestInfo modDestInfo(ModDest d) noexcept {
+    switch (d) {
+    case ModDest::cutoff1:
+        return {ParamId::cutoff1, 4.0};
+    case ModDest::cutoff2:
+        return {ParamId::cutoff2, 4.0};
+    case ModDest::res1:
+        return {ParamId::res1, 0.65};
+    case ModDest::res2:
+        return {ParamId::res2, 0.65};
+    case ModDest::drive:
+        return {ParamId::drive, 0.75};
+    case ModDest::wtMorph:
+        return {ParamId::wtMorph, 0.75};
+    case ModDest::osc1Shape:
+        return {ParamId::osc1Shape, 0.65};
+    case ModDest::osc2Pitch:
+        return {ParamId::osc2Semi, 12.0};
+    case ModDest::fmAmount:
+        return {ParamId::fmAmount, 0.75};
+    case ModDest::syncAmount:
+        return {ParamId::syncAmount, 0.75};
+    case ModDest::ringMod:
+        return {ParamId::ringMod, 0.75};
+    case ModDest::filterBalance:
+        return {ParamId::filterBalance, 1.0};
+    case ModDest::phaserFreq:
+        return {ParamId::count, 1.0};
+    case ModDest::pan:
+        return {ParamId::count, 1.0};
+    case ModDest::hyperDetune:
+        return {ParamId::hyperDetune, 0.6};
+    case ModDest::hyperDensity:
+        return {ParamId::hyperDensity, 4.0};
+    case ModDest::hyperSpread:
+        return {ParamId::hyperSpread, 0.75};
+    case ModDest::oscBalance:
+        return {ParamId::oscBalance, 1.0};
+    case ModDest::subLevel:
+        return {ParamId::subLevel, 0.75};
+    case ModDest::noiseLevel:
+        return {ParamId::noiseLevel, 0.5};
+    case ModDest::osc2Fine:
+        return {ParamId::osc2Fine, 50.0};
+    case ModDest::keyTrack:
+        return {ParamId::keyTrack, 0.75};
+    case ModDest::filtEnvAmt:
+        return {ParamId::filtEnvAmt, 1.0};
+    case ModDest::ampAttack:
+        return {ParamId::ampAttack, 4.0};
+    case ModDest::ampDecay:
+        return {ParamId::ampDecay, 4.0};
+    case ModDest::ampSustain:
+        return {ParamId::ampSustain, 0.75};
+    case ModDest::ampRelease:
+        return {ParamId::ampRelease, 4.0};
+    case ModDest::filtAttack:
+        return {ParamId::filtAttack, 4.0};
+    case ModDest::filtDecay:
+        return {ParamId::filtDecay, 4.0};
+    case ModDest::filtSustain:
+        return {ParamId::filtSustain, 0.75};
+    case ModDest::filtRelease:
+        return {ParamId::filtRelease, 4.0};
+    case ModDest::lfo1Rate:
+        return {ParamId::lfo1Rate, 3.0, false};
+    case ModDest::lfo1Amt:
+        return {ParamId::lfo1Amt, 1.0, false};
+    case ModDest::lfo2Rate:
+        return {ParamId::lfo2Rate, 3.0, false};
+    case ModDest::lfo2Amt:
+        return {ParamId::lfo2Amt, 1.0, false};
+    case ModDest::phaserMix:
+        return {ParamId::phaserMix, 0.75, false};
+    case ModDest::phaserRate:
+        return {ParamId::phaserRate, 3.0, false};
+    case ModDest::chorusMix:
+        return {ParamId::chorusMix, 0.75, false};
+    case ModDest::delayMix:
+        return {ParamId::delayMix, 0.75, false};
+    case ModDest::delayTime:
+        return {ParamId::delayTime, 2.0, false};
+    case ModDest::reverbMix:
+        return {ParamId::reverbMix, 0.75, false};
+    case ModDest::reverbDecay:
+        return {ParamId::reverbDecay, 2.0, false};
+    case ModDest::glide:
+        return {ParamId::glide, 1.0};
+    case ModDest::level: // each voice's level, in dB; drawn on the Output control
+        return {ParamId::outputGain, 24.0};
+    case ModDest::monoSubHz:
+        return {ParamId::monoSubHz, 1.5, false};
+    case ModDest::count:
+        break;
+    }
+    return {};
+}
+
+// The destination that moves a control, if any.
+constexpr std::optional<ModDest> modDestFor(ParamId id) noexcept {
+    for (int i = 0; i < static_cast<int>(ModDest::count); ++i) {
+        if (modDestInfo(static_cast<ModDest>(i)).param == id)
+            return static_cast<ModDest>(i);
+    }
+    return std::nullopt;
+}
 
 struct ParamSpec {
     ParamId id;

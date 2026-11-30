@@ -5,6 +5,7 @@
 
 #include "vl/engine.h"
 #include "vl/params.h"
+#include "vl/preset.h"
 
 #include <string>
 #include <vector>
@@ -46,6 +47,11 @@ class Model : public hba::ui::PresetMenuHost {
         beginCurveEdit();
         setCustomLfoCurve(lane, curve);
     }
+
+    // The user's saved LFO shapes (the factory ones belong to the editor). The editor reads the
+    // list fresh, edits it and hands it back whole; false means it could not be kept.
+    virtual std::vector<CurveShape> userCurves() const { return {}; }
+    virtual bool setUserCurves(const std::vector<CurveShape>& /*shapes*/) { return false; }
 
     virtual ModSlot modSlot(int /*index*/) const { return ModSlot{}; }
     virtual void beginMatrixEdit() {}

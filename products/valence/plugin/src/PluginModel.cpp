@@ -1,7 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 
+#include <hba/host/preset_bank.h>
+
 namespace vl {
+
+namespace {
+// Shared by every instance and every session: ~/Music/Human Being Audio/Valence/Curves.
+juce::File userCurveFile() { return hba::host::studioUserDirectory("Valence", "Curves").getChildFile("Shapes.json"); }
+} // namespace
+
+std::vector<CurveShape> PluginModel::userCurves() const {
+    const juce::File file = userCurveFile();
+    if (!file.existsAsFile())
+        return {};
+    return parseCurveShapes(file.loadFileAsString().toStdString());
+}
+
+bool PluginModel::setUserCurves(const std::vector<CurveShape>& shapes) {
+    const juce::File file = userCurveFile();
+    return file.getParentDirectory().createDirectory() &&
+           file.replaceWithText(juce::String::fromUTF8(serialiseCurveShapes(shapes).c_str()));
+}
 
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
     for (std::size_t i = 0; i < kParamCount; ++i)
