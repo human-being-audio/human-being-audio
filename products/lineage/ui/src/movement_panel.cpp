@@ -2,8 +2,7 @@
 // Unified 4-lane Free-Hz / Sync movement panel powered by hba::ui::StudioMovementPanel.
 #include "panels.h"
 
-#include "movement_edit.h"
-
+#include <hba/ui/movement_edit.h>
 #include <hba/ui/movement_panel.h>
 
 #include <algorithm>
@@ -67,7 +66,7 @@ struct MovementTraits {
     static Curve cycleCurve(const Model& m, const Params& p, int lane) {
         const int source = laneSource(p, lane);
         const LaneShape shape = shapeOf(p, source);
-        return shape == LaneShape::custom ? m.laneCurve(source) : startingCurve(shape, source);
+        return shape == LaneShape::custom ? m.laneCurve(source) : hba::ui::edit::startingCurve(shape, source);
     }
 
     static float editorPhase(Model& m, const Params& p, int lane) {

@@ -101,7 +101,8 @@ private:
     double y1_ = 0.0;
 };
 
-// Integer delay line with a fixed capacity chosen in prepare().
+// Integer delay line with a fixed capacity chosen in prepare(). prepare() allocates, so call it off the
+// audio thread; clear() and process() are real-time safe.
 template <typename T>
 class DelayLine {
 public:

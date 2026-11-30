@@ -18,7 +18,7 @@ struct RenderRequest {
     int note = 41; // F2 (root note played during bounce)
     double bpm = 172.0;
     double sampleRate = 48000.0;
-    int oversampling = 8; // Studio/Ultra oversampled offline bounce
+    int oversampling = 8; // offline bounce runs at the Ultra (8x) factor
 };
 
 // Polled by renderOfflineLoop once per block; returning true abandons the render.

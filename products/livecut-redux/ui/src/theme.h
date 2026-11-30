@@ -21,7 +21,7 @@ using hba::ui::Weight;
 namespace colour {
 using namespace hba::ui::colour;
 
-// Livecut's iconic signature orange + studio accents
+// Livecut's orange (Cut's colour, from the 2004 original) and the editor's other accents
 inline constexpr unsigned accent = 0xffff6b1a;
 inline constexpr unsigned cyan = 0xff34c9c5;
 inline constexpr unsigned emerald = 0xff6cd04f;
@@ -31,7 +31,7 @@ inline constexpr unsigned violet = 0xffab70f0;
 inline constexpr unsigned blue = 0xff48a4f2;
 inline constexpr unsigned onColour = 0xff090b0f;
 
-// The 8 iconic Pad program colours (exact original Livecut Redux palette)
+// The eight Pad program colours, indexed by the Pad Program parameter (ARGB)
 inline constexpr std::array<unsigned, 8> program{
     0xffff6b1a, // 0: Cut     (Orange)
     0xfffa6e8c, // 1: Bounce  (Coral Pink)

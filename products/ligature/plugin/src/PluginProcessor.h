@@ -138,7 +138,7 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     std::atomic<double> lastBpm_{122.0};
     double sampleRate_ = 48000.0;
 
-    // Lock-free Sidechain Kick-Groove onset detector (Wave 3)
+    // Sidechain kick onset detector: audio-thread state, published through the two atomics
     float scLp_ = 0.0f;
     float scEnvFast_ = 0.0f;
     float scEnvSlow_ = 0.0f;
@@ -148,7 +148,8 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     std::atomic<bool> sidechainActive_{false};
     std::atomic<std::uint16_t> sidechainKickMask_{0x1111u};
 
-    // Lock-free 4-bar Live MIDI Riff Capture -> Lock Melody & Reharmonize (Wave 3)
+    // Live MIDI riff capture (one section long, up to 64 notes) -> lock Melody & reharmonize. The audio thread
+    // writes riffFifo_; the message thread drains it.
     std::atomic<bool> recordingRiff_{false};
     juce::AbstractFifo riffFifo_{512};
     std::array<RiffEvent, 512> riffRing_{};

@@ -104,6 +104,33 @@ TEST_CASE("The song survives a save and reload", "[plugin]") {
     CHECK(b.processor->document().song().sections.size() >= 2);
 }
 
+TEST_CASE("A host state load cannot be undone into the previous session", "[plugin]") {
+    Init init;
+    Host a;
+    a.processor->document().setStyle(Role::arp, 0);
+    a.processor->songChanged();
+    juce::MemoryBlock state;
+    a.processor->getStateInformation(state);
+
+    Host b;
+    auto& doc = b.processor->document();
+    doc.setBpm(140.0);
+    doc.setStyle(Role::bass, 1);
+    doc.undo(); // leaves both an undo and a redo step
+    REQUIRE(doc.canUndo());
+    REQUIRE(doc.canRedo());
+    b.processor->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    CHECK(doc.song() == a.processor->document().song());
+    CHECK(!doc.canUndo());
+    CHECK(!doc.canRedo());
+
+    doc.setBpm(150.0);
+    REQUIRE(doc.canUndo());
+    b.processor->setStateInformation("nonsense", 8); // the default-song fallback is a fresh session too
+    CHECK(!doc.canUndo());
+    CHECK(!doc.canRedo());
+}
+
 TEST_CASE("MIDI notes C-1 to B-1 launch sections and bridges", "[plugin]") {
     Init init;
     Host host;
@@ -691,7 +718,7 @@ TEST_CASE("The link segment is per user and used only when no one else can open 
     CHECK_FALSE(link::segmentTrusted(0, 0600, 501));   // root's
     CHECK_FALSE(link::segmentTrusted(501, 0640, 501)); // the group can read it
     CHECK_FALSE(link::segmentTrusted(501, 0602, 501)); // anyone can write it
-    CHECK_FALSE(link::segmentTrusted(501, 0666, 501)); // as the old shared segment was
+    CHECK_FALSE(link::segmentTrusted(501, 0666, 501)); // anyone can read and write it
 
     const std::string name = "/hba_lgt_" + std::to_string(getpid());
     constexpr std::size_t kSize = std::size_t{1} << 16;

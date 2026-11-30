@@ -11,6 +11,8 @@
 
 namespace hba::dsp {
 
+// make() clamps the cutoff to 0.001 Hz .. 0.49 fs and floors Q at 1e-6; non-finite arguments fall back to
+// safe values, so the result is always usable.
 struct SvfCoefs {
     double g = 0.0;  // tan(pi f / fs)
     double k = 1.0;  // 1 / Q
@@ -109,8 +111,9 @@ struct SvfCascade24 {
 };
 
 // 5-Stage Staggered Multi-Band / Multi-Resonance Filter (inspired by DSP56300 @05DC03).
-// Runs 5 logarithmically staggered ZDF resonant bandpass/notch stages around cutoff with
-// S1 inter-stage limiting and gentle resonant cross-coupling for liquid talking neuro sweeps.
+// Runs 5 staggered ZDF resonant bandpass stages in parallel around the cutoff (0.36x .. 2.55x), summed
+// with alternating sign so notches form between the peaks, each S1-limited, with global feedback of the
+// output scaled by res01 for liquid talking neuro sweeps.
 struct StaggeredFilter5 {
     std::array<SvfState, 5> stages{};
     double fbState = 0.0;
@@ -141,8 +144,7 @@ struct StaggeredFilter5 {
             sum += kWeights[i] * softS1Limit(bp, 1.45);
         }
         // Preserve low-end anchor below the staggered peaks so bass lines stay weighty
-        const auto bodyC = SvfCoefs::make(std::clamp(fc * 0.55, 30.0, 0.42 * sr), 0.72, sr);
-        const double body = stages[0].ic2 * 0.35 + (bodyC.a2 > 0.0 ? 0.25 * in : 0.0);
+        const double body = stages[0].ic2 * 0.35 + 0.25 * in;
         const double out = softS1Limit(sum * 0.78 + body, 1.8);
         fbState = out;
         return out;

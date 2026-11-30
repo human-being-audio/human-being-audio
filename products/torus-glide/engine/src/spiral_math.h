@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Closed forms for the Spiral partial bank and the Risset gate, so the per-sample path does no pow and
-// no log. Each is an algebraic rewrite of the expression it replaced and agrees with it to double
-// rounding; tests/engine/EngineTests.cpp holds them to the original forms.
+// no log. Each is an algebraic rewrite of a direct form (given below as "Direct form") and agrees with it
+// to double rounding; tests/engine/EngineTests.cpp checks them against those forms.
 #pragma once
 
 #include <hba/dsp/control.h>
@@ -19,14 +19,14 @@ inline constexpr double kLog2A4OverSubCentre = 3.0809199953835673; // log2(440 /
 
 // log2 of the bell centre the Spiral bank plays: the Bell Center (as log2 Hz, taken once per control
 // tick) moved 0.75 octave per octave of the root's shift, held to 65..4800 Hz.
-// Was: log2(clamp(bellHz * 2^(0.75 octaveShift), 65, 4800)).
+// Direct form: log2(clamp(bellHz * 2^(0.75 octaveShift), 65, 4800)).
 inline double effectiveBellLog2(double bellLog2, double octaveShift) noexcept HBA_NONBLOCKING {
     return std::clamp(bellLog2 + 0.75 * octaveShift, kLog2BellMinHz, kLog2BellMaxHz);
 }
 
 // That bell centre in spiral ratio steps above the bank's floor note.
-// Was: clamp(12 log2(effHz / max(12, midiToHz(floorMidi))) / ratioSemi, 0.75, 6.25); the floor note is
-// never below MIDI 12 (16.35 Hz), so the max() never acted.
+// Direct form: clamp(12 log2(effHz / max(12, midiToHz(floorMidi))) / ratioSemi, 0.75, 6.25); the floor note
+// is never below MIDI 12 (16.35 Hz), so the max() never acts.
 inline double bellCentreSteps(double effBellLog2, double floorMidi, double ratioSemi) noexcept HBA_NONBLOCKING {
     const double floorLog2 = (floorMidi - 69.0) / 12.0 + kLog2A4Hz;
     return std::clamp(12.0 * (effBellLog2 - floorLog2) / ratioSemi, 0.75, 6.25);
@@ -34,7 +34,7 @@ inline double bellCentreSteps(double effBellLog2, double floorMidi, double ratio
 
 // The Sub-Anchor floor's weight for a partial at `midi`, sounding at `hz` (the same pitch, clamped to
 // the oscillator range). Inside 18..180 Hz the clamp has not acted, so log2(hz / 52) comes from the
-// note number. Was: exp(-0.5 (log2(hz / 52) / 0.44)^2) inside 18..180 Hz, else 0.
+// note number. Direct form: exp(-0.5 (log2(hz / 52) / 0.44)^2) inside 18..180 Hz, else 0.
 inline double subAnchorWeightAtMidi(double midi, double hz) noexcept HBA_NONBLOCKING {
     if (hz < 18.0 || hz > 180.0)
         return 0.0;

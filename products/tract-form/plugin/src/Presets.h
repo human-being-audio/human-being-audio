@@ -1,4 +1,4 @@
-// Factory presets (embedded) and user presets (~/Music/Tract Form/Presets).
+// Factory presets (embedded) and user presets (~/Music/Human Being Audio/Tract Form/Presets).
 #pragma once
 
 #include "Parameters.h"
@@ -26,7 +26,7 @@ public:
 
     void load(int index);
     void step(int delta);
-    // Writes the current parameters as a user preset and selects it.
+    // Writes the current parameters and lane curves as a user preset and selects it.
     bool save(const juce::String& name);
 
     static juce::File userDirectory();

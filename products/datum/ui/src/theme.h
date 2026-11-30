@@ -8,22 +8,17 @@
 
 #include <algorithm>
 #include <array>
-#include <vector>
 
 namespace dt::ui {
 
+using hba::ui::drawCurve;
+using hba::ui::drawLabel;
+using hba::ui::drawPanel;
+using hba::ui::font;
 using hba::ui::Live;
 using hba::ui::Weight;
 
-struct Context {
-    explicit Context(Model& m) : model(m) {}
-
-    Model& model;
-    float scale = 1.0f;
-    std::vector<Live*> live;
-
-    float px(float designPixels) const { return designPixels * scale; }
-};
+using Context = hba::ui::StudioContext<Model>;
 
 namespace colour {
 using hba::ui::colour::edge;
@@ -61,15 +56,6 @@ using namespace hba::ui::metric;
 
 namespace type {
 using namespace hba::ui::type;
-}
-
-inline visage::Font font(const Context& context, float designSize, Weight weight = Weight::regular) {
-    return hba::ui::fontPx(context.px(designSize), weight);
-}
-
-inline void drawPanel(visage::Canvas& canvas, const Context& context, float x, float y, float width, float height,
-                      unsigned fill = colour::panel, float designRadius = metric::radius) {
-    hba::ui::drawPanel(canvas, context.scale, x, y, width, height, fill, designRadius);
 }
 
 } // namespace dt::ui

@@ -16,11 +16,11 @@ constexpr float kContentWidth = kDefaultWidth - 2.0f * kMargin;
 
 constexpr hba::ui::DesignRect kTopBar{kMargin, 12.0f, kContentWidth, 52.0f};
 
-// PLAY Surface (default landing view)
+// PLAY surface
 constexpr hba::ui::DesignRect kPulseRibbon{kMargin, 72.0f, kContentWidth, 54.0f};
 constexpr hba::ui::DesignRect kPlayStage{kMargin, 134.0f, kContentWidth, 574.0f};
 
-// GRID Surface (1-click toggle)
+// GRID surface (the opening view), with the Setup, expression and delivery panels below it
 constexpr hba::ui::DesignRect kMacroStrip{kMargin, 72.0f, kContentWidth, 64.0f};
 constexpr hba::ui::DesignRect kGridStage{kMargin, 144.0f, kContentWidth, 362.0f};
 

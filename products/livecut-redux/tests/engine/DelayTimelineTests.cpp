@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine/DelayTimeline.h"
+#include "engine/ValueTimeline.h"
 #include "AllocationCounter.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -8,6 +9,7 @@
 
 #include <array>
 #include <limits>
+#include <vector>
 
 using namespace livecut::engine;
 using Catch::Matchers::WithinAbs;
@@ -254,4 +256,122 @@ TEST_CASE ("Delay timeline ingestion lookup retirement and reset allocate nothin
     }
     CHECK (accepted);
     CHECK (allocations == 0);
+}
+
+namespace {
+struct Setting {
+    int value = 0;
+    float level = 0.0f;
+    bool operator==(const Setting&) const = default;
+};
+} // namespace
+
+TEST_CASE("Value timeline returns the value each delayed frame was recorded with", "[delaytimeline][values]") {
+    for (const auto latency : {0, 1, 17}) {
+        ValueTimeline<Setting> values;
+        REQUIRE(values.prepare(latency, 1));
+        std::vector<int> recorded;
+        std::int64_t input = 0, cursor = 0;
+        bool exact = true;
+        int callback = 0;
+        for (const auto length : {1, 23, 2, 7, 31, 1, 5, 5, 3}) {
+            // Settings change on some callbacks and repeat on others.
+            const Setting setting{callback / 2, .25f * static_cast<float>(callback % 3)};
+            ++callback;
+            REQUIRE(values.record(input, setting));
+            for (int offset = 0; offset < length; ++offset, ++input) {
+                recorded.push_back(setting.value * 10 + static_cast<int>(setting.level * 4.0f));
+                if (input < latency)
+                    continue;
+                const auto found = values.valueAt(cursor);
+                exact &= found && found->value * 10 + static_cast<int>(found->level * 4.0f) ==
+                                      recorded[static_cast<std::size_t>(cursor)];
+                values.retireBefore(++cursor);
+            }
+        }
+        CHECK(exact);
+        CHECK(values.coalesced() == 0);
+        CHECK(values.changeCount() <= values.capacity());
+    }
+}
+
+TEST_CASE("Value timeline stores only changes and keeps the latest value when full", "[delaytimeline][values]") {
+    ValueTimeline<Setting> values;
+    CHECK_FALSE(values.prepare(-1, 1));
+    CHECK_FALSE(values.prepare(10, 0));
+    REQUIRE(values.prepare(1, 1));
+    CHECK(values.capacity() == 3);
+    CHECK_FALSE(values.valueAt(0));
+    REQUIRE(values.record(0, {1, 0.0f}));
+    for (std::int64_t frame = 1; frame < 100; ++frame)
+        REQUIRE(values.record(frame, {1, 0.0f}));
+    CHECK(values.changeCount() == 1);
+    REQUIRE(values.record(100, {2, 0.0f}));
+    REQUIRE(values.record(110, {3, 0.0f}));
+    CHECK(values.changeCount() == 3);
+    // Full: the newest pending change takes the later value, ten frames early.
+    REQUIRE(values.record(120, {4, 0.0f}));
+    CHECK(values.coalesced() == 1);
+    CHECK(values.valueAt(99)->value == 1);
+    CHECK(values.valueAt(100)->value == 2);
+    CHECK(values.valueAt(110)->value == 4);
+    CHECK(values.valueAt(125)->value == 4);
+    CHECK_FALSE(values.record(119, {5, 0.0f}));
+    values.retireBefore(105);
+    CHECK_FALSE(values.valueAt(99));
+    CHECK(values.valueAt(105)->value == 2);
+    REQUIRE(values.record(130, {5, 0.0f}));
+    CHECK(values.coalesced() == 1);
+    CHECK(values.valueAt(130)->value == 5);
+    values.reset();
+    CHECK(values.changeCount() == 0);
+    CHECK_FALSE(values.valueAt(130));
+}
+
+TEST_CASE("Value timeline merges changes closer than its spacing, early by less than it", "[delaytimeline][values]") {
+    ValueTimeline<Setting> values;
+    REQUIRE(values.prepare(320, 32));
+    CHECK(values.capacity() == 12);
+    REQUIRE(values.record(0, {1, 0.0f}));
+    REQUIRE(values.record(10, {2, 0.0f})); // 10 frames after the stored change: merged into it
+    REQUIRE(values.record(40, {3, 0.0f}));
+    REQUIRE(values.record(71, {4, 0.0f})); // 31 frames after: merged
+    REQUIRE(values.record(72, {5, 0.0f})); // 32 frames after: stored
+    CHECK(values.coalesced() == 2);
+    CHECK(values.changeCount() == 3);
+    CHECK(values.valueAt(0)->value == 2);
+    CHECK(values.valueAt(39)->value == 2);
+    CHECK(values.valueAt(40)->value == 4);
+    CHECK(values.valueAt(71)->value == 4);
+    CHECK(values.valueAt(72)->value == 5);
+    // A change on every frame through the whole delay never fills the ring.
+    values.reset();
+    bool recorded = true;
+    for (std::int64_t frame = 0; frame < 320; ++frame)
+        recorded &= values.record(frame, {static_cast<int>(frame), 0.0f});
+    CHECK(recorded);
+    CHECK(values.changeCount() == 10);
+    CHECK(values.changeCount() < values.capacity());
+}
+
+TEST_CASE("Value timeline recording lookup and retirement allocate nothing", "[delaytimeline][values]") {
+    ValueTimeline<Setting> values;
+    REQUIRE(values.prepare(17, 1));
+    bool accepted = true;
+    std::size_t allocations = 0;
+    {
+        testing::AllocationCounter counter;
+        for (std::int64_t input = 0; input < 10000; ++input) {
+            accepted &= values.record(input, {static_cast<int>(input / 3), 0.0f});
+            if (input >= 17) {
+                const auto found = values.valueAt(input - 17);
+                accepted &= found && found->value == static_cast<int>((input - 17) / 3);
+                values.retireBefore(input - 16);
+            }
+        }
+        values.reset();
+        allocations = counter.count();
+    }
+    CHECK(accepted);
+    CHECK(allocations == 0);
 }

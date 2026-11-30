@@ -103,8 +103,8 @@ unsigned hsvToArgb(float h, float s, float v, float alpha = 1.0f) {
     return (byte(alpha) << 24) | (byte(r + m) << 16) | (byte(g + m) << 8) | byte(b + m);
 }
 
-// Faithful port of Livecut's rich HSV card toning:
-// darker warm shades lean ember-red, darker cool shades lean deep-teal/blue, never muddy brown.
+// A program colour's shades. tone(amount > 0) tints toward white; tone(amount < 0) darkens, saturates and
+// pulls the hue toward red (warm colours and magenta) or blue (the rest), so a shadow never turns brown.
 struct Card {
     explicit Card(unsigned argb, float op) : base(argb), hsv(rgbToHsv(argb)), opacity(op) {}
 
@@ -599,10 +599,10 @@ void drawWordmark(visage::Canvas& canvas, float x, float y, float width, float h
     canvas.setColor(colour::text);
     canvas.text("CUT", font, visage::Font::kLeft, slashX + 5.0f * scale, y + 2.0f * scale, cutW, height);
 
-    // Subtle "2.0" studio tag
+    // Subtle major.minor version tag
     canvas.setColor(colour::textFaint);
-    canvas.text("2.0", hba::ui::fontPx(9.5f * scale, Weight::semibold), visage::Font::kLeft, slashX + 46.0f * scale,
-                y + 4.0f * scale, 26.0f * scale, height);
+    canvas.text(LC_VERSION_TAG, hba::ui::fontPx(9.5f * scale, Weight::semibold), visage::Font::kLeft,
+                slashX + 46.0f * scale, y + 4.0f * scale, 26.0f * scale, height);
 
     if (focused) {
         canvas.setColor(colour::accent);

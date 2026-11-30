@@ -50,7 +50,8 @@ struct Model : public hba::ui::PresetMenuHost {
     virtual void setAudition(bool) {}
     virtual bool studioVoices() const { return false; }
     virtual void setStudioVoices(bool) {}
-    // Plays one chord through the sketch synth (used while stopped, when a chord is clicked or swapped).
+    // Plays one chord and its bass while stopped, when a chord is clicked or swapped: out as MIDI, and through the
+    // selected sound source (Studio by default, or Keys) when Sound is on.
     virtual void auditionChord(ItemRef item, int span) = 0;
 
     // Followers & Breakout Link Satellites: -1 leads (all parts, channels 1-4); 0..3 follows the leader on channel 1.
@@ -64,7 +65,7 @@ struct Model : public hba::ui::PresetMenuHost {
     // The chord last held on the MIDI input (three or more notes outside the one-key range), for "Use played chord".
     virtual std::optional<Chord> playedChord() const { return std::nullopt; }
 
-    // Live-Set Sidechain Kick Listener & 4-Bar MIDI Riff Capture -> Reharmonize (Wave 3)
+    // Sidechain kick listener, and live MIDI riff capture (one section long) -> reharmonize
     virtual bool sidechainActive() const { return false; }
     virtual std::uint16_t detectedKickMask() const { return 0x1111u; }
     virtual bool riffRecording() const { return false; }

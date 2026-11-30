@@ -54,7 +54,7 @@ template <std::size_t N> constexpr int crestGrid(std::size_t minimum) noexcept {
         samples *= 2;
     return static_cast<int>(samples);
 }
-// Grid optimizeCrestPhases searches on (64 points for N <= 16, as it always has).
+// Grid optimizeCrestPhases searches on (64 points for N <= 16).
 template <std::size_t N> constexpr int crestSearchGrid() noexcept { return crestGrid<N>(64); }
 // Grid peaks are measured and compared on: >= 256 points, so between grid points the continuous peak
 // exceeds the measured one by at most about 1 / cos(pi * N / grid) (0.3% for N = 6).
@@ -126,7 +126,7 @@ inline std::array<double, N> schroederOrZeroPhasesSine(const std::array<double, 
 
 // Peak-Min harmonic phase solver for sine-basis additive oscillators:
 //   y(theta) = sum_{k=0}^{N-1} amps[k] * sin((k+1) * theta + ph[k])
-// Seeds zero phase, Schroeder, Newman and a quadrature variant, then runs 2 deterministic passes of
+// Seeds zero phase, Schroeder, a quadrature variant of it and Newman, then runs 2 deterministic passes of
 // coordinate angle refinement (fundamental locked at basePhaseRad) on detail::crestSearchGrid<N>().
 // A fast heuristic, not a global optimum. The guarantee is checked, not assumed: the result is
 // returned only if its peak on the finer detail::crestCheckGrid<N>() (>= 256 points) is no higher
@@ -183,7 +183,7 @@ inline std::array<double, N> optimizeCrestPhases(const std::array<double, N>& am
         }
     };
 
-    // Seed candidates: Schroeder (sine-shifted + raw), Newman, and alternating quadrature
+    // Seed candidates: Schroeder's phases as given, the same with partials 2..N advanced 90 degrees, and Newman
     const auto schr = schroederPhases(amps, basePhaseRad);
     consider(schr);
     if constexpr (N > 1) {
@@ -276,7 +276,8 @@ class TwinTResonator {
         y2_ = v * std::cos(startPhaseRad);
     }
 
-    // Advance one sample at instantaneous `freqHz`, exponential decay `decaySec`, and `analogDrive` [0..1].
+    // Advance one sample at instantaneous `freqHz` (clamped to 18 Hz .. 0.42 fs), exponential decay time
+    // constant `decaySec` (at least 15 ms), and `analogDrive` [0..1].
     double process(double freqHz, double decaySec, double analogDrive) noexcept HBA_NONBLOCKING {
         const double f = std::clamp(freqHz, 18.0, 0.42 * fs_);
         const double tau = std::max(0.015, decaySec);

@@ -1,4 +1,4 @@
-# The Livecut Redux 2.0 Visage GPU UI library (JUCE-free for fast isolated snapshots and tests).
+# Livecut Redux's Visage UI library. It has no JUCE dependency, so snapshots and tests build without the plugin.
 add_library(lc_ui STATIC
     include/lc/ui/editor.h
     include/lc/ui/fake_model.h
@@ -21,6 +21,8 @@ add_library(lc_ui STATIC
 
 target_include_directories(lc_ui PUBLIC include)
 target_compile_features(lc_ui PUBLIC cxx_std_20)
+# The wordmark shows major.minor, so it tracks the project version.
+target_compile_definitions(lc_ui PRIVATE LC_VERSION_TAG="${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
 target_link_libraries(lc_ui PUBLIC LivecutEngine hba_visage_ui PRIVATE visage lc_warnings)
 
 add_executable(lc-ui-snapshot tools/snapshot.cpp)

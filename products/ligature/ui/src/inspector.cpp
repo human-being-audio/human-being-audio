@@ -1208,7 +1208,7 @@ void Inspector::drawPart(const Paint& p) {
     p.spaced("OTHER TAKES", 9.5f, Weight::semibold, colour::textFaint, kPadX, y + 9.0f, 0.09f);
 }
 
-// ----- bridge (Wave 1 Bridge Choreography Studio)
+// ----- bridge
 
 void Inspector::syncBridge() {
     const int bridge = context_.sel.item.index;

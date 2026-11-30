@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "engine/ExactEquality.h"
 #include "engine/Primitives.h"
 #include "hba/dsp/nonblocking.h"
 
@@ -18,6 +19,7 @@ struct FrequencyParameters
     Mode mode = Mode::ring;
     float chance = 1.0f, mix = 1.0f;
     float rateHz = 100.0f, envelopeHz = 0.0f, repeatHz = 0.0f;
+    LIVECUT_EXACT_EQUALITY(FrequencyParameters)
 };
 
 // Ring retains both sidebands; frequencyShift approximates single-sideband
@@ -36,6 +38,10 @@ public:
     // module consumes its decision, the existing AD envelope and repeat progress.
     void process(float& left, float& right, double envelope = 0.0, double repeatProgress = 0.0,
                  bool selected = true) noexcept HBA_NONBLOCKING;
+    // True when the last sample skipped the allpass quadrature: the module is
+    // switched off (disabled or zero mix) and faded out, or Ring has settled.
+    // The carrier keeps turning; the pair restarts from rest when next needed.
+    bool quadratureIdle() const noexcept HBA_NONBLOCKING { return quadratureStale; }
 
   private:
     struct Allpass
@@ -57,5 +63,6 @@ public:
     TargetRamp frequency, wet, mode;
     double sampleRate = 48000.0, phase = 0.0;
     std::uint32_t rampSamples = 96;
+    bool quadratureStale = false;
 };
 } // namespace livecut::engine

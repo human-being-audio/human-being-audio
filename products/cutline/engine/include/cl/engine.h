@@ -36,7 +36,7 @@ enum ActivityBit : std::uint8_t {
 
 // Where the engine is in the active scene's pattern.
 struct PlayPosition {
-    std::int64_t absBar = 0;  // floor(ppq * rate / 4)
+    std::int64_t absBar = 0;  // floor(beat * rate / 4); beat = the transport minus Shift, never below 0
     int barInPattern = 0;     // absBar mod the pattern's bars
     int stepInBar = 0;        // 0..15
     bool fillLive = false;    // this bar plays its fill

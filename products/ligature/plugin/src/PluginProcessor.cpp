@@ -295,7 +295,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::publishSong() {
-    compileSong(document_.song(), engine_.songBuffer().write(), document_.revision());
+    compileSong(document_, engine_.songBuffer().write());
     engine_.songBuffer().publish();
 }
 
@@ -637,8 +637,8 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
         copyXmlToBinary(*xml, destination);
 }
 
-// Ligature 2 state carries format="2". Anything else (a v1 session, or bytes that do not parse) loads the default
-// song.
+// Ligature 2 state carries format="2" (or later). Anything else (a v1 session, or bytes that do not parse) loads
+// the default song.
 void PluginProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
     bool loaded = false;

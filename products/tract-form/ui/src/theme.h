@@ -12,7 +12,7 @@ namespace tf::ui {
 using hba::ui::Live;
 using hba::ui::Weight;
 
-// Shared by every frame. Layout is authored at 1280x720 and multiplied by `scale`.
+// Shared by every frame. Layout is authored at 1280x762 (kDefaultWidth x kDefaultHeight) and multiplied by `scale`.
 struct Context {
     explicit Context(Model& m) : model(m) {}
 

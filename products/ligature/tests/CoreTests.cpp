@@ -12,8 +12,11 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <set>
+#include <sstream>
 
 using namespace lg;
 
@@ -263,6 +266,143 @@ TEST_CASE("The compiled song holds every bridge length", "[compiled]") {
     }
     CHECK(compiled->bridgeIndex(1, 0) == 1);
     CHECK(compiled->bridgeIndex(0, 0) == -1);
+}
+
+namespace {
+
+bool samePattern(const CompiledPattern& a, const CompiledPattern& b) {
+    if (a.bars != b.bars || a.count != b.count || a.spanCount != b.spanCount || a.slamTail != b.slamTail)
+        return false;
+    for (int i = 0; i < a.spanCount; ++i)
+        if (a.spanStarts[static_cast<std::size_t>(i)] != b.spanStarts[static_cast<std::size_t>(i)])
+            return false;
+    for (int i = 0; i < a.count; ++i) {
+        const auto& x = a.notes[static_cast<std::size_t>(i)];
+        const auto& y = b.notes[static_cast<std::size_t>(i)];
+        if (x.start != y.start || x.end != y.end || x.pitch != y.pitch || x.velocity != y.velocity ||
+            x.role != y.role || x.span != y.span)
+            return false;
+    }
+    return true;
+}
+
+// Everything the engine can read from a compiled song.
+void checkSameCompiled(const CompiledSong& a, const CompiledSong& b) {
+    REQUIRE(a.revision == b.revision);
+    REQUIRE(a.bpm == b.bpm);
+    REQUIRE(a.sectionCount == b.sectionCount);
+    REQUIRE(a.bridgeCount == b.bridgeCount);
+    CHECK(a.audible == b.audible);
+    CHECK(a.midiChannels == b.midiChannels);
+    for (int s = 0; s < a.sectionCount; ++s) {
+        INFO("section " << s);
+        const auto i = static_cast<std::size_t>(s);
+        CHECK(a.sectionUid[i] == b.sectionUid[i]);
+        CHECK(a.keyChords[i].notes == b.keyChords[i].notes);
+        CHECK(a.keyChords[i].count == b.keyChords[i].count);
+        CHECK(samePattern(a.sections[i], b.sections[i]));
+    }
+    for (int br = 0; br < a.bridgeCount; ++br) {
+        INFO("bridge " << br);
+        const auto& x = a.bridges[static_cast<std::size_t>(br)];
+        const auto& y = b.bridges[static_cast<std::size_t>(br)];
+        REQUIRE(x.bars == y.bars);
+        CHECK(x.from == y.from);
+        CHECK(x.to == y.to);
+        CHECK(samePattern(x.full, y.full));
+        for (int fit = 1; fit <= std::min(x.bars, kMaxBridgeSqueezeBars); ++fit) {
+            INFO("fit " << fit);
+            CHECK(samePattern(x.fits[static_cast<std::size_t>(fit - 1)], y.fits[static_cast<std::size_t>(fit - 1)]));
+        }
+    }
+}
+
+// Compiles the document both ways: from its pattern cache (as the plugin does) and from scratch.
+void checkCachedCompileMatches(Document& doc) {
+    auto cached = std::make_unique<CompiledSong>();
+    auto fresh = std::make_unique<CompiledSong>();
+    compileSong(doc, *cached);
+    compileSong(doc.song(), *fresh, doc.revision());
+    checkSameCompiled(*cached, *fresh);
+    // A second compile of the same revision is served wholly from the cache and is still identical.
+    auto again = std::make_unique<CompiledSong>();
+    compileSong(doc, *again);
+    checkSameCompiled(*again, *fresh);
+}
+
+// A run of edits that touch every compiled pattern: bridge lengths (full and squeezed), custom bridge chords, routes,
+// sections, density, voice leading, mutes and channels.
+void editAndCheck(Document& doc) {
+    checkCachedCompileMatches(doc);
+    for (int bars : {1, 2, 4, 8, 16}) {
+        INFO("bridge bars " << bars);
+        doc.setBridgeBars(0, bars);
+        (void)doc.pattern(ItemRef::bridge(0)); // the editor painted it first
+        (void)doc.pattern(ItemRef::bridge(0), 1);
+        checkCachedCompileMatches(doc);
+    }
+    doc.mutateBridgeChords(0);
+    checkCachedCompileMatches(doc);
+    const auto routes = doc.routes(1);
+    if (routes.size() > 2) {
+        doc.setRoute(1, routes[2].id);
+        checkCachedCompileMatches(doc);
+    }
+    doc.setBridgeDropBreath(1, true);
+    doc.setDensity(Role::arp, 0.85f, true);
+    doc.setVoiceLead(!doc.song().voiceLead);
+    doc.mutate(Role::melody, Mutation::rewrite, ItemRef::section(1));
+    checkCachedCompileMatches(doc);
+    if (doc.addSection())
+        checkCachedCompileMatches(doc);
+    doc.setSectionKey(0, Key{9, Mode::minor});
+    doc.toggleSolo(Role::bass);
+    doc.setMidiChannel(Role::chords, 9);
+    (void)doc.pattern(ItemRef::section(0));
+    checkCachedCompileMatches(doc);
+    doc.undo();
+    checkCachedCompileMatches(doc);
+}
+
+} // namespace
+
+TEST_CASE("Compiling from the document's pattern cache matches compiling from scratch", "[compiled]") {
+    SECTION("the default song, edited") {
+        Document doc;
+        editAndCheck(doc);
+    }
+    SECTION("every factory preset, as loaded and edited") {
+        namespace fs = std::filesystem;
+        int count = 0;
+        for (const auto& entry : fs::directory_iterator(fs::path{LG_PRESET_DIR})) {
+            if (entry.path().extension() != ".json")
+                continue;
+            INFO(entry.path().filename().string());
+            std::ifstream in(entry.path());
+            std::stringstream text;
+            text << in.rdbuf();
+            const auto song = parseSong(text.str());
+            REQUIRE(song.has_value());
+            Document doc(*song);
+            checkCachedCompileMatches(doc);
+            editAndCheck(doc);
+            ++count;
+        }
+        CHECK(count > 0);
+    }
+}
+
+TEST_CASE("Compiling from the document reuses the patterns the editor already built", "[compiled]") {
+    Document doc;
+    doc.setBridgeBars(0, 2);
+    const Pattern* section = &doc.pattern(ItemRef::section(0));
+    const Pattern* bridge = &doc.pattern(ItemRef::bridge(0));
+    auto compiled = std::make_unique<CompiledSong>();
+    compileSong(doc, *compiled);
+    CHECK(&doc.pattern(ItemRef::section(0)) == section);
+    CHECK(&doc.pattern(ItemRef::bridge(0)) == bridge);
+    CHECK(&doc.pattern(ItemRef::bridge(0), 2) == bridge); // the full-length squeeze is the full pattern
+    CHECK(compiled->revision == doc.revision());
 }
 
 TEST_CASE("MIDI files carry the right header and tracks", "[midi]") {
@@ -600,7 +740,7 @@ TEST_CASE("Wave 1: Arrangement bridge routes, Choreography matrix, Drop Breath, 
     REQUIRE(!ranked.empty());
     CHECK(ranked.front().arrangement);
 
-    // Every one of the 6 arrangement routes generates valid non-overlapping notes.
+    // Each of these six arrangement routes generates valid non-overlapping notes.
     for (const RouteId rid :
          {RouteId::lift, RouteId::strip, RouteId::riser, RouteId::gospel, RouteId::halftime, RouteId::solofill}) {
         doc.setRoute(0, rid);
@@ -715,7 +855,7 @@ TEST_CASE("Wave 2: Tension Curve solver, Song DNA, Mood x Energy, Counterpoint, 
     CHECK(doc.song().part(Role::melody).locked);
     CHECK(doc.pinCount(ItemRef::section(0), Role::melody) == 4);
 
-    // Full Wave 2 state round-trips through JSON cleanly.
+    // The whole song state round-trips through JSON.
     const auto parsed = parseSong(serialiseSong(doc.song()));
     REQUIRE(parsed.has_value());
     CHECK(*parsed == doc.song());

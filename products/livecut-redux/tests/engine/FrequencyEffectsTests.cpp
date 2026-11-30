@@ -188,10 +188,8 @@ TEST_CASE ("Frequency reset reproduces the complete stereo sequence without call
     CHECK (count == 0);
 }
 
-TEST_CASE ("Frequency carrier and quadrature remain coherent across chance and disabled intervals", "[frequency][continuity]")
-{
-    const auto rate = GENERATE (8000.0, 48000.0, 192000.0);
-    const auto gate = GENERATE (0, 1, 2, 3);
+TEST_CASE("Frequency carrier and quadrature stay sample-exact across unselected cuts", "[frequency][continuity]") {
+    const auto rate = GENERATE(8000.0, 48000.0, 192000.0);
     FrequencyEffects reference, gated;
     reference.prepare (rate);
     gated.prepare (rate);
@@ -199,28 +197,112 @@ TEST_CASE ("Frequency carrier and quadrature remain coherent across chance and d
     reference.setParameters (parameters);
     gated.setParameters (parameters);
     const auto ramp = static_cast<int> (std::ceil (.002 * rate));
-    bool exactAfterReentry = true;
-    for (int frame = 0; frame < 7000 + ramp; ++frame)
-    {
-        if (frame == 1000)
-        {
-            auto off = parameters;
-            if (gate == 1) off.enabled = false;
-            if (gate >= 2) off.mix = 0.0f;
-            if (gate == 3) off.mode = FrequencyParameters::Mode::ring;
-            gated.setParameters (off);
-        }
-        if (frame == 4000)
-            gated.setParameters (parameters);
+    bool exactAfterReentry = true, warmWhileUnselected = true;
+    for (int frame = 0; frame < 7000 + ramp; ++frame) {
         const auto input = static_cast<float> (.4 * std::sin (frame * .47) + .1 * std::cos (frame * .13));
         auto left = input, right = -.3f * input;
         auto expectedLeft = left, expectedRight = right;
         reference.process (expectedLeft, expectedRight);
-        gated.process (left, right, 0, 0, gate != 0 || frame < 1000 || frame >= 4000);
+        gated.process(left, right, 0, 0, frame < 1000 || frame >= 4000);
+        warmWhileUnselected &= !gated.quadratureIdle();
         if (frame >= 4000 + ramp)
             exactAfterReentry &= left == expectedLeft && right == expectedRight;
     }
+    CHECK(warmWhileUnselected);
     CHECK (exactAfterReentry);
+}
+
+TEST_CASE("Switched-off Frequency skips its quadrature and re-enters without a click", "[frequency][continuity][cpu]") {
+    const auto rate = GENERATE(8000.0, 48000.0, 192000.0);
+    const auto gate = GENERATE(1, 2, 3);
+    FrequencyEffects reference, gated;
+    reference.prepare(rate);
+    gated.prepare(rate);
+    const auto parameters = enabled(FrequencyParameters::Mode::frequencyShift, 173);
+    reference.setParameters(parameters);
+    gated.setParameters(parameters);
+    const auto ramp = static_cast<int>(std::ceil(.002 * rate));
+    const auto off = static_cast<int>(.1 * rate), on = static_cast<int>(.5 * rate), total = 2 * on;
+    // A low tone sits where the 20 Hz-transition quadrature takes longest to settle.
+    std::vector<double> actual, ideal;
+    bool idleWhileOff = true, runningAfterReentry = true;
+    for (int frame = 0; frame < total; ++frame) {
+        if (frame == off) {
+            auto silent = parameters;
+            if (gate == 1)
+                silent.enabled = false;
+            if (gate >= 2)
+                silent.mix = 0.0f;
+            if (gate == 3)
+                silent.mode = FrequencyParameters::Mode::ring;
+            gated.setParameters(silent);
+        }
+        if (frame == on)
+            gated.setParameters(parameters);
+        const auto input = static_cast<float>(.5 * std::sin(2 * pi * 220 * frame / rate));
+        auto left = input, right = -.3f * input;
+        auto expectedLeft = left, expectedRight = right;
+        reference.process(expectedLeft, expectedRight);
+        gated.process(left, right);
+        if (frame > off + ramp && frame < on)
+            idleWhileOff &= gated.quadratureIdle();
+        if (frame < on)
+            continue;
+        runningAfterReentry &= !gated.quadratureIdle();
+        // What a never-stopped quadrature produced: the same 2 ms wet ramp over
+        // the warm output.
+        const auto wet = std::min(1.0, static_cast<double>(frame - on + 1) / ramp);
+        actual.push_back(left);
+        ideal.push_back(input + wet * (static_cast<double>(expectedLeft) - input));
+    }
+    CHECK(idleWhileOff);
+    CHECK(runningAfterReentry);
+    // No click: the restart's curvature stays within the warm re-entry's.
+    double actualCurvature = 0.0, idealCurvature = 0.0;
+    for (std::size_t i = 2; i < static_cast<std::size_t>(.05 * rate); ++i) {
+        actualCurvature = std::max(actualCurvature, std::abs(actual[i] - 2 * actual[i - 1] + actual[i - 2]));
+        idealCurvature = std::max(idealCurvature, std::abs(ideal[i] - 2 * ideal[i - 1] + ideal[i - 2]));
+    }
+    CHECK(actualCurvature <= 1.5 * idealCurvature);
+    // The restarted pair settles onto the never-stopped output (carrier phase
+    // never diverged): below -54 dB of the tone by 250 ms, -94 dB by 450 ms.
+    double settling = 0.0, settled = 0.0;
+    for (std::size_t i = static_cast<std::size_t>(.25 * rate); i < actual.size(); ++i) {
+        const auto error = std::abs(actual[i] - ideal[i]);
+        if (i < static_cast<std::size_t>(.45 * rate))
+            settling = std::max(settling, error);
+        else
+            settled = std::max(settled, error);
+    }
+    CHECK(settling < 1.0e-3);
+    CHECK(settled < 1.0e-5);
+}
+
+TEST_CASE("Frequency runs its quadrature only while a shift can be heard", "[frequency][cpu]") {
+    FrequencyEffects effects;
+    effects.prepare(48000.0);
+    const auto settle = [&](bool selected = true) {
+        for (int frame = 0; frame < 200; ++frame) {
+            float left = .25f, right = -.25f;
+            effects.process(left, right, 0, 0, selected);
+        }
+        return effects.quadratureIdle();
+    };
+    auto parameters = enabled(FrequencyParameters::Mode::frequencyShift, 173);
+    parameters.enabled = false;
+    effects.setParameters(parameters);
+    CHECK(settle());
+    parameters.enabled = true;
+    effects.setParameters(parameters);
+    CHECK_FALSE(settle());
+    CHECK_FALSE(settle(false)); // an unselected cut keeps it warm for the next
+    parameters.mode = FrequencyParameters::Mode::ring;
+    effects.setParameters(parameters);
+    CHECK(settle()); // Ring never reads the quadrature
+    parameters.mode = FrequencyParameters::Mode::frequencyShift;
+    parameters.mix = 0.0f;
+    effects.setParameters(parameters);
+    CHECK(settle());
 }
 
 TEST_CASE ("Frequency enable transitions start with a bounded two millisecond wet step", "[frequency][ramp]")

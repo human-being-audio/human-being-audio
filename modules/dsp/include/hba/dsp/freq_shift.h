@@ -105,7 +105,7 @@ class FreqShifterVoice {
         dcPrevY_ = 0.0;
     }
 
-    // shiftHz in [-4000, +4000], feedback01 in [0, 0.85], mix in [0, 1]
+    // One sample. shiftHz is clamped to [-4000, +4000], feedback01 to [0, 0.82], mix (dry 0 .. wet 1) to [0, 1].
     double process(double x, double shiftHz, double feedback01, const HilbertCoefs& coefs,
                    double mix = 1.0) noexcept HBA_NONBLOCKING {
         const double fbAmt = std::clamp(feedback01, 0.0, 0.82);
@@ -139,7 +139,8 @@ class FreqShifterVoice {
     double dcPrevY_ = 0.0;
 };
 
-// Self-contained stereo Bode Frequency Shifter with opposite L/R stereo detune spread.
+// Self-contained stereo Bode Frequency Shifter: left shifts by shiftHz - spreadHz / 2, right by
+// shiftHz + spreadHz / 2. prepare() computes the Hilbert coefficients for the sample rate (8..384 kHz).
 class StereoFreqShifter {
   public:
     void prepare(double sampleRate) noexcept HBA_NONBLOCKING {

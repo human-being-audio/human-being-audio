@@ -30,6 +30,14 @@ TEST_CASE("hba::dsp::Curve evaluates periodic shapes and tensions cleanly", "[ds
     Curve bent = curves::make({{0.0f, -1.0f, -0.5f, Segment::line}, {0.5f, 1.0f, 0.5f, Segment::line}});
     CHECK(evaluate(bent, 0.25) > 0.0f);
     CHECK(evaluate(bent, 0.75) > 0.0f);
+
+    // Tension t bends a line segment to x^(8^t): t = 1 is x^8, t = -1 is x^(1/8), t = 0.5 is x^(2*sqrt 2).
+    for (const float t : {-1.0f, -0.5f, 0.25f, 0.5f, 1.0f}) {
+        for (const float x : {0.1f, 0.5f, 0.9f}) {
+            CHECK(hba::dsp::detail::segmentShape(Segment::line, t, x) ==
+                  Approx(std::pow(x, std::pow(8.0f, t))).epsilon(1e-5));
+        }
+    }
 }
 
 TEST_CASE("hba::dsp::Curve edit helpers preserve ordering, bounds and capacity", "[dsp][curve]") {
@@ -178,7 +186,7 @@ TEST_CASE("hba::dsp lane followers inherit a retriggering leader's mode symmetri
     CHECK(followerMode(LaneMode::freeRun, LaneMode::oneShot) == LaneMode::freeRetrig);
     CHECK(followerMode(LaneMode::freeRetrig, LaneMode::sync) == LaneMode::freeRetrig);
 
-    // A Sync follower of a Retrig leader now runs on the note clock, so the pair stays phase-locked.
+    // A Sync follower of a Retrig leader runs on the note clock, so the pair stays phase-locked.
     lanes[0] = {true, 5, 0.0, 1.0, 0, 0, 3, LaneMode::retrig, 0.5}; // 1/4 note
     lanes[1] = {true, 0, 0.0, 1.0, 0, 1, 4, LaneMode::sync, 0.5};   // follows lane 1 at x2
     const LaneClock clock{13.7, 0.3, 2.0, 0.1};

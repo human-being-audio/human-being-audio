@@ -231,6 +231,66 @@ TEST_CASE ("Continuous host PPQ preserves the input epoch through a meter-only c
     CHECK (resources.inputEpoch == originalEpoch);
 }
 
+TEST_CASE("Studio stream keeps transport per callback and settings only when they change",
+          "[processor][recut][contexts][memory]") {
+    // Before the split each pending slot copied the whole settings: about 17 MB
+    // per 48 kHz Studio stream. The transport ring still covers one-frame callbacks.
+    livecut::StreamResources studio(48000.0, livecut::ProcessingMode::studio);
+    CHECK(studio.timeline.capacity() == 24002);
+    CHECK(studio.settingsTimeline.capacity() == 24000 / livecut::StreamResources::exactSettingsFrames + 2);
+    CHECK(studio.timeline.allocatedBytes() + studio.settingsTimeline.allocatedBytes() < 3'500'000);
+
+    // Every callback changes a setting. From exactSettingsFrames frames up, each
+    // delayed context renders exactly the settings its own callback recorded;
+    // smaller callbacks may take settings recorded less than that many frames
+    // later, never an older callback's.
+    const auto block = GENERATE(1, 7, 32, 137);
+    livecut::StreamResources resources(8000.0, livecut::ProcessingMode::studio);
+    const auto latency = resources.baseLatency;
+    std::uint64_t epochCounter = 1;
+    std::vector<std::uint32_t> recorded;
+    std::vector<std::int64_t> callbackStart;
+    bool exact = true, ordered = true, consistent = true;
+    std::int64_t maximumEarly = 0;
+    for (std::uint32_t callback = 0; resources.inputFrame < 4 * latency; ++callback) {
+        livecut::RenderContext context;
+        context.settings.seed = callback;
+        context.settings.padX = static_cast<float>(callback % 7) / 7.0f;
+        REQUIRE(resources.appendContext(context, block, epochCounter));
+        callbackStart.push_back(resources.inputFrame);
+        recorded.insert(recorded.end(), static_cast<std::size_t>(block), callback);
+        for (int i = 0; i < block; ++i) {
+            const auto physical = resources.inputFrame++;
+            const auto rendered = resources.timeline.renderFrame(physical);
+            if (!rendered)
+                continue;
+            REQUIRE(*rendered == resources.nextRender);
+            if (!resources.rendering) {
+                REQUIRE(resources.beginRendering(*rendered));
+                const auto source = recorded[static_cast<std::size_t>(*rendered)];
+                const auto seed = resources.rendering->context.settings.seed;
+                exact &= seed == source;
+                ordered &= seed >= source;
+                // How far ahead of its own callback this frame's settings were recorded.
+                maximumEarly = std::max(maximumEarly, callbackStart[seed] - *rendered);
+                consistent &=
+                    juce::exactlyEqual(resources.rendering->context.settings.padX, static_cast<float>(seed % 7) / 7.0f);
+            }
+            ++resources.nextRender;
+            if (++resources.rendering->offset == resources.rendering->frameCount)
+                resources.rendering.reset();
+            REQUIRE(resources.retireBefore(resources.nextRender));
+        }
+    }
+    CHECK(ordered);
+    CHECK(consistent);
+    if (block >= livecut::StreamResources::exactSettingsFrames) {
+        CHECK(exact);
+        CHECK(resources.settingsTimeline.coalesced() == 0);
+    } else
+        CHECK(maximumEarly < livecut::StreamResources::exactSettingsFrames);
+}
+
 TEST_CASE ("Studio uses original delayed settings and tempo throughout split output buffers", "[processor][recut][contexts]")
 {
     const auto swing = GENERATE (50.0f, 75.0f);

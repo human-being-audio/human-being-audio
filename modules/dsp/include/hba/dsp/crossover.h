@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Linkwitz-Riley 4th-order (LR4) filters built from two Butterworth SVF
-// sections, plus a 4+4 Orchard/Bedrosian Dome Hilbert phase rotator (20-400 Hz).
+// sections, a two- and three-band split, a 4th-order Butterworth high-pass, and
+// a 4+4 Orchard/Bedrosian Dome Hilbert phase rotator (20-400 Hz).
 #pragma once
 
 #include <hba/dsp/svf.h>
@@ -33,13 +34,21 @@ private:
     SvfState a_, b_;
 };
 
-// 4th-order Butterworth high-pass (2 cascaded TPT SVF sections: Q 0.54 and 1.31).
+// 4th-order Butterworth as 2 cascaded TPT SVF sections: k = 2 cos(pi/8) and 2 cos(3 pi/8)
+// (Q 0.54 and 1.31). -3 dB at the cutoff. Run the sections as high-passes (Bw4Highpass) or
+// low-passes; the coefficients are the same.
+inline constexpr double kButterworth4K1 = 1.8477590650225735;
+inline constexpr double kButterworth4K2 = 0.7653668647301796;
+
 struct Bw4Coefs {
     SvfCoefs first, second;
 
     static Bw4Coefs make(double hz, double sampleRate) noexcept HBA_NONBLOCKING {
-        const double g = SvfCoefs::prewarp(hz, sampleRate);
-        return {SvfCoefs::fromGK(g, 1.8477590650225735), SvfCoefs::fromGK(g, 0.7653668647301796)};
+        return fromPrewarped(SvfCoefs::prewarp(hz, sampleRate));
+    }
+    // For a cutoff already pre-warped, g = tan(pi fc / fs): lets a caller ramp g per sample.
+    static Bw4Coefs fromPrewarped(double g) noexcept HBA_NONBLOCKING {
+        return {SvfCoefs::fromGK(g, kButterworth4K1), SvfCoefs::fromGK(g, kButterworth4K2)};
     }
 };
 
@@ -101,8 +110,8 @@ private:
 };
 
 // Two-branch 4+4 Orchard/Bedrosian Dome all-pass Hilbert network rotating
-// phase continuously 0..360 deg across 20..400 Hz with <0.15 deg phase error
-// and <0.012 dB magnitude ripple across 44.1..192 kHz.
+// phase by any angle 0..360 deg, accurate over 20..400 Hz with <0.15 deg phase
+// error and <0.012 dB magnitude ripple at sample rates of 44.1..192 kHz.
 class PhaseRotator {
 public:
   static constexpr std::size_t kSections = 4;

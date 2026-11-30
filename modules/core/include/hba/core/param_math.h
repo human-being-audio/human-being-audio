@@ -18,7 +18,7 @@ inline float clampParam(float real, float low, float high, float def, bool isCon
     return isContinuous ? clamped : std::round(clamped);
 }
 
-// Log/power curve used by Tract Form, Pole Field, Cutline, and Lineage:
+// Log/power curve used by Tract Form, Pole Field, Cutline, Lineage, and Valence:
 // skew == 0.0f selects logarithmic mapping; otherwise real = low + span * norm^skew.
 inline float toNormalisedLogSkew(float real, float low, float high, float def, float skew,
                                  bool isContinuous) noexcept HBA_NONBLOCKING {

@@ -2,6 +2,7 @@
 // Shared Visage ApplicationWindow + 60fps EventTimer host for studio editors.
 #pragma once
 
+#include <hba/ui/studio_editor.h>
 #include <hba/ui/theme.h>
 #include <visage/app.h>
 
@@ -21,7 +22,7 @@ struct DesignRect {
     float height = 0.0f;
 };
 
-template <typename ContextT> class StudioEditorWindow final : public visage::EventTimer {
+template <typename ContextT> class StudioEditorWindow final : public visage::EventTimer, public EditorHost {
   public:
     StudioEditorWindow(ContextT& context, float defaultWidth) : context_(context), defaultWidth_(defaultWidth) {
         window_.onDraw() = [this](visage::Canvas& canvas) {
@@ -107,7 +108,7 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
         }
     }
 
-    void attach(void* parentView, int width, int height) {
+    void attach(void* parentView, int width, int height) override {
 #if defined(_WIN32)
         window_.show(visage::Dimension::nativePixels(static_cast<float>(width)),
                      visage::Dimension::nativePixels(static_cast<float>(height)), parentView);
@@ -118,13 +119,13 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
         startTimer(16);
     }
 
-    void detach() {
+    void detach() override {
         stopTimer();
         if (window_.isShowing())
             window_.close();
     }
 
-    void setSize(int width, int height) {
+    void setSize(int width, int height) override {
 #if defined(_WIN32)
         window_.setNativeWindowDimensionsFromHost(width, height);
 #else
@@ -133,18 +134,18 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
     }
 
 #if defined(__linux__)
-    int eventFd() const {
+    int eventFd() const override {
         auto* w = window_.window();
         return w != nullptr ? w->posixFd() : -1;
     }
 
-    void dispatchEvents() {
+    void dispatchEvents() override {
         if (auto* w = window_.window())
             w->processPluginFdEvents();
     }
 #endif
 
-    void renderToPng(const std::string& path, int width, int height, bool relayoutAfterWindowless = false) {
+    void renderToPng(const std::string& path, int width, int height, bool relayoutAfterWindowless = false) override {
         timerCallback();
         if (relayoutAfterWindowless) {
             window_.setWindowDimensions(static_cast<float>(width), static_cast<float>(height));
@@ -158,6 +159,7 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
     }
 
     visage::ApplicationWindow& window() { return window_; }
+    visage::Frame& rootFrame() override { return window_; }
 
     std::function<void(visage::Canvas&, float, float)> onDrawBackground;
     std::function<bool(const visage::KeyEvent&)> onKeyPress;

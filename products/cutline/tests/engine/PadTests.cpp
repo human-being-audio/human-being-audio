@@ -207,7 +207,7 @@ TEST_CASE("A C4 (MIDI 60) note does not engage a pad with default parameters", "
     CHECK_FALSE(eng.padEngaged());
     CHECK(run.noteOns == reference.noteOns);
 
-    // With Pad MIDI switched on, C#3 engages Roll.
+    // With Pad MIDI switched on, C#4 (61) engages Roll.
     Engine armed;
     armed.prepare(kSr, kBlock);
     armed.inputNoteOn(61, 100, 0.0);
@@ -236,7 +236,7 @@ TEST_CASE("Pad MIDI: C4 to F4 (60 to 65) engage the six programs in order", "[en
         CHECK(eng.activePadProgram() == program);
         CHECK(eng.midiPadMask() == (1u << static_cast<unsigned>(program)));
     }
-    // F#3 is not a pad.
+    // F#4 (66) is not a pad.
     Engine eng;
     eng.prepare(kSr, kBlock);
     eng.inputNoteOn(66, 100, 0.0);

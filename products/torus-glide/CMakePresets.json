@@ -5,17 +5,8 @@
     ],
     "configurePresets": [
         {
-            "name": "engine",
-            "displayName": "Core, engine and offline tools",
-            "inherits": "base",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-                "TG_BUILD_PLUGIN": "OFF"
-            }
-        },
-        {
             "name": "windows-editor",
-            "inherits": "release",
+            "inherits": "ci",
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
@@ -25,10 +16,6 @@
     ],
     "buildPresets": [
         {
-            "name": "engine",
-            "configurePreset": "engine"
-        },
-        {
             "name": "windows-editor",
             "configurePreset": "windows-editor",
             "targets": [
@@ -37,13 +24,6 @@
         }
     ],
     "testPresets": [
-        {
-            "name": "engine",
-            "configurePreset": "engine",
-            "output": {
-                "outputOnFailure": true
-            }
-        },
         {
             "name": "windows-editor",
             "configurePreset": "windows-editor",

@@ -20,7 +20,7 @@ enum class RouteId : std::uint8_t {
     dim7,
     hexatonic,
     slam,
-    // Same-key & live arrangement bridge archetypes (Wave 1 Bridge Studio)
+    // Same-key & live arrangement bridge archetypes
     lift,
     strip,
     riser,

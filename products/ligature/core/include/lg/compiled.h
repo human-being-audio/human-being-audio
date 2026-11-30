@@ -13,6 +13,8 @@
 
 namespace lg {
 
+class Document;
+
 inline constexpr int kMaxCompiledNotes = 4096;
 
 struct CompiledNote {
@@ -71,5 +73,8 @@ static_assert(std::is_trivially_copyable_v<CompiledSong>);
 
 void compilePattern(const Pattern& pattern, CompiledPattern& out);
 void compileSong(const Song& song, CompiledSong& out, std::uint64_t revision);
+// The same song, compiled from the document's pattern cache: patterns the editor already built are reused, and the ones
+// built here are cached for the editor until the next change. Identical output to compileSong(song, out, revision).
+void compileSong(Document& document, CompiledSong& out);
 
 } // namespace lg

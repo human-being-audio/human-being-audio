@@ -67,7 +67,7 @@ std::vector<float> renderOffline(const RenderRequest& request, RenderStats* stat
     }
 
     if (tail == 0 && total > 0) {
-        // Raised-cosine 2 ms boundary ramp guarantees click-free 4-bar DAW loops.
+        // With no tail, a 2 ms raised-cosine fade-out ends the render at zero, so it loops without a click.
         const long long fadeFrames =
             std::min(total, std::max(1LL, static_cast<long long>(std::llround(0.002 * sampleRate))));
         const long long fadeStart = total - fadeFrames;

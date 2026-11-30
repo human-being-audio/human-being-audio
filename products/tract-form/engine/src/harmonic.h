@@ -1,11 +1,14 @@
 // The harmonic core's pitch-tracked pieces (spec, "Revision 0.2"):
-//   Reach   a 4th-order Butterworth low-pass at reach x f0 after the fold, per
-//           voice; the feedback loop gets the same filter at min(reach, 8) x f0;
+//   Reach   the per-voice filter's cutoff, reach x f0. Its Clean type is the
+//           4th-order Butterworth low-pass here (the other types are in
+//           voice_core.h); the feedback loop gets that Butterworth at
+//           min(reach, 8) x f0;
 //   Weight  extra slope, from 0 to -12 dB/oct, by blending dry -> one one-pole
 //           -> two one-poles (corner two octaves above a pivot), level-matched
 //           over the octave above the pivot so it leans the spectrum instead of
 //           lowering it;
-//   Sculpt  a pitch-tracked bank of bells after Reach and Weight;
+//   Sculpt  after Reach and Weight: a pitch-tracked bank of bells or, by Sculpt
+//           mode, an all-pass phaser or a feedback comb;
 //   Fit     the phase the sub's LR4 low-pass takes away at f0, which the sub
 //           oscillator runs ahead by.
 // All of it runs at control rate (coefficients) and the oversampled rate (filters).
@@ -45,12 +48,11 @@ inline double lr4LowpassLagCycles(double hz, double cutoff, double sampleRate) n
 
 // ---- Reach -----------------------------------------------------------------
 
-// 4th-order Butterworth as two SVF sections: k = 2 cos(pi/8) and 2 cos(3 pi/8)
-// (Q 0.54 and 1.31). -3 dB at the cutoff, flat below it, 24 dB/oct above. The
-// sections of hba::dsp::Bw4Coefs, which takes its cutoff in Hz; Reach ramps its
-// pre-warped cutoff per sample, so it builds the same pair from that.
-inline constexpr double kButterworth4K1 = 1.8477590650225735;
-inline constexpr double kButterworth4K2 = 0.7653668647301796;
+// 4th-order Butterworth low-pass: the two SVF sections of hba::dsp::Bw4Coefs
+// (Q 0.54 and 1.31). -3 dB at the cutoff, flat below it, 24 dB/oct above.
+// Reach ramps its pre-warped cutoff per sample, so it builds them from that.
+using hba::dsp::kButterworth4K1;
+using hba::dsp::kButterworth4K2;
 
 // The feedback loop's low-pass sits at min(reach, this) x f0: the loop's
 // stability depends on how many harmonics it feeds back, so Reach opening the
@@ -60,9 +62,7 @@ inline constexpr double kLoopMaxHarmonic = 8.0;
 using ReachCoefs = hba::dsp::Bw4Coefs;
 
 // Reach's coefficients for a pre-warped cutoff g = tan(pi fc / fs).
-inline ReachCoefs reachCoefs(double g) noexcept TF_NONBLOCKING {
-    return {hba::dsp::SvfCoefs::fromGK(g, kButterworth4K1), hba::dsp::SvfCoefs::fromGK(g, kButterworth4K2)};
-}
+inline ReachCoefs reachCoefs(double g) noexcept TF_NONBLOCKING { return ReachCoefs::fromPrewarped(g); }
 
 class ReachFilter {
 public:
@@ -246,7 +246,7 @@ public:
 class SculptChannel {
 public:
   void prepare(double osSampleRate) {
-      // Max comb delay: 30 Hz at oversampled rate (with headroom).
+      // Longest comb delay: one period of 25 Hz (the lowest comb pitch) at the oversampled rate, plus headroom.
       const int cap = std::max(64, static_cast<int>(std::ceil(osSampleRate / 25.0)) + 16);
       combBuf_.assign(static_cast<std::size_t>(cap), 0.0f);
       combSize_ = cap;

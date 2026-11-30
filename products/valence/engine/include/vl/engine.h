@@ -142,7 +142,8 @@ class Engine {
     void setCustomLfoCurves(const LfoCurves& curves) noexcept VL_NONBLOCKING;
     void setModMatrix(const ModMatrix& matrix) noexcept VL_NONBLOCKING;
 
-    // Resynthesize user-dropped mono PCM into Bank #16 ("User WAV"), lock-free publish to audio thread!
+    // Resynthesizes mono PCM into Bank #16 ("User WAV"). Call off the audio thread: it builds into a spare slot
+    // (three rotate), then publishes the slot index atomically, so the audio thread never blocks.
     void loadUserWavetable(const float* monoSamples, std::size_t count);
     void clearUserWavetable() noexcept;
     bool hasUserWavetable() const noexcept;

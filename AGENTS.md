@@ -2,11 +2,11 @@
 
 ## Repository Structure
 - `studio.json`: canonical catalog of studio products, bundle IDs, plugin codes, and release metadata.
-- `cmake/`: shared build infrastructure (`CPM.cmake`, `StudioDependencies.cmake`, `StudioHelpers.cmake`, `StudioProduct.cmake`, `StudioQuality.cmake`, `RunTidy.cmake`, `native-presets.json`, `windows-release.ps1`, `with-window-manager.sh`, `ubuntu-26.04-packages.txt`, plus `patches/windows/` for the Visage Win32 fixes).
+- `cmake/`: shared build infrastructure (`CPM.cmake`, `StudioDependencies.cmake`, `StudioHelpers.cmake`, `StudioProject.cmake` (every product's top-level setup: `hba_product_setup`/`hba_product_plugin`/`hba_product_tests`, the `<NS>_BUILD_PLUGIN`/`<NS>_BUILD_TESTS`/`<NS>_INSTALL_PLUGIN` options and `HBA_ENGINE_ONLY`), `StudioProduct.cmake`, `StudioQuality.cmake`, `RunTidy.cmake`, `native-presets.json` (the `engine`, `dev`, `rtsan` and `release` presets every product includes), `windows-release.ps1`, `with-window-manager.sh`, `ubuntu-26.04-packages.txt`, plus `patches/windows/` for the Visage Win32 fixes).
 - `modules/`: shared studio C++ libraries consumed by products:
-  - `modules/dsp` (`hba_dsp`): header-only real-time DSP primitives (`adaa.h`, `allpass.h`, `biquad.h`, `control.h`, `crossover.h`, `curve.h`, `denormals.h`, `envelope_curve.h`, `gain.h`, `harmonic_phase.h`, `lane_math.h`, `limiter.h`, `nonblocking.h`, `oscillator.h`, `oversampling.h`, `pitch.h`, `random.h`, `sample_exchange.h`, `stft.h`, `svf.h`, `transient_split.h`, `unison.h`, `va_filter.h`, plus `third_party/hiir`). All audio-path functions are zero-allocation and `[[clang::nonblocking]]` compatible.
+  - `modules/dsp` (`hba_dsp`): header-only real-time DSP primitives (`adaa.h`, `allpass.h`, `biquad.h`, `character.h`, `control.h`, `crossover.h`, `curve.h`, `denormals.h`, `envelope_curve.h`, `freq_shift.h`, `gain.h`, `harmonic_phase.h`, `lane_math.h`, `limiter.h`, `nonblocking.h`, `note_stack.h`, `oscillator.h`, `oversampling.h`, `pitch.h`, `random.h`, `sample_exchange.h`, `spice_drive.h`, `stft.h`, `svf.h`, `transient_split.h`, `unison.h`, `va_filter.h`, plus `third_party/hiir`). All audio-path functions are zero-allocation and `[[clang::nonblocking]]` compatible.
   - `modules/core` (`hba_core`): shared serialization, binary export & math primitives (`preset_json.h`, `wav.h`, `smf.h`, `param_math.h`, `note_name.h`).
-  - `modules/visage-ui` (`hba_visage_ui`): single embedded Inter font bundle (`hba::ui::fonts`), studio dark-chrome design tokens, drawing primitives & `colour::lerpArgb`/`scaleRgb` (`theme.h`), shared Visage window/timer host (`editor_window.h`), parameter controls (wheel/arrow nudges call an optional `model.beginNudge(id)`), `PillButton<Context, PillStyle>`, stereo output meter with `linearToDb`/`PeakHoldMeter` ballistics (`controls.h`), TopBar wordmark/preset/AB helpers (`top_bar.h`), shared preset-menu grouping for the Visage and JUCE menus (`preset_menu.h`: `forEachPresetGroup`, `copyABMenuLabel`), Voice/Playability/Quality footer (`voice_bar.h`, `StudioVoiceBar`), accessibility descriptors (`accessible_controls.h`: `ParameterControl`, `ActionControl`, `PresetMenuHost`), interactive modulation-curve gesture editor & 4-lane movement panel (`movement_edit.h`, `movement_panel.h`; one-step curve edits via an optional `model.setCustomLaneCurve(lane, curve)`), and the Linux X11 file-drag pointer release (`src/x11_file_drag.cpp`).
+  - `modules/visage-ui` (`hba_visage_ui`): single embedded Inter font bundle (`hba::ui::fonts`), studio dark-chrome design tokens, drawing primitives & `colour::lerpArgb`/`scaleRgb`, `StudioContext<Model>` with scaled `font`/`drawPanel`/`drawLabel`/`drawCurve` (`theme.h`), `StudioPanel` & `StageWorkspace` (`panel.h`), the `StudioEditor` base that forwards a product editor to its host (`studio_editor.h`), shared Visage window/timer host (`editor_window.h`), parameter controls (wheel/arrow nudges call an optional `model.beginNudge(id)`), `PillButton<Context, PillStyle>`, `HeroKnob`, stereo output meter with `linearToDb`/`PeakHoldMeter` ballistics (`controls.h`), TopBar wordmark/preset/AB helpers (`top_bar.h`), shared preset-menu grouping for the Visage and JUCE menus (`preset_menu.h`: `forEachPresetGroup`, `copyABMenuLabel`), Voice/Playability/Quality footer (`voice_bar.h`, `StudioVoiceBar`), accessibility descriptors (`accessible_controls.h`: `ParameterControl`, `ActionControl`, `PresetMenuHost`), interactive modulation-curve gesture editor & 4-lane movement panel (`movement_edit.h`, `movement_panel.h`; one-step curve edits via an optional `model.setCustomLaneCurve(lane, curve)`), and the Linux X11 file-drag pointer release (`src/x11_file_drag.cpp`).
   - `modules/plugin-host` (`hba_plugin_host`): JUCE host bridge helpers — `StateMailbox<T>` (with `read(fn)`) and `TelemetryChannel<T>` (both require trivially copyable payloads), `VisageSurface`, `StudioPluginEditor` & `StudioAboutPage` (`plugin_editor.h`), `MidiExpressionParser`, `parameters.h` (`makeParameterLayout`, `ParameterSnapshotter`), `render_midi_block.h`, `accessible_controls.h`, `CurveStore<N>`, `OfflineWavWorker` (optionally cancellable renders via `RenderCancel`) / `writeTempMidiFile`, `preset_bank.h` (`studioUserDirectory`: ~/Music/Human Being Audio/<Product>/<Leaf>), `StereoAnalyzerBase`, sidechain bus helpers (`sidechain.h`, `getSidechainPointers(..., inputBus)`), and OS file drag-out (`external_file_drag.h`).
   - `modules/studio-ui` (`hba_studio_ui`, created by `cmake/StudioProduct.cmake`): `StudioAbout.h`, `StudioHistory.h` (Undo/Redo with per-slot A/B histories, `pushCoalesced` + `parameterTag(id)` coalescing), and the `Product.h.in` identity template.
 - `products/`:
@@ -20,11 +20,12 @@
   - `lineage` — Reese synthesizer with stereo print generation and stacking (JUCE 9 + Visage 1.0)
   - `prism-vein` — Spectral color bass resonator, chord vocoder & Bark auto-tame FX (JUCE 9 + Visage 1.0)
   - `ligature` — Chord, bass, arp, melody & harmonic bridge generator (JUCE 9 + Visage 1.0)
+  - `valence` — Dual-filter HyperSaw & wavetable polyphonic synthesizer with inter-filter ADAA2 saturation (JUCE 9 + Visage 1.0)
 - `factory/`: Python release packaging (`factory/release/`), verification (`verify_product.py`, `verify_recall.py`), CI/quality tooling (`factory/quality/`), and offline audio demo renderer (`factory/showcase/`).
-- `web/`: Next.js + React website (`https://humanbeingaudio.com`).
+- `web/`: Next.js + React website (`https://humanbeingaudio.com`). `npm test` there reads `studio.json`, `products/*/presets` (counts must match `credits` in `web/lib/catalog.mjs`), C++ lines quoted by the Pole Field guide, and `factory/release`, so product changes can break it.
 
 ## Real-Time Audio Safety & Compiler Rules
-- Every engine `process()` path MUST be zero-allocation, lock-free, syscall-free, and pass Clang `-Wfunction-effects -Werror=function-effects` (`[[clang::nonblocking]]`) plus RealtimeSanitizer (`cmake --workflow --preset rtsan`).
+- Every engine `process()` path MUST be zero-allocation, lock-free, syscall-free, and pass Clang `-Wfunction-effects -Werror=function-effects` (`[[clang::nonblocking]]`) plus RealtimeSanitizer (`cmake --workflow --preset rtsan`, Linux only).
 - Studio targets compile with `-Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror`.
 - Processor owns Undo/Redo & A/B `hba::studio::History` so history persists across closing/reopening the editor.
 
@@ -45,11 +46,11 @@ cmake --preset engine -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset engine
 ctest --preset engine
 
-# Format ONLY changed C++ lines (matches CI exactly — never full-file format untouched files):
-git-clang-format --binary clang-format origin/main -- products modules research \
+# Format ONLY changed C++ lines (same paths as CI, which uses clang-format-22 — never full-file format untouched files):
+git-clang-format --binary clang-format origin/main -- products modules research factory/showcase \
   ':(exclude,glob)**/third_party/**' ':(exclude,glob)**/libs/**'
 
-# Standalone shared modules unit tests (hba_dsp + hba_core):
+# Standalone shared modules unit tests (hba_dsp, hba_core, StudioHistory):
 cmake -S modules -B modules/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build modules/build
 ctest --test-dir modules/build --output-on-failure

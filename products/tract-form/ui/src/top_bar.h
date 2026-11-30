@@ -1,4 +1,4 @@
-// Wordmark, preset navigation and the macros.
+// Wordmark, preset navigation, Save, Undo/Redo, A/B and the macros.
 #pragma once
 
 #include "controls.h"

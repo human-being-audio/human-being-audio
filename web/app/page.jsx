@@ -223,7 +223,7 @@ export default async function Page() {
                 the Audio Unit (Audio Unit Music Effect for Livecut Redux, Pole
                 Field and Prism Vein, Audio Unit MIDI FX for Cutline and
                 Ligature) and VST3 in the system Audio Plug-Ins folder and the
-                standalone in Applications. All ten plugins require macOS 12 or
+                standalone in Applications. All eleven plugins require macOS 12 or
                 later and contain universal Apple Silicon and Intel binaries.
                 <p>
                   If Tract Form still shows the old publisher, quit your host.

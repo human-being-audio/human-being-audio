@@ -24,7 +24,7 @@ class RackPanel final : public Panel, public Live {
           mShell_(ctx, "M", [this] { toggleMute(ParamId::shellMute); }), sShell_(ctx, "S", [this] { toggleSolo(2); }),
           mWire_(ctx, "M", [this] { toggleMute(ParamId::wireMute); }), sWire_(ctx, "S", [this] { toggleSolo(3); }),
 
-          // Column 1: Fundamental Body (Electric Cyan) — 3 Hero Knobs + Chip + 5 Sleek Faders
+          // Column 1: Fundamental Body (Electric Cyan) — 3 Hero Knobs + Chip + 6 Sleek Faders
           kBodyHz_(ctx, ParamId::bodyHz, colour::body, "Body Hz"),
           kPitchDrop_(ctx, ParamId::pitchDrop, colour::body, "Pitch Drop"),
           kBodyLevel_(ctx, ParamId::bodyLevel, colour::body, "Level"),
@@ -50,7 +50,7 @@ class RackPanel final : public Panel, public Live {
           rShellOffset_(ctx, ParamId::shellOffsetMs, colour::shell, "Align ms"),
           rShellInvert_(ctx, ParamId::shellInvert, colour::shell, "\xc3\x98", Row::Style::badge),
 
-          // Column 3: Wire & Transient (Plasma Ice) — 3 Hero Knobs + Chip+Hum + 6 Faders w/ Inline Pol
+          // Column 3: Wire & Transient (Plasma Ice) — 3 Hero Knobs + Chip+Hum + 7 Faders w/ Inline Pol
           kClickAmt_(ctx, ParamId::clickAmt, colour::wire, "Crack Click"),
           kWireDuck_(ctx, ParamId::wireDuck, colour::wire, "Wire Duck"),
           kWireLevel_(ctx, ParamId::wireLevel, colour::wire, "Level"),

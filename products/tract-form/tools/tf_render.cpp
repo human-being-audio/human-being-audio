@@ -6,6 +6,7 @@
 //
 // --set overrides one parameter after the preset is loaded, in real units or
 // by choice label (--set motion=0 --set fbTime="1 cyc"); repeatable.
+// --dump-defaults prints every parameter at its default as a preset and exits.
 //
 // Metrics are computed on the held part of the note, skipping the first 250 ms
 // (attack, smoothing): rms, sub, side, correlation and centroid. Peaks cover the

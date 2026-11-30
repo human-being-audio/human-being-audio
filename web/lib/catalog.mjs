@@ -14,7 +14,7 @@ const PRODUCT_DETAILS = {
     hue: 43,
     bpm: 168,
     form: "monoliths",
-    alt: "Livecut Redux 2.0’s GPU performance pad, eight MIDI-playable program tabs, live phrase waveform tape and output peak meter",
+    alt: "Livecut Redux 2.1’s GPU performance pad, eight MIDI-playable program tabs, live phrase waveform tape and output peak meter",
     body: "Cut a break into tempo-locked phrases of repeats with causal cubic resampling and mono Sub-Anchor. Play eight GPU-rendered programs from the pad or over MIDI C1–G1, or open Classic for deep BBCut, Fracture and Tuned Resonator control.",
     features: [
       [
@@ -67,7 +67,7 @@ const PRODUCT_DETAILS = {
     features: [
       [
         "14-pole Z-plane lattice",
-        "Seven cascaded TPT pole-zero sections in Serial, Hybrid or Parallel topology across twelve curated morph cubes, with Stereo/Mid/Side modes, audio-rate FM, MIDI pitch tracking and CC1/CC74/aftertouch morphing.",
+        "Seven cascaded TPT pole-zero sections in Serial, Hybrid or Parallel topology across eleven curated morph cubes plus an Imprint cube, with Stereo/Mid/Side modes, audio-rate FM, MIDI pitch tracking and CC1/CC74/aftertouch morphing.",
       ],
       [
         "Inter-stage ADAA2 drive & Sub Lock",
@@ -154,11 +154,11 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Mono, Legato & Poly 4 with lowest-note sub lock",
-        "Run six zero-aliasing Reese/Sync/TZFM cores through dual morphing filters, 4× ADAA1 waveshapers, phase dispersion and harmonic density while a dedicated LR4 mono sub tracks the lowest active chord note.",
+        "Run seven zero-aliasing Reese/Sync/TZFM cores through dual morphing filters, 2×/4×/8× oversampled ADAA2 waveshapers, phase dispersion and harmonic density while a dedicated LR4 mono sub tracks the lowest active chord note.",
       ],
       [
         "Sculptural PLAY & STUDIO workflow",
-        "Perform across six expressive XY programs in PLAY or dial every filter rail, modulation lane and Voice bar control in STUDIO, backed by 64-step Undo/Redo, A/B compare and instant drag-out WAV export.",
+        "Perform across five expressive XY worlds in PLAY or dial every filter rail, modulation lane and Voice bar control in STUDIO, backed by 64-step Undo/Redo, A/B compare and instant drag-out WAV export.",
       ],
     ],
     credits: "Includes 28 factory presets, four modulation lanes, Undo/Redo and A/B compare.",
@@ -177,7 +177,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Phase-native 3-band sculpting & Sub-Link alignment",
-        "Balance Sub, Body, and Click without crossover smear, saturate through 8× HIIR ADAA2 shapers with analytical DC cancellation and zero-phase Box-Cut, rotate phase with an Orchard allpass rotator, or one-click Match Phase and Tune Root against a live sidechain bass bus.",
+        "Balance Sub, Body, and Click without crossover smear, saturate through 4×/8×/16× HIIR ADAA2 shapers with analytical DC cancellation and zero-phase Box-Cut, rotate phase with an Orchard allpass rotator, or one-click Match Phase and Tune Root against a live sidechain bass bus.",
       ],
       [
         "4-slot Kit Composer, Ref Sub & Sample-0 Drag exports",

@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "engine/ExactEquality.h"
 #include "hba/dsp/nonblocking.h"
 
 #include <algorithm>
@@ -40,7 +41,7 @@ struct Cut
     std::uint8_t loopLevel = 0;
 };
 
-// The motion, the fade and the loop level sit in what was padding, so a cut, and every block plan, stays the same size.
+// The motion, the fade and the loop level fit in the tail padding, so a cut, and every block plan, stays four doubles.
 static_assert (sizeof (Cut) == 4 * sizeof (double));
 
 // The largest block is a CutProc11 stutter: under a bar of units, at up to 8 cuts per unit.
@@ -134,6 +135,7 @@ struct CutParameters
     // Loops
     double loopBars = 0.0; // the outer loop as a fraction of the bar: 1, 1/2 or 1/4; 0 plays no loop
     int loopDepth = 0;     // the levels nested inside it, 0 to 3
+    LIVECUT_EXACT_EQUALITY(CutParameters)
 };
 
 inline double totalUnits(std::span<const Cut> cuts) noexcept HBA_NONBLOCKING {

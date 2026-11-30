@@ -86,8 +86,8 @@ struct DisplaySnapshot
     bool cutting = false, timingSupported = true, resonatorRetuning = false;
     bool resonatorPending = false, effectRouteTransition = false;
 };
-// All values own their storage. Seal only after optional endRenderContext.
-// before order is precisely observed, NOT reconstructed from event kinds.
+// All values own their storage. Seal only after the optional Cutter::endRenderContext.
+// `before` holds its events in the order they were observed, NOT reconstructed from event kinds.
 struct Packet
 {
     std::int64_t sourceFrame = 0;
@@ -150,7 +150,7 @@ class Stage
     void requestStop () noexcept;   // lifecycle/off audio: safe cancellation; does not destroy/join
     StopHandle stopHandle () const; // copy off audio before publishing the prepared stream
     Fault fault () const noexcept;
-    int latency () const noexcept; // Ds only; Cutter L0 remains separate
+    int latency() const noexcept; // Ds, the spectral delay in samples; the Cutter's look-ahead L0 is separate
     int guardFrames () const noexcept;
     const Configuration &configuration () const noexcept;
     std::uint64_t offlineWaits () const noexcept;

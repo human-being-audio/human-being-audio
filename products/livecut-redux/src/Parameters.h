@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "engine/ExactEquality.h"
 #include "engine/Cutter.h"
 #include "engine/ImpactEffects.h"
 #include "engine/Fracture.h"
@@ -187,6 +188,7 @@ struct Settings
     float padX = .5f, padY = .5f;
     bool padTouch = false, padHold = false, padStraight = false;
     engine::PadQuantize padQuantize = engine::PadQuantize::beat;
+    LIVECUT_EXACT_EQUALITY(Settings)
 };
 
 // Reads every parameter's current value. It caches each parameter's atomic

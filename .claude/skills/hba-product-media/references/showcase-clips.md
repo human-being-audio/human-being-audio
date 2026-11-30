@@ -6,8 +6,8 @@ Each product card also has six short audio clips, rendered offline from the prod
 ## Re-making a product's clips
 
 - Recipes live in `factory/showcase/clips_<product>.cpp` (`render<Product>Clips`, declared in
-  `showcase_common.h`, called from `render_showcase.cpp`, product added to `CMakeLists.txt` with its
-  `*_BUILD_PLUGIN`/`*_BUILD_TESTS` forced OFF and its engine library linked).
+  `showcase_common.h`, called from `render_showcase.cpp`, product added to `CMakeLists.txt` with
+  `add_subdirectory` (which leaves its plugin and tests off) and its engine library linked).
 - `python3 factory/showcase/build_showcase.py --product <slug> --keep-wav <dir>` renders everything but encodes
   and rewrites only that product's manifest entries. Delete MP3s whose ids changed. Each MP3 must decode at or below -1 dBTP (the script checks).
 - Check the WAVs before committing: no level dropouts (RMS per 250 ms), sensible width, and the source audible.

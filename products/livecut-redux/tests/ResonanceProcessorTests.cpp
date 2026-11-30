@@ -175,8 +175,8 @@ TEST_CASE ("A Spectral worker fault remains gated until same-configuration stopp
     REQUIRE (processor.getDisplayState ().spectralFault.load () == livecut::spectral::Fault::deadline);
     CHECK (processor.getDisplayState ().status.load () == livecut::DisplayState::Status::streamError);
     REQUIRE(processor.getLatencySamples() == 2048);
-    // Livecut 2.0: graceful dry passthrough on Spectral deadline miss (zero permanent brick-mute),
-    // still delayed by the reported L0+Ds: nothing is due yet, so never the undelayed input.
+    // A Spectral deadline miss passes the dry input instead of muting, still delayed by the
+    // reported latency (L0 + Ds): nothing is due yet, so never the undelayed input.
     CHECK(buffer.getMagnitude(0, 2048) == 0.0f);
     hooks.pause = false;
     fill(1);

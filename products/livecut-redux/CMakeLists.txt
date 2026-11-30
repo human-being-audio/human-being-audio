@@ -1,38 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 
-# The engine and UI libraries are linked into loadable plugin modules.
-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-
-# Minimum macOS version matching the studio Visage + CPM baseline.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
 project(Livecut VERSION 2.1.0 LANGUAGES C CXX)
 
-if(APPLE)
-    enable_language(OBJC OBJCXX)
-endif()
-
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
-include(CMakeDependentOption)
-cmake_dependent_option(LIVECUT_BUILD_PLUGIN "Build the interface and the plugin (fetches JUCE and Visage)" ON "NOT HBA_RTSAN" OFF)
-option(LIVECUT_BUILD_TESTS "Build the unit tests" ${PROJECT_IS_TOP_LEVEL})
-option(LIVECUT_COPY_PLUGIN_AFTER_BUILD "Install the plugins into the user's plug-in folders after building" OFF)
-
-add_library(lc_warnings INTERFACE)
-target_compile_options(lc_warnings INTERFACE -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
-
-include("${PROJECT_SOURCE_DIR}/../../cmake/CPM.cmake")
-include("${PROJECT_SOURCE_DIR}/../../cmake/StudioHelpers.cmake")
-include("${PROJECT_SOURCE_DIR}/../../cmake/StudioDependencies.cmake")
-hba_enable_ccache()
-hba_add_nlohmann_json()
-
-# The cutting engine is plain C++ with no JUCE dependency, so it can be tested in isolation and under RTSan.
-add_subdirectory("${PROJECT_SOURCE_DIR}/../../modules/dsp" "${PROJECT_BINARY_DIR}/studio-dsp")
-add_subdirectory("${PROJECT_SOURCE_DIR}/../../modules/core" "${PROJECT_BINARY_DIR}/studio-core")
+include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProject.cmake")
+hba_product_setup(LC)
 
 add_library(LivecutEngine STATIC
     src/engine/Accent.h
@@ -65,11 +38,8 @@ target_compile_features(LivecutEngine PUBLIC cxx_std_20)
 target_link_libraries(LivecutEngine PUBLIC hba_dsp PRIVATE lc_warnings)
 hba_require_nonblocking(LivecutEngine)
 
-if(LIVECUT_BUILD_PLUGIN)
-    hba_add_visage()
-    hba_add_juce()
-    add_subdirectory("${PROJECT_SOURCE_DIR}/../../modules/visage-ui" "${PROJECT_BINARY_DIR}/studio-visage-ui")
-    add_subdirectory("${PROJECT_SOURCE_DIR}/../../modules/plugin-host" "${PROJECT_BINARY_DIR}/studio-plugin-host")
+if(LC_BUILD_PLUGIN)
+    hba_add_plugin_modules()
     add_subdirectory(ui)
 
     # The FFT adapter and worker are shared by plugin and processor tests.
@@ -104,7 +74,7 @@ if(LIVECUT_BUILD_PLUGIN)
         AU_MAIN_TYPE kAudioUnitType_MusicEffect
         MICROPHONE_PERMISSION_ENABLED TRUE
         MICROPHONE_PERMISSION_TEXT "Livecut Redux cuts the audio coming into your Mac."
-        COPY_PLUGIN_AFTER_BUILD ${LIVECUT_COPY_PLUGIN_AFTER_BUILD})
+        COPY_PLUGIN_AFTER_BUILD ${LC_INSTALL_PLUGIN})
 
     target_compile_definitions(Livecut
         PUBLIC
@@ -145,25 +115,27 @@ if(LIVECUT_BUILD_PLUGIN)
             src/PluginProcessor.h)
     target_include_directories(Livecut PUBLIC src)
     target_include_directories(Livecut SYSTEM INTERFACE "${JUCE_SOURCE_DIR}/modules")
+    # JUCE modules are INTERFACE libraries that add their sources to every target linking them. Keep them PRIVATE so
+    # they compile into the shared code once, not again into the tests and each format wrapper.
     target_link_libraries(Livecut
         PRIVATE
             hba_plugin_host
             lc_ui
             lc_warnings
             LivecutPresets
+            juce::juce_audio_utils
+            juce::juce_recommended_warning_flags
         PUBLIC
             hba_core
             hba_studio_ui
             hba_plugin_host_headers
             LivecutEngine
             LivecutSpectral
-            juce::juce_audio_utils
             juce::juce_recommended_config_flags
-            juce::juce_recommended_lto_flags
-            juce::juce_recommended_warning_flags)
+            juce::juce_recommended_lto_flags)
 
     # JUCE's module sources compile into these targets too, so Clang's effect analysis
-    # (verified by hba_require_nonblocking above) applies to Livecut's own sources.
+    # (verified by hba_require_nonblocking above) is enabled per file, on Livecut's own sources only.
     set_source_files_properties(
         src/CaptureService.cpp src/HostSync.cpp src/PadSurface.cpp src/Parameters.cpp src/PhraseCapture.cpp
         src/PluginEditor.cpp src/PluginModel.cpp src/PluginProcessor.cpp src/Presets.cpp
@@ -171,13 +143,10 @@ if(LIVECUT_BUILD_PLUGIN)
         PROPERTIES COMPILE_OPTIONS "-Wfunction-effects;-Werror=function-effects")
 endif()
 
-if(LIVECUT_BUILD_TESTS)
-    enable_testing()
-    hba_add_catch2()
-    list(APPEND CMAKE_MODULE_PATH "${Catch2_SOURCE_DIR}/extras")
-    include(Catch)
+if(LC_BUILD_TESTS)
+    hba_enable_catch2_tests()
 
-    if(LIVECUT_BUILD_PLUGIN)
+    if(LC_BUILD_PLUGIN)
         add_executable(LivecutTests
             tests/engine/AllocationCounter.cpp
             tests/SpectralTests.cpp
@@ -260,7 +229,7 @@ if(LIVECUT_BUILD_TESTS)
         catch_discover_tests(LivecutEngineTests DISCOVERY_MODE PRE_TEST)
     endif()
 
-    if(LIVECUT_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    if(LC_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_test(NAME livecut-editor-renders
             COMMAND /usr/bin/python3 "${PROJECT_SOURCE_DIR}/../../factory/release/standalone-linux.py"
                     "$<TARGET_FILE:Livecut_Standalone>")

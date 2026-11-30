@@ -16,6 +16,9 @@ inline juce::String toJuce(std::string_view utf8) {
     return juce::String::fromUTF8(utf8.data(), static_cast<int>(utf8.size()));
 }
 
+// Builds one JUCE parameter per spec. A spec needs key, name, kind (toggle / choice / continuous), def,
+// choices and automatable; makeRange(spec) gives a continuous parameter's NormalisableRange and
+// formatValue(spec, real) its display text.
 template <typename SpecRangeT, typename MakeRangeFn, typename FormatFn>
 inline juce::AudioProcessorValueTreeState::ParameterLayout
 makeParameterLayout(const SpecRangeT& specs, MakeRangeFn&& makeRange, FormatFn&& formatValue,
@@ -49,6 +52,9 @@ makeParameterLayout(const SpecRangeT& specs, MakeRangeFn&& makeRange, FormatFn&&
     return layout;
 }
 
+// Caches each spec's raw APVTS value pointer at construction (message thread). snapshot() only loads
+// atomics, so it is safe on the audio thread; it fills ParamsT::values in spec order. `specs` must
+// outlive the snapshotter.
 template <typename ParamsT, typename SpecArrayT> class ParameterSnapshotter {
   public:
     static constexpr std::size_t kCount = std::tuple_size_v<SpecArrayT>;

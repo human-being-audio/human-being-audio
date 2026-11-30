@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Renders a live headless PNG screenshot of Strike Body v2's Visage interface after firing a real neuro snare hit!
+// Renders a headless PNG screenshot of Strike Body's Visage interface after firing a neuro snare hit.
 #include "sb/engine.h"
 #include "sb/ui/editor.h"
 

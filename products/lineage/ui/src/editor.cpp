@@ -99,23 +99,11 @@ struct Editor::Impl final {
 };
 
 Editor::Editor(Model& model, std::function<void()> showAbout)
-    : impl_(std::make_unique<Impl>(model, std::move(showAbout))) {}
+    : impl_(std::make_unique<Impl>(model, std::move(showAbout))) {
+    bindHost(impl_->host, true);
+}
 
 Editor::~Editor() { detach(); }
-void Editor::attach(void* parentView, int width, int height) { impl_->host.attach(parentView, width, height); }
-void Editor::detach() { impl_->host.detach(); }
-visage::Frame& Editor::rootFrame() { return impl_->host.window(); }
-
-void Editor::setSize(int width, int height) { impl_->host.setSize(width, height); }
 void Editor::setView(View view) { impl_->topBar.setStudioView(view == View::studio); }
-
-#if defined(__linux__)
-int Editor::eventFd() const { return impl_->host.eventFd(); }
-void Editor::dispatchEvents() { impl_->host.dispatchEvents(); }
-#endif
-
-void Editor::renderToPng(const std::string& path, int width, int height) {
-    impl_->host.renderToPng(path, width, height, true);
-}
 
 } // namespace ln::ui
