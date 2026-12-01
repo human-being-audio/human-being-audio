@@ -4,6 +4,7 @@
 #include <hba/kit/voicing.h>
 
 #include "controls.h"
+#include "vl/envelope.h"
 
 #include <hba/kit/motion.h>
 #include <hba/kit/top_bar.h>
@@ -23,6 +24,10 @@ inline hba::kit::Voicing voicing() {
     v.bend = static_cast<int>(ParamId::bendRange);
     v.octave = static_cast<int>(ParamId::octave);
     v.quality = static_cast<int>(ParamId::quality);
+    // The glide as the engine plays it (an RC curve that arrives at the glide time), in seconds.
+    v.glideProgress = [](float seconds, float time) {
+        return static_cast<float>(glideProgressAt(static_cast<double>(seconds), static_cast<double>(time)));
+    };
     return v;
 }
 

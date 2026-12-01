@@ -9,6 +9,7 @@
 //   sine fold)
 //   - Custom drawable LFO curves, Host-PPQ Tempo-Synced LFOs, Audio-Rate Filter FM, Character Engine & LR4 Mono Sub
 // Strictly zero-allocation and [[clang::nonblocking]] on all audio paths.
+#include "vl/mix_law.h"
 #include "vl/engine.h"
 #include "vl/envelope.h"
 #include "vl/route_map.h"
@@ -1659,9 +1660,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double effRes1 = std::clamp(res1Base + res1Mod, 0.0, 1.0);
         const double effFmBase = std::clamp(fmBase + fmMod, 0.0, 1.0);
 
-        const double o2Mix = std::clamp((oscBal + 1.0) * 0.5, 0.0, 1.0);
-        const double o1Gain = std::cos(o2Mix * (0.5 * hba::dsp::kPi)) * 1.15;
-        const double o2Gain = std::sin(o2Mix * (0.5 * hba::dsp::kPi)) * 1.15;
+        // The mix law the editor draws (vl::oscMixGains): Osc 2's share of an equal-power crossfade.
+        const auto mixGains = oscMixGains(oscBal);
+        const double o1Gain = mixGains.osc1 * kOscMixLevel;
+        const double o2Gain = mixGains.osc2 * kOscMixLevel;
 
         std::array<float, 4> osBufL{};
         std::array<float, 4> osBufR{};
@@ -1902,9 +1904,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double vEnvAmt = std::clamp(filtEnvAmt + mEnvAmt, -1.0, 1.0);
                 double vO1Gain = o1Gain, vO2Gain = o2Gain;
                 if (mBal != 0.0) {
-                    const double mix = std::clamp((oscBal + mBal + 1.0) * 0.5, 0.0, 1.0);
-                    vO1Gain = std::cos(mix * (0.5 * hba::dsp::kPi)) * 1.15;
-                    vO2Gain = std::sin(mix * (0.5 * hba::dsp::kPi)) * 1.15;
+                    const auto voiceGains = oscMixGains(oscBal + mBal);
+                    vO1Gain = voiceGains.osc1 * kOscMixLevel;
+                    vO2Gain = voiceGains.osc2 * kOscMixLevel;
                 }
 
                 if (s == 0 && v.unisonSlot == 0 && (!leadFound || v.age > leadAge)) {

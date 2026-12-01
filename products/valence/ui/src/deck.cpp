@@ -139,7 +139,9 @@ class ResponseView {
   public:
     ResponseView(Context& ctx, bool second) : ctx_(ctx), second_(second) {}
 
-    bool tick() {
+    // `asSet`: measure the resonance as set even while a route moves it (a drag of the handle reads the
+    // curve it is setting at once; the live value would lag it by a block).
+    bool tick(bool asSet = false) {
         auto& m = ctx_.model;
         const auto& tel = m.visuals();
         Key key;
@@ -148,7 +150,11 @@ class ResponseView {
         if (second_ && m.get(ParamId::cutoffLink) > 0.5f) // the engine's law: Filter 2 rides Filter 1, offset
             control = std::clamp(m.get(ParamId::cutoff1) * control / 2400.0f, 22.0f, 19500.0f);
         const float live = tel.sounding ? (second_ ? tel.effCutoff2 : tel.effCutoff1) : control;
-        key.res = std::min(m.get(second_ ? ParamId::res2 : ParamId::res1), 0.99f); // as the engine clamps it
+        // The resonance as played while a note sounds and a route moves it, otherwise as set; as the engine
+        // clamps it.
+        const ParamId resId = second_ ? ParamId::res2 : ParamId::res1;
+        const bool resMoves = !asSet && tel.sounding && !m.routesTo(static_cast<int>(resId)).empty();
+        key.res = std::min(resMoves ? (second_ ? tel.effRes2 : tel.effRes1) : m.get(resId), 0.99f);
         // The rate the engine runs its filters at: the session's, times Oversample.
         key.rate = m.sampleRate() *
                    static_cast<double>(kQualityFactors[static_cast<std::size_t>(
@@ -722,7 +728,9 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
     if (which == 0) {
         p.tokens(ParamId::osc1Mode);
         p.chooser(ParamId::osc1Wave, "TABLE").setRelevant(readsTable(ctx, ParamId::osc1Mode));
-        p.valueAt(ParamId::hyperDensity, "DENSITY", 0, 0).setRelevant(oscUses(ctx, ParamId::hyperDensity));
+        auto& density = p.valueAt(ParamId::hyperDensity, "DENSITY", 0, 0);
+        density.setLive([&ctx] { return ctx.model.visuals().effDensity; });
+        density.setRelevant(oscUses(ctx, ParamId::hyperDensity));
         auto& detune = p.valueAt(ParamId::hyperDetune, "DETUNE", 1, 0);
         detune.setLive([&ctx] { return ctx.model.visuals().effDetune; });
         detune.setRelevant(oscUses(ctx, ParamId::hyperDetune));
@@ -909,7 +917,9 @@ std::unique_ptr<Page> filterPage(Context& ctx, int which) {
     p.valueAt(cutoffId, "CUTOFF", 0, 0).setLive([&ctx, first] {
         return first ? ctx.model.visuals().effCutoff1 : ctx.model.visuals().effCutoff2;
     });
-    p.valueAt(resId, "RESONANCE", 1, 0);
+    p.valueAt(resId, "RESONANCE", 1, 0).setLive([&ctx, first] {
+        return first ? ctx.model.visuals().effRes1 : ctx.model.visuals().effRes2;
+    });
     p.valueAt(ParamId::filtEnvAmt, "ENVELOPE", 0, 1);
     p.valueAt(ParamId::keyTrack, "KEY TRACK", 1, 1);
 
@@ -958,7 +968,7 @@ std::unique_ptr<Page> filterPage(Context& ctx, int which) {
         // where the curve hardly rises with resonance (a band-pass's), a bounded nudge instead.
         float res = ctx.model.get(resId);
         for (int step = 0; step < 4; ++step) {
-            view->tick();
+            view->tick(true);
             const float at = view->unitAt(actual());
             const float gap = u.y - at;
             if (std::abs(gap) < 0.004f)
@@ -967,7 +977,7 @@ std::unique_ptr<Page> filterPage(Context& ctx, int which) {
             if (probe == res)
                 break;
             ctx.model.set(resId, probe);
-            view->tick();
+            view->tick(true);
             const float slope = (view->unitAt(actual()) - at) / (probe - res);
             const bool flat = std::abs(slope) < 0.05f;
             res = flat ? std::clamp(res + std::clamp(0.5f * gap, -0.04f, 0.04f), 0.0f, 1.0f)
@@ -988,8 +998,12 @@ std::unique_ptr<Page> saturatePage(Context& ctx) {
     p.tokens(ParamId::satType, nullptr, 11.5f, 11.0f);
     p.toggle(ParamId::satPost, "Saturate after Filter 2");
     p.valueAt(ParamId::drive, "DRIVE", 0, 0).setLive([&ctx] { return ctx.model.visuals().effDrive; });
-    p.valueAt(ParamId::filterBalance, "FILTER BALANCE", 1, 0).setLive([&ctx] {
-        return ctx.model.visuals().effFilterBal;
+    auto& balance = p.valueAt(ParamId::filterBalance, "FILTER BALANCE", 1, 0);
+    balance.setLive([&ctx] { return ctx.model.visuals().effFilterBal; });
+    // Serial 6 always runs Filter 2 after its six poles: there is nothing to balance there.
+    balance.setRelevant([&ctx] {
+        return filterBalanceApplies(
+            static_cast<FilterRouting>(static_cast<int>(std::lround(ctx.model.get(ParamId::filterRouting)))));
     });
     auto& character = p.own<TokenRow>(ctx, ParamId::vintageAir, 12.0f, 14.0f, 24.0f);
 
@@ -1099,7 +1113,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     p.valueAt(ParamId::delayMix, "DELAY", 1, 1);
     p.valueAt(ParamId::delayTime, "DELAY TIME", 0, 2);
     p.valueAt(ParamId::reverbMix, "REVERB", 1, 2);
-    p.valueAt(ParamId::reverbDecay, "REVERB SIZE", 0, 3);
+    p.valueAt(ParamId::reverbDecay, "REVERB RT60", 0, 3); // measured at 1 kHz: Size is its RT60
 
     // What a single hit becomes. Delay repeats stand on a time line (left head up, right head down)
     // at the engine's own times and levels; the reverb is the envelope beneath them. The first
