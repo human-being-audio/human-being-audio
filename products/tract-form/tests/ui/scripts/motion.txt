@@ -3,6 +3,9 @@
 # editor is the deck's centre (x 372..860, y 481..737); its plot's inner area is x 378..838, y 513..671
 # (value v at y = 592 - 79 v, cycle c at x = 378 + 460 c); the tool bar is at y 488.
 focus 8 1
+param mod2Follow 0
+param mod2Shape 0
+param mod2Mode 0
 param mod2Rate 5
 note on
 tick 4
@@ -101,5 +104,9 @@ tick 5
 shot motion-saved.png
 down 1190 490
 up 1190 490
+# A modulator that follows Mod 2 plays (and its page draws) Mod 2's shape.
+param mod3Follow 2
+expect curve.3.played 1
+expect curve.3.points 22
 note off
 tick 30

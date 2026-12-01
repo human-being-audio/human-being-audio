@@ -392,7 +392,11 @@ bool Model::curveSend(int index, float& value) const {
     return true;
 }
 
-float Model::curveDepth(int index) const { return get(lfoIds(index).amt); }
+// The depth the engine applies while it sounds (routes to the depth included), as set otherwise.
+float Model::curveDepth(int index) const {
+    const auto& tel = telemetry(*this);
+    return tel.sounding ? tel.lfoDepth[laneIndex(index)] : get(lfoIds(index).amt);
+}
 
 std::string Model::stockName(int index) const {
     const auto& s = spec(lfoIds(index).shape);

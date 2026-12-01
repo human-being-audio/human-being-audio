@@ -146,8 +146,9 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     int macroSource(int k) const final { return static_cast<int>(tf::macroSource(k)); }
     int curveCount() const final { return kModCount; }
     std::string curveName(int index) const final { return "Mod " + std::to_string(index + 1); }
-    hba::dsp::Curve curve(int index) const final { return modCurve(index); }
-    void setCurve(int index, const hba::dsp::Curve& c) final { setModCurve(index, c); }
+    // A modulator that follows another plays its leader's shape: its page draws and edits that one.
+    hba::dsp::Curve curve(int index) const final;
+    void setCurve(int index, const hba::dsp::Curve& c) final;
     bool curvePlayed(int index) const final;
     void playCurve(int index) final;
     float curvePhase(int index) const final;

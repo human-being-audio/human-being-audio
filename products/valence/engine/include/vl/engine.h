@@ -52,6 +52,7 @@ struct TelemetrySnapshot {
     float lfo1Phase = 0.0f;
     float lfo2Phase = 0.0f;
     std::array<float, kLfoLaneCount> lfoSend{};
+    std::array<float, kLfoLaneCount> lfoDepth{}; // the depth applied, routes included: what lfoSend can reach
     std::array<hba::dsp::LaneTime, kLfoLaneCount> lfoTime{};
     std::array<double, kLfoLaneCount> lfoClock{};
     float envFiltValue = 0.0f;

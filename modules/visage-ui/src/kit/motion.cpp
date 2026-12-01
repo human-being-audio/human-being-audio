@@ -70,6 +70,22 @@ enum class Tool { point, draw, line };
 // The tool bar's items, left to right.
 enum Item { kPoint, kDraw, kLine, kGrid, kInvert, kReverse, kMirror, kTwice, kLeft, kRight, kRandom, kItems };
 
+// FNV-1a over the exact bits of what a frame draws: equal only when nothing drawn has changed.
+struct Hash {
+    std::uint64_t value = 1469598103934665603ULL;
+    Hash& bytes(const void* p, std::size_t n) {
+        const auto* b = static_cast<const unsigned char*>(p);
+        for (std::size_t i = 0; i < n; ++i)
+            value = (value ^ b[i]) * 1099511628211ULL;
+        return *this;
+    }
+    Hash& add(float v) { return bytes(&v, sizeof v); }
+    Hash& add(double v) { return bytes(&v, sizeof v); }
+    Hash& add(int v) { return bytes(&v, sizeof v); }
+    Hash& add(bool v) { return add(v ? 1 : 0); }
+    Hash& add(const std::string& s) { return bytes(s.data(), s.size()).add(static_cast<int>(s.size())); }
+};
+
 class CurveEditor final : public Panel {
   public:
     CurveEditor(Context& ctx, int lane, int valueSteps)
@@ -84,35 +100,36 @@ class CurveEditor final : public Panel {
         if (!isDrawing()) // on a hidden page (isVisible is only this frame's own flag)
             return;
         auto& m = context_.model;
-        // Repaint only when something drawn has changed: the playhead, the shape, the time, what it sends.
+        // Repaint only when something drawn has changed: the playhead, the shape (drawn or built in), the
+        // time, what it sends, the tools, a passing note. Hashed bit for bit, so no change is lost to rounding.
+        Hash h;
         const Curve curve = activeCurve();
-        float key = m.curvePhase(lane_) * 977.0f + (m.curvePlayed(lane_) ? 13.0f : 0.0f) +
-                    static_cast<float>(curve.count) * 101.0f + static_cast<float>(gesture_.movingPoint()) +
-                    static_cast<float>(tool_) * 0.11f + static_cast<float>(grid_) * 0.013f +
-                    static_cast<float>(hover_) * 0.0017f + (lining_ ? lineTo_.x * 3.3f + lineTo_.y * 4.4f : 0.0f);
+        h.add(m.curvePhase(lane_)).add(m.curvePlayed(lane_)).add(gesture_.movingPoint()).add(static_cast<int>(tool_));
+        h.add(grid_).add(hover_).add(lining_).add(lineTo_.x).add(lineTo_.y).add(curve.count);
         for (int i = 0; i < std::clamp(curve.count, 0, hba::dsp::kMaxCurvePoints); ++i) {
             const auto& pt = curve.points[static_cast<std::size_t>(i)];
-            key += (pt.x * 3.1f + pt.y * 7.7f + pt.tension * 1.9f + static_cast<float>(pt.segment)) *
-                   static_cast<float>(i + 1);
+            h.add(pt.x).add(pt.y).add(pt.tension).add(static_cast<int>(pt.segment));
+        }
+        if (!m.curvePlayed(lane_)) { // the built-in wave it draws instead
+            h.add(m.stockName(lane_));
+            for (int k = 0; k < 8; ++k) {
+                float v = 0.0f;
+                h.add(m.stockValue(lane_, (static_cast<double>(k) + 0.37) / 8.0, v)).add(v);
+            }
         }
         if (const auto t = m.curveTime(lane_)) {
-            key += static_cast<float>(t->quarters * 0.71 + t->gridQuarters * 0.37 + t->hz * 0.13 + t->swing * 5.3 +
-                                      t->phaseDeg * 0.0031 + t->sustain * 2.9) +
-                   static_cast<float>(t->mode) * 0.53f + (t->loop ? 0.29f : 0.0f);
+            h.add(t->quarters).add(t->gridQuarters).add(t->hz).add(t->swing).add(t->phaseDeg).add(t->sustain);
+            h.add(static_cast<int>(t->mode)).add(t->loop).add(t->feel).add(t->speed);
         }
         double clock = 0.0;
-        if (m.curveClock(lane_, clock))
-            key += static_cast<float>(std::fmod(clock, 1024.0)) * 0.917f;
+        h.add(m.curveClock(lane_, clock)).add(clock);
         float send = 0.0f;
-        if (m.curveSend(lane_, send))
-            key += send * 61.0f + 0.5f;
-        key += m.curveDepth(lane_) * 17.0f;
-        if (!note_.empty() && context_.now > noteUntil_) {
+        h.add(m.curveSend(lane_, send)).add(send).add(m.curveDepth(lane_));
+        if (!note_.empty() && context_.now > noteUntil_)
             note_.clear();
-            key += 0.001f;
-        }
-        if (key != drawnKey_) {
-            drawnKey_ = key;
+        h.add(note_);
+        if (h.value != drawnKey_) {
+            drawnKey_ = h.value;
             redraw();
         }
     }
@@ -140,11 +157,16 @@ class CurveEditor final : public Panel {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        // A second button while one is held changes nothing: the first press's gesture runs to its release.
+        if (gesture_.active() || painting_ || lining_)
+            return;
         const float mx = e.position.x, my = e.position.y;
         if (const int item = hitItem(mx, my); item >= 0) {
-            pressItem(item);
+            if (!e.shouldTriggerPopup())
+                pressItem(item);
             return;
         }
+        pressButton_ = e.button_id;
         const auto plot = plotArea();
         if (my < plot.y - px(4.0f) || my > plot.y + plot.height + px(4.0f) || mx > plot.x + plot.width + px(4.0f))
             return;
@@ -205,6 +227,18 @@ class CurveEditor final : public Panel {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
+        if (e.button_id != pressButton_ && !e.isCancelled())
+            return;            // only the button that started it ends it
+        if (e.isCancelled()) { // the window lost the pointer: keep what was drawn, add nothing more
+            painting_ = lining_ = false;
+            if (gesture_.active()) {
+                Curve scratch = editCurve_; // ends the gesture; a point a click would add is dropped
+                gesture_.release(scratch, innerArea(plotArea()), true);
+            }
+            editing_ = false;
+            redraw();
+            return;
+        }
         if (painting_) {
             painting_ = false;
             editing_ = false;
@@ -260,8 +294,10 @@ class CurveEditor final : public Panel {
         context_.model.playCurve(lane_);
         editing_ = true;
     }
-    // A whole-shape edit as one undo step.
+    // A whole-shape edit as one undo step (none when it changes nothing).
     void commit(const Curve& c) {
+        if (custom() && c == context_.model.curve(lane_))
+            return;
         context_.model.setCurveSingleStep(lane_, c);
         context_.model.playCurve(lane_);
     }
@@ -278,18 +314,25 @@ class CurveEditor final : public Panel {
         const auto t = time();
         return t && t->tempo() && t->gridQuarters > 0.0 ? t->gridQuarters : 4.0;
     }
+    // A bar or more of whole beats (a follower at a third of its leader's rate is neither): drawn and snapped
+    // in bars and beats.
     bool barGrid() const {
         const auto t = time();
-        return t && t->tempo() && gridQuarters() >= 4.0;
+        const double gq = gridQuarters();
+        return t && t->tempo() && gq >= 4.0 && std::abs(gq - std::round(gq)) < 1.0e-9;
     }
-    // Snap steps across the cycle: the grid's steps per bar times the bars, or per cycle when shorter.
+    // Snap steps across the cycle: the grid's steps per bar times the bars, or per cycle when the shape is
+    // shorter than a bar or the bars do not hold a whole number of steps.
     int divisions() const {
         const int perBar = kGrids[static_cast<std::size_t>(grid_)].perBar;
         if (perBar <= 0)
             return 0;
         if (!barGrid())
             return perBar;
-        return std::clamp(static_cast<int>(std::lround(static_cast<double>(perBar) * gridQuarters() / 4.0)), 1, 512);
+        const double steps = static_cast<double>(perBar) * gridQuarters() / 4.0;
+        if (std::abs(steps - std::round(steps)) > 1.0e-9)
+            return perBar;
+        return std::clamp(static_cast<int>(std::lround(steps)), 1, 4096);
     }
 
     // ---- Layout ------------------------------------------------------------------------------------------
@@ -571,20 +614,17 @@ class CurveEditor final : public Panel {
                 vline(canvas, across(static_cast<double>(b) / gq), area.y, area.height, line,
                       t.inkA(bar ? 0.2f : 0.1f));
             }
-            // Bar numbers (beats too in a one-bar shape), fewer when they would crowd.
-            const int bars = std::max(1, static_cast<int>(std::lround(gq / 4.0)));
-            if (bars == 1) {
-                for (int b = 0; b < 4; ++b)
-                    text(canvas, context_, std::to_string(b + 1), across(static_cast<double>(b) / 4.0) + px(4.0f),
-                         area.y + px(1.0f), px(20.0f), px(12.0f), 8.5f, 0.4f);
-            } else {
-                int every = 1;
-                while (inner.width / static_cast<float>(bars) * static_cast<float>(every) < px(22.0f))
-                    every *= 2;
-                for (int b = 0; b < bars; b += every)
-                    text(canvas, context_, std::to_string(b + 1),
-                         across(static_cast<double>(b) / static_cast<double>(bars)) + px(4.0f), area.y + px(1.0f),
-                         px(24.0f), px(12.0f), 8.5f, 0.45f);
+            // Bar numbers at the bar lines (beat numbers in a shape under two bars), fewer when they would crowd.
+            const bool beatLabels = beats < 8;
+            const int step = beatLabels ? 1 : 4; // quarters between labels
+            int every = 1;
+            while (inner.width * static_cast<float>(step * every) / static_cast<float>(gq) < px(22.0f))
+                every *= 2;
+            for (int q = 0, n = 0; q < beats; q += step, ++n) {
+                if (n % every != 0)
+                    continue;
+                text(canvas, context_, std::to_string(q / step + 1), across(static_cast<double>(q) / gq) + px(4.0f),
+                     area.y + px(1.0f), px(24.0f), px(12.0f), 8.5f, beatLabels ? 0.4f : 0.45f);
             }
         } else {
             // Shorter than a bar, or free: quarters of the cycle.
@@ -731,7 +771,7 @@ class CurveEditor final : public Panel {
         auto& m = context_.model;
 
         // A function of the timeline's own clock giving the phase played there, and the span it covers.
-        double span = 2.0, start = 0.0, now = -1.0;
+        double span = 2.0, start = 0.0, now = -1.0, cycles = 2.0;
         std::string caption;
         std::function<double(double)> phaseAt;
         std::function<std::string(int)> tickLabel;
@@ -749,6 +789,7 @@ class CurveEditor final : public Panel {
             const double cycle = std::max(lt.quarters, 1.0e-3);
             span =
                 cycle > 32.0 ? std::ceil(cycle / 4.0) * 4.0 : std::clamp(std::ceil(2.0 * cycle / 4.0) * 4.0, 4.0, 32.0);
+            cycles = span / cycle;
             if (sounding) {
                 start = std::floor(clock / span) * span;
                 now = clock;
@@ -770,8 +811,12 @@ class CurveEditor final : public Panel {
         } else if (t0->tempo()) { // Envelope: once from the note, held at its sustain
             const LaneTime lt = *t0;
             span = std::max(lt.quarters, 1.0e-3);
-            if (sounding)
-                now = std::min(clock, span);
+            cycles = 1.0;
+            // Where the note has reached in the cycle (an envelope that loops goes round inside it).
+            if (const float ph = m.curvePhase(lane_); ph >= 0.0f) {
+                const double offset = std::clamp(lt.phaseDeg / 360.0, 0.0, 0.999999);
+                now = std::clamp((static_cast<double>(ph) - offset) * lt.quarters, 0.0, span);
+            }
             phaseAt = [lt](double q) {
                 hba::dsp::LaneClock c;
                 c.notePpq = q;
@@ -785,6 +830,7 @@ class CurveEditor final : public Panel {
             const LaneTime lt = *t0;
             const double hz = std::max(lt.hz, 1.0e-3);
             span = std::clamp(2.0 / hz, 0.5, 16.0);
+            cycles = span * hz;
             const float ph = m.curvePhase(lane_);
             const double from = ph >= 0.0f ? static_cast<double>(ph) : lt.phaseDeg / 360.0;
             phaseAt = [from, hz](double s) {
@@ -795,7 +841,8 @@ class CurveEditor final : public Panel {
             tickEvery = span > 4.0 ? 1.0 : 0.25;
             labelEvery = 1.0;
             char buf[48];
-            std::snprintf(buf, sizeof buf, "THE NEXT %g S", span);
+            std::snprintf(buf, sizeof buf,
+                          std::abs(span - std::round(span)) < 0.05 ? "THE NEXT %.0f S" : "THE NEXT %.1f S", span);
             caption = buf;
             tickLabel = [](int k) { return std::to_string(k) + " s"; };
         }
@@ -839,7 +886,9 @@ class CurveEditor final : public Panel {
         // The trace: the shape read at each moment.
         visage::Path path;
         bool any = false;
-        const int samples = std::max(120, static_cast<int>(trace.width / px(1.25f)));
+        // Enough points for every pixel and for every cycle in view (two dozen each), up to a limit.
+        const int samples = std::clamp(
+            std::max(static_cast<int>(trace.width / px(1.25f)), static_cast<int>(std::ceil(24.0 * cycles))), 120, 4096);
         for (int i = 0; i <= samples; ++i) {
             const double at = span * static_cast<double>(i) / static_cast<double>(samples);
             const double ph = phaseAt(t0 ? start + at : at);
@@ -880,9 +929,10 @@ class CurveEditor final : public Panel {
     float lastValue_ = 0.0f;
     edit::Pos lineFrom_{}, lineTo_{};
     int randomCount_ = 0;
+    int pressButton_ = -1;
     std::string note_;
     double noteUntil_ = 0.0;
-    float drawnKey_ = -1.0f;
+    std::uint64_t drawnKey_ = 0;
 };
 
 } // namespace

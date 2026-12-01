@@ -1266,6 +1266,16 @@ struct Engine::Impl {
                 }
             }
         }
+        // Keys still held: the LFOs carry on with one of them, an Envelope LFO held at its sustain until the
+        // last key is let go.
+        if (note == lfoNote) {
+            for (const auto& v : voices) {
+                if (v.active && v.gate) {
+                    lfoNote = v.note;
+                    return;
+                }
+            }
+        }
         lfoNoteOff(note);
     }
 
@@ -1480,6 +1490,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     double lastLfo1 = 0.0;
     double lastLfo2 = 0.0;
     std::array<double, kLfoLaneCount> lastLfoSend{};
+    std::array<double, kLfoLaneCount> lastLfoDepth{};
     std::array<hba::dsp::LaneTime, kLfoLaneCount> lastLfoTime{lfo1Set, lfo2Set};
 
     for (int i = 0; i < numSamples; ++i) {
@@ -1638,6 +1649,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         lastLfo1 = l1;
         lastLfo2 = l2;
         lastLfoSend = {l1 * l1Amt, l2 * l2Amt};
+        lastLfoDepth = {l1Amt, l2Amt};
         lastLfoTime = {t1, t2};
         d.prevL1 = l1;
         d.prevL2 = l2;
@@ -2384,6 +2396,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     d.snap.lfo1Phase = static_cast<float>(d.lfo1.phase());
     d.snap.lfo2Phase = static_cast<float>(d.lfo2.phase());
     d.snap.lfoSend = {static_cast<float>(lastLfoSend[0]), static_cast<float>(lastLfoSend[1])};
+    d.snap.lfoDepth = {static_cast<float>(lastLfoDepth[0]), static_cast<float>(lastLfoDepth[1])};
     d.snap.lfoTime = lastLfoTime;
     d.snap.lfoClock = {d.lfo1.clock(), d.lfo2.clock()};
     d.snap.envAmpValue = static_cast<float>(maxAmp);

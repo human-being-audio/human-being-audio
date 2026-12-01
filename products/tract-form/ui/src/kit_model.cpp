@@ -237,15 +237,32 @@ bool Model::routeLevel(int slot, float& value) const {
 
 bool Model::sounding() const { return const_cast<Model&>(*this).visuals().gate; }
 
+namespace {
+Params currentParams(const Model& model) {
+    Params p;
+    for (int i = 0; i < kParamCount; ++i)
+        p.values[static_cast<std::size_t>(i)] = model.get(static_cast<ParamId>(i));
+    return p;
+}
+std::size_t modIndex(int index) { return static_cast<std::size_t>(std::clamp(index, 0, kModCount - 1)); }
+// The modulator whose shape `index` plays: itself, or the leader it follows.
+int shapeOwner(const Model& model, int index) { return modLeader(currentParams(model), index); }
+} // namespace
+
+hba::dsp::Curve Model::curve(int index) const { return modCurve(shapeOwner(*this, index)); }
+void Model::setCurve(int index, const hba::dsp::Curve& c) { setModCurve(shapeOwner(*this, index), c); }
+
 bool Model::curvePlayed(int index) const {
-    return static_cast<int>(std::lround(get(modParam(index, ModField::shape)))) == static_cast<int>(ModShape::custom);
+    return static_cast<int>(std::lround(get(modParam(shapeOwner(*this, index), ModField::shape)))) ==
+           static_cast<int>(ModShape::custom);
 }
 
-// Switches the modulator to its drawn curve inside the edit already begun, so one Undo takes back both.
+// Switches the modulator (its leader, when it follows one) to its drawn curve inside the edit already begun,
+// so one Undo takes back both.
 void Model::playCurve(int index) {
     if (curvePlayed(index))
         return;
-    const ParamId id = modParam(index, ModField::shape);
+    const ParamId id = modParam(shapeOwner(*this, index), ModField::shape);
     beginJoined(id);
     set(id, static_cast<float>(ModShape::custom));
     end(id);
@@ -263,18 +280,14 @@ float Model::curvePhase(int index) const {
 
 float Model::played(int id) {
     const auto& v = visuals();
-    return v.gate ? v.mod.effective[static_cast<std::size_t>(id)] : get(id);
+    const float value = v.gate ? v.mod.effective[static_cast<std::size_t>(id)] : get(id);
+    // A speed plays the step nearest what the routes make of it: the dot sits on the step heard.
+    for (int m = 0; m < kModCount; ++m) {
+        if (id == static_cast<int>(modParam(m, ModField::speed)))
+            return static_cast<float>(hba::dsp::laneSpeedStep(static_cast<double>(value)));
+    }
+    return value;
 }
-
-namespace {
-Params currentParams(const Model& model) {
-    Params p;
-    for (int i = 0; i < kParamCount; ++i)
-        p.values[static_cast<std::size_t>(i)] = model.get(static_cast<ParamId>(i));
-    return p;
-}
-std::size_t modIndex(int index) { return static_cast<std::size_t>(std::clamp(index, 0, kModCount - 1)); }
-} // namespace
 
 // While a note sounds, the time as the engine played it this period (routes moving its speed and swing
 // included); silent, the time the controls set.
@@ -346,7 +359,7 @@ hba::dsp::Curve Model::stockCurve(int index) const {
             {{0.0f, 0.0f}, {0.1f, 1.0f}, {0.3f, 0.6f}, {0.7f, 0.6f}, {0.9999f, 0.0f, 0.0f, Segment::line}});
     case ModShape::drift:
     case ModShape::custom:
-        return modCurve(index);
+        return modCurve(leader);
     default:
         return hba::ui::edit::startingCurve(shape, leader);
     }
@@ -355,7 +368,8 @@ hba::dsp::Curve Model::stockCurve(int index) const {
 // A shape made for a length sets the modulator to it, joining the edit already begun: the nearest length and
 // feel that make it exactly (four bars, or a bar dotted).
 bool Model::setCurveQuarters(int index, double quarters) {
-    if (index < 0 || index >= kModCount || !(quarters > 0.0))
+    // A follower's length is its leader's over its ratio: a shape's own length is not its to set.
+    if (index < 0 || index >= kModCount || !(quarters > 0.0) || shapeOwner(*this, index) != index)
         return false;
     for (int feel = 0; feel < static_cast<int>(hba::dsp::kLaneFeelFactors.size()); ++feel) {
         for (std::size_t i = 0; i < kModRateQuarters.size(); ++i) {

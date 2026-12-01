@@ -188,7 +188,9 @@ inline bool clearSpan(Curve& c, float from, float to, int adding) noexcept HBA_N
             continue;
         pts[kept++] = c.points[at(i)];
     }
-    const bool needCarry = !wraps && !pointAtTo;
+    // A span reaching the end of the cycle carries on at its start: what played over [0, first point) was
+    // the last point's segment, so a point at 0 keeps it (unless the span is the whole cycle).
+    const bool needCarry = !pointAtTo && !(wraps && from <= 1.0e-6f);
     if (kept + adding + (needCarry ? 1 : 0) > kMaxCurvePoints)
         return false;
     if (needCarry)
@@ -222,13 +224,14 @@ inline bool drawLine(Curve& c, float x0, float y0, float x1, float y1) noexcept 
         return false;
     Curve out = c;
     // The end point replaces whatever was at x1 (its value becomes the line's end); after it, the shape
-    // carries on from that point with the segment it had.
+    // carries on from that point with the segment it had. A line to the end of the cycle ends on its last
+    // point (a hair before 1), and the cycle's start keeps its own value.
     const bool endInside = x1 < 0.99995f;
-    if (!detail::clearSpan(out, x0, endInside ? x1 + 1.0e-4f : 1.0f, endInside ? 2 : 1))
+    if (!detail::clearSpan(out, x0, endInside ? x1 + 1.0e-4f : 1.0f, 2))
         return false;
-    // clearSpan left a carry point a hair after x1: the end point takes its place, keeping its segment.
-    CurvePoint end{x1, std::clamp(y1, -1.0f, 1.0f), 0.0f, Segment::line};
+    CurvePoint end{endInside ? x1 : 0.9999f, std::clamp(y1, -1.0f, 1.0f), 0.0f, Segment::line};
     if (endInside) {
+        // clearSpan left a carry point a hair after x1: the end point takes its place, keeping its segment.
         const int gov = detail::governing(out, x1 + 1.0e-4f);
         if (gov >= 0 && std::abs(out.points[detail::at(gov)].x - (x1 + 1.0e-4f)) < 1.0e-5f) {
             end.segment = out.points[detail::at(gov)].segment;
@@ -237,8 +240,7 @@ inline bool drawLine(Curve& c, float x0, float y0, float x1, float y1) noexcept 
         }
     }
     addPoint(out, {x0, std::clamp(y0, -1.0f, 1.0f), 0.0f, Segment::line});
-    if (endInside)
-        addPoint(out, end);
+    addPoint(out, end);
     c = out;
     return true;
 }

@@ -68,7 +68,7 @@ void addMotionValues(Page& page, int curve, const MotionValues& ids) {
         return (t ? 1 : 0) + (env ? 2 : 0);
     };
     show();
-    if (swing && !sustain)
+    if (swing) // swing moves the tempo clocks only: it recedes in Free, Free R and Envelope
         swing->setRelevant([timeOf] {
             const auto t = timeOf();
             return !t || (t->tempo() && t->mode != hba::dsp::LaneMode::oneShot);

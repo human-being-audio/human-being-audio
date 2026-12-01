@@ -16,6 +16,7 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <optional>
@@ -232,6 +233,8 @@ class ShapeState {
     // Plays a shape as one undo step: the curve, the modulator switched to it, and the length it was made for.
     void apply(const Shape& s) {
         auto& m = ctx_.model;
+        if (m.curvePlayed(lane_) && m.curve(lane_) == s.curve)
+            return; // already playing it: no undo step that changes nothing
         m.setCurveSingleStep(lane_, s.curve);
         m.playCurve(lane_); // joins that step
         if (s.quarters > 0.0)
@@ -338,28 +341,43 @@ class ShapeState {
         note_ = std::move(note);
         noteUntil_ = ctx_.now + 2.5;
     }
-    const std::string& note() const { return note_; }
-    // True when the passing note has just expired (so the strip or browser redraws once without it).
-    bool expireNote() {
-        if (!note_.empty() && ctx_.now > noteUntil_) {
-            note_.clear();
-            return true;
-        }
-        return false;
-    }
+    // The passing note, while it lasts (each panel draws it, and redraws when it goes).
+    std::string note() const { return ctx_.now <= noteUntil_ ? note_ : std::string(); }
 
-    // A key for "anything the shelves would draw differently": the curve, whether it plays it, the library.
-    float key() const {
+    // A key for anything the shelves would draw differently: the curve, whether it plays it (or which built-in
+    // wave), the library, the bank in view, the note. Hashed bit for bit.
+    std::uint64_t key() const {
         auto& m = ctx_.model;
+        std::uint64_t k = 1469598103934665603ULL;
+        const auto mix = [&k](const void* p, std::size_t n) {
+            const auto* b = static_cast<const unsigned char*>(p);
+            for (std::size_t i = 0; i < n; ++i)
+                k = (k ^ b[i]) * 1099511628211ULL;
+        };
+        const auto add = [&mix](auto v) { mix(&v, sizeof v); };
+        const auto addText = [&mix, &add](const std::string& t) {
+            mix(t.data(), t.size());
+            add(t.size());
+        };
         const Curve c = m.curve(lane_);
-        float k = (m.curvePlayed(lane_) ? 7.0f : 0.0f) + static_cast<float>(c.count) * 13.0f +
-                  static_cast<float>(library_.shapes.size()) * 101.0f +
-                  static_cast<float>(library_.favourites.size()) * 331.0f + static_cast<float>(bank) * 0.37f;
+        add(m.curvePlayed(lane_));
+        add(c.count);
         for (int i = 0; i < std::clamp(c.count, 0, hba::dsp::kMaxCurvePoints); ++i) {
             const auto& p = c.points[static_cast<std::size_t>(i)];
-            k += (p.x * 3.1f + p.y * 7.7f + p.tension * 1.9f + static_cast<float>(p.segment)) *
-                 static_cast<float>(i + 1);
+            add(p.x);
+            add(p.y);
+            add(p.tension);
+            add(static_cast<int>(p.segment));
         }
+        if (!m.curvePlayed(lane_))
+            addText(m.stockName(lane_));
+        add(library_.shapes.size());
+        for (const auto& sh : library_.shapes)
+            addText(sh.name);
+        for (const auto& f : library_.favourites)
+            addText(f);
+        add(bank);
+        addText(note());
         return k;
     }
 
@@ -415,8 +433,9 @@ class ShapeBrowser final : public Panel {
         }
         for (auto& g : glow_)
             moving = g.step(context_.dt, 0.05f) || moving;
-        const float k = state_->key() + context_.model.curvePhase(state_->lane()) * 977.0f;
-        if (k != drawnKey_ || state_->expireNote()) {
+        const std::uint64_t k = state_->key() ^ static_cast<std::uint64_t>(
+                                                    std::llround(context_.model.curvePhase(state_->lane()) * 1.0e6f));
+        if (k != drawnKey_) {
             drawnKey_ = k;
             moving = true;
         }
@@ -592,10 +611,13 @@ class ShapeBrowser final : public Panel {
             redraw();
             return;
         }
+        if (e.repeat_click_count >= 2) { // the first click played it: the second closes
+            if (close_)
+                close_();
+            return;
+        }
         const Shape s = *entry.shape; // the library may be re-read below
         state_->apply(s);
-        if (e.repeat_click_count >= 2 && close_)
-            close_();
         redraw();
     }
 
@@ -721,7 +743,7 @@ class ShapeBrowser final : public Panel {
     int hoverTile_ = -1, hoverStar_ = -1, hoverBank_ = -1, hoverButton_ = -1;
     bool shown_ = false, scrolling_ = false;
     double lastWheel_ = 0.0;
-    float drawnKey_ = -1.0f;
+    std::uint64_t drawnKey_ = 0;
 };
 
 // ---------------------------------------------------------------------------------------------------------
@@ -743,9 +765,9 @@ class ShapeStrip final : public Panel {
             state_->refresh();
             redraw();
         }
-        const float k = state_->key();
+        const std::uint64_t k = state_->key();
         bool moving = false;
-        if (k != drawnKey_ || state_->expireNote()) {
+        if (k != drawnKey_) {
             drawnKey_ = k;
             moving = true;
         }
@@ -915,7 +937,7 @@ class ShapeStrip final : public Panel {
     std::array<Smooth, kZones> glow_{};
     int hover_ = -1;
     bool shown_ = false;
-    float drawnKey_ = -1.0f;
+    std::uint64_t drawnKey_ = 0;
 };
 
 // ---------------------------------------------------------------------------------------------------------
@@ -937,8 +959,8 @@ class ShapeShelf final : public Panel {
             redraw();
         }
         bool moving = row_.step(context_.dt, 0.16f, 0.95f);
-        const float k = state_->key();
-        if (k != drawnKey_ || state_->expireNote()) {
+        const std::uint64_t k = state_->key();
+        if (k != drawnKey_) {
             drawnKey_ = k;
             moving = true;
         }
@@ -1012,7 +1034,7 @@ class ShapeShelf final : public Panel {
     std::shared_ptr<ShapeState> state_;
     Spring row_;
     bool shown_ = false;
-    float drawnKey_ = -1.0f;
+    std::uint64_t drawnKey_ = 0;
 };
 
 } // namespace

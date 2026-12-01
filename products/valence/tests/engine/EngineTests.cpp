@@ -1887,6 +1887,23 @@ TEST_CASE("An Envelope LFO holds at its sustain while the note is held and plays
     for (int b = 0; b < 120; ++b)
         engine.process(p, transport, l.data(), r.data(), kLfoBlock);
     CHECK(engine.telemetry().lfo1Phase > 0.9999f);
+
+    // A chord: letting go of the newest key while an older one is held keeps the Envelope at its sustain;
+    // letting go of the last one releases it.
+    vl::Engine chord;
+    chord.prepare(kLfoFs, kLfoBlock, 1);
+    chord.noteOn(60, 0.9f);
+    chord.noteOn(64, 0.9f);
+    for (int b = 0; b < 120; ++b)
+        chord.process(p, transport, l.data(), r.data(), kLfoBlock);
+    chord.noteOff(64);
+    for (int b = 0; b < 120; ++b)
+        chord.process(p, transport, l.data(), r.data(), kLfoBlock);
+    CHECK(chord.telemetry().lfo1Phase == Catch::Approx(0.3f).margin(kPhaseTol));
+    chord.noteOff(60);
+    for (int b = 0; b < 120; ++b)
+        chord.process(p, transport, l.data(), r.data(), kLfoBlock);
+    CHECK(chord.telemetry().lfo1Phase > 0.9999f);
 }
 
 TEST_CASE("At every speed step a one-bar Sync LFO is back at its phase offset every 12 bars", "[engine][lfo]") {

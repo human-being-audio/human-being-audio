@@ -78,9 +78,19 @@ TEST_CASE("Motion timing left at its defaults plays exactly as the lanes always 
             // Bit for bit: no rounding was added on the way.
             CHECK(resolveLaneLengthQuarters(lanes, l) == expected);
             const LaneMode mode = resolveLaneMode(lanes, l);
+            const double deg = lanes[static_cast<std::size_t>(l)].phaseDeg;
             if (mode == LaneMode::sync)
-                CHECK(resolveLanePhase(lanes, l, clock) ==
-                      lanePhase(clock.hostPpq, expected, lanes[static_cast<std::size_t>(l)].phaseDeg));
+                CHECK(resolveLanePhase(lanes, l, clock) == lanePhase(clock.hostPpq, expected, deg));
+            if (mode == LaneMode::retrig)
+                CHECK(resolveLanePhase(lanes, l, clock) == lanePhase(std::max(0.0, clock.notePpq), expected, deg));
+            // The free rate: the leader's Hz, clamped, times the follower's ratio.
+            const double hz = std::clamp(leader.hz, static_cast<double>(kLaneFloorHz), static_cast<double>(kLaneMaxHz));
+            const double expectedHz =
+                source == l ? hz
+                            : hz * kLaneRatios[static_cast<std::size_t>(lanes[static_cast<std::size_t>(l)].ratioIndex)];
+            CHECK(resolveLaneRateHz(lanes, l) == expectedHz);
+            if (mode == LaneMode::freeRun)
+                CHECK(resolveLanePhase(lanes, l, clock) == lanePhaseHz(clock.freeSec, expectedHz, deg));
         }
     }
 }
@@ -296,6 +306,38 @@ TEST_CASE("Shape edits do exactly what they say", "[dsp][motion][curve]") {
             else if (x < 0.25 || x > 0.75)
                 CHECK(evaluate(l, x) == Approx(evaluate(c, x)).margin(1e-4));
         });
+    }
+    SECTION("edits that reach the end of the cycle keep its start") {
+        // No point at 0: the last point's segment plays over the cycle's start, and still does after the last
+        // cell is painted (exactly, where that segment is straight).
+        const Curve zigzag = curves::make({{0.25f, 1.0f}, {0.75f, -1.0f}});
+        Curve p = zigzag;
+        REQUIRE(curve_ops::paintStep(p, 15.0f / 16.0f, 1.0f, 0.5f));
+        sampled([&](double x) {
+            if (x > 15.0 / 16.0)
+                CHECK(evaluate(p, x) == Approx(0.5));
+            else if (x < 0.74)
+                CHECK(evaluate(p, x) == Approx(evaluate(zigzag, x)).margin(1e-4));
+        });
+        // A glide split at the start is close, not exact.
+        const Curve sine = curves::sine();
+        Curve q = sine;
+        REQUIRE(curve_ops::paintStep(q, 15.0f / 16.0f, 1.0f, 0.5f));
+        CHECK(evaluate(q, 0.0) == Approx(evaluate(sine, 0.0)).margin(1e-4));
+        sampled([&](double x) {
+            if (x < 0.25)
+                CHECK(evaluate(q, x) == Approx(evaluate(sine, x)).margin(0.25));
+        });
+        // A line to the right edge ends there at its own height.
+        Curve tri = curves::triangle();
+        REQUIRE(curve_ops::drawLine(tri, 0.5f, -1.0f, 1.0f, 1.0f));
+        CHECK(evaluate(tri, 0.99) == Approx(0.96).margin(1e-3));
+        CHECK(evaluate(tri, 0.75) == Approx(0.0).margin(1e-3));
+        CHECK(evaluate(tri, 0.1) == Approx(evaluate(curves::triangle(), 0.1)).margin(1e-4));
+        // A line across the whole cycle is that ramp.
+        Curve ramp = curves::sine();
+        REQUIRE(curve_ops::drawLine(ramp, 0.0f, -1.0f, 1.0f, 1.0f));
+        sampled([&](double x) { CHECK(evaluate(ramp, x) == Approx(-1.0 + 2.0 * x / 0.9999).margin(1e-3)); });
     }
     SECTION("Euclidean rhythms") {
         const char* tresillo = "x..x..x.";
