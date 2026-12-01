@@ -13,6 +13,8 @@
 #include "voice_core.h"
 
 #include "tf/feel.h"
+#include "tf/fold_law.h"
+#include "tf/sub_law.h"
 #include "tf/modulation.h"
 #include "tf/modulators.h"
 #include "tf/staging.h"
@@ -82,10 +84,8 @@ constexpr double kPpqTolerance = 1e-5; // quarters; larger jumps re-anchor the c
 // The stack's side voices sit at this level of the centre (their detune is
 // tf::stackCents, in voice_pitch.h).
 constexpr double kStackSideLevel = 0.85;
-// The filter's Drive range, and in the Pre position the Clean low-pass that
-// bounds the fold, this many times above Reach.
-constexpr double kFilterMaxDriveDb = 24.0;
-constexpr double kTopHarmonicRatio = 4.0;
+// The filter's Drive range (kFilterMaxDriveDb) and, in the Pre position, the Clean low-pass that bounds
+// the fold (kTopHarmonicRatio x Reach) are tf/filter_law.h's.
 constexpr double kGrowlGain = 2.4;
 constexpr double kGrowlLimiterReleaseSeconds = 0.12; // > 3 periods of E1 (41 Hz): no ripple at the note rate
 constexpr double kSubHoldSeconds = 0.06;             // > 2 periods of E1
@@ -108,13 +108,7 @@ inline int effectiveOversampling(int requested) {
         factor *= 2;
     return factor;
 }
-// The fold's own rate, as a factor of the host rate: 16x at 44.1/48 kHz, 8x at 88.2/96 kHz and 4x
-// above (about 768 kHz at every host rate). Where Quality already runs at or above it, the fold runs at
-// Quality's rate.
-inline int foldTargetFactor(double sampleRate) {
-    const int divisor = sampleRate >= 176400.0 ? 4 : sampleRate >= 88200.0 ? 2 : 1;
-    return detail::kMaxOversampling / divisor;
-}
+// The fold's own rate (foldTargetFactor) is tf/fold_law.h's.
 
 // Oversampled-domain control values, ramped per oversampled sample.
 enum Os : std::size_t {
@@ -168,16 +162,7 @@ enum Base : std::size_t {
     baseCount
 };
 
-// |H| of the engine's LR4 low-pass (two TPT Butterworth sections) at `hz`:
-// 1 / (1 + W^4) with W the pre-warped frequency ratio. Zero at and above
-// Nyquist, where the decimator has already removed the sub.
-inline double lr4LowpassMagnitude(double hz, double cutoff, double sampleRate) noexcept TF_NONBLOCKING {
-    if (hz >= 0.499 * sampleRate)
-        return 0.0;
-    const double w = std::tan(kPi * std::max(0.0, hz) / sampleRate) / detail::SvfCoefs::prewarp(cutoff, sampleRate);
-    const double w2 = w * w;
-    return 1.0 / (1.0 + w2 * w2);
-}
+// The sub's LR4 low-pass, its lag and level at a frequency: tf/sub_law.h.
 // Smoothed values that are not modulation destinations (those are smoothed where routes are applied).
 enum Sm : std::size_t { filterPosSm, tractPosSm, limitOn, bend, smCount };
 // Smoothed sources: the controllers, Random, and the macros.
@@ -196,7 +181,7 @@ struct Engine::Impl {
     int decimatorDelay = 0;
     double decimatorDelayExact = 0.0;
     double tickCoef = 1.0, delayTickCoef = 1.0;
-    std::array<double, detail::kVowelCount> vowelComp{};
+    std::array<double, kVowelCount> vowelComp{};
 
     // Oversampled domain. Voice A runs through channel A's tract, fold, Reach
     // and Weight, voice B through channel B's; Width mixes them after that.
@@ -283,7 +268,7 @@ struct Engine::Impl {
     std::array<double, 4> envelopeSet{}; // the amp envelope's attack, decay, sustain and release as last set
     std::array<detail::Smoother, kFormantCount * 3 + 1> formantSmooth{};
     detail::Smoother cycleSmooth;                                             // feedback delay in cycles of the note
-    std::array<detail::Smoother, detail::kSculptMaxBands> sculptGainSmooth{}; // dB, per band
+    std::array<detail::Smoother, kSculptMaxBands> sculptGainSmooth{};         // dB, per band
     int countdown = 0;
     bool snapNext = true;
 

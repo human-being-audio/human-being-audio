@@ -2,6 +2,7 @@
 // (hba::dsp::MultiShaperAdaa2).
 #pragma once
 
+#include "tf/fold_law.h"
 #include "tf/nonblocking.h"
 #include "tf/params.h"
 
@@ -12,33 +13,7 @@
 
 namespace tf::dsp {
 
-inline hba::dsp::ShaperModel toShaperModel(FoldType type) noexcept TF_NONBLOCKING {
-    switch (type) {
-    case FoldType::fold:
-        return hba::dsp::ShaperModel::fold;
-    case FoldType::sine:
-        return hba::dsp::ShaperModel::sine;
-    case FoldType::tube:
-        return hba::dsp::ShaperModel::tube;
-    case FoldType::buchla:
-        return hba::dsp::ShaperModel::buchla;
-    case FoldType::clip:
-        return hba::dsp::ShaperModel::clip;
-    case FoldType::parabolic:
-        return hba::dsp::ShaperModel::parabolic;
-    case FoldType::asymSoft:
-        return hba::dsp::ShaperModel::asymSoft;
-    case FoldType::asymTube:
-        return hba::dsp::ShaperModel::asymTube;
-    case FoldType::wrap:
-        return hba::dsp::ShaperModel::wrap;
-    case FoldType::rectifier:
-        return hba::dsp::ShaperModel::rectifier;
-    case FoldType::bounce:
-        return hba::dsp::ShaperModel::bounce;
-    }
-    return hba::dsp::ShaperModel::fold;
-}
+// toShaperModel, the DC blocker's corner and the fold's rate: tf/fold_law.h, which the Fold page draws.
 
 inline double shape(FoldType type, double u) noexcept TF_NONBLOCKING {
     return hba::dsp::evalShaper(toShaperModel(type), u);
@@ -51,7 +26,7 @@ inline double shapeAntiderivative(FoldType type, double u) noexcept TF_NONBLOCKI
 class Folder {
 public:
     void prepare(double sampleRate) noexcept TF_NONBLOCKING {
-        dc_.prepare(10.0, sampleRate);
+        dc_.prepare(kFoldDcHz, sampleRate);
         reset();
     }
 

@@ -14,6 +14,7 @@
 
 #include "harmonic.h"
 
+#include "tf/filter_law.h"
 #include "tf/nonblocking.h"
 #include "tf/params.h"
 
@@ -108,17 +109,8 @@ struct FilterControls {
     hba::dsp::SvfCoefs svf{};
 };
 
-// Resonance to each type's feedback or damping.
-inline double ladderFeedback(double res) noexcept TF_NONBLOCKING {
-    return 1.05 * hba::dsp::TptLadder::kSelfOscillation * std::clamp(res, 0.0, 1.0);
-}
-inline double korg35Feedback(double res) noexcept TF_NONBLOCKING {
-    return 1.05 * hba::dsp::TptKorg35::kSelfOscillation * std::clamp(res, 0.0, 1.0);
-}
-// SVF damping k = 1 / Q, Q from Butterworth (0.707) up to about 35.
-inline double svfDamping(double res) noexcept TF_NONBLOCKING {
-    return std::sqrt(2.0) * (1.0 - 0.98 * std::clamp(res, 0.0, 1.0));
-}
+// Resonance to each type's feedback or damping, the drive law and the cutoff are tf/filter_law.h's,
+// which the Filter page draws.
 
 inline bool usesSvf(FilterType t) noexcept TF_NONBLOCKING { return t == FilterType::lowpass || t == FilterType::notch; }
 
@@ -174,8 +166,7 @@ class VoiceFilter {
             return clean_.process(c.clean, x);
         case FilterType::ladder: {
             const double k = ladderFeedback(c.res);
-            // Make up the ladder's passband loss, 1 / (1 + k), part way.
-            return (1.0 + 0.4 * k) * ladder_.process(x, c.g, k, c.drive);
+            return ladderMakeup(k) * ladder_.process(x, c.g, k, c.drive);
         }
         case FilterType::ms20:
             return korg_.process(x, c.g, korg35Feedback(c.res), c.drive);

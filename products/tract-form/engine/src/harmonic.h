@@ -14,6 +14,9 @@
 // All of it runs at control rate (coefficients) and the oversampled rate (filters).
 #pragma once
 
+#include "tf/filter_law.h"
+#include "tf/sculpt_law.h"
+#include "tf/sub_law.h"
 #include "tf/nonblocking.h"
 #include "tf/params.h"
 
@@ -28,23 +31,12 @@
 
 namespace tf::dsp {
 
-// Pitch-tracked cutoffs stay below this fraction of the rate they run at.
-inline constexpr double kMaxFilterRatio = 0.45;
+// Pitch-tracked cutoffs stay below kMaxFilterRatio of the rate they run at (tf/filter_law.h).
 
 // x wrapped into [-0.5, 0.5): the shortest way round, in cycles.
 inline double wrapHalf(double x) noexcept TF_NONBLOCKING { return x - std::floor(x + 0.5); }
 
-// Phase lag, in cycles, of the engine's LR4 low-pass (two TPT Butterworth
-// sections at `cutoff`, running at `sampleRate`) at `hz`. The TPT section is the
-// bilinear transform of 1 / (s^2 + sqrt2 s + 1) with the cutoff pre-warped, so
-// at hz its response is the analogue one at W = tan(pi hz / fs) / tan(pi fc / fs):
-// each section lags atan2(sqrt2 W, 1 - W^2).
-inline double lr4LowpassLagCycles(double hz, double cutoff, double sampleRate) noexcept TF_NONBLOCKING {
-    if (hz <= 0.0 || hz >= 0.499 * sampleRate) return 0.0;
-    const double w = std::tan(hba::dsp::kPi * hz / sampleRate) / hba::dsp::SvfCoefs::prewarp(cutoff, sampleRate);
-    const double section = std::atan2(1.0 / hba::dsp::kButterworthQ * w, 1.0 - w * w);
-    return 2.0 * section / hba::dsp::kTwoPi;
-}
+// The sub's LR4 low-pass lag (lr4LowpassLagCycles, which Fit runs ahead by): tf/sub_law.h.
 
 // ---- Reach -----------------------------------------------------------------
 
@@ -162,7 +154,7 @@ private:
 
 // ---- Sculpt ----------------------------------------------------------------
 
-inline constexpr int kSculptMaxBands = 6;
+// kSculptMaxBands, the bank's laws and constants: tf/sculpt_law.h, which the Sculpt page draws.
 
 // Each band is a bell made from a TPT state-variable filter (Simper's
 // "linear trap" SVF, the same one as the tract): y = x + (G - 1) k v1, with v1
@@ -247,10 +239,10 @@ class SculptChannel {
 public:
   void prepare(double osSampleRate) {
       // Longest comb delay: one period of 25 Hz (the lowest comb pitch) at the oversampled rate, plus headroom.
-      const int cap = std::max(64, static_cast<int>(std::ceil(osSampleRate / 25.0)) + 16);
+      const int cap = std::max(64, static_cast<int>(std::ceil(osSampleRate / kCombMinHz)) + 16);
       combBuf_.assign(static_cast<std::size_t>(cap), 0.0f);
       combSize_ = cap;
-      dampCoef_ = hba::dsp::onePoleCoef(0.00018, 1.0 / std::max(osSampleRate, 1000.0));
+      dampCoef_ = combDampCoef(osSampleRate);
       reset();
   }
 
@@ -292,7 +284,7 @@ public:
         }
 
         if (mode == SculptMode::phaser) {
-            const double fbAmt = 0.80 * std::clamp(c.resonance(), 0.0, 1.0) * (depth >= 0.0 ? 1.0 : -1.0);
+            const double fbAmt = phaserFeedback(c.resonance(), depth);
             double sig = x + fbAmt * std::tanh(phaserFb_);
             const int stages = c.activeCount();
             for (int i = 0; i < kSculptMaxBands; ++i) {
@@ -329,14 +321,13 @@ public:
         const double delayed = readAt(dInt) * (1.0 - frac) + readAt(dInt + 1) * frac;
         combDamp_ += dampCoef_ * (delayed - combDamp_);
         const double wet = std::abs(depth);
-        const double polarity = depth >= 0.0 ? 1.0 : -1.0;
-        const double fb = polarity * (0.20 + 0.68 * std::clamp(c.resonance(), 0.0, 1.0)) * wet;
-        const double loopIn = std::tanh(0.65 * (x + fb * combDamp_)) / 0.65;
+        const double fb = combFeedback(c.resonance(), depth);
+        const double loopIn = std::tanh(kCombLoopDrive * (x + fb * combDamp_)) / kCombLoopDrive;
         combBuf_[static_cast<std::size_t>(combPos_)] = static_cast<float>(loopIn);
         combPos_ = (combPos_ + 1 == combSize_) ? 0 : combPos_ + 1;
         combWritten_ = std::min(combWritten_ + 1, combSize_);
         // Level-balanced comb blend: preserves unity RMS without runaway gain.
-        const double norm = 1.0 / (1.0 + 0.45 * wet * std::clamp(c.resonance(), 0.0, 1.0));
+        const double norm = combLevel(c.resonance(), depth);
         return ((1.0 - 0.5 * wet) * x + 0.5 * wet * loopIn) * norm;
     }
 

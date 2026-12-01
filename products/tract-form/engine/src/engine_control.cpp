@@ -493,25 +493,24 @@ void Engine::Impl::updateSculptTargets(const Params& p, double f0, double first,
 
         const int count = std::clamp(p.choice(ParamId::sculptCount), 0, kSculptMaxBands - 1) + 1;
         const double depthEff = e(ParamId::sculptDepth);
-        const double gainDb = feel::sculptGainDb(static_cast<float>(depthEff));
+        const double gainDb = sculptBellDb(depthEff);
         const double sculptResEff = e(ParamId::sculptRes);
-        const double k = 1.0 / feel::sculptQ(static_cast<float>(sculptResEff));
+        const double k = sculptDamping(sculptResEff);
         const double spread = e(ParamId::sculptSpread);
         // Bell tracks exact harmonics; Phaser and Comb apply subtle opposing stereo offset when Width > 0.
-        const double stereoRatio = sMode == SculptMode::bell ? 1.0 : std::exp2(0.035 * widthVal);
+        const double stereoRatio = sculptStereoRatio(sMode, widthVal);
 
-        const double combHzA = std::clamp(first * f0 * stereoRatio, 25.0, 0.40 * fo);
-        const double combHzB = std::clamp(first * f0 / stereoRatio, 25.0, 0.40 * fo);
+        const double combHzA = combPitchHz(first * f0 * stereoRatio, fo);
+        const double combHzB = combPitchHz(first * f0 / stereoRatio, fo);
         sculptCoefsA.setSpecial(count, depthEff, sculptResEff, fo / combHzA, snap ? 0 : controlOs);
         sculptCoefsB.setSpecial(count, depthEff, sculptResEff, fo / combHzB, snap ? 0 : controlOs);
 
         double harmonic = first;
         for (int i = 0; i < kSculptMaxBands; ++i, harmonic *= spread) {
-            const double sgn = (i & 1) == 0 ? 1.0 : -1.0;
             const double hzBand = harmonic * f0;
-            const double hzA = hzBand * (sgn > 0.0 ? stereoRatio : 1.0 / stereoRatio);
-            const double hzB = hzBand * (sgn > 0.0 ? 1.0 / stereoRatio : stereoRatio);
-            const bool on = i < count && hzBand < kMaxFilterRatio * fo;
+            const double hzA = sculptBandHz(hzBand, i, stereoRatio, false);
+            const double hzB = sculptBandHz(hzBand, i, stereoRatio, true);
+            const bool on = sculptBandOn(i, count, hzBand, fo);
             auto& gs = sculptGainSmooth[static_cast<std::size_t>(i)];
             const double target = on ? gainDb : 0.0;
             double db = gs.step(target, c);
@@ -519,9 +518,9 @@ void Engine::Impl::updateSculptTargets(const Params& p, double f0, double first,
                 gs.snap(target);
                 db = target;
             }
-            const double m = db == 0.0 ? 0.0 : (dbToGain(db) - 1.0) * k;
-            const double gA = SvfCoefs::prewarp(std::min(hzA, kMaxFilterRatio * fo), fo);
-            const double gB = SvfCoefs::prewarp(std::min(hzB, kMaxFilterRatio * fo), fo);
+            const double m = sculptBellMix(db, k);
+            const double gA = sculptBandG(hzA, fo);
+            const double gB = sculptBandG(hzB, fo);
             sculptCoefsA.setTarget(i, gA, k, m, snap ? 0 : controlOs);
             sculptCoefsB.setTarget(i, gB, k, m, snap ? 0 : controlOs);
         }
@@ -573,8 +572,8 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     // the loop's at min(reach, kLoopMaxHarmonic) x f0.
     const double f0 = incM * fo;
     const double reachHarmonic = e(ParamId::reach);
-    t[reachG] = SvfCoefs::prewarp(std::min(reachHarmonic * f0, kMaxFilterRatio * fo), fo);
-    t[topG] = SvfCoefs::prewarp(std::min(kTopHarmonicRatio * reachHarmonic * f0, kMaxFilterRatio * fo), fo);
+    t[reachG] = SvfCoefs::prewarp(filterCutoffHz(reachHarmonic, f0, fo), fo);
+    t[topG] = SvfCoefs::prewarp(topCutoffHz(reachHarmonic, f0, fo), fo);
     const double loopHarmonic = std::min(reachHarmonic, kLoopMaxHarmonic);
     t[loopG] = SvfCoefs::prewarp(std::min(loopHarmonic * f0, kMaxFilterRatio * fo), fo);
 
@@ -595,7 +594,7 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     t[shapeA] = e(ParamId::aShape);
     t[shapeB] = e(ParamId::bShape);
     t[filterResO] = e(ParamId::filterRes);
-    t[filterDriveG] = dbToGain(kFilterMaxDriveDb * e(ParamId::filterDrive));
+    t[filterDriveG] = filterDriveGain(e(ParamId::filterDrive));
     t[filterPost_] = std::clamp(sm(filterPosSm), 0.0, 1.0);
 
     // The stack: equal-power gains for its size, Szabo's offsets scaled by

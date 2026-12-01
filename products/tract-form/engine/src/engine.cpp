@@ -38,12 +38,7 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     // stay close to a pure sine.
     const double master = std::sin(kTwoPi * phaseMaster);
     const double pSub = kTwoPi * frac(phaseMaster + os[subRot].value);
-    const double subFund = std::sin(pSub);
-    const double sw = os[subWarmth_].value;
-    const double sw2 = 0.24 * sw + 0.14 * sw * sw;
-    const double sw3 = 0.14 * sw + 0.08 * sw * sw;
-    const float subSine = static_cast<float>(
-        sw <= 1.0e-5 ? subFund : (subFund + sw2 * std::sin(2.0 * pSub) + sw3 * std::sin(3.0 * pSub)) / (1.0 + sw2));
+    const auto subSine = static_cast<float>(subWave(pSub, os[subWarmth_].value)); // tf/sub_law.h
 
     const double fbTap2 = std::min(os[fbDelay].value + os[fbPeriod].value, feedback.maxDelay());
     const double fbRaw = 0.5 * (feedback.read(os[fbDelay].value) + feedback.read(fbTap2));

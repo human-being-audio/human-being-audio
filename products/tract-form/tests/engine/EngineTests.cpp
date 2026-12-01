@@ -164,13 +164,7 @@ TEST_CASE("a sub that fills full scale leaves the growl at the floor, smoothly",
 
 // ---- Gain staging (tf::staging) ---------------------------------------------
 
-namespace {
-// |H| of a bilinear LR4 low-pass (two Butterworth sections): 1 / (1 + W^4) at the pre-warped ratio.
-double lr4LowpassMagnitude(double hz, double cutoff, double fs) {
-    const double w = std::tan(hba::dsp::kPi * hz / fs) / std::tan(hba::dsp::kPi * cutoff / fs);
-    return 1.0 / (1.0 + w * w * w * w);
-}
-} // namespace
+// The sub's LR4 low-pass level, tf::lr4LowpassMagnitude (tf/sub_law.h): 1 / (1 + W^4) at the pre-warped ratio.
 
 TEST_CASE("Sub is the sub's level: it never changes how hard the growl is driven", "[engine][staging]") {
     const bool hot = GENERATE(false, true);
@@ -573,7 +567,7 @@ TEST_CASE("path alignment: the sub and growl paths have equal latency to the sam
     s.params[ParamId::reach] = 64.0f;
     const double fs = s.sampleRate;
     const double f0 = noteHz(note);
-    const double lag = dsp::lr4LowpassLagCycles(f0, splitHz(s.params, note), fs);
+    const double lag = tf::lr4LowpassLagCycles(f0, splitHz(s.params, note), fs);
     s.params[ParamId::fit] = static_cast<float>(360.0 * (1.0 - lag));
     const auto out = render(s, held(note), frames(0.6, fs));
 
@@ -602,7 +596,7 @@ TEST_CASE("path alignment: the sub and growl paths have equal latency to the sam
     // 1 / (s^2 + k s + 1) at W = tan(pi f0 / fo) / tan(pi fc / fo). On a steady
     // sine e[n], cos(t) e[n] + sin(t) (e[n+1] - e[n-1]) / (2 sin w) is e advanced by t.
     const double fo = fs * factor;
-    const double fc = std::min(64.0 * f0, dsp::kMaxFilterRatio * fo);
+    const double fc = std::min(64.0 * f0, tf::kMaxFilterRatio * fo);
     const double wr = std::tan(hba::dsp::kPi * f0 / fo) / std::tan(hba::dsp::kPi * fc / fo);
     const double theta = -std::atan2(dsp::kButterworth4K1 * wr, 1.0 - wr * wr) - std::atan2(dsp::kButterworth4K2 * wr, 1.0 - wr * wr);
     const double w = 2.0 * hba::dsp::kPi * f0 / fs;
@@ -776,7 +770,7 @@ TEST_CASE("latency equals latencySamples()", "[engine]") {
 
     // The master tap is the sub before its low-pass: ahead of the output by the lag.
     const double lead = std::remainder(phase(out.master) - phi, 2 * hba::dsp::kPi) / (2 * hba::dsp::kPi);
-    CHECK(lead == Catch::Approx(dsp::lr4LowpassLagCycles(noteHz(note), splitHz(s.params, note), fs)).margin(0.5 / 360));
+    CHECK(lead == Catch::Approx(tf::lr4LowpassLagCycles(noteHz(note), splitHz(s.params, note), fs)).margin(0.5 / 360));
 }
 
 TEST_CASE("Quality runs the factor it names at every host rate", "[engine]") {
