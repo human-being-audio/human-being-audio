@@ -17,7 +17,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdlib>
+#include <numbers>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -128,7 +130,7 @@ struct Stats {
 std::vector<double> spectrum(const std::vector<double>& x, std::size_t from, std::size_t length, std::size_t size) {
     std::vector<std::complex<double>> a(size);
     for (std::size_t n = 0; n < length && from + n < x.size(); ++n) {
-        const double w = std::sin(M_PI * (static_cast<double>(n) + 0.5) / static_cast<double>(length));
+        const double w = std::sin(std::numbers::pi * (static_cast<double>(n) + 0.5) / static_cast<double>(length));
         a[n] = x[from + n] * w * w;
     }
     for (std::size_t i = 1, j = 0; i < size; ++i) {
@@ -140,7 +142,7 @@ std::vector<double> spectrum(const std::vector<double>& x, std::size_t from, std
             std::swap(a[i], a[j]);
     }
     for (std::size_t len = 2; len <= size; len <<= 1) {
-        const std::complex<double> wl = std::polar(1.0, -2.0 * M_PI / static_cast<double>(len));
+        const std::complex<double> wl = std::polar(1.0, -2.0 * std::numbers::pi / static_cast<double>(len));
         for (std::size_t i = 0; i < size; i += len) {
             std::complex<double> w(1.0);
             for (std::size_t k = 0; k < len / 2; ++k) {
@@ -198,7 +200,19 @@ double formulaTimeBelow(const std::function<double(double)>& levelDb, double dbB
 // The render's time budget: 150 ms for an interactive picture on a developer's machine. CI's shared runners (two
 // cores, other jobs) hold a 4x looser bound, which still catches a real regression without flaking; the
 // RealtimeSanitizer suite leaves this test out ([timing]), since its instrumentation makes the clock meaningless.
-static double renderBudgetMs() { return std::getenv("CI") != nullptr ? 600.0 : 150.0; }
+// Whether the tests run on CI (GitHub sets CI). Windows' C runtime deprecates getenv, so _dupenv_s there.
+static bool onCi() {
+#if defined(_WIN32)
+    char* value = nullptr;
+    std::size_t size = 0;
+    const bool set = _dupenv_s(&value, &size, "CI") == 0 && value != nullptr;
+    std::free(value);
+    return set;
+#else
+    return std::getenv("CI") != nullptr;
+#endif
+}
+static double renderBudgetMs() { return onCi() ? 600.0 : 150.0; }
 
 TEST_CASE("The body's pitch is what bodyPitchHz says, wherever it sounds", "[engine][anatomy]") {
     // A pure sine (FM off, though the prediction carries FM as the engine plays it), so its zero crossings are its
@@ -259,8 +273,8 @@ TEST_CASE("The body's pitch is what bodyPitchHz says, wherever it sounds", "[eng
             const double index =
                 fm * 2.8 * (0.15 + 0.85 * shaped) * std::exp(-t / std::max(sb::kBodyTauFloorSeconds, tau));
             const double level = std::pow(10.0, sb::anatomy::bodyLevelDb(played, t) / 20.0);
-            predicted.push_back(
-                dc.process(std::sin(2.0 * M_PI * phase + index * std::sin(2.0 * M_PI * fmPhase)) * level));
+            predicted.push_back(dc.process(
+                std::sin(2.0 * std::numbers::pi * phase + index * std::sin(2.0 * std::numbers::pi * fmPhase)) * level));
             phase += hz / kSr;
             fmPhase += hz * ratio / kSr;
         }
@@ -410,8 +424,10 @@ TEST_CASE("Each layer falls 60 dB when the formulas say", "[engine][anatomy]") {
                  i += static_cast<std::size_t>(0.01 * kSr)) {
                 std::complex<double> acc;
                 for (std::size_t n = 0; n < win; ++n) {
-                    const double w = std::sin(M_PI * (static_cast<double>(n) + 0.5) / static_cast<double>(win));
-                    acc += x[i + n] * w * w * std::polar(1.0, -2.0 * M_PI * hz * static_cast<double>(i + n) / kSr);
+                    const double w =
+                        std::sin(std::numbers::pi * (static_cast<double>(n) + 0.5) / static_cast<double>(win));
+                    acc += x[i + n] * w * w *
+                           std::polar(1.0, -2.0 * std::numbers::pi * hz * static_cast<double>(i + n) / kSr);
                 }
                 t.push_back((static_cast<double>(i) + 0.5 * static_cast<double>(win)) / kSr);
                 db.push_back(20.0 * std::log10(std::abs(acc) + 1e-30));
@@ -623,7 +639,7 @@ TEST_CASE("The wire's average spectrum falls 6 dB at the band's edges; the click
                     std::swap(a[i], a[j]);
             }
             for (std::size_t len = 2; len <= kSize; len <<= 1) {
-                const std::complex<double> wl = std::polar(1.0, -2.0 * M_PI / static_cast<double>(len));
+                const std::complex<double> wl = std::polar(1.0, -2.0 * std::numbers::pi / static_cast<double>(len));
                 for (std::size_t i = 0; i < kSize; i += len) {
                     std::complex<double> w(1.0);
                     for (std::size_t k = 0; k < len / 2; ++k) {
@@ -667,7 +683,7 @@ TEST_CASE("The anatomy measures what it says", "[engine][anatomy]") {
     for (const double hz : {35.0, 55.0, 185.0, 440.0, 1300.0, 5000.0, 12000.0}) {
         std::vector<float> l(static_cast<std::size_t>(1.1 * kSr));
         for (std::size_t n = 0; n < l.size(); ++n)
-            l[n] = static_cast<float>(0.5 * std::sin(2.0 * M_PI * hz * static_cast<double>(n) / kSr));
+            l[n] = static_cast<float>(0.5 * std::sin(2.0 * std::numbers::pi * hz * static_cast<double>(n) / kSr));
         sb::measureAnatomyGrid(l, l, kSr, seconds, power, &strongest);
         const double x = std::log(hz / 30.0) / std::log(20000.0 / 30.0) * 96;
         const int row = static_cast<int>(std::floor(x));

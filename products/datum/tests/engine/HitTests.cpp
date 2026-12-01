@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdlib>
 #include <cmath>
 #include <cstdio>
@@ -83,7 +84,19 @@ double measuredEnd(const std::vector<float>& l, const std::vector<float>& r) {
 // The render's time budget: 150 ms for an interactive picture on a developer's machine. CI's shared runners (two
 // cores, other jobs) hold a 4x looser bound, which still catches a real regression without flaking; the
 // RealtimeSanitizer suite leaves this test out ([timing]), since its instrumentation makes the clock meaningless.
-static double renderBudgetMs() { return std::getenv("CI") != nullptr ? 600.0 : 150.0; }
+// Whether the tests run on CI (GitHub sets CI). Windows' C runtime deprecates getenv, so _dupenv_s there.
+static bool onCi() {
+#if defined(_WIN32)
+    char* value = nullptr;
+    std::size_t size = 0;
+    const bool set = _dupenv_s(&value, &size, "CI") == 0 && value != nullptr;
+    std::free(value);
+    return set;
+#else
+    return std::getenv("CI") != nullptr;
+#endif
+}
+static double renderBudgetMs() { return onCi() ? 600.0 : 150.0; }
 
 TEST_CASE("The hit picture's layers add up to the sum, except where the ceiling holds it", "[engine][hit]") {
     // The impact never reaches the shaper and the chain after it is linear but the ceiling, so the core alone and

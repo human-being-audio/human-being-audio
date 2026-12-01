@@ -53,7 +53,7 @@ void PluginModel::requestAnatomy() {
     anatomyAsked_ = key;
     {
         const std::lock_guard<std::mutex> lock(anatomyLock_);
-        anatomyPending_ = std::move(request);
+        anatomyPending_ = request;
     }
     anatomyWake_.notify_one();
 }
@@ -66,7 +66,7 @@ void PluginModel::anatomyLoop() {
             anatomyWake_.wait(lock, [this] { return anatomyStop_ || anatomyPending_.has_value(); });
             if (anatomyStop_)
                 return;
-            request = std::move(*anatomyPending_);
+            request = *anatomyPending_;
             anatomyPending_.reset();
         }
         // A render that fails (out of memory, a thread that won't start) keeps the last picture; nothing escapes
