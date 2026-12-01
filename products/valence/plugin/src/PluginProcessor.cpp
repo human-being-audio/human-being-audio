@@ -62,9 +62,10 @@ bool decodeStoredWav(const juce::String& encoded, juce::MemoryBlock& out) {
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Valence", makeParameterLayout()), values_(state),
+      state(*this, nullptr, "Valence", makeParameterLayout(hostText_)), values_(state),
       curves(state, defaultLfoCurves(), "ValenceCurves", false),
       presets(state, curves, [this] { return modMatrix(); }, [this](const ModMatrix& m) { setModMatrix(m); }) {
+    hostText_->bind(state);
     state.addParameterListener(kQualityId, this);
 }
 
