@@ -1,0 +1,106 @@
+# The motion system on LFO 1: draw on a built-in wave, the pencil, the line, whole-shape edits, the shape
+# browser (a bank, a shape with its own length, a star, saving), the strip's next shape. Coordinates: the
+# editor is the deck's centre (x 372..860, y 481..737); its plot's inner area is x 378..838, y 513..671
+# (value v at y = 592 - 79 v, cycle c at x = 378 + 460 c); the tool bar is at y 488.
+focus 6 2
+param lfo1Mode 0
+param lfo1Length 5
+note on
+tick 4
+expect curve.1.played 0
+# A click on the sine: its points (two) and the new one, and the modulator now plays its drawn curve.
+down 608 552.5
+up 608 552.5
+expect lfo1Shape 6
+expect curve.1.played 1
+expect curve.1.points 3
+expect curve.1.at.0.5 0.5 0.001
+shot motion-point.png
+# The pencil: the first quarter held at the top.
+down 425 488
+up 425 488
+down 380 513
+drag 420 513
+drag 460 513
+drag 489 513
+up 489 513
+expect curve.1.at.0.03 1 0.001
+expect curve.1.at.0.22 1 0.001
+# The line: from the bottom at the middle to the top at three quarters.
+down 460 488
+up 460 488
+down 608 671
+drag 680 560
+drag 723 513
+up 723 513
+expect curve.1.at.0.625 0 0.02
+expect curve.1.at.0.7 0.6 0.02
+shot motion-line.png
+# Invert: the held first quarter goes to the bottom.
+down 630 488
+up 630 488
+expect curve.1.at.0.1 -1 0.001
+# Random on the sixteenths, then twice, twice and once too many.
+down 840 488
+up 840 488
+expect curve.1.points 16
+down 761 488
+up 761 488
+expect curve.1.points 32
+down 761 488
+up 761 488
+expect curve.1.points 64
+down 761 488
+up 761 488
+expect curve.1.points 64
+down 400 488
+up 400 488
+# The browser, from the strip.
+down 1010 716
+up 1010 716
+tick 10
+shot motion-browser.png
+# Gates: its first tile, Trance (eleven gates, two points each).
+down 80 628
+up 80 628
+down 430 530
+up 430 530
+expect curve.1.points 22
+expect curve.1.at.0.01 1 0.001
+# A star on the second tile.
+down 636 517
+up 636 517
+expect shapes.favourites 1
+# Rhythms: a two-bar shape sets the modulator to two bars.
+down 80 654
+up 80 654
+down 430 530
+up 430 530
+expect lfo1Length 4
+expect lfo1Feel 0
+tick 10
+shot motion-rhythm.png
+# Done, and the strip's next shape: the Rhythms bank's second (eleven gates), still two bars.
+down 1190 490
+up 1190 490
+tick 5
+down 1175 687
+up 1175 687
+expect curve.1.points 22
+expect lfo1Length 4
+tick 10
+shot motion-strip.png
+# Back in the browser, save it under a name of its own: it is the player's now, and the strip says so.
+down 1010 716
+up 1010 716
+tick 5
+down 1100 490
+up 1100 490
+type My Gate
+expect shapes.user 1
+tick 5
+shot motion-saved.png
+down 1190 490
+up 1190 490
+note off
+tick 30

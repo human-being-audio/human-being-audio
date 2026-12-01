@@ -1406,37 +1406,36 @@ std::unique_ptr<Page> envelopePage(Context& ctx, bool amp) {
     return page;
 }
 
+// An LFO: its shape, mode and destination on the left; its shape drawn in the centre, on its own musical grid,
+// with what it plays now and the next bars as it plays them; its timing and depth on the right, with the
+// shape strip (and the shape browser over the page) under them.
 std::unique_ptr<Page> lfoPage(Context& ctx, int lane) {
-    const ParamId shape = lane == 0 ? ParamId::lfo1Shape : ParamId::lfo2Shape;
-    const ParamId rate = lane == 0 ? ParamId::lfo1Rate : ParamId::lfo2Rate;
-    const ParamId dest = lane == 0 ? ParamId::lfo1Dest : ParamId::lfo2Dest;
-    const ParamId amt = lane == 0 ? ParamId::lfo1Amt : ParamId::lfo2Amt;
-    auto page = std::make_unique<Page>(ctx, lane == 0 ? "MOTION  \xc2\xb7  LFO 1" : "MOTION  \xc2\xb7  LFO 2",
-                                       [&ctx, shape] { return choiceName(ctx, shape); });
+    const auto pick = [lane](ParamId one, ParamId two) { return lane == 0 ? one : two; };
+    const ParamId shape = pick(ParamId::lfo1Shape, ParamId::lfo2Shape);
+    const ParamId mode = pick(ParamId::lfo1Mode, ParamId::lfo2Mode);
+    auto page = std::make_unique<Page>(
+        ctx, lane == 0 ? "MOTION  \xc2\xb7  LFO 1" : "MOTION  \xc2\xb7  LFO 2", [&ctx, shape, mode] {
+            return static_cast<hba::dsp::LaneMode>(std::lround(ctx.model.get(mode))) == hba::dsp::LaneMode::oneShot
+                       ? std::string("Envelope")
+                       : choiceName(ctx, shape);
+        });
     Page& p = *page;
-    p.tokens(shape, nullptr, 11.5f, 12.0f);
-    p.chooser(dest, "MOVES");
-    auto& rateTape = p.tape(rate, "RATE");
-    rateTape.setText([&ctx, shape, rate](float v) {
-        const int s = static_cast<int>(std::lround(ctx.model.get(shape)));
-        return isLfoSynced(s) ? std::string(formatSyncDivision(v)) : formatValue(spec(rate), v);
-    });
-    // Synced, the scale is the note values themselves, and it snaps from one to the next.
-    rateTape.setGrid([&ctx, shape] {
-        std::vector<Tape::GridTick> ticks;
-        if (isLfoSynced(static_cast<int>(std::lround(ctx.model.get(shape))))) {
-            for (int i = 0; i < kSyncDivisionCount; ++i)
-                ticks.push_back({syncDivisionRate(i), std::string(syncDivisionLabel(i))});
-        }
-        return ticks;
-    });
-    p.tape(amt, "DEPTH");
-    auto* editor = p.adopt(makeCurveEditor(ctx, lane));
-    auto* shelf = p.adopt(makeShapeShelf(ctx, lane));
-    p.onLayout = [&p, editor, shelf] {
-        editor->setBounds(p.px(kRightX - 40.0f), p.px(20.0f), p.px(kRightW + 40.0f), p.height() - p.px(30.0f));
-        shelf->setBounds(p.px(kCentreX), p.px(150.0f), p.px(kCentreW), p.px(112.0f));
-    };
+    p.tokens(shape, nullptr, 11.0f, 11.0f);
+    p.tokens(mode, "MODE", 11.0f, 11.0f);
+    p.toggle(pick(ParamId::lfo1Loop, ParamId::lfo2Loop), "Loop to sustain");
+    p.chooser(pick(ParamId::lfo1Dest, ParamId::lfo2Dest), "MOVES");
+
+    hba::kit::MotionValues values;
+    values.length = static_cast<int>(pick(ParamId::lfo1Length, ParamId::lfo2Length));
+    values.hz = static_cast<int>(pick(ParamId::lfo1Rate, ParamId::lfo2Rate));
+    values.feel = static_cast<int>(pick(ParamId::lfo1Feel, ParamId::lfo2Feel));
+    values.speed = static_cast<int>(pick(ParamId::lfo1Speed, ParamId::lfo2Speed));
+    values.phase = static_cast<int>(pick(ParamId::lfo1Phase, ParamId::lfo2Phase));
+    values.swing = static_cast<int>(pick(ParamId::lfo1Swing, ParamId::lfo2Swing));
+    values.sustain = static_cast<int>(pick(ParamId::lfo1Sustain, ParamId::lfo2Sustain));
+    values.depth = static_cast<int>(pick(ParamId::lfo1Amt, ParamId::lfo2Amt));
+    hba::kit::addMotionValues(p, lane, values);
+    hba::kit::addMotion(p, lane); // last: its browser draws over the page
     return page;
 }
 

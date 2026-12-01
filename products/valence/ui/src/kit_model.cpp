@@ -5,6 +5,9 @@
 
 #include "kit_model.h"
 
+#include <hba/dsp/lane_math.h>
+#include <hba/ui/movement_edit.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -317,26 +320,132 @@ std::vector<std::string> Model::destGroupOrder() const {
 }
 
 namespace {
-ParamId lfoShapeParam(int index) { return index == 0 ? ParamId::lfo1Shape : ParamId::lfo2Shape; }
+// Each LFO's parameters, by lane.
+struct LfoIds {
+    ParamId shape, mode, length, feel, rate, speed, phase, swing, sustain, loop, dest, amt;
+};
+LfoIds lfoIds(int index) {
+    if (index == 0)
+        return {ParamId::lfo1Shape,   ParamId::lfo1Mode,  ParamId::lfo1Length, ParamId::lfo1Feel,
+                ParamId::lfo1Rate,    ParamId::lfo1Speed, ParamId::lfo1Phase,  ParamId::lfo1Swing,
+                ParamId::lfo1Sustain, ParamId::lfo1Loop,  ParamId::lfo1Dest,   ParamId::lfo1Amt};
+    return {ParamId::lfo2Shape,   ParamId::lfo2Mode,  ParamId::lfo2Length, ParamId::lfo2Feel,
+            ParamId::lfo2Rate,    ParamId::lfo2Speed, ParamId::lfo2Phase,  ParamId::lfo2Swing,
+            ParamId::lfo2Sustain, ParamId::lfo2Loop,  ParamId::lfo2Dest,   ParamId::lfo2Amt};
+}
+std::size_t laneIndex(int index) { return static_cast<std::size_t>(std::clamp(index, 0, kLfoLaneCount - 1)); }
+hba::dsp::LaneWaveform lfoShape(const Model& model, int index) {
+    return static_cast<hba::dsp::LaneWaveform>(
+        std::clamp(choice(model, lfoIds(index).shape), 0, static_cast<int>(hba::dsp::LaneWaveform::adsr)));
+}
+Params currentParams(const Model& model) {
+    Params p;
+    for (std::size_t i = 0; i < kParamCount; ++i)
+        p.values[i] = model.get(static_cast<ParamId>(i));
+    return p;
+}
 } // namespace
 
-bool Model::curvePlayed(int index) const {
-    return isLfoCustom(static_cast<int>(std::lround(get(lfoShapeParam(index)))));
-}
+bool Model::curvePlayed(int index) const { return lfoShape(*this, index) == hba::dsp::LaneWaveform::custom; }
 
 // Switches the LFO to its drawn shape inside the edit already begun, so one Undo takes back both.
 void Model::playCurve(int index) {
     if (curvePlayed(index))
         return;
-    const ParamId id = lfoShapeParam(index);
+    const ParamId id = lfoIds(index).shape;
     beginJoined(id);
-    set(id, static_cast<float>(LfoShape::syncCustom));
+    set(id, static_cast<float>(hba::dsp::LaneWaveform::custom));
     end(id);
 }
 
 float Model::curvePhase(int index) const {
     const auto& tel = telemetry(*this);
+    if (!tel.sounding)
+        return -1.0f;
     return index == 0 ? tel.lfo1Phase : tel.lfo2Phase;
+}
+
+// While a note sounds, the time as the engine played it this block (routes moving its speed, phase and swing
+// included); silent, the time the controls set. Both from lfoTime, which the engine plays.
+std::optional<hba::dsp::LaneTime> Model::curveTime(int index) const {
+    if (index < 0 || index >= kLfoLaneCount)
+        return std::nullopt;
+    const auto& tel = telemetry(*this);
+    if (tel.sounding)
+        return tel.lfoTime[laneIndex(index)];
+    return lfoTime(currentParams(*this), index);
+}
+
+bool Model::curveClock(int index, double& clock) const {
+    const auto& tel = telemetry(*this);
+    if (!tel.sounding || index < 0 || index >= kLfoLaneCount)
+        return false;
+    clock = tel.lfoClock[laneIndex(index)];
+    return true;
+}
+
+bool Model::curveSend(int index, float& value) const {
+    const auto& tel = telemetry(*this);
+    if (!tel.sounding || index < 0 || index >= kLfoLaneCount)
+        return false;
+    value = tel.lfoSend[laneIndex(index)];
+    return true;
+}
+
+float Model::curveDepth(int index) const { return get(lfoIds(index).amt); }
+
+std::string Model::stockName(int index) const {
+    const auto& s = spec(lfoIds(index).shape);
+    return std::string(s.choices[static_cast<std::size_t>(lfoShape(*this, index))]);
+}
+
+// The built-in wave, from the shared formula the engine plays. Drift is new every cycle: no one picture.
+bool Model::stockValue(int index, double phase, float& value) const {
+    const auto shape = lfoShape(*this, index);
+    if (shape == hba::dsp::LaneWaveform::drift)
+        return false;
+    value = static_cast<float>(hba::dsp::laneShapeValue(shape, customLfoCurve(index), phase, index));
+    return true;
+}
+
+hba::dsp::Curve Model::stockCurve(int index) const {
+    using hba::dsp::LaneWaveform;
+    using hba::dsp::Segment;
+    switch (lfoShape(*this, index)) {
+    case LaneWaveform::adsr: // the shared ADSR cycle: up in a tenth, down to 0.6 by 0.3, held, released to 0
+        return hba::dsp::curves::make(
+            {{0.0f, 0.0f}, {0.1f, 1.0f}, {0.3f, 0.6f}, {0.7f, 0.6f}, {0.9999f, 0.0f, 0.0f, Segment::line}});
+    case LaneWaveform::drift:
+    case LaneWaveform::custom:
+        return customLfoCurve(index);
+    default:
+        return hba::ui::edit::startingCurve(lfoShape(*this, index), index);
+    }
+}
+
+// A shape made for a length sets the LFO to it, joining the edit already begun: the length and feel that make
+// it exactly (four bars, or a bar dotted).
+bool Model::setCurveQuarters(int index, double quarters) {
+    if (index < 0 || index >= kLfoLaneCount || !(quarters > 0.0))
+        return false;
+    const auto ids = lfoIds(index);
+    for (int feel = 0; feel < static_cast<int>(hba::dsp::kLaneFeelFactors.size()); ++feel) {
+        for (std::size_t i = 0; i < hba::dsp::kLaneLengthQuarters.size(); ++i) {
+            if (std::abs(hba::dsp::kLaneLengthQuarters[i] * hba::dsp::kLaneFeelFactors[static_cast<std::size_t>(feel)] -
+                         quarters) > 1.0e-9)
+                continue;
+            for (const auto [id, value] :
+                 {std::pair{ids.length, static_cast<float>(i)}, std::pair{ids.feel, static_cast<float>(feel)}}) {
+                if (get(id) == value)
+                    continue;
+                beginJoined(id);
+                set(id, value);
+                end(id);
+            }
+            return true;
+        }
+    }
+    return false;
 }
 
 std::vector<hba::kit::Shape> Model::userShapes() const { return userCurves(); }
@@ -380,6 +489,12 @@ const char* destGroup(ModDest dest) {
     case ModDest::lfo1Amt:
     case ModDest::lfo2Rate:
     case ModDest::lfo2Amt:
+    case ModDest::lfo1Speed:
+    case ModDest::lfo1Phase:
+    case ModDest::lfo1Swing:
+    case ModDest::lfo2Speed:
+    case ModDest::lfo2Phase:
+    case ModDest::lfo2Swing:
         return "LFOs";
     case ModDest::phaserMix:
     case ModDest::phaserRate:

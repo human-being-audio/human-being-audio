@@ -28,6 +28,8 @@ std::vector<std::string> PluginModel::favourites() const { return library().favo
 bool PluginModel::setFavourites(const std::vector<std::string>& names) { return library().setFavourites(names); }
 std::vector<CurveShape> PluginModel::userCurves() const { return library().shapes(); }
 bool PluginModel::setUserCurves(const std::vector<CurveShape>& shapes) { return library().setShapes(shapes); }
+hba::kit::ShapeLibrary PluginModel::shapeLibrary() const { return library().shapeLibrary(); }
+bool PluginModel::setShapeLibrary(const hba::kit::ShapeLibrary& lib) { return library().setShapeLibrary(lib); }
 
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
     for (std::size_t i = 0; i < kParamCount; ++i)

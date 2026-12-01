@@ -7,7 +7,8 @@
 //   Hermite Comb)
 //   - Inter-filter ADAA2 saturation bank (2:1 / 7.6:1 / 4.0:1 dual-ceiling asymmetric, C^1 parabolic, true ModuloWrap,
 //   sine fold)
-//   - Custom drawable LFO curves, Host-PPQ Tempo-Synced LFOs, Audio-Rate Filter FM, Character Engine & LR4 Mono Sub
+//   - LFOs on the studio's lane time (shapes, Sync/Retrig/Envelope/Free modes, note lengths, feel, speed, swing),
+//     drawable LFO curves, Audio-Rate Filter FM, Character Engine & LR4 Mono Sub
 // Strictly zero-allocation and [[clang::nonblocking]] on all audio paths.
 #include "vl/mix_law.h"
 #include "vl/engine.h"
@@ -93,94 +94,108 @@ struct Smoother {
     }
 };
 
-// Free-Hz, Host-PPQ Tempo-Synced, or Custom Drawable Curve LFO
+// One of the two LFOs: shared by every voice, following the newest note. Its time each sample is vl::lfoTime's
+// (the controls, moved by the matrix), and where it reads its shape is the studio's lane arithmetic
+// (hba/dsp/lane_math.h), so the editor that draws it from the same two can show exactly what it plays.
 class Lfo {
   public:
-    void reset(std::uint32_t seed) noexcept VL_NONBLOCKING {
-        phase_ = 0.0;
-        held_ = 0.0;
-        lastStep_ = -1;
-        rng_.seed(seed);
+    using LaneTime = hba::dsp::LaneTime;
+
+    void reset() noexcept VL_NONBLOCKING { *this = Lfo{}; }
+
+    // A new note: the note clocks start again (Retrig, Envelope, Free R) and Drift picks a new walk.
+    void noteOn(std::uint32_t seed) noexcept VL_NONBLOCKING {
+        note_ = 0.0;
+        noteSec_ = 0.0;
+        noteCycles_ = 0.0;
+        noteWhole_ = 0.0;
+        release_ = -1.0;
+        seed_ = seed;
     }
 
-    double phase() const noexcept VL_NONBLOCKING { return phase_; }
-
-    double evalAtOffset(double phaseOffset, LfoShape shape,
-                        const hba::dsp::Curve& customCurve) const noexcept VL_NONBLOCKING {
-        const double ph = (phase_ + phaseOffset) - std::floor(phase_ + phaseOffset);
-        const int raw = static_cast<int>(shape);
-        if (isLfoCustom(raw))
-            return static_cast<double>(hba::dsp::evaluate(customCurve, ph));
-        const int baseShape = isLfoSynced(raw) ? (raw - 5) : raw;
-        switch (baseShape) {
-        case 0:
-            return std::sin(hba::dsp::kTwoPi * ph);
-        case 1:
-            return 1.0 - 4.0 * std::abs(ph - 0.5);
-        case 2:
-            return 2.0 * ph - 1.0;
-        case 3:
-            return ph < 0.5 ? 1.0 : -1.0;
-        default:
-            return held_;
-        }
+    // The newest note let go: an Envelope plays on from its sustain to its end.
+    void release() noexcept VL_NONBLOCKING {
+        if (release_ < 0.0)
+            release_ = note_;
     }
 
-    double process(double dt, double rateHz, LfoShape shape, const hba::dsp::Curve& customCurve, double bpm, double ppq,
-                   bool playing) noexcept VL_NONBLOCKING {
-        const int raw = static_cast<int>(shape);
-        const bool synced = isLfoSynced(raw);
-        const bool custom = isLfoCustom(raw);
+    // One sample at host sample period `dt`: the song's position in quarter notes while the host plays
+    // (`songPpq`), else the song clock runs on from where it was at `quartersPerSample`, the host tempo.
+    // Returns the shape's value at the position `t` reads.
+    double process(const LaneTime& t, LfoShape shape, const hba::dsp::Curve& curve, int lane, bool playing,
+                   double songPpq, double quartersPerSample, double dt) noexcept VL_NONBLOCKING {
+        song_ = playing ? songPpq : song_ + quartersPerSample;
+        // The note clocks read the time of this sample, then move on: a note's first sample is its start.
+        const double note = note_, noteSec = noteSec_, noteCycles = noteCycles_, noteWhole = noteWhole_;
+        note_ += quartersPerSample;
+        noteSec_ += dt;
+        advance(noteCycles_, noteWhole_, t.hz, dt);
+        // The free clock moves on, then reads (as Valence's free LFOs always have).
+        freeSec_ += dt;
+        advance(freeCycles_, freeWhole_, t.hz, dt);
 
-        if (synced) {
-            const double beatsPerCycle = lfoRateToBeats(static_cast<float>(rateHz));
-            if (playing) {
-                const double cycles = std::max(0.0, ppq) / beatsPerCycle;
-                const auto step = static_cast<std::int64_t>(std::floor(cycles));
-                if (step != lastStep_) {
-                    lastStep_ = step;
-                    held_ = rng_.nextBipolar();
-                }
-                phase_ = cycles - std::floor(cycles);
-            } else {
-                const double syncHz = (std::clamp(bpm, 40.0, 300.0) / 60.0) / beatsPerCycle;
-                phase_ += syncHz * dt;
-                if (phase_ >= 1.0) {
-                    phase_ -= std::floor(phase_);
-                    held_ = rng_.nextBipolar();
-                }
-            }
-        } else {
-            phase_ += std::clamp(rateHz, 0.01, 30.0) * dt;
-            if (phase_ >= 1.0) {
-                phase_ -= std::floor(phase_);
-                held_ = rng_.nextBipolar();
-            }
+        const bool drift = shape == LfoShape::drift;
+        const double offset = t.phaseDeg / 360.0;
+        switch (t.mode) {
+        case LfoMode::sync:
+        case LfoMode::retrig:
+            clock_ = t.mode == LfoMode::sync ? song_ : note;
+            position_ = hba::dsp::laneSwingWarp(clock_, t.swing) / t.quarters + offset;
+            break;
+        case LfoMode::oneShot: {
+            clock_ = note;
+            hba::dsp::LaneConfig cfg;
+            cfg.phaseDeg = t.phaseDeg;
+            cfg.sustain = t.sustain;
+            cfg.loop = t.loop;
+            hba::dsp::LaneClock at;
+            at.notePpq = note;
+            at.releasePpq = release_;
+            position_ = hba::dsp::laneOneShotPhase(cfg, t.quarters, at);
+            break;
         }
-
-        if (custom)
-            return static_cast<double>(hba::dsp::evaluate(customCurve, phase_));
-
-        const int baseShape = synced ? (raw - 5) : raw;
-        switch (baseShape) {
-        case 0:
-            return std::sin(hba::dsp::kTwoPi * phase_);
-        case 1:
-            return 1.0 - 4.0 * std::abs(phase_ - 0.5);
-        case 2:
-            return 2.0 * phase_ - 1.0;
-        case 3:
-            return phase_ < 0.5 ? 1.0 : -1.0;
-        default:
-            return held_;
+        case LfoMode::freeRun:
+            clock_ = freeSec_;
+            // The whole cycles only for Drift: the rest read the fraction as it is, bit for bit.
+            position_ = (drift ? freeWhole_ + freeCycles_ : freeCycles_) + offset;
+            break;
+        case LfoMode::freeRetrig:
+            clock_ = noteSec;
+            position_ = (drift ? noteWhole + noteCycles : noteCycles) + offset;
+            break;
         }
+        played_ = hba::dsp::laneModeRetriggers(t.mode) ? seed_ : 0U;
+        value_ = hba::dsp::laneShapeValue(shape, curve, position_, lane, played_);
+        return value_;
     }
+
+    // The value at `cycles` further on from where it last read: the Uni 4x LFO spread.
+    double valueAt(double cycles, LfoShape shape, const hba::dsp::Curve& curve,
+                   int lane) const noexcept VL_NONBLOCKING {
+        return hba::dsp::laneShapeValue(shape, curve, position_ + cycles, lane, played_);
+    }
+
+    double phase() const noexcept VL_NONBLOCKING { return position_ - std::floor(position_); }
+    double clock() const noexcept VL_NONBLOCKING { return clock_; }
 
   private:
-    double phase_ = 0.0;
-    double held_ = 0.0;
-    std::int64_t lastStep_ = -1;
-    hba::dsp::XorShift32 rng_{0x51A7F319u};
+    static void advance(double& fraction, double& whole, double hz, double dt) noexcept VL_NONBLOCKING {
+        fraction += hz * dt;
+        if (fraction >= 1.0) {
+            const double wrap = std::floor(fraction);
+            whole += wrap;
+            fraction -= wrap;
+        }
+    }
+
+    double song_ = 0.0;                         // quarter notes
+    double note_ = 0.0, noteSec_ = 0.0;         // since the newest note, at the next sample
+    double release_ = -1.0;                     // note quarters at its release; negative while held
+    double noteCycles_ = 0.0, noteWhole_ = 0.0; // Free R's cycles since the note, at the next sample
+    double freeSec_ = 0.0;                      // since the engine started
+    double freeCycles_ = 0.0, freeWhole_ = 0.0; // Free's cycles
+    std::uint32_t seed_ = 0, played_ = 0;
+    double clock_ = 0.0, position_ = 0.0, value_ = 0.0;
 };
 
 // 3-Formant morphing Vowel filter (A -> E -> I -> O -> U driven by cutoff)
@@ -864,6 +879,9 @@ struct Engine::Impl {
 
     Lfo lfo1{};
     Lfo lfo2{};
+    // The note the LFOs follow, the newest, while its key (or the pedal) holds it; -1 once it is let go.
+    int lfoNote = -1;
+    bool lfoReleaseOnPedal = false;
     LfoCurves customCurves = defaultLfoCurves();
     ModMatrix modMatrix = defaultModMatrix();
     // Each slot's response map, rebuilt only when the slot's map or its source's polarity changes: the matrix
@@ -963,8 +981,10 @@ struct Engine::Impl {
         monoSplitR.reset();
         limiter.prepare(sampleRate, 0.08);
 
-        lfo1.reset(0xA1B2C3D4u);
-        lfo2.reset(0x5E6F7A8Bu);
+        lfo1.reset();
+        lfo2.reset();
+        lfoNote = -1;
+        lfoReleaseOnPedal = false;
 
         const Params def{};
         smCutoff1.prepare(sampleRate, 0.012, def[ParamId::cutoff1]);
@@ -1013,6 +1033,8 @@ struct Engine::Impl {
         monoHeldCount = 0;
         sustainDown = false;
         noteCounter = 0;
+        lfoNote = -1;
+        lfoReleaseOnPedal = false;
         meterPeakL = meterPeakR = 0.0f;
         snap = TelemetrySnapshot{};
         firstBlock = true;
@@ -1055,6 +1077,33 @@ struct Engine::Impl {
         if (m == PlayMode::unison4 || m == PlayMode::unison4Spread)
             return 4;
         return 1;
+    }
+
+    // A note the LFOs follow: their note clocks start again, and Drift takes a new walk for it.
+    void lfoNoteOn(int note) noexcept VL_NONBLOCKING {
+        const std::uint32_t seed = hba::dsp::laneHash(static_cast<std::uint32_t>(noteCounter));
+        lfo1.noteOn(seed);
+        lfo2.noteOn(seed);
+        lfoNote = note;
+        lfoReleaseOnPedal = false;
+    }
+
+    // A key let go: if it is the note the LFOs follow, an Envelope LFO plays on past its sustain (once the
+    // pedal lets go too).
+    void lfoNoteOff(int note) noexcept VL_NONBLOCKING {
+        if (note != lfoNote)
+            return;
+        if (sustainDown)
+            lfoReleaseOnPedal = true;
+        else
+            lfoRelease();
+    }
+
+    void lfoRelease() noexcept VL_NONBLOCKING {
+        lfo1.release();
+        lfo2.release();
+        lfoNote = -1;
+        lfoReleaseOnPedal = false;
     }
 
     void triggerNote(int midiNote, float velocity, PlayMode playMode) noexcept VL_NONBLOCKING {
@@ -1102,7 +1151,10 @@ struct Engine::Impl {
             v.gate = true;
             v.sustained = false;
             v.age = noteCounter;
-            if (!alreadyLegato) {
+            if (alreadyLegato) {
+                lfoNote = note; // the LFOs follow the envelopes: a legato note carries on where they were
+            } else {
+                lfoNoteOn(note);
                 v.held = {};
                 v.osc1.retrigger(true);
                 v.osc2.retrigger(true);
@@ -1114,6 +1166,7 @@ struct Engine::Impl {
             return;
         }
 
+        lfoNoteOn(note);
         const int stackN = unisonVoiceCount(playMode);
         const bool spreadLfo = (playMode == PlayMode::unison4Spread);
         const double stackGain = 1.0 / std::sqrt(static_cast<double>(stackN));
@@ -1184,9 +1237,13 @@ struct Engine::Impl {
                     v.punchEnv = 1.0;
                     v.ampEnv.trigger();
                     v.filtEnv.trigger();
+                    lfoNoteOn(prev);
+                } else {
+                    lfoNote = prev;
                 }
                 return;
             }
+            lfoNoteOff(note);
             if (sustainDown) {
                 v.sustained = true;
                 v.gate = false;
@@ -1209,6 +1266,7 @@ struct Engine::Impl {
                 }
             }
         }
+        lfoNoteOff(note);
     }
 
     void updateOsc1Preview(OscMode mode, int bank, double morph01, double shape01,
@@ -1295,6 +1353,8 @@ void Engine::setTimbre(float norm01) noexcept VL_NONBLOCKING {
 
 void Engine::sustain(bool down) noexcept VL_NONBLOCKING {
     impl_->sustainDown = down;
+    if (!down && impl_->lfoReleaseOnPedal)
+        impl_->lfoRelease();
     if (!down) {
         for (auto& v : impl_->voices) {
             if (v.active && v.sustained) {
@@ -1307,6 +1367,7 @@ void Engine::sustain(bool down) noexcept VL_NONBLOCKING {
 }
 
 void Engine::allNotesOff() noexcept VL_NONBLOCKING {
+    impl_->lfoRelease();
     impl_->monoHeldCount = 0;
     impl_->sustainDown = false;
     for (auto& v : impl_->voices) {
@@ -1384,10 +1445,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const double fltS = static_cast<double>(params[ParamId::filtSustain]);
     const double fltR = static_cast<double>(params[ParamId::filtRelease]);
 
-    const double lfo1Rate = static_cast<double>(params[ParamId::lfo1Rate]);
     const double lfo1Amt = static_cast<double>(params[ParamId::lfo1Amt]);
-    const double lfo2Rate = static_cast<double>(params[ParamId::lfo2Rate]);
     const double lfo2Amt = static_cast<double>(params[ParamId::lfo2Amt]);
+    // The LFOs' time as the controls set it; a sample that a route moves reads its own.
+    const hba::dsp::LaneTime lfo1Set = lfoTime(params, 0);
+    const hba::dsp::LaneTime lfo2Set = lfoTime(params, 1);
 
     const double phaserMix = static_cast<double>(params[ParamId::phaserMix]);
     const double phaserRate = static_cast<double>(params[ParamId::phaserRate]);
@@ -1417,6 +1479,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     double lastEffRes2 = std::min(static_cast<double>(params[ParamId::res2]), 0.99);
     double lastLfo1 = 0.0;
     double lastLfo2 = 0.0;
+    std::array<double, kLfoLaneCount> lastLfoSend{};
+    std::array<hba::dsp::LaneTime, kLfoLaneCount> lastLfoTime{lfo1Set, lfo2Set};
 
     for (int i = 0; i < numSamples; ++i) {
         const double cut1Base = d.smCutoff1.next(static_cast<double>(params[ParamId::cutoff1]));
@@ -1449,6 +1513,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         // Matrix routes to what every voice shares, once per sample.
         double gLfo1Rate = 0.0, gLfo1Amt = 0.0, gLfo2Rate = 0.0, gLfo2Amt = 0.0;
+        LfoTimeMods gLfo1Time{}, gLfo2Time{};
         double gPhaserMix = 0.0, gPhaserRate = 0.0, gChorus = 0.0, gDelay = 0.0, gDelayTime = 0.0;
         double gReverb = 0.0, gReverbSize = 0.0, gMonoSub = 0.0;
         for (std::size_t slotIdx = 0; slotIdx < d.modMatrix.size(); ++slotIdx) {
@@ -1507,6 +1572,24 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             case ModDest::lfo2Amt:
                 gLfo2Amt += val;
                 break;
+            case ModDest::lfo1Speed:
+                gLfo1Time.speedOctaves += val;
+                break;
+            case ModDest::lfo1Phase:
+                gLfo1Time.phaseDeg += val;
+                break;
+            case ModDest::lfo1Swing:
+                gLfo1Time.swing += val;
+                break;
+            case ModDest::lfo2Speed:
+                gLfo2Time.speedOctaves += val;
+                break;
+            case ModDest::lfo2Phase:
+                gLfo2Time.phaseDeg += val;
+                break;
+            case ModDest::lfo2Swing:
+                gLfo2Time.swing += val;
+                break;
             case ModDest::phaserMix:
                 gPhaserMix += val;
                 break;
@@ -1537,19 +1620,25 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         }
         const double l1Amt = std::clamp(lfo1Amt + gLfo1Amt, -1.0, 1.0);
         const double l2Amt = std::clamp(lfo2Amt + gLfo2Amt, -1.0, 1.0);
-        // A tempo-synced LFO takes its rate from the host's position: moving it would jump the phase.
-        const bool l1Synced = isLfoSynced(static_cast<int>(lfo1Shape)),
-                   l2Synced = isLfoSynced(static_cast<int>(lfo2Shape));
-        const double l1Rate =
-            gLfo1Rate != 0.0 && !l1Synced ? std::clamp(lfo1Rate * std::exp2(gLfo1Rate), 0.01, 40.0) : lfo1Rate;
-        const double l2Rate =
-            gLfo2Rate != 0.0 && !l2Synced ? std::clamp(lfo2Rate * std::exp2(gLfo2Rate), 0.01, 40.0) : lfo2Rate;
+        // Each LFO's time as the matrix moves it: its rate in octaves (heard in Free and Free R), its speed in
+        // octaves to the step it lands nearest, its phase and its swing.
+        gLfo1Time.rateOctaves = gLfo1Rate;
+        gLfo2Time.rateOctaves = gLfo2Rate;
+        const auto moved = [](const LfoTimeMods& m) {
+            return m.rateOctaves != 0.0 || m.speedOctaves != 0.0 || m.phaseDeg != 0.0 || m.swing != 0.0;
+        };
+        const hba::dsp::LaneTime t1 = moved(gLfo1Time) ? lfoTime(params, 0, gLfo1Time) : lfo1Set;
+        const hba::dsp::LaneTime t2 = moved(gLfo2Time) ? lfoTime(params, 1, gLfo2Time) : lfo2Set;
 
         const double curPpq = transport.ppq + static_cast<double>(i) * beatsPerSample;
-        const double l1 = d.lfo1.process(baseDt, l1Rate, lfo1Shape, d.customCurves[0], bpm, curPpq, transport.playing);
-        const double l2 = d.lfo2.process(baseDt, l2Rate, lfo2Shape, d.customCurves[1], bpm, curPpq, transport.playing);
+        const double l1 =
+            d.lfo1.process(t1, lfo1Shape, d.customCurves[0], 0, transport.playing, curPpq, beatsPerSample, baseDt);
+        const double l2 =
+            d.lfo2.process(t2, lfo2Shape, d.customCurves[1], 1, transport.playing, curPpq, beatsPerSample, baseDt);
         lastLfo1 = l1;
         lastLfo2 = l2;
+        lastLfoSend = {l1 * l1Amt, l2 * l2Amt};
+        lastLfoTime = {t1, t2};
         d.prevL1 = l1;
         d.prevL2 = l2;
 
@@ -1711,10 +1800,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 Voice::HeldMods nextHeld{};
 
                 const double vL1 = (v.unisonLfoOffset > 1.0e-5)
-                                       ? d.lfo1.evalAtOffset(v.unisonLfoOffset, lfo1Shape, d.customCurves[0])
+                                       ? d.lfo1.valueAt(v.unisonLfoOffset, lfo1Shape, d.customCurves[0], 0)
                                        : l1;
                 const double vL2 = (v.unisonLfoOffset > 1.0e-5)
-                                       ? d.lfo2.evalAtOffset(v.unisonLfoOffset, lfo2Shape, d.customCurves[1])
+                                       ? d.lfo2.valueAt(v.unisonLfoOffset, lfo2Shape, d.customCurves[1], 1)
                                        : l2;
 
                 // In Uni 4x LFO mode, apply each voice's quadrature LFO phase spread even to primary LFO1/LFO2!
@@ -2294,6 +2383,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     d.snap.lfo2Value = static_cast<float>(lastLfo2);
     d.snap.lfo1Phase = static_cast<float>(d.lfo1.phase());
     d.snap.lfo2Phase = static_cast<float>(d.lfo2.phase());
+    d.snap.lfoSend = {static_cast<float>(lastLfoSend[0]), static_cast<float>(lastLfoSend[1])};
+    d.snap.lfoTime = lastLfoTime;
+    d.snap.lfoClock = {d.lfo1.clock(), d.lfo2.clock()};
     d.snap.envAmpValue = static_cast<float>(maxAmp);
     d.snap.envFiltValue = static_cast<float>(maxFilt);
     d.updateOsc1Preview(osc1Mode, osc1Wave, lastEffMorph, lastEffShape, lastEffDetune);

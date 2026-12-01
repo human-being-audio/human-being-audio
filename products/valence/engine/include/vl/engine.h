@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <type_traits>
 #include <vector>
 
 namespace vl {
@@ -40,10 +41,19 @@ struct TelemetrySnapshot {
     float effDensity = 5.0f;
     float effRes1 = 0.25f;
     float effRes2 = 0.15f;
+    // The LFOs at the block's last sample: each shape's value (-1..1) and the phase it read it at (0..1, the
+    // phase actually played: swing, feel, speed and routes included), what it sends its own destination (the
+    // value times its depth as the routes set it), its time as played (lfoTime with the routes' moves), and
+    // the clock its lane reads before swing: the song's quarter notes for Sync, quarter notes since the newest
+    // note for Retrig and Envelope, seconds for Free (since the engine started) and Free R (since the note).
+    // For Sync and Retrig, hba::dsp::laneTimePhaseAt(lfoTime[n], lfoClock[n]) is the phase.
     float lfo1Value = 0.0f;
     float lfo2Value = 0.0f;
     float lfo1Phase = 0.0f;
     float lfo2Phase = 0.0f;
+    std::array<float, kLfoLaneCount> lfoSend{};
+    std::array<hba::dsp::LaneTime, kLfoLaneCount> lfoTime{};
+    std::array<double, kLfoLaneCount> lfoClock{};
     float envFiltValue = 0.0f;
     float envAmpValue = 0.0f;
 
@@ -54,6 +64,7 @@ struct TelemetrySnapshot {
     std::array<float, kScopePoints> scope{};
     std::array<float, kOscWavePoints> oscWave{};
 };
+static_assert(std::is_trivially_copyable_v<TelemetrySnapshot>, "the editor reads telemetry through a lock-free copy");
 
 // Where the editor's signal-path display listens. Each tap is mono, at the host sample rate, and
 // weighted by every sounding voice's amplitude envelope, so the display fades with the note.
@@ -143,7 +154,7 @@ class Engine {
 
     int latencySamples() const noexcept VL_NONBLOCKING;
 
-    // Custom drawable LFO curves (lanes 0 & 1) & 8-slot Modulation Matrix (lock-free audio-thread updates)
+    // Custom drawable LFO curves (lanes 0 & 1) & 16-slot Modulation Matrix (lock-free audio-thread updates)
     void setCustomLfoCurves(const LfoCurves& curves) noexcept VL_NONBLOCKING;
     void setModMatrix(const ModMatrix& matrix) noexcept VL_NONBLOCKING;
 

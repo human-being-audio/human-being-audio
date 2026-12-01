@@ -31,6 +31,7 @@
     "filtSustain": 0.2,
     "filtRelease": 1.06,
     "lfo1Shape": "Sine",
+    "lfo1Mode": "Free",
     "lfo1Rate": 3.4,
     "lfo1Dest": "Drive",
     "lfo1Amt": 0.18,

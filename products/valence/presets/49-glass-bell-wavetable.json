@@ -33,6 +33,7 @@
     "filtSustain": 0.12,
     "filtRelease": 1.44,
     "lfo1Shape": "Sine",
+    "lfo1Mode": "Free",
     "lfo1Rate": 1.6,
     "lfo1Dest": "Wave Morph",
     "lfo1Amt": 0.22,
