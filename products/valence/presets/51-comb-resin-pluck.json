@@ -19,22 +19,23 @@
     "cutoff2": 4400.0,
     "res2": 0.18,
     "filterRouting": "Serial 4",
+    "filterBalance": 1.0,
     "keyTrack": 0.95,
     "satType": "Parabolic C1",
     "drive": 0.36,
     "filtEnvAmt": 0.25,
-    "ampAttack": 0.001,
-    "ampDecay": 0.48,
+    "ampAttack": 0.000753,
+    "ampDecay": 1.16,
     "ampSustain": 0.05,
-    "ampRelease": 0.55,
-    "filtAttack": 0.002,
-    "filtDecay": 0.28,
+    "ampRelease": 1.22,
+    "filtAttack": 0.00151,
+    "filtDecay": 0.677,
     "filtSustain": 0.15,
-    "filtRelease": 0.35,
+    "filtRelease": 0.774,
     "delayMix": 0.32,
     "delayTime": 0.33,
     "reverbMix": 0.36,
-    "reverbDecay": 3.0,
+    "reverbDecay": 2.34,
     "playMode": "Poly 16",
     "monoSubHz": 85.0,
     "outputGain": -2.0,
@@ -112,7 +113,7 @@
         {
             "source": "Macro 8",
             "dest": "Reverb Size",
-            "amount": 0.4
+            "amount": 0.29
         }
     ]
 }

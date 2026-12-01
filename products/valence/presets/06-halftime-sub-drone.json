@@ -27,14 +27,14 @@
     "drive": 0.56,
     "ladderPreSat": true,
     "filtEnvAmt": 0.36,
-    "ampAttack": 0.045,
-    "ampDecay": 0.8,
+    "ampAttack": 0.0339,
+    "ampDecay": 1.93,
     "ampSustain": 0.92,
-    "ampRelease": 0.55,
-    "filtAttack": 0.12,
-    "filtDecay": 1.4,
+    "ampRelease": 1.22,
+    "filtAttack": 0.0903,
+    "filtDecay": 3.38,
     "filtSustain": 0.35,
-    "filtRelease": 0.6,
+    "filtRelease": 1.33,
     "lfo1Shape": "Sync Sine",
     "lfo1Rate": 0.14,
     "lfo1Dest": "Cutoff 1",
@@ -47,7 +47,7 @@
     "phaserRate": 0.18,
     "chorusMix": 0.26,
     "reverbMix": 0.16,
-    "reverbDecay": 3.2,
+    "reverbDecay": 2.46,
     "playMode": "Legato",
     "glide": 0.18,
     "monoSubHz": 130.0,
@@ -126,7 +126,7 @@
         {
             "source": "Macro 8",
             "dest": "Reverb Size",
-            "amount": 0.4
+            "amount": 0.29
         }
     ]
 }

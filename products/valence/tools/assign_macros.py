@@ -51,7 +51,7 @@ TABLE = {
         "Detune: Detune 0.5, Osc2 Fine -0.4",
         "Weight: Sub 0.45, Level -0.03",
         "Bite: Env Amt 0.59",
-        "Space: Delay 0.5, Reverb 0.6, Reverb Size 0.4",
+        "Space: Delay 0.5, Reverb 0.6, Reverb Size 0.33",
     ],
     "02-liquid-silk-roller": [
         "Tone: Cutoff 1 0.59",
@@ -101,7 +101,7 @@ TABLE = {
         "Swarm: Detune 0.5, WT Morph 0.5",
         "Weight: Sub 0.29, Cutoff 2 -0.4",
         "Bloom: Env Amt 0.65",
-        "Space: Delay 0.5, Reverb 0.6, Reverb Size 0.4",
+        "Space: Delay 0.5, Reverb 0.6, Reverb Size 0.29",
     ],
     "07-detune-swarm-monster": [
         "Tone: Cutoff 1 0.45",
@@ -282,7 +282,7 @@ TABLE = {
         "Detune: Detune 0.5, Osc2 Fine 0.4",
         "Weight: Sub 0.45, Level -0.03",
         "Decay: Filt Dec 0.45",
-        "Space: Delay 0.45, Reverb 0.6, Reverb Size 0.4",
+        "Space: Delay 0.45, Reverb 0.6, Reverb Size 0.32",
     ],
     "55-tzfm-neuro-scalpel": [
         "Tone: Cutoff 2 0.45",
@@ -292,7 +292,7 @@ TABLE = {
         "Index: Shape/PW 0.5",
         "Weight: Sub 0.4, Level -0.03",
         "Bite: Env Amt 0.45, Filt Dec -0.3",
-        "Space: Delay 0.5, Reverb 0.5, Reverb Size 0.4",
+        "Space: Delay 0.5, Reverb 0.5, Reverb Size 0.35",
     ],
     "56-grain-complex-beast": [
         "Tone: Cutoff 1 0.4",
@@ -302,7 +302,7 @@ TABLE = {
         "Grain: Shape/PW 0.5, Detune 0.4",
         "Weight: Sub 0.4, Level -0.04",
         "Bite: Env Amt 0.65",
-        "Space: Delay 0.5, Reverb 0.5, Reverb Size 0.4",
+        "Space: Delay 0.5, Reverb 0.5, Reverb Size 0.35",
     ],
     "58-stagger5-liquid-talker": [
         "Tone: Cutoff 1 0.4, Cutoff 2 0.3",
@@ -312,7 +312,7 @@ TABLE = {
         "Morph: WT Morph 0.6",
         "Weight: Sub 0.35, Level -0.03",
         "Bite: Env Amt 0.65",
-        "Space: Delay 0.5, Reverb 0.5, Reverb Size 0.4",
+        "Space: Delay 0.5, Reverb 0.5, Reverb Size 0.35",
     ],
     "59-modulo-wrap-tearout": [
         "Tone: Cutoff 1 0.65",
@@ -332,7 +332,7 @@ TABLE = {
         "Grain: Shape/PW -1",
         "Weight: Sub 0.35, Level -0.04",
         "Bite: Env Amt 0.65",
-        "Space: Delay 0.7, Reverb 0.7, Reverb Size 0.5",
+        "Space: Delay 0.7, Reverb 0.7, Reverb Size 0.44",
     ],
     "65-bode-alien-neuro": [
         "Tone: Cutoff 2 0.4",
@@ -423,7 +423,7 @@ TABLE = {
         "Decay: Filt Dec 0.45",
         "Weight: Sub 0.45, Level -0.03",
         "Tear: Hard Sync 0.45",
-        "Space: Reverb 0.5, Delay 0.45, Reverb Size 0.4",
+        "Space: Reverb 0.5, Delay 0.45, Reverb Size 0.3",
     ],
     "27-acid-vocal-growl": [
         "Cutoff: Cutoff 1 0.4",
@@ -504,7 +504,7 @@ TABLE = {
         "Dub: Delay 0.65",
         "Glide: Glide 0.7",
         "Pluck: Env Amt 0.7, Filt Dec -0.4",
-        "Space: Reverb 0.5, Reverb Size 0.4, Chorus 0.3",
+        "Space: Reverb 0.5, Reverb Size 0.32, Chorus 0.3",
     ],
     "34-speaker-safe-octave-sub": [
         "Tone: Cutoff 1 0.45",
@@ -646,7 +646,7 @@ TABLE = {
         "Tear: Hard Sync 0.5",
         "Glide: Glide 0.5",
         "Release: Amp Rel 0.4",
-        "Space: Delay 0.45, Reverb 0.5, Reverb Size 0.4",
+        "Space: Delay 0.45, Reverb 0.5, Reverb Size 0.28",
     ],
     "44-sync-viper-lead": [
         "Tone: Cutoff 1 0.5, Cutoff 2 0.3",
@@ -677,7 +677,7 @@ TABLE = {
         "Swell: Amp Atk 0.5, Filt Atk 0.5",
         "Bloom: Env Amt 0.5",
         "Phase: Phaser Mix 0.45, Phaser Rate 0.4",
-        "Space: Delay 0.7, Reverb 0.6, Reverb Size 0.5",
+        "Space: Delay 0.7, Reverb 0.6, Reverb Size 0.22",
     ],
     "47-formant-choir-drift": [
         "Vowel: Cutoff 1 0.6, Cutoff 2 0.4",
@@ -687,7 +687,7 @@ TABLE = {
         "Blend: Osc Mix 0.5",
         "Swell: Amp Atk 0.5, Filt Atk 0.5",
         "Release: Amp Rel 0.5",
-        "Space: Delay 0.65, Reverb 0.65, Reverb Size 0.52",
+        "Space: Delay 0.65, Reverb 0.65, Reverb Size 0.18",
     ],
     "48-phaser-silk-strings": [
         "Tone: Cutoff 1 0.5, Res 1 0.25",
@@ -697,7 +697,7 @@ TABLE = {
         "Hollow: Shape/PW 0.5",
         "Bloom: Env Amt 0.45",
         "Thin: Cutoff 2 0.5",
-        "Space: Delay 0.75, Reverb 0.75, Reverb Size 0.8, Delay Time 0.4",
+        "Space: Delay 0.75, Reverb 0.75, Reverb Size 0.29, Delay Time 0.4",
     ],
     "72-tape-doppler-dub-pad": [
         "Mellow: Cutoff 1 -0.6",
@@ -718,7 +718,7 @@ TABLE = {
         "Decay: Amp Dec 0.15, Amp Rel 0.3",
         "Glide: Glide 0.5",
         "Thin: Cutoff 2 0.4",
-        "Space: Delay 0.4, Reverb 0.5, Reverb Size 0.4",
+        "Space: Delay 0.4, Reverb 0.5, Reverb Size 0.26",
     ],
     "50-trance-pluck-arp": [
         "Tone: Cutoff 1 0.45",
@@ -728,7 +728,7 @@ TABLE = {
         "Decay: Amp Dec 0.15, Filt Dec 0.3",
         "Glide: Glide 0.25",
         "Echo: Delay Time -0.4, Delay 0.3",
-        "Space: Reverb 0.5, Reverb Size 0.5, Chorus 0.3",
+        "Space: Reverb 0.5, Reverb Size 0.34, Chorus 0.3",
     ],
     "51-comb-resin-pluck": [
         "Comb: Cutoff 1 0.3, Level -0.06",
@@ -738,7 +738,7 @@ TABLE = {
         "Decay: Amp Dec 0.15, Amp Rel 0.3",
         "Glide: Glide 0.3",
         "Pluck: Env Amt 0.35, Level -0.04",
-        "Space: Delay 0.45, Reverb 0.5, Reverb Size 0.4",
+        "Space: Delay 0.45, Reverb 0.5, Reverb Size 0.29",
     ],
     # Keys
     "52-wavepwm-brass-poly": [
@@ -769,7 +769,7 @@ TABLE = {
         "Resonance: Res 1 0.45",
         "Click: Env Amt 0.5",
         "Wow: LFO1 Depth 0.5",
-        "Space: Delay 0.45, Reverb 0.5, Reverb Size 0.4",
+        "Space: Delay 0.45, Reverb 0.5, Reverb Size 0.29",
     ],
 }
 

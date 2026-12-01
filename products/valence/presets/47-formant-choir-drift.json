@@ -24,14 +24,14 @@
     "satType": "Light Asym",
     "drive": 0.22,
     "filtEnvAmt": 0.28,
-    "ampAttack": 0.42,
-    "ampDecay": 0.9,
+    "ampAttack": 0.316,
+    "ampDecay": 2.18,
     "ampSustain": 0.85,
-    "ampRelease": 1.6,
-    "filtAttack": 0.65,
-    "filtDecay": 1.4,
+    "ampRelease": 3.54,
+    "filtAttack": 0.489,
+    "filtDecay": 3.38,
     "filtSustain": 0.45,
-    "filtRelease": 1.3,
+    "filtRelease": 2.87,
     "lfo1Shape": "Sine",
     "lfo1Rate": 0.28,
     "lfo1Dest": "Wave Morph",
@@ -44,7 +44,7 @@
     "delayMix": 0.26,
     "delayTime": 0.45,
     "reverbMix": 0.52,
-    "reverbDecay": 5.2,
+    "reverbDecay": 3.49,
     "playMode": "Poly 16",
     "monoSubHz": 80.0,
     "outputGain": -2.5,
@@ -122,7 +122,7 @@
         {
             "source": "Macro 8",
             "dest": "Reverb Size",
-            "amount": 0.52
+            "amount": 0.18
         }
     ]
 }

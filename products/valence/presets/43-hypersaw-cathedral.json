@@ -21,19 +21,20 @@
     "cutoff2": 9500.0,
     "res2": 0.14,
     "filterRouting": "Serial 4",
+    "filterBalance": 1.0,
     "satType": "Soft Asym",
     "drive": 0.34,
     "ladderPreSat": true,
     "vintageAir": true,
     "filtEnvAmt": 0.48,
-    "ampAttack": 0.006,
-    "ampDecay": 0.45,
+    "ampAttack": 0.00452,
+    "ampDecay": 1.09,
     "ampSustain": 0.78,
-    "ampRelease": 0.55,
-    "filtAttack": 0.008,
-    "filtDecay": 0.55,
+    "ampRelease": 1.22,
+    "filtAttack": 0.00602,
+    "filtDecay": 1.33,
     "filtSustain": 0.35,
-    "filtRelease": 0.5,
+    "filtRelease": 1.11,
     "lfo1Shape": "Sine",
     "lfo1Rate": 0.45,
     "lfo1Dest": "Cutoff 1",
@@ -42,7 +43,7 @@
     "delayMix": 0.26,
     "delayTime": 0.375,
     "reverbMix": 0.32,
-    "reverbDecay": 3.4,
+    "reverbDecay": 2.58,
     "playMode": "Poly 16",
     "monoSubHz": 85.0,
     "outputGain": -3.0,
@@ -120,7 +121,7 @@
         {
             "source": "Macro 8",
             "dest": "Reverb Size",
-            "amount": 0.4
+            "amount": 0.28
         }
     ]
 }
