@@ -42,3 +42,15 @@ up 960 505
 type 800
 tick 10
 expect cutoff1 800 1
+# The first event of a sideways drag leaves the resonance alone too: from a cutoff where the measured level
+# differs (25 Hz, below what the window resolves) to 51 Hz.
+param cutoff1 25
+param res1 0.74
+tick 20
+move 382 560
+down 382 560
+drag 392 560
+drag 400 560
+up 400 560
+expect res1 0.74 0.001
+expect cutoff1 50.8 1

@@ -133,6 +133,40 @@ void freqLight(visage::Canvas& canvas, const Context& ctx, const FreqPlot& plot,
     }
 }
 
+// Where the cutoff handle sat when a press took hold of it. The kit settles every parameter a press takes
+// just before it does (hba::kit::Context::settle), which is where a drag starts; from then on only the
+// pointer's vertical travel moves the resonance, so a sideways drag leaves it alone however the response's
+// level at the new cutoff differs, from the first event of every gesture.
+class CutoffDrag final : public hba::kit::Context::Settler {
+  public:
+    CutoffDrag(Context& context, ParamId res, std::function<float()> handleY)
+        : ctx_(context), res_(static_cast<int>(res)), handleY_(std::move(handleY)) {
+        ctx_.settlers.push_back(this);
+    }
+    ~CutoffDrag() override { std::erase(ctx_.settlers, static_cast<hba::kit::Context::Settler*>(this)); }
+    CutoffDrag(const CutoffDrag&) = delete;
+    CutoffDrag& operator=(const CutoffDrag&) = delete;
+
+    void settle(int id) override {
+        if (id != res_)
+            return;
+        startY_ = handleY_();
+        vertical_ = false;
+    }
+    // Whether the pointer, at `y` (plot units), has moved up or down since the press.
+    bool vertical(float y) {
+        vertical_ = vertical_ || std::abs(y - startY_) > 1.0e-4f;
+        return vertical_;
+    }
+
+  private:
+    Context& ctx_;
+    int res_;
+    std::function<float()> handleY_;
+    float startY_ = 0.0f;
+    bool vertical_ = false;
+};
+
 // What a filter slot does to a flat signal, measured from the engine's own filter: its impulse
 // response, transformed. The curve follows the modulated cutoff, so it moves as the sound does.
 class ResponseView {
@@ -1008,16 +1042,15 @@ std::unique_ptr<Page> filterPage(Context& ctx, int which) {
         const float hz = actual();
         return visage::Point{hzToSpec(hz), view->unitAsSet(hz, ctx.model.get(resId))};
     };
-    cutoff.pick = [&ctx, first, cutoffId, resId, view, actual,
-                   lastY = std::make_shared<float>(-1.0f)](visage::Point u) {
+    auto drag = std::make_shared<CutoffDrag>(
+        ctx, resId, [&ctx, resId, view, actual] { return view->unitAsSet(actual(), ctx.model.get(resId)); });
+    cutoff.pick = [&ctx, first, cutoffId, resId, view, actual, drag](visage::Point u) {
         float hz = specToHz(u.x);
         // A linked Filter 2 holds an offset from Filter 1: turn the place pointed at back into one.
         if (!first && ctx.model.get(ParamId::cutoffLink) > 0.5f)
             hz = hz * 2400.0f / std::max(20.0f, ctx.model.get(ParamId::cutoff1));
         ctx.model.set(cutoffId, clampToRange(spec(cutoffId), hz));
-        const bool vertical = std::abs(u.y - *lastY) > 1.0e-5f;
-        *lastY = u.y;
-        if (!vertical)
+        if (!drag->vertical(u.y))
             return;
         const float at = actual();
         float res = std::clamp(ctx.model.get(resId), 0.0f, 1.0f);
