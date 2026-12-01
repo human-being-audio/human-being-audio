@@ -9,11 +9,17 @@
 #include <cmath>
 #include <functional>
 #include <map>
+#include <memory>
+
+// Every processor here is made on the heap, as a host makes one: it is about 0.5 MB (most of it the engine), and
+// two on the stack overflow the 1 MB stack Windows gives a test.
+static std::unique_ptr<sb::PluginProcessor> makeProcessor() { return std::make_unique<sb::PluginProcessor>(); }
 
 using Catch::Approx;
 
 TEST_CASE("PluginProcessor loads all 22 factory presets and renders audio cleanly", "[plugin]") {
-    sb::PluginProcessor proc;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
     proc.prepareToPlay(48000.0, 256);
 
     const auto list = proc.presets.entries();
@@ -47,7 +53,8 @@ TEST_CASE("PluginProcessor loads all 22 factory presets and renders audio cleanl
 }
 
 TEST_CASE("PluginProcessor state serialization recalls parameters, macros, and preset name", "[plugin][recall]") {
-    sb::PluginProcessor a;
+    auto aOwned = makeProcessor();
+    auto& a = *aOwned;
     a.prepareToPlay(48000.0, 256);
     a.presets.load(5);
 
@@ -60,7 +67,9 @@ TEST_CASE("PluginProcessor state serialization recalls parameters, macros, and p
     a.getStateInformation(saved);
     REQUIRE(saved.getSize() > 32);
 
-    sb::PluginProcessor b;
+    auto bOwned = makeProcessor();
+
+    auto& b = *bOwned;
     b.prepareToPlay(48000.0, 256);
     b.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
 
@@ -70,7 +79,8 @@ TEST_CASE("PluginProcessor state serialization recalls parameters, macros, and p
 }
 
 TEST_CASE("PluginModel Undo/Redo, A/B, Archetypes, Mutate, and Auto-Align work end-to-end", "[plugin][model]") {
-    sb::PluginProcessor proc;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
     proc.prepareToPlay(48000.0, 256);
     sb::PluginModel model(proc);
 
@@ -117,7 +127,8 @@ TEST_CASE("PluginModel Undo/Redo, A/B, Archetypes, Mutate, and Auto-Align work e
 }
 
 TEST_CASE("PluginModel Undo, Redo and A/B leave the host's Bypass alone", "[plugin][model]") {
-    sb::PluginProcessor proc;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
     proc.prepareToPlay(48000.0, 256);
     sb::PluginModel model(proc);
 
@@ -141,7 +152,8 @@ TEST_CASE("PluginModel Undo, Redo and A/B leave the host's Bypass alone", "[plug
 
 TEST_CASE("strike-body renders a mono host block beyond the prepared size", "[plugin][oversized]") {
     juce::ScopedJuceInitialiser_GUI gui;
-    sb::PluginProcessor proc;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
     auto layout = proc.getBusesLayout();
     layout.outputBuses.set(0, juce::AudioChannelSet::mono());
     REQUIRE(proc.setBusesLayout(layout));
@@ -158,7 +170,8 @@ TEST_CASE("strike-body renders a mono host block beyond the prepared size", "[pl
 TEST_CASE("A fresh Strike Body instance's engine reads the factory preset the host and editor show",
           "[plugin][presets]") {
     juce::ScopedJuceInitialiser_GUI gui;
-    sb::PluginProcessor proc;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
     REQUIRE(proc.presets.currentIndex() == 0);
     const auto params = proc.currentParams();
     int changedFromDefault = 0;
@@ -175,7 +188,8 @@ TEST_CASE("A fresh Strike Body instance's engine reads the factory preset the ho
 }
 
 TEST_CASE("Strike Body's Bypass parameter is the host bypass", "[plugin]") {
-    sb::PluginProcessor proc;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
     auto* bypass = proc.state.getParameter("bypass");
     REQUIRE(bypass != nullptr);
     CHECK(proc.getBypassParameter() == bypass);
@@ -183,7 +197,8 @@ TEST_CASE("Strike Body's Bypass parameter is the host bypass", "[plugin]") {
 }
 
 TEST_CASE("Strike Body wheel nudges coalesce into one undo step and a session load clears history", "[plugin][model]") {
-    sb::PluginProcessor proc;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
     sb::PluginModel model(proc);
     const float start = model.get(sb::ParamId::shellTension);
     for (int i = 0; i < 5; ++i) {
@@ -225,7 +240,8 @@ struct GestureCounter final : juce::AudioProcessorListener {
 } // namespace
 
 TEST_CASE("Hosts see the macros first and at most 64 automatable parameters", "[plugin][host]") {
-    sb::PluginProcessor proc;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
     const auto& params = proc.getParameters();
     REQUIRE(params.size() == static_cast<int>(sb::kParamCount));
     int automatable = 0;
@@ -245,7 +261,8 @@ TEST_CASE("Hosts see the macros first and at most 64 automatable parameters", "[
 }
 
 TEST_CASE("Typed values reach the host's parameters in the shared spellings", "[plugin][host]") {
-    sb::PluginProcessor proc;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
     const auto real = [&proc](const char* id, const char* text) {
         auto* p = proc.state.getParameter(id);
         return p->convertFrom0to1(p->getValueForText(text));
@@ -264,7 +281,8 @@ TEST_CASE("Typed values reach the host's parameters in the shared spellings", "[
 }
 
 TEST_CASE("A session round-trips the matrix, response maps, macro names and curves", "[plugin][recall]") {
-    sb::PluginProcessor a;
+    auto aOwned = makeProcessor();
+    auto& a = *aOwned;
     sb::ModRoutes routes{};
     routes[2] = {sb::ModSource::env1, sb::destOf(sb::ParamId::clickTone), -0.4f,
                  hba::dsp::maps::make({{0.0f, 0.0f}, {0.5f, 0.9f, 0.3f, hba::dsp::Segment::smooth}, {1.0f, 1.0f}})};
@@ -279,7 +297,8 @@ TEST_CASE("A session round-trips the matrix, response maps, macro names and curv
 
     juce::MemoryBlock saved;
     a.getStateInformation(saved);
-    sb::PluginProcessor b;
+    auto bOwned = makeProcessor();
+    auto& b = *bOwned;
     b.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(b.routes() == routes);
     CHECK(b.macroNames() == names);
@@ -299,7 +318,8 @@ TEST_CASE("A session round-trips the matrix, response maps, macro names and curv
 }
 
 TEST_CASE("Auto-Align, Mutate and a starting point are one undo step each, with balanced gestures", "[plugin][model]") {
-    sb::PluginProcessor proc;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
     proc.prepareToPlay(48000.0, 256);
     GestureCounter gestures;
     proc.addListener(&gestures);
@@ -374,7 +394,8 @@ TEST_CASE("Auto-Align, Mutate and a starting point are one undo step each, with 
 }
 
 TEST_CASE("Macro names and curves are undo steps; undo and A/B carry them", "[plugin][model]") {
-    sb::PluginProcessor proc;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
     sb::PluginModel model(proc);
     model.setMacroName(2, "Snap");
     CHECK(model.macroName(2) == "Snap");
@@ -408,7 +429,8 @@ TEST_CASE("The release's saved VST3 session restores the parameters the recall c
         text.fromFirstOccurrenceOf("<IComponent>", false, false).upToFirstOccurrenceOf("</IComponent>", false, false);
     juce::MemoryBlock component;
     REQUIRE(component.fromBase64Encoding(encoded));
-    sb::PluginProcessor proc;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
     proc.setStateInformation(component.getData(), static_cast<int>(component.getSize()));
     CHECK(proc.state.getParameter("shellTension")->getValue() == Approx(0.78f).margin(1e-6f));
     CHECK(proc.state.getParameter("disperserAmt")->getValue() == Approx(0.64f).margin(1e-6f));
@@ -418,7 +440,8 @@ TEST_CASE("The release's saved VST3 session restores the parameters the recall c
 
 TEST_CASE("A new instance, its session and its history carry the default route, Force and Ghost below",
           "[plugin][recall][force]") {
-    sb::PluginProcessor a;
+    auto aOwned = makeProcessor();
+    auto& a = *aOwned;
     CHECK(a.routes() == sb::defaultRoutes());
     CHECK(a.currentParams().real(sb::ParamId::force) == 1.0f);
     // A session with Force and Ghost below moved and the default route's map edited round-trips.
@@ -431,7 +454,8 @@ TEST_CASE("A new instance, its session and its history carry the default route, 
     a.setRoutes(routes);
     juce::MemoryBlock saved;
     a.getStateInformation(saved);
-    sb::PluginProcessor b;
+    auto bOwned = makeProcessor();
+    auto& b = *bOwned;
     b.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(b.routes() == routes);
     CHECK(b.currentParams().real(sb::ParamId::force) == Approx(0.8f).margin(1e-6f));
