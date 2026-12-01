@@ -33,17 +33,17 @@ phase). Append new destinations after the old ones so saved matrices keep their 
 page; drag (past 5 px) carries it — `carryStart/carryMove/carryDrop/carryCancel` are shared with the macros. A
 cancelled mouse-up (focus lost) must cancel, not drop.
 
-**Macros** (kit `macros.cpp`; the product supplies the status line): real host parameters appended as their own bank of eight (Push shows banks of
-eight; keep the existing banks where they are). Each is a matrix source. The number disc is the drag handle
+**Macros** (kit `macros.cpp`; the product supplies the status line): host parameters 0–7, the first bank of
+eight Push and Live show. Each is a matrix source. The number disc is the drag handle
 (click it to pick the macro for Alt-drag); dragging the rest of the cell sets the value; right-click lists its
 targets with depth/invert/remove, rename, set to zero. The name is the user's or the preset's; otherwise it names
 itself after its first target ("CUTOFF 1 +2"). Names travel with presets, sessions and undo.
 
-**Factory presets get macros.** One layout across the bank so players learn it once (Valence: Tone, Snarl, Grit,
-Motion, Detune/Morph, Weight, Envelope, Space). All start at 0 so each preset sounds as designed; routes add to
-what the preset already does (a negative LFO depth deepens negatively). Generate them with a script that also
-checks (`tools/assign_macros.py --check`), and add a test that every factory preset has named, routed macros.
-Check each macro is audible for the preset's mode — Shape/PW on a Classic VA saw is nearly silent.
+**Factory presets get macros**, eight written for each preset's own sound (a loose convention: macro 1 the main
+tone move, macro 8 width or space). All start at 0 so each preset sounds as designed; routes add to what the
+preset already does. The table lives in the product's `tools/assign_macros.py` (`--rewrite`, `--check`), a test
+checks every factory preset has named, routed macros, and the `hba-preset-macros` skill's audit measures each
+one is audible and level-safe.
 
 **Matrix page** (kit `motion.cpp` `MatrixEditor`; pages of sixteen when a product has more slots): 16 slots in two columns; click source/destination for a
 menu (destinations grouped by section), shift/right-click steps back; drag the bar for depth, double-click to
@@ -57,7 +57,9 @@ clear; a live dot shows each route's current contribution while sounding.
   While the press might still be a click, apply no value — a 1–2 px jitter must not snap the value.
 - **Parse** (`core/src/params.cpp` `parseValueText`): read exactly what `formatValue` writes — round-trip test it
   for every unit and special form (Valence's "O1:65%", "50/50", "F1 70", "Center"). Bare numbers on time scales
-  above the range in seconds are milliseconds. Pass the same parser to JUCE so a host's typed entry works.
+  above the range in seconds are milliseconds. Pass the same parser to JUCE so a host's typed entry works. Each
+  product has its own today; when two products share units (Strike Body and Datum), lift the shared forms into
+  `modules/core` and keep only product special forms local.
 - **Snap** (`Tape::snapPoints/snap`): every drawn tick is a snap point and every snap point is drawn. Linear
   scales snap to minor ticks on round numbers (20 → 5s, 10 → 2s); log scales to a per-decade ladder
   (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8); named grids (`setGrid`) for note values. Shift is free; a flick with
@@ -70,6 +72,18 @@ clear; a live dot shows each route's current contribution while sounding.
 
 ## Displays that are controls
 
+Kit `graph.h` `Graph` is the usual way now, placed with the page grammar on kit `Page`: `display()` (the
+picture in the centre, redrawing while a note sounds), `valueAt(id, label, column, row)` (its values, compact,
+two columns of four on the right), `place()` for anything else, and `hba::kit::handle/handleX/handleY(model,
+name, param…)` for handles whose dots follow the routes. The product paints what its parameters do (a response, a
+transfer, a waveform, a stereo field) into `plot()` and adds handles; each handle moves one or two parameters
+(follow the pointer for a frequency, or relative for drive or Q; `place`/`pick` for a point on a line such as a
+vowel chart), draws its live modulated position, names its values on hover, takes the right-click menu, wheel,
+double-click reset and a carried source. Draw curves with `Trace` (Visage's GPU graph lines, with a resting
+ghost when modulation moves them, and `Look::shade` for a spectrum behind). Put the page's values beside it as
+compact tapes (`Tape::setCompact`), so the picture is the control and the engraved scale is kept for values that
+need it (note-value rates). Tract Form's `ui/src/deck.cpp` uses it on every station page.
+
 Kit `pads.h` `DragPad`: a transparent frame over a picture that sets one parameter per axis (or the same
 one on both), relative or absolute per axis, with its own right-click menu and double-click reset (one undo
 step, joining an absolute jump from the first click). Valence uses it for: wavetable scrub / swarm detune
@@ -77,6 +91,27 @@ step, joining an absolute jump from the first click). Valence uses it for: wavet
 own filter impulse), the saturator transfer curve, the mono-below marker. Curve editors snap point times to
 sixteenths and heights to quarter levels, with both grids drawn (`modules/visage-ui` `edit::Gesture`,
 opt-in `setValueDivisions`).
+
+## Responses (route curves)
+
+Every route has a response map (`hba::dsp::MapCurve`): the source's travel across, what it sends up, joined by
+shaped segments; empty is straight through and bit-identical to a route without one. The engines bend the source
+by it before the amount (`mapSource`, or a baked `MapTable` where routes run per sample). The kit's
+Responses page (`mapping.h` `makeMappingEditor`) shows one source's routes as curves on one axis, the selected one
+drawn with its points: drag points (sixteenths across, eighths up; Shift free), double-click adds or
+removes one, drag a line to bend it, right-click a point for line / smooth / hold or delete, right-click a route
+for straight, copy, paste, invert depth, remove. Its depth is a bipolar bar; nine shapes start it (Straight,
+Ease in/out, S-curve, Late, Early, Peak, Steps, Invert). Ways in: a macro's menu ("Edit responses…"), any route's
+submenu ("Response…"), the glyph on every matrix row, the matrix page's Responses button. Each press brackets
+`beginMatrixEdit`/`endMatrixEdit`, so a click that changes nothing leaves no undo step and a preset load or undo
+under an open drag lets go instead of writing into the wrong route.
+
+## Voicing
+
+The kit's `voicing.h`: a product fills `hba::kit::Voicing` with the parameters it has (mode, glide mode, glide,
+bend, octave, quality) and gets the standard left-column choices (`voicingColumn`), the glide drawn as a
+draggable picture on a time axis that gives short glides room (`glideGraph`), and the summary for the macro bar
+(`voicingSummary`) that opens the page through `Context::openVoicing`. Same words, same order, every product.
 
 ## Libraries
 
@@ -90,6 +125,9 @@ opt-in `setValueDivisions`).
 
 ## Brand
 
-About page, app icon and wordmark come from the same mark as the editor. Draw type as outlines (fontTools from
+About page, app icon and wordmark come from the same mark as the editor: the logotype is the mark beside the
+name in Inter Medium in the top bar's proportions, in ink, generated by the product's `brand/build.py` (Tract
+Form's is the model); the About page uses the kit layout (`hba::host::kitAboutConfig(aspect)`) with the logotype
+and the icon's tile, and its text says what the instrument is now — check every claim against the engine. Draw type as outlines (fontTools from
 the bundled Inter) so pages need no font; render with `resvg` to check; a test renders the About page and fails
 if old colours return (`tests/plugin/PluginTests.cpp`).
