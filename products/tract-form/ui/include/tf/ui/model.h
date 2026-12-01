@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -132,6 +133,7 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     hba::kit::SourceInfo source(int s) const final;
     bool sourceLevel(int s, float& value) const final;
     float reach(int param) const final;
+    std::optional<float> moved(int param, float base, float sum) const final;
     std::string_view destGroup(int param) const final;
     std::vector<std::string> destGroupOrder() const final;
     int routeSlots() const final { return kModSlotCount; }

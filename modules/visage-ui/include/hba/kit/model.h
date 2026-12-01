@@ -118,6 +118,10 @@ class Model {
     // How far a full-depth route moves a control, as a share of its whole range; 0 when the
     // parameter is not a modulation destination.
     virtual float reach(int /*param*/) const { return 0.0f; }
+    // Where routes adding up to `sum` (full-depth routes' worth: amount x source) take `param` from
+    // `base`, in its own units, for a product whose modulation is not linear on the control's rail (octaves
+    // on a power-skewed scale): reach bars end there. Empty: `reach` is linear on the rail.
+    virtual std::optional<float> moved(int /*param*/, float /*base*/, float /*sum*/) const { return std::nullopt; }
     // The section a destination belongs to, for grouped menus, and its name there.
     virtual std::string_view destGroup(int /*param*/) const { return {}; }
     virtual std::string destName(int p) const { return std::string(param(p).name); }
