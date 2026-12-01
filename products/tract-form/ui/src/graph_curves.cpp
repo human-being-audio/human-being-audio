@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <optional>
 
 namespace tf::ui {
 
@@ -43,15 +44,23 @@ double rising(const std::function<double(double)>& f, double target, double lo, 
 }
 
 // The vowels' loudness constants for a bank at `osRate`: 120 000 terms per vowel, so worked out once per
-// rate (the interface runs on one thread).
+// rate and kept for the few rates in use (the interfaces run on one thread).
 const std::array<double, kVowelCount>& vowelComp(double osRate) {
-    static double rate = -1.0;
-    static std::array<double, kVowelCount> comp{};
-    if (osRate != rate) {
-        comp = computeVowelCompDb(osRate);
-        rate = osRate;
+    struct Entry {
+        double rate = -1.0;
+        std::array<double, kVowelCount> comp{};
+    };
+    static std::array<Entry, 8> cache{};
+    static std::size_t next = 0;
+    for (const auto& e : cache) {
+        if (e.rate == osRate)
+            return e.comp;
     }
-    return comp;
+    auto& e = cache[next];
+    next = (next + 1) % cache.size();
+    e.comp = computeVowelCompDb(osRate);
+    e.rate = osRate;
+    return e.comp;
 }
 
 TractLaw tractLawFor(const TractSettings& s, const EngineRate& rate) {
@@ -150,9 +159,9 @@ float filterHandleHarmonic(const FilterSettings& s, const EngineRate& rate) {
 
 float filterHandleDb(const FilterSettings& s, const EngineRate& rate) {
     const double hz = static_cast<double>(filterHandleHarmonic(s, rate)) * rate.f0;
+    // The filter's own level: no host Nyquist (the oversampled rate's own stands in for it).
     return static_cast<float>(filterResponseDb(s.type, hz, filterCutoff(s, rate), static_cast<double>(s.resonance),
-                                               filterDriveGain(static_cast<double>(s.drive)), rate.os(),
-                                               rate.sampleRate));
+                                               filterDriveGain(static_cast<double>(s.drive)), rate.os(), rate.os()));
 }
 
 float filterReachAt(FilterType type, float harmonic) {
@@ -187,13 +196,24 @@ GraphCurve<kSculptPoints> sculptResponse(const SculptSettings& s, const EngineRa
     return values;
 }
 
-float sculptHandleHarmonic(const SculptSettings& s) {
-    return s.first * static_cast<float>(sculptStereoRatio(s.mode, static_cast<double>(s.width)));
+namespace {
+// Where the band handle sits in Hz: the first band's centre (held at 0.45 fo), or the comb's pitch.
+double sculptHandleHz(const SculptSettings& s, const SculptLaw& law, const EngineRate& rate) {
+    if (s.mode == SculptMode::comb)
+        return combPitchHz(static_cast<double>(s.first) * rate.f0 *
+                               sculptStereoRatio(s.mode, static_cast<double>(s.width)),
+                           rate.os());
+    return law.hz[0];
+}
+} // namespace
+
+float sculptHandleHarmonic(const SculptSettings& s, const EngineRate& rate) {
+    return static_cast<float>(sculptHandleHz(s, sculptLawFor(s, rate), rate) / rate.f0);
 }
 
 float sculptHandleDb(const SculptSettings& s, const EngineRate& rate) {
     const auto law = sculptLawFor(s, rate);
-    return static_cast<float>(law.responseDbAt(law.hz[0]));
+    return static_cast<float>(law.responseDbAt(sculptHandleHz(s, law, rate)));
 }
 
 float sculptFirstAt(const SculptSettings& s, float harmonic) {
@@ -246,6 +266,20 @@ GraphCurve<kShapePoints> foldTransfer(FoldType type, float drive, float asym, fl
 }
 
 GraphCurve<kSparkPoints> foldOnSine(FoldType type, float drive, float asym, float warp, const EngineRate& rate) {
+    // It runs the shaper over a whole cycle at the fold's rate (about 17 600 samples at F1): kept while
+    // nothing it draws changes (the interfaces run on one thread).
+    struct Key {
+        FoldType type;
+        float drive, asym, warp;
+        double f0, sampleRate;
+        int factor;
+        bool operator==(const Key&) const = default;
+    };
+    static std::optional<Key> last;
+    static GraphCurve<kSparkPoints> kept{};
+    const Key key{type, drive, asym, warp, rate.f0, rate.sampleRate, rate.factor};
+    if (last && *last == key)
+        return kept;
     // One cycle, both ends drawn: the law's kSparkPoints - 1 phases and the first again at the end.
     const auto cycle =
         tf::foldOnSine(type, static_cast<double>(feel::driveGain(drive)), 0.5 * static_cast<double>(asym),
@@ -253,6 +287,8 @@ GraphCurve<kSparkPoints> foldOnSine(FoldType type, float drive, float asym, floa
     GraphCurve<kSparkPoints> values{};
     for (std::size_t i = 0; i < values.size(); ++i)
         values[i] = static_cast<float>(cycle[i % cycle.size()]);
+    last = key;
+    kept = values;
     return values;
 }
 

@@ -21,8 +21,10 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace tf::ui {
 
@@ -79,6 +81,68 @@ float rateKey(Context& ctx) {
     return v.hz * 0.017f + static_cast<float>(v.sampleRate) * 1.0e-4f + static_cast<float>(v.oversampling) * 0.37f;
 }
 visage::Point inPlot(float x, float y) { return {std::clamp(x, 0.0f, 1.0f), std::clamp(y, 0.0f, 1.0f)}; }
+
+// What a drag of a handle placed on a curve has done so far. The kit asks every Settler to let go of a
+// parameter just before a press takes hold of it, which is where a drag starts: from the handle (the pointer
+// was over it, so the kit had lit its first parameter), or from wherever the press was (a press away from
+// every handle brings the nearest to the pointer). A handle at
+// the plot's edge (a level past it, a cutoff held at 0.45 fo) is drawn where it can be, so each axis sets
+// its parameter only once the pointer has moved along it: a sideways drag never rewrites the height's
+// parameter, nor an upward one the position's. A parameter with no height of its own on the curve moves
+// by the pointer's travel instead.
+class HandleDrag final : public hba::kit::Context::Settler {
+  public:
+    // `param` is the handle's height's parameter, `across` its position's.
+    HandleDrag(Context& context, Graph& graph, ParamId across, ParamId param, std::function<visage::Point()> handle)
+        : ctx_(context), graph_(graph), across_param_(static_cast<int>(across)), param_(static_cast<int>(param)),
+          handle_(std::move(handle)) {
+        ctx_.settlers.push_back(this);
+    }
+    ~HandleDrag() override { std::erase(ctx_.settlers, static_cast<hba::kit::Context::Settler*>(this)); }
+    HandleDrag(const HandleDrag&) = delete;
+    HandleDrag& operator=(const HandleDrag&) = delete;
+
+    void settle(int id) override {
+        if (id != param_)
+            return;
+        start_ = handle_();
+        lastY_ = start_.y;
+        fresh_ = true;
+        onHandle_ = ctx_.hoverParam == across_param_;
+        across_ = up_ = false;
+    }
+    // Whether the pointer at `u` (plot units) has moved across, or up or down, since the press.
+    bool across(visage::Point u) {
+        across_ = across_ || std::abs(u.x - start_.x) > 1.0e-4f;
+        return across_;
+    }
+    bool up(visage::Point u) {
+        up_ = up_ || std::abs(u.y - start_.y) > 1.0e-4f;
+        return up_;
+    }
+    // How far the pointer has gone up since the last call, in plot heights; a press away from the handle
+    // moves nothing.
+    float travel(visage::Point u) {
+        if (fresh_) {
+            fresh_ = false;
+            if (!onHandle_ &&
+                std::hypot((u.x - start_.x) * graph_.plotW(), (u.y - start_.y) * graph_.plotH()) > graph_.px(16.0f))
+                lastY_ = u.y;
+        }
+        const float d = u.y - lastY_;
+        lastY_ = u.y;
+        return d;
+    }
+
+  private:
+    Context& ctx_;
+    Graph& graph_;
+    int across_param_, param_;
+    std::function<visage::Point()> handle_;
+    visage::Point start_{};
+    float lastY_ = 0.0f;
+    bool fresh_ = false, onHandle_ = false, across_ = false, up_ = false;
+};
 
 // A parameter mapped onto an axis, for a handle.
 std::function<float(float)> unitOn(Axis axis) {
@@ -533,17 +597,24 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
     g.animate = [&ctx] { return ctx.model.visuals().gate; };
     auto h = handle(ctx.model, "Reach  \xc2\xb7  Resonance", ParamId::reach, ParamId::filterRes);
     h.name = "Cutoff";
-    h.place = [&ctx, harmonic, db, settings](bool played) {
+    const auto place = [&ctx, harmonic, db, settings](bool played) {
         const auto s = settings(played && ctx.model.sounding());
         const auto rate = rateOf(ctx);
         return inPlot(harmonic.unit(filterHandleHarmonic(s, rate)), db.unit(filterHandleDb(s, rate)));
     };
-    h.pick = [&ctx, harmonic, db, settings](visage::Point u) {
+    h.place = place;
+    const auto drag =
+        std::make_shared<HandleDrag>(ctx, g, ParamId::reach, ParamId::filterRes, [place] { return place(false); });
+    h.pick = [&ctx, harmonic, db, settings, drag](visage::Point u) {
         auto s = settings(false);
-        const auto& reach = spec(ParamId::reach);
-        s.reach = std::clamp(filterReachAt(s.type, harmonic.value(u.x)), reach.min, reach.max);
-        ctx.model.set(ParamId::reach, s.reach);
-        if (s.type == FilterType::clean)
+        if (drag->across(u)) {
+            // The plot's left edge is Reach's least (the Notch's handle sits at 0.9 x the cutoff).
+            const auto& reach = spec(ParamId::reach);
+            s.reach = u.x <= 1.0e-4f ? reach.min
+                                     : std::clamp(filterReachAt(s.type, harmonic.value(u.x)), reach.min, reach.max);
+            ctx.model.set(ParamId::reach, s.reach);
+        }
+        if (s.type == FilterType::clean || !drag->up(u))
             return;
         const float res = u.y >= 0.999f ? 1.0f : filterResonanceFor(s, db.value(u.y), rateOf(ctx));
         ctx.model.set(ParamId::filterRes, std::clamp(res, 0.0f, 1.0f));
@@ -566,26 +637,6 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
 // the curve: sideways for where it sits; up and down for Depth, which in Bell sets the curve's height there
 // (cuts to -30 dB, lifts to +15) and in Phaser and Comb, where no height moves one way with Depth, follows the
 // pointer's travel (the plot's height is Depth's whole range).
-
-// Where a relative vertical drag starts: the kit asks every Settler to let go of a parameter just before a
-// drag takes hold of it, and the handle is where the pointer starts from.
-struct DragStart final : hba::kit::Context::Settler {
-    DragStart(Context& context, ParamId p, std::function<float()> handleY)
-        : ctx(context), param(static_cast<int>(p)), y(std::move(handleY)) {
-        ctx.settlers.push_back(this);
-    }
-    ~DragStart() override { std::erase(ctx.settlers, static_cast<hba::kit::Context::Settler*>(this)); }
-    DragStart(const DragStart&) = delete;
-    DragStart& operator=(const DragStart&) = delete;
-    void settle(int id) override {
-        if (id == param)
-            from = y();
-    }
-    Context& ctx;
-    int param;
-    std::function<float()> y;
-    float from = 0.5f;
-};
 
 std::unique_ptr<Page> sculptPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SCULPT", [&ctx] { return choiceOf(ctx, ParamId::sculptMode); });
@@ -644,22 +695,31 @@ std::unique_ptr<Page> sculptPage(Context& ctx) {
     h.name = "Band";
     const auto place = [&ctx, harmonic, db, settings](bool played) {
         const auto s = settings(played && ctx.model.sounding());
-        return inPlot(harmonic.unit(sculptHandleHarmonic(s)), db.unit(sculptHandleDb(s, rateOf(ctx))));
+        const auto rate = rateOf(ctx);
+        return inPlot(harmonic.unit(sculptHandleHarmonic(s, rate)), db.unit(sculptHandleDb(s, rate)));
     };
     h.place = place;
-    const auto start = std::make_shared<DragStart>(ctx, ParamId::sculptDepth, [place] { return place(false).y; });
-    h.pick = [&ctx, harmonic, db, settings, start](visage::Point u) {
+    const auto drag =
+        std::make_shared<HandleDrag>(ctx, g, ParamId::sculpt, ParamId::sculptDepth, [place] { return place(false); });
+    h.pick = [&ctx, harmonic, db, settings, drag](visage::Point u) {
         auto s = settings(false);
-        const auto& range = spec(ParamId::sculpt);
-        s.first = std::clamp(sculptFirstAt(s, harmonic.value(u.x)), range.min, range.max);
-        ctx.model.set(ParamId::sculpt, s.first);
-        float depth = s.depth;
-        if (s.mode == SculptMode::bell) {
-            depth = sculptDepthFor(s, db.value(u.y), rateOf(ctx));
-        } else {
-            depth += 2.0f * (u.y - start->from);
-            start->from = u.y;
+        if (drag->across(u)) {
+            const auto& range = spec(ParamId::sculpt);
+            s.first = std::clamp(sculptFirstAt(s, harmonic.value(u.x)), range.min, range.max);
+            ctx.model.set(ParamId::sculpt, s.first);
         }
+        if (s.mode != SculptMode::bell) {
+            const float travel = drag->travel(u);
+            if (travel != 0.0f)
+                ctx.model.set(ParamId::sculptDepth, std::clamp(s.depth + 2.0f * travel, -1.0f, 1.0f));
+            return;
+        }
+        if (!drag->up(u))
+            return;
+        // The plot's bottom and top edges are Depth's ends (a band's level can run past them).
+        const float depth = u.y <= 0.001f   ? -1.0f
+                            : u.y >= 0.999f ? 1.0f
+                                            : sculptDepthFor(s, db.value(u.y), rateOf(ctx));
         ctx.model.set(ParamId::sculptDepth, std::clamp(depth, -1.0f, 1.0f));
     };
     g.addHandle(std::move(h));

@@ -98,13 +98,16 @@ inline std::vector<double> foldOnSine(FoldType type, double gain, double offset,
     for (std::size_t n = 0; n < period; ++n)
         y = wet[n] - wet[n == 0 ? period - 1 : n - 1] + r * y;
     y /= 1.0 - std::pow(r, static_cast<double>(period));
-    std::size_t next = 0;
-    for (std::size_t n = 0; n < period && next < points; ++n) {
-        y = wet[n] - wet[n == 0 ? period - 1 : n - 1] + r * y;
-        if (n == next * period / points) {
-            out[next] = (1.0 - warp) * std::sin(step * static_cast<double>(n)) + warp * y;
-            ++next;
-        }
+    std::vector<double> blocked(period);
+    for (std::size_t n = 0; n < period; ++n)
+        blocked[n] = y = wet[n] - wet[n == 0 ? period - 1 : n - 1] + r * y;
+    // Each point at its own phase, between the two samples around it.
+    for (std::size_t i = 0; i < points; ++i) {
+        const double at = static_cast<double>(i) * static_cast<double>(period) / static_cast<double>(points);
+        const auto n = static_cast<std::size_t>(at);
+        const double frac = at - static_cast<double>(n);
+        const double wetAt = blocked[n] + frac * (blocked[(n + 1) % period] - blocked[n]);
+        out[i] = (1.0 - warp) * std::sin(step * at) + warp * wetAt;
     }
     return out;
 }

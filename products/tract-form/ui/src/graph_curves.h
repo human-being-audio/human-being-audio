@@ -59,7 +59,9 @@ GraphCurve<kShapePoints> filterResponse(const FilterSettings& s, const EngineRat
 // In the Pre position, the Clean low-pass at 4 x Reach that bounds the fold.
 GraphCurve<kShapePoints> filterBoundResponse(float reach, const EngineRate& rate);
 // The cutoff handle: on the curve at the cutoff (held at 0.45 fo), or for the Notch on its wall at 0.9 x the
-// cutoff, where the response rises with Resonance (at the cutoff it is the null).
+// cutoff, where the response rises with Resonance (at the cutoff it is the null). Its height is the filter's
+// own level there, which the curve shows unless the cutoff is past the host's Nyquist (there the decimator
+// takes it, and the handle stays above the floor so that it can still be set).
 inline constexpr float kNotchHandleRatio = 0.9f;
 float filterHandleHarmonic(const FilterSettings& s, const EngineRate& rate);
 float filterHandleDb(const FilterSettings& s, const EngineRate& rate);
@@ -82,8 +84,8 @@ struct SculptSettings {
 // The bank's response over harmonics 1..kSculptTop, in dB, held to +-kSculptRangeDb. Channel A: Phaser and
 // Comb move channel B's centres the other way by the same 2^(0.035 Width).
 GraphCurve<kSculptPoints> sculptResponse(const SculptSettings& s, const EngineRate& rate);
-// The band handle: channel A's first band, on the curve.
-float sculptHandleHarmonic(const SculptSettings& s);
+// The band handle: channel A's first band (Comb: its pitch, kept within 25 Hz..0.40 fo), on the curve.
+float sculptHandleHarmonic(const SculptSettings& s, const EngineRate& rate);
 float sculptHandleDb(const SculptSettings& s, const EngineRate& rate);
 // Back from the handle: the Sculpt whose first band sits at `harmonic`, and (Bell) the Depth whose curve
 // passes through `db` at the first band.

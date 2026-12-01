@@ -500,29 +500,25 @@ void Engine::Impl::updateSculptTargets(const Params& p, double f0, double first,
         // Bell tracks exact harmonics; Phaser and Comb apply subtle opposing stereo offset when Width > 0.
         const double stereoRatio = sculptStereoRatio(sMode, widthVal);
 
-        const double combHzA = combPitchHz(first * f0 * stereoRatio, fo);
-        const double combHzB = combPitchHz(first * f0 / stereoRatio, fo);
-        sculptCoefsA.setSpecial(count, depthEff, sculptResEff, fo / combHzA, snap ? 0 : controlOs);
-        sculptCoefsB.setSpecial(count, depthEff, sculptResEff, fo / combHzB, snap ? 0 : controlOs);
+        sculptCoefsA.setSpecial(count, depthEff, sculptResEff, combDelaySamples(first, f0, stereoRatio, false, fo),
+                                snap ? 0 : controlOs);
+        sculptCoefsB.setSpecial(count, depthEff, sculptResEff, combDelaySamples(first, f0, stereoRatio, true, fo),
+                                snap ? 0 : controlOs);
 
         double harmonic = first;
         for (int i = 0; i < kSculptMaxBands; ++i, harmonic *= spread) {
-            const double hzBand = harmonic * f0;
-            const double hzA = sculptBandHz(hzBand, i, stereoRatio, false);
-            const double hzB = sculptBandHz(hzBand, i, stereoRatio, true);
-            const bool on = sculptBandOn(i, count, hzBand, fo);
+            const SculptBand a = sculptBand(i, harmonic, count, f0, stereoRatio, false, fo);
+            const SculptBand b = sculptBand(i, harmonic, count, f0, stereoRatio, true, fo);
             auto& gs = sculptGainSmooth[static_cast<std::size_t>(i)];
-            const double target = on ? gainDb : 0.0;
+            const double target = a.on ? gainDb : 0.0;
             double db = gs.step(target, c);
             if (std::abs(db - target) < 1e-3) {
                 gs.snap(target);
                 db = target;
             }
             const double m = sculptBellMix(db, k);
-            const double gA = sculptBandG(hzA, fo);
-            const double gB = sculptBandG(hzB, fo);
-            sculptCoefsA.setTarget(i, gA, k, m, snap ? 0 : controlOs);
-            sculptCoefsB.setTarget(i, gB, k, m, snap ? 0 : controlOs);
+            sculptCoefsA.setTarget(i, a.g, k, m, snap ? 0 : controlOs);
+            sculptCoefsB.setTarget(i, b.g, k, m, snap ? 0 : controlOs);
         }
     }
 }

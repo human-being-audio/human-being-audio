@@ -76,7 +76,7 @@ struct Worst {
 // ---- Filter --------------------------------------------------------------------------------------
 
 // Every type at a low, middle and high cutoff (Reach 4, 32 and 200 at F1, and Reach 256 at A3, which the
-// 0.45 fo clamp holds at 96 kHz x 2), resonance at 0, the middle and just under self-oscillation (1 for the
+// 0.45 fo clamp holds at 48 kHz x 2), resonance at 0, the middle and just under self-oscillation (1 for the
 // SVF types), Drive at 0 and +12 dB, from 2 to 256 harmonics and around the cutoff, up to the host's Nyquist.
 TEST_CASE("the Filter page draws what each type plays", "[truth][filter]") {
     Worst worst;
@@ -196,19 +196,18 @@ TEST_CASE("the response at the cutoff rises with resonance up to self-oscillatio
 
 namespace {
 
-// Channel A of the bank set up the way the engine's control tick sets it (Engine::Impl::updateSculptTargets),
-// snapped to its targets.
+// Channel A of the bank set up the way the engine's control tick sets it (Engine::Impl::updateSculptTargets:
+// dsp::sculptBand and dsp::combDelaySamples for channel A), snapped to its targets.
 void setSculpt(dsp::SculptCoefs& c, SculptMode mode, double first, int count, double spread, double depth, double res,
                double width, double f0, double fo) {
     const double ratio = sculptStereoRatio(mode, width);
     const double k = sculptDamping(res);
     const double db = sculptBellDb(depth);
-    c.setSpecial(count, depth, res, fo / combPitchHz(first * f0 * ratio, fo), 0);
+    c.setSpecial(count, depth, res, dsp::combDelaySamples(first, f0, ratio, false, fo), 0);
     double harmonic = first;
     for (int i = 0; i < kSculptMaxBands; ++i, harmonic *= spread) {
-        const double bandHz = harmonic * f0;
-        const bool on = sculptBandOn(i, count, bandHz, fo);
-        c.setTarget(i, sculptBandG(sculptBandHz(bandHz, i, ratio, false), fo), k, sculptBellMix(on ? db : 0.0, k), 0);
+        const auto band = dsp::sculptBand(i, harmonic, count, f0, ratio, false, fo);
+        c.setTarget(i, band.g, k, sculptBellMix(band.on ? db : 0.0, k), 0);
     }
 }
 
@@ -221,13 +220,15 @@ struct SculptCase {
 
 } // namespace
 
-// Bell, Phaser and Comb at depth +-1 and +-0.5, resonance 0 and 1, two layouts of the bank (three bands an
-// octave apart from the 3rd harmonic; six bands a fifth apart from the 12th, with Width at 1), over the
-// harmonics the page shows (1 to 64) and at every band's centre.
+// Bell, Phaser and Comb at depth +-1 and +-0.5, resonance 0 and 1, three layouts of the bank (three bands an
+// octave apart from the 3rd harmonic; six bands a fifth apart from the 12th, with Width at 1; four bands two
+// octaves apart from the 40th, whose last lies past 0.45 fo, so Bell switches it off and the Phaser holds it
+// there), over the harmonics the page shows (1 to 64), at every band's centre and half a
+// bandwidth either side of it.
 TEST_CASE("the Sculpt page draws what the bank plays", "[truth][sculpt]") {
     Worst worst;
     int checked = 0;
-    constexpr std::array<SculptCase, 2> kCases{{{3.0, 3, 2.0, 0.64}, {12.0, 6, 1.5, 1.0}}};
+    constexpr std::array<SculptCase, 3> kCases{{{3.0, 3, 2.0, 0.64}, {12.0, 6, 1.5, 1.0}, {40.0, 4, 4.0, 0.3}}};
     for (const Rate rate : kRates) {
         const double fo = rate.os();
         for (int m = 0; m < 3; ++m) {
@@ -241,8 +242,11 @@ TEST_CASE("the Sculpt page draws what the bank plays", "[truth][sculpt]") {
                         std::vector<double> points;
                         for (const double h : harmonicsAcross(1.0, 64.0, 9))
                             points.push_back(h * kF1);
-                        for (int i = 0; i < sc.count; ++i)
-                            points.push_back(law.hz[static_cast<std::size_t>(i)]);
+                        for (int i = 0; i < sc.count; ++i) {
+                            const double centre = law.hz[static_cast<std::size_t>(i)];
+                            for (const double off : {-0.5, 0.0, 0.5})
+                                points.push_back(centre * (1.0 + off * law.k));
+                        }
                         for (const double hz : points) {
                             if (hz >= 0.49 * rate.host)
                                 continue;
@@ -347,68 +351,78 @@ TEST_CASE("the Tract page draws what the tract plays", "[truth][tract]") {
 // ---- Fold ----------------------------------------------------------------------------------------
 
 // ON A SINE: one cycle of a unit sine at f0 through the engine's Folder (its ADAA2 shaper and DC blocker) at
-// the fold's own rate, against the picture's cycle, in the waveform's own units (full scale 1). Within 0.01:
-// ADAA2 smooths each corner over a sample or two at about 768 kHz, which the static picture leaves out
-// (0.0033 at most, at the Rectifier's corner at full Drive).
+// the fold's own rate, against the picture's cycle, in the waveform's own units (full scale 1): at 48 Hz (a
+// whole number of samples a cycle, Warp 0.8), at E1 (41.2 Hz, not a whole number, Warp 1) and at 20 Hz, where
+// the picture runs its blocker at 32768 samples a cycle rather than the fold's 38400 (Warp 0.3). The engine's
+// output is read at each point's own phase, between the samples around it. Within 0.01: ADAA2 smooths each
+// corner over a sample or two at about 768 kHz, which the static picture leaves out (0.0056 at most, at the
+// Rectifier's corner at full Drive and Warp).
 TEST_CASE("the Fold page's sine is what the fold plays", "[truth][fold]") {
     double worst = 0.0;
     int skipped = 0;
     std::string where;
+    constexpr std::size_t kPoints = 160;
     for (const Rate rate : kRates) {
         const double foldRate = foldRateHz(rate.host, rate.factor);
-        // A period of a whole number of samples, 160 picture points apart.
-        constexpr std::size_t kPoints = 160;
-        const double period = 100.0 * static_cast<double>(kPoints) * std::round(foldRate / 768000.0);
-        const double f0 = foldRate / period;
-        for (int t = 0; t < static_cast<int>(choices::foldType.size()); ++t) {
-            const auto type = static_cast<FoldType>(t);
-            for (const float drive : {0.2f, 0.6f, 1.0f}) {
-                for (const float asym : {0.0f, 0.5f}) {
-                    const double gain = static_cast<double>(feel::driveGain(drive)),
-                                 offset = 0.5 * static_cast<double>(asym);
-                    constexpr double kWarp = 0.8;
-                    dsp::Folder folder;
-                    folder.prepare(foldRate);
-                    const auto at = [&](long n) {
-                        return std::sin(hba::dsp::kTwoPi * static_cast<double>(n) / period);
-                    };
-                    // One second to settle the DC blocker (16 ms), then one cycle; the output trails the input
-                    // by one sample.
-                    const auto settle = static_cast<long>(period * std::ceil(foldRate / period));
-                    for (long n = 0; n < settle; ++n)
-                        (void)folder.process(at(n), gain, offset, kWarp, type, type, 1.0);
-                    std::vector<double> played(static_cast<std::size_t>(period) + 1);
-                    for (std::size_t n = 0; n < played.size(); ++n)
-                        played[n] =
-                            folder.process(at(settle + static_cast<long>(n)), gain, offset, kWarp, type, type, 1.0);
-                    const auto drawn = foldOnSine(type, gain, offset, kWarp, f0, foldRate, kPoints);
-                    // Wrap jumps from one edge to the other inside a sample, and ADAA2 spreads the jump over the
-                    // samples beside it: a point within two samples of a jump (the output moving more than 0.25
-                    // across them, where a continuous type moves under 0.1) is not compared.
-                    double err = 0.0;
-                    int jumps = 0;
-                    for (std::size_t k = 0; k < kPoints; ++k) {
-                        const std::size_t j = k * static_cast<std::size_t>(period) / kPoints + 1;
-                        const double before = j >= 3 ? played[j - 2] : played[j];
-                        const double after = j + 2 < played.size() ? played[j + 2] : played[j];
-                        if (std::abs(after - before) > 0.25) {
-                            ++jumps;
-                            continue;
+        for (const auto& [f0, warp] :
+             std::array<std::pair<double, double>, 3>{{{48.0, 0.8}, {41.2034, 1.0}, {20.0, 0.3}}}) {
+            const double period = foldRate / f0;
+            for (int t = 0; t < static_cast<int>(choices::foldType.size()); ++t) {
+                const auto type = static_cast<FoldType>(t);
+                for (const float drive : {0.2f, 0.6f, 1.0f}) {
+                    for (const float asym : {0.0f, 0.5f}) {
+                        const double gain = static_cast<double>(feel::driveGain(drive)),
+                                     offset = 0.5 * static_cast<double>(asym);
+                        dsp::Folder folder;
+                        folder.prepare(foldRate);
+                        const auto at = [&](long n) {
+                            return std::sin(hba::dsp::kTwoPi * static_cast<double>(n) / period);
+                        };
+                        // A quarter of a second settles the DC blocker (16 ms); then one cycle and a little.
+                        const auto settle = static_cast<long>(0.25 * foldRate);
+                        for (long n = 0; n < settle; ++n)
+                            (void)folder.process(at(n), gain, offset, warp, type, type, 1.0);
+                        std::vector<double> played(static_cast<std::size_t>(std::ceil(period)) + 8);
+                        for (std::size_t n = 0; n < played.size(); ++n)
+                            played[n] =
+                                folder.process(at(settle + static_cast<long>(n)), gain, offset, warp, type, type, 1.0);
+                        const auto drawn = foldOnSine(type, gain, offset, warp, f0, foldRate, kPoints);
+                        // Where the input is at phase k / kPoints, in samples after `settle`; the output trails it
+                        // by one sample.
+                        const double startPhase = std::fmod(static_cast<double>(settle) / period, 1.0);
+                        // Wrap jumps from one edge to the other inside a sample, and ADAA2 spreads the jump over
+                        // the samples beside it: a point within two samples of a jump (the output moving more
+                        // than 0.25 across them, where a continuous type moves under 0.1) is not compared.
+                        double err = 0.0;
+                        int jumps = 0;
+                        for (std::size_t k = 0; k < kPoints; ++k) {
+                            const double phase = std::fmod(
+                                static_cast<double>(k) / static_cast<double>(kPoints) - startPhase + 1.0, 1.0);
+                            const double m = phase * period + 1.0;
+                            const auto j = static_cast<std::size_t>(m);
+                            const double frac = m - static_cast<double>(j);
+                            const double before = j >= 2 ? played[j - 2] : played[j];
+                            const double after = played[j + 3];
+                            if (std::abs(after - before) > 0.25) {
+                                ++jumps;
+                                continue;
+                            }
+                            const double engine = played[j] + frac * (played[j + 1] - played[j]);
+                            err = std::max(err, std::abs(engine - drawn[k]));
                         }
-                        err = std::max(err, std::abs(played[j] - drawn[k]));
+                        char text[140];
+                        std::snprintf(text, sizeof text, "%s fs %.0f x%d f0 %.2f drive %.1f asym %.1f warp %.1f",
+                                      std::string(choices::foldType[static_cast<std::size_t>(t)]).c_str(), rate.host,
+                                      rate.factor, f0, static_cast<double>(drive), static_cast<double>(asym), warp);
+                        CAPTURE(text, err, jumps);
+                        CHECK(err <= 0.01);
+                        CHECK(jumps <= (type == FoldType::wrap ? 16 : 0));
+                        if (err > worst) {
+                            worst = err;
+                            where = text;
+                        }
+                        skipped += jumps;
                     }
-                    char text[120];
-                    std::snprintf(text, sizeof text, "%s fs %.0f x%d drive %.1f asym %.1f",
-                                  std::string(choices::foldType[static_cast<std::size_t>(t)]).c_str(), rate.host,
-                                  rate.factor, static_cast<double>(drive), static_cast<double>(asym));
-                    CAPTURE(text, err, jumps);
-                    CHECK(err <= 0.01);
-                    CHECK(jumps <= (type == FoldType::wrap ? 16 : 0));
-                    if (err > worst) {
-                        worst = err;
-                        where = text;
-                    }
-                    skipped += jumps;
                 }
             }
         }

@@ -112,17 +112,21 @@ class Stage final : public Panel {
         // shows has changed.
         float key = static_cast<float>(context_.focus) * 7.0f + static_cast<float>(v.note) * 3.1f +
                     (context_.dragSource != hba::kit::kNoSource ? 0.5f : 0.0f);
-        for (ParamId id :
-             {ParamId::playMode,   ParamId::glide,      ParamId::aModel,      ParamId::bModel,       ParamId::stack,
-              ParamId::vowelA,     ParamId::vowelB,     ParamId::morph,       ParamId::foldType,     ParamId::drive,
-              ParamId::filterType, ParamId::sculptMode, ParamId::sculptCount, ParamId::subLevel,     ParamId::ceiling,
-              ParamId::ampAttack,  ParamId::ampDecay,   ParamId::ampSustain,  ParamId::ampRelease,   ParamId::aShape,
-              ParamId::aPhase,     ParamId::bShape,     ParamId::bPhase,      ParamId::aPm,          ParamId::bPm,
-              ParamId::coupling,   ParamId::tractShift, ParamId::tractQ,      ParamId::asym,         ParamId::reach,
-              ParamId::filterRes,  ParamId::sculpt,     ParamId::sculptDepth, ParamId::sculptSpread, ParamId::sculptRes,
-              ParamId::subWarmth,  ParamId::fit,        ParamId::growlLevel,  ParamId::subSplit,     ParamId::xover,
-              ParamId::sideGain,   ParamId::midGain,    ParamId::aRatio,      ParamId::bRatio})
+        for (ParamId id : {ParamId::playMode,    ParamId::glide,        ParamId::aModel,     ParamId::bModel,
+                           ParamId::stack,       ParamId::vowelA,       ParamId::vowelB,     ParamId::morph,
+                           ParamId::foldType,    ParamId::drive,        ParamId::filterType, ParamId::sculptMode,
+                           ParamId::sculptCount, ParamId::subLevel,     ParamId::ceiling,    ParamId::ampAttack,
+                           ParamId::ampDecay,    ParamId::ampSustain,   ParamId::ampRelease, ParamId::aShape,
+                           ParamId::aPhase,      ParamId::bShape,       ParamId::bPhase,     ParamId::aPm,
+                           ParamId::bPm,         ParamId::coupling,     ParamId::tractShift, ParamId::tractQ,
+                           ParamId::asym,        ParamId::reach,        ParamId::filterRes,  ParamId::sculpt,
+                           ParamId::sculptDepth, ParamId::sculptSpread, ParamId::sculptRes,  ParamId::subWarmth,
+                           ParamId::fit,         ParamId::growlLevel,   ParamId::subSplit,   ParamId::xover,
+                           ParamId::sideGain,    ParamId::midGain,      ParamId::aRatio,     ParamId::bRatio,
+                           ParamId::tract,       ParamId::filterDrive,  ParamId::width,      ParamId::quality})
             key += context_.model.get(id) * (static_cast<float>(id) + 1.0f);
+        // The filter, the bank and the tract are drawn at the rate the engine runs, for the note it plays.
+        key += v.hz * 0.017f + static_cast<float>(v.sampleRate) * 1.0e-4f + static_cast<float>(v.oversampling) * 0.37f;
         if (moving || v.gate || wasSounding_ || key != key_)
             redraw();
         wasSounding_ = v.gate;

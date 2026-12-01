@@ -156,6 +156,22 @@ private:
 
 // kSculptMaxBands, the bank's laws and constants: tf/sculpt_law.h, which the Sculpt page draws.
 
+// A channel's targets at a control point, as Engine::Impl::updateSculptTargets sets them (the truth tests
+// set channel A the same way): band i's pre-warped centre and whether Bell sounds it, and the comb's delay.
+struct SculptBand {
+    double g = 0.0;
+    bool on = false;
+};
+inline SculptBand sculptBand(int band, double harmonic, int count, double f0, double stereoRatio, bool channelB,
+                             double fo) noexcept TF_NONBLOCKING {
+    const double hzBand = harmonic * f0;
+    return {sculptBandG(sculptBandHz(hzBand, band, stereoRatio, channelB), fo), sculptBandOn(band, count, hzBand, fo)};
+}
+inline double combDelaySamples(double first, double f0, double stereoRatio, bool channelB,
+                               double fo) noexcept TF_NONBLOCKING {
+    return fo / combPitchHz(channelB ? first * f0 / stereoRatio : first * f0 * stereoRatio, fo);
+}
+
 // Each band is a bell made from a TPT state-variable filter (Simper's
 // "linear trap" SVF, the same one as the tract): y = x + (G - 1) k v1, with v1
 // the band output, k = 1/Q fixed and G the linear gain at the centre. The
