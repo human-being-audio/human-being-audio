@@ -9,10 +9,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace hba::dsp {
@@ -45,6 +49,89 @@ inline constexpr float kLaneMaxHz = 20.0f;
 inline constexpr float kLaneDefaultHz = 0.5f;
 // The slowest Free rate any product may offer; kLaneMinHz is the usual floor.
 inline constexpr float kLaneFloorHz = 0.01f;
+
+// ---- Musical time --------------------------------------------------------------------------------
+// A lane's cycle in note values: a straight length, from 32 bars to a 32nd, and a feel that stretches it
+// (dotted, x1.5) or squeezes it (triplet, x2/3). The editor draws the shape on the straight length's grid
+// (bars, beats, sixteenths); the feel and the speed only change how fast it is read.
+inline constexpr std::array<std::string_view, 11> kLaneLengthLabels{
+    "32 bars", "16 bars", "8 bars", "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32",
+};
+inline constexpr std::array<double, 11> kLaneLengthQuarters{
+    128.0, 64.0, 32.0, 16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125,
+};
+enum class LaneFeel : std::uint8_t { straight = 0, dotted = 1, triplet = 2 };
+inline constexpr std::array<std::string_view, 3> kLaneFeelLabels{"Straight", "Dotted", "Triplet"};
+inline constexpr std::array<double, 3> kLaneFeelFactors{1.0, 1.5, 2.0 / 3.0};
+
+constexpr double laneFeelFactor(int feel) noexcept HBA_NONBLOCKING {
+    return kLaneFeelFactors[static_cast<std::size_t>(
+        std::clamp(feel, 0, static_cast<int>(kLaneFeelFactors.size()) - 1))];
+}
+
+// Speed: a performance control that reads the cycle faster or slower in musical steps, so the shape stays
+// on the grid whatever it is set to (or swept to). A value between two steps plays the nearer one, nearer
+// meaning by ratio (in octaves), so x1.22 plays x1 and x1.23 plays x1.5.
+inline constexpr std::array<double, 9> kLaneSpeeds{0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0, 1.5, 2.0, 3.0, 4.0};
+inline constexpr std::array<std::string_view, 9> kLaneSpeedLabels{
+    "÷4", "÷3", "÷2", "÷1.5", "×1", "×1.5", "×2", "×3", "×4",
+};
+inline constexpr float kLaneSpeedMin = 0.25f;
+inline constexpr float kLaneSpeedMax = 4.0f;
+inline constexpr int kLaneSpeedUnity = 4; // the index of x1
+
+constexpr int laneSpeedIndex(double speed) noexcept HBA_NONBLOCKING {
+    if (!(speed > 0.0) || !(speed < 1.0e9))
+        return kLaneSpeedUnity;
+    int best = kLaneSpeedUnity;
+    double nearest = 1.0e300;
+    for (std::size_t i = 0; i < kLaneSpeeds.size(); ++i) {
+        // The ratio between the two, always >= 1: the step it is fewest octaves from.
+        const double s = kLaneSpeeds[i];
+        const double ratio = speed > s ? speed / s : s / speed;
+        if (ratio < nearest) {
+            nearest = ratio;
+            best = static_cast<int>(i);
+        }
+    }
+    return best;
+}
+// The speed a lane plays at for a set (or modulated) speed: always one of kLaneSpeeds, exactly.
+constexpr double laneSpeedStep(double speed) noexcept HBA_NONBLOCKING {
+    return kLaneSpeeds[static_cast<std::size_t>(laneSpeedIndex(speed))];
+}
+
+// Swing, in the host's time: in every pair of sixteenths the first takes `swing` of the pair. 0.5 is
+// straight, 2/3 a triplet shuffle, 0.75 the most. A lane reads its shape at laneSwingWarp(clock): a step
+// drawn on the second sixteenth of a pair starts late by the swing, and every eighth note stays put.
+inline constexpr double kLaneSwingPairQuarters = 0.5;
+inline constexpr float kLaneSwingMin = 0.5f;
+inline constexpr float kLaneSwingMax = 0.75f;
+
+inline double laneSwingWarp(double quarters, double swing) noexcept HBA_NONBLOCKING {
+    // Straight leaves the clock exactly as it was, so a lane without swing plays bit for bit as before.
+    if (!(swing > 0.5) || !std::isfinite(quarters))
+        return quarters;
+    const double w = std::min(swing, static_cast<double>(kLaneSwingMax));
+    const double pairs = quarters / kLaneSwingPairQuarters;
+    const double pair = std::floor(pairs);
+    const double u = pairs - pair;
+    const double straight = u < w ? 0.5 * u / w : 0.5 + 0.5 * (u - w) / (1.0 - w);
+    return (pair + straight) * kLaneSwingPairQuarters;
+}
+
+// The inverse: when (in the host's time) the shape reaches a straight position. The editor places swung
+// grid lines with it.
+inline double laneSwingUnwarp(double straight, double swing) noexcept HBA_NONBLOCKING {
+    if (!(swing > 0.5) || !std::isfinite(straight))
+        return straight;
+    const double w = std::min(swing, static_cast<double>(kLaneSwingMax));
+    const double pairs = straight / kLaneSwingPairQuarters;
+    const double pair = std::floor(pairs);
+    const double u = pairs - pair;
+    const double swung = u < 0.5 ? 2.0 * u * w : w + 2.0 * (u - 0.5) * (1.0 - w);
+    return (pair + swung) * kLaneSwingPairQuarters;
+}
 
 enum class LaneWaveform : std::uint8_t {
     sine = 0,
@@ -87,6 +174,9 @@ struct LaneClock {
 // envelope: below 1 the cycle stops at `sustain` (a position in it) while the note is held, or with `loop`
 // runs from its start to `sustain` and round again, and from the release plays on from `sustain` to its end.
 // At 1 a release changes nothing: the cycle plays once and holds its end, as 1-Shot always has.
+// feel stretches a tempo cycle (LaneFeel), speed reads the cycle faster or slower in kLaneSpeeds' steps
+// (in either clock domain) and swing delays every second sixteenth of the tempo clocks (Sync and Retrig).
+// Left at their defaults they change nothing, bit for bit.
 struct LaneConfig {
     bool on = false;
     int rateIndex = 0;
@@ -100,6 +190,9 @@ struct LaneConfig {
     double sustain = 1.0;
     bool loop = false;
     std::span<const double> rates = kLaneRateQuarters;
+    int feel = 0;       // LaneFeel
+    double speed = 1.0; // played at laneSpeedStep(speed)
+    double swing = 0.5; // 0.5 (straight) .. kLaneSwingMax
 };
 
 // Integer hash (Chris Wellons' lowbias32): fixed, so deterministic patterns never drift.
@@ -267,11 +360,14 @@ inline double resolveLaneLengthQuarters(const std::array<LaneConfig, N>& lanes, 
     const std::span<const double> rates =
         leader.rates.empty() ? std::span<const double>(kLaneRateQuarters) : leader.rates;
     const auto rate = static_cast<std::size_t>(std::clamp(leader.rateIndex, 0, static_cast<int>(rates.size()) - 1));
+    // The leader's cycle as it plays it: its length, stretched by its feel, read at its speed.
+    const double led = rates[rate] * laneFeelFactor(leader.feel) / laneSpeedStep(leader.speed);
     if (source == lane)
-        return rates[rate];
-    const auto ratio = static_cast<std::size_t>(
-        std::clamp(lanes[static_cast<std::size_t>(lane)].ratioIndex, 0, static_cast<int>(kLaneRatios.size()) - 1));
-    return rates[rate] / kLaneRatios[ratio];
+        return led;
+    const auto& own = lanes[static_cast<std::size_t>(lane)];
+    const auto ratio =
+        static_cast<std::size_t>(std::clamp(own.ratioIndex, 0, static_cast<int>(kLaneRatios.size()) - 1));
+    return led / kLaneRatios[ratio] / laneSpeedStep(own.speed);
 }
 
 // Cycle frequency in Hz for free-running modes (leader Hz multiplied by follower ratio).
@@ -283,14 +379,16 @@ inline double resolveLaneRateHz(const std::array<LaneConfig, N>& lanes, int lane
         return static_cast<double>(kLaneDefaultHz);
     const int source = resolveLaneSource(lanes, lane);
     const double rawHz = lanes[static_cast<std::size_t>(source)].hz;
-    const double baseHz = std::isfinite(rawHz)
-                              ? std::clamp(rawHz, static_cast<double>(kLaneFloorHz), static_cast<double>(kLaneMaxHz))
-                              : static_cast<double>(kLaneDefaultHz);
+    const double baseHz =
+        (std::isfinite(rawHz) ? std::clamp(rawHz, static_cast<double>(kLaneFloorHz), static_cast<double>(kLaneMaxHz))
+                              : static_cast<double>(kLaneDefaultHz)) *
+        laneSpeedStep(lanes[static_cast<std::size_t>(source)].speed);
     if (source == lane)
         return baseHz;
-    const auto ratio = static_cast<std::size_t>(
-        std::clamp(lanes[static_cast<std::size_t>(lane)].ratioIndex, 0, static_cast<int>(kLaneRatios.size()) - 1));
-    return baseHz * kLaneRatios[ratio];
+    const auto& own = lanes[static_cast<std::size_t>(lane)];
+    const auto ratio =
+        static_cast<std::size_t>(std::clamp(own.ratioIndex, 0, static_cast<int>(kLaneRatios.size()) - 1));
+    return baseHz * kLaneRatios[ratio] * laneSpeedStep(own.speed);
 }
 
 // The 1-Shot phase in [0, 1) for a cycle of `length` quarters, with the lane's sustain point and loop (see
@@ -329,7 +427,7 @@ inline double resolveLanePhase(const std::array<LaneConfig, N>& lanes, int lane,
     if (mode == LaneMode::oneShot)
         return laneOneShotPhase(lanes[static_cast<std::size_t>(lane)], length, clock);
     const double clockPpq = (mode == LaneMode::retrig) ? std::max(0.0, clock.notePpq) : clock.hostPpq;
-    return lanePhase(clockPpq, length, phaseDeg);
+    return lanePhase(laneSwingWarp(clockPpq, lanes[static_cast<std::size_t>(lane)].swing), length, phaseDeg);
 }
 
 // The same position counted in whole cycles too (unwrapped; 1-Shot stays in [0, 1)), for Drift, whose level
@@ -352,7 +450,9 @@ inline double resolveLanePosition(const std::array<LaneConfig, N>& lanes, int la
         cycles = clockSec * resolveLaneRateHz(lanes, lane) + offset;
     } else {
         const double clockPpq = mode == LaneMode::retrig ? std::max(0.0, clock.notePpq) : clock.hostPpq;
-        cycles = clockPpq / resolveLaneLengthQuarters(lanes, lane) + offset;
+        cycles = laneSwingWarp(clockPpq, lanes[static_cast<std::size_t>(lane)].swing) /
+                     resolveLaneLengthQuarters(lanes, lane) +
+                 offset;
     }
     // The phase is exact; the whole part only has to count.
     return std::isfinite(cycles) ? std::floor(cycles - phase + 0.5) + phase : phase;
@@ -391,6 +491,154 @@ inline double evaluateLaneSend(const std::array<LaneConfig, N>& lanes, const std
     if (!cfg.on)
         return 0.0;
     return evaluateLaneOutput(lanes, curves, lane, clock) * cfg.depth * motion;
+}
+
+// ---- A lane's time, resolved ---------------------------------------------------------------------
+// Everything about when a lane plays, in one value: what an editor draws its grid, playhead and timeline
+// from. laneTimePhase(resolveLaneTime(lanes, l), clock) is resolveLanePhase(lanes, l, clock), exactly.
+struct LaneTime {
+    LaneMode mode = LaneMode::sync;
+    double quarters = 4.0;     // one cycle as played, in quarter notes (the tempo modes)
+    double gridQuarters = 4.0; // the straight length the shape is drawn on (its bars, beats, sixteenths)
+    double hz = static_cast<double>(kLaneDefaultHz); // cycles per second as played (the free modes)
+    double speed = 1.0;                              // the step it plays at
+    int feel = 0;                                    // LaneFeel
+    double swing = 0.5;
+    double phaseDeg = 0.0;
+    double sustain = 1.0; // 1-Shot
+    bool loop = false;
+
+    bool tempo() const noexcept HBA_NONBLOCKING { return !laneModeIsFree(mode); }
+    bool restarts() const noexcept HBA_NONBLOCKING { return laneModeRetriggers(mode); }
+};
+
+template <std::size_t N>
+inline LaneTime resolveLaneTime(const std::array<LaneConfig, N>& lanes, int lane) noexcept HBA_NONBLOCKING {
+    LaneTime t;
+    if constexpr (N == 0)
+        return t;
+    if (lane < 0 || lane >= static_cast<int>(N))
+        return t;
+    const auto& own = lanes[static_cast<std::size_t>(lane)];
+    const int source = resolveLaneSource(lanes, lane);
+    const auto& leader = lanes[static_cast<std::size_t>(source)];
+    t.mode = resolveLaneMode(lanes, lane);
+    t.quarters = resolveLaneLengthQuarters(lanes, lane);
+    t.hz = resolveLaneRateHz(lanes, lane);
+    const std::span<const double> rates =
+        leader.rates.empty() ? std::span<const double>(kLaneRateQuarters) : leader.rates;
+    const double straight =
+        rates[static_cast<std::size_t>(std::clamp(leader.rateIndex, 0, static_cast<int>(rates.size()) - 1))];
+    const auto ratio =
+        static_cast<std::size_t>(std::clamp(own.ratioIndex, 0, static_cast<int>(kLaneRatios.size()) - 1));
+    t.gridQuarters = source == lane ? straight : straight / kLaneRatios[ratio];
+    t.speed = laneSpeedStep(own.speed);
+    t.feel = std::clamp(leader.feel, 0, static_cast<int>(kLaneFeelFactors.size()) - 1);
+    t.swing = own.swing;
+    t.phaseDeg = own.phaseDeg;
+    t.sustain = own.sustain;
+    t.loop = own.loop;
+    return t;
+}
+
+// The phase a lane with time `t` plays at `clock`: the same arithmetic as resolveLanePhase.
+inline double laneTimePhase(const LaneTime& t, const LaneClock& clock) noexcept HBA_NONBLOCKING {
+    if (laneModeIsFree(t.mode)) {
+        const double clockSec = (t.mode == LaneMode::freeRetrig) ? std::max(0.0, clock.noteSec) : clock.freeSec;
+        return lanePhaseHz(clockSec, t.hz, t.phaseDeg);
+    }
+    if (t.mode == LaneMode::oneShot) {
+        LaneConfig cfg;
+        cfg.phaseDeg = t.phaseDeg;
+        cfg.sustain = t.sustain;
+        cfg.loop = t.loop;
+        return laneOneShotPhase(cfg, t.quarters, clock);
+    }
+    const double clockPpq = (t.mode == LaneMode::retrig) ? std::max(0.0, clock.notePpq) : clock.hostPpq;
+    return lanePhase(laneSwingWarp(clockPpq, t.swing), t.quarters, t.phaseDeg);
+}
+
+// A tempo lane's phase at a position on its own clock (quarter notes: the host's for Sync, the note's for
+// Retrig), as an editor's timeline reads it.
+inline double laneTimePhaseAt(const LaneTime& t, double quarters) noexcept HBA_NONBLOCKING {
+    LaneClock clock;
+    clock.hostPpq = quarters;
+    clock.notePpq = quarters;
+    return laneTimePhase(t, clock);
+}
+
+// The value of a lane waveform at `position` (cycles, unwrapped: Drift reads the whole cycles too), with
+// `curve` for a custom one: the one formula every engine and editor reads.
+inline double laneShapeValue(LaneWaveform shape, const Curve& curve, double position, int lane,
+                             std::uint32_t seed = 0) noexcept HBA_NONBLOCKING {
+    if (!std::isfinite(position))
+        return 0.0;
+    if (shape == LaneWaveform::drift)
+        return laneDrift(position, lane, seed);
+    const double phase = position - std::floor(position);
+    if (shape == LaneWaveform::custom)
+        return static_cast<double>(evaluate(curve, phase));
+    return laneWaveform(shape, phase, lane);
+}
+
+// "x1.5", "÷2": the step a speed plays at.
+constexpr std::string_view laneSpeedLabel(double speed) noexcept HBA_NONBLOCKING {
+    return kLaneSpeedLabels[static_cast<std::size_t>(laneSpeedIndex(speed))];
+}
+
+// A typed speed: "x2", "×2", "2", "*2", "÷2", "/2", "1/2", "0.5", "half", "double", "normal". Not for the
+// audio thread.
+inline std::optional<double> parseLaneSpeed(std::string_view text) {
+    std::string t;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const auto c = static_cast<unsigned char>(text[i]);
+        if (c == 0xc3 && i + 1 < text.size()) { // × (c3 97) and ÷ (c3 b7)
+            const auto d = static_cast<unsigned char>(text[i + 1]);
+            if (d == 0x97 || d == 0xb7) {
+                t.push_back(d == 0x97 ? 'x' : '/');
+                ++i;
+                continue;
+            }
+        }
+        if (c != ' ' && c != '\t')
+            t.push_back(static_cast<char>(std::tolower(c)));
+    }
+    if (t.empty())
+        return std::nullopt;
+    if (t == "half")
+        return 0.5;
+    if (t == "double")
+        return 2.0;
+    if (t == "normal")
+        return 1.0;
+    bool divide = false;
+    std::size_t at = 0;
+    if (t[0] == 'x' || t[0] == '*') {
+        at = 1;
+    } else if (t[0] == '/') {
+        divide = true;
+        at = 1;
+    }
+    const std::string body = t.substr(at);
+    double value = 0.0;
+    const auto slash = body.find('/');
+    char* end = nullptr;
+    if (slash != std::string::npos) {
+        const double num = std::strtod(body.c_str(), &end);
+        if (end != body.c_str() + slash)
+            return std::nullopt;
+        const double den = std::strtod(body.c_str() + slash + 1, &end);
+        if (end != body.c_str() + body.size() || !(den > 0.0))
+            return std::nullopt;
+        value = num / den;
+    } else {
+        value = std::strtod(body.c_str(), &end);
+        if (body.empty() || end != body.c_str() + body.size())
+            return std::nullopt;
+    }
+    if (!(value > 0.0) || !std::isfinite(value))
+        return std::nullopt;
+    return laneSpeedStep(divide ? 1.0 / value : value);
 }
 
 } // namespace hba::dsp

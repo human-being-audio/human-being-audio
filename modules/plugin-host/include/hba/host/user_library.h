@@ -27,14 +27,24 @@ class UserLibrary {
         return write(favouritesFile(), hba::core::serialiseNameList(keys));
     }
 
-    std::vector<hba::core::NamedCurve> shapes() const {
-        const juce::File file = shapesFile();
-        return file.existsAsFile() ? hba::core::parseNamedCurves(file.loadFileAsString().toStdString())
-                                   : std::vector<hba::core::NamedCurve>{};
+    std::vector<hba::core::NamedCurve> shapes() const { return shapeLibrary().shapes; }
+
+    // Keeps the favourite shapes as they are in the file.
+    bool setShapes(const std::vector<hba::core::NamedCurve>& shapes) const {
+        auto library = shapeLibrary();
+        library.shapes = shapes;
+        return setShapeLibrary(library);
     }
 
-    bool setShapes(const std::vector<hba::core::NamedCurve>& shapes) const {
-        return write(shapesFile(), hba::core::serialiseNamedCurves(shapes));
+    // The saved shapes and the favourite shapes (factory ones too), from the same file.
+    hba::core::ShapeLibrary shapeLibrary() const {
+        const juce::File file = shapesFile();
+        return file.existsAsFile() ? hba::core::parseShapeLibrary(file.loadFileAsString().toStdString())
+                                   : hba::core::ShapeLibrary{};
+    }
+
+    bool setShapeLibrary(const hba::core::ShapeLibrary& library) const {
+        return write(shapesFile(), hba::core::serialiseShapeLibrary(library));
     }
 
     juce::File favouritesFile() const {

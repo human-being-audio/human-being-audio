@@ -35,6 +35,7 @@
     "filtSustain": 0.34,
     "filtRelease": 0.884,
     "lfo1Shape": "Sine",
+    "lfo1Mode": "Free",
     "lfo1Rate": 0.52,
     "lfo1Dest": "Filter Bal",
     "lfo1Amt": 0.38,

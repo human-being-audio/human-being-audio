@@ -5,7 +5,8 @@
 //   - Wavetable mipmap & WavePWM alias-floor (SFDR) spectral measurement
 //   - Dual-ceiling asymmetric saturation 2nd-harmonic proof & DC blocker rejection
 //   - Bass mono-sub LR4 crossover & Direct Sub L/R phase correlation (> +0.995 below 100 Hz)
-//   - Tempo-synced PPQ LFO lock, Audio-Rate Filter FM, sweep continuity, and 16-voice CPU budget
+//   - LFOs on the studio lane time (truth against hba::dsp::laneTimePhase), Audio-Rate Filter FM, sweep continuity,
+//     and 16-voice CPU budget
 #include "vl/engine.h"
 #include "vl/envelope.h"
 #include "vl/preset.h"
@@ -28,6 +29,7 @@
 #include <chrono>
 #include <cmath>
 #include <complex>
+#include <filesystem>
 #include <utility>
 #include <fstream>
 #include <memory>
@@ -354,8 +356,9 @@ TEST_CASE("Metrology: Tempo-Synced LFO locks to host PPQ and Audio-Rate Filter F
     // 1. Verify Sync LFO locks phase to PPQ (beat-synced cutoff wobble)
     vl::Params p = dryCleanBase();
     p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
-    p[vl::ParamId::lfo1Shape] = static_cast<float>(vl::LfoShape::syncSine);
-    p[vl::ParamId::lfo1Rate] = 1.0f; // snaps to 1/4-note beat division
+    p[vl::ParamId::lfo1Shape] = static_cast<float>(vl::LfoShape::sine);
+    p[vl::ParamId::lfo1Mode] = static_cast<float>(vl::LfoMode::sync);
+    p[vl::ParamId::lfo1Length] = 7.0f; // 1/4
     p[vl::ParamId::lfo1Dest] = static_cast<float>(vl::Lfo1Dest::cutoff1);
     p[vl::ParamId::lfo1Amt] = 0.7f;
 
@@ -438,7 +441,8 @@ TEST_CASE("Valence renders finite bounded stereo audio across all osc, filter, r
             p[vl::ParamId::filterRouting] = static_cast<float>(sat % 4);
             p[vl::ParamId::satType] = static_cast<float>(sat);
             p[vl::ParamId::vintageAir] = static_cast<float>(sat % 5);
-            p[vl::ParamId::lfo1Shape] = static_cast<float>((osc + sat) % 12);
+            p[vl::ParamId::lfo1Shape] = static_cast<float>((osc + sat) % 9);
+            p[vl::ParamId::lfo1Mode] = static_cast<float>((osc + sat) % 5);
             p[vl::ParamId::drive] = 0.75f;
             p[vl::ParamId::res1] = 0.65f;
             p[vl::ParamId::phaserMix] = 0.35f;
@@ -581,8 +585,9 @@ TEST_CASE("Metrology: PDC latency, Poly16 glide, <15ms shared IFFT init, Hermite
         vl::Params p = dryCleanBase();
         p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::wavetable);
         p[vl::ParamId::osc1Wave] = 8.0f; // Neuro Growl
-        p[vl::ParamId::lfo1Shape] = static_cast<float>(vl::LfoShape::syncCustom);
-        p[vl::ParamId::lfo1Rate] = 1.0f; // 1/4 beat
+        p[vl::ParamId::lfo1Shape] = static_cast<float>(vl::LfoShape::custom);
+        p[vl::ParamId::lfo1Mode] = static_cast<float>(vl::LfoMode::sync);
+        p[vl::ParamId::lfo1Length] = 7.0f; // 1/4
 
         vl::Engine cEng;
         cEng.prepare(48000.0, 256, 2);
@@ -784,15 +789,23 @@ double rmsRange(const Render& x, std::size_t start, std::size_t end) { return rm
 } // namespace
 
 TEST_CASE("Every matrix destination moves the sound and stays bounded", "[engine][matrix]") {
-    vl::Params p;
-    p[vl::ParamId::lfo2Amt] = 0.3f;   // so LFO 2's rate is audible
-    p[vl::ParamId::phaserMix] = 0.4f; // so the phaser's frequency is audible
-    const int note = 48;              // away from middle C, so key tracking is audible
-    const Render base = renderRouted(p, vl::ModMatrix{}, note, 0.9f);
+    vl::Params free;
+    free[vl::ParamId::lfo2Amt] = 0.3f;   // so LFO 2's rate is audible
+    free[vl::ParamId::phaserMix] = 0.4f; // so the phaser's frequency is audible
+    // Swing moves only the tempo clocks: those two are heard with the LFOs on the note's clock.
+    vl::Params retrig = free;
+    retrig[vl::ParamId::lfo1Mode] = static_cast<float>(vl::LfoMode::retrig);
+    retrig[vl::ParamId::lfo2Mode] = static_cast<float>(vl::LfoMode::retrig);
+    const int note = 48; // away from middle C, so key tracking is audible
+    const Render freeBase = renderRouted(free, vl::ModMatrix{}, note, 0.9f);
+    const Render retrigBase = renderRouted(retrig, vl::ModMatrix{}, note, 0.9f);
 
     for (int d = 0; d < static_cast<int>(vl::ModDest::count); ++d) {
         const auto dest = static_cast<vl::ModDest>(d);
         CAPTURE(vl::modDestName(dest));
+        const bool swing = dest == vl::ModDest::lfo1Swing || dest == vl::ModDest::lfo2Swing;
+        const vl::Params& p = swing ? retrig : free;
+        const Render& base = swing ? retrigBase : freeBase;
         vl::ModMatrix matrix{};
         matrix[0] = {vl::ModSource::velocity, dest, 1.0f};
         const Render routed = renderRouted(p, matrix, note, 0.9f);
@@ -1693,4 +1706,379 @@ TEST_CASE("Reverb Size is the measured RT60 in the mid band", "[engine][fx]") {
             CHECK(whole <= 1.02 * size); // the damping only shortens it
         }
     }
+}
+
+// ---- The LFOs on the studio's lane time ---------------------------------------------------------------------
+
+namespace {
+
+constexpr double kLfoFs = 48000.0;
+constexpr int kLfoBlock = 256;
+
+// The shorter way round between two phases (0..1).
+double phaseDistance(double a, double b) {
+    const double d = std::abs(a - b);
+    return std::min(d, 1.0 - d);
+}
+
+void setLfo(vl::Params& p, int lane, vl::LfoMode mode, int length, int feel, float speed, float swing, float phase) {
+    using F = vl::LfoField;
+    p[vl::lfoParam(lane, F::mode)] = static_cast<float>(mode);
+    p[vl::lfoParam(lane, F::length)] = static_cast<float>(length);
+    p[vl::lfoParam(lane, F::feel)] = static_cast<float>(feel);
+    p[vl::lfoParam(lane, F::speed)] = speed;
+    p[vl::lfoParam(lane, F::swing)] = swing;
+    p[vl::lfoParam(lane, F::phase)] = phase;
+}
+
+// The time the engine reports it played is the time the controls set, field for field, while no route moves it.
+void checkPlayedAsSet(const hba::dsp::LaneTime& played, const hba::dsp::LaneTime& set) {
+    CHECK(played.mode == set.mode);
+    CHECK(played.quarters == set.quarters);
+    CHECK(played.gridQuarters == set.gridQuarters);
+    CHECK(played.hz == set.hz);
+    CHECK(played.speed == set.speed);
+    CHECK(played.feel == set.feel);
+    CHECK(played.swing == set.swing);
+    CHECK(played.phaseDeg == set.phaseDeg);
+    CHECK(played.sustain == set.sustain);
+    CHECK(played.loop == set.loop);
+}
+
+double reportedPhase(const vl::TelemetrySnapshot& tel, int lane) {
+    return static_cast<double>(lane == 0 ? tel.lfo1Phase : tel.lfo2Phase);
+}
+
+} // namespace
+
+// Tolerance for every phase below: 1e-6 of a cycle. The engine and hba::dsp::laneTimePhase run the same
+// arithmetic in double; the telemetry carries the phase as a float (within 6e-8 near 1).
+constexpr double kPhaseTol = 1.0e-6;
+
+TEST_CASE("The LFOs play the time lfoTime gives them, at the phase the lane arithmetic reads", "[engine][lfo][truth]") {
+    const std::array<int, 5> lengths{5, 7, 8, 9, 4};                  // 1 bar, 1/4, 1/8, 1/16, 2 bars
+    const std::array<float, 5> speeds{0.25f, 1.0f, 1.3f, 1.5f, 4.0f}; // 1.3 is between steps: it plays x1.5
+    const std::array<float, 3> swings{0.5f, 0.6f, 0.75f};
+    const std::array<float, 3> phases{0.0f, 90.0f, 300.0f};
+    enum class Run { playing, stopped, retrig };
+    int combo = 0;
+    for (const Run run : {Run::playing, Run::stopped, Run::retrig}) {
+        for (const int length : lengths) {
+            for (int feel = 0; feel < 3; ++feel) {
+                for (const float speed : speeds) {
+                    ++combo;
+                    const auto ci = static_cast<std::size_t>(combo);
+                    // LFO 1 on the clock under test, LFO 2 on the other tempo clock with settings of its own.
+                    const auto mode1 = run == Run::retrig ? vl::LfoMode::retrig : vl::LfoMode::sync;
+                    const auto mode2 = run == Run::retrig ? vl::LfoMode::sync : vl::LfoMode::retrig;
+                    vl::Params p;
+                    setLfo(p, 0, mode1, length, feel, speed, swings[ci % 3], phases[(ci / 3) % 3]);
+                    setLfo(p, 1, mode2, (length + 3) % 11, (feel + 1) % 3, speeds[(ci + 2) % 5], swings[(ci + 1) % 3],
+                           phases[ci % 3]);
+                    CAPTURE(combo, length, feel, speed);
+
+                    vl::Engine engine;
+                    engine.prepare(kLfoFs, kLfoBlock, 1);
+                    vl::Transport transport{run == Run::stopped ? 97.0 : 128.0, 3.7, run != Run::stopped};
+                    const double qps = transport.bpm / 60.0 / kLfoFs;
+                    std::vector<float> l(kLfoBlock), r(kLfoBlock);
+                    engine.noteOn(48, 0.9f);
+                    for (int b = 0; b < 24; ++b) {
+                        engine.process(p, transport, l.data(), r.data(), kLfoBlock);
+                        const auto tel = engine.telemetry();
+                        // The clocks at the block's last sample: the song's position (stopped, the song clock
+                        // runs on at the tempo from where it was, here from the engine's start), and the
+                        // quarters since the note's first sample.
+                        const double song = transport.playing ? transport.ppq + (kLfoBlock - 1) * qps
+                                                              : static_cast<double>((b + 1) * kLfoBlock) * qps;
+                        const double note = static_cast<double>((b + 1) * kLfoBlock - 1) * qps;
+                        for (int lane = 0; lane < 2; ++lane) {
+                            CAPTURE(b, lane);
+                            const auto set = vl::lfoTime(p, lane);
+                            checkPlayedAsSet(tel.lfoTime[static_cast<std::size_t>(lane)], set);
+                            const double clock = tel.lfoClock[static_cast<std::size_t>(lane)];
+                            CHECK(clock == Catch::Approx(set.mode == vl::LfoMode::sync ? song : note).margin(1.0e-9));
+                            const double drawn = hba::dsp::laneTimePhaseAt(set, clock);
+                            CHECK(phaseDistance(reportedPhase(tel, lane), drawn) <= kPhaseTol);
+                        }
+                        if (transport.playing)
+                            transport.ppq += kLfoBlock * qps;
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("An Envelope LFO holds at its sustain while the note is held and plays on to its end once released",
+          "[engine][lfo][truth]") {
+    for (const float sustain : {1.0f, 0.4f}) {
+        for (const bool loop : {false, true}) {
+            for (const float phase : {0.0f, 45.0f}) {
+                for (const auto& [length, feel, speed] :
+                     {std::tuple{7, 0, 1.0f}, std::tuple{8, 2, 1.3f}, std::tuple{7, 1, 0.5f}}) {
+                    CAPTURE(sustain, loop, phase, length, feel, speed);
+                    vl::Params p;
+                    p[vl::ParamId::lfo1Shape] = static_cast<float>(vl::LfoShape::adsr);
+                    setLfo(p, 0, vl::LfoMode::oneShot, length, feel, speed, 0.5f, phase);
+                    p[vl::ParamId::lfo1Sustain] = sustain;
+                    p[vl::ParamId::lfo1Loop] = loop ? 1.0f : 0.0f;
+                    const auto set = vl::lfoTime(p, 0);
+
+                    vl::Engine engine;
+                    engine.prepare(kLfoFs, kLfoBlock, 1);
+                    vl::Transport transport{128.0, 0.0, true};
+                    const double qps = transport.bpm / 60.0 / kLfoFs;
+                    std::vector<float> l(kLfoBlock), r(kLfoBlock);
+                    engine.noteOn(48, 0.9f);
+                    constexpr int kRelease = 160, kBlocks = 400; // 1.8 quarters held, 2.7 more after
+                    double released = -1.0;
+                    double heldPhase = 0.0;
+                    for (int b = 0; b < kBlocks; ++b) {
+                        if (b == kRelease) {
+                            engine.noteOff(48);
+                            released = static_cast<double>(b * kLfoBlock) * qps; // the next sample's note time
+                        }
+                        engine.process(p, transport, l.data(), r.data(), kLfoBlock);
+                        transport.ppq += kLfoBlock * qps;
+                        const auto tel = engine.telemetry();
+                        checkPlayedAsSet(tel.lfoTime[0], set);
+                        hba::dsp::LaneClock clock;
+                        clock.notePpq = tel.lfoClock[0];
+                        clock.releasePpq = released;
+                        CHECK(clock.notePpq ==
+                              Catch::Approx(static_cast<double>((b + 1) * kLfoBlock - 1) * qps).margin(1.0e-9));
+                        const double drawn = hba::dsp::laneTimePhase(set, clock);
+                        CHECK(std::abs(static_cast<double>(tel.lfo1Phase) - drawn) <= kPhaseTol);
+                        CHECK(
+                            static_cast<double>(tel.lfo1Value) ==
+                            Catch::Approx(hba::dsp::laneWaveform(hba::dsp::LaneWaveform::adsr, drawn, 0)).margin(1e-5));
+                        if (b == kRelease - 1)
+                            heldPhase = static_cast<double>(tel.lfo1Phase);
+                    }
+                    const double last = static_cast<double>(engine.telemetry().lfo1Phase);
+                    if (sustain < 1.0f && !loop)
+                        CHECK(heldPhase == Catch::Approx(0.4).margin(kPhaseTol)); // held at the sustain point
+                    if (sustain < 1.0f && loop)
+                        CHECK(heldPhase < 0.4); // round from the start to the sustain while held
+                    CHECK(last > 0.9999);       // and on to the end once let go, where it stays
+                }
+            }
+        }
+    }
+
+    // The pedal holds the note: the Envelope lets go when the pedal does.
+    vl::Params p;
+    setLfo(p, 0, vl::LfoMode::oneShot, 7, 0, 1.0f, 0.5f, 0.0f);
+    p[vl::ParamId::lfo1Sustain] = 0.3f;
+    vl::Engine engine;
+    engine.prepare(kLfoFs, kLfoBlock, 1);
+    vl::Transport transport{120.0, 0.0, false};
+    std::vector<float> l(kLfoBlock), r(kLfoBlock);
+    engine.sustain(true);
+    engine.noteOn(60, 0.9f);
+    for (int b = 0; b < 120; ++b)
+        engine.process(p, transport, l.data(), r.data(), kLfoBlock);
+    engine.noteOff(60);
+    for (int b = 0; b < 120; ++b)
+        engine.process(p, transport, l.data(), r.data(), kLfoBlock);
+    CHECK(engine.telemetry().lfo1Phase == Catch::Approx(0.3f).margin(kPhaseTol));
+    engine.sustain(false);
+    for (int b = 0; b < 120; ++b)
+        engine.process(p, transport, l.data(), r.data(), kLfoBlock);
+    CHECK(engine.telemetry().lfo1Phase > 0.9999f);
+
+    // A chord: letting go of the newest key while an older one is held keeps the Envelope at its sustain;
+    // letting go of the last one releases it.
+    vl::Engine chord;
+    chord.prepare(kLfoFs, kLfoBlock, 1);
+    chord.noteOn(60, 0.9f);
+    chord.noteOn(64, 0.9f);
+    for (int b = 0; b < 120; ++b)
+        chord.process(p, transport, l.data(), r.data(), kLfoBlock);
+    chord.noteOff(64);
+    for (int b = 0; b < 120; ++b)
+        chord.process(p, transport, l.data(), r.data(), kLfoBlock);
+    CHECK(chord.telemetry().lfo1Phase == Catch::Approx(0.3f).margin(kPhaseTol));
+    chord.noteOff(60);
+    for (int b = 0; b < 120; ++b)
+        chord.process(p, transport, l.data(), r.data(), kLfoBlock);
+    CHECK(chord.telemetry().lfo1Phase > 0.9999f);
+}
+
+TEST_CASE("At every speed step a one-bar Sync LFO is back at its phase offset every 12 bars", "[engine][lfo]") {
+    // 12 bars (48 quarters) hold a whole number of cycles at every step: 4 / s quarters for s in kLaneSpeeds.
+    for (const double step : hba::dsp::kLaneSpeeds) {
+        CAPTURE(step);
+        vl::Params p;
+        setLfo(p, 0, vl::LfoMode::sync, 5, 0, static_cast<float>(step), 0.66f, 45.0f);
+        vl::Engine engine;
+        engine.prepare(kLfoFs, kLfoBlock, 1);
+        std::vector<float> l(kLfoBlock), r(kLfoBlock);
+        const double qps = 128.0 / 60.0 / kLfoFs;
+        for (int k = 1; k <= 4; ++k) {
+            // A block whose last sample is the downbeat of bar 12k + 1.
+            vl::Transport transport{128.0, 48.0 * k - (kLfoBlock - 1) * qps, true};
+            engine.process(p, transport, l.data(), r.data(), kLfoBlock);
+            const auto tel = engine.telemetry();
+            CHECK(tel.lfoTime[0].speed == step);
+            CHECK(tel.lfoClock[0] == Catch::Approx(48.0 * k).margin(1.0e-9));
+            CHECK(phaseDistance(static_cast<double>(tel.lfo1Phase), 45.0 / 360.0) <= kPhaseTol);
+        }
+    }
+}
+
+TEST_CASE("A route to an LFO's speed plays the step it lands nearest", "[engine][lfo][matrix]") {
+    vl::Params p = driveProbe();
+    setLfo(p, 0, vl::LfoMode::sync, 7, 0, 1.0f, 0.5f, 0.0f);
+    // At full depth the route moves the speed two octaves: 2^(2 x macro), played at the nearer step by ratio.
+    for (const auto& [amount, macro, expected] :
+         {std::tuple{1.0f, 0.0f, 1.0}, std::tuple{1.0f, 0.19f, 1.5}, std::tuple{1.0f, 0.25f, 1.5},
+          std::tuple{1.0f, 0.5f, 2.0}, std::tuple{1.0f, 0.7f, 3.0}, std::tuple{1.0f, 1.0f, 4.0},
+          std::tuple{-1.0f, 0.5f, 0.5}, std::tuple{-1.0f, 1.0f, 0.25}}) {
+        CAPTURE(amount, macro);
+        vl::ModMatrix matrix{};
+        matrix[0] = {vl::ModSource::macro1, vl::ModDest::lfo1Speed, amount};
+        p[vl::ParamId::macro1] = macro;
+        Held held(matrix, 48, 0.9f);
+        const auto tel = held.run(p, 60);
+        CHECK(tel.lfoTime[0].speed == expected);
+        CHECK(tel.lfoTime[0].quarters == 1.0 / expected);
+        CHECK(phaseDistance(static_cast<double>(tel.lfo1Phase),
+                            hba::dsp::laneTimePhaseAt(tel.lfoTime[0], tel.lfoClock[0])) <= kPhaseTol);
+    }
+    // Phase and swing routes move by 180 degrees and an eighth of a pair at full depth.
+    vl::ModMatrix matrix{};
+    matrix[0] = {vl::ModSource::macro1, vl::ModDest::lfo1Phase, 0.5f};
+    matrix[1] = {vl::ModSource::macro1, vl::ModDest::lfo1Swing, 0.8f};
+    p[vl::ParamId::macro1] = 1.0f;
+    p[vl::ParamId::lfo1Amt] = -0.4f;
+    Held held(matrix, 48, 0.9f);
+    const auto tel = held.run(p, 60);
+    CHECK(tel.lfoTime[0].phaseDeg == Catch::Approx(90.0).margin(1.0e-6));
+    CHECK(tel.lfoTime[0].swing == Catch::Approx(0.6).margin(1.0e-7));
+    CHECK(phaseDistance(static_cast<double>(tel.lfo1Phase),
+                        hba::dsp::laneTimePhaseAt(tel.lfoTime[0], tel.lfoClock[0])) <= kPhaseTol);
+    // What LFO 1 sends its own destination: its value times its depth.
+    REQUIRE(std::abs(tel.lfo1Value) > 0.05f);
+    CHECK(tel.lfoSend[0] == Catch::Approx(tel.lfo1Value * -0.4f).margin(1.0e-6));
+}
+
+TEST_CASE("A free LFO under rate and speed routes never jumps its phase", "[engine][lfo]") {
+    // LFO 1 free at 2 Hz with a rate route and a speed route that jump on and off; LFO 2 free-retriggered.
+    vl::Params p;
+    p[vl::ParamId::lfo1Rate] = 2.0f;
+    p[vl::ParamId::lfo2Mode] = static_cast<float>(vl::LfoMode::freeRetrig);
+    p[vl::ParamId::lfo2Phase] = 60.0f;
+    vl::ModMatrix matrix{};
+    matrix[0] = {vl::ModSource::macro1, vl::ModDest::lfo1Rate, 1.0f};
+    matrix[1] = {vl::ModSource::macro2, vl::ModDest::lfo1Speed, 1.0f};
+    vl::Engine engine;
+    engine.prepare(kLfoFs, kLfoBlock, 1);
+    engine.setModMatrix(matrix);
+    vl::Transport transport{};
+    std::array<float, 1> l{}, r{};
+    engine.noteOn(48, 0.9f);
+    engine.process(p, transport, l.data(), r.data(), 1);
+    // Free R starts the note at its phase offset, on the note's first sample.
+    CHECK(engine.telemetry().lfo2Phase == Catch::Approx(60.0 / 360.0).margin(kPhaseTol));
+    CHECK(engine.telemetry().lfoClock[1] == 0.0);
+    double prev = static_cast<double>(engine.telemetry().lfo1Phase);
+    double worst = 0.0, fastest = 0.0;
+    for (int n = 1; n < 24000; ++n) {
+        p[vl::ParamId::macro1] = (n / 3000) % 2 != 0 ? 1.0f : 0.0f;
+        p[vl::ParamId::macro2] = static_cast<float>((n / 4000) % 3) * 0.5f;
+        engine.process(p, transport, l.data(), r.data(), 1);
+        const auto tel = engine.telemetry();
+        const double now = static_cast<double>(tel.lfo1Phase);
+        double step = now - prev;
+        if (step < -0.5)
+            step += 1.0;
+        // Each sample the phase moves on by that sample's rate: never more, never back.
+        worst = std::max(worst, std::abs(step - tel.lfoTime[0].hz / kLfoFs));
+        fastest = std::max(fastest, step);
+        prev = now;
+    }
+    CHECK(worst <= 2.0e-7); // the float telemetry's resolution
+    CHECK(fastest <= vl::kLfoMaxModHz * hba::dsp::kLaneSpeedMax / kLfoFs);
+    CHECK(fastest > 2.0 * 8.0 / kLfoFs * 0.99); // the rate route did take it three octaves up
+}
+
+TEST_CASE("Swing moves a Custom gate's second sixteenth late and leaves the eighths where they are", "[engine][lfo]") {
+    vl::LfoCurves curves = vl::defaultLfoCurves();
+    curves[0] = {};
+    hba::dsp::addPoint(curves[0], {0.0f, 1.0f, 0.0f, hba::dsp::Segment::hold});
+    hba::dsp::addPoint(curves[0], {0.5f, -1.0f, 0.0f, hba::dsp::Segment::hold});
+    for (const float swing : {0.5f, 2.0f / 3.0f, 0.75f}) {
+        CAPTURE(swing);
+        vl::Params p;
+        p[vl::ParamId::lfo1Shape] = static_cast<float>(vl::LfoShape::custom);
+        setLfo(p, 0, vl::LfoMode::sync, 8, 0, 1.0f, swing, 0.0f); // an eighth: a gate on its first sixteenth
+        vl::Engine engine;
+        engine.prepare(kLfoFs, kLfoBlock, 1);
+        engine.setCustomLfoCurves(curves);
+        const double qps = 120.0 / 60.0 / kLfoFs;
+        std::array<float, 1> l{}, r{};
+        std::vector<double> rises, falls;
+        float before = -1.0f;
+        for (int n = 0; n < 24100; ++n) {
+            vl::Transport transport{120.0, static_cast<double>(n) * qps, true};
+            engine.process(p, transport, l.data(), r.data(), 1);
+            const float v = engine.telemetry().lfo1Value;
+            if (v > 0.0f && before < 0.0f)
+                rises.push_back(static_cast<double>(n) * qps);
+            if (v < 0.0f && before > 0.0f)
+                falls.push_back(static_cast<double>(n) * qps);
+            before = v;
+        }
+        REQUIRE(rises.size() >= 2);
+        REQUIRE(falls.size() >= 2);
+        for (std::size_t k = 0; k < rises.size(); ++k)
+            CHECK(rises[k] == Catch::Approx(0.5 * static_cast<double>(k)).margin(qps)); // the eighths stay put
+        for (std::size_t k = 0; k < falls.size(); ++k) // the second sixteenth starts `swing` into the pair
+            CHECK(falls[k] ==
+                  Catch::Approx(0.5 * static_cast<double>(k) + 0.5 * static_cast<double>(swing)).margin(qps));
+    }
+}
+
+TEST_CASE("Drift takes a new walk for each note in the modes that restart", "[engine][lfo]") {
+    vl::Params p;
+    p[vl::ParamId::lfo1Shape] = static_cast<float>(vl::LfoShape::drift);
+    setLfo(p, 0, vl::LfoMode::retrig, 7, 0, 1.0f, 0.5f, 0.0f);
+    vl::Engine engine;
+    engine.prepare(kLfoFs, kLfoBlock, 1);
+    vl::Transport transport{};
+    std::vector<float> l(kLfoBlock), r(kLfoBlock);
+    const auto valueAfter = [&](int note) {
+        engine.noteOn(note, 0.9f);
+        for (int b = 0; b < 30; ++b)
+            engine.process(p, transport, l.data(), r.data(), kLfoBlock);
+        engine.noteOff(note);
+        return engine.telemetry().lfo1Value;
+    };
+    const float first = valueAfter(48);
+    const float second = valueAfter(50);
+    CHECK(std::abs(first - second) > 1.0e-3);
+}
+
+TEST_CASE("Every factory preset loads, its LFOs on the lane shapes and modes", "[engine][presets]") {
+    int count = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(VL_PRESETS_DIR)) {
+        if (entry.path().extension() != ".json")
+            continue;
+        ++count;
+        std::ifstream in(entry.path());
+        std::ostringstream text;
+        text << in.rdbuf();
+        std::string err;
+        const auto preset = vl::parsePreset(text.str(), &err);
+        CAPTURE(entry.path().filename().string(), err);
+        REQUIRE(preset.has_value());
+        for (int lane = 0; lane < vl::kLfoLaneCount; ++lane) {
+            const auto t = vl::lfoTime(preset->params, lane);
+            CHECK(t.quarters > 0.0);
+            CHECK(t.hz > 0.0);
+        }
+    }
+    CHECK(count == 72);
 }

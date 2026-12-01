@@ -29,6 +29,10 @@ void FakeModel::compute() {
         sources[static_cast<std::size_t>(modulatorSource(m))] = send;
         mod.modValue[static_cast<std::size_t>(m)] = static_cast<float>(send);
         mod.modPhase[static_cast<std::size_t>(m)] = static_cast<float>(modPhase(params_, m, clock));
+        // The time it plays and the clock it reads, as the engine reports them (routes aside).
+        const auto time = modTime(params_, m);
+        mod.modTime[static_cast<std::size_t>(m)] = time;
+        mod.modClock[static_cast<std::size_t>(m)] = time.tempo() ? quarters : time_;
     }
     for (int s = 0; s < kModSourceCount; ++s)
         mod.source[static_cast<std::size_t>(s)] = static_cast<float>(sources[static_cast<std::size_t>(s)]);

@@ -33,7 +33,7 @@ template <typename LaneShapeT> hba::dsp::Curve startingCurve(LaneShapeT shape, i
         }
         return curve;
     }
-    case LaneShapeT::custom:
+    default: // custom, and shapes with no fixed cycle (a random walk): start from a sine
         break;
     }
     return dsp::curves::sine();
@@ -77,7 +77,12 @@ class Gesture {
     // Opt-in: the curve does not repeat (a route's response map). Points run 0..1 with the last allowed at 1,
     // there is no segment before the first point or after the last, and nothing wraps around.
     void setPeriodic(bool periodic) { periodic_ = periodic; }
+    // Opt-in: how many equal steps across a cycle a point snaps to (kSnapDivisions, sixteenths, unless set;
+    // 0 or less: free). A two-bar shape snaps to its 32 sixteenths.
+    void setSnapDivisions(int divisions) { snapDivisions_ = divisions; }
+    int snapDivisions() const { return snapDivisions_; }
     float snapValue(float value, bool free) const;
+    float snapCycle(float cycle, bool free) const;
 
     bool press(hba::dsp::Curve& curve, const Area& area, Pos at, int clicks, bool free, const Reach& reach);
     bool drag(hba::dsp::Curve& curve, const Area& area, Pos at, bool free);
@@ -95,6 +100,7 @@ class Gesture {
     float slop_ = 3.0f;
     bool moved_ = false;
     int valueDivisions_ = 0;
+    int snapDivisions_ = kSnapDivisions;
     bool periodic_ = true;
 };
 

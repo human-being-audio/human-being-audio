@@ -58,7 +58,11 @@ Treat each as required, not polish. Details, edge cases and the Valence code for
    it as compact tapes. Engraved scales only where the scale itself informs (note-value rates).
 10. **Preset browser**: search (every word must match name or category), favourites with a star and a tab, arrow
     keys move through what is shown, a fingerprint per preset.
-11. **Shape library** for drawable LFOs: factory shapes as thumbnails, save/replace/delete your own.
+11. **Motion the way ShaperBox and Bitwig set the bar** (`references/motion.md`): every modulator's cycle in note
+    values with feel, a Speed that steps and stays in sync, swing, phase; its shape on its own bars and beats with
+    the playhead, the value now, what it sends after depth and a timeline of the next bars as played; points,
+    pencil, line and whole-shape edits; ninety factory shapes in banks and the player's own, saved, starred and
+    browsed — all from the kit (`addMotionValues`, `addMotion`) and the shared timing the engine plays.
 12. **Brand is current everywhere**: About page, app icon and wordmark match the editor.
 13. **Responses**: every matrix route has its own curve over its source's travel, edited on the Responses page
     with every destination of a source on one axis (kit `mapping.h`); from a macro's menu, any route's submenu,
@@ -134,6 +138,8 @@ renders byte for byte — before building on it.
   the words to use, and how routes and their response maps work end to end.
 - `references/porting.md` — bringing a product onto the kit: engine and core first, the editor's files, the
   page grammar with drawn controls, the tests, and the traps this took.
+- `references/motion.md` — modulators: the shared musical time (lengths, feel, speed, swing), the page, the
+  editor's tools, the shape banks and the user's library, and the truth tests that hold them.
 - `references/controls.md` — the control contract: each table-stakes behaviour, its edge cases, where it lives in Valence.
 - `references/host.md` — gestures, undo, keys and focus, idle repaint, state compatibility, host-typed values.
 - `references/precision.md` — the accuracy bar: pictures, meters, values, labels and level measured true, the

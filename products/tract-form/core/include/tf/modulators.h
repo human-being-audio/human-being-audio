@@ -57,8 +57,19 @@ inline ModConfigs modConfigs(const Params& params) noexcept {
         cfg.sustain = static_cast<double>(params[modParam(i, ModField::sustain)]);
         cfg.loop = params.on(modParam(i, ModField::loop));
         cfg.rates = kModRateQuarters;
+        cfg.feel = std::clamp(params.choice(modParam(i, ModField::feel)), 0,
+                              static_cast<int>(hba::dsp::kLaneFeelFactors.size()) - 1);
+        cfg.speed = static_cast<double>(params[modParam(i, ModField::speed)]);
+        cfg.swing = static_cast<double>(params[modParam(i, ModField::swing)]);
     }
     return mods;
+}
+
+// Everything about when `mod` plays, as set (no routes): its mode, its cycle as played and the straight
+// length its shape is drawn on, the speed step, feel, swing, phase and sustain. What the editor draws its grid,
+// playhead and timeline from; the engine reports the same as it plays it (ModulationState::modTime).
+inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept {
+    return hba::dsp::resolveLaneTime(modConfigs(params), mod);
 }
 
 // The modulator whose shape, curve and rate `mod` plays: itself, or the one it follows. Chains are followed
@@ -67,8 +78,8 @@ inline int modLeader(const Params& params, int mod) noexcept {
     return hba::dsp::resolveLaneSource(modConfigs(params), mod);
 }
 
-// One cycle of `mod` in quarter notes: its own rate, or its leader's divided by the ratio (x2 runs twice as
-// fast as the leader).
+// One cycle of `mod` in quarter notes as it plays: its own rate stretched by its feel and read at its speed,
+// or its leader's divided by the ratio (x2 runs twice as fast as the leader) and its own speed.
 inline double modLengthQuarters(const Params& params, int mod) noexcept {
     return hba::dsp::resolveLaneLengthQuarters(modConfigs(params), mod);
 }

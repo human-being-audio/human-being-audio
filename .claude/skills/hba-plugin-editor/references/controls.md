@@ -89,8 +89,8 @@ one on both), relative or absolute per axis, with its own right-click menu and d
 step, joining an absolute jump from the first click). Valence uses it for: wavetable scrub / swarm detune
 (`OscView`), the mix gauges, the filter response as cutoff×resonance (`ResponseView`, measured from the engine's
 own filter impulse), the saturator transfer curve, the mono-below marker. Curve editors snap point times to
-sixteenths and heights to quarter levels, with both grids drawn (`modules/visage-ui` `edit::Gesture`,
-opt-in `setValueDivisions`).
+the grid (sixteenths of the shape's own bars by default; `edit::Gesture::setSnapDivisions`) and heights to
+quarter levels (`setValueDivisions`), with both grids drawn.
 
 ## Responses (route curves)
 
@@ -119,9 +119,11 @@ draggable picture on a time axis that gives short glides room (`glideGraph`), an
   name or category, Escape clears); star on hover or when starred; favourites keyed by category + name, kept in
   the product's user folder outside `Presets/` (a preset named "Favourites" must not collide); starring outside
   the Favourites tab keeps the scroll position; arrow keys load the next/previous shown preset.
-- **LFO shapes** (kit `shapes.cpp`, `factoryShapes()`): factory shapes as thumbnails (pumps, wobs, ducks, gates, ramps,
-  stutters…), the user's own after them, a + tile to save the lane's curve; right-click yours to replace or
-  delete. Re-read the user file before every write (two instances), and report a failed write.
+- **Shapes** (kit `shapes.cpp`, `shape_banks.cpp`; `motion.md`): about ninety factory shapes in ten banks and the
+  player's own, browsed over the modulator's page (click plays and stays open, double-click plays and closes),
+  stepped ‹ › from the strip under the values, saved with a name (Save shape), renamed, replaced, deleted and
+  starred (factory ones too); a shape made for a length sets it. Re-read the user file before every write (two
+  instances), and report a failed write.
 
 ## Brand
 

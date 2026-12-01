@@ -82,6 +82,14 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     bool curvePlayed(int index) const final;
     void playCurve(int index) final;
     float curvePhase(int index) const final;
+    std::optional<hba::dsp::LaneTime> curveTime(int index) const final;
+    bool curveClock(int index, double& clock) const final;
+    bool curveSend(int index, float& value) const final;
+    float curveDepth(int index) const final;
+    std::string stockName(int index) const final;
+    bool stockValue(int index, double phase, float& value) const final;
+    hba::dsp::Curve stockCurve(int index) const final;
+    bool setCurveQuarters(int index, double quarters) final;
     void setCurve(int index, const hba::dsp::Curve& c) final { setCustomLfoCurve(index, c); }
     void setCurveSingleStep(int index, const hba::dsp::Curve& c) final { setCustomLfoCurveSingleStep(index, c); }
     std::vector<hba::kit::Shape> userShapes() const final;

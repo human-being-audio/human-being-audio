@@ -75,12 +75,6 @@ class PluginProcessor final : public juce::AudioProcessor,
     // Read-only view of the engine for the editor (stage taps are lock-free).
     const Engine& engine() const noexcept { return engine_; }
 
-  private:
-    // The host's text for each parameter (a synced LFO's rate as its note value); made before the state
-    // whose parameters use it.
-    std::shared_ptr<HostText> hostText_ = std::make_shared<HostText>();
-
-  public:
     juce::AudioProcessorValueTreeState state;
 
   private:

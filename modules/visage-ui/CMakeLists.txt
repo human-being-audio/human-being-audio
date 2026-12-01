@@ -57,10 +57,13 @@ if(NOT TARGET hba_studio_kit)
         src/kit/library.cpp
         src/kit/macros.cpp
         src/kit/mapping.cpp
+        src/kit/matrix.cpp
         src/kit/mod.cpp
         src/kit/model.cpp
         src/kit/motion.cpp
+        src/kit/motion_page.cpp
         src/kit/script.cpp
+        src/kit/shape_banks.cpp
         src/kit/shapes.cpp
         src/kit/shell.cpp
         src/kit/text.cpp

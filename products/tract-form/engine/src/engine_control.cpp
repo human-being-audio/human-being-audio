@@ -405,9 +405,10 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
         effPrimed = true;
     }
 
-    // The modulators: their shapes, rates and modes as set, their phase, depth and sustain (and Motion) as
-    // the routes moved them last period, each send smoothed so a step (a curve swapped, a modulator
-    // switched on, a retrigger) never clicks.
+    // The modulators: their shapes, rates, feels and modes as set, their phase, depth, sustain, speed and
+    // swing (and Motion) as the routes moved them last period, each send smoothed so a step (a curve
+    // swapped, a modulator switched on, a retrigger) never clicks. A moved speed plays the nearest step
+    // (hba::dsp::laneSpeedStep), so a swept speed stays on the grid.
     ModSourceValues src{};
     {
         auto mods = modConfigs(p);
@@ -420,6 +421,8 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
                 kModDests[static_cast<std::size_t>(kModDestIndex[static_cast<std::size_t>(phase)])], e(phase));
             cfg.depth = e(modParam(i, ModField::depth));
             cfg.sustain = e(modParam(i, ModField::sustain));
+            cfg.speed = e(modParam(i, ModField::speed));
+            cfg.swing = e(modParam(i, ModField::swing));
         }
         const LaneClock clock{
             uiPpq,   uiNotePpq, uiFreeSec, uiNoteSec, releasedAt >= 0 ? static_cast<double>(releasedAt) * qps : -1.0,
@@ -431,6 +434,24 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
             src[static_cast<std::size_t>(modulatorSource(i))] = send;
             ui.modValue[m] = static_cast<float>(send);
             ui.modPhase[m] = static_cast<float>(resolveLanePhase(mods, i, clock));
+            // When it plays, and the clock it reads (before swing), as resolveLanePhase reads them.
+            const LaneTime time = resolveLaneTime(mods, i);
+            ui.modTime[m] = time;
+            switch (time.mode) {
+            case ModMode::sync:
+                ui.modClock[m] = uiPpq;
+                break;
+            case ModMode::retrig:
+            case ModMode::oneShot:
+                ui.modClock[m] = std::max(0.0, uiNotePpq);
+                break;
+            case ModMode::freeRun:
+                ui.modClock[m] = uiFreeSec;
+                break;
+            case ModMode::freeRetrig:
+                ui.modClock[m] = std::max(0.0, uiNoteSec);
+                break;
+            }
         }
     }
     src[static_cast<std::size_t>(ModSource::velocity)] = noteVelocity;

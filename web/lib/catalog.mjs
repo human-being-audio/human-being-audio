@@ -47,7 +47,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Pre/Post vocal tract & Stereo Sculpt",
-        "Morph six vowels before or after wavefolding, carve multi-notch Bell, Phaser or Comb Stereo Sculpt, and route six modulators (Sync, Retrig, Envelope, Free or Free R), eight macros, velocity, CC1, CC74 and aftertouch to 67 destinations in a 32-slot matrix, each route with its own response curve.",
+        "Morph six vowels before or after wavefolding, carve multi-notch Bell, Phaser or Comb Stereo Sculpt, and route six modulators (Sync, Retrig, Envelope, Free or Free R; 32 bars to 1/32 with swing and a stepped Speed), eight macros, velocity, CC1, CC74 and aftertouch to 79 destinations in a 32-slot matrix, each route with its own response curve.",
       ],
       [
         "Resample & A/B workflow",
@@ -252,7 +252,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Visual 16-slot Mod Matrix, 12-pole Phaser & Tape Delay",
-        "Patch 17 modulation sources, eight macros among them, to 45 destinations in a 16-slot matrix beside drawable tempo-locked LFO curves, each route with its own response curve, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and look-ahead safety limiting.",
+        "Patch 17 modulation sources, eight macros among them, to 51 destinations in a 16-slot matrix beside drawable LFO shapes from 32 bars to 1/32 with swing and a stepped Speed that stays in sync, each route with its own response curve, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and look-ahead safety limiting.",
       ],
     ],
     credits:

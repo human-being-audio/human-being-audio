@@ -222,7 +222,7 @@ TEST_CASE("Valence takes back a drawn LFO shape and its switch-on in one Undo", 
 
     const float shapeBefore = model.get(vl::ParamId::lfo1Shape);
     const hba::dsp::Curve curveBefore = model.customLfoCurve(0);
-    REQUIRE(shapeBefore != static_cast<float>(vl::LfoShape::syncCustom));
+    REQUIRE(shapeBefore != static_cast<float>(vl::LfoShape::custom));
     REQUIRE_FALSE(model.canUndo());
 
     // What the curve editor does when a quick shape is applied to a lane on a built-in shape.
@@ -231,10 +231,10 @@ TEST_CASE("Valence takes back a drawn LFO shape and its switch-on in one Undo", 
     hba::dsp::addPoint(drawn, {0.6f, -0.8f, 0.0f, hba::dsp::Segment::smooth});
     model.setCustomLfoCurveSingleStep(0, drawn);
     model.beginJoined(vl::ParamId::lfo1Shape);
-    model.set(vl::ParamId::lfo1Shape, static_cast<float>(vl::LfoShape::syncCustom));
+    model.set(vl::ParamId::lfo1Shape, static_cast<float>(vl::LfoShape::custom));
     model.end(vl::ParamId::lfo1Shape);
     REQUIRE(model.customLfoCurve(0) == drawn);
-    REQUIRE(model.get(vl::ParamId::lfo1Shape) == static_cast<float>(vl::LfoShape::syncCustom));
+    REQUIRE(model.get(vl::ParamId::lfo1Shape) == static_cast<float>(vl::LfoShape::custom));
 
     model.undo();
     CHECK(model.get(vl::ParamId::lfo1Shape) == shapeBefore);
@@ -474,33 +474,49 @@ TEST_CASE("Valence host parameters read typed values and factory presets carry n
     auto* decay = proc.state.getParameter("ampDecay");
     CHECK(decay->convertFrom0to1(decay->getValueForText("350 ms")) == Catch::Approx(0.35f).margin(0.001f));
 
-    // An LFO's rate: two figures below 1 Hz, and the note value it plays once it is tempo-synced; each form
-    // reads back through the host to the value that shows the same text.
+    // An LFO's rate: two figures below 1 Hz, always in Hz (its note value is its Length); each form reads back
+    // through the host to the value that shows the same text.
     auto* rate = proc.state.getParameter("lfo1Rate");
-    auto* shape = proc.state.getParameter("lfo1Shape");
+    auto* mode = proc.state.getParameter("lfo1Mode");
     REQUIRE(rate != nullptr);
-    REQUIRE(shape != nullptr);
+    REQUIRE(mode != nullptr);
     const auto hostText = [](juce::RangedAudioParameter* p, float real) {
         return p->getText(p->convertTo0to1(real), 64).toStdString();
     };
-    shape->setValueNotifyingHost(shape->convertTo0to1(static_cast<float>(vl::LfoShape::sine)));
+    const auto hostValue = [](juce::RangedAudioParameter* p, const std::string& text) {
+        return p->convertFrom0to1(p->getValueForText(juce::String::fromUTF8(text.c_str())));
+    };
     CHECK(hostText(rate, 0.05f) == "0.050 Hz");
     CHECK(hostText(rate, 0.85f) == "0.85 Hz");
     for (float hz : {0.05f, 0.0731f, 0.42f, 0.85f, 2.4f, 13.7f, 20.0f}) {
         const auto text = hostText(rate, hz);
         CAPTURE(hz, text);
-        CHECK(hostText(rate, rate->convertFrom0to1(rate->getValueForText(juce::String(text)))) == text);
+        CHECK(hostText(rate, hostValue(rate, text)) == text);
     }
-    shape->setValueNotifyingHost(shape->convertTo0to1(static_cast<float>(vl::LfoShape::syncSine)));
-    for (int i = 0; i < vl::kSyncDivisionCount; ++i) {
-        const auto label = std::string(vl::syncDivisionLabel(i));
-        CAPTURE(label);
-        CHECK(hostText(rate, vl::syncDivisionRate(i)) == label);
-        const float back = rate->convertFrom0to1(rate->getValueForText(juce::String(label)));
-        CHECK(hostText(rate, back) == label);
-    }
-    // LFO 2 keeps its own shape: still free-running, still in Hz.
+    // Sync mode changes nothing about the rate's text: still the free rate, in Hz.
+    mode->setValueNotifyingHost(mode->convertTo0to1(static_cast<float>(vl::LfoMode::sync)));
+    CHECK(hostText(rate, 2.4f) == "2.4 Hz");
     CHECK(hostText(proc.state.getParameter("lfo2Rate"), 2.4f) == "2.4 Hz");
+
+    // An LFO's speed shows the step it plays, and each step's text reads back to that step.
+    auto* speed = proc.state.getParameter("lfo1Speed");
+    REQUIRE(speed != nullptr);
+    for (std::size_t i = 0; i < hba::dsp::kLaneSpeeds.size(); ++i) {
+        const auto label = std::string(hba::dsp::kLaneSpeedLabels[i]);
+        CAPTURE(label);
+        CHECK(hostText(speed, static_cast<float>(hba::dsp::kLaneSpeeds[i])) == label);
+        CHECK(hostText(speed, hostValue(speed, label)) == label);
+    }
+    CHECK(hostValue(speed, "x2") == Catch::Approx(2.0f).epsilon(1.0e-4));
+    // Phase in degrees, swing in percent.
+    auto* phase = proc.state.getParameter("lfo2Phase");
+    auto* swing = proc.state.getParameter("lfo1Swing");
+    REQUIRE(phase != nullptr);
+    REQUIRE(swing != nullptr);
+    CHECK(hostText(phase, 270.0f) == "270\u00b0");
+    CHECK(hostValue(phase, "90\u00b0") == Catch::Approx(90.0f).margin(0.01f));
+    CHECK(hostText(swing, 0.5f) == "50%");
+    CHECK(hostValue(swing, "66%") == Catch::Approx(0.66f).margin(1.0e-4f));
 
     // What Live sees: the macros first, and at most 64 automatable (past that its device panel opens empty).
     const auto& hostParams = proc.getParameters();
