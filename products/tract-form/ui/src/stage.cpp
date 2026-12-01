@@ -112,17 +112,21 @@ class Stage final : public Panel {
         // shows has changed.
         float key = static_cast<float>(context_.focus) * 7.0f + static_cast<float>(v.note) * 3.1f +
                     (context_.dragSource != hba::kit::kNoSource ? 0.5f : 0.0f);
-        for (ParamId id :
-             {ParamId::playMode,   ParamId::glide,      ParamId::aModel,      ParamId::bModel,       ParamId::stack,
-              ParamId::vowelA,     ParamId::vowelB,     ParamId::morph,       ParamId::foldType,     ParamId::drive,
-              ParamId::filterType, ParamId::sculptMode, ParamId::sculptCount, ParamId::subLevel,     ParamId::ceiling,
-              ParamId::ampAttack,  ParamId::ampDecay,   ParamId::ampSustain,  ParamId::ampRelease,   ParamId::aShape,
-              ParamId::aPhase,     ParamId::bShape,     ParamId::bPhase,      ParamId::aPm,          ParamId::bPm,
-              ParamId::coupling,   ParamId::tractShift, ParamId::tractQ,      ParamId::asym,         ParamId::reach,
-              ParamId::filterRes,  ParamId::sculpt,     ParamId::sculptDepth, ParamId::sculptSpread, ParamId::sculptRes,
-              ParamId::subWarmth,  ParamId::fit,        ParamId::growlLevel,  ParamId::subSplit,     ParamId::xover,
-              ParamId::sideGain,   ParamId::midGain,    ParamId::aRatio,      ParamId::bRatio})
+        for (ParamId id : {ParamId::playMode,    ParamId::glide,        ParamId::aModel,     ParamId::bModel,
+                           ParamId::stack,       ParamId::vowelA,       ParamId::vowelB,     ParamId::morph,
+                           ParamId::foldType,    ParamId::drive,        ParamId::filterType, ParamId::sculptMode,
+                           ParamId::sculptCount, ParamId::subLevel,     ParamId::ceiling,    ParamId::ampAttack,
+                           ParamId::ampDecay,    ParamId::ampSustain,   ParamId::ampRelease, ParamId::aShape,
+                           ParamId::aPhase,      ParamId::bShape,       ParamId::bPhase,     ParamId::aPm,
+                           ParamId::bPm,         ParamId::coupling,     ParamId::tractShift, ParamId::tractQ,
+                           ParamId::asym,        ParamId::reach,        ParamId::filterRes,  ParamId::sculpt,
+                           ParamId::sculptDepth, ParamId::sculptSpread, ParamId::sculptRes,  ParamId::subWarmth,
+                           ParamId::fit,         ParamId::growlLevel,   ParamId::subSplit,   ParamId::xover,
+                           ParamId::sideGain,    ParamId::midGain,      ParamId::aRatio,     ParamId::bRatio,
+                           ParamId::tract,       ParamId::filterDrive,  ParamId::width,      ParamId::quality})
             key += context_.model.get(id) * (static_cast<float>(id) + 1.0f);
+        // The filter, the bank and the tract are drawn at the rate the engine runs, for the note it plays.
+        key += v.hz * 0.017f + static_cast<float>(v.sampleRate) * 1.0e-4f + static_cast<float>(v.oversampling) * 0.37f;
         if (moving || v.gate || wasSounding_ || key != key_)
             redraw();
         wasSounding_ = v.gate;
@@ -243,7 +247,7 @@ class Stage final : public Panel {
             }
             return p;
         };
-        const visage::Path sub = path(v.scopeMaster), growl = path(v.scopeGrowl), out = path(v.scopeOut);
+        const visage::Path sub = path(v.scopeSub), growl = path(v.scopeGrowl), out = path(v.scopeOut);
         canvas.setColor(t.inkA(0.3f * presence));
         canvas.stroke(sub, 0.0f, 0.0f, width(), height(), px(1.0f));
         canvas.setColor(t.accentA(0.28f * presence));
@@ -310,6 +314,7 @@ class Stage final : public Panel {
         const bool played = m.sounding();
         const auto at = [&](ParamId id) { return played ? m.effective(id) : m.get(id); };
         const auto pick = [&](ParamId id) { return static_cast<int>(std::lround(m.get(id))); };
+        const auto rate = engineRate(m.visuals().hz, m.visuals().sampleRate, m.visuals().oversampling);
         for (int i = 0; i < kStationCount; ++i) {
             const auto& st = kStations[static_cast<std::size_t>(i)];
             const bool on = context_.focus == st.focus;
@@ -362,9 +367,15 @@ class Stage final : public Panel {
                 break;
             }
             case Focus::tract: {
-                const auto curve = formantResponse(pick(ParamId::vowelA), pick(ParamId::vowelB), at(ParamId::morph),
-                                                   at(ParamId::tractShift), at(ParamId::tractQ));
-                fill(data, curve.data(), curve.size(), -0.05f, 1.1f);
+                TractSettings tract;
+                tract.vowelA = pick(ParamId::vowelA);
+                tract.vowelB = pick(ParamId::vowelB);
+                tract.morph = at(ParamId::morph);
+                tract.shift = at(ParamId::tractShift);
+                tract.q = at(ParamId::tractQ);
+                tract.amount = at(ParamId::tract);
+                const auto curve = formantResponse(tract, rate);
+                fill(data, curve.data(), curve.size(), kTractFloorDb, kTractCeilingDb);
                 break;
             }
             case Focus::fold: {
@@ -374,16 +385,25 @@ class Stage final : public Panel {
                 break;
             }
             case Focus::filter: {
-                const auto type = static_cast<FilterType>(std::clamp(pick(ParamId::filterType), 0, 5));
-                const auto curve = filterResponse(type, at(ParamId::reach), at(ParamId::filterRes));
+                FilterSettings filter;
+                filter.type = static_cast<FilterType>(std::clamp(pick(ParamId::filterType), 0, 5));
+                filter.reach = at(ParamId::reach);
+                filter.resonance = at(ParamId::filterRes);
+                filter.drive = at(ParamId::filterDrive);
+                const auto curve = filterResponse(filter, rate);
                 fill(data, curve.data(), curve.size(), kFilterFloorDb, kFilterCeilingDb);
                 break;
             }
             case Focus::sculpt: {
-                const auto mode = static_cast<SculptMode>(std::clamp(pick(ParamId::sculptMode), 0, 2));
-                const auto curve =
-                    sculptResponse(at(ParamId::sculpt), pick(ParamId::sculptCount) + 1, at(ParamId::sculptSpread),
-                                   at(ParamId::sculptDepth), at(ParamId::sculptRes), mode);
+                SculptSettings sculpt;
+                sculpt.mode = static_cast<SculptMode>(std::clamp(pick(ParamId::sculptMode), 0, 2));
+                sculpt.first = at(ParamId::sculpt);
+                sculpt.count = std::clamp(pick(ParamId::sculptCount), 0, 5) + 1;
+                sculpt.spread = at(ParamId::sculptSpread);
+                sculpt.depth = at(ParamId::sculptDepth);
+                sculpt.resonance = at(ParamId::sculptRes);
+                sculpt.width = at(ParamId::width);
+                const auto curve = sculptResponse(sculpt, rate);
                 fill(data, curve.data(), curve.size(), -kSculptRangeDb, kSculptRangeDb);
                 break;
             }

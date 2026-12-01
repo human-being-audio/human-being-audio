@@ -2,53 +2,94 @@
 #include "graph_curves.h"
 
 #include "tf/feel.h"
-#include "tf/vowels.h"
+#include "tf/filter_law.h"
+#include "tf/fold_law.h"
+#include "tf/sculpt_law.h"
+#include "tf/sub_law.h"
+#include "tf/tract_law.h"
 
-#include <hba/dsp/adaa.h>
 #include <hba/ui/controls.h>
 
 #include <algorithm>
 #include <cmath>
-#include <complex>
+#include <functional>
+#include <optional>
 
 namespace tf::ui {
 
 namespace {
 using hba::ui::kUiPi;
 constexpr float kTwoPi = 2.0f * kUiPi;
-constexpr float lerpF(float a, float b, float t) { return a + (b - a) * t; }
+
+// Position i of n across a log axis from lo to hi.
+double logAcross(double lo, double hi, std::size_t i, std::size_t n) {
+    return lo * std::pow(hi / lo, static_cast<double>(i) / static_cast<double>(n - 1));
+}
+
+float clampDb(double db, float lo, float hi) {
+    return static_cast<float>(std::clamp(db, static_cast<double>(lo), static_cast<double>(hi)));
+}
+
+// The x for which a rising f(x) reaches `target`, x in lo..hi (the end when f never gets there).
+double rising(const std::function<double(double)>& f, double target, double lo, double hi) {
+    if (target <= f(lo))
+        return lo;
+    if (target >= f(hi))
+        return hi;
+    for (int i = 0; i < 48; ++i) {
+        const double mid = 0.5 * (lo + hi);
+        (f(mid) < target ? lo : hi) = mid;
+    }
+    return 0.5 * (lo + hi);
+}
+
+// The vowels' loudness constants for a bank at `osRate`: 120 000 terms per vowel, so worked out once per
+// rate and kept for the few rates in use (the interfaces run on one thread).
+const std::array<double, kVowelCount>& vowelComp(double osRate) {
+    struct Entry {
+        double rate = -1.0;
+        std::array<double, kVowelCount> comp{};
+    };
+    static std::array<Entry, 8> cache{};
+    static std::size_t next = 0;
+    for (const auto& e : cache) {
+        if (e.rate == osRate)
+            return e.comp;
+    }
+    auto& e = cache[next];
+    next = (next + 1) % cache.size();
+    e.comp = computeVowelCompDb(osRate);
+    e.rate = osRate;
+    return e.comp;
+}
+
+TractLaw tractLawFor(const TractSettings& s, const EngineRate& rate) {
+    const double fo = rate.os();
+    const auto targets = mixVowels(s.vowelA, s.vowelB, static_cast<double>(s.morph), static_cast<double>(s.shift),
+                                   static_cast<double>(s.q), vowelComp(fo));
+    return tractLaw(targets, static_cast<double>(s.amount), fo);
+}
+
+SculptLaw sculptLawFor(const SculptSettings& s, const EngineRate& rate) {
+    return sculptLaw(s.mode, static_cast<double>(s.first), s.count, static_cast<double>(s.spread),
+                     static_cast<double>(s.depth), static_cast<double>(s.resonance), static_cast<double>(s.width),
+                     rate.f0, rate.os());
+}
+
+double filterCutoff(const FilterSettings& s, const EngineRate& rate) {
+    return filterCutoffHz(static_cast<double>(s.reach), rate.f0, rate.os());
+}
 } // namespace
 
+EngineRate engineRate(float hz, double sampleRate, int factor) {
+    EngineRate r;
+    r.f0 = hz > 0.0f ? static_cast<double>(hz) : static_cast<double>(kPictureF0);
+    r.sampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
+    r.factor = std::max(1, factor);
+    return r;
+}
+
 float harmonicPosition(float harmonic) { return std::log(harmonic) / std::log(kSculptTop); }
-
-float sideGainAt(float hz, float xover) {
-    const float r4 = std::pow(hz / xover, 4.0f), hp = r4 / (1.0f + r4);
-    return hp * hp;
-}
-
-float growlGainAt(float h, float split) {
-    const float r4 = std::pow(h / split, 4.0f), q8 = std::pow(h / (1.1f * split), 8.0f);
-    return r4 / (1.0f + r4) * q8 / (1.0f + q8);
-}
-
-float subGainAt(float h, float split) { return 1.0f / (1.0f + std::pow(h / split, 4.0f)); }
-
-float splitHarmonic(float split, float f0) {
-    return f0 > 0.0f ? static_cast<float>(subSplitHz(static_cast<double>(split), static_cast<double>(f0))) / f0 : split;
-}
-
-GraphCurve<kShapePoints> subPeriod(float subWarmth) {
-    GraphCurve<kShapePoints> values{};
-    const float sw = std::clamp(subWarmth, 0.0f, 1.0f);
-    for (std::size_t i = 0; i < values.size(); ++i) {
-        const float p = kTwoPi * static_cast<float>(i) / static_cast<float>(values.size() - 1);
-        const float fund = std::sin(p);
-        values[i] = sw <= 1.0e-4f
-                        ? fund
-                        : (fund + sw * (0.24f * std::sin(2.0f * p) + 0.14f * std::sin(3.0f * p))) / (1.0f + 0.24f * sw);
-    }
-    return values;
-}
 
 // The engine's models (engine/src/voice_core.h), without their DC offsets so
 // every model fills the same -1..1 band.
@@ -84,202 +125,197 @@ GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseD
     return values;
 }
 
-// Analogue prototypes of the engine's filters (engine/src/voice_core.h) at s = jw,
-// w in multiples of the cutoff. Drive saturates and so has no linear picture.
-GraphCurve<kShapePoints> filterResponse(FilterType type, float reach, float resonance) {
+// ---- Filter ------------------------------------------------------------------------------------------
+
+GraphCurve<kShapePoints> filterResponse(const FilterSettings& s, const EngineRate& rate) {
     const ParamSpec& range = spec(ParamId::reach);
-    const float res = std::clamp(resonance, 0.0f, 1.0f);
-    const float cutoff = std::clamp(reach, range.min, range.max);
-    const std::complex<float> one(1.0f, 0.0f);
+    const double cutoff = filterCutoff(s, rate), drive = filterDriveGain(static_cast<double>(s.drive));
     GraphCurve<kShapePoints> values{};
     for (std::size_t i = 0; i < values.size(); ++i) {
-        const float position = static_cast<float>(i) / static_cast<float>(values.size() - 1);
-        const float w = range.min * std::pow(range.max / range.min, position) / cutoff;
-        const std::complex<float> s(0.0f, w);
-        // |numerator| / |denominator|, kept apart so a pole on the axis cannot divide by zero.
-        float numerator = 1.0f;
-        float denominator = 1.0f;
-        switch (type) {
-        case FilterType::clean: // 24 dB/oct Butterworth
-            denominator = std::sqrt(1.0f + std::pow(w, 8.0f));
-            break;
-        case FilterType::ladder: // four poles under negative feedback, passband loss made up part way
-        case FilterType::postPole1: {
-            const float k = (type == FilterType::postPole1 ? 4.35f : 4.2f) * res;
-            numerator = 1.0f + (type == FilterType::postPole1 ? 0.55f : 0.4f) * k;
-            denominator = std::abs((one + s) * (one + s) * (one + s) * (one + s) + k);
-            break;
-        }
-        case FilterType::ms20: { // Korg 35: two poles, positive feedback through a high-pass
-            const float k = 2.1f * res;
-            denominator = std::abs(s * s + (2.0f - k) * s + one);
-            break;
-        }
-        case FilterType::lowpass:
-        case FilterType::notch: { // state-variable, damping from Butterworth down
-            const float damping = std::sqrt(2.0f) * (1.0f - 0.98f * res);
-            if (type == FilterType::notch)
-                numerator = std::abs(s * s + one);
-            denominator = std::abs(s * s + damping * s + one);
-            break;
-        }
-        }
-        const float magnitude = numerator / std::max(denominator, 1.0e-6f);
-        values[i] = std::clamp(20.0f * std::log10(std::max(magnitude, 1.0e-6f)), kFilterFloorDb, kFilterCeilingDb);
+        const double hz = logAcross(range.min, range.max, i, values.size()) * rate.f0;
+        values[i] = clampDb(
+            filterResponseDb(s.type, hz, cutoff, static_cast<double>(s.resonance), drive, rate.os(), rate.sampleRate),
+            kFilterFloorDb, kFilterCeilingDb);
     }
     return values;
 }
 
-GraphCurve<kShapePoints> formantResponse(int vowelA, int vowelB, float morph, float shiftSt, float qAmt) {
-    constexpr float kLow = 150.0f, kHigh = 5000.0f, kRangeDb = 36.0f;
-    const Vowel& a = kVowels[static_cast<std::size_t>(std::clamp(vowelA, 0, 5))];
-    const Vowel& b = kVowels[static_cast<std::size_t>(std::clamp(vowelB, 0, 5))];
-
-    const float shiftRatio = std::exp2(std::clamp(shiftSt, -24.0f, 24.0f) / 12.0f);
-    const float qNorm = std::clamp(qAmt, 0.0f, 1.0f);
-    const float bwScale = qNorm <= 0.5f ? lerpF(2.38f, 1.0f, qNorm * 2.0f) : lerpF(1.0f, 0.42f, (qNorm - 0.5f) * 2.0f);
-
-    std::array<float, kFormantCount> hz{}, bandwidth{}, gain{};
-    for (std::size_t k = 0; k < kFormantCount; ++k) {
-        hz[k] = std::clamp(std::exp(lerpF(std::log(a.hz[k]), std::log(b.hz[k]), morph)) * shiftRatio, 90.0f, 12000.0f);
-        bandwidth[k] =
-            std::max(20.0f, std::exp(lerpF(std::log(a.bandwidthHz[k]), std::log(b.bandwidthHz[k]), morph)) * bwScale);
-        gain[k] = std::pow(10.0f, lerpF(a.gainDb[k], b.gainDb[k], morph) / 20.0f);
-    }
-
+GraphCurve<kShapePoints> filterBoundResponse(float reach, const EngineRate& rate) {
+    const ParamSpec& range = spec(ParamId::reach);
+    const double cutoff = topCutoffHz(static_cast<double>(reach), rate.f0, rate.os());
     GraphCurve<kShapePoints> values{};
-    float peak = -1000.0f;
     for (std::size_t i = 0; i < values.size(); ++i) {
-        const float position = static_cast<float>(i) / static_cast<float>(values.size() - 1);
-        const float f = kLow * std::pow(kHigh / kLow, position);
-        std::complex<float> sum(0.0f, 0.0f);
-        for (std::size_t k = 0; k < kFormantCount; ++k) {
-            const float q = hz[k] / bandwidth[k];
-            const float detune = f / hz[k] - hz[k] / f;
-            const std::complex<float> bp = std::complex<float>(1.0f, 0.0f) / std::complex<float>(1.0f, q * detune);
-            const float sign = (k & 1u) == 0u ? 1.0f : -1.0f;
-            sum += (sign * gain[k]) * bp;
-        }
-        values[i] = 20.0f * std::log10(std::max(std::abs(sum), 1.0e-6f));
-        peak = std::max(peak, values[i]);
+        const double hz = logAcross(range.min, range.max, i, values.size()) * rate.f0;
+        values[i] = clampDb(filterResponseDb(FilterType::clean, hz, cutoff, 0.0, 1.0, rate.os(), rate.sampleRate),
+                            kFilterFloorDb, kFilterCeilingDb);
     }
-    for (float& v : values)
-        v = std::max(0.0f, 1.0f - (peak - v) / kRangeDb);
     return values;
 }
+
+float filterHandleHarmonic(const FilterSettings& s, const EngineRate& rate) {
+    const double at = filterCutoff(s, rate) / rate.f0;
+    return static_cast<float>(s.type == FilterType::notch ? static_cast<double>(kNotchHandleRatio) * at : at);
+}
+
+float filterHandleDb(const FilterSettings& s, const EngineRate& rate) {
+    const double hz = static_cast<double>(filterHandleHarmonic(s, rate)) * rate.f0;
+    // The filter's own level: no host Nyquist (the oversampled rate's own stands in for it).
+    return static_cast<float>(filterResponseDb(s.type, hz, filterCutoff(s, rate), static_cast<double>(s.resonance),
+                                               filterDriveGain(static_cast<double>(s.drive)), rate.os(), rate.os()));
+}
+
+float filterReachAt(FilterType type, float harmonic) {
+    return type == FilterType::notch ? harmonic / kNotchHandleRatio : harmonic;
+}
+
+float filterResonanceFor(const FilterSettings& s, float db, const EngineRate& rate) {
+    if (s.type == FilterType::clean)
+        return s.resonance;
+    // The ladders and the MS-20 rise without bound towards self-oscillation; the SVF types up to Resonance 1.
+    const double edge = filterSelfOscillationRes(s.type);
+    const double top = edge < 1.0 ? edge * (1.0 - 1.0e-7) : 1.0;
+    FilterSettings at = s;
+    const auto level = [&at, &rate](double res) {
+        at.resonance = static_cast<float>(res);
+        return static_cast<double>(filterHandleDb(at, rate));
+    };
+    return static_cast<float>(rising(level, static_cast<double>(db), 0.0, top));
+}
+
+// ---- Sculpt ------------------------------------------------------------------------------------------
+
+GraphCurve<kSculptPoints> sculptResponse(const SculptSettings& s, const EngineRate& rate) {
+    GraphCurve<kSculptPoints> values{};
+    const auto law = sculptLawFor(s, rate);
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const double hz = logAcross(1.0, static_cast<double>(kSculptTop), i, values.size()) * rate.f0;
+        // From the host's Nyquist up the decimator has taken everything.
+        values[i] = hz >= 0.5 * rate.sampleRate ? -kSculptRangeDb
+                                                : clampDb(law.responseDbAt(hz), -kSculptRangeDb, kSculptRangeDb);
+    }
+    return values;
+}
+
+namespace {
+// Where the band handle sits in Hz: the first band's centre (held at 0.45 fo), or the comb's pitch.
+double sculptHandleHz(const SculptSettings& s, const SculptLaw& law, const EngineRate& rate) {
+    if (s.mode == SculptMode::comb)
+        return combPitchHz(static_cast<double>(s.first) * rate.f0 *
+                               sculptStereoRatio(s.mode, static_cast<double>(s.width)),
+                           rate.os());
+    return law.hz[0];
+}
+} // namespace
+
+float sculptHandleHarmonic(const SculptSettings& s, const EngineRate& rate) {
+    return static_cast<float>(sculptHandleHz(s, sculptLawFor(s, rate), rate) / rate.f0);
+}
+
+float sculptHandleDb(const SculptSettings& s, const EngineRate& rate) {
+    const auto law = sculptLawFor(s, rate);
+    return static_cast<float>(law.responseDbAt(sculptHandleHz(s, law, rate)));
+}
+
+float sculptFirstAt(const SculptSettings& s, float harmonic) {
+    return harmonic / static_cast<float>(sculptStereoRatio(s.mode, static_cast<double>(s.width)));
+}
+
+float sculptDepthFor(const SculptSettings& s, float db, const EngineRate& rate) {
+    SculptSettings at = s;
+    const auto level = [&at, &rate](double depth) {
+        at.depth = static_cast<float>(depth);
+        return static_cast<double>(sculptHandleDb(at, rate));
+    };
+    return static_cast<float>(rising(level, static_cast<double>(db), -1.0, 1.0));
+}
+
+// ---- Tract -------------------------------------------------------------------------------------------
+
+GraphCurve<kShapePoints> formantResponse(const TractSettings& s, const EngineRate& rate) {
+    const auto law = tractLawFor(s, rate);
+    GraphCurve<kShapePoints> values{};
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const double hz = logAcross(kTractLowHz, kTractHighHz, i, values.size());
+        values[i] = clampDb(law.responseDbAt(hz), kTractFloorDb, kTractCeilingDb);
+    }
+    return values;
+}
+
+float formantF1Hz(const TractSettings& s, const EngineRate& rate) {
+    const auto band = tractLawFor(s, rate).band[0];
+    return static_cast<float>(std::atan(band.g) * rate.os() / hba::dsp::kPi);
+}
+
+float formantF1Db(const TractSettings& s, const EngineRate& rate) {
+    const auto law = tractLawFor(s, rate);
+    return static_cast<float>(law.responseDbAt(std::atan(law.band[0].g) * rate.os() / hba::dsp::kPi));
+}
+
+// ---- Fold --------------------------------------------------------------------------------------------
 
 GraphCurve<kShapePoints> foldTransfer(FoldType type, float drive, float asym, float extent) {
-    const float gain = feel::driveGain(drive);
-    const double bias = 0.5 * static_cast<double>(asym);
+    const auto gain = static_cast<double>(feel::driveGain(drive));
+    const double offset = 0.5 * static_cast<double>(asym);
     GraphCurve<kShapePoints> values{};
     for (std::size_t i = 0; i < values.size(); ++i) {
         const double x =
-            static_cast<double>(lerpF(-extent, extent, static_cast<float>(i) / static_cast<float>(values.size() - 1)));
-        const double shaped = static_cast<double>(gain) * x + bias;
-        double y = shaped;
-        switch (type) {
-        case FoldType::fold:
-            y = hba::dsp::TriangleFoldShaper::eval(shaped) - hba::dsp::TriangleFoldShaper::eval(bias);
-            break;
-        case FoldType::sine:
-            y = hba::dsp::SineFoldShaper::eval(shaped) - hba::dsp::SineFoldShaper::eval(bias);
-            break;
-        case FoldType::tube:
-            y = hba::dsp::TanhShaper::eval(shaped) - hba::dsp::TanhShaper::eval(bias);
-            break;
-        case FoldType::buchla:
-            y = hba::dsp::Buchla259Shaper::eval(shaped) - hba::dsp::Buchla259Shaper::eval(bias);
-            break;
-        case FoldType::clip:
-            y = hba::dsp::HardClipShaper::eval(shaped) - hba::dsp::HardClipShaper::eval(bias);
-            break;
-        case FoldType::parabolic:
-            y = hba::dsp::ParabolicClipShaper::eval(shaped) - hba::dsp::ParabolicClipShaper::eval(bias);
-            break;
-        case FoldType::asymSoft:
-            y = hba::dsp::AsymSoftShaper::eval(shaped) - hba::dsp::AsymSoftShaper::eval(bias);
-            break;
-        case FoldType::asymTube:
-            y = hba::dsp::AsymMiddleShaper::eval(shaped) - hba::dsp::AsymMiddleShaper::eval(bias);
-            break;
-        case FoldType::wrap:
-            y = hba::dsp::ModuloWrapShaper::eval(shaped) - hba::dsp::ModuloWrapShaper::eval(bias);
-            break;
-        case FoldType::rectifier:
-            y = hba::dsp::RectifierShaper::eval(shaped) - hba::dsp::RectifierShaper::eval(bias);
-            break;
-        case FoldType::bounce:
-            y = hba::dsp::SoftBounceShaper::eval(shaped) - hba::dsp::SoftBounceShaper::eval(bias);
-            break;
-        }
-        values[i] = static_cast<float>(std::clamp(y, -1.15, 1.15));
+            static_cast<double>(extent) * (2.0 * static_cast<double>(i) / static_cast<double>(values.size() - 1) - 1.0);
+        values[i] = static_cast<float>(std::clamp(foldTransferAt(type, gain, offset, x), -1.15, 1.15));
     }
     return values;
 }
 
-GraphCurve<kSculptPoints> sculptResponse(float sculpt, int count, float spread, float depth, float resonance,
-                                         SculptMode mode) {
-    GraphCurve<kSculptPoints> values{};
-    if (std::abs(depth) < 1.0e-4f)
-        return values;
-    const float q = feel::sculptQ(resonance);
-    std::vector<float> centres;
-    for (int i = 0; i < count; ++i) {
-        const float centre = sculpt * std::pow(spread, static_cast<float>(i));
-        if (centre > kSculptTop)
-            break;
-        centres.push_back(centre);
-    }
+GraphCurve<kSparkPoints> foldOnSine(FoldType type, float drive, float asym, float warp, const EngineRate& rate) {
+    // It runs the shaper over a whole cycle at the fold's rate (about 17 600 samples at F1): kept while
+    // nothing it draws changes (the interfaces run on one thread).
+    struct Key {
+        FoldType type;
+        float drive, asym, warp;
+        double f0, sampleRate;
+        int factor;
+        bool operator==(const Key&) const = default;
+    };
+    static std::optional<Key> last;
+    static GraphCurve<kSparkPoints> kept{};
+    const Key key{type, drive, asym, warp, rate.f0, rate.sampleRate, rate.factor};
+    if (last && *last == key)
+        return kept;
+    // One cycle, both ends drawn: the law's kSparkPoints - 1 phases and the first again at the end.
+    const auto cycle =
+        tf::foldOnSine(type, static_cast<double>(feel::driveGain(drive)), 0.5 * static_cast<double>(asym),
+                       static_cast<double>(warp), rate.f0, foldRateHz(rate.sampleRate, rate.factor), kSparkPoints - 1);
+    GraphCurve<kSparkPoints> values{};
+    for (std::size_t i = 0; i < values.size(); ++i)
+        values[i] = static_cast<float>(cycle[i % cycle.size()]);
+    last = key;
+    kept = values;
+    return values;
+}
 
-    if (mode == SculptMode::bell) {
-        const float gainDb = feel::sculptGainDb(depth);
-        const float gLin = std::pow(10.0f, gainDb / 20.0f);
-        for (std::size_t i = 0; i < values.size(); ++i) {
-            const float harmonic = std::pow(kSculptTop, static_cast<float>(i) / static_cast<float>(values.size() - 1));
-            float db = 0.0f;
-            for (const float centre : centres) {
-                const float detune = harmonic / centre - centre / harmonic;
-                const std::complex<float> bp = std::complex<float>(1.0f, 0.0f) / std::complex<float>(1.0f, q * detune);
-                const std::complex<float> h = std::complex<float>(1.0f, 0.0f) + (gLin - 1.0f) * bp;
-                db += 20.0f * std::log10(std::max(std::abs(h), 1.0e-4f));
-            }
-            values[i] = std::clamp(db, -kSculptRangeDb, kSculptRangeDb);
-        }
-        return values;
-    }
+// ---- Sub ---------------------------------------------------------------------------------------------
 
-    if (mode == SculptMode::phaser) {
-        const float fb = std::clamp(0.75f * resonance, 0.0f, 0.78f);
-        const float wet = std::clamp(std::abs(depth), 0.0f, 1.0f);
-        const float polarity = depth < 0.0f ? -1.0f : 1.0f;
-        for (std::size_t i = 0; i < values.size(); ++i) {
-            const float harmonic = std::pow(kSculptTop, static_cast<float>(i) / static_cast<float>(values.size() - 1));
-            std::complex<float> ap(1.0f, 0.0f);
-            for (const float centre : centres) {
-                const float w = harmonic / centre;
-                const float r = 1.0f - w * w;
-                const float im = w / std::max(0.7f, 0.45f * q);
-                ap *= std::complex<float>(r, -im) / std::complex<float>(r, im);
-            }
-            const std::complex<float> loop = ap / (std::complex<float>(1.0f, 0.0f) - fb * ap);
-            const std::complex<float> h = (1.0f - 0.5f * wet) + (0.5f * wet * polarity) * loop;
-            values[i] = std::clamp(20.0f * std::log10(std::max(std::abs(h), 1.0e-3f)), -kSculptRangeDb, kSculptRangeDb);
-        }
-        return values;
-    }
+float sideGainAt(float hz, float xover) {
+    const float r4 = std::pow(hz / xover, 4.0f), hp = r4 / (1.0f + r4);
+    return hp * hp;
+}
 
-    const float fbMag = std::clamp((0.35f + 0.56f * resonance) * std::abs(depth), 0.0f, 0.91f);
-    const float fb = depth < 0.0f ? -fbMag : fbMag;
-    const float wet = std::clamp(std::abs(depth), 0.0f, 1.0f);
-    for (std::size_t i = 0; i < values.size(); ++i) {
-        const float harmonic = std::pow(kSculptTop, static_cast<float>(i) / static_cast<float>(values.size() - 1));
-        const float phase = kTwoPi * harmonic / std::max(sculpt, 0.5f);
-        const float damp = 1.0f / (1.0f + 0.015f * harmonic);
-        const std::complex<float> z = std::polar(fb * damp, -phase);
-        const std::complex<float> comb = std::complex<float>(1.0f, 0.0f) / (std::complex<float>(1.0f, 0.0f) - z);
-        const std::complex<float> h = (1.0f - wet) + wet * (0.45f * comb);
-        values[i] = std::clamp(20.0f * std::log10(std::max(std::abs(h), 1.0e-3f)), -kSculptRangeDb, kSculptRangeDb);
-    }
+float growlGainAt(float h, float split) {
+    const float r4 = std::pow(h / split, 4.0f), q8 = std::pow(h / (1.1f * split), 8.0f);
+    return r4 / (1.0f + r4) * q8 / (1.0f + q8);
+}
+
+float subGainAt(float h, float split) { return 1.0f / (1.0f + std::pow(h / split, 4.0f)); }
+
+float splitHarmonic(float split, float f0) {
+    return f0 > 0.0f ? static_cast<float>(subSplitHz(static_cast<double>(split), static_cast<double>(f0))) / f0 : split;
+}
+
+GraphCurve<kShapePoints> subAtOutputCycle(float warmth, float fitDegrees, float subSplit, const EngineRate& rate) {
+    const auto sub = subAtOutput(static_cast<double>(warmth), static_cast<double>(fitDegrees), rate.f0,
+                                 subSplitHz(static_cast<double>(subSplit), rate.f0), rate.sampleRate);
+    GraphCurve<kShapePoints> values{};
+    for (std::size_t i = 0; i < values.size(); ++i)
+        values[i] = static_cast<float>(sub.at(static_cast<double>(i) / static_cast<double>(values.size() - 1)));
     return values;
 }
 

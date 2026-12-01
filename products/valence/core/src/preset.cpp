@@ -26,6 +26,9 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
     }
 
     Preset preset;
+    // A preset's matrix is what its file lists: none when it lists none (serialisePreset leaves an empty
+    // matrix out), never the init patch's routes.
+    preset.modMatrix = ModMatrix{};
     for (const auto& [key, value] : root.items()) {
         if (key == "name" || key == "category") {
             if (!value.is_string()) {

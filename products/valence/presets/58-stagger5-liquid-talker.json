@@ -4,7 +4,7 @@
     "cutoff1": 560.0,
     "res1": 0.68,
     "drive": 0.58,
-    "filterBalance": 0.0,
+    "filterBalance": 1.0,
     "cutoff2": 1100.0,
     "hyperDetune": 0.42,
     "hyperDensity": 7.0,
@@ -35,14 +35,14 @@
     "ladderPreSat": true,
     "vintageAir": "Fixed-Pt 24",
     "filtEnvAmt": 0.42,
-    "ampAttack": 0.004,
-    "ampDecay": 0.42,
+    "ampAttack": 0.00301,
+    "ampDecay": 1.02,
     "ampSustain": 0.88,
-    "ampRelease": 0.16,
-    "filtAttack": 0.008,
-    "filtDecay": 0.45,
+    "ampRelease": 0.354,
+    "filtAttack": 0.00602,
+    "filtDecay": 1.09,
     "filtSustain": 0.28,
-    "filtRelease": 0.22,
+    "filtRelease": 0.486,
     "lfo1Shape": "Sync Custom",
     "lfo1Rate": 1.05,
     "lfo1Dest": "Cutoff 1",
@@ -57,7 +57,7 @@
     "delayMix": 0.0,
     "delayTime": 0.375,
     "reverbMix": 0.04,
-    "reverbDecay": 1.2,
+    "reverbDecay": 1.08,
     "playMode": "Legato",
     "glide": 0.065,
     "bendRange": "2 st",
@@ -138,7 +138,7 @@
         {
             "source": "Macro 8",
             "dest": "Reverb Size",
-            "amount": 0.4
+            "amount": 0.35
         }
     ]
 }

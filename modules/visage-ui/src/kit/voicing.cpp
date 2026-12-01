@@ -41,12 +41,13 @@ Graph& glideGraph(Page& page, const Voicing& v, float x, float y, float w, float
     }
     g.setInsets(10.0f, 20.0f, 10.0f, 16.0f);
     const int glide = v.glide, mode = v.glideMode;
+    const auto progress = v.glideProgress;
     if (glide < 0)
         return g;
     const auto& spec = ctx.model.param(glide);
     const float longest = std::max(spec.max, 1.0e-6f);
     const auto trace = std::make_shared<Trace>();
-    g.onPaint = [&ctx, glide, mode, longest, trace](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [&ctx, glide, mode, longest, trace, progress](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         std::string caption = "Glide";
         if (mode >= 0)
@@ -69,7 +70,9 @@ Graph& glideGraph(Page& page, const Voicing& v, float x, float y, float w, float
         for (std::size_t i = 0; i < pitch.size(); ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(pitch.size() - 1);
             const float at = u * u * longest;
-            pitch[i] = time <= 1.0e-6f ? 1.0f : std::clamp(at / time, 0.0f, 1.0f);
+            pitch[i] = time <= 1.0e-6f ? 1.0f
+                       : progress      ? std::clamp(progress(at, time), 0.0f, 1.0f)
+                                       : std::clamp(at / time, 0.0f, 1.0f);
         }
         trace->set(pitch, -0.08f, 1.08f);
         trace->draw(canvas, graph, Trace::Look::light, 0.0f);

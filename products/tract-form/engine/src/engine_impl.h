@@ -13,8 +13,11 @@
 #include "voice_core.h"
 
 #include "tf/feel.h"
+#include "tf/fold_law.h"
+#include "tf/sub_law.h"
 #include "tf/modulation.h"
 #include "tf/modulators.h"
+#include "tf/staging.h"
 #include "tf/voice_pitch.h"
 
 #include <hba/dsp/control.h>
@@ -56,41 +59,34 @@ constexpr double kBendRange = 2.0;
 constexpr double kMinBpm = 20.0;
 constexpr double kMaxBpm = 999.0;
 constexpr double kPpqTolerance = 1e-5; // quarters; larger jumps re-anchor the clock
-// Gain staging. The sub is a sine whose peak after its low-pass is known
-// exactly every control period, so the growl gets its own static ceiling
-// G = ceiling x margin - sub peak (lowered further only while the sub's own
-// transients rise above that peak). The growl path, in order:
+// Gain staging (tf::staging, shared with the interface). Everything works under an
+// internal full scale of 1 and Ceiling is an output gain at the very end, so it
+// changes the level and nothing else. The growl path, in order:
 //   LR4 high-pass at the split -> detail::Squash -> x kGrowlGain -> mid/side
-//   -> at 4x, kClipPasses times: soft clipper towards G, then BW4
-//      high-pass at kPostClipSplitRatio x the split on both channels (the clipper regenerates f0 and
-//      2 f0 from a harmonic growl; the high-pass keeps them out of the sub
-//      band but lifts the clipped peaks, which the next pass trims)
-//   -> look-ahead true-peak limiter on the growl alone, threshold G, slow
-//      release, catching what the clipper and high-pass overshoot
+//   -> at 4x, kClipPasses times: soft clipper at a fixed fraction of the
+//      growl's own ceiling (staging::kGrowlCeiling), then BW4 high-pass at
+//      kPostClipSplitRatio x the split on both channels (the clipper
+//      regenerates f0 and 2 f0 from a harmonic growl; the high-pass keeps them
+//      out of the sub band but lifts the clipped peaks, which the next pass trims)
+//   -> look-ahead true-peak limiter on the growl alone (Limit), slow release:
+//      it catches what the clipper and high-pass overshoot, and makes room for
+//      a hot sub (staging::growlThreshold: growl x growlLevel + sub peak under
+//      the margin), which shows as gain reduction
 //   -> x growlLevel (linear), then the sub is added.
-// So the clipper is driven by the patch and kGrowlGain alone, and growlLevel
-// is a level: the growl reaches at most G x growlLevel <= G.
-// The sub and the master tap take the same 4x trip and the limiter's delay
-// and are never processed, so nothing the growl does modulates the sub band;
-// a second limiter touches the sub only if the sub alone exceeds the ceiling.
-// With limit on, sum peak <= G + sub peak <= ceiling. The final linked soft
-// clip is the safety net: it caps at 0 dBFS with limit on and at +12 dBFS
-// with limit off. kGrowlGain sets how hard the clipper is driven: lightly on the
-// default patch, hard on a dense one. At F1, lanes off: the default patch's
-// clipper works 2.4 dB mean, the hot one's 2.1-2.5; the default's growl - sub
-// is -9.4 dB at growlLevel 0.76 and -7.0 at 1. (More gain does not raise it:
-// at 4 and 6 the clipped, limited growl at level 1 still reads -7.4 re sub,
-// because its peaks are held to G whatever drives them.)
+// So the clipper is driven by the patch and kGrowlGain alone: Sub, Ceiling and
+// Limit never change how hard it works, and Sub is the sub's level. The sub and
+// the master tap take the same 4x trip and the limiter's delay and are never
+// processed, so nothing the growl does modulates the sub band; a second limiter
+// touches the sub only if the sub alone exceeds full scale. The final linked
+// soft clip is the safety net: it caps at full scale with Limit on and at +12 dB
+// with Limit off, and the Ceiling gain follows it. kGrowlGain sets how hard the
+// clipper is driven: lightly on the default patch, hard on a dense one.
 // The stack's side voices sit at this level of the centre (their detune is
 // tf::stackCents, in voice_pitch.h).
 constexpr double kStackSideLevel = 0.85;
-// The filter's Drive range, and in the Pre position the Clean low-pass that
-// bounds the fold, this many times above Reach.
-constexpr double kFilterMaxDriveDb = 24.0;
-constexpr double kTopHarmonicRatio = 4.0;
+// The filter's Drive range (kFilterMaxDriveDb) and, in the Pre position, the Clean low-pass that bounds
+// the fold (kTopHarmonicRatio x Reach) are tf/filter_law.h's.
 constexpr double kGrowlGain = 2.4;
-constexpr double kGrowlCeilingMargin = 0.96605;      // -0.3 dB, for inter-sample peaks
-constexpr double kGrowlCeilingFloor = 1e-3;          // -60 dBFS: a sub at or above the ceiling leaves the growl this
 constexpr double kGrowlLimiterReleaseSeconds = 0.12; // > 3 periods of E1 (41 Hz): no ripple at the note rate
 constexpr double kSubHoldSeconds = 0.06;             // > 2 periods of E1
 constexpr double kSubReleaseSeconds = 0.25;
@@ -105,14 +101,14 @@ using ClipTrip = BaseRate4x;
 constexpr std::size_t kClipPasses = 2;
 constexpr double kPostClipSplitRatio = 1.10;
 
-inline int effectiveOversampling(double sampleRate, int requested) {
+// Quality runs the factor it names at every host rate (the next power of two, at most 16).
+inline int effectiveOversampling(int requested) {
     int factor = 1;
     while (factor < requested && factor < detail::kMaxOversampling)
         factor *= 2;
-    const int divisor = sampleRate >= 176400.0 ? 4 : sampleRate >= 88200.0 ? 2 : 1;
-    const int minimum = requested >= 2 ? 2 : 1;
-    return std::max(minimum, factor / divisor);
+    return factor;
 }
+// The fold's own rate (foldTargetFactor) is tf/fold_law.h's.
 
 // Oversampled-domain control values, ramped per oversampled sample.
 enum Os : std::size_t {
@@ -166,16 +162,7 @@ enum Base : std::size_t {
     baseCount
 };
 
-// |H| of the engine's LR4 low-pass (two TPT Butterworth sections) at `hz`:
-// 1 / (1 + W^4) with W the pre-warped frequency ratio. Zero at and above
-// Nyquist, where the decimator has already removed the sub.
-inline double lr4LowpassMagnitude(double hz, double cutoff, double sampleRate) noexcept TF_NONBLOCKING {
-    if (hz >= 0.499 * sampleRate)
-        return 0.0;
-    const double w = std::tan(kPi * std::max(0.0, hz) / sampleRate) / detail::SvfCoefs::prewarp(cutoff, sampleRate);
-    const double w2 = w * w;
-    return 1.0 / (1.0 + w2 * w2);
-}
+// The sub's LR4 low-pass, its lag and level at a frequency: tf/sub_law.h.
 // Smoothed values that are not modulation destinations (those are smoothed where routes are applied).
 enum Sm : std::size_t { filterPosSm, tractPosSm, limitOn, bend, smCount };
 // Smoothed sources: the controllers, Random, and the macros.
@@ -194,7 +181,7 @@ struct Engine::Impl {
     int decimatorDelay = 0;
     double decimatorDelayExact = 0.0;
     double tickCoef = 1.0, delayTickCoef = 1.0;
-    std::array<double, detail::kVowelCount> vowelComp{};
+    std::array<double, kVowelCount> vowelComp{};
 
     // Oversampled domain. Voice A runs through channel A's tract, fold, Reach
     // and Weight, voice B through channel B's; Width mixes them after that.
@@ -281,7 +268,7 @@ struct Engine::Impl {
     std::array<double, 4> envelopeSet{}; // the amp envelope's attack, decay, sustain and release as last set
     std::array<detail::Smoother, kFormantCount * 3 + 1> formantSmooth{};
     detail::Smoother cycleSmooth;                                             // feedback delay in cycles of the note
-    std::array<detail::Smoother, detail::kSculptMaxBands> sculptGainSmooth{}; // dB, per band
+    std::array<detail::Smoother, kSculptMaxBands> sculptGainSmooth{};         // dB, per band
     int countdown = 0;
     bool snapNext = true;
 
@@ -329,6 +316,7 @@ struct Engine::Impl {
     float hz = 0.0f;
     float grDb = 0.0f;
     float clipDb = 0.0f, clipMeanDb = 0.0f; // growl clipper over the last block
+    float squashMakeupDb = 0.0f;            // Squash's make-up gain after the last block
     double clipMaxDb = 0.0, clipSumDb = 0.0;
     double uiPpq = 0.0;     // the modulators' clock, host position or free-running
     double uiNotePpq = 0.0; // note-relative clock for Retrig and Envelope

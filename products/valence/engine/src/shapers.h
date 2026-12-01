@@ -20,13 +20,25 @@
 
 namespace vl::detail {
 
+// The engine rate Valence was voiced at (48 kHz at the default 2x). A constant that has to be per sample is
+// set from this rate and scaled to the rate the engine runs, so it sounds the same at every oversampling
+// factor (and at every host rate) as it did here.
+inline constexpr double kReferenceEngineRate = 96000.0;
+
 class ChannelSaturator {
   public:
     void prepare(double sampleRate) noexcept VL_NONBLOCKING {
         sr_ = std::max(sampleRate, 8000.0);
         dcCoef_ = std::exp(-hba::dsp::kTwoPi * 14.0 / sr_);
+        holdScale_ = sr_ / kReferenceEngineRate;
         spice_.prepare(sr_);
         reset();
+    }
+
+    // Bit/Rate's sample-and-hold rate in Hz at a drive (0..1): the same at every engine rate.
+    static double bitRateHoldHz(double drive01) noexcept VL_NONBLOCKING {
+        const double d = std::clamp(drive01, 0.0, 1.0);
+        return kReferenceEngineRate / (1.0 + d * d * 24.0);
     }
 
     void reset() noexcept VL_NONBLOCKING {
@@ -105,10 +117,13 @@ class ChannelSaturator {
         }
 
         case SatType::bitRate: {
-            const double rateDiv = 1.0 + d * d * 24.0;
+            // Holds for (1 + 24 d^2) samples of the reference rate (bitRateHoldHz), counted at this rate.
+            const double rateDiv = (1.0 + d * d * 24.0) * holdScale_;
             srCounter_ += 1.0;
             if (srCounter_ >= rateDiv) {
                 srCounter_ -= rateDiv;
+                if (srCounter_ >= rateDiv) // a hold shorter than a sample (low drive at a low rate)
+                    srCounter_ = std::fmod(srCounter_, rateDiv);
                 const double bits = 14.0 - d * 10.2;
                 const double levels = std::exp2(bits);
                 const double clamped = std::clamp(x * (1.0 + 0.8 * d), -1.2, 1.2);
@@ -180,6 +195,7 @@ class ChannelSaturator {
     hba::dsp::SpiceOverdrive spice_{};
 
     double sr_ = 48000.0;
+    double holdScale_ = 0.5;
     double dcCoef_ = 0.998;
     double dcX1_ = 0.0;
     double dcY1_ = 0.0;

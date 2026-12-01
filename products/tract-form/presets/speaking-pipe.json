@@ -206,8 +206,8 @@
         },
         {
             "source": "Macro 1",
-            "dest": "tract",
-            "amount": 0.1
+            "dest": "tractShift",
+            "amount": -0.1
         },
         {
             "source": "Macro 2",

@@ -36,10 +36,14 @@ own ceiling under the sub, so however hard it is driven, the sub does not move.
 - **Sculpt**: up to six notches or peaks placed on harmonics of the note.
 - **Fit**: rotates the sub against the growl so the two waveforms interleave.
 - **Mid/side**: everything below the crossover is mono.
-- **Movement**: four tempo-locked lanes. Each can target one of thirteen parameters,
-  play a curve you draw, or follow another lane at a ratio of its rate.
-- **Eight macros**: Coupling, Beat, Reach, Tract, Warp, Sculpt, Motion, Width.
-  They are the plugin's first eight parameters, so a controller maps them first.
+- **Modulation**: six modulators (Sync, Retrig, Envelope, Free, Free R), each
+  playing one of nine shapes or a curve you draw, or following another at a ratio
+  of its rate; with velocity, note, mod wheel, aftertouch, CC74, random and the
+  eight macros, routed to 67 parameters through a 32-slot matrix, each route with
+  its own response curve.
+- **Eight macros**, written for each preset and named for what they do there; route
+  them to anything. They are the plugin's first eight parameters, so a controller
+  maps them first.
 - **Resample**: renders four bars offline at 16× oversampling to a WAV file.
 - **58 factory presets** in six categories: Reese, Neuro, Talk, Sub, Motion,
   Pluck & Stab.
@@ -50,9 +54,9 @@ own ceiling under the sub, so however hard it is driven, the sub does not move.
 |---|---|
 | Voices | 1 (monophonic, last-note priority, glide) |
 | Oversampling | 2×, 4× or 8× live; 16× for Resample |
-| Latency | 108 samples at 48 kHz (2× and 4×), reported to the host |
+| Latency | 108 samples at 48 kHz (2× and 4×; 107 at 8×), reported to the host |
 | Parameters | 109, of which 64 can be automated |
-| Sub stability | The sub band varies by under 0.25 dB while all four lanes modulate their default targets at full depth |
+| Sub stability | The sub band varies by under 0.25 dB while every modulator moves its default target at full depth |
 | Processor use | About 6% of one core at 4× on an Apple M4 Max |
 | Interface | One resizable screen, drawn entirely as vectors |
 

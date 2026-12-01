@@ -303,7 +303,33 @@ class ModFdnReverb4 {
         }
         dampCoef_ = hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * 5800.0), 1.0 / sr_);
         hpCoef_ = hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * 110.0), 1.0 / sr_);
+        // Each line's damping low-pass, sub high-pass and fractional read lose a little on every trip round the
+        // loop; the decay gains make that loss up at kRt60Hz, so the tail falls 60 dB in the Size's time
+        // there (and sooner above, through the damping). The loop's gain peaks a fraction of a dB above its
+        // value at kRt60Hz, so it stays below unity at every Size.
+        loopFilterGain_ = loopFilterGainAt(kRt60Hz);
+        gainsForRt60_ = -1.0;
         reset();
+    }
+
+    // Where Size is the reverb's RT60: the mid band.
+    static constexpr double kRt60Hz = 1000.0;
+
+    // The gain one trip round a line has at `hz`, apart from its decay gain: the damping and sub high-pass
+    // (one-poles) and the modulated read's linear interpolation, averaged over its fraction (the modulation
+    // sweeps the fraction many times a second).
+    double loopFilterGainAt(double hz) const noexcept VL_NONBLOCKING {
+        const double w = hba::dsp::kTwoPi * hz / sr_;
+        // |(1 - f) + f z^-1|^2 = 1 - 2 f (1 - f)(1 - cos w); its mean over f in [0, 1) is 1 - (1 - cos w) / 3.
+        const double interpolation = std::sqrt(1.0 - (1.0 - std::cos(w)) / 3.0);
+        const auto onePoleLow = [w](double a) {
+            const double p = 1.0 - a; // y += a (x - y): a / (1 - p z^-1)
+            return a / std::sqrt(1.0 - 2.0 * p * std::cos(w) + p * p);
+        };
+        // The high-pass is the input less a one-pole low-pass of it: (1 - z^-1)(1 - a) / (1 - (1 - a) z^-1).
+        const double hp = 1.0 - hpCoef_;
+        const double high = hp * std::sqrt(2.0 - 2.0 * std::cos(w)) / std::sqrt(1.0 - 2.0 * hp * std::cos(w) + hp * hp);
+        return onePoleLow(dampCoef_) * high * interpolation;
     }
 
     void reset() noexcept VL_NONBLOCKING {
@@ -339,6 +365,13 @@ class ModFdnReverb4 {
         constexpr std::array<double, kLines> kModRates{0.23, 0.31, 0.37, 0.43};
         const double rt60 = std::clamp(decaySec, 0.2, 9.0);
         const double modDepth = 5.5 * (sr_ / 48000.0);
+        if (rt60 != gainsForRt60_) {
+            // A line L samples long must lose 60 dB in rt60 seconds: 10^(-3 L / (rt60 sr)) a trip, of which
+            // its filters already take loopFilterGain_ at kRt60Hz.
+            gainsForRt60_ = rt60;
+            for (std::size_t i = 0; i < kLines; ++i)
+                decayGain_[i] = std::pow(10.0, -3.0 * baseDelay_[i] / (rt60 * sr_)) / loopFilterGain_;
+        }
 
         std::array<double, kLines> d{};
         double e = 0.0;
@@ -360,9 +393,7 @@ class ModFdnReverb4 {
             hp_[i] += hpCoef_ * (damp_[i] - hp_[i]);
             const double shaped = damp_[i] - hp_[i];
 
-            // RT60 exact decay factor per line: g_i = 10^(-3 * L_i / (rt60 * sr))
-            const double g = std::min(0.965, std::pow(10.0, -3.0 * baseDelay_[i] / (rt60 * sr_)));
-            d[i] = shaped * g;
+            d[i] = shaped * decayGain_[i];
             e += d[i] * d[i];
         }
 
@@ -404,6 +435,9 @@ class ModFdnReverb4 {
     std::array<double, kLines> modPhase_{};
     double dampCoef_ = 0.5;
     double hpCoef_ = 0.01;
+    double loopFilterGain_ = 1.0;
+    double gainsForRt60_ = -1.0;
+    std::array<double, kLines> decayGain_{};
     double tailEnergy_ = 0.0;
     bool sleeping_ = true;
 };

@@ -854,8 +854,12 @@ void Tape::paint(visage::Canvas& canvas) {
                     hi = std::max(hi, v);
                 }
             }
-            const float far = std::clamp(pos + swing * hi, 0.0f, 1.0f);
-            const float near = std::clamp(pos + swing * lo, 0.0f, 1.0f);
+            const auto railEnd = [&](float v) {
+                if (const auto m = ctx.model.moved(id(), value(), r.amount * v))
+                    return railNorm(*m);
+                return std::clamp(pos + swing * v, 0.0f, 1.0f);
+            };
+            const float far = railEnd(hi), near = railEnd(lo);
             const bool lit = ctx.hoverSource == r.source || (depthDrag_ && r.slot == depthSlot_);
             const float yy = ry - ctx.px(3.5f) - ctx.px(3.0f) * static_cast<float>(row++);
             canvas.setColor(lit ? ctx.theme.accent : ctx.theme.inkA(0.62f));

@@ -23,7 +23,7 @@ has its own ceiling beneath it, so distortion never ducks the low end.
 
 The growl is made from harmonics of the note. Reach sets how high they go,
 Weight leans them towards the bottom, and Sculpt cuts notches on chosen
-harmonics. A vowel filter and a wave folder do the talking. Four movement lanes
+harmonics. A vowel filter and a wave folder do the talking. Six modulators
 play curves you draw, and can follow one another to keep related motions in
 step.
 
@@ -45,9 +45,10 @@ chosen harmonics, and stays in tune across the keyboard. Beat lock makes the two
 voices beat once per note division, for a reese that rolls in time. A
 five-formant vowel filter and an anti-aliased wave folder give it a voice.
 
-Four tempo-locked movement lanes each play a curve you draw, aimed at any of
-thirteen parameters. A lane can follow another at a ratio, so one gesture can drive
-several parts of the sound at once.
+Six modulators each play a shape or a curve you draw, in time or free, and a
+32-slot matrix aims them, the macros and your controller at any of 67
+parameters, each route with its own response curve. A modulator can follow
+another at a ratio, so one gesture can drive several parts of the sound at once.
 
 Tract Form is open source and runs as VST3 and standalone on macOS, Windows and Ubuntu, with Audio Unit on macOS.
 

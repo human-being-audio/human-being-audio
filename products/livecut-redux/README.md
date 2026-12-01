@@ -79,7 +79,7 @@ Two controls in the header shape what leaves the plug-in on either surface:
 - **Sub Anchor** (Off, 40 to 200 Hz) keeps the input's sub-bass under the
   cuts: below the crossover the dry low end plays in mono, untouched, and only
   the band above it is cut, so the kick and sub stay steady on a club system.
-- **Limiter** is a zero-latency linked stereo safety limiter: the identity up
+- **Limiter** is a memoryless linked stereo safety limiter (no look-ahead): the identity up
   to -1.1 dBFS, then a smooth shoulder that never reaches 0 dBFS. The header's
   meter shows its gain reduction under the output peaks.
 

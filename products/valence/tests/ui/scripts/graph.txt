@@ -1,5 +1,7 @@
-# The displays are controls. Filter 1's response: drag its cutoff handle to 2 kHz and 50% resonance,
-# double-click it to reset; type a value into the compact cutoff beside it.
+# The displays are controls. Filter 1's response: its cutoff handle sits on the response as set, at the
+# cutoff. A press below the curve brings the cutoff to 2 kHz and the resonance down to where the response
+# meets the pointer; dragging the handle up raises the resonance until the response is under the pointer;
+# a sideways drag moves only the cutoff. Double-click it to reset; type a value into the compact cutoff.
 focus 1
 tick 20
 move 588 639
@@ -8,10 +10,31 @@ drag 630 625
 drag 677 609
 up 677 609
 expect cutoff1 2000 40
-expect res1 0.5 0.01
+expect res1 0 0.01
+tick 20
+move 677 577
+down 677 577
+drag 677 570
+tick 3
+drag 677 562
+tick 3
+drag 677 552
+tick 3
+up 677 552
+expect cutoff1 2000 40
+expect res1 0.74 0.03
 tick 10
 shot graph-filter.png
-dbl 677 609
+move 677 552
+down 677 552
+drag 690 552
+drag 705 552
+up 705 552
+expect res1 0.74 0.03
+expect cutoff1 2916 40
+tick 10
+move 705 552
+dbl 705 552
 expect cutoff1 2400 1
 expect res1 0.25 0.001
 down 960 505
@@ -19,3 +42,15 @@ up 960 505
 type 800
 tick 10
 expect cutoff1 800 1
+# The first event of a sideways drag leaves the resonance alone too: from a cutoff where the measured level
+# differs (25 Hz, below what the window resolves) to 51 Hz.
+param cutoff1 25
+param res1 0.74
+tick 20
+move 382 560
+down 382 560
+drag 392 560
+drag 400 560
+up 400 560
+expect res1 0.74 0.001
+expect cutoff1 50.8 1

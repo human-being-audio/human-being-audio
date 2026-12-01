@@ -191,6 +191,16 @@ float Model::reach(int param) const {
     return span > 0.0 ? std::max(1.0e-6f, static_cast<float>(info.reach / span)) : 1.0e-6f;
 }
 
+// Reach bars end where the engine takes the value: Tract Form's octave destinations sit on power-skewed
+// rails, so a share of the range in octaves is not a share of the rail.
+std::optional<float> Model::moved(int param, float base, float sum) const {
+    const auto dest = modDestFor(static_cast<ParamId>(param));
+    if (!dest)
+        return std::nullopt;
+    // Unwrapped (a phase pushed past 360 degrees stays past it), so the rail clamps the bar at its end.
+    return static_cast<float>(applyModulation(modDestInfo(*dest), static_cast<double>(base), static_cast<double>(sum)));
+}
+
 std::string_view Model::destGroup(int param) const { return groupOf(static_cast<ParamId>(param)); }
 
 std::vector<std::string> Model::destGroupOrder() const {

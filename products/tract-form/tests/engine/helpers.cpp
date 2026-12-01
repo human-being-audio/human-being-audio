@@ -24,7 +24,9 @@ Rendered render(Engine& engine, const Setup& setup, const std::vector<NoteEvent>
     out.master.resize(n);
     out.growl.resize(n);
     out.growlPre.resize(n);
-    std::vector<float> l(static_cast<std::size_t>(setup.block)), r(l.size()), m(l.size()), g(l.size()), gp(l.size());
+    out.sub.resize(n);
+    std::vector<float> l(static_cast<std::size_t>(setup.block)), r(l.size()), m(l.size()), g(l.size()), gp(l.size()),
+        sb(l.size());
     engine.pitchBend(setup.bend);
     engine.setModCurves(setup.curves);
     engine.setRoutes(setup.routes);
@@ -46,7 +48,8 @@ Rendered render(Engine& engine, const Setup& setup, const std::vector<NoteEvent>
         if (next < events.size()) end = std::min(end, std::max(pos + 1, events[next].frame));
         const int len = static_cast<int>(end - pos);
         transport.ppq = setup.ppqStart + static_cast<double>(pos + frameOffset) * qps;
-        engine.process(setup.params, transport, l.data(), r.data(), len, Taps { m.data(), g.data(), gp.data() });
+        engine.process(setup.params, transport, l.data(), r.data(), len,
+                       Taps{m.data(), g.data(), gp.data(), sb.data()});
         for (int i = 0; i < len; ++i) {
             const auto o = static_cast<std::size_t>(pos + i);
             const auto s = static_cast<std::size_t>(i);
@@ -55,6 +58,7 @@ Rendered render(Engine& engine, const Setup& setup, const std::vector<NoteEvent>
             out.master[o] = m[s];
             out.growl[o] = g[s];
             out.growlPre[o] = gp[s];
+            out.sub[o] = sb[s];
         }
         const auto& modulation = engine.modulation();
         out.modValues.push_back(modulation.modValue);

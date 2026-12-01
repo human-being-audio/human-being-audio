@@ -80,6 +80,18 @@ enum class FilterRouting : std::uint8_t {
     split = 3,
 };
 
+// Filter Balance mixes the two filters' outputs: -1 is Filter 1's alone, +1 Filter 2's alone, Centre half
+// of each (a linear crossfade). In Serial 4 the two outputs are taps of one chain (after Filter 1, after
+// Filter 2, which filters Filter 1's output); in Parallel and Split they are two filters side by side.
+// Serial 6 always runs Filter 2 after its six-pole stage, so Balance does nothing there.
+constexpr bool filterBalanceApplies(FilterRouting routing) noexcept { return routing != FilterRouting::serial6; }
+
+// Filter 2's share of the output (0..1) at a balance of -1..1; Filter 1 has the rest.
+constexpr double filterBalanceShare(double balance) noexcept {
+    const double share = 0.5 * (balance + 1.0);
+    return share < 0.0 ? 0.0 : (share > 1.0 ? 1.0 : share);
+}
+
 enum class SatType : std::uint8_t {
     off = 0,
     lightAsym = 1,
@@ -524,6 +536,7 @@ struct ParamSpec {
 };
 
 extern const std::array<ParamSpec, kParamCount> kParams;
+struct Params;
 inline constexpr std::size_t kMaxAutomatable = 64;
 
 inline const ParamSpec& spec(ParamId id) noexcept VL_NONBLOCKING { return kParams[static_cast<std::size_t>(id)]; }
@@ -535,8 +548,14 @@ float toNormalised(const ParamSpec& s, float real) noexcept VL_NONBLOCKING;
 float fromNormalised(const ParamSpec& s, float norm) noexcept VL_NONBLOCKING;
 std::string formatValue(const ParamSpec& s, float real);
 // A typed value, read the way formatValue writes it ("2.4k", "350 ms", "-3 dB", "40%", "On", a choice's
-// name). Clamped to the range; nothing if it cannot be read.
+// name; for an LFO's rate also a note value, "1/8"). Clamped to the range; nothing if it cannot be read.
 std::optional<float> parseValueText(const ParamSpec& s, std::string_view text);
+
+// An LFO rate as the instrument shows it: the note value it plays when the LFO is tempo-synced, else in Hz.
+// parseValueText reads both forms back.
+std::string formatLfoRate(float rateHz, bool synced);
+// Whether a rate control's LFO is tempo-synced in `params` (false for any other parameter).
+bool rateIsSynced(ParamId rate, const Params& params) noexcept;
 
 struct Params {
     std::array<float, kParamCount> values{};

@@ -257,12 +257,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.32
+            "amount": 0.1
         },
         {
             "source": "Macro 7",
-            "dest": "subWarmth",
-            "amount": 0.7
+            "dest": "subSplit",
+            "amount": 0.8
         },
         {
             "source": "Macro 8",

@@ -29,12 +29,17 @@ struct TelemetrySnapshot {
     float peakDbRight = -96.0f;
     float gainReductionDb = 0.0f;
 
+    // What the newest note plays (its first unison voice), every route, LFO and envelope included, after the
+    // engine's clamps; the controls' values while no note sounds. Res is what the filters run (at most 0.99).
     float effCutoff1 = 2400.0f;
     float effCutoff2 = 6500.0f;
     float effDrive = 0.30f;
     float effMorph = 0.25f;
     float effDetune = 0.38f;
     float effFilterBal = 0.0f;
+    float effDensity = 5.0f;
+    float effRes1 = 0.25f;
+    float effRes2 = 0.15f;
     float lfo1Value = 0.0f;
     float lfo2Value = 0.0f;
     float lfo1Phase = 0.0f;

@@ -23,7 +23,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Sub-Anchor & safety limiter",
-        "Keep sub-bass mono and rock-solid beneath breakbeat chops with a global LR4 Sub-Anchor crossover (40–200 Hz) and zero-latency C² linked safety limiter.",
+        "Keep sub-bass mono and rock-solid beneath breakbeat chops with a global LR4 Sub-Anchor crossover (40–200 Hz) and a memoryless C² linked safety limiter.",
       ],
       [
         "One-drag WAV & A/B workflow",
@@ -39,19 +39,19 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "prisms",
     alt: "Tract Form’s oscillator flow, Pre/Post formant tract, live analysis, modulation arcs and four movement lanes",
-    body: "One master sine phase-modulates two reese voices, each a sine, saw, pulse or resonant phase-distortion oscillator stacked up to seven deep, and becomes a clean, locked mono sub underneath. Shape them through a resonant filter that follows the note, morph vowels, fold, carve Sculpt notches and animate four tempo-locked lanes.",
+    body: "One master sine phase-modulates two reese voices, each a sine, saw, pulse or resonant phase-distortion oscillator stacked up to seven deep, and becomes a clean, locked mono sub underneath. Shape them through a resonant filter that follows the note, morph vowels, fold, carve Sculpt notches, and move any of it with six modulators and eight macros through a 32-slot matrix.",
     features: [
       [
         "Reese core and resonant filter",
-        "Sine, Saw, Pulse or resonant PD per voice, stacked up to seven deep; a Clean, Ladder, MS-20, Low-pass or Notch filter that tracks the note before or after the fold; and a phase-locked mono sub that never moves.",
+        "Sine, Saw, Pulse or resonant PD per voice, stacked up to seven deep; a Clean, Ladder, MS-20, Low-pass, Notch or Post-P1 filter that tracks the note before or after the fold; and a phase-locked mono sub that never moves.",
       ],
       [
         "Pre/Post vocal tract & Stereo Sculpt",
-        "Morph six vowels before or after wavefolding, carve multi-notch Bell, Phaser or Comb Stereo Sculpt, and drive everything via four Sync/Retrig/1-Shot lanes plus smooth CC1, CC74, aftertouch and RPN pitch bend.",
+        "Morph six vowels before or after wavefolding, carve multi-notch Bell, Phaser or Comb Stereo Sculpt, and route six modulators (Sync, Retrig, Envelope, Free or Free R), eight macros, velocity, CC1, CC74 and aftertouch to 67 destinations in a 32-slot matrix, each route with its own response curve.",
       ],
       [
         "Resample & A/B workflow",
-        "Render four bars offline with 16× oversampling and drag the WAV into a session, with zero-latency C² safety limiting, 64-step Undo/Redo and A/B compare.",
+        "Render four bars offline with 16× oversampling and drag the WAV into a session, with look-ahead safety limiting, 64-step Undo/Redo and A/B compare.",
       ],
     ],
     credits: "Includes 58 factory presets, eight macros, Undo/Redo and A/B compare.",
@@ -71,7 +71,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Inter-stage ADAA2 drive & Sub Lock",
-        "Place Tube, Clip, Fold, Buchla or Sine saturation before, between or after filter stages with matched 2×/4×/8× HIIR oversampling, mono LR4 Sub Lock and zero-latency safety limiting.",
+        "Place Tube, Clip, Fold, Buchla or Sine saturation before, between or after filter stages with matched 2×/4×/8× HIIR oversampling, mono LR4 Sub Lock and look-ahead safety limiting.",
       ],
       [
         "Audio imprint, Env lanes & A/B",
@@ -239,24 +239,24 @@ const PRODUCT_DETAILS = {
     hue: 16,
     bpm: 128,
     form: "prisms",
-    alt: "Valence 2.0’s dual-oscillator HyperSaw and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 17-mode ADAA2 saturation and Spice stage, visual 8-slot Mod Matrix and studio FX rack",
-    body: "Sixteen-voice virtual-analog, HyperSaw, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 17 ADAA2 and Spice distortion models, an interactive 8-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
+    alt: "Valence 2.0’s dual-oscillator HyperSaw and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 16-mode saturation and Spice stage, visual 16-slot Mod Matrix and studio FX rack",
+    body: "Sixteen-voice virtual-analog, HyperSaw, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 14 ADAA2 shapers and Spice drives, an interactive 16-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
     features: [
       [
         "HyperSaw, 16 IFFT wavetables & User WAV",
         "Layer 9-saw HyperSaw, Classic VA, Formant, WavePWM, Grain Complex, TZFM or 16 mipmapped IFFT wavetables—plus drag-and-drop mono WAV/AIFF/FLAC FFT resynthesis—with full-voice stereo unison and quadrature LFO phase spread.",
       ],
       [
-        "Dual filters, Bode FreqShift & 17-mode saturation",
-        "Route Post-Pole-1 asymmetric ladder, 5-pole Staggered Filter, elliptic Hilbert FreqShift and continuous VariSlope in Series, Split, Parallel or Stereo Spread with 17 ADAA2 shapers, key-tracked Rate+Follow and five Spice stompboxes.",
+        "Dual filters, Bode FreqShift & 16-mode saturation",
+        "Route Post-Pole-1 asymmetric ladder, 5-pole Staggered Filter, elliptic Hilbert FreqShift and continuous VariSlope in Serial 4, Serial 6, Parallel or Split with nine ADAA2 shapers, five ADAA2 Spice stompboxes, and Bit/Rate and key-tracked Rate+Follow rate reducers.",
       ],
       [
-        "Visual 8-slot Mod Matrix, 12-pole Phaser & Tape Delay",
-        "Patch ten modulation sources to fourteen destinations inline beside drawable tempo-locked LFO curves, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and zero-latency safety limiting.",
+        "Visual 16-slot Mod Matrix, 12-pole Phaser & Tape Delay",
+        "Patch 17 modulation sources, eight macros among them, to 45 destinations in a 16-slot matrix beside drawable tempo-locked LFO curves, each route with its own response curve, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and look-ahead safety limiting.",
       ],
     ],
     credits:
-      "Includes 72 factory presets, visual 8-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
+      "Includes 72 factory presets, eight macros, a visual 16-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
   },
 };
 
@@ -358,10 +358,10 @@ export const FIELD_GUIDE_CHAPTERS = [
     hue: PRODUCTS_BY_SLUG["livecut-redux"].hue,
     title: "Causal Cubic Resampling & Zero-Click Breakbeat Slicing",
     summary:
-      "Deconstruct how Livecut Redux (GPL-3.0 free forever) captures rolling audio rings, performs causal cubic tape braking and pitch-climbing ratchets, and guards output peaks at zero latency.",
+      "Deconstruct how Livecut Redux (GPL-3.0 free forever) captures rolling audio rings, performs causal cubic tape braking and pitch-climbing ratchets, and guards output peaks with a memoryless C² limiter.",
     topics: [
       "Causal Cubic Resampling",
-      "Zero-Latency C² Limiter",
+      "Memoryless C² Limiter",
       "Ring Buffer Capture",
       "GPL-3.0 Heritage",
     ],
@@ -465,7 +465,7 @@ export const FIELD_GUIDE_CHAPTERS = [
       "1/sqrt(N) HyperSaw & Quadrature Unison",
       "Post-Pole-1 Ladder & Continuous VariSlope",
       "Elliptic Allpass Hilbert FreqShift",
-      "17-Mode ADAA2 & Spice Stompboxes",
+      "Closed-Form ADAA2 Shapers & Spice Stompboxes",
     ],
   },
   {

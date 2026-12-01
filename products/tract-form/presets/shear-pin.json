@@ -251,17 +251,17 @@
         {
             "source": "Macro 1",
             "dest": "weight",
-            "amount": -0.9
+            "amount": -1.0
         },
         {
             "source": "Macro 1",
             "dest": "aShape",
-            "amount": 0.6
+            "amount": 0.7
         },
         {
             "source": "Macro 1",
             "dest": "bShape",
-            "amount": 0.6
+            "amount": 0.7
         },
         {
             "source": "Macro 2",

@@ -156,14 +156,14 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::filtEnvAmt, "filtEnvAmt", "Filt Env", "%", ParamKind::continuous, -1.0f, 1.0f, 0.42f, 1.0f},
 
     // Envelopes (42..49)
-    {ParamId::ampAttack, "ampAttack", "Amp Atk", "s", ParamKind::continuous, 0.001f, 4.0f, 0.006f, 0.0f},
-    {ParamId::ampDecay, "ampDecay", "Amp Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 0.35f, 0.0f},
+    {ParamId::ampAttack, "ampAttack", "Amp Atk", "s", ParamKind::continuous, 0.0005f, 4.0f, 0.0045f, 0.0f},
+    {ParamId::ampDecay, "ampDecay", "Amp Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 0.85f, 0.0f},
     {ParamId::ampSustain, "ampSustain", "Amp Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.72f, 1.0f},
-    {ParamId::ampRelease, "ampRelease", "Amp Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 0.38f, 0.0f},
-    {ParamId::filtAttack, "filtAttack", "Filt Atk", "s", ParamKind::continuous, 0.001f, 4.0f, 0.008f, 0.0f},
-    {ParamId::filtDecay, "filtDecay", "Filt Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 0.45f, 0.0f},
+    {ParamId::ampRelease, "ampRelease", "Amp Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 0.84f, 0.0f},
+    {ParamId::filtAttack, "filtAttack", "Filt Atk", "s", ParamKind::continuous, 0.0005f, 4.0f, 0.006f, 0.0f},
+    {ParamId::filtDecay, "filtDecay", "Filt Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 1.09f, 0.0f},
     {ParamId::filtSustain, "filtSustain", "Filt Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
-    {ParamId::filtRelease, "filtRelease", "Filt Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 0.45f, 0.0f},
+    {ParamId::filtRelease, "filtRelease", "Filt Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 1.0f, 0.0f},
 
     // Dual LFOs (50..57)
     {ParamId::lfo1Shape, "lfo1Shape", "LFO 1 Shape", "", ParamKind::choice, 0.0f, 11.0f, 0.0f, 1.0f, kLfoShapes},
@@ -182,7 +182,7 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::delayMix, "delayMix", "Delay", "%", ParamKind::continuous, 0.0f, 1.0f, 0.18f, 1.0f},
     {ParamId::delayTime, "delayTime", "Delay Time", "s", ParamKind::continuous, 0.04f, 1.0f, 0.375f, 0.0f},
     {ParamId::reverbMix, "reverbMix", "Reverb", "%", ParamKind::continuous, 0.0f, 1.0f, 0.22f, 1.0f},
-    {ParamId::reverbDecay, "reverbDecay", "Reverb Size", "s", ParamKind::continuous, 0.2f, 8.0f, 2.4f, 0.0f},
+    {ParamId::reverbDecay, "reverbDecay", "Reverb Size", "s", ParamKind::continuous, 0.2f, 8.0f, 1.98f, 0.0f},
 
     // Playability, Quality & Master Output (65..71); the setup choices are not automatable
     {ParamId::playMode, "playMode", "Voice Mode", "", ParamKind::choice, 0.0f, 6.0f, 0.0f, 1.0f, kPlayModes, false},
@@ -233,21 +233,39 @@ std::string formatValue(const ParamSpec& s, float real) {
     if (s.id == ParamId::monoSubHz && v <= 22.0f)
         return "Off";
     if (s.unit == "Hz") {
-        if (v >= 10000.0f)
-            std::snprintf(buf, sizeof buf, "%.1fk Hz", static_cast<double>(v * 0.001f));
-        else if (v >= 1000.0f)
-            std::snprintf(buf, sizeof buf, "%.2fk Hz", static_cast<double>(v * 0.001f));
-        else if (v >= 100.0f)
-            std::snprintf(buf, sizeof buf, "%.0f Hz", static_cast<double>(v));
-        else
-            std::snprintf(buf, sizeof buf, "%.1f Hz", static_cast<double>(v));
-        return buf;
+        // At least two significant figures (0.050 Hz, 0.85 Hz, 2.4 Hz). Each form holds the values it shows
+        // below the next form's start, so a value that rounds up to the next form is written in that one
+        // (0.0996 is "0.10 Hz", 99.96 is "100 Hz") and its text reads back to the same text.
+        struct Form {
+            double below, scale;
+            int decimals;
+            const char* format;
+        };
+        static constexpr std::array<Form, 6> kForms{{{0.1, 1.0, 3, "%.3f Hz"},
+                                                     {1.0, 1.0, 2, "%.2f Hz"},
+                                                     {100.0, 1.0, 1, "%.1f Hz"},
+                                                     {1000.0, 1.0, 0, "%.0f Hz"},
+                                                     {10000.0, 0.001, 2, "%.2fk Hz"},
+                                                     {1.0e30, 0.001, 1, "%.1fk Hz"}}};
+        const auto hz = static_cast<double>(v);
+        for (const auto& form : kForms) {
+            const double unit = std::pow(10.0, form.decimals);
+            const double shown = std::round(hz * form.scale * unit) / unit / form.scale;
+            if (shown < form.below) {
+                std::snprintf(buf, sizeof buf, form.format, hz * form.scale);
+                return buf;
+            }
+        }
     }
     if (s.unit == "s") {
         if (v < 0.0005f)
             return "Off";
-        if (v < 1.0f)
-            std::snprintf(buf, sizeof buf, "%.0f ms", static_cast<double>(v * 1000.0f));
+        // A tenth of a millisecond below 10 ms (a 0.75 ms attack is not "1 ms"), whole ones up to a second.
+        const double ms = static_cast<double>(v) * 1000.0;
+        if (std::round(ms * 10.0) < 100.0)
+            std::snprintf(buf, sizeof buf, "%.1f ms", ms);
+        else if (std::round(ms) < 1000.0)
+            std::snprintf(buf, sizeof buf, "%.0f ms", ms);
         else
             std::snprintf(buf, sizeof buf, "%.2f s", static_cast<double>(v));
         return buf;
@@ -286,12 +304,13 @@ std::string formatValue(const ParamSpec& s, float real) {
         return buf;
     }
     if (s.id == ParamId::filterBalance) {
-        if (std::abs(v) < 0.03f)
+        // The louder filter's share of the output (filterBalanceShare): "F1 75%" is three quarters Filter 1.
+        // Centre only where the shares round to half each.
+        const double f2 = filterBalanceShare(static_cast<double>(v));
+        const long percent = std::lround(100.0 * std::max(f2, 1.0 - f2));
+        if (percent == 50)
             return "Center";
-        if (v < 0.0f)
-            std::snprintf(buf, sizeof buf, "F1 %.0f%%", static_cast<double>(-v * 100.0f));
-        else
-            std::snprintf(buf, sizeof buf, "F2 %.0f%%", static_cast<double>(v * 100.0f));
+        std::snprintf(buf, sizeof buf, "%s %ld%%", f2 < 0.5 ? "F1" : "F2", percent);
         return buf;
     }
     std::snprintf(buf, sizeof buf, "%.2f", static_cast<double>(v));
@@ -312,6 +331,20 @@ float syncDivisionRate(int index) noexcept {
 
 std::string_view syncDivisionLabel(int index) noexcept {
     return kSyncLabels[static_cast<std::size_t>(std::clamp(index, 0, kSyncDivisionCount - 1))];
+}
+
+std::string formatLfoRate(float rateHz, bool synced) {
+    if (synced)
+        return std::string(formatSyncDivision(rateHz));
+    return formatValue(spec(ParamId::lfo1Rate), rateHz);
+}
+
+bool rateIsSynced(ParamId rate, const Params& params) noexcept {
+    if (rate == ParamId::lfo1Rate)
+        return isLfoSynced(params.choice(ParamId::lfo1Shape));
+    if (rate == ParamId::lfo2Rate)
+        return isLfoSynced(params.choice(ParamId::lfo2Shape));
+    return false;
 }
 
 std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
@@ -345,6 +378,13 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
     }
     if (t == "off" && (s.id == ParamId::monoSubHz || s.min <= 0.0f))
         return s.min;
+    if (s.id == ParamId::lfo1Rate || s.id == ParamId::lfo2Rate) {
+        // A synced LFO shows its note value: the rate that selects it.
+        for (int i = 0; i < kSyncDivisionCount; ++i) {
+            if (lower(syncDivisionLabel(i)) == t)
+                return syncDivisionRate(i);
+        }
+    }
     if (s.id == ParamId::filterBalance && t == "center")
         return 0.0f;
     if (s.id == ParamId::oscBalance) {
@@ -365,10 +405,13 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
             return std::nullopt;
         }
     }
-    float sign = 1.0f;
     if (s.id == ParamId::filterBalance && (t.rfind("f1", 0) == 0 || t.rfind("f2", 0) == 0)) {
-        sign = t[1] == '1' ? -1.0f : 1.0f;
-        t = t.substr(2);
+        // "F1 75%": Filter 1's share of the output, as formatValue writes it.
+        char* shareEnd = nullptr;
+        const double share = std::strtod(t.c_str() + 2, &shareEnd) / 100.0;
+        if (shareEnd == t.c_str() + 2 || !std::isfinite(share))
+            return std::nullopt;
+        return clampToRange(s, static_cast<float>(t[1] == '1' ? 1.0 - 2.0 * share : 2.0 * share - 1.0));
     }
 
     char* end = nullptr;
@@ -403,7 +446,7 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
                !(s.unit == "ct" && suffix == "cents")) {
         return std::nullopt;
     }
-    return clampToRange(s, static_cast<float>(v) * sign);
+    return clampToRange(s, static_cast<float>(v));
 }
 
 LfoCurves defaultLfoCurves() noexcept {
@@ -449,6 +492,17 @@ std::optional<ModDest> findModDest(std::string_view name) noexcept {
     return std::nullopt;
 }
 
-ModMatrix defaultModMatrix() noexcept { return ModMatrix{}; }
+// The init patch plays the wheel and aftertouch the way Valence always has, through ordinary routes the
+// player can see, change and remove: aftertouch opens both filters (+0.45 and +0.35 octave) and moves the
+// wave morph (+0.25); the wheel deepens LFO 1 (+0.35). Factory presets carry their own matrices.
+ModMatrix defaultModMatrix() noexcept {
+    const auto amountFor = [](ModDest dest, double move) { return static_cast<float>(move / modDestInfo(dest).reach); };
+    ModMatrix m{};
+    m[0] = {ModSource::aftertouch, ModDest::cutoff1, amountFor(ModDest::cutoff1, 0.45), {}};
+    m[1] = {ModSource::aftertouch, ModDest::cutoff2, amountFor(ModDest::cutoff2, 0.35), {}};
+    m[2] = {ModSource::aftertouch, ModDest::wtMorph, amountFor(ModDest::wtMorph, 0.25), {}};
+    m[3] = {ModSource::modWheel, ModDest::lfo1Amt, amountFor(ModDest::lfo1Amt, 0.35), {}};
+    return m;
+}
 
 } // namespace vl

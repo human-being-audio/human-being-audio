@@ -76,7 +76,13 @@ TEST_CASE("values are formatted for display") {
     CHECK(formatValue(spec(ParamId::mod1Hz), 12.5f) == "12.5 Hz");
     CHECK(formatValue(spec(ParamId::sideGain), 4.2f) == "+4.2 dB");
     CHECK(formatValue(spec(ParamId::ceiling), -0.3f) == "-0.3 dB");
-    CHECK(formatValue(spec(ParamId::aRatio), 1.0f) == "1.000");
+    CHECK(formatValue(spec(ParamId::aRatio), 1.0f) == "×1.000");
+    CHECK(formatValue(spec(ParamId::sculptSpread), 2.0f) == "×2.000");
+    // Two significant figures below 1 Hz.
+    CHECK(formatValue(spec(ParamId::mod1Hz), 0.05f) == "0.050 Hz");
+    CHECK(formatValue(spec(ParamId::mod1Hz), 0.012f) == "0.012 Hz");
+    CHECK(formatValue(spec(ParamId::mod1Hz), 0.01f) == "0.010 Hz");
+    CHECK(formatValue(spec(ParamId::mod1Hz), 0.25f) == "0.25 Hz");
     CHECK(formatValue(spec(ParamId::bPhase), 180.0f) == "180°");
     CHECK(formatValue(spec(ParamId::vowelB), 5.0f) == "u");
     CHECK(formatValue(spec(ParamId::limit), 1.0f) == "On");
@@ -127,6 +133,12 @@ TEST_CASE("a typed value reads back what formatValue writes, for every continuou
 }
 
 TEST_CASE("typed values take the forms a player types") {
+    // Ratios read with the times sign before or after, or none.
+    for (const char* typed : {"x2", "×2", "2x", "2×", "2", "×2.000"}) {
+        CAPTURE(typed);
+        CHECK(parseValueText(spec(ParamId::aRatio), typed) == Approx(2.0f));
+    }
+    CHECK(parseValueText(spec(ParamId::mod1Hz), "0.050 Hz") == Approx(0.05f));
     CHECK(parseValueText(spec(ParamId::coupling), "40") == Approx(0.4f));
     CHECK(parseValueText(spec(ParamId::coupling), "40%") == Approx(0.4f));
     CHECK(parseValueText(spec(ParamId::aPm), "-25 %") == Approx(-0.25f));

@@ -474,6 +474,34 @@ TEST_CASE("Valence host parameters read typed values and factory presets carry n
     auto* decay = proc.state.getParameter("ampDecay");
     CHECK(decay->convertFrom0to1(decay->getValueForText("350 ms")) == Catch::Approx(0.35f).margin(0.001f));
 
+    // An LFO's rate: two figures below 1 Hz, and the note value it plays once it is tempo-synced; each form
+    // reads back through the host to the value that shows the same text.
+    auto* rate = proc.state.getParameter("lfo1Rate");
+    auto* shape = proc.state.getParameter("lfo1Shape");
+    REQUIRE(rate != nullptr);
+    REQUIRE(shape != nullptr);
+    const auto hostText = [](juce::RangedAudioParameter* p, float real) {
+        return p->getText(p->convertTo0to1(real), 64).toStdString();
+    };
+    shape->setValueNotifyingHost(shape->convertTo0to1(static_cast<float>(vl::LfoShape::sine)));
+    CHECK(hostText(rate, 0.05f) == "0.050 Hz");
+    CHECK(hostText(rate, 0.85f) == "0.85 Hz");
+    for (float hz : {0.05f, 0.0731f, 0.42f, 0.85f, 2.4f, 13.7f, 20.0f}) {
+        const auto text = hostText(rate, hz);
+        CAPTURE(hz, text);
+        CHECK(hostText(rate, rate->convertFrom0to1(rate->getValueForText(juce::String(text)))) == text);
+    }
+    shape->setValueNotifyingHost(shape->convertTo0to1(static_cast<float>(vl::LfoShape::syncSine)));
+    for (int i = 0; i < vl::kSyncDivisionCount; ++i) {
+        const auto label = std::string(vl::syncDivisionLabel(i));
+        CAPTURE(label);
+        CHECK(hostText(rate, vl::syncDivisionRate(i)) == label);
+        const float back = rate->convertFrom0to1(rate->getValueForText(juce::String(label)));
+        CHECK(hostText(rate, back) == label);
+    }
+    // LFO 2 keeps its own shape: still free-running, still in Hz.
+    CHECK(hostText(proc.state.getParameter("lfo2Rate"), 2.4f) == "2.4 Hz");
+
     // What Live sees: the macros first, and at most 64 automatable (past that its device panel opens empty).
     const auto& hostParams = proc.getParameters();
     REQUIRE(hostParams.size() >= 8);

@@ -15,6 +15,7 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -100,6 +101,10 @@ public:
     }
 
     double makeupDb() const noexcept TF_NONBLOCKING { return makeupDb_; }
+    // The gain band `b` (0 low, 1 middle, 2 high) applies now, before the make-up, in dB.
+    double bandGainDb(int b) const noexcept TF_NONBLOCKING {
+        return gainDb_[static_cast<std::size_t>(std::clamp(b, 0, kSquashBands - 1))];
+    }
 
 private:
   hba::dsp::SvfCoefs cLow_, cHigh_;
