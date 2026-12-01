@@ -52,6 +52,11 @@ struct Visuals {
     float hz = 0.0f;
     int note = -1; // MIDI note, -1 when silent
     bool gate = false;
+
+    // Where the engine runs: the host's tempo and sample rate, and Quality's oversampling factor.
+    double bpm = 174.0;
+    double sampleRate = 48000.0;
+    int oversampling = 4;
 };
 
 enum class ResampleState { idle, rendering, ready, failed };

@@ -67,6 +67,9 @@ void Analysis::update(ui::Visuals& visuals, float seconds) {
     visuals.gainReductionDb = status.gainReductionDb;
     visuals.growlClipDb = status.growlClipDb;
     visuals.squashMakeupDb = status.squashMakeupDb;
+    visuals.bpm = status.bpm;
+    visuals.oversampling = status.oversampling;
+    visuals.sampleRate = sampleRate;
     visuals.hz = hz;
     visuals.note = status.note;
     visuals.gate = status.gate;

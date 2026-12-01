@@ -231,6 +231,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     status.gainReductionDb = engine_.gainReductionDb();
     status.growlClipDb = engine_.growlClipMeanDb();
     status.squashMakeupDb = engine_.squashMakeupDb();
+    status.bpm = blockStart.bpm;
+    status.oversampling = engine_.oversamplingFactor();
     status.ppq = engine_.modPpq();
     status.notePpq = engine_.notePpq();
     status.freeSec = engine_.freeSeconds();

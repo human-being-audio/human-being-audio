@@ -4,6 +4,7 @@
 #include "graph_curves.h"
 #include "panels.h"
 
+#include "tf/beat_lock.h"
 #include "tf/feel.h"
 #include "tf/staging.h"
 #include "tf/vowels.h"
@@ -188,9 +189,22 @@ void voiceDisplay(Page& p, Context& ctx, float x, bool b) {
         const auto& t = ctx.theme;
         const bool played = graph.sounding();
         hba::kit::drawCaption(canvas, graph, std::string(b ? "B  \xc2\xb7  " : "A  \xc2\xb7  ") + choiceOf(ctx, model));
-        char cents[24];
-        std::snprintf(cents, sizeof cents, "%+.1f ct", static_cast<double>(ctx.model.get(detune)));
-        text(canvas, ctx, cents, graph.width() - graph.px(80.0f), graph.px(0.0f), graph.px(80.0f), graph.px(13.0f),
+        // What this voice plays against f0 x its ratio: Detune x Beat in cents, or under Beat lock the
+        // division and its share of the beat in Hz.
+        char cents[40];
+        const auto& vis = ctx.model.visuals();
+        const double beat = static_cast<double>(playedOr(ctx, ParamId::beat, played));
+        if (ctx.model.get(ParamId::beatLock) >= 0.5f) {
+            const auto shares = beatLockShares(static_cast<double>(playedOr(ctx, ParamId::aDetune, played)),
+                                               static_cast<double>(playedOr(ctx, ParamId::bDetune, played)));
+            const double hz = beatLockHz(vis.bpm, beat) * (b ? shares.b : shares.a);
+            std::snprintf(cents, sizeof cents, "%s  %+.2f Hz",
+                          std::string(choices::beatLock[static_cast<std::size_t>(beatLockDivision(beat))]).c_str(), hz);
+        } else {
+            std::snprintf(cents, sizeof cents, "%+.1f ct",
+                          static_cast<double>(feel::detuneCents(playedOr(ctx, detune, played), static_cast<float>(beat))));
+        }
+        text(canvas, ctx, cents, graph.width() - graph.px(110.0f), graph.px(0.0f), graph.px(110.0f), graph.px(13.0f),
              10.0f, 0.5f, Weight::regular, visage::Font::kRight);
         const float line = std::max(1.0f, graph.px(0.8f));
         hline(canvas, graph.plotX(), graph.toY(0.5f), graph.plotW(), line, t.inkA(0.12f));
@@ -227,7 +241,9 @@ void voiceDisplay(Page& p, Context& ctx, float x, bool b) {
     g.watch = [&ctx, model, ratio, pm, detune] {
         return ctx.model.get(model) * 3.0f + ctx.model.get(ratio) * 5.0f + ctx.model.get(pm) * 7.0f +
                ctx.model.get(ParamId::coupling) * 11.0f + ctx.model.get(ParamId::stack) * 13.0f +
-               ctx.model.get(ParamId::spread) * 17.0f + ctx.model.get(detune) * 0.19f;
+               ctx.model.get(ParamId::spread) * 17.0f + ctx.model.get(detune) * 0.19f +
+               ctx.model.get(ParamId::beat) * 23.0f + ctx.model.get(ParamId::beatLock) * 29.0f +
+               static_cast<float>(ctx.model.visuals().bpm) * 0.031f;
     };
     g.addHandle(handle(ctx.model, b ? "B" : "A", phase, shape));
 }

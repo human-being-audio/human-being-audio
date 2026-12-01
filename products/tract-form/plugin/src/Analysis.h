@@ -31,6 +31,8 @@ class Analysis {
         float gainReductionDb = 0.0f;
         float growlClipDb = 0.0f;
         float squashMakeupDb = 0.0f;
+        double bpm = 174.0;
+        int oversampling = 4;
         double ppq = 0.0;
         double notePpq = 0.0;
         double freeSec = 0.0;
