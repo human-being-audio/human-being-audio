@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -193,6 +194,11 @@ double formulaTimeBelow(const std::function<double(double)>& levelDb, double dbB
 }
 
 } // namespace
+
+// The render's time budget: 150 ms for an interactive picture on a developer's machine. CI's shared runners (two
+// cores, other jobs) hold a 4x looser bound, which still catches a real regression without flaking; the
+// RealtimeSanitizer suite leaves this test out ([timing]), since its instrumentation makes the clock meaningless.
+static double renderBudgetMs() { return std::getenv("CI") != nullptr ? 600.0 : 150.0; }
 
 TEST_CASE("The body's pitch is what bodyPitchHz says, wherever it sounds", "[engine][anatomy]") {
     // A pure sine (FM off, though the prediction carries FM as the engine plays it), so its zero crossings are its
@@ -781,17 +787,10 @@ TEST_CASE("The strike's low rows have no holes: a frame spreads what it cannot r
     }
 }
 
-TEST_CASE("An anatomy renders in well under 150 ms, keyed by what it was rendered from", "[engine][anatomy]") {
-    double worst = 0.0;
-    std::string worstName;
+TEST_CASE("An anatomy is keyed by what it was rendered from, its sum normalised", "[engine][anatomy]") {
     for (const auto& [name, set] : factoryPresets()) {
-        const auto t0 = std::chrono::steady_clock::now();
+        INFO(name);
         const auto a = sb::renderAnatomy(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr);
-        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        if (ms > worst) {
-            worst = ms;
-            worstName = name;
-        }
         CHECK(a->key == sb::anatomyKey(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr));
         CHECK(a->seconds >= 0.1f);
         CHECK(a->seconds <= 2.0f);
@@ -804,10 +803,26 @@ TEST_CASE("An anatomy renders in well under 150 ms, keyed by what it was rendere
         CHECK(loudest == 0.0f);
         CHECK(onsetPeak == Catch::Approx(1.0f));
     }
-    std::printf("time   worst %.1f ms (%s) for a hit at 48 kHz\n", worst, worstName.c_str());
-    CHECK(worst < 150.0);
     auto changed = sb::Params::defaults();
     changed.set(sb::ParamId::drive, 0.5f);
     CHECK(sb::anatomyKey(changed, {}, sb::defaultModCurves(), kSr) !=
           sb::anatomyKey(sb::Params::defaults(), {}, sb::defaultModCurves(), kSr));
+}
+
+TEST_CASE("An anatomy renders within its interactive budget", "[engine][anatomy][timing]") {
+    double worst = 0.0;
+    std::string worstName;
+    for (const auto& [name, set] : factoryPresets()) {
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto a = sb::renderAnatomy(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        if (ms > worst) {
+            worst = ms;
+            worstName = name;
+        }
+        CHECK(a != nullptr);
+    }
+    std::printf("time   worst %.1f ms (%s) for a hit at 48 kHz, budget %.0f ms\n", worst, worstName.c_str(),
+                renderBudgetMs());
+    CHECK(worst < renderBudgetMs());
 }

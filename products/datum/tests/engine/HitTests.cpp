@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -78,6 +79,11 @@ double measuredEnd(const std::vector<float>& l, const std::vector<float>& r) {
 }
 
 } // namespace
+
+// The render's time budget: 150 ms for an interactive picture on a developer's machine. CI's shared runners (two
+// cores, other jobs) hold a 4x looser bound, which still catches a real regression without flaking; the
+// RealtimeSanitizer suite leaves this test out ([timing]), since its instrumentation makes the clock meaningless.
+static double renderBudgetMs() { return std::getenv("CI") != nullptr ? 600.0 : 150.0; }
 
 TEST_CASE("The hit picture's layers add up to the sum, except where the ceiling holds it", "[engine][hit]") {
     // The impact never reaches the shaper and the chain after it is linear but the ceiling, so the core alone and
@@ -420,7 +426,25 @@ TEST_CASE("Each layer of the hit falls 60 dB when the formulas say", "[engine][h
                 worstCore * 1000.0, kCoreToleranceSec * 1000.0, worstImpact * 100.0, kImpactTolerance * 100.0);
 }
 
-TEST_CASE("A hit picture renders in well under 150 ms, keyed by what it was rendered from", "[engine][hit]") {
+TEST_CASE("A hit picture is keyed by what it was rendered from, its sum normalised", "[engine][hit]") {
+    for (const auto& preset : factoryPresets()) {
+        INFO(preset.name);
+        const Patch patch = preset.patch();
+        const auto key = hitKey(preset.params, patch, kSr, 0);
+        const auto picture = renderHit(preset.params, patch, nullptr, kSr, key);
+        CHECK(picture->key == key);
+        CHECK(picture->seconds >= 0.1f);
+        CHECK(picture->seconds <= 2.0f);
+        const auto& sum = picture->db[HitPicture::sum];
+        CHECK(*std::max_element(sum.begin(), sum.end()) == 0.0f);
+    }
+    Params changed = Params::defaults();
+    changed[ParamId::tuneHz] = 60.0f;
+    CHECK(hitKey(changed, Patch{}, kSr, 0) != hitKey(Params::defaults(), Patch{}, kSr, 0));
+    CHECK(hitKey(Params::defaults(), Patch{}, kSr, 1) != hitKey(Params::defaults(), Patch{}, kSr, 0));
+}
+
+TEST_CASE("A hit picture renders within its interactive budget", "[engine][hit][timing]") {
     double worst = 0.0;
     std::string worstName;
     for (const auto& preset : factoryPresets()) {
@@ -433,16 +457,9 @@ TEST_CASE("A hit picture renders in well under 150 ms, keyed by what it was rend
             worst = ms;
             worstName = preset.name;
         }
-        CHECK(picture->key == key);
-        CHECK(picture->seconds >= 0.1f);
-        CHECK(picture->seconds <= 2.0f);
-        const auto& sum = picture->db[HitPicture::sum];
-        CHECK(*std::max_element(sum.begin(), sum.end()) == 0.0f);
+        CHECK(picture != nullptr);
     }
-    std::printf("time   worst %.1f ms (%s) for a hit at 48 kHz\n", worst, worstName.c_str());
-    CHECK(worst < 150.0);
-    Params changed = Params::defaults();
-    changed[ParamId::tuneHz] = 60.0f;
-    CHECK(hitKey(changed, Patch{}, kSr, 0) != hitKey(Params::defaults(), Patch{}, kSr, 0));
-    CHECK(hitKey(Params::defaults(), Patch{}, kSr, 1) != hitKey(Params::defaults(), Patch{}, kSr, 0));
+    std::printf("time   worst %.1f ms (%s) for a hit at 48 kHz, budget %.0f ms\n", worst, worstName.c_str(),
+                renderBudgetMs());
+    CHECK(worst < renderBudgetMs());
 }
