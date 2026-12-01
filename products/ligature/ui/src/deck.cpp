@@ -370,7 +370,8 @@ std::unique_ptr<Page> makePart(Context& ctx, Role role) {
                      ctx.px(10.0f), 0.3f, 7.5f);
             }
         hline(c, gr.plotX(), gr.toY(kStemTop), gr.plotW(), std::max(1.0f, ctx.px(0.8f)), th.inkA(0.1f));
-        caps(c, ctx, "Velocity", gr.plotX() + ctx.px(2.0f), gr.toY(kStemTop) + ctx.px(2.0f), ctx.px(10.0f), 0.3f, 7.5f);
+        caps(c, ctx, "Velocity", gr.plotX(), gr.toY(kStemTop) + ctx.px(2.0f), ctx.px(10.0f), 0.3f, 7.5f,
+             visage::Font::kRight, gr.plotW() - ctx.px(2.0f));
         const float rowH = std::max(ctx.px(2.5f), gr.plotH() * (1.0f - rollY0) / rows - ctx.px(1.0f));
         for (const auto& n : notes) {
             if (n.role != role)
@@ -432,8 +433,35 @@ std::unique_ptr<Page> makePart(Context& ctx, Role role) {
     auto& mute = flags.add("Mute", [&ctx, role] { ctx.edit([role](Document& d) { d.toggleMute(role); }); });
     auto& solo = flags.add("Solo", [&ctx, role] { ctx.edit([role](Document& d) { d.toggleSolo(role); }); });
     auto& keep = flags.add("Keep", [&ctx, role] { ctx.edit([role](Document& d) { d.togglePartLock(role); }); });
-    p.place(flags, kRightX + (role == Role::chords ? 160.0f : 0.0f), kValueTop + 2.0f * kValuePitch + 12.0f,
-            role == Role::chords ? 136.0f : 200.0f, 22.0f);
+    // The part's own trick: the arp yields to the tune (hocket), the tune moves against the bass (contrary), and
+    // the melody can be drawn as a contour on the stage.
+    hba::kit::TextButton* trick = nullptr;
+    if (role == Role::arp)
+        trick = &flags.add("Hocket", [&ctx] { ctx.edit([](Document& d) { d.toggleHocketArp(); }); });
+    else if (role == Role::melody)
+        trick = &flags.add("Contrary", [&ctx] { ctx.edit([](Document& d) { d.toggleContraryMotion(); }); });
+    hba::kit::TextButton* draw = nullptr;
+    if (role == Role::melody)
+        draw = &flags.add("Draw", [&ctx] {
+            ctx.pencil = !ctx.pencil;
+            ctx.changed();
+        });
+    // Its MIDI channel (a leader's; a follower plays its part on channel 1).
+    auto& channel = flags.add("Ch", [] {});
+    channel.setOnClick([&ctx, role, &channel] {
+        visage::PopupMenu m;
+        const int now = ctx.song().part(role).midiChannel;
+        m.addOption(100, "Default (channel " + std::to_string(static_cast<int>(role) + 1) + ")").select(now == 0);
+        for (int ch = 1; ch <= 16; ++ch)
+            m.addOption(ch, "Channel " + std::to_string(ch)).select(now == ch);
+        m.onSelection() = [&ctx, role](int option) {
+            const int ch = option == 100 ? 0 : option;
+            ctx.edit([role, ch](Document& d) { d.setMidiChannel(role, ch); });
+        };
+        m.show(&channel, visage::Point(0.0f, channel.height()));
+    });
+    const float flagsX = role == Role::chords ? kRightX + 150.0f : kRightX;
+    p.place(flags, flagsX, kValueTop + 2.0f * kValuePitch + 12.0f, kRightX + kRightW - flagsX, 22.0f);
     // New takes: three boldnesses of a fresh take, and four ready-made ones to click.
     auto& moves = p.own<ButtonRow>(ctx);
     for (int m = 0; m < 3; ++m) {
@@ -446,11 +474,17 @@ std::unique_ptr<Page> makePart(Context& ctx, Role role) {
     p.place(moves, kRightX + 80.0f, kValueTop + 3.0f * kValuePitch - 12.0f, kRightW - 80.0f, 22.0f);
     auto& takes = p.own<Takes>(ctx, role);
     p.place(takes, kRightX, kValueTop + 3.0f * kValuePitch + 16.0f, kRightW, 44.0f);
-    p.onTick = [&ctx, role, &mute, &solo, &keep] {
-        const auto& part = ctx.song().part(role);
+    p.onTick = [&ctx, role, &mute, &solo, &keep, trick, draw, &channel] {
+        const auto& song = ctx.song();
+        const auto& part = song.part(role);
         mute.setActive(part.mute);
         solo.setActive(part.solo);
         keep.setActive(part.locked);
+        if (trick != nullptr)
+            trick->setActive(role == Role::arp ? song.hocketArp : song.contraryMotion);
+        if (draw != nullptr)
+            draw->setActive(ctx.pencil);
+        channel.setLabel("Ch " + std::to_string(song.channelFor(role)));
         return false;
     };
     p.onDraw = [&p, &ctx](visage::Canvas& c) {

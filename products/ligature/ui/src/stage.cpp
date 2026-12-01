@@ -558,6 +558,17 @@ class ScoreView final : public visage::Frame, public Live {
         for (std::size_t lane = 0; lane < kLaneRoles.size(); ++lane)
             drawLane(canvas, pattern, notes, lane);
         drawPlayhead(canvas);
+        if (ctx_.pencil) { // the melody lane takes a drawn contour
+            canvas.setColor(ctx_.theme.accentA(0.5f));
+            canvas.roundedRectangleBorder(px(kPlotX), px(kLaneY[0]), px(plotW()), px(kLaneH[0]), px(5.0f),
+                                          std::max(1.0f, px(1.0f)));
+            const Rows r = laneRows(0);
+            canvas.setColor(ctx_.theme.accentA(0.95f));
+            for (std::size_t i = 0; i + 1 < stroke_.size(); ++i)
+                canvas.segment(px(stepX(stroke_[i].first)), px(rowY(0, r, stroke_[i].second)),
+                               px(stepX(stroke_[i + 1].first)), px(rowY(0, r, stroke_[i + 1].second)),
+                               std::max(1.0f, px(2.0f)), true);
+        }
         if (!said_.empty() && drag_ == Drag::none)
             drawDescription(canvas, ctx_, said_, saidAt_.x, saidAt_.y, width());
     }
@@ -607,7 +618,10 @@ class ScoreView final : public visage::Frame, public Live {
 
     void mouseDrag(const visage::MouseEvent& e) override {
         const float x = e.position.x / ctx_.scale, y = e.position.y / ctx_.scale;
-        if (drag_ == Drag::boundary) {
+        if (drag_ == Drag::pencil) {
+            addStroke(x, y);
+            redraw();
+        } else if (drag_ == Drag::boundary) {
             const float stepW = plotW() / static_cast<float>(total_);
             const float steps = (x - kPlotX) / stepW;
             const float grid = pressedShift(e) ? 1.0f : 4.0f; // beats, or sixteenths with Shift
@@ -634,7 +648,15 @@ class ScoreView final : public visage::Frame, public Live {
         }
     }
 
-    void mouseUp(const visage::MouseEvent&) override { endDrag(); }
+    void mouseUp(const visage::MouseEvent&) override {
+        if (drag_ == Drag::pencil && stroke_.size() >= 2) {
+            const ItemRef item = ctx_.item;
+            const auto stroke = stroke_;
+            ctx_.edit([item, stroke](Document& d) { d.applyMelodyContour(item, stroke); });
+        }
+        stroke_.clear();
+        endDrag();
+    }
 
     void mouseMove(const visage::MouseEvent& e) override {
         const float x = e.position.x / ctx_.scale, y = e.position.y / ctx_.scale;
@@ -654,7 +676,17 @@ class ScoreView final : public visage::Frame, public Live {
     }
 
   private:
-    enum class Drag { none, boundary, tension };
+    enum class Drag { none, boundary, tension, pencil };
+
+    // A point of a drawn contour: the step across the item and the pitch at that height of the melody lane.
+    void addStroke(float x, float y) {
+        const Rows r = laneRows(0);
+        const float step = std::clamp((x - kPlotX) / plotW() * static_cast<float>(total_), 0.0f,
+                                      static_cast<float>(total_));
+        const int pitch = std::clamp(r.hi - static_cast<int>(std::floor((y - r.top) / r.rowH)), r.lo, r.hi);
+        if (stroke_.empty() || std::abs(stroke_.back().first - step) >= 0.25f)
+            stroke_.push_back({step, pitch});
+    }
 
     float px(float v) const { return ctx_.px(v); }
     float plotW() const { return kPlotRight - kPlotX; }
@@ -801,6 +833,13 @@ class ScoreView final : public visage::Frame, public Live {
     void laneDown(const visage::MouseEvent& e, std::size_t lane, float x, float y) {
         const Role role = kLaneRoles[lane];
         const ItemRef item = ctx_.item;
+        // The pencil: a contour drawn over the melody lane becomes the melody's shape (one undo step on release).
+        if (ctx_.pencil && role == Role::melody && !e.shouldTriggerPopup()) {
+            drag_ = Drag::pencil;
+            stroke_.clear();
+            addStroke(x, y);
+            return;
+        }
         const int bar = std::clamp(static_cast<int>((x - kPlotX) / plotW() * static_cast<float>(total_) / 16.0f), 0,
                                    std::max(0, total_ / 16 - 1));
         if (e.shouldTriggerPopup()) {
@@ -1163,6 +1202,8 @@ class ScoreView final : public visage::Frame, public Live {
             if (y < kLaneY[lane] || y > kLaneY[lane] + kLaneH[lane])
                 continue;
             const int index = noteAt(lane, x, y);
+            if (ctx_.pencil && kLaneRoles[lane] == Role::melody)
+                return "Draw the melody's shape: drag across the lane";
             if (index < 0)
                 return partName(kLaneRoles[lane]) + ": click for its page";
             const auto& n = scoreOf(ctx_).notes(ctx_, ctx_.item)[static_cast<std::size_t>(index)];
@@ -1187,6 +1228,7 @@ class ScoreView final : public visage::Frame, public Live {
         if (t.playing && t.performance.item == ctx_.item)
             k += 0.5f + t.stepInItem;
         k += t.playing ? 0.25f : 0.0f;
+        k += ctx_.pencil ? 0.125f : 0.0f;
         return k;
     }
 
@@ -1196,6 +1238,7 @@ class ScoreView final : public visage::Frame, public Live {
     int dragIndex_ = -1;
     float dragSpanStart_ = 0.0f, dragLast_ = -1.0f;
     bool dragMoved_ = false;
+    std::vector<std::pair<float, int>> stroke_; // the contour being drawn (step, pitch)
     std::string said_;
     visage::Point saidAt_{};
     float drawn_ = -1.0f;

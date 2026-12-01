@@ -159,6 +159,12 @@ std::string formatValue(ParamId id, float real) {
         return std::string(hba::dsp::laneSpeedLabel(v));
     if (id == ParamId::tempo)
         return formatTempo(v);
+    // A strum in whole milliseconds once it is long enough to hear as one; exactly 0 only when it is off.
+    if (id == ParamId::strum && (v == 0.0f || v >= 10.0f)) {
+        char out[24];
+        std::snprintf(out, sizeof out, "%d ms", static_cast<int>(std::lround(v)));
+        return out;
+    }
     return hba::core::formatValueText(static_cast<double>(v), s.style());
 }
 

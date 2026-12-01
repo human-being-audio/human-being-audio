@@ -4,13 +4,21 @@ Ligature is a chord, bass, arp, melody and bridge MIDI plugin for producers who 
 
 ## The window
 
-- **Song strip**: up to four sections (A to D) in a ring, with a bridge between each neighbour. Each section has its own key, length (2, 4 or 8 bars) and chords.
-- **Harmony lane**: every chord with its name, Roman numeral and a plain word for what it does (home, away, pull, colour), plus the tension line. A bridge shows its chords in both keys and tags the pivot chord.
-- **Part lanes**: a piano roll for Melody, Chords, Arp and Bass. The chords lane draws how each voice moves to the next; a held common tone is gold.
-- **Groove lane**: a cell on any 16th (Accent, Rest, Fill, or a 1/32 or 1/64 Roll), Swing and Humanize, and a choice of which parts they act on.
-- **Inspector**: the chord's neighbourhood in three rings (in key, borrowed, outside), voicing, inversion and colour; a part's style, density, register, rate, mutation and other takes; a bridge's route, length and per-part choreography; a section's key, length and the progression library.
-- **Keyboard and lens**: the sounding notes by part, and one sentence about the chord under the playhead.
-- **Stage**: the top bar's Roll | Stage switch replaces the timeline and inspector with a performance deck: section launch pads, bridge pads, a Mood x Energy pad, a four-part mixer and New Idea.
+Ligature is built on the studio's shared design system, so its furniture is where it is in every Human Being Audio instrument: the top bar (presets, Library, A/B, Undo, the built-in sound's meter), the stage, the deck of pages, and the macro bar.
+
+- **The stage** is the song as it plays. The **song strip** across the top holds up to four sections (A to D) and the bridge between each pair, with a launch button on each section and a fire button on each bridge. Under it is the **score** of the section or bridge in focus: the **harmony lane** (each chord's name, Roman numeral and job: home, away, pull or colour, a pivot marked in a key change, and the tension line), then a **piano roll for each part** (Melody, Chords, Arp, Bass). The groove's accents, rests, fills and rolls sit on the ruler. Every note is drawn where, how high and how hard it is sent as MIDI, after swing, strum, length, octave and the modulation. Where that moves a note from where it was written, a faint outline marks the written place. The chords' voices are joined to the next chord's, and a held common tone is lit. Click a chord for its page, drag a chord's edge or its tension dot, click a part's name for its page, and click a melody, arp or bass note to pin it. Hover anything for what it is.
+- **The deck** shows one page at a time. Each page has a plain sentence saying what it is for, its choices on the left, the picture in the middle (which is also the control), and its values on the right.
+  - **Perform:** the built-in sound, the click, one-key chords and the instance's role, a Mood × Energy field (which mode the parts are written in, how open the voicings are), and the feel every part plays with: swing, strum, humanize and tempo.
+  - **Section:** the key on a circle of fifths showing every section's key and the bridges between them (click a key to move the section there), the length, and the progression library.
+  - **Bridge:** its route (Arrangement or Modulation, smooth to bold), its length, and what each part does in each quarter (play, build, fill, drop) under the bridge's chords in both keys.
+  - **Harmony:** the selected chord's neighbourhood (the key's own chords nearest, then borrowed and secondary chords, then outside moves; click one to hear it take over), its voicing, colour and inversion, and its notes on a keyboard beside the chord before.
+  - **Chords, Bass, Melody, Arp:** a part's style, register and rate; its notes as played, with velocity as a stem under each note (velocity and length are handles on its first note); its velocity, length, octave and density; mute, solo and keep; a new take at three boldnesses; and four other takes to click.
+  - **Groove:** the cells for each sixteenth, the parts they act on, the kick pocket, and where the swing puts each sixteenth.
+  - **Motion:** two modulators (shapes drawn on their own bars, synced to the host or restarting with each pass), the sixteen-route matrix and each route's response curve.
+
+## Playing live, and the macros
+
+Velocity, length and octave for each part, strum, swing and the Motion modulators are played live: the engine applies them to each note as it starts, so moving one never rewrites the song. These are what the **eight macros** (the host's first eight parameters, the first bank Push and Live show) and the **matrix** move. Sources are the macros, Motion 1 and 2, **Phrase** (rising across each pass of what plays), **Bridge** (the same, only while a bridge plays: builds that happen between sections) and **Random** (drawn from each note, the same every time). Routes are read at the note: a note takes its velocity, length and octave when it starts. Every factory song has its own eight macros.
 
 ## Live
 
@@ -44,12 +52,13 @@ Ligature plays on its own, so you hear a song before you route it anywhere. **So
 
 ## Files
 
-Songs are JSON with `"format": 2`. The 44 factory songs are in `presets/`; saved songs go to `~/Music/Human Being Audio/Ligature/Presets`. A Ligature 1 session opens on the default song.
+Songs are JSON with `"format": 2`: the sections, bridges and parts, the live values (`"play"`), the macros' names and routes (`"macroNames"`, `"modMatrix"`). The 44 factory songs are in `presets/`, their macros written by `tools/assign_macros.py`; saved songs go to `~/Music/Human Being Audio/Ligature/Presets`, and saved Motion shapes and favourites beside them. A Ligature 1 session opens on the default song.
 
 ## For developers
 
 - `engine` preset: core, engine, studio voices, `lg-render` and their tests, no JUCE or Visage. `dev` preset: everything.
-- `lg-render` renders a song to `.wav` (through the engine, with launches and holds; `--studio` for the studio voices) or `.mid`. `lg-ui-snapshot` renders the editor to a PNG.
+- `lg-render` renders a song to `.wav` (through the engine, with launches, holds and `--macro K=V`; `--studio` for the studio voices) or `.mid`. `lg-ui-snapshot` renders the editor to a PNG or drives it with a script (`tests/ui/scripts`, run as tests), with the real engine playing.
+- What is drawn is what is sent: `lg::playNote` (`core/include/lg/perform.h`) turns a written note into the note sent; the engine and the editor both call it. `tests/PlayEngineTests.cpp` holds the engine's MIDI to it (to a sample, at any block size) and `tests/ui/UiTruthTests.cpp` holds the editor's score to the engine's MIDI.
 - Design: [`research/ligature-2-design.html`](../../research/ligature-2-design.html) (Dossier 08).
 
 ```sh

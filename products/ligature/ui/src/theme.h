@@ -61,6 +61,7 @@ struct Context : hba::kit::Context {
     int chord = 1;                      // the selected chord (span) of `item`
     Role part = Role::chords;           // the part last opened
     bool follow = true;                 // the stage follows what plays
+    bool pencil = false;                // the melody lane takes a drawn contour (the Melody page's Draw)
     std::uint64_t revision = 1;         // bumped by every change to the above
     std::uint64_t loadsSeen = 0;        // Document::loadCount() when the view last reset for a new song
     std::shared_ptr<Score> score;       // the notes as played, shared by the stage and the pages (score.h)

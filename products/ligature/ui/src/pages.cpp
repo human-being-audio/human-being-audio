@@ -104,28 +104,29 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
         const float db = peak > 1.0e-6f ? 20.0f * std::log10(peak) : -100.0f;
         return hba::kit::TopBarConfig::Meter{db, db, 0.0f};
     };
-    // The mark, as brand/build.py draws it: two keys joined by the ligature's arc, the pivot at its crown.
+    // The mark, as brand/build.py draws it: two keys (a ring, its tonic at the centre) joined by the bridge's arc, the
+    // pivot at its crown. Drawn on 512 units, scaled by 300/360 into the mark's 334-unit square, 20 design px across.
     config.drawMark = [&context](visage::Canvas& canvas, float cx, float cy, float scale) {
-        const float k = 20.0f * scale / 512.0f; // the mark's 512-unit square, 20 design px across
-        const auto at = [&](float x, float y) { return visage::Point(cx + (x - 256.0f) * k, cy + (y - 256.0f) * k); };
+        const float k = 20.0f * scale / 334.0f * (300.0f / 360.0f);
+        const auto at = [&](float x, float y) { return visage::Point(cx + (x - 256.0f) * k, cy + (y - 253.0f) * k); };
         const auto a = at(126.0f, 304.0f), c1 = at(154.0f, 136.0f), c2 = at(358.0f, 136.0f), b = at(386.0f, 304.0f);
         const float ox = cx - 14.0f * scale, oy = cy - 14.0f * scale, box = 28.0f * scale;
         visage::Path arc;
         arc.moveTo(a.x - ox, a.y - oy);
         arc.bezierTo(c1.x - ox, c1.y - oy, c2.x - ox, c2.y - oy, b.x - ox, b.y - oy);
         canvas.setColor(context.theme.ink);
-        canvas.stroke(arc, ox, oy, box, box, 26.0f * k);
-        for (const auto& node : {a, b}) {
+        canvas.stroke(arc, ox, oy, box, box, 28.0f * k);
+        for (const auto& node : {a, b}) { // the ring's ink over the arc's end, its inside cleared, the tonic
             canvas.setColor(context.theme.ink);
-            canvas.circle(node.x - 50.0f * k, node.y - 50.0f * k, 100.0f * k);
+            canvas.circle(node.x - 52.0f * k, node.y - 52.0f * k, 104.0f * k);
             canvas.setColor(context.theme.bg);
-            canvas.circle(node.x - 30.0f * k, node.y - 30.0f * k, 60.0f * k);
+            canvas.circle(node.x - 28.0f * k, node.y - 28.0f * k, 56.0f * k);
             canvas.setColor(context.theme.ink);
             canvas.circle(node.x - 12.0f * k, node.y - 12.0f * k, 24.0f * k);
         }
         const auto apex = at(256.0f, 176.0f);
         canvas.setColor(context.theme.ink);
-        canvas.circle(apex.x - 24.0f * k, apex.y - 24.0f * k, 48.0f * k);
+        canvas.circle(apex.x - 25.0f * k, apex.y - 25.0f * k, 50.0f * k);
     };
     return config;
 }
