@@ -189,7 +189,7 @@
         "Talk",
         "Phase",
         "Sub",
-        "Width"
+        "Focus"
     ],
     "modMatrix": [
         {
@@ -229,7 +229,7 @@
         },
         {
             "source": "Macro 2",
-            "dest": "postDrive",
+            "dest": "asym",
             "amount": 0.44
         },
         {
@@ -344,8 +344,8 @@
         },
         {
             "source": "Macro 8",
-            "dest": "postTone",
-            "amount": 0.52
+            "dest": "density",
+            "amount": 0.42
         }
     ]
 }

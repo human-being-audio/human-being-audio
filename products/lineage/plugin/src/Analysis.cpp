@@ -17,11 +17,31 @@ void Analysis::update(ui::Visuals& visuals, float seconds) {
     core_.drainQueue(left, right, peakLeft, peakRight);
 
     const double sr = sampleRate_.load(std::memory_order_relaxed);
-    core_.computeStereo(left, right, visuals.gonioLeft, visuals.gonioRight, visuals.correlation);
-    core_.computeSpectrum(left, right, sr, seconds, visuals.spectrumDb);
-    core_.updatePeakMeters(peakLeft, peakRight, seconds, visuals.peakDbLeft, visuals.peakDbRight);
-
+    const bool live = live_.load(std::memory_order_acquire);
     const TelemetrySnapshot t = telemetry_.read();
+
+    core_.updatePeakMeters(peakLeft, peakRight, seconds, visuals.peakDbLeft, visuals.peakDbRight);
+    const bool hasAudio = peakLeft > 1.0e-5f || peakRight > 1.0e-5f || t.sounding || visuals.peakDbLeft > -99.9f ||
+                          visuals.peakDbRight > -99.9f;
+    if (!live || !hasAudio) {
+        silentSeconds_ += seconds;
+    } else {
+        silentSeconds_ = 0.0f;
+        spectrumIdle_ = false;
+    }
+
+    if (live && !spectrumIdle_) {
+        core_.computeStereo(left, right, visuals.gonioLeft, visuals.gonioRight, visuals.correlation);
+        core_.computeSpectrum(left, right, sr, seconds, visuals.spectrumDb);
+        if (!hasAudio && silentSeconds_ > 3.5f) {
+            visuals.gonioLeft.fill(0.0f);
+            visuals.gonioRight.fill(0.0f);
+            visuals.correlation = 0.0f;
+            visuals.spectrumDb.fill(-100.0f);
+            spectrumIdle_ = true;
+        }
+    }
+
     visuals.scope = t.scope;
     visuals.subScope = t.subScope;
     visuals.voicePhases = t.voicePhases;
@@ -42,7 +62,7 @@ void Analysis::update(ui::Visuals& visuals, float seconds) {
     visuals.loopStartNorm = t.loopStartNorm;
     visuals.loopEndNorm = t.loopEndNorm;
     visuals.playheadNorm = t.playheadNorm;
-    if (live_.load(std::memory_order_acquire))
+    if (live)
         visuals.mod = t.mod;
 }
 

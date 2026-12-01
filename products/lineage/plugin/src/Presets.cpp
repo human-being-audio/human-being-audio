@@ -26,19 +26,19 @@ Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, 
                  PrintMetaFn printMeta)
     : state_(state), curves_(curves), matrix_(matrix), onAutoPrint_(std::move(onAutoPrint)),
       printMeta_(std::move(printMeta)) {
+    for (std::size_t i = 0; i < kParams.size(); ++i)
+        params_[i] = state_.getParameter(std::string(kParams[i].key));
     scanPresets();
     if (!presets_.empty())
         applyPreset(presets_[0], 0);
 }
-
-Presets::~Presets() = default;
 
 void Presets::scanPresets() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
         LineagePresetsData::namedResourceList, LineagePresetsData::originalFilenames,
         LineagePresetsData::namedResourceListSize, LineagePresetsData::getNamedResource, parsePreset, categoryOrder,
         true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePreset, "User", false);
+    hba::host::appendUserPresets(presets_, userDirectory(), parsePreset, "User", true);
 }
 
 std::vector<ui::PresetInfo> Presets::entries() const {
@@ -50,6 +50,7 @@ std::vector<ui::PresetInfo> Presets::entries() const {
 }
 
 void Presets::syncIndexFromName() {
+    currentIndex_ = -1;
     for (std::size_t i = 0; i < presets_.size(); ++i) {
         if (presets_[i].name == currentName_) {
             currentIndex_ = static_cast<int>(i);
@@ -69,14 +70,15 @@ void Presets::applyPreset(const Preset& data, int index) {
         const auto id = static_cast<ParamId>(i);
         if (id == ParamId::quality || id == ParamId::padTouch || id == ParamId::padHold)
             continue;
-        if (auto* p = state_.getParameter(std::string(kParams[i].key)))
+        if (auto* p = params_[i])
             p->setValueNotifyingHost(p->convertTo0to1(data.params[id]));
     }
     curves_.setAll(data.curves);
     matrix_.setRoutes(data.routes);
     matrix_.setMacroNames(data.macroNames);
     currentIndex_ = index;
-    setCurrentName(data.name);
+    currentName_ = data.name;
+    state_.state.setProperty(kPresetProp, juce::String(currentName_), nullptr);
 
     if (onAutoPrint_) {
         const bool wantPrint = data.autoPrint || data.params[ParamId::genMix] > 0.01f;
@@ -101,30 +103,44 @@ bool Presets::save(const juce::String& name) {
     const auto trimmed = name.trim();
     if (trimmed.isEmpty())
         return false;
+    const auto legal = juce::File::createLegalFileName(trimmed).trim();
+    if (legal.isEmpty())
+        return false;
 
     Preset data;
     data.name = trimmed.toStdString();
     data.category = "User";
     for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (auto* p = state_.getParameter(std::string(kParams[i].key)))
+        if (auto* p = params_[i])
             data.params[static_cast<ParamId>(i)] = p->convertFrom0to1(p->getValue());
     }
     data.curves = curves_.all();
     data.routes = matrix_.routes();
     data.macroNames = matrix_.macroNames();
-    data.autoPrint = data.params[ParamId::genMix] > 0.01f;
+    bool hasPrint = false;
     if (printMeta_)
-        printMeta_(data.printRoot, data.printStacks);
+        printMeta_(hasPrint, data.printRoot, data.printStacks);
+    data.autoPrint = hasPrint || data.params[ParamId::genMix] > 0.01f;
 
     const auto dir = userDirectory();
     if (!dir.createDirectory())
         return false;
-    const auto file = dir.getChildFile(juce::File::createLegalFileName(trimmed) + ".json");
+    const auto file = dir.getChildFile(legal + ".json");
     if (!file.replaceWithText(juce::String(serialisePreset(data))))
         return false;
 
     scanPresets();
-    setCurrentName(data.name);
+    currentName_ = data.name;
+    currentIndex_ = -1;
+    for (std::size_t i = 0; i < presets_.size(); ++i) {
+        if (presets_[i].category == "User" && presets_[i].name == currentName_) {
+            currentIndex_ = static_cast<int>(i);
+            break;
+        }
+    }
+    if (currentIndex_ < 0)
+        syncIndexFromName();
+    state_.state.setProperty(kPresetProp, juce::String(currentName_), nullptr);
     return true;
 }
 

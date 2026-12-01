@@ -157,7 +157,7 @@
         "Chew",
         "Smear",
         "Sub",
-        "Width"
+        "Focus"
     ],
     "modMatrix": [
         {
@@ -286,11 +286,6 @@
             ]
         },
         {
-            "source": "Macro 6",
-            "dest": "postTone",
-            "amount": -0.3
-        },
-        {
             "source": "Macro 7",
             "dest": "subWarmth",
             "amount": 0.9
@@ -312,8 +307,8 @@
         },
         {
             "source": "Macro 8",
-            "dest": "postTone",
-            "amount": 0.54
+            "dest": "density",
+            "amount": 0.44
         }
     ]
 }

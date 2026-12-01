@@ -171,7 +171,7 @@ std::string serialisePreset(const Preset& preset) {
     if (preset.printRoot != kDefaultPrintRoot)
         root["printRoot"] = preset.printRoot;
     if (preset.printStacks > 0)
-        root["printStacks"] = preset.printStacks;
+        root["printStacks"] = std::clamp(preset.printStacks, 0, 2);
     for (std::size_t i = 0; i < kParams.size(); ++i)
         root[std::string(kParams[i].key)] =
             hba::core::writeParamJson(kParams[i], preset.params.values[i], clampToRange);
@@ -185,9 +185,6 @@ std::string serialisePreset(const Preset& preset) {
     root["modMatrix"] = writeRoutes(preset.routes, false);
     return root.dump(2) + "\n";
 }
-
-std::optional<Curve> parseCurve(std::string_view json) { return hba::core::parseCurveJson(json); }
-std::string serialiseCurve(const Curve& curve) { return hba::core::serialiseCurveJson(curve); }
 
 ModRoutes parseRoutes(std::string_view json) {
     ModRoutes routes{};

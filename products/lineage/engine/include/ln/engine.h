@@ -50,7 +50,7 @@ struct PrintBuffer {
         buildMipmaps();
     }
 
-    // Offline YIN autocorrelation fundamental detector (27..360 Hz) for external WAV import.
+    // Offline YIN autocorrelation fundamental detector (27.5..380 Hz, clamped MIDI 18..66) for external WAV import.
     static int detectPitchMidi(const float* leftIn, const float* rightIn, int len, double sr, int fallbackMidi = 29);
 
     // Offline 16-tap Lanczos-windowed sinc resampler (anti-aliased when downsampling).

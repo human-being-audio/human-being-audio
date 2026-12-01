@@ -31,7 +31,7 @@ Requires `cmake`, a C++20 compiler, and `ffmpeg` with `libmp3lame`. Dependencies
 
 The script configures and builds `studio-showcase` in `factory/showcase/build`, renders float WAVs and a `raw-manifest.json` to a temporary directory, encodes each clip with ffmpeg (`--jobs` sets the worker count, default up to 8), and rewrites the manifest in `studio.json` product order.
 
-- `--product <slug>` rebuilds one of the seven products above and leaves every other manifest entry alone. Any other slug is rejected.
+- `--product <slug>` rebuilds one of the eight products above and leaves every other manifest entry alone. Any other slug is rejected.
 - `--keep-wav <dir>` renders the WAVs into `<dir>` and keeps them for listening checks.
 
 Each rendered clip is mastered to a −2 dBTP ceiling before encoding (`masterClip` in `showcase_sources.cpp`), and each encoded MP3 must measure at or below −1 dBTP after decoding or the run fails.
@@ -41,7 +41,7 @@ Each rendered clip is mastered to a −2 dBTP ceiling before encoding (`masterCl
 | File | Purpose |
 | --- | --- |
 | `build_showcase.py` | Build, render, encode and manifest update. |
-| `CMakeLists.txt` | Engine-only build of the seven products (no JUCE, Visage or tests) into `studio-showcase`. |
+| `CMakeLists.txt` | Engine-only build of the eight products (no JUCE, Visage or tests) into `studio-showcase`. |
 | `render_showcase.cpp` | `studio-showcase <repo-root> <out-wav-dir> [product]`: runs the recipes and writes `raw-manifest.json`. |
 | `clips_<product>.cpp` | The six composition recipes for one product. |
 | `showcase_common.h`, `showcase_sources.cpp` | Shared sources (drum kit, synth voices), mastering and WAV output. |

@@ -182,7 +182,7 @@
         "Chili",
         "Notch",
         "Whip",
-        "Pitch",
+        "Live",
         "Sub",
         "Space"
     ],
@@ -274,13 +274,13 @@
         },
         {
             "source": "Macro 6",
-            "dest": "strataPitch",
-            "amount": 0.62
+            "dest": "genMix",
+            "amount": -0.68
         },
         {
             "source": "Macro 6",
-            "dest": "genMix",
-            "amount": -0.52
+            "dest": "strataFade",
+            "amount": 0.72
         },
         {
             "source": "Macro 7",

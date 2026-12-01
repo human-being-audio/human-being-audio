@@ -157,7 +157,7 @@
         "Drift",
         "Phase",
         "Sub",
-        "Air"
+        "Focus"
     ],
     "modMatrix": [
         {
@@ -197,7 +197,7 @@
         },
         {
             "source": "Macro 2",
-            "dest": "postDrive",
+            "dest": "asym",
             "amount": 0.44
         },
         {
@@ -262,13 +262,13 @@
         },
         {
             "source": "Macro 8",
-            "dest": "postTone",
-            "amount": 0.62
+            "dest": "width",
+            "amount": -0.68
         },
         {
             "source": "Macro 8",
-            "dest": "width",
-            "amount": -0.68
+            "dest": "density",
+            "amount": 0.44
         }
     ]
 }

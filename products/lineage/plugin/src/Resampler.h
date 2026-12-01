@@ -12,7 +12,7 @@ struct ExportRequest {
     Params params = Params::defaults();
     ModRoutes routes = defaultRoutes();
     ModCurves curves = defaultModCurves();
-    PrintBuffer printBuf;
+    PrintHandle printBuf;
     double sampleRate = 48000.0;
     double bpm = 172.0;
     int note = 29;

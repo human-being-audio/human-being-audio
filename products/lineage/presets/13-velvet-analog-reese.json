@@ -157,7 +157,7 @@
         "Roll",
         "Smear",
         "Weight",
-        "Width"
+        "Focus"
     ],
     "modMatrix": [
         {
@@ -317,8 +317,8 @@
         },
         {
             "source": "Macro 8",
-            "dest": "postTone",
-            "amount": 0.52
+            "dest": "density",
+            "amount": 0.42
         }
     ]
 }

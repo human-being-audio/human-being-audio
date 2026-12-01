@@ -62,8 +62,7 @@ void PluginModel::recordUndoBoundary() {
 
 void PluginModel::set(ParamId id, float real) {
     auto* p = parameters_[static_cast<std::size_t>(id)];
-    p->setValueNotifyingHost(p->convertTo0to1(real));
-    processor_.resampler.invalidate();
+    p->setValueNotifyingHost(p->convertTo0to1(clampToRange(spec(id), real)));
 }
 
 void PluginModel::end(ParamId id) {
@@ -80,19 +79,42 @@ void PluginModel::end(ParamId id) {
 void PluginModel::readMatrix() {
     routes_ = processor_.routes();
     names_ = processor_.macroNames();
+    lastMatrixRev_ = processor_.matrix.revision();
 }
 
 void PluginModel::refreshVisuals() {
-    readMatrix();
+    if (processor_.matrix.revision() != lastMatrixRev_)
+        readMatrix();
     const auto now = juce::Time::getHighResolutionTicks();
     const double seconds =
         lastUpdateTicks_ == 0 ? 0.0 : juce::Time::highResolutionTicksToSeconds(now - lastUpdateTicks_);
     lastUpdateTicks_ = now;
     processor_.analysis.update(visuals_, static_cast<float>(std::min(seconds, 0.25)));
-    peaks_ = processor_.printStore.peaks();
+
+    const auto printRev = processor_.printStore.revision();
+    if (printRev != lastPrintRev_) {
+        lastPrintRev_ = printRev;
+        const auto snap = processor_.printStore.snapshot();
+        peaks_ = snap.audio ? snap.audio->peaks : std::array<float, PrintBuffer::kWaveformPoints>{};
+        cachedHasPrint_ = snap.audio != nullptr;
+        cachedPrintGen_ = snap.audio ? snap.audio->generation : 0;
+        cachedPrintRoot_ = snap.audio ? snap.audio->rootMidiNote : 29;
+    }
+    visuals_.hasPrint = cachedHasPrint_;
+    visuals_.generation = cachedPrintGen_;
+    visuals_.printRootMidi = cachedPrintRoot_;
+    if (!cachedHasPrint_) {
+        visuals_.loopStartNorm = 0.0f;
+        visuals_.loopEndNorm = 1.0f;
+        visuals_.playheadNorm = 0.0f;
+    }
     if (!processor_.analysis.hasLiveTelemetry()) {
         for (std::size_t i = 0; i < kParams.size(); ++i)
             visuals_.mod.effective[i] = parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
+        visuals_.sampleRate = processor_.currentSampleRate();
+        const int qIdx = std::clamp(static_cast<int>(std::lround(get(ParamId::quality))), 0,
+                                    static_cast<int>(kQualityFactors.size()) - 1);
+        visuals_.oversampling = kQualityFactors[static_cast<std::size_t>(qIdx)];
     }
 }
 
@@ -119,6 +141,7 @@ void PluginModel::setModRoute(int slot, const ModRoute& route) {
         return;
     routes_[static_cast<std::size_t>(slot)] = route;
     processor_.setRoutes(routes_);
+    lastMatrixRev_ = processor_.matrix.revision();
 }
 
 std::string PluginModel::macroName(int k) const {
@@ -135,14 +158,7 @@ void PluginModel::setMacroName(int k, const std::string& name) {
     names[static_cast<std::size_t>(k)] = name;
     processor_.setMacroNames(names);
     names_ = names;
-}
-
-bool PluginModel::presetParams(int index, Params& out) const {
-    const auto& all = processor_.presets.all();
-    if (index < 0 || index >= static_cast<int>(all.size()))
-        return false;
-    out = all[static_cast<std::size_t>(index)].params;
-    return true;
+    lastMatrixRev_ = processor_.matrix.revision();
 }
 
 bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
@@ -224,17 +240,25 @@ void PluginModel::stepPreset(int delta) {
 }
 
 void PluginModel::savePreset() {
-    saveDialog_ = std::make_unique<juce::AlertWindow>("Save preset", juce::String(), juce::MessageBoxIconType::NoIcon);
+    if (saveDialog_) {
+        saveDialog_->exitModalState(0);
+        saveDialog_.reset();
+    }
+    saveDialog_ = std::make_unique<juce::AlertWindow>("Save preset", juce::String(), juce::MessageBoxIconType::NoIcon,
+                                                      dragSource_);
     saveDialog_->addTextEditor("name", juce::String(processor_.presets.currentName()));
     saveDialog_->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     saveDialog_->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    auto* dialog = saveDialog_.get();
     std::weak_ptr<bool> guard = alive_;
-    saveDialog_->enterModalState(true, juce::ModalCallbackFunction::create([this, guard](int result) {
+    saveDialog_->enterModalState(true, juce::ModalCallbackFunction::create([this, guard, dialog](int result) {
                                      const auto alive = guard.lock();
-                                     if (!alive || !*alive || !saveDialog_)
+                                     if (!alive || !*alive)
                                          return;
-                                     if (result == 1)
-                                         processor_.presets.save(saveDialog_->getTextEditorContents("name"));
+                                     if (result == 1 && saveDialog_.get() == dialog)
+                                         processor_.presets.save(dialog->getTextEditorContents("name"));
+                                     if (saveDialog_.get() == dialog)
+                                         saveDialog_.reset();
                                  }));
 }
 
@@ -253,6 +277,8 @@ void PluginModel::stepBackPrint() {
 }
 
 void PluginModel::clearPrint() {
+    if (!processor_.printStore.hasClearablePrint() && processor_.printStore.state() != ui::PrintState::printing)
+        return;
     recordUndoBoundary();
     processor_.printStore.clear();
     processor_.resampler.invalidate();
@@ -267,7 +293,7 @@ void PluginModel::loadAudioFile() {
 }
 
 bool PluginModel::loadAudioFile(const juce::File& file) {
-    const double sr = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
+    const double sr = processor_.currentSampleRate();
     const auto before = captureSnapshot();
     if (!processor_.printStore.loadAudioFile(file, sr))
         return false;
@@ -289,8 +315,8 @@ void PluginModel::resample() {
     req.params = processor_.currentParams();
     req.routes = processor_.routes();
     req.curves = processor_.curves.all();
-    req.printBuf = processor_.printStore.copyBuffer();
-    req.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
+    req.printBuf = processor_.printStore.snapshot().audio;
+    req.sampleRate = processor_.currentSampleRate();
     req.bpm = perf.bpm;
     req.note = perf.note;
     const int barIdx = std::clamp(req.params.choice(ParamId::printBars), 0, 2);
@@ -327,14 +353,21 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
         const auto id = static_cast<ParamId>(i);
         if (id == ParamId::quality || id == ParamId::padTouch)
             continue;
-        parameters_[i]->setValueNotifyingHost(parameters_[i]->convertTo0to1(snapshot.params[i]));
+        const float nextNorm = parameters_[i]->convertTo0to1(snapshot.params[i]);
+        if (std::abs(parameters_[i]->getValue() - nextNorm) > 1e-6f)
+            parameters_[i]->setValueNotifyingHost(nextNorm);
     }
-    processor_.curves.setAll(snapshot.curves);
-    processor_.setRoutes(snapshot.routes);
-    processor_.setMacroNames(snapshot.macroNames);
-    if (!snapshot.presetName.empty())
+    if (processor_.curves.all() != snapshot.curves)
+        processor_.curves.setAll(snapshot.curves);
+    if (processor_.routes() != snapshot.routes)
+        processor_.setRoutes(snapshot.routes);
+    if (processor_.macroNames() != snapshot.macroNames)
+        processor_.setMacroNames(snapshot.macroNames);
+    if (processor_.presets.currentName() != snapshot.presetName)
         processor_.presets.setCurrentName(snapshot.presetName);
-    processor_.printStore.restore(snapshot.print);
+    if (processor_.printStore.state() == ui::PrintState::printing ||
+        !(processor_.printStore.snapshot() == snapshot.print))
+        processor_.printStore.restore(snapshot.print);
     processor_.resampler.invalidate();
     readMatrix();
     applyingSnapshot_ = false;

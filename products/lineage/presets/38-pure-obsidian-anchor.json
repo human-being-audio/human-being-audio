@@ -79,7 +79,7 @@
     "mod1Feel": "Straight",
     "mod1Speed": 1.0,
     "mod1Swing": 0.5,
-    "mod2On": true,
+    "mod2On": false,
     "mod2Rate": "2 bars",
     "mod2Phase": 90.0,
     "mod2Depth": 0.45,
@@ -197,8 +197,8 @@
         },
         {
             "source": "Macro 2",
-            "dest": "postDrive",
-            "amount": 0.6
+            "dest": "asym",
+            "amount": 0.52
         },
         {
             "source": "Macro 2",

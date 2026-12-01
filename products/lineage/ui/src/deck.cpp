@@ -26,21 +26,12 @@ namespace {
 
 using hba::kit::Axis;
 using hba::kit::Graph;
-using hba::kit::GridLine;
 using hba::kit::handle;
 using hba::kit::handleX;
-using hba::kit::handleY;
 using hba::kit::kCentreW;
 using hba::kit::kCentreX;
 using hba::kit::kLeftX;
-using hba::kit::kPlotH;
 using hba::kit::kPlotTop;
-using hba::kit::kRightW;
-using hba::kit::kRightX;
-using hba::kit::kValueGap;
-using hba::kit::kValuePitch;
-using hba::kit::kValueTop;
-using hba::kit::kValueW;
 using hba::kit::Trace;
 using Look = hba::kit::Trace::Look;
 using Page = hba::kit::PageOf<Context>;
@@ -60,9 +51,10 @@ std::function<float(float)> valueOn(Axis axis) {
 }
 
 float spectrumAt(const Visuals& v, float hz) {
-    if (hz <= 20.0f || hz >= 20000.0f)
+    if (hz < 20.0f || hz > 20000.0f)
         return -120.0f;
-    const float pos = std::log(hz / 20.0f) / std::log(1000.0f) * static_cast<float>(Visuals::kSpectrumBands - 1);
+    const float pos = std::clamp(std::log(hz / 20.0f) / std::log(1000.0f), 0.0f, 1.0f) *
+                      static_cast<float>(Visuals::kSpectrumBands - 1);
     const auto i = static_cast<std::size_t>(pos);
     const std::size_t j = std::min(i + 1, static_cast<std::size_t>(Visuals::kSpectrumBands - 1));
     return lerp(v.spectrumDb[i], v.spectrumDb[j], pos - static_cast<float>(i));
@@ -91,8 +83,7 @@ std::unique_ptr<Page> playPage(Context& ctx) {
         p, "AMP", ParamId::attack, ParamId::decay, ParamId::sustain, ParamId::release, [] { return 0.0f; }, 40.0f,
         150.0f);
 
-    auto& glide = hba::kit::glideGraph(p, voicing(), kCentreX, kPlotTop, kCentreW, 134.0f);
-    glide.animate = [&ctx] { return ctx.model.sounding(); };
+    hba::kit::glideGraph(p, voicing(), kCentreX, kPlotTop, kCentreW, 134.0f);
 
     p.value(ParamId::glide, "GLIDE", kCentreX, 162.0f, 152.0f);
     p.value(ParamId::ampVelocity, "VELOCITY", kCentreX + 168.0f, 162.0f, 152.0f);
@@ -119,7 +110,7 @@ std::unique_ptr<Page> corePage(Context& ctx) {
     g.setInsets(12.0f, 22.0f, 12.0f, 18.0f);
     const auto traces = std::make_shared<std::array<Trace, 8>>();
     const Axis detAxis{0.0f, 80.0f}, toneAxis{0.0f, 1.0f};
-    g.onPaint = [&ctx, traces, detAxis, toneAxis](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [&ctx, traces](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const bool played = graph.sounding();
         const auto cm = static_cast<CoreMode>(
@@ -152,8 +143,6 @@ std::unique_ptr<Page> corePage(Context& ctx) {
         const auto mainW = coreWaveCurve(cm, tone, 0.0f);
         (*traces)[0].set(mainW, -1.25f, 1.25f);
         (*traces)[0].draw(canvas, graph, Look::light, 0.5f);
-        (void)detAxis;
-        (void)toneAxis;
     };
     g.watch = [&ctx] {
         return ctx.model.get(ParamId::coreMode) * 17.0f + ctx.model.get(ParamId::unison) * 5.0f +
@@ -210,7 +199,8 @@ std::unique_ptr<Page> filt1Page(Context& ctx) {
                            {{-24.0f, "-24"}, {-12.0f, "-12"}, {0.0f, "0 dB", true}, {12.0f, "+12"}});
         drawSpectrum(canvas, graph, *specT, v, freqAxis);
 
-        if (played && (moved(ctx, ParamId::filt1Hz) || moved(ctx, ParamId::filt1Res))) {
+        if (played && (moved(ctx, ParamId::filt1Hz) || moved(ctx, ParamId::filt1Res) ||
+                       (fm == Filt1Mode::variSlope && moved(ctx, ParamId::tone)))) {
             const auto rCurve = filt1DbCurve(fm, ctx.model.get(ParamId::filt1Hz), ctx.model.get(ParamId::filt1Res),
                                              ctx.model.get(ParamId::tone), osRate);
             restT->set(rCurve, dbAxis.min, dbAxis.max);
@@ -224,8 +214,8 @@ std::unique_ptr<Page> filt1Page(Context& ctx) {
     };
     g.watch = [&ctx] {
         const auto& v = ctx.model.visuals();
-        return ctx.model.get(ParamId::filt1Mode) * 19.0f + ctx.model.get(ParamId::filt1Keytrack) * 7.0f +
-               ctx.model.get(ParamId::tone) * 3.1f + static_cast<float>(v.oversampling) * 0.41f;
+        return ctx.model.get(ParamId::filt1Mode) * 19.0f + ctx.model.get(ParamId::tone) * 3.1f +
+               static_cast<float>(v.oversampling) * 0.41f + static_cast<float>(v.sampleRate) * 1.0e-4f;
     };
     auto hF1 = handle(ctx.model, "Filter 1", ParamId::filt1Hz, ParamId::filt1Res);
     hF1.xUnit = unitOn(freqAxis);
@@ -256,6 +246,12 @@ std::unique_ptr<Page> drivePage(Context& ctx) {
     auto& g = p.display();
     g.setInsets(22.0f, 20.0f, 10.0f, 18.0f);
     auto liveT = std::make_shared<Trace>(), restT = std::make_shared<Trace>(), linT = std::make_shared<Trace>();
+    {
+        std::array<float, kCurvePoints> diag{};
+        for (std::size_t i = 0; i < diag.size(); ++i)
+            diag[i] = -1.0f + 2.0f * static_cast<float>(i) / static_cast<float>(diag.size() - 1);
+        linT->set(diag, yAxis.min, yAxis.max);
+    }
     g.onPaint = [&ctx, xAxis, yAxis, liveT, restT, linT](visage::Canvas& canvas, Graph& graph) {
         const bool played = graph.sounding();
         const auto dt = static_cast<DriveType>(
@@ -264,10 +260,6 @@ std::unique_ptr<Page> drivePage(Context& ctx) {
         hba::kit::drawGrid(canvas, graph, xAxis, {{-1.0f, "-1"}, {0.0f, "0", true}, {1.0f, "+1"}}, yAxis,
                            {{-1.0f, "-1"}, {0.0f, "0", true}, {1.0f, "+1"}});
 
-        std::array<float, kCurvePoints> diag{};
-        for (std::size_t i = 0; i < diag.size(); ++i)
-            diag[i] = -1.0f + 2.0f * static_cast<float>(i) / static_cast<float>(diag.size() - 1);
-        linT->set(diag, yAxis.min, yAxis.max);
         linT->draw(canvas, graph, Look::ghost, -1.0f, 0.35f);
 
         if (played && (moved(ctx, ParamId::drive) || moved(ctx, ParamId::asym))) {
@@ -336,7 +328,11 @@ std::unique_ptr<Page> filt2Page(Context& ctx) {
         leftT->set(cL, dbAxis.min, dbAxis.max);
         leftT->draw(canvas, graph, Look::light, dbAxis.unit(0.0f));
     };
-    g.watch = [&ctx] { return ctx.model.get(ParamId::filt2Mode) * 19.0f + ctx.model.get(ParamId::width) * 5.3f; };
+    g.watch = [&ctx] {
+        const auto& v = ctx.model.visuals();
+        return ctx.model.get(ParamId::filt2Mode) * 19.0f + ctx.model.get(ParamId::width) * 5.3f +
+               static_cast<float>(v.oversampling) * 0.41f + static_cast<float>(v.sampleRate) * 1.0e-4f;
+    };
     auto hF2 = handle(ctx.model, "Filter 2", ParamId::filt2Hz, ParamId::filt2Res);
     hF2.xUnit = unitOn(freqAxis);
     hF2.xValue = valueOn(freqAxis);
@@ -376,10 +372,10 @@ std::unique_ptr<Page> strataPage(Context& ctx) {
         const float px0 = graph.plotX(), py0 = graph.plotY(), pw = graph.plotW(), ph = graph.plotH();
         const float midY = py0 + ph * 0.5f;
 
+        const std::string label = ctx.model.printLabel();
         const std::string cap =
-            v.hasPrint
-                ? (ctx.model.printLabel() + "  \xc2\xb7  ROOT " + hba::core::midiNoteName(v.printRootMidi, false))
-                : std::string("STRATA BUFFER  \xc2\xb7  CLICK PRINT ON STAGE");
+            v.hasPrint ? (label + "  \xc2\xb7  ROOT " + hba::core::midiNoteName(v.printRootMidi, false))
+                       : (label != "GEN 1 LIVE" ? label : std::string("STRATA BUFFER  \xc2\xb7  CLICK PRINT ON STAGE"));
         hba::kit::drawCaption(canvas, graph, cap);
         hline(canvas, px0, midY, pw, 1.0f, t.inkA(0.10f));
 
@@ -388,7 +384,7 @@ std::unique_ptr<Page> strataPage(Context& ctx) {
         const float lx1 = px0 + v.loopEndNorm * pw;
         if (v.hasPrint) {
             canvas.setColor(hba::ui::colour::withAlpha(worldColour::strata, 0.14f));
-            canvas.rectangle(lx0, py0, std::max(2.0f, lx1 - lx0), ph);
+            canvas.rectangle(lx0, py0, std::max(graph.px(2.0f), lx1 - lx0), ph);
             canvas.setColor(hba::ui::colour::withAlpha(worldColour::strata, 0.65f));
             canvas.rectangle(lx0, py0, graph.px(1.4f), ph);
             canvas.rectangle(lx1 - graph.px(1.4f), py0, graph.px(1.4f), ph);
@@ -397,13 +393,13 @@ std::unique_ptr<Page> strataPage(Context& ctx) {
         // 192-point waveform canyon
         const auto peaks = ctx.model.printPeaks();
         constexpr int kN = PrintBuffer::kWaveformPoints;
-        const float barW = std::max(1.2f, pw / static_cast<float>(kN) * 0.72f);
+        const float barW = std::max(graph.px(1.2f), pw / static_cast<float>(kN) * 0.72f);
         for (int i = 0; i < kN; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
             const float pk =
                 v.hasPrint ? peaks[static_cast<std::size_t>(i)] : (0.10f + 0.08f * std::abs(std::sin(u * 18.0f)));
             const bool inside = !v.hasPrint || (u >= v.loopStartNorm && u <= v.loopEndNorm);
-            const float bh = std::max(1.5f, pk * ph * 0.44f);
+            const float bh = std::max(graph.px(1.5f), pk * ph * 0.44f);
             canvas.setColor(v.hasPrint ? (inside ? hba::ui::colour::lerpArgb(worldColour::strata, t.accent, pk * 0.4f)
                                                  : hba::ui::colour::withAlpha(worldColour::strata, 0.25f))
                                        : t.inkA(0.20f));
@@ -420,10 +416,10 @@ std::unique_ptr<Page> strataPage(Context& ctx) {
     };
     g.watch = [&ctx] {
         const auto& v = ctx.model.visuals();
-        return static_cast<float>(v.generation) * 7.0f +
-               static_cast<float>(ctx.model.printRevision() & 0xffffu) * 0.29f +
-               ctx.model.get(ParamId::strataDir) * 3.0f + ctx.model.get(ParamId::strataBlend) * 5.0f +
-               ctx.model.get(ParamId::strataRoute) * 11.0f;
+        return (v.hasPrint ? 1000.0f : 0.0f) + static_cast<float>(v.generation) * 7.0f +
+               static_cast<float>(v.printRootMidi) * 0.13f +
+               static_cast<float>(ctx.model.printRevision() & 0xffffu) * 0.29f + v.loopStartNorm * 13.7f +
+               v.loopEndNorm * 17.3f + v.playheadNorm * 23.1f;
     };
     auto hStrata = handle(ctx.model, "Pos / Span", ParamId::strataPos, ParamId::strataSpan);
     hStrata.xUnit = unitOn(posAxis);
@@ -510,6 +506,7 @@ std::unique_ptr<Page> subPage(Context& ctx) {
         lpT->set(lp, dbAxis.min, dbAxis.max);
         lpT->draw(canvas, graph, Look::light, dbAxis.unit(-36.0f));
     };
+    xoverG.watch = [&ctx] { return static_cast<float>(ctx.model.visuals().sampleRate) * 1.0e-4f; };
     auto hSplit = handleX(ctx.model, "Sub Split", ParamId::subSplit);
     hSplit.fixedY = dbAxis.unit(-6.0f);
     hSplit.xUnit = unitOn(freqAxis);
@@ -555,7 +552,11 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         dispL->set(lC, 0.0f, 1.0f);
         dispL->draw(canvas, graph, Look::light, 0.0f);
     };
-    g.watch = [&ctx] { return ctx.model.get(ParamId::filt1Hz) * 0.01f + ctx.model.get(ParamId::width) * 7.0f; };
+    g.watch = [&ctx] {
+        const auto& v = ctx.model.visuals();
+        return ctx.model.get(ParamId::filt1Hz) * 0.01f + ctx.model.get(ParamId::width) * 7.0f +
+               static_cast<float>(v.sampleRate) * 1.0e-4f;
+    };
     auto hSpace = handle(ctx.model, "Disperse / Density", ParamId::disperse, ParamId::density);
     g.addHandle(std::move(hSpace));
 
@@ -565,16 +566,19 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         const auto& v = ctx.model.visuals();
         const float gx = p.px(kLeftX), gy = p.px(138.0f), size = p.px(116.0f);
         const float cx = gx + size * 0.5f, cy = gy + size * 0.5f;
+        canvas.saveState();
+        canvas.trimClampBounds(gx, gy, size, size);
         hline(canvas, gx, cy, size, 1.0f, t.inkA(0.08f));
         vline(canvas, cx, gy, size, 1.0f, t.inkA(0.12f));
         const float dot = p.px(2.0f);
         canvas.setColor(t.accentA(v.gate ? 0.65f : 0.22f));
         for (std::size_t i = 0; i < v.gonioLeft.size(); ++i) {
             const float l = v.gonioLeft[i], r = v.gonioRight[i];
-            const float x = cx + (r - l) * 0.7071f * size * 0.45f;
-            const float y = cy - (l + r) * 0.7071f * size * 0.45f;
+            const float x = cx + (r - l) * 0.7071f * size * 0.35f;
+            const float y = cy - (l + r) * 0.7071f * size * 0.35f;
             canvas.circle(x - dot * 0.5f, y - dot * 0.5f, dot);
         }
+        canvas.restoreState();
 
         const float bx = gx + size + p.px(18.0f), bw = p.px(kLeftX + 284.0f) - bx, by = gy + p.px(32.0f);
         caps(canvas, ctx, "CORRELATION", bx, gy + p.px(4.0f), p.px(12.0f), 0.48f);
@@ -593,10 +597,12 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         text(canvas, ctx, buf, bx, gy + p.px(74.0f), bw, p.px(16.0f), 10.5f, 0.62f, Weight::regular,
              visage::Font::kCenter);
     };
-    p.onTick = [&ctx, was = false]() mutable {
-        const bool s = ctx.model.visuals().gate;
-        const bool dirty = s || was;
-        was = s;
+    p.onTick = [&ctx, last = -1.0e30f]() mutable {
+        const auto& v = ctx.model.visuals();
+        const float key = (v.gate ? 1000.0f : 0.0f) + v.correlation * 13.0f + v.gainReductionDb * 7.0f +
+                          v.peakDbLeft * 0.31f + v.peakDbRight * 0.47f;
+        const bool dirty = v.gate || key != last;
+        last = key;
         return dirty;
     };
 

@@ -155,9 +155,9 @@
         "Plasma",
         "Canyon",
         "Swirl",
-        "Disperse",
+        "Tight",
         "Sub",
-        "Width"
+        "Focus"
     ],
     "modMatrix": [
         {
@@ -197,8 +197,8 @@
         },
         {
             "source": "Macro 2",
-            "dest": "postDrive",
-            "amount": 0.44
+            "dest": "density",
+            "amount": 0.38
         },
         {
             "source": "Macro 2",
@@ -247,8 +247,8 @@
         },
         {
             "source": "Macro 6",
-            "dest": "postTone",
-            "amount": 0.54
+            "dest": "density",
+            "amount": 0.44
         },
         {
             "source": "Macro 7",

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "ln/dsp_law.h"
 #include "ln/modulation.h"
 #include "ln/modulators.h"
 #include "ln/params.h"
@@ -97,19 +96,35 @@ TEST_CASE("Lineage 2.0 shared motion timing resolves Free-Hz followers, feel, st
     p[ln::ParamId::mod3Feel] = 1.0f;  // Dotted = x1.5
     p[ln::ParamId::mod3Speed] = 1.5f; // x1.5
     CHECK(ln::modLengthQuarters(p, 2) == Catch::Approx(4.0).margin(1e-6));
+
+    // Swing delays every second sixteenth (e.g. ppq = 0.25) relative to straight (0.50)
+    p[ln::ParamId::mod3Feel] = 0.0f;
+    p[ln::ParamId::mod3Speed] = 1.0f;
+    p[ln::ParamId::mod3Swing] = 0.50f;
+    const double straightPhase = ln::modPhase(p, 2, {0.25, 0.25, 0.0, 0.0});
+    p[ln::ParamId::mod3Swing] = 0.65f;
+    const double swungPhase = ln::modPhase(p, 2, {0.25, 0.25, 0.0, 0.0});
+    CHECK(swungPhase < straightPhase - 0.005);
 }
 
 TEST_CASE("Lineage 2.0 modulation matrix applies octaves, linear, wrap, and MapCurves deterministically", "[core]") {
     auto p = ln::Params::defaults();
     p[ln::ParamId::filt1Hz] = 500.0f;
     p[ln::ParamId::subPhase] = 300.0f;
+    p[ln::ParamId::drive] = 0.20f;
+    p[ln::ParamId::asym] = 0.0f;
     p[ln::ParamId::macro1] = 0.5f;
 
     ln::ModRoutes routes{};
     routes[0] = {ln::ModSource::macro1, *ln::modDestFor(ln::ParamId::filt1Hz), 1.0f}; // +1.5 oct at macro=0.5 (reach=3)
     routes[1] = {ln::ModSource::macro1, *ln::modDestFor(ln::ParamId::subPhase), 1.0f}; // +90 deg -> wraps to 30 deg
+    routes[2] = {ln::ModSource::macro1, *ln::modDestFor(ln::ParamId::drive), 0.6f};    // linear: +0.5*0.6*0.70 -> 0.41
+    routes[3] = {ln::ModSource::macro1, *ln::modDestFor(ln::ParamId::asym), 1.0f,
+                 ln::maps::make({{0.0f, 0.0f}, {0.5f, 0.8f}, {1.0f, 1.0f}})}; // MapCurve: y(0.5)=0.8 * reach(1.0)
 
     const auto out = ln::modulated(p, routes, ln::restingSources(p));
     CHECK(out[ln::ParamId::filt1Hz] == Catch::Approx(500.0f * std::pow(2.0f, 1.5f)).margin(0.5f));
     CHECK(out[ln::ParamId::subPhase] == Catch::Approx(30.0f).margin(1e-3f));
+    CHECK(out[ln::ParamId::drive] == Catch::Approx(0.41f).margin(1e-4f));
+    CHECK(out[ln::ParamId::asym] == Catch::Approx(0.80f).margin(2e-2f));
 }

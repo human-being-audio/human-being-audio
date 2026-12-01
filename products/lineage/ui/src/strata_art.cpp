@@ -33,7 +33,7 @@ inline float logFreqNorm(float hz) {
 
 // Refined obsidian chamber illuminated by a soft GPU radial gradient tracking the XY puck + live spectrum haze.
 void drawAtmosphere(visage::Canvas& canvas, float x, float y, float w, float h, unsigned accent, float px, float py,
-                    float energy, const StrataMotion& m, float alpha) {
+                    float energy, const StrataMotion& m, float scale, float alpha) {
     const unsigned bg = hba::ui::colour::withAlpha(
         hba::ui::colour::lerpArgb(0xff09090bu, hba::ui::colour::scaleRgb(accent, 0.14f), 0.55f), alpha);
     canvas.setColor(bg);
@@ -72,7 +72,7 @@ void drawAtmosphere(visage::Canvas& canvas, float x, float y, float w, float h, 
                 continue;
             const float bh = h * 0.24f * lvl * lvl;
             canvas.setColor(hba::ui::colour::withAlpha(accent, 0.065f * lvl * alpha));
-            canvas.rectangle(x + static_cast<float>(i) * bw, y + h - bh, std::max(1.5f, bw * 1.8f), bh);
+            canvas.rectangle(x + static_cast<float>(i) * bw, y + h - bh, std::max(1.5f * scale, bw * 1.8f), bh);
         }
     }
 }
@@ -82,32 +82,62 @@ void drawSculptWorld(visage::Canvas& canvas, float x, float y, float w, float h,
                      float alpha) {
     const unsigned col = worldColour::sculpt;
     const float energy = std::clamp(m.rms * 1.45f + m.drive * 0.35f, 0.0f, 1.0f);
-    drawAtmosphere(canvas, x, y, w, h, col, m.x, m.y, energy, m, alpha);
+    drawAtmosphere(canvas, x, y, w, h, col, m.x, m.y, energy, m, scale, alpha);
 
     // Emerald Sub-Split protection zone on the left
     const float subX = x + logFreqNorm(m.subSplit) * w;
     canvas.setColor(hba::ui::colour::withAlpha(worldColour::sub, (0.045f + 0.045f * m.subPeak) * alpha));
-    canvas.rectangle(x, y, std::max(4.0f, subX - x), h);
+    canvas.rectangle(x, y, std::max(4.0f * scale, subX - x), h);
     canvas.setColor(hba::ui::colour::withAlpha(worldColour::sub, (0.32f + 0.25f * m.subPeak) * alpha));
     canvas.rectangle(subX, y, 1.2f * scale, h);
 
-    // Precompute real combined Filter 1 + Filter 2 dB response across 84 log-spaced points!
+    // Cached real combined Filter 1 + Filter 2 dB response across 84 log-spaced points
     constexpr int kPts = 84;
-    std::array<float, kPts + 1> resp{};
-    for (int i = 0; i <= kPts; ++i) {
-        const float u = static_cast<float>(i) / static_cast<float>(kPts);
-        const double hz = 20.0 * std::pow(1000.0, static_cast<double>(u));
-        const double f1Db =
-            (m.filt1Mode == Filt1Mode::freqShift)
-                ? 0.0
-                : std::clamp(
-                      law::toDb(std::abs(law::filt1Response(m.filt1Mode, hz, m.filt1Hz, m.filt1Res, m.tone, m.osRate))),
-                      -26.0, 18.0);
-        const double f2Db = std::clamp(
-            law::toDb(std::abs(law::filt2Response(m.filt2Mode, hz, m.filt2Hz, m.filt2Res, m.width, false, m.osRate))),
-            -26.0, 18.0);
-        resp[static_cast<std::size_t>(i)] = static_cast<float>(std::clamp((f1Db + f2Db * 0.85) / 28.0, -0.85, 1.15));
+    static const auto kHzGrid = [] {
+        std::array<double, kPts + 1> grid{};
+        for (int i = 0; i <= kPts; ++i)
+            grid[static_cast<std::size_t>(i)] =
+                20.0 * std::pow(1000.0, static_cast<double>(i) / static_cast<double>(kPts));
+        return grid;
+    }();
+    struct SculptCache {
+        bool valid = false;
+        Filt1Mode f1Mode = Filt1Mode::lp24;
+        Filt2Mode f2Mode = Filt2Mode::dualNotch;
+        float f1Hz = 0.0f, f1Res = 0.0f, tone = 0.0f;
+        float f2Hz = 0.0f, f2Res = 0.0f, width = 0.0f;
+        double osRate = 0.0;
+        std::array<float, kPts + 1> resp{};
+    };
+    thread_local SculptCache cache{};
+    if (!cache.valid || cache.f1Mode != m.filt1Mode || cache.f2Mode != m.filt2Mode || cache.f1Hz != m.filt1Hz ||
+        cache.f1Res != m.filt1Res || cache.tone != m.tone || cache.f2Hz != m.filt2Hz || cache.f2Res != m.filt2Res ||
+        cache.width != m.width || cache.osRate != m.osRate) {
+        cache.valid = true;
+        cache.f1Mode = m.filt1Mode;
+        cache.f2Mode = m.filt2Mode;
+        cache.f1Hz = m.filt1Hz;
+        cache.f1Res = m.filt1Res;
+        cache.tone = m.tone;
+        cache.f2Hz = m.filt2Hz;
+        cache.f2Res = m.filt2Res;
+        cache.width = m.width;
+        cache.osRate = m.osRate;
+        for (int i = 0; i <= kPts; ++i) {
+            const double hz = kHzGrid[static_cast<std::size_t>(i)];
+            const double f1Db = (m.filt1Mode == Filt1Mode::freqShift)
+                                    ? 0.0
+                                    : std::clamp(law::toDb(std::abs(law::filt1Response(m.filt1Mode, hz, m.filt1Hz,
+                                                                                       m.filt1Res, m.tone, m.osRate))),
+                                                 -26.0, 18.0);
+            const double f2Db = std::clamp(law::toDb(std::abs(law::filt2Response(m.filt2Mode, hz, m.filt2Hz, m.filt2Res,
+                                                                                 m.width, false, m.osRate))),
+                                           -26.0, 18.0);
+            cache.resp[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::clamp((f1Db + f2Db * 0.85) / 28.0, -0.85, 1.15));
+        }
     }
+    const auto& resp = cache.resp;
 
     constexpr int kRidges = 16;
     for (int r = 0; r < kRidges; ++r) {
@@ -170,7 +200,7 @@ void drawReeseWorld(visage::Canvas& canvas, float x, float y, float w, float h, 
                     float alpha) {
     const unsigned col = worldColour::reese;
     const float energy = std::clamp(m.rms * 1.45f + m.width * 0.30f, 0.0f, 1.0f);
-    drawAtmosphere(canvas, x, y, w, h, col, m.x, m.y, energy, m, alpha);
+    drawAtmosphere(canvas, x, y, w, h, col, m.x, m.y, energy, m, scale, alpha);
 
     const float cy = h * 0.50f;
     const float spreadH = h * (0.14f + 0.27f * m.width);
@@ -249,7 +279,7 @@ void drawStrataWorld(visage::Canvas& canvas, float x, float y, float w, float h,
                      float alpha) {
     const unsigned col = worldColour::strata;
     const float energy = std::clamp(m.rms * 1.4f + m.genMix * 0.4f, 0.0f, 1.0f);
-    drawAtmosphere(canvas, x, y, w, h, col, m.x, m.y, energy, m, alpha);
+    drawAtmosphere(canvas, x, y, w, h, col, m.x, m.y, energy, m, scale, alpha);
 
     const float padX = 22.0f * scale;
     const float waveW = std::max(20.0f, w - 2.0f * padX);
@@ -257,11 +287,13 @@ void drawStrataWorld(visage::Canvas& canvas, float x, float y, float w, float h,
     const float loopX1 = x + padX + m.loopEnd * waveW;
 
     // Active Gen-2..N loop aperture window
-    canvas.setColor(hba::ui::colour::withAlpha(col, (0.075f + 0.085f * m.genMix) * alpha));
-    canvas.rectangle(loopX0, y + 14.0f * scale, std::max(2.0f, loopX1 - loopX0), h - 28.0f * scale);
-    canvas.setColor(hba::ui::colour::withAlpha(col, 0.48f * alpha));
-    canvas.rectangle(loopX0, y + 14.0f * scale, 1.5f * scale, h - 28.0f * scale);
-    canvas.rectangle(loopX1 - 1.5f * scale, y + 14.0f * scale, 1.5f * scale, h - 28.0f * scale);
+    if (m.hasPrint) {
+        canvas.setColor(hba::ui::colour::withAlpha(col, (0.075f + 0.085f * m.genMix) * alpha));
+        canvas.rectangle(loopX0, y + 14.0f * scale, std::max(2.0f * scale, loopX1 - loopX0), h - 28.0f * scale);
+        canvas.setColor(hba::ui::colour::withAlpha(col, 0.48f * alpha));
+        canvas.rectangle(loopX0, y + 14.0f * scale, 1.5f * scale, h - 28.0f * scale);
+        canvas.rectangle(loopX1 - 1.5f * scale, y + 14.0f * scale, 1.5f * scale, h - 28.0f * scale);
+    }
 
     // Layer A (Bottom): Emerald Sub-Floor sedimentary sine strata
     {
@@ -329,7 +361,7 @@ void drawStrataWorld(visage::Canvas& canvas, float x, float y, float w, float h,
             const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
             const float pk = m.hasPrint ? m.printPeaks[static_cast<std::size_t>(i)]
                                         : (0.14f + 0.12f * std::abs(std::sin(u * 15.0f + m.phase * 0.5f)));
-            const bool inside = (u >= m.loopStart && u <= m.loopEnd);
+            const bool inside = !m.hasPrint || (u >= m.loopStart && u <= m.loopEnd);
             const float amp = pk * maxAmp * (inside ? 1.0f : 0.40f);
             const float sx = padX + u * waveW;
             if (i == 0) {
@@ -370,7 +402,7 @@ void drawDisperseWorld(visage::Canvas& canvas, float x, float y, float w, float 
                        float alpha) {
     const unsigned col = worldColour::disperse;
     const float energy = std::clamp(m.rms * 1.4f + m.disperse * 0.45f, 0.0f, 1.0f);
-    drawAtmosphere(canvas, x, y, w, h, col, m.x, m.y, energy, m, alpha);
+    drawAtmosphere(canvas, x, y, w, h, col, m.x, m.y, energy, m, scale, alpha);
 
     const float cx = w * (0.25f + 0.50f * m.x);
     const float cy = h * (0.65f - 0.30f * m.y);
@@ -382,7 +414,7 @@ void drawDisperseWorld(visage::Canvas& canvas, float x, float y, float w, float 
 
     for (int r = 0; r < kRings; ++r) {
         const float u = std::fmod(static_cast<float>(r) / static_cast<float>(kRings) + flow, 1.0f);
-        const float rad = (18.0f + u * maxR);
+        const float rad = (18.0f * scale + u * maxR);
         const float fade = std::sin(kUiPi * u);
         const unsigned rCol = u < 0.5f ? hba::ui::colour::lerpArgb(worldColour::reese, col, u * 2.0f)
                                        : hba::ui::colour::lerpArgb(col, worldColour::sculpt, (u - 0.5f) * 2.0f);
@@ -417,7 +449,7 @@ void drawAbyssWorld(visage::Canvas& canvas, float x, float y, float w, float h, 
                     float alpha) {
     const unsigned col = worldColour::abyss;
     const float energy = std::clamp(m.rms * 1.25f + m.subPeak * 0.65f, 0.0f, 1.0f);
-    drawAtmosphere(canvas, x, y, w, h, col, m.x, m.y, energy, m, alpha);
+    drawAtmosphere(canvas, x, y, w, h, col, m.x, m.y, energy, m, scale, alpha);
 
     const float cx = x + w * (0.35f + 0.30f * m.x);
     const float cy = y + h * (0.56f - 0.14f * m.y);

@@ -13,18 +13,13 @@
 
 namespace ln {
 
-using hba::dsp::kLaneStepsPerCycle;
 using hba::dsp::LaneClock;
 using hba::dsp::laneHash;
-using hba::dsp::laneModeIsFree;
-using hba::dsp::lanePhase;
-using hba::dsp::lanePhaseHz;
-using hba::dsp::laneStepValue;
 
 inline double modShapeValue(ModShape shape, double phase, int mod) noexcept HBA_NONBLOCKING {
     if (shape == ModShape::drift)
         return hba::dsp::laneDrift(phase, mod, 0);
-    return hba::dsp::laneWaveform(static_cast<hba::dsp::LaneWaveform>(shape), phase, mod);
+    return hba::dsp::laneWaveform(shape, phase, mod);
 }
 
 using ModCurves = std::array<Curve, kModCount>;
@@ -37,7 +32,7 @@ inline ModCurves defaultModCurves() noexcept {
 
 using ModConfigs = std::array<hba::dsp::LaneConfig, kModCount>;
 
-inline ModConfigs modConfigs(const Params& params) noexcept {
+inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
     ModConfigs mods{};
     for (int i = 0; i < kModCount; ++i) {
         auto& cfg = mods[static_cast<std::size_t>(i)];
@@ -71,9 +66,6 @@ inline int modLeader(const Params& params, int mod) noexcept {
 inline double modLengthQuarters(const Params& params, int mod) noexcept {
     return hba::dsp::resolveLaneLengthQuarters(modConfigs(params), mod);
 }
-inline ModMode modEffectiveMode(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneMode(modConfigs(params), mod);
-}
 inline bool modUsesFreeClock(const Params& params, int mod) noexcept {
     return hba::dsp::resolveLaneUsesFreeClock(modConfigs(params), mod);
 }
@@ -82,9 +74,6 @@ inline double modRateHz(const Params& params, int mod) noexcept {
 }
 inline double modPhase(const Params& params, int mod, const LaneClock& clock) noexcept {
     return hba::dsp::resolveLanePhase(modConfigs(params), mod, clock);
-}
-inline double modOutput(const Params& params, const ModCurves& curves, int mod, const LaneClock& clock) noexcept {
-    return hba::dsp::evaluateLaneOutput(modConfigs(params), curves, mod, clock);
 }
 inline double modSend(const Params& params, const ModCurves& curves, int mod, const LaneClock& clock) noexcept {
     return hba::dsp::evaluateLaneSend(modConfigs(params), curves, mod, clock,

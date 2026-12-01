@@ -4,6 +4,7 @@
 #include "ln/dsp_law.h"
 #include "ln/engine.h"
 
+#include <hba/dsp/adaa.h>
 #include <hba/dsp/allpass.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/probe.h>
@@ -84,7 +85,7 @@ TEST_CASE("Filter 1 drawn curves match small-signal DSP probe within 0.25 dB acr
         CHECK(std::abs(measured - drawn) < 0.25);
     }
 
-    // 5. BP 12 & Notch & Formant
+    // 5. BP 12 & Notch
     for (double f : freqs) {
         const auto c = hba::dsp::SvfCoefs::make(fc, ln::law::filt1Q(res), sr);
         hba::dsp::SvfState sb{}, sn{};
@@ -95,6 +96,65 @@ TEST_CASE("Filter 1 drawn curves match small-signal DSP probe within 0.25 dB acr
         const double mNo = hba::dsp::probe::gainDbAt([&](double x) { return sn.notch(c, x); }, f, sr);
         const double dNo = ln::law::toDb(std::abs(ln::law::filt1Response(ln::Filt1Mode::notch, f, fc, res, tone, sr)));
         CHECK(std::abs(mNo - dNo) < 0.15);
+    }
+
+    // 6. Formant (3 parallel bandpass vowel peaks + 0.16 dry bed)
+    for (double f : freqs) {
+        const double vPos = std::clamp(std::log2(fc / 80.0) / 7.0, 0.0, 1.0) * 4.0;
+        const int v0 = std::clamp(static_cast<int>(vPos), 0, 3);
+        const double vf = vPos - static_cast<double>(v0);
+        const auto& va = ln::law::kFormantVowels[static_cast<std::size_t>(v0)];
+        const auto& vb = ln::law::kFormantVowels[static_cast<std::size_t>(v0 + 1)];
+        const double qBoost = 0.75 + 1.35 * res;
+        std::array<hba::dsp::SvfCoefs, 3> fCoefs{};
+        std::array<double, 3> fGains{};
+        std::array<hba::dsp::SvfState, 3> fState{};
+        for (std::size_t k = 0; k < 3u; ++k) {
+            const double fh = va.hz[k] * std::pow(vb.hz[k] / va.hz[k], vf);
+            const double fq = (va.q[k] + (vb.q[k] - va.q[k]) * vf) * qBoost;
+            fCoefs[k] = hba::dsp::SvfCoefs::make(fh, fq, sr);
+            fGains[k] = va.gain[k] + (vb.gain[k] - va.gain[k]) * vf;
+        }
+        const double measured = hba::dsp::probe::gainDbAt(
+            [&](double x) {
+                double sum = 0.0;
+                for (std::size_t k = 0; k < 3u; ++k)
+                    sum += fState[k].bandpass(fCoefs[k], x) * fGains[k];
+                return sum * 1.85 + 0.16 * x;
+            },
+            f, sr);
+        const double drawn =
+            ln::law::toDb(std::abs(ln::law::filt1Response(ln::Filt1Mode::formant, f, fc, res, tone, sr)));
+        CAPTURE("Formant", f, measured, drawn);
+        CHECK(std::abs(measured - drawn) < 0.20);
+    }
+
+    // 7. Comb (interpolated delay with damped 1-pole loop feedback)
+    for (double f : freqs) {
+        constexpr int kCombMask = 16383;
+        std::vector<double> ring(kCombMask + 1, 0.0);
+        int writeIdx = 0;
+        double lpState = 0.0;
+        const double safeHz = std::clamp(fc, 24.0, std::min(8000.0, 0.35 * sr));
+        const double delay = std::max(2.0, sr / safeHz);
+        const double fb = std::clamp(0.15 + 0.78 * res, 0.0, 0.93);
+        const int i0 = static_cast<int>(delay);
+        const double frac = delay - static_cast<double>(i0);
+        const double measured = hba::dsp::probe::gainDbAt(
+            [&](double x) {
+                const int r0 = (writeIdx - i0) & kCombMask;
+                const int r1 = (writeIdx - i0 - 1) & kCombMask;
+                const double del =
+                    ring[static_cast<std::size_t>(r0)] * (1.0 - frac) + ring[static_cast<std::size_t>(r1)] * frac;
+                lpState = lpState * 0.65 + del * 0.35;
+                ring[static_cast<std::size_t>(writeIdx)] = x + lpState * fb;
+                writeIdx = (writeIdx + 1) & kCombMask;
+                return (x + 0.85 * del) / (1.0 + 0.75 * fb);
+            },
+            f, sr);
+        const double drawn = ln::law::toDb(std::abs(ln::law::filt1Response(ln::Filt1Mode::comb, f, fc, res, tone, sr)));
+        CAPTURE("Comb", f, measured, drawn);
+        CHECK(std::abs(measured - drawn) < 0.25);
     }
 }
 
@@ -187,7 +247,7 @@ TEST_CASE("LR4 Sub Split, Strata Split, and 6-stage Dispersion phase match DSP p
         CHECK(std::abs(measHp - drawnHp) < 0.15);
     }
 
-    // 6-stage allpass Dispersion phase truth check
+    // 6-stage allpass Dispersion magnitude AND unwrapped phase truth check
     constexpr double f1Hz = 960.0;
     constexpr double dispAmt = 0.65;
     constexpr double width = 0.72;
@@ -206,6 +266,22 @@ TEST_CASE("LR4 Sub Split, Strata Split, and 6-stage Dispersion phase match DSP p
             f, sr);
         const auto drawn = ln::law::disperseResponse(f, f1Hz, dispAmt, width, false, sr);
         CHECK(std::abs(ln::law::toDb(std::abs(measured)) - ln::law::toDb(std::abs(drawn))) < 0.15);
+
+        // Pure 100% allpass cascade phase matches dispersePhaseRad (modulo 2*pi) to < 0.02 rad!
+        for (auto& ap : aps)
+            ap.reset();
+        const auto wetResp = hba::dsp::probe::responseAt(
+            [&](double x) {
+                double y = x;
+                for (auto& ap : aps)
+                    y = ap.process(y);
+                return y;
+            },
+            f, sr);
+        const double drawnPh = ln::law::dispersePhaseRad(f, f1Hz, width, false, sr);
+        const double err = std::abs(std::arg(wetResp * std::polar(1.0, -drawnPh)));
+        CAPTURE("DispersePhase", f, std::arg(wetResp), drawnPh, err);
+        CHECK(err < 0.02);
     }
 }
 
@@ -242,24 +318,50 @@ TEST_CASE("Modulator telemetry modTime and modClock match laneTimePhase to 1e-6"
     }
 }
 
-TEST_CASE("Drive transfer law matches Curry, Chili, and Rate+Follow DSP transfer curves accurately", "[engine]") {
+TEST_CASE("Drive transfer law matches ADAA2, Curry, Chili, and DC-balanced Rate+Follow DSP transfer curves accurately",
+          "[engine]") {
     constexpr double drive = 0.65;
     constexpr double asym = 0.30;
     const double asymBias = asym * 0.45 * drive;
 
-    // Rate+Follow exact static transfer check
+    // Rate+Follow exact DC-balanced static transfer check (0 -> 0 even with asymBias!)
+    CHECK(ln::law::shaperTransfer(ln::DriveType::rateFollow, 0.0, drive, asym) == Catch::Approx(0.0).margin(1e-9));
+    const double rfScale = 1.0 + 1.8 * drive;
+    const double rfBias = asymBias * 0.3;
+    const double dBlend = std::clamp(drive * 1.25, 0.0, 1.0);
     for (double x : {-0.9, -0.4, 0.0, 0.4, 0.9}) {
-        const double rf = std::tanh((x + asymBias * 0.3) * (1.0 + 1.8 * drive)) * 1.08;
-        const double dBlend = std::clamp(drive * 1.25, 0.0, 1.0);
+        const double rf = (std::tanh((x + rfBias) * rfScale) - std::tanh(rfBias * rfScale)) * 1.08;
         const double expected = std::clamp(x * (1.0 - dBlend) + rf * dBlend, -1.25, 1.25);
         const double drawn = ln::law::shaperTransfer(ln::DriveType::rateFollow, x, drive, asym);
         CHECK(drawn == Catch::Approx(expected).margin(1e-6));
     }
 
+    // ADAA2 shapers: probe real MultiShaperAdaa2 at slow 12 Hz ramp (4x oversampled) vs shaperTransfer law!
+    constexpr double sr = 192000.0;
+    const double driveGain = 1.0 + std::pow(drive, 1.45) * 14.0;
+    const double driveMakeup = 1.0 / std::pow(driveGain, 0.42);
+    for (auto dt : {ln::DriveType::tube, ln::DriveType::buchla, ln::DriveType::fold, ln::DriveType::asymTube}) {
+        hba::dsp::MultiShaperAdaa2 shaper{};
+        const auto model = ln::law::toShaperModel(dt);
+        double maxErr = 0.0;
+        constexpr int kSteps = 4000;
+        for (int n = 0; n < kSteps; ++n) {
+            const double x = 0.75 * std::sin(2.0 * hba::dsp::kPi * 12.0 * static_cast<double>(n) / sr);
+            double dry = 0.0;
+            const double wet = shaper.process(x, driveGain, asymBias, model, model, 1.0, dry) * driveMakeup * 1.18;
+            const double out = dry * (1.0 - dBlend) + wet * dBlend;
+            if (n > 8) {
+                const double drawn = ln::law::shaperTransfer(dt, dry, drive, asym);
+                maxErr = std::max(maxErr, std::abs(out - drawn));
+            }
+        }
+        CAPTURE(static_cast<int>(dt), maxErr);
+        CHECK(maxErr < 0.02);
+    }
+
     // Curry & Chili: compare static transfer law against settled SpiceOverdrive response at 260 Hz
     // (peak-to-peak is DC-blocker invariant; use 0.5 for single-stage Curry and 0.02 for 2-stage Chili
     // before inter-stage DC centering shifts stage 2's clip operating point on asymmetric waveforms).
-    constexpr double sr = 192000.0;
     for (auto dt : {ln::DriveType::curry, ln::DriveType::chili}) {
         hba::dsp::SpiceOverdrive sp{};
         sp.prepare(sr);

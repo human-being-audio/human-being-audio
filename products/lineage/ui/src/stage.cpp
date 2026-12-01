@@ -94,6 +94,22 @@ struct Rect {
     bool contains(float px_, float py_) const { return px_ >= x && px_ <= x + w && py_ >= y && py_ <= y + h; }
 };
 
+struct Hash64 {
+    std::uint64_t value = 1469598103934665603ULL;
+    Hash64& bytes(const void* p, std::size_t n) {
+        const auto* b = static_cast<const unsigned char*>(p);
+        for (std::size_t i = 0; i < n; ++i)
+            value = (value ^ b[i]) * 1099511628211ULL;
+        return *this;
+    }
+    Hash64& add(float v) { return bytes(&v, sizeof v); }
+    Hash64& add(double v) { return bytes(&v, sizeof v); }
+    Hash64& add(int v) { return bytes(&v, sizeof v); }
+    Hash64& add(std::uint64_t v) { return bytes(&v, sizeof v); }
+    Hash64& add(bool v) { return add(v ? 1 : 0); }
+    std::uint64_t finish() const { return value == 0 ? 1ULL : value; }
+};
+
 class Stage final : public Panel {
   public:
     explicit Stage(Context& ctx)
@@ -121,7 +137,7 @@ class Stage final : public Panel {
         endGenMixDrag();
     }
 
-    void resized() override { sources_.setBounds(px(562.0f), px(12.0f), px(666.0f), px(26.0f)); }
+    void resized() override { sources_.setBounds(px(562.0f), px(12.0f), px(658.0f), px(26.0f)); }
 
     void tick() override {
         const auto& v = context_.model.visuals();
@@ -166,63 +182,85 @@ class Stage final : public Panel {
                 motion_.phase = std::fmod(motion_.phase, 62.831853f);
         }
 
-        const auto eff = [&](ParamId id) { return v.gate ? context_.model.effective(id) : context_.model.get(id); };
-        motion_.rms = v.rms;
-        motion_.subPeak = v.subPeak;
-        motion_.filt1Hz = eff(ParamId::filt1Hz);
-        motion_.filt1Res = eff(ParamId::filt1Res);
-        motion_.filt2Hz = eff(ParamId::filt2Hz);
-        motion_.filt2Res = eff(ParamId::filt2Res);
-        motion_.drive = eff(ParamId::drive);
-        motion_.tone = eff(ParamId::tone);
-        motion_.genMix = eff(ParamId::genMix);
-        motion_.disperse = eff(ParamId::disperse);
-        motion_.density = eff(ParamId::density);
-        motion_.width = eff(ParamId::width);
-        motion_.subWarmth = eff(ParamId::subWarmth);
-        motion_.subSplit = eff(ParamId::subSplit);
-        motion_.subPhase = eff(ParamId::subPhase);
-        motion_.playheadNorm = v.playheadNorm;
-        motion_.loopStart = v.loopStartNorm;
-        motion_.loopEnd = v.loopEndNorm;
-        motion_.generation = v.generation;
-        motion_.hasPrint = v.hasPrint;
-        motion_.sounding = v.gate;
-        motion_.filt1Mode =
-            static_cast<Filt1Mode>(std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::filt1Mode))), 0,
-                                              static_cast<int>(choices::filt1Mode.size()) - 1));
-        motion_.filt2Mode =
-            static_cast<Filt2Mode>(std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::filt2Mode))), 0,
-                                              static_cast<int>(choices::filt2Mode.size()) - 1));
-        motion_.osRate = v.sampleRate * static_cast<double>(std::max(1, v.oversampling));
-        motion_.scope = v.scope;
-        motion_.subScope = v.subScope;
-        motion_.spectrumDb = v.spectrumDb;
-        motion_.voicePhases = v.voicePhases;
-        motion_.printPeaks = context_.model.printPeaks();
-
-        // Idle-repaint discipline: only redraw when sounding, animating, dragging, or a watched value changed!
-        float key = static_cast<float>(context_.focus) * 11.0f + static_cast<float>(program_) * 5.3f +
-                    static_cast<float>(v.note) * 3.1f + static_cast<float>(v.generation) * 7.7f +
-                    static_cast<float>(context_.model.printState()) * 13.1f +
-                    static_cast<float>(context_.model.resampleState()) * 17.3f +
-                    (context_.dragSource != hba::kit::kNoSource ? 0.5f : 0.0f) +
-                    static_cast<float>(hoverWorld_) * 0.13f + static_cast<float>(hoverAction_) * 0.17f;
-        for (ParamId id :
-             {ParamId::padX,      ParamId::padY,       ParamId::padProgram, ParamId::padHold,     ParamId::playMode,
-              ParamId::glide,     ParamId::coreMode,   ParamId::tone,       ParamId::unison,      ParamId::detune,
-              ParamId::filt1Mode, ParamId::filt1Hz,    ParamId::filt1Res,   ParamId::driveType,   ParamId::drive,
-              ParamId::asym,      ParamId::filt2Mode,  ParamId::filt2Hz,    ParamId::filt2Res,    ParamId::genMix,
-              ParamId::strataPos, ParamId::strataSpan, ParamId::strataDir,  ParamId::strataRoute, ParamId::subLevel,
-              ParamId::subWarmth, ParamId::subSplit,   ParamId::subPhase,   ParamId::disperse,    ParamId::density,
-              ParamId::width,     ParamId::attack,     ParamId::decay,      ParamId::sustain,     ParamId::release})
-            key += context_.model.get(id) * (static_cast<float>(id) + 1.0f);
-
         const std::uint64_t printRev = context_.model.printRevision();
-        if (moving || live || wasSounding_ || scrubbingStrata_ || key != key_ || printRev != printRev_)
+        Hash64 h;
+        h.add(static_cast<int>(context_.focus))
+            .add(program_)
+            .add(v.note)
+            .add(v.hz)
+            .add(v.hasPrint)
+            .add(v.generation)
+            .add(v.printRootMidi)
+            .add(v.padActive)
+            .add(v.loopStartNorm)
+            .add(v.loopEndNorm)
+            .add(v.playheadNorm)
+            .add(v.oversampling)
+            .add(v.sampleRate)
+            .add(static_cast<int>(context_.model.printState()))
+            .add(static_cast<int>(context_.model.resampleState()))
+            .add(context_.model.canStepBackPrint())
+            .add(context_.model.hasClearablePrint())
+            .add(hoverWorld_)
+            .add(hoverAction_)
+            .add(hoverStation_)
+            .add(printRev);
+        for (ParamId id :
+             {ParamId::padX,        ParamId::padY,      ParamId::padProgram, ParamId::padHold,   ParamId::playMode,
+              ParamId::glide,       ParamId::coreMode,  ParamId::tone,       ParamId::filt1Mode, ParamId::filt1Hz,
+              ParamId::filt1Res,    ParamId::driveType, ParamId::drive,      ParamId::asym,      ParamId::filt2Mode,
+              ParamId::filt2Hz,     ParamId::filt2Res,  ParamId::genMix,     ParamId::strataPos, ParamId::strataSpan,
+              ParamId::strataRoute, ParamId::subLevel,  ParamId::subWarmth,  ParamId::subSplit,  ParamId::subPhase,
+              ParamId::disperse,    ParamId::density,   ParamId::width,      ParamId::attack,    ParamId::decay,
+              ParamId::sustain,     ParamId::release})
+            h.add(context_.model.get(id));
+
+        const std::uint64_t hash = h.finish();
+        const bool dirty = moving || live || wasSounding_ || scrubbingStrata_ || hash != hash_ || printRev != printRev_;
+
+        if (dirty || !peaksPrimed_) {
+            const auto eff = [&](ParamId id) { return v.gate ? context_.model.effective(id) : context_.model.get(id); };
+            motion_.rms = v.rms;
+            motion_.subPeak = v.subPeak;
+            motion_.filt1Hz = eff(ParamId::filt1Hz);
+            motion_.filt1Res = eff(ParamId::filt1Res);
+            motion_.filt2Hz = eff(ParamId::filt2Hz);
+            motion_.filt2Res = eff(ParamId::filt2Res);
+            motion_.drive = eff(ParamId::drive);
+            motion_.tone = eff(ParamId::tone);
+            motion_.genMix = eff(ParamId::genMix);
+            motion_.disperse = eff(ParamId::disperse);
+            motion_.density = eff(ParamId::density);
+            motion_.width = eff(ParamId::width);
+            motion_.subWarmth = eff(ParamId::subWarmth);
+            motion_.subSplit = eff(ParamId::subSplit);
+            motion_.subPhase = eff(ParamId::subPhase);
+            motion_.playheadNorm = v.playheadNorm;
+            motion_.loopStart = v.loopStartNorm;
+            motion_.loopEnd = v.loopEndNorm;
+            motion_.generation = v.generation;
+            motion_.hasPrint = v.hasPrint;
+            motion_.sounding = v.gate;
+            motion_.filt1Mode =
+                static_cast<Filt1Mode>(std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::filt1Mode))),
+                                                  0, static_cast<int>(choices::filt1Mode.size()) - 1));
+            motion_.filt2Mode =
+                static_cast<Filt2Mode>(std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::filt2Mode))),
+                                                  0, static_cast<int>(choices::filt2Mode.size()) - 1));
+            motion_.osRate = v.sampleRate * static_cast<double>(std::max(1, v.oversampling));
+            motion_.scope = v.scope;
+            motion_.spectrumDb = v.spectrumDb;
+            motion_.voicePhases = v.voicePhases;
+            if (printRev != printRev_ || !peaksPrimed_) {
+                motion_.printPeaks = context_.model.printPeaks();
+                peaksPrimed_ = true;
+            }
+        }
+
+        if (dirty)
             redraw();
         wasSounding_ = live;
-        key_ = key;
+        hash_ = hash;
         printRev_ = printRev;
     }
 
@@ -238,7 +276,8 @@ class Stage final : public Panel {
     void mouseMove(const visage::MouseEvent& e) override {
         const float x = e.position.x, y = e.position.y;
         const int wTab = worldTabAt(x, y);
-        const int act = strataActionAt(x, y);
+        const int rawAct = strataActionAt(x, y);
+        const int act = rawAct >= 0 && strataActionEnabled(rawAct) ? rawAct : -1;
         const int st = stationAt(x, y);
         const bool overNote = onReadout(x, y) || droneRect().contains(x, y);
         const bool overInteractive = overNote || wTab >= 0 || act >= 0 || st >= 0 || worldRect().contains(x, y) ||
@@ -254,11 +293,11 @@ class Stage final : public Panel {
     }
 
     void mouseExit(const visage::MouseEvent&) override {
+        setCursorStyle(visage::MouseCursor::Arrow);
         if (hoverWorld_ != -1 || hoverAction_ != -1 || hoverStation_ != -1) {
             hoverWorld_ = -1;
             hoverAction_ = -1;
             hoverStation_ = -1;
-            setCursorStyle(visage::MouseCursor::Arrow);
             redraw();
         }
     }
@@ -266,13 +305,14 @@ class Stage final : public Panel {
     void mouseDown(const visage::MouseEvent& e) override {
         if (e.shouldTriggerPopup())
             return;
+        if (auditioning_ || draggingPad_ || scrubbingStrata_ || draggingGenMix_ || dragWavArmed_)
+            return;
         const float x = e.position.x, y = e.position.y;
 
         if (onReadout(x, y)) {
-            if (!auditioning_) {
-                auditioning_ = true;
-                context_.model.setAudition(true);
-            }
+            auditioning_ = true;
+            pressButton_ = e.button_id;
+            context_.model.setAudition(true);
             return;
         }
         if (droneRect().contains(x, y)) {
@@ -303,6 +343,7 @@ class Stage final : public Panel {
             }
             endPadDrag();
             draggingPad_ = true;
+            pressButton_ = e.button_id;
             fineDrag_ = e.isShiftDown();
             dragOriginX_ = x;
             dragOriginY_ = y;
@@ -325,6 +366,7 @@ class Stage final : public Panel {
             }
             endStrataScrub();
             scrubbingStrata_ = true;
+            pressButton_ = e.button_id;
             context_.model.begin(ParamId::strataPos);
             updateStrataScrub(x);
             redraw();
@@ -333,13 +375,14 @@ class Stage final : public Panel {
         if (genMixBarRect().contains(x, y)) {
             endGenMixDrag();
             draggingGenMix_ = true;
+            pressButton_ = e.button_id;
             context_.model.begin(ParamId::genMix);
             updateGenMixDrag(x);
             redraw();
             return;
         }
         if (const int act = strataActionAt(x, y); act >= 0) {
-            handleStrataAction(act, x, y);
+            handleStrataAction(act, x, y, e.button_id);
             return;
         }
         if (strataCardRect().contains(x, y)) {
@@ -366,16 +409,18 @@ class Stage final : public Panel {
         }
         if (dragWavArmed_ && std::hypot(e.position.x - dragWavStartX_, e.position.y - dragWavStartY_) > px(4.0f)) {
             dragWavArmed_ = false;
+            pressButton_ = visage::kMouseButtonNone;
             context_.model.dragResampledFile();
         }
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
+        if (pressButton_ != visage::kMouseButtonNone && e.button_id != pressButton_ && !e.isCancelled())
+            return;
+        pressButton_ = visage::kMouseButtonNone;
         stopAudition();
-        if (draggingPad_) {
-            updatePadPointer(e.position.x, e.position.y, fineDrag_);
+        if (draggingPad_)
             endPadDrag();
-        }
         if (scrubbingStrata_)
             endStrataScrub();
         if (draggingGenMix_)
@@ -512,9 +557,31 @@ class Stage final : public Panel {
         redraw();
     }
 
+    bool strataActionEnabled(int idx) const {
+        const bool printing = context_.model.printState() == PrintState::printing;
+        const bool hasPrint = context_.model.visuals().hasPrint;
+        switch (idx) {
+        case 0:
+            return !printing;
+        case 1:
+            return hasPrint && !printing;
+        case 2:
+            return context_.model.canStepBackPrint();
+        case 3:
+            return context_.model.hasClearablePrint() || printing;
+        case 4:
+            return true;
+        case 5:
+            return context_.model.resampleState() != ResampleState::rendering;
+        default:
+            return false;
+        }
+    }
+
     void updateGenMixDrag(float x) {
-        const Rect r = genMixBarRect();
-        const float nx = std::clamp((x - r.x) / std::max(1.0f, r.w), 0.0f, 1.0f);
+        const float trackX = px(kStrataX + 72.0f);
+        const float trackW = std::max(1.0f, px(kStrataW - 128.0f));
+        const float nx = std::clamp((x - trackX) / trackW, 0.0f, 1.0f);
         context_.model.set(ParamId::genMix, nx);
         redraw();
     }
@@ -527,13 +594,11 @@ class Stage final : public Panel {
         redraw();
     }
 
-    void handleStrataAction(int act, float x, float y) {
-        const bool printing = context_.model.printState() == PrintState::printing;
-        const bool hasPrint = context_.model.visuals().hasPrint;
+    void handleStrataAction(int act, float x, float y, visage::MouseButton button) {
+        if (!strataActionEnabled(act))
+            return;
         switch (act) {
         case 0: // PRINT (Gen 1 -> Gen 2)
-            if (printing)
-                return;
             context_.model.triggerPrint(false);
             if (context_.model.get(ParamId::genMix) < 0.05f) {
                 context_.model.beginJoined(ParamId::genMix);
@@ -542,18 +607,12 @@ class Stage final : public Panel {
             }
             break;
         case 1: // STACK +1 (Gen N -> Gen N+1 re-sculpt)
-            if (!hasPrint || printing)
-                return;
             context_.model.triggerPrint(true);
             break;
         case 2: // BACK
-            if (!context_.model.canStepBackPrint())
-                return;
             context_.model.stepBackPrint();
             break;
         case 3: // CLEAR
-            if (!hasPrint)
-                return;
             context_.model.clearPrint();
             break;
         case 4: // LOAD WAV
@@ -562,9 +621,10 @@ class Stage final : public Panel {
         case 5: // DRAG WAV
             if (context_.model.resampleState() == ResampleState::ready) {
                 dragWavArmed_ = true;
+                pressButton_ = button;
                 dragWavStartX_ = x;
                 dragWavStartY_ = y;
-            } else if (context_.model.resampleState() != ResampleState::rendering) {
+            } else {
                 context_.model.resample();
             }
             break;
@@ -579,14 +639,17 @@ class Stage final : public Panel {
         // Note / Hz clickable audition readout
         caps(canvas, context_, "Note", px(60.0f), px(20.0f), px(12.0f), 0.44f);
         if (v.note < 0 || v.hz <= 0.0f) {
-            text(canvas, context_, "\xe2\x80\x94", px(102.0f), px(14.0f), px(40.0f), px(22.0f), 14.5f, 0.42f);
+            text(canvas, context_, "\xe2\x80\x94", px(94.0f), px(14.0f), px(40.0f), px(22.0f), 14.0f, 0.42f);
         } else {
             const std::string note = hba::core::midiNoteName(v.note, false);
             const float w =
-                tabular(canvas, context_, note, px(102.0f), px(14.0f), px(22.0f), 14.5f, 0.95f, Weight::medium);
+                tabular(canvas, context_, note, px(94.0f), px(14.0f), px(22.0f), 13.5f, 0.95f, Weight::medium);
             char hz[24];
-            std::snprintf(hz, sizeof hz, "%.1f Hz", static_cast<double>(v.hz));
-            tabular(canvas, context_, hz, px(102.0f) + w + px(8.0f), px(16.0f), px(20.0f), 10.5f, 0.52f);
+            if (v.hz >= 100.0f)
+                std::snprintf(hz, sizeof hz, "%.0fHz", static_cast<double>(v.hz));
+            else
+                std::snprintf(hz, sizeof hz, "%.1fHz", static_cast<double>(v.hz));
+            tabular(canvas, context_, hz, px(94.0f) + w + px(5.0f), px(16.0f), px(20.0f), 10.0f, 0.52f);
         }
 
         // Drone hold pill
@@ -699,7 +762,7 @@ class Stage final : public Panel {
         // Header: STRATA badge + live generation label + route mode
         caps(canvas, context_, "STRATA", card.x + px(12.0f), card.y + px(11.0f), px(12.0f), 0.55f);
         const bool printing = context_.model.printState() == PrintState::printing;
-        const std::string badge = printing ? "PRINTING..." : (v.hasPrint ? context_.model.printLabel() : "GEN 1 LIVE");
+        const std::string badge = printing ? "PRINTING..." : context_.model.printLabel();
         text(canvas, context_, badge, card.x + px(70.0f), card.y + px(9.0f), px(168.0f), px(16.0f), 10.5f, 0.94f,
              Weight::semibold);
         const std::string routeLabel = choiceOf(context_, ParamId::strataRoute);
@@ -721,14 +784,14 @@ class Stage final : public Panel {
         const float lx1 = wr.x + v.loopEndNorm * wr.w;
         if (v.hasPrint) {
             canvas.setColor(hba::ui::colour::withAlpha(worldColour::strata, 0.14f));
-            canvas.rectangle(lx0, wr.y + 1.0f, std::max(2.0f, lx1 - lx0), wr.h - 2.0f);
+            canvas.rectangle(lx0, wr.y + px(1.0f), std::max(px(2.0f), lx1 - lx0), wr.h - px(2.0f));
             canvas.setColor(hba::ui::colour::withAlpha(worldColour::strata, 0.60f));
-            canvas.rectangle(lx0, wr.y + 1.0f, 1.2f * sc, wr.h - 2.0f);
-            canvas.rectangle(lx1 - 1.2f * sc, wr.y + 1.0f, 1.2f * sc, wr.h - 2.0f);
+            canvas.rectangle(lx0, wr.y + px(1.0f), 1.2f * sc, wr.h - px(2.0f));
+            canvas.rectangle(lx1 - 1.2f * sc, wr.y + px(1.0f), 1.2f * sc, wr.h - px(2.0f));
         }
 
         // 192-point waveform bars
-        const auto peaks = context_.model.printPeaks();
+        const auto& peaks = motion_.printPeaks;
         constexpr int kN = PrintBuffer::kWaveformPoints;
         const float barStep = wr.w / static_cast<float>(kN);
         for (int i = 0; i < kN; i += 2) {
@@ -747,7 +810,7 @@ class Stage final : public Panel {
         if (v.hasPrint) {
             const float phX = wr.x + v.playheadNorm * wr.w;
             canvas.setColor(0xffffffffu);
-            canvas.rectangle(phX - 0.8f * sc, wr.y + 2.0f, 1.6f * sc, wr.h - 4.0f);
+            canvas.rectangle(phX - 0.8f * sc, wr.y + px(2.0f), 1.6f * sc, wr.h - px(4.0f));
         } else {
             canvas.setColor(0xc807080bu);
             canvas.roundedRectangle(wr.x + wr.w * 0.5f - px(92.0f), wr.y + wr.h * 0.5f - px(11.0f), px(184.0f),
@@ -775,7 +838,6 @@ class Stage final : public Panel {
 
         // Six crisp action buttons
         const bool canStack = v.hasPrint && !printing;
-        const bool canBack = context_.model.canStepBackPrint();
         const auto resState = context_.model.resampleState();
         const std::array<std::string, 6> labels{
             printing ? "..." : "PRINT",
@@ -787,13 +849,12 @@ class Stage final : public Panel {
                 ? "RENDER..."
                 : (resState == ResampleState::ready ? "DRAG WAV \xe2\x86\x97" : "BOUNCE WAV"),
         };
-        const std::array<bool, 6> enabled{!printing, canStack, canBack, v.hasPrint, true, true};
         const std::array<bool, 6> primary{true, canStack, false, false, false, resState == ResampleState::ready};
 
         for (int i = 0; i < 6; ++i) {
             const Rect br = strataActionRect(i);
-            const bool hov = (i == hoverAction_) && enabled[static_cast<std::size_t>(i)];
-            const bool en = enabled[static_cast<std::size_t>(i)];
+            const bool en = strataActionEnabled(i);
+            const bool hov = (i == hoverAction_) && en;
             const bool pri = primary[static_cast<std::size_t>(i)];
             const unsigned accent = (i == 1) ? worldColour::strata : t.accent;
 
@@ -831,93 +892,136 @@ class Stage final : public Panel {
         };
 
         for (int i = 0; i < kStationCount; ++i) {
-            const auto& st = kStations[static_cast<std::size_t>(i)];
+            const auto idx = static_cast<std::size_t>(i);
+            const auto& st = kStations[idx];
             const bool on = context_.focus == st.focus;
-            const float glow = stations_[static_cast<std::size_t>(i)].value;
+            const float glow = stations_[idx].value;
             const float w = px(kStageW / static_cast<float>(kStationCount)) - px(24.0f), h = px(kMiniH);
             const float x = stationX(i) - w * 0.5f, y = px(kMiniY);
-            auto& data = minis_[static_cast<std::size_t>(i)];
-            auto& ghost = ghosts_[static_cast<std::size_t>(i)];
-            bool withGhost = false;
+            auto& data = minis_[idx];
+            auto& ghost = ghosts_[idx];
 
+            Hash64 mh;
             switch (st.focus) {
             case Focus::play: {
-                std::array<float, 96> env{};
-                const float a = 0.04f + 0.22f * std::sqrt(std::clamp(m.get(ParamId::attack) / 800.0f, 0.0f, 1.0f));
-                const float d = 0.04f + 0.24f * std::sqrt(std::clamp(m.get(ParamId::decay) / 4000.0f, 0.0f, 1.0f));
-                const float r = 0.04f + 0.24f * std::sqrt(std::clamp(m.get(ParamId::release) / 2500.0f, 0.0f, 1.0f));
-                const float s = std::clamp(m.get(ParamId::sustain), 0.0f, 1.0f);
-                for (std::size_t k = 0; k < env.size(); ++k) {
-                    const float u = static_cast<float>(k) / static_cast<float>(env.size() - 1);
-                    if (u < a)
-                        env[k] = u / a;
-                    else if (u < a + d)
-                        env[k] = 1.0f - (1.0f - s) * (u - a) / d;
-                    else if (u < 1.0f - r)
-                        env[k] = s;
-                    else
-                        env[k] = s * (1.0f - (u - (1.0f - r)) / r);
+                const float att = m.get(ParamId::attack), dec = m.get(ParamId::decay), sus = m.get(ParamId::sustain),
+                            rel = m.get(ParamId::release);
+                const auto hVal = mh.add(att).add(dec).add(sus).add(rel).finish();
+                if (hVal != miniHash_[idx]) {
+                    miniHash_[idx] = hVal;
+                    miniHasGhost_[idx] = false;
+                    std::array<float, 96> env{};
+                    const float a = 0.04f + 0.22f * std::sqrt(std::clamp(att / 800.0f, 0.0f, 1.0f));
+                    const float d = 0.04f + 0.24f * std::sqrt(std::clamp(dec / 4000.0f, 0.0f, 1.0f));
+                    const float r = 0.04f + 0.24f * std::sqrt(std::clamp(rel / 2500.0f, 0.0f, 1.0f));
+                    const float s = std::clamp(sus, 0.0f, 1.0f);
+                    for (std::size_t k = 0; k < env.size(); ++k) {
+                        const float u = static_cast<float>(k) / static_cast<float>(env.size() - 1);
+                        if (u < a)
+                            env[k] = u / a;
+                        else if (u < a + d)
+                            env[k] = 1.0f - (1.0f - s) * (u - a) / d;
+                        else if (u < 1.0f - r)
+                            env[k] = s;
+                        else
+                            env[k] = s * (1.0f - (u - (1.0f - r)) / r);
+                    }
+                    fill(data, env.data(), env.size(), -0.05f, 1.1f);
                 }
-                fill(data, env.data(), env.size(), -0.05f, 1.1f);
                 break;
             }
             case Focus::core: {
-                const auto cm = static_cast<CoreMode>(
-                    std::clamp(pick(ParamId::coreMode), 0, static_cast<int>(choices::coreMode.size()) - 1));
-                const auto c1 = coreWaveCurve(cm, at(ParamId::tone), 0.0f);
-                const auto c2 = coreWaveCurve(cm, at(ParamId::tone), 0.14f);
-                fill(data, c1.data(), c1.size(), -1.25f, 1.25f);
-                fill(ghost, c2.data(), c2.size(), -1.25f, 1.25f);
-                withGhost = true;
+                const int cmI = std::clamp(pick(ParamId::coreMode), 0, static_cast<int>(choices::coreMode.size()) - 1);
+                const float tn = at(ParamId::tone);
+                const auto hVal = mh.add(cmI).add(tn).finish();
+                if (hVal != miniHash_[idx]) {
+                    miniHash_[idx] = hVal;
+                    miniHasGhost_[idx] = true;
+                    const auto cm = static_cast<CoreMode>(cmI);
+                    const auto c1 = coreWaveCurve(cm, tn, 0.0f);
+                    const auto c2 = coreWaveCurve(cm, tn, 0.14f);
+                    fill(data, c1.data(), c1.size(), -1.25f, 1.25f);
+                    fill(ghost, c2.data(), c2.size(), -1.25f, 1.25f);
+                }
                 break;
             }
             case Focus::filt1: {
-                const auto fm = static_cast<Filt1Mode>(
-                    std::clamp(pick(ParamId::filt1Mode), 0, static_cast<int>(choices::filt1Mode.size()) - 1));
-                const auto c = filt1DbCurve(fm, at(ParamId::filt1Hz), at(ParamId::filt1Res), at(ParamId::tone), osRate);
-                fill(data, c.data(), c.size(), kFilterFloorDb, kFilterCeilingDb);
+                const int fmI =
+                    std::clamp(pick(ParamId::filt1Mode), 0, static_cast<int>(choices::filt1Mode.size()) - 1);
+                const float fc = at(ParamId::filt1Hz), res = at(ParamId::filt1Res), tn = at(ParamId::tone);
+                const auto hVal = mh.add(fmI).add(fc).add(res).add(tn).add(osRate).finish();
+                if (hVal != miniHash_[idx]) {
+                    miniHash_[idx] = hVal;
+                    miniHasGhost_[idx] = false;
+                    const auto c = filt1DbCurve(static_cast<Filt1Mode>(fmI), fc, res, tn, osRate);
+                    fill(data, c.data(), c.size(), kFilterFloorDb, kFilterCeilingDb);
+                }
                 break;
             }
             case Focus::drive: {
-                const auto dt = static_cast<DriveType>(
-                    std::clamp(pick(ParamId::driveType), 0, static_cast<int>(choices::driveType.size()) - 1));
-                const auto c = shaperTransferCurve(dt, at(ParamId::drive), at(ParamId::asym));
-                fill(data, c.data(), c.size(), -1.25f, 1.25f);
+                const int dtI =
+                    std::clamp(pick(ParamId::driveType), 0, static_cast<int>(choices::driveType.size()) - 1);
+                const float drv = at(ParamId::drive), asy = at(ParamId::asym);
+                const auto hVal = mh.add(dtI).add(drv).add(asy).finish();
+                if (hVal != miniHash_[idx]) {
+                    miniHash_[idx] = hVal;
+                    miniHasGhost_[idx] = false;
+                    const auto c = shaperTransferCurve(static_cast<DriveType>(dtI), drv, asy);
+                    fill(data, c.data(), c.size(), -1.25f, 1.25f);
+                }
                 break;
             }
             case Focus::filt2: {
-                const auto fm = static_cast<Filt2Mode>(
-                    std::clamp(pick(ParamId::filt2Mode), 0, static_cast<int>(choices::filt2Mode.size()) - 1));
-                const auto cL =
-                    filt2DbCurve(fm, at(ParamId::filt2Hz), at(ParamId::filt2Res), at(ParamId::width), false, osRate);
-                const auto cR =
-                    filt2DbCurve(fm, at(ParamId::filt2Hz), at(ParamId::filt2Res), at(ParamId::width), true, osRate);
-                fill(data, cL.data(), cL.size(), kFilterFloorDb, kFilterCeilingDb);
-                fill(ghost, cR.data(), cR.size(), kFilterFloorDb, kFilterCeilingDb);
-                withGhost = true;
+                const int fmI =
+                    std::clamp(pick(ParamId::filt2Mode), 0, static_cast<int>(choices::filt2Mode.size()) - 1);
+                const float fc = at(ParamId::filt2Hz), res = at(ParamId::filt2Res), wd = at(ParamId::width);
+                const auto hVal = mh.add(fmI).add(fc).add(res).add(wd).add(osRate).finish();
+                if (hVal != miniHash_[idx]) {
+                    miniHash_[idx] = hVal;
+                    miniHasGhost_[idx] = true;
+                    const auto fm = static_cast<Filt2Mode>(fmI);
+                    const auto cL = filt2DbCurve(fm, fc, res, wd, false, osRate);
+                    const auto cR = filt2DbCurve(fm, fc, res, wd, true, osRate);
+                    fill(data, cL.data(), cL.size(), kFilterFloorDb, kFilterCeilingDb);
+                    fill(ghost, cR.data(), cR.size(), kFilterFloorDb, kFilterCeilingDb);
+                }
                 break;
             }
             case Focus::strata: {
-                const auto pks = m.printPeaks();
-                std::array<float, 96> env{};
-                for (std::size_t k = 0; k < env.size(); ++k)
-                    env[k] = v.hasPrint ? pks[k * 2u] : (0.18f + 0.14f * std::sin(static_cast<float>(k) * 0.25f));
-                fill(data, env.data(), env.size(), -0.05f, 1.05f);
+                const auto hVal = mh.add(v.hasPrint).add(printRev_).finish();
+                if (hVal != miniHash_[idx]) {
+                    miniHash_[idx] = hVal;
+                    miniHasGhost_[idx] = false;
+                    std::array<float, 96> env{};
+                    for (std::size_t k = 0; k < env.size(); ++k)
+                        env[k] = v.hasPrint ? motion_.printPeaks[k * 2u]
+                                            : (0.18f + 0.14f * std::sin(static_cast<float>(k) * 0.25f));
+                    fill(data, env.data(), env.size(), -0.05f, 1.05f);
+                }
                 break;
             }
             case Focus::sub: {
-                const auto sw = subWaveCurve(at(ParamId::subLevel), at(ParamId::subWarmth), at(ParamId::subPhase));
-                fill(data, sw.data(), sw.size(), -1.15f, 1.15f);
+                const float lvl = at(ParamId::subLevel), wm = at(ParamId::subWarmth), ph = at(ParamId::subPhase);
+                const auto hVal = mh.add(lvl).add(wm).add(ph).finish();
+                if (hVal != miniHash_[idx]) {
+                    miniHash_[idx] = hVal;
+                    miniHasGhost_[idx] = false;
+                    const auto sw = subWaveCurve(lvl, wm, ph);
+                    fill(data, sw.data(), sw.size(), -1.15f, 1.15f);
+                }
                 break;
             }
             case Focus::space: {
-                const auto phL = dispersePhaseNormCurve(at(ParamId::filt1Hz), at(ParamId::disperse), at(ParamId::width),
-                                                        false, v.sampleRate);
-                const auto phR = dispersePhaseNormCurve(at(ParamId::filt1Hz), at(ParamId::disperse), at(ParamId::width),
-                                                        true, v.sampleRate);
-                fill(data, phL.data(), phL.size(), -0.05f, 1.05f);
-                fill(ghost, phR.data(), phR.size(), -0.05f, 1.05f);
-                withGhost = true;
+                const float f1 = at(ParamId::filt1Hz), dp = at(ParamId::disperse), wd = at(ParamId::width);
+                const auto hVal = mh.add(f1).add(dp).add(wd).add(v.sampleRate).finish();
+                if (hVal != miniHash_[idx]) {
+                    miniHash_[idx] = hVal;
+                    miniHasGhost_[idx] = true;
+                    const auto phL = dispersePhaseNormCurve(f1, dp, wd, false, v.sampleRate);
+                    const auto phR = dispersePhaseNormCurve(f1, dp, wd, true, v.sampleRate);
+                    fill(data, phL.data(), phL.size(), -0.05f, 1.05f);
+                    fill(ghost, phR.data(), phR.size(), -0.05f, 1.05f);
+                }
                 break;
             }
             default:
@@ -926,7 +1030,7 @@ class Stage final : public Panel {
 
             const float bright = on ? 1.0f : lerp(0.54f, 0.86f, glow);
             const unsigned lineCol = (st.focus == Focus::strata && v.hasPrint) ? worldColour::strata : t.accent;
-            if (withGhost) {
+            if (miniHasGhost_[idx]) {
                 canvas.setColor(t.inkA(0.32f * bright));
                 canvas.graphLine(ghost, x, y, w, h, px(1.0f));
             }
@@ -962,6 +1066,8 @@ class Stage final : public Panel {
     std::array<Smooth, kStationCount> stations_{};
     std::array<visage::GraphData, kStationCount> minis_{};
     std::array<visage::GraphData, kStationCount> ghosts_{};
+    std::array<std::uint64_t, kStationCount> miniHash_{};
+    std::array<bool, kStationCount> miniHasGhost_{};
 
     StrataMotion motion_{};
     int program_ = 1;
@@ -979,11 +1085,13 @@ class Stage final : public Panel {
     bool scrubbingStrata_ = false;
     bool draggingGenMix_ = false;
     bool dragWavArmed_ = false;
+    visage::MouseButton pressButton_ = visage::kMouseButtonNone;
     float dragOriginX_ = 0.0f, dragOriginY_ = 0.0f;
     float dragStartX_ = 0.5f, dragStartY_ = 0.5f;
     float dragWavStartX_ = 0.0f, dragWavStartY_ = 0.0f;
     bool wasSounding_ = false;
-    float key_ = -1.0e30f;
+    bool peaksPrimed_ = false;
+    std::uint64_t hash_ = 0;
     std::uint64_t printRev_ = 0;
 };
 

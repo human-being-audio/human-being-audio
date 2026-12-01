@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Headless CLI renderer for Lineage 2.0 presets (supports multi-gen Strata printing,
-// macro_audit.py flags, and WAV export for listening & quantitative checks).
+// Headless CLI renderer for Lineage 2.0 presets (supports multi-gen Strata printing
+// and WAV export for macro_audit.py, listening, and quantitative checks).
 #include "ln/engine.h"
 #include "ln/preset.h"
 
@@ -40,15 +40,23 @@ int main(int argc, char** argv) {
             presetPath = argv[++i];
         else if (arg == "--note" && i + 1 < argc)
             midiNote = std::atoi(argv[++i]);
-        else if (arg == "--bpm" && i + 1 < argc)
-            bpm = std::atof(argv[++i]);
-        else if (arg == "--bars" && i + 1 < argc)
+        else if (arg == "--bpm" && i + 1 < argc) {
+            const double parsedBpm = std::atof(argv[++i]);
+            if (!std::isfinite(parsedBpm) || parsedBpm <= 0.0) {
+                std::fprintf(stderr, "invalid --bpm: %s\n", argv[i]);
+                return 2;
+            }
+            bpm = std::clamp(parsedBpm, 20.0, 400.0);
+        } else if (arg == "--bars" && i + 1 < argc)
             bars = std::clamp(std::atoi(argv[++i]), 1, 8);
         else if (arg == "--os" && i + 1 < argc)
             os = std::atoi(argv[++i]);
         else if (arg == "--phrase" && i + 1 < argc)
             phrase = argv[++i];
-        else if (arg.empty() || arg[0] != '-') {
+        else if (!arg.empty() && arg[0] == '-') {
+            std::fprintf(stderr, "unknown option: %.*s\n", static_cast<int>(arg.size()), arg.data());
+            return 2;
+        } else if (!arg.empty()) {
             if (outPath.empty())
                 outPath = std::string(arg);
         }

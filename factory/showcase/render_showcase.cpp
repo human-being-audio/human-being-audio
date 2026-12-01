@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
 
     try {
         if (onlyProduct.empty()) {
-            std::cout << "Rendering Human Being Audio Studio Showcase (42 clips)...\n";
+            std::cout << "Rendering Human Being Audio Studio Showcase (48 clips)...\n";
             renderLivecutClips(outDir);
             renderTractFormClips(repoRoot, outDir);
             renderPoleFieldClips(repoRoot, outDir);

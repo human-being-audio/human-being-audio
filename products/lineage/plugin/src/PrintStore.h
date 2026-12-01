@@ -4,7 +4,6 @@
 #include "ln/engine.h"
 #include "ln/ui/model.h"
 
-#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -30,6 +29,7 @@ class PrintStore final : private juce::Thread {
     std::array<float, PrintBuffer::kWaveformPoints> peaks() const;
     PrintBuffer copyBuffer() const;
     bool hasPrint() const noexcept { return state() == ui::PrintState::ready && generation() > 0; }
+    bool hasClearablePrint() const noexcept { return hasClearable_.load(std::memory_order_acquire); }
 
     void triggerPrint(const Params& params, const ModRoutes& routes, const ModCurves& curves, double sampleRate,
                       double bpm, int soundingRootNote, bool stackGeneration, int extraStacks = 0);
@@ -85,6 +85,7 @@ class PrintStore final : private juce::Thread {
     std::atomic<ui::PrintState> printState_{ui::PrintState::idle};
     std::atomic<int> generation_{0};
     std::atomic<bool> canStepBack_{false};
+    std::atomic<bool> hasClearable_{false};
 
     std::unique_ptr<juce::FileChooser> chooser_;
     std::shared_ptr<bool> alive_{std::make_shared<bool>(true)};

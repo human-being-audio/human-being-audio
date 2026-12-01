@@ -40,7 +40,6 @@ struct StrataMotion {
     Filt2Mode filt2Mode = Filt2Mode::dualNotch;
     double osRate = 192000.0;
     std::array<float, Visuals::kScopePoints> scope{};
-    std::array<float, Visuals::kScopePoints> subScope{};
     std::array<float, Visuals::kSpectrumBands> spectrumDb{};
     std::array<float, 7> voicePhases{};
     std::array<float, PrintBuffer::kWaveformPoints> printPeaks{};

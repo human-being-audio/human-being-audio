@@ -157,7 +157,7 @@
         "Roll",
         "Smear",
         "Sub",
-        "Width"
+        "Focus"
     ],
     "modMatrix": [
         {
@@ -194,11 +194,6 @@
             "source": "Macro 2",
             "dest": "drive",
             "amount": 0.94
-        },
-        {
-            "source": "Macro 2",
-            "dest": "postDrive",
-            "amount": 0.92
         },
         {
             "source": "Macro 2",
@@ -239,11 +234,6 @@
             "source": "Macro 4",
             "dest": "mod2Depth",
             "amount": -0.48
-        },
-        {
-            "source": "Macro 4",
-            "dest": "postTone",
-            "amount": -0.32
         },
         {
             "source": "Macro 5",
@@ -327,8 +317,8 @@
         },
         {
             "source": "Macro 8",
-            "dest": "postTone",
-            "amount": 0.52
+            "dest": "density",
+            "amount": 0.42
         }
     ]
 }

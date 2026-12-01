@@ -3,12 +3,14 @@
 """Give every Lineage 2.0 factory preset its own eight musical macros.
 
 Each preset's macros are written specifically for its sound: Macro 1 is its primary tonal move
-(Filter, Open, Vowel, Comb, Shift, Warmth, Bright), Macro 8 is Width / Space / Halo, and the six
-between are its signature character moves — Strata scrubbing/pitch/mix/window, ADAA2 drive & Spice,
-filter 2 notch/phaser carving, motion depth/speed, harmonic tone/detune, and phase-locked sub warmth.
+(Filter, Open, Dark, Vowel, Comb, Shift, Warmth, Bright), Macro 8 is Width / Focus / Space / Halo,
+and the six between are its signature character moves — Strata scrubbing/pitch/live-blend/window,
+ADAA2 drive & Spice, filter 2 notch/phaser carving, motion depth/speed, harmonic tone/detune, and
+phase-locked sub warmth.
 
 Every macro rests at 0 so the preset sounds exactly as designed until moved, leaves at least 4 of
-the 32 matrix slots free for the player, and keeps peak/RMS within +3 dB of rest.
+the 32 matrix slots free for the player, avoids dead Strata-only targets on non-Strata presets, and
+keeps peak/RMS within +3 dB of rest.
 
 Usage: tools/assign_macros.py [--check | --rewrite]   (from products/lineage)
 """
@@ -24,12 +26,27 @@ NAME_LENGTH = 9
 # Expressive convex response curve: opens early in first half, keeps pushing smoothly in second half
 MAP_EARLY = [[0.0, 0.0, 0.0, "smooth"], [0.45, 0.64, 0.0, "smooth"], [1.0, 1.0, 0.0, "line"]]
 
+# Valid modulation destination keys matching products/lineage/core/include/ln/params.h
+VALID_DESTS = {
+    "filt1Hz", "filt1Res", "drive", "tone", "filt2Hz", "filt2Res", "genMix", "subLevel",
+    "unison", "detune", "subWarmth", "subSplit", "subPhase", "asym", "filt1Keytrack", "motion",
+    "strataPos", "strataSpan", "strataPitch", "strataFine", "strataFade", "postDrive", "postTone", "strataSplit",
+    "disperse", "density", "width", "glide", "attack", "decay", "sustain", "release",
+    "outputGain", "ampVelocity",
+    *(f"mod{m}Phase" for m in range(1, 7)),
+    *(f"mod{m}Depth" for m in range(1, 7)),
+    *(f"mod{m}Hz" for m in range(1, 7)),
+    *(f"mod{m}Sustain" for m in range(1, 7)),
+    *(f"mod{m}Speed" for m in range(1, 7)),
+    *(f"mod{m}Swing" for m in range(1, 7)),
+}
+
 # Preset file -> its eight macros, each (name, {dest: amount | (amount, map_curve)}).
 MACROS = {
     # ---- Strata (12) ----
     "01-strata-obsidian-crown.json": [
         ("Open", {"filt1Hz": 0.78, "outputGain": -0.18}),
-        ("Strata", {"genMix": (-0.82, MAP_EARLY), "postDrive": 0.46}),
+        ("Live", {"genMix": (-0.82, MAP_EARLY), "postDrive": 0.46}),
         ("Growl", {"drive": 0.76, "asym": 0.45, "outputGain": -0.22}),
         ("Notch", {"filt2Hz": -0.92, "filt2Res": -0.78, "mod2Depth": -0.45}),
         ("Churn", {"mod1Depth": 0.52, "mod2Depth": 0.48}),
@@ -39,7 +56,7 @@ MACROS = {
     ],
     "02-strata-velvet-horizon.json": [
         ("Bloom", {"filt1Hz": 0.82, "tone": 0.44, "outputGain": -0.20}),
-        ("Layer", {"genMix": -0.76, "strataPitch": 0.50}),
+        ("Live", {"genMix": -0.76, "strataPitch": 0.50}),
         ("Heat", {"drive": 0.76, "postDrive": 0.40, "outputGain": -0.24}),
         ("Carve", {"filt2Hz": -0.92, "filt2Res": -0.78, "mod2Depth": -0.45}),
         ("Swell", {"mod1Depth": 0.54, "mod3Depth": 0.56}),
@@ -93,14 +110,14 @@ MACROS = {
         ("Chili", {"drive": 0.72, "postDrive": 0.44, "outputGain": -0.24}),
         ("Notch", {"filt2Hz": -0.92, "filt2Res": -0.78, "mod2Depth": -0.45}),
         ("Whip", {"mod4Speed": 0.65, "mod1Depth": 0.44}),
-        ("Pitch", {"strataPitch": 0.62, "genMix": -0.52}),
+        ("Live", {"genMix": -0.68, "strataFade": 0.72}),
         ("Sub", {"subWarmth": 0.96, "subSplit": 0.72, "outputGain": -0.16}),
         ("Space", {"disperse": 0.80, "width": 0.42, "postTone": -0.42}),
     ],
     "08-strata-neuro-stack.json": [
         ("Snarl", {"filt1Hz": 0.78, "filt1Res": 0.34, "outputGain": -0.20}),
-        ("Stack", {"genMix": -0.74, "strataPitch": 0.50}),
-        ("Curry", {"drive": 0.70, "asym": 0.46, "outputGain": -0.22}),
+        ("Live", {"genMix": -0.74, "strataPitch": 0.50}),
+        ("Curry", {"drive": 0.70, "postDrive": 0.50, "outputGain": -0.22}),
         ("Phaser", {"filt2Hz": -0.90, "filt2Res": -0.76, "postTone": (-0.54, MAP_EARLY)}),
         ("Roll", {"mod1Depth": 0.46, "mod1Speed": 0.55}),
         ("Slice", {"strataSpan": -0.70, "strataPos": 0.72}),
@@ -135,7 +152,7 @@ MACROS = {
         ("Spiral", {"mod1Depth": 0.48, "mod2Depth": 0.48}),
         ("Window", {"strataSpan": -0.68, "genMix": -0.50}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Smear", {"disperse": -0.68, "postTone": 0.54, "width": -0.58}),
+        ("Tight", {"disperse": -0.68, "postTone": 0.54, "width": -0.58}),
     ],
     "12-strata-abyss-mirror.json": [
         ("Carve", {"filt1Hz": 0.80, "filt1Res": 0.34, "outputGain": -0.18}),
@@ -143,9 +160,9 @@ MACROS = {
         ("Rectify", {"drive": 0.76, "postDrive": 0.44, "outputGain": -0.24}),
         ("Phaser", {"filt2Hz": -0.92, "filt2Res": -0.78, "postTone": (0.56, MAP_EARLY)}),
         ("Swirl", {"mod1Depth": 0.48, "mod2Depth": 0.48}),
-        ("Layer", {"genMix": -0.72, "strataPitch": 0.55}),
+        ("Live", {"genMix": -0.72, "strataPitch": 0.55}),
         ("Abyss", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"disperse": 0.74, "postTone": 0.58, "width": -0.62}),
+        ("Focus", {"disperse": 0.74, "postTone": 0.58, "width": -0.62}),
     ],
 
     # ---- Reese (7) ----
@@ -157,119 +174,119 @@ MACROS = {
         ("Roll", {"mod1Depth": 0.52, "mod2Depth": 0.46}),
         ("Smear", {"disperse": (0.86, MAP_EARLY), "density": (0.64, MAP_EARLY)}),
         ("Weight", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": -0.72, "postTone": 0.52}),
+        ("Focus", {"width": -0.72, "density": 0.42}),
     ],
     "14-bristol-chest-roller.json": [
         ("Open", {"filt1Hz": 0.84, "filt1Res": 0.26, "outputGain": -0.22}),
-        ("Grit", {"drive": 0.74, "postDrive": 0.46, "outputGain": -0.24}),
+        ("Grit", {"drive": 0.74, "asym": 0.44, "outputGain": -0.24}),
         ("Edge", {"tone": 0.76, "detune": 0.64}),
-        ("Hollow", {"filt2Hz": -0.94, "filt2Res": -0.84, "mod2Depth": -0.46, "postTone": -0.30}),
+        ("Hollow", {"filt2Hz": -0.94, "filt2Res": -0.84, "mod2Depth": -0.46}),
         ("Swing", {"mod1Depth": 0.52, "mod1Speed": 0.58}),
         ("Glue", {"disperse": (0.88, MAP_EARLY), "density": (0.88, MAP_EARLY), "filt1Hz": 0.42, "outputGain": -0.14}),
         ("Chest", {"subWarmth": 0.90, "subSplit": 0.62, "outputGain": -0.16}),
-        ("Width", {"width": 0.62, "postTone": 0.54}),
+        ("Width", {"width": 0.62, "detune": 0.42}),
     ],
     "15-liquid-silk-drift.json": [
         ("Bright", {"filt1Hz": 0.84, "tone": 0.52, "outputGain": -0.20}),
-        ("Warmth", {"drive": 0.78, "postDrive": 0.44, "outputGain": -0.24}),
+        ("Warmth", {"drive": 0.78, "asym": 0.44, "outputGain": -0.24}),
         ("Pulse", {"tone": -0.72, "detune": 0.62}),
         ("Phaser", {"filt2Hz": -0.72, "filt2Res": 0.46}),
         ("Drift", {"mod1Depth": 0.50, "mod2Depth": 0.50}),
         ("Phase", {"disperse": 0.74, "density": 0.48}),
         ("Sub", {"subWarmth": 0.88, "subSplit": 0.58, "outputGain": -0.14}),
-        ("Air", {"postTone": 0.62, "width": -0.68}),
+        ("Focus", {"width": -0.68, "density": 0.44}),
     ],
     "16-heavy-detune-wall.json": [
         ("Dark", {"filt1Hz": -0.72, "filt1Res": 0.34, "outputGain": 0.14}),
-        ("Heat", {"drive": 0.74, "postDrive": 0.44, "outputGain": -0.24}),
+        ("Heat", {"drive": 0.74, "asym": 0.44, "outputGain": -0.24}),
         ("Tight", {"detune": -0.76, "unison": -0.58}),
         ("Notch", {"filt2Hz": -0.92, "filt2Res": -0.82, "mod2Depth": -0.48}),
         ("Churn", {"mod1Depth": 0.50, "mod2Depth": 0.46}),
-        ("Disperse", {"disperse": (0.86, MAP_EARLY), "density": (0.58, MAP_EARLY), "postTone": (-0.72, MAP_EARLY)}),
+        ("Disperse", {"disperse": (0.86, MAP_EARLY), "density": (0.64, MAP_EARLY)}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
         ("Mono", {"width": -0.84, "density": 0.44}),
     ],
     "17-poly-reese-pad.json": [
         ("Open", {"filt1Hz": 0.82, "tone": 0.46, "outputGain": -0.22}),
-        ("Warmth", {"drive": 0.76, "postDrive": 0.42, "outputGain": -0.24}),
+        ("Warmth", {"drive": 0.76, "asym": 0.42, "outputGain": -0.24}),
         ("Detune", {"detune": 0.72, "unison": 0.42}),
         ("Sweep", {"filt2Hz": -0.72, "filt2Res": 0.54, "outputGain": -0.28}),
         ("Breathe", {"mod1Depth": 0.50, "mod2Depth": 0.52}),
         ("Smear", {"disperse": 0.82, "density": 0.46}),
         ("Sub", {"subWarmth": 0.88, "subSplit": 0.58, "outputGain": -0.14}),
-        ("Air", {"postTone": 0.60, "width": -0.68}),
+        ("Focus", {"width": -0.68, "density": 0.44}),
     ],
     "18-reese-stab-snap.json": [
         ("Bite", {"filt1Hz": 0.82, "filt1Res": 0.30, "outputGain": -0.22}),
-        ("Snarl", {"drive": 0.76, "postDrive": 0.44, "outputGain": -0.24}),
+        ("Snarl", {"drive": 0.76, "asym": 0.44, "outputGain": -0.24}),
         ("Tone", {"tone": -0.74, "detune": 0.62}),
         ("Peak", {"filt2Hz": -0.72, "filt2Res": 0.48}),
         ("Snap", {"mod5Depth": -0.68, "mod1Depth": 0.52}),
         ("Decay", {"decay": 0.72, "sustain": 0.56}),
         ("Sub", {"subWarmth": 0.88, "subSplit": 0.58, "outputGain": -0.14}),
-        ("Width", {"disperse": 0.82, "width": 0.46, "postTone": 0.48}),
+        ("Width", {"disperse": 0.82, "width": 0.46, "density": 0.40}),
     ],
     "19-midnight-glide-reese.json": [
         ("Open", {"filt1Hz": 0.86, "filt1Res": 0.28, "outputGain": -0.22}),
-        ("Melt", {"drive": 0.76, "postDrive": 0.44, "outputGain": -0.24}),
+        ("Melt", {"drive": 0.76, "asym": 0.44, "outputGain": -0.24}),
         ("Edge", {"tone": 0.78, "detune": 0.58}),
         ("Notch", {"filt2Hz": -0.92, "filt2Res": -0.82, "mod2Depth": -0.46}),
         ("Swell", {"mod1Depth": 0.52, "mod2Depth": 0.48}),
         ("Glide", {"glide": 0.84, "disperse": (0.86, MAP_EARLY), "density": 0.58}),
         ("Abyss", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Bright", {"postTone": 0.66, "width": -0.66}),
+        ("Focus", {"width": -0.66, "density": 0.46}),
     ],
 
     # ---- Neuro (7) ----
     "20-neuro-formant-crawler.json": [
         ("Vowel", {"filt1Hz": 0.80, "filt1Res": 0.34, "outputGain": -0.18}),
-        ("Fold", {"drive": 0.74, "postDrive": 0.44, "outputGain": -0.22}),
+        ("Fold", {"drive": 0.74, "asym": 0.44, "outputGain": -0.22}),
         ("Throat", {"tone": 0.72, "detune": 0.58}),
         ("Notch", {"filt2Hz": -0.92, "filt2Res": -0.82, "mod2Depth": -0.46}),
         ("Talk", {"mod1Depth": 0.46, "mod1Speed": 0.58}),
         ("Phase", {"disperse": (0.84, MAP_EARLY), "density": (0.62, MAP_EARLY)}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": -0.70, "postTone": 0.52}),
+        ("Focus", {"width": -0.70, "density": 0.42}),
     ],
     "21-comb-resin-roller.json": [
         ("Comb", {"filt1Hz": 0.80, "filt1Res": 0.36, "outputGain": -0.18}),
-        ("Grit", {"drive": 0.94, "postDrive": 0.92, "asym": 0.85, "filt1Hz": 0.42, "outputGain": -0.22}),
+        ("Grit", {"drive": 0.94, "asym": 0.85, "filt1Hz": 0.42, "outputGain": -0.22}),
         ("Sync", {"tone": -0.72, "detune": 0.60}),
-        ("Notch", {"filt2Hz": -0.94, "filt2Res": -0.84, "mod2Depth": -0.48, "postTone": -0.32}),
+        ("Notch", {"filt2Hz": -0.94, "filt2Res": -0.84, "mod2Depth": -0.48}),
         ("Roll", {"mod1Depth": 0.52, "mod2Speed": 0.56}),
         ("Smear", {"disperse": (0.84, MAP_EARLY), "density": (0.64, MAP_EARLY)}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": -0.70, "postTone": 0.52}),
+        ("Focus", {"width": -0.70, "density": 0.42}),
     ],
     "22-phaser-canyon-mid.json": [
         ("Open", {"filt1Hz": 0.78, "filt1Res": 0.32, "outputGain": -0.20}),
-        ("Curry", {"drive": 0.72, "postDrive": 0.44, "outputGain": -0.22}),
+        ("Curry", {"drive": 0.72, "density": 0.38, "outputGain": -0.22}),
         ("Plasma", {"tone": 0.74, "detune": 0.60}),
         ("Canyon", {"filt2Hz": -0.90, "filt2Res": -0.76, "mod2Depth": -0.52}),
         ("Swirl", {"mod2Depth": 0.44, "mod2Speed": 0.58}),
-        ("Disperse", {"disperse": -0.68, "postTone": 0.54}),
+        ("Tight", {"disperse": -0.68, "density": 0.44}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": -0.74, "density": 0.42}),
+        ("Focus", {"width": -0.74, "density": 0.42}),
     ],
     "24-buchla-iron-fang.json": [
         ("Fang", {"filt1Hz": 0.78, "filt1Res": 0.34, "outputGain": -0.20}),
-        ("Buchla", {"drive": 0.70, "postDrive": 0.44, "outputGain": -0.22}),
+        ("Buchla", {"drive": 0.70, "asym": 0.44, "outputGain": -0.22}),
         ("Sync", {"tone": -0.74, "detune": 0.58}),
         ("Peak", {"filt2Hz": -0.72, "filt2Res": 0.44}),
         ("Whip", {"mod5Depth": 0.52, "mod1Speed": 0.56}),
-        ("Smear", {"disperse": 0.80, "density": 0.44}),
+        ("Smear", {"disperse": (0.84, MAP_EARLY), "density": (0.62, MAP_EARLY)}),
         ("Sub", {"subWarmth": 0.88, "subSplit": 0.58, "outputGain": -0.14}),
-        ("Width", {"width": -0.70, "postTone": 0.54}),
+        ("Focus", {"width": -0.70, "density": 0.42}),
     ],
     "25-bode-helical-neuro.json": [
         ("Shift", {"filt1Hz": 0.84, "filt1Res": 0.36, "outputGain": -0.18}),
-        ("Bounce", {"drive": 0.74, "postDrive": 0.44, "outputGain": -0.22}),
+        ("Bounce", {"drive": 0.74, "asym": 0.44, "outputGain": -0.22}),
         ("Ratio", {"tone": 0.72, "detune": 0.58}),
         ("Notch", {"filt2Hz": -0.94, "filt2Res": -0.84, "mod2Depth": -0.50}),
         ("Helix", {"mod1Depth": 0.48, "mod1Speed": 0.58}),
-        ("Phase", {"disperse": -0.70, "postTone": 0.52}),
+        ("Tight", {"disperse": -0.70, "density": 0.44}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": -0.74, "density": 0.44}),
+        ("Focus", {"width": -0.74, "density": 0.44}),
     ],
     "26-stagger5-rectifier-fang.json": [
         ("Stagger", {"filt1Hz": 0.78, "filt1Res": 0.36, "outputGain": -0.20}),
@@ -277,61 +294,61 @@ MACROS = {
         ("Sync", {"tone": -0.72, "detune": 0.60}),
         ("Band", {"filt2Hz": -0.72, "filt2Res": 0.46}),
         ("Chew", {"mod1Depth": 0.50, "mod1Speed": 0.56}),
-        ("Smear", {"disperse": (0.86, MAP_EARLY), "density": (0.68, MAP_EARLY), "postTone": -0.30}),
+        ("Smear", {"disperse": (0.86, MAP_EARLY), "density": (0.68, MAP_EARLY)}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": -0.70, "postTone": 0.54}),
+        ("Focus", {"width": -0.70, "density": 0.44}),
     ],
     "27-varislope-postp1-growl.json": [
         ("Squelch", {"filt1Hz": 0.82, "filt1Res": 0.34, "outputGain": -0.20}),
-        ("Wrap", {"drive": 0.76, "postDrive": 0.44, "outputGain": -0.24}),
+        ("Wrap", {"drive": 0.76, "asym": 0.44, "outputGain": -0.24}),
         ("Pulse", {"tone": -0.72, "detune": 0.62}),
         ("Notch", {"filt2Hz": -0.94, "filt2Res": -0.82, "mod2Depth": -0.46}),
         ("Roll", {"mod1Depth": 0.48, "mod2Speed": 0.58}),
-        ("Phase", {"disperse": (0.86, MAP_EARLY), "density": (0.68, MAP_EARLY), "postTone": -0.32}),
+        ("Phase", {"disperse": (0.86, MAP_EARLY), "density": (0.68, MAP_EARLY)}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": -0.70, "postTone": 0.52}),
+        ("Focus", {"width": -0.70, "density": 0.42}),
     ],
 
     # ---- Virus (6) ----
     "28-virus-hypersaw-chili.json": [
         ("Open", {"filt1Hz": 0.78, "filt1Res": 0.32, "outputGain": -0.20}),
-        ("Chili", {"drive": 0.72, "postDrive": 0.44, "outputGain": -0.24}),
+        ("Chili", {"drive": 0.72, "density": 0.40, "outputGain": -0.24}),
         ("Swarm", {"detune": 0.66, "tone": -0.68}),
         ("Notch", {"filt2Hz": -0.92, "filt2Res": -0.80, "mod2Depth": -0.46}),
         ("Churn", {"mod1Depth": 0.50, "mod2Depth": 0.46}),
-        ("Phase", {"disperse": (0.86, MAP_EARLY), "density": (0.66, MAP_EARLY), "postTone": -0.30}),
+        ("Phase", {"disperse": (0.86, MAP_EARLY), "density": (0.66, MAP_EARLY)}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": -0.74, "postTone": 0.50}),
+        ("Focus", {"width": -0.74, "density": 0.42}),
     ],
     "29-virus-grain-throat.json": [
         ("Vowel", {"filt1Hz": 0.80, "filt1Res": 0.34, "outputGain": -0.18}),
-        ("Curry", {"drive": 0.74, "postDrive": 0.44, "outputGain": -0.22}),
+        ("Curry", {"drive": 0.74, "density": 0.38, "outputGain": -0.22}),
         ("Formant", {"tone": -0.74, "detune": 0.58}),
-        ("Phaser", {"filt2Hz": -0.90, "filt2Res": -0.78, "postTone": (-0.48, MAP_EARLY)}),
+        ("Phaser", {"filt2Hz": -0.90, "filt2Res": -0.78, "mod2Depth": -0.46}),
         ("Speak", {"mod1Depth": 0.48, "mod1Speed": 0.58}),
         ("Smear", {"disperse": (0.82, MAP_EARLY), "density": (0.62, MAP_EARLY)}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": -0.72, "postTone": 0.52}),
+        ("Focus", {"width": -0.72, "density": 0.42}),
     ],
     "30-virus-tzfm-mercury.json": [
         ("Open", {"filt1Hz": 0.82, "filt1Res": 0.32, "outputGain": -0.20}),
-        ("Fold", {"drive": 0.74, "postDrive": 0.44, "outputGain": -0.22}),
+        ("Fold", {"drive": 0.74, "asym": 0.44, "outputGain": -0.22}),
         ("Mercury", {"tone": 0.72, "detune": 0.58}),
         ("Peak", {"filt2Hz": -0.72, "filt2Res": 0.46}),
         ("Whip", {"mod5Depth": -0.62, "mod1Depth": 0.50}),
-        ("Phase", {"disperse": (0.86, MAP_EARLY), "density": (0.68, MAP_EARLY), "postTone": -0.32}),
+        ("Phase", {"disperse": (0.86, MAP_EARLY), "density": (0.68, MAP_EARLY)}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": -0.70, "postTone": 0.52}),
+        ("Focus", {"width": -0.70, "density": 0.42}),
     ],
     "31-virus-rate-crusher.json": [
-        ("Open", {"filt1Hz": -0.70, "filt1Res": 0.34, "outputGain": 0.14}),
-        ("Crush", {"drive": 0.76, "postDrive": 0.42, "outputGain": -0.22}),
+        ("Dark", {"filt1Hz": -0.70, "filt1Res": 0.34, "outputGain": 0.14}),
+        ("Crush", {"drive": 0.76, "asym": 0.42, "outputGain": -0.22}),
         ("Viper", {"tone": -0.72, "detune": 0.62}),
-        ("Notch", {"filt2Hz": -0.94, "filt2Res": -0.84, "mod2Depth": -0.48, "postTone": -0.34}),
+        ("Notch", {"filt2Hz": -0.94, "filt2Res": -0.84, "mod2Depth": -0.48}),
         ("Slew", {"mod1Depth": 0.50, "mod1Speed": 0.58}),
         ("Smear", {"disperse": (0.90, MAP_EARLY), "density": (0.84, MAP_EARLY), "filt1Res": 0.65}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": -0.70, "postTone": 0.54}),
+        ("Focus", {"width": -0.70, "density": 0.42}),
     ],
     "32-virus-soft-sync-velvet.json": [
         ("Open", {"filt1Hz": 0.82, "filt1Res": 0.30, "outputGain": -0.20}),
@@ -341,29 +358,29 @@ MACROS = {
         ("Triplet", {"mod1Depth": 0.50, "mod1Speed": 0.58}),
         ("Phase", {"disperse": 0.78, "density": 0.46}),
         ("Sub", {"subWarmth": 0.88, "subSplit": 0.58, "outputGain": -0.14}),
-        ("Width", {"width": -0.72, "postTone": 0.52}),
+        ("Focus", {"width": -0.72, "density": 0.42}),
     ],
     "33-virus-grain-chords.json": [
         ("Open", {"filt1Hz": 0.80, "filt1Res": 0.30, "outputGain": -0.22}),
-        ("Warmth", {"drive": 0.76, "postDrive": 0.42, "outputGain": -0.24}),
+        ("Warmth", {"drive": 0.76, "asym": 0.42, "outputGain": -0.24}),
         ("Formant", {"tone": -0.72, "detune": 0.60}),
         ("Phaser", {"filt2Hz": -0.72, "filt2Res": 0.44}),
         ("Drift", {"mod1Depth": 0.50, "mod2Depth": 0.52}),
         ("Smear", {"disperse": 0.74, "density": 0.46}),
         ("Sub", {"subWarmth": 0.88, "subSplit": 0.58, "outputGain": -0.14}),
-        ("Air", {"postTone": 0.60, "width": -0.68}),
+        ("Focus", {"width": -0.68, "density": 0.44}),
     ],
 
     # ---- Halftime (4) ----
     "34-halftime-obsidian-fog.json": [
         ("Open", {"filt1Hz": 0.84, "filt1Res": 0.30, "outputGain": -0.22}),
-        ("Heat", {"drive": 0.76, "postDrive": 0.44, "outputGain": -0.24}),
+        ("Heat", {"drive": 0.76, "asym": 0.44, "outputGain": -0.24}),
         ("Fog", {"tone": 0.76, "detune": 0.62}),
         ("Notch", {"filt2Hz": -0.92, "filt2Res": -0.82, "mod2Depth": -0.48}),
         ("Drift", {"mod1Depth": 0.52, "mod2Depth": 0.48}),
-        ("Smear", {"disperse": -0.66, "postTone": 0.58}),
+        ("Tight", {"disperse": -0.66, "density": 0.44}),
         ("Weight", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": -0.72, "density": 0.46}),
+        ("Focus", {"width": -0.72, "density": 0.46}),
     ],
     "35-halftime-strata-ghost.json": [
         ("Carve", {"filt1Hz": 0.80, "filt1Res": 0.34, "outputGain": -0.18}),
@@ -373,17 +390,17 @@ MACROS = {
         ("Drift", {"mod2Depth": 0.48, "mod3Depth": 0.52}),
         ("Pitch", {"strataPitch": 0.58, "genMix": -0.52}),
         ("Abyss", {"subWarmth": 0.88, "subSplit": 0.58, "outputGain": -0.14}),
-        ("Width", {"disperse": 0.72, "postTone": 0.56, "width": -0.64}),
+        ("Focus", {"disperse": 0.72, "postTone": 0.56, "width": -0.64}),
     ],
     "36-halftime-tectonic-drop.json": [
         ("Open", {"filt1Hz": 0.86, "filt1Res": 0.30, "outputGain": -0.22}),
-        ("Chili", {"drive": 0.74, "postDrive": 0.46, "outputGain": -0.24}),
+        ("Chili", {"drive": 0.74, "density": 0.40, "outputGain": -0.24}),
         ("Fold", {"tone": 0.76, "detune": 0.64}),
         ("Sweep", {"filt2Hz": -0.72, "filt2Res": 0.52}),
         ("Drop", {"mod5Depth": -0.58, "mod1Depth": 0.52}),
-        ("Phase", {"disperse": (0.86, MAP_EARLY), "density": (0.68, MAP_EARLY), "postTone": -0.34}),
+        ("Phase", {"disperse": (0.86, MAP_EARLY), "density": (0.68, MAP_EARLY)}),
         ("Weight", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"width": 0.58, "postTone": 0.56}),
+        ("Width", {"width": 0.58, "detune": 0.42}),
     ],
     "37-halftime-freeze-monolith.json": [
         ("Comb", {"filt1Hz": 0.80, "filt1Res": 0.36, "outputGain": -0.18}),
@@ -391,15 +408,15 @@ MACROS = {
         ("Heat", {"drive": 0.74, "postDrive": 0.44, "outputGain": -0.22}),
         ("Notch", {"filt2Hz": -0.94, "filt2Res": -0.82, "mod2Depth": -0.46}),
         ("Drift", {"mod2Depth": 0.50, "mod3Depth": 0.50}),
-        ("Blend", {"genMix": -0.72, "tone": -0.52}),
+        ("Live", {"genMix": -0.72, "tone": -0.52}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
-        ("Width", {"disperse": 0.74, "postTone": 0.56, "width": -0.62}),
+        ("Focus", {"disperse": 0.74, "postTone": 0.56, "width": -0.62}),
     ],
 
     # ---- Sub (4) ----
     "23-speaker-safe-warm-sub.json": [
         ("Growl", {"filt1Hz": 0.90, "tone": 0.65, "outputGain": -0.24}),
-        ("Heat", {"drive": 0.85, "postDrive": 0.56, "outputGain": -0.26}),
+        ("Heat", {"drive": 0.85, "asym": 0.48, "outputGain": -0.26}),
         ("Fold", {"tone": 0.88, "filt1Hz": 0.48, "outputGain": -0.44}),
         ("Sweep", {"filt2Hz": 0.82, "filt1Hz": 0.56, "outputGain": -0.20}),
         ("Drift", {"mod6Depth": 0.92, "filt1Hz": 0.50}),
@@ -409,7 +426,7 @@ MACROS = {
     ],
     "38-pure-obsidian-anchor.json": [
         ("Open", {"filt1Hz": 0.92, "tone": 0.68, "outputGain": -0.24}),
-        ("Heat", {"drive": 0.86, "postDrive": 0.60, "outputGain": -0.28}),
+        ("Heat", {"drive": 0.86, "asym": 0.52, "outputGain": -0.28}),
         ("Harm", {"tone": 0.90, "filt1Hz": 0.52, "outputGain": -0.46}),
         ("Body", {"filt2Hz": 0.84, "filt1Hz": 0.58, "outputGain": -0.22}),
         ("Drift", {"mod6Depth": 0.94, "filt1Hz": 0.54}),
@@ -419,13 +436,13 @@ MACROS = {
     ],
     "39-sub-fold-boiler.json": [
         ("Open", {"filt1Hz": 0.88, "filt1Res": 0.32, "outputGain": -0.22}),
-        ("Boiler", {"drive": 0.80, "postDrive": 0.50, "outputGain": -0.24}),
+        ("Boiler", {"drive": 0.80, "asym": 0.48, "outputGain": -0.24}),
         ("Fold", {"tone": 0.80, "detune": 0.64, "outputGain": -0.20}),
         ("Notch", {"filt2Hz": -0.68, "filt2Res": 0.54, "filt1Hz": 0.36}),
         ("Pulse", {"mod1Depth": 0.78, "mod2Depth": 0.72, "filt1Hz": 0.44, "mod1Speed": 0.56}),
         ("Phase", {"disperse": 0.86, "density": 0.50, "filt1Hz": 0.32}),
         ("Weight", {"subWarmth": 0.84, "subSplit": 0.62, "outputGain": -0.16}),
-        ("Width", {"width": 0.76, "postTone": 0.62, "filt1Hz": 0.34}),
+        ("Width", {"width": 0.76, "detune": 0.44, "filt1Hz": 0.34}),
     ],
     "40-strata-sub-harmonics.json": [
         ("Open", {"filt1Hz": 0.96, "tone": 0.74, "postTone": 0.44, "outputGain": -0.22}),
@@ -450,20 +467,18 @@ def own_routes(preset):
     """Keep the preset's own non-macro routes (excluding silent Mod 6 drift routes)."""
     return [
         e
-        for e in preset["modMatrix"]
+        for e in preset.get("modMatrix", [])
         if not e["source"].startswith("Macro ")
         and not (e["source"] == "Mod 6" and preset.get("mod6Depth", 0) == 0)
     ]
 
 
-def macro_routes(name, preset=None):
-    drawn = {(e["source"], e["dest"]): e["map"] for e in (preset or {}).get("modMatrix", []) if "map" in e}
-
+def macro_routes(name):
     def route(source, dest, val):
         if isinstance(val, tuple):
             amt, m = val
         else:
-            amt, m = val, drawn.get((source, dest))
+            amt, m = val, None
         entry = {"source": source, "dest": dest, "amount": amt}
         if m is not None:
             entry["map"] = m
@@ -484,13 +499,24 @@ def problems(name, preset):
     for n in names:
         if not n or len(n) > NAME_LENGTH or not n.isalpha() or n != n[0].upper() + n[1:].lower():
             return f'"{n}" is not one title-case word of at most {NAME_LENGTH} letters'
-    used = {e["source"] for e in preset["modMatrix"] if e.get("amount", 0) != 0}
+    for k in range(1, 9):
+        if preset.get(f"macro{k}", 0.0) != 0.0:
+            return f"macro{k} does not rest at 0.0"
+    matrix = preset.get("modMatrix", [])
+    has_strata = bool(preset.get("autoPrint", False)) or preset.get("genMix", 0.0) > 0.01
+    for e in matrix:
+        dest = e.get("dest", "")
+        if dest not in VALID_DESTS:
+            return f'unknown modulation destination "{dest}"'
+        if not has_strata and dest in ("postDrive", "postTone"):
+            return f'dead Strata-only destination "{dest}" on non-Strata preset'
+    used = {e["source"] for e in matrix if e.get("amount", 0) != 0}
     missing = [str(k) for k in range(1, 9) if f"Macro {k}" not in used]
     if missing:
         return f"macros {', '.join(missing)} move nothing"
-    if len(preset["modMatrix"]) > SLOTS - 4:
-        return f"{len(preset['modMatrix'])} routes leave fewer than 4 free slots of {SLOTS}"
-    if names != [n for n, _ in MACROS[name]] or preset["modMatrix"] != own_routes(preset) + macro_routes(name, preset):
+    if len(matrix) > SLOTS - 4:
+        return f"{len(matrix)} routes leave fewer than 4 free slots of {SLOTS}"
+    if names != [n for n, _ in MACROS[name]] or matrix != own_routes(preset) + macro_routes(name):
         return "its macros are not the ones designed for it (run --rewrite)"
     return None
 
@@ -503,10 +529,10 @@ def assign(path, mode):
         return None
     if path.name not in MACROS:
         raise SystemExit(f"{path.name}: no macros designed for it")
-    matrix = own_routes(preset) + macro_routes(path.name, preset)
+    matrix = own_routes(preset) + macro_routes(path.name)
     if len(matrix) > SLOTS - 4:
         raise SystemExit(f"{path.name}: {len(matrix)} routes leave fewer than 4 free slots of {SLOTS}")
-    preset.pop("modMatrix")
+    preset.pop("modMatrix", None)
     preset.pop("macroNames", None)
     preset["macroNames"] = [n for n, _ in MACROS[path.name]]
     preset["modMatrix"] = matrix
@@ -516,7 +542,13 @@ def assign(path, mode):
 
 def main():
     mode = "check" if "--check" in sys.argv else "rewrite" if "--rewrite" in sys.argv else "assign"
-    results = [(p.name, assign(p, mode)) for p in sorted(PRESETS.glob("*.json"))]
+    files = sorted(PRESETS.glob("*.json"))
+    file_names = {p.name for p in files}
+    if mode == "check":
+        orphans = sorted((set(MACROS) | set(DRIFT)) - file_names)
+        if orphans:
+            raise SystemExit("orphan entries in assign_macros.py:\n  " + "\n  ".join(orphans))
+    results = [(p.name, assign(p, mode)) for p in files]
     if mode == "check":
         bad = [f"{name}: {why}" for name, why in results if why]
         if bad:

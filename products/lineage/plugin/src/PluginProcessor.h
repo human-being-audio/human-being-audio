@@ -56,6 +56,7 @@ class PluginProcessor final : public juce::AudioProcessor,
         double bpm = 172.0;
     };
     Performance lastPerformance() const noexcept;
+    double currentSampleRate() const noexcept { return sampleRate_.load(std::memory_order_relaxed); }
     Params currentParams() const noexcept { return values_.snapshot(); }
 
     ModRoutes routes() const { return matrix.routes(); }
@@ -85,7 +86,7 @@ class PluginProcessor final : public juce::AudioProcessor,
   private:
     ParameterValues values_;
     Engine engine_;
-    double sampleRate_ = 48000.0;
+    std::atomic<double> sampleRate_{48000.0};
     std::atomic<int> lastNote_{29};
     std::atomic<double> lastBpm_{172.0};
     std::atomic<bool> auditionWanted_{false};
@@ -104,6 +105,7 @@ class PluginProcessor final : public juce::AudioProcessor,
   private:
     void parameterChanged(const juce::String& id, float value) override;
     void handleAsyncUpdate() override;
+    void schedulePrepare();
     void prepareEngine();
     Transport readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
@@ -117,7 +119,8 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::array<float, 1024> monoScratchR_{};
 
     std::atomic<bool> pendingPrepare_{false};
-    bool restoringState_ = false;
+    std::atomic<bool> restoringState_{false};
+    std::atomic<bool> resetMidiParser_{false};
     int lastBendChoice_ = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)

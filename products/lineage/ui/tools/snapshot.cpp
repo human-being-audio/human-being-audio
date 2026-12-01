@@ -6,6 +6,7 @@
 
 #include <hba/kit/script.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -25,14 +26,21 @@ int main(int argc, char** argv) {
         if (!saveShots)
             ++at;
         if (argc > at) {
-            model.loadFile(argv[at]);
+            if (!model.loadFile(argv[at])) {
+                std::fprintf(stderr, "ln-ui-snapshot: failed to load preset '%s'\n", argv[at]);
+                return 2;
+            }
             model.loadBank(argv[at]);
+        }
+        std::ifstream in(argv[2]);
+        if (!in) {
+            std::fprintf(stderr, "ln-ui-snapshot: failed to open script '%s'\n", argv[2]);
+            return 2;
         }
         ln::ui::Editor editor(model);
         auto& shell = editor.shell();
         shell.openOffscreen(ln::ui::kDefaultWidth, ln::ui::kDefaultHeight);
         shell.advance(30);
-        std::ifstream in(argv[2]);
         hba::kit::ScriptHooks hooks;
         hooks.focus = [&editor](int page, int tab) { editor.setFocus(page, tab); };
         hooks.note = [&model](bool on) { model.note(on); };
@@ -42,14 +50,17 @@ int main(int argc, char** argv) {
         return hba::kit::runScript(in, shell, model, hooks);
     }
     if (argc > 2 && std::string(argv[2]) != "-") {
-        model.loadFile(argv[2]);
+        if (!model.loadFile(argv[2])) {
+            std::fprintf(stderr, "ln-ui-snapshot: failed to load preset '%s'\n", argv[2]);
+            return 2;
+        }
         model.loadBank(argv[2]);
     }
     ln::ui::Editor editor(model);
     if (argc > 3)
         editor.setFocus(std::atoi(argv[3]), argc > 4 ? std::atoi(argv[4]) : 0);
-    const int width = argc > 6 ? std::atoi(argv[5]) : ln::ui::kDefaultWidth;
-    const int height = argc > 6 ? std::atoi(argv[6]) : ln::ui::kDefaultHeight;
+    const int width = std::max(128, argc > 6 ? std::atoi(argv[5]) : ln::ui::kDefaultWidth);
+    const int height = std::max(128, argc > 6 ? std::atoi(argv[6]) : ln::ui::kDefaultHeight);
     editor.renderToPng(first, width, height);
     std::printf("%s %dx%d\n", first.c_str(), width, height);
     return 0;

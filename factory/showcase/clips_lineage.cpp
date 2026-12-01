@@ -22,34 +22,45 @@ struct ChordEvent {
     float vel = 0.90f;
 };
 
+struct LoadedLineage {
+    ln::Preset preset;
+    ln::PrintBuffer printed;
+    ln::Engine engine;
+};
+
+void prepareLineagePreset(const fs::path& presetPath, double bpm, LoadedLineage& out) {
+    const auto parsed = ln::parsePreset(readTextFile(presetPath));
+    if (!parsed)
+        throw std::runtime_error("Bad Lineage preset: " + presetPath.string());
+    out.preset = *parsed;
+
+    const ln::PrintBuffer* printPtr = nullptr;
+    if (out.preset.autoPrint || out.preset.params[ln::ParamId::genMix] > 0.01f) {
+        ln::Params bakeParams = out.preset.params;
+        for (int m = 0; m < ln::kMacroCount; ++m)
+            bakeParams[ln::macroParam(m)] = 0.0f;
+        out.printed =
+            ln::Engine::renderPrint(bakeParams, out.preset.routes, out.preset.curves, kSr, bpm, out.preset.printRoot);
+        for (int s = 0; s < out.preset.printStacks && out.printed.valid(); ++s)
+            out.printed = ln::Engine::renderPrint(bakeParams, out.preset.routes, out.preset.curves, kSr, bpm,
+                                                  out.preset.printRoot, &out.printed, true);
+        printPtr = &out.printed;
+    }
+
+    out.engine.prepare(kSr, kBlock, 4);
+    out.engine.setModCurves(out.preset.curves);
+    out.engine.setRoutes(out.preset.routes);
+    if (printPtr != nullptr && printPtr->valid())
+        out.engine.publishPrint(*printPtr);
+}
+
 // Render a mono/legato Lineage 2.0 preset with automatic Gen 2/Gen 3 Strata baking and live automation.
 std::vector<float> renderLineageMono(const fs::path& presetPath, double bpm, int bars,
                                      const std::vector<NoteEvent>& notes,
                                      std::function<void(ln::Params&, ln::Engine&, double prog)> automate) {
-    const auto parsed = ln::parsePreset(readTextFile(presetPath));
-    if (!parsed)
-        throw std::runtime_error("Bad Lineage preset: " + presetPath.string());
-
-    ln::Params params = parsed->params;
-    ln::PrintBuffer printed;
-    const ln::PrintBuffer* printPtr = nullptr;
-    if (parsed->autoPrint || params[ln::ParamId::genMix] > 0.01f) {
-        ln::Params bakeParams = params;
-        for (int m = 0; m < ln::kMacroCount; ++m)
-            bakeParams[ln::macroParam(m)] = 0.0f;
-        printed = ln::Engine::renderPrint(bakeParams, parsed->routes, parsed->curves, kSr, bpm, parsed->printRoot);
-        for (int s = 0; s < parsed->printStacks && printed.valid(); ++s)
-            printed = ln::Engine::renderPrint(bakeParams, parsed->routes, parsed->curves, kSr, bpm, parsed->printRoot,
-                                              &printed, true);
-        printPtr = &printed;
-    }
-
-    ln::Engine engine;
-    engine.prepare(kSr, kBlock, 4);
-    engine.setModCurves(parsed->curves);
-    engine.setRoutes(parsed->routes);
-    if (printPtr != nullptr && printPtr->valid())
-        engine.publishPrint(*printPtr);
+    LoadedLineage state;
+    prepareLineagePreset(presetPath, bpm, state);
+    ln::Params params = state.preset.params;
 
     const double totalBeats = 4.0 * bars;
     const int totalFrames = static_cast<int>(std::llround((totalBeats * 60.0 / bpm) * kSr));
@@ -72,24 +83,24 @@ std::vector<float> renderLineageMono(const fs::path& presetPath, double bpm, int
             }
         }
         if (found != activeIdx) {
-            if (activeIdx >= 0 && found < 0)
-                engine.noteOff(notes[activeIdx].note);
+            if (activeIdx >= 0)
+                state.engine.noteOff(notes[activeIdx].note);
             if (found >= 0) {
-                engine.pitchBend(0.0f);
-                engine.noteOn(notes[found].note, notes[found].vel);
+                state.engine.pitchBend(0.0f);
+                state.engine.noteOn(notes[found].note, notes[found].vel);
             }
             activeIdx = found;
         }
         if (activeIdx >= 0 && std::abs(notes[activeIdx].bendEndSt) > 0.01f) {
             const double rel = (beat - notes[activeIdx].startBeat) / notes[activeIdx].durBeats;
             const double bendT = smoothStep((rel - 0.35) / 0.65);
-            engine.pitchBend(static_cast<float>(notes[activeIdx].bendEndSt * bendT));
+            state.engine.pitchBend(static_cast<float>(notes[activeIdx].bendEndSt * bendT));
         }
 
         if (automate)
-            automate(params, engine, prog);
+            automate(params, state.engine, prog);
 
-        engine.process(params, {bpm, beat, true}, bufL.data(), bufR.data(), n);
+        state.engine.process(params, {bpm, beat, true}, bufL.data(), bufR.data(), n);
         for (int i = 0; i < n; ++i) {
             out[static_cast<std::size_t>(pos + i) * 2u] = bufL[i];
             out[static_cast<std::size_t>(pos + i) * 2u + 1u] = bufR[i];
@@ -102,30 +113,9 @@ std::vector<float> renderLineageMono(const fs::path& presetPath, double bpm, int
 std::vector<float> renderLineageChords(const fs::path& presetPath, double bpm, int bars,
                                        const std::vector<ChordEvent>& chords,
                                        std::function<void(ln::Params&, ln::Engine&, double prog)> automate) {
-    const auto parsed = ln::parsePreset(readTextFile(presetPath));
-    if (!parsed)
-        throw std::runtime_error("Bad Lineage preset: " + presetPath.string());
-
-    ln::Params params = parsed->params;
-    ln::PrintBuffer printed;
-    const ln::PrintBuffer* printPtr = nullptr;
-    if (parsed->autoPrint || params[ln::ParamId::genMix] > 0.01f) {
-        ln::Params bakeParams = params;
-        for (int m = 0; m < ln::kMacroCount; ++m)
-            bakeParams[ln::macroParam(m)] = 0.0f;
-        printed = ln::Engine::renderPrint(bakeParams, parsed->routes, parsed->curves, kSr, bpm, parsed->printRoot);
-        for (int s = 0; s < parsed->printStacks && printed.valid(); ++s)
-            printed = ln::Engine::renderPrint(bakeParams, parsed->routes, parsed->curves, kSr, bpm, parsed->printRoot,
-                                              &printed, true);
-        printPtr = &printed;
-    }
-
-    ln::Engine engine;
-    engine.prepare(kSr, kBlock, 4);
-    engine.setModCurves(parsed->curves);
-    engine.setRoutes(parsed->routes);
-    if (printPtr != nullptr && printPtr->valid())
-        engine.publishPrint(*printPtr);
+    LoadedLineage state;
+    prepareLineagePreset(presetPath, bpm, state);
+    ln::Params params = state.preset.params;
 
     const double totalBeats = 4.0 * bars;
     const int totalFrames = static_cast<int>(std::llround((totalBeats * 60.0 / bpm) * kSr));
@@ -150,18 +140,18 @@ std::vector<float> renderLineageChords(const fs::path& presetPath, double bpm, i
         if (found != activeIdx) {
             if (activeIdx >= 0) {
                 for (int note : chords[activeIdx].notes)
-                    engine.noteOff(note);
+                    state.engine.noteOff(note);
             }
             if (found >= 0) {
                 for (int note : chords[found].notes)
-                    engine.noteOn(note, chords[found].vel);
+                    state.engine.noteOn(note, chords[found].vel);
             }
             activeIdx = found;
         }
         if (automate)
-            automate(params, engine, prog);
+            automate(params, state.engine, prog);
 
-        engine.process(params, {bpm, beat, true}, bufL.data(), bufR.data(), n);
+        state.engine.process(params, {bpm, beat, true}, bufL.data(), bufR.data(), n);
         for (int i = 0; i < n; ++i) {
             out[static_cast<std::size_t>(pos + i) * 2u] = bufL[i];
             out[static_cast<std::size_t>(pos + i) * 2u + 1u] = bufR[i];
@@ -237,7 +227,8 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
         auto audio = renderLineageChords(
             pDir / "05-strata-poly-cathedral.json", 172.0, 4, prog, [](ln::Params& p, ln::Engine&, double t) {
                 p[ln::ParamId::macro1] = lerpF(0.05f, 0.55f, 0.5 - 0.5 * std::cos(kTwoPi * t));
-                p[ln::ParamId::macro2] = lerpF(0.0f, 0.32f, smoothStep((t - 0.3) / 0.5));
+                p[ln::ParamId::macro3] = lerpF(0.0f, 0.34f, smoothStep((t - 0.25) / 0.50));
+                p[ln::ParamId::macro5] = lerpF(0.0f, 0.42f, 0.5 - 0.5 * std::cos(kTwoPi * 2.0 * t));
             });
         emitClip(outDir, "lineage", "02-strata-poly-choir", "Poly Strata Choir", "Poly 4 Strata", 172.0, "A min",
                  "Four-voice polyphonic chromatic Hi-Strata chords gliding above an LR4 mono sub locked to each "

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Lineage 2.0 modulation matrix: 21 sources (6 modulators, expression, 8 macros),
+// Lineage 2.0 modulation matrix: 20 sources (6 modulators, 6 expression, 8 macros),
 // every continuous parameter as a destination, 32 route slots with per-route MapCurve responses.
 #pragma once
 
@@ -167,6 +167,10 @@ inline double fromModDomain(const ModDestInfo& info, double domain, double sum) 
 }
 
 inline double applyModulation(const ModDestInfo& info, double base, double sum) noexcept HBA_NONBLOCKING {
+    if (sum == 0.0) {
+        const auto& s = spec(info.param);
+        return std::clamp(base, static_cast<double>(s.min), static_cast<double>(s.max));
+    }
     return fromModDomain(info, modDomain(info, base), sum);
 }
 

@@ -49,7 +49,6 @@ class PluginModel final : public ui::Model {
 
     std::string presetName() const override { return processor_.presets.currentName(); }
     std::vector<ui::PresetInfo> presets() const override { return processor_.presets.entries(); }
-    bool presetParams(int index, Params& out) const override;
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
     void loadPreset(int index) override;
     void stepPreset(int delta) override;
@@ -60,6 +59,7 @@ class PluginModel final : public ui::Model {
     std::string printLabel() const override { return processor_.printStore.label(); }
     std::array<float, PrintBuffer::kWaveformPoints> printPeaks() const override { return peaks_; }
     bool canStepBackPrint() const override { return processor_.printStore.canStepBack(); }
+    bool hasClearablePrint() const override { return processor_.printStore.hasClearablePrint(); }
     void triggerPrint(bool stackGeneration) override;
     void stepBackPrint() override;
     void clearPrint() override;
@@ -92,6 +92,11 @@ class PluginModel final : public ui::Model {
     juce::Component* dragSource_ = nullptr;
     ui::Visuals visuals_{};
     std::array<float, PrintBuffer::kWaveformPoints> peaks_{};
+    std::uint64_t lastMatrixRev_ = 0;
+    std::uint64_t lastPrintRev_ = ~std::uint64_t{0};
+    bool cachedHasPrint_ = false;
+    int cachedPrintGen_ = 0;
+    int cachedPrintRoot_ = 29;
     ModRoutes routes_ = defaultRoutes();
     MacroNames names_ = defaultMacroNames();
     hba::host::UserLibrary library_{"Lineage"};

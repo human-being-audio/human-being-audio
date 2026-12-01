@@ -22,8 +22,6 @@ std::array<float, kCurvePoints> filt1DbCurve(Filt1Mode mode, float cutoffHz, flo
 std::array<float, kCurvePoints> filt2DbCurve(Filt2Mode mode, float cutoffHz, float res01, float width01, bool right,
                                              double osRate);
 std::array<float, kCurvePoints> shaperTransferCurve(DriveType dt, float drive01, float asym);
-std::array<float, kCurvePoints> lr4LowpassDbCurve(float splitHz, double sampleRate);
-std::array<float, kCurvePoints> lr4HighpassDbCurve(float splitHz, double sampleRate);
 std::array<float, kCurvePoints> dispersePhaseNormCurve(float filt1Hz, float disperse01, float width01, bool right,
                                                        double sampleRate);
 std::array<float, kCurvePoints> subWaveCurve(float subLevel, float subWarmth, float subPhaseDeg);

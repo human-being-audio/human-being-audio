@@ -63,24 +63,6 @@ std::array<float, kCurvePoints> shaperTransferCurve(DriveType dt, float drive01,
     return out;
 }
 
-std::array<float, kCurvePoints> lr4LowpassDbCurve(float splitHz, double sampleRate) {
-    std::array<float, kCurvePoints> out{};
-    const double sr = std::max(sampleRate, 22050.0);
-    for (std::size_t i = 0; i < kCurvePoints; ++i)
-        out[i] = static_cast<float>(
-            std::clamp(law::toDb(law::lr4LowpassMag(static_cast<double>(logFreqAt(i)), splitHz, sr)), -42.0, 6.0));
-    return out;
-}
-
-std::array<float, kCurvePoints> lr4HighpassDbCurve(float splitHz, double sampleRate) {
-    std::array<float, kCurvePoints> out{};
-    const double sr = std::max(sampleRate, 22050.0);
-    for (std::size_t i = 0; i < kCurvePoints; ++i)
-        out[i] = static_cast<float>(
-            std::clamp(law::toDb(law::lr4HighpassMag(static_cast<double>(logFreqAt(i)), splitHz, sr)), -42.0, 6.0));
-    return out;
-}
-
 std::array<float, kCurvePoints> dispersePhaseNormCurve(float filt1Hz, float disperse01, float width01, bool right,
                                                        double sampleRate) {
     std::array<float, kCurvePoints> out{};

@@ -1,4 +1,4 @@
-# Lineage 2.0 Preset Library: open from top bar, filter category, search, toggle favourite, close.
+# Lineage 2.0 Preset Library: open library, filter categories, search, and close via top bar.
 focus 9
 tick 15
 # Click Strata category filter

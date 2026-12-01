@@ -11,21 +11,17 @@
 
 #include <algorithm>
 #include <array>
-#include <functional>
 
 namespace ln::ui {
 
 using hba::kit::caps;
-using hba::kit::capsWidth;
 using hba::kit::hline;
 using hba::kit::lerp;
 using hba::kit::Live;
 using hba::kit::Smooth;
 using hba::kit::smoothstep;
-using hba::kit::Spring;
 using hba::kit::tabular;
 using hba::kit::text;
-using hba::kit::textWidth;
 using hba::kit::vline;
 using hba::kit::Weight;
 
@@ -61,15 +57,8 @@ struct Context : hba::kit::Context {
     Focus focus = Focus::strata;
     Focus beforeLibrary = Focus::strata;
     int motionTab = 0; // 0..5 = Mod 1..6, 6 = Matrix, 7 = Responses
-    std::function<void()> onFocusChanged;
 
-    void setFocus(Focus f) {
-        if (f == focus)
-            return;
-        focus = f;
-        if (onFocusChanged)
-            onFocusChanged();
-    }
+    void setFocus(Focus f) { focus = f; }
 
     void toggleLibrary() {
         if (focus == Focus::library) {
@@ -81,12 +70,8 @@ struct Context : hba::kit::Context {
     }
 
     void setMotion(int tab) {
-        if (focus == Focus::motion && tab == motionTab)
-            return;
         motionTab = tab;
         focus = Focus::motion;
-        if (onFocusChanged)
-            onFocusChanged();
     }
 };
 

@@ -99,7 +99,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     virtual void setModCurve(int mod, const Curve& curve) = 0;
 
     virtual const Visuals& visuals() = 0;
-    virtual bool presetParams(int /*index*/, Params& /*out*/) const { return false; }
     virtual bool presetPrint(int /*index*/, std::uint64_t& /*key*/,
                              std::function<std::array<float, 24>()>& /*job*/) const {
         return false;
@@ -108,9 +107,10 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     // ---- Strata non-destructive resampling actions ----
     virtual PrintState printState() const { return PrintState::idle; }
     virtual std::uint64_t printRevision() const { return 0; }
-    virtual std::string printLabel() const { return "Not printed"; }
+    virtual std::string printLabel() const { return "GEN 1 LIVE"; }
     virtual std::array<float, PrintBuffer::kWaveformPoints> printPeaks() const { return {}; }
     virtual bool canStepBackPrint() const { return false; }
+    virtual bool hasClearablePrint() const { return printState() == PrintState::ready; }
     virtual void triggerPrint(bool /*stackGeneration*/) {}
     virtual void stepBackPrint() {}
     virtual void clearPrint() {}

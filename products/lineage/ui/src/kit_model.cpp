@@ -137,15 +137,44 @@ std::string_view tagOf(ModSource s) {
     return kTags[std::min(static_cast<std::size_t>(s), kTags.size() - 1)];
 }
 
-Params currentParams(const Model& model) {
-    Params p;
-    for (int i = 0; i < kParamCount; ++i)
-        p.values[static_cast<std::size_t>(i)] = model.get(static_cast<ParamId>(i));
-    return p;
+std::size_t modIndex(int index) { return static_cast<std::size_t>(std::clamp(index, 0, kModCount - 1)); }
+
+int shapeOwner(const Model& model, int index) {
+    if (index < 0 || index >= kModCount)
+        return 0;
+    int source = index;
+    for (int hop = 0; hop < kModCount; ++hop) {
+        const int follow = static_cast<int>(std::lround(model.get(modParam(source, ModField::follow)))) - 1;
+        if (follow < 0 || follow >= kModCount || follow == source)
+            return source;
+        source = follow;
+    }
+    return index;
 }
 
-std::size_t modIndex(int index) { return static_cast<std::size_t>(std::clamp(index, 0, kModCount - 1)); }
-int shapeOwner(const Model& model, int index) { return modLeader(currentParams(model), index); }
+ModConfigs readModConfigs(const Model& model) {
+    ModConfigs mods{};
+    for (int i = 0; i < kModCount; ++i) {
+        auto& cfg = mods[static_cast<std::size_t>(i)];
+        const auto ch = [&model, i](ModField f) { return static_cast<int>(std::lround(model.get(modParam(i, f)))); };
+        cfg.on = model.get(modParam(i, ModField::on)) >= 0.5f;
+        cfg.rateIndex = ch(ModField::rate);
+        cfg.phaseDeg = static_cast<double>(model.get(modParam(i, ModField::phase)));
+        cfg.depth = static_cast<double>(model.get(modParam(i, ModField::depth)));
+        cfg.shape = std::clamp(ch(ModField::shape), 0, static_cast<int>(ModShape::adsr));
+        cfg.follow = ch(ModField::follow);
+        cfg.ratioIndex = ch(ModField::ratio);
+        cfg.mode = static_cast<ModMode>(std::clamp(ch(ModField::mode), 0, static_cast<int>(ModMode::freeRetrig)));
+        cfg.hz = static_cast<double>(model.get(modParam(i, ModField::hz)));
+        cfg.sustain = static_cast<double>(model.get(modParam(i, ModField::sustain)));
+        cfg.loop = model.get(modParam(i, ModField::loop)) >= 0.5f;
+        cfg.rates = kModRateQuarters;
+        cfg.feel = std::clamp(ch(ModField::feel), 0, static_cast<int>(hba::dsp::kLaneFeelFactors.size()) - 1);
+        cfg.speed = static_cast<double>(model.get(modParam(i, ModField::speed)));
+        cfg.swing = static_cast<double>(model.get(modParam(i, ModField::swing)));
+    }
+    return mods;
+}
 
 } // namespace
 
@@ -269,7 +298,7 @@ std::optional<hba::dsp::LaneTime> Model::curveTime(int index) const {
     const auto& v = const_cast<Model&>(*this).visuals();
     if (v.gate)
         return v.mod.modTime[modIndex(index)];
-    return modTime(currentParams(*this), index);
+    return hba::dsp::resolveLaneTime(readModConfigs(*this), index);
 }
 
 bool Model::curveClock(int index, double& clock) const {
@@ -289,22 +318,24 @@ bool Model::curveSend(int index, float& value) const {
 }
 
 float Model::curveDepth(int index) const {
+    if (index < 0 || index >= kModCount || get(modParam(index, ModField::on)) < 0.5f)
+        return 0.0f;
     auto& self = const_cast<Model&>(*this);
     return self.played(static_cast<int>(modParam(index, ModField::depth))) *
            self.played(static_cast<int>(ParamId::motion));
 }
 
 std::string Model::stockName(int index) const {
-    const Params p = currentParams(*this);
-    return std::string(choices::modShape[static_cast<std::size_t>(
-        std::clamp(p.choice(modParam(modLeader(p, index), ModField::shape)), 0, static_cast<int>(ModShape::adsr)))]);
+    const int leader = shapeOwner(*this, index);
+    const int shapeIdx = std::clamp(static_cast<int>(std::lround(get(modParam(leader, ModField::shape)))), 0,
+                                    static_cast<int>(ModShape::adsr));
+    return std::string(choices::modShape[static_cast<std::size_t>(shapeIdx)]);
 }
 
 bool Model::stockValue(int index, double phase, float& value) const {
-    const Params p = currentParams(*this);
-    const int leader = modLeader(p, index);
-    const auto shape = static_cast<ModShape>(
-        std::clamp(p.choice(modParam(leader, ModField::shape)), 0, static_cast<int>(ModShape::adsr)));
+    const int leader = shapeOwner(*this, index);
+    const auto shape = static_cast<ModShape>(std::clamp(
+        static_cast<int>(std::lround(get(modParam(leader, ModField::shape)))), 0, static_cast<int>(ModShape::adsr)));
     if (shape == ModShape::drift)
         return false;
     if (shape == ModShape::custom) {
@@ -316,10 +347,9 @@ bool Model::stockValue(int index, double phase, float& value) const {
 }
 
 hba::dsp::Curve Model::stockCurve(int index) const {
-    const Params p = currentParams(*this);
-    const int leader = modLeader(p, index);
-    const auto shape = static_cast<ModShape>(
-        std::clamp(p.choice(modParam(leader, ModField::shape)), 0, static_cast<int>(ModShape::adsr)));
+    const int leader = shapeOwner(*this, index);
+    const auto shape = static_cast<ModShape>(std::clamp(
+        static_cast<int>(std::lround(get(modParam(leader, ModField::shape)))), 0, static_cast<int>(ModShape::adsr)));
     using hba::dsp::Segment;
     switch (shape) {
     case ModShape::adsr:

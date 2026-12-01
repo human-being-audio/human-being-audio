@@ -32,6 +32,8 @@ class Analysis {
     std::atomic<double> sampleRate_{48000.0};
     std::atomic<bool> live_{false};
     hba::host::TelemetryChannel<TelemetrySnapshot> telemetry_;
+    float silentSeconds_ = 0.0f;
+    bool spectrumIdle_ = false;
 };
 
 } // namespace ln

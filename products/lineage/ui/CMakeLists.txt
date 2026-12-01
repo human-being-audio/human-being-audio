@@ -20,7 +20,7 @@ add_library(ln_ui STATIC
 
 target_include_directories(ln_ui PUBLIC include)
 target_compile_features(ln_ui PUBLIC cxx_std_20)
-target_link_libraries(ln_ui PUBLIC ln_core ln_engine hba_visage_ui hba_studio_kit PRIVATE visage ln_ui_brand ln_warnings)
+target_link_libraries(ln_ui PUBLIC ln_core ln_engine hba_visage_ui hba_studio_kit PRIVATE visage ln_warnings)
 
 add_executable(ln-ui-snapshot tools/snapshot.cpp)
 hba_build_for_host_only(ln-ui-snapshot)

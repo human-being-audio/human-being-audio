@@ -179,7 +179,7 @@
     ],
     "macroNames": [
         "Snarl",
-        "Stack",
+        "Live",
         "Curry",
         "Phaser",
         "Roll",
@@ -240,8 +240,8 @@
         },
         {
             "source": "Macro 3",
-            "dest": "asym",
-            "amount": 0.46
+            "dest": "postDrive",
+            "amount": 0.5
         },
         {
             "source": "Macro 3",

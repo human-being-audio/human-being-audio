@@ -541,3 +541,47 @@ TEST_CASE("Lineage beginPair pushes one undo step, no-op drags drop cleanly, and
     REQUIRE(model.loadAudioFile(wav.getFile()));
     CHECK(model.printRevision() > revBefore);
 }
+
+TEST_CASE("Undo preserves Strata step-back history when print is unchanged, and invalid WAV/preset names fail safely",
+          "[plugin][regression]") {
+    ensureJuce();
+    ln::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    REQUIRE(proc.printStore.waitForIdle(10000));
+    proc.printStore.clear();
+    proc.triggerPrintSync(false);
+    proc.triggerPrintSync(true);
+    REQUIRE(proc.printStore.generation() == 3);
+    REQUIRE(proc.printStore.canStepBack());
+
+    ln::PluginModel model(proc);
+    proc.history.clearHistory();
+    const float f0 = model.get(ln::ParamId::filt1Hz);
+    model.begin(ln::ParamId::filt1Hz);
+    model.set(ln::ParamId::filt1Hz, 2200.0f);
+    model.end(ln::ParamId::filt1Hz);
+    model.undo();
+    CHECK(model.get(ln::ParamId::filt1Hz) == Catch::Approx(f0).margin(5.0f));
+    CHECK(proc.printStore.generation() == 3);
+    CHECK(proc.printStore.canStepBack());
+
+    // setStateInformation must invalidate any previously rendered Resampler bounce
+    juce::MemoryBlock stateBlob;
+    proc.getStateInformation(stateBlob);
+    model.resample();
+    for (int i = 0; i < 200 && proc.resampler.state() == ln::ui::ResampleState::rendering; ++i)
+        juce::Thread::sleep(10);
+    REQUIRE(proc.resampler.state() == ln::ui::ResampleState::ready);
+    proc.setStateInformation(stateBlob.getData(), static_cast<int>(stateBlob.getSize()));
+    CHECK(proc.resampler.state() == ln::ui::ResampleState::idle);
+
+    // Corrupt WAV header (non-audio garbage) must be rejected cleanly without disturbing active print
+    juce::TemporaryFile badWav(".wav");
+    badWav.getFile().replaceWithData("RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00",
+                                     32);
+    CHECK_FALSE(proc.printStore.loadAudioFile(badWav.getFile(), 48000.0));
+
+    // Illegal punctuation-only preset names must fail safely without writing ".json"
+    CHECK_FALSE(proc.presets.save("////"));
+    CHECK_FALSE(proc.presets.save("   "));
+}

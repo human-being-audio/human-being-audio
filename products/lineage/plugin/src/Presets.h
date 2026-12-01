@@ -8,10 +8,9 @@
 
 #include <hba/host/curve_store.h>
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <functional>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -23,18 +22,16 @@ class Presets {
   public:
     using AutoPrintFn = std::function<void(const Params&, const ModRoutes&, const ModCurves&, bool autoPrint,
                                            int printRoot, int printStacks)>;
-    using PrintMetaFn = std::function<void(int& rootMidi, int& stacks)>;
+    using PrintMetaFn = std::function<void(bool& hasPrint, int& rootMidi, int& stacks)>;
 
     Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, Matrix& matrix, AutoPrintFn onAutoPrint = {},
             PrintMetaFn printMeta = {});
-    ~Presets();
 
     const std::vector<Preset>& all() const { return presets_; }
     std::vector<ui::PresetInfo> entries() const;
     std::string currentName() const { return currentName_; }
     void setCurrentName(std::string name);
     int currentIndex() const { return currentIndex_; }
-    int count() const { return static_cast<int>(presets_.size()); }
 
     void load(int index);
     void step(int delta);
@@ -53,6 +50,7 @@ class Presets {
     Matrix& matrix_;
     AutoPrintFn onAutoPrint_;
     PrintMetaFn printMeta_;
+    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     std::vector<Preset> presets_;
     int currentIndex_ = 0;
     std::string currentName_;

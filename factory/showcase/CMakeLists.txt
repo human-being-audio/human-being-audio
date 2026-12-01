@@ -42,7 +42,6 @@ target_link_libraries(studio-showcase PRIVATE
     sb_engine
     pv_engine
     ln_engine
-    ln_core
     hba_core
     hba_dsp
     nlohmann_json::nlohmann_json

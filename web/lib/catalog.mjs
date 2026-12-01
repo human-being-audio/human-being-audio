@@ -153,12 +153,12 @@ const PRODUCT_DETAILS = {
         "Print 1–4 bar loops in-plugin, stack up to four generations with instant step-back, scrub or dual-Hann Freeze windows with click-free equal-power crossfades and 4-level anti-aliased mipmaps, route Parallel or live Re-Sculpt across a tunable 140–2400 Hz crossover, or drop in WAV/AIFF/FLAC stems with YIN pitch detection and Lanczos resampling.",
       ],
       [
-        "8 Reese & Virus cores, dual filters & 14 ADAA2 drives",
-        "Drive Analog Reese, HyperSaw, Virus Grain, Pulse, Soft/Hard Sync, TZFM and Sub Fold through 9 Filter 1 modes (Post-P1, VariSlope, Stagger 5, Formant, Comb, Bode FreqShift), 14 oversampled ADAA2 shapers including Spice and key-tracked Rate+Follow, 12-pole stereo Phaser, 6-stage allpass dispersion and 4-voice polyphonic sub lock.",
+        "8 Reese & Virus cores, dual filters & 14 drives",
+        "Drive Analog Reese, HyperSaw, Virus Grain, Pulse, Soft/Hard Sync, TZFM and Sub Fold through 9 Filter 1 modes (Post-P1, VariSlope, Stagger 5, Formant, Comb, Bode FreqShift), 14 oversampled drives (ADAA2 shapers, Spice, and key-tracked Rate+Follow), 12-pole stereo Phaser, 6-stage allpass dispersion and 4-voice polyphonic sub lock.",
       ],
       [
         "Five XY worlds, 6 modulators & 32-slot Mod Matrix",
-        "Perform across five reactive GPU XY worlds (Sculpt, Reese, Strata, Disperse, Abyss) above eight live DSP curve pages, patch 21 sources including eight macros across 32 matrix slots with per-route response curves and musical-time swung modulators, backed by Undo/Redo, A/B compare and drag-out WAV export.",
+        "Perform across five reactive GPU XY worlds (Sculpt, Reese, Strata, Disperse, Abyss) above eight live DSP curve pages, patch 20 sources including eight macros across 32 matrix slots with per-route response curves and musical-time swung modulators, backed by Undo/Redo, A/B compare and drag-out WAV export.",
       ],
     ],
     credits:

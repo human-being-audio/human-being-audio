@@ -354,7 +354,6 @@ inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Enve
 } // namespace choices
 
 inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
-inline constexpr auto& kModRatios = hba::dsp::kLaneRatios;
 inline constexpr std::array<int, 3> kPrintBarCounts{1, 2, 4};
 inline constexpr std::array<int, 4> kOctaveSemitones{-24, -12, 0, 12};
 inline constexpr std::array<int, 4> kBendSemitones{2, 7, 12, 24};

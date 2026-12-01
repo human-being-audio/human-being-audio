@@ -4,12 +4,11 @@
 #include "PluginProcessor.h"
 #include "ln/ui/editor.h"
 
-#include <hba/kit/shell.h>
 #include <juce_events/juce_events.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include <string>
 
 int main(int argc, char** argv) {
     if (argc < 2) {
@@ -38,8 +37,8 @@ int main(int argc, char** argv) {
     ln::ui::Editor editor(model);
     if (argc > 3)
         editor.setFocus(std::atoi(argv[3]), argc > 4 ? std::atoi(argv[4]) : 0);
-    const int width = argc > 6 ? std::atoi(argv[5]) : ln::ui::kDefaultWidth;
-    const int height = argc > 6 ? std::atoi(argv[6]) : ln::ui::kDefaultHeight;
+    const int width = std::max(128, argc > 6 ? std::atoi(argv[5]) : ln::ui::kDefaultWidth);
+    const int height = std::max(128, argc > 6 ? std::atoi(argv[6]) : ln::ui::kDefaultHeight);
     editor.renderToPng(argv[1], width, height);
     std::printf("%s %dx%d\n", argv[1], width, height);
     return 0;

@@ -4,6 +4,8 @@
 #include <hba/core/note_name.h>
 #include <hba/host/preset_bank.h>
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace ln {
@@ -13,9 +15,9 @@ juce::File Resampler::directory() { return hba::host::studioUserDirectory("Linea
 Resampler::Resampler()
     : worker_("Lineage WAV Bounce", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
           std::vector<float> left, right;
+          const PrintBuffer* printPtr = req.printBuf && req.printBuf->valid() ? req.printBuf.get() : nullptr;
           if (!Engine::renderOffline(req.params, req.routes, req.curves, req.sampleRate, req.bpm, req.note, req.bars,
-                                     req.printBuf.valid() ? &req.printBuf : nullptr, left, right, 8, 0.95f,
-                                     [&cancel] { return cancel.requested(); }))
+                                     printPtr, left, right, 8, 0.95f, [&cancel] { return cancel.requested(); }))
               return std::vector<float>{};
           std::vector<float> interleaved(left.size() * 2u);
           for (std::size_t i = 0; i < left.size(); ++i) {
@@ -26,12 +28,19 @@ Resampler::Resampler()
       }) {}
 
 void Resampler::start(const ExportRequest& request, const juce::String& presetName) {
-    const auto safe = juce::File::createLegalFileName(presetName.isEmpty() ? juce::String("Lineage") : presetName);
-    const int soundingNote = soundingMidiFor(request.note, request.params);
+    ExportRequest safeReq = request;
+    safeReq.sampleRate =
+        std::isfinite(safeReq.sampleRate) ? std::clamp(safeReq.sampleRate, 22050.0, 384000.0) : 48000.0;
+    safeReq.bpm = std::isfinite(safeReq.bpm) ? std::clamp(safeReq.bpm, 40.0, 300.0) : 172.0;
+
+    auto safe = juce::File::createLegalFileName(presetName.trim()).trim();
+    if (safe.isEmpty())
+        safe = "Lineage";
+    const int soundingNote = soundingMidiFor(safeReq.note, safeReq.params);
     const auto name = safe + " " + juce::String(hba::core::midiNoteName(soundingNote, true)) + " " +
-                      juce::String(juce::roundToInt(request.bpm)) + "bpm " +
+                      juce::String(juce::roundToInt(safeReq.bpm)) + "bpm " +
                       juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") + ".wav";
-    worker_.start(request, directory().getChildFile(name), juce::roundToInt(request.sampleRate));
+    worker_.start(safeReq, directory().getChildFile(name), juce::roundToInt(safeReq.sampleRate));
 }
 
 } // namespace ln

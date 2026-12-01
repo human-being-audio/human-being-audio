@@ -191,12 +191,18 @@ TEST_CASE("Strata print & stack have ZERO double-octave shift, ZERO glide smear,
         delta += std::abs(gen2.left[static_cast<std::size_t>(i)] - gen3.left[static_cast<std::size_t>(i)]);
     CHECK(delta / static_cast<double>(gen2.length) > 0.05);
 
-    // Verify Gen 3 played at MIDI 45 + strataPitch = +12 plays at A2 (110 Hz fundamental / 220 Hz 2nd), NOT +24 st!
-    const auto g3Play = playAt(gen3, 45, 0.0f);
-    const double fG3 = dominantHz(g3Play, fs, 85.0, 600.0);
-    const double r3 = fG3 / 55.0;
-    CAPTURE(fG3, r3);
-    CHECK(std::abs(r3 - std::round(r3)) < 0.07);
+    // Verify Gen 3 itself stayed at root A1 (MIDI 33), NOT baked up an octave despite stackParams.strataPitch=+12!
+    const int gen3Detected = ln::PrintBuffer::detectPitchMidi(gen3.left.data(), gen3.right.data(), gen3.length, fs, 29);
+    CAPTURE(gen3Detected);
+    CHECK(gen3Detected == 33);
+
+    // Playing Gen 3 at strataPitch = 0 vs +12 st must shift up by 1 octave (2x), proving no double-transposition!
+    const auto g3Unshifted = playAt(gen3, 45, 0.0f);
+    const auto g3OctaveUp = playAt(gen3, 45, 12.0f);
+    const double fG3Base = dominantHz(g3Unshifted, fs, 75.0, 500.0);
+    const double fG3Up = dominantHz(g3OctaveUp, fs, 150.0, 1000.0);
+    CAPTURE(fG3Base, fG3Up);
+    CHECK(fG3Up / fG3Base == Catch::Approx(2.0).margin(0.08));
 }
 
 TEST_CASE("Strata Forward/Reverse loop wrap has zero hard discontinuity click and Freeze/Re-Sculpt work", "[engine]") {
@@ -327,6 +333,29 @@ TEST_CASE("Strata Poly 4 plays true polyphonic chromatic chords with lowest-note
     };
     CHECK(binEnergy(triad, 196.0) > binEnergy(single, 196.0) * 5.0);
     CHECK(binEnergy(triad, 261.63) > binEnergy(single, 261.63) * 5.0);
+
+    // With sub enabled and a chord (E1=28 + B1=35 + E2=40), the mono sub MUST anchor to lowest held note (E1 = 41.2
+    // Hz).
+    ln::Engine subEng;
+    subEng.prepare(fs, 256, 4);
+    subEng.setRoutes(ln::ModRoutes{});
+    auto sp = ln::Params::defaults();
+    sp[ln::ParamId::playMode] = static_cast<float>(ln::PlayMode::poly4);
+    sp[ln::ParamId::subLevel] = 0.95f;
+    sp[ln::ParamId::subWarmth] = 0.0f;
+    sp[ln::ParamId::subSplit] = 110.0f;
+    sp[ln::ParamId::filt1Hz] = 80.0f; // push top synth way down so sub dominates clearly
+    sp[ln::ParamId::drive] = 0.0f;
+    sp[ln::ParamId::genMix] = 0.0f;
+    sp[ln::ParamId::attack] = 1.0f;
+    subEng.noteOn(35, 0.9f); // B1 = 61.7 Hz
+    subEng.noteOn(40, 0.9f); // E2 = 82.4 Hz
+    subEng.noteOn(28, 0.9f); // E1 = 41.2 Hz (lowest!)
+    std::vector<float> subL(16384), subR(16384);
+    for (int pos = 0; pos < 16384; pos += 256)
+        subEng.process(sp, {172.0, 0.0, true}, subL.data() + pos, subR.data() + pos, 256);
+    CHECK(binEnergy(subL, 41.203) > binEnergy(subL, 61.735) * 4.0);
+    CHECK(binEnergy(subL, 41.203) > binEnergy(subL, 82.407) * 4.0);
 }
 
 TEST_CASE("Lineage 2.0 is bit-exact across block sizes and BPM-independent in Free Hz mode", "[engine]") {
@@ -566,4 +595,141 @@ TEST_CASE("Poly 4 releases out-of-range MIDI notes, drains resonant tails cleanl
     const auto& tel = eng.telemetry();
     CHECK(tel.activeNote == 36);
     CHECK(static_cast<double>(tel.currentHz) == Catch::Approx(hba::dsp::midiToHz(36.0)).margin(0.5));
+}
+
+TEST_CASE("Strata Re-Sculpt routes printed audio through Filter 1 live and differs sharply from Parallel",
+          "[engine][strata]") {
+    constexpr double fs = 48000.0;
+    // Build a bright harmonic PrintBuffer (220 Hz + 2200 Hz) so LP 24 at 260 Hz clearly distinguishes Re-Sculpt!
+    ln::PrintBuffer bright;
+    bright.length = 9600;
+    bright.sampleRate = fs;
+    bright.rootMidiNote = 57;
+    bright.generation = 2;
+    bright.left.resize(static_cast<std::size_t>(bright.length));
+    bright.right.resize(static_cast<std::size_t>(bright.length));
+    for (int i = 0; i < bright.length; ++i) {
+        const double t = static_cast<double>(i) / fs;
+        const float v = static_cast<float>(0.35 * std::sin(2.0 * hba::dsp::kPi * 220.0 * t) +
+                                           0.45 * std::sin(2.0 * hba::dsp::kPi * 2200.0 * t));
+        bright.left[static_cast<std::size_t>(i)] = v;
+        bright.right[static_cast<std::size_t>(i)] = v;
+    }
+    bright.finalize();
+
+    auto highBandEnergy = [&](ln::StrataRoute route) {
+        ln::Engine eng;
+        eng.prepare(fs, 256, 4);
+        eng.setRoutes(ln::ModRoutes{});
+        eng.publishPrint(bright);
+        auto p = ln::Params::defaults();
+        p[ln::ParamId::subLevel] = 0.0f;
+        p[ln::ParamId::genMix] = 1.0f;
+        p[ln::ParamId::strataRoute] = static_cast<float>(route);
+        p[ln::ParamId::filt1Mode] = static_cast<float>(ln::Filt1Mode::lp24);
+        p[ln::ParamId::filt1Hz] = 260.0f;
+        p[ln::ParamId::filt1Res] = 0.0f;
+        p[ln::ParamId::drive] = 0.0f;
+        p[ln::ParamId::filt2Mode] = static_cast<float>(ln::Filt2Mode::lp12);
+        p[ln::ParamId::filt2Hz] = 14000.0f;
+        p[ln::ParamId::filt2Res] = 0.0f;
+        p[ln::ParamId::disperse] = 0.0f;
+        p[ln::ParamId::density] = 0.0f;
+        p[ln::ParamId::postDrive] = 0.0f;
+        p[ln::ParamId::attack] = 1.0f;
+        eng.noteOn(57, 0.95f);
+        std::vector<float> l(8192), r(8192);
+        for (int pos = 0; pos < 8192; pos += 256)
+            eng.process(p, {172.0, 0.0, true}, l.data() + pos, r.data() + pos, 256);
+        double re = 0.0, im = 0.0;
+        const double w = 2.0 * hba::dsp::kPi * 2200.0 / fs;
+        for (std::size_t i = 2048; i < l.size(); ++i) {
+            re += l[i] * std::cos(w * static_cast<double>(i));
+            im -= l[i] * std::sin(w * static_cast<double>(i));
+        }
+        return std::hypot(re, im);
+    };
+
+    const double eParallel = highBandEnergy(ln::StrataRoute::parallel);
+    const double eResculpt = highBandEnergy(ln::StrataRoute::resculpt);
+    CAPTURE(eParallel, eResculpt);
+    CHECK(eParallel > eResculpt * 10.0);
+}
+
+TEST_CASE("Poly 4 Post-P1 drains cleanly to silence, Mod->Mod affects audio, and 192 kHz offline render succeeds",
+          "[engine]") {
+    // 1. Poly 4 + Post-P1 thermal noise must not keep tail awake for 4 seconds after note release
+    {
+        ln::Engine eng;
+        eng.prepare(48000.0, 256, 4);
+        auto p = ln::Params::defaults();
+        p[ln::ParamId::playMode] = static_cast<float>(ln::PlayMode::poly4);
+        p[ln::ParamId::filt1Mode] = static_cast<float>(ln::Filt1Mode::postPole1);
+        p[ln::ParamId::filt1Res] = 0.85f;
+        p[ln::ParamId::attack] = 1.0f;
+        p[ln::ParamId::release] = 15.0f;
+        eng.noteOn(36, 0.9f);
+        std::vector<float> l(256), r(256);
+        for (int b = 0; b < 8; ++b)
+            eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 256);
+        eng.noteOff(36);
+        // 120 blocks * 256 = 30720 samples (~0.64 s): must have smoothly entered silent sleep!
+        for (int b = 0; b < 120; ++b)
+            eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 256);
+        float pk = 0.0f;
+        for (float s : l)
+            pk = std::max(pk, std::abs(s));
+        CHECK(pk < 1.0e-5f);
+        CHECK_FALSE(eng.telemetry().sounding);
+    }
+
+    // 2. Mod 1 -> mod2Depth (Mod -> Mod feedback) audibly changes rendered audio vs unrouted
+    {
+        auto renderModMod = [](float mod1ToMod2Depth) {
+            ln::Engine eng;
+            eng.prepare(48000.0, 256, 2);
+            auto p = ln::Params::defaults();
+            p[ln::ParamId::mod1On] = 1.0f;
+            p[ln::ParamId::mod1Depth] = 0.9f;
+            p[ln::ParamId::mod1Rate] = 8.0f; // 1/4
+            p[ln::ParamId::mod2On] = 1.0f;
+            p[ln::ParamId::mod2Depth] = 0.1f;
+            p[ln::ParamId::mod2Rate] = 9.0f; // 1/8
+            p[ln::ParamId::motion] = 1.0f;
+            ln::ModRoutes routes{};
+            routes[0] = {ln::ModSource::mod2, *ln::modDestFor(ln::ParamId::filt1Hz), 0.85f};
+            if (mod1ToMod2Depth != 0.0f)
+                routes[1] = {ln::ModSource::mod1, *ln::modDestFor(ln::ParamId::mod2Depth), mod1ToMod2Depth};
+            eng.setRoutes(routes);
+            eng.noteOn(29, 0.95f);
+            std::vector<float> l(4096), r(4096);
+            for (int pos = 0; pos < 4096; pos += 256)
+                eng.process(p, {172.0, static_cast<double>(pos) * 172.0 / (60.0 * 48000.0), true}, l.data() + pos,
+                            r.data() + pos, 256);
+            return l;
+        };
+        const auto dry = renderModMod(0.0f);
+        const auto wet = renderModMod(0.9f);
+        double diff = 0.0;
+        for (std::size_t i = 0; i < dry.size(); ++i)
+            diff += std::abs(dry[i] - wet[i]);
+        CHECK(diff / static_cast<double>(dry.size()) > 0.01);
+    }
+
+    // 3. Offline render at 192 kHz succeeds with finite bounded audio
+    {
+        std::vector<float> l, r;
+        const bool ok = ln::Engine::renderOffline(ln::Params::defaults(), ln::defaultRoutes(), ln::defaultModCurves(),
+                                                  192000.0, 172.0, 29, 1, nullptr, l, r, 2);
+        REQUIRE(ok);
+        REQUIRE(!l.empty());
+        float pk = 0.0f;
+        for (std::size_t i = 0; i < l.size(); ++i) {
+            REQUIRE(std::isfinite(l[i]));
+            REQUIRE(std::isfinite(r[i]));
+            pk = std::max(pk, std::max(std::abs(l[i]), std::abs(r[i])));
+        }
+        CHECK(pk > 0.05f);
+        CHECK(pk <= 1.05f);
+    }
 }

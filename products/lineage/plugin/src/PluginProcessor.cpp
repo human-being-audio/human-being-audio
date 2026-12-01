@@ -14,6 +14,8 @@ namespace ln {
 namespace {
 const juce::String kQualityId{"quality"};
 const juce::String kDroneNoteId{"droneNote"};
+const juce::String kPadTouchId{"padTouch"};
+const juce::String kPadHoldId{"padHold"};
 } // namespace
 
 PluginProcessor::PluginProcessor()
@@ -28,15 +30,18 @@ PluginProcessor::PluginProcessor()
               if (autoPrint) {
                   const auto perf = lastPerformance();
                   // Deterministic canonical bass root from preset (never random previously played note!).
-                  printStore.triggerPrint(p, r, c, sampleRate_, perf.bpm, printRoot, false, printStacks);
+                  printStore.triggerPrint(p, r, c, currentSampleRate(), perf.bpm, printRoot, false, printStacks);
               } else {
                   printStore.clear();
               }
           },
-          [this](int& rootMidi, int& stacks) {
+          [this](bool& hasPrint, int& rootMidi, int& stacks) {
               if (const auto audio = printStore.snapshot().audio) {
+                  hasPrint = true;
                   rootMidi = audio->rootMidiNote;
                   stacks = std::clamp(audio->generation - 2, 0, 2);
+              } else {
+                  hasPrint = false;
               }
           }) {
     for (const auto& s : kParams)
@@ -50,39 +55,51 @@ PluginProcessor::~PluginProcessor() {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
+    const double sr = std::isfinite(sampleRate) && sampleRate > 8000.0 ? sampleRate : 48000.0;
+    sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
     standalonePpq_ = 0.0;
-    analysis.setSampleRate(sampleRate_);
+    analysis.setSampleRate(sr);
     prepareEngine();
 }
 
 void PluginProcessor::prepareEngine() {
+    const Params p = values_.snapshot();
     const auto qualityIdx = static_cast<std::size_t>(
-        std::clamp(values_.snapshot().choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1));
-    engine_.prepare(sampleRate_, blockSize_, kQualityFactors[qualityIdx]);
+        std::clamp(p.choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1));
+    engine_.prepare(currentSampleRate(), blockSize_, kQualityFactors[qualityIdx]);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(matrix.routes());
+    auditionPlaying_ = false;
+    const int bendChoice = std::clamp(p.choice(ParamId::bendRange), 0, static_cast<int>(kBendSemitones.size()) - 1);
+    lastBendChoice_ = bendChoice;
+    midiParser_.reset(static_cast<float>(kBendSemitones[static_cast<std::size_t>(bendChoice)]));
+    resetMidiParser_.store(false, std::memory_order_relaxed);
     setLatencySamples(engine_.latencySamples());
 }
 
+void PluginProcessor::schedulePrepare() {
+    if (auto* mm = juce::MessageManager::getInstanceWithoutCreating()) {
+        if (mm->isThisTheMessageThread())
+            handleAsyncUpdate();
+        else
+            triggerAsyncUpdate();
+    } else {
+        handleAsyncUpdate();
+    }
+}
+
 void PluginProcessor::parameterChanged(const juce::String& id, float value) {
-    resampler.invalidate();
+    if (id != kQualityId && id != kPadTouchId && id != kPadHoldId)
+        resampler.invalidate();
     if (id == kDroneNoteId) {
         const int note = 24 + std::clamp(static_cast<int>(std::lround(value)), 0, 11);
         lastNote_.store(note, std::memory_order_relaxed);
     } else if (id == kQualityId) {
         pendingPrepare_.store(true, std::memory_order_release);
-        if (restoringState_)
+        if (restoringState_.load(std::memory_order_acquire))
             return;
-        if (auto* mm = juce::MessageManager::getInstanceWithoutCreating()) {
-            if (mm->isThisTheMessageThread())
-                handleAsyncUpdate();
-            else
-                triggerAsyncUpdate();
-        } else {
-            handleAsyncUpdate();
-        }
+        schedulePrepare();
     }
 }
 
@@ -105,8 +122,10 @@ Transport PluginProcessor::readTransport(int numSamples) {
     Transport transport;
     if (const auto* playHead = getPlayHead()) {
         if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
+            if (const auto bpm = position->getBpm(); bpm && std::isfinite(*bpm) && *bpm >= 20.0 && *bpm <= 400.0)
+                transport.bpm = *bpm;
+            if (const auto ppq = position->getPpqPosition(); ppq && std::isfinite(*ppq))
+                transport.ppq = *ppq;
             transport.playing = position->getIsPlaying();
             return transport;
         }
@@ -115,7 +134,7 @@ Transport PluginProcessor::readTransport(int numSamples) {
         transport.bpm = 172.0;
         transport.ppq = standalonePpq_;
         transport.playing = true;
-        standalonePpq_ += (transport.bpm / 60.0 / sampleRate_) * static_cast<double>(numSamples);
+        standalonePpq_ += (transport.bpm / 60.0 / currentSampleRate()) * static_cast<double>(numSamples);
     }
     return transport;
 }
@@ -160,6 +179,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     }
 
     const Params params = values_.snapshot();
+    if (resetMidiParser_.exchange(false, std::memory_order_acq_rel)) {
+        lastBendChoice_ = -1;
+        midiParser_.reset();
+    }
     const int bendChoice =
         std::clamp(params.choice(ParamId::bendRange), 0, static_cast<int>(kBendSemitones.size()) - 1);
     if (bendChoice != lastBendChoice_) {
@@ -185,7 +208,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const Transport transportStart = readTransport(numSamples);
     lastBpm_.store(transportStart.bpm, std::memory_order_relaxed);
-    const double beatsPerSample = (transportStart.bpm / 60.0) / sampleRate_;
+    const double beatsPerSample = (transportStart.bpm / 60.0) / currentSampleRate();
 
     hba::host::renderMidiBlock(
         buffer, midi, monoScratchR_, numSamples,
@@ -215,14 +238,16 @@ void PluginProcessor::triggerPrint(bool stackGeneration) {
     const auto perf = lastPerformance();
     const Params p = currentParams();
     const int soundingRoot = soundingMidiFor(perf.note, p);
-    printStore.triggerPrint(p, matrix.routes(), curves.all(), sampleRate_, perf.bpm, soundingRoot, stackGeneration);
+    printStore.triggerPrint(p, matrix.routes(), curves.all(), currentSampleRate(), perf.bpm, soundingRoot,
+                            stackGeneration);
 }
 
 void PluginProcessor::triggerPrintSync(bool stackGeneration) {
     const auto perf = lastPerformance();
     const Params p = currentParams();
     const int soundingRoot = soundingMidiFor(perf.note, p);
-    printStore.renderSync(p, matrix.routes(), curves.all(), sampleRate_, perf.bpm, soundingRoot, stackGeneration);
+    printStore.renderSync(p, matrix.routes(), curves.all(), currentSampleRate(), perf.bpm, soundingRoot,
+                          stackGeneration);
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
@@ -242,16 +267,18 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     PrintStore::Snapshot print;
     if (!PrintStore::decodeState(session, print))
         return;
-    restoringState_ = true;
+    restoringState_.store(true, std::memory_order_release);
     state.replaceState(session);
     curves.reloadFromState();
     matrix.reloadFromState();
     presets.reloadFromState();
-    printStore.restoreSession(std::move(print), currentParams(), matrix.routes(), curves.all(), sampleRate_);
+    printStore.restoreSession(std::move(print), currentParams(), matrix.routes(), curves.all(), currentSampleRate());
+    resampler.invalidate();
+    resetMidiParser_.store(true, std::memory_order_release);
     history = {};
-    restoringState_ = false;
+    restoringState_.store(false, std::memory_order_release);
     if (pendingPrepare_.load(std::memory_order_acquire))
-        handleAsyncUpdate();
+        schedulePrepare();
 }
 
 } // namespace ln

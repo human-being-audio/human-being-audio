@@ -49,7 +49,6 @@ class FakeModel final : public Model {
 
     std::string presetName() const override { return name_; }
     std::vector<PresetInfo> presets() const override;
-    bool presetParams(int index, Params& out) const override;
     void loadPreset(int index) override;
     void stepPreset(int delta) override;
     void savePreset() override {}
@@ -74,7 +73,7 @@ class FakeModel final : public Model {
     void setAudition(bool down) override { auditions_ += down ? 1 : -1; }
     void beginMatrixEdit() override { ++matrixEdits_; }
     void endMatrixEdit() override { --matrixEdits_; }
-    int openGestures() const { return open_ + auditions_ + matrixEdits_; }
+    int openGestures() const { return std::abs(open_) + std::abs(auditions_) + std::abs(matrixEdits_); }
 
   private:
     void compute();

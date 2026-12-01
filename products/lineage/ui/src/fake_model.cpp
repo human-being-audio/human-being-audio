@@ -54,8 +54,10 @@ void FakeModel::stepBackPrint() {
     if (generation_ > 2) {
         --generation_;
         ++printRevision_;
+        const int barIdx = std::clamp(params_.choice(ParamId::printBars), 0, 2);
+        const int bars = kPrintBarCounts[static_cast<std::size_t>(barIdx)];
         printLabel_ = "GEN " + std::to_string(generation_) + " \xc2\xb7 " + hba::core::midiNoteName(printRoot_, false) +
-                      " \xc2\xb7 2b";
+                      " \xc2\xb7 " + std::to_string(bars) + "b";
         synthPrintPeaks(generation_);
         compute();
     }
@@ -148,12 +150,21 @@ void FakeModel::compute() {
     visuals_.hasPrint = hasPrint_;
     visuals_.generation = generation_;
     visuals_.printRootMidi = printRoot_;
-    const float span = std::clamp(played[ParamId::strataSpan], 0.05f, 1.0f);
-    const float pos = std::clamp(played[ParamId::strataPos], 0.0f, 1.0f);
-    visuals_.loopStartNorm = pos * (1.0f - span);
-    visuals_.loopEndNorm = std::min(1.0f, visuals_.loopStartNorm + span);
-    visuals_.playheadNorm =
-        visuals_.loopStartNorm + std::fmod(t * 0.28f, 1.0f) * (visuals_.loopEndNorm - visuals_.loopStartNorm);
+    if (hasPrint_) {
+        const float span = std::clamp(played[ParamId::strataSpan], 0.05f, 1.0f);
+        const float pos = std::clamp(played[ParamId::strataPos], 0.0f, 1.0f);
+        visuals_.loopStartNorm = pos * (1.0f - span);
+        visuals_.loopEndNorm = std::min(1.0f, visuals_.loopStartNorm + span);
+        if (gate_)
+            visuals_.playheadNorm =
+                visuals_.loopStartNorm + std::fmod(t * 0.28f, 1.0f) * (visuals_.loopEndNorm - visuals_.loopStartNorm);
+        else
+            visuals_.playheadNorm = std::clamp(visuals_.playheadNorm, visuals_.loopStartNorm, visuals_.loopEndNorm);
+    } else {
+        visuals_.loopStartNorm = 0.0f;
+        visuals_.loopEndNorm = 1.0f;
+        visuals_.playheadNorm = 0.0f;
+    }
 }
 
 std::vector<PresetInfo> FakeModel::presets() const {
@@ -161,13 +172,6 @@ std::vector<PresetInfo> FakeModel::presets() const {
     for (const auto& p : bank_)
         out.push_back({p.name, p.category});
     return out;
-}
-
-bool FakeModel::presetParams(int index, Params& out) const {
-    if (index < 0 || index >= static_cast<int>(bank_.size()))
-        return false;
-    out = bank_[static_cast<std::size_t>(index)].params;
-    return true;
 }
 
 void FakeModel::load(const Preset& preset) {

@@ -20,7 +20,7 @@ struct Preset {
     std::string category;
     bool autoPrint = false;
     int printRoot = kDefaultPrintRoot;
-    int printStacks = 0; // 0 = Gen 2 single print; 1 = Gen 3 re-sculpted stack on autoPrint!
+    int printStacks = 0; // 0 = Gen 2, 1 = Gen 3, 2 = Gen 4 re-sculpted stack on autoPrint
     Params params = Params::defaults();
     ModRoutes routes = defaultRoutes();
     ModCurves curves = defaultModCurves();
@@ -29,9 +29,6 @@ struct Preset {
 
 std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);
 std::string serialisePreset(const Preset& preset);
-
-std::optional<Curve> parseCurve(std::string_view json);
-std::string serialiseCurve(const Curve& curve);
 
 ModRoutes parseRoutes(std::string_view json);
 std::string serialiseRoutes(const ModRoutes& routes);

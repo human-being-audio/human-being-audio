@@ -8,8 +8,7 @@
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/nonblocking.h>
-#include <hba/dsp/oscillator.h>
-#include <hba/dsp/spice_drive.h>
+#include <hba/dsp/svf.h>
 
 #include <algorithm>
 #include <array>
@@ -177,7 +176,8 @@ inline std::complex<double> filt1Response(Filt1Mode mode, double hz, double cuto
         const double f0 = std::clamp(fcSafe * kRatios[0], 30.0, 0.45 * sr);
         const auto lp0 = svfLp(hz, f0, qSt, sr);
         // After stages[0].bandpass(): ic2[n] = 2*v2[n] - ic2[n-1] => IC2(z) = 2/(1 + z^-1) * H_lp(z)
-        const auto ic2 = (2.0 / (1.0 + zInv)) * lp0;
+        const auto denom = 1.0 + zInv;
+        const auto ic2 = std::norm(denom) > 1.0e-18 ? (2.0 / denom) * lp0 : std::complex<double>{0.0, 0.0};
         const auto fwd = sum * 0.78 + ic2 * 0.35 + 0.25;
         return fwd / (1.0 + fb * zInv * fwd);
     }
@@ -345,8 +345,10 @@ inline double shaperTransfer(DriveType dt, double x, double drive01, double asym
 
     double wet = 0.0;
     if (dt == DriveType::rateFollow) {
-        // Rate+Follow performs time-domain key-tracked S&H followed by soft tanh saturation
-        wet = std::tanh((x + asymBias * 0.3) * (1.0 + 1.8 * d)) * 1.08;
+        // Rate+Follow performs time-domain key-tracked S&H followed by DC-balanced soft tanh saturation
+        const double rfScale = 1.0 + 1.8 * d;
+        const double rfBias = asymBias * 0.3;
+        wet = (std::tanh((x + rfBias) * rfScale) - std::tanh(rfBias * rfScale)) * 1.08;
     } else if (dt == DriveType::curry) {
         // Matches hba::dsp::SpiceOverdrive::process(SpiceModel::curry) * 1.12 (no asym input)
         const double inGain = 1.0 + 7.5 * d * d + 1.5 * d;
