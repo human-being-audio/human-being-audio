@@ -26,9 +26,44 @@ std::optional<int> findKey(const Model& model, const std::string& key) {
 // A value the script can read: a parameter by its key, or a matrix route by slot (1-based, as the matrix
 // numbers them): "route.3.amount", "route.3.source", "route.3.dest", "route.3.points" (its response's
 // breakpoints, 0 when straight), "route.3.at.0.75" (its response at three quarters of the source's travel).
+// A drawn curve by number (1-based): "curve.1.points", "curve.1.played" (1 when the modulator plays its
+// drawn curve), "curve.1.at.0.25" (the curve at a quarter of the cycle). And the player's library:
+// "shapes.user" (how many shapes they saved), "shapes.favourites".
+std::optional<float> readCurve(const Model& model, const std::string& key) {
+    if (key == "shapes.user")
+        return static_cast<float>(model.shapeLibrary().shapes.size());
+    if (key == "shapes.favourites")
+        return static_cast<float>(model.shapeLibrary().favourites.size());
+    const auto dot = key.find('.', 6);
+    if (key.rfind("curve.", 0) != 0 || dot == std::string::npos)
+        return std::nullopt;
+    const std::string number = key.substr(6, dot - 6);
+    if (number.empty() || number.find_first_not_of("0123456789") != std::string::npos)
+        return std::nullopt;
+    const int index = std::atoi(number.c_str()) - 1;
+    if (index < 0 || index >= model.curveCount())
+        return std::nullopt;
+    const std::string field = key.substr(dot + 1);
+    const auto curve = model.curve(index);
+    if (field == "points")
+        return static_cast<float>(curve.count);
+    if (field == "played")
+        return model.curvePlayed(index) ? 1.0f : 0.0f;
+    if (field.rfind("at.", 0) == 0) {
+        char* end = nullptr;
+        const float x = std::strtof(field.c_str() + 3, &end);
+        if (end == field.c_str() + 3 || *end != '\0' || !(x >= 0.0f && x < 1.0f))
+            return std::nullopt;
+        return hba::dsp::evaluate(curve, static_cast<double>(x));
+    }
+    return std::nullopt;
+}
+
 std::optional<float> readValue(const Model& model, const std::string& key) {
     if (auto id = findKey(model, key))
         return model.get(*id);
+    if (auto v = readCurve(model, key))
+        return v;
     if (key.rfind("route.", 0) != 0)
         return std::nullopt;
     const auto dot = key.find('.', 6);

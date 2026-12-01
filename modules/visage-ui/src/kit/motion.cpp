@@ -1,41 +1,115 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The curve editor: a modulator's shape on its own musical grid, the tools that draw it, and what it is
+// doing now. Everything it draws about time (the grid, the timeline, the playhead) comes from the
+// product's LaneTime and the shared lane functions the engine plays, so the picture is the sound.
 #include <hba/kit/anim.h>
-#include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/text.h>
 
 #include <hba/dsp/curve.h>
+#include <hba/dsp/curve_ops.h>
+#include <hba/dsp/lane_math.h>
 #include <hba/ui/movement_edit.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <functional>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace hba::kit {
 
 namespace {
+
+namespace edit = hba::ui::edit;
+namespace ops = hba::dsp::curve_ops;
+using hba::dsp::Curve;
+using hba::dsp::LaneTime;
+
+// Snap grids, in steps per bar of the shape's own length (per cycle for a shape shorter than a bar).
+struct GridChoice {
+    const char* bar;   // as a note value, for a shape a bar long or longer
+    const char* cycle; // as steps of the cycle, for a shorter one
+    int perBar;        // 0: off
+};
+constexpr std::array<GridChoice, 7> kGrids{{
+    {"1/4",
+     "\xc3\xb7"
+     "4",
+     4},
+    {"1/8",
+     "\xc3\xb7"
+     "8",
+     8},
+    {"1/16",
+     "\xc3\xb7"
+     "16",
+     16},
+    {"1/32",
+     "\xc3\xb7"
+     "32",
+     32},
+    {"1/8T",
+     "\xc3\xb7"
+     "12",
+     12},
+    {"1/16T",
+     "\xc3\xb7"
+     "24",
+     24},
+    {"Off", "Off", 0},
+}};
+constexpr int kDefaultGrid = 2;
+
+enum class Tool { point, draw, line };
+
+// The tool bar's items, left to right.
+enum Item { kPoint, kDraw, kLine, kGrid, kInvert, kReverse, kMirror, kTwice, kLeft, kRight, kRandom, kItems };
 
 class CurveEditor final : public Panel {
   public:
     CurveEditor(Context& ctx, int lane, int valueSteps)
         : Panel(ctx), lane_(std::clamp(lane, 0, std::max(0, ctx.model.curveCount() - 1))),
           kValueSteps(std::max(2, valueSteps)) {
-        // Points land on the grid both ways: sixteenths across, steps of the swing up and down.
+        // Points land on the grid both ways: the grid's steps across, steps of the swing up and down.
         gesture_.setValueDivisions(kValueSteps);
+        setName(ctx.model.curveName(lane_) + " curve");
     }
 
     void tick() override {
         if (!isDrawing()) // on a hidden page (isVisible is only this frame's own flag)
             return;
-        // Repaint only when the playhead, the shape or the curve itself has changed.
-        const hba::dsp::Curve curve = activeCurve();
-        float key = context_.model.curvePhase(lane_) * 977.0f + (context_.model.curvePlayed(lane_) ? 13.0f : 0.0f) +
-                    static_cast<float>(curve.count) * 101.0f + static_cast<float>(gesture_.movingPoint());
+        auto& m = context_.model;
+        // Repaint only when something drawn has changed: the playhead, the shape, the time, what it sends.
+        const Curve curve = activeCurve();
+        float key = m.curvePhase(lane_) * 977.0f + (m.curvePlayed(lane_) ? 13.0f : 0.0f) +
+                    static_cast<float>(curve.count) * 101.0f + static_cast<float>(gesture_.movingPoint()) +
+                    static_cast<float>(tool_) * 0.11f + static_cast<float>(grid_) * 0.013f +
+                    static_cast<float>(hover_) * 0.0017f + (lining_ ? lineTo_.x * 3.3f + lineTo_.y * 4.4f : 0.0f);
         for (int i = 0; i < std::clamp(curve.count, 0, hba::dsp::kMaxCurvePoints); ++i) {
             const auto& pt = curve.points[static_cast<std::size_t>(i)];
-            key += (pt.x * 3.1f + pt.y * 7.7f + pt.tension * 1.9f) * static_cast<float>(i + 1);
+            key += (pt.x * 3.1f + pt.y * 7.7f + pt.tension * 1.9f + static_cast<float>(pt.segment)) *
+                   static_cast<float>(i + 1);
+        }
+        if (const auto t = m.curveTime(lane_)) {
+            key += static_cast<float>(t->quarters * 0.71 + t->gridQuarters * 0.37 + t->hz * 0.13 + t->swing * 5.3 +
+                                      t->phaseDeg * 0.0031 + t->sustain * 2.9) +
+                   static_cast<float>(t->mode) * 0.53f + (t->loop ? 0.29f : 0.0f);
+        }
+        double clock = 0.0;
+        if (m.curveClock(lane_, clock))
+            key += static_cast<float>(std::fmod(clock, 1024.0)) * 0.917f;
+        float send = 0.0f;
+        if (m.curveSend(lane_, send))
+            key += send * 61.0f + 0.5f;
+        key += m.curveDepth(lane_) * 17.0f;
+        if (!note_.empty() && context_.now > noteUntil_) {
+            note_.clear();
+            key += 0.001f;
         }
         if (key != drawnKey_) {
             drawnKey_ = key;
@@ -44,469 +118,766 @@ class CurveEditor final : public Panel {
     }
 
     void draw(visage::Canvas& canvas) override {
-        const auto area = plotArea();
-        const auto inner = innerArea(area);
-        const float line = std::max(1.0f, px(0.7f));
-        const Theme& t = context_.theme;
-        const bool custom = context_.model.curvePlayed(lane_);
-
-        caps(canvas, context_, custom ? "CURVE" : "CURVE  \xc2\xb7  DRAW OR PICK", 0.0f, px(2.0f), px(12.0f), 0.5f);
-
-        for (int k = 0; k <= 16; ++k) {
-            const bool beat = k % 4 == 0;
-            vline(canvas, area.x + area.width * static_cast<float>(k) / 16.0f, area.y, area.height, line,
-                  t.inkA(beat ? 0.16f : 0.06f));
-        }
-        // The levels a point snaps to; the centre line a little stronger.
-        const auto inner0 = innerArea(area);
-        for (int k = 0; k <= kValueSteps; ++k) {
-            const float v = -1.0f + 2.0f * static_cast<float>(k) / static_cast<float>(kValueSteps);
-            hline(canvas, area.x, hba::ui::edit::toY(inner0, v), area.width, line,
-                  t.inkA(k * 2 == kValueSteps ? 0.14f : 0.05f));
-        }
-        hline(canvas, area.x, area.y + area.height, area.width, line, t.inkA(0.25f));
-        for (int k = 0; k < 4; ++k)
-            text(canvas, context_, std::to_string(k + 1), area.x + area.width * static_cast<float>(k) / 4.0f + px(5.0f),
-                 area.y + px(2.0f), px(20.0f), px(12.0f), 8.5f, 0.4f);
-
-        const hba::dsp::Curve curve = activeCurve();
-        visage::Path path;
-        constexpr int kSamples = 160;
-        for (int i = 0; i <= kSamples; ++i) {
-            const float ph = static_cast<float>(i) / static_cast<float>(kSamples);
-            const float x = hba::ui::edit::toX(inner, ph);
-            const float y = hba::ui::edit::toY(inner, hba::dsp::evaluate(curve, static_cast<double>(ph)));
-            if (i == 0)
-                path.moveTo(x, y);
-            else
-                path.lineTo(x, y);
-        }
-        visage::Path fill = path;
-        fill.lineTo(inner.x + inner.width, area.y + area.height);
-        fill.lineTo(inner.x, area.y + area.height);
-        fill.close();
-        const float presence = custom ? 1.0f : 0.45f;
-        canvas.setColor(visage::Brush::linear(t.inkA(0.085f * presence), t.inkA(0.01f), {0.0f, area.y},
-                                              {0.0f, area.y + area.height}));
-        canvas.fill(fill, 0.0f, 0.0f, width(), height());
-        canvas.setColor(t.inkA(presence));
-        canvas.stroke(path, 0.0f, 0.0f, width(), height(), px(1.5f));
-
-        const int n = std::clamp(curve.count, 0, hba::dsp::kMaxCurvePoints);
-        for (int i = 0; i < n; ++i) {
-            const auto& pt = curve.points[static_cast<std::size_t>(i)];
-            const float hx = hba::ui::edit::toX(inner, pt.x), hy = hba::ui::edit::toY(inner, pt.y);
-            const bool moving = gesture_.movingPoint() == i;
-            const float r = px(moving ? 5.0f : 3.4f);
-            canvas.setColor(moving ? t.ink : t.bg);
-            canvas.circle(hx - r, hy - r, 2.0f * r);
-            canvas.setColor(t.inkA(presence));
-            canvas.ring(hx - r, hy - r, 2.0f * r, px(1.3f));
-        }
-
-        // Live playhead
-        const float phase = context_.model.curvePhase(lane_);
-        if (phase < 0.0f)
-            return;
-        const float ph = std::clamp(phase, 0.0f, 1.0f);
-        const float xp = hba::ui::edit::toX(inner, ph);
-        vline(canvas, xp, area.y - px(3.0f), area.height + px(3.0f), px(1.4f), t.accent);
-        canvas.setColor(t.accent);
-        canvas.triangle(xp - px(4.0f), area.y - px(5.0f), xp + px(4.0f), area.y - px(5.0f), xp, area.y);
-        if (custom) {
-            const float yp = hba::ui::edit::toY(inner, hba::dsp::evaluate(curve, static_cast<double>(ph)));
-            const float d = px(6.0f);
-            canvas.circle(xp - d * 0.5f, yp - d * 0.5f, d);
-        }
+        drawToolbar(canvas);
+        drawPlot(canvas);
+        drawMeter(canvas);
+        drawTimeline(canvas);
     }
 
-    void mouseDown(const visage::MouseEvent& e) override {
-        const auto inner = innerArea(plotArea());
-        editCurve_ = context_.model.curve(lane_);
-        const hba::ui::edit::Reach reach{px(9.0f), px(6.0f), px(3.0f)};
-        if (gesture_.press(editCurve_, inner, {e.position.x, e.position.y}, e.repeat_click_count, e.isShiftDown(),
-                           reach)) {
-            context_.model.beginCurveEdit();
-            context_.model.playCurve(lane_); // the same undo step: one Undo takes back both
-            context_.model.setCurve(lane_, editCurve_);
+    void mouseMove(const visage::MouseEvent& e) override {
+        const int h = hitItem(e.position.x, e.position.y);
+        if (h != hover_) {
+            hover_ = h;
+            setCursorStyle(h >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
+            redraw();
+        }
+    }
+    void mouseExit(const visage::MouseEvent&) override {
+        if (hover_ != -1) {
+            hover_ = -1;
             redraw();
         }
     }
 
+    void mouseDown(const visage::MouseEvent& e) override {
+        const float mx = e.position.x, my = e.position.y;
+        if (const int item = hitItem(mx, my); item >= 0) {
+            pressItem(item);
+            return;
+        }
+        const auto plot = plotArea();
+        if (my < plot.y - px(4.0f) || my > plot.y + plot.height + px(4.0f) || mx > plot.x + plot.width + px(4.0f))
+            return;
+        const auto inner = innerArea(plot);
+        gesture_.setSnapDivisions(divisions());
+        editCurve_ = baseCurve();
+        editing_ = false;
+        const bool free = e.isShiftDown();
+        if (e.shouldTriggerPopup()) {
+            const int point =
+                context_.model.curvePlayed(lane_) ? edit::pickPoint(editCurve_, inner, {mx, my}, px(9.0f)) : -1;
+            if (point >= 0)
+                showPointMenu(point, e.position);
+            return;
+        }
+        if (tool_ == Tool::draw) {
+            painting_ = true;
+            lastCell_ = -1;
+            paint(mx, my, free);
+            return;
+        }
+        if (tool_ == Tool::line) {
+            lining_ = true;
+            lineFrom_ = {gesture_.snapCycle(edit::cycleAt(inner, mx), free),
+                         gesture_.snapValue(edit::valueAt(inner, my), free)};
+            lineTo_ = lineFrom_;
+            redraw();
+            return;
+        }
+        const edit::Reach reach{px(9.0f), px(6.0f), px(3.0f)};
+        if (gesture_.press(editCurve_, inner, {mx, my}, e.repeat_click_count, free, reach)) {
+            begin();
+            context_.model.setCurve(lane_, editCurve_);
+        }
+        redraw();
+    }
+
     void mouseDrag(const visage::MouseEvent& e) override {
+        const auto inner = innerArea(plotArea());
+        const bool free = e.isShiftDown();
+        if (painting_) {
+            paint(e.position.x, e.position.y, free);
+            return;
+        }
+        if (lining_) {
+            lineTo_ = {gesture_.snapCycle(edit::cycleAt(inner, e.position.x), free),
+                       gesture_.snapValue(edit::valueAt(inner, e.position.y), free)};
+            redraw();
+            return;
+        }
         if (!gesture_.active())
             return;
-        if (gesture_.drag(editCurve_, innerArea(plotArea()), {e.position.x, e.position.y}, e.isShiftDown())) {
+        if (gesture_.drag(editCurve_, inner, {e.position.x, e.position.y}, free)) {
+            begin();
             context_.model.setCurve(lane_, editCurve_);
             redraw();
         }
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
+        if (painting_) {
+            painting_ = false;
+            editing_ = false;
+            redraw();
+            return;
+        }
+        if (lining_) {
+            lining_ = false;
+            Curve c = baseCurve();
+            if (ops::drawLine(c, lineFrom_.x, lineFrom_.y, lineTo_.x, lineTo_.y))
+                commit(c);
+            else if (std::abs(lineTo_.x - lineFrom_.x) > 1.0e-4f)
+                say("TOO MANY POINTS");
+            redraw();
+            return;
+        }
         if (!gesture_.active())
             return;
-        if (gesture_.release(editCurve_, innerArea(plotArea()), e.isShiftDown()))
+        if (gesture_.release(editCurve_, innerArea(plotArea()), e.isShiftDown())) {
+            begin();
             context_.model.setCurve(lane_, editCurve_);
+        }
+        editing_ = false;
         redraw();
     }
 
   private:
-    hba::dsp::Curve activeCurve() const { return gesture_.active() ? editCurve_ : context_.model.curve(lane_); }
-
-    hba::ui::edit::Area plotArea() const {
-        const float top = px(26.0f);
-        return {0.0f, top, std::max(40.0f, width()), std::max(36.0f, height() - top - px(2.0f))};
+    // ---- What plays --------------------------------------------------------------------------------------
+    bool custom() const { return context_.model.curvePlayed(lane_); }
+    // The curve being drawn: the gesture's while it runs, else the modulator's.
+    Curve activeCurve() const {
+        if (gesture_.active() || painting_)
+            return editCurve_;
+        return context_.model.curve(lane_);
+    }
+    // What an edit starts from: the drawn curve, or the built-in wave as points.
+    Curve baseCurve() const { return custom() ? context_.model.curve(lane_) : context_.model.stockCurve(lane_); }
+    // The value the modulator plays at `phase`: its curve, or its built-in wave (nothing for a random one).
+    std::optional<float> shapeAt(const Curve& curve, bool drawn, double phase) const {
+        if (drawn)
+            return hba::dsp::evaluate(curve, phase);
+        float v = 0.0f;
+        if (context_.model.stockValue(lane_, phase, v))
+            return v;
+        return std::nullopt;
     }
 
-    hba::ui::edit::Area innerArea(const hba::ui::edit::Area& a) const {
+    // The edit already begun, or a new one: the curve, and the modulator set to play it, as one undo step.
+    void begin() {
+        if (editing_)
+            return;
+        context_.model.beginCurveEdit();
+        context_.model.playCurve(lane_);
+        editing_ = true;
+    }
+    // A whole-shape edit as one undo step.
+    void commit(const Curve& c) {
+        context_.model.setCurveSingleStep(lane_, c);
+        context_.model.playCurve(lane_);
+    }
+    void say(std::string s) {
+        note_ = std::move(s);
+        noteUntil_ = context_.now + 2.5;
+        redraw();
+    }
+
+    // ---- Time ----------------------------------------------------------------------------------------------
+    std::optional<LaneTime> time() const { return context_.model.curveTime(lane_); }
+    // The straight length the shape is drawn on, in quarter notes (a product without time: one bar).
+    double gridQuarters() const {
+        const auto t = time();
+        return t && t->tempo() && t->gridQuarters > 0.0 ? t->gridQuarters : 4.0;
+    }
+    bool barGrid() const {
+        const auto t = time();
+        return t && t->tempo() && gridQuarters() >= 4.0;
+    }
+    // Snap steps across the cycle: the grid's steps per bar times the bars, or per cycle when shorter.
+    int divisions() const {
+        const int perBar = kGrids[static_cast<std::size_t>(grid_)].perBar;
+        if (perBar <= 0)
+            return 0;
+        if (!barGrid())
+            return perBar;
+        return std::clamp(static_cast<int>(std::lround(static_cast<double>(perBar) * gridQuarters() / 4.0)), 1, 512);
+    }
+
+    // ---- Layout ------------------------------------------------------------------------------------------
+    static constexpr float kBarH = 18.0f, kPlotTop = 26.0f, kTimelineH = 48.0f, kMeterW = 16.0f;
+    edit::Area plotArea() const {
+        const float top = px(kPlotTop);
+        const float bottom = height() - px(kTimelineH) - px(12.0f);
+        return {0.0f, top, std::max(40.0f, width() - px(kMeterW)), std::max(36.0f, bottom - top)};
+    }
+    edit::Area innerArea(const edit::Area& a) const {
         const float pad = px(6.0f);
         return {a.x + pad, a.y + pad, std::max(10.0f, a.width - 2.0f * pad), std::max(10.0f, a.height - 2.0f * pad)};
     }
-
-    int lane_;
-    int kValueSteps;
-    hba::ui::edit::Gesture gesture_{};
-    hba::dsp::Curve editCurve_{};
-    float drawnKey_ = -1.0f;
-};
-
-// Sixteen routes in two columns: source, destination, a bipolar amount you drag.
-class MatrixEditor final : public Panel {
-  public:
-    explicit MatrixEditor(Context& ctx)
-        : Panel(ctx), slots_(ctx.model.routeSlots()), shown_(static_cast<std::size_t>(slots_)),
-          glow_(static_cast<std::size_t>(slots_)), drawn_(static_cast<std::size_t>(slots_)) {}
-
-    void tick() override {
-        bool moving = !primed_, anyLive = false;
-        for (int i = 0; i < slots_; ++i) {
-            const auto idx = static_cast<std::size_t>(i);
-            const Route slot = context_.model.route(i);
-            shown_[idx].target = slot.source == kNoSource ? 0.0f : slot.amount;
-            if (!primed_)
-                shown_[idx].snap(shown_[idx].target);
-            if (dragSlot_ == i)
-                shown_[idx].snap(shown_[idx].target);
-            moving = shown_[idx].step(context_.dt, 0.22f, 0.9f) || moving;
-            moving = moving || !(slot == drawn_[idx]);
-            float live = 0.0f;
-            if (slot.source != kNoSource && std::abs(slot.amount) > 0.004f && liveValue(slot.source, live))
-                anyLive = true; // the source's position rides the bar while it sounds
-            glow_[idx].target = hover_.slot == i ? 1.0f : 0.0f;
-            moving = glow_[idx].step(context_.dt, 0.05f) || moving;
-        }
-        primed_ = true;
-        if (moving || anyLive || wasLive_) // once more as the sound stops, so no dot is left behind
-            redraw();
-        wasLive_ = anyLive;
+    edit::Area timelineArea() const {
+        const auto plot = plotArea();
+        return {plot.x, height() - px(kTimelineH), plot.width, px(kTimelineH - 2.0f)};
     }
 
-    void draw(visage::Canvas& canvas) override {
+    // ---- Tool bar ----------------------------------------------------------------------------------------
+    struct ItemBox {
+        float x = 0.0f, w = 0.0f;
+        std::string label;
+    };
+    std::string itemLabel(int item) const {
+        switch (item) {
+        case kPoint:
+            return "POINT";
+        case kDraw:
+            return "DRAW";
+        case kLine:
+            return "LINE";
+        case kGrid: {
+            const auto& g = kGrids[static_cast<std::size_t>(grid_)];
+            return std::string("GRID  ") + (barGrid() || g.perBar == 0 ? g.bar : g.cycle);
+        }
+        case kInvert:
+            return "INVERT";
+        case kReverse:
+            return "REVERSE";
+        case kMirror:
+            return "MIRROR";
+        case kTwice:
+            return "\xc3\x97"
+                   "2";
+        case kLeft:
+            return "\xe2\x80\xb9";
+        case kRight:
+            return "\xe2\x80\xba";
+        case kRandom:
+            return "RANDOM";
+        default:
+            return {};
+        }
+    }
+    std::array<ItemBox, kItems> items() const {
+        std::array<ItemBox, kItems> out{};
+        float x = 0.0f;
+        const float gap = px(10.0f);
+        for (int i = kPoint; i <= kGrid; ++i) {
+            out[static_cast<std::size_t>(i)].label = itemLabel(i);
+            const float w = capsWidth(context_, out[static_cast<std::size_t>(i)].label, kCapsSize);
+            out[static_cast<std::size_t>(i)].x = x;
+            out[static_cast<std::size_t>(i)].w = w;
+            x += w + (i == kLine ? gap * 1.6f : gap);
+        }
+        // The whole-shape edits, flush right.
+        float right = width();
+        for (int i = kRandom; i >= kInvert; --i) {
+            auto& box = out[static_cast<std::size_t>(i)];
+            box.label = itemLabel(i);
+            const bool glyph = i == kLeft || i == kRight;
+            box.w = glyph ? px(10.0f) : capsWidth(context_, box.label, kCapsSize);
+            right -= box.w;
+            box.x = right;
+            right -= i == kLeft ? px(6.0f) : gap * (i == kRandom ? 1.6f : 1.0f);
+        }
+        return out;
+    }
+    int hitItem(float mx, float my) const {
+        if (my < 0.0f || my > px(kBarH))
+            return -1;
+        const auto list = items();
+        for (int i = 0; i < kItems; ++i) {
+            const auto& b = list[static_cast<std::size_t>(i)];
+            if (mx >= b.x - px(5.0f) && mx < b.x + b.w + px(5.0f))
+                return i;
+        }
+        return -1;
+    }
+
+    void drawToolbar(visage::Canvas& canvas) {
         const Theme& t = context_.theme;
-        const Model& m = context_.model;
-        const float line = std::max(1.0f, px(0.8f));
-        for (int i = 0; i < slots_; ++i) // every slot, shown or not: tick compares them all
-            drawn_[static_cast<std::size_t>(i)] = m.route(i);
-        if (pages() > 1) { // more slots than fit: pages of sixteen
-            float x = width();
-            for (int pg = pages() - 1; pg >= 0; --pg) {
-                const std::string label = pageLabel(pg);
-                const float lw = textWidth(context_, label, 10.5f, Weight::medium);
-                x -= lw;
-                text(canvas, context_, label, x, 0.0f, lw + px(4.0f), px(14.0f), 10.5f, pg == page_ ? 1.0f : 0.4f,
-                     pg == page_ ? Weight::medium : Weight::regular);
-                if (pg == page_) {
-                    canvas.setColor(t.accent);
-                    canvas.rectangle(x, px(16.0f), lw, std::max(1.0f, px(1.2f)));
-                }
-                x -= px(16.0f);
-            }
-        }
-        for (int i = first(); i < last(); ++i) {
-            const auto idx = static_cast<std::size_t>(i);
-            const Row r = row(i);
-            const Route slot = context_.model.route(i);
-            drawn_[idx] = slot;
-            const bool on = slot.source != kNoSource;
-            const float g = glow_[idx].value;
-            const float base = on ? 0.95f : 0.36f;
-
-            hline(canvas, r.x, r.y + r.h, r.w, line, t.inkA(0.1f + 0.08f * g));
-            text(canvas, context_, std::to_string(i + 1), r.x, r.y, px(14.0f), r.h, 9.5f, 0.3f + 0.3f * g);
-            text(canvas, context_, on ? std::string(m.source(slot.source).name) : "Off", r.x + r.srcX, r.y, r.srcW, r.h,
-                 12.0f, lerp(base, 1.0f, hover_.slot == i && hover_.zone == 0 ? 1.0f : 0.0f),
-                 on ? Weight::medium : Weight::regular);
-            text(canvas, context_, "\xe2\x86\x92", r.x + r.dstX - px(18.0f), r.y, px(16.0f), r.h, 11.0f,
-                 on ? 0.45f : 0.2f);
-            text(canvas, context_, slot.dest >= 0 ? m.destName(slot.dest) : std::string("\xe2\x80\x94"), r.x + r.dstX,
-                 r.y, r.dstW, r.h, 12.0f,
-                 lerp(on ? 0.82f : 0.3f, 1.0f, hover_.slot == i && hover_.zone == 1 ? 1.0f : 0.0f));
-
-            // Bipolar amount
-            const float ax = r.x + r.amtX, aw = r.amtW, mid = ax + aw * 0.5f, ay = r.y + r.h * 0.5f;
-            hline(canvas, ax, ay, aw, line, t.inkA(0.16f + 0.12f * g));
-            vline(canvas, mid, ay - px(5.0f), px(10.0f), line, t.inkA(0.5f));
-            const float amt = std::clamp(shown_[idx].value, -1.0f, 1.0f);
-            if (std::abs(amt) > 0.004f) {
-                canvas.setColor(t.inkA(0.95f));
-                canvas.rectangle(std::min(mid, mid + amt * aw * 0.5f), ay - px(1.0f), std::abs(amt) * aw * 0.5f,
-                                 px(2.0f));
+        const auto list = items();
+        for (int i = 0; i < kItems; ++i) {
+            const auto& b = list[static_cast<std::size_t>(i)];
+            const bool selected = (i == kPoint && tool_ == Tool::point) || (i == kDraw && tool_ == Tool::draw) ||
+                                  (i == kLine && tool_ == Tool::line);
+            const bool hot = hover_ == i;
+            const float alpha = selected ? 1.0f : (hot ? 0.85f : (i <= kGrid ? 0.42f : 0.5f));
+            if (i == kLeft || i == kRight)
+                text(canvas, context_, b.label, b.x, 0.0f, b.w, px(kBarH - 4.0f), 13.0f, alpha, Weight::regular,
+                     visage::Font::kCenter);
+            else
+                caps(canvas, context_, b.label, b.x, 0.0f, px(kBarH - 4.0f), alpha, kCapsSize);
+            if (selected) {
                 canvas.setColor(t.accent);
-                canvas.rectangle(mid + amt * aw * 0.5f - px(0.7f), ay - px(6.0f), px(1.4f), px(12.0f));
-                float live = 0.0f;
-                if (on && liveValue(slot.source, live)) { // how much of that depth is being applied now
-                    // Through the route's response, as the engine sends it.
-                    const float sent = static_cast<float>(
-                        hba::dsp::mapSource(slot.map, static_cast<double>(live), m.source(slot.source).bipolar));
-                    const float lx = mid + amt * std::clamp(sent, -1.0f, 1.0f) * aw * 0.5f;
-                    const float dot = px(2.3f);
-                    canvas.setColor(t.bg);
-                    canvas.circle(lx - dot * 1.6f, ay - dot * 1.6f, 3.2f * dot);
-                    canvas.setColor(t.ink);
-                    canvas.circle(lx - dot, ay - dot, 2.0f * dot);
-                }
+                canvas.rectangle(b.x, px(kBarH - 3.0f), b.w, std::max(1.0f, px(1.2f)));
             }
-            // The route's response: click it to draw it.
-            if (on) {
-                const bool hot = hover_.slot == i && hover_.zone == 3;
-                drawMapGlyph(canvas, context_, slot, m.source(slot.source).bipolar, r.x + r.mapX,
-                             r.y + r.h * 0.5f - px(7.0f), r.mapW, px(14.0f), hot ? 1.0f : 0.7f);
-            }
-            char buf[16];
-            std::snprintf(buf, sizeof buf, "%+d%%", static_cast<int>(std::lround(slot.amount * 100.0f)));
-            text(canvas, context_, on ? buf : "", r.x + r.w - px(52.0f), r.y, px(52.0f), r.h, 11.5f, 0.95f,
-                 Weight::regular, visage::Font::kRight);
         }
     }
 
-    void mouseMove(const visage::MouseEvent& e) override {
-        const Hit h = hit(e.position.x, e.position.y);
-        if (h.slot != hover_.slot || h.zone != hover_.zone) {
-            hover_ = h;
-            setCursorStyle(h.slot < 0
-                               ? visage::MouseCursor::Arrow
-                               : (h.zone == 2 ? visage::MouseCursor::HorizontalResize : visage::MouseCursor::Pointing));
-            redraw();
-        }
-    }
-
-    void mouseExit(const visage::MouseEvent&) override {
-        hover_ = {};
-        setCursorStyle(visage::MouseCursor::Arrow);
-        redraw();
-    }
-
-    void mouseDown(const visage::MouseEvent& e) override {
-        if (pages() > 1 && e.position.y < px(kPager)) {
-            float x = width();
-            for (int pg = pages() - 1; pg >= 0; --pg) {
-                const float lw = textWidth(context_, pageLabel(pg), 10.5f, Weight::medium);
-                x -= lw;
-                if (e.position.x >= x - px(8.0f) && e.position.x <= x + lw + px(8.0f) && pg != page_) {
-                    page_ = pg;
-                    hover_ = {};
-                    redraw();
-                }
-                x -= px(16.0f);
-            }
-            return;
-        }
-        const Hit h = hit(e.position.x, e.position.y);
-        if (h.slot < 0)
-            return;
-        Route s = context_.model.route(h.slot);
-        if (h.zone == 3) {
-            if (s.source != kNoSource && context_.openMapping)
-                context_.openMapping(s.source, h.slot);
-            return;
-        }
-        if (h.zone < 2 && !(e.isRightButton() || e.isShiftDown())) {
-            chooseFrom(h.slot, h.zone == 0, s);
-            return;
-        }
-        context_.model.beginMatrixEdit();
-        if (h.zone == 0) { // shift or the right button steps back one, as it always has
-            const int n = std::max(1, context_.model.sourceCount());
-            s.source = (s.source - 1 + n) % n;
-            if (s.source != kNoSource && std::abs(s.amount) < 0.01f)
-                s.amount = 0.35f;
-            withDest(s);
-            context_.model.setRoute(h.slot, s);
-            context_.model.endMatrixEdit();
-        } else if (h.zone == 1) {
-            const auto dests = context_.model.destinations();
-            if (!dests.empty()) {
-                const auto it = std::find(dests.begin(), dests.end(), s.dest);
-                const auto at = it == dests.end() ? 0 : static_cast<std::size_t>(it - dests.begin());
-                s.dest = dests[(at + dests.size() - 1) % dests.size()];
-            }
-            context_.model.setRoute(h.slot, s);
-            context_.model.endMatrixEdit();
-        } else if (e.repeat_click_count >= 2) {
-            s.amount = 0.0f;
-            context_.model.setRoute(h.slot, s);
-            context_.model.endMatrixEdit();
-        } else {
-            dragSlot_ = h.slot;
-            lastX_ = e.position.x;
-            if (s.source == kNoSource) {
-                s.source = 1; // a bar dragged on an empty slot gives it the first source
-                withDest(s);
-                context_.model.setRoute(h.slot, s);
-            }
-            dragRoute_ = context_.model.route(h.slot);
+    void pressItem(int item) {
+        switch (item) {
+        case kPoint:
+            tool_ = Tool::point;
+            break;
+        case kDraw:
+            tool_ = Tool::draw;
+            break;
+        case kLine:
+            tool_ = Tool::line;
+            break;
+        case kGrid:
+            showGridMenu();
+            break;
+        default:
+            runEdit(item);
+            break;
         }
         redraw();
     }
 
-    void mouseDrag(const visage::MouseEvent& e) override {
-        if (dragSlot_ < 0)
-            return;
-        Route s = context_.model.route(dragSlot_);
-        if (s.source != dragRoute_.source || s.dest != dragRoute_.dest) {
-            dragSlot_ = -1; // the matrix was replaced underneath (a preset, an undo): let go
-            context_.model.endMatrixEdit();
-            return;
-        }
-        const Row r = row(dragSlot_);
-        const float delta = (e.position.x - lastX_) / (r.amtW * 0.5f) * (e.isShiftDown() ? 0.1f : 1.0f);
-        lastX_ = e.position.x;
-        s.amount = std::clamp(s.amount + delta, -1.0f, 1.0f);
-        context_.model.setRoute(dragSlot_, s);
-        redraw();
-    }
-
-    void mouseUp(const visage::MouseEvent&) override {
-        if (dragSlot_ >= 0)
-            context_.model.endMatrixEdit(); // a bar clicked but not moved leaves no undo step
-        dragSlot_ = -1;
-    }
-
-  private:
-    // An empty slot given a source takes the first destination, if it has none yet.
-    void withDest(Route& s) const {
-        if (s.dest < 0) {
-            const auto dests = context_.model.destinations();
-            if (!dests.empty())
-                s.dest = dests.front();
-        }
-    }
-
-    // The whole list at once, with the current choice marked.
-    void chooseFrom(int slot, bool source, const Route& current) {
-        const Model& m = context_.model;
+    void showGridMenu() {
         visage::PopupMenu menu;
-        if (source) {
-            for (int i = 0; i < m.sourceCount(); ++i) {
-                const std::string name = i == 0 ? std::string("Off") : std::string(m.source(i).name);
-                menu.addOption(i, name).select(i == current.source);
-            }
-        } else { // one submenu per section of the instrument
-            const auto dests = m.destinations();
-            for (const std::string& group : m.destGroupOrder()) {
-                visage::PopupMenu sub(group);
-                for (int p : dests) {
-                    if (m.destGroup(p) == group)
-                        sub.addOption(p, m.destName(p)).select(p == current.dest);
-                }
-                menu.addSubMenu(std::move(sub));
-            }
+        for (int g = 0; g < static_cast<int>(kGrids.size()); ++g) {
+            const auto& choice = kGrids[static_cast<std::size_t>(g)];
+            menu.addOption(g, barGrid() || choice.perBar == 0 ? choice.bar : choice.cycle).select(g == grid_);
         }
-        menu.onSelection() = [this, slot, source, current](int index) {
-            Model& model = context_.model;
-            Route s = model.route(slot);
-            if (s.source != current.source || s.dest != current.dest)
-                return; // the matrix was replaced while the menu was open (a preset, an undo)
-            if (source) {
-                if (index < 0 || index >= model.sourceCount() || index == s.source)
-                    return; // nothing chosen, or the same thing: no undo step
-                s.source = index;
-                if (s.source != kNoSource && std::abs(s.amount) < 0.01f)
-                    s.amount = 0.35f; // a route that does nothing reads as broken
-                withDest(s);
-            } else {
-                if (index < 0 || index == s.dest || model.reach(index) <= 0.0f)
-                    return;
-                s.dest = index;
-            }
-            model.beginMatrixEdit();
-            model.setRoute(slot, s);
-            model.endMatrixEdit();
+        menu.onSelection() = [this](int g) {
+            if (g >= 0 && g < static_cast<int>(kGrids.size()))
+                grid_ = g;
             redraw();
         };
-        const Row r = row(slot);
-        menu.show(this, {r.x + (source ? r.srcX : r.dstX) - px(10.0f), r.y + r.h});
+        const auto b = items()[kGrid];
+        menu.show(this, {b.x, px(kBarH)});
     }
 
-    // Where a source stands right now, -1..1, for the sources the engine reports. Macros are left
-    // out: a macro's position is on its own control, and drawing it here would repaint every frame.
-    bool liveValue(int source, float& value) const { return context_.model.sourceLevel(source, value); }
-
-    struct Row {
-        float x, y, w, h, srcX, srcW, dstX, dstW, amtX, amtW, mapX, mapW;
-    };
-    struct Hit {
-        int slot = -1;
-        int zone = 0; // 0 source, 1 destination, 2 amount, 3 response
-    };
-
-    static constexpr int kPageSlots = 16;
-    static constexpr float kPager = 22.0f; // design px reserved for the page switch
-    int pages() const { return (slots_ + kPageSlots - 1) / kPageSlots; }
-    int first() const { return page_ * kPageSlots; }
-    int last() const { return std::min(slots_, first() + kPageSlots); }
-    std::string pageLabel(int pg) const {
-        return std::to_string(pg * kPageSlots + 1) + "\xe2\x80\x93" +
-               std::to_string(std::min(slots_, (pg + 1) * kPageSlots));
-    }
-
-    Row row(int i) const {
-        const int shownSlots = std::min(slots_, kPageSlots);
-        const int kPerColumn = std::max(1, (shownSlots + 1) / 2);
-        const int local = i - first();
-        const float top = pages() > 1 ? px(kPager) : 0.0f;
-        const float gap = px(56.0f);
-        const float w = (width() - gap) * 0.5f;
-        const float h = std::min(px(40.0f), (height() - top) / static_cast<float>(kPerColumn));
-        Row r{};
-        r.x = static_cast<float>(local / kPerColumn) * (w + gap);
-        r.y = top + static_cast<float>(local % kPerColumn) * h;
-        r.w = w;
-        r.h = h - px(4.0f);
-        r.srcX = px(22.0f);
-        r.srcW = px(96.0f);
-        r.dstX = px(142.0f);
-        r.dstW = px(100.0f);
-        r.amtX = px(250.0f);
-        r.mapW = px(26.0f);
-        r.amtW = std::max(px(60.0f), w - px(250.0f) - px(60.0f) - r.mapW - px(12.0f));
-        r.mapX = r.amtX + r.amtW + px(10.0f);
-        return r;
-    }
-
-    Hit hit(float mx, float my) const {
-        for (int i = first(); i < last(); ++i) {
-            const Row r = row(i);
-            if (mx < r.x || mx > r.x + r.w || my < r.y || my > r.y + r.h + px(4.0f)) // up to the next row
-                continue;
-            const float lx = mx - r.x;
-            if (lx >= r.mapX - px(4.0f) && lx <= r.mapX + r.mapW + px(4.0f))
-                return {i, 3};
-            return {i, lx < r.dstX - px(20.0f) ? 0 : (lx < r.amtX - px(6.0f) ? 1 : 2)};
+    void runEdit(int item) {
+        Curve c = baseCurve();
+        bool ok = true;
+        const int d = divisions() > 0 ? divisions() : edit::kSnapDivisions;
+        switch (item) {
+        case kInvert:
+            c = ops::invert(c);
+            break;
+        case kReverse:
+            ok = ops::reverse(c);
+            break;
+        case kMirror:
+            ok = ops::mirror(c);
+            break;
+        case kTwice:
+            ok = ops::repeat(c, 2);
+            break;
+        case kLeft:
+        case kRight:
+            c = ops::shift(c, (item == kRight ? 1.0f : -1.0f) / static_cast<float>(d));
+            break;
+        case kRandom: {
+            // On the grid's steps, at most 32 of them (two grid steps each when finer); holds, glides and
+            // mixed in turn.
+            const int cells = d <= 32 ? d : d / ((d + 31) / 32);
+            const auto seed = hba::dsp::laneHash(static_cast<std::uint32_t>(++randomCount_) * 7919U +
+                                                 static_cast<std::uint32_t>(lane_));
+            c = ops::randomise(seed, std::max(2, cells), randomCount_ % 3);
+            break;
         }
-        return {};
+        default:
+            return;
+        }
+        if (!ok) {
+            say("TOO MANY POINTS");
+            return;
+        }
+        commit(c);
     }
 
-    int slots_;
-    std::vector<Spring> shown_;
-    std::vector<Smooth> glow_;
-    std::vector<Route> drawn_;
-    Hit hover_{};
-    int dragSlot_ = -1;
-    Route dragRoute_{}; // the route being dragged, to notice if the matrix changes underneath
-    int page_ = 0;
-    float lastX_ = 0.0f;
-    bool primed_ = false, wasLive_ = false;
+    void showPointMenu(int point, visage::Point at) {
+        const auto seg = editCurve_.points[static_cast<std::size_t>(point)].segment;
+        visage::PopupMenu menu;
+        menu.addOption(1, "Hold").select(seg == hba::dsp::Segment::hold);
+        menu.addOption(2, "Line").select(seg == hba::dsp::Segment::line);
+        menu.addOption(3, "Smooth").select(seg == hba::dsp::Segment::smooth);
+        menu.addOption(4, "Delete point").enable(editCurve_.count > 1);
+        const Curve before = editCurve_;
+        menu.onSelection() = [this, point, before](int option) {
+            // The curve may have changed while the menu was open (a preset, an undo): act only on the same one.
+            if (!(context_.model.curve(lane_) == before) || point >= before.count)
+                return;
+            Curve c = before;
+            auto& p = c.points[static_cast<std::size_t>(point)];
+            if (option >= 1 && option <= 3) {
+                const auto want = option == 1   ? hba::dsp::Segment::hold
+                                  : option == 2 ? hba::dsp::Segment::line
+                                                : hba::dsp::Segment::smooth;
+                if (p.segment == want)
+                    return;
+                p.segment = want;
+                if (want != hba::dsp::Segment::line)
+                    p.tension = 0.0f;
+            } else if (option == 4) {
+                hba::dsp::removePoint(c, point);
+            } else {
+                return;
+            }
+            commit(c);
+            redraw();
+        };
+        menu.show(this, at);
+    }
+
+    // The pencil: every grid cell the pointer crosses holds the height it crossed at.
+    void paint(float mx, float my, bool free) {
+        const auto inner = innerArea(plotArea());
+        const int d = divisions() > 0 ? divisions() : 64;
+        const int cell =
+            std::clamp(static_cast<int>(std::floor(edit::cycleAt(inner, mx) * static_cast<float>(d))), 0, d - 1);
+        const float value = gesture_.snapValue(edit::valueAt(inner, my), free);
+        const int from = lastCell_ < 0 ? cell : lastCell_;
+        const float fromValue = lastCell_ < 0 ? value : lastValue_;
+        const Curve before = editCurve_;
+        const int dir = cell >= from ? 1 : -1;
+        for (int c = from;; c += dir) {
+            // Cells skipped by a fast stroke take the heights between.
+            const float share = cell == from ? 1.0f : static_cast<float>(c - from) / static_cast<float>(cell - from);
+            const float v = gesture_.snapValue(fromValue + (value - fromValue) * share, free);
+            if (!ops::paintStep(editCurve_, static_cast<float>(c) / static_cast<float>(d),
+                                static_cast<float>(c + 1) / static_cast<float>(d), v)) {
+                say("TOO MANY POINTS");
+                break;
+            }
+            if (c == cell)
+                break;
+        }
+        const bool changed = !(editCurve_ == before);
+        lastCell_ = cell;
+        lastValue_ = value;
+        if (changed) {
+            begin();
+            context_.model.setCurve(lane_, editCurve_);
+            redraw();
+        }
+    }
+
+    // ---- The plot ----------------------------------------------------------------------------------------
+    void drawPlot(visage::Canvas& canvas) {
+        const Theme& t = context_.theme;
+        const auto area = plotArea();
+        const auto inner = innerArea(area);
+        const float line = std::max(1.0f, px(0.7f));
+        const bool drawn = custom();
+
+        // The grid: the snap steps faint, beats stronger, bars strongest, all in the shape's own time.
+        const double gq = gridQuarters();
+        const int d = divisions();
+        const auto across = [&](double share) { return inner.x + inner.width * static_cast<float>(share); };
+        if (d > 0 && inner.width / static_cast<float>(d) >= px(3.5f)) {
+            for (int k = 0; k <= d; ++k)
+                vline(canvas, across(static_cast<double>(k) / static_cast<double>(d)), area.y, area.height, line,
+                      t.inkA(0.045f));
+        }
+        if (barGrid()) {
+            const int beats = static_cast<int>(std::lround(gq));
+            const bool showBeats = inner.width / static_cast<float>(std::max(1, beats)) >= px(7.0f);
+            for (int b = 0; b <= beats; ++b) {
+                const bool bar = b % 4 == 0;
+                if (!bar && !showBeats)
+                    continue;
+                vline(canvas, across(static_cast<double>(b) / gq), area.y, area.height, line,
+                      t.inkA(bar ? 0.2f : 0.1f));
+            }
+            // Bar numbers (beats too in a one-bar shape), fewer when they would crowd.
+            const int bars = std::max(1, static_cast<int>(std::lround(gq / 4.0)));
+            if (bars == 1) {
+                for (int b = 0; b < 4; ++b)
+                    text(canvas, context_, std::to_string(b + 1), across(static_cast<double>(b) / 4.0) + px(4.0f),
+                         area.y + px(1.0f), px(20.0f), px(12.0f), 8.5f, 0.4f);
+            } else {
+                int every = 1;
+                while (inner.width / static_cast<float>(bars) * static_cast<float>(every) < px(22.0f))
+                    every *= 2;
+                for (int b = 0; b < bars; b += every)
+                    text(canvas, context_, std::to_string(b + 1),
+                         across(static_cast<double>(b) / static_cast<double>(bars)) + px(4.0f), area.y + px(1.0f),
+                         px(24.0f), px(12.0f), 8.5f, 0.45f);
+            }
+        } else {
+            // Shorter than a bar, or free: quarters of the cycle.
+            for (int k = 0; k <= 4; ++k)
+                vline(canvas, across(static_cast<double>(k) / 4.0), area.y, area.height, line,
+                      t.inkA(k % 4 == 0 ? 0.2f : 0.1f));
+        }
+        // The levels a point snaps to; the centre line a little stronger.
+        for (int k = 0; k <= kValueSteps; ++k) {
+            const float v = -1.0f + 2.0f * static_cast<float>(k) / static_cast<float>(kValueSteps);
+            hline(canvas, area.x, edit::toY(inner, v), area.width, line, t.inkA(k * 2 == kValueSteps ? 0.14f : 0.045f));
+        }
+        hline(canvas, area.x, area.y + area.height, area.width, line, t.inkA(0.25f));
+
+        // The shape that plays.
+        const Curve curve = drawn || gesture_.active() || painting_ ? activeCurve() : context_.model.curve(lane_);
+        const bool showDrawn = drawn || gesture_.active() || painting_;
+        visage::Path path;
+        bool any = false;
+        const int samples = std::max(160, static_cast<int>(inner.width / px(1.5f)));
+        for (int i = 0; i <= samples; ++i) {
+            const double ph = std::min(static_cast<double>(i) / static_cast<double>(samples), 0.99999);
+            const auto v = shapeAt(curve, showDrawn, ph);
+            if (!v)
+                break;
+            const float x = edit::toX(inner, static_cast<float>(ph));
+            const float y = edit::toY(inner, std::clamp(*v, -1.0f, 1.0f));
+            if (i == 0)
+                path.moveTo(x, y);
+            else
+                path.lineTo(x, y);
+            any = true;
+        }
+        if (any) {
+            visage::Path fill = path;
+            fill.lineTo(inner.x + inner.width, area.y + area.height);
+            fill.lineTo(inner.x, area.y + area.height);
+            fill.close();
+            canvas.setColor(
+                visage::Brush::linear(t.inkA(0.085f), t.inkA(0.01f), {0.0f, area.y}, {0.0f, area.y + area.height}));
+            canvas.fill(fill, 0.0f, 0.0f, width(), height());
+            canvas.setColor(t.inkA(0.95f));
+            canvas.stroke(path, 0.0f, 0.0f, width(), height(), px(1.5f));
+        } else {
+            caps(canvas, context_, "RANDOM EVERY CYCLE", inner.x, inner.y + inner.height * 0.5f - px(6.0f), px(12.0f),
+                 0.35f, 8.5f, visage::Font::kCenter, inner.width);
+        }
+
+        // Its points: the drawn curve's, or (faint) the built-in wave's, ready to be taken hold of.
+        const Curve handles = showDrawn ? curve : context_.model.stockCurve(lane_);
+        if (showDrawn || any) {
+            const int n = std::clamp(handles.count, 0, hba::dsp::kMaxCurvePoints);
+            for (int i = 0; i < n; ++i) {
+                const auto& pt = handles.points[static_cast<std::size_t>(i)];
+                const float hx = edit::toX(inner, pt.x), hy = edit::toY(inner, pt.y);
+                const bool moving = gesture_.movingPoint() == i;
+                const float r = px(moving ? 5.0f : (showDrawn ? 3.4f : 2.6f));
+                canvas.setColor(moving ? t.ink : t.bg);
+                canvas.circle(hx - r, hy - r, 2.0f * r);
+                canvas.setColor(t.inkA(showDrawn ? 1.0f : 0.35f));
+                canvas.ring(hx - r, hy - r, 2.0f * r, px(1.3f));
+            }
+        }
+
+        // An envelope stops at its sustain while the note is held (and with Loop goes round to it).
+        if (const auto lt = time(); lt && lt->mode == hba::dsp::LaneMode::oneShot && lt->sustain < 1.0) {
+            const float xs = edit::toX(inner, static_cast<float>(std::clamp(lt->sustain, 0.0, 1.0)));
+            for (float y = area.y; y < area.y + area.height; y += px(6.0f))
+                vline(canvas, xs, y, std::min(px(3.0f), area.y + area.height - y), line, t.inkA(0.5f));
+            caps(canvas, context_, lt->loop ? "LOOP" : "SUSTAIN", xs + px(4.0f), area.y + area.height - px(13.0f),
+                 px(11.0f), 0.45f, 7.5f);
+        }
+
+        // The line being drawn.
+        if (lining_) {
+            const float x0 = edit::toX(inner, lineFrom_.x), y0 = edit::toY(inner, lineFrom_.y);
+            const float x1 = edit::toX(inner, lineTo_.x), y1 = edit::toY(inner, lineTo_.y);
+            visage::Path l;
+            l.moveTo(x0, y0);
+            l.lineTo(x1, y1);
+            canvas.setColor(t.accent);
+            canvas.stroke(l, 0.0f, 0.0f, width(), height(), px(1.4f));
+            for (const auto& [x, y] : {std::pair{x0, y0}, std::pair{x1, y1}}) {
+                canvas.circle(x - px(3.0f), y - px(3.0f), px(6.0f));
+            }
+        }
+
+        // Where it is now, and the value it is at.
+        const float phase = context_.model.curvePhase(lane_);
+        if (phase < 0.0f)
+            return;
+        const float ph = std::clamp(phase, 0.0f, 1.0f);
+        const float xp = edit::toX(inner, ph);
+        vline(canvas, xp, area.y - px(3.0f), area.height + px(3.0f), px(1.4f), t.accent);
+        canvas.setColor(t.accent);
+        canvas.triangle(xp - px(4.0f), area.y - px(5.0f), xp + px(4.0f), area.y - px(5.0f), xp, area.y);
+        if (const auto v = shapeAt(curve, showDrawn, static_cast<double>(ph))) {
+            const float yp = edit::toY(inner, std::clamp(*v, -1.0f, 1.0f));
+            const float dot = px(7.0f);
+            canvas.setColor(t.bg);
+            canvas.circle(xp - dot * 0.75f, yp - dot * 0.75f, dot * 1.5f);
+            canvas.setColor(t.accent);
+            canvas.circle(xp - dot * 0.5f, yp - dot * 0.5f, dot);
+        }
+    }
+
+    // What leaves the modulator: its depth as a bracket on the shape's own scale, and where it is now.
+    void drawMeter(visage::Canvas& canvas) {
+        const Theme& t = context_.theme;
+        const auto area = plotArea();
+        const auto inner = innerArea(area);
+        const float x = area.x + area.width + px(kMeterW * 0.5f);
+        const float line = std::max(1.0f, px(0.8f));
+        vline(canvas, x, inner.y, inner.height, line, t.inkA(0.12f));
+        const float depth = std::clamp(std::abs(context_.model.curveDepth(lane_)), 0.0f, 1.0f);
+        const float top = edit::toY(inner, depth), bottom = edit::toY(inner, -depth);
+        canvas.setColor(t.inkA(0.5f));
+        canvas.rectangle(x - line, top, 2.0f * line, std::max(line, bottom - top));
+        hline(canvas, x - px(3.0f), top, px(6.0f), line, t.inkA(0.5f));
+        hline(canvas, x - px(3.0f), bottom, px(6.0f), line, t.inkA(0.5f));
+        caps(canvas, context_, "OUT", area.x + area.width, area.y - px(1.0f), px(10.0f), 0.35f, 7.0f,
+             visage::Font::kCenter, px(kMeterW));
+        float send = 0.0f;
+        if (context_.model.curveSend(lane_, send)) {
+            const float y = edit::toY(inner, std::clamp(send, -1.0f, 1.0f));
+            const float dot = px(6.0f);
+            canvas.setColor(t.accent);
+            canvas.circle(x - dot * 0.5f, y - dot * 0.5f, dot);
+        }
+    }
+
+    // ---- The timeline: the next bars as it plays them ----------------------------------------------------
+    void drawTimeline(visage::Canvas& canvas) {
+        const Theme& t = context_.theme;
+        const auto box = timelineArea();
+        const float line = std::max(1.0f, px(0.7f));
+        hline(canvas, box.x, box.y, box.width, line, t.inkA(0.08f));
+        const float labelH = px(11.0f);
+        const edit::Area trace{box.x + px(6.0f), box.y + labelH + px(2.0f), box.width - px(12.0f),
+                               box.height - labelH - px(4.0f)};
+        const auto t0 = time();
+        const Curve curve = activeCurve();
+        const bool drawn = custom() || gesture_.active() || painting_;
+        auto& m = context_.model;
+
+        // A function of the timeline's own clock giving the phase played there, and the span it covers.
+        double span = 2.0, start = 0.0, now = -1.0;
+        std::string caption;
+        std::function<double(double)> phaseAt;
+        std::function<std::string(int)> tickLabel;
+        double tickEvery = 1.0, labelEvery = 1.0;
+        double clock = 0.0;
+        const bool sounding = m.curveClock(lane_, clock);
+        if (!t0) { // no time from the product: two cycles of the shape
+            phaseAt = [](double c) { return c - std::floor(c); };
+            const float ph = m.curvePhase(lane_);
+            now = ph >= 0.0f ? static_cast<double>(ph) : -1.0;
+            caption = "TWO CYCLES";
+            tickLabel = [](int k) { return std::to_string(k + 1); };
+        } else if (t0->tempo() && t0->mode != hba::dsp::LaneMode::oneShot) {
+            const LaneTime lt = *t0;
+            const double cycle = std::max(lt.quarters, 1.0e-3);
+            span =
+                cycle > 32.0 ? std::ceil(cycle / 4.0) * 4.0 : std::clamp(std::ceil(2.0 * cycle / 4.0) * 4.0, 4.0, 32.0);
+            if (sounding) {
+                start = std::floor(clock / span) * span;
+                now = clock;
+            }
+            phaseAt = [lt](double q) { return hba::dsp::laneTimePhaseAt(lt, q); };
+            tickEvery = 1.0;
+            labelEvery = 4.0;
+            const bool retrig = lt.mode == hba::dsp::LaneMode::retrig;
+            caption = retrig ? "FROM THE NOTE" : "AS PLAYED";
+            tickLabel = [](int bar) { return std::to_string(bar + 1); };
+            // Swing: where each pair's second sixteenth falls.
+            if (lt.swing > 0.5) {
+                for (double q = start + 0.25; q < start + span; q += 0.5) {
+                    const double at = hba::dsp::laneSwingUnwarp(q, lt.swing);
+                    const float x = trace.x + trace.width * static_cast<float>((at - start) / span);
+                    vline(canvas, x, trace.y + trace.height - px(4.0f), px(4.0f), line, t.accentA(0.6f));
+                }
+            }
+        } else if (t0->tempo()) { // Envelope: once from the note, held at its sustain
+            const LaneTime lt = *t0;
+            span = std::max(lt.quarters, 1.0e-3);
+            if (sounding)
+                now = std::min(clock, span);
+            phaseAt = [lt](double q) {
+                hba::dsp::LaneClock c;
+                c.notePpq = q;
+                return hba::dsp::laneTimePhase(lt, c);
+            };
+            tickEvery = span >= 4.0 ? 1.0 : 0.25;
+            labelEvery = span >= 4.0 ? 4.0 : 1.0;
+            caption = lt.sustain < 1.0 ? "ONCE FROM THE NOTE  \xc2\xb7  HELD AT SUSTAIN" : "ONCE FROM THE NOTE";
+            tickLabel = [](int k) { return std::to_string(k + 1); };
+        } else { // Free: seconds, from now
+            const LaneTime lt = *t0;
+            const double hz = std::max(lt.hz, 1.0e-3);
+            span = std::clamp(2.0 / hz, 0.5, 16.0);
+            const float ph = m.curvePhase(lane_);
+            const double from = ph >= 0.0f ? static_cast<double>(ph) : lt.phaseDeg / 360.0;
+            phaseAt = [from, hz](double s) {
+                const double p = from + s * hz;
+                return p - std::floor(p);
+            };
+            now = ph >= 0.0f ? 0.0 : -1.0;
+            tickEvery = span > 4.0 ? 1.0 : 0.25;
+            labelEvery = 1.0;
+            char buf[48];
+            std::snprintf(buf, sizeof buf, "THE NEXT %g S", span);
+            caption = buf;
+            tickLabel = [](int k) { return std::to_string(k) + " s"; };
+        }
+
+        // Ticks and labels.
+        // A passing note (an edit that could not be made) takes the caption's place for a moment.
+        if (!note_.empty())
+            caps(canvas, context_, note_, box.x, box.y + px(1.0f), labelH, 0.8f, 7.5f, visage::Font::kRight, box.width,
+                 t.accent);
+        else
+            caps(canvas, context_, caption, box.x, box.y + px(1.0f), labelH, 0.35f, 7.5f, visage::Font::kRight,
+                 box.width);
+        if (t0) {
+            const int ticks = static_cast<int>(std::floor(span / tickEvery + 1.0e-9));
+            const bool dense = trace.width / static_cast<float>(std::max(1, ticks)) < px(5.0f);
+            for (int k = 0; k <= ticks; ++k) {
+                const double at = static_cast<double>(k) * tickEvery;
+                const double pos = start + at;
+                const bool major = std::abs(std::fmod(pos, labelEvery)) < 1.0e-9;
+                if (dense && !major)
+                    continue;
+                const float x = trace.x + trace.width * static_cast<float>(at / span);
+                vline(canvas, x, trace.y, trace.height, line, t.inkA(major ? 0.16f : 0.06f));
+                if (major && k < ticks) {
+                    const int index = static_cast<int>(std::lround(pos / labelEvery));
+                    text(canvas, context_, tickLabel(index), x + px(3.0f), box.y + px(1.0f), px(40.0f), labelH, 8.0f,
+                         0.4f, Weight::regular, visage::Font::kLeft);
+                }
+            }
+        } else {
+            for (int k = 0; k <= 2; ++k)
+                vline(canvas, trace.x + trace.width * static_cast<float>(k) / 2.0f, trace.y, trace.height, line,
+                      t.inkA(0.16f));
+        }
+
+        // The trace: the shape read at each moment.
+        visage::Path path;
+        bool any = false;
+        const int samples = std::max(120, static_cast<int>(trace.width / px(1.25f)));
+        for (int i = 0; i <= samples; ++i) {
+            const double at = span * static_cast<double>(i) / static_cast<double>(samples);
+            const double ph = phaseAt(t0 ? start + at : at);
+            const auto v = shapeAt(curve, drawn, ph);
+            if (!v)
+                break;
+            const float x = trace.x + trace.width * static_cast<float>(at / span);
+            const float y = trace.y + trace.height * 0.5f * (1.0f - std::clamp(*v, -1.0f, 1.0f));
+            if (i == 0)
+                path.moveTo(x, y);
+            else
+                path.lineTo(x, y);
+            any = true;
+        }
+        if (any) {
+            canvas.setColor(t.inkA(0.75f));
+            canvas.stroke(path, 0.0f, 0.0f, width(), height(), px(1.1f));
+        }
+        if (now >= 0.0) {
+            const double rel = t0 ? now - start : now;
+            if (rel >= 0.0 && rel <= span) {
+                const float x = trace.x + trace.width * static_cast<float>(rel / span);
+                vline(canvas, x, trace.y - px(2.0f), trace.height + px(2.0f), px(1.2f), t.accent);
+            }
+        }
+    }
+
+    static constexpr float kCapsSize = 8.0f;
+    int lane_;
+    int kValueSteps;
+    edit::Gesture gesture_{};
+    Curve editCurve_{};
+    Tool tool_ = Tool::point;
+    int grid_ = kDefaultGrid;
+    int hover_ = -1;
+    bool editing_ = false, painting_ = false, lining_ = false;
+    int lastCell_ = -1;
+    float lastValue_ = 0.0f;
+    edit::Pos lineFrom_{}, lineTo_{};
+    int randomCount_ = 0;
+    std::string note_;
+    double noteUntil_ = 0.0;
+    float drawnKey_ = -1.0f;
 };
 
 } // namespace
@@ -514,6 +885,5 @@ class MatrixEditor final : public Panel {
 std::unique_ptr<Panel> makeCurveEditor(Context& context, int curve, int valueSteps) {
     return std::make_unique<CurveEditor>(context, curve, valueSteps);
 }
-std::unique_ptr<Panel> makeMatrixEditor(Context& context) { return std::make_unique<MatrixEditor>(context); }
 
 } // namespace hba::kit
