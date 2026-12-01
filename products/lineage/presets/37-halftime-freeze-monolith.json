@@ -58,6 +58,14 @@
     "ampVelocity": 0.55,
     "limit": true,
     "ceiling": -0.3,
+    "grainLen": 85.0,
+    "grainOverlap": 1.5,
+    "grainStretch": 0.35,
+    "grainShape": 0.38,
+    "grainSpray": 0.16,
+    "grainReverse": 0.25,
+    "grainSpread": 0.6,
+    "grainSync": true,
     "padTouch": false,
     "padHold": false,
     "droneNote": "F1",
@@ -152,10 +160,10 @@
     "mod6Swing": 0.5,
     "macroNames": [
         "Comb",
-        "Freeze",
+        "Ratchet",
         "Heat",
         "Notch",
-        "Drift",
+        "Reverse",
         "Live",
         "Sub",
         "Focus"
@@ -193,13 +201,18 @@
         },
         {
             "source": "Macro 2",
-            "dest": "strataPos",
-            "amount": 0.88
+            "dest": "grainLen",
+            "amount": -0.84
         },
         {
             "source": "Macro 2",
-            "dest": "strataPitch",
-            "amount": 0.52
+            "dest": "grainOverlap",
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 2",
+            "dest": "grainShape",
+            "amount": -0.45
         },
         {
             "source": "Macro 3",
@@ -233,13 +246,18 @@
         },
         {
             "source": "Macro 5",
-            "dest": "mod2Depth",
-            "amount": 0.5
+            "dest": "grainReverse",
+            "amount": 0.85
         },
         {
             "source": "Macro 5",
-            "dest": "mod3Depth",
-            "amount": 0.5
+            "dest": "grainStretch",
+            "amount": -0.68
+        },
+        {
+            "source": "Macro 5",
+            "dest": "grainSpread",
+            "amount": 0.45
         },
         {
             "source": "Macro 6",

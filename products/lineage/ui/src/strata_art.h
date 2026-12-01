@@ -36,6 +36,9 @@ struct StrataMotion {
     int generation = 0;
     bool hasPrint = false;
     bool sounding = false;
+    bool isFreeze = false;
+    int activeGrainCount = 0;
+    std::array<TelemetrySnapshot::GrainVisual, TelemetrySnapshot::kMaxVisualGrains> grains{};
     Filt1Mode filt1Mode = Filt1Mode::lp24;
     Filt2Mode filt2Mode = Filt2Mode::dualNotch;
     double osRate = 192000.0;

@@ -150,16 +150,71 @@ void FakeModel::compute() {
     visuals_.hasPrint = hasPrint_;
     visuals_.generation = generation_;
     visuals_.printRootMidi = printRoot_;
+    visuals_.activeGrainCount = 0;
     if (hasPrint_) {
         const float span = std::clamp(played[ParamId::strataSpan], 0.05f, 1.0f);
         const float pos = std::clamp(played[ParamId::strataPos], 0.0f, 1.0f);
-        visuals_.loopStartNorm = pos * (1.0f - span);
-        visuals_.loopEndNorm = std::min(1.0f, visuals_.loopStartNorm + span);
-        if (gate_)
-            visuals_.playheadNorm =
-                visuals_.loopStartNorm + std::fmod(t * 0.28f, 1.0f) * (visuals_.loopEndNorm - visuals_.loopStartNorm);
-        else
-            visuals_.playheadNorm = std::clamp(visuals_.playheadNorm, visuals_.loopStartNorm, visuals_.loopEndNorm);
+        const bool isFreeze = (params_.choice(ParamId::strataDir) == static_cast<int>(StrataDir::freeze));
+        if (isFreeze) {
+            const float gSec = static_cast<float>(
+                law::grainDurationSec(played[ParamId::grainLen], params_.on(ParamId::grainSync), visuals_.bpm));
+            const float bufSec = 2.79f; // 2 bars @ 172 BPM
+            const float refFrac = std::clamp(gSec / bufSec, 0.015f, 0.60f);
+            const float maxOrigin = std::max(0.0f, 1.0f - refFrac);
+            const float origin = pos * maxOrigin;
+            const float scanLen = std::min(maxOrigin, span);
+            const float scanLo = (origin + scanLen <= maxOrigin) ? origin : std::max(0.0f, maxOrigin - scanLen);
+            const float stretch = played[ParamId::grainStretch];
+            const bool scanning = std::abs(stretch) > 1.0e-3f;
+            float spawnNorm = origin;
+            if (gate_ && scanning && scanLen > 1.0e-4f) {
+                float rel = (origin - scanLo) + t * stretch / bufSec;
+                if (rel > scanLen || rel < 0.0f)
+                    rel -= std::floor(rel / scanLen) * scanLen;
+                spawnNorm = std::clamp(scanLo + rel, 0.0f, maxOrigin);
+            }
+            if (scanning) {
+                visuals_.loopStartNorm = scanLo;
+                visuals_.loopEndNorm = std::min(1.0f, scanLo + scanLen + refFrac);
+            } else {
+                visuals_.loopStartNorm = spawnNorm;
+                visuals_.loopEndNorm = std::min(1.0f, spawnNorm + refFrac);
+            }
+            visuals_.playheadNorm = gate_ ? spawnNorm : visuals_.loopStartNorm;
+            if (gate_ && played[ParamId::genMix] > 1.0e-4f) {
+                const float ovl = std::clamp(played[ParamId::grainOverlap], 0.25f, 8.0f);
+                const float shape = std::clamp(played[ParamId::grainShape], 0.0f, 1.0f);
+                const float spray = std::clamp(played[ParamId::grainSpray], 0.0f, 1.0f);
+                const float rev = std::clamp(played[ParamId::grainReverse], 0.0f, 1.0f);
+                const float spread = std::clamp(played[ParamId::grainSpread], 0.0f, 1.0f);
+                const int nGrains =
+                    std::clamp(static_cast<int>(std::ceil(ovl)), 1, TelemetrySnapshot::kMaxVisualGrains);
+                for (int gi = 0; gi < nGrains; ++gi) {
+                    const float ph = std::fmod(
+                        t / std::max(0.02f, gSec) + static_cast<float>(gi) / static_cast<float>(nGrains), 1.0f);
+                    const float env = static_cast<float>(law::grainWindow(ph, shape));
+                    const float side = (gi & 1) ? 1.0f : -1.0f;
+                    const float weyl = std::fmod(static_cast<float>(gi + 1) * 0.61803399f, 1.0f);
+                    const bool isRev = rev >= 0.999f || (rev > 0.01f && weyl < rev);
+                    const float sprayOff = (weyl - 0.5f) * 2.0f * spray * spray * 0.28f;
+                    const float dir = isRev ? -1.0f : 1.0f;
+                    auto& gv = visuals_.grains[static_cast<std::size_t>(gi)];
+                    gv.posNorm = std::clamp(visuals_.playheadNorm + sprayOff + dir * ph * refFrac, 0.0f, 1.0f);
+                    gv.env = env;
+                    gv.pan = side * (0.45f + 0.55f * weyl) * spread;
+                    gv.dir = dir;
+                }
+                visuals_.activeGrainCount = nGrains;
+            }
+        } else {
+            visuals_.loopStartNorm = pos * (1.0f - span);
+            visuals_.loopEndNorm = std::min(1.0f, visuals_.loopStartNorm + span);
+            if (gate_)
+                visuals_.playheadNorm = visuals_.loopStartNorm +
+                                        std::fmod(t * 0.28f, 1.0f) * (visuals_.loopEndNorm - visuals_.loopStartNorm);
+            else
+                visuals_.playheadNorm = std::clamp(visuals_.playheadNorm, visuals_.loopStartNorm, visuals_.loopEndNorm);
+        }
     } else {
         visuals_.loopStartNorm = 0.0f;
         visuals_.loopEndNorm = 1.0f;

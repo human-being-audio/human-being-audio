@@ -386,3 +386,104 @@ TEST_CASE("Drive transfer law matches ADAA2, Curry, Chili, and DC-balanced Rate+
         CHECK(std::abs(p2pDrawn - p2pMeasured) < 0.25);
     }
 }
+
+TEST_CASE("Granular Freeze window curve, analytical RMS energy, and sync division table match DSP truth", "[engine]") {
+    // 1. Window boundary zero, unity peak, exact sin(pi*u) at 50%, and analytical RMS energy match numerical quadrature
+    for (double shape : {0.0, 0.125, 0.25, 0.375, 0.5, 0.75, 1.0}) {
+        CHECK(ln::law::grainWindow(0.0, shape) == Catch::Approx(0.0).margin(1e-12));
+        CHECK(ln::law::grainWindow(1.0, shape) == Catch::Approx(0.0).margin(1e-12));
+        constexpr int kSteps = 4000;
+        double eNum = 0.0;
+        double mNum = 0.0;
+        double peak = 0.0;
+        for (int i = 0; i < kSteps; ++i) {
+            const double u = (static_cast<double>(i) + 0.5) / static_cast<double>(kSteps);
+            const double w = ln::law::grainWindow(u, shape);
+            REQUIRE(w >= 0.0);
+            REQUIRE(w <= 1.000001);
+            peak = std::max(peak, w);
+            eNum += w * w;
+            mNum += w;
+            if (shape == 0.5)
+                CHECK(w == Catch::Approx(std::sin(hba::dsp::kPi * u)).margin(1e-9));
+        }
+        eNum /= static_cast<double>(kSteps);
+        mNum /= static_cast<double>(kSteps);
+        const double eAnalytic = ln::law::grainWindowEnergy(shape);
+        const double mAnalytic = ln::law::grainWindowMean(shape);
+        CAPTURE(shape, peak, eNum, eAnalytic, mNum, mAnalytic);
+        CHECK(peak == Catch::Approx(1.0).margin(1e-3));
+        CHECK(std::abs(eNum - eAnalytic) < 0.002);
+        CHECK(std::abs(mNum - mAnalytic) < 0.002);
+    }
+
+    // 2. Sync division round-trip & exact BPM-derived duration
+    for (int i = 0; i < static_cast<int>(ln::law::kGrainSyncDivs.size()); ++i) {
+        const float ms = ln::law::grainSyncParamMs(i);
+        CHECK(ln::law::grainSyncIndex(ms) == i);
+        const double expected =
+            std::clamp(ln::law::kGrainSyncDivs[static_cast<std::size_t>(i)].quarters * (60.0 / 172.0), 0.006, 1.2);
+        CHECK(ln::law::grainDurationSec(ms, true, 172.0) == Catch::Approx(expected).margin(1e-9));
+    }
+
+    // 3. Freeze telemetry truth: genMix==0 hides phantom grains, Pos=95% Stretch ±0.5 keeps playhead inside aperture,
+    //    and releasing Stretch -> 0 mid-note anchors loopStartNorm..loopEndNorm on the frozen playhead!
+    constexpr double fs = 48000.0;
+    ln::PrintBuffer buf;
+    buf.length = 48000;
+    buf.sampleRate = fs;
+    buf.rootMidiNote = 45;
+    buf.left.resize(48000);
+    buf.right.resize(48000);
+    for (int i = 0; i < 48000; ++i) {
+        const float s = 0.6f * std::sin(2.0f * static_cast<float>(hba::dsp::kPi) * 110.0f * static_cast<float>(i) /
+                                        static_cast<float>(fs));
+        buf.left[static_cast<std::size_t>(i)] = s;
+        buf.right[static_cast<std::size_t>(i)] = s;
+    }
+    buf.finalize();
+
+    ln::Engine eng;
+    eng.prepare(fs, 256, 4);
+    eng.publishPrint(buf);
+    auto p = ln::Params::defaults();
+    p[ln::ParamId::genMix] = 1.0f;
+    p[ln::ParamId::strataDir] = static_cast<float>(ln::StrataDir::freeze);
+    p[ln::ParamId::strataPos] = 0.95f;
+    p[ln::ParamId::strataSpan] = 0.50f;
+    p[ln::ParamId::grainLen] = 90.0f;
+    p[ln::ParamId::grainOverlap] = 3.0f;
+    p[ln::ParamId::grainStretch] = -0.50f;
+    eng.noteOn(45, 0.95f);
+
+    std::vector<float> l(256), r(256);
+    for (int b = 0; b < 40; ++b) {
+        eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 256);
+        const auto& t = eng.telemetry();
+        CHECK(t.playheadNorm >= t.loopStartNorm - 1e-4f);
+        CHECK(t.playheadNorm <= t.loopEndNorm + 1e-4f);
+    }
+    CHECK(eng.telemetry().activeGrainCount > 0);
+    // Negative stretch from 95% must scan backward (not jump to 0%)
+    CHECK(eng.telemetry().playheadNorm > 0.60f);
+
+    // Release Stretch back to 0.0 mid-note: aperture stays anchored on the live frozen playhead
+    p[ln::ParamId::grainStretch] = 0.0f;
+    for (int b = 0; b < 12; ++b)
+        eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 256);
+    {
+        const auto& t = eng.telemetry();
+        CAPTURE(t.loopStartNorm, t.loopEndNorm, t.playheadNorm);
+        CHECK(t.playheadNorm == Catch::Approx(t.loopStartNorm).margin(2e-3f));
+    }
+
+    // Mute Strata mid-note (genMix -> 0): must publish zero phantom grains
+    p[ln::ParamId::genMix] = 0.0f;
+    for (int b = 0; b < 16; ++b)
+        eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 256);
+    {
+        const auto& t = eng.telemetry();
+        CHECK(t.activeGrainCount == 0);
+        CHECK(t.playheadNorm == Catch::Approx(t.loopStartNorm).margin(1e-4f));
+    }
+}

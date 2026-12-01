@@ -1,0 +1,61 @@
+# Lineage 2.0 Granular Freeze UI: auto-switching GRAIN tab, Pos/Length waveform drag, Grain Sync toggle,
+# right-hand grain tapes, STRATA <-> GRAIN tab switching (including immediate hit targets), live grain
+# rendering across Stage + Strata deck, and zero open gestures.
+focus 5
+# Start on Ping-Pong -> switch to Freeze (auto-opens GRAIN tab) with live Strata audio
+param genMix 0.85
+param strataDir 4
+param strataPos 0.25
+param grainLen 63.245
+param grainOverlap 4.0
+param grainStretch 0.0
+param grainSync 0
+param grainSpread 0.85
+param grainReverse 0.30
+param padProgram 2
+note on
+tick 12
+shot freeze-grain.png
+
+# Drag Pos / Length handle on the Freeze waveform (plot x=384..848, y=503..719)
+down 500 611
+drag 616 557
+up 616 557
+tick 5
+expect strataPos 0.50 0.04
+expect grainLen 177.8 25.0
+
+# Toggle Grain sync on (bottom-left beside Keytrack: x=204..344, y=716..736)
+down 224 726
+up 224 726
+tick 5
+expect grainSync 1 0.01
+
+# Drag STRETCH tape rail (col 1 row 0: x=1084..1220, y=484..530; rail ~y=520)
+down 1186 520
+up 1186 520
+tick 5
+expect grainStretch 1.0 0.2
+
+# Drag OVERLAP tape rail (col 1 row 1: x=1084..1220, y=542..588; rail ~y=578)
+down 1105 578
+up 1105 578
+tick 5
+expect grainOverlap 0.40 0.25
+
+# Switch to STRATA tab while staying in Freeze (x=80, y=494) — immediate switch without needing a tick!
+down 80 494
+up 80 494
+shot freeze-strata.png
+# Click back to GRAIN (x=128, y=494)
+down 128 494
+up 128 494
+tick 5
+expect strataDir 4 0.01
+
+# Switch back to Ping-Pong (auto-returns to STRATA tab cleanly)
+param strataDir 2
+tick 10
+shot freeze-pingpong.png
+note off
+tick 5

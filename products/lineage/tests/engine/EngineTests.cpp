@@ -2,6 +2,7 @@
 #include "ln/dsp_law.h"
 #include "ln/engine.h"
 
+#include <hba/dsp/crossover.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/pitch.h>
@@ -731,5 +732,512 @@ TEST_CASE("Poly 4 Post-P1 drains cleanly to silence, Mod->Mod affects audio, and
         }
         CHECK(pk > 0.05f);
         CHECK(pk <= 1.05f);
+    }
+}
+
+TEST_CASE("Granular Freeze stretch, overlap, length, window, sync, spray, reverse, pan, and automation stay pitch-true "
+          "and click-free",
+          "[engine]") {
+    constexpr double fs = 48000.0;
+
+    // Helper: estimate dominant frequency via DFT energy peak in [loHz, hiHz]
+    auto dftPeakHz = [&](const std::vector<float>& x, int start, int len, double loHz, double hiHz) {
+        double bestHz = loHz;
+        double bestMag = -1.0;
+        const int steps = 80;
+        for (int k = 0; k <= steps; ++k) {
+            const double hz = loHz + (hiHz - loHz) * (static_cast<double>(k) / static_cast<double>(steps));
+            double re = 0.0, im = 0.0;
+            const double w = 2.0 * 3.14159265358979323846 * hz / fs;
+            for (int i = 0; i < len; ++i) {
+                const double s = static_cast<double>(x[static_cast<std::size_t>(start + i)]);
+                re += s * std::cos(w * static_cast<double>(i));
+                im -= s * std::sin(w * static_cast<double>(i));
+            }
+            const double mag = re * re + im * im;
+            if (mag > bestMag) {
+                bestMag = mag;
+                bestHz = hz;
+            }
+        }
+        return bestHz;
+    };
+
+    // 1. Chromatic pitch accuracy in Freeze + live grain telemetry
+    {
+        ln::PrintBuffer toneBuf;
+        toneBuf.length = 24000; // 0.5 s
+        toneBuf.sampleRate = fs;
+        toneBuf.rootMidiNote = 57; // A3 = 220 Hz
+        toneBuf.generation = 2;
+        toneBuf.left.resize(static_cast<std::size_t>(toneBuf.length));
+        toneBuf.right.resize(static_cast<std::size_t>(toneBuf.length));
+        for (int i = 0; i < toneBuf.length; ++i) {
+            const float v =
+                0.7f * std::sin(2.0f * 3.1415926535f * 220.0f * static_cast<float>(i) / static_cast<float>(fs));
+            toneBuf.left[static_cast<std::size_t>(i)] = v;
+            toneBuf.right[static_cast<std::size_t>(i)] = v;
+        }
+        toneBuf.finalize();
+
+        auto renderPitch = [&](int midi, float overlap, int& grainCountOut, double& rmsOut) {
+            ln::Engine eng;
+            eng.prepare(fs, 256, 4);
+            eng.setRoutes(ln::ModRoutes{});
+            eng.publishPrint(toneBuf);
+            auto p = ln::Params::defaults();
+            p[ln::ParamId::subLevel] = 0.0f;
+            p[ln::ParamId::genMix] = 1.0f;
+            p[ln::ParamId::strataDir] = static_cast<float>(ln::StrataDir::freeze);
+            p[ln::ParamId::strataPos] = 0.35f;
+            p[ln::ParamId::grainLen] = 90.0f;
+            p[ln::ParamId::grainOverlap] = overlap;
+            p[ln::ParamId::grainStretch] = 0.0f;
+            p[ln::ParamId::grainShape] = 0.5f;
+            p[ln::ParamId::postDrive] = 0.0f;
+            p[ln::ParamId::attack] = 1.0f;
+            p[ln::ParamId::mod1On] = 0.0f;
+            p[ln::ParamId::mod2On] = 0.0f;
+            eng.noteOn(midi, 0.95f);
+            std::vector<float> l(16384), r(16384);
+            for (int pos = 0; pos < 16384; pos += 256)
+                eng.process(p, {172.0, 0.0, true}, l.data() + pos, r.data() + pos, 256);
+            grainCountOut = eng.telemetry().activeGrainCount;
+            double acc = 0.0;
+            for (int i = 4096; i < 16384; ++i)
+                acc += l[static_cast<std::size_t>(i)] * l[static_cast<std::size_t>(i)];
+            rmsOut = std::sqrt(acc / 12288.0);
+            return l;
+        };
+
+        int grains2x = 0, grains6x = 0, grainsSparse = 0;
+        double rms2x = 0.0, rms6x = 0.0, rmsSparse = 0.0;
+        const auto baseWave = renderPitch(57, 2.0f, grains2x, rms2x);
+        const auto upWave = renderPitch(69, 2.0f, grains2x, rms2x);
+        CHECK(grains2x >= 1);
+        CHECK(dftPeakHz(baseWave, 4096, 4096, 160.0, 300.0) == Catch::Approx(220.0).margin(8.0));
+        CHECK(dftPeakHz(upWave, 4096, 4096, 360.0, 520.0) == Catch::Approx(440.0).margin(14.0));
+
+        // 2. Dense 6x cloud stays level-compensated within ~3.5 dB of 2x; sparse 0.35x creates clean quiet gaps!
+        (void)renderPitch(57, 6.0f, grains6x, rms6x);
+        const auto sparseWave = renderPitch(57, 0.35f, grainsSparse, rmsSparse);
+        CHECK(grains6x >= 4);
+        const double ovlDiffDb = std::abs(20.0 * std::log10(std::max(rms6x, 1e-6) / std::max(rms2x, 1e-6)));
+        CAPTURE(rms2x, rms6x, ovlDiffDb, grains6x);
+        CHECK(ovlDiffDb < 3.5);
+        int quietSamples = 0;
+        for (int i = 4096; i < 16384; ++i)
+            if (std::abs(sparseWave[static_cast<std::size_t>(i)]) < 0.01f)
+                ++quietSamples;
+        CHECK(quietSamples > 3000);
+    }
+
+    // 3. Time Stretch (+1.0x ascends chirp, 0.0x holds steady, -1.0x descends chirp) + Pos=100% stays at end!
+    {
+        ln::PrintBuffer chirp;
+        chirp.length = 48000; // 1.0 s linear chirp 180 Hz -> 900 Hz
+        chirp.sampleRate = fs;
+        chirp.rootMidiNote = 57;
+        chirp.generation = 2;
+        chirp.left.resize(static_cast<std::size_t>(chirp.length));
+        chirp.right.resize(static_cast<std::size_t>(chirp.length));
+        double ph = 0.0;
+        for (int i = 0; i < chirp.length; ++i) {
+            const double u = static_cast<double>(i) / static_cast<double>(chirp.length);
+            const double hz = 180.0 + 720.0 * u;
+            ph += 2.0 * 3.14159265358979323846 * hz / fs;
+            const float v = static_cast<float>(0.65 * std::sin(ph));
+            chirp.left[static_cast<std::size_t>(i)] = v;
+            chirp.right[static_cast<std::size_t>(i)] = v;
+        }
+        chirp.finalize();
+
+        auto runChirp = [&](float pos01, float stretch) {
+            ln::Engine eng;
+            eng.prepare(fs, 256, 4);
+            eng.setRoutes(ln::ModRoutes{});
+            eng.publishPrint(chirp);
+            auto p = ln::Params::defaults();
+            p[ln::ParamId::subLevel] = 0.0f;
+            p[ln::ParamId::genMix] = 1.0f;
+            p[ln::ParamId::strataDir] = static_cast<float>(ln::StrataDir::freeze);
+            p[ln::ParamId::strataPos] = pos01;
+            p[ln::ParamId::strataSpan] = 1.0f;
+            p[ln::ParamId::grainLen] = 60.0f;
+            p[ln::ParamId::grainOverlap] = 2.0f;
+            p[ln::ParamId::grainStretch] = stretch;
+            p[ln::ParamId::postDrive] = 0.0f;
+            p[ln::ParamId::attack] = 1.0f;
+            p[ln::ParamId::mod1On] = 0.0f;
+            p[ln::ParamId::mod2On] = 0.0f;
+            eng.noteOn(57, 0.95f);
+            std::vector<float> l(32768), r(32768);
+            for (int pos = 0; pos < 32768; pos += 256)
+                eng.process(p, {172.0, 0.0, true}, l.data() + pos, r.data() + pos, 256);
+            return l;
+        };
+
+        const auto held = runChirp(0.10f, 0.0f);
+        const double fHoldEarly = dftPeakHz(held, 2048, 2048, 140.0, 950.0);
+        const double fHoldLate = dftPeakHz(held, 24576, 2048, 140.0, 950.0);
+        CHECK(std::abs(fHoldLate - fHoldEarly) < 40.0);
+
+        const auto fwd = runChirp(0.05f, 1.0f);
+        const double fFwdEarly = dftPeakHz(fwd, 2048, 2048, 140.0, 950.0);
+        const double fFwdLate = dftPeakHz(fwd, 24576, 2048, 140.0, 950.0);
+        CHECK(fFwdLate > fFwdEarly + 200.0);
+
+        const auto rev = runChirp(0.90f, -1.0f);
+        const double fRevEarly = dftPeakHz(rev, 2048, 2048, 140.0, 950.0);
+        const double fRevLate = dftPeakHz(rev, 24576, 2048, 140.0, 950.0);
+        CHECK(fRevLate < fRevEarly - 200.0);
+
+        // Start Pos = 100% with Stretch = 0.0 stays at high-frequency tail (never wraps to 0%!)
+        const auto endHold = runChirp(1.0f, 0.0f);
+        const double fEnd = dftPeakHz(endHold, 4096, 2048, 140.0, 950.0);
+        CHECK(fEnd > 720.0);
+    }
+
+    // 4. Extreme simultaneous automation slam across ALL 7 grain params + Re-Sculpt 8ms DC rejection + mono sub lock
+    {
+        ln::PrintBuffer asymBuf;
+        asymBuf.length = 24000;
+        asymBuf.sampleRate = fs;
+        asymBuf.rootMidiNote = 29;
+        asymBuf.generation = 2;
+        asymBuf.left.resize(static_cast<std::size_t>(asymBuf.length));
+        asymBuf.right.resize(static_cast<std::size_t>(asymBuf.length));
+        for (int i = 0; i < asymBuf.length; ++i) {
+            // Deliberately asymmetric bass + harmonics to test DC blocking on 8 ms grains
+            const double t = static_cast<double>(i) / fs;
+            const float v = static_cast<float>(0.35 + 0.45 * std::sin(2.0 * 3.1415926535 * 174.6 * t) +
+                                               0.20 * std::sin(2.0 * 3.1415926535 * 523.8 * t));
+            asymBuf.left[static_cast<std::size_t>(i)] = v;
+            asymBuf.right[static_cast<std::size_t>(i)] = v;
+        }
+        asymBuf.finalize();
+
+        ln::Engine eng;
+        eng.prepare(fs, 256, 4);
+        eng.publishPrint(asymBuf);
+        auto p = ln::Params::defaults();
+        p[ln::ParamId::genMix] = 0.90f;
+        p[ln::ParamId::subLevel] = 0.90f;
+        p[ln::ParamId::subSplit] = 110.0f;
+        p[ln::ParamId::strataDir] = static_cast<float>(ln::StrataDir::freeze);
+        p[ln::ParamId::strataRoute] = static_cast<float>(ln::StrataRoute::resculpt);
+        p[ln::ParamId::grainLen] = 8.0f;
+        p[ln::ParamId::grainOverlap] = 0.5f;
+        p[ln::ParamId::grainSpread] = 1.0f;
+        p[ln::ParamId::grainReverse] = 0.5f;
+        p[ln::ParamId::grainSpray] = 0.8f;
+        p[ln::ParamId::grainSync] = 1.0f;
+        p[ln::ParamId::mod1On] = 1.0f;
+        p[ln::ParamId::mod1Rate] = 9.0f; // 1/8
+        p[ln::ParamId::mod1Depth] = 1.0f;
+        p[ln::ParamId::mod2On] = 1.0f;
+        p[ln::ParamId::mod2Rate] = 10.0f; // 1/16
+        p[ln::ParamId::mod2Depth] = 1.0f;
+        p[ln::ParamId::motion] = 1.0f;
+        ln::ModRoutes routes{};
+        routes[0] = {ln::ModSource::mod1, *ln::modDestFor(ln::ParamId::grainLen), 1.0f};
+        routes[1] = {ln::ModSource::mod2, *ln::modDestFor(ln::ParamId::grainOverlap), 1.0f};
+        routes[2] = {ln::ModSource::mod1, *ln::modDestFor(ln::ParamId::grainStretch), 1.0f};
+        routes[3] = {ln::ModSource::mod2, *ln::modDestFor(ln::ParamId::grainShape), 1.0f};
+        routes[4] = {ln::ModSource::mod1, *ln::modDestFor(ln::ParamId::grainSpray), 0.8f};
+        routes[5] = {ln::ModSource::mod2, *ln::modDestFor(ln::ParamId::grainReverse), 1.0f};
+        routes[6] = {ln::ModSource::mod1, *ln::modDestFor(ln::ParamId::strataPos), 0.9f};
+        eng.setRoutes(routes);
+
+        eng.noteOn(29, 0.95f);
+        std::vector<float> l(24576), r(24576);
+        double dcSum = 0.0;
+        float maxDiff = 0.0f;
+        for (int pos = 0; pos < 24576; pos += 256)
+            eng.process(p, {172.0, static_cast<double>(pos) * 172.0 / (60.0 * fs), true}, l.data() + pos,
+                        r.data() + pos, 256);
+
+        hba::dsp::Lr4Split subSplitL{}, subSplitR{};
+        const auto cSub = hba::dsp::butterworth(95.0, fs);
+        double dotSub = 0.0, eL = 0.0, eR = 0.0;
+        for (int i = 4096; i < 24576; ++i) {
+            const auto ii = static_cast<std::size_t>(i);
+            REQUIRE(std::isfinite(l[ii]));
+            REQUIRE(std::isfinite(r[ii]));
+            CHECK(std::abs(l[ii]) <= 1.05f);
+            CHECK(std::abs(r[ii]) <= 1.05f);
+            dcSum += 0.5 * (l[ii] + r[ii]);
+            maxDiff = std::max(maxDiff, std::abs(l[ii] - l[ii - 1]));
+            double loL = 0.0, hiL = 0.0, loR = 0.0, hiR = 0.0;
+            subSplitL.process(cSub, l[ii], loL, hiL);
+            subSplitR.process(cSub, r[ii], loR, hiR);
+            if (i >= 8192) {
+                dotSub += loL * loR;
+                eL += loL * loL;
+                eR += loR * loR;
+            }
+        }
+        const double meanDc = std::abs(dcSum / 20480.0);
+        const double subCorr = dotSub / std::sqrt(std::max(1e-12, eL * eR));
+        CAPTURE(meanDc, maxDiff, subCorr);
+        CHECK(meanDc < 0.02);
+        CHECK(maxDiff < 0.55f);
+        CHECK(subCorr > 0.99);
+    }
+
+    SECTION("Short 129-sample print, voice-steal length slam, overlap drop, spray/reverse continuity, L=-R stereo "
+            "WSOLA, mode crossfade, and Freeze STACK +1") {
+        ln::PrintBuffer sineBuf;
+        sineBuf.length = 48000;
+        sineBuf.sampleRate = fs;
+        sineBuf.rootMidiNote = 57; // A3 = 220 Hz
+        sineBuf.generation = 2;
+        sineBuf.left.resize(48000);
+        sineBuf.right.resize(48000);
+        for (int i = 0; i < 48000; ++i) {
+            const float s = 0.7f * std::sin(2.0f * static_cast<float>(hba::dsp::kPi) * 220.0f * static_cast<float>(i) /
+                                            static_cast<float>(fs));
+            sineBuf.left[static_cast<std::size_t>(i)] = s;
+            sineBuf.right[static_cast<std::size_t>(i)] = s;
+        }
+        sineBuf.finalize();
+
+        const auto makeCleanFreezeParams = [] {
+            auto p = ln::Params::defaults();
+            p[ln::ParamId::genMix] = 1.0f;
+            p[ln::ParamId::subLevel] = 0.0f;
+            p[ln::ParamId::strataDir] = static_cast<float>(ln::StrataDir::freeze);
+            p[ln::ParamId::strataRoute] = static_cast<float>(ln::StrataRoute::parallel);
+            p[ln::ParamId::strataBlend] = static_cast<float>(ln::StrataBlend::full);
+            p[ln::ParamId::strataPos] = 0.25f;
+            p[ln::ParamId::strataSpan] = 1.0f;
+            p[ln::ParamId::strataKeytrack] = 1.0f;
+            p[ln::ParamId::postDrive] = 0.0f;
+            p[ln::ParamId::density] = 0.0f;
+            p[ln::ParamId::disperse] = 0.0f;
+            p[ln::ParamId::limit] = 0.0f;
+            p[ln::ParamId::octave] = 2.0f;
+            p[ln::ParamId::attack] = 1.0f;
+            p[ln::ParamId::sustain] = 1.0f;
+            p[ln::ParamId::grainLen] = 90.0f;
+            p[ln::ParamId::grainOverlap] = 2.0f;
+            p[ln::ParamId::grainStretch] = 0.0f;
+            p[ln::ParamId::grainShape] = 0.5f;
+            p[ln::ParamId::grainSpray] = 0.0f;
+            p[ln::ParamId::grainReverse] = 0.0f;
+            p[ln::ParamId::grainSpread] = 0.0f;
+            p[ln::ParamId::grainSync] = 0.0f;
+            return p;
+        };
+
+        // 1. Short 129-sample print (must never hit WSOLA std::clamp hi < lo UB)
+        {
+            ln::PrintBuffer shortBuf;
+            shortBuf.length = 129;
+            shortBuf.sampleRate = fs;
+            shortBuf.rootMidiNote = 45;
+            shortBuf.left.resize(129);
+            shortBuf.right.resize(129);
+            for (int i = 0; i < 129; ++i) {
+                const float s = 0.6f * std::sin(2.0f * static_cast<float>(hba::dsp::kPi) * 110.0f *
+                                                static_cast<float>(i) / static_cast<float>(fs));
+                shortBuf.left[static_cast<std::size_t>(i)] = s;
+                shortBuf.right[static_cast<std::size_t>(i)] = s;
+            }
+            shortBuf.finalize();
+
+            ln::Engine eng;
+            eng.prepare(fs, 256, 4);
+            eng.publishPrint(shortBuf);
+            auto p = makeCleanFreezeParams();
+            p[ln::ParamId::grainLen] = 20.0f;
+            p[ln::ParamId::grainOverlap] = 4.0f;
+            eng.noteOn(45, 0.95f);
+            std::vector<float> l(2048), r(2048);
+            for (int pos = 0; pos < 2048; pos += 256)
+                eng.process(p, {172.0, 0.0, true}, l.data() + pos, r.data() + pos, 256);
+            for (int i = 0; i < 2048; ++i) {
+                REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+                REQUIRE(std::isfinite(r[static_cast<std::size_t>(i)]));
+            }
+        }
+
+        // 2. Rapid grainLen drop (400 ms -> 8 ms at 8x overlap): capped voice-steal must NOT murder the cloud
+        {
+            ln::Engine eng;
+            eng.prepare(fs, 128, 4);
+            eng.publishPrint(sineBuf);
+            auto p = makeCleanFreezeParams();
+            p[ln::ParamId::grainLen] = 400.0f;
+            p[ln::ParamId::grainOverlap] = 8.0f;
+            eng.noteOn(57, 0.95f);
+            std::vector<float> l(128), r(128);
+            for (int b = 0; b < 180; ++b)
+                eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 128);
+            // Slam grainLen down to 8 ms and verify every 256-sample window retains solid energy (no dropout hole)
+            p[ln::ParamId::grainLen] = 8.0f;
+            double minWinRms = 1e9;
+            for (int b = 0; b < 120; ++b) {
+                eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 128);
+                double e = 0.0;
+                for (int i = 0; i < 128; ++i)
+                    e += 0.5 * (l[static_cast<std::size_t>(i)] * l[static_cast<std::size_t>(i)] +
+                                r[static_cast<std::size_t>(i)] * r[static_cast<std::size_t>(i)]);
+                minWinRms = std::min(minWinRms, std::sqrt(e / 128.0));
+            }
+            CAPTURE(minWinRms);
+            CHECK(minWinRms > 0.12);
+        }
+
+        // 3. Rapid downward grainOverlap drop (8x -> 0.5x on 300 ms grains): active-cloud norm avoids +15 dB blast
+        {
+            ln::Engine eng;
+            eng.prepare(fs, 128, 4);
+            eng.publishPrint(sineBuf);
+            auto p = makeCleanFreezeParams();
+            p[ln::ParamId::grainLen] = 300.0f;
+            p[ln::ParamId::grainOverlap] = 8.0f;
+            eng.noteOn(57, 0.95f);
+            std::vector<float> l(128), r(128);
+            double steadyPeak = 0.0;
+            for (int b = 0; b < 160; ++b) {
+                eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 128);
+                if (b >= 120) {
+                    for (float s : l)
+                        steadyPeak = std::max(steadyPeak, static_cast<double>(std::abs(s)));
+                }
+            }
+            p[ln::ParamId::grainOverlap] = 0.5f;
+            double dropPeak = 0.0;
+            for (int b = 0; b < 160; ++b) {
+                eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 128);
+                for (float s : l)
+                    dropPeak = std::max(dropPeak, static_cast<double>(std::abs(s)));
+            }
+            const double blastDb = 20.0 * std::log10(std::max(1e-6, dropPeak) / std::max(1e-6, steadyPeak));
+            CAPTURE(steadyPeak, dropPeak, blastDb);
+            CHECK(blastDb < 2.5);
+        }
+
+        // 4. Spray threshold continuity (0.34 vs 0.42) & 50% Reverse at 8x overlap stay loudness-balanced
+        {
+            const auto runSteadyRms = [&](float spray, float rev) {
+                ln::Engine eng;
+                eng.prepare(fs, 256, 4);
+                eng.publishPrint(sineBuf);
+                auto p = makeCleanFreezeParams();
+                p[ln::ParamId::grainLen] = 90.0f;
+                p[ln::ParamId::grainOverlap] = 8.0f;
+                p[ln::ParamId::grainShape] = 1.0f;
+                p[ln::ParamId::grainSpray] = spray;
+                p[ln::ParamId::grainReverse] = rev;
+                eng.noteOn(57, 0.95f);
+                std::vector<float> l(24576), r(24576);
+                for (int pos = 0; pos < 24576; pos += 256)
+                    eng.process(p, {172.0, 0.0, true}, l.data() + pos, r.data() + pos, 256);
+                double e = 0.0;
+                for (int i = 8192; i < 24576; ++i)
+                    e += 0.5 * (l[static_cast<std::size_t>(i)] * l[static_cast<std::size_t>(i)] +
+                                r[static_cast<std::size_t>(i)] * r[static_cast<std::size_t>(i)]);
+                return std::sqrt(e / 16384.0);
+            };
+            const double rClean = runSteadyRms(0.0f, 0.0f);
+            const double rBelowCut = runSteadyRms(0.38f, 0.0f);
+            const double rAboveCut = runSteadyRms(0.42f, 0.0f);
+            const double rRevHalf = runSteadyRms(0.0f, 0.5f);
+            const double cutJumpDb = std::abs(20.0 * std::log10(std::max(1e-6, rBelowCut) / std::max(1e-6, rAboveCut)));
+            const double revDiffDb = std::abs(20.0 * std::log10(std::max(1e-6, rRevHalf) / std::max(1e-6, rClean)));
+            CAPTURE(rClean, rBelowCut, rAboveCut, rRevHalf, cutJumpDb, revDiffDb);
+            CHECK(cutJumpDb < 3.5);
+            CHECK(revDiffDb < 3.0);
+        }
+
+        // 5. Out-of-phase stereo (L = -R) print: joint-stereo WSOLA aligns cleanly without comb collapse
+        {
+            ln::PrintBuffer antiPhase = sineBuf;
+            for (float& s : antiPhase.right)
+                s = -s;
+            antiPhase.finalize();
+
+            ln::Engine eng;
+            eng.prepare(fs, 256, 4);
+            eng.publishPrint(antiPhase);
+            auto p = makeCleanFreezeParams();
+            p[ln::ParamId::grainLen] = 90.0f;
+            p[ln::ParamId::grainOverlap] = 6.0f;
+            eng.noteOn(57, 0.95f);
+            std::vector<float> l(24576), r(24576);
+            for (int pos = 0; pos < 24576; pos += 256)
+                eng.process(p, {172.0, 0.0, true}, l.data() + pos, r.data() + pos, 256);
+            double e = 0.0;
+            for (int i = 8192; i < 24576; ++i)
+                e += 0.5 * (l[static_cast<std::size_t>(i)] * l[static_cast<std::size_t>(i)] +
+                            r[static_cast<std::size_t>(i)] * r[static_cast<std::size_t>(i)]);
+            const double rms = std::sqrt(e / 16384.0);
+            CAPTURE(rms);
+            CHECK(rms > 0.25);
+        }
+
+        // 6. Toggling strataDir Forward -> Freeze -> Forward mid-note crossfades smoothly (zero step click)
+        {
+            ln::Engine eng;
+            eng.prepare(fs, 128, 4);
+            eng.publishPrint(sineBuf);
+            auto p = makeCleanFreezeParams();
+            p[ln::ParamId::strataDir] = static_cast<float>(ln::StrataDir::forward);
+            eng.noteOn(57, 0.95f);
+            std::vector<float> l(128), r(128);
+            float prevSample = 0.0f;
+            for (int b = 0; b < 40; ++b) {
+                eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 128);
+                prevSample = l.back();
+            }
+            p[ln::ParamId::strataDir] = static_cast<float>(ln::StrataDir::freeze);
+            float maxStepInto = 0.0f;
+            for (int b = 0; b < 40; ++b) {
+                eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 128);
+                for (float s : l) {
+                    maxStepInto = std::max(maxStepInto, std::abs(s - prevSample));
+                    prevSample = s;
+                }
+            }
+            p[ln::ParamId::strataDir] = static_cast<float>(ln::StrataDir::forward);
+            float maxStepOut = 0.0f;
+            for (int b = 0; b < 20; ++b) {
+                eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 128);
+                for (float s : l) {
+                    maxStepOut = std::max(maxStepOut, std::abs(s - prevSample));
+                    prevSample = s;
+                }
+            }
+            CAPTURE(maxStepInto, maxStepOut);
+            CHECK(maxStepInto < 0.08f);
+            CHECK(maxStepOut < 0.08f);
+        }
+
+        // 7. STACK +1 in Freeze mode starts at steady-state loudness right from sample 0 (no 250 ms fade-in hole)
+        {
+            auto p = ln::Params::defaults();
+            p[ln::ParamId::strataDir] = static_cast<float>(ln::StrataDir::freeze);
+            p[ln::ParamId::grainLen] = 240.0f;
+            p[ln::ParamId::grainOverlap] = 3.0f;
+            p[ln::ParamId::grainShape] = 0.5f;
+            p[ln::ParamId::printBars] = 0.0f; // 1 bar
+            const ln::PrintBuffer stacked =
+                ln::Engine::renderPrint(p, ln::defaultRoutes(), ln::defaultModCurves(), fs, 172.0, 57, &sineBuf, true);
+            REQUIRE(stacked.valid());
+            REQUIRE(stacked.generation == sineBuf.generation + 1);
+            double headE = 0.0, midE = 0.0;
+            const int headN = std::min(stacked.length / 4, 2400); // first 50 ms
+            for (int i = 0; i < headN; ++i)
+                headE += stacked.left[static_cast<std::size_t>(i)] * stacked.left[static_cast<std::size_t>(i)];
+            const int midStart = stacked.length / 2;
+            for (int i = midStart; i < midStart + headN; ++i)
+                midE += stacked.left[static_cast<std::size_t>(i)] * stacked.left[static_cast<std::size_t>(i)];
+            const double headRms = std::sqrt(headE / static_cast<double>(headN));
+            const double midRms = std::sqrt(midE / static_cast<double>(headN));
+            CAPTURE(headRms, midRms);
+            CHECK(headRms > midRms * 0.55);
+        }
     }
 }

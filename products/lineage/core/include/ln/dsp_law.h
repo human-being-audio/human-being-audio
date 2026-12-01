@@ -440,6 +440,105 @@ inline float glideProgress(float seconds, float glideSec) noexcept {
     return 1.0f - std::exp(-std::max(0.0f, seconds) / glideSec);
 }
 
+// ---- Granular Freeze laws (shared by engine, UI waveform/window inset, and truth tests) ----
+
+struct GrainSyncDiv {
+    std::string_view label;
+    double quarters; // duration in quarter notes (beats)
+};
+
+// Ordered fastest -> slowest so dragging LENGTH right lengthens grains in both Free and Sync modes.
+inline constexpr std::array<GrainSyncDiv, 12> kGrainSyncDivs{{
+    {"1/128", 1.0 / 32.0},
+    {"1/64T", 1.0 / 24.0},
+    {"1/64", 1.0 / 16.0},
+    {"1/32T", 1.0 / 12.0},
+    {"1/32", 1.0 / 8.0},
+    {"1/16T", 1.0 / 6.0},
+    {"1/16", 1.0 / 4.0},
+    {"1/8T", 1.0 / 3.0},
+    {"1/8", 1.0 / 2.0},
+    {"1/4T", 2.0 / 3.0},
+    {"1/4", 1.0},
+    {"1/2", 2.0},
+}};
+
+inline constexpr double kGrainMinMs = static_cast<double>(spec(ParamId::grainLen).min);
+inline constexpr double kGrainMaxMs = static_cast<double>(spec(ParamId::grainLen).max);
+
+inline int grainSyncIndex(double lenMs) noexcept HBA_NONBLOCKING {
+    const double clamped = std::clamp(lenMs, kGrainMinMs, kGrainMaxMs);
+    const double u = std::clamp(std::log2(clamped / kGrainMinMs) / std::log2(kGrainMaxMs / kGrainMinMs), 0.0, 1.0);
+    const int maxIdx = static_cast<int>(kGrainSyncDivs.size()) - 1;
+    return std::clamp(static_cast<int>(std::lround(u * static_cast<double>(maxIdx))), 0, maxIdx);
+}
+
+inline float grainSyncParamMs(int idx) noexcept HBA_NONBLOCKING {
+    const int maxIdx = static_cast<int>(kGrainSyncDivs.size()) - 1;
+    const double u = static_cast<double>(std::clamp(idx, 0, maxIdx)) / static_cast<double>(maxIdx);
+    return static_cast<float>(kGrainMinMs * std::pow(kGrainMaxMs / kGrainMinMs, u));
+}
+
+inline double grainDurationSec(double lenMs, bool sync, double bpm) noexcept HBA_NONBLOCKING {
+    if (!sync)
+        return std::clamp(lenMs, kGrainMinMs, kGrainMaxMs) * 0.001;
+    const double safeBpm = std::clamp(bpm, 20.0, 400.0);
+    const int idx = grainSyncIndex(lenMs);
+    const double sec = kGrainSyncDivs[static_cast<std::size_t>(idx)].quarters * (60.0 / safeBpm);
+    return std::clamp(sec, 0.006, 1.2);
+}
+
+// Click-free C1-continuous grain window:
+//   shape = 0.0: Pluck / Glitch spike (10% quarter-sine attack, punchy curved decay, peak = 1.0)
+//   shape = 0.5: Exact equal-power Sine window sin(pi * u) (zero AM ripple at 2x overlap)
+//   shape = 1.0: Flat-top Tukey plate (12% quarter-sine ramps, 76% unity body for punchy stretch)
+// Strictly w(0) = w(1) = 0, peak = 1.0 for every shape in [0, 1].
+inline double grainWindow(double u, double shape01) noexcept HBA_NONBLOCKING {
+    const double x = std::clamp(u, 0.0, 1.0);
+    if (x <= 0.0 || x >= 1.0)
+        return 0.0;
+    const double s = std::clamp(shape01, 0.0, 1.0);
+    if (s >= 0.5) {
+        const double t = (s - 0.5) * 2.0;
+        const double alpha = 0.5 - 0.38 * t; // 0.50 (Sine) -> 0.12 (Tukey)
+        if (x < alpha)
+            return std::sin((kPi * 0.5) * (x / alpha));
+        if (x > 1.0 - alpha)
+            return std::sin((kPi * 0.5) * ((1.0 - x) / alpha));
+        return 1.0;
+    }
+    const double t = s * 2.0;
+    const double a = 0.10 + 0.40 * t; // 0.10 (Pluck) -> 0.50 (Sine)
+    if (x < a)
+        return std::sin((kPi * 0.5) * (x / a));
+    const double d = (x - a) / (1.0 - a);
+    const double p = 1.35 * (1.0 - t); // 1.35 -> 0.0
+    const double cosPart = std::cos((kPi * 0.5) * d);
+    return p > 1.0e-5 ? (cosPart * std::pow(std::max(0.0, 1.0 - d), p)) : cosPart;
+}
+
+// Analytical RMS energy E_w = integral_0^1 w(u)^2 du for level-stable overlap normalization (< 0.01 dB error).
+inline double grainWindowEnergy(double shape01) noexcept HBA_NONBLOCKING {
+    const double s = std::clamp(shape01, 0.0, 1.0);
+    if (s >= 0.5) {
+        const double alpha = 0.5 - 0.38 * ((s - 0.5) * 2.0);
+        return 1.0 - alpha; // Exact integral for symmetric quarter-sine Tukey window
+    }
+    const double t = s * 2.0;
+    return 0.25608 + 0.22300 * t + 0.02092 * t * t;
+}
+
+// Analytical mean M_w = integral_0^1 w(u) du for coherent WSOLA overlap normalization (< 0.01 dB error).
+inline double grainWindowMean(double shape01) noexcept HBA_NONBLOCKING {
+    const double s = std::clamp(shape01, 0.0, 1.0);
+    if (s >= 0.5) {
+        const double alpha = 0.5 - 0.38 * ((s - 0.5) * 2.0);
+        return 1.0 - 2.0 * alpha * (1.0 - 2.0 / kPi);
+    }
+    const double t = s * 2.0;
+    return 0.38632 + 0.25640 * t - 0.00610 * t * t;
+}
+
 inline double toDb(double gain) noexcept { return 20.0 * std::log10(std::max(gain, 1.0e-12)); }
 
 } // namespace ln::law

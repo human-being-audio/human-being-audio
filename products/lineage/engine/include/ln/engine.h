@@ -74,6 +74,14 @@ struct AudioTaps {
 
 struct TelemetrySnapshot {
     static constexpr int kScopePoints = 128;
+    static constexpr int kMaxVisualGrains = 8;
+
+    struct GrainVisual {
+        float posNorm = 0.0f;
+        float env = 0.0f;
+        float pan = 0.0f;
+        float dir = 1.0f;
+    };
 
     float peakL = 0.0f;
     float peakR = 0.0f;
@@ -98,6 +106,8 @@ struct TelemetrySnapshot {
     float loopStartNorm = 0.0f;
     float loopEndNorm = 1.0f;
     float playheadNorm = 0.0f;
+    int activeGrainCount = 0;
+    std::array<GrainVisual, kMaxVisualGrains> grains{};
 
     ModulationState mod{};
     std::array<float, kScopePoints> scope{};

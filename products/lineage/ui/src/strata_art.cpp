@@ -387,8 +387,27 @@ void drawStrataWorld(visage::Canvas& canvas, float x, float y, float w, float h,
         canvas.stroke(lower, x, y, w, h, 1.5f * scale);
     }
 
-    // Playhead laser cutting across all three strata layers
+    // Playhead laser cutting across all three strata layers (+ shimmering live grain swarm in Freeze mode!)
     if (m.hasPrint) {
+        if (m.isFreeze && m.activeGrainCount > 0) {
+            const float topY = y + h * 0.31f;
+            const int cnt = std::clamp(m.activeGrainCount, 0, TelemetrySnapshot::kMaxVisualGrains);
+            for (int gi = 0; gi < cnt; ++gi) {
+                const auto& gv = m.grains[static_cast<std::size_t>(gi)];
+                if (gv.env <= 0.01f)
+                    continue;
+                const float gx = x + padX + std::clamp(gv.posNorm, 0.0f, 1.0f) * waveW;
+                const float gy = topY - gv.pan * h * 0.14f;
+                const float r = (3.5f + 5.5f * gv.env) * scale;
+                const unsigned gCol = gv.dir < 0.0f ? worldColour::abyss : worldColour::reese;
+                canvas.setColor(hba::ui::colour::withAlpha(gCol, 0.24f * gv.env * alpha));
+                canvas.circle(gx - r * 2.2f, gy - r * 2.2f, r * 4.4f);
+                canvas.setColor(hba::ui::colour::withAlpha(gCol, 0.42f * gv.env * alpha));
+                canvas.rectangle(gx - 1.2f * scale, gy - h * 0.14f * gv.env, 2.4f * scale, h * 0.28f * gv.env);
+                canvas.setColor(tintWhite(gCol, 0.55f, (0.55f + 0.40f * gv.env) * alpha));
+                canvas.circle(gx - r * 0.65f, gy - r * 0.65f, r * 1.3f);
+            }
+        }
         const float phX = x + padX + m.playheadNorm * waveW;
         canvas.setColor(hba::ui::colour::withAlpha(col, 0.28f * alpha));
         canvas.rectangle(phX - 3.5f * scale, y + 12.0f * scale, 7.0f * scale, h - 24.0f * scale);

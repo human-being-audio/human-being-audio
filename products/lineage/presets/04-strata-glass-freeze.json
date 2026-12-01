@@ -53,12 +53,20 @@
     "outputGain": -1.8,
     "strataDir": "Freeze",
     "strataBlend": "Full",
-    "strataRoute": "Parallel",
+    "strataRoute": "Re-Sculpt",
     "strataKeytrack": true,
     "printBars": "2 bars",
     "ampVelocity": 0.55,
     "limit": true,
     "ceiling": -0.3,
+    "grainLen": 115.0,
+    "grainOverlap": 3.0,
+    "grainStretch": 0.2,
+    "grainShape": 0.56,
+    "grainSpray": 0.18,
+    "grainReverse": 0.15,
+    "grainSpread": 0.52,
+    "grainSync": false,
     "padTouch": false,
     "padHold": false,
     "droneNote": "F1",
@@ -153,11 +161,11 @@
     "mod6Swing": 0.5,
     "macroNames": [
         "Vowel",
-        "Scan",
-        "Grain",
+        "Stretch",
+        "Glitch",
         "Phaser",
         "Drift",
-        "Shift",
+        "Cloud",
         "Weight",
         "Glass"
     ],
@@ -199,28 +207,33 @@
         },
         {
             "source": "Macro 2",
-            "dest": "strataPos",
-            "amount": 0.88
+            "dest": "grainStretch",
+            "amount": 0.72
         },
         {
             "source": "Macro 2",
-            "dest": "strataFine",
-            "amount": 0.48
+            "dest": "strataPos",
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 2",
+            "dest": "grainSpray",
+            "amount": 0.38
         },
         {
             "source": "Macro 3",
-            "dest": "tone",
+            "dest": "grainLen",
+            "amount": -0.78
+        },
+        {
+            "source": "Macro 3",
+            "dest": "grainOverlap",
             "amount": -0.72
         },
         {
             "source": "Macro 3",
-            "dest": "drive",
-            "amount": 0.68
-        },
-        {
-            "source": "Macro 3",
-            "dest": "outputGain",
-            "amount": -0.2
+            "dest": "grainShape",
+            "amount": -0.58
         },
         {
             "source": "Macro 4",
@@ -269,13 +282,18 @@
         },
         {
             "source": "Macro 6",
-            "dest": "strataPitch",
-            "amount": 0.66
+            "dest": "grainOverlap",
+            "amount": 0.58
         },
         {
             "source": "Macro 6",
-            "dest": "genMix",
-            "amount": -0.48
+            "dest": "grainSpread",
+            "amount": 0.54
+        },
+        {
+            "source": "Macro 6",
+            "dest": "strataPitch",
+            "amount": 0.5
         },
         {
             "source": "Macro 7",

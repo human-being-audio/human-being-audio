@@ -350,6 +350,42 @@ inline void readMipStereo(const PrintBuffer& slot, double pos, double mipLevel, 
     outR = static_cast<float>((1.0 - frac) * static_cast<double>(r0) + frac * static_cast<double>(r1));
 }
 
+// Continuous triangle-wave reflection inside [0, maxPos] so grains never hard-clamp to DC or wrap-click at edges.
+inline double mirrorPos(double p, double maxPos) noexcept LN_NONBLOCKING {
+    if (maxPos <= 1.0)
+        return 0.0;
+    if (p >= 0.0 && p <= maxPos)
+        return p;
+    const double period = 2.0 * maxPos;
+    const double m = p - std::floor(p / period) * period;
+    const double r = m <= maxPos ? m : (period - m);
+    return std::clamp(r, 0.0, maxPos);
+}
+
+// Single-source-of-truth Freeze scan aperture shared between DSP grain spawning and telemetry!
+struct FreezeWindow {
+    double maxPos = 1.0;
+    double refFootprint = 1.0;
+    double maxOrigin = 0.0;
+    double originBase = 0.0;
+    double scanLo = 0.0;
+    double scanLen = 0.0;
+};
+
+inline FreezeWindow computeFreezeWindow(double totalLen, double slotSr, double pos01, double span01,
+                                        double durationSec) noexcept LN_NONBLOCKING {
+    FreezeWindow fw;
+    fw.maxPos = std::max(1.0, totalLen - 2.0);
+    fw.refFootprint = std::min(fw.maxPos * 0.85, durationSec * slotSr);
+    fw.maxOrigin = std::max(0.0, fw.maxPos - fw.refFootprint);
+    fw.originBase = std::clamp(pos01, 0.0, 1.0) * fw.maxOrigin;
+    const double traverseLen =
+        std::max(64.0, std::min(std::max(64.0, fw.maxPos), totalLen * std::clamp(span01, 0.05, 1.0)));
+    fw.scanLen = std::min(fw.maxOrigin, traverseLen);
+    fw.scanLo = (fw.originBase + fw.scanLen <= fw.maxOrigin) ? fw.originBase : std::max(0.0, fw.maxOrigin - fw.scanLen);
+    return fw;
+}
+
 struct CombUnit {
     std::vector<double> delay;
     int mask = 0;
@@ -473,6 +509,8 @@ struct Engine::Impl {
     double densityRel = 0.001;
     double freqShiftRateFix = 1.0;
     double tailDecayCoef = 0.999;
+    double grainFadeStep = 0.004;
+    double freezeNormCoef = 0.02;
 
     hba::dsp::SampleExchange<PrintHandle> prints;
     double printXfade = 1.0;
@@ -514,6 +552,10 @@ struct Engine::Impl {
     DriveType prevDriveType = DriveType::tube;
     Filt1Mode prevFilt1Mode = Filt1Mode::lp24;
     Filt2Mode prevFilt2Mode = Filt2Mode::dualNotch;
+    StrataDir activeStrataDir = StrataDir::pingPong;
+    StrataDir prevStrataDir = StrataDir::pingPong;
+    bool strataDirInit = false;
+    double strataDirXfade = 1.0;
     double shaperXfade = 1.0;
     bool filtCoefsValid = false;
 
@@ -523,18 +565,54 @@ struct Engine::Impl {
     std::array<hba::dsp::ThreeBandSplit, 2> densitySplit{};
     std::array<double, 3> bandEnv{0.15, 0.15, 0.15};
 
-    // Gen-2 Strata playback & Post-sculpt
+    // Gen-2 Strata playback, 16-grain Freeze synthesizer & Post-sculpt
+    static constexpr int kMaxGrains = 16;
+    struct Grain {
+        bool active = false;
+        bool dying = false;
+        double readPos = 0.0;
+        double phase = 0.0;
+        double phaseInc = 0.0;
+        double shape = 0.5;
+        double dir = 1.0;
+        double panL = 1.0;
+        double panR = 1.0;
+        double panVis = 0.0;
+        double coh = 0.0;
+        double fadeOut = 1.0;
+        double lastEnv = 0.0;
+        std::uint64_t bornSeq = 0;
+    };
+    struct GrainParams {
+        double durationSec = 0.085;
+        double overlap = 2.0;
+        double stretch = 0.0;
+        double shape = 0.5;
+        double spray = 0.0;
+        double reverseProb = 0.0;
+        double spread = 0.0;
+        bool sync = false;
+    };
     struct StrataHead {
         double cursor = 0.0;
         double pingDir = 1.0;
         double scrubPos = 0.0;
         bool scrubInit = false;
-        double freezePhase = 0.0;
+        bool freezeInit = false;
+        double freezeScan = 0.0;
+        double freezeOrigin = 0.0;
+        double freezeHopTimer = 0.0;
+        double freezeNorm = 1.0;
+        std::uint64_t grainSeq = 0;
+        std::uint32_t grainRng = 0x9E3779B9u;
+        std::array<Grain, kMaxGrains> grains{};
     };
     StrataHead strataHead{};
     StrataHead prevStrataHead{};
+    StrataHead dirFadeHead{};
     double scrubFadeMs = -1.0;
     double scrubCoef = 1.0;
+    std::array<hba::dsp::DcBlocker, 2> freezeDc{};
     std::array<hba::dsp::Adaa1<hba::dsp::TanhShaper>, 2> postShaper{};
     std::array<hba::dsp::SvfState, 2> postTiltLp{};
     std::array<hba::dsp::Lr4Highpass, 2> strataHp{};
@@ -557,6 +635,7 @@ struct Engine::Impl {
         std::array<double, kNumVoices> fmModPhase = kInitPhases;
         StrataHead strataHead{};
         StrataHead prevStrataHead{};
+        StrataHead dirFadeHead{};
 
         void reset() noexcept LN_NONBLOCKING {
             midiNote = 29;
@@ -572,6 +651,7 @@ struct Engine::Impl {
             fmModPhase = kInitPhases;
             strataHead = {};
             prevStrataHead = {};
+            dirFadeHead = {};
         }
     };
     std::array<PolyVoice, kMaxPolyVoices> polyVoices{};
@@ -608,7 +688,8 @@ struct Engine::Impl {
         smFilt2Res{}, smDisperse{}, smDensity{}, smWidth{}, smUnison{}, smDetune{}, smSubLevel{}, smSubWarmth{},
         smSubSplit{}, smSubCos{}, smSubSin{}, smGenMix{}, smStrataPos{}, smStrataSpan{}, smStrataPitch{},
         smStrataFine{}, smStrataFade{}, smStrataSplit{}, smPostDrive{}, smPostTone{}, smOutGain{}, smLimit{},
-        smCeiling{};
+        smCeiling{}, smGrainLen{}, smGrainOverlap{}, smGrainStretch{}, smGrainShape{}, smGrainSpray{}, smGrainReverse{},
+        smGrainSpread{};
 
     // Modulation matrix & curves
     ModCurves modCurves = defaultModCurves();
@@ -751,6 +832,7 @@ struct Engine::Impl {
             strataHp[ci].reset();
             g1BandSplit[ci].reset();
             g2BandSplit[ci].reset();
+            freezeDc[ci].reset();
         }
         rateHold = {0.0, 0.0};
         ratePhase = 0.0;
@@ -769,6 +851,8 @@ struct Engine::Impl {
         densityAtk = hba::dsp::onePoleCoef(0.006, 1.0 / sampleRate);
         densityRel = hba::dsp::onePoleCoef(0.075, 1.0 / sampleRate);
         tailDecayCoef = std::exp(-1.0 / std::max(1.0, 0.08 * sampleRate));
+        grainFadeStep = 1.0 / std::max(1.0, 0.005 * sampleRate);
+        freezeNormCoef = hba::dsp::onePoleCoef(0.0015, 1.0 / sampleRate);
 
         for (auto& dec : decimators)
             dec.prepare(osFactor);
@@ -783,6 +867,7 @@ struct Engine::Impl {
             shaperDc[static_cast<std::size_t>(c)].prepare(12.0, osRate);
             spiceDrive[static_cast<std::size_t>(c)].prepare(osRate);
             prevSpiceDrive[static_cast<std::size_t>(c)].prepare(osRate);
+            freezeDc[static_cast<std::size_t>(c)].prepare(25.0, sampleRate);
         }
         subRotator.prepare(sampleRate);
         limiter.prepare(sampleRate);
@@ -806,6 +891,7 @@ struct Engine::Impl {
         subWarmthLpState = 0.0;
         strataHead = {};
         prevStrataHead = {};
+        dirFadeHead = {};
         scrubFadeMs = -1.0;
         scrubCoef = 1.0;
         wasResculpt = false;
@@ -876,6 +962,17 @@ struct Engine::Impl {
         smOutGain.reset();
         smLimit.reset();
         smCeiling.reset();
+        smGrainLen.reset();
+        smGrainOverlap.reset();
+        smGrainStretch.reset();
+        smGrainShape.reset();
+        smGrainSpray.reset();
+        smGrainReverse.reset();
+        smGrainSpread.reset();
+        activeStrataDir = StrataDir::pingPong;
+        prevStrataDir = StrataDir::pingPong;
+        strataDirInit = false;
+        strataDirXfade = 1.0;
 
         freePpq = 0.0;
         releasePpq = -1.0;
@@ -913,7 +1010,15 @@ struct Engine::Impl {
             fmModPhase = kInitPhases;
             strataHead.cursor = 0.0;
             strataHead.pingDir = 1.0;
-            strataHead.freezePhase = 0.0;
+            strataHead.freezeInit = false;
+            strataHead.freezeScan = 0.0;
+            strataHead.freezeOrigin = 0.0;
+            strataHead.freezeHopTimer = 0.0;
+            strataHead.freezeNorm = 1.0;
+            for (auto& g : strataHead.grains)
+                g.active = false;
+            dirFadeHead = {};
+            strataDirXfade = 1.0;
         }
         if (snapPitch)
             smNoteMidi.reset();
@@ -968,6 +1073,7 @@ struct Engine::Impl {
             pv.fmModPhase = kInitPhases;
             pv.strataHead = {};
             pv.prevStrataHead = {};
+            pv.dirFadeHead = {};
         }
         if (wasQuiet || currentGlideMode == GlideMode::legato)
             pv.smNote.reset();
@@ -1057,9 +1163,9 @@ struct Engine::Impl {
         }
     }
 
-    // Mipmapped, click-free equal-power Strata reader with Forward, Reverse, Ping-Pong, Scrub, and Granular Freeze.
+    // Mipmapped, click-free equal-power Strata reader with Forward, Reverse, Ping-Pong, Scrub, and 16-Grain Freeze.
     void readStrataSlot(const PrintBuffer& slot, StrataHead& head, double pitchRatio, double pos01, double span01,
-                        StrataDir dir, double fadeMs, double scrubInertia, float& outL,
+                        StrataDir dir, double fadeMs, double scrubInertia, const GrainParams& grain, float& outL,
                         float& outR) noexcept LN_NONBLOCKING {
         const double totalLen = static_cast<double>(slot.length);
         const double winLen =
@@ -1074,29 +1180,334 @@ struct Engine::Impl {
         const double fadeSamples = std::clamp(fadeMs, 2.0, 80.0) * 0.001 * slotSr;
 
         if (dir == StrataDir::freeze) {
-            // Dual 180-degree-offset equal-power sine-windowed granular hold centered at pos01, chromatically pitched!
+            // 16-grain output-time granular engine: decoupled chromatic pitch & duration, continuous time-stretch,
+            // exact active-cloud stereo variance normalization (zero overlap automation blasts or WSOLA cliffs),
+            // 2/3-stage bandlimited stereo WSOLA phase alignment, C1 Pluck/Sine/Tukey window, anti-comb Spray,
+            // golden-ratio Weyl Reverse & Stereo Pan — zero mid-grain Doppler or clicks!
             head.scrubInit = false;
-            const double maxGrain = std::max(32.0, totalLen - 2.0);
-            const double grainLo = std::min(0.025 * slotSr, maxGrain);
-            const double grainHi = std::min(0.18 * slotSr, maxGrain);
-            const double grainLen = std::clamp(winLen * 0.18, grainLo, std::max(grainLo, grainHi));
-            const double center = std::clamp(pos01, 0.0, 1.0) * std::max(0.0, totalLen - grainLen - 2.0);
-            head.freezePhase += step / grainLen;
-            head.freezePhase -= std::floor(head.freezePhase);
+            const FreezeWindow fw = computeFreezeWindow(totalLen, slotSr, pos01, span01, grain.durationSec);
+            const double grainOutSamples = std::max(0.006 * sampleRate, grain.durationSec * sampleRate);
 
-            const double pA = head.freezePhase;
-            const double pB = hba::dsp::frac(pA + 0.5);
-            const double wA = std::sin(kPi * pA); // equal-power sine pair: sin^2 + cos^2 = 1
-            const double wB = std::sin(kPi * pB);
+            if (!head.freezeInit) {
+                head.freezeInit = true;
+                head.freezeScan = 0.0;
+                head.freezeOrigin = fw.originBase;
+                head.freezeHopTimer = 0.0;
+                head.freezeNorm = 1.0;
+                head.grainSeq = 0;
+                head.grainRng = 0x9E3779B9u;
+                for (auto& g : head.grains)
+                    g.active = false;
+            }
 
-            float lA = 0.0f, rA = 0.0f, lB = 0.0f, rB = 0.0f;
-            readMipStereo(slot, center + pA * grainLen, mipLevel, lA, rA);
-            readMipStereo(slot, center + pB * grainLen, mipLevel, lB, rB);
-            outL = static_cast<float>(wA * static_cast<double>(lA) + wB * static_cast<double>(lB));
-            outR = static_cast<float>(wA * static_cast<double>(rA) + wB * static_cast<double>(rB));
-            head.cursor = std::clamp((center + pA * grainLen) - winStart, 0.0, winLen);
+            if (std::abs(grain.stretch) > 1.0e-5 && fw.scanLen > 1.0e-6) {
+                head.freezeScan += grain.stretch * srScale;
+                if (head.freezeScan >= fw.scanLen || head.freezeScan <= -fw.scanLen)
+                    head.freezeScan = std::fmod(head.freezeScan, fw.scanLen);
+            }
+
+            double spawnOrigin = fw.originBase;
+            if (fw.scanLen > 1.0e-6) {
+                double rel = (fw.originBase - fw.scanLo) + head.freezeScan;
+                if (rel > fw.scanLen || rel < 0.0)
+                    rel -= std::floor(rel / fw.scanLen) * fw.scanLen;
+                spawnOrigin = std::clamp(fw.scanLo + rel, 0.0, fw.maxOrigin);
+            }
+            head.freezeOrigin = spawnOrigin;
+
+            const double targetHop = std::max(32.0, grainOutSamples / std::clamp(grain.overlap, 0.25, 8.0));
+            if (head.freezeHopTimer > targetHop)
+                head.freezeHopTimer = targetHop;
+
+            const auto nextRand01 = [&]() noexcept LN_NONBLOCKING -> double {
+                std::uint32_t x = head.grainRng;
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                head.grainRng = x == 0u ? 0x9E3779B9u : x;
+                return static_cast<double>(head.grainRng & 0x00FFFFFFu) / 16777216.0;
+            };
+
+            if (head.freezeHopTimer <= 0.0) {
+                int freeIdx = -1;
+                int oldestIdx = -1;
+                bool anyDying = false;
+                std::uint64_t oldestSeq = ~0ull;
+                for (int gi = 0; gi < kMaxGrains; ++gi) {
+                    const auto& g = head.grains[static_cast<std::size_t>(gi)];
+                    if (!g.active) {
+                        freeIdx = gi;
+                        break;
+                    }
+                    if (g.dying) {
+                        anyDying = true;
+                    } else if (g.bornSeq < oldestSeq) {
+                        oldestSeq = g.bornSeq;
+                        oldestIdx = gi;
+                    }
+                }
+                // Cap simultaneous voice-steals to 1 dying grain so rapid grainLen drops never murder the cloud.
+                if (freeIdx < 0 && !anyDying && oldestIdx >= 0)
+                    head.grains[static_cast<std::size_t>(oldestIdx)].dying = true;
+
+                if (freeIdx >= 0) {
+                    auto& g = head.grains[static_cast<std::size_t>(freeIdx)];
+                    const std::uint64_t seq = head.grainSeq++;
+                    constexpr double kPhi = 0.6180339887498949;
+                    const double weyl = hba::dsp::frac(static_cast<double>(seq + 1u) * kPhi);
+                    const double revWeyl = hba::dsp::frac(static_cast<double>(seq) * kPhi + 0.5);
+                    const bool rev =
+                        (grain.reverseProb >= 0.999) || (grain.reverseProb > 1.0e-4 && revWeyl < grain.reverseProb);
+
+                    const double sprayAmp = grain.spray * grain.spray * std::min(0.35 * fw.maxPos, 0.45 * slotSr);
+                    const double sprayOff = sprayAmp > 0.5 ? ((nextRand01() * 2.0 - 1.0) * sprayAmp) : 0.0;
+                    double gStart = mirrorPos(spawnOrigin + sprayOff, fw.maxPos);
+                    const double gDir = rev ? -1.0 : 1.0;
+                    if (rev)
+                        gStart = mirrorPos(gStart + std::min(fw.maxPos * 0.5, grainOutSamples * step), fw.maxPos);
+
+                    // 2/3-stage joint-stereo bandlimited WSOLA phase alignment whenever an active same-direction grain
+                    // overlaps (low Spray): correlates L+R jointly, preserves reflected parity, and records measured
+                    // coherence so even mid-cloud overlap drops stay phase-aligned and gain-exact!
+                    double gCoh = 0.0;
+                    if (grain.spray < 0.40 && fw.maxPos >= 128.0) {
+                        Grain* refG = nullptr;
+                        for (auto& og : head.grains) {
+                            if (og.active && !og.dying && og.dir == gDir &&
+                                (refG == nullptr || og.bornSeq > refG->bornSeq))
+                                refG = &og;
+                        }
+                        if (refG == nullptr) {
+                            gCoh = 1.0;
+                        } else {
+                            const double span2 = 2.0 * fw.maxPos;
+                            const auto wrap2 = [span2](double p) noexcept LN_NONBLOCKING -> double {
+                                if (p >= 0.0 && p < span2)
+                                    return p;
+                                return std::clamp(p - std::floor(p / span2) * span2, 0.0, span2);
+                            };
+                            const double rootHz = std::clamp(hba::dsp::midiToHz(slot.rootMidiNote), 24.0, 2000.0);
+                            const double maxPeriod = std::max(32.0, std::min(2048.0, fw.maxPos * 0.25));
+                            const double period = std::clamp(slotSr / rootHz, 32.0, maxPeriod);
+                            const double refRaw = wrap2(refG->readPos);
+                            constexpr int kTaps = 12;
+                            // Non-uniform full-cycle offsets: locks 40 Hz fundamental AND 1..4 kHz midrange without
+                            // periodic-stride aliasing!
+                            constexpr std::array<double, kTaps> kTapFrac{0.0,  0.015, 0.04, 0.08, 0.14, 0.22,
+                                                                         0.33, 0.45,  0.58, 0.71, 0.84, 0.96};
+
+                            int mipIdx = -1;
+                            int mipDiv = 1;
+                            if (period >= 384.0 && !slot.mipLeft[2].empty() &&
+                                slot.mipLeft[2].size() == slot.mipRight[2].size()) {
+                                mipIdx = 2;
+                                mipDiv = 8;
+                            } else if (period >= 192.0 && !slot.mipLeft[1].empty() &&
+                                       slot.mipLeft[1].size() == slot.mipRight[1].size()) {
+                                mipIdx = 1;
+                                mipDiv = 4;
+                            } else if (period >= 96.0 && !slot.mipLeft[0].empty() &&
+                                       slot.mipLeft[0].size() == slot.mipRight[0].size()) {
+                                mipIdx = 0;
+                                mipDiv = 2;
+                            }
+                            const auto& cLeft =
+                                mipIdx >= 0 ? slot.mipLeft[static_cast<std::size_t>(mipIdx)] : slot.left;
+                            const auto& cRight =
+                                mipIdx >= 0 ? slot.mipRight[static_cast<std::size_t>(mipIdx)] : slot.right;
+                            const int cLen = mipIdx >= 0 ? static_cast<int>(cLeft.size()) : slot.length;
+                            const double invMipDiv = 1.0 / static_cast<double>(mipDiv);
+
+                            const auto stereoCoarse = [&](double pos, double& oL, double& oR) noexcept LN_NONBLOCKING {
+                                const int idx =
+                                    std::clamp(static_cast<int>(mirrorPos(pos, fw.maxPos) * invMipDiv), 0, cLen - 1);
+                                const auto ui = static_cast<std::size_t>(idx);
+                                oL = static_cast<double>(cLeft[ui]);
+                                oR = static_cast<double>(cRight[ui]);
+                            };
+                            const auto stereoBase = [&](double pos, double& oL, double& oR) noexcept LN_NONBLOCKING {
+                                const int idx =
+                                    std::clamp(static_cast<int>(mirrorPos(pos, fw.maxPos)), 0, slot.length - 1);
+                                const auto ui = static_cast<std::size_t>(idx);
+                                oL = static_cast<double>(slot.left[ui]);
+                                oR = static_cast<double>(slot.right[ui]);
+                            };
+
+                            // Stage 1: Coarse search across ±0.5 period on pre-filtered bandlimited mipmap
+                            const double coarseStride =
+                                std::max(static_cast<double>(mipDiv), period / static_cast<double>(kTaps));
+                            std::array<double, kTaps> refCL{}, refCR{};
+                            double refCE = 0.0;
+                            for (int k = 0; k < kTaps; ++k) {
+                                const auto ku = static_cast<std::size_t>(k);
+                                stereoCoarse(refRaw + gDir * (static_cast<double>(k) * coarseStride), refCL[ku],
+                                             refCR[ku]);
+                                refCE += refCL[ku] * refCL[ku] + refCR[ku] * refCR[ku];
+                            }
+                            double bestOff = 0.0;
+                            constexpr int kCoarseSteps = 24;
+                            const double coarseStep = period / static_cast<double>(kCoarseSteps);
+                            if (refCE > 1.0e-8) {
+                                double bestScore = -2.0;
+                                for (int s = 0; s < kCoarseSteps; ++s) {
+                                    const double off =
+                                        (static_cast<double>(s) / static_cast<double>(kCoarseSteps) - 0.5) * period;
+                                    const double candRaw = wrap2(gStart + off);
+                                    double dot = 0.0, candE = 0.0;
+                                    for (int k = 0; k < kTaps; ++k) {
+                                        const auto ku = static_cast<std::size_t>(k);
+                                        double cL = 0.0, cR = 0.0;
+                                        stereoCoarse(candRaw + gDir * (static_cast<double>(k) * coarseStride), cL, cR);
+                                        dot += refCL[ku] * cL + refCR[ku] * cR;
+                                        candE += cL * cL + cR * cR;
+                                    }
+                                    if (candE > 1.0e-8) {
+                                        const double score = dot / std::sqrt(refCE * candE);
+                                        if (score > bestScore) {
+                                            bestScore = score;
+                                            bestOff = off;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Stage 2 (& Stage 3 when coarseStep > 4): Full-rate broadband stereo refinement
+                            std::array<double, kTaps> refFL{}, refFR{};
+                            double refFE = 0.0;
+                            for (int k = 0; k < kTaps; ++k) {
+                                const auto ku = static_cast<std::size_t>(k);
+                                stereoBase(refRaw + gDir * (kTapFrac[ku] * period), refFL[ku], refFR[ku]);
+                                refFE += refFL[ku] * refFL[ku] + refFR[ku] * refFR[ku];
+                            }
+                            if (refFE > 1.0e-8) {
+                                double bestScore = -2.0;
+                                double bestCand = wrap2(gStart + bestOff);
+                                const auto refineAround = [&](double centerOff, double halfSpan,
+                                                              int steps) noexcept LN_NONBLOCKING -> double {
+                                    double localBestOff = centerOff;
+                                    for (int s = 0; s < steps; ++s) {
+                                        const double u =
+                                            steps > 1 ? (static_cast<double>(s) / static_cast<double>(steps - 1)) : 0.5;
+                                        const double off = centerOff + (u * 2.0 - 1.0) * halfSpan;
+                                        const double candRaw = wrap2(gStart + off);
+                                        double dot = 0.0, candE = 0.0;
+                                        for (int k = 0; k < kTaps; ++k) {
+                                            const auto ku = static_cast<std::size_t>(k);
+                                            double cL = 0.0, cR = 0.0;
+                                            stereoBase(candRaw + gDir * (kTapFrac[ku] * period), cL, cR);
+                                            dot += refFL[ku] * cL + refFR[ku] * cR;
+                                            candE += cL * cL + cR * cR;
+                                        }
+                                        if (candE > 1.0e-8) {
+                                            const double score = dot / std::sqrt(refFE * candE);
+                                            if (score > bestScore) {
+                                                bestScore = score;
+                                                localBestOff = off;
+                                                bestCand = candRaw;
+                                            }
+                                        }
+                                    }
+                                    return localBestOff;
+                                };
+                                bestOff = refineAround(bestOff, coarseStep, 9);
+                                if (coarseStep > 4.0)
+                                    bestOff = refineAround(bestOff, coarseStep * 0.25, 5);
+                                if (bestScore > -1.5) {
+                                    gStart = bestCand;
+                                    gCoh = std::clamp(bestScore, 0.0, 1.0);
+                                    if (refG->coh < gCoh)
+                                        refG->coh = gCoh;
+                                }
+                            }
+                        }
+                    }
+
+                    const double sideSign = ((seq & 1u) != 0u) ? 1.0 : -1.0;
+                    const double pan = sideSign * (0.45 + 0.55 * weyl) * grain.spread;
+                    const double panAng = (pan + 1.0) * (kPi * 0.25);
+
+                    g.active = true;
+                    g.dying = false;
+                    g.readPos = gStart;
+                    g.phase = 0.0;
+                    g.phaseInc = 1.0 / grainOutSamples;
+                    g.shape = grain.shape;
+                    g.dir = gDir;
+                    g.panL = std::cos(panAng) * 1.4142135623730951;
+                    g.panR = std::sin(panAng) * 1.4142135623730951;
+                    g.panVis = pan;
+                    g.coh = gCoh;
+                    g.fadeOut = 1.0;
+                    g.lastEnv = 0.0;
+                    g.bornSeq = seq;
+
+                    double hop = targetHop;
+                    if (!grain.sync && grain.spray > 1.0e-4) {
+                        const double j = (nextRand01() * 2.0 - 1.0) * (0.14 * grain.spray);
+                        hop = std::max(32.0, hop * (1.0 + j));
+                    }
+                    head.freezeHopTimer += hop;
+                } else {
+                    head.freezeHopTimer = 8.0;
+                }
+            }
+            head.freezeHopTimer -= 1.0;
+
+            double accL = 0.0, accR = 0.0;
+            double cohFwdL = 0.0, cohFwdR = 0.0;
+            double cohRevL = 0.0, cohRevR = 0.0;
+            double incohPowL = 0.0, incohPowR = 0.0;
+            for (auto& g : head.grains) {
+                if (!g.active)
+                    continue;
+                const double w = law::grainWindow(g.phase, g.shape) * g.fadeOut;
+                g.lastEnv = w;
+                if (w > 1.0e-6) {
+                    const double pos = mirrorPos(g.readPos, fw.maxPos);
+                    float gL = 0.0f, gR = 0.0f;
+                    readMipStereo(slot, pos, mipLevel, gL, gR);
+                    const double wL = w * g.panL;
+                    const double wR = w * g.panR;
+                    accL += wL * static_cast<double>(gL);
+                    accR += wR * static_cast<double>(gR);
+                    const double c = g.coh;
+                    const double u2 = 1.0 - c * c;
+                    if (g.dir >= 0.0) {
+                        cohFwdL += wL * c;
+                        cohFwdR += wR * c;
+                    } else {
+                        cohRevL += wL * c;
+                        cohRevR += wR * c;
+                    }
+                    incohPowL += wL * wL * u2;
+                    incohPowR += wR * wR * u2;
+                }
+                g.readPos += g.dir * step;
+                g.phase += g.phaseInc;
+                if (g.dying) {
+                    g.fadeOut -= grainFadeStep;
+                    if (g.fadeOut <= 0.0)
+                        g.active = false;
+                }
+                if (g.phase >= 1.0)
+                    g.active = false;
+            }
+
+            const double varL = cohFwdL * cohFwdL + cohRevL * cohRevL + incohPowL;
+            const double varR = cohFwdR * cohFwdR + cohRevR * cohRevR + incohPowR;
+            const double cloudAmp = std::sqrt(0.5 * (varL + varR));
+            const double targetNorm = 1.0 / std::max(1.0, cloudAmp);
+            head.freezeNorm += freezeNormCoef * (targetNorm - head.freezeNorm);
+
+            accL *= head.freezeNorm;
+            accR *= head.freezeNorm;
+            outL = static_cast<float>(hba::dsp::softGuard(accL, 1.8, 3.0));
+            outR = static_cast<float>(hba::dsp::softGuard(accR, 1.8, 3.0));
+            head.cursor = spawnOrigin - winStart;
             return;
         }
+
+        head.freezeInit = false;
 
         if (dir == StrataDir::scrub) {
             const double targetPos = std::clamp(pos01, 0.0, 0.9999) * (totalLen - 2.0);
@@ -1252,8 +1663,37 @@ struct Engine::Impl {
         const auto strataRoute = static_cast<StrataRoute>(
             std::clamp(params.choice(ParamId::strataRoute), 0, static_cast<int>(choices::strataRoute.size()) - 1));
         const bool strataKeytrack = params.on(ParamId::strataKeytrack);
+        const bool grainSync = params.on(ParamId::grainSync);
         const auto playMode = static_cast<PlayMode>(std::clamp(params.choice(ParamId::playMode), 0, 2));
         const auto glideMode = static_cast<GlideMode>(std::clamp(params.choice(ParamId::glideMode), 0, 1));
+        if (!strataDirInit || inSilentSleep) {
+            if (!strataDirInit || strataDir != activeStrataDir) {
+                if (strataDir == StrataDir::freeze) {
+                    freezeDc[0].reset();
+                    freezeDc[1].reset();
+                }
+            }
+            activeStrataDir = strataDir;
+            prevStrataDir = strataDir;
+            strataDirXfade = 1.0;
+            strataDirInit = true;
+        } else if (strataDir != activeStrataDir) {
+            prevStrataDir = activeStrataDir;
+            activeStrataDir = strataDir;
+            strataDirXfade = 0.0;
+            dirFadeHead = strataHead;
+            for (auto& pv : polyVoices)
+                pv.dirFadeHead = pv.strataHead;
+            if (activeStrataDir == StrataDir::freeze) {
+                strataHead.freezeInit = false;
+                for (auto& pv : polyVoices)
+                    pv.strataHead.freezeInit = false;
+                if (prevStrataDir != StrataDir::freeze) {
+                    freezeDc[0].reset();
+                    freezeDc[1].reset();
+                }
+            }
+        }
         if (filt1Mode != prevFilt1Mode) {
             resetFilt1State(filt1Mode);
             prevFilt1Mode = filt1Mode;
@@ -1538,6 +1978,21 @@ struct Engine::Impl {
                     const double rF1Key = std::clamp(eff(ParamId::filt1Keytrack), 0.0, 1.0);
                     const double rF1 =
                         law::filt1EffectiveHz(std::clamp(eff(ParamId::filt1Hz), 24.0, 18000.0), rF1Key, restMidi);
+                    const double rGrainLen = std::clamp(eff(ParamId::grainLen), law::kGrainMinMs, law::kGrainMaxMs);
+                    const double rGrainOverlap = std::clamp(eff(ParamId::grainOverlap), 0.25, 8.0);
+                    const double rGrainStretch = std::clamp(eff(ParamId::grainStretch), -2.0, 2.0);
+                    const double rGrainShape = std::clamp(eff(ParamId::grainShape), 0.0, 1.0);
+                    const double rGrainSpray = std::clamp(eff(ParamId::grainSpray), 0.0, 1.0);
+                    const double rGrainReverse = std::clamp(eff(ParamId::grainReverse), 0.0, 1.0);
+                    const double rGrainSpread = std::clamp(eff(ParamId::grainSpread), 0.0, 1.0);
+                    const GrainParams restGrain{law::grainDurationSec(rGrainLen, grainSync, bpm),
+                                                rGrainOverlap,
+                                                rGrainStretch,
+                                                rGrainShape,
+                                                rGrainSpray,
+                                                rGrainReverse,
+                                                rGrainSpread,
+                                                grainSync};
                     publishTelemetry(
                         params, liveCfgs, clk, src, modSends, modPhases, routeSends, sums, rF1,
                         std::clamp(eff(ParamId::filt1Res), 0.0, 0.96), rF1Key,
@@ -1555,8 +2010,8 @@ struct Engine::Impl {
                         std::clamp(eff(ParamId::width), 0.0, 1.0), std::clamp(eff(ParamId::unison), 0.0, 1.0),
                         std::clamp(eff(ParamId::detune), 0.0, 80.0), std::clamp(eff(ParamId::subLevel), 0.0, 1.0),
                         std::clamp(eff(ParamId::subWarmth), 0.0, 1.0), std::clamp(eff(ParamId::subSplit), 55.0, 220.0),
-                        eff(ParamId::subPhase), currentPrint, 0, false, wantPadNote, restNote, restHz, bpm, 0.0f, 0.0f,
-                        0.0f, 0.0f, 1.0f);
+                        eff(ParamId::subPhase), rGrainLen, restGrain, strataDir, currentPrint, 0, false, wantPadNote,
+                        restNote, restHz, bpm, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
                 }
                 continue;
             }
@@ -1570,6 +2025,7 @@ struct Engine::Impl {
             double padFilt1Oct = 0.0, padFilt2Oct = 0.0, padDrive = 0.0, padRes1 = 0.0, padRes2 = 0.0;
             double padTone = 0.0, padDetune = 0.0, padWidth = 0.0, padDisperse = 0.0, padDensity = 0.0;
             double padSubWarm = 0.0, padSubPhase = 0.0, padGenMix = 0.0, padStrataPos = 0.0, padStrataSpan = 0.0;
+            double padGrainLenOct = 0.0;
 
             switch (padProg) {
             case PadProgram::sculpt:
@@ -1588,7 +2044,10 @@ struct Engine::Impl {
             case PadProgram::strata:
                 padStrataPos = dx * 0.50;
                 padGenMix = dy * 0.50;
-                padStrataSpan = -std::max(0.0, dy) * 0.45;
+                if (strataDir == StrataDir::freeze)
+                    padGrainLenOct = -dy * 1.4;
+                else
+                    padStrataSpan = -std::max(0.0, dy) * 0.45;
                 break;
             case PadProgram::disperse:
                 padFilt1Oct = dx * 1.8;
@@ -1643,6 +2102,15 @@ struct Engine::Impl {
             const double tPostDrive = std::clamp(eff(ParamId::postDrive), 0.0, 1.0);
             const double tPostTone = std::clamp(eff(ParamId::postTone), -1.0, 1.0);
             const double tOutGain = hba::dsp::dbToGain(std::clamp(eff(ParamId::outputGain), -18.0, 6.0));
+            const double tGrainLen = std::clamp(
+                padGrainLenOct != 0.0 ? eff(ParamId::grainLen) * std::exp2(padGrainLenOct) : eff(ParamId::grainLen),
+                law::kGrainMinMs, law::kGrainMaxMs);
+            const double tGrainOverlap = std::clamp(eff(ParamId::grainOverlap), 0.25, 8.0);
+            const double tGrainStretch = std::clamp(eff(ParamId::grainStretch), -2.0, 2.0);
+            const double tGrainShape = std::clamp(eff(ParamId::grainShape), 0.0, 1.0);
+            const double tGrainSpray = std::clamp(eff(ParamId::grainSpray), 0.0, 1.0);
+            const double tGrainReverse = std::clamp(eff(ParamId::grainReverse), 0.0, 1.0);
+            const double tGrainSpread = std::clamp(eff(ParamId::grainSpread), 0.0, 1.0);
 
             const double sF1Key = smFilt1Keytrack.step(tF1Key, controlCoef);
             const double sF1Raw = smFilt1.step(tF1Base, controlCoef);
@@ -1674,6 +2142,21 @@ struct Engine::Impl {
             const double sOutGain = smOutGain.step(tOutGain, controlCoef);
             const double sLimit = smLimit.step(targetLimit, controlCoef);
             const double sCeiling = smCeiling.step(targetCeiling, controlCoef);
+            const double sGrainLen = smGrainLen.step(tGrainLen, controlCoef);
+            const double sGrainOverlap = smGrainOverlap.step(tGrainOverlap, controlCoef);
+            const double sGrainStretch = smGrainStretch.step(tGrainStretch, controlCoef);
+            const double sGrainShape = smGrainShape.step(tGrainShape, controlCoef);
+            const double sGrainSpray = smGrainSpray.step(tGrainSpray, controlCoef);
+            const double sGrainReverse = smGrainReverse.step(tGrainReverse, controlCoef);
+            const double sGrainSpread = smGrainSpread.step(tGrainSpread, controlCoef);
+            const GrainParams grainParams{law::grainDurationSec(sGrainLen, grainSync, bpm),
+                                          sGrainOverlap,
+                                          sGrainStretch,
+                                          sGrainShape,
+                                          sGrainSpray,
+                                          sGrainReverse,
+                                          sGrainSpread,
+                                          grainSync};
 
             // Vector-smoothed Sub Phase (zero 360->0 wrap click)
             const double subPhaseRad = hba::dsp::frac(rawSubPhase / 360.0) * kTwoPi;
@@ -1768,17 +2251,22 @@ struct Engine::Impl {
             const double pitchStTotal = sStrataPitch + sStrataFine * 0.01;
             if (hasValidPrint && sGenMix > 1.0e-5) {
                 const auto& slot = *currentPrint;
-                if (strataDir == StrataDir::scrub && sStrataFade != scrubFadeMs) {
+                const bool fadingDir = strataDirXfade < 1.0;
+                if ((activeStrataDir == StrataDir::scrub || (fadingDir && prevStrataDir == StrataDir::scrub)) &&
+                    sStrataFade != scrubFadeMs) {
                     scrubFadeMs = sStrataFade;
                     scrubCoef =
                         hba::dsp::onePoleCoef(std::clamp(sStrataFade * 0.001 * 1.4, 0.004, 0.12), 1.0 / sampleRate);
                 }
-                const auto readVoiceStrata = [&](StrataHead& curH, StrataHead& oldH, double vMidi, double vGain) {
+                double strataCurL = 0.0, strataCurR = 0.0;
+                double strataPrevL = 0.0, strataPrevR = 0.0;
+                const auto readVoiceStrata = [&](StrataHead& curH, StrataHead& oldH, StrataHead& dirH, double vMidi,
+                                                 double vGain) {
                     const double trackOffset = strataKeytrack ? (vMidi - static_cast<double>(slot.rootMidiNote)) : 0.0;
                     const double pitchRatio = std::exp2((trackOffset + pitchStTotal) / 12.0);
                     float curL = 0.0f, curR = 0.0f;
-                    readStrataSlot(slot, curH, pitchRatio, sStrataPos, sStrataSpan, strataDir, sStrataFade, scrubCoef,
-                                   curL, curR);
+                    readStrataSlot(slot, curH, pitchRatio, sStrataPos, sStrataSpan, activeStrataDir, sStrataFade,
+                                   scrubCoef, grainParams, curL, curR);
                     double l = static_cast<double>(curL);
                     double r = static_cast<double>(curR);
                     if (printXfade < 1.0 && prints.previous() != nullptr && prints.previous()->valid()) {
@@ -1787,26 +2275,52 @@ struct Engine::Impl {
                             strataKeytrack ? (vMidi - static_cast<double>(oldSlot.rootMidiNote)) : 0.0;
                         const double oldRatio = std::exp2((oldOff + pitchStTotal) / 12.0);
                         float oldL = 0.0f, oldR = 0.0f;
-                        readStrataSlot(oldSlot, oldH, oldRatio, sStrataPos, sStrataSpan, strataDir, sStrataFade,
-                                       scrubCoef, oldL, oldR);
+                        readStrataSlot(oldSlot, oldH, oldRatio, sStrataPos, sStrataSpan, activeStrataDir, sStrataFade,
+                                       scrubCoef, grainParams, oldL, oldR);
                         const double ang = printXfade * (kPi * 0.5);
                         l = std::sin(ang) * l + std::cos(ang) * static_cast<double>(oldL);
                         r = std::sin(ang) * r + std::cos(ang) * static_cast<double>(oldR);
                     }
-                    strataRawL += l * vGain;
-                    strataRawR += r * vGain;
+                    strataCurL += l * vGain;
+                    strataCurR += r * vGain;
+                    if (fadingDir) {
+                        float prevL = 0.0f, prevR = 0.0f;
+                        readStrataSlot(slot, dirH, pitchRatio, sStrataPos, sStrataSpan, prevStrataDir, sStrataFade,
+                                       scrubCoef, grainParams, prevL, prevR);
+                        strataPrevL += static_cast<double>(prevL) * vGain;
+                        strataPrevR += static_cast<double>(prevR) * vGain;
+                    }
                 };
 
                 if (!isPoly4) {
-                    readVoiceStrata(strataHead, prevStrataHead, totalMidi, 1.0);
+                    readVoiceStrata(strataHead, prevStrataHead, dirFadeHead, totalMidi, 1.0);
                 } else {
                     for (int pi = 0; pi < kMaxPolyVoices; ++pi) {
                         auto& pv = polyVoices[static_cast<std::size_t>(pi)];
                         if (pv.ampEnv.value <= 1.0e-6)
                             continue;
                         const double vGain = pv.ampEnv.value * ((1.0 - velAmt) + velAmt * pv.vel) * polyNorm;
-                        readVoiceStrata(pv.strataHead, pv.prevStrataHead, pv.smNote.value() + sBend, vGain);
+                        readVoiceStrata(pv.strataHead, pv.prevStrataHead, pv.dirFadeHead, pv.smNote.value() + sBend,
+                                        vGain);
                     }
+                }
+                if (activeStrataDir == StrataDir::freeze) {
+                    // Strip sub-25 Hz DC pulses from ultra-short asymmetric grains before Re-Sculpt Drive/Filter 1!
+                    strataCurL = freezeDc[0].process(strataCurL);
+                    strataCurR = freezeDc[1].process(strataCurR);
+                }
+                if (fadingDir) {
+                    if (prevStrataDir == StrataDir::freeze) {
+                        strataPrevL = freezeDc[0].process(strataPrevL);
+                        strataPrevR = freezeDc[1].process(strataPrevR);
+                    }
+                    const double dAng = strataDirXfade * (kPi * 0.5);
+                    strataRawL = std::sin(dAng) * strataCurL + std::cos(dAng) * strataPrevL;
+                    strataRawR = std::sin(dAng) * strataCurR + std::cos(dAng) * strataPrevR;
+                    strataDirXfade = std::min(1.0, strataDirXfade + xfadeStep);
+                } else {
+                    strataRawL = strataCurL;
+                    strataRawR = strataCurR;
                 }
                 if (printXfade < 1.0)
                     printXfade = std::min(1.0, printXfade + xfadeStep);
@@ -2390,9 +2904,10 @@ struct Engine::Impl {
                 publishTelemetry(params, liveCfgs, clk, src, modSends, modPhases, routeSends, sums, sF1, sF1Res, sF1Key,
                                  sDrive, sAsym, sTone, sF2, sF2Res, sGenMix, sStrataPos, sStrataSpan, sStrataPitch,
                                  sStrataFine, sStrataFade, sStrataSplit, sPostDrive, sPostTone, sDisperse, sDensity,
-                                 sWidth, sUnison, sDetune, sSubLvl, sSubWarm, sSubSplit, rawSubPhase, currentPrint,
-                                 activeVoicesNow, effectiveAmpEnv > 1.0e-3, wantPadNote, soundingNote, baseHz, bpm,
-                                 blockPeakL, blockPeakR, rmsVal, blockSubPk, static_cast<float>(minLimGain));
+                                 sWidth, sUnison, sDetune, sSubLvl, sSubWarm, sSubSplit, rawSubPhase, sGrainLen,
+                                 grainParams, strataDir, currentPrint, activeVoicesNow, effectiveAmpEnv > 1.0e-3,
+                                 wantPadNote, soundingNote, baseHz, bpm, blockPeakL, blockPeakR, rmsVal, blockSubPk,
+                                 static_cast<float>(minLimGain));
             }
         }
     }
@@ -2406,9 +2921,10 @@ struct Engine::Impl {
                           double sStrataPos, double sStrataSpan, double sStrataPitch, double sStrataFine,
                           double sStrataFade, double sStrataSplit, double sPostDrive, double sPostTone,
                           double sDisperse, double sDensity, double sWidth, double sUnison, double sDetune,
-                          double sSubLvl, double sSubWarm, double sSubSplit, double rawSubPhase,
-                          const PrintBuffer* currentPrint, int numActiveVoices, bool isSounding, bool isPadOn,
-                          int soundingNote, double baseHz, double bpm, float pkL, float pkR, float rmsVal, float subPk,
+                          double sSubLvl, double sSubWarm, double sSubSplit, double rawSubPhase, double sGrainLen,
+                          const GrainParams& grain, StrataDir strataDir, const PrintBuffer* currentPrint,
+                          int numActiveVoices, bool isSounding, bool isPadOn, int soundingNote, double baseHz,
+                          double bpm, float pkL, float pkR, float rmsVal, float subPk,
                           float limGain) noexcept LN_NONBLOCKING {
         tel.peakL = pkL;
         tel.peakR = pkR;
@@ -2483,6 +2999,13 @@ struct Engine::Impl {
         setEff(ParamId::subWarmth, sSubWarm);
         setEff(ParamId::subSplit, sSubSplit);
         setEff(ParamId::subPhase, hba::dsp::frac(rawSubPhase / 360.0) * 360.0);
+        setEff(ParamId::grainLen, sGrainLen);
+        setEff(ParamId::grainOverlap, grain.overlap);
+        setEff(ParamId::grainStretch, grain.stretch);
+        setEff(ParamId::grainShape, grain.shape);
+        setEff(ParamId::grainSpray, grain.spray);
+        setEff(ParamId::grainReverse, grain.reverseProb);
+        setEff(ParamId::grainSpread, grain.spread);
 
         const std::array<double, kNumVoices>* phases = &voicePhase;
         const StrataHead* dispHead = &strataHead;
@@ -2499,18 +3022,56 @@ struct Engine::Impl {
         for (int v = 0; v < kNumVoices; ++v)
             tel.voicePhases[static_cast<std::size_t>(v)] = static_cast<float>((*phases)[static_cast<std::size_t>(v)]);
 
+        tel.activeGrainCount = 0;
         if (currentPrint != nullptr && currentPrint->valid()) {
             const auto& slot = *currentPrint;
             tel.hasPrint = true;
             tel.generation = slot.generation;
             tel.printRootMidi = slot.rootMidiNote;
             const double totalLen = static_cast<double>(slot.length);
-            const double winLen = std::max(256.0, totalLen * sStrataSpan);
+            const double winLen =
+                std::min(totalLen, std::max(std::min(256.0, totalLen), totalLen * std::clamp(sStrataSpan, 0.05, 1.0)));
             const double maxStart = std::max(0.0, totalLen - winLen);
-            const double winStart = sStrataPos * maxStart;
-            tel.loopStartNorm = static_cast<float>(winStart / totalLen);
-            tel.loopEndNorm = static_cast<float>(std::min(1.0, (winStart + winLen) / totalLen));
-            tel.playheadNorm = static_cast<float>(std::clamp((winStart + dispHead->cursor) / totalLen, 0.0, 1.0));
+            const double winStart = std::clamp(sStrataPos, 0.0, 1.0) * maxStart;
+            if (strataDir == StrataDir::freeze) {
+                const double slotSr = slot.sampleRate > 8000.0 ? slot.sampleRate : sampleRate;
+                const FreezeWindow fw =
+                    computeFreezeWindow(totalLen, slotSr, sStrataPos, sStrataSpan, grain.durationSec);
+                const bool liveFreeze = isSounding && sGenMix > 1.0e-5 && dispHead->freezeInit;
+                if (std::abs(grain.stretch) > 1.0e-4) {
+                    tel.loopStartNorm = static_cast<float>(fw.scanLo / totalLen);
+                    tel.loopEndNorm =
+                        static_cast<float>(std::min(1.0, (fw.scanLo + fw.scanLen + fw.refFootprint) / totalLen));
+                } else {
+                    const double anchor =
+                        liveFreeze ? std::clamp(dispHead->freezeOrigin, 0.0, fw.maxOrigin) : fw.originBase;
+                    tel.loopStartNorm = static_cast<float>(anchor / totalLen);
+                    tel.loopEndNorm = static_cast<float>(std::min(1.0, (anchor + fw.refFootprint) / totalLen));
+                }
+                tel.playheadNorm = liveFreeze
+                                       ? static_cast<float>(std::clamp(dispHead->freezeOrigin / totalLen, 0.0, 1.0))
+                                       : tel.loopStartNorm;
+                if (liveFreeze) {
+                    int outCount = 0;
+                    for (const auto& g : dispHead->grains) {
+                        if (!g.active || g.lastEnv <= 1.0e-3)
+                            continue;
+                        if (outCount >= TelemetrySnapshot::kMaxVisualGrains)
+                            break;
+                        auto& gv = tel.grains[static_cast<std::size_t>(outCount++)];
+                        gv.posNorm =
+                            static_cast<float>(std::clamp(mirrorPos(g.readPos, fw.maxPos) / totalLen, 0.0, 1.0));
+                        gv.env = static_cast<float>(std::clamp(g.lastEnv, 0.0, 1.0));
+                        gv.pan = static_cast<float>(std::clamp(g.panVis, -1.0, 1.0));
+                        gv.dir = static_cast<float>(g.dir);
+                    }
+                    tel.activeGrainCount = outCount;
+                }
+            } else {
+                tel.loopStartNorm = static_cast<float>(winStart / totalLen);
+                tel.loopEndNorm = static_cast<float>(std::min(1.0, (winStart + winLen) / totalLen));
+                tel.playheadNorm = static_cast<float>(std::clamp((winStart + dispHead->cursor) / totalLen, 0.0, 1.0));
+            }
         } else {
             tel.hasPrint = false;
             tel.generation = 0;
@@ -2635,11 +3196,21 @@ PrintBuffer Engine::renderPrint(const Params& params, const ModRoutes& routes, c
         nextGen = 2;
     }
 
-    // Settle envelope, smoothers, and decimator latency ending seamlessly at bar boundary (ppq = quarters -> 0.0)
+    // Settle envelope, smoothers, and decimator latency ending seamlessly at bar boundary (ppq = quarters -> 0.0).
+    // When stacking a Freeze cloud, warm up at least one full grain duration so bar 0 starts at full steady-state!
+    const auto bakeDir = static_cast<StrataDir>(
+        std::clamp(bakeParams.choice(ParamId::strataDir), 0, static_cast<int>(choices::strataDir.size()) - 1));
+    const bool freezeStack = (isStack && bakeDir == StrataDir::freeze);
+    double warmSec = 0.05;
+    if (freezeStack) {
+        const double gSec =
+            law::grainDurationSec(bakeParams[ParamId::grainLen], bakeParams.on(ParamId::grainSync), safeBpm);
+        warmSec = std::clamp(gSec * 1.15, 0.08, 0.55);
+    }
     baker.noteOn(actualRoot, 0.95f);
     const double qPerSample = safeBpm / (60.0 * sr);
     std::vector<float> warmL(512, 0.0f), warmR(512, 0.0f);
-    const int warmBlocks = std::max(3, static_cast<int>((0.05 * sr) / 512.0));
+    const int warmBlocks = std::max(3, static_cast<int>(std::ceil((warmSec * sr) / 512.0)));
     const int warmTotal = warmBlocks * 512;
     double warmStartPpq = quarters - static_cast<double>(warmTotal) * qPerSample;
     while (warmStartPpq < 0.0)
@@ -2650,7 +3221,14 @@ PrintBuffer Engine::renderPrint(const Params& params, const ModRoutes& routes, c
     }
     // Keep smoothers & decimator warm, restart retrig clock & Gen-3 head cleanly at bar 0, and drop exact latency!
     baker.impl_->noteSamples = 0;
-    baker.impl_->strataHead = {};
+    if (freezeStack) {
+        // Carry active warmed-up grain cloud cleanly across sample 0 (zero fade-in hole or DC drop transient)
+        baker.impl_->strataHead.freezeScan = 0.0;
+        if (bakeParams[ParamId::grainOverlap] < 1.0f)
+            baker.impl_->strataHead.freezeHopTimer = 0.0;
+    } else {
+        baker.impl_->strataHead = {};
+    }
 
     const int latency = std::max(0, baker.latencySamples());
     const int totalRender = targetSamples + latency;

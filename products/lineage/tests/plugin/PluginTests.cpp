@@ -47,7 +47,7 @@ TEST_CASE("Lineage 2.0 exposes <= 64 automatable parameters in exact banks of 8 
         if (params[i]->isAutomatable())
             ++automatable;
     }
-    CHECK(automatable == 56);
+    CHECK(automatable == 64);
     CHECK(automatable <= 64);
     CHECK(automatable % 8 == 0);
 

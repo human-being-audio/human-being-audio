@@ -273,6 +273,11 @@ class TabRow final : public visage::Frame, public Live {
     void mouseDown(const visage::MouseEvent& e) override;
     void mouseMove(const visage::MouseEvent& e) override;
     void mouseExit(const visage::MouseEvent& e) override;
+    bool keyPress(const visage::KeyEvent& key) override;
+    void focusChanged(bool focused, bool clicked) override {
+        focusCue_.changed(focused, clicked);
+        redraw();
+    }
 
   private:
     float originX();
@@ -285,6 +290,7 @@ class TabRow final : public visage::Frame, public Live {
     float dotKey_ = -1.0f;
     bool right_ = false;
     int drawn_ = -2;
+    hba::ui::FocusVisibility focusCue_;
 };
 
 // A quiet text button. An action control, so keyboard focus and screen readers reach it.

@@ -76,7 +76,7 @@ enum class ParamId : std::uint8_t {
     filt2Mode,
     outputGain,
 
-    // Bank 7 (48..55): Strata routing, dynamics & ceiling (total = 56 automatable = 7 full banks of 8)
+    // Bank 7 (48..55): Strata routing, dynamics & ceiling
     strataDir,
     strataBlend,
     strataRoute,
@@ -85,6 +85,16 @@ enum class ParamId : std::uint8_t {
     ampVelocity,
     limit,
     ceiling,
+
+    // Bank 8 (56..63): Granular Freeze engine (total = 64 automatable = 8 full banks of 8, Ableton Live max)
+    grainLen,
+    grainOverlap,
+    grainStretch,
+    grainShape,
+    grainSpray,
+    grainReverse,
+    grainSpread,
+    grainSync,
 
     // Non-automatable performance/voicing/host controls
     padTouch,
@@ -218,7 +228,7 @@ constexpr ParamId modParam(int mod, ModField field) {
 constexpr ParamId macroParam(int macro) { return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + macro); }
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
-enum class Unit : std::uint8_t { none, percent, ms, cents, degrees, dB, hz, semitones, speed };
+enum class Unit : std::uint8_t { none, percent, ms, cents, degrees, dB, hz, semitones, speed, multiplier };
 enum class ModScale : std::uint8_t { automatic, none, linear, octaves, wrap };
 
 struct ParamSpec {
@@ -864,6 +874,93 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::toggle("limit", "Limiter", true, true),
     {"ceiling", "Ceiling", ParamKind::continuous, -6.0f, 0.0f, -0.3f, Unit::dB, 1.0f, {}, true, ModScale::none, 0.0f},
 
+    // Bank 8: Granular Freeze engine (automatable & modulatable for modern glitch & cloud synthesis)
+    {"grainLen",
+     "Grain Length",
+     ParamKind::continuous,
+     8.0f,
+     500.0f,
+     85.0f,
+     Unit::ms,
+     0.0f,
+     {},
+     true,
+     ModScale::octaves,
+     2.5f},
+    {"grainOverlap",
+     "Grain Overlap",
+     ParamKind::continuous,
+     0.25f,
+     8.0f,
+     2.0f,
+     Unit::multiplier,
+     0.0f,
+     {},
+     true,
+     ModScale::octaves,
+     2.5f},
+    {"grainStretch",
+     "Grain Stretch",
+     ParamKind::continuous,
+     -2.0f,
+     2.0f,
+     0.0f,
+     Unit::multiplier,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     2.0f},
+    {"grainShape",
+     "Grain Window",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.5f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.8f},
+    {"grainSpray",
+     "Grain Spray",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.0f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.85f},
+    {"grainReverse",
+     "Grain Reverse",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.0f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     1.0f},
+    {"grainSpread",
+     "Grain Pan",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.0f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     1.0f},
+    detail::toggle("grainSync", "Grain Sync", false, true),
+
     // Non-automatable performance / voicing / quality controls
     detail::toggle("padTouch", "Pad Touch", false, false),
     detail::toggle("padHold", "Drone Hold", false, false),
@@ -917,13 +1014,14 @@ constexpr bool tableIsValid() {
 } // namespace detail
 
 static_assert(detail::tableIsValid(), "Lineage parameter table is inconsistent");
-static_assert(detail::automatableCount() == 56 && detail::automatableCount() <= 64 &&
+static_assert(detail::automatableCount() == 64 && detail::automatableCount() <= 64 &&
                   detail::automatableCount() % 8 == 0,
               "Lineage automatable parameters must sit in whole banks of 8, <= 64 for Ableton Live");
 static_assert(static_cast<int>(ParamId::macro8) == 7 && spec(ParamId::macro8).key == "macro8",
               "the eight macros must occupy Bank 1 (indices 0..7)");
 static_assert(spec(ParamId::filt1Hz).key == "filt1Hz" && spec(ParamId::strataSplit).key == "strataSplit" &&
-                  spec(ParamId::ceiling).key == "ceiling" && spec(ParamId::quality).key == "quality",
+                  spec(ParamId::ceiling).key == "ceiling" && spec(ParamId::grainLen).key == "grainLen" &&
+                  spec(ParamId::grainSync).key == "grainSync" && spec(ParamId::quality).key == "quality",
               "kParams order must match ParamId");
 static_assert(spec(modParam(0, ModField::on)).key == "mod1On" &&
                   spec(modParam(5, ModField::swing)).key == "mod6Swing" &&

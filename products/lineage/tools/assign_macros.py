@@ -31,6 +31,7 @@ VALID_DESTS = {
     "filt1Hz", "filt1Res", "drive", "tone", "filt2Hz", "filt2Res", "genMix", "subLevel",
     "unison", "detune", "subWarmth", "subSplit", "subPhase", "asym", "filt1Keytrack", "motion",
     "strataPos", "strataSpan", "strataPitch", "strataFine", "strataFade", "postDrive", "postTone", "strataSplit",
+    "grainLen", "grainOverlap", "grainStretch", "grainShape", "grainSpray", "grainReverse", "grainSpread",
     "disperse", "density", "width", "glide", "attack", "decay", "sustain", "release",
     "outputGain", "ampVelocity",
     *(f"mod{m}Phase" for m in range(1, 7)),
@@ -76,11 +77,11 @@ MACROS = {
     ],
     "04-strata-glass-freeze.json": [
         ("Vowel", {"filt1Hz": 0.82, "filt1Res": 0.36, "outputGain": -0.18}),
-        ("Scan", {"strataPos": 0.88, "strataFine": 0.48}),
-        ("Grain", {"tone": -0.72, "drive": 0.68, "outputGain": -0.20}),
+        ("Stretch", {"grainStretch": 0.72, "strataPos": 0.72, "grainSpray": 0.38}),
+        ("Glitch", {"grainLen": -0.78, "grainOverlap": -0.72, "grainShape": -0.58}),
         ("Phaser", {"filt2Hz": -0.94, "filt2Res": -0.70, "postTone": (-0.66, MAP_EARLY)}),
         ("Drift", {"mod2Depth": 0.50, "mod3Depth": 0.50}),
-        ("Shift", {"strataPitch": 0.66, "genMix": -0.48}),
+        ("Cloud", {"grainOverlap": 0.58, "grainSpread": 0.54, "strataPitch": 0.50}),
         ("Weight", {"subWarmth": 0.90, "subSplit": 0.58, "outputGain": -0.16}),
         ("Glass", {"disperse": 0.72, "postTone": 0.58, "width": -0.68}),
     ],
@@ -404,10 +405,10 @@ MACROS = {
     ],
     "37-halftime-freeze-monolith.json": [
         ("Comb", {"filt1Hz": 0.80, "filt1Res": 0.36, "outputGain": -0.18}),
-        ("Freeze", {"strataPos": 0.88, "strataPitch": 0.52}),
+        ("Ratchet", {"grainLen": -0.84, "grainOverlap": -0.62, "grainShape": -0.45}),
         ("Heat", {"drive": 0.74, "postDrive": 0.44, "outputGain": -0.22}),
         ("Notch", {"filt2Hz": -0.94, "filt2Res": -0.82, "mod2Depth": -0.46}),
-        ("Drift", {"mod2Depth": 0.50, "mod3Depth": 0.50}),
+        ("Reverse", {"grainReverse": 0.85, "grainStretch": -0.68, "grainSpread": 0.45}),
         ("Live", {"genMix": -0.72, "tone": -0.52}),
         ("Sub", {"subWarmth": 0.90, "subSplit": 0.60, "outputGain": -0.16}),
         ("Focus", {"disperse": 0.74, "postTone": 0.56, "width": -0.62}),
@@ -504,12 +505,16 @@ def problems(name, preset):
             return f"macro{k} does not rest at 0.0"
     matrix = preset.get("modMatrix", [])
     has_strata = bool(preset.get("autoPrint", False)) or preset.get("genMix", 0.0) > 0.01
+    is_freeze = has_strata and preset.get("strataDir") == "Freeze"
+    grain_dests = {"grainLen", "grainOverlap", "grainStretch", "grainShape", "grainSpray", "grainReverse", "grainSpread"}
     for e in matrix:
         dest = e.get("dest", "")
         if dest not in VALID_DESTS:
             return f'unknown modulation destination "{dest}"'
         if not has_strata and dest in ("postDrive", "postTone"):
             return f'dead Strata-only destination "{dest}" on non-Strata preset'
+        if not is_freeze and dest in grain_dests:
+            return f'dead Freeze-only destination "{dest}" on non-Freeze preset'
     used = {e["source"] for e in matrix if e.get("amount", 0) != 0}
     missing = [str(k) for k in range(1, 9) if f"Macro {k}" not in used]
     if missing:

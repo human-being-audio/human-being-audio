@@ -1080,6 +1080,7 @@ TabRow::TabRow(Context& context, std::vector<std::string> items, std::function<i
     : context_(context), selected_(std::move(selected)), onSelect_(std::move(onSelect)) {
     strip_.setItems(std::move(items));
     strip_.setStyle(designSize, designGap, 24.0f);
+    setAcceptsKeystrokes(true);
     context_.live.push_back(this);
 }
 
@@ -1134,12 +1135,34 @@ void TabRow::draw(visage::Canvas& canvas) {
             x += w + context_.px(18.0f);
         }
     }
+    if (focusCue_.visible)
+        hba::ui::drawKeyboardFocus(canvas, *this, context_.scale);
 }
 
 void TabRow::mouseDown(const visage::MouseEvent& e) {
     const int idx = strip_.hit(e.position.x - originX(), e.position.y);
     if (idx >= 0 && onSelect_)
         onSelect_(idx);
+}
+
+bool TabRow::keyPress(const visage::KeyEvent& key) {
+    if (key.isMainModifier() || focusCue_.byClick || !onSelect_)
+        return false;
+    const int n = static_cast<int>(strip_.items().size());
+    if (n <= 1)
+        return false;
+    const int cur = std::clamp(selected_ ? selected_() : 0, 0, n - 1);
+    using Key = visage::KeyCode;
+    const auto code = key.keyCode();
+    if (code == Key::Left || code == Key::Up) {
+        onSelect_((cur + n - 1) % n);
+        return true;
+    }
+    if (code == Key::Right || code == Key::Down || code == Key::Space || code == Key::Return) {
+        onSelect_((cur + 1) % n);
+        return true;
+    }
+    return false;
 }
 
 void TabRow::mouseMove(const visage::MouseEvent& e) {
