@@ -1,35 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// The controls of the Spectral Bench are the studio kit's (hba/kit/controls.h): engraved tapes, token
+// rows, switches, tabs, text buttons and the envelope graph.
 #pragma once
 
 #include "theme.h"
 
-#include <hba/ui/controls.h>
-
-#include <span>
-#include <string>
+#include <hba/kit/controls.h>
 
 namespace vl::ui {
 
-using ParamFrame = hba::ui::ParamFrameBase<Context, ParamId, ParamSpec, ParamKind>;
-using Knob = hba::ui::StandardKnob<ParamFrame>;
-using Row = hba::ui::StandardRow<ParamFrame, ParamKind>;
-using Chip = hba::ui::StandardChip<ParamFrame>;
-
-inline constexpr hba::ui::PillStyle kPillStyle{0.86f, 0.92f, 0.16f, 0.95f, 0.48f, colour::onColour};
-using PillButton = hba::ui::PillButton<Context, kPillStyle>;
-
-inline void drawLabel(visage::Canvas& canvas, const Context& context, const std::string& text, float x, float y,
-                      float width, float height, unsigned colourArgb = colour::textDim,
-                      visage::Font::Justification justification = visage::Font::kLeft, float designSize = type::label,
-                      Weight weight = Weight::medium) {
-    hba::ui::drawLabel(canvas, context.scale, text, x, y, width, height, colourArgb, justification, designSize, weight);
-}
-
-inline void drawCurve(visage::Canvas& canvas, const Context& context, std::span<const float> values, float x, float y,
-                      float width, float height, unsigned colourArgb, float low = -1.0f, float high = 1.0f,
-                      float fillAlpha = 0.0f, float baseline = 0.0f, float designThickness = metric::stroke) {
-    hba::ui::drawCurve(canvas, context.scale, values, x, y, width, height, colourArgb, low, high, fillAlpha, baseline,
-                       designThickness);
-}
+using hba::kit::EnvGraph;
+using hba::kit::ParamFrame;
+using hba::kit::TabRow;
+using hba::kit::Tape;
+using hba::kit::TextButton;
+using hba::kit::Toggle;
+using hba::kit::TokenRow;
+using hba::kit::TokenStrip;
 
 } // namespace vl::ui

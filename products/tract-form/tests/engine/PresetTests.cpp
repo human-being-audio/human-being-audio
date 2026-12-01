@@ -94,19 +94,23 @@ struct Rendered {
 // with the same tilt span and harmonic tolerance as tf-render --metrics. The
 // renders run in parallel (each owns its engine); checks happen afterwards, on
 // this thread.
-std::vector<Rendered> renderBank(bool lanesOff) {
+std::vector<Rendered> renderBank(bool still) {
     std::vector<std::future<Rendered>> jobs;
     for (const auto& file : presetFiles()) {
-        jobs.push_back(std::async(std::launch::async, [file, lanesOff] {
+        jobs.push_back(std::async(std::launch::async, [file, still] {
             Rendered r;
             r.path = file.path;
             const auto preset = parsePreset(file.text);
-            if (!preset) return r;
+            if (!preset)
+                return r;
             r.preset = *preset;
 
             RenderRequest request;
             request.params = preset->params;
-            if (lanesOff) request.params[ParamId::motion] = 0.0f;
+            request.routes = preset->routes;
+            request.curves = preset->curves;
+            if (still)
+                request.params[ParamId::motion] = 0.0f; // the modulators send nothing
             request.note = kNote;
             request.bars = 2.0;
             request.oversampling = 4;
@@ -115,15 +119,18 @@ std::vector<Rendered> renderBank(bool lanesOff) {
             const auto audio = analysis::deinterleave(renderOffline(request, &stats));
             r.finite = allFinite(audio.left) && allFinite(audio.right);
 
+            // Measured where tf-render measures: the parameters as the note plays them before anything moves.
+            const auto played = modulated(request.params, request.routes,
+                                          restingSources(request.params, request.velocity, request.note));
             analysis::MetricsRequest q;
             q.sampleRate = kRate;
-            q.subFreq = splitHz(request.params, request.note);
-            q.xover = request.params[ParamId::xover];
+            q.subFreq = splitHz(played, request.note);
+            q.xover = played[ParamId::xover];
             q.steadyBegin = static_cast<std::size_t>(frames(0.25, kRate));
             q.steadyEnd = static_cast<std::size_t>(stats.heldSamples);
             q.f0 = noteHz(kNote);
-            q.tiltUpperHz = 0.8 * request.params[ParamId::reach] * q.f0;
-            const auto spread = harmonicSpreadHz(request.params, q.f0, request.bpm);
+            q.tiltUpperHz = 0.8 * played[ParamId::reach] * q.f0;
+            const auto spread = harmonicSpreadHz(played, q.f0, request.bpm);
             q.harmonicToleranceHz = analysis::harmonicToleranceHz(spread.flatHz);
             q.perHarmonicHz = spread.perHarmonicHz;
             r.metrics = analysis::computeMetrics(audio, q);
@@ -135,11 +142,11 @@ std::vector<Rendered> renderBank(bool lanesOff) {
     return out;
 }
 
-// The x of every point of "lane<n>Curve" in the file as written, in file order
+// The x of every point of "mod<n>Curve" in the file as written, in file order
 // (the parser sorts points, so order has to be read from the text), or nullopt
 // when the file has no such key. Points are [x, y, tension, "segment"].
-std::optional<std::vector<double>> writtenCurveXs(const std::string& text, int lane) {
-    const std::string key = "\"lane" + std::to_string(lane + 1) + "Curve\"";
+std::optional<std::vector<double>> writtenCurveXs(const std::string& text, int mod) {
+    const std::string key = "\"" + modCurveKey(mod) + "\"";
     auto pos = text.find(key);
     if (pos == std::string::npos) return std::nullopt;
     pos = text.find('[', pos + key.size());
@@ -159,12 +166,22 @@ std::optional<std::vector<double>> writtenCurveXs(const std::string& text, int l
     return xs;
 }
 
-bool laneOn(const Params& p, int lane) {
-    return p.on(laneParam(lane, LaneField::on)) && p[laneParam(lane, LaneField::depth)] != 0.0f;
+// A modulator that is on, has depth and drives at least one route.
+bool modulating(const Preset& preset, int mod) {
+    const auto& p = preset.params;
+    if (!p.on(modParam(mod, ModField::on)) || p[modParam(mod, ModField::depth)] == 0.0f)
+        return false;
+    return std::any_of(preset.routes.begin(), preset.routes.end(),
+                       [mod](const ModRoute& r) { return r.active() && r.source == modulatorSource(mod); });
 }
 
-int followed(const Params& p, int lane) { return p.choice(laneParam(lane, LaneField::follow)) - 1; }  // -1: Own
+bool routes(const Preset& preset, int mod, ParamId dest) {
+    return std::any_of(preset.routes.begin(), preset.routes.end(), [&](const ModRoute& r) {
+        return r.active() && r.source == modulatorSource(mod) && modDestInfo(r.dest).param == dest;
+    });
+}
 
+int followed(const Params& p, int mod) { return p.choice(modParam(mod, ModField::follow)) - 1; } // -1: Own
 }
 
 TEST_CASE("every factory preset parses, is named and complete") {
@@ -183,18 +200,20 @@ TEST_CASE("every factory preset parses, is named and complete") {
         CHECK(std::find(kCategories.begin(), kCategories.end(), preset->category) != kCategories.end());
 
         // Every parameter is written out except quality, so a preset does not
-        // shift when a default changes.
+        // shift when a default changes; so are the matrix and the macros' names.
         for (const auto& spec : kParams) {
             CAPTURE(spec.key);
             const bool written = file.text.find("\"" + std::string(spec.key) + "\"") != std::string::npos;
             CHECK(written == (spec.key != "quality"));
         }
+        CHECK(file.text.find("\"modMatrix\"") != std::string::npos);
+        CHECK(file.text.find("\"macroNames\"") != std::string::npos);
     }
 }
 
-TEST_CASE("the Coupled Reese preset is the parameter defaults") {
+TEST_CASE("the Coupled Reese preset is the default patch") {
     // The plugin starts on the defaults and names them Coupled Reese, so the
-    // file must match the table exactly.
+    // file must match the table, the default routes and macro names exactly.
     bool found = false;
     for (const auto& file : presetFiles()) {
         const auto preset = parsePreset(file.text);
@@ -205,21 +224,56 @@ TEST_CASE("the Coupled Reese preset is the parameter defaults") {
             CAPTURE(kParams[i].key);
             CHECK(preset->params.values[i] == defaults.values[i]);
         }
+        const auto routes = defaultRoutes();
+        for (std::size_t slot = 0; slot < routes.size(); ++slot) {
+            CAPTURE(slot);
+            CHECK(preset->routes[slot] == routes[slot]);
+        }
+        CHECK(preset->macroNames == defaultMacroNames());
         CHECK(file.text.find("Curve\"") == std::string::npos);  // no drawn curves either
     }
     CHECK(found);
 }
 
-TEST_CASE("every drawn curve belongs to a Custom lane and is well formed") {
+TEST_CASE("every factory preset names all eight macros and each one audibly moves something") {
+    // The same check as tools/assign_macros.py --check, and more: a macro's routes must move at least one
+    // destination away from where the preset has it (not pinned at the end of its range).
     for (const auto& file : presetFiles()) {
         CAPTURE(file.path);
         const auto preset = parsePreset(file.text);
         REQUIRE(preset.has_value());
-        for (int lane = 0; lane < kLaneCount; ++lane) {
-            CAPTURE(lane + 1);
-            const auto xs = writtenCurveXs(file.text, lane);
+        int slots = 0;
+        for (const auto& route : preset->routes)
+            slots += route.active() ? 1 : 0;
+        CHECK(slots <= kModSlotCount);
+        for (int k = 0; k < kMacroCount; ++k) {
+            CAPTURE(k + 1);
+            CHECK_FALSE(preset->macroNames[static_cast<std::size_t>(k)].empty());
+            CHECK(preset->params[macroParam(k)] == 0.0f); // so each preset sounds as designed
+            bool moves = false;
+            for (const auto& route : preset->routes) {
+                if (!route.active() || route.source != macroSource(k))
+                    continue;
+                const auto& info = modDestInfo(route.dest);
+                const double base = preset->params[info.param];
+                moves |= std::abs(applyModulation(info, base, route.amount) - applyModulation(info, base, 0.0)) >
+                         0.05 * info.reach;
+            }
+            CHECK(moves);
+        }
+    }
+}
+
+TEST_CASE("every drawn curve belongs to a Custom modulator and is well formed") {
+    for (const auto& file : presetFiles()) {
+        CAPTURE(file.path);
+        const auto preset = parsePreset(file.text);
+        REQUIRE(preset.has_value());
+        for (int mod = 0; mod < kModCount; ++mod) {
+            CAPTURE(mod + 1);
+            const auto xs = writtenCurveXs(file.text, mod);
             if (!xs) continue;
-            CHECK(preset->params.choice(laneParam(lane, LaneField::shape)) == static_cast<int>(LaneShape::custom));
+            CHECK(preset->params.choice(modParam(mod, ModField::shape)) == static_cast<int>(ModShape::custom));
             CHECK(xs->size() >= 2);
             CHECK(xs->size() <= static_cast<std::size_t>(kMaxCurvePoints));
             for (std::size_t i = 0; i < xs->size(); ++i) {
@@ -232,18 +286,18 @@ TEST_CASE("every drawn curve belongs to a Custom lane and is well formed") {
     }
 }
 
-TEST_CASE("no lane follows itself or a loop") {
+TEST_CASE("no modulator follows itself or a loop") {
     for (const auto& file : presetFiles()) {
         CAPTURE(file.path);
         const auto preset = parsePreset(file.text);
         REQUIRE(preset.has_value());
         const auto& p = preset->params;
-        for (int lane = 0; lane < kLaneCount; ++lane) {
-            CAPTURE(lane + 1);
-            CHECK(followed(p, lane) != lane);
-            // Walking the chain must reach a lane that plays its own shape.
-            int at = lane;
-            std::set<int> seen { lane };
+        for (int mod = 0; mod < kModCount; ++mod) {
+            CAPTURE(mod + 1);
+            CHECK(followed(p, mod) != mod);
+            // Walking the chain must reach a modulator that plays its own shape.
+            int at = mod;
+            std::set<int> seen{mod};
             while (followed(p, at) >= 0) {
                 at = followed(p, at);
                 const bool fresh = seen.insert(at).second;
@@ -255,8 +309,8 @@ TEST_CASE("no lane follows itself or a loop") {
 }
 
 TEST_CASE("the bank shows the movement system") {
-    // The 0.2 movement showcase: lanes sweeping Sculpt (the notch bank in
-    // motion), drawn curves and linked lanes. Counted so a later edit cannot
+    // The 0.2 movement showcase: modulators sweeping Sculpt (the notch bank in
+    // motion), drawn curves and linked modulators. Counted so a later edit cannot
     // quietly remove it.
     int sculpt = 0, custom = 0, following = 0;
     for (const auto& file : presetFiles()) {
@@ -264,11 +318,12 @@ TEST_CASE("the bank shows the movement system") {
         REQUIRE(preset.has_value());
         const auto& p = preset->params;
         bool hasSculpt = false, hasCustom = false, hasFollow = false;
-        for (int lane = 0; lane < kLaneCount; ++lane) {
-            if (!laneOn(p, lane)) continue;
-            hasSculpt |= laneTargetOf(p, lane) == LaneTarget::sculpt && p[ParamId::sculptDepth] != 0.0f;
-            hasCustom |= p.choice(laneParam(lane, LaneField::shape)) == static_cast<int>(LaneShape::custom);
-            hasFollow |= followed(p, lane) >= 0 && laneOn(p, followed(p, lane));
+        for (int mod = 0; mod < kModCount; ++mod) {
+            if (!modulating(*preset, mod))
+                continue;
+            hasSculpt |= routes(*preset, mod, ParamId::sculpt) && p[ParamId::sculptDepth] != 0.0f;
+            hasCustom |= p.choice(modParam(mod, ModField::shape)) == static_cast<int>(ModShape::custom);
+            hasFollow |= followed(p, mod) >= 0 && p.on(modParam(followed(p, mod), ModField::on));
         }
         sculpt += hasSculpt ? 1 : 0;
         custom += hasCustom ? 1 : 0;

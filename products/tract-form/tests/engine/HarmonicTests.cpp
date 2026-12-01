@@ -23,15 +23,16 @@ namespace {
 
 std::vector<NoteEvent> held(int note) { return { NoteEvent { 0, note, true } }; }
 
-Params lanesOff(Params p) {
-    for (int i = 0; i < kLaneCount; ++i) p[laneParam(i, LaneField::on)] = 0.0f;
+Params modulatorsOff(Params p) {
+    for (int i = 0; i < kModCount; ++i)
+        p[modParam(i, ModField::on)] = 0.0f;
     return p;
 }
 
 // The noise test's patch: everything that makes harmonics at full, detune on,
-// width 0, feedback 0.6 at one cycle, no lanes.
+// width 0, feedback 0.6 at one cycle, no modulators.
 Params noisyPatch() {
-    Params p = lanesOff(hotPatch());
+    Params p = modulatorsOff(hotPatch());
     p[ParamId::width] = 0.0f;
     p[ParamId::fbAmount] = 0.6f;
     p[ParamId::fbTime] = 2.0f;  // 1 cyc
@@ -96,7 +97,7 @@ TEST_CASE("reach bounds the harmonics at reach x f0 and never dims what is below
     // take more off the body the more Reach lets through (32 -> 64: -0.65 dB).
     // A2, so reach 4 x f0 is above the growl's high-pass.
     Setup s;
-    s.params = lanesOff(hotPatch());
+    s.params = modulatorsOff(hotPatch());
     s.params[ParamId::squash] = 0.0f;
     // The split at its lowest (1.5 x f0), so the band under reach x f0 is not
     // the sub's: at the default 2.75 the growl's high-pass sits at 300 Hz on A2.
@@ -135,7 +136,7 @@ TEST_CASE("reach is a low-pass at reach x f0 that leaves the band below alone", 
     // reach 256 shows Reach alone. A 24 dB/oct Butterworth is 14 dB down at
     // 1.5 x its cutoff and flat well below it.
     Setup s;
-    s.params = lanesOff(hotPatch());
+    s.params = modulatorsOff(hotPatch());
     s.params[ParamId::fbAmount] = 0.0f;
     s.params[ParamId::squash] = 0.0f;
     s.params[ParamId::growlLevel] = 0.1f;
@@ -200,8 +201,8 @@ void weightSweep(const Params& patch, const char* name, bool linear) {
 }
 
 TEST_CASE("weight leans the spectrum about the octave above its pivot", "[engine][harmonic]") {
-    weightSweep(lanesOff(Params::defaults()), "default, linear", true);
-    weightSweep(lanesOff(hotPatch()), "hot, linear", true);
+    weightSweep(modulatorsOff(playedDefaults()), "default, linear", true);
+    weightSweep(modulatorsOff(hotPatch()), "hot, linear", true);
 }
 
 TEST_CASE("weight on the hot patch as it stands, Squash and the growl clipper included", "[engine][harmonic][!mayfail]") {
@@ -209,7 +210,7 @@ TEST_CASE("weight on the hot patch as it stands, Squash and the growl clipper in
     // the less Weight leaves above the pivot octave, the less they take off
     // it, so that octave rises (+4.8 dB at weight 0.5, +6.7 at 1).
     // Printed so the interaction stays visible.
-    weightSweep(lanesOff(hotPatch()), "hot", false);
+    weightSweep(modulatorsOff(hotPatch()), "hot", false);
 }
 
 TEST_CASE("weight's blend is exactly dry at 0 and matched over the octave above the pivot", "[dsp][harmonic]") {
@@ -318,7 +319,7 @@ TEST_CASE("feedback in cycles is click-free under glide, for every cycle choice"
     const int choice = GENERATE(0, 1, 2, 3, 4);
     CAPTURE(choice);
     Setup s;
-    s.params = lanesOff(Params::defaults());
+    s.params = modulatorsOff(playedDefaults());
     s.params[ParamId::glide] = 150.0f;
     s.params[ParamId::fbTime] = static_cast<float>(choice);
     s.params[ParamId::fbAmount] = 0.6f;
@@ -344,7 +345,7 @@ TEST_CASE("fit 0 puts the sub at the output in phase with the master; fit rotate
     const int note = GENERATE(28, 29, 33);
     CAPTURE(note);
     Setup s;
-    s.params = lanesOff(Params::defaults());
+    s.params = modulatorsOff(playedDefaults());
     s.params[ParamId::growlLevel] = 0.0f;  // the output is the sub alone
     s.oversampling = 2;
     const double fs = s.sampleRate, f0 = noteHz(note);
@@ -377,7 +378,7 @@ TEST_CASE("fit 0 puts the sub at the output in phase with the master; fit rotate
 // (0.47 dB measured at F1; 1.14 dB when the growl sat 10 dB lower). Printed.
 TEST_CASE("fit changes how the sub and growl interleave: the crest factor of the sum", "[engine][harmonic][!mayfail]") {
     Setup s;
-    s.params = lanesOff(Params::defaults());
+    s.params = modulatorsOff(playedDefaults());
     s.oversampling = 2;
     const int note = 29;
     const double fs = s.sampleRate;
@@ -405,7 +406,7 @@ TEST_CASE("fit moves the short way round and does not click", "[engine][harmonic
     // 350 -> 10 degrees is a 20 degree move; the sub's phase moves smoothly
     // (the output is the sub alone, its sample-to-sample step stays that of a sine).
     Setup s;
-    s.params = lanesOff(Params::defaults());
+    s.params = modulatorsOff(playedDefaults());
     s.params[ParamId::growlLevel] = 0.0f;
     s.params[ParamId::fit] = 350.0f;
     Engine e;
@@ -430,7 +431,7 @@ TEST_CASE("beat lock: the whole growl beats once per division", "[engine][harmon
     // constant number of Hz and the modulator stays at f0, so every partial of
     // the (mono) growl beats at the same rate.
     Setup s;
-    s.params = lanesOff(Params::defaults());
+    s.params = modulatorsOff(playedDefaults());
     s.params[ParamId::beatLock] = 1.0f;
     s.params[ParamId::width] = 0.0f;
     s.params[ParamId::beat] = 5.0f / 8.0f;  // feel::beatLockIndex -> 5, 1/4
@@ -475,7 +476,7 @@ TEST_CASE("beat lock: each voice takes its share of the offset, with its sign", 
                             Case { 0.0f, 0.0f, 0.5, -0.5 }, Case { -10.0f, 30.0f, -0.25, 0.75 });
     CAPTURE(c.aDetune, c.bDetune);
     Setup s;
-    s.params = lanesOff(Params::defaults());
+    s.params = modulatorsOff(playedDefaults());
     s.params[ParamId::beatLock] = 1.0f;
     s.params[ParamId::beat] = 5.0f / 8.0f;  // 1/4
     s.params[ParamId::aDetune] = c.aDetune;
@@ -513,7 +514,7 @@ namespace {
 // clipper idle, no feedback) and the voices are not detuned, so the growl's
 // harmonics are lines and Sculpt's response shows as their level.
 Params sculptProbe() {
-    Params p = lanesOff(Params::defaults());
+    Params p = modulatorsOff(playedDefaults());
     p[ParamId::aDetune] = p[ParamId::bDetune] = 0.0f;
     p[ParamId::fbAmount] = 0.0f;
     p[ParamId::squash] = 0.0f;
@@ -565,7 +566,7 @@ TEST_CASE("sculpt: depth 0 bypasses the stage exactly", "[engine][harmonic][scul
     // With depth 0 every band is skipped, so where the bands would be, how many
     // and how wide cannot change a single bit.
     Setup s;
-    s.params = lanesOff(Params::defaults());
+    s.params = modulatorsOff(playedDefaults());
     s.params[ParamId::sculptDepth] = 0.0f;
     s.oversampling = 2;
     const auto a = render(s, held(29), 24000);
@@ -602,7 +603,7 @@ TEST_CASE("sculpt: sweeping the bank does not click", "[engine][harmonic][sculpt
     // what the same patch reaches with the bank held anywhere along the sweep.
     // Squash off and the growl clipper idle, so the step is Sculpt's own.
     Setup s;
-    s.params = lanesOff(Params::defaults());
+    s.params = modulatorsOff(playedDefaults());
     s.params[ParamId::sculptDepth] = -1.0f;
     s.params[ParamId::squash] = 0.0f;
     s.params[ParamId::growlLevel] = 0.1f;
@@ -635,10 +636,10 @@ TEST_CASE("sculpt: sweeping the bank does not click", "[engine][harmonic][sculpt
 }
 
 TEST_CASE("sculpt: notches do not make the growl noisy", "[engine][harmonic][sculpt]") {
-    // The default patch with lanes off: off-harmonic energy with the bank at
+    // The default patch with the modulators off: off-harmonic energy with the bank at
     // full depth against the bank off.
     Setup s;
-    s.params = lanesOff(Params::defaults());
+    s.params = modulatorsOff(playedDefaults());
     s.oversampling = 2;
     const int note = 29;
     const double fs = s.sampleRate;
@@ -651,7 +652,7 @@ TEST_CASE("sculpt: notches do not make the growl noisy", "[engine][harmonic][scu
 }
 
 TEST_CASE("sculpt on: block sizes 1, 7, 64 and 512 give identical output", "[engine][harmonic][sculpt]") {
-    // Six bands, full depth, swept by a lane-free automation every block: the
+    // Six bands, full depth, swept by automation every block, no modulators: the
     // control points must not depend on the block size.
     const std::vector<NoteEvent> events { { 0, 29, true }, { 3584 * 2, 36, true }, { 3584 * 4, 36, false } };
     const long long count = 3584 * 5;
@@ -680,7 +681,7 @@ TEST_CASE("every voice model and stack size stays on the harmonics with detune r
     const int note = GENERATE(29, 69);      // F1, A4
     CAPTURE(model, stack, note);
     Setup s;
-    s.params = lanesOff(Params::defaults());
+    s.params = modulatorsOff(playedDefaults());
     s.params[ParamId::aDetune] = s.params[ParamId::bDetune] = 0.0f;
     s.params[ParamId::spread] = 0.0f;
     s.params[ParamId::aModel] = s.params[ParamId::bModel] = static_cast<float>(model);
@@ -696,7 +697,7 @@ TEST_CASE("every filter type stays finite and bounded at full resonance and driv
     const int position = GENERATE(0, 1); // Pre, Post
     CAPTURE(type, position);
     Setup s;
-    s.params = lanesOff(hotPatch());
+    s.params = modulatorsOff(hotPatch());
     s.params[ParamId::aModel] = s.params[ParamId::bModel] = static_cast<float>(VoiceModel::saw);
     s.params[ParamId::filterType] = static_cast<float>(type);
     s.params[ParamId::filterPos] = static_cast<float>(position);

@@ -2,6 +2,7 @@
 // Shared modulation-curve interactive editor geometry & gesture state machine.
 #pragma once
 
+#include <algorithm>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
 
@@ -70,6 +71,14 @@ float bend(float tensionAtPress, float fromY, float toY, float dragValue);
 
 class Gesture {
   public:
+    // Opt-in: point heights also snap, to `divisions` equal steps across -1..1 (8 gives quarters of
+    // the half-range). Free (Shift) still moves freely. Off by default.
+    void setValueDivisions(int divisions) { valueDivisions_ = std::max(0, divisions); }
+    // Opt-in: the curve does not repeat (a route's response map). Points run 0..1 with the last allowed at 1,
+    // there is no segment before the first point or after the last, and nothing wraps around.
+    void setPeriodic(bool periodic) { periodic_ = periodic; }
+    float snapValue(float value, bool free) const;
+
     bool press(hba::dsp::Curve& curve, const Area& area, Pos at, int clicks, bool free, const Reach& reach);
     bool drag(hba::dsp::Curve& curve, const Area& area, Pos at, bool free);
     bool release(hba::dsp::Curve& curve, const Area& area, bool free);
@@ -85,6 +94,8 @@ class Gesture {
     float tension_ = 0.0f;
     float slop_ = 3.0f;
     bool moved_ = false;
+    int valueDivisions_ = 0;
+    bool periodic_ = true;
 };
 
 } // namespace hba::ui::edit

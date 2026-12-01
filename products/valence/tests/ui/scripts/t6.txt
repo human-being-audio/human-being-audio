@@ -1,0 +1,9 @@
+focus 1
+tick 30
+note off
+tick 500
+note on
+tick 5
+shot t6-p0.png
+tick 5
+shot t6-p1.png

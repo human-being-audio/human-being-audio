@@ -1,0 +1,10 @@
+param filterRouting 2
+focus 1
+tick 60
+note off
+tick 500
+note on
+tick 4
+shot t7-p2.png
+tick 4
+shot t7-p3.png

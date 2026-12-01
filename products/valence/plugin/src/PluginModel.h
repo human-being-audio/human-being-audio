@@ -16,6 +16,7 @@ class PluginModel final : public ui::Model {
     void begin(ParamId id) override;
     void beginNudge(ParamId id) override;
     void beginPair(ParamId a, ParamId b) override;
+    void beginJoined(ParamId id) override;
     void set(ParamId id, float real) override;
     void end(ParamId id) override;
     void endPair(ParamId a, ParamId b) override;
@@ -24,19 +25,34 @@ class PluginModel final : public ui::Model {
     void beginCurveEdit() override { recordUndoBoundary(); }
     void setCustomLfoCurve(int lane, const hba::dsp::Curve& curve) override { processor_.curves.set(lane, curve); }
 
+    std::string macroName(int k) const override {
+        return k >= 0 && k < kMacroCount ? processor_.macroNames()[static_cast<std::size_t>(k)] : std::string();
+    }
+    void setMacroName(int k, const std::string& name) override;
+    std::vector<std::string> favourites() const override;
+    bool setFavourites(const std::vector<std::string>& names) override;
+
+    std::vector<CurveShape> userCurves() const override;
+    bool setUserCurves(const std::vector<CurveShape>& shapes) override;
+
     ModSlot modSlot(int index) const override {
-        const auto m = processor_.modMatrix();
+        const auto& m = processor_.modMatrix();
         return (index >= 0 && index < kModSlotCount) ? m[static_cast<std::size_t>(index)] : ModSlot{};
     }
     void beginMatrixEdit() override { recordUndoBoundary(); }
+    void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
     void setModSlot(int index, const ModSlot& slot) override { processor_.setModSlot(index, slot); }
     std::string userWavName() const override { return processor_.userWavName(); }
+
+    const StageScope* stageScope() const override { return &processor_.engine().stageScope(); }
+    double sampleRate() const override { return processor_.engine().sampleRate(); }
 
     void refreshVisuals() override { visuals_ = processor_.telemetry.read(); }
     const TelemetrySnapshot& visuals() override { return visuals_; }
 
     std::string presetName() const override { return processor_.presets.currentName(); }
     std::vector<ui::PresetInfo> presets() const override { return processor_.presets.entries(); }
+    bool presetParams(int index, Params& out) const override { return processor_.presets.params(index, out); }
     void loadPreset(int index) override;
     void stepPreset(int delta) override;
     void savePreset() override { processor_.presets.saveUserPresetAsync(); }

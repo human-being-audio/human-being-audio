@@ -181,12 +181,32 @@ template <typename SpecT> float clampParamValue(const SpecT& s, float value) {
 }
 } // namespace detail
 
+// The keyboard focus cue: a quiet hairline, so it marks the control without hiding what it shows.
 inline void drawKeyboardFocus(visage::Canvas& canvas, const visage::Frame& control, float scale) {
     if (!control.hasKeyboardFocus())
         return;
-    canvas.setColor(colour::text);
-    canvas.roundedRectangleBorder(0, 0, control.width(), control.height(), 4 * scale, 1.5f * scale);
+    canvas.setColor(colour::withAlpha(colour::text, 0.42f));
+    canvas.roundedRectangleBorder(0, 0, control.width(), control.height(), 4 * scale, std::max(1.0f, 1.0f * scale));
 }
+
+// Focus reached from the keyboard shows the cue; focus taken by a click does not, as with
+// :focus-visible on the web. A control that was clicked also leaves Return and Space to the host
+// (Space is a DAW's transport), keeping only its own arrow nudges. A click is remembered across the
+// window losing and regaining focus (which hands focus back without a click); using the keyboard on
+// the control brings the cue back.
+struct FocusVisibility {
+    bool visible = false;
+    bool byClick = false;
+    void changed(bool focused, bool clicked) {
+        if (focused && clicked)
+            byClick = true;
+        visible = focused && !byClick;
+    }
+    void keyboardUsed() {
+        byClick = false;
+        visible = true;
+    }
+};
 
 struct ParamControlMetrics {
     float dragRange = 180.0f;
@@ -232,10 +252,14 @@ class ParamFrameBase : public visage::Frame, public Live, public ParameterContro
     void draw(visage::Canvas& canvas) final {
         drawn_ = value();
         paint(canvas);
-        drawKeyboardFocus(canvas, *this, context_.scale);
+        if (focusCue_.visible)
+            drawKeyboardFocus(canvas, *this, context_.scale);
     }
 
-    void focusChanged(bool, bool) override { redraw(); }
+    void focusChanged(bool focused, bool clicked) override {
+        focusCue_.changed(focused, clicked);
+        redraw();
+    }
 
     bool keyPress(const visage::KeyEvent& key) override {
         if (key.isMainModifier())
@@ -246,6 +270,10 @@ class ParamFrameBase : public visage::Frame, public Live, public ParameterContro
             return false;
         const float direction = code == Key::Left || code == Key::Down ? -1.0f : 1.0f;
         nudge(direction * Metrics.wheelStep * (key.isShiftDown() ? Metrics.fineScale : 1.0f));
+        if (!focusCue_.visible) {
+            focusCue_.keyboardUsed();
+            redraw();
+        }
         return true;
     }
 
@@ -352,6 +380,7 @@ class ParamFrameBase : public visage::Frame, public Live, public ParameterContro
     float lastY_ = 0.0f;
     bool hovered_ = false;
     bool dragging_ = false;
+    FocusVisibility focusCue_;
 };
 
 template <typename ParamFrameT> class StandardKnob final : public ParamFrameT {
@@ -662,10 +691,16 @@ template <typename ContextT> class ActionButtonBase : public visage::Frame, publ
         : context_(ctx), label_(std::move(label)), onClick_(std::move(onClick)) {
         setName(label_);
         setAcceptsKeystrokes(true);
-        onDraw() += [this](visage::Canvas& canvas) { drawKeyboardFocus(canvas, *this, context_.scale); };
+        onDraw() += [this](visage::Canvas& canvas) {
+            if (focusCue_.visible)
+                drawKeyboardFocus(canvas, *this, context_.scale);
+        };
     }
 
-    void focusChanged(bool, bool) override { redraw(); }
+    void focusChanged(bool focused, bool clicked) override {
+        focusCue_.changed(focused, clicked);
+        redraw();
+    }
 
     void setEnabledState(bool enabled) {
         if (enabled_ == enabled)
@@ -693,7 +728,7 @@ template <typename ContextT> class ActionButtonBase : public visage::Frame, publ
     void setAlternateAction(std::function<void()> fn) { alternate_ = std::move(fn); }
 
     bool keyPress(const visage::KeyEvent& key) override {
-        if (!enabled_ || key.isMainModifier())
+        if (!enabled_ || key.isMainModifier() || focusCue_.byClick) // after a click, Space is the host's
             return false;
         if (key.keyCode() != visage::KeyCode::Return && key.keyCode() != visage::KeyCode::Space)
             return false;
@@ -744,7 +779,8 @@ template <typename ContextT> class ActionButtonBase : public visage::Frame, publ
     void mouseDown(const visage::MouseEvent& e) override {
         if (!enabled_)
             return;
-        requestKeyboardFocus();
+        // No requestKeyboardFocus() here: Visage focuses a clicked frame that takes keystrokes, and
+        // says it was a click, so the cue stays hidden and Space stays with the host.
         if (e.shouldTriggerPopup()) {
             if (onRightClick_)
                 onRightClick_();
@@ -793,6 +829,7 @@ template <typename ContextT> class ActionButtonBase : public visage::Frame, publ
     bool hovered_ = false;
     bool pressed_ = false;
     bool draggedOut_ = false;
+    FocusVisibility focusCue_;
     visage::Point pressPos_{};
     std::function<void()> alternate_;
     std::function<void()> onClick_;

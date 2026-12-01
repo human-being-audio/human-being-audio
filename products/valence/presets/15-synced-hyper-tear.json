@@ -48,5 +48,82 @@
     "playMode": "Legato",
     "glide": 0.075,
     "monoSubHz": 120.0,
-    "outputGain": 1.5
+    "outputGain": 1.5,
+    "macroNames": [
+        "Tone",
+        "Snarl",
+        "Grit",
+        "Tear",
+        "Wobble",
+        "Weight",
+        "Bite",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 1",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 2",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Res 1",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "Drive",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "FM Amt",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 4",
+            "dest": "Hard Sync",
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 5",
+            "dest": "LFO1 Depth",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Sub",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Level",
+            "amount": -0.03
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Env Amt",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Filt Dec",
+            "amount": -0.4
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Delay",
+            "amount": 0.59
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.65
+        }
+    ]
 }

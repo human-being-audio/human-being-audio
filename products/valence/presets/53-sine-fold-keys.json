@@ -39,5 +39,67 @@
     "reverbDecay": 2.8,
     "playMode": "Poly 16",
     "monoSubHz": 85.0,
-    "outputGain": -3.0
+    "outputGain": -3.0,
+    "macroNames": [
+        "Mellow",
+        "Fold",
+        "Morph",
+        "Motion",
+        "Bell",
+        "Decay",
+        "Glide",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 1",
+            "amount": -0.55
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Drive",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "WT Morph",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO1 Depth",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "Osc Mix",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Amp Sus",
+            "amount": -0.35
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Glide",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Delay",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Chorus",
+            "amount": 0.3
+        }
+    ]
 }

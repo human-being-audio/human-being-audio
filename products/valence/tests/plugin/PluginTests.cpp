@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
@@ -9,7 +10,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
+#include <set>
 #include <vector>
 
 namespace {
@@ -211,6 +214,34 @@ TEST_CASE("Valence state round-trip, Undo/Redo, and A/B history persist", "[plug
     CHECK(restored.modMatrix()[2].amount == Catch::Approx(testSlot.amount).margin(0.005f));
 }
 
+TEST_CASE("Valence takes back a drawn LFO shape and its switch-on in one Undo", "[plugin]") {
+    ensureJuce();
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+
+    const float shapeBefore = model.get(vl::ParamId::lfo1Shape);
+    const hba::dsp::Curve curveBefore = model.customLfoCurve(0);
+    REQUIRE(shapeBefore != static_cast<float>(vl::LfoShape::syncCustom));
+    REQUIRE_FALSE(model.canUndo());
+
+    // What the curve editor does when a quick shape is applied to a lane on a built-in shape.
+    hba::dsp::Curve drawn{};
+    hba::dsp::addPoint(drawn, {0.0f, 0.4f, 0.0f, hba::dsp::Segment::line});
+    hba::dsp::addPoint(drawn, {0.6f, -0.8f, 0.0f, hba::dsp::Segment::smooth});
+    model.setCustomLfoCurveSingleStep(0, drawn);
+    model.beginJoined(vl::ParamId::lfo1Shape);
+    model.set(vl::ParamId::lfo1Shape, static_cast<float>(vl::LfoShape::syncCustom));
+    model.end(vl::ParamId::lfo1Shape);
+    REQUIRE(model.customLfoCurve(0) == drawn);
+    REQUIRE(model.get(vl::ParamId::lfo1Shape) == static_cast<float>(vl::LfoShape::syncCustom));
+
+    model.undo();
+    CHECK(model.get(vl::ParamId::lfo1Shape) == shapeBefore);
+    CHECK(model.customLfoCurve(0) == curveBefore);
+    CHECK_FALSE(model.canUndo());
+}
+
 TEST_CASE("Valence renders a mono host block beyond prepared size", "[plugin][oversized]") {
     ensureJuce();
     vl::PluginProcessor proc;
@@ -361,4 +392,211 @@ TEST_CASE("Valence ignores user WAV state with a forged length prefix", "[plugin
         restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
         CHECK(restored.userWavName().empty());
     }
+}
+
+TEST_CASE("Valence About page draws the current logo", "[plugin][brand]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    hba::host::StudioAboutPage page(vl::aboutConfig());
+    page.setSize(1280, 800);
+    const juce::Image shot = page.createComponentSnapshot(page.getLocalBounds(), true, 1.0f);
+    // Set VL_ABOUT_PNG to a path to look at the page.
+    if (const auto path = juce::SystemStats::getEnvironmentVariable("VL_ABOUT_PNG", {}); path.isNotEmpty()) {
+        juce::FileOutputStream out{juce::File(path)};
+        out.setPosition(0);
+        out.truncate();
+        juce::PNGImageFormat().writeImageToStream(shot, out);
+    }
+    // The logo is ink on the editor's black: count the near-white pixels below the studio's masthead
+    // (which keeps the studio's own coloured mark).
+    int ink = 0, coloured = 0;
+    for (int y = 64; y < shot.getHeight(); y += 2) {
+        for (int x = 0; x < shot.getWidth(); x += 2) {
+            const juce::Colour c = shot.getPixelAt(x, y);
+            if (c.getBrightness() > 0.85f)
+                ++ink;
+            if (c.getSaturation() > 0.45f && c.getBrightness() > 0.4f)
+                ++coloured; // the old logo's cyan, amber and coral
+        }
+    }
+    CHECK(ink > 400);
+    CHECK(coloured == 0);
+}
+
+TEST_CASE("Valence keeps sixteen matrix slots and loads eight-slot sessions", "[plugin][state]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+    const vl::ModSlot last{vl::ModSource::macro2, vl::ModDest::reverbMix, -0.4f};
+    model.beginMatrixEdit();
+    model.setModSlot(vl::kModSlotCount - 1, last);
+    model.set(vl::ParamId::macro2, 0.6f);
+
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+    vl::PluginProcessor restored;
+    restored.prepareToPlay(48000.0, 256);
+    restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    const auto back = restored.modMatrix()[static_cast<std::size_t>(vl::kModSlotCount - 1)];
+    CHECK(back.source == last.source);
+    CHECK(back.dest == last.dest);
+    CHECK(back.amount == Catch::Approx(last.amount).margin(0.001f));
+    CHECK(restored.currentParams()[vl::ParamId::macro2] == Catch::Approx(0.6f).margin(0.001f));
+
+    // A session saved when the matrix had eight slots: the first eight come back, the rest are off.
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(blob.getData(), static_cast<int>(blob.getSize()));
+    REQUIRE(xml != nullptr);
+    auto tree = juce::ValueTree::fromXml(*xml);
+    juce::String eight;
+    for (int i = 0; i < 8; ++i)
+        eight << (i > 0 ? ";" : "") << (i == 0 ? "8,0,0.5000" : "0,0,0.0000");
+    REQUIRE(tree.hasProperty("ValenceMatrix"));
+    tree.setProperty("ValenceMatrix", eight, nullptr);
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), old);
+    // Loaded into the processor that already has slot 16 in use, so clearing the rest is what is tested.
+    REQUIRE(restored.modMatrix()[static_cast<std::size_t>(vl::kModSlotCount - 1)].source == vl::ModSource::macro2);
+    restored.setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    CHECK(restored.modMatrix()[0].source == vl::ModSource::lfo1);
+    CHECK(restored.modMatrix()[0].amount == Catch::Approx(0.5f).margin(0.001f));
+    for (int i = 1; i < vl::kModSlotCount; ++i)
+        CHECK(restored.modMatrix()[static_cast<std::size_t>(i)].source == vl::ModSource::off);
+}
+
+TEST_CASE("Valence host parameters read typed values and factory presets carry named macros", "[plugin]") {
+    ensureJuce();
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    // A host's own value entry goes through the parameter: it reads what the editor shows.
+    auto* cutoff = proc.state.getParameter("cutoff1");
+    REQUIRE(cutoff != nullptr);
+    CHECK(cutoff->convertFrom0to1(cutoff->getValueForText("2.4k")) == Catch::Approx(2400.0f).margin(1.0f));
+    auto* decay = proc.state.getParameter("ampDecay");
+    CHECK(decay->convertFrom0to1(decay->getValueForText("350 ms")) == Catch::Approx(0.35f).margin(0.001f));
+
+    // What Live sees: the macros first, and at most 64 automatable (past that its device panel opens empty).
+    const auto& hostParams = proc.getParameters();
+    REQUIRE(hostParams.size() >= 8);
+    int automatable = 0;
+    for (auto* param : hostParams)
+        automatable += param->isAutomatable() ? 1 : 0;
+    CHECK(automatable <= 64);
+    for (int k = 0; k < 8; ++k) {
+        auto* macro = dynamic_cast<juce::RangedAudioParameter*>(hostParams[k]);
+        REQUIRE(macro != nullptr);
+        CHECK(macro->getParameterID() == juce::String("macro") + juce::String(k + 1));
+        CHECK(macro->isAutomatable());
+    }
+
+    // Every factory preset names its eight macros and gives each one a target.
+    vl::PluginModel model(proc);
+    const auto presets = model.presets();
+    int factory = 0;
+    for (std::size_t i = 0; i < presets.size(); ++i) {
+        if (presets[i].category == "User")
+            continue;
+        ++factory;
+        model.loadPreset(static_cast<int>(i));
+        CAPTURE(presets[i].name);
+        std::array<int, vl::kMacroCount> targets{};
+        for (const auto& slot : proc.modMatrix()) {
+            const int k = static_cast<int>(slot.source) - static_cast<int>(vl::ModSource::macro1);
+            if (k >= 0 && k < vl::kMacroCount)
+                ++targets[static_cast<std::size_t>(k)];
+        }
+        for (int k = 0; k < vl::kMacroCount; ++k) {
+            CHECK_FALSE(model.macroName(k).empty());
+            CHECK(targets[static_cast<std::size_t>(k)] > 0);
+            CHECK(proc.currentParams()[static_cast<vl::ParamId>(static_cast<int>(vl::ParamId::macro1) + k)] == 0.0f);
+        }
+    }
+    CHECK(factory == 72);
+}
+
+TEST_CASE("Valence's control-less destinations keep their own place in the editor's matrix", "[plugin][matrix]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+    hba::kit::Model& kit = model;
+    // Pan and Phaser Hz have no control of their own; each must still be a destination of its own.
+    model.setModSlot(0, vl::ModSlot{vl::ModSource::lfo1, vl::ModDest::pan, 0.55f});
+    const hba::kit::Route pan = kit.route(0);
+    CHECK(kit.destName(pan.dest) == std::string(vl::modDestName(vl::ModDest::pan)));
+    // An edit through the kit (Invert, from the matrix or a menu) keeps it on Pan.
+    kit.beginMatrixEdit();
+    kit.setRoute(0, hba::kit::Route{pan.source, pan.dest, -pan.amount});
+    CHECK(model.modSlot(0).dest == vl::ModDest::pan);
+    CHECK(model.modSlot(0).amount == Catch::Approx(-0.55f));
+    // Every destination is listed once.
+    const auto dests = kit.destinations();
+    CHECK(std::set<int>(dests.begin(), dests.end()).size() == dests.size());
+    CHECK(std::count(dests.begin(), dests.end(), pan.dest) == 1);
+    for (int d : dests)
+        CHECK(kit.reach(d) > 0.0f);
+}
+
+TEST_CASE("Valence: a matrix gesture that changed nothing leaves no undo step", "[plugin][matrix]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+    model.begin(vl::ParamId::cutoff1);
+    model.set(vl::ParamId::cutoff1, 3000.0f);
+    model.end(vl::ParamId::cutoff1);
+    model.beginMatrixEdit();
+    model.endMatrixEdit();
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(vl::ParamId::cutoff1) != Catch::Approx(3000.0f));
+}
+
+TEST_CASE("Valence keeps each route's response map in the session and in undo", "[plugin][state][matrix]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+    // No maps, no maps property: a session without them is saved as before.
+    CHECK_FALSE(proc.state.state.hasProperty("ValenceMatrixMaps"));
+
+    vl::ModSlot slot{vl::ModSource::macro1, vl::ModDest::cutoff1, 0.8f};
+    slot.map = hba::dsp::maps::make(
+        {{0.5f, 0.0f, 0.0f, hba::dsp::Segment::line}, {1.0f, 1.0f, 0.4f, hba::dsp::Segment::smooth}});
+    model.beginMatrixEdit();
+    model.setModSlot(3, slot);
+    model.endMatrixEdit();
+    CHECK(proc.modMatrix()[3].map == slot.map);
+
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+    vl::PluginProcessor restored;
+    restored.prepareToPlay(48000.0, 256);
+    restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(restored.modMatrix()[3] == slot);
+    for (std::size_t i = 0; i < restored.modMatrix().size(); ++i) {
+        if (i != 3)
+            CHECK(restored.modMatrix()[i].map.empty());
+    }
+
+    // Undo takes the map back with the route, and redo returns it.
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(proc.modMatrix()[3].map.empty());
+    model.redo();
+    CHECK(proc.modMatrix()[3].map == slot.map);
+
+    // Straightening the map again removes it from the session; a session saved before maps loads straight.
+    slot.map = {};
+    model.setModSlot(3, slot);
+    CHECK_FALSE(proc.state.state.hasProperty("ValenceMatrixMaps"));
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(blob.getData(), static_cast<int>(blob.getSize()));
+    REQUIRE(xml != nullptr);
+    auto tree = juce::ValueTree::fromXml(*xml);
+    REQUIRE(tree.hasProperty("ValenceMatrixMaps"));
+    tree.removeProperty("ValenceMatrixMaps", nullptr);
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), old);
+    restored.setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    CHECK(restored.modMatrix()[3].source == vl::ModSource::macro1);
+    CHECK(restored.modMatrix()[3].map.empty());
 }

@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What every frame of a kit editor shares: the product's model, the scale, the clock, the product's
+// light, and the modulation state that lets a source and a control see each other.
+#pragma once
+
+#include "model.h"
+
+#include <hba/ui/theme.h>
+
+#include <visage/ui.h>
+
+#include <functional>
+#include <optional>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace hba::kit {
+
+using hba::ui::Live;
+using hba::ui::Weight;
+
+// Ink on near-black, and one light: the product's own hue.
+struct Theme {
+    unsigned bg = 0xff09090bu;     // chrome and deck
+    unsigned ink = 0xfff3f1ecu;    // every line of type and line work
+    unsigned accent = 0xffff5a2au; // the index line, the selected thing, the product's light
+    unsigned field = 0xff141417u;  // a text field's well
+    unsigned alert = 0xffff453au;  // clipping and limiting only
+
+    unsigned inkA(float alpha) const { return hba::ui::colour::withAlpha(ink, alpha); }
+    unsigned accentA(float alpha) const { return hba::ui::colour::withAlpha(accent, alpha); }
+    unsigned bgA(float alpha) const { return hba::ui::colour::withAlpha(bg, alpha); }
+};
+
+// The accent for an OKLCH hue (degrees) at the studio's lightness and chroma, as the website draws
+// a product's hue. Out-of-gamut colours are brought in by lowering chroma, as CSS Color 4 does.
+unsigned oklchArgb(float hueDegrees, float lightness = 0.72f, float chroma = 0.17f);
+
+struct Context {
+    explicit Context(Model& m) : model(m) {}
+    virtual ~Context() = default;
+
+    Model& model;
+    Theme theme;
+    float scale = 1.0f;
+    float dt = 1.0f / 60.0f; // seconds since the previous tick, clamped
+    double now = 0.0;        // seconds since the editor opened
+    std::vector<Live*> live;
+
+    float px(float designPixels) const { return designPixels * scale; }
+
+    // ---- Modulation ------------------------------------------------------------------------
+    // Controls a carried source can land on.
+    struct ModTarget {
+        visage::Frame* frame = nullptr;
+        int param = -1;
+        std::function<bool(float, float)> contains; // frame-local pixels; empty means the whole frame
+    };
+    std::vector<ModTarget> modTargets;
+
+    // A control still gliding after a flick holds its parameter's gesture open; anything else about
+    // to take hold of that parameter asks it to let go first, so gestures never nest.
+    struct Settler {
+        virtual ~Settler() = default;
+        virtual void settle(int param) = 0;
+    };
+    std::vector<Settler*> settlers;
+    void settle(int param) {
+        for (Settler* s : settlers)
+            s->settle(param);
+    }
+    template <ParamEnum E> void settle(E param) { settle(static_cast<int>(param)); }
+
+    int hoverSource = kNoSource; // a source under the pointer: its targets light up
+    int hoverParam = -1;         // a control under the pointer: its sources light up
+    int selectedSource = kNoSource;
+    int dragSource = kNoSource;         // a source being carried onto a control
+    visage::Point dragFrom{}, dragAt{}; // window pixels
+    int dropTarget = -1;                // index into modTargets while a carried source is over one
+    int mapSource = kNoSource;          // the response editor's source and selected route
+    int mapSlot = -1;
+    std::optional<hba::dsp::MapCurve> mapClipboard; // a response copied, to paste onto another route
+
+    // ---- Hooks the product's editor provides -----------------------------------------------
+    // Type a value or a name over a frame: one shared text field at `anchor`'s local bounds.
+    std::function<void(visage::Frame& anchor, float x, float y, float w, float h, const std::string& text,
+                       float designSize, std::function<void(const std::string&)> commit)>
+        editText;
+    std::function<void()> showMatrix;
+    // Opens the response editor on `source`'s routes, with `slot` selected (-1: its first).
+    std::function<void(int source, int slot)> openMapping;
+    // Opens the page with the voicing (voice mode, glide, bend, octave, oversampling).
+    std::function<void()> openVoicing;
+    // Opens a source's own page (kNoSource: the matrix). isSourceOpen says whether it is showing.
+    std::function<void(int source)> openSource;
+    std::function<bool(int source)> isSourceOpen;
+};
+
+// A frame that ticks with the editor and owns its children.
+class Panel : public visage::Frame, public Live {
+  public:
+    explicit Panel(Context& context) : context_(context) { context_.live.push_back(this); }
+    ~Panel() override { std::erase(context_.live, static_cast<Live*>(this)); }
+
+    void tick() override {}
+
+  protected:
+    template <class Child, class... Args> Child& add(Args&&... args) {
+        auto child = std::make_unique<Child>(std::forward<Args>(args)...);
+        auto* raw = child.get();
+        addChild(raw);
+        owned_.push_back(std::move(child));
+        return *raw;
+    }
+
+    float px(float designPixels) const { return context_.px(designPixels); }
+
+    Context& context_;
+
+  private:
+    std::vector<std::unique_ptr<visage::Frame>> owned_;
+};
+
+} // namespace hba::kit

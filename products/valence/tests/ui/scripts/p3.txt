@@ -1,0 +1,30 @@
+focus 1
+tick 60
+shot p3-r0.png
+time 60
+focus 5
+tick 60
+shot p3-r1.png
+focus 0 1
+tick 60
+shot p3-r2.png
+param filt1Type 10
+param res1 0.6
+focus 1
+tick 60
+shot p3-r3.png
+param filt1Type 13
+tick 60
+shot p3-r4.png
+param filt1Type 6
+param cutoff1 300
+tick 60
+shot p3-r5.png
+focus 6 4
+tick 60
+shot p3-r6.png
+note off
+tick 600
+focus 1
+tick 30
+shot p3-r7.png

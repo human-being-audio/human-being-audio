@@ -69,6 +69,14 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
         pushCapped(h.undo, beforeChange);
     }
 
+    // Closes an edit that ended where it began (a click on a control that moved nothing, a depth
+    // dragged back to zero): the step its begin recorded goes, so Undo never does nothing.
+    void dropIfUnchanged(const Snapshot& current) {
+        auto& h = active();
+        if (!h.undo.empty() && h.undo.back() == current)
+            h.undo.pop_back();
+    }
+
     // Coalesces rapid continuous edits (e.g. curve point drags, note drags, divider drags, wheel
     // bursts on one knob) sharing the same non-zero `tag` within `windowMs` of the previous call into
     // a single undo entry, so one Undo reverts the whole gesture rather than a single step. A clock

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Analysis.h"
+#include "Matrix.h"
 #include "Parameters.h"
 #include "Presets.h"
 #include "Resampler.h"
@@ -12,6 +13,7 @@
 
 #include <array>
 #include <atomic>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -57,9 +59,24 @@ public:
     // Message thread: holds F1 while `down`. The audio thread picks the change up at its next block.
     void setAudition(bool down) noexcept { auditionWanted_.store(down, std::memory_order_relaxed); }
 
+    // Message thread. The matrix and the macros' names (session state, not host parameters; the editor's
+    // PluginModel makes each change one undo step).
+    ModRoutes routes() const { return matrix.routes(); }
+    void setRoutes(const ModRoutes& routes);
+    MacroNames macroNames() const { return matrix.macroNames(); }
+    void setMacroNames(const MacroNames& names) { matrix.setMacroNames(names); }
+    // Message thread: what the modulation did in the last block (each modulator's value and phase, each
+    // source and route, every parameter as played); nothing before the engine has run.
+    std::optional<ModulationState> modulation() const {
+        const auto status = analysis.status();
+        return status.live ? std::optional<ModulationState>(status.modulation) : std::nullopt;
+    }
+
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
-        LaneCurves curves = defaultLaneCurves();
+        ModCurves curves = defaultModCurves();
+        ModRoutes routes = defaultRoutes();
+        MacroNames macroNames = defaultMacroNames();
         std::string presetName;
 
         bool operator==(const HistorySnapshot&) const = default;
@@ -67,6 +84,7 @@ public:
 
     juce::AudioProcessorValueTreeState state;
     CurveStore curves;
+    Matrix matrix;
     Presets presets;
     Analysis analysis;
     Resampler resampler;
@@ -87,7 +105,18 @@ public:
     double sampleRate_ = 48000.0;
     int blockSize_ = 512;
     std::vector<float> masterTap_, growlTap_;
-    LaneCurves audioCurves_ = defaultLaneCurves();
+    ModCurves audioCurves_ = defaultModCurves();
+    ModRoutes audioRoutes_ = defaultRoutes();
+    // MPE: the channel each note arrived on, and each channel's latest bend, pressure and slide. The
+    // sounding note's channel is the one whose expression plays.
+    struct ChannelExpression {
+        float bend = 0.0f; // semitones
+        float pressure = 0.0f;
+        float slide = 0.5f;
+    };
+    std::array<int, 128> noteChannel_{};
+    std::array<ChannelExpression, 17> channelExpression_{};
+    void applyChannelExpression(int channel) noexcept;
 
     std::atomic<int> lastNote_ { 29 };
     std::atomic<double> lastBpm_ { 174.0 };

@@ -193,3 +193,66 @@ TEST_CASE("hba::dsp lane followers inherit a retriggering leader's mode symmetri
     CHECK(resolveLanePhase(lanes, 0, clock) == Approx(0.3));
     CHECK(resolveLanePhase(lanes, 1, clock) == Approx(0.6));
 }
+
+TEST_CASE("an empty response map sends its source straight through", "[dsp][map]") {
+    const MapCurve empty;
+    for (double s : {0.0, 0.25, 0.8, 1.0})
+        CHECK(mapSource(empty, s, false) == s);
+    for (double s : {-1.0, -0.3, 0.0, 0.6, 1.0})
+        CHECK(mapSource(empty, s, true) == s);
+}
+
+TEST_CASE("a straight map is the identity for either polarity", "[dsp][map]") {
+    const MapCurve uni = straightMap(false), bi = straightMap(true);
+    for (double s : {0.0, 0.1, 0.5, 0.9, 1.0})
+        CHECK(mapSource(uni, s, false) == Approx(s).margin(1e-6));
+    for (double s : {-1.0, -0.5, 0.0, 0.5, 1.0})
+        CHECK(mapSource(bi, s, true) == Approx(s).margin(1e-6));
+}
+
+TEST_CASE("a response map holds its ends and shapes its segments", "[dsp][map]") {
+    // Nothing until halfway, then up to full: a macro's second half.
+    const MapCurve late = maps::make({{0.5f, 0.0f}, {1.0f, 1.0f}});
+    CHECK(evaluateMap(late, 0.0f) == 0.0f);
+    CHECK(evaluateMap(late, 0.5f) == 0.0f);
+    CHECK(evaluateMap(late, 0.75f) == Approx(0.5f));
+    CHECK(evaluateMap(late, 1.0f) == 1.0f);
+    // Before the first point and after the last, the map holds.
+    const MapCurve band = maps::make({{0.2f, 0.3f}, {0.6f, -0.4f}});
+    CHECK(evaluateMap(band, 0.0f) == Approx(0.3f));
+    CHECK(evaluateMap(band, 1.0f) == Approx(-0.4f));
+    // Tension bends a segment without moving its ends, and stays monotonic.
+    const MapCurve bent = maps::make({{0.0f, 0.0f, 0.8f}, {1.0f, 1.0f}});
+    CHECK(evaluateMap(bent, 0.5f) < 0.2f);
+    float previous = -1.0f;
+    for (int i = 0; i <= 100; ++i) {
+        const float y = evaluateMap(bent, static_cast<float>(i) / 100.0f);
+        CHECK(y >= previous);
+        previous = y;
+    }
+    // A hold segment is a step.
+    const MapCurve step = maps::make({{0.0f, 0.0f, 0.0f, Segment::hold}, {0.5f, 1.0f, 0.0f, Segment::hold}});
+    CHECK(evaluateMap(step, 0.49f) == 0.0f);
+    CHECK(evaluateMap(step, 0.51f) == 1.0f);
+}
+
+TEST_CASE("a baked map table follows the map it was built from", "[dsp][map]") {
+    const MapCurve map = maps::make({{0.0f, -0.2f, -0.5f}, {0.4f, 0.9f, 0.3f, Segment::smooth}, {1.0f, 0.1f}});
+    for (bool bipolar : {false, true}) {
+        MapTable table;
+        table.build(map, bipolar);
+        double worst = 0.0, total = 0.0;
+        constexpr int kProbes = 4000;
+        for (int i = 0; i <= kProbes; ++i) {
+            const double s = bipolar ? -1.0 + 2.0 * i / kProbes : static_cast<double>(i) / kProbes;
+            const double error = std::abs(table(s) - mapSource(map, s, bipolar));
+            worst = std::max(worst, error);
+            total += error;
+        }
+        CHECK(total / kProbes < 0.002); // indistinguishable on average
+        CHECK(worst < 0.08);            // the sharp knee at the start is the hardest place
+    }
+    MapTable straight;
+    straight.build(MapCurve{}, true);
+    CHECK(straight(-0.37) == -0.37);
+}

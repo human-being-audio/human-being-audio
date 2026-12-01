@@ -9,6 +9,9 @@
 
 namespace vl {
 
+// What the About page shows: the logo, the mark and a few lines on the instrument.
+hba::host::StudioAboutConfig aboutConfig();
+
 class PluginEditor final : public hba::host::StudioPluginEditor<PluginProcessor, PluginModel, ui::Editor>,
                            public juce::FileDragAndDropTarget {
   public:

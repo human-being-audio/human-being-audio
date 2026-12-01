@@ -35,5 +35,72 @@
     "playMode": "Legato",
     "glide": 0.06,
     "monoSubHz": 140.0,
-    "outputGain": 1.0
+    "outputGain": 1.0,
+    "macroNames": [
+        "Tone",
+        "Fold",
+        "Growl",
+        "Bite",
+        "Wobble",
+        "Glide",
+        "Tail",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 1",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Drive",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "WT Morph",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 4",
+            "dest": "FM Amt",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 5",
+            "dest": "LFO1 Depth",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "LFO1 Rate",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Glide",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Amp Rel",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Delay",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Chorus",
+            "amount": 0.3
+        }
+    ]
 }

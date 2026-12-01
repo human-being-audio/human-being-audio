@@ -1,0 +1,7 @@
+focus 1
+tick 30
+right 1
+down 700 585
+up 700 585
+tick 20
+right 0

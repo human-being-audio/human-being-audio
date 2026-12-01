@@ -24,6 +24,8 @@ struct StudioAboutConfig {
     const char* headline = "";
     const char* body = "";
     std::uint32_t backgroundArgb = 0xff0b0e13u;
+    std::uint32_t headlineArgb = 0xffe6ebf0u;
+    std::uint32_t bodyArgb = 0xffb2bbc8u;
     float wordmarkWidth = 310.0f;
     float wordmarkHeight = 60.0f;
     float iconMaxSize = 224.0f;
@@ -35,6 +37,27 @@ struct StudioAboutConfig {
     float bodyHeight = 84.0f;
     int bodyMaxLines = 4;
 };
+
+// The About page of an editor built on the studio kit, the same in every product: the editor's black and
+// ink, the logotype (the product's mark beside its name) 54 px high at its own proportions, the mark
+// beside the text. The product adds its logo, its words and its accessibility suffix.
+inline StudioAboutConfig kitAboutConfig(float wordmarkAspect) {
+    StudioAboutConfig cfg;
+    cfg.backgroundArgb = 0xff09090bu; // hba::kit::Theme::bg
+    cfg.headlineArgb = 0xfff3f1ecu;   // hba::kit::Theme::ink
+    cfg.bodyArgb = 0xffa9a7a2u;
+    cfg.wordmarkHeight = 54.0f;
+    cfg.wordmarkWidth = 54.0f * wordmarkAspect;
+    cfg.iconMaxSize = 210.0f;
+    cfg.iconWidthFrac = 0.22f;
+    cfg.topPadFrac = 0.17f;
+    cfg.headlineFont = 21.0f;
+    cfg.bodyFont = 15.5f;
+    cfg.bodyMaxWidth = 560.0f;
+    cfg.bodyHeight = 90.0f;
+    cfg.bodyMaxLines = 4;
+    return cfg;
+}
 
 class StudioAboutPage : public hba::StudioAbout {
   public:
@@ -65,10 +88,10 @@ class StudioAboutPage : public hba::StudioAbout {
         }
         body.removeFromTop(20);
         g.setFont(juce::FontOptions(config_.headlineFont));
-        g.setColour(juce::Colour(0xffe6ebf0));
+        g.setColour(juce::Colour(config_.headlineArgb));
         g.drawText(juce::String::fromUTF8(config_.headline), body.removeFromTop(34), juce::Justification::centredLeft);
         body.removeFromTop(12);
-        g.setColour(juce::Colour(0xffb2bbc8));
+        g.setColour(juce::Colour(config_.bodyArgb));
         g.setFont(juce::FontOptions(config_.bodyFont));
         g.drawFittedText(juce::String::fromUTF8(config_.body),
                          body.removeFromTop(config_.bodyHeight)

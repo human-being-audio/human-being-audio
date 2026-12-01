@@ -3,8 +3,11 @@
 #include <hba/core/param_math.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <initializer_list>
 
 namespace tf {
 
@@ -66,4 +69,95 @@ std::string formatValue(const ParamSpec& spec, float real) {
     return print("%.2f", real);
 }
 
+namespace {
+std::string lowerTrimmed(std::string_view text) {
+    std::string out;
+    for (const char c : text)
+        out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    const auto first = out.find_first_not_of(" \t");
+    if (first == std::string::npos)
+        return {};
+    return out.substr(first, out.find_last_not_of(" \t") - first + 1);
+}
+
+bool startsWith(const std::string& s, std::string_view prefix) { return s.rfind(prefix, 0) == 0; }
+} // namespace
+
+std::optional<float> parseValueText(const ParamSpec& spec, std::string_view text) {
+    std::string t = lowerTrimmed(text);
+    if (t.empty())
+        return std::nullopt;
+    if (spec.kind != ParamKind::continuous) {
+        for (std::size_t i = 0; i < spec.choices.size(); ++i)
+            if (lowerTrimmed(spec.choices[i]) == t)
+                return static_cast<float>(i);
+        if (spec.kind == ParamKind::toggle) {
+            if (t == "1" || t == "true" || t == "yes")
+                return 1.0f;
+            if (t == "0" || t == "false" || t == "no")
+                return 0.0f;
+        }
+        return std::nullopt;
+    }
+    // Harmonic numbers are shown as "×12".
+    for (const std::string_view times : {std::string_view("\xc3\x97"), std::string_view("x")})
+        if (spec.unit == Unit::harmonic && startsWith(t, times))
+            t = t.substr(times.size());
+
+    char* end = nullptr;
+    const double number = std::strtod(t.c_str(), &end);
+    if (end == t.c_str() || !std::isfinite(number))
+        return std::nullopt;
+    std::string suffix;
+    for (const char* c = end; *c != '\0'; ++c)
+        if (*c != ' ')
+            suffix.push_back(*c);
+
+    double value = number;
+    const auto is = [&suffix](std::initializer_list<std::string_view> forms) {
+        return suffix.empty() || std::find(forms.begin(), forms.end(), suffix) != forms.end();
+    };
+    switch (spec.unit) {
+    case Unit::percent:
+        if (!is({"%"}))
+            return std::nullopt;
+        value *= 0.01;
+        break;
+    case Unit::ms:
+        if (suffix == "s" || suffix == "sec")
+            value *= 1000.0;
+        else if (!is({"ms"}))
+            return std::nullopt;
+        break;
+    case Unit::cents:
+        if (!is({"ct", "c", "cent", "cents"}))
+            return std::nullopt;
+        break;
+    case Unit::degrees:
+        if (!is({"\xc2\xb0", "deg", "degrees"}))
+            return std::nullopt;
+        break;
+    case Unit::dB:
+        if (!is({"db"}))
+            return std::nullopt;
+        break;
+    case Unit::hz:
+        if (suffix == "k" || suffix == "khz")
+            value *= 1000.0;
+        else if (!is({"hz"}))
+            return std::nullopt;
+        break;
+    case Unit::semitones:
+        if (!is({"st", "semi", "semitones"}))
+            return std::nullopt;
+        break;
+    case Unit::ratio:
+    case Unit::harmonic:
+    case Unit::none:
+        if (!suffix.empty())
+            return std::nullopt;
+        break;
+    }
+    return clampToRange(spec, static_cast<float>(value));
+}
 }

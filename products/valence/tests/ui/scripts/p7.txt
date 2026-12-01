@@ -1,0 +1,23 @@
+focus 6 4
+tick 30
+down 430 536
+up 430 536
+tick 40
+move 410 578
+tick 5
+down 410 578
+up 410 578
+tick 40
+down 560 536
+up 560 536
+tick 40
+move 545 640
+tick 5
+down 545 640
+up 545 640
+tick 40
+down 720 536
+drag 750 536
+up 750 536
+tick 60
+shot p7-r10.png

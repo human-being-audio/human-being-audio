@@ -1,7 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 
+#include <hba/host/user_library.h>
+
 namespace vl {
+
+namespace {
+// Shared by every instance and every session: ~/Music/Human Being Audio/Valence/.
+const hba::host::UserLibrary& library() {
+    static const hba::host::UserLibrary lib("Valence");
+    return lib;
+}
+} // namespace
+
+void PluginModel::setMacroName(int k, const std::string& name) {
+    if (k < 0 || k >= kMacroCount)
+        return;
+    auto names = processor_.macroNames();
+    if (names[static_cast<std::size_t>(k)] == name)
+        return;
+    recordUndoBoundary();
+    names[static_cast<std::size_t>(k)] = name;
+    processor_.setMacroNames(names);
+}
+
+std::vector<std::string> PluginModel::favourites() const { return library().favourites(); }
+bool PluginModel::setFavourites(const std::vector<std::string>& names) { return library().setFavourites(names); }
+std::vector<CurveShape> PluginModel::userCurves() const { return library().shapes(); }
+bool PluginModel::setUserCurves(const std::vector<CurveShape>& shapes) { return library().setShapes(shapes); }
 
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
     for (std::size_t i = 0; i < kParamCount; ++i)
@@ -40,6 +66,11 @@ void PluginModel::beginPair(ParamId a, ParamId b) {
         pb->beginChangeGesture();
 }
 
+void PluginModel::beginJoined(ParamId id) {
+    if (auto* p = params_[static_cast<std::size_t>(id)])
+        p->beginChangeGesture();
+}
+
 void PluginModel::set(ParamId id, float real) {
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->setValueNotifyingHost(p->convertTo0to1(clampToRange(spec(id), real)));
@@ -76,6 +107,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
     s.curves = processor_.curves.all();
     s.modMatrix = processor_.modMatrix();
     s.presetName = processor_.presets.currentName();
+    s.macroNames = processor_.macroNames();
     return s;
 }
 
@@ -91,6 +123,7 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
     processor_.setModMatrix(snapshot.modMatrix);
     if (!snapshot.presetName.empty())
         processor_.presets.setCurrentName(snapshot.presetName);
+    processor_.setMacroNames(snapshot.macroNames);
     applyingSnapshot_ = false;
 }
 

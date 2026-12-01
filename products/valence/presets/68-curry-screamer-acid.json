@@ -79,6 +79,66 @@
             "source": "ModWheel",
             "dest": "Drive",
             "amount": 0.45
+        },
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 1",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Res 1",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Env Amt",
+            "amount": 0.26
+        },
+        {
+            "source": "Macro 3",
+            "dest": "Noise",
+            "amount": 0.39
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO1 Depth",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 5",
+            "dest": "Filt Dec",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Sub",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Level",
+            "amount": -0.03
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Glide",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Delay",
+            "amount": 0.59
         }
+    ],
+    "macroNames": [
+        "Cutoff",
+        "Squelch",
+        "Heat",
+        "Wobble",
+        "Decay",
+        "Weight",
+        "Slide",
+        "Echo"
     ]
 }

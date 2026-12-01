@@ -1,0 +1,11 @@
+# The library: search narrows the presets; the arrow keys and clicks load them.
+focus 9
+tick 30
+type reese
+tick 10
+shot library-search.png
+down 200 545
+up 200 545
+tick 10
+focus 9
+tick 10

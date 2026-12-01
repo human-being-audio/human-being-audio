@@ -1,10 +1,12 @@
 #include "tf/ui/fake_model.h"
 
 #include "tf/feel.h"
-#include "tf/lanes.h"
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 namespace tf::ui {
 
@@ -12,74 +14,139 @@ namespace {
 constexpr float kTwoPi = 6.2831853f;
 }
 
-FakeModel::FakeModel(double time) : time_(time) {}
+FakeModel::FakeModel(double time) : time_(time) { compute(); }
 
-// A rough picture of what the engine produces, good enough to judge layout by.
-const Visuals& FakeModel::visuals() {
+// A rough picture of what the engine produces, good enough to judge layout and movement by. The
+// modulation is real: the modulators run on the harness's clock and the routes move the parameters.
+void FakeModel::compute() {
     const auto t = static_cast<float>(time_);
-    const float coupling = params_[ParamId::coupling];
-    const float drive = params_[ParamId::drive] * params_[ParamId::warp];
-    const float beatPhase = kTwoPi * 0.18f * t;
+    const double quarters = time_ * 174.0 / 60.0;
+    ModSourceValues sources = restingSources(params_, 0.9, 29);
+    auto& mod = visuals_.mod;
+    for (int m = 0; m < kModCount; ++m) {
+        const LaneClock clock{quarters, quarters, time_, time_};
+        const auto send = modSend(params_, curves_, m, clock); // the engine keeps them running in silence
+        sources[static_cast<std::size_t>(modulatorSource(m))] = send;
+        mod.modValue[static_cast<std::size_t>(m)] = static_cast<float>(send);
+        mod.modPhase[static_cast<std::size_t>(m)] = static_cast<float>(modPhase(params_, m, clock));
+    }
+    for (int s = 0; s < kModSourceCount; ++s)
+        mod.source[static_cast<std::size_t>(s)] = static_cast<float>(sources[static_cast<std::size_t>(s)]);
+    for (int i = 0; i < kModSlotCount; ++i) {
+        const auto& r = routes_[static_cast<std::size_t>(i)];
+        mod.route[static_cast<std::size_t>(i)] = static_cast<float>(routeSend(r, sources)); // as the engine sends it
+    }
+    const Params played = modulated(params_, routes_, sources);
+    for (int p = 0; p < kParamCount; ++p)
+        mod.effective[static_cast<std::size_t>(p)] = played.values[static_cast<std::size_t>(p)];
 
+    const float coupling = played[ParamId::coupling];
+    const float drive = played[ParamId::drive] * (0.4f + played[ParamId::warp]);
+    const float morph = played[ParamId::morph];
+    const float beatPhase = kTwoPi * 0.18f * t;
     for (int i = 0; i < Visuals::kScopePoints; ++i) {
         const float phase = kTwoPi * 2.0f * static_cast<float>(i) / Visuals::kScopePoints;
         const float master = std::sin(phase);
-        const float a = std::sin(phase + beatPhase + feel::pmIndex(params_[ParamId::aPm], coupling) * master);
-        const float b = std::sin(phase - beatPhase + kTwoPi * 0.5f + feel::pmIndex(params_[ParamId::bPm], coupling) * master);
-        const float growl = std::sin(1.5707963f * (1.0f + 4.0f * drive) * 0.5f * (a + b));
+        const float a = std::sin(phase + beatPhase + feel::pmIndex(played[ParamId::aPm], coupling) * master);
+        const float b =
+            std::sin(phase - beatPhase + kTwoPi * 0.5f + feel::pmIndex(played[ParamId::bPm], coupling) * master);
+        const float talk = std::sin(phase * (3.0f + 4.0f * morph)) * 0.25f * morph;
+        const float growl = std::sin(1.5707963f * (1.0f + 4.0f * drive) * 0.5f * (a + b) + talk);
         visuals_.scopeMaster[static_cast<std::size_t>(i)] = master;
         visuals_.scopeGrowl[static_cast<std::size_t>(i)] = 0.8f * growl;
         visuals_.scopeOut[static_cast<std::size_t>(i)] = 0.55f * growl + 0.4f * master;
     }
-
-    const float width = params_[ParamId::width];
+    const float width = played[ParamId::width];
     for (int i = 0; i < Visuals::kGonioPoints; ++i) {
         const float phase = kTwoPi * 3.0f * static_cast<float>(i) / Visuals::kGonioPoints;
         const float mid = 0.6f * std::sin(phase);
         const float side = 0.35f * width * std::sin(phase * 2.7f + 1.0f);
-        visuals_.gonioLeft[static_cast<std::size_t>(i)] = mid + side;
-        visuals_.gonioRight[static_cast<std::size_t>(i)] = mid - side;
+        visuals_.gonioLeft[static_cast<std::size_t>(i)] = gate_ ? mid + side : 0.0f;
+        visuals_.gonioRight[static_cast<std::size_t>(i)] = gate_ ? mid - side : 0.0f;
     }
-    visuals_.correlation = 1.0f - 0.9f * width;
-
+    visuals_.correlation = gate_ ? 1.0f - 0.9f * width : 0.0f;
     for (int i = 0; i < Visuals::kSpectrumBands; ++i) {
         const float position = static_cast<float>(i) / (Visuals::kSpectrumBands - 1);
         const float hz = 20.0f * std::pow(1000.0f, position);
         const float sub = -12.0f - 40.0f * std::abs(std::log2(hz / 43.65f));
         const float comb = 6.0f * std::sin(hz * 0.02f);
         const float growl = -22.0f - 14.0f * std::log2(std::max(hz, 120.0f) / 120.0f) * (1.2f - coupling) + comb;
-        visuals_.spectrumDb[static_cast<std::size_t>(i)] = std::max({ sub, hz > 100.0f ? growl : -90.0f, -90.0f });
+        visuals_.spectrumDb[static_cast<std::size_t>(i)] = std::max({sub, hz > 100.0f ? growl : -90.0f, -90.0f});
     }
-
-    visuals_.peakDbLeft = -3.2f;
-    visuals_.peakDbRight = -3.1f;
-    visuals_.gainReductionDb = 1.4f;
-
-    visuals_.ppq = time_ * 174.0 / 60.0;
-    visuals_.notePpq = visuals_.ppq;
-    visuals_.freeSec = time_;
-    visuals_.noteSec = time_;
-    for (int lane = 0; lane < kLaneCount; ++lane) {
-        const auto index = static_cast<std::size_t>(lane);
-        visuals_.lanePhase[index] = static_cast<float>(
-            lanePhaseFor(params_, lane, visuals_.ppq, visuals_.notePpq, visuals_.freeSec, visuals_.noteSec));
-        visuals_.laneValue[index] = static_cast<float>(
-            laneSend(params_, curves_, lane, visuals_.ppq, visuals_.notePpq, visuals_.freeSec, visuals_.noteSec));
-    }
-
+    visuals_.peakDbLeft = gate_ ? -3.2f : -100.0f;
+    visuals_.peakDbRight = gate_ ? -3.1f : -100.0f;
+    visuals_.gainReductionDb = gate_ ? 1.4f : 0.0f;
     visuals_.hz = 43.65f;
-    visuals_.note = 29;
-    visuals_.gate = true;
-    visuals_.effMorph = params_[ParamId::morph];
-    visuals_.effShift = params_[ParamId::tractShift];
-    visuals_.effDrive = params_[ParamId::drive];
-    visuals_.effSculpt = params_[ParamId::sculpt];
-    visuals_.effWidth = params_[ParamId::width];
-    visuals_.effCoupling = params_[ParamId::coupling];
-    visuals_.effBeat = params_[ParamId::beat];
-    visuals_.effReach = params_[ParamId::reach];
-    visuals_.effActive = true;
-    return visuals_;
+    visuals_.note = gate_ ? 29 : -1;
+    visuals_.gate = gate_;
 }
 
+std::vector<PresetInfo> FakeModel::presets() const {
+    std::vector<PresetInfo> out;
+    for (const auto& p : bank_)
+        out.push_back({p.name, p.category});
+    return out;
 }
+
+bool FakeModel::presetParams(int index, Params& out) const {
+    if (index < 0 || index >= static_cast<int>(bank_.size()))
+        return false;
+    out = bank_[static_cast<std::size_t>(index)].params;
+    return true;
+}
+
+void FakeModel::load(const Preset& preset) {
+    params_ = preset.params;
+    routes_ = preset.routes;
+    curves_ = preset.curves;
+    macroNames_ = preset.macroNames;
+    name_ = preset.name;
+    compute();
+}
+
+void FakeModel::loadPreset(int index) {
+    if (index >= 0 && index < static_cast<int>(bank_.size()))
+        load(bank_[static_cast<std::size_t>(index)]);
+}
+
+void FakeModel::stepPreset(int delta) {
+    if (bank_.empty())
+        return;
+    int at = 0;
+    for (std::size_t i = 0; i < bank_.size(); ++i)
+        at = bank_[i].name == name_ ? static_cast<int>(i) : at;
+    const int n = static_cast<int>(bank_.size());
+    loadPreset(((at + delta) % n + n) % n);
+}
+
+bool FakeModel::loadFile(const std::string& path) {
+    std::ifstream in(path);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    auto preset = parsePreset(ss.str());
+    if (!preset)
+        return false;
+    load(*preset);
+    return true;
+}
+
+void FakeModel::loadBank(const std::string& presetPath) {
+    namespace fs = std::filesystem;
+    std::vector<fs::path> files;
+    for (const auto& entry : fs::directory_iterator(fs::path(presetPath).parent_path()))
+        if (entry.path().extension() == ".json")
+            files.push_back(entry.path());
+    std::sort(files.begin(), files.end());
+    bank_.clear();
+    for (const auto& f : files) {
+        std::ifstream in(f);
+        std::stringstream ss;
+        ss << in.rdbuf();
+        if (auto preset = parsePreset(ss.str()))
+            bank_.push_back(std::move(*preset));
+    }
+    std::stable_sort(bank_.begin(), bank_.end(),
+                     [](const Preset& a, const Preset& b) { return a.category < b.category; });
+}
+
+} // namespace tf::ui

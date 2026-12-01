@@ -4,7 +4,7 @@
     "cutoff1": 580.0,
     "res1": 0.56,
     "drive": 0.64,
-    "filterBalance": -0.10,
+    "filterBalance": -0.1,
     "cutoff2": 3200.0,
     "hyperDetune": 0.28,
     "hyperDensity": 3.0,
@@ -74,6 +74,71 @@
             "source": "Env Filt",
             "dest": "Drive",
             "amount": 0.42
+        },
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 1",
+            "amount": 0.59
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Res 1",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "Drive",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO1 Depth",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO2 Depth",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 5",
+            "dest": "Density",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Sub",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Cutoff 2",
+            "amount": -0.3
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Shape/PW",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Delay",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.65
         }
+    ],
+    "macroNames": [
+        "Tone",
+        "Snarl",
+        "Bounce",
+        "Roll",
+        "Swarm",
+        "Weight",
+        "Pulse",
+        "Space"
     ]
 }

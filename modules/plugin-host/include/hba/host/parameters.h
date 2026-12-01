@@ -4,6 +4,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <type_traits>
+
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -19,9 +21,12 @@ inline juce::String toJuce(std::string_view utf8) {
 // Builds one JUCE parameter per spec. A spec needs key, name, kind (toggle / choice / continuous), def,
 // choices and automatable; makeRange(spec) gives a continuous parameter's NormalisableRange and
 // formatValue(spec, real) its display text.
-template <typename SpecRangeT, typename MakeRangeFn, typename FormatFn>
+//
+// The overload taking parseValue(spec, text) -> std::optional<float> also reads typed text back (JUCE's
+// valueFromString), so a host's own value entry accepts what the editor shows ("2.4k", "350 ms").
+template <typename SpecRangeT, typename MakeRangeFn, typename FormatFn, typename ParseFn>
 inline juce::AudioProcessorValueTreeState::ParameterLayout
-makeParameterLayout(const SpecRangeT& specs, MakeRangeFn&& makeRange, FormatFn&& formatValue,
+makeParameterLayout(const SpecRangeT& specs, MakeRangeFn&& makeRange, FormatFn&& formatValue, ParseFn&& parseValue,
                     int parameterVersion = 1) {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     for (const auto& spec : specs) {
@@ -41,15 +46,29 @@ makeParameterLayout(const SpecRangeT& specs, MakeRangeFn&& makeRange, FormatFn&&
                 juce::AudioParameterChoiceAttributes().withAutomatable(spec.automatable)));
         } else {
             const juce::NormalisableRange<float> range = makeRange(spec);
-            layout.add(std::make_unique<juce::AudioParameterFloat>(
-                pid, name, range, spec.def,
-                juce::AudioParameterFloatAttributes()
-                    .withAutomatable(spec.automatable)
-                    .withStringFromValueFunction(
-                        [spec, formatValue](float real, int) { return toJuce(formatValue(spec, real)); })));
+            auto attributes = juce::AudioParameterFloatAttributes()
+                                  .withAutomatable(spec.automatable)
+                                  .withStringFromValueFunction(
+                                      [spec, formatValue](float real, int) { return toJuce(formatValue(spec, real)); });
+            if constexpr (!std::is_same_v<std::decay_t<ParseFn>, std::nullptr_t>) {
+                attributes = attributes.withValueFromStringFunction([spec, parseValue](const juce::String& text) {
+                    if (const auto real = parseValue(spec, text.toStdString()))
+                        return *real;
+                    return text.getFloatValue(); // JUCE's own reading, for anything else
+                });
+            }
+            layout.add(std::make_unique<juce::AudioParameterFloat>(pid, name, range, spec.def, std::move(attributes)));
         }
     }
     return layout;
+}
+
+template <typename SpecRangeT, typename MakeRangeFn, typename FormatFn>
+inline juce::AudioProcessorValueTreeState::ParameterLayout
+makeParameterLayout(const SpecRangeT& specs, MakeRangeFn&& makeRange, FormatFn&& formatValue,
+                    int parameterVersion = 1) {
+    return makeParameterLayout(specs, std::forward<MakeRangeFn>(makeRange), std::forward<FormatFn>(formatValue),
+                               nullptr, parameterVersion);
 }
 
 // Caches each spec's raw APVTS value pointer at construction (message thread). snapshot() only loads

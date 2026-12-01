@@ -1,0 +1,8 @@
+focus 6 2
+tick 40
+shot chk-c0.png
+focus 7
+tick 10
+wait 2500
+tick 40
+shot chk-c1.png

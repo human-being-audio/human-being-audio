@@ -88,6 +88,40 @@ inline Json writeCurveJson(const hba::dsp::Curve& curve) {
     return points;
 }
 
+// A route's response map, as the same [x, y, tension, segment] points as a curve (x runs to 1: a map is
+// not periodic). Empty maps are not written.
+inline std::optional<hba::dsp::MapCurve> readMapJson(const Json& value) {
+    if (!value.is_array() || value.empty() || value.size() > static_cast<std::size_t>(hba::dsp::kMaxMapPoints))
+        return std::nullopt;
+    hba::dsp::MapCurve map;
+    for (const auto& item : value) {
+        if (!item.is_array() || item.size() != 4 || !item[0].is_number() || !item[1].is_number() ||
+            !item[2].is_number() || !item[3].is_string())
+            return std::nullopt;
+        const auto name = item[3].get<std::string>();
+        const auto segment = std::find(kSegmentNames.begin(), kSegmentNames.end(), name);
+        if (segment == kSegmentNames.end())
+            return std::nullopt;
+        const float px = item[0].get<float>(), py = item[1].get<float>(), pt = item[2].get<float>();
+        if (!std::isfinite(px) || !std::isfinite(py) || !std::isfinite(pt))
+            return std::nullopt;
+        hba::dsp::addMapPoint(map, {px, py, pt, static_cast<hba::dsp::Segment>(segment - kSegmentNames.begin())});
+    }
+    return map;
+}
+
+inline Json writeMapJson(const hba::dsp::MapCurve& map) {
+    Json points = Json::array();
+    const int n = std::clamp(map.count, 0, hba::dsp::kMaxMapPoints);
+    for (int i = 0; i < n; ++i) {
+        const auto& point = map.points[static_cast<std::size_t>(i)];
+        const auto segIdx = std::min<std::size_t>(static_cast<std::size_t>(point.segment), kSegmentNames.size() - 1u);
+        points.push_back(Json::array({std::clamp(point.x, 0.0f, 1.0f), std::clamp(point.y, -1.0f, 1.0f),
+                                      std::clamp(point.tension, -1.0f, 1.0f), std::string(kSegmentNames[segIdx])}));
+    }
+    return points;
+}
+
 inline std::optional<hba::dsp::Curve> parseCurveJson(std::string_view json) {
     const Json value = Json::parse(json, nullptr, false);
     return value.is_discarded() ? std::nullopt : readCurveJson(value);

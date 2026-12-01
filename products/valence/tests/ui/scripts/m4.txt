@@ -1,0 +1,6 @@
+focus 1
+tick 60
+time 120
+note off
+tick 700
+time 120

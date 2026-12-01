@@ -19,8 +19,8 @@ int noteForHz(float hz) {
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "TractForm", makeParameterLayout()), curves(state, defaultLaneCurves()),
-      presets(state, curves), values_(state) {
+      state(*this, nullptr, "TractForm", makeParameterLayout()), curves(state, defaultModCurves()), matrix(state),
+      presets(state, curves, matrix), values_(state) {
     state.addParameterListener(kQualityId, this);
 }
 
@@ -87,36 +87,81 @@ Transport PluginProcessor::readTransport() const {
     return transport;
 }
 
+// MPE through MIDI 1.0: bend, pressure and slide (CC74) arrive per channel, one note per channel. The
+// engine is mono, so the sounding note's channel supplies them: each channel's latest values are kept,
+// the sounding note's channel (and channel 1, MPE's master channel and plain MIDI's usual one) plays,
+// and a note that starts sounding brings its channel's values with it. Plain MIDI on one channel is
+// unaffected.
+void PluginProcessor::applyChannelExpression(int channel) noexcept {
+    if (channel < 1 || channel > 16)
+        return;
+    const auto& e = channelExpression_[static_cast<std::size_t>(channel)];
+    engine_.pitchBend(e.bend);
+    engine_.setPressure(e.pressure);
+    engine_.setSlide(e.slide);
+}
+
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     struct Sink {
-        Engine& engine;
-        std::atomic<int>& lastNote;
-        void onNoteOn(int note, float velocity) noexcept {
-            engine.noteOn(note, velocity);
-            lastNote.store(note, std::memory_order_relaxed);
+        PluginProcessor& p;
+        int channel;
+        // Whether per-note expression from this channel reaches the engine.
+        bool plays() const noexcept {
+            const int active = p.engine_.activeNote();
+            const int owner = active >= 0 ? p.noteChannel_[static_cast<std::size_t>(active)] : 0;
+            return owner == 0 || channel == owner || channel == 1;
         }
-        void onNoteOff(int note) noexcept { engine.noteOff(note); }
-        void onPitchBend(float semitones) noexcept { engine.pitchBend(semitones); }
-        void onPitchBendRange(float semitones) noexcept { engine.setPitchBendRange(semitones); }
-        void onModWheel(float norm01) noexcept { engine.setModWheel(norm01); }
-        void onSustain(bool down) noexcept { engine.sustain(down); }
-        void onTimbre(float norm01) noexcept { engine.setTimbre(norm01); }
-        void onChannelPressure(float norm01) noexcept { engine.setAftertouch(norm01); }
+        ChannelExpression& expression() noexcept {
+            return p.channelExpression_[static_cast<std::size_t>(std::clamp(channel, 0, 16))];
+        }
+        void onNoteOn(int note, float velocity) noexcept {
+            const int before = p.engine_.activeNote();
+            p.noteChannel_[static_cast<std::size_t>(note)] = channel;
+            p.engine_.noteOn(note, velocity);
+            p.lastNote_.store(note, std::memory_order_relaxed);
+            if (p.engine_.activeNote() != before)
+                p.applyChannelExpression(channel);
+        }
+        void onNoteOff(int note) noexcept {
+            const int before = p.engine_.activeNote();
+            p.engine_.noteOff(note);
+            const int now = p.engine_.activeNote();
+            if (now >= 0 && now != before)
+                p.applyChannelExpression(p.noteChannel_[static_cast<std::size_t>(now)]);
+        }
+        void onPitchBend(float semitones) noexcept {
+            expression().bend = semitones;
+            if (plays())
+                p.engine_.pitchBend(semitones);
+        }
+        void onPitchBendRange(float semitones) noexcept { p.engine_.setPitchBendRange(semitones); }
+        void onModWheel(float norm01) noexcept { p.engine_.setModWheel(norm01); }
+        void onSustain(bool down) noexcept { p.engine_.sustain(down); }
+        void onTimbre(float norm01) noexcept {
+            expression().slide = norm01;
+            if (plays())
+                p.engine_.setSlide(norm01);
+        }
+        void onChannelPressure(float norm01) noexcept {
+            expression().pressure = norm01;
+            if (plays())
+                p.engine_.setPressure(norm01);
+        }
         void onPolyAftertouch(int note, float norm01) noexcept {
-            const int active = engine.activeNote();
+            const int active = p.engine_.activeNote();
             if (active < 0 || note == active)
-                engine.setAftertouch(norm01);
+                p.engine_.setPressure(norm01);
         }
         void onResetControllers() noexcept {
-            engine.sustain(false);
-            engine.setModWheel(0.0f);
-            engine.setTimbre(0.5f);
-            engine.setAftertouch(0.0f);
-            engine.pitchBend(0.0f);
+            p.engine_.sustain(false);
+            p.engine_.setModWheel(0.0f);
+            expression() = {};
+            if (plays())
+                p.applyChannelExpression(channel);
         }
-        void onAllNotesOff() noexcept { engine.allNotesOff(); }
+        void onAllNotesOff() noexcept { p.engine_.allNotesOff(); }
     };
-    midiParser_.process(message, Sink{engine_, lastNote_});
+    midiParser_.process(message, Sink{*this, message.getChannel()});
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
@@ -137,7 +182,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         midiParser_.setPitchBendRange(st);
         engine_.setPitchBendRange(st);
     }
-    if (curves.pull(audioCurves_)) engine_.setLaneCurves(audioCurves_);
+    if (curves.pull(audioCurves_))
+        engine_.setModCurves(audioCurves_);
+    if (matrix.pull(audioRoutes_))
+        engine_.setRoutes(audioRoutes_);
     const bool wantAudition = auditionWanted_.load(std::memory_order_relaxed);
     if (wantAudition != auditionPlaying_) {
         auditionPlaying_ = wantAudition;
@@ -179,14 +227,18 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     status.hz = engine_.currentHz();
     status.note = status.gate ? noteForHz(status.hz) : -1;
     status.gainReductionDb = engine_.gainReductionDb();
-    status.ppq = engine_.lanePpq();
+    status.ppq = engine_.modPpq();
     status.notePpq = engine_.notePpq();
     status.freeSec = engine_.freeSeconds();
     status.noteSec = engine_.noteSeconds();
-    status.lanePhase = engine_.lanePhases();
-    status.laneValue = engine_.laneValues();
-    status.effective = engine_.effectiveState();
+    status.modulation = engine_.modulation();
+    status.live = true;
     analysis.setStatus(status);
+}
+
+void PluginProcessor::setRoutes(const ModRoutes& routes) {
+    matrix.setRoutes(routes);
+    resampler.invalidate();
 }
 
 PluginProcessor::Performance PluginProcessor::lastPerformance() const noexcept {
@@ -202,18 +254,9 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
 void PluginProcessor::setStateInformation(const void* data, int size) {
     if (const auto xml = getXmlFromBinary(data, size))
         if (xml->hasTagName(state.state.getType())) {
-            // Sessions saved before 2.0 hold one "oscShape"; both voices' Shape take it.
-            if (auto* old = xml->getChildByAttribute("id", "oscShape")) {
-                for (const char* id : {"aShape", "bShape"})
-                    if (xml->getChildByAttribute("id", id) == nullptr) {
-                        auto* shape = xml->createNewChildElement(old->getTagName());
-                        shape->setAttribute("id", id);
-                        shape->setAttribute("value", old->getStringAttribute("value"));
-                    }
-                xml->removeChildElement(old, true);
-            }
             state.replaceState(juce::ValueTree::fromXml(*xml));
             curves.reloadFromState();
+            matrix.reloadFromState();
             resampler.invalidate();
             history = {}; // undo and A/B belong to the session that was replaced
         }

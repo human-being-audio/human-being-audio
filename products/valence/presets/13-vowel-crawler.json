@@ -48,5 +48,82 @@
     "playMode": "Legato",
     "glide": 0.1,
     "monoSubHz": 125.0,
-    "outputGain": 2.0
+    "outputGain": 2.0,
+    "macroNames": [
+        "Vowel",
+        "Talk",
+        "Grit",
+        "Crawl",
+        "Morph",
+        "Weight",
+        "Tear",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 1",
+            "amount": 0.7
+        },
+        {
+            "source": "Macro 1",
+            "dest": "Filt Bal",
+            "amount": -0.3
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Shape/PW",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "FM Amt",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO2 Depth",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO1 Depth",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "WT Morph",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Sub",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Level",
+            "amount": -0.03
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Hard Sync",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Delay",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Phaser Mix",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.6
+        }
+    ]
 }

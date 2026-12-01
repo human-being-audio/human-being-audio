@@ -63,5 +63,82 @@
     "bendRange": "2 st",
     "octave": "0",
     "outputGain": 1.0,
-    "monoSubHz": 115.0
+    "monoSubHz": 115.0,
+    "macroNames": [
+        "Tone",
+        "Snarl",
+        "Wrap",
+        "Motion",
+        "Index",
+        "Weight",
+        "Bite",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 2",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Res 2",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 3",
+            "dest": "Drive",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO1 Depth",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO2 Depth",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 5",
+            "dest": "Shape/PW",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Sub",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Level",
+            "amount": -0.03
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Env Amt",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Filt Dec",
+            "amount": -0.3
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Delay",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb Size",
+            "amount": 0.4
+        }
+    ]
 }

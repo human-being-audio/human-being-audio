@@ -42,5 +42,77 @@
     "playMode": "Legato",
     "glide": 0.07,
     "monoSubHz": 80.0,
-    "outputGain": 1.0
+    "outputGain": 1.0,
+    "macroNames": [
+        "Tone",
+        "Sync",
+        "Bite",
+        "Vibrato",
+        "Snarl",
+        "Glide",
+        "Grit",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 1",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 2",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Hard Sync",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "FM Amt",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO1 Depth",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 5",
+            "dest": "Res 1",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Glide",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Drive",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Level",
+            "amount": 0.04
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Delay",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Chorus",
+            "amount": 0.3
+        }
+    ]
 }

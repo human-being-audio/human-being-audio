@@ -13,7 +13,8 @@
 #include "voice_core.h"
 
 #include "tf/feel.h"
-#include "tf/lanes.h"
+#include "tf/modulation.h"
+#include "tf/modulators.h"
 #include "tf/voice_pitch.h"
 
 #include <hba/dsp/control.h>
@@ -38,7 +39,7 @@ using namespace hba::dsp;
 
 // Control values are recomputed every 16 oversampled samples and move linearly
 // in between; one-pole smoothing at that rate removes steps from automation,
-// choices and lanes.
+// choices and modulation.
 constexpr int kControlPeriodOs = 16;
 constexpr double kSmoothSeconds = 0.010;
 constexpr double kDelaySmoothSeconds = 0.050;
@@ -175,58 +176,10 @@ inline double lr4LowpassMagnitude(double hz, double cutoff, double sampleRate) n
     const double w2 = w * w;
     return 1.0 / (1.0 + w2 * w2);
 }
-// Smoothed raw parameters.
-enum Sm : std::size_t {
-    coupling,
-    beat,
-    aShapeSm,
-    bShapeSm,
-    spreadSm,
-    filterResSm,
-    filterDriveSm,
-    filterPosSm,
-    punchAmt_,
-    aDetune,
-    bDetune,
-    aRatio,
-    bRatio,
-    aPhase,
-    bPhase,
-    aPm,
-    bPm,
-    fbAmount,
-    width_,
-    tract_,
-    tractShift_,
-    tractQ_,
-    tractPos_,
-    drive_,
-    asym_,
-    warp_,
-    midGainDb,
-    sideGainDb,
-    xoverLog,
-    velSens_,
-    subSplitLog,
-    subWarmthSm,
-    subLevel_,
-    growlLevel_,
-    squash_,
-    ceilingDb,
-    limitOn,
-    bend,
-    reachLog,
-    weight_,
-    fitCycles, // fitCycles is unwrapped: it moves the short way round
-    sculptLog,
-    spreadLog,
-    sculptRes_,
-    sculptDepth_,
-    modWheel_,
-    timbreOffset_,
-    aftertouch_,
-    smCount
-};
+// Smoothed values that are not modulation destinations (those are smoothed where routes are applied).
+enum Sm : std::size_t { filterPosSm, tractPosSm, limitOn, bend, smCount };
+// Smoothed sources: the controllers, Random, and the macros.
+enum SrcSm : std::size_t { wheelSm, pressureSm, slideSm, randomSm, macroSm0, srcSmCount = macroSm0 + kMacroCount };
 
 } // namespace detail
 
@@ -314,7 +267,18 @@ struct Engine::Impl {
 
     // Control.
     std::array<detail::Smoother, detail::smCount> smooth{};
-    std::array<detail::Smoother, kLaneCount> laneSmooth{};
+    // Modulation: each destination's base value smoothed in its domain (tf::modDomain), each modulator's
+    // send and the controller sources smoothed, and every parameter as played (`eff`, in the engine's
+    // units: wrapping destinations unwrapped).
+    std::array<detail::Smoother, kModDestCount> destSmooth{};
+    std::array<detail::Smoother, kModCount> modSmooth{};
+    std::array<detail::Smoother, detail::srcSmCount> sourceSmooth{};
+    std::array<double, kParamCount> eff{};
+    bool effPrimed = false;
+    ModRoutes routes{}; // none until setRoutes(): the parameters play as set
+    ModCurves modCurves = defaultModCurves();
+    ModulationState ui{};
+    std::array<double, 4> envelopeSet{}; // the amp envelope's attack, decay, sustain and release as last set
     std::array<detail::Smoother, kFormantCount * 3 + 1> formantSmooth{};
     detail::Smoother cycleSmooth;                                             // feedback delay in cycles of the note
     std::array<detail::Smoother, detail::kSculptMaxBands> sculptGainSmooth{}; // dB, per band
@@ -334,9 +298,14 @@ struct Engine::Impl {
     double noteVelocity = 1.0;
     double bendTarget = 0.0;
     double bendRange = detail::kBendRange;
-    double modWheelTarget = 0.0;
-    double timbreOffsetTarget = 0.0;
-    double aftertouchTarget = 0.0;
+    double wheelTarget = 0.0;
+    double slideTarget = 0.0; // -1..1
+    double pressureTarget = 0.0;
+    // Random's level for this note, and the seed Drift takes in the modes that restart on notes: both from
+    // the note and how many notes came before it, so a render repeats exactly.
+    std::uint32_t noteCount = 0, noteSeed = 0;
+    double noteRandom = 0.0;
+    long long releasedAt = -1; // samples from the note's start to its release, -1 while it is held
     double glideMs = spec(ParamId::glide).def;
     bool phaseResetOn = true;
     bool beatLockOn = false;
@@ -361,16 +330,10 @@ struct Engine::Impl {
     float grDb = 0.0f;
     float clipDb = 0.0f, clipMeanDb = 0.0f; // growl clipper over the last block
     double clipMaxDb = 0.0, clipSumDb = 0.0;
-    std::array<float, kLaneCount> uiPhase{}, uiValue{};
-    // The lanes' drawn curves (setLaneCurves), and each target's movement: the
-    // sum of the smoothed sends of every lane aimed at it, in -1..1 per lane.
-    LaneCurves laneCurves = defaultLaneCurves();
-    std::array<double, kLaneTargetCount> laneMove{};
-    double uiPpq = 0.0;     // the lane clock, host position or free-running
-    double uiNotePpq = 0.0; // note-relative clock for Retrig / One-Shot lanes
-    double uiFreeSec = 0.0; // monotonic elapsed seconds for Free lanes
-    double uiNoteSec = 0.0; // note-relative elapsed seconds for Free R lanes
-    EffectiveState effective{};
+    double uiPpq = 0.0;     // the modulators' clock, host position or free-running
+    double uiNotePpq = 0.0; // note-relative clock for Retrig and Envelope
+    double uiFreeSec = 0.0; // monotonic elapsed seconds for Free
+    double uiNoteSec = 0.0; // note-relative elapsed seconds for Free R
 
     void prepare(double sampleRate, int oversampling);
     static double measureClipTripDelay();
@@ -386,30 +349,22 @@ struct Engine::Impl {
     void noteOff(int note) noexcept TF_NONBLOCKING;
     void sustain(bool down) noexcept TF_NONBLOCKING;
     void allNotesOff() noexcept TF_NONBLOCKING;
+    void release() noexcept TF_NONBLOCKING;
 
     double sm(detail::Sm id) const noexcept TF_NONBLOCKING { return smooth[id].value(); }
+    // A parameter as played: smoothed, with the routes applied.
+    double e(ParamId id) const noexcept TF_NONBLOCKING { return eff[static_cast<std::size_t>(id)]; }
     void pitchIncrements(double& master, double& a, double& b) const noexcept TF_NONBLOCKING;
     void retargetPitchNow() noexcept TF_NONBLOCKING;
-    double lanePpqAhead(long long samplesAhead) const noexcept TF_NONBLOCKING;
+    double modPpqAhead(long long samplesAhead) const noexcept TF_NONBLOCKING;
     double notePpqAhead(long long samplesAhead) const noexcept TF_NONBLOCKING;
     double freeSecAhead(long long samplesAhead) const noexcept TF_NONBLOCKING;
     double noteSecAhead(long long samplesAhead) const noexcept TF_NONBLOCKING;
-    void laneTick(const Params& p, double ppq, double nPpq, double fSec, double nSec, double c) noexcept TF_NONBLOCKING;
-    double moved(LaneTarget target, double value, double lo, double hi) const noexcept TF_NONBLOCKING;
-    double movedCycles(LaneTarget target) const noexcept TF_NONBLOCKING;
-    void smoothParameters(const Params& p, double c, bool snap) noexcept TF_NONBLOCKING;
-    // The macros as moved by the lanes and by expression (aftertouch, mod wheel, MIDI timbre and
-    // velocity): what the DSP plays and the interface shows. From the smoothed parameters while the
-    // DSP runs and the raw ones while it sleeps, so both read one definition.
-    struct MovementBase {
-        double coupling, beat, reach, morph, shift, drive, sculpt, width;
-        double aftertouch, modWheel, timbreOffset, velSens;
-    };
-    struct Moved {
-        double coupling, beat, reach, morph, shift, drive, sculpt, width;
-    };
-    Moved movedMacros(const MovementBase& b) const noexcept TF_NONBLOCKING;
-    void publishEffective(const Moved& m) noexcept TF_NONBLOCKING;
+    // One control period of modulation, the one path every modulated value takes: the sources (the
+    // modulators through tf::modConfigs, the same definition the interface draws), the routes summed per
+    // destination, each destination's smoothed base moved by its sum (tf::fromModDomain) into `eff`, and
+    // the interface's copy. It runs the same way while the DSP sleeps.
+    void modTick(const Params& p, double c, bool snap) noexcept TF_NONBLOCKING;
     void updateSculptTargets(const Params& p, double f0, double first, double widthVal, double c,
                              bool snap) noexcept TF_NONBLOCKING;
     void controlTick(const Params& p) noexcept TF_NONBLOCKING;

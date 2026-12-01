@@ -1,0 +1,27 @@
+focus 1
+tick 40
+down 400 527
+drag 470 527
+up 470 527
+tick 5
+print cutoff1
+move 1180 90
+down 1180 90
+drag 1100 200
+drag 620 590
+tick 10
+shot m2-n4.png
+up 620 590
+tick 30
+alt 1
+down 700 585
+drag 760 585
+up 760 585
+alt 0
+tick 30
+move 1180 90
+tick 20
+shot m2-n5.png
+move 700 585
+tick 20
+shot m2-n6.png

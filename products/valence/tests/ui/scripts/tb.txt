@@ -1,0 +1,10 @@
+tick 30
+down 1037 28
+up 1037 28
+tick 30
+down 505 28
+up 505 28
+tick 30
+move 300 300
+tick 30
+shot tb-tb.png

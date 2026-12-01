@@ -101,3 +101,14 @@ TEST_CASE("Curve JSON round-trip clamps out-of-range segment types and rejects m
     CHECK(hba::core::laneOfCurveKey("lane3Curve", 4) == 2);
     CHECK(hba::core::laneOfCurveKey("lane9Curve", 4) == -1);
 }
+
+TEST_CASE("a response map round-trips through JSON", "[core][preset][map]") {
+    const auto map = hba::dsp::maps::make({{0.0f, -0.25f, 0.5f, hba::dsp::Segment::line},
+                                           {0.5f, 0.75f, 0.0f, hba::dsp::Segment::smooth},
+                                           {1.0f, 0.1f, 0.0f, hba::dsp::Segment::hold}});
+    const auto back = hba::core::readMapJson(hba::core::writeMapJson(map));
+    REQUIRE(back.has_value());
+    CHECK(*back == map);
+    CHECK_FALSE(hba::core::readMapJson(hba::core::Json::array()).has_value()); // an empty map is not written
+    CHECK_FALSE(hba::core::readMapJson(hba::core::Json::parse(R"([[0.5, 2, 0, "warp"]])")).has_value());
+}

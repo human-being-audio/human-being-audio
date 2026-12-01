@@ -39,5 +39,77 @@
     "reverbDecay": 3.2,
     "playMode": "Poly 16",
     "monoSubHz": 85.0,
-    "outputGain": -1.5
+    "outputGain": -1.5,
+    "macroNames": [
+        "Tone",
+        "Snarl",
+        "Grit",
+        "Swarm",
+        "Decay",
+        "Glide",
+        "Echo",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 1",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Res 1",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 3",
+            "dest": "Drive",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "Detune",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "Amp Dec",
+            "amount": 0.15
+        },
+        {
+            "source": "Macro 5",
+            "dest": "Filt Dec",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Glide",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Delay Time",
+            "amount": -0.4
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Delay",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb Size",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Chorus",
+            "amount": 0.3
+        }
+    ]
 }

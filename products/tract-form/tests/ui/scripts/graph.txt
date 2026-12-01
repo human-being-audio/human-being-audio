@@ -1,0 +1,48 @@
+# The displays are controls. The filter's cutoff: drag it, double-click to reset it, step its resonance
+# with the wheel. Morph slides along the vowel chart's line. The sub's split moves along the harmonics.
+focus 4
+tick 20
+move 748 557
+down 748 557
+drag 700 565
+drag 616 573
+up 616 573
+expect reach 22.63 0.6
+expect filterRes 0 0.02
+tick 10
+shot graph-filter.png
+dbl 616 573
+expect reach 66.7161 0.01
+expect filterRes 0.25 0.001
+move 720 557
+wheel 720 557 1
+expect filterRes 0.26 0.002
+# Morph: from 60% along i -> a, to the a end.
+focus 2
+tick 20
+move 1052 545
+down 1052 545
+drag 1070 556
+drag 1090 568
+up 1090 568
+expect morph 1 0.02
+# Split: a third of the way down to the second harmonic.
+focus 6
+tick 20
+move 494 681
+down 494 681
+drag 480 681
+drag 468 681
+up 468 681
+expect subSplit 2 0.05
+tick 10
+shot graph-sub.png
+# A double-click whose first click brought the cutoff to where it cannot quite land (below 0 dB) still
+# resets it, as one step.
+focus 4
+tick 10
+down 500 650
+up 500 650
+dbl 500 650
+expect reach 66.7161 0.01
+expect filterRes 0.25 0.001

@@ -1,45 +1,42 @@
-// The four panels under the top bar. Each owns its controls and draws its own
-// chrome; the editor only positions them.
+// The editor's parts. Each is a kit panel whose context is Tract Form's own.
 #pragma once
 
-#include "controls.h"
+#include "theme.h"
 
+#include <hba/kit/context.h>
+#include <hba/kit/top_bar.h>
+#include <hba/kit/voicing.h>
+
+#include <functional>
 #include <memory>
-#include <vector>
 
 namespace tf::ui {
 
-// Base for a panel: chrome, a place to keep child controls alive, and a tick.
-class Panel : public visage::Frame, public Live {
-public:
-    explicit Panel(Context& context);
-    ~Panel() override;
+// A frame that ticks with the editor and owns its children, seeing Tract Form's context.
+class Panel : public hba::kit::Panel {
+  public:
+    explicit Panel(Context& context) : hba::kit::Panel(context), context_(context) {}
 
-    void tick() override {}
-
-protected:
-    // Creates a control, keeps it alive and adds it as a child.
-    template<typename T, typename... Args>
-    T& add(Args&&... args) {
-        auto control = std::make_unique<T>(std::forward<Args>(args)...);
-        T& reference = *control;
-        addChild(control.get());
-        owned_.push_back(std::move(control));
-        return reference;
-    }
-
-    float px(float designPixels) const { return context_.px(designPixels); }
-    void drawChrome(visage::Canvas& canvas) { drawPanel(canvas, context_, 0.0f, 0.0f, width(), height()); }
-
-    Context& context_;
-
-private:
-    std::vector<std::unique_ptr<visage::Frame>> owned_;
+  protected:
+    Context& context_; // the kit's, as Tract Form's
 };
 
-std::unique_ptr<Panel> makeGraphPanel(Context& context);
-std::unique_ptr<Panel> makeAnalysisPanel(Context& context);
-std::unique_ptr<Panel> makeMovementPanel(Context& context);
-std::unique_ptr<Panel> makeOutputPanel(Context& context);
-
+// Tract Form's voicing, in the kit's standard words (the Play page, the macro bar's summary).
+inline hba::kit::Voicing voicing() {
+    hba::kit::Voicing v;
+    v.mode = static_cast<int>(ParamId::playMode);
+    v.glideMode = static_cast<int>(ParamId::glideMode);
+    v.glide = static_cast<int>(ParamId::glide);
+    v.bend = static_cast<int>(ParamId::bendRange);
+    v.octave = static_cast<int>(ParamId::octave);
+    v.quality = static_cast<int>(ParamId::quality);
+    return v;
 }
+
+std::unique_ptr<Panel> makeStage(Context& context); // the held waveform and the stations
+std::unique_ptr<Panel> makeDeck(Context& context);  // the focused station's controls
+std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context);
+std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);
+hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout);
+
+} // namespace tf::ui

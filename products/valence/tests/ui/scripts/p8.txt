@@ -1,0 +1,17 @@
+focus 1
+tick 60
+time 120
+focus 5
+tick 30
+time 120
+focus 6 4
+tick 30
+time 120
+note off
+tick 700
+focus 1
+tick 30
+time 120
+focus 5
+tick 30
+time 120

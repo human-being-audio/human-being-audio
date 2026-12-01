@@ -17,9 +17,11 @@ It needs [uv](https://docs.astral.sh/uv/), `resvg` (`brew install resvg`) and ma
 
 The mark is a **tf** in which the f is the t turned upside down, joined by one
 bar: the synthesizer's two reese voices as inversions of each other, tied
-together by the master. The logotype spells the name in the same strokes, and
-the t that ends "tract" and the f that begins "form" *are* the mark, bridging
-the two words.
+together by the master. It is drawn in the editor's ink, with the second voice a
+step back (55 %), exactly as the top bar draws it. The logotype is the mark
+beside the name, "tract form", set in Inter Medium in the top bar's proportions
+(the mark 20 px across, the name 15.5 px, 8 px between them), so the logo, the
+About page, the app icon and the editor are the same thing.
 
 ## Files
 
@@ -36,33 +38,30 @@ the two words.
 
 ## Using the logo
 
-- **Clear space**: keep one x-height of the lettering (the height of the "o")
-  free on every side.
+- **Clear space**: keep half the mark's height free on every side.
 - **Smallest size**: logotype 120 px or 25 mm wide; mark 16 px or 5 mm.
 - **Backgrounds**: use `on-dark` on dark, `on-light` on light, and a mono
   version on photographs or strong colours.
-- **Do not** redraw it, change its colours, set the name in another typeface
-  beside it, stretch it, outline it, or add effects.
+- **Do not** redraw it, colour it (it is ink, or one mono colour), set the name
+  in another typeface beside it, stretch it, outline it, or add effects.
 
 ## Colour
 
+The editor's own palette (the studio kit's theme): ink on near-black, and one
+light.
+
 | Name | Hex | Meaning in the product |
 |---|---|---|
-| Window | `#0A0D12` | Background |
-| Panel | `#10151C` | Surfaces |
-| Text | `#E6EBF0` | Lettering and the bar of the mark |
-| Sub | `#3FD9E8` | The master sine and the sub: the clean path, and the t |
-| Growl | `#F5A742` | The processed path, and the f |
-| Movement | `#A98BFF` | Modulation |
-
-On light backgrounds the cyan and amber deepen to `#0E9FB0` and `#DC8A17` to
-keep their contrast.
+| Window | `#09090B` | Background |
+| Field | `#141417` | Wells and raised surfaces |
+| Ink | `#F3F1EC` | Every line of type and line work, and the logo |
+| Dim | `#A9A7A2` | Secondary text |
+| Light | `#1DBBBA` | Tract Form's hue (OKLCH 194): the selected thing, never the logo |
 
 ## Type
 
-The logotype is custom lettering and is not a font. Supporting text is set in
-[Inter](https://rsms.me/inter/) (SIL Open Font License), in SemiBold, Medium and
-Regular.
+[Inter](https://rsms.me/inter/) (SIL Open Font License) throughout: Medium for
+the name in the logotype, SemiBold, Medium and Regular for supporting text.
 
 ## Name
 

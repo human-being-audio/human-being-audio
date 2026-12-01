@@ -1,0 +1,87 @@
+# Living inside a DAW
+
+The independent reviews of the Valence editor found most of their bugs here. None of these show up in a
+screenshot; all of them show up in a session.
+
+## Host gestures
+
+The host sees a parameter edit as begin → set… → end (`model.begin/set/end`; Valence's `PluginModel` maps them
+to JUCE's `beginChangeGesture`/`endChangeGesture` and records an undo boundary at begin).
+
+- **Balanced, always.** End on mouse-up; in the destructor if the editor closes mid-drag; when a second mouse
+  button arrives mid-drag (Visage delivers it to the same frame — ignore the second `mouseDown`, and end only on
+  the release of the button that started it); on a cancelled mouse-up (`e.isCancelled()`, sent when the window
+  loses focus mid-press).
+- **Never nested.** A control still gliding after a flick holds its gesture open; anything else that takes the
+  same parameter (a display, the macro bar, a plate on the bench) calls `context.settle(id)` first. A wheel notch
+  during a drag is ignored. A side parameter opened mid-drag uses `beginJoined` (no new undo step) and only once
+  the hand clearly moves that way — every drag touching it would flatten its automation in Touch/Latch.
+- The off-screen harness counts open gestures and fails a script that ends with any open: keep that green.
+
+## Undo
+
+- One user action is one undo step. Pairs use `beginPair`; a menu action calls `beginMatrixEdit` once; a reset
+  on an XY pad is one step for both parameters; a double-click whose first click already jumped a value joins
+  that step (`beginJoined`) instead of adding another. An action that sets many parameters (an auto-align, a
+  randomise) opens the first with `begin` and the rest with `beginJoined`, sets them, and ends them all; one
+  that replaces the whole state (Mutate, loading a starting point) goes through the product's history the way
+  a preset load does.
+- Don't record empty steps: skip the commit when nothing changed (same menu choice, unchanged text, depth
+  dragged back to zero on a route you just created).
+- Anything the user can change that the preset carries belongs in the undo snapshot (Valence's
+  `HistorySnapshot`: parameters, curves, matrix, preset name, macro names).
+
+## Keys and focus
+
+- **Keys you don't use go to the host.** Live's computer keyboard must keep playing notes while the editor has
+  focus. Controls consume only what they use (arrows to step, Return to type).
+- **Product shortcuts take no unmodified letter and never Space.** Space is the host's transport; letters are
+  Live's computer keyboard (A–K row notes, W E T Y U O P sharps, Z/X octave, C/V velocity). Audition with
+  clicks and pads; a product shortcut on digits or letters works only while one of its own controls has keyboard
+  focus, and the same action exists as a click.
+- **No macOS text input unless a text field has focus.** Visage's macOS view sent every key through the text
+  system, so a held "A" opened the accent picker; the repo patches it
+  (`cmake/patches/macos/visage-1.0.0-macos-key-passthrough.patch`: nil `inputContext` and no
+  `interpretKeyEvents` unless `hasActiveTextEntry()`).
+- **Focus cue only for keyboard focus** (`hba::ui::FocusVisibility`, used by the shared parameter and button
+  bases): a click hides it and is remembered across the window losing/regaining focus; using the keyboard on the
+  control shows it. A clicked button leaves Return and Space to the host (Space is the transport).
+- Don't call `requestKeyboardFocus()` from `mouseDown`: Visage already focuses a clicked frame that accepts
+  keystrokes and reports it as a click.
+
+## Repaint discipline
+
+An idle editor — no note sounding, pointer still — must not repaint every tick. Give each control a cheap
+"what I last drew" key (value, routes, hover state, sounding flag) and redraw only when it changes; include the
+transition edges (redraw once when sound stops, when a carry ends). Measure: the harness's `time N` command
+reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.9 ms sounding, ~0.27 ms idle).
+
+## What a host shows
+
+- **Ableton Live opens an empty device panel when a plug-in has more than 64 automatable parameters.** Keep the
+  macros first (parameters 0–7) and at most 64 automatable; setup choices (oversampling, bend range, octave,
+  routing selectors) go non-automatable.
+- **The meter is red only for a real over** (a peak at 0 dBFS). A limiter catching peaks under its ceiling is
+  normal for a hot bass preset and gets its own gain-reduction mark; painting it red made every Tract Form
+  preset look like it was clipping.
+
+## State that keeps its meaning
+
+**From the first release.** Until then the studio is greenfield (the founder's call; ask before the first
+release): reorder, rename and change freely, and fix the factory presets in the same change.
+
+- Append to enums and parameter lists; never reorder or renumber. Plugin state may store indices; presets store
+  names — both must keep loading. Clamp indices on load; start from defaults so shorter old data leaves the rest
+  off (test it by loading old data into an instance that already has the newer slots in use).
+- Host parameters: keep whole banks of eight (Push), macros first (0–7), at most 64 automatable. Assert the
+  order in core and test the count through JUCE as the host sees it (`isAutomatable()` over
+  `getParameters()`), as Valence and Tract Form do.
+- Things the user owns across sessions (favourites, saved shapes) live in
+  `~/Music/Human Being Audio/<Product>/<Folder>/` (`hba::host::studioUserDirectory`); re-read before each write.
+
+## Host-typed values
+
+Give each continuous JUCE parameter the product's parser with
+`AudioParameterFloatAttributes::withValueFromStringFunction` — the shared `hba::host::makeParameterLayout`
+overload takes a `parseValue(spec, text) -> std::optional<float>` for this. Test it through
+`getValueForText("2.4k")`.

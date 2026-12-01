@@ -1,0 +1,12 @@
+tick 5
+shot t2-m1.png
+down 650 500
+drag 600 500
+up 600 500
+tick 5
+shot t2-m2.png
+down 530 250
+drag 530 240
+up 530 240
+tick 5
+shot t2-m3.png

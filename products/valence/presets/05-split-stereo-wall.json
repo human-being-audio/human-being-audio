@@ -51,5 +51,82 @@
     "playMode": "Legato",
     "glide": 0.14,
     "monoSubHz": 130.0,
-    "outputGain": 1.0
+    "outputGain": 1.0,
+    "macroNames": [
+        "Tone",
+        "Snarl",
+        "Grit",
+        "Split",
+        "Detune",
+        "Weight",
+        "Bite",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 1",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Res 1",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Res 2",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "Drive",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 3",
+            "dest": "FM Amt",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 4",
+            "dest": "Filt Bal",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 5",
+            "dest": "Detune",
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Sub",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Level",
+            "amount": -0.03
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Env Amt",
+            "amount": 0.59
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Delay",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.7
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Chorus",
+            "amount": 0.45
+        }
+    ]
 }

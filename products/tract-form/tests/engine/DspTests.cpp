@@ -3,7 +3,7 @@
 
 #include "feedback_delay.h"
 #include "fold.h"
-#include "tf/lanes.h"
+#include "tf/modulators.h"
 #include "limiter.h"
 #include "squash.h"
 #include "tract.h"
@@ -240,19 +240,19 @@ TEST_CASE("the decimator keeps the audio band and rejects images", "[dsp][decima
                 }
 }
 
-TEST_CASE("lane shapes", "[dsp][lanes]") {
-    CHECK(laneShape(LaneShape::sine, 0.25, 0) == Catch::Approx(1.0));
-    CHECK(laneShape(LaneShape::triangle, 0.25, 0) == Catch::Approx(1.0));
-    CHECK(laneShape(LaneShape::triangle, 0.75, 0) == Catch::Approx(-1.0));
-    CHECK(laneShape(LaneShape::triangle, 0.1, 0) == Catch::Approx(0.4));
-    CHECK(laneShape(LaneShape::rampUp, 0.0, 0) == Catch::Approx(-1.0));
-    CHECK(laneShape(LaneShape::rampDown, 0.0, 0) == Catch::Approx(1.0));
-    CHECK(laneShape(LaneShape::square, 0.2, 0) == 1.0);
-    CHECK(laneShape(LaneShape::square, 0.7, 0) == -1.0);
-    for (int lane = 0; lane < kLaneCount; ++lane) {
+TEST_CASE("modulator shapes", "[dsp][lanes]") {
+    CHECK(modShapeValue(ModShape::sine, 0.25, 0) == Catch::Approx(1.0));
+    CHECK(modShapeValue(ModShape::triangle, 0.25, 0) == Catch::Approx(1.0));
+    CHECK(modShapeValue(ModShape::triangle, 0.75, 0) == Catch::Approx(-1.0));
+    CHECK(modShapeValue(ModShape::triangle, 0.1, 0) == Catch::Approx(0.4));
+    CHECK(modShapeValue(ModShape::rampUp, 0.0, 0) == Catch::Approx(-1.0));
+    CHECK(modShapeValue(ModShape::rampDown, 0.0, 0) == Catch::Approx(1.0));
+    CHECK(modShapeValue(ModShape::square, 0.2, 0) == 1.0);
+    CHECK(modShapeValue(ModShape::square, 0.7, 0) == -1.0);
+    for (int lane = 0; lane < kModCount; ++lane) {
         double sum = 0;
         for (int step = 0; step < kLaneStepsPerCycle; ++step) {
-            const double v = laneShape(LaneShape::steps, (step + 0.5) / kLaneStepsPerCycle, lane);
+            const double v = modShapeValue(ModShape::steps, (step + 0.5) / kLaneStepsPerCycle, lane);
             CHECK(v >= -1.0);
             CHECK(v <= 1.0);
             CHECK(v == laneStepValue(lane, step));
@@ -265,11 +265,11 @@ TEST_CASE("lane shapes", "[dsp][lanes]") {
 
 TEST_CASE("lane phase follows the host position", "[dsp][lanes]") {
     // 1/4 lane (index 5) with a 90 degree offset.
-    CHECK(lanePhase(0.0, kLaneRateQuarters[5], 90.0) == Catch::Approx(0.25));
-    CHECK(lanePhase(2.5, kLaneRateQuarters[5], 0.0) == Catch::Approx(0.5));
-    CHECK(lanePhase(-0.25, kLaneRateQuarters[5], 0.0) == Catch::Approx(0.75));
+    CHECK(lanePhase(0.0, hba::dsp::kLaneRateQuarters[5], 90.0) == Catch::Approx(0.25));
+    CHECK(lanePhase(2.5, hba::dsp::kLaneRateQuarters[5], 0.0) == Catch::Approx(0.5));
+    CHECK(lanePhase(-0.25, hba::dsp::kLaneRateQuarters[5], 0.0) == Catch::Approx(0.75));
     // 8 bars = 32 quarters.
-    CHECK(lanePhase(16.0, kLaneRateQuarters[0], 0.0) == Catch::Approx(0.5));
+    CHECK(lanePhase(16.0, hba::dsp::kLaneRateQuarters[0], 0.0) == Catch::Approx(0.5));
 }
 
 TEST_CASE("glide is linear in pitch over its time", "[dsp][voice]") {

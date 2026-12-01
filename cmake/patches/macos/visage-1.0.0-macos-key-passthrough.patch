@@ -1,0 +1,27 @@
+--- a/visage_windowing/macos/windowing_macos.mm
++++ b/visage_windowing/macos/windowing_macos.mm
+@@ -623,6 +623,15 @@
+   return YES;
+ }
+ 
++// Text input (and with it the press-and-hold accent picker and the caps-lock bubble) only while a
++// text field has focus. Otherwise every key is a key: what the editor does not use goes on to the
++// host, so a DAW's computer keyboard keeps playing notes while this view has focus.
++- (NSTextInputContext*)inputContext {
++  if (self.visage_window == nullptr || !self.visage_window->hasActiveTextEntry())
++    return nil;
++  return [super inputContext];
++}
++
+ - (void)setFocused:(bool)focused {
+   if (self.has_focus == focused)
+     return;
+@@ -685,7 +694,7 @@
+   bool composing = [self hasMarkedText];
+   self.command_requested = false;
+   self.pending_text = [NSMutableString string];
+-  if ((modifiers & visage::kModifierCmd) == 0)
++  if ((modifiers & visage::kModifierCmd) == 0 && self.visage_window->hasActiveTextEntry())
+     [self interpretKeyEvents:[NSArray arrayWithObject:event]];
+   else
+     self.typed_length = 0;

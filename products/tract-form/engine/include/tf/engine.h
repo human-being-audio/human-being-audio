@@ -7,8 +7,9 @@
 // non-blocking (see tf/nonblocking.h).
 #pragma once
 
+#include "tf/modulation.h"
+#include "tf/modulators.h"
 #include "tf/nonblocking.h"
-#include "tf/lanes.h"
 #include "tf/params.h"
 
 #include <array>
@@ -57,13 +58,17 @@ public:
     void allNotesOff() noexcept TF_NONBLOCKING;
     void pitchBend(float semitones) noexcept TF_NONBLOCKING;
     void setPitchBendRange(float semitones) noexcept TF_NONBLOCKING;
+    // The expression sources: the mod wheel, slide (CC74 or MPE, 0.5 at rest) and pressure (aftertouch or
+    // MPE), each 0..1.
     void setModWheel(float norm01) noexcept TF_NONBLOCKING;
-    void setTimbre(float norm01) noexcept TF_NONBLOCKING;
-    void setAftertouch(float norm01) noexcept TF_NONBLOCKING;
+    void setSlide(float norm01) noexcept TF_NONBLOCKING;
+    void setPressure(float norm01) noexcept TF_NONBLOCKING;
 
-    // The lanes' drawn curves, played by any lane whose shape is Custom. A plain
-    // copy: safe to call from the audio thread between blocks.
-    void setLaneCurves(const LaneCurves& curves) noexcept TF_NONBLOCKING;
+    // The modulators' drawn curves, played by any modulator whose shape is Custom, and the matrix (empty
+    // until set: the parameters play as set). Plain copies: safe to call from the audio thread between
+    // blocks.
+    void setModCurves(const ModCurves& curves) noexcept TF_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept TF_NONBLOCKING;
 
     // `transport.ppq` is the position of the block's first sample.
     void process(const Params& params, const Transport& transport,
@@ -80,26 +85,12 @@ public:
     // gain reduction in dB (>= 0).
     float growlClipDb() const noexcept TF_NONBLOCKING;
     float growlClipMeanDb() const noexcept TF_NONBLOCKING;
-    double lanePpq() const noexcept TF_NONBLOCKING;     // the lane clock in quarter notes
-    double notePpq() const noexcept TF_NONBLOCKING;     // note-relative clock for Retrig / One-Shot lanes
-    double freeSeconds() const noexcept TF_NONBLOCKING; // monotonic free-running clock in seconds for Free lanes
-    double noteSeconds() const noexcept TF_NONBLOCKING; // note-relative elapsed seconds for Free R lanes
-    std::array<float, kLaneCount> lanePhases() const noexcept TF_NONBLOCKING;  // 0..1
-    std::array<float, kLaneCount> laneValues() const noexcept TF_NONBLOCKING;  // -1..1, after depth and motion
-
-    // Effective modulated control values after lanes and MIDI expression, for live UI rings.
-    struct EffectiveState {
-        float coupling = 0.72f;
-        float beat = 0.38f;
-        float reach = 96.0f;
-        float morph = 0.63f;
-        float shift = 0.0f;
-        float drive = 0.42f;
-        float sculpt = 6.0f;
-        float width = 0.64f;
-        bool active = false;
-    };
-    EffectiveState effectiveState() const noexcept TF_NONBLOCKING;
+    double modPpq() const noexcept TF_NONBLOCKING;      // the modulators' clock in quarter notes
+    double notePpq() const noexcept TF_NONBLOCKING;     // note-relative clock for Retrig and Envelope
+    double freeSeconds() const noexcept TF_NONBLOCKING; // monotonic free-running clock in seconds for Free
+    double noteSeconds() const noexcept TF_NONBLOCKING; // note-relative elapsed seconds for Free R
+    // Updated every control period, sounding or idle, by the code that moves the sound.
+    const ModulationState& modulation() const noexcept TF_NONBLOCKING;
 
   private:
     struct Impl;

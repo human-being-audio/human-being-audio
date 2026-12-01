@@ -1,12 +1,14 @@
-// The movement panel's editing logic, without a window: picking, snapping,
-// bending and the press-drag-release gestures on a curve.
-#include "movement_edit.h"
+// The curve editor's editing logic (the shared hba::ui::edit gestures the kit's curve editor uses),
+// without a window: picking, snapping, bending and the press-drag-release gestures on a curve.
+#include "tf/curve.h"
+
+#include <hba/ui/movement_edit.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 using namespace tf;
-using namespace tf::ui;
+namespace edit = hba::ui::edit;
 using Catch::Approx;
 
 namespace {
@@ -151,19 +153,4 @@ TEST_CASE("A full curve takes no more points") {
     CHECK_FALSE(gesture.press(curve, kArea, at(0.51f, -0.9f), 1, true, kReach));
     CHECK(curve.count == kMaxCurvePoints);
     CHECK_FALSE(gesture.active());
-}
-
-TEST_CASE("Each starting curve plays exactly its built-in shape") {
-    for (int lane = 0; lane < kLaneCount; ++lane) {
-        for (const LaneShape shape : { LaneShape::sine, LaneShape::triangle, LaneShape::rampUp, LaneShape::rampDown,
-                                       LaneShape::square, LaneShape::steps }) {
-            const Curve curve = startingCurve(shape, lane);
-            for (int i = 0; i < 200; ++i) {
-                const double phase = (i + 0.5) / 200.0;
-                INFO("lane " << lane << " shape " << static_cast<int>(shape) << " phase " << phase);
-                CHECK(evaluate(curve, phase) == Approx(laneShape(shape, phase, lane)).margin(2.0e-3));
-            }
-        }
-    }
-    CHECK(startingCurve(LaneShape::steps, 2).count == kLaneStepsPerCycle);
 }

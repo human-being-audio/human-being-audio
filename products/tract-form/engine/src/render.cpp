@@ -18,7 +18,8 @@ std::vector<float> renderOffline(const RenderRequest& request, RenderStats* stat
 
     Engine engine;
     engine.prepare(sampleRate, kBlock, request.oversampling);
-    engine.setLaneCurves(request.curves);
+    engine.setModCurves(request.curves);
+    engine.setRoutes(request.routes);
     const int latency = engine.latencySamples();
 
     const double heldSeconds = std::max(0.0, request.bars) * 4.0 * 60.0 / bpm;
@@ -34,7 +35,7 @@ std::vector<float> renderOffline(const RenderRequest& request, RenderStats* stat
     transport.bpm = bpm;
     transport.playing = true;
 
-    engine.noteOn(request.note);
+    engine.noteOn(request.note, request.velocity);
     bool released = false;
     double grSum = 0.0, grMax = 0.0, clipSum = 0.0, clipMax = 0.0;
     long long blocks = 0;

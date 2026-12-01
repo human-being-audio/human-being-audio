@@ -47,5 +47,82 @@
     "reverbDecay": 5.2,
     "playMode": "Poly 16",
     "monoSubHz": 80.0,
-    "outputGain": -2.5
+    "outputGain": -2.5,
+    "macroNames": [
+        "Vowel",
+        "Formant",
+        "Morph",
+        "Drift",
+        "Blend",
+        "Swell",
+        "Release",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 1",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 2",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Shape/PW",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "WT Morph",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO1 Depth",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO1 Rate",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 5",
+            "dest": "Osc Mix",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Amp Atk",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Filt Atk",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Amp Rel",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Delay",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb Size",
+            "amount": 0.52
+        }
+    ]
 }

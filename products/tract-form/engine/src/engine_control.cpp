@@ -172,9 +172,15 @@ void Engine::Impl::reset() noexcept TF_NONBLOCKING {
     resetStacks();
     for (auto& s : smooth)
         s.reset();
-    for (auto& s : laneSmooth)
+    for (auto& s : destSmooth)
         s.reset();
-    laneMove.fill(0.0);
+    for (auto& s : modSmooth)
+        s.reset();
+    for (auto& s : sourceSmooth)
+        s.reset();
+    effPrimed = false;
+    ui = ModulationState{};
+    envelopeSet = {};
     for (auto& s : formantSmooth)
         s.reset();
     cycleSmooth.reset();
@@ -182,9 +188,10 @@ void Engine::Impl::reset() noexcept TF_NONBLOCKING {
         g.reset();
     bendTarget = 0.0;
     bendRange = kBendRange;
-    modWheelTarget = 0.0;
-    timbreOffsetTarget = 0.0;
-    aftertouchTarget = 0.0;
+    wheelTarget = slideTarget = pressureTarget = 0.0;
+    noteCount = noteSeed = 0;
+    noteRandom = 0.0;
+    releasedAt = -1;
     snapNext = true;
     countdown = 0;
     idle = true;
@@ -193,7 +200,6 @@ void Engine::Impl::reset() noexcept TF_NONBLOCKING {
     sinceAnchor = sinceNoteStart = freeSamples = 0;
     uiFreeSec = uiNoteSec = 0.0;
     grDb = 0.0f;
-    effective = EffectiveState{};
 }
 
 // ---- notes -------------------------------------------------------------
@@ -230,6 +236,10 @@ void Engine::Impl::beginNote(int note, double velocity) noexcept TF_NONBLOCKING 
         resetStacks();
     }
     noteVelocity = std::clamp(velocity, 0.01, 1.0);
+    ++noteCount;
+    noteSeed = laneHash(static_cast<std::uint32_t>(note) * 0x9e3779b9U + noteCount);
+    noteRandom = static_cast<double>(laneHash(noteSeed ^ 0x68e31da4U)) / 2147483647.5 - 1.0;
+    releasedAt = -1;
     punch.trigger(0.4 + 0.6 * noteVelocity);
     if (glideModeCur == GlideMode::always && hasPlayedNote && glideMs > 0.05)
         glide.glideTo(note, glideMs * 1e-3 * fs);
@@ -274,7 +284,7 @@ void Engine::Impl::noteOff(int note) noexcept TF_NONBLOCKING {
         if (pendingNote >= 0)
             pendingNote = -1; // the fade runs out, nothing follows
         else
-            gate.close();
+            release();
     } else if (wasTop) {
         if (pendingNote >= 0)
             pendingNote = notes.top();
@@ -295,7 +305,7 @@ void Engine::Impl::sustain(bool down) noexcept TF_NONBLOCKING {
         if (pendingNote >= 0)
             pendingNote = -1;
         else
-            gate.close();
+            release();
     } else if (notes.top() != prevTop) {
         if (pendingNote >= 0)
             pendingNote = notes.top();
@@ -311,7 +321,14 @@ void Engine::Impl::allNotesOff() noexcept TF_NONBLOCKING {
     hasPlayedNote = false;
     pendingNote = -1;
     if (gate.stage() != Gate::Stage::fade)
-        gate.close();
+        release();
+}
+
+// The note ends: the amp envelope releases, and so do the modulators in Envelope mode.
+void Engine::Impl::release() noexcept TF_NONBLOCKING {
+    gate.close();
+    if (releasedAt < 0)
+        releasedAt = sinceNoteStart;
 }
 
 // ---- control -----------------------------------------------------------
@@ -321,24 +338,24 @@ void Engine::Impl::allNotesOff() noexcept TF_NONBLOCKING {
 // partial of a voice (the modulator stays at exactly f0) moves by the same
 // amount and the whole spectrum beats at one rate.
 void Engine::Impl::pitchIncrements(double& master, double& a, double& b) const noexcept TF_NONBLOCKING {
-    const double punchSt = sm(punchAmt_) * punch.value();
+    const double punchSt = e(ParamId::punchAmt) * punch.value();
     const double f0 = midiToHz(glide.current() + static_cast<double>(octaveSt) + sm(bend) + punchSt);
-    const double beatMod = moved(LaneTarget::beat, sm(beat), 0.0, 1.0);
+    const double beat = e(ParamId::beat);
     master = f0 / fo;
     if (beatLockOn) {
-        const double delta = beatLockHz(anchorBpmOrCurrent(), beatMod);
-        const auto share = beatLockShares(sm(aDetune), sm(bDetune));
+        const double delta = beatLockHz(anchorBpmOrCurrent(), beat);
+        const auto share = beatLockShares(e(ParamId::aDetune), e(ParamId::bDetune));
         const double minHz = std::max(8.0, 0.25 * f0);
-        const double aHz = std::max(minHz, f0 * sm(aRatio) + delta * share.a);
-        const double bHz = std::max(minHz, f0 * sm(bRatio) + delta * share.b);
+        const double aHz = std::max(minHz, f0 * e(ParamId::aRatio) + delta * share.a);
+        const double bHz = std::max(minHz, f0 * e(ParamId::bRatio) + delta * share.b);
         a = aHz / fo;
         b = bHz / fo;
         return;
     }
-    const auto detA = feel::detuneCents(static_cast<float>(sm(aDetune)), static_cast<float>(beatMod));
-    const auto detB = feel::detuneCents(static_cast<float>(sm(bDetune)), static_cast<float>(beatMod));
-    a = master * sm(aRatio) * std::exp2(detA / 1200.0);
-    b = master * sm(bRatio) * std::exp2(detB / 1200.0);
+    const auto detA = feel::detuneCents(static_cast<float>(e(ParamId::aDetune)), static_cast<float>(beat));
+    const auto detB = feel::detuneCents(static_cast<float>(e(ParamId::bDetune)), static_cast<float>(beat));
+    a = master * e(ParamId::aRatio) * std::exp2(detA / 1200.0);
+    b = master * e(ParamId::bRatio) * std::exp2(detB / 1200.0);
 }
 
 // A new note starts at pitch: jump the pitch ramps instead of waiting for
@@ -349,15 +366,15 @@ void Engine::Impl::retargetPitchNow() noexcept TF_NONBLOCKING {
     os[incMaster].snap(m);
     os[incA].snap(a);
     os[incB].snap(b);
-    os[incLockA].snap(m * sm(aRatio));
-    os[incLockB].snap(m * sm(bRatio));
+    os[incLockA].snap(m * e(ParamId::aRatio));
+    os[incLockB].snap(m * e(ParamId::bRatio));
 }
 
-// ---- lanes -------------------------------------------------------------
+// ---- modulation --------------------------------------------------------
 
-// The lane clock at `samplesAhead` base samples from now: the host
+// The modulators' clock at `samplesAhead` base samples from now: the host
 // position while playing, else the time since the note started.
-double Engine::Impl::lanePpqAhead(long long samplesAhead) const noexcept TF_NONBLOCKING {
+double Engine::Impl::modPpqAhead(long long samplesAhead) const noexcept TF_NONBLOCKING {
     return playing ? anchorPpq + static_cast<double>(sinceAnchor + samplesAhead) * qps
                    : static_cast<double>(sinceNoteStart + samplesAhead) * qps;
 }
@@ -374,109 +391,89 @@ double Engine::Impl::noteSecAhead(long long samplesAhead) const noexcept TF_NONB
     return static_cast<double>(sinceNoteStart + samplesAhead) / fs;
 }
 
-// One control period of the lanes, at host position `ppq`: each lane's send
-// (tf::laneSend, the function the interface draws with) through its
-// smoother, then summed by target. The smoothing covers any step in a send
-// (a curve swapped by setLaneCurves, a retarget, a lane switched on), and
-// the same code runs while the DSP sleeps, so the interface sees the same
-// values either way.
-void Engine::Impl::laneTick(const Params& p, double ppq, double nPpq, double fSec, double nSec,
-                            double c) noexcept TF_NONBLOCKING {
-    uiPpq = ppq;
-    uiNotePpq = nPpq;
-    uiFreeSec = fSec;
-    uiNoteSec = nSec;
-    laneMove.fill(0.0);
-    // The lanes' settings once per tick (this runs every base sample at 16x), then the same
-    // evaluation tf::laneSend and tf::lanePhaseFor make.
-    const auto lanes = extractLaneConfigs(p);
-    const hba::dsp::LaneClock clock{ppq, nPpq, fSec, nSec};
-    const auto motion = static_cast<double>(p[ParamId::motion]);
-    for (int i = 0; i < kLaneCount; ++i) {
-        const auto lane = static_cast<std::size_t>(i);
-        const double v = laneSmooth[lane].step(hba::dsp::evaluateLaneSend(lanes, laneCurves, i, clock, motion), c);
-        uiPhase[lane] = static_cast<float>(hba::dsp::resolveLanePhase(lanes, i, clock));
-        uiValue[lane] = static_cast<float>(v);
-        laneMove[static_cast<std::size_t>(laneTargetOf(p, i))] += v;
+void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NONBLOCKING {
+    // Evaluated at the end of this control period.
+    uiPpq = modPpqAhead(controlBase);
+    uiNotePpq = notePpqAhead(controlBase);
+    uiFreeSec = freeSecAhead(controlBase);
+    uiNoteSec = noteSecAhead(controlBase);
+    // A snap, or the first period after a reset: start from the values as set.
+    const bool fresh = snap || !effPrimed;
+    if (fresh) {
+        for (std::size_t i = 0; i < eff.size(); ++i)
+            eff[i] = static_cast<double>(p.values[i]);
+        effPrimed = true;
     }
-}
 
-// A target's value after movement, by kLaneSpans (as tf::laneApply, in
-// double): additive in the parameter's own units, or by octaves for Reach
-// and Sculpt, clamped to [lo, hi]. Phase and Fit wrap instead and are
-// applied where they are used.
-double Engine::Impl::moved(LaneTarget target, double value, double lo, double hi) const noexcept TF_NONBLOCKING {
-    const auto t = static_cast<std::size_t>(target);
-    const LaneSpan span = kLaneSpans[t];
-    const double amount = span.amount;
-    const double v = span.octaves ? value * std::exp2(amount * laneMove[t]) : value + amount * laneMove[t];
-    return std::clamp(v, lo, hi);
-}
-// A wrapping target's movement in cycles (its span is in degrees).
-double Engine::Impl::movedCycles(LaneTarget target) const noexcept TF_NONBLOCKING {
-    const auto t = static_cast<std::size_t>(target);
-    return kLaneSpans[t].amount / 360.0 * laneMove[t];
-}
-
-void Engine::Impl::smoothParameters(const Params& p, double c, bool snap) noexcept TF_NONBLOCKING {
-    const auto step = [&](Sm id, double target) { return smooth[id].step(target, c); };
-    step(coupling, p[ParamId::coupling]);
-    step(beat, p[ParamId::beat]);
-    step(aShapeSm, p[ParamId::aShape]);
-    step(bShapeSm, p[ParamId::bShape]);
-    step(spreadSm, p[ParamId::spread]);
-    step(filterResSm, p[ParamId::filterRes]);
-    step(filterDriveSm, p[ParamId::filterDrive]);
-    step(filterPosSm, p.choice(ParamId::filterPos) == static_cast<int>(TractPos::post) ? 1.0 : 0.0);
-    step(punchAmt_, p[ParamId::punchAmt]);
-    step(aDetune, p[ParamId::aDetune]);
-    step(bDetune, p[ParamId::bDetune]);
-    step(aRatio, p[ParamId::aRatio]);
-    step(bRatio, p[ParamId::bRatio]);
-    step(aPhase, p[ParamId::aPhase]);
-    step(bPhase, p[ParamId::bPhase]);
-    step(aPm, p[ParamId::aPm]);
-    step(bPm, p[ParamId::bPm]);
-    step(fbAmount, p[ParamId::fbAmount]);
-    step(width_, p[ParamId::width]);
-    step(tract_, p[ParamId::tract]);
-    step(tractShift_, p[ParamId::tractShift]);
-    step(tractQ_, p[ParamId::tractQ]);
-    step(tractPos_, p.choice(ParamId::tractPos) == static_cast<int>(TractPos::post) ? 1.0 : 0.0);
-    step(drive_, p[ParamId::drive]);
-    step(asym_, p[ParamId::asym]);
-    step(warp_, p[ParamId::warp]);
-    step(midGainDb, p[ParamId::midGain]);
-    step(sideGainDb, p[ParamId::sideGain]);
-    step(xoverLog, std::log(std::max(1.0f, p[ParamId::xover])));
-    step(velSens_, p[ParamId::velSens]);
-    step(subSplitLog,
-         std::log(std::clamp(p[ParamId::subSplit], spec(ParamId::subSplit).min, spec(ParamId::subSplit).max)));
-    step(subWarmthSm, p[ParamId::subWarmth]);
-    step(subLevel_, p[ParamId::subLevel]);
-    step(growlLevel_, p[ParamId::growlLevel]);
-    step(squash_, p[ParamId::squash]);
-    step(ceilingDb, p[ParamId::ceiling]);
-    step(limitOn, p.on(ParamId::limit) ? 1.0 : 0.0);
-    step(bend, bendTarget);
-    step(reachLog, std::log(std::clamp(p[ParamId::reach], spec(ParamId::reach).min, spec(ParamId::reach).max)));
-    step(weight_, p[ParamId::weight]);
-    step(sculptLog, std::log(std::clamp(p[ParamId::sculpt], spec(ParamId::sculpt).min, spec(ParamId::sculpt).max)));
-    step(spreadLog, std::log(std::clamp(p[ParamId::sculptSpread], spec(ParamId::sculptSpread).min,
-                                        spec(ParamId::sculptSpread).max)));
-    step(sculptRes_, p[ParamId::sculptRes]);
-    step(sculptDepth_, p[ParamId::sculptDepth]);
-    step(modWheel_, modWheelTarget);
-    step(timbreOffset_, timbreOffsetTarget);
-    step(aftertouch_, aftertouchTarget);
+    // The modulators: their shapes, rates and modes as set, their phase, depth and sustain (and Motion) as
+    // the routes moved them last period, each send smoothed so a step (a curve swapped, a modulator
+    // switched on, a retrigger) never clicks.
+    ModSourceValues src{};
     {
-        const double target = static_cast<double>(p[ParamId::fit]) / 360.0;
-        const double current = smooth[fitCycles].value();
-        step(fitCycles, snap ? target : current + wrapHalf(target - current));
+        auto mods = modConfigs(p);
+        for (int i = 0; i < kModCount; ++i) {
+            auto& cfg = mods[static_cast<std::size_t>(i)];
+            // The phase arrives unwrapped (it moves the short way round); Envelope reads it as a start
+            // point in the cycle, so it goes back into 0..360 first.
+            const ParamId phase = modParam(i, ModField::phase);
+            cfg.phaseDeg = displayValue(
+                kModDests[static_cast<std::size_t>(kModDestIndex[static_cast<std::size_t>(phase)])], e(phase));
+            cfg.depth = e(modParam(i, ModField::depth));
+            cfg.sustain = e(modParam(i, ModField::sustain));
+        }
+        const LaneClock clock{
+            uiPpq,   uiNotePpq, uiFreeSec, uiNoteSec, releasedAt >= 0 ? static_cast<double>(releasedAt) * qps : -1.0,
+            noteSeed};
+        const double motion = e(ParamId::motion);
+        for (int i = 0; i < kModCount; ++i) {
+            const auto m = static_cast<std::size_t>(i);
+            const double send = modSmooth[m].step(evaluateLaneSend(mods, modCurves, i, clock, motion), c);
+            src[static_cast<std::size_t>(modulatorSource(i))] = send;
+            ui.modValue[m] = static_cast<float>(send);
+            ui.modPhase[m] = static_cast<float>(resolveLanePhase(mods, i, clock));
+        }
     }
+    src[static_cast<std::size_t>(ModSource::velocity)] = noteVelocity;
+    src[static_cast<std::size_t>(ModSource::note)] = noteSourceValue(glide.current() + static_cast<double>(octaveSt));
+    src[static_cast<std::size_t>(ModSource::wheel)] = sourceSmooth[wheelSm].step(wheelTarget, c);
+    src[static_cast<std::size_t>(ModSource::pressure)] = sourceSmooth[pressureSm].step(pressureTarget, c);
+    src[static_cast<std::size_t>(ModSource::slide)] = sourceSmooth[slideSm].step(slideTarget, c);
+    src[static_cast<std::size_t>(ModSource::random)] = sourceSmooth[randomSm].step(noteRandom, c);
+    for (int k = 0; k < kMacroCount; ++k)
+        src[static_cast<std::size_t>(macroSource(k))] = sourceSmooth[macroSm0 + static_cast<std::size_t>(k)].step(
+            std::clamp(static_cast<double>(p[macroParam(k)]), 0.0, 1.0), c);
+    for (std::size_t s = 0; s < src.size(); ++s)
+        ui.source[s] = static_cast<float>(src[s]);
+
+    // The routes, each source through its route's map, summed per destination.
+    const auto sum = modSums(routes, src, ui.route);
+
+    // Every parameter as played: the rest as set, each destination's base smoothed in its domain (a
+    // wrapping one the short way round) and moved by its sum.
+    for (std::size_t i = 0; i < eff.size(); ++i) {
+        if (kModDestIndex[i] < 0) {
+            eff[i] = static_cast<double>(p.values[i]);
+            ui.effective[i] = p.values[i];
+        }
+    }
+    for (std::size_t d = 0; d < kModDests.size(); ++d) {
+        const auto& info = kModDests[d];
+        const auto i = static_cast<std::size_t>(info.param);
+        double target = modDomain(info, static_cast<double>(p.values[i]));
+        if (info.scale == ModScale::wrap && !fresh) {
+            const auto& s = spec(info.param);
+            const double range = static_cast<double>(s.max) - static_cast<double>(s.min);
+            const double current = destSmooth[d].value();
+            target = current + range * wrapHalf((target - current) / range);
+        }
+        const double value = fromModDomain(info, destSmooth[d].step(target, c), sum[d]);
+        eff[i] = value;
+        ui.effective[i] = static_cast<float>(displayValue(info, value));
+    }
+    glideMs = e(ParamId::glide);
 }
 
-// `first`: the first band's harmonic, Sculpt as moved (Moved::sculpt).
+// `first`: the first band's harmonic, Sculpt as moved.
 void Engine::Impl::updateSculptTargets(const Params& p, double f0, double first, double widthVal, double c,
                                        bool snap) noexcept TF_NONBLOCKING {
     // Stereo Sculpt: Bell / Phaser / Comb with subtle stereo A/B detune scaled by Width.
@@ -495,11 +492,11 @@ void Engine::Impl::updateSculptTargets(const Params& p, double f0, double first,
         }
 
         const int count = std::clamp(p.choice(ParamId::sculptCount), 0, kSculptMaxBands - 1) + 1;
-        const double depthEff = std::clamp(sm(sculptDepth_), -1.0, 1.0);
+        const double depthEff = e(ParamId::sculptDepth);
         const double gainDb = feel::sculptGainDb(static_cast<float>(depthEff));
-        const double sculptResEff = std::clamp(sm(sculptRes_) + 0.30 * sm(aftertouch_), 0.0, 1.0);
+        const double sculptResEff = e(ParamId::sculptRes);
         const double k = 1.0 / feel::sculptQ(static_cast<float>(sculptResEff));
-        const double spread = std::exp(sm(spreadLog));
+        const double spread = e(ParamId::sculptSpread);
         // Bell tracks exact harmonics; Phaser and Comb apply subtle opposing stereo offset when Width > 0.
         const double stereoRatio = sMode == SculptMode::bell ? 1.0 : std::exp2(0.035 * widthVal);
 
@@ -531,83 +528,51 @@ void Engine::Impl::updateSculptTargets(const Params& p, double f0, double first,
     }
 }
 
-Engine::Impl::Moved Engine::Impl::movedMacros(const MovementBase& b) const noexcept TF_NONBLOCKING {
-    const auto reachMin = static_cast<double>(spec(ParamId::reach).min);
-    const auto reachMax = static_cast<double>(spec(ParamId::reach).max);
-    const auto sculptMin = static_cast<double>(spec(ParamId::sculpt).min);
-    const auto sculptMax = static_cast<double>(spec(ParamId::sculpt).max);
-    // Velocity offsets are zero at velocity 1.
-    const double velSens = std::clamp(b.velSens, 0.0, 1.0);
-    const double velDelta = noteVelocity - 1.0; // in [-0.99, 0.0]
-    Moved m{};
-    m.coupling = std::clamp(moved(LaneTarget::coupling, b.coupling, 0.0, 1.0) + 0.35 * b.aftertouch, 0.0, 1.0);
-    m.beat = moved(LaneTarget::beat, b.beat, 0.0, 1.0);
-    m.reach = std::clamp(moved(LaneTarget::reach, b.reach, reachMin, reachMax) * std::exp2(1.5 * velSens * velDelta),
-                         reachMin, reachMax);
-    m.morph = std::clamp(moved(LaneTarget::morph, b.morph, 0.0, 1.0) + b.timbreOffset, 0.0, 1.0);
-    m.shift = moved(LaneTarget::shift, b.shift, -24.0, 24.0);
-    m.drive = std::clamp(moved(LaneTarget::drive, b.drive, 0.0, 1.0) + 0.35 * b.modWheel + 0.25 * velSens * velDelta,
-                         0.0, 1.0);
-    m.sculpt = moved(LaneTarget::sculpt, b.sculpt, sculptMin, sculptMax);
-    if (b.aftertouch > 0.0)
-        m.sculpt = std::clamp(m.sculpt * std::exp2(b.aftertouch), sculptMin, sculptMax);
-    m.width = moved(LaneTarget::width, b.width, 0.0, 1.0);
-    return m;
-}
-
-void Engine::Impl::publishEffective(const Moved& m) noexcept TF_NONBLOCKING {
-    effective.coupling = static_cast<float>(m.coupling);
-    effective.beat = static_cast<float>(m.beat);
-    effective.reach = static_cast<float>(m.reach);
-    effective.morph = static_cast<float>(m.morph);
-    effective.shift = static_cast<float>(m.shift);
-    effective.drive = static_cast<float>(m.drive);
-    effective.sculpt = static_cast<float>(m.sculpt);
-    effective.width = static_cast<float>(m.width);
-    effective.active = true;
-}
-
 void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     const bool snap = snapNext;
     snapNext = false;
     const double c = snap ? 1.0 : tickCoef;
-    // Lanes, evaluated at the end of this control period.
-    laneTick(p, lanePpqAhead(controlBase), notePpqAhead(controlBase), freeSecAhead(controlBase),
-             noteSecAhead(controlBase), c);
-
-    smoothParameters(p, c, snap);
+    // Every modulated value, evaluated at the end of this control period.
+    modTick(p, c, snap);
+    const auto step = [&](Sm id, double target) noexcept TF_NONBLOCKING { smooth[id].step(target, c); };
+    step(filterPosSm, p.choice(ParamId::filterPos) == static_cast<int>(TractPos::post) ? 1.0 : 0.0);
+    step(tractPosSm, p.choice(ParamId::tractPos) == static_cast<int>(TractPos::post) ? 1.0 : 0.0);
+    step(limitOn, p.on(ParamId::limit) ? 1.0 : 0.0);
+    step(bend, bendTarget);
+    const std::array<double, 4> envelope{e(ParamId::ampAttack), e(ParamId::ampDecay), e(ParamId::ampSustain),
+                                         e(ParamId::ampRelease)};
+    if (envelope != envelopeSet) {
+        envelopeSet = envelope;
+        gate.setEnvelope(envelope[0], envelope[1], envelope[2], envelope[3]);
+    }
 
     // Pitch + phase-locked Pitch Punch transient.
     glide.advance(controlBase);
-    punch.advance(controlBase, static_cast<double>(p[ParamId::punchMs]));
+    punch.advance(controlBase, e(ParamId::punchMs));
     double incM, incAv, incBv;
     pitchIncrements(incM, incAv, incBv);
     hz = static_cast<float>(incM * fo);
-
-    const Moved mv =
-        movedMacros({sm(coupling), sm(beat), std::exp(sm(reachLog)), static_cast<double>(p[ParamId::morph]),
-                     sm(tractShift_), sm(drive_), std::exp(sm(sculptLog)), sm(width_), sm(aftertouch_), sm(modWheel_),
-                     sm(timbreOffset_), sm(velSens_)});
 
     // Oversampled targets.
     std::array<double, osCount> t{};
     t[incMaster] = incM;
     t[incA] = incAv;
     t[incB] = incBv;
-    t[incLockA] = incM * sm(aRatio);
-    t[incLockB] = incM * sm(bRatio);
+    t[incLockA] = incM * e(ParamId::aRatio);
+    t[incLockB] = incM * e(ParamId::bRatio);
     // Phase offsets in cycles, not wrapped (the oscillator wraps), so a ramp
     // never sweeps the long way round.
-    t[offA] = sm(aPhase) / 360.0 + movedCycles(LaneTarget::phase);
-    t[offB] = sm(bPhase) / 360.0 - movedCycles(LaneTarget::phase);
-    t[pmA] = feel::pmIndex(static_cast<float>(sm(aPm)), static_cast<float>(mv.coupling));
-    t[pmB] = feel::pmIndex(static_cast<float>(sm(bPm)), static_cast<float>(mv.coupling));
-    t[fbGain] = feel::feedbackRadians(static_cast<float>(sm(fbAmount)));
+    t[offA] = e(ParamId::aPhase) / 360.0;
+    t[offB] = e(ParamId::bPhase) / 360.0;
+    const auto coupling = static_cast<float>(e(ParamId::coupling));
+    t[pmA] = feel::pmIndex(static_cast<float>(e(ParamId::aPm)), coupling);
+    t[pmB] = feel::pmIndex(static_cast<float>(e(ParamId::bPm)), coupling);
+    t[fbGain] = feel::feedbackRadians(static_cast<float>(e(ParamId::fbAmount)));
 
     // Reach: 24 dB/oct at reach x f0, below 0.45 of the oversampled rate;
     // the loop's at min(reach, kLoopMaxHarmonic) x f0.
     const double f0 = incM * fo;
-    const double reachHarmonic = mv.reach;
+    const double reachHarmonic = e(ParamId::reach);
     t[reachG] = SvfCoefs::prewarp(std::min(reachHarmonic * f0, kMaxFilterRatio * fo), fo);
     t[topG] = SvfCoefs::prewarp(std::min(kTopHarmonicRatio * reachHarmonic * f0, kMaxFilterRatio * fo), fo);
     const double loopHarmonic = std::min(reachHarmonic, kLoopMaxHarmonic);
@@ -621,16 +586,16 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     t[fbPeriod] = periodOs;
     t[fbDelay] = periodOs;
 
-    t[width] = mv.width;
-    t[tractAmt] = std::clamp(sm(tract_), 0.0, 1.0);
-    t[driveGain] = feel::driveGain(static_cast<float>(mv.drive));
-    t[asymOffset] = 0.5 * sm(asym_);
-    t[warpAmt] = std::clamp(sm(warp_), 0.0, 1.0);
-    t[subWarmth_] = std::clamp(sm(subWarmthSm), 0.0, 1.0);
-    t[shapeA] = moved(LaneTarget::shape, sm(aShapeSm), 0.0, 1.0);
-    t[shapeB] = moved(LaneTarget::shape, sm(bShapeSm), 0.0, 1.0);
-    t[filterResO] = moved(LaneTarget::res, sm(filterResSm), 0.0, 1.0);
-    t[filterDriveG] = dbToGain(kFilterMaxDriveDb * std::clamp(sm(filterDriveSm), 0.0, 1.0));
+    t[width] = e(ParamId::width);
+    t[tractAmt] = e(ParamId::tract);
+    t[driveGain] = feel::driveGain(static_cast<float>(e(ParamId::drive)));
+    t[asymOffset] = 0.5 * e(ParamId::asym);
+    t[warpAmt] = e(ParamId::warp);
+    t[subWarmth_] = e(ParamId::subWarmth);
+    t[shapeA] = e(ParamId::aShape);
+    t[shapeB] = e(ParamId::bShape);
+    t[filterResO] = e(ParamId::filterRes);
+    t[filterDriveG] = dbToGain(kFilterMaxDriveDb * e(ParamId::filterDrive));
     t[filterPost_] = std::clamp(sm(filterPosSm), 0.0, 1.0);
 
     // The stack: equal-power gains for its size, Szabo's offsets scaled by
@@ -639,8 +604,8 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     {
         const int count = std::clamp(p.choice(ParamId::stack), 0, hba::dsp::kMaxUnison - 1) + 1;
         const auto gains = hba::dsp::unisonGains(count, kStackSideLevel);
-        const double spreadAmt = std::clamp(sm(spreadSm), 0.0, 1.0);
-        const double beatAmt = mv.beat;
+        const double spreadAmt = e(ParamId::spread);
+        const double beatAmt = e(ParamId::beat);
         const double lockStep = beatLockOn ? beatLockHz(anchorBpmOrCurrent(), beatAmt) / fo : 0.0;
         for (std::size_t j = 0; j < stackMul.size(); ++j) {
             t[stackGain0 + j] = j == 0 ? gains.centre : static_cast<int>(j) < count ? gains.side : 0.0;
@@ -652,20 +617,19 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
             stackAdd[j] = offset * spreadAmt * lockStep;
         }
     }
-    t[tractPost_] = std::clamp(sm(tractPos_), 0.0, 1.0);
+    t[tractPost_] = std::clamp(sm(tractPosSm), 0.0, 1.0);
 
     // Fit: the sub runs ahead of the master by the phase its LR4 low-pass
     // takes away at f0, plus fit, so at fit 0 the sub at the output is in
-    // phase with the master.
-    const double splitHz = subSplitHz(std::exp(sm(subSplitLog)), f0);
-    const double rotation = lr4LowpassLagCycles(f0, splitHz, fs) + sm(fitCycles) + movedCycles(LaneTarget::fit);
+    // phase with the master. Fit arrives unwrapped, so it moves the short way round.
+    const double splitHz = subSplitHz(e(ParamId::subSplit), f0);
+    const double rotation = lr4LowpassLagCycles(f0, splitHz, fs) + e(ParamId::fit) / 360.0;
     t[subRot] = snap ? rotation : os[subRot].value + wrapHalf(rotation - os[subRot].value);
 
     // Weight: dry -> one one-pole -> two at the pivot, level-matched over
     // the octave above it.
     const auto blend =
-        weightBlend(feel::weightSlopeDb(static_cast<float>(moved(LaneTarget::weight, sm(weight_), 0.0, 1.0))),
-                    weightPivotHz(f0, splitHz), fo);
+        weightBlend(feel::weightSlopeDb(static_cast<float>(e(ParamId::weight))), weightPivotHz(f0, splitHz), fo);
     t[weightG] = blend.gain;
     t[weightDry] = blend.dry;
     t[weightOne] = blend.one;
@@ -685,11 +649,11 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
             stackEnd = i - stackGain0 + 1;
     }
 
-    updateSculptTargets(p, f0, mv.sculpt, t[width], c, snap);
+    updateSculptTargets(p, f0, e(ParamId::sculpt), t[width], c, snap);
 
     // Tract: vowels + morph + formant shift + Q focus.
-    const auto vowels =
-        mixVowels(p.choice(ParamId::vowelA), p.choice(ParamId::vowelB), mv.morph, mv.shift, sm(tractQ_), vowelComp);
+    const auto vowels = mixVowels(p.choice(ParamId::vowelA), p.choice(ParamId::vowelB), e(ParamId::morph),
+                                  e(ParamId::tractShift), e(ParamId::tractQ), vowelComp);
     FormantTargets f;
     for (std::size_t i = 0; i < kFormantCount; ++i) {
         f.logHz[i] = formantSmooth[i].step(vowels.logHz[i], c);
@@ -757,18 +721,18 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     cSub = butterworth(splitHz, fs);
     // Two post-clip BW4 HPs at 1.10x splitHz form an LR8 (-48 dB/oct), at the clipper's 4x rate.
     cSubClip = Bw4Coefs::make(kPostClipSplitRatio * splitHz, fs * ClipTrip::kFactor);
-    const double xoverHz = std::exp(sm(xoverLog));
+    const double xoverHz = e(ParamId::xover);
     cXover = butterworth(xoverHz, fs);
     cXoverClip = butterworth(xoverHz, fs * ClipTrip::kFactor);
     std::array<double, baseCount> b{};
-    b[subLevel] = std::clamp(sm(subLevel_), 0.0, 1.0);
-    b[growlLevel] = std::clamp(sm(growlLevel_), 0.0, 1.0);
-    b[midGain] = dbToGain(sm(midGainDb));
-    b[sideGain] = dbToGain(sm(sideGainDb));
-    b[squashAmt] = std::clamp(sm(squash_), 0.0, 1.0);
-    b[ceilingGain] = dbToGain(std::min(0.0, sm(ceilingDb)));
+    b[subLevel] = e(ParamId::subLevel);
+    b[growlLevel] = e(ParamId::growlLevel);
+    b[midGain] = dbToGain(e(ParamId::midGain));
+    b[sideGain] = dbToGain(e(ParamId::sideGain));
+    b[squashAmt] = e(ParamId::squash);
+    b[ceilingGain] = dbToGain(std::min(0.0, e(ParamId::ceiling)));
     b[limitAmt] = std::clamp(sm(limitOn), 0.0, 1.0);
-    b[ampVel] = std::clamp(1.0 + 0.60 * std::clamp(sm(velSens_), 0.0, 1.0) * (noteVelocity - 1.0), 0.15, 1.0);
+    b[ampVel] = std::clamp(1.0 - e(ParamId::ampVelocity) * (1.0 - noteVelocity), 0.0, 1.0);
     const double subPeak = b[subLevel] * lr4LowpassMagnitude(f0, splitHz, fs);
     b[growlCeiling] = std::max(b[ceilingGain] * kGrowlCeilingMargin - subPeak, kGrowlCeilingFloor);
     for (std::size_t i = 0; i < baseCount; ++i) {
@@ -777,8 +741,6 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
         else
             base[i].to(b[i], controlBase);
     }
-
-    publishEffective(mv);
 }
 
 } // namespace tf

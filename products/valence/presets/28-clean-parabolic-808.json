@@ -37,5 +37,82 @@
     "playMode": "Mono",
     "glide": 0.05,
     "monoSubHz": 140.0,
-    "outputGain": 1.0
+    "outputGain": 1.0,
+    "macroNames": [
+        "Tone",
+        "Boom",
+        "Drive",
+        "Glide",
+        "Growl",
+        "Dirt",
+        "Wobble",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "WT Morph",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 1",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Amp Rel",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Amp Dec",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 3",
+            "dest": "Drive",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "Glide",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "FM Amt",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 5",
+            "dest": "Ring Mod",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Noise",
+            "amount": 0.7
+        },
+        {
+            "source": "Macro 7",
+            "dest": "LFO1 Depth",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 7",
+            "dest": "LFO1 Rate",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Chorus",
+            "amount": 0.3
+        }
+    ]
 }

@@ -32,11 +32,12 @@ namespace {
 
 std::vector<NoteEvent> held(int note) { return { NoteEvent { 0, note, true } }; }
 
-Params fullDepthLanes(Params p) {
+// The default patch's modulators (1-4, on its 1.x lane targets) at full depth.
+Params fullDepthMods(Params p) {
     p[ParamId::motion] = 1.0f;
-    for (int i = 0; i < kLaneCount; ++i) {
-        p[laneParam(i, LaneField::on)] = 1.0f;
-        p[laneParam(i, LaneField::depth)] = 1.0f;
+    for (int i = 0; i < kModCount; ++i) {
+        p[modParam(i, ModField::on)] = 1.0f;
+        p[modParam(i, ModField::depth)] = 1.0f;
     }
     return p;
 }
@@ -47,15 +48,16 @@ double semitones(double hz, double ref) { return 12.0 * std::log2(hz / ref); }
 
 // ---- Verification: sub stability -------------------------------------------
 
-TEST_CASE("sub stability: the low-passed output varies < 0.5 dB with every lane at full depth", "[engine][spec]") {
+TEST_CASE("sub stability: the low-passed output varies < 0.5 dB with every modulator at full depth", "[engine][spec]") {
     const int note = GENERATE(24, 29, 35);
     const float depthSign = GENERATE(1.0f, -1.0f);
     const bool hot = GENERATE(false, true);
     CAPTURE(note, depthSign, hot);
     Setup s;
     s.oversampling = 2;  // the property is in the base band; the fold runs at 16x either way
-    s.params = fullDepthLanes(hot ? hotPatch() : Params::defaults());
-    for (int i = 0; i < kLaneCount; ++i) s.params[laneParam(i, LaneField::depth)] = depthSign;
+    s.params = fullDepthMods(hot ? hotPatch() : playedDefaults());
+    for (int i = 0; i < kModCount; ++i)
+        s.params[modParam(i, ModField::depth)] = depthSign;
     const double fs = s.sampleRate;
     const auto out = render(s, held(note), frames(4.0, fs));
     const Signal sub = analysis::lr4Lowpass(mid(out), splitHz(s.params, note), fs);
@@ -109,7 +111,7 @@ TEST_CASE("the growl leaves the sub band alone: sub band with and without the gr
     CAPTURE(note, hot);
     Setup s;
     s.oversampling = 2;  // the property is in the base band; the fold runs at 16x either way
-    s.params = hot ? hotPatch() : Params::defaults();
+    s.params = hot ? hotPatch() : playedDefaults();
     const double fs = s.sampleRate;
     const auto with = render(s, held(note), frames(3.0, fs));
     s.params[ParamId::growlLevel] = 0.0f;
@@ -222,21 +224,27 @@ TEST_CASE("mono low end at C1 with the split following the note", "[engine][spec
 // ---- Verification: block independence -------------------------------------
 
 namespace {
-// Lanes on 0.2's targets, one following another, two playing drawn curves.
-Setup movedLanes() {
+// Modulators on 0.2's targets, one following another, two playing drawn curves, one an envelope with a
+// sustain point and one drifting, plus a macro and pressure on the routes.
+Setup movedMods() {
     Setup s;
     std::mt19937 rng(77);
     s.params[ParamId::motion] = 1.0f;
-    const LaneTarget targets[] = { LaneTarget::reach, LaneTarget::sculpt, LaneTarget::fit, LaneTarget::width };
-    for (int i = 0; i < kLaneCount; ++i) {
-        s.params[laneParam(i, LaneField::target)] = static_cast<float>(targets[i]);
-        s.params[laneParam(i, LaneField::depth)] = 0.8f;
+    s.routes = {};
+    const ParamId targets[] = {ParamId::reach, ParamId::sculpt, ParamId::fit,
+                               ParamId::width, ParamId::morph,  ParamId::subWarmth};
+    for (int i = 0; i < kModCount; ++i) {
+        s.routes[static_cast<std::size_t>(i)] = {modulatorSource(i), *modDestFor(targets[i]), 1.0f};
+        s.params[modParam(i, ModField::depth)] = 0.8f;
         s.curves[static_cast<std::size_t>(i)] = randomCurve(rng);
     }
-    s.params[laneParam(0, LaneField::shape)] = static_cast<float>(LaneShape::custom);
-    s.params[laneParam(1, LaneField::shape)] = static_cast<float>(LaneShape::custom);
-    s.params[laneParam(2, LaneField::follow)] = 1.0f;  // lane 3 follows lane 1 at x3
-    s.params[laneParam(2, LaneField::ratio)] = 5.0f;
+    s.routes[6] = {ModSource::macro3, *modDestFor(ParamId::drive), 0.5f};
+    s.params[ParamId::macro3] = 0.7f;
+    s.params[modParam(0, ModField::shape)] = static_cast<float>(ModShape::custom);
+    s.params[modParam(1, ModField::shape)] = static_cast<float>(ModShape::custom);
+    s.params[modParam(2, ModField::follow)] = 1.0f; // modulator 3 follows modulator 1 at x3
+    s.params[modParam(2, ModField::ratio)] = 5.0f;
+    s.params[modParam(4, ModField::sustain)] = 0.6f; // modulator 5: an ADSR envelope held at 0.6
     return s;
 }
 }
@@ -246,12 +254,13 @@ TEST_CASE("block independence: block sizes 1, 7, 64 and 512 give identical outpu
     const std::vector<NoteEvent> events { { 0, 29, true }, { 3584 * 4, 36, true }, { 3584 * 6, 36, false },
                                           { 3584 * 8, 29, false }, { 3584 * 9, 31, true } };
     const long long count = 3584 * 12;
-    // Also with the lanes moved: retargeted, one following another, two
+    // Also with the modulators moving things: retargeted, one following another, two
     // playing drawn curves.
     const bool moved = GENERATE(false, true);
     CAPTURE(moved);
     Setup s;
-    if (moved) s = movedLanes();
+    if (moved)
+        s = movedMods();
     s.block = 64;
     const auto reference = render(s, events, count);
     for (int block : { 1, 7, 512 }) {
@@ -557,6 +566,7 @@ TEST_CASE("fuzz: random parameters and note streams give finite, bounded output"
         Setup s;
         s.params = randomParams(rng);
         for (auto& c : s.curves) c = randomCurve(rng);
+        s.routes = randomRoutes(rng);
         s.oversampling = std::uniform_int_distribution<int>(0, 2)(rng) == 0 ? 2 : 4;
         s.block = std::uniform_int_distribution<int>(1, 300)(rng);
         s.bpm = std::uniform_real_distribution<double>(60.0, 200.0)(rng);
@@ -596,9 +606,9 @@ TEST_CASE("fuzz: random parameters and note streams give finite, bounded output"
 
 TEST_CASE("determinism: the same input twice gives identical output", "[engine][spec]") {
     const std::vector<NoteEvent> events { { 0, 29, true }, { 9000, 33, true }, { 15000, 33, false }, { 30000, 29, false } };
-    const bool moved = GENERATE(false, true);  // and with retargeted, following and drawn lanes
+    const bool moved = GENERATE(false, true); // and with retargeted, following and drawn modulators
     CAPTURE(moved);
-    Setup s = moved ? movedLanes() : Setup {};
+    Setup s = moved ? movedMods() : Setup{};
     const auto a = render(s, events, 40000);
     const auto b = render(s, events, 40000);
     CHECK(maxAbsDiff(a.left, b.left) == 0.0);
@@ -829,7 +839,7 @@ TEST_CASE("phase reset: two note-ons from silence produce identical attacks", "[
     render(e, s, { { 0, 29, false } }, 48000);
     s.params[ParamId::coupling] = 0.1f;  // changed while silent...
     render(e, s, {}, 4800);
-    s.params[ParamId::coupling] = Params::defaults()[ParamId::coupling];  // ...and back
+    s.params[ParamId::coupling] = playedDefaults()[ParamId::coupling]; // ...and back
     const auto second = render(e, s, held(29), 9600);
     CHECK(maxAbsDiff(first.left, second.left) == 0.0);
     CHECK(maxAbsDiff(first.right, second.right) == 0.0);
@@ -905,7 +915,7 @@ TEST_CASE("squash makes the growl denser, never quieter", "[engine]") {
     CAPTURE(patch);
     Setup s;
     s.oversampling = 2;  // the property is in the base band; the fold runs at 16x either way
-    s.params = patch == 1 ? hotPatch() : Params::defaults();
+    s.params = patch == 1 ? hotPatch() : playedDefaults();
     if (patch == 2) {
         s.params[ParamId::coupling] = 0.2f;
         s.params[ParamId::drive] = 0.1f;
@@ -932,10 +942,10 @@ TEST_CASE("squash makes the growl denser, never quieter", "[engine]") {
     }
 }
 
-// ---- Lanes ---------------------------------------------------------------------------------
+// ---- Modulators ----------------------------------------------------------------------------
 
-TEST_CASE("lanes lock to the host position", "[engine][lanes]") {
-    // Every lane length divides 8 bars, so starting 8 bars later sounds the same.
+TEST_CASE("modulators lock to the host position", "[engine][lanes]") {
+    // Every modulator length divides 8 bars, so starting 8 bars later sounds the same.
     Setup s;
     const auto a = render(s, held(29), 24000);
     s.ppqStart = 32.0;
@@ -949,38 +959,42 @@ TEST_CASE("lanes lock to the host position", "[engine][lanes]") {
 TEST_CASE("Steps repeats identically on every pass", "[engine][lanes]") {
     Setup s;
     s.bpm = 120.0;  // one bar = 96000 frames = 1500 blocks of 64
-    s.params[laneParam(1, LaneField::shape)] = static_cast<float>(LaneShape::steps);
-    s.params[laneParam(1, LaneField::rate)] = 3.0f;  // 1 bar
+    s.params[modParam(1, ModField::shape)] = static_cast<float>(ModShape::steps);
+    s.params[modParam(1, ModField::rate)] = 5.0f; // 1 bar
     s.params[ParamId::motion] = 1.0f;
     const auto out = render(s, held(29), 96000 * 3);
-    REQUIRE(out.laneValues.size() == 4500);
+    REQUIRE(out.modValues.size() == 4500);
     double worst = 0, spread = 0;
     for (std::size_t i = 0; i < 1500; ++i) {
-        worst = std::max(worst, static_cast<double>(std::abs(out.laneValues[1500 + i][1] - out.laneValues[3000 + i][1])));
-        spread = std::max(spread, static_cast<double>(std::abs(out.laneValues[1500 + i][1] - out.laneValues[1500][1])));
+        worst = std::max(worst, static_cast<double>(std::abs(out.modValues[1500 + i][1] - out.modValues[3000 + i][1])));
+        spread = std::max(spread, static_cast<double>(std::abs(out.modValues[1500 + i][1] - out.modValues[1500][1])));
     }
     CHECK(worst < 1e-6);
     CHECK(spread > 0.1);  // it does move
 }
 
-TEST_CASE("lane phases and values are reported", "[engine][lanes]") {
+TEST_CASE("modulator phases and values are reported", "[engine][lanes]") {
     Setup s;
     Engine e;
     e.prepare(s.sampleRate, s.block, s.oversampling);
     render(e, s, held(29), 4800);
-    const auto ph = e.lanePhases();
-    const auto v = e.laneValues();
-    for (int i = 0; i < kLaneCount; ++i) {
-        CHECK(ph[static_cast<std::size_t>(i)] >= 0.0f);
-        CHECK(ph[static_cast<std::size_t>(i)] < 1.0f);
-        CHECK(std::abs(v[static_cast<std::size_t>(i)]) <= 1.0f);
+    const auto& m = e.modulation();
+    for (int i = 0; i < kModCount; ++i) {
+        CHECK(m.modPhase[static_cast<std::size_t>(i)] >= 0.0f);
+        CHECK(m.modPhase[static_cast<std::size_t>(i)] < 1.0f);
+        CHECK(std::abs(m.modValue[static_cast<std::size_t>(i)]) <= 1.0f);
     }
-    // Lane 1 is a 1/8 sine at phase 0: after 4800 frames ppq is 0.29, phase frac(0.29 / 0.5).
+    // Modulator 1 is a 1/8 sine at phase 0: after 4800 frames ppq is 0.29, phase frac(0.29 / 0.5).
     const double expected = std::fmod(4800.0 / 48000.0 * 174.0 / 60.0 / 0.5, 1.0);
-    CHECK(ph[0] == Catch::Approx(expected).margin(2e-3));
+    CHECK(m.modPhase[0] == Catch::Approx(expected).margin(2e-3));
+    // Each route's dot is its source times its amount: Mod 1 turns voice B's phase the other way.
+    REQUIRE(s.routes[1].source == ModSource::mod1);
+    CHECK(m.route[0] == Catch::Approx(m.modValue[0]).margin(1e-6));
+    CHECK(m.route[1] == Catch::Approx(-m.modValue[0]).margin(1e-6));
+    CHECK(m.source[static_cast<std::size_t>(ModSource::velocity)] == 1.0f);
 }
 
-TEST_CASE("MIDI expression (CC1, CC74, aftertouch, RPN bend range) modulates cleanly and is bit-identical when idle",
+TEST_CASE("MIDI expression (wheel, slide, pressure, RPN bend range) modulates cleanly and is bit-identical at rest",
           "[engine]") {
     Setup s;
     s.params = staticPatch();
@@ -991,17 +1005,17 @@ TEST_CASE("MIDI expression (CC1, CC74, aftertouch, RPN bend range) modulates cle
 
     const auto idleOut = render(s, held(33), 9600);
 
-    // Neutral expression values must match idle bit-for-bit.
+    // Controllers at rest must match no controllers at all, bit for bit.
     Engine neutral;
     neutral.prepare(s.sampleRate, s.block, s.oversampling);
     neutral.setModWheel(0.0f);
-    neutral.setTimbre(0.5f);
-    neutral.setAftertouch(0.0f);
+    neutral.setSlide(0.5f);
+    neutral.setPressure(0.0f);
     const auto neutralOut = render(neutral, s, held(33), 9600);
     CHECK(maxAbsDiff(idleOut.left, neutralOut.left) == 0.0);
     CHECK(maxAbsDiff(idleOut.right, neutralOut.right) == 0.0);
 
-    // Active CC1, CC74, and Aftertouch each measurably move the growl and stay finite & bounded.
+    // The wheel, slide and pressure each move the growl through the default routes and stay bounded.
     for (int mode = 0; mode < 3; ++mode) {
         CAPTURE(mode);
         Engine e;
@@ -1009,14 +1023,27 @@ TEST_CASE("MIDI expression (CC1, CC74, aftertouch, RPN bend range) modulates cle
         if (mode == 0)
             e.setModWheel(1.0f);
         else if (mode == 1)
-            e.setTimbre(1.0f);
+            e.setSlide(1.0f);
         else
-            e.setAftertouch(1.0f);
+            e.setPressure(1.0f);
         const auto modOut = render(e, s, held(33), 9600);
         REQUIRE(allFinite(modOut.left));
         REQUIRE(allFinite(modOut.right));
         CHECK(maxAbs(modOut.left) <= 1.0);
         CHECK(maxAbsDiff(idleOut.left, modOut.left) > 1e-2);
+        // Without routes the controllers move nothing.
+        Setup unrouted = s;
+        unrouted.routes = {};
+        Engine u;
+        u.prepare(s.sampleRate, s.block, s.oversampling);
+        if (mode == 0)
+            u.setModWheel(1.0f);
+        else if (mode == 1)
+            u.setSlide(1.0f);
+        else
+            u.setPressure(1.0f);
+        const auto plain = render(u, unrouted, held(33), 9600);
+        CHECK(maxAbsDiff(plain.left, render(unrouted, held(33), 9600).left) == 0.0);
     }
 
     // RPN pitch bend range extends beyond +-2 st and resets back to +-2 st on reset().
@@ -1040,13 +1067,25 @@ TEST_CASE("Idle modulation state refreshes cleanly and CC64 Sustain holds monoph
     Params p = staticPatch();
     p[ParamId::drive] = 0.2f;
     std::array<float, 256> l{}, r{};
+    const auto drive = [&e] { return e.modulation().effective[static_cast<std::size_t>(ParamId::drive)]; };
 
-    // Idle block refreshes effectiveState to match current parameter values.
+    // While the DSP sleeps, the interface still sees every parameter as played.
     e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 256);
-    CHECK(e.effectiveState().drive == Catch::Approx(0.2f).margin(1e-3f));
+    CHECK(drive() == Catch::Approx(0.2f).margin(1e-3f));
     p[ParamId::drive] = 0.85f;
-    e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 256);
-    CHECK(e.effectiveState().drive == Catch::Approx(0.85f).margin(1e-3f));
+    for (int b = 0; b < 30; ++b) // smoothed as when sounding: 10 ms
+        e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 256);
+    CHECK(drive() == Catch::Approx(0.85f).margin(1e-3f));
+    // A macro routed to Drive shows on it, asleep too.
+    ModRoutes routes{};
+    routes[0] = {ModSource::macro2, *modDestFor(ParamId::drive), -0.5f};
+    e.setRoutes(routes);
+    p[ParamId::macro2] = 1.0f;
+    for (int b = 0; b < 30; ++b)
+        e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 256);
+    CHECK(drive() == Catch::Approx(0.85f - 0.25f).margin(1e-3f));
+    for (const float v : l)
+        CHECK(v == 0.0f);
 
     // CC64 Sustain keeps gate open after key release until pedal up.
     e.sustain(true);
@@ -1059,29 +1098,33 @@ TEST_CASE("Idle modulation state refreshes cleanly and CC64 Sustain holds monoph
     CHECK_FALSE(e.gateOpen());
 }
 
-TEST_CASE("the interface's moved macros read the same playing and idle", "[engine]") {
-    // One definition (Impl::movedMacros) for both: velocity, aftertouch and the lanes move them alike.
+TEST_CASE("the interface reads the same played values sounding and idle", "[engine]") {
+    // One path for both: velocity, pressure and the modulators move them alike.
     Engine e;
     e.prepare(48000.0, 256, 4);
-    Params p = staticPatch();
-    p[ParamId::velSens] = 1.0f;
+    e.setRoutes(defaultRoutes());
+    Params p = Params::defaults();
     p[ParamId::ampRelease] = 5.0f;
+    for (int i = 0; i < kModCount; ++i)
+        p[modParam(i, ModField::on)] = 0.0f;
     std::array<float, 256> l{}, r{};
-    e.setAftertouch(0.4f);
+    e.setPressure(0.4f);
     e.noteOn(29, 0.5f);
     for (int i = 0; i < 40; ++i)
         e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 256);
-    const auto playing = e.effectiveState();
-    REQUIRE(playing.reach < spec(ParamId::reach).def * 0.9f); // velocity 0.5 closes Reach
+    const auto playing = e.modulation().effective;
+    const auto at = [](const std::array<float, kParamCount>& v, ParamId id) { return v[static_cast<std::size_t>(id)]; };
+    // Velocity 0.5 brings Reach half of its route's way up from where a velocity-0 note sits.
+    CHECK(at(playing, ParamId::reach) == Catch::Approx(p[ParamId::reach] * std::exp2(0.2625f)).epsilon(1e-3));
     e.noteOff(29);
     for (int i = 0; i < 40; ++i)
         e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 256);
-    const auto idle = e.effectiveState();
-    CHECK(idle.reach == Catch::Approx(playing.reach).epsilon(1e-4));
-    CHECK(idle.drive == Catch::Approx(playing.drive).margin(1e-4));
-    CHECK(idle.coupling == Catch::Approx(playing.coupling).margin(1e-4));
-    CHECK(idle.sculpt == Catch::Approx(playing.sculpt).epsilon(1e-4));
-    CHECK(idle.morph == Catch::Approx(playing.morph).margin(1e-4));
+    const auto idle = e.modulation().effective;
+    for (const auto id :
+         {ParamId::reach, ParamId::drive, ParamId::coupling, ParamId::sculpt, ParamId::sculptRes, ParamId::morph}) {
+        CAPTURE(spec(id).key);
+        CHECK(at(idle, id) == Catch::Approx(at(playing, id)).epsilon(1e-4));
+    }
 }
 
 TEST_CASE("Sub Warmth adds phase-locked 2nd/3rd harmonics with zero DC", "[engine]") {
@@ -1159,12 +1202,12 @@ TEST_CASE("Exponential ADSR, Pitch Punch, and Velocity sensitivity shape plucks 
     CHECK(earlyHz > noteHz(29) * 1.4);
     CHECK(settledHz == Catch::Approx(noteHz(29)).margin(0.5));
 
-    // Velocity sensitivity scales softer hits when velSens = 1 and is invariant when velSens = 0.
-    const auto renderVel = [&](float velSens, float vel) {
+    // The amp envelope's Velocity amount scales softer hits, and at zero they play as loud as full ones.
+    const auto renderVel = [&](float amount, float vel) {
         Engine e;
         e.prepare(48000.0, 128, 2);
         Params p = staticPatch();
-        p[ParamId::velSens] = velSens;
+        p[ParamId::ampVelocity] = amount;
         std::vector<double> out;
         std::array<float, 128> bl{}, br{};
         e.noteOn(29, vel);
@@ -1179,30 +1222,106 @@ TEST_CASE("Exponential ADSR, Pitch Punch, and Velocity sensitivity shape plucks 
     const auto softSens = renderVel(1.0f, 0.25f);
     CHECK(analysis::rmsDb(loudSens) - analysis::rmsDb(softSens) > 3.0);
 
+    // Punch keeps its own velocity scaling, so compare with Punch off.
     const auto loudFlat = renderVel(0.0f, 1.0f);
     const auto softFlat = renderVel(0.0f, 0.25f);
     CHECK(maxAbsDiff(loudFlat, softFlat) == 0.0);
 }
 
-TEST_CASE("Retrig and One-Shot lane modes follow note clock cleanly", "[engine]") {
+TEST_CASE("the default routes play 1.x's expression: velocity on Reach, Drive and level, wheel, pressure, slide",
+          "[engine]") {
+    // Each against the 1.x formula, read from what the engine plays (the interface's copy of it), with the
+    // modulators off so only expression moves anything.
+    Params p = Params::defaults();
+    for (int i = 0; i < kModCount; ++i)
+        p[modParam(i, ModField::on)] = 0.0f;
+    const auto played = [&](float velocity, float wheel, float pressure, float slide) {
+        Engine e;
+        e.prepare(48000.0, 256, 2);
+        e.setRoutes(defaultRoutes());
+        e.setModWheel(wheel);
+        e.setPressure(pressure);
+        e.setSlide(slide);
+        e.noteOn(29, velocity);
+        std::array<float, 256> l{}, r{};
+        for (int b = 0; b < 40; ++b)
+            e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 256);
+        return e.modulation().effective;
+    };
+    const auto at = [](const std::array<float, kParamCount>& v, ParamId id) {
+        return static_cast<double>(v[static_cast<std::size_t>(id)]);
+    };
+    constexpr double velSens = 0.35; // 1.x's default
+    // 1.x at full velocity and rest is the patch as designed: Reach 96, Drive 0.42.
+    const auto rest = played(1.0f, 0.0f, 0.0f, 0.5f);
+    CHECK(at(rest, ParamId::reach) == Catch::Approx(96.0).epsilon(1e-4));
+    CHECK(at(rest, ParamId::drive) == Catch::Approx(0.42).margin(1e-4));
+    CHECK(at(rest, ParamId::coupling) == Catch::Approx(0.72).margin(1e-5));
+    CHECK(at(rest, ParamId::morph) == Catch::Approx(0.63).margin(1e-5));
+    // Velocity: Reach x 2^(1.5 vs (v - 1)), Drive + 0.25 vs (v - 1).
+    const auto soft = played(0.4f, 0.0f, 0.0f, 0.5f);
+    CHECK(at(soft, ParamId::reach) == Catch::Approx(96.0 * std::exp2(1.5 * velSens * (0.4 - 1.0))).epsilon(1e-4));
+    CHECK(at(soft, ParamId::drive) == Catch::Approx(0.42 + 0.25 * velSens * (0.4 - 1.0)).margin(1e-4));
+    // and the level: 1 + 0.6 vs (v - 1), now the amp envelope's Velocity amount.
+    CHECK(spec(ParamId::ampVelocity).def == Catch::Approx(0.6 * velSens));
+    // Wheel: Drive + 0.35 wheel.
+    CHECK(at(played(1.0f, 0.6f, 0.0f, 0.5f), ParamId::drive) == Catch::Approx(0.42 + 0.35 * 0.6).margin(1e-4));
+    // Pressure: Coupling + 0.35 p, Sculpt x 2^p, Sculpt resonance + 0.3 p.
+    const auto pressed = played(1.0f, 0.0f, 0.5f, 0.5f);
+    CHECK(at(pressed, ParamId::coupling) == Catch::Approx(0.72 + 0.35 * 0.5).margin(1e-4));
+    CHECK(at(pressed, ParamId::sculpt) == Catch::Approx(6.0 * std::exp2(0.5)).epsilon(1e-4));
+    CHECK(at(pressed, ParamId::sculptRes) == Catch::Approx(0.5 + 0.3 * 0.5).margin(1e-4));
+    // Slide (CC74): Morph + (slide - 0.5).
+    CHECK(at(played(1.0f, 0.0f, 0.0f, 0.8f), ParamId::morph) == Catch::Approx(0.63 + 0.3).margin(1e-4));
+    CHECK(at(played(1.0f, 0.0f, 0.0f, 0.1f), ParamId::morph) == Catch::Approx(0.63 - 0.4).margin(1e-4));
+}
+
+TEST_CASE("Retrig and Envelope modes follow the note clock cleanly", "[engine]") {
     Params p = staticPatch();
     p[ParamId::motion] = 1.0f;
-    p[ParamId::lane1On] = 1.0f;
-    p[ParamId::lane1Target] = static_cast<float>(LaneTarget::drive);
-    p[ParamId::lane1Shape] = static_cast<float>(LaneShape::rampUp);
-    p[ParamId::lane1Rate] = 5.0f; // 1/4 = 1 quarter note
-    p[ParamId::lane1Depth] = 1.0f;
-    p[ParamId::lane1Mode] = static_cast<float>(LaneMode::oneShot);
+    p[ParamId::mod1On] = 1.0f;
+    p[ParamId::mod1Shape] = static_cast<float>(ModShape::rampUp);
+    p[ParamId::mod1Rate] = 7.0f; // 1/4 = 1 quarter note
+    p[ParamId::mod1Depth] = 1.0f;
+    p[ParamId::mod1Mode] = static_cast<float>(ModMode::oneShot);
+    const auto phase = [&p](double hostPpq, double notePpq, double releasePpq = -1.0) {
+        return modPhase(p, 0, {hostPpq, notePpq, 0.0, 0.0, releasePpq});
+    };
 
-    // One-Shot completes in 1 quarter note and holds its end value thereafter.
-    CHECK(lanePhaseFor(p, 0, 10.0, 0.0) == Catch::Approx(0.0).margin(1e-6));
-    CHECK(lanePhaseFor(p, 0, 10.0, 0.5) == Catch::Approx(0.5).margin(1e-6));
-    CHECK(lanePhaseFor(p, 0, 10.0, 2.5) == Catch::Approx(1.0).margin(1e-6));
+    // Envelope completes in 1 quarter note and holds its end value thereafter.
+    CHECK(phase(10.0, 0.0) == Catch::Approx(0.0).margin(1e-6));
+    CHECK(phase(10.0, 0.5) == Catch::Approx(0.5).margin(1e-6));
+    CHECK(phase(10.0, 2.5) == Catch::Approx(1.0).margin(1e-6));
 
     // Retrig wraps note-relative clock cleanly regardless of host PPQ.
-    p[ParamId::lane1Mode] = static_cast<float>(LaneMode::retrig);
-    CHECK(lanePhaseFor(p, 0, 13.7, 0.25) == Catch::Approx(0.25).margin(1e-6));
-    CHECK(lanePhaseFor(p, 0, 13.7, 1.25) == Catch::Approx(0.25).margin(1e-6));
+    p[ParamId::mod1Mode] = static_cast<float>(ModMode::retrig);
+    CHECK(phase(13.7, 0.25) == Catch::Approx(0.25).margin(1e-6));
+    CHECK(phase(13.7, 1.25) == Catch::Approx(0.25).margin(1e-6));
+
+    // Through the engine: an Envelope with a sustain point holds while the key is down and releases with
+    // it, Drive following through a route.
+    p[ParamId::mod1Mode] = static_cast<float>(ModMode::oneShot);
+    p[ParamId::mod1Shape] = static_cast<float>(ModShape::adsr);
+    p[ParamId::mod1Sustain] = 0.7f; // the end of ADSR's plateau
+    p[ParamId::drive] = 0.2f;
+    p[ParamId::ampRelease] = 500.0f;
+    Engine e;
+    e.prepare(48000.0, 64, 2);
+    ModRoutes routes{};
+    routes[0] = {ModSource::mod1, *modDestFor(ParamId::drive), 1.0f};
+    e.setRoutes(routes);
+    std::array<float, 64> l{}, r{};
+    const auto run = [&](double seconds) {
+        for (int b = 0; b < static_cast<int>(seconds * 48000.0 / 64.0); ++b)
+            e.process(p, {120.0, 0.0, false}, l.data(), r.data(), 64);
+        return e.modulation().effective[static_cast<std::size_t>(ParamId::drive)];
+    };
+    e.noteOn(29);
+    CHECK(run(0.05) > 0.4f);                                            // the attack, early in its 0.5 s cycle
+    CHECK(run(2.0) == Catch::Approx(0.2f + 0.5f * 0.6f).margin(1e-3f)); // held on the plateau
+    e.noteOff(29);
+    CHECK(run(0.1) < 0.2f + 0.5f * 0.6f - 0.01f);         // releasing
+    CHECK(run(1.0) == Catch::Approx(0.2f).margin(1e-3f)); // and done
 }
 
 TEST_CASE("Pre/Post Tract, Formant Shift, and Tract Q are click-free and expressive", "[engine]") {

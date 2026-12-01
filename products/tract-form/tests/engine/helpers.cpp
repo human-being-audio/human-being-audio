@@ -26,7 +26,8 @@ Rendered render(Engine& engine, const Setup& setup, const std::vector<NoteEvent>
     out.growlPre.resize(n);
     std::vector<float> l(static_cast<std::size_t>(setup.block)), r(l.size()), m(l.size()), g(l.size()), gp(l.size());
     engine.pitchBend(setup.bend);
-    engine.setLaneCurves(setup.curves);
+    engine.setModCurves(setup.curves);
+    engine.setRoutes(setup.routes);
 
     std::size_t next = 0;
     const double qps = setup.bpm / 60.0 / setup.sampleRate;
@@ -37,7 +38,8 @@ Rendered render(Engine& engine, const Setup& setup, const std::vector<NoteEvent>
         while (next < events.size() && events[next].frame <= pos) {
             const auto& e = events[next++];
             if (e.bendOnly) engine.pitchBend(e.bend);
-            else if (e.on) engine.noteOn(e.note);
+            else if (e.on)
+                engine.noteOn(e.note, e.velocity);
             else engine.noteOff(e.note);
         }
         long long end = std::min(count, pos + setup.block);
@@ -54,7 +56,13 @@ Rendered render(Engine& engine, const Setup& setup, const std::vector<NoteEvent>
             out.growl[o] = g[s];
             out.growlPre[o] = gp[s];
         }
-        out.laneValues.push_back(engine.laneValues());
+        const auto& modulation = engine.modulation();
+        out.modValues.push_back(modulation.modValue);
+        for (std::size_t i = 0; i < out.effectiveMin.size(); ++i) {
+            const float v = modulation.effective[i];
+            out.effectiveMin[i] = pos == 0 ? v : std::min(out.effectiveMin[i], v);
+            out.effectiveMax[i] = pos == 0 ? v : std::max(out.effectiveMax[i], v);
+        }
         out.hz.push_back(engine.currentHz());
         out.limiterGr.push_back(engine.gainReductionDb());
         out.growlClip.push_back(engine.growlClipDb());
@@ -63,14 +71,36 @@ Rendered render(Engine& engine, const Setup& setup, const std::vector<NoteEvent>
     return out;
 }
 
-Params staticPatch() {
+Params playedDefaults() {
     Params p = Params::defaults();
-    for (int i = 0; i < kLaneCount; ++i) p[laneParam(i, LaneField::on)] = 0.0f;
+    const auto sources = restingSources(p, 1.0);
+    for (const auto& route : defaultRoutes())
+        if (route.source == ModSource::velocity) {
+            const auto& info = modDestInfo(route.dest);
+            p[info.param] = static_cast<float>(applyModulation(
+                info, p[info.param], sources[static_cast<std::size_t>(ModSource::velocity)] * route.amount));
+        }
+    return p;
+}
+
+ModRoutes playedRoutes() {
+    ModRoutes routes{};
+    std::size_t slot = 0;
+    for (const auto& route : defaultRoutes())
+        if (route.source != ModSource::velocity)
+            routes[slot++] = route;
+    return routes;
+}
+
+Params staticPatch() {
+    Params p = playedDefaults();
+    for (int i = 0; i < kModCount; ++i)
+        p[modParam(i, ModField::on)] = 0.0f;
     return p;
 }
 
 Params hotPatch() {
-    Params p = Params::defaults();
+    Params p = playedDefaults();
     p[ParamId::coupling] = 1.0f;
     p[ParamId::drive] = 1.0f;
     p[ParamId::warp] = 1.0f;
@@ -108,6 +138,15 @@ Curve randomCurve(std::mt19937& rng) {
         addPoint(c, point);
     }
     return c;
+}
+
+ModRoutes randomRoutes(std::mt19937& rng) {
+    ModRoutes routes{};
+    std::uniform_int_distribution<int> source(0, kModSourceCount - 1), dest(0, kModDestCount - 1);
+    std::uniform_real_distribution<float> amount(-1.0f, 1.0f);
+    for (auto& route : routes)
+        route = {static_cast<ModSource>(source(rng)), static_cast<ModDest>(dest(rng)), amount(rng)};
+    return routes;
 }
 
 std::uint64_t hashOutput(const Rendered& r) {

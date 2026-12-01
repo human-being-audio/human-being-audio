@@ -1,0 +1,28 @@
+# A value beside the Voices page's waves: type it, step it with the wheel, drag it, and Alt-drag the selected
+# source's depth.
+focus 1
+tick 20
+move 960 505
+down 960 505
+up 960 505
+type 90
+expect coupling 0.9
+wheel 1000 505 1
+expect coupling 0.92
+wheel 1000 505 -1
+wheel 1000 505 -1
+expect coupling 0.88
+down 1000 505
+drag 1040 505
+drag 1080 505
+up 1080 505
+tick 30
+expect coupling 1
+alt 1
+down 1000 505
+drag 1040 480
+up 1040 480
+alt 0
+tick 10
+shot tape-depth.png
+expect coupling 1

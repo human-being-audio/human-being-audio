@@ -1,0 +1,255 @@
+// The studio kit's view of Tract Form: its parameter table, modulation sources and routes, macros
+// and modulator curves.
+#include "tf/ui/model.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace tf::ui {
+
+namespace {
+
+std::string_view unitText(Unit unit) {
+    switch (unit) {
+    case Unit::percent:
+        return "%";
+    case Unit::ms:
+        return "ms";
+    case Unit::cents:
+        return "ct";
+    case Unit::degrees:
+        return "\xc2\xb0";
+    case Unit::dB:
+        return "dB";
+    case Unit::hz:
+        return "Hz";
+    case Unit::semitones:
+        return "st";
+    default:
+        return {};
+    }
+}
+
+hba::kit::Kind kindOf(ParamKind k) {
+    switch (k) {
+    case ParamKind::toggle:
+        return hba::kit::Kind::toggle;
+    case ParamKind::choice:
+        return hba::kit::Kind::choice;
+    default:
+        return hba::kit::Kind::continuous;
+    }
+}
+
+const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
+    static const auto table = [] {
+        std::array<hba::kit::ParamInfo, kParamCount> t{};
+        for (std::size_t i = 0; i < kParams.size(); ++i) {
+            const ParamSpec& s = kParams[i];
+            auto& p = t[i];
+            p.key = s.key;
+            p.name = s.name;
+            p.kind = kindOf(s.kind);
+            p.min = s.min;
+            p.max = s.max;
+            p.def = s.def;
+            p.skew = s.skew;
+            p.unit = unitText(s.unit);
+            p.choices = s.choices;
+        }
+        const auto engrave = [&t](ParamId id, float major, float minor, float pxPerUnit = 0.0f) {
+            auto& p = t[static_cast<std::size_t>(id)];
+            p.major = major;
+            p.minor = minor;
+            p.pxPerUnit = pxPerUnit;
+        };
+        engrave(ParamId::tractShift, 12.0f, 1.0f, 9.0f); // octaves of semitones
+        engrave(ParamId::punchAmt, 12.0f, 1.0f, 9.0f);
+        engrave(ParamId::aDetune, 25.0f, 5.0f);
+        engrave(ParamId::bDetune, 25.0f, 5.0f);
+        engrave(ParamId::midGain, 6.0f, 1.0f);
+        engrave(ParamId::sideGain, 6.0f, 1.0f);
+        engrave(ParamId::ceiling, 3.0f, 0.5f);
+        for (ParamId id : {ParamId::aPhase, ParamId::bPhase, ParamId::fit})
+            engrave(id, 90.0f, 15.0f, 1.2f);
+        return t;
+    }();
+    return table;
+}
+
+// Sections of the instrument, for grouped menus.
+std::string_view groupOf(ParamId id) {
+    switch (id) {
+    case ParamId::coupling:
+    case ParamId::aDetune:
+    case ParamId::bDetune:
+    case ParamId::aRatio:
+    case ParamId::bRatio:
+    case ParamId::aPhase:
+    case ParamId::bPhase:
+    case ParamId::aPm:
+    case ParamId::bPm:
+    case ParamId::aShape:
+    case ParamId::bShape:
+    case ParamId::spread:
+    case ParamId::fbAmount:
+    case ParamId::beat:
+    case ParamId::punchAmt:
+    case ParamId::punchMs:
+        return "Voices";
+    case ParamId::tract:
+    case ParamId::morph:
+    case ParamId::tractShift:
+    case ParamId::tractQ:
+        return "Tract";
+    case ParamId::warp:
+    case ParamId::drive:
+    case ParamId::asym:
+    case ParamId::weight:
+        return "Fold";
+    case ParamId::reach:
+    case ParamId::filterRes:
+    case ParamId::filterDrive:
+        return "Filter";
+    case ParamId::sculpt:
+    case ParamId::sculptDepth:
+    case ParamId::sculptSpread:
+    case ParamId::sculptRes:
+        return "Sculpt";
+    case ParamId::subSplit:
+    case ParamId::fit:
+    case ParamId::subWarmth:
+    case ParamId::subLevel:
+    case ParamId::growlLevel:
+    case ParamId::xover:
+        return "Sub";
+    case ParamId::width:
+    case ParamId::midGain:
+    case ParamId::sideGain:
+    case ParamId::squash:
+    case ParamId::ceiling:
+    case ParamId::ampAttack:
+    case ParamId::ampDecay:
+    case ParamId::ampSustain:
+    case ParamId::ampRelease:
+    case ParamId::ampVelocity:
+        return "Output";
+    default:
+        return "Movement";
+    }
+}
+
+std::string_view tagOf(ModSource s) {
+    static constexpr std::array<std::string_view, kModSourceCount> kTags{
+        "Off",   "Mod 1", "Mod 2", "Mod 3", "Mod 4", "Mod 5", "Mod 6", "Vel", "Note", "Wheel", "Press",
+        "Slide", "Rand",  "M1",    "M2",    "M3",    "M4",    "M5",    "M6",  "M7",   "M8"};
+    return kTags[std::min(static_cast<std::size_t>(s), kTags.size() - 1)];
+}
+
+} // namespace
+
+const hba::kit::ParamInfo& Model::param(int id) const {
+    return paramTable()[static_cast<std::size_t>(std::clamp(id, 0, kParamCount - 1))];
+}
+
+std::string Model::format(int id, float real) const { return formatValue(spec(static_cast<ParamId>(id)), real); }
+
+std::optional<float> Model::parse(int id, std::string_view text) const {
+    return parseValueText(spec(static_cast<ParamId>(id)), text);
+}
+
+hba::kit::SourceInfo Model::source(int s) const {
+    const auto src = static_cast<ModSource>(std::clamp(s, 0, kModSourceCount - 1));
+    hba::kit::SourceInfo info;
+    info.name = modSourceInfo(src).name;
+    info.tag = tagOf(src);
+    info.bipolar = modSourceInfo(src).bipolar;
+    const int k = s - static_cast<int>(ModSource::macro1);
+    info.macro = k >= 0 && k < kMacroCount ? k : -1;
+    return info;
+}
+
+bool Model::sourceLevel(int s, float& value) const {
+    if (s <= 0 || s >= kModSourceCount || isMacro(s))
+        return false;
+    const auto& v = const_cast<Model&>(*this).visuals(); // reading the latest snapshot changes nothing
+    value = v.mod.source[static_cast<std::size_t>(s)];
+    return v.gate;
+}
+
+// How far a full-depth route moves a control, as a share of its whole range.
+float Model::reach(int param) const {
+    const auto dest = modDestFor(static_cast<ParamId>(param));
+    if (!dest)
+        return 0.0f;
+    const auto& info = modDestInfo(*dest);
+    const auto& s = spec(info.param);
+    const double span = info.scale == ModScale::octaves
+                            ? std::log2(static_cast<double>(s.max) / static_cast<double>(s.min))
+                            : static_cast<double>(s.max - s.min);
+    return span > 0.0 ? std::max(1.0e-6f, static_cast<float>(info.reach / span)) : 1.0e-6f;
+}
+
+std::string_view Model::destGroup(int param) const { return groupOf(static_cast<ParamId>(param)); }
+
+std::vector<std::string> Model::destGroupOrder() const {
+    return {"Voices", "Tract", "Fold", "Filter", "Sculpt", "Sub", "Output", "Movement"};
+}
+
+hba::kit::Route Model::route(int slot) const {
+    const ModRoute r = modRoute(slot);
+    return {static_cast<int>(r.source), static_cast<int>(modDestInfo(r.dest).param), r.amount, r.map};
+}
+
+void Model::setRoute(int slot, const hba::kit::Route& route) {
+    const auto dest = route.dest >= 0 ? modDestFor(static_cast<ParamId>(route.dest)) : std::nullopt;
+    if (route.source == hba::kit::kNoSource && !dest) {
+        setModRoute(slot, ModRoute{});
+        return;
+    }
+    if (!dest)
+        return;
+    setModRoute(slot, ModRoute{static_cast<ModSource>(route.source), *dest, route.amount, route.map});
+}
+
+bool Model::routeLevel(int slot, float& value) const {
+    const auto& v = const_cast<Model&>(*this).visuals();
+    if (slot < 0 || slot >= kModSlotCount)
+        return false;
+    value = v.mod.route[static_cast<std::size_t>(slot)];
+    return v.gate;
+}
+
+bool Model::sounding() const { return const_cast<Model&>(*this).visuals().gate; }
+
+bool Model::curvePlayed(int index) const {
+    return static_cast<int>(std::lround(get(modParam(index, ModField::shape)))) == static_cast<int>(ModShape::custom);
+}
+
+// Switches the modulator to its drawn curve inside the edit already begun, so one Undo takes back both.
+void Model::playCurve(int index) {
+    if (curvePlayed(index))
+        return;
+    const ParamId id = modParam(index, ModField::shape);
+    beginJoined(id);
+    set(id, static_cast<float>(ModShape::custom));
+    end(id);
+}
+
+// The modulators keep their clocks while nothing plays (so a note lands in phase), but with no note
+// there is nothing to show: no playhead, and every control where it is set. That also keeps a silent
+// editor from repainting every frame.
+float Model::curvePhase(int index) const {
+    const auto& v = const_cast<Model&>(*this).visuals();
+    if (!v.gate)
+        return -1.0f;
+    return v.mod.modPhase[static_cast<std::size_t>(std::clamp(index, 0, kModCount - 1))];
+}
+
+float Model::played(int id) {
+    const auto& v = visuals();
+    return v.gate ? v.mod.effective[static_cast<std::size_t>(id)] : get(id);
+}
+
+} // namespace tf::ui

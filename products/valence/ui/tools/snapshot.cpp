@@ -3,7 +3,17 @@
 #include "vl/preset.h"
 #include "vl/ui/editor.h"
 
+#include <hba/kit/script.h>
+
+#include <array>
 #include <cmath>
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <memory>
+#include <thread>
+#include <vector>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -12,20 +22,7 @@
 namespace {
 class SnapshotModel final : public vl::ui::Model {
   public:
-    SnapshotModel() {
-        // Synthesize a live chord snapshot so the oscilloscope & meters look alive
-        vl::Engine eng;
-        eng.prepare(48000.0, 256, 2);
-        eng.noteOn(48, 0.9f);
-        eng.noteOn(55, 0.85f);
-        eng.noteOn(62, 0.85f);
-        eng.noteOn(63, 0.85f);
-        std::vector<float> l(256, 0.0f), r(256, 0.0f);
-        vl::Transport tr{};
-        for (int i = 0; i < 14; ++i)
-            eng.process(params_, tr, l.data(), r.data(), 256);
-        vis_ = eng.telemetry();
-    }
+    SnapshotModel() { render(); }
 
     void loadPresetFile(const std::string& path) {
         std::ifstream f(path);
@@ -35,29 +32,123 @@ class SnapshotModel final : public vl::ui::Model {
             params_ = p->params;
             curves_ = p->curves;
             name_ = p->name;
-            vl::Engine eng;
-            eng.prepare(48000.0, 256, 2);
-            eng.setCustomLfoCurves(curves_);
-            eng.noteOn(48, 0.9f);
-            eng.noteOn(55, 0.85f);
-            eng.noteOn(62, 0.85f);
-            eng.noteOn(63, 0.85f);
-            std::vector<float> l(256, 0.0f), r(256, 0.0f);
-            vl::Transport tr{};
-            for (int i = 0; i < 18; ++i)
-                eng.process(params_, tr, l.data(), r.data(), 256);
-            vis_ = eng.telemetry();
+            matrix_ = p->modMatrix;
+            macroNames_ = p->macroNames;
+            render();
         }
     }
 
+    // Holds a chord long enough for the editor's stage taps and telemetry to fill.
+    void render() {
+        engine_ = std::make_unique<vl::Engine>();
+        engine_->prepare(48000.0, 256, 2);
+        engine_->setCustomLfoCurves(curves_);
+        float wake = 0.0f;
+        engine_->stageScope().read(vl::StageTap::output, &wake,
+                                   1); // the engine feeds the taps only once something reads them
+        if (!silent_) {
+            engine_->noteOn(39, 0.9f);
+            engine_->noteOn(51, 0.85f);
+        }
+        std::vector<float> l(256, 0.0f), r(256, 0.0f);
+        vl::Transport tr{};
+        for (int i = 0; i < 60; ++i)
+            engine_->process(params_, tr, l.data(), r.data(), 256);
+        vis_ = engine_->telemetry();
+    }
+
+    void setSilent(bool silent) {
+        silent_ = silent;
+        render();
+    }
+
+    void setParam(vl::ParamId id, float real) {
+        params_[id] = vl::clampToRange(vl::spec(id), real);
+        render();
+    }
+
+    // Keep audio flowing between UI ticks, as a host would: the bench fades when the taps stop.
+    void refreshVisuals() override {
+        if (!engine_)
+            return;
+        std::array<float, 256> l{}, r{};
+        vl::Transport tr{};
+        for (int i = 0; i < 3; ++i)
+            engine_->process(params_, tr, l.data(), r.data(), static_cast<int>(l.size()));
+        vis_ = engine_->telemetry();
+    }
+
+    const vl::StageScope* stageScope() const override { return engine_ ? &engine_->stageScope() : nullptr; }
+    double sampleRate() const override { return 48000.0; }
+
     float get(vl::ParamId id) const override { return params_[id]; }
-    void begin(vl::ParamId) override {}
+    void begin(vl::ParamId) override { ++open_; }
     void set(vl::ParamId id, float real) override { params_[id] = vl::clampToRange(vl::spec(id), real); }
-    void end(vl::ParamId) override {}
+    void end(vl::ParamId) override { --open_; }
+    // Matrix edits count too: a response or matrix gesture left open fails a script like a parameter's.
+    void beginMatrixEdit() override { ++matrixEdits_; }
+    void endMatrixEdit() override { --matrixEdits_; }
+    int openGestures() const { return open_ + matrixEdits_; }
+    void setParamLive(vl::ParamId id, float real) { params_[id] = vl::clampToRange(vl::spec(id), real); }
+    void note(bool on) {
+        if (!engine_)
+            return;
+        if (on) {
+            engine_->noteOn(39, 0.9f);
+            engine_->noteOn(51, 0.85f);
+        } else {
+            engine_->allNotesOff();
+        }
+    }
     const vl::TelemetrySnapshot& visuals() override { return vis_; }
     std::string presetName() const override { return name_; }
-    std::vector<vl::ui::PresetInfo> presets() const override { return {{name_, "Leads"}}; }
-    void loadPreset(int) override {}
+    std::vector<vl::ui::PresetInfo> presets() const override {
+        std::vector<vl::ui::PresetInfo> out;
+        for (const auto& p : bank_)
+            out.push_back({p.name, p.category});
+        if (out.empty())
+            out.push_back({name_, "Leads"});
+        return out;
+    }
+    bool presetParams(int index, vl::Params& out) const override {
+        if (index < 0 || index >= static_cast<int>(bank_.size()))
+            return false;
+        out = bank_[static_cast<std::size_t>(index)].params;
+        return true;
+    }
+    // Loads every preset beside the given one, so the library has a real bank to show.
+    void loadBank(const std::string& presetPath) {
+        namespace fs = std::filesystem;
+        std::vector<fs::path> files;
+        auto dir = fs::path(presetPath).parent_path();
+        if (dir.empty())
+            dir = ".";
+        std::error_code ec;
+        for (const auto& entry : fs::directory_iterator(dir, ec)) {
+            if (entry.path().extension() == ".json")
+                files.push_back(entry.path());
+        }
+        std::sort(files.begin(), files.end());
+        for (const auto& file : files) {
+            std::ifstream f(file);
+            std::ostringstream ss;
+            ss << f.rdbuf();
+            if (auto p = vl::parsePreset(ss.str()))
+                bank_.push_back(*p);
+        }
+    }
+    void loadPreset(int index) override {
+        if (index < 0 || index >= static_cast<int>(bank_.size()))
+            return;
+        const auto& p = bank_[static_cast<std::size_t>(index)];
+        params_ = p.params;
+        curves_ = p.curves;
+        name_ = p.name;
+        macroNames_ = p.macroNames;
+        matrix_ = p.modMatrix;
+        if (engine_)
+            engine_->setCustomLfoCurves(curves_);
+    }
     void stepPreset(int) override {}
     void savePreset() override {}
 
@@ -65,21 +156,104 @@ class SnapshotModel final : public vl::ui::Model {
         return curves_[static_cast<std::size_t>(std::clamp(lane, 0, vl::kLfoLaneCount - 1))];
     }
 
+    void setCustomLfoCurve(int lane, const hba::dsp::Curve& curve) override {
+        curves_[static_cast<std::size_t>(std::clamp(lane, 0, vl::kLfoLaneCount - 1))] = curve;
+        if (engine_)
+            engine_->setCustomLfoCurves(curves_);
+    }
+
+    std::string macroName(int k) const override {
+        return k >= 0 && k < vl::kMacroCount ? macroNames_[static_cast<std::size_t>(k)] : std::string();
+    }
+    void setMacroName(int k, const std::string& name) override {
+        if (k >= 0 && k < vl::kMacroCount)
+            macroNames_[static_cast<std::size_t>(k)] = name;
+    }
+    std::vector<std::string> favourites() const override { return favourites_; }
+    bool setFavourites(const std::vector<std::string>& names) override {
+        favourites_ = names;
+        return true;
+    }
+
+    std::vector<vl::CurveShape> userCurves() const override { return shapes_; }
+    bool setUserCurves(const std::vector<vl::CurveShape>& shapes) override {
+        shapes_ = shapes;
+        return true;
+    }
+
+    // The matrix is held here only so its editor can be exercised; the snapshot engine ignores it.
+    vl::ModSlot modSlot(int index) const override {
+        return matrix_[static_cast<std::size_t>(std::clamp(index, 0, vl::kModSlotCount - 1))];
+    }
+    void setModSlot(int index, const vl::ModSlot& slot) override {
+        if (index >= 0 && index < vl::kModSlotCount)
+            matrix_[static_cast<std::size_t>(index)] = slot;
+    }
+
   private:
     vl::Params params_{};
+    vl::ModMatrix matrix_ = vl::defaultModMatrix();
+    std::vector<vl::CurveShape> shapes_;
+    vl::MacroNames macroNames_{};
+    std::vector<std::string> favourites_;
     vl::LfoCurves curves_ = vl::defaultLfoCurves();
     vl::TelemetrySnapshot vis_{};
+    std::unique_ptr<vl::Engine> engine_;
+    bool silent_ = false;
+    int open_ = 0;
+    int matrixEdits_ = 0;
+    std::vector<vl::Preset> bank_;
     std::string name_ = "HyperSaw Cathedral";
 };
 } // namespace
 
+// Script mode: vl-ui-snapshot --script <file> [preset.json]. The language is the kit's (hba/kit/script.h).
+int runScript(const std::string& scriptPath, SnapshotModel& model, bool saveShots) {
+    vl::ui::Editor editor(model, [] {});
+    editor.openOffscreen();
+    editor.advance(30);
+    std::ifstream in(scriptPath);
+    hba::kit::ScriptHooks hooks;
+    hooks.focus = [&editor](int page, int tab) { editor.setFocus(page, tab); };
+    hooks.note = [&model](bool on) { model.note(on); };
+    hooks.setParam = [&model](int id, float v) { model.setParamLive(static_cast<vl::ParamId>(id), v); };
+    hooks.openGestures = [&model] { return model.openGestures(); };
+    hooks.saveShots = saveShots;
+    return hba::kit::runScript(in, editor.shell(), model, hooks);
+}
+
+// vl-ui-snapshot <out.png> [preset.json] [focus 0..6] [tab] [route 0..3] [satPost 0|1] [silent 0|1] [width height]
 int main(int argc, char** argv) {
     const std::string out = argc > 1 ? argv[1] : "valence-snapshot.png";
     SnapshotModel model;
-    if (argc > 2)
+    if (out == "--script" && argc > 2) {
+        // vl-ui-snapshot --script FILE [--no-shots] [preset.json]
+        int at = 3;
+        const bool saveShots = !(argc > at && std::string(argv[at]) == "--no-shots");
+        if (!saveShots)
+            ++at;
+        if (argc > at) {
+            model.loadPresetFile(argv[at]);
+            model.loadBank(argv[at]);
+        }
+        return runScript(argv[2], model, saveShots);
+    }
+    if (argc > 2 && std::string(argv[2]) != "-")
         model.loadPresetFile(argv[2]);
+    if (argc > 2 && std::string(argv[2]) != "-")
+        model.loadBank(argv[2]);
+    if (argc > 5)
+        model.setParam(vl::ParamId::filterRouting, static_cast<float>(std::atoi(argv[5])));
+    if (argc > 6)
+        model.setParam(vl::ParamId::satPost, static_cast<float>(std::atoi(argv[6])));
+    if (argc > 7 && std::atoi(argv[7]) != 0)
+        model.setSilent(true);
     vl::ui::Editor editor(model, [] {});
-    editor.renderToPng(out, vl::ui::kDefaultWidth, vl::ui::kDefaultHeight);
+    if (argc > 3)
+        editor.setFocus(std::atoi(argv[3]), argc > 4 ? std::atoi(argv[4]) : 0);
+    const int width = argc > 8 ? std::atoi(argv[8]) : vl::ui::kDefaultWidth;
+    const int height = argc > 9 ? std::atoi(argv[9]) : vl::ui::kDefaultHeight;
+    editor.renderToPng(out, width, height);
     std::cout << "Saved " << out << "\n";
     return 0;
 }

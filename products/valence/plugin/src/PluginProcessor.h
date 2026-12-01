@@ -54,16 +54,25 @@ class PluginProcessor final : public juce::AudioProcessor,
         LfoCurves curves = defaultLfoCurves();
         ModMatrix modMatrix = defaultModMatrix();
         std::string presetName;
+        MacroNames macroNames{};
 
         bool operator==(const HistorySnapshot&) const = default;
     };
 
-    ModMatrix modMatrix() const noexcept { return matrixState_; }
+    // The macros' names live in the session (message thread only), saved with it and with presets.
+    MacroNames macroNames() const;
+    void setMacroNames(const MacroNames& names);
+
+    // A reference: a slot carries its response curve, so a copy per read would be kilobytes every frame.
+    const ModMatrix& modMatrix() const noexcept { return matrixState_; }
     void setModMatrix(const ModMatrix& matrix);
     void setModSlot(int index, const ModSlot& slot);
 
     bool importUserWavFile(const juce::File& file);
     std::string userWavName() const { return userWavName_; }
+
+    // Read-only view of the engine for the editor (stage taps are lock-free).
+    const Engine& engine() const noexcept { return engine_; }
 
     juce::AudioProcessorValueTreeState state;
 

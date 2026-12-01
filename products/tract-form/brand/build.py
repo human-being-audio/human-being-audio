@@ -8,9 +8,10 @@
     brand/build.py                 # logos, icons, brand sheet, press images
     brand/build.py --screenshots   # also re-render the interface screenshots first
 
-Everything is drawn here as vectors. The logotype is custom lettering made of
-strokes; supporting text is converted to outlines, so no file depends on a font
-being installed. Needs `resvg` (brew install resvg)
+Everything is drawn here as vectors, in the editor's own ink on near-black. The
+logotype is the mark beside "tract form" set in Inter Medium, exactly as the
+editor's top bar shows it; all text is converted to outlines, so no file depends
+on a font being installed. Needs `resvg` (brew install resvg)
 to rasterise and macOS `iconutil` for the .icns. `--screenshots` needs a built
 `tf-plugin-snapshot` (cmake --build --preset dev).
 """
@@ -35,19 +36,16 @@ PRESS = ROOT / "press"
 FONTS = ROOT.parents[1] / "modules" / "visage-ui" / "fonts"
 RESVG = shutil.which("resvg") or "/opt/homebrew/bin/resvg"
 
-# The palette is the plugin's own (ui/src/theme.h).
-INK = "#0a0d12"      # the window
-PANEL = "#10151c"
-RAISED = "#161d26"
-EDGE = "#1e2732"
-TEXT = "#e6ebf0"
-DIM = "#8a95a3"
-CYAN = "#3fd9e8"     # the master sine and the sub
-AMBER = "#f5a742"    # the growl
-VIOLET = "#a98bff"   # movement
-# Deeper cyan and amber keep their contrast on a light background.
-CYAN_DEEP = "#0e9fb0"
-AMBER_DEEP = "#dc8a17"
+# The palette is the editor's own (the studio kit's theme, hba/kit/context.h; ui/src/theme.h):
+# ink on near-black, and one light.
+INK = "#09090b"      # the window
+PANEL = "#141417"    # a field's well
+RAISED = "#18181b"
+EDGE = "#2a2a2e"
+TEXT = "#f3f1ec"     # the ink: every line of type and line work
+DIM = "#a9a7a2"
+LIGHT = "#1dbbba"    # Tract Form's light: kit::oklchArgb(194), the selected thing
+SECOND = 0.55        # the second voice's stroke steps back, as in the editor's mark
 PAPER = "#f3f5f7"
 
 NAME = "Tract Form"
@@ -86,21 +84,21 @@ def outline(text: str, weight: str = "SemiBold", size: float = 100.0, tracking: 
 #
 # The mark is a "tf" in which the f is the t turned upside down, joined by one
 # bar: the two reese voices as inversions of each other, tied together by the
-# master. The logotype spells the name in the same strokes, and the t that ends
-# "tract" and the f that begins "form" are that mark, bridging the two words.
+# master. The second voice steps back (55 % ink). The logotype is the mark beside
+# the name in Inter Medium, in the editor's proportions: the mark 20 px across,
+# the name 15.5 px, 8 px between them, the name centred on the mark.
 
 STROKE = 46.0
 X_HEIGHT = 164.0
 ASCENT = 284.0
-BOWL = X_HEIGHT / 2          # radius of o, c, a
-ARCH = 66.0                  # radius of the arches in m
 INK_TOP = -ASCENT - STROKE / 2
 INK_BOTTOM = 4 + STROKE / 2  # the f sits 4 units low, as in the mark
 INK_HEIGHT = INK_BOTTOM - INK_TOP
 
 
-def stroke(d: str, colour: str) -> str:
-    return (f'<path d="{d}" fill="none" stroke="{colour}" stroke-width="{STROKE:g}" '
+def stroke(d: str, colour: str, opacity: float = 1.0) -> str:
+    fade = f' stroke-opacity="{opacity:g}"' if opacity < 1.0 else ""
+    return (f'<path d="{d}" fill="none" stroke="{colour}"{fade} stroke-width="{STROKE:g}" '
             f'stroke-linecap="round" stroke-linejoin="round"/>')
 
 
@@ -118,41 +116,28 @@ def bar(x0: float, x1: float) -> str:
     return f"M{x0:g},{-X_HEIGHT:g} H{x1:g}"
 
 
-# Each letter draws from its left edge and reports its width.
-LETTERS = {
-    "t": (lambda x: glyph_t(x + 64) + [bar(x, x + 144)], 144.0),
-    "r": (lambda x: [f"M{x:g},{-X_HEIGHT:g} V0",
-                     f"M{x:g},{-BOWL:g} A{BOWL:g},{BOWL:g} 0 0 1 {x + BOWL:g},{-X_HEIGHT:g} H{x + 100:g}"], 100.0),
-    "a": (lambda x: [f"M{x:g},{-BOWL:g} a{BOWL:g},{BOWL:g} 0 1 0 {X_HEIGHT:g},0 a{BOWL:g},{BOWL:g} 0 1 0 {-X_HEIGHT:g},0",
-                     f"M{x + X_HEIGHT:g},{-X_HEIGHT:g} V0"], X_HEIGHT),
-    "c": (lambda x: [f"M{x + 134.7:g},-19.2 A{BOWL:g},{BOWL:g} 0 1 1 {x + 134.7:g},-144.8"], 136.0),
-    "o": (lambda x: [f"M{x:g},{-BOWL:g} a{BOWL:g},{BOWL:g} 0 1 0 {X_HEIGHT:g},0 a{BOWL:g},{BOWL:g} 0 1 0 {-X_HEIGHT:g},0"], X_HEIGHT),
-    "m": (lambda x: [f"M{x:g},{-X_HEIGHT:g} V0",
-                     f"M{x:g},{-X_HEIGHT + ARCH:g} A{ARCH:g},{ARCH:g} 0 0 1 {x + 2 * ARCH:g},{-X_HEIGHT + ARCH:g} V0",
-                     f"M{x + 2 * ARCH:g},{-X_HEIGHT + ARCH:g} A{ARCH:g},{ARCH:g} 0 0 1 {x + 4 * ARCH:g},{-X_HEIGHT + ARCH:g} V0"], 4 * ARCH),
-}
-
-GAP = 82.0            # between letters, centre line to centre line
 MARK_STEMS = 132.0    # between the t and the f of the mark
 MARK_OVERHANG = 78.0  # how far the bar runs past each stem
-# Optical corrections to the gap after a letter: an r leaves air under its arm,
-# and round letters sit closer than straight ones.
-AFTER = {"r": -24.0, "c": -8.0, "a": -4.0, "o": -8.0}
 
 SCHEMES = {
-    # name: (t, f, bar, lettering)
-    "on-dark": (CYAN, AMBER, TEXT, TEXT),
-    "on-light": (CYAN_DEEP, AMBER_DEEP, INK, INK),
-    "mono-white": ("#ffffff", "#ffffff", "#ffffff", "#ffffff"),
-    "mono-black": ("#000000", "#000000", "#000000", "#000000"),
+    # name: (colour, the second voice's opacity)
+    "on-dark": (TEXT, SECOND),
+    "on-light": (INK, SECOND),
+    "mono-white": ("#ffffff", 1.0),
+    "mono-black": ("#000000", 1.0),
 }
+
+# The editor's top bar, in mark units (the mark's 334-unit square is 20 px there).
+NAME_TEXT = "tract form"
+NAME_SIZE = 15.5 / 20.0 * 334.0
+NAME_GAP = 8.0 / 20.0 * 334.0
 
 
 def mark_strokes(scheme: str, t_stem: float) -> str:
-    t, f, bar_colour, _ = SCHEMES[scheme]
+    colour, second = SCHEMES[scheme]
     f_stem = t_stem + MARK_STEMS
-    return (stroke(glyph_t(t_stem)[0], t) + stroke(glyph_f(f_stem)[0], f)
-            + stroke(bar(t_stem - MARK_OVERHANG, f_stem + MARK_OVERHANG), bar_colour))
+    return (stroke(glyph_t(t_stem)[0], colour) + stroke(glyph_f(f_stem)[0], colour, second)
+            + stroke(bar(t_stem - MARK_OVERHANG, f_stem + MARK_OVERHANG), colour))
 
 
 MARK_WIDTH = MARK_STEMS + 2 * MARK_OVERHANG + STROKE  # ink width of the mark alone
@@ -164,24 +149,24 @@ def mark_group(scheme: str) -> tuple[str, float]:
     return f'<g transform="translate({STROKE / 2:g},{-INK_TOP:g})">{body}</g>', MARK_WIDTH
 
 
+def name_metrics() -> tuple[float, float]:
+    """Inter Medium's ascender and descender at NAME_SIZE (the line box the editor centres)."""
+    font = TTFont(str(FONTS / "Inter-Medium.ttf"))
+    upem = font["head"].unitsPerEm
+    return font["hhea"].ascent / upem * NAME_SIZE, -font["hhea"].descent / upem * NAME_SIZE
+
+
 def logotype_group(scheme: str) -> tuple[str, float]:
-    """The name with the mark inside it, ink top-left at the origin; returns it and its ink width."""
-    colour = SCHEMES[scheme][3]
-    parts: list[str] = []
-    x = 0.0
-    for letter in "trac":
-        draw, width = LETTERS[letter]
-        parts += [stroke(d, colour) for d in draw(x)]
-        x += width + GAP + AFTER.get(letter, 0.0)
-    t_stem = x + MARK_OVERHANG
-    parts.append(mark_strokes(scheme, t_stem))
-    x = t_stem + MARK_STEMS + MARK_OVERHANG + GAP - 4
-    for letter in "orm":
-        draw, width = LETTERS[letter]
-        parts += [stroke(d, colour) for d in draw(x)]
-        x += width + GAP + AFTER.get(letter, 0.0)
-    ink_width = x - GAP + STROKE
-    return f'<g transform="translate({STROKE / 2:g},{-INK_TOP:g})">{"".join(parts)}</g>', ink_width
+    """The mark and the name beside it, ink top-left at the origin; returns it and its ink width."""
+    colour = SCHEMES[scheme][0]
+    ascender, descender = name_metrics()
+    centre = (INK_TOP + INK_BOTTOM) / 2
+    baseline = centre + (ascender - descender) / 2  # the line box centred on the mark, as the top bar does
+    x = MARK_WIDTH - STROKE / 2 + NAME_GAP
+    path, width = outline(NAME_TEXT, "Medium", NAME_SIZE)
+    name = f'<path transform="translate({x:.2f},{baseline:.2f})" d="{path}" fill="{colour}"/>'
+    body = mark_strokes(scheme, MARK_OVERHANG) + name
+    return f'<g transform="translate({STROKE / 2:g},{-INK_TOP:g})">{body}</g>', x + STROKE / 2 + width
 
 
 def svg(width: float, height: float, body: str, defs: str = "") -> str:
@@ -310,7 +295,7 @@ def build_brand_sheet() -> None:
     body.append(label(DESCRIPTOR, 142, 470, 34, DIM, "Regular"))
 
     body.append(label("Logotype", 140, 620))
-    cards = [("on-dark", INK, EDGE), ("on-light", PAPER, PAPER), ("mono-white", "#1b222c", "#1b222c"), ("mono-black", "#ffffff", "#ffffff")]
+    cards = [("on-dark", INK, EDGE), ("on-light", PAPER, PAPER), ("mono-white", "#1f1f23", "#1f1f23"), ("mono-black", "#ffffff", "#ffffff")]
     for i, (scheme, fill, edge) in enumerate(cards):
         x = 140 + i * 540
         body.append(f'<rect x="{x}" y="650" width="500" height="230" rx="20" fill="{fill}" stroke="{edge}" stroke-width="2"/>')
@@ -325,11 +310,11 @@ def build_brand_sheet() -> None:
     group, logo_width = placed_logotype("on-dark", clear_x, clear_y, clear_height)
     pad = clear_height * X_HEIGHT / INK_HEIGHT  # one x-height on every side
     body.append(f'<rect x="{clear_x - pad}" y="{clear_y - pad}" width="{logo_width + 2 * pad}" height="{clear_height + 2 * pad}" '
-                f'rx="6" fill="none" stroke="{VIOLET}" stroke-width="2" stroke-dasharray="8 8" opacity="0.7"/>')
+                f'rx="6" fill="none" stroke="{LIGHT}" stroke-width="2" stroke-dasharray="8 8" opacity="0.7"/>')
     body.append(group)
 
     body.append(label("Colour", 140, 1400))
-    swatches = [("Window", INK), ("Panel", PANEL), ("Text", TEXT), ("Sub", CYAN), ("Growl", AMBER), ("Movement", VIOLET)]
+    swatches = [("Window", INK), ("Field", PANEL), ("Ink", TEXT), ("Dim", DIM), ("Light", LIGHT)]
     for i, (name, colour) in enumerate(swatches):
         x = 140 + i * 250
         body.append(f'<rect x="{x}" y="1430" width="220" height="120" rx="16" fill="{colour}" stroke="{EDGE}" stroke-width="2"/>')
@@ -351,10 +336,10 @@ def screenshot_href(name: str, relative_to: Path) -> str | None:
 
 def backdrop(width: float, height: float) -> tuple[str, str]:
     defs = (
-        f'<radialGradient id="glowc" cx="0.18" cy="0.05" r="0.9"><stop offset="0" stop-color="{CYAN}" stop-opacity="0.16"/>'
-        f'<stop offset="0.55" stop-color="{CYAN}" stop-opacity="0"/></radialGradient>'
-        f'<radialGradient id="glowa" cx="0.95" cy="0.9" r="0.9"><stop offset="0" stop-color="{AMBER}" stop-opacity="0.13"/>'
-        f'<stop offset="0.55" stop-color="{AMBER}" stop-opacity="0"/></radialGradient>'
+        f'<radialGradient id="glowc" cx="0.18" cy="0.05" r="0.9"><stop offset="0" stop-color="{LIGHT}" stop-opacity="0.12"/>'
+        f'<stop offset="0.55" stop-color="{LIGHT}" stop-opacity="0"/></radialGradient>'
+        f'<radialGradient id="glowa" cx="0.95" cy="0.9" r="0.9"><stop offset="0" stop-color="{TEXT}" stop-opacity="0.05"/>'
+        f'<stop offset="0.55" stop-color="{TEXT}" stop-opacity="0"/></radialGradient>'
     )
     body = (f'<rect width="{width}" height="{height}" fill="{INK}"/>'
             f'<rect width="{width}" height="{height}" fill="url(#glowc)"/><rect width="{width}" height="{height}" fill="url(#glowa)"/>')

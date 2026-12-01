@@ -4,6 +4,8 @@
 #include <hba/core/param_math.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 
@@ -85,17 +87,32 @@ constexpr std::array<std::string_view, 5> kOctaveLabels{"-2 oct", "-1 oct", "0",
 constexpr std::array<std::string_view, 3> kQualityLabels{"1x", "2x", "4x"};
 
 constexpr std::array<std::string_view, static_cast<std::size_t>(ModSource::count)> kModSourceNames{
-    "Off", "Velocity", "ModWheel", "Aftertouch", "MPE Slide", "KeyTrack", "Env Amp", "Env Filt", "LFO 1", "LFO 2",
+    "Off",   "Velocity", "ModWheel", "Aftertouch", "MPE Slide", "KeyTrack", "Env Amp", "Env Filt", "LFO 1",
+    "LFO 2", "Macro 1",  "Macro 2",  "Macro 3",    "Macro 4",   "Macro 5",  "Macro 6", "Macro 7",  "Macro 8",
 };
 
 constexpr std::array<std::string_view, static_cast<std::size_t>(ModDest::count)> kModDestNames{
-    "Cutoff 1",   "Cutoff 2", "Res 1",     "Res 2",    "Drive",    "WT Morph",  "Shape/PW",
-    "Osc2 Pitch", "FM Amt",   "Hard Sync", "Ring Mod", "Filt Bal", "Phaser Hz", "Pan",
+    "Cutoff 1",   "Cutoff 2",    "Res 1",      "Res 2",      "Drive",       "WT Morph",  "Shape/PW", "Osc2 Pitch",
+    "FM Amt",     "Hard Sync",   "Ring Mod",   "Filt Bal",   "Phaser Hz",   "Pan",       "Detune",   "Density",
+    "Spread",     "Osc Mix",     "Sub",        "Noise",      "Osc2 Fine",   "Key Track", "Env Amt",  "Amp Atk",
+    "Amp Dec",    "Amp Sus",     "Amp Rel",    "Filt Atk",   "Filt Dec",    "Filt Sus",  "Filt Rel", "LFO1 Rate",
+    "LFO1 Depth", "LFO2 Rate",   "LFO2 Depth", "Phaser Mix", "Phaser Rate", "Chorus",    "Delay",    "Delay Time",
+    "Reverb",     "Reverb Size", "Glide",      "Level",      "Mono Sub",
 };
 } // namespace
 
 const std::array<ParamSpec, kParamCount> kParams{{
-    // Bank 1 (0..7)
+    // Bank 1 (0..7): the assignable macros
+    {ParamId::macro1, "macro1", "Macro 1", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro2, "macro2", "Macro 2", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro3, "macro3", "Macro 3", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro4, "macro4", "Macro 4", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro5, "macro5", "Macro 5", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro6, "macro6", "Macro 6", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro7, "macro7", "Macro 7", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::macro8, "macro8", "Macro 8", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+
+    // Bank 2 (8..15)
     {ParamId::cutoff1, "cutoff1", "Cutoff 1", "Hz", ParamKind::continuous, 20.0f, 20000.0f, 2400.0f, 0.0f},
     {ParamId::res1, "res1", "Res 1", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
     {ParamId::drive, "drive", "Drive", "%", ParamKind::continuous, 0.0f, 1.0f, 0.30f, 1.0f},
@@ -105,7 +122,7 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::hyperDensity, "hyperDensity", "Density", "saws", ParamKind::continuous, 1.0f, 9.0f, 5.0f, 1.0f},
     {ParamId::wtMorph, "wtMorph", "Wave Morph", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
 
-    // Osc 1 & Sub / Noise (8..14)
+    // Osc 1 & Sub / Noise (16..22)
     {ParamId::osc1Mode, "osc1Mode", "Osc 1 Mode", "", ParamKind::choice, 0.0f, 7.0f, 0.0f, 1.0f, kOscModes},
     {ParamId::osc1Wave, "osc1Wave", "Osc 1 Bank", "", ParamKind::choice, 0.0f, 16.0f, 0.0f, 1.0f, kWaveBanks},
     {ParamId::hyperSpread, "hyperSpread", "Hyper Spread", "%", ParamKind::continuous, 0.0f, 1.0f, 0.65f, 1.0f},
@@ -114,7 +131,7 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::subShape, "subShape", "Sub Shape", "", ParamKind::choice, 0.0f, 5.0f, 0.0f, 1.0f, kSubShapes},
     {ParamId::noiseLevel, "noiseLevel", "Noise", "%", ParamKind::continuous, 0.0f, 1.0f, 0.03f, 2.0f},
 
-    // Osc 2 & Cross-Mod (15..22)
+    // Osc 2 & Cross-Mod (23..30)
     {ParamId::osc2Mode, "osc2Mode", "Osc 2 Mode", "", ParamKind::choice, 0.0f, 7.0f, 1.0f, 1.0f, kOscModes},
     {ParamId::osc2Wave, "osc2Wave", "Osc 2 Bank", "", ParamKind::choice, 0.0f, 16.0f, 1.0f, 1.0f, kWaveBanks},
     {ParamId::osc2Semi, "osc2Semi", "Osc 2 Semi", "st", ParamKind::continuous, -24.0f, 24.0f, 0.0f, 1.0f},
@@ -124,13 +141,13 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::fmAmount, "fmAmount", "Phase FM", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.8f},
     {ParamId::ringMod, "ringMod", "Ring Mod", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
 
-    // Dual Filters & Inter-Filter ADAA Saturation (23..33)
+    // Dual Filters & Inter-Filter ADAA Saturation (31..41)
     {ParamId::filt1Type, "filt1Type", "Filter 1", "", ParamKind::choice, 0.0f, 14.0f, 2.0f, 1.0f, kFilt1Types},
     {ParamId::filt2Type, "filt2Type", "Filter 2", "", ParamKind::choice, 0.0f, 12.0f, 0.0f, 1.0f, kFilt2Types},
     {ParamId::res2, "res2", "Res 2", "%", ParamKind::continuous, 0.0f, 1.0f, 0.15f, 1.0f},
-    {ParamId::filterRouting, "filterRouting", "Routing", "", ParamKind::choice, 0.0f, 3.0f, 0.0f, 1.0f,
-     kFilterRoutings},
-    {ParamId::cutoffLink, "cutoffLink", "Link Cutoffs", "", ParamKind::toggle, 0.0f, 1.0f, 0.0f, 1.0f},
+    {ParamId::filterRouting, "filterRouting", "Routing", "", ParamKind::choice, 0.0f, 3.0f, 0.0f, 1.0f, kFilterRoutings,
+     false},
+    {ParamId::cutoffLink, "cutoffLink", "Link Cutoffs", "", ParamKind::toggle, 0.0f, 1.0f, 0.0f, 1.0f, {}, false},
     {ParamId::keyTrack, "keyTrack", "Key Track", "%", ParamKind::continuous, 0.0f, 1.0f, 0.50f, 1.0f},
     {ParamId::satType, "satType", "Saturation", "", ParamKind::choice, 0.0f, 16.0f, 2.0f, 1.0f, kSatTypes},
     {ParamId::satPost, "satPost", "Post-Filter Sat", "", ParamKind::toggle, 0.0f, 1.0f, 0.0f, 1.0f},
@@ -138,7 +155,7 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::vintageAir, "vintageAir", "Character", "", ParamKind::choice, 0.0f, 7.0f, 0.0f, 1.0f, kCharacterModes},
     {ParamId::filtEnvAmt, "filtEnvAmt", "Filt Env", "%", ParamKind::continuous, -1.0f, 1.0f, 0.42f, 1.0f},
 
-    // Envelopes (34..41)
+    // Envelopes (42..49)
     {ParamId::ampAttack, "ampAttack", "Amp Atk", "s", ParamKind::continuous, 0.001f, 4.0f, 0.006f, 0.0f},
     {ParamId::ampDecay, "ampDecay", "Amp Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 0.35f, 0.0f},
     {ParamId::ampSustain, "ampSustain", "Amp Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.72f, 1.0f},
@@ -148,17 +165,17 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::filtSustain, "filtSustain", "Filt Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
     {ParamId::filtRelease, "filtRelease", "Filt Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 0.45f, 0.0f},
 
-    // Dual LFOs (42..49)
+    // Dual LFOs (50..57)
     {ParamId::lfo1Shape, "lfo1Shape", "LFO 1 Shape", "", ParamKind::choice, 0.0f, 11.0f, 0.0f, 1.0f, kLfoShapes},
     {ParamId::lfo1Rate, "lfo1Rate", "LFO 1 Rate", "Hz", ParamKind::continuous, 0.05f, 20.0f, 0.85f, 0.0f},
-    {ParamId::lfo1Dest, "lfo1Dest", "LFO 1 Dest", "", ParamKind::choice, 0.0f, 10.0f, 0.0f, 1.0f, kLfo1Dests},
+    {ParamId::lfo1Dest, "lfo1Dest", "LFO 1 Dest", "", ParamKind::choice, 0.0f, 10.0f, 0.0f, 1.0f, kLfo1Dests, false},
     {ParamId::lfo1Amt, "lfo1Amt", "LFO 1 Depth", "%", ParamKind::continuous, -1.0f, 1.0f, 0.12f, 1.0f},
     {ParamId::lfo2Shape, "lfo2Shape", "LFO 2 Shape", "", ParamKind::choice, 0.0f, 11.0f, 1.0f, 1.0f, kLfoShapes},
     {ParamId::lfo2Rate, "lfo2Rate", "LFO 2 Rate", "Hz", ParamKind::continuous, 0.05f, 20.0f, 2.40f, 0.0f},
-    {ParamId::lfo2Dest, "lfo2Dest", "LFO 2 Dest", "", ParamKind::choice, 0.0f, 11.0f, 0.0f, 1.0f, kLfo2Dests},
+    {ParamId::lfo2Dest, "lfo2Dest", "LFO 2 Dest", "", ParamKind::choice, 0.0f, 11.0f, 0.0f, 1.0f, kLfo2Dests, false},
     {ParamId::lfo2Amt, "lfo2Amt", "LFO 2 Depth", "%", ParamKind::continuous, -1.0f, 1.0f, 0.0f, 1.0f},
 
-    // Master FX Rack (50..56)
+    // Master FX Rack (58..64)
     {ParamId::phaserMix, "phaserMix", "Phaser", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
     {ParamId::phaserRate, "phaserRate", "Phaser Rate", "Hz", ParamKind::continuous, 0.05f, 6.0f, 0.42f, 0.0f},
     {ParamId::chorusMix, "chorusMix", "Chorus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.22f, 1.0f},
@@ -167,17 +184,21 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::reverbMix, "reverbMix", "Reverb", "%", ParamKind::continuous, 0.0f, 1.0f, 0.22f, 1.0f},
     {ParamId::reverbDecay, "reverbDecay", "Reverb Size", "s", ParamKind::continuous, 0.2f, 8.0f, 2.4f, 0.0f},
 
-    // Playability, Quality & Master Output (57..63)
-    {ParamId::playMode, "playMode", "Voice Mode", "", ParamKind::choice, 0.0f, 6.0f, 0.0f, 1.0f, kPlayModes},
+    // Playability, Quality & Master Output (65..71); the setup choices are not automatable
+    {ParamId::playMode, "playMode", "Voice Mode", "", ParamKind::choice, 0.0f, 6.0f, 0.0f, 1.0f, kPlayModes, false},
     {ParamId::glide, "glide", "Glide", "s", ParamKind::continuous, 0.0f, 1.5f, 0.0f, 2.5f},
-    {ParamId::bendRange, "bendRange", "Bend Range", "", ParamKind::choice, 0.0f, 4.0f, 0.0f, 1.0f, kBendLabels},
-    {ParamId::octave, "octave", "Octave", "", ParamKind::choice, 0.0f, 4.0f, 2.0f, 1.0f, kOctaveLabels},
+    {ParamId::bendRange, "bendRange", "Bend Range", "", ParamKind::choice, 0.0f, 4.0f, 0.0f, 1.0f, kBendLabels, false},
+    {ParamId::octave, "octave", "Octave", "", ParamKind::choice, 0.0f, 4.0f, 2.0f, 1.0f, kOctaveLabels, false},
     {ParamId::quality, "quality", "Oversample", "", ParamKind::choice, 0.0f, 2.0f, 1.0f, 1.0f, kQualityLabels, false},
     {ParamId::outputGain, "outputGain", "Output", "dB", ParamKind::continuous, -24.0f, 12.0f, -3.0f, 1.0f},
     {ParamId::monoSubHz, "monoSubHz", "Mono Sub", "Hz", ParamKind::continuous, 20.0f, 180.0f, 95.0f, 0.0f},
+
 }};
 
-static_assert(kParamCount <= 64, "Keep Valence parameters within 64 for 8-bank Push/DAW ergonomics");
+// Whole banks of eight for Push and other controllers, the macros first; at most kMaxAutomatable of them
+// automatable (tests/core/CoreTests.cpp counts them).
+static_assert(kParamCount == 72, "Valence keeps nine banks of eight host parameters");
+static_assert(static_cast<std::size_t>(ParamId::macro1) == 0, "the macros are the first bank");
 
 std::optional<ParamId> findParam(std::string_view key) noexcept {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
@@ -280,6 +301,110 @@ std::string formatValue(const ParamSpec& s, float real) {
 double lfoRateToBeats(float rateHz) noexcept VL_NONBLOCKING { return kSyncBeats[syncDivIndex(rateHz)]; }
 
 std::string_view formatSyncDivision(float rateHz) noexcept { return kSyncLabels[syncDivIndex(rateHz)]; }
+
+static_assert(kSyncDivisionCount == static_cast<int>(kSyncBeats.size()));
+
+float syncDivisionRate(int index) noexcept {
+    const double t =
+        static_cast<double>(std::clamp(index, 0, kSyncDivisionCount - 1)) / static_cast<double>(kSyncDivisionCount - 1);
+    return static_cast<float>(0.05 * std::pow(20.0 / 0.05, t));
+}
+
+std::string_view syncDivisionLabel(int index) noexcept {
+    return kSyncLabels[static_cast<std::size_t>(std::clamp(index, 0, kSyncDivisionCount - 1))];
+}
+
+std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
+    std::string t;
+    for (char c : text)
+        t.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    const auto first = t.find_first_not_of(" \t");
+    if (first == std::string::npos)
+        return std::nullopt;
+    t = t.substr(first, t.find_last_not_of(" \t") - first + 1);
+    const auto lower = [](std::string_view v) {
+        std::string out;
+        for (char c : v)
+            out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        return out;
+    };
+
+    if (s.kind == ParamKind::toggle) {
+        if (t == "on" || t == "1" || t == "true" || t == "yes")
+            return 1.0f;
+        if (t == "off" || t == "0" || t == "false" || t == "no")
+            return 0.0f;
+        return std::nullopt;
+    }
+    if (s.kind == ParamKind::choice) {
+        for (std::size_t i = 0; i < s.choices.size(); ++i) {
+            if (lower(s.choices[i]) == t)
+                return static_cast<float>(i);
+        }
+        return std::nullopt;
+    }
+    if (t == "off" && (s.id == ParamId::monoSubHz || s.min <= 0.0f))
+        return s.min;
+    if (s.id == ParamId::filterBalance && t == "center")
+        return 0.0f;
+    if (s.id == ParamId::oscBalance) {
+        // The forms the instrument writes: "50/50", "O1:65%", "O2:65%", and the editor's "70:30".
+        if (t == "50/50" || t == "50:50")
+            return 0.0f;
+        const auto colon = t.find(':');
+        if (colon != std::string::npos) {
+            const std::string head = t.substr(0, colon);
+            const double share = std::strtod(t.c_str() + colon + 1, nullptr) / 100.0;
+            if (head == "o1")
+                return clampToRange(s, static_cast<float>(1.0 - 2.0 * share));
+            if (head == "o2")
+                return clampToRange(s, static_cast<float>(2.0 * share - 1.0));
+            const double a = std::strtod(head.c_str(), nullptr), b = share * 100.0;
+            if (a + b > 0.0)
+                return clampToRange(s, static_cast<float>(2.0 * b / (a + b) - 1.0));
+            return std::nullopt;
+        }
+    }
+    float sign = 1.0f;
+    if (s.id == ParamId::filterBalance && (t.rfind("f1", 0) == 0 || t.rfind("f2", 0) == 0)) {
+        sign = t[1] == '1' ? -1.0f : 1.0f;
+        t = t.substr(2);
+    }
+
+    char* end = nullptr;
+    const double number = std::strtod(t.c_str(), &end);
+    if (end == t.c_str() || !std::isfinite(number))
+        return std::nullopt;
+    std::string suffix;
+    for (const char* c = end; *c != '\0'; ++c) {
+        if (*c != ' ')
+            suffix.push_back(*c);
+    }
+
+    double v = number;
+    const bool percent = s.unit == "%" || (s.unit.empty() && s.min == -1.0f && s.max == 1.0f);
+    if (s.unit == "Hz") {
+        if (suffix == "k" || suffix == "khz")
+            v *= 1000.0;
+        else if (!suffix.empty() && suffix != "hz")
+            return std::nullopt;
+    } else if (s.unit == "s") {
+        if (suffix == "ms")
+            v *= 0.001;
+        else if (suffix.empty() && v > static_cast<double>(s.max)) // "350" for a decay means ms
+            v *= 0.001;
+        else if (!suffix.empty() && suffix != "s" && suffix != "sec")
+            return std::nullopt;
+    } else if (percent) {
+        if (!suffix.empty() && suffix != "%")
+            return std::nullopt;
+        v *= 0.01;
+    } else if (!suffix.empty() && lower(s.unit) != suffix && !(s.unit == "st" && suffix == "semi") &&
+               !(s.unit == "ct" && suffix == "cents")) {
+        return std::nullopt;
+    }
+    return clampToRange(s, static_cast<float>(v) * sign);
+}
 
 LfoCurves defaultLfoCurves() noexcept {
     LfoCurves out{};

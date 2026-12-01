@@ -4,7 +4,7 @@
     "cutoff1": 1850.0,
     "res1": 0.34,
     "drive": 0.36,
-    "filterBalance": 0.20,
+    "filterBalance": 0.2,
     "cutoff2": 1120.0,
     "hyperDetune": 0.42,
     "hyperDensity": 5.0,
@@ -79,6 +79,66 @@
             "source": "Aftertouch",
             "dest": "Cutoff 2",
             "amount": 0.32
+        },
+        {
+            "source": "Macro 1",
+            "dest": "Cutoff 1",
+            "amount": -0.6
+        },
+        {
+            "source": "Macro 2",
+            "dest": "Cutoff 2",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "FM Amt",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO1 Depth",
+            "amount": 0.64
+        },
+        {
+            "source": "Macro 4",
+            "dest": "LFO2 Depth",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 5",
+            "dest": "Shape/PW",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Filt Atk",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 7",
+            "dest": "Amp Rel",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Phaser Mix",
+            "amount": 0.6
         }
+    ],
+    "macroNames": [
+        "Mellow",
+        "Doppler",
+        "Bite",
+        "Wow",
+        "Grain",
+        "Swell",
+        "Tail",
+        "Space"
     ]
 }

@@ -1,0 +1,142 @@
+---
+name: hba-plugin-editor
+description: Build, redesign, port or review the editor (UI/UX) of a Human Being Audio plug-in so it holds up next to Serum, Massive X and Omnisphere and matches the studio's design system — the frame and page grammar, displays that are controls (filter responses, shaper transfers, waveforms, stereo fields drawn from the engine's formulas), every control's behaviour, modulation (matrix, per-route response curves, macros, drag-to-assign, depth shown on controls), the standard voicing section, typed values and snapping, preset browser, LFO shapes, the meter, precision (every picture, meter, value and label measured true against the DSP, with truth tests), and how it behaves inside a DAW (keys, focus, gestures, undo, state, Live's parameter limit). Covers the Visage + JUCE editors of every studio product (Tract Form, Valence, Strike Body, Datum, Cutline, Ligature, Pole Field, Torus Glide, Livecut Redux, Lineage, Prism Vein or a new one), including bringing a product onto the studio kit. Use it whenever the work touches a plug-in's editor, controls, pages, visuals, modulation UI, About page or keyboard/mouse behaviour, or when reviewing such a change or checking that what an editor draws matches the sound — even for "just one control" or "make it look better", and even if the user doesn't say "UI". For designing the macros of factory presets, use the hba-preset-macros skill.
+---
+
+# HBA plug-in editors
+
+The founder judges a plug-in by what they can see and play in Ableton Live, and they compare it with Serum,
+Massive X and Omnisphere. A beautiful picture is not enough: the first time they reach for a familiar pro gesture
+(right-click a control, drag an LFO onto a knob, type "2.4k") and it isn't there, the product reads as unfinished.
+Everything below was learned redesigning Valence (PR #130); its editor is the worked example to copy from.
+Most of it is now the **studio kit** (`modules/visage-ui`, `hba_studio_kit`, `include/hba/kit/`): implement
+`hba::kit::Model` for the product (by forwarding from its typed model, as `products/valence/ui/src/kit_model.cpp`
+does), build the editor on `kit::Shell`, and the controls, menus, macros, matrix, shapes, library, top bar and
+harness come with it. Build a product's own stage and deck pages (`kit::PageOf<Context>`) on top. Tract Form is the
+second product on it, and `references/porting.md` is the path it took — follow it for the next product. Start
+every editor task with `references/design-system.md`: where each standard feature lives and what it is called,
+so a player who knows one HBA instrument finds everything in the next. And hold everything to
+`references/precision.md`: what the editor draws, prints and claims is measured true against the DSP — the
+founder expects a review as exacting as Dan Worrall's.
+
+**Greenfield until the first release** (founder, 2026-11-30, repeated 2026-12-01: "we are greenfield with no
+users so this is the time to refine everything"). Parameters, presets and saved state may change, reorder or be
+renamed freely and nothing needs migrating; get them right rather than compatible. The state rules in
+`references/host.md` apply from the first release on — ask the founder before it.
+
+## The look
+
+- Expensive, modern, restrained. One novel *functional* hero visual (Valence's bench: the signal as light whose
+  height is frequency) — it shows routing and what the sound is doing, it does not decorate.
+- Monochrome chrome (ink on near-black), one accent for "the selected thing", real lighting and depth.
+- Rejected, in the founder's words: "too toy like", "like a website dashboard" (cards, label/value rows, thin
+  progress bars), and retro hardware pastiche even when they suggested the era ("tried before and cheap").
+- Cut helper text and secondary labels; if a screen needs them to make sense, fix the layout.
+- Make one flagship view at full finish before branching into variants.
+
+## Table stakes (what a pro reaches for first)
+
+Treat each as required, not polish. Details, edge cases and the Valence code for each: `references/controls.md`.
+
+1. **Right-click any control** → what moves it, add a source, depth presets, invert, remove, reset to default.
+2. **Modulation you can see**: each control names its sources and draws their reach on itself; hovering a source
+   lights everything it moves, hovering a control lights its sources.
+3. **Drag a source onto a control** to route it (one undo step). **Alt-drag a control** sets the picked source's depth.
+4. **Every continuous parameter is a modulation destination**, LFO rates/depths and effects included.
+5. **Assignable macros**: host parameters 0–7 (the first bank Push and Live show), each a matrix source, named
+   (by the user or the preset), with a menu of their targets. Every factory preset ships its own eight, written for that sound and
+   audited (the `hba-preset-macros` skill and its script).
+6. **A big enough matrix** (16 slots), grouped destination menus, a live dot showing each route's current value.
+7. **Type a value**: click the number or press Return; read units the way they are shown ("2.4k", "350 ms",
+   "-3 dB", "40%", "1/8"). Wire the same parser into the host (JUCE `withValueFromStringFunction`).
+8. **Snap to what is drawn**: every tick on a scale is a value it lands on; Shift moves freely; wheel and arrows
+   step one tick. Tempo-synced rates are scaled in note values, not Hz.
+9. **Displays are controls, and every module has one**: the founder's words were "the roto dials for everything
+   doesn't make sense… people are extremely visual". Each page's centre is a picture of what the module does —
+   the shaper's transfer, the filter's response over the live spectrum, the waveform, the phase, the mono
+   crossover — drawn from the engine's own formulas, with handles you drag (kit `Graph`); its values sit beside
+   it as compact tapes. Engraved scales only where the scale itself informs (note-value rates).
+10. **Preset browser**: search (every word must match name or category), favourites with a star and a tab, arrow
+    keys move through what is shown, a fingerprint per preset.
+11. **Shape library** for drawable LFOs: factory shapes as thumbnails, save/replace/delete your own.
+12. **Brand is current everywhere**: About page, app icon and wordmark match the editor.
+13. **Responses**: every matrix route has its own curve over its source's travel, edited on the Responses page
+    with every destination of a source on one axis (kit `mapping.h`); from a macro's menu, any route's submenu,
+    and a glyph on every matrix row.
+14. **The voicing, the same everywhere**: voice mode, portamento, glide (drawn), bend, octave and quality in the
+    kit's standard section, summed up at the right end of the macro bar, which opens it (kit `voicing.h`).
+15. **An honest meter**: red only for a real over; limiter gain reduction shown on its own; says what it
+    measures (sample or true peak, where in the chain).
+16. **Pictures measured true**: every response, transfer and crossover drawn is checked against the DSP by a
+    test that plays sines through it (`hba/dsp/probe.h`), with the tolerance stated (`references/precision.md`).
+
+## Be a good DAW citizen
+
+Most of the bugs the reviews caught were here. Read `references/host.md` before shipping; the short version:
+
+- Every host gesture begun is ended — on mouse-up, on a second mouse button, on destruction mid-drag, on a
+  cancelled mouse-up (window lost focus). One user action is one undo step.
+- Keys the editor doesn't use go to the host: Live's computer keyboard must keep playing while the editor has
+  focus, held letters must not open macOS's accent picker, Space after a click is Live's transport.
+- The focus ring shows only for keyboard focus, as a quiet hairline — never a white box over a clicked control.
+- An idle editor (no note, pointer still) does not repaint every tick.
+- Saved state keeps its meaning once released (until then the studio is greenfield, above). Keep whole banks of
+  eight host parameters for Push, macros first, at most 64 automatable (Live's limit).
+
+## Engineering rules that kept it honest
+
+- **One table, two readers.** When the engine and the editor both need a fact (a modulation destination's reach,
+  a sync division, the oscillator mix law), put it in the product's core and have both read it — the picture can
+  then never disagree with the sound. Valence: `modDestInfo()` in `core/include/vl/params.h`.
+- **Canonical over bespoke.** Before writing a widget or a workaround, check the vendor's own API in the CPM cache
+  (`~/.cache/CPM/visage/<hash>/`, `~/.cache/CPM/juce/<hash>/`): Visage's `TextEditor`, `PopupMenu`, palette;
+  JUCE parameter attributes. Fix a vendor bug with a patch in `cmake/patches/<os>/`, not a fork.
+- **Shared modules change for everyone.** `modules/visage-ui`, `modules/plugin-host` and `modules/studio-ui` are
+  used by every product. Make behaviour changes there opt-in (Valence turns on curve height snapping with
+  `Gesture::setValueDivisions`), and say which products a shared fix touches.
+- Real-time rules still apply to anything on the audio path (`[[clang::nonblocking]]`, no allocation).
+- **Draw what the engine does, not what you assume — and prove it.** Read the DSP before drawing a curve: the
+  first Tract Form pictures had a crossover with one high-pass where the engine runs two, and a phase backwards.
+  Move the formula into core and call it from both sides, draw a bilinear (TPT) filter at
+  `hba::dsp::probe::bilinearRatio` so the picture is the digital response up to Nyquist, and add a truth test
+  that measures the engine's own filter or shaper with `hba::dsp::probe` against what is drawn.
+- **A picture follows everything it draws.** If it draws a modulated parameter it has no handle for, it must
+  redraw while a note sounds — otherwise it freezes under modulation, which no still screenshot shows.
+- **Hidden work is still work.** A frame on a hidden page ticks: check `isDrawing()` before measuring anything.
+
+## How to work
+
+The loop that worked, in order (commands in `references/verify.md`):
+
+1. Build straight from the request — no specs or plans unless asked. Get a build into Live early and often.
+2. After each change: build, run the product's tests, then **drive the editor** with the off-screen harness
+   (scripted clicks, drags, typing, Alt/right-click) and **look at the screenshots** — crop to the area that
+   changed and read them at full size. Every script must end with zero open gestures.
+3. Format exactly the lines you changed (clang-format also checks JSON in CI), and mind Windows: `getenv`,
+   `sscanf` and friends are build errors there.
+4. Before handing over, run **one independent review of the whole change** (a subagent given the diff, the rules
+   above and specific questions), fix every real finding, and say what it found. Reviews here have caught frozen
+   pictures, curves that disagreed with the engine, values reachable only by mouse, gesture holes and repaint
+   leaks — ask about each.
+5. Tell the founder plainly: what changed, any behaviour that was removed or moved (say it first), what was
+   checked, and what was not (in Live, real key events, CI). End with one question.
+6. Live keeps the plug-in it loaded: after an install, ask them to restart Live.
+
+Large changes split well: engine and core work per product to background agents (each building the `engine`
+preset, never the dev build you are using), editor work in the foreground. Give each agent the exact semantics,
+the files it may touch and the tests it owes; then verify what it reports — rerun its suites and compare preset
+renders byte for byte — before building on it.
+
+## References
+
+- `references/design-system.md` — read first for any editor: the frame, the page grammar, the standard
+  features and where each lives in every product (voicing, modulators, matrix, responses, macros, library),
+  the words to use, and how routes and their response maps work end to end.
+- `references/porting.md` — bringing a product onto the kit: engine and core first, the editor's files, the
+  page grammar with drawn controls, the tests, and the traps this took.
+- `references/controls.md` — the control contract: each table-stakes behaviour, its edge cases, where it lives in Valence.
+- `references/host.md` — gestures, undo, keys and focus, idle repaint, state compatibility, host-typed values.
+- `references/precision.md` — the accuracy bar: pictures, meters, values, labels and level measured true, the
+  truth tests that hold them, and the review that checks them.
+- `references/verify.md` — build/test commands, the harness's script language, screenshots, formatting, CI
+  pitfalls, validators, and a review brief template.

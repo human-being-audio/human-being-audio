@@ -63,24 +63,11 @@ void Analysis::update(ui::Visuals& visuals, float seconds) {
     core_.updatePeakMeters(peakLeft, peakRight, seconds, visuals.peakDbLeft, visuals.peakDbRight);
 
     visuals.gainReductionDb = status.gainReductionDb;
-    visuals.ppq = status.ppq;
-    visuals.notePpq = status.notePpq;
-    visuals.freeSec = status.freeSec;
-    visuals.noteSec = status.noteSec;
     visuals.hz = hz;
     visuals.note = status.note;
     visuals.gate = status.gate;
-    visuals.lanePhase = status.lanePhase;
-    visuals.laneValue = status.laneValue;
-    visuals.effCoupling = status.effective.coupling;
-    visuals.effBeat = status.effective.beat;
-    visuals.effReach = status.effective.reach;
-    visuals.effMorph = status.effective.morph;
-    visuals.effShift = status.effective.shift;
-    visuals.effDrive = status.effective.drive;
-    visuals.effSculpt = status.effective.sculpt;
-    visuals.effWidth = status.effective.width;
-    visuals.effActive = status.effective.active;
+    if (status.live)
+        visuals.mod = status.modulation; // before the engine has run, the model fills it from the knobs
 }
 
 } // namespace tf

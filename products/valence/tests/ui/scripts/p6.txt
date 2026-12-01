@@ -1,0 +1,7 @@
+param osc1Mode 2
+focus 0 0
+tick 30
+down 150 654
+up 150 654
+tick 30
+shot p6-r9.png

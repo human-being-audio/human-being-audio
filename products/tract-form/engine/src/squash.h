@@ -9,6 +9,7 @@
 // upward range; at 0 every gain is exactly 1 and the module is a pure all-pass.
 #pragma once
 
+#include "tf/feel.h"
 #include "tf/nonblocking.h"
 
 #include <hba/dsp/control.h>
@@ -31,22 +32,7 @@ inline constexpr double kSquashLiftDb = 1.5;
 
 struct SquashCurve {
     // Static gain in dB for a band at `levelDb` and amount `a` (0..1).
-    static double gainDb(double levelDb, double a) noexcept TF_NONBLOCKING {
-        if (a <= 0.0) return 0.0;
-        const double downThreshold = -10.0 - 22.0 * a;
-        const double downRatio = 1.0 + 7.0 * a;
-        const double upThreshold = -38.0 + 2.0 * a;
-        const double upRatio = 1.0 + 2.0 * a;
-        const double maxBoost = 18.0 * a;
-        if (levelDb > downThreshold) return -(levelDb - downThreshold) * (1.0 - 1.0 / downRatio);
-        if (levelDb < upThreshold) {
-            double boost = std::min((upThreshold - levelDb) * (1.0 - 1.0 / upRatio), maxBoost);
-            // Leave silence and the noise floor alone.
-            boost *= std::clamp((levelDb + 90.0) / 20.0, 0.0, 1.0);
-            return boost;
-        }
-        return 0.0;
-    }
+    static double gainDb(double levelDb, double a) noexcept TF_NONBLOCKING { return feel::squashGainDb(levelDb, a); }
 };
 
 class Squash {

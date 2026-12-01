@@ -8,7 +8,7 @@ add_executable(tf_engine_tests
     EngineTests.cpp
     BenchmarkTests.cpp
     HarmonicTests.cpp
-    LaneTests.cpp
+    ModulationTests.cpp
     LevelTests.cpp
     PresetTests.cpp)
 hba_build_for_host_only(tf_engine_tests)

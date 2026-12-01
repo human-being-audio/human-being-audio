@@ -1,0 +1,63 @@
+# XY drag on filter 1 plate: up = cutoff, right = resonance
+move 530 250
+tick 12
+shot t4-u-hover.png
+down 530 250
+drag 560 235
+print cutoff1
+print res1
+up 560 235
+# flick with real frames between events
+down 700 560
+tick 1
+drag 680 560
+tick 1
+drag 650 560
+tick 1
+drag 610 560
+up 610 560
+tick 2
+print res1
+tick 50
+print res1
+# slow drag then stop: no momentum
+down 700 624
+tick 1
+drag 690 624
+tick 1
+drag 680 624
+tick 6
+up 680 624
+tick 3
+print filtEnvAmt
+# centre detent on envelope amount: walk it down through zero
+down 700 624
+drag 700 680
+print filtEnvAmt
+drag 700 700
+print filtEnvAmt
+drag 700 714
+print filtEnvAmt
+drag 700 716
+print filtEnvAmt
+drag 700 730
+print filtEnvAmt
+up 700 730
+# a new note sends a wavefront
+note off
+tick 40
+note on
+tick 14
+shot t4-u-pulse.png
+# library
+focus 7
+tick 10
+wait 2500
+tick 30
+shot t4-u-lib.png
+wheel 600 620 -3
+tick 30
+down 400 640
+up 400 640
+tick 40
+shot t4-u-lib2.png

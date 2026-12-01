@@ -139,6 +139,11 @@ LfoCurves defaultLfoCurves() noexcept;
 double lfoRateToBeats(float rateHz) noexcept VL_NONBLOCKING;
 std::string_view formatSyncDivision(float rateHz) noexcept;
 
+// A synced LFO's rate control picks one of these note values; each has a rate value that selects it.
+inline constexpr int kSyncDivisionCount = 14;
+float syncDivisionRate(int index) noexcept;
+std::string_view syncDivisionLabel(int index) noexcept;
+
 enum class Lfo1Dest : std::uint8_t {
     cutoff1 = 0,
     cutoffBoth = 1,
@@ -178,8 +183,9 @@ enum class PlayMode : std::uint8_t {
     unison4Spread = 6,
 };
 
-// 8-Slot Visual Modulation Matrix (persisted in state/presets while keeping <= 64 DAW params)
-inline constexpr int kModSlotCount = 8;
+// 16-slot modulation matrix, persisted in state and presets rather than as host parameters.
+// Saved matrices with fewer slots load with the rest off.
+inline constexpr int kModSlotCount = 16;
 
 enum class ModSource : std::uint8_t {
     off = 0,
@@ -192,8 +198,27 @@ enum class ModSource : std::uint8_t {
     envFilt = 7,
     lfo1 = 8,
     lfo2 = 9,
-    count = 10,
+    // The eight macros: host-automatable controls whose only job is to move whatever they are routed to.
+    macro1 = 10,
+    macro2 = 11,
+    macro3 = 12,
+    macro4 = 13,
+    macro5 = 14,
+    macro6 = 15,
+    macro7 = 16,
+    macro8 = 17,
+    count = 18,
 };
+
+inline constexpr int kMacroCount = 8;
+
+// Whether a source swings both ways (-1..1: the LFOs, the timbre slide about its centre, the key about
+// middle C) or rises from rest (0..1: velocity, the wheel, aftertouch, the envelopes, the macros). The
+// engine produces each source in that range, a route's response map spreads it across its width, and
+// the editor draws it so.
+constexpr bool modSourceBipolar(ModSource s) noexcept {
+    return s == ModSource::lfo1 || s == ModSource::lfo2 || s == ModSource::timbre || s == ModSource::keyTrack;
+}
 
 enum class ModDest : std::uint8_t {
     cutoff1 = 0,
@@ -210,13 +235,49 @@ enum class ModDest : std::uint8_t {
     filterBalance = 11,
     phaserFreq = 12,
     pan = 13,
-    count = 14,
+    // Added later, so saved matrices keep their meaning: every other continuous control.
+    hyperDetune = 14,
+    hyperDensity = 15,
+    hyperSpread = 16,
+    oscBalance = 17,
+    subLevel = 18,
+    noiseLevel = 19,
+    osc2Fine = 20,
+    keyTrack = 21,
+    filtEnvAmt = 22,
+    ampAttack = 23,
+    ampDecay = 24,
+    ampSustain = 25,
+    ampRelease = 26,
+    filtAttack = 27,
+    filtDecay = 28,
+    filtSustain = 29,
+    filtRelease = 30,
+    lfo1Rate = 31,
+    lfo1Amt = 32,
+    lfo2Rate = 33,
+    lfo2Amt = 34,
+    phaserMix = 35,
+    phaserRate = 36,
+    chorusMix = 37,
+    delayMix = 38,
+    delayTime = 39,
+    reverbMix = 40,
+    reverbDecay = 41,
+    glide = 42,
+    level = 43,
+    monoSubHz = 44,
+    count = 45,
 };
 
+// A route: its source, bent by its response map, times its amount, times the destination's reach. The map
+// reads the source across its range (modSourceBipolar) and sends -1..1; an empty map passes the source
+// through unchanged, as every route did before maps.
 struct ModSlot {
     ModSource source = ModSource::off;
     ModDest dest = ModDest::cutoff1;
     float amount = 0.0f; // [-1.0, +1.0]
+    hba::dsp::MapCurve map{};
 
     bool operator==(const ModSlot&) const = default;
 };
@@ -234,8 +295,18 @@ inline constexpr std::array<int, 5> kBendSemitones{2, 5, 7, 12, 24};
 inline constexpr std::array<int, 5> kOctaveOffsets{-24, -12, 0, 12, 24};
 
 enum class ParamId : std::size_t {
-    // Bank 1 (0..7): Primary DAW / hardware controller macros
-    cutoff1 = 0,
+    // Bank 1 (0..7): the assignable macros, first so Live's device panel and Push show them first
+    macro1 = 0,
+    macro2,
+    macro3,
+    macro4,
+    macro5,
+    macro6,
+    macro7,
+    macro8,
+
+    // Bank 2 (8..15): the eight a controller reaches for next
+    cutoff1,
     res1,
     drive,
     filterBalance,
@@ -244,7 +315,7 @@ enum class ParamId : std::size_t {
     hyperDensity,
     wtMorph,
 
-    // Oscillator 1 & Sub / Noise (8..14)
+    // Oscillator 1 & Sub / Noise (16..22)
     osc1Mode,
     osc1Wave,
     hyperSpread,
@@ -253,7 +324,7 @@ enum class ParamId : std::size_t {
     subShape,
     noiseLevel,
 
-    // Oscillator 2 & Cross-Modulation (15..22)
+    // Oscillator 2 & Cross-Modulation (23..30)
     osc2Mode,
     osc2Wave,
     osc2Semi,
@@ -263,7 +334,7 @@ enum class ParamId : std::size_t {
     fmAmount,
     ringMod,
 
-    // Dual Filters & Inter-Filter ADAA Saturation (23..33)
+    // Dual Filters & Inter-Filter ADAA Saturation (31..41)
     filt1Type,
     filt2Type,
     res2,
@@ -276,7 +347,7 @@ enum class ParamId : std::size_t {
     vintageAir,
     filtEnvAmt,
 
-    // Envelopes (34..41)
+    // Envelopes (42..49)
     ampAttack,
     ampDecay,
     ampSustain,
@@ -286,7 +357,7 @@ enum class ParamId : std::size_t {
     filtSustain,
     filtRelease,
 
-    // Dual LFOs (42..49)
+    // Dual LFOs (50..57)
     lfo1Shape,
     lfo1Rate,
     lfo1Dest,
@@ -296,7 +367,7 @@ enum class ParamId : std::size_t {
     lfo2Dest,
     lfo2Amt,
 
-    // Master FX Rack (50..56)
+    // Master FX Rack (58..64)
     phaserMix,
     phaserRate,
     chorusMix,
@@ -305,7 +376,7 @@ enum class ParamId : std::size_t {
     reverbMix,
     reverbDecay,
 
-    // Playability, Quality & Master Output (57..63)
+    // Playability, Quality & Master Output (65..71)
     playMode,
     glide,
     bendRange,
@@ -319,6 +390,124 @@ enum class ParamId : std::size_t {
 
 inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
 
+// What a matrix destination moves and how far. `reach` is the swing of a route at full depth: in
+// octaves for a parameter on a logarithmic scale (cutoffs, times, rates), otherwise in the
+// parameter's own units (semitones, cents, dB, 0..1). Per-voice destinations follow each voice's
+// own sources; the rest (the LFOs, the effects, the mono crossover) are shared by every voice and
+// follow the newest one. The engine applies these numbers and the editor draws them.
+struct ModDestInfo {
+    ParamId param = ParamId::count; // the control it moves; ParamId::count for none
+    double reach = 1.0;
+    bool perVoice = true;
+};
+
+constexpr ModDestInfo modDestInfo(ModDest d) noexcept {
+    switch (d) {
+    case ModDest::cutoff1:
+        return {ParamId::cutoff1, 4.0};
+    case ModDest::cutoff2:
+        return {ParamId::cutoff2, 4.0};
+    case ModDest::res1:
+        return {ParamId::res1, 0.65};
+    case ModDest::res2:
+        return {ParamId::res2, 0.65};
+    case ModDest::drive:
+        return {ParamId::drive, 0.75};
+    case ModDest::wtMorph:
+        return {ParamId::wtMorph, 0.75};
+    case ModDest::osc1Shape:
+        return {ParamId::osc1Shape, 0.65};
+    case ModDest::osc2Pitch:
+        return {ParamId::osc2Semi, 12.0};
+    case ModDest::fmAmount:
+        return {ParamId::fmAmount, 0.75};
+    case ModDest::syncAmount:
+        return {ParamId::syncAmount, 0.75};
+    case ModDest::ringMod:
+        return {ParamId::ringMod, 0.75};
+    case ModDest::filterBalance:
+        return {ParamId::filterBalance, 1.0};
+    case ModDest::phaserFreq:
+        return {ParamId::count, 1.0};
+    case ModDest::pan:
+        return {ParamId::count, 1.0};
+    case ModDest::hyperDetune:
+        return {ParamId::hyperDetune, 0.6};
+    case ModDest::hyperDensity:
+        return {ParamId::hyperDensity, 4.0};
+    case ModDest::hyperSpread:
+        return {ParamId::hyperSpread, 0.75};
+    case ModDest::oscBalance:
+        return {ParamId::oscBalance, 1.0};
+    case ModDest::subLevel:
+        return {ParamId::subLevel, 0.75};
+    case ModDest::noiseLevel:
+        return {ParamId::noiseLevel, 0.5};
+    case ModDest::osc2Fine:
+        return {ParamId::osc2Fine, 50.0};
+    case ModDest::keyTrack:
+        return {ParamId::keyTrack, 0.75};
+    case ModDest::filtEnvAmt:
+        return {ParamId::filtEnvAmt, 1.0};
+    case ModDest::ampAttack:
+        return {ParamId::ampAttack, 4.0};
+    case ModDest::ampDecay:
+        return {ParamId::ampDecay, 4.0};
+    case ModDest::ampSustain:
+        return {ParamId::ampSustain, 0.75};
+    case ModDest::ampRelease:
+        return {ParamId::ampRelease, 4.0};
+    case ModDest::filtAttack:
+        return {ParamId::filtAttack, 4.0};
+    case ModDest::filtDecay:
+        return {ParamId::filtDecay, 4.0};
+    case ModDest::filtSustain:
+        return {ParamId::filtSustain, 0.75};
+    case ModDest::filtRelease:
+        return {ParamId::filtRelease, 4.0};
+    case ModDest::lfo1Rate:
+        return {ParamId::lfo1Rate, 3.0, false};
+    case ModDest::lfo1Amt:
+        return {ParamId::lfo1Amt, 1.0, false};
+    case ModDest::lfo2Rate:
+        return {ParamId::lfo2Rate, 3.0, false};
+    case ModDest::lfo2Amt:
+        return {ParamId::lfo2Amt, 1.0, false};
+    case ModDest::phaserMix:
+        return {ParamId::phaserMix, 0.75, false};
+    case ModDest::phaserRate:
+        return {ParamId::phaserRate, 3.0, false};
+    case ModDest::chorusMix:
+        return {ParamId::chorusMix, 0.75, false};
+    case ModDest::delayMix:
+        return {ParamId::delayMix, 0.75, false};
+    case ModDest::delayTime:
+        return {ParamId::delayTime, 2.0, false};
+    case ModDest::reverbMix:
+        return {ParamId::reverbMix, 0.75, false};
+    case ModDest::reverbDecay:
+        return {ParamId::reverbDecay, 2.0, false};
+    case ModDest::glide:
+        return {ParamId::glide, 1.0};
+    case ModDest::level: // each voice's level, in dB; drawn on the Output control
+        return {ParamId::outputGain, 24.0};
+    case ModDest::monoSubHz:
+        return {ParamId::monoSubHz, 1.5, false};
+    case ModDest::count:
+        break;
+    }
+    return {};
+}
+
+// The destination that moves a control, if any.
+constexpr std::optional<ModDest> modDestFor(ParamId id) noexcept {
+    for (int i = 0; i < static_cast<int>(ModDest::count); ++i) {
+        if (modDestInfo(static_cast<ModDest>(i)).param == id)
+            return static_cast<ModDest>(i);
+    }
+    return std::nullopt;
+}
+
 struct ParamSpec {
     ParamId id;
     std::string_view key;
@@ -330,10 +519,12 @@ struct ParamSpec {
     float def;
     float skew; // 0.0f = logarithmic (min > 0), 1.0f = linear, > 0 = power curve norm^skew
     std::span<const std::string_view> choices{};
+    // Setup choices are not automatable: Live shows an empty device panel past 64 automatable parameters.
     bool automatable = true;
 };
 
 extern const std::array<ParamSpec, kParamCount> kParams;
+inline constexpr std::size_t kMaxAutomatable = 64;
 
 inline const ParamSpec& spec(ParamId id) noexcept VL_NONBLOCKING { return kParams[static_cast<std::size_t>(id)]; }
 
@@ -343,6 +534,9 @@ float clampToRange(const ParamSpec& s, float real) noexcept VL_NONBLOCKING;
 float toNormalised(const ParamSpec& s, float real) noexcept VL_NONBLOCKING;
 float fromNormalised(const ParamSpec& s, float norm) noexcept VL_NONBLOCKING;
 std::string formatValue(const ParamSpec& s, float real);
+// A typed value, read the way formatValue writes it ("2.4k", "350 ms", "-3 dB", "40%", "On", a choice's
+// name). Clamped to the range; nothing if it cannot be read.
+std::optional<float> parseValueText(const ParamSpec& s, std::string_view text);
 
 struct Params {
     std::array<float, kParamCount> values{};

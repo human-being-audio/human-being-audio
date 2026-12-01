@@ -2,7 +2,7 @@
 // JSON line of metrics, so patches can be designed and checked without ears.
 //
 // tf-render [--preset file.json] [--note 29] [--bars 4] [--bpm 174] [--rate 48000]
-//           [--os 16] [--set id=value ...] --out file.wav [--metrics]
+//           [--os 16] [--velocity 1] [--set id=value ...] --out file.wav [--metrics]
 //
 // --set overrides one parameter after the preset is loaded, in real units or
 // by choice label (--set motion=0 --set fbTime="1 cyc"); repeatable.
@@ -20,7 +20,9 @@
 // tilt is read from 500 Hz to min(0.8 x reach x f0, 16 kHz), and is null when
 // that is under two octaves;
 // the off-harmonic tolerance is max(5 Hz, 1.5 x the larger voice offset from
-// f0 x ratio) for the parameters as set (lanes not included), and is printed
+// f0 x ratio) for the parameters as the note plays them before modulators move
+// them (velocity, note and macros through the routes; so are Reach and the
+// split above), and is printed
 // as harmonicToleranceHz. Four extra fields report the limiter's and the growl
 // clipper's gain reduction.
 #include "analysis/analysis.h"
@@ -43,6 +45,7 @@ namespace {
 
 void usage() {
     std::cerr << "usage: tf-render [--preset file.json] [--note 29] [--bars 4] [--bpm 174] [--rate 48000] [--os 16]\n"
+                 "                 [--velocity 1]\n"
                  "                 [--set id=value ...] --out file.wav [--metrics]\n";
 }
 
@@ -106,6 +109,8 @@ int main(int argc, char** argv) {
             else if (arg == "--bpm") request.bpm = std::stod(value());
             else if (arg == "--rate") request.sampleRate = std::stod(value());
             else if (arg == "--os") request.oversampling = std::stoi(value());
+            else if (arg == "--velocity")
+                request.velocity = std::stof(value());
             else if (arg == "--out") outPath = value();
             else if (arg == "--metrics") metrics = true;
             else if (arg == "--set") sets.push_back(value());
@@ -140,6 +145,7 @@ int main(int argc, char** argv) {
         }
         request.params = preset->params;
         request.curves = preset->curves;
+        request.routes = preset->routes;
     }
     for (const auto& assignment : sets) {
         if (!applySet(request.params, assignment)) {
@@ -157,17 +163,21 @@ int main(int argc, char** argv) {
     }
 
     if (metrics) {
+        // The parameters as the note plays them before anything moves: its velocity and pitch and the
+        // macros through the routes.
+        const auto played = tf::modulated(request.params, request.routes,
+                                          tf::restingSources(request.params, request.velocity, request.note));
         tf::analysis::MetricsRequest q;
         q.sampleRate = request.sampleRate;
         // The sub band and growlRmsDb are split where the engine splits them:
         // subSplit x f0 of the rendered note.
-        q.subFreq = tf::subSplitHz(request.params[tf::ParamId::subSplit], 440.0 * std::exp2((request.note - 69) / 12.0));
-        q.xover = request.params[tf::ParamId::xover];
+        q.subFreq = tf::subSplitHz(played[tf::ParamId::subSplit], 440.0 * std::exp2((request.note - 69) / 12.0));
+        q.xover = played[tf::ParamId::xover];
         q.steadyBegin = static_cast<std::size_t>(std::lround(0.25 * request.sampleRate));
         q.steadyEnd = static_cast<std::size_t>(stats.heldSamples);
         q.f0 = 440.0 * std::exp2((request.note - 69) / 12.0);
-        q.tiltUpperHz = 0.8 * request.params[tf::ParamId::reach] * q.f0;
-        const auto spread = tf::harmonicSpreadHz(request.params, q.f0, request.bpm);
+        q.tiltUpperHz = 0.8 * played[tf::ParamId::reach] * q.f0;
+        const auto spread = tf::harmonicSpreadHz(played, q.f0, request.bpm);
         q.harmonicToleranceHz = tf::analysis::harmonicToleranceHz(spread.flatHz);
         q.perHarmonicHz = spread.perHarmonicHz;
         auto m = tf::analysis::computeMetrics(tf::analysis::deinterleave(audio), q);
