@@ -15,6 +15,7 @@
 #include "tf/feel.h"
 #include "tf/modulation.h"
 #include "tf/modulators.h"
+#include "tf/staging.h"
 #include "tf/voice_pitch.h"
 
 #include <hba/dsp/control.h>
@@ -56,31 +57,28 @@ constexpr double kBendRange = 2.0;
 constexpr double kMinBpm = 20.0;
 constexpr double kMaxBpm = 999.0;
 constexpr double kPpqTolerance = 1e-5; // quarters; larger jumps re-anchor the clock
-// Gain staging. The sub is a sine whose peak after its low-pass is known
-// exactly every control period, so the growl gets its own static ceiling
-// G = ceiling x margin - sub peak (lowered further only while the sub's own
-// transients rise above that peak). The growl path, in order:
+// Gain staging (tf::staging, shared with the interface). Everything works under an
+// internal full scale of 1 and Ceiling is an output gain at the very end, so it
+// changes the level and nothing else. The growl path, in order:
 //   LR4 high-pass at the split -> detail::Squash -> x kGrowlGain -> mid/side
-//   -> at 4x, kClipPasses times: soft clipper towards G, then BW4
-//      high-pass at kPostClipSplitRatio x the split on both channels (the clipper regenerates f0 and
-//      2 f0 from a harmonic growl; the high-pass keeps them out of the sub
-//      band but lifts the clipped peaks, which the next pass trims)
-//   -> look-ahead true-peak limiter on the growl alone, threshold G, slow
-//      release, catching what the clipper and high-pass overshoot
+//   -> at 4x, kClipPasses times: soft clipper at a fixed fraction of the
+//      growl's own ceiling (staging::kGrowlCeiling), then BW4 high-pass at
+//      kPostClipSplitRatio x the split on both channels (the clipper
+//      regenerates f0 and 2 f0 from a harmonic growl; the high-pass keeps them
+//      out of the sub band but lifts the clipped peaks, which the next pass trims)
+//   -> look-ahead true-peak limiter on the growl alone (Limit), slow release:
+//      it catches what the clipper and high-pass overshoot, and makes room for
+//      a hot sub (staging::growlThreshold: growl x growlLevel + sub peak under
+//      the margin), which shows as gain reduction
 //   -> x growlLevel (linear), then the sub is added.
-// So the clipper is driven by the patch and kGrowlGain alone, and growlLevel
-// is a level: the growl reaches at most G x growlLevel <= G.
-// The sub and the master tap take the same 4x trip and the limiter's delay
-// and are never processed, so nothing the growl does modulates the sub band;
-// a second limiter touches the sub only if the sub alone exceeds the ceiling.
-// With limit on, sum peak <= G + sub peak <= ceiling. The final linked soft
-// clip is the safety net: it caps at 0 dBFS with limit on and at +12 dBFS
-// with limit off. kGrowlGain sets how hard the clipper is driven: lightly on the
-// default patch, hard on a dense one. At F1, lanes off: the default patch's
-// clipper works 2.4 dB mean, the hot one's 2.1-2.5; the default's growl - sub
-// is -9.4 dB at growlLevel 0.76 and -7.0 at 1. (More gain does not raise it:
-// at 4 and 6 the clipped, limited growl at level 1 still reads -7.4 re sub,
-// because its peaks are held to G whatever drives them.)
+// So the clipper is driven by the patch and kGrowlGain alone: Sub, Ceiling and
+// Limit never change how hard it works, and Sub is the sub's level. The sub and
+// the master tap take the same 4x trip and the limiter's delay and are never
+// processed, so nothing the growl does modulates the sub band; a second limiter
+// touches the sub only if the sub alone exceeds full scale. The final linked
+// soft clip is the safety net: it caps at full scale with Limit on and at +12 dB
+// with Limit off, and the Ceiling gain follows it. kGrowlGain sets how hard the
+// clipper is driven: lightly on the default patch, hard on a dense one.
 // The stack's side voices sit at this level of the centre (their detune is
 // tf::stackCents, in voice_pitch.h).
 constexpr double kStackSideLevel = 0.85;
@@ -89,8 +87,6 @@ constexpr double kStackSideLevel = 0.85;
 constexpr double kFilterMaxDriveDb = 24.0;
 constexpr double kTopHarmonicRatio = 4.0;
 constexpr double kGrowlGain = 2.4;
-constexpr double kGrowlCeilingMargin = 0.96605;      // -0.3 dB, for inter-sample peaks
-constexpr double kGrowlCeilingFloor = 1e-3;          // -60 dBFS: a sub at or above the ceiling leaves the growl this
 constexpr double kGrowlLimiterReleaseSeconds = 0.12; // > 3 periods of E1 (41 Hz): no ripple at the note rate
 constexpr double kSubHoldSeconds = 0.06;             // > 2 periods of E1
 constexpr double kSubReleaseSeconds = 0.25;

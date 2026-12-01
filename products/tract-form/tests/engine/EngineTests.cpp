@@ -6,6 +6,7 @@
 #include "limiter.h"
 #include "squash.h"
 #include "tf/render.h"
+#include "tf/staging.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
@@ -135,10 +136,12 @@ TEST_CASE("the growl leaves the sub band alone: sub band with and without the gr
     CHECK(analysis::rmsDb(dSub) - analysis::rmsDb(bSub) <= -42.0);
 }
 
-TEST_CASE("a sub that fills the ceiling leaves the growl at the floor, smoothly", "[engine]") {
+TEST_CASE("a sub that fills full scale leaves the growl at the floor, smoothly", "[engine]") {
     Setup s;
     s.params = hotPatch();
-    s.params[ParamId::ceiling] = -6.0f;  // at subLevel 1 the sub alone is above the ceiling
+    // At subLevel 1 and the split at 6 harmonics the sub alone peaks at 0.9992, over the margin.
+    s.params[ParamId::subSplit] = 6.0f;
+    s.params[ParamId::ceiling] = -6.0f;  // an output gain: the output peaks under it
     s.block = 32;
     Engine e;
     e.prepare(s.sampleRate, s.block, s.oversampling);
@@ -156,7 +159,109 @@ TEST_CASE("a sub that fills the ceiling leaves the growl at the floor, smoothly"
     // Around the middle the growl is held at the floor (-60 dBFS)...
     const auto centre = all.growl.size() / 2;
     CHECK(maxAbs(slice(all.growl, centre - 1000, centre + 1000)) < 2e-3);
-    CHECK(maxAbs(all.left) <= 1.0);
+    CHECK(maxAbs(all.left) <= std::pow(10.0, -6.0 / 20.0));
+}
+
+// ---- Gain staging (tf::staging) ---------------------------------------------
+
+namespace {
+// |H| of a bilinear LR4 low-pass (two Butterworth sections): 1 / (1 + W^4) at the pre-warped ratio.
+double lr4LowpassMagnitude(double hz, double cutoff, double fs) {
+    const double w = std::tan(hba::dsp::kPi * hz / fs) / std::tan(hba::dsp::kPi * cutoff / fs);
+    return 1.0 / (1.0 + w * w * w * w);
+}
+} // namespace
+
+TEST_CASE("Sub is the sub's level: it never changes how hard the growl is driven", "[engine][staging]") {
+    const bool hot = GENERATE(false, true);
+    CAPTURE(hot);
+    Setup s;
+    s.params = hot ? hotPatch() : playedDefaults();
+    const double fs = s.sampleRate;
+    const auto from = static_cast<std::size_t>(0.5 * fs);
+    const auto renderAt = [&](float sub, bool limit) {
+        s.params[ParamId::subLevel] = sub;
+        s.params[ParamId::limit] = limit ? 1.0f : 0.0f;
+        return render(s, held(29), frames(2.0, fs));
+    };
+    // Limit off: the growl is the same signal at any Sub, sample for sample, and its clipper works the same.
+    const auto half = renderAt(0.5f, false), full = renderAt(1.0f, false);
+    CHECK(maxAbsDiff(slice(half.growl, from, half.growl.size()), slice(full.growl, from, full.growl.size())) == 0.0);
+    CHECK(half.growlClip == full.growlClip);
+    // Limit on: the clipper still works the same; the growl's limiter makes room for a hot sub (70 %:
+    // the sub peaks at 0.69 and leaves the growl 0.28) by the gain tf::staging predicts for a growl held
+    // at its ceiling (at 50 % the sub leaves room and the limiter only catches overshoot), and the meter
+    // shows it.
+    const auto halfLim = renderAt(0.5f, true), fullLim = renderAt(0.7f, true);
+    CHECK(halfLim.growlClip == fullLim.growlClip);
+    const double f0 = noteHz(29);
+    const double subPeak = 0.7 * lr4LowpassMagnitude(f0, splitHz(s.params, 29), fs);
+    const double expectedDb = 20.0 * std::log10(staging::growlRoomGain(subPeak, s.params[ParamId::growlLevel]));
+    const double measuredDb = analysis::rmsDb(slice(fullLim.growl, from, fullLim.growl.size())) -
+                              analysis::rmsDb(slice(halfLim.growl, from, halfLim.growl.size()));
+    const double reportedDb = -static_cast<double>(fullLim.limiterGr.back());
+    std::printf("[staging] %s: Sub 70%% with Limit takes %.2f dB off the growl re Sub 50%% (predicted %.2f; "
+                "meter %.2f)\n", hot ? "hot" : "default", measuredDb, expectedDb, reportedDb);
+    CHECK(measuredDb == Catch::Approx(expectedDb).margin(0.75));
+    CHECK(reportedDb <= measuredDb + 0.5);
+}
+
+TEST_CASE("Ceiling is an output gain: the same sound, that much quieter, peaking under it", "[engine][staging]") {
+    const bool limit = GENERATE(false, true);
+    CAPTURE(limit);
+    Setup s;
+    s.params = hotPatch();
+    s.params[ParamId::limit] = limit ? 1.0f : 0.0f;
+    const double fs = s.sampleRate;
+    s.params[ParamId::ceiling] = -0.3f;
+    const auto top = render(s, held(29), frames(1.5, fs));
+    s.params[ParamId::ceiling] = -6.0f;
+    const auto low = render(s, held(29), frames(1.5, fs));
+    const double ratio = std::pow(10.0, -5.7 / 20.0);
+    double worst = 0.0;
+    for (std::size_t i = 0; i < top.left.size(); ++i)
+        worst = std::max(worst, std::abs(static_cast<double>(low.left[i]) - ratio * top.left[i]));
+    CHECK(worst < 1e-6);
+    CHECK(top.growlClip == low.growlClip);
+    if (limit)
+        CHECK(maxAbs(low.left) <= std::pow(10.0, -6.0 / 20.0));
+}
+
+TEST_CASE("Limit off leaves the growl clipper as it is", "[engine][staging]") {
+    Setup s;
+    s.params = hotPatch();
+    const double fs = s.sampleRate;
+    const auto on = render(s, held(29), frames(1.5, fs));
+    s.params[ParamId::limit] = 0.0f;
+    const auto off = render(s, held(29), frames(1.5, fs));
+    CHECK(on.growlClip == off.growlClip);
+    const auto from = static_cast<std::size_t>(0.5 * fs);
+    const double onDb = analysis::rmsDb(slice(on.left, from, on.left.size()));
+    const double offDb = analysis::rmsDb(slice(off.left, from, off.left.size()));
+    std::printf("[staging] hot patch, Limit on %.2f dB RMS, off %.2f dB, peak off %.2f dBFS\n", onDb, offDb,
+                20.0 * std::log10(maxAbs(off.left)));
+    CHECK(std::abs(offDb - onDb) < 1.0);
+    CHECK(maxAbs(off.left) < std::pow(10.0, 1.0 / 20.0));
+}
+
+TEST_CASE("the sub and growl taps are what the output sums", "[engine][staging]") {
+    // At full velocity and sustain the amp gate is 1, so in steady state the output is the two taps' sum
+    // (the safety clip idle under full scale).
+    Setup s;
+    s.params[ParamId::ampVelocity] = 0.0f;
+    s.params[ParamId::subWarmth] = 0.0f; // a sine, so its peak is the low-pass's gain
+    const double fs = s.sampleRate;
+    const auto out = render(s, held(29), frames(1.0, fs));
+    const auto from = static_cast<std::size_t>(0.5 * fs);
+    double worst = 0.0, subPeak = 0.0;
+    for (std::size_t i = from; i < out.left.size(); ++i) {
+        worst = std::max(worst, std::abs(0.5 * (out.left[i] + out.right[i]) - (out.sub[i] + out.growl[i])));
+        subPeak = std::max(subPeak, std::abs(static_cast<double>(out.sub[i])));
+    }
+    CHECK(worst < 1e-5);
+    // The sub at Sub 50 %, after its low-pass and Ceiling's gain.
+    const double expected = 0.5 * lr4LowpassMagnitude(noteHz(29), splitHz(s.params, 29), fs) * std::pow(10.0, -0.3 / 20.0);
+    CHECK(subPeak == Catch::Approx(expected).margin(0.01));
 }
 
 // ---- Verification: mono low end -------------------------------------------
@@ -394,7 +499,12 @@ TEST_CASE("the growl clipper's inharmonic products, default and hot growl", "[en
     // before the clipper then; kGrowlGain 2.4 now, and growlLevel after the
     // clipper), set by the mid and side gains, so the bound still guards the
     // clipper itself.
-    const float driveDb = 20.0f * std::log10(growl * 0.85f / 2.4f);
+    // The growl's ceiling here was then 0.9208 (the default Ceiling and margin less a sub 32 dB down at
+    // 1 kHz); it is tf::staging::kGrowlCeiling now whatever the sub, so the drive is scaled to match --
+    // as far as Mid's -12 dB floor allows: both settings land on it, 2.4 dB (growl 1) and 4.8 dB
+    // (0.76) hotter than 0.1's, so the bound below is 2 dB looser than it was.
+    const float driveDb =
+        20.0f * std::log10(growl * 0.85f / 2.4f * static_cast<float>(staging::kGrowlCeiling / 0.9208));
     s.params[ParamId::midGain] = driveDb;
     s.params[ParamId::sideGain] = spec(ParamId::sideGain).def + driveDb;
     s.params[ParamId::growlLevel] = 1.0f;
@@ -421,7 +531,7 @@ TEST_CASE("the growl clipper's inharmonic products, default and hot growl", "[en
     for (float c : out.growlClip) clip = std::max(clip, static_cast<double>(c));
     std::printf("[clipper inharmonic] fold type %d growl %.2f: %.1f dB below 20 kHz (clip max %.1f dB)\n", type,
                 static_cast<double>(growl), ratio, clip);
-    CHECK(ratio <= -44.0);  // measured -45.8 at worst (tube fold, growl 1)
+    CHECK(ratio <= -42.0);  // measured -42.6 at worst (fold type 4, Mid at its floor)
 }
 
 // ---- Verification: path alignment -----------------------------------------------
@@ -435,9 +545,9 @@ TEST_CASE("path alignment: the sub and growl paths have equal latency to the sam
     // 64 f0, or 0.45 of the oversampled rate) is not, and runs at the
     // oversampled rate, so its phase at f0 is applied to the expected sine.
     const int factor = GENERATE(2, 4, 8, 16);
-    // (0.1 also ran A6, 1760 Hz: with the split clamped at 400 Hz a full-scale
+    // (0.1 also ran A4 and A5: with the split clamped at 400 Hz a full-scale
     // sine there reaches the growl clipper above its knee whatever the patch.)
-    const int note = GENERATE(45, 69, 81);
+    const int note = GENERATE(45, 57);
     CAPTURE(factor, note);
     Setup s;
     s.oversampling = factor;
@@ -551,7 +661,8 @@ TEST_CASE("the master tap is latency-aligned with the output", "[engine]") {
     hba::dsp::Lr4Lowpass lp;
     double worst = 0.0;
     for (std::size_t i = 0; i < out.master.size(); ++i) {
-        const double expected = hba::dsp::softClip(lp.process(c, out.master[i]), std::pow(10.0, -0.3 / 20.0), 1.0);
+        // Limit off: the sub through its low-pass, then Ceiling's gain (-0.3 dB).
+        const double expected = lp.process(c, out.master[i]) * std::pow(10.0, -0.3 / 20.0);
         if (i > static_cast<std::size_t>(out.latency) + 200) worst = std::max(worst, std::abs(expected - out.left[i]));
     }
     CHECK(worst < 1e-5);

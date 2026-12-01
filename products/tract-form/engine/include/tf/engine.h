@@ -30,11 +30,14 @@ struct Taps {
     // the low-pass's lag at f0, so the sub at the output sits at fit against
     // the master).
     float* master = nullptr;
-    float* growl = nullptr;   // the mono growl path just before it is summed with the sub
+    // The mono growl and the sub as they are summed into the output (after their
+    // levels, the limiters and Ceiling's gain), before the amp gate.
+    float* growl = nullptr;
     // The mono growl just before the growl clipper (after Squash, kGrowlGain
     // and mid/side), for measurement: it runs ahead of the other taps by the
     // clipper's 4x trip and the limiter's delay.
     float* growlPreClip = nullptr;
+    float* sub = nullptr;
 };
 
 class Engine {

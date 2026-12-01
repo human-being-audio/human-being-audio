@@ -46,6 +46,7 @@ struct Setup {
 
 struct Rendered {
     Signal left, right, master, growl;
+    Signal sub;       // the sub as it is summed into the output (Taps::sub)
     Signal growlPre;  // the growl before its clipper (Taps::growlPreClip): not time-aligned
     int latency = 0;
     std::vector<std::array<float, kModCount>> modValues;    // after each block

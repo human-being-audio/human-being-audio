@@ -733,8 +733,9 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     b[ceilingGain] = dbToGain(std::min(0.0, e(ParamId::ceiling)));
     b[limitAmt] = std::clamp(sm(limitOn), 0.0, 1.0);
     b[ampVel] = std::clamp(1.0 - e(ParamId::ampVelocity) * (1.0 - noteVelocity), 0.0, 1.0);
+    // The growl limiter's static threshold: room for the sub's exact steady-state peak.
     const double subPeak = b[subLevel] * lr4LowpassMagnitude(f0, splitHz, fs);
-    b[growlCeiling] = std::max(b[ceilingGain] * kGrowlCeilingMargin - subPeak, kGrowlCeilingFloor);
+    b[growlCeiling] = staging::growlThreshold(subPeak, b[growlLevel]);
     for (std::size_t i = 0; i < baseCount; ++i) {
         if (snap)
             base[i].snap(b[i]);

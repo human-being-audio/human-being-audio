@@ -315,10 +315,9 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             mid = midAp.process(cXover, mid) * base[midGain].value;
             side = sideHp.process(cXover, side) * base[sideGain].value;
 
-            // The growl clipper, at 4x (ClipTrip), saturating towards the growl's
-            // static ceiling G (what the sub's peak leaves under the output
-            // ceiling): pass 0 per channel through ADAA1, pass 1 linked (one
-            // gain from the larger channel). Any memoryless
+            // The growl clipper, at 4x (ClipTrip), at fixed fractions of the growl's
+            // own ceiling (tf::staging): pass 0 per channel through ADAA1, pass 1
+            // linked (one gain from the larger channel). Any memoryless
             // nonlinearity on a harmonic growl regenerates f0 and 2 f0, so both
             // channels are high-passed at the sub frequency again after it. (A
             // second side high-pass at the crossover here measured 2 dB worse
@@ -339,22 +338,21 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             const double subOut = clip2xSub.down(upSub.data());
             const double masterTap = clip2xMaster.down(upMaster.data());
 
-            // G is static: the exact steady-state sub peak per control period.
-            // Only when the sub's own transients (a note start through the
-            // LR4) rise above that does the held sub envelope lower it; the
-            // envelope holds 60 ms and releases slowly, so in steady state it
+            // The growl limiter's threshold: room for the sub's exact steady-state
+            // peak per control period, lowered further only while the sub's own
+            // transients (a note start through the LR4) rise above it. The held
+            // sub envelope holds 60 ms and releases slowly, so in steady state it
             // equals the sub peak and never follows the waveform.
             const double held = -subPeakHold.process(-std::abs(subOut));
             subEnvelope = held > subEnvelope ? held : subEnvelope + subEnvelopeRelease * (held - subEnvelope);
-            const double ceilingG = std::max(
-                std::min(base[growlCeiling].value, base[ceilingGain].value * kGrowlCeilingMargin - subEnvelope),
-                kGrowlCeilingFloor);
+            const double growlThreshold =
+                std::min(base[growlCeiling].value, staging::growlThreshold(subEnvelope, base[growlLevel].value));
             const double lim = base[limitAmt].value;
-            // Pass 0 clips at 0.85*ceilingG (ADAA1 at 4x); pass 1 trims post-BW4 overshoot
-            // to 0.73*ceilingG (knee 0.78 -> linear up to 0.57*ceilingG) so the final BW4 HP
-            // lands under the look-ahead limiter's threshold, free of 5-15 Hz side ripple.
-            const double clipCeil0 = lim * (0.85 * ceilingG) + (1.0 - lim) * 2.5;
-            const double clipCeil1 = lim * (0.73 * ceilingG) + (1.0 - lim) * 2.5;
+            // Pass 0 clips at 0.85 x the growl's ceiling (ADAA1 at 4x); pass 1 trims post-BW4
+            // overshoot to 0.73 x (knee 0.78 -> linear up to 0.57 x) so the final BW4 HP lands
+            // under the look-ahead limiter's threshold, free of 5-15 Hz side ripple.
+            constexpr double clipCeil0 = staging::kClipCeiling0;
+            constexpr double clipCeil1 = staging::kClipCeiling1;
             std::array<float, ClipTrip::kFactor> upL{}, upR{};
             const double preClip = mid; // (L + R) / 2
             clip2xL.up(static_cast<float>(mid + side), upL.data());
@@ -386,31 +384,35 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
                 clipSumDb += clipDbNow;
             }
 
-            // Gate + velocity scaling, then two look-ahead limiters with identical delay.
+            // Gate + velocity scaling, then two look-ahead limiters with identical delay,
+            // the safety clip at full scale, and Ceiling's gain.
             const double velEnv = env * base[ampVel].value;
             const double subGated = subOut * velEnv;
-            const double ceilingLin = base[ceilingGain].value;
             double outL = gl * velEnv, outR = gr * velEnv;
             std::array<double, 1> growlDelayed{0.5 * (gl + gr)};
-            limiter.process(outL, outR, growlDelayed, ceilingG, lim);
+            limiter.process(outL, outR, growlDelayed, growlThreshold, lim);
             const double level = base[growlLevel].value;
             outL *= level;
             outR *= level;
             growlDelayed[0] *= level;
             double subL = subGated, subR = subGated;
-            std::array<double, 1> subDelayed{masterTap};
-            subLimiter.process(subL, subR, subDelayed, ceilingLin, lim);
+            std::array<double, 2> subDelayed{masterTap, subOut};
+            subLimiter.process(subL, subR, subDelayed, 1.0, lim);
             blockMinLimGain = std::min(blockMinLimGain, std::min(limiter.gain(), subLimiter.gain()));
             outL += subL;
             outR += subR;
-            outputClip(outL, outR, ceilingLin, lim);
+            outputClip(outL, outR, 1.0, lim);
+            const double ceilingLin = base[ceilingGain].value;
 
-            left[n] = static_cast<float>(outL);
-            right[n] = static_cast<float>(outR);
+            left[n] = static_cast<float>(outL * ceilingLin);
+            right[n] = static_cast<float>(outR * ceilingLin);
             if (taps.master != nullptr)
                 taps.master[n] = static_cast<float>(subDelayed[0]);
+            // (The limiters delay the taps but do not gain them: their gains are applied here.)
             if (taps.growl != nullptr)
-                taps.growl[n] = static_cast<float>(growlDelayed[0]);
+                taps.growl[n] = static_cast<float>(growlDelayed[0] * limiter.gain() * ceilingLin);
+            if (taps.sub != nullptr)
+                taps.sub[n] = static_cast<float>(subDelayed[1] * subLimiter.gain() * ceilingLin);
             if (taps.growlPreClip != nullptr)
                 taps.growlPreClip[n] = static_cast<float>(preClip);
 
@@ -442,6 +444,8 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             std::fill_n(taps.master + n, rest, 0.0f);
         if (taps.growl != nullptr)
             std::fill_n(taps.growl + n, rest, 0.0f);
+        if (taps.sub != nullptr)
+            std::fill_n(taps.sub + n, rest, 0.0f);
         if (taps.growlPreClip != nullptr)
             std::fill_n(taps.growlPreClip + n, rest, 0.0f);
         grDb = 0.0f;
