@@ -67,6 +67,24 @@ int focusedBridge(const Context& ctx) {
 
 namespace {
 
+const char* voicingName(VoicingStyle v) {
+    switch (v) {
+    case VoicingStyle::close:
+        return "Close";
+    case VoicingStyle::drop2:
+        return "Drop 2";
+    case VoicingStyle::spread:
+        return "Spread";
+    case VoicingStyle::shell:
+        return "Shell";
+    case VoicingStyle::quartal:
+        return "Quartal";
+    case VoicingStyle::open:
+        return "Open";
+    }
+    return "";
+}
+
 std::string partEyebrow(Role role) {
     std::string name = partName(role);
     for (auto& ch : name)
@@ -132,15 +150,20 @@ std::unique_ptr<Page> makePerform(Context& ctx) {
                 caps(c, ctx, label, x0, gr.plotY() + gr.plotH() + ctx.px(4.0f), ctx.px(12.0f), 0.45f, 8.0f,
                      visage::Font::kCenter, x1 - x0);
         }
-        // The voicings up: where Energy changes how the chords are spread.
-        const std::array<std::pair<float, const char*>, 4> voicings{
-            {{0.0f, "Shell"}, {0.28f, "Close"}, {0.48f, "Drop 2"}, {0.74f, "Open"}}};
-        for (std::size_t v = 0; v < voicings.size(); ++v) {
-            const float y0 = gr.toY(voicings[v].first);
-            const float y1 = gr.toY(v + 1 < voicings.size() ? voicings[v + 1].first : 1.0f);
-            if (v > 0)
+        // The voicings up: where Energy changes how the chords are spread (the generator's own thresholds).
+        float bandFrom = 0.0f;
+        VoicingStyle style = energyVoicing(0.0f);
+        for (int i = 1; i <= 201; ++i) {
+            const float e = std::min(1.0f, static_cast<float>(i) / 200.0f);
+            const VoicingStyle now = energyVoicing(e);
+            if (now == style && i <= 200)
+                continue;
+            const float y0 = gr.toY(bandFrom), y1 = gr.toY(i <= 200 ? e : 1.0f);
+            if (bandFrom > 0.0f)
                 hline(c, gr.plotX(), y0, gr.plotW(), std::max(1.0f, ctx.px(0.8f)), th.inkA(0.08f));
-            caps(c, ctx, voicings[v].second, 0.0f, y1, (y0 - y1), 0.45f, 8.0f, visage::Font::kLeft, gr.plotX());
+            caps(c, ctx, voicingName(style), 0.0f, y1, y0 - y1, 0.45f, 8.0f, visage::Font::kLeft, gr.plotX());
+            bandFrom = e;
+            style = now;
         }
         caps(c, ctx, "Darker", gr.plotX(), 0.0f, ctx.px(14.0f), 0.32f, 8.0f);
         caps(c, ctx, "Brighter", gr.plotX(), 0.0f, ctx.px(14.0f), 0.32f, 8.0f, visage::Font::kRight, gr.plotW());
@@ -150,9 +173,11 @@ std::unique_ptr<Page> makePerform(Context& ctx) {
     g.describe = [keyMode](visage::Point u) {
         const int idx = moodModeIndex(keyMode(), std::clamp(u.x, 0.0f, 1.0f));
         const float e = std::clamp(u.y, 0.0f, 1.0f);
-        const char* voicing = e < 0.28f ? "shell" : e < 0.48f ? "close" : e < 0.74f ? "drop-2" : "open";
         std::string out = idx < 0 ? std::string("As the key") : std::string(kMoodModeNames[static_cast<std::size_t>(idx)]);
-        out += ", " + std::string(voicing) + " voicings, parts ";
+        std::string voicing = voicingName(energyVoicing(e));
+        for (auto& ch : voicing)
+            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        out += ", " + voicing + " voicings, parts ";
         out += std::abs(e - 0.55f) <= 0.02f ? "as written" : (e > 0.55f ? "busier" : "sparser");
         return out;
     };
