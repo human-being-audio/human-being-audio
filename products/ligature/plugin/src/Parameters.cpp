@@ -16,10 +16,8 @@ const std::array<ParamSpec, kHostParamCount>& hostParams() {
 }
 
 namespace {
-ParamId idOf(const ParamSpec& s) {
-    const auto& specs = hostParams();
-    return static_cast<ParamId>(&s - specs.data());
-}
+// The shared layout helper hands each lambda its own copy of the spec, so the parameter is found by its key.
+ParamId idOf(const ParamSpec& s) { return paramFromKey(s.key).value_or(ParamId::macro1); }
 } // namespace
 
 // The host shows and reads what the editor does ("35%", "Phrase").

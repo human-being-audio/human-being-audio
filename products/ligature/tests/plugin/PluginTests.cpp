@@ -749,3 +749,74 @@ TEST_CASE("The link segment is per user and used only when no one else can open 
     shm_unlink(name.c_str());
 }
 #endif
+
+// ---- The studio kit's host contract -----------------------------------------------------------------------------
+
+TEST_CASE("The macros are the first eight host parameters, and at most 64 are automatable", "[plugin][kit]") {
+    Init init;
+    Host host;
+    const auto& params = host.processor->getParameters();
+    REQUIRE(params.size() == static_cast<int>(kHostParamCount));
+    int automatable = 0;
+    for (int i = 0; i < params.size(); ++i) {
+        auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(params[i]);
+        REQUIRE(p != nullptr);
+        CHECK(p->getParameterID() == juce::String(std::string(spec(static_cast<ParamId>(i)).key)));
+        automatable += params[i]->isAutomatable() ? 1 : 0;
+    }
+    for (int k = 0; k < kMacroCount; ++k) {
+        CHECK(params[k]->getName(64) == juce::String("Macro " + std::to_string(k + 1)));
+        CHECK(params[k]->isAutomatable());
+    }
+    CHECK(automatable <= 64);
+}
+
+TEST_CASE("A host reads and types Ligature's values the way the editor shows them", "[plugin][kit]") {
+    Init init;
+    Host host;
+    auto* macro = host.processor->state.getParameter("macro1");
+    auto* land = host.processor->state.getParameter("land");
+    REQUIRE(macro != nullptr);
+    REQUIRE(land != nullptr);
+    CHECK(macro->getText(macro->convertTo0to1(0.35f), 32) == "35%");
+    CHECK(std::abs(macro->convertFrom0to1(macro->getValueForText("70%")) - 0.7f) < 1.0e-4f);
+    CHECK(land->getText(land->convertTo0to1(1.0f), 32) == "2 bars");
+    CHECK(std::lround(land->convertFrom0to1(land->getValueForText("Phrase"))) == 2);
+    // Every host parameter's text reads back as the value it shows.
+    for (auto* base : host.processor->getParameters()) {
+        auto* p = dynamic_cast<juce::RangedAudioParameter*>(base);
+        REQUIRE(p != nullptr);
+        for (const float norm : {0.0f, 0.1f, 0.5f, 0.9f, 1.0f}) {
+            const auto text = p->getText(norm, 64);
+            INFO(p->getParameterID() << " at " << norm << " reads " << text);
+            CHECK(p->getText(p->getValueForText(text), 64) == text);
+        }
+    }
+}
+
+TEST_CASE("A macro's route moves what the plugin sends, live, without writing the song again", "[plugin][kit]") {
+    Init init;
+    Host host;
+    auto& doc = host.processor->document();
+    const auto patterns = doc.patternRevision();
+    // Macro 1 silences the chords at full travel: their velocity's whole range down.
+    doc.beginModEdit();
+    doc.setModRoute(0, {ModSource::macro1, ParamId::chordsVelocity, -1.0f, {}});
+    doc.endModEdit();
+    host.processor->songChanged();
+    CHECK(doc.patternRevision() == patterns); // a route is how the notes play, not what is written
+    const int chordsChannel = doc.song().channelFor(Role::chords);
+    const auto chordsOn = [&host, chordsChannel] {
+        return std::count_if(host.ons.begin(), host.ons.end(),
+                             [chordsChannel](const auto& on) { return on.first == chordsChannel; });
+    };
+    for (int i = 0; i < 200; ++i)
+        host.block();
+    CHECK(chordsOn() > 0);
+    host.ons.clear();
+    host.processor->setParamValue(macroParam(0), 1.0f);
+    for (int i = 0; i < 200; ++i)
+        host.block();
+    CHECK(chordsOn() == 0);
+    CHECK(!host.ons.empty()); // the other parts play on
+}
