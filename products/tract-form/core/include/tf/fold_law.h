@@ -19,7 +19,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <complex>
 #include <cstddef>
 #include <vector>
 
@@ -76,40 +75,36 @@ inline double foldTransferAt(FoldType type, double gain, double offset, double x
     return hba::dsp::evalShaper(model, gain * x + offset) - hba::dsp::evalShaper(model, offset);
 }
 
-// The 10 Hz DC blocker's response at `hz` for the fold's rate: (1 - z^-1) / (1 - r z^-1).
-inline std::complex<double> foldDcResponse(double hz, double foldRate) noexcept {
-    const double r = std::exp(-hba::dsp::kTwoPi * kFoldDcHz / foldRate);
-    const std::complex<double> z1 = std::polar(1.0, -hba::dsp::kTwoPi * hz / foldRate);
-    return (1.0 - z1) / (1.0 - r * z1);
-}
-
-// One cycle of a unit sine at f0 through the fold as played, once its DC blocker has settled: `points`
-// samples at phases i / points (i from 0). The blocker is applied to each harmonic of the shaped cycle (a
-// direct DFT of the samples), so it takes out the cycle's mean and shifts the lowest harmonics a little.
+// One cycle of a unit sine at f0 through the fold as played, once its 10 Hz DC blocker has settled:
+// `points` samples at phases i / points (i from 0). The shaper runs at the fold's own rate (at least 32768
+// samples a cycle at the lowest notes) and the blocker, y[n] = x[n] - x[n-1] + r y[n-1], is run over that
+// cycle from its steady state (the state a cycle leaves it in, solved in closed form), so the picture
+// carries what the blocker does: it takes out the cycle's mean and tilts what follows each jump a little.
 inline std::vector<double> foldOnSine(FoldType type, double gain, double offset, double warp, double f0,
                                       double foldRate, std::size_t points) {
-    std::vector<double> wet(points), out(points);
-    std::vector<std::complex<double>> twiddle(points), harmonic(points);
-    const double step = hba::dsp::kTwoPi / static_cast<double>(points);
-    for (std::size_t i = 0; i < points; ++i) {
-        twiddle[i] = std::polar(1.0, step * static_cast<double>(i));
-        wet[i] = foldTransferAt(type, gain, offset, twiddle[i].imag());
-    }
-    for (std::size_t m = 0; m < points; ++m) {
-        std::complex<double> c{};
-        for (std::size_t i = 0; i < points; ++i)
-            c += wet[i] * std::conj(twiddle[(m * i) % points]);
-        // Harmonic m, or (points - m) below zero.
-        const double n =
-            m <= points / 2 ? static_cast<double>(m) : static_cast<double>(m) - static_cast<double>(points);
-        const std::complex<double> h = m == 0 ? std::complex<double>{} : foldDcResponse(n * f0, foldRate);
-        harmonic[m] = c * h / static_cast<double>(points);
-    }
-    for (std::size_t i = 0; i < points; ++i) {
-        std::complex<double> y{};
-        for (std::size_t m = 0; m < points; ++m)
-            y += harmonic[m] * twiddle[(m * i) % points];
-        out[i] = (1.0 - warp) * twiddle[i].imag() + warp * y.real();
+    std::vector<double> out(points);
+    if (points == 0 || !(f0 > 0.0) || !(foldRate > 0.0))
+        return out;
+    const double rate = std::min(foldRate, 32768.0 * f0);
+    const auto period = std::max<std::size_t>(points, static_cast<std::size_t>(std::lround(rate / f0)));
+    const double r = std::exp(-hba::dsp::kTwoPi * kFoldDcHz / rate);
+    std::vector<double> wet(period);
+    const double step = hba::dsp::kTwoPi / static_cast<double>(period);
+    for (std::size_t n = 0; n < period; ++n)
+        wet[n] = foldTransferAt(type, gain, offset, std::sin(step * static_cast<double>(n)));
+    // From rest, one cycle leaves the blocker at z; in steady state it starts and ends each cycle at
+    // s = z / (1 - r^period).
+    double y = 0.0;
+    for (std::size_t n = 0; n < period; ++n)
+        y = wet[n] - wet[n == 0 ? period - 1 : n - 1] + r * y;
+    y /= 1.0 - std::pow(r, static_cast<double>(period));
+    std::size_t next = 0;
+    for (std::size_t n = 0; n < period && next < points; ++n) {
+        y = wet[n] - wet[n == 0 ? period - 1 : n - 1] + r * y;
+        if (n == next * period / points) {
+            out[next] = (1.0 - warp) * std::sin(step * static_cast<double>(n)) + warp * y;
+            ++next;
+        }
     }
     return out;
 }
