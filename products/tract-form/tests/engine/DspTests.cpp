@@ -368,8 +368,8 @@ TEST_CASE("the LEVEL picture is Squash's transfer for a band at its operating po
     band /= count;
     // The band's level at 1 kHz is the sine's, less the LR4 low-pass at 2.5 kHz on it (0.11 dB).
     const double inBand = level + 20.0 * std::log10(1.0 / (1.0 + std::pow(1000.0 / 2500.0, 4.0)));
-    std::printf("[squash truth] amount %.1f at %+.0f dB: band gain %+.2f (curve %+.2f), drawn out %+.2f\n", amount, level,
-                band, feel::squashGainDb(inBand, amount), feel::squashNetDb(inBand, amount, s.makeupDb()));
+    std::printf("[squash truth] amount %.1f at %+.0f dB: band gain %+.2f (curve %+.2f), drawn out %+.2f\n", amount,
+                level, band, feel::squashGainDb(inBand, amount), feel::squashNetDb(inBand, amount, s.makeupDb()));
     CHECK(band == Catch::Approx(feel::squashGainDb(inBand, amount)).margin(0.05));
 }
 

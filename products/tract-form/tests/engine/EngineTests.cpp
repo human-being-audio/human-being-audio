@@ -141,7 +141,7 @@ TEST_CASE("a sub that fills full scale leaves the growl at the floor, smoothly",
     s.params = hotPatch();
     // At subLevel 1 and the split at 6 harmonics the sub alone peaks at 0.9992, over the margin.
     s.params[ParamId::subSplit] = 6.0f;
-    s.params[ParamId::ceiling] = -6.0f;  // an output gain: the output peaks under it
+    s.params[ParamId::ceiling] = -6.0f; // an output gain: the output peaks under it
     s.block = 32;
     Engine e;
     e.prepare(s.sampleRate, s.block, s.oversampling);
@@ -195,7 +195,8 @@ TEST_CASE("Sub is the sub's level: it never changes how hard the growl is driven
                               analysis::rmsDb(slice(halfLim.growl, from, halfLim.growl.size()));
     const double reportedDb = -static_cast<double>(fullLim.limiterGr.back());
     std::printf("[staging] %s: Sub 70%% with Limit takes %.2f dB off the growl re Sub 50%% (predicted %.2f; "
-                "meter %.2f)\n", hot ? "hot" : "default", measuredDb, expectedDb, reportedDb);
+                "meter %.2f)\n",
+                hot ? "hot" : "default", measuredDb, expectedDb, reportedDb);
     CHECK(measuredDb == Catch::Approx(expectedDb).margin(0.75));
     CHECK(reportedDb <= measuredDb + 0.5);
 }
@@ -254,7 +255,8 @@ TEST_CASE("the sub and growl taps are what the output sums", "[engine][staging]"
     }
     CHECK(worst < 1e-5);
     // The sub at Sub 50 %, after its low-pass and Ceiling's gain.
-    const double expected = 0.5 * lr4LowpassMagnitude(noteHz(29), splitHz(s.params, 29), fs) * std::pow(10.0, -0.3 / 20.0);
+    const double expected =
+        0.5 * lr4LowpassMagnitude(noteHz(29), splitHz(s.params, 29), fs) * std::pow(10.0, -0.3 / 20.0);
     CHECK(subPeak == Catch::Approx(expected).margin(0.01));
 }
 
@@ -525,7 +527,7 @@ TEST_CASE("the growl clipper's inharmonic products, default and hot growl", "[en
     for (float c : out.growlClip) clip = std::max(clip, static_cast<double>(c));
     std::printf("[clipper inharmonic] fold type %d growl %.2f: %.1f dB below 20 kHz (clip max %.1f dB)\n", type,
                 static_cast<double>(growl), ratio, clip);
-    CHECK(ratio <= -42.0);  // measured -42.6 at worst (fold type 4, Mid at its floor)
+    CHECK(ratio <= -42.0); // measured -42.6 at worst (fold type 4, Mid at its floor)
 }
 
 // ---- Verification: path alignment -----------------------------------------------

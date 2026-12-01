@@ -42,9 +42,9 @@ struct Visuals {
 
     float peakDbLeft = -100.0f;
     float peakDbRight = -100.0f;
-    float gainReductionDb = 0.0f;  // the limiters', now
-    float growlClipDb = 0.0f;      // the growl clipper's, mean over the last block
-    float squashMakeupDb = 0.0f;   // Squash's make-up gain now
+    float gainReductionDb = 0.0f; // the limiters', now
+    float growlClipDb = 0.0f;     // the growl clipper's, mean over the last block
+    float squashMakeupDb = 0.0f;  // Squash's make-up gain now
 
     // What the modulation is doing: each modulator's send and phase, every source, every route's
     // contribution, and every parameter as played.

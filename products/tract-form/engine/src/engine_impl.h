@@ -316,7 +316,7 @@ struct Engine::Impl {
     float hz = 0.0f;
     float grDb = 0.0f;
     float clipDb = 0.0f, clipMeanDb = 0.0f; // growl clipper over the last block
-    float squashMakeupDb = 0.0f;             // Squash's make-up gain after the last block
+    float squashMakeupDb = 0.0f;            // Squash's make-up gain after the last block
     double clipMaxDb = 0.0, clipSumDb = 0.0;
     double uiPpq = 0.0;     // the modulators' clock, host position or free-running
     double uiNotePpq = 0.0; // note-relative clock for Retrig and Envelope

@@ -277,8 +277,9 @@ void voiceDisplay(Page& p, Context& ctx, float x, bool b) {
             std::snprintf(cents, sizeof cents, "%s  %+.2f Hz",
                           std::string(choices::beatLock[static_cast<std::size_t>(beatLockDivision(beat))]).c_str(), hz);
         } else {
-            std::snprintf(cents, sizeof cents, "%+.1f ct",
-                          static_cast<double>(feel::detuneCents(playedOr(ctx, detune, played), static_cast<float>(beat))));
+            std::snprintf(
+                cents, sizeof cents, "%+.1f ct",
+                static_cast<double>(feel::detuneCents(playedOr(ctx, detune, played), static_cast<float>(beat))));
         }
         text(canvas, ctx, cents, graph.width() - graph.px(110.0f), graph.px(0.0f), graph.px(110.0f), graph.px(13.0f),
              10.0f, 0.5f, Weight::regular, visage::Font::kRight);
@@ -819,7 +820,8 @@ std::unique_ptr<Page> subPage(Context& ctx) {
         return gain.unit(outGain() * static_cast<float>(staging::kGrowlCeiling * room) * v * growlAtHandle());
     };
     growlLevel.yValue = [gain, outGain, growlAtHandle](float u) {
-        return gain.value(u) / std::max(outGain() * static_cast<float>(staging::kGrowlCeiling) * growlAtHandle(), 1.0e-6f);
+        return gain.value(u) /
+               std::max(outGain() * static_cast<float>(staging::kGrowlCeiling) * growlAtHandle(), 1.0e-6f);
     };
     g.addHandle(std::move(growlLevel));
 
@@ -1057,8 +1059,8 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     };
     dyn.watch = [&ctx] {
         const auto& v = ctx.model.visuals();
-        return ctx.model.get(ParamId::squash) * 3.0f + ctx.model.get(ParamId::limit) * 5.0f +
-               v.gainReductionDb * 0.7f + v.growlClipDb * 1.3f + v.squashMakeupDb * 0.37f;
+        return ctx.model.get(ParamId::squash) * 3.0f + ctx.model.get(ParamId::limit) * 5.0f + v.gainReductionDb * 0.7f +
+               v.growlClipDb * 1.3f + v.squashMakeupDb * 0.37f;
     };
     auto ceilingHandle = handleY(ctx.model, "Ceiling", ParamId::ceiling);
     ceilingHandle.fixedX = 0.94f;

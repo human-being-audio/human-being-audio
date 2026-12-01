@@ -53,7 +53,8 @@ std::string formatValue(const ParamSpec& spec, float real) {
         case Unit::dB:      return print(isSigned ? "%+.1f dB" : "%.1f dB", real);
         case Unit::hz:
             if (real < 1.0f) { // two significant figures: 0.50, 0.050, 0.012 Hz
-                const int decimals = std::clamp(1 - static_cast<int>(std::floor(std::log10(std::max(real, 1e-6f)))), 2, 6);
+                const int decimals =
+                    std::clamp(1 - static_cast<int>(std::floor(std::log10(std::max(real, 1e-6f)))), 2, 6);
                 char format[16];
                 std::snprintf(format, sizeof format, "%%.%df Hz", decimals);
                 return print(format, real);

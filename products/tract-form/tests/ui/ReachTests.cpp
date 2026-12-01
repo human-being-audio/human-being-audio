@@ -34,7 +34,8 @@ TEST_CASE("a reach bar ends where the engine takes the value") {
     const float base = attack.def;
     const float moved = *model.moved(static_cast<int>(ParamId::ampAttack), base, 1.0f);
     const float railAt = (moved - attack.min) / (attack.max - attack.min); // the kit's linear rail
-    const float linear = (base - attack.min) / (attack.max - attack.min) + model.reach(static_cast<int>(ParamId::ampAttack));
+    const float linear =
+        (base - attack.min) / (attack.max - attack.min) + model.reach(static_cast<int>(ParamId::ampAttack));
     INFO("rail position " << railAt << ", linear share " << linear);
     CHECK(std::abs(railAt - linear) > 0.05f);
 }

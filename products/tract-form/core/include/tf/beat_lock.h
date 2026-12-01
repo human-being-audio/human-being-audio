@@ -24,9 +24,10 @@ struct BeatLockShares {
 inline BeatLockShares beatLockShares(double aDetune, double bDetune) noexcept {
     const double magA = std::abs(aDetune), magB = std::abs(bDetune);
     const double total = magA + magB;
-    if (total <= 1e-9) return {};
+    if (total <= 1e-9)
+        return {};
     const double direction = aDetune - bDetune >= 0.0 ? 1.0 : -1.0;
-    return { direction * magA / total, -direction * magB / total };
+    return {direction * magA / total, -direction * magB / total};
 }
 
 // Which division Beat (0..1) selects while Beat lock is on, and its beat frequency in Hz at `bpm`.

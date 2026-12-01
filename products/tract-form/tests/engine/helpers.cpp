@@ -48,7 +48,8 @@ Rendered render(Engine& engine, const Setup& setup, const std::vector<NoteEvent>
         if (next < events.size()) end = std::min(end, std::max(pos + 1, events[next].frame));
         const int len = static_cast<int>(end - pos);
         transport.ppq = setup.ppqStart + static_cast<double>(pos + frameOffset) * qps;
-        engine.process(setup.params, transport, l.data(), r.data(), len, Taps { m.data(), g.data(), gp.data(), sb.data() });
+        engine.process(setup.params, transport, l.data(), r.data(), len,
+                       Taps{m.data(), g.data(), gp.data(), sb.data()});
         for (int i = 0; i < len; ++i) {
             const auto o = static_cast<std::size_t>(pos + i);
             const auto s = static_cast<std::size_t>(i);

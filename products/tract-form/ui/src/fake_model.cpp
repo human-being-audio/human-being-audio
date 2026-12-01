@@ -81,7 +81,8 @@ void FakeModel::compute() {
     visuals_.gainReductionDb = gate_ ? 1.4f : 0.0f;
     visuals_.growlClipDb = gate_ ? 2.6f : 0.0f;
     // At rest Squash's make-up matches a loud band: the compression it undoes, plus its 1.5 dB lift.
-    visuals_.squashMakeupDb = 1.5f * played[ParamId::squash] - static_cast<float>(feel::squashGainDb(-12.0, played[ParamId::squash]));
+    visuals_.squashMakeupDb =
+        1.5f * played[ParamId::squash] - static_cast<float>(feel::squashGainDb(-12.0, played[ParamId::squash]));
     visuals_.hz = 43.65f;
     visuals_.note = gate_ ? 29 : -1;
     visuals_.gate = gate_;

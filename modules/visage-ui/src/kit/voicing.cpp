@@ -71,8 +71,8 @@ Graph& glideGraph(Page& page, const Voicing& v, float x, float y, float w, float
             const float u = static_cast<float>(i) / static_cast<float>(pitch.size() - 1);
             const float at = u * u * longest;
             pitch[i] = time <= 1.0e-6f ? 1.0f
-                       : progress     ? std::clamp(progress(at, time), 0.0f, 1.0f)
-                                      : std::clamp(at / time, 0.0f, 1.0f);
+                       : progress      ? std::clamp(progress(at, time), 0.0f, 1.0f)
+                                       : std::clamp(at / time, 0.0f, 1.0f);
         }
         trace->set(pitch, -0.08f, 1.08f);
         trace->draw(canvas, graph, Trace::Look::light, 0.0f);

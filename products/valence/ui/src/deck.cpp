@@ -156,9 +156,8 @@ class ResponseView {
         const bool resMoves = !asSet && tel.sounding && !m.routesTo(static_cast<int>(resId)).empty();
         key.res = std::min(resMoves ? (second_ ? tel.effRes2 : tel.effRes1) : m.get(resId), 0.99f);
         // The rate the engine runs its filters at: the session's, times Oversample.
-        key.rate = m.sampleRate() *
-                   static_cast<double>(kQualityFactors[static_cast<std::size_t>(
-                       std::clamp(static_cast<int>(std::lround(m.get(ParamId::quality))), 0, 2))]);
+        key.rate = m.sampleRate() * static_cast<double>(kQualityFactors[static_cast<std::size_t>(
+                                        std::clamp(static_cast<int>(std::lround(m.get(ParamId::quality))), 0, 2))]);
         key.sat = m.get(ParamId::ladderPreSat) > 0.5f;
         // Serial 6 follows Filter 1 with two more poles, tuned just above it.
         key.extraPoles =
