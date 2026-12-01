@@ -37,7 +37,7 @@ line, coordinates in design pixels (1280×800):
 | `shift 0/1`, `alt 0/1`, `right 0/1` | modifiers / right button for the events that follow |
 | `type TEXT` | types into the open text field (or the first visible one) and presses Return |
 | `param KEY VALUE`, `print KEY` | set / print a parameter |
-| `expect KEY VALUE [TOL]` | fail the script unless KEY holds VALUE: a parameter's key, or a route's `route.N.amount`, `.source`, `.dest`, `.points` (its response's breakpoints), `.at.X` (its response at X across) — N counts from 1 |
+| `expect KEY VALUE [TOL]` | fail the script unless KEY holds VALUE: a parameter's key, or a route's `route.N.amount`, `.source`, `.dest`, `.points` (its response's breakpoints), `.at.X` (its response at X across); a drawn curve's `curve.N.points`, `.played`, `.at.X`; the player's `shapes.user`, `shapes.favourites` — N counts from 1 |
 | `note on/off`, `tick N`, `wait MS`, `time N` | sound, advance frames, wait for workers, measure ms per frame |
 | `shot FILE` | capture a 2560×1600 PNG |
 

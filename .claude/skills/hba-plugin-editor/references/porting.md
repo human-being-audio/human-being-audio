@@ -115,6 +115,9 @@ right. For each station:
   re-rendered as set whenever a parameter changes (throttled, off the audio thread), not only on the next hit.
 - **Envelopes**: `envelopeZone` is an ADSR. A one-shot's decay or a pitch drop is a `Graph` with handles
   (time across, level or pitch up) or a drawn curve (kit `motion.h`).
+- **Modulator pages**: the product's choices on the left, then `addMotionValues` and `addMotion` last (`motion.md`);
+  the kit model's `curveTime`/`curveClock`/`curveSend`/`curveDepth`/`stock*`/`setCurveQuarters` from the core's
+  one timing function and the engine's telemetry, and `shapeLibrary` from `hba::host::UserLibrary`.
 - **Standard sections**: the voicing (`voicingColumn` + `glideGraph`, and `openVoicing` pointing at the page);
   the matrix page with a Responses button; the Responses page (`makeMappingEditor`) as the motion tab after the
   matrix; envelopes with `envelopeZone` (pass `left`/`width` to put one in the centre).

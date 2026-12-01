@@ -68,6 +68,10 @@ CHECK(measured == Catch::Approx(probe::toDb(drawnGainAt(hz, xover, fs))).margin(
 - A route's response map is exact where routes are read per block (`hba::dsp::mapSource`). Engines that read
   routes every sample play `hba::dsp::MapTable` (256 steps: average error below 0.002; a step's edge spread
   over 1/256 of the travel) — the editor draws the exact map, and the difference is that small.
+- A modulator's time is drawn from the functions the engine plays (`hba/dsp/lane_math.h`: `resolveLaneTime`,
+  `laneTimePhase`, `laneSwingWarp`); its grid, timeline and playhead read what the engine reports it played, and
+  a truth test runs the engine over a played timeline against them (`motion.md`). Musical lengths are exact
+  ratios (a triplet is 2/3, never 0.6667).
 - A reach bar is the route's whole sweep through its map (its minimum and maximum), in the destination's own
   scale (octaves for a log parameter).
 
