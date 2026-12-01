@@ -22,8 +22,8 @@ constexpr int kKeyChordLow = 60, kKeyChordHigh = 83;
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(busesProperties()),
-      state(*this, nullptr, "Ligature", makeParameterLayout()), values_(state), instanceId_(LinkHub::makeInstanceId()) {
+    : AudioProcessor(busesProperties()), state(*this, nullptr, "Ligature", makeParameterLayout()), values_(state),
+      instanceId_(LinkHub::makeInstanceId()) {
     bypassMidi_.ensureSize(4096);
     const int index = presets.indexOf(kDefaultPreset);
     document_.load(index >= 0 ? presets.all()[static_cast<std::size_t>(index)] : defaultSong(), false);

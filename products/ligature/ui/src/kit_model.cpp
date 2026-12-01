@@ -375,7 +375,8 @@ bool Model::setCurveQuarters(int index, double quarters) {
         return false;
     for (int feel = 0; feel < static_cast<int>(hba::dsp::kLaneFeelFactors.size()); ++feel) {
         for (std::size_t i = 0; i < hba::dsp::kLaneLengthQuarters.size(); ++i) {
-            const double q = hba::dsp::kLaneLengthQuarters[i] * hba::dsp::kLaneFeelFactors[static_cast<std::size_t>(feel)];
+            const double q =
+                hba::dsp::kLaneLengthQuarters[i] * hba::dsp::kLaneFeelFactors[static_cast<std::size_t>(feel)];
             if (std::abs(q - quarters) > 1.0e-9)
                 continue;
             for (const auto [field, value] : {std::pair{MotionField::length, static_cast<float>(i)},

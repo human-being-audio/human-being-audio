@@ -79,7 +79,8 @@ std::string noteValue(float steps) {
 }
 
 std::string noteText(int pitch) {
-    static constexpr std::array<const char*, 12> kNames{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    static constexpr std::array<const char*, 12> kNames{"C",  "C#", "D",  "D#", "E",  "F",
+                                                        "F#", "G",  "G#", "A",  "A#", "B"};
     return std::string(kNames[static_cast<std::size_t>(mod12(pitch))]) + std::to_string(pitch / 12 - 1);
 }
 
@@ -376,7 +377,8 @@ class SongStrip final : public visage::Frame, public Live {
         if (queued) {
             const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ctx_.now) * 6.0f);
             canvas.setColor(th.accentA(0.35f + 0.5f * pulse));
-            canvas.roundedRectangleBorder(x - px(2.0f), y - px(2.0f), w + px(4.0f), h + px(4.0f), r + px(2.0f), px(1.5f));
+            canvas.roundedRectangleBorder(x - px(2.0f), y - px(2.0f), w + px(4.0f), h + px(4.0f), r + px(2.0f),
+                                          px(1.5f));
         }
         // The letter, the name, the key and length.
         const float badge = px(18.0f);
@@ -386,7 +388,8 @@ class SongStrip final : public visage::Frame, public Live {
              Weight::semibold, visage::Font::kCenter, th.bg);
         text(canvas, ctx_, sec.name, x + px(34.0f), y + px(8.0f), w - px(70.0f), px(20.0f), 14.0f, 0.96f,
              Weight::semibold);
-        text(canvas, ctx_, keyName(sec.key) + "  \xc2\xb7  " + std::to_string(sec.bars) + (sec.bars == 1 ? " bar" : " bars"),
+        text(canvas, ctx_,
+             keyName(sec.key) + "  \xc2\xb7  " + std::to_string(sec.bars) + (sec.bars == 1 ? " bar" : " bars"),
              x + px(34.0f), y + px(27.0f), w - px(44.0f), px(14.0f), 10.5f, 0.55f);
         // The harmonic rhythm: each chord as long as it plays, the one sounding lit.
         const float rx = x + px(10.0f), rw = w - px(20.0f), ry = y + h - px(13.0f), rh = px(5.0f);
@@ -423,7 +426,8 @@ class SongStrip final : public visage::Frame, public Live {
         const bool hovered = hover_ >= 0 && &slots_[static_cast<std::size_t>(hover_)] == &slot;
         // The key turning: from the departure's tint to the arrival's.
         const float a = focused ? 0.26f : (hovered ? 0.2f : 0.14f);
-        canvas.setColor(visage::Brush::horizontal(visage::Color(colour::key(from.key, a)), visage::Color(colour::key(to.key, a))));
+        canvas.setColor(
+            visage::Brush::horizontal(visage::Color(colour::key(from.key, a)), visage::Color(colour::key(to.key, a))));
         canvas.roundedRectangle(x, y, w, h, h * 0.5f);
         canvas.setColor(focused ? th.accentA(0.9f) : th.inkA(hovered ? 0.18f : 0.09f));
         canvas.roundedRectangleBorder(x, y, w, h, h * 0.5f, focused ? px(1.5f) : px(1.0f));
@@ -522,8 +526,8 @@ class SongStrip final : public visage::Frame, public Live {
                   static_cast<float>(hover_) * 0.17f + static_cast<float>(holding_) * 0.23f +
                   static_cast<float>(pressedFire_) * 0.29f;
         if (t.playing) {
-            k += 0.5f + t.stepInItem * 0.013f + static_cast<float>(p.item.index) * 3.0f + (p.item.isBridge() ? 7.0f : 0.0f) +
-                 (p.planActive ? 11.0f + static_cast<float>(p.planTarget) : 0.0f);
+            k += 0.5f + t.stepInItem * 0.013f + static_cast<float>(p.item.index) * 3.0f +
+                 (p.item.isBridge() ? 7.0f : 0.0f) + (p.planActive ? 11.0f + static_cast<float>(p.planTarget) : 0.0f);
             if (p.planActive || p.hold)
                 k += static_cast<float>(ctx_.now); // the queued pulse
         }
@@ -661,8 +665,9 @@ class ScoreView final : public visage::Frame, public Live {
             if (leftBeats != dragLast_) {
                 dragLast_ = leftBeats;
                 dragMoved_ = true;
-                ctx_.model.editLive(
-                    [section, left, leftBeats, first](Document& d) { d.resizeChordBoundary(section, left, leftBeats, first); });
+                ctx_.model.editLive([section, left, leftBeats, first](Document& d) {
+                    d.resizeChordBoundary(section, left, leftBeats, first);
+                });
             }
         } else if (drag_ == Drag::tension) {
             const float u = std::clamp(1.0f - (y - tensionTop()) / tensionH(), 0.0f, 1.0f);
@@ -710,8 +715,8 @@ class ScoreView final : public visage::Frame, public Live {
     // A point of a drawn contour: the step across the item and the pitch at that height of the melody lane.
     void addStroke(float x, float y) {
         const Rows r = laneRows(0);
-        const float step = std::clamp((x - kPlotX) / plotW() * static_cast<float>(total_), 0.0f,
-                                      static_cast<float>(total_));
+        const float step =
+            std::clamp((x - kPlotX) / plotW() * static_cast<float>(total_), 0.0f, static_cast<float>(total_));
         const int pitch = std::clamp(r.hi - static_cast<int>(std::floor((y - r.top) / r.rowH)), r.lo, r.hi);
         if (stroke_.empty() || std::abs(stroke_.back().first - step) >= 0.25f)
             stroke_.push_back({step, pitch});
@@ -949,14 +954,15 @@ class ScoreView final : public visage::Frame, public Live {
         const auto& th = ctx_.theme;
         const Song& s = ctx_.song();
         // What the score shows, over the headers.
-        caps(canvas, ctx_, itemLetters(s, ctx_.item) + "  " + itemName(s, ctx_.item), px(kMargin), 0.0f,
-             px(kRulerH), 0.55f, 9.0f);
+        caps(canvas, ctx_, itemLetters(s, ctx_.item) + "  " + itemName(s, ctx_.item), px(kMargin), 0.0f, px(kRulerH),
+             0.55f, 9.0f);
         // Harmony: the key (both keys for a bridge) and how far the voices move per loop.
         const float hy = px(kHarmonyY);
-        text(canvas, ctx_, "Harmony", px(kMargin), hy + px(6.0f), px(kHeaderW), px(16.0f), 12.5f, 0.92f, Weight::medium);
-        const std::string keys = pattern.bridge ? keyShort(pattern.key) + " " + std::string(kArrow) + " " +
-                                                      keyShort(pattern.toKey)
-                                                : keyName(pattern.key);
+        text(canvas, ctx_, "Harmony", px(kMargin), hy + px(6.0f), px(kHeaderW), px(16.0f), 12.5f, 0.92f,
+             Weight::medium);
+        const std::string keys = pattern.bridge
+                                     ? keyShort(pattern.key) + " " + std::string(kArrow) + " " + keyShort(pattern.toKey)
+                                     : keyName(pattern.key);
         caps(canvas, ctx_, keys, px(kMargin), hy + px(24.0f), px(12.0f), 0.5f, 8.5f);
         int motion = 0;
         for (std::size_t i = 0; i + 1 < pattern.spans.size(); ++i) {
@@ -978,7 +984,8 @@ class ScoreView final : public visage::Frame, public Live {
                 canvas.rectangle(px(kMargin - 8.0f), y + px(4.0f), px(2.0f), px(kLaneH[lane] - 8.0f));
             }
             text(canvas, ctx_, partName(role), px(kMargin), y + px(2.0f), px(kHeaderW), px(16.0f), 12.5f,
-                 partAudible(s, role) ? 0.92f : 0.4f, Weight::medium, visage::Font::kLeft, open ? th.accent : hba::kit::kInk);
+                 partAudible(s, role) ? 0.92f : 0.4f, Weight::medium, visage::Font::kLeft,
+                 open ? th.accent : hba::kit::kInk);
             caps(canvas, ctx_, styleNames(role).empty() ? std::string() : styleText(s, role), px(kMargin),
                  y + px(19.0f), px(12.0f), 0.42f, 8.0f);
             for (int which = 0; which < 2; ++which) {
@@ -991,8 +998,8 @@ class ScoreView final : public visage::Frame, public Live {
                      Weight::semibold, visage::Font::kCenter, on ? th.bg : hba::kit::kInk);
             }
             if (part.locked)
-                caps(canvas, ctx_, "Kept", px(kMargin), y + px(32.0f), px(12.0f), 0.55f, 7.5f, visage::Font::kLeft, 0.0f,
-                     th.accent);
+                caps(canvas, ctx_, "Kept", px(kMargin), y + px(32.0f), px(12.0f), 0.55f, 7.5f, visage::Font::kLeft,
+                     0.0f, th.accent);
         }
     }
 
@@ -1078,13 +1085,14 @@ class ScoreView final : public visage::Frame, public Live {
                     caps(canvas, ctx_, "kept", x0 + w - px(30.0f), y + px(47.0f), px(10.0f), 0.6f, 7.5f,
                          visage::Font::kLeft, 0.0f, th.accent);
             }
-            tension.push_back({(x0 + x1) * 0.5f,
-                               px(tensionTop()) + (1.0f - std::clamp(sp.tension, 0.0f, 1.0f)) * px(tensionH())});
+            tension.push_back(
+                {(x0 + x1) * 0.5f, px(tensionTop()) + (1.0f - std::clamp(sp.tension, 0.0f, 1.0f)) * px(tensionH())});
         }
         // The tension line: how much each chord wants to move, joined across the loop.
         canvas.setColor(th.inkA(0.32f));
         for (std::size_t i = 0; i + 1 < tension.size(); ++i)
-            canvas.segment(tension[i].x, tension[i].y, tension[i + 1].x, tension[i + 1].y, std::max(1.0f, px(1.0f)), true);
+            canvas.segment(tension[i].x, tension[i].y, tension[i + 1].x, tension[i + 1].y, std::max(1.0f, px(1.0f)),
+                           true);
         for (std::size_t i = 0; i < tension.size(); ++i) {
             const bool selected = static_cast<int>(i) == ctx_.chord;
             const float d = px(selected ? 7.0f : 5.0f);
@@ -1125,7 +1133,8 @@ class ScoreView final : public visage::Frame, public Live {
                 continue;
             // Where it was written, faintly, when the way it plays moves it (swing, strum, length, octave).
             if (n.moved()) {
-                const float gx = px(stepX(n.writtenOn)), gw = std::max(px(2.0f), px(stepX(n.writtenOff)) - gx - px(1.0f));
+                const float gx = px(stepX(n.writtenOn)),
+                            gw = std::max(px(2.0f), px(stepX(n.writtenOff)) - gx - px(1.0f));
                 canvas.setColor(th.inkA(0.13f * dim));
                 canvas.roundedRectangleBorder(gx, px(rowY(lane, rows, n.writtenPitch)) - noteH * 0.5f, gw, noteH,
                                               px(1.5f), std::max(1.0f, px(0.7f)));
@@ -1162,7 +1171,8 @@ class ScoreView final : public visage::Frame, public Live {
         std::vector<float> first(pattern.spans.size(), 1.0e9f);
         for (const auto& n : notes)
             if (n.role == Role::chords && n.span >= 0 && n.span < static_cast<int>(first.size()) && n.velocity > 0)
-                first[static_cast<std::size_t>(n.span)] = std::min(first[static_cast<std::size_t>(n.span)], n.writtenOn);
+                first[static_cast<std::size_t>(n.span)] =
+                    std::min(first[static_cast<std::size_t>(n.span)], n.writtenOn);
         for (const auto& n : notes)
             if (n.role == Role::chords && n.span >= 0 && n.span < static_cast<int>(first.size()) && n.velocity > 0 &&
                 std::abs(n.writtenOn - first[static_cast<std::size_t>(n.span)]) < 1.0e-3f)
@@ -1179,7 +1189,8 @@ class ScoreView final : public visage::Frame, public Live {
                 // The latest note of this voice's pitch in chord i ends where the line starts.
                 float from = a[k]->off;
                 for (const auto& n : notes)
-                    if (n.role == Role::chords && n.span == static_cast<int>(i) && n.pitch == a[k]->pitch && n.velocity > 0)
+                    if (n.role == Role::chords && n.span == static_cast<int>(i) && n.pitch == a[k]->pitch &&
+                        n.velocity > 0)
                         from = std::max(from, n.off);
                 const int step = std::abs(b[k]->pitch - a[k]->pitch);
                 const unsigned c = step == 0 ? th.accentA(0.75f * dim) : th.inkA((step <= 2 ? 0.32f : 0.13f) * dim);
@@ -1187,7 +1198,8 @@ class ScoreView final : public visage::Frame, public Live {
                 const float ax = px(stepX(from)), ay = px(rowY(lane, rows, a[k]->pitch));
                 const float bx = px(stepX(b[k]->on)), by = px(rowY(lane, rows, b[k]->pitch));
                 if (bx > ax)
-                    canvas.segment(ax, ay, bx, by, step == 0 ? std::max(1.0f, px(1.4f)) : std::max(1.0f, px(0.9f)), true);
+                    canvas.segment(ax, ay, bx, by, step == 0 ? std::max(1.0f, px(1.4f)) : std::max(1.0f, px(0.9f)),
+                                   true);
             }
         }
     }
@@ -1246,8 +1258,8 @@ class ScoreView final : public visage::Frame, public Live {
             const auto& n = scoreOf(ctx_).notes(ctx_, ctx_.item)[static_cast<std::size_t>(index)];
             if (n.velocity <= 0)
                 return noteText(n.pitch) + "  not played (velocity 0%)";
-            std::string out = noteText(n.pitch) + "  \xc2\xb7  velocity " + std::to_string(n.velocity) + "  \xc2\xb7  " +
-                              noteValue(n.off - n.on) + "  \xc2\xb7  " + whereText(n.on);
+            std::string out = noteText(n.pitch) + "  \xc2\xb7  velocity " + std::to_string(n.velocity) +
+                              "  \xc2\xb7  " + noteValue(n.off - n.on) + "  \xc2\xb7  " + whereText(n.on);
             if (n.moved())
                 out += "  \xc2\xb7  written " + noteText(n.writtenPitch) + " at " + whereText(n.writtenOn);
             if (n.pinned)
@@ -1260,7 +1272,8 @@ class ScoreView final : public visage::Frame, public Live {
     float key() {
         const auto& t = ctx_.model.telemetry();
         auto& score = scoreOf(ctx_);
-        float k = static_cast<float>(score.key(ctx_, ctx_.item) % 1000003) + static_cast<float>(ctx_.revision % 997) * 0.31f +
+        float k = static_cast<float>(score.key(ctx_, ctx_.item) % 1000003) +
+                  static_cast<float>(ctx_.revision % 997) * 0.31f +
                   static_cast<float>(static_cast<int>(ctx_.focus)) * 0.07f;
         if (t.playing && t.performance.item == ctx_.item)
             k += 0.5f + t.stepInItem;
@@ -1286,10 +1299,11 @@ class ScoreView final : public visage::Frame, public Live {
 class Stage final : public Panel {
   public:
     explicit Stage(Context& ctx)
-        : Panel(ctx), transport_(add<Transport>(ctx)), follow_(add<hba::kit::TextButton>(ctx, "Follow", [&ctx] {
-              ctx.follow = !ctx.follow;
-              ctx.changed();
-          })),
+        : Panel(ctx), transport_(add<Transport>(ctx)), follow_(add<hba::kit::TextButton>(ctx, "Follow",
+                                                                                         [&ctx] {
+                                                                                             ctx.follow = !ctx.follow;
+                                                                                             ctx.changed();
+                                                                                         })),
           land_(add<hba::kit::TokenRow>(ctx, ParamId::land, 10.5f, 10.0f, 22.0f)),
           sources_(add<hba::kit::SourceStrip>(
               ctx, std::vector<int>{static_cast<int>(ModSource::motion1), static_cast<int>(ModSource::motion2),
@@ -1306,8 +1320,7 @@ class Stage final : public Panel {
                   s.detail = s.failed ? status : scopeText();
                   return s;
               },
-              [this] { exportMenu(); },
-              [this] { context_.model.dragMidi(scope_, context_.item, role_); })) {}
+              [this] { exportMenu(); }, [this] { context_.model.dragMidi(scope_, context_.item, role_); })) {}
 
     void resized() override {
         transport_.setBounds(px(20.0f), px(4.0f), px(420.0f), px(26.0f));
@@ -1350,7 +1363,8 @@ class Stage final : public Panel {
         m.addBreak();
         m.addOption(9, "Every part, a track each").select(!role_);
         for (int r = 0; r < kRoleCount; ++r)
-            m.addOption(10 + r, partName(static_cast<Role>(r)) + " only").select(role_ && *role_ == static_cast<Role>(r));
+            m.addOption(10 + r, partName(static_cast<Role>(r)) + " only")
+                .select(role_ && *role_ == static_cast<Role>(r));
         m.onSelection() = [this](int option) {
             if (option == 1)
                 scope_ = DragScope::item;

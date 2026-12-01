@@ -47,7 +47,8 @@ class Neighbourhood final : public visage::Frame, public Live {
     void tick() override {
         if (!isDrawing())
             return;
-        const std::uint64_t k = ctx_.doc().revision() * 131u + ctx_.revision * 7u + static_cast<std::uint64_t>(hover_ + 1);
+        const std::uint64_t k =
+            ctx_.doc().revision() * 131u + ctx_.revision * 7u + static_cast<std::uint64_t>(hover_ + 1);
         if (k != built_) {
             if (ctx_.doc().revision() != entriesRevision_ || ctx_.item != entriesItem_ || ctx_.chord != entriesChord_) {
                 entries_ = ctx_.doc().palette(ctx_.item, ctx_.chord);
@@ -173,7 +174,8 @@ class Neighbourhood final : public visage::Frame, public Live {
                             std::numbers::pi_v<float> * 0.5f;
             const float r = radius(static_cast<int>(ring));
             // The outer ring is wider than tall: the page is.
-            out.push_back({cx + std::cos(a) * r * (ring == 2 ? 1.75f : (ring == 1 ? 1.45f : 1.25f)), cy + std::sin(a) * r});
+            out.push_back(
+                {cx + std::cos(a) * r * (ring == 2 ? 1.75f : (ring == 1 ? 1.45f : 1.25f)), cy + std::sin(a) * r});
         }
         return out;
     }
@@ -190,7 +192,8 @@ class Neighbourhood final : public visage::Frame, public Live {
         const auto& e = entries_[static_cast<std::size_t>(i)];
         const auto& pattern = shownPattern(ctx_, ctx_.item);
         const Analysis a = analyze(e.chord, pattern.key);
-        std::string out = chordName(e.chord) + "  " + a.numeral + "  \xc2\xb7  " + std::string(functionWord(a.function));
+        std::string out =
+            chordName(e.chord) + "  " + a.numeral + "  \xc2\xb7  " + std::string(functionWord(a.function));
         out += "  \xc2\xb7  keeps " + std::to_string(e.sharedBefore) + " notes from the chord before, " +
                std::to_string(e.sharedAfter) + " into the next";
         return out;
@@ -215,8 +218,8 @@ class Voicing final : public visage::Frame, public Live {
     void tick() override {
         if (!isDrawing())
             return;
-        const float k = static_cast<float>(scoreOf(ctx_).key(ctx_, ctx_.item) % 100003) + static_cast<float>(ctx_.chord) * 0.37f +
-                        static_cast<float>(ctx_.revision % 997) * 0.01f;
+        const float k = static_cast<float>(scoreOf(ctx_).key(ctx_, ctx_.item) % 100003) +
+                        static_cast<float>(ctx_.chord) * 0.37f + static_cast<float>(ctx_.revision % 997) * 0.01f;
         if (k != drawn_) {
             drawn_ = k;
             redraw();
@@ -235,12 +238,17 @@ class Voicing final : public visage::Frame, public Live {
             hi = std::max(hi, p - (p % 12) + 11);
         }
         // White keys across, black keys over them.
-        const auto isBlack = [](int p) { const int pc = mod12(p); return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10; };
+        const auto isBlack = [](int p) {
+            const int pc = mod12(p);
+            return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+        };
         int whites = 0;
         for (int p = lo; p <= hi; ++p)
             whites += isBlack(p) ? 0 : 1;
         const float kw = width() / static_cast<float>(std::max(1, whites)), kh = ctx_.px(50.0f);
-        const auto contains = [](const std::vector<int>& v, int p) { return std::find(v.begin(), v.end(), p) != v.end(); };
+        const auto contains = [](const std::vector<int>& v, int p) {
+            return std::find(v.begin(), v.end(), p) != v.end();
+        };
         std::vector<std::pair<int, float>> blackX;
         float x = 0.0f;
         for (int p = lo; p <= hi; ++p) {
@@ -256,8 +264,8 @@ class Voicing final : public visage::Frame, public Live {
                 canvas.circle(x + kw * 0.5f - ctx_.px(2.5f), kh - ctx_.px(10.0f), ctx_.px(5.0f));
             }
             if (mod12(p) == 0)
-                text(canvas, ctx_, "C" + std::to_string(p / 12 - 1), x, kh - ctx_.px(22.0f), kw, ctx_.px(10.0f), 7.0f, 0.6f,
-                     Weight::medium, visage::Font::kCenter, th.bg);
+                text(canvas, ctx_, "C" + std::to_string(p / 12 - 1), x, kh - ctx_.px(22.0f), kw, ctx_.px(10.0f), 7.0f,
+                     0.6f, Weight::medium, visage::Font::kCenter, th.bg);
             x += kw;
         }
         for (const auto& [p, bx] : blackX) {
@@ -321,7 +329,9 @@ std::unique_ptr<Page> harmonyPage(Context& ctx) {
               [&ctx](int i) {
                   const ItemRef item = ctx.item;
                   const int index = ctx.chord;
-                  ctx.edit([item, index, i](Document& d) { d.setItemVoicingStyle(item, index, static_cast<VoicingStyle>(i)); });
+                  ctx.edit([item, index, i](Document& d) {
+                      d.setItemVoicingStyle(item, index, static_cast<VoicingStyle>(i));
+                  });
                   ctx.model.auditionChord(item, index);
               },
               "VOICING", 11.0f, 10.0f);
@@ -337,22 +347,23 @@ std::unique_ptr<Page> harmonyPage(Context& ctx) {
                   ctx.model.auditionChord(item, index);
               },
               "COLOUR", 11.0f, 12.0f);
-    auto& inversion = p.own<hba::kit::ChoiceRow>(ctx, [] { return std::vector<std::string>{"-2", "-1", "0", "+1", "+2"}; },
-              [&ctx] {
-                  const Span* s = selectedSpan(ctx);
-                  return s == nullptr ? -1 : std::clamp(s->chord.inversion, -2, 2) + 2;
-              },
-              [&ctx](int i) {
-                  const Span* s = selectedSpan(ctx);
-                  if (s == nullptr)
-                      return;
-                  const int delta = (i - 2) - s->chord.inversion;
-                  const ItemRef item = ctx.item;
-                  const int index = ctx.chord;
-                  ctx.edit([item, index, delta](Document& d) { d.stepItemInversion(item, index, delta); });
-                  ctx.model.auditionChord(item, index);
-              },
-              11.0f, 12.0f);
+    auto& inversion = p.own<hba::kit::ChoiceRow>(
+        ctx, [] { return std::vector<std::string>{"-2", "-1", "0", "+1", "+2"}; },
+        [&ctx] {
+            const Span* s = selectedSpan(ctx);
+            return s == nullptr ? -1 : std::clamp(s->chord.inversion, -2, 2) + 2;
+        },
+        [&ctx](int i) {
+            const Span* s = selectedSpan(ctx);
+            if (s == nullptr)
+                return;
+            const int delta = (i - 2) - s->chord.inversion;
+            const ItemRef item = ctx.item;
+            const int index = ctx.chord;
+            ctx.edit([item, index, delta](Document& d) { d.stepItemInversion(item, index, delta); });
+            ctx.model.auditionChord(item, index);
+        },
+        11.0f, 12.0f);
     auto& lead = p.own<hba::kit::Toggle>(ctx, ParamId::voiceLead, "Lead the voices");
     auto& acts = p.own<ButtonRow>(ctx);
     auto& keep = acts.add("Keep", [&ctx] {

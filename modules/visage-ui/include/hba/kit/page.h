@@ -49,8 +49,8 @@ class Page : public Panel {
     ChoiceRow& choices(std::function<std::vector<std::string>()> items, std::function<int()> selected,
                        std::function<void(int)> pick, const char* caption = nullptr, float size = 12.0f,
                        float gap = 14.0f) {
-        auto& row = add<ChoiceRow>(context_, std::move(items), std::move(selected), std::move(pick), size, gap,
-                                   size + 12.0f);
+        auto& row =
+            add<ChoiceRow>(context_, std::move(items), std::move(selected), std::move(pick), size, gap, size + 12.0f);
         left_.push_back({&row, nullptr, caption ? std::string(caption) : std::string(), 0.0f});
         left_.back().preferred = [&row](float w) { return row.preferredHeight(w); };
         return row;
@@ -186,7 +186,7 @@ class Page : public Panel {
         for (auto& item : left_) {
             if (!item.caption.empty())
                 y += px(15.0f);
-            const float h = item.row       ? item.row->preferredHeight(w)
+            const float h = item.row         ? item.row->preferredHeight(w)
                             : item.preferred ? item.preferred(w)
                                              : px(item.height);
             item.frame->setBounds(px(kLeftX), y, item.width > 0.0f ? px(item.width) : w, h);

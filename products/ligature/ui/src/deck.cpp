@@ -46,8 +46,9 @@ void ButtonRow::resized() {
     float x = 0.0f;
     for (std::size_t i = 0; i < buttons_.size(); ++i) {
         auto& b = *buttons_[i];
-        const float w = widths_[i] > 0.0f ? ctx_.px(widths_[i]) : (width() - ctx_.px(6.0f) * static_cast<float>(buttons_.size() - 1)) /
-                                                                     static_cast<float>(buttons_.size());
+        const float w = widths_[i] > 0.0f ? ctx_.px(widths_[i])
+                                          : (width() - ctx_.px(6.0f) * static_cast<float>(buttons_.size() - 1)) /
+                                                static_cast<float>(buttons_.size());
         b.setBounds(x, 0.0f, w, height());
         x += w + ctx_.px(6.0f);
     }
@@ -114,8 +115,7 @@ std::unique_ptr<Page> makePerform(Context& ctx) {
     const auto keyMode = [&ctx] {
         const int s = focusedSection(ctx);
         const auto& sections = ctx.song().sections;
-        return sections.empty() ? Mode::minor
-                                : sections[static_cast<std::size_t>(s >= 0 ? s : 0)].key.mode;
+        return sections.empty() ? Mode::minor : sections[static_cast<std::size_t>(s >= 0 ? s : 0)].key.mode;
     };
     g.watch = [keyMode] { return static_cast<float>(keyMode() == Mode::major); };
     g.onPaint = [&ctx, keyMode](visage::Canvas& c, Graph& gr) {
@@ -144,7 +144,8 @@ std::unique_ptr<Page> makePerform(Context& ctx) {
             if (b > 0)
                 vline(c, x0, gr.plotY(), gr.plotH(), std::max(1.0f, ctx.px(0.8f)), th.inkA(0.08f));
             const int idx = bands[b].second;
-            const std::string name = idx < 0 ? std::string() : std::string(kMoodModeNames[static_cast<std::size_t>(idx)]);
+            const std::string name =
+                idx < 0 ? std::string() : std::string(kMoodModeNames[static_cast<std::size_t>(idx)]);
             const std::string label = idx < 0 ? std::string("Key") : name;
             if (capsWidth(ctx, label, 8.0f) + ctx.px(4.0f) <= x1 - x0)
                 caps(c, ctx, label, x0, gr.plotY() + gr.plotH() + ctx.px(4.0f), ctx.px(12.0f), 0.45f, 8.0f,
@@ -173,7 +174,8 @@ std::unique_ptr<Page> makePerform(Context& ctx) {
     g.describe = [keyMode](visage::Point u) {
         const int idx = moodModeIndex(keyMode(), std::clamp(u.x, 0.0f, 1.0f));
         const float e = std::clamp(u.y, 0.0f, 1.0f);
-        std::string out = idx < 0 ? std::string("As the key") : std::string(kMoodModeNames[static_cast<std::size_t>(idx)]);
+        std::string out =
+            idx < 0 ? std::string("As the key") : std::string(kMoodModeNames[static_cast<std::size_t>(idx)]);
         std::string voicing = voicingName(energyVoicing(e));
         for (auto& ch : voicing)
             ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
@@ -189,10 +191,13 @@ std::unique_ptr<Page> makePerform(Context& ctx) {
     auto& ideas = p.own<ButtonRow>(ctx);
     for (int m = 0; m < 3; ++m) {
         const auto mutation = static_cast<Mutation>(m);
-        ideas.add(m == 0 ? "Nudge" : m == 1 ? "Twist" : "Rewrite", [&ctx, mutation] {
-            const ItemRef item = ctx.item;
-            ctx.edit([item, mutation](Document& d) { d.globalMutate(item, mutation); });
-        });
+        ideas.add(m == 0   ? "Nudge"
+                  : m == 1 ? "Twist"
+                           : "Rewrite",
+                  [&ctx, mutation] {
+                      const ItemRef item = ctx.item;
+                      ctx.edit([item, mutation](Document& d) { d.globalMutate(item, mutation); });
+                  });
     }
     p.place(ideas, kRightX, kValueTop + 2.0f * kValuePitch + 22.0f, kRightW, 26.0f);
     p.onDraw = [&p, &ctx](visage::Canvas& c) {
@@ -345,7 +350,8 @@ std::unique_ptr<Page> makePart(Context& ctx, Role role) {
         for (const auto& n : notes) {
             if (n.role != role)
                 continue;
-            out = {true, n.on, n.writtenOff - n.writtenOn, n.off - n.on, n.writtenVelocity, n.velocity, n.pitch, out.total};
+            out = {true,    n.on,     n.writtenOff - n.writtenOn, n.off - n.on, n.writtenVelocity, n.velocity,
+                   n.pitch, out.total};
             break;
         }
         return out;
@@ -413,13 +419,14 @@ std::unique_ptr<Page> makePart(Context& ctx, Role role) {
             if (n.moved()) {
                 c.setColor(th.inkA(0.14f));
                 c.roundedRectangleBorder(ux(n.writtenOn), uy(n.writtenPitch) - rowH * 0.5f,
-                                         std::max(ctx.px(2.0f), ux(n.writtenOff) - ux(n.writtenOn) - ctx.px(1.0f)), rowH,
-                                         ctx.px(1.5f), std::max(1.0f, ctx.px(0.7f)));
+                                         std::max(ctx.px(2.0f), ux(n.writtenOff) - ux(n.writtenOn) - ctx.px(1.0f)),
+                                         rowH, ctx.px(1.5f), std::max(1.0f, ctx.px(0.7f)));
             }
             const float x0 = ux(n.on), w = std::max(ctx.px(2.0f), ux(n.off) - x0 - ctx.px(1.0f));
             if (n.velocity <= 0) {
                 c.setColor(th.inkA(0.18f));
-                c.roundedRectangleBorder(x0, uy(n.pitch) - rowH * 0.5f, w, rowH, ctx.px(1.5f), std::max(1.0f, ctx.px(0.7f)));
+                c.roundedRectangleBorder(x0, uy(n.pitch) - rowH * 0.5f, w, rowH, ctx.px(1.5f),
+                                         std::max(1.0f, ctx.px(0.7f)));
                 continue;
             }
             const float v = static_cast<float>(n.velocity) / 127.0f;
@@ -449,8 +456,8 @@ std::unique_ptr<Page> makePart(Context& ctx, Role role) {
         for (const auto& n : scoreOf(ctx).notes(ctx, ctx.item))
             if (n.role == role && step >= n.on && step <= std::max(n.off, n.on + 0.5f)) {
                 char out[96];
-                std::snprintf(out, sizeof out, "Velocity %d (written %d)  \xc2\xb7  %.2f beats (written %.2f)", n.velocity,
-                              n.writtenVelocity, static_cast<double>(n.off - n.on) / 4.0,
+                std::snprintf(out, sizeof out, "Velocity %d (written %d)  \xc2\xb7  %.2f beats (written %.2f)",
+                              n.velocity, n.writtenVelocity, static_cast<double>(n.off - n.on) / 4.0,
                               static_cast<double>(n.writtenOff - n.writtenOn) / 4.0);
                 return out;
             }
@@ -500,10 +507,13 @@ std::unique_ptr<Page> makePart(Context& ctx, Role role) {
     auto& moves = p.own<ButtonRow>(ctx);
     for (int m = 0; m < 3; ++m) {
         const auto mutation = static_cast<Mutation>(m);
-        moves.add(m == 0 ? "Nudge" : m == 1 ? "Twist" : "Rewrite", [&ctx, role, mutation] {
-            const ItemRef item = ctx.item;
-            ctx.edit([role, mutation, item](Document& d) { d.mutate(role, mutation, item); });
-        });
+        moves.add(m == 0   ? "Nudge"
+                  : m == 1 ? "Twist"
+                           : "Rewrite",
+                  [&ctx, role, mutation] {
+                      const ItemRef item = ctx.item;
+                      ctx.edit([role, mutation, item](Document& d) { d.mutate(role, mutation, item); });
+                  });
     }
     p.place(moves, kRightX + 80.0f, kValueTop + 3.0f * kValuePitch - 12.0f, kRightW - 80.0f, 22.0f);
     auto& takes = p.own<Takes>(ctx, role);
@@ -539,7 +549,8 @@ class GrooveGrid final : public visage::Frame, public Live {
         if (!isDrawing())
             return;
         const auto& t = ctx_.model.telemetry();
-        const float k = static_cast<float>(ctx_.doc().revision() % 100003) + static_cast<float>(ctx_.revision % 997) * 0.3f +
+        const float k = static_cast<float>(ctx_.doc().revision() % 100003) +
+                        static_cast<float>(ctx_.revision % 997) * 0.3f +
                         (t.playing && t.performance.item == ctx_.item ? t.stepInItem : -1.0f) * 0.01f +
                         ctx_.model.played(static_cast<int>(ParamId::swing)) + static_cast<float>(hover_) * 0.07f;
         if (k != drawn_) {
@@ -577,7 +588,8 @@ class GrooveGrid final : public visage::Frame, public Live {
                                                   std::max(1.0f, ctx_.px(1.0f)));
                 }
                 if (st != Stutter::none)
-                    caps(canvas, ctx_, std::string(grooveLabel(st)), x, y, rowH, 0.9f, 7.5f, visage::Font::kCenter, cell);
+                    caps(canvas, ctx_, std::string(grooveLabel(st)), x, y, rowH, 0.9f, 7.5f, visage::Font::kCenter,
+                         cell);
             }
             // Where the swing puts each sixteenth: a tick at its played place under the cell it is written on.
             for (int s = 0; s < 16; ++s) {
@@ -602,7 +614,8 @@ class GrooveGrid final : public visage::Frame, public Live {
             const std::array<Stutter, 6> kinds{Stutter::none, Stutter::accent, Stutter::gate,
                                                Stutter::fill, Stutter::r32,    Stutter::r64};
             for (std::size_t i = 0; i < kinds.size(); ++i)
-                m.addOption(static_cast<int>(i) + 1, i == 0 ? std::string("Clear") : std::string(grooveLabel(kinds[i])));
+                m.addOption(static_cast<int>(i) + 1,
+                            i == 0 ? std::string("Clear") : std::string(grooveLabel(kinds[i])));
             m.onSelection() = [this, item, step, kinds](int option) {
                 const Stutter s = kinds[static_cast<std::size_t>(std::clamp(option - 1, 0, 5))];
                 ctx_.edit([item, step, s](Document& d) { d.setGrooveCell(item, step, s); });
@@ -644,7 +657,8 @@ class GrooveGrid final : public visage::Frame, public Live {
         const int bars = std::max(1, total / 16);
         const float pitch = std::min(ctx_.px(46.0f), height() / static_cast<float>(bars));
         const float labelW = ctx_.px(20.0f);
-        const int b = static_cast<int>(p.y / pitch), s = static_cast<int>((p.x - labelW) / ((width() - labelW) / 16.0f));
+        const int b = static_cast<int>(p.y / pitch),
+                  s = static_cast<int>((p.x - labelW) / ((width() - labelW) / 16.0f));
         if (p.x < labelW)
             return -1;
         return b >= 0 && b < bars && s >= 0 && s < 16 ? b * 16 + s : -1;
@@ -678,8 +692,8 @@ std::unique_ptr<Page> makeGroove(Context& ctx) {
               "PATTERNS", 11.0f, 12.0f);
     p.choices([] { return std::vector<std::string>{"Off", "Duck", "Lock"}; },
               [&ctx] { return static_cast<int>(ctx.song().kickMode); },
-              [&ctx](int i) { ctx.edit([i](Document& d) { d.setKickMode(static_cast<KickMode>(i)); }); }, "KICK",
-              11.0f, 12.0f);
+              [&ctx](int i) { ctx.edit([i](Document& d) { d.setKickMode(static_cast<KickMode>(i)); }); }, "KICK", 11.0f,
+              12.0f);
     auto& grid = p.own<GrooveGrid>(ctx);
     p.place(grid, kCentreX, 22.0f, kCentreW, 240.0f);
     p.valueAt(ParamId::swing, "SWING", 0, 0);
@@ -690,9 +704,10 @@ std::unique_ptr<Page> makeGroove(Context& ctx) {
         return false;
     };
     p.onDraw = [&p, &ctx](visage::Canvas& c) {
-        const std::string kick = ctx.model.sidechainActive() ? "Kick: listening to the sidechain"
-                                                             : "Kick: from the song (no sidechain)";
-        text(c, ctx, kick, p.px(kRightX), p.px(kValueTop + kValuePitch + 8.0f), p.px(kRightW), p.px(16.0f), 10.5f, 0.45f);
+        const std::string kick =
+            ctx.model.sidechainActive() ? "Kick: listening to the sidechain" : "Kick: from the song (no sidechain)";
+        text(c, ctx, kick, p.px(kRightX), p.px(kValueTop + kValuePitch + 8.0f), p.px(kRightW), p.px(16.0f), 10.5f,
+             0.45f);
         text(c, ctx, "Ticks under each row: where the swing puts each sixteenth.", p.px(kRightX),
              p.px(kValueTop + kValuePitch + 28.0f), p.px(kRightW), p.px(16.0f), 10.5f, 0.45f);
     };
@@ -705,8 +720,9 @@ std::unique_ptr<Page> makeGroove(Context& ctx) {
 std::unique_ptr<Page> makeMotion(Context& ctx, int m) {
     const auto field = [m](MotionField f) { return motionParam(m, f); };
     const std::string name = "Motion " + std::to_string(m + 1);
-    auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  " + std::string(m == 0 ? "1" : "2"),
-                                       [&ctx, field] { return hba::kit::choiceName(ctx, static_cast<int>(field(MotionField::shape))); });
+    auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  " + std::string(m == 0 ? "1" : "2"), [&ctx, field] {
+        return hba::kit::choiceName(ctx, static_cast<int>(field(MotionField::shape)));
+    });
     Page& p = *page;
     p.setRole("A shape that moves over bars: route it to a part's velocity, length or octave for builds and swells.");
     p.tokens(field(MotionField::shape), nullptr, 11.0f, 11.0f);

@@ -95,7 +95,8 @@ void FakeModel::refreshVisuals() {
 }
 
 void FakeModel::launch(int section, bool direct) {
-    impl_->commands.push_back({direct ? CommandKind::launchDirect : CommandKind::launch, static_cast<std::int16_t>(section)});
+    impl_->commands.push_back(
+        {direct ? CommandKind::launchDirect : CommandKind::launch, static_cast<std::int16_t>(section)});
 }
 
 void FakeModel::fire(int bridge) { impl_->commands.push_back({CommandKind::fire, static_cast<std::int16_t>(bridge)}); }
@@ -305,7 +306,8 @@ std::optional<float> FakeModel::scriptValue(const std::string& key) const {
             const int r = num(3) - 1, q = num(4) - 1;
             if (r < 0 || r >= kRoleCount || q < 0 || q >= 4)
                 return std::nullopt;
-            return static_cast<float>(effectiveBridgeChoreo(s, b)[static_cast<std::size_t>(r)][static_cast<std::size_t>(q)]);
+            return static_cast<float>(
+                effectiveBridgeChoreo(s, b)[static_cast<std::size_t>(r)][static_cast<std::size_t>(q)]);
         }
     }
     if (f.size() >= 3 && f[0] == "groove") {

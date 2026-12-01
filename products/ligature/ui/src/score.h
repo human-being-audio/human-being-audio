@@ -15,7 +15,7 @@
 namespace lg::ui {
 
 struct ScoreNote {
-    float on = 0.0f, off = 0.0f;          // as played, in steps from the item's start (sixteenths)
+    float on = 0.0f, off = 0.0f; // as played, in steps from the item's start (sixteenths)
     float writtenOn = 0.0f, writtenOff = 0.0f;
     int pitch = 60, writtenPitch = 60;
     int velocity = 0; // 1..127 as sent; 0: not played (its part's velocity is 0%)

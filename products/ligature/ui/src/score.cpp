@@ -31,7 +31,8 @@ Score::~Score() = default;
 
 std::uint64_t Score::contextKey(Context& ctx, ItemRef item) const {
     const PlayContext c = ctx.model.playContext(item);
-    std::uint64_t h = mixKey(ctx.doc().revision(), static_cast<std::uint64_t>(item.index) * 2u + (item.isBridge() ? 1u : 0u));
+    std::uint64_t h =
+        mixKey(ctx.doc().revision(), static_cast<std::uint64_t>(item.index) * 2u + (item.isBridge() ? 1u : 0u));
     h = mixKey(h, bitsOf(c.passStart));
     h = mixKey(h, bitsOf(c.passBeats));
     h = mixKey(h, bitsOf(c.bpm));

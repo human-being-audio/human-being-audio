@@ -64,8 +64,8 @@ class KeyCircle final : public visage::Frame, public Live {
     void tick() override {
         if (!isDrawing())
             return;
-        const float k = static_cast<float>(ctx_.doc().revision() % 100003) + static_cast<float>(ctx_.revision % 997) * 0.3f +
-                        static_cast<float>(hover_) * 0.11f;
+        const float k = static_cast<float>(ctx_.doc().revision() % 100003) +
+                        static_cast<float>(ctx_.revision % 997) * 0.3f + static_cast<float>(hover_) * 0.11f;
         if (k != drawn_) {
             drawn_ = k;
             redraw();
@@ -153,7 +153,8 @@ class KeyCircle final : public visage::Frame, public Live {
     visage::Point place(Key k, float cx, float cy, float r) const {
         const int major = k.mode == Mode::major ? k.tonic : mod12(k.tonic + 3);
         const int pos = mod12(major * 7);
-        const float a = static_cast<float>(pos) / 12.0f * 2.0f * std::numbers::pi_v<float> - std::numbers::pi_v<float> * 0.5f;
+        const float a =
+            static_cast<float>(pos) / 12.0f * 2.0f * std::numbers::pi_v<float> - std::numbers::pi_v<float> * 0.5f;
         const float rr = k.mode == Mode::major ? r * 0.86f : r * 0.46f;
         return {cx + std::cos(a) * rr, cy + std::sin(a) * rr};
     }
@@ -176,7 +177,8 @@ class KeyCircle final : public visage::Frame, public Live {
         return best;
     }
     std::string describe(Key k) const {
-        const Key relative = k.mode == Mode::major ? Key{mod12(k.tonic + 9), Mode::minor} : Key{mod12(k.tonic + 3), Mode::major};
+        const Key relative =
+            k.mode == Mode::major ? Key{mod12(k.tonic + 9), Mode::minor} : Key{mod12(k.tonic + 3), Mode::major};
         std::string out = keyName(k) + "  \xc2\xb7  " + signature(k) + "  \xc2\xb7  relative of " + keyName(relative);
         const int section = focusedSection(ctx_);
         if (section >= 0) {
@@ -288,8 +290,8 @@ class Choreography final : public visage::Frame, public Live {
         if (!isDrawing())
             return;
         const auto& t = ctx_.model.telemetry();
-        const float k = static_cast<float>(ctx_.doc().revision() % 100003) + static_cast<float>(ctx_.revision % 997) * 0.3f +
-                        static_cast<float>(hover_) * 0.11f +
+        const float k = static_cast<float>(ctx_.doc().revision() % 100003) +
+                        static_cast<float>(ctx_.revision % 997) * 0.3f + static_cast<float>(hover_) * 0.11f +
                         (t.playing && t.performance.item == ctx_.item ? t.stepInItem * 0.01f : 0.0f);
         if (k != drawn_) {
             drawn_ = k;
@@ -316,8 +318,8 @@ class Choreography final : public visage::Frame, public Live {
             const float hue = colour::hueBetween(ha, hb, (sp.start + sp.dur * 0.5f) / total);
             canvas.setColor(hba::ui::colour::withAlpha(hba::kit::oklchArgb(hue, 0.62f, 0.07f), 0.22f));
             canvas.roundedRectangle(cx, 0.0f, std::max(ctx_.px(4.0f), cw), chordH, ctx_.px(5.0f));
-            text(canvas, ctx_, chordName(sp.chord), cx + ctx_.px(6.0f), ctx_.px(3.0f), cw - ctx_.px(8.0f), ctx_.px(16.0f),
-                 12.0f, 0.95f, Weight::semibold);
+            text(canvas, ctx_, chordName(sp.chord), cx + ctx_.px(6.0f), ctx_.px(3.0f), cw - ctx_.px(8.0f),
+                 ctx_.px(16.0f), 12.0f, 0.95f, Weight::semibold);
             text(canvas, ctx_, numeralText(pattern, sp), cx + ctx_.px(6.0f), ctx_.px(19.0f), cw - ctx_.px(8.0f),
                  ctx_.px(13.0f), 9.5f, 0.6f);
             if (sp.pivot)
@@ -338,15 +340,16 @@ class Choreography final : public visage::Frame, public Live {
                                     : mode == BridgeRoleMode::build ? 0.75f
                                     : mode == BridgeRoleMode::fill  ? 0.95f
                                                                     : 0.0f;
-                canvas.setColor(mode == BridgeRoleMode::drop ? th.inkA(hot ? 0.07f : 0.03f) : th.accentA(level * (hot ? 0.45f : 0.3f)));
+                canvas.setColor(mode == BridgeRoleMode::drop ? th.inkA(hot ? 0.07f : 0.03f)
+                                                             : th.accentA(level * (hot ? 0.45f : 0.3f)));
                 canvas.roundedRectangle(cx, y + ctx_.px(2.0f), cw, rowH - ctx_.px(4.0f), ctx_.px(4.0f));
                 if (mode == BridgeRoleMode::build) { // rising
                     canvas.setColor(th.accentA(0.8f));
                     canvas.triangle(cx + ctx_.px(8.0f), y + rowH - ctx_.px(7.0f), cx + cw - ctx_.px(8.0f),
                                     y + rowH - ctx_.px(7.0f), cx + cw - ctx_.px(8.0f), y + ctx_.px(7.0f));
                 }
-                caps(canvas, ctx_, std::string(bridgeRoleModeString(mode)), cx, y, rowH, mode == BridgeRoleMode::drop ? 0.35f : 0.9f,
-                     8.0f, visage::Font::kCenter, cw);
+                caps(canvas, ctx_, std::string(bridgeRoleModeString(mode)), cx, y, rowH,
+                     mode == BridgeRoleMode::drop ? 0.35f : 0.9f, 8.0f, visage::Font::kCenter, cw);
             }
         }
         const auto& t = ctx_.model.telemetry();
@@ -376,10 +379,10 @@ class Choreography final : public visage::Frame, public Live {
             const int b = focusedBridge(ctx_);
             const std::array<Role, 4> order{Role::melody, Role::chords, Role::arp, Role::bass};
             const Role role = order[static_cast<std::size_t>(cell / 4)];
-            const auto mode = effectiveBridgeChoreo(ctx_.song(), b)[static_cast<std::size_t>(role)]
-                                                                     [static_cast<std::size_t>(cell % 4)];
+            const auto mode = effectiveBridgeChoreo(
+                ctx_.song(), b)[static_cast<std::size_t>(role)][static_cast<std::size_t>(cell % 4)];
             static constexpr std::array<const char*, 4> kWhat{"plays as written", "builds: busier and rising",
-                                                               "fills: a run into what comes next", "drops out"};
+                                                              "fills: a run into what comes next", "drops out"};
             said = partName(role) + ", quarter " + std::to_string(cell % 4 + 1) + ": " +
                    kWhat[static_cast<std::size_t>(mode)] + "  \xc2\xb7  click to change";
         }
@@ -447,21 +450,22 @@ std::unique_ptr<Page> sectionPage(Context& ctx) {
         const int s = focusedSection(ctx);
         return s < 0 ? nullptr : &ctx.song().sections[static_cast<std::size_t>(s)];
     };
-    p.choices([] {
-        std::vector<std::string> names;
-        for (int pc = 0; pc < 12; ++pc)
-            names.push_back(pcName(pc));
-        return names;
-    },
-              [section] { return section() ? section()->key.tonic : -1; },
-              [&ctx, section](int pc) {
-                  const int s = focusedSection(ctx);
-                  if (s < 0)
-                      return;
-                  const Key k{pc, section()->key.mode};
-                  ctx.edit([s, k](Document& d) { d.setSectionKey(s, k); });
-              },
-              "KEY", 10.5f, 6.0f);
+    p.choices(
+        [] {
+            std::vector<std::string> names;
+            for (int pc = 0; pc < 12; ++pc)
+                names.push_back(pcName(pc));
+            return names;
+        },
+        [section] { return section() ? section()->key.tonic : -1; },
+        [&ctx, section](int pc) {
+            const int s = focusedSection(ctx);
+            if (s < 0)
+                return;
+            const Key k{pc, section()->key.mode};
+            ctx.edit([s, k](Document& d) { d.setSectionKey(s, k); });
+        },
+        "KEY", 10.5f, 6.0f);
     p.choices([] { return std::vector<std::string>{"Major", "Minor"}; },
               [section] { return section() ? (section()->key.mode == Mode::major ? 0 : 1) : -1; },
               [&ctx, section](int m) {
@@ -472,14 +476,15 @@ std::unique_ptr<Page> sectionPage(Context& ctx) {
                   ctx.edit([s, k](Document& d) { d.setSectionKey(s, k); });
               },
               nullptr, 11.0f, 12.0f);
-    p.choices(lengthNames, [section] { return section() ? lengthIndex(section()->bars) : -1; },
-              [&ctx](int i) {
-                  const int s = focusedSection(ctx);
-                  const int bars = kLengths[static_cast<std::size_t>(i)];
-                  if (s >= 0)
-                      ctx.edit([s, bars](Document& d) { d.setSectionBars(s, bars); });
-              },
-              "BARS", 11.0f, 12.0f);
+    p.choices(
+        lengthNames, [section] { return section() ? lengthIndex(section()->bars) : -1; },
+        [&ctx](int i) {
+            const int s = focusedSection(ctx);
+            const int bars = kLengths[static_cast<std::size_t>(i)];
+            if (s >= 0)
+                ctx.edit([s, bars](Document& d) { d.setSectionBars(s, bars); });
+        },
+        "BARS", 11.0f, 12.0f);
     auto& more = p.own<ButtonRow>(ctx);
     auto& dna = more.add("Tune from A", [&ctx] {
         const int s = focusedSection(ctx);
@@ -500,11 +505,14 @@ std::unique_ptr<Page> sectionPage(Context& ctx) {
     auto& harmony = p.own<ButtonRow>(ctx);
     for (int m = 0; m < 3; ++m) {
         const auto mutation = static_cast<Mutation>(m);
-        harmony.add(m == 0 ? "Nudge" : m == 1 ? "Twist" : "Rewrite", [&ctx, mutation] {
-            const int s = focusedSection(ctx);
-            if (s >= 0)
-                ctx.edit([s, mutation](Document& d) { d.mutateHarmony(s, mutation); });
-        });
+        harmony.add(m == 0   ? "Nudge"
+                    : m == 1 ? "Twist"
+                             : "Rewrite",
+                    [&ctx, mutation] {
+                        const int s = focusedSection(ctx);
+                        if (s >= 0)
+                            ctx.edit([s, mutation](Document& d) { d.mutateHarmony(s, mutation); });
+                    });
     }
     p.place(harmony, kRightX, 238.0f, kRightW, 24.0f);
     p.onTick = [&ctx, &dna, &riff] {
@@ -531,18 +539,19 @@ std::unique_ptr<Page> bridgePage(Context& ctx) {
     auto& route = p.own<hba::kit::TextButton>(ctx, "Route", [] {});
     route.setJustification(visage::Font::kLeft);
     p.leftFrame(route, 24.0f, "ROUTE");
-    p.choices(lengthNames,
-              [&ctx] {
-                  const int b = focusedBridge(ctx);
-                  return b < 0 ? -1 : lengthIndex(ctx.song().bridges[static_cast<std::size_t>(b)].bars);
-              },
-              [&ctx](int i) {
-                  const int b = focusedBridge(ctx);
-                  const int bars = kLengths[static_cast<std::size_t>(i)];
-                  if (b >= 0)
-                      ctx.edit([b, bars](Document& d) { d.setBridgeBars(b, bars); });
-              },
-              "BARS", 11.0f, 12.0f);
+    p.choices(
+        lengthNames,
+        [&ctx] {
+            const int b = focusedBridge(ctx);
+            return b < 0 ? -1 : lengthIndex(ctx.song().bridges[static_cast<std::size_t>(b)].bars);
+        },
+        [&ctx](int i) {
+            const int b = focusedBridge(ctx);
+            const int bars = kLengths[static_cast<std::size_t>(i)];
+            if (b >= 0)
+                ctx.edit([b, bars](Document& d) { d.setBridgeBars(b, bars); });
+        },
+        "BARS", 11.0f, 12.0f);
     auto& acts = p.own<ButtonRow>(ctx);
     auto& breath = acts.add("Breath", [&ctx] {
         const int b = focusedBridge(ctx);
