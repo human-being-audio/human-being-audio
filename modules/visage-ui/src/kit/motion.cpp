@@ -802,6 +802,8 @@ class CurveEditor final : public Panel {
 
         // Ticks and labels.
         // A passing note (an edit that could not be made) takes the caption's place for a moment.
+        const float captionLeft =
+            box.x + box.width - capsWidth(context_, note_.empty() ? caption : note_, 7.5f) - px(2.0f);
         if (!note_.empty())
             caps(canvas, context_, note_, box.x, box.y + px(1.0f), labelH, 0.8f, 7.5f, visage::Font::kRight, box.width,
                  t.accent);
@@ -820,9 +822,12 @@ class CurveEditor final : public Panel {
                 const float x = trace.x + trace.width * static_cast<float>(at / span);
                 vline(canvas, x, trace.y, trace.height, line, t.inkA(major ? 0.16f : 0.06f));
                 if (major && k < ticks) {
+                    // Numbers stop short of the caption at the right.
                     const int index = static_cast<int>(std::lround(pos / labelEvery));
-                    text(canvas, context_, tickLabel(index), x + px(3.0f), box.y + px(1.0f), px(40.0f), labelH, 8.0f,
-                         0.4f, Weight::regular, visage::Font::kLeft);
+                    const std::string label = tickLabel(index);
+                    if (x + px(3.0f) + textWidth(context_, label, 8.0f) < captionLeft - px(6.0f))
+                        text(canvas, context_, label, x + px(3.0f), box.y + px(1.0f), px(40.0f), labelH, 8.0f, 0.4f,
+                             Weight::regular, visage::Font::kLeft);
                 }
             }
         } else {

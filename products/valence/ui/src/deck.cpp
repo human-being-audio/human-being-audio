@@ -1441,17 +1441,7 @@ std::unique_ptr<Page> lfoPage(Context& ctx, int lane) {
 
 std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
-    Page& p = *page;
-    auto& responses = p.own<TextButton>(ctx, "Responses", [&ctx] {
-        if (ctx.openMapping)
-            ctx.openMapping(hba::kit::kNoSource, -1);
-    });
-    p.place(responses, kLeftX, 110.0f, 120.0f, 28.0f);
-    auto* editor = p.adopt(makeMatrixEditor(ctx));
-    p.place(*editor, kCentreX, 40.0f, kRightX + kRightW - kCentreX, 232.0f);
-    p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
-        caps(canvas, ctx, "SIXTEEN ROUTES", p.px(kCentreX), p.px(24.0f), p.px(12.0f), 0.5f);
-    };
+    hba::kit::addMatrix(*page);
     return page;
 }
 

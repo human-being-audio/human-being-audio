@@ -1187,18 +1187,9 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
 std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
     Page& p = *page;
-    auto* editor = p.adopt(hba::kit::makeMatrixEditor(ctx));
-    p.place(*editor, kCentreX, 24.0f, kRightX + kRightW - kCentreX, 248.0f);
     // Motion scales what every modulator sends.
     p.value(ParamId::motion, "MOTION", kLeftX, 110.0f, 200.0f);
-    auto& responses = p.own<hba::kit::TextButton>(ctx, "Responses", [&ctx] {
-        if (ctx.openMapping)
-            ctx.openMapping(hba::kit::kNoSource, -1);
-    });
-    p.place(responses, kLeftX, 176.0f, 120.0f, 28.0f);
-    p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
-        caps(canvas, ctx, "Routes", p.px(kCentreX), p.px(24.0f), p.px(12.0f), 0.5f);
-    };
+    hba::kit::addMatrix(p, 176.0f);
     return page;
 }
 

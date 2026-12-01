@@ -82,4 +82,27 @@ void addMotionValues(Page& page, int curve, const MotionValues& ids) {
     };
 }
 
+MatrixParts addMatrix(Page& page, float responsesY) {
+    Context& ctx = page.context();
+    auto& responses = page.own<TextButton>(ctx, "Responses", [&ctx] {
+        if (ctx.openMapping)
+            ctx.openMapping(kNoSource, -1);
+    });
+    responses.setJustification(visage::Font::kLeft); // flush with the left column, not centred in its box
+    page.place(responses, kLeftX, responsesY, 120.0f, 28.0f);
+    auto* editor = static_cast<Panel*>(page.adopt(makeMatrixEditor(ctx)));
+    // The caption sits above the matrix, never on its first row.
+    page.place(*editor, kCentreX, 40.0f, kRightX + kRightW - kCentreX, 232.0f);
+    const int slots = ctx.model.routeSlots();
+    const std::string caption = slots == 16   ? std::string("SIXTEEN ROUTES")
+                                : slots == 32 ? std::string("THIRTY-TWO ROUTES")
+                                              : std::to_string(slots) + " ROUTES";
+    page.onDraw = [&page, &ctx, caption, before = std::move(page.onDraw)](visage::Canvas& canvas) {
+        if (before)
+            before(canvas);
+        caps(canvas, ctx, caption, page.px(kCentreX), page.px(24.0f), page.px(12.0f), 0.5f);
+    };
+    return {editor, &responses};
+}
+
 } // namespace hba::kit

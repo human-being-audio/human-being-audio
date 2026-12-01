@@ -72,6 +72,15 @@ struct MotionValues {
 };
 void addMotionValues(Page& page, int curve, const MotionValues& ids);
 
+// The matrix page, the same in every product: its caption over the matrix in the centre and right ("SIXTEEN
+// ROUTES"), and the Responses button in the left column at `responsesY` (design px; below whatever the product
+// puts there first). Chains onto the page's onDraw.
+struct MatrixParts {
+    Panel* editor = nullptr;
+    visage::Frame* responses = nullptr;
+};
+MatrixParts addMatrix(Page& page, float responsesY = 110.0f);
+
 // Kept for products that place a shelf of tiles themselves: the browser's tiles alone, without its banks.
 std::unique_ptr<Panel> makeShapeShelf(Context& context, int curve);
 
