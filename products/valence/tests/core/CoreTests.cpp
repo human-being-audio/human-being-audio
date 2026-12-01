@@ -130,7 +130,7 @@ TEST_CASE("Valence reads typed values the way it writes them", "[core]") {
             CHECK(vl::toNormalised(s, *back) == Catch::Approx(n).margin(0.02));
         }
     }
-    CHECK(read(ParamId::filterBalance, "F1 70") == Catch::Approx(-0.7f));
+    CHECK(read(ParamId::filterBalance, "F1 70") == Catch::Approx(-0.4f)); // Filter 1's share: 70% of the output
     CHECK(read(ParamId::cutoffLink, "on") == Catch::Approx(1.0f));
     CHECK(read(ParamId::filt1Type, "ladder 24") == Catch::Approx(2.0f));
     CHECK(read(ParamId::cutoff1, "99999") == Catch::Approx(20000.0f)); // clamped
@@ -286,8 +286,22 @@ TEST_CASE("Filter Balance is a crossfade wherever it applies", "[core]") {
     CHECK(vl::filterBalanceShare(-0.5) == Catch::Approx(0.25));
     CHECK(vl::filterBalanceShare(-3.0) == 0.0);
     CHECK(vl::filterBalanceShare(3.0) == 1.0);
-    // The control's text says the same: Centre, then how far toward each filter.
-    CHECK(vl::formatValue(vl::spec(vl::ParamId::filterBalance), 0.0f) == "Center");
+    // The control's text says the same: each filter's share of the output, Centre where the shares are even.
+    const auto& balance = vl::spec(vl::ParamId::filterBalance);
+    CHECK(vl::formatValue(balance, 0.0f) == "Center");
+    CHECK(vl::formatValue(balance, 0.005f) == "Center");
+    CHECK(vl::formatValue(balance, 0.02f) == "F2 51%");
+    CHECK(vl::formatValue(balance, -0.5f) == "F1 75%");
+    CHECK(vl::formatValue(balance, 1.0f) == "F2 100%");
+    for (int i = -100; i <= 100; ++i) {
+        const float v = static_cast<float>(i) / 100.0f;
+        const auto text = vl::formatValue(balance, v);
+        CAPTURE(v, text);
+        const auto back = vl::parseValueText(balance, text);
+        REQUIRE(back.has_value());
+        CHECK(vl::formatValue(balance, *back) == text);
+        CHECK(std::abs(*back - v) <= 0.0101f); // half a percent of share is a hundredth of the travel
+    }
 }
 
 TEST_CASE("A route's map plays exactly what the editor draws", "[core][matrix][maps]") {
