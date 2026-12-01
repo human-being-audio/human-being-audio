@@ -104,7 +104,7 @@ public:
     hba::host::MidiExpressionParser midiParser_{2.0f};
     double sampleRate_ = 48000.0;
     int blockSize_ = 512;
-    std::vector<float> masterTap_, growlTap_;
+    std::vector<float> masterTap_, subTap_, growlTap_;
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
     // MPE: the channel each note arrived on, and each channel's latest bend, pressure and slide. The

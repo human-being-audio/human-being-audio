@@ -52,9 +52,12 @@ void FakeModel::compute() {
             std::sin(phase - beatPhase + kTwoPi * 0.5f + feel::pmIndex(played[ParamId::bPm], coupling) * master);
         const float talk = std::sin(phase * (3.0f + 4.0f * morph)) * 0.25f * morph;
         const float growl = std::sin(1.5707963f * (1.0f + 4.0f * drive) * 0.5f * (a + b) + talk);
+        const float sub = played[ParamId::subLevel] * master;
         visuals_.scopeMaster[static_cast<std::size_t>(i)] = master;
-        visuals_.scopeGrowl[static_cast<std::size_t>(i)] = 0.8f * growl;
-        visuals_.scopeOut[static_cast<std::size_t>(i)] = 0.55f * growl + 0.4f * master;
+        visuals_.scopeSub[static_cast<std::size_t>(i)] = sub;
+        visuals_.scopeGrowl[static_cast<std::size_t>(i)] = 0.45f * played[ParamId::growlLevel] * growl;
+        visuals_.scopeOut[static_cast<std::size_t>(i)] =
+            visuals_.scopeSub[static_cast<std::size_t>(i)] + visuals_.scopeGrowl[static_cast<std::size_t>(i)];
     }
     const float width = played[ParamId::width];
     for (int i = 0; i < Visuals::kGonioPoints; ++i) {
@@ -76,6 +79,9 @@ void FakeModel::compute() {
     visuals_.peakDbLeft = gate_ ? -3.2f : -100.0f;
     visuals_.peakDbRight = gate_ ? -3.1f : -100.0f;
     visuals_.gainReductionDb = gate_ ? 1.4f : 0.0f;
+    visuals_.growlClipDb = gate_ ? 2.6f : 0.0f;
+    // At rest Squash's make-up matches a loud band: the compression it undoes, plus its 1.5 dB lift.
+    visuals_.squashMakeupDb = 1.5f * played[ParamId::squash] - static_cast<float>(feel::squashGainDb(-12.0, played[ParamId::squash]));
     visuals_.hz = 43.65f;
     visuals_.note = gate_ ? 29 : -1;
     visuals_.gate = gate_;

@@ -39,6 +39,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     blockSize_ = std::max(1, samplesPerBlock);
     const auto tapSize = static_cast<std::size_t>(std::max(4096, blockSize_));
     masterTap_.assign(tapSize, 0.0f);
+    subTap_.assign(tapSize, 0.0f);
     growlTap_.assign(tapSize, 0.0f);
     analysis.setSampleRate(sampleRate_);
     prepareEngine();
@@ -213,11 +214,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             Taps taps{};
             if (tapCap > 0) {
                 taps.master = masterTap_.data();
+                taps.sub = subTap_.data();
                 taps.growl = growlTap_.data();
             }
             engine_.process(params, transport, left, right, count, taps);
             if (tapCap > 0)
-                analysis.push(masterTap_.data(), growlTap_.data(), left, right, count);
+                analysis.push(masterTap_.data(), subTap_.data(), growlTap_.data(), left, right, count);
         },
         [&](const juce::MidiMessage& message) { handleMidi(message); });
     midi.clear();
@@ -227,6 +229,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     status.hz = engine_.currentHz();
     status.note = status.gate ? noteForHz(status.hz) : -1;
     status.gainReductionDb = engine_.gainReductionDb();
+    status.growlClipDb = engine_.growlClipMeanDb();
+    status.squashMakeupDb = engine_.squashMakeupDb();
     status.ppq = engine_.modPpq();
     status.notePpq = engine_.notePpq();
     status.freeSec = engine_.freeSeconds();

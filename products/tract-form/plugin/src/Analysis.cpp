@@ -5,9 +5,9 @@
 
 namespace tf {
 
-void Analysis::push(const float* masterIn, const float* growlIn, const float* leftIn, const float* rightIn,
-                    int numSamples) noexcept {
-    core_.pushChannels({masterIn, growlIn, leftIn, rightIn}, numSamples);
+void Analysis::push(const float* masterIn, const float* subIn, const float* growlIn, const float* leftIn,
+                    const float* rightIn, int numSamples) noexcept {
+    core_.pushChannels({masterIn, subIn, growlIn, leftIn, rightIn}, numSamples);
 }
 
 void Analysis::setStatus(const Status& status) noexcept { status_.publish(status); }
@@ -19,6 +19,7 @@ void Analysis::updateScope(ui::Visuals& visuals, double sampleRate, float hz) co
     const double span = 2.0 * period;
     if (period <= 0.0 || span + period + 2.0 >= kHistorySize) {
         visuals.scopeMaster.fill(0.0f);
+        visuals.scopeSub.fill(0.0f);
         visuals.scopeGrowl.fill(0.0f);
         visuals.scopeOut.fill(0.0f);
         return;
@@ -44,6 +45,7 @@ void Analysis::updateScope(ui::Visuals& visuals, double sampleRate, float hz) co
         const double ago = std::max(0.0, startAgo - span * i / ui::Visuals::kScopePoints);
         const auto index = static_cast<std::size_t>(i);
         visuals.scopeMaster[index] = read(master, ago);
+        visuals.scopeSub[index] = read(sub, ago);
         visuals.scopeGrowl[index] = read(growl, ago);
         visuals.scopeOut[index] = 0.5f * (read(left, ago) + read(right, ago));
     }
@@ -63,6 +65,8 @@ void Analysis::update(ui::Visuals& visuals, float seconds) {
     core_.updatePeakMeters(peakLeft, peakRight, seconds, visuals.peakDbLeft, visuals.peakDbRight);
 
     visuals.gainReductionDb = status.gainReductionDb;
+    visuals.growlClipDb = status.growlClipDb;
+    visuals.squashMakeupDb = status.squashMakeupDb;
     visuals.hz = hz;
     visuals.note = status.note;
     visuals.gate = status.gate;

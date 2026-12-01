@@ -434,6 +434,7 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
     }
     clipDb = static_cast<float>(clipMaxDb);
     clipMeanDb = static_cast<float>(clipSumDb / numSamples);
+    squashMakeupDb = static_cast<float>(squash.makeupDb());
 
     // Idle: silence, and the clocks keep running.
     if (n < numSamples) {
@@ -513,5 +514,6 @@ double Engine::freeSeconds() const noexcept TF_NONBLOCKING { return impl_->uiFre
 double Engine::noteSeconds() const noexcept TF_NONBLOCKING { return impl_->uiNoteSec; }
 float Engine::growlClipDb() const noexcept TF_NONBLOCKING { return impl_->clipDb; }
 float Engine::growlClipMeanDb() const noexcept TF_NONBLOCKING { return impl_->clipMeanDb; }
+float Engine::squashMakeupDb() const noexcept TF_NONBLOCKING { return impl_->squashMakeupDb; }
 const ModulationState& Engine::modulation() const noexcept TF_NONBLOCKING { return impl_->ui; }
 }

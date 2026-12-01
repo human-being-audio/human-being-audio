@@ -87,6 +87,9 @@ public:
     // gain reduction in dB (>= 0).
     float growlClipDb() const noexcept TF_NONBLOCKING;
     float growlClipMeanDb() const noexcept TF_NONBLOCKING;
+    // Squash's make-up gain in dB after the last block (level-matched over 0.2 s; see squash.h): with
+    // tf::feel::squashGainDb it is Squash's transfer at its current operating point.
+    float squashMakeupDb() const noexcept TF_NONBLOCKING;
     double modPpq() const noexcept TF_NONBLOCKING;      // the modulators' clock in quarter notes
     double notePpq() const noexcept TF_NONBLOCKING;     // note-relative clock for Retrig and Envelope
     double freeSeconds() const noexcept TF_NONBLOCKING; // monotonic free-running clock in seconds for Free

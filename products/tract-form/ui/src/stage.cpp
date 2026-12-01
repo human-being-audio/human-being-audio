@@ -243,7 +243,7 @@ class Stage final : public Panel {
             }
             return p;
         };
-        const visage::Path sub = path(v.scopeMaster), growl = path(v.scopeGrowl), out = path(v.scopeOut);
+        const visage::Path sub = path(v.scopeSub), growl = path(v.scopeGrowl), out = path(v.scopeOut);
         canvas.setColor(t.inkA(0.3f * presence));
         canvas.stroke(sub, 0.0f, 0.0f, width(), height(), px(1.0f));
         canvas.setColor(t.accentA(0.28f * presence));

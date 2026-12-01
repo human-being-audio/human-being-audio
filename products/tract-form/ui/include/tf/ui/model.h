@@ -24,8 +24,10 @@ struct Visuals {
     static constexpr int kGonioPoints = 256;
     static constexpr int kSpectrumBands = 160;
 
-    // Two periods of the master sine, phase-locked to it. -1..1.
+    // Two periods of the master sine (the lock), the sub and the growl as they are summed into the
+    // output (before the amp gate), and the output, phase-locked to the master. -1..1.
     std::array<float, kScopePoints> scopeMaster{};
+    std::array<float, kScopePoints> scopeSub{};
     std::array<float, kScopePoints> scopeGrowl{};
     std::array<float, kScopePoints> scopeOut{};
 
@@ -39,7 +41,9 @@ struct Visuals {
 
     float peakDbLeft = -100.0f;
     float peakDbRight = -100.0f;
-    float gainReductionDb = 0.0f;
+    float gainReductionDb = 0.0f;  // the limiters', now
+    float growlClipDb = 0.0f;      // the growl clipper's, mean over the last block
+    float squashMakeupDb = 0.0f;   // Squash's make-up gain now
 
     // What the modulation is doing: each modulator's send and phase, every source, every route's
     // contribution, and every parameter as played.

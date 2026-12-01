@@ -5,6 +5,7 @@
 #include "panels.h"
 
 #include "tf/feel.h"
+#include "tf/staging.h"
 #include "tf/vowels.h"
 
 #include <hba/kit/graph.h>
@@ -586,11 +587,20 @@ std::unique_ptr<Page> subPage(Context& ctx) {
         hba::kit::drawGrid(canvas, graph, harmonic, harmonicLines(1.0f, harmonic.max), gain, {{0.0f, {}, true}});
         const float split = splitHarmonic(playedOr(ctx, ParamId::subSplit, played), ctx.model.visuals().hz);
         const float sub = playedOr(ctx, ParamId::subLevel, played), growl = playedOr(ctx, ParamId::growlLevel, played);
+        // Peaks at the output (full scale 1): the sub at its level through its low-pass; the growl at its own
+        // ceiling times its level, less what Limit takes to make room for the sub (tf::staging); both after
+        // Ceiling's gain.
+        const float out = std::pow(10.0f, ctx.model.get(ParamId::ceiling) / 20.0f);
+        const bool limit = ctx.model.get(ParamId::limit) >= 0.5f;
+        const double room = limit ? staging::growlRoomGain(static_cast<double>(sub * subGainAt(1.0f, split)),
+                                                           static_cast<double>(growl))
+                                  : 1.0;
+        const auto growlPeak = static_cast<float>(staging::kGrowlCeiling * room) * growl * out;
         std::array<float, 160> low{}, high{};
         for (std::size_t i = 0; i < low.size(); ++i) {
             const float h = harmonic.value(static_cast<float>(i) / static_cast<float>(low.size() - 1));
-            low[i] = sub * subGainAt(h, split);
-            high[i] = growl * growlGainAt(h, split);
+            low[i] = out * sub * subGainAt(h, split);
+            high[i] = growlPeak * growlGainAt(h, split);
         }
         (*traces)[0].set(low, gain.min, gain.max);
         (*traces)[0].draw(canvas, graph, Look::ink, 0.0f);
@@ -602,22 +612,44 @@ std::unique_ptr<Page> subPage(Context& ctx) {
     split.place = [&ctx, harmonic, gain](bool played) {
         const bool now = played && ctx.model.sounding();
         const float at = splitHarmonic(playedOr(ctx, ParamId::subSplit, now), ctx.model.visuals().hz);
-        return visage::Point{harmonic.unit(at), gain.unit(0.5f * playedOr(ctx, ParamId::subLevel, now))};
+        const float out = std::pow(10.0f, ctx.model.get(ParamId::ceiling) / 20.0f);
+        return visage::Point{harmonic.unit(at), gain.unit(0.5f * out * playedOr(ctx, ParamId::subLevel, now))};
     };
     split.pick = [&ctx, harmonic](visage::Point u) {
         const auto& r = spec(ParamId::subSplit);
         ctx.model.set(ParamId::subSplit, std::clamp(harmonic.value(u.x), r.min, r.max));
     };
     g.addHandle(std::move(split));
+    // Sub and Growl sit on their curves: the sub's at the note, the growl's on its plateau (where Limit is
+    // making room for the sub, the plateau stops at that room however high Growl is set).
+    const auto outGain = [&ctx] { return std::pow(10.0f, ctx.model.get(ParamId::ceiling) / 20.0f); };
+    const auto subAtNote = [&ctx] {
+        return subGainAt(1.0f, splitHarmonic(ctx.model.get(ParamId::subSplit), ctx.model.visuals().hz));
+    };
     auto subLevel = handleY(ctx.model, "Sub", ParamId::subLevel);
     subLevel.fixedX = harmonic.unit(1.0f);
-    subLevel.yUnit = unitOn(gain);
-    subLevel.yValue = valueOn(gain);
+    subLevel.yUnit = [gain, outGain, subAtNote](float v) { return gain.unit(outGain() * subAtNote() * v); };
+    subLevel.yValue = [gain, outGain, subAtNote](float u) {
+        return gain.value(u) / std::max(outGain() * subAtNote(), 1.0e-6f);
+    };
     g.addHandle(std::move(subLevel));
     auto growlLevel = handleY(ctx.model, "Growl", ParamId::growlLevel);
     growlLevel.fixedX = 0.9f;
-    growlLevel.yUnit = unitOn(gain);
-    growlLevel.yValue = valueOn(gain);
+    const auto growlAtHandle = [&ctx, harmonic] {
+        return growlGainAt(harmonic.value(0.9f),
+                           splitHarmonic(ctx.model.get(ParamId::subSplit), ctx.model.visuals().hz));
+    };
+    growlLevel.yUnit = [&ctx, gain, outGain, subAtNote, growlAtHandle](float v) {
+        const bool limit = ctx.model.get(ParamId::limit) >= 0.5f;
+        const double room =
+            limit ? staging::growlRoomGain(static_cast<double>(ctx.model.get(ParamId::subLevel) * subAtNote()),
+                                           static_cast<double>(v))
+                  : 1.0;
+        return gain.unit(outGain() * static_cast<float>(staging::kGrowlCeiling * room) * v * growlAtHandle());
+    };
+    growlLevel.yValue = [gain, outGain, growlAtHandle](float u) {
+        return gain.value(u) / std::max(outGain() * static_cast<float>(staging::kGrowlCeiling) * growlAtHandle(), 1.0e-6f);
+    };
     g.addHandle(std::move(growlLevel));
 
     // Fit: one cycle of the master (faint) and the sub against it.
@@ -807,11 +839,13 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     mid.yValue = valueOn(db);
     g.addHandle(std::move(mid));
 
-    // Level in, level out, for one band of Squash's static curve (before its make-up gain), stopped at
-    // the ceiling when Limit is on; the bar on the right is the gain the limiter takes off now.
+    // Level in, level out (RMS, dBFS) for one band of Squash at its operating point: its static curve plus
+    // the make-up gain the engine applies now (tf::feel::squashNetDb). The ceiling is a peak, so it is a mark
+    // on the right edge, not a limit on the curve. The bars beside it: the gain the limiters take off now
+    // (alert) and the growl clipper's mean gain reduction over the last block (ink), 0..12 dB.
     const Axis in{-60.0f, 6.0f}, out{-60.0f, 6.0f};
     auto& dyn = p.display(kCentreX + 346.0f, kPlotTop, 142.0f, 166.0f);
-    dyn.setInsets(10.0f, 20.0f, 12.0f, 4.0f);
+    dyn.setInsets(10.0f, 20.0f, 20.0f, 4.0f);
     const auto curve = std::make_shared<std::array<Trace, 2>>();
     dyn.onPaint = [&ctx, in, out, curve](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
@@ -822,37 +856,43 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
         const float squash = ctx.model.get(ParamId::squash);
         const float ceiling = ctx.model.get(ParamId::ceiling);
         const bool limit = ctx.model.get(ParamId::limit) >= 0.5f;
+        const double makeup = squash > 0.0f ? static_cast<double>(v.squashMakeupDb) : 0.0;
         std::array<float, 120> same{}, shaped{};
         for (std::size_t i = 0; i < shaped.size(); ++i) {
             const float level = in.value(static_cast<float>(i) / static_cast<float>(shaped.size() - 1));
             same[i] = level;
-            float o = level + static_cast<float>(feel::squashGainDb(static_cast<double>(level), squash));
-            if (limit)
-                o = std::min(o, ceiling);
-            shaped[i] = o;
+            shaped[i] = static_cast<float>(feel::squashNetDb(static_cast<double>(level), squash, makeup));
         }
         (*curve)[0].set(same, out.min, out.max);
         (*curve)[0].draw(canvas, graph, Look::ghost);
         (*curve)[1].set(shaped, out.min, out.max);
         (*curve)[1].draw(canvas, graph, Look::light);
-        if (limit) {
+        // The peak ceiling: a mark at the right edge (dashed while Limit holds the output under it).
+        {
             const float y = graph.toY(out.unit(ceiling));
-            for (float x = graph.plotX(); x < graph.plotX() + graph.plotW(); x += graph.px(6.0f))
-                hline(canvas, x, y, graph.px(3.0f), std::max(1.0f, graph.px(0.8f)), t.alert);
+            const float x0 = graph.plotX() + 0.84f * graph.plotW();
+            for (float x = x0; x < graph.plotX() + graph.plotW(); x += graph.px(limit ? 6.0f : 3.0f))
+                hline(canvas, x, y, graph.px(3.0f), std::max(1.0f, graph.px(0.8f)), limit ? t.alert : t.inkA(0.3f));
         }
-        // Gain reduction: a bar down from the top at the right edge.
-        const float gr = std::clamp(v.gainReductionDb, 0.0f, 12.0f);
-        const float bx = graph.plotX() + graph.plotW() + graph.px(5.0f), bw = graph.px(4.0f);
-        canvas.setColor(t.inkA(0.1f));
-        canvas.rectangle(bx, graph.plotY(), bw, graph.plotH());
-        if (gr > 0.05f) {
-            canvas.setColor(t.alert);
-            canvas.rectangle(bx, graph.plotY(), bw, graph.plotH() * gr / 12.0f);
-        }
+        // Gain reduction: bars down from the top at the right edge, the limiters' then the clipper's.
+        const auto bar = [&](float dB, float x, visage::Color colour) {
+            const float bw = graph.px(4.0f);
+            canvas.setColor(t.inkA(0.1f));
+            canvas.rectangle(x, graph.plotY(), bw, graph.plotH());
+            const float gr = std::clamp(dB, 0.0f, 12.0f);
+            if (gr > 0.05f) {
+                canvas.setColor(colour);
+                canvas.rectangle(x, graph.plotY(), bw, graph.plotH() * gr / 12.0f);
+            }
+        };
+        const float bx = graph.plotX() + graph.plotW() + graph.px(5.0f);
+        bar(v.gainReductionDb, bx, t.alert);
+        bar(v.growlClipDb, bx + graph.px(7.0f), t.inkA(0.55f));
     };
     dyn.watch = [&ctx] {
+        const auto& v = ctx.model.visuals();
         return ctx.model.get(ParamId::squash) * 3.0f + ctx.model.get(ParamId::limit) * 5.0f +
-               ctx.model.visuals().gainReductionDb * 0.7f;
+               v.gainReductionDb * 0.7f + v.growlClipDb * 1.3f + v.squashMakeupDb * 0.37f;
     };
     auto ceilingHandle = handleY(ctx.model, "Ceiling", ParamId::ceiling);
     ceilingHandle.fixedX = 0.94f;
@@ -892,6 +932,12 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
         std::snprintf(buf, sizeof buf, "%+.2f", static_cast<double>(c));
         text(canvas, ctx, buf, bx, by + p.px(10.0f), bw, p.px(16.0f), 11.0f, 0.8f, Weight::regular,
              visage::Font::kCenter);
+        // What the limiters and the growl clipper take off, in dB, under the LEVEL bars.
+        char gr[48];
+        std::snprintf(gr, sizeof gr, "Limit %.1f dB  \xc2\xb7  Clip %.1f dB", static_cast<double>(v.gainReductionDb),
+                      static_cast<double>(v.growlClipDb));
+        text(canvas, ctx, gr, p.px(kCentreX + 346.0f), p.px(250.0f), p.px(142.0f), p.px(16.0f), 11.0f, 0.55f,
+             Weight::regular);
     };
     p.onTick = [&ctx, was = false]() mutable {
         const bool sounding = ctx.model.visuals().gate;
