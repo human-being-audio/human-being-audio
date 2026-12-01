@@ -91,7 +91,8 @@ std::vector<float> renderCutlineSlicerIntoTract(const fs::path& clPresetPath, co
 
     tf::Engine tfEng;
     tfEng.prepare(kSr, kBlock, 4);
-    tfEng.setLaneCurves(tfParsed->curves);
+    tfEng.setModCurves(tfParsed->curves);
+    tfEng.setRoutes(tfParsed->routes);
 
     std::optional<pf::Preset> pfParsed;
     pf::Engine pfEng;
@@ -135,9 +136,9 @@ std::vector<float> renderCutlineSlicerIntoTract(const fs::path& clPresetPath, co
                 if (ev.data[1] == 1)
                     tfEng.setModWheel(norm);
                 else if (ev.data[1] == 74)
-                    tfEng.setTimbre(norm);
+                    tfEng.setSlide(norm);
             } else if (status == 0xD0u && ev.size >= 2) {
-                tfEng.setAftertouch(static_cast<float>(ev.data[1]) / 127.0f);
+                tfEng.setPressure(static_cast<float>(ev.data[1]) / 127.0f);
             }
         }
 

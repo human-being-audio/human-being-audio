@@ -50,8 +50,8 @@ class Panel : public visage::Frame, public Live {
     std::vector<std::unique_ptr<visage::Frame>> owned_;
 };
 
-std::unique_ptr<Panel> makeBench(Context& context);    // the signal path
-std::unique_ptr<Panel> makeDeck(Context& context);     // the focused element's controls
+std::unique_ptr<Panel> makeBench(Context& context);              // the signal path
+std::unique_ptr<Panel> makeDeck(Context& context);               // the focused element's controls
 std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context); // eight macros and the voice line
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);  // the preset browser, with spectral prints
 
