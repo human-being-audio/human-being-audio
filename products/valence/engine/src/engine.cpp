@@ -10,7 +10,11 @@
 //   - Custom drawable LFO curves, Host-PPQ Tempo-Synced LFOs, Audio-Rate Filter FM, Character Engine & LR4 Mono Sub
 // Strictly zero-allocation and [[clang::nonblocking]] on all audio paths.
 #include "vl/engine.h"
+#include "vl/envelope.h"
+#include "vl/route_map.h"
 
+#include "adsr.h"
+#include "comb.h"
 #include "fx.h"
 #include "shapers.h"
 #include "wavetables.h"
@@ -86,83 +90,6 @@ struct Smoother {
         value += coef * (target - value);
         return value;
     }
-};
-
-// Exponential analog-style ADSR envelope (strictly click-free & nonblocking)
-class AdsrEnvelope {
-  public:
-    enum class Stage : std::uint8_t { idle, attack, decay, sustain, release };
-
-    void reset() noexcept VL_NONBLOCKING {
-        stage_ = Stage::idle;
-        level_ = 0.0;
-    }
-
-    void trigger() noexcept VL_NONBLOCKING { stage_ = Stage::attack; }
-
-    void release() noexcept VL_NONBLOCKING {
-        if (stage_ != Stage::idle)
-            stage_ = Stage::release;
-    }
-
-    bool active() const noexcept VL_NONBLOCKING { return stage_ != Stage::idle; }
-    bool releasing() const noexcept VL_NONBLOCKING { return stage_ == Stage::release; }
-    double level() const noexcept VL_NONBLOCKING { return level_; }
-
-    double process(double dt, double attackSec, double decaySec, double sustainLvl,
-                   double releaseSec) noexcept VL_NONBLOCKING {
-        const double atk = std::max(attackSec, 0.0008);
-        const double dec = std::max(decaySec, 0.002);
-        const double rel = std::max(releaseSec, 0.003);
-        const double sus = std::clamp(sustainLvl, 0.0, 1.0);
-
-        switch (stage_) {
-        case Stage::idle:
-            level_ = 0.0;
-            return 0.0;
-
-        case Stage::attack: {
-            const double coef = 1.0 - std::exp(-dt / (atk * 0.42));
-            level_ += coef * (1.2 - level_);
-            if (level_ >= 1.0) {
-                level_ = 1.0;
-                stage_ = Stage::decay;
-            }
-            return level_;
-        }
-
-        case Stage::decay: {
-            const double coef = 1.0 - std::exp(-dt / (dec * 0.35));
-            level_ += coef * (sus - level_);
-            if (std::abs(level_ - sus) < 1.0e-4) {
-                level_ = sus;
-                stage_ = Stage::sustain;
-            }
-            return level_;
-        }
-
-        case Stage::sustain: {
-            const double coef = 1.0 - std::exp(-dt / 0.015);
-            level_ += coef * (sus - level_);
-            return level_;
-        }
-
-        case Stage::release: {
-            const double coef = 1.0 - std::exp(-dt / (rel * 0.32));
-            level_ += coef * (0.0 - level_);
-            if (level_ < 1.0e-5) {
-                level_ = 0.0;
-                stage_ = Stage::idle;
-            }
-            return level_;
-        }
-        }
-        return 0.0;
-    }
-
-  private:
-    Stage stage_ = Stage::idle;
-    double level_ = 0.0;
 };
 
 // Free-Hz, Host-PPQ Tempo-Synced, or Custom Drawable Curve LFO
@@ -255,67 +182,6 @@ class Lfo {
     hba::dsp::XorShift32 rng_{0x51A7F319u};
 };
 
-// Fixed-buffer zero-allocation 4-point Cubic Hermite Comb Filter with exact 1-pole loop delay compensation!
-class VoiceComb {
-  public:
-    static constexpr std::size_t kSize = 4096;
-    static constexpr std::size_t kMask = kSize - 1u;
-
-    void reset() noexcept VL_NONBLOCKING {
-        buf_.fill(0.0f);
-        write_ = 0;
-        lp_ = 0.0;
-        dcX1_ = 0.0;
-        dcY1_ = 0.0;
-    }
-
-    double process(double x, double freqHz, double res01, bool negative, double sampleRate) noexcept VL_NONBLOCKING {
-        constexpr double kDampAlpha = 0.45;
-        // Exact low-frequency group delay of 1-pole dampener y[n] = a*x[n] + (1-a)*y[n-1] is (1-a)/a samples.
-        constexpr double kDampDelay = (1.0 - kDampAlpha) / kDampAlpha;
-        // Negative comb resonates at odd half-wavelengths (period = 0.5 * fs / f)
-        const double periodScale = negative ? 0.5 : 1.0;
-        const double minF = sampleRate / static_cast<double>(kSize - 8u);
-        const double f = std::clamp(freqHz, minF, 0.35 * sampleRate);
-        const double rawDelay = (periodScale * sampleRate / f) - kDampDelay;
-        const double delaySamples = std::clamp(rawDelay, 2.0, static_cast<double>(kSize - 5u));
-
-        const auto d0 = static_cast<std::size_t>(delaySamples);
-        const double t = delaySamples - static_cast<double>(d0);
-        // 4-point Cubic Hermite tap preserves upper-harmonic crispness even on fractional bass/lead combs
-        const double ym1 = static_cast<double>(buf_[(write_ - d0 + 1u) & kMask]);
-        const double y0 = static_cast<double>(buf_[(write_ - d0) & kMask]);
-        const double y1 = static_cast<double>(buf_[(write_ - d0 - 1u) & kMask]);
-        const double y2 = static_cast<double>(buf_[(write_ - d0 - 2u) & kMask]);
-        const double c0 = y0;
-        const double c1 = 0.5 * (y1 - ym1);
-        const double c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
-        const double c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
-        const double tap = ((c3 * t + c2) * t + c1) * t + c0;
-
-        lp_ += kDampAlpha * (tap - lp_);
-        // 22 Hz DC blocker inside feedback loop prevents Comb+ sub/DC runaway at high resonance!
-        const double dcCoef = std::exp(-hba::dsp::kTwoPi * 22.0 / std::max(sampleRate, 8000.0));
-        const double fbSig = lp_ - dcX1_ + dcCoef * dcY1_;
-        dcX1_ = lp_;
-        dcY1_ = fbSig;
-
-        const double fb = (negative ? -1.0 : 1.0) * (0.18 + 0.77 * std::clamp(res01, 0.0, 1.0));
-        // C^2 softGuard stays strictly linear up to +-1.8 so low bass notes don't choke comb Q or intermodulate!
-        const double next = hba::dsp::softGuard(x + fb * fbSig, 1.8, 3.2);
-        buf_[write_] = static_cast<float>(next);
-        write_ = (write_ + 1u) & kMask;
-        return 0.62 * next;
-    }
-
-  private:
-    std::array<float, kSize> buf_{};
-    std::size_t write_ = 0;
-    double lp_ = 0.0;
-    double dcX1_ = 0.0;
-    double dcY1_ = 0.0;
-};
-
 // 3-Formant morphing Vowel filter (A -> E -> I -> O -> U driven by cutoff)
 class VowelFilter {
   public:
@@ -357,6 +223,9 @@ class VowelFilter {
 // Hilbert Bode FreqShift, and Continuous 6->36 dB/oct VariSlope
 class MultiFilterChannel {
   public:
+    // Sizes what depends on the rate the slot runs at (the comb's delay line). Off the audio thread.
+    void prepare(double sampleRate) { comb_.prepare(sampleRate); }
+
     void reset(std::uint32_t seed) noexcept VL_NONBLOCKING {
         svf24_.reset();
         ladder_.reset(seed);
@@ -398,9 +267,9 @@ class MultiFilterChannel {
         case Filt1Type::vowel:
             return vowel_.process(x, fc, res01, sampleRate);
         case Filt1Type::combPos:
-            return comb_.process(x, fc, res01, false, sampleRate);
+            return comb_.process(x, fc, res01, false);
         case Filt1Type::combNeg:
-            return comb_.process(x, fc, res01, true, sampleRate);
+            return comb_.process(x, fc, res01, true);
         case Filt1Type::stagger5:
             return stagger5_.process(x, fc, res01, sampleRate);
         case Filt1Type::freqShift: {
@@ -466,7 +335,7 @@ class MultiFilterChannel {
     hba::dsp::TptPostPole1Ladder ladder_{};
     hba::dsp::StaggeredFilter5 stagger5_{};
     VowelFilter vowel_{};
-    VoiceComb comb_{};
+    detail::VoiceComb comb_{};
     hba::dsp::FreqShifterVoice freqShift_{};
     hba::dsp::VariSlopeFilter variSlope_{};
 };
@@ -567,6 +436,9 @@ inline double oscPreviewSample(const detail::WavetableBank& wtBank, const detail
 class VoiceOscillator {
   public:
     static constexpr int kMaxHyperSaws = 9;
+    // Classic VA's triangle integrates a band-limited square through a leak (so it cannot drift): a one-pole
+    // whose corner is here at every rate, where it sat at the default engine rate (48 kHz at 2x).
+    static constexpr double kTriangleLeakHz = 61.238;
 
     void reset(std::uint32_t seed) noexcept VL_NONBLOCKING {
         rng_.seed(seed);
@@ -712,7 +584,11 @@ class VoiceOscillator {
             const double sine = std::sin(hba::dsp::kTwoPi * phWrapped);
             const double sq = (phWrapped < 0.5 ? 1.0 : -1.0) + polyBlep(phWrapped, dt) -
                               polyBlep(phWrapped + 0.5 - std::floor(phWrapped + 0.5), dt);
-            triState_ = 0.996 * triState_ + (4.0 * dt) * sq;
+            if (sampleRate != leakRate_) {
+                leakRate_ = sampleRate;
+                triLeak_ = std::exp(-hba::dsp::kTwoPi * kTriangleLeakHz / sampleRate);
+            }
+            triState_ = triLeak_ * triState_ + (4.0 * dt) * sq;
             const double tri = std::clamp(triState_, -1.2, 1.2);
 
             double s = saw;
@@ -842,6 +718,7 @@ class VoiceOscillator {
   private:
     double mainPhase_ = 0.0;
     double triState_ = 0.0;
+    double triLeak_ = 0.996, leakRate_ = 0.0;
     double tzPhaseL_ = 0.0;
     double tzPhaseR_ = 0.25;
     double tzModPhase_ = 0.0;
@@ -861,6 +738,9 @@ struct Voice {
 
     double currentPitchMidi = 60.0;
     double targetPitchMidi = 60.0;
+    // The glide under way: where it set out from and how long ago (vl::glideProgressAt).
+    double glideFromMidi = 60.0;
+    double glideElapsed = 0.0;
     double unisonDetuneFactor = 0.0;
     double unisonPan = 0.0;
     double unisonLfoOffset = 0.0;
@@ -888,14 +768,33 @@ struct Voice {
     hba::dsp::SvfState ser6R{};
     detail::ChannelSaturator satL{};
     detail::ChannelSaturator satR{};
-    AdsrEnvelope ampEnv{};
-    AdsrEnvelope filtEnv{};
+    detail::AdsrEnvelope ampEnv{};
+    detail::AdsrEnvelope filtEnv{};
     hba::dsp::XorShift32 noiseRng{0xCAFEBABEu};
 
-    void prepare(double osRate, std::uint32_t seed) noexcept VL_NONBLOCKING {
+    void prepare(double osRate, std::uint32_t seed) {
         satL.prepare(osRate);
         satR.prepare(osRate);
+        filt1L.prepare(osRate);
+        filt1R.prepare(osRate);
+        filt2L.prepare(osRate);
+        filt2R.prepare(osRate);
         reset(seed);
+    }
+
+    // Sets out for a new pitch from wherever the voice is now (set currentPitchMidi first for a voice that
+    // starts somewhere else).
+    void glideTo(double targetMidi) noexcept VL_NONBLOCKING {
+        targetPitchMidi = targetMidi;
+        glideFromMidi = currentPitchMidi;
+        glideElapsed = 0.0;
+    }
+
+    // One step of the glide, `dt` seconds on, over a glide time of `seconds`.
+    void advanceGlide(double dt, double seconds) noexcept VL_NONBLOCKING {
+        glideElapsed += dt;
+        const double p = glideProgressAt(glideElapsed, seconds);
+        currentPitchMidi = p >= 1.0 ? targetPitchMidi : glideFromMidi + (targetPitchMidi - glideFromMidi) * p;
     }
 
     void reset(std::uint32_t seed) noexcept VL_NONBLOCKING {
@@ -965,9 +864,13 @@ struct Engine::Impl {
     Lfo lfo2{};
     LfoCurves customCurves = defaultLfoCurves();
     ModMatrix modMatrix = defaultModMatrix();
-    // Each slot's response map baked into a table, rebuilt only when the slot's map or its source's
-    // polarity changes: the matrix is read every sample. Straight (the source as it is) while empty.
-    std::array<hba::dsp::MapTable, kModSlotCount> modMaps{};
+    // Each slot's response map, rebuilt only when the slot's map or its source's polarity changes: the matrix
+    // is read every sample, and RouteMap plays exactly what the editor draws at a table's cost. Straight (the
+    // source as it is) while empty.
+    std::array<RouteMap, kModSlotCount> modMaps{};
+    // White noise is drawn per sample at the engine rate; this keeps its level per hertz the same at every
+    // rate (what it is at 48 kHz at 2x), so the oversampling factor does not change how loud it is.
+    double noiseGain = 0.55;
 
     // Single summed stereo decimator + separate direct mono sub decimator
     hba::dsp::Decimator decimatorL{};
@@ -1038,6 +941,7 @@ struct Engine::Impl {
             (oversamplingFactor == 1 || oversamplingFactor == 2 || oversamplingFactor == 4) ? oversamplingFactor : 2;
         osRate = sampleRate * static_cast<double>(osFactor);
         hilbertCoefs = hba::dsp::HilbertCoefs::make(osRate);
+        noiseGain = 0.55 * std::sqrt(osRate / detail::kReferenceEngineRate);
 
         decimatorL.prepare(osFactor);
         decimatorR.prepare(osFactor);
@@ -1183,7 +1087,7 @@ struct Engine::Impl {
             const bool alreadyLegato = (playMode == PlayMode::legato) && v.active && v.gate;
             if (!v.active)
                 v.currentPitchMidi = static_cast<double>(prevNote);
-            v.targetPitchMidi = static_cast<double>(note);
+            v.glideTo(static_cast<double>(note));
             v.note = note;
             v.unisonSlot = 0;
             v.unisonDetuneFactor = 0.0;
@@ -1217,7 +1121,6 @@ struct Engine::Impl {
             v.note = note;
             v.unisonSlot = u;
             v.velocity = vel;
-            v.targetPitchMidi = static_cast<double>(note);
             v.monoPunchMode = false;
             v.unisonGain = stackGain;
             if (stackN == 1) {
@@ -1245,6 +1148,7 @@ struct Engine::Impl {
                 v.satL.reset();
                 v.satR.reset();
             }
+            v.glideTo(static_cast<double>(note));
             v.punchEnv = 1.0;
             v.active = true;
             v.gate = true;
@@ -1272,7 +1176,7 @@ struct Engine::Impl {
             if (monoHeldCount > 0) {
                 const int prev = monoStack[static_cast<std::size_t>(monoHeldCount - 1)];
                 v.note = prev;
-                v.targetPitchMidi = static_cast<double>(prev);
+                v.glideTo(static_cast<double>(prev));
                 lastNote = prev;
                 if (playMode == PlayMode::mono || playMode == PlayMode::monoPunch) {
                     v.punchEnv = 1.0;
@@ -1468,7 +1372,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const double keyTrack = static_cast<double>(params[ParamId::keyTrack]);
     const double filtEnvAmt = static_cast<double>(params[ParamId::filtEnvAmt]);
     const double glideSec = static_cast<double>(params[ParamId::glide]);
-    const double glideCoef = glideSec > 0.0005 ? (1.0 - std::exp(-osDt / (glideSec * 0.25))) : 1.0;
 
     const double ampA = static_cast<double>(params[ParamId::ampAttack]);
     const double ampD = static_cast<double>(params[ParamId::ampDecay]);
@@ -1507,6 +1410,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     double lastEffDetune = static_cast<double>(params[ParamId::hyperDetune]);
     double lastEffShape = static_cast<double>(params[ParamId::osc1Shape]);
     double lastEffBal = static_cast<double>(params[ParamId::filterBalance]);
+    double lastEffDensity = static_cast<double>(params[ParamId::hyperDensity]);
+    double lastEffRes1 = std::min(static_cast<double>(params[ParamId::res1]), 0.99);
+    double lastEffRes2 = std::min(static_cast<double>(params[ParamId::res2]), 0.99);
     double lastLfo1 = 0.0;
     double lastLfo2 = 0.0;
 
@@ -1645,12 +1551,12 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.prevL1 = l1;
         d.prevL2 = l2;
 
-        const double l1Mod = l1 * (l1Amt + 0.35 * mw);
+        const double l1Mod = l1 * l1Amt;
         const double l2Mod = l2 * l2Amt;
 
-        double cut1OctMod = 0.45 * at;
-        double cut2OctMod = 0.35 * at;
-        double morphMod = 0.25 * at;
+        double cut1OctMod = 0.0;
+        double cut2OctMod = 0.0;
+        double morphMod = 0.0;
         double pitchModSemi = 0.0;
         double osc2PitchModSemi = 0.0;
         double detuneMod = 0.0;
@@ -1696,7 +1602,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             driveMod += l1Mod * 0.5;
             break;
         case Lfo1Dest::filterFm:
-            filterFmDepth += std::max(0.0, l1Amt + 0.35 * mw) * (0.5 + 0.5 * l1);
+            filterFmDepth += std::max(0.0, l1Amt) * (0.5 + 0.5 * l1);
             break;
         case Lfo1Dest::envMorph:
             envToMorph += l1Amt;
@@ -1766,6 +1672,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         Impl::LeadSources lead{};
         std::uint64_t leadAge = 0;
         bool leadFound = false;
+        bool liveSeen = false;
 
         std::array<double, kStageTapCount> stageAcc{};
         std::array<std::array<float, 4>, kStageTapCount - 1> stageOs{};
@@ -1809,7 +1716,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
                 // In Uni 4x LFO mode, apply each voice's quadrature LFO phase spread even to primary LFO1/LFO2!
                 if (v.unisonLfoOffset > 1.0e-5) {
-                    const double dl1 = (vL1 - l1) * (l1Amt + 0.35 * mw);
+                    const double dl1 = (vL1 - l1) * l1Amt;
                     const double dl2 = (vL2 - l2) * l2Amt;
                     if (lfo1Dest == Lfo1Dest::cutoff1 || lfo1Dest == Lfo1Dest::cutoffBoth)
                         mCut1 += dl1 * 3.0;
@@ -1979,16 +1886,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 v.held = nextHeld;
 
                 // Glide runs after the matrix, so a route to it acts from a note's first sample (the
-                // matrix's key source reads the pitch a sample old, which no one can hear).
-                double vGlideCoef = glideCoef;
-                if (nextHeld.glide != 0.0) {
-                    const double g = std::clamp(glideSec + nextHeld.glide, 0.0, 1.5);
-                    vGlideCoef = g > 0.0005 ? (1.0 - std::exp(-osDt / (g * 0.25))) : 1.0;
-                }
-                if (vGlideCoef < 1.0)
-                    v.currentPitchMidi += vGlideCoef * (v.targetPitchMidi - v.currentPitchMidi);
-                else
-                    v.currentPitchMidi = v.targetPitchMidi;
+                // matrix's key source reads the pitch a sample old, which no one can hear). It arrives at
+                // the glide time (vl::glideProgressAt).
+                const double vGlideSec =
+                    nextHeld.glide != 0.0 ? std::clamp(glideSec + nextHeld.glide, 0.0, 1.5) : glideSec;
+                v.advanceGlide(osDt, vGlideSec);
 
                 // This voice's own versions of what the matrix moves.
                 const double vDetune = std::clamp(effDetune + mDetune, 0.0, 1.0);
@@ -2071,8 +1973,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
                 double nL = 0.0, nR = 0.0;
                 if (vNoiseLvl > 0.0005) {
-                    nL = v.noiseRng.nextBipolar() * vNoiseLvl * 0.55;
-                    nR = v.noiseRng.nextBipolar() * vNoiseLvl * 0.55;
+                    nL = v.noiseRng.nextBipolar() * vNoiseLvl * d.noiseGain;
+                    nR = v.noiseRng.nextBipolar() * vNoiseLvl * d.noiseGain;
                 }
 
                 const double ringL = o1L * o2L * 1.4 * vRing;
@@ -2129,8 +2031,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                         f2R = v.satR.process(f2R, satType, vDrive, freq1);
                         tapSat = 0.5 * (f2L + f2R);
                     }
-                    const double f2Weight = std::clamp((vFBal + 1.0) * 0.5, 0.0, 1.0);
-                    const double blend2 = vFBal < 0.0 ? f2Weight * 2.0 : 1.0;
+                    // Balance crossfades the chain's two taps, after Filter 1 and after Filter 2, across its
+                    // whole travel (vl::filterBalanceShare): Centre is half of each.
+                    const double blend2 = filterBalanceShare(vFBal);
                     sigL = f1L * (1.0 - blend2) + f2L * blend2;
                     sigR = f1R * (1.0 - blend2) + f2R * blend2;
                     break;
@@ -2182,7 +2085,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                                                              d.hilbertCoefs, -1.0);
                     const double f2R =
                         v.filt2R.processFilt2(sigR, filt2Type, fc2, vRes2, d.osRate, postPole1Sat, d.hilbertCoefs, 1.0);
-                    const double w2 = std::clamp((vFBal + 1.0) * 0.5, 0.0, 1.0);
+                    const double w2 = filterBalanceShare(vFBal);
                     const double w1 = 1.0 - w2;
                     sigL = f1L * w1 + f2L * w2;
                     sigR = f1R * w1 + f2R * w2;
@@ -2217,7 +2120,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                                                              d.hilbertCoefs, -1.0);
                     const double f2R = v.filt2R.processFilt2(src2R, filt2Type, fc2, vRes2, d.osRate, postPole1Sat,
                                                              d.hilbertCoefs, 1.0);
-                    const double w2 = std::clamp((vFBal + 1.0) * 0.5, 0.0, 1.0);
+                    const double w2 = filterBalanceShare(vFBal);
                     const double w1 = 1.0 - w2;
                     sigL = (f1L * w1 + f2L * w2) * 1.45;
                     sigR = (f1R * w1 + f2R * w2) * 1.45;
@@ -2253,10 +2156,18 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     busDirectSub += subSig * vSubLvl * ampEnvVal * velGain * punchAmpBoost * levelGain * 0.46;
 
                 if (s == 0 && v.note == d.lastNote && v.unisonSlot == 0) {
+                    // The live values the editor draws: this voice's, with its own routes.
+                    liveSeen = true;
                     lastEffCut1 = fc1;
                     lastEffCut2 = fc2;
                     lastEffDrive = vDrive;
                     lastEffMorph = vMorph;
+                    lastEffDetune = vDetune;
+                    lastEffShape = vShape;
+                    lastEffBal = vFBal;
+                    lastEffDensity = vDensity;
+                    lastEffRes1 = vRes1;
+                    lastEffRes2 = vRes2;
                 }
             }
 
@@ -2334,9 +2245,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             d.scopeWrite = (d.scopeWrite + 1u) % TelemetrySnapshot::kScopePoints;
         }
 
-        lastEffDetune = effDetune;
-        lastEffShape = effShape;
-        lastEffBal = effFBal;
+        if (!liveSeen) {
+            // No note of its own: what every voice shares (the controls with the LFOs on them).
+            lastEffDetune = effDetune;
+            lastEffShape = effShape;
+            lastEffBal = effFBal;
+            lastEffDensity = densBase;
+            lastEffRes1 = std::min(effRes1, 0.99);
+            lastEffRes2 = std::min(res2Base, 0.99);
+        }
     }
 
     d.meterPeakL = std::max(blockPeakL, d.meterPeakL * 0.90f);
@@ -2367,6 +2284,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     d.snap.effMorph = static_cast<float>(lastEffMorph);
     d.snap.effDetune = static_cast<float>(lastEffDetune);
     d.snap.effFilterBal = static_cast<float>(lastEffBal);
+    d.snap.effDensity = static_cast<float>(lastEffDensity);
+    d.snap.effRes1 = static_cast<float>(lastEffRes1);
+    d.snap.effRes2 = static_cast<float>(lastEffRes2);
     d.snap.lfo1Value = static_cast<float>(lastLfo1);
     d.snap.lfo2Value = static_cast<float>(lastLfo2);
     d.snap.lfo1Phase = static_cast<float>(d.lfo1.phase());
@@ -2424,6 +2344,8 @@ void Engine::filterImpulse(bool second, int type, float cutoffHz, float res01, b
     // adds of its own (the ladder's noise floor, even-order colour) is the same in both and cancels.
     constexpr double kLevel = 0.02; // well inside the ladder's linear range
     MultiFilterChannel up, down;
+    up.prepare(sampleRate);
+    down.prepare(sampleRate);
     up.reset(1u);
     down.reset(1u);
     const auto hilbert = hba::dsp::HilbertCoefs::make(sampleRate);

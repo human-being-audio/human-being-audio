@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "vl/envelope.h"
 #include "vl/params.h"
 #include "vl/preset.h"
+#include "vl/route_map.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <set>
 #include <string>
 #include <string_view>
@@ -187,4 +191,216 @@ TEST_CASE("Valence routes keep their response maps in presets and sessions", "[c
     restored[3].map = hba::dsp::straightMap(false);
     vl::parseMatrixMaps("not json", restored);
     CHECK(restored[3].map.empty());
+}
+
+TEST_CASE("The init patch plays the wheel and aftertouch through routes; a preset only through its own",
+          "[core][matrix]") {
+    // The moves the engine used to hard-wire, as ordinary routes: aftertouch +0.45 and +0.35 octave on the
+    // cutoffs and +0.25 on the wave morph, the wheel +0.35 on LFO 1's depth.
+    const auto init = vl::defaultModMatrix();
+    const auto moves = [&](vl::ModSource source, vl::ModDest dest) {
+        double total = 0.0;
+        for (const auto& slot : init) {
+            if (slot.source == source && slot.dest == dest)
+                total += static_cast<double>(slot.amount) * vl::modDestInfo(dest).reach;
+        }
+        return total;
+    };
+    CHECK(moves(vl::ModSource::aftertouch, vl::ModDest::cutoff1) == Catch::Approx(0.45).margin(1.0e-6));
+    CHECK(moves(vl::ModSource::aftertouch, vl::ModDest::cutoff2) == Catch::Approx(0.35).margin(1.0e-6));
+    CHECK(moves(vl::ModSource::aftertouch, vl::ModDest::wtMorph) == Catch::Approx(0.25).margin(1.0e-6));
+    CHECK(moves(vl::ModSource::modWheel, vl::ModDest::lfo1Amt) == Catch::Approx(0.35).margin(1.0e-6));
+    // Twelve slots stay free for the player.
+    CHECK(std::count_if(init.begin(), init.end(),
+                        [](const vl::ModSlot& s) { return s.source == vl::ModSource::off; }) == vl::kModSlotCount - 4);
+
+    // A preset's matrix is what its file lists: no routes when it lists none, the rest off when it lists some.
+    const auto none = vl::parsePreset(R"({"name": "Bare"})");
+    REQUIRE(none.has_value());
+    CHECK(none->modMatrix == vl::ModMatrix{});
+    const auto one = vl::parsePreset(R"({"modMatrix": [{"source": "Macro 1", "dest": "Drive", "amount": 0.5}]})");
+    REQUIRE(one.has_value());
+    CHECK(one->modMatrix[0].source == vl::ModSource::macro1);
+    for (std::size_t i = 1; i < one->modMatrix.size(); ++i)
+        CHECK(one->modMatrix[i].source == vl::ModSource::off);
+    // The init patch keeps its routes through a save and a load.
+    const auto saved = vl::parsePreset(vl::serialisePreset(vl::Preset{}));
+    REQUIRE(saved.has_value());
+    CHECK(saved->modMatrix == init);
+}
+
+TEST_CASE("The envelope and glide formulas put each stage's end at the time its control shows", "[core][time]") {
+    using vl::EnvStage;
+    CHECK(vl::kEnvAttackTimeConstants == Catch::Approx(std::log(vl::kEnvAttackAim / (vl::kEnvAttackAim - 1.0))));
+    CHECK(vl::kEnvStageTimeConstants == Catch::Approx(std::log(1000.0)));
+    CHECK(vl::kGlideSpan == Catch::Approx(1.0 - std::exp(-vl::kGlideCurve)));
+    // From the shortest time each control offers (above the engine's floors, which only a route reaches).
+    for (double time : {0.005, 0.05, 0.35, 2.0, 8.0}) {
+        CAPTURE(time);
+        // Attack: full at its time, not before.
+        CHECK(vl::envelopeLevelAt(EnvStage::attack, time, time, 0.0) == Catch::Approx(1.0).margin(1.0e-12));
+        CHECK(vl::envelopeLevelAt(EnvStage::attack, 0.999 * time, time, 0.0) < 1.0);
+        CHECK(vl::envAttackSecondsFrom(0.0, time) == Catch::Approx(time).epsilon(1.0e-12));
+        // From halfway up, it gets there sooner, on the same curve.
+        const double halfway = vl::envAttackSecondsFrom(0.5, time);
+        CHECK(halfway < time);
+        CHECK(vl::envelopeLevelAt(EnvStage::attack, halfway, time, 0.5) == Catch::Approx(1.0).margin(1.0e-12));
+        // Decay: 60 dB of the way from full to the sustain level at its time.
+        for (double sustain : {0.0, 0.3, 0.72}) {
+            const double gap = vl::envelopeLevelAt(EnvStage::decay, time, time, 1.0, sustain) - sustain;
+            CHECK(gap == Catch::Approx((1.0 - sustain) * 1.0e-3).epsilon(1.0e-9));
+        }
+        // Release: 60 dB below where it started at its time.
+        for (double from : {1.0, 0.72, 0.1}) {
+            CHECK(20.0 * std::log10(vl::envelopeLevelAt(EnvStage::release, time, time, from) / from) ==
+                  Catch::Approx(-60.0).margin(1.0e-9));
+        }
+        // Glide: on its way, then there at its time.
+        CHECK(vl::glideProgressAt(0.0, time) == 0.0);
+        CHECK(vl::glideProgressAt(0.5 * time, time) > 0.5);
+        CHECK(vl::glideProgressAt(0.999 * time, time) < 1.0);
+        CHECK(vl::glideProgressAt(time, time) == 1.0);
+        CHECK(vl::glideProgressAt(time * (1.0 - 1.0e-9), time) == Catch::Approx(1.0).margin(1.0e-8));
+    }
+    CHECK(vl::glideProgressAt(0.01, 0.0) == 1.0); // no glide: there at once
+    // A held note: up, down to the sustain, then released from the sustain.
+    const double a = 0.01, d = 0.2, s = 0.5, r = 0.3, gate = 1.0;
+    CHECK(vl::adsrLevelAt(a, a, d, s, r, gate) == Catch::Approx(1.0));
+    CHECK(vl::adsrLevelAt(a + d, a, d, s, r, gate) == Catch::Approx(s + (1.0 - s) * 1.0e-3));
+    CHECK(vl::adsrLevelAt(gate + r, a, d, s, r, gate) ==
+          Catch::Approx(vl::adsrLevelAt(gate, a, d, s, r, gate) * 1.0e-3));
+    // Released during the attack: the release starts from wherever the attack had got to.
+    const double early = vl::adsrLevelAt(0.5 * a, a, d, s, r, 0.5 * a);
+    CHECK(early < 1.0);
+    CHECK(vl::adsrLevelAt(0.5 * a + r, a, d, s, r, 0.5 * a) == Catch::Approx(early * 1.0e-3));
+}
+
+TEST_CASE("Filter Balance is a crossfade wherever it applies", "[core]") {
+    CHECK(vl::filterBalanceApplies(vl::FilterRouting::serial4));
+    CHECK_FALSE(vl::filterBalanceApplies(vl::FilterRouting::serial6));
+    CHECK(vl::filterBalanceApplies(vl::FilterRouting::parallel));
+    CHECK(vl::filterBalanceApplies(vl::FilterRouting::split));
+    CHECK(vl::filterBalanceShare(-1.0) == 0.0);
+    CHECK(vl::filterBalanceShare(0.0) == 0.5);
+    CHECK(vl::filterBalanceShare(1.0) == 1.0);
+    CHECK(vl::filterBalanceShare(-0.5) == Catch::Approx(0.25));
+    CHECK(vl::filterBalanceShare(-3.0) == 0.0);
+    CHECK(vl::filterBalanceShare(3.0) == 1.0);
+    // The control's text says the same: Centre, then how far toward each filter.
+    CHECK(vl::formatValue(vl::spec(vl::ParamId::filterBalance), 0.0f) == "Center");
+}
+
+TEST_CASE("A route's map plays exactly what the editor draws", "[core][matrix][maps]") {
+    using hba::dsp::Segment;
+    using hba::dsp::maps::make;
+    struct Case {
+        const char* name;
+        hba::dsp::MapCurve map;
+    };
+    hba::dsp::MapCurve staircase;
+    for (int i = 0; i < 16; ++i)
+        hba::dsp::addMapPoint(staircase, {static_cast<float>(i) / 16.0f, i % 2 ? 1.0f : -1.0f, 0.0f, Segment::hold});
+    hba::dsp::MapCurve zigzag;
+    for (int i = 0; i < 16; ++i) {
+        const float x = 0.03f + 0.06f * static_cast<float>(i) + 0.004f * static_cast<float>(i % 3);
+        hba::dsp::addMapPoint(zigzag, {x, i % 2 ? 1.0f : -1.0f, (i % 5 - 2) * 0.5f, Segment::line});
+    }
+    const std::array<Case, 9> cases{{
+        {"straight", make({{0.0f, -1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}})},
+        {"tension +1", make({{0.0f, -1.0f, 1.0f}, {1.0f, 1.0f, 0.0f}})},
+        {"tension -1", make({{0.0f, -1.0f, -1.0f}, {1.0f, 1.0f, 0.0f}})},
+        {"tension +1 on 2%", make({{0.49f, -1.0f, 1.0f}, {0.51f, 1.0f, 0.0f}})},
+        {"hold step at 0.3", make({{0.0f, -1.0f, 0.0f, Segment::hold}, {0.3f, 1.0f, 0.0f}})},
+        {"hold step on a step edge", make({{0.0f, -1.0f, 0.0f, Segment::hold}, {0.25f, 1.0f, 0.0f}})},
+        {"smooth 3%", make({{0.5f, -1.0f, 0.0f, Segment::smooth}, {0.53f, 1.0f, 0.0f}})},
+        {"16-step staircase", staircase},
+        {"16-point zigzag", zigzag},
+    }};
+    for (const auto& c : cases) {
+        for (bool bipolar : {false, true}) {
+            CAPTURE(c.name, bipolar);
+            vl::RouteMap route;
+            route.build(c.map, bipolar);
+            const auto source = [bipolar](double x01) { return bipolar ? 2.0 * x01 - 1.0 : x01; };
+            // At each breakpoint and just either side of it (well inside one of the table's 256 steps): exact.
+            for (int p = 0; p < c.map.count; ++p) {
+                const double x = static_cast<double>(c.map.points[static_cast<std::size_t>(p)].x);
+                for (double dx : {-1.0e-3, -1.0e-5, 0.0, 1.0e-5, 1.0e-3}) {
+                    const double src = source(std::clamp(x + dx, 0.0, 1.0));
+                    CHECK(route(src) == hba::dsp::mapSource(c.map, src, bipolar));
+                }
+            }
+            // Everywhere else within kTolerance's neighbourhood of the drawn map.
+            double worst = 0.0;
+            constexpr int kProbes = 200000;
+            for (int i = 0; i <= kProbes; ++i) {
+                const double src = source(static_cast<double>(i) / kProbes);
+                worst = std::max(worst, std::abs(route(src) - hba::dsp::mapSource(c.map, src, bipolar)));
+            }
+            CHECK(worst < 1.0e-3);
+        }
+    }
+    // An empty map is the source itself.
+    vl::RouteMap straight;
+    straight.build({}, true);
+    CHECK(straight(-0.37) == -0.37);
+    CHECK(straight.exactSteps() == 0);
+}
+
+TEST_CASE("Rates read back as written: two figures below 1 Hz, and a synced LFO's note value", "[core][text]") {
+    using vl::ParamId;
+    const auto& rate = vl::spec(ParamId::lfo1Rate);
+    CHECK(vl::formatValue(rate, 0.05f) == "0.050 Hz");
+    CHECK(vl::formatValue(rate, 0.85f) == "0.85 Hz");
+    CHECK(vl::formatValue(rate, 2.4f) == "2.4 Hz");
+    CHECK(vl::formatValue(vl::spec(ParamId::cutoff1), 99.97f) == "100 Hz"); // the form of the value it shows
+    CHECK(vl::formatValue(vl::spec(ParamId::ampDecay), 0.9996f) == "1.00 s");
+
+    // Every Hz and seconds control: the text reads back within half of its last digit, and the value read
+    // back writes the same text.
+    const auto lastDigit = [](const std::string& text) {
+        const auto dot = text.find('.');
+        int decimals = 0;
+        for (auto i = dot == std::string::npos ? text.size() : dot + 1;
+             i < text.size() && std::isdigit(static_cast<unsigned char>(text[i])) != 0; ++i)
+            ++decimals;
+        const double scale = text.find("k Hz") != std::string::npos  ? 1000.0
+                             : text.find(" ms") != std::string::npos ? 0.001
+                                                                     : 1.0;
+        return std::pow(10.0, -decimals) * scale;
+    };
+    for (const auto& s : vl::kParams) {
+        if (s.kind != vl::ParamKind::continuous || (s.unit != "Hz" && s.unit != "s"))
+            continue;
+        CAPTURE(s.key);
+        for (int i = 0; i <= 400; ++i) {
+            const float v = vl::fromNormalised(s, static_cast<float>(i) / 400.0f);
+            const auto text = vl::formatValue(s, v);
+            CAPTURE(v, text);
+            const auto back = vl::parseValueText(s, text);
+            REQUIRE(back.has_value());
+            CHECK(vl::formatValue(s, *back) == text);
+            if (text != "Off")
+                CHECK(std::abs(static_cast<double>(*back - v)) <= 0.5 * lastDigit(text) * 1.0001 + 1.0e-6);
+            // Below 1 Hz a rate keeps two significant figures (of the value it shows).
+            if (s.unit == "Hz" && v < 0.995f)
+                CHECK(lastDigit(text) <= 0.1 * static_cast<double>(*back) + 1.0e-6);
+        }
+    }
+
+    // A synced LFO shows the note value it plays; that text selects the same note value.
+    vl::Params params;
+    params[ParamId::lfo1Shape] = static_cast<float>(vl::LfoShape::syncSine);
+    CHECK(vl::rateIsSynced(ParamId::lfo1Rate, params));
+    CHECK_FALSE(vl::rateIsSynced(ParamId::lfo2Rate, params));
+    CHECK_FALSE(vl::rateIsSynced(ParamId::cutoff1, params));
+    for (int i = 0; i < vl::kSyncDivisionCount; ++i) {
+        const auto text = vl::formatLfoRate(vl::syncDivisionRate(i), true);
+        CHECK(text == vl::syncDivisionLabel(i));
+        const auto back = vl::parseValueText(rate, text);
+        REQUIRE(back.has_value());
+        CHECK(vl::formatLfoRate(*back, true) == text);
+    }
+    CHECK(vl::parseValueText(rate, "1/8T") == Catch::Approx(vl::syncDivisionRate(10)));
+    CHECK(vl::formatLfoRate(0.05f, false) == "0.050 Hz");
 }

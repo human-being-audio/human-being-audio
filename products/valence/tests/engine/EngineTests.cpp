@@ -7,10 +7,18 @@
 //   - Bass mono-sub LR4 crossover & Direct Sub L/R phase correlation (> +0.995 below 100 Hz)
 //   - Tempo-synced PPQ LFO lock, Audio-Rate Filter FM, sweep continuity, and 16-voice CPU budget
 #include "vl/engine.h"
+#include "vl/envelope.h"
 #include "vl/preset.h"
+
+#include "adsr.h"
+#include "comb.h"
+#include "fx.h"
+#include "shapers.h"
 
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
+#include <hba/dsp/random.h>
+#include <hba/dsp/svf.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -19,6 +27,8 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <complex>
+#include <utility>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -520,32 +530,35 @@ TEST_CASE("Metrology: PDC latency, Poly16 glide, <15ms shared IFFT init, Hermite
         CHECK(fLate > 245.0);
     }
 
-    // 4. Hermite delay-compensated Comb+ resonates cleanly on pitch (< ±12 cents, Welch PSD)
+    // 4. Hermite delay-compensated Comb+ resonates on pitch in a played voice (< ±3 cents, Welch PSD): quiet
+    //    noise, so the comb stays in its linear range (driven into its guard a comb's peak smears and moves).
     {
         vl::Params p = dryCleanBase();
         p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
         p[vl::ParamId::osc1Wave] = 2.0f; // Tri->Sine
         p[vl::ParamId::wtMorph] = 1.0f;  // Pure sine (no upper harmonics)
         p[vl::ParamId::oscBalance] = -1.0f;
-        p[vl::ParamId::noiseLevel] = 1.0f;
+        p[vl::ParamId::noiseLevel] = 0.2f;
         p[vl::ParamId::subLevel] = 0.0f;
         p[vl::ParamId::filt1Type] = static_cast<float>(vl::Filt1Type::combPos);
         p[vl::ParamId::cutoff1] = 440.0f;
-        p[vl::ParamId::res1] = 0.99f;
+        p[vl::ParamId::res1] = 0.97f;
         p[vl::ParamId::keyTrack] = 0.0f;
         p[vl::ParamId::filtEnvAmt] = 0.0f;
         p[vl::ParamId::ampAttack] = 0.001f;
 
         std::vector<float> outL, outR;
-        vl::Engine::renderChord(p, 48000.0, {81}, 1.50, 0.05, 2, outL, outR);
-        // Average 16 Hann-windowed frames (Welch PSD) to cancel random white-noise bin variance
-        constexpr std::size_t kWin = 4096;
+        // Middle C: its sine sits between the comb's teeth (on a tooth it would drive the comb into its guard).
+        vl::Engine::renderChord(p, 48000.0, {60}, 6.0, 0.05, 2, outL, outR);
+        // Average 64 half-overlapping Hann-windowed frames of 8192 (Welch PSD) to cancel the noise's bin
+        // variance: the tooth is a few hertz wide, and a few frames leave its top wandering across it.
+        constexpr std::size_t kWin = 8192;
         double bestHz = 440.0;
         double bestPow = -1.0;
-        for (double hz = 400.0; hz <= 480.0; hz += 1.0) {
+        for (double hz = 425.0; hz <= 455.0; hz += 0.25) {
             double powSum = 0.0;
-            for (int seg = 0; seg < 16; ++seg) {
-                const double m = dftMagAtHz(outL, 4096u + static_cast<std::size_t>(seg) * 3500u, kWin, hz, 48000.0);
+            for (std::size_t seg = 0; seg < 64; ++seg) {
+                const double m = dftMagAtHz(outL, 4096u + seg * (kWin / 2), kWin, hz, 48000.0);
                 powSum += m * m;
             }
             if (powSum > bestPow) {
@@ -555,7 +568,7 @@ TEST_CASE("Metrology: PDC latency, Poly16 glide, <15ms shared IFFT init, Hermite
         }
         const double cents = 1200.0 * std::log2(bestHz / 440.0);
         INFO("Hermite Comb+ target=440Hz measured=" << bestHz << "Hz err=" << cents << "ct");
-        CHECK(std::abs(cents) < 12.0);
+        CHECK(std::abs(cents) < 3.0);
     }
 
     // 5. Custom Drawable LFO Curve & live Osc 1 waveform preview populate cleanly
@@ -1180,5 +1193,504 @@ TEST_CASE("Routes with no map sound exactly as they did before maps", "[engine][
         for (std::size_t i = 0; i < plain.size(); ++i)
             diff += std::abs(static_cast<double>(changed[i] - plain[i]));
         CHECK(diff > 1.0e-2);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Truth tests: what the controls say against what the engine does, measured.
+
+namespace {
+
+constexpr double kTestRate = 48000.0;
+
+// One note held through a fresh engine at an oversampling factor; the left channel.
+std::vector<float> renderHeld(const vl::Params& p, int note, int factor, int frames,
+                              const vl::ModMatrix& matrix = vl::ModMatrix{}) {
+    vl::Engine engine;
+    engine.prepare(kTestRate, 256, factor);
+    engine.setModMatrix(matrix);
+    std::vector<float> l(static_cast<std::size_t>(frames)), r(l.size());
+    vl::Transport transport;
+    engine.noteOn(note, 0.9f);
+    for (int at = 0; at < frames; at += 256)
+        engine.process(p, transport, l.data() + at, r.data() + at, std::min(256, frames - at));
+    return l;
+}
+
+double dbOf(double gain) { return 20.0 * std::log10(std::max(gain, 1.0e-12)); }
+
+// The magnitude of a filter's impulse response at `hz` (its frequency response there).
+double responseAt(const std::vector<float>& h, double hz, double rate) {
+    std::complex<double> sum = 0.0, w = 1.0;
+    const std::complex<double> step = std::polar(1.0, -hba::dsp::kTwoPi * hz / rate);
+    for (const float v : h) {
+        sum += static_cast<double>(v) * w;
+        w *= step;
+    }
+    return std::abs(sum);
+}
+
+// The frequency of the response's peak between lo and hi: a coarse scan, then a golden-section search.
+double peakHz(const std::vector<float>& h, double lo, double hi, double rate) {
+    double best = lo, bestMag = -1.0;
+    constexpr int kScan = 40;
+    for (int k = 0; k <= kScan; ++k) {
+        const double f = lo + (hi - lo) * k / kScan;
+        if (const double m = responseAt(h, f, rate); m > bestMag) {
+            bestMag = m;
+            best = f;
+        }
+    }
+    double a = best - (hi - lo) / kScan, b = best + (hi - lo) / kScan;
+    const double g = 0.5 * (std::sqrt(5.0) - 1.0);
+    for (int it = 0; it < 40; ++it) {
+        const double c = b - g * (b - a), d = a + g * (b - a);
+        if (responseAt(h, c, rate) > responseAt(h, d, rate))
+            b = d;
+        else
+            a = c;
+    }
+    return 0.5 * (a + b);
+}
+
+} // namespace
+
+TEST_CASE("The wheel and aftertouch move only what they are routed to", "[engine][matrix]") {
+    // The init patch's controls: LFO 1 on Cutoff 1 at 12%, so a wheel hard-wired to its depth would show.
+    vl::Params p;
+    const auto render = [&](const vl::ModMatrix& matrix, float wheel, float pressure) {
+        vl::Engine engine;
+        engine.prepare(kTestRate, 256, 2);
+        engine.setModMatrix(matrix);
+        engine.setModWheel(wheel);
+        engine.setAftertouch(pressure);
+        std::vector<float> l(24064), r(l.size());
+        vl::Transport transport;
+        engine.noteOn(48, 0.9f);
+        for (std::size_t at = 0; at < l.size(); at += 256)
+            engine.process(p, transport, l.data() + at, r.data() + at, 256);
+        return std::make_pair(l, engine.telemetry());
+    };
+    // No routes: the wheel and aftertouch change nothing at all.
+    CHECK(render(vl::ModMatrix{}, 0.0f, 0.0f).first == render(vl::ModMatrix{}, 1.0f, 1.0f).first);
+    // The init patch routes them: full aftertouch opens Cutoff 1 by 0.45 octave, as it always did.
+    p = dryCleanBase();
+    p[vl::ParamId::cutoff1] = 500.0f;
+    p[vl::ParamId::keyTrack] = 0.0f;
+    const double open = static_cast<double>(render(vl::defaultModMatrix(), 0.0f, 1.0f).second.effCutoff1);
+    const double closed = static_cast<double>(render(vl::defaultModMatrix(), 0.0f, 0.0f).second.effCutoff1);
+    CHECK(closed == Catch::Approx(500.0).epsilon(1.0e-4));
+    CHECK(std::log2(open / closed) == Catch::Approx(0.45).margin(1.0e-4));
+}
+
+TEST_CASE("Oversampling leaves the noise, the triangle, the comb and Bit/Rate as they are", "[engine][quality]") {
+    const int frames = static_cast<int>(1.5 * kTestRate);
+    const auto rmsFrom = [](const std::vector<double>& x, std::size_t start) {
+        double sum = 0.0;
+        for (std::size_t i = start; i < x.size(); ++i)
+            sum += x[i] * x[i];
+        return std::sqrt(sum / static_cast<double>(x.size() - start));
+    };
+
+    SECTION("noise: the same level per hertz at every factor") {
+        // Noise is the only difference between the two renders (the rest of the voice is deterministic and
+        // linear here), so their difference is the noise as it leaves the voice, measured 200 Hz to 8 kHz.
+        std::array<double, 3> db{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            const int factor = vl::kQualityFactors[k];
+            vl::Params p = dryCleanBase();
+            p[vl::ParamId::filt1Type] = static_cast<float>(vl::Filt1Type::lp12);
+            p[vl::ParamId::noiseLevel] = 0.0f;
+            const auto clean = renderHeld(p, 48, factor, frames);
+            p[vl::ParamId::noiseLevel] = 0.5f;
+            const auto noisy = renderHeld(p, 48, factor, frames);
+            const auto hp = hba::dsp::BiquadCoefs::highpass(200.0, 0.7071, kTestRate);
+            const auto lp = hba::dsp::BiquadCoefs::lowpass(8000.0, 0.7071, kTestRate);
+            std::array<hba::dsp::BiquadState, 4> band{};
+            std::vector<double> noise(noisy.size());
+            for (std::size_t i = 0; i < noise.size(); ++i) {
+                double x = static_cast<double>(noisy[i]) - static_cast<double>(clean[i]);
+                x = band[1].process(hp, band[0].process(hp, x));
+                noise[i] = band[3].process(lp, band[2].process(lp, x));
+            }
+            db[k] = dbOf(rmsFrom(noise, static_cast<std::size_t>(0.25 * kTestRate)));
+        }
+        INFO("noise 200 Hz-8 kHz at 1x/2x/4x: " << db[0] << " / " << db[1] << " / " << db[2] << " dB");
+        CHECK(db[1] - db[0] == Catch::Approx(0.0).margin(0.25));
+        CHECK(db[2] - db[0] == Catch::Approx(0.0).margin(0.25));
+    }
+
+    SECTION("Classic VA's triangle: the same fundamental and third harmonic at every factor") {
+        const double f0 = 440.0 * std::exp2((28 - 69) / 12.0); // E1, where the leak matters most
+        std::array<double, 3> h1{}, h3{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            vl::Params p = dryCleanBase();
+            p[vl::ParamId::filt1Type] = static_cast<float>(vl::Filt1Type::lp12);
+            p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
+            p[vl::ParamId::osc1Wave] = 2.0f; // Glass Bell: triangle -> sine
+            p[vl::ParamId::wtMorph] = 0.0f;  // all triangle
+            const auto y = renderHeld(p, 28, vl::kQualityFactors[k], frames);
+            const auto count = static_cast<std::size_t>(std::lround(40.0 * kTestRate / f0)); // 40 periods
+            const auto start = static_cast<std::size_t>(0.4 * kTestRate);
+            h1[k] = dftMagAtHz(y, start, count, f0, kTestRate);
+            h3[k] = dftMagAtHz(y, start, count, 3.0 * f0, kTestRate);
+        }
+        for (std::size_t k = 1; k < 3; ++k) {
+            CAPTURE(vl::kQualityFactors[k]);
+            CHECK(dbOf(h1[k] / h1[0]) == Catch::Approx(0.0).margin(0.25));
+            CHECK(dbOf(h3[k] / h3[0]) == Catch::Approx(0.0).margin(0.25));
+        }
+    }
+
+    SECTION("Comb+: its damping in Hz, so the teeth fall off the same at every rate") {
+        for (double res : {0.3, 0.6, 0.9}) {
+            std::array<double, 3> fall{};
+            for (std::size_t k = 0; k < 3; ++k) {
+                const double rate = kTestRate * vl::kQualityFactors[k];
+                std::vector<float> h(static_cast<std::size_t>(rate));
+                vl::Engine::filterImpulse(false, static_cast<int>(vl::Filt1Type::combPos), 200.0f,
+                                          static_cast<float>(res), true, rate, h.data(), static_cast<int>(h.size()));
+                fall[k] = dbOf(responseAt(h, peakHz(h, 4980.0, 5020.0, rate), rate) /
+                               responseAt(h, peakHz(h, 195.0, 205.0, rate), rate));
+            }
+            INFO("res " << res << ": 5 kHz tooth vs 200 Hz tooth at 1x/2x/4x: " << fall[0] << " / " << fall[1] << " / "
+                        << fall[2] << " dB");
+            // The resonance multiplies what little the one-pole and the interpolator differ by near 48 kHz's
+            // Nyquist: within 0.25 dB below res 0.6, half a dB at 0.9.
+            const double margin = res < 0.7 ? 0.25 : 0.5;
+            CHECK(fall[1] - fall[0] == Catch::Approx(0.0).margin(margin));
+            CHECK(fall[2] - fall[0] == Catch::Approx(0.0).margin(margin));
+        }
+    }
+
+    SECTION("Bit/Rate: the same hold rate in Hz at every rate") {
+        for (double drive : {0.5, 0.7}) {
+            for (double rate : {48000.0, 96000.0, 192000.0, 384000.0}) {
+                CAPTURE(drive, rate);
+                vl::detail::ChannelSaturator sat;
+                sat.prepare(rate);
+                hba::dsp::XorShift32 rng(0x1234567u);
+                // The saturator's DC blocker follows the hold; undoing it (y[n] - c y[n-1] = x[n] - x[n-1])
+                // shows each new held value as a step.
+                const double c = std::exp(-hba::dsp::kTwoPi * 14.0 / rate);
+                const auto n = static_cast<int>(rate);
+                double prev = 0.0;
+                int holds = 0;
+                for (int i = 0; i < n; ++i) {
+                    const double y = sat.process(0.4 * rng.nextBipolar(), vl::SatType::bitRate, drive);
+                    if (i > 0 && std::abs(y - c * prev) > 1.0e-9)
+                        ++holds;
+                    prev = y;
+                }
+                CHECK(static_cast<double>(holds) ==
+                      Catch::Approx(vl::detail::ChannelSaturator::bitRateHoldHz(drive)).epsilon(0.02));
+            }
+        }
+    }
+}
+
+TEST_CASE("Comb filters tune their lowest tooth to the cutoff, down to 20 Hz at the highest rate", "[engine][comb]") {
+    // The highest rate the engine runs: a 384 kHz host (Engine::prepare's ceiling) at 4x.
+    constexpr double kTopRate = 384000.0 * 4.0;
+    vl::detail::VoiceComb comb;
+    comb.prepare(kTopRate);
+    CHECK(static_cast<double>(comb.size()) > comb.loopDelayFor(vl::detail::VoiceComb::kLowestHz, false) + 5.0);
+    CHECK(comb.loopDelayFor(20.0, false) > 0.99 * kTopRate / 20.0);
+
+    struct Case {
+        int type;
+        double hz, rate;
+    };
+    std::vector<Case> cases;
+    for (int type : {static_cast<int>(vl::Filt1Type::combPos), static_cast<int>(vl::Filt1Type::combNeg)}) {
+        for (double rate : {48000.0, 96000.0, 192000.0})
+            for (double hz : {41.2, 110.0, 440.0, 1000.0})
+                cases.push_back({type, hz, rate});
+        for (double hz : {20.6, 41.2}) // E0 and E1 at the top rate
+            cases.push_back({type, hz, kTopRate});
+    }
+    for (const auto& c : cases) {
+        for (double res : {0.6, 0.99}) {
+            CAPTURE(c.type, c.hz, c.rate, res);
+            std::vector<float> h(static_cast<std::size_t>(c.rate * (c.hz < 30.0 ? 1.2 : 0.6)));
+            vl::Engine::filterImpulse(false, c.type, static_cast<float>(c.hz), static_cast<float>(res), true, c.rate,
+                                      h.data(), static_cast<int>(h.size()));
+            const double tooth = peakHz(h, 0.9 * c.hz, 1.1 * c.hz, c.rate);
+            // The loop's phase is tuned exactly; what is left is its DC blocker's slope nudging the peak of a
+            // tooth below a bass note's fundamental (E0) by up to 3 cents.
+            CHECK(1200.0 * std::log2(tooth / c.hz) == Catch::Approx(0.0).margin(c.hz < 30.0 ? 3.0 : 1.0));
+        }
+    }
+}
+
+TEST_CASE("A route's response map plays in the engine exactly as drawn, at a hold step", "[engine][matrix][maps]") {
+    // A macro through a hold step at 0.3: just below it the route sends -1, at and above it +1. A table
+    // interpolating across the step would put the cutoff somewhere between.
+    vl::ModMatrix matrix{};
+    matrix[0] = {vl::ModSource::macro1, vl::ModDest::cutoff1, 0.5f};
+    matrix[0].map = hba::dsp::maps::make(
+        {{0.0f, -1.0f, 0.0f, hba::dsp::Segment::hold}, {0.3f, 1.0f, 0.0f, hba::dsp::Segment::line}});
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::cutoff1] = 500.0f;
+    p[vl::ParamId::keyTrack] = 0.0f;
+    for (float macro : {0.2985f, 0.2999f, 0.3f, 0.3015f}) {
+        CAPTURE(macro);
+        p[vl::ParamId::macro1] = macro;
+        Held held(matrix, 48, 0.9f);
+        const double cutoff = static_cast<double>(held.run(p, 80).effCutoff1);
+        const double drawn = hba::dsp::mapSource(matrix[0].map, static_cast<double>(macro), false);
+        CHECK(std::log2(cutoff / 500.0) ==
+              Catch::Approx(0.5 * vl::modDestInfo(vl::ModDest::cutoff1).reach * drawn).margin(1.0e-4));
+    }
+}
+
+TEST_CASE("Filter Balance: Centre is half of each filter in Serial 4; Serial 6 has no balance", "[engine][filters]") {
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::filt1Type] = static_cast<float>(vl::Filt1Type::lp12);
+    p[vl::ParamId::cutoff1] = 900.0f;
+    p[vl::ParamId::res1] = 0.3f;
+    p[vl::ParamId::filt2Type] = static_cast<float>(vl::Filt2Type::hp12);
+    p[vl::ParamId::cutoff2] = 600.0f;
+    p[vl::ParamId::res2] = 0.3f;
+    p[vl::ParamId::keyTrack] = 0.0f;
+    const auto at = [&](vl::FilterRouting routing, float balance) {
+        vl::Params q = p;
+        q[vl::ParamId::filterRouting] = static_cast<float>(routing);
+        q[vl::ParamId::filterBalance] = balance;
+        return renderHeld(q, 40, 2, 24000);
+    };
+    const auto rmsDiffDb = [](const std::vector<float>& a, const std::vector<float>& b) {
+        double d = 0.0, s = 0.0;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            d += (static_cast<double>(a[i]) - b[i]) * (static_cast<double>(a[i]) - b[i]);
+            s += static_cast<double>(a[i]) * a[i];
+        }
+        return 10.0 * std::log10(d / s + 1.0e-30);
+    };
+    for (const auto routing : {vl::FilterRouting::serial4, vl::FilterRouting::parallel, vl::FilterRouting::split}) {
+        CAPTURE(static_cast<int>(routing));
+        REQUIRE(vl::filterBalanceApplies(routing));
+        const auto f1 = at(routing, -1.0f), centre = at(routing, 0.0f), f2 = at(routing, 1.0f);
+        // Centre is the two filters' outputs half and half (everything after the mix is linear here) ...
+        std::vector<float> half(f1.size());
+        for (std::size_t i = 0; i < half.size(); ++i)
+            half[i] = 0.5f * (f1[i] + f2[i]);
+        CHECK(rmsDiffDb(centre, half) < -80.0);
+        // ... and sounds like neither end.
+        CHECK(rmsDiffDb(centre, f1) > -20.0);
+        CHECK(rmsDiffDb(centre, f2) > -20.0);
+    }
+    REQUIRE_FALSE(vl::filterBalanceApplies(vl::FilterRouting::serial6));
+    const auto s6 = at(vl::FilterRouting::serial6, 0.0f);
+    CHECK(at(vl::FilterRouting::serial6, -1.0f) == s6);
+    CHECK(at(vl::FilterRouting::serial6, 1.0f) == s6);
+}
+
+TEST_CASE("Live values carry the matrix's routes: Detune, Filter Balance, Density and Res", "[engine][matrix]") {
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::macro1] = 1.0f;
+    vl::ModMatrix matrix{};
+    matrix[0] = {vl::ModSource::macro1, vl::ModDest::hyperDetune, 0.5f};
+    matrix[1] = {vl::ModSource::macro1, vl::ModDest::filterBalance, -0.6f};
+    matrix[2] = {vl::ModSource::macro1, vl::ModDest::hyperDensity, 0.5f};
+    matrix[3] = {vl::ModSource::macro1, vl::ModDest::res1, 0.5f};
+    matrix[4] = {vl::ModSource::macro1, vl::ModDest::res2, -0.2f};
+    Held held(matrix, 48, 0.9f);
+    const auto tel = held.run(p, 60);
+    const auto moved = [&](vl::ModDest dest, vl::ParamId id, double amount) {
+        return static_cast<double>(p[id]) + amount * vl::modDestInfo(dest).reach;
+    };
+    CHECK(tel.effDetune == Catch::Approx(moved(vl::ModDest::hyperDetune, vl::ParamId::hyperDetune, 0.5)).margin(1e-4));
+    CHECK(tel.effFilterBal ==
+          Catch::Approx(moved(vl::ModDest::filterBalance, vl::ParamId::filterBalance, -0.6)).margin(1e-4));
+    CHECK(tel.effDensity ==
+          Catch::Approx(moved(vl::ModDest::hyperDensity, vl::ParamId::hyperDensity, 0.5)).margin(1e-4));
+    CHECK(tel.effRes1 == Catch::Approx(moved(vl::ModDest::res1, vl::ParamId::res1, 0.5)).margin(1e-4));
+    CHECK(tel.effRes2 == Catch::Approx(std::max(0.0, moved(vl::ModDest::res2, vl::ParamId::res2, -0.2))).margin(1e-4));
+    // With no note the live values are the controls'.
+    vl::Engine idle;
+    idle.prepare(kTestRate, 256, 2);
+    idle.setModMatrix(matrix);
+    std::vector<float> l(256), r(256);
+    vl::Transport transport;
+    idle.process(p, transport, l.data(), r.data(), 256);
+    CHECK(idle.telemetry().effDensity == Catch::Approx(p[vl::ParamId::hyperDensity]));
+    CHECK(idle.telemetry().effRes1 == Catch::Approx(p[vl::ParamId::res1]));
+}
+
+TEST_CASE("Envelopes peak at the attack time and are 60 dB along at the decay and release times", "[engine][time]") {
+    using vl::EnvStage;
+    constexpr double dt = 1.0 / 96000.0; // 48 kHz at 2x
+    SECTION("the engine's envelope is the drawn formula, sample by sample") {
+        for (double attack : {0.001, 0.006, 0.05, 0.3}) {
+            for (double decay : {0.05, 0.35, 2.0}) {
+                for (double sustain : {0.0, 0.72}) {
+                    CAPTURE(attack, decay, sustain);
+                    vl::detail::AdsrEnvelope env;
+                    env.trigger();
+                    long n = 0;
+                    double worst = 0.0;
+                    while (env.stage() == vl::detail::AdsrEnvelope::Stage::attack) {
+                        const double level = env.process(dt, attack, decay, sustain, 1.0);
+                        ++n;
+                        if (level < 1.0)
+                            worst = std::max(
+                                worst, std::abs(level - vl::envelopeLevelAt(EnvStage::attack,
+                                                                            static_cast<double>(n) * dt, attack, 0.0)));
+                    }
+                    // Full on the first sample at or past the attack time (or the next, where rounding lands
+                    // the curve a hair under full on the sample at the attack time itself).
+                    CHECK(static_cast<double>(n) * dt >= attack - 1.0e-9);
+                    CHECK(static_cast<double>(n) * dt <= attack + dt + 1.0e-9);
+                    const long peak = n;
+                    double atDecayTime = -1.0;
+                    while (env.stage() == vl::detail::AdsrEnvelope::Stage::decay) {
+                        const double level = env.process(dt, attack, decay, sustain, 1.0);
+                        ++n;
+                        const double t = static_cast<double>(n - peak) * dt;
+                        worst = std::max(
+                            worst, std::abs(level - vl::envelopeLevelAt(EnvStage::decay, t, decay, 1.0, sustain)));
+                        if (n - peak == std::lround(decay / dt))
+                            atDecayTime = level;
+                    }
+                    CHECK(worst < 1.0e-9);
+                    // 60 dB of the way from full to the sustain level at the decay time.
+                    CHECK(dbOf((atDecayTime - sustain) / (1.0 - sustain)) == Catch::Approx(-60.0).margin(0.01));
+                }
+            }
+        }
+        for (double release : {0.005, 0.05, 0.38, 2.0, 8.0}) {
+            CAPTURE(release);
+            vl::detail::AdsrEnvelope env;
+            env.trigger();
+            for (int i = 0; i < 9600; ++i)
+                env.process(dt, 0.001, 0.005, 0.6, release);
+            const double from = env.level();
+            env.release();
+            long n = 0;
+            double worst = 0.0, atReleaseTime = -1.0;
+            while (env.active()) {
+                const double level = env.process(dt, 0.001, 0.005, 0.6, release);
+                ++n;
+                if (env.active())
+                    worst = std::max(worst,
+                                     std::abs(level - vl::envelopeLevelAt(EnvStage::release,
+                                                                          static_cast<double>(n) * dt, release, from)));
+                if (n == std::lround(release / dt))
+                    atReleaseTime = level;
+            }
+            CHECK(worst < 1.0e-9);
+            CHECK(dbOf(atReleaseTime / from) == Catch::Approx(-60.0).margin(0.01));
+            // The voice frees itself at -100 dB.
+            CHECK(static_cast<double>(n) * dt == Catch::Approx(release * (100.0 + dbOf(from)) / 60.0).epsilon(1.0e-3));
+        }
+    }
+    SECTION("a played note's amp envelope, as the engine reports it") {
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::ampAttack] = 0.05f;
+        p[vl::ParamId::ampDecay] = 0.3f;
+        p[vl::ParamId::ampSustain] = 0.5f;
+        p[vl::ParamId::ampRelease] = 0.4f;
+        vl::Engine engine;
+        engine.prepare(kTestRate, 1, 2);
+        engine.setModMatrix(vl::ModMatrix{});
+        std::array<float, 1> l{}, r{};
+        vl::Transport transport;
+        engine.noteOn(48, 0.9f);
+        const double gate = 1.0;
+        double worst = 0.0;
+        const int frames = static_cast<int>(2.0 * kTestRate);
+        for (int i = 0; i < frames; ++i) {
+            if (i == static_cast<int>(gate * kTestRate))
+                engine.noteOff(48);
+            engine.process(p, transport, l.data(), r.data(), 1);
+            const double t = static_cast<double>(i + 1) / kTestRate;
+            if (std::abs(t - 0.05) > 2.0e-5 && std::abs(t - gate) > 2.0e-5) // one sample either side of a turn
+                worst = std::max(worst, std::abs(static_cast<double>(engine.telemetry().envAmpValue) -
+                                                 vl::adsrLevelAt(t, 0.05, 0.3, 0.5, 0.4, gate)));
+        }
+        // The drawn curve within a hundredth of a dB-ish everywhere (float telemetry, the stage turns on the
+        // sample grid).
+        CHECK(worst < 2.0e-3);
+    }
+}
+
+TEST_CASE("Glide arrives at the glide time, on the drawn curve", "[engine][time]") {
+    for (double glide : {0.1, 0.5, 1.5}) {
+        CAPTURE(glide);
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::mono);
+        p[vl::ParamId::glide] = static_cast<float>(glide);
+        p[vl::ParamId::keyTrack] = 1.0f; // Cutoff 1 follows the pitch: the live cutoff reads it
+        p[vl::ParamId::cutoff1] = 1000.0f;
+        vl::Engine engine;
+        engine.prepare(kTestRate, 1, 2);
+        engine.setPlayMode(vl::PlayMode::mono);
+        engine.setModMatrix(vl::ModMatrix{});
+        std::array<float, 1> l{}, r{};
+        vl::Transport transport;
+        engine.noteOn(48, 0.9f);
+        for (int i = 0; i < 4800; ++i)
+            engine.process(p, transport, l.data(), r.data(), 1);
+        engine.noteOff(48);
+        engine.noteOn(60, 0.9f);
+        double worst = 0.0, arrived = -1.0;
+        const int frames = static_cast<int>((glide + 0.05) * kTestRate);
+        for (int i = 0; i < frames; ++i) {
+            engine.process(p, transport, l.data(), r.data(), 1);
+            // The live cutoff is read on the sample's first oversampled step.
+            const double t = (static_cast<double>(i) + 0.5) / kTestRate;
+            const double pitch = 60.0 + 12.0 * std::log2(static_cast<double>(engine.telemetry().effCutoff1) / 1000.0);
+            worst = std::max(worst, std::abs(pitch - (48.0 + 12.0 * vl::glideProgressAt(t, glide))));
+            if (arrived < 0.0 && std::abs(pitch - 60.0) < 0.01) // within a cent
+                arrived = t;
+        }
+        CHECK(worst < 1.0e-3); // a thousandth of a semitone
+        CHECK(arrived <= glide + 1.0e-4);
+        CHECK(arrived > 0.9 * glide);
+    }
+}
+
+TEST_CASE("Reverb Size is the measured RT60 in the mid band", "[engine][fx]") {
+    for (double rate : {48000.0, 96000.0}) {
+        for (double size : {0.5, 1.0, 2.4, 4.0, 8.0}) {
+            CAPTURE(rate, size);
+            vl::detail::ModFdnReverb4 reverb;
+            reverb.prepare(rate);
+            const auto n = static_cast<std::size_t>(rate * std::max(3.0, 2.0 * size));
+            std::vector<double> band(n), broad(n);
+            hba::dsp::SvfState bp;
+            const auto c = hba::dsp::SvfCoefs::make(vl::detail::ModFdnReverb4::kRt60Hz, 1.41, rate);
+            for (std::size_t i = 0; i < n; ++i) {
+                double left = i == 0 ? 1.0 : 0.0, right = left;
+                reverb.process(left, right, 1.0, size);
+                const double wet = i == 0 ? 0.0 : 0.5 * (left + right);
+                broad[i] = wet;
+                band[i] = bp.bandpass(c, wet);
+            }
+            // T30: the Schroeder curve's fall from -5 to -35 dB, doubled.
+            const auto rt60 = [rate](const std::vector<double>& h) {
+                std::vector<double> edc(h.size());
+                double acc = 0.0;
+                for (std::size_t i = h.size(); i-- > 0;) {
+                    acc += h[i] * h[i];
+                    edc[i] = acc;
+                }
+                const auto from = static_cast<std::size_t>(0.01 * rate);
+                double t5 = -1.0;
+                for (std::size_t i = from; i < h.size(); ++i) {
+                    const double db = 10.0 * std::log10(edc[i] / edc[from]);
+                    if (t5 < 0.0 && db <= -5.0)
+                        t5 = static_cast<double>(i) / rate;
+                    if (db <= -35.0)
+                        return 2.0 * (static_cast<double>(i) / rate - t5);
+                }
+                return -1.0;
+            };
+            const double mid = rt60(band), whole = rt60(broad);
+            INFO("RT60 at 1 kHz " << mid << " s, broadband " << whole << " s");
+            CHECK(mid == Catch::Approx(size).epsilon(0.10));
+            CHECK(whole <= 1.02 * size); // the damping only shortens it
+        }
     }
 }
