@@ -279,7 +279,7 @@ MACROS = {
         ("Swirl", {"mod2Depth": 0.56, "motion": 0.48, "tract": 1.0, "sculptRes": 0.88, "beat": 1.0}),
         ("Bond", {"coupling": 0.6}),
         ("Phaser", {"sculptDepth": -0.3, "sculptRes": 0.6}),
-        ("Sub", {"subLevel": 0.4, "subWarmth": 0.7}),
+        ("Sub", {"subLevel": 0.2, "subSplit": 0.8}),
         ("Wide", {"sideGain": 0.5}),
     ],
     "long-slide.json": [
@@ -455,7 +455,7 @@ MACROS = {
         ("Width", {"sideGain": 0.708}),
     ],
     "shear-pin.json": [
-        ("Bright", {"weight": -0.9, "aShape": 0.6, "bShape": 0.6}),
+        ("Bright", {"weight": -1.0, "aShape": 0.7, "bShape": 0.7}),
         ("Shear", {"drive": 0.8}),
         ("Vowel", {"morph": 1.0, "tract": 0.654, "tractShift": 0.818}),
         ("Chatter", {"mod1Depth": 0.32, "mod3Depth": 0.32, "motion": 0.3}),
@@ -485,7 +485,7 @@ MACROS = {
         ("Width", {"width": 0.7, "sideGain": 0.333}),
     ],
     "speaking-pipe.json": [
-        ("Pipe", {"tractQ": 0.42, "tract": 0.1}),
+        ("Pipe", {"tractQ": 0.42, "tractShift": -0.1}),
         ("Grit", {"drive": 0.8}),
         ("Speak", {"morph": 1.0, "tractShift": -0.333}),
         ("Yap", {"mod2Depth": 0.2, "mod3Depth": -0.451}),
@@ -601,7 +601,7 @@ MACROS = {
         ("Pulse", {"mod1Depth": 0.2, "motion": 0.6, "growlLevel": 0.6}),
         ("Tangle", {"aPm": 0.709, "bPm": -0.709}),
         ("Growl", {"growlLevel": 1.0}),
-        ("Weight", {"subLevel": 0.32, "subWarmth": 0.7}),
+        ("Weight", {"subLevel": 0.1, "subSplit": 0.8}),
         ("Width", {"width": 1.0, "sideGain": 0.65, "growlLevel": 0.6}),
     ],
     "west-coast-reese.json": [
