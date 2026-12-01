@@ -1,0 +1,21 @@
+# The displays are controls. Filter 1's response: drag its cutoff handle to 2 kHz and 50% resonance,
+# double-click it to reset; type a value into the compact cutoff beside it.
+focus 1
+tick 20
+move 588 639
+down 588 639
+drag 630 625
+drag 677 609
+up 677 609
+expect cutoff1 2000 40
+expect res1 0.5 0.01
+tick 10
+shot graph-filter.png
+dbl 677 609
+expect cutoff1 2400 1
+expect res1 0.25 0.001
+down 960 505
+up 960 505
+type 800
+tick 10
+expect cutoff1 800 1

@@ -1,0 +1,42 @@
+# The responses page: Macro 1's route to Cutoff 1 (slot 1) takes the "Late" shape, its middle point is
+# dragged up and its depth dragged down; then a matrix row's glyph opens Macro 2's route and "Invert"
+# flips its response.
+focus 6 5
+tick 20
+expect route.1.points 0
+move 1118 646
+down 1118 646
+up 1118 646
+tick 5
+expect route.1.points 3
+expect route.1.at.0.25 0
+expect route.1.at.1 1
+move 681 612
+down 681 612
+drag 681 600
+drag 681 586
+up 681 586
+tick 5
+expect route.1.at.0.5 0.25 0.02
+expect route.1.points 3
+move 1090 515
+down 1090 515
+drag 1070 515
+drag 1053 515
+up 1053 515
+expect route.1.amount 0.09 0.02
+shot responses-macro.png
+focus 6 4
+tick 20
+move 705 548
+down 705 548
+up 705 548
+tick 20
+move 1188 706
+down 1188 706
+up 1188 706
+tick 5
+expect route.2.points 2
+expect route.2.at.0 1
+expect route.2.at.1 0
+shot responses-macro2.png

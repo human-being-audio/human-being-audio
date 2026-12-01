@@ -63,7 +63,8 @@ class PluginProcessor final : public juce::AudioProcessor,
     MacroNames macroNames() const;
     void setMacroNames(const MacroNames& names);
 
-    ModMatrix modMatrix() const noexcept { return matrixState_; }
+    // A reference: a slot carries its response curve, so a copy per read would be kilobytes every frame.
+    const ModMatrix& modMatrix() const noexcept { return matrixState_; }
     void setModMatrix(const ModMatrix& matrix);
     void setModSlot(int index, const ModSlot& slot);
 

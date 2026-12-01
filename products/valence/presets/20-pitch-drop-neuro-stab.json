@@ -50,42 +50,37 @@
         "Tone",
         "Snarl",
         "Grit",
-        "Motion",
+        "Drop",
         "Detune",
         "Weight",
-        "Envelope",
+        "Decay",
         "Space"
     ],
     "modMatrix": [
         {
             "source": "Macro 1",
             "dest": "Cutoff 1",
-            "amount": 0.5
-        },
-        {
-            "source": "Macro 1",
-            "dest": "Cutoff 2",
-            "amount": 0.35
+            "amount": 0.45
         },
         {
             "source": "Macro 2",
             "dest": "Res 1",
-            "amount": 0.45
+            "amount": 0.4
         },
         {
             "source": "Macro 3",
             "dest": "Drive",
-            "amount": 0.6
+            "amount": 0.37
+        },
+        {
+            "source": "Macro 3",
+            "dest": "FM Amt",
+            "amount": 0.3
         },
         {
             "source": "Macro 4",
-            "dest": "LFO1 Depth",
+            "dest": "LFO2 Depth",
             "amount": 0.5
-        },
-        {
-            "source": "Macro 4",
-            "dest": "LFO1 Rate",
-            "amount": 0.35
         },
         {
             "source": "Macro 5",
@@ -94,27 +89,37 @@
         },
         {
             "source": "Macro 5",
-            "dest": "Spread",
+            "dest": "Osc2 Fine",
             "amount": 0.4
         },
         {
             "source": "Macro 6",
             "dest": "Sub",
-            "amount": 0.6
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Level",
+            "amount": -0.03
         },
         {
             "source": "Macro 7",
-            "dest": "Env Amt",
-            "amount": 0.5
-        },
-        {
-            "source": "Macro 8",
-            "dest": "Reverb",
-            "amount": 0.55
+            "dest": "Filt Dec",
+            "amount": 0.45
         },
         {
             "source": "Macro 8",
             "dest": "Delay",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb Size",
             "amount": 0.4
         }
     ]

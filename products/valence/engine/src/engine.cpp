@@ -965,6 +965,9 @@ struct Engine::Impl {
     Lfo lfo2{};
     LfoCurves customCurves = defaultLfoCurves();
     ModMatrix modMatrix = defaultModMatrix();
+    // Each slot's response map baked into a table, rebuilt only when the slot's map or its source's
+    // polarity changes: the matrix is read every sample. Straight (the source as it is) while empty.
+    std::array<hba::dsp::MapTable, kModSlotCount> modMaps{};
 
     // Single summed stereo decimator + separate direct mono sub decimator
     hba::dsp::Decimator decimatorL{};
@@ -1330,7 +1333,16 @@ int Engine::latencySamples() const noexcept VL_NONBLOCKING {
 
 void Engine::setCustomLfoCurves(const LfoCurves& curves) noexcept VL_NONBLOCKING { impl_->customCurves = curves; }
 
-void Engine::setModMatrix(const ModMatrix& matrix) noexcept VL_NONBLOCKING { impl_->modMatrix = matrix; }
+void Engine::setModMatrix(const ModMatrix& matrix) noexcept VL_NONBLOCKING {
+    auto& d = *impl_;
+    for (std::size_t i = 0; i < matrix.size(); ++i) {
+        const ModSlot& next = matrix[i];
+        const ModSlot& prev = d.modMatrix[i];
+        if (!(next.map == prev.map) || modSourceBipolar(next.source) != modSourceBipolar(prev.source))
+            d.modMaps[i].build(next.map, modSourceBipolar(next.source));
+    }
+    d.modMatrix = matrix;
+}
 
 void Engine::loadUserWavetable(const float* monoSamples, std::size_t count) {
     const int slot = impl_->nextUserWtWrite_;
@@ -1531,7 +1543,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         double gLfo1Rate = 0.0, gLfo1Amt = 0.0, gLfo2Rate = 0.0, gLfo2Amt = 0.0;
         double gPhaserMix = 0.0, gPhaserRate = 0.0, gChorus = 0.0, gDelay = 0.0, gDelayTime = 0.0;
         double gReverb = 0.0, gReverbSize = 0.0, gMonoSub = 0.0;
-        for (const auto& slot : d.modMatrix) {
+        for (std::size_t slotIdx = 0; slotIdx < d.modMatrix.size(); ++slotIdx) {
+            const auto& slot = d.modMatrix[slotIdx];
             if (slot.source == ModSource::off || std::abs(slot.amount) < 1.0e-4f || modDestInfo(slot.dest).perVoice)
                 continue;
             double src = 0.0;
@@ -1570,7 +1583,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 src = macros[static_cast<std::size_t>(macroIndex(slot.source))];
                 break;
             }
-            const double val = src * static_cast<double>(slot.amount) * modDestInfo(slot.dest).reach;
+            // The route's map bends its source before the amount (straight through while it is empty).
+            const double val =
+                d.modMaps[slotIdx](src) * static_cast<double>(slot.amount) * modDestInfo(slot.dest).reach;
             switch (slot.dest) {
             case ModDest::lfo1Rate:
                 gLfo1Rate += val;
@@ -1811,7 +1826,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double vKeyNorm = std::clamp((v.currentPitchMidi - 60.0) / 36.0, -1.0, 1.0);
                 const double vTimbreBip = (d.timbre - 0.5) * 2.0;
 
-                for (const auto& slot : d.modMatrix) {
+                for (std::size_t slotIdx = 0; slotIdx < d.modMatrix.size(); ++slotIdx) {
+                    const auto& slot = d.modMatrix[slotIdx];
                     if (slot.source == ModSource::off || std::abs(slot.amount) < 1.0e-4f)
                         continue;
                     double src = 0.0;
@@ -1850,9 +1866,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                         src = macros[static_cast<std::size_t>(macroIndex(slot.source))];
                         break;
                     }
-                    // How far a full-depth route moves each destination comes from one table, which
-                    // the editor draws from too.
-                    const double val = src * static_cast<double>(slot.amount) * modDestInfo(slot.dest).reach;
+                    // The route's map bends its source first (straight through while it is empty). How far
+                    // a full-depth route moves each destination comes from one table, which the editor
+                    // draws from too.
+                    const double val =
+                        d.modMaps[slotIdx](src) * static_cast<double>(slot.amount) * modDestInfo(slot.dest).reach;
                     switch (slot.dest) {
                     case ModDest::cutoff1:
                         mCut1 += val;

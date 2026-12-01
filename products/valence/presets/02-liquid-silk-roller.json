@@ -54,39 +54,39 @@
     "outputGain": 1.5,
     "macroNames": [
         "Tone",
-        "Snarl",
-        "Grit",
-        "Motion",
+        "Hollow",
+        "Warmth",
+        "Roll",
         "Detune",
         "Weight",
-        "Envelope",
+        "Morph",
         "Space"
     ],
     "modMatrix": [
         {
             "source": "Macro 1",
             "dest": "Cutoff 1",
-            "amount": 0.5
-        },
-        {
-            "source": "Macro 1",
-            "dest": "Cutoff 2",
-            "amount": 0.35
+            "amount": 0.59
         },
         {
             "source": "Macro 2",
-            "dest": "Res 1",
-            "amount": 0.45
+            "dest": "Shape/PW",
+            "amount": 0.6
         },
         {
             "source": "Macro 3",
             "dest": "Drive",
-            "amount": 0.6
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "Res 1",
+            "amount": 0.2
         },
         {
             "source": "Macro 4",
             "dest": "LFO1 Depth",
-            "amount": 0.5
+            "amount": 0.6
         },
         {
             "source": "Macro 5",
@@ -95,28 +95,38 @@
         },
         {
             "source": "Macro 5",
-            "dest": "Spread",
-            "amount": 0.4
+            "dest": "Density",
+            "amount": 0.3
         },
         {
             "source": "Macro 6",
             "dest": "Sub",
-            "amount": 0.6
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Level",
+            "amount": -0.03
         },
         {
             "source": "Macro 7",
-            "dest": "Env Amt",
+            "dest": "WT Morph",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Delay",
             "amount": 0.5
         },
         {
             "source": "Macro 8",
             "dest": "Reverb",
-            "amount": 0.55
+            "amount": 0.6
         },
         {
             "source": "Macro 8",
-            "dest": "Delay",
-            "amount": 0.4
+            "dest": "Chorus",
+            "amount": 0.3
         }
     ]
 }

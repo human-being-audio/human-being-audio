@@ -42,22 +42,17 @@
         "Tone",
         "Snarl",
         "Grit",
-        "Motion",
-        "Morph",
+        "Wobble",
+        "Punch",
         "Weight",
-        "Envelope",
+        "Dirt",
         "Space"
     ],
     "modMatrix": [
         {
             "source": "Macro 1",
             "dest": "Cutoff 1",
-            "amount": 0.5
-        },
-        {
-            "source": "Macro 1",
-            "dest": "Cutoff 2",
-            "amount": 0.35
+            "amount": 0.4
         },
         {
             "source": "Macro 2",
@@ -67,7 +62,12 @@
         {
             "source": "Macro 3",
             "dest": "Drive",
-            "amount": 0.6
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "FM Amt",
+            "amount": 0.3
         },
         {
             "source": "Macro 4",
@@ -75,34 +75,44 @@
             "amount": 0.5
         },
         {
-            "source": "Macro 4",
-            "dest": "LFO1 Rate",
-            "amount": 0.35
+            "source": "Macro 5",
+            "dest": "Env Amt",
+            "amount": 0.34
         },
         {
             "source": "Macro 5",
-            "dest": "WT Morph",
-            "amount": 0.6
+            "dest": "Filt Dec",
+            "amount": -0.8
         },
         {
             "source": "Macro 6",
             "dest": "Sub",
-            "amount": 0.6
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Cutoff 2",
+            "amount": -0.3
         },
         {
             "source": "Macro 7",
-            "dest": "Env Amt",
-            "amount": 0.5
+            "dest": "Noise",
+            "amount": 0.35
         },
         {
             "source": "Macro 8",
             "dest": "Reverb",
-            "amount": 0.55
+            "amount": 0.35
         },
         {
             "source": "Macro 8",
             "dest": "Delay",
-            "amount": 0.4
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Chorus",
+            "amount": 0.3
         }
     ]
 }

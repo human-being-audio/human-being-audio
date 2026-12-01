@@ -19,15 +19,15 @@ tick 30
 shot lb-lb2.png
 focus 1
 tick 30
-down 420 505
-up 420 505
+down 960 505
+up 960 505
 tick 10
 type 800
 tick 30
 print cutoff1
-down 700 505
-drag 700 497
-up 700 497
+down 1000 505
+drag 1000 497
+up 1000 497
 tick 20
 print cutoff1
 right 1

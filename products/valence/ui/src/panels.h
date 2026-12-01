@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <hba/kit/voicing.h>
+
 #include "controls.h"
 
 #include <hba/kit/motion.h>
@@ -12,6 +14,18 @@
 namespace vl::ui {
 
 // A frame that ticks with the editor and owns its children.
+// Valence's voicing, in the kit's standard words (the Output page, the macro bar's summary). It has no
+// separate portamento mode: its glide applies to every note (legato modes glide only when tied).
+inline hba::kit::Voicing voicing() {
+    hba::kit::Voicing v;
+    v.mode = static_cast<int>(ParamId::playMode);
+    v.glide = static_cast<int>(ParamId::glide);
+    v.bend = static_cast<int>(ParamId::bendRange);
+    v.octave = static_cast<int>(ParamId::octave);
+    v.quality = static_cast<int>(ParamId::quality);
+    return v;
+}
+
 class Panel : public visage::Frame, public Live {
   public:
     explicit Panel(Context& context) : context_(context) { context_.live.push_back(this); }

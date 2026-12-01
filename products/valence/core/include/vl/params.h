@@ -212,6 +212,14 @@ enum class ModSource : std::uint8_t {
 
 inline constexpr int kMacroCount = 8;
 
+// Whether a source swings both ways (-1..1: the LFOs, the timbre slide about its centre, the key about
+// middle C) or rises from rest (0..1: velocity, the wheel, aftertouch, the envelopes, the macros). The
+// engine produces each source in that range, a route's response map spreads it across its width, and
+// the editor draws it so.
+constexpr bool modSourceBipolar(ModSource s) noexcept {
+    return s == ModSource::lfo1 || s == ModSource::lfo2 || s == ModSource::timbre || s == ModSource::keyTrack;
+}
+
 enum class ModDest : std::uint8_t {
     cutoff1 = 0,
     cutoff2 = 1,
@@ -262,10 +270,14 @@ enum class ModDest : std::uint8_t {
     count = 45,
 };
 
+// A route: its source, bent by its response map, times its amount, times the destination's reach. The map
+// reads the source across its range (modSourceBipolar) and sends -1..1; an empty map passes the source
+// through unchanged, as every route did before maps.
 struct ModSlot {
     ModSource source = ModSource::off;
     ModDest dest = ModDest::cutoff1;
     float amount = 0.0f; // [-1.0, +1.0]
+    hba::dsp::MapCurve map{};
 
     bool operator==(const ModSlot&) const = default;
 };
@@ -283,8 +295,18 @@ inline constexpr std::array<int, 5> kBendSemitones{2, 5, 7, 12, 24};
 inline constexpr std::array<int, 5> kOctaveOffsets{-24, -12, 0, 12, 24};
 
 enum class ParamId : std::size_t {
-    // Bank 1 (0..7): Primary DAW / hardware controller macros
-    cutoff1 = 0,
+    // Bank 1 (0..7): the assignable macros, first so Live's device panel and Push show them first
+    macro1 = 0,
+    macro2,
+    macro3,
+    macro4,
+    macro5,
+    macro6,
+    macro7,
+    macro8,
+
+    // Bank 2 (8..15): the eight a controller reaches for next
+    cutoff1,
     res1,
     drive,
     filterBalance,
@@ -293,7 +315,7 @@ enum class ParamId : std::size_t {
     hyperDensity,
     wtMorph,
 
-    // Oscillator 1 & Sub / Noise (8..14)
+    // Oscillator 1 & Sub / Noise (16..22)
     osc1Mode,
     osc1Wave,
     hyperSpread,
@@ -302,7 +324,7 @@ enum class ParamId : std::size_t {
     subShape,
     noiseLevel,
 
-    // Oscillator 2 & Cross-Modulation (15..22)
+    // Oscillator 2 & Cross-Modulation (23..30)
     osc2Mode,
     osc2Wave,
     osc2Semi,
@@ -312,7 +334,7 @@ enum class ParamId : std::size_t {
     fmAmount,
     ringMod,
 
-    // Dual Filters & Inter-Filter ADAA Saturation (23..33)
+    // Dual Filters & Inter-Filter ADAA Saturation (31..41)
     filt1Type,
     filt2Type,
     res2,
@@ -325,7 +347,7 @@ enum class ParamId : std::size_t {
     vintageAir,
     filtEnvAmt,
 
-    // Envelopes (34..41)
+    // Envelopes (42..49)
     ampAttack,
     ampDecay,
     ampSustain,
@@ -335,7 +357,7 @@ enum class ParamId : std::size_t {
     filtSustain,
     filtRelease,
 
-    // Dual LFOs (42..49)
+    // Dual LFOs (50..57)
     lfo1Shape,
     lfo1Rate,
     lfo1Dest,
@@ -345,7 +367,7 @@ enum class ParamId : std::size_t {
     lfo2Dest,
     lfo2Amt,
 
-    // Master FX Rack (50..56)
+    // Master FX Rack (58..64)
     phaserMix,
     phaserRate,
     chorusMix,
@@ -354,7 +376,7 @@ enum class ParamId : std::size_t {
     reverbMix,
     reverbDecay,
 
-    // Playability, Quality & Master Output (57..63)
+    // Playability, Quality & Master Output (65..71)
     playMode,
     glide,
     bendRange,
@@ -362,16 +384,6 @@ enum class ParamId : std::size_t {
     quality,
     outputGain,
     monoSubHz,
-
-    // Bank 9 (64..71): assignable macros, after everything else so existing automation keeps its place
-    macro1,
-    macro2,
-    macro3,
-    macro4,
-    macro5,
-    macro6,
-    macro7,
-    macro8,
 
     count
 };
@@ -507,10 +519,12 @@ struct ParamSpec {
     float def;
     float skew; // 0.0f = logarithmic (min > 0), 1.0f = linear, > 0 = power curve norm^skew
     std::span<const std::string_view> choices{};
+    // Setup choices are not automatable: Live shows an empty device panel past 64 automatable parameters.
     bool automatable = true;
 };
 
 extern const std::array<ParamSpec, kParamCount> kParams;
+inline constexpr std::size_t kMaxAutomatable = 64;
 
 inline const ParamSpec& spec(ParamId id) noexcept VL_NONBLOCKING { return kParams[static_cast<std::size_t>(id)]; }
 

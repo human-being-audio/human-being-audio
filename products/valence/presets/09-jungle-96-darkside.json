@@ -50,21 +50,16 @@
         "Snarl",
         "Grit",
         "Motion",
-        "Morph",
+        "Detune",
         "Weight",
-        "Envelope",
+        "Nasal",
         "Space"
     ],
     "modMatrix": [
         {
             "source": "Macro 1",
             "dest": "Cutoff 1",
-            "amount": 0.5
-        },
-        {
-            "source": "Macro 1",
-            "dest": "Cutoff 2",
-            "amount": 0.35
+            "amount": 0.45
         },
         {
             "source": "Macro 2",
@@ -74,7 +69,12 @@
         {
             "source": "Macro 3",
             "dest": "Drive",
-            "amount": 0.6
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "Level",
+            "amount": -0.04
         },
         {
             "source": "Macro 4",
@@ -84,32 +84,42 @@
         {
             "source": "Macro 4",
             "dest": "LFO1 Rate",
-            "amount": 0.35
+            "amount": 0.4
         },
         {
             "source": "Macro 5",
-            "dest": "WT Morph",
+            "dest": "Osc2 Fine",
             "amount": 0.6
         },
         {
             "source": "Macro 6",
             "dest": "Sub",
-            "amount": 0.6
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Level",
+            "amount": -0.03
         },
         {
             "source": "Macro 7",
-            "dest": "Env Amt",
-            "amount": 0.5
+            "dest": "Filt Bal",
+            "amount": 0.6
         },
         {
             "source": "Macro 8",
-            "dest": "Reverb",
-            "amount": 0.55
+            "dest": "Phaser Mix",
+            "amount": 0.4
         },
         {
             "source": "Macro 8",
             "dest": "Delay",
             "amount": 0.4
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Reverb",
+            "amount": 0.5
         }
     ]
 }

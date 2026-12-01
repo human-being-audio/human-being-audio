@@ -28,6 +28,12 @@ struct Editor::Impl final {
         shell.finish();
         // Where the kit's modulation menus and source chips take the player.
         context.showMatrix = [this] { context.setMotion(MotionTab::matrix); };
+        context.openMapping = [this](int source, int slot) {
+            context.mapSource = source;
+            context.mapSlot = slot;
+            context.setMotion(MotionTab::responses);
+        };
+        context.openVoicing = [this] { context.setFocus(Focus::output); };
         context.openSource = [this](int source) { context.setMotion(sourcePage(source)); };
         context.isSourceOpen = [this](int source) {
             if (context.focus != Focus::motion)
@@ -42,6 +48,8 @@ struct Editor::Impl final {
     ~Impl() {
         shell.release(); // the text field may sit on a control that is about to go
         context.showMatrix = nullptr;
+        context.openMapping = nullptr;
+        context.openVoicing = nullptr;
         context.openSource = nullptr;
         context.isSourceOpen = nullptr;
     }
@@ -67,7 +75,7 @@ void Editor::setFocus(int focus, int tab) {
     if (focus == static_cast<int>(Focus::library)) {
         c.setFocus(Focus::library);
     } else if (focus == static_cast<int>(Focus::motion)) {
-        c.setMotion(static_cast<MotionTab>(std::clamp(tab, 0, 4)));
+        c.setMotion(static_cast<MotionTab>(std::clamp(tab, 0, static_cast<int>(MotionTab::responses))));
     } else {
         c.sourceTab = std::clamp(tab, 0, 2);
         c.focus = static_cast<Focus>(std::clamp(focus, 0, static_cast<int>(Focus::output)));

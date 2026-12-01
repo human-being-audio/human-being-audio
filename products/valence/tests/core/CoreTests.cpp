@@ -5,7 +5,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <set>
+#include <string>
 #include <string_view>
 
 TEST_CASE("Valence parameter table is complete, unique, and round-trips normalization", "[core]") {
@@ -24,6 +26,20 @@ TEST_CASE("Valence parameter table is complete, unique, and round-trips normaliz
         const float back = vl::fromNormalised(s, n);
         CHECK(back == Catch::Approx(s.def).margin(1.0e-3f * (s.max - s.min) + 1.0e-4f));
         CHECK_FALSE(vl::formatValue(s, s.def).empty());
+    }
+}
+
+TEST_CASE("Live sees the macros first and no more than 64 automatable parameters", "[core]") {
+    // Live opens an empty device panel when a plug-in has more than 64 automatable parameters; Push and the
+    // panel show the first bank of eight first.
+    std::size_t automatable = 0;
+    for (const auto& s : vl::kParams)
+        automatable += s.automatable ? 1u : 0u;
+    CHECK(automatable <= vl::kMaxAutomatable);
+    for (int k = 0; k < 8; ++k) {
+        const auto& s = vl::kParams[static_cast<std::size_t>(k)];
+        CHECK(s.key == "macro" + std::to_string(k + 1));
+        CHECK(s.automatable);
     }
 }
 
@@ -120,4 +136,55 @@ TEST_CASE("Valence reads typed values the way it writes them", "[core]") {
     // Each note value has a rate that selects it.
     for (int i = 0; i < vl::kSyncDivisionCount; ++i)
         CHECK(vl::formatSyncDivision(vl::syncDivisionRate(i)) == vl::syncDivisionLabel(i));
+}
+
+TEST_CASE("Valence routes keep their response maps in presets and sessions", "[core][matrix]") {
+    using hba::dsp::Segment;
+    vl::Preset preset;
+    preset.modMatrix[0] = {vl::ModSource::lfo1, vl::ModDest::cutoff1, 0.5f};
+    preset.modMatrix[1] = {vl::ModSource::macro2, vl::ModDest::drive, -0.4f};
+    preset.modMatrix[1].map = hba::dsp::maps::make(
+        {{0.5f, 0.0f, 0.0f, Segment::line}, {0.8f, 0.6f, -0.35f, Segment::smooth}, {1.0f, 1.0f, 0.0f, Segment::hold}});
+
+    // Only the route with a map writes one, and it reads back as drawn.
+    const std::string json = vl::serialisePreset(preset);
+    std::size_t maps = 0;
+    for (auto at = json.find("\"map\""); at != std::string::npos; at = json.find("\"map\"", at + 1))
+        ++maps;
+    CHECK(maps == 1);
+    std::string err;
+    const auto back = vl::parsePreset(json, &err);
+    INFO("parse error: " << err);
+    REQUIRE(back.has_value());
+    CHECK(back->modMatrix == preset.modMatrix);
+    CHECK(back->modMatrix[0].map.empty());
+
+    // An entry without a map (every preset written before maps), or with an empty one, is straight.
+    const auto old = vl::parsePreset(R"({"modMatrix": [
+        {"source": "Macro 1", "dest": "Cutoff 1", "amount": 0.5},
+        {"source": "LFO 1", "dest": "Drive", "amount": 0.3, "map": []}]})");
+    REQUIRE(old.has_value());
+    CHECK(old->modMatrix[0].source == vl::ModSource::macro1);
+    CHECK(old->modMatrix[0].map.empty());
+    CHECK(old->modMatrix[1].map.empty());
+    // A map that is not one fails like a bad curve does.
+    CHECK_FALSE(vl::parsePreset(R"({"modMatrix": [{"source": "LFO 1", "dest": "Drive", "amount": 0.3,
+        "map": [[0.5, "up", 0.0, "line"]]}]})")
+                    .has_value());
+
+    // The session's copy: nothing while every map is straight, each slot's map when one is not.
+    CHECK(vl::serialiseMatrixMaps(vl::ModMatrix{}).empty());
+    vl::ModMatrix session = preset.modMatrix;
+    session[15].map = hba::dsp::straightMap(true);
+    vl::ModMatrix restored{};
+    restored[0].map = hba::dsp::straightMap(false); // replaced, not merged
+    vl::parseMatrixMaps(vl::serialiseMatrixMaps(session), restored);
+    for (std::size_t i = 0; i < session.size(); ++i)
+        CHECK(restored[i].map == session[i].map);
+    // A session from before maps, or one that does not read, leaves every route straight.
+    vl::parseMatrixMaps("", restored);
+    CHECK(std::all_of(restored.begin(), restored.end(), [](const vl::ModSlot& s) { return s.map.empty(); }));
+    restored[3].map = hba::dsp::straightMap(false);
+    vl::parseMatrixMaps("not json", restored);
+    CHECK(restored[3].map.empty());
 }

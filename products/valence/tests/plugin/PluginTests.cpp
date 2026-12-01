@@ -474,6 +474,20 @@ TEST_CASE("Valence host parameters read typed values and factory presets carry n
     auto* decay = proc.state.getParameter("ampDecay");
     CHECK(decay->convertFrom0to1(decay->getValueForText("350 ms")) == Catch::Approx(0.35f).margin(0.001f));
 
+    // What Live sees: the macros first, and at most 64 automatable (past that its device panel opens empty).
+    const auto& hostParams = proc.getParameters();
+    REQUIRE(hostParams.size() >= 8);
+    int automatable = 0;
+    for (auto* param : hostParams)
+        automatable += param->isAutomatable() ? 1 : 0;
+    CHECK(automatable <= 64);
+    for (int k = 0; k < 8; ++k) {
+        auto* macro = dynamic_cast<juce::RangedAudioParameter*>(hostParams[k]);
+        REQUIRE(macro != nullptr);
+        CHECK(macro->getParameterID() == juce::String("macro") + juce::String(k + 1));
+        CHECK(macro->isAutomatable());
+    }
+
     // Every factory preset names its eight macros and gives each one a target.
     vl::PluginModel model(proc);
     const auto presets = model.presets();
@@ -535,4 +549,54 @@ TEST_CASE("Valence: a matrix gesture that changed nothing leaves no undo step", 
     REQUIRE(model.canUndo());
     model.undo();
     CHECK(model.get(vl::ParamId::cutoff1) != Catch::Approx(3000.0f));
+}
+
+TEST_CASE("Valence keeps each route's response map in the session and in undo", "[plugin][state][matrix]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+    // No maps, no maps property: a session without them is saved as before.
+    CHECK_FALSE(proc.state.state.hasProperty("ValenceMatrixMaps"));
+
+    vl::ModSlot slot{vl::ModSource::macro1, vl::ModDest::cutoff1, 0.8f};
+    slot.map = hba::dsp::maps::make(
+        {{0.5f, 0.0f, 0.0f, hba::dsp::Segment::line}, {1.0f, 1.0f, 0.4f, hba::dsp::Segment::smooth}});
+    model.beginMatrixEdit();
+    model.setModSlot(3, slot);
+    model.endMatrixEdit();
+    CHECK(proc.modMatrix()[3].map == slot.map);
+
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+    vl::PluginProcessor restored;
+    restored.prepareToPlay(48000.0, 256);
+    restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(restored.modMatrix()[3] == slot);
+    for (std::size_t i = 0; i < restored.modMatrix().size(); ++i) {
+        if (i != 3)
+            CHECK(restored.modMatrix()[i].map.empty());
+    }
+
+    // Undo takes the map back with the route, and redo returns it.
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(proc.modMatrix()[3].map.empty());
+    model.redo();
+    CHECK(proc.modMatrix()[3].map == slot.map);
+
+    // Straightening the map again removes it from the session; a session saved before maps loads straight.
+    slot.map = {};
+    model.setModSlot(3, slot);
+    CHECK_FALSE(proc.state.state.hasProperty("ValenceMatrixMaps"));
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(blob.getData(), static_cast<int>(blob.getSize()));
+    REQUIRE(xml != nullptr);
+    auto tree = juce::ValueTree::fromXml(*xml);
+    REQUIRE(tree.hasProperty("ValenceMatrixMaps"));
+    tree.removeProperty("ValenceMatrixMaps", nullptr);
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), old);
+    restored.setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    CHECK(restored.modMatrix()[3].source == vl::ModSource::macro1);
+    CHECK(restored.modMatrix()[3].map.empty());
 }

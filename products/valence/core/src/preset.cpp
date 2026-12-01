@@ -4,6 +4,7 @@
 #include <hba/core/preset_json.h>
 
 #include <algorithm>
+#include <string>
 #include <string_view>
 
 namespace vl {
@@ -81,6 +82,16 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
                     const float a = entry["amount"].get<float>();
                     slot.amount = std::isfinite(a) ? std::clamp(a, -1.0f, 1.0f) : 0.0f;
                 }
+                // The route's response map, if it has one: absent (every preset before maps) or empty is
+                // straight.
+                if (const auto it = entry.find("map"); it != entry.end() && !(it->is_array() && it->empty())) {
+                    const auto map = hba::core::readMapJson(*it);
+                    if (!map) {
+                        fail(error, "bad map for modMatrix slot " + std::to_string(slotIdx + 1));
+                        return std::nullopt;
+                    }
+                    slot.map = *map;
+                }
                 preset.modMatrix[slotIdx++] = slot;
             }
             continue;
@@ -120,7 +131,7 @@ std::string serialisePreset(const Preset& preset) {
     }
     bool hasMatrix = false;
     for (const auto& slot : preset.modMatrix) {
-        if (slot.source != ModSource::off && std::abs(slot.amount) > 1.0e-4f) {
+        if ((slot.source != ModSource::off && std::abs(slot.amount) > 1.0e-4f) || !slot.map.empty()) {
             hasMatrix = true;
             break;
         }
@@ -134,13 +145,39 @@ std::string serialisePreset(const Preset& preset) {
     if (hasMatrix) {
         Json arr = Json::array();
         for (const auto& slot : preset.modMatrix) {
-            arr.push_back(Json{{"source", std::string(modSourceName(slot.source))},
-                               {"dest", std::string(modDestName(slot.dest))},
-                               {"amount", slot.amount}});
+            Json entry{{"source", std::string(modSourceName(slot.source))},
+                       {"dest", std::string(modDestName(slot.dest))},
+                       {"amount", slot.amount}};
+            if (!slot.map.empty())
+                entry["map"] = hba::core::writeMapJson(slot.map);
+            arr.push_back(std::move(entry));
         }
         root["modMatrix"] = std::move(arr);
     }
     return root.dump(2) + "\n";
+}
+
+std::string serialiseMatrixMaps(const ModMatrix& matrix) {
+    if (std::all_of(matrix.begin(), matrix.end(), [](const ModSlot& slot) { return slot.map.empty(); }))
+        return {};
+    Json arr = Json::array();
+    for (const auto& slot : matrix)
+        arr.push_back(hba::core::writeMapJson(slot.map));
+    return arr.dump();
+}
+
+void parseMatrixMaps(std::string_view json, ModMatrix& matrix) {
+    const Json root = json.empty() ? Json() : Json::parse(json, nullptr, false);
+    std::size_t i = 0;
+    if (root.is_array()) {
+        for (const auto& entry : root) {
+            if (i >= matrix.size())
+                break;
+            matrix[i++].map = hba::core::readMapJson(entry).value_or(hba::dsp::MapCurve{});
+        }
+    }
+    for (; i < matrix.size(); ++i)
+        matrix[i].map = {};
 }
 
 } // namespace vl

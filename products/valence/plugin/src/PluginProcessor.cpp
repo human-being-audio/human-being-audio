@@ -15,6 +15,9 @@ namespace vl {
 namespace {
 const juce::String kQualityId{"quality"};
 const juce::Identifier kMatrixProp{"ValenceMatrix"};
+// The routes' response maps, as JSON beside the routes (vl::serialiseMatrixMaps); absent while every
+// map is straight, so sessions without maps are saved exactly as before.
+const juce::Identifier kMatrixMapsProp{"ValenceMatrixMaps"};
 const juce::Identifier kUserWavProp{"ValenceUserWav"};
 const juce::Identifier kUserWavNameProp{"ValenceUserWavName"};
 constexpr std::size_t kMaxStoredWavSamples = 16384; // 32 frames x 512 samples (int16: ~44 KB of base64 in the state)
@@ -231,6 +234,11 @@ void PluginProcessor::syncMatrixToState() {
         encoded << static_cast<int>(s.source) << "," << static_cast<int>(s.dest) << "," << juce::String(s.amount, 4);
     }
     state.state.setProperty(kMatrixProp, encoded, nullptr);
+    const auto maps = serialiseMatrixMaps(matrixState_);
+    if (maps.empty())
+        state.state.removeProperty(kMatrixMapsProp, nullptr);
+    else
+        state.state.setProperty(kMatrixMapsProp, juce::String(maps), nullptr);
 }
 
 void PluginProcessor::reloadMatrixFromState() {
@@ -247,6 +255,8 @@ void PluginProcessor::reloadMatrixFromState() {
             }
         }
     }
+    // A session saved before maps has none: every route straight.
+    parseMatrixMaps(state.state.getProperty(kMatrixMapsProp).toString().toStdString(), loaded);
     matrixState_ = loaded;
     matrixMailbox_.set(matrixState_);
 }

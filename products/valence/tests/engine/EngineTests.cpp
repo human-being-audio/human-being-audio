@@ -7,6 +7,7 @@
 //   - Bass mono-sub LR4 crossover & Direct Sub L/R phase correlation (> +0.995 below 100 Hz)
 //   - Tempo-synced PPQ LFO lock, Audio-Rate Filter FM, sweep continuity, and 16-voice CPU budget
 #include "vl/engine.h"
+#include "vl/preset.h"
 
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
@@ -18,7 +19,11 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <fstream>
 #include <memory>
+#include <optional>
+#include <sstream>
+#include <string>
 #include <vector>
 
 namespace {
@@ -897,4 +902,283 @@ TEST_CASE("A macro moves what it is routed to, from the last of sixteen slots", 
     q[vl::ParamId::macro8] = 1.0f;
     const Render tail = renderRouted(q, wet, 48, 0.8f);
     CHECK(rmsRange(tail, 30000, 38400) > 2.0 * rmsRange(dry, 30000, 38400));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Response maps: a route's source is bent by its map before the amount.
+
+namespace {
+
+constexpr float kDriveBase = 0.2f;
+constexpr double kDriveReach = 0.75; // modDestInfo(ModDest::drive).reach
+
+// Nothing in the lower half of the source's travel, then straight up to full.
+hba::dsp::MapCurve secondHalf() {
+    return hba::dsp::maps::make(
+        {{0.5f, 0.0f, 0.0f, hba::dsp::Segment::line}, {1.0f, 1.0f, 0.0f, hba::dsp::Segment::line}});
+}
+double secondHalfAt(double position) { return std::max(0.0, 2.0 * position - 1.0); }
+
+// What a route through secondHalf() at full depth leaves Drive at, for a source value.
+double expectedDrive(vl::ModSource source, double value) {
+    const double position = vl::modSourceBipolar(source) ? 0.5 * (value + 1.0) : value;
+    return std::clamp(kDriveBase + kDriveReach * secondHalfAt(position), 0.0, 1.0);
+}
+
+vl::Params driveProbe() {
+    vl::Params p;
+    p[vl::ParamId::drive] = kDriveBase;
+    p[vl::ParamId::lfo1Amt] = 0.0f;
+    p[vl::ParamId::lfo2Amt] = 0.0f;
+    p[vl::ParamId::ampAttack] = 0.002f;
+    p[vl::ParamId::ampDecay] = 0.01f;
+    p[vl::ParamId::ampSustain] = 0.85f;
+    p[vl::ParamId::filtAttack] = 0.002f;
+    p[vl::ParamId::filtDecay] = 0.01f;
+    p[vl::ParamId::filtSustain] = 0.7f;
+    return p;
+}
+
+// One held note through a fresh engine, run long enough for every control's smoothing to settle.
+struct Held {
+    vl::Engine engine;
+    std::vector<float> l = std::vector<float>(256), r = std::vector<float>(256);
+    vl::Transport transport{};
+
+    Held(const vl::ModMatrix& matrix, int note, float velocity) {
+        engine.prepare(48000.0, 256, 2);
+        engine.setModMatrix(matrix);
+        engine.setModWheel(0.9f);
+        engine.setAftertouch(0.8f);
+        engine.setTimbre(0.9f); // +0.8 about the centre
+        engine.noteOn(note, velocity);
+    }
+    vl::TelemetrySnapshot run(const vl::Params& p, int blocks) {
+        for (int b = 0; b < blocks; ++b)
+            engine.process(p, transport, l.data(), r.data(), 256);
+        return engine.telemetry();
+    }
+};
+
+} // namespace
+
+TEST_CASE("Each source reaches its route's map in the range the engine makes it in", "[engine][matrix][maps]") {
+    vl::Params p = driveProbe();
+    for (int k = 0; k < vl::kMacroCount; ++k)
+        p[static_cast<vl::ParamId>(static_cast<int>(vl::ParamId::macro1) + k)] = 0.8f;
+    const int note = 78; // half an octave and more above middle C: key +0.5
+
+    for (int s = 1; s < static_cast<int>(vl::ModSource::count); ++s) {
+        const auto source = static_cast<vl::ModSource>(s);
+        CAPTURE(vl::modSourceName(source));
+        vl::ModMatrix matrix{};
+        matrix[6] = {source, vl::ModDest::drive, 1.0f};
+        matrix[6].map = secondHalf();
+        Held held(matrix, note, 0.9f);
+        const auto tel = held.run(p, 60);
+
+        double value = 0.0;
+        switch (source) {
+        case vl::ModSource::velocity:
+            value = static_cast<double>(0.9f);
+            break;
+        case vl::ModSource::modWheel:
+            value = static_cast<double>(0.9f);
+            break;
+        case vl::ModSource::aftertouch:
+            value = static_cast<double>(0.8f);
+            break;
+        case vl::ModSource::timbre:
+            value = (static_cast<double>(0.9f) - 0.5) * 2.0;
+            break;
+        case vl::ModSource::keyTrack:
+            value = (note - 60) / 36.0;
+            break;
+        case vl::ModSource::envAmp:
+            value = static_cast<double>(0.85f);
+            break;
+        case vl::ModSource::envFilt:
+            value = static_cast<double>(0.7f);
+            break;
+        case vl::ModSource::lfo1:
+            value = static_cast<double>(tel.lfo1Value);
+            break;
+        case vl::ModSource::lfo2:
+            value = static_cast<double>(tel.lfo2Value);
+            break;
+        default: // the macros
+            value = static_cast<double>(0.8f);
+            break;
+        }
+        CHECK(tel.effDrive == Catch::Approx(expectedDrive(source, value)).margin(2.0e-3));
+    }
+    // The table the editor draws its sources from says the same.
+    for (const auto bipolar :
+         {vl::ModSource::lfo1, vl::ModSource::lfo2, vl::ModSource::timbre, vl::ModSource::keyTrack})
+        CHECK(vl::modSourceBipolar(bipolar));
+    for (const auto unipolar :
+         {vl::ModSource::velocity, vl::ModSource::modWheel, vl::ModSource::aftertouch, vl::ModSource::envAmp,
+          vl::ModSource::envFilt, vl::ModSource::macro1, vl::ModSource::macro8})
+        CHECK_FALSE(vl::modSourceBipolar(unipolar));
+}
+
+TEST_CASE("A macro mapped to its second half moves its destination only past half way", "[engine][matrix][maps]") {
+    const vl::Params base = driveProbe();
+    vl::ModMatrix mapped{};
+    mapped[2] = {vl::ModSource::macro4, vl::ModDest::drive, 1.0f};
+    mapped[2].map = secondHalf();
+    vl::ModMatrix straight = mapped;
+    straight[2].map = {};
+
+    const auto driveAt = [&](const vl::ModMatrix& matrix, float macro) {
+        vl::Params p = base;
+        p[vl::ParamId::macro4] = macro;
+        Held held(matrix, 48, 0.9f);
+        return static_cast<double>(held.run(p, 60).effDrive);
+    };
+    for (const float macro : {0.0f, 0.25f, 0.4f, 0.5f}) {
+        CAPTURE(macro);
+        CHECK(driveAt(mapped, macro) == Catch::Approx(kDriveBase).margin(1.0e-4));
+    }
+    CHECK(driveAt(mapped, 0.75f) == Catch::Approx(kDriveBase + kDriveReach * 0.5).margin(2.0e-3));
+    CHECK(driveAt(mapped, 1.0f) == Catch::Approx(kDriveBase + kDriveReach).margin(2.0e-3));
+    // Without the map the same route is already a quarter of the way there at a quarter of the travel.
+    CHECK(driveAt(straight, 0.25f) == Catch::Approx(kDriveBase + kDriveReach * 0.25).margin(2.0e-3));
+
+    // The same holds for a destination every voice shares (read once per sample, not per voice):
+    // LFO 1's rate, three octaves up at full depth.
+    const auto lfoCyclesPerBlock = [&](float macro) {
+        vl::Params p = base;
+        p[vl::ParamId::lfo1Rate] = 1.0f;
+        p[vl::ParamId::macro4] = macro;
+        vl::ModMatrix rate{};
+        rate[9] = {vl::ModSource::macro4, vl::ModDest::lfo1Rate, 1.0f};
+        rate[9].map = secondHalf();
+        Held held(rate, 48, 0.9f);
+        const double from = static_cast<double>(held.run(p, 60).lfo1Phase);
+        const double to = static_cast<double>(held.run(p, 1).lfo1Phase);
+        return to - from + (to < from ? 1.0 : 0.0);
+    };
+    const double oneHz = 256.0 / 48000.0;
+    CHECK(lfoCyclesPerBlock(0.0f) == Catch::Approx(oneHz).epsilon(0.01));
+    CHECK(lfoCyclesPerBlock(0.45f) == Catch::Approx(oneHz).epsilon(0.01));
+    CHECK(lfoCyclesPerBlock(1.0f) == Catch::Approx(8.0 * oneHz).epsilon(0.01));
+}
+
+TEST_CASE("A bipolar source through a map: only the LFO's upper half moves the route", "[engine][matrix][maps]") {
+    vl::Params p = driveProbe();
+    p[vl::ParamId::lfo1Rate] = 4.0f;
+    vl::ModMatrix matrix{};
+    matrix[0] = {vl::ModSource::lfo1, vl::ModDest::drive, 1.0f};
+    matrix[0].map = secondHalf();
+    vl::ModMatrix unmapped = matrix;
+    unmapped[0].map = {};
+
+    Held held(matrix, 48, 0.9f);
+    Held plain(unmapped, 48, 0.9f);
+    held.run(p, 20);
+    plain.run(p, 20);
+    int below = 0, above = 0, plainBelowBase = 0;
+    for (int b = 0; b < 200; ++b) { // about four cycles
+        const auto tel = held.run(p, 1);
+        const auto lfo = static_cast<double>(tel.lfo1Value);
+        CAPTURE(b, lfo);
+        CHECK(tel.effDrive == Catch::Approx(expectedDrive(vl::ModSource::lfo1, lfo)).margin(1.0e-3));
+        if (lfo < -0.1) {
+            ++below;
+            CHECK(tel.effDrive == Catch::Approx(kDriveBase).margin(1.0e-4));
+        } else if (lfo > 0.1) {
+            ++above;
+            CHECK(tel.effDrive > kDriveBase + 0.05f);
+        }
+        if (plain.run(p, 1).effDrive < kDriveBase - 0.05f)
+            ++plainBelowBase; // unmapped, the LFO's lower half pulls Drive down
+    }
+    CHECK(below > 40);
+    CHECK(above > 40);
+    CHECK(plainBelowBase > 40);
+}
+
+namespace {
+
+std::optional<vl::Preset> factoryPreset(const std::string& stem) {
+    std::ifstream in(std::string(VL_PRESETS_DIR) + "/" + stem + ".json");
+    std::ostringstream text;
+    text << in.rdbuf();
+    return vl::parsePreset(text.str());
+}
+
+// A short phrase of a preset with its macros part way up, so their routes act; `before`, when given, is a
+// matrix the engine holds first, replaced by the preset's own before a sample is made.
+std::vector<float> renderPreset(const vl::Preset& preset, const vl::ModMatrix* before) {
+    constexpr int kBlock = 256, kBlocks = 120;
+    vl::Params p = preset.params;
+    for (int k = 0; k < vl::kMacroCount; ++k)
+        p[static_cast<vl::ParamId>(static_cast<int>(vl::ParamId::macro1) + k)] = 0.3f + 0.08f * static_cast<float>(k);
+    vl::Engine engine;
+    engine.prepare(48000.0, kBlock, 2);
+    engine.setCustomLfoCurves(preset.curves);
+    if (before != nullptr)
+        engine.setModMatrix(*before);
+    engine.setModMatrix(preset.modMatrix);
+    engine.setPlayMode(static_cast<vl::PlayMode>(p.choice(vl::ParamId::playMode)));
+    engine.setModWheel(0.7f);
+    engine.setAftertouch(0.5f);
+    engine.setTimbre(0.8f);
+    vl::Transport transport{128.0, 0.0, true};
+    std::vector<float> out(static_cast<std::size_t>(2 * kBlock * kBlocks));
+    std::vector<float> l(kBlock), r(kBlock);
+    engine.noteOn(45, 0.9f);
+    engine.noteOn(57, 0.6f);
+    for (int b = 0; b < kBlocks; ++b) {
+        if (b == 80) {
+            engine.noteOff(45);
+            engine.noteOff(57);
+        }
+        engine.process(p, transport, l.data(), r.data(), kBlock);
+        transport.ppq += 128.0 / 60.0 * kBlock / 48000.0;
+        std::copy(l.begin(), l.end(), out.begin() + 2 * kBlock * b);
+        std::copy(r.begin(), r.end(), out.begin() + 2 * kBlock * b + kBlock);
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("Routes with no map sound exactly as they did before maps", "[engine][matrix][maps]") {
+    for (const char* stem :
+         {"01-asym-reese-monolith", "64-custom-wobble-reese", "66-key-track-riddim-crush", "71-uni-4x-lfo-swarm"}) {
+        CAPTURE(stem);
+        const auto loaded = factoryPreset(stem);
+        REQUIRE(loaded.has_value());
+        vl::Preset preset = *loaded; // every route straight, whatever the file carries
+        int routes = 0;
+        for (auto& slot : preset.modMatrix) {
+            slot.map = {};
+            routes += slot.source != vl::ModSource::off ? 1 : 0;
+        }
+        REQUIRE(routes > 0);
+
+        // The same matrix with a bent map on every route.
+        vl::ModMatrix bent = preset.modMatrix;
+        for (auto& slot : bent)
+            slot.map = hba::dsp::maps::make({{0.0f, -0.3f, 0.6f, hba::dsp::Segment::smooth},
+                                             {0.6f, 0.9f, -0.4f, hba::dsp::Segment::line},
+                                             {1.0f, 0.2f, 0.0f, hba::dsp::Segment::line}});
+
+        const auto plain = renderPreset(preset, nullptr);
+        // Maps drawn and then taken off again leave the routes reading their sources exactly as before.
+        const auto restored = renderPreset(preset, &bent);
+        REQUIRE(plain.size() == restored.size());
+        CHECK(std::equal(plain.begin(), plain.end(), restored.begin()));
+
+        // And the maps act on these presets' routes: drawn, they change the sound.
+        vl::Preset mapped = preset;
+        mapped.modMatrix = bent;
+        const auto changed = renderPreset(mapped, nullptr);
+        double diff = 0.0;
+        for (std::size_t i = 0; i < plain.size(); ++i)
+            diff += std::abs(static_cast<double>(changed[i] - plain[i]));
+        CHECK(diff > 1.0e-2);
+    }
 }

@@ -15,23 +15,17 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
     status.key = [&context] {
         const auto& tel = context.model.visuals();
         return static_cast<float>(tel.activeNote) * 31.0f + static_cast<float>(tel.activeVoices) +
-               context.model.get(ParamId::playMode) * 7.0f + context.model.get(ParamId::quality) * 3.0f;
+               context.model.get(ParamId::playMode) * 7.0f + context.model.get(ParamId::quality) * 3.0f +
+               context.model.get(ParamId::glide) * 11.0f + context.model.get(ParamId::bendRange) * 5.0f;
     };
     status.text = [&context] {
         const auto& tel = context.model.visuals();
         static constexpr const char* kNames[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-        const auto choice = [&context](ParamId id) {
-            const auto& s = spec(id);
-            const auto idx = static_cast<std::size_t>(std::clamp(static_cast<int>(std::lround(context.model.get(id))),
-                                                                 0, static_cast<int>(s.choices.size()) - 1));
-            return std::string(s.choices[idx]);
-        };
+        // The held note, then the voicing summed up as every HBA instrument does it.
         std::string line;
         if (tel.activeNote >= 0)
             line = std::string(kNames[tel.activeNote % 12]) + std::to_string(tel.activeNote / 12 - 1) + "     ";
-        line += choice(ParamId::playMode) + "     " + std::to_string(std::max(0, tel.activeVoices)) + " / 16     " +
-                choice(ParamId::quality) + " OS";
-        return line;
+        return line + hba::kit::voicingSummary(context, voicing());
     };
     return hba::kit::makeMacroBar(context, std::move(status));
 }

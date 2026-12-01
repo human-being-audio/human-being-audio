@@ -85,7 +85,10 @@ class SnapshotModel final : public vl::ui::Model {
     void begin(vl::ParamId) override { ++open_; }
     void set(vl::ParamId id, float real) override { params_[id] = vl::clampToRange(vl::spec(id), real); }
     void end(vl::ParamId) override { --open_; }
-    int openGestures() const { return open_; }
+    // Matrix edits count too: a response or matrix gesture left open fails a script like a parameter's.
+    void beginMatrixEdit() override { ++matrixEdits_; }
+    void endMatrixEdit() override { --matrixEdits_; }
+    int openGestures() const { return open_ + matrixEdits_; }
     void setParamLive(vl::ParamId id, float real) { params_[id] = vl::clampToRange(vl::spec(id), real); }
     void note(bool on) {
         if (!engine_)
@@ -198,6 +201,7 @@ class SnapshotModel final : public vl::ui::Model {
     std::unique_ptr<vl::Engine> engine_;
     bool silent_ = false;
     int open_ = 0;
+    int matrixEdits_ = 0;
     std::vector<vl::Preset> bank_;
     std::string name_ = "HyperSaw Cathedral";
 };

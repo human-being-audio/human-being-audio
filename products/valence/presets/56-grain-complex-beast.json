@@ -69,21 +69,16 @@
         "Snarl",
         "Grit",
         "Motion",
-        "Morph",
+        "Grain",
         "Weight",
-        "Envelope",
+        "Bite",
         "Space"
     ],
     "modMatrix": [
         {
             "source": "Macro 1",
             "dest": "Cutoff 1",
-            "amount": 0.5
-        },
-        {
-            "source": "Macro 1",
-            "dest": "Cutoff 2",
-            "amount": 0.35
+            "amount": 0.4
         },
         {
             "source": "Macro 2",
@@ -93,7 +88,12 @@
         {
             "source": "Macro 3",
             "dest": "Drive",
-            "amount": 0.6
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "FM Amt",
+            "amount": 0.25
         },
         {
             "source": "Macro 4",
@@ -102,27 +102,42 @@
         },
         {
             "source": "Macro 5",
-            "dest": "WT Morph",
-            "amount": 0.6
+            "dest": "Shape/PW",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "Detune",
+            "amount": 0.4
         },
         {
             "source": "Macro 6",
             "dest": "Sub",
-            "amount": 0.6
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 6",
+            "dest": "Level",
+            "amount": -0.04
         },
         {
             "source": "Macro 7",
             "dest": "Env Amt",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 8",
+            "dest": "Delay",
             "amount": 0.5
         },
         {
             "source": "Macro 8",
             "dest": "Reverb",
-            "amount": 0.55
+            "amount": 0.5
         },
         {
             "source": "Macro 8",
-            "dest": "Delay",
+            "dest": "Reverb Size",
             "amount": 0.4
         }
     ]

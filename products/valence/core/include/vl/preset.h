@@ -27,6 +27,12 @@ using MacroNames = std::array<std::string, kMacroCount>;
 std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);
 std::string serialisePreset(const Preset& preset);
 
+// The matrix's response maps as the session keeps them, beside its routes: a JSON array with one entry per
+// slot, [] for a straight one. Empty when every map is (nothing to keep). Parsing sets each slot's map and
+// leaves a missing or unreadable entry straight, so older sessions load as they were.
+std::string serialiseMatrixMaps(const ModMatrix& matrix);
+void parseMatrixMaps(std::string_view json, ModMatrix& matrix);
+
 // A named LFO shape on the curve shelf, and the JSON the user's favourites and saved shapes are kept in:
 // the studio's shared user library (hba/core/user_library.h).
 using CurveShape = hba::core::NamedCurve;

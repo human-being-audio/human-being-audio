@@ -39,7 +39,7 @@ using hba::kit::vline;
 
 // What the lower deck is showing. The bench selects it; the deck follows.
 enum class Focus { source, filter1, saturate, filter2, space, output, motion, library };
-enum class MotionTab { ampEnv, filtEnv, lfo1, lfo2, matrix };
+enum class MotionTab { ampEnv, filtEnv, lfo1, lfo2, matrix, responses };
 
 class StageSpectra;
 
