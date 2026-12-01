@@ -1,0 +1,16 @@
+# Lineage 2.0 live sound & idle settle: verify sounding animation + clean settle across all views.
+focus 5
+note on
+tick 25
+focus 2
+tick 15
+focus 4
+tick 15
+focus 7
+tick 15
+focus 8 0
+tick 15
+note off
+tick 40
+focus 5
+tick 30

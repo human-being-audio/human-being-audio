@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Unified Human Being Audio web showcase renderer.
-// Links the pure C++20 engines (LivecutEngine, tf_engine, pf_engine, cl_engine, tg_engine, sb_engine, pv_engine)
-// to render 42 composed, parameter-automated, record-ready musical clips (6 per product)
-// at 48 kHz stereo float WAV + catalog metadata JSON.
+// Links the pure C++20 engines (LivecutEngine, tf_engine, pf_engine, cl_engine, tg_engine, sb_engine, pv_engine,
+// ln_engine) to render 48 composed, parameter-automated, record-ready musical clips (6 per product) at 48 kHz stereo
+// float WAV + catalog metadata JSON.
 
 #include "showcase_common.h"
 
@@ -53,12 +53,16 @@ int main(int argc, char** argv) {
             renderPrismVeinClips(repoRoot, outDir);
             return true;
         }
+        if (slug == "lineage") {
+            renderLineageClips(repoRoot, outDir);
+            return true;
+        }
         return false;
     };
 
     try {
         if (onlyProduct.empty()) {
-            std::cout << "Rendering Human Being Audio Studio Showcase (42 clips)...\n";
+            std::cout << "Rendering Human Being Audio Studio Showcase (48 clips)...\n";
             renderLivecutClips(outDir);
             renderTractFormClips(repoRoot, outDir);
             renderPoleFieldClips(repoRoot, outDir);
@@ -66,6 +70,7 @@ int main(int argc, char** argv) {
             renderTorusGlideClips(repoRoot, outDir);
             renderStrikeBodyClips(repoRoot, outDir);
             renderPrismVeinClips(repoRoot, outDir);
+            renderLineageClips(repoRoot, outDir);
         } else {
             std::cout << "Rendering Human Being Audio Showcase (" << onlyProduct << ")...\n";
             if (!renderProduct(onlyProduct)) {

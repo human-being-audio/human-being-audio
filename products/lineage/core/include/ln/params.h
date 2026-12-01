@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Single source of truth for Lineage parameters: core, DSP engine, JUCE host, and Visage UI.
+// Lineage 2.0 parameter table: single source of truth for the engine, JUCE host parameters,
+// studio kit UI, modulation destinations, and preset JSON.
 #pragma once
 
 #include <hba/dsp/lane_math.h>
@@ -15,135 +16,210 @@
 namespace ln {
 
 enum class ParamId : std::uint8_t {
-    // Bank 1 (indices 0..7): primary performance macros for DAWs & controllers.
+    // Bank 1 (0..7): Eight assignable macros first so hosts & controllers map them to Bank 1.
+    macro1,
+    macro2,
+    macro3,
+    macro4,
+    macro5,
+    macro6,
+    macro7,
+    macro8,
+
+    // Bank 2 (8..15): Main Sculpt & Strata mix
     filt1Hz,
+    filt1Res,
     drive,
     tone,
     filt2Hz,
+    filt2Res,
     genMix,
-    strataPos,
-    motion,
     subLevel,
 
-    // Gen 0 · Reese / Sync Source & Sub Lock
-    coreMode,
+    // Bank 3 (16..23): Core, Sub & Motion master
     unison,
     detune,
-    glide,
-    attack,
-    release,
     subWarmth,
     subSplit,
     subPhase,
-    octave,
-
-    // Gen 1 · Serial Sculpting Bench & Controlled Density
-    filt1Mode,
-    filt1Res,
-    driveType,
     asym,
-    filt2Mode,
-    filt2Res,
+    filt1Keytrack,
+    motion,
+
+    // Bank 4 (24..31): Strata playback & post-sculpt
+    strataPos,
+    strataSpan,
+    strataPitch,
+    strataFine,
+    strataFade,
+    postDrive,
+    postTone,
+    strataSplit,
+
+    // Bank 5 (32..39): Space, glide & amp ADSR
     disperse,
     density,
     width,
-    postDrive,
-    postTone,
+    glide,
+    attack,
+    decay,
+    sustain,
+    release,
 
-    // Gen 2 · Resampled Strata Playback, X/Y Pad & Output
-    strataSpan,
+    // Bank 6 (40..47): XY Performance Pad, core/filter/shaper models & output
+    padX,
+    padY,
+    padProgram,
+    coreMode,
+    filt1Mode,
+    driveType,
+    filt2Mode,
+    outputGain,
+
+    // Bank 7 (48..55): Strata routing, dynamics & ceiling (total = 56 automatable = 7 full banks of 8)
     strataDir,
-    strataPitch,
-    printBars,
     strataBlend,
-    strataFade,
+    strataRoute,
     strataKeytrack,
+    printBars,
+    ampVelocity,
+    limit,
+    ceiling,
+
+    // Non-automatable performance/voicing/host controls
+    padTouch,
+    padHold,
     droneNote,
     playMode,
     glideMode,
     bendRange,
-    padProgram,
-    padX,
-    padY,
-    padTouch,
-    padHold,
-    outputGain,
-    limit,
-    ceiling,
+    octave,
     quality,
 
-    // Unified 4-lane Free-Hz / Sync movement engine
-    lane1On,
-    lane1Rate,
-    lane1Phase,
-    lane1Depth,
-    lane1Shape,
-    lane1Target,
-    lane1Follow,
-    lane1Ratio,
-    lane1Mode,
-    lane1Hz,
-    lane2On,
-    lane2Rate,
-    lane2Phase,
-    lane2Depth,
-    lane2Shape,
-    lane2Target,
-    lane2Follow,
-    lane2Ratio,
-    lane2Mode,
-    lane2Hz,
-    lane3On,
-    lane3Rate,
-    lane3Phase,
-    lane3Depth,
-    lane3Shape,
-    lane3Target,
-    lane3Follow,
-    lane3Ratio,
-    lane3Mode,
-    lane3Hz,
-    lane4On,
-    lane4Rate,
-    lane4Phase,
-    lane4Depth,
-    lane4Shape,
-    lane4Target,
-    lane4Follow,
-    lane4Ratio,
-    lane4Mode,
-    lane4Hz,
+    // Six unified modulators (PR #135 musical time, feel, stepped Speed, swing, shape banks, envelopes)
+    mod1On,
+    mod1Rate,
+    mod1Phase,
+    mod1Depth,
+    mod1Shape,
+    mod1Follow,
+    mod1Ratio,
+    mod1Mode,
+    mod1Hz,
+    mod1Sustain,
+    mod1Loop,
+    mod1Feel,
+    mod1Speed,
+    mod1Swing,
+
+    mod2On,
+    mod2Rate,
+    mod2Phase,
+    mod2Depth,
+    mod2Shape,
+    mod2Follow,
+    mod2Ratio,
+    mod2Mode,
+    mod2Hz,
+    mod2Sustain,
+    mod2Loop,
+    mod2Feel,
+    mod2Speed,
+    mod2Swing,
+
+    mod3On,
+    mod3Rate,
+    mod3Phase,
+    mod3Depth,
+    mod3Shape,
+    mod3Follow,
+    mod3Ratio,
+    mod3Mode,
+    mod3Hz,
+    mod3Sustain,
+    mod3Loop,
+    mod3Feel,
+    mod3Speed,
+    mod3Swing,
+
+    mod4On,
+    mod4Rate,
+    mod4Phase,
+    mod4Depth,
+    mod4Shape,
+    mod4Follow,
+    mod4Ratio,
+    mod4Mode,
+    mod4Hz,
+    mod4Sustain,
+    mod4Loop,
+    mod4Feel,
+    mod4Speed,
+    mod4Swing,
+
+    mod5On,
+    mod5Rate,
+    mod5Phase,
+    mod5Depth,
+    mod5Shape,
+    mod5Follow,
+    mod5Ratio,
+    mod5Mode,
+    mod5Hz,
+    mod5Sustain,
+    mod5Loop,
+    mod5Feel,
+    mod5Speed,
+    mod5Swing,
+
+    mod6On,
+    mod6Rate,
+    mod6Phase,
+    mod6Depth,
+    mod6Shape,
+    mod6Follow,
+    mod6Ratio,
+    mod6Mode,
+    mod6Hz,
+    mod6Sustain,
+    mod6Loop,
+    mod6Feel,
+    mod6Speed,
+    mod6Swing,
 
     count
 };
 
 inline constexpr int kParamCount = static_cast<int>(ParamId::count);
-inline constexpr int kLaneCount = 4;
+inline constexpr int kMacroCount = 8;
+inline constexpr int kModCount = 6;
 
-enum class LaneField : std::uint8_t { on, rate, phase, depth, shape, target, follow, ratio, mode, hz };
-inline constexpr int kLaneFieldCount = 10;
-
-enum class LaneTarget : std::uint8_t {
-    filt1Hz,
-    filt2Hz,
-    tone,
-    drive,
-    strataPos,
-    strataSpan,
-    genMix,
-    disperse,
-    subPhase,
-    width,
-    density
+enum class ModField : std::uint8_t {
+    on,
+    rate,
+    phase,
+    depth,
+    shape,
+    follow,
+    ratio,
+    mode,
+    hz,
+    sustain,
+    loop,
+    feel,
+    speed,
+    swing
 };
-inline constexpr int kLaneTargetCount = 11;
+inline constexpr int kModFieldCount = 14;
 
-constexpr ParamId laneParam(int lane, LaneField field) {
-    return static_cast<ParamId>(static_cast<int>(ParamId::lane1On) + lane * kLaneFieldCount + static_cast<int>(field));
+constexpr ParamId modParam(int mod, ModField field) {
+    return static_cast<ParamId>(static_cast<int>(ParamId::mod1On) + mod * kModFieldCount + static_cast<int>(field));
 }
+constexpr ParamId macroParam(int macro) { return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + macro); }
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
-enum class Unit : std::uint8_t { none, percent, ms, cents, semitones, degrees, dB, hz };
+enum class Unit : std::uint8_t { none, percent, ms, cents, degrees, dB, hz, semitones, speed };
+enum class ModScale : std::uint8_t { automatic, none, linear, octaves, wrap };
 
 struct ParamSpec {
     std::string_view key;
@@ -153,266 +229,708 @@ struct ParamSpec {
     float max = 1.0f;
     float def = 0.0f;
     Unit unit = Unit::none;
-    // real = min + (max - min) * normalised^skew; 0.0f means logarithmic.
-    float skew = 1.0f;
+    float skew = 1.0f; // 0.0f = logarithmic
     std::span<const std::string_view> choices = {};
     bool automatable = true;
+    ModScale mod = ModScale::automatic;
+    float modReach = 0.0f; // 0 = default (2 oct for log, half-range for linear)
 };
 
-enum class CoreMode : std::uint8_t { analogReese, softSync, hardSync, tzfm, pulseReese, subFold, hyperSaw };
-enum class Filt1Mode : std::uint8_t { lp24, bp12, notch, comb, formant, postPole1, stagger5, freqShift, variSlope };
+enum class CoreMode : std::uint8_t {
+    analogReese = 0,
+    hyperSaw = 1,
+    pulseReese = 2,
+    softSync = 3,
+    hardSync = 4,
+    tzfm = 5,
+    subFold = 6,
+    virusGrain = 7
+};
+
+enum class Filt1Mode : std::uint8_t {
+    lp24 = 0,
+    postPole1 = 1,
+    variSlope = 2,
+    stagger5 = 3,
+    bp12 = 4,
+    notch = 5,
+    formant = 6,
+    comb = 7,
+    freqShift = 8
+};
+
 enum class DriveType : std::uint8_t {
-    tube,
-    fold,
-    buchla,
-    sine,
-    clip,
-    parabolic,
-    asymSoft,
-    asymTube,
-    wrap,
-    rectifier,
-    bounce,
-    curry,
-    chili
+    tube = 0,
+    fold = 1,
+    buchla = 2,
+    sine = 3,
+    clip = 4,
+    parabolic = 5,
+    asymSoft = 6,
+    asymTube = 7,
+    wrap = 8,
+    rectifier = 9,
+    bounce = 10,
+    curry = 11,
+    chili = 12,
+    rateFollow = 13
 };
-enum class Filt2Mode : std::uint8_t { notch, dualNotch, lp12, bp12, phaser };
-enum class StrataDir : std::uint8_t { forward, pingPong, reverse, scrub };
-enum class StrataBlend : std::uint8_t { blend, hiStrata, loStrata };
-enum class PlayMode : std::uint8_t { mono, legato, poly4 };
-enum class GlideMode : std::uint8_t { always, legato };
-enum class PadProgram : std::uint8_t { sculpt, reese, strata, disperse, abyss };
+
+enum class Filt2Mode : std::uint8_t { dualNotch = 0, notch = 1, lp12 = 2, bp12 = 3, phaser = 4, peak = 5 };
+
+enum class StrataDir : std::uint8_t { forward = 0, reverse = 1, pingPong = 2, scrub = 3, freeze = 4 };
+enum class StrataBlend : std::uint8_t { full = 0, hiStrata = 1, loStrata = 2 };
+enum class StrataRoute : std::uint8_t { parallel = 0, resculpt = 1 };
+enum class PadProgram : std::uint8_t { sculpt = 0, reese = 1, strata = 2, disperse = 3, abyss = 4 };
+enum class PlayMode : std::uint8_t { mono = 0, legato = 1, poly4 = 2 };
+enum class GlideMode : std::uint8_t { always = 0, legato = 1 };
+
+using ModMode = hba::dsp::LaneMode;
+using ModShape = hba::dsp::LaneWaveform;
+
 inline constexpr int kPadProgramCount = 5;
-
-enum class LaneShape : std::uint8_t { sine, triangle, rampUp, rampDown, square, steps, custom };
-using LaneMode = hba::dsp::LaneMode;
-
-namespace choices {
-inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
-inline constexpr std::array<std::string_view, 7> coreMode{"Analog Reese", "Soft Sync", "Hard Sync", "TZFM",
-                                                          "Pulse Reese",  "Sub Fold",  "HyperSaw"};
-inline constexpr std::array<std::string_view, 4> octave{"-2 oct", "-1 oct", "0 oct", "+1 oct"};
-inline constexpr std::array<std::string_view, 9> filt1Mode{
-    "LP 24", "BP 12", "Notch", "Comb", "Formant", "Post-P1", "Stagger 5", "FreqShift", "VariSlope",
-};
-inline constexpr std::array<std::string_view, 13> driveType{
-    "Tube",     "Fold",         "Buchla",    "Sine",        "Clip",        "Parabolic",   "Asym 7:1",
-    "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce", "Curry Drive", "Chili Metal",
-};
-inline constexpr std::array<std::string_view, 5> filt2Mode{"Notch", "Dual Notch", "LP 12", "BP 12", "Phaser"};
-inline constexpr std::array<std::string_view, 4> strataDir{"Forward", "Ping-Pong", "Reverse", "Scrub"};
-inline constexpr std::array<std::string_view, 3> strataBlend{"Blend", "Hi-Strata", "Lo-Strata"};
-inline constexpr std::array<std::string_view, 3> printBars{"1 bar", "2 bars", "4 bars"};
-inline constexpr std::array<std::string_view, 12> droneNote{"C1",  "C#1", "D1",  "D#1", "E1",  "F1",
-                                                            "F#1", "G1",  "G#1", "A1",  "A#1", "B1"};
-inline constexpr std::array<std::string_view, 3> playMode{"Mono", "Legato", "Poly 4"};
-inline constexpr std::array<std::string_view, 2> glideMode{"Always", "Legato"};
-inline constexpr std::array<std::string_view, 5> bendRange{"\xc2\xb1"
-                                                           "2 st",
-                                                           "\xc2\xb1"
-                                                           "7 st",
-                                                           "\xc2\xb1"
-                                                           "12 st",
-                                                           "\xc2\xb1"
-                                                           "24 st",
-                                                           "\xc2\xb1"
-                                                           "48 st"};
-inline constexpr std::array<std::string_view, 5> padProgram{"Sculpt", "Reese", "Strata", "Disperse", "Abyss"};
-inline constexpr std::array<std::string_view, 3> quality{"2\u00d7", "4\u00d7", "8\u00d7"};
-
-inline constexpr auto& laneRate = hba::dsp::kLaneRateLabels;
-inline constexpr std::array<std::string_view, 7> laneShape{"Sine",   "Triangle", "Ramp up", "Ramp down",
-                                                           "Square", "Steps",    "Custom"};
-inline constexpr std::array<std::string_view, 11> laneTarget{"Filter 1",   "Filter 2",    "Tone",    "Drive",
-                                                             "Strata Pos", "Strata Span", "Gen Mix", "Disperse",
-                                                             "Sub Phase",  "Width",       "Density"};
-inline constexpr auto& laneFollow = hba::dsp::kLaneFollowLabels;
-inline constexpr auto& laneRatio = hba::dsp::kLaneRatioLabels;
-inline constexpr auto& laneMode = hba::dsp::kLaneModeLabels;
-} // namespace choices
-
-inline constexpr std::array<int, 3> kQualityFactors{2, 4, 8};
-inline constexpr std::array<int, 3> kPrintBarCounts{1, 2, 4};
-inline constexpr std::array<int, 4> kOctaveSemitones{-24, -12, 0, 12};
-inline constexpr std::array<int, 5> kBendSemitones{2, 7, 12, 24, 48};
-using hba::dsp::kLaneRateQuarters;
-using hba::dsp::kLaneRatios;
 
 struct PadCaptions {
     std::string_view xLabel;
     std::string_view yLabel;
+    std::string_view subtitle;
 };
 
-constexpr PadCaptions padCaptions(PadProgram program) {
-    switch (program) {
+constexpr PadCaptions padCaptions(PadProgram p) {
+    switch (p) {
     case PadProgram::sculpt:
-        return {"FILTER 1 ORBIT", "ADAA DRIVE & BLOOM"};
+        return {"Filter Sweep", "Drive & Bite", "Filter 1 & 2 terrain · ADAA2 drive"};
     case PadProgram::reese:
-        return {"SYNC / DETUNE TEAR", "NOTCH CANYON & WIDTH"};
+        return {"Detune & Tone", "Notch & Width", "7-voice detuned plasma · stereo spread"};
     case PadProgram::strata:
-        return {"STRATA SCRUB POS", "GEN MIX & APERTURE"};
+        return {"Strata Pos", "Gen Mix & Span", "Multi-gen resample window & scrub"};
     case PadProgram::disperse:
-        return {"DISPERSION PIVOT", "SMEAR & DENSITY"};
+        return {"Phase Cutoff", "Disperse & Glue", "6-stage allpass smear · 3-band density"};
     case PadProgram::abyss:
-        return {"SUB WARMTH & FIT", "LOW-PASS DIVE"};
+        return {"Sub Warmth", "Deep Lowpass", "Phase-locked mono sub · harmonic halo"};
     }
-    return {"X", "Y"};
+    return {"Filter Sweep", "Drive & Bite", ""};
 }
 
+namespace choices {
+inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
+inline constexpr std::array<std::string_view, 8> coreMode{
+    "Analog Reese", "HyperSaw", "Pulse Reese", "Soft Sync", "Hard Sync", "TZFM", "Sub Fold", "Virus Grain",
+};
+inline constexpr std::array<std::string_view, 9> filt1Mode{
+    "LP 24", "Post-P1", "VariSlope", "Stagger 5", "BP 12", "Notch", "Formant", "Comb", "FreqShift",
+};
+inline constexpr std::array<std::string_view, 14> driveType{
+    "Tube",      "Fold", "Buchla",    "Sine",   "Clip",  "Parabolic", "Asym Soft",
+    "Asym Tube", "Wrap", "Rectifier", "Bounce", "Curry", "Chili",     "Rate+Follow",
+};
+inline constexpr std::array<std::string_view, 6> filt2Mode{
+    "Dual Notch", "Notch", "LP 12", "BP 12", "Phaser 12", "Peak",
+};
+inline constexpr std::array<std::string_view, 5> strataDir{"Forward", "Reverse", "Ping-Pong", "Scrub", "Freeze"};
+inline constexpr std::array<std::string_view, 3> strataBlend{"Full", "Hi-Strata", "Lo-Strata"};
+inline constexpr std::array<std::string_view, 2> strataRoute{"Parallel", "Re-Sculpt"};
+inline constexpr std::array<std::string_view, 3> printBars{"1 bar", "2 bars", "4 bars"};
+inline constexpr std::array<std::string_view, 5> padProgram{"Sculpt", "Reese", "Strata", "Disperse", "Abyss"};
+inline constexpr std::array<std::string_view, 12> droneNote{
+    "C1", "C#1", "D1", "D#1", "E1", "F1", "F#1", "G1", "G#1", "A1", "A#1", "B1",
+};
+inline constexpr std::array<std::string_view, 3> playMode{"Mono", "Legato", "Poly 4"};
+inline constexpr std::array<std::string_view, 2> glideMode{"Always", "Legato"};
+inline constexpr std::array<std::string_view, 4> bendRange{"±2 st", "±7 st", "±12 st", "±24 st"};
+inline constexpr std::array<std::string_view, 4> octave{"-2 oct", "-1 oct", "0 oct", "+1 oct"};
+inline constexpr std::array<std::string_view, 3> quality{"2×", "4×", "8×"};
+
+inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
+inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
+inline constexpr std::array<std::string_view, 9> modShape{
+    "Sine", "Triangle", "Ramp Up", "Ramp Down", "Square", "Steps", "Custom", "Drift", "ADSR",
+};
+inline constexpr std::array<std::string_view, 7> modFollow{
+    "Own", "Mod 1", "Mod 2", "Mod 3", "Mod 4", "Mod 5", "Mod 6",
+};
+inline constexpr auto& modRatio = hba::dsp::kLaneRatioLabels;
+inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Envelope", "Free", "Free R"};
+} // namespace choices
+
+inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
+inline constexpr std::array<int, 3> kPrintBarCounts{1, 2, 4};
+inline constexpr std::array<int, 4> kOctaveSemitones{-24, -12, 0, 12};
+inline constexpr std::array<int, 4> kBendSemitones{2, 7, 12, 24};
+inline constexpr std::array<int, 3> kQualityFactors{2, 4, 8};
+
 namespace detail {
-constexpr ParamSpec amount(std::string_view key, std::string_view name, float def, bool automatable = true) {
-    return {.key = key, .name = name, .def = def, .unit = Unit::percent, .automatable = automatable};
-}
-constexpr ParamSpec bipolar(std::string_view key, std::string_view name, float def, bool automatable = true) {
-    return {.key = key, .name = name, .min = -1.0f, .def = def, .unit = Unit::percent, .automatable = automatable};
-}
 constexpr ParamSpec toggle(std::string_view key, std::string_view name, bool def, bool automatable = true) {
-    return {.key = key,
-            .name = name,
-            .kind = ParamKind::toggle,
-            .def = def ? 1.0f : 0.0f,
-            .choices = choices::offOn,
-            .automatable = automatable};
+    return {key,        name, ParamKind::toggle, 0.0f,        1.0f,           def ? 1.0f : 0.0f,
+            Unit::none, 1.0f, choices::offOn,    automatable, ModScale::none, 0.0f};
 }
-constexpr ParamSpec choice(std::string_view key, std::string_view name, std::span<const std::string_view> list, int def,
-                           bool automatable = true) {
-    return {.key = key,
-            .name = name,
-            .kind = ParamKind::choice,
-            .max = static_cast<float>(list.size() - 1),
-            .def = static_cast<float>(def),
-            .choices = list,
-            .automatable = automatable};
-}
-constexpr ParamSpec ranged(std::string_view key, std::string_view name, float min, float max, float def, Unit unit,
-                           float skew = 1.0f, bool automatable = true) {
-    return {.key = key,
-            .name = name,
-            .min = min,
-            .max = max,
-            .def = def,
-            .unit = unit,
-            .skew = skew,
-            .automatable = automatable};
+constexpr ParamSpec choice(std::string_view key, std::string_view name, std::span<const std::string_view> labels,
+                           int def, bool automatable = true) {
+    return {key,
+            name,
+            ParamKind::choice,
+            0.0f,
+            static_cast<float>(labels.size() - 1),
+            static_cast<float>(def),
+            Unit::none,
+            1.0f,
+            labels,
+            automatable,
+            ModScale::none,
+            0.0f};
 }
 } // namespace detail
 
-#define LN_LANE(n, onDef, target, rate, phase, depth)                                                                  \
-    detail::toggle("lane" #n "On", "Lane " #n, onDef),                                                                 \
-        detail::choice("lane" #n "Rate", "Lane " #n " rate", choices::laneRate, rate, false),                          \
-        detail::ranged("lane" #n "Phase", "Lane " #n " phase", 0.0f, 360.0f, phase, Unit::degrees),                    \
-        detail::bipolar("lane" #n "Depth", "Lane " #n " depth", depth),                                                \
-        detail::choice("lane" #n "Shape", "Lane " #n " shape", choices::laneShape, 0, false),                          \
-        detail::choice("lane" #n "Target", "Lane " #n " target", choices::laneTarget, static_cast<int>(target),        \
-                       false),                                                                                         \
-        detail::choice("lane" #n "Follow", "Lane " #n " follow", choices::laneFollow, 0, false),                       \
-        detail::choice("lane" #n "Ratio", "Lane " #n " ratio", choices::laneRatio, 3, false),                          \
-        detail::choice("lane" #n "Mode", "Lane " #n " mode", choices::laneMode, 0, false),                             \
-        detail::ranged("lane" #n "Hz", "Lane " #n " Hz", hba::dsp::kLaneMinHz, hba::dsp::kLaneMaxHz,                   \
-                       hba::dsp::kLaneDefaultHz, Unit::hz, 0.0f, false)
+#define LN_MOD_SPECS(N, ON, RATE, PHASE, DEPTH, SHAPE, FOLLOW, RATIO, MODE, HZ)                                        \
+    detail::toggle("mod" #N "On", "Mod " #N " On", ON, false),                                                         \
+        detail::choice("mod" #N "Rate", "Mod " #N " Length", choices::modRate, RATE, false),                           \
+        {"mod" #N "Phase",                                                                                             \
+         "Mod " #N " Phase",                                                                                           \
+         ParamKind::continuous,                                                                                        \
+         0.0f,                                                                                                         \
+         360.0f,                                                                                                       \
+         PHASE,                                                                                                        \
+         Unit::degrees,                                                                                                \
+         1.0f,                                                                                                         \
+         {},                                                                                                           \
+         false,                                                                                                        \
+         ModScale::wrap,                                                                                               \
+         180.0f},                                                                                                      \
+        {"mod" #N "Depth",                                                                                             \
+         "Mod " #N " Depth",                                                                                           \
+         ParamKind::continuous,                                                                                        \
+         0.0f,                                                                                                         \
+         1.0f,                                                                                                         \
+         DEPTH,                                                                                                        \
+         Unit::percent,                                                                                                \
+         1.0f,                                                                                                         \
+         {},                                                                                                           \
+         false,                                                                                                        \
+         ModScale::linear,                                                                                             \
+         1.0f},                                                                                                        \
+        detail::choice("mod" #N "Shape", "Mod " #N " Shape", choices::modShape, SHAPE, false),                         \
+        detail::choice("mod" #N "Follow", "Mod " #N " Follow", choices::modFollow, FOLLOW, false),                     \
+        detail::choice("mod" #N "Ratio", "Mod " #N " Ratio", choices::modRatio, RATIO, false),                         \
+        detail::choice("mod" #N "Mode", "Mod " #N " Mode", choices::modMode, MODE, false),                             \
+        {"mod" #N "Hz",                                                                                                \
+         "Mod " #N " Rate",                                                                                            \
+         ParamKind::continuous,                                                                                        \
+         hba::dsp::kLaneFloorHz,                                                                                       \
+         hba::dsp::kLaneMaxHz,                                                                                         \
+         HZ,                                                                                                           \
+         Unit::hz,                                                                                                     \
+         0.0f,                                                                                                         \
+         {},                                                                                                           \
+         false,                                                                                                        \
+         ModScale::octaves,                                                                                            \
+         2.0f},                                                                                                        \
+        {"mod" #N "Sustain",                                                                                           \
+         "Mod " #N " Sustain",                                                                                         \
+         ParamKind::continuous,                                                                                        \
+         0.0f,                                                                                                         \
+         1.0f,                                                                                                         \
+         1.0f,                                                                                                         \
+         Unit::percent,                                                                                                \
+         1.0f,                                                                                                         \
+         {},                                                                                                           \
+         false,                                                                                                        \
+         ModScale::linear,                                                                                             \
+         0.5f},                                                                                                        \
+        detail::toggle("mod" #N "Loop", "Mod " #N " Loop", false, false),                                              \
+        detail::choice("mod" #N "Feel", "Mod " #N " Feel", choices::modFeel, 0, false),                                \
+        {"mod" #N "Speed",                                                                                             \
+         "Mod " #N " Speed",                                                                                           \
+         ParamKind::continuous,                                                                                        \
+         hba::dsp::kLaneSpeedMin,                                                                                      \
+         hba::dsp::kLaneSpeedMax,                                                                                      \
+         1.0f,                                                                                                         \
+         Unit::speed,                                                                                                  \
+         0.0f,                                                                                                         \
+         {},                                                                                                           \
+         false,                                                                                                        \
+         ModScale::octaves,                                                                                            \
+         2.0f},                                                                                                        \
+        {"mod" #N "Swing",                                                                                             \
+         "Mod " #N " Swing",                                                                                           \
+         ParamKind::continuous,                                                                                        \
+         hba::dsp::kLaneSwingMin,                                                                                      \
+         hba::dsp::kLaneSwingMax,                                                                                      \
+         0.5f,                                                                                                         \
+         Unit::percent,                                                                                                \
+         1.0f,                                                                                                         \
+         {},                                                                                                           \
+         false,                                                                                                        \
+         ModScale::linear,                                                                                             \
+         0.25f}
 
-// Order must match ParamId.
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{
-    // Bank 1 performance macros
-    detail::ranged("filt1Hz", "Filter 1", 24.0f, 18000.0f, 920.0f, Unit::hz, 0.0f),
-    detail::amount("drive", "Drive", 0.38f),
-    detail::amount("tone", "Tone", 0.42f),
-    detail::ranged("filt2Hz", "Filter 2", 60.0f, 14000.0f, 1850.0f, Unit::hz, 0.0f),
-    detail::amount("genMix", "Gen Mix", 0.0f),
-    detail::amount("strataPos", "Strata Pos", 0.0f),
-    detail::amount("motion", "Motion", 0.60f),
-    detail::amount("subLevel", "Sub Level", 0.78f),
+    // Bank 1: Macros 1..8
+    {"macro1", "Macro 1", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
+    {"macro2", "Macro 2", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
+    {"macro3", "Macro 3", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
+    {"macro4", "Macro 4", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
+    {"macro5", "Macro 5", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
+    {"macro6", "Macro 6", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
+    {"macro7", "Macro 7", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
+    {"macro8", "Macro 8", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
 
-    // Gen 0 · Source & Sub
-    detail::choice("coreMode", "Core", choices::coreMode, 0),
-    detail::amount("unison", "Unison", 0.68f),
-    detail::ranged("detune", "Detune", 0.0f, 65.0f, 24.0f, Unit::cents, 1.5f),
-    detail::ranged("glide", "Glide", 0.0f, 400.0f, 38.0f, Unit::ms, 2.5f),
-    detail::ranged("attack", "Attack", 0.5f, 500.0f, 4.0f, Unit::ms, 3.0f),
-    detail::ranged("release", "Release", 5.0f, 2000.0f, 95.0f, Unit::ms, 3.0f),
-    detail::amount("subWarmth", "Sub Warmth", 0.26f),
-    detail::ranged("subSplit", "Sub Split", 55.0f, 220.0f, 105.0f, Unit::hz, 0.0f),
-    detail::ranged("subPhase", "Sub Phase", 0.0f, 360.0f, 0.0f, Unit::degrees),
-    detail::choice("octave", "Octave", choices::octave, 2, false),
+    // Bank 2: Main Sculpt & Strata mix (keep "Filter 1" / "Filter 2" host names for recall parity)
+    {"filt1Hz",
+     "Filter 1",
+     ParamKind::continuous,
+     24.0f,
+     18000.0f,
+     960.0f,
+     Unit::hz,
+     0.0f,
+     {},
+     true,
+     ModScale::octaves,
+     3.0f},
+    {"filt1Res",
+     "Filter 1 Res",
+     ParamKind::continuous,
+     0.0f,
+     0.96f,
+     0.32f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.65f},
+    {"drive", "Drive", ParamKind::continuous, 0.0f, 1.0f, 0.36f, Unit::percent, 1.0f, {}, true, ModScale::linear, 0.7f},
+    {"tone",
+     "Core Tone",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.44f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.65f},
+    {"filt2Hz",
+     "Filter 2",
+     ParamKind::continuous,
+     55.0f,
+     16000.0f,
+     1750.0f,
+     Unit::hz,
+     0.0f,
+     {},
+     true,
+     ModScale::octaves,
+     3.0f},
+    {"filt2Res",
+     "Filter 2 Res",
+     ParamKind::continuous,
+     0.0f,
+     0.95f,
+     0.50f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.65f},
+    {"genMix",
+     "Gen Mix",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.0f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.85f},
+    {"subLevel",
+     "Sub Level",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.82f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.5f},
 
-    // Gen 1 · Serial Sculpt & Density
-    detail::choice("filt1Mode", "Filt 1 Mode", choices::filt1Mode, 0),
-    detail::amount("filt1Res", "Filt 1 Res", 0.34f),
-    detail::choice("driveType", "Shaper", choices::driveType, 0),
-    detail::amount("asym", "Asym", 0.16f),
-    detail::choice("filt2Mode", "Filt 2 Mode", choices::filt2Mode, 1),
-    detail::amount("filt2Res", "Filt 2 Res", 0.48f),
-    detail::amount("disperse", "Disperse", 0.24f),
-    detail::amount("density", "Density", 0.36f),
-    detail::amount("width", "Width", 0.68f),
-    detail::amount("postDrive", "Post Drive", 0.18f),
-    detail::bipolar("postTone", "Post Tone", 0.0f),
+    // Bank 3: Core, Sub & Motion master
+    {"unison",
+     "Unison",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.72f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.6f},
+    {"detune",
+     "Detune",
+     ParamKind::continuous,
+     0.0f,
+     80.0f,
+     22.0f,
+     Unit::cents,
+     1.35f,
+     {},
+     true,
+     ModScale::linear,
+     40.0f},
+    {"subWarmth",
+     "Sub Warmth",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.32f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.75f},
+    {"subSplit",
+     "Sub Split",
+     ParamKind::continuous,
+     55.0f,
+     220.0f,
+     105.0f,
+     Unit::hz,
+     0.0f,
+     {},
+     true,
+     ModScale::octaves,
+     1.0f},
+    {"subPhase",
+     "Sub Phase",
+     ParamKind::continuous,
+     0.0f,
+     360.0f,
+     0.0f,
+     Unit::degrees,
+     1.0f,
+     {},
+     true,
+     ModScale::wrap,
+     180.0f},
+    {"asym",
+     "Asymmetry",
+     ParamKind::continuous,
+     -1.0f,
+     1.0f,
+     0.18f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     1.0f},
+    {"filt1Keytrack",
+     "Filter 1 Track",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.25f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.5f},
+    {"motion",
+     "Motion",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.65f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.6f},
 
-    // Gen 2 · Strata Playback, X/Y Pad & Output
-    detail::ranged("strataSpan", "Strata Span", 0.05f, 1.0f, 1.0f, Unit::percent),
-    detail::choice("strataDir", "Strata Dir", choices::strataDir, 1),
-    detail::ranged("strataPitch", "Strata Pitch", -24.0f, 24.0f, 0.0f, Unit::semitones),
-    detail::choice("printBars", "Print Bars", choices::printBars, 1, false),
-    detail::choice("strataBlend", "Strata Blend", choices::strataBlend, 0),
-    detail::ranged("strataFade", "Loop Xfade", 2.0f, 80.0f, 14.0f, Unit::ms, 1.8f),
-    detail::toggle("strataKeytrack", "Keytrack", true, false),
+    // Bank 4: Strata playback & post-sculpt
+    {"strataPos",
+     "Strata Pos",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.0f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.65f},
+    {"strataSpan",
+     "Strata Span",
+     ParamKind::continuous,
+     0.05f,
+     1.0f,
+     0.85f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.6f},
+    {"strataPitch",
+     "Strata Pitch",
+     ParamKind::continuous,
+     -24.0f,
+     24.0f,
+     0.0f,
+     Unit::semitones,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     12.0f},
+    {"strataFine",
+     "Strata Fine",
+     ParamKind::continuous,
+     -100.0f,
+     100.0f,
+     0.0f,
+     Unit::cents,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     50.0f},
+    {"strataFade",
+     "Loop Xfade",
+     ParamKind::continuous,
+     2.0f,
+     80.0f,
+     18.0f,
+     Unit::ms,
+     1.5f,
+     {},
+     true,
+     ModScale::linear,
+     40.0f},
+    {"postDrive",
+     "Post Drive",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.16f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.7f},
+    {"postTone",
+     "Post Tone",
+     ParamKind::continuous,
+     -1.0f,
+     1.0f,
+     0.0f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.8f},
+    {"strataSplit",
+     "Strata Split",
+     ParamKind::continuous,
+     140.0f,
+     2400.0f,
+     460.0f,
+     Unit::hz,
+     0.0f,
+     {},
+     true,
+     ModScale::octaves,
+     1.5f},
+
+    // Bank 5: Space, glide & amp ADSR
+    {"disperse",
+     "Disperse",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.26f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.75f},
+    {"density",
+     "Density",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.40f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.65f},
+    {"width", "Width", ParamKind::continuous, 0.0f, 1.0f, 0.72f, Unit::percent, 1.0f, {}, true, ModScale::linear, 0.6f},
+    {"glide", "Glide", ParamKind::continuous, 0.0f, 500.0f, 38.0f, Unit::ms, 1.8f, {}, true, ModScale::linear, 200.0f},
+    {"attack", "Attack", ParamKind::continuous, 1.0f, 800.0f, 4.0f, Unit::ms, 2.0f, {}, true, ModScale::linear, 250.0f},
+    {"decay",
+     "Decay",
+     ParamKind::continuous,
+     10.0f,
+     4000.0f,
+     260.0f,
+     Unit::ms,
+     2.2f,
+     {},
+     true,
+     ModScale::linear,
+     1200.0f},
+    {"sustain",
+     "Sustain",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.92f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.5f},
+    {"release",
+     "Release",
+     ParamKind::continuous,
+     10.0f,
+     2500.0f,
+     95.0f,
+     Unit::ms,
+     2.0f,
+     {},
+     true,
+     ModScale::linear,
+     800.0f},
+
+    // Bank 6: XY Performance Pad, core/filter/shaper models & output
+    {"padX", "Pad X", ParamKind::continuous, 0.0f, 1.0f, 0.5f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
+    {"padY", "Pad Y", ParamKind::continuous, 0.0f, 1.0f, 0.5f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
+    detail::choice("padProgram", "XY World", choices::padProgram, 1, true),
+    detail::choice("coreMode", "Core Mode", choices::coreMode, 0, true),
+    detail::choice("filt1Mode", "Filter 1 Mode", choices::filt1Mode, 0, true),
+    detail::choice("driveType", "Drive Type", choices::driveType, 0, true),
+    detail::choice("filt2Mode", "Filter 2 Mode", choices::filt2Mode, 0, true),
+    {"outputGain",
+     "Output Gain",
+     ParamKind::continuous,
+     -18.0f,
+     6.0f,
+     0.0f,
+     Unit::dB,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     6.0f},
+
+    // Bank 7: Strata routing, dynamics & ceiling
+    detail::choice("strataDir", "Strata Dir", choices::strataDir, 2, true),
+    detail::choice("strataBlend", "Strata Blend", choices::strataBlend, 0, true),
+    detail::choice("strataRoute", "Strata Route", choices::strataRoute, 0, true),
+    detail::toggle("strataKeytrack", "Strata Track", true, true),
+    detail::choice("printBars", "Print Bars", choices::printBars, 1, true),
+    {"ampVelocity",
+     "Velocity",
+     ParamKind::continuous,
+     0.0f,
+     1.0f,
+     0.55f,
+     Unit::percent,
+     1.0f,
+     {},
+     true,
+     ModScale::linear,
+     0.5f},
+    detail::toggle("limit", "Limiter", true, true),
+    {"ceiling", "Ceiling", ParamKind::continuous, -6.0f, 0.0f, -0.3f, Unit::dB, 1.0f, {}, true, ModScale::none, 0.0f},
+
+    // Non-automatable performance / voicing / quality controls
+    detail::toggle("padTouch", "Pad Touch", false, false),
+    detail::toggle("padHold", "Drone Hold", false, false),
     detail::choice("droneNote", "Drone Key", choices::droneNote, 5, false),
-    detail::choice("playMode", "Play Mode", choices::playMode, 0, false),
+    detail::choice("playMode", "Voice", choices::playMode, 0, false),
     detail::choice("glideMode", "Portamento", choices::glideMode, 0, false),
     detail::choice("bendRange", "Bend Range", choices::bendRange, 0, false),
-    detail::choice("padProgram", "Pad World", choices::padProgram, 0, false),
-    detail::amount("padX", "Pad X", 0.50f),
-    detail::amount("padY", "Pad Y", 0.50f),
-    detail::toggle("padTouch", "Pad Touch", false, false),
-    detail::toggle("padHold", "Drone", false, false),
-    detail::ranged("outputGain", "Output", -24.0f, 12.0f, 0.0f, Unit::dB),
-    detail::toggle("limit", "Limit", true, false),
-    detail::ranged("ceiling", "Ceiling", -12.0f, 0.0f, -0.3f, Unit::dB),
+    detail::choice("octave", "Octave", choices::octave, 2, false),
     detail::choice("quality", "Quality", choices::quality, 1, false),
 
-    // 4 Unified Movement Lanes
-    LN_LANE(1, true, LaneTarget::filt1Hz, 3, 0.0f, 0.38f),
-    LN_LANE(2, true, LaneTarget::filt2Hz, 2, 90.0f, 0.46f),
-    LN_LANE(3, false, LaneTarget::tone, 4, 180.0f, 0.30f),
-    LN_LANE(4, false, LaneTarget::strataPos, 2, 0.0f, 0.45f),
+    // Six unified modulators (indices into kLaneLengthLabels: 5 = "1 bar", 4 = "2 bars", 6 = "1/2", 7 = "1/4")
+    LN_MOD_SPECS(1, true, 5, 0.0f, 0.35f, 0, 0, 3, 0, 0.50f),
+    LN_MOD_SPECS(2, true, 4, 90.0f, 0.45f, 0, 0, 3, 0, 0.35f),
+    LN_MOD_SPECS(3, false, 6, 180.0f, 0.25f, 1, 0, 3, 0, 0.80f),
+    LN_MOD_SPECS(4, false, 4, 0.0f, 0.35f, 1, 0, 3, 0, 0.40f),
+    LN_MOD_SPECS(5, false, 7, 0.0f, 0.30f, 8, 0, 3, 2, 1.20f),
+    LN_MOD_SPECS(6, false, 3, 0.0f, 0.25f, 7, 0, 3, 0, 0.20f),
 }};
 
-#undef LN_LANE
+#undef LN_MOD_SPECS
 
 constexpr const ParamSpec& spec(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }
 
 namespace detail {
+constexpr int automatableCount() {
+    int n = 0;
+    for (const auto& p : kParams)
+        if (p.automatable)
+            ++n;
+    return n;
+}
 constexpr bool tableIsValid() {
-    int automatable = 0;
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         const auto& p = kParams[i];
-        if (p.key.empty() || p.name.empty())
+        if (p.key.empty() || p.name.empty() || p.min > p.max || p.def < p.min || p.def > p.max)
             return false;
-        if (!(p.min < p.max))
-            return false;
-        if (p.def < p.min || p.def > p.max)
-            return false;
-        if (p.skew < 0.0f)
-            return false;
-        if (p.skew == 0.0f && p.min <= 0.0f)
+        if (p.kind == ParamKind::continuous && p.skew == 0.0f && p.min <= 0.0f)
             return false;
         if (p.kind != ParamKind::continuous && p.choices.size() != static_cast<std::size_t>(p.max) + 1)
+            return false;
+        if (p.mod == ModScale::octaves && p.min <= 0.0f)
+            return false;
+        if (p.modReach < 0.0f)
             return false;
         for (std::size_t j = 0; j < i; ++j)
             if (kParams[j].key == p.key)
                 return false;
-        automatable += p.automatable ? 1 : 0;
     }
-    return automatable <= 64;
+    return true;
 }
 } // namespace detail
 
-static_assert(detail::tableIsValid(), "Lineage parameter table is inconsistent or exceeds 64 automatable params");
-static_assert(static_cast<int>(ParamId::subLevel) == 7, "the eight macros are the first eight parameters");
-static_assert(spec(ParamId::quality).key == "quality", "kParams order must match ParamId");
-static_assert(spec(ParamId::lane4Hz).key == "lane4Hz", "lane layout");
-static_assert(choices::laneTarget.size() == kLaneTargetCount);
-static_assert(choices::laneMode.size() == 5);
+static_assert(detail::tableIsValid(), "Lineage parameter table is inconsistent");
+static_assert(detail::automatableCount() == 56 && detail::automatableCount() <= 64 &&
+                  detail::automatableCount() % 8 == 0,
+              "Lineage automatable parameters must sit in whole banks of 8, <= 64 for Ableton Live");
+static_assert(static_cast<int>(ParamId::macro8) == 7 && spec(ParamId::macro8).key == "macro8",
+              "the eight macros must occupy Bank 1 (indices 0..7)");
+static_assert(spec(ParamId::filt1Hz).key == "filt1Hz" && spec(ParamId::strataSplit).key == "strataSplit" &&
+                  spec(ParamId::ceiling).key == "ceiling" && spec(ParamId::quality).key == "quality",
+              "kParams order must match ParamId");
+static_assert(spec(modParam(0, ModField::on)).key == "mod1On" &&
+                  spec(modParam(5, ModField::swing)).key == "mod6Swing" &&
+                  spec(modParam(2, ModField::speed)).key == "mod3Speed",
+              "modulator block layout");
+static_assert(choices::modFollow.size() == static_cast<std::size_t>(kModCount) + 1);
+static_assert(choices::modShape.size() == static_cast<std::size_t>(ModShape::adsr) + 1);
 
 struct Params {
     std::array<float, kParamCount> values{};
@@ -431,9 +949,12 @@ struct Params {
 };
 
 std::optional<ParamId> findParam(std::string_view key);
+
 float toNormalised(const ParamSpec& spec, float real);
 float fromNormalised(const ParamSpec& spec, float normalised);
 float clampToRange(const ParamSpec& spec, float real);
+
 std::string formatValue(const ParamSpec& spec, float real);
+std::optional<float> parseValueText(const ParamSpec& spec, std::string_view text);
 
 } // namespace ln

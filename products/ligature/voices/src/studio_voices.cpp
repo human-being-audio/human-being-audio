@@ -14,7 +14,6 @@
 #include <tg/preset.h>
 
 #include <hba/dsp/limiter.h>
-#include <hba/dsp/oscillator.h>
 #include <hba/dsp/random.h>
 #include <hba/dsp/svf.h>
 
@@ -543,13 +542,14 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
     m.bassParams[ln::ParamId::filt1Hz] = 360.0f;
     m.bassParams[ln::ParamId::filt2Hz] = 720.0f;
     m.bassParams[ln::ParamId::drive] = 0.18f;
-    m.bassParams[ln::ParamId::postDrive] = 0.06f;
     m.bassParams[ln::ParamId::release] = 52.0f;
-    m.bassParams[ln::ParamId::lane1On] = 0.0f;
-    m.bassParams[ln::ParamId::lane2On] = 0.0f;
+    m.bassParams[ln::ParamId::motion] = 0.0f;
+    for (int mod = 0; mod < ln::kModCount; ++mod)
+        m.bassParams[ln::modParam(mod, ln::ModField::on)] = 0.0f;
     m.bass.prepare(sr, block, kOversampling);
     if (bass)
-        m.bass.setLaneCurves(bass->curves);
+        m.bass.setModCurves(bass->curves);
+    m.bass.setRoutes(ln::ModRoutes{});
 
     const auto arp = sb::parsePresetJson(voice_presets::arp());
     loaded = loaded && arp.has_value();

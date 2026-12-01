@@ -146,5 +146,6 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir);
 void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir);
 void renderStrikeBodyClips(const fs::path& repoRoot, const fs::path& outDir);
 void renderPrismVeinClips(const fs::path& repoRoot, const fs::path& outDir);
+void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir);
 
 } // namespace hba::showcase

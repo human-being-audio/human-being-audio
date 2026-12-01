@@ -1,0 +1,65 @@
+# Lineage 2.0 Hero Stage: XY worlds, Drone, Audition, Gen Mix slider, Strata actions, and 8 station tabs.
+focus 5
+tick 15
+# Drag the XY World pad (worldRect x=60..872, y=102..350 in window coords) and verify padX/padY update.
+move 466 226
+down 466 226
+drag 669 164
+up 669 164
+expect padX 0.75 0.02
+expect padY 0.75 0.02
+# Double-click resets XY pad to centre (0.5, 0.5).
+dbl 466 226
+expect padX 0.5 0.01
+expect padY 0.5 0.01
+# Switch all 5 XY Worlds (worldTabRect startX=228, w=50, gap=3, y=70..92 in window coords).
+down 253 80
+up 253 80
+expect padProgram 0
+down 306 80
+up 306 80
+expect padProgram 1
+down 359 80
+up 359 80
+expect padProgram 2
+down 412 80
+up 412 80
+expect padProgram 3
+down 465 80
+up 465 80
+expect padProgram 4
+# Return to Strata world (2).
+down 359 80
+up 359 80
+expect padProgram 2
+# Toggle Drone hold pill on and back off (x=172..220, y=70..92).
+down 196 80
+up 196 80
+expect padHold 1
+down 196 80
+up 196 80
+expect padHold 0
+# Audition press & release on Note readout (x=56..168, y=56..98).
+down 105 76
+tick 5
+up 105 76
+# Drag Gen Mix slider on Strata card (genMixBarRect x=956..1168, y=253..273).
+down 1062 263
+drag 1115 263
+up 1115 263
+expect genMix 0.75 0.04
+# Scrub Strata waveform preview (strataWaveRect x=900..1208, y=136..248).
+down 1054 190
+drag 1131 190
+up 1131 190
+expect strataPos 0.75 0.04
+# Click station tabs along the bottom of the stage (y=400..445).
+down 277 425
+up 277 425
+tick 10
+down 422 425
+up 422 425
+tick 10
+down 857 425
+up 857 425
+tick 10

@@ -1,0 +1,79 @@
+# Lineage 2.0 Deck Pages: every station page's interactive Graph handles move their bound parameters cleanly.
+# Play page (focus 0)
+focus 0
+tick 10
+# Core page (focus 1): drag Detune / Tone handle (plot x=384..848, y=503..719)
+focus 1
+param detune 20
+param tone 0.5
+tick 10
+down 500 611
+drag 616 557
+up 616 557
+tick 5
+expect detune 40 2.0
+expect tone 0.75 0.03
+# Filter 1 page (focus 2): drag Cutoff / Resonance handle (plot x=398..850, y=501..719)
+focus 2
+param filt1Hz 1000
+param filt1Res 0.35
+tick 10
+down 654 640
+drag 710 560
+up 710 560
+tick 5
+expect filt1Hz 2350 200
+expect filt1Res 0.70 0.04
+# Drive page (focus 3): drag Asym / Drive handle (plot x=394..850, y=501..719)
+focus 3
+param asym 0.0
+param drive 0.5
+tick 10
+down 622 610
+drag 736 555
+up 736 555
+tick 5
+expect asym 0.5 0.04
+expect drive 0.75 0.04
+# Filter 2 page (focus 4): drag Cutoff / Resonance handle (plot x=398..850, y=501..719)
+focus 4
+param filt2Hz 1500
+param filt2Res 0.5
+tick 10
+down 680 604
+drag 580 560
+up 580 560
+tick 5
+expect filt2Hz 325 40
+expect filt2Res 0.69 0.04
+# Strata page (focus 5): drag Pos / Span handle (plot x=384..848, y=503..719)
+focus 5
+param strataPos 0.2
+param strataSpan 0.8
+tick 10
+down 477 549
+drag 616 611
+up 616 611
+tick 5
+expect strataPos 0.5 0.03
+expect strataSpan 0.525 0.04
+# Sub page (focus 6): drag LR4 Sub Split handle (xover plot x=398..850, y=633..719, fixedY=658)
+focus 6
+param subSplit 100
+tick 10
+down 584 658
+drag 650 658
+up 650 658
+tick 5
+expect subSplit 177 15
+# Space page (focus 7): drag Disperse / Density handle (plot x=398..850, y=501..719)
+focus 7
+param disperse 0.3
+param density 0.4
+tick 10
+down 534 632
+drag 624 566
+up 624 566
+tick 5
+expect disperse 0.5 0.03
+expect density 0.7 0.03

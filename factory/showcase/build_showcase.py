@@ -33,6 +33,7 @@ SHOWCASE_PRODUCTS = (
     "torus-glide",
     "strike-body",
     "prism-vein",
+    "lineage",
 )
 PEAK_BARS = 64
 

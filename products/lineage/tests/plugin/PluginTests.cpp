@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
-#include "../../ui/src/controls.h"
 #include "PluginProcessor.h"
 
 #include <catch2/catch_approx.hpp>
@@ -9,6 +8,7 @@
 
 #include <hba/core/wav.h>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -37,20 +37,78 @@ float peakAndFinite(const juce::AudioBuffer<float>& buf, bool& allFinite) {
 }
 } // namespace
 
-TEST_CASE("Lineage processor loads all factory presets cleanly with finite bounded audio", "[plugin]") {
+TEST_CASE("Lineage 2.0 exposes <= 64 automatable parameters in exact banks of 8 with macros first", "[plugin][host]") {
+    ensureJuce();
+    ln::PluginProcessor proc;
+
+    int automatable = 0;
+    const auto& params = proc.getParameters();
+    for (int i = 0; i < params.size(); ++i) {
+        if (params[i]->isAutomatable())
+            ++automatable;
+    }
+    CHECK(automatable == 56);
+    CHECK(automatable <= 64);
+    CHECK(automatable % 8 == 0);
+
+    for (int m = 0; m < ln::kMacroCount; ++m) {
+        auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(params[m]);
+        REQUIRE(p != nullptr);
+        CHECK(p->paramID == juce::String("macro") + juce::String(m + 1));
+        CHECK(p->isAutomatable());
+    }
+}
+
+TEST_CASE("Lineage JUCE parameter text round-trips for every parameter", "[plugin][host]") {
+    ensureJuce();
+    ln::PluginProcessor proc;
+    for (std::size_t i = 0; i < ln::kParams.size(); ++i) {
+        const auto& s = ln::kParams[i];
+        auto* p = proc.state.getParameter(std::string(s.key));
+        REQUIRE(p != nullptr);
+        for (float norm : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
+            const auto text = p->getText(norm, 64);
+            const float back = p->getValueForText(text);
+            CAPTURE(s.key, norm, text.toStdString(), back);
+            if (s.kind == ln::ParamKind::continuous) {
+                CHECK(std::abs(back - norm) < 0.06f);
+            } else {
+                const int idxA = static_cast<int>(std::lround(p->convertFrom0to1(norm)));
+                const int idxB = static_cast<int>(std::lround(p->convertFrom0to1(back)));
+                CHECK(idxA == idxB);
+            }
+        }
+    }
+}
+
+TEST_CASE("Lineage processor loads all 40 factory presets cleanly with finite bounded audio", "[plugin]") {
     ensureJuce();
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
     const auto entries = proc.presets.entries();
-    REQUIRE(entries.size() >= 20);
+    REQUIRE(entries.size() == 40);
+
+    // Preset #1 (Obsidian Crown) auto-bakes a Gen 3 Strata showcase on load!
+    REQUIRE(proc.printStore.waitForIdle(10000));
+    CHECK(proc.printStore.hasPrint());
+    CHECK(proc.printStore.generation() == 3);
 
     juce::AudioBuffer<float> audio(2, 256);
     juce::MidiBuffer midi;
 
     for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
         proc.presets.load(i);
-        REQUIRE(proc.printStore.waitForIdle(8000));
+        REQUIRE(proc.printStore.waitForIdle(10000));
+
+        // Verify at least 4 free matrix slots in every factory preset
+        const auto routes = proc.matrix.routes();
+        int activeRoutes = 0;
+        for (const auto& r : routes)
+            if (r.active())
+                ++activeRoutes;
+        INFO("Preset " << i << ": " << entries[static_cast<std::size_t>(i)].name << " routes=" << activeRoutes);
+        CHECK(activeRoutes <= ln::kModSlotCount - 4);
 
         midi.clear();
         midi.addEvent(juce::MidiMessage::noteOn(1, 29, 0.92f), 0); // F1
@@ -64,7 +122,6 @@ TEST_CASE("Lineage processor loads all factory presets cleanly with finite bound
             maxPeak = std::max(maxPeak, peakAndFinite(audio, finite));
         }
 
-        INFO("Preset " << i << ": " << entries[static_cast<std::size_t>(i)].name);
         CHECK(finite);
         CHECK(maxPeak > 0.05f);
         CHECK(maxPeak <= 1.15f);
@@ -98,6 +155,8 @@ TEST_CASE("Lineage live PrintStore Gen-2 bake and Gen-3 stack publish lock-free"
     ensureJuce();
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
+    REQUIRE(proc.printStore.waitForIdle(10000));
+    proc.printStore.clear();
 
     proc.triggerPrintSync(false);
     REQUIRE(proc.printStore.generation() == 2);
@@ -121,8 +180,10 @@ TEST_CASE("Lineage live PrintStore Gen-2 bake and Gen-3 stack publish lock-free"
     }
     CHECK(finite);
     CHECK(peak > 0.1f);
-    CHECK(proc.telemetry.read().hasPrint);
-    CHECK(proc.telemetry.read().generation == 2);
+    ln::PluginModel model(proc);
+    model.refreshVisuals();
+    CHECK(model.visuals().hasPrint);
+    CHECK(model.visuals().generation == 2);
 
     // Stack Gen 3, then test non-destructive generation Step-Back!
     proc.triggerPrintSync(true);
@@ -134,10 +195,11 @@ TEST_CASE("Lineage live PrintStore Gen-2 bake and Gen-3 stack publish lock-free"
     CHECK_FALSE(proc.printStore.canStepBack());
 }
 
-TEST_CASE("Lineage state round-trip, Undo/Redo and A/B history persist", "[plugin]") {
+TEST_CASE("Lineage state round-trip, matrix routes, MapCurves, Undo/Redo and A/B persist", "[plugin]") {
     ensureJuce();
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
+    REQUIRE(proc.printStore.waitForIdle(10000));
     ln::PluginModel model(proc);
 
     const float origHz = model.get(ln::ParamId::filt1Hz);
@@ -153,6 +215,15 @@ TEST_CASE("Lineage state round-trip, Undo/Redo and A/B history persist", "[plugi
 
     model.redo();
     CHECK(model.get(ln::ParamId::filt1Hz) == Catch::Approx(2400.0f).margin(5.0f));
+
+    // Edit a matrix route with a custom MapCurve and verify state round-trip
+    ln::MapCurve curve;
+    hba::dsp::addMapPoint(curve, {0.0f, 0.0f, 0.0f, hba::dsp::Segment::smooth});
+    hba::dsp::addMapPoint(curve, {0.4f, 0.7f, 0.0f, hba::dsp::Segment::smooth});
+    hba::dsp::addMapPoint(curve, {1.0f, 1.0f, 0.0f, hba::dsp::Segment::line});
+    model.beginMatrixEdit();
+    model.setModRoute(31, {ln::ModSource::mod3, *ln::modDestFor(ln::ParamId::disperse), 0.65f, curve});
+    model.endMatrixEdit();
 
     // A/B compare
     model.toggleAB();
@@ -172,12 +243,18 @@ TEST_CASE("Lineage state round-trip, Undo/Redo and A/B history persist", "[plugi
     restored.prepareToPlay(48000.0, 256);
     restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
     CHECK(restored.currentParams()[ln::ParamId::filt1Hz] == Catch::Approx(2400.0f).margin(5.0f));
+    const auto restoredRoutes = restored.matrix.routes();
+    CHECK(restoredRoutes[31].source == ln::ModSource::mod3);
+    CHECK(restoredRoutes[31].amount == Catch::Approx(0.65f).margin(1e-4f));
+    CHECK(restoredRoutes[31].map.count == 3);
 }
 
 TEST_CASE("Lineage host session retains exact stacked PCM and clears former step-back history", "[plugin][recall]") {
     ensureJuce();
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000, 64);
+    REQUIRE(proc.printStore.waitForIdle(10000));
+    proc.printStore.clear();
     proc.triggerPrintSync(false);
     proc.triggerPrintSync(true);
     const auto expected = proc.printStore.copyBuffer();
@@ -210,6 +287,7 @@ TEST_CASE("Lineage migrates legacy host print metadata", "[plugin][recall][legac
     ensureJuce();
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000, 64);
+    REQUIRE(proc.printStore.waitForIdle(10000));
     auto legacy = proc.state.copyState();
     legacy.setProperty("LineagePrintGen", 2, nullptr);
     legacy.setProperty("LineagePrintRoot", 36, nullptr);
@@ -225,14 +303,21 @@ TEST_CASE("Lineage migrates legacy host print metadata", "[plugin][recall][legac
             *juce::AudioProcessor::getXmlFromBinary(blob.getData(), static_cast<int>(blob.getSize())));
     };
 
-    SECTION("an existing imported file becomes a self-contained print") {
+    SECTION("an existing imported file becomes a self-contained print with detected pitch") {
         juce::TemporaryFile wav(".wav");
-        std::array<float, 512> samples{};
-        samples[96] = -0.5f;
-        samples[145] = 0.25f;
+        std::vector<float> samples(4096 * 2, 0.0f);
+        const double hz = 65.406391; // C2 (MIDI 36)
+        for (std::size_t i = 0; i < 4096; ++i) {
+            const float v = static_cast<float>(
+                0.5 * std::sin(2.0 * 3.14159265358979323846 * hz * static_cast<double>(i) / 44100.0));
+            samples[i * 2] = v;
+            samples[i * 2 + 1] = v;
+        }
         REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 2, 44100));
         ln::PluginProcessor reference;
+        REQUIRE(reference.printStore.waitForIdle(10000));
         REQUIRE(reference.printStore.loadAudioFile(wav.getFile(), 48000));
+        CHECK(reference.printStore.snapshot().audio->rootMidiNote == 36);
         legacy.setProperty("LineagePrintFile", wav.getFile().getFullPathName(), nullptr);
         open();
         REQUIRE(proc.printStore.hasPrint());
@@ -250,7 +335,8 @@ TEST_CASE("Lineage migrates legacy host print metadata", "[plugin][recall][legac
         if (bpm != 172.0)
             legacy.setProperty("LineagePrintBpm", bpm, nullptr);
         open();
-        const auto expected = ln::Engine::renderPrint(proc.currentParams(), proc.curves.all(), 48000, bpm, 36);
+        const auto expected =
+            ln::Engine::renderPrint(proc.currentParams(), proc.matrix.routes(), proc.curves.all(), 48000, bpm, 36);
         REQUIRE(proc.printStore.hasPrint());
         CHECK(proc.printStore.snapshot().audio->rootMidiNote == 36);
         CHECK(bool(proc.printStore.snapshot().audio->left == expected.left));
@@ -265,7 +351,7 @@ TEST_CASE("Lineage migrates legacy host print metadata", "[plugin][recall][legac
             legacy.setProperty("LineagePrintGen", 3, nullptr);
         open();
         CHECK_FALSE(proc.printStore.hasPrint());
-        CHECK(proc.printStore.label() != "Not printed");
+        CHECK(proc.printStore.label() != "GEN 1 LIVE");
         const auto saved = savedTree();
         CHECK(saved["LineagePrintGen"] == legacy["LineagePrintGen"]);
         CHECK(saved["LineagePrintFile"] == legacy["LineagePrintFile"]);
@@ -290,6 +376,7 @@ TEST_CASE("Lineage migrates legacy host print metadata", "[plugin][recall][legac
 TEST_CASE("Lineage recalls imported stereo audio without the file and prints four full bars", "[plugin][recall]") {
     ensureJuce();
     ln::PluginProcessor source;
+    REQUIRE(source.printStore.waitForIdle(10000));
     juce::TemporaryFile wav(".wav");
     std::array<float, 512> samples{};
     samples[96] = -0.5f;
@@ -309,17 +396,18 @@ TEST_CASE("Lineage recalls imported stereo audio without the file and prints fou
 
     auto params = source.currentParams();
     params[ln::ParamId::printBars] = 2;
-    source.printStore.renderSync(params, source.curves.all(), 48000, 120, 29, false);
+    source.printStore.renderSync(params, source.matrix.routes(), source.curves.all(), 48000, 120, 29, false);
     CHECK(source.printStore.copyBuffer().length == 384000);
 }
 
 TEST_CASE("lineage renders a mono host block beyond the prepared size", "[plugin][oversized]") {
-    juce::ScopedJuceInitialiser_GUI gui;
+    ensureJuce();
     ln::PluginProcessor proc;
     auto layout = proc.getBusesLayout();
     layout.outputBuses.set(0, juce::AudioChannelSet::mono());
     REQUIRE(proc.setBusesLayout(layout));
     proc.prepareToPlay(48000, 64);
+    REQUIRE(proc.printStore.waitForIdle(10000));
     juce::AudioBuffer<float> audio(1, 8192);
     audio.clear();
     juce::MidiBuffer midi;
@@ -329,34 +417,10 @@ TEST_CASE("lineage renders a mono host block beyond the prepared size", "[plugin
     CHECK(audio.getMagnitude(4096, 4096) > 0.001f);
 }
 
-TEST_CASE("Lineage bounce keeps small pointer movements as clicks", "[plugin][gesture]") {
-    ensureJuce();
-    ln::PluginProcessor processor;
-    ln::PluginModel model(processor);
-    ln::ui::Context context(model);
-    int clicks = 0, drags = 0;
-    ln::ui::PillButton button(context, "Bounce WAV", [&] { ++clicks; });
-    button.setBounds(0, 0, 100, 28);
-    button.setOnDragOut([&] { ++drags; });
-    visage::MouseEvent event{};
-    event.position = {10, 10};
-    button.mouseDown(event);
-    event.position.x += 1;
-    button.mouseDrag(event);
-    button.mouseUp(event);
-    CHECK(clicks == 1);
-    CHECK(drags == 0);
-    button.mouseDown(event);
-    event.position.x += 12;
-    button.mouseDrag(event);
-    button.mouseUp(event);
-    CHECK(clicks == 1);
-    CHECK(drags == 1);
-}
-
 TEST_CASE("Lineage wheel nudges on one control coalesce into one undo step; drags stay separate", "[plugin][undo]") {
     ensureJuce();
     ln::PluginProcessor proc;
+    REQUIRE(proc.printStore.waitForIdle(10000));
     ln::PluginModel model(proc);
     const float start = model.get(ln::ParamId::drive);
 
@@ -380,24 +444,29 @@ TEST_CASE("Lineage wheel nudges on one control coalesce into one undo step; drag
     CHECK(model.get(ln::ParamId::drive) == Catch::Approx(0.6f).margin(1.0e-4));
 }
 
-TEST_CASE("Lineage drawing a lane curve sets Custom shape in one undo step", "[plugin][undo]") {
+TEST_CASE("Lineage drawing a mod curve sets Custom shape in one undo step", "[plugin][undo]") {
     ensureJuce();
     ln::PluginProcessor proc;
+    REQUIRE(proc.printStore.waitForIdle(10000));
     ln::PluginModel model(proc);
-    const auto shapeId = ln::laneParam(0, ln::LaneField::shape);
+    const auto shapeId = ln::modParam(1, ln::ModField::shape);
     const float shapeBefore = model.get(shapeId);
-    REQUIRE(static_cast<ln::LaneShape>(static_cast<int>(shapeBefore + 0.5f)) != ln::LaneShape::custom);
-    const auto curveBefore = model.laneCurve(0);
+    REQUIRE(static_cast<ln::ModShape>(static_cast<int>(shapeBefore + 0.5f)) != ln::ModShape::custom);
+    const auto curveBefore = model.modCurve(1);
 
     auto curve = ln::curves::sine();
     curve.points[0].y = 0.9f;
-    model.setCustomLaneCurve(0, curve);
-    CHECK(static_cast<ln::LaneShape>(static_cast<int>(model.get(shapeId) + 0.5f)) == ln::LaneShape::custom);
-    CHECK(model.laneCurve(0) == curve);
+    model.beginCurveEdit();
+    model.setModCurve(1, curve);
+    model.beginJoined(shapeId);
+    model.set(shapeId, static_cast<float>(ln::ModShape::custom));
+    model.end(shapeId);
+    CHECK(static_cast<ln::ModShape>(static_cast<int>(model.get(shapeId) + 0.5f)) == ln::ModShape::custom);
+    CHECK(model.modCurve(1) == curve);
 
     model.undo();
     CHECK(model.get(shapeId) == Catch::Approx(shapeBefore));
-    CHECK(model.laneCurve(0) == curveBefore);
+    CHECK(model.modCurve(1) == curveBefore);
     CHECK_FALSE(model.canUndo());
 }
 
@@ -405,6 +474,7 @@ TEST_CASE("Lineage audio load opens Gen Mix only when a file loads, as one undo 
     ensureJuce();
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
+    REQUIRE(proc.printStore.waitForIdle(10000));
     ln::PluginModel model(proc);
     model.begin(ln::ParamId::genMix);
     model.set(ln::ParamId::genMix, 0.0f);
@@ -431,4 +501,87 @@ TEST_CASE("Lineage audio load opens Gen Mix only when a file loads, as one undo 
     CHECK(model.get(ln::ParamId::genMix) == Catch::Approx(0.0f));
     CHECK_FALSE(proc.printStore.hasPrint());
     CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("Lineage beginPair pushes one undo step, no-op drags drop cleanly, and printRevision updates on import",
+          "[plugin][undo]") {
+    ensureJuce();
+    ln::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    REQUIRE(proc.printStore.waitForIdle(10000));
+    ln::PluginModel model(proc);
+    proc.history.clearHistory();
+
+    // No-op gesture must not pollute Undo history.
+    model.begin(ln::ParamId::filt1Hz);
+    model.end(ln::ParamId::filt1Hz);
+    CHECK_FALSE(model.canUndo());
+
+    // 2D pair gesture must record ONE undo step restoring both parameters.
+    const float hz0 = model.get(ln::ParamId::filt1Hz);
+    const float res0 = model.get(ln::ParamId::filt1Res);
+    model.beginPair(ln::ParamId::filt1Hz, ln::ParamId::filt1Res);
+    model.set(ln::ParamId::filt1Hz, 3200.0f);
+    model.set(ln::ParamId::filt1Res, 0.72f);
+    model.endPair(ln::ParamId::filt1Hz, ln::ParamId::filt1Res);
+    REQUIRE(model.canUndo());
+
+    model.undo();
+    CHECK(model.get(ln::ParamId::filt1Hz) == Catch::Approx(hz0).margin(5.0f));
+    CHECK(model.get(ln::ParamId::filt1Res) == Catch::Approx(res0).margin(0.01f));
+    CHECK_FALSE(model.canUndo());
+
+    // Replacing a Gen 2 print with an external WAV increments printRevision even when generation stays 2.
+    const auto revBefore = model.printRevision();
+    juce::TemporaryFile wav(".wav");
+    std::array<float, 1024> samples{};
+    for (std::size_t i = 0; i < samples.size(); ++i)
+        samples[i] = 0.5f * std::sin(0.04f * static_cast<float>(i));
+    REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 2, 48000));
+    REQUIRE(model.loadAudioFile(wav.getFile()));
+    CHECK(model.printRevision() > revBefore);
+}
+
+TEST_CASE("Undo preserves Strata step-back history when print is unchanged, and invalid WAV/preset names fail safely",
+          "[plugin][regression]") {
+    ensureJuce();
+    ln::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    REQUIRE(proc.printStore.waitForIdle(10000));
+    proc.printStore.clear();
+    proc.triggerPrintSync(false);
+    proc.triggerPrintSync(true);
+    REQUIRE(proc.printStore.generation() == 3);
+    REQUIRE(proc.printStore.canStepBack());
+
+    ln::PluginModel model(proc);
+    proc.history.clearHistory();
+    const float f0 = model.get(ln::ParamId::filt1Hz);
+    model.begin(ln::ParamId::filt1Hz);
+    model.set(ln::ParamId::filt1Hz, 2200.0f);
+    model.end(ln::ParamId::filt1Hz);
+    model.undo();
+    CHECK(model.get(ln::ParamId::filt1Hz) == Catch::Approx(f0).margin(5.0f));
+    CHECK(proc.printStore.generation() == 3);
+    CHECK(proc.printStore.canStepBack());
+
+    // setStateInformation must invalidate any previously rendered Resampler bounce
+    juce::MemoryBlock stateBlob;
+    proc.getStateInformation(stateBlob);
+    model.resample();
+    for (int i = 0; i < 200 && proc.resampler.state() == ln::ui::ResampleState::rendering; ++i)
+        juce::Thread::sleep(10);
+    REQUIRE(proc.resampler.state() == ln::ui::ResampleState::ready);
+    proc.setStateInformation(stateBlob.getData(), static_cast<int>(stateBlob.getSize()));
+    CHECK(proc.resampler.state() == ln::ui::ResampleState::idle);
+
+    // Corrupt WAV header (non-audio garbage) must be rejected cleanly without disturbing active print
+    juce::TemporaryFile badWav(".wav");
+    badWav.getFile().replaceWithData("RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00",
+                                     32);
+    CHECK_FALSE(proc.printStore.loadAudioFile(badWav.getFile(), 48000.0));
+
+    // Illegal punctuation-only preset names must fail safely without writing ".json"
+    CHECK_FALSE(proc.presets.save("////"));
+    CHECK_FALSE(proc.presets.save("   "));
 }

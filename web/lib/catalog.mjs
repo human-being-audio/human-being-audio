@@ -145,23 +145,24 @@ const PRODUCT_DETAILS = {
     hue: 166,
     bpm: 172,
     form: "strata",
-    alt: "Lineage’s glowing geological strata pad, non-destructive Print/Stack Gen-2 resampler ribbon, PLAY/STUDIO view switch, and unified studio Voice footer bar",
-    body: "Sculpt analog, sync and TZFM Reese basses, then print and stack them non-destructively into a live Strata resampler without leaving the synth. Lock a phase-pure mono sub beneath 4-voice polyphonic chords, crossfade-scrub reversed or pitched Gen-2 layers across an LR4 crossover, or drop in your own audio.",
+    alt: "Lineage 2.0’s five live XY performance worlds and Gen-3 Strata resampling deck above eight interactive DSP curve pages, 32-slot modulation matrix, and eight-macro performance bar",
+    body: "Sculpt analog, HyperSaw, Virus Grain, sync and TZFM Reese basses, then print and stack them non-destructively into a mipmapped Strata resampler without leaving the synth. Play polyphonic Gen-3 layers chromatically—forward, reversed, scrubbed or granular-frozen—through Re-Sculpt or an LR4 crossover while a phase-locked mono sub anchors the lowest note.",
     features: [
       [
-        "Non-destructive Gen-2 Strata resampler",
-        "Print 1–4 bar loops in-plugin, stack up to 4 generations with instant undo, scrub loop windows with equal-power crossfades, split Blend / Hi-Strata / Lo-Strata at 460 Hz, or drag-and-drop external WAV/AIFF/FLAC stems.",
+        "Non-destructive Gen-3 Strata resampler & Freeze",
+        "Print 1–4 bar loops in-plugin, stack up to four generations with instant step-back, scrub or dual-Hann Freeze windows with click-free equal-power crossfades and 4-level anti-aliased mipmaps, route Parallel or live Re-Sculpt across a tunable 140–2400 Hz crossover, or drop in WAV/AIFF/FLAC stems with YIN pitch detection and Lanczos resampling.",
       ],
       [
-        "Mono, Legato & Poly 4 with lowest-note sub lock",
-        "Run seven zero-aliasing Reese/Sync/TZFM cores through dual morphing filters, 2×/4×/8× oversampled ADAA2 waveshapers, phase dispersion and harmonic density while a dedicated LR4 mono sub tracks the lowest active chord note.",
+        "8 Reese & Virus cores, dual filters & 14 drives",
+        "Drive Analog Reese, HyperSaw, Virus Grain, Pulse, Soft/Hard Sync, TZFM and Sub Fold through 9 Filter 1 modes (Post-P1, VariSlope, Stagger 5, Formant, Comb, Bode FreqShift), 14 oversampled drives (ADAA2 shapers, Spice, and key-tracked Rate+Follow), 12-pole stereo Phaser, 6-stage allpass dispersion and 4-voice polyphonic sub lock.",
       ],
       [
-        "Sculptural PLAY & STUDIO workflow",
-        "Perform across five expressive XY worlds in PLAY or dial every filter rail, modulation lane and Voice bar control in STUDIO, backed by 64-step Undo/Redo, A/B compare and instant drag-out WAV export.",
+        "Five XY worlds, 6 modulators & 32-slot Mod Matrix",
+        "Perform across five reactive GPU XY worlds (Sculpt, Reese, Strata, Disperse, Abyss) above eight live DSP curve pages, patch 20 sources including eight macros across 32 matrix slots with per-route response curves and musical-time swung modulators, backed by Undo/Redo, A/B compare and drag-out WAV export.",
       ],
     ],
-    credits: "Includes 28 factory presets, four modulation lanes, Undo/Redo and A/B compare.",
+    credits:
+      "Includes 40 factory presets, eight macros, a visual 32-slot Mod Matrix, Undo/Redo and A/B compare.",
   },
   datum: {
     kind: "Neuro kick synth",

@@ -2,7 +2,7 @@
 
 The website plays 66 clips: six composed, automated musical examples for each of the eleven products. Every clip is rendered offline from the product's C++20 DSP engine at 48 kHz stereo, encoded to stripped VBR MP3 (`libmp3lame -q:a 2`) in `web/public/audio/<product>/`, and listed with a precomputed 64-bar peak envelope in `web/app/audioManifest.json`.
 
-`build_showcase.py` regenerates the 42 clips of the seven products that have composition recipes here (`clips_*.cpp`):
+`build_showcase.py` regenerates the 48 clips of the eight products that have composition recipes here (`clips_*.cpp`):
 
 - `livecut-redux/` — 6 clips driven through `LivecutEngine` (`CutProc11`, `Rush`, `Bounce`, `Tape` stops, `Filter`/`Suction`, and `Loops`/`Glitch`).
 - `tract-form/` — 6 clips rendered from `tf_engine` (`Dark Techstep Roller` and `Throat Wobble` over a stepper groove, `808 Sub Hammer`, `Talking Vowel Slap`, `West-Coast Buchla`, and one sustained `Cathedral Sub Drone`).
@@ -11,10 +11,10 @@ The website plays 66 clips: six composed, automated musical examples for each of
 - `torus-glide/` — 6 clips rendered from `tg_engine` (`Sidewinder Neuro Riser`, `Neo-Riemannian Cinema`, `Phrygian Slide Table`, `Velvet Choir Cathedral`, `Risset Eternal Stutter`, and `Möbius Neuro Bass`).
 - `strike-body/` — 6 clips synthesized from `sb_engine` (`Neuro Snare Roller`, `Dispersed Laser Kick`, `Studio Brass Pocket`, `Hyperpop Plastic Slap`, `Kirchhoff Anvil Ritual`, and `Chromatic Glass & Toms`).
 - `prism-vein/` — 6 clips processed by `pv_engine` with real sources kept up front and no drums (`Iridescent Reese`, `Silk Pad Colour`, `Razor Comb Roller`, `Lush Saw Halo`, `Glass Freeze Pluck`, and `Soothe Growl Polish`).
+- `lineage/` — 6 clips rendered from `ln_engine` (`Obsidian Crown · Gen-3 Strata`, `Poly Strata Choir`, `Glass Freeze · Virus Grain`, `HyperSaw Chili · Post-P1`, `Bode Strata Warp · Gen-3`, and `Halftime Strata Ghost`).
 
-The other 24 clips come from those products' own renderers. This tool does not rebuild them and keeps their MP3s and manifest entries as they are:
+The other 18 clips come from those products' own renderers. This tool does not rebuild them and keeps their MP3s and manifest entries as they are:
 
-- `lineage/` — 6 clips rendered by `ln-render` from `ln_engine` (`Velvet Analog Reese`, `Strata Velvet Loop`, `Reverse Riptide Strata`, `Neuro Formant Crawler`, `TZFM Mercury Whip`, and `Halftime Strata Ghost`).
 - `datum/` — 6 clips rendered by `dt-render` from `dt_engine` (`Neuro Core 172 Stepper`, `Twin-T 808 Halftime`, `Membrane Warehouse Piston`, `UKG Skipper Swing`, `Analog 909 Club Drive`, and `Scalpel F1 Context Groove`).
 - `ligature/` — 6 clips rendered by `lg-render` from `lg_engine` through the Studio sound (Torus Glide, Lineage, Strike Body and Datum voices), five of them launching or holding a bridge into a new key (`Neon Pivot · Backdoor`, `Sunday Hands · Common Tone`, `Pole Star · Hexatonic Pole`, `Obsidian Drop · Neapolitan`, `Dub Pressure · Held Slam`, and `Honey Turnaround · Verse`).
 - `valence/` — 6 clips rendered from `vl_engine` (`Bode Alien Neuro`, `Uni 4x LFO Swarm`, `Key-Track Riddim Crush`, `Chili Stomp Reese`, `Tape Doppler Dub Pad`, and `Curry Screamer Acid`).
@@ -31,7 +31,7 @@ Requires `cmake`, a C++20 compiler, and `ffmpeg` with `libmp3lame`. Dependencies
 
 The script configures and builds `studio-showcase` in `factory/showcase/build`, renders float WAVs and a `raw-manifest.json` to a temporary directory, encodes each clip with ffmpeg (`--jobs` sets the worker count, default up to 8), and rewrites the manifest in `studio.json` product order.
 
-- `--product <slug>` rebuilds one of the seven products above and leaves every other manifest entry alone. Any other slug is rejected.
+- `--product <slug>` rebuilds one of the eight products above and leaves every other manifest entry alone. Any other slug is rejected.
 - `--keep-wav <dir>` renders the WAVs into `<dir>` and keeps them for listening checks.
 
 Each rendered clip is mastered to a −2 dBTP ceiling before encoding (`masterClip` in `showcase_sources.cpp`), and each encoded MP3 must measure at or below −1 dBTP after decoding or the run fails.
@@ -41,7 +41,7 @@ Each rendered clip is mastered to a −2 dBTP ceiling before encoding (`masterCl
 | File | Purpose |
 | --- | --- |
 | `build_showcase.py` | Build, render, encode and manifest update. |
-| `CMakeLists.txt` | Engine-only build of the seven products (no JUCE, Visage or tests) into `studio-showcase`. |
+| `CMakeLists.txt` | Engine-only build of the eight products (no JUCE, Visage or tests) into `studio-showcase`. |
 | `render_showcase.cpp` | `studio-showcase <repo-root> <out-wav-dir> [product]`: runs the recipes and writes `raw-manifest.json`. |
 | `clips_<product>.cpp` | The six composition recipes for one product. |
 | `showcase_common.h`, `showcase_sources.cpp` | Shared sources (drum kit, synth voices), mastering and WAV output. |

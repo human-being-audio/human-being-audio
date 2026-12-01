@@ -1,0 +1,26 @@
+# Lineage 2.0 Matrix (32 slots) & Responses (MapCurve editor).
+focus 8 6
+tick 10
+# Switch page 17-32 in matrix (top-right tab at y=507..523) and back to 1-16.
+down 1198 514
+up 1198 514
+tick 10
+down 1158 514
+up 1158 514
+tick 10
+# Open Responses page (focus 8 7, settles on Macro 1 -> slot 7 filt1Hz at 0.78).
+focus 8 7
+tick 10
+expect route.7.amount 0.78 0.01
+# Click S-curve shape button in Responses palette (Row 1 Col 0: x=1016..1080, y=619..673).
+down 1048 645
+up 1048 645
+tick 10
+expect route.7.points 2
+expect route.7.at.0.25 0.156 0.02
+# Drag response depth slider left cleanly (kDepthY=40 -> window y=507..531, centre y=515).
+down 1120 515
+drag 1083 515
+up 1083 515
+tick 10
+expect route.7.amount 0.28 0.05

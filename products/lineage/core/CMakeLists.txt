@@ -1,9 +1,12 @@
 add_library(ln_core STATIC
     include/ln/curve.h
-    include/ln/lanes.h
+    include/ln/dsp_law.h
+    include/ln/modulation.h
+    include/ln/modulators.h
     include/ln/nonblocking.h
     include/ln/params.h
     include/ln/preset.h
+    src/modulation.cpp
     src/params.cpp
     src/preset.cpp)
 
