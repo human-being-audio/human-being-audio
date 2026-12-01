@@ -81,19 +81,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         if: runner.os == 'Windows'
         with:
           path: C:\Program Files\LLVM
           key: llvm-win64-23.1.6
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         if: runner.os == 'Windows'
         with:
           path: .tools
@@ -114,7 +114,7 @@ jobs:
           fi
           echo "version=$(xcrun clang --version | head -1)-$(xcrun --show-sdk-version)" >> "$GITHUB_OUTPUT"
           echo "CCACHE_MAXSIZE=200M" >> "$GITHUB_ENV"
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         if: runner.os == 'macOS'
         with:
           path: .ccache
@@ -159,7 +159,7 @@ jobs:
           NOTARY_API_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
           NOTARY_API_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
         run: bash factory/release/notarize.sh
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         if: runner.os == 'macOS'
         with:
           python-version: '3.12'
