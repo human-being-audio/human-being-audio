@@ -1,30 +1,40 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// The editor's parts. Each is a kit panel whose context is Datum's own.
 #pragma once
 
 #include "theme.h"
 
-#include <visage/ui.h>
+#include <hba/kit/context.h>
+#include <hba/kit/top_bar.h>
+#include <hba/kit/voicing.h>
 
+#include <functional>
 #include <memory>
-#include <string>
 
 namespace dt::ui {
 
-class Panel : public visage::Frame {
+// A frame that ticks with the editor and owns its children, seeing Datum's context.
+class Panel : public hba::kit::Panel {
   public:
-    Panel(Context& context, std::string title, unsigned accent);
+    explicit Panel(Context& context) : hba::kit::Panel(context), context_(context) {}
 
   protected:
-    void draw(visage::Canvas& canvas) override;
-
-    Context& context_;
-    std::string title_;
-    unsigned accent_;
+    Context& context_; // the kit's, as Datum's
 };
 
-std::unique_ptr<visage::Frame> makeStagePanel(Context& context);
-std::unique_ptr<visage::Frame> makeSculptPanel(Context& context);
-std::unique_ptr<visage::Frame> makeAnatomyPanel(Context& context);
-std::unique_ptr<visage::Frame> makeComposePanel(Context& context);
+// Datum's voicing in the kit's standard words: VOICE is how hits choke, KEYS what the keys play.
+inline hba::kit::Voicing voicing() {
+    hba::kit::Voicing v;
+    v.mode = static_cast<int>(ParamId::chokeMode);
+    v.keys = static_cast<int>(ParamId::keyTrack);
+    v.quality = static_cast<int>(ParamId::quality);
+    return v;
+}
+
+std::unique_ptr<Panel> makeStage(Context& context); // the hit, Sub-Link and the stations
+std::unique_ptr<Panel> makeDeck(Context& context);  // the focused station's page
+std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context);
+std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);
+hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout);
 
 } // namespace dt::ui

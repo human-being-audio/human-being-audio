@@ -9,7 +9,7 @@ The website plays 66 clips: six composed, automated musical examples for each of
 - `pole-field/` — 6 clips processed by `pf_engine` (`Ocean Phase Halo` long notes, `Parallel Choir` cinema chords, `Amen Mangler`, `Razor Comb`, `Envelope Acid Wah`, and `Burg LPC Glass Chamber`).
 - `cutline/` — 6 clips from the Cutline 3 drum grid, performance pad and MIDI Slicer, including Strike Body articulation and a Tract Form bass line.
 - `torus-glide/` — 6 clips rendered from `tg_engine` (`Sidewinder Neuro Riser`, `Neo-Riemannian Cinema`, `Phrygian Slide Table`, `Velvet Choir Cathedral`, `Risset Eternal Stutter`, and `Möbius Neuro Bass`).
-- `strike-body/` — 6 clips synthesized from `sb_engine` (`Neuro Snare Roller`, `Dispersed Laser Kick`, `Studio Brass Pocket`, `Hyperpop Plastic Slap`, `Kirchhoff Anvil Ritual`, and `Chromatic Glass & Toms`).
+- `strike-body/` — 6 clips synthesized from `sb_engine` (`Neuro Snare Roller`, `Dispersed Laser Zap`, `Studio Brass Pocket`, `Hyperpop Plastic Slap`, `Kirchhoff Anvil Ritual`, and `Chromatic Glass & Toms`).
 - `prism-vein/` — 6 clips processed by `pv_engine` with real sources kept up front and no drums (`Iridescent Reese`, `Silk Pad Colour`, `Razor Comb Roller`, `Lush Saw Halo`, `Glass Freeze Pluck`, and `Soothe Growl Polish`).
 - `lineage/` — 6 clips rendered from `ln_engine` (`Obsidian Crown · Gen-3 Strata`, `Poly Strata Choir`, `Glass Freeze · Virus Grain`, `HyperSaw Chili · Post-P1`, `Bode Strata Warp · Gen-3`, and `Halftime Strata Ghost`).
 

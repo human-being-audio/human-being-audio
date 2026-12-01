@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "sb/formulas.h"
 #include "sb/micro_room.h"
 #include "sb/modal_models.h"
+#include "sb/modulation.h"
 #include "sb/params.h"
+#include "sb/performance.h"
+#include "sb/telemetry.h"
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/allpass.h>
@@ -23,29 +27,12 @@ inline constexpr int kMaxVoices = 4;
 // A voice stolen while all kMaxVoices are busy moves to one of these and fades out over kStealFadeSeconds.
 inline constexpr int kReleaseVoices = 2;
 inline constexpr double kStealFadeSeconds = 0.002;
-inline constexpr int kDisperserPairs = 8; // 8 matched pairs = 16 flat-magnitude 1st-order allpass stages!
 
-struct TelemetrySnapshot {
-    // 40 ms Latency-Compensated Transient Microscope curves (256 samples across 0..40 ms)
-    std::array<float, kScopeSamples> bodyWave{};
-    std::array<float, kScopeSamples> shellWave{};
-    std::array<float, kScopeSamples> wireWave{};
-    std::array<float, kScopeSamples> sumWave{};
-    float scopePeak = 1.0f;
-
-    // Live 24-mode instantaneous amplitudes for the Chladni-ring visualizer
-    std::array<float, kModeCount> modeEnergy{};
-
-    float peakL = 0.0f;
-    float peakR = 0.0f;
-    float crestDb = 0.0f;
-    float phaseLockPct = 100.0f; // 0..100% constructive transient summation lock
-    float gainReductionDb = 0.0f;
-    float lastFundamentalHz = 185.0f;
-    float lastVelocity = 1.0f;
-    int lastArticulation = 0;
-    std::uint32_t triggerCount = 0;
-    bool active = false;
+// Where the host's transport stands at the start of a block (the LFO's Sync mode follows it).
+struct Transport {
+    double bpm = 120.0;
+    double ppq = 0.0;
+    bool playing = false;
 };
 
 struct AlignResult {
@@ -66,22 +53,33 @@ class Engine {
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
     void reset() noexcept HBA_NONBLOCKING;
     int latencySamples() const noexcept HBA_NONBLOCKING;
+    int oversamplingFactor() const noexcept HBA_NONBLOCKING { return oversamplingFactor_; }
 
-    // Trigger via explicit articulation (from UI pads or tests) or MIDI note. Audio thread. trigger() starts the
-    // voice from the Params of the last process() or noteOn() call.
-    void trigger(Articulation art, float velocity = 1.0f, float pitchRatio = 1.0f) noexcept HBA_NONBLOCKING;
+    // The matrix and the drawn curves (audio thread, or before processing).
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
+    const ModRoutes& routes() const noexcept HBA_NONBLOCKING { return routes_; }
+
+    // Trigger an articulation (pads, tests, renderers) or a MIDI note. Audio thread. trigger() starts the voice
+    // from the Params of the last process() or noteOn() call; `note` is the Note source's MIDI note.
+    void trigger(Articulation art, float velocity = 1.0f, float pitchRatio = 1.0f,
+                 int note = 60) noexcept HBA_NONBLOCKING;
     void noteOn(int midiNote, float velocity, const Params& params) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
     void allNotesOff() noexcept HBA_NONBLOCKING;
 
     // Audio thread. With numSamples <= 0 or a null buffer it only stores `params` for the next trigger(). While the
-    // Bypass parameter is on it writes silence and the voices do not advance.
+    // Bypass parameter is on it writes silence and the voices do not advance. Without a transport, the LFO's
+    // Sync mode runs on a clock of its own at 120 BPM.
+    void process(const Params& params, const Transport& transport, float* outL, float* outR,
+                 int numSamples) noexcept HBA_NONBLOCKING;
     void process(const Params& params, float* outL, float* outR, int numSamples) noexcept HBA_NONBLOCKING;
 
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING { return telemetry_; }
 
-    // Seconds until a hit under these parameters has rung down by 60 dB: the host's tail length.
-    static double tailSeconds(const Params& params) noexcept;
+    // Seconds until a hit under these parameters has rung down by 60 dB, with every route at its longest: the
+    // host's tail length.
+    static double tailSeconds(const Params& params, const ModRoutes& routes = {}) noexcept;
 
   private:
     struct ModeOsc {
@@ -98,6 +96,49 @@ class Engine {
 
     using AllpassPair = hba::dsp::AllpassPair;
 
+    // The destinations a voice reads every sample, and what it makes of them.
+    enum class Tone : std::uint8_t {
+        bodyHz,
+        pitchDrop,
+        pitchCurve,
+        bodyFm,
+        bodyFmRatio,
+        bodyLevel,
+        shellTension,
+        shellLevel,
+        wireBuzz,
+        clickAmt,
+        clickTone,
+        wireDuck,
+        wireTone,
+        wireWidth,
+        wireLevel,
+        punch,
+        count
+    };
+    static constexpr int kToneCount = static_cast<int>(Tone::count);
+    using ToneValues = std::array<double, kToneCount>;
+    struct VoiceTone {
+        double bodyHz = 185.0;
+        double pitchDropSt = 0.0;
+        double pitchCurveExp = 1.0;
+        double bodyFm = 0.0;
+        double bodyFmRatio = 1.0;
+        double bodyLevel = 0.0;
+        double shellTension = 0.0;
+        double shellLevel = 0.0;
+        double wireBuzz = 0.0;
+        double clickAmt = 0.0;
+        double wireDuck = 0.0;
+        double wireWidth = 0.0;
+        double wireLevel = 0.0;
+        double clickToneHz = 4800.0;
+        double wireToneHz = 6000.0;
+    };
+    struct LayerGates {
+        bool body = true, shell = true, wire = true;
+    };
+
     struct Voice {
         bool active = false;
         int midiNote = -1;
@@ -111,13 +152,32 @@ class Engine {
         bool stealing = false;
         bool bodyStealing = false;
 
+        // Its modulation: the hit's sources, its envelopes' times, the performance values its hit took.
+        double noteSource = 0.0;
+        double randomSource = 0.0;
+        double env1Ms = 300.0;
+        double env2Ms = 80.0;
+        double hitTight = 0.0;
+        double hitMetal = 0.0;
+        // How hard it plays (its Force as the hit took it): its layers' gain and its shell's tension bend.
+        double force = 1.0;
+        // Every destination as this voice last played it (at its hit, or its latest sample).
+        std::array<float, kModDestCount> played{};
+
+        // What it reads every sample, and the filters made from it.
+        VoiceTone tone{};
+        hba::dsp::SvfCoefs clickCoefs{}, wireBpCoefs{}, wireHpCoefs{};
+        double crushInc = 0.1;
+
         // Layer 1: Fundamental Body
         double bodyPhase = 0.0;
         double fmPhase = 0.0;
         double bodyEnv = 0.0;
         double pitchEnv = 0.0;
+        double pitchDecayCoef = 0.0;
+        double bodyDecayCoef = 0.0;
 
-        // Layer 2: 24-Mode Nonlinear Tensioned Modal Shell
+        // Layer 2: 24-Mode Modal Shell
         std::array<ModeOsc, kModeCount> modes{};
         double shellEnergy = 0.0;
         double malletChirpPhase = 0.0;
@@ -129,6 +189,8 @@ class Engine {
         double wireEnv = 0.0;
         double clickEnv = 0.0;
         double duckEnv = 0.0;
+        double wireDecayCoef = 0.0;
+        double duckDecayCoef = 0.0;
         double crushHoldL = 0.0;
         double crushHoldR = 0.0;
         double crushPhase = 0.0;
@@ -143,17 +205,64 @@ class Engine {
     void startVoice(Voice& v, Articulation art, double vel, double pitchRatio, int midiNote,
                     const Params& params) noexcept HBA_NONBLOCKING;
     double nextNoise(std::uint32_t& state) noexcept HBA_NONBLOCKING;
-
     void releaseVoice(Voice& v) noexcept HBA_NONBLOCKING;
     void updateDisperserTargets(double dispHz) noexcept HBA_NONBLOCKING;
+
+    // Modulation.
+    void classifyRoutes() noexcept HBA_NONBLOCKING;
+    double lfoAt(double hostPpq) noexcept HBA_NONBLOCKING;
+    void voiceSources(const Voice& v, ModSourceValues& s, bool envelopes) const noexcept HBA_NONBLOCKING;
+    VoiceTone toneOf(const ToneValues& t, double metal, LayerGates gates) const noexcept HBA_NONBLOCKING;
+    void setToneFilters(Voice& v, bool click, bool wire) const noexcept HBA_NONBLOCKING;
+    void sampleTone(Voice& v, LayerGates gates) noexcept HBA_NONBLOCKING;
+    const Voice* newestVoice() const noexcept HBA_NONBLOCKING;
+    // Telemetry's sinceHit: the samples counted since the last trigger, -1 before any hit.
+    void publishSinceHit() noexcept HBA_NONBLOCKING {
+        telemetry_.sinceHit =
+            triggerSeq_ > 0 ? static_cast<float>(static_cast<double>(sinceHit_) / sampleRate_) : -1.0f;
+    }
+    void publishModulation(const Params& params, const std::array<double, kModDestCount>& blockPlayed,
+                           const Performance& blockPerf) noexcept HBA_NONBLOCKING;
 
     double sampleRate_ = 48000.0;
     int oversamplingFactor_ = 4;
     std::uint32_t triggerSeq_ = 0;
+    int newest_ = -1;
 
     // [0, kMaxVoices) take new hits; the rest are release slots for stolen voices.
     std::array<Voice, kMaxVoices + kReleaseVoices> voices_{};
     Params cachedParams_ = Params::defaults();
+
+    // The matrix (a new engine has the default patch's: Velocity -> Force), its routes sorted by when they
+    // are read, and the curves.
+    ModRoutes routes_ = defaultRoutes();
+    hba::core::ModMapTables<kModSlotCount> mapTables_{};
+    ModCurves curves_ = defaultModCurves();
+    std::array<std::uint8_t, kModSlotCount> sampleRoutes_{};
+    int sampleRouteCount_ = 0;
+    std::array<bool, kToneCount> toneTouched_{};
+    ToneValues toneBase_{};
+    WireColor blockWireColor_ = WireColor::snareWire;
+    bool sampleUsesEnvelopes_ = false;
+    bool sampleUsesLfo_ = false;
+
+    // The LFO's clocks, and its value now.
+    Transport transport_{};
+    double ownPpq_ = 0.0;
+    double ppqNow_ = 0.0;
+    long long freeSamples_ = 0;
+    long long sinceHit_ = 0;
+    double lfoValue_ = 0.0;
+    double lfoPhase_ = 0.0;
+    std::array<hba::dsp::LaneConfig, 1> lfoCfg_{};
+    std::array<hba::dsp::Curve, 1> lfoCurve_{};
+    ModSourceValues macroValues_{};
+
+    // Rate-scaled constants.
+    double noiseScale_ = 1.0;
+    int tensionInterval_ = 8;
+    double clickBurstSamples_ = 5.0;
+    double settleSamples_ = 64.0;
 
     // Alignment micro-delays (stereo L/R for Body, Shell, Wire) + smoothers
     DelayBuf delBodyL_{}, delBodyR_{};
@@ -166,7 +275,7 @@ class Engine {
     // Latency-matching scope delay lines so BODY/SHELL/WIRE align sample-for-sample with SUM!
     DelayBuf scopeLatBody_{}, scopeLatShell_{}, scopeLatWire_{};
 
-    // 16-stage (8 matched pairs) 100% Series Flat-Magnitude Allpass Disperser (L/R). The pair budget and corner
+    // 16-stage (8 matched pairs) series flat-magnitude all-pass disperser (L/R). The pair budget and corner
     // glide per sample; a pair joins with cleared state as an exact identity (c = -1) and eases to its corner.
     std::array<AllpassPair, kDisperserPairs> dispL_{};
     std::array<AllpassPair, kDisperserPairs> dispR_{};
@@ -176,12 +285,12 @@ class Engine {
     hba::dsp::Smoother dispHzSmooth_{};
     double dispHzNow_ = -1.0;
 
-    // Tone Scoop (380 Hz bell + 6.2 kHz shelf) & Stereo Micro-Room
+    // Scoop (380 Hz bell + 6.2 kHz shelf) & stereo room
     Biquad scoopBellL_{}, scoopBellR_{};
     Biquad scoopShelfL_{}, scoopShelfR_{};
     MicroRoom room_{};
 
-    // Shared Studio Oversampler + ADAA2 + Sub-Mono LR4 + DC + Limiter
+    // Oversampler + ADAA2 shaper + mono below 120 Hz (LR4) + DC blocker + limiter
     hba::dsp::Oversampler oversamplerL_{};
     hba::dsp::Oversampler oversamplerR_{};
     hba::dsp::MultiShaperAdaa2 shaperL_{};
@@ -195,7 +304,7 @@ class Engine {
     hba::dsp::Smoother outGainSmooth_{};
     hba::dsp::Smoother driveSmooth_{};
 
-    // 40 ms Transient Microscope capture state
+    // 40 ms transient microscope capture state
     bool capturingScope_ = false;
     int scopeCaptureSample_ = 0;
     int scopeTotalSamples_ = 1920; // 40 ms at 48 kHz
@@ -218,7 +327,7 @@ class Engine {
 // Offline Auto Phase-Align solver (allocates; never call on the audio thread): searches bodyPhase (22.5 deg steps)
 // x shell offset [0..+3.2 ms] x polarity, then wire offset [0..+2.0 ms] x polarity, to maximize the correlation of
 // the layers below 700 Hz over the first 18 ms (weighted towards the first 8 ms). Offsets are never negative, so
-// Body is not delayed off the DAW grid.
+// Body is not delayed off the DAW grid. It aligns the parameters as set (no routes).
 AlignResult solveAutoAlign(const Params& baseParams, double sampleRate = 48000.0);
 
 } // namespace sb

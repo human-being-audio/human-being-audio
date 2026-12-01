@@ -23,6 +23,8 @@ namespace hba::kit {
 struct Axis {
     float min = 0.0f, max = 1.0f;
     bool log = false;
+    // Square-root spacing from min: a hit's first milliseconds, a short glide, get room (ignored when log).
+    bool root = false;
     float unit(float value) const;
     float value(float unit) const;
 };
@@ -70,6 +72,9 @@ class Graph final : public visage::Frame, public Live {
     std::function<float()> watch;
     // True while the picture moves on its own (a meter, a live trace): it redraws every frame.
     std::function<bool()> animate;
+    // What is under the pointer, in a few words with its numbers ("Shell mode 3  412 Hz  rings 0.84 s"), for a
+    // pointer over the plot and away from the handles: the picture explains itself. Empty: nothing to say there.
+    std::function<std::string(visage::Point unit)> describe;
 
     // Space around the plot for labels, in design pixels.
     void setInsets(float left, float top, float right, float bottom);
@@ -89,6 +94,8 @@ class Graph final : public visage::Frame, public Live {
     visage::Point unitOf(std::size_t handle, bool played = false) const;
     // How lit a handle is: 1 while held, less while hovered.
     float glow(std::size_t handle) const;
+    // Whether a handle is held (a drag in progress): a picture whose axes follow the values holds them still.
+    bool held() const { return drag_ >= 0; }
 
     void tick() override;
     void draw(visage::Canvas& canvas) override;
@@ -115,6 +122,8 @@ class Graph final : public visage::Frame, public Live {
     std::vector<Smooth> glow_;
     float insetL_ = 0.0f, insetT_ = 0.0f, insetR_ = 0.0f, insetB_ = 0.0f;
     int hover_ = -1, drag_ = -1;
+    std::string description_; // what `describe` says about the place under the pointer
+    float describeX_ = 0.0f, describeY_ = 0.0f;
     bool open_ = false;     // the held handle's gesture is open (from its first move, so a click alone
                             // leaves no undo step)
     int jumpedHandle_ = -1; // the last press brought this handle to the pointer: a double-click resets it

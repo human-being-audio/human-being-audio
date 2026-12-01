@@ -18,6 +18,8 @@ float glideUnit(float seconds, float longest) { return std::sqrt(std::clamp(seco
 void voicingColumn(Page& page, const Voicing& v) {
     if (v.mode >= 0)
         page.chooser(v.mode, "VOICE");
+    if (v.keys >= 0)
+        page.chooser(v.keys, "KEYS");
     if (v.glideMode >= 0)
         page.chooser(v.glideMode, "PORTAMENTO");
     if (v.bend >= 0)
@@ -31,14 +33,7 @@ void voicingColumn(Page& page, const Voicing& v) {
 Graph& glideGraph(Page& page, const Voicing& v, float x, float y, float w, float h) {
     Context& ctx = page.context();
     auto& g = page.own<Graph>(ctx);
-    {
-        auto before = std::move(page.onLayout);
-        page.onLayout = [&page, &g, before = std::move(before), x, y, w, h] {
-            if (before)
-                before();
-            g.setBounds(page.px(x), page.px(y), page.px(w), page.px(h));
-        };
-    }
+    page.place(g, x, y, w, h);
     g.setInsets(10.0f, 20.0f, 10.0f, 16.0f);
     const int glide = v.glide, mode = v.glideMode;
     const auto progress = v.glideProgress;
@@ -99,6 +94,8 @@ std::string voicingSummary(const Context& ctx, const Voicing& v) {
     };
     if (v.mode >= 0)
         add(choiceName(ctx, v.mode));
+    if (v.keys >= 0)
+        add(choiceName(ctx, v.keys));
     if (v.glide >= 0 && ctx.model.get(v.glide) > 0.0f)
         add(ctx.model.format(v.glide, ctx.model.get(v.glide)));
     if (v.bend >= 0)

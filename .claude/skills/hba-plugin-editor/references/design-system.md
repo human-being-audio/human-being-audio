@@ -16,7 +16,13 @@ draws; it does not move the furniture. Everything below is built from the studio
 
 ## A deck page
 
-- **Left column** (`kLeftX`): the eyebrow and title, then the page's choices: token rows, choosers, toggles.
+- **Left column** (`kLeftX`): the eyebrow and title, then the page's choices: token rows, choosers, toggles, and
+  a value or two that belong with them (`Page::leftValue`, stacked under the choices; never placed at a fixed y,
+  which collides once anything above it moves).
+- **Role line** (`Page::setRole`): one plain sentence under the title saying what this part of the instrument is
+  for ("The weight and the note: a tone that drops from the strike to its pitch."), wrapped to two lines. Use it
+  where the way of working is new to people (Strike Body's layered drum, Datum's kick tuned to the track), on
+  every page of that product, not a few.
 - **Centre** (`kCentreX`): the picture, and it is the control: `Page::display()`, a `graph.h` `Graph` with
   handles (a response, a transfer, a waveform, a stereo field), or a kit editor (envelope, curve, matrix,
   responses). It draws what the DSP does, measured (`precision.md`).

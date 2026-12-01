@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Datum DSP engine: Nord-philosophy pure kick synthesis (Sine, Twin-T, Schroeder
-// Harmonic, Berger Membrane + Helmholtz Cavity), phase-native 3-band sculpting,
-// Orchard PhaseRotator, Sub-Link live sidechain bass alignment, and A/B/C/D composer.
+// Datum DSP engine: pure kick synthesis (Sine, Twin-T, Schroeder Harmonic, Berger Membrane + Helmholtz
+// Cavity), phase-native 3-band sculpting, the PhaseRotator, Sub-Link live sidechain bass alignment, the
+// A/B/C/D composer, and the modulation matrix (dt/modulation.h) with its envelopes and LFO.
 // Engine::process is strictly [[clang::nonblocking]] and zero-allocation.
 #pragma once
 
+#include "dt/modulation.h"
+#include "dt/modulators.h"
 #include "dt/nonblocking.h"
 #include "dt/params.h"
+#include "dt/patch.h"
 #include "dt/pattern.h"
+#include "dt/telemetry.h"
 
 #include <hba/dsp/envelope_curve.h>
 
@@ -30,7 +34,7 @@ struct Transport {
 
 struct ClickSample {
     static constexpr int kMaxSamples = 48000;
-    // A voice plays its impact layer (beater, FM, noise and this sample) for its first kWindowSeconds.
+    // A voice plays this sample for its first kWindowSeconds (the beater, FM and noise end on their own decays).
     static constexpr double kWindowSeconds = 0.140;
     // Auto-align may delay the sample (negative offsetSamples) by up to this much to land its peak on
     // the core's first peak, so only kWindowSeconds - kMaxDelaySeconds of it can ever play in full.
@@ -57,7 +61,6 @@ struct ClickSample {
 
     // Cuts the sample to kPlayableSeconds (and kMaxSamples) and fades its last kFadeOutSeconds out, so
     // whatever offset auto-align picks, the voice's impact window never cuts it off mid-waveform.
-    // (Import does this; a recalled session only needs it if it holds more than playableSamples().)
     void trimToPlayable();
     std::size_t playableSamples() const noexcept;
     int maxDelaySamples() const noexcept;
@@ -65,45 +68,12 @@ struct ClickSample {
     double effectiveRate() const noexcept { return supportedRate(sampleRate) ? sampleRate : 48000.0; }
 };
 
-struct PreviewSnapshot {
-    std::array<float, kScopePoints> subWave{};
-    std::array<float, kScopePoints> bodyWave{};
-    std::array<float, kScopePoints> clickWave{};
-    std::array<float, kScopePoints> sumWave{};
-    std::array<float, kScopePoints> pitchNorm{};
-    float effectiveLengthMs = 145.0f;
-    float truePeakDb = -60.0f;
-    float rmsDb = -60.0f;
-    float crestDb = 0.0f;
-    float dcPercent = 0.0f;
-    float zeroCrossNorm = 1.0f;
-};
-
-struct TelemetrySnapshot {
-    float peakL = 0.0f;
-    float peakR = 0.0f;
-    float truePeakDb = -60.0f;
-    float rmsDb = -60.0f;
-    float crestDb = 0.0f;
-    float dcPercent = 0.0f;
-    float limiterGrDb = 0.0f;
-
-    // Live Sub-Link sidechain bass alignment telemetry
-    bool scActive = false;
-    float scCorrelation = 0.0f;
-    float scPeakDeltaDb = 0.0f;
-    float scRootHz = 0.0f;
-
-    int activeVoices = 0;
-    int lastSlot = 0;
-    int lastMidiNote = 36;
-    int currentSeqStep = -1;
-    bool sounding = false;
-
-    std::array<float, kScopePoints> kickScope{};
-    std::array<float, kScopePoints> scScope{};
-    std::array<float, kScopePoints> sumScope{};
-};
+// The click as a voice plays it at `rate`: element n is the sample n output samples into the hit, its offset
+// (a skip or a delay) applied and its polarity not. Band-limited: a Kaiser-windowed sinc whose passband ends at
+// 0.9 x the lower Nyquist and whose stopband (100 dB down) starts at it, so nothing above the output's Nyquist
+// folds back. At most ClickSample::kMaxSamples long (a click cut there is faded out); empty for an invalid click.
+// Off the audio thread: it allocates.
+std::vector<float> resampleClick(const ClickSample& sample, double rate);
 
 class Engine {
   public:
@@ -112,33 +82,40 @@ class Engine {
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
+    // `oversamplingFactor` is the body shaper's (4, 8 or 16; kQualityFactors), run at every host rate.
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
     void reset() noexcept DT_NONBLOCKING;
 
-    void triggerMidi(int midiNote, float velocity = 0.95f) noexcept DT_NONBLOCKING;
-    void triggerSlot(int slotIndex, float velocity = 0.95f) noexcept DT_NONBLOCKING;
+    void triggerMidi(int midiNote, float velocity = kFullVelocity) noexcept DT_NONBLOCKING;
+    void triggerSlot(int slotIndex, float velocity = kFullVelocity) noexcept DT_NONBLOCKING;
     void noteOff(int midiNote) noexcept DT_NONBLOCKING;
     void allNotesOff() noexcept DT_NONBLOCKING;
 
+    // Each setter only does work when its value changed, so the audio thread may call them every block.
+    void setPatch(const Patch& patch) noexcept DT_NONBLOCKING;
     void setCurves(const hba::dsp::EnvelopeCurve& pitchCurve,
                    const hba::dsp::EnvelopeCurve& ampCurve) noexcept DT_NONBLOCKING;
     void setPattern(const ComposePattern& pattern) noexcept DT_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept DT_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept DT_NONBLOCKING;
 
-    // Called from message/worker thread to publish or clear an optional drop-in click WAV.
+    // Called from message/worker thread to publish or clear an optional drop-in click WAV. The engine keeps the
+    // sample and plays it resampled (resampleClick) to its rate, again whenever prepare() changes the rate.
     void publishClickSample(const ClickSample& sample);
-    void clearClickSample() noexcept DT_NONBLOCKING;
+    void clearClickSample();
 
     // Real-time audio path: zero allocations, lock-free, syscall-free.
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
                  const float* sidechainL = nullptr, const float* sidechainR = nullptr) noexcept DT_NONBLOCKING;
 
-    // Whole-sample delay of every output path (the body shaper's oversampler; sub and impact are matched to it).
+    // Whole-sample delay of every output path (the body shaper's oversampler; sub and impact are matched to it),
+    // as reported to the host. The oversampler's exact delay is latencyExact().
     int latencySamples() const noexcept DT_NONBLOCKING;
+    double latencyExact() const noexcept DT_NONBLOCKING;
     int oversamplingFactor() const noexcept DT_NONBLOCKING;
     const TelemetrySnapshot& telemetry() const noexcept DT_NONBLOCKING;
 
-    // Deterministic single-shot preview renderer for instant 60 FPS UI metrology.
-    // The single-hit preview excludes the running sequencer, reference bass and velocity humanisation.
+    // The single-hit preview leaves out the running sequencer, the reference bass and Humanize.
     static Params previewParameters(Params p) {
         p[ParamId::seqRun] = 0.0f;
         p[ParamId::refBassMode] = 0.0f;
@@ -146,33 +123,32 @@ class Engine {
         return p;
     }
 
-    static PreviewSnapshot renderPreview(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                                         const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
-                                         const ClickSample* click = nullptr, int slotIndex = 0,
-                                         double sampleRate = 48000.0);
+    // One hit (kit slot `slotIndex`, kFullVelocity) through the live chain at `sampleRate` and the Quality the
+    // parameters set, with its routes, for the stage's picture: 256-point peak-signed waves of the sub, the body
+    // after the shaper, the impact layer and the sum.
+    static PreviewSnapshot renderPreview(const Params& params, const Patch& patch, const ClickSample* click = nullptr,
+                                         int slotIndex = 0, double sampleRate = 48000.0);
 
-    // Sub-Link solvers: find optimal startPhase (0..360 deg) aligning kick to captured sidechain wave.
-    // slotIndex is the kit slot the scope was captured from (TelemetrySnapshot::lastSlot).
-    static float solveSubLinkPhase(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                                   const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
-                                   const std::array<float, kScopePoints>& sidechainScope, int slotIndex = 0,
+    // Sub-Link: the Start phase (0..360 deg) that lines the kick up with the bass captured on the sidechain. `hit`
+    // is the hit the scope was captured after (TelemetrySnapshot::scopeHit): the solver strikes the same slot on the
+    // same note at the same velocity, so a soft hit or a Chromatic note is matched as it was played.
+    static float solveSubLinkPhase(const Params& params, const Patch& patch,
+                                   const std::array<float, kScopePoints>& sidechainScope, const HitReport& hit,
                                    float* outBestCorr = nullptr);
 
     // Auto-aligns an external click sample to the core: the sample's main peak (largest |x| in its first
     // 20 ms) is placed on the core's first peak (first extremum reaching half the core's largest |y| in
     // its first 8 ms, active slot, no click layer), and its polarity is flipped if the two peaks disagree.
-    static void autoAlignClick(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                               const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
-                               ClickSample& sample);
+    static void autoAlignClick(const Params& params, const Patch& patch, ClickSample& sample);
 
-    // Offline high-precision WAV renderer (one-shot at sample 0 OR full context pattern loop). The
-    // oversampler latency is removed, so a one-shot starts at sample 0. `cancelled` is polled every block;
-    // once it returns true the render stops and both outputs come back empty.
-    static void renderOffline(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                              const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
-                              const ClickSample* click, double sampleRate, double bpm, bool renderPatternLoop,
-                              int slotIndex, std::vector<float>& outLeft, std::vector<float>& outRight,
-                              const std::function<bool()>& cancelled = {});
+    // Offline WAV renderer (one hit at sample 0, or the pattern loop) at kBounceOversampling. The oversampler's
+    // latency is removed, so a one-shot starts at sample 0. `cancelled` is polled every block; once it returns
+    // true the render stops and both outputs come back empty. A one-shot runs `fixedSeconds` when that is
+    // positive, else its hit's length plus 45 ms.
+    static void renderOffline(const Params& params, const Patch& patch, const ClickSample* click, double sampleRate,
+                              double bpm, bool renderPatternLoop, int slotIndex, std::vector<float>& outLeft,
+                              std::vector<float>& outRight, const std::function<bool()>& cancelled = {},
+                              double fixedSeconds = 0.0, float velocity = kFullVelocity);
 
     // Export current ComposePattern as 960-PPQ Type-0 Standard MIDI File bytes.
     static std::vector<std::uint8_t> encodePatternMidi(const Params& params, const ComposePattern& pattern, double bpm);

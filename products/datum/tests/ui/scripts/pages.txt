@@ -1,0 +1,50 @@
+# Every page and tab opens, with a hit sounding and at rest, and nothing is left open. Pages: 0 Play, 1 Core (3 tabs), 2 Impact (2), 3 Shape (3), 4 Master (2), 5 Compose, 6 Motion (Env 1,
+# Env 2, LFO, Matrix, Responses), 7 the library.
+note on
+tick 5
+focus 0
+tick 5
+focus 1 0
+tick 5
+focus 1 1
+tick 5
+focus 1 2
+tick 5
+focus 2 0
+tick 5
+focus 2 1
+tick 5
+focus 3 0
+tick 5
+focus 3 1
+tick 5
+focus 3 2
+tick 5
+focus 4 0
+tick 5
+focus 4 1
+tick 5
+focus 5
+tick 5
+focus 6 0
+tick 5
+focus 6 1
+tick 5
+focus 6 2
+tick 5
+focus 6 3
+tick 5
+focus 6 4
+tick 5
+focus 7
+tick 5
+# For a person to look at (run with shots): the Core sweep while a hit sounds (freeze-a, freeze-b should differ:
+# the picture follows the played values), then the idle cost per frame (`time` prints it; nothing asserts it).
+focus 1 0
+note on
+tick 2
+shot freeze-a.png
+tick 20
+shot freeze-b.png
+tick 60
+time 120

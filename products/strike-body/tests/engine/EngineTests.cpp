@@ -56,11 +56,11 @@ TEST_CASE("Strike Body has near-zero DC offset across all 6 modal models and 6 m
         p.set(sb::ParamId::shellModel, static_cast<float>(m));
         p.set(sb::ParamId::malletType, static_cast<float>(m));
         p.set(sb::ParamId::bodyWave, static_cast<float>(m % 4));
-        p.set(sb::ParamId::bodyDecay, 120.0f);
-        p.set(sb::ParamId::shellDecay, 140.0f);
-        p.set(sb::ParamId::wireDecay, 120.0f);
-        p.set(sb::ParamId::drive, 55.0f);
-        p.set(sb::ParamId::roomAmt, 28.0f);
+        p.set(sb::ParamId::bodyDecay, 830.0f);
+        p.set(sb::ParamId::shellDecay, 970.0f);
+        p.set(sb::ParamId::wireDecay, 830.0f);
+        p.set(sb::ParamId::drive, 0.55f);
+        p.set(sb::ParamId::roomAmt, 0.28f);
         // Measure over the hit itself (first 200 ms), not the silence after it: |mean| relative to RMS.
         constexpr int kHit = 9600;
         const auto audio = renderHit(p, sb::Articulation::main, 48000.0, kHit);
@@ -106,7 +106,7 @@ TEST_CASE("16-stage series Disperser preserves total energy (no parallel comb-fi
     dry.set(sb::ParamId::outputDb, -6.0f);
 
     sb::Params wet = dry;
-    wet.set(sb::ParamId::disperserAmt, 65.0f);
+    wet.set(sb::ParamId::disperserAmt, 0.65f);
     wet.set(sb::ParamId::disperserHz, 260.0f);
 
     const auto a = renderHit(dry, sb::Articulation::main, 48000.0, 24000);
@@ -150,12 +150,12 @@ TEST_CASE("All 4 articulations and sample rates produce finite bounded audio and
         sb::Engine eng;
         eng.prepare(sr, 256, 4);
         sb::Params p = sb::Params::defaults();
-        p.set(sb::ParamId::disperserAmt, 65.0f);
-        p.set(sb::ParamId::drive, 60.0f);
+        p.set(sb::ParamId::disperserAmt, 0.65f);
+        p.set(sb::ParamId::drive, 0.6f);
         p.set(sb::ParamId::driveModel, 2.0f);
-        p.set(sb::ParamId::roomAmt, 24.0f);
-        p.set(sb::ParamId::macroPunch, 35.0f);
-        p.set(sb::ParamId::macroSmack, 40.0f);
+        p.set(sb::ParamId::roomAmt, 0.24f);
+        p.set(sb::ParamId::punch, 0.35f);
+        p.set(sb::ParamId::smack, 0.4f);
 
         std::vector<float> l(256), r(256);
         for (int a = 0; a < 4; ++a) {
@@ -200,15 +200,15 @@ TEST_CASE("Tail length covers the hit's ring-down, up to the longest Shell Decay
     sb::Params p = sb::Params::defaults();
     checkRingDown(p);
     sb::Params driven = p;
-    driven.set(sb::ParamId::bodyDecay, 1200.0f);
-    driven.set(sb::ParamId::drive, 100.0f);
+    driven.set(sb::ParamId::bodyDecay, 8000.0f);
+    driven.set(sb::ParamId::drive, 1.0f);
     checkRingDown(driven);
 
-    // Longest Shell Decay, Tight fully loose (x2.45) and full Metal (x1.35): a ~5 s time constant.
-    p.set(sb::ParamId::shellDecay, 1500.0f);
-    p.set(sb::ParamId::macroTight, -100.0f);
-    p.set(sb::ParamId::macroMetal, 100.0f);
-    CHECK(sb::Engine::tailSeconds(p) > std::log(1000.0) * 1.5 * 2.45 * 1.35);
+    // Longest Shell Decay (10 s to -60 dB), Tight fully loose (x2.45) and full Metal (x1.35).
+    p.set(sb::ParamId::shellDecay, 10000.0f);
+    p.set(sb::ParamId::tight, -1.0f);
+    p.set(sb::ParamId::metal, 1.0f);
+    CHECK(sb::Engine::tailSeconds(p) > 10.0 * 2.45 * 1.35);
 }
 
 TEST_CASE("One-shot WAV bounce strips leading latency so transient starts grid-locked at sample 0", "[engine]") {
@@ -235,12 +235,12 @@ TEST_CASE("Strike Body engine process loop is realtime-safe", "[engine][realtime
     sb::Engine eng;
     eng.prepare(48000.0, 256, 4);
     sb::Params p = sb::Params::defaults();
-    p.set(sb::ParamId::disperserAmt, 55.0f);
-    p.set(sb::ParamId::drive, 45.0f);
-    p.set(sb::ParamId::roomAmt, 30.0f);
-    p.set(sb::ParamId::scoopAmt, 25.0f);
-    p.set(sb::ParamId::macroPunch, 30.0f);
-    p.set(sb::ParamId::macroSmack, 35.0f);
+    p.set(sb::ParamId::disperserAmt, 0.55f);
+    p.set(sb::ParamId::drive, 0.45f);
+    p.set(sb::ParamId::roomAmt, 0.3f);
+    p.set(sb::ParamId::scoopAmt, 0.25f);
+    p.set(sb::ParamId::punch, 0.3f);
+    p.set(sb::ParamId::smack, 0.35f);
 
     std::array<float, 256> l{};
     std::array<float, 256> r{};
@@ -263,9 +263,9 @@ TEST_CASE("Muted wire layer decays silently without hanging zombie voices or bur
     eng.prepare(48000.0, 256, 2);
     sb::Params muted = sb::Params::defaults();
     muted.set(sb::ParamId::wireMute, 1.0f);
-    muted.set(sb::ParamId::bodyDecay, 50.0f);
-    muted.set(sb::ParamId::shellDecay, 60.0f);
-    muted.set(sb::ParamId::wireDecay, 60.0f);
+    muted.set(sb::ParamId::bodyDecay, 345.0f);
+    muted.set(sb::ParamId::shellDecay, 415.0f);
+    muted.set(sb::ParamId::wireDecay, 415.0f);
     muted.set(sb::ParamId::roomAmt, 0.0f);
 
     std::array<float, 256> l{};
@@ -296,11 +296,11 @@ namespace {
 sb::Params linearPatch() {
     sb::Params p = sb::Params::defaults();
     for (const auto id : {sb::ParamId::drive, sb::ParamId::roomAmt, sb::ParamId::scoopAmt, sb::ParamId::disperserAmt,
-                          sb::ParamId::macroPunch, sb::ParamId::macroTight, sb::ParamId::macroMetal,
-                          sb::ParamId::macroSmack, sb::ParamId::humanize, sb::ParamId::limiter})
+                          sb::ParamId::punch, sb::ParamId::tight, sb::ParamId::metal, sb::ParamId::smack,
+                          sb::ParamId::humanize, sb::ParamId::limiter})
         p.set(id, 0.0f);
     p.set(sb::ParamId::outputDb, -18.0f);
-    p.set(sb::ParamId::chokeMode, static_cast<float>(sb::ChokeMode::poly4x));
+    p.set(sb::ParamId::chokeMode, static_cast<float>(sb::ChokeMode::poly4));
     return p;
 }
 
@@ -335,7 +335,7 @@ double maxStep(const std::vector<double>& a, std::size_t from, std::size_t to) {
 TEST_CASE("A voice stolen when all four are busy fades out over ~2 ms instead of cutting", "[engine]") {
     auto p = linearPatch();
     p.set(sb::ParamId::layerSolo, static_cast<float>(sb::LayerSolo::body)); // a smooth sine shows any step
-    p.set(sb::ParamId::bodyDecay, 900.0f);
+    p.set(sb::ParamId::bodyDecay, 6200.0f);
     const auto fixed = [&](int) { return p; };
     constexpr int total = 4800;
     constexpr int steal = 2048; // the 5th hit, ~10 ms after the 4th, steals the first (hits sit on 64-sample blocks)
@@ -370,13 +370,13 @@ TEST_CASE("Automating the Disperser in and out of pairs is continuous", "[engine
     auto p = linearPatch();
     p.set(sb::ParamId::layerSolo, static_cast<float>(sb::LayerSolo::body));
     p.set(sb::ParamId::bodyHz, 60.0f);
-    p.set(sb::ParamId::bodyDecay, 1200.0f);
+    p.set(sb::ParamId::bodyDecay, 8000.0f);
     p.set(sb::ParamId::disperserHz, 600.0f);
     constexpr int total = 64 * 90;
     // 0 -> 100% -> 0 -> 100% (re-adding pairs that were dropped) -> 37% (a pair part-way in), block-stepped.
     const auto automated = renderHits({0}, total, [&](int b) {
         auto q = p;
-        const float amt = b < 20 ? 0.0f : b < 40 ? 100.0f : b < 55 ? 0.0f : b < 75 ? 100.0f : 37.0f;
+        const float amt = b < 20 ? 0.0f : b < 40 ? 1.0f : b < 55 ? 0.0f : b < 75 ? 1.0f : 0.37f;
         q.set(sb::ParamId::disperserAmt, amt);
         return q;
     });
@@ -389,8 +389,8 @@ TEST_CASE("Automating the Disperser in and out of pairs is continuous", "[engine
 
 TEST_CASE("One-shot bounce rings down fully with Metal's longer shell and ignores Bypass", "[engine]") {
     sb::OneShotRequest req;
-    req.params.set(sb::ParamId::shellDecay, 900.0f);
-    req.params.set(sb::ParamId::macroMetal, 100.0f);
+    req.params.set(sb::ParamId::shellDecay, 6200.0f);
+    req.params.set(sb::ParamId::metal, 1.0f);
     req.params.set(sb::ParamId::bypass, 1.0f);
     req.oversampling = 2;
     const auto out = sb::renderOneShot(req);
@@ -410,4 +410,33 @@ TEST_CASE("One-shot bounce rings down fully with Metal's longer shell and ignore
 
     // Cancelling stops the render.
     CHECK(sb::renderOneShot(req, [] { return true; }).empty());
+}
+
+TEST_CASE("Telemetry counts the time since the last hit in samples, whatever the blocks", "[engine]") {
+    sb::Engine eng;
+    eng.prepare(48000.0, 512, 2);
+    const sb::Params p = sb::Params::defaults();
+    std::vector<float> l(512), r(512);
+    eng.process(p, l.data(), r.data(), 512);
+    CHECK(eng.telemetry().sinceHit == -1.0f); // no hit yet
+    eng.trigger(sb::Articulation::main, 1.0f, 1.0f);
+    // 50 ms in uneven blocks.
+    int done = 0;
+    for (const int n : {7, 512, 100, 381, 512, 488}) {
+        eng.process(p, l.data(), r.data(), n);
+        done += n;
+    }
+    REQUIRE(done == 2000);
+    CHECK(eng.telemetry().sinceHit == Catch::Approx(2000.0 / 48000.0).epsilon(1e-6));
+    // Bypassed, it keeps counting; a new hit starts it again.
+    auto bypassed = p;
+    bypassed.set(sb::ParamId::bypass, 1.0f);
+    eng.process(bypassed, l.data(), r.data(), 400);
+    CHECK(eng.telemetry().sinceHit == Catch::Approx(2400.0 / 48000.0).epsilon(1e-6));
+    eng.trigger(sb::Articulation::main, 1.0f, 1.0f);
+    eng.process(p, l.data(), r.data(), 240);
+    CHECK(eng.telemetry().sinceHit == Catch::Approx(240.0 / 48000.0).epsilon(1e-6));
+    eng.reset();
+    eng.process(p, l.data(), r.data(), 64);
+    CHECK(eng.telemetry().sinceHit == -1.0f);
 }

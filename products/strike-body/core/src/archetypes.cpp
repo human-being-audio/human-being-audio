@@ -1,7 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "sb/archetypes.h"
 
+#include "sb/performance.h"
+
 namespace sb {
+
+namespace {
+// The recipes were drawn in the units the parameters used to have: percentages 0..100, decays and the
+// drop's time as one-pole time constants. These convert them.
+constexpr float pct(float percent) { return percent * 0.01f; }
+float t60(float tauMs) { return static_cast<float>(static_cast<double>(tauMs) * kLn1000); }
+// The drop's time constant with its curve (percent) shaping it: its -60 dB point.
+float dropTime(float tauMs, float curvePercent) {
+    return static_cast<float>(static_cast<double>(tauMs) * kLn1000 /
+                              perf::pitchCurveExponent(static_cast<double>(curvePercent) * 0.01));
+}
+} // namespace
 
 ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
     Params p = Params::defaults();
@@ -13,62 +27,29 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
         p.set(ParamId::bodyHz, 185.0f);
         p.set(ParamId::bodyWave, 1.0f); // Warm 909
         p.set(ParamId::pitchDrop, 19.0f);
-        p.set(ParamId::pitchCurve, 62.0f);
-        p.set(ParamId::pitchTime, 11.0f);
-        p.set(ParamId::bodyDecay, 150.0f);
-        p.set(ParamId::bodyFm, 20.0f);
-        p.set(ParamId::bodyLevel, 92.0f);
+        p.set(ParamId::pitchCurve, pct(62.0f));
+        p.set(ParamId::pitchTime, dropTime(11.0f, 62.0f));
+        p.set(ParamId::bodyDecay, t60(150.0f));
+        p.set(ParamId::bodyFm, pct(20.0f));
+        p.set(ParamId::bodyLevel, pct(92.0f));
         p.set(ParamId::shellModel, 0.0f); // Snare Shell
         p.set(ParamId::malletType, 0.0f); // Wood Stick
         p.set(ParamId::shellTune, 4.0f);
-        p.set(ParamId::shellTension, 50.0f);
-        p.set(ParamId::strikePos, 32.0f);
-        p.set(ParamId::shellDecay, 170.0f);
-        p.set(ParamId::shellDamp, 44.0f);
-        p.set(ParamId::shellLevel, 74.0f);
+        p.set(ParamId::shellTension, pct(50.0f));
+        p.set(ParamId::strikePos, pct(32.0f));
+        p.set(ParamId::shellDecay, t60(170.0f));
+        p.set(ParamId::shellDamp, pct(44.0f));
+        p.set(ParamId::shellLevel, pct(74.0f));
         p.set(ParamId::wireColor, 0.0f);
-        p.set(ParamId::wireBuzz, 42.0f);
-        p.set(ParamId::clickAmt, 72.0f);
-        p.set(ParamId::wireDuck, 78.0f);
-        p.set(ParamId::wireLevel, 74.0f);
-        p.set(ParamId::disperserAmt, 32.0f);
+        p.set(ParamId::wireBuzz, pct(42.0f));
+        p.set(ParamId::clickAmt, pct(72.0f));
+        p.set(ParamId::wireDuck, pct(78.0f));
+        p.set(ParamId::wireLevel, pct(74.0f));
+        p.set(ParamId::disperserAmt, pct(32.0f));
         p.set(ParamId::disperserHz, 380.0f);
-        p.set(ParamId::drive, 42.0f);
-        p.set(ParamId::scoopAmt, 24.0f);
-        p.set(ParamId::roomAmt, 16.0f);
-        break;
-
-    case Archetype::kick:
-        name = "Init Neuro Kick";
-        p.set(ParamId::bodyHz, 50.0f);
-        p.set(ParamId::bodyWave, 0.0f); // Pure Sine
-        p.set(ParamId::pitchDrop, 30.0f);
-        p.set(ParamId::pitchCurve, 68.0f);
-        p.set(ParamId::pitchTime, 14.0f);
-        p.set(ParamId::bodyDecay, 165.0f);
-        p.set(ParamId::bodyFm, 10.0f);
-        p.set(ParamId::bodyLevel, 100.0f);
-        p.set(ParamId::shellModel, 2.0f); // Drumhead
-        p.set(ParamId::malletType, 1.0f); // Hard Felt
-        p.set(ParamId::shellTune, 12.0f);
-        p.set(ParamId::shellTension, 38.0f);
-        p.set(ParamId::strikePos, 12.0f);
-        p.set(ParamId::shellDecay, 72.0f);
-        p.set(ParamId::shellDamp, 78.0f);
-        p.set(ParamId::shellSpread, 0.0f);
-        p.set(ParamId::shellLevel, 32.0f);
-        p.set(ParamId::clickAmt, 76.0f);
-        p.set(ParamId::clickTone, 3400.0f);
-        p.set(ParamId::wireDuck, 92.0f);
-        p.set(ParamId::wireDecay, 28.0f);
-        p.set(ParamId::wireWidth, 0.0f);
-        p.set(ParamId::wireLevel, 12.0f);
-        p.set(ParamId::disperserAmt, 38.0f);
-        p.set(ParamId::disperserHz, 145.0f);
-        p.set(ParamId::drive, 44.0f);
-        p.set(ParamId::driveModel, 1.0f); // Tube
-        p.set(ParamId::scoopAmt, 10.0f);
-        p.set(ParamId::roomAmt, 0.0f);
+        p.set(ParamId::drive, pct(42.0f));
+        p.set(ParamId::scoopAmt, pct(24.0f));
+        p.set(ParamId::roomAmt, pct(16.0f));
         break;
 
     case Archetype::clap:
@@ -76,34 +57,34 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
         p.set(ParamId::bodyHz, 230.0f);
         p.set(ParamId::bodyWave, 2.0f); // Tri-Punch
         p.set(ParamId::pitchDrop, 14.0f);
-        p.set(ParamId::pitchCurve, 70.0f);
-        p.set(ParamId::pitchTime, 7.0f);
-        p.set(ParamId::bodyDecay, 78.0f);
-        p.set(ParamId::bodyLevel, 36.0f);
+        p.set(ParamId::pitchCurve, pct(70.0f));
+        p.set(ParamId::pitchTime, dropTime(7.0f, 70.0f));
+        p.set(ParamId::bodyDecay, t60(78.0f));
+        p.set(ParamId::bodyLevel, pct(36.0f));
         p.set(ParamId::shellModel, 0.0f); // Snare Shell
         p.set(ParamId::malletType, 3.0f); // Rim Flam
         p.set(ParamId::shellTune, 7.0f);
-        p.set(ParamId::shellTension, 44.0f);
-        p.set(ParamId::strikePos, 66.0f);
-        p.set(ParamId::shellDecay, 130.0f);
-        p.set(ParamId::shellDamp, 32.0f);
-        p.set(ParamId::shellSpread, 74.0f);
-        p.set(ParamId::shellLevel, 68.0f);
+        p.set(ParamId::shellTension, pct(44.0f));
+        p.set(ParamId::strikePos, pct(66.0f));
+        p.set(ParamId::shellDecay, t60(130.0f));
+        p.set(ParamId::shellDamp, pct(32.0f));
+        p.set(ParamId::shellSpread, pct(74.0f));
+        p.set(ParamId::shellLevel, pct(68.0f));
         p.set(ParamId::wireColor, 2.0f); // Air Sizzle
-        p.set(ParamId::wireBuzz, 55.0f);
-        p.set(ParamId::clickAmt, 84.0f);
+        p.set(ParamId::wireBuzz, pct(55.0f));
+        p.set(ParamId::clickAmt, pct(84.0f));
         p.set(ParamId::clickTone, 5600.0f);
-        p.set(ParamId::wireDuck, 34.0f);
-        p.set(ParamId::wireDuckMs, 6.0f);
+        p.set(ParamId::wireDuck, pct(34.0f));
+        p.set(ParamId::wireDuckMs, t60(6.0f));
         p.set(ParamId::wireTone, 4200.0f);
-        p.set(ParamId::wireDecay, 195.0f);
-        p.set(ParamId::wireWidth, 88.0f);
-        p.set(ParamId::wireLevel, 94.0f);
-        p.set(ParamId::disperserAmt, 24.0f);
+        p.set(ParamId::wireDecay, t60(195.0f));
+        p.set(ParamId::wireWidth, pct(88.0f));
+        p.set(ParamId::wireLevel, pct(94.0f));
+        p.set(ParamId::disperserAmt, pct(24.0f));
         p.set(ParamId::disperserHz, 640.0f);
-        p.set(ParamId::drive, 38.0f);
-        p.set(ParamId::scoopAmt, 36.0f);
-        p.set(ParamId::roomAmt, 38.0f);
+        p.set(ParamId::drive, pct(38.0f));
+        p.set(ParamId::scoopAmt, pct(36.0f));
+        p.set(ParamId::roomAmt, pct(38.0f));
         break;
 
     case Archetype::metal:
@@ -111,31 +92,31 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
         p.set(ParamId::bodyHz, 145.0f);
         p.set(ParamId::bodyWave, 3.0f); // Sub-Square
         p.set(ParamId::pitchDrop, 12.0f);
-        p.set(ParamId::bodyFm, 48.0f);
+        p.set(ParamId::bodyFm, pct(48.0f));
         p.set(ParamId::bodyFmRatio, 2.76f);
-        p.set(ParamId::bodyDecay, 190.0f);
-        p.set(ParamId::bodyLevel, 54.0f);
+        p.set(ParamId::bodyDecay, t60(190.0f));
+        p.set(ParamId::bodyLevel, pct(54.0f));
         p.set(ParamId::shellModel, 1.0f); // Kirchhoff Plate
         p.set(ParamId::malletType, 2.0f); // Metal Hammer
         p.set(ParamId::shellTune, 11.0f);
-        p.set(ParamId::shellTension, 68.0f);
-        p.set(ParamId::strikePos, 74.0f);
-        p.set(ParamId::shellStretch, 22.0f);
-        p.set(ParamId::shellDecay, 420.0f);
-        p.set(ParamId::shellDamp, 14.0f);
-        p.set(ParamId::shellSpread, 78.0f);
-        p.set(ParamId::shellLevel, 96.0f);
+        p.set(ParamId::shellTension, pct(68.0f));
+        p.set(ParamId::strikePos, pct(74.0f));
+        p.set(ParamId::shellStretch, pct(22.0f));
+        p.set(ParamId::shellDecay, t60(420.0f));
+        p.set(ParamId::shellDamp, pct(14.0f));
+        p.set(ParamId::shellSpread, pct(78.0f));
+        p.set(ParamId::shellLevel, pct(96.0f));
         p.set(ParamId::wireColor, 1.0f); // Crushed Metal
-        p.set(ParamId::wireBuzz, 62.0f);
-        p.set(ParamId::clickAmt, 82.0f);
+        p.set(ParamId::wireBuzz, pct(62.0f));
+        p.set(ParamId::clickAmt, pct(82.0f));
         p.set(ParamId::clickTone, 7600.0f);
-        p.set(ParamId::wireLevel, 44.0f);
-        p.set(ParamId::disperserAmt, 36.0f);
+        p.set(ParamId::wireLevel, pct(44.0f));
+        p.set(ParamId::disperserAmt, pct(36.0f));
         p.set(ParamId::disperserHz, 520.0f);
-        p.set(ParamId::drive, 56.0f);
+        p.set(ParamId::drive, pct(56.0f));
         p.set(ParamId::driveModel, 2.0f); // Buchla
-        p.set(ParamId::scoopAmt, 22.0f);
-        p.set(ParamId::roomAmt, 32.0f);
+        p.set(ParamId::scoopAmt, pct(22.0f));
+        p.set(ParamId::roomAmt, pct(32.0f));
         break;
 
     case Archetype::tom:
@@ -143,29 +124,29 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
         p.set(ParamId::bodyHz, 96.0f);
         p.set(ParamId::bodyWave, 1.0f); // Warm 909
         p.set(ParamId::pitchDrop, 12.0f);
-        p.set(ParamId::pitchCurve, 44.0f);
-        p.set(ParamId::pitchTime, 28.0f);
-        p.set(ParamId::bodyDecay, 260.0f);
-        p.set(ParamId::bodyFm, 8.0f);
-        p.set(ParamId::bodyLevel, 96.0f);
+        p.set(ParamId::pitchCurve, pct(44.0f));
+        p.set(ParamId::pitchTime, dropTime(28.0f, 44.0f));
+        p.set(ParamId::bodyDecay, t60(260.0f));
+        p.set(ParamId::bodyFm, pct(8.0f));
+        p.set(ParamId::bodyLevel, pct(96.0f));
         p.set(ParamId::shellModel, 2.0f); // Drumhead
         p.set(ParamId::malletType, 4.0f); // Skin Thump
         p.set(ParamId::shellTune, 0.0f);
-        p.set(ParamId::shellTension, 56.0f);
-        p.set(ParamId::strikePos, 24.0f);
-        p.set(ParamId::shellDecay, 310.0f);
-        p.set(ParamId::shellDamp, 58.0f);
-        p.set(ParamId::shellSpread, 28.0f);
-        p.set(ParamId::shellLevel, 64.0f);
-        p.set(ParamId::clickAmt, 42.0f);
+        p.set(ParamId::shellTension, pct(56.0f));
+        p.set(ParamId::strikePos, pct(24.0f));
+        p.set(ParamId::shellDecay, t60(310.0f));
+        p.set(ParamId::shellDamp, pct(58.0f));
+        p.set(ParamId::shellSpread, pct(28.0f));
+        p.set(ParamId::shellLevel, pct(64.0f));
+        p.set(ParamId::clickAmt, pct(42.0f));
         p.set(ParamId::clickTone, 2400.0f);
-        p.set(ParamId::wireLevel, 16.0f);
-        p.set(ParamId::disperserAmt, 14.0f);
-        p.set(ParamId::drive, 28.0f);
+        p.set(ParamId::wireLevel, pct(16.0f));
+        p.set(ParamId::disperserAmt, pct(14.0f));
+        p.set(ParamId::drive, pct(28.0f));
         p.set(ParamId::driveModel, 1.0f); // Tube
-        p.set(ParamId::scoopAmt, -16.0f);
-        p.set(ParamId::roomAmt, 24.0f);
-        p.set(ParamId::chokeMode, 1.0f); // Poly 4x
+        p.set(ParamId::scoopAmt, pct(-16.0f));
+        p.set(ParamId::roomAmt, pct(24.0f));
+        p.set(ParamId::chokeMode, 1.0f); // Poly 4
         p.set(ParamId::keyTrack, 1.0f);  // Chromatic
         break;
 
@@ -174,30 +155,30 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
         p.set(ParamId::bodyHz, 295.0f);
         p.set(ParamId::bodyWave, 2.0f); // Tri-Punch
         p.set(ParamId::pitchDrop, 24.0f);
-        p.set(ParamId::pitchCurve, 78.0f);
-        p.set(ParamId::pitchTime, 9.0f);
-        p.set(ParamId::bodyDecay, 85.0f);
-        p.set(ParamId::bodyFm, 34.0f);
+        p.set(ParamId::pitchCurve, pct(78.0f));
+        p.set(ParamId::pitchTime, dropTime(9.0f, 78.0f));
+        p.set(ParamId::bodyDecay, t60(85.0f));
+        p.set(ParamId::bodyFm, pct(34.0f));
         p.set(ParamId::bodyFmRatio, 3.1f);
-        p.set(ParamId::bodyLevel, 78.0f);
+        p.set(ParamId::bodyLevel, pct(78.0f));
         p.set(ParamId::shellModel, 4.0f); // Hollow Pipe
         p.set(ParamId::malletType, 5.0f); // Laser Snap
         p.set(ParamId::shellTune, 9.0f);
-        p.set(ParamId::shellTension, 74.0f);
-        p.set(ParamId::strikePos, 52.0f);
-        p.set(ParamId::shellDecay, 140.0f);
-        p.set(ParamId::shellDamp, 28.0f);
-        p.set(ParamId::shellSpread, 66.0f);
-        p.set(ParamId::shellLevel, 88.0f);
-        p.set(ParamId::wireLevel, 24.0f);
-        p.set(ParamId::clickAmt, 78.0f);
-        p.set(ParamId::disperserAmt, 64.0f);
+        p.set(ParamId::shellTension, pct(74.0f));
+        p.set(ParamId::strikePos, pct(52.0f));
+        p.set(ParamId::shellDecay, t60(140.0f));
+        p.set(ParamId::shellDamp, pct(28.0f));
+        p.set(ParamId::shellSpread, pct(66.0f));
+        p.set(ParamId::shellLevel, pct(88.0f));
+        p.set(ParamId::wireLevel, pct(24.0f));
+        p.set(ParamId::clickAmt, pct(78.0f));
+        p.set(ParamId::disperserAmt, pct(64.0f));
         p.set(ParamId::disperserHz, 540.0f);
-        p.set(ParamId::drive, 46.0f);
+        p.set(ParamId::drive, pct(46.0f));
         p.set(ParamId::driveModel, 3.0f); // Fold
-        p.set(ParamId::scoopAmt, 28.0f);
-        p.set(ParamId::roomAmt, 22.0f);
-        p.set(ParamId::chokeMode, 1.0f); // Poly 4x
+        p.set(ParamId::scoopAmt, pct(28.0f));
+        p.set(ParamId::roomAmt, pct(22.0f));
+        p.set(ParamId::chokeMode, 1.0f); // Poly 4
         p.set(ParamId::keyTrack, 1.0f);  // Chromatic
         break;
     }
@@ -209,9 +190,9 @@ Params mutateParams(const Params& base, std::mt19937& rng) noexcept {
     Params p = base;
     std::uniform_real_distribution<float> uni(-1.0f, 1.0f);
 
-    auto jitterMul = [&](ParamId id, float pct) {
+    auto jitterMul = [&](ParamId id, float share) {
         const auto& s = specOf(id);
-        p.set(id, clampValue(s, p.real(id) * (1.0f + uni(rng) * pct)));
+        p.set(id, clampValue(s, p.real(id) * (1.0f + uni(rng) * share)));
     };
     auto jitterAdd = [&](ParamId id, float delta) {
         const auto& s = specOf(id);
@@ -220,20 +201,20 @@ Params mutateParams(const Params& base, std::mt19937& rng) noexcept {
 
     jitterMul(ParamId::bodyHz, 0.08f);
     jitterAdd(ParamId::pitchDrop, 3.5f);
-    jitterAdd(ParamId::pitchCurve, 14.0f);
+    jitterAdd(ParamId::pitchCurve, pct(14.0f));
     jitterMul(ParamId::pitchTime, 0.18f);
-    jitterAdd(ParamId::bodyFm, 12.0f);
+    jitterAdd(ParamId::bodyFm, pct(12.0f));
     jitterAdd(ParamId::shellTune, 3.0f);
-    jitterAdd(ParamId::shellTension, 15.0f);
-    jitterAdd(ParamId::strikePos, 18.0f);
-    jitterAdd(ParamId::shellStretch, 14.0f);
-    jitterAdd(ParamId::shellDamp, 12.0f);
+    jitterAdd(ParamId::shellTension, pct(15.0f));
+    jitterAdd(ParamId::strikePos, pct(18.0f));
+    jitterAdd(ParamId::shellStretch, pct(14.0f));
+    jitterAdd(ParamId::shellDamp, pct(12.0f));
     jitterMul(ParamId::wireTone, 0.16f);
     jitterMul(ParamId::clickTone, 0.16f);
-    jitterAdd(ParamId::wireBuzz, 16.0f);
+    jitterAdd(ParamId::wireBuzz, pct(16.0f));
     jitterMul(ParamId::disperserHz, 0.18f);
-    jitterAdd(ParamId::scoopAmt, 14.0f);
-    jitterAdd(ParamId::roomAmt, 8.0f);
+    jitterAdd(ParamId::scoopAmt, pct(14.0f));
+    jitterAdd(ParamId::roomAmt, pct(8.0f));
 
     if (uni(rng) > 0.55f) {
         std::uniform_int_distribution<int> malletDist(0, 5);

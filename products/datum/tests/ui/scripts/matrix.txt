@@ -1,0 +1,37 @@
+# The matrix: route 1 (Velocity on Force, +30%) has its depth bar (x 622..682 for -100..+100%, y 520) dragged
+# 15 px right: +50%.
+focus 6 3
+tick 20
+expect route.1.amount 0.3025 0.001
+move 652 520
+down 652 520
+drag 660 520
+drag 667 520
+up 667 520
+tick 5
+expect route.1.amount 0.8025 0.01
+# The responses page, from the matrix's Responses button (x 60..180, y 577..605): Velocity's routes. Force's
+# response (full velocity sends nothing: two points) takes the "Late" shape.
+move 120 591
+down 120 591
+up 120 591
+tick 20
+expect route.1.points 2
+expect route.1.at.1 0
+move 1118 640
+down 1118 640
+up 1118 640
+tick 5
+expect route.1.points 3
+expect route.1.at.0.25 0
+expect route.1.at.1 1
+# Its depth, dragged 15 px left on the response page's bar (x 1016..1164 for -100..+100%).
+move 1100 514
+down 1100 514
+drag 1092 514
+drag 1085 514
+up 1085 514
+tick 5
+expect route.1.amount 0.6 0.01
+shot responses.png
+tick 20

@@ -1,7 +1,9 @@
 add_library(sb_engine STATIC
+    include/sb/anatomy_render.h
     include/sb/engine.h
     include/sb/export.h
     include/sb/micro_room.h
+    src/anatomy_render.cpp
     src/auto_align.cpp
     src/engine.cpp
     src/engine_helpers.h

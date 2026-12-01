@@ -25,6 +25,8 @@ juce_add_binary_data(StrikeBodyPresets HEADER_NAME StrikeBodyPresetsData.h NAMES
 target_sources(StrikeBody PRIVATE
     src/Bouncer.cpp
     src/Bouncer.h
+    src/Matrix.cpp
+    src/Matrix.h
     src/Parameters.cpp
     src/Parameters.h
     src/PluginEditor.cpp
