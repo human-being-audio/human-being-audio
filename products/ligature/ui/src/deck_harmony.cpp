@@ -24,7 +24,7 @@ using hba::kit::kRightX;
 namespace {
 
 const Span* selectedSpan(Context& ctx) {
-    const auto& pattern = ctx.doc().pattern(ctx.item);
+    const auto& pattern = shownPattern(ctx, ctx.item);
     if (ctx.chord < 0 || ctx.chord >= static_cast<int>(pattern.spans.size()))
         return nullptr;
     return &pattern.spans[static_cast<std::size_t>(ctx.chord)];
@@ -188,7 +188,7 @@ class Neighbourhood final : public visage::Frame, public Live {
     }
     std::string describe(int i) const {
         const auto& e = entries_[static_cast<std::size_t>(i)];
-        const auto& pattern = ctx_.doc().pattern(ctx_.item);
+        const auto& pattern = shownPattern(ctx_, ctx_.item);
         const Analysis a = analyze(e.chord, pattern.key);
         std::string out = chordName(e.chord) + "  " + a.numeral + "  \xc2\xb7  " + std::string(functionWord(a.function));
         out += "  \xc2\xb7  keeps " + std::to_string(e.sharedBefore) + " notes from the chord before, " +
@@ -226,7 +226,7 @@ class Voicing final : public visage::Frame, public Live {
     void draw(visage::Canvas& canvas) override {
         const auto& th = ctx_.theme;
         const auto now = notesOf(ctx_.chord);
-        const auto& pattern = ctx_.doc().pattern(ctx_.item);
+        const auto& pattern = shownPattern(ctx_, ctx_.item);
         const int n = static_cast<int>(pattern.spans.size());
         const auto before = n > 1 ? notesOf((ctx_.chord - 1 + n) % n) : std::vector<int>{};
         int lo = 48, hi = 84;
@@ -390,7 +390,7 @@ std::unique_ptr<Page> harmonyPage(Context& ctx) {
     };
     p.onDraw = [&p, &ctx](visage::Canvas& c) {
         const Span* s = selectedSpan(ctx);
-        const auto& pattern = ctx.doc().pattern(ctx.item);
+        const auto& pattern = shownPattern(ctx, ctx.item);
         if (s == nullptr)
             return;
         caps(c, ctx, numeralText(pattern, *s) + "  \xc2\xb7  " + std::string(functionWord(s->analysis.function)),

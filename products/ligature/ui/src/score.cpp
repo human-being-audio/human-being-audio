@@ -36,6 +36,7 @@ std::uint64_t Score::contextKey(Context& ctx, ItemRef item) const {
     h = mixKey(h, bitsOf(c.passBeats));
     h = mixKey(h, bitsOf(c.bpm));
     h = mixKey(h, static_cast<std::uint64_t>(c.holdPass));
+    h = mixKey(h, static_cast<std::uint64_t>(shownFit(ctx, item)));
     for (float m : c.macros)
         h = mixKey(h, bitsOf(m));
     return h;
@@ -56,11 +57,13 @@ const std::vector<ScoreNote>& Score::notes(Context& ctx, ItemRef item) {
 void Score::rebuild(Context& ctx, ItemRef item) {
     Document& doc = ctx.doc();
     const Song& song = doc.song();
-    const Pattern& pattern = doc.pattern(item);
+    const int fit = shownFit(ctx, item);
+    const Pattern& pattern = doc.pattern(item, fit);
     // The engine plays the pattern compiled; so does the picture.
-    if (doc.patternRevision() != patternRevision_ || item != builtItem_) {
+    if (doc.patternRevision() != patternRevision_ || item != builtItem_ || fit != builtFit_) {
         compilePattern(pattern, *compiled_);
         patternRevision_ = doc.patternRevision();
+        builtFit_ = fit;
     }
     const PlayContext c = ctx.model.playContext(item);
     notes_.clear();
@@ -97,6 +100,19 @@ std::pair<int, int> Score::range(Context& ctx, ItemRef item, Role role) {
         return {60, 72};
     return {lo, hi};
 }
+
+int shownFit(const Context& ctx, ItemRef item) {
+    const auto& t = ctx.model.telemetry();
+    if (!item.isBridge() || !t.playing || t.performance.item != item || !validItem(ctx.song(), item))
+        return 0;
+    const int bars = itemBars(ctx.song(), item);
+    const int fit = t.performance.fit;
+    if (fit <= 0 || fit >= bars)
+        return 0;
+    return std::clamp(fit, 1, std::min(bars, kMaxBridgeSqueezeBars));
+}
+
+const Pattern& shownPattern(Context& ctx, ItemRef item) { return ctx.doc().pattern(item, shownFit(ctx, item)); }
 
 Score& scoreOf(Context& ctx) {
     if (!ctx.score)

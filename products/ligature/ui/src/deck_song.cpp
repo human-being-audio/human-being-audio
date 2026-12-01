@@ -3,6 +3,7 @@
 // progression library) and a bridge (its route between the two keys, its length, and what each part does in each
 // quarter of it).
 #include "deck.h"
+#include "score.h"
 
 #include <hba/kit/graph.h>
 
@@ -302,7 +303,7 @@ class Choreography final : public visage::Frame, public Live {
             return;
         const auto& th = ctx_.theme;
         const Song& s = ctx_.song();
-        const Pattern& pattern = ctx_.doc().pattern(ctx_.item);
+        const Pattern& pattern = shownPattern(ctx_, ctx_.item);
         const BridgeChoreo choreo = effectiveBridgeChoreo(s, b);
         const float labelW = ctx_.px(58.0f), x0 = labelW, w = width() - labelW;
         const float chordH = ctx_.px(46.0f), top = chordH + ctx_.px(10.0f);

@@ -255,6 +255,8 @@ class Takes final : public visage::Frame, public Live {
                 canvas.rectangle(nx, ny, nw, std::max(ctx_.px(1.5f), (h - ctx_.px(6.0f)) / rows));
             }
         }
+        if (!said_.empty()) // over the page, above the tiles: the frame lets it draw past its top
+            hba::kit::drawDescription(canvas, ctx_, said_, saidAt_.x, std::max(saidAt_.y, ctx_.px(30.0f)), width());
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
@@ -271,13 +273,20 @@ class Takes final : public visage::Frame, public Live {
             setCursorStyle(t >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
             redraw();
         }
+        said_ = t >= 0 ? "Take " + std::to_string(t + 1) + ": the same style, another rhythm and line. Click to use it"
+                       : std::string();
+        saidAt_ = e.position;
+        redraw();
     }
     void mouseExit(const visage::MouseEvent&) override {
         hover_ = -1;
+        said_.clear();
         redraw();
     }
 
   private:
+    std::string said_;
+    visage::Point saidAt_{};
     int at(float x) const {
         const float gap = ctx_.px(8.0f), w = (width() - gap * 3.0f) / 4.0f;
         const int t = static_cast<int>(x / (w + gap));
@@ -332,7 +341,7 @@ std::unique_ptr<Page> makePart(Context& ctx, Role role) {
     const auto ref = [&ctx, role]() {
         Ref out;
         const auto& notes = scoreOf(ctx).notes(ctx, ctx.item);
-        out.total = std::max(1, ctx.doc().pattern(ctx.item).totalSteps());
+        out.total = std::max(1, shownPattern(ctx, ctx.item).totalSteps());
         for (const auto& n : notes) {
             if (n.role != role)
                 continue;
@@ -375,7 +384,7 @@ std::unique_ptr<Page> makePart(Context& ctx, Role role) {
     g.onPaint = [&ctx, role](visage::Canvas& c, Graph& gr) {
         const auto& th = ctx.theme;
         const auto& notes = scoreOf(ctx).notes(ctx, ctx.item);
-        const int total = std::max(1, ctx.doc().pattern(ctx.item).totalSteps());
+        const int total = std::max(1, shownPattern(ctx, ctx.item).totalSteps());
         const auto [lo0, hi0] = scoreOf(ctx).range(ctx, ctx.item, role);
         const int lo = lo0 - 2, hi = std::max(hi0 + 2, lo + 14);
         const float rollY0 = kStemTop + 0.06f;
@@ -435,7 +444,7 @@ std::unique_ptr<Page> makePart(Context& ctx, Role role) {
         }
     };
     g.describe = [&ctx, role](visage::Point u) -> std::string {
-        const int total = std::max(1, ctx.doc().pattern(ctx.item).totalSteps());
+        const int total = std::max(1, shownPattern(ctx, ctx.item).totalSteps());
         const float step = u.x * static_cast<float>(total);
         for (const auto& n : scoreOf(ctx).notes(ctx, ctx.item))
             if (n.role == role && step >= n.on && step <= std::max(n.off, n.on + 0.5f)) {
@@ -541,7 +550,7 @@ class GrooveGrid final : public visage::Frame, public Live {
 
     void draw(visage::Canvas& canvas) override {
         const auto& th = ctx_.theme;
-        const Pattern& pattern = ctx_.doc().pattern(ctx_.item);
+        const Pattern& pattern = shownPattern(ctx_, ctx_.item);
         const int total = std::max(1, pattern.totalSteps());
         const int bars = std::max(1, total / 16);
         const float pitch = std::min(ctx_.px(46.0f), height() / static_cast<float>(bars));
@@ -579,6 +588,8 @@ class GrooveGrid final : public visage::Frame, public Live {
             }
             caps(canvas, ctx_, std::to_string(b + 1), 0.0f, y, rowH, 0.4f, 8.5f, visage::Font::kLeft, labelW);
         }
+        if (!said_.empty())
+            hba::kit::drawDescription(canvas, ctx_, said_, saidAt_.x, saidAt_.y, width());
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
@@ -603,19 +614,33 @@ class GrooveGrid final : public visage::Frame, public Live {
     }
     void mouseMove(const visage::MouseEvent& e) override {
         const int step = stepAt(e.position);
-        if (step != hover_) {
+        std::string said;
+        if (step >= 0) {
+            const auto& cells = shownPattern(ctx_, ctx_.item).cells;
+            const auto it = cells.find(step);
+            const Stutter st = it == cells.end() ? Stutter::none : it->second;
+            said = "Bar " + std::to_string(step / 16 + 1) + ", sixteenth " + std::to_string(step % 16 + 1) + ": " +
+                   (st == Stutter::none ? std::string("as played") : std::string(grooveLabel(st))) +
+                   "  \xc2\xb7  click to change, right-click to pick";
+        }
+        if (step != hover_ || said != said_) {
             hover_ = step;
+            said_ = std::move(said);
+            saidAt_ = e.position;
             redraw();
         }
     }
     void mouseExit(const visage::MouseEvent&) override {
         hover_ = -1;
+        said_.clear();
         redraw();
     }
 
   private:
+    std::string said_;
+    visage::Point saidAt_{};
     int stepAt(visage::Point p) const {
-        const int total = std::max(1, ctx_.doc().pattern(ctx_.item).totalSteps());
+        const int total = std::max(1, shownPattern(ctx_, ctx_.item).totalSteps());
         const int bars = std::max(1, total / 16);
         const float pitch = std::min(ctx_.px(46.0f), height() / static_cast<float>(bars));
         const float labelW = ctx_.px(20.0f);

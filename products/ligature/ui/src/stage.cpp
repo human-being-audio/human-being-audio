@@ -230,6 +230,8 @@ class SongStrip final : public visage::Frame, public Live {
             else
                 drawTile(canvas, slot, s);
         }
+        if (!said_.empty())
+            drawDescription(canvas, ctx_, said_, saidAt_.x, saidAt_.y, width());
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
@@ -265,13 +267,17 @@ class SongStrip final : public visage::Frame, public Live {
     void mouseUp(const visage::MouseEvent&) override { releaseFire(); }
     void mouseMove(const visage::MouseEvent& e) override {
         const int i = hit(e.position);
-        if (i != hover_) {
+        std::string said = i >= 0 ? describe(slots_[static_cast<std::size_t>(i)], e.position) : std::string();
+        if (i != hover_ || said != said_) {
             hover_ = i;
+            said_ = std::move(said);
+            saidAt_ = e.position;
             redraw();
         }
     }
     void mouseExit(const visage::MouseEvent&) override {
         hover_ = -1;
+        said_.clear();
         redraw();
     }
 
@@ -281,6 +287,9 @@ class SongStrip final : public visage::Frame, public Live {
         bool add = false;
         float x = 0.0f, w = 0.0f;
     };
+    std::string describe(const Slot& slot, visage::Point at) const;
+    std::string said_;
+    visage::Point saidAt_{};
 
     void releaseFire() {
         if (pressedFire_ < 0)
@@ -529,6 +538,26 @@ class SongStrip final : public visage::Frame, public Live {
     float drawn_ = -1.0f;
 };
 
+// What the strip says under the pointer.
+std::string SongStrip::describe(const Slot& slot, visage::Point at) const {
+    const Song& s = ctx_.song();
+    if (slot.add)
+        return "Add a section (up to four): a bridge joins it to its neighbours";
+    if (slot.item.isBridge()) {
+        if (buttonHit(slot, at))
+            return "Tap to fire this bridge (it lands on the Land grid); hold to build until you let go";
+        const auto& b = s.bridges[static_cast<std::size_t>(slot.item.index)];
+        const Route r = bridgeRoute(s, slot.item.index);
+        return std::string(r.name) + ": " + std::to_string(b.bars) + (b.bars == 1 ? " bar" : " bars") + " from " +
+               sectionLetter(b.from) + " to " + sectionLetter(b.to) + "  \xc2\xb7  click to edit";
+    }
+    if (buttonHit(slot, at))
+        return "Launch " + sectionLetter(slot.item.index) + " through its bridge on the Land grid (Shift: straight in)";
+    const auto& sec = s.sections[static_cast<std::size_t>(slot.item.index)];
+    return sectionLetter(slot.item.index) + " " + sec.name + ": " + keyName(sec.key) + ", " + std::to_string(sec.bars) +
+           (sec.bars == 1 ? " bar" : " bars") + "  \xc2\xb7  click to edit, double-click to rename";
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // The score: the harmony and the four parts of the item in focus, as played.
 
@@ -549,7 +578,7 @@ class ScoreView final : public visage::Frame, public Live {
     }
 
     void draw(visage::Canvas& canvas) override {
-        const Pattern& pattern = ctx_.doc().pattern(ctx_.item);
+        const Pattern& pattern = shownPattern(ctx_, ctx_.item);
         const auto& notes = scoreOf(ctx_).notes(ctx_, ctx_.item);
         total_ = std::max(1, pattern.totalSteps());
         drawHeaders(canvas, pattern);
@@ -578,7 +607,7 @@ class ScoreView final : public visage::Frame, public Live {
             return; // a second button mid-drag
         said_.clear();
         const float x = e.position.x / ctx_.scale, y = e.position.y / ctx_.scale;
-        const Pattern& pattern = ctx_.doc().pattern(ctx_.item);
+        const Pattern& pattern = shownPattern(ctx_, ctx_.item);
         // The lane headers: mute and solo, or the part's page.
         if (x < kPlotX - 4.0f) {
             for (std::size_t lane = 0; lane < kLaneRoles.size(); ++lane) {
@@ -709,7 +738,7 @@ class ScoreView final : public visage::Frame, public Live {
     int boundaryAt(float x, float y) const {
         if (ctx_.item.isBridge() || y < kHarmonyY || y > kHarmonyY + kHarmonyH || total_ <= 0)
             return -1;
-        const Pattern& pattern = ctx_.doc().pattern(ctx_.item);
+        const Pattern& pattern = shownPattern(ctx_, ctx_.item);
         for (std::size_t i = 0; i + 1 < pattern.spans.size(); ++i) {
             const auto& sp = pattern.spans[i];
             if (std::abs(stepX(sp.start + sp.dur) - x) <= 4.0f)
@@ -1171,7 +1200,7 @@ class ScoreView final : public visage::Frame, public Live {
     std::string describe(float x, float y) {
         if (x < kPlotX || x > kPlotRight || total_ <= 0)
             return {};
-        const Pattern& pattern = ctx_.doc().pattern(ctx_.item);
+        const Pattern& pattern = shownPattern(ctx_, ctx_.item);
         if (y >= kHarmonyY && y <= kHarmonyY + kHarmonyH) {
             if (boundaryAt(x, y) >= 0)
                 return "Drag to move the chord change (Shift: sixteenths)";

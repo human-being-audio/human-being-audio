@@ -46,9 +46,15 @@ class Score {
     std::uint64_t builtKey_ = 0;
     std::uint64_t patternRevision_ = ~0ull;
     ItemRef builtItem_{};
+    int builtFit_ = 0;
 };
 
 // One Score per editor, shared by the stage and the pages.
 Score& scoreOf(Context& ctx);
+
+// The pattern an item plays: a bridge launched late plays squeezed to the bars left (as CompiledSong::pattern picks
+// its squeeze), so while it plays that is what every picture draws; otherwise the item at its full length.
+int shownFit(const Context& ctx, ItemRef item);
+const Pattern& shownPattern(Context& ctx, ItemRef item);
 
 } // namespace lg::ui
