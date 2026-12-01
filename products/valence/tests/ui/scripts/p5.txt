@@ -1,0 +1,15 @@
+focus 6 4
+tick 30
+down 430 536
+up 430 536
+tick 30
+shot p5-r6.png
+down 440 600
+up 440 600
+tick 30
+print modSlot0
+shot p5-r7.png
+down 560 615
+up 560 615
+tick 30
+shot p5-r8.png

@@ -27,6 +27,8 @@ juce_add_binary_data(TractFormPresets SOURCES ${TF_PRESET_FILES})
 target_sources(TractForm PRIVATE
     src/Analysis.cpp
     src/Analysis.h
+    src/Matrix.cpp
+    src/Matrix.h
     src/Parameters.cpp
     src/Parameters.h
     src/PluginEditor.cpp

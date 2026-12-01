@@ -3,6 +3,8 @@
 #include "vl/preset.h"
 #include "vl/ui/editor.h"
 
+#include <hba/kit/script.h>
+
 #include <array>
 #include <cmath>
 #include <algorithm>
@@ -201,93 +203,19 @@ class SnapshotModel final : public vl::ui::Model {
 };
 } // namespace
 
-// Script mode: vl-ui-snapshot --script <file> [preset.json]
-//   focus F [TAB] | move X Y | down X Y | drag X Y | up X Y | dbl X Y | wheel X Y D | shift 0|1
-//   alt 0|1 | right 0|1
-//   tick N | param KEY VALUE | print KEY | note on|off | shot FILE        (X, Y in 1280x800 design pixels)
-int runScript(const std::string& scriptPath, SnapshotModel& model) {
-    using P = vl::ui::Editor::Pointer;
+// Script mode: vl-ui-snapshot --script <file> [preset.json]. The language is the kit's (hba/kit/script.h).
+int runScript(const std::string& scriptPath, SnapshotModel& model, bool saveShots) {
     vl::ui::Editor editor(model, [] {});
     editor.openOffscreen();
     editor.advance(30);
     std::ifstream in(scriptPath);
-    std::string line;
-    bool shift = false, alt = false, right = false;
-    while (std::getline(in, line)) {
-        std::istringstream ls(line);
-        std::string cmd;
-        if (!(ls >> cmd) || cmd[0] == '#')
-            continue;
-        float x = 0.0f, y = 0.0f, d = 0.0f;
-        if (cmd == "focus") {
-            int f = 1, t = 0;
-            ls >> f >> t;
-            editor.setFocus(f, t);
-        } else if (cmd == "type") { // the rest of the line, into the field on show
-            std::string rest;
-            std::getline(ls, rest);
-            if (!rest.empty() && rest.front() == ' ')
-                rest.erase(0, 1);
-            if (!editor.typeText(rest))
-                std::cerr << "type: no text field is showing\n";
-        } else if (cmd == "alt" || cmd == "right") {
-            int v = 0;
-            ls >> v;
-            (cmd == "alt" ? alt : right) = v != 0;
-            editor.setPointerState(alt, right);
-        } else if (cmd == "shift") {
-            int v = 0;
-            ls >> v;
-            shift = v != 0;
-        } else if (cmd == "move" && ls >> x >> y) {
-            editor.pointer(P::move, x, y, shift);
-        } else if (cmd == "down" && ls >> x >> y) {
-            editor.pointer(P::move, x, y, shift);
-            editor.pointer(P::down, x, y, shift);
-        } else if (cmd == "drag" && ls >> x >> y) {
-            editor.pointer(P::drag, x, y, shift);
-        } else if (cmd == "up" && ls >> x >> y) {
-            editor.pointer(P::up, x, y, shift);
-        } else if (cmd == "dbl" && ls >> x >> y) {
-            editor.pointer(P::doubleClick, x, y, shift);
-            editor.pointer(P::up, x, y, shift);
-        } else if (cmd == "wheel" && ls >> x >> y >> d) {
-            editor.pointer(P::wheel, x, y, shift, d);
-        } else if (cmd == "tick") {
-            int n = 1;
-            ls >> n;
-            editor.advance(n);
-        } else if (cmd == "time") { // mean cost of a ticked and drawn frame
-            int n = 120;
-            ls >> n;
-            std::printf("frame = %.2f ms over %d frames\n", editor.measureFrame(n), n);
-        } else if (cmd == "param") {
-            std::string key;
-            float v = 0.0f;
-            ls >> key >> v;
-            if (auto id = vl::findParam(key))
-                model.setParamLive(*id, v);
-        } else if (cmd == "print") {
-            std::string key;
-            ls >> key;
-            if (auto id = vl::findParam(key))
-                std::cout << key << " = " << model.get(*id) << "  (gestures open: " << model.openGestures() << ")\n";
-        } else if (cmd == "note") {
-            std::string state;
-            ls >> state;
-            model.note(state == "on");
-        } else if (cmd == "wait") { // real milliseconds, for background work such as fingerprints
-            int ms = 0;
-            ls >> ms;
-            std::this_thread::sleep_for(std::chrono::milliseconds(ms));
-        } else if (cmd == "shot") {
-            std::string file;
-            ls >> file;
-            editor.capture(file);
-        }
-    }
-    std::cout << "gestures open at end: " << model.openGestures() << "\n";
-    return model.openGestures() == 0 ? 0 : 2;
+    hba::kit::ScriptHooks hooks;
+    hooks.focus = [&editor](int page, int tab) { editor.setFocus(page, tab); };
+    hooks.note = [&model](bool on) { model.note(on); };
+    hooks.setParam = [&model](int id, float v) { model.setParamLive(static_cast<vl::ParamId>(id), v); };
+    hooks.openGestures = [&model] { return model.openGestures(); };
+    hooks.saveShots = saveShots;
+    return hba::kit::runScript(in, editor.shell(), model, hooks);
 }
 
 // vl-ui-snapshot <out.png> [preset.json] [focus 0..6] [tab] [route 0..3] [satPost 0|1] [silent 0|1] [width height]
@@ -295,11 +223,16 @@ int main(int argc, char** argv) {
     const std::string out = argc > 1 ? argv[1] : "valence-snapshot.png";
     SnapshotModel model;
     if (out == "--script" && argc > 2) {
-        if (argc > 3)
-            model.loadPresetFile(argv[3]);
-        if (argc > 3)
-            model.loadBank(argv[3]);
-        return runScript(argv[2], model);
+        // vl-ui-snapshot --script FILE [--no-shots] [preset.json]
+        int at = 3;
+        const bool saveShots = !(argc > at && std::string(argv[at]) == "--no-shots");
+        if (!saveShots)
+            ++at;
+        if (argc > at) {
+            model.loadPresetFile(argv[at]);
+            model.loadBank(argv[at]);
+        }
+        return runScript(argv[2], model, saveShots);
     }
     if (argc > 2 && std::string(argv[2]) != "-")
         model.loadPresetFile(argv[2]);

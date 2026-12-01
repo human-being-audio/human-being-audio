@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <set>
 #include <vector>
 
 namespace {
@@ -496,4 +497,42 @@ TEST_CASE("Valence host parameters read typed values and factory presets carry n
         }
     }
     CHECK(factory == 72);
+}
+
+TEST_CASE("Valence's control-less destinations keep their own place in the editor's matrix", "[plugin][matrix]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+    hba::kit::Model& kit = model;
+    // Pan and Phaser Hz have no control of their own; each must still be a destination of its own.
+    model.setModSlot(0, vl::ModSlot{vl::ModSource::lfo1, vl::ModDest::pan, 0.55f});
+    const hba::kit::Route pan = kit.route(0);
+    CHECK(kit.destName(pan.dest) == std::string(vl::modDestName(vl::ModDest::pan)));
+    // An edit through the kit (Invert, from the matrix or a menu) keeps it on Pan.
+    kit.beginMatrixEdit();
+    kit.setRoute(0, hba::kit::Route{pan.source, pan.dest, -pan.amount});
+    CHECK(model.modSlot(0).dest == vl::ModDest::pan);
+    CHECK(model.modSlot(0).amount == Catch::Approx(-0.55f));
+    // Every destination is listed once.
+    const auto dests = kit.destinations();
+    CHECK(std::set<int>(dests.begin(), dests.end()).size() == dests.size());
+    CHECK(std::count(dests.begin(), dests.end(), pan.dest) == 1);
+    for (int d : dests)
+        CHECK(kit.reach(d) > 0.0f);
+}
+
+TEST_CASE("Valence: a matrix gesture that changed nothing leaves no undo step", "[plugin][matrix]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+    model.begin(vl::ParamId::cutoff1);
+    model.set(vl::ParamId::cutoff1, 3000.0f);
+    model.end(vl::ParamId::cutoff1);
+    model.beginMatrixEdit();
+    model.endMatrixEdit();
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(vl::ParamId::cutoff1) != Catch::Approx(3000.0f));
 }

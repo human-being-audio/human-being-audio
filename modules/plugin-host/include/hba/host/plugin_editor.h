@@ -38,6 +38,27 @@ struct StudioAboutConfig {
     int bodyMaxLines = 4;
 };
 
+// The About page of an editor built on the studio kit, the same in every product: the editor's black and
+// ink, the logotype (the product's mark beside its name) 54 px high at its own proportions, the mark
+// beside the text. The product adds its logo, its words and its accessibility suffix.
+inline StudioAboutConfig kitAboutConfig(float wordmarkAspect) {
+    StudioAboutConfig cfg;
+    cfg.backgroundArgb = 0xff09090bu; // hba::kit::Theme::bg
+    cfg.headlineArgb = 0xfff3f1ecu;   // hba::kit::Theme::ink
+    cfg.bodyArgb = 0xffa9a7a2u;
+    cfg.wordmarkHeight = 54.0f;
+    cfg.wordmarkWidth = 54.0f * wordmarkAspect;
+    cfg.iconMaxSize = 210.0f;
+    cfg.iconWidthFrac = 0.22f;
+    cfg.topPadFrac = 0.17f;
+    cfg.headlineFont = 21.0f;
+    cfg.bodyFont = 15.5f;
+    cfg.bodyMaxWidth = 560.0f;
+    cfg.bodyHeight = 90.0f;
+    cfg.bodyMaxLines = 4;
+    return cfg;
+}
+
 class StudioAboutPage : public hba::StudioAbout {
   public:
     explicit StudioAboutPage(const StudioAboutConfig& config) : config_(config) {

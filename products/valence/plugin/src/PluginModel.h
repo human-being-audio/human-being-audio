@@ -40,6 +40,7 @@ class PluginModel final : public ui::Model {
         return (index >= 0 && index < kModSlotCount) ? m[static_cast<std::size_t>(index)] : ModSlot{};
     }
     void beginMatrixEdit() override { recordUndoBoundary(); }
+    void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
     void setModSlot(int index, const ModSlot& slot) override { processor_.setModSlot(index, slot); }
     std::string userWavName() const override { return processor_.userWavName(); }
 

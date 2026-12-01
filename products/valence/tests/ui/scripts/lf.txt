@@ -1,0 +1,6 @@
+focus 6 2
+tick 40
+shot lf-lf0.png
+param lfo1Shape 7
+tick 40
+shot lf-lf1.png

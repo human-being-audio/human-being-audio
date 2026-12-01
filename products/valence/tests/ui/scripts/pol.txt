@@ -1,0 +1,24 @@
+focus 0 2
+tick 50
+shot pol-q0.png
+focus 4
+tick 50
+shot pol-q1.png
+param delayTime 0.12
+param delayMix 0.6
+param reverbDecay 6
+param reverbMix 0.6
+tick 50
+shot pol-q2.png
+param osc1Mode 2
+param osc2Mode 2
+focus 0 0
+tick 60
+shot pol-q3.png
+time 120
+focus 1
+tick 30
+time 120
+note off
+tick 600
+time 120

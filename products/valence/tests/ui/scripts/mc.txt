@@ -1,0 +1,28 @@
+focus 1
+tick 40
+move 67 770
+tick 5
+down 67 770
+drag 200 700
+drag 700 530
+tick 10
+shot mc-mc0.png
+up 700 530
+tick 20
+down 140 772
+drag 140 742
+up 140 742
+tick 30
+print macro1
+move 140 772
+tick 30
+shot mc-mc1.png
+focus 6 4
+tick 40
+shot mc-mc2.png
+right 1
+down 120 772
+up 120 772
+right 0
+tick 20
+shot mc-mc3.png

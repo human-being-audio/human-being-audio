@@ -14,6 +14,7 @@ TEST_CASE("benchmark: the default patch runs well faster than real time", "[engi
     for (int factor : { 4, 16 }) {
         Engine e;
         e.prepare(fs, block, factor);
+        e.setRoutes(defaultRoutes());
         const Params params = Params::defaults();
         Transport t;
         t.playing = true;

@@ -14,6 +14,18 @@ using hba::dsp::movePoint;
 using hba::dsp::removePoint;
 using hba::dsp::Segment;
 
+// A route's response map (tf::ModRoute::map).
+using hba::dsp::addMapPoint;
+using hba::dsp::evaluateMap;
+using hba::dsp::kMaxMapPoints;
+using hba::dsp::MapCurve;
+using hba::dsp::mapSource;
+using hba::dsp::straightMap;
+
+namespace maps {
+using hba::dsp::maps::make;
+} // namespace maps
+
 namespace curves {
 using hba::dsp::curves::make;
 using hba::dsp::curves::rampDown;

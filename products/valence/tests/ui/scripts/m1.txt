@@ -1,0 +1,13 @@
+focus 1
+tick 60
+shot m1-n0.png
+down 1140 90
+drag 1100 200
+drag 700 540
+tick 20
+shot m1-n1.png
+up 700 540
+tick 40
+move 1140 90
+tick 20
+shot m1-n2.png

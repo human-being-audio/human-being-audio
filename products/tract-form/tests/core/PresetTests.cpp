@@ -25,18 +25,6 @@ TEST_CASE("a preset survives a round trip") {
     }
 }
 
-TEST_CASE("a 1.x preset's single Shape sets both voices") {
-    const auto parsed = parsePreset(R"({"name":"Old","category":"Reese","oscShape":0.45,"coupling":0.3})");
-    REQUIRE(parsed.has_value());
-    CHECK(parsed->params[ParamId::aShape] == Approx(0.45f));
-    CHECK(parsed->params[ParamId::bShape] == Approx(0.45f));
-    // A preset that names the voices' Shape keeps them.
-    const auto both = parsePreset(R"({"name":"New","oscShape":0.45,"aShape":0.1,"bShape":0.9})");
-    REQUIRE(both.has_value());
-    CHECK(both->params[ParamId::aShape] == Approx(0.1f));
-    CHECK(both->params[ParamId::bShape] == Approx(0.9f));
-}
-
 TEST_CASE("missing keys take defaults") {
     const auto parsed = parsePreset(R"({"name":"Sparse","coupling":0.1,"vowelB":"i","phaseReset":false})");
     REQUIRE(parsed.has_value());
@@ -64,28 +52,151 @@ TEST_CASE("bad presets are rejected with a reason") {
     CHECK_FALSE(parsePreset("not json", &error).has_value());
 }
 
-TEST_CASE("a drawn curve travels with a preset whose lane plays it") {
+TEST_CASE("a drawn curve travels with a preset whose modulator plays it") {
     Preset preset;
     preset.name = "Drawn";
-    preset.params[laneParam(1, LaneField::shape)] = static_cast<float>(LaneShape::custom);
+    preset.params[modParam(1, ModField::shape)] = static_cast<float>(ModShape::custom);
+    preset.params[modParam(5, ModField::shape)] = static_cast<float>(ModShape::custom);
     preset.curves[1] = curves::make({ { 0.0f, -1.0f, 0.5f, Segment::line },
                                       { 0.25f, 0.5f, 0.0f, Segment::hold },
                                       { 0.6f, 1.0f, 0.0f, Segment::smooth } });
+    preset.curves[5] = curves::make({{0.1f, 0.7f, 0.0f, Segment::hold}, {0.9f, -0.2f}});
 
     const auto json = serialisePreset(preset);
-    CHECK(json.find("lane2Curve") != std::string::npos);
-    CHECK(json.find("lane1Curve") == std::string::npos);  // lane 1 is not Custom
+    CHECK(json.find("mod2Curve") != std::string::npos);
+    CHECK(json.find("mod6Curve") != std::string::npos);
+    CHECK(json.find("mod1Curve") == std::string::npos); // modulator 1 is not Custom
 
     const auto parsed = parsePreset(json);
     REQUIRE(parsed.has_value());
     CHECK(parsed->curves[1] == preset.curves[1]);
-    CHECK(parsed->curves[0] == defaultLaneCurves()[0]);
+    CHECK(parsed->curves[5] == preset.curves[5]);
+    CHECK(parsed->curves[0] == defaultModCurves()[0]);
 }
 
 TEST_CASE("a malformed curve is rejected with a reason") {
     std::string error;
-    CHECK_FALSE(parsePreset(R"({"lane1Curve":[[0,0,0,"wavy"]]})", &error).has_value());
-    CHECK(error == "bad value for \"lane1Curve\"");
-    CHECK_FALSE(parsePreset(R"({"lane1Curve":[[0,0]]})", &error).has_value());
-    CHECK_FALSE(parsePreset(R"({"lane1Curve":[]})", &error).has_value());
+    CHECK_FALSE(parsePreset(R"({"mod1Curve":[[0,0,0,"wavy"]]})", &error).has_value());
+    CHECK(error == "bad value for \"mod1Curve\"");
+    CHECK_FALSE(parsePreset(R"({"mod1Curve":[[0,0]]})", &error).has_value());
+    CHECK_FALSE(parsePreset(R"({"mod1Curve":[]})", &error).has_value());
+}
+
+TEST_CASE("routes and macro names travel with a preset") {
+    Preset preset;
+    preset.name = "Routed";
+    preset.routes = {};
+    preset.routes[0] = {ModSource::mod6, *modDestFor(ParamId::subWarmth), -0.4f};
+    preset.routes[1] = {ModSource::pressure, *modDestFor(ParamId::fit), 0.25f};
+    preset.routes[2] = {ModSource::macro8, *modDestFor(ParamId::mod3Depth), 1.0f};
+    preset.routes[5] = {ModSource::random, *modDestFor(ParamId::reach), 0.125f}; // slots are written in order
+    preset.macroNames = {"One", "", "Three", "Four", "Five", "Six", "Seven", "Eight"};
+
+    const auto json = serialisePreset(preset);
+    CHECK(json.find("\"source\": \"Mod 6\"") != std::string::npos);
+    CHECK(json.find("\"dest\": \"subWarmth\"") != std::string::npos);
+    const auto parsed = parsePreset(json);
+    REQUIRE(parsed.has_value());
+    CHECK(parsed->macroNames == preset.macroNames);
+    CHECK(parsed->routes[0] == preset.routes[0]);
+    CHECK(parsed->routes[1] == preset.routes[1]);
+    CHECK(parsed->routes[2] == preset.routes[2]);
+    CHECK(parsed->routes[3] == preset.routes[5]);
+    for (std::size_t slot = 4; slot < parsed->routes.size(); ++slot)
+        CHECK_FALSE(parsed->routes[slot].active());
+
+    // The session form of the matrix reads back the same.
+    CHECK(parseRoutes(serialiseRoutes(parsed->routes)) == parsed->routes);
+    CHECK(parseRoutes("not json") == ModRoutes{});
+}
+
+TEST_CASE("a preset without a matrix plays the default patch's routes; one with a matrix and no names is unnamed") {
+    const auto bare = parsePreset(R"({"name":"Bare"})");
+    REQUIRE(bare.has_value());
+    CHECK(bare->routes == defaultRoutes());
+    CHECK(bare->macroNames == defaultMacroNames());
+    const auto own = parsePreset(R"({"modMatrix":[{"source":"Wheel","dest":"morph","amount":0.5}]})");
+    REQUIRE(own.has_value());
+    CHECK(own->routes[0] == ModRoute{ModSource::wheel, *modDestFor(ParamId::morph), 0.5f});
+    CHECK_FALSE(own->routes[1].active());
+    CHECK(own->macroNames == MacroNames{});
+}
+
+TEST_CASE("a bad route is rejected with a reason") {
+    std::string error;
+    CHECK_FALSE(parsePreset(R"({"modMatrix":[{"source":"Nose","dest":"morph","amount":0.5}]})", &error).has_value());
+    CHECK(error == "bad route 1 in \"modMatrix\"");
+    // A choice is not a destination.
+    CHECK_FALSE(
+        parsePreset(R"({"modMatrix":[{"source":"Wheel","dest":"foldType","amount":0.5}]})", &error).has_value());
+    CHECK_FALSE(parsePreset(R"({"macroNames":"Reach"})", &error).has_value());
+    CHECK(error == "\"macroNames\" must be a list of up to eight names");
+    // Amounts are clamped to -1..1.
+    const auto loud = parsePreset(R"({"modMatrix":[{"source":"Wheel","dest":"morph","amount":7}]})");
+    REQUIRE(loud.has_value());
+    CHECK(loud->routes[0].amount == 1.0f);
+}
+
+TEST_CASE("a route's map travels with a preset and the session; a route without one reads straight") {
+    Preset preset;
+    preset.routes = {};
+    preset.routes[0] = {ModSource::macro1, *modDestFor(ParamId::morph), 1.0f};
+    preset.routes[0].map = maps::make({{0.5f, 0.0f}, {1.0f, 1.0f}});
+    preset.routes[1] = {ModSource::mod2, *modDestFor(ParamId::width), -0.3f};
+    preset.routes[1].map = maps::make({{0.0f, 1.0f, -0.4f, Segment::smooth},
+                                       {0.37f, -0.25f, 0.6f, Segment::line},
+                                       {0.5f, 0.0f, 0.0f, Segment::hold},
+                                       {1.0f, 0.9f}});
+    preset.routes[2] = {ModSource::wheel, *modDestFor(ParamId::drive), 0.5f}; // straight
+
+    const auto json = serialisePreset(preset);
+    CHECK(json.find("\"map\"") != std::string::npos);
+    const auto parsed = parsePreset(json);
+    REQUIRE(parsed.has_value());
+    CHECK(parsed->routes[0] == preset.routes[0]);
+    CHECK(parsed->routes[1] == preset.routes[1]);
+    CHECK(parsed->routes[2] == preset.routes[2]);
+    CHECK(parsed->routes[2].map.empty());
+    CHECK(parseRoutes(serialiseRoutes(preset.routes)) == preset.routes);
+
+    // An inactive slot keeps its map in the session (a route turned down to 0 and up again).
+    ModRoutes session{};
+    session[4] = {ModSource::macro3, *modDestFor(ParamId::reach), 0.0f};
+    session[4].map = maps::make({{0.2f, 1.0f}, {0.8f, -1.0f}});
+    CHECK(parseRoutes(serialiseRoutes(session)) == session);
+
+    // Only routes that bend their source write a map: the default patch's write none.
+    Preset plain;
+    CHECK(serialisePreset(plain).find("\"map\"") == std::string::npos);
+    CHECK(serialiseRoutes(defaultRoutes()).find("\"map\"") == std::string::npos);
+
+    // Every route before maps, and an empty list, reads straight.
+    const auto old = parsePreset(R"({"modMatrix":[{"source":"Macro 1","dest":"morph","amount":0.5},
+                                                  {"source":"Mod 1","dest":"reach","amount":0.5,"map":[]}]})");
+    REQUIRE(old.has_value());
+    CHECK(old->routes[0] == ModRoute{ModSource::macro1, *modDestFor(ParamId::morph), 0.5f});
+    CHECK(old->routes[0].map.empty());
+    CHECK(old->routes[1].map.empty());
+    const auto bent = parsePreset(R"({"modMatrix":[{"source":"Macro 1","dest":"morph","amount":0.5,
+                                                    "map":[[0.5, 0, 0, "line"], [1, 1, 0, "smooth"]]}]})");
+    REQUIRE(bent.has_value());
+    CHECK(bent->routes[0].map == maps::make({{0.5f, 0.0f}, {1.0f, 1.0f, 0.0f, Segment::smooth}}));
+}
+
+TEST_CASE("a bad map makes a bad route") {
+    std::string error;
+    CHECK_FALSE(
+        parsePreset(R"({"modMatrix":[{"source":"Wheel","dest":"morph","amount":0.5,"map":[[0.5, 2, 0, "warp"]]}]})",
+                    &error)
+            .has_value());
+    CHECK(error == "bad route 1 in \"modMatrix\"");
+    CHECK_FALSE(
+        parsePreset(R"({"modMatrix":[{"source":"Wheel","dest":"morph","amount":0.5,"map":"straight"}]})", &error)
+            .has_value());
+    // In the session a route whose response cannot be read keeps the route, straight (a newer build's
+    // response never costs an older one the route), and the rest still read.
+    const auto routes = parseRoutes(
+        R"([{"source":"Wheel","dest":"morph","amount":0.5,"map":7},{"source":"Wheel","dest":"drive","amount":0.25}])");
+    CHECK(routes[0] == ModRoute{ModSource::wheel, *modDestFor(ParamId::morph), 0.5f});
+    CHECK(routes[1] == ModRoute{ModSource::wheel, *modDestFor(ParamId::drive), 0.25f});
 }

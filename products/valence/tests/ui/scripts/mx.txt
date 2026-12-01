@@ -1,0 +1,23 @@
+focus 6 4
+tick 40
+shift 1
+down 430 536
+up 430 536
+tick 10
+down 430 536
+up 430 536
+tick 10
+shift 0
+down 720 536
+drag 750 536
+up 750 536
+down 1160 576
+drag 1140 576
+up 1160 576
+tick 60
+shot mx-f-matrix.png
+time 60
+note off
+tick 700
+time 60
+shot mx-f-matrix-idle.png

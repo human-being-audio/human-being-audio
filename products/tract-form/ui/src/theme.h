@@ -1,61 +1,76 @@
-// Design tokens. Shared studio chrome from hba::ui plus Tract Form's role colours.
+// Tract Form's look: the studio's ink on near-black, and one light, Tract Form's own hue (OKLCH 194,
+// the same number its website card uses). The editor's context adds the deck's focus to the kit's.
 #pragma once
 
 #include "tf/ui/model.h"
 
-#include <hba/ui/theme.h>
+#include <hba/kit/anim.h>
+#include <hba/kit/text.h>
 
-#include <vector>
+#include <functional>
 
 namespace tf::ui {
 
-using hba::ui::Live;
-using hba::ui::Weight;
+using hba::kit::caps;
+using hba::kit::capsWidth;
+using hba::kit::hline;
+using hba::kit::lerp;
+using hba::kit::Live;
+using hba::kit::Smooth;
+using hba::kit::smoothstep;
+using hba::kit::Spring;
+using hba::kit::tabular;
+using hba::kit::text;
+using hba::kit::textWidth;
+using hba::kit::vline;
+using hba::kit::Weight;
 
-// Shared by every frame. Layout is authored at 1280x762 (kDefaultWidth x kDefaultHeight) and multiplied by `scale`.
-struct Context {
-    explicit Context(Model& m) : model(m) {}
+inline constexpr float kHue = 194.0f;
+
+// The signal path, left to right (from the note played to what leaves), and the pages beyond it.
+enum class Focus { play, voices, tract, fold, filter, sculpt, sub, output, motion, library };
+inline constexpr int kStationCount = 8;
+// The motion tabs: a modulator's page (0..5), the matrix (6), the responses (7).
+inline constexpr int kResponsesTab = kModCount + 1;
+
+struct Context : hba::kit::Context {
+    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
+        theme.accent = hba::kit::oklchArgb(kHue);
+        selectedSource = static_cast<int>(ModSource::mod1); // what Alt-drag sets until another is picked
+    }
 
     Model& model;
-    float scale = 1.0f;
-    std::vector<Live*> live;
+    Focus focus = Focus::voices;
+    Focus beforeLibrary = Focus::voices;
+    int motionTab = 0; // 0..5 a modulator, 6 the matrix, 7 the responses
+    std::function<void()> onFocusChanged;
 
-    float px(float designPixels) const { return designPixels * scale; }
+    void setFocus(Focus f) {
+        if (f == focus)
+            return;
+        focus = f;
+        if (onFocusChanged)
+            onFocusChanged();
+    }
+
+    // The preset library takes over the deck; asking again returns to what was there.
+    void toggleLibrary() {
+        if (focus == Focus::library) {
+            setFocus(beforeLibrary);
+        } else {
+            beforeLibrary = focus;
+            setFocus(Focus::library);
+        }
+    }
+
+    void setMotion(int tab) {
+        if (focus == Focus::motion && tab == motionTab)
+            return;
+        motionTab = tab;
+        focus = Focus::motion;
+        if (onFocusChanged)
+            onFocusChanged();
+    }
 };
 
-namespace colour {
-using hba::ui::colour::edge;
-using hba::ui::colour::panel;
-using hba::ui::colour::raised;
-using hba::ui::colour::text;
-using hba::ui::colour::textDim;
-using hba::ui::colour::textFaint;
-using hba::ui::colour::track;
-using hba::ui::colour::window;
-using hba::ui::colour::withAlpha;
-
-// Each hue means one thing.
-inline constexpr unsigned master = 0xff3fd9e8;  // the master sine and the sub: the clean path
-inline constexpr unsigned growl = 0xfff5a742;   // reese, tract, fold: the processed path
-inline constexpr unsigned motion = 0xffa98bff;  // movement lanes and what they modulate
-inline constexpr unsigned alert = 0xffff5d5d;   // limiter working, clipping
-}
-
-namespace metric {
-using namespace hba::ui::metric;
-}
-
-namespace type {
-using namespace hba::ui::type;
-}
-
-inline visage::Font font(const Context& context, float designSize, Weight weight = Weight::regular) {
-    return hba::ui::fontPx(context.px(designSize), weight);
-}
-
-inline void drawPanel(visage::Canvas& canvas, const Context& context, float x, float y, float width, float height,
-                      unsigned fill = colour::panel, float designRadius = metric::radius) {
-    hba::ui::drawPanel(canvas, context.scale, x, y, width, height, fill, designRadius);
-}
-
-}
+} // namespace tf::ui

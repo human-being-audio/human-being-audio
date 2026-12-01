@@ -1,0 +1,26 @@
+# vertical-only plate drag leaves resonance alone
+print res1
+down 530 250
+drag 530 230
+drag 532 215
+print res1
+print cutoff1
+up 532 215
+# sideways opens resonance
+down 530 250
+drag 560 250
+drag 580 250
+print res1
+# wheel during the drag is ignored
+wheel 530 250 3
+print res1
+up 580 250
+# shift held through a tape drag keeps it alive
+down 700 560
+drag 690 560
+print res1
+shift 1
+drag 670 560
+print res1
+shift 0
+up 670 560

@@ -2,6 +2,7 @@
 // the synth feels under the hand, so they live in one place and are tuned by ear.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 
 namespace tf::feel {
@@ -60,6 +61,26 @@ inline float feedbackRadians(float amount) {
     return amount * amount * maxRadians;
 }
 
+// Squash's static curve: gain in dB for a band at `levelDb` and amount `a` (0..1). Downward above a
+// threshold, upward below another, nothing in between and nothing at the noise floor. The engine's
+// three bands run it; the Output page draws it.
+inline double squashGainDb(double levelDb, double a) noexcept {
+    if (a <= 0.0)
+        return 0.0;
+    const double downThreshold = -10.0 - 22.0 * a;
+    const double downRatio = 1.0 + 7.0 * a;
+    const double upThreshold = -38.0 + 2.0 * a;
+    const double upRatio = 1.0 + 2.0 * a;
+    const double maxBoost = 18.0 * a;
+    if (levelDb > downThreshold)
+        return -(levelDb - downThreshold) * (1.0 - 1.0 / downRatio);
+    if (levelDb < upThreshold) {
+        const double boost = std::min((upThreshold - levelDb) * (1.0 - 1.0 / upRatio), maxBoost);
+        // Leave silence and the noise floor alone.
+        return boost * std::clamp((levelDb + 90.0) / 20.0, 0.0, 1.0);
+    }
+    return 0.0;
+}
 }
 
 namespace tf {

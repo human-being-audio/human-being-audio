@@ -267,13 +267,11 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
                            Taps taps) noexcept TF_NONBLOCKING {
     ScopedFlushDenormals noDenormals;
     clipMaxDb = clipSumDb = 0.0;
-    glideMs = p[ParamId::glide];
     phaseResetOn = p.on(ParamId::phaseReset);
     beatLockOn = p.on(ParamId::beatLock);
     playModeCur = static_cast<PlayMode>(std::clamp(p.choice(ParamId::playMode), 0, 1));
     glideModeCur = static_cast<GlideMode>(std::clamp(p.choice(ParamId::glideMode), 0, 1));
     octaveSt = kOctaveSemitones[static_cast<std::size_t>(std::clamp(p.choice(ParamId::octave), 0, 3))];
-    gate.setEnvelope(p[ParamId::ampAttack], p[ParamId::ampDecay], p[ParamId::ampSustain], p[ParamId::ampRelease]);
     updateClock(transport);
 
     int n = 0;
@@ -447,22 +445,10 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
         if (taps.growlPreClip != nullptr)
             std::fill_n(taps.growlPreClip + n, rest, 0.0f);
         grDb = 0.0f;
-        // The lanes keep their control periods while the DSP sleeps.
+        // The modulation keeps its control periods while the DSP sleeps.
         for (; n < numSamples; ++n) {
             if (countdown == 0) {
-                laneTick(p, lanePpqAhead(controlBase), notePpqAhead(controlBase), freeSecAhead(controlBase),
-                         noteSecAhead(controlBase), tickCoef);
-                const double mw = smooth[modWheel_].step(modWheelTarget, tickCoef);
-                const double ti = smooth[timbreOffset_].step(timbreOffsetTarget, tickCoef);
-                const double at = smooth[aftertouch_].step(aftertouchTarget, tickCoef);
-                // The smoothers are asleep with the DSP (they snap on wake), so the raw values stand in.
-                const auto raw = [&p](ParamId id) noexcept TF_NONBLOCKING {
-                    return static_cast<double>(std::clamp(p[id], spec(id).min, spec(id).max));
-                };
-                publishEffective(
-                    movedMacros({raw(ParamId::coupling), raw(ParamId::beat), raw(ParamId::reach), raw(ParamId::morph),
-                                 raw(ParamId::tractShift), raw(ParamId::drive), raw(ParamId::sculpt),
-                                 raw(ParamId::width), at, mw, ti, raw(ParamId::velSens)}));
+                modTick(p, tickCoef, false);
                 countdown = controlBase;
             }
             --countdown;
@@ -487,7 +473,8 @@ void Engine::noteOn(int midiNote, float velocity) noexcept TF_NONBLOCKING { impl
 void Engine::noteOff(int midiNote) noexcept TF_NONBLOCKING { impl_->noteOff(midiNote); }
 void Engine::sustain(bool down) noexcept TF_NONBLOCKING { impl_->sustain(down); }
 void Engine::allNotesOff() noexcept TF_NONBLOCKING { impl_->allNotesOff(); }
-void Engine::setLaneCurves(const LaneCurves& curves) noexcept TF_NONBLOCKING { impl_->laneCurves = curves; }
+void Engine::setModCurves(const ModCurves& curves) noexcept TF_NONBLOCKING { impl_->modCurves = curves; }
+void Engine::setRoutes(const ModRoutes& routes) noexcept TF_NONBLOCKING { impl_->routes = routes; }
 
 void Engine::pitchBend(float semitones) noexcept TF_NONBLOCKING {
     impl_->bendTarget = std::clamp(static_cast<double>(semitones), -impl_->bendRange, impl_->bendRange);
@@ -497,13 +484,13 @@ void Engine::setPitchBendRange(float semitones) noexcept TF_NONBLOCKING {
     impl_->bendTarget = std::clamp(impl_->bendTarget, -impl_->bendRange, impl_->bendRange);
 }
 void Engine::setModWheel(float norm01) noexcept TF_NONBLOCKING {
-    impl_->modWheelTarget = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
+    impl_->wheelTarget = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
-void Engine::setTimbre(float norm01) noexcept TF_NONBLOCKING {
-    impl_->timbreOffsetTarget = std::clamp(static_cast<double>(norm01), 0.0, 1.0) - 0.5;
+void Engine::setSlide(float norm01) noexcept TF_NONBLOCKING {
+    impl_->slideTarget = 2.0 * std::clamp(static_cast<double>(norm01), 0.0, 1.0) - 1.0;
 }
-void Engine::setAftertouch(float norm01) noexcept TF_NONBLOCKING {
-    impl_->aftertouchTarget = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
+void Engine::setPressure(float norm01) noexcept TF_NONBLOCKING {
+    impl_->pressureTarget = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
@@ -516,13 +503,11 @@ float Engine::currentHz() const noexcept TF_NONBLOCKING { return impl_->hz; }
 bool Engine::gateOpen() const noexcept TF_NONBLOCKING { return !impl_->notes.empty(); }
 int Engine::activeNote() const noexcept TF_NONBLOCKING { return impl_->notes.top(); }
 float Engine::gainReductionDb() const noexcept TF_NONBLOCKING { return std::max(0.0f, impl_->grDb); }
-double Engine::lanePpq() const noexcept TF_NONBLOCKING { return impl_->uiPpq; }
+double Engine::modPpq() const noexcept TF_NONBLOCKING { return impl_->uiPpq; }
 double Engine::notePpq() const noexcept TF_NONBLOCKING { return impl_->uiNotePpq; }
 double Engine::freeSeconds() const noexcept TF_NONBLOCKING { return impl_->uiFreeSec; }
 double Engine::noteSeconds() const noexcept TF_NONBLOCKING { return impl_->uiNoteSec; }
 float Engine::growlClipDb() const noexcept TF_NONBLOCKING { return impl_->clipDb; }
 float Engine::growlClipMeanDb() const noexcept TF_NONBLOCKING { return impl_->clipMeanDb; }
-std::array<float, kLaneCount> Engine::lanePhases() const noexcept TF_NONBLOCKING { return impl_->uiPhase; }
-std::array<float, kLaneCount> Engine::laneValues() const noexcept TF_NONBLOCKING { return impl_->uiValue; }
-Engine::EffectiveState Engine::effectiveState() const noexcept TF_NONBLOCKING { return impl_->effective; }
+const ModulationState& Engine::modulation() const noexcept TF_NONBLOCKING { return impl_->ui; }
 }

@@ -1,0 +1,18 @@
+focus 1
+tick 60
+time 60
+shot p4-r0.png
+param filt1Type 13
+tick 60
+shot p4-r4.png
+param filt1Type 2
+focus 0 1
+tick 60
+shot p4-r2.png
+param modSlot 0
+focus 6 4
+tick 30
+down 430 536
+up 430 536
+tick 30
+shot p4-r6.png

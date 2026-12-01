@@ -11,6 +11,60 @@ constexpr float kLowestTension = -1.0f;
 constexpr float kHighestTension = 1.0f;
 
 float distance(Pos a, Pos b) { return std::hypot(a.x - b.x, a.y - b.y); }
+
+// A non-repeating curve's value at x: held flat before its first point and after its last.
+float evaluateHeld(const hba::dsp::Curve& curve, float x) {
+    const int count = std::min(curve.count, hba::dsp::kMaxCurvePoints);
+    if (count <= 0)
+        return 0.0f;
+    const auto& first = curve.points[0];
+    const auto& last = curve.points[static_cast<std::size_t>(count - 1)];
+    if (count == 1 || x <= first.x)
+        return first.y;
+    if (x >= last.x)
+        return last.y;
+    std::size_t from = 0;
+    for (std::size_t i = 1; i < static_cast<std::size_t>(count); ++i) {
+        if (curve.points[i].x > x)
+            break;
+        from = i;
+    }
+    const auto& a = curve.points[from];
+    const auto& b = curve.points[from + 1];
+    const float span = b.x - a.x;
+    const float t = span > 1.0e-6f ? std::clamp((x - a.x) / span, 0.0f, 1.0f) : 0.0f;
+    return a.y + (b.y - a.y) * hba::dsp::detail::segmentShape(a.segment, a.tension, t);
+}
+
+// Adds a point to a non-repeating curve: x may reach 1.
+int addHeld(hba::dsp::Curve& curve, hba::dsp::CurvePoint point) {
+    if (curve.count < 0 || curve.count >= hba::dsp::kMaxCurvePoints)
+        return -1;
+    point.x = std::isfinite(point.x) ? std::clamp(point.x, 0.0f, 1.0f) : 0.0f;
+    point.y = std::isfinite(point.y) ? std::clamp(point.y, -1.0f, 1.0f) : 0.0f;
+    // Two points at one place would make a step nobody drew (a click snapped onto an end): no point.
+    for (int i = 0; i < curve.count; ++i) {
+        if (std::abs(curve.points[static_cast<std::size_t>(i)].x - point.x) < 1.0e-4f)
+            return -1;
+    }
+    int index = 0;
+    while (index < curve.count && curve.points[static_cast<std::size_t>(index)].x <= point.x)
+        ++index;
+    for (int i = curve.count; i > index; --i)
+        curve.points[static_cast<std::size_t>(i)] = curve.points[static_cast<std::size_t>(i - 1)];
+    curve.points[static_cast<std::size_t>(index)] = point;
+    ++curve.count;
+    return index;
+}
+
+// Moves a point of a non-repeating curve between its neighbours; the last may reach 1.
+void moveHeld(hba::dsp::Curve& curve, int index, float x, float y) {
+    const auto i = static_cast<std::size_t>(index);
+    const float low = index > 0 ? curve.points[i - 1].x + 1.0e-4f : 0.0f;
+    const float high = index < curve.count - 1 ? curve.points[i + 1].x - 1.0e-4f : 1.0f;
+    curve.points[i].x = low <= high ? std::clamp(std::isfinite(x) ? x : curve.points[i].x, low, high) : low;
+    curve.points[i].y = std::clamp(std::isfinite(y) ? y : curve.points[i].y, -1.0f, 1.0f);
+}
 float middleOf(float tension) { return std::pow(0.5f, std::pow(8.0f, tension)); }
 } // namespace
 
@@ -108,15 +162,29 @@ bool Gesture::press(hba::dsp::Curve& curve, const Area& area, Pos at, int clicks
         offset_ = {centre.x - at.x, centre.y - at.y};
         return false;
     }
-    const int segment = pickSegment(curve, area, at, reach.line);
+    int segment = pickSegment(curve, area, at, reach.line);
+    if (!periodic_) {
+        // Only between two points: before the first and after the last there is no segment to bend.
+        const float cycle = cycleAt(area, at.x);
+        const bool inside = curve.count >= 2 && cycle >= curve.points[0].x &&
+                            cycle < curve.points[static_cast<std::size_t>(curve.count - 1)].x;
+        segment = -1;
+        if (inside) {
+            const int from = segmentAt(curve, cycle);
+            if (from >= 0 && from < curve.count - 1 &&
+                curve.points[static_cast<std::size_t>(from)].segment == hba::dsp::Segment::line &&
+                std::abs(toY(area, evaluateHeld(curve, cycle)) - at.y) <= reach.line)
+                segment = from;
+        }
+    }
     if (segment >= 0) {
         mode_ = Mode::segment;
         index_ = segment;
         tension_ = curve.points[static_cast<std::size_t>(segment)].tension;
         return false;
     }
-    const int added =
-        hba::dsp::addPoint(curve, {snap(cycleAt(area, at.x), free), snapValue(valueAt(area, at.y), free)});
+    const hba::dsp::CurvePoint fresh{snap(cycleAt(area, at.x), free), snapValue(valueAt(area, at.y), free)};
+    const int added = periodic_ ? hba::dsp::addPoint(curve, fresh) : addHeld(curve, fresh);
     if (added < 0)
         return false;
     mode_ = Mode::point;
@@ -132,14 +200,20 @@ bool Gesture::drag(hba::dsp::Curve& curve, const Area& area, Pos at, bool free) 
     const hba::dsp::CurvePoint before = curve.points[i];
 
     if (mode_ == Mode::point) {
-        hba::dsp::movePoint(curve, index_, snap(cycleAt(area, at.x + offset_.x), free),
-                            snapValue(valueAt(area, at.y + offset_.y), free));
+        const float x = snap(cycleAt(area, at.x + offset_.x), free),
+                    y = snapValue(valueAt(area, at.y + offset_.y), free);
+        if (periodic_)
+            hba::dsp::movePoint(curve, index_, x, y);
+        else
+            moveHeld(curve, index_, x, y);
         return !(curve.points[i] == before);
     }
 
     if (!moved_ && distance(at, press_) < slop_)
         return false;
     moved_ = true;
+    if (!periodic_ && index_ + 1 >= curve.count)
+        return false; // nothing after the last point of a curve that does not repeat
     const hba::dsp::CurvePoint& next = curve.points[index_ + 1 < curve.count ? i + 1 : 0];
     const float dragValue = valueAt(area, at.y) - valueAt(area, press_.y);
     curve.points[i].tension = bend(tension_, before.y, next.y, dragValue);
@@ -150,10 +224,10 @@ bool Gesture::release(hba::dsp::Curve& curve, const Area& area, bool free) {
     const bool clickedSegment = mode_ == Mode::segment && !moved_;
     mode_ = Mode::none;
     index_ = -1;
-    if (clickedSegment)
-        return hba::dsp::addPoint(curve,
-                                  {snap(cycleAt(area, press_.x), free), snapValue(valueAt(area, press_.y), free)}) >= 0;
-    return false;
+    if (!clickedSegment)
+        return false;
+    const hba::dsp::CurvePoint point{snap(cycleAt(area, press_.x), free), snapValue(valueAt(area, press_.y), free)};
+    return (periodic_ ? hba::dsp::addPoint(curve, point) : addHeld(curve, point)) >= 0;
 }
 
 } // namespace hba::ui::edit

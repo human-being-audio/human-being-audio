@@ -1,0 +1,10 @@
+focus 0 0
+tick 50
+shot osc-o0.png
+param osc1Mode 5
+param hyperDensity 6.5
+tick 40
+shot osc-o1.png
+focus 0 1
+tick 50
+shot osc-o2.png

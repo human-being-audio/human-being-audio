@@ -111,6 +111,34 @@ float bandHz(int band) {
 }
 }
 
+namespace kitflow {
+// The editor edits the matrix and the names the way the kit does: an edit begins one undo step (only
+// when something changes), then sets each slot; each rename is a step of its own.
+tf::ModRoutes routesOf(const tf::ui::Model& m) {
+    tf::ModRoutes r{};
+    for (int i = 0; i < tf::kModSlotCount; ++i)
+        r[static_cast<std::size_t>(i)] = m.modRoute(i);
+    return r;
+}
+void setRoutes(tf::ui::Model& m, const tf::ModRoutes& r) {
+    if (routesOf(m) == r)
+        return;
+    m.beginMatrixEdit();
+    for (int i = 0; i < tf::kModSlotCount; ++i)
+        m.setModRoute(i, r[static_cast<std::size_t>(i)]);
+}
+tf::MacroNames namesOf(const tf::ui::Model& m) {
+    tf::MacroNames n{};
+    for (int k = 0; k < tf::kMacroCount; ++k)
+        n[static_cast<std::size_t>(k)] = m.macroName(k);
+    return n;
+}
+void setNames(tf::ui::Model& m, const tf::MacroNames& n) {
+    for (int k = 0; k < tf::kMacroCount; ++k)
+        m.setMacroName(k, n[static_cast<std::size_t>(k)]);
+}
+} // namespace kitflow
+
 TEST_CASE("a note sounds and silence returns after it") {
     Host host;
     CHECK(host.run(8) == 0.0f);
@@ -165,7 +193,7 @@ TEST_CASE("state survives a save and restore") {
     PluginModel model(host.processor);
     model.set(ParamId::coupling, 0.25f);
     model.set(ParamId::vowelB, 3.0f);
-    model.set(ParamId::lane2Depth, -0.5f);
+    model.set(ParamId::mod2Depth, -0.5f);
 
     juce::MemoryBlock saved;
     host.processor.getStateInformation(saved);
@@ -175,7 +203,7 @@ TEST_CASE("state survives a save and restore") {
     PluginModel restoredModel(restored.processor);
     CHECK(restoredModel.get(ParamId::coupling) == Approx(0.25f));
     CHECK(restoredModel.get(ParamId::vowelB) == Approx(3.0f));
-    CHECK(restoredModel.get(ParamId::lane2Depth) == Approx(-0.5f));
+    CHECK(restoredModel.get(ParamId::mod2Depth) == Approx(-0.5f));
     CHECK(restoredModel.presetName() == model.presetName());
 }
 
@@ -242,13 +270,14 @@ TEST_CASE("the parameter the host sees maps exactly like the core table") {
     }
 }
 
-TEST_CASE("a drawn curve is saved with the session and with a preset's lane") {
+TEST_CASE("a drawn curve is saved with the session and with a preset's modulator") {
     Host host;
     PluginModel model(host.processor);
     const Curve drawn = curves::make({ { 0.0f, -1.0f, 0.4f, Segment::line }, { 0.5f, 1.0f, 0.0f, Segment::hold } });
-    model.set(laneParam(2, LaneField::shape), static_cast<float>(LaneShape::custom));
-    model.setLaneCurve(2, drawn);
-    CHECK(model.laneCurve(2) == drawn);
+    model.set(modParam(2, ModField::shape), static_cast<float>(ModShape::custom));
+    model.setModCurve(2, drawn);
+    model.setModCurve(5, drawn);
+    CHECK(model.modCurve(2) == drawn);
 
     juce::MemoryBlock saved;
     host.processor.getStateInformation(saved);
@@ -256,8 +285,9 @@ TEST_CASE("a drawn curve is saved with the session and with a preset's lane") {
     Host restored;
     restored.processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     PluginModel restoredModel(restored.processor);
-    CHECK(restoredModel.laneCurve(2) == drawn);
-    CHECK(restoredModel.laneCurve(0) == defaultLaneCurves()[0]);
+    CHECK(restoredModel.modCurve(2) == drawn);
+    CHECK(restoredModel.modCurve(5) == drawn);
+    CHECK(restoredModel.modCurve(0) == defaultModCurves()[0]);
 
     // Loading a factory preset replaces the drawn curve with that preset's:
     // its own where it draws one, the default where it does not.
@@ -268,13 +298,13 @@ TEST_CASE("a drawn curve is saved with the session and with a preset's lane") {
         restoredModel.loadPreset(static_cast<int>(found - presets.begin()));
     };
     load("Braided Cable");
-    CHECK(restoredModel.get(laneParam(2, LaneField::shape)) == static_cast<float>(LaneShape::custom));
-    CHECK_FALSE(restoredModel.laneCurve(2) == drawn);
-    CHECK_FALSE(restoredModel.laneCurve(2) == defaultLaneCurves()[2]);
+    CHECK(restoredModel.get(modParam(2, ModField::shape)) == static_cast<float>(ModShape::custom));
+    CHECK_FALSE(restoredModel.modCurve(2) == drawn);
+    CHECK_FALSE(restoredModel.modCurve(2) == defaultModCurves()[2]);
     load("Coupled Reese");
-    CHECK(restoredModel.laneCurve(2) == defaultLaneCurves()[2]);
+    CHECK(restoredModel.modCurve(2) == defaultModCurves()[2]);
+    CHECK(restoredModel.modCurve(5) == defaultModCurves()[5]);
 }
-
 
 #if JUCE_MAC
 TEST_CASE("Apple libmalloc counts no audio callback allocations for note and SysEx events") {
@@ -335,9 +365,12 @@ TEST_CASE("PluginProcessor applies RPN 00 00 pitch bend range and MIDI expressio
     tf::ui::Visuals visuals;
     host.processor.analysis.update(visuals, 0.016f);
     CHECK(12.0 * std::log2(static_cast<double>(visuals.hz) / 110.0) == Catch::Approx(12.0).margin(0.15));
-    CHECK(visuals.effActive);
-    CHECK(visuals.effDrive > host.processor.currentParams()[ParamId::drive]);
-    CHECK(visuals.effMorph > host.processor.currentParams()[ParamId::morph]);
+    // The wheel and slide move Drive and Morph through the default routes.
+    REQUIRE(host.processor.modulation().has_value());
+    const auto still = modulated(host.processor.currentParams(), host.processor.routes(),
+                                 restingSources(host.processor.currentParams(), 1.0, 45));
+    CHECK(visuals.mod.effective[static_cast<std::size_t>(ParamId::drive)] > still[ParamId::drive] + 0.1f);
+    CHECK(visuals.mod.effective[static_cast<std::size_t>(ParamId::morph)] > still[ParamId::morph] + 0.1f);
 
     // CC121 Reset All Controllers returns pitch bend to 0 st (A2 = 110 Hz).
     juce::MidiBuffer resetMidi;
@@ -410,7 +443,35 @@ TEST_CASE("About identifies the studio, links to this synth and returns to the s
     CHECK(host.processor.getCurrentProgram() == preset);
 }
 
-TEST_CASE("PluginModel supports Undo/Redo and A/B compare across params and curves") {
+TEST_CASE("Tract Form About page draws the current logo", "[plugin][brand]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    hba::host::StudioAboutPage page(aboutConfig());
+    page.setSize(1280, 800);
+    const juce::Image shot = page.createComponentSnapshot(page.getLocalBounds(), true, 1.0f);
+    // Set TF_ABOUT_PNG to a path to look at the page.
+    if (const auto path = juce::SystemStats::getEnvironmentVariable("TF_ABOUT_PNG", {}); path.isNotEmpty()) {
+        juce::FileOutputStream out{juce::File(path)};
+        out.setPosition(0);
+        out.truncate();
+        juce::PNGImageFormat().writeImageToStream(shot, out);
+    }
+    // The logo is ink on the editor's black: count the near-white pixels below the studio's masthead (which keeps
+    // the studio's own coloured mark), and any saturated ones (the old logo's cyan and amber).
+    int ink = 0, coloured = 0;
+    for (int y = 64; y < shot.getHeight(); y += 2) {
+        for (int x = 0; x < shot.getWidth(); x += 2) {
+            const juce::Colour c = shot.getPixelAt(x, y);
+            if (c.getBrightness() > 0.85f)
+                ++ink;
+            if (c.getSaturation() > 0.45f && c.getBrightness() > 0.4f)
+                ++coloured;
+        }
+    }
+    CHECK(ink > 400);
+    CHECK(coloured == 0);
+}
+
+TEST_CASE("PluginModel supports Undo/Redo and A/B compare across params, curves, routes and macro names") {
     Host host;
     PluginModel model(host.processor);
 
@@ -425,12 +486,45 @@ TEST_CASE("PluginModel supports Undo/Redo and A/B compare across params and curv
     CHECK(model.canUndo());
     CHECK(model.get(ParamId::coupling) == Approx(0.90f).margin(1e-3f));
 
-    model.setLaneCurve(0, curves::rampUp());
-    CHECK(model.laneCurve(0) == curves::rampUp());
+    model.beginCurveEdit(); // as the curve editor does: the curve is its own step
+    model.setModCurve(0, curves::rampUp());
+    CHECK(model.modCurve(0) == curves::rampUp());
 
+    // A route and a name are a step each; setting what is already there records none.
+    auto routes = kitflow::routesOf(model);
+    routes[30] = {ModSource::random, *modDestFor(ParamId::fit), 0.5f};
+    kitflow::setRoutes(model, routes);
+    kitflow::setRoutes(model, routes);
+    auto names = kitflow::namesOf(model);
+    names[2] = "Yell";
+    kitflow::setNames(model, names);
+    kitflow::setNames(model, names);
+    CHECK(model.macroName(2) == "Yell");
+    CHECK(host.processor.routes()[30] == routes[30]);
+
+    REQUIRE(model.canUndo());
     model.undo();
-    CHECK_FALSE(model.laneCurve(0) == curves::rampUp());
+    CHECK(kitflow::namesOf(model) == defaultMacroNames());
+    CHECK(model.modRoute(30) == routes[30]);
+    REQUIRE(model.canUndo());
     model.undo();
+    CHECK(kitflow::routesOf(model) == defaultRoutes());
+    CHECK(model.modCurve(0) == curves::rampUp());
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK_FALSE(model.modCurve(0) == curves::rampUp());
+    CHECK(model.get(ParamId::coupling) == Approx(0.90f).margin(1e-3f));
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(ParamId::coupling) == Approx(initialCoupling).margin(1e-3f));
+    CHECK_FALSE(model.canUndo());
+
+    // A matrix gesture that changed nothing (a bar clicked, not dragged) leaves no step behind.
+    model.redo(); // the Coupling edit again: one step to undo
+    model.beginMatrixEdit();
+    model.endMatrixEdit();
+    REQUIRE(model.canUndo());
+    model.undo(); // an empty step would leave Coupling where it is
     CHECK(model.get(ParamId::coupling) == Approx(initialCoupling).margin(1e-3f));
 
     model.redo();
@@ -478,7 +572,8 @@ TEST_CASE("PluginProcessor chunks oversized host blocks cleanly and filters Poly
     PluginModel model(host.processor);
     model.refreshVisuals();
     CHECK(model.visuals().gate);
-    CHECK(model.visuals().effCoupling == Approx(host.processor.currentParams()[ParamId::coupling]).margin(0.05f));
+    CHECK(model.effective(ParamId::coupling) ==
+          Approx(host.processor.currentParams()[ParamId::coupling]).margin(0.05f));
 }
 
 TEST_CASE("PluginModel audition pill triggers lock-free F1 note and bank exposes all 54 factory presets") {
@@ -537,22 +632,26 @@ TEST_CASE("tract-form renders its longest release inside the reported host tail"
     CHECK(peakAfter < 1.0e-6f);
 }
 
-TEST_CASE("the first movement-panel edit of a preset-shape lane is one undo step") {
+TEST_CASE("the first curve-editor edit of a preset-shape modulator is one undo step") {
     Host host;
     PluginModel model(host.processor);
-    const ParamId shape = laneParam(0, LaneField::shape);
+    const ParamId shape = modParam(0, ModField::shape);
     const float shapeBefore = model.get(shape);
-    const Curve curveBefore = model.laneCurve(0);
-    REQUIRE(static_cast<int>(shapeBefore + 0.5f) != static_cast<int>(LaneShape::custom));
+    const Curve curveBefore = model.modCurve(0);
+    REQUIRE(static_cast<int>(shapeBefore + 0.5f) != static_cast<int>(ModShape::custom));
 
-    model.setCustomLaneCurve(0, curves::rampUp());
-    model.setCustomLaneCurve(0, curves::rampDown()); // the same drag, inside the coalescing window
-    CHECK(static_cast<int>(model.get(shape) + 0.5f) == static_cast<int>(LaneShape::custom));
-    CHECK(model.laneCurve(0) == curves::rampDown());
+    // The kit's curve editor: one step begins, the modulator switches to its drawn curve within it, and
+    // the drag sets the curve as it goes.
+    model.beginCurveEdit();
+    model.playCurve(0);
+    model.setCurve(0, curves::rampUp());
+    model.setCurve(0, curves::rampDown());
+    CHECK(static_cast<int>(model.get(shape) + 0.5f) == static_cast<int>(ModShape::custom));
+    CHECK(model.modCurve(0) == curves::rampDown());
 
     model.undo();
     CHECK(model.get(shape) == Approx(shapeBefore));
-    CHECK(model.laneCurve(0) == curveBefore);
+    CHECK(model.modCurve(0) == curveBefore);
     CHECK_FALSE(model.canUndo());
 }
 
@@ -597,4 +696,173 @@ TEST_CASE("a note lands on its sample inside the host block") {
     CHECK(host.buffer.getMagnitude(0, 0, kAt + latency) == 0.0f);
     host.run(4);
     CHECK(host.buffer.getMagnitude(0, 0, kBlock) > 0.05f);
+}
+
+TEST_CASE("the host sees the eight macros first and at most 64 automatable parameters") {
+    Host host;
+    const auto& parameters = host.processor.getParameters();
+    REQUIRE(parameters.size() == kParamCount);
+    int automatable = 0;
+    for (int i = 0; i < parameters.size(); ++i) {
+        CAPTURE(i);
+        automatable += parameters[i]->isAutomatable() ? 1 : 0;
+        if (i < kMacroCount) {
+            CHECK(parameters[i]->getName(32) == "Macro " + juce::String(i + 1));
+            CHECK(parameters[i]->isAutomatable());
+            CHECK(parameters[i]->getValue() == 0.0f);
+        }
+    }
+    CHECK(automatable <= 64);
+}
+
+TEST_CASE("the host reads typed values the way the plugin shows them") {
+    Host host;
+    const auto read = [&](const char* id, const char* text) {
+        auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(host.processor.state.getParameter(id));
+        REQUIRE(parameter != nullptr);
+        return parameter->convertFrom0to1(parameter->getValueForText(juce::String::fromUTF8(text)));
+    };
+    CHECK(read("xover", "0.15k") == Approx(150.0f).margin(0.01f));
+    CHECK(read("ampRelease", "0.5 s") == Approx(500.0f).margin(0.1f));
+    CHECK(read("sideGain", "-3 dB") == Approx(-3.0f).margin(1e-3f));
+    CHECK(read("coupling", "40 %") == Approx(0.4f).margin(1e-4f));
+    CHECK(read("reach", "×24") == Approx(24.0f).margin(0.01f));
+    CHECK(read("macro3", "75") == Approx(0.75f).margin(1e-4f));
+    // What a parameter shows reads back as itself.
+    for (const char* id : {"glide", "aDetune", "fit", "tractShift", "mod2Hz"}) {
+        CAPTURE(id);
+        auto* parameter = host.processor.state.getParameter(id);
+        const auto shown = parameter->getText(0.37f, 64);
+        CHECK(parameter->getText(parameter->getValueForText(shown), 64) == shown);
+    }
+}
+
+TEST_CASE("routes, macro names and every modulator's curve travel with the session and with presets") {
+    Host host;
+    PluginModel model(host.processor);
+    auto routes = kitflow::routesOf(model);
+    routes[0] = {ModSource::slide, *modDestFor(ParamId::subWarmth), -0.25f};
+    routes[31] = {ModSource::mod6, *modDestFor(ParamId::mod1Depth), 0.75f};
+    kitflow::setRoutes(model, routes);
+    auto names = kitflow::namesOf(model);
+    names[0] = "Open";
+    names[7] = "";
+    kitflow::setNames(model, names);
+    const Curve drawn = curves::make({{0.1f, 0.5f, 0.0f, Segment::hold}, {0.6f, -0.5f}});
+    model.setModCurve(5, drawn);
+
+    juce::MemoryBlock saved;
+    host.processor.getStateInformation(saved);
+    Host restored;
+    restored.processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    PluginModel restoredModel(restored.processor);
+    CHECK(kitflow::routesOf(restoredModel) == routes);
+    CHECK(kitflow::namesOf(restoredModel) == names);
+    CHECK(restoredModel.modCurve(5) == drawn);
+
+    // The audio thread plays the routes it was given: Slide moves Sub warmth down.
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 74, 127), 0);
+    midi.addEvent(juce::MidiMessage::noteOn(1, 29, 1.0f), 0);
+    restored.buffer.clear();
+    restored.processor.processBlock(restored.buffer, midi);
+    restored.run(30);
+    const auto played = restored.processor.modulation();
+    REQUIRE(played.has_value());
+    CHECK(played->effective[static_cast<std::size_t>(ParamId::subWarmth)] <
+          restored.processor.currentParams()[ParamId::subWarmth] - 0.05f);
+
+    // A factory preset brings its own matrix and names; a saved user preset keeps these.
+    const auto presets = restoredModel.presets();
+    const auto coupled =
+        std::find_if(presets.begin(), presets.end(), [](const auto& p) { return p.name == "Coupled Reese"; });
+    REQUIRE(coupled != presets.end());
+    restoredModel.loadPreset(static_cast<int>(coupled - presets.begin()));
+    CHECK(kitflow::routesOf(restoredModel) == defaultRoutes());
+    CHECK(kitflow::namesOf(restoredModel) == defaultMacroNames());
+    restoredModel.undo();
+    CHECK(kitflow::routesOf(restoredModel) == routes);
+    CHECK(kitflow::namesOf(restoredModel) == names);
+}
+
+TEST_CASE("a route's map travels with the session and with undo, and the audio thread plays it") {
+    Host host;
+    PluginModel model(host.processor);
+    // The default patch's Macro 1 on Reach (slot 12), made to act over the macro's second half only.
+    auto routes = host.processor.routes();
+    REQUIRE(routes[12].source == ModSource::macro1);
+    routes[12].map = maps::make({{0.5f, 0.0f}, {1.0f, 1.0f, 0.4f, Segment::smooth}});
+    model.beginMatrixEdit();
+    model.setModRoute(12, routes[12]);
+    model.endMatrixEdit();
+    CHECK(host.processor.routes() == routes);
+    CHECK(model.modRoute(12).map == routes[12].map);
+
+    juce::MemoryBlock saved;
+    host.processor.getStateInformation(saved);
+    Host restored;
+    restored.processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(restored.processor.routes() == routes);
+
+    // Macro 1 below half sends nothing through the map; at the top, all of the route's amount.
+    PluginModel restoredModel(restored.processor);
+    const auto on = juce::MidiMessage::noteOn(1, 29, 1.0f);
+    restored.run(4, &on);
+    const auto sendAt = [&](float macro) {
+        restoredModel.set(ParamId::macro1, macro);
+        restored.run(30);
+        const auto played = restored.processor.modulation();
+        REQUIRE(played.has_value());
+        return played->route[12];
+    };
+    CHECK(sendAt(0.4f) == 0.0f);
+    CHECK(sendAt(1.0f) == Approx(routes[12].amount).margin(1e-3f));
+
+    // Undo takes the map off with the edit that drew it; redo puts it back.
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(host.processor.routes() == defaultRoutes());
+    model.redo();
+    CHECK(host.processor.routes() == routes);
+}
+
+TEST_CASE("MPE: the sounding note's channel supplies pressure, slide and bend") {
+    Host host;
+    const auto source = [&](ModSource s) {
+        host.run(20);
+        const auto m = host.processor.modulation();
+        REQUIRE(m.has_value());
+        return m->source[static_cast<std::size_t>(s)];
+    };
+    juce::MidiBuffer midi;
+    // A note on channel 2 with its own pressure; channel 3's pressure belongs to no sounding note.
+    midi.addEvent(juce::MidiMessage::channelPressureChange(2, 64), 0);
+    midi.addEvent(juce::MidiMessage::noteOn(2, 29, 1.0f), 0);
+    midi.addEvent(juce::MidiMessage::channelPressureChange(3, 127), 1);
+    midi.addEvent(juce::MidiMessage::controllerEvent(3, 74, 0), 1);
+    host.buffer.clear();
+    host.processor.processBlock(host.buffer, midi);
+    CHECK(source(ModSource::pressure) == Approx(64.0f / 127.0f).margin(1e-3f));
+    CHECK(source(ModSource::slide) == Approx(0.0f).margin(1e-3f));
+
+    // A tied note on channel 3 sounds with channel 3's pressure and slide; releasing it returns to
+    // channel 2's.
+    juce::MidiBuffer second;
+    second.addEvent(juce::MidiMessage::noteOn(3, 33, 1.0f), 0);
+    host.buffer.clear();
+    host.processor.processBlock(host.buffer, second);
+    CHECK(source(ModSource::pressure) == Approx(1.0f).margin(1e-3f));
+    CHECK(source(ModSource::slide) == Approx(-1.0f).margin(1e-3f));
+    juce::MidiBuffer release;
+    release.addEvent(juce::MidiMessage::noteOff(3, 33), 0);
+    host.buffer.clear();
+    host.processor.processBlock(host.buffer, release);
+    CHECK(source(ModSource::pressure) == Approx(64.0f / 127.0f).margin(1e-3f));
+
+    // Plain MIDI on channel 1 always reaches it (MPE's master channel).
+    juce::MidiBuffer master;
+    master.addEvent(juce::MidiMessage::channelPressureChange(1, 0), 0);
+    host.buffer.clear();
+    host.processor.processBlock(host.buffer, master);
+    CHECK(source(ModSource::pressure) == Approx(0.0f).margin(1e-3f));
 }

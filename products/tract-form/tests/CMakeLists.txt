@@ -23,6 +23,16 @@ if(TF_BUILD_PLUGIN)
     target_include_directories(tf_ui_tests PRIVATE ${PROJECT_SOURCE_DIR}/ui/src)
     target_link_libraries(tf_ui_tests PRIVATE tf_ui Catch2::Catch2WithMain tf_warnings)
     catch_discover_tests(tf_ui_tests DISCOVERY_MODE PRE_TEST)
+
+    # Scripted editor sessions (clicks, drags, typing, Alt-drags, carried sources, sound): each must end
+    # with no host gesture left open. Run one with shots to look at it:
+    #   build/dev/ui/tf-ui-snapshot --script tests/ui/scripts/stage.txt presets/chrome-rasp.json
+    file(GLOB TF_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")
+    foreach(script IN LISTS TF_UI_SCRIPTS)
+        get_filename_component(name "${script}" NAME_WE)
+        add_test(NAME "ui.script.${name}"
+                 COMMAND tf-ui-snapshot --script "${script}" --no-shots "${PROJECT_SOURCE_DIR}/presets/chrome-rasp.json")
+    endforeach()
 endif()
 
 if(TF_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")

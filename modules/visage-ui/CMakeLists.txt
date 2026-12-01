@@ -28,3 +28,50 @@ if(NOT TARGET hba_visage_ui)
     endif()
     target_link_libraries(hba_visage_ui PUBLIC hba_dsp visage hba_inter_fonts)
 endif()
+
+# The studio kit: the controls, modulation gestures, macros, libraries and text field every flagship
+# editor shares (see include/hba/kit/model.h). Only products that use it link it.
+if(NOT TARGET hba_studio_kit)
+    add_library(hba_studio_kit STATIC
+        include/hba/kit/anim.h
+        include/hba/kit/context.h
+        include/hba/kit/controls.h
+        include/hba/kit/field.h
+        include/hba/kit/graph.h
+        include/hba/kit/library.h
+        include/hba/kit/macros.h
+        include/hba/kit/mapping.h
+        include/hba/kit/mod.h
+        include/hba/kit/model.h
+        include/hba/kit/motion.h
+        include/hba/kit/page.h
+        include/hba/kit/pads.h
+        include/hba/kit/script.h
+        include/hba/kit/shell.h
+        include/hba/kit/text.h
+        include/hba/kit/top_bar.h
+        include/hba/kit/voicing.h
+        src/kit/controls.cpp
+        src/kit/field.cpp
+        src/kit/graph.cpp
+        src/kit/library.cpp
+        src/kit/macros.cpp
+        src/kit/mapping.cpp
+        src/kit/mod.cpp
+        src/kit/model.cpp
+        src/kit/motion.cpp
+        src/kit/script.cpp
+        src/kit/shapes.cpp
+        src/kit/shell.cpp
+        src/kit/text.cpp
+        src/kit/top_bar.cpp
+        src/kit/voicing.cpp)
+    target_include_directories(hba_studio_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    target_compile_features(hba_studio_kit PUBLIC cxx_std_20)
+    if(MSVC)
+        target_compile_options(hba_studio_kit PRIVATE /W4 /WX)
+    else()
+        target_compile_options(hba_studio_kit PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
+    endif()
+    target_link_libraries(hba_studio_kit PUBLIC hba_visage_ui hba_core visage)
+endif()

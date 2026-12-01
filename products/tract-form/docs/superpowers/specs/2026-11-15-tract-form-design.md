@@ -30,7 +30,7 @@ manufacturer code `Hbmu`, plugin code `Trfm`.
 ## Modules
 
 ```
-core/     tf_core    Parameter table, Params struct, lanes, vowels, preset JSON. No JUCE, no Visage.
+core/     tf_core    Parameter table, Params struct, modulators and matrix, vowels, preset JSON. No JUCE, no Visage.
 engine/   tf_engine  All DSP. Depends on tf_core, hba_dsp and HIIR only.
 ui/       tf_ui      Visage frames. Depends on tf_core. Talks to the ui::Model interface.
 plugin/   TractForm  JUCE shell: formats, APVTS, MIDI, state, presets, analysis, history.
@@ -138,7 +138,7 @@ and the limiter's look-ahead: 108 samples at 48 kHz at 2× and 4× (107 at 8×),
 - **Play mode** (`playMode`): **Legato**, the default, ties a note played over a
   held one: it glides there over `glide` and nothing restarts. **Mono** starts
   every note afresh, held keys or not: the amp envelope, Punch and the note clock
-  (Retrig, 1-Shot and Free R lanes) restart, and with Phase reset the phases
+  (Retrig, Envelope and Free R modulators) restart, and with Phase reset the phases
   reset after the 1 ms fade.
 - **Portamento** (`glideMode`): **Legato**, the default, glides only between
   tied notes; any other note starts at pitch. **Always** also glides into a
@@ -153,34 +153,40 @@ and the limiter's look-ahead: 108 samples at 48 kHz at 2× and 4× (107 at 8×),
   and writes exact silence.
 - **Punch**: at each note start the pitch jumps `punchAmt` (0–24 st) times
   `0.4 + 0.6 · velocity` and decays exponentially to 1% over `punchMs`.
-- **Velocity**, scaled by `velSens`: amp gain `1 + 0.6 · velSens · (v − 1)` (at
-  least 0.15), Drive `+ 0.25 · velSens · (v − 1)`, Reach `× 2^(1.5 · velSens · (v − 1))`.
-  At velocity 1 nothing changes.
+- **Velocity**: amp gain `1 − ampVelocity · (1 − v)`. Everything else velocity
+  does goes through routes ("Modulation"): the default patch's add 1.5 · 0.35
+  octave of Reach and 0.25 · 0.35 of Drive at full velocity, 1.x's Vel sens 0.35.
 - **Pitch bend**: ±2, 7, 12, 24 or 48 semitones (`bendRange`); MIDI RPN 0/0 also
   sets it.
-- **Expression**, each smoothed: mod wheel (CC1) adds up to 0.35 to Drive; CC74
-  offsets Morph by ±0.5; channel aftertouch, or poly aftertouch on the sounding
-  note, adds up to 0.35 to Coupling and 0.3 to Sculpt resonance and raises Sculpt
-  by up to an octave. CC64 holds notes; CC121 resets the controllers.
-- **Movement lanes** ("Movement lanes"): Sync lanes read the host position, lane
-  phase `frac(ppq / lengthInQuarters + phase/360)`; when the host is stopped the
-  clock runs from note-on at the host tempo. The shapes are defined once, in
-  `core/include/tf/lanes.h`; the engine plays them and the interface draws them.
+- **Expression** is a set of modulation sources, each smoothed: the wheel (CC1),
+  pressure (channel aftertouch, poly aftertouch on the sounding note, or MPE
+  pressure) and slide (CC74 or MPE, 0 at 64). With MPE each channel keeps its own
+  bend, pressure and slide and the sounding note's channel plays (channel 1, the
+  MPE master, always does). The default patch routes them as 1.x wired them: the
+  wheel adds up to 0.35 to Drive; pressure up to 0.35 to Coupling and 0.3 to
+  Sculpt resonance and an octave of Sculpt; slide offsets Morph by ±0.5. CC64
+  holds notes; CC121 resets the controllers.
+- **Modulators** ("Modulation"): Sync modulators read the host position, phase
+  `frac(ppq / lengthInQuarters + phase/360)`; when the host is stopped the
+  clock runs from note-on at the host tempo. They are defined once, in
+  `core/include/tf/modulators.h`; the engine plays them and the interface draws them.
 
 ## Parameters
 
-Stable string ids: 109 in all, 64 automatable (Live shows an empty device panel
-above 64). The eight macros are the first eight, in knob order. Not automatable:
-`punchMs`, `aModel`, `bModel`, `stack`, `spread`, `tractPos`, `filterType`,
-`filterPos`, `sculptMode`, `ampAttack`, `ampDecay`, `ampRelease`, `quality`,
-`playMode`, `glideMode`, `bendRange`, `octave`, and each lane's Rate, Shape,
-Target, Follow, Ratio, Mode and Hz.
+Stable string ids: 143 in all, 64 automatable (Live shows an empty device panel
+above 64). The eight assignable macros are the first eight (Push and Live's first
+bank). Not automatable: `punchMs`, `aModel`, `bModel`, `stack`, `spread`,
+`tractPos`, `filterType`, `filterPos`, `sculptMode`, `ampAttack`, `ampDecay`,
+`ampRelease`, `ampVelocity`, `limit`, `quality`, `playMode`, `glideMode`,
+`bendRange`, `octave`, and every modulator field but Depth. The routes and the
+macros' names are session state, not parameters ("Modulation").
 
 | Id | Name | Range | Default |
 |---|---|---|---|
+| `macro{1..8}` | Macro 1–8 | 0–1 | 0 |
 | `coupling` | Coupling | 0–1 | 0.72 |
 | `beat` | Beat | 0–1 | 0.38 |
-| `reach` | Reach | 2–256 harmonics, log | 96 |
+| `reach` | Reach | ×2–×256, log | ×66.7 (×96 at full velocity) |
 | `tract` | Tract | 0–1 | 0.61 |
 | `warp` | Warp | 0–1 | 0.46 |
 | `sculpt` | Sculpt | ×1.5–×48, log | ×6 |
@@ -207,7 +213,7 @@ Target, Follow, Ratio, Mode and Hz.
 | `tractQ` | Tract Q | 0–1 | 0.5 |
 | `tractPos` | Tract pos | Pre, Post | Pre |
 | `foldType` | Fold type | Fold, Sine, Tube, Buchla, Clip | Fold |
-| `drive` | Drive | 0–1 | 0.42 |
+| `drive` | Drive | 0–1 | 0.3325 (0.42 at full velocity) |
 | `asym` | Asym | 0–1 | 0.18 |
 | `weight` | Weight | 0–1 | 0.3 |
 | `filterType` | Filter | Clean, Ladder, MS-20, Low-pass, Notch | Clean |
@@ -222,7 +228,6 @@ Target, Follow, Ratio, Mode and Hz.
 | `midGain` | Mid | −12–12 dB | 0 |
 | `sideGain` | Side | −12–12 dB | +4.2 |
 | `xover` | Crossover | 60–300 Hz, log | 100 |
-| `velSens` | Vel sens | 0–1 | 0.35 |
 | `subSplit` | Sub split | ×1.5–×6, log | ×2.75 |
 | `fit` | Fit | 0–360° | 0 |
 | `subWarmth` | Sub warmth | 0–1 | 0.22 |
@@ -233,19 +238,21 @@ Target, Follow, Ratio, Mode and Hz.
 | `ampDecay` | Decay | 10–2000 ms, skewed | 180 |
 | `ampSustain` | Sustain | 0–1 | 1 |
 | `ampRelease` | Release | 5–2000 ms, skewed | 30 |
+| `ampVelocity` | Velocity | 0–1 | 0.21 |
 | `limit` | Limit | off/on | on |
 | `ceiling` | Ceiling | −12–0 dB | −0.3 |
 | `quality` | Quality | 2×, 4×, 8× | 4× |
-| `lane{1..4}On` | Lane | off/on | on |
-| `lane{1..4}Rate` | Rate | 8 bars … 1/32, below | 1/8, 1/4, 1/8, 1/2 |
-| `lane{1..4}Phase` | Phase | 0–360° | 0, 90, 180, 270 |
-| `lane{1..4}Depth` | Depth | −1–1 | 0.62, 0.79, 0.46, 0.38 |
-| `lane{1..4}Shape` | Shape | Sine, Triangle, Ramp up, Ramp down, Square, Steps, Custom | Sine |
-| `lane{1..4}Target` | Target | the thirteen targets below | Phase, Morph, Drive, Beat |
-| `lane{1..4}Follow` | Follow | Own, Lane 1–4 | Own |
-| `lane{1..4}Ratio` | Ratio | ÷4, ÷3, ÷2, ×1, ×2, ×3, ×4 | ×1 |
-| `lane{1..4}Mode` | Mode | Sync, Retrig, 1-Shot, Free, Free R | Sync |
-| `lane{1..4}Hz` | Hz | 0.05–20 Hz, log | 0.5 |
+| `mod{1..6}On` | Mod | off/on | on |
+| `mod{1..6}Rate` | Rate | 32 bars … 1/32, below | 1/8, 1/4, 1/8, 1/2, 1/2, 2 bars |
+| `mod{1..6}Phase` | Phase | 0–360° | 0, 90, 180, 270, 0, 0 |
+| `mod{1..6}Depth` | Depth | −1–1 | 0.62, 0.79, 0.46, 0.38, 1, 1 |
+| `mod{1..6}Shape` | Shape | Sine, Triangle, Ramp up, Ramp down, Square, Steps, Custom, Drift, ADSR | Sine; ADSR, Drift for 5, 6 |
+| `mod{1..6}Follow` | Follow | Own, Mod 1–6 | Own |
+| `mod{1..6}Ratio` | Ratio | ÷4, ÷3, ÷2, ×1, ×2, ×3, ×4 | ×1 |
+| `mod{1..6}Mode` | Mode | Sync, Retrig, Envelope, Free, Free R | Sync; Envelope for 5 |
+| `mod{1..6}Hz` | Hz | 0.01–20 Hz, log | 0.5 |
+| `mod{1..6}Sustain` | Sustain | 0–1 of the cycle | 1; 0.7 for 5 |
+| `mod{1..6}Loop` | Loop | off/on | off |
 | `playMode` | Play mode | Mono, Legato | Legato |
 | `glideMode` | Portamento | Always, Legato | Legato |
 | `bendRange` | Bend range | ±2, 7, 12, 24, 48 st | ±2 |
@@ -254,33 +261,71 @@ Target, Follow, Ratio, Mode and Hz.
 `quality` is a machine setting: presets do not restore it and undo does not
 record it.
 
-## Movement lanes
+## Modulation
 
-Rates: 8 bars, 4 bars, 2 bars, 1 bar, 1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T,
-1/32. `Steps` holds eight values per cycle from a fixed hash of the lane and step
-index, so each lane has its own pattern and it repeats identically on every pass.
+Six modulators, a matrix of 32 routes, and eight macros ("Revision 2, pass 2").
+
+**Modulators.** Rates: 32 bars, 16 bars, 8 bars, 4 bars, 2 bars, 1 bar, 1/2, 1/4,
+1/4T, 1/8, 1/8T, 1/16, 1/16T, 1/32. `Steps` holds eight values per cycle from a
+fixed hash of the modulator and step index, so each has its own pattern and it
+repeats identically on every pass. `Drift` eases to a new random level every
+cycle, `ADSR` rises, falls to a plateau at 0.6, holds and releases to zero.
 
 Modes: **Sync** runs on the host position; **Retrig** on a clock restarted at
-each new note; **1-Shot** plays one cycle from the note start (Phase sets where
-it starts) and holds its end; **Free** runs at `lane{n}Hz` on its own running
-clock, free of tempo and transport; **Free R** is Free restarted at each new note. A lane
-following a Free or Free R lane runs on its leader's clock at the ratio.
+each new note; **Envelope** plays one cycle from the note start (Phase sets where
+it starts) and holds its end; with Sustain below 1 it stops at that point of the
+cycle while the note is held (with Loop, runs from the start to it and round
+again) and at the release plays on from it to the end; **Free** runs at
+`mod{n}Hz` on its own running clock, free of tempo and transport; **Free R** is
+Free restarted at each new note. A modulator following a Free or Free R one runs
+on its leader's clock at the ratio. Drift in the modes that restart on notes is
+seeded from the note and the note count, so a render repeats exactly.
 
-Every lane is scaled by `depth` and `motion`, and lanes aimed at the same target
-add. Moved values are clamped to the parameter's range; Phase and Fit wrap.
+A modulator sends its shape times `depth` times `motion` (zero when off).
 
-| Target | Full depth moves it by |
-|---|---|
-| Phase | ±90° on the two voices, opposite ways; wraps |
-| Morph, Drive, Beat, Coupling, Weight, Width | ±0.5 |
-| Reach, Sculpt | ±2 octaves (they are harmonic numbers, so they move by ratio) |
-| Fit | ±180°; wraps |
-| Shift | ±18 st |
-| Shape (both voices), Res (filter resonance) | ±0.5 |
+**Sources**: the six modulators, Velocity (0–1), Note (−1 at MIDI 0, 0 at 36, 1
+at 72), Wheel, Pressure (0–1), Slide (−1–1), Random (one level per note, seeded
+like Drift) and the eight macros (0–1).
 
-Following, drawn curves and editing are as in "Revision 0.2". The engine reads
-each lane's settings once per control tick and plays it with the same
-`hba::dsp` lane functions the interface draws with.
+**Destinations**: every continuous parameter but the macros and the Free rates.
+A route at amount 1 with its source at 1 moves its destination by the reach the
+parameter table gives it: two octaves for a parameter on a log scale (one for
+the ratios, Sculpt spread, Crossover and Sub split; the amp times and Punch time
+move by octaves too), half the range otherwise (±0.5 of an amount, ±1 of a
+bipolar one, ±180° wrapping for a phase), with the 1.x lane spans kept: ±90° for
+the voices' phases and ±18 st for Shift. Routes on one destination add; the sum
+is applied to the destination's smoothed value and clamped to its range, or
+wraps. `core/include/tf/modulation.h` holds the table once (`modDestInfo`); the
+engine applies it and the interface draws it.
+
+**Response maps.** A route can bend its source through a map (`hba::dsp::MapCurve`:
+up to 16 shaped breakpoints, holding its ends): the source's position across its
+range (a bipolar source's −1…1 spread over it) to what the route sends (−1…1),
+which the amount then scales (`tf::routeSend`). A route without a map sends its
+source as it is, bit for bit what it did before maps; every route starts that
+way. The engine evaluates each map every control period, as `tf::modSums` does
+for the interface.
+
+**One path.** Every control period the engine evaluates the sources, sums the
+routes per destination, and computes every parameter as played from its base
+(smoothed over 10 ms in its own domain: log for octaves, the short way round for
+phases) moved by its sum. The DSP reads only those values, sounding or idle, and
+the interface sees the same copy (`ModulationState`).
+
+**Default routes** (the default patch, Coupled Reese): Mod 1 on both voices'
+phases (opposite ways), Mod 2 on Morph, Mod 3 on Drive, Mod 4 on Beat, then 1.x's
+expression: Velocity on Reach (0.2625) and Drive (0.175), Wheel on Drive (0.7),
+Pressure on Coupling (0.7), Sculpt (0.5) and Sculpt resonance (0.6), Slide on
+Morph (1). Reach and Drive sit where a velocity-0 note plays them, so a
+full-velocity note plays 96 and 0.42.
+
+**Macros.** Eight host parameters, the first eight, each a source. Every factory
+preset has its own eight, named for what they do in that sound and measured to be
+audible across their travel (the table in `tools/assign_macros.py`). Macro 1 is
+the main tone move and macro 8 width or space; the six between are what is most
+characterful about that preset. The default patch's are Reach, Growl, Talk,
+Motion, Coupling, Sculpt, Sub, Width. They start at 0, so a preset sounds as
+designed until one is turned up.
 
 ## Vowels
 
@@ -312,9 +357,9 @@ logical pixels, minimum 960×572.
   from Master to Out. Each node draws its own live shape and holds its own values.
 - **Analysis**: scope (master, growl, output, phase-locked to the master), phase
   correlation, spectrum.
-- **Movement**: four lanes (on, target, follow, rate or Hz, mode, phase, shape,
-  depth) drawn with a moving playhead; the selected lane's curve is edited in
-  place.
+- **Movement**: the first four modulators (on, mode, follow, rate or Hz, phase,
+  shape, depth) drawn with a moving playhead; the selected one's curve is edited
+  in place. Interim, until the editor gets its modulation page.
 - **Output**: meters, Attack, Decay, Sustain, Release, Squash, Limit, Ceiling and
   Bounce WAV.
 - **Voice bar**: Mode (`playMode`), Glide, Portamento (`glideMode`), Bend,
@@ -324,17 +369,20 @@ No taglines, legends or helper text. Everything is drawn as vectors; no bitmaps.
 
 `ui` reads and writes through `ui::Model`: real-valued get/set with gesture
 begin and end (`beginNudge` for a mouse-wheel or arrow-key step, so a burst on
-one control is one undo step), lane curves (`setCustomLaneCurve` writes a curve
-and switches its lane to Custom as one undo step), preset operations, history,
-offline WAV rendering, and a `Visuals` snapshot (scope, stereo field, spectrum,
-levels, gain reduction, lane state, current note, the macros as moved). The
+one control is one undo step), modulator curves (`setCustomModCurve` writes a
+curve and switches its modulator to Custom as one undo step), the routes and the
+macros' names (one undo step each), preset operations, history, offline WAV
+rendering, and a `Visuals` snapshot (scope, stereo field, spectrum, levels, gain
+reduction, current note, and the engine's `ModulationState`: each modulator's
+value and phase, each source and route, every parameter as played). The
 plugin publishes the engine's per-block status whole
 (`hba::host::TelemetryChannel`), so the interface never pairs one block's gate
 with another block's note. `FakeModel` drives headless rendering.
 
 **History**: the processor owns undo/redo (64 steps per A/B slot) and A/B, so
-they survive closing the editor. A parameter gesture, preset change or A/B copy
-is one step; curve drags and nudge bursts coalesce within 450 ms. Restoring a
+they survive closing the editor. A step holds the parameters, curves, routes,
+macro names and preset name. A parameter gesture, preset change, matrix edit,
+rename or A/B copy is one step; curve drags and nudge bursts coalesce within 450 ms. Restoring a
 session clears both.
 
 ## Bounce WAV
@@ -349,8 +397,11 @@ plugin stops it within a block.
 ## Presets
 
 One flat JSON object per file: parameter id to value in real units, plus `name`
-and `category`, and `lane{n}Curve` for each lane that plays a drawn curve.
-Missing ids take the default. 54 factory presets are embedded in the binary;
+and `category`, `mod{n}Curve` for each modulator that plays a drawn curve,
+`macroNames` (eight names) and `modMatrix` (the routes, each `{"source": "Mod 1",
+"dest": "reach", "amount": 0.5}`, plus `"map"`, `[x, y, tension, segment]` points, on a
+route that bends its source). Missing ids take the default; a preset
+without `modMatrix` plays the default routes. 58 factory presets are embedded in the binary;
 user presets live in `~/Music/Human Being Audio/Tract Form/Presets/`. Categories,
 in menu order: Reese, Neuro, Talk, Sub, Motion, Pluck & Stab, then User.
 
@@ -359,7 +410,7 @@ in menu order: Reese, Neuro, Talk, Sub, Motion, Pluck & Stab, then User.
 Engine properties, each a Catch2 test:
 
 - **Sub stability**: output low-passed at the sub split, 50 ms Hann-weighted RMS
-  varies by less than 0.25 dB while all lanes run at full depth, on the default
+  varies by less than 0.25 dB while all modulators run at full depth, on the default
   and a hot patch at C1, F1 and B1, and on every factory preset.
 - **Mono low end**: side energy one octave below `xover` is under −60 dB relative
   to mid. At the crossover itself an LR4 is only 6 dB down.
@@ -644,3 +695,31 @@ Coupling, with Reach set so the balance of 1.6–8 kHz against 100–500 Hz matc
 the old preset. New: Two Saw Roller, Seven Saw Wall, Resonant PD Reese (Reese)
 and Squelch Ladder (Neuro, the ladder in the Pre position).
 
+## Revision 2, pass 2: Movement
+
+Dossier 07's second pass: movement that is slow, deep and played, through one path. "Modulation" has the
+definitions; this records what changed.
+
+- **Six modulators replace the four lanes**, keeping their machinery (`hba::dsp` lanes: shapes, drawn
+  curves, Sync, Retrig, Free, Free R, Follow and Ratio). 1-Shot becomes **Envelope**: the same, plus a
+  Sustain point and a Loop, and a release that plays the rest of the cycle. Rates reach 32 bars, Free goes
+  down to 0.01 Hz, and two shapes join: **Drift** (smooth random) and **ADSR**.
+- **Routes replace the lane Target and the wired expression.** 32 slots of source, destination and
+  amount, in the session and in presets, not host parameters (Live's 64-parameter rule). Sources are the
+  modulators, Velocity, Note, Wheel, Pressure (MPE included), Slide (MPE included), Random and the macros;
+  destinations are every continuous parameter. The default routes reproduce 1.x's lanes and expression
+  exactly: the factory bank renders within −90 dB of 1.x's (Squelch Ladder, the worst, from rounding), and
+  `tf-render --metrics` reads the same to two decimals for every preset.
+- **Vel sens is gone**: velocity routes on Reach and Drive (with both lowered to where a velocity-0 note
+  plays them) and the amp envelope's `ampVelocity` (0.6 × the old Vel sens) do its work.
+- **Eight assignable macros** are the first eight host parameters. Coupling … Width move to 9–16 and stay
+  automatable; to stay at 64 automatable, `limit` stopped being automatable (with the dossier's
+  "positions, types and rates stay put" rule, it is a setting rather than a performance control).
+- **32 slots, not the dossier's 16.** The default patch needs 23 routes (5 for its modulators, 7 for 1.x's
+  expression, 11 for its macros) and the busiest factory preset 24, so 16 could not hold 1.x's sound and
+  the macros together.
+- **One path**: the engine's hand-written lane targets, the expression formulas and the idle block that
+  recomputed eight values are gone; every destination's value comes from `tf::fromModDomain` over its
+  routes' sum, and the DSP reads only that. One table-driven test covers every destination (moved audibly
+  by a modulator and by a macro, in range, block-size independent), and another holds the sub steady
+  whatever the modulators move in the growl.

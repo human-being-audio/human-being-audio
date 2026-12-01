@@ -39,8 +39,11 @@ build whose tests and pluginval pass: someone may be listening to what is in tha
 
 - **Sound**: `build/engine/tools/tf-render --preset presets/<name>.json --out x.wav --metrics`
   prints peak, RMS, sub stability, stereo correlation and spectral movement as JSON.
-- **Interface**: `build/dev/ui/tf-ui-snapshot out.png 2560 1440` renders the whole editor
-  headlessly against `FakeModel`. Read the PNG; crop with `sips -c <h> <w> --cropOffset <y> <x>`.
+- **Interface**: `build/dev/ui/tf-ui-snapshot out.png presets/chrome-rasp.json [focus] [tab]` renders
+  the editor headlessly (focus 0..7 the stations, 8 a modulator page with tab 0..5, 6 the matrix or 7 the responses,
+  9 the library). `--script FILE presets/x.json` drives it (clicks, drags, typing, Alt- and right-clicks,
+  sound; the studio kit's script language, `modules/visage-ui/include/hba/kit/script.h`). The scripts in
+  `tests/ui/scripts/` run as ctest cases and fail if a host gesture is left open.
 - **Host conformance**: `/Applications/pluginval.app/Contents/MacOS/pluginval --strictness-level 10
   --validate-in-process --validate "<path>.vst3"`.
 
@@ -48,8 +51,12 @@ build whose tests and pluginval pass: someone may be listening to what is in tha
 
 `brand/build.py` draws every logo, the app icon and the press images as vectors; edit the script,
 not its output. `brand/build.py --screenshots` re-renders the interface screenshots from the real
-plugin first, so run it after any change to how the interface looks. The top bar draws
-`brand/logo/tract-form-logotype-on-dark.svg` directly, and the app icon comes from `brand/icon`.
+plugin first, so run it after any change to how the interface looks. The logotype is the mark beside
+"tract form" in Inter Medium, in the top bar's proportions, all in the editor's ink. The About page draws
+`brand/logo/tract-form-logotype-on-dark.svg` and the icon's tile (`brand/icon/tract-form-tile.svg`) with the
+studio kit's shared layout (`hba::host::kitAboutConfig`); the top bar draws the mark's three strokes in ink
+(`ui/src/pages.cpp`), and the app icon comes from `brand/icon`. A plugin test fails if the About page shows
+the old cyan or amber again.
 
 ## Adding a parameter
 
@@ -61,14 +68,33 @@ build/engine/tools/tf-render --dump-defaults > defaults.json
 tools/scripts/fill_preset_keys.py defaults.json presets/*.json
 ```
 
+A continuous parameter is a modulation destination by default; its reach comes from the table
+(`ParamSpec::mod`, `modReach`; see `core/include/tf/modulation.h`), so the engine and the table-driven
+test in `tests/engine/ModulationTests.cpp` pick it up with no other code.
+
+## Modulation and macros
+
+Six modulators, a 32-slot matrix and eight macros (the first eight host parameters). The routes and the
+macros' names are session state and preset JSON (`modMatrix`, `macroNames`), not host parameters. Every
+factory preset has eight macros written for its own sound (named for what they do there, each audible
+across its travel, all resting at 0), kept in the table in `tools/assign_macros.py`: after changing a
+preset's sound, revise its row and run `tools/assign_macros.py --rewrite`, and `--check` before committing.
+
 ## Rules
 
 - A parameter is defined once, in `core/include/tf/params.h`. The engine, the host parameters and
   the interface all derive from that table, which is checked at compile time.
 - The audio path does not allocate, lock or throw. `tf_engine` builds with
   `-Werror=function-effects` and `Engine::process` is `[[clang::nonblocking]]`.
-- Interface code uses only the tokens in `ui/src/theme.h` and the controls in `ui/src/controls.h`.
-  Cyan is the master sine and the sub, amber is the growl path, violet is movement.
+- The interface follows the studio's design system (`.claude/skills/hba-plugin-editor/references/design-system.md`):
+  the voicing is the kit's standard section on the Play page (the macro bar's summary opens it), and every
+  route's response curve is drawn on the Responses page (motion tab 7; also from a macro's menu, a route's
+  submenu and the matrix's glyphs).
+- The interface is built on the studio kit (`modules/visage-ui`, `hba_studio_kit`): its controls, menus,
+  macro bar, matrix, curve editor, library and top bar, in the studio's ink on near-black with one light,
+  Tract Form's hue (OKLCH 194, `ui/src/theme.h`). Tract Form's own parts are the stage (`ui/src/stage.cpp`:
+  the held waveform and the stations) and the deck pages (`ui/src/deck.cpp`). See the
+  `hba-plugin-editor` skill before changing either.
 - No taglines, legends or helper text in the interface. If a screen needs them, fix the layout.
 - Warnings are errors for our targets.
 - Visage: `frame.onResize() = f` replaces its built-in handler. Override `resized()` or use `+=`.

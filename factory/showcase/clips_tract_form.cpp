@@ -22,7 +22,8 @@ std::vector<float> renderTractSequence(const fs::path& presetPath, double bpm, i
 
     tf::Engine engine;
     engine.prepare(kSr, kBlock, 4);
-    engine.setLaneCurves(parsed->curves);
+    engine.setModCurves(parsed->curves);
+    engine.setRoutes(parsed->routes);
     engine.setPitchBendRange(12.0f);
 
     const double totalBeats = 4.0 * bars;

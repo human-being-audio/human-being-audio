@@ -1,7 +1,8 @@
 // Offline rendering: one held note through the engine with the transport playing.
 #pragma once
 
-#include "tf/lanes.h"
+#include "tf/modulation.h"
+#include "tf/modulators.h"
 #include "tf/params.h"
 
 #include <functional>
@@ -11,7 +12,9 @@ namespace tf {
 
 struct RenderRequest {
     Params params = Params::defaults();
-    LaneCurves curves = defaultLaneCurves();
+    ModRoutes routes = defaultRoutes();
+    ModCurves curves = defaultModCurves();
+    float velocity = 1.0f;
     int note = 29;            // F1
     double bpm = 174.0;
     double bars = 4.0;        // 4/4; note held for the whole length

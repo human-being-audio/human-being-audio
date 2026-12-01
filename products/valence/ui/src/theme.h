@@ -5,6 +5,8 @@
 
 #include "vl/ui/model.h"
 
+#include <hba/kit/anim.h>
+#include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
 #include <algorithm>
@@ -19,6 +21,21 @@ namespace vl::ui {
 
 using hba::ui::Live;
 using hba::ui::Weight;
+// The studio kit's type voices and motion helpers, under Valence's names.
+using hba::kit::caps;
+using hba::kit::capsWidth;
+using hba::kit::font;
+using hba::kit::hline;
+using hba::kit::lerp;
+using hba::kit::noteName;
+using hba::kit::Smooth;
+using hba::kit::smoothstep;
+using hba::kit::Spring;
+using hba::kit::tabular;
+using hba::kit::tabularWidth;
+using hba::kit::text;
+using hba::kit::textWidth;
+using hba::kit::vline;
 
 // What the lower deck is showing. The bench selects it; the deck follows.
 enum class Focus { source, filter1, saturate, filter2, space, output, motion, library };
@@ -26,51 +43,17 @@ enum class MotionTab { ampEnv, filtEnv, lfo1, lfo2, matrix };
 
 class StageSpectra;
 
-struct Context {
-    explicit Context(Model& m) : model(m) {}
+// Valence's editor context: the studio kit's (model, scale, clock, modulation state, hooks) plus the
+// deck's focus. `model` is Valence's own model, the same object the kit sees through its interface.
+struct Context : hba::kit::Context {
+    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
+        selectedSource = static_cast<int>(ModSource::lfo1); // what Alt-drag sets until another is picked
+    }
 
     Model& model;
     // The bench's measured light at every stage, for deck pages that show the same signal. Null
     // until the bench exists.
     const StageSpectra* spectra = nullptr;
-    float scale = 1.0f;
-    float dt = 1.0f / 60.0f; // seconds since the previous UI tick, clamped
-    double now = 0.0;        // seconds since the editor opened
-    std::vector<Live*> live;
-
-    // Modulation. What the pointer is over (so a source can show its targets and a control its
-    // sources), the source whose depth Alt-drag sets, and a source being carried to a control.
-    struct ModTarget {
-        visage::Frame* frame = nullptr;
-        ParamId id{};
-        std::function<bool(float, float)> contains; // frame-local pixels; empty means the whole frame
-    };
-    std::vector<ModTarget> modTargets;
-
-    // A control still gliding after a flick holds its parameter's gesture open. Anything else
-    // about to take hold of that parameter asks it to let go first, so gestures never nest.
-    struct Settler {
-        virtual ~Settler() = default;
-        virtual void settle(ParamId id) = 0;
-    };
-    std::vector<Settler*> settlers;
-    void settle(ParamId id) {
-        for (Settler* s : settlers)
-            s->settle(id);
-    }
-
-    ModSource hoverSource = ModSource::off;
-    int hoverParam = -1; // a ParamId, or -1
-    ModSource selectedSource = ModSource::lfo1;
-    ModSource dragSource = ModSource::off;
-    visage::Point dragFrom{}, dragAt{}; // window pixels
-    int dropTarget = -1;                // index into modTargets while a carried source is over one
-
-    // Type a value or a name over a control: shows one shared text field at `anchor`'s local bounds.
-    // Set by the editor; empty in a context without one.
-    std::function<void(visage::Frame& anchor, float x, float y, float w, float h, const std::string& text,
-                       float designSize, std::function<void(const std::string&)> commit)>
-        editText;
 
     Focus focus = Focus::filter1;
     Focus beforeLibrary = Focus::filter1;
@@ -150,37 +133,6 @@ inline float hzToSpec(float hz) {
 }
 inline float specToHz(float t) { return kSpecLowHz * std::pow(kSpecHighHz / kSpecLowHz, std::clamp(t, 0.0f, 1.0f)); }
 
-inline visage::Font font(const Context& context, float designSize, Weight weight = Weight::regular) {
-    return hba::ui::fontPx(context.px(designSize), weight);
-}
-
-// Plain text in ink at an opacity. Coordinates are in pixels of the current frame.
-inline void text(visage::Canvas& canvas, const Context& context, const std::string& s, float x, float y, float w,
-                 float h, float designSize, float alpha = 1.0f, Weight weight = Weight::regular,
-                 visage::Font::Justification just = visage::Font::kLeft, unsigned argb = colour::ink) {
-    if (alpha <= 0.003f || s.empty())
-        return;
-    canvas.setColor(colour::withAlpha(argb, alpha));
-    canvas.text(s, font(context, designSize, weight), just, x, y, w, h);
-}
-
-float textWidth(const Context& context, std::string_view s, float designSize, Weight weight = Weight::regular);
-
-// Text whose digits all take the width of a zero, so a changing number does not shiver. Returns the width.
-float tabular(visage::Canvas& canvas, const Context& context, std::string_view s, float x, float y, float h,
-              float designSize, float alpha = 1.0f, Weight weight = Weight::regular,
-              visage::Font::Justification just = visage::Font::kLeft, float w = 0.0f, unsigned argb = colour::ink);
-float tabularWidth(const Context& context, std::string_view s, float designSize, Weight weight = Weight::regular);
-
-// "G#7" for a frequency (nearest equal-tempered note).
-std::string noteName(float hz);
-
-// Small tracked capitals: the label voice of the interface. Returns the drawn width.
-float caps(visage::Canvas& canvas, const Context& context, std::string_view s, float x, float y, float h,
-           float alpha = 0.5f, float designSize = 9.5f, visage::Font::Justification just = visage::Font::kLeft,
-           float w = 0.0f, unsigned argb = colour::ink);
-float capsWidth(const Context& context, std::string_view s, float designSize = 9.5f);
-
 // The ping-pong delay's repeats as the engine makes them: the left head reads at T and the right
 // at 0.75 T, each fed from the other's output at 0.42. `time` is seconds after the dry sound.
 struct Echo {
@@ -201,16 +153,6 @@ inline std::array<Echo, 2 * kEchoGenerations> delayEchoes(float delaySeconds) {
         gain *= 0.42f;
     }
     return out;
-}
-
-inline void hline(visage::Canvas& canvas, float x, float y, float w, float thickness, unsigned argb) {
-    canvas.setColor(argb);
-    canvas.rectangle(x, y - thickness * 0.5f, w, thickness);
-}
-
-inline void vline(visage::Canvas& canvas, float x, float y, float h, float thickness, unsigned argb) {
-    canvas.setColor(argb);
-    canvas.rectangle(x - thickness * 0.5f, y, thickness, h);
 }
 
 } // namespace vl::ui

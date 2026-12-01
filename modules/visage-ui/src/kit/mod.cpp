@@ -1,0 +1,514 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/kit/mod.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <string>
+
+namespace hba::kit {
+
+namespace {
+
+bool shown(const visage::Frame* frame) {
+    for (const visage::Frame* f = frame; f != nullptr; f = f->parent()) {
+        if (!f->isVisible())
+            return false;
+    }
+    return true;
+}
+
+// The control under a window position that a carried source could land on, or -1.
+int targetAt(const Context& ctx, visage::Point at) {
+    for (std::size_t i = 0; i < ctx.modTargets.size(); ++i) {
+        const auto& target = ctx.modTargets[i];
+        if (target.frame == nullptr || !shown(target.frame))
+            continue;
+        const visage::Point local = at - target.frame->positionInWindow();
+        if (local.x < 0.0f || local.y < 0.0f || local.x > target.frame->width() || local.y > target.frame->height())
+            continue;
+        if (!target.contains || target.contains(local.x, local.y))
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+
+std::string tagOf(const Model& model, int source) {
+    return source == kNoSource ? std::string("Matrix") : std::string(model.source(source).tag);
+}
+
+// Menu ids.
+constexpr int kRouteBase = 1000; // + slot * 16 + action
+constexpr int kAddBase = 2000;   // + source
+constexpr int kReset = 3000;
+constexpr int kShowMatrix = 3001;
+constexpr int kRename = 3002;
+constexpr int kMapping = 3003;
+constexpr int kOpenPage = 4000; // + source
+constexpr int kRemove = 0, kInvert = 1, kFirstDepth = 2, kResponse = 10;
+constexpr std::array<float, 8> kDepths{0.25f, 0.5f, 0.75f, 1.0f, -0.25f, -0.5f, -0.75f, -1.0f};
+
+void addRouteSubmenu(visage::PopupMenu& menu, const std::string& title, int slot, bool response) {
+    visage::PopupMenu sub(title);
+    for (std::size_t d = 0; d < kDepths.size(); ++d)
+        sub.addOption(kRouteBase + slot * 16 + kFirstDepth + static_cast<int>(d), percent(kDepths[d]));
+    sub.addBreak();
+    if (response)
+        sub.addOption(kRouteBase + slot * 16 + kResponse, "Response\xe2\x80\xa6");
+    sub.addOption(kRouteBase + slot * 16 + kInvert, "Invert");
+    sub.addOption(kRouteBase + slot * 16 + kRemove, "Remove");
+    menu.addSubMenu(std::move(sub));
+}
+
+// Applies a route submenu's action to `slot`, if it still holds `expected` (a preset or an undo may
+// have replaced the matrix while the menu was open). Returns the source left in the slot.
+int applyRouteAction(Model& m, int slot, int action, const Route& expected) {
+    Route r = m.route(slot);
+    if (r.source != expected.source || r.dest != expected.dest)
+        return kNoSource;
+    if (action == kRemove)
+        r = Route{};
+    else if (action == kInvert)
+        r.amount = -r.amount;
+    else if (action - kFirstDepth < static_cast<int>(kDepths.size()))
+        r.amount = kDepths[static_cast<std::size_t>(action - kFirstDepth)];
+    if (r == m.route(slot))
+        return r.source;
+    m.beginMatrixEdit();
+    m.setRoute(slot, r);
+    m.endMatrixEdit();
+    return r.source;
+}
+
+void resetToDefault(Model& m, int param) {
+    m.begin(param);
+    m.set(param, m.param(param).def);
+    m.end(param);
+}
+
+} // namespace
+
+std::string percent(float amount) {
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "%+d%%", static_cast<int>(std::lround(amount * 100.0f)));
+    return buf;
+}
+
+void showControlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Point at) {
+    Model& model = ctx.model;
+    const bool isDest = model.reach(param) > 0.0f;
+    const auto routes = model.routesTo(param);
+    visage::PopupMenu menu;
+    menu.addOption(-2, std::string(model.param(param).name)).enable(false);
+
+    for (const RouteView& r : routes) {
+        const std::string title = tagOf(model, r.source) + "   " + percent(r.amount);
+        if (r.slot < 0) { // wired in by the source's own page
+            menu.addOption(kOpenPage + r.source, title + "   on its page");
+            continue;
+        }
+        addRouteSubmenu(menu, title, r.slot, static_cast<bool>(ctx.openMapping));
+    }
+
+    if (isDest) {
+        visage::PopupMenu add("Modulate with");
+        for (int s = 1; s < model.sourceCount(); ++s) {
+            bool taken = false;
+            for (const RouteView& r : routes)
+                taken = taken || (r.slot >= 0 && r.source == s);
+            add.addOption(kAddBase + s, tagOf(model, s)).enable(!taken);
+        }
+        menu.addSubMenu(std::move(add));
+        if (!routes.empty())
+            menu.addOption(-3, "Alt-drag the control to set depth").enable(false);
+    } else if (model.sourceCount() > 0) {
+        menu.addOption(-3, "A choice, not a modulation target").enable(false);
+    }
+    menu.addBreak();
+    menu.addOption(kReset, "Reset to default");
+    if (model.routeSlots() > 0 && ctx.showMatrix)
+        menu.addOption(kShowMatrix, "Show the matrix");
+
+    menu.onSelection() = [&ctx, param, isDest, routes](int option) {
+        Model& m = ctx.model;
+        if (option == kReset) {
+            resetToDefault(m, param);
+        } else if (option == kShowMatrix) {
+            if (ctx.showMatrix)
+                ctx.showMatrix();
+        } else if (option >= kOpenPage) {
+            if (ctx.openSource)
+                ctx.openSource(option - kOpenPage);
+        } else if (option >= kAddBase && option < kAddBase + m.sourceCount() && isDest) {
+            const int source = option - kAddBase;
+            if (m.ensureRoute(source, param) >= 0)
+                ctx.selectedSource = source;
+        } else if (option >= kRouteBase && option < kRouteBase + m.routeSlots() * 16) {
+            const int slot = (option - kRouteBase) / 16, action = (option - kRouteBase) % 16;
+            const RouteView* view = nullptr;
+            for (const RouteView& r : routes)
+                view = r.slot == slot ? &r : view;
+            if (view == nullptr)
+                return;
+            if (action == kResponse) {
+                if (ctx.openMapping)
+                    ctx.openMapping(view->source, slot);
+                return;
+            }
+            const int left = applyRouteAction(m, slot, action, Route{view->source, param, view->amount});
+            if (left != kNoSource)
+                ctx.selectedSource = left;
+        }
+    };
+    menu.show(&anchor, at);
+}
+
+void showMacroMenu(Context& ctx, visage::Frame& anchor, int macroSource, visage::Point at,
+                   std::function<void()> rename) {
+    Model& model = ctx.model;
+    struct Held {
+        int slot;
+        Route route;
+    };
+    std::vector<Held> routes;
+    for (int i = 0; i < model.routeSlots(); ++i) {
+        const Route r = model.route(i);
+        if (r.source == macroSource)
+            routes.push_back({i, r});
+    }
+    visage::PopupMenu menu;
+    menu.addOption(-2, std::string(model.source(macroSource).name)).enable(false);
+    for (const Held& h : routes)
+        addRouteSubmenu(menu, model.destName(h.route.dest) + "   " + percent(h.route.amount), h.slot,
+                        static_cast<bool>(ctx.openMapping));
+    menu.addOption(-3, routes.empty() ? "Drag the number onto a control to assign" : "Drag the number to add a target")
+        .enable(false);
+    menu.addBreak();
+    if (ctx.openMapping && !routes.empty())
+        menu.addOption(kMapping, "Edit responses\xe2\x80\xa6");
+    menu.addOption(kRename, "Rename");
+    menu.addOption(kReset, "Set to zero");
+    if (ctx.showMatrix)
+        menu.addOption(kShowMatrix, "Show the matrix");
+    menu.onSelection() = [&ctx, macroSource, routes, rename = std::move(rename)](int option) {
+        Model& m = ctx.model;
+        if (option == kRename) {
+            if (rename)
+                rename();
+        } else if (option == kReset) {
+            const int k = m.source(macroSource).macro;
+            if (k >= 0)
+                resetToDefault(m, m.macroParam(k));
+        } else if (option == kShowMatrix) {
+            if (ctx.showMatrix)
+                ctx.showMatrix();
+        } else if (option == kMapping) {
+            if (ctx.openMapping)
+                ctx.openMapping(macroSource, -1);
+        } else if (option >= kRouteBase && option < kRouteBase + m.routeSlots() * 16) {
+            const int slot = (option - kRouteBase) / 16, action = (option - kRouteBase) % 16;
+            if (action == kResponse) {
+                if (ctx.openMapping)
+                    ctx.openMapping(macroSource, slot);
+                return;
+            }
+            for (const Held& h : routes) {
+                if (h.slot == slot) {
+                    applyRouteAction(m, slot, action, h.route);
+                    break;
+                }
+            }
+        }
+    };
+    menu.show(&anchor, at);
+}
+
+void carryStart(Context& ctx, int source, visage::Point from) {
+    ctx.dragSource = source;
+    ctx.hoverSource = source;
+    ctx.dragFrom = from;
+    ctx.dragAt = from;
+    ctx.dropTarget = -1;
+}
+
+void carryMove(Context& ctx, visage::Point at) {
+    ctx.dragAt = at;
+    ctx.dropTarget = targetAt(ctx, at);
+}
+
+bool carryDrop(Context& ctx) {
+    const int source = ctx.dragSource;
+    const int target = ctx.dropTarget;
+    bool routed = false;
+    if (source != kNoSource && target >= 0 && target < static_cast<int>(ctx.modTargets.size())) {
+        const int param = ctx.modTargets[static_cast<std::size_t>(target)].param;
+        if (ctx.model.reach(param) > 0.0f) {
+            routed = ctx.model.ensureRoute(source, param) >= 0;
+            if (routed)
+                ctx.selectedSource = source;
+        }
+    }
+    carryCancel(ctx);
+    return routed;
+}
+
+void carryCancel(Context& ctx) {
+    ctx.dragSource = kNoSource;
+    ctx.dropTarget = -1;
+}
+
+// ---------------------------------------------------------------------------------------------
+// SourceStrip
+
+SourceStrip::SourceStrip(Context& context, std::vector<int> sources) : context_(context) {
+    for (int source : sources) {
+        Chip chip;
+        chip.source = source;
+        chip.label = tagOf(context_.model, source);
+        chips_.push_back(std::move(chip));
+    }
+    setName("Modulation sources");
+    context_.live.push_back(this);
+}
+
+SourceStrip::~SourceStrip() {
+    endCarry();
+    std::erase(context_.live, static_cast<Live*>(this));
+}
+
+void SourceStrip::layout() {
+    const float gap = context_.px(17.0f);
+    float x = 0.0f;
+    for (auto& chip : chips_) {
+        chip.w = textWidth(context_, chip.label, 11.5f, Weight::regular) + context_.px(2.0f);
+        chip.x = x;
+        x += chip.w + gap;
+    }
+    const float total = x - gap;
+    const float shift = std::max(0.0f, width() - total);
+    for (auto& chip : chips_)
+        chip.x += shift;
+    laidOut_ = true;
+}
+
+float SourceStrip::contentWidth() {
+    if (!laidOut_)
+        layout();
+    return chips_.empty() ? 0.0f : chips_.back().x + chips_.back().w - chips_.front().x;
+}
+
+int SourceStrip::hit(float x) const {
+    const float pad = context_.px(8.0f);
+    for (std::size_t i = 0; i < chips_.size(); ++i) {
+        if (x >= chips_[i].x - pad && x <= chips_[i].x + chips_[i].w + pad)
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+
+bool SourceStrip::selected(const Chip& chip) const {
+    return context_.isSourceOpen && context_.isSourceOpen(chip.source);
+}
+
+void SourceStrip::tick() {
+    if (!laidOut_)
+        layout();
+    Model& model = context_.model;
+    bool moving = !primed_;
+    // Whether anything is sounding is part of the picture: the dots return to full when it stops.
+    float key = static_cast<float>(context_.hoverParam) * 3.0f + static_cast<float>(context_.selectedSource) * 17.0f +
+                (carrying_ ? 0.5f : 0.0f) + (model.sounding() ? 0.25f : 0.0f);
+    int chosen = -1;
+    for (std::size_t i = 0; i < chips_.size(); ++i) {
+        auto& chip = chips_[i];
+        if (selected(chip))
+            chosen = static_cast<int>(i);
+        const bool points =
+            context_.hoverParam >= 0 && chip.source != kNoSource && model.sourceMoves(chip.source, context_.hoverParam);
+        chip.glow.target = (hover_ == static_cast<int>(i) || points) ? 1.0f : 0.0f;
+        moving = chip.glow.step(context_.dt, 0.05f) || moving;
+        if (chip.source != kNoSource) {
+            key += static_cast<float>(model.routeCount(chip.source)) * static_cast<float>(i + 1) * 0.37f;
+            float live = 0.0f;
+            if (model.liveLevel(chip.source, live) && !model.isMacro(chip.source))
+                moving = true; // its dot breathes while it sounds
+        } else {
+            for (int s = 0; s < model.routeSlots(); ++s)
+                key += model.route(s).source != kNoSource ? 1.3f : 0.0f;
+        }
+    }
+    if (chosen >= 0) {
+        lineX_.target = chips_[static_cast<std::size_t>(chosen)].x;
+        lineW_.target = chips_[static_cast<std::size_t>(chosen)].w;
+    } else {
+        lineW_.target = 0.0f;
+    }
+    if (!primed_) {
+        lineX_.snap(lineX_.target);
+        lineW_.snap(lineW_.target);
+        primed_ = true;
+    }
+    moving = lineX_.step(context_.dt, 0.2f, 0.9f) || moving;
+    moving = lineW_.step(context_.dt, 0.2f, 0.9f) || moving;
+    if (key != key_) {
+        key_ = key;
+        moving = true;
+    }
+    if (moving)
+        redraw();
+}
+
+void SourceStrip::draw(visage::Canvas& canvas) {
+    const auto& ctx = context_;
+    const Theme& t = ctx.theme;
+    Model& model = ctx.model;
+    const float h = height();
+    for (std::size_t i = 0; i < chips_.size(); ++i) {
+        const auto& chip = chips_[i];
+        const bool isMatrix = chip.source == kNoSource;
+        const bool wired = isMatrix ? model.anyRoutes() : model.routeCount(chip.source) > 0;
+        const bool points = ctx.hoverParam >= 0 && !isMatrix && model.sourceMoves(chip.source, ctx.hoverParam);
+        const float rest = selected(chip) ? 1.0f : (wired ? 0.72f : 0.4f);
+        text(canvas, ctx, chip.label, chip.x, 0.0f, chip.w + ctx.px(4.0f), h - ctx.px(6.0f), 11.5f,
+             lerp(rest, 1.0f, chip.glow.value), selected(chip) ? Weight::medium : Weight::regular);
+        if (wired && !isMatrix) {
+            // A dot for a source that is doing something; it follows the source while it sounds.
+            float level = 1.0f, live = 0.0f;
+            if (!model.isMacro(chip.source) && model.liveLevel(chip.source, live)) {
+                const bool bipolar = model.source(chip.source).bipolar;
+                level = 0.35f + 0.65f * std::clamp(bipolar ? 0.5f + 0.5f * live : live, 0.0f, 1.0f);
+            }
+            const float d = ctx.px(3.6f);
+            canvas.setColor(points ? t.accent : t.inkA(level));
+            canvas.circle(chip.x - d - ctx.px(3.5f), (h - ctx.px(6.0f)) * 0.5f - d * 0.5f, d);
+        }
+        if (!isMatrix && chip.source == ctx.selectedSource) {
+            // The source whose depth Alt-drag sets.
+            canvas.setColor(t.accent);
+            canvas.rectangle(chip.x + chip.w * 0.5f - ctx.px(3.0f), h - ctx.px(3.0f), ctx.px(6.0f), ctx.px(1.6f));
+        }
+    }
+    if (lineW_.value > 0.5f) {
+        canvas.setColor(t.ink);
+        canvas.rectangle(lineX_.value, h - ctx.px(6.5f), lineW_.value, std::max(1.0f, ctx.px(1.5f)));
+    }
+}
+
+void SourceStrip::mouseMove(const visage::MouseEvent& e) {
+    const int at = hit(e.position.x);
+    if (at == hover_)
+        return;
+    hover_ = at;
+    context_.hoverSource = at >= 0 ? chips_[static_cast<std::size_t>(at)].source : kNoSource;
+    setCursorStyle(at >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
+    redraw();
+}
+
+void SourceStrip::mouseExit(const visage::MouseEvent&) {
+    hover_ = -1;
+    if (!carrying_)
+        context_.hoverSource = kNoSource;
+    setCursorStyle(visage::MouseCursor::Arrow);
+    redraw();
+}
+
+void SourceStrip::mouseDown(const visage::MouseEvent& e) {
+    if (pressed_ >= 0 || carrying_ || e.shouldTriggerPopup())
+        return; // a second button mid-press or mid-carry
+    button_ = e.button_id;
+    pressed_ = hit(e.position.x);
+    downX_ = e.position.x;
+    downY_ = e.position.y;
+}
+
+void SourceStrip::mouseDrag(const visage::MouseEvent& e) {
+    if (pressed_ < 0)
+        return;
+    const Chip& chip = chips_[static_cast<std::size_t>(pressed_)];
+    if (chip.source == kNoSource)
+        return;
+    if (!carrying_) {
+        if (std::hypot(e.position.x - downX_, e.position.y - downY_) < context_.px(5.0f))
+            return;
+        carrying_ = true;
+        carryStart(context_, chip.source, positionInWindow() + visage::Point(chip.x + chip.w * 0.5f, height() * 0.5f));
+    }
+    carryMove(context_, positionInWindow() + e.position);
+}
+
+void SourceStrip::mouseUp(const visage::MouseEvent& e) {
+    if (e.button_id != button_ && !e.isCancelled())
+        return; // only the button that started the press ends it
+    const int pressed = pressed_;
+    pressed_ = -1;
+    if (e.isCancelled()) { // the window lost focus mid-press: nothing was chosen
+        endCarry();
+        return;
+    }
+    if (pressed < 0)
+        return;
+    const int source = chips_[static_cast<std::size_t>(pressed)].source;
+    if (carrying_) {
+        carrying_ = false;
+        carryDrop(context_);
+        if (hover_ < 0)
+            context_.hoverSource = kNoSource;
+        return;
+    }
+    if (source != kNoSource)
+        context_.selectedSource = source;
+    if (context_.openSource)
+        context_.openSource(source);
+}
+
+void SourceStrip::endCarry() {
+    if (!carrying_)
+        return;
+    carrying_ = false;
+    carryCancel(context_);
+    if (hover_ < 0)
+        context_.hoverSource = kNoSource;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The line from a source to the pointer while it is carried.
+
+namespace {
+class ModOverlay final : public Panel {
+  public:
+    explicit ModOverlay(Context& ctx) : Panel(ctx) { setIgnoresMouseEvents(true, false); }
+
+    void tick() override {
+        const bool carrying = context_.dragSource != kNoSource;
+        if (carrying || wasCarrying_)
+            redraw();
+        wasCarrying_ = carrying;
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        if (context_.dragSource == kNoSource)
+            return;
+        const Theme& t = context_.theme;
+        const auto from = context_.dragFrom, at = context_.dragAt;
+        const bool landing = context_.dropTarget >= 0;
+        canvas.setColor(landing ? t.accent : t.inkA(0.55f));
+        canvas.segment(from.x, from.y, at.x, at.y, px(1.3f), true);
+        const float r = px(landing ? 5.0f : 3.5f);
+        canvas.circle(at.x - r, at.y - r, 2.0f * r);
+        const std::string tag = tagOf(context_.model, context_.dragSource);
+        const float tw = textWidth(context_, tag, 11.0f, Weight::medium);
+        canvas.setColor(t.bgA(0.86f));
+        canvas.roundedRectangle(at.x + px(10.0f), at.y - px(22.0f), tw + px(14.0f), px(18.0f), px(4.0f));
+        text(canvas, context_, tag, at.x + px(17.0f), at.y - px(22.0f), tw + px(4.0f), px(18.0f), 11.0f, 1.0f,
+             Weight::medium);
+    }
+
+  private:
+    bool wasCarrying_ = false;
+};
+} // namespace
+
+std::unique_ptr<Panel> makeModOverlay(Context& context) { return std::make_unique<ModOverlay>(context); }
+
+} // namespace hba::kit

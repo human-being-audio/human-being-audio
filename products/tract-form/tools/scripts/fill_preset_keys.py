@@ -12,7 +12,8 @@ parameter is added to core/include/tf/params.h, run this to bring the bank up to
 import json
 import sys
 
-SKIP = ("name", "category", "quality")
+# The matrix and the macros are the preset's own (tools/assign_macros.py), not defaults to copy in.
+SKIP = ("name", "category", "quality", "macroNames", "modMatrix")
 defaults = json.load(open(sys.argv[1]))
 for path in sys.argv[2:]:
     preset = json.load(open(path))
@@ -20,7 +21,7 @@ for path in sys.argv[2:]:
     for key in added:
         preset[key] = defaults[key]
     with open(path, "w") as out:
-        json.dump(preset, out, indent=2, ensure_ascii=False)
+        json.dump(preset, out, indent=4, ensure_ascii=False)
         out.write("\n")
     if added:
         print(f"{path}: added {', '.join(added)}")

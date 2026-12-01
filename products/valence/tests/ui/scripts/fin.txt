@@ -1,0 +1,33 @@
+param filterRouting 1
+param res1 0.55
+focus 1
+tick 70
+shot fin-f-filter.png
+param cutoffLink 1
+focus 3
+tick 60
+shot fin-f-filter2.png
+param cutoffLink 0
+focus 5
+tick 60
+shot fin-f-output.png
+focus 0 1
+tick 60
+shot fin-f-osc2.png
+focus 6 4
+tick 40
+down 430 536 1
+up 430 536
+tick 10
+down 430 536 1
+up 430 536
+tick 10
+down 720 536
+drag 760 536
+up 760 536
+tick 60
+shot fin-f-matrix.png
+time 60
+note off
+tick 700
+shot fin-f-matrix-idle.png

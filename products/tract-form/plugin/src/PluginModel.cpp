@@ -1,17 +1,18 @@
 #include "PluginModel.h"
 
 #include <hba/host/external_file_drag.h>
+#include <hba/kit/library.h>
+
+#include "tf/render.h"
 
 namespace tf {
 
 namespace {
-// Undo coalescing tag for one lane's curve edits: a drag is one step.
-std::uint64_t laneCurveTag(int lane) { return 0x1000u + static_cast<std::uint64_t>(lane); }
-
 std::int64_t nowMs() { return static_cast<std::int64_t>(juce::Time::currentTimeMillis()); }
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
+    readMatrix();
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         parameters_[i] = processor_.state.getParameter(toJuce(kParams[i].key));
         jassert(parameters_[i] != nullptr);
@@ -41,6 +42,14 @@ void PluginModel::beginNudge(ParamId id) {
     parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
 }
 
+// A second parameter's gesture inside an edit already begun: no undo step of its own.
+void PluginModel::beginJoined(ParamId id) { parameters_[static_cast<std::size_t>(id)]->beginChangeGesture(); }
+
+void PluginModel::recordUndoBoundary() {
+    if (!applyingSnapshot_)
+        processor_.history.push(captureSnapshot());
+}
+
 void PluginModel::set(ParamId id, float real) {
     auto* parameter = parameters_[static_cast<std::size_t>(id)];
     parameter->setValueNotifyingHost(parameter->convertTo0to1(real));
@@ -49,35 +58,70 @@ void PluginModel::set(ParamId id, float real) {
 
 void PluginModel::end(ParamId id) { parameters_[static_cast<std::size_t>(id)]->endChangeGesture(); }
 
+void PluginModel::readMatrix() {
+    routes_ = processor_.routes();
+    names_ = processor_.macroNames();
+}
+
 void PluginModel::refreshVisuals() {
+    readMatrix(); // a preset, an undo or the host may have changed them since the last frame
     const auto now = juce::Time::getHighResolutionTicks();
     const double seconds = lastUpdateTicks_ == 0 ? 0.0 : juce::Time::highResolutionTicksToSeconds(now - lastUpdateTicks_);
     lastUpdateTicks_ = now;
     processor_.analysis.update(visuals_, static_cast<float>(std::min(seconds, 0.25)));
+    if (!processor_.modulation()) { // the engine has not run: everything plays where it is set
+        for (std::size_t i = 0; i < kParams.size(); ++i)
+            visuals_.mod.effective[i] = parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
+    }
 }
 
 const ui::Visuals& PluginModel::visuals() { return visuals_; }
 
-Curve PluginModel::laneCurve(int lane) const { return processor_.curves.get(lane); }
-void PluginModel::setLaneCurve(int lane, const Curve& curve) {
-    if (!applyingSnapshot_)
-        processor_.history.pushCoalesced(captureSnapshot(), laneCurveTag(lane), nowMs());
-    processor_.curves.set(lane, curve);
+Curve PluginModel::modCurve(int mod) const { return processor_.curves.get(mod); }
+
+// The curve editor and the shape shelf begin one undo step, then set the curve as the hand moves.
+void PluginModel::beginCurveEdit() { recordUndoBoundary(); }
+
+void PluginModel::setModCurve(int mod, const Curve& curve) {
+    if (mod < 0 || mod >= kModCount)
+        return;
+    processor_.curves.set(mod, curve);
     processor_.resampler.invalidate();
 }
 
-// The curve and the switch to Custom are one undo step: the shape changes as a host gesture only.
-void PluginModel::setCustomLaneCurve(int lane, const Curve& curve) {
-    if (lane < 0 || lane >= kLaneCount)
+ModRoute PluginModel::modRoute(int slot) const {
+    return slot >= 0 && slot < kModSlotCount ? routes_[static_cast<std::size_t>(slot)] : ModRoute{};
+}
+
+// A matrix edit is one undo step: the boundary is recorded here, then each slot is set.
+void PluginModel::beginMatrixEdit() { recordUndoBoundary(); }
+
+void PluginModel::setModRoute(int slot, const ModRoute& route) {
+    if (slot < 0 || slot >= kModSlotCount)
         return;
-    setLaneCurve(lane, curve);
-    auto* shape = parameters_[static_cast<std::size_t>(laneParam(lane, LaneField::shape))];
-    const auto custom = static_cast<float>(LaneShape::custom);
-    if (static_cast<int>(shape->convertFrom0to1(shape->getValue()) + 0.5f) != static_cast<int>(custom)) {
-        shape->beginChangeGesture();
-        shape->setValueNotifyingHost(shape->convertTo0to1(custom));
-        shape->endChangeGesture();
-    }
+    routes_ = processor_.routes();
+    if (routes_[static_cast<std::size_t>(slot)] == route)
+        return;
+    routes_[static_cast<std::size_t>(slot)] = route;
+    processor_.setRoutes(routes_);
+    processor_.resampler.invalidate();
+}
+
+std::string PluginModel::macroName(int k) const {
+    return k >= 0 && k < kMacroCount ? names_[static_cast<std::size_t>(k)] : std::string{};
+}
+
+// Renaming a macro is one undo step; an unchanged name records none.
+void PluginModel::setMacroName(int k, const std::string& name) {
+    if (k < 0 || k >= kMacroCount)
+        return;
+    auto names = processor_.macroNames();
+    if (names[static_cast<std::size_t>(k)] == name)
+        return;
+    recordUndoBoundary();
+    names[static_cast<std::size_t>(k)] = name;
+    processor_.setMacroNames(names);
+    names_ = names;
 }
 
 std::string PluginModel::presetName() const { return processor_.presets.currentName(); }
@@ -86,17 +130,87 @@ std::vector<ui::PresetInfo> PluginModel::presets() const {
     for (const auto& preset : processor_.presets.all()) result.push_back({ preset.name, preset.category });
     return result;
 }
+bool PluginModel::presetParams(int index, Params& out) const {
+    const auto& all = processor_.presets.all();
+    if (index < 0 || index >= static_cast<int>(all.size()))
+        return false;
+    out = all[static_cast<std::size_t>(index)].params;
+    return true;
+}
+
+// One bar of C2 through a private engine, measured: bright and dark patches tell apart before loading.
+bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
+    const auto& all = processor_.presets.all();
+    if (index < 0 || index >= static_cast<int>(all.size()))
+        return false;
+    const Preset& preset = all[static_cast<std::size_t>(index)];
+    std::uint64_t h = 1469598103934665603ull;
+    const auto mix = [&h](const void* data, std::size_t size) {
+        const auto* bytes = static_cast<const unsigned char*>(data);
+        for (std::size_t i = 0; i < size; ++i)
+            h = (h ^ bytes[i]) * 1099511628211ull;
+    };
+    mix(preset.params.values.data(), sizeof(float) * preset.params.values.size());
+    for (const auto& curve : preset.curves) { // presets can differ only in their drawn curves
+        mix(&curve.count, sizeof curve.count);
+        for (int i = 0; i < std::clamp(curve.count, 0, kMaxCurvePoints); ++i) {
+            const auto& pt = curve.points[static_cast<std::size_t>(i)];
+            const int segment = static_cast<int>(pt.segment);
+            mix(&pt.x, sizeof pt.x);
+            mix(&pt.y, sizeof pt.y);
+            mix(&pt.tension, sizeof pt.tension);
+            mix(&segment, sizeof segment);
+        }
+    }
+    for (const auto& r : preset.routes) {
+        const int src = static_cast<int>(r.source), dest = static_cast<int>(r.dest);
+        mix(&src, sizeof src);
+        mix(&dest, sizeof dest);
+        mix(&r.amount, sizeof r.amount);
+        mix(&r.map.count, sizeof r.map.count); // a response changes the sound, so the print too
+        for (int i = 0; i < r.map.count; ++i) {
+            const auto& pt = r.map.points[static_cast<std::size_t>(i)];
+            const int segment = static_cast<int>(pt.segment);
+            mix(&pt.x, sizeof pt.x);
+            mix(&pt.y, sizeof pt.y);
+            mix(&pt.tension, sizeof pt.tension);
+            mix(&segment, sizeof segment);
+        }
+    }
+    key = h;
+    RenderRequest request;
+    request.params = preset.params;
+    request.routes = preset.routes;
+    request.curves = preset.curves;
+    request.note = 36;
+    request.bars = 1.0;
+    request.oversampling = 2;
+    request.tailSeconds = 0.0;
+    job = [request] {
+        const auto interleaved = renderOffline(request);
+        std::vector<float> left(interleaved.size() / 2), right(interleaved.size() / 2);
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            left[i] = interleaved[2 * i];
+            right[i] = interleaved[2 * i + 1];
+        }
+        return hba::kit::measurePrint(left, right, request.sampleRate);
+    };
+    return true;
+}
+
 void PluginModel::loadPreset(int index) {
     if (!applyingSnapshot_)
         processor_.history.push(captureSnapshot());
     processor_.presets.load(index);
     processor_.resampler.invalidate();
+    readMatrix();
 }
 void PluginModel::stepPreset(int delta) {
     if (!applyingSnapshot_)
         processor_.history.push(captureSnapshot());
     processor_.presets.step(delta);
     processor_.resampler.invalidate();
+    readMatrix();
 }
 
 // The name is typed into a native dialog: text entry inside a plugin's own view
@@ -123,6 +237,7 @@ void PluginModel::resample() {
     RenderRequest request;
     request.params = processor_.currentParams();
     request.curves = processor_.curves.all();
+    request.routes = processor_.routes();
     request.note = performance.note;
     request.bpm = performance.bpm;
     request.sampleRate = processor_.getSampleRate() > 0.0 ? processor_.getSampleRate() : 48000.0;
@@ -144,6 +259,8 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
         s.params[i] = parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
     }
     s.curves = processor_.curves.all();
+    s.routes = processor_.routes();
+    s.macroNames = processor_.macroNames();
     s.presetName = processor_.presets.currentName();
     return s;
 }
@@ -156,9 +273,12 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
         parameters_[i]->setValueNotifyingHost(parameters_[i]->convertTo0to1(snapshot.params[i]));
     }
     processor_.curves.setAll(snapshot.curves);
+    processor_.setRoutes(snapshot.routes);
+    processor_.setMacroNames(snapshot.macroNames);
     if (!snapshot.presetName.empty())
         processor_.presets.setCurrentName(snapshot.presetName);
     processor_.resampler.invalidate();
+    readMatrix();
     applyingSnapshot_ = false;
 }
 

@@ -1,0 +1,20 @@
+focus 7
+tick 10
+wait 3000
+tick 30
+move 268 527
+tick 10
+down 268 527
+up 268 527
+move 860 557
+tick 10
+down 860 557
+up 860 557
+tick 20
+move 700 700
+tick 20
+shot lb2-lc0.png
+down 140 497
+up 140 497
+tick 30
+shot lb2-lc1.png

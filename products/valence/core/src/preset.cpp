@@ -143,46 +143,4 @@ std::string serialisePreset(const Preset& preset) {
     return root.dump(2) + "\n";
 }
 
-std::vector<std::string> parseNameList(std::string_view json) {
-    std::vector<std::string> out;
-    const Json root = Json::parse(json, nullptr, false);
-    if (!root.is_array())
-        return out;
-    for (const auto& entry : root) {
-        if (entry.is_string())
-            out.push_back(entry.get<std::string>());
-    }
-    return out;
-}
-
-std::string serialiseNameList(const std::vector<std::string>& names) {
-    Json root = Json::array();
-    for (const auto& n : names)
-        root.push_back(n);
-    return root.dump(2) + "\n";
-}
-
-std::vector<CurveShape> parseCurveShapes(std::string_view json) {
-    std::vector<CurveShape> out;
-    const Json root = Json::parse(json, nullptr, false);
-    if (root.is_discarded() || !root.is_object() || !root.contains("shapes") || !root["shapes"].is_array())
-        return out;
-    for (const auto& entry : root["shapes"]) {
-        if (!entry.is_object() || !entry.contains("name") || !entry["name"].is_string() || !entry.contains("points"))
-            continue;
-        if (const auto curve = hba::core::readCurveJson(entry["points"]))
-            out.push_back({entry["name"].get<std::string>(), *curve});
-    }
-    return out;
-}
-
-std::string serialiseCurveShapes(const std::vector<CurveShape>& shapes) {
-    Json list = Json::array();
-    for (const auto& shape : shapes)
-        list.push_back(Json{{"name", shape.name}, {"points", hba::core::writeCurveJson(shape.curve)}});
-    Json root;
-    root["shapes"] = std::move(list);
-    return root.dump(2) + "\n";
-}
-
 } // namespace vl

@@ -21,8 +21,9 @@ using analysis::Signal;
 
 namespace {
 
-Params lanesOff(Params p) {
-    for (int i = 0; i < kLaneCount; ++i) p[laneParam(i, LaneField::on)] = 0.0f;
+Params modulatorsOff(Params p) {
+    for (int i = 0; i < kModCount; ++i)
+        p[modParam(i, ModField::on)] = 0.0f;
     return p;
 }
 
@@ -36,6 +37,7 @@ struct Measured {
 Measured measure(const Params& params, int note) {
     RenderRequest request;
     request.params = params;
+    request.routes = playedRoutes();
     request.note = note;
     request.bars = 1.0;
     request.oversampling = 2;
@@ -64,7 +66,7 @@ TEST_CASE("growl level sets loudness and nothing else", "[engine][level]") {
     // every setting, and the growl's spectrum (tilt) does not move.
     const bool hot = GENERATE(false, true);
     CAPTURE(hot);
-    Params p = lanesOff(hot ? hotPatch() : Params::defaults());
+    Params p = modulatorsOff(hot ? hotPatch() : playedDefaults());
     std::vector<Measured> runs;
     for (float level : { 0.25f, 0.5f, 1.0f }) {
         p[ParamId::growlLevel] = level;
@@ -102,7 +104,7 @@ TEST_CASE("the sub/growl balance holds across a bassline's range", "[engine][lev
     // low Reach) and the sub's level within 0.2 dB.
     const float reach = GENERATE(96.0f, 16.0f);
     CAPTURE(reach);
-    Params p = lanesOff(Params::defaults());
+    Params p = modulatorsOff(playedDefaults());
     p[ParamId::reach] = reach;
     double balanceLo = 1e9, balanceHi = -1e9, subLo = 1e9, subHi = -1e9;
     std::printf("[split] reach %.0f, growl - sub:", static_cast<double>(reach));
@@ -124,7 +126,7 @@ TEST_CASE("the split follows a glide without clicks", "[engine][level]") {
     // E1 -> A1 legato over 100 ms. The output's largest sample-to-sample step
     // stays within what the two notes reach played separately.
     Setup s;
-    s.params = lanesOff(Params::defaults());
+    s.params = modulatorsOff(playedDefaults());
     s.params[ParamId::glide] = 100.0f;
     s.oversampling = 2;
     const double fs = s.sampleRate;

@@ -1,10 +1,12 @@
 add_library(tf_core STATIC
     include/tf/curve.h
     include/tf/feel.h
-    include/tf/lanes.h
+    include/tf/modulation.h
+    include/tf/modulators.h
     include/tf/params.h
     include/tf/preset.h
     include/tf/vowels.h
+    src/modulation.cpp
     src/params.cpp
     src/preset.cpp)
 target_include_directories(tf_core PUBLIC include)

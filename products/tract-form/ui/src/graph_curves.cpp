@@ -21,16 +21,31 @@ constexpr float lerpF(float a, float b, float t) { return a + (b - a) * t; }
 
 float harmonicPosition(float harmonic) { return std::log(harmonic) / std::log(kSculptTop); }
 
+float sideGainAt(float hz, float xover) {
+    const float r4 = std::pow(hz / xover, 4.0f), hp = r4 / (1.0f + r4);
+    return hp * hp;
+}
+
+float growlGainAt(float h, float split) {
+    const float r4 = std::pow(h / split, 4.0f), q8 = std::pow(h / (1.1f * split), 8.0f);
+    return r4 / (1.0f + r4) * q8 / (1.0f + q8);
+}
+
+float subGainAt(float h, float split) { return 1.0f / (1.0f + std::pow(h / split, 4.0f)); }
+
+float splitHarmonic(float split, float f0) {
+    return f0 > 0.0f ? static_cast<float>(subSplitHz(static_cast<double>(split), static_cast<double>(f0))) / f0 : split;
+}
+
 GraphCurve<kShapePoints> subPeriod(float subWarmth) {
     GraphCurve<kShapePoints> values{};
     const float sw = std::clamp(subWarmth, 0.0f, 1.0f);
-    // Same harmonic weights as the engine's Sub Warmth (engine/src/engine.cpp, oversampledSample).
-    const float sw2 = 0.24f * sw + 0.14f * sw * sw;
-    const float sw3 = 0.14f * sw + 0.08f * sw * sw;
     for (std::size_t i = 0; i < values.size(); ++i) {
         const float p = kTwoPi * static_cast<float>(i) / static_cast<float>(values.size() - 1);
         const float fund = std::sin(p);
-        values[i] = sw <= 1.0e-4f ? fund : (fund + sw2 * std::sin(2.0f * p) + sw3 * std::sin(3.0f * p)) / (1.0f + sw2);
+        values[i] = sw <= 1.0e-4f
+                        ? fund
+                        : (fund + sw * (0.24f * std::sin(2.0f * p) + 0.14f * std::sin(3.0f * p))) / (1.0f + 0.24f * sw);
     }
     return values;
 }
@@ -266,57 +281,6 @@ GraphCurve<kSculptPoints> sculptResponse(float sculpt, int count, float spread, 
         values[i] = std::clamp(20.0f * std::log10(std::max(std::abs(h), 1.0e-3f)), -kSculptRangeDb, kSculptRangeDb);
     }
     return values;
-}
-
-SignalWire& SignalWire::to(float x, float y) {
-    points_.push_back({x, y});
-    return *this;
-}
-
-SignalWire& SignalWire::curveTo(float x, float y) {
-    const WirePoint from = points_.back();
-    const float handle = (x - from.x) * 0.5f;
-    return cubic({from.x + handle, from.y}, {x - handle, y}, {x, y}, 32);
-}
-
-SignalWire& SignalWire::turn(float cx, float cy, float x, float y) {
-    constexpr float kKappa = 0.5523f;
-    const WirePoint from = points_.back();
-    return cubic({from.x + (cx - from.x) * kKappa, from.y + (cy - from.y) * kKappa},
-                 {x + (cx - x) * kKappa, y + (cy - y) * kKappa}, {x, y}, 10);
-}
-
-float SignalWire::length() const {
-    float total = 0.0f;
-    for (std::size_t i = 1; i < points_.size(); ++i)
-        total += distance(points_[i - 1], points_[i]);
-    return total;
-}
-
-WirePoint SignalWire::at(float s) const {
-    for (std::size_t i = 1; i < points_.size(); ++i) {
-        const float segment = distance(points_[i - 1], points_[i]);
-        if (s <= segment && segment > 0.0f) {
-            const float t = s / segment;
-            return {lerpF(points_[i - 1].x, points_[i].x, t), lerpF(points_[i - 1].y, points_[i].y, t)};
-        }
-        s -= segment;
-    }
-    return points_.back();
-}
-
-float SignalWire::distance(WirePoint a, WirePoint b) { return std::hypot(b.x - a.x, b.y - a.y); }
-
-SignalWire& SignalWire::cubic(WirePoint c1, WirePoint c2, WirePoint end, int steps) {
-    const WirePoint start = points_.back();
-    for (int i = 1; i <= steps; ++i) {
-        const float t = static_cast<float>(i) / static_cast<float>(steps);
-        const float u = 1.0f - t;
-        const float a = u * u * u, b = 3.0f * u * u * t, c = 3.0f * u * t * t, d = t * t * t;
-        points_.push_back(
-            {a * start.x + b * c1.x + c * c2.x + d * end.x, a * start.y + b * c1.y + c * c2.y + d * end.y});
-    }
-    return *this;
 }
 
 } // namespace tf::ui

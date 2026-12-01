@@ -1,0 +1,547 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/kit/anim.h>
+#include <hba/kit/controls.h>
+#include <hba/kit/field.h>
+#include <hba/kit/library.h>
+#include <hba/kit/text.h>
+
+#include <hba/dsp/stft.h>
+
+#include <algorithm>
+
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <set>
+#include <thread>
+
+namespace hba::kit {
+
+namespace {
+
+// Fingerprints outlive the editor: reopening the window does not re-render them.
+class PrintCache {
+  public:
+    static PrintCache& instance() {
+        static PrintCache cache;
+        return cache;
+    }
+    bool get(std::uint64_t key, Print& out) {
+        const std::lock_guard lock(mutex_);
+        const auto it = prints_.find(key);
+        if (it == prints_.end())
+            return false;
+        out = it->second;
+        return true;
+    }
+    void put(std::uint64_t key, const Print& print) {
+        const std::lock_guard lock(mutex_);
+        prints_[key] = print;
+    }
+
+  private:
+    std::mutex mutex_;
+    std::map<std::uint64_t, Print> prints_;
+};
+
+struct Entry {
+    int index = 0; // position in the model's preset list
+    std::string name, category;
+    std::uint64_t key = 0;
+    bool hasParams = false;
+    bool hasPrint = false;
+    bool favourite = false;
+    Print print{};
+};
+
+std::string folded(std::string_view s) {
+    std::string out;
+    for (char c : s)
+        out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    return out;
+}
+
+// A favourite is remembered by category and name, so a user preset named like a factory one is its own.
+std::string favouriteKey(const Entry& e) { return e.category + "/" + e.name; }
+
+// Every word of the search must appear in the preset's name or category.
+bool matches(const Entry& e, const std::string& search) {
+    const std::string hay = folded(e.name + " " + e.category);
+    std::size_t at = 0;
+    while (at < search.size()) {
+        const std::size_t end = std::min(search.find(' ', at), search.size());
+        if (end > at && hay.find(search.substr(at, end - at)) == std::string::npos)
+            return false;
+        at = end + 1;
+    }
+    return true;
+}
+
+// A five-pointed star, filled or drawn as an outline.
+void star(visage::Canvas& canvas, float cx, float cy, float r, bool filled, float thickness, float w, float h) {
+    visage::Path path;
+    for (int i = 0; i < 10; ++i) {
+        const float a = -1.5707963f + static_cast<float>(i) * 0.6283185f;
+        const float rr = i % 2 == 0 ? r : r * 0.45f;
+        if (i == 0)
+            path.moveTo(cx + rr * std::cos(a), cy + rr * std::sin(a));
+        else
+            path.lineTo(cx + rr * std::cos(a), cy + rr * std::sin(a));
+    }
+    path.close();
+    if (filled)
+        canvas.fill(path, 0.0f, 0.0f, w, h);
+    else
+        canvas.stroke(path, 0.0f, 0.0f, w, h, thickness);
+}
+
+class Grid final : public Panel {
+  public:
+    static constexpr int kColumns = 4;
+    static constexpr float kRowHeight = 30.0f;
+
+    Grid(Context& ctx, std::function<unsigned(float)> printColour) : Panel(ctx), printColour_(std::move(printColour)) {
+        setName("Presets");
+        setAcceptsKeystrokes(true);
+    }
+
+    std::function<void(int entry)> onToggleFavourite;
+
+    void setEntries(std::vector<Entry>* all, std::vector<int> shown) {
+        all_ = all;
+        shown_ = std::move(shown);
+        scroll_.snap(0.0f);
+        hover_ = -1;
+        redraw();
+    }
+
+    // Keeps the current preset in view (e.g. after stepping presets from the top bar).
+    void reveal(int entry) {
+        for (std::size_t i = 0; i < shown_.size(); ++i) {
+            if (shown_[i] != entry)
+                continue;
+            const float row = static_cast<float>(static_cast<int>(i) / kColumns);
+            const float visible = std::floor(height() / px(kRowHeight));
+            if (row < scroll_.target)
+                scroll_.target = row;
+            else if (row > scroll_.target + visible - 1.0f)
+                scroll_.target = row - visible + 1.0f;
+        }
+    }
+
+    void tick() override {
+        if (scroll_.step(context_.dt, 0.24f, 0.92f, 0.002f) || dirty_) {
+            dirty_ = false;
+            redraw();
+        }
+    }
+
+    void markDirty() { dirty_ = true; }
+
+    void draw(visage::Canvas& canvas) override {
+        if (all_ == nullptr)
+            return;
+        const Theme& t = context_.theme;
+        const float cw = (width() - px(24.0f) * static_cast<float>(kColumns - 1)) / static_cast<float>(kColumns);
+        const float rh = px(kRowHeight);
+        const std::string current = context_.model.presetName();
+        for (std::size_t i = 0; i < shown_.size(); ++i) {
+            const int col = static_cast<int>(i) % kColumns, row = static_cast<int>(i) / kColumns;
+            const float x = static_cast<float>(col) * (cw + px(24.0f));
+            const float y = (static_cast<float>(row) - scroll_.value) * rh;
+            if (y < -rh || y > height())
+                continue;
+            const Entry& e = (*all_)[static_cast<std::size_t>(shown_[i])];
+            const bool isCurrent = e.name == current;
+            const bool hot = static_cast<int>(i) == hover_;
+            // Rows ease out at the top and bottom edges instead of being cut.
+            const float fade = smoothstep(std::min(y + rh, height() - y) / (rh * 0.9f));
+            if (isCurrent || hot) {
+                canvas.setColor(t.inkA((isCurrent ? 0.075f : 0.04f) * fade));
+                canvas.roundedRectangle(x - px(10.0f), y + px(2.0f), cw + px(12.0f), rh - px(4.0f), px(4.0f));
+            }
+            if (isCurrent) {
+                canvas.setColor(t.accentA(fade));
+                canvas.rectangle(x - px(10.0f), y + px(2.0f), px(2.0f), rh - px(4.0f));
+            }
+            char num[8];
+            std::snprintf(num, sizeof num, "%03d", e.index + 1);
+            tabular(canvas, context_, num, x, y, rh, 10.5f, 0.38f * fade);
+            text(canvas, context_, e.name, x + px(34.0f), y, cw - px(34.0f) - px(76.0f), rh, 12.5f,
+                 (isCurrent ? 1.0f : (hot ? 0.95f : 0.8f)) * fade, isCurrent ? Weight::medium : Weight::regular);
+            // The star: always there for a favourite, offered on hover for the rest.
+            if (e.favourite || hot) {
+                const bool overStar = hot && starHover_;
+                canvas.setColor(e.favourite ? t.accentA(fade) : t.inkA((overStar ? 0.8f : 0.32f) * fade));
+                star(canvas, x + cw - px(64.0f), y + rh * 0.5f, px(5.2f), e.favourite, std::max(1.0f, px(1.0f)),
+                     width(), height());
+            }
+            const float sx = x + cw - px(52.0f), sy = y + rh * 0.5f - px(2.5f), sw = px(50.0f), sh = px(5.0f);
+            canvas.setColor(t.inkA(0.07f * fade));
+            canvas.roundedRectangle(sx, sy, sw, sh, sh * 0.5f);
+            if (e.hasPrint && printColour_) {
+                canvas.setColor(visage::Brush::linear(
+                    visage::Gradient::fromSampleFunction(kPrintBands,
+                                                         [&](float u) {
+                                                             const auto b = static_cast<std::size_t>(
+                                                                 std::clamp(u, 0.0f, 1.0f) * (kPrintBands - 1));
+                                                             return visage::Color(hba::ui::colour::withAlpha(
+                                                                 printColour_(u), std::pow(e.print[b], 1.4f) * fade));
+                                                         }),
+                    {sx, 0.0f}, {sx + sw, 0.0f}));
+                canvas.roundedRectangle(sx, sy, sw, sh, sh * 0.5f);
+            }
+        }
+    }
+
+    void mouseMove(const visage::MouseEvent& e) override {
+        const int idx = at(e.position.x, e.position.y);
+        const bool onStar = idx >= 0 && overStar(e.position.x);
+        if (idx != hover_ || onStar != starHover_) {
+            hover_ = idx;
+            starHover_ = onStar;
+            setCursorStyle(idx >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
+            redraw();
+        }
+    }
+
+    // Arrow keys move through the presets on show, loading each; the view follows.
+    bool keyPress(const visage::KeyEvent& key) override {
+        if (all_ == nullptr || shown_.empty() || key.isMainModifier())
+            return false;
+        using Key = visage::KeyCode;
+        int step = 0;
+        switch (key.keyCode()) {
+        case Key::Right:
+            step = 1;
+            break;
+        case Key::Left:
+            step = -1;
+            break;
+        case Key::Down:
+            step = kColumns;
+            break;
+        case Key::Up:
+            step = -kColumns;
+            break;
+        default:
+            return false;
+        }
+        int at = -1;
+        const std::string current = context_.model.presetName();
+        for (std::size_t i = 0; i < shown_.size(); ++i) {
+            if ((*all_)[static_cast<std::size_t>(shown_[i])].name == current)
+                at = static_cast<int>(i);
+        }
+        const int next = at < 0 ? 0 : std::clamp(at + step, 0, static_cast<int>(shown_.size()) - 1);
+        if (next != at) {
+            context_.model.loadPreset((*all_)[static_cast<std::size_t>(shown_[static_cast<std::size_t>(next)])].index);
+            reveal(shown_[static_cast<std::size_t>(next)]);
+            redraw();
+        }
+        return true;
+    }
+
+    void mouseExit(const visage::MouseEvent&) override {
+        hover_ = -1;
+        setCursorStyle(visage::MouseCursor::Arrow);
+        redraw();
+    }
+
+    void mouseDown(const visage::MouseEvent& e) override {
+        const int idx = at(e.position.x, e.position.y);
+        if (idx < 0 || all_ == nullptr)
+            return;
+        const int entry = shown_[static_cast<std::size_t>(idx)];
+        if (overStar(e.position.x)) {
+            if (onToggleFavourite)
+                onToggleFavourite(entry);
+        } else {
+            context_.model.loadPreset((*all_)[static_cast<std::size_t>(entry)].index);
+        }
+        redraw();
+    }
+
+    bool mouseWheel(const visage::MouseEvent& e) override {
+        const float rows = std::ceil(static_cast<float>(shown_.size()) / static_cast<float>(kColumns));
+        const float visible = std::floor(height() / px(kRowHeight));
+        const float delta = e.precise_wheel_delta_y != 0.0f ? e.precise_wheel_delta_y : e.wheel_delta_y;
+        scroll_.target = std::clamp(scroll_.target - delta * 1.2f, 0.0f, std::max(0.0f, rows - visible));
+        return true;
+    }
+
+  private:
+    bool overStar(float mx) const {
+        const float cw = (width() - px(24.0f) * static_cast<float>(kColumns - 1)) / static_cast<float>(kColumns);
+        const float local = std::fmod(mx, cw + px(24.0f));
+        return std::abs(local - (cw - px(64.0f))) < px(10.0f);
+    }
+
+    int at(float mx, float my) const {
+        const float cw = (width() - px(24.0f) * static_cast<float>(kColumns - 1)) / static_cast<float>(kColumns);
+        const int col = static_cast<int>(mx / (cw + px(24.0f)));
+        const int row = static_cast<int>(std::floor(my / px(kRowHeight) + scroll_.value));
+        if (col < 0 || col >= kColumns || row < 0 || mx - static_cast<float>(col) * (cw + px(24.0f)) > cw)
+            return -1;
+        const int idx = row * kColumns + col;
+        return idx < static_cast<int>(shown_.size()) ? idx : -1;
+    }
+
+    std::function<unsigned(float)> printColour_;
+    std::vector<Entry>* all_ = nullptr;
+    std::vector<int> shown_;
+    Spring scroll_;
+    int hover_ = -1;
+    bool dirty_ = false, starHover_ = false;
+};
+
+class Library final : public Panel {
+  public:
+    Library(Context& ctx, LibraryPrints prints)
+        : Panel(ctx), prints_(std::move(prints)),
+          categories_(add<TabRow>(
+              ctx, std::vector<std::string>{"All"}, [this] { return category_; },
+              [this](int i) {
+                  category_ = i;
+                  filter();
+              },
+              11.5f, 18.0f)),
+          grid_(add<Grid>(ctx, prints_.colour)), search_(add<EditField>(ctx, "Search presets")) {
+        search_.keepOpen(12.0f, "Search presets", [this](const std::string& text) {
+            search_text_ = folded(text);
+            filter();
+        });
+        grid_.onToggleFavourite = [this](int entry) { toggleFavourite(entry); };
+    }
+
+    ~Library() override {
+        stop_.store(true);
+        if (worker_.joinable())
+            worker_.join();
+    }
+
+    void resized() override {
+        categories_.setBounds(px(60.0f), px(20.0f), width() - px(120.0f) - px(240.0f), px(24.0f));
+        search_.setBounds(width() - px(60.0f) - px(220.0f), px(15.0f), px(220.0f), px(26.0f));
+        search_.restyle(12.0f); // the window may have been resized
+        grid_.setBounds(px(60.0f), px(54.0f), width() - px(120.0f), height() - px(62.0f));
+    }
+
+    void tick() override {
+        if (!isDrawing()) {
+            shown_ = false;
+            return;
+        }
+        const bool opened = !shown_;
+        shown_ = true;
+        const std::string current = context_.model.presetName();
+        if (opened || current != current_) {
+            current_ = current;
+            // Each opening re-reads the bank (a preset may have been saved over); measured
+            // fingerprints are cached by content, so this only measures what actually changed.
+            if (opened || !known(current))
+                rebuild();
+            for (std::size_t i = 0; i < entries_.size(); ++i) {
+                if (entries_[i].name == current)
+                    grid_.reveal(static_cast<int>(i));
+            }
+            grid_.markDirty();
+        }
+        // Collect fingerprints as the worker finishes them.
+        if (pending_ > 0) {
+            for (auto& e : entries_) {
+                if (e.hasParams && !e.hasPrint && PrintCache::instance().get(e.key, e.print)) {
+                    e.hasPrint = true;
+                    --pending_;
+                    grid_.markDirty();
+                }
+            }
+        }
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        hline(canvas, px(60.0f), px(48.0f), width() - px(120.0f), std::max(1.0f, px(0.8f)), context_.theme.inkA(0.1f));
+        if (empty_)
+            text(canvas, context_,
+                 category_ == 1 && search_text_.empty() ? "No favourites yet: click the star beside a preset"
+                                                        : "No presets match",
+                 px(60.0f), px(70.0f), width() - px(120.0f), px(20.0f), 12.0f, 0.45f);
+    }
+
+  private:
+    bool known(const std::string& name) const {
+        for (const auto& e : entries_) {
+            if (e.name == name)
+                return true;
+        }
+        return false;
+    }
+
+    void toggleFavourite(int entry) {
+        auto& e = entries_[static_cast<std::size_t>(entry)];
+        auto names = context_.model.favourites(); // the latest list: another instance may have changed it
+        const std::string key = favouriteKey(e);
+        const auto it = std::find(names.begin(), names.end(), key);
+        if (it != names.end())
+            names.erase(it);
+        else
+            names.push_back(key);
+        if (!context_.model.setFavourites(names))
+            return;
+        const std::set<std::string> now(names.begin(), names.end());
+        for (auto& other : entries_)
+            other.favourite = now.count(favouriteKey(other)) > 0;
+        updateTabs();
+        if (category_ == 1)
+            filter(); // the Favourites tab itself changed
+        else
+            grid_.markDirty(); // keep the place in the list
+    }
+
+    void updateTabs() {
+        int favourites = 0;
+        for (const auto& e : entries_)
+            favourites += e.favourite ? 1 : 0;
+        std::vector<std::string> tabs{"All  " + std::to_string(entries_.size()),
+                                      "Favourites  " + std::to_string(favourites)};
+        for (const auto& [name, n] : counts_)
+            tabs.push_back(name + "  " + std::to_string(n));
+        categories_.setItems(std::move(tabs));
+    }
+
+    void rebuild() {
+        const auto list = context_.model.presets();
+        const auto favourites = context_.model.favourites();
+        const std::set<std::string> starred(favourites.begin(), favourites.end());
+        entries_.clear();
+        std::vector<std::pair<std::string, int>> counts;
+        std::vector<std::pair<std::uint64_t, std::function<Print()>>> todo;
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            Entry e;
+            e.index = static_cast<int>(i);
+            e.name = list[i].name;
+            e.category = list[i].category;
+            e.favourite = starred.count(favouriteKey(e)) > 0;
+            std::function<Print()> job;
+            if (prints_.prepare && prints_.prepare(e.index, e.key, job)) {
+                e.hasParams = true;
+                e.hasPrint = PrintCache::instance().get(e.key, e.print);
+                if (!e.hasPrint && job)
+                    todo.emplace_back(e.key, std::move(job));
+            }
+            auto it = std::find_if(counts.begin(), counts.end(), [&](const auto& c) { return c.first == e.category; });
+            if (it == counts.end())
+                counts.emplace_back(e.category, 1);
+            else
+                ++it->second;
+            entries_.push_back(std::move(e));
+        }
+        categoryNames_.clear();
+        for (const auto& [name, n] : counts)
+            categoryNames_.push_back(name);
+        counts_ = counts;
+        updateTabs();
+        category_ = std::clamp(category_, 0, static_cast<int>(categoryNames_.size()) + 1);
+        filter();
+
+        pending_ = static_cast<int>(todo.size());
+        if (!todo.empty()) {
+            stop_.store(true);
+            if (worker_.joinable())
+                worker_.join();
+            stop_.store(false);
+            worker_ = std::thread([this, work = std::move(todo)] {
+                for (const auto& [key, job] : work) {
+                    if (stop_.load())
+                        return;
+                    PrintCache::instance().put(key, job());
+                }
+            });
+        }
+    }
+
+    // Tab 0 is everything, 1 the favourites, then one per category; the search narrows any of them.
+    void filter() {
+        std::vector<int> shown;
+        for (std::size_t i = 0; i < entries_.size(); ++i) {
+            const auto& e = entries_[i];
+            const bool inTab =
+                category_ == 0 || (category_ == 1 && e.favourite) ||
+                (category_ >= 2 && e.category == categoryNames_[static_cast<std::size_t>(category_ - 2)]);
+            if (inTab && matches(e, search_text_))
+                shown.push_back(static_cast<int>(i));
+        }
+        empty_ = shown.empty() && !entries_.empty();
+        redraw();
+        grid_.setEntries(&entries_, std::move(shown));
+        for (std::size_t i = 0; i < entries_.size(); ++i) {
+            if (entries_[i].name == current_)
+                grid_.reveal(static_cast<int>(i));
+        }
+    }
+
+    LibraryPrints prints_;
+    TabRow& categories_;
+    Grid& grid_;
+    EditField& search_;
+    std::vector<Entry> entries_;
+    std::vector<std::string> categoryNames_;
+    std::vector<std::pair<std::string, int>> counts_;
+    std::string search_text_;
+    bool empty_ = false;
+    std::string current_;
+    int category_ = 0;
+    int pending_ = 0;
+    bool shown_ = false;
+    std::thread worker_;
+    std::atomic<bool> stop_{false};
+};
+
+} // namespace
+
+Print measurePrint(const std::vector<float>& left, const std::vector<float>& right, double sampleRate, PrintFrom from) {
+    constexpr int kFft = 4096;
+    Print print{};
+    if (left.size() < static_cast<std::size_t>(kFft) || right.size() != left.size() || sampleRate <= 0.0)
+        return print;
+    auto fft = std::make_unique<hba::dsp::RealFft<kFft>>();
+    fft->prepare(kFft);
+    std::vector<float> re(kFft), im(kFft, 0.0f);
+    const std::size_t start = from == PrintFrom::start ? 0 : left.size() - static_cast<std::size_t>(kFft);
+    for (std::size_t i = 0; i < re.size(); ++i) {
+        const float w = 0.5f - 0.5f * std::cos(6.2831853f * static_cast<float>(i) / static_cast<float>(kFft - 1));
+        re[i] = 0.5f * (left[start + i] + right[start + i]) * w;
+    }
+    fft->transformComplex(re.data(), im.data(), false);
+    const auto bandHz = [](float t) { return 40.0f * std::pow(500.0f, std::clamp(t, 0.0f, 1.0f)); }; // 40 Hz .. 20 kHz
+    const float binHz = static_cast<float>(sampleRate) / static_cast<float>(kFft);
+    float top = 1.0e-9f;
+    std::array<float, kPrintBands> mag{};
+    for (int b = 0; b < kPrintBands; ++b) {
+        const int k0 = std::max(1, static_cast<int>(bandHz(static_cast<float>(b) / kPrintBands) / binHz));
+        const int k1 = std::min(
+            kFft / 2 - 1, std::max(k0, static_cast<int>(bandHz(static_cast<float>(b + 1) / kPrintBands) / binHz)));
+        float peak = 0.0f;
+        for (int k = k0; k <= k1; ++k) {
+            const auto i = static_cast<std::size_t>(k);
+            peak = std::max(peak, std::sqrt(re[i] * re[i] + im[i] * im[i]));
+        }
+        mag[static_cast<std::size_t>(b)] = peak;
+        top = std::max(top, peak);
+    }
+    for (int b = 0; b < kPrintBands; ++b) {
+        const float db = 20.0f * std::log10(std::max(mag[static_cast<std::size_t>(b)] / top, 1.0e-6f));
+        print[static_cast<std::size_t>(b)] = std::clamp((db + 54.0f) / 54.0f, 0.0f, 1.0f);
+    }
+    return print;
+}
+
+std::unique_ptr<Panel> makeLibrary(Context& context, LibraryPrints prints) {
+    return std::make_unique<Library>(context, std::move(prints));
+}
+
+} // namespace hba::kit

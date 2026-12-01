@@ -1,42 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A one-line text field in the editor's ink: for typing a precise value, a name, or a search.
 #pragma once
 
 #include "theme.h"
 
-#include <visage/widgets.h>
-
-#include <functional>
-#include <string>
+#include <hba/kit/field.h>
 
 namespace vl::ui {
-
-class EditField final : public visage::TextEditor {
-  public:
-    explicit EditField(Context& context, std::string name = "Text");
-
-    // Shows the field over `anchor` (frame-local pixels) with `text` selected. Enter or a click away
-    // commits; Escape cancels.
-    void open(visage::Frame& anchor, float x, float y, float w, float h, const std::string& text, float designSize,
-              std::function<void(const std::string&)> commit);
-    // For a field that stays put (a search box): every keystroke reports the text.
-    void keepOpen(float designSize, std::string placeholder, std::function<void(const std::string&)> changed);
-
-    bool isOpen() const { return open_; }
-    bool persistent() const { return persistent_; }
-    void restyle(float designSize) { style(designSize); }
-    // As if `text` were typed and Return pressed (tests and the harness).
-    void enter(const std::string& text);
-    void finish(bool commit);
-    void focusChanged(bool focused, bool clicked) override;
-
-  private:
-    void style(float designSize);
-
-    Context& context_;
-    std::function<void(const std::string&)> commit_;
-    std::string opened_; // the text it opened with: closing it unchanged changes nothing
-    bool open_ = false, persistent_ = false;
-};
-
+using hba::kit::EditField;
 } // namespace vl::ui

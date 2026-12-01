@@ -152,6 +152,134 @@ inline CurvePoint movePoint(Curve& curve, int index, float x, float y) noexcept 
     return curve.points[i];
 }
 
+// ---------------------------------------------------------------------------------------------
+// Response maps. A modulation route can bend its source through a map: what the source's position
+// (0..1 across: a bipolar source's -1..1 spread over it) sends (-1..1 up). Breakpoints are joined by the
+// same shaped segments as a Curve, but a map is not periodic: before its first point it holds that
+// point's value, after its last point the last one's. An empty map is straight through: the route
+// reads its source as it is, exactly as before maps existed.
+
+inline constexpr int kMaxMapPoints = 16;
+
+struct MapCurve {
+    std::array<CurvePoint, kMaxMapPoints> points{};
+    int count = 0;
+
+    bool empty() const noexcept HBA_NONBLOCKING { return count <= 0; }
+    friend bool operator==(const MapCurve& a, const MapCurve& b) noexcept HBA_NONBLOCKING {
+        if (a.count != b.count)
+            return false;
+        const int n = std::clamp(a.count, 0, kMaxMapPoints);
+        for (int i = 0; i < n; ++i) {
+            if (!(a.points[static_cast<std::size_t>(i)] == b.points[static_cast<std::size_t>(i)]))
+                return false;
+        }
+        return true;
+    }
+};
+
+// The map's value in -1..1 at `x` (0..1; held flat outside its points).
+inline float evaluateMap(const MapCurve& map, float x) noexcept HBA_NONBLOCKING {
+    const int count = std::min(map.count, kMaxMapPoints);
+    if (count <= 0 || !std::isfinite(x))
+        return 0.0f;
+    const auto& first = map.points[0];
+    const auto& last = map.points[static_cast<std::size_t>(count - 1)];
+    if (count == 1 || x <= first.x)
+        return first.y;
+    if (x >= last.x)
+        return last.y;
+    std::size_t from = 0;
+    for (std::size_t i = 1; i < static_cast<std::size_t>(count); ++i) {
+        if (map.points[i].x > x)
+            break;
+        from = i;
+    }
+    const CurvePoint& a = map.points[from];
+    const CurvePoint& b = map.points[from + 1];
+    const float span = b.x - a.x;
+    const float t = span > 1.0e-6f ? std::clamp((x - a.x) / span, 0.0f, 1.0f) : 0.0f;
+    return a.y + (b.y - a.y) * detail::segmentShape(a.segment, a.tension, t);
+}
+
+// A source value (0..1, or -1..1 when `bipolar`) as `map` sends it on: unchanged when the map is empty.
+inline double mapSource(const MapCurve& map, double source, bool bipolar) noexcept HBA_NONBLOCKING {
+    if (map.count <= 0)
+        return source;
+    const double x = bipolar ? 0.5 * (source + 1.0) : source;
+    return static_cast<double>(evaluateMap(map, static_cast<float>(std::clamp(x, 0.0, 1.0))));
+}
+
+// What an empty map means, as points to start drawing from: a straight line from the bottom of the
+// source's range to the top (0 to 1 for a unipolar source, -1 to 1 for a bipolar one).
+inline MapCurve straightMap(bool bipolar) noexcept HBA_NONBLOCKING {
+    MapCurve map;
+    map.points[0] = {0.0f, bipolar ? -1.0f : 0.0f, 0.0f, Segment::line};
+    map.points[1] = {1.0f, 1.0f, 0.0f, Segment::line};
+    map.count = 2;
+    return map;
+}
+
+// A map baked into a table for code that reads it every sample: 257 points, linearly interpolated, built
+// whenever the map changes (no allocation, so the audio thread may build it). Within a hundredth almost
+// everywhere; only right at a sharply bent knee does one step span more.
+class MapTable {
+  public:
+    static constexpr int kSteps = 256;
+
+    void build(const MapCurve& map, bool bipolar) noexcept HBA_NONBLOCKING {
+        straight_ = map.count <= 0;
+        bipolar_ = bipolar;
+        if (straight_)
+            return;
+        for (int i = 0; i <= kSteps; ++i)
+            table_[static_cast<std::size_t>(i)] = evaluateMap(map, static_cast<float>(i) / static_cast<float>(kSteps));
+    }
+
+    double operator()(double source) const noexcept HBA_NONBLOCKING {
+        if (straight_)
+            return source;
+        if (!std::isfinite(source))
+            return 0.0;
+        const double x = std::clamp(bipolar_ ? 0.5 * (source + 1.0) : source, 0.0, 1.0) * kSteps;
+        const auto i = std::min(static_cast<int>(x), kSteps - 1);
+        const double f = x - static_cast<double>(i);
+        const double a = static_cast<double>(table_[static_cast<std::size_t>(i)]);
+        return a + (static_cast<double>(table_[static_cast<std::size_t>(i + 1)]) - a) * f;
+    }
+
+  private:
+    std::array<float, kSteps + 1> table_{};
+    bool straight_ = true, bipolar_ = false;
+};
+
+// Edits to a map, as the interface makes them (sorted, in range, first point at most at 0 and last at
+// least at 1 is not required: the ends hold).
+inline int addMapPoint(MapCurve& map, CurvePoint point) noexcept HBA_NONBLOCKING {
+    if (map.count < 0 || map.count >= kMaxMapPoints)
+        return -1;
+    point.x = std::isfinite(point.x) ? std::clamp(point.x, 0.0f, 1.0f) : 0.0f;
+    point.y = std::isfinite(point.y) ? std::clamp(point.y, -1.0f, 1.0f) : 0.0f;
+    point.tension = std::isfinite(point.tension) ? std::clamp(point.tension, -1.0f, 1.0f) : 0.0f;
+    int index = 0;
+    while (index < map.count && map.points[static_cast<std::size_t>(index)].x <= point.x)
+        ++index;
+    for (int i = map.count; i > index; --i)
+        map.points[static_cast<std::size_t>(i)] = map.points[static_cast<std::size_t>(i - 1)];
+    map.points[static_cast<std::size_t>(index)] = point;
+    ++map.count;
+    return index;
+}
+
+namespace maps {
+inline MapCurve make(std::initializer_list<CurvePoint> points) noexcept HBA_NONBLOCKING {
+    MapCurve map;
+    for (const auto& point : points)
+        addMapPoint(map, point);
+    return map;
+}
+} // namespace maps
+
 // Starting points for drawing: each matches one of the built-in lane shapes.
 namespace curves {
 inline Curve make(std::initializer_list<CurvePoint> points) noexcept HBA_NONBLOCKING {

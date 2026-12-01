@@ -40,8 +40,10 @@ line, coordinates in design pixels (1280×800):
 | `note on/off`, `tick N`, `wait MS`, `time N` | sound, advance frames, wait for workers, measure ms per frame |
 | `shot FILE` | capture a 2560×1600 PNG |
 
-It prints `gestures open at end: N`; treat any N > 0 as a failure (read the line rather than the exit code). Keep a folder of scripts for the gestures you
-built and re-run all of them after every change; they double as regression tests. The harness cannot deliver
+It prints `gestures open at end: N` and exits non-zero if N > 0. The language is the kit's (`hba/kit/script.h`,
+run by `hba::kit::runScript` over the kit `Shell`), so every kit product's harness speaks it. Keep the scripts in
+`tests/ui/scripts/`: each is registered as a ctest case run with `--no-shots` (it still draws every `shot`, but
+encoding PNGs is the slow part), so the gestures you built stay tested. Run one with shots to look at it. The harness cannot deliver
 native key events or open popup menus for picking — test menu actions in Live, and say so.
 
 ## Look at the result

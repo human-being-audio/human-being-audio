@@ -1,0 +1,45 @@
+# filter 1 page: drag cutoff tape sideways, vertical, flick; plate drag; token click; double-click reset
+print cutoff1
+down 650 500
+drag 600 500
+drag 560 500
+print cutoff1
+up 560 500
+tick 5
+print cutoff1
+down 650 560
+drag 650 520
+up 650 520
+print res1
+# flick the resonance tape
+down 700 560
+drag 690 560
+drag 670 560
+drag 640 560
+up 640 560
+tick 3
+print res1
+tick 60
+print res1
+# plate drag (bench): filter 1 plate at x=530, y=57+193
+down 530 250
+drag 530 220
+print cutoff1
+up 530 220
+wheel 530 250 1
+print res1
+# token click: LP 12 on the filter type row
+down 124 575
+up 124 575
+tick 20
+print filt1Type
+dbl 650 500
+tick 30
+print cutoff1
+# route to parallel mid-animation
+down 262 87
+up 262 87
+tick 8
+shot t1-t1-mid.png
+tick 60
+shot t1-t1-end.png

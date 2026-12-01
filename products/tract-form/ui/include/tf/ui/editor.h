@@ -1,5 +1,5 @@
-// The whole interface behind one small, Visage-free header. The plugin shell
-// attaches it to a native view; tests render it headlessly to a PNG.
+// The whole interface behind one small, Visage-free header. The plugin shell attaches it to a native
+// view; the off-screen harness and the tests drive it with no window at all.
 #pragma once
 
 #include "tf/ui/model.h"
@@ -8,17 +8,27 @@
 #include <memory>
 #include <string>
 
+namespace visage {
+class Frame;
+}
+namespace hba::kit {
+class Shell;
+}
+
 namespace tf::ui {
 
+// The studio canvas: every flagship editor is designed at 1280 x 800 and scales from there.
 inline constexpr int kDefaultWidth = 1280;
-inline constexpr int kDefaultHeight = 762;
+inline constexpr int kDefaultHeight = 800;
 inline constexpr int kMinWidth = 960;
-inline constexpr int kMinHeight = 572;
+inline constexpr int kMinHeight = 600;
 
 class Editor {
-public:
+  public:
     explicit Editor(Model& model, std::function<void()> showAbout = {});
     ~Editor();
+    Editor(const Editor&) = delete;
+    Editor& operator=(const Editor&) = delete;
 
     // `parentView` is the host's native view (an NSView* on macOS).
     void attach(void* parentView, int width, int height);
@@ -31,12 +41,18 @@ public:
     void dispatchEvents();
 #endif
 
-    // Draws one frame without a window and saves it. For snapshot tests.
-    void renderToPng(const std::string& path, int width, int height);
+    // Selects what the deck shows: a station (0 voices .. 6 output), 7 motion (tab 0..5 a modulator,
+    // 6 the matrix) or 8 the library.
+    void setFocus(int focus, int tab = 0);
 
-private:
+    // Draws one frame without a window and saves it.
+    void renderToPng(const std::string& path, int width = kDefaultWidth, int height = kDefaultHeight);
+    // The kit shell underneath: off-screen driving and the shared script runner (hba/kit/script.h).
+    hba::kit::Shell& shell();
+
+  private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
 
-}
+} // namespace tf::ui

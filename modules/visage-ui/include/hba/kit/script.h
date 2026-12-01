@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The off-screen harness's script language, shared by every kit editor. One command per line, with
+// coordinates in design pixels:
+//   focus PAGE [TAB] | move X Y | down X Y | drag X Y | up X Y | dbl X Y | wheel X Y D
+//   shift 0|1 | alt 0|1 | right 0|1 | type TEXT | tick N | time N | wait MS
+//   param KEY VALUE | print KEY | expect KEY VALUE [TOLERANCE] | note on|off | shot FILE
+// where KEY is a parameter's key or a matrix route's field: route.SLOT.amount|source|dest|points, or
+// route.SLOT.at.X (its response at X across the source's travel; SLOT counts from 1).
+// It prints "gestures open at end: N". A gesture left open, an `expect` that does not hold, or a `type`
+// with no text field showing fails the script (non-zero exit), so each script is a UI test (see a
+// product's tests/ui/scripts).
+#pragma once
+
+#include "shell.h"
+
+#include <functional>
+#include <istream>
+
+namespace hba::kit {
+
+struct ScriptHooks {
+    std::function<void(int page, int tab)> focus;
+    std::function<void(bool on)> note;
+    // Sets a parameter as automation would (no gesture of its own).
+    std::function<void(int param, float value)> setParam;
+    std::function<int()> openGestures;
+    // False in a test run: `shot` still draws the frame, but saves nothing (encoding is the slow part).
+    bool saveShots = true;
+};
+
+int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& hooks);
+
+} // namespace hba::kit

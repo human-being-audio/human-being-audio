@@ -1,0 +1,2 @@
+tick 3
+shot t3-m1.png

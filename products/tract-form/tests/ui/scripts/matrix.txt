@@ -1,0 +1,15 @@
+# The matrix: thirty-two routes in pages of sixteen; drag a bar to set its depth.
+focus 8 6
+tick 20
+move 700 525
+down 700 525
+drag 740 525
+up 740 525
+tick 10
+down 1195 500
+up 1195 500
+tick 20
+shot matrix-page2.png
+down 1150 500
+up 1150 500
+tick 10

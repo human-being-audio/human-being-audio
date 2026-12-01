@@ -118,7 +118,12 @@ class Bench final : public Panel {
   public:
     explicit Bench(Context& ctx)
         : Panel(ctx), route_(add<TokenRow>(ctx, ParamId::filterRouting, 11.5f, 18.0f, 22.0f)),
-          motion_(add<SourceStrip>(ctx)) {
+          motion_(add<SourceStrip>(
+              ctx, std::vector<int>{static_cast<int>(ModSource::velocity), static_cast<int>(ModSource::modWheel),
+                                    static_cast<int>(ModSource::aftertouch), static_cast<int>(ModSource::timbre),
+                                    static_cast<int>(ModSource::keyTrack), static_cast<int>(ModSource::envAmp),
+                                    static_cast<int>(ModSource::envFilt), static_cast<int>(ModSource::lfo1),
+                                    static_cast<int>(ModSource::lfo2), hba::kit::kNoSource})) {
         context_.spectra = &spectra_;
         addChild(&beamLayer_, true);
         addChild(&glassLayer_, true);
@@ -131,7 +136,7 @@ class Bench final : public Panel {
         // The cutoff plates and the crystal take a carried source, like any other control.
         for (Elem el : {Elem::lens, Elem::filter1, Elem::saturate, Elem::filter2, Elem::output})
             context_.modTargets.push_back(
-                {this, *dragParam(el), [this, el](float x, float y) { return hit(x, y) == el; }});
+                {this, static_cast<int>(*dragParam(el)), [this, el](float x, float y) { return hit(x, y) == el; }});
         // Dust in the beam: fixed pseudo-random motes, so the picture is stable from run to run.
         std::uint32_t seed = 0x9e3779b9u;
         const auto rnd = [&seed] {
@@ -183,7 +188,7 @@ class Bench final : public Panel {
         if (context_.dropTarget >= 0) {
             const auto& target = context_.modTargets[static_cast<std::size_t>(context_.dropTarget)];
             if (target.frame == this)
-                landing = target.id;
+                landing = static_cast<ParamId>(target.param);
         }
         for (std::size_t i = 0; i < kElems; ++i) {
             const auto e = static_cast<Elem>(i);

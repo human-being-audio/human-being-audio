@@ -1,0 +1,39 @@
+tick 40
+focus 0 0
+tick 40
+shot all-s0.png
+focus 0 1
+tick 40
+shot all-s1.png
+focus 0 2
+tick 40
+shot all-s2.png
+focus 1
+tick 40
+shot all-s3.png
+focus 2
+tick 40
+shot all-s4.png
+focus 3
+tick 40
+shot all-s5.png
+focus 4
+tick 40
+shot all-s6.png
+focus 5
+tick 40
+shot all-s7.png
+focus 6 0
+tick 40
+shot all-s8.png
+focus 6 2
+tick 40
+shot all-s9.png
+focus 6 4
+tick 40
+shot all-s10.png
+focus 7
+tick 10
+wait 2500
+tick 40
+shot all-s11.png

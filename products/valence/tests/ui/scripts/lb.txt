@@ -1,0 +1,40 @@
+focus 7
+tick 10
+wait 3000
+tick 30
+shot lb-lb0.png
+type neuro comb
+tick 30
+move 330 507
+tick 10
+down 330 507
+up 330 507
+tick 20
+shot lb-lb1.png
+type
+tick 10
+down 196 497
+up 196 497
+tick 30
+shot lb-lb2.png
+focus 1
+tick 30
+down 420 505
+up 420 505
+tick 10
+type 800
+tick 30
+print cutoff1
+down 700 505
+drag 700 497
+up 700 497
+tick 20
+print cutoff1
+right 1
+down 120 772
+up 120 772
+right 0
+tick 10
+down 600 760
+up 600 760
+tick 10

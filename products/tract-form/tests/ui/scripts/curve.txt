@@ -1,0 +1,14 @@
+# A modulator's curve: add a point and drag it, then pick a shape from the shelf (one undo step each).
+focus 8 1
+tick 20
+move 1000 600
+down 1000 600
+drag 1020 580
+up 1020 580
+tick 10
+shot curve-drawn.png
+move 400 665
+down 400 665
+up 400 665
+tick 20
+shot curve-shape.png

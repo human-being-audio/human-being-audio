@@ -1,0 +1,15 @@
+focus 6 2
+tick 60
+move 470 650
+tick 5
+down 470 650
+up 470 650
+tick 30
+wheel 600 690 -3
+tick 40
+down 400 700
+up 400 700
+tick 40
+move 470 700
+tick 30
+shot sh-sh2.png

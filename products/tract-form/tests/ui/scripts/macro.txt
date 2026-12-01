@@ -1,0 +1,19 @@
+# Carry Macro 1 by its number onto the Coupling tape, then set the macro by dragging its cell.
+focus 1
+tick 20
+move 67 770
+down 67 770
+drag 200 700
+drag 700 505
+tick 5
+shot macro-carry.png
+up 700 505
+tick 10
+down 140 772
+drag 140 742
+up 140 742
+tick 20
+expect macro1 0.1667 0.002
+move 140 772
+tick 20
+shot macro-set.png

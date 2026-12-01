@@ -32,11 +32,12 @@ class Analysis {
         double notePpq = 0.0;
         double freeSec = 0.0;
         double noteSec = 0.0;
-        std::array<float, kLaneCount> lanePhase{};
-        std::array<float, kLaneCount> laneValue{};
-        Engine::EffectiveState effective{};
+        ModulationState modulation{};
+        bool live = false; // false until the engine has run a block
     };
     void setStatus(const Status& status) noexcept;
+    // Any thread but the audio thread: the latest status.
+    Status status() const { return status_.read(); }
     void setSampleRate(double sampleRate) noexcept { sampleRate_.store(sampleRate, std::memory_order_relaxed); }
 
     // Interface thread, once per frame.

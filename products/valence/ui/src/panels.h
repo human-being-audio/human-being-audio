@@ -3,6 +3,9 @@
 
 #include "controls.h"
 
+#include <hba/kit/motion.h>
+#include <hba/kit/top_bar.h>
+
 #include <memory>
 #include <vector>
 
@@ -35,12 +38,15 @@ class Panel : public visage::Frame, public Live {
 
 std::unique_ptr<Panel> makeBench(Context& context);    // the signal path
 std::unique_ptr<Panel> makeDeck(Context& context);     // the focused element's controls
-std::unique_ptr<Panel> makeMacroBar(Context& context); // eight macros and the voice line
-std::unique_ptr<Panel> makeLibrary(Context& context);  // the preset browser (a deck page)
+std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context); // eight macros and the voice line
+std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);  // the preset browser, with spectral prints
 
-// Motion editors used by the deck.
-std::unique_ptr<Panel> makeCurveEditor(Context& context, int lane);
-std::unique_ptr<Panel> makeMatrixEditor(Context& context);
-std::unique_ptr<Panel> makeShapeShelf(Context& context, int lane); // factory and saved LFO shapes
+// Motion editors used by the deck are the kit's (hba/kit/motion.h).
+using hba::kit::makeCurveEditor;
+using hba::kit::makeMatrixEditor;
+using hba::kit::makeShapeShelf;
+
+// The studio top bar, in Valence's mark and name.
+hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout);
 
 } // namespace vl::ui

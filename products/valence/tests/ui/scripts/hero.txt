@@ -1,0 +1,17 @@
+focus 1
+tick 60
+move 530 250
+tick 14
+shot hero-h0.png
+move 100 700
+param osc1Mode 2
+param osc1Wave 5
+param wtMorph 0.4
+focus 0 0
+tick 60
+shot hero-h1.png
+focus 7
+tick 10
+wait 2500
+tick 40
+shot hero-h2.png

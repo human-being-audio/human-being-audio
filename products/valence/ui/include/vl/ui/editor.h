@@ -10,6 +10,9 @@
 namespace visage {
 class Frame;
 }
+namespace hba::kit {
+class Shell;
+}
 
 namespace vl::ui {
 
@@ -53,6 +56,8 @@ class Editor {
     void capture(const std::string& path);
     // Ticks and draws `frames` frames off-screen; returns the mean wall time of one, in milliseconds.
     double measureFrame(int frames);
+    // The kit shell underneath, for the shared script runner (hba/kit/script.h).
+    hba::kit::Shell& shell();
 
   private:
     struct Impl;

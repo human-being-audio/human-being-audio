@@ -5,6 +5,8 @@
 #include "panels.h"
 #include "spectrum.h"
 
+#include <hba/kit/page.h>
+
 #include <hba/dsp/stft.h>
 #include <hba/dsp/unison.h>
 
@@ -20,393 +22,24 @@ namespace vl::ui {
 
 namespace {
 
-constexpr float kLeftX = 60.0f, kLeftW = 284.0f;
-constexpr float kCentreX = 372.0f, kCentreW = 488.0f;
-constexpr float kRightX = 924.0f, kRightW = 296.0f;
+// The deck's columns are the kit's (hba/kit/page.h).
+using hba::kit::kCentreW;
+using hba::kit::kCentreX;
+using hba::kit::kLeftX;
+using hba::kit::kRightW;
+using hba::kit::kRightX;
 
-// A choice with too many options for a token row: caption, current value, and a menu on click.
-class Chooser final : public ParamFrame {
-  public:
-    Chooser(Context& context, ParamId id, std::string caption)
-        : ParamFrame(context, id, colour::ink), caption_(std::move(caption)) {}
-
-    // When this returns false the choice recedes: nothing is reading it right now.
-    void setRelevant(std::function<bool()> provider) { relevant_ = std::move(provider); }
-
-    void tick() override {
-        hover_.target = active() ? 1.0f : 0.0f;
-        if (hover_.step(context_.dt, 0.05f))
-            redraw();
-        if (relevant_) {
-            presence_.target = relevant_() || active() ? 1.0f : 0.3f;
-            if (!primed_)
-                presence_.value = presence_.target;
-            presence_.step(context_.dt, 0.07f);
-            if (!primed_ || std::abs(presence_.value - shownPresence_) > 0.004f) {
-                shownPresence_ = presence_.value > 0.996f ? 1.0f : presence_.value;
-                setAlphaTransparency(shownPresence_);
-                redraw();
-            }
-            primed_ = true;
-        }
-        ParamFrame::tick();
-    }
-
-  private:
-    void paint(visage::Canvas& canvas) override {
-        const auto& ctx = context_;
-        const float h = height();
-        const float cw = caps(canvas, ctx, caption_, 0.0f, (h - ctx.px(12.0f)) * 0.5f, ctx.px(12.0f), 0.5f);
-        const float x = cw + ctx.px(12.0f);
-        const std::string value = this->text();
-        const float vw = textWidth(ctx, value, 12.5f, Weight::medium);
-        vl::ui::text(canvas, ctx, value, x, 0.0f, vw + ctx.px(6.0f), h, 12.5f, 0.92f + 0.08f * hover_.value,
-                     Weight::medium);
-        const float cx = x + vw + ctx.px(11.0f), cy = h * 0.5f;
-        canvas.setColor(colour::inkA(0.5f + 0.4f * hover_.value));
-        canvas.segment(cx - ctx.px(3.5f), cy - ctx.px(2.0f), cx, cy + ctx.px(2.0f), ctx.px(1.2f), true);
-        canvas.segment(cx, cy + ctx.px(2.0f), cx + ctx.px(3.5f), cy - ctx.px(2.0f), ctx.px(1.2f), true);
-    }
-
-    std::string caption_;
-    std::function<bool()> relevant_;
-    Smooth hover_, presence_;
-    float shownPresence_ = 1.0f;
-    bool primed_ = false;
-};
-
-// A patch of a display you can take hold of. Sideways and up-down each move a parameter (or both
-// move the same one); an axis can instead follow the pointer absolutely, as on a frequency plot.
-// It is a control like any other: right-click for its modulation, double-click to reset.
-class DragPad final : public visage::Frame {
-  public:
-    using Pick = std::function<std::optional<ParamId>()>;
-
-    DragPad(Context& ctx, Pick x, Pick y, float xSign = 1.0f, float ySign = 1.0f)
-        : ctx_(ctx), pickX_(std::move(x)), pickY_(std::move(y)), xSign_(xSign), ySign_(ySign) {}
-    ~DragPad() override { finish(); }
-
-    // Maps a position across the pad (0..1) straight to a value of the sideways parameter.
-    void setAbsoluteX(std::function<float(float)> map) { absoluteX_ = std::move(map); }
-    void setCursor(visage::MouseCursor cursor) { cursor_ = cursor; }
-
-    void mouseEnter(const visage::MouseEvent&) override {
-        const auto id = primary();
-        ctx_.hoverParam = id ? static_cast<int>(*id) : -1;
-        setCursorStyle(id ? cursor_ : visage::MouseCursor::Arrow);
-    }
-    void mouseExit(const visage::MouseEvent&) override {
-        ctx_.hoverParam = -1;
-        setCursorStyle(visage::MouseCursor::Arrow);
-    }
-
-    void mouseDown(const visage::MouseEvent& e) override {
-        if (open_)
-            return;
-        const auto id = primary();
-        if (!id)
-            return;
-        if (e.shouldTriggerPopup()) {
-            showControlMenu(ctx_, *this, *id, e.position);
-            return;
-        }
-        x_ = pickX_ ? pickX_() : std::nullopt;
-        y_ = pickY_ ? pickY_() : std::nullopt;
-        if (x_ && y_ && *x_ == *y_)
-            y_.reset();                        // one parameter on both axes
-        both_ = pickX_ && pickY_ && !y_ && x_; // ... in which case up-down moves it too
-        auto& m = ctx_.model;
-        const bool afterJump = jumped_;
-        jumped_ = false;
-        for (const auto& p : {x_, y_}) {
-            if (p)
-                ctx_.settle(*p); // a scale still gliding on this parameter lets go first
-        }
-        if (e.repeatClickCount() >= 2) {
-            // One step for the whole reset. If the first click of this double-click already
-            // jumped the value, the reset joins that step instead of adding another.
-            if (afterJump) {
-                for (const auto& p : {x_, y_}) {
-                    if (p)
-                        m.beginJoined(*p);
-                }
-            } else if (x_ && y_) {
-                m.beginPair(*x_, *y_);
-            } else {
-                m.begin(x_ ? *x_ : *y_);
-            }
-            for (const auto& p : {x_, y_}) {
-                if (p)
-                    m.set(*p, spec(*p).def);
-            }
-            if (x_ && y_)
-                m.endPair(*x_, *y_);
-            else
-                m.end(x_ ? *x_ : *y_);
-            return;
-        }
-        if (x_ && y_)
-            m.beginPair(*x_, *y_);
-        else
-            m.begin(x_ ? *x_ : *y_);
-        open_ = true;
-        lastX_ = e.position.x;
-        lastY_ = e.position.y;
-        if (x_ && absoluteX_) {
-            m.set(*x_, absoluteX_(std::clamp(e.position.x / std::max(1.0f, width()), 0.0f, 1.0f)));
-            jumped_ = true;
-        }
-    }
-
-    void mouseDrag(const visage::MouseEvent& e) override {
-        if (!open_)
-            return;
-        const float fine = e.isShiftDown() ? 0.1f : 1.0f;
-        const float dx = (e.position.x - lastX_) / std::max(1.0f, width()) * fine;
-        const float dy = (e.position.y - lastY_) / std::max(1.0f, height()) * fine;
-        lastX_ = e.position.x;
-        lastY_ = e.position.y;
-        auto& m = ctx_.model;
-        const auto nudge = [&m](ParamId id, float delta) {
-            const auto& s = spec(id);
-            m.set(id, fromNormalised(s, std::clamp(toNormalised(s, m.get(id)) + delta, 0.0f, 1.0f)));
-        };
-        if (x_) {
-            if (absoluteX_)
-                m.set(*x_, absoluteX_(std::clamp(e.position.x / std::max(1.0f, width()), 0.0f, 1.0f)));
-            else
-                nudge(*x_, dx * xSign_ - (both_ ? dy * ySign_ : 0.0f));
-        }
-        if (y_)
-            nudge(*y_, -dy * ySign_);
-    }
-
-    void mouseUp(const visage::MouseEvent&) override { finish(); }
-
-  private:
-    std::optional<ParamId> primary() const {
-        if (auto id = pickX_ ? pickX_() : std::nullopt)
-            return id;
-        return pickY_ ? pickY_() : std::nullopt;
-    }
-
-    void finish() {
-        if (!open_)
-            return;
-        open_ = false;
-        if (x_ && y_)
-            ctx_.model.endPair(*x_, *y_);
-        else
-            ctx_.model.end(x_ ? *x_ : *y_);
-    }
-
-    Context& ctx_;
-    Pick pickX_, pickY_;
-    float xSign_, ySign_;
-    std::function<float(float)> absoluteX_;
-    visage::MouseCursor cursor_ = visage::MouseCursor::Dragging;
-    std::optional<ParamId> x_, y_;
-    bool open_ = false, both_ = false;
-    bool jumped_ = false; // the last press set a value absolutely (see the double-click reset)
-    float lastX_ = 0.0f, lastY_ = 0.0f;
-};
+using hba::kit::Chooser;
+using hba::kit::DragPad;
 
 DragPad::Pick fixed(ParamId id) {
-    return [id] { return std::optional<ParamId>(id); };
+    return [id] { return std::optional<int>(static_cast<int>(id)); };
 }
 
-class Page : public Panel {
-  public:
-    Page(Context& ctx, std::string eyebrow, std::function<std::string()> title)
-        : Panel(ctx), eyebrow_(std::move(eyebrow)), title_(std::move(title)) {}
-
-    Tape& tape(ParamId id, const char* label = nullptr, bool right = false) {
-        auto& t = add<Tape>(context_, id, label ? std::string(label) : std::string());
-        (right ? tapesRight_ : tapes_).push_back(&t);
-        twoColumn_ = twoColumn_ || right;
-        return t;
-    }
-
-    TokenRow& tokens(ParamId id, const char* caption = nullptr, float size = 12.0f, float gap = 14.0f) {
-        auto& row = add<TokenRow>(context_, id, size, gap, size + 12.0f);
-        left_.push_back({&row, &row, caption ? std::string(caption) : std::string(), 0.0f});
-        return row;
-    }
-
-    Chooser& chooser(ParamId id, const char* caption) {
-        auto& c = add<Chooser>(context_, id, caption);
-        left_.push_back({&c, nullptr, {}, 22.0f});
-        return c;
-    }
-
-    Toggle& toggle(ParamId id, const char* label) {
-        auto& t = add<Toggle>(context_, id, label);
-        left_.push_back({&t, nullptr, {}, 20.0f});
-        return t;
-    }
-
-    void setTabs(std::vector<std::string> items, std::function<int()> selected, std::function<void(int)> onSelect) {
-        tabs_ = &add<TabRow>(context_, std::move(items), std::move(selected), std::move(onSelect), 9.8f, 16.0f);
-    }
-
-    void setNote(std::string note) { note_ = std::move(note); }
-
-    // Hooks for the right-hand zone.
-    std::function<void(visage::Canvas&)> onDraw;
-    std::function<void()> onLayout;
-    std::function<bool()> onTick; // return true to repaint
-
-    float leftBottom() const { return leftBottom_; }
-    float tapesBottom() const { return tapesBottom_; }
-
-    void resized() override {
-        if (tabs_)
-            tabs_->setBounds(px(kLeftX), px(21.0f), px(kLeftW), px(20.0f));
-        float y = px(title_ ? 98.0f : 52.0f);
-        const float w = px(kLeftW);
-        for (auto& item : left_) {
-            if (!item.caption.empty())
-                y += px(15.0f);
-            const float h = item.row ? item.row->preferredHeight(w) : px(item.height);
-            item.frame->setBounds(px(kLeftX), y, w, h);
-            y += h + px(item.row ? 8.0f : 5.0f);
-        }
-        leftBottom_ = y;
-
-        const auto place = [&](std::vector<Tape*>& list, float x, float width_) {
-            const auto n = list.size();
-            const float pitch = n <= 4 ? 64.0f : (n == 5 ? 52.0f : 44.0f);
-            for (std::size_t i = 0; i < n; ++i)
-                list[i]->setBounds(px(x), px(17.0f + pitch * static_cast<float>(i)), px(width_), px(46.0f));
-            return 17.0f + pitch * static_cast<float>(n);
-        };
-        if (twoColumn_) {
-            for (auto* list : {&tapes_, &tapesRight_})
-                for (Tape* t : *list)
-                    t->setLabelWidth(128.0f);
-        }
-        if (tapesRight_.empty()) {
-            tapesBottom_ = px(place(tapes_, kCentreX, kCentreW));
-        } else { // two equal columns of scales
-            const float colW = (kRightX + kRightW - kCentreX - 44.0f) * 0.5f;
-            tapesBottom_ = px(place(tapes_, kCentreX, colW));
-            place(tapesRight_, kCentreX + colW + 44.0f, colW);
-        }
-        if (onLayout)
-            onLayout();
-    }
-
-    void tick() override {
-        if (!isVisible()) // a page that is not showing measures and animates nothing
-            return;
-        bool dirty = false;
-        if (title_) {
-            auto t = title_();
-            if (t != drawnTitle_) {
-                drawnTitle_ = std::move(t);
-                dirty = true;
-            }
-        }
-        if (onTick && onTick())
-            dirty = true;
-        if (dirty)
-            redraw();
-    }
-
-    void draw(visage::Canvas& canvas) override {
-        if (!tabs_)
-            caps(canvas, context_, eyebrow_, px(kLeftX), px(24.0f), px(12.0f), 0.5f);
-        if (title_)
-            text(canvas, context_, drawnTitle_.empty() ? title_() : drawnTitle_, px(kLeftX - 1.0f), px(44.0f),
-                 px(kLeftW + 20.0f), px(40.0f), 31.0f, 1.0f, Weight::semibold);
-        for (const auto& item : left_) {
-            if (!item.caption.empty())
-                caps(canvas, context_, item.caption, px(kLeftX), item.frame->y() - px(15.0f), px(12.0f), 0.42f, 8.5f);
-        }
-        float noteY = leftBottom_ + px(2.0f);
-        for (std::size_t start = 0; start <= note_.size() && !note_.empty();) {
-            const auto end = std::min(note_.find('\n', start), note_.size());
-            text(canvas, context_, note_.substr(start, end - start), px(kLeftX), noteY, px(kLeftW + 20.0f), px(16.0f),
-                 11.0f, 0.4f);
-            noteY += px(16.0f);
-            start = end + 1;
-        }
-        if (onDraw)
-            onDraw(canvas);
-    }
-
-    using Panel::px;
-    Context& ctx() { return context_; }
-    template <class Child, class... Args> Child& own(Args&&... args) { return add<Child>(std::forward<Args>(args)...); }
-    visage::Frame* adopt(std::unique_ptr<Panel> panel) {
-        auto* raw = panel.get();
-        addChild(raw);
-        adopted_.push_back(std::move(panel));
-        return raw;
-    }
-
-  private:
-    struct LeftItem {
-        visage::Frame* frame;
-        TokenRow* row;
-        std::string caption;
-        float height;
-    };
-    std::string eyebrow_;
-    std::function<std::string()> title_;
-    std::string drawnTitle_, note_;
-    std::vector<LeftItem> left_;
-    std::vector<Tape*> tapes_, tapesRight_;
-    std::vector<std::unique_ptr<Panel>> adopted_;
-    TabRow* tabs_ = nullptr;
-    float leftBottom_ = 0.0f, tapesBottom_ = 0.0f;
-    bool twoColumn_ = false;
-};
-
-std::string choiceName(Context& ctx, ParamId id) {
-    const auto& s = spec(id);
-    const auto idx = static_cast<std::size_t>(
-        std::clamp(static_cast<int>(std::lround(ctx.model.get(id))), 0, static_cast<int>(s.choices.size()) - 1));
-    return std::string(s.choices[idx]);
-}
-
-// A small share gauge: label, value, hairline.
-void gauge(visage::Canvas& canvas, const Context& ctx, float x, float y, float w, const char* label, int value,
-           float fraction) {
-    text(canvas, ctx, label, x, y, w, ctx.px(15.0f), 11.5f, 0.9f, Weight::medium);
-    text(canvas, ctx, std::to_string(value), x, y, w, ctx.px(15.0f), 11.5f, 0.9f, Weight::regular,
-         visage::Font::kRight);
-    hline(canvas, x, y + ctx.px(22.0f), w, std::max(1.0f, ctx.px(1.0f)), colour::inkA(0.16f));
-    canvas.setColor(colour::inkA(0.95f));
-    canvas.rectangle(x, y + ctx.px(21.0f), w * std::clamp(fraction, 0.0f, 1.0f), ctx.px(2.0f));
-}
-
-void envelopeZone(Page& page, const char* caption, ParamId a, ParamId d, ParamId s, ParamId r,
-                  std::function<float()> live, float top = 40.0f, float graphHeight = 108.0f) {
-    Context& ctx = page.ctx();
-    auto& graph = page.own<EnvGraph>(ctx, a, d, s, r, std::move(live));
-    page.onLayout = [&page, &graph, top, graphHeight] {
-        graph.setBounds(page.px(kRightX - 4.0f), page.px(top), page.px(kRightW + 8.0f), page.px(graphHeight));
-    };
-    const std::string cap = caption;
-    page.onDraw = [&page, &ctx, cap, a, d, s, r, top, graphHeight](visage::Canvas& canvas) {
-        caps(canvas, ctx, cap, page.px(kRightX), page.px(top - 16.0f), page.px(12.0f), 0.5f);
-        const std::array<std::pair<const char*, ParamId>, 4> cells{{{"A", a}, {"D", d}, {"S", s}, {"R", r}}};
-        for (std::size_t i = 0; i < cells.size(); ++i) {
-            const float x = page.px(kRightX + static_cast<float>(i) * 76.0f), y = page.px(top + graphHeight + 12.0f);
-            caps(canvas, ctx, cells[i].first, x, y + page.px(1.5f), page.px(12.0f), 0.45f);
-            text(canvas, ctx, formatValue(spec(cells[i].second), ctx.model.get(cells[i].second)), x + page.px(14.0f), y,
-                 page.px(60.0f), page.px(15.0f), 11.0f, 0.85f);
-        }
-    };
-    page.onTick = [&ctx, a, d, s, r, last = 0.0f]() mutable {
-        const float sum =
-            ctx.model.get(a) + ctx.model.get(d) * 1.3f + ctx.model.get(s) * 1.7f + ctx.model.get(r) * 2.1f;
-        const bool changed = sum != last;
-        last = sum;
-        return changed;
-    };
-}
+using Page = hba::kit::PageOf<Context>;
+using hba::kit::choiceName;
+using hba::kit::envelopeZone;
+using hba::kit::gauge;
 
 // ---------------------------------------------------------------------------------------------
 // Frequency plots. The bench stands frequency up the beam; these lay the same 40 Hz .. 20 kHz axis
@@ -1046,7 +679,7 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
         auto view = std::make_shared<OscView>(ctx, 0);
         // The picture is the control: drag the table to scrub its morph, the swarm to open its detune.
         const DragPad::Pick scrub = [view] {
-            return std::optional<ParamId>(view->hyper() ? ParamId::hyperDetune : ParamId::wtMorph);
+            return std::optional<int>(static_cast<int>(view->hyper() ? ParamId::hyperDetune : ParamId::wtMorph));
         };
         auto& viewPad = p.own<DragPad>(ctx, scrub, scrub);
         auto& mix1 = p.own<DragPad>(ctx, fixed(ParamId::oscBalance), fixed(ParamId::oscBalance), -1.0f, -1.0f);
@@ -1668,7 +1301,7 @@ class Deck final : public Panel {
         page.setAlphaTransparency(reveal_.value >= 1.0f ? 1.0f : t);
     }
 
-    std::vector<std::unique_ptr<Panel>> pages_;
+    std::vector<std::unique_ptr<visage::Frame>> pages_; // Valence pages and the kit's library
     std::size_t current_ = 3;
     Smooth reveal_;
 };

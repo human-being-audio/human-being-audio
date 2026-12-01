@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 
-#include <hba/host/preset_bank.h>
+#include <hba/host/user_library.h>
 
 namespace vl {
 
 namespace {
-// Shared by every instance and every session: ~/Music/Human Being Audio/Valence/Curves.
-juce::File userCurveFile() { return hba::host::studioUserDirectory("Valence", "Curves").getChildFile("Shapes.json"); }
+// Shared by every instance and every session: ~/Music/Human Being Audio/Valence/.
+const hba::host::UserLibrary& library() {
+    static const hba::host::UserLibrary lib("Valence");
+    return lib;
+}
 } // namespace
 
 void PluginModel::setMacroName(int k, const std::string& name) {
@@ -21,35 +24,10 @@ void PluginModel::setMacroName(int k, const std::string& name) {
     processor_.setMacroNames(names);
 }
 
-namespace {
-juce::File favouritesFile() {
-    return hba::host::studioUserDirectory("Valence", "Library").getChildFile("Favourites.json");
-}
-} // namespace
-
-std::vector<std::string> PluginModel::favourites() const {
-    const juce::File file = favouritesFile();
-    return file.existsAsFile() ? parseNameList(file.loadFileAsString().toStdString()) : std::vector<std::string>{};
-}
-
-bool PluginModel::setFavourites(const std::vector<std::string>& names) {
-    const juce::File file = favouritesFile();
-    return file.getParentDirectory().createDirectory() &&
-           file.replaceWithText(juce::String::fromUTF8(serialiseNameList(names).c_str()));
-}
-
-std::vector<CurveShape> PluginModel::userCurves() const {
-    const juce::File file = userCurveFile();
-    if (!file.existsAsFile())
-        return {};
-    return parseCurveShapes(file.loadFileAsString().toStdString());
-}
-
-bool PluginModel::setUserCurves(const std::vector<CurveShape>& shapes) {
-    const juce::File file = userCurveFile();
-    return file.getParentDirectory().createDirectory() &&
-           file.replaceWithText(juce::String::fromUTF8(serialiseCurveShapes(shapes).c_str()));
-}
+std::vector<std::string> PluginModel::favourites() const { return library().favourites(); }
+bool PluginModel::setFavourites(const std::vector<std::string>& names) { return library().setFavourites(names); }
+std::vector<CurveShape> PluginModel::userCurves() const { return library().shapes(); }
+bool PluginModel::setUserCurves(const std::vector<CurveShape>& shapes) { return library().setShapes(shapes); }
 
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
     for (std::size_t i = 0; i < kParamCount; ++i)
