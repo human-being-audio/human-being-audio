@@ -39,3 +39,8 @@ target_link_libraries(lg_ui_harness PUBLIC lg_ui lg_engine PRIVATE lg_warnings)
 add_executable(lg-ui-snapshot tools/snapshot.cpp)
 hba_build_for_host_only(lg-ui-snapshot)
 target_link_libraries(lg-ui-snapshot PRIVATE lg_ui_harness lg_warnings)
+
+# The Ligature Link satellite's editor, rendered without a window.
+add_executable(lg-link-snapshot tools/link_snapshot.cpp)
+hba_build_for_host_only(lg-link-snapshot)
+target_link_libraries(lg-link-snapshot PRIVATE lg_ui lg_warnings)

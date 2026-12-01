@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "lg/ui/link_editor.h"
 
+#include "lg/compiled.h"
+#include "lg/perform.h"
+
 #include "link_look.h"
 
 #include <embedded/lg_brand.h>
@@ -14,7 +17,9 @@
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace lg::ui {
 
@@ -149,7 +154,40 @@ class MiniRoll final : public visage::Frame {
 
         if (song.sections.empty())
             return;
-        const auto& pat = doc.pattern(active);
+        // The pattern the follower plays (a bridge launched late plays squeezed), and its notes as they are sent: the
+        // leader's macros and the song's play values applied (lg::playNote), as the engine sends them.
+        int fit = 0;
+        if (t.playing && active.isBridge() && t.performance.item == active) {
+            const int bars = itemBars(song, active);
+            if (t.performance.fit > 0 && t.performance.fit < bars)
+                fit = std::clamp(t.performance.fit, 1, std::min(bars, kMaxBridgeSqueezeBars));
+        }
+        const auto& pat = doc.pattern(active, fit);
+        compilePattern(pat, *compiled_);
+        PlayContext pc;
+        pc.bpm = t.playing ? t.bpm : song.bpm;
+        pc.macros = t.performance.macros;
+        pc.bridge = active.isBridge();
+        pc.passBeats = static_cast<double>(pat.bars) * 4.0;
+        if (t.playing && t.performance.item == active) {
+            pc.passStart = t.passStart;
+            pc.passBeats = t.passBeats;
+            pc.holdPass = t.performance.hold ? t.performance.holdPass : 0;
+        }
+        struct Shown {
+            float start, dur;
+            int pitch;
+        };
+        std::vector<Shown> notes;
+        for (int i = 0; i < compiled_->count; ++i) {
+            if (compiled_->notes[static_cast<std::size_t>(i)].role != static_cast<std::uint8_t>(role))
+                continue;
+            const PlayedNote played = playNote(song.play, writtenNote(*compiled_, i, pc.passStart), pc);
+            if (played.velocity <= 0)
+                continue;
+            notes.push_back({static_cast<float>((played.on - pc.passStart) * 4.0),
+                             static_cast<float>((played.off - played.on) * 4.0), played.pitch});
+        }
         const float total = static_cast<float>(std::max(1, pat.totalSteps()));
         const float rollTop = 17.0f;
         const float rollH = h - rollTop - 4.0f;
@@ -172,9 +210,7 @@ class MiniRoll final : public visage::Frame {
         // Pitch bounds for this part
         int lo = 127;
         int hi = 0;
-        for (const auto& n : pat.notes) {
-            if (n.role != role)
-                continue;
+        for (const auto& n : notes) {
             lo = std::min(lo, n.pitch);
             hi = std::max(hi, n.pitch);
         }
@@ -183,9 +219,7 @@ class MiniRoll final : public visage::Frame {
             const float midP = 0.5f * static_cast<float>(lo + hi);
             const float minP = midP - 0.5f * static_cast<float>(spanP);
             const bool aud = roleAudible(song, role);
-            for (const auto& n : pat.notes) {
-                if (n.role != role)
-                    continue;
+            for (const auto& n : notes) {
                 const float nx = 2.0f + (n.start / total) * (w - 4.0f);
                 const float nw = std::max(2.6f, (n.dur / total) * (w - 4.0f) - 1.0f);
                 const float normY = 1.0f - (static_cast<float>(n.pitch) - minP) / static_cast<float>(spanP);
@@ -247,6 +281,7 @@ class MiniRoll final : public visage::Frame {
   private:
     LinkHostContext& host_;
     LinkModel& model_;
+    std::unique_ptr<CompiledPattern> compiled_ = std::make_unique<CompiledPattern>();
     bool hovered_ = false;
     bool pressed_ = false;
     bool draggedOut_ = false;

@@ -134,6 +134,19 @@ right. For each station:
 - The freeze check (hold a note, shoot twice, the curves must differ) and the idle check (`time N` silent).
 - pluginval at strictness 10 and auval; install and ask the founder to restart Live.
 
+## 4b. A generator on the kit (Ligature)
+
+A MIDI generator writes its notes on the message thread, so its kit parameters split in two, in one core table
+(`lg/params.h`): values that change **what is written** (style, density, energy) regenerate the song and are not
+modulation destinations; values that change **how it is played** (velocity, length, octave, strum, swing, the Motion
+modulators) are applied by the engine to each note at its onset and are the destinations. One core function
+(`lg::playNote`) turns a written note into the sent note; the engine sends with it and the editor draws with it, and two
+truth tests hold the pair (the engine's MIDI against `playNote` to a sample; the editor's score against the engine's
+MIDI). Host parameters are the macros and the performance settings; every other value lives in the song, so its edits
+are the document's undo steps (`kit::Model::begin/set/end` map to one document gesture each). Choices that are not
+parameters (a section's key, a bridge's length) use `kit::ChoiceRow` through `Page::choices`; a product's own picture
+that is not a `Graph` explains itself with `kit::drawDescription`.
+
 ## 5. Traps this session hit
 
 - `envelopeZone` sets `onLayout`, `onDraw` and `onTick`: call it before anything that chains onto `onLayout`.
@@ -150,3 +163,8 @@ right. For each station:
   against every engine) and the website's `npm test` in `web/` (preset counts, quoted code).
 - Root-owned copies in `/Library/Audio/Plug-Ins` shadow a user install of the same plug-in; `auval -a` shows
   which one is registered (see `verify.md`).
+- `hba::host::makeParameterLayout` hands each format and parse lambda its own *copy* of the spec: find the parameter
+  by its key, never by the spec's address in your table (Ligature's host-typed values read the wrong parameter until
+  a test typed one through `getValueForText`).
+- An Audio Unit MIDI FX (`aumi`) with an audio input bus it cannot be given fails auval's channel check: leave the
+  sidechain off the AU (`juce::PluginHostType::getPluginLoadedAs()` in the buses).

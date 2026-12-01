@@ -39,23 +39,10 @@ unsigned oklch(float lightness, float chroma, float hueDegrees, float alpha) {
     return (channel(alpha) << 24) | (channel(toSrgb(r)) << 16) | (channel(toSrgb(g)) << 8) | channel(toSrgb(bl));
 }
 
-unsigned role(Role r) {
-    static const unsigned chords = oklch(0.80f, 0.11f, 215.0f);
-    static const unsigned bass = oklch(0.79f, 0.15f, 150.0f);
-    static const unsigned melody = oklch(0.85f, 0.14f, 78.0f);
-    static const unsigned arp = oklch(0.75f, 0.16f, 352.0f);
-    switch (r) {
-    case Role::chords:
-        return chords;
-    case Role::bass:
-        return bass;
-    case Role::melody:
-        return melody;
-    case Role::arp:
-        return arp;
-    default:
-        return text;
-    }
+// The Link editor follows the studio's look: one light, Ligature's own (OKLCH 295), for every part.
+unsigned role(Role) {
+    static const unsigned light = oklch(0.72f, 0.17f, 295.0f);
+    return light;
 }
 
 unsigned keyColour(Key k, float lightness, float chroma, float alpha) {
@@ -72,10 +59,7 @@ unsigned mix(unsigned a, unsigned b, float t) {
            (lerp((a >> 8) & 0xffu, (b >> 8) & 0xffu) << 8) | lerp(a & 0xffu, b & 0xffu);
 }
 
-unsigned gold() {
-    static const unsigned value = oklch(0.86f, 0.13f, 85.0f);
-    return value;
-}
+unsigned gold() { return role(Role::chords); }
 
 unsigned stutter() {
     static const unsigned value = oklch(0.76f, 0.14f, 295.0f);

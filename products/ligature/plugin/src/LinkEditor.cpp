@@ -93,7 +93,7 @@ hba::host::StudioAboutConfig makeLinkAboutConfig() {
     cfg.headline = "Ligature Link — Satellite MIDI Out";
     cfg.body = "Syncs sample-accurately to your Ligature Lead instance over shared memory and outputs one dedicated "
                "part on MIDI Channel 1, with live remote controls and instant drag-and-drop MIDI.";
-    cfg.backgroundArgb = 0xff0a0d12u;
+    cfg.backgroundArgb = 0xff09090bu;
     cfg.wordmarkWidth = 200.0f;
     cfg.wordmarkHeight = 36.0f;
     cfg.headlineFont = 16.0f;
@@ -106,6 +106,6 @@ hba::host::StudioAboutConfig makeLinkAboutConfig() {
 
 LinkPluginEditor::LinkPluginEditor(LinkProcessor& processor)
     : StudioPluginEditor(processor, ui::kLinkMinWidth, ui::kLinkMinHeight, ui::kLinkDefaultWidth,
-                         ui::kLinkDefaultHeight, 0xff0a0d12u, makeLinkAboutConfig()) {}
+                         ui::kLinkDefaultHeight, 0xff09090bu, makeLinkAboutConfig()) {}
 
 } // namespace lg
