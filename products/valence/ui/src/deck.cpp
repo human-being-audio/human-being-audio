@@ -139,13 +139,10 @@ class ResponseView {
   public:
     ResponseView(Context& ctx, bool second) : ctx_(ctx), second_(second) {}
 
-    // `asSet`: measure the resonance as set even while a route moves it (a drag of the handle reads the
-    // curve it is setting at once; the live value would lag it by a block).
-    bool tick(bool asSet = false) {
+    bool tick() {
         auto& m = ctx_.model;
         const auto& tel = m.visuals();
-        Key key;
-        key.type = static_cast<int>(std::lround(m.get(second_ ? ParamId::filt2Type : ParamId::filt1Type)));
+        Key key = settings(0.0f);
         float control = m.get(second_ ? ParamId::cutoff2 : ParamId::cutoff1);
         if (second_ && m.get(ParamId::cutoffLink) > 0.5f) // the engine's law: Filter 2 rides Filter 1, offset
             control = std::clamp(m.get(ParamId::cutoff1) * control / 2400.0f, 22.0f, 19500.0f);
@@ -153,16 +150,8 @@ class ResponseView {
         // The resonance as played while a note sounds and a route moves it, otherwise as set; as the engine
         // clamps it.
         const ParamId resId = second_ ? ParamId::res2 : ParamId::res1;
-        const bool resMoves = !asSet && tel.sounding && !m.routesTo(static_cast<int>(resId)).empty();
+        const bool resMoves = tel.sounding && !m.routesTo(static_cast<int>(resId)).empty();
         key.res = std::min(resMoves ? (second_ ? tel.effRes2 : tel.effRes1) : m.get(resId), 0.99f);
-        // The rate the engine runs its filters at: the session's, times Oversample.
-        key.rate = m.sampleRate() * static_cast<double>(kQualityFactors[static_cast<std::size_t>(
-                                        std::clamp(static_cast<int>(std::lround(m.get(ParamId::quality))), 0, 2))]);
-        key.sat = m.get(ParamId::ladderPreSat) > 0.5f;
-        // Serial 6 follows Filter 1 with two more poles, tuned just above it.
-        key.extraPoles =
-            !second_ && static_cast<FilterRouting>(static_cast<int>(std::lround(m.get(ParamId::filterRouting)))) ==
-                            FilterRouting::serial6;
         // A step of a 48th of an octave is under a pixel: no need to measure finer than that.
         key.step = static_cast<int>(std::lround(std::log2(std::max(live, 10.0f)) * 48.0f));
         bool dirty = control != control_;
@@ -280,6 +269,37 @@ class ResponseView {
         return std::clamp((db - kBottomDb) / (kTopDb - kBottomDb), 0.0f, 1.0f);
     }
 
+    // The response as set (cutoff and resonance as the controls hold them, not as modulation plays them) at
+    // the cutoff, in plot units: one bin of the same eased impulse response the curve is measured from, so
+    // the handle sits on the curve wherever nothing moves the filter, and stays put while something does.
+    // Cached for the last settings.
+    float unitAsSet(float cutoffHz, float res) {
+        Key key = settings(std::min(std::max(res, 0.0f), 0.99f));
+        if (key == setKey_ && cutoffHz == setHz_)
+            return setUnit_;
+        setKey_ = key;
+        setHz_ = cutoffHz;
+        float db = 0.0f;
+        if (!shifter() && key.type != bypassType()) {
+            auto& sc = scratch();
+            const int length = impulseLength(key.rate, cutoffHz);
+            Engine::filterImpulse(second_, key.type, cutoffHz, key.res, key.sat, key.rate, sc.re.data(), length);
+            ease(sc.re.data(), length);
+            const double w = 2.0 * 3.14159265358979323846 * static_cast<double>(cutoffHz) / key.rate;
+            double re = 0.0, im = 0.0;
+            for (int i = 0; i < length; ++i) {
+                const double x = static_cast<double>(sc.re[static_cast<std::size_t>(i)]);
+                re += x * std::cos(w * i);
+                im -= x * std::sin(w * i);
+            }
+            db = 10.0f * std::log10(std::max(static_cast<float>(re * re + im * im), 1.0e-12f));
+            if (key.extraPoles)
+                db -= extraPolesDb(cutoffHz, cutoffHz, key.res);
+        }
+        setUnit_ = std::clamp((db - kBottomDb) / (kTopDb - kBottomDb), 0.0f, 1.0f);
+        return setUnit_;
+    }
+
   private:
     // Everything the measured curve depends on.
     struct Key {
@@ -291,10 +311,49 @@ class ResponseView {
     };
 
     static constexpr int kColumns = 150;
-    static constexpr int kImpulse = 8192, kFft = 16384;
+    // 32768 points keep bins under 12 Hz up to a 384 kHz engine rate (96 kHz at 4x).
+    static constexpr int kImpulse = 8192, kFft = 32768;
     static constexpr float kTopDb = 20.0f, kBottomDb = -52.0f;
 
     int bypassType() const { return second_ ? static_cast<int>(Filt2Type::bypass) : -1; }
+
+    // What the response depends on besides the cutoff: the type, the engine's rate, the ladder's saturation,
+    // Serial 6's extra poles, and `res`.
+    Key settings(float res) const {
+        auto& m = ctx_.model;
+        Key key;
+        key.type = static_cast<int>(std::lround(m.get(second_ ? ParamId::filt2Type : ParamId::filt1Type)));
+        key.res = res;
+        // The rate the engine runs its filters at: the session's, times Oversample.
+        key.rate = m.sampleRate() * static_cast<double>(kQualityFactors[static_cast<std::size_t>(
+                                        std::clamp(static_cast<int>(std::lround(m.get(ParamId::quality))), 0, 2))]);
+        key.sat = m.get(ParamId::ladderPreSat) > 0.5f;
+        // Serial 6 follows Filter 1 with two more poles, tuned just above it.
+        key.extraPoles =
+            !second_ && static_cast<FilterRouting>(static_cast<int>(std::lround(m.get(ParamId::filterRouting)))) ==
+                            FilterRouting::serial6;
+        return key;
+    }
+
+    // A filter tuned low rings for longer, so it is listened to for longer: 85 ms, or 43 ms above 400 Hz.
+    static int impulseLength(double rate, float cutoffHz) {
+        const int full = std::clamp(static_cast<int>(std::lround(rate * static_cast<double>(kImpulse) / 96000.0)),
+                                    kImpulse / 2, kFft);
+        return cutoffHz < 400.0f ? full : full / 2;
+    }
+    // Ease the last quarter out, so a resonance still ringing at the end is not cut square.
+    static void ease(float* response, int length) {
+        for (int i = length * 3 / 4; i < length; ++i) {
+            const float t = static_cast<float>(i - length * 3 / 4) / static_cast<float>(length / 4);
+            response[static_cast<std::size_t>(i)] *= 0.5f + 0.5f * std::cos(3.14159265f * t);
+        }
+    }
+    // The engine's extra low-pass in Serial 6, 8% above the cutoff, Q = 0.78 + 4.8 res^2: its gain at `f`, in dB down.
+    static float extraPolesDb(float f, float cutoffHz, float res) {
+        const float fc = std::min(cutoffHz * 1.08f, 19000.0f), q = 0.78f + 4.8f * res * res;
+        const float r = f / fc, real = 1.0f - r * r, imag = r / q;
+        return 10.0f * std::log10(real * real + imag * imag);
+    }
     bool shifter() const {
         return type_ == (second_ ? static_cast<int>(Filt2Type::freqShift) : static_cast<int>(Filt1Type::freqShift));
     }
@@ -320,17 +379,10 @@ class ResponseView {
         auto& sc = scratch();
         sc.re.fill(0.0f);
         sc.im.fill(0.0f);
-        // A filter tuned low rings for longer, so it is listened to for longer: 85 ms, or 43 ms above 400 Hz.
         const double rate = key.rate;
-        const int full = std::clamp(static_cast<int>(std::lround(rate * static_cast<double>(kImpulse) / 96000.0)),
-                                    kImpulse / 2, kFft);
-        const int length = cutoffHz < 400.0f ? full : full / 2;
+        const int length = impulseLength(rate, cutoffHz);
         Engine::filterImpulse(second_, key.type, cutoffHz, key.res, key.sat, rate, sc.re.data(), length);
-        // Ease the last quarter out, so a resonance still ringing at the end is not cut square.
-        for (int i = length * 3 / 4; i < length; ++i) {
-            const float t = static_cast<float>(i - length * 3 / 4) / static_cast<float>(length / 4);
-            sc.re[static_cast<std::size_t>(i)] *= 0.5f + 0.5f * std::cos(3.14159265f * t);
-        }
+        ease(sc.re.data(), length);
         sc.fft.transformComplex(sc.re.data(), sc.im.data(), false);
         const float binHz = static_cast<float>(rate) / static_cast<float>(kFft);
         const auto power = [&sc](int k) {
@@ -354,13 +406,9 @@ class ResponseView {
                 p /= static_cast<float>(k1 - k0 + 1);
             }
             float db = 10.0f * std::log10(std::max(p, 1.0e-12f));
-            if (key.extraPoles) {
-                // The engine's extra low-pass: 8% above the cutoff, Q = 0.78 + 4.8 res^2.
-                const float f = specToHz(static_cast<float>(c) / static_cast<float>(kColumns - 1));
-                const float fc = std::min(cutoffHz * 1.08f, 19000.0f), q = 0.78f + 4.8f * key.res * key.res;
-                const float r = f / fc, real = 1.0f - r * r, imag = r / q;
-                db -= 10.0f * std::log10(real * real + imag * imag);
-            }
+            if (key.extraPoles)
+                db -=
+                    extraPolesDb(specToHz(static_cast<float>(c) / static_cast<float>(kColumns - 1)), cutoffHz, key.res);
             db_[static_cast<std::size_t>(c)] = db;
         }
     }
@@ -368,7 +416,8 @@ class ResponseView {
     Context& ctx_;
     bool second_;
     int type_ = -1;
-    Key key_;
+    Key key_, setKey_;
+    float setHz_ = -1.0f, setUnit_ = 0.5f;
     float control_ = 0.0f, live_ = 1000.0f;
     bool wasLit_ = false;
     std::array<float, kColumns> db_{};
@@ -950,41 +999,44 @@ std::unique_ptr<Page> filterPage(Context& ctx, int which) {
     cutoff.name = "Cutoff";
     cutoff.x = static_cast<int>(cutoffId);
     cutoff.y = static_cast<int>(resId);
-    // The handle sits on the measured curve at the cutoff as set (the response already marks where the
-    // cutoff is being played). Across moves the cutoff; up and down move the resonance towards where the
-    // curve meets the pointer (a curve that does not rise with resonance, a band-pass's, still moves it).
-    cutoff.place = [view, actual](bool) {
+    // The handle sits on the response as set (the cutoff and resonance the controls hold), at the cutoff: on
+    // the drawn curve wherever nothing moves the filter, and still while modulation moves the drawn one.
+    // Across moves the cutoff; up and down move the resonance until the response at the cutoff meets the
+    // pointer (Newton steps on the measured response, then one set); where it hardly rises with resonance (a
+    // band-pass's), a bounded nudge. A sideways drag leaves the resonance alone.
+    cutoff.place = [&ctx, resId, view, actual](bool) {
         const float hz = actual();
-        return visage::Point{hzToSpec(hz), view->unitAt(hz)};
+        return visage::Point{hzToSpec(hz), view->unitAsSet(hz, ctx.model.get(resId))};
     };
-    cutoff.pick = [&ctx, first, cutoffId, resId, view, actual](visage::Point u) {
+    cutoff.pick = [&ctx, first, cutoffId, resId, view, actual,
+                   lastY = std::make_shared<float>(-1.0f)](visage::Point u) {
         float hz = specToHz(u.x);
         // A linked Filter 2 holds an offset from Filter 1: turn the place pointed at back into one.
         if (!first && ctx.model.get(ParamId::cutoffLink) > 0.5f)
             hz = hz * 2400.0f / std::max(20.0f, ctx.model.get(ParamId::cutoff1));
         ctx.model.set(cutoffId, clampToRange(spec(cutoffId), hz));
-        // Resonance: Newton steps on the measured response until the curve at the cutoff meets the pointer;
-        // where the curve hardly rises with resonance (a band-pass's), a bounded nudge instead.
-        float res = ctx.model.get(resId);
-        for (int step = 0; step < 4; ++step) {
-            view->tick(true);
-            const float at = view->unitAt(actual());
-            const float gap = u.y - at;
+        const bool vertical = std::abs(u.y - *lastY) > 1.0e-5f;
+        *lastY = u.y;
+        if (!vertical)
+            return;
+        const float at = actual();
+        float res = std::clamp(ctx.model.get(resId), 0.0f, 1.0f);
+        for (int step = 0; step < 6; ++step) {
+            const float level = view->unitAsSet(at, res);
+            const float gap = u.y - level;
             if (std::abs(gap) < 0.004f)
                 break;
             const float probe = std::clamp(res + (gap > 0.0f ? 0.04f : -0.04f), 0.0f, 1.0f);
             if (probe == res)
                 break;
-            ctx.model.set(resId, probe);
-            view->tick(true);
-            const float slope = (view->unitAt(actual()) - at) / (probe - res);
-            const bool flat = std::abs(slope) < 0.05f;
-            res = flat ? std::clamp(res + std::clamp(0.5f * gap, -0.04f, 0.04f), 0.0f, 1.0f)
-                       : std::clamp(res + gap / slope, 0.0f, 1.0f);
-            ctx.model.set(resId, res);
-            if (flat)
+            const float slope = (view->unitAsSet(at, probe) - level) / (probe - res);
+            if (std::abs(slope) < 0.05f) {
+                res = std::clamp(res + std::clamp(0.5f * gap, -0.04f, 0.04f), 0.0f, 1.0f);
                 break;
+            }
+            res = std::clamp(res + gap / slope, 0.0f, 1.0f);
         }
+        ctx.model.set(resId, res);
     };
     g.addHandle(std::move(cutoff));
     return page;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Valence's amp and filter envelopes: exponential, analog-style ADSR (click-free, nonblocking). Each stage
 // is the one-pole curve vl/envelope.h describes, so attack peaks at its time and decay and release are 60 dB
-// along at theirs; the editor draws the same formulas, and tests/engine holds this class to them.
+// along at theirs; tests/engine holds this class to them.
 #pragma once
 
 #include "vl/envelope.h"

@@ -739,9 +739,10 @@ struct Voice {
 
     double currentPitchMidi = 60.0;
     double targetPitchMidi = 60.0;
-    // The glide under way: where it set out from and how long ago (vl::glideProgressAt).
+    // The glide under way: where it set out from and how far along it is, as a share of the glide time
+    // (vl::glideProgressAt). Advanced as a share, so a glide time that moves mid-glide bends it smoothly.
     double glideFromMidi = 60.0;
-    double glideElapsed = 0.0;
+    double glidePhase = 1.0;
     double unisonDetuneFactor = 0.0;
     double unisonPan = 0.0;
     double unisonLfoOffset = 0.0;
@@ -788,13 +789,13 @@ struct Voice {
     void glideTo(double targetMidi) noexcept VL_NONBLOCKING {
         targetPitchMidi = targetMidi;
         glideFromMidi = currentPitchMidi;
-        glideElapsed = 0.0;
+        glidePhase = 0.0;
     }
 
     // One step of the glide, `dt` seconds on, over a glide time of `seconds`.
     void advanceGlide(double dt, double seconds) noexcept VL_NONBLOCKING {
-        glideElapsed += dt;
-        const double p = glideProgressAt(glideElapsed, seconds);
+        glidePhase = seconds > kGlideMinSeconds ? std::min(1.0, glidePhase + dt / seconds) : 1.0;
+        const double p = glideProgressAt(glidePhase, 1.0);
         currentPitchMidi = p >= 1.0 ? targetPitchMidi : glideFromMidi + (targetPitchMidi - glideFromMidi) * p;
     }
 

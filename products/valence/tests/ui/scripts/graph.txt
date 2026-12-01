@@ -1,7 +1,7 @@
-# The displays are controls. Filter 1's response: its cutoff handle sits on the measured curve. A press
-# below the curve brings the cutoff to 2 kHz and the resonance down to where the curve meets the pointer;
-# then dragging the handle itself up raises the resonance until the curve's peak is under the pointer.
-# Double-click it to reset; type a value into the compact cutoff beside it.
+# The displays are controls. Filter 1's response: its cutoff handle sits on the response as set, at the
+# cutoff. A press below the curve brings the cutoff to 2 kHz and the resonance down to where the response
+# meets the pointer; dragging the handle up raises the resonance until the response is under the pointer;
+# a sideways drag moves only the cutoff. Double-click it to reset; type a value into the compact cutoff.
 focus 1
 tick 20
 move 588 639
@@ -10,7 +10,7 @@ drag 630 625
 drag 677 609
 up 677 609
 expect cutoff1 2000 40
-expect res1 0.04 0.01
+expect res1 0 0.01
 tick 20
 move 677 577
 down 677 577
@@ -22,11 +22,19 @@ drag 677 552
 tick 3
 up 677 552
 expect cutoff1 2000 40
-expect res1 0.69 0.03
+expect res1 0.74 0.03
 tick 10
 shot graph-filter.png
-move 677 588
-dbl 677 588
+move 677 552
+down 677 552
+drag 690 552
+drag 705 552
+up 705 552
+expect res1 0.74 0.03
+expect cutoff1 2916 40
+tick 10
+move 705 552
+dbl 705 552
 expect cutoff1 2400 1
 expect res1 0.25 0.001
 down 960 505

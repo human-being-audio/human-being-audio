@@ -7,6 +7,7 @@
 #include "tf/beat_lock.h"
 #include "tf/feel.h"
 #include "tf/staging.h"
+#include "tf/sub_law.h"
 #include "tf/vowels.h"
 
 #include <hba/kit/graph.h>
@@ -75,6 +76,20 @@ EngineRate rateOf(Context& ctx) {
     const auto& v = ctx.model.visuals();
     return engineRate(v.hz, v.sampleRate, v.oversampling);
 }
+// The sub's peak per unit of Sub level as the output plays it: Warmth's harmonics through the low-pass at the
+// split, at Fit (tf::subAtOutput), for the room Limit makes for it.
+float subPeakPerLevel(Context& ctx, bool played) {
+    const auto& v = ctx.model.visuals();
+    const double f0 = v.hz > 0.0f ? static_cast<double>(v.hz) : 43.65;
+    const double split = subSplitHz(static_cast<double>(playedOr(ctx, ParamId::subSplit, played)), f0);
+    const auto s = subAtOutput(static_cast<double>(playedOr(ctx, ParamId::subWarmth, played)),
+                               static_cast<double>(playedOr(ctx, ParamId::fit, played)), f0, split, v.sampleRate);
+    double peak = 0.0;
+    for (int i = 0; i < 128; ++i)
+        peak = std::max(peak, std::abs(s.at(static_cast<double>(i) / 128.0)));
+    return static_cast<float>(peak);
+}
+
 // A number that changes with it, for a picture's watch.
 float rateKey(Context& ctx) {
     const auto& v = ctx.model.visuals();
@@ -315,13 +330,15 @@ void voiceDisplay(Page& p, Context& ctx, float x, bool b) {
         main.set(voicePeriod(type, r, ph, index, sh), -1.2f, 1.2f);
         main.draw(canvas, graph, Look::light, 0.5f);
     };
-    g.watch = [&ctx, model, ratio, pm, detune] {
+    g.watch = [&ctx, model, ratio, pm] {
         return ctx.model.get(model) * 3.0f + ctx.model.get(ratio) * 5.0f + ctx.model.get(pm) * 7.0f +
                ctx.model.get(ParamId::coupling) * 11.0f + ctx.model.get(ParamId::stack) * 13.0f +
-               ctx.model.get(ParamId::spread) * 17.0f + ctx.model.get(detune) * 0.19f +
-               ctx.model.get(ParamId::beat) * 23.0f + ctx.model.get(ParamId::beatLock) * 29.0f +
-               static_cast<float>(ctx.model.visuals().bpm) * 0.031f;
+               ctx.model.get(ParamId::spread) * 17.0f + ctx.model.get(ParamId::aDetune) * 0.19f +
+               ctx.model.get(ParamId::bDetune) * 0.23f + ctx.model.get(ParamId::beat) * 23.0f +
+               ctx.model.get(ParamId::beatLock) * 29.0f + static_cast<float>(ctx.model.visuals().bpm) * 0.031f;
     };
+    // It draws the played shape, PM, phase and detune: follow them while a note sounds.
+    g.animate = [&ctx] { return ctx.model.visuals().gate; };
     g.addHandle(handle(ctx.model, b ? "B" : "A", phase, shape));
 }
 
@@ -764,7 +781,7 @@ std::unique_ptr<Page> subPage(Context& ctx) {
         // Ceiling's gain.
         const float out = std::pow(10.0f, ctx.model.get(ParamId::ceiling) / 20.0f);
         const bool limit = ctx.model.get(ParamId::limit) >= 0.5f;
-        const double room = limit ? staging::growlRoomGain(static_cast<double>(sub * subGainAt(1.0f, split)),
+        const double room = limit ? staging::growlRoomGain(static_cast<double>(sub * subPeakPerLevel(ctx, played)),
                                                            static_cast<double>(growl))
                                   : 1.0;
         const auto growlPeak = static_cast<float>(staging::kGrowlCeiling * room) * growl * out;
@@ -779,6 +796,11 @@ std::unique_ptr<Page> subPage(Context& ctx) {
         (*traces)[1].set(high, gain.min, gain.max);
         (*traces)[1].draw(canvas, graph, Look::light, 0.0f);
     };
+    g.watch = [&ctx] {
+        return ctx.model.get(ParamId::ceiling) * 3.0f + ctx.model.get(ParamId::limit) * 5.0f +
+               ctx.model.get(ParamId::subWarmth) * 7.0f + ctx.model.get(ParamId::fit) * 0.011f + rateKey(ctx);
+    };
+    g.animate = [&ctx] { return ctx.model.visuals().gate; };
     // Split sits on the sub's curve where it hands over (6 dB down).
     auto split = handleX(ctx.model, "Split", ParamId::subSplit);
     split.place = [&ctx, harmonic, gain](bool played) {
@@ -811,17 +833,26 @@ std::unique_ptr<Page> subPage(Context& ctx) {
         return growlGainAt(harmonic.value(0.9f),
                            splitHarmonic(ctx.model.get(ParamId::subSplit), ctx.model.visuals().hz));
     };
-    growlLevel.yUnit = [&ctx, gain, outGain, subAtNote, growlAtHandle](float v) {
+    const auto subPeak = [&ctx] {
+        return static_cast<double>(ctx.model.get(ParamId::subLevel) * subPeakPerLevel(ctx, false));
+    };
+    growlLevel.yUnit = [&ctx, gain, outGain, subPeak, growlAtHandle](float v) {
         const bool limit = ctx.model.get(ParamId::limit) >= 0.5f;
-        const double room =
-            limit ? staging::growlRoomGain(static_cast<double>(ctx.model.get(ParamId::subLevel) * subAtNote()),
-                                           static_cast<double>(v))
-                  : 1.0;
+        const double room = limit ? staging::growlRoomGain(subPeak(), static_cast<double>(v)) : 1.0;
         return gain.unit(outGain() * static_cast<float>(staging::kGrowlCeiling * room) * v * growlAtHandle());
     };
-    growlLevel.yValue = [gain, outGain, growlAtHandle](float u) {
-        return gain.value(u) /
-               std::max(outGain() * static_cast<float>(staging::kGrowlCeiling) * growlAtHandle(), 1.0e-6f);
+    // On Limit's plateau every Growl above the knee (where the room for the sub starts to bind) draws at the
+    // same height, so reading that height back must not pull Growl down to the knee.
+    growlLevel.yValue = [&ctx, gain, outGain, subPeak, growlAtHandle](float u) {
+        const float v =
+            gain.value(u) / std::max(outGain() * static_cast<float>(staging::kGrowlCeiling) * growlAtHandle(), 1.0e-6f);
+        if (ctx.model.get(ParamId::limit) >= 0.5f) {
+            const double room = std::max(staging::kMargin - subPeak(), staging::kGrowlFloor);
+            const auto knee = static_cast<float>(room / staging::kGrowlCeiling);
+            if (v >= knee - 1.0e-3f)
+                return std::max(v, ctx.model.get(ParamId::growlLevel));
+        }
+        return v;
     };
     g.addHandle(std::move(growlLevel));
 

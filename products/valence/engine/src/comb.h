@@ -49,16 +49,12 @@ class VoiceComb {
         damp_ = 1.0 - dampPole_;
         dcPole_ = std::exp(-hba::dsp::kTwoPi * kDcHz / sr_);
         tunedHz_ = -1.0;
-        used_ = false;
         clearState();
     }
 
-    void reset() noexcept VL_NONBLOCKING {
-        if (used_)
-            std::fill(buf_.begin(), buf_.end(), 0.0f);
-        used_ = false;
-        clearState();
-    }
+    // Forgets the history without touching the buffer (which can be megabytes at high rates, and every voice
+    // start resets its combs): reads further back than what was written since read as silence.
+    void reset() noexcept VL_NONBLOCKING { clearState(); }
 
     double sampleRate() const noexcept VL_NONBLOCKING { return sr_; }
     std::size_t size() const noexcept VL_NONBLOCKING { return buf_.size(); }
@@ -84,15 +80,17 @@ class VoiceComb {
             tunedNegative_ = negative;
             delay_ = std::clamp(loopDelayFor(freqHz, negative), 2.0, static_cast<double>(buf_.size() - 5u));
         }
-        used_ = true;
-
         const auto d0 = static_cast<std::size_t>(delay_);
         const double t = delay_ - static_cast<double>(d0);
+        // The sample written `ago` samples back (1 is the last), or silence if it was not written since reset.
+        const auto at = [this](std::size_t ago) noexcept VL_NONBLOCKING {
+            return ago <= written_ ? static_cast<double>(buf_[(write_ - ago) & mask_]) : 0.0;
+        };
         // 4-point Cubic Hermite tap preserves upper-harmonic crispness even on fractional bass/lead combs
-        const double ym1 = static_cast<double>(buf_[(write_ - d0 + 1u) & mask_]);
-        const double y0 = static_cast<double>(buf_[(write_ - d0) & mask_]);
-        const double y1 = static_cast<double>(buf_[(write_ - d0 - 1u) & mask_]);
-        const double y2 = static_cast<double>(buf_[(write_ - d0 - 2u) & mask_]);
+        const double ym1 = at(d0 - 1u);
+        const double y0 = at(d0);
+        const double y1 = at(d0 + 1u);
+        const double y2 = at(d0 + 2u);
         const double c0 = y0;
         const double c1 = 0.5 * (y1 - ym1);
         const double c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
@@ -109,12 +107,14 @@ class VoiceComb {
         const double next = hba::dsp::softGuard(x + fb * fbSig, 1.8, 3.2);
         buf_[write_] = static_cast<float>(next);
         write_ = (write_ + 1u) & mask_;
+        written_ = std::min(written_ + 1u, buf_.size());
         return 0.62 * next;
     }
 
   private:
     void clearState() noexcept VL_NONBLOCKING {
         write_ = 0;
+        written_ = 0;
         lp_ = 0.0;
         dcX1_ = 0.0;
         dcY1_ = 0.0;
@@ -123,10 +123,11 @@ class VoiceComb {
     std::vector<float> buf_{};
     std::size_t mask_ = 0;
     std::size_t write_ = 0;
+    std::size_t written_ = 0; // samples written since the last reset, at most the buffer's size
     double sr_ = 48000.0;
     double damp_ = 0.45, dampPole_ = 0.55, dcPole_ = 0.997;
     double tunedHz_ = -1.0, delay_ = 2.0;
-    bool tunedNegative_ = false, used_ = false;
+    bool tunedNegative_ = false;
     double lp_ = 0.0;
     double dcX1_ = 0.0;
     double dcY1_ = 0.0;
