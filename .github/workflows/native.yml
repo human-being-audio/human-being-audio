@@ -113,6 +113,9 @@ jobs:
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
+          # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
+          # reuses the previous cache and downloads only what changed instead of every package in every job.
+          restore-keys: cpm-plugin-v3-${{ runner.os }}-
       - uses: actions/cache/restore@v5
         id: ccache
         with:
@@ -170,6 +173,9 @@ jobs:
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
+          # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
+          # reuses the previous cache and downloads only what changed instead of every package in every job.
+          restore-keys: cpm-plugin-v3-${{ runner.os }}-
       - uses: actions/cache/restore@v5
         id: ccache
         with:
@@ -230,6 +236,9 @@ jobs:
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
+          # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
+          # reuses the previous cache and downloads only what changed instead of every package in every job.
+          restore-keys: cpm-plugin-v3-${{ runner.os }}-
       - uses: actions/cache/restore@v5
         id: ccache
         with:
@@ -284,6 +293,9 @@ jobs:
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
+          # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
+          # reuses the previous cache and downloads only what changed instead of every package in every job.
+          restore-keys: cpm-plugin-v3-${{ runner.os }}-
       - uses: actions/cache@v5
         with:
           path: C:\Program Files\LLVM
