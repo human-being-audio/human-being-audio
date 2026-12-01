@@ -7,7 +7,7 @@ using namespace detail;
 
 void Engine::Impl::prepare(double sampleRate, int oversampling) {
     fs = sampleRate;
-    factor = effectiveOversampling(sampleRate, oversampling);
+    factor = effectiveOversampling(oversampling);
     fo = fs * factor;
     controlOs = kControlPeriodOs;
     controlBase = std::max(1, kControlPeriodOs / factor);
@@ -19,7 +19,7 @@ void Engine::Impl::prepare(double sampleRate, int oversampling) {
     decSub.prepare(factor);
     decL.prepare(factor);
     decR.prepare(factor);
-    const int foldTargetRate = effectiveOversampling(sampleRate, 16);
+    const int foldTargetRate = foldTargetFactor(sampleRate);
     localSub.prepare(factor, foldTargetRate);
     localA.prepare(factor, foldTargetRate);
     localB.prepare(factor, foldTargetRate);

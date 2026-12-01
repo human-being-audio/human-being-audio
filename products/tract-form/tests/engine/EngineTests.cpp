@@ -779,20 +779,24 @@ TEST_CASE("latency equals latencySamples()", "[engine]") {
     CHECK(lead == Catch::Approx(dsp::lr4LowpassLagCycles(noteHz(note), splitHz(s.params, note), fs)).margin(0.5 / 360));
 }
 
-TEST_CASE("oversampling is reduced at high host rates but stays at least 2x", "[engine]") {
+TEST_CASE("Quality runs the factor it names at every host rate", "[engine]") {
     Engine e;
-    e.prepare(44100.0, 64, 16);
-    CHECK(e.oversamplingFactor() == 16);
-    e.prepare(96000.0, 64, 16);
-    CHECK(e.oversamplingFactor() == 8);
-    e.prepare(192000.0, 64, 16);
-    CHECK(e.oversamplingFactor() == 4);
-    e.prepare(192000.0, 64, 4);
-    CHECK(e.oversamplingFactor() == 2);
-    e.prepare(96000.0, 64, 2);
-    CHECK(e.oversamplingFactor() == 2);
-    e.prepare(48000.0, 64, 1);
-    CHECK(e.oversamplingFactor() == 1);
+    for (double rate : {44100.0, 48000.0, 96000.0, 192000.0})
+        for (int factor : {1, 2, 4, 8, 16}) {
+            CAPTURE(rate, factor);
+            e.prepare(rate, 64, factor);
+            CHECK(e.oversamplingFactor() == factor);
+        }
+    // Every factor of the Quality choice, at a high rate, still plays a note cleanly.
+    for (int factor : kQualityFactors) {
+        CAPTURE(factor);
+        Setup s;
+        s.sampleRate = 192000.0;
+        s.oversampling = factor;
+        const auto out = render(s, held(29), frames(0.3, s.sampleRate));
+        REQUIRE(allFinite(out.left));
+        CHECK(maxAbs(out.left) > 0.1);
+    }
 }
 
 TEST_CASE("glide is linear in pitch and takes the glide time", "[engine]") {

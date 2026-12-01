@@ -48,8 +48,7 @@ public:
     Engine& operator=(const Engine&) = delete;
 
     // Allocates. Not real-time safe. `oversampling` is 2, 4, 8 or 16 (1 is
-    // accepted too). At host rates >= 88.2 kHz the factor is halved, and halved
-    // again at >= 176.4 kHz, but never below 2 when 2 or more was requested.
+    // accepted too), and runs as given at every host rate.
     void prepare(double sampleRate, int maxBlockSize, int oversampling);
     void reset() noexcept TF_NONBLOCKING;
     int latencySamples() const noexcept TF_NONBLOCKING;

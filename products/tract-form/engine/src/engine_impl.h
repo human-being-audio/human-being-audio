@@ -101,13 +101,19 @@ using ClipTrip = BaseRate4x;
 constexpr std::size_t kClipPasses = 2;
 constexpr double kPostClipSplitRatio = 1.10;
 
-inline int effectiveOversampling(double sampleRate, int requested) {
+// Quality runs the factor it names at every host rate (the next power of two, at most 16).
+inline int effectiveOversampling(int requested) {
     int factor = 1;
     while (factor < requested && factor < detail::kMaxOversampling)
         factor *= 2;
+    return factor;
+}
+// The fold's own rate, as a factor of the host rate: 16x at 44.1/48 kHz, 8x at 88.2/96 kHz and 4x
+// above (about 768 kHz at every host rate). Where Quality already runs at or above it, the fold runs at
+// Quality's rate.
+inline int foldTargetFactor(double sampleRate) {
     const int divisor = sampleRate >= 176400.0 ? 4 : sampleRate >= 88200.0 ? 2 : 1;
-    const int minimum = requested >= 2 ? 2 : 1;
-    return std::max(minimum, factor / divisor);
+    return detail::kMaxOversampling / divisor;
 }
 
 // Oversampled-domain control values, ramped per oversampled sample.
