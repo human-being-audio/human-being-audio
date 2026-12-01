@@ -44,7 +44,7 @@ class LinkPluginModel final : public ui::LinkModel {
 
     // StudioPluginEditor preset-menu hooks (unused by satellite UI, satisfied for template instantiation).
     std::function<void(visage::Frame&)> openHostPresetMenu;
-    std::vector<ui::PresetInfo> presets() const { return {}; }
+    std::vector<hba::kit::PresetInfo> presets() const { return {}; }
     std::string presetName() const { return {}; }
     void loadPreset(int) {}
     void savePreset() {}

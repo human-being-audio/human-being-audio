@@ -10,6 +10,7 @@
 #include "lg/engine.h"
 #include "lg/song.h"
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -71,11 +72,13 @@ struct WirePerformance {
     std::uint8_t previewing = 0;
     double previewBeat = 0.0;
     std::uint64_t generation = 0;
+    std::array<float, kMacroCount> macros{}; // the leader's macros, so a follower's part plays as the leader's would
 };
 
 WirePerformance toWire(const Performance& p, std::uint64_t epoch) noexcept;
 
 // A performance is taken only when every field is in range for some song: a known item kind, section and bridge
+// indices, macros in 0..1,
 // indices below kMaxSections / kMaxBridges (or -1 where "none" is allowed), fits up to kMaxBridgeBars, a hold pass up
 // to kMaxHoldPass, flags of 0 or 1, and finite clocks. Otherwise `out` is left as it was and this returns false. The
 // follower's engine then checks the indices against its own song (Engine::follow).
@@ -95,7 +98,7 @@ std::optional<Song> decodeSong(std::string_view json);
 std::string cleanSongName(std::string_view raw);
 
 #if !defined(_WIN32)
-// POSIX: one segment per user, "/hba_lg_link_v2_<uid>" (Darwin allows 31 characters; this is at most 26).
+// POSIX: one segment per user, "/hba_lg_link_v3_<uid>" (Darwin allows 31 characters; this is at most 26).
 std::string segmentName(std::uint32_t uid);
 
 // The segment is used only when this user owns it and no other user may read or write it.

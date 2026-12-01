@@ -695,7 +695,8 @@ std::vector<int> scalePcs(Key k) {
 }
 
 std::vector<int> modalScalePcs(Key k, float brightness) {
-    if (std::abs(brightness - 0.5f) <= 0.04f)
+    const int idx = moodModeIndex(k.mode, brightness);
+    if (idx < 0)
         return scalePcs(k);
     // Six-mode brightness spectrum: Phrygian (dark) -> Aeolian -> Dorian -> Mixolydian -> Ionian -> Lydian (bright).
     static constexpr std::array<std::array<int, 7>, 6> kModes{{
@@ -706,26 +707,6 @@ std::vector<int> modalScalePcs(Key k, float brightness) {
         {0, 2, 4, 5, 7, 9, 11}, // 4: Ionian
         {0, 2, 4, 6, 7, 9, 11}, // 5: Lydian (brightest)
     }};
-    int idx = k.mode == Mode::minor ? 1 : 4;
-    if (k.mode == Mode::minor) {
-        if (brightness < 0.24f)
-            idx = 0; // Phrygian
-        else if (brightness < 0.58f)
-            idx = 1; // Aeolian
-        else if (brightness < 0.84f)
-            idx = 2; // Dorian
-        else
-            idx = 3; // Mixolydian lift
-    } else {
-        if (brightness < 0.22f)
-            idx = 2; // Dorian shadow
-        else if (brightness < 0.44f)
-            idx = 3; // Mixolydian warm
-        else if (brightness < 0.76f)
-            idx = 4; // Ionian
-        else
-            idx = 5; // Lydian shimmer
-    }
     std::vector<int> out;
     for (int iv : kModes[static_cast<std::size_t>(idx)])
         out.push_back(mod12(k.tonic + iv));
@@ -1536,25 +1517,17 @@ void applyGroove(std::vector<Note>& notes, const StutterCells& cells, const std:
     notes = std::move(out);
 }
 
-// Deterministic global 16th-note Swing and Humanize micro-feel.
-void applyFeel(std::vector<Note>& notes, float swing, float humanize, std::uint32_t seed, int totalSteps) {
-    if (swing <= 1e-4f && humanize <= 1e-4f)
+// Deterministic Humanize micro-feel. (Swing is not written into the notes: it plays live, in lg::playNote.)
+void applyFeel(std::vector<Note>& notes, float humanize, std::uint32_t seed, int totalSteps) {
+    if (humanize <= 1e-4f)
         return;
 
-    const float swingShift = std::clamp(swing, 0.0f, 0.65f) * 0.5f; // max ~0.325 step = classic 66% triplet swing
     const float humAmt = std::clamp(humanize, 0.0f, 1.0f);
     const float maxT = static_cast<float>(std::max(1, totalSteps));
 
     for (std::size_t i = 0; i < notes.size(); ++i) {
         auto& n = notes[i];
         float delta = 0.0f;
-
-        // 16th-note swing: delay off-beat 16th steps (1, 3, 5, 7...)
-        if (swingShift > 1e-4f) {
-            const float nearestInt = std::round(n.start);
-            if (std::abs(n.start - nearestInt) < 0.18f && (static_cast<int>(nearestInt) & 1) != 0)
-                delta += swingShift;
-        }
 
         // Deterministic micro-timing & velocity humanize
         if (humAmt > 1e-4f) {
@@ -1573,7 +1546,7 @@ void applyFeel(std::vector<Note>& notes, float swing, float humanize, std::uint3
         n.start = newStart;
     }
 
-    // Re-trim monophonic roles (Bass & Melody) so swung/humanized notes never overlap.
+    // Re-trim monophonic roles (Bass & Melody) so humanized notes never overlap.
     std::stable_sort(notes.begin(), notes.end(), [](const Note& a, const Note& b) { return a.start < b.start; });
     for (Role monoRole : {Role::bass, Role::melody}) {
         Note* prev = nullptr;
@@ -2113,7 +2086,7 @@ Pattern buildPattern(const Song& song, ItemRef item, int barsOverride,
     applyGroove(pat.notes, pat.cells, pat.spans, song.grooveMask, hasSlamCells, melReg, total);
     if (song.hocketArp)
         applyHocketArp(pat.notes, pat.spans, total);
-    applyFeel(pat.notes, song.swing, song.humanize, fnv1a(key) ^ song.harmonySeed, total);
+    applyFeel(pat.notes, song.humanize, fnv1a(key) ^ song.harmonySeed, total);
 
     std::erase_if(pat.notes, [](const Note& n) { return n.pitch < 0 || n.pitch > 127 || !(n.dur > 0.0f); });
     std::stable_sort(pat.notes.begin(), pat.notes.end(),
@@ -2267,6 +2240,27 @@ float scorePartCandidate(const Pattern& candidate, Role role, const Pattern* pre
         score += (1.0f - std::min(1.0f, colRatio)) * 2.5f;
 
     return score;
+}
+
+int moodModeIndex(Mode mode, float brightness) noexcept {
+    if (std::abs(brightness - 0.5f) <= 0.04f)
+        return -1; // the key's own scale
+    if (mode == Mode::minor) {
+        if (brightness < 0.24f)
+            return 0; // Phrygian
+        if (brightness < 0.58f)
+            return 1; // Aeolian
+        if (brightness < 0.84f)
+            return 2; // Dorian
+        return 3;     // Mixolydian lift
+    }
+    if (brightness < 0.22f)
+        return 2; // Dorian shadow
+    if (brightness < 0.44f)
+        return 3; // Mixolydian warm
+    if (brightness < 0.76f)
+        return 4; // Ionian
+    return 5;     // Lydian shimmer
 }
 
 } // namespace lg

@@ -59,7 +59,10 @@ std::optional<float> readCurve(const Model& model, const std::string& key) {
     return std::nullopt;
 }
 
-std::optional<float> readValue(const Model& model, const std::string& key) {
+std::optional<float> readValue(const Model& model, const std::string& key, const ScriptHooks& hooks) {
+    if (hooks.value)
+        if (auto v = hooks.value(key))
+            return v;
     if (auto id = findKey(model, key))
         return model.get(*id);
     if (auto v = readCurve(model, key))
@@ -164,7 +167,7 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
         } else if (cmd == "print") {
             std::string key;
             ls >> key;
-            if (auto v = readValue(model, key))
+            if (auto v = readValue(model, key, hooks))
                 std::cout << key << " = " << *v << "  (gestures open: " << open() << ")\n";
         } else if (cmd == "expect") { // the value a parameter (or a route) must hold here
             std::string key;
@@ -172,7 +175,7 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             ls >> key >> want;
             if (!(ls >> tolerance))
                 tolerance = 1.0e-3f * std::max(1.0f, std::abs(want));
-            const auto value = readValue(model, key);
+            const auto value = readValue(model, key, hooks);
             const float got = value ? *value : std::nanf("");
             if (!value || !(std::abs(got - want) <= tolerance)) {
                 std::cerr << "expect " << key << ": got " << got << ", wanted " << want << "\n";

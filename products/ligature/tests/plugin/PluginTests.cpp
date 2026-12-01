@@ -630,7 +630,7 @@ TEST_CASE("A shared song is taken only in the exact form a leader publishes", "[
     edited.cycleBridgeChoreo(0, Role::arp, 1);
     edited.setBridgeDropBreath(0, true);
     edited.mutateBridgeChords(1);
-    edited.setSwing(0.3f, true);
+    edited.setParam(ParamId::swing, 0.6f, true);
     edited.setMoodEnergy(0.8f, 0.2f, true);
     edited.pinBar(ItemRef::section(0), Role::melody, 1);
     edited.setSectionName(0, "Caf\xC3\xA9");
@@ -709,7 +709,7 @@ TEST_CASE("A shared song is taken only in the exact form a leader publishes", "[
 
 #if !defined(_WIN32)
 TEST_CASE("The link segment is per user and used only when no one else can open it", "[plugin][link]") {
-    CHECK(link::segmentName(501) == "/hba_lg_link_v2_501");
+    CHECK(link::segmentName(501) == "/hba_lg_link_v3_501");
     CHECK(link::segmentName(std::numeric_limits<std::uint32_t>::max()).size() <= 31u); // Darwin's limit
     CHECK(link::segmentTrusted(501, 0600, 501));
     CHECK(link::segmentTrusted(501, S_IFREG | 0600, 501));

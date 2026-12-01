@@ -56,13 +56,20 @@ void PluginModel::togglePreview(ItemRef from) {
         processor_.pushCommand({CommandKind::previewPlay, itemCode(from)});
 }
 
-int PluginModel::land() const { return landBars(static_cast<int>(processor_.paramValue(ParamId::land) + 0.5f)); }
+void PluginModel::hostBegin(ParamId id) {
+    if (auto* p = processor_.hostParameter(id))
+        p->beginChangeGesture();
+}
 
-void PluginModel::setLand(int bars) { processor_.setParamValue(ParamId::land, static_cast<float>(landChoice(bars))); }
+void PluginModel::hostSet(ParamId id, float real) {
+    if (auto* p = processor_.hostParameter(id))
+        p->setValueNotifyingHost(p->convertTo0to1(real));
+}
 
-bool PluginModel::beat() const { return processor_.paramValue(ParamId::beat) >= 0.5f; }
-
-void PluginModel::setBeat(bool on) { processor_.setParamValue(ParamId::beat, on ? 1.0f : 0.0f); }
+void PluginModel::hostEnd(ParamId id) {
+    if (auto* p = processor_.hostParameter(id))
+        p->endChangeGesture();
+}
 
 void PluginModel::auditionChord(ItemRef item, int span) {
     if (!telemetry_.playing)
@@ -135,8 +142,8 @@ void PluginModel::dragMidi(ui::DragScope scope, ItemRef item, std::optional<Role
     hba::host::dragExternalFile(file, dragSource_);
 }
 
-std::vector<ui::PresetInfo> PluginModel::presets() const {
-    std::vector<ui::PresetInfo> out;
+std::vector<hba::kit::PresetInfo> PluginModel::presets() const {
+    std::vector<hba::kit::PresetInfo> out;
     for (const auto& s : processor_.presets.all())
         out.push_back({s.name, s.category});
     return out;
@@ -145,6 +152,14 @@ std::vector<ui::PresetInfo> PluginModel::presets() const {
 void PluginModel::loadPreset(int index) {
     if (!following())
         processor_.loadPreset(index);
+}
+
+bool PluginModel::presetJson(int index, std::string& json) const {
+    const auto& all = processor_.presets.all();
+    if (index < 0 || index >= static_cast<int>(all.size()))
+        return false;
+    json = serialiseSong(all[static_cast<std::size_t>(index)]);
+    return true;
 }
 
 void PluginModel::stepPreset(int delta) {

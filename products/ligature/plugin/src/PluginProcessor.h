@@ -79,6 +79,7 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     double lastBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
     float paramValue(ParamId id) const;
     void setParamValue(ParamId id, float value);
+    juce::RangedAudioParameter* hostParameter(ParamId id) const; // null for a song parameter
     // Message thread, 20 times a second: collects the captured performance and keeps linked instances in step.
     void serviceMessageThread();
 
@@ -94,6 +95,7 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
         bool reset = false; // the transport started: begin a new capture
     };
 
+    static BusesProperties busesProperties();
     void timerCallback() override;
     void publishSong();
     void handleInput(const juce::MidiBuffer& midi, int numSamples, bool perform, bool leading);
@@ -135,6 +137,7 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     int lastLinkGroup_ = 0;
     std::atomic<int> lastScene_{0}; // written on the message thread by prepare/restore, read by processBlock
     std::uint64_t followerSongGeneration_ = 0;
+    std::uint64_t publishedPatterns_ = ~0ull; // the Document::patternRevision() the engine has compiled
     std::atomic<double> lastBpm_{122.0};
     double sampleRate_ = 48000.0;
 

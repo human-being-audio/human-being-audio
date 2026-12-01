@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "lg/song.h"
 
+#include <hba/core/preset_json.h>
+#include <hba/dsp/lane_math.h>
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -422,7 +425,6 @@ void normalise(Song& song) {
     }
     song.bpm = std::clamp(std::isfinite(song.bpm) ? song.bpm : 122.0, 40.0, 220.0);
     song.grooveMask &= 0x0Fu;
-    song.swing = std::clamp(std::isfinite(song.swing) ? song.swing : 0.0f, 0.0f, 0.65f);
     song.humanize = std::clamp(std::isfinite(song.humanize) ? song.humanize : 0.0f, 0.0f, 1.0f);
     song.modalBrightness = std::clamp(std::isfinite(song.modalBrightness) ? song.modalBrightness : 0.5f, 0.0f, 1.0f);
     song.energy = std::clamp(std::isfinite(song.energy) ? song.energy : 0.55f, 0.0f, 1.0f);
@@ -436,6 +438,129 @@ void normalise(Song& song) {
     std::erase_if(song.barSeeds, [&](const BarSeed& bs) {
         return !validItem(bs.item) || bs.bar < 0 || bs.bar >= itemBars(song, bs.item);
     });
+    for (int i = static_cast<int>(ParamId::chordsVelocity); i <= static_cast<int>(ParamId::motion2Feel); ++i)
+        setPlayValue(song.play, static_cast<ParamId>(i), playValue(song.play, static_cast<ParamId>(i)));
+    for (auto& r : song.play.matrix) {
+        const int source = static_cast<int>(r.source);
+        const int dest = static_cast<int>(r.dest);
+        r.amount = std::isfinite(r.amount) ? std::clamp(r.amount, -1.0f, 1.0f) : 0.0f;
+        if (source < 0 || source >= kModSourceCount || dest < 0 || dest >= kParamCount || !isDestination(r.dest)) {
+            r.source = ModSource::off;
+            r.dest = ParamId::chordsVelocity;
+        }
+    }
+    for (auto& m : song.macros)
+        m = std::isfinite(m) ? std::clamp(m, 0.0f, 1.0f) : 0.0f;
+}
+
+namespace {
+
+// Which of a part's song settings a parameter is, or -1.
+int partFieldOf(ParamId id, int& part) {
+    for (int p = 0; p < kPartCount; ++p)
+        for (const auto f : {PartField::style, PartField::density, PartField::reg, PartField::rate})
+            if (partParam(p, f) == id) {
+                part = p;
+                return static_cast<int>(f);
+            }
+    return -1;
+}
+
+} // namespace
+
+float songParam(const Song& song, ParamId id) {
+    if (isPlayParam(id))
+        return playValue(song.play, id);
+    const int i = static_cast<int>(id);
+    if (i >= static_cast<int>(ParamId::macro1) && i < static_cast<int>(ParamId::macro1) + kMacroCount)
+        return song.macros[static_cast<std::size_t>(i - static_cast<int>(ParamId::macro1))];
+    int part = 0;
+    const int field = partFieldOf(id, part);
+    if (field >= 0) {
+        const auto& p = song.parts[static_cast<std::size_t>(part)];
+        switch (static_cast<PartField>(field)) {
+        case PartField::style:
+            return static_cast<float>(p.style);
+        case PartField::density:
+            return p.density;
+        case PartField::reg:
+            return static_cast<float>(registerChoice(p.reg));
+        case PartField::rate:
+            return static_cast<float>(rateChoice(p.rate));
+        default:
+            break;
+        }
+    }
+    switch (id) {
+    case ParamId::humanize:
+        return song.humanize;
+    case ParamId::energy:
+        return song.energy;
+    case ParamId::mood:
+        return song.modalBrightness;
+    case ParamId::tempo:
+        return std::clamp(static_cast<float>(song.bpm), spec(id).min, spec(id).max);
+    case ParamId::voiceLead:
+        return song.voiceLead ? 1.0f : 0.0f;
+    default:
+        break;
+    }
+    return spec(id).def;
+}
+
+void setSongParam(Song& song, ParamId id, float value) {
+    if (isPlayParam(id)) {
+        setPlayValue(song.play, id, value);
+        return;
+    }
+    const auto& s = spec(id);
+    const float v = std::isfinite(value) ? std::clamp(value, s.min, s.max) : s.def;
+    const int choice = static_cast<int>(std::lround(v));
+    const int i = static_cast<int>(id);
+    if (i >= static_cast<int>(ParamId::macro1) && i < static_cast<int>(ParamId::macro1) + kMacroCount) {
+        song.macros[static_cast<std::size_t>(i - static_cast<int>(ParamId::macro1))] = v;
+        return;
+    }
+    int part = 0;
+    const int field = partFieldOf(id, part);
+    if (field >= 0) {
+        auto& p = song.parts[static_cast<std::size_t>(part)];
+        switch (static_cast<PartField>(field)) {
+        case PartField::style:
+            p.style = choice;
+            return;
+        case PartField::density:
+            p.density = v;
+            return;
+        case PartField::reg:
+            p.reg = choice - 1;
+            return;
+        case PartField::rate:
+            p.rate = rateOfChoice(choice);
+            return;
+        default:
+            return;
+        }
+    }
+    switch (id) {
+    case ParamId::humanize:
+        song.humanize = v;
+        return;
+    case ParamId::energy:
+        song.energy = v;
+        return;
+    case ParamId::mood:
+        song.modalBrightness = v;
+        return;
+    case ParamId::tempo:
+        song.bpm = static_cast<double>(v);
+        return;
+    case ParamId::voiceLead:
+        song.voiceLead = v >= 0.5f;
+        return;
+    default:
+        return;
+    }
 }
 
 std::vector<ItemRef> stripOrder(const Song& song) {
@@ -470,6 +595,92 @@ StutterCells& itemStutter(Song& song, ItemRef item) {
                            : song.sections[static_cast<std::size_t>(item.index)].stutter;
 }
 
+namespace {
+
+json playJson(const Play& play) {
+    json pj = json::object();
+    const auto perPart = [&](const std::array<float, kPartCount>& values) {
+        json o = json::object();
+        for (int r = 0; r < kPartCount; ++r)
+            o[std::string(roleName(static_cast<Role>(r)))] = values[static_cast<std::size_t>(r)];
+        return o;
+    };
+    pj["velocity"] = perPart(play.velocity);
+    pj["length"] = perPart(play.length);
+    pj["octave"] = perPart(play.octave);
+    pj["strum"] = play.strum;
+    pj["swing"] = play.swing;
+    json motion = json::array();
+    for (int m = 0; m < kMotionCount; ++m) {
+        const auto& mo = play.motion[static_cast<std::size_t>(m)];
+        const auto label = [m](MotionField f, int value) {
+            return formatValue(motionParam(m, f), static_cast<float>(value));
+        };
+        json mj = {{"shape", label(MotionField::shape, mo.shape)},
+                   {"mode", label(MotionField::mode, mo.mode)},
+                   {"length", label(MotionField::length, mo.length)},
+                   {"feel", label(MotionField::feel, mo.feel)},
+                   {"speed", mo.speed},
+                   {"phase", mo.phase},
+                   {"swing", mo.swing},
+                   {"depth", mo.depth}};
+        if (mo.curve.count > 0)
+            mj["curve"] = json(hba::core::writeCurveJson(mo.curve));
+        motion.push_back(std::move(mj));
+    }
+    pj["motion"] = std::move(motion);
+    return pj;
+}
+
+void readNumber(const json& j, std::string_view key, Play& play, ParamId id) {
+    const auto it = j.find(std::string(key));
+    if (it != j.end() && it->is_number())
+        setPlayValue(play, id, it->get<float>());
+}
+
+void readChoice(const json& j, std::string_view key, Play& play, ParamId id) {
+    const auto it = j.find(std::string(key));
+    if (it == j.end() || !it->is_string())
+        return;
+    if (const auto v = parseValueText(id, it->get<std::string>()))
+        setPlayValue(play, id, *v);
+}
+
+void readPlay(const json& pj, Play& play) {
+    for (const auto& [name, field] : {std::pair{"velocity", PartField::velocity},
+                                      std::pair{"length", PartField::length}, std::pair{"octave", PartField::octave}}) {
+        const auto it = pj.find(name);
+        if (it == pj.end() || !it->is_object())
+            continue;
+        for (int r = 0; r < kPartCount; ++r)
+            readNumber(*it, roleName(static_cast<Role>(r)), play, partParam(r, field));
+    }
+    readNumber(pj, "strum", play, ParamId::strum);
+    readNumber(pj, "swing", play, ParamId::swing);
+    const auto motion = pj.find("motion");
+    if (motion == pj.end() || !motion->is_array())
+        return;
+    for (std::size_t m = 0; m < motion->size() && m < static_cast<std::size_t>(kMotionCount); ++m) {
+        const auto& mj = (*motion)[m];
+        if (!mj.is_object())
+            continue;
+        const int k = static_cast<int>(m);
+        readChoice(mj, "shape", play, motionParam(k, MotionField::shape));
+        readChoice(mj, "mode", play, motionParam(k, MotionField::mode));
+        readChoice(mj, "length", play, motionParam(k, MotionField::length));
+        readChoice(mj, "feel", play, motionParam(k, MotionField::feel));
+        readNumber(mj, "speed", play, motionParam(k, MotionField::speed));
+        readNumber(mj, "phase", play, motionParam(k, MotionField::phase));
+        readNumber(mj, "swing", play, motionParam(k, MotionField::swing));
+        readNumber(mj, "depth", play, motionParam(k, MotionField::depth));
+        if (mj.contains("curve"))
+            if (const auto curve = hba::core::readCurveJson(hba::core::Json(mj["curve"])))
+                play.motion[m].curve = *curve;
+    }
+}
+
+} // namespace
+
 std::string serialiseSong(const Song& song) {
     json j;
     j["format"] = 2;
@@ -483,8 +694,6 @@ std::string serialiseSong(const Song& song) {
         j["harmonySeed"] = song.harmonySeed;
     if (song.grooveMask != 0x0Fu)
         j["grooveMask"] = song.grooveMask;
-    if (song.swing > 0.0f)
-        j["swing"] = song.swing;
     if (song.humanize > 0.0f)
         j["humanize"] = song.humanize;
     if (std::abs(song.modalBrightness - 0.5f) > 1e-4f)
@@ -579,6 +788,16 @@ std::string serialiseSong(const Song& song) {
                           {"seed", e.seed}});
         j["barSeeds"] = bs;
     }
+    j["play"] = playJson(song.play);
+    if (std::any_of(song.play.matrix.begin(), song.play.matrix.end(), [](const ModRoute& r) { return r.active(); }))
+        j["modMatrix"] = json(hba::core::writeRoutesJson(
+            song.play.matrix, false, [](ModSource s) { return modSourceInfo(s).name; },
+            [](ParamId id) { return spec(id).key; }));
+    if (std::any_of(song.macroNames.begin(), song.macroNames.end(), [](const std::string& n) { return !n.empty(); }))
+        j["macroNames"] = song.macroNames;
+    for (int k = 0; k < kMacroCount; ++k)
+        if (song.macros[static_cast<std::size_t>(k)] != 0.0f)
+            j[std::string(spec(macroParam(k)).key)] = song.macros[static_cast<std::size_t>(k)];
     return j.dump(2);
 }
 
@@ -608,7 +827,9 @@ std::optional<Song> parseSongJson(std::string_view text) {
     song.harmonyLocked = j.value("harmonyLocked", false);
     song.harmonySeed = j.value("harmonySeed", 1u);
     song.grooveMask = static_cast<std::uint8_t>(j.value("grooveMask", 15));
-    song.swing = j.value("swing", 0.0f);
+    // Songs from before swing played live wrote it into the notes: 0..0.65 of a sixteenth's delay.
+    if (j.contains("swing") && j["swing"].is_number())
+        song.play.swing = 0.5f + 0.25f * std::clamp(j["swing"].get<float>(), 0.0f, 0.65f);
     song.humanize = j.value("humanize", 0.0f);
     song.modalBrightness = j.value("modalBrightness", 0.5f);
     song.energy = j.value("energy", 0.55f);
@@ -715,6 +936,31 @@ std::optional<Song> parseSongJson(std::string_view text) {
             bs.seed = bj.value("seed", 1u);
             song.barSeeds.push_back(bs);
         }
+    if (j.contains("play") && j["play"].is_object())
+        readPlay(j["play"], song.play);
+    if (j.contains("modMatrix") && j["modMatrix"].is_array()) {
+        std::size_t slot = 0;
+        for (const auto& entry : j["modMatrix"]) {
+            const auto route = hba::core::readRouteJson<ModRoute>(
+                hba::core::Json(entry), [](const std::string& name) { return modSourceFromName(name); },
+                [](const std::string& key) -> std::optional<ParamId> {
+                    const auto id = paramFromKey(key);
+                    return id && isDestination(*id) ? id : std::nullopt;
+                },
+                false);
+            if (route && route->active() && slot < song.play.matrix.size())
+                song.play.matrix[slot++] = *route;
+        }
+    }
+    if (j.contains("macroNames") && j["macroNames"].is_array())
+        for (std::size_t k = 0; k < j["macroNames"].size() && k < song.macroNames.size(); ++k)
+            if (j["macroNames"][k].is_string())
+                song.macroNames[k] = j["macroNames"][k].get<std::string>();
+    for (int k = 0; k < kMacroCount; ++k) {
+        const std::string key(spec(macroParam(k)).key);
+        if (j.contains(key) && j[key].is_number())
+            song.macros[static_cast<std::size_t>(k)] = j[key].get<float>();
+    }
     normalise(song);
     return song;
 }

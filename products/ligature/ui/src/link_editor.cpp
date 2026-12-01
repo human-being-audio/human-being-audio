@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "lg/ui/link_editor.h"
 
-#include "theme.h"
+#include "link_look.h"
 
 #include <embedded/lg_brand.h>
 #include <visage/ui.h>
@@ -17,6 +17,8 @@
 #include <string>
 
 namespace lg::ui {
+
+using namespace look;
 
 namespace {
 

@@ -14,6 +14,24 @@ constexpr double kEps = 1e-7;
 constexpr int kMaxSounding = 256;
 constexpr int kMaxPending = 32;
 constexpr int kMaxSynthEvents = 1024;
+constexpr int kMaxQueued = 1024; // played notes waiting for their onset (swing and strum delay them past a block)
+constexpr double kMaxSegmentBeats = 1.0; // the timeline is run in steps of at most a beat, which bounds the queue
+
+constexpr int at(ParamId id) noexcept LG_NONBLOCKING { return static_cast<int>(id); }
+
+// Does a route into `dest` move a note of `part`? Its own velocity, length and octave; swing; strum for chords; and
+// the modulators, which every note reads.
+constexpr bool reaches(ParamId dest, int part) noexcept LG_NONBLOCKING {
+    const int d = at(dest);
+    for (const auto first : {ParamId::chordsVelocity, ParamId::chordsLength, ParamId::chordsOctave})
+        if (d >= at(first) && d < at(first) + kPartCount)
+            return d - at(first) == part;
+    if (dest == ParamId::swing)
+        return true;
+    if (dest == ParamId::strum)
+        return part == static_cast<int>(Role::chords);
+    return d >= at(ParamId::motion1Speed) && d <= at(ParamId::motion2Depth);
+}
 
 struct Sounding {
     std::uint8_t channel = 0;
@@ -51,6 +69,18 @@ struct Engine::Impl {
 
     Performance perf;
     std::uint64_t lastFollowed = 0;
+    bool followed = false; // follow() was called for the coming block
+
+    // Played notes in order of their onset, sent in the block their onset falls in.
+    struct Queued {
+        double on = 0.0;
+        double off = 0.0;
+        std::uint8_t role = 0;
+        std::uint8_t pitch = 0;
+        std::uint8_t velocity = 0;
+    };
+    std::array<Queued, kMaxQueued> queued{};
+    int queuedCount = 0;
 
     std::array<Command, kMaxPending> pending{};
     int pendingCount = 0;
@@ -76,10 +106,13 @@ struct Engine::Impl {
 
     // Per-block context
     const CompiledSong* song = nullptr;
+    const Play* live = nullptr; // the PlayState being played
+    double bpm = 122.0;
     EngineParams params;
     MidiOutBuffer* out = nullptr;
     double beat0 = 0.0;
     double beatsPerSample = 0.0;
+    double blockEnd = 0.0; // the beat the block ends on
     int numSamples = 0;
     double lastStepBeat = -1.0; // the last 16th the drums fired on
 
@@ -137,10 +170,14 @@ struct Engine::Impl {
             noteOff(soundingCount - 1, offset);
     }
 
+    // Ends the notes due by `untilBeat`. One that ends after this block (even by less than kEps) waits for the next
+    // block, where its sample is.
     void endDue(double untilBeat) noexcept LG_NONBLOCKING {
-        for (int i = soundingCount - 1; i >= 0; --i)
-            if (sounding[static_cast<std::size_t>(i)].end <= untilBeat + kEps)
-                noteOff(i, offsetOf(sounding[static_cast<std::size_t>(i)].end));
+        for (int i = soundingCount - 1; i >= 0; --i) {
+            const double end = sounding[static_cast<std::size_t>(i)].end;
+            if (end <= untilBeat + kEps && end < blockEnd)
+                noteOff(i, offsetOf(end));
+        }
     }
 
     void noteOn(int role, int pitch, int velocity, double onBeat, double offBeat) noexcept LG_NONBLOCKING {
@@ -287,12 +324,76 @@ struct Engine::Impl {
         auditionRemaining = static_cast<int>(sampleRate * 1.1);
     }
 
-    // Plays the notes of `pattern` whose start falls in [p0, p1) beats of pattern time; `base` is the absolute beat
-    // of pattern time 0. When holding a bridge across passes, escalates velocity, Arp shimmer, and double-time urgency.
+    // The note as Play plays it, queued for its onset. Telemetry follows what each note made of the routes.
+    void queueNote(const WrittenNote& written, const PlayContext& context) noexcept LG_NONBLOCKING {
+        const int role = std::clamp(written.part, 0, kRoleCount - 1);
+        if (!song->audible[static_cast<std::size_t>(role)] || (params.outputRole >= 0 && role != params.outputRole))
+            return;
+        PlayReading reading;
+        const PlayedNote note = playNote(*live, written, context, &reading);
+        noteTelemetry(role, reading);
+        if (note.velocity <= 0 || queuedCount >= kMaxQueued)
+            return;
+        int i = queuedCount++;
+        for (; i > 0 && queued[static_cast<std::size_t>(i - 1)].on > note.on; --i)
+            queued[static_cast<std::size_t>(i)] = queued[static_cast<std::size_t>(i - 1)];
+        queued[static_cast<std::size_t>(i)] = {note.on, note.off, static_cast<std::uint8_t>(role),
+                                               static_cast<std::uint8_t>(note.pitch),
+                                               static_cast<std::uint8_t>(note.velocity)};
+    }
+
+    // Sends every queued note whose onset is before `until`, in order.
+    void emitDue(double until) noexcept LG_NONBLOCKING {
+        int n = 0;
+        for (; n < queuedCount && queued[static_cast<std::size_t>(n)].on < until; ++n) {
+            const auto q = queued[static_cast<std::size_t>(n)];
+            endDue(q.on); // a repeat inside one block must not end its predecessor late
+            noteOn(q.role, q.pitch, q.velocity, q.on, q.off);
+        }
+        if (n == 0)
+            return;
+        for (int i = n; i < queuedCount; ++i)
+            queued[static_cast<std::size_t>(i - n)] = queued[static_cast<std::size_t>(i)];
+        queuedCount -= n;
+    }
+
+    void noteTelemetry(int part, const PlayReading& r) noexcept LG_NONBLOCKING {
+        auto& t = tele;
+        const auto copy = [&](int id) noexcept LG_NONBLOCKING {
+            t.played[static_cast<std::size_t>(id)] = r.played[static_cast<std::size_t>(id)];
+        };
+        copy(at(ParamId::chordsVelocity) + part);
+        copy(at(ParamId::chordsLength) + part);
+        copy(at(ParamId::chordsOctave) + part);
+        copy(at(ParamId::swing));
+        if (part == static_cast<int>(Role::chords))
+            copy(at(ParamId::strum));
+        for (int id = at(ParamId::motion1Speed); id <= at(ParamId::motion2Depth); ++id)
+            copy(id);
+        for (std::size_t k = 0; k < t.route.size(); ++k)
+            if (live->matrix[k].active() && reaches(live->matrix[k].dest, part))
+                t.route[k] = r.route[k];
+        t.source[static_cast<std::size_t>(ModSource::random)] = r.source[static_cast<std::size_t>(ModSource::random)];
+    }
+
+    // Play's values at their base, before any note has moved them.
+    void resetPlayedTelemetry() noexcept LG_NONBLOCKING {
+        for (int id = at(ParamId::chordsVelocity); id <= at(ParamId::motion2Feel); ++id)
+            tele.played[static_cast<std::size_t>(id)] = playValue(*live, static_cast<ParamId>(id));
+        tele.route = {};
+    }
+
+    // Queues the notes of `pattern` whose start falls in [p0, p1) beats of pattern time; `base` is the absolute beat
+    // of pattern time 0. A held bridge's second pass on retriggers the second half of long chord and arp notes.
     void scan(const CompiledPattern& pattern, double p0, double p1, double base,
-              int holdPass = 0) noexcept LG_NONBLOCKING {
+              const PlayContext& context) noexcept LG_NONBLOCKING {
         const float s0 = static_cast<float>(p0 * 4.0), s1 = static_cast<float>(p1 * 4.0);
-        const float velScale = holdPass <= 0 ? 1.0f : (holdPass == 1 ? 1.12f : 1.24f);
+        const int holdPass = context.holdPass;
+        const auto longHit = [](const CompiledNote& n) noexcept LG_NONBLOCKING {
+            return (n.role == static_cast<std::uint8_t>(Role::chords) ||
+                    n.role == static_cast<std::uint8_t>(Role::arp)) &&
+                   (n.end - n.start) >= 2.0f;
+        };
         int lo = 0, hi = pattern.count;
         while (lo < hi) {
             const int mid = (lo + hi) / 2;
@@ -305,21 +406,10 @@ struct Engine::Impl {
             const auto& n = pattern.notes[static_cast<std::size_t>(i)];
             if (n.start >= s1 - 1e-5f)
                 break;
-            const double onBeat = base + n.start / 4.0;
-            double offBeat = base + n.end / 4.0;
-            const bool doublePulse =
-                holdPass >= 2 &&
-                (n.role == static_cast<std::uint8_t>(Role::chords) || n.role == static_cast<std::uint8_t>(Role::arp)) &&
-                (n.end - n.start) >= 2.0f;
-            if (doublePulse)
-                offBeat = base + (n.start + (n.end - n.start) * 0.48f) / 4.0;
-            int pitch = n.pitch;
-            if (holdPass >= 1 && n.role == static_cast<std::uint8_t>(Role::arp) && pitch + 12 <= 96)
-                pitch += 12;
-            const int vel =
-                std::clamp(static_cast<int>(std::lround(static_cast<float>(n.velocity) * velScale)), 1, 127);
-            endDue(onBeat); // a repeat inside one block must not end its predecessor late
-            noteOn(n.role, pitch, vel, onBeat, offBeat);
+            WrittenNote w = writtenNote(pattern, i, base);
+            if (holdPass >= 2 && longHit(n)) // the double pulse: the first hit stops short of the retrigger
+                w.end = base + (n.start + (n.end - n.start) * 0.48f) / 4.0;
+            queueNote(w, context);
         }
         // Pass 2+ Escalating Hold: retrigger the second half of sustained Chord/Arp hits for urgent double-time lift.
         if (holdPass >= 2) {
@@ -327,24 +417,76 @@ struct Engine::Impl {
                 const auto& n = pattern.notes[static_cast<std::size_t>(i)];
                 if (n.start >= s1)
                     break;
-                if (n.role != static_cast<std::uint8_t>(Role::chords) && n.role != static_cast<std::uint8_t>(Role::arp))
-                    continue;
-                if ((n.end - n.start) < 2.0f)
+                if (!longHit(n))
                     continue;
                 const float midStep = n.start + (n.end - n.start) * 0.5f;
                 if (midStep >= s0 - 1e-5f && midStep < s1 - 1e-5f) {
-                    const double onBeat = base + midStep / 4.0;
-                    const double offBeat = base + n.end / 4.0;
-                    int pitch = n.pitch;
-                    if (n.role == static_cast<std::uint8_t>(Role::arp) && pitch + 12 <= 96)
-                        pitch += 12;
-                    const int vel =
-                        std::clamp(static_cast<int>(std::lround(static_cast<float>(n.velocity) * 1.18f)), 1, 127);
-                    endDue(onBeat);
-                    noteOn(n.role, pitch, vel, onBeat, offBeat);
+                    WrittenNote w = writtenNote(pattern, i, base);
+                    w.onset = base + midStep / 4.0;
+                    // Played at the hold's 1.24: about 1.18 of the written velocity.
+                    w.velocity =
+                        std::clamp(static_cast<int>(std::lround(static_cast<float>(n.velocity) * 0.95f)), 1, 127);
+                    queueNote(w, context);
                 }
             }
         }
+    }
+
+    // Where the playing item's pass that holds `beat` began, how long it is, and the rest a route reads.
+    double sectionPassStart(double beat, double len) const noexcept LG_NONBLOCKING {
+        double k = std::floor((beat - perf.anchor) / len);
+        if (beat < perf.anchor + k * len)
+            k -= 1.0;
+        else if (beat >= perf.anchor + (k + 1.0) * len)
+            k += 1.0;
+        return perf.anchor + k * len;
+    }
+
+    PlayContext context(double passStart, double passBeats, bool bridge, int holdPass) const noexcept LG_NONBLOCKING {
+        PlayContext c;
+        c.passStart = passStart;
+        c.passBeats = passBeats;
+        c.bridge = bridge;
+        c.bpm = bpm;
+        c.macros = perf.macros;
+        c.holdPass = holdPass;
+        return c;
+    }
+
+    // A bridge's pass: while held, the first bar it loops; otherwise all of it.
+    PlayContext bridgeContext() const noexcept LG_NONBLOCKING {
+        return context(perf.anchor, perf.hold ? 4.0 : itemBars(perf.item, perf.fit) * 4.0, true,
+                       perf.hold ? perf.holdPass : 0);
+    }
+
+    PlayContext contextAt(double beat) const noexcept LG_NONBLOCKING {
+        if (perf.item.isBridge())
+            return bridgeContext();
+        const double len = itemBars(perf.item, perf.fit) * 4.0;
+        return context(sectionPassStart(beat, len), len, false, 0);
+    }
+
+    // The sources and modulators at the block start.
+    void blockTelemetry() noexcept LG_NONBLOCKING {
+        auto& t = tele;
+        for (int k = 0; k < kMacroCount; ++k) {
+            t.source[static_cast<std::size_t>(macroSource(k))] = perf.macros[static_cast<std::size_t>(k)];
+            t.played[static_cast<std::size_t>(k)] = perf.macros[static_cast<std::size_t>(k)];
+        }
+        if (!validItem(perf.item))
+            return;
+        const PlayContext c = contextAt(beat0);
+        const PlayReading r = readAt(*live, c, beat0, 0);
+        for (const auto s : {ModSource::motion1, ModSource::motion2, ModSource::phrase, ModSource::bridge})
+            t.source[static_cast<std::size_t>(s)] = r.source[static_cast<std::size_t>(s)];
+        for (int m = 0; m < kMotionCount; ++m) {
+            t.motionTime[static_cast<std::size_t>(m)] = motionTime(*live, m, &r);
+            t.motionClock[static_cast<std::size_t>(m)] = motionClock(*live, m, c, beat0);
+            t.motionSend[static_cast<std::size_t>(m)] =
+                r.source[static_cast<std::size_t>(m == 0 ? ModSource::motion1 : ModSource::motion2)];
+        }
+        t.passStart = c.passStart;
+        t.passBeats = c.passBeats;
     }
 
     void drumsFor(const CompiledPattern& pattern, double t0, double t1, double origin,
@@ -381,19 +523,18 @@ struct Engine::Impl {
         if (len <= 0.0)
             return;
         if (perf.item.isBridge()) {
-            scan(pattern, t0 - perf.anchor, t1 - perf.anchor, perf.anchor, perf.hold ? perf.holdPass : 0);
+            scan(pattern, t0 - perf.anchor, t1 - perf.anchor, perf.anchor, bridgeContext());
             drumsFor(pattern, t0, t1, perf.anchor, true);
             return;
         }
-        double p0 = positiveMod(t0 - perf.anchor, len);
-        double base = t0 - p0;
-        double remaining = t1 - t0;
-        while (remaining > kEps) {
-            const double chunk = std::min(remaining, len - p0);
-            scan(pattern, p0, p0 + chunk, base);
-            remaining -= chunk;
-            base += len;
-            p0 = 0.0;
+        // Each pass starts at exactly anchor + k * len: what Phrase, Retrig and the notes' seeds read.
+        double t = t0;
+        for (double k = std::round((sectionPassStart(t0, len) - perf.anchor) / len); t1 - t > kEps; k += 1.0) {
+            const double base = perf.anchor + k * len;
+            const double end = std::min(t1, base + len);
+            if (end > t)
+                scan(pattern, std::max(0.0, t - base), end - base, base, context(base, len, false, 0));
+            t = std::max(t, end);
         }
         drumsFor(pattern, t0, t1, perf.anchor, false);
     }
@@ -532,6 +673,7 @@ struct Engine::Impl {
 
     void startPreview(ItemRef from) noexcept LG_NONBLOCKING {
         endAll(beat0); // a preview restarted while one plays: the old clock's notes end now
+        queuedCount = 0;
         previewPlaying = true;
         previewBeat = 0.0;
         perf.item = validItem(from) ? from : ItemRef::section(0);
@@ -636,10 +778,11 @@ struct Engine::Impl {
         return perf.anchor + itemBars(perf.item, perf.fit) * 4.0;
     }
 
-    // Runs the timeline across [b0, b1): note-ons, note-offs and transitions at their exact beats.
+    // Runs the timeline across [b0, b1): note-ons, note-offs and transitions at their exact beats. A note whose played
+    // onset is later than its written one waits in the queue; one still waiting at a transition plays after it.
     void run(double b0, double b1) noexcept LG_NONBLOCKING {
         double t = b0;
-        for (int guard = 0; guard < 64; ++guard) {
+        for (int guard = 0; guard < 4096; ++guard) {
             // A transition due at (or missed before) t happens first.
             if (perf.planActive && perf.planStart <= t + kEps) {
                 endAll(t);
@@ -676,10 +819,13 @@ struct Engine::Impl {
                 boundary = std::min(boundary, perf.planStart);
             if (perf.item.isBridge())
                 boundary = std::min(boundary, bridgeEdge(t));
+            boundary = std::min(boundary, t + kMaxSegmentBeats);
             play(t, boundary);
+            emitDue(boundary);
             endDue(boundary);
             t = boundary;
         }
+        emitDue(b1);
         endDue(b1);
     }
 
@@ -781,7 +927,12 @@ struct Engine::Impl {
     }
 };
 
-Engine::Engine() : songs_(std::make_unique<TripleBuffer<CompiledSong>>()), impl_(std::make_unique<Impl>()) {}
+Engine::Engine()
+    : songs_(std::make_unique<TripleBuffer<CompiledSong>>()), plays_(std::make_unique<TripleBuffer<PlayState>>()),
+      impl_(std::make_unique<Impl>()) {
+    impl_->live = &plays_->read().play;
+    impl_->resetPlayedTelemetry();
+}
 
 Engine::~Engine() = default;
 
@@ -806,6 +957,7 @@ void Engine::reset() noexcept LG_NONBLOCKING {
     m.flushSounding = m.soundingCount > 0; // a re-prepare mid-play: the instrument downstream still holds them
     m.synthCount = 0;
     m.pendingCount = 0;
+    m.queuedCount = 0;
     m.perf.planActive = false;
     m.perf.hold = false;
     m.perf.holdPass = 0;
@@ -825,6 +977,8 @@ void Engine::command(const Command& c) noexcept LG_NONBLOCKING {
 
 void Engine::follow(const Performance& p) noexcept LG_NONBLOCKING {
     auto& m = *impl_;
+    m.perf.macros = p.macros; // every block, like the preview clock: the leader's macros are not a change
+    m.followed = true;
     // The leader's preview: start and stop with it, on its clock. Re-synced only when it drifts by more than a
     // couple of blocks, since a re-sync reads as a host jump and releases every note.
     if (p.previewing != m.previewPlaying) {
@@ -865,6 +1019,15 @@ void Engine::process(const EngineParams& params, const Transport& host, MidiOutB
     const auto was = m.identity(); // the old song is only readable until acquire()
     const bool newSong = songs_->acquire();
     m.song = &songs_->read();
+    const bool newPlay = plays_->acquire();
+    m.live = &plays_->read().play;
+    m.tele.playRevision = plays_->read().revision;
+    if (newPlay)
+        m.resetPlayedTelemetry();
+    // A leader plays with its host's macros, and so does an engine with no leader this block.
+    if (params.outputRole < 0 || !m.followed)
+        m.perf.macros = params.macros;
+    m.followed = false;
     if (newSong) {
         m.lastStepBeat = -1.0;
         m.reidentify(was);
@@ -905,16 +1068,19 @@ void Engine::process(const EngineParams& params, const Transport& host, MidiOutB
     m.synth.setTempo(bpm);
     m.renderBpm = bpm;
     m.renderPlaying = playing;
+    m.bpm = bpm;
     m.beat0 = hostPlaying ? host.ppq : m.previewBeat;
     m.beatsPerSample = bpm / 60.0 / m.sampleRate;
     m.blockBeats = m.numSamples * m.beatsPerSample;
     const double beat1 = m.beat0 + m.blockBeats;
+    m.blockEnd = beat1;
     if (m.flushSounding) {
         m.endAll(m.beat0);
         m.flushSounding = false;
     }
 
     if (!playing) {
+        m.queuedCount = 0; // stopped: notes waiting for their onset are dropped with the rest
         // Commands while stopped start the preview (handled by apply) or do nothing.
         for (int i = 0; i < m.pendingCount; ++i)
             m.apply(m.pending[static_cast<std::size_t>(i)], m.beat0, false);
@@ -943,6 +1109,7 @@ void Engine::process(const EngineParams& params, const Transport& host, MidiOutB
         m.tele.performance = m.perf;
         m.tele.songRevision = m.song->revision;
         m.tele.barsToStart = m.tele.barsToLand = -1;
+        m.blockTelemetry();
         m.fillSoundingTelemetry();
         return;
     }
@@ -975,6 +1142,7 @@ void Engine::process(const EngineParams& params, const Transport& host, MidiOutB
     } else if (std::abs(m.beat0 - m.expected) > 1e-3) {
         // The host jumped (loop brace, scrub, locate): release everything, land any bridge, drop any plan.
         m.endAll(m.beat0);
+        m.queuedCount = 0;
         m.lastStepBeat = -1.0;
         if (leading)
             m.perf.planActive = false;
@@ -995,6 +1163,7 @@ void Engine::process(const EngineParams& params, const Transport& host, MidiOutB
         m.auditionRemaining = 0;
     }
     m.handleInputs();
+    m.blockTelemetry();
     m.run(m.beat0, beat1);
     m.sortOutput();
     m.render(left, right, m.numSamples);
@@ -1045,6 +1214,7 @@ void Engine::releaseAll(MidiOutBuffer& out) noexcept LG_NONBLOCKING {
     }
     m.releaseSound();
     m.synthCount = 0;
+    m.queuedCount = 0;
     m.wasPlaying = false;
     m.keyNoteCount = {};
     m.lastFollowed = 0; // a follower copies its leader's position afresh when it resumes

@@ -5,6 +5,7 @@
 
 #include "lg/generate.h"
 #include "lg/nonblocking.h"
+#include "lg/perform.h"
 #include "lg/song.h"
 
 #include <array>
@@ -24,6 +25,11 @@ struct CompiledNote {
     std::uint8_t velocity = 100; // 1..127
     std::uint8_t role = 0;
     std::uint8_t span = 0;
+    std::uint8_t chordVoice = 0;  // chords: place among the chord notes starting with it (within 1e-4 steps), lowest 0
+    std::uint8_t chordVoices = 1; // chords: how many start together; others 1
+    std::uint8_t nextPitch = 0;   // bass and melody: the next note's pitch
+    float nextStart = -1.0f;      // bass and melody: the next note's start in steps (a section's last note: the first
+                                  // note's start plus the pattern's length), -1 when none (a bridge's last note)
 };
 
 struct CompiledPattern {
@@ -72,6 +78,11 @@ struct CompiledSong {
 static_assert(std::is_trivially_copyable_v<CompiledSong>);
 
 void compilePattern(const Pattern& pattern, CompiledPattern& out);
+
+// Note `index` of `pattern` as written, with the pattern's step 0 at absolute beat `itemStartBeat`: onset and end at
+// itemStartBeat + step / 4, its chord place, and for bass and melody the next note (nextOnset -1 when none). The
+// engine and the editor both build a note this way and play it through playNote().
+WrittenNote writtenNote(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING;
 void compileSong(const Song& song, CompiledSong& out, std::uint64_t revision);
 // The same song, compiled from the document's pattern cache: patterns the editor already built are reused, and the ones
 // built here are cached for the editor until the next change. Identical output to compileSong(song, out, revision).

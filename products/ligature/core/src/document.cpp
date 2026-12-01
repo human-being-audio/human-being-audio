@@ -97,6 +97,13 @@ std::string_view mutationName(Mutation m) noexcept {
     return "";
 }
 
+VoicingStyle energyVoicing(float energy) noexcept {
+    return energy < 0.28f   ? VoicingStyle::shell
+           : energy < 0.48f ? VoicingStyle::close
+           : energy < 0.74f ? VoicingStyle::drop2
+                            : VoicingStyle::open;
+}
+
 Document::Document() : Document(defaultSong()) {}
 
 Document::Document(Song song) : song_(std::move(song)) { normalise(song_); }
@@ -111,7 +118,15 @@ template <typename Fn> void Document::change(Fn&& fn, bool undoable) {
 
 void Document::changed() {
     ++revision_;
+    ++patternRevision_;
     cache_.clear();
+}
+
+bool Document::takeGesture(int tag) noexcept {
+    if (gesture_ != tag)
+        return false;
+    gesture_ = -1;
+    return true;
 }
 
 const Pattern& Document::pattern(ItemRef item, int fit) {
@@ -802,13 +817,6 @@ void Document::setGrooveMask(std::uint8_t mask) {
     change([&](Song& s) { s.grooveMask = static_cast<std::uint8_t>(mask & 0x0Fu); });
 }
 
-void Document::setSwing(float swing, bool gestureStart) {
-    if (gestureStart)
-        history_.push(song_);
-    song_.swing = std::clamp(swing, 0.0f, 0.65f);
-    changed();
-}
-
 void Document::setHumanize(float humanize, bool gestureStart) {
     if (gestureStart)
         history_.push(song_);
@@ -956,14 +964,8 @@ void Document::setMoodEnergy(float brightness, float energy, bool gestureStart) 
         history_.push(song_);
     const float b = std::clamp(brightness, 0.0f, 1.0f);
     const float e = std::clamp(energy, 0.0f, 1.0f);
-    const VoicingStyle oldStyle = song_.energy < 0.28f   ? VoicingStyle::shell
-                                  : song_.energy < 0.48f ? VoicingStyle::close
-                                  : song_.energy < 0.74f ? VoicingStyle::drop2
-                                                         : VoicingStyle::open;
-    const VoicingStyle newStyle = e < 0.28f   ? VoicingStyle::shell
-                                  : e < 0.48f ? VoicingStyle::close
-                                  : e < 0.74f ? VoicingStyle::drop2
-                                              : VoicingStyle::open;
+    const VoicingStyle oldStyle = energyVoicing(song_.energy);
+    const VoicingStyle newStyle = energyVoicing(e);
     song_.modalBrightness = b;
     song_.energy = e;
     if (newStyle != oldStyle) {
@@ -1263,6 +1265,110 @@ bool Document::removeSection(int section) {
             bs.item.index = moved(bs.item);
     });
     return true;
+}
+
+void Document::setParam(ParamId id, float value, bool gestureStart) {
+    const int i = static_cast<int>(id);
+    if (i < kHostParamCount || i >= kParamCount)
+        return;
+    const int tag = i;
+    if (gestureStart)
+        gesture_ = tag;
+    // The value as the song would hold it, to tell a change from none.
+    Song probe;
+    probe.parts = song_.parts;
+    probe.play = song_.play;
+    setSongParam(probe, id, value);
+    const float now = songParam(song_, id);
+    const float next = songParam(probe, id);
+    if (now == next)
+        return;
+    const bool step = takeGesture(tag);
+    if (isPlayParam(id)) {
+        if (step)
+            history_.push(song_);
+        setPlayValue(song_.play, id, next);
+        playChanged();
+        return;
+    }
+    const int part = partOf(id);
+    if (part >= 0 && id == partParam(part, PartField::density)) {
+        setDensity(static_cast<Role>(part), next, step);
+        return;
+    }
+    switch (id) {
+    case ParamId::energy:
+        setMoodEnergy(song_.modalBrightness, next, step);
+        return;
+    case ParamId::mood:
+        setMoodEnergy(next, song_.energy, step);
+        return;
+    case ParamId::humanize:
+        setHumanize(next, step);
+        return;
+    default:
+        break;
+    }
+    if (step)
+        history_.push(song_);
+    setSongParam(song_, id, next);
+    normalise(song_);
+    changed();
+}
+
+void Document::beginModEdit() {
+    modEditOpen_ = true;
+    modEditStepTaken_ = false;
+}
+
+void Document::setModRoute(int slot, const ModRoute& route) {
+    if (slot < 0 || slot >= kModSlotCount)
+        return;
+    ModRoute r = route;
+    r.amount = std::isfinite(r.amount) ? std::clamp(r.amount, -1.0f, 1.0f) : 0.0f;
+    const int source = static_cast<int>(r.source);
+    const int dest = static_cast<int>(r.dest);
+    if (source < 0 || source >= kModSourceCount || dest < 0 || dest >= kParamCount || !isDestination(r.dest)) {
+        r.source = ModSource::off;
+        r.dest = ParamId::chordsVelocity;
+    }
+    auto& current = song_.play.matrix[static_cast<std::size_t>(slot)];
+    if (current == r)
+        return;
+    if (!modEditOpen_ || !modEditStepTaken_) {
+        history_.push(song_);
+        modEditStepTaken_ = modEditOpen_;
+    }
+    current = r;
+    playChanged();
+}
+
+void Document::endModEdit() {
+    modEditOpen_ = false;
+    modEditStepTaken_ = false;
+}
+
+void Document::setMotionCurve(int motion, const hba::dsp::Curve& curve, bool gestureStart) {
+    if (motion < 0 || motion >= kMotionCount)
+        return;
+    const int tag = kParamCount + motion;
+    if (gestureStart)
+        gesture_ = tag;
+    auto& current = song_.play.motion[static_cast<std::size_t>(motion)].curve;
+    if (current == curve)
+        return;
+    if (takeGesture(tag))
+        history_.push(song_);
+    current = curve;
+    playChanged();
+}
+
+void Document::setMacroName(int k, std::string name) {
+    if (k < 0 || k >= kMacroCount || song_.macroNames[static_cast<std::size_t>(k)] == name)
+        return;
+    history_.push(song_);
+    song_.macroNames[static_cast<std::size_t>(k)] = std::move(name);
+    playChanged();
 }
 
 void Document::setBpm(double bpm) {

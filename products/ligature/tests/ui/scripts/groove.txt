@@ -1,0 +1,10 @@
+# A groove cell: a click cycles it (none, accent, rest, fill, roll); the swing value types.
+focus 8
+tick 5
+expect groove.1.6 0
+down 582 509
+up 582 509
+expect groove.1.6 4
+down 582 509
+up 582 509
+expect groove.1.6 3

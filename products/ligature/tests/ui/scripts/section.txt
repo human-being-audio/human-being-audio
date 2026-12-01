@@ -1,0 +1,10 @@
+# The circle of fifths: click G major and section A moves there (its chords with it).
+focus 1
+tick 5
+expect section.1.tonic 5
+expect section.1.mode 1
+down 666 522
+up 666 522
+tick 5
+expect section.1.tonic 7
+expect section.1.mode 0

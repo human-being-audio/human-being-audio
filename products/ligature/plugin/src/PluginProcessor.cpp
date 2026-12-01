@@ -22,9 +22,7 @@ constexpr int kKeyChordLow = 60, kKeyChordHigh = 83;
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
+    : AudioProcessor(busesProperties()),
       state(*this, nullptr, "Ligature", makeParameterLayout()), values_(state), instanceId_(LinkHub::makeInstanceId()) {
     bypassMidi_.ensureSize(4096);
     const int index = presets.indexOf(kDefaultPreset);
@@ -32,6 +30,15 @@ PluginProcessor::PluginProcessor()
     state.state.setProperty(kPresetNameProp, toJuce(document_.song().name), nullptr);
     songChanged();
     startTimerHz(20);
+}
+
+// The built-in sound's output and, except in the Audio Unit, a sidechain input the kick listener reads. The Audio Unit
+// is a MIDI FX (Logic's MIDI FX slot has no audio input), and a bus it cannot be given fails auval's channel check.
+juce::AudioProcessor::BusesProperties PluginProcessor::busesProperties() {
+    auto buses = BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true);
+    if (juce::PluginHostType::getPluginLoadedAs() != wrapperType_AudioUnit)
+        buses = buses.withInput("Sidechain", juce::AudioChannelSet::stereo(), false);
+    return buses;
 }
 
 PluginProcessor::~PluginProcessor() {
@@ -202,6 +209,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     ep.beat = params.on(ParamId::beat);
     ep.outputRole = role;
     ep.studioVoices = params.choice(ParamId::voices) == 1;
+    for (int k = 0; k < kMacroCount; ++k)
+        ep.macros[static_cast<std::size_t>(k)] = params[macroParam(k)];
 
     const int numChannels = buffer.getNumChannels();
     const bool pureMidiHost = numChannels < 1 || wrapperType == wrapperType_AudioUnit;
@@ -294,9 +303,17 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
+// The written notes only when they changed (compiling copies every pattern); how they play every time.
 void PluginProcessor::publishSong() {
-    compileSong(document_, engine_.songBuffer().write());
-    engine_.songBuffer().publish();
+    if (document_.patternRevision() != publishedPatterns_) {
+        compileSong(document_, engine_.songBuffer().write());
+        engine_.songBuffer().publish();
+        publishedPatterns_ = document_.patternRevision();
+    }
+    auto& play = engine_.playBuffer().write();
+    play.play = document_.song().play;
+    play.revision = document_.revision();
+    engine_.playBuffer().publish();
 }
 
 void PluginProcessor::songChanged() {
@@ -316,6 +333,9 @@ void PluginProcessor::loadPreset(int index) {
         return;
     document_.load(all[static_cast<std::size_t>(index)], true);
     state.state.setProperty(kPresetNameProp, toJuce(all[static_cast<std::size_t>(index)].name), nullptr);
+    // A preset's macros start where it sets them (at rest, in every factory preset).
+    for (int k = 0; k < kMacroCount; ++k)
+        setParamValue(macroParam(k), document_.song().macros[static_cast<std::size_t>(k)]);
     songChanged();
 }
 
@@ -330,14 +350,20 @@ void PluginProcessor::pushCommand(const Command& c) {
 }
 
 float PluginProcessor::paramValue(ParamId id) const {
-    if (auto* p = state.getParameter(toJuce(kParams[static_cast<std::size_t>(id)].key)))
-        return p->convertFrom0to1(p->getValue());
-    return kParams[static_cast<std::size_t>(id)].def;
+    if (isHostParam(id))
+        if (auto* p = state.getParameter(toJuce(spec(id).key)))
+            return p->convertFrom0to1(p->getValue());
+    return spec(id).def;
 }
 
 void PluginProcessor::setParamValue(ParamId id, float value) {
-    if (auto* p = state.getParameter(toJuce(kParams[static_cast<std::size_t>(id)].key)))
-        p->setValueNotifyingHost(p->convertTo0to1(value));
+    if (isHostParam(id))
+        if (auto* p = state.getParameter(toJuce(spec(id).key)))
+            p->setValueNotifyingHost(p->convertTo0to1(value));
+}
+
+juce::RangedAudioParameter* PluginProcessor::hostParameter(ParamId id) const {
+    return isHostParam(id) ? state.getParameter(toJuce(spec(id).key)) : nullptr;
 }
 
 int PluginProcessor::outputRole() const { return static_cast<int>(paramValue(ParamId::role) + 0.5f) - 1; }

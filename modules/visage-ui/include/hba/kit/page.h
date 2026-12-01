@@ -45,6 +45,21 @@ class Page : public Panel {
         return row;
     }
 
+    // Choices that are not a parameter, down the left with the page's other choices (kit ChoiceRow).
+    ChoiceRow& choices(std::function<std::vector<std::string>()> items, std::function<int()> selected,
+                       std::function<void(int)> pick, const char* caption = nullptr, float size = 12.0f,
+                       float gap = 14.0f) {
+        auto& row = add<ChoiceRow>(context_, std::move(items), std::move(selected), std::move(pick), size, gap,
+                                   size + 12.0f);
+        left_.push_back({&row, nullptr, caption ? std::string(caption) : std::string(), 0.0f});
+        left_.back().preferred = [&row](float w) { return row.preferredHeight(w); };
+        return row;
+    }
+    // Any frame down the left, `height` design pixels tall (a row of buttons).
+    void leftFrame(visage::Frame& frame, float height, const char* caption = nullptr, float w = 0.0f) {
+        left_.push_back({&frame, nullptr, caption ? std::string(caption) : std::string(), height, w});
+    }
+
     Chooser& chooser(int id, const char* caption) {
         auto& c = add<Chooser>(context_, id, caption);
         left_.push_back({&c, nullptr, {}, 22.0f});
@@ -171,9 +186,11 @@ class Page : public Panel {
         for (auto& item : left_) {
             if (!item.caption.empty())
                 y += px(15.0f);
-            const float h = item.row ? item.row->preferredHeight(w) : px(item.height);
+            const float h = item.row       ? item.row->preferredHeight(w)
+                            : item.preferred ? item.preferred(w)
+                                             : px(item.height);
             item.frame->setBounds(px(kLeftX), y, item.width > 0.0f ? px(item.width) : w, h);
-            y += h + px(item.row ? 8.0f : 5.0f);
+            y += h + px(item.row || item.preferred ? 8.0f : 5.0f);
         }
         leftBottom_ = y;
 
@@ -258,6 +275,7 @@ class Page : public Panel {
         std::string caption;
         float height;
         float width = 0.0f; // 0: the column's
+        std::function<float(float)> preferred = {}; // a row whose height follows its width (ChoiceRow)
     };
     std::string eyebrow_;
     std::function<std::string()> title_;

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "lg/midi_file.h"
 
+#include "lg/compiled.h"
+
 #include <hba/core/smf.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 
 namespace lg {
 
@@ -55,13 +58,26 @@ std::vector<std::uint8_t> encode(const std::vector<TimedNote>& notes, std::optio
     return hba::core::encodeSmf(tracks, kMidiFilePpq, bpm, end);
 }
 
+// The notes of one pass of `p` starting at `offsetBeats`, as the engine plays them: each written note through
+// lg::playNote with the song's Play and its own macro values (velocity, length, octave, strum, swing and routes).
 void appendPattern(std::vector<TimedNote>& out, const Song& song, const Pattern& p, double offsetBeats,
-                   std::optional<Role> role) {
-    for (const auto& n : p.notes) {
-        if ((role && n.role != *role) || !audible(song, n.role))
+                   std::optional<Role> role, double bpm) {
+    auto compiled = std::make_unique<CompiledPattern>();
+    compilePattern(p, *compiled);
+    PlayContext context;
+    context.passStart = offsetBeats;
+    context.passBeats = p.bars * 4.0;
+    context.bridge = p.bridge;
+    context.bpm = bpm;
+    context.macros = song.macros;
+    for (int i = 0; i < compiled->count; ++i) {
+        const auto written = writtenNote(*compiled, i, offsetBeats);
+        const auto r = static_cast<Role>(written.part);
+        if ((role && r != *role) || !audible(song, r))
             continue;
-        out.push_back({offsetBeats + n.start / 4.0, offsetBeats + (n.start + n.dur) / 4.0, n.pitch,
-                       std::clamp(static_cast<int>(std::lround(n.velocity * 127.0f)), 1, 127), n.role});
+        const auto played = playNote(song.play, written, context);
+        if (played.velocity > 0)
+            out.push_back({played.on, played.off, played.pitch, played.velocity, r});
     }
 }
 
@@ -70,7 +86,7 @@ void appendPattern(std::vector<TimedNote>& out, const Song& song, const Pattern&
 std::vector<std::uint8_t> itemMidiFile(Document& doc, ItemRef item, std::optional<Role> role, double bpm) {
     const auto& p = doc.pattern(item);
     std::vector<TimedNote> notes;
-    appendPattern(notes, doc.song(), p, 0.0, role);
+    appendPattern(notes, doc.song(), p, 0.0, role, bpm);
     return encode(notes, role, bpm, p.bars * 4.0, doc.song().name + " " + itemKey(doc.song(), item), &doc.song());
 }
 
@@ -81,12 +97,12 @@ std::vector<std::uint8_t> songMidiFile(Document& doc, std::optional<Role> role, 
     for (int s = 0; s < static_cast<int>(song.sections.size()); ++s) {
         const auto& sp = doc.pattern(ItemRef::section(s));
         for (int k = 0; k < std::max(1, passes); ++k) {
-            appendPattern(notes, song, sp, at, role);
+            appendPattern(notes, song, sp, at, role, bpm);
             at += sp.bars * 4.0;
         }
         if (s < static_cast<int>(song.bridges.size()) && s + 1 < static_cast<int>(song.sections.size())) {
             const auto& bp = doc.pattern(ItemRef::bridge(s));
-            appendPattern(notes, song, bp, at, role);
+            appendPattern(notes, song, bp, at, role, bpm);
             at += bp.bars * 4.0;
         }
     }
