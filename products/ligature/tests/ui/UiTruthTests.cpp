@@ -117,3 +117,29 @@ TEST_CASE("A note the routes silence is drawn silent and is not sent", "[ui][tru
     for (const auto& s : model.sent())
         CHECK(s.channel != bassChannel);
 }
+
+TEST_CASE("A song value's gesture is one undo step, begun by its first real change", "[ui][undo]") {
+    FakeModel model;
+    REQUIRE(model.loadFile(LG_PRESET_DIR "/01-neon-pivot.json"));
+    REQUIRE(!model.canUndo());
+    const int octave = static_cast<int>(ParamId::chordsOctave);
+    // A notch that cannot move the value (at its top already) records nothing.
+    model.edit([](Document& d) { d.setParam(ParamId::chordsOctave, 2.0f, false); });
+    const bool before = model.canUndo();
+    model.beginNudge(octave);
+    model.set(octave, 2.0f);
+    model.end(octave);
+    model.refreshVisuals();
+    CHECK(model.canUndo() == before);
+    // A drag through many values is one step: one undo takes it back to where it started.
+    const int velocity = static_cast<int>(ParamId::bassVelocity);
+    const float start = model.get(velocity);
+    model.begin(velocity);
+    for (int i = 1; i <= 20; ++i)
+        model.set(velocity, start - 0.02f * static_cast<float>(i));
+    model.end(velocity);
+    model.refreshVisuals();
+    CHECK(model.get(velocity) < start);
+    model.undo();
+    CHECK(model.get(velocity) == start);
+}

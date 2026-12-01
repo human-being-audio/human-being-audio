@@ -119,11 +119,12 @@ void Model::set(int id, float real) {
         hostSet(p, v);
         return;
     }
+    // Nothing changes, nothing is recorded: the gesture's undo step begins with its first real change.
+    if (songParam(song(), p) == v)
+        return;
     auto& start = gestureStart_[static_cast<std::size_t>(p)];
     const bool first = start;
     start = false;
-    if (songParam(song(), p) == v && !first)
-        return;
     editLive([p, v, first](Document& d) { d.setParam(p, v, first); });
 }
 
