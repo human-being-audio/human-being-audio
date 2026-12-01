@@ -446,6 +446,21 @@ Interface: `tf-ui-snapshot` renders the editor headlessly against `FakeModel`;
 `tf-plugin-snapshot` plays a note through the real processor and renders the
 interface from the real analysis, with no host or audio device.
 
+Pictures: each deck picture draws a law in `core` that the engine runs too
+(`tf/filter_law.h`, `sculpt_law.h`, `tract_law.h`, `fold_law.h`, `sub_law.h`), for
+the note playing (F1 before any) at the rate the engine runs it.
+`tests/engine/PictureTruthTests.cpp` plays sines through the engine's own filters,
+bank, tract, folder and sub (`hba/dsp/probe.h`) at 48 kHz × 2 and × 4 and 96 kHz
+× 2 and holds them to the pictures: the Filter, Sculpt and Tract responses within
+0.05 dB (small-signal, bilinear at the oversampled rate, Drive's gain included,
+nothing from the host's Nyquist up; Sculpt shows channel A), the fold on a sine
+within 0.01 of full scale (ADAA2's smoothing), and the sub at the output, Warmth's
+harmonics through the LR4 at the split, within 0.05 dB and 1°. The handles sit on
+their curves: the filter's cutoff (the Notch's on its wall at 0.9 × the cutoff;
+a height asks for the Resonance that makes it), Sculpt's first band (in Bell a
+height asks for the Depth that makes it; in Phaser and Comb Depth follows the
+pointer's travel) and the Tract's first formant.
+
 ## Revision 0.2
 
 The sections from here on record how the design got to 2.0. Where they differ from

@@ -1,5 +1,7 @@
 # The displays are controls. The filter's cutoff: drag it, double-click to reset it, step its resonance
 # with the wheel. Morph slides along the vowel chart's line. The sub's split moves along the harmonics.
+# The preset's filter is Clean, whose cutoff sits on its curve at -3 dB (y 610) and has no Resonance: a
+# press above it brings it across to the pointer, and the drag moves Reach alone.
 focus 4
 tick 20
 move 748 557
@@ -8,7 +10,7 @@ drag 700 565
 drag 616 573
 up 616 573
 expect reach 22.63 0.6
-expect filterRes 0 0.02
+expect filterRes 0.25 0.0001
 tick 10
 shot graph-filter.png
 dbl 616 573
@@ -37,8 +39,8 @@ up 468 681
 expect subSplit 2 0.05
 tick 10
 shot graph-sub.png
-# A double-click whose first click brought the cutoff to where it cannot quite land (below 0 dB) still
-# resets it, as one step.
+# A double-click whose first click brought the cutoff to where it cannot land (Clean stays on its curve)
+# still resets it, as one step.
 focus 4
 tick 10
 down 500 650

@@ -310,6 +310,7 @@ class Stage final : public Panel {
         const bool played = m.sounding();
         const auto at = [&](ParamId id) { return played ? m.effective(id) : m.get(id); };
         const auto pick = [&](ParamId id) { return static_cast<int>(std::lround(m.get(id))); };
+        const auto rate = engineRate(m.visuals().hz, m.visuals().sampleRate, m.visuals().oversampling);
         for (int i = 0; i < kStationCount; ++i) {
             const auto& st = kStations[static_cast<std::size_t>(i)];
             const bool on = context_.focus == st.focus;
@@ -362,9 +363,15 @@ class Stage final : public Panel {
                 break;
             }
             case Focus::tract: {
-                const auto curve = formantResponse(pick(ParamId::vowelA), pick(ParamId::vowelB), at(ParamId::morph),
-                                                   at(ParamId::tractShift), at(ParamId::tractQ));
-                fill(data, curve.data(), curve.size(), -0.05f, 1.1f);
+                TractSettings tract;
+                tract.vowelA = pick(ParamId::vowelA);
+                tract.vowelB = pick(ParamId::vowelB);
+                tract.morph = at(ParamId::morph);
+                tract.shift = at(ParamId::tractShift);
+                tract.q = at(ParamId::tractQ);
+                tract.amount = at(ParamId::tract);
+                const auto curve = formantResponse(tract, rate);
+                fill(data, curve.data(), curve.size(), kTractFloorDb, kTractCeilingDb);
                 break;
             }
             case Focus::fold: {
@@ -374,16 +381,25 @@ class Stage final : public Panel {
                 break;
             }
             case Focus::filter: {
-                const auto type = static_cast<FilterType>(std::clamp(pick(ParamId::filterType), 0, 5));
-                const auto curve = filterResponse(type, at(ParamId::reach), at(ParamId::filterRes));
+                FilterSettings filter;
+                filter.type = static_cast<FilterType>(std::clamp(pick(ParamId::filterType), 0, 5));
+                filter.reach = at(ParamId::reach);
+                filter.resonance = at(ParamId::filterRes);
+                filter.drive = at(ParamId::filterDrive);
+                const auto curve = filterResponse(filter, rate);
                 fill(data, curve.data(), curve.size(), kFilterFloorDb, kFilterCeilingDb);
                 break;
             }
             case Focus::sculpt: {
-                const auto mode = static_cast<SculptMode>(std::clamp(pick(ParamId::sculptMode), 0, 2));
-                const auto curve =
-                    sculptResponse(at(ParamId::sculpt), pick(ParamId::sculptCount) + 1, at(ParamId::sculptSpread),
-                                   at(ParamId::sculptDepth), at(ParamId::sculptRes), mode);
+                SculptSettings sculpt;
+                sculpt.mode = static_cast<SculptMode>(std::clamp(pick(ParamId::sculptMode), 0, 2));
+                sculpt.first = at(ParamId::sculpt);
+                sculpt.count = std::clamp(pick(ParamId::sculptCount), 0, 5) + 1;
+                sculpt.spread = at(ParamId::sculptSpread);
+                sculpt.depth = at(ParamId::sculptDepth);
+                sculpt.resonance = at(ParamId::sculptRes);
+                sculpt.width = at(ParamId::width);
+                const auto curve = sculptResponse(sculpt, rate);
                 fill(data, curve.data(), curve.size(), -kSculptRangeDb, kSculptRangeDb);
                 break;
             }
