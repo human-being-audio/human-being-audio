@@ -9,6 +9,7 @@
 #include "graph.h"
 #include "page.h"
 
+#include <functional>
 #include <string>
 
 namespace hba::kit {
@@ -20,6 +21,9 @@ struct Voicing {
     int bend = -1;      // pitch-bend range
     int octave = -1;
     int quality = -1; // oversampling
+    // How far the pitch has come (0..1) `seconds` into a glide of `time` seconds, as the engine plays it.
+    // Empty: linear in pitch, arriving at `time` (Tract Form's).
+    std::function<float(float seconds, float time)> glideProgress;
     template <ParamEnum E> static int id(E e) { return static_cast<int>(e); }
 };
 

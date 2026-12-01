@@ -4,6 +4,7 @@
 #include "mod.h"
 #include "panels.h"
 #include "spectrum.h"
+#include "vl/mix_law.h"
 
 #include <hba/dsp/pitch.h>
 #include <visage/graphics.h>
@@ -1232,9 +1233,9 @@ class Bench final : public Panel {
         const int mode1 = choice(ParamId::osc1Mode), mode2 = choice(ParamId::osc2Mode);
         const bool hyper =
             mode1 == static_cast<int>(OscMode::hyperSaw) || mode1 == static_cast<int>(OscMode::hyperPulse);
-        const float bal = get(ParamId::oscBalance);
-        // The engine's law: balance is Osc 2's share of an equal-power crossfade.
-        const float g2 = std::clamp((bal + 1.0f) * 0.5f, 0.0f, 1.0f), g1 = 1.0f - g2;
+        // The engine's law (vl::oscMixGains): balance is Osc 2's share of an equal-power crossfade.
+        const auto gains = oscMixGains(static_cast<double>(get(ParamId::oscBalance)));
+        const auto g1 = static_cast<float>(gains.osc1), g2 = static_cast<float>(gains.osc2);
         const float ex = kSourceX;
         const float pitch = 8.6f + detune * 10.0f;
 
