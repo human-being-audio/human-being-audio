@@ -1,65 +1,93 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Volcanic obsidian & bioluminescent mineral design tokens for Lineage.
+// Lineage 2.0 studio kit theme: near-black chrome, crisp ink, and Lineage's own mineral emerald
+// light (OKLCH hue 166°), plus five harmonious XY world accents.
 #pragma once
 
 #include "ln/ui/model.h"
 
+#include <hba/kit/anim.h>
+#include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
 #include <algorithm>
 #include <array>
+#include <functional>
 
 namespace ln::ui {
 
-using hba::ui::drawCurve;
-using hba::ui::drawLabel;
-using hba::ui::drawPanel;
-using hba::ui::font;
-using hba::ui::Live;
-using hba::ui::Weight;
+using hba::kit::caps;
+using hba::kit::capsWidth;
+using hba::kit::hline;
+using hba::kit::lerp;
+using hba::kit::Live;
+using hba::kit::Smooth;
+using hba::kit::smoothstep;
+using hba::kit::Spring;
+using hba::kit::tabular;
+using hba::kit::text;
+using hba::kit::textWidth;
+using hba::kit::vline;
+using hba::kit::Weight;
 
-using Context = hba::ui::StudioContext<Model>;
+inline constexpr float kHue = 166.0f;
 
-namespace colour {
-using hba::ui::colour::edge;
-using hba::ui::colour::lerpArgb;
-using hba::ui::colour::panel;
-using hba::ui::colour::raised;
-using hba::ui::colour::scaleRgb;
-using hba::ui::colour::text;
-using hba::ui::colour::textDim;
-using hba::ui::colour::textFaint;
-using hba::ui::colour::track;
-using hba::ui::colour::window;
-using hba::ui::colour::withAlpha;
+// World accents for the 5 living XY canvases: harmonized with the 166° studio kit obsidian palette.
+namespace worldColour {
+inline constexpr unsigned sculpt = 0xfff0a242u;   // Molten Amber (Filter/Drive terrain)
+inline constexpr unsigned reese = 0xff3ee0c4u;    // Lineage Mineral Sea-Emerald (166° flagship)
+inline constexpr unsigned strata = 0xffe860b8u;   // Phosphor Strata Magenta (Multi-gen print)
+inline constexpr unsigned disperse = 0xff4ad6e8u; // Refractive Glacial Cyan (Allpass caustics)
+inline constexpr unsigned abyss = 0xff9d7cf8u;    // Sub-Harmonic Deep Violet (Gravitational core)
+inline constexpr unsigned sub = 0xff3ee5a0u;      // Phase-Locked Sub Emerald
 
-inline constexpr unsigned sculpt = 0xfff5a638u;   // Molten amber — Sculpt / ADAA warmth
-inline constexpr unsigned reese = 0xff3be2f0u;    // Glacial cyan — 7-voice Reese & Sync
-inline constexpr unsigned strata = 0xffec58c6u;   // Phosphor magenta — Gen-2 Resampled Strata
-inline constexpr unsigned sub = 0xff3ee5a0u;      // Sub emerald — Clean mono sub & dispersion
-inline constexpr unsigned abyss = 0xffa884ffu;    // Deep violet — Free-Hz movement & abyss
-inline constexpr unsigned alert = 0xffff5d5du;    // Limiter / clip
-inline constexpr unsigned onColour = 0xff090c12u; // Dark crisp ink on luminous tabs/badges
+inline unsigned forProgram(int prog) {
+    static constexpr std::array<unsigned, kPadProgramCount> kCols{sculpt, reese, strata, disperse, abyss};
+    return kCols[static_cast<std::size_t>(std::clamp(prog, 0, kPadProgramCount - 1))];
+}
+} // namespace worldColour
 
-inline constexpr std::array<unsigned, kPadProgramCount> padPalette{
-    sculpt, // 0 Sculpt
-    reese,  // 1 Reese
-    strata, // 2 Strata
-    sub,    // 3 Disperse
-    abyss,  // 4 Abyss
+// The 8 routing stations along the bottom of the stage, plus Motion (Mod 1..6, Matrix, Responses) & Library.
+enum class Focus { play, core, filt1, drive, filt2, strata, sub, space, motion, library };
+inline constexpr int kStationCount = 8;
+inline constexpr int kResponsesTab = kModCount + 1;
+
+struct Context : hba::kit::Context {
+    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
+        theme.accent = hba::kit::oklchArgb(kHue);
+        selectedSource = static_cast<int>(ModSource::mod1);
+    }
+
+    Model& model;
+    Focus focus = Focus::strata;
+    Focus beforeLibrary = Focus::strata;
+    int motionTab = 0; // 0..5 = Mod 1..6, 6 = Matrix, 7 = Responses
+    std::function<void()> onFocusChanged;
+
+    void setFocus(Focus f) {
+        if (f == focus)
+            return;
+        focus = f;
+        if (onFocusChanged)
+            onFocusChanged();
+    }
+
+    void toggleLibrary() {
+        if (focus == Focus::library) {
+            setFocus(beforeLibrary);
+        } else {
+            beforeLibrary = focus;
+            setFocus(Focus::library);
+        }
+    }
+
+    void setMotion(int tab) {
+        if (focus == Focus::motion && tab == motionTab)
+            return;
+        motionTab = tab;
+        focus = Focus::motion;
+        if (onFocusChanged)
+            onFocusChanged();
+    }
 };
-
-inline unsigned padAccent(int program) {
-    return padPalette[static_cast<std::size_t>(std::clamp(program, 0, kPadProgramCount - 1))];
-}
-} // namespace colour
-
-namespace metric {
-using namespace hba::ui::metric;
-}
-
-namespace type {
-using namespace hba::ui::type;
-}
 
 } // namespace ln::ui

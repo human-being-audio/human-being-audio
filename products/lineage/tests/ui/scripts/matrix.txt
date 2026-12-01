@@ -1,0 +1,22 @@
+# Lineage 2.0 Matrix (32 slots) & Responses (MapCurve editor).
+focus 8 6
+tick 10
+# Switch page 17-32 in matrix (top-right tab at x=1198, y=506) and back to 1-16 (x=1158, y=506).
+down 1198 506
+up 1198 506
+tick 10
+down 1158 506
+up 1158 506
+tick 10
+# Open Responses page (focus 8 7) and select shape presets.
+focus 8 7
+tick 10
+# Click S-curve shape button in Responses palette (x=1030, y=645).
+down 1030 645
+up 1030 645
+tick 10
+# Drag response depth slider cleanly.
+down 1090 545
+drag 1120 545
+up 1120 545
+tick 10

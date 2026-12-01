@@ -6,10 +6,10 @@ Lineage pairs a zero-aliasing 7-voice analog Reese, soft/hard sync, and through-
 
 ## Highlights
 
-- **Gen 0 · Zero-Aliasing Reese & Sync Core**: 7 oscillator engines (`Analog Reese`, `Soft Sync`, `Hard Sync`, `TZFM`, `Pulse Reese`, `Sub Fold`, `HyperSaw`), up to 7-voice stereo unison, Mono, Legato and 4-voice poly play modes, and a dedicated phase-locked mono sub with small-speaker 2nd/3rd harmonic warmth.
-- **Gen 1 · Serial Sculpting Bench**: 9-mode Filter 1 (`LP 24`, `BP 12`, `Notch`, `Comb`, `Formant`, `Post-P1`, `Stagger 5`, `FreqShift`, `VariSlope`), 13-mode drive bank with gain compensation (ADAA2 shapers `Tube`, `Fold`, `Buchla`, `Sine`, `Clip`, `Parabolic`, `Asym 7:1`, `Asym 4:1`, `Digital Wrap`, `Rectifier`, `Soft Bounce`, plus the `Curry Drive` and `Chili Metal` overdrives), post-drive Filter 2 (`Notch`, `Dual Notch`, `LP 12`, `BP 12`, `Phaser`), 6-stage allpass Dispersion, and phase-coherent 3-band Density.
-- **Gen 2 · Live Non-Destructive Resampling (Strata)**: 1-click internal resampling (`PRINT GEN`) & multi-generation stacking (`STACK +1`) with Hermite key-tracked playback, loop-window scrubbing, Ping-Pong/Reverse/Scrub modes, external WAV loading, and instant 8× oversampled drag-to-DAW WAV export.
-- **Sculptural PLAY & STUDIO UI**: 5 living 60 fps organic X/Y performance worlds (`Sculpt`, `Reese`, `Strata`, `Disperse`, `Abyss`) with touch-to-play and a Drone on the `D` key, plus a 1-click STUDIO deck with interactive filter/strata canvases and the unified 4-lane Free-Hz movement engine.
+- **Gen 0 · Zero-Aliasing Reese & Virus Grain Core**: 8 oscillator engines (`Analog Reese`, `Soft Sync`, `Hard Sync`, `TZFM`, `Pulse Reese`, `Sub Fold`, `HyperSaw`, `Virus Grain`), up to 7-voice stereo unison, Mono, Legato and 4-voice poly play modes (including chromatic Poly 4 Strata chords anchored to a lowest-note mono sub), and a dedicated phase-locked mono sub with 2nd/3rd harmonic warmth and 360° Hilbert phase rotation.
+- **Gen 1 · Serial Sculpting Bench**: 9-mode Filter 1 with keytracking (`LP 24`, `BP 12`, `Notch`, `Comb`, `Formant`, `Post-P1`, `Stagger 5`, `FreqShift`, `VariSlope`), 14-mode drive bank with gain compensation (ADAA2 shapers `Tube`, `Fold`, `Buchla`, `Sine`, `Clip`, `Parabolic`, `Asym 7:1`, `Asym 4:1`, `Digital Wrap`, `Rectifier`, `Soft Bounce`, `Curry Drive`, `Chili Metal`, plus key-tracked `Rate+Follow`), stereo post-drive Filter 2 (`Notch`, `Dual Notch`, `LP 12`, `BP 12`, 12-pole `Phaser`, `Peak`), 6-stage allpass Dispersion, and phase-coherent 3-band Density.
+- **Gen 2 · Live Non-Destructive Resampling (Strata 2.0)**: 1-click internal resampling (`PRINT`) & multi-generation re-sculpting (`STACK +1` up to Gen 3+) with 4-level half-band FIR mipmapped playback, click-free equal-power loop wrap, `Forward` / `Reverse` / `Ping-Pong` / `Scrub` / dual-Hann granular `Freeze`, `Parallel` and live `Re-Sculpt` routing, tunable Band Split & Fine Tune, YIN pitch-detected 16-tap Lanczos WAV import, and instant 8× oversampled drag-to-DAW WAV export.
+- **Studio Kit UI & Unified Motion Engine**: Permanent Hero Stage pairing 5 60 fps organic X/Y performance worlds (`Sculpt`, `Reese`, `Strata`, `Disperse`, `Abyss`) with the Strata card above 8 graph-driven station pages, 6 shared studio-kit modulators (musical lengths up to 32 bars, stepped Speed, Feel, Swing, 90+ factory shape bank, live curves), 32-slot modulation matrix with per-route `MapCurve` responses, 8 macro controls, and an audible-fingerprint preset library.
 
 ## Opening an older Strata session
 
@@ -17,7 +17,7 @@ Lineage imports a referenced audio file when it is still available and embeds it
 
 ## For developers
 
-- `engine` preset: core, engine and their tests, no JUCE or Visage. `dev` preset: everything. The 28 factory presets are in `presets/`.
+- `engine` preset: core, engine and their tests, no JUCE or Visage. `dev` preset: everything. The 40 factory presets are in `presets/`.
 - `ln-render <out.wav> [--preset <file.json>] [--note <midi>] [--bpm <bpm>] [--bars <n>]` renders a preset to a 48 kHz stereo `.wav`, printing a Strata generation first when the preset asks for one. `ln-ui-snapshot` renders the editor to a PNG.
 
 ```sh

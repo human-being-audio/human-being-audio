@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "Analysis.h"
+#include "Matrix.h"
 #include "Parameters.h"
 #include "Presets.h"
 #include "PrintStore.h"
 #include "Resampler.h"
 #include "StudioHistory.h"
-#include "Telemetry.h"
 #include "ln/engine.h"
 
 #include <hba/host/midi_expression.h>
@@ -16,7 +17,6 @@
 #include <atomic>
 #include <cmath>
 #include <string>
-#include <vector>
 
 namespace ln {
 
@@ -38,7 +38,6 @@ class PluginProcessor final : public juce::AudioProcessor,
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    // Release is a one-pole time constant (up to 2 s): cover its decay to -60 dB (ln(1000) time constants).
     double getTailLengthSeconds() const override {
         return std::log(1000.0) * static_cast<double>(spec(ParamId::release).max) * 0.001;
     }
@@ -53,18 +52,27 @@ class PluginProcessor final : public juce::AudioProcessor,
     void setStateInformation(const void* data, int size) override;
 
     struct Performance {
-        int note = 29; // F1
+        int note = 29;
         double bpm = 172.0;
     };
     Performance lastPerformance() const noexcept;
     Params currentParams() const noexcept { return values_.snapshot(); }
+
+    ModRoutes routes() const { return matrix.routes(); }
+    void setRoutes(const ModRoutes& routes);
+    MacroNames macroNames() const { return matrix.macroNames(); }
+    void setMacroNames(const MacroNames& names) { matrix.setMacroNames(names); }
+
+    void setAudition(bool down) noexcept { auditionWanted_.store(down, std::memory_order_relaxed); }
 
     void triggerPrint(bool stackGeneration);
     void triggerPrintSync(bool stackGeneration);
 
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
-        LaneCurves curves = defaultLaneCurves();
+        ModCurves curves = defaultModCurves();
+        ModRoutes routes = defaultRoutes();
+        MacroNames macroNames = defaultMacroNames();
         std::string presetName;
         PrintStore::Snapshot print;
 
@@ -77,17 +85,20 @@ class PluginProcessor final : public juce::AudioProcessor,
   private:
     ParameterValues values_;
     Engine engine_;
-    // Read by the auto-print callback, which Presets can fire from its constructor: declare before `presets`.
     double sampleRate_ = 48000.0;
     std::atomic<int> lastNote_{29};
     std::atomic<double> lastBpm_{172.0};
+    std::atomic<bool> auditionWanted_{false};
+    bool auditionPlaying_ = false;
+    int auditionNote_ = 29;
 
   public:
     CurveStore curves;
+    Matrix matrix;
     PrintStore printStore;
     Presets presets;
     Resampler resampler;
-    TelemetryChannel telemetry;
+    Analysis analysis;
     hba::studio::History<HistorySnapshot> history;
 
   private:
@@ -101,10 +112,12 @@ class PluginProcessor final : public juce::AudioProcessor,
     int blockSize_ = 512;
     double standalonePpq_ = 0.0;
 
-    LaneCurves audioCurves_ = defaultLaneCurves();
+    ModCurves audioCurves_ = defaultModCurves();
+    ModRoutes audioRoutes_ = defaultRoutes();
     std::array<float, 1024> monoScratchR_{};
 
     std::atomic<bool> pendingPrepare_{false};
+    bool restoringState_ = false;
     int lastBendChoice_ = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)

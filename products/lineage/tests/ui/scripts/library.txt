@@ -1,0 +1,20 @@
+# Lineage 2.0 Preset Library: open from top bar, filter category, search, toggle favourite, close.
+focus 9
+tick 15
+# Click Strata category filter
+down 225 492
+up 225 492
+tick 10
+# Click All filter
+down 72 492
+up 72 492
+tick 10
+# Click search box and type "Chili"
+down 1050 492
+up 1050 492
+type Chili
+tick 10
+# Close library by clicking preset name in top bar (x=640, y=28)
+down 640 28
+up 640 28
+tick 15

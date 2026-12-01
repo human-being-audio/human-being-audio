@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Headless CLI renderer for Lineage presets (supports Gen-2 auto-printing & WAV export for listening checks).
+// Headless CLI renderer for Lineage 2.0 presets (supports multi-gen Strata printing,
+// macro_audit.py flags, and WAV export for listening & quantitative checks).
 #include "ln/engine.h"
 #include "ln/preset.h"
 
 #include <hba/core/wav.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -15,31 +18,53 @@
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::fprintf(stderr,
-                     "usage: ln-render <out.wav> [--preset <file.json>] [--note <midi>] [--bpm <bpm>] [--bars <n>]\n");
+        std::fprintf(stderr, "usage: ln-render [--out <out.wav> | <out.wav>] [--preset <file.json>]\n"
+                             "                 [--note <midi>] [--bpm <bpm>] [--bars <n>] [--os <2|4|8>]\n"
+                             "                 [--phrase <bass|melody|chord|stab>]\n");
         return 2;
     }
-    const std::string outPath = argv[1];
+
+    std::string outPath;
     std::string presetPath;
+    std::string phrase = "bass";
     int midiNote = 29; // F1
     double bpm = 172.0;
     int bars = 2;
+    int os = 4;
 
-    for (int i = 2; i < argc; ++i) {
+    for (int i = 1; i < argc; ++i) {
         const std::string_view arg(argv[i]);
-        if (arg == "--preset" && i + 1 < argc)
+        if ((arg == "--out" || arg == "-o") && i + 1 < argc)
+            outPath = argv[++i];
+        else if (arg == "--preset" && i + 1 < argc)
             presetPath = argv[++i];
         else if (arg == "--note" && i + 1 < argc)
             midiNote = std::atoi(argv[++i]);
         else if (arg == "--bpm" && i + 1 < argc)
             bpm = std::atof(argv[++i]);
         else if (arg == "--bars" && i + 1 < argc)
-            bars = std::atoi(argv[++i]);
+            bars = std::clamp(std::atoi(argv[++i]), 1, 8);
+        else if (arg == "--os" && i + 1 < argc)
+            os = std::atoi(argv[++i]);
+        else if (arg == "--phrase" && i + 1 < argc)
+            phrase = argv[++i];
+        else if (arg.empty() || arg[0] != '-') {
+            if (outPath.empty())
+                outPath = std::string(arg);
+        }
+    }
+    if (outPath.empty()) {
+        std::fprintf(stderr, "missing output path\n");
+        return 2;
     }
 
     ln::Preset preset;
     if (!presetPath.empty()) {
         std::ifstream in(presetPath);
+        if (!in) {
+            std::fprintf(stderr, "cannot open preset: %s\n", presetPath.c_str());
+            return 1;
+        }
         std::ostringstream buf;
         buf << in.rdbuf();
         std::string err;
@@ -51,24 +76,119 @@ int main(int argc, char** argv) {
         preset = *parsed;
     }
 
+    constexpr double kSr = 48000.0;
     ln::PrintBuffer printed;
     const ln::PrintBuffer* printPtr = nullptr;
     if (preset.autoPrint || preset.params[ln::ParamId::genMix] > 0.01f) {
-        printed = ln::Engine::renderPrint(preset.params, preset.curves, 48000.0, bpm, 29);
+        // Bake Strata at rest (macros = 0) just as DAW preset load does, then play live macros over it!
+        ln::Params bakeParams = preset.params;
+        for (int m = 0; m < ln::kMacroCount; ++m)
+            bakeParams[ln::macroParam(m)] = 0.0f;
+        printed = ln::Engine::renderPrint(bakeParams, preset.routes, preset.curves, kSr, bpm, preset.printRoot);
+        for (int s = 0; s < preset.printStacks; ++s) {
+            printed = ln::Engine::renderPrint(bakeParams, preset.routes, preset.curves, kSr, bpm, preset.printRoot,
+                                              &printed, true);
+        }
         printPtr = &printed;
     }
 
-    std::vector<float> left, right;
-    ln::Engine::renderOffline(preset.params, preset.curves, 48000.0, bpm, midiNote, bars, printPtr, left, right);
-    std::vector<float> interleaved(left.size() * 2u);
-    for (std::size_t i = 0; i < left.size(); ++i) {
-        interleaved[i * 2u] = left[i];
-        interleaved[i * 2u + 1u] = right[i];
+    const double seconds = static_cast<double>(bars) * 4.0 * (60.0 / bpm);
+    const int total = std::max(512, static_cast<int>(std::lround(seconds * kSr)));
+    std::vector<float> left(static_cast<std::size_t>(total), 0.0f);
+    std::vector<float> right(static_cast<std::size_t>(total), 0.0f);
+
+    ln::Engine eng;
+    eng.prepare(kSr, 512, os);
+    eng.setModCurves(preset.curves);
+    eng.setRoutes(preset.routes);
+    if (printPtr != nullptr && printPtr->valid())
+        eng.publishPrint(*printPtr);
+
+    ln::Params p = preset.params;
+    p[ln::ParamId::padTouch] = 0.0f;
+    p[ln::ParamId::padHold] = 0.0f;
+
+    struct Event {
+        int sample;
+        bool on;
+        int note;
+        float vel;
+    };
+    std::vector<Event> events;
+    const auto beatSamp = [&](double beats) {
+        return std::clamp(static_cast<int>(std::lround(beats * (60.0 / bpm) * kSr)), 0, total - 1);
+    };
+
+    if (phrase == "chord") {
+        // Polyphonic 4-note minor 9th Reese chord
+        for (int off : {0, 7, 10, 14}) {
+            events.push_back({0, true, midiNote + off, 0.90f});
+            events.push_back({beatSamp(bars * 4.0 - 0.5), false, midiNote + off, 0.0f});
+        }
+    } else if (phrase == "melody") {
+        // Chromatic gliding bass phrase testing pitch tracking & glide!
+        const int notes[] = {midiNote, midiNote + 3, midiNote + 5, midiNote + 7, midiNote + 3, midiNote};
+        const double lens[] = {1.5, 1.0, 1.5, 1.5, 1.0, 1.2};
+        double t = 0.0;
+        for (int i = 0; i < 6 && t < bars * 4.0 - 0.3; ++i) {
+            events.push_back({beatSamp(t), true, notes[i], i % 2 == 0 ? 0.96f : 0.78f});
+            const double offT = std::min(t + lens[i] * 0.92, bars * 4.0 - 0.15);
+            events.push_back({beatSamp(offT), false, notes[i], 0.0f});
+            t += lens[i];
+        }
+    } else if (phrase == "stab") {
+        const double times[] = {0.0, 1.5, 3.0, 4.0, 5.5, 6.75};
+        const int notes[] = {midiNote, midiNote, midiNote + 3, midiNote, midiNote + 5, midiNote + 3};
+        for (int i = 0; i < 6 && times[i] < bars * 4.0 - 0.25; ++i) {
+            events.push_back({beatSamp(times[i]), true, notes[i], 0.95f});
+            events.push_back({beatSamp(std::min(times[i] + 0.55, bars * 4.0 - 0.1)), false, notes[i], 0.0f});
+        }
+    } else {
+        // Default "bass": two-note sustained phrase (F1 -> G#1 -> F1) so glide, keytrack & decay are exercised!
+        const double totalBeats = static_cast<double>(bars) * 4.0;
+        if (totalBeats >= 7.5) {
+            events.push_back({0, true, midiNote, 0.95f});
+            events.push_back({beatSamp(3.85), false, midiNote, 0.0f});
+            events.push_back({beatSamp(4.0), true, midiNote + 3, 0.90f});
+            events.push_back({beatSamp(5.85), false, midiNote + 3, 0.0f});
+            events.push_back({beatSamp(6.0), true, midiNote, 0.95f});
+            events.push_back({beatSamp(totalBeats - 0.25), false, midiNote, 0.0f});
+        } else {
+            events.push_back({0, true, midiNote, 0.95f});
+            events.push_back({beatSamp(totalBeats - 0.25), false, midiNote, 0.0f});
+        }
     }
-    if (!hba::core::writeWavFloat(outPath, interleaved, 2, 48000)) {
+
+    std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) { return a.sample < b.sample; });
+    std::size_t evIdx = 0;
+    const double qPerSample = bpm / (60.0 * kSr);
+    int pos = 0;
+    while (pos < total) {
+        while (evIdx < events.size() && events[evIdx].sample <= pos) {
+            const auto& e = events[evIdx++];
+            if (e.on)
+                eng.noteOn(e.note, e.vel);
+            else
+                eng.noteOff(e.note);
+        }
+        int nextStop = std::min(total, pos + 256);
+        if (evIdx < events.size() && events[evIdx].sample < nextStop)
+            nextStop = events[evIdx].sample;
+        const int chunk = std::max(1, nextStop - pos);
+        eng.process(p, {bpm, static_cast<double>(pos) * qPerSample, true}, left.data() + pos, right.data() + pos,
+                    chunk);
+        pos += chunk;
+    }
+
+    std::vector<float> interleaved(static_cast<std::size_t>(total) * 2u);
+    for (int i = 0; i < total; ++i) {
+        const auto ii = static_cast<std::size_t>(i);
+        interleaved[ii * 2u] = left[ii];
+        interleaved[ii * 2u + 1u] = right[ii];
+    }
+    if (!hba::core::writeWavFloat(outPath, interleaved, 2, static_cast<int>(kSr))) {
         std::fprintf(stderr, "failed to write %s\n", outPath.c_str());
         return 1;
     }
-    std::printf("Rendered %s (%zu frames, gen=%d)\n", outPath.c_str(), left.size(), printPtr ? printed.generation : 1);
     return 0;
 }

@@ -545,11 +545,13 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
     m.bassParams[ln::ParamId::drive] = 0.18f;
     m.bassParams[ln::ParamId::postDrive] = 0.06f;
     m.bassParams[ln::ParamId::release] = 52.0f;
-    m.bassParams[ln::ParamId::lane1On] = 0.0f;
-    m.bassParams[ln::ParamId::lane2On] = 0.0f;
+    m.bassParams[ln::ParamId::mod1On] = 0.0f;
+    m.bassParams[ln::ParamId::mod2On] = 0.0f;
     m.bass.prepare(sr, block, kOversampling);
-    if (bass)
-        m.bass.setLaneCurves(bass->curves);
+    if (bass) {
+        m.bass.setModCurves(bass->curves);
+        m.bass.setRoutes(bass->routes);
+    }
 
     const auto arp = sb::parsePresetJson(voice_presets::arp());
     loaded = loaded && arp.has_value();

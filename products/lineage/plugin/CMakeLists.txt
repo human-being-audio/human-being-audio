@@ -23,6 +23,10 @@ juce_add_binary_data(LineagePresets HEADER_NAME LineagePresetsData.h NAMESPACE L
     SOURCES ${LN_PRESET_FILES})
 
 target_sources(Lineage PRIVATE
+    src/Analysis.cpp
+    src/Analysis.h
+    src/Matrix.cpp
+    src/Matrix.h
     src/Parameters.cpp
     src/Parameters.h
     src/PluginEditor.cpp
@@ -36,8 +40,7 @@ target_sources(Lineage PRIVATE
     src/PrintStore.cpp
     src/PrintStore.h
     src/Resampler.cpp
-    src/Resampler.h
-    src/Telemetry.h)
+    src/Resampler.h)
 
 target_include_directories(Lineage PUBLIC src)
 target_include_directories(Lineage SYSTEM INTERFACE "${JUCE_SOURCE_DIR}/modules")
@@ -55,6 +58,7 @@ target_link_libraries(Lineage
         LineagePresets
         juce::juce_audio_formats
         juce::juce_audio_utils
+        juce::juce_dsp
     PUBLIC
         hba_studio_ui
         hba_plugin_host_headers
@@ -64,3 +68,7 @@ target_link_libraries(Lineage
         ln_ui_brand
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
+
+add_executable(ln-plugin-snapshot tools/snapshot.cpp)
+hba_build_for_host_only(ln-plugin-snapshot)
+target_link_libraries(ln-plugin-snapshot PRIVATE Lineage ln_warnings)

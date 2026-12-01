@@ -29,7 +29,7 @@ BUILDS_FROM = {"ligature": ("torus-glide", "lineage", "datum", "strike-body")}
 BORROWED_PARTS = ("core/", "engine/", "presets/")
 # Products whose engines factory/showcase/CMakeLists.txt compiles into studio-showcase. test_native.py checks that this,
 # the CMakeLists.txt and factory/showcase/build_showcase.py name the same products.
-SHOWCASE_PRODUCTS = ("livecut-redux", "tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "prism-vein")
+SHOWCASE_PRODUCTS = ("livecut-redux", "tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "prism-vein", "lineage")
 ENGINE_PARTS = {"livecut-redux": ("src/engine/",)}
 SHOWCASE_SOURCES = (
     "modules/core/",

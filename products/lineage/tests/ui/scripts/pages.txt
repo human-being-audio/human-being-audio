@@ -1,0 +1,66 @@
+# Lineage 2.0 Deck Pages: every station page's interactive Graph handles move their bound parameters cleanly.
+# Play page (focus 0)
+focus 0
+tick 10
+# Core page (focus 1): drag Detune / Tone handle
+focus 1
+param detune 20
+param tone 0.5
+tick 10
+down 494 606
+drag 600 560
+up 600 560
+tick 5
+# Filter 1 page (focus 2): drag Cutoff / Resonance handle
+focus 2
+param filt1Hz 1000
+param filt1Res 0.35
+tick 10
+down 640 620
+drag 700 560
+up 700 560
+tick 5
+# Drive page (focus 3): drag Asym / Drive handle
+focus 3
+param asym 0.0
+param drive 0.5
+tick 10
+down 616 610
+drag 680 560
+up 680 560
+tick 5
+# Filter 2 page (focus 4): drag Cutoff / Resonance handle
+focus 4
+param filt2Hz 1500
+param filt2Res 0.5
+tick 10
+down 660 600
+drag 580 560
+up 580 560
+tick 5
+# Strata page (focus 5): drag Pos / Span handle
+focus 5
+param strataPos 0.2
+param strataSpan 0.8
+tick 10
+down 480 540
+drag 560 600
+up 560 600
+tick 5
+# Sub page (focus 6): drag LR4 Sub Split handle
+focus 6
+param subSplit 100
+tick 10
+down 567 666
+drag 620 666
+up 620 666
+tick 5
+# Space page (focus 7): drag Disperse / Density handle
+focus 7
+param disperse 0.3
+param density 0.4
+tick 10
+down 530 620
+drag 650 560
+up 650 560
+tick 5

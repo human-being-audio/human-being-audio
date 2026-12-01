@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Lineage 2.0 preset representation (JSON with params, 32-slot matrix + MapCurves,
+// 6 custom curves, 8 macro names, and deterministic Strata autoPrint + printRoot).
 #pragma once
 
-#include "ln/lanes.h"
+#include "ln/modulation.h"
+#include "ln/modulators.h"
 #include "ln/params.h"
 
 #include <optional>
@@ -10,15 +13,29 @@
 
 namespace ln {
 
+inline constexpr int kDefaultPrintRoot = 29; // F1 (43.65 Hz)
+
 struct Preset {
-    std::string name = "Init";
-    std::string category = "Reese";
+    std::string name;
+    std::string category;
+    bool autoPrint = false;
+    int printRoot = kDefaultPrintRoot;
+    int printStacks = 0; // 0 = Gen 2 single print; 1 = Gen 3 re-sculpted stack on autoPrint!
     Params params = Params::defaults();
-    LaneCurves curves = defaultLaneCurves();
-    bool autoPrint = false; // If true, auto-bakes a Gen 2 strata pass on load
+    ModRoutes routes = defaultRoutes();
+    ModCurves curves = defaultModCurves();
+    MacroNames macroNames = defaultMacroNames();
 };
 
 std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);
 std::string serialisePreset(const Preset& preset);
+
+std::optional<Curve> parseCurve(std::string_view json);
+std::string serialiseCurve(const Curve& curve);
+
+ModRoutes parseRoutes(std::string_view json);
+std::string serialiseRoutes(const ModRoutes& routes);
+
+std::string modCurveKey(int mod);
 
 } // namespace ln

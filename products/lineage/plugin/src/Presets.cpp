@@ -15,23 +15,23 @@ namespace {
 const juce::Identifier kPresetProp{"LineagePresetName"};
 
 int categoryOrder(const std::string& cat) {
-    static constexpr std::array<std::string_view, 6> kOrder{"Reese", "Strata", "Sync", "Neuro", "Halftime", "Sub"};
+    static constexpr std::array<std::string_view, 6> kOrder{"Strata", "Reese", "Neuro", "Virus", "Halftime", "Sub"};
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), cat) - kOrder.begin());
 }
 } // namespace
 
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Lineage", "Presets"); }
 
-Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, AutoPrintFn onAutoPrint)
-    : state_(state), curves_(curves), onAutoPrint_(std::move(onAutoPrint)) {
+Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, Matrix& matrix, AutoPrintFn onAutoPrint,
+                 PrintMetaFn printMeta)
+    : state_(state), curves_(curves), matrix_(matrix), onAutoPrint_(std::move(onAutoPrint)),
+      printMeta_(std::move(printMeta)) {
     scanPresets();
-    // setValueNotifyingHost (no host is attached yet) so the APVTS values the
-    // engine reads follow preset 0 as well as what the host and editor show.
     if (!presets_.empty())
         applyPreset(presets_[0], 0);
 }
 
-Presets::~Presets() { *alive_ = false; }
+Presets::~Presets() = default;
 
 void Presets::scanPresets() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
@@ -73,11 +73,15 @@ void Presets::applyPreset(const Preset& data, int index) {
             p->setValueNotifyingHost(p->convertTo0to1(data.params[id]));
     }
     curves_.setAll(data.curves);
+    matrix_.setRoutes(data.routes);
+    matrix_.setMacroNames(data.macroNames);
     currentIndex_ = index;
     setCurrentName(data.name);
 
-    if (onAutoPrint_)
-        onAutoPrint_(data.params, data.curves, data.autoPrint || data.params[ParamId::genMix] > 0.05f);
+    if (onAutoPrint_) {
+        const bool wantPrint = data.autoPrint || data.params[ParamId::genMix] > 0.01f;
+        onAutoPrint_(data.params, data.routes, data.curves, wantPrint, data.printRoot, data.printStacks);
+    }
 }
 
 void Presets::load(int index) {
@@ -93,35 +97,35 @@ void Presets::step(int delta) {
         load(next);
 }
 
-void Presets::saveUserPresetAsync() {
+bool Presets::save(const juce::String& name) {
+    const auto trimmed = name.trim();
+    if (trimmed.isEmpty())
+        return false;
+
+    Preset data;
+    data.name = trimmed.toStdString();
+    data.category = "User";
+    for (std::size_t i = 0; i < kParams.size(); ++i) {
+        if (auto* p = state_.getParameter(std::string(kParams[i].key)))
+            data.params[static_cast<ParamId>(i)] = p->convertFrom0to1(p->getValue());
+    }
+    data.curves = curves_.all();
+    data.routes = matrix_.routes();
+    data.macroNames = matrix_.macroNames();
+    data.autoPrint = data.params[ParamId::genMix] > 0.01f;
+    if (printMeta_)
+        printMeta_(data.printRoot, data.printStacks);
+
     const auto dir = userDirectory();
-    dir.createDirectory();
-    chooser_ = std::make_unique<juce::FileChooser>(
-        "Save Lineage Preset",
-        dir.getChildFile(juce::File::createLegalFileName(currentName_.empty() ? "Custom Lineage" : currentName_) +
-                         ".json"),
-        "*.json");
-    const auto alive = alive_;
-    chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this, alive](const juce::FileChooser& fc) {
-                              if (!*alive)
-                                  return;
-                              const auto file = fc.getResult();
-                              if (file == juce::File{})
-                                  return;
-                              Preset data;
-                              data.name = file.getFileNameWithoutExtension().toStdString();
-                              data.category = "User";
-                              for (std::size_t i = 0; i < kParams.size(); ++i) {
-                                  if (auto* raw = state_.getRawParameterValue(std::string(kParams[i].key)))
-                                      data.params[static_cast<ParamId>(i)] = raw->load(std::memory_order_relaxed);
-                              }
-                              data.curves = curves_.all();
-                              data.autoPrint = data.params[ParamId::genMix] > 0.05f;
-                              file.replaceWithText(serialisePreset(data));
-                              scanPresets();
-                              setCurrentName(data.name);
-                          });
+    if (!dir.createDirectory())
+        return false;
+    const auto file = dir.getChildFile(juce::File::createLegalFileName(trimmed) + ".json");
+    if (!file.replaceWithText(juce::String(serialisePreset(data))))
+        return false;
+
+    scanPresets();
+    setCurrentName(data.name);
+    return true;
 }
 
 void Presets::reloadFromState() {

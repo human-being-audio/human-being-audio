@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "ln/lanes.h"
+#include "ln/dsp_law.h"
+#include "ln/modulation.h"
+#include "ln/modulators.h"
 #include "ln/params.h"
 #include "ln/preset.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 
-TEST_CASE("Lineage parameter table maps, clamps, and formats cleanly", "[core]") {
+TEST_CASE("Lineage 2.0 parameter table maps, clamps, formats, and parses cleanly", "[core]") {
     for (int i = 0; i < ln::kParamCount; ++i) {
         const auto id = static_cast<ln::ParamId>(i);
         const auto& s = ln::spec(id);
@@ -20,88 +23,93 @@ TEST_CASE("Lineage parameter table maps, clamps, and formats cleanly", "[core]")
         REQUIRE(norm <= 1.0f);
         const float back = ln::fromNormalised(s, norm);
         REQUIRE(back == Catch::Approx(s.def).margin(1e-3f));
-        REQUIRE(!ln::formatValue(s, s.def).empty());
+        const std::string formatted = ln::formatValue(s, s.def);
+        REQUIRE(!formatted.empty());
+        const auto parsed = ln::parseValueText(s, formatted);
+        REQUIRE(parsed.has_value());
+        if (s.kind == ln::ParamKind::continuous && s.unit != ln::Unit::speed)
+            CHECK(*parsed == Catch::Approx(s.def).margin(std::max(0.05f, (s.max - s.min) * 0.015f)));
     }
     CHECK(ln::formatValue(ln::spec(ln::ParamId::filt1Hz), 1850.0f) == "1.85 kHz");
     CHECK(ln::formatValue(ln::spec(ln::ParamId::subSplit), 105.0f) == "105 Hz");
-    CHECK(ln::formatValue(ln::spec(ln::ParamId::lane1Hz), 0.50f) == "0.50 Hz");
+    CHECK(ln::formatValue(ln::spec(ln::ParamId::mod1Hz), 0.50f) == "0.50 Hz");
+    CHECK(ln::parseValueText(ln::spec(ln::ParamId::filt1Hz), "2.4k").value() == Catch::Approx(2400.0f));
+    CHECK(ln::parseValueText(ln::spec(ln::ParamId::attack), "0.25 s").value() == Catch::Approx(250.0f));
+    CHECK(ln::parseValueText(ln::spec(ln::ParamId::mod1Speed), "x2").value() == Catch::Approx(2.0f));
 }
 
-TEST_CASE("Lineage preset JSON round-trips parameters, custom curves, and autoPrint", "[core]") {
+TEST_CASE("Lineage 2.0 preset JSON round-trips params, matrix, MapCurves, curves, macroNames, and Strata meta",
+          "[core]") {
     ln::Preset p;
     p.name = "Molten Strata";
     p.category = "Strata";
-    p.params[ln::ParamId::coreMode] = static_cast<float>(ln::CoreMode::softSync);
-    p.params[ln::ParamId::genMix] = 0.72f;
-    p.params[ln::ParamId::lane1Mode] = static_cast<float>(ln::LaneMode::freeRun);
-    p.params[ln::ParamId::lane1Hz] = 0.65f;
-    p.params[ln::ParamId::lane1Shape] = static_cast<float>(ln::LaneShape::custom);
-    p.curves[0] = ln::curves::triangle();
     p.autoPrint = true;
+    p.printRoot = 31; // G1
+    p.printStacks = 1;
+    p.params[ln::ParamId::coreMode] = static_cast<float>(ln::CoreMode::virusGrain);
+    p.params[ln::ParamId::genMix] = 0.72f;
+    p.params[ln::ParamId::strataRoute] = static_cast<float>(ln::StrataRoute::resculpt);
+    p.params[ln::ParamId::mod1Mode] = static_cast<float>(ln::ModMode::freeRun);
+    p.params[ln::ParamId::mod1Hz] = 0.65f;
+    p.params[ln::ParamId::mod1Shape] = static_cast<float>(ln::ModShape::custom);
+    p.curves[0] = ln::curves::triangle();
+    p.macroNames = {"Sweep", "Bite", "Grain", "Notch", "Speed", "Smear", "Sub", "Wide"};
+    p.routes[0] = {ln::ModSource::macro1, *ln::modDestFor(ln::ParamId::filt1Hz), 0.75f,
+                   ln::maps::make({{0.0f, 0.0f}, {0.5f, 0.25f}, {1.0f, 1.0f}})};
 
     const auto text = ln::serialisePreset(p);
     std::string err;
     const auto loaded = ln::parsePreset(text, &err);
+    INFO("parse error: " << err);
     REQUIRE(loaded.has_value());
     CHECK(loaded->name == "Molten Strata");
     CHECK(loaded->autoPrint);
-    CHECK(loaded->params.choice(ln::ParamId::coreMode) == static_cast<int>(ln::CoreMode::softSync));
+    CHECK(loaded->printRoot == 31);
+    CHECK(loaded->printStacks == 1);
+    CHECK(loaded->params.choice(ln::ParamId::coreMode) == static_cast<int>(ln::CoreMode::virusGrain));
+    CHECK(loaded->params.choice(ln::ParamId::strataRoute) == static_cast<int>(ln::StrataRoute::resculpt));
     CHECK(loaded->params[ln::ParamId::genMix] == Catch::Approx(0.72f).margin(1e-4f));
-    CHECK(loaded->params[ln::ParamId::lane1Hz] == Catch::Approx(0.65f).margin(1e-4f));
+    CHECK(loaded->params[ln::ParamId::mod1Hz] == Catch::Approx(0.65f).margin(1e-4f));
     CHECK(loaded->curves[0] == p.curves[0]);
+    CHECK(loaded->macroNames == p.macroNames);
+    CHECK(loaded->routes[0].source == ln::ModSource::macro1);
+    CHECK(loaded->routes[0].amount == Catch::Approx(0.75f));
+    CHECK(!loaded->routes[0].map.empty());
 }
 
-TEST_CASE("Lineage Free-Hz linked follower inherits clock and scales ratio", "[core]") {
+TEST_CASE("Lineage 2.0 shared motion timing resolves Free-Hz followers, feel, stepped Speed, and swing", "[core]") {
     auto p = ln::Params::defaults();
-    p[ln::ParamId::lane1Mode] = static_cast<float>(ln::LaneMode::freeRun);
-    p[ln::ParamId::lane1Hz] = 0.80f;
-    p[ln::ParamId::lane2Follow] = 1.0f; // Follow Lane 1
-    p[ln::ParamId::lane2Ratio] = 4.0f;  // x2
-    p[ln::ParamId::lane2Mode] = static_cast<float>(ln::LaneMode::sync);
+    p[ln::ParamId::mod1Mode] = static_cast<float>(ln::ModMode::freeRun);
+    p[ln::ParamId::mod1Hz] = 0.80f;
+    p[ln::ParamId::mod1Speed] = 1.95f; // snaps to x2
+    p[ln::ParamId::mod2Follow] = 1.0f; // Follow Mod 1
+    p[ln::ParamId::mod2Ratio] = 4.0f;  // x2
+    p[ln::ParamId::mod2Mode] = static_cast<float>(ln::ModMode::sync);
 
-    CHECK(ln::laneUsesFreeClock(p, 0));
-    CHECK(ln::laneUsesFreeClock(p, 1));
-    CHECK(ln::laneRateHz(p, 0) == Catch::Approx(0.80).margin(1e-6));
-    CHECK(ln::laneRateHz(p, 1) == Catch::Approx(1.60).margin(1e-6));
+    CHECK(ln::modUsesFreeClock(p, 0));
+    CHECK(ln::modUsesFreeClock(p, 1));
+    CHECK(ln::modRateHz(p, 0) == Catch::Approx(1.60).margin(1e-6));
+    CHECK(ln::modRateHz(p, 1) == Catch::Approx(3.20).margin(1e-6));
+
+    // Musical time: dotted 1 bar (4 * 1.5 = 6 quarters) at speed x1.5 -> 4 quarters
+    p[ln::ParamId::mod3Mode] = static_cast<float>(ln::ModMode::sync);
+    p[ln::ParamId::mod3Rate] = 5.0f;  // "1 bar" = 4 quarters
+    p[ln::ParamId::mod3Feel] = 1.0f;  // Dotted = x1.5
+    p[ln::ParamId::mod3Speed] = 1.5f; // x1.5
+    CHECK(ln::modLengthQuarters(p, 2) == Catch::Approx(4.0).margin(1e-6));
 }
 
-TEST_CASE("Lineage per-block lane routing matches the per-target lane scan exactly", "[core]") {
-    // The engine reads the lane destinations once per block and sums the sends in one pass. That must
-    // equal scanning all lanes for each of the 11 targets (with a pow for the octave targets).
-    const auto referenceSum = [](const ln::Params& params, const std::array<float, ln::kLaneCount>& sends,
-                                 ln::LaneTarget target) {
-        float sum = 0.0f;
-        for (int lane = 0; lane < ln::kLaneCount; ++lane)
-            if (ln::laneTargetOf(params, lane) == target)
-                sum += sends[static_cast<std::size_t>(lane)];
-        return sum;
-    };
-    const auto referenceApply = [](ln::LaneTarget target, float base, float sum) {
-        const auto span = ln::kLaneSpans[static_cast<std::size_t>(target)];
-        return span.octaves ? base * std::pow(2.0f, span.amount * sum) : base + span.amount * sum;
-    };
+TEST_CASE("Lineage 2.0 modulation matrix applies octaves, linear, wrap, and MapCurves deterministically", "[core]") {
+    auto p = ln::Params::defaults();
+    p[ln::ParamId::filt1Hz] = 500.0f;
+    p[ln::ParamId::subPhase] = 300.0f;
+    p[ln::ParamId::macro1] = 0.5f;
 
-    std::uint32_t seed = 0x1234567u;
-    const auto next = [&seed] {
-        seed = seed * 1664525u + 1013904223u;
-        return static_cast<float>(seed >> 8) / static_cast<float>(1u << 24);
-    };
-    for (int trial = 0; trial < 500; ++trial) {
-        auto p = ln::Params::defaults();
-        std::array<float, ln::kLaneCount> sends{};
-        for (int lane = 0; lane < ln::kLaneCount; ++lane) {
-            // Four candidate destinations per trial, rotated across trials: lanes often share one.
-            const int target = (static_cast<int>(next() * 4.0f) * 3 + trial) % ln::kLaneTargetCount;
-            p[ln::laneParam(lane, ln::LaneField::target)] = static_cast<float>(target);
-            sends[static_cast<std::size_t>(lane)] = trial % 7 == 0 ? 0.0f : next() * 2.0f - 1.0f;
-        }
-        const auto sums = ln::laneSums(ln::laneTargetsOf(p), sends);
-        for (int t = 0; t < ln::kLaneTargetCount; ++t) {
-            const auto target = static_cast<ln::LaneTarget>(t);
-            const float expected = referenceSum(p, sends, target);
-            REQUIRE(sums[static_cast<std::size_t>(t)] == expected);
-            const float base = 0.37f + 900.0f * next();
-            REQUIRE(ln::laneApply(target, base, expected) == referenceApply(target, base, expected));
-        }
-    }
+    ln::ModRoutes routes{};
+    routes[0] = {ln::ModSource::macro1, *ln::modDestFor(ln::ParamId::filt1Hz), 1.0f}; // +1.5 oct at macro=0.5 (reach=3)
+    routes[1] = {ln::ModSource::macro1, *ln::modDestFor(ln::ParamId::subPhase), 1.0f}; // +90 deg -> wraps to 30 deg
+
+    const auto out = ln::modulated(p, routes, ln::restingSources(p));
+    CHECK(out[ln::ParamId::filt1Hz] == Catch::Approx(500.0f * std::pow(2.0f, 1.5f)).margin(0.5f));
+    CHECK(out[ln::ParamId::subPhase] == Catch::Approx(30.0f).margin(1e-3f));
 }

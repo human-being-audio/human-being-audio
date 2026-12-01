@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+
+#include "ln/modulation.h"
+
+#include <hba/host/state_mailbox.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+
+namespace ln {
+
+class Matrix {
+  public:
+    explicit Matrix(juce::AudioProcessorValueTreeState& state);
+
+    ModRoutes routes() const { return mailbox_.get(); }
+    void setRoutes(const ModRoutes& routes);
+    MacroNames macroNames() const;
+    void setMacroNames(const MacroNames& names);
+    void reloadFromState();
+
+    bool pull(ModRoutes& destination) noexcept { return mailbox_.pull(destination); }
+
+  private:
+    juce::AudioProcessorValueTreeState& state_;
+    hba::host::StateMailbox<ModRoutes> mailbox_{defaultRoutes()};
+};
+
+} // namespace ln

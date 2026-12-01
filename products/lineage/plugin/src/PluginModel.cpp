@@ -2,185 +2,342 @@
 #include "PluginModel.h"
 
 #include <hba/host/external_file_drag.h>
+#include <hba/kit/library.h>
 
 #include <algorithm>
-#include <cmath>
+#include <vector>
 
 namespace ln {
 
+namespace {
+std::int64_t nowMs() { return static_cast<std::int64_t>(juce::Time::currentTimeMillis()); }
+} // namespace
+
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
-    for (std::size_t i = 0; i < kParamCount; ++i)
-        params_[i] = processor_.state.getParameter(std::string(kParams[i].key));
-    peaks_ = processor_.printStore.peaks();
+    readMatrix();
+    for (std::size_t i = 0; i < kParams.size(); ++i) {
+        parameters_[i] = processor_.state.getParameter(std::string(kParams[i].key));
+        jassert(parameters_[i] != nullptr);
+    }
+}
+
+PluginModel::~PluginModel() {
+    *alive_ = false;
+    if (saveDialog_)
+        saveDialog_->exitModalState(0);
 }
 
 float PluginModel::get(ParamId id) const {
-    const auto idx = static_cast<std::size_t>(id);
-    if (params_[idx] == nullptr)
-        return kParams[idx].def;
-    return params_[idx]->convertFrom0to1(params_[idx]->getValue());
+    const auto* p = parameters_[static_cast<std::size_t>(id)];
+    return p->convertFrom0to1(p->getValue());
 }
 
 void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::padTouch && id != ParamId::padHold)
-        recordUndoBoundary();
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
+    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::padTouch) {
+        processor_.history.push(captureSnapshot());
+        gesturePushedHistory_ = true;
+    }
+    ++gestureDepth_;
+    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
 }
 
 void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::padTouch && id != ParamId::padHold)
-        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
-                                         juce::Time::currentTimeMillis());
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
+    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::padTouch) {
+        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id), nowMs());
+        gesturePushedHistory_ = true;
+    }
+    ++gestureDepth_;
+    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
+}
+
+void PluginModel::beginJoined(ParamId id) {
+    ++gestureDepth_;
+    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
+}
+
+void PluginModel::recordUndoBoundary() {
+    if (!applyingSnapshot_)
+        processor_.history.push(captureSnapshot());
 }
 
 void PluginModel::set(ParamId id, float real) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->setValueNotifyingHost(p->convertTo0to1(clampToRange(spec(id), real)));
-}
-
-void PluginModel::end(ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->endChangeGesture();
-}
-
-void PluginModel::setLaneCurve(int lane, const Curve& next) {
-    if (!applyingSnapshot_) {
-        processor_.history.pushCoalesced(captureSnapshot(), 100u + static_cast<std::uint64_t>(lane),
-                                         juce::Time::currentTimeMillis());
-    }
-    processor_.curves.set(lane, next);
+    auto* p = parameters_[static_cast<std::size_t>(id)];
+    p->setValueNotifyingHost(p->convertTo0to1(real));
     processor_.resampler.invalidate();
 }
 
-void PluginModel::setCustomLaneCurve(int lane, const Curve& curve) {
-    if (lane < 0 || lane >= kLaneCount)
-        return;
-    setLaneCurve(lane, curve); // the one (coalesced) undo step for this edit
-    const ParamId shape = laneParam(lane, LaneField::shape);
-    auto* p = params_[static_cast<std::size_t>(shape)];
-    if (p == nullptr || static_cast<LaneShape>(static_cast<int>(get(shape) + 0.5f)) == LaneShape::custom)
-        return;
-    p->beginChangeGesture();
-    p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(LaneShape::custom)));
-    p->endChangeGesture();
-}
-
-void PluginModel::triggerPrint(bool stackGeneration) {
-    processor_.triggerPrint(stackGeneration);
-    // If Gen Mix is still 0%, gently nudge it to 75% on first PRINT GEN so the user hears their Strata right away!
-    if (!stackGeneration && get(ParamId::genMix) < 0.05f) {
-        begin(ParamId::genMix);
-        set(ParamId::genMix, 0.75f);
-        end(ParamId::genMix);
+void PluginModel::end(ParamId id) {
+    parameters_[static_cast<std::size_t>(id)]->endChangeGesture();
+    if (gestureDepth_ > 0)
+        --gestureDepth_;
+    if (gestureDepth_ == 0 && gesturePushedHistory_) {
+        gesturePushedHistory_ = false;
+        if (!applyingSnapshot_)
+            processor_.history.dropIfUnchanged(captureSnapshot());
     }
 }
 
-void PluginModel::browseLoadWav() {
-    // The chooser outlives an editor closed while it is open: then the file still loads, without the
-    // Gen Mix nudge and undo step this model would add.
-    processor_.printStore.browseAudioFileAsync([this, alive = alive_, &processor = processor_](const juce::File& file) {
-        if (*alive) {
-            loadAudioFile(file);
-        } else {
-            const double sr = processor.getSampleRate() > 8000.0 ? processor.getSampleRate() : 48000.0;
-            if (processor.printStore.loadAudioFile(file, sr))
-                processor.resampler.invalidate();
+void PluginModel::readMatrix() {
+    routes_ = processor_.routes();
+    names_ = processor_.macroNames();
+}
+
+void PluginModel::refreshVisuals() {
+    readMatrix();
+    const auto now = juce::Time::getHighResolutionTicks();
+    const double seconds =
+        lastUpdateTicks_ == 0 ? 0.0 : juce::Time::highResolutionTicksToSeconds(now - lastUpdateTicks_);
+    lastUpdateTicks_ = now;
+    processor_.analysis.update(visuals_, static_cast<float>(std::min(seconds, 0.25)));
+    peaks_ = processor_.printStore.peaks();
+    if (!processor_.analysis.hasLiveTelemetry()) {
+        for (std::size_t i = 0; i < kParams.size(); ++i)
+            visuals_.mod.effective[i] = parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
+    }
+}
+
+Curve PluginModel::modCurve(int mod) const { return processor_.curves.get(mod); }
+
+void PluginModel::setModCurve(int mod, const Curve& curve) {
+    if (mod < 0 || mod >= kModCount)
+        return;
+    processor_.curves.set(mod, curve);
+    processor_.resampler.invalidate();
+}
+
+ModRoute PluginModel::modRoute(int slot) const {
+    return slot >= 0 && slot < kModSlotCount ? routes_[static_cast<std::size_t>(slot)] : ModRoute{};
+}
+
+void PluginModel::beginMatrixEdit() { recordUndoBoundary(); }
+
+void PluginModel::setModRoute(int slot, const ModRoute& route) {
+    if (slot < 0 || slot >= kModSlotCount)
+        return;
+    routes_ = processor_.routes();
+    if (routes_[static_cast<std::size_t>(slot)] == route)
+        return;
+    routes_[static_cast<std::size_t>(slot)] = route;
+    processor_.setRoutes(routes_);
+}
+
+std::string PluginModel::macroName(int k) const {
+    return k >= 0 && k < kMacroCount ? names_[static_cast<std::size_t>(k)] : std::string{};
+}
+
+void PluginModel::setMacroName(int k, const std::string& name) {
+    if (k < 0 || k >= kMacroCount)
+        return;
+    auto names = processor_.macroNames();
+    if (names[static_cast<std::size_t>(k)] == name)
+        return;
+    recordUndoBoundary();
+    names[static_cast<std::size_t>(k)] = name;
+    processor_.setMacroNames(names);
+    names_ = names;
+}
+
+bool PluginModel::presetParams(int index, Params& out) const {
+    const auto& all = processor_.presets.all();
+    if (index < 0 || index >= static_cast<int>(all.size()))
+        return false;
+    out = all[static_cast<std::size_t>(index)].params;
+    return true;
+}
+
+bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
+    const auto& all = processor_.presets.all();
+    if (index < 0 || index >= static_cast<int>(all.size()))
+        return false;
+    const Preset& preset = all[static_cast<std::size_t>(index)];
+    std::uint64_t h = 1469598103934665603ull;
+    const auto mix = [&h](const void* data, std::size_t size) {
+        const auto* bytes = static_cast<const unsigned char*>(data);
+        for (std::size_t i = 0; i < size; ++i)
+            h = (h ^ bytes[i]) * 1099598103934665603ull;
+    };
+    mix(preset.params.values.data(), sizeof(float) * preset.params.values.size());
+    mix(&preset.autoPrint, sizeof preset.autoPrint);
+    mix(&preset.printRoot, sizeof preset.printRoot);
+    mix(&preset.printStacks, sizeof preset.printStacks);
+    for (const auto& r : preset.routes) {
+        const int src = static_cast<int>(r.source), dest = static_cast<int>(r.dest);
+        mix(&src, sizeof src);
+        mix(&dest, sizeof dest);
+        mix(&r.amount, sizeof r.amount);
+        const int mn = std::clamp(r.map.count, 0, hba::dsp::kMaxMapPoints);
+        mix(&mn, sizeof mn);
+        for (int i = 0; i < mn; ++i) {
+            const auto& pt = r.map.points[static_cast<std::size_t>(i)];
+            const auto seg = static_cast<std::uint8_t>(pt.segment);
+            mix(&pt.x, sizeof pt.x);
+            mix(&pt.y, sizeof pt.y);
+            mix(&pt.tension, sizeof pt.tension);
+            mix(&seg, sizeof seg);
         }
+    }
+    for (const auto& c : preset.curves) {
+        const int n = std::clamp(c.count, 0, hba::dsp::kMaxCurvePoints);
+        mix(&n, sizeof n);
+        for (int i = 0; i < n; ++i) {
+            const auto& pt = c.points[static_cast<std::size_t>(i)];
+            const auto seg = static_cast<std::uint8_t>(pt.segment);
+            mix(&pt.x, sizeof pt.x);
+            mix(&pt.y, sizeof pt.y);
+            mix(&pt.tension, sizeof pt.tension);
+            mix(&seg, sizeof seg);
+        }
+    }
+    key = h;
+    job = [preset] {
+        constexpr double kSr = 48000.0;
+        PrintBuffer printed;
+        const PrintBuffer* printPtr = nullptr;
+        if (preset.autoPrint || preset.params[ParamId::genMix] > 0.01f) {
+            printed = Engine::renderPrint(preset.params, preset.routes, preset.curves, kSr, 172.0, preset.printRoot);
+            for (int s = 0; s < preset.printStacks && printed.valid(); ++s)
+                printed = Engine::renderPrint(preset.params, preset.routes, preset.curves, kSr, 172.0, preset.printRoot,
+                                              &printed, true);
+            printPtr = &printed;
+        }
+        std::vector<float> left, right;
+        Engine::renderOffline(preset.params, preset.routes, preset.curves, kSr, 172.0, 29, 1, printPtr, left, right, 2);
+        return hba::kit::measurePrint(left, right, kSr);
+    };
+    return true;
+}
+
+void PluginModel::loadPreset(int index) {
+    if (!applyingSnapshot_)
+        processor_.history.push(captureSnapshot());
+    processor_.presets.load(index);
+    processor_.resampler.invalidate();
+    readMatrix();
+}
+
+void PluginModel::stepPreset(int delta) {
+    if (!applyingSnapshot_)
+        processor_.history.push(captureSnapshot());
+    processor_.presets.step(delta);
+    processor_.resampler.invalidate();
+    readMatrix();
+}
+
+void PluginModel::savePreset() {
+    saveDialog_ = std::make_unique<juce::AlertWindow>("Save preset", juce::String(), juce::MessageBoxIconType::NoIcon);
+    saveDialog_->addTextEditor("name", juce::String(processor_.presets.currentName()));
+    saveDialog_->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    saveDialog_->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    std::weak_ptr<bool> guard = alive_;
+    saveDialog_->enterModalState(true, juce::ModalCallbackFunction::create([this, guard](int result) {
+                                     const auto alive = guard.lock();
+                                     if (!alive || !*alive || !saveDialog_)
+                                         return;
+                                     if (result == 1)
+                                         processor_.presets.save(saveDialog_->getTextEditorContents("name"));
+                                 }));
+}
+
+void PluginModel::triggerPrint(bool stackGeneration) {
+    recordUndoBoundary();
+    processor_.triggerPrint(stackGeneration);
+    processor_.resampler.invalidate();
+}
+
+void PluginModel::stepBackPrint() {
+    if (!processor_.printStore.canStepBack())
+        return;
+    recordUndoBoundary();
+    processor_.printStore.stepBack();
+    processor_.resampler.invalidate();
+}
+
+void PluginModel::clearPrint() {
+    recordUndoBoundary();
+    processor_.printStore.clear();
+    processor_.resampler.invalidate();
+}
+
+void PluginModel::loadAudioFile() {
+    const auto alive = alive_;
+    processor_.printStore.browseAudioFileAsync([this, alive](const juce::File& file) {
+        if (*alive)
+            loadAudioFile(file);
     });
 }
 
 bool PluginModel::loadAudioFile(const juce::File& file) {
     const double sr = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
-    auto before = captureSnapshot();
+    const auto before = captureSnapshot();
     if (!processor_.printStore.loadAudioFile(file, sr))
         return false;
-    processor_.history.push(before);
-    processor_.resampler.invalidate();
-    // Gen Mix opens with the load so the new Strata are audible; it shares the load's undo step.
-    if (auto* p = params_[static_cast<std::size_t>(ParamId::genMix)]; p != nullptr && get(ParamId::genMix) < 0.05f) {
+    if (!applyingSnapshot_)
+        processor_.history.push(before);
+    if (get(ParamId::genMix) < 0.05f) {
+        auto* p = parameters_[static_cast<std::size_t>(ParamId::genMix)];
         p->beginChangeGesture();
         p->setValueNotifyingHost(p->convertTo0to1(0.85f));
         p->endChangeGesture();
     }
+    processor_.resampler.invalidate();
     return true;
 }
 
-void PluginModel::clearPrint() {
-    processor_.printStore.clear();
-    peaks_.fill(0.0f);
-}
-
-void PluginModel::startWavExport() {
+void PluginModel::resample() {
     const auto perf = processor_.lastPerformance();
     ExportRequest req;
     req.params = processor_.currentParams();
+    req.routes = processor_.routes();
     req.curves = processor_.curves.all();
     req.printBuf = processor_.printStore.copyBuffer();
-    req.note = perf.note;
-    req.bpm = perf.bpm;
     req.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
-    const int barIdx =
-        std::clamp(req.params.choice(ParamId::printBars), 0, static_cast<int>(kPrintBarCounts.size()) - 1);
+    req.bpm = perf.bpm;
+    req.note = perf.note;
+    const int barIdx = std::clamp(req.params.choice(ParamId::printBars), 0, 2);
     req.bars = kPrintBarCounts[static_cast<std::size_t>(barIdx)];
     processor_.resampler.start(req, juce::String(processor_.presets.currentName()));
 }
 
-void PluginModel::dragExportedWav() {
+void PluginModel::dragResampledFile() {
     const auto file = processor_.resampler.file();
     if (dragSource_ == nullptr || !file.existsAsFile())
         return;
     hba::host::dragExternalFile(file, dragSource_);
 }
 
-void PluginModel::loadPreset(int index) {
-    recordUndoBoundary();
-    processor_.presets.load(index);
-    processor_.resampler.invalidate();
-}
-
-void PluginModel::stepPreset(int delta) {
-    recordUndoBoundary();
-    processor_.presets.step(delta);
-    processor_.resampler.invalidate();
-}
-
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
-    for (std::size_t i = 0; i < kParamCount; ++i) {
+    for (std::size_t i = 0; i < kParams.size(); ++i) {
         const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::padTouch || id == ParamId::padHold)
+        if (id == ParamId::quality || id == ParamId::padTouch)
             continue;
-        s.params[i] = params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : kParams[i].def;
+        s.params[i] = parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
     }
-    s.print = processor_.printStore.snapshot();
     s.curves = processor_.curves.all();
+    s.routes = processor_.routes();
+    s.macroNames = processor_.macroNames();
     s.presetName = processor_.presets.currentName();
+    s.print = processor_.printStore.snapshot();
     return s;
 }
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
-    for (std::size_t i = 0; i < kParamCount; ++i) {
+    for (std::size_t i = 0; i < kParams.size(); ++i) {
         const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::padTouch || id == ParamId::padHold || params_[i] == nullptr)
+        if (id == ParamId::quality || id == ParamId::padTouch)
             continue;
-        params_[i]->setValueNotifyingHost(params_[i]->convertTo0to1(snapshot.params[i]));
+        parameters_[i]->setValueNotifyingHost(parameters_[i]->convertTo0to1(snapshot.params[i]));
     }
-    if (snapshot.print != processor_.printStore.snapshot() || processor_.printStore.state() == ui::PrintState::printing)
-        processor_.printStore.restore(snapshot.print);
     processor_.curves.setAll(snapshot.curves);
-    processor_.resampler.invalidate();
+    processor_.setRoutes(snapshot.routes);
+    processor_.setMacroNames(snapshot.macroNames);
     if (!snapshot.presetName.empty())
         processor_.presets.setCurrentName(snapshot.presetName);
+    processor_.printStore.restore(snapshot.print);
+    processor_.resampler.invalidate();
+    readMatrix();
     applyingSnapshot_ = false;
-}
-
-void PluginModel::recordUndoBoundary() {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
 }
 
 void PluginModel::undo() {

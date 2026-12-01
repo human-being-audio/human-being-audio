@@ -1,87 +1,173 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Lineage 2.0 UI model interface extending hba::kit::Model with Strata & live visuals.
 #pragma once
 
-#include <hba/ui/accessible_controls.h>
-
 #include "ln/engine.h"
-#include "ln/lanes.h"
+#include "ln/modulation.h"
+#include "ln/modulators.h"
 #include "ln/params.h"
 
+#include <hba/kit/model.h>
+#include <hba/ui/accessible_controls.h>
+
 #include <array>
+#include <cstdint>
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace ln::ui {
 
-struct PresetInfo {
-    std::string name;
-    std::string category;
+struct Visuals {
+    static constexpr int kScopePoints = TelemetrySnapshot::kScopePoints;
+    static constexpr int kGonioPoints = 256;
+    static constexpr int kSpectrumBands = 160;
+
+    std::array<float, kScopePoints> scope{};
+    std::array<float, kScopePoints> subScope{};
+    std::array<float, kGonioPoints> gonioLeft{};
+    std::array<float, kGonioPoints> gonioRight{};
+    std::array<float, kSpectrumBands> spectrumDb{};
+    std::array<float, 7> voicePhases{};
+    float correlation = 0.0f;
+
+    float peakDbLeft = -100.0f;
+    float peakDbRight = -100.0f;
+    float rms = 0.0f;
+    float subPeak = 0.0f;
+    float gainReductionDb = 0.0f;
+
+    int note = -1;
+    float hz = 43.6535f;
+    int activeVoices = 0;
+    bool gate = false;
+    bool padActive = false;
+
+    double bpm = 172.0;
+    double sampleRate = 48000.0;
+    int oversampling = 4;
+
+    bool hasPrint = false;
+    int generation = 0;
+    int printRootMidi = 29;
+    float loopStartNorm = 0.0f;
+    float loopEndNorm = 1.0f;
+    float playheadNorm = 0.0f;
+
+    ModulationState mod{};
 };
 
-enum class PrintState : std::uint8_t { idle, printing, ready };
-enum class ExportState : std::uint8_t { idle, rendering, ready, failed };
+enum class PrintState { idle, printing, ready };
+enum class ResampleState { idle, rendering, ready, failed };
 
-class Model : public hba::ui::PresetMenuHost {
+using PresetInfo = hba::kit::PresetInfo;
+
+class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
   public:
-    virtual ~Model() = default;
+    ~Model() override = default;
+    using hba::kit::Model::begin;
+    using hba::kit::Model::beginJoined;
+    using hba::kit::Model::beginNudge;
+    using hba::kit::Model::beginPair;
+    using hba::kit::Model::end;
+    using hba::kit::Model::endPair;
+    using hba::kit::Model::format;
+    using hba::kit::Model::get;
+    using hba::kit::Model::param;
+    using hba::kit::Model::set;
 
+    // ---- Lineage typed interface ----
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
+    virtual void beginNudge(ParamId id) { begin(id); }
+    virtual void beginJoined(ParamId id) { begin(id); }
+    virtual void beginPair(ParamId a, ParamId b) {
+        begin(a);
+        beginJoined(b);
+    }
     virtual void set(ParamId id, float real) = 0;
     virtual void end(ParamId id) = 0;
-    // A discrete step (mouse-wheel notch, arrow key) instead of begin(id): models may coalesce a burst
-    // of nudges on one control into one undo step. Followed by set() and end() like begin().
-    virtual void beginNudge(ParamId id) { begin(id); }
-
-    virtual void refreshVisuals() {}
-    virtual const TelemetrySnapshot& visuals() = 0;
-
-    virtual Curve laneCurve(int lane) const = 0;
-    virtual void setLaneCurve(int lane, const Curve& curve) = 0;
-    // A drawn-curve edit: writes `curve` and switches the lane's shape to Custom. Models may record the
-    // pair as one undo step.
-    virtual void setCustomLaneCurve(int lane, const Curve& curve) {
-        if (lane < 0 || lane >= kLaneCount)
-            return;
-        setLaneCurve(lane, curve);
-        const ParamId shape = laneParam(lane, LaneField::shape);
-        if (static_cast<LaneShape>(static_cast<int>(get(shape) + 0.5f)) != LaneShape::custom) {
-            begin(shape);
-            set(shape, static_cast<float>(LaneShape::custom));
-            end(shape);
-        }
+    virtual void endPair(ParamId a, ParamId b) {
+        end(a);
+        end(b);
     }
 
-    // Non-destructive Gen-2 / Gen-N resampling controls
-    virtual const std::array<float, PrintBuffer::kWaveformPoints>& printPeaks() const = 0;
-    virtual std::string printLabel() const = 0;
-    virtual int printGeneration() const = 0;
-    virtual PrintState printState() const = 0;
-    virtual void triggerPrint(bool stackGeneration) = 0;
+    virtual ModRoute modRoute(int slot) const = 0;
+    virtual void setModRoute(int slot, const ModRoute& route) = 0;
+    virtual Curve modCurve(int mod) const = 0;
+    virtual void setModCurve(int mod, const Curve& curve) = 0;
+
+    virtual const Visuals& visuals() = 0;
+    virtual bool presetParams(int /*index*/, Params& /*out*/) const { return false; }
+    virtual bool presetPrint(int /*index*/, std::uint64_t& /*key*/,
+                             std::function<std::array<float, 24>()>& /*job*/) const {
+        return false;
+    }
+
+    // ---- Strata non-destructive resampling actions ----
+    virtual PrintState printState() const { return PrintState::idle; }
+    virtual std::uint64_t printRevision() const { return 0; }
+    virtual std::string printLabel() const { return "Not printed"; }
+    virtual std::array<float, PrintBuffer::kWaveformPoints> printPeaks() const { return {}; }
     virtual bool canStepBackPrint() const { return false; }
+    virtual void triggerPrint(bool /*stackGeneration*/) {}
     virtual void stepBackPrint() {}
-    virtual void browseLoadWav() = 0;
-    virtual void clearPrint() = 0;
+    virtual void clearPrint() {}
+    virtual void loadAudioFile() {}
 
-    // 8x oversampled offline WAV drag-to-DAW export
-    virtual ExportState exportState() const { return ExportState::idle; }
-    virtual void startWavExport() {}
-    virtual void dragExportedWav() {}
+    // ---- Offline WAV export & drag-out ----
+    virtual ResampleState resampleState() const { return ResampleState::idle; }
+    virtual void resample() {}
+    virtual void dragResampledFile() {}
+    virtual void setAudition(bool /*down*/) {}
 
-    // Preset & history management
-    virtual std::string presetName() const = 0;
-    virtual std::vector<PresetInfo> presets() const = 0;
-    virtual void loadPreset(int index) = 0;
-    virtual void stepPreset(int delta) = 0;
-    virtual void savePreset() = 0;
-
-    virtual bool canUndo() const { return false; }
-    virtual bool canRedo() const { return false; }
-    virtual void undo() {}
-    virtual void redo() {}
-    virtual bool isSlotB() const { return false; }
-    virtual void toggleAB() {}
-    virtual void copyAB() {}
+    // ---- Studio kit Model forwarding (implemented in kit_model.cpp) ----
+    int paramCount() const final { return kParamCount; }
+    const hba::kit::ParamInfo& param(int id) const final;
+    float get(int id) const final { return get(static_cast<ParamId>(id)); }
+    void begin(int id) final { begin(static_cast<ParamId>(id)); }
+    void beginNudge(int id) final { beginNudge(static_cast<ParamId>(id)); }
+    void beginJoined(int id) final { beginJoined(static_cast<ParamId>(id)); }
+    void beginPair(int a, int b) final { beginPair(static_cast<ParamId>(a), static_cast<ParamId>(b)); }
+    void set(int id, float real) final { set(static_cast<ParamId>(id), real); }
+    void end(int id) final { end(static_cast<ParamId>(id)); }
+    void endPair(int a, int b) final { endPair(static_cast<ParamId>(a), static_cast<ParamId>(b)); }
+    std::string format(int id, float real) const final;
+    std::optional<float> parse(int id, std::string_view text) const final;
+    int sourceCount() const final { return kModSourceCount; }
+    hba::kit::SourceInfo source(int s) const final;
+    bool sourceLevel(int s, float& value) const final;
+    float reach(int param) const final;
+    std::optional<float> moved(int param, float base, float sum) const final;
+    std::string_view destGroup(int param) const final;
+    std::vector<std::string> destGroupOrder() const final;
+    int routeSlots() const final { return kModSlotCount; }
+    hba::kit::Route route(int slot) const final;
+    void setRoute(int slot, const hba::kit::Route& route) final;
+    bool routeLevel(int slot, float& value) const final;
+    bool sounding() const final;
+    int macroCount() const final { return kMacroCount; }
+    int macroParam(int k) const final { return static_cast<int>(ln::macroParam(k)); }
+    int macroSource(int k) const final { return static_cast<int>(ln::macroSource(k)); }
+    int curveCount() const final { return kModCount; }
+    std::string curveName(int index) const final { return "Mod " + std::to_string(index + 1); }
+    hba::dsp::Curve curve(int index) const final;
+    void setCurve(int index, const hba::dsp::Curve& c) final;
+    bool curvePlayed(int index) const final;
+    void playCurve(int index) final;
+    float curvePhase(int index) const final;
+    std::optional<hba::dsp::LaneTime> curveTime(int index) const final;
+    bool curveClock(int index, double& clock) const final;
+    bool curveSend(int index, float& value) const final;
+    float curveDepth(int index) const final;
+    std::string stockName(int index) const final;
+    bool stockValue(int index, double phase, float& value) const final;
+    hba::dsp::Curve stockCurve(int index) const final;
+    bool setCurveQuarters(int index, double quarters) final;
+    bool reportsPlayed(int id) const final { return modDestFor(static_cast<ParamId>(id)).has_value(); }
+    float played(int id) final;
+    float effective(ParamId id) { return played(static_cast<int>(id)); }
 };
 
 } // namespace ln::ui
