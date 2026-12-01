@@ -1113,7 +1113,10 @@ class ScoreView final : public visage::Frame, public Live {
         const Rows rows = laneRows(lane);
         const bool open = isPartFocus(ctx_.focus) && focusRole(ctx_.focus) == role;
         const float dim = partAudible(s, role) ? 1.0f : 0.3f;
-        const float noteH = std::max(px(2.0f), px(rows.rowH) - px(1.0f));
+        const float noteH = std::max(px(3.0f), px(rows.rowH) - px(1.0f));
+        // The notes sounding under the playhead light up.
+        const auto& t = ctx_.model.telemetry();
+        const float now = t.playing && t.performance.item == ctx_.item ? t.stepInItem : -1.0f;
         // Voice-leading: each voice of a chord joined to the same voice of the next. A held common tone is lit.
         if (role == Role::chords)
             drawVoiceLeading(canvas, pattern, notes, lane, rows, dim);
@@ -1136,7 +1139,12 @@ class ScoreView final : public visage::Frame, public Live {
             }
             const float v = static_cast<float>(n.velocity) / 127.0f;
             const float a = (0.3f + 0.7f * v) * dim;
-            canvas.setColor(open ? th.accentA(a) : th.inkA(a * 0.92f));
+            const bool sounding = now >= n.on && now < n.off;
+            if (sounding) {
+                canvas.setColor(th.accentA(0.22f * dim));
+                canvas.roundedRectangle(nx - px(2.0f), ny - px(2.0f), nw + px(4.0f), noteH + px(4.0f), px(3.0f));
+            }
+            canvas.setColor(open || sounding ? th.accentA(sounding ? dim : a) : th.inkA(a * 0.92f));
             canvas.roundedRectangle(nx, ny, nw, noteH, px(1.5f));
             if (n.pinned) {
                 canvas.setColor(th.accentA(0.95f));
