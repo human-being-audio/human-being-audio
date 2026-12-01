@@ -58,13 +58,6 @@ constexpr float kTwoPi = 6.2831853f;
 std::string choiceOf(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
 int choiceIndex(Context& ctx, ParamId id) { return static_cast<int>(std::lround(ctx.model.get(id))); }
 
-// Every control a modulation destination can light shows where the routes are playing it right now.
-Tape& live(Tape& tape, Context& ctx, ParamId id) {
-    if (modDestFor(id))
-        tape.setLive([&ctx, id] { return ctx.model.effective(id); });
-    return tape;
-}
-
 // What a parameter is doing now: as played while a note sounds, as set otherwise.
 float playedOr(Context& ctx, ParamId id, bool played) { return played ? ctx.model.effective(id) : ctx.model.get(id); }
 bool moved(Context& ctx, ParamId id) {
@@ -1151,8 +1144,9 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     return page;
 }
 
-// A modulator: its shape and timing on the left, rate and depth on tapes, the drawn curve on the right
-// with the shelf of shapes under the tapes.
+// A modulator: its shape, mode and links on the left; its shape drawn in the centre, on its own musical grid,
+// with what it plays now and the next bars as it plays them; its timing and depth on the right, with the
+// shape strip (and the shape browser over the page) under them.
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     const auto field = [mod](ModField f) { return modParam(mod, f); };
     const std::string eyebrow = "MOTION  \xc2\xb7  MOD " + std::to_string(mod + 1);
@@ -1164,60 +1158,29 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     p.toggle(field(ModField::on), "On");
     p.tokens(field(ModField::shape), nullptr, 11.0f, 11.0f);
     p.tokens(field(ModField::mode), "MODE", 11.0f, 11.0f);
-    // A modulator can play another's shape at a ratio of its rate instead of its own.
-    p.chooser(field(ModField::follow), "FOLLOW");
-    p.chooser(field(ModField::ratio), "RATIO").setRelevant([&ctx, field] {
-        return std::lround(ctx.model.get(field(ModField::follow))) != 0;
-    });
+    p.toggle(field(ModField::loop), "Loop to sustain");
+    // A modulator can play another's shape at a ratio of its rate instead of its own: side by side.
+    auto& follow = p.own<hba::kit::Chooser>(ctx, field(ModField::follow), "FOLLOW");
+    auto& ratio = p.own<hba::kit::Chooser>(ctx, field(ModField::ratio), "RATIO");
+    ratio.setRelevant([&ctx, field] { return std::lround(ctx.model.get(field(ModField::follow))) != 0; });
+    p.onLayout = [&p, &follow, &ratio] {
+        const float half = (hba::kit::kLeftW - 16.0f) * 0.5f;
+        const float y = p.leftBottom() + p.px(2.0f);
+        follow.setBounds(p.px(kLeftX), y, p.px(half), p.px(22.0f));
+        ratio.setBounds(p.px(kLeftX + half + 16.0f), y, p.px(half), p.px(22.0f));
+    };
 
-    const auto freeClock = [&ctx, field] {
-        const auto mode = static_cast<ModMode>(std::lround(ctx.model.get(field(ModField::mode))));
-        return mode == ModMode::freeRun || mode == ModMode::freeRetrig;
-    };
-    const auto envelope = [&ctx, field] {
-        return static_cast<ModMode>(std::lround(ctx.model.get(field(ModField::mode)))) == ModMode::oneShot;
-    };
-    // The rate is read in note values: the scale is the divisions themselves, one tick each.
-    auto& rate = p.own<Tape>(ctx, field(ModField::rate), "RATE");
-    rate.setTickText([id = field(ModField::rate)](float v) {
-        const auto& s = spec(id);
-        const auto idx = static_cast<std::size_t>(
-            std::clamp(static_cast<int>(std::lround(v)), 0, static_cast<int>(s.choices.size()) - 1));
-        return std::string(s.choices[idx]);
-    });
-    rate.setRelevant([freeClock] { return !freeClock(); });
-    auto& hz = p.own<Tape>(ctx, field(ModField::hz), "RATE");
-    hz.setRelevant(freeClock);
-    auto& depth = live(p.own<Tape>(ctx, field(ModField::depth), "DEPTH"), ctx, field(ModField::depth));
-    auto& phase = p.own<Tape>(ctx, field(ModField::phase), "PHASE");
-    auto& sustain = p.own<Tape>(ctx, field(ModField::sustain), "SUSTAIN");
-    for (Tape* t : {&phase, &sustain})
-        t->setLabelWidth(128.0f);
-    sustain.setRelevant(envelope);
-    auto& loop = p.own<hba::kit::Toggle>(ctx, field(ModField::loop), "Loop");
-    auto* editor = p.adopt(hba::kit::makeCurveEditor(ctx, mod));
-    auto* shelf = p.adopt(hba::kit::makeShapeShelf(ctx, mod));
-    p.onLayout = [&p, &rate, &hz, &depth, &phase, &sustain, &loop, editor, shelf] {
-        const float half = (kCentreW - 24.0f) * 0.5f;
-        rate.setBounds(p.px(kCentreX), p.px(14.0f), p.px(kCentreW), p.px(46.0f));
-        hz.setBounds(p.px(kCentreX), p.px(14.0f), p.px(kCentreW), p.px(46.0f));
-        depth.setBounds(p.px(kCentreX), p.px(62.0f), p.px(kCentreW), p.px(46.0f));
-        phase.setBounds(p.px(kCentreX), p.px(110.0f), p.px(half), p.px(46.0f));
-        sustain.setBounds(p.px(kCentreX + half + 24.0f), p.px(110.0f), p.px(half - 84.0f), p.px(46.0f));
-        loop.setBounds(p.px(kCentreX + kCentreW - 70.0f), p.px(124.0f), p.px(70.0f), p.px(20.0f));
-        shelf->setBounds(p.px(kCentreX), p.px(164.0f), p.px(kCentreW), p.px(106.0f));
-        editor->setBounds(p.px(kRightX - 40.0f), p.px(20.0f), p.px(kRightW + 40.0f), p.height() - p.px(30.0f));
-    };
-    // Free clocks are read in Hz, synced ones in note values: show the one in play.
-    p.onTick = [&rate, &hz, freeClock, was = -1]() mutable {
-        const int now = freeClock() ? 1 : 0;
-        if (now == was)
-            return false;
-        was = now;
-        rate.setVisible(now == 0);
-        hz.setVisible(now == 1);
-        return true;
-    };
+    hba::kit::MotionValues values;
+    values.length = static_cast<int>(field(ModField::rate));
+    values.hz = static_cast<int>(field(ModField::hz));
+    values.feel = static_cast<int>(field(ModField::feel));
+    values.speed = static_cast<int>(field(ModField::speed));
+    values.phase = static_cast<int>(field(ModField::phase));
+    values.swing = static_cast<int>(field(ModField::swing));
+    values.sustain = static_cast<int>(field(ModField::sustain));
+    values.depth = static_cast<int>(field(ModField::depth));
+    hba::kit::addMotionValues(p, mod, values);
+    hba::kit::addMotion(p, mod); // last: its browser draws over the page
     return page;
 }
 

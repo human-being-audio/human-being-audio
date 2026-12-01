@@ -45,6 +45,8 @@ class PluginModel final : public ui::Model {
     bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
     std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
+    hba::kit::ShapeLibrary shapeLibrary() const override { return library_.shapeLibrary(); }
+    bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override { return library_.setShapeLibrary(library); }
 
     std::string presetName() const override;
     std::vector<ui::PresetInfo> presets() const override;

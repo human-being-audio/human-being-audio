@@ -6,6 +6,7 @@
 #include "tf/curve.h"
 #include "tf/params.h"
 
+#include <hba/dsp/lane_math.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 namespace tf {
 
@@ -215,11 +217,21 @@ using ModSourceValues = std::array<double, kModSourceCount>;
 struct ModulationState {
     std::array<float, kModCount> modValue{};     // each modulator's send, -1..1, after its depth and Motion
     std::array<float, kModCount> modPhase{};     // 0..1
+    // Each modulator's time as it played this period, with what the routes did to its speed, swing, phase
+    // and sustain: hba::dsp::laneTimePhase(modTime[m], clock) at the clock in modClock[m] is modPhase[m]
+    // (for an Envelope while its note is held: after the release it also depends on when the note let go).
+    std::array<hba::dsp::LaneTime, kModCount> modTime{};
+    // The clock each modulator reads, before swing: quarter notes for the tempo modes (the host position for
+    // Sync, the note's for Retrig and Envelope) and seconds for the free ones (the free-running clock for
+    // Free, the note's for Free R).
+    std::array<double, kModCount> modClock{};
     std::array<float, kModSourceCount> source{}; // every source's value
     std::array<float, kModSlotCount> route{};    // each route's send now (routeSend)
     // Every parameter as played: smoothed, routes applied, degrees wrapped into range.
     std::array<float, kParamCount> effective{};
 };
+
+static_assert(std::is_trivially_copyable_v<ModulationState>, "the engine hands it to the interface by copy");
 
 // What a route sends its destination for `sources`: its source through its map, times its amount. Zero
 // when the route is inactive. With an empty map, exactly the source times the amount.

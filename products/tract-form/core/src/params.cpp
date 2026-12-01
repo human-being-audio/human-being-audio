@@ -70,6 +70,9 @@ std::string formatValue(const ParamSpec& spec, float real) {
             return print(real < 10.0f ? "\u00d7%.1f" : "\u00d7%.0f", real);
         case Unit::semitones:
             return print(isSigned ? "%+.1f st" : "%.1f st", real);
+        case Unit::speed:
+            // The step it plays at, which is what the engine uses.
+            return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(real)));
         case Unit::none:
             break;
         }
@@ -91,6 +94,13 @@ bool startsWith(const std::string& s, std::string_view prefix) { return s.rfind(
 } // namespace
 
 std::optional<float> parseValueText(const ParamSpec& spec, std::string_view text) {
+    // A speed reads as a step ("×2", "÷1.5", "1/2", "0.5", "half") and lands on the one it plays.
+    if (spec.kind == ParamKind::continuous && spec.unit == Unit::speed) {
+        const auto speed = hba::dsp::parseLaneSpeed(text);
+        if (!speed)
+            return std::nullopt;
+        return clampToRange(spec, static_cast<float>(*speed));
+    }
     std::string t = lowerTrimmed(text);
     if (t.empty())
         return std::nullopt;
@@ -164,6 +174,7 @@ std::optional<float> parseValueText(const ParamSpec& spec, std::string_view text
         break;
     case Unit::ratio:
     case Unit::harmonic:
+    case Unit::speed:
     case Unit::none:
         if (!suffix.empty())
             return std::nullopt;

@@ -243,7 +243,7 @@ macros' names are session state, not parameters ("Modulation").
 | `ceiling` | Ceiling | −12–0 dB | −0.3 |
 | `quality` | Quality | 2×, 4×, 8× | 4× |
 | `mod{1..6}On` | Mod | off/on | on |
-| `mod{1..6}Rate` | Rate | 32 bars … 1/32, below | 1/8, 1/4, 1/8, 1/2, 1/2, 2 bars |
+| `mod{1..6}Rate` | Rate | 32 bars … 1/32 straight, below | 1/8, 1/4, 1/8, 1/2, 1/2, 2 bars |
 | `mod{1..6}Phase` | Phase | 0–360° | 0, 90, 180, 270, 0, 0 |
 | `mod{1..6}Depth` | Depth | −1–1 | 0.62, 0.79, 0.46, 0.38, 1, 1 |
 | `mod{1..6}Shape` | Shape | Sine, Triangle, Ramp up, Ramp down, Square, Steps, Custom, Drift, ADSR | Sine; ADSR, Drift for 5, 6 |
@@ -253,6 +253,9 @@ macros' names are session state, not parameters ("Modulation").
 | `mod{1..6}Hz` | Hz | 0.01–20 Hz, log | 0.5 |
 | `mod{1..6}Sustain` | Sustain | 0–1 of the cycle | 1; 0.7 for 5 |
 | `mod{1..6}Loop` | Loop | off/on | off |
+| `mod{1..6}Feel` | Feel | Straight, Dotted, Triplet | Straight |
+| `mod{1..6}Speed` | Speed | ÷4–×4, log, played in steps | ×1 |
+| `mod{1..6}Swing` | Swing | 50–75 % | 50 % |
 | `playMode` | Play mode | Mono, Legato | Legato |
 | `glideMode` | Portamento | Always, Legato | Legato |
 | `bendRange` | Bend range | ±2, 7, 12, 24, 48 st | ±2 |
@@ -265,8 +268,18 @@ record it.
 
 Six modulators, a matrix of 32 routes, and eight macros ("Revision 2, pass 2").
 
-**Modulators.** Rates: 32 bars, 16 bars, 8 bars, 4 bars, 2 bars, 1 bar, 1/2, 1/4,
-1/4T, 1/8, 1/8T, 1/16, 1/16T, 1/32. `Steps` holds eight values per cycle from a
+**Modulators.** Rates, the cycle in straight note values: 32 bars, 16 bars, 8 bars, 4 bars, 2 bars,
+1 bar, 1/2, 1/4, 1/8, 1/16, 1/32. **Feel** stretches it: Dotted ×1.5, Triplet ×2/3 (1/8 Triplet is the
+old 1/8T). **Speed** reads the cycle faster or slower in musical steps (÷4, ÷3, ÷2, ÷1.5, ×1, ×1.5, ×2,
+×3, ×4; a value between two plays the nearer by ratio, and shows that step), in either clock domain (it
+multiplies a Free rate too), so the shape stays on the grid wherever it is set or swept; a follower plays
+its leader's cycle at its ratio and its own speed. **Swing** delays every second sixteenth of the tempo
+clocks (Sync and Retrig) to `swing` of the pair (50 % straight, 2/3 a triplet shuffle, 75 % the most) and
+leaves every eighth in place. Feel, speed and swing are the studio's shared lane time (`hba/dsp/lane_math.h`);
+at their defaults they change nothing, bit for bit. Speed and swing are destinations (speed on the octaves
+scale, two octaves at full depth: ÷4–×4). The engine reports each modulator's time as it plays it and the
+clock it reads (`ModulationState::modTime`, `modClock`), from which the editor draws its grid and playhead.
+`Steps` holds eight values per cycle from a
 fixed hash of the modulator and step index, so each has its own pattern and it
 repeats identically on every pass. `Drift` eases to a new random level every
 cycle, `ADSR` rises, falls to a plateau at 0.6, holds and releases to zero.

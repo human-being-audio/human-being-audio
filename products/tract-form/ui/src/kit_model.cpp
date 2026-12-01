@@ -2,6 +2,10 @@
 // and modulator curves.
 #include "tf/ui/model.h"
 
+#include "tf/modulators.h"
+
+#include <hba/ui/movement_edit.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -260,6 +264,116 @@ float Model::curvePhase(int index) const {
 float Model::played(int id) {
     const auto& v = visuals();
     return v.gate ? v.mod.effective[static_cast<std::size_t>(id)] : get(id);
+}
+
+namespace {
+Params currentParams(const Model& model) {
+    Params p;
+    for (int i = 0; i < kParamCount; ++i)
+        p.values[static_cast<std::size_t>(i)] = model.get(static_cast<ParamId>(i));
+    return p;
+}
+std::size_t modIndex(int index) { return static_cast<std::size_t>(std::clamp(index, 0, kModCount - 1)); }
+} // namespace
+
+// While a note sounds, the time as the engine played it this period (routes moving its speed and swing
+// included); silent, the time the controls set.
+std::optional<hba::dsp::LaneTime> Model::curveTime(int index) const {
+    if (index < 0 || index >= kModCount)
+        return std::nullopt;
+    const auto& v = const_cast<Model&>(*this).visuals();
+    if (v.gate)
+        return v.mod.modTime[modIndex(index)];
+    return modTime(currentParams(*this), index);
+}
+
+bool Model::curveClock(int index, double& clock) const {
+    const auto& v = const_cast<Model&>(*this).visuals();
+    if (!v.gate || index < 0 || index >= kModCount)
+        return false;
+    clock = v.mod.modClock[modIndex(index)];
+    return true;
+}
+
+bool Model::curveSend(int index, float& value) const {
+    const auto& v = const_cast<Model&>(*this).visuals();
+    if (!v.gate || index < 0 || index >= kModCount)
+        return false;
+    value = v.mod.modValue[modIndex(index)];
+    return true;
+}
+
+// What it can send at most: its depth, scaled by Motion, as the engine sends it (played values while a note
+// sounds).
+float Model::curveDepth(int index) const {
+    auto& self = const_cast<Model&>(*this);
+    return self.played(static_cast<int>(modParam(index, ModField::depth))) *
+           self.played(static_cast<int>(ParamId::motion));
+}
+
+std::string Model::stockName(int index) const {
+    const Params p = currentParams(*this);
+    return std::string(choices::modShape[static_cast<std::size_t>(
+        std::clamp(p.choice(modParam(modLeader(p, index), ModField::shape)), 0, static_cast<int>(ModShape::adsr)))]);
+}
+
+// The built-in shape the modulator plays (its leader's, when it follows one): drawn from the same function
+// the engine plays. Drift has no single cycle to draw.
+bool Model::stockValue(int index, double phase, float& value) const {
+    const Params p = currentParams(*this);
+    const int leader = modLeader(p, index);
+    const auto shape = static_cast<ModShape>(
+        std::clamp(p.choice(modParam(leader, ModField::shape)), 0, static_cast<int>(ModShape::adsr)));
+    if (shape == ModShape::drift)
+        return false;
+    if (shape == ModShape::custom) {
+        value = hba::dsp::evaluate(modCurve(leader), phase);
+        return true;
+    }
+    value = static_cast<float>(modShapeValue(shape, phase, leader));
+    return true;
+}
+
+hba::dsp::Curve Model::stockCurve(int index) const {
+    const Params p = currentParams(*this);
+    const int leader = modLeader(p, index);
+    const auto shape = static_cast<ModShape>(
+        std::clamp(p.choice(modParam(leader, ModField::shape)), 0, static_cast<int>(ModShape::adsr)));
+    using hba::dsp::Segment;
+    switch (shape) {
+    case ModShape::adsr: // the shared ADSR cycle: up in a tenth, down to 0.6 by 0.3, held, released to 0
+        return hba::dsp::curves::make(
+            {{0.0f, 0.0f}, {0.1f, 1.0f}, {0.3f, 0.6f}, {0.7f, 0.6f}, {0.9999f, 0.0f, 0.0f, Segment::line}});
+    case ModShape::drift:
+    case ModShape::custom:
+        return modCurve(index);
+    default:
+        return hba::ui::edit::startingCurve(shape, leader);
+    }
+}
+
+// A shape made for a length sets the modulator to it, joining the edit already begun: the nearest length and
+// feel that make it exactly (four bars, or a bar dotted).
+bool Model::setCurveQuarters(int index, double quarters) {
+    if (index < 0 || index >= kModCount || !(quarters > 0.0))
+        return false;
+    for (int feel = 0; feel < static_cast<int>(hba::dsp::kLaneFeelFactors.size()); ++feel) {
+        for (std::size_t i = 0; i < kModRateQuarters.size(); ++i) {
+            if (std::abs(kModRateQuarters[i] * hba::dsp::kLaneFeelFactors[static_cast<std::size_t>(feel)] - quarters) >
+                1.0e-9)
+                continue;
+            for (const auto [id, value] : {std::pair{modParam(index, ModField::rate), static_cast<float>(i)},
+                                           std::pair{modParam(index, ModField::feel), static_cast<float>(feel)}}) {
+                if (get(id) == value)
+                    continue;
+                beginJoined(id);
+                set(id, value);
+                end(id);
+            }
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace tf::ui
