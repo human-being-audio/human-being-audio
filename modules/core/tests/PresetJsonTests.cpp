@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "hba/core/preset_json.h"
+#include "hba/core/user_library.h"
 
 #include <algorithm>
 #include <array>
@@ -111,4 +112,30 @@ TEST_CASE("a response map round-trips through JSON", "[core][preset][map]") {
     CHECK(*back == map);
     CHECK_FALSE(hba::core::readMapJson(hba::core::Json::array()).has_value()); // an empty map is not written
     CHECK_FALSE(hba::core::readMapJson(hba::core::Json::parse(R"([[0.5, 2, 0, "warp"]])")).has_value());
+}
+
+TEST_CASE("the shape library keeps shapes, their lengths and the favourites, and reads the old file", "[core][json]") {
+    hba::core::ShapeLibrary lib;
+    lib.shapes.push_back({"Gate", hba::dsp::curves::square(), 0.0});
+    lib.shapes.push_back({"Riser", hba::dsp::curves::rampUp(), 16.0});
+    lib.favourites = {"Gates/Trance", "Yours/Riser"};
+    const auto back = hba::core::parseShapeLibrary(hba::core::serialiseShapeLibrary(lib));
+    CHECK(back == lib);
+
+    // A file from before lengths and favourites: its shapes, no length, no favourites.
+    const char* old =
+        R"({"shapes": [{"name": "Shape 1", "points": [[0.0, 1.0, 0.0, "hold"], [0.5, -1.0, 0.0, "hold"]]}]})";
+    const auto read = hba::core::parseShapeLibrary(old);
+    REQUIRE(read.shapes.size() == 1);
+    CHECK(read.shapes[0].quarters == 0.0);
+    CHECK(read.favourites.empty());
+    CHECK(hba::core::parseNamedCurves(old) == read.shapes);
+
+    // A length that makes no sense is no length; a broken favourites list is none.
+    const char* odd =
+        R"({"shapes": [{"name": "X", "quarters": -4, "points": [[0.0, 0.0, 0.0, "line"]]}], "favourites": 7})";
+    const auto oddRead = hba::core::parseShapeLibrary(odd);
+    REQUIRE(oddRead.shapes.size() == 1);
+    CHECK(oddRead.shapes[0].quarters == 0.0);
+    CHECK(oddRead.favourites.empty());
 }

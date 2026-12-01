@@ -5,17 +5,27 @@
 
 #include <hba/core/preset_json.h>
 
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace hba::core {
 
-// A drawn shape the player saved, by name.
+// A drawn shape the player saved, by name. `quarters` is the cycle length it was made for, in quarter notes
+// (16: four bars); 0 when it fits any length.
 struct NamedCurve {
     std::string name;
     hba::dsp::Curve curve;
+    double quarters = 0.0;
     bool operator==(const NamedCurve&) const = default;
+};
+
+// The player's shapes and their favourite shapes, factory ones included ("Gates/Trance", "Yours/Mine").
+struct ShapeLibrary {
+    std::vector<NamedCurve> shapes;
+    std::vector<std::string> favourites;
+    bool operator==(const ShapeLibrary&) const = default;
 };
 
 // ["Bass/Coupled Reese", ...]. Anything that is not a string is skipped.
@@ -38,29 +48,58 @@ inline std::string serialiseNameList(const std::vector<std::string>& names) {
     return root.dump(2) + "\n";
 }
 
-// {"shapes": [{"name": "Shape 1", "points": [...]}, ...]}. Entries that do not parse are skipped, so one
-// bad entry does not lose the rest.
-inline std::vector<NamedCurve> parseNamedCurves(std::string_view json) {
-    std::vector<NamedCurve> out;
+// {"shapes": [{"name": "Shape 1", "points": [...], "quarters": 16}, ...], "favourites": ["Gates/Trance"]}.
+// Entries that do not parse are skipped, so one bad entry does not lose the rest; "quarters" is written only
+// when the shape has a length, and "favourites" only when there are some.
+inline ShapeLibrary parseShapeLibrary(std::string_view json) {
+    ShapeLibrary out;
     const Json root = Json::parse(json, nullptr, false);
-    if (root.is_discarded() || !root.is_object() || !root.contains("shapes") || !root["shapes"].is_array())
+    if (root.is_discarded() || !root.is_object())
         return out;
-    for (const auto& entry : root["shapes"]) {
-        if (!entry.is_object() || !entry.contains("name") || !entry["name"].is_string() || !entry.contains("points"))
-            continue;
-        if (const auto curve = readCurveJson(entry["points"]))
-            out.push_back({entry["name"].get<std::string>(), *curve});
+    if (root.contains("shapes") && root["shapes"].is_array()) {
+        for (const auto& entry : root["shapes"]) {
+            if (!entry.is_object() || !entry.contains("name") || !entry["name"].is_string() ||
+                !entry.contains("points"))
+                continue;
+            const auto curve = readCurveJson(entry["points"]);
+            if (!curve)
+                continue;
+            double quarters = 0.0;
+            if (entry.contains("quarters") && entry["quarters"].is_number()) {
+                const double q = entry["quarters"].get<double>();
+                quarters = std::isfinite(q) && q > 0.0 && q <= 4096.0 ? q : 0.0;
+            }
+            out.shapes.push_back({entry["name"].get<std::string>(), *curve, quarters});
+        }
     }
+    if (root.contains("favourites"))
+        out.favourites = parseNameList(root["favourites"].dump());
     return out;
 }
 
-inline std::string serialiseNamedCurves(const std::vector<NamedCurve>& shapes) {
+inline std::string serialiseShapeLibrary(const ShapeLibrary& library) {
     Json list = Json::array();
-    for (const auto& shape : shapes)
-        list.push_back(Json{{"name", shape.name}, {"points", writeCurveJson(shape.curve)}});
+    for (const auto& shape : library.shapes) {
+        Json entry{{"name", shape.name}, {"points", writeCurveJson(shape.curve)}};
+        if (shape.quarters > 0.0 && std::isfinite(shape.quarters))
+            entry["quarters"] = shape.quarters;
+        list.push_back(std::move(entry));
+    }
     Json root;
     root["shapes"] = std::move(list);
+    if (!library.favourites.empty()) {
+        Json favourites = Json::array();
+        for (const auto& key : library.favourites)
+            favourites.push_back(key);
+        root["favourites"] = std::move(favourites);
+    }
     return root.dump(2) + "\n";
+}
+
+inline std::vector<NamedCurve> parseNamedCurves(std::string_view json) { return parseShapeLibrary(json).shapes; }
+
+inline std::string serialiseNamedCurves(const std::vector<NamedCurve>& shapes) {
+    return serialiseShapeLibrary({shapes, {}});
 }
 
 } // namespace hba::core

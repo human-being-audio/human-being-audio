@@ -14,7 +14,8 @@
 
 namespace hba::dsp {
 
-inline constexpr int kMaxCurvePoints = 32;
+// Enough for two bars of sixteenth gates (an on and an off each) or four bars of sixteenth steps.
+inline constexpr int kMaxCurvePoints = 64;
 
 // How the segment leaving a point reaches the next one.
 enum class Segment : std::uint8_t {
