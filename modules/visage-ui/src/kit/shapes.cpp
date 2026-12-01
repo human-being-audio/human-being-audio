@@ -231,14 +231,27 @@ class ShapeState {
     }
 
     // Plays a shape as one undo step: the curve, the modulator switched to it, and the length it was made for.
+    // Nothing changes (and no undo step is left) only when it already plays these points at this length.
     void apply(const Shape& s) {
         auto& m = ctx_.model;
-        if (m.curvePlayed(lane_) && m.curve(lane_) == s.curve)
-            return; // already playing it: no undo step that changes nothing
-        m.setCurveSingleStep(lane_, s.curve);
-        m.playCurve(lane_); // joins that step
-        if (s.quarters > 0.0)
+        const bool samePoints = m.curvePlayed(lane_) && m.curve(lane_) == s.curve;
+        const bool newLength = s.quarters > 0.0 && !lengthIs(s.quarters);
+        if (samePoints && !newLength)
+            return;
+        if (samePoints) {
+            m.beginCurveEdit(); // the length alone, as one undo step
+        } else {
+            m.setCurveSingleStep(lane_, s.curve);
+            m.playCurve(lane_); // joins that step
+        }
+        if (newLength)
             m.setCurveQuarters(lane_, s.quarters); // and this
+    }
+
+    // Whether the modulator's cycle is set to `quarters` (its length times its feel; speed apart).
+    bool lengthIs(double quarters) const {
+        const auto t = ctx_.model.curveTime(lane_);
+        return t && std::abs(t->gridQuarters * hba::dsp::laneFeelFactor(t->feel) - quarters) < 1.0e-9;
     }
 
     // "Shape 3", or `name` made unique among the player's shapes.

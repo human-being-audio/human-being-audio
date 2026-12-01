@@ -82,6 +82,13 @@ expect mod2Rate 4
 expect mod2Feel 0
 tick 10
 shot motion-rhythm.png
+# Played again after the length was changed (a while later: not a double click), it sets its own length again.
+wait 600
+param mod2Rate 5
+tick 2
+down 430 530
+up 430 530
+expect mod2Rate 4
 # Done, and the strip's next shape: the Rhythms bank's second (eleven gates), still two bars.
 down 1190 490
 up 1190 490
