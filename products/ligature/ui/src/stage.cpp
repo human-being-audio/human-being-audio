@@ -98,6 +98,22 @@ std::string whereText(float steps) {
 
 bool pressedShift(const visage::MouseEvent& e) { return e.isShiftDown(); }
 
+// `s`, shortened with an ellipsis until it fits `width` pixels at `size`.
+std::string fitText(const Context& ctx, const std::string& s, float size, float width,
+                    Weight weight = Weight::regular) {
+    if (textWidth(ctx, s, size, weight) <= width)
+        return s;
+    std::string out = s;
+    while (!out.empty()) {
+        out.pop_back();
+        while (!out.empty() && (static_cast<unsigned char>(out.back()) & 0xc0u) == 0x80u) // whole UTF-8 characters
+            out.pop_back();
+        if (textWidth(ctx, out + "\xe2\x80\xa6", size, weight) <= width)
+            return out + "\xe2\x80\xa6";
+    }
+    return {};
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // The transport: play the preview (or what the host plays), where it is, and what it is about to do.
 
@@ -313,9 +329,10 @@ class SongStrip final : public visage::Frame, public Live {
         const bool canAdd = sections < kMaxSections;
         const float gap = 8.0f, addW = canAdd ? 40.0f : 0.0f;
         const float avail = kStripRight - kMargin - addW - gap * static_cast<float>(order.size() - (canAdd ? 0 : 1));
-        // Knots a little over half a tile.
-        const float unit = avail / (static_cast<float>(sections) + 0.62f * static_cast<float>(knots));
-        const float tileW = std::min(250.0f, unit), knotW = std::min(170.0f, unit * 0.62f);
+        // Knots a little over half a tile; closer to a tile when the strip is full, so their names have room.
+        const float ratio = sections >= 3 ? 0.78f : 0.62f;
+        const float unit = avail / (static_cast<float>(sections) + ratio * static_cast<float>(knots));
+        const float tileW = std::min(250.0f, unit), knotW = std::min(170.0f, unit * ratio);
         float x = kMargin;
         for (const ItemRef item : order) {
             const float w = item.isBridge() ? knotW : tileW;
@@ -386,11 +403,16 @@ class SongStrip final : public visage::Frame, public Live {
         canvas.roundedRectangle(x + px(10.0f), y + px(10.0f), badge, badge, px(4.0f));
         text(canvas, ctx_, sectionLetter(slot.item.index), x + px(10.0f), y + px(10.0f), badge, badge, 11.0f, 1.0f,
              Weight::semibold, visage::Font::kCenter, th.bg);
-        text(canvas, ctx_, sec.name, x + px(34.0f), y + px(8.0f), w - px(70.0f), px(20.0f), 14.0f, 0.96f,
-             Weight::semibold);
+        text(canvas, ctx_, fitText(ctx_, sec.name, 14.0f, w - px(70.0f), Weight::semibold), x + px(34.0f), y + px(8.0f),
+             w - px(70.0f), px(20.0f), 14.0f, 0.96f, Weight::semibold);
+        const std::string bars = std::to_string(sec.bars) + (sec.bars == 1 ? " bar" : " bars");
+        const std::string full = keyName(sec.key) + "  \xc2\xb7  " + bars;
+        const float room = w - px(44.0f);
         text(canvas, ctx_,
-             keyName(sec.key) + "  \xc2\xb7  " + std::to_string(sec.bars) + (sec.bars == 1 ? " bar" : " bars"),
-             x + px(34.0f), y + px(27.0f), w - px(44.0f), px(14.0f), 10.5f, 0.55f);
+             textWidth(ctx_, full, 10.5f) <= room
+                 ? full
+                 : fitText(ctx_, keyShort(sec.key) + "  \xc2\xb7  " + bars, 10.5f, room),
+             x + px(34.0f), y + px(27.0f), room, px(14.0f), 10.5f, 0.55f);
         // The harmonic rhythm: each chord as long as it plays, the one sounding lit.
         const float rx = x + px(10.0f), rw = w - px(20.0f), ry = y + h - px(13.0f), rh = px(5.0f);
         float beats = 0.0f;
@@ -443,11 +465,15 @@ class SongStrip final : public visage::Frame, public Live {
                                           px(1.5f));
         }
         const Route route = bridgeRoute(s, slot.item.index);
-        text(canvas, ctx_, std::string(route.name), x + px(16.0f), y + px(6.0f), w - px(48.0f), px(18.0f), 12.0f, 0.95f,
-             Weight::medium);
-        const std::string sub = std::to_string(b.bars) + (b.bars == 1 ? " bar  \xc2\xb7  " : " bars  \xc2\xb7  ") +
-                                keyShort(from.key) + " " + std::string(kArrow) + " " + keyShort(to.key);
-        text(canvas, ctx_, sub, x + px(16.0f), y + px(24.0f), w - px(48.0f), px(14.0f), 10.0f, 0.5f);
+        const float room = w - px(50.0f);
+        text(canvas, ctx_, fitText(ctx_, std::string(route.name), 12.0f, room, Weight::medium), x + px(16.0f),
+             y + px(6.0f), room, px(18.0f), 12.0f, 0.95f, Weight::medium);
+        const std::string bars = std::to_string(b.bars) + (b.bars == 1 ? " bar" : " bars");
+        const std::string keys = keyShort(from.key) + " " + std::string(kArrow) + " " + keyShort(to.key);
+        const std::string sub = textWidth(ctx_, bars + "  \xc2\xb7  " + keys, 10.0f) <= room
+                                    ? bars + "  \xc2\xb7  " + keys
+                                    : fitText(ctx_, bars, 10.0f, room);
+        text(canvas, ctx_, sub, x + px(16.0f), y + px(24.0f), room, px(14.0f), 10.0f, 0.5f);
         drawButton(canvas, slot, playing || planned || holding_ == slot.item.index, true);
     }
 
