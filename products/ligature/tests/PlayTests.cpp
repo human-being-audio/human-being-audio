@@ -141,7 +141,9 @@ TEST_CASE("Every parameter formats and parses back to the same text, from a defa
     CHECK(parseValueText(ParamId::tempo, "128") == 128.0f);
     CHECK(formatValue(ParamId::chordsVelocity, 1.2f) == "120%");
     CHECK(formatValue(ParamId::swing, 0.62f) == "62%");
-    CHECK(formatValue(ParamId::strum, 40.0f) == "40.0 ms");
+    CHECK(formatValue(ParamId::strum, 40.0f) == "40 ms");
+    CHECK(formatValue(ParamId::strum, 0.0f) == "0 ms");
+    CHECK(formatValue(ParamId::strum, 2.5f) == "2.50 ms");
     CHECK(formatValue(ParamId::motion1Length, 3.0f) == "4 bars");
     CHECK(formatValue(ParamId::melodyStyle, 0.0f) == styleNames(Role::melody)[0]);
     CHECK(parseValueText(ParamId::chordsStyle, "stabs") == 1.0f);
