@@ -105,8 +105,8 @@ inline double spunPan(double side, int index, double spin, double spinCycles) no
 // One mode of the Lattice: a TPT band-pass (unity peak at `hz`) whose ring is exact, weighted into each side.
 struct Mode {
     double hz = 0.0;
-    double g = 0.0; // tan(pi hz / fs)
-    double k = 1.0; // the damping for the mode's T60 (a minute when frozen)
+    double g = 0.0;    // tan(pi hz / fs)
+    double k = 1.0;    // the damping for the mode's T60 (a minute when frozen)
     double kOut = 1.0; // its output's scale: the damping of its ring unfrozen, so Freeze holds the level it rings at
     double gainL = 0.0;
     double gainR = 0.0;
