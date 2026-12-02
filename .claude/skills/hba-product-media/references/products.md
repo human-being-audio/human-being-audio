@@ -70,10 +70,24 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   Roll .22, Density .42, Rate .62, Drop .81, Fill 1; slicerStyle Stab Chop 0, Strum / Flam .3, Break Arp .55.
 - The Play page's Repeat program draws its "1/8" and "SHORT" labels on top of each other: keep Repeat off screen.
 
-## Torus Glide (PR #106)
-- Founder: show the internal generation; MIDI notes that rise inside the manifold sound wrong. Latch `padHold`
-  (Drone Hold) with no clip notes and automate padX/padY. Gate it: padHold 0 at beat 0 → 1 at beat 0.02, so the
-  drone starts with the transport and the edit finds bar 1.
+## Torus Glide (PR #106; re-shot on the studio kit 2026-12-02)
+- Founder: show the internal generation; MIDI notes that rise inside the manifold sound wrong. The clip is empty
+  and DRONE (the stage button; parameter `padHold`, "Drone Hold") is on. Space no longer latches it. Gate it:
+  padHold 0 at beat 0 -> 1 at beat 0.02, so the drone starts with the transport and the edit finds bar 1.
+  Automate `padX`, `padY` and one macro (`macro2`, a host parameter 0-7; the kit's presets route their macros).
+- Takes (172 BPM, 16 bars; `~/.cache/hba-media/work/torus-glide/cfg/gen_sets.py` writes the sets): `spiral` 29 Glass
+  Bell Shepard Halo (Spiral world, the editor's default Play page; Climb), `motion` 30 Super Organ Risset Cathedral
+  (Mobius, Motion Mod 1 tab; Pull), `matrix` 23 Velvet Choir Space Bloom (Copedent, Motion Matrix tab; Scene).
+  The drone tails past 16 bars (19 bars of sound) and its quietest 50 ms is the drone itself (-29 to -33 dB).
+- State: root `TorusGlide` with `TorusGlidePresetName`, `modMatrix`, `macroNames` (JSON array), a `TorusGlideMatrix`
+  child (`json`, the chord scenes) and a `TorusGlideModCurves` child (`lane1Curve..lane4Curve`); `dropUnknownParams`
+  removes the QA set's stale PARAMs (112 remain). Lane offset 1. preset2state prints `@name`, `@matrix`,
+  `@lane1Curve..@lane4Curve`, `@modMatrix`, `@macroNames`.
+- Editor 1280x800 (window 1280x819) at (1240, 540), title `Torus Glide/<track>`; background 0x09090b, accent hue 198
+  (#00c3cb). The stations (Play, Spiral, Chords, Sound, Sub, Shape, Space, Output) sit under the stage at y about
+  454; the Motion tabs at y 96: Mod 1 at x 678, Matrix at 1203-1205. Same macOS 27 badge masks as Livecut.
+- Detail offsets: (640, 190) the Spiral stage and Bell panel (the maximum x offset is 640, which clips the
+  Mobius tab, so start below the tab row), (640, 520) the Motion and Matrix pages.
 - The catalog said "Five timbres"; it has seven (flagged, not fixed).
 
 ## Strike Body (PR #107; re-shot on the studio kit 2026-12-02)

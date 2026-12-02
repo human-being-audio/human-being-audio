@@ -30,7 +30,7 @@
     },
     "torus-glide": {
       "vst3": "Torus Glide", "qa": "torus-glide", "root": "TorusGlide", "nameAttr": "TorusGlidePresetName", "laneOffset": 1,
-      "strip": ["TorusGlideCurves"], "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "strip": ["TorusGlideCurves"], "dropUnknownParams": true, "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
       "metaChildAttrs": [["TorusGlideMatrix", "json", "matrix"], ["TorusGlideModCurves", "lane1Curve", "lane1Curve"],
                          ["TorusGlideModCurves", "lane2Curve", "lane2Curve"], ["TorusGlideModCurves", "lane3Curve", "lane3Curve"],
                          ["TorusGlideModCurves", "lane4Curve", "lane4Curve"]]
