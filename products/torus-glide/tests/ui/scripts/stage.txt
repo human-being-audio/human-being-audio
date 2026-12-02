@@ -1,0 +1,109 @@
+# The stage (window y 56..467). The world (x 60..872, y 102..350): a press plays the pad where it lands, a drag moves
+# it; X and Y as the pad stores them (0..1 across and up).
+param padX 0.5
+param padY 0.5
+param padHold 0
+tick 5
+down 466 226
+expect padTouch 1
+expect padX 0.5 0.002
+expect padY 0.5 0.002
+drag 560 200
+drag 669 164
+expect padX 0.75 0.002
+expect padY 0.75 0.002
+up 669 164
+tick 3
+expect padTouch 0
+expect padX 0.75 0.002
+# Shift is fine: from the middle, 101.5 px right goes 16% of 12.5%.
+param padX 0.5
+param padY 0.5
+tick 3
+shift 1
+down 466 226
+drag 567.5 226
+up 567.5 226
+shift 0
+expect padX 0.52 0.002
+# A double-click puts it back in the middle, in one step.
+dbl 300 300
+up 300 300
+expect padX 0.5 0.001
+expect padY 0.5 0.001
+expect padTouch 0
+# The drone (x 176..228, y 70..92) latches the pad's note; a second click lets it go.
+down 202 81
+up 202 81
+expect padHold 1
+tick 5
+expect sounding 1
+down 202 81
+up 202 81
+expect padHold 0
+# The worlds (x 236.. in steps of 59): Abyss is the fourth.
+down 440 81
+up 440 81
+expect padProgram 3
+down 264 81
+up 264 81
+expect padProgram 0
+# The Spiral, Möbius and Copedent worlds bring their mode (Möbius one of its own voicing packs); Abyss, Risset and
+# Void play on the mode that is set.
+param voicingPack 0
+down 382 81
+up 382 81
+expect padProgram 2
+expect mode 1
+expect voicingPack 0
+down 323 81
+up 323 81
+expect padProgram 1
+expect mode 2
+expect voicingPack 6
+down 440 81
+up 440 81
+expect padProgram 3
+expect mode 2
+down 264 81
+up 264 81
+expect padProgram 0
+expect mode 0
+# The note readout plays while held.
+down 120 76
+tick 6
+expect sounding 1
+up 120 76
+# The stations open their pages; the side panel follows the mode: on the Copedent, a click on scene C slides there:
+# the next note starts on C. Mod 1's route on Morph adds half its +100% at rest (the modulators at their centre), so
+# Morph stores 0.1667 to start at 0.6667; on the Möbius D (0.75) stores 0.25.
+down 857 380
+up 857 380
+param mode 1
+param morphAuto 1
+tick 5
+down 1093 175
+up 1093 175
+expect rest.morph 0.6667 0.001
+expect morph 0.1667 0.001
+expect morphAuto 0
+param mode 2
+tick 3
+down 1172 175
+up 1172 175
+expect rest.morph 0.75 0.001
+expect morph 0.25 0.001
+# Scene A is out of reach on the Copedent (the route starts every note at least half way): Morph goes to 0, the
+# nearest, and the next note starts at 0.5, where the panel lights.
+param mode 1
+tick 3
+down 935 175
+up 935 175
+expect morph 0 0.001
+expect rest.morph 0.5 0.001
+# The WAV corner: a click bounces the loop.
+expect resample 0
+down 960 324
+up 960 324
+expect resample 2
+tick 5

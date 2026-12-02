@@ -18,23 +18,30 @@ const juce::String kVoicingPackId{"voicingPack"};
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       state(*this, nullptr, "TorusGlide", makeParameterLayout()),
-      curves(state, defaultLaneCurves(), juce::Identifier("TorusGlideCurves"), true), matrix(state),
-      presets(state, curves, matrix), values_(state) {
-    for (const auto& s : paramSpecs())
+      curves(state, defaultModCurves(), juce::Identifier("TorusGlideModCurves"), true), matrix(state),
+      modulation(state), presets(state, curves, matrix, modulation), values_(state) {
+    for (const auto& s : kParamSpecs)
         state.addParameterListener(std::string(s.key), this);
 }
 
 PluginProcessor::~PluginProcessor() {
-    for (const auto& s : paramSpecs())
+    for (const auto& s : kParamSpecs)
         state.removeParameterListener(std::string(s.key), this);
     cancelPendingUpdate();
 }
 
 double PluginProcessor::getTailLengthSeconds() const {
-    // A one-pole release from unity reaches the engine's silence threshold after
-    // -log(threshold) time constants. Space can be modulated to its full drain time.
-    return -std::log(Engine::kSilentEnvelope) * currentParams().real(ParamId::releaseMs) * 0.001 +
-           Engine::spaceDrainSeconds(1.0) + pipelineTailSeconds_.load(std::memory_order_relaxed);
+    // A one-pole release from unity reaches the engine's silence threshold after -log(threshold) time constants, at
+    // the longest Release the routes can reach; Space can be modulated to its full drain time.
+    const Params params = currentParams();
+    double releaseMs = static_cast<double>(params[ParamId::releaseMs]);
+    if (const auto dest = modDestFor(ParamId::releaseMs)) {
+        const auto [low, high] = hba::core::modSumBounds(routes(), *dest, kModSources);
+        (void)low;
+        releaseMs = hba::core::applyModulation(modDestInfo(*dest), releaseMs, high);
+    }
+    return -std::log(Engine::kSilentEnvelope) * manifold::releaseTau(releaseMs) + Engine::spaceDrainSeconds(1.0) +
+           pipelineTailSeconds_.load(std::memory_order_relaxed);
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -49,10 +56,10 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 }
 
 void PluginProcessor::prepareEngine() {
-    const auto qualityIdx = static_cast<std::size_t>(
-        std::clamp(values_.snapshot().choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1));
+    const auto qualityIdx = static_cast<std::size_t>(values_.snapshot().choice(ParamId::quality));
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[qualityIdx]);
-    engine_.setLaneCurves(curves.all());
+    engine_.setModCurves(curves.all());
+    engine_.setRoutes(modulation.routes());
     engine_.setSceneMatrix(matrix.get());
     pipelineTailSeconds_.store((engine_.latencySamples() + 3.0) / sampleRate_, std::memory_order_relaxed);
     setLatencySamples(engine_.latencySamples());
@@ -158,7 +165,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
-        engine_.setLaneCurves(audioCurves_);
+        engine_.setModCurves(audioCurves_);
+    if (modulation.pull(audioRoutes_))
+        engine_.setRoutes(audioRoutes_);
     if (matrix.pull(audioMatrix_))
         engine_.setSceneMatrix(audioMatrix_);
     if (clearKeySwitchRequested_.exchange(false, std::memory_order_acq_rel))
@@ -167,12 +176,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     // Audition button latches a musical note matching the current Root Key!
     const bool wantAudition = auditionWanted_.load(std::memory_order_relaxed);
-    const int desiredAudNote = 36 + std::clamp(params.choice(ParamId::rootKey), 0, 11); // Octave 2 (e.g., F2 = 41)
+    const int desiredAudNote = 36 + params.choice(ParamId::rootKey); // Octave 2 (e.g., F2 = 41)
     if (wantAudition != auditionPlaying_) {
         auditionPlaying_ = wantAudition;
         if (auditionPlaying_) {
             auditionNote_ = desiredAudNote;
-            engine_.noteOn(auditionNote_, 0.92f);
+            engine_.noteOn(auditionNote_, kShownVelocity);
             lastNote_.store(auditionNote_, std::memory_order_relaxed);
         } else {
             engine_.noteOff(auditionNote_);
@@ -180,7 +189,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     } else if (auditionPlaying_ && desiredAudNote != auditionNote_) {
         engine_.noteOff(auditionNote_);
         auditionNote_ = desiredAudNote;
-        engine_.noteOn(auditionNote_, 0.92f);
+        engine_.noteOn(auditionNote_, kShownVelocity);
         lastNote_.store(auditionNote_, std::memory_order_relaxed);
     }
 
@@ -191,6 +200,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const double beatsPerSample = (transportStart.bpm / 60.0) / sampleRate_;
 
     generatedMidi_.clear();
+    // The meter covers the whole host block: the engine reports each slice (split at MIDI events and at
+    // kMaxRenderFrames), and the peaks, the RMS and the limiter's reduction are gathered across them.
+    float peakL = 0.0f, peakR = 0.0f, subPeak = 0.0f, gainReductionDb = 0.0f, limiterGain = 1.0f;
+    double squares = 0.0;
+    int rendered = 0;
     // At most kMaxRenderFrames per engine call: one call's MPE output (a bend and a
     // timbre per voice every 64+ samples) then always fits in OutMidiBuffer.
     hba::host::renderMidiBlock(
@@ -200,6 +214,14 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             if (seg.playing)
                 seg.ppq += static_cast<double>(offset) * beatsPerSample;
             engine_.process(params, seg, left, right, count, &outMidi_);
+            const auto& slice = engine_.telemetry();
+            peakL = std::max(peakL, slice.peakL);
+            peakR = std::max(peakR, slice.peakR);
+            subPeak = std::max(subPeak, slice.subPeak);
+            gainReductionDb = std::max(gainReductionDb, slice.gainReductionDb);
+            limiterGain = std::min(limiterGain, slice.limiterGain);
+            squares += static_cast<double>(slice.rmsLevel) * static_cast<double>(slice.rmsLevel) * count;
+            rendered += count;
             for (int i = 0; i < outMidi_.count; ++i) {
                 const auto& ev = outMidi_.events[static_cast<std::size_t>(i)];
                 if (ev.size > 0 && ev.size <= 3)
@@ -211,7 +233,14 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     midi.clear();
     if (!generatedMidi_.isEmpty())
         midi.addEvents(generatedMidi_, 0, numSamples, 0);
-    telemetry.publish(engine_.telemetry());
+    published_ = engine_.telemetry();
+    published_.peakL = peakL;
+    published_.peakR = peakR;
+    published_.subPeak = subPeak;
+    published_.gainReductionDb = gainReductionDb;
+    published_.limiterGain = limiterGain;
+    published_.rmsLevel = rendered > 0 ? static_cast<float>(std::sqrt(squares / rendered)) : 0.0f;
+    telemetry.publish(published_);
 }
 
 PluginProcessor::Performance PluginProcessor::lastPerformance() const noexcept {
@@ -229,10 +258,24 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
     if (xml == nullptr || !xml->hasTagName(state.state.getType()))
         return;
+    // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
+    // a curve, the scenes) reads as a new instance has it, not as this instance last held it. Sessions from Torus
+    // Glide 2.1 and earlier are not converted: their values are in other units.
+    auto session = juce::ValueTree::fromXml(*xml);
+    for (const auto& spec : kParamSpecs) {
+        const juce::String id(std::string(spec.key));
+        if (!session.getChildWithProperty("id", id).isValid()) {
+            juce::ValueTree param("PARAM");
+            param.setProperty("id", id, nullptr);
+            param.setProperty("value", spec.def, nullptr);
+            session.appendChild(param, nullptr);
+        }
+    }
     restoringState_.store(true, std::memory_order_relaxed);
-    state.replaceState(juce::ValueTree::fromXml(*xml));
+    state.replaceState(session);
     curves.reloadFromState();
     matrix.reloadFromState();
+    modulation.reloadFromState();
     presets.reloadFromState();
     resampler.invalidate();
     history = {}; // undo and A/B belong to the session that was replaced

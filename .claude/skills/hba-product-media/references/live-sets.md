@@ -75,7 +75,8 @@ instrument, clone an instrument (Tract Form) so the device lands on a MIDI track
 
 - Pole Field: clear `imprintData`/`imprintName*` (session data from the QA set).
 - Cutline: `grooveBank` holds the serialised groove bank.
-- Torus Glide: `TorusGlideMatrix@json` and `TorusGlideCurves@lane1Curve/lane2Curve`.
+- Torus Glide: `TorusGlideMatrix@json`, `TorusGlideModCurves@lane1Curve..lane4Curve` (the Motion modulators), and
+  the routes and macro names as the root's `modMatrix` and `macroNames` attributes; strip the old `TorusGlideCurves`.
 - Strike Body: the root may be self-closing; missing PARAMs are added.
 - Lineage: strip `<Print>` (an old print buffer); `LineageCurves@laneNCurve`.
 - Datum: strip `<ClickSample>` (its namespaced attributes break the XML parser); `DatumStateJson` holds the whole

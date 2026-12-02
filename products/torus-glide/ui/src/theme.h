@@ -1,91 +1,115 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Torus Glide on the studio kit: ink on near-black, and its own light, the site's OKLCH hue 198 (a cold glass
+// cyan). The five Copedent voices read apart by small turns of that hue, the bass in the accent itself.
 #pragma once
 
 #include "tg/ui/model.h"
 
+#include <hba/kit/anim.h>
+#include <hba/kit/context.h>
+#include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <vector>
+#include <cstdint>
+#include <cstring>
+#include <string>
 
 namespace tg::ui {
 
-using hba::ui::Live;
-using hba::ui::Weight;
+using hba::kit::caps;
+using hba::kit::hline;
+using hba::kit::lerp;
+using hba::kit::Live;
+using hba::kit::Smooth;
+using hba::kit::smoothstep;
+using hba::kit::tabular;
+using hba::kit::text;
+using hba::kit::vline;
+using hba::kit::Weight;
 
-namespace colour {
-using namespace hba::ui::colour;
+inline constexpr float kHue = 198.0f;
 
-inline constexpr unsigned spiral = 0xff38c6f4;   // Electric Cyan — Shepard-Risset spiral geometry
-inline constexpr unsigned copedent = 0xffdf6ae8; // Orchid Magenta — Polyphonic chord-bend matrix
-inline constexpr unsigned mobius = 0xff38e0a4;   // Luminous Emerald — Hybrid Mobius & Sub-Anchor floor
-inline constexpr unsigned drive = 0xfff4a83a;    // Solar Amber — ADAA2 saturation & Risset clockwork
-inline constexpr unsigned abyss = 0xff7d8cff;    // Cobalt Indigo — Subterranean gravity well
-inline constexpr unsigned voidRose = 0xfff06490; // Nebula Rose — Manifold FDN shimmer halo
-inline constexpr unsigned onColour = 0xff090c11; // Crisp ink on luminous jewel tabs/bezel
+// What a picture shows, as one number: any change in what goes in changes it (FNV-1a over each value's bits), so a
+// frame redraws when one of them moved and not otherwise.
+class Key {
+  public:
+    Key& operator()(double v) {
+        std::uint64_t bits = 0;
+        std::memcpy(&bits, &v, sizeof bits);
+        h_ = (h_ ^ bits) * 1099511628211ull;
+        return *this;
+    }
+    std::uint64_t value() const { return h_; }
 
-inline constexpr std::array<unsigned, kVoiceCount> voices{
-    0xff38e0a4, // Voice 1 (Root / Sub Anchor)
-    0xff38c6f4, // Voice 2
-    0xff9e8cff, // Voice 3
-    0xffdf6ae8, // Voice 4
-    0xfff4a83a, // Voice 5
+  private:
+    std::uint64_t h_ = 1469598103934665603ull;
 };
 
-inline constexpr std::array<unsigned, kPadProgramCount> padAccents{
-    spiral,   // 0: Spiral
-    mobius,   // 1: Mobius
-    copedent, // 2: Copedent
-    abyss,    // 3: Abyss
-    drive,    // 4: Risset
-    voidRose, // 5: Void
-};
-
-inline unsigned padAccent(int program) {
-    return padAccents[static_cast<std::size_t>(std::clamp(program, 0, kPadProgramCount - 1))];
-}
-} // namespace colour
-
-namespace metric {
-using namespace hba::ui::metric;
+// The voices, bass first: the accent, then turns of the hue either side at a little less chroma.
+inline unsigned voiceColour(int voice) {
+    static const std::array<unsigned, kVoiceCount> kVoices{
+        hba::kit::oklchArgb(kHue),
+        hba::kit::oklchArgb(kHue + 34.0f, 0.74f, 0.13f),
+        hba::kit::oklchArgb(kHue - 30.0f, 0.76f, 0.13f),
+        hba::kit::oklchArgb(kHue + 66.0f, 0.72f, 0.12f),
+        hba::kit::oklchArgb(kHue - 62.0f, 0.78f, 0.12f),
+    };
+    return kVoices[static_cast<std::size_t>(std::clamp(voice, 0, kVoiceCount - 1))];
 }
 
-namespace type {
-using namespace hba::ui::type;
-}
+// What the deck shows: one of the eight stations, a Motion page, or the library.
+enum class Focus { play, spiral, chords, sound, sub, shape, space, output, motion, library };
+inline constexpr int kStationCount = 8;
+// Motion tabs: the four modulators, then the matrix and the responses.
+inline constexpr int kMatrixTab = kModCount;
+inline constexpr int kResponsesTab = kModCount + 1;
 
-struct Context {
-    explicit Context(Model& m) : model(m) {}
-
-    float px(float design) const { return design * scale; }
-    visage::Font font(float designSize, Weight w = Weight::regular) const {
-        return hba::ui::fontPx(designSize * scale, w);
+struct Context : hba::kit::Context {
+    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
+        theme.accent = hba::kit::oklchArgb(kHue);
+        selectedSource = static_cast<int>(ModSource::mod1);
     }
 
     Model& model;
-    float scale = 1.0f;
-    std::vector<Live*> live;
+    Focus focus = Focus::play;
+    Focus beforeLibrary = Focus::play;
+    int motionTab = 0;
+
+    void setFocus(Focus f) { focus = f; }
+    void toggleLibrary() {
+        if (focus == Focus::library) {
+            setFocus(beforeLibrary);
+        } else {
+            beforeLibrary = focus;
+            setFocus(Focus::library);
+        }
+    }
+    void setMotion(int tab) {
+        motionTab = tab;
+        focus = Focus::motion;
+    }
 };
 
-inline void drawPanel(visage::Canvas& canvas, const Context& ctx, float x, float y, float w, float h,
-                      unsigned fill = colour::panel, float radius = metric::radius) {
-    hba::ui::drawPanel(canvas, ctx.scale, x, y, w, h, fill, radius);
-}
+// ---- Reading values the way the engine reads them --------------------------------------------
 
-inline void drawLabel(visage::Canvas& canvas, const Context& ctx, const std::string& text, float x, float y, float w,
-                      float h, unsigned argb = colour::textDim, visage::Font::Justification just = visage::Font::kLeft,
-                      float size = type::label, Weight weight = Weight::medium) {
-    hba::ui::drawLabel(canvas, ctx.scale, text, x, y, w, h, argb, just, size, weight);
+inline int choiceOf(const Context& ctx, ParamId id) {
+    const auto& p = ctx.model.param(id);
+    return std::clamp(static_cast<int>(std::lround(ctx.model.get(id))), 0,
+                      std::max(0, static_cast<int>(p.choices.size()) - 1));
 }
+inline bool flagOf(const Context& ctx, ParamId id) { return ctx.model.get(id) >= 0.5f; }
 
-inline unsigned modeAccent(int modeIdx) {
-    if (modeIdx == 1)
-        return colour::copedent;
-    if (modeIdx == 2)
-        return colour::mobius;
-    return colour::spiral;
+// A value's place in its range, 0..1 (pad positions, shares).
+inline float shareOf(const hba::kit::Model& model, ParamId id, float value) {
+    const auto& p = model.param(id);
+    return p.max > p.min ? std::clamp((value - p.min) / (p.max - p.min), 0.0f, 1.0f) : 0.0f;
+}
+inline float fromShare(const hba::kit::Model& model, ParamId id, float share) {
+    const auto& p = model.param(id);
+    return p.min + (p.max - p.min) * std::clamp(share, 0.0f, 1.0f);
 }
 
 } // namespace tg::ui

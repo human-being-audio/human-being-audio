@@ -401,8 +401,6 @@ void neutraliseGlide(tg::Params& p) noexcept {
     p.set(ParamId::padHold, 0.0f);
     p.set(ParamId::bypass, 0.0f);
     p.set(ParamId::subAnchor, 0.0f); // the bass part owns the sub
-    p.set(ParamId::lane1Depth, 0.0f);
-    p.set(ParamId::lane2Depth, 0.0f);
 }
 
 } // namespace
@@ -503,28 +501,29 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
         neutraliseGlide(part->params);
         if (part->chordal) {
             // Warm, focused organ/keys bed: dry enough that stabs and bridges never smear together.
-            part->params.set(tg::ParamId::space, 8.0f);
-            part->params.set(tg::ParamId::drive, 6.0f);
+            part->params.set(tg::ParamId::space, 0.08f);
+            part->params.set(tg::ParamId::drive, 0.06f);
             part->params.set(tg::ParamId::detune, 3.5f);
-            part->params.set(tg::ParamId::width, 52.0f);
+            part->params.set(tg::ParamId::width, 0.52f);
             part->params.set(tg::ParamId::filterHz, 2100.0f);
-            part->params.set(tg::ParamId::filterRes, 8.0f);
-            part->params.set(tg::ParamId::attackMs, 6.0f);
-            part->params.set(tg::ParamId::releaseMs, 95.0f);
+            part->params.set(tg::ParamId::filterRes, 0.08f);
+            part->params.set(tg::ParamId::attackMs, 13.8155f);  // to 90%: a 6 ms time constant
+            part->params.set(tg::ParamId::releaseMs, 656.237f); // to -60 dB: a 95 ms time constant
         } else {
             // Crisp, centered glass-bell lead that floats clearly above the chord bed.
-            part->params.set(tg::ParamId::space, 10.0f);
-            part->params.set(tg::ParamId::drive, 6.0f);
+            part->params.set(tg::ParamId::space, 0.10f);
+            part->params.set(tg::ParamId::drive, 0.06f);
             part->params.set(tg::ParamId::detune, 2.0f);
-            part->params.set(tg::ParamId::width, 18.0f);
+            part->params.set(tg::ParamId::width, 0.18f);
             part->params.set(tg::ParamId::filterHz, 4600.0f);
-            part->params.set(tg::ParamId::filterRes, 8.0f);
-            part->params.set(tg::ParamId::attackMs, 4.0f);
-            part->params.set(tg::ParamId::releaseMs, 105.0f);
+            part->params.set(tg::ParamId::filterRes, 0.08f);
+            part->params.set(tg::ParamId::attackMs, 9.21034f);  // to 90%: a 4 ms time constant
+            part->params.set(tg::ParamId::releaseMs, 725.314f); // to -60 dB: a 105 ms time constant
         }
         part->engine.prepare(sr, block, kOversampling);
+        part->engine.setRoutes({}); // every pitch from the scene matrix, nothing moving it
         if (preset)
-            part->engine.setLaneCurves(preset->curves);
+            part->engine.setModCurves(preset->curves);
     }
 
     const auto bass = ln::parsePreset(voice_presets::bass());
