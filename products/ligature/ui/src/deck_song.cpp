@@ -290,7 +290,7 @@ class Choreography final : public visage::Frame, public Live {
         if (!isDrawing())
             return;
         const auto& t = ctx_.model.telemetry();
-        const float k = static_cast<float>(ctx_.doc().revision() % 100003) +
+        const float k = static_cast<float>(scoreOf(ctx_).key(ctx_, ctx_.item) % 100003) +
                         static_cast<float>(ctx_.revision % 997) * 0.3f + static_cast<float>(hover_) * 0.11f +
                         (t.playing && t.performance.item == ctx_.item ? t.stepInItem * 0.01f : 0.0f);
         if (k != drawn_) {
@@ -307,6 +307,7 @@ class Choreography final : public visage::Frame, public Live {
         const Song& s = ctx_.song();
         const Pattern& pattern = shownPattern(ctx_, ctx_.item);
         const BridgeChoreo choreo = effectiveBridgeChoreo(s, b);
+        const auto& notes = scoreOf(ctx_).notes(ctx_, ctx_.item);
         const float labelW = ctx_.px(58.0f), x0 = labelW, w = width() - labelW;
         const float chordH = ctx_.px(46.0f), top = chordH + ctx_.px(10.0f);
         const float rowH = (height() - top) / 4.0f;
@@ -340,16 +341,27 @@ class Choreography final : public visage::Frame, public Live {
                                     : mode == BridgeRoleMode::build ? 0.75f
                                     : mode == BridgeRoleMode::fill  ? 0.95f
                                                                     : 0.0f;
-                canvas.setColor(mode == BridgeRoleMode::drop ? th.inkA(hot ? 0.07f : 0.03f)
-                                                             : th.accentA(level * (hot ? 0.45f : 0.3f)));
+                canvas.setColor(mode == BridgeRoleMode::drop ? th.inkA(hot ? 0.06f : 0.025f)
+                                                             : th.accentA(level * (hot ? 0.24f : 0.14f)));
                 canvas.roundedRectangle(cx, y + ctx_.px(2.0f), cw, rowH - ctx_.px(4.0f), ctx_.px(4.0f));
-                if (mode == BridgeRoleMode::build) { // rising
-                    canvas.setColor(th.accentA(0.8f));
-                    canvas.triangle(cx + ctx_.px(8.0f), y + rowH - ctx_.px(7.0f), cx + cw - ctx_.px(8.0f),
-                                    y + rowH - ctx_.px(7.0f), cx + cw - ctx_.px(8.0f), y + ctx_.px(7.0f));
+                // The notes this part plays in this quarter, as they are sent (the score), so the move shows.
+                const float q0 = total * static_cast<float>(q) / 4.0f, q1 = total * static_cast<float>(q + 1) / 4.0f;
+                const auto [lo, hi] = scoreOf(ctx_).range(ctx_, ctx_.item, role);
+                const float rows = static_cast<float>(std::max(6, hi - lo + 2));
+                const float ny0 = y + ctx_.px(16.0f), nh = rowH - ctx_.px(22.0f);
+                for (const auto& n : notes) {
+                    if (n.role != role || n.velocity <= 0 || n.on < q0 || n.on >= q1)
+                        continue;
+                    const float span = cw - ctx_.px(8.0f);
+                    const float nx = cx + ctx_.px(4.0f) + (n.on - q0) / (q1 - q0) * span;
+                    const float nw = std::max(ctx_.px(1.5f), (std::min(n.off, q1) - n.on) / (q1 - q0) * span);
+                    const float ny = ny0 + (static_cast<float>(hi + 1 - n.pitch) / rows) * nh;
+                    canvas.setColor(th.inkA(0.25f + 0.6f * static_cast<float>(n.velocity) / 127.0f));
+                    canvas.rectangle(nx, ny, nw, std::max(ctx_.px(1.5f), nh / rows));
                 }
-                caps(canvas, ctx_, std::string(bridgeRoleModeString(mode)), cx, y, rowH,
-                     mode == BridgeRoleMode::drop ? 0.35f : 0.9f, 8.0f, visage::Font::kCenter, cw);
+                caps(canvas, ctx_, std::string(bridgeRoleModeString(mode)), cx + ctx_.px(6.0f), y + ctx_.px(3.0f),
+                     ctx_.px(12.0f), mode == BridgeRoleMode::drop ? 0.35f : 0.85f, 7.5f, visage::Font::kLeft, 0.0f,
+                     mode == BridgeRoleMode::play ? hba::kit::kInk : th.accent);
             }
         }
         const auto& t = ctx_.model.telemetry();
