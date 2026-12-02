@@ -719,7 +719,7 @@ TEST_CASE("Block editing, Groove modes, Swing and Humanize round-trip cleanly", 
     doc.setGrooveCell(ItemRef::section(0), 8, Stutter::fill);
     doc.setGrooveCell(ItemRef::section(0), 12, Stutter::gate);
     doc.toggleGrooveRole(Role::bass);
-    doc.setSwing(0.45f, true);
+    doc.setParam(ParamId::swing, 0.62f, true);
     doc.setHumanize(0.35f, true);
     doc.setMidiChannel(Role::bass, 11);
 

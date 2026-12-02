@@ -1,0 +1,15 @@
+# Hold a bridge from the strip's fire button: past a tap it holds (its first bar loops, building) until let go.
+note on
+tick 30
+expect playing 1
+down 428 123
+tick 30
+expect hold 1
+tick 400
+expect bridgePlaying 1
+expect hold 1
+up 428 123
+tick 3
+expect hold 0
+note off
+tick 5

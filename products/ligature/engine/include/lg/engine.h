@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Ligature's real-time performer. Host-locked: every block derives its position from the host's PPQ (or the preview
 // clock while the host is stopped), so loop braces, scrubbing and tempo changes keep it on the host's grid.
-// Launches and bridges are scheduled at absolute beats. Zero allocation, [[clang::nonblocking]] verified.
+// Launches and bridges are scheduled at absolute beats. Every note is sent as lg::playNote() plays its written note
+// (velocity, length, octave, strum, swing and the routes), at the sample its played onset falls on, even when that is
+// a later block. Zero allocation, [[clang::nonblocking]] verified.
 #pragma once
 
 #include "lg/compiled.h"
@@ -51,6 +53,14 @@ struct EngineParams {
     bool beat = true;          // audition drums under the parts
     int outputRole = -1;       // -1 leads: all parts on channels 1-4. 0..3 follows: that part alone, on channel 1.
     bool studioVoices = false; // play through the installed VoiceRenderer (the studio's instruments) when there is one
+    std::array<float, kMacroCount> macros{}; // the host's macros, 0..1 (a follower plays with its leader's instead)
+};
+
+// What the song plays live (lg::Play), published by the message thread whenever a Play value, route, Motion curve or
+// macro name changes; the engine reads it at each block. `revision` is the document's revision it came from.
+struct PlayState {
+    Play play;
+    std::uint64_t revision = 0;
 };
 
 enum class CommandKind : std::uint8_t {
@@ -91,6 +101,9 @@ struct Performance {
     // The leader's preview clock, refreshed every block without counting as a change: followers preview with it.
     bool previewing = false;
     double previewBeat = 0.0;
+    // The leader's macros, refreshed every block without counting as a change: a follower plays with them, so its part
+    // is exactly the leader's.
+    std::array<float, kMacroCount> macros{};
     std::uint64_t generation = 0;
 };
 
@@ -108,6 +121,22 @@ struct EngineTelemetry {
     std::array<std::array<std::uint64_t, 2>, kRoleCount> sounding{}; // 128-bit note masks per part
     float peak = 0.0f;
     std::uint64_t songRevision = 0;
+    std::uint64_t playRevision = 0; // the PlayState the engine plays
+
+    // What the routes made of the values. Each destination as the last note it moved took it (its part's velocity,
+    // length and octave; swing; strum for chords; the modulators' values for every note); Play's other values at their
+    // base and the macros at their values; the rest 0.
+    std::array<float, kParamCount> played{};
+    // The macros now; Motion, Phrase and Bridge at the block start; Random as the last note drew it.
+    std::array<float, kModSourceCount> source{};
+    std::array<float, kModSlotCount> route{}; // each route's send at the last note it reached
+    // The modulators at the block start: their time (lg::motionTime), the clock it reads, and their value.
+    std::array<hba::dsp::LaneTime, kMotionCount> motionTime{};
+    std::array<double, kMotionCount> motionClock{};
+    std::array<float, kMotionCount> motionSend{};
+    // The pass of the playing section or bridge at the block start (what Phrase and Retrig read).
+    double passStart = 0.0;
+    double passBeats = 16.0;
 };
 
 class Engine {
@@ -123,13 +152,16 @@ class Engine {
     // Message thread: compile into songBuffer().write(), then songBuffer().publish(). The audio thread picks the new
     // song up at its next block and re-reads it from the same timeline position.
     TripleBuffer<CompiledSong>& songBuffer() noexcept { return *songs_; }
+    // Message thread: the song's Play, whenever it changes (a change to Play alone needs no new compiled song).
+    TripleBuffer<PlayState>& playBuffer() noexcept { return *plays_; }
 
     // Message thread, before playback: the studio voices. Not owned; must outlive the engine's use of it.
     void setVoiceRenderer(VoiceRenderer* voices) noexcept;
 
     // Audio thread (the processor drains its command FIFO into this at the start of each block).
     void command(const Command& c) noexcept LG_NONBLOCKING;
-    // Audio thread: a follower adopts its leader's performance before process().
+    // Audio thread: a follower adopts its leader's performance (and its macros) before process(). An engine with an
+    // output role that is not given one in a block plays with its own macros.
     void follow(const Performance& p) noexcept LG_NONBLOCKING;
     Performance performance() const noexcept LG_NONBLOCKING;
 
@@ -150,6 +182,7 @@ class Engine {
   private:
     struct Impl;
     std::unique_ptr<TripleBuffer<CompiledSong>> songs_;
+    std::unique_ptr<TripleBuffer<PlayState>> plays_;
     std::unique_ptr<Impl> impl_;
     VoiceRenderer* voices_ = nullptr;
 };

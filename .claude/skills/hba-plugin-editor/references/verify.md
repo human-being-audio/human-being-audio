@@ -32,12 +32,12 @@ line, coordinates in design pixels (1280×800):
 
 | command | does |
 |---|---|
-| `focus F [TAB]` | show a deck page. Valence: 0 source, 1 filter 1, 2 saturate, 3 filter 2, 4 space, 5 output, 6 motion (tab 0–5: env A, env F, LFO 1, LFO 2, matrix, responses), 7 library. Tract Form: 0–7 the stations, 8 motion (tab 0–5 modulators, 6 matrix, 7 responses), 9 library |
+| `focus F [TAB]` | show a deck page. Valence: 0 source, 1 filter 1, 2 saturate, 3 filter 2, 4 space, 5 output, 6 motion (tab 0–5: env A, env F, LFO 1, LFO 2, matrix, responses), 7 library. Tract Form: 0–7 the stations, 8 motion (tab 0–5 modulators, 6 matrix, 7 responses), 9 library. Ligature: 0 perform, 1 section, 2 bridge, 3 harmony, 4–7 chords/bass/melody/arp, 8 groove, 9 motion (tab 0–1 modulators, 2 matrix, 3 responses), 10 library |
 | `move/down/drag/up X Y`, `dbl X Y`, `wheel X Y D` | pointer events |
 | `shift 0/1`, `alt 0/1`, `right 0/1` | modifiers / right button for the events that follow |
 | `type TEXT` | types into the open text field (or the first visible one) and presses Return |
 | `param KEY VALUE`, `print KEY` | set / print a parameter |
-| `expect KEY VALUE [TOL]` | fail the script unless KEY holds VALUE: a parameter's key, or a route's `route.N.amount`, `.source`, `.dest`, `.points` (its response's breakpoints), `.at.X` (its response at X across); a drawn curve's `curve.N.points`, `.played`, `.at.X`; the player's `shapes.user`, `shapes.favourites` — N counts from 1 |
+| `expect KEY VALUE [TOL]` | fail the script unless KEY holds VALUE: a parameter's key, or a route's `route.N.amount`, `.source`, `.dest`, `.points` (its response's breakpoints), `.at.X` (its response at X across); a drawn curve's `curve.N.points`, `.played`, `.at.X`; the player's `shapes.user`, `shapes.favourites` — N counts from 1. A product adds keys of its own through `ScriptHooks::value` (Ligature: `section.1.tonic`, `chord.1.2.beats`, `groove.1.6`, `part.2.mute`, `pins`, `undo`) |
 | `note on/off`, `tick N`, `wait MS`, `time N` | sound, advance frames, wait for workers, measure ms per frame |
 | `shot FILE` | capture a 2560×1600 PNG |
 

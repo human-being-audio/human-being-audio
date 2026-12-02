@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 namespace lg {
@@ -62,6 +63,12 @@ float scorePartCandidate(const Pattern& candidate, Role role, const Pattern* pre
 
 // The chords an item plays, with beats scaled to its length (a bridge's route chords are written in 8 beats).
 std::vector<Chord> itemChords(const Song& song, ItemRef item, int barsOverride = 0);
+
+// Mood (modal brightness): the mode the melodic parts write in, as an index into kMoodModeNames, or -1 for the key's
+// own scale (brightness within 0.04 of the middle).
+inline constexpr std::array<std::string_view, 6> kMoodModeNames{"Phrygian",   "Aeolian", "Dorian",
+                                                                "Mixolydian", "Ionian",  "Lydian"};
+int moodModeIndex(Mode mode, float brightness) noexcept;
 
 // The voice-leading shape the section's last chord leaves, which the next chord voices from.
 std::vector<int> closingLead(const Song& song, int section);

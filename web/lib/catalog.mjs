@@ -216,7 +216,7 @@ const PRODUCT_DETAILS = {
     hue: 295,
     bpm: 122,
     form: "knot",
-    alt: "Ligature’s song strip of a Verse and Chorus joined by a backdoor bridge, harmony lane with Roman numerals, function words and tension line, Melody, Chords, Arp and Bass part lanes over a stutter row, chord-neighbourhood ring inspector, and keyboard lens",
+    alt: "Ligature playing its Verse: the song strip of a Verse and a Chorus joined by a backdoor bridge, over the Verse’s harmony lane (chord names, Roman numerals, function words and the tension line) and piano rolls for melody, chords, arp and bass drawn as the MIDI they send, with the Lift and Bounce macros raising the melody and chords an octave and shortening the bass, the chord’s neighbourhood of in-key, borrowed and outside chords below, and eight macros along the bottom",
     body: "Write up to four sections, each with its own key, length and chord progression, joined in a ring by short bridges that modulate between their keys. Ligature generates chords, bass, melody and arp parts, then lets you launch sections and fire bridges like clips, locked to your DAW’s transport and timed backwards so the next section lands on the grid.",
     features: [
       [
@@ -224,8 +224,8 @@ const PRODUCT_DETAILS = {
         "Modulate through common-tone, pivot-chord, backdoor, ii-V, Neapolitan, diminished-pivot, hexatonic-pole or stutter-slam bridges, and read every chord by its Roman numeral, a Home/Away/Pull/Colour function word, the tension line and a neighbourhood ring of in-key, borrowed and outside substitutes.",
       ],
       [
-        "Four generated parts with one-click mutation",
-        "Shape chords (Hold, Stabs, 2-Step, Push, Pulse), bass (Anchor, Garage, Offbeat, Rolling), a melody motif and an arp (Up 16ths, Pluck 8ths, Counter) by density, register and rate, then Nudge, Twist or Rewrite them, pin notes and add 1/32, 1/64 or gate stutter to any step.",
+        "Four generated parts you see and play",
+        "Shape chords, bass, a melody motif and an arp by style, density, register and rate, then Nudge, Twist or Rewrite them, pin notes or draw the melody’s contour. Every note on screen is the MIDI it sends, moved live by velocity, length, octave, strum and swing, eight macros, two Motion shapes and a sixteen-route matrix.",
       ],
       [
         "Live launching, followers & Drag MIDI",
@@ -233,7 +233,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 44 factory songs from pop and garage to DnB and ambient, a Studio audition sound built on Torus Glide, Lineage, Strike Body and Datum, Undo/Redo and A/B compare.",
+      "Includes 44 factory songs from pop and garage to DnB and ambient, each with its own eight macros, a Studio audition sound built on Torus Glide, Lineage, Strike Body and Datum, Undo/Redo and A/B compare.",
   },
   valence: {
     kind: "Virtual-analog & wavetable synth",

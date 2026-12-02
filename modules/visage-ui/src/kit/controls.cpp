@@ -1037,7 +1037,8 @@ void TokenRow::resized() { strip_.layout(context_, width()); }
 
 void TokenRow::tick() {
     strip_.layout(context_, width());
-    if (strip_.step(context_, static_cast<int>(std::lround(value()))))
+    const bool relevant = !relevant_ || relevant_();
+    if (strip_.step(context_, static_cast<int>(std::lround(value()))) || relevant != drawnRelevant_)
         redraw();
     ParamFrame::tick();
 }
@@ -1065,7 +1066,75 @@ void TokenRow::mouseExit(const visage::MouseEvent& e) {
     setCursorStyle(visage::MouseCursor::Arrow);
 }
 
-void TokenRow::paint(visage::Canvas& canvas) { strip_.draw(canvas, context_, static_cast<int>(std::lround(value()))); }
+void TokenRow::paint(visage::Canvas& canvas) {
+    drawnRelevant_ = !relevant_ || relevant_();
+    strip_.draw(canvas, context_, static_cast<int>(std::lround(value())), drawnRelevant_ ? 1.0f : 0.35f);
+}
+
+// ---------------------------------------------------------------------------------------------
+// ChoiceRow
+
+ChoiceRow::ChoiceRow(Context& context, std::function<std::vector<std::string>()> items, std::function<int()> selected,
+                     std::function<void(int)> pick, float designSize, float designGap, float designPitch)
+    : context_(context), items_(std::move(items)), selected_(std::move(selected)), pick_(std::move(pick)) {
+    strip_.setStyle(designSize, designGap, designPitch);
+    refresh();
+    context_.live.push_back(this);
+}
+
+ChoiceRow::~ChoiceRow() { std::erase(context_.live, static_cast<Live*>(this)); }
+
+void ChoiceRow::refresh() {
+    auto now = items_ ? items_() : std::vector<std::string>{};
+    if (now != shown_) {
+        shown_ = now;
+        strip_.setItems(std::move(now));
+        strip_.layout(context_, width());
+        redraw();
+    }
+}
+
+float ChoiceRow::preferredHeight(float width) {
+    refresh();
+    strip_.layout(context_, width);
+    return strip_.contentHeight(context_);
+}
+
+void ChoiceRow::resized() { strip_.layout(context_, width()); }
+
+void ChoiceRow::tick() {
+    if (!isDrawing())
+        return;
+    refresh();
+    strip_.layout(context_, width());
+    if (strip_.step(context_, selected_ ? selected_() : -1))
+        redraw();
+}
+
+void ChoiceRow::draw(visage::Canvas& canvas) { strip_.draw(canvas, context_, selected_ ? selected_() : -1); }
+
+void ChoiceRow::mouseDown(const visage::MouseEvent& e) {
+    if (e.shouldTriggerPopup())
+        return;
+    const int idx = strip_.hit(e.position.x, e.position.y);
+    if (idx >= 0 && pick_ && (!selected_ || idx != selected_()))
+        pick_(idx);
+}
+
+void ChoiceRow::mouseMove(const visage::MouseEvent& e) {
+    const int idx = strip_.hit(e.position.x, e.position.y);
+    if (idx != strip_.hover()) {
+        strip_.setHover(idx);
+        setCursorStyle(idx >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
+        redraw();
+    }
+}
+
+void ChoiceRow::mouseExit(const visage::MouseEvent&) {
+    strip_.setHover(-1);
+    setCursorStyle(visage::MouseCursor::Arrow);
+    redraw();
+}
 
 // ---------------------------------------------------------------------------------------------
 // Toggle
