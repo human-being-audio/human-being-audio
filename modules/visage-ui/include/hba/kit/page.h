@@ -274,7 +274,7 @@ class Page : public Panel {
         TokenRow* row;
         std::string caption;
         float height;
-        float width = 0.0f; // 0: the column's
+        float width = 0.0f;                         // 0: the column's
         std::function<float(float)> preferred = {}; // a row whose height follows its width (ChoiceRow)
     };
     std::string eyebrow_;
