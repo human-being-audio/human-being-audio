@@ -10,7 +10,7 @@ The website plays 66 clips: six composed, automated musical examples for each of
 - `cutline/` — 6 clips from the Cutline 3 drum grid, performance pad and MIDI Slicer, including Strike Body articulation and a Tract Form bass line.
 - `torus-glide/` — 6 clips rendered from `tg_engine` (`Sidewinder Neuro Riser`, `Neo-Riemannian Cinema`, `Phrygian Slide Table`, `Velvet Choir Cathedral`, `Risset Eternal Stutter`, and `Möbius Neuro Bass`).
 - `strike-body/` — 6 clips synthesized from `sb_engine` (`Neuro Snare Roller`, `Dispersed Laser Zap`, `Studio Brass Pocket`, `Hyperpop Plastic Slap`, `Kirchhoff Anvil Ritual`, and `Chromatic Glass & Toms`).
-- `prism-vein/` — 6 clips processed by `pv_engine` with real sources kept up front and no drums (`Iridescent Reese`, `Silk Pad Colour`, `Razor Comb Roller`, `Lush Saw Halo`, `Glass Freeze Pluck`, and `Soothe Growl Polish`).
+- `prism-vein/` — 6 clips processed by `pv_engine` with real sources kept up front and no drums, one or two per engine (`Iridescent Reese` and `Chord Glue` through the Lattice, `Silk Strings` and `Growl Pit Roller` through the Comb, `Saw Choir` through the Vocoder, and `Glass Halo Pluck` through Freeze).
 - `lineage/` — 6 clips rendered from `ln_engine` (`Obsidian Crown · Gen-3 Strata`, `Poly Strata Choir`, `Glass Freeze · Virus Grain`, `HyperSaw Chili · Post-P1`, `Bode Strata Warp · Gen-3`, and `Halftime Strata Ghost`).
 
 The other 18 clips come from those products' own renderers. This tool does not rebuild them and keeps their MP3s and manifest entries as they are:

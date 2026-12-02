@@ -57,6 +57,9 @@ class Graph final : public visage::Frame, public Live {
         // sets the values from where it is; without, a drag moves x and y by how far the pointer goes.
         std::function<visage::Point(bool played)> place;
         std::function<void(visage::Point unit)> pick;
+        // Moved only by a press on it: a press elsewhere on the plot leaves it where it is (for a picture people
+        // click to read, where a handle brought to the pointer would change the sound).
+        bool grabOnly = false;
     };
 
     explicit Graph(Context& context);

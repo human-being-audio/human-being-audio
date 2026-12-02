@@ -31,7 +31,11 @@
       "jsonAttr": {"attr": "DatumStateJson", "meta": "bundle"}
     },
     "prism-vein": {
-      "vst3": "Prism Vein", "root": "PrismVein", "nameAttr": "PrismVeinPresetName", "metaAttrs": {"PrismVeinChordMask": "mask"}, "laneOffset": 4,
+      "vst3": "Prism Vein", "root": "PrismVein", "nameAttr": "PrismVeinPresetName", "laneOffset": 4,
+      "metaAttrs": {"chords": "chords", "modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["PrismVeinModCurves", "lane1Curve", "lane1Curve"], ["PrismVeinModCurves", "lane2Curve", "lane2Curve"],
+                         ["PrismVeinModCurves", "lane3Curve", "lane3Curve"], ["PrismVeinModCurves", "lane4Curve", "lane4Curve"]],
+      "setAttrs": {"PrismVeinState": "2"},
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-5072766E"
     }
   }

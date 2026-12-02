@@ -1,25 +1,66 @@
 # Prism Vein
 
-**Phase-locked spectral colorizer, MIDI polyphonic chord vocoder & zero-Soothe Bark auto-tame resonator** for Human Being Audio (`VST3`, `AU`, `Standalone`).
+**Chord resonator and spectral colour effect** for Human Being Audio (`VST3`, `AU`, `Standalone`).
 
-## Highlights
-- **4 Spectral & Waveguide Color Engines:**
-  - **Chord Lattice:** 4× overlap-add Hann² COLA Stereo STFT (`1024` frame / `256` hop) with Spectral Pitch Pulling, exact `exp(+j·π/2·k)` phase-coherent harmonic tail decay, odd/even partial stereo fanning, and octave-up shimmer.
-  - **Carrier Morph:** Sample-aligned dual-stereo STFT cross-synthesis & spectral vocoder driven by an optional Sidechain Carrier bus (or internal harmonic chord carrier).
-  - **Harmonic Comb:** 12-voice stereo tuned fractional-delay waveguide comb filterbank with frequency-compensated T60 decay, tilt damping, and stereo width.
-  - **Glass Freeze:** Continuous spectral cloud capture sculpted live through the active Chord Lattice and MIDI input.
-- **Sub-Safe LR4 Bypass:** Phase-locked Linkwitz-Riley 4th-order crossover (`50–240 Hz`) with mono collapse and exact latency alignment so sub weight stays punchy and phase-intact even at 100% Color.
-- **Exact Unity Transient Shield:** Dual-time-constant RMS-power transient separator (`transient + body == input`) keeping kick, snare, and pluck attacks razor-sharp while bodies bloom into iridescent chords.
-- **In-Frame Bark Auto-Tame:** Zero-extra-latency local spectral prominence attenuator targeting harsh `2–8 kHz` whistles before IFFT synthesis.
-- **Zero-Latency Live Mode (`Live 0ms`):** Switchable between `STFT 1024` precision and STFT-free waveguide comb playback in the Studio Voice Bar. The only latency left is the always-on Grit stage's oversampler (1 sample at 1×, 5 at 2×, 6 at 4× Quality), which keeps the sub and transient bands phase-aligned with the colored body at every Grit setting.
-- **Built-In `DEMO` Audition:** Internal Neuro Reese + Breakbeat exciter for Standalone and quick sound design. It follows the host tempo (172 BPM when the host reports none).
+Prism Vein rings whatever comes in (drums, reeses, growls, pads) in a chord: the one its four slots step through with
+the bars, or the one you hold on MIDI. What it colours is mixed back over the dry sound by Color, above a sub that
+never leaves mono and phase, with the hits kept dry and the top kept smooth.
+
+## Engines
+
+- **Lattice:** a tuned band-pass resonator (TPT SVF) on every partial of every chord note, up to 16 a note in four
+  series (Harmonic, Odd, Bell, Bar), each ringing exactly Decay to −60 dB at 200 Hz, shortened above by Damp.
+- **Comb:** a waveguide comb loop on each chord note, tuned to the cent, with Drive saturating inside the loop so the
+  ring growls as it sustains.
+- **Vocoder:** the input's spectrum (8–40 bands, 80 Hz–16 kHz) sung by a carrier: the chord as saws, pulses or noise,
+  or the sidechain; Morph blends towards cross-synthesis.
+- **Freeze:** a cloud of what came in, held at Decay's pace and sung back as sines at the chord's exact partials
+  (Shimmer adds the octave).
+
+Every engine is aligned to the spectral latency (1024 samples plus the grit's oversampler), so switching never moves
+the sound; **Zero** latency mode drops the spectral engines' latency (Vocoder and Freeze then fall back to the Lattice).
+
+## Chords, space, voice
+
+- Four chord slots edited on the stage's keyboard or the Chords page grid; **Progression** steps them every half, one,
+  two or four bars from the host's bar, or holds one; **MIDI** chords take over while held (Hold latches them).
+- **Tuning** Equal, Just or Neuro; Shift (semitones), Octave, Detune and Glide; **Spin** turns each partial around the
+  stereo field at Spin Rate; **Vowel** and Talk speak the colour through A, E, I, O and U formants.
+
+## Mix safety
+
+- **Sub Lock:** an LR4 split; everything below passes untouched and in phase (mono with Sub Mono).
+- **Shield:** a dual-RMS transient split (transient + body = input) passes the hits dry.
+- **Tame:** a 24-band Bark tame cuts what stands out of its neighbours, hardest near Focus.
+- **Level matcher:** holds the coloured signal at the dry level (±24 dB, 0.4 s), so Color changes the colour, not the
+  loudness; Grit (oversampled ADAA), Air, Output and a soft ceiling follow.
+
+## Modulation
+
+Four Motion modulators, the input, sidechain and transient levels, velocity, key, wheel, pressure, a Random drawn at
+every chord change and eight macros (host parameters 1–8) drive a 32-route matrix, each route with its own response
+curve. Every factory preset ships its own eight macros. 56 parameters are automatable (under Live's 64).
+
+## Editor
+
+The stage shows the output's spectrum as a heat map with every chord note's partials drawn over it as veins, the chord
+it pulls toward, and eight stations (Colour, Chords, Space, Vowel, Shield, Sub, Tame, Output) whose pages draw the
+engine's own responses with handles that store through the routes; Motion, Matrix, Responses and Library follow.
+Drive it off-screen with the harness:
+
+```bash
+build/dev/ui/pv-ui-snapshot --script tests/ui/scripts/stage.txt
+```
 
 ## Build & Test
+
 ```bash
 cd products/prism-vein
-cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
-cmake --build --preset dev
-ctest --preset dev
+cmake --preset engine -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"   # engine only, fast
+cmake --build --preset engine && ctest --preset engine
+cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"      # plugin, editor and UI scripts
+cmake --build --preset dev && ctest --preset dev
+build/engine/tools/pv-render --preset presets/13-growl-pit.json --phrase demo --out /tmp/growl.wav
 ```
 
 ## License

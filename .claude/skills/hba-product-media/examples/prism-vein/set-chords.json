@@ -15,15 +15,14 @@
    "color": 11,
    "stem": "~/.cache/hba-media/stems/stem-chords.wav",
    "clip": "Held Chords",
-   "preset": "22-glass-halo-freeze",
+   "preset": "25-glass-halo",
    "state": {
-    "color": 0.5,
-    "inHarmMix": 0.72
+    "color": 0.55
    },
    "params": {
     "decay": 0.6,
     "shimmer": 0.42,
-    "stereoFan": 0.6
+    "width": 0.6
    },
    "automation": {
     "decay": [
@@ -54,7 +53,7 @@
       0.45
      ]
     ],
-    "stereoFan": [
+    "width": [
      [
       0,
       0.45
@@ -72,7 +71,7 @@
    "lanes": [
     "decay",
     "shimmer",
-    "stereoFan"
+    "width"
    ]
   }
  ]

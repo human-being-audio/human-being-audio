@@ -35,6 +35,7 @@ class TransientSplit {
         fastPow_ = 0.0;
         slowPow_ = 0.0;
         mask_ = 0.0;
+        ratio_ = 0.0;
     }
 
     // Splits (inL, inR) into exact unity-sum transient and body signals:
@@ -63,12 +64,8 @@ class TransientSplit {
         const double slowRms = std::sqrt(std::max(0.0, slowPow_));
         const double denom = fastRms + 1.0e-4;
         const double rawRatio = std::max(0.0, fastRms - slowRms) / denom;
-
-        // Map sensitivity [0..1] to onset threshold [0.36..0.12] and slope.
-        const double sens = std::clamp(sensitivity, 0.0, 1.0);
-        const double thresh = 0.36 - 0.24 * sens;
-        const double slope = 2.4 + 2.8 * sens;
-        const double target = std::clamp((rawRatio - thresh) * slope, 0.0, 1.0);
+        ratio_ = rawRatio;
+        const double target = maskTarget(rawRatio, sensitivity);
 
         mask_ += (target > mask_ ? maskAtk_ : maskRel_) * (target - mask_);
 
@@ -81,6 +78,17 @@ class TransientSplit {
     }
 
     double mask() const noexcept HBA_NONBLOCKING { return mask_; }
+    // The detector's last crest ratio, (fast RMS - slow RMS) / fast RMS, 0..1.
+    double ratio() const noexcept HBA_NONBLOCKING { return ratio_; }
+
+    // The mask a crest ratio asks for (before the attack/release smoothing and `amount`): sensitivity [0..1] maps
+    // to an onset threshold [0.36..0.12] and a slope [2.4..5.2]. What process() runs, for pictures to draw.
+    static double maskTarget(double rawRatio, double sensitivity) noexcept HBA_NONBLOCKING {
+        const double sens = std::clamp(sensitivity, 0.0, 1.0);
+        const double thresh = 0.36 - 0.24 * sens;
+        const double slope = 2.4 + 2.8 * sens;
+        return std::clamp((rawRatio - thresh) * slope, 0.0, 1.0);
+    }
 
   private:
     double hpCoef_ = 0.97;
@@ -96,6 +104,7 @@ class TransientSplit {
     double fastPow_ = 0.0;
     double slowPow_ = 0.0;
     double mask_ = 0.0;
+    double ratio_ = 0.0;
 };
 
 } // namespace hba::dsp

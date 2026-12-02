@@ -3,119 +3,88 @@
 
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/oscillator.h>
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <utility>
 
 namespace pv {
 
 namespace {
 
-inline int sanitizeOversamplingFactor(int factor) noexcept PV_NONBLOCKING {
+constexpr double kTwoPi = 2.0 * std::numbers::pi;
+
+int sanitizeOversamplingFactor(int factor) noexcept PV_NONBLOCKING {
     return (factor == 1 || factor == 2 || factor == 4) ? factor : 2;
 }
 
-inline double midiToHzEqual(double midiNote) noexcept PV_NONBLOCKING {
-    return 440.0 * std::pow(2.0, (midiNote - 69.0) / 12.0);
+using Shaper = hba::dsp::ShaperModel;
+constexpr std::array<Shaper, 11> kGritModels{Shaper::tube, Shaper::sine,      Shaper::fold,     Shaper::buchla,
+                                             Shaper::clip, Shaper::parabolic, Shaper::asymSoft, Shaper::asymTube,
+                                             Shaper::wrap, Shaper::rectifier, Shaper::bounce};
+
+hba::dsp::ShaperModel mapGritType(int choice) noexcept PV_NONBLOCKING {
+    return kGritModels[static_cast<std::size_t>(std::clamp(choice, 0, 10))];
 }
 
-inline hba::dsp::ShaperModel mapGritType(int choice) noexcept PV_NONBLOCKING {
-    switch (std::clamp(choice, 0, 10)) {
-    case 0:
-        return hba::dsp::ShaperModel::tube;
-    case 1:
-        return hba::dsp::ShaperModel::sine;
-    case 2:
-        return hba::dsp::ShaperModel::fold;
-    case 3:
-        return hba::dsp::ShaperModel::buchla;
-    case 4:
-        return hba::dsp::ShaperModel::clip;
-    case 5:
-        return hba::dsp::ShaperModel::parabolic;
-    case 6:
-        return hba::dsp::ShaperModel::asymSoft;
-    case 7:
-        return hba::dsp::ShaperModel::asymTube;
-    case 8:
-        return hba::dsp::ShaperModel::wrap;
-    case 9:
-        return hba::dsp::ShaperModel::rectifier;
-    case 10:
-        return hba::dsp::ShaperModel::bounce;
-    default:
-        return hba::dsp::ShaperModel::tube;
-    }
-}
-
-inline float magToUiNorm(float mag) noexcept PV_NONBLOCKING {
-    const float db = 20.0f * std::log10(std::max(mag, 1.0e-5f));
-    return std::clamp((db + 68.0f) / 72.0f, 0.0f, 1.0f);
-}
-
-inline constexpr std::array<double, 12> kJustRatios{
-    1.0,         // 0: unison
-    16.0 / 15.0, // 1: m2
-    9.0 / 8.0,   // 2: M2
-    6.0 / 5.0,   // 3: m3
-    5.0 / 4.0,   // 4: M3
-    4.0 / 3.0,   // 5: P4
-    45.0 / 32.0, // 6: tritone
-    3.0 / 2.0,   // 7: P5
-    8.0 / 5.0,   // 8: m6
-    5.0 / 3.0,   // 9: M6
-    9.0 / 5.0,   // 10: m7
-    15.0 / 8.0,  // 11: M7
-};
-
-inline void wrapPhase(float& phase) noexcept PV_NONBLOCKING {
-    constexpr float kTwoPiF = 6.2831853071795864769f;
-    if (phase >= kTwoPiF || phase < 0.0f)
-        phase -= kTwoPiF * std::floor(phase / kTwoPiF);
-}
-
-inline void rotateQuadPhase(int k, float inRe, float inIm, float& outRe, float& outIm) noexcept PV_NONBLOCKING {
+// A bin's last frame turned by its centre frequency's advance over one hop (a quarter of the frame): k * pi / 2.
+void rotateQuarter(int k, float re, float im, float& outRe, float& outIm) noexcept PV_NONBLOCKING {
     switch (k & 3) {
     case 1:
-        outRe = -inIm;
-        outIm = inRe;
+        outRe = -im;
+        outIm = re;
         break;
     case 2:
-        outRe = -inRe;
-        outIm = -inIm;
+        outRe = -re;
+        outIm = -im;
         break;
     case 3:
-        outRe = inIm;
-        outIm = -inRe;
+        outRe = im;
+        outIm = -re;
         break;
     default:
-        outRe = inRe;
-        outIm = inIm;
+        outRe = re;
+        outIm = im;
         break;
     }
+}
+
+double dbFs(float magnitude) noexcept PV_NONBLOCKING {
+    return 20.0 * std::log10(std::max(static_cast<double>(magnitude), 1.0e-6));
 }
 
 } // namespace
 
+struct Engine::Buffers {
+    ModalBank lattice;
+    CombBank combs;
+    ModeTable modes;
+    CombTable combTable;
+    std::array<double, kMaxModes> modeTame{};
+    std::array<float, kBarkBands> latticeTameDb{};
+
+    hba::dsp::StereoStft<kFftSize> stft;
+    std::array<float, kNumBins> tailReL{}, tailImL{}, tailReR{}, tailImR{};
+    std::array<float, kNumBins> cloudL{}, cloudR{};
+    std::array<float, kNumBins> mask{}, inMag{}, preTame{}, tameSmooth{}, retention{};
+    std::array<int, kNumBins> bandLo{};
+    std::array<float, kNumBins> bandFrac{};
+    std::array<double, kMaxVocoderBands> envMain{}, envCarr{}, bandGain{}, bandWeight{};
+    std::array<float, kBarkBands> stftTameDb{};
+    // The Vocoder's carrier in the last frame (its phase advance turns the tail, so a ring keeps the carrier's
+    // pitch), and the Freeze engine's partials' running phases (each partial and its octave).
+    std::array<float, kNumBins> prevCarrReL{}, prevCarrImL{}, prevCarrReR{}, prevCarrImR{};
+    std::array<double, kMaxModes> partialPhase{}, octavePhase{};
+
+    hba::dsp::RealFft<kAnalysisSize> fft;
+    std::array<float, kAnalysisSize> window{}, ringIn{}, ringOut{}, timeIn{}, timeOut{}, scratchRe{}, scratchIm{};
+    std::array<float, kAnalysisSize / 2 + 1> inRe{}, inIm{}, outRe{}, outIm{};
+};
+
 Engine::Engine() : buf_(std::make_unique<Buffers>()) {}
 Engine::~Engine() = default;
-Engine::Engine(Engine&&) noexcept = default;
-Engine& Engine::operator=(Engine&&) noexcept = default;
-
-double Engine::justIntervalRatio(int semitonesFromRoot) noexcept PV_NONBLOCKING {
-    int oct = 0;
-    int st = semitonesFromRoot;
-    while (st < 0) {
-        st += 12;
-        --oct;
-    }
-    while (st >= 12) {
-        st -= 12;
-        ++oct;
-    }
-    return kJustRatios[static_cast<std::size_t>(st)] * std::pow(2.0, static_cast<double>(oct));
-}
 
 int Engine::gritLatencySamples(int oversamplingFactor) {
     const int factor = sanitizeOversamplingFactor(oversamplingFactor);
@@ -131,30 +100,26 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
     invSr_ = 1.0 / sampleRate_;
     maxBlockSize_ = std::max(1, maxBlockSize);
 
+    buf_->lattice.prepare(sampleRate_);
+    buf_->combs.prepare(sampleRate_);
     buf_->stft.prepare(kFftSize);
-    buf_->telFft.prepare(kFftSize);
-    for (int i = 0; i < kFftSize; ++i) {
-        buf_->telWin[static_cast<std::size_t>(i)] = static_cast<float>(
-            0.5 * (1.0 - std::cos(hba::dsp::kTwoPi * static_cast<double>(i) / static_cast<double>(kFftSize))));
-    }
+    buf_->fft.prepare(kAnalysisSize);
+    for (int i = 0; i < kAnalysisSize; ++i)
+        buf_->window[static_cast<std::size_t>(i)] = static_cast<float>(
+            0.5 * (1.0 - std::cos(kTwoPi * static_cast<double>(i) / static_cast<double>(kAnalysisSize))));
 
-    transientSplit_.prepare(sampleRate_);
-    subDelayL_.prepare(kFftSize);
-    subDelayR_.prepare(kFftSize);
-    transDelayL_.prepare(kFftSize);
-    transDelayR_.prepare(kFftSize);
-    dryBodyDelayL_.prepare(kFftSize);
-    dryBodyDelayR_.prepare(kFftSize);
-    combDelayL_.prepare(kFftSize);
-    combDelayR_.prepare(kFftSize);
+    shield_.prepare(sampleRate_);
+    for (auto* d :
+         {&subDelayL_, &subDelayR_, &transDelayL_, &transDelayR_, &bodyDelayL_, &bodyDelayR_, &wetDelayL_, &wetDelayR_})
+        d->prepare(kFftSize);
 
     preparedOsFactor_ = sanitizeOversamplingFactor(oversamplingFactor);
+    // The latency mode is read here only, as the oversampling is: a host hears of a new latency when it re-prepares.
+    zeroLatency_ = static_cast<LatencyMode>(params_.choice(ParamId::latencyMode)) == LatencyMode::zero;
     gritLatency_ = gritLatencySamples(preparedOsFactor_);
-    // hba::dsp::Oversampler has no 1x mode; at 1x these stay idle and the grit stage runs at the base rate.
-    osL_.prepare(std::max(2, preparedOsFactor_));
-    osR_.prepare(std::max(2, preparedOsFactor_));
-    alignOsL_.prepare(std::max(2, preparedOsFactor_));
-    alignOsR_.prepare(std::max(2, preparedOsFactor_));
+    // hba::dsp::Oversampler has no 1x mode; at 1x these stay idle and the grit runs at the base rate.
+    for (auto* os : {&osL_, &osR_, &alignOsL_, &alignOsR_})
+        os->prepare(std::max(2, preparedOsFactor_));
 
     dcL_.prepare(12.0, sampleRate_);
     dcR_.prepare(12.0, sampleRate_);
@@ -164,92 +129,69 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
     demoSnareDecay_ = std::exp(-invSr_ / 0.068);
     demoHatDecay_ = std::exp(-invSr_ / 0.018);
 
-    // Precompute log-frequency bin ranges (32 Hz .. 18.5 kHz) for the 96-column stage visualizer.
-    const double minHz = 32.0;
-    const double maxHz = std::min(18500.0, 0.47 * sampleRate_);
-    const double ratio = maxHz / minHz;
-    const double binPerHz = static_cast<double>(kFftSize) / sampleRate_;
-    for (int i = 0; i < kSpectrumBins; ++i) {
-        const double f0 = minHz * std::pow(ratio, static_cast<double>(i) / static_cast<double>(kSpectrumBins));
-        const double f1 = minHz * std::pow(ratio, static_cast<double>(i + 1) / static_cast<double>(kSpectrumBins));
-        specBinLo_[static_cast<std::size_t>(i)] =
-            static_cast<float>(std::clamp(f0 * binPerHz, 1.0, static_cast<double>(kNumBins - 1)));
-        specBinHi_[static_cast<std::size_t>(i)] =
-            static_cast<float>(std::clamp(f1 * binPerHz, 1.0, static_cast<double>(kNumBins - 1)));
-    }
-
     reset();
 }
 
 void Engine::reset() noexcept PV_NONBLOCKING {
-    buf_->stft.reset();
-    subSplitL_.reset();
-    subSplitR_.reset();
-    lastSubHz_ = -1.0;
-    cachedXoverCoefs_ = hba::dsp::butterworth(105.0, sampleRate_);
-    transientSplit_.reset();
-    subDelayL_.clear();
-    subDelayR_.clear();
-    transDelayL_.clear();
-    transDelayR_.clear();
-    dryBodyDelayL_.clear();
-    dryBodyDelayR_.clear();
-    combDelayL_.clear();
-    combDelayR_.clear();
-
-    buf_->tailReL.fill(0.0f);
-    buf_->tailImL.fill(0.0f);
-    buf_->tailReR.fill(0.0f);
-    buf_->tailImR.fill(0.0f);
-    buf_->freezeMagL.fill(0.0f);
-    buf_->freezeMagR.fill(0.0f);
-    for (int k = 0; k < kNumBins; ++k) {
-        const float kf = static_cast<float>(k);
-        buf_->freezePhaseL[static_cast<std::size_t>(k)] = kf * 1.6180339f;
-        buf_->freezePhaseR[static_cast<std::size_t>(k)] = kf * 2.4142135f;
-        buf_->internalCarrPhase[static_cast<std::size_t>(k)] = kf * 0.7853981f;
+    auto& b = *buf_;
+    b.lattice.reset();
+    b.combs.reset();
+    b.modes = {};
+    b.combTable = {};
+    b.modeTame.fill(1.0);
+    b.latticeTameDb.fill(0.0f);
+    b.stft.reset();
+    for (auto* a :
+         {&b.tailReL, &b.tailImL, &b.tailReR, &b.tailImR, &b.cloudL, &b.cloudR, &b.mask, &b.inMag, &b.preTame})
+        a->fill(0.0f);
+    b.tameSmooth.fill(1.0f);
+    b.retention.fill(0.0f);
+    b.stftTameDb.fill(0.0f);
+    for (auto* a : {&b.prevCarrReL, &b.prevCarrImL, &b.prevCarrReR, &b.prevCarrImR})
+        a->fill(0.0f);
+    for (std::size_t m = 0; m < b.partialPhase.size(); ++m) {
+        b.partialPhase[m] = 2.399963229728653 * static_cast<double>(m); // golden-angle starts: no partials in phase
+        b.octavePhase[m] = 1.1 * static_cast<double>(m);
     }
-    buf_->maskL.fill(0.0f);
-    buf_->maskR.fill(0.0f);
-    buf_->workInMag.fill(0.0f);
-    buf_->workPreTameMag.fill(0.0f);
-    buf_->workOutMag.fill(0.0f);
-    buf_->tameBinSmooth.fill(1.0f);
-    buf_->workTameGain.fill(1.0f);
-    compGainSmoothed_ = 1.0f;
-    freezeFade_ = 0.0f;
-    freezeCaptured_ = false;
-    prevFreezeParam_ = false;
+    b.ringIn.fill(0.0f);
+    b.ringOut.fill(0.0f);
+    analysePos_ = 0;
+    analyseHop_ = 0;
+
+    splitL_.reset();
+    splitR_.reset();
+    wetHpL_.reset();
+    wetHpR_.reset();
+    splitHz_ = -1.0;
+    shield_.reset();
+    for (auto* d :
+         {&subDelayL_, &subDelayR_, &transDelayL_, &transDelayR_, &bodyDelayL_, &bodyDelayR_, &wetDelayL_, &wetDelayR_})
+        d->clear();
+    for (auto& s : combTame_)
+        s.reset();
+    combEnv_ = 0.0;
+    for (auto& side : formantState_)
+        for (auto& s : side)
+            s.reset();
+
     stftRunning_ = true;
+    latticeRunning_ = combRunning_ = false;
+    freezeFade_ = 0.0f;
+    frozenFade_ = 0.0;
+    freezeCaptured_ = false;
+    prevFreeze_ = false;
+    vocoderBands_ = -1;
+    engineWeight_ = {0.0, 0.0, 0.0, 0.0};
+    engineWeight_[static_cast<std::size_t>(activeEngine())] = 1.0;
 
-    buf_->telInRing.fill(0.0f);
-    buf_->telOutRing.fill(0.0f);
-    buf_->telTameGain.fill(1.0f);
-    telPos_ = 0;
-    telHopCount_ = 0;
+    inputRms_ = sidechainRms_ = 0.0;
+    dryPow_ = wetPow_ = 0.0;
+    matchGain_ = 1.0;
+    prevTransient_ = 0.0;
 
-    for (auto& v : buf_->voices) {
-        v.bufL.fill(0.0f);
-        v.bufR.fill(0.0f);
-        v.writePos = 0;
-        v.lpL = v.lpR = 0.0;
-        v.dcInL = v.dcOutL = 0.0;
-        v.dcInR = v.dcOutR = 0.0;
-        v.cachedFbFreq = -1.0;
-        v.cachedFbT60 = -1.0;
-        v.weight = 0.0f;
-    }
-
-    liveTameL_.reset();
-    liveTameR_.reset();
-    liveTameEnv_ = 0.0;
-
-    osL_.reset();
-    osR_.reset();
-    alignOsL_.reset();
-    alignOsR_.reset();
-    alignZ1L_ = 0.0;
-    alignZ1R_ = 0.0;
+    for (auto* os : {&osL_, &osR_, &alignOsL_, &alignOsR_})
+        os->reset();
+    alignZ1L_ = alignZ1R_ = 0.0;
     shaperL_.reset();
     shaperR_.reset();
     airL_.reset();
@@ -259,79 +201,112 @@ void Engine::reset() noexcept PV_NONBLOCKING {
     clipL_.reset();
     clipR_.reset();
     grEnv_ = 1.0;
+    for (auto* s : {&smInput_, &smOutput_, &smSub_, &smColor_, &smShield_, &smGrit_, &smSplit_, &smTalk_, &smMidiGate_,
+                    &smMatch_})
+        s->reset();
+    smMatch_.snap(1.0);
+    smMidiGate_.snap(1.0);
+    smInput_.snap(hba::dsp::dbToGain(static_cast<double>(params_[ParamId::inputDb])));
+    smOutput_.snap(hba::dsp::dbToGain(static_cast<double>(params_[ParamId::outputDb])));
+    smSub_.snap(hba::dsp::dbToGain(static_cast<double>(params_[ParamId::subLevelDb])));
+    smColor_.snap(static_cast<double>(params_[ParamId::color]));
+    smShield_.snap(static_cast<double>(params_[ParamId::shield]));
+    smGrit_.snap(static_cast<double>(params_[ParamId::grit]));
+    smSplit_.snap(static_cast<double>(params_[ParamId::subLockHz]));
+    smTalk_.snap(static_cast<double>(params_[ParamId::talk]));
 
-    smInputGain_.reset();
-    smOutputGain_.reset();
-    smSubGain_.reset();
-    smColor_.reset();
-    smShield_.reset();
-    smGrit_.reset();
-    smSubHz_.reset();
-    smAirDb_.reset();
-    smInHarm_.reset();
-    smCombBlend_.reset();
-    smMidiGate_.reset();
-    smPitchBend_.reset();
-    smModWheel_.reset();
-    smCombDecay_.reset();
-    smCombTilt_.reset();
-    smCombFan_.reset();
     control_ = {};
+    control_.played = params_;
     controlCountdown_ = 0;
-    samplesSinceControl_ = 0;
+    voices_ = {};
+    voiceLog2_.fill(0.0);
+    noteCount_ = 0;
+    lastStep_ = -1;
+    lastSlot_ = -1;
+    lastMidiMask_ = 0;
+    random_ = 0.0;
+    chordChanges_ = 0;
+    midiChord_ = false;
+
+    hostPpq_ = notePpq_ = noteSec_ = freeSec_ = 0.0;
+    releasePpq_ = -1.0;
+    hitCount_ = 0;
+    lastHitSample_ = -1;
+    samples_ = 0;
+    spinCycles_ = 0.0;
+    carrierPhase_.fill(0.0);
+    carrierOctavePhase_.fill(0.25);
+    noise_.seed(0x2468ACE1u);
+    jitter_.seed(0x13579BDFu);
+    shapePrimed_ = false;
 
     demoPhase1_ = 0.0;
     demoPhase2_ = 0.37;
-    demoPhaseSub_ = 0.0;
-    demoStepPhase_ = 0.0;
+    demoPhaseSub_ = demoStepPhase_ = 0.0;
     demoStep_ = 0;
-    demoKickEnv_ = 0.0;
-    demoKickPhase_ = 0.0;
-    demoSnareEnv_ = 0.0;
-    demoHatEnv_ = 0.0;
-    demoReeseFilterL_.reset();
-    demoReeseFilterR_.reset();
-    demoSnareFilter_.reset();
+    demoKickEnv_ = demoKickPhase_ = demoSnareEnv_ = demoHatEnv_ = 0.0;
+    demoReeseL_.reset();
+    demoReeseR_.reset();
+    demoSnare_.reset();
     demoRng_.seed(0x50524953u);
 
-    scRms_ = 0.0;
     telemetry_ = {};
-    telemetry_.activePitchMask = chordMask_;
     telemetry_.sampleRate = static_cast<float>(sampleRate_);
     telemetry_.latencySamples = latencySamples();
+    telemetry_.oversampling = preparedOsFactor_;
+    telemetry_.inSpectrum.fill(kSpectrumFloorDb);
+    telemetry_.outSpectrum.fill(kSpectrumFloorDb);
+    telemetry_.played = params_.values;
 }
 
-int Engine::latencySamples() const noexcept PV_NONBLOCKING {
-    const auto latMode = static_cast<LatencyMode>(targetParams_.choice(ParamId::latencyMode));
-    return (latMode == LatencyMode::live0ms ? 0 : kFftSize) + gritLatency_;
+void Engine::setChords(const Chords& chords) noexcept PV_NONBLOCKING {
+    for (int s = 0; s < kChordSlots; ++s)
+        chords_[static_cast<std::size_t>(s)] = sanitised(chords[static_cast<std::size_t>(s)]);
+}
+
+int Engine::latencySamples() const noexcept PV_NONBLOCKING { return (zeroLatency_ ? 0 : kFftSize) + gritLatency_; }
+
+EngineMode Engine::activeEngine() const noexcept PV_NONBLOCKING {
+    const auto mode = static_cast<EngineMode>(params_.choice(ParamId::engine));
+    // Zero latency has no STFT: the spectral engines fall back to the Lattice.
+    return zeroLatency_ && (mode == EngineMode::vocoder || mode == EngineMode::freeze) ? EngineMode::lattice : mode;
+}
+
+// ---- MIDI ------------------------------------------------------------------------------------------------------
+
+void Engine::registerHit() noexcept PV_NONBLOCKING {
+    notePpq_ = 0.0;
+    noteSec_ = 0.0;
+    releasePpq_ = -1.0;
+    ++hitCount_;
+    lastHitSample_ = samples_;
 }
 
 void Engine::noteOn(int midiNote, float velocity) noexcept PV_NONBLOCKING {
     if (midiNote < 0 || midiNote >= 128)
         return;
     const auto idx = static_cast<std::size_t>(midiNote);
-    const bool hold = targetParams_.on(ParamId::midiHold);
-    if (midiHeldCount_ == 0) {
-        notePpq_ = 0.0;
-        noteSec_ = 0.0;
+    const bool hold = params_.flag(ParamId::hold);
+    if (heldCount_ == 0) {
+        registerHit();
         if (hold) {
-            midiLatched_.fill(0);
-            midiLatchedCount_ = 0;
+            latched_.fill(0);
+            latchedCount_ = 0;
         }
     }
-    if (midiHeld_[idx] == 0u) {
-        midiHeld_[idx] = 1u;
-        ++midiHeldCount_;
+    if (held_[idx] == 0u) {
+        held_[idx] = 1u;
+        ++heldCount_;
     }
-    if (midiSustained_[idx] != 0u) {
-        midiSustained_[idx] = 0u;
-        midiSustainedCount_ = std::max(0, midiSustainedCount_ - 1);
+    if (sustained_[idx] != 0u) {
+        sustained_[idx] = 0u;
+        sustainedCount_ = std::max(0, sustainedCount_ - 1);
     }
-    if (hold && midiLatched_[idx] == 0u) {
-        midiLatched_[idx] = 1u;
-        ++midiLatchedCount_;
+    if (hold && latched_[idx] == 0u) {
+        latched_[idx] = 1u;
+        ++latchedCount_;
     }
-    lastMidiVelocity_ = std::clamp(static_cast<double>(velocity), 0.05, 1.0);
+    velocity_ = std::clamp(static_cast<double>(velocity), 0.0, 1.0);
     controlCountdown_ = 0;
 }
 
@@ -339,794 +314,723 @@ void Engine::noteOff(int midiNote) noexcept PV_NONBLOCKING {
     if (midiNote < 0 || midiNote >= 128)
         return;
     const auto idx = static_cast<std::size_t>(midiNote);
-    if (midiHeld_[idx] != 0u) {
-        midiHeld_[idx] = 0u;
-        midiHeldCount_ = std::max(0, midiHeldCount_ - 1);
-        if (sustainDown_ && midiSustained_[idx] == 0u) {
-            midiSustained_[idx] = 1u;
-            ++midiSustainedCount_;
+    if (held_[idx] != 0u) {
+        held_[idx] = 0u;
+        heldCount_ = std::max(0, heldCount_ - 1);
+        if (sustainDown_ && sustained_[idx] == 0u) {
+            sustained_[idx] = 1u;
+            ++sustainedCount_;
         }
+        if (heldCount_ == 0 && sustainedCount_ == 0)
+            releasePpq_ = notePpq_;
     }
     controlCountdown_ = 0;
 }
 
 void Engine::setSustainPedal(bool down) noexcept PV_NONBLOCKING {
     sustainDown_ = down;
-    if (!down && midiSustainedCount_ > 0) {
-        midiSustained_.fill(0);
-        midiSustainedCount_ = 0;
+    if (!down && sustainedCount_ > 0) {
+        sustained_.fill(0);
+        sustainedCount_ = 0;
+        if (heldCount_ == 0)
+            releasePpq_ = notePpq_;
     }
     controlCountdown_ = 0;
 }
 
 void Engine::setPitchBend(float semitones) noexcept PV_NONBLOCKING {
-    pitchBendTargetSt_ = std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), -48.0, 48.0) : 0.0;
+    bendSt_ = std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), -48.0, 48.0) : 0.0;
 }
 
 void Engine::setModWheel(float norm01) noexcept PV_NONBLOCKING {
-    modWheelTarget_ = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
+    wheel_ = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
+}
+
+void Engine::setPressure(float norm01) noexcept PV_NONBLOCKING {
+    pressure_ = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
 
 void Engine::resetControllers() noexcept PV_NONBLOCKING {
     setSustainPedal(false);
-    pitchBendTargetSt_ = 0.0;
-    modWheelTarget_ = 0.0;
+    bendSt_ = 0.0;
+    wheel_ = 0.0;
+    pressure_ = 0.0;
 }
 
 void Engine::allNotesOff() noexcept PV_NONBLOCKING {
-    midiHeld_.fill(0);
-    midiSustained_.fill(0);
-    midiLatched_.fill(0);
-    midiHeldCount_ = 0;
-    midiSustainedCount_ = 0;
-    midiLatchedCount_ = 0;
+    if (heldCount_ + sustainedCount_ > 0)
+        releasePpq_ = notePpq_; // the notes are let go: an Envelope modulator plays its release
+    held_.fill(0);
+    sustained_.fill(0);
+    latched_.fill(0);
+    heldCount_ = sustainedCount_ = latchedCount_ = 0;
     sustainDown_ = false;
     controlCountdown_ = 0;
 }
 
-void Engine::updateActiveChordTargets(const Params& p, double totalShiftSt,
-                                      bool& midiWaitingOut) noexcept PV_NONBLOCKING {
-    const bool hold = p.on(ParamId::midiHold);
-    if (!hold && prevHoldParam_) {
-        midiLatched_.fill(0);
-        midiLatchedCount_ = 0;
-    } else if (hold && !prevHoldParam_ && (midiHeldCount_ + midiSustainedCount_) > 0) {
-        midiLatched_.fill(0);
-        midiLatchedCount_ = 0;
-        for (std::size_t n = 0; n < 128; ++n) {
-            if (midiHeld_[n] != 0u || midiSustained_[n] != 0u) {
-                midiLatched_[n] = 1u;
-                ++midiLatchedCount_;
+// ---- Control ---------------------------------------------------------------------------------------------------
+
+void Engine::updateChord(const Params& played, double bendSt) noexcept PV_NONBLOCKING {
+    const bool hold = params_.flag(ParamId::hold);
+    if (!hold && prevHold_) {
+        latched_.fill(0);
+        latchedCount_ = 0;
+    } else if (hold && !prevHold_ && (heldCount_ + sustainedCount_) > 0) {
+        latched_.fill(0);
+        latchedCount_ = 0;
+        for (std::size_t n = 0; n < 128; ++n)
+            if (held_[n] != 0u || sustained_[n] != 0u) {
+                latched_[n] = 1u;
+                ++latchedCount_;
             }
-        }
     }
-    prevHoldParam_ = hold;
+    prevHold_ = hold;
 
-    const auto pitchSrc = static_cast<PitchSource>(p.choice(ParamId::pitchSource));
-    const auto tuning = static_cast<TuningMode>(p.choice(ParamId::tuningMode));
-    const int octOffset = (p.choice(ParamId::octaveShift) - 2) * 12;
+    const auto source = static_cast<ChordSource>(params_.choice(ParamId::chordSource));
+    const bool useLatched = hold && latchedCount_ > 0;
+    const int midiCount = useLatched ? latchedCount_ : (heldCount_ + sustainedCount_);
+    const int octave = params_.choice(ParamId::octave) - 2;
+    control_.midiWaiting = false;
 
-    std::array<int, kMaxChordVoices> notes{};
+    std::array<int, kMaxVoices> notes{};
     int count = 0;
-    std::uint16_t liveMask = 0u;
-    bool usingMidi = false;
-    midiWaitingOut = false;
-
-    const bool useLatched = hold && midiLatchedCount_ > 0;
-    const int liveMidiCount = useLatched ? midiLatchedCount_ : (midiHeldCount_ + midiSustainedCount_);
-
-    if (pitchSrc == PitchSource::midi || (pitchSrc == PitchSource::midiPlusKeys && liveMidiCount > 0)) {
-        if (liveMidiCount > 0) {
-            usingMidi = true;
-            for (int n = 0; n < 128 && count < kMaxChordVoices; ++n) {
-                const auto nu = static_cast<std::size_t>(n);
-                const bool active =
-                    useLatched ? (midiLatched_[nu] != 0u) : (midiHeld_[nu] != 0u || midiSustained_[nu] != 0u);
-                if (active) {
-                    notes[static_cast<std::size_t>(count++)] = n + octOffset;
-                    liveMask = static_cast<std::uint16_t>(liveMask | (1u << (n % 12)));
-                }
-            }
-        } else if (pitchSrc == PitchSource::midi) {
-            // Dedicated MIDI-only mode: keep previous voice pitches smoothly while gating wet off.
-            midiWaitingOut = true;
-            telemetry_.activePitchMask = 0u;
-            telemetry_.midiActive = false;
-            telemetry_.midiWaiting = true;
-            return;
+    bool changed = false;
+    if (source != ChordSource::progression && midiCount > 0) {
+        std::uint16_t mask = 0;
+        int lowest = -1;
+        for (int n = 0; n < 128 && count < kMaxVoices; ++n) {
+            const auto nu = static_cast<std::size_t>(n);
+            const bool on = useLatched ? latched_[nu] != 0u : (held_[nu] != 0u || sustained_[nu] != 0u);
+            if (!on)
+                continue;
+            if (lowest < 0)
+                lowest = n;
+            notes[static_cast<std::size_t>(count++)] = n + 12 * octave;
+            mask = static_cast<std::uint16_t>(mask | (1u << (n % 12)));
         }
+        chordNow_.root = static_cast<std::uint8_t>(lowest % 12);
+        chordNow_.mask = mask;
+        // A new chord: other pitches, or other notes of the same ones.
+        std::uint16_t key = mask;
+        for (int i = 0; i < count; ++i)
+            key =
+                static_cast<std::uint16_t>(key ^ static_cast<std::uint16_t>(notes[static_cast<std::size_t>(i)] * 131));
+        changed = !midiChord_ || key != lastMidiMask_;
+        lastMidiMask_ = key;
+        midiChord_ = true;
+    } else if (source == ChordSource::midi) {
+        // MIDI only and nothing held: the colour waits, the voices stay where they were.
+        control_.midiWaiting = true;
+        midiChord_ = false;
+        return;
+    } else {
+        place_ = progressionAt(chords_, params_.choice(ParamId::progression), params_.choice(ParamId::chord), hostPpq_);
+        chordNow_ = chords_[static_cast<std::size_t>(place_.slot)];
+        if (chordNow_.empty())
+            chordNow_ = defaultChords()[0];
+        count = chordNotes(chordNow_, octave, notes);
+        changed = midiChord_ || place_.step != lastStep_ || place_.slot != lastSlot_;
+        lastStep_ = place_.step;
+        lastSlot_ = place_.slot;
+        midiChord_ = false;
     }
-
-    if (count == 0) {
-        const std::uint16_t m = chordMask_ != 0u ? chordMask_ : kDefaultChordMask;
-        liveMask = m;
-        for (int pc = 0; pc < 12 && count < kMaxChordVoices; ++pc) {
-            if ((m & (1u << pc)) != 0u)
-                notes[static_cast<std::size_t>(count++)] = 48 + pc + octOffset;
-        }
+    if (changed) {
+        ++chordChanges_;
+        random_ = chordRandomLevel(chordChanges_);
     }
+    noteCount_ = count;
+    notes_ = notes;
 
-    if (count == 0) {
-        notes[0] = 53 + octOffset;
-        count = 1;
-        liveMask = static_cast<std::uint16_t>(1u << 5);
+    const Voices target = chordVoices(notes, count, static_cast<double>(played[ParamId::shift]) + bendSt,
+                                      static_cast<Tuning>(params_.choice(ParamId::tuning)),
+                                      static_cast<double>(played[ParamId::detune]), sampleRate_);
+    // The glide: 90% of the way in Glide (a one-pole on log frequency, stepped each control tick).
+    const double glide = static_cast<double>(played[ParamId::glideMs]) * 0.001;
+    const double coef =
+        glide <= 1.0e-4
+            ? 1.0
+            : 1.0 - std::exp(-std::numbers::ln10 * static_cast<double>(kControlStride) / (glide * sampleRate_));
+    for (int i = 0; i < target.count; ++i) {
+        const auto u = static_cast<std::size_t>(i);
+        const double t = std::log2(target.voice[u].hz);
+        if (i >= voices_.count || voiceLog2_[u] <= 0.0)
+            voiceLog2_[u] = t;
+        else
+            voiceLog2_[u] += coef * (t - voiceLog2_[u]);
+        voices_.voice[u].hz = std::exp2(voiceLog2_[u]);
+        voices_.voice[u].side = target.voice[u].side;
     }
-
-    const int rootNote = notes[0];
-    const double rootHz = midiToHzEqual(static_cast<double>(rootNote) + totalShiftSt);
-
-    activeVoiceCount_ = count;
-    const double invSqrtN = 1.0 / std::sqrt(static_cast<double>(count));
-    const double detuneSt = static_cast<double>(p.real(ParamId::detune)) * 0.01;
-    const float fan = p.real(ParamId::stereoFan);
-
-    for (int i = 0; i < kMaxChordVoices; ++i) {
-        auto& v = buf_->voices[static_cast<std::size_t>(i)];
-        if (i < count) {
-            const int n = notes[static_cast<std::size_t>(i)];
-            const double microSign = (i % 2 == 0) ? 1.0 : -1.0;
-            const double microDetune = (count > 1 ? microSign * detuneSt * 0.5 : 0.0);
-            double hz = 174.61;
-            if (tuning == TuningMode::just) {
-                hz = rootHz * justIntervalRatio(n - rootNote) * std::pow(2.0, microDetune / 12.0);
-            } else if (tuning == TuningMode::neuro) {
-                const double rel = static_cast<double>(n - rootNote) + microDetune * 1.45;
-                hz = rootHz * std::pow(2.0045, rel / 12.0);
-            } else {
-                hz = midiToHzEqual(static_cast<double>(n) + totalShiftSt + microDetune);
-            }
-            v.targetHz = std::clamp(hz, kMinCombHz, 0.42 * sampleRate_);
-            if (v.weight <= 0.001f)
-                v.freqHz = v.targetHz;
-            v.weight = static_cast<float>(invSqrtN);
-            const float panPos = (i == 0) ? 0.0f : (static_cast<float>((i % 2 == 0) ? -1 : 1) * fan * 0.55f);
-            v.panL = std::sqrt(0.5f * (1.0f - panPos));
-            v.panR = std::sqrt(0.5f * (1.0f + panPos));
-        } else {
-            v.weight = 0.0f;
-        }
-    }
-
-    telemetry_.activePitchMask = liveMask;
-    telemetry_.midiActive = usingMidi;
-    telemetry_.midiWaiting = false;
+    for (int i = target.count; i < kMaxVoices; ++i)
+        voiceLog2_[static_cast<std::size_t>(i)] = 0.0;
+    voices_.count = target.count;
+    voices_.rootNote = target.rootNote;
 }
 
-void Engine::processStftFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb, const Params& p, double modDecay,
-                              double modTame, double modTilt, double modFan, double modMorph,
-                              bool publishTelemetry) noexcept PV_NONBLOCKING {
+void Engine::updateLatticeTame(const Params& played) noexcept PV_NONBLOCKING {
+    auto& b = *buf_;
+    const double tame = static_cast<double>(played[ParamId::tame]);
+    const double select = static_cast<double>(played[ParamId::tameSelect]);
+    const double focus = static_cast<double>(played[ParamId::tameFocusHz]);
+    const double period = static_cast<double>(kControlStride) * invSr_;
+    const double attack = 1.0 - std::exp(-period / 0.009);
+    const double release = 1.0 - std::exp(-period / 0.03);
+    const int count = b.modes.count;
+
+    std::array<double, kBarkBands> bandPow{}, bandCount{}, num{}, den{};
+    std::array<double, kMaxModes> pow{};
+    for (int i = 0; i < count; ++i) {
+        const auto u = static_cast<std::size_t>(i);
+        const Mode& m = b.modes.mode[u];
+        if (m.gainL == 0.0 && m.gainR == 0.0)
+            continue;
+        pow[u] = b.lattice.power(i) * 0.5 * (m.gainL * m.gainL + m.gainR * m.gainR);
+        const auto band = static_cast<std::size_t>(barkBandOf(m.hz));
+        bandPow[band] += pow[u];
+        bandCount[band] += 1.0;
+    }
+    for (int i = 0; i < count; ++i) {
+        const auto u = static_cast<std::size_t>(i);
+        const Mode& m = b.modes.mode[u];
+        double target = 1.0;
+        if (tame > 0.005 && pow[u] > 1.0e-14) {
+            const int band = barkBandOf(m.hz);
+            double others = 0.0, n = 0.0;
+            for (int nb = std::max(0, band - 1); nb <= std::min(kBarkBands - 1, band + 1); ++nb) {
+                others += bandPow[static_cast<std::size_t>(nb)];
+                n += bandCount[static_cast<std::size_t>(nb)];
+            }
+            others -= pow[u];
+            n -= 1.0;
+            const double neighbour = n > 0.5 ? others / n : pow[u];
+            const double ratio = std::sqrt(pow[u] / std::max(neighbour, 1.0e-14));
+            target = tameTarget(ratio, select, tame, tameFocusWeight(m.hz, focus));
+        }
+        double& g = b.modeTame[u];
+        g += (target < g ? attack : release) * (target - g);
+        if (pow[u] > 0.0) {
+            const auto band = static_cast<std::size_t>(barkBandOf(m.hz));
+            num[band] += pow[u] * g * g;
+            den[band] += pow[u];
+        }
+    }
+    for (std::size_t band = 0; band < static_cast<std::size_t>(kBarkBands); ++band)
+        b.latticeTameDb[band] = den[band] > 1.0e-14
+                                    ? static_cast<float>(-10.0 * std::log10(std::max(num[band] / den[band], 1.0e-6)))
+                                    : 0.0f;
+}
+
+void Engine::updateControl(bool hasSidechain) noexcept PV_NONBLOCKING {
+    auto& c = control_;
+    auto& s = c.sources;
+    s.fill(0.0);
+    s[static_cast<std::size_t>(ModSource::input)] = levelSource(inputRms_);
+    s[static_cast<std::size_t>(ModSource::sidechain)] = hasSidechain ? levelSource(sidechainRms_) : 0.0;
+    s[static_cast<std::size_t>(ModSource::transient)] = shield_.mask();
+    s[static_cast<std::size_t>(ModSource::velocity)] = velocity_;
+    s[static_cast<std::size_t>(ModSource::key)] = keySourceValue(static_cast<double>(voices_.rootNote));
+    s[static_cast<std::size_t>(ModSource::wheel)] = wheel_;
+    s[static_cast<std::size_t>(ModSource::pressure)] = pressure_;
+    s[static_cast<std::size_t>(ModSource::random)] = random_;
+    for (int k = 0; k < kMacroCount; ++k)
+        s[static_cast<std::size_t>(macroSource(k))] = std::clamp(static_cast<double>(params_[macroParam(k)]), 0.0, 1.0);
+    for (int m = 0; m < kModCount; ++m)
+        s[static_cast<std::size_t>(modulatorSource(m))] = c.modSends[static_cast<std::size_t>(m)];
+
+    // Pass 1: the routes (the modulators' last sends among them) move the modulators' own settings.
+    c.clock = {hostPpq_, notePpq_, freeSec_, noteSec_, releasePpq_, hitCount_};
+    c.mods = runModulators(params_, routes_, curves_, c.clock, s);
+    for (int m = 0; m < kModCount; ++m) {
+        const auto mi = static_cast<std::size_t>(m);
+        c.modSends[mi] = s[static_cast<std::size_t>(modulatorSource(m))];
+        c.modPhase[mi] = static_cast<float>(hba::dsp::resolveLanePhase(c.mods, m, c.clock));
+    }
+    // Pass 2: every route.
+    c.played = applySums(params_, modSums(routes_, s, c.sends));
+    const Params& p = c.played;
+
+    updateChord(p, bendSt_);
+
+    // The colour engines' shapes, from the same functions the editor draws with.
+    auto& b = *buf_;
+    // The resonators' shape, smoothed over ~8 ms between ticks: a value a route or a macro jumps (a hit routed to
+    // Decay) glides there rather than stepping a ringing mode's damping and level.
+    LatticeShape shape = latticeShape(p, spinCycles_);
+    {
+        const double a = shapePrimed_ ? 1.0 - std::exp(-static_cast<double>(kControlStride) * invSr_ / 0.008) : 1.0;
+        auto& sm = shapeSmooth_;
+        sm.decayLog += a * (std::log(shape.decayMs) - sm.decayLog);
+        sm.damp += a * (shape.damp - sm.damp);
+        sm.tilt += a * (shape.tiltDb - sm.tilt);
+        sm.partials += a * (shape.partials - sm.partials);
+        sm.stretch += a * (shape.stretch - sm.stretch);
+        sm.width += a * (shape.width - sm.width);
+        sm.spin += a * (shape.spin - sm.spin);
+        shapePrimed_ = true;
+        shape.decayMs = std::exp(sm.decayLog);
+        shape.damp = sm.damp;
+        shape.tiltDb = sm.tilt;
+        shape.partials = sm.partials;
+        shape.stretch = sm.stretch;
+        shape.width = sm.width;
+        shape.spin = sm.spin;
+    }
+    buildModes(voices_, shape, sampleRate_, b.modes);
+    updateLatticeTame(p);
+    // A time-domain engine not playing (nor fading out) is left alone: it was cleared when it went quiet, and takes
+    // its modes or loops afresh, from silence, when it is chosen again.
+    const EngineMode active = activeEngine();
+    if (active == EngineMode::lattice || engineWeight_[0] > kEngineAudible)
+        b.lattice.setModes(b.modes, b.modeTame, kControlStride);
+    if (active == EngineMode::comb || engineWeight_[1] > kEngineAudible) {
+        buildCombs(voices_, shape, sampleRate_, b.combTable);
+        b.combs.set(b.combTable, combDriveGain(static_cast<double>(p[ParamId::drive])), kControlStride);
+    }
+
+    const Formants f =
+        vowelFormants(static_cast<double>(p[ParamId::vowel]), static_cast<double>(p[ParamId::size]), sampleRate_);
+    for (std::size_t i = 0; i < 3; ++i) {
+        c.formant[i] = hba::dsp::SvfCoefs::make(f[i].hz, f[i].q, sampleRate_);
+        c.formantGain[i] = f[i].gain;
+    }
+    c.combTameCutDb = combTameCutDb(static_cast<double>(p[ParamId::tame]), combEnv_);
+    c.combTame = hba::dsp::BiquadCoefs::peak(static_cast<double>(p[ParamId::tameFocusHz]),
+                                             combTameQ(static_cast<double>(p[ParamId::tameSelect])), -c.combTameCutDb,
+                                             sampleRate_);
+    c.air = hba::dsp::BiquadCoefs::highShelf(7600.0, 0.72, static_cast<double>(p[ParamId::airDb]), sampleRate_);
+    c.targetColor = static_cast<double>(p[ParamId::color]);
+    c.targetGrit = static_cast<double>(p[ParamId::grit]);
+    c.targetTalk = static_cast<double>(p[ParamId::talk]);
+    c.frozen = p.flag(ParamId::freeze);
+
+    // The matcher's target: the wet at the dry body's loudness, held while the input is quiet.
+    const double gate = std::pow(10.0, kMatchGateDb / 10.0);
+    if (holdMatch_) {
+        c.matchTarget = 1.0;
+    } else if (dryPow_ > gate && wetPow_ > 1.0e-14) {
+        const double range = std::pow(10.0, kMatchRangeDb / 20.0);
+        c.matchTarget = std::clamp(std::sqrt(dryPow_ / wetPow_), 1.0 / range, range);
+    }
+
+    spinCycles_ += static_cast<double>(p[ParamId::spinRate]) * static_cast<double>(kControlStride) * invSr_;
+    if (spinCycles_ > 1.0e6)
+        spinCycles_ -= std::floor(spinCycles_);
+}
+
+// ---- The spectral engines -----------------------------------------------------------------------------------
+
+void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept PV_NONBLOCKING {
+    auto& b = *buf_;
+    const Params& p = control_.played;
     const int bins = fb.numBins;
-    const float binHz = static_cast<float>(sampleRate_) / static_cast<float>(fb.fftSize);
-    const float invBinHz = 1.0f / std::max(binHz, 1.0e-3f);
+    const double binHz = sampleRate_ / static_cast<double>(fb.fftSize);
+    const double hopSeconds = static_cast<double>(fb.hopSize) * invSr_;
+    const auto mode = static_cast<EngineMode>(params_.choice(ParamId::engine));
+    const bool freezeToggle = control_.frozen;
+    const bool cloudEngine = mode == EngineMode::freeze;
+    const bool wantFrozen = freezeToggle || cloudEngine;
+    const float shimmer = static_cast<float>(p[ParamId::shimmer]);
+    const double decayMs = static_cast<double>(p[ParamId::decay]);
+    const double damp = static_cast<double>(p[ParamId::damp]);
 
-    const auto mode = static_cast<EngineMode>(p.choice(ParamId::engineMode));
-    const float decay =
-        static_cast<float>(std::clamp(static_cast<double>(p.real(ParamId::decay)) + modDecay * 0.5, 0.0, 0.995));
-    const float tameAmt =
-        static_cast<float>(std::clamp(static_cast<double>(p.real(ParamId::tame)) + modTame * 0.5, 0.0, 1.0));
-    const float tilt = static_cast<float>(std::clamp(static_cast<double>(p.real(ParamId::tilt)) + modTilt, -1.0, 1.0));
-    const float fan =
-        static_cast<float>(std::clamp(static_cast<double>(p.real(ParamId::stereoFan)) + modFan * 0.5, 0.0, 1.0));
-    const float morph =
-        static_cast<float>(std::clamp(static_cast<double>(p.real(ParamId::morphBlend)) + modMorph * 0.5, 0.0, 1.0));
-    const float qSharp = p.real(ParamId::qSharpness);
-    const int numHarms = std::clamp(static_cast<int>(std::lround(p.real(ParamId::harmonics))), 1, 16);
-    const float shimmer =
-        std::clamp(p.real(ParamId::shimmer) + static_cast<float>(smModWheel_.value()) * 0.20f, 0.0f, 1.0f);
-    const float subHz = p.real(ParamId::subLockHz);
-    const float detuneRatio =
-        static_cast<float>(std::pow(2.0, static_cast<double>(p.real(ParamId::detune)) / 1200.0) - 1.0);
-    const bool freezeToggle = p.on(ParamId::freeze);
-    const bool glassMode = (mode == EngineMode::glassFreeze);
-    const bool wantFrozen = freezeToggle || glassMode;
-
-    // 1. Step voice glide smoothly at hop rate and measure input magnitudes.
-    const float glideHopCoef =
-        static_cast<float>(hba::dsp::onePoleCoef(std::max(0.001, static_cast<double>(p.real(ParamId::glideMs)) * 0.001),
-                                                 static_cast<double>(fb.hopSize) * invSr_));
-    for (int v = 0; v < activeVoiceCount_; ++v) {
-        auto& voice = buf_->voices[static_cast<std::size_t>(v)];
-        voice.freqHz += static_cast<double>(glideHopCoef) * (voice.targetHz - voice.freqHz);
-    }
-
-    float inEnergy = 0.0f;
-    const int subCutoffBin = std::clamp(static_cast<int>(subHz * invBinHz), 2, bins - 2);
+    // Each bin's retention per hop for its T60 (Decay, shortened by Damp above 200 Hz; a minute when frozen).
     for (int k = 0; k < bins; ++k) {
-        const auto ku = static_cast<std::size_t>(k);
-        const float mL = std::hypot(fb.reL[k], fb.imL[k]);
-        const float mR = std::hypot(fb.reR[k], fb.imR[k]);
-        const float m = 0.5f * (mL + mR);
-        buf_->workInMag[ku] = m;
-        if (k >= subCutoffBin)
-            inEnergy += m * m;
+        const double t60 = freezeToggle ? kFreezeT60Seconds
+                                        : modeT60Seconds(std::max(binHz * static_cast<double>(k), 1.0), decayMs, damp);
+        b.retention[static_cast<std::size_t>(k)] = static_cast<float>(std::pow(10.0, -3.0 * hopSeconds / t60));
     }
 
-    // 2. Build stereo Harmonic Chord Lattice mask (with odd/even stereo fanning & Q sharpness).
-    const float floorGain = 0.002f + 0.11f * (1.0f - qSharp) * (1.0f - qSharp);
-    buf_->maskL.fill(floorGain);
-    buf_->maskR.fill(floorGain);
-
-    const float sigmaBins = 0.58f + (1.0f - qSharp) * (1.0f - qSharp) * 1.95f;
-    const float invTwoSigma2 = 0.5f / (sigmaBins * sigmaBins);
-    const int splatRad = std::clamp(static_cast<int>(std::ceil(sigmaBins * 2.6f)), 2, 9);
-
-    std::array<float, 12> pcGlow{};
-    const float tiltExp = -0.58f + 0.76f * tilt;
-
-    for (int v = 0; v < activeVoiceCount_; ++v) {
-        const auto& voice = buf_->voices[static_cast<std::size_t>(v)];
-        if (voice.weight <= 0.0f)
+    // The chord's partials as a mask: a narrow bell at every Lattice mode, as loud as the mode.
+    b.mask.fill(0.002f);
+    double loudest = 1.0e-9;
+    for (int i = 0; i < b.modes.count; ++i) {
+        const Mode& m = b.modes.mode[static_cast<std::size_t>(i)];
+        loudest = std::max(loudest, 0.5 * (m.gainL + m.gainR));
+    }
+    for (int i = 0; i < b.modes.count; ++i) {
+        const Mode& m = b.modes.mode[static_cast<std::size_t>(i)];
+        const double gain = 0.5 * (m.gainL + m.gainR) / loudest;
+        if (gain <= 1.0e-4)
             continue;
-        const float f0 = static_cast<float>(voice.freqHz);
-        if (f0 < 24.0f)
-            continue;
-        const float midiEst = 69.0f + 12.0f * std::log2(std::max(f0, 20.0f) / 440.0f);
-        int pc = static_cast<int>(std::lround(midiEst)) % 12;
-        if (pc < 0)
-            pc += 12;
-
-        for (int h = 1; h <= numHarms; ++h) {
-            const float fh = f0 * static_cast<float>(h);
-            if (fh >= static_cast<float>(sampleRate_) * 0.46f)
-                break;
-
-            const float wTilt = std::pow(static_cast<float>(h), tiltExp) * voice.weight * 1.35f;
-            const float detShift = (h > 1) ? (fh * detuneRatio * 0.52f) : 0.0f;
-            const float bL = (fh - detShift) * invBinHz;
-            const float bR = (fh + detShift) * invBinHz;
-
-            const float stereoFactor = (fh > 220.0f) ? fan * 0.54f : 0.0f;
-            const float sideSign = ((h + v) & 1) ? 1.0f : -1.0f;
-            const float gainL = wTilt * (1.0f + sideSign * stereoFactor);
-            const float gainR = wTilt * (1.0f - sideSign * stereoFactor);
-
-            const int centerL = static_cast<int>(std::lround(bL));
-            const int centerR = static_cast<int>(std::lround(bR));
-            const int loL = std::max(1, centerL - splatRad);
-            const int hiL = std::min(bins - 2, centerL + splatRad);
-            for (int k = loL; k <= hiL; ++k) {
-                const float d = static_cast<float>(k) - bL;
-                const float bell = std::exp(-d * d * invTwoSigma2);
-                const auto ku = static_cast<std::size_t>(k);
-                buf_->maskL[ku] = std::min(3.4f, buf_->maskL[ku] + gainL * bell);
-            }
-            const int loR = std::max(1, centerR - splatRad);
-            const int hiR = std::min(bins - 2, centerR + splatRad);
-            for (int k = loR; k <= hiR; ++k) {
-                const float d = static_cast<float>(k) - bR;
-                const float bell = std::exp(-d * d * invTwoSigma2);
-                const auto ku = static_cast<std::size_t>(k);
-                buf_->maskR[ku] = std::min(3.4f, buf_->maskR[ku] + gainR * bell);
-            }
-
-            if (h <= 2 && centerL >= 1 && centerL < bins) {
-                pcGlow[static_cast<std::size_t>(pc)] =
-                    std::max(pcGlow[static_cast<std::size_t>(pc)],
-                             magToUiNorm(buf_->workInMag[static_cast<std::size_t>(centerL)] * 1.8f));
+        // The partial, and its octave with Shimmer.
+        for (int octave = 1; octave <= 2; ++octave) {
+            const double g = octave == 1 ? gain : gain * 0.55 * static_cast<double>(shimmer);
+            if (g <= 1.0e-4)
+                continue;
+            const double centre = m.hz * octave / binHz;
+            const int lo = std::max(1, static_cast<int>(std::floor(centre)) - 2);
+            const int hi = std::min(bins - 2, static_cast<int>(std::ceil(centre)) + 2);
+            for (int k = lo; k <= hi; ++k) {
+                const double d = static_cast<double>(k) - centre;
+                auto& mk = b.mask[static_cast<std::size_t>(k)];
+                mk = std::min(1.5f, mk + static_cast<float>(g * std::exp(-d * d / (2.0 * 0.55 * 0.55))));
             }
         }
     }
 
-    // 3. Apply live spectral color engine (Chord Lattice or Carrier Morph) + click-free Freeze cloud blend.
-    const float decayCoef = std::pow(decay, 0.42f) * 0.945f;
-    const float inputDrive = 1.0f - 0.58f * decayCoef;
-    const float hopPhaseStep =
-        static_cast<float>(hba::dsp::kTwoPi * static_cast<double>(fb.hopSize) / static_cast<double>(fb.fftSize));
+    for (int k = 0; k < bins; ++k)
+        b.inMag[static_cast<std::size_t>(k)] =
+            0.5f * (std::hypot(fb.reL[k], fb.imL[k]) + std::hypot(fb.reR[k], fb.imR[k]));
 
-    // Smooth click-free freeze crossfade (~25 ms over 5 hops).
-    const float freezeTarget = wantFrozen ? 1.0f : 0.0f;
-    freezeFade_ += 0.25f * (freezeTarget - freezeFade_);
+    // Freeze: crossfaded over ~25 ms; a latch captures what is there (or still ringing), the Freeze engine follows
+    // the input as a cloud that lets go at the decay's pace.
+    freezeFade_ += 0.25f * ((wantFrozen ? 1.0f : 0.0f) - freezeFade_);
     if (!wantFrozen && freezeFade_ < 0.002f) {
         freezeFade_ = 0.0f;
         freezeCaptured_ = false;
     }
-
-    // Capture or continuously refresh frozen magnitude cloud whenever freeze is active.
-    const bool justLatched = freezeToggle && !prevFreezeParam_;
-    const bool continuousCloud = !freezeToggle && glassMode;
+    const bool latchedNow = freezeToggle && !prevFreeze_;
     if (wantFrozen) {
-        if (justLatched || !freezeCaptured_) {
-            // Capture max(live input, ringing chord tail) so freezing mid-tail never grabs silence!
+        if (latchedNow || !freezeCaptured_) {
             for (int k = 0; k < bins; ++k) {
-                const auto ku = static_cast<std::size_t>(k);
-                const float liveL = std::hypot(fb.reL[k], fb.imL[k]);
-                const float liveR = std::hypot(fb.reR[k], fb.imR[k]);
-                const float tailL = std::hypot(buf_->tailReL[ku], buf_->tailImL[ku]);
-                const float tailR = std::hypot(buf_->tailReR[ku], buf_->tailImR[ku]);
-                buf_->freezeMagL[ku] = std::max(liveL, tailL * 0.85f);
-                buf_->freezeMagR[ku] = std::max(liveR, tailR * 0.85f);
+                const auto u = static_cast<std::size_t>(k);
+                b.cloudL[u] = std::max(std::hypot(fb.reL[k], fb.imL[k]), std::hypot(b.tailReL[u], b.tailImL[u]));
+                b.cloudR[u] = std::max(std::hypot(fb.reR[k], fb.imR[k]), std::hypot(b.tailReR[u], b.tailImR[u]));
             }
             freezeCaptured_ = true;
-        } else if (continuousCloud) {
-            const float holdCoef = 0.80f + 0.185f * decay;
+        } else if (cloudEngine && !freezeToggle) {
             for (int k = 0; k < bins; ++k) {
-                const auto ku = static_cast<std::size_t>(k);
+                const auto u = static_cast<std::size_t>(k);
+                const float r = b.retention[u];
                 const float mL = std::hypot(fb.reL[k], fb.imL[k]);
                 const float mR = std::hypot(fb.reR[k], fb.imR[k]);
-                buf_->freezeMagL[ku] = mL > buf_->freezeMagL[ku]
-                                           ? (0.45f * mL + 0.55f * buf_->freezeMagL[ku])
-                                           : (holdCoef * buf_->freezeMagL[ku] + (1.0f - holdCoef) * mL);
-                buf_->freezeMagR[ku] = mR > buf_->freezeMagR[ku]
-                                           ? (0.45f * mR + 0.55f * buf_->freezeMagR[ku])
-                                           : (holdCoef * buf_->freezeMagR[ku] + (1.0f - holdCoef) * mR);
+                b.cloudL[u] = mL > b.cloudL[u] ? 0.45f * mL + 0.55f * b.cloudL[u] : r * b.cloudL[u] + (1.0f - r) * mL;
+                b.cloudR[u] = mR > b.cloudR[u] ? 0.45f * mR + 0.55f * b.cloudR[u] : r * b.cloudR[u] + (1.0f - r) * mR;
             }
         }
     }
-    prevFreezeParam_ = freezeToggle;
+    prevFreeze_ = freezeToggle;
 
-    // Live (non-frozen) engine computation (skip only when 100% frozen).
-    if (freezeFade_ < 0.998f) {
-        if (mode == EngineMode::carrierMorph) {
-            // Dimensionally exact Carrier Morph / Spectral Vocoder + coherent decay & shimmer.
-            const bool useSc = fb.hasSidechain && scRms_ > 1.0e-4;
-            const float cTilt = p.real(ParamId::carrierTilt);
-
-            // First compute actual carrier complex spectrum and its exact bin magnitudes.
-            buf_->workCarrMag[0] = buf_->workCarrMag[static_cast<std::size_t>(bins - 1)] = 0.0f;
-            for (int k = 1; k < bins - 1; ++k) {
-                const auto ku = static_cast<std::size_t>(k);
-                if (useSc) {
-                    buf_->workCarrReL[ku] = fb.scReL[k];
-                    buf_->workCarrImL[ku] = fb.scImL[k];
-                    buf_->workCarrReR[ku] = fb.scReR[k];
-                    buf_->workCarrImR[ku] = fb.scImR[k];
-                } else {
-                    buf_->internalCarrPhase[ku] += hopPhaseStep * static_cast<float>(k);
-                    wrapPhase(buf_->internalCarrPhase[ku]);
-                    const float cs = std::cos(buf_->internalCarrPhase[ku]);
-                    const float sn = std::sin(buf_->internalCarrPhase[ku]);
-                    buf_->workCarrReL[ku] = buf_->maskL[ku] * cs;
-                    buf_->workCarrImL[ku] = buf_->maskL[ku] * sn;
-                    buf_->workCarrReR[ku] = buf_->maskR[ku] * cs;
-                    buf_->workCarrImR[ku] = buf_->maskR[ku] * sn;
-                }
-                buf_->workCarrMag[ku] = 0.5f * (std::hypot(buf_->workCarrReL[ku], buf_->workCarrImL[ku]) +
-                                                std::hypot(buf_->workCarrReR[ku], buf_->workCarrImR[ku]));
-            }
-
-            // Compute matched 11-bin smoothed envelopes of Main and Carrier on identical linear magnitude scale.
-            for (int k = 1; k < bins - 1; ++k) {
-                const auto ku = static_cast<std::size_t>(k);
-                const int lo = std::max(1, k - 5);
-                const int hi = std::min(bins - 2, k + 5);
-                float sumM = 0.0f;
-                float sumC = 0.0f;
-                const float invW = 1.0f / static_cast<float>(hi - lo + 1);
-                for (int j = lo; j <= hi; ++j) {
-                    sumM += buf_->workInMag[static_cast<std::size_t>(j)];
-                    sumC += buf_->workCarrMag[static_cast<std::size_t>(j)];
-                }
-                buf_->envMain[ku] = sumM * invW;
-                buf_->envCarr[ku] = sumC * invW;
-            }
-
-            for (int k = 1; k < bins - 1; ++k) {
-                const auto ku = static_cast<std::size_t>(k);
-                const float freqNorm = static_cast<float>(k) / static_cast<float>(bins);
-                const float tiltGain = std::pow(std::max(freqNorm, 0.01f), cTilt * 0.55f);
-
-                const float mMagL = std::hypot(fb.reL[k], fb.imL[k]);
-                const float mMagR = std::hypot(fb.reR[k], fb.imR[k]);
-                const float cReL = buf_->workCarrReL[ku];
-                const float cImL = buf_->workCarrImL[ku];
-                const float cReR = buf_->workCarrReR[ku];
-                const float cImR = buf_->workCarrImR[ku];
-                const float cMagL = std::hypot(cReL, cImL);
-                const float cMagR = std::hypot(cReR, cImR);
-
-                // Linear Vocoder magnitude: Main envelope imprints onto Carrier fine structure.
-                const float vocScale =
-                    std::clamp(buf_->envMain[ku] / (buf_->envCarr[ku] + 1.0e-4f), 0.0f, 4.5f) * tiltGain;
-                const float vocMagL = cMagL * vocScale;
-                const float vocMagR = cMagR * vocScale;
-
-                // Level-matched Geometric Cross-Morph: linear in signal amplitude!
-                const float carrScaledL = cMagL * vocScale;
-                const float carrScaledR = cMagR * vocScale;
-                const float geomMagL = std::sqrt(mMagL * (carrScaledL + 1.0e-6f)) * (0.45f + 0.55f * buf_->maskL[ku]);
-                const float geomMagR = std::sqrt(mMagR * (carrScaledR + 1.0e-6f)) * (0.45f + 0.55f * buf_->maskR[ku]);
-
-                const float targetMagL = (1.0f - morph) * vocMagL + morph * geomMagL;
-                const float targetMagR = (1.0f - morph) * vocMagR + morph * geomMagR;
-
-                // Blend phase cleanly via unit phasors.
-                const float cUnitReL = cReL / (cMagL + 1.0e-7f);
-                const float cUnitImL = cImL / (cMagL + 1.0e-7f);
-                const float mUnitReL = fb.reL[k] / (mMagL + 1.0e-7f);
-                const float mUnitImL = fb.imL[k] / (mMagL + 1.0e-7f);
-                float pReL = (1.0f - 0.5f * morph) * cUnitReL + (0.5f * morph) * mUnitReL;
-                float pImL = (1.0f - 0.5f * morph) * cUnitImL + (0.5f * morph) * mUnitImL;
-                const float pNormL = 1.0f / std::max(std::hypot(pReL, pImL), 1.0e-5f);
-                pReL *= pNormL;
-                pImL *= pNormL;
-
-                const float cUnitReR = cReR / (cMagR + 1.0e-7f);
-                const float cUnitImR = cImR / (cMagR + 1.0e-7f);
-                const float mUnitReR = fb.reR[k] / (mMagR + 1.0e-7f);
-                const float mUnitImR = fb.imR[k] / (mMagR + 1.0e-7f);
-                float pReR = (1.0f - 0.5f * morph) * cUnitReR + (0.5f * morph) * mUnitReR;
-                float pImR = (1.0f - 0.5f * morph) * cUnitImR + (0.5f * morph) * mUnitImR;
-                const float pNormR = 1.0f / std::max(std::hypot(pReR, pImR), 1.0e-5f);
-                pReR *= pNormR;
-                pImR *= pNormR;
-
-                float drvReL = targetMagL * pReL;
-                float drvImL = targetMagL * pImL;
-                float drvReR = targetMagR * pReR;
-                float drvImR = targetMagR * pImR;
-
-                if (shimmer > 0.001f && k >= 6) {
-                    const auto halfK = static_cast<std::size_t>(k / 2);
-                    const float shimW = shimmer * 0.45f;
-                    drvReL += buf_->tailReL[halfK] * buf_->maskL[ku] * shimW;
-                    drvImL += buf_->tailImL[halfK] * buf_->maskL[ku] * shimW;
-                    drvReR += buf_->tailReR[halfK] * buf_->maskR[ku] * shimW;
-                    drvImR += buf_->tailImR[halfK] * buf_->maskR[ku] * shimW;
-                }
-
-                float rotReL = 0.0f, rotImL = 0.0f, rotReR = 0.0f, rotImR = 0.0f;
-                rotateQuadPhase(k, buf_->tailReL[ku], buf_->tailImL[ku], rotReL, rotImL);
-                rotateQuadPhase(k, buf_->tailReR[ku], buf_->tailImR[ku], rotReR, rotImR);
-
-                const float binDecay = decayCoef * 0.85f;
-                const float outReL = binDecay * rotReL + (1.0f - 0.5f * binDecay) * drvReL;
-                const float outImL = binDecay * rotImL + (1.0f - 0.5f * binDecay) * drvImL;
-                const float outReR = binDecay * rotReR + (1.0f - 0.5f * binDecay) * drvReR;
-                const float outImR = binDecay * rotImR + (1.0f - 0.5f * binDecay) * drvImR;
-
-                buf_->tailReL[ku] = outReL;
-                buf_->tailImL[ku] = outImL;
-                buf_->tailReR[ku] = outReR;
-                buf_->tailImR[ku] = outImR;
-
-                fb.reL[k] = outReL;
-                fb.imL[k] = outImL;
-                fb.reR[k] = outReR;
-                fb.imR[k] = outImR;
-            }
-        } else {
-            // Chord Lattice (Spectral Pitch Pulling + phase-coherent 4x COLA tail + Shimmer).
-            const float pullBlend = 0.28f + 0.52f * qSharp;
-            for (int k = 1; k < bins - 1; ++k) {
-                const auto ku = static_cast<std::size_t>(k);
-                const int lo = std::max(1, k - 4);
-                const int hi = std::min(bins - 2, k + 4);
-                float localMag = 0.0f;
-                for (int j = lo; j <= hi; ++j)
-                    localMag = std::max(localMag, buf_->workInMag[static_cast<std::size_t>(j)]);
-                buf_->envMain[ku] = localMag;
-            }
-
-            for (int k = 1; k < bins - 1; ++k) {
-                const auto ku = static_cast<std::size_t>(k);
-                float rotReL = 0.0f, rotImL = 0.0f, rotReR = 0.0f, rotImR = 0.0f;
-                rotateQuadPhase(k, buf_->tailReL[ku], buf_->tailImL[ku], rotReL, rotImL);
-                rotateQuadPhase(k, buf_->tailReR[ku], buf_->tailImR[ku], rotReR, rotImR);
-
-                buf_->internalCarrPhase[ku] += hopPhaseStep * static_cast<float>(k);
-                wrapPhase(buf_->internalCarrPhase[ku]);
-                const float pullAmpL = buf_->envMain[ku] * buf_->maskL[ku] * pullBlend * 0.65f;
-                const float pullAmpR = buf_->envMain[ku] * buf_->maskR[ku] * pullBlend * 0.65f;
-                const float cs = std::cos(buf_->internalCarrPhase[ku]);
-                const float sn = std::sin(buf_->internalCarrPhase[ku]);
-
-                float drvReL = fb.reL[k] * buf_->maskL[ku] * (1.0f - 0.35f * pullBlend) + pullAmpL * cs;
-                float drvImL = fb.imL[k] * buf_->maskL[ku] * (1.0f - 0.35f * pullBlend) + pullAmpL * sn;
-                float drvReR = fb.reR[k] * buf_->maskR[ku] * (1.0f - 0.35f * pullBlend) + pullAmpR * cs;
-                float drvImR = fb.imR[k] * buf_->maskR[ku] * (1.0f - 0.35f * pullBlend) + pullAmpR * sn;
-
-                if (shimmer > 0.001f && k >= 6) {
-                    const auto halfK = static_cast<std::size_t>(k / 2);
-                    const float shimW = shimmer * 0.55f;
-                    drvReL += buf_->tailReL[halfK] * buf_->maskL[ku] * shimW;
-                    drvImL += buf_->tailImL[halfK] * buf_->maskL[ku] * shimW;
-                    drvReR += buf_->tailReR[halfK] * buf_->maskR[ku] * shimW;
-                    drvImR += buf_->tailImR[halfK] * buf_->maskR[ku] * shimW;
-                }
-
-                const float freqDamp =
-                    (k > bins / 2) ? (1.0f - 0.14f * static_cast<float>(k - bins / 2) / static_cast<float>(bins / 2))
-                                   : 1.0f;
-                const float binDecay = decayCoef * freqDamp;
-
-                const float outReL = binDecay * rotReL + inputDrive * drvReL;
-                const float outImL = binDecay * rotImL + inputDrive * drvImL;
-                const float outReR = binDecay * rotReR + inputDrive * drvReR;
-                const float outImR = binDecay * rotImR + inputDrive * drvImR;
-
-                buf_->tailReL[ku] = outReL;
-                buf_->tailImL[ku] = outImL;
-                buf_->tailReR[ku] = outReR;
-                buf_->tailImR[ku] = outImR;
-
-                fb.reL[k] = outReL;
-                fb.imL[k] = outImL;
-                fb.reR[k] = outReR;
-                fb.imR[k] = outImR;
+    // The Vocoder: the body's band envelopes laid on the carrier, with a spectral tail of the decay's length.
+    const bool vocoded = freezeFade_ < 0.998f && fb.hasSidechain;
+    if (vocoded) {
+        const int bands = std::clamp(static_cast<int>(std::lround(p[ParamId::bands])), 8, kMaxVocoderBands);
+        if (bands != vocoderBands_) {
+            vocoderBands_ = bands;
+            for (int k = 0; k < bins; ++k) {
+                const double hz = std::max(binHz * static_cast<double>(k), 1.0);
+                int lo = 0;
+                for (int band = 0; band < bands - 1; ++band)
+                    if (vocoderBandWeight(band + 1, bands, hz, sampleRate_) > 0.0) {
+                        lo = band;
+                        break;
+                    }
+                if (vocoderBandWeight(bands - 1, bands, hz, sampleRate_) >= 1.0)
+                    lo = bands - 1;
+                b.bandLo[static_cast<std::size_t>(k)] = lo;
+                b.bandFrac[static_cast<std::size_t>(k)] =
+                    lo < bands - 1 ? static_cast<float>(vocoderBandWeight(lo + 1, bands, hz, sampleRate_)) : 0.0f;
             }
         }
-    }
-
-    // Blend smoothly with Glass Freeze / Latched cloud when freezeFade_ > 0.
-    if (freezeFade_ > 0.002f) {
-        const float liveW = 1.0f - freezeFade_;
+        const auto carrier = static_cast<Carrier>(params_.choice(ParamId::carrier));
+        const bool tuneNoise = carrier == Carrier::noise;
+        std::fill(b.envMain.begin(), b.envMain.end(), 0.0);
+        std::fill(b.envCarr.begin(), b.envCarr.end(), 0.0);
+        std::fill(b.bandWeight.begin(), b.bandWeight.end(), 0.0);
         for (int k = 1; k < bins - 1; ++k) {
-            const auto ku = static_cast<std::size_t>(k);
-            buf_->freezePhaseL[ku] +=
-                hopPhaseStep * (static_cast<float>(k) + 0.03f * std::sin(static_cast<float>(k) * 0.37f));
-            buf_->freezePhaseR[ku] +=
-                hopPhaseStep * (static_cast<float>(k) - 0.03f * std::cos(static_cast<float>(k) * 0.41f));
-            wrapPhase(buf_->freezePhaseL[ku]);
-            wrapPhase(buf_->freezePhaseR[ku]);
-
-            float mL = buf_->freezeMagL[ku] * buf_->maskL[ku];
-            float mR = buf_->freezeMagR[ku] * buf_->maskR[ku];
-            if (shimmer > 0.001f && k >= 4) {
-                const auto halfK = static_cast<std::size_t>(k / 2);
-                mL += shimmer * 0.55f * buf_->freezeMagL[halfK] * buf_->maskL[ku];
-                mR += shimmer * 0.55f * buf_->freezeMagR[halfK] * buf_->maskR[ku];
+            const auto u = static_cast<std::size_t>(k);
+            const double m2 = static_cast<double>(b.inMag[u]) * static_cast<double>(b.inMag[u]);
+            const float noiseMask = tuneNoise ? b.mask[u] : 1.0f;
+            const double cm = 0.5 * (std::hypot(fb.scReL[k], fb.scImL[k]) + std::hypot(fb.scReR[k], fb.scImR[k])) *
+                              static_cast<double>(noiseMask);
+            const auto lo = static_cast<std::size_t>(b.bandLo[u]);
+            const double frac = static_cast<double>(b.bandFrac[u]);
+            b.envMain[lo] += (1.0 - frac) * m2;
+            b.envCarr[lo] += (1.0 - frac) * cm * cm;
+            b.bandWeight[lo] += 1.0 - frac;
+            if (frac > 0.0 && lo + 1 < static_cast<std::size_t>(bands)) {
+                b.envMain[lo + 1] += frac * m2;
+                b.envCarr[lo + 1] += frac * cm * cm;
+                b.bandWeight[lo + 1] += frac;
             }
-            const float frReL = mL * std::cos(buf_->freezePhaseL[ku]);
-            const float frImL = mL * std::sin(buf_->freezePhaseL[ku]);
-            const float frReR = mR * std::cos(buf_->freezePhaseR[ku]);
-            const float frImR = mR * std::sin(buf_->freezePhaseR[ku]);
-
-            if (liveW < 0.002f) {
-                fb.reL[k] = frReL;
-                fb.imL[k] = frImL;
-                fb.reR[k] = frReR;
-                fb.imR[k] = frImR;
-            } else {
-                fb.reL[k] = liveW * fb.reL[k] + freezeFade_ * frReL;
-                fb.imL[k] = liveW * fb.imL[k] + freezeFade_ * frImL;
-                fb.reR[k] = liveW * fb.reR[k] + freezeFade_ * frReR;
-                fb.imR[k] = liveW * fb.imR[k] + freezeFade_ * frImR;
-            }
+        }
+        const double maxGain = std::pow(10.0, kVocoderMaxGainDb / 20.0);
+        for (int band = 0; band < bands; ++band) {
+            const auto u = static_cast<std::size_t>(band);
+            b.bandGain[u] =
+                b.envCarr[u] > 1.0e-12 ? std::clamp(std::sqrt(b.envMain[u] / b.envCarr[u]), 0.0, maxGain) : 0.0;
+        }
+        const double morph = static_cast<double>(p[ParamId::morph]);
+        const double tiltDb = static_cast<double>(p[ParamId::carrierTilt]);
+        for (int k = 1; k < bins - 1; ++k) {
+            const auto u = static_cast<std::size_t>(k);
+            const auto lo = static_cast<std::size_t>(b.bandLo[u]);
+            const double frac = static_cast<double>(b.bandFrac[u]);
+            const double g = (1.0 - frac) * b.bandGain[lo] +
+                             (frac > 0.0 && lo + 1 < static_cast<std::size_t>(bands) ? frac * b.bandGain[lo + 1] : 0.0);
+            const double hz = std::max(binHz * static_cast<double>(k), 1.0);
+            const double tilt = std::pow(10.0, tiltDb * std::log2(hz / 1000.0) / 20.0);
+            const float noiseMask = tuneNoise ? b.mask[u] : 1.0f;
+            const double cReL = fb.scReL[k] * noiseMask, cImL = fb.scImL[k] * noiseMask;
+            const double cReR = fb.scReR[k] * noiseMask, cImR = fb.scImR[k] * noiseMask;
+            const double gt = g * tilt;
+            const auto cross = [&](double cRe, double cIm, double mRe, double mIm, double& outRe, double& outIm) {
+                const double cMag = std::hypot(cRe, cIm);
+                const double mMag = std::hypot(mRe, mIm);
+                const double voc = cMag * gt;
+                const double geom = std::sqrt(mMag * voc);
+                const double mag = (1.0 - morph) * voc + morph * geom;
+                double pr = (1.0 - 0.5 * morph) * cRe / (cMag + 1.0e-9) + 0.5 * morph * mRe / (mMag + 1.0e-9);
+                double pi = (1.0 - 0.5 * morph) * cIm / (cMag + 1.0e-9) + 0.5 * morph * mIm / (mMag + 1.0e-9);
+                const double norm = 1.0 / std::max(std::hypot(pr, pi), 1.0e-9);
+                pr *= norm;
+                pi *= norm;
+                outRe = mag * pr;
+                outIm = mag * pi;
+            };
+            double dReL = 0.0, dImL = 0.0, dReR = 0.0, dImR = 0.0;
+            cross(cReL, cImL, fb.reL[k], fb.imL[k], dReL, dImL);
+            cross(cReR, cImR, fb.reR[k], fb.imR[k], dReR, dImR);
+            // The tail: last frame turned by the carrier's own phase advance in this bin (so a ring keeps the
+            // carrier's pitch, not the bin's centre), ringing down at the bin's T60; new energy in at sqrt(1 - r^2),
+            // so noise keeps its power and a steady tone rings up.
+            const float r = b.retention[u];
+            const float in = std::sqrt(std::max(0.0f, 1.0f - r * r));
+            float rotReL = 0.0f, rotImL = 0.0f, rotReR = 0.0f, rotImR = 0.0f;
+            const auto turn = [k](float cRe, float cIm, float& pRe, float& pIm, float tRe, float tIm, float& oRe,
+                                  float& oIm) noexcept {
+                const float uRe = cRe * pRe + cIm * pIm, uIm = cIm * pRe - cRe * pIm;
+                const float mag = std::hypot(uRe, uIm);
+                if (mag > 1.0e-20f) {
+                    oRe = (tRe * uRe - tIm * uIm) / mag;
+                    oIm = (tRe * uIm + tIm * uRe) / mag;
+                } else {
+                    rotateQuarter(k, tRe, tIm, oRe, oIm);
+                }
+                pRe = cRe;
+                pIm = cIm;
+            };
+            turn(fb.scReL[k], fb.scImL[k], b.prevCarrReL[u], b.prevCarrImL[u], b.tailReL[u], b.tailImL[u], rotReL,
+                 rotImL);
+            turn(fb.scReR[k], fb.scImR[k], b.prevCarrReR[u], b.prevCarrImR[u], b.tailReR[u], b.tailImR[u], rotReR,
+                 rotImR);
+            b.tailReL[u] = r * rotReL + in * static_cast<float>(dReL);
+            b.tailImL[u] = r * rotImL + in * static_cast<float>(dImL);
+            b.tailReR[u] = r * rotReR + in * static_cast<float>(dReR);
+            b.tailImR[u] = r * rotImR + in * static_cast<float>(dImR);
+            fb.reL[k] = b.tailReL[u];
+            fb.imL[k] = b.tailImL[u];
+            fb.reR[k] = b.tailReR[u];
+            fb.imR[k] = b.tailImR[u];
         }
     }
 
-    // 4. Cleanly attenuate sub bins inside STFT (sub bypass carries < subLockHz in exact phase).
-    fb.reL[0] = fb.imL[0] = fb.reR[0] = fb.imR[0] = 0.0f;
-    fb.reL[bins - 1] = fb.imL[bins - 1] = fb.reR[bins - 1] = fb.imR[bins - 1] = 0.0f;
-    for (int k = 1; k < subCutoffBin; ++k) {
-        const float ramp = static_cast<float>(k) / static_cast<float>(subCutoffBin);
-        const float att = ramp * ramp * 0.25f;
-        fb.reL[k] *= att;
-        fb.imL[k] *= att;
-        fb.reR[k] *= att;
-        fb.imR[k] *= att;
-    }
-
-    // 5. Energy-preserving loudness compensation (freeze keeps steady loudness even when input stops).
-    float coloredEnergy = 0.0f;
-    for (int k = subCutoffBin; k < bins - 1; ++k) {
-        const float mL = std::hypot(fb.reL[k], fb.imL[k]);
-        const float mR = std::hypot(fb.reR[k], fb.imR[k]);
-        const float m = 0.5f * (mL + mR);
-        coloredEnergy += m * m;
-    }
-    const float targetComp = (!wantFrozen && inEnergy > 1.0e-7f && coloredEnergy > 1.0e-7f)
-                                 ? std::clamp(std::sqrt(inEnergy / coloredEnergy) * 0.92f, 0.35f, 3.0f)
-                                 : (wantFrozen ? compGainSmoothed_ : 1.0f);
-    compGainSmoothed_ += 0.18f * (targetComp - compGainSmoothed_);
-
-    // 6. Two-Pass Symmetric Bark Auto-Tame with per-bin attack/release smoothing!
-    // Pass A: apply compGain and populate immutable pre-tame magnitudes across ALL bins.
-    buf_->workPreTameMag[0] = buf_->workPreTameMag[static_cast<std::size_t>(bins - 1)] = 0.0f;
+    // Width and Spin on the live (Vocoder) frame: each bin's side scaled by Width (0.5 as it was), then the pair
+    // turned by its own spin. The frozen partials below carry their own place, as the Lattice's modes do.
+    const double width = static_cast<double>(p[ParamId::width]);
+    const double spin = static_cast<double>(p[ParamId::spin]);
     for (int k = 1; k < bins - 1; ++k) {
-        const auto ku = static_cast<std::size_t>(k);
-        fb.reL[k] *= compGainSmoothed_;
-        fb.imL[k] *= compGainSmoothed_;
-        fb.reR[k] *= compGainSmoothed_;
-        fb.imR[k] *= compGainSmoothed_;
-        buf_->workPreTameMag[ku] = 0.5f * (std::hypot(fb.reL[k], fb.imL[k]) + std::hypot(fb.reR[k], fb.imR[k]));
+        const double mRe = 0.5 * (fb.reL[k] + fb.reR[k]), mIm = 0.5 * (fb.imL[k] + fb.imR[k]);
+        const double sRe = (fb.reL[k] - fb.reR[k]) * width, sIm = (fb.imL[k] - fb.imR[k]) * width;
+        double lRe = mRe + sRe, lIm = mIm + sIm, rRe = mRe - sRe, rIm = mIm - sIm;
+        if (spin > 0.0) {
+            const double a =
+                0.25 * std::numbers::pi * spin * std::sin(kTwoPi * spinRatio(k) * spinCycles_ + spinStart(k));
+            const double ca = std::cos(a), sa = std::sin(a);
+            const double nlRe = ca * lRe - sa * rRe, nlIm = ca * lIm - sa * rIm;
+            const double nrRe = sa * lRe + ca * rRe, nrIm = sa * lIm + ca * rIm;
+            lRe = nlRe;
+            lIm = nlIm;
+            rRe = nrRe;
+            rIm = nrIm;
+        }
+        const double live = vocoded ? static_cast<double>(1.0f - freezeFade_) : 0.0;
+        fb.reL[k] = static_cast<float>(live * lRe);
+        fb.imL[k] = static_cast<float>(live * lIm);
+        fb.reR[k] = static_cast<float>(live * rRe);
+        fb.imR[k] = static_cast<float>(live * rIm);
     }
 
-    // Pass B: compute true symmetric Bark prominence strictly from immutable buf_->workPreTameMag.
-    const float tameFocusHz = p.real(ParamId::tameFocusHz);
-    const float tameSelect = p.real(ParamId::tameSelect);
-    const float spikeThresh = 1.85f - 0.85f * tameSelect;
-    float maxTameCutDb = 0.0f;
+    // The frozen cloud, sung on the chord's partials at their exact frequencies: each Lattice mode (and its octave,
+    // with Shimmer) written into the frame as a steady sine through the analysis window's transform
+    // (pv/resonator.h hannBinKernel), as loud as what the cloud holds at that frequency, panned as the mode is. Its
+    // phase runs at the partial's frequency with a little walk, so the cloud breathes without leaving the pitch.
+    if (freezeFade_ > 0.002f) {
+        double loudestSide = 1.0e-12;
+        for (int i = 0; i < b.modes.count; ++i) {
+            const Mode& m = b.modes.mode[static_cast<std::size_t>(i)];
+            loudestSide = std::max(loudestSide, std::max(m.gainL, m.gainR));
+        }
+        const double hopSecondsF = static_cast<double>(fb.hopSize) * invSr_;
+        const auto cloudAt = [&](const std::array<float, kNumBins>& cloud, double c) {
+            const int k0 = std::clamp(static_cast<int>(std::floor(c)), 0, bins - 2);
+            const double frac = std::clamp(c - static_cast<double>(k0), 0.0, 1.0);
+            return (1.0 - frac) * static_cast<double>(cloud[static_cast<std::size_t>(k0)]) +
+                   frac * static_cast<double>(cloud[static_cast<std::size_t>(k0 + 1)]);
+        };
+        const auto write = [&](double c, double phase, double aL, double aR) {
+            const double cp = std::cos(phase), sp = std::sin(phase);
+            const int lo = std::max(1, static_cast<int>(std::floor(c)) - 2);
+            const int hi = std::min(bins - 2, static_cast<int>(std::floor(c)) + 3);
+            for (int k = lo; k <= hi; ++k) {
+                double kr = 0.0, ki = 0.0;
+                hannBinKernel(static_cast<double>(k), c, fb.fftSize, kr, ki);
+                const double vr = kr * cp - ki * sp, vi = kr * sp + ki * cp;
+                fb.reL[k] += static_cast<float>(aL * vr);
+                fb.imL[k] += static_cast<float>(aL * vi);
+                fb.reR[k] += static_cast<float>(aR * vr);
+                fb.imR[k] += static_cast<float>(aR * vi);
+            }
+        };
+        const double fade = static_cast<double>(freezeFade_);
+        for (int i = 0; i < b.modes.count; ++i) {
+            const auto u = static_cast<std::size_t>(i);
+            const Mode& m = b.modes.mode[u];
+            const double advance = kTwoPi * m.hz * hopSecondsF;
+            b.partialPhase[u] = std::fmod(b.partialPhase[u] + advance + 0.12 * jitter_.nextBipolar(), kTwoPi);
+            b.octavePhase[u] = std::fmod(b.octavePhase[u] + 2.0 * advance + 0.12 * jitter_.nextBipolar(), kTwoPi);
+            if (m.gainL == 0.0 && m.gainR == 0.0)
+                continue;
+            const double c = m.hz / binHz;
+            if (c < 2.0 || c > static_cast<double>(bins - 4))
+                continue;
+            const double wL = m.gainL / loudestSide, wR = m.gainR / loudestSide;
+            const double levelL = cloudAt(b.cloudL, c), levelR = cloudAt(b.cloudR, c);
+            write(c, b.partialPhase[u], fade * levelL * wL, fade * levelR * wR);
+            if (shimmer > 0.001f && 2.0 * c < static_cast<double>(bins - 4))
+                write(2.0 * c, b.octavePhase[u], fade * 0.55 * static_cast<double>(shimmer) * levelL * wL,
+                      fade * 0.55 * static_cast<double>(shimmer) * levelR * wR);
+        }
+    }
 
-    buf_->workTameGain[0] = buf_->workTameGain[static_cast<std::size_t>(bins - 1)] = 1.0f;
-    buf_->workOutMag[0] = buf_->workOutMag[static_cast<std::size_t>(bins - 1)] = 0.0f;
+    // The Bark auto-tame: a bin standing above its neighbours (a window that widens with frequency) is cut, the more
+    // the nearer the focus; fast down, slow back. Its cut per Bark band is reported by energy.
+    const double tame = static_cast<double>(p[ParamId::tame]);
+    const double select = static_cast<double>(p[ParamId::tameSelect]);
+    const double focus = static_cast<double>(p[ParamId::tameFocusHz]);
+    for (int k = 1; k < bins - 1; ++k)
+        b.preTame[static_cast<std::size_t>(k)] =
+            0.5f * (std::hypot(fb.reL[k], fb.imL[k]) + std::hypot(fb.reR[k], fb.imR[k]));
+    std::array<double, kBarkBands> num{}, den{};
     for (int k = 1; k < bins - 1; ++k) {
-        const auto ku = static_cast<std::size_t>(k);
-        const float mag = buf_->workPreTameMag[ku];
-        float targetAtten = 1.0f;
-
-        if (tameAmt > 0.005f && k >= subCutoffBin) {
-            const float fHz = static_cast<float>(k) * binHz;
-            const int rad = std::clamp(static_cast<int>(2.0f + fHz * 0.0018f), 3, 14);
-            const int lo = std::max(subCutoffBin, k - rad);
-            const int hi = std::min(bins - 2, k + rad);
-            float localSum = 0.0f;
-            int localCnt = 0;
-            for (int j = lo; j <= hi; ++j) {
+        const auto u = static_cast<std::size_t>(k);
+        const double hz = binHz * static_cast<double>(k);
+        double target = 1.0;
+        if (tame > 0.005) {
+            const int rad = std::clamp(static_cast<int>(2.0 + hz * 0.0018), 3, 14);
+            double sum = 0.0;
+            int n = 0;
+            for (int j = std::max(1, k - rad); j <= std::min(bins - 2, k + rad); ++j) {
                 if (std::abs(j - k) <= 1)
                     continue;
-                localSum += buf_->workPreTameMag[static_cast<std::size_t>(j)];
-                ++localCnt;
+                sum += static_cast<double>(b.preTame[static_cast<std::size_t>(j)]);
+                ++n;
             }
-            const float localAvg = localCnt > 0 ? (localSum / static_cast<float>(localCnt)) : mag;
-            const float ratio = mag / (localAvg + 1.0e-5f);
-
-            const float octDist = std::log2(std::max(fHz, 120.0f) / std::max(tameFocusHz, 300.0f));
-            const float focusW = 0.28f + 0.72f * std::exp(-0.5f * (octDist * octDist) / (1.65f * 1.65f));
-
-            if (ratio > spikeThresh) {
-                const float excess = (ratio - spikeThresh) / std::max(ratio, 1.0f);
-                targetAtten = 1.0f - std::clamp(excess * tameAmt * focusW * 1.15f, 0.0f, 0.86f);
-            }
+            const double avg = n > 0 ? sum / n : static_cast<double>(b.preTame[u]);
+            target = tameTarget(static_cast<double>(b.preTame[u]) / (avg + 1.0e-5), select, tame,
+                                tameFocusWeight(hz, focus));
         }
-
-        // Smooth per-bin gain with fast attack (catches spikes) and silky release (zero chatter).
-        const float prevG = buf_->tameBinSmooth[ku];
-        const float sm = (targetAtten < prevG) ? 0.45f : 0.16f;
-        const float atten = prevG + sm * (targetAtten - prevG);
-        buf_->tameBinSmooth[ku] = atten;
-
-        fb.reL[k] *= atten;
-        fb.imL[k] *= atten;
-        fb.reR[k] *= atten;
-        fb.imR[k] *= atten;
-        buf_->workTameGain[ku] = atten;
-        buf_->workOutMag[ku] = mag * atten;
-
-        if (atten < 0.995f) {
-            const float cutDb = -20.0f * std::log10(std::max(atten, 0.05f));
-            maxTameCutDb = std::max(maxTameCutDb, cutDb);
-        }
+        float& g = b.tameSmooth[u];
+        g += (static_cast<float>(target) < g ? 0.45f : 0.16f) * (static_cast<float>(target) - g);
+        fb.reL[k] *= g;
+        fb.imL[k] *= g;
+        fb.reR[k] *= g;
+        fb.imR[k] *= g;
+        const double pw = static_cast<double>(b.preTame[u]) * static_cast<double>(b.preTame[u]);
+        const auto band = static_cast<std::size_t>(barkBandOf(hz));
+        num[band] += pw * static_cast<double>(g) * static_cast<double>(g);
+        den[band] += pw;
     }
+    for (std::size_t band = 0; band < static_cast<std::size_t>(kBarkBands); ++band)
+        b.stftTameDb[band] = den[band] > 1.0e-14
+                                 ? static_cast<float>(-10.0 * std::log10(std::max(num[band] / den[band], 1.0e-6)))
+                                 : 0.0f;
 
-    if (publishTelemetry) {
-        updateTelemetrySpectrum(buf_->workInMag.data(), buf_->workOutMag.data(), buf_->workTameGain.data());
-        telemetry_.tamePeakDb = 0.72f * telemetry_.tamePeakDb + 0.28f * maxTameCutDb;
-        telemetry_.frozen = wantFrozen;
-        for (std::size_t pc = 0; pc < 12; ++pc)
-            telemetry_.pitchEnergy[pc] = 0.65f * telemetry_.pitchEnergy[pc] + 0.35f * pcGlow[pc];
-    }
+    fb.reL[0] = fb.imL[0] = fb.reR[0] = fb.imR[0] = 0.0f;
+    fb.reL[bins - 1] = fb.imL[bins - 1] = fb.reR[bins - 1] = fb.imR[bins - 1] = 0.0f;
+    telemetry_.frozen = wantFrozen;
 }
 
-void Engine::processCombSample(double inL, double inR, const CombBlockParams& cb, double& outL,
-                               double& outR) noexcept PV_NONBLOCKING {
-    const double monoIn = 0.5 * (inL + inR);
-    const double sideIn = 0.5 * (inL - inR);
-    const double t60 = cb.t60;
-    const double dampCoef = cb.dampCoef;
-    const double fanAmt = cb.fanAmt;
-    const double dcR = 0.9965;
-    const double excGain = cb.excGain;
-    constexpr double kLog001 = -6.907755278982137;
-
-    double sumL = 0.0;
-    double sumR = 0.0;
-    for (int v = 0; v < activeVoiceCount_; ++v) {
-        auto& voice = buf_->voices[static_cast<std::size_t>(v)];
-        voice.freqHz += voiceGlideCoef_ * (voice.targetHz - voice.freqHz);
-        const double w = static_cast<double>(voice.weight);
-        if (w <= 1.0e-5)
-            continue;
-
-        const double f =
-            std::clamp(voice.freqHz, sampleRate_ / static_cast<double>(kCombBufSize - 8), 0.35 * sampleRate_);
-        const double stereoDet = 1.0 + fanAmt * 0.0028 * ((v & 1) ? 1.0 : -1.0);
-        const double delayL = std::clamp(sampleRate_ / (f * stereoDet), 2.0, static_cast<double>(kCombBufSize - 4));
-        const double delayR = std::clamp(sampleRate_ / (f / stereoDet), 2.0, static_cast<double>(kCombBufSize - 4));
-
-        if (std::abs(f - voice.cachedFbFreq) > 1.0e-6 || std::abs(t60 - voice.cachedFbT60) > 1.0e-6) {
-            voice.cachedFb = std::clamp(std::exp(kLog001 / std::max(f * t60, 0.25)), 0.35, 0.965);
-            voice.cachedFbFreq = f;
-            voice.cachedFbT60 = t60;
-        }
-        const double fb = voice.cachedFb;
-        const double polR = (fanAmt > 0.35 && (v & 1) != 0) ? (1.0 - 0.55 * (fanAmt - 0.35)) : 1.0;
-
-        const auto readInterp = [&](const std::array<float, kCombBufSize>& buf, double dSamples) noexcept {
-            const double readPos = static_cast<double>(voice.writePos) - dSamples;
-            const double floorPos = std::floor(readPos);
-            const double frac = readPos - floorPos;
-            const int i0 = static_cast<int>(floorPos) & kCombBufMask;
-            const int i1 = (i0 + 1) & kCombBufMask;
-            return static_cast<double>(buf[static_cast<std::size_t>(i0)]) * (1.0 - frac) +
-                   static_cast<double>(buf[static_cast<std::size_t>(i1)]) * frac;
-        };
-
-        const double tapL = readInterp(voice.bufL, delayL);
-        const double tapR = readInterp(voice.bufR, delayR);
-
-        voice.lpL += dampCoef * (tapL - voice.lpL);
-        voice.lpR += dampCoef * (tapR - voice.lpR);
-        const double dcL = voice.lpL - voice.dcInL + dcR * voice.dcOutL;
-        voice.dcInL = voice.lpL;
-        voice.dcOutL = dcL;
-        const double dcRVal = voice.lpR - voice.dcInR + dcR * voice.dcOutR;
-        voice.dcInR = voice.lpR;
-        voice.dcOutR = dcRVal;
-
-        const double driveL = (monoIn + sideIn * 0.45) * excGain;
-        const double driveR = (monoIn - sideIn * 0.45) * excGain;
-        const double fbL = hba::dsp::softGuard(driveL + fb * dcL, 1.2, 2.2);
-        const double fbR = hba::dsp::softGuard(driveR + fb * polR * dcRVal, 1.2, 2.2);
-
-        voice.bufL[static_cast<std::size_t>(voice.writePos)] = static_cast<float>(fbL);
-        voice.bufR[static_cast<std::size_t>(voice.writePos)] = static_cast<float>(fbR);
-        voice.writePos = (voice.writePos + 1) & kCombBufMask;
-
-        sumL += dcL * w * static_cast<double>(voice.panL);
-        sumR += dcRVal * w * static_cast<double>(voice.panR);
+// The Vocoder's carrier when it is not the sidechain: the chord's voices as band-limited saws or pulses, or noise
+// (which the frame tunes to the partials).
+double Engine::carrierSample(double& right) noexcept PV_NONBLOCKING {
+    const auto carrier = static_cast<Carrier>(params_.choice(ParamId::carrier));
+    if (carrier == Carrier::noise) {
+        right = noise_.nextBipolar() * 0.25;
+        return noise_.nextBipolar() * 0.25;
     }
-
-    outL = hba::dsp::softGuard(sumL * 1.15, 0.95, 1.85);
-    outR = hba::dsp::softGuard(sumR * 1.15, 0.95, 1.85);
+    double l = 0.0, r = 0.0;
+    const double weight = voices_.count > 0 ? 0.35 / std::sqrt(static_cast<double>(voices_.count)) : 0.0;
+    // Shimmer: each voice's octave too (the frame's spectral tail never feeds back on itself).
+    const double octave = 0.6 * static_cast<double>(control_.played[ParamId::shimmer]);
+    for (int v = 0; v < voices_.count; ++v) {
+        const auto u = static_cast<std::size_t>(v);
+        const double inc = std::min(voices_.voice[u].hz * invSr_, 0.45);
+        double& ph = carrierPhase_[u];
+        ph += inc;
+        ph -= std::floor(ph);
+        double x = carrier == Carrier::pulse ? hba::dsp::polyBlepPulse(ph, inc, 0.5) : hba::dsp::polyBlepSaw(ph, inc);
+        if (octave > 0.001 && 2.0 * inc < 0.45) {
+            double& ph2 = carrierOctavePhase_[u];
+            ph2 += 2.0 * inc;
+            ph2 -= std::floor(ph2);
+            x += octave * (carrier == Carrier::pulse ? hba::dsp::polyBlepPulse(ph2, 2.0 * inc, 0.5)
+                                                     : hba::dsp::polyBlepSaw(ph2, 2.0 * inc));
+        }
+        const PanGains pan = panGains(0.6 * static_cast<double>(voices_.voice[u].side));
+        l += x * weight * pan.left;
+        r += x * weight * pan.right;
+    }
+    right = r;
+    return l;
 }
 
-void Engine::pushCombTelemetrySample(float inMono, float outMono, double liveTameCutDb,
-                                     double tameFocusHz) noexcept PV_NONBLOCKING {
-    constexpr int kMask = kFftSize - 1;
-    buf_->telInRing[static_cast<std::size_t>(telPos_)] = inMono;
-    buf_->telOutRing[static_cast<std::size_t>(telPos_)] = outMono;
-    telPos_ = (telPos_ + 1) & kMask;
-    if (++telHopCount_ < 512)
+// ---- The analyser ---------------------------------------------------------------------------------------------
+
+void Engine::analyse(float inSample, float outSample) noexcept PV_NONBLOCKING {
+    auto& b = *buf_;
+    constexpr int kMask = kAnalysisSize - 1;
+    b.ringIn[static_cast<std::size_t>(analysePos_)] = inSample;
+    b.ringOut[static_cast<std::size_t>(analysePos_)] = outSample;
+    analysePos_ = (analysePos_ + 1) & kMask;
+    if (++analyseHop_ < kAnalysisHop)
         return;
-    telHopCount_ = 0;
-
-    for (int i = 0; i < kFftSize; ++i) {
-        const auto idx = static_cast<std::size_t>((telPos_ + i) & kMask);
-        const float w = buf_->telWin[static_cast<std::size_t>(i)];
-        buf_->telTimeIn[static_cast<std::size_t>(i)] = buf_->telInRing[idx] * w;
-        buf_->telTimeOut[static_cast<std::size_t>(i)] = buf_->telOutRing[idx] * w;
+    analyseHop_ = 0;
+    for (int i = 0; i < kAnalysisSize; ++i) {
+        const auto idx = static_cast<std::size_t>((analysePos_ + i) & kMask);
+        const float w = b.window[static_cast<std::size_t>(i)];
+        b.timeIn[static_cast<std::size_t>(i)] = b.ringIn[idx] * w;
+        b.timeOut[static_cast<std::size_t>(i)] = b.ringOut[idx] * w;
     }
-
-    // 2-for-1 FFT: analyze mono input (L slot) and mono comb output (R slot) in ONE real FFT!
-    buf_->telFft.forwardStereo(buf_->telTimeIn.data(), buf_->telTimeOut.data(), buf_->telInRe.data(),
-                               buf_->telInIm.data(), buf_->telOutRe.data(), buf_->telOutIm.data(),
-                               buf_->telScratchRe.data(), buf_->telScratchIm.data());
-
-    const float binHz = static_cast<float>(sampleRate_) / static_cast<float>(kFftSize);
-    const float cutLinear = static_cast<float>(hba::dsp::dbToGain(-std::max(0.0, liveTameCutDb)));
-    for (int k = 0; k < kNumBins; ++k) {
-        const auto ku = static_cast<std::size_t>(k);
-        buf_->telInMag[ku] = std::hypot(buf_->telInRe[ku], buf_->telInIm[ku]);
-        buf_->telOutMag[ku] = std::hypot(buf_->telOutRe[ku], buf_->telOutIm[ku]);
-        if (liveTameCutDb > 0.1 && k > 0) {
-            const float fHz = static_cast<float>(k) * binHz;
-            const float oct = std::log2(std::max(fHz, 120.0f) / std::max(static_cast<float>(tameFocusHz), 300.0f));
-            const float bell = std::exp(-0.5f * oct * oct / (0.85f * 0.85f));
-            buf_->telTameGain[ku] = 1.0f - bell * (1.0f - cutLinear);
+    b.fft.forwardStereo(b.timeIn.data(), b.timeOut.data(), b.inRe.data(), b.inIm.data(), b.outRe.data(), b.outIm.data(),
+                        b.scratchRe.data(), b.scratchIm.data());
+    // A full-scale sine's bin reads N/4 with the Hann window: scale by 4/N to read 0 dBFS.
+    constexpr float kScale = 4.0f / static_cast<float>(kAnalysisSize);
+    const double binHz = sampleRate_ / static_cast<double>(kAnalysisSize);
+    constexpr int kBins = kAnalysisSize / 2 + 1;
+    const auto magAt = [&](const auto& re, const auto& im, int k) {
+        const auto u = static_cast<std::size_t>(std::clamp(k, 0, kBins - 1));
+        return std::hypot(re[u], im[u]) * kScale;
+    };
+    for (int col = 0; col < kSpectrumBins; ++col) {
+        const double centre = spectrumBinHz(col);
+        const double lo = centre * std::exp2(-1.0 / 24.0) / binHz;
+        const double hi = centre * std::exp2(1.0 / 24.0) / binHz;
+        float in = 0.0f, out = 0.0f;
+        if (centre >= 0.5 * sampleRate_) {
+            in = out = 0.0f;
+        } else if (hi - lo < 1.0) {
+            const double at = centre / binHz;
+            const int k0 = static_cast<int>(std::floor(at));
+            const float frac = static_cast<float>(at - static_cast<double>(k0));
+            in = magAt(b.inRe, b.inIm, k0) * (1.0f - frac) + magAt(b.inRe, b.inIm, k0 + 1) * frac;
+            out = magAt(b.outRe, b.outIm, k0) * (1.0f - frac) + magAt(b.outRe, b.outIm, k0 + 1) * frac;
         } else {
-            buf_->telTameGain[ku] = 1.0f;
+            for (int k = static_cast<int>(std::ceil(lo)); k <= static_cast<int>(std::floor(hi)); ++k) {
+                in = std::max(in, magAt(b.inRe, b.inIm, k));
+                out = std::max(out, magAt(b.outRe, b.outIm, k));
+            }
         }
+        telemetry_.inSpectrum[static_cast<std::size_t>(col)] = static_cast<float>(dbFs(in));
+        telemetry_.outSpectrum[static_cast<std::size_t>(col)] = static_cast<float>(dbFs(out));
     }
-
-    // Compute per-pitch-class glow from real comb spectrum too!
-    std::array<float, 12> pcGlow{};
-    const float invBinHz = 1.0f / std::max(binHz, 1.0e-3f);
-    for (int v = 0; v < activeVoiceCount_; ++v) {
-        const auto& voice = buf_->voices[static_cast<std::size_t>(v)];
-        if (voice.weight <= 0.0f)
-            continue;
-        const float f0 = static_cast<float>(voice.freqHz);
-        const int b = std::clamp(static_cast<int>(std::lround(f0 * invBinHz)), 1, kNumBins - 1);
-        const float midiEst = 69.0f + 12.0f * std::log2(std::max(f0, 20.0f) / 440.0f);
-        int pc = static_cast<int>(std::lround(midiEst)) % 12;
-        if (pc < 0)
-            pc += 12;
-        pcGlow[static_cast<std::size_t>(pc)] = std::max(
-            pcGlow[static_cast<std::size_t>(pc)], magToUiNorm(buf_->telOutMag[static_cast<std::size_t>(b)] * 1.8f));
-    }
-
-    updateTelemetrySpectrum(buf_->telInMag.data(), buf_->telOutMag.data(), buf_->telTameGain.data());
-    telemetry_.tamePeakDb = 0.72f * telemetry_.tamePeakDb + 0.28f * static_cast<float>(liveTameCutDb);
-    telemetry_.frozen = false;
-    for (std::size_t pc = 0; pc < 12; ++pc)
-        telemetry_.pitchEnergy[pc] = 0.65f * telemetry_.pitchEnergy[pc] + 0.35f * pcGlow[pc];
+    ++telemetry_.spectrumFrame;
 }
+
+// ---- The demo loop --------------------------------------------------------------------------------------------
 
 void Engine::synthesizeDemoSample(double& outL, double& outR) noexcept PV_NONBLOCKING {
     const double bpm = std::clamp(transport_.bpm, 60.0, 220.0);
-    const double stepsPerSec = (bpm / 60.0) * 4.0;
-    demoStepPhase_ += stepsPerSec * invSr_;
+    demoStepPhase_ += (bpm / 60.0) * 4.0 * invSr_;
     if (demoStepPhase_ >= 1.0) {
         demoStepPhase_ -= 1.0;
         demoStep_ = (demoStep_ + 1) & 15;
@@ -1139,40 +1043,30 @@ void Engine::synthesizeDemoSample(double& outL, double& outR) noexcept PV_NONBLO
         if ((demoStep_ & 1) == 0 || demoStep_ == 15)
             demoHatEnv_ = (demoStep_ & 1) ? 0.55 : 0.85;
     }
-
     const double baseHz = (demoStep_ >= 12) ? 48.999 : 43.654;
     demoPhase1_ += baseHz * 1.007 * invSr_;
     demoPhase2_ += baseHz * 0.993 * invSr_;
     demoPhaseSub_ += baseHz * invSr_;
-    if (demoPhase1_ >= 1.0)
-        demoPhase1_ -= 1.0;
-    if (demoPhase2_ >= 1.0)
-        demoPhase2_ -= 1.0;
-    if (demoPhaseSub_ >= 1.0)
-        demoPhaseSub_ -= 1.0;
-
+    demoPhase1_ -= std::floor(demoPhase1_);
+    demoPhase2_ -= std::floor(demoPhase2_);
+    demoPhaseSub_ -= std::floor(demoPhaseSub_);
     const double saw1 = 2.0 * demoPhase1_ - 1.0;
     const double saw2 = 2.0 * demoPhase2_ - 1.0;
-    const double reeseL = 0.55 * saw1 + 0.45 * saw2;
-    const double reeseR = 0.45 * saw1 + 0.55 * saw2;
-
     const double sweepHz = 520.0 + 1650.0 * (0.5 + 0.5 * std::sin(freeSec_ * 2.2));
-    const auto reeseCoefs = hba::dsp::SvfCoefs::make(sweepHz, 1.35, sampleRate_);
-    const double fL = std::tanh(demoReeseFilterL_.lowpass(reeseCoefs, reeseL) * 2.1);
-    const double fR = std::tanh(demoReeseFilterR_.lowpass(reeseCoefs, reeseR) * 2.1);
-    const double sub = std::sin(hba::dsp::kTwoPi * demoPhaseSub_) * 0.42;
-
+    const auto reese = hba::dsp::SvfCoefs::make(sweepHz, 1.35, sampleRate_);
+    const double fL = std::tanh(demoReeseL_.lowpass(reese, 0.55 * saw1 + 0.45 * saw2) * 2.1);
+    const double fR = std::tanh(demoReeseR_.lowpass(reese, 0.45 * saw1 + 0.55 * saw2) * 2.1);
+    const double sub = std::sin(kTwoPi * demoPhaseSub_) * 0.42;
     double kick = 0.0;
     if (demoKickEnv_ > 1.0e-4) {
-        const double kHz = 46.0 + 210.0 * demoKickEnv_ * demoKickEnv_;
-        demoKickPhase_ += hba::dsp::kTwoPi * kHz * invSr_;
+        demoKickPhase_ += kTwoPi * (46.0 + 210.0 * demoKickEnv_ * demoKickEnv_) * invSr_;
         kick = std::sin(demoKickPhase_) * demoKickEnv_ * 0.58;
         demoKickEnv_ *= demoKickDecay_;
     }
     const double wn = demoRng_.nextBipolar();
     double snare = 0.0;
     if (demoSnareEnv_ > 1.0e-4) {
-        snare = demoSnareFilter_.bandpass(demoSnareCoefs_, wn) * demoSnareEnv_ * 0.72;
+        snare = demoSnare_.bandpass(demoSnareCoefs_, wn) * demoSnareEnv_ * 0.72;
         demoSnareEnv_ *= demoSnareDecay_;
     }
     double hat = 0.0;
@@ -1180,205 +1074,81 @@ void Engine::synthesizeDemoSample(double& outL, double& outR) noexcept PV_NONBLO
         hat = wn * demoHatEnv_ * 0.16;
         demoHatEnv_ *= demoHatDecay_;
     }
-
     outL = (fL * 0.34 + sub * 0.35 + kick + snare + hat) * 0.58;
     outR = (fR * 0.34 + sub * 0.35 + kick + snare * 0.92 - hat * 0.85) * 0.58;
 }
 
-void Engine::updateTelemetrySpectrum(const float* inMag, const float* outMag,
-                                     const float* tameGain) noexcept PV_NONBLOCKING {
-    for (int i = 0; i < kSpectrumBins; ++i) {
-        const auto iu = static_cast<std::size_t>(i);
-        const float loF = specBinLo_[iu];
-        const float hiF = specBinHi_[iu];
-        float peakIn = 0.0f;
-        float peakOut = 0.0f;
-        float minTame = 1.0f;
-
-        if (hiF - loF < 1.25f) {
-            const float center = 0.5f * (loF + hiF);
-            const int k0 = std::clamp(static_cast<int>(std::floor(center)), 0, kNumBins - 2);
-            const int k1 = k0 + 1;
-            const float frac = std::clamp(center - static_cast<float>(k0), 0.0f, 1.0f);
-            peakIn = inMag[k0] * (1.0f - frac) + inMag[k1] * frac;
-            peakOut = outMag[k0] * (1.0f - frac) + outMag[k1] * frac;
-            minTame = tameGain[k0] * (1.0f - frac) + tameGain[k1] * frac;
-        } else {
-            const int b0 = std::max(0, static_cast<int>(std::floor(loF)));
-            const int b1 = std::min(kNumBins - 1, std::max(b0, static_cast<int>(std::ceil(hiF))));
-            for (int k = b0; k <= b1; ++k) {
-                const auto ku = static_cast<std::size_t>(k);
-                peakIn = std::max(peakIn, inMag[ku]);
-                peakOut = std::max(peakOut, outMag[ku]);
-                minTame = std::min(minTame, tameGain[ku]);
-            }
-        }
-        const float normIn = magToUiNorm(peakIn * (4.0f / static_cast<float>(kFftSize)));
-        const float normOut = magToUiNorm(peakOut * (4.0f / static_cast<float>(kFftSize)));
-        const float tameAmtUi = std::clamp(1.0f - minTame, 0.0f, 1.0f);
-
-        telemetry_.inSpectrum[iu] = 0.62f * telemetry_.inSpectrum[iu] + 0.38f * normIn;
-        telemetry_.outSpectrum[iu] = 0.62f * telemetry_.outSpectrum[iu] + 0.38f * normOut;
-        telemetry_.tameReduction[iu] = 0.65f * telemetry_.tameReduction[iu] + 0.35f * tameAmtUi;
-    }
-}
-
-void Engine::updateControl(const Params& p) noexcept PV_NONBLOCKING {
-    // 4-lane modulation at the current clock (zero allocation).
-    std::array<hba::dsp::LaneConfig, kLaneCount> laneCfgs{};
-    std::array<LaneTarget, kLaneCount> laneTargets{};
-    for (int l = 0; l < kLaneCount; ++l) {
-        auto& cfg = laneCfgs[static_cast<std::size_t>(l)];
-        cfg.on = p.on(laneParam(l, LaneField::on));
-        cfg.rateIndex = p.choice(laneParam(l, LaneField::rate));
-        cfg.phaseDeg = static_cast<double>(p.real(laneParam(l, LaneField::phase)));
-        cfg.depth = static_cast<double>(p.real(laneParam(l, LaneField::depth)));
-        cfg.shape = p.choice(laneParam(l, LaneField::shape));
-        cfg.follow = p.choice(laneParam(l, LaneField::follow));
-        cfg.ratioIndex = p.choice(laneParam(l, LaneField::ratio));
-        cfg.mode = static_cast<hba::dsp::LaneMode>(p.choice(laneParam(l, LaneField::mode)));
-        cfg.hz = static_cast<double>(p.real(laneParam(l, LaneField::hz)));
-        laneTargets[static_cast<std::size_t>(l)] = static_cast<LaneTarget>(p.choice(laneParam(l, LaneField::target)));
-    }
-
-    const double motion = static_cast<double>(p.real(ParamId::motion));
-    const hba::dsp::LaneClock clk{hostPpq_, notePpq_, freeSec_, noteSec_};
-    std::array<double, kLaneTargetCount> mod{};
-    for (int l = 0; l < kLaneCount; ++l) {
-        const double send = hba::dsp::evaluateLaneSend(laneCfgs, curves_, l, clk, motion);
-        mod[static_cast<std::size_t>(laneTargets[static_cast<std::size_t>(l)])] += send;
-    }
-
-    auto& c = control_;
-    c.modColor = mod[static_cast<std::size_t>(LaneTarget::color)];
-    c.modDecay = mod[static_cast<std::size_t>(LaneTarget::decay)];
-    c.modTame = mod[static_cast<std::size_t>(LaneTarget::tame)];
-    c.modTilt = mod[static_cast<std::size_t>(LaneTarget::tilt)];
-    c.modFan = mod[static_cast<std::size_t>(LaneTarget::fan)];
-    c.modMorph = mod[static_cast<std::size_t>(LaneTarget::morph)];
-    const double modShift = mod[static_cast<std::size_t>(LaneTarget::shift)] * 12.0;
-    const double modGrit = mod[static_cast<std::size_t>(LaneTarget::grit)];
-
-    // Smoothers advance by the samples actually elapsed (a MIDI event can refresh before a full stride).
-    const double period = static_cast<double>(std::max(1, samplesSinceControl_)) * invSr_;
-    samplesSinceControl_ = 0;
-    const double ctrlCoef = hba::dsp::onePoleCoef(0.015, period);
-    const double combCoef = hba::dsp::onePoleCoef(0.004, period);
-    c.pitchBendSt = smPitchBend_.step(pitchBendTargetSt_, ctrlCoef);
-    const double modWheel = smModWheel_.step(modWheelTarget_, ctrlCoef);
-
-    // Unified chord target update: Shift + Lane Shift + MIDI Pitch Bend apply to ALL 4 engines!
-    bool midiWaiting = false;
-    updateActiveChordTargets(p, static_cast<double>(p.real(ParamId::shift)) + modShift + c.pitchBendSt, midiWaiting);
-    c.midiWaiting = midiWaiting;
-
-    const double velScale = 1.0 - static_cast<double>(p.real(ParamId::velToColor)) * (1.0 - lastMidiVelocity_);
-    c.targetColor = std::clamp(
-        (static_cast<double>(p.real(ParamId::color)) + c.modColor * 0.5 + modWheel * 0.25) * velScale, 0.0, 1.0);
-    c.targetGrit = std::clamp(static_cast<double>(p.real(ParamId::grit)) + modGrit * 0.5, 0.0, 1.0);
-
-    // Harmonic Comb decay / damping / fan glide at control rate so lanes and knob jumps never zipper.
-    const double decayComb = smCombDecay_.step(
-        std::clamp(static_cast<double>(p.real(ParamId::decay)) + c.modDecay * 0.5, 0.0, 1.0), combCoef);
-    const double tiltComb =
-        smCombTilt_.step(std::clamp(static_cast<double>(p.real(ParamId::tilt)) + c.modTilt, -1.0, 1.0), combCoef);
-    const double fanComb = smCombFan_.step(
-        std::clamp(static_cast<double>(p.real(ParamId::stereoFan)) + c.modFan * 0.5, 0.0, 1.0), combCoef);
-    const double combDampCutoff = 1400.0 * std::pow(10.0, tiltComb * 0.58 + 0.42);
-    c.comb = {
-        0.04 + std::pow(decayComb, 1.5) * 1.60,
-        hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * std::clamp(combDampCutoff, 450.0, 18000.0)), invSr_),
-        fanComb,
-        0.46 + 0.36 * static_cast<double>(p.real(ParamId::qSharpness)),
-    };
-
-    // Air shelf + zero-latency live Auto-Tame biquads.
-    const double airDb = smAirDb_.step(static_cast<double>(p.real(ParamId::airDb)), ctrlCoef);
-    c.airCoefs = hba::dsp::BiquadCoefs::highShelf(7600.0, 0.72, airDb, sampleRate_);
-    const double liveTameAmt = std::clamp(static_cast<double>(p.real(ParamId::tame)) + c.modTame * 0.5, 0.0, 1.0);
-    c.liveTameCutDb = 10.0 * liveTameAmt * std::clamp(liveTameEnv_ * 2.2, 0.0, 1.0);
-    c.liveTameCoefs = hba::dsp::BiquadCoefs::peak(static_cast<double>(p.real(ParamId::tameFocusHz)),
-                                                  1.2 + 2.4 * static_cast<double>(p.real(ParamId::tameSelect)),
-                                                  -c.liveTameCutDb, sampleRate_);
-}
+// ---- Process --------------------------------------------------------------------------------------------------
 
 void Engine::process(const float* inL, const float* inR, const float* sidechainL, const float* sidechainR, float* outL,
                      float* outR, int numSamples) noexcept PV_NONBLOCKING {
     hba::dsp::ScopedFlushDenormals flush;
     if (numSamples <= 0 || outL == nullptr || outR == nullptr)
         return;
+    auto& b = *buf_;
+    const Params& set = params_;
+    const bool zeroLatency = zeroLatency_;
+    const EngineMode active = activeEngine();
+    const bool subMono = set.flag(ParamId::subMono);
+    const bool demoOn = set.flag(ParamId::demo);
+    const bool limitOn = set.flag(ParamId::limitOn);
+    const auto shaperModel = mapGritType(set.choice(ParamId::gritType));
+    const auto carrier = static_cast<Carrier>(set.choice(ParamId::carrier));
+    const bool hasSc = sidechainL != nullptr && sidechainR != nullptr;
 
-    const Params p = targetParams_;
-    const auto engineMode = static_cast<EngineMode>(p.choice(ParamId::engineMode));
-    const auto latMode = static_cast<LatencyMode>(p.choice(ParamId::latencyMode));
-    const bool liveZeroLat = (latMode == LatencyMode::live0ms);
-    const bool wantCombAudio = liveZeroLat || (engineMode == EngineMode::harmonicComb);
-    const bool subMono = p.on(ParamId::subMono);
-    const bool demoOn = p.on(ParamId::demoAudition);
-    const bool limitOn = p.on(ParamId::limitOn);
-    const auto shaperModel = mapGritType(p.choice(ParamId::gritType));
-
-    const double bpm = std::clamp(transport_.bpm, 40.0, 260.0);
+    const double bpm = std::clamp(transport_.bpm, 20.0, 999.0);
     const double ppqPerSample = (bpm / 60.0) * invSr_;
     if (transport_.playing)
         hostPpq_ = transport_.ppq;
 
-    voiceGlideCoef_ =
-        hba::dsp::onePoleCoef(std::max(0.001, static_cast<double>(p.real(ParamId::glideMs)) * 0.001), invSr_);
-
     const double smCoef = hba::dsp::onePoleCoef(0.008, invSr_);
-    const double combFadeCoef = hba::dsp::onePoleCoef(0.012, invSr_);
-    const double midiGateCoef = hba::dsp::onePoleCoef(0.020, invSr_);
+    const double weightCoef = hba::dsp::onePoleCoef(0.012, invSr_);
+    const double gateCoef = hba::dsp::onePoleCoef(0.020, invSr_);
+    const double matchCoef = hba::dsp::onePoleCoef(0.05, invSr_);
+    const double powCoef = hba::dsp::onePoleCoef(kMatchSeconds, invSr_);
+    const double rmsAttack = hba::dsp::onePoleCoef(0.005, invSr_);
+    const double rmsRelease = hba::dsp::onePoleCoef(0.12, invSr_);
+    const double grRelease = hba::dsp::onePoleCoef(0.065, invSr_);
+    const double frozenCoef = hba::dsp::onePoleCoef(0.02, invSr_);
+    const double hitHoldSamples = 0.08 * sampleRate_;
 
-    const double targetInGain = hba::dsp::dbToGain(static_cast<double>(p.real(ParamId::inputDb)));
-    const double targetOutGain = hba::dsp::dbToGain(static_cast<double>(p.real(ParamId::outputDb)));
-    const double targetSubGain = hba::dsp::dbToGain(static_cast<double>(p.real(ParamId::subLevelDb)));
-    const double targetShield = static_cast<double>(p.real(ParamId::transientShield));
-    const double targetSubHz = static_cast<double>(p.real(ParamId::subLockHz));
-    const double targetInHarm = static_cast<double>(p.real(ParamId::inHarmMix));
-    const double shieldSens = static_cast<double>(p.real(ParamId::shieldSens));
-    const double ceilingGain = hba::dsp::dbToGain(static_cast<double>(p.real(ParamId::ceilingDb)));
-    const double tameFocusHz = static_cast<double>(p.real(ParamId::tameFocusHz));
+    float inPeakL = 0.0f, inPeakR = 0.0f, peakL = 0.0f, peakR = 0.0f, maxTrans = 0.0f;
+    double minGr = 1.0;
+    bool heard = false;
 
-    const bool hasScBus = (sidechainL != nullptr && sidechainR != nullptr);
-    const bool analyzeSc = !liveZeroLat && engineMode == EngineMode::carrierMorph && hasScBus;
-    const double scEnvCoef = hba::dsp::onePoleCoef(0.05, invSr_);
-    const double grRelCoef = hba::dsp::onePoleCoef(0.065, invSr_);
-
-    float blockPeakL = 0.0f;
-    float blockPeakR = 0.0f;
-    float blockMaxTrans = 0.0f;
-    double blockMinGr = 1.0;
-
-    std::array<float, hba::dsp::kMaxOversampling> osBufL{};
-    std::array<float, hba::dsp::kMaxOversampling> osBufR{};
-    std::array<float, hba::dsp::kMaxOversampling> alignBufL{};
-    std::array<float, hba::dsp::kMaxOversampling> alignBufR{};
+    std::array<float, hba::dsp::kMaxOversampling> osL{}, osR{}, alL{}, alR{};
 
     for (int i = 0; i < numSamples; ++i) {
         if (controlCountdown_ <= 0) {
-            updateControl(p);
+            updateControl(hasSc && sidechainRms_ > 1.0e-4);
             controlCountdown_ = kControlStride;
         }
         --controlCountdown_;
-        ++samplesSinceControl_;
-        const ControlState& ctl = control_;
+        const Control& ctl = control_;
+        const Params& p = ctl.played;
 
         hostPpq_ += ppqPerSample;
         notePpq_ += ppqPerSample;
         freeSec_ += invSr_;
         noteSec_ += invSr_;
+        ++samples_;
 
-        const double inGain = smInputGain_.step(targetInGain, smCoef);
-        const double outGain = smOutputGain_.step(targetOutGain, smCoef);
-        const double subGain = smSubGain_.step(targetSubGain, smCoef);
-        const double midiGate = smMidiGate_.step(ctl.midiWaiting ? 0.0 : 1.0, midiGateCoef);
-        const double colorMix = smColor_.step(ctl.targetColor, smCoef) * midiGate;
-        const double shieldAmt = smShield_.step(targetShield, smCoef);
-        const double gritAmt = smGrit_.step(ctl.targetGrit, smCoef);
-        const double subHz = smSubHz_.step(targetSubHz, smCoef);
-        const double inHarm = smInHarm_.step(targetInHarm, smCoef);
-        const double combBlend = smCombBlend_.step(wantCombAudio ? 1.0 : 0.0, combFadeCoef);
+        const double inGain = smInput_.step(hba::dsp::dbToGain(static_cast<double>(p[ParamId::inputDb])), smCoef);
+        const double outGain = smOutput_.step(hba::dsp::dbToGain(static_cast<double>(p[ParamId::outputDb])), smCoef);
+        const double subGain = smSub_.step(hba::dsp::dbToGain(static_cast<double>(p[ParamId::subLevelDb])), smCoef);
+        const double midiGate = smMidiGate_.step(ctl.midiWaiting ? 0.0 : 1.0, gateCoef);
+        const double color = smColor_.step(ctl.targetColor, smCoef) * midiGate;
+        const double shieldAmt = smShield_.step(static_cast<double>(p[ParamId::shield]), smCoef);
+        const double grit = smGrit_.step(ctl.targetGrit, smCoef);
+        const double splitHz = smSplit_.step(static_cast<double>(p[ParamId::subLockHz]), smCoef);
+        const double talk = smTalk_.step(ctl.targetTalk, smCoef);
+        const double match = smMatch_.step(ctl.matchTarget, matchCoef);
+        for (int e = 0; e < kEngineCount; ++e) {
+            auto& w = engineWeight_[static_cast<std::size_t>(e)];
+            w += weightCoef * ((e == static_cast<int>(active) ? 1.0 : 0.0) - w);
+        }
+        const double wLattice = engineWeight_[0], wComb = engineWeight_[1];
+        const double wSpectral = engineWeight_[2] + engineWeight_[3];
 
         double xL = (inL != nullptr && std::isfinite(inL[i])) ? static_cast<double>(inL[i]) * inGain : 0.0;
         double xR = (inR != nullptr && std::isfinite(inR[i])) ? static_cast<double>(inR[i]) * inGain : 0.0;
@@ -1388,25 +1158,30 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
             xL += dL;
             xR += dR;
         }
+        inPeakL = std::max(inPeakL, static_cast<float>(std::abs(xL)));
+        inPeakR = std::max(inPeakR, static_cast<float>(std::abs(xR)));
+        const double inPow = 0.5 * (xL * xL + xR * xR);
+        const double inRms = std::sqrt(inPow);
+        inputRms_ += (inRms > inputRms_ ? rmsAttack : rmsRelease) * (inRms - inputRms_);
 
         double scL = 0.0, scR = 0.0;
-        if (hasScBus) {
+        if (hasSc) {
             scL = std::isfinite(sidechainL[i]) ? static_cast<double>(sidechainL[i]) : 0.0;
             scR = std::isfinite(sidechainR[i]) ? static_cast<double>(sidechainR[i]) : 0.0;
-            const double scPow = 0.5 * (scL * scL + scR * scR);
-            scRms_ += scEnvCoef * (std::sqrt(scPow) - scRms_);
+            const double rms = std::sqrt(0.5 * (scL * scL + scR * scR));
+            sidechainRms_ += (rms > sidechainRms_ ? rmsAttack : rmsRelease) * (rms - sidechainRms_);
         } else {
-            scRms_ *= 0.999;
+            sidechainRms_ *= 0.999;
         }
 
-        // 1. Phase-locked LR4 Sub Crossover with cached coefs (avoids per-sample tan() when static).
-        if (std::abs(subHz - lastSubHz_) > 1.0e-4) {
-            cachedXoverCoefs_ = hba::dsp::butterworth(subHz, sampleRate_);
-            lastSubHz_ = subHz;
+        // 1. The sub crossover (LR4).
+        if (std::abs(splitHz - splitHz_) > 1.0e-4) {
+            splitCoefs_ = hba::dsp::butterworth(splitHz, sampleRate_);
+            splitHz_ = splitHz;
         }
         double subL = 0.0, highL = 0.0, subR = 0.0, highR = 0.0;
-        subSplitL_.process(cachedXoverCoefs_, xL, subL, highL);
-        subSplitR_.process(cachedXoverCoefs_, xR, subR, highR);
+        splitL_.process(splitCoefs_, xL, subL, highL);
+        splitR_.process(splitCoefs_, xR, subR, highR);
         if (subMono) {
             const double m = 0.5 * (subL + subR);
             subL = subR = m;
@@ -1414,181 +1189,249 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         subL *= subGain;
         subR *= subGain;
 
-        // 2. Exact Unity-Sum Transient Shield (trans + body == high).
+        // 2. The shield: hits pass, the body is coloured (trans + body == high, exactly).
         double transL = 0.0, transR = 0.0, bodyL = 0.0, bodyR = 0.0;
-        const double transMask =
-            transientSplit_.process(highL, highR, shieldAmt, shieldSens, transL, transR, bodyL, bodyR);
-        blockMaxTrans = std::max(blockMaxTrans, static_cast<float>(transMask));
+        const double transMask = shield_.process(highL, highR, shieldAmt, static_cast<double>(p[ParamId::shieldSens]),
+                                                 transL, transR, bodyL, bodyR);
+        maxTrans = std::max(maxTrans, static_cast<float>(transMask));
+        const double raw = shield_.mask();
+        if (raw > 0.5 && prevTransient_ <= 0.5 && heldCount_ + sustainedCount_ == 0 &&
+            (lastHitSample_ < 0 || static_cast<double>(samples_ - lastHitSample_) > hitHoldSamples)) {
+            registerHit();
+            releasePpq_ = 0.0; // a hit is let go at once: an Envelope modulator plays its release from it
+        }
+        prevTransient_ = raw;
 
-        // 3. Spectral STFT vs Zero-Latency Harmonic Comb with click-free crossfading + real FFT telemetry!
-        double wetBodyL = 0.0;
-        double wetBodyR = 0.0;
-        double alignedSubL = subL;
-        double alignedSubR = subR;
-        double alignedTransL = transL;
-        double alignedTransR = transR;
-        double alignedDryBodyL = bodyL;
-        double alignedDryBodyR = bodyR;
+        // 3. The colour, excited by everything above Sub Lock: the hits ring the chord too (and still pass dry).
+        const double excite = 0.5 * (highL + highR);
+        frozenFade_ += frozenCoef * ((ctl.frozen ? 1.0 : 0.0) - frozenFade_);
+        const double feed = excite * (1.0 - frozenFade_);
+        double tdL = 0.0, tdR = 0.0;
+        if (wLattice > kEngineAudible) {
+            double l = 0.0, r = 0.0;
+            b.lattice.process(feed, l, r);
+            tdL += wLattice * l;
+            tdR += wLattice * r;
+            latticeRunning_ = true;
+        } else if (latticeRunning_) { // faded out: its ring must not come back when it is chosen again
+            b.lattice.reset();
+            latticeRunning_ = false;
+        }
+        if (wComb <= kEngineAudible && combRunning_) {
+            b.combs.reset();
+            combRunning_ = false;
+        }
+        if (wComb > kEngineAudible) {
+            combRunning_ = true;
+            double l = 0.0, r = 0.0;
+            b.combs.process(feed, l, r);
+            l = hba::dsp::softClip(l, 0.95, 1.85);
+            r = hba::dsp::softClip(r, 0.95, 1.85);
+            combEnv_ += 0.002 * (std::max(std::abs(l), std::abs(r)) - combEnv_);
+            l = combTame_[0].process(ctl.combTame, l);
+            r = combTame_[1].process(ctl.combTame, r);
+            tdL += wComb * l;
+            tdR += wComb * r;
+        }
 
-        if (!liveZeroLat) {
-            alignedSubL = subDelayL_.process(subL);
-            alignedSubR = subDelayR_.process(subR);
-            alignedTransL = transDelayL_.process(transL);
-            alignedTransR = transDelayR_.process(transR);
-            alignedDryBodyL = dryBodyDelayL_.process(bodyL);
-            alignedDryBodyR = dryBodyDelayR_.process(bodyR);
+        double wetL = tdL, wetR = tdR;
+        double dryL = bodyL, dryR = bodyR;
+        double bypassL = subL + transL, bypassR = subR + transR;
+        if (!zeroLatency) {
+            bypassL = subDelayL_.process(subL) + transDelayL_.process(transL);
+            bypassR = subDelayR_.process(subR) + transDelayR_.process(transR);
+            dryL = bodyDelayL_.process(bodyL);
+            dryR = bodyDelayR_.process(bodyR);
+            wetL = wetDelayL_.process(tdL);
+            wetR = wetDelayR_.process(tdR);
 
-            float stftOutL = 0.0f;
-            float stftOutR = 0.0f;
-            const bool runStft = (combBlend < 0.999);
-            const bool runComb = (combBlend > 0.001);
-
+            const bool runStft = wSpectral > kEngineAudible;
             if (runStft && !stftRunning_) {
-                // Resuming after Harmonic Comb: drop stale accumulators and spectral tails (RT-safe fills).
-                buf_->stft.reset();
-                buf_->tailReL.fill(0.0f);
-                buf_->tailImL.fill(0.0f);
-                buf_->tailReR.fill(0.0f);
-                buf_->tailImR.fill(0.0f);
-                // Glass Freeze's continuous cloud is stale input memory too; a latched Freeze is kept.
-                if (!p.on(ParamId::freeze))
+                // Back from the time-domain engines: the STFT's buffers and tails are stale.
+                b.stft.reset();
+                b.tailReL.fill(0.0f);
+                b.tailImL.fill(0.0f);
+                b.tailReR.fill(0.0f);
+                b.tailImR.fill(0.0f);
+                if (!ctl.frozen)
                     freezeCaptured_ = false;
             }
             stftRunning_ = runStft;
-
             if (runStft) {
-                buf_->stft.processSample(static_cast<float>(bodyL), static_cast<float>(bodyR), static_cast<float>(scL),
-                                         static_cast<float>(scR), analyzeSc, stftOutL, stftOutR,
-                                         [&](hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept {
-                                             processStftFrame(fb, p, ctl.modDecay, ctl.modTame, ctl.modTilt, ctl.modFan,
-                                                              ctl.modMorph, !wantCombAudio);
-                                         });
-            }
-
-            double combOutL = 0.0;
-            double combOutR = 0.0;
-            if (runComb) {
                 double cL = 0.0, cR = 0.0;
-                processCombSample(bodyL, bodyR, ctl.comb, cL, cR);
-                const double pk = std::max(std::abs(cL), std::abs(cR));
-                liveTameEnv_ += 0.002 * (pk - liveTameEnv_);
-                cL = liveTameL_.process(ctl.liveTameCoefs, cL);
-                cR = liveTameR_.process(ctl.liveTameCoefs, cR);
-                combOutL = combDelayL_.process(cL);
-                combOutR = combDelayR_.process(cR);
-                if (wantCombAudio) {
-                    pushCombTelemetrySample(static_cast<float>(0.5 * (bodyL + bodyR)),
-                                            static_cast<float>(0.5 * (cL + cR)), ctl.liveTameCutDb, tameFocusHz);
+                const bool useSc = carrier == Carrier::sidechain && hasSc && sidechainRms_ > 1.0e-4;
+                if (useSc) {
+                    cL = scL;
+                    cR = scR;
+                } else {
+                    cL = carrierSample(cR);
                 }
-            } else {
-                // Keep comb delay line quiet when inactive so switching into Comb is silent.
-                (void)combDelayL_.process(0.0);
-                (void)combDelayR_.process(0.0);
+                float sL = 0.0f, sR = 0.0f;
+                b.stft.processSample(
+                    static_cast<float>(highL), static_cast<float>(highR), static_cast<float>(cL),
+                    static_cast<float>(cR), true, sL, sR,
+                    [this](hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept { processFrame(fb); });
+                wetL += wSpectral * static_cast<double>(sL);
+                wetR += wSpectral * static_cast<double>(sR);
             }
-
-            wetBodyL = (1.0 - combBlend) * static_cast<double>(stftOutL) + combBlend * combOutL;
-            wetBodyR = (1.0 - combBlend) * static_cast<double>(stftOutR) + combBlend * combOutR;
         } else {
-            // Exact 0-sample latency Harmonic Comb mode with zero-latency real FFT telemetry!
             stftRunning_ = false;
-            double cL = 0.0, cR = 0.0;
-            processCombSample(bodyL, bodyR, ctl.comb, cL, cR);
-            const double pk = std::max(std::abs(cL), std::abs(cR));
-            liveTameEnv_ += 0.002 * (pk - liveTameEnv_);
-            wetBodyL = liveTameL_.process(ctl.liveTameCoefs, cL);
-            wetBodyR = liveTameR_.process(ctl.liveTameCoefs, cR);
-            pushCombTelemetrySample(static_cast<float>(0.5 * (bodyL + bodyR)),
-                                    static_cast<float>(0.5 * (wetBodyL + wetBodyR)), ctl.liveTameCutDb, tameFocusHz);
         }
 
-        // 4. Blend colored body + optional unquantized source grit + recombine phase-locked Sub & Transients!
-        double midHighL = (1.0 - colorMix) * alignedDryBodyL + colorMix * (wetBodyL + inHarm * 0.45 * alignedDryBodyL);
-        double midHighR = (1.0 - colorMix) * alignedDryBodyR + colorMix * (wetBodyR + inHarm * 0.45 * alignedDryBodyR);
-        double bypassL = alignedSubL + alignedTransL;
-        double bypassR = alignedSubR + alignedTransR;
+        // 4. The vowel, the colour held above Sub Lock, and the level matcher.
+        if (talk > 1.0e-4) {
+            double fL = 0.0, fR = 0.0;
+            for (std::size_t f = 0; f < 3; ++f) {
+                fL += ctl.formantGain[f] * formantState_[0][f].bandpass(ctl.formant[f], wetL);
+                fR += ctl.formantGain[f] * formantState_[1][f].bandpass(ctl.formant[f], wetR);
+            }
+            wetL += talk * (fL - wetL);
+            wetR += talk * (fR - wetR);
+        }
+        wetL = wetHpL_.process(splitCoefs_, wetL);
+        wetR = wetHpR_.process(splitCoefs_, wetR);
+        dryPow_ += powCoef * (0.5 * (dryL * dryL + dryR * dryR) - dryPow_);
+        wetPow_ += powCoef * (0.5 * (wetL * wetL + wetR * wetR) - wetPow_);
+        wetL *= match;
+        wetR *= match;
 
-        // 5. Post-Color ADAA2 Grit on mid/high. The oversampler and the shaper's one-sample ADAA register run
-        // at every Grit setting (the shaper bypasses below 0.01%), and Sub + Transients take the identical
-        // up / one-sample / down trip, so latency and phase never change as Grit crosses zero.
-        const bool shapeOn = gritAmt > 1.0e-4;
-        const double driveGain = 1.0 + gritAmt * 5.2;
-        const double invComp = 1.0 / (1.0 + gritAmt * 1.15);
+        double midL = (1.0 - color) * dryL + color * wetL;
+        double midR = (1.0 - color) * dryR + color * wetR;
+
+        // 5. Grit on the coloured body (oversampled ADAA2); the sub and hits take the same trip so they stay aligned.
+        const bool shapeOn = grit > 1.0e-4;
+        const double driveGain = 1.0 + grit * 5.2;
+        const double invComp = 1.0 / (1.0 + grit * 1.15);
         const auto gritSample = [&](hba::dsp::MultiShaperAdaa2& shaper, double x) noexcept {
             if (!shapeOn)
                 return shaper.bypass(x);
             double dry = 0.0;
-            const double s = shaper.process(x, driveGain, 0.06 * gritAmt, shaperModel, shaperModel, 1.0, dry);
-            return dry * (1.0 - gritAmt) + s * invComp * gritAmt;
+            const double s = shaper.process(x, driveGain, 0.06 * grit, shaperModel, shaperModel, 1.0, dry);
+            return dry * (1.0 - grit) + s * invComp * grit;
         };
         if (preparedOsFactor_ <= 1) {
-            // 1x: shape the base-rate sample directly (hba::dsp::Oversampler has no 1x mode).
-            midHighL = gritSample(shaperL_, midHighL);
-            midHighR = gritSample(shaperR_, midHighR);
+            midL = gritSample(shaperL_, midL);
+            midR = gritSample(shaperR_, midR);
             bypassL = std::exchange(alignZ1L_, bypassL);
             bypassR = std::exchange(alignZ1R_, bypassR);
         } else {
-            osL_.up(static_cast<float>(midHighL), osBufL.data());
-            osR_.up(static_cast<float>(midHighR), osBufR.data());
-            alignOsL_.up(static_cast<float>(bypassL), alignBufL.data());
-            alignOsR_.up(static_cast<float>(bypassR), alignBufR.data());
+            osL_.up(static_cast<float>(midL), osL.data());
+            osR_.up(static_cast<float>(midR), osR.data());
+            alignOsL_.up(static_cast<float>(bypassL), alL.data());
+            alignOsR_.up(static_cast<float>(bypassR), alR.data());
             for (int os = 0; os < preparedOsFactor_; ++os) {
                 const auto idx = static_cast<std::size_t>(os);
-                osBufL[idx] = static_cast<float>(gritSample(shaperL_, static_cast<double>(osBufL[idx])));
-                osBufR[idx] = static_cast<float>(gritSample(shaperR_, static_cast<double>(osBufR[idx])));
-                alignBufL[idx] = static_cast<float>(std::exchange(alignZ1L_, static_cast<double>(alignBufL[idx])));
-                alignBufR[idx] = static_cast<float>(std::exchange(alignZ1R_, static_cast<double>(alignBufR[idx])));
+                osL[idx] = static_cast<float>(gritSample(shaperL_, static_cast<double>(osL[idx])));
+                osR[idx] = static_cast<float>(gritSample(shaperR_, static_cast<double>(osR[idx])));
+                alL[idx] = static_cast<float>(std::exchange(alignZ1L_, static_cast<double>(alL[idx])));
+                alR[idx] = static_cast<float>(std::exchange(alignZ1R_, static_cast<double>(alR[idx])));
             }
-            midHighL = static_cast<double>(osL_.down(osBufL.data()));
-            midHighR = static_cast<double>(osR_.down(osBufR.data()));
-            bypassL = static_cast<double>(alignOsL_.down(alignBufL.data()));
-            bypassR = static_cast<double>(alignOsR_.down(alignBufR.data()));
+            midL = static_cast<double>(osL_.down(osL.data()));
+            midR = static_cast<double>(osR_.down(osR.data()));
+            bypassL = static_cast<double>(alignOsL_.down(alL.data()));
+            bypassR = static_cast<double>(alignOsR_.down(alR.data()));
         }
 
-        // 6. Air high-shelf on mid/high + exact phase-aligned recombination with Sub + Transients!
-        midHighL = airL_.process(ctl.airCoefs, midHighL);
-        midHighR = airR_.process(ctl.airCoefs, midHighR);
-
-        double yL = dcL_.process((bypassL + midHighL) * outGain);
-        double yR = dcR_.process((bypassR + midHighR) * outGain);
-
-        // 7. Zero-extra-latency ADAA1 C^2 safety ceiling limiter with accurate GR metering.
+        // 6. Air on the coloured body, then everything back together, the output level and the ceiling.
+        midL = airL_.process(ctl.air, midL);
+        midR = airR_.process(ctl.air, midR);
+        double yL = dcL_.process((bypassL + midL) * outGain);
+        double yR = dcR_.process((bypassR + midR) * outGain);
         if (limitOn) {
+            const double ceiling = hba::dsp::dbToGain(static_cast<double>(p[ParamId::ceilingDb]));
             const double rawPeak = std::max(std::abs(yL), std::abs(yR));
-            yL = clipL_.process(yL, 0.78, ceilingGain);
-            yR = clipR_.process(yR, 0.78, ceilingGain);
-            const double kneeLevel = ceilingGain * 0.78;
-            const double instGr = rawPeak > kneeLevel
-                                      ? std::min(1.0, hba::dsp::softClip(rawPeak, kneeLevel, ceilingGain) / rawPeak)
-                                      : 1.0;
-            grEnv_ = instGr < grEnv_ ? instGr : grEnv_ + grRelCoef * (instGr - grEnv_);
-            blockMinGr = std::min(blockMinGr, grEnv_);
+            yL = clipL_.process(yL, 0.78, ceiling);
+            yR = clipR_.process(yR, 0.78, ceiling);
+            const double knee = ceiling * 0.78;
+            const double inst =
+                rawPeak > knee ? std::min(1.0, hba::dsp::softClip(rawPeak, knee, ceiling) / rawPeak) : 1.0;
+            grEnv_ = inst < grEnv_ ? inst : grEnv_ + grRelease * (inst - grEnv_);
+            minGr = std::min(minGr, grEnv_);
         } else {
             yL = hba::dsp::softGuard(yL, 2.5, 4.0);
             yR = hba::dsp::softGuard(yR, 2.5, 4.0);
-            grEnv_ += grRelCoef * (1.0 - grEnv_);
+            grEnv_ += grRelease * (1.0 - grEnv_);
         }
-
-        const float fOutL = std::isfinite(yL) ? static_cast<float>(yL) : 0.0f;
-        const float fOutR = std::isfinite(yR) ? static_cast<float>(yR) : 0.0f;
-        outL[i] = fOutL;
-        outR[i] = fOutR;
-
-        blockPeakL = std::max(blockPeakL, std::abs(fOutL));
-        blockPeakR = std::max(blockPeakR, std::abs(fOutR));
+        const float fL = std::isfinite(yL) ? static_cast<float>(yL) : 0.0f;
+        const float fR = std::isfinite(yR) ? static_cast<float>(yR) : 0.0f;
+        outL[i] = fL;
+        outR[i] = fR;
+        peakL = std::max(peakL, std::abs(fL));
+        peakR = std::max(peakR, std::abs(fR));
+        heard = heard || inPow > 1.0e-7 || std::abs(fL) > 3.0e-4 || std::abs(fR) > 3.0e-4;
+        analyse(static_cast<float>(0.5 * (xL + xR)), 0.5f * (fL + fR));
     }
 
-    telemetry_.peakL = blockPeakL;
-    telemetry_.peakR = blockPeakR;
-    telemetry_.grDb = static_cast<float>(hba::dsp::gainToDb(std::clamp(blockMinGr, 0.05, 1.0)));
-    telemetry_.transientAmt = 0.65f * telemetry_.transientAmt + 0.35f * blockMaxTrans;
-    telemetry_.pitchBendSt = static_cast<float>(control_.pitchBendSt);
-    telemetry_.sampleRate = static_cast<float>(sampleRate_);
-    telemetry_.latencySamples = latencySamples();
-    telemetry_.ppq = hostPpq_;
-    telemetry_.notePpq = notePpq_;
-    telemetry_.freeSec = freeSec_;
-    telemetry_.noteSec = noteSec_;
-    telemetry_.sidechainActive = hasScBus && scRms_ > 1.0e-4;
+    // The block's report.
+    const Control& c = control_;
+    auto& t = telemetry_;
+    t.sampleRate = static_cast<float>(sampleRate_);
+    t.latencySamples = latencySamples();
+    t.oversampling = preparedOsFactor_;
+    t.bpm = bpm;
+    t.ppq = hostPpq_;
+    t.tameDb = active == EngineMode::lattice
+                   ? b.latticeTameDb
+                   : (active == EngineMode::comb ? std::array<float, kBarkBands>{} : b.stftTameDb);
+    if (active == EngineMode::comb)
+        for (int band = 0; band < kBarkBands; ++band)
+            t.tameDb[static_cast<std::size_t>(band)] = static_cast<float>(
+                -20.0 * std::log10(std::max(combTameGain(static_cast<double>(c.played[ParamId::tameFocusHz]),
+                                                         static_cast<double>(c.played[ParamId::tameSelect]),
+                                                         c.combTameCutDb, barkCentreHz(band), sampleRate_),
+                                            1.0e-6)));
+    for (int v = 0; v < kMaxVoices; ++v)
+        t.voiceHz[static_cast<std::size_t>(v)] =
+            v < voices_.count ? static_cast<float>(voices_.voice[static_cast<std::size_t>(v)].hz) : 0.0f;
+    t.voiceCount = voices_.count;
+    t.rootNote = voices_.rootNote;
+    t.chord = chordNow_;
+    t.slot = place_.slot;
+    t.nextSlot = place_.next;
+    t.slotPhase = static_cast<float>(place_.phase);
+    t.progressing = !midiChord_ && set.choice(ParamId::progression) != static_cast<int>(Progression::hold);
+    t.midiChord = midiChord_;
+    t.midiWaiting = c.midiWaiting;
+    t.spinCycles = spinCycles_;
+    t.inPeakL = inPeakL;
+    t.inPeakR = inPeakR;
+    t.peakL = peakL;
+    t.peakR = peakR;
+    t.gainReductionDb = static_cast<float>(std::max(0.0, -hba::dsp::gainToDb(std::clamp(minGr, 1.0e-3, 1.0))));
+    t.matchDb = static_cast<float>(hba::dsp::gainToDb(std::max(smMatch_.value(), 1.0e-6)));
+    t.transient = 0.65f * t.transient + 0.35f * maxTrans;
+    t.crest = static_cast<float>(shield_.ratio());
+    t.shieldMask = static_cast<float>(shield_.mask() * std::clamp(smShield_.value(), 0.0, 1.0));
+    t.sidechainLevel = static_cast<float>(levelSource(sidechainRms_));
+    t.sidechainConnected = hasSc;
+    t.sidechainHeard = hasSc && sidechainRms_ > 1.0e-4;
+    if (active == EngineMode::lattice || active == EngineMode::comb)
+        t.frozen = c.frozen;
+    t.sounding = heard || demoOn;
+    t.sinceHit =
+        lastHitSample_ >= 0 ? static_cast<float>(static_cast<double>(samples_ - lastHitSample_) * invSr_) : -1.0f;
+    for (std::size_t i = 0; i < kParamCount; ++i) {
+        const auto id = static_cast<ParamId>(i);
+        float v = c.played.values[i];
+        if (const auto d = modDestFor(id))
+            v = static_cast<float>(hba::core::displayValue(modDestInfo(*d), static_cast<double>(v)));
+        t.played[i] = v;
+    }
+    for (std::size_t s = 0; s < c.sources.size(); ++s)
+        t.source[s] = static_cast<float>(c.sources[s]);
+    t.route = c.sends;
+    for (int m = 0; m < kModCount; ++m) {
+        const auto mi = static_cast<std::size_t>(m);
+        t.modValue[mi] = static_cast<float>(c.modSends[mi]);
+        t.modPhase[mi] = c.modPhase[mi];
+        const auto time = hba::dsp::resolveLaneTime(c.mods, m);
+        t.modTime[mi] = time;
+        t.modClock[mi] = time.mode == ModMode::freeRun      ? c.clock.freeSec
+                         : time.mode == ModMode::freeRetrig ? c.clock.noteSec
+                         : time.mode == ModMode::sync       ? c.clock.hostPpq
+                                                            : c.clock.notePpq;
+    }
+    t.noteReleasePpq = releasePpq_;
 }
 
 } // namespace pv

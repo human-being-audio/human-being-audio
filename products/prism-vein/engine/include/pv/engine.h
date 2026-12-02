@@ -1,13 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Prism Vein real-time DSP engine: phase-locked LR4 sub bypass, exact unity
-// Transient Shield, 4x Hann^2 COLA Stereo STFT (Chord Lattice / Carrier Morph /
-// Glass Freeze), 0ms Harmonic Comb bank, two-pass temporally smoothed Bark
-// Auto-Tame, oversampled ADAA2 grit, MIDI expression, and 4-lane modulation.
+// Prism Vein's real-time engine. The input splits at Sub Lock (an LR4 crossover): the sub passes untouched (mono
+// with Sub Mono); above it the transient shield lets hits through, and the body is coloured by one of four engines
+// pulling it toward the chord (a progression stepping with the host's bars, or a MIDI chord):
+// - Lattice: a TPT band-pass mode at every partial of every chord note (exact pitch, exact decay; any series,
+//   stretched), zero latency;
+// - Comb: a waveguide comb per chord note, in tune, with drive inside its loop, zero latency;
+// - Vocoder: the body's band envelopes laid on a carrier (the sidechain, or the chord as saws, pulses or tuned
+//   noise), through a 1024-point 4x STFT;
+// - Freeze: a spectral cloud of what came in, held and sung back on the chord's partials.
+// Then the vowel's formants, the Bark auto-tame, a level matcher (the colour sits at the dry body's loudness), the
+// Color mix, oversampled ADAA2 grit, the air shelf, the sub and the hits back in phase, and the ceiling. Modulation
+// runs every 32 samples: four Motion modulators and eight macros among 21 sources, through a 32-slot matrix.
+// Everything it plays it reports as played (pv/telemetry.h); every formula it plays is in core (pv/resonator.h).
 #pragma once
 
+#include "pv/banks.h"
+#include "pv/chords.h"
+#include "pv/modulation.h"
+#include "pv/modulators.h"
 #include "pv/nonblocking.h"
 #include "pv/params.h"
-#include "pv/preset.h"
+#include "pv/resonator.h"
+#include "pv/telemetry.h"
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/biquad.h>
@@ -33,57 +47,28 @@ struct Transport {
     bool playing = false;
 };
 
-struct TelemetrySnapshot {
-    std::array<float, kSpectrumBins> inSpectrum{};    // normalized 0..1 log-dB input spectrum
-    std::array<float, kSpectrumBins> outSpectrum{};   // normalized 0..1 log-dB colored spectrum
-    std::array<float, kSpectrumBins> tameReduction{}; // normalized 0..1 Bark auto-tame cut
-    std::array<float, 12> pitchEnergy{};              // live glow per pitch class C..B
-    std::uint16_t activePitchMask = kDefaultChordMask;
-    float peakL = 0.0f;
-    float peakR = 0.0f;
-    float grDb = 0.0f;
-    float transientAmt = 0.0f;
-    float tamePeakDb = 0.0f;
-    float pitchBendSt = 0.0f;
-    float sampleRate = 48000.0f;
-    int latencySamples = 1024;
-    double ppq = 0.0;
-    double notePpq = 0.0;
-    double freeSec = 0.0;
-    double noteSec = 0.0;
-    bool sidechainActive = false;
-    bool midiActive = false;
-    bool midiWaiting = false;
-    bool frozen = false;
-};
-
 class Engine {
   public:
     static constexpr int kFftSize = 1024;
     static constexpr int kNumBins = kFftSize / 2 + 1;
-    static constexpr int kMaxChordVoices = 12;
-    // Lanes, MIDI pitch/expression smoothing, chord targets and the comb/tame/air coefficients update
-    // every kControlStride samples on a persistent counter, so output never depends on host block size.
+    // Sources, routes, the chord and every coefficient are read every kControlStride samples on a persistent
+    // counter, so the output never depends on the host's block size.
     static constexpr int kControlStride = 32;
 
     Engine();
     ~Engine();
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
-    Engine(Engine&&) noexcept;
-    Engine& operator=(Engine&&) noexcept;
 
-    // `oversamplingFactor` (1, 2 or 4; see kQualityFactors) sets the Grit oversampling, which changes the
-    // reported latency, so hosts re-prepare when the Quality parameter changes.
+    // `oversamplingFactor` (1, 2 or 4; kQualityFactors) sets the grit's oversampling, which changes the latency, so
+    // hosts re-prepare when Quality (or Latency) changes.
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 2);
     void reset() noexcept PV_NONBLOCKING;
 
-    void setParams(const Params& params) noexcept PV_NONBLOCKING { targetParams_ = params; }
-    void setChordMask(std::uint16_t mask) noexcept PV_NONBLOCKING {
-        const auto clean = static_cast<std::uint16_t>(mask & 0x0FFFu);
-        chordMask_ = clean != 0u ? clean : kDefaultChordMask;
-    }
-    void setLaneCurves(const LaneCurves& curves) noexcept PV_NONBLOCKING { curves_ = curves; }
+    void setParams(const Params& params) noexcept PV_NONBLOCKING { params_ = params; }
+    void setRoutes(const ModRoutes& routes) noexcept PV_NONBLOCKING { routes_ = routes; }
+    void setCurves(const ModCurves& curves) noexcept PV_NONBLOCKING { curves_ = curves; }
+    void setChords(const Chords& chords) noexcept PV_NONBLOCKING;
     void setTransport(const Transport& transport) noexcept PV_NONBLOCKING { transport_ = transport; }
 
     void noteOn(int midiNote, float velocity) noexcept PV_NONBLOCKING;
@@ -91,265 +76,191 @@ class Engine {
     void setSustainPedal(bool down) noexcept PV_NONBLOCKING;
     void setPitchBend(float semitones) noexcept PV_NONBLOCKING;
     void setModWheel(float norm01) noexcept PV_NONBLOCKING;
+    void setPressure(float norm01) noexcept PV_NONBLOCKING;
     void resetControllers() noexcept PV_NONBLOCKING;
     void allNotesOff() noexcept PV_NONBLOCKING;
 
-    // STFT latency (Latency mode) plus the always-on Grit stage's latency for the prepared factor.
+    // The STFT's latency in Spectral mode (every engine is aligned to it, so switching engines never moves the
+    // sound), plus the grit's. The Latency mode and Quality are read at prepare() only.
     int latencySamples() const noexcept PV_NONBLOCKING;
     int oversamplingFactor() const noexcept PV_NONBLOCKING { return preparedOsFactor_; }
-    // Latency of the Grit stage alone: the oversampler round trip plus the shaper's one-sample ADAA
-    // register (at the oversampled rate), rounded to whole base-rate samples.
+    // The grit stage alone: the oversampler's round trip plus the shaper's one-sample ADAA register.
     static int gritLatencySamples(int oversamplingFactor);
 
-    // Zero-allocation, lock-free audio block processing.
-    // `sidechainL/R` may be nullptr when no sidechain bus is connected.
+    // `sidechainL/R` may be null when no sidechain bus is connected.
     void process(const float* inL, const float* inR, const float* sidechainL, const float* sidechainR, float* outL,
                  float* outR, int numSamples) noexcept PV_NONBLOCKING;
 
     const TelemetrySnapshot& telemetry() const noexcept PV_NONBLOCKING { return telemetry_; }
 
+    // For measurements (tests, offline tools): holds the level matcher at unity, so what is measured is the engine
+    // alone.
+    void holdLevelMatch(bool hold) noexcept PV_NONBLOCKING { holdMatch_ = hold; }
+
   private:
-    // Comb voices clamp to >= kMinCombHz (updateActiveChordTargets); the ring must hold that period, with
-    // the +/-0.28% stereo fan detune and interpolation guard, at the highest supported rate.
-    static constexpr double kMinCombHz = 24.0;
-    static constexpr double kMaxCombSampleRate = 192000.0;
-    static constexpr int kCombBufSize = 8192;
-    static constexpr int kCombBufMask = kCombBufSize - 1;
-    static_assert(kMaxCombSampleRate / (kMinCombHz * (1.0 - 0.0028)) < static_cast<double>(kCombBufSize - 8),
-                  "Harmonic Comb ring too short for the lowest comb pitch at 192 kHz");
+    struct Buffers;
 
-    struct CombVoice {
-        // Fractional-delay stereo waveguide comb resonator (all harmonics 1..N up to Nyquist).
-        std::array<float, kCombBufSize> bufL{};
-        std::array<float, kCombBufSize> bufR{};
-        int writePos = 0;
-        double lpL = 0.0;
-        double lpR = 0.0;
-        double dcInL = 0.0, dcOutL = 0.0;
-        double dcInR = 0.0, dcOutR = 0.0;
-        double freqHz = 174.61;
-        double targetHz = 174.61;
-        double cachedFbFreq = -1.0;
-        double cachedFbT60 = -1.0;
-        double cachedFb = 0.7;
-        float panL = 0.707f;
-        float panR = 0.707f;
-        float weight = 0.0f;
-    };
-
-    struct CombBlockParams {
-        double t60 = 0.25;
-        double dampCoef = 0.3;
-        double fanAmt = 0.0;
-        double excGain = 0.5;
-    };
-
-    // Control-rate state refreshed by updateControl() every kControlStride samples (or at a MIDI event).
-    struct ControlState {
-        double modColor = 0.0;
-        double modDecay = 0.0;
-        double modTame = 0.0;
-        double modTilt = 0.0;
-        double modFan = 0.0;
-        double modMorph = 0.0;
-        double pitchBendSt = 0.0;
-        double targetColor = 0.0;
-        double targetGrit = 0.0;
-        double liveTameCutDb = 0.0;
-        bool midiWaiting = false;
-        CombBlockParams comb{};
-        hba::dsp::BiquadCoefs airCoefs{};
-        hba::dsp::BiquadCoefs liveTameCoefs{};
-    };
-
-    void updateControl(const Params& p) noexcept PV_NONBLOCKING;
-    void updateActiveChordTargets(const Params& p, double totalShiftSt, bool& midiWaitingOut) noexcept PV_NONBLOCKING;
-    void processStftFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb, const Params& p, double modDecay,
-                          double modTame, double modTilt, double modFan, double modMorph,
-                          bool publishTelemetry) noexcept PV_NONBLOCKING;
-    void processCombSample(double inL, double inR, const CombBlockParams& cb, double& outL,
-                           double& outR) noexcept PV_NONBLOCKING;
-    void pushCombTelemetrySample(float inMono, float outMono, double liveTameCutDb,
-                                 double tameFocusHz) noexcept PV_NONBLOCKING;
+    void updateControl(bool hasSidechain) noexcept PV_NONBLOCKING;
+    void updateChord(const Params& played, double bendSt) noexcept PV_NONBLOCKING;
+    void updateLatticeTame(const Params& played) noexcept PV_NONBLOCKING;
+    void processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept PV_NONBLOCKING;
+    void analyse(float in, float out) noexcept PV_NONBLOCKING;
     void synthesizeDemoSample(double& outL, double& outR) noexcept PV_NONBLOCKING;
-    void updateTelemetrySpectrum(const float* inMag, const float* outMag,
-                                 const float* tameGain) noexcept PV_NONBLOCKING;
-    static double justIntervalRatio(int semitonesFromRoot) noexcept PV_NONBLOCKING;
+    double carrierSample(double& right) noexcept PV_NONBLOCKING;
+    void registerHit() noexcept PV_NONBLOCKING;
 
     double sampleRate_ = 48000.0;
     double invSr_ = 1.0 / 48000.0;
     int maxBlockSize_ = 512;
 
-    Params targetParams_ = Params::defaults();
-    LaneCurves curves_ = defaultLaneCurves();
+    Params params_ = Params::defaults();
+    ModRoutes routes_ = defaultRoutes();
+    ModCurves curves_ = defaultModCurves();
+    Chords chords_ = defaultChords();
     Transport transport_{};
-    std::uint16_t chordMask_ = kDefaultChordMask;
 
-    // Live MIDI note & expression state (zero-allocation fixed tables).
-    std::array<std::uint8_t, 128> midiHeld_{};
-    std::array<std::uint8_t, 128> midiSustained_{};
-    std::array<std::uint8_t, 128> midiLatched_{};
-    int midiHeldCount_ = 0;
-    int midiSustainedCount_ = 0;
-    int midiLatchedCount_ = 0;
+    // MIDI.
+    std::array<std::uint8_t, 128> held_{};
+    std::array<std::uint8_t, 128> sustained_{};
+    std::array<std::uint8_t, 128> latched_{};
+    int heldCount_ = 0;
+    int sustainedCount_ = 0;
+    int latchedCount_ = 0;
     bool sustainDown_ = false;
-    double lastMidiVelocity_ = 0.85;
-    double pitchBendTargetSt_ = 0.0;
-    double modWheelTarget_ = 0.0;
-    bool prevHoldParam_ = false;
+    bool prevHold_ = false;
+    double velocity_ = 0.0;
+    double bendSt_ = 0.0;
+    double wheel_ = 0.0;
+    double pressure_ = 0.0;
 
-    struct Buffers {
-        std::array<CombVoice, kMaxChordVoices> voices{};
-
-        // 4x Hann^2 COLA Stereo STFT + spectral memory buffers.
-        hba::dsp::StereoStft<kFftSize> stft{};
-        std::array<float, kNumBins> tailReL{};
-        std::array<float, kNumBins> tailImL{};
-        std::array<float, kNumBins> tailReR{};
-        std::array<float, kNumBins> tailImR{};
-        std::array<float, kNumBins> freezeMagL{};
-        std::array<float, kNumBins> freezeMagR{};
-        std::array<float, kNumBins> freezePhaseL{};
-        std::array<float, kNumBins> freezePhaseR{};
-        std::array<float, kNumBins> maskL{};
-        std::array<float, kNumBins> maskR{};
-        std::array<float, kNumBins> workInMag{};
-        std::array<float, kNumBins> workPreTameMag{};
-        std::array<float, kNumBins> workOutMag{};
-        std::array<float, kNumBins> workCarrReL{};
-        std::array<float, kNumBins> workCarrImL{};
-        std::array<float, kNumBins> workCarrReR{};
-        std::array<float, kNumBins> workCarrImR{};
-        std::array<float, kNumBins> workCarrMag{};
-        std::array<float, kNumBins> tameBinSmooth{};
-        std::array<float, kNumBins> workTameGain{};
-        std::array<float, kNumBins> envMain{};
-        std::array<float, kNumBins> envCarr{};
-        std::array<float, kNumBins> internalCarrPhase{};
-
-        // Analysis-only zero-latency FFT ring for live Harmonic Comb / Live 0ms spectrum telemetry.
-        hba::dsp::RealFft<kFftSize> telFft{};
-        std::array<float, kFftSize> telWin{};
-        std::array<float, kFftSize> telInRing{};
-        std::array<float, kFftSize> telOutRing{};
-        std::array<float, kFftSize> telTimeIn{};
-        std::array<float, kFftSize> telTimeOut{};
-        std::array<float, kFftSize> telScratchRe{};
-        std::array<float, kFftSize> telScratchIm{};
-        std::array<float, kNumBins> telInRe{};
-        std::array<float, kNumBins> telInIm{};
-        std::array<float, kNumBins> telOutRe{};
-        std::array<float, kNumBins> telOutIm{};
-        std::array<float, kNumBins> telInMag{};
-        std::array<float, kNumBins> telOutMag{};
-        std::array<float, kNumBins> telTameGain{};
-    };
-
-    // Resolved active chord voice count & glide smoother.
-    int activeVoiceCount_ = 5;
-    double voiceGlideCoef_ = 0.02;
-
-    // Clocks for 4-lane modulation and the persistent control-rate counter.
+    // Clocks: the host's position (free-running when it stops), the note's (from the last hit), a free clock, and
+    // the note time of the last hit's end. Spin Rate integrated.
     double hostPpq_ = 0.0;
     double notePpq_ = 0.0;
-    double freeSec_ = 0.0;
     double noteSec_ = 0.0;
-    ControlState control_{};
-    int controlCountdown_ = 0;    // samples until the next updateControl(); 0 forces one at the next sample
-    int samplesSinceControl_ = 0; // control-rate smoother period
+    double freeSec_ = 0.0;
+    double releasePpq_ = -1.0;
+    std::uint32_t hitCount_ = 0;
+    std::int64_t lastHitSample_ = -1;
+    std::int64_t samples_ = 0;
+    double spinCycles_ = 0.0;
 
-    // Sub-safe LR4 crossover (cached coefs) + Unity Transient Shield + exact STFT latency alignment.
-    hba::dsp::Lr4Split subSplitL_{};
-    hba::dsp::Lr4Split subSplitR_{};
-    hba::dsp::SvfCoefs cachedXoverCoefs_{};
-    double lastSubHz_ = -1.0;
-    hba::dsp::TransientSplit transientSplit_{};
-    hba::dsp::DelayLine<double> subDelayL_{};
-    hba::dsp::DelayLine<double> subDelayR_{};
-    hba::dsp::DelayLine<double> transDelayL_{};
-    hba::dsp::DelayLine<double> transDelayR_{};
-    hba::dsp::DelayLine<double> dryBodyDelayL_{};
-    hba::dsp::DelayLine<double> dryBodyDelayR_{};
-    hba::dsp::DelayLine<double> combDelayL_{};
-    hba::dsp::DelayLine<double> combDelayR_{};
+    // The control tick's results, for the samples after it.
+    struct Control {
+        Params played = Params::defaults();
+        ModSourceValues sources{};
+        std::array<float, kModSlotCount> sends{};
+        std::array<double, kModCount> modSends{};
+        std::array<float, kModCount> modPhase{};
+        ModConfigs mods{};
+        hba::dsp::LaneClock clock{};
+        double targetColor = 0.7;
+        double targetGrit = 0.1;
+        double targetTalk = 0.0;
+        double matchTarget = 1.0;
+        bool frozen = false;
+        bool midiWaiting = false;
+        hba::dsp::BiquadCoefs air{};
+        hba::dsp::BiquadCoefs combTame{};
+        std::array<hba::dsp::SvfCoefs, 3> formant{};
+        std::array<double, 3> formantGain{};
+        double combTameCutDb = 0.0;
+    };
+    Control control_{};
+    int controlCountdown_ = 0;
 
-    // Pre-allocated heap storage for bulk STFT/Comb/FFT buffers so sizeof(Engine) stays < 8 KB
-    // (safe on Windows 1 MB thread stacks even with multiple stack-allocated processors).
+    // The chord as played: the voices' frequencies gliding (log2), the slot, the notes.
+    Voices voices_{};
+    std::array<double, kMaxVoices> voiceLog2_{};
+    std::array<int, kMaxVoices> notes_{};
+    int noteCount_ = 0;
+    Chord chordNow_{};
+    ProgressionPlace place_{};
+    std::int64_t lastStep_ = -1;
+    int lastSlot_ = -1;
+    std::uint16_t lastMidiMask_ = 0;
+    double random_ = 0.0;
+    std::uint32_t chordChanges_ = 0;
+    bool midiChord_ = false;
+
+    // Engines and their crossfade weights (lattice, comb, vocoder, freeze), and the STFT's state.
+    std::array<double, kEngineCount> engineWeight_{1.0, 0.0, 0.0, 0.0};
     std::unique_ptr<Buffers> buf_;
-    float compGainSmoothed_ = 1.0f;
+    bool stftRunning_ = true;
+    bool latticeRunning_ = false, combRunning_ = false;
+    // An engine below this crossfade weight is not run (and its state is cleared).
+    static constexpr double kEngineAudible = 1.0e-4;
+    bool zeroLatency_ = false; // Latency as prepared
     float freezeFade_ = 0.0f;
+    double frozenFade_ = 0.0; // the Lattice's and Comb's input let go while Freeze holds them
     bool freezeCaptured_ = false;
-    bool prevFreezeParam_ = false;
-    bool stftRunning_ = true; // false while Harmonic Comb / Live 0ms leave the STFT buffers stale
-    int telPos_ = 0;
-    int telHopCount_ = 0;
+    bool prevFreeze_ = false;
+    int vocoderBands_ = -1;
 
-    // Zero-latency live Auto-Tame resonant de-harsher (used in Live 0ms & Harmonic Comb modes).
-    hba::dsp::BiquadState liveTameL_{};
-    hba::dsp::BiquadState liveTameR_{};
-    double liveTameEnv_ = 0.0;
+    // The split, the shield and the alignment of everything to the STFT's latency.
+    hba::dsp::Lr4Split splitL_{}, splitR_{};
+    hba::dsp::Lr4Highpass wetHpL_{}, wetHpR_{};
+    hba::dsp::SvfCoefs splitCoefs_{};
+    double splitHz_ = -1.0;
+    hba::dsp::TransientSplit shield_{};
+    hba::dsp::DelayLine<double> subDelayL_{}, subDelayR_{};
+    hba::dsp::DelayLine<double> transDelayL_{}, transDelayR_{};
+    hba::dsp::DelayLine<double> bodyDelayL_{}, bodyDelayR_{};
+    hba::dsp::DelayLine<double> wetDelayL_{}, wetDelayR_{};
+    std::array<hba::dsp::BiquadState, 2> combTame_{};
+    double combEnv_ = 0.0;
+    std::array<std::array<hba::dsp::SvfState, 3>, 2> formantState_{};
 
-    // Post-color ADAA2 grit + Air high-shelf + DC blockers + ADAA1 safety ceiling. Sub + Transients take a
-    // matched oversampler trip and one-sample register (alignOs*/alignZ1*) so they stay phase-aligned.
+    // Levels: the input's and sidechain's followers, the shield's last hit, the matcher.
+    double inputRms_ = 0.0;
+    double sidechainRms_ = 0.0;
+    double dryPow_ = 0.0;
+    double wetPow_ = 0.0;
+    double matchGain_ = 1.0;
+    bool holdMatch_ = false;
+    double prevTransient_ = 0.0;
+
+    // The grit (oversampled ADAA2), the air shelf, the DC blockers and the ceiling.
+    EngineMode activeEngine() const noexcept PV_NONBLOCKING;
     int preparedOsFactor_ = 2;
     int gritLatency_ = 0;
-    hba::dsp::Oversampler osL_{};
-    hba::dsp::Oversampler osR_{};
-    hba::dsp::Oversampler alignOsL_{};
-    hba::dsp::Oversampler alignOsR_{};
-    double alignZ1L_ = 0.0;
-    double alignZ1R_ = 0.0;
-    hba::dsp::MultiShaperAdaa2 shaperL_{};
-    hba::dsp::MultiShaperAdaa2 shaperR_{};
-    hba::dsp::BiquadState airL_{};
-    hba::dsp::BiquadState airR_{};
-    hba::dsp::DcBlocker dcL_{};
-    hba::dsp::DcBlocker dcR_{};
-    hba::dsp::SoftClipAdaa1 clipL_{};
-    hba::dsp::SoftClipAdaa1 clipR_{};
+    hba::dsp::Oversampler osL_{}, osR_{}, alignOsL_{}, alignOsR_{};
+    double alignZ1L_ = 0.0, alignZ1R_ = 0.0;
+    hba::dsp::MultiShaperAdaa2 shaperL_{}, shaperR_{};
+    hba::dsp::BiquadState airL_{}, airR_{};
+    hba::dsp::DcBlocker dcL_{}, dcR_{};
+    hba::dsp::SoftClipAdaa1 clipL_{}, clipR_{};
     double grEnv_ = 1.0;
 
-    // Parameter & crossfade smoothers.
-    hba::dsp::Smoother smInputGain_{};
-    hba::dsp::Smoother smOutputGain_{};
-    hba::dsp::Smoother smSubGain_{};
-    hba::dsp::Smoother smColor_{};
-    hba::dsp::Smoother smShield_{};
-    hba::dsp::Smoother smGrit_{};
-    hba::dsp::Smoother smSubHz_{};
-    hba::dsp::Smoother smAirDb_{};
-    hba::dsp::Smoother smInHarm_{};
-    hba::dsp::Smoother smCombBlend_{};
-    hba::dsp::Smoother smMidiGate_{};
-    hba::dsp::Smoother smPitchBend_{};
-    hba::dsp::Smoother smModWheel_{};
-    hba::dsp::Smoother smCombDecay_{};
-    hba::dsp::Smoother smCombTilt_{};
-    hba::dsp::Smoother smCombFan_{};
+    hba::dsp::Smoother smInput_{}, smOutput_{}, smSub_{}, smColor_{}, smShield_{}, smGrit_{}, smSplit_{}, smTalk_{};
+    hba::dsp::Smoother smMidiGate_{}, smMatch_{};
 
-    // Built-in Demo Neuro Reese + Breakbeat Audition Generator.
-    double demoPhase1_ = 0.0;
-    double demoPhase2_ = 0.0;
-    double demoPhaseSub_ = 0.0;
-    double demoStepPhase_ = 0.0;
+    // The carrier's oscillators (one per voice, and its octave for Shimmer), its noise, and the frozen partials' walk.
+    std::array<double, kMaxVoices> carrierPhase_{};
+    std::array<double, kMaxVoices> carrierOctavePhase_{};
+    hba::dsp::XorShift32 noise_{};
+    hba::dsp::XorShift32 jitter_{};
+
+    // The resonators' shape as smoothed between control ticks.
+    struct ShapeSmooth {
+        double decayLog = 0.0, damp = 0.0, tilt = 0.0, partials = 0.0, stretch = 0.0, width = 0.0, spin = 0.0;
+    };
+    ShapeSmooth shapeSmooth_{};
+    bool shapePrimed_ = false;
+
+    // The built-in demo: a neuro reese and a break.
+    double demoPhase1_ = 0.0, demoPhase2_ = 0.0, demoPhaseSub_ = 0.0, demoStepPhase_ = 0.0;
     int demoStep_ = 0;
-    double demoKickEnv_ = 0.0;
-    double demoKickPhase_ = 0.0;
-    double demoSnareEnv_ = 0.0;
-    double demoHatEnv_ = 0.0;
-    hba::dsp::SvfState demoReeseFilterL_{};
-    hba::dsp::SvfState demoReeseFilterR_{};
-    hba::dsp::SvfState demoSnareFilter_{};
+    double demoKickEnv_ = 0.0, demoKickPhase_ = 0.0, demoSnareEnv_ = 0.0, demoHatEnv_ = 0.0;
+    hba::dsp::SvfState demoReeseL_{}, demoReeseR_{}, demoSnare_{};
     hba::dsp::SvfCoefs demoSnareCoefs_{};
-    double demoKickDecay_ = 0.9996;
-    double demoSnareDecay_ = 0.9997;
-    double demoHatDecay_ = 0.9988;
+    double demoKickDecay_ = 0.9996, demoSnareDecay_ = 0.9997, demoHatDecay_ = 0.9988;
     hba::dsp::XorShift32 demoRng_{};
 
-    // Telemetry + log-frequency bin mapping for 96-column spectrum display.
-    std::array<float, kSpectrumBins> specBinLo_{};
-    std::array<float, kSpectrumBins> specBinHi_{};
-    double scRms_ = 0.0;
+    // The analyser.
+    int analysePos_ = 0;
+    int analyseHop_ = 0;
+
     TelemetrySnapshot telemetry_{};
 };
 
