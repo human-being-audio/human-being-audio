@@ -18,7 +18,10 @@
     },
     "torus-glide": {
       "vst3": "Torus Glide", "qa": "torus-glide", "root": "TorusGlide", "nameAttr": "TorusGlidePresetName", "laneOffset": 1,
-      "metaChildAttrs": [["TorusGlideMatrix", "json", "matrix"], ["TorusGlideCurves", "lane1Curve", "lane1Curve"], ["TorusGlideCurves", "lane2Curve", "lane2Curve"]]
+      "strip": ["TorusGlideCurves"], "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["TorusGlideMatrix", "json", "matrix"], ["TorusGlideModCurves", "lane1Curve", "lane1Curve"],
+                         ["TorusGlideModCurves", "lane2Curve", "lane2Curve"], ["TorusGlideModCurves", "lane3Curve", "lane3Curve"],
+                         ["TorusGlideModCurves", "lane4Curve", "lane4Curve"]]
     },
     "strike-body": {"vst3": "Strike Body", "qa": "strike-body", "root": "StrikeBody", "nameAttr": "StrikeBodyPresetName", "laneOffset": 1},
     "lineage": {

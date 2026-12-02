@@ -5,6 +5,7 @@
 #include "Parameters.h"
 #include "Presets.h"
 #include "Resampler.h"
+#include "RouteStore.h"
 #include "StudioHistory.h"
 #include "Telemetry.h"
 #include "tg/engine.h"
@@ -55,13 +56,25 @@ class PluginProcessor final : public juce::AudioProcessor,
     Performance lastPerformance() const noexcept;
     Params currentParams() const noexcept { return values_.snapshot(); }
 
+    // The modulation matrix and the macros' names (the session's; a preset load replaces them).
+    ModRoutes routes() const { return modulation.routes(); }
+    void setRoutes(const ModRoutes& routes) {
+        modulation.setRoutes(routes);
+        resampler.invalidate();
+    }
+    MacroNames macroNames() const { return modulation.macroNames(); }
+    void setMacroNames(const MacroNames& names) { modulation.setMacroNames(names); }
+
     void setAudition(bool active) noexcept { auditionWanted_.store(active, std::memory_order_relaxed); }
     bool isAuditioning() const noexcept { return auditionWanted_.load(std::memory_order_relaxed); }
     void clearKeySwitch() noexcept { clearKeySwitchRequested_.store(true, std::memory_order_release); }
 
+    // Everything the user can change that a preset carries: one undo step restores it all.
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
-        LaneCurves curves = defaultLaneCurves();
+        ModCurves curves = defaultModCurves();
+        ModRoutes routes = defaultRoutes();
+        MacroNames macroNames = defaultMacroNames();
         SceneMatrix matrix = matrixForPack(0);
         std::string presetName;
 
@@ -70,7 +83,8 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     juce::AudioProcessorValueTreeState state;
     CurveStore curves;
-    MatrixStore matrix;
+    MatrixStore matrix; // the chord scenes
+    RouteStore modulation;
     Presets presets;
     Resampler resampler;
     TelemetryChannel telemetry;
@@ -91,9 +105,11 @@ class PluginProcessor final : public juce::AudioProcessor,
     int blockSize_ = 512;
     double standalonePpq_ = 0.0;
 
-    LaneCurves audioCurves_ = defaultLaneCurves();
+    ModCurves audioCurves_ = defaultModCurves();
+    ModRoutes audioRoutes_ = defaultRoutes();
     SceneMatrix audioMatrix_ = matrixForPack(0);
     OutMidiBuffer outMidi_{};
+    TelemetrySnapshot published_{}; // the block's telemetry, its meter gathered across the engine's slices
     juce::MidiBuffer generatedMidi_{};
     static constexpr int kMaxRenderFrames = 1024;
     std::array<float, kMaxRenderFrames> monoScratchR_{};
