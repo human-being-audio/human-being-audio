@@ -1,637 +1,459 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pv/engine.h"
+#include "pv/preset.h"
+
+#include <hba/dsp/lane_math.h>
+#include <hba/dsp/random.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <numbers>
+#include <sstream>
 #include <vector>
 
+using Catch::Approx;
+using namespace pv;
+
 namespace {
 
-double computeRms(const std::vector<float>& buf, int start) {
-    double sum = 0.0;
-    int cnt = 0;
-    for (int i = start; i < static_cast<int>(buf.size()); ++i) {
-        const double v = buf[static_cast<std::size_t>(i)];
-        sum += v * v;
-        ++cnt;
+constexpr double kFs = 48000.0;
+
+// A drum-and-bass-ish test signal: a detuned saw pair at 55 Hz, a noise hit every quarter at 172 BPM.
+struct TestSignal {
+    double p1 = 0.0, p2 = 0.3;
+    long n = 0;
+    hba::dsp::XorShift32 rng{11u};
+    void next(float& l, float& r) {
+        p1 += 55.0 * 1.006 / kFs;
+        p2 += 55.0 * 0.994 / kFs;
+        p1 -= std::floor(p1);
+        p2 -= std::floor(p2);
+        const long beat = static_cast<long>(kFs * 60.0 / 172.0);
+        const double hit = std::exp(-static_cast<double>(n % beat) / (0.01 * kFs)) * rng.nextBipolar() * 0.5;
+        l = static_cast<float>(0.25 * (2.0 * p1 - 1.0) + hit);
+        r = static_cast<float>(0.25 * (2.0 * p2 - 1.0) + hit);
+        ++n;
     }
-    return cnt > 0 ? std::sqrt(sum / static_cast<double>(cnt)) : 0.0;
+};
+
+std::unique_ptr<Engine> makeEngine(const Params& p, int os = 2) {
+    auto e = std::make_unique<Engine>();
+    e->setParams(p);
+    e->prepare(kFs, 512, os);
+    return e;
 }
 
-// Hann-windowed single-bin DFT magnitude of buf[start, start + n) at `hz`.
-double toneMagnitude(const std::vector<float>& buf, int start, int n, double hz, double sr) {
-    double re = 0.0;
-    double im = 0.0;
-    for (int i = 0; i < n; ++i) {
-        const double w = 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * static_cast<double>(i) / static_cast<double>(n));
-        const double ph = hba::dsp::kTwoPi * hz * static_cast<double>(start + i) / sr;
-        const double x = static_cast<double>(buf[static_cast<std::size_t>(start + i)]) * w;
-        re += x * std::cos(ph);
-        im -= x * std::sin(ph);
+// Renders `seconds` of the test signal in blocks of `block`, returns the interleaved output.
+std::vector<float> render(Engine& e, double seconds, int block, TestSignal& sig, double bpm = 172.0) {
+    const int total = static_cast<int>(seconds * kFs);
+    std::vector<float> inL(static_cast<std::size_t>(block)), inR(inL.size()), l(inL.size()), r(inL.size());
+    std::vector<float> out;
+    out.reserve(static_cast<std::size_t>(total) * 2);
+    int done = 0;
+    while (done < total) {
+        const int n = std::min(block, total - done);
+        for (int i = 0; i < n; ++i)
+            sig.next(inL[static_cast<std::size_t>(i)], inR[static_cast<std::size_t>(i)]);
+        e.setTransport({bpm, static_cast<double>(done) / kFs * bpm / 60.0, true});
+        e.process(inL.data(), inR.data(), nullptr, nullptr, l.data(), r.data(), n);
+        for (int i = 0; i < n; ++i) {
+            out.push_back(l[static_cast<std::size_t>(i)]);
+            out.push_back(r[static_cast<std::size_t>(i)]);
+        }
+        done += n;
     }
-    return std::hypot(re, im);
+    return out;
 }
 
-// Grit-only path: Live 0ms, Color 0, no Shield/Air/limiter/lanes, so the body is the dry high band.
-pv::Params gritOnlyParams(int quality) {
-    auto p = pv::Params::defaults();
-    p.set(pv::ParamId::quality, static_cast<float>(quality));
-    p.set(pv::ParamId::latencyMode, static_cast<float>(pv::LatencyMode::live0ms));
-    p.set(pv::ParamId::color, 0.0f);
-    p.set(pv::ParamId::transientShield, 0.0f);
-    p.set(pv::ParamId::grit, 1.0f);
-    p.set(pv::ParamId::airDb, 0.0f);
-    p.set(pv::ParamId::limitOn, 0.0f);
-    p.set(pv::ParamId::subLockHz, 50.0f);
-    for (int l = 0; l < pv::kLaneCount; ++l)
-        p.set(pv::laneParam(l, pv::LaneField::on), 0.0f);
-    return p;
+double rmsDb(const std::vector<float>& x, std::size_t from = 0) {
+    double s = 0.0;
+    for (std::size_t i = from; i < x.size(); ++i)
+        s += static_cast<double>(x[i]) * static_cast<double>(x[i]);
+    return 10.0 * std::log10(s / static_cast<double>(std::max<std::size_t>(1, x.size() - from)) + 1.0e-30);
+}
+
+// The largest jump in the output's second difference over a window, relative to its typical size: a click stands
+// out as a spike many times the signal's own curvature.
+double clickiness(const std::vector<float>& x, std::size_t from) {
+    std::vector<double> d2;
+    for (std::size_t i = from + 4; i + 2 < x.size(); i += 2)
+        d2.push_back(std::abs(static_cast<double>(x[i + 2]) - 2.0 * x[i] + static_cast<double>(x[i - 2])));
+    std::vector<double> sorted = d2;
+    std::nth_element(sorted.begin(), sorted.begin() + static_cast<long>(sorted.size() * 99 / 100), sorted.end());
+    const double p99 = sorted[sorted.size() * 99 / 100];
+    return *std::max_element(d2.begin(), d2.end()) / std::max(p99, 1.0e-9);
 }
 
 } // namespace
 
-TEST_CASE("Prism Vein Engine stays finite across all 4 engines, MIDI chords, sidechain, and latency modes",
+TEST_CASE("Every engine plays finite, bounded audio in both latency modes, with MIDI chords and a sidechain",
           "[engine]") {
-    constexpr double sr = 48000.0;
-    constexpr int total = 16384;
-    constexpr int block = 256;
-
-    std::vector<float> inL(total), inR(total), scL(total), scR(total), outL(total), outR(total);
-    for (int i = 0; i < total; ++i) {
-        const double t = static_cast<double>(i) / sr;
-        const double saw = 2.0 * (t * 55.0 - std::floor(t * 55.0)) - 1.0;
-        const double sub = std::sin(hba::dsp::kTwoPi * 55.0 * t);
-        inL[static_cast<std::size_t>(i)] = static_cast<float>(0.35 * saw + 0.35 * sub);
-        inR[static_cast<std::size_t>(i)] = static_cast<float>(0.32 * saw + 0.35 * sub);
-        scL[static_cast<std::size_t>(i)] = static_cast<float>(0.3 * std::sin(hba::dsp::kTwoPi * 349.23 * t) +
-                                                              0.25 * std::sin(hba::dsp::kTwoPi * 523.25 * t));
-        scR[static_cast<std::size_t>(i)] = static_cast<float>(0.3 * std::sin(hba::dsp::kTwoPi * 415.30 * t) +
-                                                              0.25 * std::sin(hba::dsp::kTwoPi * 622.25 * t));
-    }
-
-    for (int latMode = 0; latMode <= 1; ++latMode) {
-        for (int eng = 0; eng < 4; ++eng) {
-            pv::Engine engine;
-            auto p = pv::Params::defaults();
-            p.set(pv::ParamId::engineMode, static_cast<float>(eng));
-            p.set(pv::ParamId::latencyMode, static_cast<float>(latMode));
-            p.set(pv::ParamId::color, 0.90f);
-            p.set(pv::ParamId::decay, 0.55f);
-            p.set(pv::ParamId::tame, 0.60f);
-            p.set(pv::ParamId::grit, 0.35f);
-            engine.setParams(p);
-            engine.prepare(sr, block);
-
-            CHECK(engine.latencySamples() ==
-                  (latMode == 1 ? 0 : pv::Engine::kFftSize) + pv::Engine::gritLatencySamples(2));
-
-            for (int off = 0; off < total; off += block) {
-                if (off == 4096) {
-                    engine.noteOn(53, 0.9f);
-                    engine.noteOn(56, 0.85f);
-                    engine.noteOn(60, 0.9f);
-                    engine.noteOn(63, 0.8f);
-                    engine.noteOn(67, 0.85f);
+    for (int mode = 0; mode < kEngineCount; ++mode)
+        for (int latency = 0; latency < 2; ++latency) {
+            Params p = Params::defaults();
+            p.set(ParamId::engine, static_cast<float>(mode));
+            p.set(ParamId::latencyMode, static_cast<float>(latency));
+            p.set(ParamId::progression, static_cast<float>(Progression::halfBar));
+            p.set(ParamId::spin, 0.8f);
+            p.set(ParamId::talk, 0.6f);
+            p.set(ParamId::drive, 0.7f);
+            auto e = makeEngine(p);
+            TestSignal sig;
+            auto out = render(*e, 1.0, 256, sig);
+            e->noteOn(48, 0.8f);
+            e->noteOn(55, 0.7f);
+            e->noteOn(63, 0.9f);
+            std::vector<float> sc(256, 0.1f), in(256, 0.0f), l(256), r(256);
+            for (int b = 0; b < 100; ++b) {
+                for (int i = 0; i < 256; ++i) {
+                    sc[static_cast<std::size_t>(i)] = static_cast<float>(0.2 * std::sin(0.05 * (b * 256 + i)));
+                    in[static_cast<std::size_t>(i)] = static_cast<float>(0.3 * std::sin(0.013 * (b * 256 + i)));
                 }
-                const int n = std::min(block, total - off);
-                engine.process(inL.data() + off, inR.data() + off, scL.data() + off, scR.data() + off,
-                               outL.data() + off, outR.data() + off, n);
+                e->process(in.data(), in.data(), sc.data(), sc.data(), l.data(), r.data(), 256);
+                for (int i = 0; i < 256; ++i) {
+                    REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+                    REQUIRE(std::abs(l[static_cast<std::size_t>(i)]) <= 1.0f);
+                    REQUIRE(std::abs(r[static_cast<std::size_t>(i)]) <= 1.0f);
+                }
             }
+            for (float s : out)
+                REQUIRE(std::isfinite(s));
+            const auto& t = e->telemetry();
+            CHECK(t.midiChord);
+            CHECK(t.voiceCount == 3);
+            CHECK(t.sidechainConnected);
+            CHECK(t.latencySamples == (latency == 1 ? 0 : Engine::kFftSize) + Engine::gritLatencySamples(2));
+        }
+}
 
-            for (int i = 0; i < total; ++i) {
-                REQUIRE(std::isfinite(outL[static_cast<std::size_t>(i)]));
-                REQUIRE(std::isfinite(outR[static_cast<std::size_t>(i)]));
-                REQUIRE(std::abs(outL[static_cast<std::size_t>(i)]) <= 1.2f);
-                REQUIRE(std::abs(outR[static_cast<std::size_t>(i)]) <= 1.2f);
-            }
-            CHECK(computeRms(outL, 4096) > 0.05);
-            CHECK(computeRms(outR, 4096) > 0.05);
+TEST_CASE("The output does not depend on the host's block size", "[engine]") {
+    for (int mode = 0; mode < kEngineCount; ++mode) {
+        Params p = Params::defaults();
+        p.set(ParamId::engine, static_cast<float>(mode));
+        p.set(ParamId::progression, static_cast<float>(Progression::halfBar));
+        p.set(ParamId::spin, 0.5f);
+        p.set(modParam(0, ModField::rate), 9.0f); // 1/16: a fast modulator
+        TestSignal a, b;
+        auto e1 = makeEngine(p), e2 = makeEngine(p);
+        const auto x = render(*e1, 0.6, 512, a);
+        const auto y = render(*e2, 0.6, 37, b);
+        REQUIRE(x.size() == y.size());
+        double maxDiff = 0.0;
+        for (std::size_t i = 0; i < x.size(); ++i)
+            maxDiff = std::max(maxDiff, static_cast<double>(std::abs(x[i] - y[i])));
+        INFO("engine " << mode);
+        // The transport is read per block, so a 37-sample host advances its ppq in smaller steps; everything else is
+        // on the 32-sample control tick.
+        CHECK(maxDiff < 1.0e-4);
+    }
+}
+
+TEST_CASE("A route with an empty response is bit-identical to the same route without one", "[engine]") {
+    Params p = Params::defaults();
+    ModRoutes a = defaultRoutes(), b = defaultRoutes();
+    for (auto& r : b)
+        r.map = hba::dsp::MapCurve{};
+    for (auto& r : a)
+        r.map = hba::dsp::maps::make({}); // an empty map, made
+    auto e1 = makeEngine(p), e2 = makeEngine(p);
+    e1->setRoutes(a);
+    e2->setRoutes(b);
+    TestSignal s1, s2;
+    CHECK(render(*e1, 0.5, 256, s1) == render(*e2, 0.5, 256, s2));
+}
+
+TEST_CASE("A macro route moves what it is routed to, and the engine reports the value it played", "[engine]") {
+    Params p = Params::defaults();
+    p.set(ParamId::macro1, 0.0f);
+    auto e = makeEngine(p);
+    ModRoutes routes{};
+    routes[0] = makeRoute(ModSource::macro1, ParamId::decay, 1.0f); // three octaves at full
+    e->setRoutes(routes);
+    TestSignal sig;
+    (void)render(*e, 0.05, 256, sig);
+    CHECK(e->telemetry().played[static_cast<std::size_t>(ParamId::decay)] == Approx(1200.0f));
+    p.set(ParamId::macro1, 0.5f);
+    e->setParams(p);
+    (void)render(*e, 0.05, 256, sig);
+    CHECK(e->telemetry().played[static_cast<std::size_t>(ParamId::decay)] == Approx(1200.0f * std::exp2(1.5f)));
+    CHECK(e->telemetry().source[static_cast<std::size_t>(ModSource::macro1)] == Approx(0.5f));
+    CHECK(e->telemetry().route[0] == Approx(0.5f));
+}
+
+TEST_CASE("The Motion modulators play the shared timing the editor draws", "[engine]") {
+    // The phase the engine reports equals laneTimePhase of the time and clock it reports, at every block.
+    for (int mode : {0, 1}) {
+        Params p = Params::defaults();
+        p.set(modParam(0, ModField::on), 1.0f);
+        p.set(modParam(0, ModField::mode), static_cast<float>(mode));
+        p.set(modParam(0, ModField::rate), 6.0f);
+        p.set(modParam(0, ModField::feel), 2.0f);
+        p.set(modParam(0, ModField::speed), 1.5f);
+        p.set(modParam(0, ModField::swing), 0.62f);
+        p.set(modParam(0, ModField::phase), 45.0f);
+        auto e = makeEngine(p);
+        std::vector<float> in(128, 0.0f), l(128), r(128);
+        for (int b = 0; b < 400; ++b) {
+            e->setTransport({150.0, static_cast<double>(b * 128) / kFs * 2.5, true});
+            e->process(in.data(), in.data(), nullptr, nullptr, l.data(), r.data(), 128);
+            const auto& t = e->telemetry();
+            const double expected = hba::dsp::laneTimePhaseAt(t.modTime[0], t.modClock[0]);
+            REQUIRE(t.modPhase[0] == Approx(expected).margin(1.0e-6));
         }
     }
 }
 
-TEST_CASE("Prism Vein Sub-Safe LR4 bypass keeps 55 Hz sub mono and phase-intact even at 100% Color", "[engine]") {
-    constexpr double sr = 48000.0;
-    constexpr int total = 12288;
-    std::vector<float> inL(total), inR(total), outL(total), outR(total);
-    for (int i = 0; i < total; ++i) {
-        const double s = 0.5 * std::sin(hba::dsp::kTwoPi * 55.0 * static_cast<double>(i) / sr);
-        inL[static_cast<std::size_t>(i)] = static_cast<float>(s * 1.1);
-        inR[static_cast<std::size_t>(i)] = static_cast<float>(s * 0.7);
+TEST_CASE("The progression steps the chord with the host's bars and the voices follow it", "[engine]") {
+    Params p = Params::defaults();
+    p.set(ParamId::progression, static_cast<float>(Progression::oneBar));
+    p.set(ParamId::glideMs, 0.0f);
+    p.set(ParamId::detune, 0.0f);
+    auto e = makeEngine(p);
+    const Chords chords = defaultChords();
+    e->setChords(chords);
+    std::vector<float> in(256, 0.0f), l(256), r(256);
+    const double bpm = 120.0;
+    for (int bar = 0; bar < 4; ++bar) {
+        // A little into the bar.
+        const double ppq = 4.0 * bar + 0.5;
+        for (int b = 0; b < 3; ++b) {
+            e->setTransport({bpm, ppq + b * 256 / kFs * 2.0, true});
+            e->process(in.data(), in.data(), nullptr, nullptr, l.data(), r.data(), 256);
+        }
+        const auto& t = e->telemetry();
+        CHECK(t.slot == bar);
+        CHECK(t.chord == chords[static_cast<std::size_t>(bar)]);
+        std::array<int, kMaxVoices> notes{};
+        const int n = chordNotes(chords[static_cast<std::size_t>(bar)], 0, notes);
+        REQUIRE(t.voiceCount == n);
+        CHECK(t.voiceHz[0] == Approx(440.0 * std::exp2((notes[0] - 69) / 12.0)).epsilon(1.0e-5));
     }
-
-    pv::Engine engine;
-    auto p = pv::Params::defaults();
-    p.set(pv::ParamId::color, 1.0f);
-    p.set(pv::ParamId::subLockHz, 120.0f);
-    p.set(pv::ParamId::subMono, 1.0f);
-    p.set(pv::ParamId::grit, 0.0f);
-    p.set(pv::ParamId::airDb, 0.0f);
-    engine.setParams(p);
-    engine.prepare(sr, 256);
-
-    for (int off = 0; off < total; off += 256)
-        engine.process(inL.data() + off, inR.data() + off, nullptr, nullptr, outL.data() + off, outR.data() + off, 256);
-
-    double maxSideErr = 0.0;
-    for (int i = 4096; i < total; ++i)
-        maxSideErr = std::max(maxSideErr, std::abs(static_cast<double>(outL[static_cast<std::size_t>(i)]) -
-                                                   static_cast<double>(outR[static_cast<std::size_t>(i)])));
-
-    const double rmsIn = 0.5 * (computeRms(inL, 4096) + computeRms(inR, 4096));
-    const double rmsOut = computeRms(outL, 4096);
-    CHECK(rmsOut == Catch::Approx(rmsIn).margin(0.06));
-    CHECK(maxSideErr < 0.01);
 }
 
-TEST_CASE("Prism Vein Bark Auto-Tame actively and symmetrically attenuates harsh 3.4 kHz resonant spikes", "[engine]") {
-    constexpr double sr = 48000.0;
-    constexpr int total = 16384;
-    std::vector<float> inL(total), inR(total), outNoTameL(total), outNoTameR(total), outTamedL(total), outTamedR(total);
-
-    hba::dsp::XorShift32 rng;
-    rng.seed(12345u);
-    for (int i = 0; i < total; ++i) {
-        const double whistle = 0.48 * std::sin(hba::dsp::kTwoPi * 3492.3 * static_cast<double>(i) / sr);
-        const double bed = 0.12 * rng.nextBipolar();
-        inL[static_cast<std::size_t>(i)] = static_cast<float>(whistle + bed);
-        inR[static_cast<std::size_t>(i)] = static_cast<float>(whistle + bed);
+TEST_CASE("Freeze holds the Lattice ringing after the input stops", "[engine]") {
+    for (bool frozen : {false, true}) {
+        Params p = Params::defaults();
+        p.set(ParamId::color, 1.0f);
+        p.set(ParamId::decay, 200.0f);
+        p.set(ParamId::shield, 0.0f);
+        p.set(ParamId::freeze, frozen ? 1.0f : 0.0f);
+        p.set(ParamId::subLevelDb, -24.0f);
+        auto e = makeEngine(p);
+        TestSignal sig;
+        // Let it ring in unfrozen, then freeze (or not), then silence.
+        Params warm = p;
+        warm.set(ParamId::freeze, 0.0f);
+        e->setParams(warm);
+        (void)render(*e, 1.0, 256, sig);
+        e->setParams(p);
+        (void)render(*e, 0.05, 256, sig);
+        std::vector<float> in(256, 0.0f), l(256), r(256);
+        double first = 0.0, last = 0.0;
+        for (int b = 0; b < 400; ++b) {
+            e->process(in.data(), in.data(), nullptr, nullptr, l.data(), r.data(), 256);
+            double s = 0.0;
+            for (float v : l)
+                s += static_cast<double>(v) * static_cast<double>(v);
+            if (b == 20)
+                first = s;
+            if (b == 399)
+                last = s;
+        }
+        const double fall = 10.0 * std::log10((last + 1.0e-30) / (first + 1.0e-30));
+        INFO("frozen " << frozen << " fall " << fall);
+        if (frozen)
+            CHECK(fall > -6.0); // a minute to -60 dB: two seconds lose about 2 dB
+        else
+            CHECK(fall < -60.0);
     }
-
-    auto runWith = [&](float tameVal, std::vector<float>& oL, std::vector<float>& oR) -> float {
-        pv::Engine eng;
-        auto p = pv::Params::defaults();
-        p.set(pv::ParamId::color, 1.0f);
-        p.set(pv::ParamId::tame, tameVal);
-        p.set(pv::ParamId::tameFocusHz, 3500.0f);
-        p.set(pv::ParamId::tameSelect, 0.85f);
-        p.set(pv::ParamId::grit, 0.0f);
-        p.set(pv::ParamId::limitOn, 0.0f);
-        p.set(pv::ParamId::airDb, 0.0f);
-        eng.setParams(p);
-        eng.prepare(sr, 256);
-        for (int off = 0; off < total; off += 256)
-            eng.process(inL.data() + off, inR.data() + off, nullptr, nullptr, oL.data() + off, oR.data() + off, 256);
-        return eng.telemetry().tamePeakDb;
-    };
-
-    const float cutOff = runWith(0.0f, outNoTameL, outNoTameR);
-    const float cutOn = runWith(1.0f, outTamedL, outTamedR);
-
-    CHECK(cutOff < 0.1f);
-    CHECK(cutOn > 2.5f);
-    CHECK(computeRms(outTamedL, 4096) < computeRms(outNoTameL, 4096) * 0.92);
 }
 
-TEST_CASE("Prism Vein MIDI-only mode gates wet cleanly, sustains on CC64, and tracks Pitch Bend", "[engine]") {
-    constexpr double sr = 48000.0;
-    constexpr int block = 256;
-    pv::Engine engine;
-    auto p = pv::Params::defaults();
-    p.set(pv::ParamId::pitchSource, static_cast<float>(pv::PitchSource::midi));
-    p.set(pv::ParamId::color, 1.0f);
-    p.set(pv::ParamId::grit, 0.0f);
-    p.set(pv::ParamId::airDb, 0.0f);
-    engine.setParams(p);
-    engine.prepare(sr, block);
-
-    std::vector<float> inL(block), inR(block), outL(block), outR(block);
-    auto fillSaw = [&](int offset) {
-        for (int i = 0; i < block; ++i) {
-            const double t = static_cast<double>(offset + i) / sr;
-            const float s = static_cast<float>(0.35 * (2.0 * (t * 220.0 - std::floor(t * 220.0)) - 1.0));
-            inL[static_cast<std::size_t>(i)] = s;
-            inR[static_cast<std::size_t>(i)] = s;
-        }
-    };
-
-    // 1. No MIDI notes held -> midiWaiting == true.
-    for (int blk = 0; blk < 16; ++blk) {
-        fillSaw(blk * block);
-        engine.process(inL.data(), inR.data(), nullptr, nullptr, outL.data(), outR.data(), block);
-    }
-    CHECK(engine.telemetry().midiWaiting);
-    CHECK_FALSE(engine.telemetry().midiActive);
-
-    // 2. Press MIDI chord + engage Sustain Pedal -> midiActive == true even after noteOff.
-    engine.noteOn(53, 0.9f);
-    engine.noteOn(60, 0.9f);
-    engine.setSustainPedal(true);
-    engine.setPitchBend(5.0f);
-    for (int blk = 0; blk < 16; ++blk) {
-        fillSaw((16 + blk) * block);
-        engine.process(inL.data(), inR.data(), nullptr, nullptr, outL.data(), outR.data(), block);
-    }
-    CHECK(engine.telemetry().midiActive);
-    CHECK_FALSE(engine.telemetry().midiWaiting);
-    CHECK(engine.telemetry().pitchBendSt == Catch::Approx(5.0f).margin(0.25f));
-
-    // Release keys while sustain pedal stays down -> chord stays latched!
-    engine.noteOff(53);
-    engine.noteOff(60);
-    for (int blk = 0; blk < 8; ++blk) {
-        fillSaw((32 + blk) * block);
-        engine.process(inL.data(), inR.data(), nullptr, nullptr, outL.data(), outR.data(), block);
-    }
-    CHECK(engine.telemetry().midiActive);
-
-    // Lift sustain pedal -> returns cleanly to midiWaiting!
-    engine.setSustainPedal(false);
-    for (int blk = 0; blk < 8; ++blk) {
-        fillSaw((40 + blk) * block);
-        engine.process(inL.data(), inR.data(), nullptr, nullptr, outL.data(), outR.data(), block);
-    }
-    CHECK(engine.telemetry().midiWaiting);
-    CHECK_FALSE(engine.telemetry().midiActive);
-}
-
-TEST_CASE("Prism Vein Carrier Morph scales linearly with input level (no quadratic distortion)", "[engine]") {
-    constexpr double sr = 48000.0;
-    constexpr int total = 12288;
-    auto runGain = [&](double gain) {
-        pv::Engine eng;
-        auto p = pv::Params::defaults();
-        p.set(pv::ParamId::engineMode, static_cast<float>(pv::EngineMode::carrierMorph));
-        p.set(pv::ParamId::color, 1.0f);
-        p.set(pv::ParamId::tame, 0.0f);
-        p.set(pv::ParamId::grit, 0.0f);
-        p.set(pv::ParamId::limitOn, 0.0f);
-        p.set(pv::ParamId::airDb, 0.0f);
-        eng.setParams(p);
-        eng.prepare(sr, 256);
-
-        std::vector<float> inL(total), inR(total), outL(total), outR(total);
-        for (int i = 0; i < total; ++i) {
-            const double t = static_cast<double>(i) / sr;
-            const float x = static_cast<float>(gain * (2.0 * (t * 220.0 - std::floor(t * 220.0)) - 1.0));
-            inL[static_cast<std::size_t>(i)] = x;
-            inR[static_cast<std::size_t>(i)] = x;
-        }
-        for (int off = 0; off < total; off += 256)
-            eng.process(inL.data() + off, inR.data() + off, nullptr, nullptr, outL.data() + off, outR.data() + off,
-                        256);
-        return computeRms(outL, 4096);
-    };
-
-    const double rmsFull = runGain(0.40);
-    const double rmsQuarter = runGain(0.10);
-    REQUIRE(rmsFull > 0.05);
-    REQUIRE(rmsQuarter > 0.01);
-    // Linear scaling means ratio should stay tightly around 4.0 (not 16.0!).
-    const double ratio = rmsFull / rmsQuarter;
-    CHECK(ratio == Catch::Approx(4.0).margin(0.45));
-}
-
-static_assert(sizeof(pv::Engine) < 16384, "pv::Engine must remain stack-safe on 1 MB Windows stacks");
-
-TEST_CASE("Prism Vein Engine switching, Freeze capture, Grit zero-crossing, and multi-rate blocks stay click-free",
-          "[engine]") {
-    constexpr double sr = 48000.0;
-    constexpr int block = 137; // prime odd block size
-    pv::Engine engine;
-    auto p = pv::Params::defaults();
-    p.set(pv::ParamId::demoAudition, 1.0f);
-    p.set(pv::ParamId::color, 0.85f);
-    engine.setParams(p);
-    engine.prepare(sr, block);
-
-    std::vector<float> zero(block, 0.0f), outL(block), outR(block);
-    float prevL = 0.0f;
-    float maxJump = 0.0f;
-
-    for (int blk = 0; blk < 120; ++blk) {
-        if (blk == 30)
-            p.set(pv::ParamId::engineMode, static_cast<float>(pv::EngineMode::harmonicComb));
-        if (blk == 60)
-            p.set(pv::ParamId::engineMode, static_cast<float>(pv::EngineMode::chordLattice));
-        if (blk == 80)
-            p.set(pv::ParamId::freeze, 1.0f);
-        if (blk == 95) {
-            p.set(pv::ParamId::freeze, 0.0f);
-            p.set(pv::ParamId::grit, 0.0f);
-        }
-        if (blk == 105)
-            p.set(pv::ParamId::grit, 0.45f);
-        engine.setParams(p);
-        engine.process(zero.data(), zero.data(), nullptr, nullptr, outL.data(), outR.data(), block);
-        for (int i = 0; i < block; ++i) {
-            REQUIRE(std::isfinite(outL[static_cast<std::size_t>(i)]));
-            REQUIRE(std::isfinite(outR[static_cast<std::size_t>(i)]));
-            if (blk >= 10)
-                maxJump = std::max(maxJump, std::abs(outL[static_cast<std::size_t>(i)] - prevL));
-            prevL = outL[static_cast<std::size_t>(i)];
-        }
-    }
-    // No harsh sample-to-sample discontinuities across mode switch, freeze toggle, or grit 0% sweep
-    // (the demo loop's own steepest edge is ~0.055 per sample).
-    CHECK(maxJump < 0.08f);
-
-    // Multi-rate stability check (44.1 kHz, 96 kHz, 192 kHz) + Live 0ms real spectrum check.
-    for (double testSr : {44100.0, 96000.0, 192000.0}) {
-        pv::Engine srEng;
-        auto sp = pv::Params::defaults();
-        sp.set(pv::ParamId::latencyMode, static_cast<float>(pv::LatencyMode::live0ms));
-        srEng.setParams(sp);
-        srEng.prepare(testSr, 256);
-        std::vector<float> sIn(256), sOutL(256), sOutR(256);
-        for (int blk = 0; blk < 24; ++blk) {
-            for (int i = 0; i < 256; ++i)
-                sIn[static_cast<std::size_t>(i)] =
-                    static_cast<float>(0.45 * std::sin(hba::dsp::kTwoPi * 1000.0 * (blk * 256 + i) / testSr));
-            srEng.process(sIn.data(), sIn.data(), nullptr, nullptr, sOutL.data(), sOutR.data(), 256);
-            for (int i = 0; i < 256; ++i) {
-                REQUIRE(std::isfinite(sOutL[static_cast<std::size_t>(i)]));
-                REQUIRE(std::isfinite(sOutR[static_cast<std::size_t>(i)]));
+TEST_CASE("Freezing a ringing Lattice keeps the ring at the level it had", "[engine]") {
+    // Two runs alike up to the moment the input stops: one lets the ring fade, the other freezes it there. Past the
+    // engine's own delay (the first ~20 ms out are still the input), the frozen ring is at least as loud as the fading
+    // one, block by block, at every Decay: Freeze holds the ring (a minute to -60 dB), it does not turn it down.
+    for (float decayMs : {80.0f, 200.0f, 1200.0f, 6000.0f}) {
+        std::array<std::array<double, 12>, 2> level{};
+        for (bool frozen : {false, true}) {
+            Params p = Params::defaults();
+            p.set(ParamId::color, 1.0f);
+            p.set(ParamId::decay, decayMs);
+            p.set(ParamId::shield, 0.0f);
+            p.set(ParamId::subLevelDb, -24.0f);
+            auto e = makeEngine(p);
+            TestSignal sig;
+            (void)render(*e, 1.0, 256, sig);
+            p.set(ParamId::freeze, frozen ? 1.0f : 0.0f);
+            e->setParams(p);
+            std::vector<float> in(256, 0.0f), l(256), r(256);
+            for (auto& block : level[frozen ? 1u : 0u]) {
+                e->process(in.data(), in.data(), nullptr, nullptr, l.data(), r.data(), 256);
+                for (std::size_t i = 0; i < l.size(); ++i)
+                    block += static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i];
             }
         }
-        // In Live 0ms, real FFT telemetry must show strong energy around 1 kHz (col ~52) vs 14 kHz (col ~90).
-        const auto& tel = srEng.telemetry();
-        float midPeak = 0.0f;
-        for (int c = 46; c <= 58; ++c)
-            midPeak = std::max(midPeak, tel.inSpectrum[static_cast<std::size_t>(c)]);
-        CHECK(midPeak > tel.inSpectrum[90] + 0.25f);
-    }
-}
-
-TEST_CASE("Prism Vein Demo Audition generates stereo audio without external input", "[engine]") {
-    pv::Engine engine;
-    auto p = pv::Params::defaults();
-    p.set(pv::ParamId::demoAudition, 1.0f);
-    engine.setParams(p);
-    engine.prepare(48000.0, 256);
-
-    std::vector<float> zero(256, 0.0f), outL(8192, 0.0f), outR(8192, 0.0f);
-    for (int off = 0; off < 8192; off += 256)
-        engine.process(zero.data(), zero.data(), nullptr, nullptr, outL.data() + off, outR.data() + off, 256);
-
-    CHECK(computeRms(outL, 2048) > 0.04);
-    CHECK(computeRms(outR, 2048) > 0.04);
-}
-
-TEST_CASE("Prism Vein 1x Quality shapes Grit at the base rate with full-strength harmonics", "[engine]") {
-    // 375 Hz = 128-sample period at 48 kHz; harmonics 2..12 stay well below Nyquist.
-    constexpr double sr = 48000.0;
-    constexpr double f0 = 375.0;
-    constexpr int total = 32768;
-    constexpr int start = 16384;
-    constexpr int window = 16384;
-
-    const auto thdDb = [&](int quality) {
-        pv::Engine engine;
-        const auto params = gritOnlyParams(quality);
-        engine.setParams(params);
-        engine.prepare(sr, 256, pv::qualityFactor(params));
-        std::vector<float> in(total), outL(total), outR(total);
-        for (int i = 0; i < total; ++i)
-            in[static_cast<std::size_t>(i)] =
-                static_cast<float>(0.3 * std::sin(hba::dsp::kTwoPi * f0 * static_cast<double>(i) / sr));
-        for (int off = 0; off < total; off += 256)
-            engine.process(in.data() + off, in.data() + off, nullptr, nullptr, outL.data() + off, outR.data() + off,
-                           256);
-        double harmonicPower = 0.0;
-        for (int h = 2; h <= 12; ++h) {
-            const double m = toneMagnitude(outL, start, window, f0 * h, sr);
-            harmonicPower += m * m;
-        }
-        return 20.0 * std::log10(std::sqrt(harmonicPower) / toneMagnitude(outL, start, window, f0, sr));
-    };
-
-    const double thd1x = thdDb(0);
-    const double thd2x = thdDb(1);
-    const double thd4x = thdDb(2);
-    CAPTURE(thd1x, thd2x, thd4x);
-    // 1x shapes every base-rate sample: shaping only one of four oversampled sub-samples would read ~9 dB weaker.
-    CHECK(std::abs(thd1x - thd4x) < 1.5);
-    CHECK(std::abs(thd2x - thd4x) < 1.5);
-}
-
-TEST_CASE("Prism Vein spectral engines restart clean after leaving Harmonic Comb", "[engine]") {
-    constexpr double sr = 48000.0;
-    constexpr int block = 256;
-    for (const auto mode : {pv::EngineMode::chordLattice, pv::EngineMode::carrierMorph, pv::EngineMode::glassFreeze}) {
-        pv::Engine engine;
-        auto p = pv::Params::defaults();
-        p.set(pv::ParamId::engineMode, static_cast<float>(mode));
-        p.set(pv::ParamId::decay, 0.0f);
-        p.set(pv::ParamId::grit, 0.0f);
-        p.set(pv::ParamId::limitOn, 0.0f);
-        engine.setParams(p);
-        engine.prepare(sr, block);
-
-        hba::dsp::XorShift32 rng;
-        rng.seed(0x5eedu);
-        std::vector<float> noise(block), zero(block, 0.0f), outL(block), outR(block);
-        const auto run = [&](int blocks, bool loud) {
-            float peak = 0.0f;
-            for (int b = 0; b < blocks; ++b) {
-                for (auto& v : noise)
-                    v = static_cast<float>(0.5 * rng.nextBipolar());
-                const float* in = loud ? noise.data() : zero.data();
-                engine.process(in, in, nullptr, nullptr, outL.data(), outR.data(), block);
-                for (int i = 0; i < block; ++i)
-                    peak = std::max(peak, std::max(std::abs(outL[static_cast<std::size_t>(i)]),
-                                                   std::abs(outR[static_cast<std::size_t>(i)])));
-            }
-            return peak;
-        };
-
-        run(94, true); // 0.5 s spectral engine on loud noise
-        p.set(pv::ParamId::engineMode, static_cast<float>(pv::EngineMode::harmonicComb));
-        engine.setParams(p);
-        run(47, true);   // STFT stops mid-signal once the comb crossfade completes
-        run(375, false); // 2 s of silence lets the comb ring out
-        CHECK(run(1, false) < 1.0e-5f);
-
-        p.set(pv::ParamId::engineMode, static_cast<float>(mode));
-        engine.setParams(p);
-        CAPTURE(static_cast<int>(mode));
-        // Silent input must stay silent: no 2-second-old STFT accumulators or spectral tails.
-        CHECK(run(19, false) < 1.0e-5f);
-    }
-}
-
-TEST_CASE("Prism Vein Harmonic Comb reaches its lowest -2 Oct pitch at 192 kHz without clamping", "[engine]") {
-    constexpr double sr = 192000.0;
-    constexpr int block = 512;
-    constexpr int total = 288000; // 1.5 s
-    pv::Engine engine;
-    auto p = pv::Params::defaults();
-    p.set(pv::ParamId::latencyMode, static_cast<float>(pv::LatencyMode::live0ms));
-    p.set(pv::ParamId::engineMode, static_cast<float>(pv::EngineMode::harmonicComb));
-    p.set(pv::ParamId::octaveShift, 0.0f); // -2 Oct
-    p.set(pv::ParamId::color, 1.0f);
-    p.set(pv::ParamId::velToColor, 0.0f);
-    p.set(pv::ParamId::inHarmMix, 0.0f);
-    p.set(pv::ParamId::transientShield, 0.0f);
-    p.set(pv::ParamId::grit, 0.0f);
-    p.set(pv::ParamId::airDb, 0.0f);
-    p.set(pv::ParamId::tame, 0.0f);
-    p.set(pv::ParamId::stereoFan, 0.0f);
-    p.set(pv::ParamId::decay, 1.0f);
-    p.set(pv::ParamId::limitOn, 0.0f);
-    p.set(pv::ParamId::subLevelDb, -12.0f);
-    p.set(pv::ParamId::subLockHz, 50.0f);
-    for (int l = 0; l < pv::kLaneCount; ++l)
-        p.set(pv::laneParam(l, pv::LaneField::on), 0.0f);
-    engine.setParams(p);
-    engine.setChordMask(0x0001u); // C only -> MIDI 24 (32.70 Hz) at -2 Oct
-    engine.prepare(sr, block);
-
-    hba::dsp::XorShift32 rng;
-    rng.seed(7u);
-    std::vector<float> in(total), outL(total), outR(total);
-    for (auto& v : in)
-        v = static_cast<float>(0.2 * rng.nextBipolar());
-    for (int off = 0; off < total; off += block)
-        engine.process(in.data() + off, in.data() + off, nullptr, nullptr, outL.data() + off, outR.data() + off,
-                       std::min(block, total - off));
-
-    const auto autocorr = [&](int lag) {
-        double num = 0.0;
-        double den = 0.0;
-        for (int i = total / 3; i < total - lag; ++i) {
-            const auto a = static_cast<double>(outL[static_cast<std::size_t>(i)]);
-            num += a * static_cast<double>(outL[static_cast<std::size_t>(i + lag)]);
-            den += a * a;
-        }
-        return num / den;
-    };
-    const double atPitch = autocorr(5871);    // 192000 / 32.703 Hz
-    const double atOldClamp = autocorr(4088); // the period a 4096-sample ring would clamp to (47 Hz)
-    CAPTURE(atPitch, atOldClamp);
-    CHECK(atPitch > 0.4);
-    CHECK(atOldClamp < 0.2);
-}
-
-namespace {
-
-// Live 0ms or STFT path with Color 0 (dry body), no Air/limiter/lanes; Shield and the Sub split stay on so
-// the Sub + Transient bypass and the mid/high Grit path must stay aligned.
-pv::Params alignmentParams(int quality, bool live, float grit) {
-    auto p = pv::Params::defaults();
-    p.set(pv::ParamId::quality, static_cast<float>(quality));
-    p.set(pv::ParamId::latencyMode, live ? 1.0f : 0.0f);
-    p.set(pv::ParamId::color, 0.0f);
-    p.set(pv::ParamId::grit, grit);
-    p.set(pv::ParamId::airDb, 0.0f);
-    p.set(pv::ParamId::limitOn, 0.0f);
-    for (int l = 0; l < pv::kLaneCount; ++l)
-        p.set(pv::laneParam(l, pv::LaneField::on), 0.0f);
-    return p;
-}
-
-std::vector<float> renderLeft(const pv::Params& p, const std::vector<float>& in, int block,
-                              const pv::Params* switchTo = nullptr, int switchAt = -1) {
-    pv::Engine engine;
-    engine.setParams(p);
-    engine.prepare(48000.0, block, pv::qualityFactor(p));
-    const int n = static_cast<int>(in.size());
-    std::vector<float> outL(in.size()), outR(in.size());
-    for (int off = 0; off < n; off += block) {
-        if (switchTo != nullptr && off == switchAt)
-            engine.setParams(*switchTo);
-        const int count = std::min(block, n - off);
-        engine.process(in.data() + off, in.data() + off, nullptr, nullptr, outL.data() + off, outR.data() + off, count);
-    }
-    return outL;
-}
-
-} // namespace
-
-TEST_CASE("Prism Vein Grit keeps latency and phase constant as it crosses 0%", "[engine]") {
-    constexpr int total = 32768;
-    constexpr int settle = 4096;
-    hba::dsp::XorShift32 rng;
-    rng.seed(99u);
-    std::vector<float> noise(total);
-    for (auto& v : noise)
-        v = static_cast<float>(0.25 * rng.nextBipolar());
-    std::vector<float> impulse(4096, 0.0f);
-    impulse[100] = 1.0f;
-
-    for (int quality = 0; quality < 3; ++quality) {
-        for (const bool live : {true, false}) {
-            const auto off = alignmentParams(quality, live, 0.0f);
-            const auto on = alignmentParams(quality, live, 0.0005f);
-            CAPTURE(quality, live);
-
-            pv::Engine engine;
-            engine.setParams(off);
-            engine.prepare(48000.0, 256, pv::qualityFactor(off));
-            const int expected =
-                (live ? 0 : pv::Engine::kFftSize) + pv::Engine::gritLatencySamples(pv::qualityFactor(off));
-            CHECK(engine.latencySamples() == expected);
-
-            // The impulse lands on the reported latency with Grit off and just on.
-            for (const auto* params : {&off, &on}) {
-                const auto ir = renderLeft(*params, impulse, 256);
-                const auto peak =
-                    std::max_element(ir.begin(), ir.end(), [](float a, float b) { return std::abs(a) < std::abs(b); });
-                CHECK(static_cast<int>(peak - ir.begin()) - 100 == expected);
-            }
-
-            // 0.05% Grit is a near-null against 0%: the paths line up (a 5-sample lag would leave a +3 dB residual).
-            const auto outOff = renderLeft(off, noise, 256);
-            const auto outOn = renderLeft(on, noise, 256);
-            double diff = 0.0;
-            double ref = 0.0;
-            for (int i = settle; i < total; ++i) {
-                const double d = static_cast<double>(outOn[static_cast<std::size_t>(i)]) -
-                                 static_cast<double>(outOff[static_cast<std::size_t>(i)]);
-                diff += d * d;
-                ref += static_cast<double>(outOff[static_cast<std::size_t>(i)]) *
-                       static_cast<double>(outOff[static_cast<std::size_t>(i)]);
-            }
-            const double nullDb = 10.0 * std::log10(diff / ref);
-            CAPTURE(nullDb);
-            CHECK(nullDb < -60.0);
-
-            // Switching 0% -> 0.05% mid-stream never steps away from the 0% render.
-            const auto outSwitch = renderLeft(off, noise, 256, &on, 16384);
-            double maxDev = 0.0;
-            for (int i = 16000; i < 20000; ++i)
-                maxDev = std::max(maxDev, std::abs(static_cast<double>(outSwitch[static_cast<std::size_t>(i)]) -
-                                                   static_cast<double>(outOff[static_cast<std::size_t>(i)])));
-            CAPTURE(maxDev);
-            CHECK(maxDev < 1.0e-3);
+        for (std::size_t b = 4; b < 12; ++b) {
+            const double held = 10.0 * std::log10((level[1][b] + 1.0e-30) / (level[0][b] + 1.0e-30));
+            INFO("decay " << decayMs << " ms, block " << b << ": frozen against fading " << held << " dB");
+            CHECK(held > -0.5);
+            if (b < 6) // just past the stop the two are still one ring: held where it was, not turned up either
+                CHECK(held < 2.0);
         }
     }
 }
 
-TEST_CASE("Prism Vein output is independent of the host block size with fast lanes", "[engine]") {
-    constexpr int total = 24000;
-    hba::dsp::XorShift32 rng;
-    rng.seed(7u);
-    std::vector<float> noise(total);
-    for (auto& v : noise)
-        v = static_cast<float>(0.3 * rng.nextBipolar());
-
-    for (const auto mode : {pv::EngineMode::harmonicComb, pv::EngineMode::chordLattice}) {
-        for (const bool live : {true, false}) {
-            auto p = pv::Params::defaults();
-            p.set(pv::ParamId::engineMode, static_cast<float>(mode));
-            p.set(pv::ParamId::latencyMode, live ? 1.0f : 0.0f);
-            p.set(pv::ParamId::color, 1.0f);
-            constexpr std::array targets{pv::LaneTarget::decay, pv::LaneTarget::tilt, pv::LaneTarget::fan,
-                                         pv::LaneTarget::shift};
-            for (int l = 0; l < pv::kLaneCount; ++l) {
-                p.set(pv::laneParam(l, pv::LaneField::on), 1.0f);
-                p.set(pv::laneParam(l, pv::LaneField::mode), static_cast<float>(pv::LaneMode::freeRun));
-                p.set(pv::laneParam(l, pv::LaneField::hz), 3.0f + 2.0f * static_cast<float>(l));
-                p.set(pv::laneParam(l, pv::LaneField::depth), 0.8f);
-                p.set(pv::laneParam(l, pv::LaneField::target),
-                      static_cast<float>(targets[static_cast<std::size_t>(l)]));
+TEST_CASE("Turning Decay or Damp while frozen leaves the held ring as it is", "[engine]") {
+    // A frozen ring rings a minute whatever Decay says: two frozen runs, one with Decay and Damp moved under the
+    // held ring, play the same level over the next half second (a chord's partials beat, so block by block would not).
+    std::array<double, 2> level{};
+    for (bool moved : {false, true}) {
+        Params p = Params::defaults();
+        p.set(ParamId::color, 1.0f);
+        p.set(ParamId::decay, 200.0f);
+        p.set(ParamId::shield, 0.0f);
+        p.set(ParamId::subLevelDb, -24.0f);
+        auto e = makeEngine(p);
+        TestSignal sig;
+        (void)render(*e, 1.0, 256, sig);
+        p.set(ParamId::freeze, 1.0f);
+        e->setParams(p);
+        std::vector<float> in(256, 0.0f), l(256), r(256);
+        for (int b = 0; b < 100; ++b) {
+            if (b == 20 && moved) {
+                p.set(ParamId::decay, 4000.0f);
+                p.set(ParamId::damp, 0.9f);
+                e->setParams(p);
             }
-            const auto reference = renderLeft(p, noise, 64);
-            for (const int block : {137, 512, 2048}) {
-                CAPTURE(static_cast<int>(mode), live, block);
-                // Lanes run on the control stride, not once per call (which made 512 vs 64 differ by 2.5 dB RMS).
-                CHECK(renderLeft(p, noise, block) == reference);
+            e->process(in.data(), in.data(), nullptr, nullptr, l.data(), r.data(), 256);
+            if (b < 22)
+                continue;
+            for (std::size_t i = 0; i < l.size(); ++i)
+                level[moved ? 1u : 0u] += static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i];
+        }
+    }
+    const double change = 10.0 * std::log10((level[1] + 1.0e-30) / (level[0] + 1.0e-30));
+    INFO("moving Decay and Damp under the held ring changed it by " << change << " dB");
+    CHECK(std::abs(change) < 0.5);
+}
+
+TEST_CASE("Once the input stops the colour rings out for its Decay: the level matcher holds", "[engine]") {
+    // The tail falls at the same rate with the matcher as with it held still (from 0.5 s, past the hold's own glide):
+    // it does not follow the dry's 0.4 s average down, which cut a 6 s Decay to ~4.4 s.
+    for (float decayMs : {1200.0f, 6000.0f}) {
+        std::array<double, 2> slope{};
+        for (bool held : {false, true}) {
+            Params p = Params::defaults();
+            p.set(ParamId::color, 1.0f);
+            p.set(ParamId::decay, decayMs);
+            p.set(ParamId::shield, 0.0f);
+            p.set(ParamId::subLevelDb, -24.0f);
+            auto e = makeEngine(p);
+            TestSignal sig;
+            (void)render(*e, 2.0, 256, sig);
+            if (held)
+                e->holdLevelMatch(true);
+            std::vector<float> in(256, 0.0f), l(256), r(256);
+            const auto windowDb = [&] { // 0.25 s
+                double s = 0.0;
+                for (int b = 0; b < 47; ++b) {
+                    e->process(in.data(), in.data(), nullptr, nullptr, l.data(), r.data(), 256);
+                    for (std::size_t i = 0; i < l.size(); ++i)
+                        s += static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i];
+                }
+                return 10.0 * std::log10(s + 1.0e-30);
+            };
+            (void)windowDb();
+            (void)windowDb();
+            const double from = windowDb(); // 0.5 to 0.75 s
+            (void)windowDb();
+            (void)windowDb();
+            const double to = windowDb(); // 1.25 to 1.5 s
+            slope[held ? 1u : 0u] = (to - from) / (static_cast<double>(3 * 47 * 256) / kFs);
+        }
+        INFO("decay " << decayMs << " ms: " << slope[0] << " dB/s with the matcher, " << slope[1] << " held");
+        CHECK(std::abs(slope[0] - slope[1]) < 0.5);
+    }
+}
+
+TEST_CASE("Switching engines, chords, Freeze and Grit stays free of clicks", "[engine]") {
+    Params p = Params::defaults();
+    p.set(ParamId::progression, static_cast<float>(Progression::halfBar));
+    p.set(ParamId::glideMs, 30.0f);
+    auto e = makeEngine(p);
+    TestSignal sig;
+    std::vector<float> all;
+    for (int step = 0; step < 16; ++step) {
+        p.set(ParamId::engine, static_cast<float>(step % kEngineCount));
+        p.set(ParamId::freeze, (step / 4) % 2 == 1 ? 1.0f : 0.0f);
+        p.set(ParamId::grit, (step % 3) == 0 ? 0.0f : 0.3f);
+        e->setParams(p);
+        const auto part = render(*e, 0.25, 256, sig);
+        all.insert(all.end(), part.begin(), part.end());
+    }
+    // The test signal's own hits are sharp: a click is a spike far above them.
+    CHECK(clickiness(all, static_cast<std::size_t>(kFs)) < 40.0);
+}
+
+TEST_CASE("The level matcher holds the colour at the dry body's loudness across engines and decays", "[engine]") {
+    // Within 3 dB of the dry body's RMS once settled, for every engine at Color 100%, inside the matcher's +/-24 dB.
+    TestSignal ref;
+    // Without the grit and the ceiling, which would treat the colour's peakier waveform differently.
+    Params dryP = Params::defaults();
+    dryP.set(ParamId::color, 0.0f);
+    dryP.set(ParamId::shield, 0.0f);
+    dryP.set(ParamId::grit, 0.0f);
+    dryP.set(ParamId::limitOn, 0.0f);
+    auto dry = makeEngine(dryP);
+    const double dryDb = rmsDb(render(*dry, 6.0, 256, ref), static_cast<std::size_t>(kFs * 8.0));
+    int held = 0; // cases inside the matcher's range: most must be, or the check below proves little
+    for (int mode = 0; mode < kEngineCount; ++mode)
+        for (float decay : {150.0f, 1200.0f, 6000.0f}) {
+            Params p = dryP;
+            p.set(ParamId::color, 1.0f);
+            p.set(ParamId::engine, static_cast<float>(mode));
+            p.set(ParamId::decay, decay);
+            auto e = makeEngine(p);
+            TestSignal sig;
+            const double wetDb = rmsDb(render(*e, 6.0, 256, sig), static_cast<std::size_t>(kFs * 8.0));
+            const float matched = e->telemetry().matchDb;
+            INFO("engine " << mode << " decay " << decay << " wet " << wetDb << " dry " << dryDb << " match "
+                           << matched);
+            // A long Lattice ring on an input out of the chord's key catches little but the hits: the matcher can lift
+            // it 24 dB and no further (it would lift the noise floor with it).
+            if (matched < kMatchRangeDb - 0.1) {
+                CHECK(std::abs(wetDb - dryDb) < 3.0);
+                ++held;
+            } else {
+                CHECK(wetDb < dryDb);
             }
         }
+    CHECK(held >= 9); // of 12
+}
+
+TEST_CASE("The engine's CPU at the worst case (twelve voices, sixteen partials)", "[engine][timing]") {
+    for (int mode = 0; mode < kEngineCount; ++mode) {
+        Params p = Params::defaults();
+        p.set(ParamId::engine, static_cast<float>(mode));
+        p.set(ParamId::partials, 16.0f);
+        p.set(ParamId::spin, 1.0f);
+        p.set(ParamId::talk, 1.0f);
+        auto e = makeEngine(p, 4);
+        for (int n = 0; n < 12; ++n)
+            e->noteOn(48 + n * 2, 0.9f);
+        TestSignal sig;
+        const auto start = std::chrono::steady_clock::now();
+        (void)render(*e, 10.0, 256, sig);
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        INFO("engine " << mode << ": " << seconds * 10.0 << "% of one core");
+        CHECK(seconds < 2.0); // under 20% of a core, generously: the real figure is printed with -s
+        WARN("engine " << mode << " uses " << seconds * 10.0 << "% of one core at 48 kHz, 4x grit, 12 x 16 modes");
     }
 }

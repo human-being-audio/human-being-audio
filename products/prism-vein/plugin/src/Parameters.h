@@ -4,7 +4,6 @@
 #include "pv/params.h"
 
 #include <hba/host/parameters.h>
-#include <juce_audio_processors/juce_audio_processors.h>
 
 namespace pv {
 
@@ -16,7 +15,7 @@ class ParameterValues {
     Params snapshot() const noexcept;
 
   private:
-    hba::host::ParameterSnapshotter<Params, decltype(kParamSpecs)> snap_;
+    hba::host::ParameterSnapshotter<Params, std::array<ParamSpec, kParamCount>> snap_;
 };
 
 } // namespace pv

@@ -338,6 +338,8 @@ void Graph::mouseDown(const visage::MouseEvent& e) {
     if (index < 0)
         return;
     Handle& h = handles_[static_cast<std::size_t>(index)];
+    if (near < 0 && h.grabOnly)
+        return;
     if (e.shouldTriggerPopup()) {
         if (primary(h) >= 0)
             showControlMenu(ctx_, *this, primary(h), e.position);

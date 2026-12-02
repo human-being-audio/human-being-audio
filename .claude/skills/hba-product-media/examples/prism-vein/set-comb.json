@@ -15,14 +15,13 @@
    "color": 20,
    "stem": "~/.cache/hba-media/stems/stem-fifths.wav",
    "clip": "Saw Fifths",
-   "preset": "12-live-0ms-neuro-jam",
+   "preset": "13-growl-pit",
    "state": {
-    "color": 0.5,
-    "inHarmMix": 0.66
+    "color": 0.55
    },
    "params": {
     "decay": 0.5,
-    "tame": 0.5,
+    "drive": 0.5,
     "grit": 0.3
    },
    "automation": {
@@ -40,7 +39,7 @@
       0.5
      ]
     ],
-    "tame": [
+    "drive": [
      [
       0,
       0.3
@@ -71,7 +70,7 @@
    },
    "lanes": [
     "decay",
-    "tame",
+    "drive",
     "grit"
    ]
   }

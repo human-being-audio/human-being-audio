@@ -3,7 +3,7 @@ hba_product(prism-vein)
 
 juce_add_plugin(PrismVein
     PRODUCT_NAME "${HBA_name}"
-    DESCRIPTION "Phase-locked spectral colorizer, MIDI chord vocoder and Bark auto-tame resonator"
+    DESCRIPTION "Chord resonator and spectral colour effect"
     COMPANY_NAME "${HBA_publisher}"
     COMPANY_WEBSITE "${HBA_website}"
     BUNDLE_ID "${HBA_bundle}"
@@ -24,6 +24,8 @@ file(GLOB PV_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.jso
 juce_add_binary_data(PrismVeinPresets HEADER_NAME PrismVeinPresetsData.h NAMESPACE PrismVeinPresetsData SOURCES ${PV_PRESET_FILES})
 
 target_sources(PrismVein PRIVATE
+    src/ChordStore.cpp
+    src/ChordStore.h
     src/Parameters.cpp
     src/Parameters.h
     src/PluginEditor.cpp
@@ -34,8 +36,8 @@ target_sources(PrismVein PRIVATE
     src/PluginProcessor.h
     src/Presets.cpp
     src/Presets.h
-    src/StateStore.cpp
-    src/StateStore.h
+    src/RouteStore.cpp
+    src/RouteStore.h
     src/Telemetry.h)
 
 target_include_directories(PrismVein PUBLIC src)

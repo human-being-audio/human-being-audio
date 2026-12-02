@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "ChordStore.h"
 #include "Parameters.h"
 #include "Presets.h"
-#include "StateStore.h"
+#include "RouteStore.h"
 #include "StudioHistory.h"
 #include "Telemetry.h"
 #include "pv/engine.h"
@@ -38,7 +39,8 @@ class PluginProcessor final : public juce::AudioProcessor,
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 1.8; }
+    // The longest ring the routes can reach (Freeze: for ever), plus the latency.
+    double getTailLengthSeconds() const override;
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -50,23 +52,31 @@ class PluginProcessor final : public juce::AudioProcessor,
     void setStateInformation(const void* data, int size) override;
 
     Params currentParams() const noexcept { return values_.snapshot(); }
+    ModRoutes routes() const { return modulation.routes(); }
+    void setRoutes(const ModRoutes& routes) { modulation.setRoutes(routes); }
+    MacroNames macroNames() const { return modulation.macroNames(); }
+    void setMacroNames(const MacroNames& names) { modulation.setMacroNames(names); }
 
+    // Everything the user can change that a preset carries: one undo step restores it all.
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
-        AudioExtraState extra{};
+        ModCurves curves = defaultModCurves();
+        ModRoutes routes = defaultRoutes();
+        MacroNames macroNames = defaultMacroNames();
+        Chords chords = defaultChords();
         std::string presetName;
 
         bool operator==(const HistorySnapshot&) const = default;
     };
 
+    // The session format: 2 since the studio kit (Prism Vein 1 wrote none).
+    static constexpr int kStateVersion = 2;
+    static inline const juce::Identifier kStateVersionId{"PrismVeinState"};
+
     juce::AudioProcessorValueTreeState state;
-
-  private:
-    ParameterValues values_;
-    Engine engine_;
-
-  public:
-    StateStore stateStore;
+    CurveStore curves;
+    ChordStore chords;
+    RouteStore modulation;
     Presets presets;
     TelemetryChannel telemetry;
     hba::studio::History<HistorySnapshot> history;
@@ -80,17 +90,22 @@ class PluginProcessor final : public juce::AudioProcessor,
     Transport readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
+    ParameterValues values_;
+    Engine engine_;
     std::array<hba::dsp::DelayLine<float>, 2> dryDelay_;
     hba::host::MidiExpressionParser midiParser_{2.0f};
     double sampleRate_ = 48000.0;
     int blockSize_ = 512;
     double standalonePpq_ = 0.0;
 
-    std::uint16_t audioChordMask_ = kDefaultChordMask;
-    LaneCurves audioCurves_ = defaultLaneCurves();
-    std::vector<float> monoScratchR_;
+    ModCurves audioCurves_ = defaultModCurves();
+    ModRoutes audioRoutes_ = defaultRoutes();
+    Chords audioChords_ = defaultChords();
+    static constexpr int kMaxRenderFrames = 1024;
+    std::array<float, kMaxRenderFrames> monoScratchR_{};
 
     std::atomic<bool> pendingPrepare_{false};
+    bool bypassed_ = false; // audio thread only: the last block was bypassed
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

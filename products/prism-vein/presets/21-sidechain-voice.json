@@ -1,0 +1,333 @@
+{
+    "format": "prism-vein-preset",
+    "version": 2,
+    "name": "Sidechain Voice",
+    "category": "Vocode",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "engine": "Vocoder",
+        "color": 0.9,
+        "decay": 260.0,
+        "shift": 0.0,
+        "tilt": -3.0,
+        "damp": 0.35,
+        "partials": 10.0,
+        "stretch": 0.0,
+        "series": "Harmonic",
+        "drive": 0.0,
+        "detune": 8.0,
+        "morph": 0.3,
+        "bands": 28.0,
+        "carrier": "Sidechain",
+        "freeze": false,
+        "shimmer": 0.15,
+        "progression": "Hold",
+        "chord": "Chord 1",
+        "octave": "0 oct",
+        "glideMs": 60.0,
+        "width": 0.7,
+        "spin": 0.0,
+        "spinRate": 0.4,
+        "vowel": 0.0,
+        "talk": 0.0,
+        "size": 0.0,
+        "shield": 0.5,
+        "shieldSens": 0.5,
+        "subLockHz": 110.0,
+        "subLevelDb": 0.0,
+        "tame": 0.4,
+        "tameFocusHz": 3400.0,
+        "tameSelect": 0.5,
+        "grit": 0.08,
+        "gritType": "Tube",
+        "airDb": 1.5,
+        "inputDb": 0.0,
+        "outputDb": 0.0,
+        "ceilingDb": -0.3,
+        "limitOn": true,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "carrierTilt": 0.0,
+        "hold": false,
+        "tuning": "Equal",
+        "subMono": true,
+        "chordSource": "MIDI, else progression",
+        "mod1On": false,
+        "mod1Rate": "2 bars",
+        "mod1Phase": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Sine",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 0.5,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.5,
+        "mod2On": false,
+        "mod2Rate": "1 bar",
+        "mod2Phase": 0.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Triangle",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 0.5,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.5,
+        "mod3On": true,
+        "mod3Rate": "1/8",
+        "mod3Phase": 0.0,
+        "mod3Depth": 0.0,
+        "mod3Shape": "Square",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Sync",
+        "mod3Hz": 0.5,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.5,
+        "mod4On": false,
+        "mod4Rate": "1/4",
+        "mod4Phase": 0.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Sine",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 0.5,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.5
+    },
+    "chords": [
+        [
+            "F",
+            "G",
+            "Ab",
+            "C",
+            "Eb"
+        ]
+    ],
+    "macroNames": [
+        "Bright",
+        "Tail",
+        "Gate",
+        "Blend",
+        "Punch",
+        "Grit",
+        "Weight",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Sidechain",
+            "dest": "shimmer",
+            "amount": 0.3
+        },
+        {
+            "source": "Mod 3",
+            "dest": "color",
+            "amount": -1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Mod 3",
+            "dest": "color",
+            "amount": -1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "carrierTilt",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "decay",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "mod3Depth",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "color",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shield",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shieldSens",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputDb",
+            "amount": -0.06
+        },
+        {
+            "source": "Macro 6",
+            "dest": "grit",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 6",
+            "dest": "carrierTilt",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputDb",
+            "amount": -0.08
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLockHz",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputDb",
+            "amount": -0.05
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "decay",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 8",
+            "dest": "spin",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "spinRate",
+            "amount": 1.0
+        }
+    ]
+}

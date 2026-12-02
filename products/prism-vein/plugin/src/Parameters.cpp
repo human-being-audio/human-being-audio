@@ -6,15 +6,17 @@
 namespace pv {
 
 juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout() {
+    // The table's own normalisation (real = min + span * norm^skew, 0 logarithmic), its text and its typed values
+    // ("2.4k", "-3 dB", "1.2 s", "E-I 40%") reach the host as they reach the editor.
     return hba::host::makeParameterLayout(
         kParamSpecs,
         [](const ParamSpec& s) {
             return juce::NormalisableRange<float>(
-                s.low, s.high,
-                [s](float, float, float norm) { return fromNormalised(s, std::clamp(norm, 0.0f, 1.0f)); },
+                s.min, s.max, [s](float, float, float norm) { return fromNormalised(s, std::clamp(norm, 0.0f, 1.0f)); },
                 [s](float, float, float val) { return toNormalised(s, val); });
         },
-        [](const ParamSpec& s, float v) { return formatValue(s, v); });
+        [](const ParamSpec& s, float v) { return formatValue(s, v); },
+        [](const ParamSpec& s, std::string_view text) { return parseValueText(s, text); });
 }
 
 ParameterValues::ParameterValues(const juce::AudioProcessorValueTreeState& state) : snap_(state, kParamSpecs) {}

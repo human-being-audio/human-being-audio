@@ -1,5 +1,7 @@
 add_library(pv_engine STATIC
+    include/pv/banks.h
     include/pv/engine.h
+    src/banks.cpp
     src/engine.cpp)
 
 target_include_directories(pv_engine PUBLIC include)

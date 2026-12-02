@@ -1,41 +1,46 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Prism Vein presets (JSON, version 2): the parameters under "params" (macro1..macro8 among them), the four chords
+// ("chords": root first), the macros' names, the modulation matrix's routes (with their response maps) and the
+// Motion modulators' drawn curves ("mod1Curve".."mod4Curve", written for a modulator whose shape is Custom).
 #pragma once
 
+#include "pv/chords.h"
+#include "pv/modulation.h"
+#include "pv/modulators.h"
 #include "pv/params.h"
 
-#include <hba/dsp/curve.h>
-
-#include <array>
-#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace pv {
 
-using LaneCurves = std::array<hba::dsp::Curve, static_cast<std::size_t>(kLaneCount)>;
+inline constexpr int kPresetVersion = 2;
 
-inline LaneCurves defaultLaneCurves() noexcept PV_NONBLOCKING {
-    return {
-        hba::dsp::curves::sine(),
-        hba::dsp::curves::triangle(),
-        hba::dsp::curves::rampUp(),
-        hba::dsp::curves::rampDown(),
-    };
-}
-
-struct Preset {
-    std::string name = "Iridescent F Min9";
-    std::string category = "Color Bass";
+struct PresetData {
+    std::string name = "Init";
+    std::string category = "Color";
     Params params = Params::defaults();
-    std::uint16_t chordMask = kDefaultChordMask;
-    LaneCurves curves = defaultLaneCurves();
+    Chords chords = defaultChords();
+    ModRoutes routes = defaultRoutes();
+    ModCurves curves = defaultModCurves();
+    MacroNames macroNames = defaultMacroNames();
 };
 
-// Preset JSON: "name", "category", "chordMask" (12-bit pitch-class mask, bit 0 = C), every parameter by key,
-// and "lane<N>Curve" point arrays for lanes whose shape is Custom. Unknown keys and bad values are
-// rejected (with a message in `error`), matching Lineage and Pole Field.
-std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);
-std::string serialisePreset(const Preset& preset);
+// A preset's parameters leave out what belongs to the session: Quality, Latency and the demo loop.
+bool presetCarries(ParamId id) noexcept;
+
+std::optional<PresetData> parsePresetJson(std::string_view json, std::string* error = nullptr);
+std::string serialisePresetJson(const PresetData& preset);
+
+// Session state: every slot in order (an unreadable route is left empty, an unreadable list gives the defaults).
+ModRoutes parseRoutes(std::string_view json);
+std::string serialiseRoutes(const ModRoutes& routes);
+std::optional<MacroNames> parseMacroNames(std::string_view json);
+std::string serialiseMacroNames(const MacroNames& names);
+std::optional<ModCurves> parseModCurves(std::string_view json);
+std::string serialiseModCurves(const ModCurves& curves);
+
+std::string modCurveKey(int mod);
 
 } // namespace pv

@@ -1,16 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="334" height="334" viewBox="0 0 334 334">
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <!-- Input beam entering left face -->
-    <line x1="22" y1="186" x2="112" y2="162" stroke="#e6ebf0" stroke-width="18"/>
-    <!-- Refracted spectral harmonic veins exiting right face -->
-    <line x1="202" y1="138" x2="312" y2="96" stroke="#3ee5a0" stroke-width="16"/>
-    <line x1="210" y1="158" x2="314" y2="144" stroke="#38e8ff" stroke-width="18"/>
-    <line x1="216" y1="178" x2="312" y2="192" stroke="#a884ff" stroke-width="16"/>
-    <line x1="222" y1="198" x2="306" y2="238" stroke="#f5a638" stroke-width="14"/>
-    <!-- Obsidian crystal prism triangle -->
-    <polygon points="164,54 248,256 80,256" fill="#0d121a" stroke="#e6ebf0" stroke-width="20"/>
-    <!-- Internal dispersion core -->
-    <line x1="118" y1="164" x2="206" y2="158" stroke="#38e8ff" stroke-width="12"/>
-    <circle cx="118" cy="164" r="10" fill="#38e8ff" stroke="none"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="334" height="334" viewBox="0 0 334 334"><path d="M140,79 L65,255 L215,255 Z" fill="none" stroke="#f3f1ec" stroke-opacity="0.55" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><path d="M15,167 H102.5" fill="none" stroke="#f3f1ec" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><path d="M194.86,121.00 L319,83.05" fill="none" stroke="#f3f1ec" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><path d="M214.46,167.00 L319,167.00" fill="none" stroke="#f3f1ec" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><path d="M234.06,213.00 L319,238.97" fill="none" stroke="#f3f1ec" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><circle cx="102.5" cy="167" r="27" fill="#f3f1ec"/></svg>

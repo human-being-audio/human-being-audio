@@ -189,28 +189,28 @@ const PRODUCT_DETAILS = {
     credits: "Includes 36 factory presets, 4-slot Kit Composer, Sub-Link sidechain alignment, Undo/Redo and A/B compare.",
   },
   "prism-vein": {
-    kind: "Spectral colorizer",
+    kind: "Chord resonator & spectral colour",
     hue: 212,
     bpm: 172,
     form: "lattice",
-    alt: "Prism Vein’s 60 FPS Spectral Prism Lattice with interactive 12-note chord strip, upward harmonic bloom and downward Bark Auto-Tame overlay, COLOR/LATTICE switcher, four movement lanes, and Voice footer bar",
-    body: "Turn raw neuro reeses, drum breaks and growls into phase-locked harmonic glass. Drive four real-time spectral engines—Chord Lattice, Carrier Morph, Harmonic Comb and Glass Freeze—from MIDI chords, an interactive chord strip or a live stereo sidechain while Bark Auto-Tame melts harshness and a mono LR4 Sub Shield protects the low end.",
+    alt: "Prism Vein colouring a reese: the output’s spectrum as a heat map with every chord note’s partials drawn as coloured veins and named at the right, the chord it pulls toward on a keyboard above its four progression slots, eight stations from Colour to Output, the Lattice page’s response and ring curves with their handles, and eight macros along the bottom",
+    body: "Ring any sound in a chord. Prism Vein runs drums, reeses and growls through four engines tuned to the chord you pick or play: a Lattice of resonators on every partial, Combs that growl inside their loops, a Vocoder that sings the input on a chord bank or your sidechain, and a Freeze that holds it as a cloud on the chord’s exact partials. The sub stays mono and untouched beneath, and a Bark tame keeps the top smooth.",
     features: [
       [
-        "Four engines & Zero-Latency Live mode",
-        "Switch between 4× COLA Chord Lattice, stereo sidechain Carrier Morph, 12-voice stereo Harmonic Comb and shimmering Glass Freeze—or flip to Live 0 ms for zero-latency tracking with real-time FFT visualization.",
+        "Four engines, in tune to the cent",
+        "Lattice resonators that ring exactly as long as Decay says, waveguide Combs with drive inside the loop, a Vocoder of up to 40 bands on saw, pulse, noise or sidechain carriers, and Freeze sung on the chord’s exact partials: every voice within 2 cents, every engine aligned to the same latency so switching never moves the sound.",
       ],
       [
-        "Bark Auto-Tame, Sub Shield & Transient Preserve",
-        "Keep club-ready weight intact with a phase-matched mono LR4 Sub Shield, dual-RMS Transient Preserve that lets drum cracks bypass smearing, and a two-pass 24-band Bark Auto-Tame suppressor that cuts harsh resonance spikes without dulling sheen.",
+        "Chords that move with the bar",
+        "Four chord slots step every half, one, two or four bars, or follow the MIDI chord you hold. Pick Equal, Just or Neuro tuning, detune and glide the voices, Spin each partial around the stereo field, and make the colour talk through A, E, I, O and U formants.",
       ],
       [
-        "MIDI chords, Freeze, 4 movement lanes & A/B",
-        "Play polyphonic chords live with Sustain, Pitch Bend and Mod Wheel expression, paint voicings on the 12-note chord strip, capture spectral Freeze halos, and animate parameters across four tempo-locked curve lanes with 64-step Undo/Redo and A/B slots.",
+        "Mix-safe, and modulation everywhere",
+        "Sub Lock keeps everything below it mono and in phase on an LR4 split, the Shield passes hits through dry, a 24-band Bark tame cuts what stands out and a level matcher holds Color’s loudness. Eight macros per preset, four Motion modulators and a 32-route matrix with a response curve on every route.",
       ],
     ],
     credits:
-      "Includes 32 factory presets, built-in Neuro/Break audition loop, Undo/Redo and A/B compare.",
+      "Includes 28 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
   },
   ligature: {
     kind: "MIDI chord & bridge generator",

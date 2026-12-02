@@ -1,82 +1,110 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pv/params.h"
 
-#include <algorithm>
-#include <array>
+#include "pv/resonator.h"
+
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 
 namespace pv {
 
-std::optional<ParamId> findParam(std::string_view key) {
-    for (const auto& s : kParamSpecs) {
-        if (s.key == key)
-            return s.id;
+namespace {
+
+bool perOctave(ParamId id) noexcept { return id == ParamId::tilt || id == ParamId::carrierTilt; }
+
+std::string lowerTrimmed(std::string_view text) { return hba::core::value_text_detail::lowerTrimmed(text); }
+
+// "A", "e", "E-I 40%", "e-i 40": a vowel, or a blend of two neighbours.
+std::optional<float> parseVowel(std::string_view text) {
+    static constexpr std::string_view kNames = "aeiou";
+    const std::string t = lowerTrimmed(text);
+    if (t.empty())
+        return std::nullopt;
+    const auto at = [&](char c) -> int {
+        const auto p = kNames.find(c);
+        return p == std::string_view::npos ? -1 : static_cast<int>(p);
+    };
+    if (t.size() == 1 && at(t[0]) >= 0)
+        return static_cast<float>(at(t[0]));
+    if (t.size() >= 3 && at(t[0]) >= 0 && t[1] == '-' && at(t[2]) == at(t[0]) + 1) {
+        const char* start = t.c_str() + 3;
+        char* end = nullptr;
+        const double pct = std::strtod(start, &end);
+        if (end == start)
+            return static_cast<float>(at(t[0])) + 0.5f;
+        return std::clamp(static_cast<float>(at(t[0])) + static_cast<float>(pct) * 0.01f, 0.0f, 4.0f);
     }
     return std::nullopt;
 }
 
-std::string formatValue(const ParamSpec& s, float real) {
-    const float v = clampParam(s, real);
-    if (s.kind == ParamKind::toggle)
-        return v >= 0.5f ? "On" : "Off";
-    if (s.kind == ParamKind::choice) {
-        const auto idx =
-            static_cast<std::size_t>(std::clamp(static_cast<int>(v + 0.5f), 0, static_cast<int>(s.choices.size()) - 1));
-        return std::string(s.choices[idx]);
-    }
+} // namespace
 
-    char buf[48]{};
-    if (s.id == ParamId::harmonics) {
-        std::snprintf(buf, sizeof(buf), "%d", static_cast<int>(std::lround(v)));
-    } else if (s.unit == "%") {
-        if (s.low < 0.0f)
-            std::snprintf(buf, sizeof(buf), "%+d%%", static_cast<int>(std::lround(v * 100.0f)));
-        else
-            std::snprintf(buf, sizeof(buf), "%d%%", static_cast<int>(std::lround(v * 100.0f)));
-    } else if (s.unit == "Hz") {
-        if (v >= 1000.0f)
-            std::snprintf(buf, sizeof(buf), "%.2f kHz", v * 0.001f);
-        else if (v >= 100.0f)
-            std::snprintf(buf, sizeof(buf), "%.0f Hz", v);
-        else
-            std::snprintf(buf, sizeof(buf), "%.1f Hz", v);
-    } else if (s.unit == "ms") {
-        std::snprintf(buf, sizeof(buf), "%.0f ms", v);
-    } else if (s.unit == "st") {
-        std::snprintf(buf, sizeof(buf), "%+.1f st", v);
-    } else if (s.unit == "ct") {
-        std::snprintf(buf, sizeof(buf), "%.1f ct", v);
-    } else if (s.unit == "dB") {
-        std::snprintf(buf, sizeof(buf), "%+.1f dB", v);
-    } else if (s.unit == "\xc2\xb0") {
-        std::snprintf(buf, sizeof(buf), "%.0f\xc2\xb0", v);
-    } else {
-        std::snprintf(buf, sizeof(buf), "%.2f", v);
-    }
-    return std::string(buf);
+std::optional<ParamId> findParam(std::string_view key) {
+    for (std::size_t i = 0; i < kParamSpecs.size(); ++i)
+        if (kParamSpecs[i].key == key)
+            return static_cast<ParamId>(i);
+    return std::nullopt;
 }
 
-std::string describeChordMask(std::uint16_t mask) {
-    const std::uint16_t clean = static_cast<std::uint16_t>(mask & 0x0FFFu);
-    for (const auto& cp : kChordPresets) {
-        if (cp.mask == clean)
-            return std::string(cp.label);
+std::string formatValue(const ParamSpec& s, float real) {
+    const float v = clampValue(s, real);
+    if (s.kind != ParamKind::continuous) {
+        const auto index = static_cast<std::size_t>(
+            std::clamp(static_cast<int>(std::lround(v)), 0, static_cast<int>(s.choices.size()) - 1));
+        return std::string(s.choices[index]);
     }
-    static constexpr std::array<const char*, 12> kNames{"C",  "C#", "D",  "D#", "E",  "F",
-                                                        "F#", "G",  "G#", "A",  "A#", "B"};
-    std::string out;
-    int count = 0;
-    for (int pc = 0; pc < 12; ++pc) {
-        if ((clean & (1u << pc)) != 0u) {
-            if (!out.empty())
-                out += ' ';
-            out += kNames[static_cast<std::size_t>(pc)];
-            if (++count >= 5)
-                break;
+    if (isModSpeed(s.id))
+        return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(v)));
+    if (s.id == ParamId::vowel)
+        return vowelName(static_cast<double>(v));
+    if (s.id == ParamId::bands)
+        return std::to_string(static_cast<int>(std::lround(v)));
+    if (s.id == ParamId::partials) {
+        char buf[16];
+        std::snprintf(buf, sizeof buf, "%.1f", static_cast<double>(v));
+        return buf;
+    }
+    if (perOctave(s.id))
+        return hba::core::formatValueText(static_cast<double>(v), valueStyle(s)) + "/oct";
+    return hba::core::formatValueText(static_cast<double>(v), valueStyle(s));
+}
+
+std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
+    if (s.kind != ParamKind::continuous) {
+        const std::string t = lowerTrimmed(text);
+        if (t.empty())
+            return std::nullopt;
+        for (std::size_t i = 0; i < s.choices.size(); ++i)
+            if (lowerTrimmed(s.choices[i]) == t)
+                return static_cast<float>(i);
+        if (s.kind == ParamKind::toggle) {
+            if (t == "1" || t == "true" || t == "yes")
+                return 1.0f;
+            if (t == "0" || t == "false" || t == "no")
+                return 0.0f;
         }
+        return std::nullopt;
     }
-    return out.empty() ? "C" : out;
+    if (isModSpeed(s.id)) {
+        const auto speed = hba::dsp::parseLaneSpeed(text);
+        if (!speed)
+            return std::nullopt;
+        return clampValue(s, static_cast<float>(*speed));
+    }
+    if (s.id == ParamId::vowel)
+        if (const auto v = parseVowel(text))
+            return clampValue(s, *v);
+    std::string t(text);
+    if (perOctave(s.id)) {
+        const std::string lower = lowerTrimmed(text);
+        if (const auto at = lower.find("/oct"); at != std::string::npos)
+            t = lower.substr(0, at);
+    }
+    const auto value = hba::core::parseValueText(t, valueStyle(s));
+    if (!value || !std::isfinite(*value))
+        return std::nullopt;
+    return clampValue(s, static_cast<float>(*value));
 }
 
 } // namespace pv
