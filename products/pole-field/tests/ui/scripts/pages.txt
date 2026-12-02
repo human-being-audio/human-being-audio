@@ -1,0 +1,63 @@
+# Every station page's picture is its control, and every value it moves can be typed. Run with
+# presets/neuro-chew.json.
+focus 0
+tick 15
+# Morph: the corner tiles (front face left, back face right); the back's bottom right (X 1 Y 1 Z 1) at (800, 680).
+down 800 680
+up 800 680
+expect morphX 1 0.001
+expect morphY 1 0.001
+expect morphZ 1 0.001
+# Morph X's value (x 924..1060, y 484..530) takes "40".
+down 944 506
+up 944 506
+type 40
+expect morphX 0.4 0.001
+# Sub (split plot x 402..850, y 505..631; 20 Hz..1 kHz log): the split's handle at 110 Hz (597.2, 533.0), dropped at
+# x 650: 174.4 Hz.
+param subSplit 110
+param fit 0
+focus 3
+tick 15
+down 597.2 533
+drag 620 533
+drag 650 533
+up 650 533
+expect subSplit 174.4 3
+# Fit (plot x 402..850, two cycles across): the sub's first crest at 0 degrees is a quarter cycle in, at x 458;
+# dragged to x 430 (an eighth of a cycle earlier) the sub leads by 45 degrees. Fit wraps: carried past the crest
+# at x 458 (0 degrees) to x 472 it comes round to 337.5.
+down 458 684.2
+drag 445 684.2
+drag 430 684.2
+up 430 684.2
+expect fit 45 2
+down 430 684.2
+drag 440 684.2
+drag 458 684.2
+drag 472 684.2
+up 472 684.2
+expect fit 337.5 2
+# Follow (plot x 402..850, y 505..717; rise on the left half on a square-root axis to 2 s): Attack's handle at 18.42 ms
+# (423.5, 535.3), dropped at x 446.8 (a tenth across): 80 ms.
+focus 4
+tick 15
+down 423.5 535.3
+drag 435 535.3
+drag 446.8 535.3
+up 446.8 535.3
+expect envAttack 80 2
+# Drive's value takes "50".
+focus 2
+tick 15
+down 944 506
+up 944 506
+type 50
+expect drive 0.5 0.001
+# Output: Ceiling's value (column 2, row 2: x 1084..1220, y 542..588) takes "-1 dB".
+focus 6
+tick 15
+down 1104 564
+up 1104 564
+type -1 dB
+expect ceiling -1 0.001

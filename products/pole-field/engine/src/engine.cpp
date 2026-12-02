@@ -17,13 +17,14 @@
 namespace pf {
 
 namespace {
-constexpr double kControlRateSec = 0.004;   // 4 ms parameter smoothing
-constexpr double kStageMorphSec = 0.006;    // 6 ms log-polar Z-plane cube morphing
-constexpr double kStageEnableSec = 0.008;   // 8 ms 4P/8P/12P/14P stage fade
-constexpr double kModeXfadeSec = 0.010;     // 10 ms topology/drivePos/routing crossfade
+constexpr double kControlRateSec = 0.004; // 4 ms parameter smoothing
+constexpr double kStageMorphSec = 0.006;  // 6 ms log-polar Z-plane cube morphing
+constexpr double kStageEnableSec = 0.008; // 8 ms 4P/8P/12P/14P stage fade
+constexpr double kModeXfadeSec = 0.010;   // 10 ms topology/drivePos/routing crossfade
 constexpr int kMaxHeldNotes = 16;
-constexpr int kRootMidiNote = 29;           // F1 (43.65 Hz) = 0 semitones when pitch-tracking
-constexpr double kRootHz = 43.653528929125486;
+constexpr double kRootHz = 43.653528929125486; // F1: Key's 0, the Pitch Sine's frequency at Freq 0
+constexpr double kActiveFloor = 1.0e-4;        // -80 dBFS: below it the input is silence
+constexpr double kActiveHoldSec = 0.3;
 } // namespace
 
 struct Engine::Impl {
@@ -40,6 +41,7 @@ struct Engine::Impl {
     //   Pre-lattice high = LR4_HP(in)  (-39 dB at f0/3 -> prevents drive IM in sub band)
     //   Post-lattice Mid passes unfiltered at subSplit -> Sub + WetMid == exact 0.00 dB LR4_AP!
     //   Post-lattice Side runs LR4_HP(subSplit) so sub band stays < -65 dB strictly mono!
+    // (pf/response.h draws this path: EffectResponse::at.)
     std::array<hba::dsp::Lr4Split, 2> subSplit{};
     hba::dsp::Lr4Highpass postSideHp{};
     std::array<hba::dsp::Lr4Allpass, 2> dryAp{};
@@ -54,7 +56,7 @@ struct Engine::Impl {
     hba::dsp::Oversampler fmOs{};
 
     // Primary lattice + standby crossfade lattice (only active during 10 ms mode switches).
-    std::array<dsp::PoleZeroLattice, 2> lattice {};
+    std::array<dsp::PoleZeroLattice, 2> lattice{};
     std::array<dsp::PoleZeroLattice, 2> xfadeLattice{};
     Topology activeTopology = Topology::serial;
     DrivePos activeDrivePos = DrivePos::inter;
@@ -75,8 +77,8 @@ struct Engine::Impl {
 
     // Smoothers
     hba::dsp::Smoother morphX{}, morphY{}, morphZ{}, freq{}, res{}, transform{}, drive{}, asym{}, spread{}, mix{},
-        subLock{}, subSplitHz{}, fitCos{}, fitSin{}, inputGain{}, outputGain{}, limitAmt{}, ceiling{}, midiPitch{},
-        pitchBendSmooth{}, fmAmount{}, envSensGain{};
+        subLock{}, subSplitHz{}, fitCos{}, fitSin{}, inputGain{}, outputGain{}, limitAmt{}, ceiling{}, fmAmount{},
+        envSensGain{};
 
     // Per-stage log-polar smoothers (L & R) for click-free Cube morphing.
     struct SmoothStage {
@@ -93,40 +95,44 @@ struct Engine::Impl {
     hba::dsp::Smoother smMakeupL{}, smMakeupR{};
     std::array<hba::dsp::Smoother, kNumStages> smStageEnable{};
 
-    // Input/sidechain Envelope Follower state
+    // Input/sidechain envelope follower state (the Env source)
     double envState = 0.0;
     // Audio-rate FM pitch-tracked sine oscillator phase
     double fmSinePhase = 0.0;
 
-    LaneCurves laneCurves = defaultLaneCurves();
-    ImprintData imprint {};
+    ModRoutes routes = defaultRoutes();
+    ModCurves curves = defaultModCurves();
+    ImprintData imprint{};
 
-    // Monophonic MIDI note stack for harmonic pitch tracking & expression
-    std::array<int, kMaxHeldNotes> noteStack {};
+    // Monophonic note stack: the last note held is the Key source.
+    std::array<int, kMaxHeldNotes> noteStack{};
     int noteCount = 0;
     int activeNote = -1;
+    double glideSt = 0.0; // the played note, glided, in semitones from F1 (0 before any note)
     float pitchBendSt = 0.0f;
-    double modWheelTarget = 0.0;
-    double timbreOffsetTarget = 0.0;
-    double aftertouchTarget = 0.0;
+    double modWheel = 0.0;
+    double slide = 0.0;
+    double pressure = 0.0;
     double freePpq = 0.0;
     std::uint64_t freeSamples = 0;
     std::uint64_t noteSamples = 0;
+    double releaseNotePpq = -1.0; // the note time at which the last key was let go (-1 while held)
+    double quartersPerSample = 172.0 / 60.0 / 48000.0;
+    std::uint32_t noteSeed = 0;
 
-    // Published telemetry for UI
-    double lastPpq = 0.0;
-    double lastNotePpq = 0.0;
-    double lastFreeSec = 0.0;
-    double lastNoteSec = 0.0;
-    std::array<float, kLaneCount> lastLanePhase {};
-    std::array<float, kLaneCount> lastLaneValue {};
-    float lastGrDb = 0.0f;
-    EffectiveState effective {};
+    // The control tick's results, held until the next.
+    ModSourceValues sources{};
+    std::array<float, kModSlotCount> sends{};
+    Params played = Params::defaults();
+    ModConfigs liveMods{};
+    hba::dsp::LaneClock tickClock{};
+    double envAtkCoef = 0.01, envRelCoef = 0.001;
+    double fitRadians = 0.0;
 
     // Persistent lattice coefficient state for exact block-size invariance
     std::uint64_t sampleIndex = 0;
-    std::array<dsp::PoleZeroCoefs, kNumStages> coefsL {};
-    std::array<dsp::PoleZeroCoefs, kNumStages> coefsR {};
+    std::array<dsp::PoleZeroCoefs, kNumStages> coefsL{};
+    std::array<dsp::PoleZeroCoefs, kNumStages> coefsR{};
     std::array<double, kNumStages> stageMix{1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
     double activeStageWeight = 7.0;
     hba::dsp::SvfCoefs splitCoefs{};
@@ -135,6 +141,9 @@ struct Engine::Impl {
     double prevMakeupL = 1.0;
     double prevMakeupR = 1.0;
     bool snapNewMakeup = false;
+
+    std::uint64_t activeHold = 0;
+    TelemetrySnapshot telemetry{};
 
     void prepare(double sr, int /*maxBlock*/, int factor) {
         sampleRate = std::max(sr, 22050.0);
@@ -145,8 +154,10 @@ struct Engine::Impl {
         stageEnableCoef = hba::dsp::onePoleCoef(kStageEnableSec, 1.0 / sampleRate);
         xfadeStep = 1.0 / std::max(1.0, kModeXfadeSec * osRate);
 
-        for (auto& os : wetOs) os.prepare(osFactor);
-        for (auto& os : dryOs) os.prepare(osFactor);
+        for (auto& os : wetOs)
+            os.prepare(osFactor);
+        for (auto& os : dryOs)
+            os.prepare(osFactor);
         subOs.prepare(osFactor);
         fmOs.prepare(osFactor);
         subFit.prepare(sampleRate);
@@ -154,7 +165,8 @@ struct Engine::Impl {
             r.prepare(sampleRate);
         for (auto& r : dryFitRef)
             r.prepare(sampleRate);
-        for (auto& lat : lattice) lat.prepare(osRate);
+        for (auto& lat : lattice)
+            lat.prepare(osRate);
         for (auto& lat : xfadeLattice)
             lat.prepare(osRate);
         limiter.prepare(sampleRate);
@@ -162,7 +174,8 @@ struct Engine::Impl {
     }
 
     void reset() noexcept PF_NONBLOCKING {
-        for (auto& sp : subSplit) sp.reset();
+        for (auto& sp : subSplit)
+            sp.reset();
         postSideHp.reset();
         for (auto& ap : dryAp)
             ap.reset();
@@ -171,11 +184,14 @@ struct Engine::Impl {
             r.reset();
         for (auto& r : dryFitRef)
             r.reset();
-        for (auto& os : wetOs) os.reset();
-        for (auto& os : dryOs) os.reset();
+        for (auto& os : wetOs)
+            os.reset();
+        for (auto& os : dryOs)
+            os.reset();
         subOs.reset();
         fmOs.reset();
-        for (auto& lat : lattice) lat.reset();
+        for (auto& lat : lattice)
+            lat.reset();
         for (auto& lat : xfadeLattice)
             lat.reset();
         limiter.reset();
@@ -189,28 +205,10 @@ struct Engine::Impl {
         prevMakeupR = 1.0;
         snapNewMakeup = false;
 
-        morphX.reset();
-        morphY.reset();
-        morphZ.reset();
-        freq.reset();
-        res.reset();
-        transform.reset();
-        drive.reset();
-        asym.reset();
-        spread.reset();
-        mix.reset();
-        subLock.reset();
-        subSplitHz.reset();
-        fitCos.reset();
-        fitSin.reset();
-        inputGain.reset();
-        outputGain.reset();
-        limitAmt.reset();
-        ceiling.reset();
-        midiPitch.reset();
-        pitchBendSmooth.reset();
-        fmAmount.reset();
-        envSensGain.reset();
+        for (auto* s : {&morphX,    &morphY,     &morphZ,   &freq,    &res,        &transform,  &drive,
+                        &asym,      &spread,     &mix,      &subLock, &subSplitHz, &fitCos,     &fitSin,
+                        &inputGain, &outputGain, &limitAmt, &ceiling, &fmAmount,   &envSensGain})
+            s->reset();
         for (auto& st : smStagesL)
             st.reset();
         for (auto& st : smStagesR)
@@ -225,32 +223,36 @@ struct Engine::Impl {
         splitCoefs = hba::dsp::butterworth(110.0, sampleRate);
         noteCount = 0;
         activeNote = -1;
+        glideSt = 0.0;
         pitchBendSt = 0.0f;
-        modWheelTarget = 0.0;
-        timbreOffsetTarget = 0.0;
-        aftertouchTarget = 0.0;
+        modWheel = 0.0;
+        slide = 0.0;
+        pressure = 0.0;
         freePpq = 0.0;
         freeSamples = 0;
         noteSamples = 0;
-        lastPpq = 0.0;
-        lastNotePpq = 0.0;
-        lastFreeSec = 0.0;
-        lastNoteSec = 0.0;
-        lastGrDb = 0.0f;
+        releaseNotePpq = -1.0;
+        noteSeed = 0;
+        sources = {};
+        sends = {};
         sampleIndex = 0;
+        activeHold = 0;
+        telemetry = {};
     }
 
     void noteOn(int note) noexcept PF_NONBLOCKING {
-        noteOff(note);
+        removeNote(note);
         if (noteCount < kMaxHeldNotes)
             noteStack[static_cast<std::size_t>(noteCount++)] = note;
         else
             noteStack[kMaxHeldNotes - 1] = note;
         activeNote = note;
         noteSamples = 0;
+        releaseNotePpq = -1.0;
+        ++noteSeed;
     }
 
-    void noteOff(int note) noexcept PF_NONBLOCKING {
+    void removeNote(int note) noexcept PF_NONBLOCKING {
         for (int i = 0; i < noteCount; ++i) {
             if (noteStack[static_cast<std::size_t>(i)] == note) {
                 for (int j = i; j < noteCount - 1; ++j)
@@ -259,7 +261,15 @@ struct Engine::Impl {
                 break;
             }
         }
-        if (noteCount > 0) activeNote = noteStack[static_cast<std::size_t>(noteCount - 1)];
+    }
+
+    void noteOff(int note, double notePpqNow) noexcept PF_NONBLOCKING {
+        const int before = noteCount;
+        removeNote(note);
+        if (noteCount > 0)
+            activeNote = noteStack[static_cast<std::size_t>(noteCount - 1)];
+        else if (before > 0)
+            releaseNotePpq = notePpqNow; // the last key let go: an Envelope modulator releases from here
     }
 
     static double pushDelay2(std::array<double, 2>& d, double x) noexcept PF_NONBLOCKING {
@@ -297,26 +307,52 @@ struct Engine::Impl {
         }
     }
 
+    // The control tick: every source's value now, the modulators run, the routes summed, every destination as it
+    // plays. The engine's targets until the next tick.
+    void controlTick(const Params& params, const hba::dsp::LaneClock& clock) noexcept PF_NONBLOCKING {
+        auto at = [this](ModSource s) noexcept PF_NONBLOCKING -> double& {
+            return sources[static_cast<std::size_t>(s)];
+        };
+        at(ModSource::env) = std::clamp(envState, 0.0, 1.0);
+        at(ModSource::key) = keySourceValue(kKeyRootMidi + glideSt);
+        at(ModSource::bend) = bendSourceValue(static_cast<double>(pitchBendSt));
+        at(ModSource::wheel) = modWheel;
+        at(ModSource::slide) = slide;
+        at(ModSource::pressure) = pressure;
+        for (int k = 0; k < kMacroCount; ++k)
+            at(macroSource(k)) = std::clamp(static_cast<double>(params[macroParam(k)]), 0.0, 1.0);
+        double motionPlayed = 0.0;
+        liveMods = runModulators(params, routes, curves, clock, sources, motionPlayed);
+        played = applySums(params, modSums(routes, sources, sends));
+        played[ParamId::motion] = static_cast<float>(motionPlayed);
+        tickClock = clock;
+
+        const double attackSec = static_cast<double>(played[ParamId::envAttack]) * 0.001 / kFollowerTimeConstants;
+        const double releaseSec = static_cast<double>(played[ParamId::envRelease]) * 0.001 / kFollowerTimeConstants;
+        envAtkCoef = hba::dsp::onePoleCoef(std::max(1.0e-4, attackSec), 1.0 / sampleRate);
+        envRelCoef = hba::dsp::onePoleCoef(std::max(1.0e-3, releaseSec), 1.0 / sampleRate);
+        fitRadians = hba::dsp::frac(static_cast<double>(played[ParamId::fit]) / 360.0) * hba::dsp::kTwoPi;
+    }
+
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
                  const float* scLeft, const float* scRight) noexcept PF_NONBLOCKING {
         hba::dsp::ScopedFlushDenormals flush;
-        if (numSamples <= 0 || left == nullptr || right == nullptr) return;
+        if (numSamples <= 0 || left == nullptr || right == nullptr)
+            return;
 
         const double bpm = std::clamp(transport.bpm, 20.0, 400.0);
-        const double quartersPerSample = bpm / (60.0 * sampleRate);
+        quartersPerSample = bpm / (60.0 * sampleRate);
 
         const int cubeIdx = params.choice(ParamId::cube);
-        const auto topology = static_cast<Topology>(std::clamp(params.choice(ParamId::topology), 0, 2));
-        const int activeStages = kStageCounts[static_cast<std::size_t>(std::clamp(params.choice(ParamId::stages), 0, 3))];
-        const auto stereoMode = static_cast<StereoMode>(std::clamp(params.choice(ParamId::stereoMode), 0, 2));
-        const auto foldType = static_cast<FoldType>(
-            std::clamp(params.choice(ParamId::foldType), 0, static_cast<int>(choices::foldType.size()) - 1));
-        const auto drivePos = static_cast<DrivePos>(std::clamp(params.choice(ParamId::drivePos), 0, 2));
-        const auto fmSource = static_cast<FmSource>(std::clamp(params.choice(ParamId::fmSource), 0, 2));
-        const auto envSource = static_cast<EnvSource>(std::clamp(params.choice(ParamId::envSource), 0, 1));
-        const bool pitchTrackOn = params.on(ParamId::pitchTrack);
-        const double glideSec = static_cast<double>(params[ParamId::glide]) * 0.001;
-        const double glideCoef = glideSec > 1.0e-4 ? hba::dsp::onePoleCoef(glideSec, 1.0 / sampleRate) : 1.0;
+        const auto topology = static_cast<Topology>(params.choice(ParamId::topology));
+        const int activeStages = kStageCounts[static_cast<std::size_t>(params.choice(ParamId::stages))];
+        const auto stereoMode = static_cast<StereoMode>(params.choice(ParamId::stereoMode));
+        const auto foldType = static_cast<FoldType>(params.choice(ParamId::foldType));
+        const auto drivePos = static_cast<DrivePos>(params.choice(ParamId::drivePos));
+        const auto fmSource = static_cast<FmSource>(params.choice(ParamId::fmSource));
+        const auto envSource = static_cast<EnvSource>(params.choice(ParamId::envSource));
+        const double glideSec = static_cast<double>(params[ParamId::glide]) * 0.001 / kFollowerTimeConstants;
+        const double glideCoef = glideSec > 1.0e-5 ? hba::dsp::onePoleCoef(glideSec, 1.0 / sampleRate) : 1.0;
 
         // Trigger click-free 10 ms equal-power crossfade if Topology, DrivePos, or Routing changed.
         if (!modeInitialised) {
@@ -344,48 +380,45 @@ struct Engine::Impl {
             snapNewMakeup = true;
         }
 
-        const double targetNoteShift =
-            (pitchTrackOn && activeNote >= 0) ? static_cast<double>(activeNote - kRootMidiNote) : 0.0;
-        const double targetBendShift = static_cast<double>(pitchBendSt);
-
-        const double targetInGain = hba::dsp::dbToGain(static_cast<double>(params[ParamId::inputGain]));
-        const double targetOutGain = hba::dsp::dbToGain(static_cast<double>(params[ParamId::outputGain]));
-        const double targetCeiling = hba::dsp::dbToGain(static_cast<double>(params[ParamId::ceiling]));
         const double targetLimit = params.on(ParamId::limit) ? 1.0 : 0.0;
         const double targetSubLock = params.on(ParamId::subLock) ? 1.0 : 0.0;
-        const double targetEnvSens = hba::dsp::dbToGain(static_cast<double>(params[ParamId::envSens]));
-        const double envAtkCoef = hba::dsp::onePoleCoef(
-            std::max(0.001, static_cast<double>(params[ParamId::envAttack]) * 0.001), 1.0 / sampleRate);
-        const double envRelCoef = hba::dsp::onePoleCoef(
-            std::max(0.005, static_cast<double>(params[ParamId::envRelease]) * 0.001), 1.0 / sampleRate);
+        const double glideTarget = activeNote >= 0 ? static_cast<double>(activeNote) - kKeyRootMidi : 0.0;
 
-        // Lane configs and targets are fixed for the block: extract them once, not per lane per sample.
-        const LaneConfigs laneCfgs = extractLaneConfigs(params);
-        const std::array<LaneTarget, kLaneCount> targets = laneTargets(params);
-        const double motion = static_cast<double>(params[ParamId::motion]);
-
-        constexpr std::uint64_t kCoefStride = 8;
         double maxGrDb = 0.0;
+        double inPeakL = 0.0, inPeakR = 0.0, outPeakL = 0.0, outPeakR = 0.0;
+        const auto holdSamples = static_cast<std::uint64_t>(kActiveHoldSec * sampleRate);
 
         for (int n = 0; n < numSamples; ++n) {
             const double ppq = transport.playing ? transport.ppq + quartersPerSample * n : freePpq;
-            if (!transport.playing) freePpq += quartersPerSample;
-            else freePpq = ppq;
+            if (!transport.playing)
+                freePpq += quartersPerSample;
+            else
+                freePpq = ppq;
             const double freeSec = static_cast<double>(freeSamples) / sampleRate;
             const double noteSec = static_cast<double>(noteSamples) / sampleRate;
             const double notePpq = static_cast<double>(noteSamples) * quartersPerSample;
             ++freeSamples;
             ++noteSamples;
 
+            // The played note glides (a one-pole in semitones) toward the last note held; the first from F1.
+            glideSt += glideCoef * (glideTarget - glideSt);
+
+            if ((sampleIndex % kControlInterval) == 0) {
+                hba::dsp::LaneClock clock{ppq, notePpq, freeSec, noteSec, releaseNotePpq, noteSeed};
+                controlTick(params, clock);
+            }
+
             const double rawInL = static_cast<double>(left[n]);
             const double rawInR = static_cast<double>(right[n]);
             const double scL = (scLeft != nullptr) ? static_cast<double>(scLeft[n]) : rawInL;
             const double scR = (scRight != nullptr) ? static_cast<double>(scRight[n]) : rawInR;
 
-            const double sInGain = inputGain.step(targetInGain, controlCoef);
-            const double sEnvSens = envSensGain.step(targetEnvSens, controlCoef);
+            const double sInGain =
+                inputGain.step(hba::dsp::dbToGain(static_cast<double>(played[ParamId::inputGain])), controlCoef);
+            const double sEnvSens =
+                envSensGain.step(hba::dsp::dbToGain(static_cast<double>(played[ParamId::envSens])), controlCoef);
 
-            // Envelope Follower detector (Input or External Sidechain).
+            // Envelope Follower detector (Input or External Sidechain): the Env source.
             const double detL = (envSource == EnvSource::sidechain && scLeft != nullptr) ? scL : (rawInL * sInGain);
             const double detR = (envSource == EnvSource::sidechain && scRight != nullptr) ? scR : (rawInR * sInGain);
             const double detMag = std::max(std::abs(detL), std::abs(detR)) * sEnvSens;
@@ -393,59 +426,29 @@ struct Engine::Impl {
             const double envTarget = std::clamp(detSat, 0.0, 1.0);
             envState += (envTarget > envState ? envAtkCoef : envRelCoef) * (envTarget - envState);
 
-            // Evaluate lanes every sample (with live envState feeding any Shape == Env lane).
-            const hba::dsp::LaneClock clock{ppq, notePpq, freeSec, noteSec};
-            std::array<float, kLaneCount> sends{};
-            for (int l = 0; l < kLaneCount; ++l)
-                sends[static_cast<std::size_t>(l)] =
-                    static_cast<float>(laneSend(laneCfgs, laneCurves, l, clock, envState, motion));
-            const std::array<float, kLaneTargetCount> sums = laneSums(targets, sends);
-            const auto modulated = [&](LaneTarget target, ParamId id) noexcept PF_NONBLOCKING {
-                return static_cast<double>(laneApply(target, params[id], sums[static_cast<std::size_t>(target)]));
-            };
-
-            const double tX = std::clamp(modulated(LaneTarget::morphX, ParamId::morphX) + timbreOffsetTarget, 0.0, 1.0);
-            const double tY =
-                std::clamp(modulated(LaneTarget::morphY, ParamId::morphY) + 0.45 * modWheelTarget, 0.0, 1.0);
-            const double tZ =
-                std::clamp(modulated(LaneTarget::morphZ, ParamId::morphZ) + 0.40 * aftertouchTarget, 0.0, 1.0);
-            const double tFreq = std::clamp(modulated(LaneTarget::freq, ParamId::freq), -48.0, 48.0);
-            const double tRes = std::clamp(modulated(LaneTarget::res, ParamId::res), 0.0, 1.0);
-            const double tXform = std::clamp(modulated(LaneTarget::transform, ParamId::transform), -1.0, 1.0);
-            const double tDrive =
-                std::clamp(modulated(LaneTarget::drive, ParamId::drive) + 0.25 * aftertouchTarget, 0.0, 1.0);
-            const double tSpread = std::clamp(modulated(LaneTarget::spread, ParamId::spread), 0.0, 1.0);
-            const double tMix = std::clamp(modulated(LaneTarget::mix, ParamId::mix), 0.0, 1.0);
-            const double tFm = std::clamp(modulated(LaneTarget::fm, ParamId::fmAmount), 0.0, 1.0);
-
-            // Smooth Fit in (cos, sin) vector form so 359 -> 0 deg wraps continuously with zero glitch!
-            const double rawFit = modulated(LaneTarget::fit, ParamId::fit);
-            const double fitRad = hba::dsp::frac(rawFit / 360.0) * hba::dsp::kTwoPi;
-            const double scFit = fitCos.step(std::cos(fitRad), controlCoef);
-            const double ssFit = fitSin.step(std::sin(fitRad), controlCoef);
+            const double scFit = fitCos.step(std::cos(fitRadians), controlCoef);
+            const double ssFit = fitSin.step(std::sin(fitRadians), controlCoef);
             const double fitNorm = std::hypot(scFit, ssFit);
             const double cFit = fitNorm > 1.0e-5 ? (scFit / fitNorm) : 1.0;
             const double sFit = fitNorm > 1.0e-5 ? (ssFit / fitNorm) : 0.0;
 
-            const double sX = morphX.step(tX, controlCoef);
-            const double sY = morphY.step(tY, controlCoef);
-            const double sZ = morphZ.step(tZ, controlCoef);
-            const double sFreq = freq.step(tFreq, controlCoef);
-            const double sRes = res.step(tRes, controlCoef);
-            const double sXform = transform.step(tXform, controlCoef);
-            const double sDrive = drive.step(tDrive, controlCoef);
-            const double sAsym = asym.step(static_cast<double>(params[ParamId::asym]), controlCoef);
-            const double sSpread = spread.step(tSpread, controlCoef);
-            const double sMix = mix.step(tMix, controlCoef);
+            const auto target = [this](ParamId id) noexcept PF_NONBLOCKING { return static_cast<double>(played[id]); };
+            const double sX = morphX.step(target(ParamId::morphX), controlCoef);
+            const double sY = morphY.step(target(ParamId::morphY), controlCoef);
+            const double sZ = morphZ.step(target(ParamId::morphZ), controlCoef);
+            const double sFreq = freq.step(target(ParamId::freq), controlCoef);
+            const double sRes = res.step(target(ParamId::res), controlCoef);
+            const double sXform = transform.step(target(ParamId::transform), controlCoef);
+            const double sDrive = drive.step(target(ParamId::drive), controlCoef);
+            const double sAsym = asym.step(target(ParamId::asym), controlCoef);
+            const double sSpread = spread.step(target(ParamId::spread), controlCoef);
+            const double sMix = mix.step(target(ParamId::mix), controlCoef);
             const double sSubLock = subLock.step(targetSubLock, controlCoef);
-            const double sSubHz = subSplitHz.step(static_cast<double>(params[ParamId::subSplit]), controlCoef);
-            const double sOutGain = outputGain.step(targetOutGain, controlCoef);
+            const double sSubHz = subSplitHz.step(target(ParamId::subSplit), controlCoef);
+            const double sOutGain = outputGain.step(hba::dsp::dbToGain(target(ParamId::outputGain)), controlCoef);
             const double sLimit = limitAmt.step(targetLimit, controlCoef);
-            const double sCeiling = ceiling.step(targetCeiling, controlCoef);
-            const double sNote = midiPitch.step(targetNoteShift, glideCoef);
-            const double sBend = pitchBendSmooth.step(targetBendShift, controlCoef);
-            const double sMidi = sNote + sBend;
-            const double sFm = fmAmount.step(tFm, controlCoef);
+            const double sCeiling = ceiling.step(hba::dsp::dbToGain(target(ParamId::ceiling)), controlCoef);
+            const double sFm = fmAmount.step(target(ParamId::fmAmount), controlCoef);
 
             // Smooth per-stage enable masks for click-free 4P/8P/12P/14P switching.
             double weightSum = 0.0;
@@ -457,16 +460,17 @@ struct Engine::Impl {
             }
             activeStageWeight = std::max(weightSum, 1.0);
 
-            if ((sampleIndex % kCoefStride) == 0 || snapNewMakeup) {
-                const float totalFreq = static_cast<float>(sFreq + sMidi);
+            if ((sampleIndex % kControlInterval) == 0 || snapNewMakeup) {
                 const float stereoSt = static_cast<float>(sSpread * 5.0);
                 const int topoIdx = static_cast<int>(activeTopology);
-                const auto latL = resolveLattice(
-                    cubeIdx, static_cast<float>(sX), static_cast<float>(sY), static_cast<float>(sZ), totalFreq,
-                    static_cast<float>(sRes), static_cast<float>(sXform), -stereoSt, &imprint, activeStages, topoIdx);
-                const auto latR = resolveLattice(
-                    cubeIdx, static_cast<float>(sX), static_cast<float>(sY), static_cast<float>(sZ), totalFreq,
-                    static_cast<float>(sRes), static_cast<float>(sXform), +stereoSt, &imprint, activeStages, topoIdx);
+                const auto latL =
+                    resolveLattice(cubeIdx, static_cast<float>(sX), static_cast<float>(sY), static_cast<float>(sZ),
+                                   static_cast<float>(sFreq), static_cast<float>(sRes), static_cast<float>(sXform),
+                                   -stereoSt, &imprint, activeStages, topoIdx);
+                const auto latR =
+                    resolveLattice(cubeIdx, static_cast<float>(sX), static_cast<float>(sY), static_cast<float>(sZ),
+                                   static_cast<float>(sFreq), static_cast<float>(sRes), static_cast<float>(sXform),
+                                   +stereoSt, &imprint, activeStages, topoIdx);
 
                 if (snapNewMakeup) {
                     smMakeupL.reset();
@@ -477,28 +481,20 @@ struct Engine::Impl {
                 makeupR = smMakeupR.step(static_cast<double>(latR.makeupLinear), stageMorphCoef);
 
                 for (std::size_t s = 0; s < kNumStages; ++s) {
-                    const SectionSpec smoothL{
-                        static_cast<float>(std::exp(smStagesL[s].logPoleHz.step(
-                            std::log(static_cast<double>(latL.stages[s].poleHz)), stageMorphCoef))),
-                        static_cast<float>(std::exp(smStagesL[s].logPoleQ.step(
-                            std::log(static_cast<double>(latL.stages[s].poleQ)), stageMorphCoef))),
-                        static_cast<float>(std::exp(smStagesL[s].logZeroHz.step(
-                            std::log(static_cast<double>(latL.stages[s].zeroHz)), stageMorphCoef))),
-                        static_cast<float>(std::exp(smStagesL[s].logZeroQ.step(
-                            std::log(static_cast<double>(latL.stages[s].zeroQ)), stageMorphCoef))),
+                    const auto smooth = [this](SmoothStage& st, const SectionSpec& to) noexcept PF_NONBLOCKING {
+                        return SectionSpec{
+                            static_cast<float>(
+                                std::exp(st.logPoleHz.step(std::log(static_cast<double>(to.poleHz)), stageMorphCoef))),
+                            static_cast<float>(
+                                std::exp(st.logPoleQ.step(std::log(static_cast<double>(to.poleQ)), stageMorphCoef))),
+                            static_cast<float>(
+                                std::exp(st.logZeroHz.step(std::log(static_cast<double>(to.zeroHz)), stageMorphCoef))),
+                            static_cast<float>(
+                                std::exp(st.logZeroQ.step(std::log(static_cast<double>(to.zeroQ)), stageMorphCoef))),
+                        };
                     };
-                    const SectionSpec smoothR{
-                        static_cast<float>(std::exp(smStagesR[s].logPoleHz.step(
-                            std::log(static_cast<double>(latR.stages[s].poleHz)), stageMorphCoef))),
-                        static_cast<float>(std::exp(smStagesR[s].logPoleQ.step(
-                            std::log(static_cast<double>(latR.stages[s].poleQ)), stageMorphCoef))),
-                        static_cast<float>(std::exp(smStagesR[s].logZeroHz.step(
-                            std::log(static_cast<double>(latR.stages[s].zeroHz)), stageMorphCoef))),
-                        static_cast<float>(std::exp(smStagesR[s].logZeroQ.step(
-                            std::log(static_cast<double>(latR.stages[s].zeroQ)), stageMorphCoef))),
-                    };
-                    coefsL[s] = dsp::PoleZeroCoefs::make(smoothL, osRate);
-                    coefsR[s] = dsp::PoleZeroCoefs::make(smoothR, osRate);
+                    coefsL[s] = dsp::PoleZeroCoefs::make(smooth(smStagesL[s], latL.stages[s]), osRate);
+                    coefsR[s] = dsp::PoleZeroCoefs::make(smooth(smStagesR[s], latR.stages[s]), osRate);
                 }
                 splitCoefs = hba::dsp::butterworth(sSubHz, sampleRate);
             }
@@ -506,6 +502,12 @@ struct Engine::Impl {
 
             const double inL = rawInL * sInGain;
             const double inR = rawInR * sInGain;
+            inPeakL = std::max(inPeakL, std::abs(inL));
+            inPeakR = std::max(inPeakR, std::abs(inR));
+            if (std::max(std::abs(rawInL), std::abs(rawInR)) > kActiveFloor)
+                activeHold = holdSamples;
+            else if (activeHold > 0)
+                --activeHold;
 
             // Exact LR4 Sub Lock split: LR4_LP goes to mono sub (+ Hilbert Fit),
             // LR4_HP feeds the oversampled lattice (suppressing sub-band drive IM by 24 dB/oct).
@@ -532,7 +534,7 @@ struct Engine::Impl {
                 fmOs.up(static_cast<float>(fmBase), bufFm.data());
 
             const double fmOctDepth = sFm * 2.2;
-            const double fmOscHz = std::clamp(kRootHz * std::exp2((sMidi + sFreq) / 12.0), 20.0, 0.35 * osRate);
+            const double fmOscHz = std::clamp(kRootHz * std::exp2(sFreq / 12.0), 20.0, 0.35 * osRate);
             const double fmOscInc = fmOscHz / osRate;
 
             for (int k = 0; k < osFactor; ++k) {
@@ -610,32 +612,67 @@ struct Engine::Impl {
 
             left[n] = static_cast<float>(outL);
             right[n] = static_cast<float>(outR);
+            outPeakL = std::max(outPeakL, std::abs(outL));
+            outPeakR = std::max(outPeakR, std::abs(outR));
 
-            if (n == numSamples - 1) {
-                lastPpq = ppq;
-                lastNotePpq = notePpq;
-                lastFreeSec = freeSec;
-                lastNoteSec = noteSec;
-                for (int l = 0; l < kLaneCount; ++l) {
-                    const auto li = static_cast<std::size_t>(l);
-                    lastLanePhase[li] = static_cast<float>(hba::dsp::resolveLanePhase(laneCfgs, l, clock));
-                    lastLaneValue[li] = sends[li];
-                }
-                effective.morphX = static_cast<float>(sX);
-                effective.morphY = static_cast<float>(sY);
-                effective.morphZ = static_cast<float>(sZ);
-                effective.freq = static_cast<float>(sFreq);
-                effective.res = static_cast<float>(sRes);
-                effective.drive = static_cast<float>(sDrive);
-                effective.transform = static_cast<float>(sXform);
-                effective.spread = static_cast<float>(sSpread);
-                effective.fmAmount = static_cast<float>(sFm);
-                effective.envLevel = static_cast<float>(envState);
-                effective.midiShiftSt = static_cast<float>(sMidi);
-                effective.activeNote = pitchTrackOn ? activeNote : -1;
-            }
+            if (n == numSamples - 1)
+                report(sX, sY, sZ, sFreq, sRes, sXform, sDrive, sAsym, sSpread, sMix, sSubHz);
         }
-        lastGrDb = static_cast<float>(maxGrDb);
+        telemetry.gainReductionDb = static_cast<float>(maxGrDb);
+        telemetry.inPeakL = static_cast<float>(inPeakL);
+        telemetry.inPeakR = static_cast<float>(inPeakR);
+        telemetry.outPeakL = static_cast<float>(outPeakL);
+        telemetry.outPeakR = static_cast<float>(outPeakR);
+        telemetry.bpm = static_cast<float>(bpm);
+    }
+
+    // What the block played, at its last sample: the targets of the last control tick, with the smoothed value
+    // where the engine smooths one.
+    void report(double sX, double sY, double sZ, double sFreq, double sRes, double sXform, double sDrive, double sAsym,
+                double sSpread, double sMix, double sSubHz) noexcept PF_NONBLOCKING {
+        auto& t = telemetry;
+        t.sampleRate = static_cast<float>(sampleRate);
+        t.oversampling = osFactor;
+        t.active = activeHold > 0 || noteCount > 0;
+        t.note = activeNote;
+        t.noteHeld = noteCount > 0;
+        t.envLevel = static_cast<float>(envState);
+        for (std::size_t i = 0; i < t.played.size(); ++i) {
+            const auto id = static_cast<ParamId>(i);
+            const auto dest = modDestFor(id);
+            const double value = static_cast<double>(played[id]);
+            t.played[i] = static_cast<float>(dest ? hba::core::displayValue(modDestInfo(*dest), value) : value);
+        }
+        const auto put = [&t](ParamId id, double v) noexcept PF_NONBLOCKING {
+            t.played[static_cast<std::size_t>(id)] = static_cast<float>(v);
+        };
+        put(ParamId::morphX, sX);
+        put(ParamId::morphY, sY);
+        put(ParamId::morphZ, sZ);
+        put(ParamId::freq, sFreq);
+        put(ParamId::res, sRes);
+        put(ParamId::transform, sXform);
+        put(ParamId::drive, sDrive);
+        put(ParamId::asym, sAsym);
+        put(ParamId::spread, sSpread);
+        put(ParamId::mix, sMix);
+        put(ParamId::subSplit, sSubHz);
+        put(ParamId::inputGain, hba::dsp::gainToDb(std::max(inputGain.value(), 1.0e-6)));
+        put(ParamId::outputGain, hba::dsp::gainToDb(std::max(outputGain.value(), 1.0e-6)));
+        for (std::size_t s = 0; s < t.source.size(); ++s)
+            t.source[s] = static_cast<float>(sources[s]);
+        t.route = sends;
+        for (int m = 0; m < kModCount; ++m) {
+            const auto mi = static_cast<std::size_t>(m);
+            const auto time = hba::dsp::resolveLaneTime(liveMods, m);
+            t.modTime[mi] = time;
+            t.modPhase[mi] = static_cast<float>(hba::dsp::resolveLanePhase(liveMods, m, tickClock));
+            t.modValue[mi] = static_cast<float>(sources[static_cast<std::size_t>(modulatorSource(m))]);
+            t.modClock[mi] = time.mode == ModMode::freeRun      ? tickClock.freeSec
+                             : time.mode == ModMode::freeRetrig ? tickClock.noteSec
+                             : time.mode == ModMode::sync       ? tickClock.hostPpq
+                                                                : tickClock.notePpq;
+        }
     }
 };
 
@@ -647,24 +684,30 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
 }
 
 void Engine::reset() noexcept PF_NONBLOCKING { impl_->reset(); }
+void Engine::setRoutes(const ModRoutes& routes) noexcept PF_NONBLOCKING { impl_->routes = routes; }
+void Engine::setModCurves(const ModCurves& curves) noexcept PF_NONBLOCKING { impl_->curves = curves; }
+void Engine::setImprint(const ImprintData& imprint) noexcept PF_NONBLOCKING { impl_->imprint = imprint; }
 void Engine::noteOn(int midiNote) noexcept PF_NONBLOCKING { impl_->noteOn(midiNote); }
-void Engine::noteOff(int midiNote) noexcept PF_NONBLOCKING { impl_->noteOff(midiNote); }
+void Engine::noteOff(int midiNote) noexcept PF_NONBLOCKING {
+    impl_->noteOff(midiNote, static_cast<double>(impl_->noteSamples) * impl_->quartersPerSample);
+}
 void Engine::pitchBend(float semitones) noexcept PF_NONBLOCKING { impl_->pitchBendSt = semitones; }
 void Engine::setModWheel(float norm01) noexcept PF_NONBLOCKING {
-    impl_->modWheelTarget = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
+    impl_->modWheel = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
 void Engine::setTimbre(float norm01) noexcept PF_NONBLOCKING {
-    impl_->timbreOffsetTarget = 0.9 * (std::clamp(static_cast<double>(norm01), 0.0, 1.0) - 0.5);
+    impl_->slide = std::clamp(2.0 * static_cast<double>(norm01) - 1.0, -1.0, 1.0);
 }
 void Engine::setAftertouch(float norm01) noexcept PF_NONBLOCKING {
-    impl_->aftertouchTarget = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
+    impl_->pressure = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
 void Engine::allNotesOff() noexcept PF_NONBLOCKING {
+    if (impl_->noteCount > 0)
+        impl_->releaseNotePpq = static_cast<double>(impl_->noteSamples) * impl_->quartersPerSample;
     impl_->noteCount = 0;
-    impl_->activeNote = -1;
+    // As when the last key is let go: Key stays on the last note (a host's all-notes-off at stop must not drop a
+    // tracking preset's poles to F1).
 }
-void Engine::setLaneCurves(const LaneCurves& curves) noexcept PF_NONBLOCKING { impl_->laneCurves = curves; }
-void Engine::setImprint(const ImprintData& imprint) noexcept PF_NONBLOCKING { impl_->imprint = imprint; }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
                      const float* scLeft, const float* scRight) noexcept PF_NONBLOCKING {
@@ -679,13 +722,7 @@ int Engine::latencySamples() const noexcept PF_NONBLOCKING {
     return impl_->limiter.latency() + static_cast<int>(std::lround(osLatency));
 }
 int Engine::oversamplingFactor() const noexcept PF_NONBLOCKING { return impl_->osFactor; }
-float Engine::gainReductionDb() const noexcept PF_NONBLOCKING { return impl_->lastGrDb; }
-double Engine::lanePpq() const noexcept PF_NONBLOCKING { return impl_->lastPpq; }
-double Engine::notePpq() const noexcept PF_NONBLOCKING { return impl_->lastNotePpq; }
-double Engine::freeSeconds() const noexcept PF_NONBLOCKING { return impl_->lastFreeSec; }
-double Engine::noteSeconds() const noexcept PF_NONBLOCKING { return impl_->lastNoteSec; }
-std::array<float, kLaneCount> Engine::lanePhases() const noexcept PF_NONBLOCKING { return impl_->lastLanePhase; }
-std::array<float, kLaneCount> Engine::laneValues() const noexcept PF_NONBLOCKING { return impl_->lastLaneValue; }
-Engine::EffectiveState Engine::effectiveState() const noexcept PF_NONBLOCKING { return impl_->effective; }
+double Engine::sampleRate() const noexcept PF_NONBLOCKING { return impl_->sampleRate; }
+const TelemetrySnapshot& Engine::telemetry() const noexcept PF_NONBLOCKING { return impl_->telemetry; }
 
-}
+} // namespace pf
