@@ -159,6 +159,10 @@ class Trace {
 // The grid behind a plot: hairlines at each line, labels along the bottom and left edges.
 void drawGrid(visage::Canvas& canvas, const Graph& graph, const Axis& x, const std::vector<GridLine>& xs, const Axis& y,
               const std::vector<GridLine>& ys);
+// What a picture says about the place under the pointer (Graph::describe), drawn beside the pointer at (x, y) and
+// kept inside a frame `width` wide: for a product's own pictures that explain themselves the same way.
+void drawDescription(visage::Canvas& canvas, const Context& ctx, const std::string& said, float x, float y,
+                     float width);
 // A caption over a plot, at its top left, in the deck's small capitals.
 void drawCaption(visage::Canvas& canvas, const Graph& graph, const std::string& caption);
 // Frequency lines for a log plot from `lo` to `hi` Hz: 50, 100, 200, 500, 1k ... labelled.

@@ -25,7 +25,10 @@ class Document {
     explicit Document(Song song);
 
     const Song& song() const noexcept { return song_; }
+    // Bumped by every change. patternRevision() only by changes to the written notes: a change to how they play (a
+    // Play value, a route, a Motion curve, a macro name) keeps the patterns, so the engine needs only the new Play.
     std::uint64_t revision() const noexcept { return revision_; }
+    std::uint64_t patternRevision() const noexcept { return patternRevision_; }
 
     // Patterns, cached until the next change. `fit` squeezes a bridge (0 = full length).
     const Pattern& pattern(ItemRef item, int fit = 0);
@@ -113,8 +116,27 @@ class Document {
     void applyGroovePreset(ItemRef item, int presetIndex);
     void toggleGrooveRole(Role role);
     void setGrooveMask(std::uint8_t mask);
-    void setSwing(float swing, bool gestureStart);
     void setHumanize(float humanize, bool gestureStart);
+
+    // Any song parameter of the table (lg::ParamId from chordsVelocity on): Play values change how notes play and keep
+    // the patterns; the rest write the song again (density through setDensity, energy and mood through
+    // setMoodEnergy, ...). One undo step per gesture, taken at the first change after `gestureStart`, so a click that
+    // changes nothing leaves none. Host parameters (macros, performance settings) are not the song's: ignored.
+    void setParam(ParamId id, float value, bool gestureStart);
+    // The mod matrix. Between beginModEdit() and endModEdit() every change is one undo step, taken at the first change
+    // (an edit that changes nothing leaves none); outside an edit each change is its own step.
+    void beginModEdit();
+    void setModRoute(int slot, const ModRoute& route);
+    void endModEdit();
+    void setMotionCurve(int motion, const hba::dsp::Curve& curve, bool gestureStart);
+    void setMacroName(int k, std::string name);
+    // An edit group: every change between beginGroup() and endGroup() is one undo step, taken at its first change (a
+    // handle that moves two values, a curve stroke with the shape and length it switches to). A discrete edit, a load,
+    // undo, redo or A/B ends the group.
+    void beginGroup() noexcept;
+    void endGroup() noexcept;
+    // How many undo steps this document has recorded (tests count steps with it).
+    std::uint64_t stepsTaken() const noexcept { return steps_; }
 
     // Bridges: route, length, choreography and chords
     void setRoute(int bridge, RouteId route);
@@ -140,14 +162,32 @@ class Document {
   private:
     template <typename Fn> void change(Fn&& fn, bool undoable = true);
     void changed();
+    void playChanged() noexcept { ++revision_; }
+    // Whether this change opens an undo step: the first change of the gesture `tag` started.
+    bool takeGesture(int tag) noexcept;
+    // ... or, inside an edit group, the group's first change.
+    bool stepFor(int tag) noexcept;
+    void pushHistory();
 
     Song song_;
     std::uint64_t revision_ = 1;
+    std::uint64_t patternRevision_ = 1;
+    // The gesture started that has not changed yet: a parameter, kParamCount + a Motion curve, or after those a chord's
+    // edge (kChordEdgeTag) or its tension (kTensionTag).
+    int gesture_ = -1;
+    bool modEditOpen_ = false;
+    bool groupOpen_ = false;
+    bool groupStepTaken_ = false;
+    std::uint64_t steps_ = 0;
+    bool modEditStepTaken_ = false;
     std::uint64_t loads_ = 0;
     hba::studio::History<Song, 96> history_;
     std::map<std::pair<ItemRef, int>, Pattern> cache_;
 };
 
 std::string_view mutationName(Mutation m) noexcept;
+
+// Energy's chord voicing: shell below 0.28, close below 0.48, drop-2 below 0.74, open above.
+VoicingStyle energyVoicing(float energy) noexcept;
 
 } // namespace lg

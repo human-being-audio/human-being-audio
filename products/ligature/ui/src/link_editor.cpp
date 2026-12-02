@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "lg/ui/link_editor.h"
 
-#include "theme.h"
+#include "lg/compiled.h"
+#include "lg/perform.h"
+
+#include "link_look.h"
 
 #include <embedded/lg_brand.h>
 #include <visage/ui.h>
@@ -10,13 +13,18 @@
 #include <hba/ui/top_bar.h>
 
 #include <algorithm>
+#include <cctype>
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace lg::ui {
+
+using namespace look;
 
 namespace {
 
@@ -120,6 +128,33 @@ class SatBtn final : public visage::Frame {
     std::string tip_;
 };
 
+// The studio's look: ink on near-black, Ligature's light for what is selected or sounding, and no cards.
+constexpr unsigned kInk = 0xfff3f1ecu;
+constexpr unsigned kBg = 0xff09090bu;
+unsigned ink(float alpha) { return colour::withAlpha(kInk, alpha); }
+unsigned light(float alpha = 1.0f) { return colour::withAlpha(colour::role(Role::chords), alpha); }
+
+std::string partLabel(Role r) {
+    std::string name(roleName(r));
+    if (!name.empty())
+        name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+    return name;
+}
+
+// A label that is a button: dim at rest, brighter under the pointer, in ink with a short line of light under it when
+// it is on.
+void flatLabel(const Paint& p, const SatBtn& b, const std::string& label, bool on, float size = 11.0f,
+               float left = 0.0f) {
+    const float w = b.width() / p.s;
+    const float h = b.height() / p.s;
+    p.text(label, size, Weight::medium, on ? kInk : ink(b.hovered() ? 0.85f : 0.5f), left, 0.0f, w - left, h,
+           visage::Font::kCenter);
+    if (on) {
+        const float tw = std::min(w - left - 4.0f, textWidth(label, size, Weight::medium));
+        p.rect(light(), left + (w - left - tw) * 0.5f, h - 4.0f, tw, 1.5f, 0.75f);
+    }
+}
+
 // Live single-part piano roll strip with chord labels, GPU playhead wake, and direct MIDI drag-out.
 class MiniRoll final : public visage::Frame {
   public:
@@ -142,37 +177,69 @@ class MiniRoll final : public visage::Frame {
         if (!active.isBridge() && (active.index < 0 || active.index >= static_cast<int>(song.sections.size())))
             active = ItemRef::section(0);
 
-        p.rect(0xff080c12u, 0.5f, 0.5f, w - 1.0f, h - 1.0f, 8.0f);
-        p.border(hovered_ ? colour::withAlpha(accent, 0.65f) : colour::edge, 0.0f, 0.0f, w, h, 8.0f);
+        p.rect(ink(0.028f), 0.0f, 0.0f, w, h, 6.0f);
+        if (hovered_)
+            p.border(light(0.5f), 0.0f, 0.0f, w, h, 6.0f);
 
         if (song.sections.empty())
             return;
-        const auto& pat = doc.pattern(active);
+        // The pattern the follower plays (a bridge launched late plays squeezed), and its notes as they are sent: the
+        // leader's macros and the song's play values applied (lg::playNote), as the engine sends them.
+        int fit = 0;
+        if (t.playing && active.isBridge() && t.performance.item == active) {
+            const int bars = itemBars(song, active);
+            if (t.performance.fit > 0 && t.performance.fit < bars)
+                fit = std::clamp(t.performance.fit, 1, std::min(bars, kMaxBridgeSqueezeBars));
+        }
+        const auto& pat = doc.pattern(active, fit);
+        compilePattern(pat, *compiled_);
+        PlayContext pc;
+        pc.bpm = t.playing ? t.bpm : song.bpm;
+        pc.macros = t.performance.macros;
+        pc.bridge = active.isBridge();
+        pc.passBeats = static_cast<double>(pat.bars) * 4.0;
+        if (t.playing && t.performance.item == active) {
+            pc.passStart = t.passStart;
+            pc.passBeats = t.passBeats;
+            pc.holdPass = t.performance.hold ? t.performance.holdPass : 0;
+        }
+        struct Shown {
+            float start, dur;
+            int pitch;
+        };
+        std::vector<Shown> notes;
+        for (int i = 0; i < compiled_->count; ++i) {
+            if (compiled_->notes[static_cast<std::size_t>(i)].role != static_cast<std::uint8_t>(role))
+                continue;
+            const PlayedNote played = playNote(song.play, writtenNote(*compiled_, i, pc.passStart), pc);
+            if (played.velocity <= 0)
+                continue;
+            notes.push_back({static_cast<float>((played.on - pc.passStart) * 4.0),
+                             static_cast<float>((played.off - played.on) * 4.0), played.pitch});
+        }
         const float total = static_cast<float>(std::max(1, pat.totalSteps()));
         const float rollTop = 17.0f;
         const float rollH = h - rollTop - 4.0f;
 
         // Subtle chord header bar + vertical span dividers
-        p.rect(0xff0d1219u, 1.0f, 1.0f, w - 2.0f, 15.0f, 6.0f);
+
         for (const auto& sp : pat.spans) {
             const float sx = 2.0f + (sp.start / total) * (w - 4.0f);
             const float sw = (sp.dur / total) * (w - 4.0f);
             if (sp.start > 0.0f) {
-                p.line(colour::gridBar, sx, 2.0f, sx, h - 2.0f, 1.0f);
+                p.line(ink(0.07f), sx, 2.0f, sx, h - 2.0f, 1.0f);
             }
             if (sw > 24.0f) {
-                p.text(ellipsize(chordName(sp.chord), 9.0f, Weight::semibold, sw - 8.0f), 9.0f, Weight::semibold,
-                       colour::textDim, sx + 4.0f, 1.0f, sw - 8.0f, 15.0f);
+                p.text(ellipsize(chordName(sp.chord), 9.5f, Weight::medium, sw - 8.0f), 9.5f, Weight::medium,
+                       ink(0.62f), sx + 4.0f, 1.0f, sw - 8.0f, 15.0f);
             }
         }
-        p.line(colour::gridBeat, 1.0f, 16.0f, w - 1.0f, 16.0f, 1.0f);
+        p.line(ink(0.05f), 1.0f, 16.0f, w - 1.0f, 16.0f, 1.0f);
 
         // Pitch bounds for this part
         int lo = 127;
         int hi = 0;
-        for (const auto& n : pat.notes) {
-            if (n.role != role)
-                continue;
+        for (const auto& n : notes) {
             lo = std::min(lo, n.pitch);
             hi = std::max(hi, n.pitch);
         }
@@ -181,9 +248,7 @@ class MiniRoll final : public visage::Frame {
             const float midP = 0.5f * static_cast<float>(lo + hi);
             const float minP = midP - 0.5f * static_cast<float>(spanP);
             const bool aud = roleAudible(song, role);
-            for (const auto& n : pat.notes) {
-                if (n.role != role)
-                    continue;
+            for (const auto& n : notes) {
                 const float nx = 2.0f + (n.start / total) * (w - 4.0f);
                 const float nw = std::max(2.6f, (n.dur / total) * (w - 4.0f) - 1.0f);
                 const float normY = 1.0f - (static_cast<float>(n.pitch) - minP) / static_cast<float>(spanP);
@@ -191,8 +256,7 @@ class MiniRoll final : public visage::Frame {
                 const bool hit = t.playing && t.stepInItem >= n.start && t.stepInItem < n.start + n.dur;
                 if (hit && aud)
                     p.rect(colour::withAlpha(accent, 0.34f), nx - 2.0f, ny - 2.0f, nw + 4.0f, 7.6f, 3.5f);
-                p.rect(hit && aud ? colour::white : colour::withAlpha(accent, aud ? 0.90f : 0.30f), nx, ny, nw, 3.6f,
-                       1.8f);
+                p.rect(hit && aud ? light() : ink(aud ? 0.8f : 0.25f), nx, ny, nw, 3.6f, 1.8f);
             }
         } else {
             p.text("No notes in this section", 10.0f, Weight::medium, colour::textFaint, 0.0f, rollTop, w, rollH,
@@ -204,7 +268,7 @@ class MiniRoll final : public visage::Frame {
             const float px = 2.0f + std::clamp(t.stepInItem / total, 0.0f, 1.0f) * (w - 4.0f);
             p.hgrad(colour::withAlpha(accent, 0.0f), colour::withAlpha(accent, 0.24f), std::max(2.0f, px - 26.0f),
                     rollTop, std::min(26.0f, px - 2.0f), h - rollTop - 2.0f);
-            p.rect(colour::withAlpha(colour::white, 0.92f), px - 0.75f, 2.0f, 1.5f, h - 4.0f, 0.75f);
+            p.rect(light(0.95f), px - 0.75f, 2.0f, 1.5f, h - 4.0f, 0.75f);
         }
     }
 
@@ -245,6 +309,7 @@ class MiniRoll final : public visage::Frame {
   private:
     LinkHostContext& host_;
     LinkModel& model_;
+    std::unique_ptr<CompiledPattern> compiled_ = std::make_unique<CompiledPattern>();
     bool hovered_ = false;
     bool pressed_ = false;
     bool draggedOut_ = false;
@@ -260,8 +325,8 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
         host_.live.push_back(this);
         // Top brand wordmark (click opens About)
         hba::ui::setupWordmarkButton(brandBtn_, std::move(showAbout), [this](visage::Canvas& canvas) {
-            hba::ui::drawBrandWordmark(canvas, brandBtn_, brand::ligature_logotype_on_dark_svg, 1440.0f / 320.0f, 18.0f,
-                                       0.0f, host_.scale, colour::focusRing);
+            hba::ui::drawBrandWordmark(canvas, brandBtn_, brand::ligature_logotype_on_dark_svg, 1396.45f / 334.0f,
+                                       18.0f, 0.0f, host_.scale, colour::focusRing);
         });
         addChild(&brandBtn_);
 
@@ -274,16 +339,7 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
                 redrawAll();
             };
             b->painter = [this, g](const Paint& p, const SatBtn& btn) {
-                const float w = btn.width() / p.s;
-                const float h = btn.height() / p.s;
-                const bool sel = model_.linkGroup() == g;
-                const unsigned accent = colour::role(activeRole());
-                p.rect(sel ? colour::mix(colour::raised, accent, 0.28f)
-                           : (btn.hovered() ? colour::buttonPressed : colour::raised),
-                       0.5f, 0.5f, w - 1.0f, h - 1.0f, 5.0f);
-                p.border(sel ? accent : (btn.hovered() ? colour::hoverEdge : colour::edge), 0.0f, 0.0f, w, h, 5.0f);
-                p.text(kGroupLetters[static_cast<std::size_t>(g)], 10.0f, Weight::semibold,
-                       sel ? colour::white : colour::textDim, 0.0f, 0.0f, w, h, visage::Font::kCenter);
+                flatLabel(p, btn, kGroupLetters[static_cast<std::size_t>(g)], model_.linkGroup() == g, 10.5f);
             };
             addChild(b);
         }
@@ -291,15 +347,8 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
         // MIDI Channel out button (default CH 1)
         channelBtn_.onClick = [this] { showChannelMenu(); };
         channelBtn_.painter = [this](const Paint& p, const SatBtn& b) {
-            const float w = b.width() / p.s;
-            const float h = b.height() / p.s;
             const int ch = model_.midiOutChannel();
-            p.rect(b.hovered() ? colour::buttonPressed : colour::raised, 0.5f, 0.5f, w - 1.0f, h - 1.0f, 6.0f);
-            p.border(ch != 1 ? colour::role(activeRole()) : (b.hovered() ? colour::hoverEdge : colour::edge), 0.0f,
-                     0.0f, w, h, 6.0f);
-            p.text("CH " + std::to_string(ch), 9.5f, Weight::semibold,
-                   ch != 1 ? colour::role(activeRole()) : (b.hovered() ? colour::white : colour::textDim), 0.0f, 0.0f,
-                   w, h, visage::Font::kCenter);
+            flatLabel(p, b, "Ch " + std::to_string(ch), ch != 1, 10.5f);
         };
         addChild(&channelBtn_);
 
@@ -309,17 +358,7 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
             redrawAll();
         };
         auditionBtn_.painter = [this](const Paint& p, const SatBtn& b) {
-            const float w = b.width() / p.s;
-            const float h = b.height() / p.s;
-            const bool on = model_.audition();
-            p.rect(on ? colour::mix(colour::raised, colour::role(Role::bass), 0.26f)
-                      : (b.hovered() ? colour::buttonPressed : colour::raised),
-                   0.5f, 0.5f, w - 1.0f, h - 1.0f, 6.0f);
-            p.border(on ? colour::role(Role::bass) : (b.hovered() ? colour::hoverEdge : colour::edge), 0.0f, 0.0f, w, h,
-                     6.0f);
-            p.circle(on ? colour::role(Role::bass) : colour::textFaint, 11.0f, h * 0.5f, 2.8f);
-            p.text("Keys", 9.5f, Weight::semibold, on ? colour::white : colour::textDim, 17.0f, 0.0f, w - 20.0f, h,
-                   visage::Font::kCenter);
+            flatLabel(p, b, "Keys", model_.audition(), 10.5f);
         };
         addChild(&auditionBtn_);
 
@@ -335,22 +374,11 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
             b->painter = [this, r](const Paint& p, const SatBtn& btn) {
                 const float w = btn.width() / p.s;
                 const float h = btn.height() / p.s;
-                const bool sel = activeRole() == r;
-                const unsigned col = colour::role(r);
                 const auto& mask = model_.telemetry().sounding[static_cast<std::size_t>(r)];
                 const bool sounding = (mask[0] | mask[1]) != 0u;
-                p.rect(sel ? colour::mix(colour::raised, col, 0.22f)
-                           : (btn.hovered() ? colour::buttonPressed : 0xff0f151du),
-                       0.5f, 0.5f, w - 1.0f, h - 1.0f, 7.0f);
-                p.border(sel ? col : (btn.hovered() ? colour::hoverEdge : colour::edge), 0.0f, 0.0f, w, h, 7.0f,
-                         sel ? 1.4f : 1.0f);
-                if (sel)
-                    p.rect(col, 10.0f, h - 3.0f, w - 20.0f, 2.0f, 1.0f);
-                if (sounding)
-                    p.circle(colour::withAlpha(col, 0.34f), 14.0f, h * 0.5f, 5.5f);
-                p.circle(sounding ? col : colour::withAlpha(col, sel ? 0.65f : 0.28f), 14.0f, h * 0.5f, 3.0f);
-                p.text(roleName(r), 11.5f, Weight::semibold, sel ? colour::white : colour::textDim, 22.0f, 0.0f,
-                       w - 28.0f, h, visage::Font::kCenter);
+                const float tw = textWidth(partLabel(r), 12.0f, Weight::medium);
+                p.circle(sounding ? light() : ink(0.16f), (w - tw) * 0.5f - 9.0f, h * 0.5f - 1.0f, 2.6f);
+                flatLabel(p, btn, partLabel(r), activeRole() == r, 12.0f);
             };
             addChild(b);
         }
@@ -361,14 +389,7 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
 
         // Remote shape < >
         const auto arrowPainter = [](const char* glyph) {
-            return [glyph](const Paint& p, const SatBtn& b) {
-                const float w = b.width() / p.s;
-                const float h = b.height() / p.s;
-                p.rect(b.hovered() ? colour::buttonPressed : colour::raised, 0.5f, 0.5f, w - 1.0f, h - 1.0f, 5.0f);
-                p.border(b.hovered() ? colour::hoverEdge : colour::edge, 0.0f, 0.0f, w, h, 5.0f);
-                p.text(glyph, 12.5f, Weight::semibold, b.hovered() ? colour::white : colour::textDim, 0.0f, -0.5f, w, h,
-                       visage::Font::kCenter);
-            };
+            return [glyph](const Paint& p, const SatBtn& b) { flatLabel(p, b, glyph, false, 13.0f); };
         };
         prevStyle_.onClick = [this] { model_.remoteStepStyle(-1); };
         prevStyle_.painter = arrowPainter("‹");
@@ -385,55 +406,21 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
 
         // Remote Mutate button
         mutateBtn_.onClick = [this] { model_.remoteMutate(Mutation::twist); };
-        mutateBtn_.painter = [this](const Paint& p, const SatBtn& b) {
-            const float w = b.width() / p.s;
-            const float h = b.height() / p.s;
-            const unsigned col = colour::role(activeRole());
-            p.rect(b.pressed() ? colour::mix(colour::raised, col, 0.36f)
-                               : colour::mix(colour::raised, col, b.hovered() ? 0.24f : 0.14f),
-                   0.5f, 0.5f, w - 1.0f, h - 1.0f, 6.0f);
-            p.border(colour::withAlpha(col, b.hovered() ? 0.90f : 0.55f), 0.0f, 0.0f, w, h, 6.0f);
-            p.diceIcon(colour::white, 15.0f, h * 0.5f, 11.0f);
-            p.text("Mutate", 10.5f, Weight::semibold, colour::white, 24.0f, 0.0f, w - 28.0f, h, visage::Font::kCenter);
-        };
+        mutateBtn_.painter = [](const Paint& p, const SatBtn& b) { flatLabel(p, b, "New take", b.pressed()); };
         addChild(&mutateBtn_);
 
         // Remote Lock / Mute / Solo
         lockBtn_.onClick = [this] { model_.remoteToggleLock(); };
         lockBtn_.painter = [this](const Paint& p, const SatBtn& b) {
-            const float w = b.width() / p.s;
-            const float h = b.height() / p.s;
-            const bool on = model_.document().song().part(activeRole()).locked;
-            p.rect(on ? colour::mix(colour::raised, colour::gold(), 0.28f)
-                      : (b.hovered() ? colour::buttonPressed : colour::raised),
-                   0.5f, 0.5f, w - 1.0f, h - 1.0f, 6.0f);
-            p.border(on ? colour::gold() : (b.hovered() ? colour::hoverEdge : colour::edge), 0.0f, 0.0f, w, h, 6.0f);
-            p.lockIcon(on ? colour::gold() : (b.hovered() ? colour::white : colour::textDim), w * 0.5f, h * 0.5f + 0.5f,
-                       11.0f, on);
+            flatLabel(p, b, "Keep", model_.document().song().part(activeRole()).locked);
         };
         muteBtn_.onClick = [this] { model_.remoteToggleMute(); };
         muteBtn_.painter = [this](const Paint& p, const SatBtn& b) {
-            const float w = b.width() / p.s;
-            const float h = b.height() / p.s;
-            const bool on = model_.document().song().part(activeRole()).mute;
-            const unsigned col = colour::role(activeRole());
-            p.rect(on ? col : (b.hovered() ? colour::buttonPressed : colour::raised), 0.5f, 0.5f, w - 1.0f, h - 1.0f,
-                   6.0f);
-            p.border(on ? col : (b.hovered() ? colour::hoverEdge : colour::edge), 0.0f, 0.0f, w, h, 6.0f);
-            p.text("M", 10.5f, Weight::semibold, on ? colour::ink : (b.hovered() ? colour::white : colour::textDim),
-                   0.0f, 0.0f, w, h, visage::Font::kCenter);
+            flatLabel(p, b, "Mute", model_.document().song().part(activeRole()).mute);
         };
         soloBtn_.onClick = [this] { model_.remoteToggleSolo(); };
         soloBtn_.painter = [this](const Paint& p, const SatBtn& b) {
-            const float w = b.width() / p.s;
-            const float h = b.height() / p.s;
-            const bool on = model_.document().song().part(activeRole()).solo;
-            const unsigned col = colour::role(activeRole());
-            p.rect(on ? col : (b.hovered() ? colour::buttonPressed : colour::raised), 0.5f, 0.5f, w - 1.0f, h - 1.0f,
-                   6.0f);
-            p.border(on ? col : (b.hovered() ? colour::hoverEdge : colour::edge), 0.0f, 0.0f, w, h, 6.0f);
-            p.text("S", 10.5f, Weight::semibold, on ? colour::ink : (b.hovered() ? colour::white : colour::textDim),
-                   0.0f, 0.0f, w, h, visage::Font::kCenter);
+            flatLabel(p, b, "Solo", model_.document().song().part(activeRole()).solo);
         };
         addChild(&lockBtn_);
         addChild(&muteBtn_);
@@ -443,27 +430,43 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
         dragBtn_.onDragOut = [this] { triggerDrag(); };
         dragBtn_.onClick = [this] { showDragMenu(); };
         dragBtn_.painter = [this](const Paint& p, const SatBtn& b) {
-            const float w = b.width() / p.s;
             const float h = b.height() / p.s;
-            const unsigned col = colour::role(activeRole());
-            p.hgrad(colour::mix(colour::raised, col, b.hovered() ? 0.28f : 0.16f),
-                    colour::mix(colour::raised, colour::bridgeAccent(), b.hovered() ? 0.24f : 0.12f), 0.5f, 0.5f,
-                    w - 1.0f, h - 1.0f, 7.0f);
-            p.border(colour::withAlpha(col, b.hovered() ? 0.95f : 0.65f), 0.0f, 0.0f, w, h, 7.0f, 1.2f);
-            p.dragGripIcon(b.hovered() ? colour::white : col, 14.0f, h * 0.5f, 10.5f);
-            const std::string lbl = dragScope_ == DragScope::song ? "Drag Song" : "Drag MIDI";
-            p.text(lbl, 11.0f, Weight::semibold, colour::white, 24.0f, 0.0f, w - 30.0f, h, visage::Font::kCenter);
+            p.dragGripIcon(light(b.hovered() ? 1.0f : 0.8f), 12.0f, h * 0.5f, 10.0f);
+            flatLabel(p, b, dragScope_ == DragScope::song ? "Drag the song" : "Drag MIDI", false, 11.0f, 16.0f);
         };
         addChild(&dragBtn_);
     }
 
     ~LinkRootPanel() override { std::erase(host_.live, static_cast<hba::ui::Live*>(this)); }
 
+    // Redraws only when something it shows changed: the song, the part, the group, the link, the playhead's
+    // sixteenth and which parts sound.
     void tick() override {
+        const auto& t = model_.telemetry();
+        std::uint64_t k = model_.document().revision() * 1000003u;
+        k = k * 31u + static_cast<std::uint64_t>(model_.role() + 1);
+        k = k * 31u + static_cast<std::uint64_t>(model_.linkGroup() + 1);
+        k = k * 31u + static_cast<std::uint64_t>(model_.midiOutChannel());
+        k = k * 31u + (model_.audition() ? 1u : 0u) + (model_.leaderFound() ? 2u : 0u) + (t.playing ? 4u : 0u);
+        k = k * 31u + static_cast<std::uint64_t>(model_.linkedSatelliteCount());
+        if (t.playing) {
+            k = k * 31u + static_cast<std::uint64_t>(std::max(0.0f, t.stepInItem * 4.0f));
+            k = k * 31u +
+                static_cast<std::uint64_t>(t.performance.item.index * 2 + (t.performance.item.isBridge() ? 1 : 0));
+            for (const auto& mask : t.sounding)
+                k = k * 31u + (mask[0] ^ (mask[1] << 1u));
+        }
+        if (k == drawnKey_)
+            return;
+        drawnKey_ = k;
         roll_.redraw();
         redraw();
         for (auto& b : roleBtns_)
             b->redraw();
+        for (auto& b : groupBtns_)
+            b->redraw();
+        channelBtn_.redraw();
+        auditionBtn_.redraw();
         lockBtn_.redraw();
         muteBtn_.redraw();
         soloBtn_.redraw();
@@ -478,25 +481,17 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
         const Role r = activeRole();
         const unsigned col = colour::role(r);
 
-        // Background + top bar divider + glowing LINK badge beside wordmark
-        p.rect(colour::window, 0.0f, 0.0f, w, h);
-        p.rect(0xff0d1219u, 0.0f, 0.0f, w, 38.0f);
-        p.line(colour::rule, 0.0f, 38.0f, w, 38.0f, 1.0f);
-        p.rect(colour::withAlpha(col, 0.20f), 99.0f, 10.5f, 36.0f, 17.0f, 4.5f);
-        p.border(colour::withAlpha(col, 0.65f), 99.0f, 10.5f, 36.0f, 17.0f, 4.5f);
-        p.text("LINK", 8.5f, Weight::semibold, col, 99.0f, 10.5f, 36.0f, 17.0f, visage::Font::kCenter);
+        // Background, the top's hairline, and LINK beside the wordmark.
+        p.rect(kBg, 0.0f, 0.0f, w, h);
+        p.line(ink(0.07f), 0.0f, 38.0f, w, 38.0f, 1.0f);
+        p.spaced("LINK", 8.5f, Weight::semibold, light(), 102.0f, 23.0f, 0.12f);
+        (void)col;
 
         // Live Leader Status capsule (x = 246 .. 456)
         const float stX = 246.0f;
         const float stW = 210.0f;
         const bool linked = model_.leaderFound();
-        p.rect(0xff080c12u, stX, 8.0f, stW, 22.0f, 6.0f);
-        p.border(linked ? colour::withAlpha(col, 0.45f) : colour::withAlpha(colour::gold(), 0.55f), stX, 8.0f, stW,
-                 22.0f, 6.0f);
-        const unsigned dotCol = linked ? 0xff4ce098u : colour::gold();
-        if (linked)
-            p.circle(colour::withAlpha(dotCol, 0.28f), stX + 12.0f, 19.0f, 5.0f);
-        p.circle(dotCol, stX + 12.0f, 19.0f, 3.0f);
+        p.circle(linked ? light() : ink(0.3f), stX + 8.0f, 19.0f, 2.8f);
         std::string statusText;
         if (linked) {
             const auto& song = model_.document().song();
@@ -509,26 +504,21 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
             statusText =
                 "Waiting for Lead · Grp " + std::string(kGroupLetters[static_cast<std::size_t>(model_.linkGroup())]);
         }
-        p.text(ellipsize(statusText, 10.0f, Weight::medium, stW - 26.0f), 10.0f, Weight::medium,
-               linked ? colour::text : colour::gold(), stX + 21.0f, 8.0f, stW - 25.0f, 22.0f);
+        p.text(ellipsize(statusText, 10.5f, Weight::medium, stW - 26.0f), 10.5f, Weight::medium,
+               linked ? ink(0.85f) : ink(0.5f), stX + 18.0f, 8.0f, stW - 22.0f, 22.0f);
 
-        // Shape well (between prevStyle_ and nextStyle_)
-        p.rect(0xff0d1219u, 36.0f, 148.0f, 96.0f, 30.0f, 6.0f);
-        p.border(colour::edge, 36.0f, 148.0f, 96.0f, 30.0f, 6.0f);
+        // The style between its arrows, the register between its.
         const auto& part = model_.document().song().part(r);
         const auto names = styleNames(r);
         const std::string stName = (part.style >= 0 && static_cast<std::size_t>(part.style) < names.size())
                                        ? std::string(names[static_cast<std::size_t>(part.style)])
                                        : "Style";
-        p.text(ellipsize(stName, 10.5f, Weight::semibold, 90.0f), 10.5f, Weight::semibold, colour::text, 39.0f, 148.0f,
-               90.0f, 30.0f, visage::Font::kCenter);
+        p.text(ellipsize(stName, 11.5f, Weight::medium, 90.0f), 11.5f, Weight::medium, kInk, 39.0f, 148.0f, 90.0f,
+               30.0f, visage::Font::kCenter);
 
-        // Register well (between octDown_ and octUp_)
-        p.rect(0xff0d1219u, 184.0f, 148.0f, 28.0f, 30.0f, 5.0f);
-        p.border(colour::edge, 184.0f, 148.0f, 28.0f, 30.0f, 5.0f);
         const int regIdx = std::clamp(part.reg + 1, 0, 2);
-        p.text(kRegLabels[static_cast<std::size_t>(regIdx)], 9.5f, Weight::semibold, colour::textDim, 184.0f, 148.0f,
-               28.0f, 30.0f, visage::Font::kCenter);
+        p.text(kRegLabels[static_cast<std::size_t>(regIdx)], 10.5f, Weight::medium, ink(0.85f), 184.0f, 148.0f, 28.0f,
+               30.0f, visage::Font::kCenter);
     }
 
   private:
@@ -601,6 +591,7 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
     LinkHostContext& host_;
     LinkModel& model_;
     DragScope dragScope_ = DragScope::item;
+    std::uint64_t drawnKey_ = ~0ull;
 
     visage::Button brandBtn_;
     std::array<std::unique_ptr<SatBtn>, 4> groupBtns_;

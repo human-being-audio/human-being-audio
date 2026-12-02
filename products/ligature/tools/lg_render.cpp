@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // lg-render: renders a Ligature song offline for spot checks.
 //   lg-render <out.wav|out.mid> [song.json] [--bars N] [--launch BAR:SECTION]... [--hold BAR:BRIDGE:BARS] [--studio]
+//             [--macro K=V]...
 // A .wav plays the song through the engine and sketch synth at 48 kHz, starting in section A, applying launches at
 // the given bars (1-based) exactly as a performer would. --studio plays it through the studio voices (Torus Glide,
-// Lineage, Strike Body and Datum) instead. A .mid writes the whole song in strip order instead.
+// Lineage, Strike Body and Datum) instead. A .mid writes the whole song in strip order instead. The macros play at
+// the song's own values ("macro1".."macro8" in its JSON) unless --macro K=V (K 1..8, V 0..1) sets one. The same
+// arguments always render the same file.
 #include "lg/document.h"
 #include "lg/engine.h"
 #include "lg/midi_file.h"
@@ -23,6 +26,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -52,7 +56,7 @@ template <std::size_t N> void parseInts(std::string_view text, std::array<int, N
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::fprintf(stderr, "usage: lg-render <out.wav|out.mid> [song.json] [--bars N] [--launch BAR:SECTION] "
-                             "[--hold BAR:BRIDGE:BARS] [--studio]\n");
+                             "[--hold BAR:BRIDGE:BARS] [--studio] [--macro K=V]...\n");
         return 2;
     }
     const std::string outPath = argv[1];
@@ -61,6 +65,7 @@ int main(int argc, char** argv) {
     std::vector<Cue> cues;
     bool studio = false;
     bool beat = false;
+    std::array<std::optional<float>, lg::kMacroCount> macroOverrides{};
     for (int i = 2; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--studio") {
@@ -69,6 +74,25 @@ int main(int argc, char** argv) {
             beat = true;
         } else if (arg == "--no-beat") {
             beat = false;
+        } else if (arg == "--macro" && i + 1 < argc) {
+            const std::string_view value = argv[++i];
+            const auto equals = value.find('=');
+            int k = 0;
+            const auto index = value.substr(0, equals);
+            const auto [end, error] = std::from_chars(index.data(), index.data() + index.size(), k);
+            if (equals == std::string_view::npos || error != std::errc{} || end != index.data() + index.size() ||
+                k < 1 || k > lg::kMacroCount) {
+                std::fprintf(stderr, "--macro takes K=V with K 1..%d\n", lg::kMacroCount);
+                return 2;
+            }
+            const std::string amount(value.substr(equals + 1));
+            char* parsedEnd = nullptr;
+            const double v = std::strtod(amount.c_str(), &parsedEnd);
+            if (amount.empty() || parsedEnd != amount.c_str() + amount.size() || !std::isfinite(v)) {
+                std::fprintf(stderr, "--macro %s: the value is not a number\n", std::string(value).c_str());
+                return 2;
+            }
+            macroOverrides[static_cast<std::size_t>(k - 1)] = static_cast<float>(std::clamp(v, 0.0, 1.0));
         } else if (arg == "--bars" && i + 1 < argc) {
             bars = std::max(1, std::atoi(argv[++i]));
         } else if (arg == "--launch" && i + 1 < argc) {
@@ -108,9 +132,15 @@ int main(int argc, char** argv) {
     engine->prepare(kRate, kBlock);
     lg::compileSong(song, engine->songBuffer().write(), 1);
     engine->songBuffer().publish();
+    engine->playBuffer().write() = {song.play, 1};
+    engine->playBuffer().publish();
 
     lg::EngineParams params;
     params.beat = beat;
+    for (int k = 0; k < lg::kMacroCount; ++k) {
+        const auto i = static_cast<std::size_t>(k);
+        params.macros[i] = macroOverrides[i].value_or(song.macros[i]);
+    }
 #if LG_RENDER_STUDIO
     std::unique_ptr<lg::StudioVoices> voices;
     if (studio) {

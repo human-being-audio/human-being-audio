@@ -2,6 +2,7 @@
 // The Ligature song: up to four looping sections in a ring, a bridge between each neighbour, and four parts.
 #pragma once
 
+#include "lg/perform.h"
 #include "lg/routes.h"
 #include "lg/theory.h"
 
@@ -129,7 +130,6 @@ struct Song {
     bool harmonyLocked = false;
     std::uint32_t harmonySeed = 1;
     std::uint8_t grooveMask = 0x0Fu; // bits 0..3: which roles Groove cells affect (default: all 4)
-    float swing = 0.0f;              // 0..0.65 (16th-note swing)
     float humanize = 0.0f;           // 0..1.0 (deterministic micro-timing + velocity feel)
     float modalBrightness = 0.5f;    // 0..1 (Phrygian dark <-> natural <-> Dorian/Lydian bright)
     float energy = 0.55f;            // 0..1 (Whisper/Shell <-> neutral <-> Anthem/Open)
@@ -142,6 +142,11 @@ struct Song {
     std::array<PartSettings, kRoleCount> parts{};
     std::vector<Pin> pins;
     std::vector<BarSeed> barSeeds;
+    // How the notes play live (velocity, length, octave, strum, swing, the Motion modulators and the mod matrix),
+    // applied as each note is sent: none of it changes the written notes.
+    Play play;
+    std::array<std::string, kMacroCount> macroNames{}; // empty: "Macro N"
+    std::array<float, kMacroCount> macros{};           // the preset's macro values, 0..1
     bool operator==(const Song&) const = default;
 
     const PartSettings& part(Role r) const noexcept { return parts[static_cast<std::size_t>(r)]; }
@@ -167,6 +172,12 @@ std::string sectionLetter(int index);
 int itemBars(const Song& song, ItemRef item);
 const StutterCells& itemStutter(const Song& song, ItemRef item);
 StutterCells& itemStutter(Song& song, ItemRef item);
+
+// A song parameter (every parameter in the table from chordsVelocity on, and the macros) as the song holds it, and
+// back: Play values, the parts' style, density, register and rate (as their choices index them), humanize, energy,
+// mood (modal brightness), tempo (bpm) and voice leading. Set values are clamped; nothing else is normalised.
+float songParam(const Song& song, ParamId id);
+void setSongParam(Song& song, ParamId id, float value);
 
 std::string serialiseSong(const Song& song);
 std::optional<Song> parseSong(std::string_view json);

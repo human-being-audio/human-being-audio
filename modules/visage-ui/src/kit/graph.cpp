@@ -242,20 +242,24 @@ void Graph::draw(visage::Canvas& canvas) {
     if (onPaint)
         onPaint(canvas, *this);
     drawHandles(canvas);
-    if (!description_.empty() && hover_ < 0 && drag_ < 0) {
-        // Beside the pointer, kept inside the frame, in the handle labels' style.
-        const auto& t = ctx_.theme;
-        const float w = textWidth(ctx_, description_, 10.5f) + px(14.0f), hgt = px(19.0f);
-        const float bx = std::clamp(describeX_ + px(12.0f), px(2.0f), std::max(px(2.0f), width() - w - px(2.0f)));
-        float by = describeY_ - hgt - px(8.0f);
-        if (by < px(2.0f))
-            by = describeY_ + px(14.0f);
-        canvas.setColor(t.bgA(0.9f));
-        canvas.roundedRectangle(bx, by, w, hgt, px(4.0f));
-        canvas.setColor(t.inkA(0.18f));
-        canvas.roundedRectangleBorder(bx, by, w, hgt, px(4.0f), std::max(1.0f, px(0.8f)));
-        text(canvas, ctx_, description_, bx, by, w, hgt, 10.5f, 0.92f, Weight::regular, visage::Font::kCenter);
-    }
+    if (!description_.empty() && hover_ < 0 && drag_ < 0)
+        drawDescription(canvas, ctx_, description_, describeX_, describeY_, width());
+}
+
+void drawDescription(visage::Canvas& canvas, const Context& ctx, const std::string& said, float x, float y,
+                     float width) {
+    // Beside the pointer, kept inside the frame, in the handle labels' style.
+    const auto& t = ctx.theme;
+    const float w = textWidth(ctx, said, 10.5f) + ctx.px(14.0f), hgt = ctx.px(19.0f);
+    const float bx = std::clamp(x + ctx.px(12.0f), ctx.px(2.0f), std::max(ctx.px(2.0f), width - w - ctx.px(2.0f)));
+    float by = y - hgt - ctx.px(8.0f);
+    if (by < ctx.px(2.0f))
+        by = y + ctx.px(14.0f);
+    canvas.setColor(t.bgA(0.9f));
+    canvas.roundedRectangle(bx, by, w, hgt, ctx.px(4.0f));
+    canvas.setColor(t.inkA(0.18f));
+    canvas.roundedRectangleBorder(bx, by, w, hgt, ctx.px(4.0f), std::max(1.0f, ctx.px(0.8f)));
+    text(canvas, ctx, said, bx, by, w, hgt, 10.5f, 0.92f, Weight::regular, visage::Font::kCenter);
 }
 
 void Graph::drawHandles(visage::Canvas& canvas) {

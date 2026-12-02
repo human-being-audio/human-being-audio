@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace lg {
 
@@ -42,6 +43,7 @@ void compilePattern(const Pattern& pattern, CompiledPattern& out) {
         if (out.count >= kMaxCompiledNotes)
             break;
         auto& c = out.notes[static_cast<std::size_t>(out.count++)];
+        c = CompiledNote{};
         c.start = n.start;
         c.end = n.start + n.dur;
         c.pitch = static_cast<std::uint8_t>(std::clamp(n.pitch, 0, 127));
@@ -49,6 +51,97 @@ void compilePattern(const Pattern& pattern, CompiledPattern& out) {
         c.role = static_cast<std::uint8_t>(n.role);
         c.span = static_cast<std::uint8_t>(std::clamp(n.span, 0, 255));
     }
+    auto& notes = out.notes;
+    const auto note = [&notes](int i) -> CompiledNote& { return notes[static_cast<std::size_t>(i)]; };
+    // Chords: the notes that start together (within 1e-4 steps), numbered from the lowest, so Strum can spread them.
+    std::vector<int> chord;
+    for (int i = 0; i < out.count;) {
+        if (note(i).role != static_cast<std::uint8_t>(Role::chords)) {
+            ++i;
+            continue;
+        }
+        chord.clear();
+        const float first = note(i).start;
+        int j = i;
+        for (; j < out.count && note(j).start - first < 1e-4f; ++j)
+            if (note(j).role == static_cast<std::uint8_t>(Role::chords))
+                chord.push_back(j);
+        std::stable_sort(chord.begin(), chord.end(), [&](int a, int b) { return note(a).pitch < note(b).pitch; });
+        const auto voices = static_cast<std::uint8_t>(std::min<std::size_t>(chord.size(), 255));
+        for (std::size_t k = 0; k < chord.size(); ++k) {
+            note(chord[k]).chordVoice = static_cast<std::uint8_t>(std::min<std::size_t>(k, 255));
+            note(chord[k]).chordVoices = voices;
+        }
+        i = j;
+    }
+    // Bass and melody: the note each plays into, so a longer length never rings over it. A section loops: its last
+    // note leads into its first, one pattern later. A bridge's last note leads nowhere.
+    const float total = static_cast<float>(out.bars * kStepsPerBar);
+    for (const Role role : {Role::bass, Role::melody}) {
+        int first = -1, previous = -1;
+        for (int i = 0; i < out.count; ++i) {
+            if (note(i).role != static_cast<std::uint8_t>(role))
+                continue;
+            if (previous >= 0) {
+                note(previous).nextStart = note(i).start;
+                note(previous).nextPitch = note(i).pitch;
+            } else {
+                first = i;
+            }
+            previous = i;
+        }
+        if (previous >= 0 && !pattern.bridge) {
+            note(previous).nextStart = note(first).start + total;
+            note(previous).nextPitch = note(first).pitch;
+        }
+    }
+}
+
+WrittenNote writtenNote(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING {
+    WrittenNote w;
+    if (pattern.count <= 0)
+        return w;
+    const auto& n = pattern.notes[static_cast<std::size_t>(std::clamp(index, 0, pattern.count - 1))];
+    w.onset = itemStartBeat + n.start / 4.0;
+    w.end = itemStartBeat + n.end / 4.0;
+    w.pitch = n.pitch;
+    w.velocity = n.velocity;
+    w.part = n.role;
+    w.chordVoice = n.chordVoice;
+    w.chordVoices = std::max<int>(1, n.chordVoices);
+    w.nextOnset = n.nextStart >= 0.0f ? itemStartBeat + n.nextStart / 4.0 : -1.0;
+    w.nextPitch = n.nextPitch;
+    return w;
+}
+
+bool heldDouble(const CompiledNote& note, int holdPass) noexcept LG_NONBLOCKING {
+    return holdPass >= 2 &&
+           (note.role == static_cast<std::uint8_t>(Role::chords) ||
+            note.role == static_cast<std::uint8_t>(Role::arp)) &&
+           (note.end - note.start) >= 2.0f;
+}
+
+float heldSecondStep(const CompiledNote& note) noexcept LG_NONBLOCKING {
+    return note.start + (note.end - note.start) * 0.5f;
+}
+
+WrittenNote heldFirst(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING {
+    WrittenNote w = writtenNote(pattern, index, itemStartBeat);
+    if (pattern.count <= 0)
+        return w;
+    const auto& n = pattern.notes[static_cast<std::size_t>(std::clamp(index, 0, pattern.count - 1))];
+    w.end = itemStartBeat + (n.start + (n.end - n.start) * 0.48f) / 4.0;
+    return w;
+}
+
+WrittenNote heldSecond(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING {
+    WrittenNote w = writtenNote(pattern, index, itemStartBeat);
+    if (pattern.count <= 0)
+        return w;
+    const auto& n = pattern.notes[static_cast<std::size_t>(std::clamp(index, 0, pattern.count - 1))];
+    w.onset = itemStartBeat + heldSecondStep(n) / 4.0;
+    w.velocity = std::clamp(static_cast<int>(std::lround(static_cast<float>(n.velocity) * 0.95f)), 1, 127);
+    return w;
 }
 
 namespace {

@@ -15,6 +15,8 @@
 
 #include <functional>
 #include <istream>
+#include <optional>
+#include <string>
 
 namespace hba::kit {
 
@@ -24,6 +26,9 @@ struct ScriptHooks {
     // Sets a parameter as automation would (no gesture of its own).
     std::function<void(int param, float value)> setParam;
     std::function<int()> openGestures;
+    // A value of the product's own that `print` and `expect` can read before the parameters and routes (a song's
+    // key, a chord): empty for a key it does not know.
+    std::function<std::optional<float>(const std::string& key)> value;
     // False in a test run: `shot` still draws the frame, but saves nothing (encoding is the slow part).
     bool saveShots = true;
 };
