@@ -22,7 +22,19 @@ std::vector<float> renderTorusClip(const fs::path& presetPath, double bpm, int b
 
     tg::Engine engine;
     engine.prepare(kSr, kBlock, 4);
-    engine.setLaneCurves(parsed->curves);
+    engine.setModCurves(parsed->curves);
+    // A clip that performs Morph by hand (Auto-Morph off) plays it without the preset's Motion lanes on Morph.
+    tg::ModRoutes routes = parsed->routes;
+    if (automate) {
+        tg::Params first = params;
+        automate(first, 0.0);
+        if (!first.flag(tg::ParamId::morphAuto))
+            for (auto& route : routes)
+                if (route.dest == *tg::modDestFor(tg::ParamId::morph) && route.source >= tg::ModSource::mod1 &&
+                    route.source <= tg::ModSource::mod4)
+                    route = {};
+    }
+    engine.setRoutes(routes);
     engine.setSceneMatrix(parsed->matrix);
 
     const double totalBeats = 4.0 * bars;
@@ -78,8 +90,8 @@ void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir) {
                 p.set(tg::ParamId::retrig, 0.0f); // Continuous bar-locked spiral across rhythmic stabs!
                 p.set(tg::ParamId::bellCenter, lerpF(190.0f, 540.0f, smoothStep(t)));
                 p.set(tg::ParamId::filterHz, lerpF(460.0f, 2600.0f, smoothStep(t)));
-                p.set(tg::ParamId::drive, lerpF(36.0f, 70.0f, t));
-                p.set(tg::ParamId::space, lerpF(18.0f, 45.0f, t));
+                p.set(tg::ParamId::drive, lerpF(0.36f, 0.7f, t));
+                p.set(tg::ParamId::space, lerpF(0.18f, 0.45f, t));
             });
         emitClip(outDir, "torus-glide", "01-sidewinder-bass-riser", "Sidewinder Neuro Riser", "Spiral Bass", 172.0, "F Phrygian",
                  "Rhythmic DnB bass stabs riding a continuous 7-octave Shepard spiral over a mono Sub-Anchor",
@@ -94,8 +106,8 @@ void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir) {
         auto audio = renderTorusClip(tgDir / "12 Neo-Riemannian Cinema.json", 112.0, 4, cue,
             [](tg::Params& p, double t) {
                 p.set(tg::ParamId::morphAuto, 0.0f);
-                p.set(tg::ParamId::morph, static_cast<float>(smoothStep(t) * 100.0));
-                p.set(tg::ParamId::space, lerpF(40.0f, 82.0f, smoothStep(t)));
+                p.set(tg::ParamId::morph, static_cast<float>(smoothStep(t)));
+                p.set(tg::ParamId::space, lerpF(0.4f, 0.82f, smoothStep(t)));
                 p.set(tg::ParamId::filterHz, lerpF(1300.0f, 4600.0f, std::sin(kTwoPi * 0.5 * t)));
             });
         emitClip(outDir, "torus-glide", "02-neo-riemannian-cinema", "Neo-Riemannian Cinema", "Film Score", 112.0, "C Minor",
@@ -114,9 +126,9 @@ void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir) {
         auto audio = renderTorusClip(tgDir / "08 Phrygian Slide Table.json", 136.0, 4, riff,
             [](tg::Params& p, double t) {
                 p.set(tg::ParamId::morphAuto, 0.0f);
-                p.set(tg::ParamId::morph, static_cast<float>((0.5 - 0.5 * std::cos(kTwoPi * t * 1.5)) * 100.0));
-                p.set(tg::ParamId::gravity, lerpF(42.0f, 82.0f, t));
-                p.set(tg::ParamId::stagger, 48.0f);
+                p.set(tg::ParamId::morph, static_cast<float>(0.5 - 0.5 * std::cos(kTwoPi * t * 1.5)));
+                p.set(tg::ParamId::gravity, lerpF(0.42f, 0.82f, t));
+                p.set(tg::ParamId::stagger, 0.48f);
             });
         emitClip(outDir, "torus-glide", "03-phrygian-slide-riff", "Phrygian Slide Table", "Poly-Bend", 136.0, "F Phrygian",
                  "Pedal-steel staggered 5-voice chord bends locking softly into Phrygian Scale Gravity Wells",
@@ -134,11 +146,11 @@ void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir) {
         auto audio = renderTorusClip(tgDir / "23 Velvet Choir Space Bloom.json", 108.0, 4, choir,
             [](tg::Params& p, double t) {
                 p.set(tg::ParamId::morphAuto, 0.0f);
-                p.set(tg::ParamId::morph, lerpF(18.0f, 100.0f, smoothStep(t)));
-                p.set(tg::ParamId::space, lerpF(52.0f, 88.0f, t));
+                p.set(tg::ParamId::morph, lerpF(0.18f, 1.0f, smoothStep(t)));
+                p.set(tg::ParamId::space, lerpF(0.52f, 0.88f, t));
                 // Warm vocal formant band (formantRatio 3.8..8.5, zero shrill overtones!)
                 p.set(tg::ParamId::filterHz, lerpF(820.0f, 1850.0f, std::sin(kTwoPi * 0.5 * t)));
-                p.set(tg::ParamId::drive, lerpF(18.0f, 34.0f, t));
+                p.set(tg::ParamId::drive, lerpF(0.18f, 0.34f, t));
             });
         emitClip(outDir, "torus-glide", "04-velvet-choir-cathedral", "Velvet Choir Cathedral", "Choir / JI", 108.0, "D Minor",
                  "Warm Formant Choir blooming from unison into pure Just-Intonation harmonies with upper-band Stereo Space",
@@ -156,9 +168,9 @@ void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir) {
         auto audio = renderTorusClip(tgDir / "20 Mobius Risset Stutter.json", 168.0, 4, stutter,
             [](tg::Params& p, double t) {
                 p.set(tg::ParamId::retrig, 0.0f);
-                p.set(tg::ParamId::rissetGate, lerpF(62.0f, 95.0f, t));
+                p.set(tg::ParamId::rissetGate, lerpF(0.62f, 0.95f, t));
                 p.set(tg::ParamId::filterHz, lerpF(720.0f, 4400.0f, smoothStep(t)));
-                p.set(tg::ParamId::drive, lerpF(32.0f, 64.0f, t));
+                p.set(tg::ParamId::drive, lerpF(0.32f, 0.64f, t));
             });
         emitClip(outDir, "torus-glide", "05-risset-eternal-stutter", "Risset Eternal Stutter", "Risset Gate", 168.0, "F Spiral",
                  "Endless ascending Möbius chord spiral sliced by an eternal Risset accelerating pulse gate",
@@ -177,7 +189,7 @@ void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir) {
             [](tg::Params& p, double t) {
                 p.set(tg::ParamId::retrig, 0.0f);
                 p.set(tg::ParamId::filterHz, lerpF(520.0f, 2900.0f, 0.5 - 0.5 * std::cos(kTwoPi * t)));
-                p.set(tg::ParamId::drive, lerpF(36.0f, 68.0f, t));
+                p.set(tg::ParamId::drive, lerpF(0.36f, 0.68f, t));
             });
         emitClip(outDir, "torus-glide", "06-mobius-neuro-bass", "Möbius Neuro Bass", "Möbius DnB", 172.0, "F Phrygian",
                  "Rhythmic DnB bass phrase combining endless chordal spirals with mono Sub-Anchor and Neuro Notch",
