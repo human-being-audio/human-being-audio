@@ -216,7 +216,7 @@ const PRODUCT_DETAILS = {
     hue: 295,
     bpm: 122,
     form: "knot",
-    alt: "Ligature’s song strip of a Verse and a Chorus joined by a backdoor bridge, over the score of the Verse: its harmony lane with chord names, Roman numerals, function words and the tension line, and piano rolls for melody, chords, arp and bass drawn as the MIDI they send, with the chord’s neighbourhood of in-key, borrowed and outside chords below and eight macros along the bottom",
+    alt: "Ligature playing its Verse: the song strip of a Verse and a Chorus joined by a backdoor bridge, over the Verse’s harmony lane (chord names, Roman numerals, function words and the tension line) and piano rolls for melody, chords, arp and bass drawn as the MIDI they send, with the Lift and Bounce macros raising the melody and chords an octave and shortening the bass, the chord’s neighbourhood of in-key, borrowed and outside chords below, and eight macros along the bottom",
     body: "Write up to four sections, each with its own key, length and chord progression, joined in a ring by short bridges that modulate between their keys. Ligature generates chords, bass, melody and arp parts, then lets you launch sections and fire bridges like clips, locked to your DAW’s transport and timed backwards so the next section lands on the grid.",
     features: [
       [
