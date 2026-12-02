@@ -10,11 +10,12 @@ drag 667 520
 up 667 520
 tick 5
 expect route.1.amount 0.8025 0.01
-# The responses page, from the matrix's Responses button (x 60..180, y 577..605): Velocity's routes. Force's
-# response (full velocity sends nothing: two points) takes the "Late" shape.
-move 120 591
-down 120 591
-up 120 591
+# The responses page, from route 1's response glyph (x 690..718, y 520): Velocity's routes, Force selected (the
+# Responses button opens the first macro with routes, which every factory preset has). Force's response (full
+# velocity sends nothing: two points) takes the "Late" shape.
+move 704 520
+down 704 520
+up 704 520
 tick 20
 expect route.1.points 2
 expect route.1.at.1 0

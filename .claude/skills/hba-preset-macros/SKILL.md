@@ -40,7 +40,7 @@ per preset; this is how that was done and checked.
 
 1. **Read the product first**: the root `AGENTS.md` (and the product's own, if it has one), the preset format
    (`presets/*.json`: `macroNames`, `modMatrix` routes `{source, dest, amount[, map]}`, the macro values
-   `macro1..8` — at the top level, or nested in `"params"` in older products such as Strike Body), the
+   `macro1..8` — at the top level, or nested in `"params"` in products such as Livecut Redux), the
    destinations and their reach (`core/include/.../params.h` or `modulation.h`: `modDestInfo`), and its
    generator `tools/assign_macros.py` (the table that writes every preset's macros; `--rewrite` writes,
    `--check` validates). Keep the generator the single source of truth: change the table, then `--rewrite`.

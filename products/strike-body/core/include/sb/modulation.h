@@ -112,6 +112,8 @@ using ModRoute = hba::core::ModRoute<ModSource, ModDest>;
 
 // Sixteen slots: every factory preset's macros route here, with room left for the player.
 inline constexpr int kModSlotCount = 16;
+// What every factory preset leaves free for the player (its macros' routes are written by tools/assign_macros.py).
+inline constexpr int kFreeSlotsInFactoryPresets = 3;
 using ModRoutes = std::array<ModRoute, kModSlotCount>;
 
 // The route every patch starts with (slot 0): Velocity to Force at full depth through the map "full velocity
