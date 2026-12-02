@@ -3,11 +3,27 @@
 What was captured, what worked, and what to watch for. Window sizes are the plug-in window including its 19-pt
 title bar; positions are where the sets put it (right half of a 2560x1440 display).
 
-## Livecut Redux (PR #100, re-cut #103)
-- No preset2state tool (Livecut has no `core/include`): give its tracks `state` values only, no `preset`.
-- Effect on an audio track playing a license-clean break (`stem-break.wav` from build_stems.sh, or the showcase
-  StudioDrumKit). Takes per slicer mode; the Impact take ran 7 dB quieter (use `gainDb`).
-- The Recut counters stayed at 0 in Live during capture (reported, not fixed in the plug-in session).
+## Livecut Redux (PR #100, re-cut #103; re-shot on the studio kit 2026-12-02)
+- Effect on an audio track playing the license-clean break (`stem-break.wav`, an Amen-style break from the showcase
+  StudioDrumKit). It cuts only while the transport plays, so no gate. No sidechain bus: lane offset 1. The Pad and
+  Classic surfaces are gone (PR #146); the editor is the kit's stage over deck pages.
+- preset2state exists (`scripts/preset2state/livecut-redux.cpp`): `@name`, `@modMatrix`, `@macroNames`,
+  `@lane1Curve`/`@lane2Curve` (the two Motion modulators), then every parameter. State needs the root attribute
+  `livecutState="3"` (profiles.json sets it; without it the plug-in loads defaults) plus `presetName`, `modMatrix`,
+  `macroNames` and a `LivecutModCurves` child; `dropUnknownParams` strips the QA set's old PARAMs.
+- Macros are host parameters 0-7 (`macro1`..`macro8`) and rest at 0 in every preset, so the set automates them.
+  Takes: Amen 172 Chopper (Chop, Repeat) on the Cut page; WarpCut Drill (Slices, Warp) on the Shape page; Rush Drop,
+  a Perform preset (Push, Grit), on the Matrix page. The Cut page's tab follows the preset's procedure.
+- Kit editor 1280x800 (window 1280x819) at (1240, 540), title "Livecut Redux/Break"; background 0x09090b, accent
+  #f97b43. The deck stations (Phrase, Cut, Shape, Glitch, Impact, Texture, Resonance, Output) are AX buttons; the
+  Motion tabs are not: Matrix is at (1197, 97) in the window frame (title bar included).
+- Levels differ by take: amen needed gainDb +2, warpcut -0.5 in the cut. Live's browser was left open, so the wide
+  shots show it; the macOS 27 capture badge is masked as for Pole Field (video mask y 1078, gallery y 1012 h 42,
+  and `trim: 4` rows off the full views).
+- Details at offset (640, 520) cut a stray fragment of the left text column at their left edge (2560 - 1920 is the
+  largest offset).
+- Close-shot captions (width 480) cover the editor's left text column; make_gallery/captions accept `trim` and
+  `width`.
 
 ## Tract Form (PR #101)
 - MIDI bass line on one track over a drum stem on an audio track. Lane offset 1.
