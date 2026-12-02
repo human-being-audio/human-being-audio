@@ -1,28 +1,92 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Soft Bounce Amen Rail",
     "category": "Neuro",
-    "surface": "Classic",
-    "procedure": "Bounce",
-    "subdivision": "16",
-    "seed": 11,
-    "fade": 2.0,
-    "bounceChance": 0.58,
-    "ratchetChance": 0.72,
-    "climb": 6,
-    "impactFilterEnabled": true,
-    "impactFilterType": "Low-pass",
-    "impactFilterCutoff": 3600.0,
-    "impactFilterQ": 2.2,
-    "impactFilterEnvOctaves": 1.8,
-    "impactFilterMix": 0.65,
-    "impactDriveEnabled": true,
-    "impactDriveMode": "Soft Bounce",
-    "impactDriveDb": 15.0,
-    "impactDriveEnvDb": 7.0,
-    "impactDriveMix": 0.76,
-    "impactTransientEnabled": true,
-    "impactTransientAttackDb": 6.5,
-    "impactTransientSustainDb": -4.0,
-    "subAnchor": 110.0,
-    "limiter": true
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "Bounce",
+        "grid": "16",
+        "seed": 11.0,
+        "fade": 2.0,
+        "bounce": 0.58,
+        "ratchet": 0.72,
+        "climb": 6.0,
+        "filterCutoff": 3600.0,
+        "filterQ": 2.2,
+        "driveDb": 15.0,
+        "subAnchor": 110.0,
+        "limiter": true,
+        "filterOn": true,
+        "filterType": "Low-pass",
+        "filterEnv": 1.8,
+        "filterMix": 0.65,
+        "driveOn": true,
+        "driveMode": "Soft Bounce",
+        "driveEnv": 7.0,
+        "driveMix": 0.76,
+        "transientOn": true,
+        "transientAttack": 6.5,
+        "transientSustain": -4.0
+    },
+    "macroNames": [
+        "Bounce",
+        "Drive",
+        "Tight",
+        "Choke",
+        "Halftime",
+        "Dark",
+        "Ghost",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "bounce",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "driveDb",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "transientSustain",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "halftime",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filterCutoff",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
 }

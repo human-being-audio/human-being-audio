@@ -5,6 +5,8 @@
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/nonblocking.h>
 
+#include "engine/EngineSettings.h"
+
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <algorithm>
@@ -39,10 +41,11 @@ public:
       mix.setTargetValue(wet);
       gain.setTargetValue(juce::Decibels::decibelsToGain(trimDb));
       limiterEnabled = limiterOn;
-      const bool anchorOn = subAnchorHz >= 40.0f;
+      const bool anchorOn = static_cast<double>(subAnchorHz) >= engine::kSubAnchorOnHz;
       subMix.setTargetValue(anchorOn ? 1.0f : 0.0f);
       if (anchorOn) {
-          const float clamped = std::clamp(subAnchorHz, 40.0f, 200.0f);
+          const float clamped = std::clamp(subAnchorHz, static_cast<float>(engine::kSubAnchorOnHz),
+                                           static_cast<float>(engine::kSubAnchorMaxHz));
           if (std::abs(clamped - cachedSubHz) > 0.05f) {
               cachedSubHz = clamped;
               subCoefs = hba::dsp::butterworth(static_cast<double>(clamped), sampleRate);
@@ -93,7 +96,7 @@ public:
           double l = static_cast<double>(left);
           double r = static_cast<double>(right);
           // Identity below 0.88 (-1.1 dBFS); C^2-smooth linked shoulder asymptoting to 0.985 (-0.13 dBFS).
-          const double gr = hba::dsp::softClipLinked(l, r, 0.88, 0.985);
+          const double gr = hba::dsp::softClipLinked(l, r, engine::kLimiterKnee, engine::kLimiterCeiling);
           left = static_cast<float>(l);
           right = static_cast<float>(r);
           minLimiterGain = std::min(minLimiterGain, gr);

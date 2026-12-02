@@ -11,6 +11,10 @@
 #include <cstdint>
 #include <span>
 
+namespace lc {
+enum class BlockKind : std::uint8_t; // lc/telemetry.h
+}
+
 namespace livecut::engine
 {
 
@@ -51,8 +55,13 @@ inline constexpr std::size_t maxCutsPerBlock = 256;
 struct CutList {
     std::array<Cut, maxCutsPerBlock> storage{};
     std::size_t count = 0;
+    // What kind of block the procedure chose (lc/telemetry.h; 0 is lc::BlockKind::plain). It never changes a cut.
+    lc::BlockKind kind{};
 
-    void clear() noexcept HBA_NONBLOCKING { count = 0; }
+    void clear() noexcept HBA_NONBLOCKING {
+        count = 0;
+        kind = {};
+    }
     bool empty() const noexcept HBA_NONBLOCKING { return count == 0; }
     std::size_t size() const noexcept HBA_NONBLOCKING { return count; }
     Cut* data() noexcept HBA_NONBLOCKING { return storage.data(); }

@@ -1,21 +1,90 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Transient Snap",
     "category": "Neuro",
-    "surface": "Classic",
-    "procedure": "SQPusher",
-    "subdivision": "16",
-    "seed": 8,
-    "fade": 2.0,
-    "activity": 0.64,
-    "impactTransientEnabled": true,
-    "impactTransientAttackDb": 9.5,
-    "impactTransientSustainDb": -6.0,
-    "impactTransientTimeMs": 32.0,
-    "impactTransientMix": 0.85,
-    "impactDriveEnabled": true,
-    "impactDriveMode": "Drive",
-    "impactDriveDb": 7.5,
-    "impactDriveMix": 0.5,
-    "subAnchor": 95.0,
-    "limiter": true
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "SQPusher",
+        "grid": "16",
+        "seed": 8.0,
+        "fade": 2.0,
+        "activity": 0.64,
+        "driveDb": 7.5,
+        "subAnchor": 95.0,
+        "limiter": true,
+        "driveOn": true,
+        "driveMode": "Drive",
+        "driveMix": 0.5,
+        "transientOn": true,
+        "transientAttack": 9.5,
+        "transientSustain": -6.0,
+        "transientTime": 32.0,
+        "transientMix": 0.85
+    },
+    "macroNames": [
+        "Fills",
+        "Drive",
+        "Tight",
+        "Choke",
+        "Pitch",
+        "Reverse",
+        "Swing",
+        "Width"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "phraseMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "driveDb",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "transientSustain",
+            "amount": -0.67
+        },
+        {
+            "source": "Macro 4",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "pitchMax",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "reverse",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMax",
+            "amount": 1.0
+        }
+    ]
 }

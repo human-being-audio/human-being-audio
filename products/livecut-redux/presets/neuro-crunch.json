@@ -1,24 +1,93 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Neuro Crunch",
     "category": "Neuro",
-    "surface": "Classic",
-    "procedure": "Bounce",
-    "subdivision": "16",
-    "seed": 3,
-    "fade": 2.5,
-    "bounceChance": 0.55,
-    "ratchetChance": 0.75,
-    "climb": 7,
-    "impactFilterEnabled": true,
-    "impactFilterType": "Band-pass",
-    "impactFilterCutoff": 1400.0,
-    "impactFilterQ": 3.2,
-    "impactFilterEnvOctaves": 2.4,
-    "impactFilterMix": 0.65,
-    "impactDriveEnabled": true,
-    "impactDriveMode": "Drive",
-    "impactDriveDb": 12.0,
-    "impactDriveMix": 0.75,
-    "subAnchor": 115.0,
-    "limiter": true
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "Bounce",
+        "grid": "16",
+        "seed": 3.0,
+        "fade": 2.5,
+        "bounce": 0.55,
+        "ratchet": 0.75,
+        "climb": 7.0,
+        "filterCutoff": 1400.0,
+        "filterQ": 3.2,
+        "driveDb": 12.0,
+        "subAnchor": 115.0,
+        "limiter": true,
+        "filterOn": true,
+        "filterType": "Band-pass",
+        "filterEnv": 2.4,
+        "filterMix": 0.65,
+        "driveOn": true,
+        "driveMode": "Drive",
+        "driveMix": 0.75
+    },
+    "macroNames": [
+        "Bounce",
+        "Crunch",
+        "Nasal",
+        "Choke",
+        "Halftime",
+        "Dark",
+        "Ratchet",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "bounce",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "driveDb",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "filterMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "halftime",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filterCutoff",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "phraseMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ratchet",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
 }

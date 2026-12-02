@@ -1,11 +1,105 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Rush Drop",
-    "category": "Pad",
-    "surface": "Pad",
-    "padProgram": "Rush",
-    "padX": 0.78,
-    "padY": 0.64,
-    "padQuantize": "Bar",
-    "subAnchor": 100.0,
-    "limiter": true
+    "category": "Perform",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "phraseMin": 1.0,
+        "phraseMax": 2.0,
+        "procedure": "Rush",
+        "seed": 808.0,
+        "grid": "16",
+        "rollBeats": 3.0,
+        "rollCurve": 0.55999994,
+        "rollPitch": 279.99997,
+        "quantize": "Bar",
+        "straight": false,
+        "subAnchor": 100.0,
+        "limiter": true,
+        "driveOn": true,
+        "driveMode": "Digital Wrap",
+        "driveDb": 12.0,
+        "driveMix": 0.0,
+        "shiftOn": true,
+        "shiftMode": "Shift",
+        "shiftHz": 0.0,
+        "shiftRepeat": 600.0,
+        "shiftMix": 0.0
+    },
+    "macroNames": [
+        "Push",
+        "Short",
+        "Drag",
+        "Grit",
+        "Laser",
+        "Swing",
+        "Crunch",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "rollCurve",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 1",
+            "dest": "rollPitch",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "rollBeats",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "rollCurve",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "rollPitch",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "driveMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shiftMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "driveMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "driveDb",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
 }

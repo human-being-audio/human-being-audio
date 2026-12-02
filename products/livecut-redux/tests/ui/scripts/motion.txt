@@ -1,0 +1,43 @@
+# Motion on Mod 2 (the kit's page): a point added, the pencil, invert, random and x2, the shape browser.
+focus 8 1
+param mod2Shape 0
+param mod2Mode 0
+param mod2Rate 5
+tick 4
+expect curve.2.played 0
+down 608 552.5
+up 608 552.5
+expect mod2Shape 6
+expect curve.2.played 1
+expect curve.2.points 3
+expect curve.2.at.0.5 0.5 0.001
+down 425 488
+up 425 488
+down 380 513
+drag 420 513
+drag 460 513
+drag 489 513
+up 489 513
+expect curve.2.at.0.03 1 0.001
+expect curve.2.at.0.22 1 0.001
+down 630 488
+up 630 488
+expect curve.2.at.0.1 -1 0.001
+down 840 488
+up 840 488
+expect curve.2.points 16
+down 761 488
+up 761 488
+expect curve.2.points 32
+down 1010 716
+up 1010 716
+tick 10
+down 80 628
+up 80 628
+down 430 530
+up 430 530
+expect curve.2.points 22
+expect curve.2.at.0.01 1 0.001
+down 1190 490
+up 1190 490
+tick 5

@@ -14,24 +14,24 @@ const PRODUCT_DETAILS = {
     hue: 43,
     bpm: 168,
     form: "monoliths",
-    alt: "Livecut Redux 2.1’s GPU performance pad, eight MIDI-playable program tabs, live phrase waveform tape and output peak meter",
-    body: "Cut a break into tempo-locked phrases of repeats with causal cubic resampling and mono Sub-Anchor. Play eight GPU-rendered programs from the pad or over MIDI C1–G1, or open Classic for deep BBCut, Fracture and Tuned Resonator control.",
+    alt: "Livecut Redux 3.0’s stage drawing the phrase as it is cut: each block and cut as long as it lasts and as tall as its gain, threaded to the slice it replays in the input lane, the playhead on the host’s beat and the rest of the phrase forecast ahead, with its eight macros",
+    body: "Cut a live break into phrases the way a jungle producer re-edits one: blocks of cuts repeated, rolled and stuttered in time with the host’s bars by six cutting procedures. Crush, filter, drive, ring or tape-stop the cuts, keep the low end mono beneath them with Sub Anchor, and drag the last whole phrase out as a WAV.",
     features: [
       [
-        "Pad, MIDI & Classic",
-        "Move across the pad or trigger all eight programs live via MIDI C1–G1 with CC1/CC74/aftertouch expression. Switch to Classic for direct access to CutProc11, WarpCut, SQPusher, Bounce, GrainCut, TapeCut and Tuned Resonator.",
+        "Six procedures, Always or Held",
+        "CutProc11, WarpCut and SQPusher from Nick Collins’ BBCut, with Bounce, Rush and Loops, each on its own page. Play Always cuts while the host plays; Held cuts while Cut is held on the stage, by a MIDI note or from a host parameter, and lets go on the next beat or bar.",
       ],
       [
-        "Sub-Anchor & safety limiter",
-        "Keep sub-bass mono and rock-solid beneath breakbeat chops with a global LR4 Sub-Anchor crossover (40–200 Hz) and a memoryless C² linked safety limiter.",
+        "The phrase as it is cut",
+        "The stage draws every block and cut as long as it lasts and as tall as its gain, threaded to the slice of input it replays, with the playhead on the host’s beat and the rest of the phrase forecast by the engine’s own planner, exact while nothing changes. Truth tests hold the forecast to the engine’s plan and every cut boundary to the sample through loops, scrubbing and tempo changes.",
       ],
       [
-        "One-drag WAV & A/B workflow",
-        "Drag the last complete phrase straight into your DAW as a 32-bit float stereo WAV, backed by 64-step Undo/Redo, A/B compare and Roll Seed.",
+        "Macros, Motion and a 16-route matrix",
+        "Eight macros written for each preset, two Motion modulators in note values that can restart with each phrase, and the Phrase and Random sources (where a block starts in its phrase; a level drawn per phrase, the same every pass), each route with its own response curve. Every block of cuts reads its routes at its own place in the phrase, as the forecast reads them.",
       ],
     ],
     credits:
-      "Includes 32 factory presets, Undo/Redo and A/B compare. A modern Visage port of Remy Muller’s Livecut, based on Nick Collins’ BBCut.",
+      "Includes 32 factory presets with eight macros each, Undo/Redo and A/B compare. A modern Visage port of Remy Muller’s Livecut, based on Nick Collins’ BBCut.",
   },
   "tract-form": {
     kind: "Bass synthesizer",

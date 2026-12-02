@@ -6,11 +6,13 @@
 #include "engine/AllocationCounter.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <memory>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
 #include <cstring>
+#include <string_view>
 
 namespace
 {
@@ -59,7 +61,8 @@ void playFromBarOne (TestPlayHead& playHead)
 
 TEST_CASE ("Processor reports its identity", "[processor]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
 
     CHECK (processor.getName() == "Livecut Redux");
     CHECK(processor.acceptsMidi());
@@ -80,30 +83,16 @@ TEST_CASE ("Plug-in is Livecut Redux by Human Being Audio, with Livecut's codes"
 
 // A requested Hold can play indefinitely; JUCE maps infinity to VST3 kInfiniteTail.
 TEST_CASE("Processor reports an infinite tail for an indefinite Hold", "[processor]") {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
 
     CHECK (std::isinf (processor.getTailLengthSeconds()));
 }
 
-TEST_CASE("Pad switches are exposed to the host focus traversal", "[editor][accessibility]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    LivecutAudioProcessor processor;
-    const std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
-    auto* controls = editor->findChildWithID("studioControls");
-    REQUIRE(controls != nullptr);
-    const auto traversal = controls->createFocusTraverser();
-    juce::StringArray names;
-    for (auto* component : controls->getChildren())
-        if (component->isVisible())
-            names.add(component->getTitle());
-
-    for (auto name : {"Surface", "Hold", "Straight", "Quantize"})
-        CHECK(names.contains(name));
-}
-
 // Steinberg's VST3 validator rejects a program list containing an unnamed program.
 TEST_CASE("Processor exposes named factory presets", "[processor][programs]") {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
 
     REQUIRE(processor.getNumPrograms() >= 32);
     for (int i = 0; i < processor.getNumPrograms(); ++i)
@@ -112,14 +101,16 @@ TEST_CASE("Processor exposes named factory presets", "[processor][programs]") {
 
 TEST_CASE ("Processor defaults to a stereo input and output bus", "[processor][buses]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
 
     CHECK (processor.getMainBusNumInputChannels() == 2);
     CHECK (processor.getMainBusNumOutputChannels() == 2);
 }
 
 TEST_CASE("Processor accepts stereo-to-stereo and mono-to-stereo layouts", "[processor][buses]") {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     const auto stereo = juce::AudioChannelSet::stereo();
     const auto mono = juce::AudioChannelSet::mono();
     const auto surround = juce::AudioChannelSet::create5point1();
@@ -134,7 +125,8 @@ TEST_CASE("Processor accepts stereo-to-stereo and mono-to-stereo layouts", "[pro
 TEST_CASE ("Processor passes audio through when the host has no transport", "[processor][audio]")
 {
     constexpr int blockSize = 512;
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useLayoutDefaults(processor);
     processor.prepareToPlay (48000.0, blockSize);
 
@@ -151,7 +143,8 @@ TEST_CASE ("Processor passes audio through when the host has no transport", "[pr
 
 TEST_CASE ("Processor passes audio through while the host is stopped", "[processor][audio]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useLayoutDefaults(processor);
     TestPlayHead playHead;
     playFromBarOne (playHead);
@@ -172,7 +165,8 @@ TEST_CASE ("Processor passes audio through while the host is stopped", "[process
 
 TEST_CASE ("Processor cuts in time with a playing host", "[processor][audio]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useClassicSurface (processor);
     TestPlayHead playHead;
     playFromBarOne (playHead);
@@ -191,10 +185,10 @@ TEST_CASE ("Processor cuts in time with a playing host", "[processor][audio]")
 
 TEST_CASE ("Processor tells the display the host's tempo and its place in quarter notes", "[processor][display]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useClassicSurface (processor);
-    for (const auto* id : { livecut::ids::minPhraseBars, livecut::ids::maxPhraseBars })
-    {
+    for (const auto* id : {"phraseMin", "phraseMax"}) {
         auto* bars = processor.getParameterState().getParameter (id);
         bars->setValueNotifyingHost (bars->convertTo0to1 (1.0f)); // one bar to the phrase
     }
@@ -243,13 +237,14 @@ TEST_CASE ("Processor tells the display the host's tempo and its place in quarte
 
 TEST_CASE ("Processor applies parameter changes to the cutter", "[processor][parameters]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useClassicSurface (processor);
     TestPlayHead playHead;
     playFromBarOne (playHead);
     processor.setPlayHead (&playHead);
     processor.prepareToPlay (48000.0, 512);
-    auto* subdivision = processor.getParameterState().getParameter (livecut::ids::subdivision);
+    auto* subdivision = processor.getParameterState().getParameter("grid");
     REQUIRE (subdivision != nullptr);
     subdivision->setValueNotifyingHost (subdivision->convertTo0to1 (5.0f)); // "24"
 
@@ -264,7 +259,8 @@ TEST_CASE ("Processor applies parameter changes to the cutter", "[processor][par
 // Livecut's getStateInformation and setStateInformation were empty, so no host ever saved its settings.
 TEST_CASE ("Processor state restores every parameter", "[processor][state]")
 {
-    LivecutAudioProcessor original;
+    auto originalStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& original = *originalStorage;
     REQUIRE (original.getParameters().size() > 0);
 
     // A legal, non-default value for every parameter, switches included.
@@ -278,7 +274,9 @@ TEST_CASE ("Processor state restores every parameter", "[processor][state]")
     juce::MemoryBlock state;
     original.getStateInformation (state);
 
-    LivecutAudioProcessor restored;
+    auto restoredStorage = std::make_unique<LivecutAudioProcessor>();
+
+    auto& restored = *restoredStorage;
     restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
 
     const auto originalParameters = original.getParameters();
@@ -295,8 +293,9 @@ TEST_CASE ("Processor state restores every parameter", "[processor][state]")
 
 TEST_CASE ("A set saved by 0.1.0 reloads with its procedure and Bounce's defaults", "[processor][state]")
 {
-    LivecutAudioProcessor original;
-    auto* procedure = original.getParameterState().getParameter (livecut::ids::procedure);
+    auto originalStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& original = *originalStorage;
+    auto* procedure = original.getParameterState().getParameter("procedure");
     REQUIRE (procedure != nullptr);
     const auto sqPusher = static_cast<float> (livecut::engine::Procedure::sqPusher);
     procedure->setValueNotifyingHost (procedure->convertTo0to1 (sqPusher));
@@ -307,9 +306,7 @@ TEST_CASE ("A set saved by 0.1.0 reloads with its procedure and Bounce's default
     REQUIRE (xml != nullptr);
 
     // A 0.1.0 set has no Bounce parameters.
-    for (const auto* id : { livecut::ids::bounceChance, livecut::ids::ratchetChance,
-                           livecut::ids::climb, livecut::ids::halftimeChance })
-    {
+    for (const auto* id : {"bounce", "ratchet", "climb", "halftime"}) {
         auto* child = xml->getChildByAttribute ("id", id);
         REQUIRE (child != nullptr);
         REQUIRE (child->hasTagName ("PARAM"));
@@ -317,19 +314,22 @@ TEST_CASE ("A set saved by 0.1.0 reloads with its procedure and Bounce's default
     }
     juce::AudioProcessor::copyXmlToBinary (*xml, state);
 
-    LivecutAudioProcessor restored;
+    auto restoredStorage = std::make_unique<LivecutAudioProcessor>();
+
+    auto& restored = *restoredStorage;
     restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
     const auto& restoredState = restored.getParameterState();
-    CHECK_THAT (restoredState.getRawParameterValue (livecut::ids::procedure)->load(), Catch::Matchers::WithinAbs (sqPusher, 1.0e-6));
-    CHECK_THAT (restoredState.getRawParameterValue (livecut::ids::bounceChance)->load(), Catch::Matchers::WithinAbs (0.4, 1.0e-6));
-    CHECK_THAT (restoredState.getRawParameterValue (livecut::ids::ratchetChance)->load(), Catch::Matchers::WithinAbs (0.7, 1.0e-6));
-    CHECK_THAT (restoredState.getRawParameterValue (livecut::ids::climb)->load(), Catch::Matchers::WithinAbs (7.0, 1.0e-6));
-    CHECK_THAT (restoredState.getRawParameterValue (livecut::ids::halftimeChance)->load(), Catch::Matchers::WithinAbs (0.15, 1.0e-6));
+    CHECK_THAT(restoredState.getRawParameterValue("procedure")->load(), Catch::Matchers::WithinAbs(sqPusher, 1.0e-6));
+    CHECK_THAT(restoredState.getRawParameterValue("bounce")->load(), Catch::Matchers::WithinAbs(0.4, 1.0e-6));
+    CHECK_THAT(restoredState.getRawParameterValue("ratchet")->load(), Catch::Matchers::WithinAbs(0.7, 1.0e-6));
+    CHECK_THAT(restoredState.getRawParameterValue("climb")->load(), Catch::Matchers::WithinAbs(7.0, 1.0e-6));
+    CHECK_THAT(restoredState.getRawParameterValue("halftime")->load(), Catch::Matchers::WithinAbs(0.15, 1.0e-6));
 }
 
 TEST_CASE ("The display says the host isn't playing", "[processor][display]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     processor.prepareToPlay (48000.0, 512);
     juce::AudioBuffer<float> buffer (2, 512);
     buffer.clear();
@@ -342,8 +342,9 @@ TEST_CASE ("The display says the host isn't playing", "[processor][display]")
 
 TEST_CASE ("The display follows the phrase while cutting", "[processor][display]")
 {
-    LivecutAudioProcessor processor;
-    useClassicSurface (processor);
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
+    useLayoutDefaults(processor);
     TestPlayHead playHead;
     playFromBarOne (playHead);
     processor.setPlayHead (&playHead);
@@ -364,7 +365,8 @@ TEST_CASE ("The display follows the phrase while cutting", "[processor][display]
 
 TEST_CASE ("The display says when a bar is too long to cut", "[processor][display]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     TestPlayHead playHead;
     playFromBarOne (playHead);
     playHead.info.setBpm (20.0);
@@ -381,7 +383,8 @@ TEST_CASE ("The display says when a bar is too long to cut", "[processor][displa
 
 TEST_CASE("Saved state holds the parameters and the preset name, and no unread version stamps",
           "[processor][state][capture]") {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     juce::MemoryBlock state;
     processor.getStateInformation (state);
     auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), static_cast<int> (state.getSize()));
@@ -389,35 +392,36 @@ TEST_CASE("Saved state holds the parameters and the preset name, and no unread v
     CHECK(xml->getStringAttribute("presetName") == livecut::Presets::defaultName);
     CHECK_FALSE(xml->hasAttribute("schemaVersion"));
     CHECK_FALSE(xml->hasAttribute("algorithmVersion"));
-    CHECK(xml->getChildByAttribute("id", livecut::ids::seed) != nullptr);
+    CHECK(xml->getChildByAttribute("id", "seed") != nullptr);
 }
 
-TEST_CASE ("Old state resets new controls even on a previously adjusted instance", "[processor][state][capture]")
-{
-    LivecutAudioProcessor processor;
+TEST_CASE("A session without the mixer controls resets them even on an adjusted instance",
+          "[processor][state][capture]") {
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     juce::MemoryBlock state;
     processor.getStateInformation (state);
     auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), static_cast<int> (state.getSize()));
     REQUIRE (xml != nullptr);
     xml->removeAttribute ("schemaVersion");
     xml->removeAttribute ("algorithmVersion");
-    for (const auto* id : { livecut::ids::wet, livecut::ids::outputTrim })
-    {
+    for (const auto* id : {"mix", "output"}) {
         auto* child = xml->getChildByAttribute ("id", id);
         REQUIRE (child != nullptr);
         xml->removeChildElement (child, true);
         auto* parameter = processor.getParameterState().getParameter (id);
-        parameter->setValueNotifyingHost (parameter->convertTo0to1 (id == livecut::ids::wet ? 0.0f : 12.0f));
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(std::string_view(id) == "mix" ? 0.0f : 12.0f));
     }
     juce::AudioProcessor::copyXmlToBinary (*xml, state);
     processor.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
-    CHECK (processor.getParameterState().getRawParameterValue (livecut::ids::wet)->load() == 1.0f);
-    CHECK (processor.getParameterState().getRawParameterValue (livecut::ids::outputTrim)->load() == 0.0f);
+    CHECK(processor.getParameterState().getRawParameterValue("mix")->load() == 1.0f);
+    CHECK(processor.getParameterState().getRawParameterValue("output")->load() == 0.0f);
 }
 
 TEST_CASE ("Default mixer preserves exact classic output across host buffers", "[processor][capture][mixer]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useLayoutDefaults(processor);
     useClassicSurface (processor);
     TestPlayHead playHead;
@@ -425,12 +429,12 @@ TEST_CASE ("Default mixer preserves exact classic output across host buffers", "
     processor.setPlayHead (&playHead);
     processor.prepareToPlay (8000.0, 137);
     const auto procedure = GENERATE (0.0f, 1.0f, 2.0f, 3.0f);
-    auto* choice = processor.getParameterState().getParameter (livecut::ids::procedure);
+    auto* choice = processor.getParameterState().getParameter("procedure");
     choice->setValueNotifyingHost (choice->convertTo0to1 (procedure));
     livecut::engine::Cutter classic;
     classic.prepare (8000.0);
-    const auto settings = livecut::SettingsReader (processor.getParameterState()).read();
-    livecut::applySettings (classic, settings);
+    const auto settings = livecut::engine::settingsFrom(processor.currentParams());
+    livecut::engine::apply(classic, settings);
     juce::MidiBuffer midi;
     for (int block = 0; block < 500; ++block)
     {
@@ -450,16 +454,16 @@ TEST_CASE ("Default mixer preserves exact classic output across host buffers", "
 
 TEST_CASE ("Final output capture spans multiple phrases in one host buffer and survives stop", "[processor][capture]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useClassicSurface (processor);
     auto& state = processor.getParameterState();
-    for (const auto* id : { livecut::ids::minPhraseBars, livecut::ids::maxPhraseBars })
-    {
+    for (const auto* id : {"phraseMin", "phraseMax"}) {
         auto* parameter = state.getParameter (id);
         parameter->setValueNotifyingHost (parameter->convertTo0to1 (1.0f));
     }
-    auto* wet = state.getParameter (livecut::ids::wet);
-    auto* trim = state.getParameter (livecut::ids::outputTrim);
+    auto* wet = state.getParameter("mix");
+    auto* trim = state.getParameter("output");
     wet->setValueNotifyingHost (wet->convertTo0to1 (0.0f));
     trim->setValueNotifyingHost (trim->convertTo0to1 (-6.0f));
     TestPlayHead playHead;
@@ -494,11 +498,11 @@ TEST_CASE ("A phrase completed at the buffer end is retained before stop or loop
     for (const auto blockSize : { 1, 73, 16000 })
     {
         INFO (blockSize);
-        LivecutAudioProcessor processor;
+        auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+        auto& processor = *processorStorage;
         useClassicSurface (processor);
         auto& state = processor.getParameterState();
-        for (const auto* id : { livecut::ids::minPhraseBars, livecut::ids::maxPhraseBars })
-        {
+        for (const auto* id : {"phraseMin", "phraseMax"}) {
             auto* parameter = state.getParameter (id);
             parameter->setValueNotifyingHost (parameter->convertTo0to1 (1.0f));
         }
@@ -535,11 +539,11 @@ TEST_CASE ("A phrase completed at the buffer end is retained before stop or loop
 
 TEST_CASE ("Processing with mix capture boundaries and a leased export never allocates", "[processor][capture][allocations]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useClassicSurface (processor);
     auto& state = processor.getParameterState();
-    for (const auto* id : { livecut::ids::minPhraseBars, livecut::ids::maxPhraseBars })
-    {
+    for (const auto* id : {"phraseMin", "phraseMax"}) {
         auto* parameter = state.getParameter (id);
         parameter->setValueNotifyingHost (parameter->convertTo0to1 (1.0f));
     }
@@ -573,11 +577,11 @@ TEST_CASE ("Processing with mix capture boundaries and a leased export never all
 TEST_CASE ("Capture follows real-rate tempo changes and discards meter-interrupted candidates", "[processor][capture][timing]")
 {
     const auto rate = GENERATE (44100, 48000, 96000);
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useClassicSurface (processor);
     auto& state = processor.getParameterState();
-    for (const auto* id : { livecut::ids::minPhraseBars, livecut::ids::maxPhraseBars })
-    {
+    for (const auto* id : {"phraseMin", "phraseMax"}) {
         auto* parameter = state.getParameter (id);
         parameter->setValueNotifyingHost (parameter->convertTo0to1 (1.0f));
     }
@@ -636,13 +640,15 @@ TEST_CASE ("Capture follows real-rate tempo changes and discards meter-interrupt
 
 TEST_CASE ("Hold-capable processor advertises an infinite tail", "[processor][perform]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     CHECK (std::isinf (processor.getTailLengthSeconds()));
 }
 
 TEST_CASE ("Audio Hold uses pre-mix wet audio and current live dry then releases on a bar", "[processor][perform][hold]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useLayoutDefaults(processor);
     useClassicSurface (processor);
     auto& state = processor.getParameterState();
@@ -651,12 +657,12 @@ TEST_CASE ("Audio Hold uses pre-mix wet audio and current live dry then releases
         auto* parameter = state.getParameter (id);
         parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
     };
-    set (livecut::ids::procedure, 1.0f);
-    set (livecut::ids::straightChance, 1.0f);
-    set (livecut::ids::minPhraseBars, 1.0f);
-    set (livecut::ids::maxPhraseBars, 1.0f);
-    set (livecut::ids::wet, 0.5f);
-    set (livecut::ids::outputTrim, -6.0f);
+    set("procedure", 1.0f);
+    set("warpSlices", 1.0f);
+    set("phraseMin", 1.0f);
+    set("phraseMax", 1.0f);
+    set("mix", 0.5f);
+    set("output", -6.0f);
     processor.prepareToPlay (8000.0, 16000);
     TestPlayHead head;
     playFromBarOne (head);
@@ -675,49 +681,48 @@ TEST_CASE ("Audio Hold uses pre-mix wet audio and current live dry then releases
         return buffer;
     };
     render (0, 16000, 0.25f);
-    set (livecut::ids::hold, 1.0f);
+    set("hold", 1.0f);
     const auto held = render (16000, 8800, 0.75f);
     CHECK (processor.getDisplayState().hold.load() == livecut::engine::WetHold::State::held);
     const auto gain = juce::Decibels::decibelsToGain (-6.0f);
     CHECK_THAT (held.getSample (0, 8424), Catch::Matchers::WithinAbs (0.5f * gain, 1.0e-6));
-    set (livecut::ids::hold, 0.0f);
+    set("hold", 0.0f);
     render (24800, 7200, 0.75f);
     CHECK (processor.getDisplayState().hold.load() == livecut::engine::WetHold::State::pendingRelease);
     const auto released = render (32000, 800, 0.75f);
     CHECK (processor.getDisplayState().hold.load() == livecut::engine::WetHold::State::live);
     CHECK_THAT (released.getSample (0, 424), Catch::Matchers::WithinAbs (0.75f * gain, 1.0e-6));
-    set (livecut::ids::hold, 1.0f);
+    set("hold", 1.0f);
     head.info.setIsPlaying (false);
     render (32800, 800, 0.75f);
     CHECK (processor.getDisplayState().hold.load() == livecut::engine::WetHold::State::waiting);
     CHECK (processor.holdStatusText().contains ("fresh complete"));
 }
 
-TEST_CASE ("Restoring a Hold request waits for fresh PCM and older state resets all Perform controls", "[processor][state][perform]")
-{
-    LivecutAudioProcessor processor;
+TEST_CASE("Restoring a Hold request waits for fresh PCM and a session without Perform controls resets them",
+          "[processor][state][perform]") {
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useClassicSurface (processor);
     auto& parameters = processor.getParameterState();
-    for (const auto* id : { livecut::ids::swing, livecut::ids::accent, livecut::ids::hold })
+    for (const auto* id : {"swing", "accent", "hold"})
         parameters.getParameter (id)->setValueNotifyingHost (1.0f);
     juce::MemoryBlock saved;
     processor.getStateInformation (saved);
     auto xml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), static_cast<int> (saved.getSize()));
     REQUIRE (xml != nullptr);
-    for (const auto* id : { livecut::ids::swing, livecut::ids::accent, livecut::ids::hold })
-    {
+    for (const auto* id : {"swing", "accent", "hold"}) {
         auto* child = xml->getChildByAttribute ("id", id);
         REQUIRE (child != nullptr);
         xml->removeChildElement (child, true);
     }
-    xml->setAttribute ("schemaVersion", 3);
     juce::AudioProcessor::copyXmlToBinary (*xml, saved);
     processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
-    const auto settings = livecut::SettingsReader (parameters).read();
+    const auto settings = livecut::engine::settingsFrom(processor.currentParams());
     CHECK_THAT (settings.swingPercent, Catch::Matchers::WithinAbs (50.0, 0.0));
     CHECK_THAT (settings.accent, Catch::Matchers::WithinAbs (0.0, 0.0));
     CHECK_FALSE (settings.hold);
-    parameters.getParameter (livecut::ids::hold)->setValueNotifyingHost (1.0f);
+    parameters.getParameter("hold")->setValueNotifyingHost(1.0f);
     processor.getStateInformation (saved);
     processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
     processor.prepareToPlay (8000.0, 1016);
@@ -730,7 +735,8 @@ TEST_CASE ("Restoring a Hold request waits for fresh PCM and older state resets 
 
 TEST_CASE ("Swing Hold entry release and leased final capture do not allocate in the callback", "[processor][perform][allocations]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useClassicSurface (processor);
     auto& state = processor.getParameterState();
     const auto set = [&] (const char* id, float value)
@@ -738,10 +744,10 @@ TEST_CASE ("Swing Hold entry release and leased final capture do not allocate in
         auto* parameter = state.getParameter (id);
         parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
     };
-    set (livecut::ids::minPhraseBars, 1.0f);
-    set (livecut::ids::maxPhraseBars, 1.0f);
-    set (livecut::ids::swing, 75.0f);
-    set (livecut::ids::accent, 1.0f);
+    set("phraseMin", 1.0f);
+    set("phraseMax", 1.0f);
+    set("swing", 0.75f);
+    set("accent", 1.0f);
     processor.prepareToPlay (8000.0, 1024);
     TestPlayHead head;
     playFromBarOne (head);
@@ -759,11 +765,11 @@ TEST_CASE ("Swing Hold entry release and leased final capture do not allocate in
         head.info.setBarCount (static_cast<std::int64_t> (beats / 4.0));
         fillWithTestSignal (buffer);
         if (block == 20)
-            set (livecut::ids::hold, 1.0f);
+            set("hold", 1.0f);
         if (block == 25)
             lease = processor.getCaptureService().rolling().acquireLatest();
         if (block == 60)
-            set (livecut::ids::hold, 0.0f);
+            set("hold", 0.0f);
         {
             const livecut::engine::testing::AllocationCounter allocations;
             processor.processBlock (buffer, midi);

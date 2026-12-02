@@ -1,17 +1,91 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Steppers Tight",
     "category": "Jungle",
-    "surface": "Classic",
-    "procedure": "Bounce",
-    "subdivision": "8",
-    "seed": 2,
-    "minPhraseBars": 4,
-    "maxPhraseBars": 4,
-    "fade": 2.5,
-    "bounceChance": 0.48,
-    "ratchetChance": 0.65,
-    "climb": 5,
-    "halftimeChance": 0.12,
-    "subAnchor": 105.0,
-    "limiter": true
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "Bounce",
+        "grid": "8",
+        "phraseMin": 4.0,
+        "phraseMax": 4.0,
+        "seed": 2.0,
+        "fade": 2.5,
+        "bounce": 0.48,
+        "ratchet": 0.65,
+        "climb": 5.0,
+        "halftime": 0.12,
+        "subAnchor": 105.0,
+        "limiter": true
+    },
+    "macroNames": [
+        "Bounce",
+        "Steady",
+        "Halftime",
+        "Choke",
+        "Swing",
+        "Ratchet",
+        "Soft",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "bounce",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bounce",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "halftime",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phraseMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phraseMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "ratchet",
+            "amount": 0.7
+        },
+        {
+            "source": "Macro 7",
+            "dest": "fade",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
 }
