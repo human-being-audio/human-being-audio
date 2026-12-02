@@ -119,26 +119,26 @@ const PRODUCT_DETAILS = {
   },
   "strike-body": {
     kind: "Percussion synth",
-    hue: 24,
+    hue: 350,
     bpm: 172,
     form: "membrane",
-    alt: "Strike Body’s 40 ms Transient Microscope, glowing interactive Chladni modal drumhead, six performance macro dials, Quick-Start Archetypes, Mutate pad, and four-column percussion rack",
-    body: "Synthesize phase-locked neuro snares, kicks, claps, metallic anvils and chromatic toms from three coupled layers: a pitch-whip Fundamental Body, a 24-mode nonlinear tensioned Modal Shell, and transient-ducked Wire & Click.",
+    alt: "Strike Body’s hit anatomy: the measured hit as a glowing heat map with the body’s falling pitch, the shell’s modes and the wire’s band drawn on it, the first 12 ms lined up in lanes, audition pads and eight macros",
+    body: "Synthesize phase-locked neuro snares, claps, rims, metallic anvils and chromatic toms from three coupled layers: a pitch-dropping Body, a 24-mode nonlinear tensioned Modal Shell, and transient-ducked Wire & Click.",
     features: [
       [
-        "40 ms Microscope & Grid-Locked Auto-Align",
-        "Inspect latency-compensated Body, Shell, Wire and Sum waveforms live over the first 40 ms. Drag across the scope to scrub alignment and start phase, or hit Auto-Align to maximize constructive transient summation at 0.00 ms grid drift.",
+        "Hit anatomy & sample-accurate alignment",
+        "See the hit as the engine renders it: each layer’s energy over time and frequency, with the body’s falling pitch, the shell’s modes and the wire’s band drawn on it and dragged directly. Line the layers up over the first 12 ms by hand, or let Auto-Align do it.",
       ],
       [
         "24-Mode Nonlinear Shell & 6 Mallet Exciters",
-        "Tap or drag the Chladni drumhead across six physical geometries (Snare Shell, Kirchhoff Plate, Drumhead, Metallic Bar, Hollow Pipe, Glass Bell) and six mallets (Wood Stick, Hard Felt, Metal Hammer, Rim Flam, Skin Thump, Laser Snap).",
+        "Strike six physical geometries (Snare Shell, Kirchhoff Plate, Drumhead, Metallic Bar, Hollow Pipe, Glass Bell) with six mallets (Wood Stick, Hard Felt, Metal Hammer, Rim Flam, Skin Thump, Laser Snap), each mode as loud as where the strike lands.",
       ],
       [
-        "16-Stage Series Disperser, Macros & Drag .wav",
-        "Shape transients with a flat-magnitude 16-stage series allpass Disperser, Tone Scoop, stereo Studio Room, HIIR oversampled ADAA2 clipping, six automatable macros, Smart Mutate and sample-0 key-tagged one-shot .wav drag.",
+        "16-Stage Disperser, Modulation Matrix & Drag .wav",
+        "Shape transients with a flat-magnitude 16-stage series all-pass Disperser, Tone Scoop, stereo Studio Room and oversampled ADAA2 clipping. Route envelopes, an LFO, velocity and eight macros to 40 destinations, each with its own response curve, and drag the hit out as a one-shot .wav.",
       ],
     ],
-    credits: "Includes 28 factory presets, six Quick-Start Archetypes, Mutate, Undo/Redo and A/B compare.",
+    credits: "Includes 22 factory presets, five Starting Points, Mutate, Undo/Redo and A/B compare.",
   },
   lineage: {
     kind: "Resampling bass synth",
@@ -166,10 +166,10 @@ const PRODUCT_DETAILS = {
   },
   datum: {
     kind: "Neuro kick synth",
-    hue: 152,
+    hue: 130,
     bpm: 172,
     form: "piston",
-    alt: "Datum’s phase-separated Sub/Body/Click/Sum waveform stage with direct-manipulation Pitch and Amp splines, six luminous macro dials, Quick-Start Archetypes, and unified Voice footer bar",
+    alt: "Datum’s hit anatomy: the measured kick as a glowing heat map with its pitch sweep and partials drawn on it, Sub-Link lining the kick up against the sidechain bass, audition pads and eight macros",
     body: "Synthesize phase-locked neurofunk, Twin-T, and modal membrane kicks from pure DSP before any FX chain. Sculpt analytical pitch and amplitude splines with Zero-X tail snap, balance Sub/Body/Click without crossover phase smear, align directly against a live sidechain sub-bass with Sub-Link, and compose 4-slot A/B/C/D grooves.",
     features: [
       [

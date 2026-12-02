@@ -1,0 +1,27 @@
+# Every page opens, a strike sounds, and nothing is left open.
+note on
+tick 10
+focus 0
+tick 5
+focus 1
+tick 5
+focus 2
+tick 5
+focus 3
+tick 5
+focus 4
+tick 5
+focus 5
+tick 5
+focus 6
+tick 5
+focus 7 0
+tick 5
+focus 7 2
+tick 5
+focus 7 3
+tick 5
+focus 7 4
+tick 5
+focus 8
+tick 5

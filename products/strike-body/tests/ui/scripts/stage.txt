@@ -1,0 +1,44 @@
+# The stage. The anatomy (plot x 100..874, y 130..382; time 0..0.5 s square-root once the longest decay is
+# 400 ms; 30 Hz..20 kHz log) carries a handle at the end of the body's line: across is its decay, up its note.
+# The lanes (plot x 964..1220 = 12 ms; the shell's lane centred at y 280.75) move a layer against the body.
+param punch 0
+param tight 0
+param metal 0
+param smack 0
+param bodyHz 200
+param bodyDecay 400
+param shellDecay 400
+param wireDecay 300
+param shellOffsetMs 0
+tick 10
+# The body's end from (400 ms, 200 Hz) = (0.8944, 0.2918) at (792.3, 308.5) to (0.7, 0.35) at (641.8, 293.8):
+# 0.5 * 0.7^2 = 245 ms, 30 * 666.67^0.35 = 292.1 Hz.
+move 792.3 308.5
+down 792.3 308.5
+drag 720 300
+drag 641.8 293.8
+up 641.8 293.8
+tick 3
+expect bodyDecay 245 3
+expect bodyHz 292.1 2
+# The shell's lane 1 ms later: 256 px / 12 ms = 21.33 px.
+move 1100 280
+down 1100 280
+drag 1110 280
+drag 1121.33 280
+up 1121.33 280
+tick 3
+expect shellOffsetMs 1.0 0.03
+# A click on a lane without moving it leaves no gesture and no change.
+move 1100 280
+down 1100 280
+up 1100 280
+tick 3
+expect shellOffsetMs 1.0 0.03
+# Strike, and every page still opens with the anatomy there.
+move 90 83
+down 90 83
+up 90 83
+tick 10
+focus 3
+tick 5

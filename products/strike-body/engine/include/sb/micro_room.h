@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "sb/formulas.h"
+
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/nonblocking.h>
@@ -41,28 +43,22 @@ struct DelayBuf {
     }
 };
 
-// Lightweight zero-alloc biquad for Tone Scoop (380 Hz bell + 6.2 kHz shelf).
+// A biquad with its state, for the Scoop (380 Hz bell + 6.2 kHz shelf; sb/formulas.h).
 struct Biquad {
     hba::dsp::BiquadCoefs coefs{};
     hba::dsp::BiquadState state{};
 
     void reset() noexcept HBA_NONBLOCKING { state.reset(); }
-    void setPeak(double hz, double q, double gainDb, double sr) noexcept HBA_NONBLOCKING {
-        coefs = hba::dsp::BiquadCoefs::peak(hz, std::max(0.25, q), gainDb, sr);
-    }
-    void setHighShelf(double hz, double slope, double gainDb, double sr) noexcept HBA_NONBLOCKING {
-        coefs = hba::dsp::BiquadCoefs::highShelf(hz, std::max(0.2, slope), gainDb, sr);
-    }
     double process(double x) noexcept HBA_NONBLOCKING { return state.process(coefs, x); }
 };
 
-// Tight zero-alloc 4-line Hadamard Stereo Early-Reflection Micro-Room (8-32 ms).
+// Tight zero-alloc 4-line Hadamard stereo early-reflection room (8-32 ms; line lengths in sb/formulas.h).
 struct MicroRoom {
-    static constexpr int kLineSize = 8192; // > 42 ms even at 192 kHz
+    static constexpr int kLineSize = kRoomLineSize;
     static constexpr int kLineMask = kLineSize - 1;
     std::array<std::array<double, kLineSize>, 4> lines{};
     std::array<int, 4> wp{};
-    std::array<int, 4> lens{397, 659, 1013, 1531};
+    std::array<int, 4> lens{kRoomLines48k};
     std::array<double, 4> lpState{};
     double hpZ1L = 0.0, hpX1L = 0.0;
     double hpZ1R = 0.0, hpX1R = 0.0;
@@ -70,13 +66,10 @@ struct MicroRoom {
     double lpCoef = 0.35;
 
     void prepare(double sr) noexcept HBA_NONBLOCKING {
-        const double s = sr / 48000.0;
-        lens[0] = std::clamp(static_cast<int>(std::lround(397.0 * s)), 64, kLineSize - 8);   // ~8.3 ms
-        lens[1] = std::clamp(static_cast<int>(std::lround(659.0 * s)), 96, kLineSize - 8);   // ~13.7 ms
-        lens[2] = std::clamp(static_cast<int>(std::lround(1013.0 * s)), 128, kLineSize - 8); // ~21.1 ms
-        lens[3] = std::clamp(static_cast<int>(std::lround(1531.0 * s)), 160, kLineSize - 8); // ~31.9 ms
-        hpCoef = std::exp(-hba::dsp::kTwoPi * 220.0 / sr);
-        lpCoef = std::clamp(1.0 - std::exp(-hba::dsp::kTwoPi * 7200.0 / sr), 0.05, 0.95);
+        for (int k = 0; k < 4; ++k)
+            lens[static_cast<std::size_t>(k)] = roomLineSamples(k, sr);
+        hpCoef = std::exp(-hba::dsp::kTwoPi * kRoomHighpassHz / sr);
+        lpCoef = std::clamp(1.0 - std::exp(-hba::dsp::kTwoPi * kRoomDampHz / sr), 0.05, 0.95);
         reset();
     }
     void reset() noexcept HBA_NONBLOCKING {
@@ -110,8 +103,8 @@ struct MicroRoom {
         const double h2 = 0.5 * (d[0] + d[1] - d[2] - d[3]);
         const double h3 = 0.5 * (d[0] - d[1] - d[2] + d[3]);
 
-        const double injL = hiL * 0.52;
-        const double injR = hiR * 0.52;
+        const double injL = hiL * kRoomInject;
+        const double injR = hiR * kRoomInject;
         const std::array<double, 4> next{injL + fb * h0, injR + fb * h1, injL + fb * h2, injR + fb * h3};
         for (int k = 0; k < 4; ++k) {
             const auto ki = static_cast<std::size_t>(k);
@@ -119,8 +112,9 @@ struct MicroRoom {
             wp[ki] = (wp[ki] + 1) & kLineMask;
         }
 
-        const double wetL = (d[0] + 0.72 * d[2] - 0.35 * d[1]) * amt * 0.58;
-        const double wetR = (d[1] + 0.72 * d[3] - 0.35 * d[0]) * amt * 0.58;
+        const double wetL = (kRoomMixLeft[0] * d[0] + kRoomMixLeft[2] * d[2] + kRoomMixLeft[1] * d[1]) * amt * kRoomOut;
+        const double wetR =
+            (kRoomMixRight[1] * d[1] + kRoomMixRight[3] * d[3] + kRoomMixRight[0] * d[0]) * amt * kRoomOut;
         outL = inL + wetL;
         outR = inR + wetR;
     }

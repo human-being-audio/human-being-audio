@@ -53,13 +53,18 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     Params currentParams() const noexcept { return values_.snapshot(); }
     double lastBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
+    // The rate the engine runs at, for the editor's pictures of its filters and for exports.
+    double engineSampleRate() const noexcept { return sampleRate_.load(std::memory_order_relaxed); }
 
     // Lock-free UI audition request processed on next audio callback.
     void requestAudition(int slotIndex, float velocity) noexcept;
 
+    // One undo step's state: everything a preset carries (the parameters, the patch with its routes, maps
+    // and curves, the macros' names) and the preset's name.
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
         AudioStateBundle bundle{};
+        MacroNames macroNames = defaultMacroNames();
         std::string presetName;
 
         bool operator==(const HistorySnapshot&) const = default;
@@ -88,7 +93,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     hba::host::AuxSidechainExtension auxSidechainExt_;
-    double sampleRate_ = 48000.0;
+    std::atomic<double> sampleRate_{48000.0}; // written in prepareToPlay, read by the editor and the audio thread
     int blockSize_ = 512;
     double standalonePpq_ = 0.0;
 
@@ -100,7 +105,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::atomic<double> lastBpm_{172.0};
     std::atomic<bool> pendingPrepare_{false};
     std::atomic<int> pendingAuditionSlot_{-2}; // -2 = none, -1 = activeSlot, 0..3 = specific slot
-    std::atomic<float> pendingAuditionVel_{0.96f};
+    std::atomic<float> pendingAuditionVel_{kFullVelocity};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

@@ -21,11 +21,9 @@ class ClickStore {
     ClickStore(PublishFn onPublish, ClearFn onClear);
     ~ClickStore();
 
-    bool loadAudioFile(const juce::File& file, const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                       const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern);
+    bool loadAudioFile(const juce::File& file, const Params& params, const Patch& patch);
     void browseLoadWavAsync(std::function<void(const juce::File&)> onChosen);
-    void alignCurrent(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                      const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern);
+    void alignCurrent(const Params& params, const Patch& patch);
     void clear();
     void appendState(juce::ValueTree& session) const;
     // Moves a saved ClickSample out of `session` into `sample`. Returns false (and still removes the child)

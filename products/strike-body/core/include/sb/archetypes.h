@@ -3,25 +3,27 @@
 
 #include "sb/params.h"
 
+#include <array>
 #include <cstdint>
 #include <random>
 #include <string_view>
 
 namespace sb {
 
-enum class Archetype : std::uint8_t { snare = 0, kick = 1, clap = 2, metal = 3, tom = 4, perc = 5 };
+// Starting points. Kicks are Datum's: Strike Body starts snares, claps, metals, toms and percussion.
+enum class Archetype : std::uint8_t { snare = 0, clap = 1, metal = 2, tom = 3, perc = 4 };
+inline constexpr std::array<Archetype, 5> kArchetypes{Archetype::snare, Archetype::clap, Archetype::metal,
+                                                      Archetype::tom, Archetype::perc};
 
 struct ArchetypeRecipe {
     std::string_view name;
     Params params;
 };
 
-// Pure headless sound-design quick-start recipe for each Strike Body archetype
-// (pre-auto-align; callers in engine/plugin can run solveAutoAlign on the returned Params).
+// A starting point's parameters (before Auto-Align: callers align them, as the plugin does).
 ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept;
 
-// Musical in-bounds parameter mutation around an existing Strike Body sound
-// (pre-auto-align; deterministic for a given RNG state).
+// A musical, in-range variation of a sound (before Auto-Align; deterministic for a given RNG state).
 Params mutateParams(const Params& base, std::mt19937& rng) noexcept;
 
 } // namespace sb

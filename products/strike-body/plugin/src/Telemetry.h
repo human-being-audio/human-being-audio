@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "sb/engine.h"
+#include "sb/telemetry.h"
 
 #include <hba/host/telemetry_channel.h>
 

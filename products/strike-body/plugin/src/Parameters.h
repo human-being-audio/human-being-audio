@@ -7,6 +7,10 @@
 
 namespace sb {
 
+using hba::host::toJuce;
+
+// One JUCE parameter per entry of the table: the kit's skew (logarithmic where it is 0), the table's text
+// both ways (a host's typed "2.4k" reads as 2400 Hz), the setup choices not automatable.
 juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout();
 
 class ParameterValues {

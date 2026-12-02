@@ -5,10 +5,17 @@
 #include <hba/dsp/pitch.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
-#include <cstdio>
 
 namespace dt {
+
+std::optional<ParamId> findParam(std::string_view key) {
+    for (std::size_t i = 0; i < kParamSpecs.size(); ++i)
+        if (kParamSpecs[i].key == key)
+            return static_cast<ParamId>(i);
+    return std::nullopt;
+}
 
 std::string noteNameForHz(float hz) {
     if (!(hz > 10.0f) || !std::isfinite(hz))
@@ -19,58 +26,46 @@ std::string noteNameForHz(float hz) {
 
 std::string formatValue(const ParamSpec& s, float real) {
     const float v = clampParam(s, real);
-    if (s.kind == ParamKind::toggle)
-        return v >= 0.5f ? "On" : "Off";
-    if (s.kind == ParamKind::choice && !s.choices.empty()) {
-        const std::size_t idx = static_cast<std::size_t>(
+    if (s.kind != ParamKind::continuous) {
+        const auto index = static_cast<std::size_t>(
             std::clamp(static_cast<int>(std::lround(v)), 0, static_cast<int>(s.choices.size()) - 1));
-        return std::string(s.choices[idx]);
+        return std::string(s.choices[index]);
     }
+    return hba::core::formatValueText(static_cast<double>(v), valueStyle(s));
+}
 
-    char buf[40]{};
-    if (s.id == ParamId::tuneHz) {
-        const std::string note = noteNameForHz(v);
-        std::snprintf(buf, sizeof(buf), "%.1f Hz \xc2\xb7 %s", static_cast<double>(v), note.c_str());
-        return buf;
+namespace {
+std::string lowerTrimmed(std::string_view text) {
+    std::string out;
+    for (const char c : text)
+        out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    const auto first = out.find_first_not_of(" \t");
+    if (first == std::string::npos)
+        return {};
+    return out.substr(first, out.find_last_not_of(" \t") - first + 1);
+}
+} // namespace
+
+std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
+    if (s.kind != ParamKind::continuous) {
+        const std::string t = lowerTrimmed(text);
+        if (t.empty())
+            return std::nullopt;
+        for (std::size_t i = 0; i < s.choices.size(); ++i)
+            if (lowerTrimmed(s.choices[i]) == t)
+                return static_cast<float>(i);
+        if (s.kind == ParamKind::toggle) {
+            if (t == "1" || t == "true" || t == "yes")
+                return 1.0f;
+            if (t == "0" || t == "false" || t == "no")
+                return 0.0f;
+        }
+        return std::nullopt;
     }
-    if (s.unit == "Hz") {
-        if (v >= 1000.0f)
-            std::snprintf(buf, sizeof(buf), "%.2f kHz", static_cast<double>(v) * 0.001);
-        else
-            std::snprintf(buf, sizeof(buf), "%.0f Hz", static_cast<double>(v));
-        return buf;
-    }
-    if (s.unit == "ms") {
-        if (v >= 100.0f)
-            std::snprintf(buf, sizeof(buf), "%.0f ms", static_cast<double>(v));
-        else
-            std::snprintf(buf, sizeof(buf), "%.1f ms", static_cast<double>(v));
-        return buf;
-    }
-    if (s.unit == "dB") {
-        if (s.id == ParamId::boxCutDb)
-            std::snprintf(buf, sizeof(buf), "-%.1f dB", static_cast<double>(v));
-        else
-            std::snprintf(buf, sizeof(buf), "%+.1f dB", static_cast<double>(v));
-        return buf;
-    }
-    if (s.unit == "\xc2\xb0") {
-        std::snprintf(buf, sizeof(buf), "%.0f\xc2\xb0", static_cast<double>(v));
-        return buf;
-    }
-    if (s.unit == "x") {
-        std::snprintf(buf, sizeof(buf), "%.2f\xc3\x97", static_cast<double>(v));
-        return buf;
-    }
-    if (s.unit == "%") {
-        if (s.low < 0.0f)
-            std::snprintf(buf, sizeof(buf), "%+.0f%%", static_cast<double>(v * 100.0f));
-        else
-            std::snprintf(buf, sizeof(buf), "%.0f%%", static_cast<double>(v * 100.0f));
-        return buf;
-    }
-    std::snprintf(buf, sizeof(buf), "%.2f", static_cast<double>(v));
-    return buf;
+    const auto value = hba::core::parseValueText(text, valueStyle(s));
+    if (!value || !std::isfinite(*value))
+        return std::nullopt;
+    return clampParam(s, static_cast<float>(*value));
 }
 
 } // namespace dt

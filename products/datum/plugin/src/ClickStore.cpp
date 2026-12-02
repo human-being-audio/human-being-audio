@@ -13,8 +13,7 @@ ClickStore::ClickStore(PublishFn onPublish, ClearFn onClear)
 
 ClickStore::~ClickStore() { *alive_ = false; }
 
-bool ClickStore::loadAudioFile(const juce::File& file, const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                               const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern) {
+bool ClickStore::loadAudioFile(const juce::File& file, const Params& params, const Patch& patch) {
     if (!file.existsAsFile())
         return false;
     std::unique_ptr<juce::AudioFormatReader> reader(formats_.createReaderFor(file));
@@ -56,7 +55,7 @@ bool ClickStore::loadAudioFile(const juce::File& file, const Params& params, con
     }
 
     s.trimToPlayable();
-    Engine::autoAlignClick(params, pitchCurve, ampCurve, pattern, s);
+    Engine::autoAlignClick(params, patch, s);
 
     replace(std::move(s));
     return true;
@@ -76,13 +75,12 @@ void ClickStore::browseLoadWavAsync(std::function<void(const juce::File&)> onCho
                           });
 }
 
-void ClickStore::alignCurrent(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                              const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern) {
+void ClickStore::alignCurrent(const Params& params, const Patch& patch) {
     const juce::ScopedLock scoped(lock_);
     if (!sample_.valid())
         return;
     auto s = sample_;
-    Engine::autoAlignClick(params, pitchCurve, ampCurve, pattern, s);
+    Engine::autoAlignClick(params, patch, s);
     replace(std::move(s));
 }
 

@@ -410,6 +410,37 @@ bool Tape::onReadout(float x, float y) const {
     return x < readoutWidth() - context_.px(10.0f) && y > context_.px(12.0f) && y < context_.px(33.0f);
 }
 
+// A value of named steps (a synced rate's note values, a choice read on a scale) is chosen from a list of them,
+// not typed: the click opens the list with the step that plays ticked. One undo step.
+bool Tape::chooseStep() {
+    std::vector<GridTick> steps = grid_ ? grid_() : std::vector<GridTick>{};
+    if (steps.empty() && info().kind == Kind::choice) {
+        for (std::size_t i = 0; i < info().choices.size(); ++i)
+            steps.push_back({static_cast<float>(i), std::string(info().choices[i])});
+    }
+    if (steps.empty())
+        return false;
+    const float now = value();
+    std::size_t current = 0;
+    for (std::size_t i = 1; i < steps.size(); ++i)
+        if (std::abs(steps[i].value - now) < std::abs(steps[current].value - now))
+            current = i;
+    visage::PopupMenu menu;
+    for (std::size_t i = 0; i < steps.size(); ++i)
+        menu.addOption(static_cast<int>(i), steps[i].label).select(i == current);
+    menu.onSelection() = [this, steps](int index) {
+        if (index < 0 || index >= static_cast<int>(steps.size()))
+            return;
+        context_.settle(id());
+        context_.model.begin(id());
+        context_.model.set(id(), steps[static_cast<std::size_t>(index)].value);
+        context_.model.end(id());
+        redraw();
+    };
+    menu.show(this);
+    return true;
+}
+
 void Tape::typeValue() {
     if (!context_.editText)
         return;
@@ -535,7 +566,8 @@ bool Tape::keyPress(const visage::KeyEvent& key) {
         return true;
     }
     if (code == Key::Return && !key.isRepeat() && !dragging_) { // Return types a value
-        typeValue();
+        if (!chooseStep())
+            typeValue();
         return true;
     }
     return ParamFrame::keyPress(key);
@@ -692,7 +724,8 @@ void Tape::mouseUp(const visage::MouseEvent& e) {
     if (typed) { // a click, not a drag, on the number: type a value
         velocity_ = 0.0f;
         context_.model.end(id());
-        typeValue();
+        if (!chooseStep())
+            typeValue();
         return;
     }
     railJumped_ = onRail;

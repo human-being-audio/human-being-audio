@@ -21,8 +21,10 @@ std::vector<float> renderOneShot(const OneShotRequest& req, const std::function<
     constexpr int kBlock = 256;
     auto engine = std::make_unique<Engine>();
     engine->prepare(sr, kBlock, req.oversampling);
-    // Tail as the host is told it (60 dB down, incl. Metal's shell-decay stretch and the Micro-Room), plus latency.
-    const double maxSec = std::clamp(Engine::tailSeconds(p), 0.40, kMaxOneShotSeconds);
+    engine->setRoutes(req.routes);
+    engine->setCurves(req.curves);
+    // Tail as the host is told it (60 dB down, the routes at their longest, the room included), plus latency.
+    const double maxSec = std::clamp(Engine::tailSeconds(p, req.routes), 0.40, kMaxOneShotSeconds);
     const int totalFrames = static_cast<int>(std::llround(maxSec * sr)) + engine->latencySamples();
     // Prime cached params and trigger directly (invariant to Kit Map vs Chromatic mode!)
     engine->process(p, nullptr, nullptr, 0);

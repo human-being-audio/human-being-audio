@@ -17,7 +17,8 @@ const juce::String kQualityId{"quality"};
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "StrikeBody", makeParameterLayout()), presets(state), values_(state) {
+      state(*this, nullptr, "StrikeBody", makeParameterLayout()), curves(state, defaultModCurves()), matrix(state),
+      presets(state, curves, matrix), values_(state) {
     for (const auto& s : paramSpecs())
         state.addParameterListener(std::string(s.key), this);
     seedPreviewTelemetry();
@@ -35,6 +36,8 @@ void PluginProcessor::seedPreviewTelemetry() {
     const double sr = curSr > 8000.0 ? curSr : 48000.0;
     auto preview = std::make_unique<Engine>();
     preview->prepare(sr, 256, 2);
+    preview->setRoutes(matrix.routes());
+    preview->setCurves(curves.all());
     std::array<float, 256> l{};
     std::array<float, 256> r{};
     preview->process(params, l.data(), r.data(), 0);
@@ -95,6 +98,28 @@ void PluginProcessor::triggerAudition(Articulation art, float velocity) noexcept
     audWrite_.store(w + 1u, std::memory_order_release);
 }
 
+Transport PluginProcessor::readTransport() const {
+    Transport transport;
+    if (const auto* playHead = getPlayHead()) {
+        if (const auto position = playHead->getPosition()) {
+            transport.bpm = position->getBpm().orFallback(transport.bpm);
+            transport.ppq = position->getPpqPosition().orFallback(0.0);
+            transport.playing = position->getIsPlaying();
+        }
+    }
+    return transport;
+}
+
+void PluginProcessor::setRoutes(const ModRoutes& routes) {
+    matrix.setRoutes(routes);
+    bouncer.invalidate();
+}
+
+void PluginProcessor::setModCurves(const ModCurves& next) {
+    curves.setAll(next);
+    bouncer.invalidate();
+}
+
 void PluginProcessor::handleMidi(const juce::MidiMessage& message, const Params& params) noexcept {
     if (message.isNoteOn()) {
         engine_.noteOn(message.getNoteNumber(), message.getFloatVelocity(), params);
@@ -117,12 +142,18 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     }
 
     const Params params = values_.snapshot();
+    if (matrix.pull(audioRoutes_))
+        engine_.setRoutes(audioRoutes_);
+    if (curves.pull(audioCurves_))
+        engine_.setCurves(audioCurves_);
+    const Transport blockStart = readTransport();
+    const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_.load(std::memory_order_relaxed);
 
     // Drain UI audition pad / Chladni tap triggers lock-free with up-to-date cached params.
     std::uint32_t r = audRead_.load(std::memory_order_relaxed);
     const std::uint32_t w = audWrite_.load(std::memory_order_acquire);
     if (r != w) {
-        engine_.process(params, buffer.getWritePointer(0), monoScratchR_.data(), 0);
+        engine_.process(params, blockStart, buffer.getWritePointer(0), monoScratchR_.data(), 0);
         while (r != w) {
             const std::uint32_t packed = audQueue_[r & kAuditionQueueMask];
             const auto art = static_cast<Articulation>(packed & 0x3u);
@@ -136,7 +167,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     // Sample-accurate incoming MIDI processing (skip SysEx to prevent audio-thread heap allocations).
     hba::host::renderMidiBlock(
         buffer, midi, monoScratchR_, numSamples,
-        [&](int, int count, float* left, float* right) { engine_.process(params, left, right, count); },
+        [&](int offset, int count, float* left, float* right) {
+            Transport transport = blockStart;
+            transport.ppq += quartersPerSample * offset;
+            engine_.process(params, transport, left, right, count);
+        },
         [&](const juce::MidiMessage& message) { handleMidi(message, params); });
 
     midi.clear();
@@ -156,6 +191,8 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (xml == nullptr || !xml->hasTagName(state.state.getType()))
         return;
     state.replaceState(juce::ValueTree::fromXml(*xml));
+    curves.reloadFromState();
+    matrix.reloadFromState();
     presets.reloadFromState();
     history = {};
     seedPreviewTelemetry();

@@ -2,28 +2,41 @@
 #pragma once
 
 #include "PluginProcessor.h"
+
+#include <hba/host/user_library.h>
 #include "sb/ui/model.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <array>
+#include <condition_variable>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <random>
+#include <thread>
 
 namespace sb {
 
 class PluginModel final : public ui::Model {
   public:
     explicit PluginModel(PluginProcessor& processor);
+    ~PluginModel() override;
+    PluginModel(const PluginModel&) = delete;
+    PluginModel& operator=(const PluginModel&) = delete;
 
     void setDragSource(juce::Component* source) { dragSource_ = source; }
 
     float get(ParamId id) const override;
     void begin(ParamId id) override;
     void beginNudge(ParamId id) override;
+    // A second parameter's gesture inside an edit already begun: no undo step of its own.
+    void beginJoined(ParamId id) override;
     void set(ParamId id, float real) override;
     void end(ParamId id) override;
 
-    void triggerAudition(Articulation art, float velocity = 0.96f) override;
+    void triggerAudition(Articulation art, float velocity = kShownVelocity) override;
     void runAutoAlign() override;
     void loadArchetype(ui::Archetype kind) override;
     void mutateSound() override;
@@ -46,23 +59,68 @@ class PluginModel final : public ui::Model {
     void startBounce() override;
     void dragBouncedWav() override;
 
-    void refreshVisuals() override { visuals_ = processor_.telemetry.read(); }
+    void refreshVisuals() override;
     const TelemetrySnapshot& visuals() const override { return visuals_; }
+
+    // The matrix (a matrix edit is one undo step: begin, set slots, end), the macros' names (a rename is
+    // one step) and the drawn curves (begin a curve edit, then set as the hand moves).
+    ModRoute modRoute(int slot) const override;
+    void setModRoute(int slot, const ModRoute& route) override;
+    void beginMatrixEdit() override { recordUndoBoundary(); }
+    void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
+    std::string macroName(int k) const override;
+    void setMacroName(int k, const std::string& name) override;
+    hba::dsp::Curve modCurve(int index) const override;
+    void setModCurve(int index, const hba::dsp::Curve& curve) override;
+    void beginCurveEdit() override { recordUndoBoundary(); }
+
+    // The player's favourites and saved shapes, kept in their user library across sessions; the library's
+    // prints (each preset's hit rendered and measured from its start); the engine's rate.
+    std::vector<std::string> favourites() const override { return library_.favourites(); }
+    bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
+    std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
+    bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
+    bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
+    double sampleRate() const override { return processor_.engineSampleRate(); }
+    // The hit as set, rendered and measured on the model's own thread whenever what it depends on changes.
+    std::shared_ptr<const Anatomy> anatomy() const override;
 
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
     Snapshot captureSnapshot() const;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
-    void commitParam(ParamId id, float real);
-    void applyParamsBatch(const Params& next, const std::string& label);
+    void applyParamsBatch(const Params& next, const std::string& label, bool resetModulation);
+    void readMatrix();
+    void requestAnatomy();
+    void anatomyLoop();
 
     PluginProcessor& processor_;
     std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     juce::Component* dragSource_ = nullptr;
     TelemetrySnapshot visuals_{};
+    // The matrix and names as the processor last had them, read once a frame.
+    ModRoutes routes_{};
+    MacroNames names_ = defaultMacroNames();
     bool applyingSnapshot_ = false;
     std::mt19937 rng_;
+    hba::host::UserLibrary library_{"Strike Body"};
+
+    // The anatomy worker: one thread, the latest request wins (a drag asks every frame; only the newest is
+    // rendered, the ones it overtook are dropped).
+    struct AnatomyRequest {
+        Params params;
+        ModRoutes routes;
+        ModCurves curves;
+        double sampleRate = 48000.0;
+    };
+    mutable std::mutex anatomyLock_;
+    std::condition_variable anatomyWake_;
+    std::optional<AnatomyRequest> anatomyPending_;
+    std::shared_ptr<const Anatomy> anatomy_;
+    std::uint64_t anatomyAsked_ = 0; // the key last requested (message thread only)
+    bool anatomyStop_ = false;
+    std::thread anatomyThread_; // last: started once everything it reads exists
 };
 
 } // namespace sb

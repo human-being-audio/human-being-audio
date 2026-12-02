@@ -131,12 +131,10 @@ TEST_CASE("Peak-Min Schroeder phase optimization reduces crest factor at matched
     p[dt::ParamId::pitchDepth] = 0.0f;
 
     p[dt::ParamId::headroomMode] = static_cast<float>(dt::HeadroomMode::zero);
-    const auto zeroSnap = dt::Engine::renderPreview(p, hba::dsp::defaultKickPitchCurve(),
-                                                    hba::dsp::defaultKickAmpCurve(), dt::defaultComposePattern());
+    const auto zeroSnap = dt::Engine::renderPreview(p, dt::Patch{});
 
     p[dt::ParamId::headroomMode] = static_cast<float>(dt::HeadroomMode::peakMin);
-    const auto optSnap = dt::Engine::renderPreview(p, hba::dsp::defaultKickPitchCurve(),
-                                                   hba::dsp::defaultKickAmpCurve(), dt::defaultComposePattern());
+    const auto optSnap = dt::Engine::renderPreview(p, dt::Patch{});
 
     INFO("Zero-phase crest=" << zeroSnap.crestDb << " dB, Peak-Min crest=" << optSnap.crestDb << " dB");
     CHECK(optSnap.crestDb < zeroSnap.crestDb - 0.8f);
@@ -198,9 +196,7 @@ TEST_CASE("Sub-Link sidechain alignment detects bass root and solves constructiv
 
     // Solve optimal startPhase against captured sidechain scope
     float bestCorr = 0.0f;
-    const float bestDeg =
-        dt::Engine::solveSubLinkPhase(p, hba::dsp::defaultKickPitchCurve(), hba::dsp::defaultKickAmpCurve(),
-                                      dt::defaultComposePattern(), tel.scScope, tel.lastSlot, &bestCorr);
+    const float bestDeg = dt::Engine::solveSubLinkPhase(p, dt::Patch{}, tel.scScope, tel.scopeHit, &bestCorr);
     INFO("Sub-Link bestDeg=" << bestDeg << " bestCorr=" << bestCorr);
     CHECK(bestDeg >= 0.0f);
     CHECK(bestDeg < 360.0f);
@@ -324,8 +320,7 @@ TEST_CASE("Datum supports 16x oversampling and 16x offline bounce renders finite
     p[dt::ParamId::drive] = 0.65f;
     std::vector<float> left;
     std::vector<float> right;
-    dt::Engine::renderOffline(p, hba::dsp::defaultKickPitchCurve(), hba::dsp::defaultKickAmpCurve(),
-                              dt::defaultComposePattern(), nullptr, fs, 172.0, false, 0, left, right);
+    dt::Engine::renderOffline(p, dt::Patch{}, nullptr, fs, 172.0, false, 0, left, right);
     REQUIRE(left.size() >= 2048u);
     REQUIRE(left.size() == right.size());
     float peak = 0.0f;
@@ -529,12 +524,11 @@ TEST_CASE("One-shot bounce is the live 16x engine with its latency removed", "[e
     auto p = dt::Params::defaults();
     p[dt::ParamId::drive] = 0.5f;
     std::vector<float> left, right;
-    dt::Engine::renderOffline(p, hba::dsp::defaultKickPitchCurve(), hba::dsp::defaultKickAmpCurve(),
-                              dt::defaultComposePattern(), nullptr, 48000.0, 172.0, false, 0, left, right);
+    dt::Engine::renderOffline(p, dt::Patch{}, nullptr, 48000.0, 172.0, false, 0, left, right);
     dt::Engine eng;
     eng.prepare(48000.0, 256, 16);
     const int latency = eng.latencySamples();
-    auto live = renderHits(p, {{0, 0, 0.96f}}, static_cast<int>(left.size()) + latency, 16);
+    auto live = renderHits(p, {{0, 0, dt::kFullVelocity}}, static_cast<int>(left.size()) + latency, 16);
     live.erase(live.begin(), live.begin() + latency);
     CHECK(maxAbsDiff(left, live) < 1.0e-6);
 }
@@ -574,8 +568,7 @@ TEST_CASE("Auto-align lands the click sample's peak on the core's first peak wit
                                                                    std::sin(0.3 * static_cast<double>(i)));
     }
     click.trimToPlayable();
-    dt::Engine::autoAlignClick(p, hba::dsp::defaultKickPitchCurve(), hba::dsp::defaultKickAmpCurve(),
-                               dt::defaultComposePattern(), click);
+    dt::Engine::autoAlignClick(p, dt::Patch{}, click);
 
     const auto render = [&](const dt::Params& params, bool withClick) {
         dt::Engine eng;
@@ -666,11 +659,9 @@ TEST_CASE("Schroeder headroom never peaks above zero phase on the harmonic core"
         p[dt::ParamId::outputDb] = -6.0f;
         p[dt::ParamId::pitchDepth] = 0.0f;
         p[dt::ParamId::headroomMode] = static_cast<float>(dt::HeadroomMode::zero);
-        const auto zero = dt::Engine::renderPreview(p, hba::dsp::defaultKickPitchCurve(),
-                                                    hba::dsp::defaultKickAmpCurve(), dt::defaultComposePattern());
+        const auto zero = dt::Engine::renderPreview(p, dt::Patch{});
         p[dt::ParamId::headroomMode] = static_cast<float>(dt::HeadroomMode::schroeder);
-        const auto schr = dt::Engine::renderPreview(p, hba::dsp::defaultKickPitchCurve(),
-                                                    hba::dsp::defaultKickAmpCurve(), dt::defaultComposePattern());
+        const auto schr = dt::Engine::renderPreview(p, dt::Patch{});
         INFO("tilt=" << tilt << " zero crest=" << zero.crestDb << " schroeder crest=" << schr.crestDb);
         CHECK(schr.crestDb <= zero.crestDb + 0.05f);
     }

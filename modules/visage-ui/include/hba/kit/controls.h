@@ -175,6 +175,7 @@ class Tape final : public ParamFrame, public Context::Settler {
 
     void stepGrid(int direction); // one tick up or down, as one nudge
     void typeValue();             // opens the text field over the read-out
+    bool chooseStep();            // a value of named steps: lists them instead (false: it has none)
     bool onReadout(float x, float y) const;
 
     std::string label_;

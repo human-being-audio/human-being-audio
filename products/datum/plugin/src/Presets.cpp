@@ -76,7 +76,8 @@ void Presets::applyPreset(const Preset& data, int index) {
         if (auto* p = state_.getParameter(std::string(kParamSpecs[i].key)))
             p->setValueNotifyingHost(p->convertTo0to1(data.params[id]));
     }
-    stateStore_.setAll({data.pitchCurve, data.ampCurve, data.pattern});
+    stateStore_.setAll(data.patch());
+    stateStore_.setMacroNames(data.macroNames);
     currentIndex_ = index;
     setCurrentName(data.name);
 }
@@ -121,6 +122,9 @@ void Presets::saveUserPresetAsync() {
                               data.pitchCurve = bundle.pitchCurve;
                               data.ampCurve = bundle.ampCurve;
                               data.pattern = bundle.pattern;
+                              data.routes = bundle.routes;
+                              data.curves = bundle.curves;
+                              data.macroNames = stateStore_.macroNames();
                               file.replaceWithText(serializePreset(data));
                               scanPresets();
                               setCurrentName(data.name);

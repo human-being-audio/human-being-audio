@@ -11,53 +11,43 @@
 namespace sb {
 
 namespace {
-using detail::ArtProfile;
-using detail::profileFor;
 using detail::semitoneRatio;
-using detail::tightDecayScale;
 
-inline hba::dsp::ShaperModel shaperFromChoice(int idx) noexcept HBA_NONBLOCKING {
-    switch (std::clamp(idx, 0, 10)) {
-    case 0:
-        return hba::dsp::ShaperModel::clip;
-    case 1:
-        return hba::dsp::ShaperModel::tube;
-    case 2:
-        return hba::dsp::ShaperModel::buchla;
-    case 3:
-        return hba::dsp::ShaperModel::fold;
-    case 4:
-        return hba::dsp::ShaperModel::sine;
-    case 5:
-        return hba::dsp::ShaperModel::parabolic;
-    case 6:
-        return hba::dsp::ShaperModel::asymSoft;
-    case 7:
-        return hba::dsp::ShaperModel::asymTube;
-    case 8:
-        return hba::dsp::ShaperModel::wrap;
-    case 9:
-        return hba::dsp::ShaperModel::rectifier;
-    case 10:
-        return hba::dsp::ShaperModel::bounce;
-    }
-    return hba::dsp::ShaperModel::clip;
-}
+// The parameter each per-sample tone value reads, in Engine::Tone order.
+constexpr std::array<ParamId, 16> kToneParams{
+    ParamId::bodyHz,      ParamId::pitchDrop, ParamId::pitchCurve,   ParamId::bodyFm,
+    ParamId::bodyFmRatio, ParamId::bodyLevel, ParamId::shellTension, ParamId::shellLevel,
+    ParamId::wireBuzz,    ParamId::clickAmt,  ParamId::clickTone,    ParamId::wireDuck,
+    ParamId::wireTone,    ParamId::wireWidth, ParamId::wireLevel,    ParamId::punch};
 
-inline double bodyShape(BodyWave wave, double theta) noexcept HBA_NONBLOCKING {
-    const double s1 = std::sin(theta);
-    switch (wave) {
-    case BodyWave::pureSine:
-        return s1;
-    case BodyWave::warm909:
-        return (s1 + 0.24 * std::sin(2.0 * theta) + 0.08 * std::sin(3.0 * theta)) * 0.84;
-    case BodyWave::triPunch:
-        return (s1 + 0.19 * std::sin(3.0 * theta) - 0.06 * std::sin(5.0 * theta)) * 0.90;
-    case BodyWave::subSquare:
-        return std::tanh(2.35 * s1) * 1.018;
-    }
-    return s1;
+constexpr bool tonesReadPerSample() {
+    for (const auto id : kToneParams)
+        if (kModDestIndex[static_cast<std::size_t>(id)] < 0 ||
+            kModDests[static_cast<std::size_t>(kModDestIndex[static_cast<std::size_t>(id)])].timing !=
+                ModTiming::sample)
+            return false;
+    int samples = 0;
+    for (const auto& d : kModDests)
+        samples += d.timing == ModTiming::sample ? 1 : 0;
+    return samples == static_cast<int>(kToneParams.size());
 }
+static_assert(tonesReadPerSample(), "the engine reads exactly its per-sample destinations every sample");
+
+// Each destination's tone slot, or -1 for one not read every sample.
+constexpr std::array<int, kModDestCount> makeToneOfDest() {
+    std::array<int, kModDestCount> out{};
+    out.fill(-1);
+    for (std::size_t t = 0; t < kToneParams.size(); ++t)
+        out[static_cast<std::size_t>(kModDestIndex[static_cast<std::size_t>(kToneParams[t])])] = static_cast<int>(t);
+    return out;
+}
+constexpr std::array<int, kModDestCount> kToneOfDest = makeToneOfDest();
+
+constexpr std::size_t destIndex(ParamId id) {
+    return static_cast<std::size_t>(kModDestIndex[static_cast<std::size_t>(id)]);
+}
+constexpr std::size_t src(ModSource s) { return static_cast<std::size_t>(s); }
+
 } // namespace
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFactor) {
@@ -67,20 +57,36 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
 
     oversamplerL_.prepare(oversamplingFactor_);
     oversamplerR_.prepare(oversamplingFactor_);
-    dcL_.prepare(22.0, sampleRate_);
-    dcR_.prepare(22.0, sampleRate_);
+    dcL_.prepare(kDcBlockHz, sampleRate_);
+    dcR_.prepare(kDcBlockHz, sampleRate_);
     limiter_.prepare(sampleRate_);
     room_.prepare(sampleRate_);
 
+    // Constants that would otherwise count samples: each keeps its time (or level per hertz) at any rate,
+    // and is exactly its old value at 48 kHz.
+    noiseScale_ = noiseRateScale(sampleRate_);
+    tensionInterval_ = std::max(1, static_cast<int>(std::lround(8.0 * sampleRate_ / 48000.0)));
+    clickBurstSamples_ = kClickBurstSeconds * sampleRate_;
+    settleSamples_ = 64.0 * sampleRate_ / 48000.0;
+
     scopeTotalSamples_ = std::max(kScopeSamples, static_cast<int>(std::lround(0.040 * sampleRate_)));
     lockWindowSamples_ = std::max(64, static_cast<int>(std::lround(0.014 * sampleRate_)));
+    mapTables_.build(routes_, kModSources);
+    classifyRoutes();
     reset();
 }
 
 void Engine::reset() noexcept HBA_NONBLOCKING {
     triggerSeq_ = 0;
+    newest_ = -1;
     for (auto& v : voices_)
         v = {};
+    ownPpq_ = 0.0;
+    ppqNow_ = 0.0;
+    freeSamples_ = 0;
+    sinceHit_ = 0;
+    lfoValue_ = 0.0;
+    lfoPhase_ = 0.0;
     delBodyL_.reset();
     delBodyR_.reset();
     delShellL_.reset();
@@ -134,15 +140,130 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     telemetry_ = {};
 }
 
-void Engine::updateDisperserTargets(double dispHz) noexcept HBA_NONBLOCKING {
-    const double sr = sampleRate_;
-    const double maxCorner = 0.44 * sr;
-    for (int p = 0; p < kDisperserPairs; ++p) {
-        const double targetHz = std::min(maxCorner, dispHz * (0.82 + 0.052 * static_cast<double>(p)));
-        hba::dsp::AllpassPair probe;
-        probe.setFreq(targetHz, sr);
-        dispTargetC_[static_cast<std::size_t>(p)] = probe.c;
+void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {
+    routes_ = routes;
+    mapTables_.build(routes_, kModSources);
+    classifyRoutes();
+}
+
+void Engine::setCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING {
+    curves_ = curves;
+    lfoCurve_[0] = curves_[static_cast<std::size_t>(ModCurve::lfo)];
+}
+
+// The routes read every sample, which tone values they move, and which sources they need.
+void Engine::classifyRoutes() noexcept HBA_NONBLOCKING {
+    sampleRouteCount_ = 0;
+    toneTouched_.fill(false);
+    sampleUsesEnvelopes_ = false;
+    sampleUsesLfo_ = false;
+    for (std::size_t r = 0; r < routes_.size(); ++r) {
+        const auto& route = routes_[r];
+        const auto d = static_cast<std::size_t>(route.dest);
+        if (!route.active() || d >= kToneOfDest.size() || kToneOfDest[d] < 0)
+            continue;
+        sampleRoutes_[static_cast<std::size_t>(sampleRouteCount_++)] = static_cast<std::uint8_t>(r);
+        toneTouched_[static_cast<std::size_t>(kToneOfDest[d])] = true;
+        sampleUsesEnvelopes_ =
+            sampleUsesEnvelopes_ || route.source == ModSource::env1 || route.source == ModSource::env2;
+        sampleUsesLfo_ = sampleUsesLfo_ || route.source == ModSource::lfo;
     }
+}
+
+double Engine::lfoAt(double hostPpq) noexcept HBA_NONBLOCKING {
+    const double qps = std::max(1.0, transport_.bpm) / 60.0 / sampleRate_;
+    hba::dsp::LaneClock clock;
+    clock.hostPpq = hostPpq;
+    clock.notePpq = static_cast<double>(sinceHit_) * qps;
+    clock.freeSec = static_cast<double>(freeSamples_) / sampleRate_;
+    clock.noteSec = static_cast<double>(sinceHit_) / sampleRate_;
+    clock.seed = triggerSeq_;
+    lfoPhase_ = hba::dsp::resolveLanePhase(lfoCfg_, 0, clock);
+    return hba::dsp::evaluateLaneOutput(lfoCfg_, lfoCurve_, 0, clock);
+}
+
+void Engine::voiceSources(const Voice& v, ModSourceValues& s, bool envelopes) const noexcept HBA_NONBLOCKING {
+    s[src(ModSource::velocity)] = v.velocity;
+    s[src(ModSource::note)] = v.noteSource;
+    s[src(ModSource::random)] = v.randomSource;
+    if (envelopes) {
+        const double age = v.ageSamples / sampleRate_;
+        s[src(ModSource::env1)] = envelopeValue(curves_[0], envelopePhase(age, v.env1Ms));
+        s[src(ModSource::env2)] = envelopeValue(curves_[1], envelopePhase(age, v.env2Ms));
+    }
+}
+
+const Engine::Voice* Engine::newestVoice() const noexcept HBA_NONBLOCKING {
+    return newest_ >= 0 ? &voices_[static_cast<std::size_t>(newest_)] : nullptr;
+}
+
+// What a voice reads every sample, from its tone values (the parameters, their routes applied), the Metal its
+// hit took and the layer mutes.
+Engine::VoiceTone Engine::toneOf(const ToneValues& t, double metal, LayerGates gates) const noexcept HBA_NONBLOCKING {
+    const auto at = [&t](Tone tone) { return t[static_cast<std::size_t>(tone)]; };
+    const double punch = at(Tone::punch);
+    VoiceTone out;
+    out.bodyHz = std::clamp(at(Tone::bodyHz), 32.0, 360.0);
+    out.pitchDropSt = perf::pitchDropSt(at(Tone::pitchDrop), punch);
+    out.pitchCurveExp = perf::pitchCurveExponent(perf::pitchCurve(at(Tone::pitchCurve), punch));
+    out.bodyFm = perf::bodyFm(at(Tone::bodyFm), punch, metal);
+    out.bodyFmRatio = std::clamp(at(Tone::bodyFmRatio), 1.0, 7.0);
+    out.bodyLevel = gates.body ? perf::bodyLevel(at(Tone::bodyLevel), punch, metal) : 0.0;
+    out.shellTension = perf::shellTension(at(Tone::shellTension), punch, metal);
+    out.shellLevel = gates.shell ? perf::shellLevel(at(Tone::shellLevel), metal) : 0.0;
+    out.wireBuzz = std::clamp(at(Tone::wireBuzz), 0.0, 1.0);
+    out.clickAmt = gates.wire ? perf::clickAmount(at(Tone::clickAmt), punch) : 0.0;
+    out.clickToneHz = std::clamp(at(Tone::clickTone), 800.0, 12000.0);
+    out.wireDuck = perf::wireDuck(at(Tone::wireDuck), punch);
+    out.wireToneHz = std::clamp(at(Tone::wireTone), 600.0, 14000.0);
+    out.wireWidth = std::clamp(at(Tone::wireWidth), 0.0, 1.0);
+    out.wireLevel = gates.wire ? std::clamp(at(Tone::wireLevel), 0.0, 1.0) : 0.0;
+    return out;
+}
+
+void Engine::setToneFilters(Voice& v, bool click, bool wire) const noexcept HBA_NONBLOCKING {
+    if (click)
+        v.clickCoefs = clickCoefs(v.tone.clickToneHz, sampleRate_);
+    if (wire) {
+        v.wireBpCoefs = wireBandCoefs(blockWireColor_, v.tone.wireToneHz, sampleRate_);
+        v.wireHpCoefs = wireHighpassCoefs(v.tone.wireToneHz, sampleRate_);
+        v.crushInc = crushIncrement(v.tone.wireToneHz, sampleRate_);
+    }
+}
+
+// One sample's tone for a voice whose per-sample destinations routes move: its sources now, through each
+// route's map table.
+void Engine::sampleTone(Voice& v, LayerGates gates) noexcept HBA_NONBLOCKING {
+    ModSourceValues s = macroValues_;
+    s[src(ModSource::lfo)] = lfoValue_;
+    voiceSources(v, s, sampleUsesEnvelopes_);
+    ToneValues sum{};
+    for (int k = 0; k < sampleRouteCount_; ++k) {
+        const auto slot = static_cast<std::size_t>(sampleRoutes_[static_cast<std::size_t>(k)]);
+        const auto& route = routes_[slot];
+        sum[static_cast<std::size_t>(kToneOfDest[static_cast<std::size_t>(route.dest)])] +=
+            hba::core::routeSendTable(route, mapTables_[slot], s[src(route.source)]);
+    }
+    ToneValues t = toneBase_;
+    for (std::size_t k = 0; k < t.size(); ++k) {
+        if (!toneTouched_[k])
+            continue;
+        const auto d = destIndex(kToneParams[k]);
+        t[k] = hba::core::applyModulation(kModDests[d], toneBase_[k], sum[k]);
+        v.played[d] = static_cast<float>(t[k]);
+    }
+    const double clickHz = v.tone.clickToneHz, wireHz = v.tone.wireToneHz;
+    v.tone = toneOf(t, v.hitMetal, gates);
+    // New coefficients only when a route moved the frequency since the last sample (not for a velocity route,
+    // say, which holds it for the whole hit).
+    setToneFilters(v, toneTouched_[static_cast<std::size_t>(Tone::clickTone)] && v.tone.clickToneHz != clickHz,
+                   toneTouched_[static_cast<std::size_t>(Tone::wireTone)] && v.tone.wireToneHz != wireHz);
+}
+
+void Engine::updateDisperserTargets(double dispHz) noexcept HBA_NONBLOCKING {
+    for (int p = 0; p < kDisperserPairs; ++p)
+        dispTargetC_[static_cast<std::size_t>(p)] =
+            disperserTargetCoef(disperserCornerHz(p, dispHz, sampleRate_), sampleRate_);
     dispHzNow_ = dispHz;
 }
 
@@ -150,28 +271,44 @@ int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
     return limiter_.latency() + oversamplerL_.latencySamples();
 }
 
-double Engine::tailSeconds(const Params& params) noexcept {
-    // Body, shell modes and wire all decay exponentially with these time constants (a shell mode's is the Shell Decay
-    // divided by a factor >= 1, and Humanize stretches any of them by up to 14%). The hit is 60 dB below its peak once
-    // the longest one has fallen 80 dB (ln 1e4 time constants): Drive's small-signal gain of up to x8.5 lifts a quiet
-    // tail ~18 dB relative to the clipped peak. The Micro-Room (loops <= 32 ms at feedback <= 0.72) then falls 60 dB
-    // within 0.7 s.
-    const double mTight = std::clamp(static_cast<double>(params.real(ParamId::macroTight)) * 0.01, -1.0, 1.0);
-    const double mMetal = std::clamp(static_cast<double>(params.real(ParamId::macroMetal)) * 0.01, 0.0, 1.0);
-    const double hum = std::clamp(static_cast<double>(params.real(ParamId::humanize)) * 0.01, 0.0, 1.0);
-    const double decayScale = tightDecayScale(mTight);
-    const double shellSec =
-        static_cast<double>(params.real(ParamId::shellDecay)) * 0.001 * decayScale * (1.0 + 0.35 * mMetal);
-    const double bodySec = static_cast<double>(params.real(ParamId::bodyDecay)) * 0.001 * decayScale;
-    const double wireSec = static_cast<double>(params.real(ParamId::wireDecay)) * 0.001 * decayScale;
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes) noexcept {
+    // Body, shell modes and wire all decay exponentially (a shell mode's time constant is the fundamental's divided
+    // by a factor >= 1, and Humanize stretches any of them by up to 14%), each at most as long as its routes can
+    // make it. The hit is 60 dB below its peak once the longest has fallen 80 dB (ln 1e4 time constants): Drive's
+    // small-signal gain of up to x8.5 lifts a quiet tail ~18 dB relative to the clipped peak. The room (loops
+    // <= 32 ms at feedback <= 0.72) then falls 60 dB within 0.7 s.
+    const auto reach = [&](ParamId id, bool longest) {
+        const auto d = destIndex(id);
+        const auto [lo, hi] = hba::core::modSumBounds(routes, static_cast<ModDest>(d), kModSources);
+        return hba::core::applyModulation(kModDests[d], static_cast<double>(params[id]), longest ? hi : lo);
+    };
+    const double hum = std::clamp(reach(ParamId::humanize, true), 0.0, 1.0);
+    const double tight = reach(ParamId::tight, false);
+    const double metal = reach(ParamId::metal, true);
+    const double shellSec = perf::shellTauSeconds(reach(ParamId::shellDecay, true), tight, metal);
+    const double bodySec = perf::bodyTauSeconds(reach(ParamId::bodyDecay, true), tight);
+    const double wireSec = perf::wireTauSeconds(reach(ParamId::wireDecay, true), tight);
     const double longestSec = std::max({shellSec, bodySec, wireSec, 0.018}) * (1.0 + 0.14 * hum);
     constexpr double kRoomTailSec = 0.7;
     return std::log(1.0e4) * longestSec + kRoomTailSec;
 }
 
 void Engine::process(const Params& params, float* outL, float* outR, int numSamples) noexcept HBA_NONBLOCKING {
+    Transport own;
+    own.ppq = ownPpq_;
+    process(params, own, outL, outR, numSamples);
+    if (numSamples > 0)
+        ownPpq_ += static_cast<double>(numSamples) * own.bpm / 60.0 / sampleRate_;
+}
+
+void Engine::process(const Params& params, const Transport& transport, float* outL, float* outR,
+                     int numSamples) noexcept HBA_NONBLOCKING {
     hba::dsp::ScopedFlushDenormals flushDenormals;
     cachedParams_ = params;
+    transport_ = transport;
+    lfoCfg_[0] = lfoConfig(params);
+    for (int k = 0; k < kMacroCount; ++k)
+        macroValues_[src(macroSource(k))] = std::clamp(static_cast<double>(params.real(macroParam(k))), 0.0, 1.0);
 
     if (numSamples <= 0 || outL == nullptr || outR == nullptr)
         return;
@@ -181,141 +318,108 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
             outL[i] = 0.0f;
             outR[i] = 0.0f;
         }
+        // The voices hold; the LFO's clocks run on.
+        freeSamples_ += numSamples;
+        sinceHit_ += numSamples;
+        publishSinceHit();
+        ppqNow_ = transport_.ppq + static_cast<double>(numSamples) * std::max(1.0, transport_.bpm) / 60.0 / sampleRate_;
         return;
     }
 
     const double sr = sampleRate_;
     const double invSr = 1.0 / sr;
-
-    // Performance Macros (non-destructive musical modifiers)
-    const double mPunch = std::clamp(static_cast<double>(params.real(ParamId::macroPunch)) * 0.01, 0.0, 1.0);
-    const double mTight = std::clamp(static_cast<double>(params.real(ParamId::macroTight)) * 0.01, -1.0, 1.0);
-    const double mMetal = std::clamp(static_cast<double>(params.real(ParamId::macroMetal)) * 0.01, 0.0, 1.0);
-    const double mSmack = std::clamp(static_cast<double>(params.real(ParamId::macroSmack)) * 0.01, 0.0, 1.0);
-    const double decayScale = tightDecayScale(mTight);
+    const double qps = std::max(1.0, transport_.bpm) / 60.0 / sr;
+    lfoValue_ = lfoAt(transport_.ppq);
 
     // Layer Mute / Solo resolution
     const auto solo = static_cast<LayerSolo>(std::clamp(params.choice(ParamId::layerSolo), 0, 3));
-    const bool bodyOn = (solo == LayerSolo::none) ? !params.flag(ParamId::bodyMute) : (solo == LayerSolo::body);
-    const bool shellOn = (solo == LayerSolo::none) ? !params.flag(ParamId::shellMute) : (solo == LayerSolo::shell);
-    const bool wireOn = (solo == LayerSolo::none) ? !params.flag(ParamId::wireMute) : (solo == LayerSolo::wire);
+    LayerGates gates;
+    gates.body = (solo == LayerSolo::none) ? !params.flag(ParamId::bodyMute) : (solo == LayerSolo::body);
+    gates.shell = (solo == LayerSolo::none) ? !params.flag(ParamId::shellMute) : (solo == LayerSolo::shell);
+    gates.wire = (solo == LayerSolo::none) ? !params.flag(ParamId::wireMute) : (solo == LayerSolo::wire);
 
-    // Extract block parameters + macro modulation
-    const double baseBodyHz = std::clamp(static_cast<double>(params.real(ParamId::bodyHz)), 32.0, 360.0);
     const auto bodyWave = static_cast<BodyWave>(std::clamp(params.choice(ParamId::bodyWave), 0, 3));
-    const double pitchDropSt =
-        std::clamp(static_cast<double>(params.real(ParamId::pitchDrop)) + mPunch * 6.0, 0.0, 36.0);
-    const double pitchCurveExp =
-        1.0 + 2.4 * std::clamp(static_cast<double>(params.real(ParamId::pitchCurve)) * 0.01 + mPunch * 0.25, 0.0, 1.0);
-    const double pitchTau =
-        std::max(0.002, static_cast<double>(params.real(ParamId::pitchTime)) * 0.001 * (1.0 - 0.35 * mPunch));
-    const double bodyDecaySec =
-        std::max(0.018, static_cast<double>(params.real(ParamId::bodyDecay)) * 0.001 * decayScale);
-    const double bodyFm =
-        std::clamp(static_cast<double>(params.real(ParamId::bodyFm)) * 0.01 + mPunch * 0.14 + mMetal * 0.12, 0.0, 1.0);
-    const double bodyFmRatio = std::clamp(static_cast<double>(params.real(ParamId::bodyFmRatio)), 1.0, 7.0);
-    const double bodyLevel = bodyOn ? std::clamp(static_cast<double>(params.real(ParamId::bodyLevel)) * 0.01 *
-                                                     (1.0 + 0.12 * mPunch - 0.25 * mMetal),
-                                                 0.0, 1.15)
-                                    : 0.0;
-
-    const double shellTension = std::clamp(
-        static_cast<double>(params.real(ParamId::shellTension)) * 0.01 + mMetal * 0.38 + mPunch * 0.14, 0.0, 1.0);
-    const double shellLevel =
-        shellOn ? std::clamp(static_cast<double>(params.real(ParamId::shellLevel)) * 0.01 * (1.0 + 0.38 * mMetal), 0.0,
-                             1.35)
-                : 0.0;
+    blockWireColor_ = static_cast<WireColor>(std::clamp(params.choice(ParamId::wireColor), 0, 2));
+    const WireColor wireColor = blockWireColor_;
     const double shellPol = params.flag(ParamId::shellInvert) ? -1.0 : 1.0;
-
-    const auto wireColor = static_cast<WireColor>(std::clamp(params.choice(ParamId::wireColor), 0, 2));
-    const double wireBuzz = std::clamp(static_cast<double>(params.real(ParamId::wireBuzz)) * 0.01, 0.0, 1.0);
-    const double clickAmt =
-        wireOn ? std::clamp(static_cast<double>(params.real(ParamId::clickAmt)) * 0.01 + mPunch * 0.32, 0.0, 1.25)
-               : 0.0;
-    const double clickToneHz = std::clamp(static_cast<double>(params.real(ParamId::clickTone)), 800.0, 12000.0);
-    const double wireDuck =
-        std::clamp(static_cast<double>(params.real(ParamId::wireDuck)) * 0.01 + mPunch * 0.22, 0.0, 1.0);
-    const double wireDuckSec = std::max(0.002, static_cast<double>(params.real(ParamId::wireDuckMs)) * 0.001);
-    const double wireToneHz = std::clamp(static_cast<double>(params.real(ParamId::wireTone)), 600.0, 14000.0);
-    const double wireDecaySec =
-        std::max(0.015, static_cast<double>(params.real(ParamId::wireDecay)) * 0.001 * decayScale);
-    const double wireWidth = std::clamp(static_cast<double>(params.real(ParamId::wireWidth)) * 0.01, 0.0, 1.0);
-    const double wireLevel =
-        wireOn ? std::clamp(static_cast<double>(params.real(ParamId::wireLevel)) * 0.01, 0.0, 1.0) : 0.0;
     const double wirePol = params.flag(ParamId::wireInvert) ? -1.0 : 1.0;
+    for (std::size_t k = 0; k < kToneParams.size(); ++k)
+        toneBase_[k] = static_cast<double>(params[kToneParams[k]]);
 
-    // Micro-offset alignment (+/- 5 ms, smoothed so automation never clicks!)
-    const double shellOffMs = std::clamp(static_cast<double>(params.real(ParamId::shellOffsetMs)), -5.0, 5.0);
-    const double wireOffMs = std::clamp(static_cast<double>(params.real(ParamId::wireOffsetMs)), -5.0, 5.0);
+    // The destinations read once per block, shared by every voice: their routes follow the newest voice.
+    const Voice* newest = newestVoice();
+    ModSourceValues blockSources = macroValues_;
+    blockSources[src(ModSource::lfo)] = lfoValue_;
+    if (newest != nullptr)
+        voiceSources(*newest, blockSources, true);
+    const auto blockSums = modSums(routes_, blockSources);
+    std::array<double, kModDestCount> blockPlayed{};
+    for (std::size_t d = 0; d < kModDests.size(); ++d)
+        blockPlayed[d] =
+            hba::core::applyModulation(kModDests[d], static_cast<double>(params[kModDests[d].param]), blockSums[d]);
+    const auto block = [&blockPlayed](ParamId id) { return blockPlayed[destIndex(id)]; };
+    Performance perfNow;
+    perfNow.punch = block(ParamId::punch);
+    perfNow.tight = newest != nullptr ? newest->hitTight : block(ParamId::tight);
+    perfNow.metal = newest != nullptr ? newest->hitMetal : block(ParamId::metal);
+    perfNow.smack = block(ParamId::smack);
+
+    // Micro-offset alignment (+/- 5 ms, smoothed so automation never clicks)
+    const double shellOffMs = std::clamp(block(ParamId::shellOffsetMs), -5.0, 5.0);
+    const double wireOffMs = std::clamp(block(ParamId::wireOffsetMs), -5.0, 5.0);
     const double minOffMs = std::min(0.0, std::min(shellOffMs, wireOffMs));
     const double targetBodyDel = (0.0 - minOffMs) * 0.001 * sr;
     const double targetShellDel = (shellOffMs - minOffMs) * 0.001 * sr;
     const double targetWireDel = (wireOffMs - minOffMs) * 0.001 * sr;
 
-    // 16-stage (8 matched pairs) 100% Series Flat-Magnitude Allpass Disperser
-    const double dispAmt =
-        std::clamp(static_cast<double>(params.real(ParamId::disperserAmt)) * 0.01 + mSmack * 0.55, 0.0, 1.0);
-    const double dispHz = std::clamp(static_cast<double>(params.real(ParamId::disperserHz)), 70.0, 2400.0);
-    // Pair budget 0..8: pair p is fully in at budget >= p + 1 and eases in from identity over (p, p + 1).
-    const double targetDispBudget = dispAmt > 0.003 ? dispAmt * static_cast<double>(kDisperserPairs) : 0.0;
+    // 16-stage (8 matched pairs) series flat-magnitude all-pass disperser
+    const double dispAmt = perf::disperserAmount(block(ParamId::disperserAmt), perfNow.smack);
+    const double dispHz = std::clamp(block(ParamId::disperserHz), 70.0, 2400.0);
+    const double targetDispBudget = disperserBudget(dispAmt);
 
-    // Tone Scoop (380 Hz boxiness carve + 6.2 kHz presence/air lift)
-    const double scoop = std::clamp(
-        static_cast<double>(params.real(ParamId::scoopAmt)) * 0.01 + mSmack * 0.25 + mPunch * 0.12, -1.0, 1.0);
-    const bool useScoop = std::abs(scoop) > 0.01;
+    // Scoop (380 Hz carve + 6.2 kHz shelf)
+    const double scoop = perf::scoopAmount(block(ParamId::scoopAmt), perfNow.punch, perfNow.smack);
+    const bool useScoop = scoopActive(scoop);
     if (useScoop) {
-        const double bellDb = (scoop >= 0.0) ? (-5.5 * scoop) : (3.5 * -scoop);
-        const double shelfDb = (scoop >= 0.0) ? (4.2 * scoop) : (-4.0 * -scoop);
-        scoopBellL_.setPeak(380.0, 1.05, bellDb, sr);
-        scoopBellR_.setPeak(380.0, 1.05, bellDb, sr);
-        scoopShelfL_.setHighShelf(6200.0, 0.72, shelfDb, sr);
-        scoopShelfR_.setHighShelf(6200.0, 0.72, shelfDb, sr);
+        scoopBellL_.coefs = scoopBellCoefs(scoop, sr);
+        scoopBellR_.coefs = scoopBellL_.coefs;
+        scoopShelfL_.coefs = scoopShelfCoefs(scoop, sr);
+        scoopShelfR_.coefs = scoopShelfL_.coefs;
     }
 
-    // Studio Micro-Room
-    const double roomAmt = std::clamp(static_cast<double>(params.real(ParamId::roomAmt)) * 0.01, 0.0, 1.0);
-    const double roomFb = std::clamp((0.24 + 0.38 * roomAmt) * std::clamp(decayScale, 0.45, 1.25), 0.12, 0.72);
+    // Room
+    const double roomAmt = std::clamp(block(ParamId::roomAmt), 0.0, 1.0);
+    const double roomFb = perf::roomFeedback(roomAmt, perfNow.tight);
 
-    // Master Punch ADAA2 + Sub-Mono + Limiter
-    const double targetDrive =
-        std::clamp(static_cast<double>(params.real(ParamId::drive)) * 0.01 + mSmack * 0.42 + mPunch * 0.18, 0.0, 1.0);
-    const auto shaperModel = shaperFromChoice(params.choice(ParamId::driveModel));
+    // Drive (ADAA2, oversampled), mono below 120 Hz, limiter
+    const double targetDrive = perf::driveAmount(block(ParamId::drive), perfNow.punch, perfNow.smack);
+    const auto shaperModel = shaperModelFor(params.choice(ParamId::driveModel));
     const bool subMono = params.flag(ParamId::subMono);
     const bool useLimiter = params.flag(ParamId::limiter);
-    const double targetOutGain = hba::dsp::dbToGain(static_cast<double>(params.real(ParamId::outputDb)));
+    const double targetOutGain = hba::dsp::dbToGain(block(ParamId::outputDb));
 
-    // Precompute block-rate filters & constants (zero per-sample exp() in inner loop!)
-    const auto clickCoefs = hba::dsp::SvfCoefs::make(clickToneHz, 1.4, sr);
-    const auto wireBpCoefs = hba::dsp::SvfCoefs::make(wireToneHz, wireColor == WireColor::snareWire ? 1.5 : 0.85, sr);
-    const auto wireHpCoefs = hba::dsp::SvfCoefs::make(std::max(280.0, wireToneHz * 0.35), 0.707, sr);
+    // Block-rate filters & constants (no per-sample exp() in the inner loop)
     const auto malletLpCoefs = hba::dsp::SvfCoefs::make(2400.0, 0.75, sr);
-    const auto subCoefs = hba::dsp::butterworth(120.0, sr);
-
-    const double pitchDecayCoef = std::exp(-1.0 / (pitchTau * sr));
-    const double duckDecayCoef = std::exp(-1.0 / (wireDuckSec * sr));
-    const double clickDecayCoef = std::exp(-1.0 / (0.0022 * sr));
+    const auto subCoefs = hba::dsp::butterworth(kMonoBelowHz, sr);
+    const double clickDecayCoef = std::exp(-1.0 / (kClickTauSeconds * sr));
     const double stealFadeCoef = std::exp(-1.0 / (0.0022 * sr));
-    const double bodyAttackSamples = std::max(6.0, 0.00020 * sr); // 0.20 ms anti-click micro-attack!
+    const double bodyAttackSamples = sb::bodyAttackSamples(sr); // 0.20 ms anti-click micro-attack
     const double smoothFast = hba::dsp::onePoleCoef(0.005, invSr);
     const double smoothDisperser = hba::dsp::onePoleCoef(0.020, invSr);
-    const double shellTensionDecay = std::exp(-1.0 / (0.016 * sr));
-    const double crushInc = std::clamp((wireToneHz * 1.4) / sr, 0.02, 0.48);
+    const double shellTensionDecay = std::exp(-1.0 / (kTensionSeconds * sr));
     const double lockLpAlpha = 1.0 - std::exp(-hba::dsp::kTwoPi * 700.0 * invSr);
     const int totalLat = latencySamples();
 
-    // Hoist per-voice decay coefficients out of the inner sample loop
+    // Each voice's tone for this block, as set (routes that move it per sample override it below)
     constexpr int kVoiceSlots = kMaxVoices + kReleaseVoices;
-    std::array<double, kVoiceSlots> voiceBodyDecays{};
-    std::array<double, kVoiceSlots> voiceWireDecays{};
-    for (int vi = 0; vi < kVoiceSlots; ++vi) {
-        const auto& v = voices_[static_cast<std::size_t>(vi)];
+    for (auto& v : voices_) {
         if (!v.active)
             continue;
-        const ArtProfile prof = profileFor(v.art);
-        voiceBodyDecays[static_cast<std::size_t>(vi)] =
-            std::exp(-1.0 / (std::max(0.016, bodyDecaySec * prof.bodyDecayMult * v.humDecayMult) * sr));
-        voiceWireDecays[static_cast<std::size_t>(vi)] =
-            std::exp(-1.0 / (std::max(0.014, wireDecaySec * prof.wireDecayMult * v.humDecayMult) * sr));
+        v.tone = toneOf(toneBase_, v.hitMetal, gates);
+        setToneFilters(v, true, true);
+        for (std::size_t k = 0; k < kToneParams.size(); ++k)
+            if (!toneTouched_[k])
+                v.played[destIndex(kToneParams[k])] = static_cast<float>(toneBase_[k]);
     }
 
     float blockPeakL = 0.0f;
@@ -323,6 +427,8 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
     bool anyVoiceActive = false;
 
     for (int i = 0; i < numSamples; ++i) {
+        if (sampleUsesLfo_)
+            lfoValue_ = lfoAt(transport_.ppq + static_cast<double>(i) * qps);
         double rawBodyL = 0.0, rawBodyR = 0.0;
         double rawShellL = 0.0, rawShellR = 0.0;
         double rawWireL = 0.0, rawWireR = 0.0;
@@ -334,7 +440,7 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
             anyVoiceActive = true;
 
             const ArtProfile prof = profileFor(v.art);
-            const double velGain = 0.25 + 0.75 * v.velocity;
+            const double velGain = forceGain(v.force);
 
             if (v.releaseStep > 0.0) {
                 v.fadeOutGain -= v.releaseStep;
@@ -354,34 +460,38 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
                 if (v.bodyFadeGain < 1e-4)
                     v.bodyFadeGain = 0.0;
             }
+            if (sampleRouteCount_ > 0)
+                sampleTone(v, gates);
+            const VoiceTone& tone = v.tone;
 
             // ----------------------------------------------------------------
             // Layer 1: Fundamental Body (anti-click 0.2 ms ramp + shaped pitch whip + BodyWave + PM FM)
             // ----------------------------------------------------------------
             double bodySample = 0.0;
-            if (v.bodyEnv > 1e-5 && v.bodyFadeGain > 1e-4 && bodyLevel > 1e-4) {
-                const double shapedPitchEnv = std::pow(std::max(0.0, v.pitchEnv), pitchCurveExp);
+            if (v.bodyEnv > 1e-5 && v.bodyFadeGain > 1e-4 && tone.bodyLevel > 1e-4) {
+                const double shapedPitchEnv = std::pow(std::max(0.0, v.pitchEnv), tone.pitchCurveExp);
                 const double instBodyHz =
-                    baseBodyHz * v.pitchRatio * v.humPitchMult * semitoneRatio(pitchDropSt * shapedPitchEnv);
+                    tone.bodyHz * v.pitchRatio * v.humPitchMult * semitoneRatio(tone.pitchDropSt * shapedPitchEnv);
                 v.bodyPhase = hba::dsp::frac(v.bodyPhase + std::min(instBodyHz, 0.44 * sr) * invSr);
-                v.fmPhase = hba::dsp::frac(v.fmPhase + std::min(instBodyHz * bodyFmRatio, 0.44 * sr) * invSr);
+                v.fmPhase = hba::dsp::frac(v.fmPhase + std::min(instBodyHz * tone.bodyFmRatio, 0.44 * sr) * invSr);
 
-                const double fmIdx = bodyFm * 2.8 * (0.15 + 0.85 * shapedPitchEnv) * v.bodyEnv;
+                const double fmIdx = tone.bodyFm * 2.8 * (0.15 + 0.85 * shapedPitchEnv) * v.bodyEnv;
                 const double attackRamp =
                     (v.ageSamples < bodyAttackSamples)
                         ? (0.5 - 0.5 * std::cos(hba::dsp::kPi * (v.ageSamples + 1.0) / bodyAttackSamples))
                         : 1.0;
                 const double theta = hba::dsp::kTwoPi * v.bodyPhase + fmIdx * std::sin(hba::dsp::kTwoPi * v.fmPhase);
                 bodySample = bodyShape(bodyWave, theta) * v.bodyEnv * attackRamp;
-                const double bOut = bodySample * bodyLevel * prof.bodyGain * velGain * v.fadeOutGain * v.bodyFadeGain;
+                const double bOut =
+                    bodySample * tone.bodyLevel * prof.bodyGain * velGain * v.fadeOutGain * v.bodyFadeGain;
                 rawBodyL += bOut;
                 rawBodyR += bOut;
             }
-            v.bodyEnv *= voiceBodyDecays[static_cast<std::size_t>(vi)];
-            v.pitchEnv *= pitchDecayCoef;
+            v.bodyEnv *= v.bodyDecayCoef;
+            v.pitchEnv *= v.pitchDecayCoef;
 
             // ----------------------------------------------------------------
-            // Layer 2: 24-Mode Nonlinear Tensioned Modal Shell + 6 Mallet Materials
+            // Layer 2: 24-Mode Modal Shell + 6 Mallet Materials
             // ----------------------------------------------------------------
             double mallet = 0.0;
             switch (v.malletType) {
@@ -424,6 +534,8 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
                 break;
             }
             case MalletType::skinThump: {
+                // Noise whose level per hertz is fixed and whose area is the pulse's: the same excitation at any
+                // rate (5.2 / sqrt(len) does both, len counting the pulse's samples).
                 const double len = std::max(16.0, 0.0018 * sr);
                 if (v.ageSamples < len) {
                     const double u = v.ageSamples / len;
@@ -446,15 +558,15 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
             }
             }
 
-            // Skip tension trig updates once shellEnergy decays below 1e-4!
-            const bool updateTension =
-                ((static_cast<int>(v.ageSamples) & 7) == 0) && (shellTension > 0.005) && (v.shellEnergy > 1e-4);
-            const double tensionScale = shellTension * 0.22 * v.shellEnergy * v.velocity;
+            // Skip tension trig updates once shellEnergy decays below 1e-4 (and update every 1/6 ms).
+            const bool updateTension = ((static_cast<int>(v.ageSamples) % tensionInterval_) == 0) &&
+                                       (tone.shellTension > 0.005) && (v.shellEnergy > 1e-4);
+            const double tensionScale = tone.shellTension * kTensionBend * v.shellEnergy * v.force;
 
             double sL = 0.0;
             double sR = 0.0;
             double modePower = 0.0;
-            const double shellDriveScale = shellLevel * prof.shellGain * velGain * v.fadeOutGain * 0.48;
+            const double shellDriveScale = tone.shellLevel * prof.shellGain * velGain * v.fadeOutGain * 0.48;
 
             for (int k = 0; k < kModeCount; ++k) {
                 auto& m = v.modes[static_cast<std::size_t>(k)];
@@ -485,65 +597,58 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
             rawShellR += shellOutR;
 
             // ----------------------------------------------------------------
-            // Layer 3: Phase-Aligned Crack Click + Transient-Ducked & Sympathetic-Buzz Wire
+            // Layer 3: Click + Transient-Ducked & Sympathetic-Buzz Wire
             // ----------------------------------------------------------------
-            const double nL = nextNoise(v.rngL);
-            const double nR = nextNoise(v.rngR);
+            // White noise at a fixed level per hertz (noiseScale_ is 1 at 48 kHz).
+            const double rawL = nextNoise(v.rngL);
+            const double rawR = nextNoise(v.rngR);
+            const double nL = rawL * noiseScale_;
+            const double nR = rawR * noiseScale_;
 
             double clickSig = 0.0;
             if (v.clickEnv > 1e-5) {
-                if (clickAmt > 0.005) {
-                    const double burst = (v.ageSamples < 5.0 ? 1.0 : nL * 0.90) * v.clickEnv;
-                    double cv1 = 0.0, cv2 = 0.0;
-                    v.clickBp.tick(clickCoefs, burst, cv1, cv2);
-                    const double cBp = clickCoefs.k * cv1;
-                    clickSig = (cBp * 1.15 + burst * 0.42) * clickAmt * prof.clickGain * 1.05;
+                if (tone.clickAmt > 0.005) {
+                    const double burst = (v.ageSamples < clickBurstSamples_ ? 1.0 : nL * kClickNoiseGain) * v.clickEnv;
+                    clickSig =
+                        clickFilterTick(v.clickBp, v.clickCoefs, burst) * tone.clickAmt * prof.clickGain * kClickGain;
                 }
                 v.clickEnv *= clickDecayCoef;
             }
 
             double wireL = 0.0, wireR = 0.0;
             if (v.wireEnv > 1e-5) {
-                if (wireLevel > 0.005) {
+                if (tone.wireLevel > 0.005) {
                     double srcL = nL;
-                    double srcR = nL * (1.0 - wireWidth) + nR * wireWidth;
+                    double srcR = nL * (1.0 - tone.wireWidth) + nR * tone.wireWidth;
 
                     if (wireColor == WireColor::crushedMetal) {
-                        v.crushPhase += crushInc;
+                        // A sample-and-hold steps at a fixed rate in Hz: it holds the noise's own level.
+                        v.crushPhase += v.crushInc;
                         if (v.crushPhase >= 1.0) {
                             v.crushPhase -= 1.0;
-                            v.crushHoldL = srcL;
-                            v.crushHoldR = srcR;
+                            v.crushHoldL = rawL;
+                            v.crushHoldR = rawL * (1.0 - tone.wireWidth) + rawR * tone.wireWidth;
                         }
                         srcL = v.crushHoldL;
                         srcR = v.crushHoldR;
                     }
 
-                    double wv1L = 0.0, wv2L = 0.0, wv1R = 0.0, wv2R = 0.0;
-                    v.wireBpL.tick(wireBpCoefs, srcL, wv1L, wv2L);
-                    v.wireBpR.tick(wireBpCoefs, srcR, wv1R, wv2R);
-                    const double bpL = wireBpCoefs.k * wv1L;
-                    const double bpR = wireBpCoefs.k * wv1R;
-                    const double hpL = v.wireHpL.highpass(wireHpCoefs, srcL);
-                    const double hpR = v.wireHpR.highpass(wireHpCoefs, srcR);
-
                     const double texL =
-                        wireColor == WireColor::airSizzle ? (hpL * 0.85 + bpL * 0.45) : (bpL * 0.95 + hpL * 0.62);
+                        wireFilterTick(wireColor, v.wireBpL, v.wireHpL, v.wireBpCoefs, v.wireHpCoefs, srcL);
                     const double texR =
-                        wireColor == WireColor::airSizzle ? (hpR * 0.85 + bpR * 0.45) : (bpR * 0.95 + hpR * 0.62);
+                        wireFilterTick(wireColor, v.wireBpR, v.wireHpR, v.wireBpCoefs, v.wireHpCoefs, srcR);
 
-                    // Sympathetic snare-wire rattle coupled to vibrating drumhead + body!
-                    const double headDrive =
-                        std::clamp(std::abs(sL + sR) * 1.15 + std::abs(bodySample) * 0.65, 0.0, 1.5);
-                    const double buzzMod = (1.0 - 0.52 * wireBuzz) + 0.92 * wireBuzz * headDrive;
+                    // Sympathetic snare-wire rattle coupled to the vibrating head and body
+                    const double headDrive = wireHeadDrive(sL + sR, bodySample);
+                    const double buzzMod = wireBuzzGain(tone.wireBuzz, headDrive);
 
-                    const double duckGain = 1.0 - wireDuck * v.duckEnv;
-                    const double envW = v.wireEnv * duckGain * buzzMod * wireLevel * prof.wireGain * 1.18;
+                    const double duckGain = 1.0 - tone.wireDuck * v.duckEnv;
+                    const double envW = v.wireEnv * duckGain * buzzMod * tone.wireLevel * prof.wireGain * kWireGain;
                     wireL = texL * envW;
                     wireR = texR * envW;
                 }
-                v.wireEnv *= voiceWireDecays[static_cast<std::size_t>(vi)];
-                v.duckEnv *= duckDecayCoef;
+                v.wireEnv *= v.wireDecayCoef;
+                v.duckEnv *= v.duckDecayCoef;
             }
 
             rawWireL += (clickSig + wireL) * velGain * v.fadeOutGain * wirePol;
@@ -551,13 +656,15 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
 
             v.ageSamples += 1.0;
 
-            if (v.ageSamples > 64.0 && v.bodyEnv < 1.5e-5 && v.wireEnv < 1.5e-5 && v.clickEnv < 1.5e-5 &&
+            if (v.ageSamples > settleSamples_ && v.bodyEnv < 1.5e-5 && v.wireEnv < 1.5e-5 && v.clickEnv < 1.5e-5 &&
                 modePower < 1e-10) {
                 v.active = false;
             }
         }
+        ++freeSamples_;
+        ++sinceHit_;
 
-        // Smoothed phase-aligned fractional micro-delays (zero zippering on automation!)
+        // Smoothed fractional micro-delays (no zipper under automation)
         const double bDel = bodyDelSmooth_.step(targetBodyDel, smoothFast);
         const double sDel = shellDelSmooth_.step(targetShellDel, smoothFast);
         const double wDel = wireDelSmooth_.step(targetWireDel, smoothFast);
@@ -576,7 +683,7 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
         const double alignedWireL = delWireL_.readFrac(wDel);
         const double alignedWireR = delWireR_.readFrac(wDel);
 
-        // Feed latency-matching scope buffers so BODY/SHELL/WIRE align sample-for-sample with post-FX SUM!
+        // Latency-matched scope buffers so BODY/SHELL/WIRE align sample-for-sample with the output
         scopeLatBody_.push(0.5 * (alignedBodyL + alignedBodyR));
         scopeLatShell_.push(0.5 * (alignedShellL + alignedShellR));
         scopeLatWire_.push(0.5 * (alignedWireL + alignedWireR));
@@ -584,8 +691,8 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
         double sumL = alignedBodyL + alignedShellL + alignedWireL;
         double sumR = alignedBodyR + alignedShellR + alignedWireR;
 
-        // 16-stage (8 matched pairs) 100% Series Flat-Magnitude Allpass Micro-Disperser! Amount and corner glide
-        // (20 ms) so automating Disperser or Smack moves pairs in and out without a step.
+        // Disperser: amount and corner glide (20 ms) so automating Disperser or Smack moves pairs in and out
+        // without a step.
         double dispBudgetNow = dispBudgetSmooth_.step(targetDispBudget, smoothDisperser);
         if (std::abs(dispBudgetNow - targetDispBudget) < 1.0e-4) {
             dispBudgetSmooth_.snap(targetDispBudget);
@@ -600,8 +707,9 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
             updateDisperserTargets(dispHzNow);
         for (int p = 0; p < kDisperserPairs; ++p) {
             const auto pi = static_cast<std::size_t>(p);
-            const double frac = std::clamp(dispBudgetNow - static_cast<double>(p), 0.0, 1.0);
-            if (frac <= 0.0) {
+            bool inPlay = false;
+            const double c = disperserPairCoef(p, dispBudgetNow, dispTargetC_[pi], inPlay);
+            if (!inPlay) {
                 dispActive_[pi] = false;
                 continue;
             }
@@ -611,40 +719,39 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
                 dispR_[pi].reset();
                 dispActive_[pi] = true;
             }
-            const double ease = frac * frac * (3.0 - 2.0 * frac);
-            const double c = -1.0 + (dispTargetC_[pi] + 1.0) * ease;
             dispL_[pi].c = c;
             dispR_[pi].c = c;
             sumL = dispL_[pi].process(sumL);
             sumR = dispR_[pi].process(sumR);
         }
 
-        // Tone Scoop (380 Hz boxiness carve + 6.2 kHz crack/air shelf before clipping)
+        // Scoop (380 Hz carve + 6.2 kHz shelf, before the drive)
         if (useScoop) {
             sumL = scoopShelfL_.process(scoopBellL_.process(sumL));
             sumR = scoopShelfR_.process(scoopBellR_.process(sumR));
         }
 
-        // Tight Stereo Early-Reflection Micro-Room (glues Body + Shell + Wire into one physical space!)
+        // Room: early reflections gluing Body, Shell and Wire into one space
         if (roomAmt > 0.003)
             room_.process(sumL, sumR, roomAmt, roomFb, sumL, sumR);
 
-        // HIIR Oversampled ADAA2 Shaper / Clipper
+        // Drive: oversampled ADAA2 shaper
         const double curDrive = driveSmooth_.step(targetDrive, smoothFast);
         {
             const int osN = oversamplerL_.factor();
-            const double driveGain = 1.0 + curDrive * 7.5;
-            const double wetMix = std::clamp(curDrive * 1.35, 0.0, 1.0);
+            const double gain = driveGain(curDrive);
+            const double wetMix = driveWetMix(curDrive);
             const auto shapeCh = [&](double xIn, hba::dsp::Oversampler& os,
                                      hba::dsp::MultiShaperAdaa2& shaper) noexcept HBA_NONBLOCKING {
                 std::array<float, 8> up{};
                 os.up(static_cast<float>(xIn), up.data());
                 for (int s = 0; s < osN; ++s) {
                     const double u = static_cast<double>(up[static_cast<std::size_t>(s)]);
-                    if (curDrive > 0.005) {
+                    if (curDrive > kDriveOn) {
                         double dryAl = 0.0;
-                        const double wet = shaper.process(u, driveGain, 0.0, shaperModel, shaperModel, 1.0, dryAl);
-                        up[static_cast<std::size_t>(s)] = static_cast<float>(dryAl + wetMix * (wet * 0.92 - dryAl));
+                        const double wet = shaper.process(u, gain, 0.0, shaperModel, shaperModel, 1.0, dryAl);
+                        up[static_cast<std::size_t>(s)] =
+                            static_cast<float>(dryAl + wetMix * (wet * kDriveTrim - dryAl));
                     } else {
                         up[static_cast<std::size_t>(s)] = static_cast<float>(shaper.bypass(u));
                     }
@@ -655,7 +762,7 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
             sumR = shapeCh(sumR, oversamplerR_, shaperR_);
         }
 
-        // LR4 Sub-Mono Safety below 120 Hz
+        // Mono below 120 Hz (LR4)
         if (subMono) {
             double loL = 0.0, hiL = 0.0, loR = 0.0, hiR = 0.0;
             subSplitL_.process(subCoefs, sumL, loL, hiL);
@@ -665,30 +772,30 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
             sumR = monoSub + hiR;
         }
 
-        // 22 Hz DC blocker + output gain + 4x true-peak look-ahead safety limiter
+        // 22 Hz DC blocker, output gain, then the 4x true-peak look-ahead limiter (or, with it off, a soft guard)
         const double outGain = outGainSmooth_.step(targetOutGain, smoothFast);
         double finL = dcL_.process(sumL) * outGain;
         double finR = dcR_.process(sumR) * outGain;
-        limiter_.process(finL, finR, 0.96, useLimiter ? 1.0 : 0.0);
+        limiter_.process(finL, finR, kLimiterCeiling, useLimiter ? 1.0 : 0.0);
         if (!useLimiter) {
-            finL = hba::dsp::softGuard(finL, 0.96, 1.25);
-            finR = hba::dsp::softGuard(finR, 0.96, 1.25);
+            finL = hba::dsp::softGuard(finL, kGuardKnee, kGuardBound);
+            finR = hba::dsp::softGuard(finR, kGuardKnee, kGuardBound);
         }
 
-        // Latency-compensated 40 ms Transient Microscope capture!
+        // Latency-compensated 40 ms transient microscope capture
         if (capturingScope_) {
             const double bM = scopeLatBody_.readInt(totalLat);
             const double sM = scopeLatShell_.readInt(totalLat);
             const double wM = scopeLatWire_.readInt(totalLat);
             const double finM = 0.5 * (finL + finR);
 
-            // Start recording right as latency clears so t=0 ms on the microscope is sample 0 of the hit!
+            // Start recording right as latency clears so t = 0 ms on the microscope is sample 0 of the hit
             const int recSample = scopeCaptureSample_ - totalLat;
             if (recSample >= 0) {
                 scopeRmsSum_ += finM * finM;
                 scopePeakAbs_ = std::max(scopePeakAbs_, std::abs(finM));
 
-                // Band-limited (700 Hz LP) 0-14 ms constructive summation score -> intuitive 0..100% LOCK meter!
+                // Band-limited (700 Hz LP) 0-14 ms constructive summation score -> the 0..100% lock meter
                 if (recSample < lockWindowSamples_) {
                     lockLpBody_ += lockLpAlpha * (bM - lockLpBody_);
                     lockLpOther_ += lockLpAlpha * ((sM + wM) - lockLpOther_);
@@ -736,7 +843,7 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
                     static_cast<float>(hba::dsp::gainToDb(std::max(1e-4, scopePeakAbs_) / std::max(1e-5, rms)));
 
                 // Constructive summation index in [0..100%]:
-                // 0% = total destructive cancellation, 50% = orthogonal/uncorrelated, 100% = full constructive lock!
+                // 0% = total destructive cancellation, 50% = orthogonal/uncorrelated, 100% = full constructive lock
                 if (lockBandBodySq_ > 1e-8 && lockBandOtherSq_ > 1e-8) {
                     const double cross = 0.5 * (lockBandSumSq_ - lockBandBodySq_ - lockBandOtherSq_);
                     const double r = std::clamp(cross / std::sqrt(lockBandBodySq_ * lockBandOtherSq_), -1.0, 1.0);
@@ -754,8 +861,9 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
         blockPeakL = std::max(blockPeakL, std::abs(fL));
         blockPeakR = std::max(blockPeakR, std::abs(fR));
     }
+    ppqNow_ = transport_.ppq + static_cast<double>(numSamples) * qps;
 
-    // Publish live 24-mode energy snapshot for Chladni-ring UI
+    // Live 24-mode energy (the loudest voice per mode)
     telemetry_.modeEnergy.fill(0.0f);
     for (const auto& v : voices_) {
         if (!v.active)
@@ -773,6 +881,41 @@ void Engine::process(const Params& params, float* outL, float* outR, int numSamp
     telemetry_.gainReductionDb =
         static_cast<float>(std::max(0.0, -hba::dsp::gainToDb(std::max(1e-4, limiter_.gain()))));
     telemetry_.active = anyVoiceActive;
+    publishSinceHit();
+    publishModulation(params, blockPlayed, perfNow);
+}
+
+// The modulation as it stands at the end of the block, for the editor.
+void Engine::publishModulation(const Params& params, const std::array<double, kModDestCount>& blockPlayed,
+                               const Performance& blockPerf) noexcept HBA_NONBLOCKING {
+    const Voice* newest = newestVoice();
+    ModSourceValues s = macroValues_;
+    s[src(ModSource::lfo)] = lfoValue_;
+    if (newest != nullptr)
+        voiceSources(*newest, s, true);
+    modSums(routes_, s, telemetry_.route);
+    for (std::size_t k = 0; k < s.size(); ++k)
+        telemetry_.source[k] = static_cast<float>(s[k]);
+
+    auto& played = telemetry_.played;
+    played = params.values;
+    for (std::size_t d = 0; d < kModDests.size(); ++d) {
+        const auto& info = kModDests[d];
+        const double value = (info.timing == ModTiming::block || newest == nullptr)
+                                 ? blockPlayed[d]
+                                 : static_cast<double>(newest->played[d]);
+        played[static_cast<std::size_t>(info.param)] = static_cast<float>(hba::core::displayValue(info, value));
+    }
+    Performance perfPlayed = blockPerf;
+    perfPlayed.punch = static_cast<double>(played[static_cast<std::size_t>(ParamId::punch)]);
+    applyPerformance(played, perfPlayed);
+
+    const bool sounding = newest != nullptr && newest->active;
+    const double age = sounding ? newest->ageSamples / sampleRate_ : 0.0;
+    telemetry_.curvePhase[0] = sounding ? static_cast<float>(envelopePhase(age, newest->env1Ms)) : -1.0f;
+    telemetry_.curvePhase[1] = sounding ? static_cast<float>(envelopePhase(age, newest->env2Ms)) : -1.0f;
+    telemetry_.curvePhase[2] =
+        lfoCfg_[0].shape == static_cast<int>(hba::dsp::LaneWaveform::custom) ? static_cast<float>(lfoPhase_) : -1.0f;
 }
 
 } // namespace sb
