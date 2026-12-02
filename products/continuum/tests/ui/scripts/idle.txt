@@ -1,0 +1,24 @@
+# Continuum live sound & idle settle across all engines and pages.
+focus 0 0
+note on
+tick 20
+focus 1 0
+tick 15
+focus 2 0
+tick 15
+focus 3 0
+tick 15
+focus 4 0
+tick 15
+focus 5 0
+tick 15
+focus 5 6
+tick 10
+focus 5 7
+tick 10
+focus 6 0
+tick 10
+note off
+tick 40
+focus 0 0
+tick 30
