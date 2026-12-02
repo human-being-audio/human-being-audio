@@ -140,13 +140,15 @@ const std::array<VoicingPackInfo, kVoicingPackCount>& voicingPacks() {
         },
         // 6: Mobius Dim7 Axis (0 -> +3 -> +6 -> +9 -> +12 seamless octave torus!)
         {
-            "Mobius Dim7",
+            "M\xc3\xb6"
+            "bius Dim7",
             {"i Min7 (0)", "biii Min7 (+3)", "#iv Min7 (+6)", "vi Min7 (+9)"},
             {{{0, 7, 10, 15, 19}, {3, 10, 13, 18, 22}, {6, 13, 16, 21, 25}, {9, 16, 19, 24, 28}}},
         },
         // 7: Mobius Whole-Tone Augmented Spiral (0 -> +3 -> +6 -> +9 on augmented/tritone axis)
         {
-            "Mobius Whole-Tone",
+            "M\xc3\xb6"
+            "bius Whole-Tone",
             {"Aug 0", "Aug +3", "Aug +6", "Aug +9"},
             {{{0, 4, 8, 14, 18}, {3, 7, 11, 17, 21}, {6, 10, 14, 20, 24}, {9, 13, 17, 23, 27}}},
         },
@@ -154,7 +156,7 @@ const std::array<VoicingPackInfo, kVoicingPackCount>& voicingPacks() {
     return kPacks;
 }
 
-SceneMatrix matrixForPack(int packIndex) noexcept HBA_NONBLOCKING {
+SceneMatrix matrixForPack(int packIndex) noexcept {
     const int clamped = std::clamp(packIndex, 0, kVoicingPackCount - 1);
     SceneMatrix m;
     m.offsets = voicingPacks()[static_cast<std::size_t>(clamped)].offsets;
@@ -210,7 +212,7 @@ std::uint16_t scaleMask(int scaleIndex) noexcept HBA_NONBLOCKING {
     return 0x0FFFu;
 }
 
-void optimizeVoiceLeading(SceneMatrix& matrix, bool keepBass) noexcept HBA_NONBLOCKING {
+void optimizeVoiceLeading(SceneMatrix& matrix, bool keepBass) noexcept {
     // Sort Scene 0 low-to-high so voices start in clean register order.
     std::sort(matrix.offsets[0].begin(), matrix.offsets[0].end());
 
@@ -244,7 +246,7 @@ void optimizeVoiceLeading(SceneMatrix& matrix, bool keepBass) noexcept HBA_NONBL
 }
 
 bool captureChordIntoScene(SceneMatrix& matrix, int sceneIndex, const int* midiNotes, int count, int rootMidi,
-                           bool autoLead, bool keepBass) noexcept HBA_NONBLOCKING {
+                           bool autoLead, bool keepBass) noexcept {
     if (midiNotes == nullptr || count <= 0)
         return false;
     const int sIdx = std::clamp(sceneIndex, 0, kSceneCount - 1);

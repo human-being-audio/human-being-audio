@@ -3,7 +3,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
-#include "spiral_math.h"
 #include "tg/engine.h"
 #include "tg/export.h"
 
@@ -12,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include <vector>
 
 using Catch::Approx;
@@ -38,7 +38,7 @@ TEST_CASE("Engine processes Spiral, Copedent, and Mobius modes cleanly without N
         engine.reset();
         auto params = tg::Params::defaults();
         params.set(tg::ParamId::mode, static_cast<float>(modeIdx));
-        params.set(tg::ParamId::rissetGate, modeIdx == 2 ? 40.0f : 0.0f);
+        params.set(tg::ParamId::rissetGate, modeIdx == 2 ? 0.40f : 0.0f);
         engine.setSceneMatrix(tg::matrixForPack(modeIdx == 2 ? 6 : 0));
         engine.noteOn(41, 0.95f); // F2
 
@@ -103,8 +103,8 @@ TEST_CASE("Sub-Anchor Floor stays strictly mono (L == R) when Stereo Width is 10
     constexpr int block = 256;
     auto params = tg::Params::defaults();
     params.set(tg::ParamId::mode, 0.0f);
-    params.set(tg::ParamId::width, 100.0f);
-    params.set(tg::ParamId::subAnchor, 100.0f);
+    params.set(tg::ParamId::width, 1.0f);
+    params.set(tg::ParamId::subAnchor, 1.0f);
     params.set(tg::ParamId::subCutoff, 120.0f);
     params.set(tg::ParamId::filterHz, 120.0f); // Isolate sub band below crossover
     params.set(tg::ParamId::drive, 0.0f);
@@ -180,7 +180,7 @@ TEST_CASE("Offline loop render and MPE SMF export produce valid exact-bar output
     REQUIRE(audio.size() == 48000u * 2u);
     REQUIRE(rmsOf(audio) > 0.05);
 
-    const auto smf = tg::exportMpeSmf(req.params, req.curves, req.matrix, req.note, req.bpm);
+    const auto smf = tg::exportMpeSmf(req.params, req.routes, req.curves, req.matrix, req.note, req.bpm);
     REQUIRE(smf.size() > 64);
     REQUIRE(smf[0] == 'M');
     REQUIRE(smf[1] == 'T');
@@ -199,9 +199,9 @@ TEST_CASE("All 8 filter modes and upper-band Stereo Space keep sub strictly mono
         engine.reset();
         auto params = tg::Params::defaults();
         params.set(tg::ParamId::filterMode, static_cast<float>(fm));
-        params.set(tg::ParamId::space, 100.0f);
-        params.set(tg::ParamId::subWarmth, 80.0f);
-        params.set(tg::ParamId::filterRes, 60.0f);
+        params.set(tg::ParamId::space, 1.0f);
+        params.set(tg::ParamId::subWarmth, 0.8f);
+        params.set(tg::ParamId::filterRes, 0.6f);
         engine.noteOn(41, 0.9f);
 
         double energy = 0.0;
@@ -271,7 +271,7 @@ TEST_CASE("Spiral and Mobius Sub-Anchor wraps stay click-free at 100% Sub-Anchor
         params.set(tg::ParamId::rootKey, 11.0f);
         params.set(tg::ParamId::loopBars, 0.0f); // fast 1/2 bar wrap!
         params.set(tg::ParamId::timbre, 1.0f);   // Pure Sine
-        params.set(tg::ParamId::subAnchor, 100.0f);
+        params.set(tg::ParamId::subAnchor, 1.0f);
         params.set(tg::ParamId::drive, 0.0f);
         params.set(tg::ParamId::space, 0.0f);
 
@@ -307,7 +307,7 @@ TEST_CASE("Spiral and Mobius Sub-Anchor wraps stay click-free at 100% Sub-Anchor
         engine.reset();
         auto p = tg::Params::defaults();
         p.set(tg::ParamId::timbre, static_cast<float>(timbreIdx));
-        p.set(tg::ParamId::space, 75.0f);
+        p.set(tg::ParamId::space, 0.75f);
         engine.noteOn(41, 0.9f);
         double energy = 0.0;
         for (int b = 0; b < 30; ++b) {
@@ -336,8 +336,8 @@ TEST_CASE("Playable 2D Manifold Pad triggers sound directly, freezes/reverses Sp
     auto p = tg::Params::defaults();
     p.set(tg::ParamId::padProgram, 0.0f); // Spiral
     p.set(tg::ParamId::padTouch, 1.0f);
-    p.set(tg::ParamId::padX, 25.0f); // Exact 0x FREEZE detent!
-    p.set(tg::ParamId::padY, 70.0f);
+    p.set(tg::ParamId::padX, 0.25f); // Exact 0x FREEZE detent!
+    p.set(tg::ParamId::padY, 0.7f);
     double energy = 0.0;
     float posAfterWarmup = 0.0f;
     for (int b = 0; b < 40; ++b) {
@@ -368,11 +368,11 @@ TEST_CASE("Playable 2D Manifold Pad triggers sound directly, freezes/reverses Sp
     auto v = tg::Params::defaults();
     v.set(tg::ParamId::padProgram, 5.0f); // Void
     v.set(tg::ParamId::padHold, 1.0f);
-    v.set(tg::ParamId::padX, 100.0f);
-    v.set(tg::ParamId::padY, 100.0f);
-    v.set(tg::ParamId::space, 100.0f);
-    v.set(tg::ParamId::width, 100.0f);
-    v.set(tg::ParamId::subAnchor, 100.0f);
+    v.set(tg::ParamId::padX, 1.0f);
+    v.set(tg::ParamId::padY, 1.0f);
+    v.set(tg::ParamId::space, 1.0f);
+    v.set(tg::ParamId::width, 1.0f);
+    v.set(tg::ParamId::subAnchor, 1.0f);
     v.set(tg::ParamId::subCutoff, 110.0f);
     v.set(tg::ParamId::filterHz, 120.0f);
     double midSq = 0.0, sideSq = 0.0;
@@ -394,7 +394,7 @@ TEST_CASE("Playable 2D Manifold Pad triggers sound directly, freezes/reverses Sp
 
 TEST_CASE("Manifold Space starts silent and renders a finite tail at high sample rates", "[engine][space]") {
     auto params = tg::Params::defaults();
-    params.set(tg::ParamId::space, 100.0f);
+    params.set(tg::ParamId::space, 1.0f);
     tg::Engine engine;
     constexpr int block = 64;
     std::array<float, block> left{}, right{};
@@ -431,7 +431,7 @@ TEST_CASE("Spiral MPE and telemetry pitches move the way the partial bank does",
     auto params = tg::Params::defaults();
     params.set(tg::ParamId::mode, 0.0f);
     params.set(tg::ParamId::spiralDir, static_cast<float>(direction));
-    params.set(tg::ParamId::phaseOffset, 25.0f);
+    params.set(tg::ParamId::phaseOffset, 0.25f);
     params.set(tg::ParamId::loopBars, 3.0f); // 4 bars = 16 beats
 
     tg::Engine engine;
@@ -460,7 +460,7 @@ TEST_CASE("A frozen pad Spiral stays frozen at any host block size", "[engine][p
     auto p = tg::Params::defaults();
     p.set(tg::ParamId::padProgram, 0.0f); // Spiral
     p.set(tg::ParamId::padTouch, 1.0f);
-    p.set(tg::ParamId::padX, 25.0f); // 0x freeze detent
+    p.set(tg::ParamId::padX, 0.25f); // 0x freeze detent
 
     tg::Engine engine;
     engine.prepare(sr, block, 2);
@@ -483,9 +483,9 @@ TEST_CASE("Spiral closed forms equal the expressions they replaced", "[engine][s
                 const double effBellHz = std::clamp(bellHz * std::pow(2.0, octaveShift * 0.75), 65.0, 4800.0);
                 const double original = std::clamp(
                     (12.0 * std::log2(effBellHz / std::max(12.0, midiToHz(baseOctaveMidi)))) / ratioSemi, 0.75, 6.25);
-                const double effLog2 = tg::spiral::effectiveBellLog2(std::log2(bellHz), octaveShift);
+                const double effLog2 = tg::manifold::effectiveBellLog2(std::log2(bellHz), octaveShift);
                 CHECK(std::exp2(effLog2) == Approx(effBellHz).epsilon(1e-12));
-                CHECK(tg::spiral::bellCentreSteps(effLog2, baseOctaveMidi, ratioSemi) ==
+                CHECK(tg::manifold::bellCentreSteps(effLog2, baseOctaveMidi, ratioSemi) ==
                       Approx(original).margin(1e-10));
             }
             for (double u = 0.0; u < 7.0; u += 0.23) {
@@ -500,7 +500,7 @@ TEST_CASE("Spiral closed forms equal the expressions they replaced", "[engine][s
                         const double logDist = std::log2(clamped / 52.0);
                         originalSub = std::exp(-0.5 * (logDist / 0.44) * (logDist / 0.44));
                     }
-                    CHECK(tg::spiral::subAnchorWeightAtMidi(partialMidi + chordSemi, clamped) ==
+                    CHECK(tg::manifold::subAnchorWeightAtMidi(partialMidi + chordSemi, clamped) ==
                           Approx(originalSub).margin(1e-12));
                 }
             }
@@ -513,7 +513,7 @@ TEST_CASE("Spiral closed forms equal the expressions they replaced", "[engine][s
         const double wA = std::sin(hba::dsp::kPi * (0.5 * p + 0.5));
         const double wB = std::sin(hba::dsp::kPi * (0.5 * p));
         const double original = (wA * wA * pulseA + wB * wB * pulseB) / std::max(1e-6, wA * wA + wB * wB);
-        CHECK(tg::spiral::rissetPulse(p) == Approx(original).margin(1e-12));
+        CHECK(tg::manifold::rissetPulse(p) == Approx(original).margin(1e-12));
     }
 }
 
@@ -566,8 +566,8 @@ TEST_CASE("Sub Warmth fades in from zero instead of switching in", "[engine][sub
     const auto render = [&](float warmthPercent) {
         auto params = tg::Params::defaults();
         params.set(tg::ParamId::mode, 0.0f);
-        params.set(tg::ParamId::subAnchor, 100.0f);
-        params.set(tg::ParamId::subWarmth, warmthPercent);
+        params.set(tg::ParamId::subAnchor, 1.0f);
+        params.set(tg::ParamId::subWarmth, warmthPercent * 0.01f);
         tg::Engine engine;
         engine.prepare(sr, block, 2);
         engine.noteOn(41, 0.9f);
@@ -603,4 +603,192 @@ TEST_CASE("A cancelled offline bounce stops and returns nothing", "[engine][expo
     CHECK(audio.empty());
     CHECK(polls == 4);
     CHECK_FALSE(tg::renderOfflineLoop(request, [] { return false; }).empty());
+}
+
+TEST_CASE("Mobius' Morph is an offset round the torus: routes past 1 keep turning, modulators stay out of "
+          "Auto-Morph's turn",
+          "[engine][mobius]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 256;
+    auto p = tg::Params::defaults();
+    p.set(tg::ParamId::mode, 2.0f);
+    std::vector<float> L(block), R(block);
+    const auto settle = [&](tg::Engine& engine, const tg::Params& params) {
+        for (int b = 0; b < 8; ++b)
+            engine.process(params, {120.0, 0.0, true}, L.data(), R.data(), block);
+        return engine.telemetry();
+    };
+    SECTION("without Auto-Morph a macro and the wheel turn it past one whole turn") {
+        p.set(tg::ParamId::morphAuto, 0.0f);
+        p.set(tg::ParamId::morph, 0.75f);
+        p.set(tg::ParamId::macro1, 1.0f);
+        tg::ModRoutes routes{};
+        routes[0] = tg::makeRoute(tg::ModSource::macro1, tg::ParamId::morph, 0.5f);
+        auto engine = std::make_unique<tg::Engine>();
+        engine->prepare(sr, block, 2);
+        engine->setRoutes(routes);
+        engine->noteOn(41, 0.9f);
+        const auto t = settle(*engine, p);
+        CHECK(t.played[static_cast<std::size_t>(tg::ParamId::morph)] == Approx(1.25f));
+        CHECK(t.mobiusCycle == 1);
+        CHECK(t.morphPos == Approx(0.25f).margin(1e-5f));
+    }
+    SECTION("with Auto-Morph a Motion modulator on Morph does not jump the turn") {
+        p.set(tg::ParamId::morphAuto, 1.0f);
+        tg::ModRoutes routes{};
+        routes[0] = tg::makeRoute(tg::ModSource::mod1, tg::ParamId::morph, 1.0f, tg::unipolarMap());
+        routes[1] = tg::makeRoute(tg::ModSource::wheel, tg::ParamId::morph, 1.0f);
+        auto engine = std::make_unique<tg::Engine>();
+        engine->prepare(sr, block, 2);
+        engine->setRoutes(routes);
+        engine->setModWheel(0.4f);
+        engine->noteOn(41, 0.9f);
+        const auto t = settle(*engine, p);
+        // The wheel offsets the turn; Mod 1's ramp, whatever it sends, does not.
+        CHECK(t.played[static_cast<std::size_t>(tg::ParamId::morph)] == Approx(0.4f));
+        CHECK(t.modValue[0] != 0.0f);
+    }
+}
+
+TEST_CASE("A drone from the pad starts the modulators' note clock as a key does", "[engine][pad]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 256;
+    auto p = tg::Params::defaults();
+    auto engine = std::make_unique<tg::Engine>();
+    engine->prepare(sr, block, 2);
+    std::vector<float> L(block), R(block);
+    for (int b = 0; b < 40; ++b)
+        engine->process(p, {120.0, b * 256.0 / sr * 2.0, true}, L.data(), R.data(), block);
+    CHECK(engine->telemetry().sinceNote < 0.0f); // nothing has opened the gate
+    p.set(tg::ParamId::padHold, 1.0f);
+    for (int b = 0; b < 10; ++b)
+        engine->process(p, {120.0, (40 + b) * 256.0 / sr * 2.0, true}, L.data(), R.data(), block);
+    const auto& t = engine->telemetry();
+    CHECK(t.sinceNote == Approx(10.0 * block / sr).margin(1.0 / sr));
+    CHECK(t.noteReleasePpq < 0.0);
+    CHECK(t.source[static_cast<std::size_t>(tg::ModSource::random)] != 0.0f);
+}
+
+TEST_CASE("A tempo change moves the note's modulators on at the new tempo, never back", "[engine][motion][tempo]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 128;
+    std::vector<float> L(block), R(block);
+    SECTION("a 1-bar Retrig ramp keeps its phase through 120 -> 170 BPM") {
+        auto p = tg::Params::defaults();
+        p.set(tg::modParam(0, tg::ModField::mode), static_cast<float>(tg::ModMode::retrig));
+        p.set(tg::modParam(0, tg::ModField::rate), 5.0f); // 1 bar
+        p.set(tg::modParam(0, tg::ModField::shape), static_cast<float>(tg::ModShape::rampUp));
+        auto engine = std::make_unique<tg::Engine>();
+        engine->prepare(sr, block, 2);
+        engine->noteOn(41, 0.9f);
+        double ppq = 0.0;
+        double bpm = 120.0;
+        double lastBpm = bpm;
+        double last = -1.0;
+        for (int b = 0; b < 300; ++b) {
+            if (b == 150)
+                bpm = 170.0;
+            engine->process(p, {bpm, ppq, true}, L.data(), R.data(), block);
+            ppq += block * bpm / 60.0 / sr;
+            const double phase = static_cast<double>(engine->telemetry().modPhase[0]);
+            if (last >= 0.0) {
+                // The phase is reported at the block's last control tick (sample 96 of 128): since the previous
+                // report, 32 samples at the previous block's tempo and 96 at this one's.
+                const double step = phase - last + (phase < last ? 1.0 : 0.0);
+                CAPTURE(b, last, phase);
+                CHECK(step == Approx((32.0 * lastBpm + 96.0 * bpm) / 60.0 / sr / 4.0).margin(1e-5));
+            }
+            last = phase;
+            lastBpm = bpm;
+        }
+    }
+    SECTION("an Envelope released at 140 BPM plays on when the tempo halves") {
+        auto p = tg::Params::defaults();
+        p.set(tg::modParam(0, tg::ModField::mode), static_cast<float>(tg::ModMode::oneShot));
+        p.set(tg::modParam(0, tg::ModField::rate), 5.0f); // 1 bar
+        p.set(tg::modParam(0, tg::ModField::sustain), 0.5f);
+        p.set(tg::modParam(0, tg::ModField::shape), static_cast<float>(tg::ModShape::rampDown));
+        auto engine = std::make_unique<tg::Engine>();
+        engine->prepare(sr, block, 2);
+        engine->noteOn(41, 0.9f);
+        double ppq = 0.0;
+        double bpm = 140.0;
+        double last = -1.0;
+        for (int b = 0; b < 600; ++b) {
+            if (b == 200)
+                engine->noteOff(41);
+            if (b == 260)
+                bpm = 70.0;
+            engine->process(p, {bpm, ppq, true}, L.data(), R.data(), block);
+            ppq += block * bpm / 60.0 / sr;
+            const double phase = static_cast<double>(engine->telemetry().modPhase[0]);
+            CAPTURE(b, last, phase);
+            CHECK(phase >= last - 1e-9); // an envelope's phase only moves on
+            last = phase;
+        }
+        CHECK(last > 0.5); // released past its sustain point
+    }
+}
+
+TEST_CASE("Key Glide is the time a new key's pitch takes to come 90% of the way", "[engine][glide]") {
+    constexpr double sr = 48000.0;
+    auto p = tg::Params::defaults();
+    p.set(tg::ParamId::glideMs, 200.0f);
+    auto engine = std::make_unique<tg::Engine>();
+    engine->prepare(sr, 64, 2);
+    std::vector<float> L(9600), R(9600);
+    engine->noteOn(41, 0.9f);
+    engine->process(p, {120.0, 0.0, true}, L.data(), R.data(), 4800);
+    CHECK(engine->telemetry().rootMidi == Approx(41.0f));
+    engine->noteOn(53, 0.9f);                                         // legato: the root glides from 41 to 53
+    engine->process(p, {120.0, 0.0, true}, L.data(), R.data(), 9600); // 200 ms
+    CHECK(engine->telemetry().rootMidi == Approx(41.0 + 0.9 * 12.0).margin(1e-3));
+}
+
+TEST_CASE("Mobius' live MPE out bends on through each turn of the torus", "[engine][mpe][mobius]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 256;
+    auto p = tg::Params::defaults();
+    p.set(tg::ParamId::mode, 2.0f);
+    p.set(tg::ParamId::morphAuto, 1.0f);
+    p.set(tg::ParamId::mpeOut, 1.0f);
+    p.set(tg::ParamId::loopBars, 0.0f); // half a bar: a turn every second at 120 BPM
+    auto engine = std::make_unique<tg::Engine>();
+    engine->prepare(sr, block, 2);
+    engine->setRoutes({});
+    engine->setSceneMatrix(tg::matrixForPack(6));
+    engine->noteOn(41, 0.9f);
+    std::vector<float> L(block), R(block);
+    tg::OutMidiBuffer midi;
+    int base = -1, turnsSeen = 0, lastCycle = 0, restrikes = 0;
+    double lastPitch = -1.0;
+    for (int b = 0; b < 1200; ++b) {
+        engine->process(p, {120.0, b * block * 2.0 / sr, true}, L.data(), R.data(), block, &midi);
+        if (engine->telemetry().mobiusCycle != lastCycle) {
+            ++turnsSeen;
+            lastCycle = engine->telemetry().mobiusCycle;
+        }
+        for (int e = 0; e < midi.count; ++e) {
+            const auto& ev = midi.events[static_cast<std::size_t>(e)];
+            if ((ev.data[0] & 0x0Fu) != 1u)
+                continue; // voice 1
+            if ((ev.data[0] & 0xF0u) == 0x80u) {
+                base = -1; // struck again (its bend ran out, or it folded an octave into MIDI's range): a new note
+                lastPitch = -1.0;
+                ++restrikes;
+            } else if ((ev.data[0] & 0xF0u) == 0x90u) {
+                base = ev.data[1];
+            } else if ((ev.data[0] & 0xF0u) == 0xE0u && base >= 0) {
+                const int bend = ev.data[1] | (ev.data[2] << 7);
+                const double pitch = base + (bend - 8192) / 8191.0 * 48.0;
+                if (lastPitch >= 0.0) {
+                    CAPTURE(b, lastPitch, pitch);
+                    CHECK(std::abs(pitch - lastPitch) < 2.0);
+                }
+                lastPitch = pitch;
+            }
+        }
+    }
+    CHECK(turnsSeen >= 4);
+    CHECK(restrikes < turnsSeen); // bending on, not jumping back at every turn
 }

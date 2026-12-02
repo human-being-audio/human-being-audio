@@ -4,14 +4,12 @@
 
 Torus Glide unifies bar-locked Shepard-Risset bass & chord spirals, programmable non-pop polyphonic chord bending, and hybrid Möbius endless chord glides inside a zero-allocation, real-time-safe C++20 + Visage GPU instrument featuring a tactile **2D X/Y Pitch-Manifold Performance Surface**.
 
-## Two Surfaces: `PLAY` & `STUDIO`
+## The Editor
 
-- **`PLAY` (Default Performance Surface):**
-  - Six jewel-coded 60 fps generative X/Y manifold worlds — **Spiral** (3D torus helix: velocity/freeze/reverse × bell & air), **Möbius** (twisted infinity strip: torus flow × gravity & halo), **Copedent** (5-string pedal-steel tension harp: chord morph × stagger & air), **Abyss** (gravitational sub dive × drive & bite), **Risset** (chronometer pulse gate × filter focus), and **Void** (interference halo × detune & width).
-  - Dragging anywhere on the pad or latching **DRONE** (`Space`) plays the internal engine immediately in-key without clicks while seamlessly modulating held MIDI notes.
-  - Compact live **Manifold Telemetry Ribbon** above and essential tonal macros below (**Mode**, **Timbre**, **Loop**, **Stack/Voicing**, **Filter**, **Drive**, **Sub**, **Halo**).
-- **`STUDIO` (1-Click Deep Sound-Design Workstation):**
-  - Full draggable Spectral Bell / 4×5 Copedent chord matrix (`Cap A–D` live chord capture, `Auto-Lead` Tymoczko voice-leading, `Reset`), 3-column synthesis rack, and 2 editable Bézier modulation lanes.
+- **Stage:** the note readout (held, it plays), **Drone**, the six XY worlds — **Spiral** (velocity, freeze and reverse × bell), **Möbius** (flow × gravity and halo), **Copedent** (chord morph × stagger), **Abyss** (sub dive × drive), **Risset** (pulse gate × filter focus) and **Void** (interference halo × detune and width) — and the Motion source strip. The world is the manifold as it plays: Spiral's partials rising across log frequency under the bell, Copedent's five voices as ribbons through the chords, Möbius' wrapped copies, with the playhead at the bar. Drag on it to play.
+- **Beside the world:** the live bell (Spiral) or the four chords with `Cap A–D` live capture, `Auto-Lead` voice-leading and `Reset` (Copedent, Möbius), and the loop as `WAV` and MPE `MIDI` to drag into the DAW.
+- **Stations:** Play, Spiral, Chords, Sound, Sub, Shape, Space and Output, each a page whose picture is its control — the bell over log frequency, the chords' notes you drag, the oscillator, the sub floor and its LR4 crossover, the filter's response, the drive's transfer and the Risset gate, the halo's tail and the output's transfer — drawn from the engine's formulas through the routes, with compact values beside it.
+- **Motion:** four modulators in note values, a 32-slot matrix with a response curve per route, eight macros and a preset library with measured fingerprints.
 
 ## Synthesis Engine
 - **Click-Free Sample-Rate Cycle Math:** Smooth $C^1$ zero-at-boundary Sub-Anchor wrap envelopes and sample-accurate continuous cycle/pitch ramping eliminate wrap thumps and control-rate stair-stepping across Spiral, Copedent, and Möbius.

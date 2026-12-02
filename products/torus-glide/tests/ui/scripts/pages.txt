@@ -1,0 +1,95 @@
+# Every station page's picture is its control: the handles sit on the curves the engine's formulas draw and store
+# the value that plays where they are dropped. Nothing sounds, so what plays is what is set (no route moves these).
+param mode 0
+param rootKey 5
+param spiralRatio 0
+param bellCenter 320
+param bellWidth 0.5
+focus 1
+tick 10
+# Spiral (plot x 398..850, y 501..719; 16.35 Hz..3951 Hz log; the bell 0..1.12 up). F's floor is F0 (21.83 Hz), so
+# 320 Hz sits 3.874 steps up, on the bell at 0.972: (643.0, 529.8). Dragged to 640 Hz (x 700.1): the peak goes there.
+down 643 530
+drag 670 530
+drag 700.1 530
+up 700.1 530
+expect bellCenter 640 6
+param bellCenter 320
+tick 3
+# Width 50% is 1.775 steps either side; the left shoulder stands higher (93.5 Hz at 0.3965: x 541.6, y 641.8).
+# Dragged out to 56.58 Hz (x 500.2) it is 2.5 steps from the peak: width (2.5 - 0.65) / 2.25.
+down 541.6 641.8
+drag 520 641.8
+drag 500.2 641.8
+up 500.2 641.8
+expect bellWidth 0.822 0.01
+# Typed: Bell Center's number (x 924..1060, y 484..530) takes "1.2k".
+down 944 506
+up 944 506
+type 1.2k
+expect bellCenter 1200 0.5
+# Shape (the response: plot x 398..662, y 501..719; 20 Hz..20 kHz log, -36..+24 dB). LP 12 at 1 kHz with no
+# resonance reads -3.01 dB at its cutoff (547.5, 599.1); dropped at 2 kHz and +6 dB (574.0, 566.4) it sets the
+# resonance whose peak is +6 dB there: Q 1.995, res 0.414.
+param filterMode 0
+param filterHz 1000
+param filterRes 0
+param drive 0
+focus 5
+tick 10
+down 547.5 599.1
+drag 560 590
+drag 574 566.4
+up 574 566.4
+expect filterHz 2000 20
+expect filterRes 0.414 0.012
+# Through the routes: Macro 1 at 50% opens the filter 0.75 octave (its +50% of three), so a cutoff set to 594.6 Hz
+# plays at 1 kHz and its handle sits there. Dropped at 2 kHz it stores 2000 / 2^0.75 = 1189 Hz: what plays is under
+# the pointer.
+param filterHz 594.6
+param filterRes 0
+param macro1 0.5
+tick 3
+expect rest.filterHz 1000 2
+down 547.5 599.1
+drag 560 590
+drag 574 566.4
+up 574 566.4
+expect rest.filterHz 2000 20
+expect filterHz 1189.2 12
+expect filterRes 0.414 0.012
+param macro1 0
+# Sub (plot x 398..850, y 501..719; 20..500 Hz log, -36..+6 dB). Sub-Anchor's handle sits on the floor at 52 Hz:
+# 78% through the crossover's low side at 84 Hz (0.8719) is -3.35 dB (532.2, 549.5). Dropped at -12 dB (y 594.4):
+# 0.2513 / 0.8719.
+param subAnchor 0.78
+param subCutoff 84
+focus 4
+tick 10
+down 532.2 549.5
+drag 532.2 570
+drag 532.2 594.4
+up 532.2 594.4
+expect subAnchor 0.288 0.01
+# The crossover's handle at -6 dB on 84 Hz (599.5, 563.3) to 60 Hz (552.3).
+down 599.5 563.3
+drag 570 563.3
+drag 552.3 563.3
+up 552.3 563.3
+expect subCutoff 60 1
+# Play: the amp envelope (plot x 634..850, y 501..615; 0..2 s, square-root). Attack's handle at 90%, 27.6 ms in
+# (659.4, 521.0); dropped at 200 ms (702.3).
+param attackMs 27.6
+param releaseMs 1243.4
+focus 0
+tick 10
+down 659.4 521
+drag 680 521
+drag 702.3 521
+up 702.3 521
+expect attackMs 200 4
+# A click on a handle that does not move it leaves the value and no gesture.
+down 702.3 521
+up 702.3 521
+expect attackMs 200 4
+tick 5

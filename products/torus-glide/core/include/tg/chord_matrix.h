@@ -30,7 +30,9 @@ struct VoicingPackInfo {
 };
 
 const std::array<VoicingPackInfo, kVoicingPackCount>& voicingPacks();
-SceneMatrix matrixForPack(int packIndex) noexcept HBA_NONBLOCKING;
+// The pack's scenes. Off the audio thread (the packs are a function-local static), as are the voice-leading solver
+// and the chord capture below.
+SceneMatrix matrixForPack(int packIndex) noexcept;
 
 // Chord intervals (in semitones) for Spiral Mode's `spiralStack` choice.
 struct SpiralChord {
@@ -46,13 +48,13 @@ std::uint16_t scaleMask(int scaleIndex) noexcept HBA_NONBLOCKING;
 // Tymoczko minimal-distance voice-leading solver:
 // Reorders voices in scenes 1..3 so total L1 voice movement from scene s-1 -> s is minimized,
 // eliminating awkward crossings while preserving Voice 0 when `keepBass` is true.
-void optimizeVoiceLeading(SceneMatrix& matrix, bool keepBass = false) noexcept HBA_NONBLOCKING;
+void optimizeVoiceLeading(SceneMatrix& matrix, bool keepBass = false) noexcept;
 
 // Snapshots 1..5 live held MIDI notes directly into Scene A..D relative to `rootMidi`.
 // Pads cleanly when fewer than 5 notes are held, marks `matrix.isCustom = true`, and
 // optionally runs `optimizeVoiceLeading` so the captured chord voice-leads smoothly.
 bool captureChordIntoScene(SceneMatrix& matrix, int sceneIndex, const int* midiNotes, int count, int rootMidi,
-                           bool autoLead = true, bool keepBass = false) noexcept HBA_NONBLOCKING;
+                           bool autoLead = true, bool keepBass = false) noexcept;
 
 // Continuous Harmonic Gravity Potential Well ("bending through a tune"):
 // Smoothly attracts a continuous MIDI pitch toward adjacent scale degrees and/or

@@ -3,6 +3,7 @@
 
 #include "TorusGlidePresetsData.h"
 
+#include <hba/core/preset_json.h>
 #include <hba/host/preset_bank.h>
 
 #include <algorithm>
@@ -14,16 +15,20 @@ namespace tg {
 namespace {
 const juce::Identifier kPresetProp{"TorusGlidePresetName"};
 
+std::optional<PresetData> parse(std::string_view json) { return parsePresetJson(json); }
+
 int categoryOrder(const std::string& cat) {
-    static constexpr std::array<std::string_view, 3> kOrder{"Spiral", "Copedent", "Mobius"};
+    static constexpr std::array<std::string_view, 3> kOrder{"Spiral", "Copedent",
+                                                            "M\xc3\xb6"
+                                                            "bius"};
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), cat) - kOrder.begin());
 }
 } // namespace
 
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Torus Glide", "Presets"); }
 
-Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, MatrixStore& matrix)
-    : state_(state), curves_(curves), matrix_(matrix) {
+Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, MatrixStore& matrix, RouteStore& routes)
+    : state_(state), curves_(curves), matrix_(matrix), routes_(routes) {
     scanPresets();
     // Apply preset 0 so the APVTS values the engine reads match what the host and editor show.
     // applyPreset calls setValueNotifyingHost, which is safe here: no host is attached yet.
@@ -33,12 +38,27 @@ Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, 
 
 Presets::~Presets() { *alive_ = false; }
 
+std::optional<PresetData> Presets::parseUser(std::string_view json) {
+    std::string error;
+    auto preset = parsePresetJson(json, &error);
+    if (!preset) {
+        const auto root = hba::core::Json::parse(json, nullptr, false);
+        const auto name = root.is_object() ? hba::core::jsonStringOr(root, "name", "(unnamed)") : "(unreadable)";
+        skipped_.push_back(name + ": " + error);
+        juce::Logger::writeToLog("Torus Glide skipped the user preset \"" + juce::String(name) +
+                                 "\": " + juce::String(error));
+    }
+    return preset;
+}
+
 void Presets::scanPresets() {
     presets_ = hba::host::scanFactoryPresets<PresetData>(
         TorusGlidePresetsData::namedResourceList, TorusGlidePresetsData::originalFilenames,
-        TorusGlidePresetsData::namedResourceListSize, TorusGlidePresetsData::getNamedResource, parsePresetJson,
-        categoryOrder, true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePresetJson, "User", false);
+        TorusGlidePresetsData::namedResourceListSize, TorusGlidePresetsData::getNamedResource, parse, categoryOrder,
+        true);
+    skipped_.clear();
+    hba::host::appendUserPresets(
+        presets_, userDirectory(), [this](std::string_view json) { return parseUser(json); }, "User", false);
 }
 
 std::vector<ui::PresetEntry> Presets::entries() const {
@@ -65,15 +85,16 @@ void Presets::setCurrentName(std::string name) {
 }
 
 void Presets::applyPreset(const PresetData& data, int index) {
-    for (const auto& spec : paramSpecs()) {
-        if (spec.id == ParamId::quality || spec.id == ParamId::bypass || spec.id == ParamId::padTouch ||
-            spec.id == ParamId::padHold)
+    for (const auto& spec : kParamSpecs) {
+        if (!presetCarries(spec.id))
             continue;
         if (auto* p = state_.getParameter(std::string(spec.key)))
             p->setValueNotifyingHost(p->convertTo0to1(data.params.real(spec.id)));
     }
     curves_.setAll(data.curves);
     matrix_.set(data.matrix);
+    routes_.setRoutes(data.routes);
+    routes_.setMacroNames(data.macroNames);
     currentIndex_ = index;
     setCurrentName(data.name);
 }
@@ -110,12 +131,14 @@ void Presets::saveUserPresetAsync() {
                               PresetData data;
                               data.name = file.getFileNameWithoutExtension().toStdString();
                               data.category = "User";
-                              for (const auto& spec : paramSpecs()) {
+                              for (const auto& spec : kParamSpecs) {
                                   if (auto* raw = state_.getRawParameterValue(std::string(spec.key)))
                                       data.params.set(spec.id, raw->load(std::memory_order_relaxed));
                               }
                               data.curves = curves_.all();
                               data.matrix = matrix_.get();
+                              data.routes = routes_.routes();
+                              data.macroNames = routes_.macroNames();
                               file.replaceWithText(serialisePresetJson(data));
                               scanPresets();
                               setCurrentName(data.name);
