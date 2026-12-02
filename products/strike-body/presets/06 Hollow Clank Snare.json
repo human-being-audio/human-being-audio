@@ -75,14 +75,14 @@
     "wireMute": false,
     "layerSolo": "Off",
     "macroNames": [
-        "Macro 1",
-        "Macro 2",
-        "Macro 3",
-        "Macro 4",
-        "Macro 5",
-        "Macro 6",
-        "Macro 7",
-        "Macro 8"
+        "Bright",
+        "Pitch",
+        "Snap",
+        "Clank",
+        "Rattle",
+        "Smack",
+        "Tail",
+        "Room"
     ],
     "modMatrix": [
         {
@@ -103,6 +103,66 @@
                     "line"
                 ]
             ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "wireTone",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 1",
+            "dest": "clickTone",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bodyHz",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 2",
+            "dest": "shellTune",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tight",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 4",
+            "dest": "metal",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shellDecay",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 5",
+            "dest": "wireDecay",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 6",
+            "dest": "smack",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "tight",
+            "amount": -0.4
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomAmt",
+            "amount": 0.82
+        },
+        {
+            "source": "Macro 8",
+            "dest": "tight",
+            "amount": -0.15
         }
     ],
     "env1Curve": [

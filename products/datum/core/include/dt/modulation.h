@@ -130,6 +130,8 @@ static_assert(modDestInfo(*modDestFor(ParamId::force)).reach == 1.0 &&
 using ModRoute = hba::core::ModRoute<ModSource, ModDest>;
 // Sixteen slots: the default routes take three, leaving the macros and the player room.
 inline constexpr int kModSlotCount = 16;
+// What every factory preset leaves free for the player (its macros' routes are written by tools/assign_macros.py).
+inline constexpr int kFreeSlotsInFactoryPresets = 3;
 using ModRoutes = std::array<ModRoute, kModSlotCount>;
 // The macros' names, the preset's or the user's.
 using MacroNames = std::array<std::string, kMacroCount>;

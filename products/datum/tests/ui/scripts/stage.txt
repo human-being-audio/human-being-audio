@@ -99,7 +99,8 @@ tick 3
 # The solver's best angle for the harness's bass and preset 01, for the hit the scope captured: Strike's, at full
 # velocity on slot A. A brute-force search of the output (1 deg steps) puts it at 342 too.
 expect startPhase 342 1
-# Carry Env 1 from the source strip onto the Core page's Tune: a route in the first free slot (4).
+# Carry Env 1 from the source strip onto the Core page's Tune: a route in the first free slot (14: the preset's three
+# velocity routes and its macros' ten come first).
 focus 1 0
 tick 10
 move 950 80
@@ -109,9 +110,9 @@ drag 990 505
 tick 3
 up 990 505
 tick 5
-expect route.4.source 1
-expect route.4.dest 8
-expect route.4.amount 0.35 0.001
+expect route.14.source 1
+expect route.14.dest 8
+expect route.14.amount 0.35 0.001
 # The stations open their pages; the drag-out corner renders a hit on a click.
 move 270 436
 down 270 436

@@ -325,17 +325,20 @@ TEST_CASE("Auto-Align, Mutate and a starting point are one undo step each, with 
     proc.addListener(&gestures);
     sb::PluginModel model(proc);
 
-    CHECK(proc.routes() == sb::defaultRoutes()); // the preset's Velocity -> Force in slot 0
-    sb::ModRoutes routes = sb::defaultRoutes();
-    routes[1] = {sb::ModSource::velocity, sb::destOf(sb::ParamId::bodyLevel), 0.5f};
+    // The first factory preset: Velocity -> Force in slot 0, its macros' routes after, the last slots the player's.
+    CHECK(proc.routes()[0] == sb::velocityForceRoute());
+    constexpr int kFree = sb::kModSlotCount - 1;
+    REQUIRE(!proc.routes()[kFree].active());
+    sb::ModRoutes routes = proc.routes();
+    routes[kFree] = {sb::ModSource::velocity, sb::destOf(sb::ParamId::bodyLevel), 0.5f};
     model.beginMatrixEdit();
-    model.setModRoute(1, routes[1]);
+    model.setModRoute(kFree, routes[kFree]);
     model.endMatrixEdit();
     REQUIRE(model.canUndo());
     model.undo();
-    CHECK(!proc.routes()[1].active());
+    CHECK(!proc.routes()[kFree].active());
     model.redo();
-    CHECK(proc.routes()[1] == routes[1]);
+    CHECK(proc.routes()[kFree] == routes[kFree]);
 
     const auto stepsAfter = [&](const std::function<void()>& action) {
         int steps = 0;
@@ -397,13 +400,15 @@ TEST_CASE("Macro names and curves are undo steps; undo and A/B carry them", "[pl
     auto procOwned = makeProcessor();
     auto& proc = *procOwned;
     sb::PluginModel model(proc);
-    model.setMacroName(2, "Snap");
-    CHECK(model.macroName(2) == "Snap");
-    model.setMacroName(2, "Snap"); // unchanged: no step
+    const auto preset = model.macroName(2); // the first factory preset's own name for it
+    REQUIRE(preset != "Crack");
+    model.setMacroName(2, "Crack");
+    CHECK(model.macroName(2) == "Crack");
+    model.setMacroName(2, "Crack"); // unchanged: no step
     model.undo();
-    CHECK(model.macroName(2) == "Macro 3");
+    CHECK(model.macroName(2) == preset);
     model.redo();
-    CHECK(model.macroName(2) == "Snap");
+    CHECK(model.macroName(2) == "Crack");
 
     const auto drawn = hba::dsp::curves::make({{0.0f, 1.0f}, {0.5f, 0.0f, 0.5f}});
     model.beginCurveEdit();
@@ -442,7 +447,7 @@ TEST_CASE("A new instance, its session and its history carry the default route, 
           "[plugin][recall][force]") {
     auto aOwned = makeProcessor();
     auto& a = *aOwned;
-    CHECK(a.routes() == sb::defaultRoutes());
+    CHECK(a.routes()[0] == sb::velocityForceRoute()); // the first factory preset's, ahead of its macros' routes
     CHECK(a.currentParams().real(sb::ParamId::force) == 1.0f);
     // A session with Force and Ghost below moved and the default route's map edited round-trips.
     if (auto* p = a.state.getParameter("force"))

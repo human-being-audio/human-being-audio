@@ -10,6 +10,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -228,12 +230,24 @@ TEST_CASE("Every factory preset parses strictly, rests its macros, and is not a 
         REQUIRE(preset.has_value());
         CHECK(text.str().find("\"params\"") == std::string::npos); // flat
         CHECK(preset->category != "Kick");
+        // Eight macros of its own (tools/assign_macros.py), each named in one word the macro bar shows whole, each
+        // moving something, all resting at 0 so the preset plays as designed.
         for (int k = 0; k < sb::kMacroCount; ++k) {
+            const auto& name = preset->macroNames[static_cast<std::size_t>(k)];
+            CAPTURE(k, name);
             CHECK(preset->params.real(sb::macroParam(k)) == 0.0f);
-            CHECK(!preset->macroNames[static_cast<std::size_t>(k)].empty());
+            CHECK((!name.empty() && name.size() <= 9 && std::isupper(static_cast<unsigned char>(name.front())) != 0 &&
+                   std::all_of(name.begin(), name.end(),
+                               [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; })));
+            const auto source = sb::macroSource(k);
+            CHECK(std::any_of(preset->routes.begin(), preset->routes.end(),
+                              [source](const sb::ModRoute& r) { return r.active() && r.source == source; }));
         }
-        // Slot 0 holds the default Velocity -> Force route; the rest are free.
-        CHECK(preset->routes == sb::defaultRoutes());
+        // Slot 0 holds the default Velocity -> Force route, and the player always has slots free.
+        CHECK(preset->routes[0] == sb::velocityForceRoute());
+        const auto used = std::count_if(preset->routes.begin(), preset->routes.end(),
+                                        [](const sb::ModRoute& r) { return r.source != sb::ModSource::off; });
+        CHECK(used <= sb::kModSlotCount - sb::kFreeSlotsInFactoryPresets);
         CHECK(preset->params.real(sb::ParamId::force) == 1.0f);
         CHECK(preset->params.real(sb::ParamId::ghostBelow) == 0.36f);
         ++count;
