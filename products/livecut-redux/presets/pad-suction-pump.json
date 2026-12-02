@@ -1,11 +1,117 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Suction Pump",
-    "category": "Pad",
-    "surface": "Pad",
-    "padProgram": "Suction",
-    "padX": 0.54,
-    "padY": 0.68,
-    "padQuantize": "Bar",
-    "subAnchor": 85.0,
-    "limiter": true
+    "category": "Perform",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "phraseMin": 1.0,
+        "phraseMax": 2.0,
+        "procedure": "CutProc11",
+        "seed": 404.0,
+        "grid": "16",
+        "stutter": 0.25,
+        "stutterArea": 0.5,
+        "repeatsMin": 0.0,
+        "repeatsMax": 1.0,
+        "filterOn": true,
+        "filterType": "Suction",
+        "filterChance": 1.0,
+        "filterMix": 1.0,
+        "filterCutoff": 899.2226,
+        "squeeze": 0.578,
+        "filterQ": 1.931,
+        "filterEnv": 1.5,
+        "impactAttack": 1.0,
+        "impactDecay": 180.0,
+        "quantize": "Bar",
+        "straight": false,
+        "subAnchor": 85.0,
+        "limiter": true
+    },
+    "macroNames": [
+        "Bright",
+        "Squeeze",
+        "Choke",
+        "Repeat",
+        "Breathe",
+        "Swing",
+        "Stutter",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": 0.83
+        },
+        {
+            "source": "Macro 2",
+            "dest": "squeeze",
+            "amount": 0.64
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterQ",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 3",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "repeatsMin",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "impactDecay",
+            "amount": 1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 6",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "stutter",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
 }

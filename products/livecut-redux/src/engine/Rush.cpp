@@ -8,6 +8,8 @@
 #include "engine/RealtimeAssert.h"
 #include "engine/CutProcedures.h"
 
+#include <lc/telemetry.h>
+
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -133,6 +135,7 @@ void Rush::chooseBlock(Random&, const CutParameters& params, const BlockContext&
         cut.units = units;
         cut.fade = false;
         cuts.push_back (cut);
+        cuts.kind = lc::BlockKind::track;
     };
 
     // The roll starts a whole number of beats before the bar line, or at the bar's
@@ -167,6 +170,7 @@ void Rush::chooseBlock(Random&, const CutParameters& params, const BlockContext&
     }
     const auto n = cuts.size();
     LC_ASSERT(n <= maxCutsPerBlock);
+    cuts.kind = lc::BlockKind::rush;
     auto done = 0.0;
     for (std::size_t k = 0; k < n; ++k)
     {

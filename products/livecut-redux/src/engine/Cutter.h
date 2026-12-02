@@ -12,25 +12,19 @@
 #include "engine/RouteRack.h"
 #include "engine/LivePlayer.h"
 #include "engine/AttackCandidates.h"
+#include "engine/PhrasePlanner.h"
 
 #include <cstdint>
 #include <limits>
 #include <array>
+#include <cmath>
+#include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
 namespace livecut::engine
 {
-
-enum class Procedure
-{
-    cutProc11,
-    warpCut,
-    sqPusher,
-    bounce,
-    rush, // the pad's Rush and Loops only: the procedure parameter keeps its four choices
-    loops
-};
 
 struct Timing
 {
@@ -56,6 +50,7 @@ public:
     static constexpr double maxBarSeconds = 8.0;
 
     Cutter();
+    ~Cutter();
 
     // Allocates everything the cutter needs. Call before processing, never on the audio thread.
     void prepare (double sampleRate, std::int64_t latencyFrames = 0);
@@ -82,7 +77,7 @@ public:
     void setResonator (const ResonatorParameters& parameters);
     void setEffectRoute (EffectRoute route);
 
-    // Takes effect from the next phrase.
+    // Take effect from the next phrase (the accent, under block-time modulation, from the next block).
     void setSeed (std::uint32_t seed);
     void setSwing (double percent);
     void setAccent (float amount);
@@ -97,6 +92,87 @@ public:
         sourceBoundsAt(std::int64_t renderFrame) const noexcept HBA_NONBLOCKING = 0;
     };
     void setTransforms (TransformParameters);
+
+    // What a block of cuts plays, read once as it is planned: the procedures' settings and every per-cut effect.
+    struct CutSideSettings {
+        CutParameters cut;
+        CrusherParameters crusher; // its ranges (whether it is on stays setCrusher's, ramped per sample)
+        CombParameters comb;       // its type, feedback and delays (whether it is on stays setComb's)
+        ImpactParameters impact;
+        FractureParameters fracture; // all but the reader, whose family stays setFracture's
+        FrequencyParameters frequency;
+        ResonatorParameters resonator;
+        TransformParameters transform; // Studio's attack align and reverse
+        float accent = 0.0f;           // the accent its cuts take
+        double swing = 50.0;           // a phrase's swing, in percent, read at its start
+    };
+    // Where a block of cuts is planned.
+    struct BlockPlanPoint {
+        std::int64_t phraseBar = 0;    // the host bar the phrase starts on
+        double startUnits = 0.0;       // the block's start, units into the phrase, before swing
+        double phraseStartUnits = 0.0; // where the phrase's first block starts (a phrase begun mid-bar)
+        int phraseBars = 0;            // the phrase's length; 0 when asked at its start, for its length
+        int unitsPerBar = 8;
+        double beatsPerBar = 4.0; // quarter notes a bar
+        double bpm = 120.0;       // the tempo it is planned at
+        std::int64_t frame = 0;   // the render frame it is planned on
+        bool phraseStart = false; // asked as the phrase starts, for its length (then again for its first block)
+
+        // Its place on the host's timeline: the bar it starts in and its beat in that bar, before swing.
+        std::int64_t bar() const noexcept HBA_NONBLOCKING {
+            return phraseBar + static_cast<std::int64_t>(std::floor(startUnits / unitsPerBar));
+        }
+        double beat() const noexcept HBA_NONBLOCKING {
+            return (startUnits - std::floor(startUnits / unitsPerBar) * unitsPerBar) * beatsPerBar / unitsPerBar;
+        }
+    };
+    // Block-time modulation: asked as each phrase starts (for its length) and as each block is planned, for the
+    // cut-side settings at that block's own position. Its answers replace setParameters', setCrusher's ranges,
+    // setComb's, setImpact's, setFracture's (all but the family), setFrequency's, setResonator's and
+    // setTransforms' for that block. Structural choices (procedure, grid, swing, the reader's family, the seed) keep
+    // their setters. Called on the audio thread: it must not allocate or wait.
+    struct BlockSettingsSource {
+        virtual ~BlockSettingsSource() = default;
+        virtual CutSideSettings at(const BlockPlanPoint&) noexcept HBA_NONBLOCKING = 0;
+    };
+    // Null (the default) plays the setters' values, exactly as before.
+    void setBlockSettingsSource(BlockSettingsSource* source) noexcept { blockSettings = source; }
+
+    // The current phrase as planned (lc/telemetry.h): every block planned so far, queued ones included, and every
+    // cut, flagged started once it has played its first frame. Its startPpq is left to the caller (the Cutter
+    // counts bars, not quarter notes). No phrase (bars 0) while nothing is being cut.
+    void reportPhrase(lc::PhraseReport&) const noexcept HBA_NONBLOCKING;
+    // Changes whenever the phrase restarts or a block is planned.
+    std::uint32_t reportSerial() const noexcept HBA_NONBLOCKING;
+    // Counts the phrases started since prepare().
+    std::uint32_t phraseNumber() const noexcept HBA_NONBLOCKING { return phraseIdentity; }
+    // What the current phrase took over from the one before (for forecastPhrase).
+    PhraseCarry phraseCarry() const noexcept HBA_NONBLOCKING { return carry; }
+    // The units into the current phrase of the next sample to render, before swing (within a render context).
+    double renderPhrasePosition() const noexcept HBA_NONBLOCKING;
+    // The same at the end of the last render context, before swing (positionInPhrase() is after swing).
+    double logicalPositionInPhrase() const noexcept HBA_NONBLOCKING { return logicalPhrasePosition; }
+
+    // The cuts as they actually started, newest last: where each played its first frame, where its read began,
+    // how it read and at what gain. For truth tests and diagnostics.
+    struct PlayedCut {
+        std::int64_t outputFrame = 0; // the render frame of its first sample
+        std::int64_t sourceFrame = 0; // the input frame its read begins at (its block's start unless transformed)
+        double rate = 1.0;            // its read speed
+        bool reversed = false;
+        // Its gain: left out = ll * L + rl * R, right out = lr * L + rr * R (pan and amp, the accent included).
+        float ll = 1.0f, lr = 0.0f, rl = 0.0f, rr = 1.0f;
+        int gateFrames = 0; // the frames that sound
+        int frames = 0;     // until the next cut starts, as laid out when it started
+        std::int64_t phraseBar = 0;
+        double blockStart = 0.0; // its block's start, units into the phrase
+        std::uint16_t cut = 0;   // its index in its block
+    };
+    static constexpr std::size_t playedCutCapacity = 1024;
+    // How many cuts have started since prepare(); the last playedCutCapacity of them are kept.
+    std::uint64_t playedCutCount() const noexcept HBA_NONBLOCKING { return playedTotal; }
+    // The n-th cut to start (0 the first since prepare()), if it is still kept.
+    std::optional<PlayedCut> playedCut(std::uint64_t n) const noexcept HBA_NONBLOCKING;
     void setTransformSource (const OnsetDetector& detector, const SourceContext& source)
     { onsetDetector = &detector; sourceContext = &source; }
     enum class TransformReason { off, awaitingCut, searchPending, noAttack, sourceIncomplete, tooLong,
@@ -185,52 +261,55 @@ public:
     const Resonator& resonator() const { return routeRack.resonator(); }
     const RouteRack::Diagnostics& routeDiagnostics() const { return routeRack.diagnostics(); }
 
-private:
-  CutProcedure& procedureFor(Procedure p) noexcept HBA_NONBLOCKING;
-  double samplesPerUnit(const Timing& timing) const noexcept HBA_NONBLOCKING;
-  void startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timing) noexcept HBA_NONBLOCKING;
-  void planBlock(const Timing& timing) noexcept HBA_NONBLOCKING;
-  void activatePlans(std::int64_t bar, double beats, double halfSample, const Timing& timing) noexcept HBA_NONBLOCKING;
-  void renderSwung(float& left, float& right, std::int64_t bar, double beats, double beatsPerSample,
-                   const Timing& timing, std::int64_t renderedExclusiveEnd) noexcept HBA_NONBLOCKING;
-  double physicalDistance(double phraseUnits, std::int64_t bar, double beats,
-                          const Timing& timing) const noexcept HBA_NONBLOCKING;
-  void startEffectsCut() noexcept HBA_NONBLOCKING;
-  void startImpactCut() noexcept HBA_NONBLOCKING;
-  void chooseFractureBlock(const BlockContext&) noexcept HBA_NONBLOCKING;
-  void startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING;
-  void renderSource(std::int64_t frame, float& left, float& right, bool advanceBySamples) noexcept HBA_NONBLOCKING;
-  void selectTransform(std::int64_t renderFrame) noexcept HBA_NONBLOCKING;
-  void applyStructuralChanges() noexcept HBA_NONBLOCKING;
-  void drop(int sampleOffset, Observer* observer) noexcept HBA_NONBLOCKING;
-  std::optional<LivePlayer::Tail> rushSound(std::int64_t frame) const noexcept HBA_NONBLOCKING;
-  void mixTail(std::optional<LivePlayer::Tail>& tail, int& age, int frames, float& left,
-               float& right) noexcept HBA_NONBLOCKING;
+  private:
+    double samplesPerUnit(const Timing& timing) const noexcept HBA_NONBLOCKING;
+    void startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timing) noexcept HBA_NONBLOCKING;
+    void planBlock(const Timing& timing) noexcept HBA_NONBLOCKING;
+    void activatePlans(std::int64_t bar, double beats, double halfSample,
+                       const Timing& timing) noexcept HBA_NONBLOCKING;
+    void renderSwung(float& left, float& right, std::int64_t bar, double beats, double beatsPerSample,
+                     const Timing& timing, std::int64_t renderedExclusiveEnd) noexcept HBA_NONBLOCKING;
+    double physicalDistance(double phraseUnits, std::int64_t bar, double beats,
+                            const Timing& timing) const noexcept HBA_NONBLOCKING;
+    void startEffectsCut() noexcept HBA_NONBLOCKING;
+    void startImpactCut() noexcept HBA_NONBLOCKING;
+    void startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING;
+    void renderSource(std::int64_t frame, float& left, float& right, bool advanceBySamples) noexcept HBA_NONBLOCKING;
+    void selectTransform(std::int64_t renderFrame) noexcept HBA_NONBLOCKING;
+    void noteCutStart(std::int64_t frame) noexcept HBA_NONBLOCKING;
+    void applyStructuralChanges() noexcept HBA_NONBLOCKING;
+    void drop(int sampleOffset, Observer* observer) noexcept HBA_NONBLOCKING;
+    std::optional<LivePlayer::Tail> rushSound(std::int64_t frame) const noexcept HBA_NONBLOCKING;
+    void mixTail(std::optional<LivePlayer::Tail>& tail, int& age, int frames, float& left,
+                 float& right) noexcept HBA_NONBLOCKING;
 
-  struct BlockPlan {
-      std::array<Cut, maxCutsPerBlock> cuts{};
-      std::size_t count = 0;
-      SourceRegion source{};
-      std::int64_t phraseBar = 0, activationBar = 0;
-      double activationBeat = 0.0, start = 0.0, end = 0.0;
-      int unitsPerBar = 8;
-      std::array<double, 6> effects{};
-      CombParameters comb;
-      ImpactParameters impact;
-      FractureParameters fracture;
-      FrequencyParameters frequency;
-      ResonatorParameters resonator;
-      TransformParameters transform;
-      AttackCandidates attacks;
-      std::uint64_t transportEpoch = 0;
-      std::uint64_t firstCutOrdinal = 0;
-      std::uint32_t transformSeed = 1;
-      std::uint32_t impactSeed = 1;
-      bool rush = false;  // the pad's Rush: counts elapsed time exactly, and plays the input once its cuts run out
-      bool loops = false; // the pad's Loops: the same, and its replays read the phrase's loop
-      double loopIntoPass = -1.0; // a Loops track block: units into its pass; -1 for any other block
-      double loopPass = 0.0;      // a Loops track block: its pass's length in units
-  };
+    struct BlockPlan {
+        std::array<Cut, maxCutsPerBlock> cuts{};
+        std::size_t count = 0;
+        SourceRegion source{};
+        std::int64_t phraseBar = 0, activationBar = 0;
+        double activationBeat = 0.0, start = 0.0, end = 0.0;
+        int unitsPerBar = 8;
+        std::array<double, 6> effects{};
+        CombParameters comb;
+        ImpactParameters impact;
+        FractureParameters fracture;
+        FrequencyParameters frequency;
+        ResonatorParameters resonator;
+        TransformParameters transform;
+        AttackCandidates attacks;
+        std::uint64_t transportEpoch = 0;
+        std::uint64_t firstCutOrdinal = 0;
+        std::uint32_t transformSeed = 1;
+        std::uint32_t impactSeed = 1;
+        bool rush = false;  // the pad's Rush: counts elapsed time exactly, and plays the input once its cuts run out
+        bool loops = false; // the pad's Loops: the same, and its replays read the phrase's loop
+        double loopIntoPass = -1.0;     // a Loops track block: units into its pass; -1 for any other block
+        double loopPass = 0.0;          // a Loops track block: its pass's length in units
+        lc::BlockKind kind{};           // lc::BlockKind::plain
+        std::uint32_t reportPhrase = 0; // the phrase report it was logged in, and where
+        int reportBlock = -1, reportFirstCut = 0, reportCuts = 0;
+    };
     // Rush's and Loops' plans: the track is the input, and their joins crossfade.
   static bool seamless(const BlockPlan& plan) noexcept HBA_NONBLOCKING { return plan.rush || plan.loops; }
   static bool loopsReplay(const BlockPlan& plan) noexcept HBA_NONBLOCKING {
@@ -251,6 +330,7 @@ private:
   BlockPlan activePlan;
   std::size_t queueHead = 0, queued = 0, maximumQueued = 0;
   bool hasActivePlan = false;
+  std::uint64_t activations = 0; // blocks activated since prepare()
   SourceRegion planningSource{};
   TransformParameters transformParameters;
   TransformStats transforms;
@@ -259,19 +339,11 @@ private:
   Error processingError = Error::none;
   double swing = 50.0, pendingSwing = 50.0;
   float accent = 0.0f;
-  std::uint64_t cutOrdinal = 0;
-  std::uint64_t fractureOrdinal = 0; // independent of the phrase-local legacy accent ordinal
   bool emittedBar = false;
   std::int64_t lastEmittedBar = 0;
 
   double sampleRate = 48000.0;
-  CutProc11 cutProc11;
-  WarpCut warpCut;
-  SQPusher sqPusher;
-  Bounce bounce;
-  Rush rush;
-  Loops loops;
-  Random random;
+  PhrasePlanner planner; // the procedures, the phrase's random draws and its ordinals
   LivePlayer livePlayer;
   BitCrusher bitCrusher;
   Comb combFilter;
@@ -286,7 +358,25 @@ private:
   ResonatorParameters resonatorParams;
   EffectRoute pendingEffectRoute = EffectRoute::impactResonatorFrequency;
   FractureProcedure fractureProcedure = FractureProcedure::classic;
-  bool tapeSpinUpNext = false;       // the pad's Tape: the block before ended in a stop
+  BlockSettingsSource* blockSettings = nullptr;
+  CutSideSettings planSide; // what blockSettings answered for the block being planned
+  // The phrase as planned, for reportPhrase, and what it took over from the phrase before.
+  std::unique_ptr<lc::PhraseReport> phraseLog; // allocated as the Cutter is made
+  std::uint32_t phraseIdentity = 0;            // counts phrases, so a plan knows its report
+  PhraseCarry carry;
+  double phraseStartUnits = 0.0;
+  double loopSourceUnits = 0.0; // the pad's Loops: where the phrase's replays read, units into the phrase
+  // The cut whose source a transform moved, as it starts, and the cuts as they started.
+  std::uint64_t transformedActivation = 0;
+  std::size_t transformedCut = static_cast<std::size_t>(-1);
+  std::int64_t transformedSource = 0;
+  bool transformedReversed = false;
+  std::uint64_t notedActivation = 0;
+  std::size_t notedCut = static_cast<std::size_t>(-1);
+  // On the heap, as the phrase log is: a Cutter stays small enough for a test's stack.
+  std::unique_ptr<std::array<PlayedCut, playedCutCapacity>> playedCuts;
+  std::uint64_t playedTotal = 0;
+  double logicalPhrasePosition = 0.0;
   std::optional<TapeTail> tapeTail;  // the pad's Tape: a motion cut off by a restart, fading out
   std::optional<TapeTail> tapeRunOn; // the pad's Tape: the last motion, running on to the next block
   // The pad's Tape: the frame of the last rendered sample if it was a stop's
@@ -349,8 +439,6 @@ private:
     double fractureBpm = 0.0;
     std::size_t effectsCut = 0; // the cut the effects were last set for
     std::optional<std::size_t> impactCut;
-    std::uint32_t phraseImpactSeed = 1;
-    CutList cuts;
     float crusherGate = 0.0f;
     float combGate = 0.0f;
     float legacyGateStep = 1.0f;

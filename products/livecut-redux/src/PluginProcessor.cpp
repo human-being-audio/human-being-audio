@@ -3,229 +3,233 @@
 #include "PluginProcessor.h"
 
 #include "HostSync.h"
-#include "PadSurface.h"
-#include "PluginEditor.h"
 
-#include "engine/Primitives.h"
-
-#include <StudioHistory.h>
+#include <hba/host/parameters.h>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <thread>
 
+namespace {
+using livecut::engine::Settings;
+using P = lc::ParamId;
+
+// Sessions this version saves carry it; one without it was saved by Livecut Redux 2.1 or earlier, whose parameters
+// were other ones, in other units.
+const juce::Identifier kStateVersion{"livecutState"};
+constexpr int kStateVersionValue = 3;
+
+const juce::String kModeId{"mode"};
+const juce::String kSpectralId{"spectral"};
+
+class AdoptCallbackLock {
+  public:
+    explicit AdoptCallbackLock(const juce::CriticalSection& entered) : lock(entered) {}
+    ~AdoptCallbackLock() { lock.exit(); }
+    AdoptCallbackLock(const AdoptCallbackLock&) = delete;
+    AdoptCallbackLock& operator=(const AdoptCallbackLock&) = delete;
+
+  private:
+    const juce::CriticalSection& lock;
+};
+
+float peakOf(const float* samples, int count) {
+    float peak = 0.0f;
+    for (int i = 0; i < count; ++i)
+        peak = std::max(peak, std::abs(samples[i]));
+    return peak;
+}
+} // namespace
+
 LivecutAudioProcessor::LivecutAudioProcessor(livecut::spectral::TestHooks* hooks)
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      parameters(*this, nullptr, "Livecut", livecut::createParameterLayout()), settingsReader(parameters),
-      presets(parameters), spectralTestHooks(hooks) {
-    const auto& all = getParameters();
-    for (int i = 0; i < all.size(); ++i)
-        if (const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(all[i]);
-            ranged == nullptr || !livecut::isPerformanceParameter(ranged->getParameterID().toStdString()))
-            snapshotParameters.push_back(i);
-    // A fresh instance plays the preset it shows.
+      parameters(*this, nullptr, "Livecut", livecut::createParameterLayout()),
+      curves(parameters, lc::defaultModCurves(), juce::Identifier("LivecutModCurves"), true), modulation(parameters),
+      presets(parameters, curves, modulation), reader(parameters), spectralTestHooks(hooks) {
+    parameters.state.setProperty(kStateVersion, kStateVersionValue, nullptr);
+    // A new instance plays the preset it shows.
     if (const int index = presets.indexOf(livecut::Presets::defaultName); index >= 0)
         presets.load(index);
-    startTimer (100);
+    parameters.addParameterListener(kModeId, this);
+    parameters.addParameterListener(kSpectralId, this);
+    startTimer(100);
 }
 
-namespace
-{
-class AdoptCallbackLock
-{
-  public:
-    explicit AdoptCallbackLock (const juce::CriticalSection &entered) : lock (entered) {}
-    ~AdoptCallbackLock ()
-    {
-        lock.exit ();
-    }
-    AdoptCallbackLock (const AdoptCallbackLock &) = delete;
-    AdoptCallbackLock &operator= (const AdoptCallbackLock &) = delete;
-
-  private:
-    const juce::CriticalSection &lock;
-};
-} // namespace
-
-void LivecutAudioProcessor::enterReplacementLock ()
-{
+void LivecutAudioProcessor::enterReplacementLock() {
     // Lifecycle only. A retry must cancel the latest published worker, rather
     // than wait behind an offline callback using a newer uncancelled worker.
-    for (;;)
-    {
+    for (;;) {
         std::shared_ptr<const livecut::spectral::StopHandle> stop;
         {
             const std::lock_guard lock(stopHandleMutex);
             stop = activeStopPublication;
         }
         if (stop)
-            stop->requestStop ();
-        if (getCallbackLock ().tryEnter ())
+            stop->requestStop();
+        if (getCallbackLock().tryEnter())
             return;
-        std::this_thread::yield ();
+        std::this_thread::yield();
     }
 }
 
-bool LivecutAudioProcessor::enterCurrentOperation (std::uint64_t operation)
-{
-    while (configurationGeneration.load (std::memory_order_acquire) == operation)
-    {
-        if (getCallbackLock ().tryEnter ())
+bool LivecutAudioProcessor::enterCurrentOperation(std::uint64_t operation) {
+    while (configurationGeneration.load(std::memory_order_acquire) == operation) {
+        if (getCallbackLock().tryEnter())
             return true;
-        std::this_thread::yield ();
+        std::this_thread::yield();
     }
     return false;
 }
 
-void LivecutAudioProcessor::publishStopHandle ()
-{
+void LivecutAudioProcessor::publishStopHandle() {
     const std::lock_guard lock(stopHandleMutex);
     activeStopPublication = stream ? stream->stopPublication : std::shared_ptr<const livecut::spectral::StopHandle>{};
 }
 
-LivecutAudioProcessor::~LivecutAudioProcessor ()
-{
-    stopTimer ();
+LivecutAudioProcessor::~LivecutAudioProcessor() {
+    stopTimer();
+    parameters.removeParameterListener(kModeId, this);
+    parameters.removeParameterListener(kSpectralId, this);
     std::unique_ptr<livecut::StreamResources> retired;
-    enterReplacementLock ();
+    enterReplacementLock();
     {
-        const AdoptCallbackLock guard (getCallbackLock ());
-        retired = std::move (stream);
-        publishStopHandle ();
+        const AdoptCallbackLock guard(getCallbackLock());
+        retired = std::move(stream);
+        publishStopHandle();
     }
-    retired.reset ();
+    retired.reset();
 }
 
-void LivecutAudioProcessor::prepareToPlay (double sampleRate, int)
-{
+void LivecutAudioProcessor::resetPlayState(lc::Play play, double sampleRate) {
+    gate.prepare(sampleRate);
+    alwaysEntryGain = 1.0f;
+    alwaysEntryStep = 1.0f / static_cast<float>(std::max(1L, std::lround(.005 * sampleRate)));
+    renderPlay = play;
+    gateGain = play == lc::Play::held ? 0.0f : 1.0f;
+    midiNotes = {};
+}
+
+void LivecutAudioProcessor::prepareToPlay(double sampleRate, int) {
     std::unique_ptr<livecut::StreamResources> retired;
     std::uint64_t operation;
-    enterReplacementLock ();
+    enterReplacementLock();
     {
-        const AdoptCallbackLock guard (getCallbackLock ());
-        suspendProcessing (true);
+        const AdoptCallbackLock guard(getCallbackLock());
+        suspendProcessing(true);
         operation = ++configurationGeneration;
         observedTransport = AudioObservation::unknown;
-        retired = std::move (stream);
-        publishStopHandle ();
+        retired = std::move(stream);
+        publishStopHandle();
         processingSampleRate = sampleRate;
         preparationFailed = false;
         publishedModeState = ModeState::unprepared;
     }
-    retired.reset (); // no heavy destruction under our callback guard
-    try
-    {
-        const auto settings = settingsReader.read ();
-        auto prepared = std::make_unique<livecut::StreamResources> (sampleRate, settings.requestedMode, settings.requestedSpectral, spectralTestHooks);
+    retired.reset(); // no heavy destruction under our callback guard
+    try {
+        const auto params = reader.read();
+        const auto settings = livecut::engine::settingsFrom(params);
+        auto prepared = std::make_unique<livecut::StreamResources>(sampleRate, settings.requestedMode,
+                                                                   settings.requestedSpectral, spectralTestHooks);
         livecut::engine::WetHold preparedHold;
-        preparedHold.prepare (sampleRate);
-        auto preparedCapture = livecut::PhraseCapture::prepareStorage (sampleRate);
+        preparedHold.prepare(sampleRate);
+        auto preparedCapture = livecut::PhraseCapture::prepareStorage(sampleRate);
         livecut::PhraseCapture::Prepared retiredCapture;
-        if (!enterCurrentOperation (operation))
+        const auto preparedRoutes = modulation.routes();
+        const auto preparedCurves = curves.all();
+        if (!enterCurrentOperation(operation))
             return;
         {
-            const AdoptCallbackLock guard (getCallbackLock ());
+            const AdoptCallbackLock guard(getCallbackLock());
             if (configurationGeneration != operation)
                 return;
-            padGate.prepare (sampleRate);
-            classicRelease = false;
-            classicEntryGain = 1.0f;
-            classicEntryStep = 1.0f / static_cast<float> (std::lround (.005 * sampleRate));
-            currentMapping = livecut::engine::mapPad (padGate.activeProgram (), settings.padX, settings.padY, {});
-            const auto effective = effectiveSettings (settings);
-            renderSettings = effective; // a first context never counts as a surface switch
-            preparedHold.request (effective.hold);
-            prepared->cutter.setIdle (settings.surface == livecut::Surface::pad);
-            padGain = settings.surface == livecut::Surface::pad ? 0.0f : 1.0f;
-            std::swap (wetHold, preparedHold);
-            retiredCapture = capture.rolling ().installPrepared (std::move (preparedCapture));
-            mixer.prepare(sampleRate, effective.wet, effective.outputTrimDb, effective.subAnchorHz, effective.limiter);
-            midiPadMask = 0;
-            display.midiPadMask.store(0, std::memory_order_relaxed);
-            clearMidiAxisOverride();
-            lastWaveformBin = livecut::DisplayState::waveformBins;
-            for (auto& bin : display.waveform)
-                bin.store(0.0f, std::memory_order_relaxed);
-            for (auto& bin : display.sliceMarks)
-                bin.store(0.0f, std::memory_order_relaxed);
-            spectralMix.reset (sampleRate, 0.002);
-            spectralMix.setCurrentAndTargetValue (effective.spectralMix);
+            const auto play = static_cast<lc::Play>(params.choice(P::play));
+            resetPlayState(play, sampleRate);
+            prepared->cutter.setIdle(play == lc::Play::held);
+            prepared->cutter.setBlockSettingsSource(&runtime);
+            runtime.prepare(sampleRate);
+            audioRoutes = preparedRoutes;
+            audioCurves = preparedCurves;
+            waves.clear();
+            renderSettings = settings; // a first context never counts as a Play switch
+            preparedHold.request(settings.hold);
+            std::swap(wetHold, preparedHold);
+            retiredCapture = capture.rolling().installPrepared(std::move(preparedCapture));
+            mixer.prepare(sampleRate, settings.wet, settings.outputTrimDb, settings.subAnchorHz, settings.limiter);
+            midiWheel = midiPressure = midiSlide = 0.0f;
+            spectralMix.reset(sampleRate, 0.002);
+            spectralMix.setCurrentAndTargetValue(settings.spectralMix);
             processingRunning = false;
             standalonePpq = 0.0;
             haveDelayedDisplay = false;
-            stream = std::move (prepared);
-            publishStopHandle ();
-            publishSpectralConfiguration ();
+            renderedPosition = 0.0;
+            renderedPhrase = publishedPhrase = previousPhraseNumber = completedPhraseNumber = 0;
+            framesSincePublish = 0;
+            stream = std::move(prepared);
+            publishStopHandle();
+            publishSpectralConfiguration();
             declaredLatency = stream->latency;
-            publishTransformDisplay ();
+            publishTransformDisplay();
             ++configurationGeneration;
-            display.hold = wetHold.state ();
+            display.hold = wetHold.state();
             display.status = livecut::DisplayState::Status::waitingForHost;
         }
-    }
-    catch (const std::exception &)
-    {
-        if (!enterCurrentOperation (operation))
+    } catch (const std::exception&) {
+        if (!enterCurrentOperation(operation))
             return;
-        const AdoptCallbackLock guard (getCallbackLock ());
+        const AdoptCallbackLock guard(getCallbackLock());
         if (configurationGeneration != operation)
             return;
         preparationFailed = true;
         declaredLatency = 0;
-        capture.rolling ().interrupt ();
-        wetHold.interrupt ();
-        display.hold = wetHold.state ();
+        capture.rolling().interrupt();
+        wetHold.interrupt();
+        display.hold = wetHold.state();
         display.status = livecut::DisplayState::Status::preparationError;
         publishedModeState = ModeState::error;
     }
-    reconcileLatency ();
+    reconcileLatency();
 }
 
-void LivecutAudioProcessor::releaseResources ()
-{
+void LivecutAudioProcessor::releaseResources() {
     std::unique_ptr<livecut::StreamResources> retired;
-    enterReplacementLock ();
+    enterReplacementLock();
     {
-        const AdoptCallbackLock guard (getCallbackLock ());
-        suspendProcessing (true);
+        const AdoptCallbackLock guard(getCallbackLock());
+        suspendProcessing(true);
         ++configurationGeneration;
-        retired = std::move (stream);
-        publishStopHandle ();
-        capture.rolling ().interrupt ();
-        wetHold.interrupt ();
+        retired = std::move(stream);
+        publishStopHandle();
+        capture.rolling().interrupt();
+        wetHold.interrupt();
         haveDelayedDisplay = false;
-        display.hold = wetHold.state ();
+        display.hold = wetHold.state();
         observedTransport = AudioObservation::unknown;
         preparationFailed = false;
         publishedModeState = ModeState::unprepared;
     }
-    retired.reset ();
+    retired.reset();
     // Deactivation discards PCM, retaining the complete declared L0+Ds contract.
-    reconcileLatency ();
+    reconcileLatency();
 }
 
-void LivecutAudioProcessor::reconcileLatency ()
-{
+void LivecutAudioProcessor::reconcileLatency() {
     // Claim setter ownership under the guard, then call listeners off-guard.
     // Reentrant/concurrent lifecycle calls return pending instead of invoking
     // another setter while the owner is inside a host notification.
-    for (int attempt = 0; attempt < 2; ++attempt)
-    {
+    for (int attempt = 0; attempt < 2; ++attempt) {
         std::uint64_t generation;
         int desired;
         {
-            const juce::ScopedTryLock guard (getCallbackLock ());
-            if (!guard.isLocked ())
-            {
+            const juce::ScopedTryLock guard(getCallbackLock());
+            if (!guard.isLocked()) {
                 applyPending = true;
                 publishedModeState = ModeState::pendingHostChange;
                 return;
             }
-            if (latencyUpdateInProgress)
-            {
+            if (latencyUpdateInProgress) {
                 applyPending = true;
                 publishedModeState = ModeState::pendingHostChange;
                 return;
@@ -234,40 +238,37 @@ void LivecutAudioProcessor::reconcileLatency ()
             generation = configurationGeneration;
             desired = declaredLatency;
         }
-        if (getLatencySamples () != desired)
-            setLatencySamples (desired);
+        if (getLatencySamples() != desired)
+            setLatencySamples(desired);
         {
-            const juce::ScopedTryLock guard (getCallbackLock ());
-            if (!guard.isLocked ())
-            {
+            const juce::ScopedTryLock guard(getCallbackLock());
+            if (!guard.isLocked()) {
                 // This setter has returned and remains the sole owner until
                 // this release. Leave reconciliation for a later safe attempt.
                 applyPending = true;
                 publishedModeState = ModeState::pendingHostChange;
-                latencyUpdateInProgress.store (false, std::memory_order_release);
+                latencyUpdateInProgress.store(false, std::memory_order_release);
                 return;
             }
             latencyUpdateInProgress = false;
             if (generation != configurationGeneration)
                 continue;
-            if (getLatencySamples () != desired)
+            if (getLatencySamples() != desired)
                 continue;
-            publishedLatency.store (desired, std::memory_order_release);
+            publishedLatency.store(desired, std::memory_order_release);
             publishedGeneration = configurationGeneration;
-            if (stream != nullptr)
-            {
-                publishedMode.store (stream->mode, std::memory_order_release);
-                publishedSpectral.store (stream->spectralEnabled, std::memory_order_release);
+            if (stream != nullptr) {
+                publishedMode.store(stream->mode, std::memory_order_release);
+                publishedSpectral.store(stream->spectralEnabled, std::memory_order_release);
                 publishedModeState = ModeState::active;
-                const auto requested = settingsReader.read ();
-                applyPending = requested.requestedMode != stream->mode || requested.requestedSpectral != stream->spectralEnabled;
-            }
-            else
-            {
+                const auto requested = livecut::engine::settingsFrom(reader.read());
+                applyPending =
+                    requested.requestedMode != stream->mode || requested.requestedSpectral != stream->spectralEnabled;
+            } else {
                 publishedModeState = preparationFailed ? ModeState::error : ModeState::unprepared;
                 applyPending = false;
             }
-            suspendProcessing (false); // null resources deliberately produce gated output
+            suspendProcessing(false); // null resources deliberately produce gated output
             return;
         }
     }
@@ -275,46 +276,46 @@ void LivecutAudioProcessor::reconcileLatency ()
     publishedModeState = ModeState::pendingHostChange;
 }
 
-void LivecutAudioProcessor::applyRequestedMode ()
-{
+void LivecutAudioProcessor::applyRequestedMode() {
     applyPending = true;
-    const auto *messages = juce::MessageManager::getInstanceWithoutCreating ();
-    if (messages != nullptr && messages->isThisTheMessageThread ())
-        tryApplyMode ();
+    const auto* messages = juce::MessageManager::getInstanceWithoutCreating();
+    if (messages != nullptr && messages->isThisTheMessageThread())
+        tryApplyMode();
 }
 
-void LivecutAudioProcessor::timerCallback ()
-{
-    if (applyPending.load (std::memory_order_acquire))
-        tryApplyMode ();
+void LivecutAudioProcessor::parameterChanged(const juce::String&, float) {
+    // Mode or Spectral, from the editor or the host (any thread): the timer applies it once the host stops. A preset
+    // load or a session restore asks at once (applyRequestedMode).
+    applyPending.store(true, std::memory_order_release);
 }
 
-void LivecutAudioProcessor::tryApplyMode ()
-{
-    const auto requested = settingsReader.read ();
+void LivecutAudioProcessor::timerCallback() {
+    if (applyPending.load(std::memory_order_acquire))
+        tryApplyMode();
+}
+
+void LivecutAudioProcessor::tryApplyMode() {
+    const auto requested = livecut::engine::settingsFrom(reader.read());
     double rate = 0.0;
     std::uint64_t generation = 0;
     bool reconcile = false;
     {
-        const juce::ScopedTryLock guard (getCallbackLock ());
-        if (!guard.isLocked ())
+        const juce::ScopedTryLock guard(getCallbackLock());
+        if (!guard.isLocked())
             return;
         if (latencyUpdateInProgress)
             return; // the setter owner must publish or leave reconciliation pending
         // Configuration coherence precedes EVERY mode-choice eligibility return,
         // including null/error resources and unavailable transport evidence.
         reconcile = publishedGeneration != configurationGeneration;
-        if (!reconcile)
-        {
-            if (stream == nullptr)
-            {
+        if (!reconcile) {
+            if (stream == nullptr) {
                 publishedModeState = preparationFailed ? ModeState::error : ModeState::unprepared;
                 applyPending = false; // a future prepare applies the persisted request
                 return;
             }
-            if (stream->mode == requested.requestedMode && stream->spectralEnabled == requested.requestedSpectral && !stream->fault &&
-                (!stream->spectral || stream->spectral->fault () == livecut::spectral::Fault::none))
-            {
+            if (stream->mode == requested.requestedMode && stream->spectralEnabled == requested.requestedSpectral &&
+                !stream->fault && (!stream->spectral || stream->spectral->fault() == livecut::spectral::Fault::none)) {
                 publishedModeState = ModeState::active;
                 applyPending = false;
                 return;
@@ -331,26 +332,25 @@ void LivecutAudioProcessor::tryApplyMode ()
             rate = processingSampleRate;
         }
     }
-    if (reconcile)
-    {
-        reconcileLatency ();
+    if (reconcile) {
+        reconcileLatency();
         return;
     }
+    const auto stillRequested = [this, &requested] {
+        const auto now = livecut::engine::settingsFrom(reader.read());
+        return now.requestedMode == requested.requestedMode && now.requestedSpectral == requested.requestedSpectral;
+    };
     std::unique_ptr<livecut::StreamResources> prepared;
-    try
-    {
-        prepared = std::make_unique<livecut::StreamResources> (rate, requested.requestedMode, requested.requestedSpectral, spectralTestHooks);
-    }
-    catch (const std::exception &)
-    {
-        const juce::ScopedTryLock guard (getCallbackLock ());
-        if (!guard.isLocked ())
+    try {
+        prepared = std::make_unique<livecut::StreamResources>(rate, requested.requestedMode,
+                                                              requested.requestedSpectral, spectralTestHooks);
+    } catch (const std::exception&) {
+        const juce::ScopedTryLock guard(getCallbackLock());
+        if (!guard.isLocked())
             return;
         if (generation != configurationGeneration)
             return; // obsolete work cannot publish over the current generation
-        if (requested.requestedMode != settingsReader.read ().requestedMode ||
-            requested.requestedSpectral != settingsReader.read ().requestedSpectral)
-        {
+        if (!stillRequested()) {
             applyPending = true;
             publishedModeState = ModeState::pendingHostChange;
             return;
@@ -361,14 +361,13 @@ void LivecutAudioProcessor::tryApplyMode ()
     }
     std::unique_ptr<livecut::StreamResources> retired;
     {
-        const juce::ScopedTryLock guard (getCallbackLock ());
-        if (!guard.isLocked ())
+        const juce::ScopedTryLock guard(getCallbackLock());
+        if (!guard.isLocked())
             return;
         if (generation != configurationGeneration)
             return; // the newer lifecycle owns both its state and retry flag
         if (publishedGeneration != configurationGeneration || !juce::exactlyEqual(rate, processingSampleRate) ||
-            requested.requestedMode != settingsReader.read().requestedMode ||
-            requested.requestedSpectral != settingsReader.read().requestedSpectral) {
+            !stillRequested()) {
             applyPending = true;
             publishedModeState = ModeState::pendingHostChange;
             return; // stale prebuild freed after this guard
@@ -381,55 +380,56 @@ void LivecutAudioProcessor::tryApplyMode ()
                 return;
             }
         }
-        suspendProcessing (true);
+        suspendProcessing(true);
         if (stream->spectral)
-            stream->spectral->requestStop ();
-        retired = std::move (stream);
-        stream = std::move (prepared);
-        publishStopHandle ();
-        publishSpectralConfiguration ();
+            stream->spectral->requestStop();
+        retired = std::move(stream);
+        stream = std::move(prepared);
+        publishStopHandle();
+        publishSpectralConfiguration();
         haveDelayedDisplay = false;
-        lastCutCountBin = 0;
         declaredLatency = stream->latency;
-        publishTransformDisplay ();
+        publishTransformDisplay();
         ++configurationGeneration;
         observedTransport = AudioObservation::unknown;
-        capture.rolling ().interrupt ();
-        wetHold.interrupt ();
-        padGate.reset ();
-        classicRelease = false;
-        classicEntryGain = 1.0f;
-        stream->cutter.setIdle (requested.surface == livecut::Surface::pad);
-        padGain = requested.surface == livecut::Surface::pad ? 0.0f : 1.0f;
-        const auto effective = effectiveSettings (requested);
-        wetHold.request (effective.hold);
-        mixer.prepare(rate, effective.wet, effective.outputTrimDb, effective.subAnchorHz, effective.limiter);
-        spectralMix.reset (rate, 0.002);
-        spectralMix.setCurrentAndTargetValue (effective.spectralMix);
+        capture.rolling().interrupt();
+        wetHold.interrupt();
+        const auto params = reader.read();
+        const auto play = static_cast<lc::Play>(params.choice(P::play));
+        resetPlayState(play, rate);
+        stream->cutter.setIdle(play == lc::Play::held);
+        stream->cutter.setBlockSettingsSource(&runtime);
+        runtime.prepare(rate);
+        waves.clear();
+        renderSettings = livecut::engine::settingsFrom(params);
+        wetHold.request(renderSettings.hold);
+        mixer.prepare(rate, renderSettings.wet, renderSettings.outputTrimDb, renderSettings.subAnchorHz,
+                      renderSettings.limiter);
+        spectralMix.reset(rate, 0.002);
+        spectralMix.setCurrentAndTargetValue(renderSettings.spectralMix);
         processingRunning = false;
-        display.hold = wetHold.state ();
+        renderedPosition = 0.0;
+        renderedPhrase = publishedPhrase = previousPhraseNumber = completedPhraseNumber = 0;
+        display.hold = wetHold.state();
     }
-    retired.reset ();
-    reconcileLatency ();
+    retired.reset();
+    reconcileLatency();
 }
 
-void LivecutAudioProcessor::observeTransport ()
-{
-    const auto *head = getPlayHead ();
-    const auto info = head != nullptr ? head->getPosition () : juce::Optional<juce::AudioPlayHead::PositionInfo>{};
-    observeTransport (info);
+void LivecutAudioProcessor::observeTransport() {
+    const auto* head = getPlayHead();
+    const auto info = head != nullptr ? head->getPosition() : juce::Optional<juce::AudioPlayHead::PositionInfo>{};
+    observeTransport(info);
 }
 
-void LivecutAudioProcessor::observeTransport (const juce::Optional<juce::AudioPlayHead::PositionInfo> &info)
-{
-    observedTransport.store (!info                   ? AudioObservation::unknown
-                             : info->getIsPlaying () ? AudioObservation::playing
-                                                     : AudioObservation::stopped,
-                             std::memory_order_release);
+void LivecutAudioProcessor::observeTransport(const juce::Optional<juce::AudioPlayHead::PositionInfo>& info) {
+    observedTransport.store(!info                  ? AudioObservation::unknown
+                            : info->getIsPlaying() ? AudioObservation::playing
+                                                   : AudioObservation::stopped,
+                            std::memory_order_release);
 }
 
-bool LivecutAudioProcessor::isBusesLayoutSupported (const BusesLayout &layouts) const
-{
+bool LivecutAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     // Supports Stereo->Stereo and Mono->Stereo (input duplicated to stereo before panning/cutting).
     const auto in = layouts.getMainInputChannelSet();
     const auto out = layouts.getMainOutputChannelSet();
@@ -438,77 +438,60 @@ bool LivecutAudioProcessor::isBusesLayoutSupported (const BusesLayout &layouts) 
 }
 
 void LivecutAudioProcessor::handleMidiInput(const juce::MidiBuffer& midi) {
+    // Any note held holds Cut (Play: Held); CC1 is the Wheel, CC74 Slide (0 at 64) and channel pressure Pressure.
     for (const auto meta : midi) {
         if (meta.numBytes <= 0 || meta.numBytes > 3)
             continue;
         const auto msg = meta.getMessage();
         if (msg.isNoteOn()) {
-            const int note = msg.getNoteNumber();
-            if (note >= 36 && note <= 43) {
-                const int prog = note - 36;
-                midiPadMask |= static_cast<std::uint8_t>(1u << static_cast<unsigned>(prog));
-                midiActiveProgram = prog;
-            }
+            const auto note = static_cast<unsigned>(msg.getNoteNumber()) & 127u;
+            midiNotes[note / 64u] |= std::uint64_t{1} << (note % 64u);
+            midiPressed = true; // a note on and off inside one buffer still holds Cut for that buffer
         } else if (msg.isNoteOff()) {
-            const int note = msg.getNoteNumber();
-            if (note >= 36 && note <= 43) {
-                const int prog = note - 36;
-                midiPadMask &= static_cast<std::uint8_t>(~(1u << static_cast<unsigned>(prog)));
-                if (midiPadMask != 0 && prog == midiActiveProgram) {
-                    for (int p = 7; p >= 0; --p) {
-                        if ((midiPadMask & static_cast<std::uint8_t>(1u << static_cast<unsigned>(p))) != 0) {
-                            midiActiveProgram = p;
-                            break;
-                        }
-                    }
-                }
-            }
+            const auto note = static_cast<unsigned>(msg.getNoteNumber()) & 127u;
+            midiNotes[note / 64u] &= ~(std::uint64_t{1} << (note % 64u));
         } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
-            midiPadMask = 0;
+            midiNotes = {};
+        } else if (msg.isResetAllControllers()) {
+            midiWheel = midiPressure = midiSlide = 0.0f;
         } else if (msg.isController()) {
-            const int cc = msg.getControllerNumber();
-            const float norm = static_cast<float>(msg.getControllerValue()) / 127.0f;
-            if (cc == 1)
-                midiXOverride.store(norm, std::memory_order_relaxed);
-            else if (cc == 74)
-                midiYOverride.store(norm, std::memory_order_relaxed);
+            const auto value = static_cast<float>(msg.getControllerValue());
+            if (msg.getControllerNumber() == 1)
+                midiWheel = value / 127.0f;
+            else if (msg.getControllerNumber() == 74)
+                midiSlide = std::clamp((value - 64.0f) / 63.0f, -1.0f, 1.0f);
         } else if (msg.isChannelPressure()) {
-            midiYOverride.store(static_cast<float>(msg.getChannelPressureValue()) / 127.0f, std::memory_order_relaxed);
-        } else if (msg.isAftertouch()) {
-            midiYOverride.store(static_cast<float>(msg.getAfterTouchValue()) / 127.0f, std::memory_order_relaxed);
+            midiPressure = static_cast<float>(msg.getChannelPressureValue()) / 127.0f;
         }
     }
-    display.midiPadMask.store(midiPadMask, std::memory_order_relaxed);
 }
 
 void LivecutAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     handleMidiInput(midi);
-    process (buffer, false);
+    process(buffer, false);
 }
 
 void LivecutAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     handleMidiInput(midi);
     // Keep Live's original host bypass contract. Studio always advances its
     // physical/analysis/render clocks, selecting unity delayed raw at the end.
-    if (isSuspended () || stream == nullptr)
-    {
-        buffer.clear ();
+    if (isSuspended() || stream == nullptr) {
+        buffer.clear();
         return;
     }
     if (stream->mode == livecut::ProcessingMode::studio || stream->spectralEnabled)
-        process (buffer, true);
-    else if (buffer.getNumSamples () > 0)
-        observeTransport ();
+        process(buffer, true);
+    else if (buffer.getNumSamples() > 0)
+        observeTransport();
 }
 
-void LivecutAudioProcessor::failStream ()
-{
+void LivecutAudioProcessor::failStream() {
     stream->fault = true;
-    capture.rolling ().interrupt ();
-    wetHold.interrupt ();
-    display.hold = wetHold.state ();
+    capture.rolling().interrupt();
+    wetHold.interrupt();
+    display.hold = wetHold.state();
     if (stream->spectral)
-        display.spectralFault = stream->spectral->fault ();
+        display.spectralFault = stream->spectral->fault();
     display.status = livecut::DisplayState::Status::streamError;
 }
 
@@ -532,65 +515,113 @@ void LivecutAudioProcessor::passDelayedRaw(float* left, float* right, int first,
     }
 }
 
-void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypass)
-{
+void LivecutAudioProcessor::beginRenderBlock(const livecut::RenderContext& context, std::int64_t renderFrame,
+                                             bool newEpoch) {
+    auto& resources = *stream;
+    auto& cutter = resources.cutter;
+    const auto& in = context.inputs;
+    const auto play = static_cast<lc::Play>(in.params.choice(P::play));
+    if (play == lc::Play::held) {
+        const auto fromAlways = renderPlay == lc::Play::always;
+        if (newEpoch || !context.running || (fromAlways && !cutter.isCutting())) {
+            // Closed and idle; a latched Cut reopens the gate on the first sample.
+            gate.resync();
+            gateGain = 0.0f;
+            cutter.setIdle(true);
+        } else if (fromAlways) {
+            // Always was mid-cut: let go like a lifted finger rather than cut to the input.
+            gate.arm();
+            gateGain = 1.0f;
+        }
+    } else {
+        // From Held, Always's cuts fade in over the input rather than cut to it.
+        if (newEpoch || !context.running)
+            alwaysEntryGain = 1.0f;
+        else if (renderPlay == lc::Play::held)
+            alwaysEntryGain = cutter.isCutting() ? gateGain : 0.0f;
+        cutter.setIdle(false);
+        gateGain = 1.0f;
+    }
+    renderPlay = play;
+    processingBeatsPerSample = context.timing.bpm / 60.0 / processingSampleRate;
+    processingBeatsPerBar = context.timing.beatsPerBar;
+    processingBpm = context.timing.bpm;
+    display.bpm = context.timing.bpm;
+    display.beatsPerBar = context.timing.beatsPerBar;
+    if (!resources.spectral && context.resetHold)
+        wetHold.interrupt();
+
+    // The modulation is clocked where the Cutter renders: Studio's half second late, at the context's own place.
+    cutter.setBlockSettingsSource(&runtime);
+    runtime.setParams(in.params);
+    runtime.setPerformance(in.wheel, in.pressure, in.slide);
+    runtime.setRoutes(resources.rendering->patch.routes);
+    runtime.setCurves(resources.rendering->patch.curves);
+    runtime.beginBlock({context.ppq, context.position, context.timing, renderFrame}, cutter);
+    applyRenderSettings(runtime.settings());
+}
+
+void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypass) {
     juce::ScopedNoDenormals noDenormals;
-    if (isSuspended () || stream == nullptr)
-    {
-        buffer.clear ();
+    if (isSuspended() || stream == nullptr) {
+        buffer.clear();
         if (stream == nullptr)
             display.status = livecut::DisplayState::Status::preparationError;
         return;
     }
-    auto &resources = *stream;
+    auto& resources = *stream;
     const auto frames = buffer.getNumSamples();
     // Mono-to-stereo bus support: mirror mono input onto right output channel before processing.
     if (getTotalNumInputChannels() == 1 && buffer.getNumChannels() >= 2 && frames > 0)
         buffer.copyFrom(1, 0, buffer, 0, 0, frames);
-    if (resources.fault || (resources.spectral && resources.spectral->fault () != livecut::spectral::Fault::none))
-    {
+    if (buffer.getNumChannels() >= 1) {
+        inputPeakL = peakOf(buffer.getReadPointer(0), frames);
+        inputPeakR = buffer.getNumChannels() >= 2 ? peakOf(buffer.getReadPointer(1), frames) : inputPeakL;
+    }
+    if (resources.fault || (resources.spectral && resources.spectral->fault() != livecut::spectral::Fault::none)) {
         if (frames > 0)
-            observeTransport ();
-        failStream ();
+            observeTransport();
+        failStream();
         // Graceful fallback on Spectral worker deadline: delayed dry input instead of brick-muting.
         if (resources.spectral && resources.spectral->fault() == livecut::spectral::Fault::deadline &&
             buffer.getNumChannels() >= 1) {
             passDelayedRaw(buffer.getWritePointer(0),
                            buffer.getNumChannels() >= 2 ? buffer.getWritePointer(1) : nullptr, 0, frames);
-            return;
+        } else {
+            buffer.clear();
         }
-        buffer.clear ();
+        publishTelemetry(buffer, true);
         return;
     }
     if (frames == 0 || buffer.getNumChannels() < 1)
         return;
-    livecut::RenderContext input;
-    input.settings = settingsReader.read ();
-    // Apply MIDI C1-G1 Pad triggering & CC1/CC74/AT -> X/Y when on the Pad surface.
-    if (input.settings.surface == livecut::Surface::pad) {
-        if (midiPadMask != 0) {
-            input.settings.padProgram = static_cast<livecut::engine::PadProgram>(midiActiveProgram);
-            input.settings.padTouch = true;
-        }
-        const float mx = midiXOverride.load(std::memory_order_relaxed);
-        const float my = midiYOverride.load(std::memory_order_relaxed);
-        if (mx >= 0.0f)
-            input.settings.padX = mx;
-        if (my >= 0.0f)
-            input.settings.padY = my;
+    modulation.pull(audioRoutes);
+    curves.pull(audioCurves);
+    if (!resources.recordPatch({audioRoutes, audioCurves})) {
+        failStream();
+        buffer.clear();
+        publishTelemetry(buffer, true);
+        return;
     }
+    livecut::RenderContext input;
+    input.inputs.params = reader.read();
+    input.inputs.wheel = midiWheel;
+    input.inputs.pressure = midiPressure;
+    input.inputs.slide = midiSlide;
+    input.inputs.cutHeld =
+        midiNotes[0] != 0 || midiNotes[1] != 0 || midiPressed || editorCutHeld.load(std::memory_order_relaxed);
+    midiPressed = false;
     input.bypass = bypass;
-    input.resetHold = resetHoldRequested.exchange (false, std::memory_order_acq_rel);
-    const auto *head = getPlayHead ();
-    const auto info = head != nullptr ? head->getPosition () : juce::Optional<juce::AudioPlayHead::PositionInfo>{};
-    observeTransport (info);
-    const auto sync = info ? livecut::hostSync (*info) : std::nullopt;
-    if (sync)
-    {
+    input.resetHold = resetHoldRequested.exchange(false, std::memory_order_acq_rel);
+    const auto* head = getPlayHead();
+    const auto info = head != nullptr ? head->getPosition() : juce::Optional<juce::AudioPlayHead::PositionInfo>{};
+    observeTransport(info);
+    const auto sync = info ? livecut::hostSync(*info) : std::nullopt;
+    if (sync) {
         input.running = true;
         input.timing = sync->timing;
         input.position = sync->position;
-        input.ppq = *info->getPpqPosition ();
+        input.ppq = *info->getPpqPosition();
     } else if (wrapperType == wrapperType_Standalone && processingSampleRate > 0.0) {
         constexpr double standaloneBpm = 168.0;
         constexpr double standaloneBeatsPerBar = 4.0;
@@ -600,33 +631,37 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
         input.position = {bar, standalonePpq - static_cast<double>(bar) * standaloneBeatsPerBar};
         input.ppq = standalonePpq;
         standalonePpq += (standaloneBpm / 60.0 / processingSampleRate) * static_cast<double>(frames);
+    } else if (info) {
+        // Stopped: where the host is, and its tempo, for the display (nothing cuts).
+        const auto ppq = info->getPpqPosition().orFallback(0.0);
+        const auto bpm = info->getBpm().orFallback(input.timing.bpm);
+        input.ppq = std::isfinite(ppq) ? ppq : 0.0;
+        if (std::isfinite(bpm) && bpm > 0.0)
+            input.timing.bpm = bpm;
     }
-    if (!resources.appendContext (input, frames, transportEpochCounter))
-    {
-        failStream ();
-        buffer.clear ();
+    if (!resources.appendContext(input, frames, transportEpochCounter)) {
+        failStream();
+        buffer.clear();
+        publishTelemetry(buffer, true);
         return;
     }
-    struct SpectralCallback
-    {
-        livecut::spectral::Stage *stage;
-        SpectralCallback (livecut::spectral::Stage *s, bool offline) : stage (s)
-        {
+    struct SpectralCallback {
+        livecut::spectral::Stage* stage;
+        SpectralCallback(livecut::spectral::Stage* s, bool offline) : stage(s) {
             if (stage)
-                stage->beginCallback (offline ? livecut::spectral::Execution::offline : livecut::spectral::Execution::realtime);
+                stage->beginCallback(offline ? livecut::spectral::Execution::offline
+                                             : livecut::spectral::Execution::realtime);
         }
-        ~SpectralCallback ()
-        {
+        ~SpectralCallback() {
             if (stage)
-                stage->endCallback ();
+                stage->endCallback();
         }
-    } callback (resources.spectral.get (), isNonRealtime ()); // snapshot explicit host mode once
+    } callback(resources.spectral.get(), isNonRealtime()); // snapshot explicit host mode once
     bool produced = false;
     mixer.resetGainReductionMeter();
     float* ch0 = buffer.getWritePointer(0);
     float* ch1 = buffer.getNumChannels() >= 2 ? buffer.getWritePointer(1) : nullptr;
-    for (int i = 0; i < frames; ++i)
-    {
+    for (int i = 0; i < frames; ++i) {
         auto& left = ch0[i];
         float monoRight = left;
         auto& right = ch1 != nullptr ? ch1[i] : monoRight;
@@ -635,197 +670,133 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
         if (!std::isfinite(right))
             right = 0.0f;
         const auto physical = resources.inputFrame;
-        if (!resources.cutter.ingestInputFrame (physical, {left, right}) || !resources.detector.process (physical, left, right))
-        {
-            failStream ();
-            buffer.clear (i, frames - i);
+        if (!resources.cutter.ingestInputFrame(physical, {left, right}) ||
+            !resources.detector.process(physical, left, right)) {
+            failStream();
+            buffer.clear(i, frames - i);
             break;
         }
         ++resources.inputFrame;
-        const auto rendered = resources.timeline.renderFrame (physical);
-        if (!rendered)
-        {
+        const auto rendered = resources.timeline.renderFrame(physical);
+        if (!rendered) {
             left = right = 0.0f;
             continue;
         }
-        if (*rendered != resources.nextRender)
-        {
-            failStream ();
-            buffer.clear (i, frames - i);
+        if (*rendered != resources.nextRender) {
+            failStream();
+            buffer.clear(i, frames - i);
             break;
         }
         livecut::spectral::Packet packet;
         packet.sourceFrame = *rendered;
-        const juce::ScopedValueSetter<livecut::spectral::Packet *> collecting (collectingPacket, resources.spectral ? &packet : nullptr);
-        const juce::ScopedValueSetter<bool> beforePhase (collectingAfter, false);
+        const juce::ScopedValueSetter<livecut::spectral::Packet*> collecting(collectingPacket,
+                                                                             resources.spectral ? &packet : nullptr);
+        const juce::ScopedValueSetter<bool> beforePhase(collectingAfter, false);
         const auto firstContextSample = !resources.rendering;
-        if (firstContextSample)
-        {
+        if (firstContextSample) {
             if (!resources.beginRendering(*rendered) || resources.rendering->offset != 0) {
-                failStream ();
-                buffer.clear (i, frames - i);
+                failStream();
+                buffer.clear(i, frames - i);
                 break;
             }
             const auto& context = resources.rendering->context;
             const auto newEpoch = resources.renderEpoch != resources.rendering->transportEpoch;
             resources.renderEpoch = resources.rendering->transportEpoch;
             if (newEpoch)
-                resources.cutter.resetRendering ();
-            if (context.settings.surface == livecut::Surface::pad)
-            {
-                // renderSettings still holds the surface the last context rendered with.
-                const auto fromClassic = renderSettings.surface == livecut::Surface::classic;
-                if (newEpoch || !context.running || (fromClassic && !resources.cutter.isCutting ()))
-                {
-                    // Closed and idle; a latched Hold reopens the gate on the first sample.
-                    padGate.resync ();
-                    padGain = 0.0f;
-                    classicRelease = false;
-                    resources.cutter.setIdle (true);
-                }
-                else if (fromClassic)
-                {
-                    // Classic was mid-cut: let go like a lifted finger rather than cut to the input.
-                    padGate.arm ();
-                    padGain = 1.0f;
-                    classicRelease = true;
-                }
-                const auto mapping = livecut::engine::mapPad (padGate.activeProgram (), context.settings.padX,
-                                                             context.settings.padY, currentMapping.zones);
-                if (padGate.engaged () && !classicRelease && !livecut::engine::sameDiscreteState (mapping, currentMapping))
-                    resources.cutter.restartAtNextUnit ();
-                currentMapping = mapping;
-            }
-            else
-            {
-                // From the Pad surface, Classic's cuts fade in over the input rather than cut to it.
-                if (newEpoch || !context.running)
-                    classicEntryGain = 1.0f;
-                else if (renderSettings.surface == livecut::Surface::pad)
-                    classicEntryGain = resources.cutter.isCutting () ? padGain : 0.0f;
-                resources.cutter.setIdle (false);
-                padGain = 1.0f;
-                classicRelease = false;
-            }
-            processingBeatsPerSample = context.timing.bpm / 60.0 / processingSampleRate;
-            processingBeatsPerBar = context.timing.beatsPerBar;
-            display.bpm = context.timing.bpm;
-            display.beatsPerBar = context.timing.beatsPerBar;
-            if (!resources.spectral && context.resetHold)
-                wetHold.interrupt ();
-            applyRenderSettings (context.settings);
+                resources.cutter.resetRendering();
+            beginRenderBlock(context, *rendered, newEpoch);
             if (!resources.spectral)
                 processingRunning = context.running;
             if (context.running)
-                resources.cutter.beginRenderContext (context.timing, context.position, *rendered, i, this);
+                resources.cutter.beginRenderContext(context.timing, context.position, *rendered, i, this);
             else if (newEpoch)
-                discontinuity (i);
+                discontinuity(i);
         }
-        const auto raw = resources.cutter.rawInputFrame (*rendered);
-        if (!raw)
-        {
-            failStream ();
-            buffer.clear (i, frames - i);
+        const auto raw = resources.cutter.rawInputFrame(*rendered);
+        if (!raw) {
+            failStream();
+            buffer.clear(i, frames - i);
             break;
         }
         const auto& context = resources.rendering->context;
         packet.epoch = resources.rendering->transportEpoch;
-        if (resources.spectral)
-        {
+        if (resources.spectral) {
             packet.raw = {raw->left, raw->right};
-            packet.spectral = {renderSettings.spectralFreeze, renderSettings.spectralSmearMs, spectralMix.getNextValue ()};
-            packet.output = {processingBeatsPerSample, renderSettings.wet, renderSettings.outputTrimDb, context.running,
-                             context.bypass, renderSettings.hold, firstContextSample && context.resetHold};
+            packet.spectral = {renderSettings.spectralFreeze, renderSettings.spectralSmearMs,
+                               spectralMix.getNextValue()};
+            packet.output = {processingBeatsPerSample,
+                             renderSettings.wet,
+                             renderSettings.outputTrimDb,
+                             context.running,
+                             context.bypass,
+                             renderSettings.hold,
+                             firstContextSample && context.resetHold};
         }
         left = raw->left;
         right = raw->right;
-        if (context.running)
-        {
-            if (context.settings.surface == livecut::Surface::pad)
-            {
-                if (!resources.cutter.isTimingSupported ())
-                {
-                    padGate.reset ();
-                    padGain = 0.0f;
-                    classicRelease = false;
-                    resources.cutter.setIdle (true);
-                }
-                else
-                {
-                    const auto& settings = context.settings;
-                    const auto position = resources.cutter.renderPosition ();
-                    const auto step = padGate.process(
-                        {false, settings.padTouch, settings.padHold, settings.padProgram, settings.padQuantize},
+        if (context.running) {
+            auto& cutter = resources.cutter;
+            if (renderPlay == lc::Play::held) {
+                if (!cutter.isTimingSupported()) {
+                    gate.resync(); // closed, but a latched Cut stays latched
+                    gateGain = 0.0f;
+                    cutter.setIdle(true);
+                } else {
+                    const auto position = cutter.renderPosition();
+                    const auto touch = renderSettings.held || context.inputs.cutHeld;
+                    const auto step = gate.process(
+                        {false, touch, renderSettings.latch, livecut::engine::PadProgram::cut, renderSettings.quantize},
                         position.beatsIntoBar, processingBeatsPerSample);
-                    if (classicRelease && (step.idle || padGate.open ()))
-                    {
-                        // Faded to the input, or touched: from here the pad's program plays.
-                        classicRelease = false;
-                        applyRenderSettings (settings);
-                    }
-                    if (step.programChanged)
-                    {
-                        currentMapping = livecut::engine::mapPad (padGate.activeProgram (), settings.padX, settings.padY, {-1, -1});
-                        applyRenderSettings (settings);
-                        // Classic's releasing cuts are not the program's to restart.
-                        if (!classicRelease)
-                            resources.cutter.restartAtNextUnit ();
-                    }
-                    resources.cutter.setIdle (step.idle);
-                    padGain = step.gain;
+                    cutter.setIdle(step.idle);
+                    gateGain = step.gain;
                 }
             }
-            resources.cutter.renderOne (*rendered, left, right, i, this);
-        }
-        else if (!resources.spectral)
-            mixer.process (raw->left, raw->right, left, right);
+            cutter.renderOne(*rendered, left, right, i, this);
+            if (cutter.isCutting()) {
+                // Where the sample just rendered ends in its phrase, before swing, while its context is open.
+                renderedPosition = cutter.renderPhrasePosition();
+                renderedPhrase = cutter.phraseNumber();
+            }
+        } else if (!resources.spectral)
+            mixer.process(raw->left, raw->right, left, right);
         if (resources.spectral)
             packet.processed = {left, right};
-        else
-        {
+        else {
             produced = true;
-            if (context.bypass)
-            {
+            if (context.bypass) {
                 left = raw->left;
                 right = raw->right;
             }
             if (context.running)
-                capture.rolling ().push (left, right);
+                capture.rolling().push(left, right);
         }
-        // Original position at this sample's exclusive end. It cannot be read
-        // later from a Cutter whose phrase/context may already have retired.
-        const auto position =
-            ((static_cast<double>(context.position.bar) - static_cast<double>(resources.cutter.phraseStartBar())) +
-             (context.position.beatsIntoBar +
-              static_cast<double>(resources.rendering->offset + 1) * processingBeatsPerSample) /
-                 context.timing.beatsPerBar) *
-            resources.cutter.activeUnitsPerBar();
-        processingBeat = context.ppq + static_cast<double> (resources.rendering->offset + 1) * processingBeatsPerSample;
+        processingBeat = context.running ? context.ppq + static_cast<double>(resources.rendering->offset + 1) *
+                                                             processingBeatsPerSample
+                                         : context.ppq;
         ++resources.nextRender;
         const auto contextEnded = ++resources.rendering->offset == resources.rendering->frameCount;
-        if (contextEnded && context.running)
-        {
+        if (contextEnded && context.running) {
             collectingAfter = true;
-            resources.cutter.endRenderContext (i + 1, this);
+            resources.cutter.endRenderContext(i + 1, this);
             collectingAfter = false;
         }
-        if (resources.spectral)
-        {
+        if (resources.spectral) {
             // The display rides with the delayed sample; its counters and states refresh once
             // per 64 rendered frames (and at each new context), its playhead every sample.
             if (firstContextSample || (*rendered & 63) == 0)
                 chunkDisplay = sourceDisplay();
             packet.display = chunkDisplay;
-            packet.display.position = position;
+            packet.display.position = renderedPosition;
+            packet.display.beat = processingBeat;
+            packet.display.phrase = renderedPhrase;
+            packet.display.cutting = resources.cutter.isCutting();
         }
         if (contextEnded)
-            resources.rendering.reset ();
-        if (resources.spectral)
-        {
-            const auto result = resources.spectral->process (packet); // sealed after endRenderContext
-            if (result.recoveryRequired)
-            {
-                failStream ();
+            resources.rendering.reset();
+        if (resources.spectral) {
+            const auto result = resources.spectral->process(packet); // sealed after endRenderContext
+            if (result.recoveryRequired) {
+                failStream();
                 // Graceful delayed-dry fallback on Spectral deadline miss instead of brick-muting remaining samples.
                 if (result.fault == livecut::spectral::Fault::deadline) {
                     const auto delayed = resources.cutter.rawInputFrame(physical - resources.latency);
@@ -837,47 +808,17 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
                 }
                 break;
             }
-            if (result.valid)
-            {
+            if (result.valid) {
                 produced = true;
-                renderSpectralOutput (result, left, right);
-            }
-            else
+                renderSpectralOutput(result, left, right);
+            } else
                 left = right = 0.0f;
         }
         if (!resources.retireBefore(resources.nextRender)) {
-            failStream ();
-            buffer.clear (i, frames - i);
+            failStream();
+            buffer.clear(i, frames - i);
             break;
         }
-    }
-    // Publish lock-free output peak, limiter GR, and live phrase waveform / slice-onset overlay.
-    float peakL = 0.0f;
-    float peakR = 0.0f;
-    const float* outL = buffer.getReadPointer(0);
-    const float* outR = buffer.getNumChannels() >= 2 ? buffer.getReadPointer(1) : outL;
-    for (int i = 0; i < frames; ++i) {
-        peakL = std::max(peakL, std::abs(outL[i]));
-        peakR = std::max(peakR, std::abs(outR[i]));
-    }
-    display.outputPeakL.store(peakL, std::memory_order_relaxed);
-    display.outputPeakR.store(peakR, std::memory_order_relaxed);
-    display.limiterGrDb.store(mixer.gainReductionDb(), std::memory_order_relaxed);
-    const double totalUnits = static_cast<double>(std::max(1, resources.cutter.phraseBarCount()) *
-                                                  std::max(1, resources.cutter.activeUnitsPerBar()));
-    const double normPos = std::clamp(resources.cutter.positionInPhrase() / totalUnits, 0.0, 0.9999);
-    const auto bin = static_cast<std::size_t>(normPos * static_cast<double>(livecut::DisplayState::waveformBins));
-    const float env = std::min(1.0f, std::max(peakL, peakR));
-    if (bin != lastWaveformBin) {
-        display.waveform[bin].store(env, std::memory_order_relaxed);
-        const bool cutEdge = resources.cutter.isCutting() && resources.cutter.player().currentCut() != lastCutCountBin;
-        display.sliceMarks[bin].store(cutEdge ? 1.0f : 0.0f, std::memory_order_relaxed);
-        lastWaveformBin = bin;
-        lastCutCountBin = resources.cutter.player().currentCut();
-    } else {
-        const float prev = display.waveform[bin].load(std::memory_order_relaxed);
-        if (env > prev)
-            display.waveform[bin].store(env, std::memory_order_relaxed);
     }
     // The cutter's display state is published once a block: with the status when audio was produced.
     if (resources.fault || !produced) {
@@ -885,174 +826,234 @@ void LivecutAudioProcessor::process (juce::AudioBuffer<float> &buffer, bool bypa
         display.status =
             resources.fault ? livecut::DisplayState::Status::streamError : livecut::DisplayState::Status::filling;
     } else
-        publishDisplay ();
+        publishDisplay();
+    publishTelemetry(buffer, false);
 }
 
-void LivecutAudioProcessor::dispatchEvent (const livecut::spectral::Event &event)
-{
+void LivecutAudioProcessor::publishTelemetry(const juce::AudioBuffer<float>& output, bool now) {
+    if (stream == nullptr)
+        return;
+    // The editor reads it once a frame: tiny host buffers publish every few, not each.
+    framesSincePublish += output.getNumSamples();
+    if (!now && framesSincePublish < kPublishFrames)
+        return;
+    framesSincePublish = 0;
+    auto& resources = *stream;
+    const auto& cutter = resources.cutter;
+    auto& t = published;
+    // The phrase before the Cutter's, whole as it completed (or as last published, if it was cut short): the
+    // spectral engine still plays its end.
+    if (cutter.phraseNumber() != publishedPhrase) {
+        if (completedPhraseNumber == publishedPhrase)
+            previousPhrase = completedPhrase;
+        else
+            previousPhrase = t.phrase;
+        previousPhraseNumber = publishedPhrase;
+        publishedPhrase = cutter.phraseNumber();
+    }
+    const auto spectralFault =
+        resources.spectral != nullptr && resources.spectral->fault() != livecut::spectral::Fault::none;
+    const auto heardDelayed = resources.spectral != nullptr && haveDelayedDisplay;
+    livecut::engine::HostFacts facts;
+    facts.playing = processingRunning;
+    facts.engaged = renderPlay == lc::Play::always || gate.open();
+    facts.released = renderPlay == lc::Play::held && !gate.engaged();
+    facts.streamError = resources.fault || spectralFault;
+    facts.gateGain = renderPlay == lc::Play::held ? gateGain : alwaysEntryGain;
+    facts.hostPpq = heardDelayed ? delayedDisplay.beat : processingBeat;
+    facts.bpm = processingBpm;
+    facts.beatsPerBar = processingBeatsPerBar;
+    facts.sampleRate = processingSampleRate;
+    facts.latency = declaredLatency;
+    facts.inPeakL = inputPeakL;
+    facts.inPeakR = inputPeakR;
+    // The output's peaks are what left the processor this block (after the spectral engine and the limiter).
+    if (output.getNumChannels() >= 1) {
+        facts.outPeakL = peakOf(output.getReadPointer(0), output.getNumSamples());
+        facts.outPeakR =
+            output.getNumChannels() >= 2 ? peakOf(output.getReadPointer(1), output.getNumSamples()) : facts.outPeakL;
+    }
+    facts.limiterGr = mixer.gainReductionDb();
+    livecut::engine::fillTelemetry(t, cutter, runtime, facts);
+    waves.copyTo(t);
+    if (heardDelayed) {
+        // The sample heard left the Cutter the spectral engine's delay ago: its phrase, its place and the transport.
+        if (delayedDisplay.phrase != cutter.phraseNumber() && delayedDisplay.phrase == previousPhraseNumber)
+            t.phrase = previousPhrase;
+        t.cutting = delayedDisplay.cutting;
+        t.position = delayedDisplay.cutting ? delayedDisplay.position : 0.0;
+    } else if (cutter.isCutting())
+        t.position = renderedPosition;
+    telemetry.publish(t);
+}
+
+void LivecutAudioProcessor::dispatchEvent(const livecut::spectral::Event& event) {
     using Event = livecut::spectral::EventKind;
-    switch (event.kind)
-    {
+    switch (event.kind) {
     case Event::discontinuity:
-        capture.rolling ().interrupt ();
-        wetHold.interrupt ();
+        capture.rolling().interrupt();
+        wetHold.interrupt();
         break;
     case Event::barStarted:
-        wetHold.barStarted ();
+        wetHold.barStarted();
         break;
     case Event::phraseCompleted:
-        capture.rolling ().completePhrase ();
-        wetHold.completePhrase ();
+        capture.rolling().completePhrase();
+        wetHold.completePhrase();
         break;
     case Event::phraseStarted:
-        capture.rolling ().startPhrase (event.fullStart);
-        wetHold.startPhrase (event.fullStart, event.phraseQuarterNotes);
+        capture.rolling().startPhrase(event.fullStart);
+        wetHold.startPhrase(event.fullStart, event.phraseQuarterNotes);
         break;
     }
 }
-void LivecutAudioProcessor::collectOrDispatch (livecut::spectral::Event event)
-{
-    if (!collectingPacket)
-    {
-        dispatchEvent (event);
+void LivecutAudioProcessor::collectOrDispatch(livecut::spectral::Event event) {
+    if (!collectingPacket) {
+        dispatchEvent(event);
         return;
     }
     if (collectingAfter)
-        collectingPacket->after.append (event);
+        collectingPacket->after.append(event);
     else
-        collectingPacket->before.append (event);
+        collectingPacket->before.append(event);
 }
 void LivecutAudioProcessor::discontinuity(int) noexcept HBA_NONBLOCKING {
-    collectOrDispatch ({livecut::spectral::EventKind::discontinuity});
+    collectOrDispatch({livecut::spectral::EventKind::discontinuity});
 }
 void LivecutAudioProcessor::barStarted(int, std::int64_t bar) noexcept HBA_NONBLOCKING {
-    collectOrDispatch ({livecut::spectral::EventKind::barStarted, false, bar});
+    collectOrDispatch({livecut::spectral::EventKind::barStarted, false, bar});
 }
 void LivecutAudioProcessor::phraseCompleted(int) noexcept HBA_NONBLOCKING {
-    collectOrDispatch ({livecut::spectral::EventKind::phraseCompleted});
+    // The phrase whole, before the Cutter starts the next (the telemetry's phrase heard, with the spectral engine).
+    const auto& cutter = stream->cutter;
+    cutter.reportPhrase(completedPhrase);
+    completedPhraseNumber = cutter.phraseNumber();
+    if (runtime.hasPhrase() && runtime.phrase().bar == completedPhrase.bar) {
+        completedPhrase.startPpq = runtime.phrase().startPpq;
+        completedPhrase.bpm = runtime.phrase().bpm;
+        completedPhrase.freeSec = runtime.phrase().freeSec;
+    }
+    const auto carry = cutter.phraseCarry();
+    completedPhrase.fractureOrdinal = carry.fractureOrdinal;
+    completedPhrase.tapeSpinUp = carry.tapeSpinUp ? 1 : 0;
+    completedPhrase.loopHeard = carry.loopHeard ? 1 : 0;
+    collectOrDispatch({livecut::spectral::EventKind::phraseCompleted});
 }
 void LivecutAudioProcessor::phraseStarted(int, bool fullStart) noexcept HBA_NONBLOCKING {
-    collectOrDispatch (
-        {livecut::spectral::EventKind::phraseStarted, fullStart, 0, stream->cutter.phraseBarCount () * processingBeatsPerBar});
+    collectOrDispatch({livecut::spectral::EventKind::phraseStarted, fullStart, 0,
+                       stream->cutter.phraseBarCount() * processingBeatsPerBar});
 }
 void LivecutAudioProcessor::processOutput(int, float dryLeft, float dryRight, float& left,
                                           float& right) noexcept HBA_NONBLOCKING {
-    if (renderSettings.surface == livecut::Surface::pad)
-    {
-        left = dryLeft + padGain * (left - dryLeft);
-        right = dryRight + padGain * (right - dryRight);
+    if (renderPlay == lc::Play::held) {
+        left = dryLeft + gateGain * (left - dryLeft);
+        right = dryRight + gateGain * (right - dryRight);
+    } else if (alwaysEntryGain < 1.0f) {
+        left = dryLeft + alwaysEntryGain * (left - dryLeft);
+        right = dryRight + alwaysEntryGain * (right - dryRight);
+        if (stream->cutter.isCutting())
+            alwaysEntryGain = std::min(1.0f, alwaysEntryGain + alwaysEntryStep);
     }
-    else if (classicEntryGain < 1.0f)
-    {
-        left = dryLeft + classicEntryGain * (left - dryLeft);
-        right = dryRight + classicEntryGain * (right - dryRight);
-        if (stream->cutter.isCutting ())
-            classicEntryGain = std::min (1.0f, classicEntryGain + classicEntryStep);
+    if (!collectingPacket) { // collect inner wet; consumers run at its delayed boundary
+        wetHold.process(left, right, processingBeatsPerSample);
+        mixer.process(dryLeft, dryRight, left, right);
     }
-    if (collectingPacket)
-        return; // collect inner wet; consumers run at its delayed boundary
-    wetHold.process (left, right, processingBeatsPerSample);
-    mixer.process (dryLeft, dryRight, left, right);
+    waves.add(stream->cutter, dryLeft, dryRight, left, right);
 }
-void LivecutAudioProcessor::renderSpectralOutput (const livecut::spectral::Result &result, float &left, float &right)
-{
-    const auto &packet = result.packet;
-    const auto &context = packet.output;
+void LivecutAudioProcessor::renderSpectralOutput(const livecut::spectral::Result& result, float& left, float& right) {
+    const auto& packet = result.packet;
+    const auto& context = packet.output;
     if (context.resetHold)
-        wetHold.interrupt ();
-    wetHold.request (context.hold);
+        wetHold.interrupt();
+    wetHold.request(context.hold);
     mixer.setTargets(context.globalMix, context.trimDb, renderSettings.subAnchorHz, renderSettings.limiter);
     for (std::size_t i = 0; i < packet.before.count; ++i)
-        dispatchEvent (packet.before.items[i]);
-    const auto wet = result.localWet ();
+        dispatchEvent(packet.before.items[i]);
+    const auto wet = result.localWet();
     left = wet.left;
     right = wet.right;
-    if (context.running)
-    {
-        if (!result.holdEligible ())
-            wetHold.startPhrase (false, 0.0); // candidate only, retain held/latest
-        wetHold.process (left, right, context.quarterNotesPerSample);
+    if (context.running) {
+        if (!result.holdEligible())
+            wetHold.startPhrase(false, 0.0); // candidate only, retain held/latest
+        wetHold.process(left, right, context.quarterNotesPerSample);
     }
-    mixer.process (packet.raw.left, packet.raw.right, left, right);
-    if (context.bypass)
-    {
+    mixer.process(packet.raw.left, packet.raw.right, left, right);
+    if (context.bypass) {
         left = packet.raw.left;
         right = packet.raw.right;
     }
     if (context.running)
-        capture.rolling ().push (left, right, result.captureHasWarmup ());
+        capture.rolling().push(left, right, result.captureHasWarmup());
     for (std::size_t i = 0; i < packet.after.count; ++i)
-        dispatchEvent (packet.after.items[i]);
+        dispatchEvent(packet.after.items[i]);
     delayedDisplay = packet.display;
     haveDelayedDisplay = true;
     processingRunning = context.running;
     display.spectralAvailability = result.availability;
 }
 
-void LivecutAudioProcessor::publishSpectralConfiguration ()
-{
+void LivecutAudioProcessor::publishSpectralConfiguration() {
     display.spectralConfigured = stream->spectralEnabled;
     display.spectralFault = livecut::spectral::Fault::none;
     display.spectralAvailability =
         stream->spectralEnabled ? livecut::spectral::Availability::waiting : livecut::spectral::Availability::disabled;
-    display.spectralFftSize = stream->spectral ? stream->spectral->configuration ().size : 0;
-    display.spectralHop = stream->spectral ? stream->spectral->configuration ().hop : 0;
-    display.spectralDelay = stream->spectral ? stream->spectral->latency () : 0;
+    display.spectralFftSize = stream->spectral ? stream->spectral->configuration().size : 0;
+    display.spectralHop = stream->spectral ? stream->spectral->configuration().hop : 0;
+    display.spectralDelay = stream->spectral ? stream->spectral->latency() : 0;
     display.transformEligible = display.attackApplied = display.reverseApplied = display.transformIneligible = 0;
     display.transformReason = livecut::DisplayState::TransformReason::off;
 }
 
-livecut::spectral::DisplaySnapshot LivecutAudioProcessor::sourceDisplay () const
-{
-    const auto &cutter = stream->cutter;
-    const auto &transforms = cutter.transformStats ();
-    const auto &fracture = cutter.fractureDiagnostics ();
-    const auto &resonator = cutter.resonator ().diagnostics ();
-    const auto &route = cutter.routeDiagnostics ();
+livecut::spectral::DisplaySnapshot LivecutAudioProcessor::sourceDisplay() const {
+    const auto& cutter = stream->cutter;
+    const auto& transforms = cutter.transformStats();
+    const auto& fracture = cutter.fractureDiagnostics();
+    const auto& resonator = cutter.resonator().diagnostics();
+    const auto& route = cutter.routeDiagnostics();
     livecut::spectral::DisplaySnapshot result;
     result.transformEligible = transforms.eligible;
     result.attackApplied = transforms.attackAligned;
     result.reverseApplied = transforms.reversed;
     result.transformIneligible = transforms.ineligible;
-    result.transformReason = static_cast<int> (transforms.reason);
-    result.phraseBars = cutter.phraseBarCount ();
-    result.unitsPerBar = cutter.activeUnitsPerBar ();
-    result.blockStart = cutter.blockStartUnits ();
-    result.blockEnd = cutter.blockEndUnits ();
-    result.position = cutter.positionInPhrase ();
+    result.transformReason = static_cast<int>(transforms.reason);
+    result.phraseBars = cutter.phraseBarCount();
+    result.unitsPerBar = cutter.activeUnitsPerBar();
+    result.blockStart = cutter.blockStartUnits();
+    result.blockEnd = cutter.blockEndUnits();
+    result.position = cutter.positionInPhrase();
     result.beat = processingBeat;
-    result.cutting = cutter.isCutting ();
-    result.timingSupported = cutter.isTimingSupported ();
-    result.cutterError = static_cast<int> (cutter.error ());
-    result.fractureFamily = static_cast<int> (fracture.family);
-    result.fractureState = static_cast<int> (fracture.state);
-    result.fractureVoices = static_cast<int> (fracture.activeVoices);
+    result.phrase = cutter.phraseNumber();
+    result.cutting = cutter.isCutting();
+    result.timingSupported = cutter.isTimingSupported();
+    result.cutterError = static_cast<int>(cutter.error());
+    result.fractureFamily = static_cast<int>(fracture.family);
+    result.fractureState = static_cast<int>(fracture.state);
+    result.fractureVoices = static_cast<int>(fracture.activeVoices);
     result.fractureTapeSpeed = fracture.tapeSpeed;
-    result.resonatorState = static_cast<int> (resonator.state);
+    result.resonatorState = static_cast<int>(resonator.state);
     result.resonatorRetuning = resonator.retuning;
     result.resonatorPending = resonator.pending;
-    result.effectRoute = static_cast<int> (route.active);
-    result.requestedEffectRoute = static_cast<int> (route.requested);
+    result.effectRoute = static_cast<int>(route.active);
+    result.requestedEffectRoute = static_cast<int>(route.requested);
     result.effectRouteTransition = route.transitioning;
     return result;
 }
 
-void LivecutAudioProcessor::publishSourceDisplay (const livecut::spectral::DisplaySnapshot &source)
-{
+void LivecutAudioProcessor::publishSourceDisplay(const livecut::spectral::DisplaySnapshot& source) {
     display.transformEligible = source.transformEligible;
     display.attackApplied = source.attackApplied;
     display.reverseApplied = source.reverseApplied;
     display.transformIneligible = source.transformIneligible;
-    display.transformReason = static_cast<livecut::DisplayState::TransformReason> (source.transformReason);
-    display.fractureFamily = static_cast<livecut::engine::FractureProcedure> (source.fractureFamily);
-    display.fractureState = static_cast<livecut::engine::FractureState> (source.fractureState);
+    display.transformReason = static_cast<livecut::DisplayState::TransformReason>(source.transformReason);
+    display.fractureFamily = static_cast<livecut::engine::FractureProcedure>(source.fractureFamily);
+    display.fractureState = static_cast<livecut::engine::FractureState>(source.fractureState);
     display.fractureVoices = source.fractureVoices;
     display.fractureTapeSpeed = source.fractureTapeSpeed;
-    display.resonatorState = static_cast<livecut::engine::Resonator::State> (source.resonatorState);
+    display.resonatorState = static_cast<livecut::engine::Resonator::State>(source.resonatorState);
     display.resonatorRetuning = source.resonatorRetuning;
     display.resonatorPending = source.resonatorPending;
-    display.effectRoute = static_cast<livecut::engine::EffectRoute> (source.effectRoute);
-    display.requestedEffectRoute = static_cast<livecut::engine::EffectRoute> (source.requestedEffectRoute);
+    display.effectRoute = static_cast<livecut::engine::EffectRoute>(source.effectRoute);
+    display.requestedEffectRoute = static_cast<livecut::engine::EffectRoute>(source.requestedEffectRoute);
     display.effectRouteTransition = source.effectRouteTransition;
     display.phraseBars = source.phraseBars;
     display.unitsPerBar = source.unitsPerBar;
@@ -1062,114 +1063,67 @@ void LivecutAudioProcessor::publishSourceDisplay (const livecut::spectral::Displ
     display.beat = source.beat;
 }
 
-void LivecutAudioProcessor::publishTransformDisplay ()
-{
-    if (stream->spectral)
-    {
+void LivecutAudioProcessor::publishTransformDisplay() {
+    if (stream->spectral) {
         if (haveDelayedDisplay)
-            publishSourceDisplay (delayedDisplay);
-    }
-    else
-        publishSourceDisplay (sourceDisplay ());
+            publishSourceDisplay(delayedDisplay);
+    } else
+        publishSourceDisplay(sourceDisplay());
 }
 
-livecut::Settings LivecutAudioProcessor::effectiveSettings (const livecut::Settings& user)
-{
-    if (user.surface == livecut::Surface::classic)
-        return user;
-    if (classicRelease)
-    {
-        auto settings = user;
-        settings.hold = false; // the Pad surface never holds
-        return settings;
-    }
-    return livecut::padSettings (user, currentMapping);
-}
-
-void LivecutAudioProcessor::applyRenderSettings (const livecut::Settings& user)
-{
-    renderSettings = effectiveSettings (user);
-    livecut::applySettings (stream->cutter, renderSettings);
+void LivecutAudioProcessor::applyRenderSettings(const Settings& settings) {
+    renderSettings = settings;
+    livecut::engine::apply(stream->cutter, settings);
     if (stream->spectral)
-        spectralMix.setTargetValue (renderSettings.spectralMix);
-    else
-    {
-        mixer.setTargets(renderSettings.wet, renderSettings.outputTrimDb, renderSettings.subAnchorHz,
-                         renderSettings.limiter);
-        wetHold.request (renderSettings.hold);
+        spectralMix.setTargetValue(settings.spectralMix);
+    else {
+        mixer.setTargets(settings.wet, settings.outputTrimDb, settings.subAnchorHz, settings.limiter);
+        wetHold.request(settings.hold);
     }
 }
 
-void LivecutAudioProcessor::publishDisplay ()
-{
+void LivecutAudioProcessor::publishDisplay() {
     using Status = livecut::DisplayState::Status;
-    display.padActiveProgram = static_cast<int> (padGate.activeProgram ());
-    const auto pending = padGate.pendingProgram ();
-    display.padPendingProgram = pending ? static_cast<int> (*pending) : -1;
-    display.padEngaged = padGate.engaged ();
-    display.hold = wetHold.state ();
-    const auto source = stream->spectral ? delayedDisplay : sourceDisplay ();
-    publishSourceDisplay (source);
-    if (!processingRunning)
-    {
+    display.hold = wetHold.state();
+    const auto source = stream->spectral ? delayedDisplay : sourceDisplay();
+    publishSourceDisplay(source);
+    if (!processingRunning) {
         display.status = Status::waitingForHost;
         return;
     }
-    const auto error = static_cast<livecut::engine::Cutter::Error> (source.cutterError);
-    if (error != livecut::engine::Cutter::Error::none)
-    {
-        display.status = error == livecut::engine::Cutter::Error::planOverflow ? Status::planOverflow : Status::sourceUnavailable;
+    const auto error = static_cast<livecut::engine::Cutter::Error>(source.cutterError);
+    if (error != livecut::engine::Cutter::Error::none) {
+        display.status =
+            error == livecut::engine::Cutter::Error::planOverflow ? Status::planOverflow : Status::sourceUnavailable;
         return;
     }
-    if (!source.timingSupported)
-    {
+    if (!source.timingSupported) {
         display.status = Status::barTooLong;
         return;
     }
-    if (!source.cutting)
-    {
+    if (!source.cutting) {
         display.status = Status::startingSoon;
         return;
     }
     display.status = Status::cutting;
 }
 
-juce::AudioProcessorEditor *LivecutAudioProcessor::createEditor ()
-{
-    return new LivecutAudioProcessorEditor (*this);
-}
+juce::AudioProcessorEditor* LivecutAudioProcessor::createEditor() { return livecut::createEditor(*this); }
 
-bool LivecutAudioProcessor::hasEditor () const
-{
-    return true;
-}
+bool LivecutAudioProcessor::hasEditor() const { return true; }
 
-const juce::String LivecutAudioProcessor::getName () const
-{
-    return JucePlugin_Name;
-}
+const juce::String LivecutAudioProcessor::getName() const { return JucePlugin_Name; }
 bool LivecutAudioProcessor::acceptsMidi() const { return true; }
-bool LivecutAudioProcessor::producesMidi () const
-{
-    return false;
-}
+bool LivecutAudioProcessor::producesMidi() const { return false; }
 // A requested Hold can play indefinitely; JUCE maps infinity to VST3 kInfiniteTail.
-double LivecutAudioProcessor::getTailLengthSeconds () const
-{
-    return std::numeric_limits<double>::infinity ();
-}
+double LivecutAudioProcessor::getTailLengthSeconds() const { return std::numeric_limits<double>::infinity(); }
 
 int LivecutAudioProcessor::getNumPrograms() { return std::max(1, static_cast<int>(presets.all().size())); }
-int LivecutAudioProcessor::getCurrentProgram ()
-{
-    const int idx = presets.currentIndex();
-    return idx >= 0 ? idx : 0;
-}
+int LivecutAudioProcessor::getCurrentProgram() { return std::max(0, presets.currentIndex()); }
 void LivecutAudioProcessor::setCurrentProgram(int index) {
     if (index >= 0 && index < static_cast<int>(presets.all().size())) {
         presets.load(index);
-        clearMidiAxisOverride(); // the preset's Pad X/Y, until MIDI moves them again
-        applyRequestedMode();    // a preset that names Studio or Spectral asks for it, as from the editor
+        applyRequestedMode(); // a preset that names Studio or Spectral asks for it, as from the editor
     }
 }
 const juce::String LivecutAudioProcessor::getProgramName(int index) {
@@ -1177,98 +1131,39 @@ const juce::String LivecutAudioProcessor::getProgramName(int index) {
         return juce::String::fromUTF8(presets.all()[static_cast<std::size_t>(index)].name.c_str());
     return "Default";
 }
-void LivecutAudioProcessor::changeProgramName (int, const juce::String &) {}
+void LivecutAudioProcessor::changeProgramName(int, const juce::String&) {}
 
-LivecutSnapshot LivecutAudioProcessor::captureSnapshot() const {
-    LivecutSnapshot snap;
-    const auto& params = getParameters();
-    snap.values.reserve(snapshotParameters.size());
-    for (const int index : snapshotParameters)
-        snap.values.push_back(params[index]->getValue());
-    return snap;
+void LivecutAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
+    auto state = parameters.copyState();
+    state.setProperty(kStateVersion, kStateVersionValue, nullptr);
+    if (const auto xml = state.createXml())
+        copyXmlToBinary(*xml, destData);
 }
 
-void LivecutAudioProcessor::restoreSnapshot(const LivecutSnapshot& snap) {
-    const auto before = settingsReader.read();
-    const auto& params = getParameters();
-    const auto count = std::min(snapshotParameters.size(), snap.values.size());
-    for (std::size_t i = 0; i < count; ++i)
-        params[snapshotParameters[i]]->setValueNotifyingHost(snap.values[i]);
-    // Undo, Redo and A/B restore the processing configuration like a preset load does.
-    const auto after = settingsReader.read();
-    if (after.requestedMode != before.requestedMode || after.requestedSpectral != before.requestedSpectral)
-        applyRequestedMode();
-}
-
-void LivecutAudioProcessor::pushUndoSnapshot() { history.push(captureSnapshot()); }
-
-void LivecutAudioProcessor::pushCoalescedUndo(std::string_view parameterId) {
-    history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(parameterId),
-                          static_cast<std::int64_t>(juce::Time::getMillisecondCounter()));
-}
-
-void LivecutAudioProcessor::undo() {
-    if (const auto prev = history.undo(captureSnapshot()))
-        restoreSnapshot(*prev);
-}
-
-void LivecutAudioProcessor::redo() {
-    if (const auto next = history.redo(captureSnapshot()))
-        restoreSnapshot(*next);
-}
-
-void LivecutAudioProcessor::toggleAB() { restoreSnapshot(history.toggleAB(captureSnapshot())); }
-
-void LivecutAudioProcessor::copyAB() { history.copyActiveToOther(captureSnapshot()); }
-
-void LivecutAudioProcessor::rollSeed() {
-    pushUndoSnapshot();
-    if (auto* p = dynamic_cast<juce::AudioParameterInt*>(parameters.getParameter(livecut::ids::seed))) {
-        const int cur = p->get();
-        const auto mixed = (static_cast<std::uint64_t>(cur) << 32) ^ ++seedRollCounter;
-        int next = 1 + static_cast<int>(livecut::engine::mix64(mixed) % 16U);
-        if (next == cur)
-            next = (cur % 16) + 1;
-        p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(next)));
-    }
-}
-
-void LivecutAudioProcessor::getStateInformation (juce::MemoryBlock &destData)
-{
-    const auto state = parameters.copyState();
-    if (const auto xml = state.createXml ())
-        copyXmlToBinary (*xml, destData);
-}
-
-void LivecutAudioProcessor::setStateInformation (const void *data, int sizeInBytes)
-{
+void LivecutAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {
     // State that isn't ours, or isn't readable, leaves the current settings as they are.
-    const auto xml = getXmlFromBinary (data, sizeInBytes);
-
-    if (xml == nullptr || !xml->hasTagName (parameters.state.getType ()))
+    const auto xml = getXmlFromBinary(data, sizeInBytes);
+    if (xml == nullptr || !xml->hasTagName(parameters.state.getType()))
         return;
-    auto restored = juce::ValueTree::fromXml (*xml);
-    // Sessions saved before the pad surface retain their Classic controls.
-    if (!restored.getChildWithProperty ("id", livecut::ids::surface).isValid ())
-    {
-        juce::ValueTree child ("PARAM");
-        child.setProperty ("id", livecut::ids::surface, nullptr);
-        child.setProperty ("value", 1, nullptr);
-        restored.appendChild (child, nullptr);
+    auto session = juce::ValueTree::fromXml(*xml);
+    if (!session.hasProperty(kStateVersion)) {
+        // Saved before 3.0: its parameters were other ones, in other units. Greenfield until the first release, so
+        // nothing is converted: it opens at the defaults.
+        session = juce::ValueTree(parameters.state.getType());
+        session.setProperty(kStateVersion, kStateVersionValue, nullptr);
     }
-    // A missing parameter means the default of that release, even when loading
-    // an old set into an instance whose newer controls were already adjusted.
-    for (auto *parameter : getParameters ())
-    {
-        const auto *ranged = dynamic_cast<juce::RangedAudioParameter *> (parameter);
-        if (ranged == nullptr || restored.getChildWithProperty ("id", ranged->getParameterID ()).isValid ())
-            continue;
-        juce::ValueTree child ("PARAM");
-        child.setProperty ("id", ranged->getParameterID (), nullptr);
-        child.setProperty ("value", ranged->convertFrom0to1 (ranged->getDefaultValue ()), nullptr);
-        restored.appendChild (child, nullptr);
+    // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names, a
+    // curve) reads as a new instance has it, not as this instance last held it.
+    for (const auto& spec : lc::kParamSpecs) {
+        const auto id = hba::host::toJuce(spec.key);
+        if (!session.getChildWithProperty("id", id).isValid()) {
+            juce::ValueTree param("PARAM");
+            param.setProperty("id", id, nullptr);
+            param.setProperty("value", spec.def, nullptr);
+            session.appendChild(param, nullptr);
+        }
     }
-    parameters.replaceState (restored);
+    parameters.replaceState(session);
     // APVTS::replaceState skips setValueNotifyingHost when the snapped denormalised
     // value equals unnormalisedValue, leaving discrete/boolean parameters whose raw
     // normalised value drifted (e.g. 0.35 -> false) out of sync with the host.
@@ -1282,24 +1177,25 @@ void LivecutAudioProcessor::setStateInformation (const void *data, int sizeInByt
             }
         }
     }
-    clearMidiAxisOverride(); // the restored Pad X/Y, until MIDI moves them again
-    resetHoldRequested.store (true, std::memory_order_release);
-    applyPending.store (true, std::memory_order_release);
+    curves.reloadFromState();
+    modulation.reloadFromState();
+    presets.reloadFromState();
+    history = {}; // undo and A/B belong to the session that was replaced
+    resetHoldRequested.store(true, std::memory_order_release);
+    applyPending.store(true, std::memory_order_release);
 }
 
-juce::String LivecutAudioProcessor::holdStatusText () const
-{
+juce::String LivecutAudioProcessor::holdStatusText() const {
     using State = livecut::engine::WetHold::State;
-    switch (display.hold.load (std::memory_order_relaxed))
-    {
+    switch (display.hold.load(std::memory_order_relaxed)) {
     case State::live:
         return "Live input";
     case State::waiting:
         return "Hold waiting for a fresh complete wet phrase";
     case State::pendingEntry:
-        return "Hold enters on the next bar — varispeed";
+        return "Hold enters on the next bar - varispeed";
     case State::held:
-        return "Audio held — varispeed follows tempo (pitch changes)";
+        return "Audio held - varispeed follows tempo (pitch changes)";
     case State::pendingRelease:
         return "Hold releases on the next bar";
     case State::oversize:
@@ -1308,18 +1204,15 @@ juce::String LivecutAudioProcessor::holdStatusText () const
     return {};
 }
 
-juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter ()
-{
-    return new LivecutAudioProcessor ();
-}
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new LivecutAudioProcessor(); }
 
-juce::String LivecutAudioProcessor::modeStatusText () const
-{
-    const auto settings = settingsReader.read ();
+juce::String LivecutAudioProcessor::modeStatusText() const {
+    const auto settings = livecut::engine::settingsFrom(reader.read());
     const auto requested = settings.requestedMode;
-    const auto name = [] (livecut::ProcessingMode mode) { return mode == livecut::ProcessingMode::live ? "Live" : "Studio"; };
-    switch (modeState ())
-    {
+    const auto name = [](livecut::ProcessingMode mode) {
+        return mode == livecut::ProcessingMode::live ? "Live" : "Studio";
+    };
+    switch (modeState()) {
     case ModeState::unprepared:
         return "Awaiting audio preparation";
     case ModeState::error:
@@ -1333,20 +1226,18 @@ juce::String LivecutAudioProcessor::modeStatusText () const
     case ModeState::active:
         break;
     }
-    const auto active = activeMode ();
-    if (requested != active || settings.requestedSpectral != activeSpectral ())
-        return juce::String ("Pending ") + name (requested) + (settings.requestedSpectral ? " + Spectral" : "") + "; active " +
-               name (active) + (activeSpectral () ? " + Spectral" : "") + ". Apply while stopped.";
-    return juce::String (name (active)) + " active; " + juce::String (publishedLatency.load ()) +
+    const auto active = activeMode();
+    if (requested != active || settings.requestedSpectral != activeSpectral())
+        return juce::String("Pending ") + name(requested) + (settings.requestedSpectral ? " + Spectral" : "") +
+               "; active " + name(active) + (activeSpectral() ? " + Spectral" : "") + ". Applies when stopped.";
+    return juce::String(name(active)) + " active; " + juce::String(publishedLatency.load()) +
            " samples latency. Host compensation is host-controlled.";
 }
 
-juce::String LivecutAudioProcessor::transformStatusText () const
-{
+juce::String LivecutAudioProcessor::transformStatusText() const {
     using Reason = livecut::DisplayState::TransformReason;
     juce::String reason;
-    switch (display.transformReason.load (std::memory_order_relaxed))
-    {
+    switch (display.transformReason.load(std::memory_order_relaxed)) {
     case Reason::off:
         reason = "Attack Align and Reverse are off";
         break;
@@ -1381,27 +1272,25 @@ juce::String LivecutAudioProcessor::transformStatusText () const
         reason = "Attack/source metadata unavailable for this cut";
         break;
     }
-    return reason + "\nEligible " + juce::String (display.transformEligible.load ()) + " | Attack aligned " +
-           juce::String (display.attackApplied.load ()) + " | Reversed " + juce::String (display.reverseApplied.load ()) +
-           " | Ineligible " + juce::String (display.transformIneligible.load ());
+    return reason + "\nEligible " + juce::String(display.transformEligible.load()) + " | Attack aligned " +
+           juce::String(display.attackApplied.load()) + " | Reversed " + juce::String(display.reverseApplied.load()) +
+           " | Ineligible " + juce::String(display.transformIneligible.load());
 }
 
-juce::String LivecutAudioProcessor::spectralStatusText () const
-{
+juce::String LivecutAudioProcessor::spectralStatusText() const {
     using Availability = livecut::spectral::Availability;
     const auto fault = display.spectralFault.load();
     if (fault == livecut::spectral::Fault::deadline)
-        return "Spectral deadline missed: passing dry audio. Stop the host and Apply to reset.";
+        return "Spectral deadline missed: passing dry audio. Stop the host to reset.";
     if (fault != livecut::spectral::Fault::none)
-        return "Spectral error: output gated. Stop the host and Apply to replace the prepared stream.";
-    const auto settings = settingsReader.read ();
-    if (settings.requestedSpectral != activeSpectral ())
-        return "Spectral configuration pending. Apply while the host is stopped.";
-    if (!activeSpectral ())
+        return "Spectral error: output gated. Stop the host to replace the prepared stream.";
+    const auto settings = livecut::engine::settingsFrom(reader.read());
+    if (settings.requestedSpectral != activeSpectral())
+        return "Spectral configuration pending. Applies when the host stops.";
+    if (!activeSpectral())
         return "Spectral off; no additional spectral delay.";
     juce::String state;
-    switch (display.spectralAvailability.load ())
-    {
+    switch (display.spectralAvailability.load()) {
     case Availability::waiting:
         state = "Waiting for fresh analysis; spectral wet is zero";
         break;
@@ -1417,6 +1306,7 @@ juce::String LivecutAudioProcessor::spectralStatusText () const
     }
     if (settings.spectralFreeze)
         state += "; Freeze requested at the next eligible analysis";
-    return state + "\nFFT " + juce::String (display.spectralFftSize.load ()) + " / hop " + juce::String (display.spectralHop.load ()) +
-           "; additional delay " + juce::String (display.spectralDelay.load ()) + " samples. Short loops may remain Waiting.";
+    return state + "\nFFT " + juce::String(display.spectralFftSize.load()) + " / hop " +
+           juce::String(display.spectralHop.load()) + "; additional delay " +
+           juce::String(display.spectralDelay.load()) + " samples. Short loops may remain Waiting.";
 }

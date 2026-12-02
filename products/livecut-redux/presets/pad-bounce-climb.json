@@ -1,11 +1,142 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Bounce Climb",
-    "category": "Pad",
-    "surface": "Pad",
-    "padProgram": "Bounce",
-    "padX": 0.65,
-    "padY": 0.72,
-    "padQuantize": "Beat",
-    "subAnchor": 90.0,
-    "limiter": true
+    "category": "Perform",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "phraseMin": 1.0,
+        "phraseMax": 2.0,
+        "procedure": "Bounce",
+        "seed": 202.0,
+        "grid": "16",
+        "bounce": 0.76470584,
+        "halftime": 0.0,
+        "ratchet": 0.72,
+        "climb": 9.0,
+        "quantize": "Beat",
+        "straight": false,
+        "subAnchor": 90.0,
+        "limiter": true
+    },
+    "macroNames": [
+        "Steady",
+        "Ratchet",
+        "Choke",
+        "Reverse",
+        "Swing",
+        "Long",
+        "Soft",
+        "Width"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "bounce",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "phraseMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "ratchet",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 2",
+            "dest": "climb",
+            "amount": 0.5,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 3",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "reverse",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phraseMin",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phraseMax",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "fade",
+            "amount": 1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMax",
+            "amount": 1.0
+        }
+    ]
 }

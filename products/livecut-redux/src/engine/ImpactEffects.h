@@ -103,6 +103,25 @@ struct PinkPowerTable;
 double tailNoteHz(double cutoffHz) noexcept HBA_NONBLOCKING;
 } // namespace detail
 
+// A Suction band or a Sweep as it plays at rest (its envelope and repeat at 0, its glides settled), at `sampleRate`:
+// its high-pass and low-pass edges and resonances as processBand clamps them, and the level hold it multiplies them
+// by. The editor draws |HP(f) * LP(f)| * hold from it; processBand runs the same arithmetic.
+struct RestingBand {
+    double lowHz = 30.0, highHz = 18000.0, lowQ = 0.707, highQ = 0.707, hold = 1.0;
+};
+RestingBand restingBand(const ImpactParameters::Filter& filter, double sampleRate) noexcept;
+
+// The slice filter's gain at `hz` as it plays at rest at `sampleRate` (its envelope and repeat at 0): its TPT
+// state-variable filters read at the bilinear ratio (the digital response, up to Nyquist), the band's level hold, and
+// the mix, |1 + mix (H - 1)|. What the Impact page draws; tests/engine/ImpactPictureTests.cpp measures the engine
+// against it.
+double restingFilterGain(const ImpactParameters::Filter& filter, double hz, double sampleRate) noexcept;
+
+// The drive's static transfer at input `x` (the input already times the drive's gain): the curve its first-order
+// ADAA approximates, before its 5 Hz DC blocker and its mix. The editor draws it; processDrive plays the same
+// shapers at the same scales.
+double driveTransfer(ImpactParameters::Drive::Mode mode, double x) noexcept HBA_NONBLOCKING;
+
 // JUCE-free, allocation-free stereo processing. Production rates are 8–384 kHz;
 // the engine also accepts 1 kHz for the existing deterministic timing fixtures.
 // Order: TPT state-variable filter, first-order ADAA drive, linked transient dynamics.

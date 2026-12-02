@@ -1,12 +1,113 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Cut Breaks",
-    "category": "Pad",
-    "surface": "Pad",
-    "padProgram": "Cut",
-    "padX": 0.62,
-    "padY": 0.58,
-    "padQuantize": "Beat",
-    "subAnchor": 95.0,
-    "limiter": true,
-    "wet": 1.0
+    "category": "Perform",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "phraseMin": 1.0,
+        "phraseMax": 2.0,
+        "procedure": "CutProc11",
+        "seed": 101.0,
+        "grid": "16",
+        "stutter": 0.543,
+        "stutterArea": 0.548,
+        "repeatsMin": 0.0,
+        "repeatsMax": 2.0,
+        "quantize": "Beat",
+        "straight": false,
+        "mix": 1.0,
+        "subAnchor": 95.0,
+        "limiter": true
+    },
+    "macroNames": [
+        "Chop",
+        "Edit",
+        "Choke",
+        "Swing",
+        "Soft",
+        "Reverse",
+        "Ghost",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "repeatsMin",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "stutter",
+            "amount": 0.714
+        },
+        {
+            "source": "Macro 2",
+            "dest": "stutterArea",
+            "amount": 0.504
+        },
+        {
+            "source": "Macro 2",
+            "dest": "repeatsMax",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "fade",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "reverse",
+            "amount": 1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
 }

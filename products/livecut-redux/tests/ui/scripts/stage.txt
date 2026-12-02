@@ -1,0 +1,27 @@
+# The stage while the host plays: the phrase is cut and reported; a cut is pointed at (its description); Play: Held
+# cuts while the phrase is pressed and lets go on the next beat.
+tick 60
+expect cutting 1
+expect phrase.procedure 0
+move 700 250
+tick 2
+shot stage-hover.png
+move 700 440
+# Held: nothing cuts until the phrase is pressed.
+param play 1
+tick 40
+expect engaged 0
+down 700 250
+tick 20
+expect engaged 1
+shot stage-held.png
+up 700 250
+tick 60
+expect engaged 0
+param play 0
+tick 10
+# A station opens its page.
+down 300 395
+up 300 395
+tick 15
+expect cutting 1

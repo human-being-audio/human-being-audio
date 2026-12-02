@@ -1,18 +1,97 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Grain Cloud Chop",
     "category": "Glitch",
-    "surface": "Classic",
-    "procedure": "CutProc11",
-    "subdivision": "8",
-    "seed": 10,
-    "fade": 3.0,
-    "fractureProcedure": "GrainCut",
-    "fractureActivity": 0.72,
-    "fractureGrainSizeMs": 48.0,
-    "fractureGrainDensity": 2.8,
-    "fractureGrainPositionSpreadMs": 55.0,
-    "fractureGrainPitchSpreadCents": 450.0,
-    "fractureGrainPanSpread": 0.6,
-    "subAnchor": 110.0,
-    "limiter": true
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "CutProc11",
+        "grid": "8",
+        "seed": 10.0,
+        "fade": 3.0,
+        "subAnchor": 110.0,
+        "limiter": true,
+        "reader": "Grain",
+        "grainActivity": 0.72,
+        "grainSize": 48.0,
+        "grainDensity": 2.8,
+        "grainSpread": 55.0,
+        "grainPitch": 450.0,
+        "grainPan": 0.6
+    },
+    "macroNames": [
+        "Scatter",
+        "Fizz",
+        "Pitch",
+        "Choke",
+        "Shimmer",
+        "Blur",
+        "Swing",
+        "Width"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "grainSpread",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "grainSize",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "grainDensity",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "pitchMax",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "grainPitch",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "grainSize",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMax",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "grainPan",
+            "amount": 0.8
+        }
+    ]
 }

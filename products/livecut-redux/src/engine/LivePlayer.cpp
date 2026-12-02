@@ -110,6 +110,7 @@ void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit,
             LC_ASSERT(size <= capacity);
             PlayingCut playingCut;
             playingCut.requested = cut;
+            playingCut.index = i;
             playingCut.start = start;
             playingCut.size = size;
             playingCut.units = cut.units;
@@ -138,11 +139,11 @@ void LivePlayer::setSamplesPerUnit(double newSamplesPerUnit) noexcept HBA_NONBLO
     const auto unchanged = std::abs (newSamplesPerUnit - samplesPerUnit) <= 1.0e-9 * samplesPerUnit;
     const auto exactElapsed = retimedUnits + (position - retimedPosition) / samplesPerUnit;
 
-    if (unchanged || current >= playingCount) {
-        if (exactRetime && current < playingCount) {
-            retimedUnits = exactElapsed;
-            retimedPosition = position;
-        }
+    // An unchanged tempo re-times nothing: the exact count keeps its last stretch, so how often a host's buffers
+    // re-time the block (each render context does) never moves a cut by a rounding.
+    if (unchanged)
+        return;
+    if (current >= playingCount) {
         samplesPerUnit = newSamplesPerUnit;
         return;
     }
@@ -190,9 +191,13 @@ void LivePlayer::setSamplesPerUnit(double newSamplesPerUnit) noexcept HBA_NONBLO
 void LivePlayer::skipFinishedCuts() noexcept HBA_NONBLOCKING {
     // A faster tempo can shrink what's left of a cut, or a whole cut, to nothing.
     while (current < playingCount && position >= playing[current].size) {
+        // Exact: the next cut starts on a whole frame, a fraction of a frame off its place. Carry that into its
+        // count, so a re-time inside it lays the rest of the block out from where the block really is.
+        const auto carried =
+            exactRetime ? retimedUnits + (position - retimedPosition) / samplesPerUnit - playing[current].units : 0.0;
         ++current;
         position = 0;
-        retimedUnits = 0.0;
+        retimedUnits = carried;
         retimedPosition = 0;
         transform.reset();
     }

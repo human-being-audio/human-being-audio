@@ -1,64 +1,44 @@
 # The skin
 
-How Livecut Redux's editor looks, and the rules that keep it that way. The
-editor is a Visage UI in `ui/` with no JUCE dependency; the plug-in hosts it
-through `src/PluginModel.cpp`, and `ui/src/fake_model.cpp` stands in for the
-plug-in in headless snapshots.
+How Livecut Redux's editor looks, and the rules that keep it that way. It is built on the studio kit
+(`modules/visage-ui`, `hba::kit`; the studio's design system is in `.claude/skills/hba-plugin-editor`), in the
+family's frame: top bar, stage, deck, macro bar, at 1280 × 800.
 
 ## The idea
 
-Livecut cuts audio, so the pad is cut card. The editor uses the studio's dark
-chrome (`modules/visage-ui`, `hba/ui/theme.h`), and the only strong colour on
-it is a program's: the pad is a sheet of the program's colour with a picture
-drawn on it in pieces of that colour. Each of the eight programs has its own
-colour and its own picture, so you can tell what is playing from across the
-room. The original Livecut (2004) was a white panel with orange controls; Cut's
-orange comes from it.
+Livecut cuts audio, so the stage is the cut: the phrase drawn in time, each cut holding the input it replays. A
+block's first cut plays the input as it arrives and is drawn in ink; its repeats replay that slice and carry
+Livecut's light, OKLCH hue 43, the orange of the original Livecut's controls (2004). Light is the only colour: it
+marks repeats, the playhead, the selected thing and modulation.
 
 ## Rules
 
-- **Colour belongs to the programs.** Controls use the studio chrome. Outside
-  the pad, a program's colour marks its tab, the pad's dock controls and the
-  block being cut on the phrase tape.
-- **A control's name is its label.** The pad has no helper text: its only
-  captions are the two axis tags, which say what X and Y do in the program,
-  and the MIDI note on each tab. Every control has a name and a keyboard path,
-  so screen readers reach it (each end of a min/max range is its own control).
-- **Motion keeps time.** While the pad cuts, its art follows the host's beat,
-  in the host's meter; each new block of cuts kicks the art and sends a ring
-  out from the pointer. A program change crossfades the pad (180 ms).
-- **No pictures in files.** Everything on screen is drawn in code, so it stays
-  sharp at any size. The only binary assets are the shared Inter font and the
-  app icon.
+- **What is drawn is what plays.** The stage and the procedure pages draw the engine's reports and, ahead of them,
+  the forecast made by the engine's own planner (`src/engine/Forecast.h`), never a guess. A picture of an effect
+  draws the function the engine runs (`driveTransfer`, the TPT filters at the engine's rate, `TapeTrajectory`, the
+  limiter's `softClip`). `tests/ui/UiTruthTests.cpp` and `tests/engine/TruthTests.cpp` hold them.
+- **Still to come is an outline.** A cut that has not played (planned or forecast) is drawn as an outline, without
+  input inside it.
+- **The page grammar.** Each page: an eyebrow, a title, one line on what it is for, its choices on the left; a
+  picture in the centre that is the control (kit `Graph`, handles on what it draws); its values compact on the
+  right. Every value a handle moves is also a compact tape you can type, step and right-click.
+- **Explain by pointing.** Point at a cut, on the stage or a page, and it says what it is and what it plays.
+- **No pictures in files.** Everything is drawn in code; the brand's mark (`brand/build.py`) is drawn in the top bar
+  from the same geometry.
 
 ## Where things live
 
-- `ui/src/theme.h`: Livecut's tokens on top of the studio theme: `accent`
-  (`#FF6B1A`), the eight program colours (`colour::program`), `onColour` for
-  marks on a program's colour, and the `Context` every control draws with.
-- `ui/src/pad_art.cpp`: one scene per program, each a pure function of an
-  `ArtMotion` (beats, the two axes, the last block's kick), plus the wordmark.
-  To add a program, give it a colour in `theme.h`, a scene here, and a tab name
-  and MIDI note in `pad_panel.cpp`, whose tab row is fixed at eight.
-- `ui/src/pad_panel.cpp`, `classic_panel.cpp`, `top_bar.cpp`, `phrase_tape.cpp`:
-  the two surfaces, the header (presets, undo, A/B, surface switch, Sub Anchor,
-  Limiter and the output meter) and the phrase tape.
-- `ui/src/controls.cpp`: Livecut's sliders, range sliders, pills and segmented
-  switches, built on `hba::ui::ParameterControl` so the plug-in's accessible
-  controls find them.
-
-## Type
-
-One family, [Inter](https://rsms.me/inter/), from the shared studio font
-bundle (`hba::ui::fonts`), at the studio sizes in `hba/ui/theme.h`.
+- `ui/src/theme.h`: the hue, the context (the focused page and each page's tab).
+- `ui/src/phrase.{h,cpp}`: the phrase picture and the forecast cache, shared by the stage and the pages.
+- `ui/src/stage.cpp`: the stage, its stations, the Cut hold (Play: Held) and the kept phrase.
+- `ui/src/deck.cpp`: the Phrase page, the six procedure pages, Motion, the matrix, the responses, the deck.
+- `ui/src/effects.cpp`: Shape, Glitch, Impact, Texture, Resonance and Output.
+- `ui/src/kit_model.cpp`, `ui/src/pages.cpp`: the kit's model and frame (macro bar, library, top bar).
+- `ui/tools/`: the off-screen harness, the real plug-in behind the editor.
 
 ## Reviewing a change
 
-`lc-ui-snapshot` renders the editor without a host:
-
 ```sh
-lc-ui-snapshot --surface pad --program 3 --out pad-suction.png
-lc-ui-snapshot --surface classic --tab 2 --out classic.png
+lc-ui-snapshot out.png presets/jungle-amen-chopper.json 1 0 --play 500
+lc-ui-snapshot --script tests/ui/scripts/pages.txt presets/jungle-amen-chopper.json
 ```
-
-Snapshots are stills; to judge the motion, load the plug-in in a host.

@@ -6,6 +6,7 @@ project(Livecut VERSION 2.1.0 LANGUAGES C CXX)
 
 include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProject.cmake")
 hba_product_setup(LC)
+add_subdirectory(core)
 
 add_library(LivecutEngine STATIC
     src/engine/Accent.h
@@ -15,31 +16,40 @@ add_library(LivecutEngine STATIC
     src/engine/DelayTimeline.h
     src/engine/OnsetDetector.h
     src/engine/TransformSpan.h
+    src/engine/BlockModulation.cpp
     src/engine/Bounce.cpp
     src/engine/CutProc11.cpp
     src/engine/Cutter.cpp
     src/engine/Effects.cpp
+    src/engine/EngineSettings.cpp
+    src/engine/EngineTelemetry.cpp
+    src/engine/Forecast.cpp
     src/engine/ImpactEffects.cpp
     src/engine/FrequencyEffects.cpp
     src/engine/Resonator.cpp
     src/engine/RouteRack.cpp
     src/engine/Fracture.cpp
     src/engine/LivePlayer.cpp
+    src/engine/ModulationRuntime.cpp
     src/engine/Loops.cpp
     src/engine/PadGate.cpp
     src/engine/PadPrograms.cpp
     src/engine/PhraseSeed.cpp
+    src/engine/PhrasePlanner.cpp
     src/engine/Random.cpp
     src/engine/Rush.cpp
     src/engine/SQPusher.cpp
     src/engine/WarpCut.cpp)
 target_include_directories(LivecutEngine PUBLIC src)
 target_compile_features(LivecutEngine PUBLIC cxx_std_20)
-target_link_libraries(LivecutEngine PUBLIC hba_dsp PRIVATE lc_warnings)
+target_link_libraries(LivecutEngine PUBLIC hba_dsp lc_core PRIVATE lc_warnings)
 hba_require_nonblocking(LivecutEngine)
 
 if(LC_BUILD_PLUGIN)
     hba_add_plugin_modules()
+    # The About page's logotype and mark (brand/build.py).
+    add_embedded_resources(lc_ui_brand "lc_brand.h" "lc::ui::brand"
+        "${PROJECT_SOURCE_DIR}/brand/logo/livecut-redux-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/livecut-redux-tile.svg")
     add_subdirectory(ui)
 
     # The FFT adapter and worker are shared by plugin and processor tests.
@@ -59,11 +69,11 @@ if(LC_BUILD_PLUGIN)
 
     juce_add_plugin(Livecut
         PRODUCT_NAME "${HBA_name}"
-        DESCRIPTION "BBCut-style live beat slicer"
+        DESCRIPTION "Live breakbeat slicer"
         COMPANY_NAME "${HBA_publisher}"
         COMPANY_WEBSITE "${HBA_website}"
         BUNDLE_ID "${HBA_bundle}"
-        ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.png"
+        ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
         PLUGIN_MANUFACTURER_CODE "${HBA_manufacturerCode}"
         PLUGIN_CODE "${HBA_pluginCode}"
         FORMATS VST3 AU Standalone
@@ -94,41 +104,45 @@ if(LC_BUILD_PLUGIN)
         PRIVATE
             src/CaptureService.cpp
             src/CaptureService.h
-            src/Presets.cpp
-            src/Presets.h
-            src/StreamResources.h
-            src/OutputMixer.h
-            src/PhraseCapture.cpp
-            src/PhraseCapture.h
             src/DisplayState.h
             src/HostSync.cpp
             src/HostSync.h
-            src/PadSurface.cpp
-            src/PadSurface.h
+            src/OfflineRender.cpp
+            src/OfflineRender.h
+            src/OutputMixer.h
             src/Parameters.cpp
             src/Parameters.h
-            src/PluginModel.cpp
-            src/PluginModel.h
+            src/PhraseCapture.cpp
+            src/PhraseCapture.h
             src/PluginEditor.cpp
             src/PluginEditor.h
+            src/PluginModel.cpp
+            src/PluginModel.h
             src/PluginProcessor.cpp
-            src/PluginProcessor.h)
+            src/PluginProcessor.h
+            src/Presets.cpp
+            src/Presets.h
+            src/RouteStore.cpp
+            src/RouteStore.h
+            src/StreamResources.h)
     target_include_directories(Livecut PUBLIC src)
     target_include_directories(Livecut SYSTEM INTERFACE "${JUCE_SOURCE_DIR}/modules")
     # JUCE modules are INTERFACE libraries that add their sources to every target linking them. Keep them PRIVATE so
     # they compile into the shared code once, not again into the tests and each format wrapper.
+    # Not juce_recommended_warning_flags: the studio's own (lc_warnings) are what the kit headers are held to.
     target_link_libraries(Livecut
         PRIVATE
             hba_plugin_host
-            lc_ui
             lc_warnings
             LivecutPresets
             juce::juce_audio_utils
-            juce::juce_recommended_warning_flags
         PUBLIC
             hba_core
             hba_studio_ui
             hba_plugin_host_headers
+            lc_core
+            lc_ui
+            lc_ui_brand
             LivecutEngine
             LivecutSpectral
             juce::juce_recommended_config_flags
@@ -137,10 +151,28 @@ if(LC_BUILD_PLUGIN)
     # JUCE's module sources compile into these targets too, so Clang's effect analysis
     # (verified by hba_require_nonblocking above) is enabled per file, on Livecut's own sources only.
     set_source_files_properties(
-        src/CaptureService.cpp src/HostSync.cpp src/PadSurface.cpp src/Parameters.cpp src/PhraseCapture.cpp
-        src/PluginEditor.cpp src/PluginModel.cpp src/PluginProcessor.cpp src/Presets.cpp
+        src/CaptureService.cpp src/HostSync.cpp src/OfflineRender.cpp src/Parameters.cpp
+        src/PhraseCapture.cpp src/PluginEditor.cpp src/PluginModel.cpp src/PluginProcessor.cpp src/Presets.cpp
+        src/RouteStore.cpp
         src/spectral/SpectralStage.cpp src/spectral/SpectralKernel.cpp src/spectral/JuceFft.cpp
         PROPERTIES COMPILE_OPTIONS "-Wfunction-effects;-Werror=function-effects")
+
+    # lc-render: a preset through the real processor, off line (the macro audit renders with it).
+    add_executable(lc-render tools/render.cpp "${PROJECT_SOURCE_DIR}/../../factory/showcase/showcase_sources.cpp")
+    hba_build_for_host_only(lc-render)
+    target_include_directories(lc-render PRIVATE "${PROJECT_SOURCE_DIR}/../../factory/showcase")
+    target_link_libraries(lc-render PRIVATE Livecut lc_warnings juce::juce_recommended_config_flags)
+    # The showcase's break is shared with other products' clips; it is held to their warnings, not lc_warnings.
+    set_source_files_properties("${PROJECT_SOURCE_DIR}/../../factory/showcase/showcase_sources.cpp"
+        TARGET_DIRECTORY lc-render PROPERTIES COMPILE_OPTIONS "-w")
+
+    # lc-ui-snapshot: the editor off screen with the real plug-in cutting a break behind it (shots and scripted
+    # sessions; the scripts in tests/ui/scripts run as tests).
+    add_executable(lc-ui-snapshot ui/tools/snapshot.cpp ui/tools/harness.cpp ui/tools/harness.h
+        "${PROJECT_SOURCE_DIR}/../../factory/showcase/showcase_sources.cpp")
+    hba_build_for_host_only(lc-ui-snapshot)
+    target_include_directories(lc-ui-snapshot PRIVATE ui/tools "${PROJECT_SOURCE_DIR}/../../factory/showcase")
+    target_link_libraries(lc-ui-snapshot PRIVATE Livecut lc_ui lc_warnings juce::juce_recommended_config_flags)
 endif()
 
 if(LC_BUILD_TESTS)
@@ -149,30 +181,24 @@ if(LC_BUILD_TESTS)
     if(LC_BUILD_PLUGIN)
         add_executable(LivecutTests
             tests/engine/AllocationCounter.cpp
-            tests/SpectralTests.cpp
-            tests/ResonanceProcessorTests.cpp
-            tests/ResonanceStateTests.cpp
+            tests/plugin/PluginTests.cpp
             tests/CaptureTests.cpp
-            tests/HostSyncTests.cpp
-            tests/ParametersTests.cpp
-            tests/PadProcessorTests.cpp
-            tests/PluginProcessorTests.cpp
-            tests/FractureStateTests.cpp
             tests/FractureProcessorTests.cpp
-            tests/ImpactStateTests.cpp
+            tests/HostSyncTests.cpp
             tests/ImpactProcessorTests.cpp
+            tests/Livecut2Tests.cpp
+            tests/PluginProcessorTests.cpp
             tests/RecutProcessorTests.cpp
-            tests/Livecut2Tests.cpp)
+            tests/ResonanceProcessorTests.cpp
+            tests/SpectralTests.cpp)
         hba_build_for_host_only(LivecutTests)
-        target_include_directories(LivecutTests PRIVATE ui/src)
+        target_include_directories(LivecutTests PRIVATE tests)
         target_link_libraries(LivecutTests
             PRIVATE
                 Livecut
-                lc_ui
                 lc_warnings
                 Catch2::Catch2WithMain
-                juce::juce_recommended_config_flags
-                juce::juce_recommended_warning_flags)
+                juce::juce_recommended_config_flags)
 
         catch_discover_tests(LivecutTests DISCOVERY_MODE PRE_TEST)
     endif()
@@ -213,8 +239,14 @@ if(LC_BUILD_TESTS)
         tests/engine/StraightTests.cpp
         tests/engine/RushTests.cpp
         tests/engine/TapeTests.cpp
-        tests/engine/WarpCutTests.cpp)
+        tests/engine/WarpCutTests.cpp
+        tests/engine/EngineSettingsTests.cpp
+        tests/engine/ImpactPictureTests.cpp
+        tests/engine/TruthTests.cpp
+        tests/core/PresetTests.cpp
+        tests/core/FactoryMacroTests.cpp)
     target_include_directories(LivecutEngineTests PRIVATE tests)
+    target_compile_definitions(LivecutEngineTests PRIVATE LC_FACTORY_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
     hba_build_for_host_only(LivecutEngineTests)
     target_link_libraries(LivecutEngineTests
         PRIVATE
@@ -224,9 +256,31 @@ if(LC_BUILD_TESTS)
 
     if(HBA_RTSAN)
         hba_realtime_suite(LivecutEngineTests
-            "[cutter],[effects],[impact],[frequency],[resonator],[fracture],[player],[pad],[padgate],[loops],[rush],[tape],[bounce],[warpcut],[sqpusher],[cutproc11],[history],[onset],[swinggrid],[delaytimeline],[attackcache],[accent],[hold],[route],[recut]")
+            "[cutter],[effects],[impact],[frequency],[resonator],[fracture],[player],[pad],[padgate],[loops],[rush],[tape],[bounce],[warpcut],[sqpusher],[cutproc11],[history],[onset],[swinggrid],[delaytimeline],[attackcache],[accent],[hold],[route],[recut],[truth],[settings]")
     else()
         catch_discover_tests(LivecutEngineTests DISCOVERY_MODE PRE_TEST)
+    endif()
+
+    # The editor's truth: what the stage draws ahead is what the plug-in then cuts (the harness, the real plug-in).
+    if(LC_BUILD_PLUGIN)
+        add_executable(LivecutUiTests tests/ui/UiTruthTests.cpp ui/tools/harness.cpp
+            "${PROJECT_SOURCE_DIR}/../../factory/showcase/showcase_sources.cpp")
+        hba_build_for_host_only(LivecutUiTests)
+        target_include_directories(LivecutUiTests PRIVATE ui/src ui/tools "${PROJECT_SOURCE_DIR}/../../factory/showcase")
+        target_compile_definitions(LivecutUiTests PRIVATE LC_FACTORY_PRESETS="${CMAKE_CURRENT_SOURCE_DIR}/presets")
+        target_link_libraries(LivecutUiTests PRIVATE Livecut lc_ui lc_warnings Catch2::Catch2WithMain
+            juce::juce_recommended_config_flags)
+        catch_discover_tests(LivecutUiTests DISCOVERY_MODE PRE_TEST)
+    endif()
+
+    # The editor's scripted sessions (tests/ui/scripts), run on the Amen 172 Chopper preset with the real plug-in.
+    if(LC_BUILD_PLUGIN)
+        file(GLOB LC_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/scripts/*.txt")
+        foreach(script IN LISTS LC_UI_SCRIPTS)
+            get_filename_component(name "${script}" NAME_WE)
+            add_test(NAME "ui.script.${name}" COMMAND lc-ui-snapshot --script "${script}" --no-shots
+                "${CMAKE_CURRENT_SOURCE_DIR}/presets/jungle-amen-chopper.json")
+        endforeach()
     endif()
 
     if(LC_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")

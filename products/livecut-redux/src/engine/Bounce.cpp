@@ -5,6 +5,8 @@
 #include "engine/CutProcedures.h"
 #include "engine/CutShaping.h"
 
+#include <lc/telemetry.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -50,6 +52,7 @@ void Bounce::chooseBlock(Random& random, const CutParameters& params, const Bloc
             // Keep sweep's pitch draw, but replace its ramp with whole semitone steps.
             cuts[i].cents = static_cast<float> (100.0 * std::round (params.climb * step / 2.0));
         }
+        cuts.kind = lc::BlockKind::ratchet;
 
         return;
     }
@@ -70,6 +73,7 @@ void Bounce::chooseBlock(Random& random, const CutParameters& params, const Bloc
     {
         addCut (unitsPerBar);
         cuts.back().cents = -1200.0f;
+        cuts.kind = lc::BlockKind::halftime;
         return;
     }
 
@@ -80,12 +84,14 @@ void Bounce::chooseBlock(Random& random, const CutParameters& params, const Bloc
         // Recover the beat grid after a reset or a boundary in a fractional meter.
         const auto toBeat = (std::floor (beatsIntoBar) + 1.0) * beat - intoBar;
         addCut (std::min (toBeat, boundary));
+        cuts.kind = lc::BlockKind::plain;
         return;
     }
 
     if (boundary >= beat - epsilon && random.chance (params.bounceChance))
     {
         const auto even = random.chance (0.5);
+        cuts.kind = lc::BlockKind::bounce;
 
         if (params.straight)
         {
@@ -109,6 +115,7 @@ void Bounce::chooseBlock(Random& random, const CutParameters& params, const Bloc
     }
 
     addCut (std::min ((random.chance (0.5) ? 2.0 : 1.0) * beat, boundary));
+    cuts.kind = lc::BlockKind::straight;
 }
 
 } // namespace livecut::engine

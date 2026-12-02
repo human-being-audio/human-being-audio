@@ -7,6 +7,8 @@
 #include "engine/RealtimeAssert.h"
 #include "engine/CutShaping.h"
 
+#include <lc/telemetry.h>
+
 #include <array>
 #include <cassert>
 #include <cmath>
@@ -42,6 +44,7 @@ void CutProc11::chooseBlock(Random& random, const CutParameters& params, const B
         cut.gate = params.fillDutyCycle;
         cuts.assign (static_cast<std::size_t> (unitsLeft * perUnit), cut);
         sweep (cuts, random, params);
+        cuts.kind = lc::BlockKind::stutter;
         return;
     }
 
@@ -64,6 +67,7 @@ void CutProc11::chooseBlock(Random& random, const CutParameters& params, const B
         cut.amp = static_cast<float> (random.uniform (params.minAmp, params.maxAmp));
         cuts.push_back (cut);
     }
+    cuts.kind = plays > 1 ? lc::BlockKind::repeat : lc::BlockKind::plain;
 }
 
 } // namespace livecut::engine

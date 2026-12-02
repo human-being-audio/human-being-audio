@@ -1,11 +1,105 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Filter Sing",
-    "category": "Pad",
-    "surface": "Pad",
-    "padProgram": "Filter",
-    "padX": 0.58,
-    "padY": 0.74,
-    "padQuantize": "Beat",
-    "subAnchor": 100.0,
-    "limiter": true
+    "category": "Perform",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "phraseMin": 1.0,
+        "phraseMax": 2.0,
+        "procedure": "CutProc11",
+        "seed": 505.0,
+        "grid": "16",
+        "stutter": 0.5,
+        "stutterArea": 0.5,
+        "repeatsMin": 0.0,
+        "repeatsMax": 0.0,
+        "filterOn": true,
+        "filterType": "Sweep",
+        "filterChance": 1.0,
+        "filterMix": 1.0,
+        "filterCutoff": 2719.5098,
+        "filterQ": 1.91542,
+        "tailLevel": 0.74,
+        "tailDecay": 940.0,
+        "quantize": "Beat",
+        "straight": false,
+        "subAnchor": 100.0,
+        "limiter": true
+    },
+    "macroNames": [
+        "Open",
+        "Ring",
+        "Choke",
+        "Repeat",
+        "Dark",
+        "Swing",
+        "Ghost",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": 0.91
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterQ",
+            "amount": -0.2
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterQ",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tailLevel",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tailDecay",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "repeatsMax",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "filterCutoff",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
 }

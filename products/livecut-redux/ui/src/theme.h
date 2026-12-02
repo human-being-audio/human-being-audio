@@ -1,83 +1,110 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Livecut Redux on the studio kit: ink on near-black, and its own light, the site's OKLCH hue 43 (the orange of the
+// original Livecut's controls). A cut's repeats are told apart by how much light they carry, not by more colours.
 #pragma once
 
 #include "lc/ui/model.h"
 
+#include <hba/kit/anim.h>
+#include <hba/kit/context.h>
+#include <hba/kit/text.h>
 #include <hba/ui/theme.h>
-#include <visage/graphics.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
-#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <memory>
 #include <string>
-#include <vector>
 
 namespace lc::ui {
 
-using hba::ui::Live;
-using hba::ui::Weight;
+class Forecaster; // phrase.h: the editor's forecasts, cached
 
-namespace colour {
-using namespace hba::ui::colour;
+using hba::kit::caps;
+using hba::kit::hline;
+using hba::kit::lerp;
+using hba::kit::Live;
+using hba::kit::Smooth;
+using hba::kit::smoothstep;
+using hba::kit::tabular;
+using hba::kit::text;
+using hba::kit::vline;
+using hba::kit::Weight;
 
-// Livecut's orange (Cut's colour, from the 2004 original) and the editor's other accents
-inline constexpr unsigned accent = 0xffff6b1a;
-inline constexpr unsigned cyan = 0xff34c9c5;
-inline constexpr unsigned emerald = 0xff6cd04f;
-inline constexpr unsigned amber = 0xfffcd21c;
-inline constexpr unsigned rose = 0xfffa6e8c;
-inline constexpr unsigned violet = 0xffab70f0;
-inline constexpr unsigned blue = 0xff48a4f2;
-inline constexpr unsigned onColour = 0xff090b0f;
+inline constexpr float kHue = 43.0f;
 
-// The eight Pad program colours, indexed by the Pad Program parameter (ARGB)
-inline constexpr std::array<unsigned, 8> program{
-    0xffff6b1a, // 0: Cut     (Orange)
-    0xfffa6e8c, // 1: Bounce  (Coral Pink)
-    0xffec5fb3, // 2: Glitch  (Magenta)
-    0xffab70f0, // 3: Suction (Violet)
-    0xff48a4f2, // 4: Filter  (Sky Blue)
-    0xff34c9c5, // 5: Tape    (Teal)
-    0xff6cd04f, // 6: Loops   (Lime Green)
-    0xfffcd21c, // 7: Rush    (Gold)
+// What a picture shows, as one number: any change in what goes in changes it (FNV-1a over each value's bits), so a
+// frame redraws when one of them moved and not otherwise.
+class Key {
+  public:
+    Key& operator()(double v) {
+        std::uint64_t bits = 0;
+        std::memcpy(&bits, &v, sizeof bits);
+        h_ = (h_ ^ bits) * 1099511628211ull;
+        return *this;
+    }
+    std::uint64_t value() const { return h_; }
+    float asFloat() const { return static_cast<float>(h_ % 1000003ull); }
+
+  private:
+    std::uint64_t h_ = 1469598103934665603ull;
 };
 
-inline unsigned programArgb(int index) { return program[static_cast<std::size_t>(std::clamp(index, 0, 7))]; }
+// What the deck shows: one of the eight stations, Motion, or the library.
+enum class Focus { phrase, cut, shape, glitch, impact, texture, resonance, output, motion, library };
+inline constexpr int kStationCount = 8;
+// Motion tabs: the two modulators, then the matrix and the responses.
+inline constexpr int kMatrixTab = kModCount;
+inline constexpr int kResponsesTab = kModCount + 1;
 
-} // namespace colour
-
-namespace metric {
-using namespace hba::ui::metric;
-}
-
-namespace type {
-using namespace hba::ui::type;
-}
-
-struct Context {
-    explicit Context(Model& m) : model(m) {}
-
-    float px(float design) const { return design * scale; }
-    visage::Font font(float designSize, Weight weight = Weight::regular) const {
-        return hba::ui::fontPx(designSize * scale, weight);
+struct Context : hba::kit::Context {
+    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
+        theme.accent = hba::kit::oklchArgb(kHue);
+        selectedSource = static_cast<int>(ModSource::mod1);
     }
 
     Model& model;
-    float scale = 1.0f;
-    std::vector<Live*> live;
+    Focus focus = Focus::cut;
+    Focus beforeLibrary = Focus::cut;
+    int motionTab = 0;
+    int cutTab = -1; // the procedure the Cut page shows; -1: the one that plays
+    int impactTab = 0;
+    int textureTab = 0;
+    int resonanceTab = 0;
+    // The forecasts this editor draws (phrase.h forecaster()), made on first use and gone with the editor.
+    mutable std::shared_ptr<Forecaster> forecast;
+
+    void setFocus(Focus f) { focus = f; }
+    void toggleLibrary() {
+        if (focus == Focus::library) {
+            setFocus(beforeLibrary);
+        } else {
+            beforeLibrary = focus;
+            setFocus(Focus::library);
+        }
+    }
+    void setMotion(int tab) {
+        motionTab = tab;
+        focus = Focus::motion;
+    }
 };
 
-inline void drawPanel(visage::Canvas& canvas, const Context& context, float x, float y, float width, float height,
-                      unsigned fill = colour::panel, float designRadius = metric::radius) {
-    hba::ui::drawPanel(canvas, context.scale, x, y, width, height, fill, designRadius);
+// ---- Reading values the way the engine reads them --------------------------------------------
+
+inline int choiceOf(const Context& ctx, ParamId id) {
+    const auto& p = ctx.model.param(id);
+    return std::clamp(static_cast<int>(std::lround(ctx.model.get(id))), 0,
+                      std::max(0, static_cast<int>(p.choices.size()) - 1));
+}
+inline bool flagOf(const Context& ctx, ParamId id) { return ctx.model.get(id) >= 0.5f; }
+inline Procedure procedureOf(const Context& ctx) { return static_cast<Procedure>(choiceOf(ctx, ParamId::procedure)); }
+// The procedure the Cut page shows.
+inline Procedure shownProcedure(const Context& ctx) {
+    return ctx.cutTab >= 0 ? static_cast<Procedure>(ctx.cutTab) : procedureOf(ctx);
 }
 
-inline void drawLabel(visage::Canvas& canvas, const Context& context, const std::string& text, float x, float y,
-                      float width, float height, unsigned colourArgb = colour::textDim,
-                      visage::Font::Justification justification = visage::Font::kLeft, float designSize = type::label,
-                      Weight weight = Weight::medium) {
-    hba::ui::drawLabel(canvas, context.scale, text, x, y, width, height, colourArgb, justification, designSize, weight);
-}
+// A colour of the product's light at a given strength (0..1), mixed toward the ink as it fades: a cut's repeats.
+inline unsigned light(const Context& ctx, float alpha) { return ctx.theme.accentA(std::clamp(alpha, 0.0f, 1.0f)); }
 
 } // namespace lc::ui

@@ -7,17 +7,14 @@
 
 #include <hba/host/plugin_editor.h>
 
-struct LivecutAboutPage final : hba::StudioAbout {
-    LivecutAboutPage();
-    void paint(juce::Graphics& g) override;
-};
+namespace livecut {
 
-class LivecutAudioProcessorEditor final
-    : public hba::host::StudioPluginEditor<LivecutAudioProcessor, livecut::PluginModel, lc::ui::Editor,
-                                           LivecutAboutPage> {
+// What the About page shows: the logotype, the mark and a few lines on the effect as it is now.
+hba::host::StudioAboutConfig aboutConfig();
+
+class PluginEditor final : public hba::host::StudioPluginEditor<LivecutAudioProcessor, PluginModel, lc::ui::Editor> {
   public:
-    static constexpr int baseWidth = lc::ui::kDefaultWidth;
-    static constexpr int baseHeight = lc::ui::kDefaultHeight;
-
-    explicit LivecutAudioProcessorEditor(LivecutAudioProcessor& processor);
+    explicit PluginEditor(LivecutAudioProcessor& processor);
 };
+
+} // namespace livecut

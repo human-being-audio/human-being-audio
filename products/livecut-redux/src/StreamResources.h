@@ -1,15 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "Parameters.h"
 #include "engine/DelayTimeline.h"
+#include "engine/EngineSettings.h"
+#include "engine/ExactEquality.h"
 #include "engine/OnsetDetector.h"
 #include "engine/ValueTimeline.h"
 #include "spectral/SpectralStage.h"
+#include <lc/modulation.h>
+#include <lc/modulators.h>
+#include <lc/params.h>
 #include <limits>
 #include <stdexcept>
 
 namespace livecut
 {
+using ProcessingMode = engine::ProcessingMode;
+
+// What a callback plays with, besides its transport: every parameter as the host has it, the performer's MIDI
+// sources (wheel and pressure 0..1, slide -1..1) and whether a MIDI note or the editor's Cut button holds Cut.
+struct RenderInputs {
+    lc::Params params = lc::Params::defaults();
+    float wheel = 0.0f, pressure = 0.0f, slide = 0.0f;
+    bool cutHeld = false;
+    LIVECUT_EXACT_EQUALITY(RenderInputs)
+};
 // What changes every callback: the host's transport and one-shot requests.
 struct CallbackTransport {
     engine::Timing timing;
@@ -18,10 +32,18 @@ struct CallbackTransport {
     bool running = false, bypass = false, resetHold = false;
 };
 
+// The modulation matrix and the drawn curves a callback plays with: carried through Studio's delay with the
+// parameters they were set beside, so a preset load or an undo lands whole.
+struct RenderPatch {
+    lc::ModRoutes routes{};
+    lc::ModCurves curves{};
+    bool operator==(const RenderPatch&) const = default;
+};
+
 // One callback's original context. Studio renders it half a second later, so
-// the transport is kept per callback and the settings only when they change.
+// the transport is kept per callback and the inputs only when they change.
 struct RenderContext : CallbackTransport {
-    Settings settings;
+    RenderInputs inputs;
 };
 
 // One physical stream, exclusively mutated by audio after preparation/swap.
@@ -32,6 +54,8 @@ struct StreamResources : private engine::Cutter::SourceContext
     // Settings changes at least this many frames apart render exactly; a sooner
     // change lands early by less than this, merged into the previous one.
     static constexpr int exactSettingsFrames = 32;
+    // The same for the routes and curves, which a hand changes far less often and which weigh more.
+    static constexpr int exactPatchFrames = 1024;
     StreamResources (double rate, ProcessingMode selected, bool spectralRequested = false, spectral::TestHooks* hooks = nullptr)
         : sampleRate (rate), mode (selected), spectralEnabled (spectralRequested)
     {
@@ -46,9 +70,15 @@ struct StreamResources : private engine::Cutter::SourceContext
         latency = baseLatency + (spectral ? spectral->latency () : 0);
         cutter.prepare (rate, baseLatency);
         if (!detector.prepare(rate, 8192, 3.0) || !timeline.prepare(baseLatency) ||
-            !settingsTimeline.prepare(baseLatency, exactSettingsFrames))
+            !settingsTimeline.prepare(baseLatency, exactSettingsFrames) ||
+            !patchTimeline.prepare(baseLatency, exactPatchFrames))
             throw std::runtime_error ("Cannot prepare stream metadata");
         cutter.setTransformSource (detector, *this);
+    }
+
+    // The patch in effect from the callback appendContext records next (call it first).
+    bool recordPatch(const RenderPatch& patch) noexcept HBA_NONBLOCKING {
+        return patchTimeline.record(inputFrame, patch);
     }
 
     bool appendContext (RenderContext context, int frames, std::uint64_t &epochCounter)
@@ -68,7 +98,7 @@ struct StreamResources : private engine::Cutter::SourceContext
                 return false;
         }
         if (!timeline.append(inputFrame, frames, inputEpoch, epochStart, context) ||
-            !settingsTimeline.record(inputFrame, context.settings))
+            !settingsTimeline.record(inputFrame, context.inputs))
             return false;
         haveInput = true;
         lastRunning = context.running;
@@ -82,11 +112,13 @@ struct StreamResources : private engine::Cutter::SourceContext
     bool beginRendering(std::int64_t frame) noexcept HBA_NONBLOCKING {
         const auto lookup = timeline.lookup(frame);
         const auto settings = settingsTimeline.valueAt(frame);
-        if (!lookup || !settings) {
+        const auto patch = patchTimeline.valueAt(frame);
+        if (!lookup || !settings || !patch) {
             rendering.reset();
             return false;
         }
         rendering = Rendering{{lookup->segment.context, *settings},
+                              *patch,
                               lookup->offset,
                               lookup->segment.frameCount,
                               lookup->segment.transportEpoch};
@@ -98,6 +130,7 @@ struct StreamResources : private engine::Cutter::SourceContext
         if (!timeline.retireBefore(cursor))
             return false;
         settingsTimeline.retireBefore(cursor);
+        patchTimeline.retireBefore(cursor);
         return true;
     }
 
@@ -112,11 +145,13 @@ struct StreamResources : private engine::Cutter::SourceContext
     engine::OnsetDetector detector;
     struct Rendering {
         RenderContext context;
+        RenderPatch patch;
         std::int64_t offset, frameCount;
         std::uint64_t transportEpoch;
     };
     Timeline timeline;
-    engine::ValueTimeline<Settings> settingsTimeline;
+    engine::ValueTimeline<RenderInputs> settingsTimeline;
+    engine::ValueTimeline<RenderPatch> patchTimeline;
     std::optional<Rendering> rendering;
     double sampleRate;
     ProcessingMode mode;

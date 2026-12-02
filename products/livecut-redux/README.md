@@ -15,91 +15,103 @@ bar.
 This repository is a ground-up port of Remy Muller's original Livecut plugin to
 [JUCE 9](https://juce.com) as a native 64-bit **VST3**, **AU** and
 **Standalone** app, for current DAWs (Ableton Live 12, Logic, Reaper, Bitwig…)
-on macOS, Windows and Ubuntu. Up to 1.0.0-beta.1 it was called
-Livecut; Livecut Redux opens sessions saved with those versions.
+on macOS, Windows and Ubuntu, with an editor on the studio's kit.
 
-![Livecut Redux's editor: eight program tabs above an orange pad of cut strips, with the phrase as a strip of tape across the top](press/screenshots/livecut-redux-interface.png)
+![Livecut Redux's editor: the phrase as it is cut across the stage, each cut a card holding the stretch of input it replays, threaded to the input below, and the CutProc11 page under it](press/screenshots/livecut-redux-interface.png)
 
-Press the pad to cut and let go to stop on the next beat or bar; drag to play
-two settings of the program at once. Each of the eight programs has its own
-colour and its own picture, drawn in pieces of that colour, which keeps time
-with the host, moves with the pad and answers every cut. The strip across the
-top is the phrase, cut into its bars: the block playing now is in the
-program's colour, and the line is the playhead. Livecut Redux follows the
-host's transport; while the host is stopped, dry audio passes through the
-output trim.
+## The stage: the phrase as it is cut
 
-![The eight programs: Cut, Bounce, Glitch, Suction, Filter, Tape, Loops and Rush](docs/programs.jpg)
+The stage draws the phrase the engine is cutting, live. Each block of cuts is a
+band, named for what its procedure chose (Repeat, Stutter, Roll, Fill, Ratchet,
+Rush, Loop…); each cut is a card as long as it lasts and as tall as its gain,
+and inside it is the stretch of input it replays, read at its rate from where
+its read begins. A block's first cut plays the input as it arrives (in ink);
+its repeats replay that slice (in Livecut's light) and are threaded to the
+slice they read in the input lane underneath. The playhead is the host's beat
+at the sample you hear. Point at a cut and it says what it is and what it plays.
 
-The wordmark opens an About sheet with the plug-in's story. [docs/skin.md](docs/skin.md)
-has the editor's design rules. New instances start on the Cut Breaks preset.
+Beyond the blocks the engine has planned, the rest of the phrase is drawn as it
+will cut, fainter: a forecast by the engine's own planner, with each block's
+values read at its own place in the phrase. It is exact while nothing changes,
+and tests hold it to what then plays.
 
-## Install
+Livecut follows the host's transport: phrases start on bar lines, reseed from
+the Seed and their bar (a loop cuts the same way every pass), and stay locked
+through loops, scrubbing and tempo changes. While the host is stopped, dry
+audio passes through and the stage shows the first phrase as it will cut.
 
-Find Livecut Redux on the [studio downloads page](https://humanbeingaudio.com/#plugins).
+## Playing it
 
-- **macOS** — the universal, signed and notarized PKG installs the VST3, AU and standalone app.
-- **Windows x64** — run the signed installer. It installs the VST3 in the system VST3 folder and adds the standalone to the Human Being Audio Start menu folder.
-- **Ubuntu 26.04 x86_64** — extract the archive, copy the complete VST3 bundle to `~/.vst3/` and rescan your host. The standalone runs directly from the extracted folder.
+- **Play: Always** cuts whenever the host plays. **Held** cuts while Cut is
+  held — press the phrase on the stage, hold any MIDI note, or automate the Cut
+  parameter — and lets go on the next beat or bar. Latch keeps it cutting.
+- The mod wheel (CC1), pressure and slide (CC74) are modulation sources.
+- The stage's corner hands out the last whole phrase as a WAV.
 
-## The pad
+## The pages
 
-New instances open on the pad. Eight programs sit above it: Cut, Bounce,
-Glitch, Suction, Filter, Tape, Loops and Rush.
+Each station on the stage opens a page: a line on what it is for, its choices
+on the left, a picture in the centre that is the control (drawn from the
+function the engine runs), and its values on the right.
 
-- **Cut**, **Bounce** and **Glitch** play the cut procedures: from the break
-  nearly as it is to busy jungle editing, triplet bounces with climbing
-  ratchets, and fast repeats through a crusher.
-- **Suction** squeezes the cuts into a narrow, singing band that bursts open on
-  every cut and sucks shut behind it.
-- **Filter** sweeps a resonant low-pass from dark to open and rings each roll
-  out on a tuned note that ducks under the hits.
-- **Tape** lets the track play and brakes it to a halt on the grid, from once
-  every four bars to every beat, then spins it back up into the next hit.
-- **Loops** lets the track play a bar, half a bar or a beat, then loops it,
-  folding into shorter and shorter loops of its first hit before it catches
-  the track again.
-- **Rush** lets the track play and rolls the last beats of every bar into the
-  next downbeat: evenly, rushing and rising, or dragging and falling.
+- **Phrase**: units a bar, how it plays, the next three phrases on one bar
+  axis with the shortest and longest a phrase may be dragged along it; seed,
+  gates, swing and accent.
+- **Cut**: a page for each procedure, explaining it and drawing its next two
+  phrases as it will cut them — **CutProc11**, **WarpCut** and **SQPusher**
+  (Nick Collins' BBCut), **Bounce** (triplet bounces, a climbing ratchet, the
+  odd halftime bar), **Rush** (the track, and a roll of its last beats into
+  every bar line) and **Loops** (a pass, then its loop folding into its half,
+  quarter and eighth). Any page can switch the procedure that plays.
+- **Shape**: each cut's gain, pan and pitch, drawn at random between bounds;
+  the bounds are a box you drag, the dots this phrase's cuts.
+- **Glitch**: a crusher and a comb swept across each block.
+- **Impact**: a filter (low-, band-, high-pass, Suction's squeezed band, a
+  Sweep that rings its rolls out), a drive with six ADAA shapes and a transient
+  shaper, all struck by each cut's envelope.
+- **Texture**: the Grain and Tape readers (Tape varispeeds each cut, or stops
+  the track onto the grid and spins it back up) and a ring / frequency shift.
+- **Resonance**: four tuned voices the cuts strike, and the spectral freeze
+  and smear.
+- **Output**: input and output meters, mix, output level through the safety
+  limiter, Sub Anchor (the dry low end kept mono under the cuts), and Studio
+  mode's 500 ms of look-ahead for attack align and reverse, with the latency
+  Livecut reports to the host.
 
-Hold keeps cutting after you let go, Mix blends the input with the program,
-and Straight keeps every cut on even divisions of the beat, so a program
-plays no triplets.
+## Macros, Motion and the matrix
 
-MIDI plays the pad too: notes C1 to G1 (36 to 43) press Cut to Rush (the
-newest note plays; letting it go falls back to the highest note still held),
-and the mod wheel (CC1) moves X while CC74 or aftertouch moves Y. Moving the pad with the mouse hands X and Y back to it.
-The pad's position, touch, Hold latch and program are performance, so Undo
-and A/B leave them where they are.
+The first eight host parameters are macros, the bank Live and Push show first,
+and every factory preset ships its own eight (`tools/assign_macros.py`, audited
+with the studio's macro audit). Two Motion modulators run in note values on the
+host's bars (Retrig and Envelope restart at each phrase), with ninety factory
+shapes and your own. A sixteen-route matrix takes the macros, the modulators,
+Phrase (how far through its phrase a block starts), Random (a level drawn per
+phrase, the same every pass), the wheel, pressure and slide; every route has a
+response curve. A block of cuts reads its routes once, at its own start, so the
+forecast reads them exactly as the engine does. At most 64 parameters are
+automatable (Live's limit); a macro or a route moves the rest.
 
-## Output
+## Factory content
 
-Two controls in the header shape what leaves the plug-in on either surface:
+32 presets, each with its own eight macros. The eight Perform presets are the
+2.x pad's programs (Cut, Bounce, Glitch, Suction, Filter, Tape, Loops, Rush):
+what the pad's X and Y did is on their first macros.
 
-- **Sub Anchor** (Off, 40 to 200 Hz) keeps the input's sub-bass under the
-  cuts: below the crossover the dry low end plays in mono, untouched, and only
-  the band above it is cut, so the kick and sub stay steady on a club system.
-- **Limiter** is a memoryless linked stereo safety limiter (no look-ahead): the identity up
-  to -1.1 dBFS, then a smooth shoulder that never reaches 0 dBFS. The header's
-  meter shows its gain reduction under the output peaks.
+## For developers
 
-## Classic
-
-The Classic surface keeps the four cut procedures with every one of their
-controls. Sessions saved before the pad open on it. It also holds everything
-built between 0.2.0 and the pad:
-
-- **Capture**: keep the last complete phrase and save it as a stereo float WAV
-  ([notes](docs/releases/0.3.0.md)).
-- **Perform**: Audio Hold, Swing and Accent ([notes](docs/releases/0.4.0.md)).
-- **Recut**: Studio's 500 ms look-ahead, Attack Align and Reverse
-  ([notes](docs/releases/0.5.1.md), [guide](docs/releases/0.5.0.md)).
-- **Impact**: Slice Filter, Drive / Wavefold and a Transient Shaper
-  ([notes](docs/releases/0.6.0.md)).
-- **Fracture**: the GrainCut and TapeCut readers, and Ring / Frequency Shift
-  ([notes](docs/releases/0.7.0.md)).
-- **Resonance**: a four-voice tuned resonator, a choice of effect order, and
-  Spectral Freeze / Smear ([notes](docs/releases/0.8.0.md)).
+- `engine` preset: the core (`core/`, the parameter table, modulation,
+  telemetry, presets) and the engine (`src/engine/`) with their tests, no JUCE
+  or Visage. `dev` preset: everything.
+- `lc-render --preset P.json --out W.wav [--bars 8] [--bpm 172]` renders a
+  preset through the real plug-in (the macro audit and library prints use it).
+- `lc-ui-snapshot out.png [preset.json] [focus] [tab]` renders the editor off
+  screen with the real plug-in cutting a break; `lc-ui-snapshot --script
+  tests/ui/scripts/pages.txt presets/jungle-amen-chopper.json` drives it (the
+  scripts run as tests). [docs/skin.md](docs/skin.md) has the editor's rules.
+- Truth tests: `tests/engine/TruthTests.cpp` (the forecast is the engine's
+  plan; cut boundaries on the sample through loops, scrubbing and tempo
+  changes) and `tests/ui/UiTruthTests.cpp` (the phrase the stage draws ahead is
+  the phrase the plug-in then cuts).
 
 ## Building
 

@@ -4,7 +4,7 @@ The website plays 66 clips: six composed, automated musical examples for each of
 
 `build_showcase.py` regenerates the 48 clips of the eight products that have composition recipes here (`clips_*.cpp`):
 
-- `livecut-redux/` — 6 clips driven through `LivecutEngine` (`CutProc11`, `Rush`, `Bounce`, `Tape` stops, `Filter`/`Suction`, and `Loops`/`Glitch`).
+- `livecut-redux/` — 6 clips rendering factory presets through `LivecutEngine`, each moving its macros (`Amen 172 Chopper`, `Rush Drop`, `Bounce Climb`, `Tape Stop`, `Filter Sing`, and `Loop Fold` into `Glitch Stutter`).
 - `tract-form/` — 6 clips rendered from `tf_engine` (`Dark Techstep Roller` and `Throat Wobble` over a stepper groove, `808 Sub Hammer`, `Talking Vowel Slap`, `West-Coast Buchla`, and one sustained `Cathedral Sub Drone`).
 - `pole-field/` — 6 clips processed by `pf_engine` (`Ocean Phase Halo` long notes, `Parallel Choir` cinema chords, `Amen Mangler`, `Razor Comb`, `Envelope Acid Wah`, and `Burg LPC Glass Chamber`).
 - `cutline/` — 6 clips from the Cutline 3 drum grid, performance pad and MIDI Slicer, including Strike Body articulation and a Tract Form bass line.

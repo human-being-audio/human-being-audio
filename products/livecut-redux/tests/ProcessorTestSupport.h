@@ -4,7 +4,7 @@
 
 #include "PluginProcessor.h"
 
-// A fresh instance plays the Cut Breaks preset (Sub Anchor, Limiter and a pad position).
+// A fresh instance plays the Cut Breaks preset (Sub Anchor, Limiter, a sixteenth grid).
 // Tests that hold the engine to exact input start from the parameter layout's defaults.
 inline void useLayoutDefaults(LivecutAudioProcessor& processor) {
     for (auto* parameter : processor.getParameters())
@@ -12,7 +12,8 @@ inline void useLayoutDefaults(LivecutAudioProcessor& processor) {
             ranged->setValueNotifyingHost(ranged->getDefaultValue());
 }
 
-inline void useClassicSurface (LivecutAudioProcessor& processor)
-{
-    processor.getParameterState ().getParameter (livecut::ids::surface)->setValueNotifyingHost (1.0f);
+// Play: Always, the way 2.1's Classic surface played (the default; a preset may say otherwise).
+inline void useClassicSurface(LivecutAudioProcessor& processor) {
+    auto* play = processor.getParameterState().getParameter("play");
+    play->setValueNotifyingHost(play->convertTo0to1(static_cast<float>(lc::Play::always)));
 }

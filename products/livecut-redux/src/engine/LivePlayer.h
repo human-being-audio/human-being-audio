@@ -41,6 +41,7 @@ public:
         double rate = 1.0;
         float leftToLeft = 1.0f, leftToRight = 0.0f, rightToLeft = 0.0f, rightToRight = 1.0f;
         Cut requested;
+        std::size_t index = 0; // its place in the block's cuts as planned (a cut too short for a sample is left out)
     };
 
     // Declares the classic source extent and retains retainedFrames of history
@@ -97,8 +98,8 @@ public:
     void setSamplesPerUnit(double samplesPerUnit) noexcept HBA_NONBLOCKING;
     // For this block only: count the current cut's elapsed units across re-times,
     // each stretch at the tempo it played at, rather than all of it at the last
-    // tempo. The pad's Tape asks for it so a stop ends on its grid point through
-    // tempo automation; every other block keeps the original count.
+    // tempo, so its cuts end on their grid points through tempo automation. The
+    // Cutter asks for it on every block.
     void setExactRetime(bool exact) noexcept HBA_NONBLOCKING { exactRetime = exact; }
 
     std::span<const PlayingCut> cuts() const noexcept HBA_NONBLOCKING { return {playing.data(), playingCount}; }
@@ -146,7 +147,9 @@ public:
     std::size_t current = 0;
     int position = 0; // samples into the current cut
     bool exactRetime = false;
-    double retimedUnits = 0.0; // the current cut's units up to its last re-time, when exact
+    // When exact: the current cut's units up to its last re-time (from its place in the block, so the fraction of a
+    // frame its start was rounded by counts too).
+    double retimedUnits = 0.0;
     int retimedPosition = 0;
     int fade = 1;
     double samplesPerUnit = 1.0;
