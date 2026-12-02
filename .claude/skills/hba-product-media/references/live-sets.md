@@ -15,7 +15,7 @@ automation and the lane layout come out the same every time, and Live opens it r
   "tracks": [{
     "kind": "midi",                   // or "audio"
     "name": "Datum", "color": 20,
-    "preset": "01-neuro-core-52",     // products/<slug>/presets/<preset>.json (or a path); omit for a plain track
+    "preset": "01-neuro-core-52",     // products/<slug>/presets/<preset>.json, or a .json path (relative to this set file); omit for a plain track
     "state": {"refBassMode": "0"},    // plug-in values to override, as the plug-in stores them (real units/indices)
     "bundle": {"refBassMode": "Off"}, // Datum only: keys in the DatumStateJson bundle
     "params": {"punchAmt": 0.72},     // what the set automates: normalised 0..1 start values

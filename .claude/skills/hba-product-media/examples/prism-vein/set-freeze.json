@@ -15,7 +15,7 @@
    "color": 11,
    "stem": "~/.cache/hba-media/stems/stem-chords.wav",
    "clip": "Held Chords",
-   "preset": "/Users/seandearnaley/.cache/hba-media/work/prism-vein/sets/endless-cloud-track-chords.json",
+   "preset": "endless-cloud-track-chords.json",
    "state": {
     "color": 0.6
    },

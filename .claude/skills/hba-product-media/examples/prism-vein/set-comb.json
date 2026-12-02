@@ -15,7 +15,7 @@
    "color": 20,
    "stem": "~/.cache/hba-media/stems/stem-fifths.wav",
    "clip": "Saw Fifths",
-   "preset": "/Users/seandearnaley/.cache/hba-media/work/prism-vein/sets/talking-reese-track-chords.json",
+   "preset": "talking-reese-track-chords.json",
    "state": {
     "color": 0.6
    },
