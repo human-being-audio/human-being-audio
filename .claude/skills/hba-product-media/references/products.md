@@ -12,10 +12,31 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 ## Tract Form (PR #101)
 - MIDI bass line on one track over a drum stem on an audio track. Lane offset 1.
 
-## Pole Field (PR #104)
-- Effect on long-note stems (reese, fifths, chords). Lane offset 4.
-- Founder: drop the "Neuro Chew" preset (harsh); long notes with modulation are where it shines. Showcase clip 1
-  became "Ocean Halo Long Notes".
+## Pole Field (PR #104; re-shot on the studio kit 2026-12-02)
+- Effect on long-note stems: reese (Ocean Phase Halo, Morph page), chords (Free Drift Choir, Motion 1 page), saw
+  fifths (Side Phase Halo, Matrix page). Founder: drop "Neuro Chew" (harsh); long notes with modulation are where it
+  shines. Automated macros only (host parameters 0-7: `macro1`..`macro8`, normalised): Halo `macro2` Sweep and
+  `macro6` Tide, Choir `macro3` Shimmer and `macro6` Drift, Side Phase `macro1` Spiral and `macro4` Phase. The
+  Motion modulators run on their own (Free/Sync per preset); the first 40 parameters are the automatable ones.
+- Lane offset stays 4: the sidechain bus is unchanged, and SelectedEnvelope is the index in the set's `params`
+  plus the offset, so the new parameter order does not move it.
+- State (2.x, no `format` gate: `setStateInformation` only needs the root tag `PoleField` and fills missing PARAMs with
+  defaults): root attributes `presetName`, `modMatrix` (JSON, every slot) and `macroNames` (JSON array), a
+  `PoleFieldModCurves` child with `lane1Curve..lane4Curve` (the Motion curves), plus the PARAMs. A QA set from 1.x
+  carries old PARAMs; `dropUnknownParams` removes them. preset2state prints `@modMatrix`, `@macroNames`,
+  `@lane<N>Curve`. Check the load in the editor: the preset name, the macro names and the route badges (M1, SLD...)
+  appear next to Morph X/Y/Z, Freq, Transform and Spread.
+- Kit editor 1280x800 (window 1280x819) at (1240, 540); background 0x09090b, accent #c582e3 (197, 130, 227).
+  It opens on the Morph page. The tabs along the top right are not in the AX tree; a raw `app_click` in this session
+  from a subagent was refused as "background"; the parent session clicked the deck-page tabs in window coordinates (frame
+  1280x819, title bar included): M1 (807, 97), M2 (~841, 97), Matrix (1197, 97). The station row (Morph, Filter, Drive,
+  Sub, Follow, Imprint, Output) are AX buttons [9]..[15].
+- Pole Field's output needs sound at the input; the 22.3 s stems cover 16 bars at 172 BPM.
+- macOS 27 draws a purple capture-indicator badge in the title bar of captured windows (top-left of the plug-in and of
+  Live's main window). Full views and details crop the title bar; wide and session shots paint it over with the
+  title bar's gray (`mask` in video.json and gallery.json: [x, y, w, h, colour] in capture pixels). The mov frames put
+  the plug-in window at y 1080 (the log's rect), the snap composites at y 1014: use a different mask y for each.
+- The Choir take started late (Stop/Stop/Play sent after a screenshot), leaving 12.6 bars: cut only bars 1-12 of it.
 
 ## Cutline (PR #105; re-shot on the studio kit 2026-12-01) — examples/cutline
 - MIDI track; its audition kit (drums) and 8-voice stab synth (MIDI Slicer) make the sound. Takes: Rollers on the

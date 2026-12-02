@@ -193,6 +193,10 @@ def build_device(product, track, spec, ids, cache):
         for attr in list(state.attrib):
             if attr.startswith(prefix):
                 state.set(attr, "")
+    if prof.get("dropUnknownParams") and values:  # PARAMs the plug-in no longer has (a QA set from an older version)
+        for p in state.findall("PARAM"):
+            if p.get("id") not in values:
+                state.remove(p)
     existing = {p.get("id"): p for p in state.findall("PARAM")}
     for k, v in values.items():
         if k in existing:

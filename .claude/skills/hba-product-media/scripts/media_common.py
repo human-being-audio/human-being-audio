@@ -108,6 +108,9 @@ def detail_filter(rect, offset):
     return f"crop=1920:1080:{cx + ox}:{cy + oy}"
 
 
-def wide_filter(box):
+def wide_filter(box, mask=()):
+    """Live's window region scaled to 1080p. mask: [[x, y, w, h, "0xRRGGBB"], ...] boxes in capture pixels painted
+    over first (the macOS capture-indicator badge that macOS 27 draws in a captured window's title bar)."""
     x, y, w, h = box
-    return f"crop={w}:{h}:{x}:{y},scale=1920:1080:flags=lanczos"
+    paint = "".join(f"drawbox={mx}:{my}:{mw}:{mh}:color={col}:t=fill," for mx, my, mw, mh, col in mask)
+    return f"{paint}crop={w}:{h}:{x}:{y},scale=1920:1080:flags=lanczos"
