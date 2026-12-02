@@ -885,8 +885,8 @@ struct Engine::Impl {
         const double binHz = sampleRate / static_cast<double>(n);
         const double hopSec = static_cast<double>(hop) / std::max(sampleRate, 8000.0);
 
-        const double otActivity =
-            std::max({morph01, std::abs(shiftSt) / 12.0, feedback01, freezeA ? 1.0 : 0.0, stereoDecor01});
+        const double otActivity = std::max(std::max(morph01, std::abs(shiftSt) / 12.0),
+                                           std::max(feedback01, std::max(freezeA ? 1.0 : 0.0, stereoDecor01)));
         const bool exactIdentity = otActivity < 1.0e-4;
         const bool blendIdentity = !exactIdentity && otActivity < 0.06;
 
