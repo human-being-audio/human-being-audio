@@ -162,7 +162,7 @@
         {
             "source": "Macro 3",
             "dest": "punchAmt",
-            "amount": 1.0
+            "amount": 0.52
         },
         {
             "source": "Macro 4",
@@ -172,7 +172,7 @@
         {
             "source": "Macro 5",
             "dest": "drive",
-            "amount": 0.9
+            "amount": 0.64
         },
         {
             "source": "Macro 6",

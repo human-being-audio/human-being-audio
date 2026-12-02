@@ -212,7 +212,7 @@
         {
             "source": "Macro 3",
             "dest": "punchAmt",
-            "amount": 1.0
+            "amount": 0.68
         },
         {
             "source": "Macro 4",

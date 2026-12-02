@@ -107,12 +107,12 @@
         {
             "source": "Macro 1",
             "dest": "wireTone",
-            "amount": 0.6
+            "amount": 0.36
         },
         {
             "source": "Macro 1",
-            "dest": "clickTone",
-            "amount": 0.5
+            "dest": "shellDamp",
+            "amount": -0.52
         },
         {
             "source": "Macro 2",

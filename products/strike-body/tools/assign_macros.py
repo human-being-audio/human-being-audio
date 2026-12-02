@@ -14,7 +14,7 @@ the macro through.
 A loose convention so a player finds their way around any preset fast:
 
   1      the tone: Bright (wire and click tone up, the shell's damping off), Air, Dark or Mellow where that is the move
-  2      the pitch: Body Hz and Shell Tune together, up to a tritone
+  2      the pitch: Body Hz and Shell Tune together, up to eight semitones
   3..7   what suits that drum: Snap and Tail (Tight both ways; Choke and Boom on metals and toms), Punch, Smack, Metal,
          Rattle (the wires ringing on), the shell's Ring, the body (Body, Thin, Boom), the pitch drop (Drop, Zap,
          Fall), the shaper (Drive, Grit, Warm, Fold, Rectify, Wrap, Bounce)
@@ -25,17 +25,21 @@ The room is a small early-reflection room, so a Room macro needs the whole of it
 full-depth route taking the driest preset all the way in (no preset routed Room before, so nothing else moved).
 Every macro rests at 0 and slot 0 keeps the default Velocity -> Force route, so each preset plays exactly as it did
 until a macro is turned up. The macros take at most 12 of the matrix's 16 slots (with Velocity -> Force, 13), so
-the player always has three free. Each was measured across its travel with the hba-preset-macros skill's audit
-(sb-render, one hit on C4 at full velocity, 2 s at 8x; Open counted with the macros that lengthen the hit): it
-audibly changes the hit all the way up without moving its level more than 3 dB past the preset's own.
+the player always has three free. No macro goes flat on the way up: on every one some route still moves at 98% of the
+travel (amounts sized to the preset's own headroom where a parameter sits near the end of its range, as the Room
+macros are), which --check computes from params.h. Each was measured across its travel with the hba-preset-macros
+skill's audit (sb-render, one hit on C4 at full velocity, 2 s at 8x; Open counted with the macros that lengthen the
+hit): it audibly changes the hit all the way up without moving its level more than 3 dB past the preset's own.
 
 Usage: tools/assign_macros.py [--check | --rewrite] [--presets DIR]   (from products/strike-body)
-  --check     every preset carries the table's macros: eight named and routed, at rest, leaving 3 slots free
+  --check     every preset carries the table's macros: eight named and routed, at rest, leaving 3 slots free, and
+              none whose every route reaches the end of its range before 98% of the travel
   --rewrite   write the table's macros into the presets
 """
 
 import argparse
 import json
+import math
 import pathlib
 import re
 import sys
@@ -47,6 +51,8 @@ SLOTS = 16  # the matrix (sb/modulation.h: kModSlotCount)
 FREE = 3  # slots every factory preset leaves for the player
 MACROS = 8
 NAME = re.compile(r"[A-Z][a-z]{0,8}$")  # one word, title case, at most nine letters
+# A macro is heard across its whole travel only if some route still moves when it is nearly all the way up.
+PINNED = 0.98
 # Slot 0 of every preset: Velocity -> Force at full depth, "full velocity sends 0" (sb::velocityForceRoute).
 VELOCITY_FORCE = {"source": "Velocity", "dest": "force", "amount": 1.0,
                   "map": [[0.0, -1.0, 0.0, "line"], [1.0, 0.0, 0.0, "line"]]}
@@ -73,7 +79,7 @@ TABLE = {
         "Room: roomAmt 0.84, tight -0.15",
     ],
     "02 Mefjus Steel Snap": [
-        "Bright: wireTone 0.6, clickTone 0.5",
+        "Bright: wireTone 0.48, clickTone 0.45",
         "Pitch: bodyHz 0.25, shellTune 0.2",
         "Snap: tight 0.4",
         "Steel: metal 1, shellDecay 0.6",
@@ -144,7 +150,7 @@ TABLE = {
         "Room: roomAmt 0.62, tight -0.15",
     ],
     "13 Hyperpop SOPHIE Slap": [
-        "Bright: wireTone 0.6, clickTone 0.5",
+        "Bright: wireTone 0.35, shellDamp -0.48",
         "Pitch: bodyHz 0.25, shellTune 0.25",
         "Snap: tight 0.4",
         "Boom: bodyDecay 0.3",
@@ -168,7 +174,7 @@ TABLE = {
         "Pitch: bodyHz 0.25, shellTune 0.25",
         "Snap: tight 0.4",
         "Boom: bodyDecay 0.45",
-        "Bounce: drive 0.8",
+        "Bounce: drive 0.64",
         "Smack: smack 1, scoopAmt 0.4",
         "Tail: wireDecay 0.3",
         "Room: roomAmt 0.72, tight -0.15",
@@ -267,7 +273,7 @@ TABLE = {
         "Room: roomAmt 0.88, tight -0.15",
     ],
     "23 Laser Zap Perc": [
-        "Bright: wireTone 0.6, clickTone 0.5",
+        "Bright: wireTone 0.36, shellDamp -0.52",
         "Pitch: bodyHz 0.25, shellTune 0.25",
         "Zap: pitchTime 0.9",
         "Snap: tight 0.4",
@@ -290,14 +296,56 @@ TABLE = {
 
 
 def destinations():
-    """Every key a route may name: the continuous parameters of params.h's table that are not kept out of reach."""
+    """Every key a route may name, the continuous parameters of params.h's table that are not kept out of reach, with
+    how a route moves it: {key: (min, max, default, scale, reach)}, scale "octaves", "wrap" or "linear" and reach in
+    octaves, degrees or the parameter's units (hba::core::modReachOf)."""
     text = re.sub(r"\s+", " ", re.sub(r"//[^\n]*", "", PARAMS_H.read_text()))
     table = text[text.index("kParams{{"):]
-    keys = set()
-    for m in re.finditer(r'detail::(?:amount|ranged)\( ?ParamId::\w+, "(\w+)"', table):
-        if "unrouted(" not in table[max(0, m.start() - 24):m.start()]:
-            keys.add(m.group(1))
-    return keys
+    out = {}
+    for m in re.finditer(r"detail::(amount|ranged)\(", table):
+        if "unrouted(" in table[max(0, m.start() - 24):m.start()]:
+            continue
+        depth, end = 1, m.end()
+        while depth:
+            depth += {"(": 1, ")": -1}.get(table[end], 0)
+            end += 1
+        args = [a.strip() for a in table[m.end():end - 1].split(",")]
+        key = args[1].strip('"')
+        if m.group(1) == "amount":  # (id, key, name, def, timing, group[, min, max]): a percentage
+            lo, hi = (num(args[6]), num(args[7])) if len(args) > 7 else (0.0, 1.0)
+            out[key] = (lo, hi, num(args[3]), "linear", (hi - lo) / 2)
+        else:  # (id, key, name, min, max, def, unit, skew, timing, group[, reach])
+            lo, hi, skew = num(args[3]), num(args[4]), num(args[7])
+            scale = "octaves" if skew == 0.0 else "wrap" if args[6] == "Unit::degrees" else "linear"
+            reach = num(args[10]) if len(args) > 10 else 2.0 if scale == "octaves" else (hi - lo) / 2
+            out[key] = (lo, hi, num(args[5]), scale, reach)
+    return out
+
+
+def num(literal):
+    """A C++ float literal, or simple arithmetic on them ("4.0f / 3.0f"), as a number."""
+    text = re.sub(r"(?<=\d)f\b", "", literal)
+    if not re.fullmatch(r"[-+*/0-9.() ]+", text):
+        raise ValueError(f"not a number: {literal!r}")
+    return float(eval(text))  # digits and arithmetic only, checked above
+
+
+def pinned_at(spec, base, amount, response):
+    """How far into the macro's travel a route drives its destination to the edge of its range (1 or more: never);
+    the response read as straight lines between its points."""
+    lo, hi, _, scale, reach = spec
+    if scale == "wrap":
+        return 2.0
+    edge = hi if amount > 0 else lo
+    domain = (lambda v: math.log2(max(v, 1e-9))) if scale == "octaves" else (lambda v: v)
+    room = (domain(edge) - domain(min(max(base, lo), hi))) / (amount * reach)  # the send that reaches the edge
+    if room <= 0:
+        return 0.0
+    for i in range(1001):
+        t = i / 1000
+        if (evaluate(RESPONSES[response], t) if response else t) >= room:
+            return t
+    return 2.0
 
 
 def evaluate(points, x):
@@ -354,6 +402,9 @@ def problems(stem, preset, dests):
     if len(lines) != MACROS:
         return [f"{len(lines)} macros, not {MACROS}"]
     out = []
+    names = [parse(line)[0] for line in lines]
+    if len(set(names)) != len(names):
+        out.append(f"two macros share a name: {names}")
     for k, (name, routes) in enumerate(map(parse, lines), 1):
         if not NAME.match(name):
             out.append(f"macro {k} name {name!r} is not one title-case word of at most nine letters")
@@ -372,6 +423,10 @@ def problems(stem, preset, dests):
                 out.append(f"macro {k} ({name}): no response {response!r}")
             elif response and evaluate(RESPONSES[response], 0.0) != 0:
                 out.append(f"macro {k} ({name}): response {response!r} sends something at rest")
+        known = [(dests[d], preset.get(d, dests[d][2]), a, r) for d, a, r in routes if d in dests and a]
+        if known and max(pinned_at(*route) for route in known) < PINNED:
+            out.append(f"macro {k} ({name}): every route reaches the end of its range by "
+                       f"{max(pinned_at(*route) for route in known):.0%} of the travel, so the rest does nothing")
     for k in range(1, MACROS + 1):
         if float(preset.get(f"macro{k}", 0.0)) != 0.0:
             out.append(f"macro {k} does not rest at 0")

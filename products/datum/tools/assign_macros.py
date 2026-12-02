@@ -7,7 +7,7 @@ a destination is a parameter key from core/include/dt/params.h (every continuous
 out of reach) and each amount is the route's depth at full travel (-1..+1). How far that moves the destination is
 its reach (params.h `modReach`; half the range where none is given, two octaves on a logarithmic parameter): one
 octave of Tune, two octaves of Length and of every decay, 0.5 of Punch, Click, Drive, Glue, Tension, Pitch depth,
-Noise and the Disperser, 0.625 of Sub, 1.0 of the envelope's Body and Tail regions (6.5 and 7 dB). Two routes to
+Noise and the Disperser, 0.625 of Sub, 1.0 of the envelope's Body and Tail regions (5.5 and 7 dB). Two routes to
 one destination add. An amount may be followed by a response from RESPONSES, the shape the route reads the macro
 through.
 
@@ -25,7 +25,9 @@ A loose convention so a player finds their way around any kick fast:
 
 Every macro rests at 0 and every preset keeps its own velocity routes ahead of the macros', so each kick plays
 exactly as it did until a macro is turned up. The macros take at most 10 of the matrix's 16 slots (with the three
-velocity routes, 13), so the player always has three free. Each was measured across its travel with the
+velocity routes, 13), so the player always has three free. No macro goes flat on the way up: on every one some
+route still moves at 98% of the travel (Punch, Drive, Knock and Skin sized to a kick's own headroom where it sits near
+the end of its range), which --check computes from params.h. Each was measured across its travel with the
 hba-preset-macros skill's audit (dt-render, one hit at velocity 0.96, 1.5 s at 16x): it audibly changes the kick all
 the way up without moving its level more than 3 dB past the preset's own, nor its RMS more than 2.5 dB under. The
 click sits 35-65 dB under a kick's sub, so Click opens the noise with it (an early response on both, so its first
@@ -34,12 +36,14 @@ Grit. Tight and Length moves end the hit on a different zero crossing of the sub
 over a macro's travel: Short and Boom move Length far enough that every step is heard, and no macro moves Tight.
 
 Usage: tools/assign_macros.py [--check | --rewrite] [--presets DIR]   (from products/datum)
-  --check     every preset carries the table's macros: eight named and routed, at rest, leaving 3 slots free
+  --check     every preset carries the table's macros: eight named and routed, at rest, leaving 3 slots free, and
+              none whose every route reaches the end of its range before 98% of the travel
   --rewrite   write the table's macros into the presets
 """
 
 import argparse
 import json
+import math
 import pathlib
 import re
 import sys
@@ -51,6 +55,8 @@ SLOTS = 16  # the matrix (dt/modulation.h: kModSlotCount)
 FREE = 3  # slots every factory preset leaves for the player
 MACROS = 8
 NAME = re.compile(r"[A-Z][a-z]{0,8}$")  # one word, title case, at most nine letters
+# A macro is heard across its whole travel only if some route still moves when it is nearly all the way up.
+PINNED = 0.98
 
 # What a route reads the macro through: [x, y, tension, segment] points, x the macro's travel, y what it sends.
 RESPONSES = {
@@ -86,12 +92,12 @@ TABLE = {
     "01-neuro-core-52": [CLICK, PITCH, KNOCK, BOOM, BITE, SHORT, WEIGHT, TAIL],
     "02-scalpel-f1": [CLICK, DEEP, KNOCK, SHORT, BITE, SWEEP, WEIGHT, TAIL],
     "03-chest-knock-58": [CLICK, PITCH, KNOCK, BOOM, BITE, SKIN, WEIGHT, TAIL],
-    "04-sub-zero-spine": [CLICK, PITCH, KNOCK, BOOM, BITE, PUNCH, WEIGHT, TAIL],
+    "04-sub-zero-spine": [CLICK, PITCH, KNOCK, BOOM, BITE, "Punch: punchAmt 0.76", WEIGHT, TAIL],
     "05-roller-piston": [CLICK, PITCH, KNOCK, SHORT, BITE, SWEEP, WEIGHT, BOOM],
-    "06-asym-bitten": [CLICK, PITCH, KNOCK, BOOM, BITE, DRIVE, WEIGHT, TAIL],
+    "06-asym-bitten": [CLICK, PITCH, KNOCK, BOOM, BITE, "Drive: drive 0.8", WEIGHT, TAIL],
     "07-liquid-velvet": [CLICK, DEEP, KNOCK, BOOM, BITE, PUNCH, WEIGHT, TAIL],
     "08-techstep-anvil": [AIR, PITCH, KNOCK, SHORT, BITE, CHIRP_UP, WEIGHT, SKIN],
-    "36-asym-tube-neuro-thump": [AIR, DEEP, KNOCK, BOOM, BITE, SHORT, WEIGHT, TAIL],
+    "36-asym-tube-neuro-thump": [AIR, DEEP, "Knock: envPunch 0.68", BOOM, BITE, SHORT, WEIGHT, TAIL],
     # ---- Analog Twin-T ----
     "09-twin-t-808-sub": [BITE, PITCH, KNOCK, SHORT, DRIVE, PUNCH, WEIGHT, TAIL],
     "10-twin-t-909-club": [CLICK, PITCH, KNOCK, BOOM, BITE, SWEEP, WEIGHT, TAIL],
@@ -101,25 +107,27 @@ TABLE = {
     "14-warm-console-t": [CLICK, DEEP, KNOCK, BOOM, BITE, DRIVE, WEIGHT, TAIL],
     "15-overdriven-909": [AIR, PITCH, KNOCK, BOOM, BITE, CHIRP_UP, WEIGHT, TAIL],
     # ---- Halftime and UKG ----
-    "16-halftime-weight-41": [AIR, PITCH, KNOCK, BOOM, BITE, PUNCH, WEIGHT, TAIL],
-    "17-ukg-skipper": [CLICK, PITCH, KNOCK, SHORT, BITE, PUNCH, WEIGHT, TAIL],
+    "16-halftime-weight-41": [AIR, PITCH, KNOCK, BOOM, BITE, "Punch: punchAmt 0.96", WEIGHT, TAIL],
+    "17-ukg-skipper": [CLICK, PITCH, KNOCK, SHORT, BITE, "Punch: punchAmt 0.84", WEIGHT, TAIL],
     "18-dubstep-cavern": [CLICK, DEEP, KNOCK, BOOM, BITE, SKIN, WEIGHT, TAIL],
     "19-garage-thump": [CLICK, PITCH, KNOCK, SHORT, BITE, SWEEP, WEIGHT, TAIL],
     "20-deep-sub-drop": [BITE, PITCH, KNOCK, SHORT, DRIVE, SWEEP, WEIGHT, TAIL],
-    "21-broken-beat-snap": [CLICK, PITCH, KNOCK, SHORT, BITE, PUNCH, WEIGHT, PHASE],
+    "21-broken-beat-snap": [CLICK, PITCH, KNOCK, SHORT, BITE, "Punch: punchAmt 0.68", WEIGHT, PHASE],
     # ---- Techno and industrial ----
-    "22-warehouse-piston": [BITE, PITCH, PUNCH, BOOM, DRIVE, SKIN, WEIGHT, TAIL],
-    "23-berlin-sub-lock": [CLICK, PITCH, PUNCH, BOOM, BITE, CHIRP, WEIGHT, TAIL],
-    "24-industrial-fold": [AIR, PITCH, KNOCK, BOOM, "Bite: shaperGlue 0.8, outputDb 0.3", SKIN, WEIGHT, TAIL],
-    "25-minimal-micro": [CLICK, PITCH, KNOCK, BOOM, BITE, PUNCH, WEIGHT, SWEEP],
+    "22-warehouse-piston": [BITE, PITCH, "Punch: punchAmt 0.52", BOOM, "Drive: drive 0.64", SKIN, WEIGHT, TAIL],
+    "23-berlin-sub-lock": [CLICK, PITCH, "Punch: punchAmt 0.68", BOOM, BITE, CHIRP, WEIGHT, TAIL],
+    "24-industrial-fold": [
+        AIR, PITCH, KNOCK, BOOM, "Bite: shaperGlue 0.8, outputDb 0.3", "Skin: tension 0.56", WEIGHT, TAIL,
+    ],
+    "25-minimal-micro": [CLICK, PITCH, KNOCK, BOOM, BITE, "Punch: punchAmt 0.8", WEIGHT, SWEEP],
     "26-hard-schranz": [AIR, PITCH, KNOCK, BOOM, GRIT, SHORT, WEIGHT, TAIL],
-    "27-hypnotic-rumble": [BITE, PITCH, PUNCH, SHORT, DRIVE, CHIRP_UP, WEIGHT, TAIL],
-    "33-rectifier-octave-stomp": [CLICK, PITCH, CHIRP, BOOM, BITE, DRIVE, WEIGHT, TAIL],
+    "27-hypnotic-rumble": [BITE, PITCH, "Punch: punchAmt 0.84", SHORT, "Drive: drive 0.76", CHIRP_UP, WEIGHT, TAIL],
+    "33-rectifier-octave-stomp": [CLICK, PITCH, CHIRP, BOOM, BITE, "Drive: drive 0.84", WEIGHT, TAIL],
     "34-soft-bounce-gabber-punch": [AIR, PITCH, SHORT, BOOM, BITE, CHIRP_UP, WEIGHT, TAIL],
-    "35-digital-wrap-industrial-kick": [CLICK, PITCH, DRIVE, BOOM, BITE, SHORT, WEIGHT, TAIL],
+    "35-digital-wrap-industrial-kick": [CLICK, PITCH, "Drive: drive 0.64", BOOM, BITE, SHORT, WEIGHT, TAIL],
     # ---- Acoustic and reference ----
     "28-birch-22-studio": [CLICK, PITCH, KNOCK, BOOM, SWEEP, SKIN, WEIGHT, TAIL],
-    "29-maple-punch-20": [CLICK, PITCH, PUNCH, BOOM, BITE, SKIN, WEIGHT, TAIL],
+    "29-maple-punch-20": [CLICK, PITCH, "Punch: punchAmt 0.76", BOOM, BITE, SKIN, WEIGHT, TAIL],
     "30-damped-felt-jazz": [CLICK, PITCH, KNOCK, BOOM, DRIVE, SKIN, WEIGHT, TAIL],
     "31-datum-reference-50": [GRIT, PITCH, KNOCK, BOOM, PUNCH, SWEEP, WEIGHT, TAIL],
     "32-phase-calibration": [CLICK, PITCH, KNOCK, BOOM, DRIVE, SWEEP, WEIGHT, TAIL],
@@ -127,15 +135,57 @@ TABLE = {
 
 
 def destinations():
-    """Every key a route may name: the continuous parameters of params.h's table that are not kept out of reach."""
+    """Every key a route may name, the continuous parameters of params.h's table that are not kept out of reach, with
+    how a route moves it: {key: (min, max, default, scale, reach)}, scale "octaves", "wrap" or "linear" and reach in
+    octaves, degrees or the parameter's units (hba::core::modReachOf)."""
     text = re.sub(r"\s+", " ", re.sub(r"//[^\n]*", "", PARAMS_H.read_text()))
     table = text[text.index("makeParamTable()"):]
-    keys = set()
-    for m in re.finditer(r'detail::(?:amount|ranged|bipolar)\( ?P::\w+, "(\w+)"', table):
+    out = {}
+    for m in re.finditer(r"detail::(amount|bipolar|ranged)\(", table):
         before = table[max(0, m.start() - 24):m.start()]
-        if "unrouted(" not in before and "setup(" not in before:
-            keys.add(m.group(1))
-    return keys
+        if "unrouted(" in before or "setup(" in before:
+            continue
+        depth, end = 1, m.end()
+        while depth:
+            depth += {"(": 1, ")": -1}.get(table[end], 0)
+            end += 1
+        args = [a.strip() for a in table[m.end():end - 1].split(",")]
+        key = args[1].strip('"')
+        if m.group(1) in ("amount", "bipolar"):  # (id, key, name, def, section[, timing]): a percentage
+            lo = -1.0 if m.group(1) == "bipolar" else 0.0
+            out[key] = (lo, 1.0, num(args[3]), "linear", (1.0 - lo) / 2)
+        else:  # (id, key, name, min, max, def, unit, skew, section[, timing[, reach]])
+            lo, hi, skew = num(args[3]), num(args[4]), num(args[7])
+            scale = "octaves" if skew == 0.0 else "wrap" if args[6] == "Unit::degrees" else "linear"
+            reach = num(args[10]) if len(args) > 10 else 2.0 if scale == "octaves" else (hi - lo) / 2
+            out[key] = (lo, hi, num(args[5]), scale, reach)
+    return out
+
+
+def num(literal):
+    """A C++ float literal, or simple arithmetic on them ("4.0f / 3.0f"), as a number."""
+    text = re.sub(r"(?<=\d)f\b", "", literal)
+    if not re.fullmatch(r"[-+*/0-9.() ]+", text):
+        raise ValueError(f"not a number: {literal!r}")
+    return float(eval(text))  # digits and arithmetic only, checked above
+
+
+def pinned_at(spec, base, amount, response):
+    """How far into the macro's travel a route drives its destination to the edge of its range (1 or more: never);
+    the response read as straight lines between its points."""
+    lo, hi, _, scale, reach = spec
+    if scale == "wrap":
+        return 2.0
+    edge = hi if amount > 0 else lo
+    domain = (lambda v: math.log2(max(v, 1e-9))) if scale == "octaves" else (lambda v: v)
+    room = (domain(edge) - domain(min(max(base, lo), hi))) / (amount * reach)  # the send that reaches the edge
+    if room <= 0:
+        return 0.0
+    for i in range(1001):
+        t = i / 1000
+        if (evaluate(RESPONSES[response], t) if response else t) >= room:
+            return t
+    return 2.0
 
 
 def evaluate(points, x):
@@ -213,6 +263,10 @@ def problems(stem, preset, dests):
                 out.append(f"macro {k} ({name}): no response {response!r}")
             elif response and evaluate(RESPONSES[response], 0.0) != 0:
                 out.append(f"macro {k} ({name}): response {response!r} sends something at rest")
+        known = [(dests[d], preset.get(d, dests[d][2]), a, r) for d, a, r in routes if d in dests and a]
+        if known and max(pinned_at(*route) for route in known) < PINNED:
+            out.append(f"macro {k} ({name}): every route reaches the end of its range by "
+                       f"{max(pinned_at(*route) for route in known):.0%} of the travel, so the rest does nothing")
     for k in range(1, MACROS + 1):
         if float(preset.get(f"macro{k}", 0.0)) != 0.0:
             out.append(f"macro {k} does not rest at 0")
