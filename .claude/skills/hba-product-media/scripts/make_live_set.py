@@ -295,7 +295,14 @@ def audio_clip(template, track, beats, bpm, proj):
 
 
 def main():
-    spec = json.loads(Path(sys.argv[1]).read_text())
+    spec_path = Path(sys.argv[1]).expanduser().resolve()
+    spec = json.loads(spec_path.read_text())
+    # A preset given as a file path resolves from the set file's own folder (so examples carry their own presets).
+    for track in spec.get("tracks", []):
+        preset = track.get("preset")
+        if preset and preset.endswith(".json"):
+            path = Path(preset).expanduser()
+            track["preset"] = str(path if path.is_absolute() else spec_path.parent / path)
     proj = Path(sys.argv[2]).expanduser().resolve()
     (proj / "Ableton Project Info").mkdir(parents=True, exist_ok=True)
     product = spec["product"]

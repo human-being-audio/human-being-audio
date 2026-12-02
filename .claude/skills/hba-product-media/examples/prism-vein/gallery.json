@@ -2,64 +2,81 @@
  "work": "~/.cache/hba-media/work/prism-vein",
  "slug": "prism-vein",
  "pluginTitle": "Prism Vein/",
- "bpm": 172,
- "bg": "0x0b0d12",
+ "bg": "0x09090b",
+ "mask": [
+  [
+   2480,
+   1012,
+   160,
+   42,
+   "0x2f2d2c"
+  ]
+ ],
+ "trim": 4,
  "items": [
   {
-   "file": "01-live-session-reese",
-   "take": "reese",
-   "kind": "session"
+   "file": "01-live-session-lattice",
+   "take": "lattice",
+   "kind": "session",
+   "at": 0.35
   },
   {
-   "file": "02-iridescent-f-min9",
-   "take": "reese",
-   "kind": "full"
+   "file": "02-iridescent-nines-lattice",
+   "take": "lattice",
+   "kind": "full",
+   "at": 0.55
   },
   {
-   "file": "03-glass-halo-freeze",
-   "take": "chords",
-   "kind": "full"
+   "file": "03-endless-cloud-freeze",
+   "take": "freeze",
+   "kind": "full",
+   "at": 0.7
   },
   {
-   "file": "04-harmonic-comb",
+   "file": "04-talking-reese-comb",
    "take": "comb",
-   "kind": "full"
+   "kind": "full",
+   "at": 0.6
   },
   {
-   "file": "05-spectrum-and-chord-keys",
-   "take": "reese",
+   "file": "05-chord-panel-and-spectrum",
+   "take": "lattice",
    "kind": "detail",
    "offset": [
-    24,
-    422
-   ]
+    640,
+    0
+   ],
+   "at": 0.55
   },
   {
-   "file": "06-lattice-rails",
-   "take": "chords",
+   "file": "06-freeze-held-partials",
+   "take": "freeze",
    "kind": "detail",
    "offset": [
-    24,
-    444
-   ]
+    0,
+    520
+   ],
+   "at": 0.7
   },
   {
-   "file": "07-engines",
+   "file": "07-comb-response-and-ring",
    "take": "comb",
    "kind": "detail",
    "offset": [
-    632,
-    422
-   ]
+    640,
+    520
+   ],
+   "at": 0.6
   },
   {
-   "file": "08-live-session-chords",
-   "take": "chords",
-   "kind": "session"
+   "file": "08-live-session-freeze",
+   "take": "freeze",
+   "kind": "session",
+   "at": 0.35
   }
  ],
  "poster": {
-  "take": "reese",
-  "bar": 7.5
+  "take": "lattice",
+  "bar": 8.0
  }
 }

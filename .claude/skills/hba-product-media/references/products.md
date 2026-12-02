@@ -99,12 +99,36 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   (`takes.compose.onset`).
 - Window 1280x781 at (1240, 580). Lane offset 4. Editor background 0x0b0d12.
 
-## Prism Vein (PR #110) — examples/prism-vein
-- Effect on dry stems: reese through Iridescent F Min9 (COLOR view), chords through Glass Halo Freeze (LATTICE
-  view, AX "LATTICE"), saw fifths through Live 0ms Neuro Jam (Harmonic Comb).
-- Keep the source up front: Color ~0.5, Source (`inHarmMix`) ~0.7. With no MIDI held, "MIDI + Keys" uses the
-  preset's chord keys, so pick presets whose keys suit the stem (F-minor-safe: 01, 05, 06, 12, 20, 22).
-- No QA set: the device is cloned from Pole Field (profiles.json). Window 1280x781 at (1240, 580). Lane offset 4.
+## Prism Vein (PR #110; re-shot on the studio kit 2026-12-02) — examples/prism-vein
+- Effect on dry long-note stems: reese (01 Iridescent Nines, Lattice), chords (23 Endless Cloud, Freeze engine) and saw
+  fifths (12 Talking Reese, Comb). All three open on the Colour page, which shows the engine's own picture; the
+  engine tabs Lattice, Comb, Vocoder and Freeze are on that page. No QA set: the device is cloned from Pole Field
+  (profiles.json `cloneFrom`), so a fresh root is written and no stale PARAMs carry over.
+- State (v2): root `PrismVein` with `PrismVeinState="2"` (without it the plug-in loads the defaults whole),
+  `PrismVeinPresetName`, `chords` (four slots as JSON), `modMatrix`, `macroNames` and a `PrismVeinModCurves` child
+  with `lane1Curve..lane4Curve`, plus the PARAMs. preset2state prints `@name`, `@chords`, `@modMatrix`,
+  `@macroNames`, `@lane1Curve..@lane4Curve`. Decode a generated set's state before a take.
+- Lane offset 4 (the sidechain bus, as before). Macros are host parameters (`macro1`..`macro8`) resting at 0.
+  Removed since v1: Source (`inHarmMix`), Focus Q and the global Motion depth. Color is 0 for the dry body and 1
+  for the engine alone, level matched: 0.6 with ramps between 0.5 and 0.7 keeps the source up front. `freeze` is a
+  toggle that holds any engine's ring (60 s); automate it at beat 31.9 -> 32 to flip it at bar 9.
+- Chords: with no MIDI on an audio track the preset's own four slots step every Progression (1 bar, 2 bars...).
+  CHECK THE STEMS' CHORDS AGAINST EACH PRESET'S before choosing: the stems play Fm7, Dbmaj7, Eb, C7, Fm9, Db, Bbm, C
+  two bars each (roots F Db Eb C F Db Bb C, `scripts/stems/render_stems.cpp`). Iridescent Nines fits. Endless Cloud's
+  Ebmaj9 / Bbadd9 / Cm11 / Abmaj7#11 (with D natural) and Talking Reese's one-bar Fm, Fm, Db, Eb did not, so
+  the takes use copies of those two presets with chords set to the track's (`endless-cloud-track-chords.json`:
+  Fm7, Dbmaj7, Ebsus2, C7 at its own two bars; `talking-reese-track-chords.json`: Fm, Db, Eb, C at two bars),
+  passed as `preset` paths. Captions then say "its chords set to the track's", never "factory chords".
+- Takes: Lattice (Color, Bright, Swirl), Freeze (Freeze toggle on at bar 9, Bright, Stretch), Comb (Color, Vowel,
+  Growl). The Freeze take's ring sounds on after the stem ends (19 bars to cut from, 36 stills).
+- Window 1280x819 at (1240, 540), title "Prism Vein/<track name>"; editor background 0x09090b, accent hue 212
+  (#5aa9ff in captions). macOS 27 badge masked as for Livecut (video mask 2492,1078,140,40; gallery 2480,1012,160,42,
+  `trim: 4`). Close-shot captions (width 480) hide the left text column: the Freeze caption sets `bottom: 400`
+  (captions.mjs) so it sits above the Freeze toggle and engine tabs.
+- Detail offsets used: (640,0) chord panel and spectrogram, (0,520) engine column with the toggle and held
+  partials (the parameters are cut at the right edge), (640,520) comb plots and parameters (a few pixels of the
+  description's last line show at the left edge).
+- Not shown: Vocoder (the Lattice on the reese, Freeze and Comb were the three takes) and the Motion Matrix page.
 
 ## Not yet treated
 - Ligature and Valence: no QA set yet — clone a device and add profiles.json + preset2state entries first.

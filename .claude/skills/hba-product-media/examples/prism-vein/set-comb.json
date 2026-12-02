@@ -4,7 +4,7 @@
  "bars": 16,
  "window": [
   1240,
-  580
+  540
  ],
  "laneHeight": 150,
  "name": "Prism Vein Demo - Comb",
@@ -15,52 +15,52 @@
    "color": 20,
    "stem": "~/.cache/hba-media/stems/stem-fifths.wav",
    "clip": "Saw Fifths",
-   "preset": "13-growl-pit",
+   "preset": "talking-reese-track-chords.json",
    "state": {
-    "color": 0.55
+    "color": 0.6
    },
    "params": {
-    "decay": 0.5,
-    "drive": 0.5,
-    "grit": 0.3
+    "color": 0.5,
+    "macro1": 0.1,
+    "macro2": 0.05
    },
    "automation": {
-    "decay": [
+    "color": [
      [
       0,
-      0.35
+      0.5
      ],
      [
       32,
-      0.75
+      0.68
      ],
      [
       64,
-      0.5
+      0.6
      ]
     ],
-    "drive": [
+    "macro1": [
      [
       0,
-      0.3
+      0.1
      ],
      [
-      40,
+      32,
       0.8
      ],
      [
       64,
-      0.55
+      0.4
      ]
     ],
-    "grit": [
+    "macro2": [
      [
       0,
-      0.2
+      0.05
      ],
      [
-      32,
-      0.5
+      40,
+      0.6
      ],
      [
       64,
@@ -69,9 +69,9 @@
     ]
    },
    "lanes": [
-    "decay",
-    "drive",
-    "grit"
+    "color",
+    "macro1",
+    "macro2"
    ]
   }
  ]
