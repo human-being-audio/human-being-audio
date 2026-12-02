@@ -9,8 +9,8 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 960.0,
-    "filt1Res": 0.42,
+    "filt1Hz": 1180.0,
+    "filt1Res": 0.34,
     "drive": 0.44,
     "tone": 0.54,
     "filt2Hz": 1680.0,
@@ -20,7 +20,7 @@
     "unison": 0.7,
     "detune": 21.0,
     "subWarmth": 0.34,
-    "subSplit": 108.0,
+    "subSplit": 82.0,
     "subPhase": 0.0,
     "asym": 0.16,
     "filt1Keytrack": 0.32,
@@ -48,7 +48,7 @@
     "filt1Mode": "VariSlope",
     "driveType": "Fold",
     "filt2Mode": "Peak",
-    "outputGain": -1.6,
+    "outputGain": -2.0,
     "strataDir": "Ping-Pong",
     "strataBlend": "Full",
     "strataRoute": "Parallel",
@@ -263,7 +263,17 @@
         {
             "source": "Macro 6",
             "dest": "density",
-            "amount": 0.68,
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filt2Hz",
+            "amount": 0.58
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subWarmth",
+            "amount": 0.94,
             "map": [
                 [
                     0.0,
@@ -287,13 +297,8 @@
         },
         {
             "source": "Macro 7",
-            "dest": "subWarmth",
-            "amount": 0.9
-        },
-        {
-            "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.6
+            "amount": 0.66
         },
         {
             "source": "Macro 7",

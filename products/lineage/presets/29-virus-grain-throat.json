@@ -10,17 +10,17 @@
     "macro7": 0.0,
     "macro8": 0.0,
     "filt1Hz": 1160.0,
-    "filt1Res": 0.52,
+    "filt1Res": 0.44,
     "drive": 0.44,
     "tone": 0.6,
     "filt2Hz": 1460.0,
-    "filt2Res": 0.6,
+    "filt2Res": 0.48,
     "genMix": 0.0,
     "subLevel": 0.86,
     "unison": 0.74,
     "detune": 20.0,
     "subWarmth": 0.36,
-    "subSplit": 108.0,
+    "subSplit": 84.0,
     "subPhase": 0.0,
     "asym": 0.22,
     "filt1Keytrack": 0.3,
@@ -48,7 +48,7 @@
     "filt1Mode": "Formant",
     "driveType": "Curry",
     "filt2Mode": "Phaser 12",
-    "outputGain": -1.0,
+    "outputGain": -1.8,
     "strataDir": "Ping-Pong",
     "strataBlend": "Full",
     "strataRoute": "Parallel",
@@ -275,7 +275,7 @@
         {
             "source": "Macro 6",
             "dest": "disperse",
-            "amount": 0.82,
+            "amount": 0.86,
             "map": [
                 [
                     0.0,
@@ -300,42 +300,32 @@
         {
             "source": "Macro 6",
             "dest": "density",
-            "amount": 0.62,
-            "map": [
-                [
-                    0.0,
-                    0.0,
-                    0.0,
-                    "smooth"
-                ],
-                [
-                    0.45,
-                    0.64,
-                    0.0,
-                    "smooth"
-                ],
-                [
-                    1.0,
-                    1.0,
-                    0.0,
-                    "line"
-                ]
-            ]
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filt2Hz",
+            "amount": 0.62
         },
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.9
+            "amount": 0.96
         },
         {
             "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.6
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 7",
+            "dest": "filt1Hz",
+            "amount": -0.24
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.16
+            "amount": -0.08
         },
         {
             "source": "Macro 8",

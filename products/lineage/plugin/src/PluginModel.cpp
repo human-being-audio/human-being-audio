@@ -107,6 +107,7 @@ void PluginModel::refreshVisuals() {
         visuals_.loopStartNorm = 0.0f;
         visuals_.loopEndNorm = 1.0f;
         visuals_.playheadNorm = 0.0f;
+        visuals_.activeGrainCount = 0;
     }
     if (!processor_.analysis.hasLiveTelemetry()) {
         for (std::size_t i = 0; i < kParams.size(); ++i)

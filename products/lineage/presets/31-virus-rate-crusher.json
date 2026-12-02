@@ -9,8 +9,8 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 1350.0,
-    "filt1Res": 0.4,
+    "filt1Hz": 1480.0,
+    "filt1Res": 0.3,
     "drive": 0.46,
     "tone": 0.6,
     "filt2Hz": 1620.0,
@@ -20,7 +20,7 @@
     "unison": 0.68,
     "detune": 19.0,
     "subWarmth": 0.36,
-    "subSplit": 110.0,
+    "subSplit": 84.0,
     "subPhase": 0.0,
     "asym": 0.2,
     "filt1Keytrack": 0.36,
@@ -48,7 +48,7 @@
     "filt1Mode": "LP 24",
     "driveType": "Rate+Follow",
     "filt2Mode": "Notch",
-    "outputGain": -1.6,
+    "outputGain": -3.1,
     "strataDir": "Ping-Pong",
     "strataBlend": "Full",
     "strataRoute": "Parallel",
@@ -233,12 +233,32 @@
         {
             "source": "Macro 5",
             "dest": "mod1Depth",
-            "amount": 0.5
+            "amount": 0.76,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 5",
             "dest": "mod1Speed",
-            "amount": 0.58
+            "amount": 0.62
         },
         {
             "source": "Macro 6",
@@ -268,7 +288,22 @@
         {
             "source": "Macro 6",
             "dest": "density",
-            "amount": 0.84,
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filt1Res",
+            "amount": 0.58
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filt2Hz",
+            "amount": -0.54
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subWarmth",
+            "amount": 0.96,
             "map": [
                 [
                     0.0,
@@ -291,19 +326,9 @@
             ]
         },
         {
-            "source": "Macro 6",
-            "dest": "filt1Res",
-            "amount": 0.65
-        },
-        {
-            "source": "Macro 7",
-            "dest": "subWarmth",
-            "amount": 0.9
-        },
-        {
             "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.6
+            "amount": 0.7
         },
         {
             "source": "Macro 7",

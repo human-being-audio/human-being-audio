@@ -54,6 +54,8 @@ struct Visuals {
     float loopStartNorm = 0.0f;
     float loopEndNorm = 1.0f;
     float playheadNorm = 0.0f;
+    int activeGrainCount = 0;
+    std::array<TelemetrySnapshot::GrainVisual, TelemetrySnapshot::kMaxVisualGrains> grains{};
 
     ModulationState mod{};
 };

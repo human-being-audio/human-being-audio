@@ -47,7 +47,7 @@ TEST_CASE("Lineage 2.0 exposes <= 64 automatable parameters in exact banks of 8 
         if (params[i]->isAutomatable())
             ++automatable;
     }
-    CHECK(automatable == 56);
+    CHECK(automatable == 64);
     CHECK(automatable <= 64);
     CHECK(automatable % 8 == 0);
 
@@ -89,17 +89,23 @@ TEST_CASE("Lineage processor loads all 40 factory presets cleanly with finite bo
     const auto entries = proc.presets.entries();
     REQUIRE(entries.size() == 40);
 
-    // Preset #1 (Obsidian Crown) auto-bakes a Gen 3 Strata showcase on load!
+    // Preset #1 (Obsidian Crown) auto-bakes a Gen 2 Strata showcase on load!
     REQUIRE(proc.printStore.waitForIdle(10000));
     CHECK(proc.printStore.hasPrint());
-    CHECK(proc.printStore.generation() == 3);
+    CHECK(proc.printStore.generation() == 2);
 
     juce::AudioBuffer<float> audio(2, 256);
     juce::MidiBuffer midi;
+    bool checkedGen3 = false;
 
     for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
         proc.presets.load(i);
         REQUIRE(proc.printStore.waitForIdle(10000));
+        if (entries[static_cast<std::size_t>(i)].name == "Gen 3 Neuro Stack") {
+            CHECK(proc.printStore.hasPrint());
+            CHECK(proc.printStore.generation() == 3);
+            checkedGen3 = true;
+        }
 
         // Verify at least 4 free matrix slots in every factory preset
         const auto routes = proc.matrix.routes();
@@ -130,6 +136,7 @@ TEST_CASE("Lineage processor loads all 40 factory presets cleanly with finite bo
         audio.clear();
         proc.processBlock(audio, midi);
     }
+    REQUIRE(checkedGen3);
 }
 
 TEST_CASE("A fresh Lineage instance's engine reads the factory preset the host and editor show", "[plugin][presets]") {

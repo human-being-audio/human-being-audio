@@ -27,16 +27,17 @@ TEST_CASE("Filter 1 drawn curves match small-signal DSP probe within 0.25 dB acr
     constexpr double tone = 0.62;
     const std::array<double, 7> freqs{60.0, 180.0, 480.0, 1100.0, 2200.0, 5500.0, 12000.0};
 
-    // 1. LP 24
+    // 1. LP 24 (maximally-flat Butterworth-to-Resonant two-stage Q1/Q2)
     for (double f : freqs) {
-        const auto c = hba::dsp::SvfCoefs::make(fc, ln::law::filt1Q(res), sr);
+        const auto c1 = hba::dsp::SvfCoefs::make(fc, ln::law::filt1Lp24Q1(res), sr);
+        const auto c2 = hba::dsp::SvfCoefs::make(fc, ln::law::filt1Lp24Q2(res), sr);
         hba::dsp::SvfState s1{}, s2{};
         const double measured = hba::dsp::probe::gainDbAt(
             [&](double x) {
                 // Small signal (1e-4) tests linear transfer identically to tanh small-signal slope
                 const double in = x * 1.0e-4;
-                const double mid = hba::dsp::softS1Limit(s1.lowpass(c, std::tanh(in * 1.15) * 0.92), 1.38);
-                return s2.lowpass(c, mid) * 1.0e4;
+                const double mid = hba::dsp::softS1Limit(s1.lowpass(c1, std::tanh(in * 1.15) * 0.92), 1.38);
+                return s2.lowpass(c2, mid) * 1.0e4;
             },
             f, sr);
         const double drawn = ln::law::toDb(std::abs(ln::law::filt1Response(ln::Filt1Mode::lp24, f, fc, res, tone, sr)));
@@ -195,7 +196,7 @@ TEST_CASE("Filter 2 Dual Notch, 12-pole Phaser, and Peak drawn curves match DSP 
                 for (auto& ap : aps)
                     y = ap.process(y);
                 fbState = y;
-                return (0.55 * (x * 1.0e-3) + 0.55 * y) * 1.0e3;
+                return (0.62 * (x * 1.0e-3) + 0.46 * y) * 1.0e3;
             },
             f, sr);
         const double drawn =
@@ -247,40 +248,33 @@ TEST_CASE("LR4 Sub Split, Strata Split, and 6-stage Dispersion phase match DSP p
         CHECK(std::abs(measHp - drawnHp) < 0.15);
     }
 
-    // 6-stage allpass Dispersion magnitude AND unwrapped phase truth check
+    // 6-stage 100%-wet SVF allpass Dispersion: exact 0.00 dB flat magnitude (zero comb notches!) & unwrapped phase
     constexpr double f1Hz = 960.0;
     constexpr double dispAmt = 0.65;
     constexpr double width = 0.72;
     const double base = ln::law::disperseBaseHz(f1Hz);
+    const double dispQ = ln::law::disperseStageQ(dispAmt);
     for (double f : {120.0, 340.0, 680.0, 1400.0, 3600.0}) {
-        std::array<hba::dsp::AllpassPair, ln::law::kDisperseStages> aps{};
+        std::array<hba::dsp::SvfState, ln::law::kDisperseStages> aps{};
+        std::array<hba::dsp::SvfCoefs, ln::law::kDisperseStages> cfs{};
         for (int s = 0; s < ln::law::kDisperseStages; ++s)
-            aps[static_cast<std::size_t>(s)].setFreq(ln::law::disperseStageHz(base, s, false, width), sr);
+            cfs[static_cast<std::size_t>(s)] =
+                hba::dsp::SvfCoefs::make(ln::law::disperseStageHz(base, s, false, width, dispAmt, sr), dispQ, sr);
         const auto measured = hba::dsp::probe::responseAt(
             [&](double x) {
                 double y = x;
-                for (auto& ap : aps)
-                    y = ap.process(y);
-                return x * (1.0 - dispAmt) + y * dispAmt;
-            },
-            f, sr);
-        const auto drawn = ln::law::disperseResponse(f, f1Hz, dispAmt, width, false, sr);
-        CHECK(std::abs(ln::law::toDb(std::abs(measured)) - ln::law::toDb(std::abs(drawn))) < 0.15);
-
-        // Pure 100% allpass cascade phase matches dispersePhaseRad (modulo 2*pi) to < 0.02 rad!
-        for (auto& ap : aps)
-            ap.reset();
-        const auto wetResp = hba::dsp::probe::responseAt(
-            [&](double x) {
-                double y = x;
-                for (auto& ap : aps)
-                    y = ap.process(y);
+                for (std::size_t s = 0; s < aps.size(); ++s)
+                    y = aps[s].allpass(cfs[s], y);
                 return y;
             },
             f, sr);
-        const double drawnPh = ln::law::dispersePhaseRad(f, f1Hz, width, false, sr);
-        const double err = std::abs(std::arg(wetResp * std::polar(1.0, -drawnPh)));
-        CAPTURE("DispersePhase", f, std::arg(wetResp), drawnPh, err);
+        const auto drawn = ln::law::disperseResponse(f, f1Hz, dispAmt, width, false, sr);
+        CHECK(std::abs(ln::law::toDb(std::abs(measured))) < 0.05);
+        CHECK(std::abs(ln::law::toDb(std::abs(measured)) - ln::law::toDb(std::abs(drawn))) < 0.15);
+
+        const double drawnPh = ln::law::dispersePhaseRad(f, f1Hz, dispAmt, width, false, sr);
+        const double err = std::abs(std::arg(measured * std::polar(1.0, -drawnPh)));
+        CAPTURE("DispersePhase", f, std::arg(measured), drawnPh, err);
         CHECK(err < 0.02);
     }
 }
@@ -384,5 +378,106 @@ TEST_CASE("Drive transfer law matches ADAA2, Curry, Chili, and DC-balanced Rate+
         CHECK(drawnPos > 0.15);
         CHECK(drawnNeg < -0.15);
         CHECK(std::abs(p2pDrawn - p2pMeasured) < 0.25);
+    }
+}
+
+TEST_CASE("Granular Freeze window curve, analytical RMS energy, and sync division table match DSP truth", "[engine]") {
+    // 1. Window boundary zero, unity peak, exact sin(pi*u) at 50%, and analytical RMS energy match numerical quadrature
+    for (double shape : {0.0, 0.125, 0.25, 0.375, 0.5, 0.75, 1.0}) {
+        CHECK(ln::law::grainWindow(0.0, shape) == Catch::Approx(0.0).margin(1e-12));
+        CHECK(ln::law::grainWindow(1.0, shape) == Catch::Approx(0.0).margin(1e-12));
+        constexpr int kSteps = 4000;
+        double eNum = 0.0;
+        double mNum = 0.0;
+        double peak = 0.0;
+        for (int i = 0; i < kSteps; ++i) {
+            const double u = (static_cast<double>(i) + 0.5) / static_cast<double>(kSteps);
+            const double w = ln::law::grainWindow(u, shape);
+            REQUIRE(w >= 0.0);
+            REQUIRE(w <= 1.000001);
+            peak = std::max(peak, w);
+            eNum += w * w;
+            mNum += w;
+            if (shape == 0.5)
+                CHECK(w == Catch::Approx(std::sin(hba::dsp::kPi * u)).margin(1e-9));
+        }
+        eNum /= static_cast<double>(kSteps);
+        mNum /= static_cast<double>(kSteps);
+        const double eAnalytic = ln::law::grainWindowEnergy(shape);
+        const double mAnalytic = ln::law::grainWindowMean(shape);
+        CAPTURE(shape, peak, eNum, eAnalytic, mNum, mAnalytic);
+        CHECK(peak == Catch::Approx(1.0).margin(1e-3));
+        CHECK(std::abs(eNum - eAnalytic) < 0.002);
+        CHECK(std::abs(mNum - mAnalytic) < 0.002);
+    }
+
+    // 2. Sync division round-trip & exact BPM-derived duration
+    for (int i = 0; i < static_cast<int>(ln::law::kGrainSyncDivs.size()); ++i) {
+        const float ms = ln::law::grainSyncParamMs(i);
+        CHECK(ln::law::grainSyncIndex(ms) == i);
+        const double expected =
+            std::clamp(ln::law::kGrainSyncDivs[static_cast<std::size_t>(i)].quarters * (60.0 / 172.0), 0.006, 1.2);
+        CHECK(ln::law::grainDurationSec(ms, true, 172.0) == Catch::Approx(expected).margin(1e-9));
+    }
+
+    // 3. Freeze telemetry truth: genMix==0 hides phantom grains, Pos=95% Stretch ±0.5 keeps playhead inside aperture,
+    //    and releasing Stretch -> 0 mid-note anchors loopStartNorm..loopEndNorm on the frozen playhead!
+    constexpr double fs = 48000.0;
+    ln::PrintBuffer buf;
+    buf.length = 48000;
+    buf.sampleRate = fs;
+    buf.rootMidiNote = 45;
+    buf.left.resize(48000);
+    buf.right.resize(48000);
+    for (int i = 0; i < 48000; ++i) {
+        const float s = 0.6f * std::sin(2.0f * static_cast<float>(hba::dsp::kPi) * 110.0f * static_cast<float>(i) /
+                                        static_cast<float>(fs));
+        buf.left[static_cast<std::size_t>(i)] = s;
+        buf.right[static_cast<std::size_t>(i)] = s;
+    }
+    buf.finalize();
+
+    ln::Engine eng;
+    eng.prepare(fs, 256, 4);
+    eng.publishPrint(buf);
+    auto p = ln::Params::defaults();
+    p[ln::ParamId::genMix] = 1.0f;
+    p[ln::ParamId::strataDir] = static_cast<float>(ln::StrataDir::freeze);
+    p[ln::ParamId::strataPos] = 0.95f;
+    p[ln::ParamId::strataSpan] = 0.50f;
+    p[ln::ParamId::grainLen] = 90.0f;
+    p[ln::ParamId::grainOverlap] = 3.0f;
+    p[ln::ParamId::grainStretch] = -0.50f;
+    eng.noteOn(45, 0.95f);
+
+    std::vector<float> l(256), r(256);
+    for (int b = 0; b < 40; ++b) {
+        eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 256);
+        const auto& t = eng.telemetry();
+        CHECK(t.playheadNorm >= t.loopStartNorm - 1e-4f);
+        CHECK(t.playheadNorm <= t.loopEndNorm + 1e-4f);
+    }
+    CHECK(eng.telemetry().activeGrainCount > 0);
+    // Negative stretch from 95% must scan backward (not jump to 0%)
+    CHECK(eng.telemetry().playheadNorm > 0.60f);
+
+    // Release Stretch back to 0.0 mid-note: aperture stays anchored on the live frozen playhead
+    p[ln::ParamId::grainStretch] = 0.0f;
+    for (int b = 0; b < 12; ++b)
+        eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 256);
+    {
+        const auto& t = eng.telemetry();
+        CAPTURE(t.loopStartNorm, t.loopEndNorm, t.playheadNorm);
+        CHECK(t.playheadNorm == Catch::Approx(t.loopStartNorm).margin(2e-3f));
+    }
+
+    // Mute Strata mid-note (genMix -> 0): must publish zero phantom grains
+    p[ln::ParamId::genMix] = 0.0f;
+    for (int b = 0; b < 16; ++b)
+        eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 256);
+    {
+        const auto& t = eng.telemetry();
+        CHECK(t.activeGrainCount == 0);
+        CHECK(t.playheadNorm == Catch::Approx(t.loopStartNorm).margin(1e-4f));
     }
 }

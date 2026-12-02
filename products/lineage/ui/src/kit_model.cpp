@@ -32,6 +32,8 @@ std::string_view unitText(Unit unit) {
         return "Hz";
     case Unit::semitones:
         return "st";
+    case Unit::multiplier:
+        return "\xc3\x97";
     default:
         return {};
     }
@@ -72,6 +74,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
         };
         engrave(ParamId::strataPitch, 12.0f, 1.0f, 8.0f);
         engrave(ParamId::strataFine, 50.0f, 10.0f);
+        engrave(ParamId::grainStretch, 1.0f, 0.25f);
         engrave(ParamId::detune, 20.0f, 5.0f);
         engrave(ParamId::outputGain, 6.0f, 1.0f);
         engrave(ParamId::ceiling, 3.0f, 0.5f);
@@ -109,6 +112,14 @@ std::string_view groupOf(ParamId id) {
     case ParamId::postDrive:
     case ParamId::postTone:
         return "Strata";
+    case ParamId::grainLen:
+    case ParamId::grainOverlap:
+    case ParamId::grainStretch:
+    case ParamId::grainShape:
+    case ParamId::grainSpray:
+    case ParamId::grainReverse:
+    case ParamId::grainSpread:
+        return "Grain";
     case ParamId::subLevel:
     case ParamId::subWarmth:
     case ParamId::subSplit:
@@ -229,7 +240,7 @@ std::optional<float> Model::moved(int param, float base, float sum) const {
 std::string_view Model::destGroup(int param) const { return groupOf(static_cast<ParamId>(param)); }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Core", "Filter 1", "Drive", "Filter 2", "Strata", "Sub", "Space & Amp", "Motion"};
+    return {"Core", "Filter 1", "Drive", "Filter 2", "Strata", "Grain", "Sub", "Space & Amp", "Motion"};
 }
 
 hba::kit::Route Model::route(int slot) const {

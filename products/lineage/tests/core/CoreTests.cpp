@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "ln/dsp_law.h"
 #include "ln/modulation.h"
 #include "ln/modulators.h"
 #include "ln/params.h"
@@ -35,6 +36,17 @@ TEST_CASE("Lineage 2.0 parameter table maps, clamps, formats, and parses cleanly
     CHECK(ln::parseValueText(ln::spec(ln::ParamId::filt1Hz), "2.4k").value() == Catch::Approx(2400.0f));
     CHECK(ln::parseValueText(ln::spec(ln::ParamId::attack), "0.25 s").value() == Catch::Approx(250.0f));
     CHECK(ln::parseValueText(ln::spec(ln::ParamId::mod1Speed), "x2").value() == Catch::Approx(2.0f));
+    CHECK(ln::formatValue(ln::spec(ln::ParamId::grainOverlap), 2.0f) == "2.0\xc3\x97");
+    CHECK(ln::formatValue(ln::spec(ln::ParamId::grainOverlap), 0.25f) == "0.25\xc3\x97");
+    CHECK(ln::formatValue(ln::spec(ln::ParamId::grainStretch), 0.0f) == "0.00\xc3\x97");
+    CHECK(ln::formatValue(ln::spec(ln::ParamId::grainStretch), -0.5f) == "-0.50\xc3\x97");
+    CHECK(ln::parseValueText(ln::spec(ln::ParamId::grainStretch), "freeze").value() == Catch::Approx(0.0f));
+    CHECK(ln::parseValueText(ln::spec(ln::ParamId::grainStretch), "+1.25x").value() == Catch::Approx(1.25f));
+    CHECK(ln::parseValueText(ln::spec(ln::ParamId::grainOverlap), "4x").value() == Catch::Approx(4.0f));
+    const auto parsedDiv = ln::parseValueText(ln::spec(ln::ParamId::grainLen), "1/16");
+    REQUIRE(parsedDiv.has_value());
+    CHECK(*parsedDiv > 50.0f);
+    CHECK(*parsedDiv < 120.0f);
 }
 
 TEST_CASE("Lineage 2.0 preset JSON round-trips params, matrix, MapCurves, curves, macroNames, and Strata meta",
@@ -48,6 +60,14 @@ TEST_CASE("Lineage 2.0 preset JSON round-trips params, matrix, MapCurves, curves
     p.params[ln::ParamId::coreMode] = static_cast<float>(ln::CoreMode::virusGrain);
     p.params[ln::ParamId::genMix] = 0.72f;
     p.params[ln::ParamId::strataRoute] = static_cast<float>(ln::StrataRoute::resculpt);
+    p.params[ln::ParamId::grainLen] = 42.0f;
+    p.params[ln::ParamId::grainOverlap] = 3.5f;
+    p.params[ln::ParamId::grainStretch] = -0.75f;
+    p.params[ln::ParamId::grainShape] = 0.15f;
+    p.params[ln::ParamId::grainSpray] = 0.40f;
+    p.params[ln::ParamId::grainReverse] = 0.50f;
+    p.params[ln::ParamId::grainSpread] = 0.85f;
+    p.params[ln::ParamId::grainSync] = 1.0f;
     p.params[ln::ParamId::mod1Mode] = static_cast<float>(ln::ModMode::freeRun);
     p.params[ln::ParamId::mod1Hz] = 0.65f;
     p.params[ln::ParamId::mod1Shape] = static_cast<float>(ln::ModShape::custom);
@@ -68,6 +88,14 @@ TEST_CASE("Lineage 2.0 preset JSON round-trips params, matrix, MapCurves, curves
     CHECK(loaded->params.choice(ln::ParamId::coreMode) == static_cast<int>(ln::CoreMode::virusGrain));
     CHECK(loaded->params.choice(ln::ParamId::strataRoute) == static_cast<int>(ln::StrataRoute::resculpt));
     CHECK(loaded->params[ln::ParamId::genMix] == Catch::Approx(0.72f).margin(1e-4f));
+    CHECK(loaded->params[ln::ParamId::grainLen] == Catch::Approx(42.0f).margin(1e-3f));
+    CHECK(loaded->params[ln::ParamId::grainOverlap] == Catch::Approx(3.5f).margin(1e-3f));
+    CHECK(loaded->params[ln::ParamId::grainStretch] == Catch::Approx(-0.75f).margin(1e-3f));
+    CHECK(loaded->params[ln::ParamId::grainShape] == Catch::Approx(0.15f).margin(1e-3f));
+    CHECK(loaded->params[ln::ParamId::grainSpray] == Catch::Approx(0.40f).margin(1e-3f));
+    CHECK(loaded->params[ln::ParamId::grainReverse] == Catch::Approx(0.50f).margin(1e-3f));
+    CHECK(loaded->params[ln::ParamId::grainSpread] == Catch::Approx(0.85f).margin(1e-3f));
+    CHECK(loaded->params.on(ln::ParamId::grainSync));
     CHECK(loaded->params[ln::ParamId::mod1Hz] == Catch::Approx(0.65f).margin(1e-4f));
     CHECK(loaded->curves[0] == p.curves[0]);
     CHECK(loaded->macroNames == p.macroNames);
@@ -127,4 +155,35 @@ TEST_CASE("Lineage 2.0 modulation matrix applies octaves, linear, wrap, and MapC
     CHECK(out[ln::ParamId::subPhase] == Catch::Approx(30.0f).margin(1e-3f));
     CHECK(out[ln::ParamId::drive] == Catch::Approx(0.41f).margin(1e-4f));
     CHECK(out[ln::ParamId::asym] == Catch::Approx(0.80f).margin(2e-2f));
+}
+
+TEST_CASE("Granular Freeze multiplier formatting avoids signed zero and parses UTF-8 times sign", "[core]") {
+    const auto& stretch = ln::spec(ln::ParamId::grainStretch);
+    const auto& overlap = ln::spec(ln::ParamId::grainOverlap);
+    const auto& len = ln::spec(ln::ParamId::grainLen);
+
+    for (float nearZero : {-0.005f, -0.0049f, -0.0f, 0.0f, 0.0049f, 0.005f}) {
+        const std::string txt = ln::formatValue(stretch, nearZero);
+        CAPTURE(nearZero, txt);
+        CHECK(txt == "0.00\xc3\x97");
+    }
+    CHECK(ln::formatValue(stretch, 1.25f) == "+1.25\xc3\x97");
+    CHECK(ln::formatValue(stretch, -0.50f) == "-0.50\xc3\x97");
+    CHECK(ln::formatValue(overlap, 0.25f) == "0.25\xc3\x97");
+    CHECK(ln::formatValue(overlap, 2.0f) == "2.0\xc3\x97");
+
+    for (float v : {-2.0f, -0.5f, 0.0f, 0.75f, 2.0f}) {
+        const auto parsed = ln::parseValueText(stretch, ln::formatValue(stretch, v));
+        REQUIRE(parsed.has_value());
+        CHECK(*parsed == Catch::Approx(v).margin(1e-2f));
+    }
+    for (float v : {0.25f, 0.5f, 2.0f, 8.0f}) {
+        const auto parsed = ln::parseValueText(overlap, ln::formatValue(overlap, v));
+        REQUIRE(parsed.has_value());
+        CHECK(*parsed == Catch::Approx(v).margin(5e-2f));
+    }
+    CHECK(ln::parseValueText(stretch, "FREEZE") == Catch::Approx(0.0f));
+    const auto parsedDiv = ln::parseValueText(len, "1/16T");
+    REQUIRE(parsedDiv.has_value());
+    CHECK(ln::law::grainSyncIndex(*parsedDiv) == 5);
 }

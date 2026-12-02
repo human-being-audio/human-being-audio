@@ -9,18 +9,18 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 1240.0,
-    "filt1Res": 0.34,
+    "filt1Hz": 1580.0,
+    "filt1Res": 0.28,
     "drive": 0.3,
     "tone": 0.56,
     "filt2Hz": 1760.0,
-    "filt2Res": 0.54,
+    "filt2Res": 0.44,
     "genMix": 0.0,
     "subLevel": 0.84,
     "unison": 0.68,
     "detune": 18.0,
     "subWarmth": 0.32,
-    "subSplit": 98.0,
+    "subSplit": 82.0,
     "subPhase": 0.0,
     "asym": 0.14,
     "filt1Keytrack": 0.44,
@@ -48,7 +48,7 @@
     "filt1Mode": "LP 24",
     "driveType": "Asym Soft",
     "filt2Mode": "Phaser 12",
-    "outputGain": -0.8,
+    "outputGain": -1.3,
     "strataDir": "Ping-Pong",
     "strataBlend": "Full",
     "strataRoute": "Parallel",
@@ -238,27 +238,77 @@
         {
             "source": "Macro 6",
             "dest": "disperse",
-            "amount": 0.74
+            "amount": 0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 6",
             "dest": "density",
-            "amount": 0.46
+            "amount": 0.58
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filt2Hz",
+            "amount": 0.6
         },
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.88
+            "amount": 0.96,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.58
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.45
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.14
+            "amount": -0.16
         },
         {
             "source": "Macro 8",

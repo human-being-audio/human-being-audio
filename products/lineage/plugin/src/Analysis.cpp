@@ -62,6 +62,8 @@ void Analysis::update(ui::Visuals& visuals, float seconds) {
     visuals.loopStartNorm = t.loopStartNorm;
     visuals.loopEndNorm = t.loopEndNorm;
     visuals.playheadNorm = t.playheadNorm;
+    visuals.activeGrainCount = t.activeGrainCount;
+    visuals.grains = t.grains;
     if (live)
         visuals.mod = t.mod;
 }

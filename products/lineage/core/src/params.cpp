@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "ln/params.h"
 
+#include "ln/dsp_law.h"
+
 #include <hba/core/param_math.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -42,8 +43,11 @@ std::string print(const char* format, double value) {
 
 std::string lowerTrimmed(std::string_view text) {
     std::string out;
-    for (const char c : text)
-        out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    out.reserve(text.size());
+    for (const char c : text) {
+        const auto uc = static_cast<unsigned char>(c);
+        out.push_back((uc >= 'A' && uc <= 'Z') ? static_cast<char>(uc + ('a' - 'A')) : c);
+    }
     const auto first = out.find_first_not_of(" \t");
     if (first == std::string::npos)
         return {};
@@ -86,6 +90,13 @@ std::string formatValue(const ParamSpec& spec, float real) {
         return print(isSigned ? "%+.1f st" : "%.1f st", real);
     case Unit::speed:
         return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(real)));
+    case Unit::multiplier:
+        if (isSigned) {
+            if (std::lround(static_cast<double>(real) * 100.0) == 0)
+                return "0.00\xc3\x97";
+            return print("%+.2f\xc3\x97", real);
+        }
+        return print(real < 1.0f ? "%.2f\xc3\x97" : "%.1f\xc3\x97", real);
     case Unit::none:
         break;
     }
@@ -102,6 +113,13 @@ std::optional<float> parseValueText(const ParamSpec& spec, std::string_view text
     std::string t = lowerTrimmed(text);
     if (t.empty())
         return std::nullopt;
+    if (spec.kind == ParamKind::continuous && spec.key == "grainLen") {
+        for (std::size_t i = 0; i < law::kGrainSyncDivs.size(); ++i)
+            if (lowerTrimmed(law::kGrainSyncDivs[i].label) == t)
+                return law::grainSyncParamMs(static_cast<int>(i));
+    }
+    if (spec.kind == ParamKind::continuous && spec.unit == Unit::multiplier && spec.min < 0.0f && t == "freeze")
+        return 0.0f;
     if (spec.kind != ParamKind::continuous) {
         for (std::size_t i = 0; i < spec.choices.size(); ++i)
             if (lowerTrimmed(spec.choices[i]) == t)
@@ -160,6 +178,10 @@ std::optional<float> parseValueText(const ParamSpec& spec, std::string_view text
         break;
     case Unit::semitones:
         if (!is({"st", "semi", "semitones"}))
+            return std::nullopt;
+        break;
+    case Unit::multiplier:
+        if (!is({"x", "\xc3\x97"}))
             return std::nullopt;
         break;
     case Unit::speed:

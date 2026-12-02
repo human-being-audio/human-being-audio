@@ -9,7 +9,7 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 210.0,
+    "filt1Hz": 260.0,
     "filt1Res": 0.18,
     "drive": 0.24,
     "tone": 0.16,
@@ -20,7 +20,7 @@
     "unison": 0.18,
     "detune": 6.0,
     "subWarmth": 0.42,
-    "subSplit": 130.0,
+    "subSplit": 92.0,
     "subPhase": 0.0,
     "asym": 0.2,
     "filt1Keytrack": 0.36,
@@ -48,7 +48,7 @@
     "filt1Mode": "LP 24",
     "driveType": "Asym Soft",
     "filt2Mode": "LP 12",
-    "outputGain": -1.4,
+    "outputGain": -0.8,
     "strataDir": "Ping-Pong",
     "strataBlend": "Full",
     "strataRoute": "Parallel",
@@ -258,12 +258,32 @@
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.88
+            "amount": 0.94,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.62
+            "amount": 0.68
         },
         {
             "source": "Macro 7",

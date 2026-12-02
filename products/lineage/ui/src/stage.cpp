@@ -195,6 +195,7 @@ class Stage final : public Panel {
             .add(v.loopStartNorm)
             .add(v.loopEndNorm)
             .add(v.playheadNorm)
+            .add(v.activeGrainCount)
             .add(v.oversampling)
             .add(v.sampleRate)
             .add(static_cast<int>(context_.model.printState()))
@@ -205,14 +206,17 @@ class Stage final : public Panel {
             .add(hoverAction_)
             .add(hoverStation_)
             .add(printRev);
-        for (ParamId id :
-             {ParamId::padX,        ParamId::padY,      ParamId::padProgram, ParamId::padHold,   ParamId::playMode,
-              ParamId::glide,       ParamId::coreMode,  ParamId::tone,       ParamId::filt1Mode, ParamId::filt1Hz,
-              ParamId::filt1Res,    ParamId::driveType, ParamId::drive,      ParamId::asym,      ParamId::filt2Mode,
-              ParamId::filt2Hz,     ParamId::filt2Res,  ParamId::genMix,     ParamId::strataPos, ParamId::strataSpan,
-              ParamId::strataRoute, ParamId::subLevel,  ParamId::subWarmth,  ParamId::subSplit,  ParamId::subPhase,
-              ParamId::disperse,    ParamId::density,   ParamId::width,      ParamId::attack,    ParamId::decay,
-              ParamId::sustain,     ParamId::release})
+        for (ParamId id : {ParamId::padX,         ParamId::padY,        ParamId::padProgram, ParamId::padHold,
+                           ParamId::playMode,     ParamId::glide,       ParamId::coreMode,   ParamId::tone,
+                           ParamId::filt1Mode,    ParamId::filt1Hz,     ParamId::filt1Res,   ParamId::driveType,
+                           ParamId::drive,        ParamId::asym,        ParamId::filt2Mode,  ParamId::filt2Hz,
+                           ParamId::filt2Res,     ParamId::genMix,      ParamId::strataDir,  ParamId::strataPos,
+                           ParamId::strataSpan,   ParamId::strataRoute, ParamId::grainLen,   ParamId::grainOverlap,
+                           ParamId::grainStretch, ParamId::grainShape,  ParamId::grainSpray, ParamId::grainReverse,
+                           ParamId::grainSpread,  ParamId::grainSync,   ParamId::subLevel,   ParamId::subWarmth,
+                           ParamId::subSplit,     ParamId::subPhase,    ParamId::disperse,   ParamId::density,
+                           ParamId::width,        ParamId::attack,      ParamId::decay,      ParamId::sustain,
+                           ParamId::release})
             h.add(context_.model.get(id));
 
         const std::uint64_t hash = h.finish();
@@ -241,6 +245,10 @@ class Stage final : public Panel {
             motion_.generation = v.generation;
             motion_.hasPrint = v.hasPrint;
             motion_.sounding = v.gate;
+            motion_.isFreeze = static_cast<int>(std::lround(context_.model.get(ParamId::strataDir))) ==
+                               static_cast<int>(StrataDir::freeze);
+            motion_.activeGrainCount = v.activeGrainCount;
+            motion_.grains = v.grains;
             motion_.filt1Mode =
                 static_cast<Filt1Mode>(std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::filt1Mode))),
                                                   0, static_cast<int>(choices::filt1Mode.size()) - 1));
@@ -739,7 +747,10 @@ class Stage final : public Panel {
             text(canvas, context_, val, px0 + pw - px(40.0f), py0 + px(3.0f), px(34.0f), ph - px(4.0f), 9.6f, 0.96f,
                  Weight::semibold, visage::Font::kRight);
         };
-        drawPill(r.x + px(10.0f), r.y + px(10.0f), std::string("Y  ") + std::string(capsInfo.yLabel), percentOf(padY));
+        const std::string yCaption = (program_ == static_cast<int>(PadProgram::strata) && motion_.isFreeze)
+                                         ? std::string("Mix & Length")
+                                         : std::string(capsInfo.yLabel);
+        drawPill(r.x + px(10.0f), r.y + px(10.0f), std::string("Y  ") + yCaption, percentOf(padY));
         drawPill(r.x + r.w - px(168.0f), r.y + r.h - px(30.0f), std::string("X  ") + std::string(capsInfo.xLabel),
                  percentOf(padX));
 
@@ -790,6 +801,9 @@ class Stage final : public Panel {
             canvas.rectangle(lx1 - 1.2f * sc, wr.y + px(1.0f), 1.2f * sc, wr.h - px(2.0f));
         }
 
+        canvas.saveState();
+        canvas.trimClampBounds(wr.x + px(1.0f), wr.y + px(1.0f), wr.w - px(2.0f), wr.h - px(2.0f));
+
         // 192-point waveform bars
         const auto& peaks = motion_.printPeaks;
         constexpr int kN = PrintBuffer::kWaveformPoints;
@@ -808,6 +822,22 @@ class Stage final : public Panel {
         }
 
         if (v.hasPrint) {
+            if (motion_.isFreeze && v.activeGrainCount > 0) {
+                const int cnt = std::clamp(v.activeGrainCount, 0, TelemetrySnapshot::kMaxVisualGrains);
+                for (int gi = 0; gi < cnt; ++gi) {
+                    const auto& gv = v.grains[static_cast<std::size_t>(gi)];
+                    if (gv.env <= 0.01f)
+                        continue;
+                    const float gx = wr.x + std::clamp(gv.posNorm, 0.0f, 1.0f) * wr.w;
+                    const float gy = midY - gv.pan * wr.h * 0.28f;
+                    const float gh = wr.h * (0.16f + 0.36f * gv.env);
+                    const unsigned gCol = gv.dir < 0.0f ? worldColour::abyss : t.accent;
+                    canvas.setColor(hba::ui::colour::withAlpha(gCol, 0.28f * gv.env));
+                    canvas.rectangle(gx - 2.2f * sc, gy - gh * 0.5f, 4.4f * sc, gh);
+                    canvas.setColor(hba::ui::colour::withAlpha(gCol, 0.85f * gv.env));
+                    canvas.rectangle(gx - 0.8f * sc, gy - gh * 0.5f, 1.6f * sc, gh);
+                }
+            }
             const float phX = wr.x + v.playheadNorm * wr.w;
             canvas.setColor(0xffffffffu);
             canvas.rectangle(phX - 0.8f * sc, wr.y + px(2.0f), 1.6f * sc, wr.h - px(4.0f));
@@ -818,6 +848,8 @@ class Stage final : public Panel {
             text(canvas, context_, "Click PRINT to capture Gen 2", wr.x, wr.y + wr.h * 0.5f - px(8.0f), wr.w, px(16.0f),
                  10.2f, 0.68f, Weight::medium, visage::Font::kCenter);
         }
+
+        canvas.restoreState();
 
         // Gen Mix readout bar between waveform and action buttons
         const float barY = card.y + px(156.0f);

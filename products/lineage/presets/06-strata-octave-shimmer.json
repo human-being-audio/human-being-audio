@@ -2,7 +2,7 @@
     "name": "Octave Shimmer",
     "category": "Strata",
     "autoPrint": true,
-    "printStacks": 1,
+    "printStacks": 0,
     "macro1": 0.0,
     "macro2": 0.0,
     "macro3": 0.0,
@@ -11,9 +11,9 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 840.0,
-    "filt1Res": 0.48,
-    "drive": 0.38,
+    "filt1Hz": 960.0,
+    "filt1Res": 0.28,
+    "drive": 0.34,
     "tone": 0.56,
     "filt2Hz": 2100.0,
     "filt2Res": 0.44,
@@ -22,7 +22,7 @@
     "unison": 0.72,
     "detune": 20.0,
     "subWarmth": 0.34,
-    "subSplit": 105.0,
+    "subSplit": 82.0,
     "subPhase": 0.0,
     "asym": 0.12,
     "filt1Keytrack": 0.45,
@@ -34,7 +34,7 @@
     "strataFade": 24.0,
     "postDrive": 0.18,
     "postTone": 0.08,
-    "strataSplit": 520.0,
+    "strataSplit": 420.0,
     "disperse": 0.4,
     "density": 0.42,
     "width": 0.84,
@@ -50,7 +50,7 @@
     "filt1Mode": "Comb",
     "driveType": "Fold",
     "filt2Mode": "Peak",
-    "outputGain": -1.2,
+    "outputGain": -1.5,
     "strataDir": "Ping-Pong",
     "strataBlend": "Hi-Strata",
     "strataRoute": "Parallel",
@@ -174,8 +174,8 @@
         },
         {
             "source": "Mod 3",
-            "dest": "strataPos",
-            "amount": 0.45
+            "dest": "tone",
+            "amount": 0.29
         },
         {
             "source": "Wheel",
@@ -280,12 +280,37 @@
         {
             "source": "Macro 5",
             "dest": "mod1Depth",
-            "amount": 0.52
+            "amount": 0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 5",
-            "dest": "mod3Depth",
-            "amount": 0.52
+            "dest": "mod1Speed",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 5",
+            "dest": "motion",
+            "amount": 0.62
         },
         {
             "source": "Macro 6",
@@ -300,12 +325,37 @@
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.9
+            "amount": 0.94,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.58
+            "amount": 0.68
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.4
         },
         {
             "source": "Macro 7",
@@ -320,7 +370,7 @@
         {
             "source": "Macro 8",
             "dest": "postTone",
-            "amount": 0.52
+            "amount": 0.54
         },
         {
             "source": "Macro 8",

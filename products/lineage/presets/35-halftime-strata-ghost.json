@@ -2,7 +2,7 @@
     "name": "Strata Ghost",
     "category": "Halftime",
     "autoPrint": true,
-    "printStacks": 1,
+    "printStacks": 0,
     "macro1": 0.0,
     "macro2": 0.0,
     "macro3": 0.0,
@@ -11,18 +11,18 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 880.0,
-    "filt1Res": 0.52,
+    "filt1Hz": 1180.0,
+    "filt1Res": 0.36,
     "drive": 0.4,
     "tone": 0.5,
     "filt2Hz": 1340.0,
-    "filt2Res": 0.62,
-    "genMix": 0.76,
+    "filt2Res": 0.46,
+    "genMix": 0.66,
     "subLevel": 0.9,
     "unison": 0.72,
     "detune": 22.0,
     "subWarmth": 0.4,
-    "subSplit": 102.0,
+    "subSplit": 82.0,
     "subPhase": 0.0,
     "asym": 0.16,
     "filt1Keytrack": 0.26,
@@ -34,7 +34,7 @@
     "strataFade": 30.0,
     "postDrive": 0.18,
     "postTone": -0.04,
-    "strataSplit": 460.0,
+    "strataSplit": 280.0,
     "disperse": 0.48,
     "density": 0.44,
     "width": 0.84,
@@ -50,10 +50,10 @@
     "filt1Mode": "Notch",
     "driveType": "Sine",
     "filt2Mode": "Phaser 12",
-    "outputGain": -1.6,
+    "outputGain": -1.4,
     "strataDir": "Reverse",
-    "strataBlend": "Full",
-    "strataRoute": "Re-Sculpt",
+    "strataBlend": "Hi-Strata",
+    "strataRoute": "Parallel",
     "strataKeytrack": true,
     "printBars": "2 bars",
     "ampVelocity": 0.55,
@@ -174,23 +174,23 @@
         },
         {
             "source": "Mod 3",
-            "dest": "strataPos",
-            "amount": 0.46
+            "dest": "tone",
+            "amount": 0.3
         },
         {
             "source": "Macro 1",
             "dest": "filt1Hz",
-            "amount": 0.8
+            "amount": -0.84
         },
         {
             "source": "Macro 1",
             "dest": "filt1Res",
-            "amount": 0.34
+            "amount": -0.64
         },
         {
             "source": "Macro 1",
-            "dest": "outputGain",
-            "amount": -0.18
+            "dest": "postTone",
+            "amount": -0.82
         },
         {
             "source": "Macro 2",
@@ -220,22 +220,92 @@
         {
             "source": "Macro 4",
             "dest": "filt2Hz",
-            "amount": -0.72
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 4",
             "dest": "filt2Res",
-            "amount": 0.4
-        },
-        {
-            "source": "Macro 5",
-            "dest": "mod2Depth",
             "amount": 0.48
         },
         {
+            "source": "Macro 4",
+            "dest": "postTone",
+            "amount": -0.56,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Macro 5",
-            "dest": "mod3Depth",
-            "amount": 0.52
+            "dest": "mod1Depth",
+            "amount": 0.84,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 5",
+            "dest": "mod1Speed",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 5",
+            "dest": "motion",
+            "amount": 0.6
         },
         {
             "source": "Macro 6",
@@ -250,17 +320,42 @@
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.88
+            "amount": 0.96,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.58
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.45
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.14
+            "amount": -0.16
         },
         {
             "source": "Macro 8",
