@@ -73,7 +73,8 @@ instrument, clone an instrument (Tract Form) so the device lands on a MIDI track
 
 ## State quirks per product
 
-- Pole Field: clear `imprintData`/`imprintName*` (session data from the QA set).
+- Pole Field: clear `imprintData`/`imprintName*` (session data from the QA set); 2.x state is `modMatrix`, `macroNames` and a
+  `PoleFieldModCurves` child (see products.md), and `dropUnknownParams` strips 1.x PARAMs.
 - Cutline: `grooveBank` holds the serialised groove bank.
 - Torus Glide: `TorusGlideMatrix@json`, `TorusGlideModCurves@lane1Curve..lane4Curve` (the Motion modulators), and
   the routes and macro names as the root's `modMatrix` and `macroNames` attributes; strip the old `TorusGlideCurves`.

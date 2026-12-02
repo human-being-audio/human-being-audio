@@ -44,12 +44,28 @@ being the active app, and shows again when Live is activated. The `app_*` tools 
 Capturing the hidden window doesn't help: ScreenCaptureKit with `onScreenWindowsOnly: false` and a
 desktop-independent window filter returns its last frame, and that frame didn't change while the transport played.
 
+## Subagents can't drive Live's menus or the plug-in canvas
+
+Seen with a Sonnet subagent on 2026-12-02 (Pole Field). In the subagent, `app_menu` refused every Live item as
+"disabled", even Live ▸ Quit Live, while the parent session's `app_menu` pressed the same items on the same
+Live. Raw `app_click`s on the plug-in's canvas (its page tabs) were refused as "in the background" while
+`lsappinfo` named Live as the front app. The subagent's AX clicks (the wrench, Stop, Play) and `app_ax_find`
+did work, but its Stop/Stop/Play `app_batch` aborted with "user interrupt" twice, starting the transport late.
+So the session that holds the user's grant runs the takes: menus, wrench, editor page, `take.sh` and
+Stop/Stop/Play, ending with `app_release`. Subagents do everything else: sets, profiles, the cut, captions,
+gallery, site and tests. Also `app_release` Live before a subagent touches it: a window you captured or clicked
+stays locked to you.
+
 ## Per-take routine
 
 1. `app_menu` Live ▸ Quit Live; if a "Save changes" sheet appears (`app_list_windows` shows a 446x135 window),
    `app_screenshot` it and AX-click "Don't Save". Wait for the process to exit (`until ! pgrep -f "MacOS/Live"`).
 2. `open -g "<project>/<set>.als"`, wait until the process exists, then ~15 s for the set to load.
-3. `app_list_windows` → the main window id. `app_menu` View ▸ Zoom to Time Selection, View ▸ Device View.
+3. `app_list_windows` → the main window id. If the main window is a 446x144 dialog, it is the crash-recovery
+   prompt ("Live unexpectedly quit… recover your work?"): while it is up every `app_menu` item reports
+   "disabled". `app_screenshot` it and AX-click "No" (the set is generated, there is nothing to recover), wait
+   ~15 s for the set to load, then list the windows again. Never quit Live with a signal (kill, SIGTERM): the
+   next launch shows this prompt. Then `app_menu` View ▸ Zoom to Time Selection, View ▸ Device View.
 4. `app_screenshot` the main window at a small scale, `app_ax_find` title "plug" → the wrench AXCheckBox
    (≈ (29, 659) in the 1512x787 frame), `app_click` it. This makes Live the active app; from here until
    `REC_CLOSED` the user must not use another app. Wait 2–3 s.
