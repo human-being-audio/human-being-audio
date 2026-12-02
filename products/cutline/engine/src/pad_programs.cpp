@@ -18,7 +18,10 @@ void Engine::Impl::beginRepeat(double hostBeat, double rate, bool fillNow, int e
     repeatAnchor = std::floor(scaled * 4.0 + 1.0e-6) * 0.25;
     repeatBar = static_cast<std::int64_t>(std::floor(repeatAnchor / 4.0));
     repeatFill = fillScheduled(repeatBar, everyBars) || fillNow;
-    repeatSwing = static_cast<double>(mod.played[ParamId::swing]); // the loop keeps the Swing it began with
+    // The loop keeps the Swing its bar was playing with (the bar's latch), or the Swing now when the bar had none yet.
+    const SwingLatch& latch = swingLatch[static_cast<std::size_t>(floorMod(repeatBar, kMaxBarsPerBlock))];
+    repeatSwing =
+        latch.bar == repeatBar && latch.rate == rate ? latch.swing : static_cast<double>(mod.played[ParamId::swing]);
 }
 
 // Repeat: loops the resolved hits that start inside the window. X is the window, Y the gate length.

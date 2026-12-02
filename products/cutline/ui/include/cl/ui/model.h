@@ -206,14 +206,28 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
 
     // ---- For the editor's own pictures -------------------------------------------------------------------------
     // Every parameter as the drums play it now: what the engine reports while the transport runs; while it is
-    // stopped, the set values with the macros' routes applied (as the next block will play them; the Motion
-    // modulators at rest send nothing).
+    // stopped, the set values with the routes applied at the host's position, the Motion modulators where they are
+    // there (as the engine plays them from that position). Worked out once a frame, and again when a value is set.
     Params playedParams() const;
     // The routes applied to the values as set, at the host position `ppq`, with the modulators where they are there.
     Params paramsAt(double ppq) const;
     Params setParams() const;
-    ModRoutes routes() const;
-    MotionCurves motionCurves() const;
+    virtual ModRoutes routes() const;
+    virtual MotionCurves motionCurves() const;
+
+  protected:
+    // Called at the top of refreshVisuals: the stopped played values are worked out again from here.
+    void nextFrame() { ++frame_; }
+
+  private:
+    struct PlayedCache {
+        std::uint64_t frame = ~std::uint64_t{0};
+        double ppq = 0.0;
+        Params set{};
+        Params played{};
+    };
+    std::uint64_t frame_ = 0;
+    mutable PlayedCache played_{};
 };
 
 } // namespace cl::ui

@@ -14,7 +14,7 @@ RESPONSES, the shape the route reads its source through.
 A macro can also open a Motion modulator. MOTION sets one up for a preset ("Shape | Length [| Feel]: its own
 routes"), with its depth at 0 so it sends nothing, and the macro routes to that modulator's depth: turning
 the macro up fades the movement in. This is how a macro builds (a Ramp up over 8 bars: sparse to busy across
-the phrase), trades two busy bars for two bare ones, chops beats 2 and 4 bare, bounces or swells the
+the phrase), trades a busy bar for a bare one, chops beats 2 and 4 bare, bounces or swells the
 velocity, or loosens the timing (Steps: a fixed nudge and weight per eighth, the same every bar, like a
 player's hand). The modulators' own routes only ever see their source at 0 at rest, so a response on one of
 them must send 0 at its middle.
@@ -81,7 +81,7 @@ TABLE = {
         "Rolling: density 0.5",
         "Strip: density -0.5",
         "Build: motion1Depth 1",
-        "Human: motion2Depth 1",
+        "Hand: motion2Depth 1",
         "Shuffle: swing 0.45, density 0.2",
         "Soft: dynamics -0.5, velocity -0.15",
         "Push: shiftMs -0.6",
@@ -111,7 +111,7 @@ TABLE = {
         "Hats: density 0.5",
         "Strip: density -0.5",
         "Build: motion1Depth 1",
-        "Human: motion2Depth 1",
+        "Hand: motion2Depth 1",
         "Shuffle: swing 0.4, density 0.2",
         "Soft: dynamics -0.5, velocity -0.15",
         "Push: shiftMs -0.4",
@@ -132,7 +132,7 @@ TABLE = {
         "Busy: density 0.5",
         "Strip: density -0.5",
         "Build: motion1Depth 1",
-        "Human: motion2Depth 1",
+        "Hand: motion2Depth 1",
         "Shuffle: swing 0.5, density 0.3",
         "Soft: dynamics -0.5, velocity -0.15",
         "Push: shiftMs -0.6",
@@ -164,7 +164,7 @@ TABLE = {
         "Busy: density 0.5",
         "Strip: density -0.5",
         "Build: motion1Depth 1",
-        "Human: motion2Depth 1",
+        "Hand: motion2Depth 1",
         "Shuffle: swing 0.45, density 0.2",
         "Soft: dynamics -0.5, velocity -0.15",
         "Push: shiftMs -0.6",
@@ -175,7 +175,7 @@ TABLE = {
         "Busy: density 0.5",
         "Strip: density -0.5",
         "Build: motion1Depth 1",
-        "Human: motion2Depth 1",
+        "Hand: motion2Depth 1",
         "Straight: swing -0.41",
         "Soft: dynamics -0.5, velocity -0.15",
         "Push: shiftMs -0.6",
@@ -217,7 +217,7 @@ TABLE = {
         "Ghosts: density 0.5",
         "Strip: density -0.5",
         "Build: motion1Depth 1",
-        "Human: motion2Depth 1",
+        "Hand: motion2Depth 1",
         "Shuffle: swing 0.5",
         "Soft: dynamics -0.5, velocity -0.15",
         "Push: shiftMs -0.6",
@@ -227,7 +227,7 @@ TABLE = {
         "Ghosts: density 0.5",
         "Strip: density -0.5",
         "Build: motion1Depth 1",
-        "Human: motion2Depth 1",
+        "Hand: motion2Depth 1",
         "Shuffle: swing 0.5",
         "Soft: dynamics -0.5, velocity -0.15",
         "Rush: shiftMs -0.5, density 0.2",
@@ -260,7 +260,7 @@ TABLE = {
         "Straight: swing -0.41",
         "Shuffle: swing 0.45",
         "Swell: motion1Depth 1",
-        "Human: motion2Depth 1",
+        "Hand: motion2Depth 1",
         "Soft: velocity -0.3",
         "Lazy: shiftMs 0.8",
     ],
@@ -270,7 +270,7 @@ TABLE = {
         "Pluck: gateLen -0.5",
         "Long: gateLen 0.26",
         "Swell: motion1Depth 1",
-        "Human: motion2Depth 1",
+        "Hand: motion2Depth 1",
         "Soft: velocity -0.3",
         "Lazy: shiftMs 0.8",
     ],
@@ -289,7 +289,7 @@ TABLE = {
         "Stab: gateLen -0.4",
         "Strum: strumMs 0.6",
         "Shuffle: swing 0.5",
-        "Human: motion1Depth 1",
+        "Hand: motion1Depth 1",
         "Bounce: motion2Depth 1",
         "Soft: velocity -0.3",
         "Lazy: shiftMs 0.8",
@@ -299,8 +299,8 @@ TABLE = {
         "Straight: swing -0.23",
         "Push: shiftMs -0.6",
         "Lazy: shiftMs 0.8",
-        "Loose: motion1Depth 1",
-        "Drift: motion2Depth 1",
+        "Hand: motion1Depth 1",
+        "Sway: motion2Depth 1",
         "Swagger: swing 0.4, shiftMs 0.5",
         "Rush: shiftMs -0.4, swing -0.23",
     ],
@@ -309,33 +309,33 @@ TABLE = {
 # Preset file name -> its Motion modulators, {modulator: "Shape | Length [| Feel]: destination amount
 # [response], ..."}. Each is set up at depth 0; a macro in TABLE opens it.
 BUILD = "Ramp up | 8 bars: density 0.5"  # sparse to busy across eight bars
-CALL = "Square | 2 bars: density 0.5"  # two busy bars, then two bare ones
+CALL = "Square | 2 bars: density 0.5"  # a busy bar, then a bare one
 CHOP = "Square | 1/2: density 0.5"  # beats 1 and 3 busy, 2 and 4 bare
-HUMAN = "Steps | 1 bar: shiftMs 0.5, velocity 0.15"  # each eighth of the bar its own nudge and weight
+HAND = "Steps | 1 bar: shiftMs 0.5, velocity 0.15"  # each eighth of the bar its own nudge and weight
 BOUNCE = "Square | 1/4: velocity 0.3"  # the first eighth of every beat leans in, the second sits back
 SWELL = "Ramp up | 1 bar: velocity 0.3"  # every bar grows from soft to loud
 MOTION = {
-    "rollers": {1: "Ramp up | 8 bars: density 0.6", 2: HUMAN},
+    "rollers": {1: "Ramp up | 8 bars: density 0.6", 2: HAND},
     "neuro": {1: "Ramp up | 8 bars: density 0.6", 2: CHOP},
     "jump-up": {1: BUILD, 2: "Square | 1/4: velocity 0.45"},
-    "liquid": {1: BUILD, 2: HUMAN},
+    "liquid": {1: BUILD, 2: HAND},
     "techstep": {1: BUILD, 2: CALL},
-    "halftime": {1: BUILD, 2: HUMAN},
+    "halftime": {1: BUILD, 2: HAND},
     "amen": {1: BUILD, 2: CALL},
     "think": {1: BUILD, 2: CHOP},
-    "breaks": {1: BUILD, 2: HUMAN},
-    "ukg": {1: "Ramp up | 8 bars: density 0.8", 2: HUMAN},
+    "breaks": {1: BUILD, 2: HAND},
+    "ukg": {1: "Ramp up | 8 bars: density 0.8", 2: HAND},
     "afro": {1: BUILD, 2: BOUNCE},
     "footwork": {1: BUILD, 2: CALL},
     "bass-140": {1: BUILD, 2: CHOP},
-    "strike-body-neuro-snare": {1: BUILD, 2: HUMAN},
-    "strike-body-amen-ghosts": {1: BUILD, 2: HUMAN},
+    "strike-body-neuro-snare": {1: BUILD, 2: HAND},
+    "strike-body-amen-ghosts": {1: BUILD, 2: HAND},
     "strike-body-kick-engine": {1: BUILD, 2: CHOP},
     "strike-body-metallic-poly": {1: BUILD, 2: CALL},
-    "slicer-ukg-chord-stabs": {1: SWELL, 2: HUMAN},
-    "slicer-liquid-strum": {1: SWELL, 2: HUMAN},
+    "slicer-ukg-chord-stabs": {1: SWELL, 2: HAND},
+    "slicer-liquid-strum": {1: SWELL, 2: HAND},
     "slicer-break-arp": {1: BOUNCE, 2: SWELL},
-    "slicer-neuro-bass-stab": {1: HUMAN, 2: BOUNCE},
+    "slicer-neuro-bass-stab": {1: HAND, 2: BOUNCE},
     "slicer-live-clip-mangler": {1: "Steps | 1 bar: shiftMs 0.4", 2: "Sine | 2 bars: shiftMs 0.8"},
 }
 

@@ -64,8 +64,10 @@ std::string positionText(const Context& ctx) {
     if (!v.playing)
         return "Stopped";
     char out[48];
-    const int beat = std::clamp(static_cast<int>(v.position.beatInBar), 0, 3) + 1;
-    std::snprintf(out, sizeof out, "Bar %lld.%d", static_cast<long long>(v.position.absBar + 1), beat);
+    const double quarters = std::max(0.0, v.ppq);
+    const auto bar = static_cast<long long>(std::floor(quarters / 4.0));
+    const int beat = std::clamp(static_cast<int>(quarters - static_cast<double>(bar) * 4.0), 0, 3) + 1;
+    std::snprintf(out, sizeof out, "Bar %lld.%d", bar + 1, beat);
     return out;
 }
 
@@ -75,9 +77,9 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
     hba::kit::MacroBarStatus status;
     status.key = [&context] {
         const auto& v = context.model.visuals();
-        return static_cast<float>(v.position.absBar) * 7.0f + std::floor(v.position.beatInBar) * 3.0f +
-               static_cast<float>(v.activeScene) * 11.0f + static_cast<float>(v.pendingScene + 1) * 13.0f +
-               (v.playing ? 0.5f : 0.0f) + (v.position.fillLive ? 0.25f : 0.0f);
+        return static_cast<float>(std::floor(std::max(0.0, v.ppq))) * 3.0f + static_cast<float>(v.activeScene) * 11.0f +
+               static_cast<float>(v.pendingScene + 1) * 13.0f + (v.playing ? 0.5f : 0.0f) +
+               (v.position.fillLive ? 0.25f : 0.0f);
     };
     // Where the music is: the bar, the scene playing (and the one it is heading to), whether this bar fills.
     status.text = [&context] {

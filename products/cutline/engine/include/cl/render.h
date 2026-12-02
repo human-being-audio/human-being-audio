@@ -27,11 +27,14 @@ struct RenderRequest {
 // interleaved stereo, `beats * 60 / bpm` seconds long. Audition is switched on for the render.
 std::vector<float> renderAudio(const RenderRequest& request, double beats);
 
-// The edited scene's pattern as a seamless loop: the clip (its bars at Rate) played twice, the second pass kept, so a
+// The edited scene's pattern as a seamless loop: the clip (clipBeats) played twice, the second pass kept, so a
 // hit that rings past the loop's end is heard again at its start, as it is when the loop repeats.
 std::vector<float> renderLoop(const RenderRequest& request);
 
-// The length of the scene's clip, in quarter notes: its bars at Rate.
+// The scene's clip as it loops, in pattern bars: its own bars, or in Drums every bar until the pattern and the fill's
+// schedule (every 2, 4, 8 or 16 bars) both come round again, so each fill the engine plays is in it once.
+int clipBars(const Params& params, const GrooveBank& bank);
+// The same length in quarter notes: the clip's bars at Rate.
 double clipBeats(const Params& params, const GrooveBank& bank);
 
 } // namespace cl

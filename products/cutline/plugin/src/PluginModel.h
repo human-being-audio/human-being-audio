@@ -37,6 +37,8 @@ class PluginModel final : public ui::Model {
     void beginMatrixEdit() override { recordUndoBoundary(); }
     void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
     Curve motionCurve(int motion) const override;
+    ModRoutes routes() const override;          // one copy of the matrix, not one per slot
+    MotionCurves motionCurves() const override; // one copy of the curves
     void setMotionCurve(int motion, const Curve& curve) override;
     void beginCurveEdit() override { recordUndoBoundary(); }
     MacroNames macroNames() const override { return processor_.matrix.macroNames(); }

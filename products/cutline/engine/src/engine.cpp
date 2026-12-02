@@ -378,15 +378,17 @@ bool Engine::Impl::fillActiveFor(const Pattern& pat, std::int64_t absBar, bool f
 
 // The Swing bar `absBar` plays with: latched at the first block that could start one of its hits (a full early nudge,
 // lane offset and flam before the bar), so every hit of a bar is timed with one Swing. Before that moment no hit of the
-// bar can sound, and it follows Swing as set. Cleared with the fill latches (a jump, a new rate).
-double Engine::Impl::swingFor(std::int64_t absBar, double swing, double scaledEnd,
-                              double beatsPerMs) noexcept CL_NONBLOCKING {
+// bar can sound, and it follows Swing as set. Keyed by bar and rate (the Rate pad's bars are other bars), and cleared
+// with the fill latches on a jump.
+double Engine::Impl::swingFor(std::int64_t absBar, double swing, double scaledEnd, double beatsPerMs,
+                              double rate) noexcept CL_NONBLOCKING {
     SwingLatch& latch = swingLatch[static_cast<std::size_t>(floorMod(absBar, kMaxBarsPerBlock))];
-    if (latch.bar == absBar)
+    if (latch.bar == absBar && latch.rate == rate)
         return latch.swing;
     if (scaledEnd < static_cast<double>(absBar) * 4.0 - maxEarlyBeats(beatsPerMs))
         return swing;
     latch.bar = absBar;
+    latch.rate = rate;
     latch.swing = swing;
     return swing;
 }
@@ -470,7 +472,7 @@ void Engine::Impl::playPattern(const Block& b) noexcept CL_NONBLOCKING {
         const int bars = patternBars(pat);
         for (std::int64_t bar = firstBar; bar <= lastBar && bar < firstBar + kMaxBarsPerBlock; ++bar) {
             const bool fill = fillActiveFor(pat, bar, b.fillNow, everyBars, scaledEnd, b.beatsPerMs);
-            const HitTiming timing{swingFor(bar, swingNow, scaledEnd, b.beatsPerMs),
+            const HitTiming timing{swingFor(bar, swingNow, scaledEnd, b.beatsPerMs, b.rate),
                                    static_cast<double>(params[ParamId::gateLen]), b.beatsPerMs};
             ResolvedBar resolved;
             resolveBar(pat, map, floorMod(bar, bars), {b.density, b.dynamics, fill, b.velocity}, resolved);
@@ -506,23 +508,33 @@ void Engine::Impl::pushNoteHit(const Block& b, int note, int voice, double hostB
     hit.padOn = b.padOn;
 }
 
-// Recompiles the slicer phrase only when something it depends on changed.
-void Engine::Impl::ensureSlicerPlan(const Params& params, double bpm) noexcept CL_NONBLOCKING {
-    const SlicerInputs now = slicerInputs(params, currentScene, lastEffectiveHeld, bpm, grooveRevision);
+// Recompiles the slicer phrase only when something it depends on changed. The values it is compiled with are the ones
+// latched when phrase cycle `cycle` began.
+void Engine::Impl::ensureSlicerPlan(const Params& played, double bpm, std::int64_t cycle) noexcept CL_NONBLOCKING {
+    if (cycle != slicerCycle) {
+        slicerCycle = cycle;
+        slicerParams = played;
+        slicerBpm = bpm;
+    }
+    // The choices that say what plays follow at once; the values that move notes in time wait for the next cycle.
+    slicerParams[ParamId::slicerStyle] = played[ParamId::slicerStyle];
+    slicerParams[ParamId::scene] = played[ParamId::scene];
+    const SlicerInputs now = slicerInputs(slicerParams, currentScene, lastEffectiveHeld, slicerBpm, grooveRevision);
     if (now.sameAs(slicerKey))
         return;
-    compileSlicer(params, groove, currentScene, lastEffectiveHeld, bpm, slicerPlanData);
+    compileSlicer(slicerParams, groove, currentScene, lastEffectiveHeld, slicerBpm, slicerPlanData);
     slicerKey = now;
     bumpSlicerPlanRevision();
 }
 
 // The compiled phrase, looping at the pattern's length.
 void Engine::Impl::playSlicer(const Block& b) noexcept CL_NONBLOCKING {
-    const double phraseBeats = std::max(1.0, slicerPlanData.phraseBeats);
+    const double phraseBeats = std::max(1.0, static_cast<double>(patternSteps(pattern())) * 0.25);
     const double scaledEnd = b.windowEnd * b.rate;
     double scan = b.windowStart * b.rate;
     for (int pass = 0; pass < 3 && scan < scaledEnd - kBeatEps; ++pass) {
         const double origin = std::floor(scan / phraseBeats) * phraseBeats;
+        ensureSlicerPlan(*b.params, b.bpm, static_cast<std::int64_t>(std::llround(origin / phraseBeats)));
         const double phraseEnd = origin + phraseBeats;
         const double subEnd = std::min(scaledEnd, phraseEnd);
         for (int i = 0; i < slicerPlanData.noteCount; ++i) {
@@ -541,7 +553,8 @@ void Engine::Impl::playSlicer(const Block& b) noexcept CL_NONBLOCKING {
 // the drum and slicer Repeat do. A block can straddle a bar line (or a Repeat cycle), so every bar and cycle the
 // block touches is visited: working from the block's start alone would skip a note that sits exactly on the boundary.
 void Engine::Impl::playClip(const Block& b) noexcept CL_NONBLOCKING {
-    const double swing = static_cast<double>((*b.params)[ParamId::swing]);
+    const double swingNow = static_cast<double>((*b.params)[ParamId::swing]);
+    double swing = swingNow; // each bar's latched Swing, below; Repeat's loop keeps the one it began with
     const double scaledStart = b.windowStart * b.rate;
     const double scaledEnd = b.windowEnd * b.rate;
     const auto emitAt = [&](const CapturedEvent& ev, double gridBeat) noexcept CL_NONBLOCKING {
@@ -552,6 +565,7 @@ void Engine::Impl::playClip(const Block& b) noexcept CL_NONBLOCKING {
     };
 
     if (b.padOn && b.program == PadProgram::repeat) {
+        swing = repeatSwing;
         const double window = pads::repeatWindowBeats(b.padX);
         const double anchorInBar = repeatAnchor - std::floor(repeatAnchor / 4.0) * 4.0;
         const double sliceStart = std::min(anchorInBar, 4.0 - window); // keep the slice inside its bar
@@ -574,6 +588,7 @@ void Engine::Impl::playClip(const Block& b) noexcept CL_NONBLOCKING {
     for (std::int64_t bar = firstBar; bar <= lastBar && bar < firstBar + kMaxBarsPerBlock; ++bar) {
         // swingBeat is periodic over half a beat, so swinging the absolute beat equals swinging the bar beat.
         const double barOrigin = static_cast<double>(bar) * 4.0;
+        swing = swingFor(bar, swingNow, scaledEnd, b.beatsPerMs, b.rate);
         for (const auto& ev : captured) {
             if (ev.active)
                 emitAt(ev, barOrigin + ev.barBeat);
@@ -849,6 +864,7 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         part.density = densityPad ? padX : std::clamp(params[ParamId::density], 0.0f, 1.0f);
         part.dynamics = densityPad ? padY : std::clamp(params[ParamId::dynamics], 0.0f, 1.0f);
         part.velocity = std::clamp(params[ParamId::velocity], 0.0f, 2.0f);
+        part.bpm = bpm;
         part.isDrum = isDrum;
         part.padX = padX;
         part.padY = padY;
@@ -872,7 +888,8 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         pos.velocity = part.velocity;
         {
             const SwingLatch& bar = swingLatch[static_cast<std::size_t>(floorMod(absBar, kMaxBarsPerBlock))];
-            pos.swing = bar.bar == absBar ? static_cast<float>(bar.swing) : params[ParamId::swing];
+            pos.swing =
+                bar.bar == absBar && bar.rate == part.rate ? static_cast<float>(bar.swing) : params[ParamId::swing];
         }
         pos.rate = static_cast<float>(part.rate);
         pos.beatInBar = static_cast<float>(inBar);
@@ -895,6 +912,7 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         clearDedupe();
         fillLatch = {};
         swingLatch = {};
+        slicerCycle = std::numeric_limits<std::int64_t>::min();
         prevScene = currentScene;
         sceneFromBeat = std::numeric_limits<double>::lowest();
         if (engaged && static_cast<PadProgram>(activeProg) == PadProgram::repeat)
@@ -937,7 +955,6 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
     // with the same number at another.
     if (b.rate != lastBlockRate) {
         fillLatch = {};
-        swingLatch = {};
         lastBlockRate = b.rate;
     }
     {
@@ -948,8 +965,6 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
 
     // This block's notes, then every note-off in time order. When a pad commits inside the block, what played
     // before it (the pattern, or the previous program) keeps the part of the block before the switch point.
-    if (!isDrum && slicerStyle != SlicerStyle::clipSlice)
-        ensureSlicerPlan(params, bpm);
     blockHitCount = 0;
     if (padCommitted && padAt > windowStart) {
         playBlock(makeBlock(engagedBefore, progBefore, windowStart, padAt));
@@ -1037,6 +1052,11 @@ void Engine::Impl::releaseAll(MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING 
     sentCount = 0;
     blockHitCount = 0;
     flushAllActive(outMidi, 0);
+    for (auto& strike : strikes) { // a struck pad's note ends here too
+        if (strike.samplesLeft >= 0)
+            outMidi.pushCritical(MidiEvent::noteOff(0, 1, strike.note));
+        strike = {};
+    }
     wasPlaying = false; // the next block is a fresh start, not the continuation of the bypassed one
     lastEventCount = outMidi.count;
 }

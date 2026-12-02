@@ -80,6 +80,10 @@ void PluginModel::setModRoute(int slot, const ModRoute& route) {
     processor_.matrix.setRoutes(routes);
 }
 
+ModRoutes PluginModel::routes() const { return processor_.matrix.routes(); }
+
+MotionCurves PluginModel::motionCurves() const { return processor_.curves.all(); }
+
 Curve PluginModel::motionCurve(int motion) const {
     return processor_.curves.get(std::clamp(motion, 0, kMotionCount - 1));
 }
@@ -100,6 +104,7 @@ void PluginModel::setMacroNames(const MacroNames& names) {
 // ---- What the engine reported -------------------------------------------------------------------------------------
 
 void PluginModel::refreshVisuals() {
+    nextFrame();
     processor_.telemetry.read(visuals_);
     visuals_.sentCount = processor_.telemetry.drainSentNotes(visuals_.sent.data(), ui::kMaxSentPerRefresh);
     if (visuals_.playing)
@@ -178,6 +183,8 @@ void PluginModel::beginGrooveEdit() {
 void PluginModel::endGrooveEdit() {
     if (inGrooveEdit_ && grooveEditDirty_)
         processor_.patterns.writeState();
+    if (inGrooveEdit_ && grooveEditSnapshot_ && !applyingSnapshot_)
+        processor_.history.dropIfUnchanged(captureSnapshot()); // dragged away and back: no step
     inGrooveEdit_ = false;
     grooveEditSnapshot_ = false;
     grooveEditDirty_ = false;
@@ -205,9 +212,9 @@ RenderRequest PluginModel::renderRequest() const {
     return request;
 }
 
+// The edited scene: the Scene parameter's, the one the grid shows and the corner counts the bars of.
 int PluginModel::exportScene() const {
-    return visuals_.playing ? visuals_.activeScene
-                            : std::clamp(static_cast<int>(get(ParamId::scene) + 0.5f), 0, kSceneCount - 1);
+    return std::clamp(static_cast<int>(get(ParamId::scene) + 0.5f), 0, kSceneCount - 1);
 }
 
 ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {

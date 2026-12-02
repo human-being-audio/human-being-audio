@@ -3,19 +3,28 @@
 
 #include "cl/engine.h"
 #include "cl/groove_state.h"
+#include "cl/hits.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <numeric>
 
 namespace cl {
 
-double clipBeats(const Params& params, const GrooveBank& bank) {
+int clipBars(const Params& params, const GrooveBank& bank) {
     const auto scene = static_cast<std::size_t>(std::clamp(params.choice(ParamId::scene), 0, kSceneCount - 1));
+    const int bars = patternBars(bank.scenes[scene]);
+    const bool drum = params.choice(ParamId::engineMode) == static_cast<int>(EngineMode::drum);
+    const int every = kFillEveryBars[static_cast<std::size_t>(std::clamp(params.choice(ParamId::fillEvery), 0, 4))];
+    return drum && every > 0 ? std::lcm(bars, every) : bars;
+}
+
+double clipBeats(const Params& params, const GrooveBank& bank) {
     const double rate =
         kSeqRateMultipliers[static_cast<std::size_t>(std::clamp(params.choice(ParamId::seqRate), 0, 2))];
-    return static_cast<double>(patternBars(bank.scenes[scene])) * 4.0 / rate;
+    return static_cast<double>(clipBars(params, bank)) * 4.0 / rate;
 }
 
 namespace {

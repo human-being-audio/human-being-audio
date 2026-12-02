@@ -58,7 +58,7 @@ struct Note {
 // nudge on its first step, play as they do when the host starts in pre-roll) to the end of `bars` bars, in beats.
 constexpr double kFrom = -0.5;
 std::vector<Note> enginePlays(const Params& params, const ModRoutes& routes, const MotionCurves& curves,
-                              const GrooveBank& bank, double bpm, int bars) {
+                              const GrooveBank& bank, double bpm, double beats) {
     Engine engine;
     engine.prepare(kSr, kBlock);
     engine.setGroove(GrooveState(bank));
@@ -68,7 +68,9 @@ std::vector<Note> enginePlays(const Params& params, const ModRoutes& routes, con
     std::vector<Note> out;
     const double beatsPerSample = bpm / 60.0 / kSr;
     const auto start = static_cast<std::int64_t>(std::llround(kFrom / beatsPerSample));
-    const auto total = static_cast<std::int64_t>(std::llround(static_cast<double>(bars) * 4.0 / beatsPerSample));
+    // Up to the sample before `beats`: a hit on the window's end, which the engine plays on the sample under it, is
+    // the next window's.
+    const auto total = static_cast<std::int64_t>(std::floor(beats / beatsPerSample));
     for (std::int64_t done = start; done < total; done += kBlock) {
         const int n = static_cast<int>(std::min<std::int64_t>(kBlock, total - done));
         engine.process(params, {bpm, static_cast<double>(done) * beatsPerSample, true}, midi, nullptr, nullptr, n);
@@ -86,21 +88,27 @@ std::vector<Note> enginePlays(const Params& params, const ModRoutes& routes, con
 TEST_CASE("Every hit the grid draws is a note the engine plays, at its time and its velocity", "[ui][truth]") {
     const auto files = drumPresets();
     REQUIRE(files.size() >= 10);
+    // Each preset as built; with a macro of the test's own moved part way (routed to Density, Velocity, Swing and
+    // Shift); and at Rate 2x and 0.5x with a fill every 2 bars.
+    enum class Variant { rest, macro, fast, slow };
     for (const auto& file : files) {
-        for (const float macro : {0.0f, 0.6f}) {
-            INFO(file << " macro " << macro);
+        for (const Variant variant : {Variant::rest, Variant::macro, Variant::fast, Variant::slow}) {
+            INFO(file << " variant " << static_cast<int>(variant));
             ui::FakeModel model;
             REQUIRE(model.loadFile(file));
-            // At rest the preset's own routes stay (they change nothing). Moved, a macro of the test's own: routed to
-            // Density, Velocity, Swing and Shift, set part way; the grid must resolve and time with what it plays.
-            if (macro > 0.0f) {
+            // At rest the preset's own routes stay (they change nothing).
+            if (variant == Variant::macro) {
                 for (int slot = 0; slot < kModSlotCount; ++slot)
                     model.setModRoute(slot, ModRoute{});
                 model.setModRoute(15, {macroSource(7), destOf(ParamId::density), 0.4f, {}});
                 model.setModRoute(14, {macroSource(7), destOf(ParamId::velocity), -0.3f, {}});
                 model.setModRoute(13, {macroSource(7), destOf(ParamId::swing), 0.5f, {}});
                 model.setModRoute(12, {macroSource(7), destOf(ParamId::shiftMs), 0.4f, {}});
-                model.set(macroParam(7), macro);
+                model.set(macroParam(7), 0.6f);
+            }
+            if (variant == Variant::fast || variant == Variant::slow) {
+                model.set(ParamId::seqRate, variant == Variant::fast ? 2.0f : 0.0f);
+                model.set(ParamId::fillEvery, 1.0f); // every 2 bars
             }
             model.refreshVisuals();
             const Params played = model.playedParams();
@@ -109,55 +117,60 @@ TEST_CASE("Every hit the grid draws is a note the engine plays, at its time and 
             const Pattern& pattern = groove.bank.scenes[static_cast<std::size_t>(scene)];
             const double bpm = model.visuals().bpm;
             const double rate = kSeqRateMultipliers[static_cast<std::size_t>(played.choice(ParamId::seqRate))];
-            REQUIRE(rate == 1.0);
+            const int every = kFillEveryBars[static_cast<std::size_t>(played.choice(ParamId::fillEvery))];
             const NoteMap map = static_cast<NoteMap>(played.choice(ParamId::noteMap));
 
-            // What the grid draws: every bar of the scene, resolved and timed as the stage does it.
+            // What the grid draws: every bar of the scene, resolved and timed as the stage does it (and its fill on
+            // the bars the schedule fills, as the fill view does), over the pattern or the fill's cycle.
             const grid::View view = grid::resolveView(groove, scene, played[ParamId::density],
                                                       played[ParamId::dynamics], -1, played[ParamId::velocity]);
+            const int bars = every > 0 ? std::max(view.bars, every) : view.bars;
+            REQUIRE(bars % view.bars == 0);
             const HitTiming timing = grid::tickTimingAtRate(played[ParamId::swing], bpm, rate);
+            const double from = kFrom * rate; // the pre-roll, in pattern beats
             // The engine merges two hits of one note on one sample into the louder: so does this.
             std::map<std::pair<std::int64_t, int>, int> drawn;
-            const double samplesPerBeat = kSr * 60.0 / bpm;
-            for (int bar = 0; bar < view.bars; ++bar) {
+            const double samplesPerBeat = kSr * 60.0 / bpm / rate; // per pattern beat
+            // Bar `bars` is the loop's next bar 1: its early hits play before the window ends.
+            for (int bar = 0; bar <= bars; ++bar) {
+                const int inPattern = bar % view.bars;
+                const grid::View filled =
+                    fillScheduled(bar, every)
+                        ? grid::resolveView(groove, scene, played[ParamId::density], played[ParamId::dynamics],
+                                            inPattern, played[ParamId::velocity])
+                        : view;
+                const ResolvedBar& resolved = filled.bar[static_cast<std::size_t>(inPattern)];
                 grid::BarTicks ticks{};
-                grid::barTicks(pattern, view.bar[static_cast<std::size_t>(bar)], timing, ticks,
-                               grid::shiftBeatsOf(played[ParamId::shiftMs], timing));
+                grid::barTicks(pattern, resolved, timing, ticks, grid::shiftBeatsOf(played[ParamId::shiftMs], timing));
                 for (int lane = 0; lane < kDrumLaneCount; ++lane) {
                     const int note =
                         effectiveLaneMidiNote(map, lane, pattern.lanes[static_cast<std::size_t>(lane)].midiNote);
                     for (int step = 0; step < kStepsPerBar; ++step) {
                         const auto& cell = ticks[static_cast<std::size_t>(lane)][static_cast<std::size_t>(step)];
-                        const auto& r = view.bar[static_cast<std::size_t>(bar)]
-                                            .lanes[static_cast<std::size_t>(lane)][static_cast<std::size_t>(step)];
+                        const auto& r = resolved.lanes[static_cast<std::size_t>(lane)][static_cast<std::size_t>(step)];
                         for (int i = 0; i < cell.count; ++i) {
                             const auto& tick = cell.ticks[static_cast<std::size_t>(i)];
                             const double beat =
                                 static_cast<double>(bar) * 4.0 + static_cast<double>(step) * 0.25 + tick.beats;
                             const int velocity =
                                 tick.grace ? std::max(1, static_cast<int>(r.velocity) - kFlamVelocityDrop) : r.velocity;
-                            // A hit before its bar 1 plays there in pre-roll, and again before the loop comes round.
-                            std::vector<double> at{beat};
-                            if (beat < 0.0)
-                                at.push_back(beat + static_cast<double>(view.bars) * 4.0);
-                            for (const double b : at) {
-                                if (b < kFrom)
-                                    continue;
-                                const auto key = std::make_pair(std::llround(b * samplesPerBeat), note);
-                                drawn[key] = std::max(drawn[key], velocity);
-                            }
+                            // Bar 1's early hits play in pre-roll; the next loop's, before the window ends.
+                            if (beat < from || beat >= static_cast<double>(bars) * 4.0)
+                                continue;
+                            const auto key = std::make_pair(std::llround(beat * samplesPerBeat), note);
+                            drawn[key] = std::max(drawn[key], velocity);
                         }
                     }
                 }
             }
-            const auto plays =
-                enginePlays(model.setParams(), model.routes(), model.motionCurves(), groove.bank, bpm, view.bars);
+            const auto plays = enginePlays(model.setParams(), model.routes(), model.motionCurves(), groove.bank, bpm,
+                                           static_cast<double>(bars) * 4.0 / rate);
             REQUIRE(plays.size() == drawn.size());
             std::vector<std::tuple<std::int64_t, int, int>> a, b;
             for (const auto& [key, velocity] : drawn)
                 a.emplace_back(key.first, key.second, velocity);
             for (const auto& n : plays)
-                b.emplace_back(std::llround(n.beat * samplesPerBeat), n.note, n.velocity);
+                b.emplace_back(std::llround(n.beat * kSr * 60.0 / bpm), n.note, n.velocity);
             std::sort(a.begin(), a.end());
             std::sort(b.begin(), b.end());
             for (std::size_t i = 0; i < a.size(); ++i) {
@@ -197,7 +210,8 @@ TEST_CASE("The Density picture counts the notes the engine plays at every Densit
             p[ParamId::noteMap] = static_cast<float>(NoteMap::liveRack);
             for (auto& lane : bank.scenes[static_cast<std::size_t>(scene)].lanes)
                 lane.midiNote = 0;
-            const auto plays = enginePlays(p, ModRoutes{}, defaultMotionCurves(), bank, 120.0, bars);
+            const auto plays =
+                enginePlays(p, ModRoutes{}, defaultMotionCurves(), bank, 120.0, static_cast<double>(bars) * 4.0);
             INFO("density " << d);
             CHECK(static_cast<float>(plays.size()) / static_cast<float>(bars) ==
                   Approx(grid::ladderHitsAt(ladder, d)).margin(1e-4));
@@ -219,7 +233,33 @@ TEST_CASE("While the transport runs, the editor resolves with the values the eng
     CHECK(v.position.density == Approx(0.7f).margin(1e-5));
     CHECK(model.playedParams()[ParamId::density] == Approx(0.7f).margin(1e-5));
     CHECK(model.played(static_cast<int>(ParamId::density)) == Approx(0.7f).margin(1e-5));
-    // Swing moves with Motion 1 every block; the bar plays the Swing it latched, which the engine reports.
-    CHECK(v.position.swing >= 0.0f);
-    CHECK(v.position.swing <= 1.0f);
+}
+
+TEST_CASE("While Motion moves Swing every block, the editor draws each bar with the Swing the bar plays",
+          "[ui][truth]") {
+    ui::FakeModel model;
+    model.setModRoute(0, {ModSource::motion1, destOf(ParamId::swing), 0.4f, {}});
+    model.set(ParamId::swing, 0.5f);
+    model.note(true);
+    // Bar 2 (quarters 4 to 8) with its edges left out: the Swing it reports never moves, the one routed does.
+    float lo = 2.0f, hi = -1.0f, playedLo = 2.0f, playedHi = -1.0f;
+    int frames = 0;
+    for (int i = 0; i < 400 && model.visuals().ppq < 7.5; ++i) {
+        model.refreshVisuals();
+        const auto& v = model.visuals();
+        if (v.ppq < 4.5)
+            continue;
+        ++frames;
+        lo = std::min(lo, v.position.swing);
+        hi = std::max(hi, v.position.swing);
+        const float played = v.played[static_cast<std::size_t>(ParamId::swing)];
+        playedLo = std::min(playedLo, played);
+        playedHi = std::max(playedHi, played);
+    }
+    REQUIRE(frames > 20);
+    CHECK(hi - lo < 1.0e-6f);
+    CHECK(playedHi - playedLo > 0.05f);
+    // The values the grid resolves with are the reported ones.
+    CHECK(model.playedParams()[ParamId::swing] ==
+          Approx(model.visuals().played[static_cast<std::size_t>(ParamId::swing)]));
 }

@@ -240,6 +240,7 @@ void FakeModel::note(bool on) {
 }
 
 void FakeModel::refreshVisuals() {
+    nextFrame();
     for (int lane = 0; lane < kDrumLaneCount; ++lane) {
         auto& s = strikes_[static_cast<std::size_t>(lane)];
         if (s > 0) {

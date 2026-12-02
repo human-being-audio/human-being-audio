@@ -141,7 +141,7 @@ TEST_CASE("Export plays what resolveBar reports, with Density and Dynamics appli
     }
 }
 
-TEST_CASE("The last bar of an export has the fill when Fill is not Off", "[smf]") {
+TEST_CASE("An export fills the bars the engine fills, over the fill's cycle", "[smf]") {
     const GrooveBank bank = exportBank();
     Params p;
     p[ParamId::noteMap] = static_cast<float>(NoteMap::chromatic); // snare is note 37
@@ -149,12 +149,20 @@ TEST_CASE("The last bar of an export has the fill when Fill is not Off", "[smf]"
     CHECK(smf.endTick == 7680u);
     CHECK(count(smf, 37, 3840u, 7680u) == 2); // the main pattern's backbeats in bar 2
 
-    p[ParamId::fillEvery] = 2.0f;
+    p[ParamId::fillEvery] = 1.0f; // every 2 bars: the engine fills bar 2
     smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 140.0, 0, bank));
+    CHECK(smf.endTick == 7680u);
     CHECK(count(smf, 37, 0u, 3840u) == 2);            // bar 1 is untouched
     CHECK(count(smf, 37, 3840u, 3840u + 1920u) == 1); // beat 2 of bar 2, before the fill window
     CHECK(count(smf, 37, 3840u + 1920u, 7680u) == 3); // the drawn fill replaces the snare lane's last two beats
     CHECK(count(smf, 36, 3840u + 1920u, 7680u) == 1); // the kick draws nothing in the fill and plays through
+
+    // Every 4 bars on a 2-bar pattern: the clip is the fill's four bars, and only bar 4 fills, as the engine plays it.
+    p[ParamId::fillEvery] = 2.0f;
+    smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 140.0, 0, bank));
+    CHECK(smf.endTick == 15360u);
+    CHECK(count(smf, 37, 3840u + 1920u, 7680u) == 1);   // bar 2 plays the pattern
+    CHECK(count(smf, 37, 11520u + 1920u, 15360u) == 3); // bar 4 plays the fill
 }
 
 TEST_CASE("A hit before bar 1 or after the last bar wraps to the other end of the clip", "[smf]") {

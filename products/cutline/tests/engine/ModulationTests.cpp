@@ -181,14 +181,24 @@ TEST_CASE("Swing that moves every block neither doubles nor drops a hit: each ba
     }
 }
 
-TEST_CASE("The engine reports the Swing the playing bar plays with", "[engine][mod]") {
+TEST_CASE("The engine reports the Swing the playing bar plays with, not the Swing set since", "[engine][mod]") {
     Engine engine;
     engine.prepare(kSr, kBlock);
     engine.setGroove(GrooveState(busyBank()));
     Params p;
     p[ParamId::swing] = 0.6f;
-    play(engine, p, 172.0, 1);
-    CHECK(engine.position().swing == Approx(0.6f));
+    // At 120 BPM a block of 256 is 1/93.75 of a beat: a bar is 375 blocks. Swing drops to 0.2 a beat into bar 1.
+    float midBar1 = -1.0f, inBar2 = -1.0f;
+    play(engine, p, 120.0, 2, kBlock, [&](int index, Params& params) {
+        if (index == 100)
+            params[ParamId::swing] = 0.2f;
+        if (index == 300)
+            midBar1 = engine.position().swing; // bar 1 keeps the Swing it began with
+        if (index == 600)
+            inBar2 = engine.position().swing; // bar 2 began with the new one
+    });
+    CHECK(midBar1 == Approx(0.6f));
+    CHECK(inBar2 == Approx(0.2f));
 }
 
 TEST_CASE("A Motion modulator plays on the host's bars and reports its time and what it sends", "[engine][mod]") {
@@ -289,6 +299,24 @@ TEST_CASE("The WAV drag-out is the clip exactly, as a loop", "[engine][render]")
     for (const float s : loop)
         peak = std::max(peak, std::abs(s));
     CHECK(peak > 0.01f);
+}
+
+TEST_CASE("The clip loops over the fill's cycle: the pattern and the fill schedule both come round",
+          "[engine][render]") {
+    GrooveBank bank = busyBank(); // two bars
+    Params p;
+    CHECK(clipBars(p, bank) == 2);
+    p[ParamId::fillEvery] = 2.0f; // every 4 bars
+    CHECK(clipBars(p, bank) == 4);
+    p[ParamId::seqRate] = 2.0f; // 2x: the same bars in half the beats
+    CHECK(clipBeats(p, bank) == Approx(8.0));
+    bank.scenes[0].bars = 4;
+    p[ParamId::fillEvery] = 1.0f; // every 2 bars inside 4: the pattern's own
+    CHECK(clipBars(p, bank) == 4);
+    p[ParamId::fillEvery] = 3.0f; // every 8
+    CHECK(clipBars(p, bank) == 8);
+    p[ParamId::engineMode] = static_cast<float>(EngineMode::slicer); // the slicer has no fills
+    CHECK(clipBars(p, bank) == 4);
 }
 
 TEST_CASE("Scrubbing: after any jump, every note sent is one the pattern has at that beat, and none hangs",

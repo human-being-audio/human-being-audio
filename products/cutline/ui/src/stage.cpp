@@ -16,6 +16,7 @@
 #include "played.h"
 
 #include "cl/hits.h"
+#include "cl/render.h"
 #include "cl/vary.h"
 
 #include <hba/kit/graph.h>
@@ -244,8 +245,8 @@ float Grid::key() const {
     const auto& v = ctx_.model.visuals();
     const Playing p = playingValues(ctx_);
     const GrooveBank& bank = ctx_.model.groove().bank;
-    float k =
-        p.density * 3.1f + p.dynamics * 5.3f + p.velocity * 7.7f + p.swing * 11.3f + static_cast<float>(p.rate) * 13.0f;
+    float k = p.density * 3.1f + p.dynamics * 5.3f + p.velocity * 7.7f + p.swing * 11.3f +
+              static_cast<float>(p.rate) * 13.0f + p.shiftMs * 0.17f;
     // The bank's content: a cheap fold over its bytes that matter.
     std::uint32_t h = 2166136261u;
     const auto mix = [&h](std::uint32_t x) { h = (h ^ x) * 16777619u; };
@@ -546,9 +547,16 @@ void Grid::drawPlayhead(visage::Canvas& canvas) {
     const auto& t = ctx_.theme;
     const bool here = v.activeScene == ctx_.scene();
     const float sw = stepW();
-    const float beat = static_cast<float>(v.position.barInPattern) * 4.0f + v.position.beatInBar;
+    // The engine's position is the pattern's clock (the host's less Shift); the hits are drawn where they sound, Shift
+    // included, so the playhead is too.
+    const Playing p = playingValues(ctx_);
+    const double span = static_cast<double>(patternBars(ctx_.pattern())) * 4.0;
+    const double shift = grid::shiftBeatsOf(p.shiftMs, grid::tickTimingAtRate(p.swing, v.bpm, p.rate));
+    const double at =
+        static_cast<double>(v.position.barInPattern) * 4.0 + static_cast<double>(v.position.beatInBar) + shift;
+    const auto beat = static_cast<float>(at - std::floor(at / span) * span);
     const float x = cellsX() + beat * 4.0f * sw;
-    const int step = v.position.barInPattern * kStepsPerBar + v.position.stepInBar;
+    const int step = std::min(static_cast<int>(beat * 4.0f), static_cast<int>(span * 4.0) - 1);
     canvas.setColor(t.inkA(here ? 0.06f : 0.03f));
     canvas.rectangle(cellsX() + sw * static_cast<float>(step), rowY(0), sw, rowH() * kDrumLaneCount);
     canvas.setColor(here ? t.inkA(0.85f) : t.inkA(0.3f));
@@ -784,7 +792,7 @@ std::string Grid::describe(int lane, int step) const {
         if (tick.grace)
             continue;
         // The tick's place in its cell, back in milliseconds from the straight grid at this tempo and rate.
-        const double beats = static_cast<double>(tick.at) * 0.25;
+        const double beats = tick.beats;
         const double ms = beats * 60000.0 / (std::max(20.0, v.bpm) * std::max(0.25, p.rate));
         char late[32];
         if (std::abs(ms) < 0.5)
@@ -1331,8 +1339,9 @@ class Stage final : public Panel {
         s.ready = state == ExportState::ready;
         s.working = state == ExportState::rendering;
         s.failed = state == ExportState::failed;
-        const Pattern& p = ctx.pattern();
-        s.detail = std::to_string(patternBars(p)) + (patternBars(p) == 1 ? " bar" : " bars");
+        // The clip's bars as the file has them: the pattern, or the fill's cycle with it (clipBars).
+        const int bars = clipBars(ctx.model.setParams(), ctx.model.groove().bank);
+        s.detail = std::to_string(bars) + (bars == 1 ? " bar" : " bars");
         return s;
     }
 
@@ -1387,13 +1396,14 @@ class Stage final : public Panel {
     void cloneScene() {
         const int scene = context_.scene();
         const int next = (scene + 1) % kSceneCount;
+        // One undo step: the scene's begin takes it, and the bank's change joins it.
+        context_.settle(ParamId::scene);
+        context_.model.begin(ParamId::scene);
         GrooveBank bank = context_.model.groove().bank;
         if (bank.scenes[static_cast<std::size_t>(next)] != bank.scenes[static_cast<std::size_t>(scene)]) {
             bank.scenes[static_cast<std::size_t>(next)] = bank.scenes[static_cast<std::size_t>(scene)];
             context_.model.setGrooveBank(bank);
         }
-        context_.settle(ParamId::scene);
-        context_.model.begin(ParamId::scene);
         context_.model.set(ParamId::scene, static_cast<float>(next));
         context_.model.end(ParamId::scene);
     }

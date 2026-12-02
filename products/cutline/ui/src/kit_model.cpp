@@ -150,7 +150,7 @@ float Model::played(int id) {
     const auto& v = visuals();
     if (v.playing)
         return v.played[static_cast<std::size_t>(std::clamp(id, 0, kParamCount - 1))];
-    return paramsAt(v.ppq)[pid(id)];
+    return playedParams()[pid(id)];
 }
 
 std::string Model::macroName(int k) const {
@@ -303,11 +303,21 @@ Params Model::paramsAt(double ppq) const {
 
 Params Model::playedParams() const {
     const auto& v = visuals();
-    if (!v.playing)
-        return paramsAt(v.ppq);
-    Params p;
-    p.values = v.played;
-    return p;
+    if (v.playing) {
+        Params p;
+        p.values = v.played;
+        return p;
+    }
+    // Stopped: every picture and tape asks, every frame. The routes and curves are read once a frame; a value set
+    // since is seen at once.
+    const Params set = setParams();
+    if (played_.frame != frame_ || played_.ppq != v.ppq || !(played_.set == set)) {
+        played_.frame = frame_;
+        played_.ppq = v.ppq;
+        played_.set = set;
+        played_.played = paramsAt(v.ppq);
+    }
+    return played_.played;
 }
 
 } // namespace cl::ui

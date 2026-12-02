@@ -73,9 +73,11 @@ plays.
 
 ## Drag out
 
-The stage's corner hands the edited scene's clip to the host: MIDI (what the engine plays from bar 1, macros and
-routes included; a test compares it note for note), or WAV (the audition kit playing it, rendered twice so the loop's
-start carries the end's tails).
+The stage's corner hands the edited scene's clip to the host, as long as it takes to loop: the pattern's bars, or with
+a fill every 2 to 16 bars the whole cycle, so each fill is in it where the engine plays it. MIDI is what the engine
+plays from bar 1, rendered through it (macros, routes, Motion and Shift included; a test compares it note for note);
+WAV is the audition kit playing it. Both are rendered twice and the second pass kept, so the loop's start carries
+the end's tails and a hit pushed early by a flam, a nudge or Shift sits at the clip's end.
 
 ## MIDI Slicer
 

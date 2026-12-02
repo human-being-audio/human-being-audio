@@ -73,7 +73,7 @@ Graph& densityGraph(Page& p, Context& ctx) {
             h = (h ^ (static_cast<std::uint32_t>(lane.length) | (lane.muted ? 256u : 0u) | (lane.solo ? 512u : 0u))) *
                 16777619u;
         const float key = static_cast<float>(h % 1000003u) + static_cast<float>(pattern.bars) * 0.5f +
-                          static_cast<float>(ctx.scene()) * 0.25f;
+                          static_cast<float>(ctx.scene()) * 0.25f + p.dynamics * 0.37f + p.velocity * 0.59f;
         if (key != cache->key) {
             cache->key = key;
             cache->ladder = grid::densityLadder(pattern, ctx.model.groove().maps[static_cast<std::size_t>(ctx.scene())],
@@ -81,7 +81,10 @@ Graph& densityGraph(Page& p, Context& ctx) {
         }
         return cache->ladder;
     };
-    g.watch = [ladder] { return ladder().most + static_cast<float>(ladder().at.size()) * 0.37f; };
+    g.watch = [ladder, cache] {
+        (void)ladder(); // rebuilt when what it reads has changed
+        return cache->key + ladder().most * 0.29f;
+    };
     g.onPaint = [&ctx, ladder, x](visage::Canvas& canvas, Graph& gr) {
         const auto& t = ctx.theme;
         const Ladder& l = ladder();
@@ -196,6 +199,11 @@ Graph& swingGraph(Page& p, Context& ctx) {
         ctx.model.set(ParamId::swing, std::clamp((u.y - 0.25f) / 0.125f, 0.0f, 1.0f));
     };
     g.addHandle(std::move(handle));
+    g.watch = [&ctx] {
+        const Playing p = playingValues(ctx);
+        return p.swing * 7.0f + static_cast<float>(p.rate) * 3.0f +
+               static_cast<float>(ctx.model.visuals().bpm) * 0.001f;
+    };
     g.describe = [&ctx](visage::Point u) {
         const Playing p = playingValues(ctx);
         const double b = std::clamp(static_cast<double>(u.x), 0.0, 1.0);
@@ -207,6 +215,15 @@ Graph& swingGraph(Page& p, Context& ctx) {
         return std::string(out);
     };
     return g;
+}
+
+// The written velocity the Dynamics handle sits on at Velocity `level`: as loud as can be while the line there stays
+// inside 1..127 for every Dynamics (0.5 to 1.5 times its distance from 64); below 64 when Velocity is too high for
+// any loud one to fit.
+float dynamicsAnchor(float level) {
+    const float l = std::max(0.05f, level);
+    const float high = std::min(118.0f, 64.0f + (127.0f / l - 64.0f) / 1.5f);
+    return high >= 80.0f ? std::floor(high) : 24.0f;
 }
 
 // Dynamics and Velocity: what each written velocity plays at. Dynamics turns the contrast about 64; Velocity scales
@@ -261,17 +278,22 @@ Graph& dynamicsGraph(Page& p, Context& ctx) {
         ctx.model.set(ParamId::velocity, std::clamp(vel.value(u.y) / 64.0f, 0.0f, 2.0f));
     };
     g.addHandle(std::move(level));
+    // Dynamics: the line's height at a written velocity it can reach over Dynamics' whole travel at this Velocity
+    // (anchorOf), set against set and played against played, so a drag lands where it is drawn.
     auto contrast = hba::kit::handleY(ctx.model, "Dynamics", ParamId::dynamics);
     contrast.place = [&ctx, vel](bool live) {
         const float d = live ? ctx.model.played(static_cast<int>(ParamId::dynamics)) : ctx.model.get(ParamId::dynamics);
-        const float l = ctx.model.played(static_cast<int>(ParamId::velocity));
-        return visage::Point{vel.unit(118.0f), vel.unit((64.0f + 54.0f * (0.5f + d)) * l)};
+        const float l = live ? ctx.model.played(static_cast<int>(ParamId::velocity)) : ctx.model.get(ParamId::velocity);
+        const float w = dynamicsAnchor(l);
+        return visage::Point{vel.unit(w), vel.unit((64.0f + (w - 64.0f) * (0.5f + d)) * l)};
     };
     contrast.pick = [&ctx, vel](visage::Point u) {
         const float l = std::max(0.05f, ctx.model.get(ParamId::velocity));
-        ctx.model.set(ParamId::dynamics, std::clamp((vel.value(u.y) / l - 64.0f) / 54.0f - 0.5f, 0.0f, 1.0f));
+        const float w = dynamicsAnchor(l);
+        ctx.model.set(ParamId::dynamics, std::clamp((vel.value(u.y) / l - 64.0f) / (w - 64.0f) - 0.5f, 0.0f, 1.0f));
     };
     g.addHandle(std::move(contrast));
+    g.watch = [&ctx] { return grooveKey(ctx); }; // the played Dynamics and Velocity, and the written velocities
     g.describe = [&ctx, vel](visage::Point u) {
         const Playing p = playingValues(ctx);
         const int v = std::clamp(static_cast<int>(std::lround(vel.value(u.x))), 1, 127);
@@ -497,6 +519,34 @@ std::unique_ptr<Page> playPage(Context& ctx) {
 // ---------------------------------------------------------------------------------------------------------------
 // Slicer: your chords and clips, cut by the gate.
 
+// How the style in use strums a chord (phrase.cpp): the spread of each note after the one below, in Strums; the first
+// note of the chord (Bass/Stab keeps its lowest for the kick); and whether Strum is used at all.
+struct StrumView {
+    float spread = 1.0f;
+    int first = 0;
+    const char* caption = "";
+    bool used = true;
+};
+
+StrumView strumView(const Context& ctx) {
+    if (ctx.mode() != EngineMode::slicer)
+        return {1.0f, 0, "Strum plays in MIDI Slicer mode", false};
+    switch (static_cast<SlicerStyle>(std::clamp(static_cast<int>(ctx.model.get(ParamId::slicerStyle) + 0.5f), 0, 4))) {
+    case SlicerStyle::strumFlam:
+        return {1.0f, 0, "Every step strums: up on beats 1 and 3, down on 2 and 4", true};
+    case SlicerStyle::stabChop:
+        return {1.0f, 0, "Stab Chop strums flammed steps only (Option-click a step)", true};
+    case SlicerStyle::bassStab:
+        return {0.45f, 1, "The lowest note plays on the kick; the stab spreads by 0.45 Strum, a flam by all of it",
+                true};
+    case SlicerStyle::breakArp:
+        return {1.0f, 0, "Break Arp plays one note a step: Strum is not used", false};
+    case SlicerStyle::clipSlice:
+        break;
+    }
+    return {1.0f, 0, "Clip Slice replays the captured clip: Strum is not used", false};
+}
+
 std::unique_ptr<Page> slicerPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MIDI SLICER", [&ctx] {
         return ctx.mode() == EngineMode::slicer ? choiceOf(ctx, ParamId::slicerStyle) : std::string("Drums");
@@ -508,46 +558,71 @@ std::unique_ptr<Page> slicerPage(Context& ctx) {
         return ctx.mode() == EngineMode::slicer;
     });
     p.toggle(ParamId::slicerLatch, "Hold MIDI");
-    // The strum: a chord's notes staggered by Strum, lowest first, against a sixteenth at the tempo.
+    // The strum as the engine plays it (phrase.cpp): each held note starts Strum after the one below it, against a
+    // sixteenth at the tempo and Rate. The handle is the second note to sound: one Strum after the first.
     Graph& g = p.display();
     g.setInsets(34.0f, 22.0f, 10.0f, 22.0f);
-    const Axis ms{0.0f, 60.0f};
-    g.onPaint = [&ctx, ms](visage::Canvas& canvas, Graph& gr) {
+    const auto axis = [&ctx] {
+        const StrumView s = strumView(ctx);
+        const int voices = std::min(5, std::max(3, ctx.model.visuals().heldNotes.count)) - s.first;
+        const float reach = static_cast<float>(std::max(1, voices - 1)) * s.spread * 45.0f;
+        return Axis{0.0f, std::max(60.0f, std::ceil(reach / 15.0f) * 15.0f)};
+    };
+    g.onPaint = [&ctx, axis](visage::Canvas& canvas, Graph& gr) {
         const auto& t = ctx.theme;
         const auto& v = ctx.model.visuals();
-        const std::vector<GridLine> xs{{0.0f, "0"}, {15.0f, "15"}, {30.0f, "30 ms"}, {45.0f, "45"}, {60.0f, "60"}};
+        const StrumView s = strumView(ctx);
+        const Axis ms = axis();
+        const float step = ms.max > 90.0f ? 30.0f : 15.0f;
+        std::vector<GridLine> xs;
+        for (float at = 0.0f; at <= ms.max + 0.5f; at += step)
+            xs.push_back({at, at + step > ms.max + 0.5f ? std::to_string(static_cast<int>(at)) + " ms"
+                                                        : std::to_string(static_cast<int>(at))});
         hba::kit::drawGrid(canvas, gr, ms, xs, Axis{0.0f, 1.0f}, {});
         const float strum = ctx.model.played(static_cast<int>(ParamId::strumMs));
         const int notes = std::max(3, v.heldNotes.count);
         for (int i = 0; i < notes; ++i) {
-            const float at = notes > 1 ? strum * static_cast<float>(i) / static_cast<float>(notes - 1) : 0.0f;
+            const bool bass = i < s.first; // Bass/Stab: the lowest note plays on the kick, not in the stab
+            const float at = bass ? 0.0f : static_cast<float>(i - s.first) * s.spread * strum;
             const float y = 0.15f + 0.7f * static_cast<float>(i) / static_cast<float>(std::max(1, notes - 1));
-            canvas.setColor(t.accentA(0.85f));
-            canvas.roundedRectangle(gr.toX(ms.unit(at)), gr.toY(y) - gr.px(4.0f), gr.toX(1.0f) - gr.toX(ms.unit(at)),
-                                    gr.px(8.0f), gr.px(2.0f));
+            const float x = gr.toX(ms.unit(std::min(at, ms.max)));
+            canvas.setColor(bass || !s.used ? t.inkA(0.22f) : t.accentA(at > ms.max ? 0.35f : 0.85f));
+            canvas.roundedRectangle(x, gr.toY(y) - gr.px(4.0f), std::max(gr.px(2.0f), gr.toX(1.0f) - x), gr.px(8.0f),
+                                    gr.px(2.0f));
         }
-        const double sixteenth = 15000.0 / std::max(20.0, v.bpm);
-        if (sixteenth < 60.0) {
+        const double sixteenth = 15000.0 / (std::max(20.0, v.bpm) * playingValues(ctx).rate);
+        if (sixteenth < static_cast<double>(ms.max)) {
+            const float x = gr.toX(ms.unit(static_cast<float>(sixteenth)));
             canvas.setColor(t.inkA(0.5f));
-            canvas.rectangle(gr.toX(ms.unit(static_cast<float>(sixteenth))), gr.plotY(), gr.px(1.0f), gr.plotH());
-            caps(canvas, ctx, "1/16", gr.toX(ms.unit(static_cast<float>(sixteenth))) + gr.px(4.0f), gr.plotY(),
-                 gr.px(12.0f), 0.5f, 8.5f);
+            canvas.rectangle(x, gr.plotY(), gr.px(1.0f), gr.plotH());
+            caps(canvas, ctx, "1/16", x + gr.px(4.0f), gr.plotY(), gr.px(12.0f), 0.5f, 8.5f);
         }
-        hba::kit::drawCaption(canvas, gr, "A chord, strummed lowest first");
+        hba::kit::drawCaption(canvas, gr, s.caption);
     };
-    // The handle sits where the strum ends: on the top note's start.
+    g.watch = [&ctx] {
+        const auto& v = ctx.model.visuals();
+        float k = ctx.model.played(static_cast<int>(ParamId::strumMs)) * 1.3f + static_cast<float>(ctx.mode()) * 7.0f +
+                  ctx.model.get(ParamId::slicerStyle) * 3.0f + static_cast<float>(v.heldNotes.count) * 11.0f +
+                  static_cast<float>(v.bpm) * 0.01f + static_cast<float>(playingValues(ctx).rate) * 13.0f;
+        for (int i = 0; i < v.heldNotes.count; ++i)
+            k += static_cast<float>(v.heldNotes.notes[static_cast<std::size_t>(i)]) * 0.07f * static_cast<float>(i + 1);
+        return k;
+    };
     auto strum = hba::kit::handleX(ctx.model, "Strum", ParamId::strumMs);
-    strum.place = [&ctx, ms](bool played) {
+    strum.place = [&ctx, axis](bool played) {
         const float v = played ? ctx.model.played(static_cast<int>(ParamId::strumMs)) : ctx.model.get(ParamId::strumMs);
-        return visage::Point{ms.unit(v), 0.85f};
+        const StrumView s = strumView(ctx);
+        const int notes = std::max(3, ctx.model.visuals().heldNotes.count);
+        const float second = static_cast<float>(s.first + 1) / static_cast<float>(notes - 1);
+        return visage::Point{axis().unit(v * s.spread), 0.15f + 0.7f * second};
     };
-    strum.pick = [&ctx, ms](visage::Point u) {
-        ctx.model.set(ParamId::strumMs, std::clamp(ms.value(u.x), 0.0f, 45.0f));
+    strum.pick = [&ctx, axis](visage::Point u) {
+        ctx.model.set(ParamId::strumMs, std::clamp(axis().value(u.x) / strumView(ctx).spread, 0.0f, 45.0f));
     };
     g.addHandle(std::move(strum));
-    g.describe = [ms](visage::Point u) {
+    g.describe = [axis](visage::Point u) {
         char out[48];
-        std::snprintf(out, sizeof out, "%.0f ms after the chord's first note", static_cast<double>(ms.value(u.x)));
+        std::snprintf(out, sizeof out, "%.0f ms after the chord's first note", static_cast<double>(axis().value(u.x)));
         return std::string(out);
     };
     p.valueAt(ParamId::strumMs, "STRUM", 0, 0);

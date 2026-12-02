@@ -23,6 +23,33 @@
 
 namespace cl::ui {
 
+float grooveKey(const Context& ctx) {
+    const Playing p = playingValues(ctx);
+    const Pattern& pattern = ctx.pattern();
+    float k = p.density * 3.1f + p.dynamics * 5.3f + p.velocity * 7.7f + p.swing * 11.3f +
+              static_cast<float>(p.rate) * 13.0f + static_cast<float>(ctx.scene()) * 17.0f + p.shiftMs * 0.17f;
+    std::uint32_t h = 2166136261u;
+    const auto mix = [&h](std::uint32_t x) { h = (h ^ x) * 16777619u; };
+    mix(pattern.bars);
+    mix(pattern.fill.beats);
+    for (const auto& lane : pattern.lanes) {
+        mix(lane.length);
+        mix(static_cast<std::uint32_t>(lane.offsetMs + 64));
+        mix(lane.midiNote);
+        mix((lane.muted ? 1u : 0u) | (lane.solo ? 2u : 0u));
+        for (const auto& s : lane.steps)
+            mix(static_cast<std::uint32_t>(s.velocity) | (static_cast<std::uint32_t>(s.layer) << 8u) |
+                (static_cast<std::uint32_t>(s.ratchet) << 10u) | (static_cast<std::uint32_t>(s.nudge + 64) << 13u) |
+                (s.flam ? 1u << 21u : 0u));
+    }
+    for (const auto& row : pattern.fill.steps)
+        for (const auto& s : row)
+            mix(static_cast<std::uint32_t>(s.velocity) | (static_cast<std::uint32_t>(s.ratchet) << 8u));
+    k += static_cast<float>(h % 100003u) * 0.019f;
+    k += static_cast<float>(ctx.noteMap()) * 23.0f + static_cast<float>(ctx.model.visuals().bpm) * 0.0013f;
+    return k;
+}
+
 namespace {
 
 int fillEveryBars(const Context& ctx) {
@@ -55,34 +82,6 @@ class Picture : public visage::Frame, public Live {
     float drawnKey_ = -1.0f;
     float hoverX_ = -1.0f, hoverY_ = -1.0f;
 };
-
-// Everything resolveBar reads, folded into one number (for the pictures that resolve bars).
-float grooveKey(const Context& ctx) {
-    const Playing p = playingValues(ctx);
-    const Pattern& pattern = ctx.pattern();
-    float k = p.density * 3.1f + p.dynamics * 5.3f + p.velocity * 7.7f + p.swing * 11.3f +
-              static_cast<float>(p.rate) * 13.0f + static_cast<float>(ctx.scene()) * 17.0f + p.shiftMs * 0.17f;
-    std::uint32_t h = 2166136261u;
-    const auto mix = [&h](std::uint32_t x) { h = (h ^ x) * 16777619u; };
-    mix(pattern.bars);
-    mix(pattern.fill.beats);
-    for (const auto& lane : pattern.lanes) {
-        mix(lane.length);
-        mix(static_cast<std::uint32_t>(lane.offsetMs + 64));
-        mix(lane.midiNote);
-        mix((lane.muted ? 1u : 0u) | (lane.solo ? 2u : 0u));
-        for (const auto& s : lane.steps)
-            mix(static_cast<std::uint32_t>(s.velocity) | (static_cast<std::uint32_t>(s.layer) << 8u) |
-                (static_cast<std::uint32_t>(s.ratchet) << 10u) | (static_cast<std::uint32_t>(s.nudge + 64) << 13u) |
-                (s.flam ? 1u << 21u : 0u));
-    }
-    for (const auto& row : pattern.fill.steps)
-        for (const auto& s : row)
-            mix(static_cast<std::uint32_t>(s.velocity) | (static_cast<std::uint32_t>(s.ratchet) << 8u));
-    k += static_cast<float>(h % 100003u) * 0.019f;
-    k += static_cast<float>(ctx.noteMap()) * 23.0f + static_cast<float>(ctx.model.visuals().bpm) * 0.0013f;
-    return k;
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // The phrase: eight bars (sixteen when Fill is every 16), each drawn as what plays in it: the pattern bar that falls

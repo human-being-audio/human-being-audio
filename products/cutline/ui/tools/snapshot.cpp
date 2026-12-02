@@ -99,8 +99,7 @@ int main(int argc, char** argv) {
                 chord.push_back(std::atoi(list.substr(at, comma - at).c_str()));
                 at = comma + 1;
             }
-        }
-        else
+        } else
             rest.push_back(a);
     }
     if (!rest.empty() && rest[0] != "-" && !model.loadFile(rest[0])) {

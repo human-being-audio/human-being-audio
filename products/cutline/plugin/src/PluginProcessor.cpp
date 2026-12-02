@@ -163,6 +163,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     for (auto& strike : strikes_)
         strike.store(0, std::memory_order_relaxed);
     engine_.releaseAll(outEvents_);
+    telemetry.markStopped();
     // The input, set aside so the note-offs go first. A note-off passes only for a note whose note-on passed through
     // while bypassed: Cutline consumed the others, so the instrument never had them.
     bypassMidi_.clear();

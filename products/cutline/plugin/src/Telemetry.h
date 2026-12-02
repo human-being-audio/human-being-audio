@@ -62,6 +62,17 @@ class Telemetry {
         snapshot_.playing = engine.isPlaying();
     }
 
+    // Audio thread, bypassed: the editor shows Cutline stopped (no playhead, nothing sounding) and stops redrawing
+    // every frame. Never blocks; a skipped update is made by the next bypassed block.
+    void markStopped() noexcept {
+        const juce::SpinLock::ScopedTryLockType scoped(lock_);
+        if (!scoped.isLocked())
+            return;
+        snapshot_.playing = false;
+        snapshot_.activeNotesLow = snapshot_.activeNotesHigh = 0;
+        snapshot_.lastBlockEvents = 0;
+    }
+
     // Message thread: copies latest snapshot for rendering and resets latched activity bits. The slicer plan is
     // copied only when `out` does not already hold this revision of it.
     void read(ui::Visuals& out) const {
