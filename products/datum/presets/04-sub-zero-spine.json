@@ -82,14 +82,14 @@
     "lfoPhase": 0.0,
     "lfoDepth": 1.0,
     "macroNames": [
-        "Macro 1",
-        "Macro 2",
-        "Macro 3",
-        "Macro 4",
-        "Macro 5",
-        "Macro 6",
-        "Macro 7",
-        "Macro 8"
+        "Click",
+        "Pitch",
+        "Knock",
+        "Boom",
+        "Bite",
+        "Punch",
+        "Weight",
+        "Tail"
     ],
     "modMatrix": [
         {
@@ -148,6 +148,96 @@
                     "line"
                 ]
             ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "clickAmt",
+            "amount": 1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "noiseLevel",
+            "amount": 1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "noiseDecayMs",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tuneHz",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 3",
+            "dest": "envPunch",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 4",
+            "dest": "lengthMs",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shaperGlue",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 6",
+            "dest": "punchAmt",
+            "amount": 0.76
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "envTail",
+            "amount": 0.6
         }
     ],
     "env1Curve": [

@@ -10,8 +10,13 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 
 using Catch::Approx;
@@ -290,4 +295,41 @@ TEST_CASE("Every 1.x decay time constant fits 2.0's range as its time to -60 dB"
     REQUIRE(longest.has_value());
     CHECK(longest->params[dt::ParamId::fmDecayMs] == Approx(65.0f * dt::legacy::kDecayToT60));
     CHECK(longest->params[dt::ParamId::noiseDecayMs] == Approx(120.0f * dt::legacy::kDecayToT60));
+}
+
+TEST_CASE("Every factory preset carries eight macros of its own, at rest, with three slots free", "[core][presets]") {
+    // tools/assign_macros.py writes them: each named in one word the macro bar shows whole, each moving something,
+    // all resting at 0 so the kick plays as designed, after the preset's own velocity routes.
+    const std::filesystem::path dir{DT_PRESET_DIR};
+    REQUIRE(std::filesystem::is_directory(dir));
+    int count = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+        if (entry.path().extension() != ".json")
+            continue;
+        std::ifstream in(entry.path());
+        std::stringstream text;
+        text << in.rdbuf();
+        std::string error;
+        const auto preset = dt::parsePreset(text.str(), &error);
+        CAPTURE(entry.path().filename().string(), error);
+        REQUIRE(preset.has_value());
+        for (int k = 0; k < dt::kMacroCount; ++k) {
+            const auto& name = preset->macroNames[static_cast<std::size_t>(k)];
+            CAPTURE(k, name);
+            CHECK(preset->params[dt::macroParam(k)] == 0.0f);
+            CHECK((!name.empty() && name.size() <= 9 && std::isupper(static_cast<unsigned char>(name.front())) != 0 &&
+                   std::all_of(name.begin(), name.end(),
+                               [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; })));
+            const auto source = dt::macroSource(k);
+            CHECK(std::any_of(preset->routes.begin(), preset->routes.end(),
+                              [source](const dt::ModRoute& r) { return r.active() && r.source == source; }));
+        }
+        // The velocity laws come first, then the macros' routes, leaving the player slots.
+        CHECK(preset->routes[0].source == dt::ModSource::velocity);
+        const auto used = std::count_if(preset->routes.begin(), preset->routes.end(),
+                                        [](const dt::ModRoute& r) { return r.source != dt::ModSource::off; });
+        CHECK(used <= dt::kModSlotCount - dt::kFreeSlotsInFactoryPresets);
+        ++count;
+    }
+    CHECK(count == 36);
 }

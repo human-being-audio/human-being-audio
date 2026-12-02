@@ -368,7 +368,9 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::amount(ParamId::drive, "drive", "Drive", 0.42f, ModTiming::block, ParamGroup::drive),
     detail::pick(ParamId::driveModel, "driveModel", "Shaper", choices::driveModel, 0, ParamGroup::drive),
     detail::amount(ParamId::scoopAmt, "scoopAmt", "Scoop", 0.2f, ModTiming::block, ParamGroup::punch, -1.0f, 1.0f),
-    detail::amount(ParamId::roomAmt, "roomAmt", "Room", 0.14f, ModTiming::block, ParamGroup::punch),
+    // A full-depth route moves the room across its whole range (a Room macro takes a dry preset all the way in).
+    detail::ranged(ParamId::roomAmt, "roomAmt", "Room", 0.0f, 1.0f, 0.14f, Unit::percent, 1.0f, ModTiming::block,
+                   ParamGroup::punch, 1.0f),
     detail::flag(ParamId::subMono, "subMono", "Mono Below", true, ParamGroup::output),
     detail::flag(ParamId::limiter, "limiter", "Limiter", true, ParamGroup::output),
     detail::ranged(ParamId::outputDb, "outputDb", "Output", -18.0f, 6.0f, -1.5f, Unit::dB, 1.0f, ModTiming::block,
