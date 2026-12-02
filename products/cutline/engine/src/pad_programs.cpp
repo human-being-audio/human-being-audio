@@ -32,7 +32,10 @@ void Engine::Impl::playRepeat(const Block& b) noexcept CL_NONBLOCKING {
     const double window = pads::repeatWindowBeats(b.padX);
     const double gate = pads::repeatGate(b.padY);
     if (!b.isDrum) {
-        // MIDI Slicer: loop the phrase's notes that start inside the window.
+        // MIDI Slicer: loop the phrase's notes that start inside the window, from the phrase as compiled for the cycle
+        // the anchor is in (Repeat may have been held since before anything played: playSlicer never compiled it).
+        const double cycleBeats = std::max(1.0, static_cast<double>(patternSteps(pat)) * 0.25);
+        ensureSlicerPlan(params, b.bpm, static_cast<std::int64_t>(std::floor(repeatAnchor / cycleBeats)));
         const double phraseBeats = std::max(1.0, slicerPlanData.phraseBeats);
         const double local = repeatAnchor - std::floor(repeatAnchor / phraseBeats) * phraseBeats;
         const double from = std::min(local, phraseBeats - window);
