@@ -1,41 +1,61 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "controls.h"
+#include "theme.h"
 
+#include <hba/kit/context.h>
+#include <hba/kit/graph.h>
+#include <hba/kit/top_bar.h>
+#include <hba/kit/voicing.h>
+
+#include <cmath>
+#include <functional>
 #include <memory>
-#include <vector>
 
 namespace pf::ui {
 
-class Panel : public visage::Frame, public Live {
-public:
-    explicit Panel(Context& context);
-    ~Panel() override;
+// A handle across `id` that sits where the routes play it (its ring at rest, its dot as played) and stores what puts
+// it under the pointer, through the routes (Model::throughRoutes), as the cube's and Freq's handles do.
+inline void throughRoutesX(Context& ctx, hba::kit::Graph::Handle& h, ParamId id, std::function<float(float)> unitOf,
+                           std::function<float(float)> valueOf, float y) {
+    h.place = [&ctx, id, unitOf, y](bool played) {
+        const float v = played ? ctx.model.played(static_cast<int>(id)) : ctx.model.restParams()[id];
+        return visage::Point{unitOf(v), y};
+    };
+    h.pick = [&ctx, id, valueOf](visage::Point unit) {
+        ctx.model.set(id, ctx.model.throughRoutes(id, static_cast<double>(valueOf(unit.x))));
+    };
+}
 
-    void tick() override {}
+class Panel : public hba::kit::Panel {
+  public:
+    explicit Panel(Context& context) : hba::kit::Panel(context), context_(context) {}
 
-protected:
-    template<typename T, typename... Args>
-    T& add(Args&&... args) {
-        auto control = std::make_unique<T>(std::forward<Args>(args)...);
-        T& reference = *control;
-        addChild(control.get());
-        owned_.push_back(std::move(control));
-        return reference;
-    }
-
-    float px(float designPixels) const { return context_.px(designPixels); }
-    void drawChrome(visage::Canvas& canvas) { drawPanel(canvas, context_, 0.0f, 0.0f, width(), height()); }
-
+  protected:
     Context& context_;
-
-private:
-    std::vector<std::unique_ptr<visage::Frame>> owned_;
 };
 
-std::unique_ptr<Panel> makeZPlanePanel(Context& context);
-std::unique_ptr<Panel> makeMovementPanel(Context& context);
-std::unique_ptr<Panel> makeOutputPanel(Context& context);
-
+// Pole Field's voicing: the Key source's glide and the oversampling the filterbank and drive run at. The glide is a
+// one-pole on the note, `time` the time to come 90% of the way.
+inline hba::kit::Voicing voicing() {
+    hba::kit::Voicing v;
+    v.glide = static_cast<int>(ParamId::glide);
+    v.quality = static_cast<int>(ParamId::quality);
+    v.glideProgress = [](float seconds, float time) {
+        if (!(time > 1.0e-6f))
+            return 1.0f;
+        return 1.0f - std::exp(-seconds * static_cast<float>(kFollowerTimeConstants) / time);
+    };
+    return v;
 }
+
+std::unique_ptr<Panel> makeStage(Context& context);
+std::unique_ptr<Panel> makeDeck(Context& context);
+std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context);
+std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);
+hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout);
+
+// The Imprint page's corner under a point (design pixels of the whole editor), or -1: where a dropped file goes.
+int imprintSlotAt(const Context& context, float designX, float designY);
+
+} // namespace pf::ui

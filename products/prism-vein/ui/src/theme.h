@@ -1,81 +1,118 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Prism Vein chromatic obsidian theme tokens.
+// Prism Vein on the studio kit: ink on near-black, and its own light, the site's OKLCH hue 212 (a deep glass blue).
+// A chord's voices read apart by turns of that hue, the root in the accent itself.
 #pragma once
 
 #include "pv/ui/model.h"
 
+#include <hba/kit/anim.h>
+#include <hba/kit/context.h>
+#include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <string>
 
 namespace pv::ui {
 
-using hba::ui::drawCurve;
-using hba::ui::drawLabel;
-using hba::ui::drawPanel;
-using hba::ui::font;
-using hba::ui::Live;
-using hba::ui::Weight;
+using hba::kit::caps;
+using hba::kit::hline;
+using hba::kit::lerp;
+using hba::kit::Live;
+using hba::kit::Smooth;
+using hba::kit::smoothstep;
+using hba::kit::tabular;
+using hba::kit::text;
+using hba::kit::vline;
+using hba::kit::Weight;
 
-using Context = hba::ui::StudioContext<Model>;
+inline constexpr float kHue = 212.0f;
 
-namespace colour {
-using hba::ui::colour::edge;
-using hba::ui::colour::panel;
-using hba::ui::colour::raised;
-using hba::ui::colour::text;
-using hba::ui::colour::textDim;
-using hba::ui::colour::textFaint;
-using hba::ui::colour::track;
-using hba::ui::colour::window;
-using hba::ui::colour::withAlpha;
+// What a picture shows, as one number: any change in what goes in changes it (FNV-1a over each value's bits), so a
+// frame redraws when one of them moved and not otherwise.
+class Key {
+  public:
+    Key& operator()(double v) {
+        std::uint64_t bits = 0;
+        std::memcpy(&bits, &v, sizeof bits);
+        h_ = (h_ ^ bits) * 1099511628211ull;
+        return *this;
+    }
+    std::uint64_t value() const { return h_; }
 
-inline constexpr unsigned prism = 0xff38e8ffu;    // Primary Prism Cyan (Color / Lattice / Shift)
-inline constexpr unsigned sub = 0xff3ee5a0u;      // Phase-locked Sub Emerald (Sub Lock / Output)
-inline constexpr unsigned harmonic = 0xffa884ffu; // Harmonic Violet (Decay / Carrier / Shimmer)
-inline constexpr unsigned tame = 0xfff5a638u;     // Warm Amber (Auto-Tame / Grit / Shield)
-inline constexpr unsigned rose = 0xffff6b8bu;     // Tame reduction ribbon / Freeze glow
-inline constexpr unsigned alert = 0xffff5d5du;    // Peak / clip / GR
-inline constexpr unsigned onColour = 0xff090c12u; // High-contrast ink on lit pills
-
-inline constexpr std::array<unsigned, 4> enginePalette{
-    prism,    // Chord Lattice
-    harmonic, // Carrier Morph
-    tame,     // Harmonic Comb
-    rose,     // Glass Freeze
+  private:
+    std::uint64_t h_ = 1469598103934665603ull;
 };
 
-inline unsigned engineAccent(int engineIdx) {
-    return enginePalette[static_cast<std::size_t>(std::clamp(engineIdx, 0, 3))];
-}
-
-// Spectral note color gradient across the 12 pitch classes (emerald -> cyan -> violet -> amber).
-inline unsigned pitchAccent(int pc) {
-    static constexpr std::array<unsigned, 12> kPcPalette{
-        0xff3ee5a0u, // C
-        0xff39e6c4u, // C#
-        0xff38e8ffu, // D
-        0xff4fd2ffu, // D#
-        0xff6cb8ffu, // E
-        0xff889effu, // F
-        0xffa884ffu, // F#
-        0xffc47affu, // G
-        0xffe074d8u, // G#
-        0xffff6b8bu, // A
-        0xfff98a5fu, // A#
-        0xfff5a638u, // B
+// The voices of a chord, root first: the accent, then turns of the hue either side (a prism's spread).
+inline unsigned voiceColour(int voice, float alpha = 1.0f) {
+    static const std::array<unsigned, 6> kVoices{
+        hba::kit::oklchArgb(kHue),
+        hba::kit::oklchArgb(kHue + 38.0f, 0.76f, 0.14f),
+        hba::kit::oklchArgb(kHue - 34.0f, 0.78f, 0.13f),
+        hba::kit::oklchArgb(kHue + 74.0f, 0.74f, 0.13f),
+        hba::kit::oklchArgb(kHue - 68.0f, 0.80f, 0.12f),
+        hba::kit::oklchArgb(kHue + 110.0f, 0.74f, 0.12f),
     };
-    return kPcPalette[static_cast<std::size_t>((pc % 12 + 12) % 12)];
-}
-} // namespace colour
-
-namespace metric {
-using namespace hba::ui::metric;
+    const unsigned c = kVoices[static_cast<std::size_t>(std::max(0, voice) % static_cast<int>(kVoices.size()))];
+    return hba::ui::colour::withAlpha(c, alpha);
 }
 
-namespace type {
-using namespace hba::ui::type;
+// What the deck shows: one of the eight stations, a Motion page, or the library.
+enum class Focus { colour, chords, space, vowel, shield, sub, tame, output, motion, library };
+inline constexpr int kStationCount = 8;
+// Motion tabs: the four modulators, then the matrix and the responses.
+inline constexpr int kMatrixTab = kModCount;
+inline constexpr int kResponsesTab = kModCount + 1;
+
+struct Context : hba::kit::Context {
+    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
+        theme.accent = hba::kit::oklchArgb(kHue);
+        selectedSource = static_cast<int>(ModSource::mod1);
+    }
+
+    Model& model;
+    Focus focus = Focus::colour;
+    Focus beforeLibrary = Focus::colour;
+    int motionTab = 0;
+
+    void setFocus(Focus f) { focus = f; }
+    void toggleLibrary() {
+        if (focus == Focus::library) {
+            setFocus(beforeLibrary);
+        } else {
+            beforeLibrary = focus;
+            setFocus(Focus::library);
+        }
+    }
+    void setMotion(int tab) {
+        motionTab = tab;
+        focus = Focus::motion;
+    }
+};
+
+// ---- Reading values the way the engine reads them --------------------------------------------
+
+inline int choiceOf(const Context& ctx, ParamId id) {
+    const auto& p = ctx.model.param(id);
+    return std::clamp(static_cast<int>(std::lround(ctx.model.get(id))), 0,
+                      std::max(0, static_cast<int>(p.choices.size()) - 1));
+}
+inline bool flagOf(const Context& ctx, ParamId id) { return ctx.model.get(id) >= 0.5f; }
+inline EngineMode engineOf(const Context& ctx) { return static_cast<EngineMode>(choiceOf(ctx, ParamId::engine)); }
+
+// Sets a parameter as one undo step (a click on a drawn choice).
+inline void setOnce(Context& ctx, ParamId id, float value) {
+    if (ctx.model.get(id) == value)
+        return;
+    ctx.settle(id);
+    ctx.model.begin(id);
+    ctx.model.set(id, value);
+    ctx.model.end(id);
 }
 
 } // namespace pv::ui

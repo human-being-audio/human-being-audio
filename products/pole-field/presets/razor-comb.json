@@ -1,33 +1,220 @@
 {
+    "format": "pole-field-preset",
+    "version": 2,
     "name": "Razor Comb",
     "category": "Phase",
-    "cube": "Phase Razor",
-    "morphX": 0.5,
-    "morphY": 0.34,
-    "morphZ": 0.25,
-    "freq": 0.0,
-    "res": 0.74,
-    "drive": 0.36,
-    "motion": 0.64,
-    "mix": 0.94,
-    "topology": "Serial",
-    "stages": "14P",
-    "transform": 0.14,
-    "spread": 0.48,
-    "drivePos": "Inter",
-    "foldType": "Clip",
-    "asym": 0.12,
-    "subLock": true,
-    "subSplit": 115.0,
-    "lane1On": true,
-    "lane1Target": "Morph X",
-    "lane1Rate": "1/2",
-    "lane1Shape": "Ramp up",
-    "lane1Depth": 0.62,
-    "lane2On": true,
-    "lane2Target": "Freq",
-    "lane2Rate": "2 bars",
-    "lane2Depth": 0.25,
-    "lane3On": false,
-    "lane4On": false
+    "params": {
+        "cube": "Phase Razor",
+        "morphX": 0.5,
+        "morphY": 0.34,
+        "morphZ": 0.25,
+        "freq": 0.0,
+        "res": 0.74,
+        "drive": 0.36,
+        "motion": 0.64,
+        "mix": 0.94,
+        "transform": 0.14,
+        "topology": "Serial",
+        "stages": "14P",
+        "spread": 0.48,
+        "stereoMode": "Stereo",
+        "fmAmount": 0.0,
+        "fmSource": "Input",
+        "foldType": "Clip",
+        "asym": 0.12,
+        "subLock": true,
+        "subSplit": 115.0,
+        "fit": 0.0,
+        "inputGain": 0.0,
+        "outputGain": 0.0,
+        "limit": true,
+        "ceiling": -0.3,
+        "envSource": "Input",
+        "envSens": 6.0,
+        "drivePos": "Between",
+        "glide": 41.4465,
+        "envAttack": 18.4207,
+        "envRelease": 322.3619,
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "mod1On": true,
+        "mod1Rate": "1/2",
+        "mod1Feel": "Straight",
+        "mod1Phase": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Ramp Up",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 0.5,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Swing": 0.5,
+        "mod1Speed": 1.0,
+        "mod2On": true,
+        "mod2Rate": "2 bars",
+        "mod2Feel": "Straight",
+        "mod2Phase": 90.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Sine",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 0.5,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Swing": 0.5,
+        "mod2Speed": 1.0,
+        "mod3On": false,
+        "mod3Rate": "1/4",
+        "mod3Feel": "Straight",
+        "mod3Phase": 180.0,
+        "mod3Depth": 1.0,
+        "mod3Shape": "Sine",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Sync",
+        "mod3Hz": 0.5,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Swing": 0.5,
+        "mod3Speed": 1.0,
+        "mod4On": false,
+        "mod4Rate": "1/8",
+        "mod4Feel": "Straight",
+        "mod4Phase": 270.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Sine",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 0.5,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Swing": 0.5,
+        "mod4Speed": 1.0
+    },
+    "macroNames": [
+        "Rip",
+        "Jet",
+        "Carve",
+        "Lift",
+        "Crunch",
+        "Rush",
+        "Weight",
+        "Width"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "morphX",
+            "amount": 0.62
+        },
+        {
+            "source": "Mod 2",
+            "dest": "freq",
+            "amount": 0.0625
+        },
+        {
+            "source": "Wheel",
+            "dest": "morphY",
+            "amount": 0.9
+        },
+        {
+            "source": "Slide",
+            "dest": "morphX",
+            "amount": 0.9
+        },
+        {
+            "source": "Pressure",
+            "dest": "morphZ",
+            "amount": 0.8
+        },
+        {
+            "source": "Pressure",
+            "dest": "drive",
+            "amount": 0.5
+        },
+        {
+            "source": "Bend",
+            "dest": "freq",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 1",
+            "dest": "morphX",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 1",
+            "dest": "morphY",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "morphZ",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "morphX",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "transform",
+            "amount": -0.8
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": 0.18
+        },
+        {
+            "source": "Macro 4",
+            "dest": "freq",
+            "amount": 0.125
+        },
+        {
+            "source": "Macro 5",
+            "dest": "drive",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.2
+        },
+        {
+            "source": "Macro 6",
+            "dest": "mod1Speed",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "mod2Speed",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subSplit",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": 0.12
+        },
+        {
+            "source": "Macro 8",
+            "dest": "spread",
+            "amount": 1.0
+        }
+    ]
 }

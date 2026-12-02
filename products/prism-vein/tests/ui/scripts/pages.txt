@@ -1,0 +1,65 @@
+# The pages' pictures as controls: Decay's handle on the ring (the Lattice at 200 Hz, the Comb at its root), a chord's
+# column on the Chords grid, the vowels by name, Sub Lock on the crossover. Nothing is left open.
+# The deck's picture spans x 412..852, y 498..722.
+note on
+tick 60
+# Colour, the Lattice: Decay's handle sits on the ring curve at 200 Hz (x 544); up is longer (log seconds).
+focus 0
+tick 15
+expect decay 1200
+down 544 680
+drag 544 676
+drag 544 670
+up 544 670
+expect decay 3314 40
+# The Comb: the handle sits at the root's fundamental, where the ring is Decay.
+param engine 1
+tick 15
+down 535 680
+drag 535 676
+drag 535 670
+up 535 670
+expect decay 9152 100
+param engine 0
+shot build/shots/script-colour.png
+# Chords: the grid's second column is chord 2 (Db maj7: mask 291); its D row (y 684) adds D.
+focus 1
+tick 15
+expect chord.2.mask 291
+down 576 684
+up 576 684
+expect chord.2.mask 295
+shot build/shots/script-chords.png
+# Vowel: the names under the picture pick a vowel (A at x 64, E 89, I 111, O 134, U 160).
+focus 3
+tick 15
+expect vowel 0
+down 89 627
+up 89 627
+expect vowel 1
+down 133 627
+up 133 627
+expect vowel 3
+# Sub: Sub Lock's handle on the crossover (x 597 at 110 Hz), dragged right.
+focus 5
+tick 15
+expect subLockHz 110
+down 597 670
+drag 620 670
+drag 640 670
+up 640 670
+expect subLockHz 151.8 2
+shot build/shots/script-sub.png
+# Every other page draws while playing.
+focus 2
+tick 15
+focus 4
+tick 15
+focus 6
+tick 15
+focus 7
+tick 15
+focus 8 0
+tick 15
+focus 8 4
+tick 15

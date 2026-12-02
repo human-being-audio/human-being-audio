@@ -62,23 +62,23 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "rings",
     learnHref: "/learn/pole-field",
-    alt: "Pole Field’s 2D Z-plane unit circle, 14-pole magnitude curve, stereo goniometer, modulation arcs and four movement lanes",
-    body: "Morph fourteen poles and fourteen zeros across twelve 3D filter cubes with polar interpolation, audio-rate FM, envelope following, inter-stage ADAA2 drive, mono Sub Lock and Burg LPC audio imprinting.",
+    alt: "Pole Field’s morph cube with its playing point, the 14-pole response with the sub split, the z-plane’s poles and zeros, the stations and the Morph page’s corner tiles",
+    body: "Drag through a 3D cube of fourteen poles and fourteen zeros and watch them move on the z-plane while the response you hear redraws. Twelve cubes with log-polar interpolation, audio-rate FM, an envelope follower, inter-stage ADAA2 drive, a mono Sub Lock and Burg LPC imprinting.",
     features: [
       [
-        "14-pole Z-plane lattice",
-        "Seven cascaded TPT pole-zero sections in Serial, Hybrid or Parallel topology across eleven curated morph cubes plus an Imprint cube, with Stereo/Mid/Side modes, audio-rate FM, MIDI pitch tracking and CC1/CC74/aftertouch morphing.",
+        "The morph cube is the control",
+        "Drag X and Y across the cube and Z through its depth: the response, its phase and the poles and zeros are drawn from the engine’s own formulas as you move. Seven TPT sections in Serial, Hybrid or Parallel across eleven curated cubes and the Imprint Cube, in Stereo, Mid or Side.",
       ],
       [
-        "Inter-stage ADAA2 drive & Sub Lock",
-        "Place Tube, Clip, Fold, Buchla or Sine saturation before, between or after filter stages with matched 2×/4×/8× HIIR oversampling, mono LR4 Sub Lock and look-ahead safety limiting.",
+        "Drive, Sub Lock and level",
+        "Tube, Clip, Fold, Buchla, Sine and more before, between or after the filter stages with 2×/4×/8× HIIR oversampling, a mono LR4 Sub Lock turned by Fit, look-ahead limiting, input and output meters and the latency shown.",
       ],
       [
-        "Audio imprint, Env lanes & A/B",
-        "Stamp any WAV’s 14th-order Burg LPC pole structure into the Imprint Cube, modulate from internal Input/Sidechain envelope followers, and compare edits with 64-step Undo/Redo and A/B slots.",
+        "Imprint, Motion and macros",
+        "Stamp the 14th-order Burg LPC resonances of a WAV, or of what just came in, into a corner of the Imprint Cube. Four Motion modulators, the envelope follower, MIDI key, bend, CC1, CC74 and aftertouch, and eight macros per preset move anything through a 32-route matrix, each route with its own curve.",
       ],
     ],
-    credits: "Includes 50 factory presets, eight macros, Undo/Redo and A/B compare.",
+    credits: "Includes 50 factory presets with eight macros each, Undo/Redo and A/B compare.",
   },
   cutline: {
     kind: "Drum sequencer & MIDI slicer",
@@ -189,28 +189,28 @@ const PRODUCT_DETAILS = {
     credits: "Includes 36 factory presets, 4-slot Kit Composer, Sub-Link sidechain alignment, Undo/Redo and A/B compare.",
   },
   "prism-vein": {
-    kind: "Spectral colorizer",
+    kind: "Chord resonator & spectral colour",
     hue: 212,
     bpm: 172,
     form: "lattice",
-    alt: "Prism Vein’s 60 FPS Spectral Prism Lattice with interactive 12-note chord strip, upward harmonic bloom and downward Bark Auto-Tame overlay, COLOR/LATTICE switcher, four movement lanes, and Voice footer bar",
-    body: "Turn raw neuro reeses, drum breaks and growls into phase-locked harmonic glass. Drive four real-time spectral engines—Chord Lattice, Carrier Morph, Harmonic Comb and Glass Freeze—from MIDI chords, an interactive chord strip or a live stereo sidechain while Bark Auto-Tame melts harshness and a mono LR4 Sub Shield protects the low end.",
+    alt: "Prism Vein colouring a reese: the output’s spectrum as a heat map with every chord note’s partials drawn as coloured veins and named at the right, the chord it pulls toward on a keyboard above its four progression slots, eight stations from Colour to Output, the Lattice page’s response and ring curves with their handles, and eight macros along the bottom",
+    body: "Ring any sound in a chord. Prism Vein runs drums, reeses and growls through four engines tuned to the chord you pick or play: a Lattice of resonators on every partial, Combs that growl inside their loops, a Vocoder that sings the input on a chord bank or your sidechain, and a Freeze that holds it as a cloud on the chord’s exact partials. The sub stays mono and untouched beneath, and a Bark tame keeps the top smooth.",
     features: [
       [
-        "Four engines & Zero-Latency Live mode",
-        "Switch between 4× COLA Chord Lattice, stereo sidechain Carrier Morph, 12-voice stereo Harmonic Comb and shimmering Glass Freeze—or flip to Live 0 ms for zero-latency tracking with real-time FFT visualization.",
+        "Four engines, in tune to the cent",
+        "Lattice resonators that ring exactly as long as Decay says, waveguide Combs with drive inside the loop, a Vocoder of up to 40 bands on saw, pulse, noise or sidechain carriers, and Freeze sung on the chord’s exact partials: every voice within 2 cents, every engine aligned to the same latency so switching never moves the sound.",
       ],
       [
-        "Bark Auto-Tame, Sub Shield & Transient Preserve",
-        "Keep club-ready weight intact with a phase-matched mono LR4 Sub Shield, dual-RMS Transient Preserve that lets drum cracks bypass smearing, and a two-pass 24-band Bark Auto-Tame suppressor that cuts harsh resonance spikes without dulling sheen.",
+        "Chords that move with the bar",
+        "Four chord slots step every half, one, two or four bars, or follow the MIDI chord you hold. Pick Equal, Just or Neuro tuning, detune and glide the voices, Spin each partial around the stereo field, and make the colour talk through A, E, I, O and U formants.",
       ],
       [
-        "MIDI chords, Freeze, 4 movement lanes & A/B",
-        "Play polyphonic chords live with Sustain, Pitch Bend and Mod Wheel expression, paint voicings on the 12-note chord strip, capture spectral Freeze halos, and animate parameters across four tempo-locked curve lanes with 64-step Undo/Redo and A/B slots.",
+        "Mix-safe, and modulation everywhere",
+        "Sub Lock keeps everything below it mono and in phase on an LR4 split, the Shield passes hits through dry, a 24-band Bark tame cuts what stands out and a level matcher holds Color’s loudness. Eight macros per preset, four Motion modulators and a 32-route matrix with a response curve on every route.",
       ],
     ],
     credits:
-      "Includes 32 factory presets, built-in Neuro/Break audition loop, Undo/Redo and A/B compare.",
+      "Includes 28 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
   },
   ligature: {
     kind: "MIDI chord & bridge generator",

@@ -1,0 +1,57 @@
+# The stage: the chord panel's keyboard edits the chord, a chord's card picks the one held, and the prism's handles
+# move Shift (whole semitones, through the routes), Sub Lock and Tame Focus. Nothing is left open.
+# The chord panel sits at x 888 y 108 (332 x 244): twelve keys of 22.25 px from x 904 (y 180..250), four cards of
+# 70.5 px from x 904 (y 270..318). Init holds chord 1, F m9 (F Ab C Eb G: mask 425, root F).
+note on
+tick 60
+expect chord.1.mask 425
+expect chord.1.root 5
+# A click on D adds it to the chord playing; a second takes it out.
+down 965 225
+up 965 225
+expect chord.1.mask 429
+down 965 225
+up 965 225
+expect chord.1.mask 425
+# Shift-click on C makes it the root (it is in the chord already).
+shift 1
+down 915 225
+up 915 225
+shift 0
+expect chord.1.root 0
+expect chord.1.mask 425
+# The third card: held, it plays.
+down 1092 294
+up 1092 294
+expect chord 2
+tick 40
+expect playing.slot 3
+# The prism: the root's handle at the right (x 750) dragged up an octave moves Shift by 12 semitones exactly.
+expect shift 0
+down 750 280
+drag 750 270
+drag 750 262
+drag 750 254
+up 750 254
+expect shift 12 0
+expect rest.shift 12 0
+shot build/shots/script-stage.png
+# Sub Lock's handle on the mono floor (x 89, at 110 Hz) dragged up toward 220 Hz.
+expect subLockHz 110
+down 89 297
+drag 89 290
+drag 89 285
+drag 89 272
+up 89 272
+expect subLockHz 216.6 2
+# A click on the picture away from every handle reads it and moves nothing.
+down 400 200
+up 400 200
+expect subLockHz 216.6 2
+expect shift 12 0
+# Tame Focus's handle (top right) dragged down to lower frequencies.
+expect tameFocusHz 3400
+down 790 171
+drag 790 200
+up 790 200
+expect tameFocusHz 1549 15

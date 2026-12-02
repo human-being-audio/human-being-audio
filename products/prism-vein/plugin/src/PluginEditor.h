@@ -9,6 +9,9 @@
 
 namespace pv {
 
+// What the About page shows: the logotype, the tile and a few lines on the effect as it is now.
+hba::host::StudioAboutConfig aboutConfig();
+
 class PluginEditor final : public hba::host::StudioPluginEditor<PluginProcessor, PluginModel, ui::Editor> {
   public:
     explicit PluginEditor(PluginProcessor& processor);

@@ -15,15 +15,14 @@
    "color": 3,
    "stem": "~/.cache/hba-media/stems/stem-reese.wav",
    "clip": "Held Reese",
-   "preset": "01-iridescent-f-min9",
+   "preset": "01-iridescent-nines",
    "state": {
-    "color": 0.5,
-    "inHarmMix": 0.7
+    "color": 0.55
    },
    "params": {
     "color": 0.5,
-    "motion": 0.4,
-    "stereoFan": 0.5
+    "macro1": 0.4,
+    "width": 0.5
    },
    "automation": {
     "color": [
@@ -40,7 +39,7 @@
       0.5
      ]
     ],
-    "motion": [
+    "macro1": [
      [
       0,
       0.3
@@ -54,7 +53,7 @@
       0.5
      ]
     ],
-    "stereoFan": [
+    "width": [
      [
       0,
       0.4
@@ -71,8 +70,8 @@
    },
    "lanes": [
     "color",
-    "motion",
-    "stereoFan"
+    "macro1",
+    "width"
    ]
   }
  ]

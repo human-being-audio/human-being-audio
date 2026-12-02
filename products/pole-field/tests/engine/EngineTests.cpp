@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
+#include <memory>
 #include <tuple>
 #include <vector>
 
@@ -19,7 +21,22 @@ std::uint32_t nextRand(std::uint32_t& s) {
 }
 
 float randFloat(std::uint32_t& s) { return static_cast<float>(nextRand(s) >> 8) * (1.0f / 16777216.0f); }
+
+// The default routes with every Motion modulator route replaced by `mods` (and the expression routes kept).
+pf::ModRoutes routesWith(std::initializer_list<pf::ModRoute> mods) {
+    pf::ModRoutes routes{};
+    int slot = 0;
+    for (const auto& route : mods)
+        routes[static_cast<std::size_t>(slot++)] = route;
+    for (const auto& route : pf::defaultRoutes())
+        if (route.active() && (route.source < pf::ModSource::mod1 || route.source > pf::ModSource::mod4) &&
+            route.source < pf::ModSource::macro1)
+            routes[static_cast<std::size_t>(slot++)] = route;
+    return routes;
 }
+
+float played(const pf::Engine& eng, pf::ParamId id) { return eng.telemetry().played[static_cast<std::size_t>(id)]; }
+} // namespace
 
 TEST_CASE("Block-size independence across regular and irregular host buffers", "[engine]") {
     constexpr double fs = 48000.0;
@@ -163,11 +180,11 @@ TEST_CASE("Modulating Drive with maximum Asym on silence emits no CV thump", "[e
         params[pf::ParamId::drive] = 0.5f;
         params[pf::ParamId::asym] = 1.0f;
         params[pf::ParamId::motion] = 1.0f;
-        params[pf::ParamId::lane1On] = 1.0f;
-        params[pf::ParamId::lane1Target] = static_cast<float>(pf::LaneTarget::drive);
-        params[pf::ParamId::lane1Rate] = 9.0f;  // 1/16 fast sweep
-        params[pf::ParamId::lane1Depth] = 1.0f;
+        params[pf::ParamId::mod1On] = 1.0f;
+        params[pf::ParamId::mod1Rate] = 9.0f; // 1/16 fast sweep
+        params[pf::ParamId::mod1Depth] = 1.0f;
         params[pf::ParamId::limit] = 0.0f;
+        eng.setRoutes(routesWith({pf::makeRoute(pf::ModSource::mod1, pf::ParamId::drive, 1.0f)}));
 
         std::vector<float> bufL(total, 0.0f), bufR(total, 0.0f);
         const double qps = 172.0 / 60.0 / fs;
@@ -250,7 +267,7 @@ TEST_CASE("MIDI expression (CC1, CC74, aftertouch) modulates X/Y/Z and Drive smo
             pf::Transport tr{172.0, 0.0, false};
             eng.process(params, tr, outL.data() + pos, outR.data() + pos, 256);
         }
-        return std::tuple{outL, outR, eng.effectiveState()};
+        return std::tuple{outL, outR, eng.telemetry()};
     };
 
     const auto [idleL, idleR, idleState] = renderWith([](pf::Engine&) {});
@@ -263,17 +280,22 @@ TEST_CASE("MIDI expression (CC1, CC74, aftertouch) modulates X/Y/Z and Drive smo
         REQUIRE(idleL[static_cast<std::size_t>(i)] == neutL[static_cast<std::size_t>(i)]);
         REQUIRE(idleR[static_cast<std::size_t>(i)] == neutR[static_cast<std::size_t>(i)]);
     }
-    CHECK(neutState.morphX == Catch::Approx(idleState.morphX));
+    const auto at = [](const pf::TelemetrySnapshot& t, pf::ParamId id) {
+        return t.played[static_cast<std::size_t>(id)];
+    };
+    CHECK(at(neutState, pf::ParamId::morphX) == Catch::Approx(at(idleState, pf::ParamId::morphX)));
 
     const auto [modL, modR, modState] = renderWith([](pf::Engine& e) {
         e.setTimbre(1.0f);     // +0.45 on Morph X
         e.setModWheel(1.0f);   // +0.45 on Morph Y
         e.setAftertouch(1.0f); // +0.40 on Morph Z + +0.25 Drive
     });
-    CHECK(modState.morphX == Catch::Approx(0.90f).margin(0.02f));
-    CHECK(modState.morphY == Catch::Approx(0.75f).margin(0.02f));
-    CHECK(modState.morphZ == Catch::Approx(0.65f).margin(0.02f));
-    CHECK(modState.drive == Catch::Approx(0.55f).margin(0.02f));
+    // Through the default routes every preset carries: Slide -> Morph X, Wheel -> Morph Y, Pressure -> Morph Z and
+    // Drive.
+    CHECK(at(modState, pf::ParamId::morphX) == Catch::Approx(0.90f).margin(0.02f));
+    CHECK(at(modState, pf::ParamId::morphY) == Catch::Approx(0.75f).margin(0.02f));
+    CHECK(at(modState, pf::ParamId::morphZ) == Catch::Approx(0.65f).margin(0.02f));
+    CHECK(at(modState, pf::ParamId::drive) == Catch::Approx(0.55f).margin(0.02f));
 
     double maxDiff = 0.0;
     for (int i = 0; i < total; ++i) {
@@ -285,25 +307,24 @@ TEST_CASE("MIDI expression (CC1, CC74, aftertouch) modulates X/Y/Z and Drive smo
     CHECK(maxDiff > 1e-2);
 }
 
-TEST_CASE("Pitch bend responds quickly even with Pitch track OFF and 300 ms Glide", "[engine]") {
+TEST_CASE("Pitch bend moves Freq by the bent semitones through its route, whatever the Glide", "[engine]") {
     constexpr double fs = 48000.0;
     pf::Engine eng;
     eng.prepare(fs, 256, 4);
 
     auto params = pf::Params::defaults();
-    params[pf::ParamId::pitchTrack] = 0.0f; // OFF
-    params[pf::ParamId::glide] = 300.0f;    // slow note glide
+    params[pf::ParamId::glide] = 700.0f; // slow note glide
     params[pf::ParamId::motion] = 0.0f;
     eng.pitchBend(12.0f);
 
     std::array<float, 256> l{}, r{};
-    // 10 blocks = ~53 ms: fast pitch bend smoother reaches near +12 st despite 300 ms note glide.
+    // 10 blocks = ~53 ms: the bend (no glide) reaches +12 st through Freq's 4 ms smoothing.
     for (int b = 0; b < 10; ++b) {
         l.fill(0.0f);
         r.fill(0.0f);
         eng.process(params, {172.0, 0.0, false}, l.data(), r.data(), 256);
     }
-    CHECK(eng.effectiveState().midiShiftSt > 11.0f);
+    CHECK(played(eng, pf::ParamId::freq) == Catch::Approx(12.0f).margin(0.05f));
 }
 
 TEST_CASE("Limit OFF decouples headroom from Ceiling while preserving +12 dBFS safety bound", "[engine]") {
@@ -463,19 +484,18 @@ TEST_CASE("Envelope Follower tracks main Input and Sidechain bus independently",
     auto params = pf::Params::defaults();
     params[pf::ParamId::motion] = 1.0f;
     params[pf::ParamId::morphX] = 0.2f;
-    params[pf::ParamId::envAttack] = 2.0f;
-    params[pf::ParamId::envRelease] = 60.0f;
+    params[pf::ParamId::envAttack] = 4.6f;
+    params[pf::ParamId::envRelease] = 138.0f;
     params[pf::ParamId::envSens] = 6.0f;
-    params[pf::ParamId::lane1On] = 1.0f;
-    params[pf::ParamId::lane1Target] = static_cast<float>(pf::LaneTarget::morphX);
-    params[pf::ParamId::lane1Shape] = static_cast<float>(pf::LaneShape::env);
-    params[pf::ParamId::lane1Depth] = 0.8f;
-    params[pf::ParamId::lane2On] = 0.0f;
+    params[pf::ParamId::mod1On] = 0.0f;
+    params[pf::ParamId::mod2On] = 0.0f;
+    const auto routes = routesWith({pf::makeRoute(pf::ModSource::env, pf::ParamId::morphX, 0.8f)});
 
     // Input mode responds to main signal
     {
         pf::Engine eng;
         eng.prepare(fs, block, 4);
+        eng.setRoutes(routes);
         params[pf::ParamId::envSource] = static_cast<float>(pf::EnvSource::input);
         std::array<float, block> l{}, r{};
         for (int b = 0; b < 12; ++b) {
@@ -487,14 +507,15 @@ TEST_CASE("Envelope Follower tracks main Input and Sidechain bus independently",
             }
             eng.process(params, {172.0, 0.0, false}, l.data(), r.data(), block);
         }
-        CHECK(eng.effectiveState().envLevel > 0.55f);
-        CHECK(eng.effectiveState().morphX > 0.40f);
+        CHECK(eng.telemetry().envLevel > 0.55f);
+        CHECK(played(eng, pf::ParamId::morphX) > 0.40f);
     }
 
     // Sidechain mode ignores loud main input when sidechain is silent, then rises when sidechain hits.
     {
         pf::Engine eng;
         eng.prepare(fs, block, 4);
+        eng.setRoutes(routes);
         params[pf::ParamId::envSource] = static_cast<float>(pf::EnvSource::sidechain);
         std::array<float, block> l{}, r{}, scSilent{}, scLoud{};
         for (int b = 0; b < 10; ++b) {
@@ -506,7 +527,7 @@ TEST_CASE("Envelope Follower tracks main Input and Sidechain bus independently",
             }
             eng.process(params, {172.0, 0.0, false}, l.data(), r.data(), block, scSilent.data(), scSilent.data());
         }
-        CHECK(eng.effectiveState().envLevel < 0.02f);
+        CHECK(eng.telemetry().envLevel < 0.02f);
 
         for (int b = 0; b < 12; ++b) {
             for (int i = 0; i < block; ++i) {
@@ -518,7 +539,7 @@ TEST_CASE("Envelope Follower tracks main Input and Sidechain bus independently",
             }
             eng.process(params, {172.0, 0.0, false}, l.data(), r.data(), block, scLoud.data(), scLoud.data());
         }
-        CHECK(eng.effectiveState().envLevel > 0.55f);
+        CHECK(eng.telemetry().envLevel > 0.55f);
     }
 }
 
@@ -667,32 +688,31 @@ TEST_CASE("PDC latency includes oversampling HIIR group delay, lattice delay, an
     }
 }
 
-TEST_CASE(
-    "Free Hz lanes are BPM-independent, phase-locked across Follow+Ratio, retrigger on MIDI, and block-size exact",
-    "[engine]") {
+TEST_CASE("Free Hz modulators are BPM-independent, phase-locked across Follow and Ratio, retrigger on MIDI, and "
+          "block-size exact",
+          "[engine]") {
     constexpr double fs = 48000.0;
     constexpr int total = 4800; // 0.1 s
 
     auto makeFreeParams = [] {
         auto p = pf::Params::defaults();
         p[pf::ParamId::motion] = 0.85f;
-        p[pf::ParamId::lane1On] = 1.0f;
-        p[pf::ParamId::lane1Target] = static_cast<float>(pf::LaneTarget::morphX);
-        p[pf::ParamId::lane1Mode] = static_cast<float>(pf::LaneMode::freeRun);
-        p[pf::ParamId::lane1Hz] = 2.5f;
-        p[pf::ParamId::lane1Depth] = 0.7f;
-        p[pf::ParamId::lane2On] = 1.0f;
-        p[pf::ParamId::lane2Target] = static_cast<float>(pf::LaneTarget::morphY);
-        p[pf::ParamId::lane2Follow] = 1.0f; // Follow Lane 1
-        p[pf::ParamId::lane2Ratio] = 4.0f;  // x2 -> 5.0 Hz
-        p[pf::ParamId::lane2Mode] = static_cast<float>(pf::LaneMode::sync);
-        p[pf::ParamId::lane2Depth] = 0.6f;
-        p[pf::ParamId::lane3On] = 0.0f;
-        p[pf::ParamId::lane4On] = 0.0f;
+        p[pf::ParamId::mod1On] = 1.0f;
+        p[pf::ParamId::mod1Mode] = static_cast<float>(pf::ModMode::freeRun);
+        p[pf::ParamId::mod1Hz] = 2.5f;
+        p[pf::ParamId::mod1Phase] = 0.0f;
+        p[pf::ParamId::mod2On] = 1.0f;
+        p[pf::ParamId::mod2Follow] = 1.0f; // follows Mod 1
+        p[pf::ParamId::mod2Ratio] = 4.0f;  // x2 -> 5.0 Hz
+        p[pf::ParamId::mod2Mode] = static_cast<float>(pf::ModMode::sync);
+        p[pf::ParamId::mod3On] = 0.0f;
+        p[pf::ParamId::mod4On] = 0.0f;
         return p;
     };
+    const auto routes = routesWith({pf::makeRoute(pf::ModSource::mod1, pf::ParamId::morphX, 0.7f),
+                                    pf::makeRoute(pf::ModSource::mod2, pf::ParamId::morphY, 0.6f)});
 
-    // 1) BPM independence & linked phase-ratio accuracy.
+    // 1) BPM independence and the linked phase ratio.
     {
         const auto params = makeFreeParams();
         std::vector<float> lSlow(total), rSlow(total), lFast(total), rFast(total);
@@ -704,6 +724,8 @@ TEST_CASE(
         pf::Engine engSlow, engFast;
         engSlow.prepare(fs, 256, 4);
         engFast.prepare(fs, 256, 4);
+        engSlow.setRoutes(routes);
+        engFast.setRoutes(routes);
         engSlow.process(params, {85.0, 1.25, true}, lSlow.data(), rSlow.data(), total);
         engFast.process(params, {178.0, 9.75, true}, lFast.data(), rFast.data(), total);
 
@@ -716,58 +738,61 @@ TEST_CASE(
         }
         CHECK(maxDiff == 0.0);
 
-        // At sample (total - 1) = 4799 -> t = 4799 / 48000 s:
-        // Lane 1 phase = frac(t * 2.5), Lane 2 phase = frac(t * 5.0 + 90/360)
-        const double tEnd = static_cast<double>(total - 1) / fs;
-        const auto phases = engSlow.lanePhases();
-        CHECK(phases[0] == Catch::Approx(static_cast<float>(std::fmod(tEnd * 2.5, 1.0))).margin(1e-5f));
-        CHECK(phases[1] == Catch::Approx(static_cast<float>(std::fmod(tEnd * 5.0 + 0.25, 1.0))).margin(1e-5f));
-        CHECK(engSlow.freeSeconds() == Catch::Approx(tEnd).margin(1e-9));
+        // The block's last control tick reads the free clock at sample 4792 (ticks every 8 samples): Mod 1's phase
+        // is frac(t * 2.5), Mod 2's (following at x2, with its own 90 degrees) frac(t * 5.0 + 90/360).
+        const auto& t = engSlow.telemetry();
+        const double tTick =
+            static_cast<double>((total - 1) / pf::Engine::kControlInterval * pf::Engine::kControlInterval) / fs;
+        CHECK(t.modClock[0] == Catch::Approx(tTick).margin(1e-9));
+        CHECK(t.modPhase[0] == Catch::Approx(static_cast<float>(std::fmod(tTick * 2.5, 1.0))).margin(1e-5f));
+        CHECK(t.modPhase[1] == Catch::Approx(static_cast<float>(std::fmod(tTick * 5.0 + 0.25, 1.0))).margin(1e-5f));
     }
 
-    // 2) MIDI noteOn retriggers Free R and 1-Shot lanes deterministically.
+    // 2) A MIDI note restarts Free R and Envelope modulators.
     {
         auto params = pf::Params::defaults();
-        params[pf::ParamId::lane1On] = 1.0f;
-        params[pf::ParamId::lane1Mode] = static_cast<float>(pf::LaneMode::freeRetrig);
-        params[pf::ParamId::lane1Hz] = 4.0f;
-        params[pf::ParamId::lane1Phase] = 0.0f;
-        params[pf::ParamId::lane2On] = 1.0f;
-        params[pf::ParamId::lane2Mode] = static_cast<float>(pf::LaneMode::oneShot);
-        params[pf::ParamId::lane2Rate] = 9.0f; // 1/16 = 0.25 qn
-        params[pf::ParamId::lane2Phase] = 0.0f;
+        params[pf::ParamId::mod1On] = 1.0f;
+        params[pf::ParamId::mod1Mode] = static_cast<float>(pf::ModMode::freeRetrig);
+        params[pf::ParamId::mod1Hz] = 4.0f;
+        params[pf::ParamId::mod1Phase] = 0.0f;
+        params[pf::ParamId::mod2On] = 1.0f;
+        params[pf::ParamId::mod2Mode] = static_cast<float>(pf::ModMode::oneShot);
+        params[pf::ParamId::mod2Rate] = 9.0f; // 1/16 = 0.25 qn
+        params[pf::ParamId::mod2Phase] = 0.0f;
 
         pf::Engine eng;
         eng.prepare(fs, 256, 4);
         std::vector<float> l(4800, 0.1f), r(4800, 0.1f);
         eng.process(params, {120.0, 0.0, true}, l.data(), r.data(), 4800);
-        CHECK(eng.noteSeconds() > 0.09);
-        CHECK(eng.lanePhases()[1] < 0.99999f);
+        CHECK(eng.telemetry().modClock[0] > 0.09);
+        CHECK(eng.telemetry().modPhase[1] < 0.99999f);
 
-        // Process long enough for 1-Shot (0.25 qn = 0.125 s at 120 BPM) to saturate.
+        // Long enough for the envelope (0.25 qn = 0.125 s at 120 BPM) to reach its end and hold it.
         eng.process(params, {120.0, 0.2, true}, l.data(), r.data(), 4800);
-        CHECK(eng.lanePhases()[1] > 0.999f);
+        CHECK(eng.telemetry().modPhase[1] > 0.999f);
 
-        // Retrigger via MIDI noteOn -> resets noteSeconds and restarts both Free R and 1-Shot near 0!
+        // A note restarts the note clock: Free R and the envelope start again near 0.
         eng.noteOn(48);
         std::vector<float> tinyL(16, 0.1f), tinyR(16, 0.1f);
         eng.process(params, {120.0, 0.4, true}, tinyL.data(), tinyR.data(), 16);
-        CHECK(eng.noteSeconds() == Catch::Approx(15.0 / fs).margin(1e-9));
-        CHECK(eng.lanePhases()[0] < 0.01f);
-        CHECK(eng.lanePhases()[1] < 0.01f);
+        CHECK(eng.telemetry().modClock[0] == Catch::Approx(8.0 / fs).margin(1e-9));
+        CHECK(eng.telemetry().modPhase[0] < 0.01f);
+        CHECK(eng.telemetry().modPhase[1] < 0.01f);
     }
 
-    // 3) Bit-exact block-size independence with Free and Free R lanes active.
+    // 3) Bit-exact block-size independence with Free and Free R modulators active.
     {
         auto params = makeFreeParams();
-        params[pf::ParamId::lane3On] = 1.0f;
-        params[pf::ParamId::lane3Mode] = static_cast<float>(pf::LaneMode::freeRetrig);
-        params[pf::ParamId::lane3Hz] = 3.2f;
-        params[pf::ParamId::lane3Depth] = 0.5f;
+        params[pf::ParamId::mod3On] = 1.0f;
+        params[pf::ParamId::mod3Mode] = static_cast<float>(pf::ModMode::freeRetrig);
+        params[pf::ParamId::mod3Hz] = 3.2f;
+        auto routes3 = routes;
+        routes3[31] = pf::makeRoute(pf::ModSource::mod3, pf::ParamId::freq, 0.25f);
 
         auto renderChunked = [&](int chunkSize) {
             pf::Engine eng;
             eng.prepare(fs, 512, 4);
+            eng.setRoutes(routes3);
             std::vector<float> l(1024), r(1024);
             for (int i = 0; i < 1024; ++i) {
                 l[static_cast<std::size_t>(i)] = static_cast<float>(0.4 * std::sin(kTwoPi * 165.0 * i / fs));
@@ -790,4 +815,86 @@ TEST_CASE(
             }
         }
     }
+}
+
+TEST_CASE("Key tracks the played note through its route, gliding 90% of the way in the Glide time", "[engine]") {
+    constexpr double fs = 48000.0;
+    constexpr int block = 48; // 1 ms
+    auto eng = std::make_unique<pf::Engine>();
+    eng->prepare(fs, block, 2);
+    eng->setRoutes(routesWith({pf::makeRoute(pf::ModSource::key, pf::ParamId::freq, pf::kKeyFreqAmount)}));
+    auto params = pf::Params::defaults();
+    params[pf::ParamId::glide] = 100.0f;
+    std::array<float, block> l{}, r{};
+    eng->process(params, {172.0, 0.0, false}, l.data(), r.data(), block);
+    CHECK(played(*eng, pf::ParamId::freq) == Catch::Approx(0.0f).margin(1e-6f)); // no note yet: F1
+    eng->noteOn(53);                                                             // F3, 24 semitones above F1
+    for (int ms = 0; ms < 100; ++ms)
+        eng->process(params, {172.0, 0.0, false}, l.data(), r.data(), block);
+    // 90% of 24 st after the Glide time, less Freq's 4 ms smoothing and the 8-sample control tick.
+    CHECK(played(*eng, pf::ParamId::freq) == Catch::Approx(21.6f).margin(0.6f));
+    for (int ms = 0; ms < 900; ++ms)
+        eng->process(params, {172.0, 0.0, false}, l.data(), r.data(), block);
+    CHECK(played(*eng, pf::ParamId::freq) == Catch::Approx(24.0f).margin(0.01f));
+    CHECK(eng->telemetry().note == 53);
+    // Let go: the note stays where it was played (the poles do not fall back to F1), and so on all-notes-off.
+    eng->noteOff(53);
+    eng->process(params, {172.0, 0.0, false}, l.data(), r.data(), block);
+    CHECK(played(*eng, pf::ParamId::freq) == Catch::Approx(24.0f).margin(0.01f));
+    eng->allNotesOff();
+    for (int ms = 0; ms < 100; ++ms)
+        eng->process(params, {172.0, 0.0, false}, l.data(), r.data(), block);
+    CHECK(played(*eng, pf::ParamId::freq) == Catch::Approx(24.0f).margin(0.01f));
+    // The whole keyboard: C8 (MIDI 108) is 79 st above F1, past Freq's set range.
+    params[pf::ParamId::glide] = 0.0f;
+    eng->noteOn(108);
+    for (int ms = 0; ms < 50; ++ms)
+        eng->process(params, {172.0, 0.0, false}, l.data(), r.data(), block);
+    CHECK(played(*eng, pf::ParamId::freq) == Catch::Approx(79.0f).margin(0.01f));
+}
+
+TEST_CASE("A macro moves what it is routed to, and the engine reports every played value", "[engine]") {
+    auto eng = std::make_unique<pf::Engine>();
+    eng->prepare(48000.0, 256, 4);
+    pf::ModRoutes routes{};
+    routes[0] = pf::makeRoute(pf::ModSource::macro1, pf::ParamId::morphX, 0.8f);
+    routes[1] = pf::makeRoute(pf::ModSource::macro1, pf::ParamId::outputGain, -0.1f);
+    eng->setRoutes(routes);
+    auto params = pf::Params::defaults();
+    params[pf::ParamId::macro1] = 1.0f;
+    std::array<float, 256> l{}, r{};
+    for (int b = 0; b < 20; ++b)
+        eng->process(params, {172.0, 0.0, false}, l.data(), r.data(), 256);
+    const auto& t = eng->telemetry();
+    CHECK(t.played[static_cast<std::size_t>(pf::ParamId::morphX)] == Catch::Approx(0.76f).margin(1e-4f));
+    CHECK(t.played[static_cast<std::size_t>(pf::ParamId::outputGain)] == Catch::Approx(-1.2f).margin(1e-3f));
+    CHECK(t.source[static_cast<std::size_t>(pf::ModSource::macro1)] == 1.0f);
+    CHECK(t.route[0] == Catch::Approx(0.8f));
+    CHECK(t.played[static_cast<std::size_t>(pf::ParamId::cube)] == params[pf::ParamId::cube]);
+    // Silence: not active once 300 ms have passed with nothing above -80 dBFS.
+    CHECK_FALSE(t.active);
+}
+
+TEST_CASE("The engine is active while audio flows and for 300 ms after", "[engine]") {
+    auto eng = std::make_unique<pf::Engine>();
+    eng->prepare(48000.0, 480, 4);
+    auto params = pf::Params::defaults();
+    std::array<float, 480> l{}, r{};
+    l.fill(0.1f);
+    r.fill(0.1f);
+    eng->process(params, {172.0, 0.0, false}, l.data(), r.data(), 480);
+    CHECK(eng->telemetry().active);
+    CHECK(eng->telemetry().inPeakL == Catch::Approx(0.1f));
+    for (int b = 0; b < 25; ++b) { // 250 ms of silence: still ringing out
+        l.fill(0.0f);
+        r.fill(0.0f);
+        eng->process(params, {172.0, 0.0, false}, l.data(), r.data(), 480);
+    }
+    CHECK(eng->telemetry().active);
+    for (int b = 0; b < 10; ++b) {
+        l.fill(0.0f);
+        r.fill(0.0f);
+        eng->process(params, {172.0, 0.0, false}, l.data(), r.data(), 480);
+    }
+    CHECK_FALSE(eng->telemetry().active);
 }

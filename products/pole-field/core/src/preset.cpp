@@ -4,6 +4,10 @@
 #include <hba/core/preset_json.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <string_view>
 
 namespace pf {
@@ -11,16 +15,84 @@ namespace pf {
 namespace {
 using Json = hba::core::Json;
 
-std::optional<float> readValue(const ParamSpec& spec, const Json& value) {
-    return hba::core::readParamJson(spec, value, clampToRange);
+// A float as the shortest decimal that reads back as the same float: 0.72f is written "0.72".
+double cleanFloat(float value) {
+    if (!std::isfinite(value))
+        return 0.0;
+    std::array<char, 32> buf{};
+    for (int digits = 1; digits <= 9; ++digits) {
+        std::snprintf(buf.data(), buf.size(), "%.*g", digits, static_cast<double>(value));
+        if (std::strtof(buf.data(), nullptr) == value)
+            break;
+    }
+    return std::strtod(buf.data(), nullptr);
 }
 
-Json writeValue(const ParamSpec& spec, float real) { return hba::core::writeParamJson(spec, real, clampToRange); }
+Json cleanPoints(Json points) {
+    for (auto& point : points)
+        if (point.is_array())
+            for (std::size_t i = 0; i < std::min<std::size_t>(3, point.size()); ++i)
+                if (point[i].is_number())
+                    point[i] = cleanFloat(point[i].get<float>());
+    return points;
+}
 
-std::string curveKey(int lane) { return hba::core::curveKey(lane); }
-int laneOfCurveKey(const std::string& key) { return hba::core::laneOfCurveKey(key, kLaneCount); }
-std::optional<Curve> readCurve(const Json& value) { return hba::core::readCurveJson(value); }
-Json writeCurve(const Curve& curve) { return hba::core::writeCurveJson(curve); }
+std::optional<float> readValue(const ParamSpec& spec, const Json& value) {
+    return hba::core::readParamJson(spec, value, clampValue);
+}
+
+Json writeValue(const ParamSpec& spec, float real) {
+    Json value = hba::core::writeParamJson(spec, real, clampValue);
+    if (value.is_number_float())
+        return cleanFloat(value.get<float>());
+    return value;
+}
+
+std::optional<ModDest> findDest(const std::string& key) {
+    const auto id = findParam(key);
+    return id ? modDestFor(*id) : std::nullopt;
+}
+
+std::optional<ModRoute> readRoute(const Json& entry, bool strictMap) {
+    return hba::core::readRouteJson<ModRoute>(
+        entry, [](const std::string& name) { return findModSource(name); }, findDest, strictMap);
+}
+
+Json writeRoutes(const ModRoutes& routes, bool everySlot) {
+    Json list = hba::core::writeRoutesJson(
+        routes, everySlot, [](ModSource s) { return modSourceInfo(s).name; },
+        [](ModDest d) { return spec(modDestInfo(d).param).key; });
+    for (auto& entry : list) {
+        entry["amount"] = cleanFloat(entry["amount"].get<float>());
+        if (entry.contains("map"))
+            entry["map"] = cleanPoints(entry["map"]);
+    }
+    return list;
+}
+
+Json writeMacroNames(const MacroNames& names) {
+    Json list = Json::array();
+    for (const auto& name : names)
+        list.push_back(name);
+    return list;
+}
+
+std::optional<MacroNames> readMacroNames(const Json& value) {
+    if (!value.is_array() || value.size() > static_cast<std::size_t>(kMacroCount) ||
+        !std::all_of(value.begin(), value.end(), [](const Json& n) { return n.is_string(); }))
+        return std::nullopt;
+    MacroNames names{};
+    for (std::size_t k = 0; k < value.size(); ++k)
+        names[k] = value[k].get<std::string>();
+    return names;
+}
+
+int modOfCurveKey(const std::string& key) {
+    for (int m = 0; m < kModCount; ++m)
+        if (key == modCurveKey(m))
+            return m;
+    return -1;
+}
 
 std::optional<CornerSpec> readCorner(const Json& value) {
     if (!value.is_object()) return std::nullopt;
@@ -105,50 +177,38 @@ Json writeImprint(const ImprintData& imprint) {
 }
 
 void fail(std::string* error, std::string message) {
-    if (error != nullptr) *error = std::move(message);
+    if (error != nullptr)
+        *error = std::move(message);
 }
-}
+} // namespace
+
+std::string modCurveKey(int mod) { return "mod" + std::to_string(std::clamp(mod, 0, kModCount - 1) + 1) + "Curve"; }
+
+bool presetCarries(ParamId id) noexcept { return id != ParamId::quality; }
 
 std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
     const Json root = Json::parse(json, nullptr, false);
-    if (!root.is_object()) {
+    if (root.is_discarded() || !root.is_object()) {
         fail(error, "preset is not a JSON object");
         return std::nullopt;
     }
-
+    if (!root.contains("version") || !root["version"].is_number_integer() ||
+        root["version"].get<int>() < kPresetVersion) {
+        fail(error, "made by Pole Field 1.x: its lanes and values are in another form");
+        return std::nullopt;
+    }
     Preset preset;
-    for (const auto& [key, value] : root.items()) {
-        if (key == "name" || key == "category") {
-            if (!value.is_string()) {
-                fail(error, "\"" + key + "\" must be a string");
-                return std::nullopt;
-            }
-            (key == "name" ? preset.name : preset.category) = value.get<std::string>();
-            continue;
-        }
-        if (key == "imprint") {
-            const auto imp = readImprint(value);
-            if (!imp) {
-                fail(error, "bad imprint object");
-                return std::nullopt;
-            }
-            preset.imprint = *imp;
-            continue;
-        }
-        if (const int lane = laneOfCurveKey(key); lane >= 0) {
-            const auto curve = readCurve(value);
-            if (!curve) {
-                fail(error, "bad value for \"" + key + "\"");
-                return std::nullopt;
-            }
-            preset.curves[static_cast<std::size_t>(lane)] = *curve;
-            continue;
-        }
+    preset.name = hba::core::jsonStringOr(root, "name", {});
+    preset.category = hba::core::jsonStringOr(root, "category", "General");
+
+    if (!root.contains("params") || !root["params"].is_object()) {
+        fail(error, "\"params\" must be an object");
+        return std::nullopt;
+    }
+    for (const auto& [key, value] : root["params"].items()) {
         const auto id = findParam(key);
-        if (!id) {
-            fail(error, "unknown parameter \"" + key + "\"");
-            return std::nullopt;
-        }
+        if (!id)
+            continue; // a key another version wrote
         const auto real = readValue(spec(*id), value);
         if (!real) {
             fail(error, "bad value for \"" + key + "\"");
@@ -156,21 +216,74 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
         }
         preset.params[*id] = *real;
     }
+
+    if (root.contains("modMatrix")) {
+        const auto& list = root["modMatrix"];
+        if (!list.is_array() || list.size() > static_cast<std::size_t>(kModSlotCount)) {
+            fail(error, "\"modMatrix\" must be a list of up to " + std::to_string(kModSlotCount) + " routes");
+            return std::nullopt;
+        }
+        preset.routes = {};
+        for (std::size_t slot = 0; slot < list.size(); ++slot) {
+            const auto route = readRoute(list[slot], true);
+            if (!route) {
+                fail(error, "bad route " + std::to_string(slot + 1) + " in \"modMatrix\"");
+                return std::nullopt;
+            }
+            preset.routes[slot] = *route;
+        }
+        // A preset with its own routes and no names has no macro jobs to name.
+        preset.macroNames = {};
+    }
+    if (root.contains("macroNames")) {
+        const auto names = readMacroNames(root["macroNames"]);
+        if (!names) {
+            fail(error, "\"macroNames\" must be a list of up to eight names");
+            return std::nullopt;
+        }
+        preset.macroNames = *names;
+    }
+    for (const auto& [key, value] : root.items()) {
+        const int m = modOfCurveKey(key);
+        if (m < 0)
+            continue;
+        const auto curve = hba::core::readCurveJson(value);
+        if (!curve) {
+            fail(error, "bad value for \"" + key + "\"");
+            return std::nullopt;
+        }
+        preset.curves[static_cast<std::size_t>(m)] = *curve;
+    }
+    if (root.contains("imprint")) {
+        const auto imp = readImprint(root["imprint"]);
+        if (!imp) {
+            fail(error, "bad imprint object");
+            return std::nullopt;
+        }
+        preset.imprint = *imp;
+    }
     return preset;
 }
 
 std::string serialisePreset(const Preset& preset) {
     Json root = Json::object();
+    root["format"] = "pole-field-preset";
+    root["version"] = kPresetVersion;
     root["name"] = preset.name;
     root["category"] = preset.category;
-    for (std::size_t i = 0; i < kParams.size(); ++i)
-        root[std::string(kParams[i].key)] = writeValue(kParams[i], preset.params.values[i]);
-    for (int lane = 0; lane < kLaneCount; ++lane)
-        if (preset.params.choice(laneParam(lane, LaneField::shape)) == static_cast<int>(LaneShape::custom))
-            root[curveKey(lane)] = writeCurve(preset.curves[static_cast<std::size_t>(lane)]);
+    Json params = Json::object();
+    for (const auto& s : kParams)
+        if (presetCarries(s.id))
+            params[std::string(s.key)] = writeValue(s, preset.params[s.id]);
+    root["params"] = std::move(params);
+    root["macroNames"] = writeMacroNames(preset.macroNames);
+    root["modMatrix"] = writeRoutes(preset.routes, false);
+    for (int m = 0; m < kModCount; ++m)
+        if (preset.params.choice(modParam(m, ModField::shape)) == static_cast<int>(ModShape::custom))
+            root[modCurveKey(m)] = cleanPoints(hba::core::writeCurveJson(preset.curves[static_cast<std::size_t>(m)]));
     if (preset.imprint.hasAny())
         root["imprint"] = writeImprint(preset.imprint);
-    return root.dump(2) + "\n";
+    return root.dump(4) + "\n";
 }
 
 std::optional<ImprintData> parseImprint(std::string_view json) {
@@ -180,4 +293,45 @@ std::optional<ImprintData> parseImprint(std::string_view json) {
 
 std::string serialiseImprint(const ImprintData& imprint) { return writeImprint(imprint).dump(); }
 
+ModRoutes parseRoutes(std::string_view json) {
+    ModRoutes routes{};
+    const Json list = Json::parse(json, nullptr, false);
+    if (!list.is_array())
+        return defaultRoutes(); // unreadable: the default routes rather than none
+    for (std::size_t slot = 0; slot < std::min(list.size(), routes.size()); ++slot)
+        routes[slot] = readRoute(list[slot], false).value_or(ModRoute{});
+    return routes;
 }
+
+std::string serialiseRoutes(const ModRoutes& routes) { return writeRoutes(routes, true).dump(); }
+
+std::optional<MacroNames> parseMacroNames(std::string_view json) {
+    const Json value = Json::parse(json, nullptr, false);
+    return value.is_discarded() ? std::nullopt : readMacroNames(value);
+}
+
+std::string serialiseMacroNames(const MacroNames& names) { return writeMacroNames(names).dump(); }
+
+std::optional<ModCurves> parseModCurves(std::string_view json) {
+    const Json value = Json::parse(json, nullptr, false);
+    if (!value.is_object())
+        return std::nullopt;
+    ModCurves curves = defaultModCurves();
+    for (int m = 0; m < kModCount; ++m) {
+        const auto it = value.find(modCurveKey(m));
+        if (it == value.end())
+            continue;
+        if (const auto curve = hba::core::readCurveJson(*it))
+            curves[static_cast<std::size_t>(m)] = *curve;
+    }
+    return curves;
+}
+
+std::string serialiseModCurves(const ModCurves& curves) {
+    Json j = Json::object();
+    for (int m = 0; m < kModCount; ++m)
+        j[modCurveKey(m)] = hba::core::writeCurveJson(curves[static_cast<std::size_t>(m)]);
+    return j.dump();
+}
+
+} // namespace pf

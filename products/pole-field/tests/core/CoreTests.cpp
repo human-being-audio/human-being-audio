@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pf/cubes.h"
-#include "pf/lanes.h"
+#include "pf/modulation.h"
+#include "pf/modulators.h"
 #include "pf/params.h"
 #include "pf/preset.h"
+#include "pf/response.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -11,9 +13,14 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <sstream>
+#include <string>
 #include <vector>
 
-TEST_CASE("Parameter table maps and formats cleanly", "[core]") {
+TEST_CASE("Parameter table maps, formats and parses every value back", "[core]") {
     for (int i = 0; i < pf::kParamCount; ++i) {
         const auto id = static_cast<pf::ParamId>(i);
         const auto& s = pf::spec(id);
@@ -21,80 +28,99 @@ TEST_CASE("Parameter table maps and formats cleanly", "[core]") {
         const float norm = pf::toNormalised(s, s.def);
         REQUIRE(norm >= 0.0f);
         REQUIRE(norm <= 1.0f);
-        const float back = pf::fromNormalised(s, norm);
-        REQUIRE(back == Catch::Approx(s.def).margin(1e-3f));
-        REQUIRE(!pf::formatValue(s, s.def).empty());
+        REQUIRE(pf::fromNormalised(s, norm) == Catch::Approx(s.def).margin(1e-3f));
+        // What a value shows reads back as the value it shows (typed in the editor or the host).
+        for (const float t : {0.0f, 0.13f, 0.5f, 0.87f, 1.0f}) {
+            const float v = pf::fromNormalised(s, t);
+            const auto text = pf::formatValue(s, v);
+            REQUIRE(!text.empty());
+            const auto back = pf::parseValueText(s, text);
+            CAPTURE(s.key, v, text);
+            REQUIRE(back.has_value());
+            REQUIRE(pf::formatValue(s, *back) == text);
+        }
     }
+    CHECK(pf::formatValue(pf::spec(pf::ParamId::subSplit), 110.0f).rfind("110 Hz", 0) == 0);
+    CHECK(pf::parseValueText(pf::spec(pf::ParamId::freq), "-12 st") == Catch::Approx(-12.0f));
+    CHECK(pf::parseValueText(pf::spec(pf::ParamId::envRelease), "0.5 s") == Catch::Approx(500.0f));
+    CHECK(pf::parseValueText(pf::spec(pf::ParamId::quality), "8") == Catch::Approx(2.0f));
+    CHECK(pf::parseValueText(pf::spec(pf::ParamId::drivePos), "between") == Catch::Approx(1.0f));
+    CHECK(pf::formatValue(pf::spec(pf::ParamId::mod1Speed), 1.5f) == std::string("\xc3\x97") + "1.5");
 }
 
-TEST_CASE("All factory Z-plane cubes resolve strictly inside stability bounds", "[core]") {
+TEST_CASE("Host order: eight macros first, 40 automatable in whole banks, the rest setup", "[core]") {
+    int automatable = 0;
+    for (const auto& s : pf::kParams)
+        automatable += s.automatable ? 1 : 0;
+    CHECK(automatable == pf::kAutomatableCount);
+    CHECK(automatable <= 64);
+    CHECK(automatable % 8 == 0);
+    for (int k = 0; k < pf::kMacroCount; ++k) {
+        CHECK(static_cast<int>(pf::macroParam(k)) == k);
+        CHECK(pf::spec(pf::macroParam(k)).def == 0.0f);
+        CHECK_FALSE(pf::modDestFor(pf::macroParam(k)).has_value());
+    }
+    CHECK_FALSE(pf::spec(pf::ParamId::quality).automatable);
+    CHECK(pf::spec(pf::ParamId::mod4Speed).automatable);
+}
+
+TEST_CASE("Key and Bend track Freq one semitone per semitone at +100%", "[core]") {
+    auto params = pf::Params::defaults();
+    pf::ModRoutes routes{};
+    routes[0] = pf::makeRoute(pf::ModSource::key, pf::ParamId::freq, pf::kKeyFreqAmount);
+    routes[1] = pf::makeRoute(pf::ModSource::bend, pf::ParamId::freq, pf::kBendFreqAmount);
+    pf::ModSourceValues sources{};
+    sources[static_cast<std::size_t>(pf::ModSource::key)] = pf::keySourceValue(53.0); // F3: 24 st above F1
+    sources[static_cast<std::size_t>(pf::ModSource::bend)] = pf::bendSourceValue(-2.0);
+    const auto played = pf::applySums(params, pf::modSums(routes, sources));
+    CHECK(played[pf::ParamId::freq] == Catch::Approx(22.0f).margin(1e-5f));
+    // Before any note Key is 0: F1, the poles where Freq puts them.
+    CHECK(pf::keySourceValue(pf::kKeyRootMidi) == 0.0);
+    // High notes track past Freq's set range (+-48): C7 (MIDI 96) is 67 st above F1, from a Freq set to +12.
+    params[pf::ParamId::freq] = 12.0f;
+    sources[static_cast<std::size_t>(pf::ModSource::key)] = pf::keySourceValue(96.0);
+    sources[static_cast<std::size_t>(pf::ModSource::bend)] = 0.0;
+    CHECK(pf::applySums(params, pf::modSums(routes, sources))[pf::ParamId::freq] == Catch::Approx(79.0f).margin(1e-4f));
+}
+
+TEST_CASE("Routes with no response map play exactly what the source sends", "[core]") {
+    auto params = pf::Params::defaults();
+    pf::ModRoutes routes = pf::defaultRoutes();
+    pf::ModSourceValues sources{};
+    for (std::size_t s = 1; s < sources.size(); ++s)
+        sources[s] = pf::kModSources[s].bipolar ? 0.37 - 0.05 * static_cast<double>(s) : 0.05 * static_cast<double>(s);
+    std::array<float, pf::kModSlotCount> sends{};
+    (void)pf::modSums(routes, sources, sends);
+    for (std::size_t r = 0; r < routes.size(); ++r) {
+        const auto& route = routes[r];
+        const double expected =
+            route.active() ? sources[static_cast<std::size_t>(route.source)] * static_cast<double>(route.amount) : 0.0;
+        CHECK(static_cast<double>(sends[r]) == static_cast<double>(static_cast<float>(expected)));
+    }
+    // Nothing routed: every destination plays its value as set, exactly.
+    const auto rest = pf::applySums(params, pf::modSums(pf::ModRoutes{}, sources));
+    CHECK(rest == params);
+}
+
+TEST_CASE("All factory cubes resolve strictly inside the unit circle and draw finite responses", "[core]") {
     for (int c = 0; c < pf::kNumCubes; ++c) {
-        for (float x : { 0.0f, 0.5f, 1.0f }) {
-            for (float y : { 0.0f, 0.5f, 1.0f }) {
-                for (float z : { 0.0f, 1.0f }) {
+        for (float x : {0.0f, 0.5f, 1.0f}) {
+            for (float y : {0.0f, 0.5f, 1.0f}) {
+                for (float z : {0.0f, 1.0f}) {
                     const auto lat = pf::resolveLattice(c, x, y, z, 0.0f, 1.0f, 0.5f, 2.0f);
                     REQUIRE(std::isfinite(lat.makeupLinear));
                     for (const auto& s : lat.stages) {
-                        const auto zp = pf::stageZPoint(s, 48000.0);
+                        const auto zp = pf::response::zPoint(s, 48000.0);
                         REQUIRE(zp.poleR > 0.0f);
                         REQUIRE(zp.poleR < 1.0f);
                         REQUIRE(std::isfinite(zp.poleTheta));
                     }
-                    const float db = pf::evaluateMagnitudeDb(lat, pf::kNumStages, 0, 1000.0, 48000.0);
-                    REQUIRE(std::isfinite(db));
+                    const auto h = pf::response::latticeResponse(lat, {}, 1000.0, 192000.0);
+                    REQUIRE(std::isfinite(std::abs(h)));
                 }
             }
         }
     }
-}
-
-TEST_CASE("Burg LPC audio imprint recovers synthetic formant frequency", "[core]") {
-    constexpr double fs = 48000.0;
-    constexpr int n = 4096;
-    std::vector<float> audio(n, 0.0f);
-    // Synthesise a crisp multi-formant signal centred strongly at 1200 Hz + 2800 Hz.
-    for (int i = 0; i < n; ++i) {
-        const double t = static_cast<double>(i) / fs;
-        const double env = std::exp(-t * 4.0);
-        audio[static_cast<std::size_t>(i)] = static_cast<float>(
-            env * (0.7 * std::sin(2.0 * 3.141592653589793 * 1200.0 * t)
-                 + 0.45 * std::sin(2.0 * 3.141592653589793 * 2800.0 * t)
-                 + 0.25 * std::sin(2.0 * 3.141592653589793 * 480.0 * t)));
-    }
-    const auto corner = pf::imprintFromAudio(audio, fs);
-    bool found1200 = false;
-    bool found2800 = false;
-    for (const auto& st : corner.stages) {
-        REQUIRE(std::isfinite(st.poleHz));
-        REQUIRE(st.poleHz >= 55.0f);
-        REQUIRE(st.poleQ >= 1.2f);
-        if (std::abs(st.poleHz - 1200.0f) < 90.0f) found1200 = true;
-        if (std::abs(st.poleHz - 2800.0f) < 180.0f) found2800 = true;
-    }
-    REQUIRE(found1200);
-    REQUIRE(found2800);
-}
-
-TEST_CASE("Preset JSON round-trips parameters, custom curves, and imprint", "[core]") {
-    pf::Preset p;
-    p.name = "Roundtrip";
-    p.category = "Neuro";
-    p.params[pf::ParamId::morphX] = 0.77f;
-    p.params[pf::ParamId::cube] = 7.0f;
-    p.params[pf::ParamId::lane1Shape] = static_cast<float>(pf::LaneShape::custom);
-    p.curves[0] = pf::curves::triangle();
-    p.imprint.active = true;
-    p.imprint.corner = pf::cubeAt(0).corners[0];
-
-    const auto text = pf::serialisePreset(p);
-    std::string err;
-    const auto loaded = pf::parsePreset(text, &err);
-    REQUIRE(loaded.has_value());
-    REQUIRE(loaded->name == "Roundtrip");
-    REQUIRE(loaded->params[pf::ParamId::morphX] == Catch::Approx(0.77f).margin(1e-4f));
-    REQUIRE(loaded->curves[0] == p.curves[0]);
-    REQUIRE(loaded->imprint.active);
-    REQUIRE(loaded->imprint.corner.stages[0].poleHz == Catch::Approx(p.imprint.corner.stages[0].poleHz));
 }
 
 TEST_CASE("All 12 cubes x 8 corners x 3 topologies have bounded passband auto-makeup", "[core]") {
@@ -106,16 +132,18 @@ TEST_CASE("All 12 cubes x 8 corners x 3 topologies have bounded passband auto-ma
                     for (float x : {0.0f, 1.0f}) {
                         const auto lat =
                             pf::resolveLattice(c, x, y, z, 0.0f, 0.55f, 0.0f, 0.0f, nullptr, pf::kNumStages, topo);
+                        pf::response::LatticeSetting setting;
+                        setting.topology = static_cast<pf::Topology>(topo);
                         double linPow = 0.0;
-                        float maxDb = -200.0f;
+                        double maxDb = -200.0;
                         constexpr int kProbes = 25;
                         for (int i = 0; i < kProbes; ++i) {
                             const double t = static_cast<double>(i) / static_cast<double>(kProbes - 1);
                             const double hz = 75.0 * std::pow(12500.0 / 75.0, t);
-                            const float db = pf::evaluateMagnitudeDb(lat, pf::kNumStages, topo, hz, fs);
+                            const double lin = std::abs(pf::response::latticeResponse(lat, setting, hz, fs));
+                            const double db = 20.0 * std::log10(std::max(lin, 1.0e-6));
                             REQUIRE(std::isfinite(db));
                             maxDb = std::max(maxDb, db);
-                            const double lin = std::pow(10.0, static_cast<double>(db) / 20.0);
                             linPow += lin * lin;
                         }
                         const double rmsDb = 10.0 * std::log10(std::max(linPow / kProbes, 1e-12));
@@ -123,12 +151,113 @@ TEST_CASE("All 12 cubes x 8 corners x 3 topologies have bounded passband auto-ma
                                      << ") rmsDb=" << rmsDb << " maxDb=" << maxDb);
                         REQUIRE(rmsDb > -10.0);
                         REQUIRE(rmsDb < 10.0);
-                        REQUIRE(maxDb < 28.0f);
+                        REQUIRE(maxDb < 28.0);
                     }
                 }
             }
         }
     }
+}
+
+TEST_CASE("Preset JSON round-trips parameters, routes with maps, macro names, curves and imprint", "[core]") {
+    pf::Preset p;
+    p.name = "Roundtrip";
+    p.category = "Neuro";
+    p.params[pf::ParamId::morphX] = 0.77f;
+    p.params[pf::ParamId::cube] = 7.0f;
+    p.params[pf::ParamId::mod1Shape] = static_cast<float>(pf::ModShape::custom);
+    p.curves[0] = hba::dsp::curves::triangle();
+    p.routes = {};
+    p.routes[0] = pf::makeRoute(pf::ModSource::mod1, pf::ParamId::freq, 0.25f);
+    p.routes[1] = pf::makeRoute(pf::ModSource::macro3, pf::ParamId::res, -0.5f,
+                                hba::dsp::maps::make({{0.0f, 0.0f, 0.0f, hba::dsp::Segment::smooth},
+                                                      {0.5f, 0.75f, 0.0f, hba::dsp::Segment::line},
+                                                      {1.0f, 1.0f, 0.0f, hba::dsp::Segment::line}}));
+    p.macroNames = {"Vowel", "Throat", "Bite", "", "", "", "", "Width"};
+    p.imprint.active = true;
+    p.imprint.corner = pf::cubeAt(0).corners[0];
+
+    const auto text = pf::serialisePreset(p);
+    std::string err;
+    const auto loaded = pf::parsePreset(text, &err);
+    REQUIRE(loaded.has_value());
+    CHECK(loaded->name == "Roundtrip");
+    CHECK(loaded->params[pf::ParamId::morphX] == Catch::Approx(0.77f).margin(1e-6f));
+    CHECK(loaded->curves[0] == p.curves[0]);
+    CHECK(loaded->routes == p.routes);
+    CHECK(loaded->macroNames == p.macroNames);
+    CHECK(loaded->imprint.active);
+    CHECK(loaded->imprint.corner.stages[0].poleHz == Catch::Approx(p.imprint.corner.stages[0].poleHz));
+    // A 1.x preset (flat keys, no version) is not read as this one.
+    CHECK_FALSE(pf::parsePreset(R"({"name": "Old", "morphX": 0.4})").has_value());
+    // Session strings keep every slot in place.
+    CHECK(pf::parseRoutes(pf::serialiseRoutes(p.routes)) == p.routes);
+    CHECK(pf::parseMacroNames(pf::serialiseMacroNames(p.macroNames)) == p.macroNames);
+    CHECK(pf::parseModCurves(pf::serialiseModCurves(p.curves)) == p.curves);
+}
+
+TEST_CASE("Every factory preset loads with eight named macros, its expression routes and free slots", "[core]") {
+    std::set<std::string> names;
+    int count = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(PF_PRESET_DIR)) {
+        if (entry.path().extension() != ".json")
+            continue;
+        std::ifstream in(entry.path());
+        std::stringstream text;
+        text << in.rdbuf();
+        std::string error;
+        const auto preset = pf::parsePreset(text.str(), &error);
+        CAPTURE(entry.path().filename().string(), error);
+        REQUIRE(preset.has_value());
+        ++count;
+        CHECK(names.insert(preset->name).second);
+        for (int k = 0; k < pf::kMacroCount; ++k) {
+            CHECK(!preset->macroNames[static_cast<std::size_t>(k)].empty());
+            CHECK(preset->params[pf::macroParam(k)] == 0.0f);
+            const bool routed = std::any_of(preset->routes.begin(), preset->routes.end(), [k](const pf::ModRoute& r) {
+                return r.active() && r.source == pf::macroSource(k);
+            });
+            CHECK(routed);
+        }
+        const auto used = std::count_if(preset->routes.begin(), preset->routes.end(),
+                                        [](const pf::ModRoute& r) { return r.active(); });
+        CHECK(used <= pf::kModSlotCount - 4);
+        for (const auto source :
+             {pf::ModSource::wheel, pf::ModSource::slide, pf::ModSource::pressure, pf::ModSource::bend}) {
+            CHECK(std::any_of(preset->routes.begin(), preset->routes.end(),
+                              [source](const pf::ModRoute& r) { return r.active() && r.source == source; }));
+        }
+    }
+    CHECK(count == 50);
+}
+
+TEST_CASE("Burg LPC audio imprint recovers synthetic formant frequency", "[core]") {
+    constexpr double fs = 48000.0;
+    constexpr int n = 4096;
+    std::vector<float> audio(n, 0.0f);
+    // Synthesise a crisp multi-formant signal centred strongly at 1200 Hz + 2800 Hz.
+    for (int i = 0; i < n; ++i) {
+        const double t = static_cast<double>(i) / fs;
+        const double env = std::exp(-t * 4.0);
+        audio[static_cast<std::size_t>(i)] =
+            static_cast<float>(env * (0.7 * std::sin(2.0 * 3.141592653589793 * 1200.0 * t) +
+                                      0.45 * std::sin(2.0 * 3.141592653589793 * 2800.0 * t) +
+                                      0.25 * std::sin(2.0 * 3.141592653589793 * 480.0 * t)));
+    }
+    const auto corner = pf::imprintFromAudio(audio, fs);
+    bool found1200 = false;
+    bool found2800 = false;
+    for (const auto& st : corner.stages) {
+        REQUIRE(std::isfinite(st.poleHz));
+        REQUIRE(st.poleHz >= 55.0f);
+        REQUIRE(st.poleQ >= 1.2f);
+        if (std::abs(st.poleHz - 1200.0f) < 90.0f)
+            found1200 = true;
+        if (std::abs(st.poleHz - 2800.0f) < 180.0f)
+            found2800 = true;
+    }
+    REQUIRE(found1200);
+    REQUIRE(found2800);
 }
 
 TEST_CASE("Rebuilt Burg LPC handles DC offset, 192 kHz decimation, and pure sine without duplicate stacking",
@@ -189,115 +318,4 @@ TEST_CASE("Multi-corner 4-slot Imprint JSON round-trips cleanly", "[core]") {
     REQUIRE_FALSE(loaded->imprint.slotEnabled(3));
     REQUIRE(loaded->imprint.active);
     REQUIRE(loaded->imprint.slotCorner(2).stages[0].poleHz == Catch::Approx(pf::cubeAt(3).corners[1].stages[0].poleHz));
-}
-
-TEST_CASE("Free Hz lane formatting, follower clock inheritance, and Env exclusion", "[core]") {
-    CHECK(pf::formatValue(pf::spec(pf::ParamId::subSplit), 110.0f) == "110 Hz");
-    CHECK(pf::formatValue(pf::spec(pf::ParamId::lane1Hz), 0.50f) == "0.50 Hz");
-    CHECK(pf::formatValue(pf::spec(pf::ParamId::lane1Hz), 12.5f) == "12.5 Hz");
-
-    auto p = pf::Params::defaults();
-    p[pf::ParamId::lane1Mode] = static_cast<float>(pf::LaneMode::freeRun);
-    p[pf::ParamId::lane1Hz] = 1.25f;
-    p[pf::ParamId::lane2Follow] = 1.0f; // Follow Lane 1
-    p[pf::ParamId::lane2Ratio] = 4.0f;  // x2
-    p[pf::ParamId::lane2Mode] = static_cast<float>(pf::LaneMode::sync);
-
-    CHECK(pf::laneUsesFreeClock(p, 0));
-    CHECK(pf::laneUsesFreeClock(p, 1));
-    CHECK(pf::laneEffectiveMode(p, 1) == pf::LaneMode::freeRun);
-    CHECK(pf::laneRateHz(p, 0) == Catch::Approx(1.25).margin(1e-6));
-    CHECK(pf::laneRateHz(p, 1) == Catch::Approx(2.50).margin(1e-6));
-
-    // Env-shaped lanes stay driven by the Envelope Follower even if mode is Free.
-    p[pf::ParamId::lane3Shape] = static_cast<float>(pf::LaneShape::env);
-    p[pf::ParamId::lane3Mode] = static_cast<float>(pf::LaneMode::freeRun);
-    CHECK_FALSE(pf::laneUsesFreeClock(p, 2));
-
-    // Preset JSON round-trips lane mode and Free Hz values.
-    pf::Preset preset;
-    preset.name = "FreeHzRoundtrip";
-    preset.category = "Neuro";
-    preset.params = p;
-    std::string err;
-    const auto reloaded = pf::parsePreset(pf::serialisePreset(preset), &err);
-    REQUIRE(reloaded.has_value());
-    CHECK(reloaded->params.choice(pf::ParamId::lane1Mode) == static_cast<int>(pf::LaneMode::freeRun));
-    CHECK(reloaded->params[pf::ParamId::lane1Hz] == Catch::Approx(1.25f).margin(1e-4f));
-}
-
-TEST_CASE("Per-block lane configs and target sums match the per-sample Params path bit-exactly", "[core]") {
-    // Per-sample reference: rebuild every lane config from Params on each call, handle the Env shape, scale by
-    // depth and Motion, then scan all lanes once per target.
-    const auto referenceSend = [](const pf::Params& p, const pf::LaneCurves& curves, int lane, double ppq, double env,
-                                  double notePpq, double freeSec, double noteSec) {
-        if (!p.on(pf::laneParam(lane, pf::LaneField::on)))
-            return 0.0;
-        const auto lanes = pf::extractLaneConfigs(p);
-        const int source = hba::dsp::resolveLaneSource(lanes, lane);
-        const auto shape = static_cast<pf::LaneShape>(
-            std::clamp(lanes[static_cast<std::size_t>(source)].shape, 0, static_cast<int>(pf::LaneShape::env)));
-        const double out = shape == pf::LaneShape::env
-                               ? std::clamp(env, 0.0, 1.0)
-                               : hba::dsp::evaluateLaneOutput(lanes, curves, lane, {ppq, notePpq, freeSec, noteSec});
-        return out * static_cast<double>(p[pf::laneParam(lane, pf::LaneField::depth)]) *
-               static_cast<double>(p[pf::ParamId::motion]);
-    };
-
-    pf::LaneCurves curves = pf::defaultLaneCurves();
-    curves[1] = pf::curves::triangle();
-    curves[2] = pf::curves::square();
-    curves[3] = pf::curves::rampUp();
-
-    std::uint32_t seed = 0x9e3779b9u;
-    const auto rnd = [&seed](int n) {
-        seed = seed * 1664525u + 1013904223u;
-        return static_cast<int>((seed >> 8) % static_cast<std::uint32_t>(n));
-    };
-
-    int checked = 0;
-    for (int trial = 0; trial < 64; ++trial) {
-        auto p = pf::Params::defaults();
-        p[pf::ParamId::motion] = 0.25f + 0.75f * static_cast<float>(rnd(100)) / 99.0f;
-        for (int l = 0; l < pf::kLaneCount; ++l) {
-            p[pf::laneParam(l, pf::LaneField::on)] = rnd(4) == 0 ? 0.0f : 1.0f;
-            p[pf::laneParam(l, pf::LaneField::rate)] = static_cast<float>(rnd(12));
-            p[pf::laneParam(l, pf::LaneField::phase)] = static_cast<float>(rnd(360));
-            p[pf::laneParam(l, pf::LaneField::depth)] = static_cast<float>(rnd(201) - 100) / 100.0f;
-            p[pf::laneParam(l, pf::LaneField::shape)] = static_cast<float>(rnd(8)); // includes Custom and Env
-            p[pf::laneParam(l, pf::LaneField::target)] = static_cast<float>(rnd(pf::kLaneTargetCount));
-            p[pf::laneParam(l, pf::LaneField::follow)] = static_cast<float>(rnd(5));
-            p[pf::laneParam(l, pf::LaneField::ratio)] = static_cast<float>(rnd(7));
-            p[pf::laneParam(l, pf::LaneField::mode)] = static_cast<float>(rnd(5));
-            p[pf::laneParam(l, pf::LaneField::hz)] = 0.05f + static_cast<float>(rnd(2000)) / 100.0f;
-        }
-
-        const pf::LaneConfigs cfgs = pf::extractLaneConfigs(p);
-        const auto targets = pf::laneTargets(p);
-        const double motion = static_cast<double>(p[pf::ParamId::motion]);
-        for (int n = 0; n < 200; ++n) {
-            const double ppq = 0.0137 * n + 0.5 * trial;
-            const double notePpq = 0.011 * n;
-            const double freeSec = 0.0071 * n + 0.3 * trial;
-            const double noteSec = 0.0053 * n;
-            const double env = 0.005 * n;
-
-            std::array<float, pf::kLaneCount> refSends{};
-            std::array<float, pf::kLaneCount> sends{};
-            for (int l = 0; l < pf::kLaneCount; ++l) {
-                const auto li = static_cast<std::size_t>(l);
-                refSends[li] = static_cast<float>(referenceSend(p, curves, l, ppq, env, notePpq, freeSec, noteSec));
-                sends[li] =
-                    static_cast<float>(pf::laneSend(cfgs, curves, l, {ppq, notePpq, freeSec, noteSec}, env, motion));
-                REQUIRE(sends[li] == refSends[li]);
-            }
-            const auto sums = pf::laneSums(targets, sends);
-            for (int t = 0; t < pf::kLaneTargetCount; ++t) {
-                const auto target = static_cast<pf::LaneTarget>(t);
-                REQUIRE(sums[static_cast<std::size_t>(t)] == pf::laneSum(p, refSends, target));
-                ++checked;
-            }
-        }
-    }
-    CHECK(checked == 64 * 200 * pf::kLaneTargetCount);
 }

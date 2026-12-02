@@ -19,7 +19,7 @@
   - `livecut-redux` — Breakbeat & spectral live slicer (JUCE 9 + Visage 1.0)
   - `datum` — Kick synthesizer with transient import and sidechain alignment (JUCE 9 + Visage 1.0)
   - `lineage` — Reese synthesizer with stereo print generation and stacking (JUCE 9 + Visage 1.0)
-  - `prism-vein` — Spectral color bass resonator, chord vocoder & Bark auto-tame FX (JUCE 9 + Visage 1.0)
+  - `prism-vein` — Chord resonator & spectral colour FX: Lattice, Comb, Vocoder & Freeze engines over a mono sub, with Bark auto-tame (JUCE 9 + Visage 1.0)
   - `ligature` — Chord, bass, arp, melody & harmonic bridge generator (JUCE 9 + Visage 1.0)
   - `valence` — Dual-filter HyperSaw & wavetable polyphonic synthesizer with inter-filter ADAA2 saturation (JUCE 9 + Visage 1.0)
 - `factory/`: Python release packaging (`factory/release/`), verification (`verify_product.py`, `verify_recall.py`), CI/quality tooling (`factory/quality/`), and offline audio demo renderer (`factory/showcase/`).

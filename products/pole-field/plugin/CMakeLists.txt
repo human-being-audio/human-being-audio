@@ -39,7 +39,9 @@ target_sources(PoleField PRIVATE
     src/PluginProcessor.cpp
     src/PluginProcessor.h
     src/Presets.cpp
-    src/Presets.h)
+    src/Presets.h
+    src/RouteStore.cpp
+    src/RouteStore.h)
 target_include_directories(PoleField PUBLIC src)
 target_include_directories(PoleField SYSTEM INTERFACE "${JUCE_SOURCE_DIR}/modules")
 

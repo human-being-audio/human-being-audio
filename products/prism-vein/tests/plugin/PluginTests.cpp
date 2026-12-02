@@ -6,107 +6,134 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <memory>
+#include <numbers>
+#include <set>
+#include <string>
 
-TEST_CASE(
-    "Prism Vein plugin loads all factory presets, recalls chord/curves/latency state, and handles MIDI expression",
-    "[plugin]") {
-    pv::PluginProcessor proc;
-    REQUIRE(proc.presets.count() >= 32);
+using namespace pv;
+using Catch::Approx;
 
-    // Verify Audio FX + Optional Sidechain bus layout support.
-    juce::AudioProcessor::BusesLayout stereoWithSc;
-    stereoWithSc.inputBuses.add(juce::AudioChannelSet::stereo());
-    stereoWithSc.inputBuses.add(juce::AudioChannelSet::stereo());
-    stereoWithSc.outputBuses.add(juce::AudioChannelSet::stereo());
-    CHECK(proc.isBusesLayoutSupported(stereoWithSc));
+namespace {
+struct ScopedJuceGui {
+    ScopedJuceGui() { juce::initialiseJuce_GUI(); }
+    ~ScopedJuceGui() { juce::shutdownJuce_GUI(); }
+};
 
-    juce::AudioProcessor::BusesLayout monoNoSc;
-    monoNoSc.inputBuses.add(juce::AudioChannelSet::mono());
-    monoNoSc.inputBuses.add(juce::AudioChannelSet::disabled());
-    monoNoSc.outputBuses.add(juce::AudioChannelSet::mono());
-    CHECK(proc.isBusesLayoutSupported(monoNoSc));
+juce::RangedAudioParameter& parameter(PluginProcessor& proc, ParamId id) {
+    auto* p = proc.state.getParameter(juce::String(std::string(spec(id).key)));
+    REQUIRE(p != nullptr);
+    return *p;
+}
 
-    proc.prepareToPlay(48000.0, 256);
-    // Default Quality is 2x: STFT latency plus the always-on Grit oversampler.
-    CHECK(proc.getLatencySamples() == pv::Engine::kFftSize + pv::Engine::gritLatencySamples(2));
+float real(PluginProcessor& proc, ParamId id) {
+    auto& p = parameter(proc, id);
+    return p.convertFrom0to1(p.getValue());
+}
 
-    // Load every factory preset and process a stereo audio block with live MIDI expression.
-    juce::AudioBuffer<float> buf(2, 256);
+void fill(juce::AudioBuffer<float>& buffer, double hz, double rate, int offset) {
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        for (int s = 0; s < buffer.getNumSamples(); ++s)
+            buffer.setSample(ch, s,
+                             static_cast<float>(0.35 * std::sin(2.0 * std::numbers::pi * hz * (offset + s) / rate)));
+}
+
+bool finite(const juce::AudioBuffer<float>& buffer) {
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        for (int s = 0; s < buffer.getNumSamples(); ++s)
+            if (!std::isfinite(buffer.getSample(ch, s)))
+                return false;
+    return true;
+}
+
+ModRoute route(ModSource source, ParamId dest, float amount) { return makeRoute(source, dest, amount); }
+} // namespace
+
+TEST_CASE("The 28 factory presets load in six categories and every one plays finite audio with MIDI",
+          "[plugin][presets]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    REQUIRE(proc->presets.count() == 28);
+    std::set<std::string> categories;
+    for (const auto& entry : proc->presets.entries())
+        categories.insert(entry.category);
+    CHECK(categories == std::set<std::string>{"Bass", "Drums", "Freeze", "Resonate", "Utility", "Vocode"});
+
+    proc->prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> buffer(2, 256);
     juce::MidiBuffer midi;
-    for (int i = 0; i < proc.presets.count(); ++i) {
-        proc.presets.load(i);
-        for (int ch = 0; ch < 2; ++ch) {
-            auto* ptr = buf.getWritePointer(ch);
-            for (int s = 0; s < 256; ++s)
-                ptr[s] = static_cast<float>(0.35 * std::sin(hba::dsp::kTwoPi * 110.0 * s / 48000.0));
-        }
-        midi.clear();
-        midi.addEvent(juce::MidiMessage::noteOn(1, 53, 0.85f), 0);
-        midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.85f), 0);
-        midi.addEvent(juce::MidiMessage::controllerEvent(1, 64, 127), 8); // Sustain pedal down
-        midi.addEvent(juce::MidiMessage::pitchWheel(1, 12288), 16);       // Pitch bend up
-        midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 96), 24);  // Mod wheel
-        proc.processBlock(buf, midi);
-
-        for (int ch = 0; ch < 2; ++ch) {
-            const auto* ptr = buf.getReadPointer(ch);
-            for (int s = 0; s < 256; ++s)
-                REQUIRE(std::isfinite(ptr[s]));
+    for (int i = 0; i < proc->presets.count(); ++i) {
+        CAPTURE(i);
+        proc->presets.load(i);
+        for (int block = 0; block < 24; ++block) {
+            fill(buffer, 110.0, 48000.0, block * 256);
+            midi.clear();
+            if (block == 1) {
+                midi.addEvent(juce::MidiMessage::noteOn(1, 53, 0.85f), 0);
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.85f), 0);
+                midi.addEvent(juce::MidiMessage::noteOn(1, 63, 0.85f), 3);
+                midi.addEvent(juce::MidiMessage::pitchWheel(1, 12288), 16);
+                midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 96), 24);
+                midi.addEvent(juce::MidiMessage::channelPressureChange(1, 80), 40);
+            }
+            proc->processBlock(buffer, midi);
+            REQUIRE(finite(buffer));
         }
     }
+}
 
-    // Large host offline block (> 4096 samples) processes cleanly without overflow.
-    juce::AudioBuffer<float> hugeBuf(2, 8192);
-    hugeBuf.clear();
-    midi.clear();
-    proc.processBlock(hugeBuf, midi);
-    for (int s = 0; s < 8192; ++s) {
-        REQUIRE(std::isfinite(hugeBuf.getSample(0, s)));
-        REQUIRE(std::isfinite(hugeBuf.getSample(1, s)));
-    }
+TEST_CASE("Prism Vein takes stereo or mono in to the same out, with an optional sidechain", "[plugin]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    juce::AudioProcessor::BusesLayout stereo;
+    stereo.inputBuses.add(juce::AudioChannelSet::stereo());
+    stereo.inputBuses.add(juce::AudioChannelSet::stereo());
+    stereo.outputBuses.add(juce::AudioChannelSet::stereo());
+    CHECK(proc->isBusesLayoutSupported(stereo));
+    juce::AudioProcessor::BusesLayout mono;
+    mono.inputBuses.add(juce::AudioChannelSet::mono());
+    mono.inputBuses.add(juce::AudioChannelSet::disabled());
+    mono.outputBuses.add(juce::AudioChannelSet::mono());
+    CHECK(proc->isBusesLayoutSupported(mono));
+    juce::AudioProcessor::BusesLayout widening;
+    widening.inputBuses.add(juce::AudioChannelSet::mono());
+    widening.outputBuses.add(juce::AudioChannelSet::stereo());
+    CHECK_FALSE(proc->isBusesLayoutSupported(widening));
+}
 
-    // Full state round-trip preserves parameters, custom chordMask, drawn lane curve, and Live 0ms latency!
-    proc.stateStore.setChordMask(0x04ACu);
-    proc.stateStore.setLaneCurve(1, hba::dsp::curves::square());
-    if (auto* p = proc.state.getParameter("tame"))
-        p->setValueNotifyingHost(0.73f);
-    if (auto* p = proc.state.getParameter("latencyMode"))
-        p->setValueNotifyingHost(1.0f); // Live 0ms
-
-    juce::MemoryBlock blob;
-    proc.getStateInformation(blob);
-    REQUIRE(blob.getSize() > 0);
-
-    pv::PluginProcessor restored;
-    restored.prepareToPlay(48000.0, 256);
-    restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
-    CHECK(restored.stateStore.chordMask() == 0x04ACu);
-    CHECK(restored.stateStore.laneCurve(1) == hba::dsp::curves::square());
-    CHECK(restored.currentParams().real(pv::ParamId::tame) == Catch::Approx(0.73f).margin(0.01f));
-    CHECK(restored.getLatencySamples() == pv::Engine::gritLatencySamples(2));
+TEST_CASE("Prism Vein reports the spectral latency, or the grit's alone at zero latency", "[plugin]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    proc->prepareToPlay(48000.0, 256);
+    CHECK(proc->getLatencySamples() == Engine::kFftSize + Engine::gritLatencySamples(2));
+    parameter(*proc, ParamId::latencyMode).setValueNotifyingHost(1.0f);
+    proc->prepareToPlay(48000.0, 256);
+    CHECK(proc->getLatencySamples() == Engine::gritLatencySamples(2));
+    // Freeze rings for ever: the host is told so.
+    parameter(*proc, ParamId::freeze).setValueNotifyingHost(1.0f);
+    CHECK(std::isinf(proc->getTailLengthSeconds()));
 }
 
 TEST_CASE("Prism Vein host bypass nulls against dry audio delayed by the reported latency", "[plugin][bypass]") {
-    juce::ScopedJuceInitialiser_GUI gui;
-    pv::PluginProcessor proc;
-    auto* latencyMode = proc.state.getParameter("latencyMode");
-    REQUIRE(latencyMode != nullptr);
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    auto& latencyMode = parameter(*proc, ParamId::latencyMode);
     for (double rate : {44100.0, 96000.0}) {
-        for (float mode : {0.0f, 1.0f}) { // STFT 1024, Live 0ms
-            latencyMode->setValueNotifyingHost(mode);
-            proc.prepareToPlay(rate, 64);
-            const int latency = proc.getLatencySamples();
-            CHECK(latency == (mode < 0.5f ? pv::Engine::kFftSize : 0) + pv::Engine::gritLatencySamples(2));
+        for (float mode : {0.0f, 1.0f}) { // spectral, zero
+            latencyMode.setValueNotifyingHost(mode);
+            proc->prepareToPlay(rate, 64);
+            const int latency = proc->getLatencySamples();
+            CHECK(latency == (mode < 0.5f ? Engine::kFftSize : 0) + Engine::gritLatencySamples(2));
             juce::MidiBuffer midi;
             juce::AudioBuffer<float> active(2, 64);
             active.clear();
             active.setSample(0, 63, 0.7f);
             active.setSample(1, 63, -0.4f);
-            proc.processBlock(active, midi);
+            proc->processBlock(active, midi);
             juce::AudioBuffer<float> bypass(2, latency + 64);
             bypass.clear();
             midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 8);
-            proc.processBlockBypassed(bypass, midi);
+            proc->processBlockBypassed(bypass, midi);
             CHECK(midi.isEmpty());
             if (latency > 0) {
                 bypass.addSample(0, latency - 1, -0.7f);
@@ -118,64 +145,335 @@ TEST_CASE("Prism Vein host bypass nulls against dry audio delayed by the reporte
     }
 }
 
+TEST_CASE("Prism Vein renders a host block beyond the prepared size, mono and stereo", "[plugin][oversized]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    proc->prepareToPlay(48000.0, 256);
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> stereo(2, 8192);
+    fill(stereo, 220.0, 48000.0, 0);
+    proc->processBlock(stereo, midi);
+    CHECK(finite(stereo));
+    CHECK(stereo.getMagnitude(0, 8192) > 0.001f);
+    juce::AudioProcessor::BusesLayout mono;
+    mono.inputBuses.add(juce::AudioChannelSet::mono());
+    mono.inputBuses.add(juce::AudioChannelSet::disabled());
+    mono.outputBuses.add(juce::AudioChannelSet::mono());
+    REQUIRE(proc->setBusesLayout(mono));
+    proc->prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> single(1, 5000);
+    fill(single, 220.0, 48000.0, 0);
+    proc->processBlock(single, midi);
+    CHECK(finite(single));
+}
+
 TEST_CASE("A fresh Prism Vein instance's engine reads the factory preset the host and editor show",
           "[plugin][presets]") {
-    juce::ScopedJuceInitialiser_GUI gui;
-    pv::PluginProcessor proc;
-    REQUIRE(proc.presets.currentIndex() == 0);
-    const auto params = proc.currentParams();
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    REQUIRE(proc->presets.currentIndex() == 0);
+    const auto params = proc->currentParams();
     int changedFromDefault = 0;
-    for (const auto& spec : pv::kParamSpecs) {
-        CAPTURE(spec.key);
-        auto* parameter = proc.state.getParameter(std::string(spec.key));
-        REQUIRE(parameter != nullptr);
-        const float shown = parameter->convertFrom0to1(parameter->getValue());
-        CHECK(params[spec.id] == Catch::Approx(shown).margin(1e-3f));
-        if (std::abs(shown - spec.def) > 1e-3f)
+    for (const auto& s : kParamSpecs) {
+        CAPTURE(s.key);
+        const float shown = real(*proc, s.id);
+        CHECK(params[s.id] == Approx(shown).margin(1e-3f));
+        if (std::abs(shown - s.def) > 1e-3f)
             ++changedFromDefault;
     }
     CHECK(changedFromDefault > 0);
 }
 
-TEST_CASE("Prism Vein undo: nudges coalesce, a drawn curve is one step, a session load clears history",
-          "[plugin][history]") {
-    juce::ScopedJuceInitialiser_GUI gui;
-    pv::PluginProcessor proc;
-    pv::PluginModel model(proc);
-    const float color0 = model.get(pv::ParamId::color);
-
-    // A burst of wheel nudges on one knob is one undo step; a drag (begin) after it is another.
-    for (int i = 1; i <= 4; ++i) {
-        model.beginNudge(pv::ParamId::color);
-        model.set(pv::ParamId::color, color0 - 0.05f * static_cast<float>(i));
-        model.end(pv::ParamId::color);
+TEST_CASE("The host sees the macros first, at most 64 automatable, and reads typed values", "[plugin][host]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    const auto& parameters = proc->getParameters();
+    REQUIRE(parameters.size() == kParamCount);
+    int automatable = 0;
+    for (auto* p : parameters)
+        automatable += p->isAutomatable() ? 1 : 0;
+    CHECK(automatable == kAutomatableCount);
+    CHECK(automatable <= 64);
+    for (int k = 0; k < kMacroCount; ++k) {
+        auto* p = dynamic_cast<juce::RangedAudioParameter*>(parameters[k]);
+        REQUIRE(p != nullptr);
+        CHECK(p->getParameterID() == juce::String("macro") + juce::String(k + 1));
+        CHECK(p->isAutomatable());
     }
-    model.begin(pv::ParamId::tame);
-    model.set(pv::ParamId::tame, 0.11f);
-    model.end(pv::ParamId::tame);
-    model.undo();
-    CHECK(model.get(pv::ParamId::tame) != Catch::Approx(0.11f).margin(1e-3f));
-    CHECK(model.get(pv::ParamId::color) == Catch::Approx(color0 - 0.2f).margin(1e-3f));
-    model.undo();
-    CHECK(model.get(pv::ParamId::color) == Catch::Approx(color0).margin(1e-3f));
+    // A host's typed entry reads the way the editor's fields do.
+    const auto typed = [&](ParamId id, const char* text) {
+        auto& p = parameter(*proc, id);
+        return p.convertFrom0to1(p.getValueForText(text));
+    };
+    CHECK(typed(ParamId::color, "62%") == Approx(0.62f).margin(1e-4f));
+    CHECK(typed(ParamId::shift, "-7 st") == Approx(-7.0f).margin(1e-3f));
+    CHECK(typed(ParamId::decay, "2.5 s") == Approx(2500.0f).margin(1.0f));
+    CHECK(typed(ParamId::tilt, "-3 dB/oct") == Approx(-3.0f).margin(1e-3f));
+    CHECK(typed(ParamId::subLockHz, "90 Hz") == Approx(90.0f).margin(0.1f));
+    CHECK(typed(ParamId::vowel, "O") == Approx(3.0f).margin(1e-3f));
+    CHECK(typed(ParamId::mod1Speed, "x2") == Approx(2.0f).margin(1e-3f));
+    auto& color = parameter(*proc, ParamId::color);
+    CHECK(color.getText(color.convertTo0to1(0.62f), 32) == "62%");
+}
 
-    // Drawing on a built-in lane shape writes the curve and flips the shape to Custom in one step.
-    const auto shapeId = pv::laneParam(2, pv::LaneField::shape);
-    const auto before = model.laneCurve(2);
-    const float shape0 = model.get(shapeId);
-    REQUIRE(static_cast<int>(shape0 + 0.5f) != static_cast<int>(pv::LaneShape::custom));
-    model.setCustomLaneCurve(2, hba::dsp::curves::square());
-    CHECK(static_cast<int>(model.get(shapeId) + 0.5f) == static_cast<int>(pv::LaneShape::custom));
-    CHECK(model.laneCurve(2) == hba::dsp::curves::square());
-    model.undo();
-    CHECK(model.get(shapeId) == Catch::Approx(shape0));
-    CHECK(model.laneCurve(2) == before);
+TEST_CASE("State round-trips parameters, chords, routes, macro names and curves", "[plugin][state]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    PluginModel model(*proc);
+    model.set(ParamId::color, 0.41f);
+    model.set(ParamId::engine, static_cast<float>(EngineMode::comb));
+    model.setChord(2, makeChord(2, {0, 4, 7, 11}));
+    model.setModRoute(30, route(ModSource::random, ParamId::spin, -0.5f));
+    model.setMacroName(4, "Snap");
+    model.setModCurve(1, hba::dsp::curves::square());
+    parameter(*proc, ParamId::latencyMode).setValueNotifyingHost(1.0f);
 
+    juce::MemoryBlock blob;
+    proc->getStateInformation(blob);
+    REQUIRE(blob.getSize() > 0);
+
+    auto restored = std::make_unique<PluginProcessor>();
+    restored->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(real(*restored, ParamId::color) == Approx(0.41f).margin(1e-4f));
+    CHECK(real(*restored, ParamId::engine) == Approx(static_cast<float>(EngineMode::comb)));
+    CHECK(real(*restored, ParamId::latencyMode) == Approx(1.0f));
+    CHECK(restored->chords.get()[2] == makeChord(2, {0, 4, 7, 11}));
+    CHECK(restored->routes()[30] == route(ModSource::random, ParamId::spin, -0.5f));
+    CHECK(restored->macroNames()[4] == "Snap");
+    CHECK(restored->curves.get(1) == hba::dsp::curves::square());
+    restored->prepareToPlay(48000.0, 256);
+    CHECK(restored->getLatencySamples() == Engine::gritLatencySamples(2));
+}
+
+TEST_CASE("A session starts from the defaults: what it does not carry reads as a new instance has it",
+          "[plugin][state]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    PluginModel model(*proc);
+    model.set(ParamId::tame, 0.9f);
+    model.setChord(0, makeChord(0, {0, 3, 7}));
+
+    // A session that carries only Color.
+    juce::ValueTree session(proc->state.state.getType());
+    session.setProperty(PluginProcessor::kStateVersionId, PluginProcessor::kStateVersion, nullptr);
+    juce::ValueTree color("PARAM");
+    color.setProperty("id", "color", nullptr);
+    color.setProperty("value", 0.33f, nullptr);
+    session.appendChild(color, nullptr);
+    juce::MemoryBlock blob;
+    juce::AudioProcessor::copyXmlToBinary(*session.createXml(), blob);
+    proc->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(real(*proc, ParamId::color) == Approx(0.33f).margin(1e-4f));
+    CHECK(real(*proc, ParamId::tame) == Approx(spec(ParamId::tame).def).margin(1e-4f));
+    CHECK(proc->chords.get() == defaultChords());
+    CHECK(proc->routes() == defaultRoutes());
+    CHECK(proc->macroNames() == defaultMacroNames());
+
+    // A Prism Vein 1 session (no version) loads as the defaults whole: its Color meant something else.
+    juce::ValueTree old(proc->state.state.getType());
+    old.appendChild(color.createCopy(), nullptr);
+    juce::ValueTree decay("PARAM");
+    decay.setProperty("id", "decay", nullptr);
+    decay.setProperty("value", 0.44f, nullptr); // v1's Decay was a percentage; v2's is milliseconds
+    old.appendChild(decay, nullptr);
+    blob.reset();
+    juce::AudioProcessor::copyXmlToBinary(*old.createXml(), blob);
+    proc->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(real(*proc, ParamId::color) == Approx(spec(ParamId::color).def).margin(1e-4f));
+    CHECK(real(*proc, ParamId::decay) == Approx(spec(ParamId::decay).def).margin(1e-2f));
+}
+
+#ifdef PV_RECALL_FIXTURE
+namespace {
+// The release recall fixture (factory/release/fixtures/prism-vein.vststate): a VST3 host's saved component state,
+// the plug-in's own blob inside the wrapper's XML.
+juce::MemoryBlock fixtureComponentState() {
+    juce::MemoryBlock file;
+    REQUIRE(juce::File(PV_RECALL_FIXTURE).loadFileAsData(file));
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(file.getData(), static_cast<int>(file.getSize()));
+    REQUIRE(xml != nullptr);
+    const auto* component = xml->getChildByName("IComponent");
+    REQUIRE(component != nullptr);
+    juce::MemoryBlock state;
+    REQUIRE(state.fromBase64Encoding(component->getAllSubText()));
+    return state;
+}
+} // namespace
+
+TEST_CASE("The release recall fixture restores the values factory/release expects", "[plugin][state]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    const auto state = fixtureComponentState();
+    proc->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    // factory/release/fixtures/parameters.json: color 0.77, tame 0.63 (normalised).
+    CHECK(parameter(*proc, ParamId::color).getValue() == Approx(0.77f).margin(1e-6f));
+    CHECK(parameter(*proc, ParamId::tame).getValue() == Approx(0.63f).margin(1e-6f));
+}
+
+// Writes the plug-in's blob for a new fixture (run by hand: pv_plugin_tests "[.fixture]"); the release fixture wraps
+// it in the VST3 component-state XML.
+TEST_CASE("Write the recall fixture's component state", "[.fixture]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    proc->presets.load(proc->presets.count() - 1);
+    parameter(*proc, ParamId::color).setValueNotifyingHost(0.77f);
+    parameter(*proc, ParamId::tame).setValueNotifyingHost(0.63f);
+    juce::MemoryBlock blob;
+    proc->getStateInformation(blob);
+    REQUIRE(juce::File::getCurrentWorkingDirectory()
+                .getChildFile("prism-vein.component")
+                .replaceWithData(blob.getData(), blob.getSize()));
+}
+#endif
+
+TEST_CASE("Undo: nudges coalesce, a drag is a step, a session load clears history", "[plugin][history]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    PluginModel model(*proc);
+    const float color0 = model.get(ParamId::color);
+    for (int i = 1; i <= 4; ++i) {
+        model.beginNudge(ParamId::color);
+        model.set(ParamId::color, color0 - 0.05f * static_cast<float>(i));
+        model.end(ParamId::color);
+    }
+    model.begin(ParamId::tame);
+    model.set(ParamId::tame, 0.11f);
+    model.end(ParamId::tame);
+    model.undo();
+    CHECK(model.get(ParamId::tame) != Approx(0.11f).margin(1e-3f));
+    CHECK(model.get(ParamId::color) == Approx(color0 - 0.2f).margin(1e-3f));
+    model.undo();
+    CHECK(model.get(ParamId::color) == Approx(color0).margin(1e-3f));
     model.redo();
     REQUIRE(model.canUndo());
     juce::MemoryBlock blob;
-    proc.getStateInformation(blob);
-    proc.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    proc->getStateInformation(blob);
+    proc->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
     CHECK_FALSE(model.canUndo());
     CHECK_FALSE(model.canRedo());
+}
+
+TEST_CASE("A matrix edit, a rename, a chord and a curve stroke are each one undo step", "[plugin][history]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    PluginModel model(*proc);
+    hba::kit::Model& kit = model;
+    const ModRoutes routes0 = proc->routes();
+    const Chords chords0 = model.chords();
+    const auto curve0 = model.modCurve(1);
+    const std::string name0 = model.macroName(0);
+
+    model.beginMatrixEdit();
+    model.setModRoute(30, route(ModSource::velocity, ParamId::color, 0.5f));
+    model.setModRoute(31, route(ModSource::velocity, ParamId::decay, 0.2f));
+    model.endMatrixEdit();
+    model.setMacroName(0, "Glow");
+    model.setChord(1, makeChord(9, {0, 3, 7, 10}));
+    kit.beginCurveEdit();
+    kit.playCurve(1);
+    kit.setCurve(1, hba::dsp::curves::square());
+    kit.setCurve(1, hba::dsp::curves::triangle());
+    CHECK(kit.curvePlayed(1));
+
+    model.undo(); // the stroke, and the switch to the drawn curve with it
+    CHECK_FALSE(kit.curvePlayed(1));
+    CHECK(model.modCurve(1) == curve0);
+    CHECK(model.chords()[1] == makeChord(9, {0, 3, 7, 10}));
+    model.undo(); // the chord
+    CHECK(model.chords() == chords0);
+    CHECK(model.macroName(0) == "Glow");
+    model.undo(); // the rename
+    CHECK(model.macroName(0) == name0);
+    CHECK(model.modRoute(31).dest == modDestFor(ParamId::decay));
+    model.undo(); // both routes at once
+    CHECK(proc->routes() == routes0);
+    CHECK_FALSE(model.canUndo());
+    model.beginMatrixEdit(); // an edit that changed nothing leaves no step
+    model.endMatrixEdit();
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("A and B each hold their own chords and routes", "[plugin][history]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    PluginModel model(*proc);
+    const Chords a = model.chords();
+    model.toggleAB();
+    REQUIRE(model.isSlotB());
+    model.setChord(0, makeChord(4, {0, 4, 7}));
+    model.setModRoute(31, route(ModSource::wheel, ParamId::shimmer, 1.0f));
+    model.toggleAB();
+    CHECK_FALSE(model.isSlotB());
+    CHECK(model.chords() == a);
+    CHECK(model.modRoute(31) != route(ModSource::wheel, ParamId::shimmer, 1.0f));
+    model.toggleAB();
+    CHECK(model.chords()[0] == makeChord(4, {0, 4, 7}));
+    CHECK(model.modRoute(31) == route(ModSource::wheel, ParamId::shimmer, 1.0f));
+}
+
+TEST_CASE("A macro routed to Color plays, and the engine reports it played", "[plugin][host]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    proc->prepareToPlay(48000.0, 512);
+    PluginModel model(*proc);
+    ModRoutes none{};
+    proc->setRoutes(none);
+    model.setModRoute(0, route(macroSource(0), ParamId::color, 0.5f));
+    model.set(ParamId::color, 0.2f);
+    model.set(macroParam(0), 0.6f);
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    for (int block = 0; block < 4; ++block) {
+        fill(audio, 220.0, 48000.0, block * 512);
+        proc->processBlock(audio, midi);
+    }
+    model.refreshVisuals();
+    // Macro 1 at 0.6 through a half-amount route, scaled by Color's reach (pv/modulation.h).
+    const auto expected =
+        static_cast<float>(hba::core::applyModulation(modDestInfo(*modDestFor(ParamId::color)), 0.2, 0.6 * 0.5));
+    REQUIRE(expected > 0.25f);
+    CHECK(model.played(static_cast<int>(ParamId::color)) == Approx(expected).margin(1e-4f));
+    CHECK(model.playedParams()[ParamId::color] == Approx(expected).margin(1e-4f));
+}
+
+TEST_CASE("A held MIDI chord is captured into a slot as one undo step", "[plugin][history]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    proc->prepareToPlay(48000.0, 256);
+    PluginModel model(*proc);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 50, 0.8f), 0);
+    midi.addEvent(juce::MidiMessage::noteOn(1, 53, 0.8f), 0);
+    midi.addEvent(juce::MidiMessage::noteOn(1, 57, 0.8f), 0);
+    fill(audio, 220.0, 48000.0, 0);
+    proc->processBlock(audio, midi);
+    model.refreshVisuals();
+    const Chords before = model.chords();
+    REQUIRE(model.captureHeldChord(3));
+    CHECK(model.chords()[3].root == 2);
+    CHECK(model.chords()[3].mask == makeChord(2, {0, 3, 7}).mask);
+    model.undo();
+    CHECK(model.chords() == before);
+}
+
+TEST_CASE("A handle's value stored through the routes plays at the target, with a macro on it", "[plugin][host]") {
+    ScopedJuceGui gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    PluginModel model(*proc);
+    proc->setRoutes(ModRoutes{});
+    model.setModRoute(0, route(macroSource(0), ParamId::decay, 0.6f));
+    model.setModRoute(1, route(macroSource(0), ParamId::shift, 0.25f));
+    model.set(macroParam(0), 0.5f);
+    for (const double target : {400.0, 2000.0, 5000.0}) {
+        model.set(ParamId::decay, model.throughRoutes(ParamId::decay, target));
+        CAPTURE(target, model.get(ParamId::decay));
+        CHECK(model.get(ParamId::decay) != Approx(static_cast<float>(target)).epsilon(0.01));
+        CHECK(model.restParams()[ParamId::decay] == Approx(static_cast<float>(target)).epsilon(1e-3));
+    }
+    for (const double target : {-5.0, 0.0, 7.0}) {
+        model.set(ParamId::shift, model.throughRoutes(ParamId::shift, target));
+        CAPTURE(target, model.get(ParamId::shift));
+        CHECK(model.restParams()[ParamId::shift] == Approx(static_cast<float>(target)).margin(1e-3));
+    }
 }

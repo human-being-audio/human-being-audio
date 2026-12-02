@@ -10,6 +10,7 @@
 
 #include "fold.h"
 #include "pf/cubes.h"
+#include "pf/response.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/svf.h>
@@ -27,20 +28,15 @@ struct PoleZeroCoefs {
     double m2 = 0.0;
     double bpGain = 1.0;
 
+    // The section's coefficients at the oversampled rate, from the formula the editor draws (pf/response.h).
     static PoleZeroCoefs make(const SectionSpec& s, double sampleRate) noexcept PF_NONBLOCKING {
-        const double gp = hba::dsp::SvfCoefs::prewarp(static_cast<double>(s.poleHz), sampleRate);
-        const double gz = hba::dsp::SvfCoefs::prewarp(static_cast<double>(s.zeroHz), sampleRate);
-        const double kp = 1.0 / std::clamp(static_cast<double>(s.poleQ), 0.5, 45.0);
-        const double kz = 1.0 / std::clamp(static_cast<double>(s.zeroQ), 0.5, 24.0);
-        const double r = gz / gp;
-        const double norm = 1.0 / std::max(0.25, r);
-
+        const auto r = response::sectionCoefs(s, sampleRate);
         PoleZeroCoefs c;
-        c.svf = hba::dsp::SvfCoefs::fromGK(gp, kp);
-        c.m0 = norm;
-        c.m1 = norm * (r * kz - kp);
-        c.m2 = norm * (r * r - 1.0);
-        c.bpGain = std::sqrt(kp);
+        c.svf = hba::dsp::SvfCoefs::fromGK(r.g, r.k);
+        c.m0 = r.m0;
+        c.m1 = r.m1;
+        c.m2 = r.m2;
+        c.bpGain = r.bpGain;
         return c;
     }
 };
@@ -71,6 +67,8 @@ public:
             x = sat_[0].process(x, drive01, asym01, foldType);
 
         const bool hasFm = (fmScale != 1.0);
+        // The shapers inside the cascade play a little less drive, by topology (pf/response.h).
+        const double betweenDrive = response::shaperDrive(drive01, topology, DrivePos::inter);
 
         const auto tickSvf = [&](std::size_t i, double in, double& v1, double& v2) noexcept PF_NONBLOCKING {
             const auto& c = coefs[i];
@@ -119,7 +117,7 @@ public:
                 sig = tickDipole(static_cast<std::size_t>(i), sig, stageScale);
                 if (drivePos == DrivePos::inter && (i == 1 || i == 4)) {
                     const std::size_t satIdx = (i == 1) ? 0u : 1u;
-                    sig = sat_[satIdx].process(sig, drive01 * 0.78, asym01, foldType);
+                    sig = sat_[satIdx].process(sig, betweenDrive, asym01, foldType);
                 } else if (drive01 > 0.05 && (i == 0 || i == 2 || i == 3 || i == 5)) {
                     // Subtle S1-style inter-stage soft limiting warms hot resonant Z-plane peaks
                     const double s1Ceil = 2.8 - 0.9 * std::clamp(drive01, 0.0, 1.0);
@@ -148,8 +146,8 @@ public:
             evenSum *= invSqrtN * makeup;
             oddSum *= invSqrtN * makeup;
             if (drivePos == DrivePos::inter) {
-                evenSum = sat_[0].process(evenSum, drive01 * 0.85, asym01, foldType);
-                oddSum = sat_[1].process(oddSum, drive01 * 0.85, asym01, foldType);
+                evenSum = sat_[0].process(evenSum, betweenDrive, asym01, foldType);
+                oddSum = sat_[1].process(oddSum, betweenDrive, asym01, foldType);
             }
             out = evenSum - oddSum;
         } else {
@@ -170,11 +168,11 @@ public:
                 if ((i & 1) == 0) {
                     branchA = tickDipole(idx, branchA, scaleA);
                     if (drivePos == DrivePos::inter && i == 2)
-                        branchA = sat_[0].process(branchA, drive01 * 0.80, asym01, foldType);
+                        branchA = sat_[0].process(branchA, betweenDrive, asym01, foldType);
                 } else {
                     branchB = tickDipole(idx, branchB, scaleB);
                     if (drivePos == DrivePos::inter && i == 3)
-                        branchB = sat_[1].process(branchB, drive01 * 0.80, asym01, foldType);
+                        branchB = sat_[1].process(branchB, betweenDrive, asym01, foldType);
                 }
             }
             out = 0.5 * (branchA + branchB);

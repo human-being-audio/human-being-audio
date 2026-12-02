@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// What the pictures draw, worked out from the formulas the engine renders with (pf/response.h): the whole effect's
+// response in each channel on a fixed log grid (the oversampler's own round trip included), the sections one by
+// one, the z-plane's poles and zeros, the morph cube's projection, the drive's transfer and the live spectra.
+#pragma once
+
+#include "theme.h"
+
+#include "pf/response.h"
+
+#include <hba/kit/graph.h>
+
+#include <array>
+#include <complex>
+#include <string>
+#include <vector>
+
+namespace pf::ui {
+
+// The response pictures' frequency axis: 20 Hz to 20 kHz, log, and how many points a curve has.
+inline constexpr float kLowHz = 20.0f, kHighHz = 20000.0f;
+inline constexpr int kCurvePoints = 220;
+inline const hba::kit::Axis kFreqAxis{kLowHz, kHighHz, true};
+float gridHz(int i); // the i-th point's frequency
+
+// The magnitude axis of the response pictures, dB.
+inline constexpr float kFloorDb = -36.0f, kCeilingDb = 30.0f;
+
+using Curve = std::array<float, kCurvePoints>;
+
+// Everything a response picture draws for one setting of the parameters.
+struct Responses {
+    Curve left{}, right{};                    // the whole effect, dB, each channel (mono in)
+    Curve phaseLeft{};                        // the filterbank's phase, left, degrees, wrapped
+    Curve latticeLeft{};                      // the filterbank alone, dB
+    std::array<Curve, kNumStages> sections{}; // each section's own response, dB (with its share of the makeup)
+    int stages = kNumStages;
+    bool parts = false; // left and right differ (Spread, or a routing that treats them apart)
+    pf::ResolvedLattice latticeL{}, latticeR{};
+    double sampleRate = 48000.0;
+    double osRate = 192000.0;
+    float peakHz = 1000.0f, peakDb = 0.0f; // the left channel's highest point, 30 Hz .. 18 kHz
+};
+
+// The responses for `params` (as played or at rest), at the engine's rate and oversampling.
+Responses computeResponses(const Params& params, const ImprintData& imprint, double sampleRate, int oversampling);
+
+// A key that changes whenever computeResponses would draw something else.
+float responsesKey(const Params& params, const ImprintData& imprint, double sampleRate, int oversampling);
+
+// The live spectrum (dBFS per band, 20 Hz..20 kHz log in Visuals::kSpectrumBands) read at `hz`.
+float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& bands, float hz);
+
+// ---- The morph cube ------------------------------------------------------------------------------------------------
+// The cube in a picture's unit square, drawn in an oblique projection: the front face (Z 0) bottom left, the back
+// (Z 1) up and to the right; X across, Y down the face (corner 0, X 0 Y 0, top left of the front), as the cube's
+// corners are named.
+struct CubeView {
+    float faceW = 0.62f, faceH = 0.66f;   // the front face, in plot units
+    float depthU = 0.30f, depthV = 0.30f; // how far back Z 1 sits
+    visage::Point at(float x, float y, float z) const {
+        return {faceW * x + depthU * z, faceH * (1.0f - y) + depthV * z};
+    }
+    // X and Y (0..1) under a point on the slice at depth z.
+    void slice(visage::Point unit, float z, float& x, float& y) const {
+        x = (unit.x - depthU * z) / faceW;
+        y = 1.0f - (unit.y - depthV * z) / faceH;
+    }
+    // Depth (0..1) along the receding edge through (X 1, Y 1) nearest a point.
+    float depthOf(visage::Point unit) const {
+        const visage::Point a = at(1.0f, 1.0f, 0.0f);
+        const float du = unit.x - a.x, dv = unit.y - a.y;
+        return (du * depthU + dv * depthV) / (depthU * depthU + depthV * depthV);
+    }
+};
+// How much each of the eight corners contributes at (x, y, z): the trilinear weights the cube is morphed with.
+std::array<float, kNumCorners> cornerWeights(float x, float y, float z);
+
+// ---- Drawing helpers -----------------------------------------------------------------------------------------------
+void drawPole(visage::Canvas& canvas, float x, float y, float r, float thickness, unsigned argb);
+void drawZero(visage::Canvas& canvas, float x, float y, float r, float thickness, unsigned argb);
+// "1.42 kHz" / "86 Hz".
+std::string hzText(double hz);
+
+} // namespace pf::ui

@@ -1,63 +1,95 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Design tokens for Pole Field. Shared studio chrome from hba::ui plus
-// Pole Field's signature phosphor magenta (poles), cyan (sub lock & zeros),
-// amber (resonance & inter-stage drive), and violet (movement lanes).
+// Pole Field on the studio kit: ink on near-black, and its own light, the site's OKLCH hue 318 (a magenta orchid).
+// Poles are drawn in that light, zeros in ink; the right channel a turn of the hue away when Spread parts them.
 #pragma once
 
 #include "pf/ui/model.h"
 
+#include <hba/kit/anim.h>
+#include <hba/kit/context.h>
+#include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
-#include <vector>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <string>
 
 namespace pf::ui {
 
-using hba::ui::Live;
-using hba::ui::Weight;
+using hba::kit::caps;
+using hba::kit::hline;
+using hba::kit::lerp;
+using hba::kit::Live;
+using hba::kit::Smooth;
+using hba::kit::smoothstep;
+using hba::kit::tabular;
+using hba::kit::text;
+using hba::kit::vline;
+using hba::kit::Weight;
 
-struct Context {
-    explicit Context(Model& m) : model(m) {}
+inline constexpr float kHue = 318.0f;
 
-    Model& model;
-    float scale = 1.0f;
-    std::vector<Live*> live;
+// The right channel's light: a turn of the hue toward violet, a little less chroma.
+inline unsigned rightColour() { return hba::kit::oklchArgb(kHue - 46.0f, 0.74f, 0.14f); }
 
-    float px(float designPixels) const { return designPixels * scale; }
+// What a picture shows, as one number: any change in what goes in changes it (FNV-1a over each value's bits), so a
+// frame redraws when one of them moved and not otherwise.
+class Key {
+  public:
+    Key& operator()(double v) {
+        std::uint64_t bits = 0;
+        std::memcpy(&bits, &v, sizeof bits);
+        h_ = (h_ ^ bits) * 1099511628211ull;
+        return *this;
+    }
+    std::uint64_t value() const { return h_; }
+    float asFloat() const { return static_cast<float>(h_ % 16777213ull); }
+
+  private:
+    std::uint64_t h_ = 1469598103934665603ull;
 };
 
-namespace colour {
-using hba::ui::colour::edge;
-using hba::ui::colour::panel;
-using hba::ui::colour::raised;
-using hba::ui::colour::text;
-using hba::ui::colour::textDim;
-using hba::ui::colour::textFaint;
-using hba::ui::colour::track;
-using hba::ui::colour::window;
-using hba::ui::colour::withAlpha;
+// What the deck shows: one of the seven stations, a Motion page, or the library.
+enum class Focus { morph, filter, drive, sub, follow, imprint, output, motion, library };
+inline constexpr int kStationCount = 7;
+// Motion tabs: the four modulators, then the matrix and the responses.
+inline constexpr int kMatrixTab = kModCount;
+inline constexpr int kResponsesTab = kModCount + 1;
 
-inline constexpr unsigned sub = 0xff3fd9e8;     // sub lock bypass & zeros
-inline constexpr unsigned poles = 0xffe85bc4;   // 14-pole Z-plane morph & response
-inline constexpr unsigned drive = 0xfff5a742;   // resonance & inter-stage ADAA drive
-inline constexpr unsigned motion = 0xffa98bff;  // 4 tempo-locked movement lanes
-inline constexpr unsigned alert = 0xffff5d5d;   // limiter / clipping
-}
+struct Context : hba::kit::Context {
+    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
+        theme.accent = hba::kit::oklchArgb(kHue);
+        selectedSource = static_cast<int>(ModSource::mod1);
+    }
 
-namespace metric {
-using namespace hba::ui::metric;
-}
+    Model& model;
+    Focus focus = Focus::morph;
+    Focus beforeLibrary = Focus::morph;
+    int motionTab = 0;
 
-namespace type {
-using namespace hba::ui::type;
-}
+    void setFocus(Focus f) { focus = f; }
+    void toggleLibrary() {
+        if (focus == Focus::library) {
+            setFocus(beforeLibrary);
+        } else {
+            beforeLibrary = focus;
+            setFocus(Focus::library);
+        }
+    }
+    void setMotion(int tab) {
+        motionTab = tab;
+        focus = Focus::motion;
+    }
+};
 
-inline visage::Font font(const Context& context, float designSize, Weight weight = Weight::regular) {
-    return hba::ui::fontPx(context.px(designSize), weight);
+inline int choiceOf(const Context& ctx, ParamId id) {
+    const auto& p = ctx.model.param(id);
+    return std::clamp(static_cast<int>(std::lround(ctx.model.get(id))), 0,
+                      std::max(0, static_cast<int>(p.choices.size()) - 1));
 }
+inline bool flagOf(const Context& ctx, ParamId id) { return ctx.model.get(id) >= 0.5f; }
 
-inline void drawPanel(visage::Canvas& canvas, const Context& context, float x, float y, float width, float height,
-                      unsigned fill = colour::panel, float designRadius = metric::radius) {
-    hba::ui::drawPanel(canvas, context.scale, x, y, width, height, fill, designRadius);
-}
-
-}
+} // namespace pf::ui

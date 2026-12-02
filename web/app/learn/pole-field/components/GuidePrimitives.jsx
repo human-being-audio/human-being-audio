@@ -60,17 +60,17 @@ export const RECIPES = [
   },
 ];
 
-export const CPP_DIPOLE = `// products/pole-field/engine/src/pole_zero.h:30-45
-static PoleZeroCoefs make(const SectionSpec& s, double sampleRate) noexcept PF_NONBLOCKING {
-    const double gp = SvfCoefs::prewarp(static_cast<double>(s.poleHz), sampleRate);
-    const double gz = SvfCoefs::prewarp(static_cast<double>(s.zeroHz), sampleRate);
+export const CPP_DIPOLE = `// products/pole-field/core/src/response.cpp:83-98
+SectionCoefs sectionCoefs(const SectionSpec& s, double rate) noexcept PF_NONBLOCKING {
+    const double gp = hba::dsp::SvfCoefs::prewarp(static_cast<double>(s.poleHz), rate);
+    const double gz = hba::dsp::SvfCoefs::prewarp(static_cast<double>(s.zeroHz), rate);
     const double kp = 1.0 / std::clamp(static_cast<double>(s.poleQ), 0.5, 45.0);
     const double kz = 1.0 / std::clamp(static_cast<double>(s.zeroQ), 0.5, 24.0);
     const double r = gz / gp;
     const double norm = 1.0 / std::max(0.25, r);
-
-    PoleZeroCoefs c;
-    c.svf = SvfCoefs::fromGK(gp, kp);
+    SectionCoefs c;
+    c.g = gp;
+    c.k = kp;
     c.m0 = norm;
     c.m1 = norm * (r * kz - kp);
     c.m2 = norm * (r * r - 1.0);
@@ -78,7 +78,8 @@ static PoleZeroCoefs make(const SectionSpec& s, double sampleRate) noexcept PF_N
     return c;
 }
 
-// Nonlinear passive OTA resonance damping (pole_zero.h:87-89):
+// The engine's sections and the editor's response are both made from these coefficients.
+// Nonlinear passive OTA resonance damping (engine/src/pole_zero.h:85-87):
 const double e = v1Lin * (1.0 / 3.2);
 const double kAdd = 0.28 * (e * e) / (1.0 + e * e);
 const double a1 = 1.0 / (1.0 + g * (g + c.svf.k + kAdd));`;
@@ -105,7 +106,7 @@ for (std::size_t s = 0; s < kNumStages; ++s) {
     };
 }`;
 
-export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:38-42
+export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:39-43
 // Exact 0.00 dB flat LR4 Sub Lock crossover + Dome Hilbert reference alignment:
 //   Sub = subFit(LR4_LP(inMono))
 //   Pre-lattice high = LR4_HP(in)  (-39 dB at f0/3 -> prevents drive IM in sub band)
