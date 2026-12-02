@@ -173,6 +173,9 @@ def build_device(product, track, spec, ids, cache):
     for attr, key in prof.get("metaAttrs", {}).items():
         if key in meta:
             state.set(attr, meta[key])
+    for attr, key in prof.get("metaLinesAttrs", {}).items():  # a multi-line value, its breaks printed as "\n"
+        if key in meta:
+            state.set(attr, meta[key].replace("\\n", "\n"))
     for child, attr, key in prof.get("metaChildAttrs", []):
         if key not in meta:
             continue

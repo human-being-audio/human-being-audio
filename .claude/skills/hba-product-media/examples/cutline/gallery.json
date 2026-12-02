@@ -1,0 +1,12 @@
+{
+ "work": "~/.cache/hba-media/work/cutline",
+ "slug": "cutline",
+ "pluginTitle": "Cutline/",
+ "bpm": 172,
+ "bg": "0x09090b",
+ "items": [
+  {"file": "01-live-session-rollers", "take": "rollers", "kind": "session", "at": 0.577},
+  {"file": "08-live-session-slicer", "take": "slicer", "kind": "session", "at": 0.577}
+ ],
+ "poster": {"take": "rollers", "bar": 8.45}
+}

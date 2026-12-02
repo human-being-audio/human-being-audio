@@ -1,0 +1,116 @@
+{
+ "work": "~/.cache/hba-media/work/cutline",
+ "bpm": 172,
+ "pluginTitle": "Cutline/",
+ "bg": "0x09090b",
+ "takes": {
+  "rollers": {
+   "detail": [
+    0,
+    520
+   ]
+  },
+  "amen": {
+   "detail": [
+    0,
+    520
+   ]
+  },
+  "slicer": {
+   "detail": [
+    0,
+    520
+   ]
+  }
+ },
+ "gainDb": {
+  "amen": -1.5,
+  "slicer": 3.5
+ },
+ "edl": [
+  [
+   "rollers",
+   1,
+   3,
+   "wide",
+   "title"
+  ],
+  [
+   "rollers",
+   3,
+   5,
+   "wide",
+   "context"
+  ],
+  [
+   "rollers",
+   5,
+   9,
+   "close",
+   "rollers"
+  ],
+  [
+   "rollers",
+   9,
+   11,
+   "detail",
+   null
+  ],
+  [
+   "amen",
+   1,
+   3,
+   "close",
+   "amen"
+  ],
+  [
+   "amen",
+   3,
+   5,
+   "close",
+   null
+  ],
+  [
+   "amen",
+   9,
+   11,
+   "close",
+   null
+  ],
+  [
+   "amen",
+   11,
+   13,
+   "detail",
+   null
+  ],
+  [
+   "slicer",
+   3,
+   7,
+   "close",
+   "slicer"
+  ],
+  [
+   "slicer",
+   9,
+   11,
+   "close",
+   null
+  ],
+  [
+   "slicer",
+   13,
+   15,
+   "detail",
+   null
+  ],
+  [
+   "rollers",
+   15,
+   17,
+   "wide",
+   "end"
+  ]
+ ]
+}

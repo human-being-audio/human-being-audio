@@ -1,5 +1,5 @@
 {
-  "_doc": "How make_live_set.py builds each product's Live device. vst3: the plug-in name Live shows. qa: the Live-saved QA set it copies the device from (a folder '<qa> Project/<qa>.als' under qaSets). root: the APVTS state tag. nameAttr: root attribute holding the preset name. metaAttrs: root attribute <- @meta row of preset2state. metaChildAttrs: [child tag, attribute, @meta row]. jsonAttr: root attribute holding a JSON bundle (spec 'bundle' entries override keys). strip: child elements removed before parsing (they carry data Live's copy doesn't need or that ElementTree can't parse). setAttrs / clearAttrPrefixes: reset session-only state. laneOffset: Live numbers a device's automation envelopes from 1, or from 4 when the plug-in has a sidechain bus (Device On + sidechain entries come first). cloneFrom + cid: for a plug-in with no QA set, copy another studio device and swap the class ID.",
+  "_doc": "How make_live_set.py builds each product's Live device. vst3: the plug-in name Live shows. qa: the Live-saved QA set it copies the device from (a folder '<qa> Project/<qa>.als' under qaSets). root: the APVTS state tag. nameAttr: root attribute holding the preset name. metaAttrs: root attribute <- @meta row of preset2state. metaLinesAttrs: the same for a multi-line value whose breaks the row prints as a literal \\n (Cutline's macro names). metaChildAttrs: [child tag, attribute, @meta row]. jsonAttr: root attribute holding a JSON bundle (spec 'bundle' entries override keys). strip: child elements removed before parsing (they carry data Live's copy doesn't need or that ElementTree can't parse). setAttrs / clearAttrPrefixes: reset session-only state. laneOffset: Live numbers a device's automation envelopes from 1, or from 4 when the plug-in has a sidechain bus (Device On + sidechain entries come first). cloneFrom + cid: for a plug-in with no QA set, copy another studio device and swap the class ID.",
   "qaSets": "/Users/seandearnaley/Documents/Codex/2026-11-27/hba-release-qualification/mac-signed-sets",
   "liveTemplate": "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Builtin/Templates/DefaultLiveSet.als",
   "midiClipFrom": "tract-form",
@@ -11,7 +11,11 @@
       "vst3": "Pole Field", "qa": "pole-field", "root": "PoleField", "nameAttr": "presetName", "laneOffset": 4,
       "setAttrs": {"imprintData": "{\"slots\":[null,null,null,null]}"}, "clearAttrPrefixes": ["imprintName"]
     },
-    "cutline": {"vst3": "Cutline", "qa": "cutline", "root": "Cutline", "nameAttr": "presetName", "metaAttrs": {"grooveBank": "bank"}, "laneOffset": 1},
+    "cutline": {
+      "vst3": "Cutline", "qa": "cutline", "root": "Cutline", "nameAttr": "presetName", "laneOffset": 1, "setAttrs": {"format": "3"},
+      "metaAttrs": {"grooveBank": "bank", "modMatrix": "matrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve"},
+      "metaLinesAttrs": {"macroNames": "macroNames"}
+    },
     "torus-glide": {
       "vst3": "Torus Glide", "qa": "torus-glide", "root": "TorusGlide", "nameAttr": "TorusGlidePresetName", "laneOffset": 1,
       "metaChildAttrs": [["TorusGlideMatrix", "json", "matrix"], ["TorusGlideCurves", "lane1Curve", "lane1Curve"], ["TorusGlideCurves", "lane2Curve", "lane2Curve"]]

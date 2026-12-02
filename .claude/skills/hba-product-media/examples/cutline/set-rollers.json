@@ -1,0 +1,66 @@
+{
+ "product": "cutline",
+ "bpm": 172,
+ "bars": 16,
+ "window": [
+  1240,
+  540
+ ],
+ "laneHeight": 150,
+ "name": "Cutline Demo - Rollers",
+ "tracks": [
+  {
+   "kind": "midi",
+   "name": "Cutline",
+   "color": 11,
+   "notes": [],
+   "preset": "rollers",
+   "clip": "Rollers",
+   "state": {
+    "fillEvery": "2"
+   },
+   "params": {
+    "macro3": 0.0,
+    "scene": 0.0
+   },
+   "automation": {
+    "macro3": [
+     [
+      0,
+      0.0
+     ],
+     [
+      16,
+      0.0
+     ],
+     [
+      32,
+      1.0
+     ],
+     [
+      64,
+      1.0
+     ]
+    ],
+    "scene": [
+     [
+      0,
+      0.0
+     ],
+     [
+      31.999,
+      0.0
+     ],
+     [
+      32,
+      0.3333333333333333
+     ]
+    ]
+   },
+   "lanes": [
+    "macro3",
+    "scene"
+   ]
+  }
+ ]
+}
