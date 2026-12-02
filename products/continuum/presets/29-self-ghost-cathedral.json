@@ -193,6 +193,11 @@
             "amount": -0.34
         },
         {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.1
+        },
+        {
             "source": "Macro 6",
             "dest": "feedback",
             "amount": 0.718

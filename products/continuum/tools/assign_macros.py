@@ -62,11 +62,14 @@ def build_filter_routes(macro: str, preset: dict) -> tuple[str, list[dict]]:
         ]
     # Lowpass: 5-octave reach sweeps 14 kHz -> 1.5 kHz (half, via Early MapCurve) -> 440 Hz (full)
     if fhz >= 9000.0:
-        return "Filter", [
+        out = [
             route(macro, "filterHz", -1.0, EARLY_FILTER_MAP),
             route(macro, "filterRes", 0.42 if fres < 0.30 else 0.24),
             route(macro, "toneTilt", -0.34),
         ]
+        if preset.get("engineMode") == "Cascade":
+            out.append(route(macro, "outputGain", -0.10))
+        return "Filter", out
     amt = -0.86 if fhz >= 1000.0 else 0.80
     out = [route(macro, "filterHz", amt, EARLY_FILTER_MAP if amt < 0.0 else None)]
     if amt < 0.0:
@@ -207,8 +210,8 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
         y_dir = non_clamping_dir(cy, 0.0, 1.0, 1.0, 0.88)
         names.append("Rough")
         routes += [route("Macro 2", "corpusY", y_dir), route("Macro 2", "corpusDamp", -0.62 if y_dir > 0 else 0.62)]
-        if klen < 35.0:
-            routes.append(route("Macro 2", "toneTilt", -0.52))
+        if klen < 35.0 or cx < 0.45:
+            routes.append(route("Macro 2", "toneTilt", -0.52 if y_dir > 0 else 0.46))
         elif follow >= 0.50:
             routes.append(route("Macro 2", "corpusFollow", -0.48))
             routes.append(route("Macro 2", "stereoDecor", 0.48))
@@ -269,6 +272,8 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
         routes += [route("Macro 1", "delayWarp", w_dir), route("Macro 1", "morph", -0.32)]
         if smode == "Palindrome":
             routes.append(route("Macro 1", "outputGain", -0.18))
+        elif smode == "Spectral Echo":
+            routes.append(route("Macro 1", "outputGain", -0.16))
 
         # M2 & M3: Bespoke per Sculpt Mode
         if smode == "Spectral Echo":
@@ -283,6 +288,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
                 route("Macro 3", "sculptSpread", non_clamping_dir(spread, 0.0, 1.0, 1.0, 0.84)),
                 route("Macro 3", "delayWarp", -0.45 if warp > 0.0 else 0.45),
                 route("Macro 3", "stereoDecor", 0.55),
+                route("Macro 3", "outputGain", -0.16),
             ]
         elif smode == "Group Delay":
             names.append("Peaks")

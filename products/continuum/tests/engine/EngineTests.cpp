@@ -438,7 +438,8 @@ TEST_CASE("Retrig modulator mode resets phase cleanly on noteOn", "[engine]") {
     CHECK(eng.telemetry().modPhases[0] < 0.02f);
 }
 
-TEST_CASE("Parallel Mix with LR4 Mono Sub Shield On has zero crossover phase-cancellation notch", "[engine][precision]") {
+TEST_CASE("Parallel Mix with LR4 Mono Sub Shield On has zero crossover phase-cancellation notch",
+          "[engine][precision]") {
     constexpr double kSr = 48000.0;
     constexpr int kLen = 16384;
     Engine eng;
@@ -490,7 +491,8 @@ TEST_CASE("Parallel Mix with LR4 Mono Sub Shield On has zero crossover phase-can
     }
 }
 
-TEST_CASE("True null at Mix 0% across sample rates and transparent Morph 0% stereo preservation", "[engine][precision]") {
+TEST_CASE("True null at Mix 0% across sample rates and transparent Morph 0% stereo preservation",
+          "[engine][precision]") {
     constexpr std::array<double, 4> kRates{44100.0, 48000.0, 96000.0, 192000.0};
     for (double sr : kRates) {
         Engine eng;
@@ -522,8 +524,10 @@ TEST_CASE("True null at Mix 0% across sample rates and transparent Morph 0% ster
         }
         float maxResid = 0.0f;
         for (int i = lat; i < len; ++i) {
-            maxResid = std::max(maxResid, std::abs(outL[static_cast<std::size_t>(i)] - origL[static_cast<std::size_t>(i - lat)]));
-            maxResid = std::max(maxResid, std::abs(outR[static_cast<std::size_t>(i)] - origR[static_cast<std::size_t>(i - lat)]));
+            maxResid = std::max(maxResid,
+                                std::abs(outL[static_cast<std::size_t>(i)] - origL[static_cast<std::size_t>(i - lat)]));
+            maxResid = std::max(maxResid,
+                                std::abs(outR[static_cast<std::size_t>(i)] - origR[static_cast<std::size_t>(i - lat)]));
         }
         INFO("sr=" << sr << " maxResid=" << maxResid);
         CHECK(maxResid < 1.0e-5f);
@@ -553,7 +557,8 @@ TEST_CASE("True null at Mix 0% across sample rates and transparent Morph 0% ster
     constexpr int kLen = 12288;
     std::vector<float> l(kLen, 0.0f), r(kLen, 0.0f);
     for (int i = 0; i < kLen; ++i)
-        r[static_cast<std::size_t>(i)] = static_cast<float>(0.5 * std::sin(kTwoPi * 440.0 * static_cast<double>(i) / kSr));
+        r[static_cast<std::size_t>(i)] =
+            static_cast<float>(0.5 * std::sin(kTwoPi * 440.0 * static_cast<double>(i) / kSr));
     Transport tr{};
     for (int off = 0; off < kLen; off += 256)
         eng.process(p, tr, l.data() + off, r.data() + off, 256);
@@ -569,13 +574,16 @@ TEST_CASE("True null at Mix 0% across sample rates and transparent Morph 0% ster
     CHECK(rmsL < rmsR * 1.0e-3); // > 60 dB stereo channel separation!
 }
 
-TEST_CASE("Optimal Transport preserves true stereo ILD and tracks hard-panned Right-channel pitch", "[engine][precision]") {
+TEST_CASE("Optimal Transport preserves true stereo ILD and tracks hard-panned Right-channel pitch",
+          "[engine][precision]") {
     constexpr double kSr = 48000.0;
     constexpr int kLen = 32768;
     std::vector<float> inL(kLen, 0.0f), inR(kLen, 0.0f), scL(kLen, 0.0f), scR(kLen, 0.0f);
     for (int i = 0; i < kLen; ++i) {
-        inR[static_cast<std::size_t>(i)] = static_cast<float>(0.5 * std::sin(kTwoPi * 220.0 * static_cast<double>(i) / kSr));
-        scR[static_cast<std::size_t>(i)] = static_cast<float>(0.5 * std::sin(kTwoPi * 880.0 * static_cast<double>(i) / kSr));
+        inR[static_cast<std::size_t>(i)] =
+            static_cast<float>(0.5 * std::sin(kTwoPi * 220.0 * static_cast<double>(i) / kSr));
+        scR[static_cast<std::size_t>(i)] =
+            static_cast<float>(0.5 * std::sin(kTwoPi * 880.0 * static_cast<double>(i) / kSr));
     }
 
     Engine eng;
@@ -617,7 +625,8 @@ TEST_CASE("Optimal Transport preserves true stereo ILD and tracks hard-panned Ri
         powL += static_cast<double>(inL[static_cast<std::size_t>(i)]) * inL[static_cast<std::size_t>(i)];
         powR += static_cast<double>(inR[static_cast<std::size_t>(i)]) * inR[static_cast<std::size_t>(i)];
     }
-    INFO("Right-only OT peakHz=" << peakHz << " rmsL=" << std::sqrt(powL / 12288.0) << " rmsR=" << std::sqrt(powR / 12288.0));
+    INFO("Right-only OT peakHz=" << peakHz << " rmsL=" << std::sqrt(powL / 12288.0)
+                                 << " rmsR=" << std::sqrt(powR / 12288.0));
     CHECK(peakHz == Catch::Approx(440.0).margin(25.0));
     CHECK(powR > powL * 100.0); // > 20 dB stereo panning preserved!
 }

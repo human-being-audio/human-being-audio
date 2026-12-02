@@ -124,7 +124,7 @@
         {
             "source": "Macro 2",
             "dest": "toneTilt",
-            "amount": -0.52
+            "amount": 0.46
         },
         {
             "source": "Macro 3",

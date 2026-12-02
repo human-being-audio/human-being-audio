@@ -113,6 +113,11 @@
             "amount": -0.32
         },
         {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.16
+        },
+        {
             "source": "Macro 2",
             "dest": "echoRate",
             "amount": -0.88
@@ -136,6 +141,11 @@
             "source": "Macro 3",
             "dest": "stereoDecor",
             "amount": 0.55
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.16
         },
         {
             "source": "Macro 4",

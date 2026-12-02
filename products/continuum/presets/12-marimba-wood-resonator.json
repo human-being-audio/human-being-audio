@@ -122,6 +122,11 @@
             "amount": -0.62
         },
         {
+            "source": "Macro 2",
+            "dest": "toneTilt",
+            "amount": -0.52
+        },
+        {
             "source": "Macro 3",
             "dest": "kernelLen",
             "amount": 0.88
