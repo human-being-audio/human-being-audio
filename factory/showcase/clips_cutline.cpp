@@ -203,7 +203,7 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
         cl::Engine clEng;
         clEng.prepare(kSr, kBlock);
         clEng.setMotionCurves(clParsed->curves);
-    clEng.setRoutes(clParsed->routes);
+        clEng.setRoutes(clParsed->routes);
         clEng.setGroove(cl::GrooveState(clParsed->bank));
 
         sb::Params sbP = sbParsed->params;
@@ -276,7 +276,7 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
         cl::Engine clEng;
         clEng.prepare(kSr, kBlock);
         clEng.setMotionCurves(clParsed->curves);
-    clEng.setRoutes(clParsed->routes);
+        clEng.setRoutes(clParsed->routes);
         clEng.setGroove(cl::GrooveState(clParsed->bank));
         for (int n : {48, 55, 60, 63, 67, 70}) // Cmin9 user-played chord!
             clEng.inputNoteOn(n, 102, 0.0);

@@ -65,8 +65,8 @@ std::vector<std::uint8_t> exportSmf(const Params& params, const ModRoutes& route
         const long long length = std::llround(std::max(0.025, durBeats / rate) * kSmfPpq);
         const long long endTick = std::clamp(startTick + length, startTick + 12, clipTicks - 1);
         notes.push_back({static_cast<std::uint8_t>(std::clamp(note, 0, 127)),
-                         static_cast<std::uint8_t>(std::clamp(velocity, 1, 127)),
-                         static_cast<std::uint32_t>(startTick), static_cast<std::uint32_t>(endTick)});
+                         static_cast<std::uint8_t>(std::clamp(velocity, 1, 127)), static_cast<std::uint32_t>(startTick),
+                         static_cast<std::uint32_t>(endTick)});
     };
 
     if (mode == EngineMode::drum) {

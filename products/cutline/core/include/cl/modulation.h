@@ -140,8 +140,8 @@ inline void applyRoutes(const Params& base, const ModRoutes& routes, const ModSo
         if (!moved[d])
             continue;
         const ModDestInfo& info = kModDests[d];
-        out[info.param] = static_cast<float>(
-            hba::core::displayValue(info, hba::core::applyModulation(info, static_cast<double>(base[info.param]), sums[d])));
+        out[info.param] = static_cast<float>(hba::core::displayValue(
+            info, hba::core::applyModulation(info, static_cast<double>(base[info.param]), sums[d])));
     }
 }
 
@@ -178,8 +178,7 @@ inline hba::dsp::LaneWaveform motionShape(const Params& p, int motion) noexcept 
 // The shape's value at `phase` (0..1), -1..1, before depth.
 inline double motionShapeValue(const Params& p, const MotionCurves& curves, int motion,
                                double phase) noexcept CL_NONBLOCKING {
-    return hba::dsp::laneShapeValue(motionShape(p, motion), curves[static_cast<std::size_t>(motion)], phase,
-                                    motion);
+    return hba::dsp::laneShapeValue(motionShape(p, motion), curves[static_cast<std::size_t>(motion)], phase, motion);
 }
 
 // The phase a modulator plays at the host's position `ppq` (quarter notes).

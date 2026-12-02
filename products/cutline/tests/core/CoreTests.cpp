@@ -38,7 +38,7 @@ TEST_CASE("Bank 1 is the eight macros; the groove follows; Live sees at most 64"
         CHECK(kParams[static_cast<std::size_t>(k)].automatable);
         CHECK_FALSE(isDestination(macroParam(k)));
     }
-    const std::array<std::string_view, 8> bank2{"density", "swing",   "dynamics", "velocity",
+    const std::array<std::string_view, 8> bank2{"density", "swing",   "dynamics",  "velocity",
                                                 "gateLen", "shiftMs", "fillEvery", "fillNow"};
     for (std::size_t i = 0; i < bank2.size(); ++i)
         CHECK(kParams[8 + i].key == bank2[i]);
@@ -90,8 +90,8 @@ TEST_CASE("Every continuous parameter but the pad and the audition level is a de
     for (int i = 0; i < kParamCount; ++i) {
         const auto id = static_cast<ParamId>(i);
         const auto& s = spec(id);
-        const bool expected = s.kind == ParamKind::continuous && s.group != ParamGroup::macros &&
-                              id != ParamId::padX && id != ParamId::padY && id != ParamId::auditionGain;
+        const bool expected = s.kind == ParamKind::continuous && s.group != ParamGroup::macros && id != ParamId::padX &&
+                              id != ParamId::padY && id != ParamId::auditionGain;
         INFO(s.key);
         CHECK(isDestination(id) == expected);
     }

@@ -33,8 +33,7 @@ juce::File MidiExporter::writeTempWav(const RenderRequest& request, int sceneIdx
     if (!folder.createDirectory())
         return {};
     const auto file = folder.getChildFile(fileStem(request, sceneIdx, presetName) + ".wav");
-    if (!hba::core::writeWavFloat(file.getFullPathName().toStdString(), audio, 2,
-                                  static_cast<int>(scene.sampleRate)))
+    if (!hba::core::writeWavFloat(file.getFullPathName().toStdString(), audio, 2, static_cast<int>(scene.sampleRate)))
         return {};
     return file;
 }

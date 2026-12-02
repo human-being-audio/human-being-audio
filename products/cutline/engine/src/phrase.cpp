@@ -109,7 +109,8 @@ void compileSlicer(const Params& params, const GrooveState& groove, int scene, c
             // The lowest held note follows the kick lane of the resolved bar, with the kick step's ratchet and nudge.
             const int bar = s16 / kStepsPerBar;
             if (bar != resolvedBar) {
-                resolveBar(pattern, groove.maps[sceneIdx], bar, {params[ParamId::density], dynamics, false, level}, kickBar);
+                resolveBar(pattern, groove.maps[sceneIdx], bar, {params[ParamId::density], dynamics, false, level},
+                           kickBar);
                 resolvedBar = bar;
             }
             const ResolvedStep& kick = kickBar.lanes[0][static_cast<std::size_t>(s16 % kStepsPerBar)];
@@ -210,8 +211,8 @@ void compileSlicer(const Params& params, const GrooveState& groove, int scene, c
 bool SlicerInputs::sameAs(const SlicerInputs& other) const noexcept CL_NONBLOCKING {
     return valid && other.valid && grooveRevision == other.grooveRevision && scene == other.scene &&
            style == other.style && rateIdx == other.rateIdx && density == other.density && dynamics == other.dynamics &&
-           velocity == other.velocity && swing == other.swing && gateLen == other.gateLen && strumMs == other.strumMs && bpm == other.bpm &&
-           held.sameAs(other.held);
+           velocity == other.velocity && swing == other.swing && gateLen == other.gateLen && strumMs == other.strumMs &&
+           bpm == other.bpm && held.sameAs(other.held);
 }
 
 SlicerInputs slicerInputs(const Params& params, int scene, const HeldNotes& held, double bpm,

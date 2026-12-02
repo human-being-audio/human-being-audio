@@ -105,9 +105,7 @@ constexpr int motionOf(ParamId id) noexcept {
     const int i = static_cast<int>(id) - static_cast<int>(ParamId::motion1Speed);
     return i >= 0 && i < kMotionCount * kMotionFieldCount ? i / kMotionFieldCount : -1;
 }
-constexpr bool isMotionSpeed(ParamId id) noexcept {
-    return id == ParamId::motion1Speed || id == ParamId::motion2Speed;
-}
+constexpr bool isMotionSpeed(ParamId id) noexcept { return id == ParamId::motion1Speed || id == ParamId::motion2Speed; }
 
 // Where a Motion modulator sends its value besides its routes: nowhere, a MIDI CC, channel pressure or pitch bend.
 enum class MotionSend : std::uint8_t { off = 0, cc74 = 1, cc1 = 2, cc11 = 3, cc71 = 4, pressure = 5, pitchBend = 6 };
@@ -186,9 +184,8 @@ inline constexpr std::array<std::string_view, 4> ccThinMs{"1 ms", "2 ms", "4 ms"
 // The shared lane shapes a Motion modulator plays (hba::dsp::LaneWaveform sine..custom).
 inline constexpr std::array<std::string_view, 7> motionShape{"Sine",   "Triangle", "Ramp up", "Ramp down",
                                                              "Square", "Steps",    "Custom"};
-inline constexpr std::array<std::string_view, 11> motionLength{"32 bars", "16 bars", "8 bars", "4 bars",
-                                                               "2 bars",  "1 bar",   "1/2",    "1/4",
-                                                               "1/8",     "1/16",    "1/32"};
+inline constexpr std::array<std::string_view, 11> motionLength{
+    "32 bars", "16 bars", "8 bars", "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32"};
 inline constexpr std::array<std::string_view, 3> motionFeel{"Straight", "Dotted", "Triplet"};
 inline constexpr std::array<std::string_view, kMotionSendCount> motionSend{"Off",  "CC74",     "CC1",       "CC11",
                                                                            "CC71", "Pressure", "Pitch bend"};
@@ -289,8 +286,7 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::amount("density", "Density", 0.50f, ParamGroup::groove),
     detail::amount("swing", "Swing", 0.0f, ParamGroup::groove),
     detail::amount("dynamics", "Dynamics", 0.50f, ParamGroup::groove),
-    detail::ranged("velocity", "Velocity", 0.0f, 2.0f, 1.0f, Unit::percent, ParamGroup::groove, ModScale::linear,
-                   1.0f),
+    detail::ranged("velocity", "Velocity", 0.0f, 2.0f, 1.0f, Unit::percent, ParamGroup::groove, ModScale::linear, 1.0f),
     detail::amount("gateLen", "Gate", 0.60f, ParamGroup::groove),
     detail::ranged("shiftMs", "Shift", -25.0f, 25.0f, 0.0f, Unit::ms, ParamGroup::groove, ModScale::linear, 25.0f),
     detail::choice("fillEvery", "Fill", choices::fillEvery, 0, ParamGroup::groove),

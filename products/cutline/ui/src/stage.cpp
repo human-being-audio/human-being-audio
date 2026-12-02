@@ -3,8 +3,8 @@
 // - Every lit step is drawn where and how hard it plays: resolveBar with the Density, Dynamics and Velocity the drums
 //   play with (the engine's reported values while the transport runs), timed by forEachHit (Swing, nudge, the lane's
 //   pocket, ratchets and flams), the functions the engine itself plays from. A block starts at its hit's real time, its
-//   height is the velocity sent, its shade is its layer (Core full, Groove less, Detail least); a step Density or a mute
-//   silences is an outline; a fill step is in Cutline's light.
+//   height is the velocity sent, its shade is its layer (Core full, Groove less, Detail least); a step Density or a
+//   mute silences is an outline; a fill step is in Cutline's light.
 // - Over it, the notes the engine actually sent light up where they landed, and fade.
 // - Draw on it: click to light a step with the brush's layer, drag along a lane to paint, drag a lit step sideways to
 //   erase or up and down for its velocity, Option-drag to nudge, Option-click for a flam, Shift-click for a ratchet,
@@ -160,7 +160,7 @@ class Grid final : public visage::Frame, public Live {
 
     float slicerEndX() const {
         return cellsX() + stepW() * static_cast<float>(std::clamp(
-                                         static_cast<int>(ctx_.model.groove().bank.slicerLength), 1, kMaxSlicerSteps));
+                                        static_cast<int>(ctx_.model.groove().bank.slicerLength), 1, kMaxSlicerSteps));
     }
 
     float key() const;
@@ -244,8 +244,8 @@ float Grid::key() const {
     const auto& v = ctx_.model.visuals();
     const Playing p = playingValues(ctx_);
     const GrooveBank& bank = ctx_.model.groove().bank;
-    float k = p.density * 3.1f + p.dynamics * 5.3f + p.velocity * 7.7f + p.swing * 11.3f +
-              static_cast<float>(p.rate) * 13.0f;
+    float k =
+        p.density * 3.1f + p.dynamics * 5.3f + p.velocity * 7.7f + p.swing * 11.3f + static_cast<float>(p.rate) * 13.0f;
     // The bank's content: a cheap fold over its bytes that matter.
     std::uint32_t h = 2166136261u;
     const auto mix = [&h](std::uint32_t x) { h = (h ^ x) * 16777619u; };
@@ -259,8 +259,8 @@ float Grid::key() const {
             mix(lane.solo ? 2u : 0u);
             for (const auto& s : lane.steps)
                 mix(static_cast<std::uint32_t>(s.velocity) | (static_cast<std::uint32_t>(s.layer) << 8u) |
-                    (static_cast<std::uint32_t>(s.ratchet) << 10u) |
-                    (static_cast<std::uint32_t>(s.nudge + 64) << 13u) | (s.flam ? 1u << 21u : 0u));
+                    (static_cast<std::uint32_t>(s.ratchet) << 10u) | (static_cast<std::uint32_t>(s.nudge + 64) << 13u) |
+                    (s.flam ? 1u << 21u : 0u));
         }
         mix(pattern.fill.beats);
         for (const auto& row : pattern.fill.steps)
@@ -275,7 +275,8 @@ float Grid::key() const {
     k += static_cast<float>(ctx_.scene()) * 101.0f + (ctx_.fillView ? 211.0f : 0.0f) +
          static_cast<float>(ctx_.brush) * 307.0f + static_cast<float>(ctx_.mode()) * 401.0f +
          static_cast<float>(ctx_.noteMap()) * 503.0f + static_cast<float>(ctx_.lane) * 601.0f;
-    k += static_cast<float>(hoverLane_) * 0.37f + static_cast<float>(hoverStep_) * 0.011f + (hoverLength_ ? 0.5f : 0.0f);
+    k +=
+        static_cast<float>(hoverLane_) * 0.37f + static_cast<float>(hoverStep_) * 0.011f + (hoverLength_ ? 0.5f : 0.0f);
     k += static_cast<float>(v.slicerPlanRevision % 997u) * 0.0031f + static_cast<float>(v.heldNotes.count) * 0.71f;
     k += static_cast<float>(ctx_.model.get(ParamId::fillEvery)) * 17.0f + ctx_.model.get(ParamId::fillNow) * 19.0f;
     k += static_cast<float>(v.bpm) * 0.0013f;
@@ -309,8 +310,8 @@ void Grid::drawRuler(visage::Canvas& canvas) {
         caps(canvas, ctx_, "Gate", 0.0f, 0.0f, px(kRulerH), 0.42f, 9.0f);
         for (int c = 0; c < cols; c += 4) {
             const std::string label = std::to_string(c / 4 + 1);
-            hba::kit::tabular(canvas, ctx_, label, cellsX() + sw * static_cast<float>(c) + px(3.0f), 0.0f,
-                              px(kRulerH), 9.0f, c % 16 == 0 ? 0.6f : 0.32f);
+            hba::kit::tabular(canvas, ctx_, label, cellsX() + sw * static_cast<float>(c) + px(3.0f), 0.0f, px(kRulerH),
+                              9.0f, c % 16 == 0 ? 0.6f : 0.32f);
         }
         return;
     }
@@ -446,7 +447,8 @@ void Grid::drawDrumSteps(visage::Canvas& canvas) {
     const HitTiming timing = grid::tickTimingAtRate(p.swing, v.bpm, p.rate);
     std::array<grid::BarTicks, kMaxPatternBars> ticks{};
     for (int bar = 0; bar < view.bars; ++bar)
-        grid::barTicks(pattern, view.bar[static_cast<std::size_t>(bar)], timing, ticks[static_cast<std::size_t>(bar)]);
+        grid::barTicks(pattern, view.bar[static_cast<std::size_t>(bar)], timing, ticks[static_cast<std::size_t>(bar)],
+                       grid::shiftBeatsOf(p.shiftMs, timing));
 
     // The fill window, in Cutline's light: in the fill view, and on a bar whose fill is playing.
     const int fillFrom = fillWindowStart(pattern.fill);
@@ -486,8 +488,8 @@ void Grid::drawDrumSteps(visage::Canvas& canvas) {
             canvas.setColor(t.inkA(beforeFill ? 0.012f : (hovered ? 0.1f : ((inBar / 4) % 2 == 0 ? 0.045f : 0.03f))));
             canvas.roundedRectangle(x, y, w, h, std::min(px(3.0f), w * 0.2f));
 
-            const auto& rs = view.bar[static_cast<std::size_t>(bar)].lanes[static_cast<std::size_t>(lane)]
-                                 [static_cast<std::size_t>(inBar)];
+            const auto& rs = view.bar[static_cast<std::size_t>(bar)]
+                                 .lanes[static_cast<std::size_t>(lane)][static_cast<std::size_t>(inBar)];
             const grid::Cell cell = fill ? grid::fillCellOf(rs) : grid::cellOf(rs);
             if (cell.look == grid::CellLook::empty)
                 continue;
@@ -523,8 +525,8 @@ void Grid::drawDrumSteps(visage::Canvas& canvas) {
             default:
                 break;
             }
-            const auto& cellTicks = ticks[static_cast<std::size_t>(bar)][static_cast<std::size_t>(lane)]
-                                         [static_cast<std::size_t>(inBar)];
+            const auto& cellTicks =
+                ticks[static_cast<std::size_t>(bar)][static_cast<std::size_t>(lane)][static_cast<std::size_t>(inBar)];
             drawBlock(canvas, cell, cellTicks, x, w, y, h, alpha * dim, colour);
         }
         // A looped lane: where its loop ends.
@@ -561,6 +563,8 @@ void Grid::drawGlows(visage::Canvas& canvas) {
     const auto& t = ctx_.theme;
     const int bars = patternBars(ctx_.pattern());
     const float sw = stepW();
+    const Playing p = playingValues(ctx_);
+    const HitTiming timing = grid::tickTimingAtRate(p.swing, v.bpm, p.rate);
     for (const Glow& g : glows_) {
         const int lane = g.note.lane;
         if (lane < 0 || lane >= kDrumLaneCount)
@@ -571,7 +575,9 @@ void Grid::drawGlows(visage::Canvas& canvas) {
         const auto absBar =
             static_cast<std::int64_t>(std::llround((scaled - static_cast<double>(g.note.beatInBar)) / 4.0));
         const int bar = static_cast<int>(((absBar % bars) + bars) % bars);
-        const float x = cellsX() + (static_cast<float>(bar) * 4.0f + g.note.beatInBar) * 4.0f * sw;
+        // Its time on the pattern's clock, and Shift, as the blocks under it are drawn.
+        const float shift = static_cast<float>(grid::shiftBeatsOf(p.shiftMs, timing));
+        const float x = cellsX() + (static_cast<float>(bar) * 4.0f + g.note.beatInBar + shift) * 4.0f * sw;
         const float vel = static_cast<float>(g.note.velocity) / 127.0f;
         const float h = (rowH() - px(6.0f)) * (0.18f + 0.82f * vel);
         const float y = rowY(lane) + rowH() - px(3.0f) - h;
@@ -591,15 +597,16 @@ void Grid::drawPhrase(visage::Canvas& canvas) {
     grid::PhraseInput in;
     in.playing = v.playing;
     in.absBar = v.position.absBar;
-    in.patternBars = patternBars(v.playing ? ctx_.model.groove().bank.scenes[static_cast<std::size_t>(
-                                                 std::clamp(v.activeScene, 0, kSceneCount - 1))]
-                                           : ctx_.pattern());
+    in.patternBars = patternBars(
+        v.playing
+            ? ctx_.model.groove().bank.scenes[static_cast<std::size_t>(std::clamp(v.activeScene, 0, kSceneCount - 1))]
+            : ctx_.pattern());
     in.fillEvery = kFillEveryBars[static_cast<std::size_t>(
         std::clamp(static_cast<int>(ctx_.model.get(ParamId::fillEvery) + 0.5f), 0, 4))];
     in.fillNow = ctx_.model.get(ParamId::fillNow) >= 0.5f;
     in.pendingScene = v.pendingScene;
-    in.pendingOnBar = static_cast<int>(ctx_.model.get(ParamId::sceneQuantize) + 0.5f) ==
-                      static_cast<int>(Quantize::oneBar);
+    in.pendingOnBar =
+        static_cast<int>(ctx_.model.get(ParamId::sceneQuantize) + 0.5f) == static_cast<int>(Quantize::oneBar);
     const grid::Phrase phrase = grid::phraseOf(in);
     const float y = px(kPhraseY);
     const float h = px(kPhraseH);
@@ -669,8 +676,8 @@ void Grid::drawSlicer(visage::Canvas& canvas) {
     const float ry = rollY();
     const float rh = rollH();
     hline(canvas, cellsX(), ry - px(6.0f), cellsW(), std::max(1.0f, px(1.0f)), t.inkA(0.08f));
-    const auto slicerStyle = static_cast<SlicerStyle>(
-        std::clamp(static_cast<int>(ctx_.model.get(ParamId::slicerStyle) + 0.5f), 0, 4));
+    const auto slicerStyle =
+        static_cast<SlicerStyle>(std::clamp(static_cast<int>(ctx_.model.get(ParamId::slicerStyle) + 0.5f), 0, 4));
     if (slicerStyle == SlicerStyle::clipSlice) {
         const std::string line = v.capturedClipCount > 0
                                      ? std::to_string(v.capturedClipCount) + " notes captured from the last bar"
@@ -708,8 +715,9 @@ void Grid::drawSlicer(visage::Canvas& canvas) {
         canvas.roundedRectangle(x0, y, nw, px(7.0f), px(2.0f));
     }
     if (v.playing) {
-        const double beat = std::fmod(
-            static_cast<double>(v.position.barInPattern) * 4.0 + static_cast<double>(v.position.beatInBar), phraseBeats);
+        const double beat =
+            std::fmod(static_cast<double>(v.position.barInPattern) * 4.0 + static_cast<double>(v.position.beatInBar),
+                      phraseBeats);
         const float x = cellsX() + static_cast<float>(beat / phraseBeats) * cellsW();
         canvas.setColor(t.inkA(0.8f));
         canvas.rectangle(x - px(0.75f), ry - px(4.0f), px(1.5f), rh + px(4.0f));
@@ -748,8 +756,8 @@ std::string Grid::describe(int lane, int step) const {
     const auto& v = ctx_.model.visuals();
     if (!fill)
         out += std::string(" · ") + (s->layer == Layer::core     ? "Core"
-                                          : s->layer == Layer::groove ? "Groove"
-                                                                      : "Detail");
+                                     : s->layer == Layer::groove ? "Groove"
+                                                                 : "Detail");
     // As it plays: resolve its bar and time it, exactly as the grid draws it.
     const GrooveState& groove = ctx_.model.groove();
     ResolvedBar resolved;
@@ -768,7 +776,8 @@ std::string Grid::describe(int lane, int step) const {
     if (r.flam)
         out += " · flam";
     grid::BarTicks ticks{};
-    grid::barTicks(pattern, resolved, grid::tickTimingAtRate(p.swing, v.bpm, p.rate), ticks);
+    const HitTiming timing = grid::tickTimingAtRate(p.swing, v.bpm, p.rate);
+    grid::barTicks(pattern, resolved, timing, ticks, grid::shiftBeatsOf(p.shiftMs, timing));
     const auto& cell = ticks[static_cast<std::size_t>(lane)][static_cast<std::size_t>(inBar)];
     for (int i = 0; i < cell.count; ++i) {
         const auto& tick = cell.ticks[static_cast<std::size_t>(i)];
@@ -1179,8 +1188,8 @@ std::string stationValue(const Context& ctx, Focus f) {
     }
     case Focus::lanes:
         return laneName(ctx, ctx.lane) + "  ·  " +
-               midiNoteLabel(effectiveLaneMidiNote(
-                   ctx.noteMap(), ctx.lane, ctx.pattern().lanes[static_cast<std::size_t>(ctx.lane)].midiNote));
+               midiNoteLabel(effectiveLaneMidiNote(ctx.noteMap(), ctx.lane,
+                                                   ctx.pattern().lanes[static_cast<std::size_t>(ctx.lane)].midiNote));
     case Focus::play:
         return choiceOf(ctx, ParamId::padProgram);
     case Focus::slicer:
@@ -1212,20 +1221,24 @@ class Stage final : public Panel {
               },
               [this](int i) { setLength(i == 2 ? 4 : i + 1); }, 12.0f, 12.0f)),
           view_(add<hba::kit::ChoiceRow>(
-              ctx, [] { return std::vector<std::string>{"Pattern", "Fill"}; },
-              [&ctx] { return ctx.fillView ? 1 : 0; },
+              ctx, [] { return std::vector<std::string>{"Pattern", "Fill"}; }, [&ctx] { return ctx.fillView ? 1 : 0; },
               [&ctx](int i) { ctx.fillView = i == 1; }, 12.0f, 12.0f)),
           brush_(add<hba::kit::ChoiceRow>(
               ctx, [] { return std::vector<std::string>{"Core", "Groove", "Detail"}; },
               [&ctx] { return static_cast<int>(ctx.brush); },
               [&ctx](int i) { ctx.brush = static_cast<Layer>(std::clamp(i, 0, 2)); }, 12.0f, 12.0f)),
-          vary_(add<hba::kit::TextButton>(ctx, "Vary", [this] { varyPattern(); }, 11.5f)),
-          clone_(add<hba::kit::TextButton>(ctx, "Copy to next", [this] { cloneScene(); }, 11.5f)),
-          clear_(add<hba::kit::TextButton>(ctx, "Clear", [this] { clearScene(); }, 11.5f)),
-          library_(add<hba::kit::TextButton>(ctx, "Patterns", [this] { showLibrary(); }, 11.5f)),
+          vary_(add<hba::kit::TextButton>(
+              ctx, "Vary", [this] { varyPattern(); }, 11.5f)),
+          clone_(add<hba::kit::TextButton>(
+              ctx, "Copy to next", [this] { cloneScene(); }, 11.5f)),
+          clear_(add<hba::kit::TextButton>(
+              ctx, "Clear", [this] { clearScene(); }, 11.5f)),
+          library_(add<hba::kit::TextButton>(
+              ctx, "Patterns", [this] { showLibrary(); }, 11.5f)),
           midi_(add<hba::kit::DragOut>(
               ctx, "MIDI", [&ctx] { return status(ctx, ExportKind::midi); },
-              [&ctx] { ctx.model.renderExport(ExportKind::midi); }, [&ctx] { ctx.model.dragExport(ExportKind::midi); })),
+              [&ctx] { ctx.model.renderExport(ExportKind::midi); },
+              [&ctx] { ctx.model.dragExport(ExportKind::midi); })),
           wav_(add<hba::kit::DragOut>(
               ctx, "WAV", [&ctx] { return status(ctx, ExportKind::wav); },
               [&ctx] { ctx.model.renderExport(ExportKind::wav); }, [&ctx] { ctx.model.dragExport(ExportKind::wav); })) {
@@ -1258,8 +1271,8 @@ class Stage final : public Panel {
                     static_cast<float>(v.pendingScene) * 5.0f + static_cast<float>(context_.scene()) * 11.0f +
                     (v.playing ? 0.5f : 0.0f) + static_cast<float>(context_.lane) * 13.0f;
         const Params played = context_.model.playedParams();
-        for (ParamId id : {ParamId::density, ParamId::swing, ParamId::fillEvery, ParamId::fillNow,
-                           ParamId::padProgram, ParamId::slicerStyle, ParamId::engineMode, ParamId::noteMap})
+        for (ParamId id : {ParamId::density, ParamId::swing, ParamId::fillEvery, ParamId::fillNow, ParamId::padProgram,
+                           ParamId::slicerStyle, ParamId::engineMode, ParamId::noteMap})
             key += played[id] * (static_cast<float>(id) + 1.0f);
         // A pending switch pulses.
         if (v.pendingScene >= 0)
@@ -1487,8 +1500,8 @@ class Stage final : public Panel {
                 alpha = 0.5f + 0.5f * std::abs(std::sin(static_cast<float>(context_.now) * 6.0f));
             canvas.setColor(on ? t.inkA(0.09f) : t.inkA(hoverScene_ == s ? 0.05f : 0.0f));
             canvas.roundedRectangle(x, y, px(34.0f), px(kHeaderH), px(4.0f));
-            text(canvas, context_, std::string(choices::scene[static_cast<std::size_t>(s)]), x, y + px(3.0f), px(34.0f), px(18.0f),
-                 15.0f, alpha, Weight::semibold, visage::Font::kCenter);
+            text(canvas, context_, std::string(choices::scene[static_cast<std::size_t>(s)]), x, y + px(3.0f), px(34.0f),
+                 px(18.0f), 15.0f, alpha, Weight::semibold, visage::Font::kCenter);
             if (on) {
                 canvas.setColor(t.accent);
                 canvas.rectangle(x + px(8.0f), y + px(kHeaderH) - px(2.0f), px(18.0f), px(2.0f));

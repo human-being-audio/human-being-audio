@@ -160,8 +160,15 @@ HitTiming tickTimingAtRate(float swing, double bpm, double rate) noexcept; // ra
 // A hit `beatsFromCellStart` after the start of its 16th-note cell (0.25 beats wide).
 Tick tickAt(double beatsFromCellStart, bool grace) noexcept;
 
-// The ticks of every cell of one resolved bar: forEachHit with the pattern's lane pockets, cell by cell.
-void barTicks(const Pattern& pattern, const ResolvedBar& bar, const HitTiming& timing, BarTicks& out) noexcept;
+// The ticks of every cell of one resolved bar: forEachHit with the pattern's lane pockets, cell by cell. `shiftBeats`
+// (pattern beats: Shift's milliseconds at the timing's rate) moves every hit as Shift moves the pattern against the
+// host.
+void barTicks(const Pattern& pattern, const ResolvedBar& bar, const HitTiming& timing, BarTicks& out,
+              double shiftBeats = 0.0) noexcept;
+// Shift as the grid draws it: its milliseconds in pattern beats at the timing's tempo and rate.
+inline double shiftBeatsOf(float shiftMs, const HitTiming& timing) noexcept {
+    return static_cast<double>(shiftMs) * timing.beatsPerMs;
+}
 
 // The ticks of one MIDI Slicer gate step, where it first plays in the phrase. The same forEachHit timing (Swing,
 // ratchet, nudge) without lane pockets; a slicer flam is a chord strum, not a grace hit. The phrase starts no note

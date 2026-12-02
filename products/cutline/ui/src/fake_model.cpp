@@ -180,8 +180,7 @@ void FakeModel::endGrooveEdit() {
 
 void FakeModel::strikeLane(int lane, float velocity) {
     if (lane >= 0 && lane < kDrumLaneCount)
-        strikes_[static_cast<std::size_t>(lane)] =
-            std::clamp(static_cast<int>(std::lround(velocity * 127.0f)), 1, 127);
+        strikes_[static_cast<std::size_t>(lane)] = std::clamp(static_cast<int>(std::lround(velocity * 127.0f)), 1, 127);
 }
 
 ExportState FakeModel::exportState(ExportKind kind) const { return exports_[static_cast<std::size_t>(kind)]; }

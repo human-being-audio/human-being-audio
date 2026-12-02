@@ -61,7 +61,7 @@ float grooveKey(const Context& ctx) {
     const Playing p = playingValues(ctx);
     const Pattern& pattern = ctx.pattern();
     float k = p.density * 3.1f + p.dynamics * 5.3f + p.velocity * 7.7f + p.swing * 11.3f +
-              static_cast<float>(p.rate) * 13.0f + static_cast<float>(ctx.scene()) * 17.0f;
+              static_cast<float>(p.rate) * 13.0f + static_cast<float>(ctx.scene()) * 17.0f + p.shiftMs * 0.17f;
     std::uint32_t h = 2166136261u;
     const auto mix = [&h](std::uint32_t x) { h = (h ^ x) * 16777619u; };
     mix(pattern.bars);
@@ -294,22 +294,24 @@ class LaneTimeline final : public Picture {
         for (int bar = 0; bar < bars; ++bar) {
             ResolvedBar resolved;
             resolveBar(pattern, map, bar, {p.density, p.dynamics, false, p.velocity}, resolved);
-            forEachHit(pattern, resolved, static_cast<double>(bar) * 4.0, timing, [&](const Hit& h) {
-                if (h.lane != lane)
-                    return;
-                const float x = xOf(std::clamp(h.beat, 0.0, beats));
-                const float y = yOf(h.velocity);
-                canvas.setColor(h.grace ? t.inkA(0.45f) : t.ink);
-                canvas.rectangle(x - px(1.0f), y, px(2.0f), bottom - y);
-                canvas.circle(x - px(3.0f), y - px(3.0f), px(6.0f));
-            });
+            forEachHit(pattern, resolved, static_cast<double>(bar) * 4.0 + grid::shiftBeatsOf(p.shiftMs, timing),
+                       timing, [&](const Hit& h) {
+                           if (h.lane != lane)
+                               return;
+                           const float x = xOf(std::clamp(h.beat, 0.0, beats));
+                           const float y = yOf(h.velocity);
+                           canvas.setColor(h.grace ? t.inkA(0.45f) : t.ink);
+                           canvas.rectangle(x - px(1.0f), y, px(2.0f), bottom - y);
+                           canvas.circle(x - px(3.0f), y - px(3.0f), px(6.0f));
+                       });
             // Written but silent (Density, mute, solo): a dim stem on the straight grid.
             for (int step = 0; step < kStepsPerBar; ++step) {
                 const ResolvedStep& r = resolved.lanes[li][static_cast<std::size_t>(step)];
                 if (!r.written || r.velocity != 0)
                     continue;
-                const Step& s = pattern.lanes[li].steps[static_cast<std::size_t>(
-                    storedStep(pattern, lane, bar * kStepsPerBar + step))];
+                const Step& s =
+                    pattern.lanes[li]
+                        .steps[static_cast<std::size_t>(storedStep(pattern, lane, bar * kStepsPerBar + step))];
                 const float x = xOf(static_cast<double>(bar) * 4.0 + static_cast<double>(step) * 0.25);
                 const float y = yOf(s.velocity);
                 canvas.setColor(t.inkA(0.22f));
@@ -380,8 +382,8 @@ class LaneTimeline final : public Picture {
                                       -kMaxOffsetMs, kMaxOffsetMs);
             changed = grid::setLanePocket(pattern, ctx_.lane, ms);
         } else {
-            const int steps = static_cast<int>(
-                std::lround(e.position.x / width() * static_cast<float>(patternSteps(pattern))));
+            const int steps =
+                static_cast<int>(std::lround(e.position.x / width() * static_cast<float>(patternSteps(pattern))));
             changed = grid::setLaneLength(pattern, ctx_.lane, std::clamp(steps, 1, patternSteps(pattern)));
         }
         if (changed)
@@ -473,7 +475,8 @@ class PlayPad final : public Picture {
         for (const auto& s : sent_) {
             if (s.note.lane < 0)
                 continue;
-            const double barSeconds = 4.0 / std::max(0.25, static_cast<double>(s.note.rate)) * 60.0 / std::max(20.0, v.bpm);
+            const double barSeconds =
+                4.0 / std::max(0.25, static_cast<double>(s.note.rate)) * 60.0 / std::max(20.0, v.bpm);
             const float age = (static_cast<float>(ctx_.now) - s.at) / static_cast<float>(barSeconds);
             if (age > 1.0f)
                 continue;
@@ -576,8 +579,8 @@ class PlayPad final : public Picture {
                  w * (to - from));
         };
         const auto yLabel = [&](float from, float to, const char* label) {
-            caps(canvas, ctx_, label, w - px(70.0f), h * (1.0f - (from + to) * 0.5f) - px(6.0f), px(12.0f), 0.5f,
-                 8.5f, visage::Font::kRight, px(64.0f));
+            caps(canvas, ctx_, label, w - px(70.0f), h * (1.0f - (from + to) * 0.5f) - px(6.0f), px(12.0f), 0.5f, 8.5f,
+                 visage::Font::kRight, px(64.0f));
         };
         switch (static_cast<PadProgram>(std::clamp(program, 0, kPerfPadCount - 1))) {
         case PadProgram::repeat:
@@ -694,8 +697,8 @@ class KitKeys final : public Picture {
         if (hover_ >= 0 && dragLane_ < 0) {
             const int own = pattern.lanes[static_cast<std::size_t>(hover_)].midiNote;
             const int note = effectiveLaneMidiNote(map, hover_, own);
-            std::string said = laneName(ctx_, hover_) + " \u00b7 " + midiNoteLabel(note) + " (" +
-                               std::to_string(note) + ")";
+            std::string said =
+                laneName(ctx_, hover_) + " \u00b7 " + midiNoteLabel(note) + " (" + std::to_string(note) + ")";
             said += own >= 1 ? " \u00b7 its own note: double-click for the kit's" : " \u00b7 the kit map's note";
             hba::kit::drawDescription(canvas, ctx_, said, hoverX_, hoverY_, width());
         }
@@ -741,7 +744,8 @@ class KitKeys final : public Picture {
     void mouseDrag(const visage::MouseEvent& e) override {
         if (dragLane_ < 0)
             return;
-        const int note = std::clamp(low_ + static_cast<int>(std::floor((e.position.x - cellsX()) / keyW())), low_, high_);
+        const int note =
+            std::clamp(low_ + static_cast<int>(std::floor((e.position.x - cellsX()) / keyW())), low_, high_);
         GrooveBank bank = ctx_.model.groove().bank;
         auto& own =
             bank.scenes[static_cast<std::size_t>(ctx_.scene())].lanes[static_cast<std::size_t>(dragLane_)].midiNote;

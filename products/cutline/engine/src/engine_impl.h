@@ -105,7 +105,7 @@ struct Engine::Impl {
     double sampleRate = 48000.0;
     MotionCurves curves = defaultMotionCurves();
     ModRoutes routes{};
-    ModReading mod{};                               // the last block's reading
+    ModReading mod{};                              // the last block's reading
     std::array<double, kMotionCount> lastMotion{}; // what the modulators sent in the last block
     GrooveState groove{};
     std::uint32_t grooveRevision = 0;

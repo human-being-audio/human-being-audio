@@ -212,9 +212,10 @@ Tick tickAt(double beatsFromCellStart, bool grace) noexcept {
     return tick;
 }
 
-void barTicks(const Pattern& pattern, const ResolvedBar& bar, const HitTiming& timing, BarTicks& out) noexcept {
+void barTicks(const Pattern& pattern, const ResolvedBar& bar, const HitTiming& timing, BarTicks& out,
+              double shiftBeats) noexcept {
     out = {};
-    forEachHit(pattern, bar, 0.0, timing, [&out](const Hit& hit) {
+    forEachHit(pattern, bar, shiftBeats, timing, [&out](const Hit& hit) {
         if (hit.lane < 0 || hit.lane >= kDrumLaneCount || hit.step < 0 || hit.step >= kStepsPerBar)
             return;
         CellTicks& cell = out[static_cast<std::size_t>(hit.lane)][static_cast<std::size_t>(hit.step)];

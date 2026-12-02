@@ -91,10 +91,17 @@ TEST_CASE("Every hit the grid draws is a note the engine plays, at its time and 
             INFO(file << " macro " << macro);
             ui::FakeModel model;
             REQUIRE(model.loadFile(file));
-            // A macro routed to Density and Velocity, set part way: the grid must resolve with what it plays.
-            model.setModRoute(15, {macroSource(7), destOf(ParamId::density), 0.4f, {}});
-            model.setModRoute(14, {macroSource(7), destOf(ParamId::velocity), -0.3f, {}});
-            model.set(macroParam(7), macro);
+            // At rest the preset's own routes stay (they change nothing). Moved, a macro of the test's own: routed to
+            // Density, Velocity, Swing and Shift, set part way; the grid must resolve and time with what it plays.
+            if (macro > 0.0f) {
+                for (int slot = 0; slot < kModSlotCount; ++slot)
+                    model.setModRoute(slot, ModRoute{});
+                model.setModRoute(15, {macroSource(7), destOf(ParamId::density), 0.4f, {}});
+                model.setModRoute(14, {macroSource(7), destOf(ParamId::velocity), -0.3f, {}});
+                model.setModRoute(13, {macroSource(7), destOf(ParamId::swing), 0.5f, {}});
+                model.setModRoute(12, {macroSource(7), destOf(ParamId::shiftMs), 0.4f, {}});
+                model.set(macroParam(7), macro);
+            }
             model.refreshVisuals();
             const Params played = model.playedParams();
             const int scene = played.choice(ParamId::scene);
@@ -106,26 +113,27 @@ TEST_CASE("Every hit the grid draws is a note the engine plays, at its time and 
             const NoteMap map = static_cast<NoteMap>(played.choice(ParamId::noteMap));
 
             // What the grid draws: every bar of the scene, resolved and timed as the stage does it.
-            const grid::View view =
-                grid::resolveView(groove, scene, played[ParamId::density], played[ParamId::dynamics], -1,
-                                  played[ParamId::velocity]);
+            const grid::View view = grid::resolveView(groove, scene, played[ParamId::density],
+                                                      played[ParamId::dynamics], -1, played[ParamId::velocity]);
             const HitTiming timing = grid::tickTimingAtRate(played[ParamId::swing], bpm, rate);
             // The engine merges two hits of one note on one sample into the louder: so does this.
             std::map<std::pair<std::int64_t, int>, int> drawn;
             const double samplesPerBeat = kSr * 60.0 / bpm;
             for (int bar = 0; bar < view.bars; ++bar) {
                 grid::BarTicks ticks{};
-                grid::barTicks(pattern, view.bar[static_cast<std::size_t>(bar)], timing, ticks);
+                grid::barTicks(pattern, view.bar[static_cast<std::size_t>(bar)], timing, ticks,
+                               grid::shiftBeatsOf(played[ParamId::shiftMs], timing));
                 for (int lane = 0; lane < kDrumLaneCount; ++lane) {
-                    const int note = effectiveLaneMidiNote(map, lane, pattern.lanes[static_cast<std::size_t>(lane)].midiNote);
+                    const int note =
+                        effectiveLaneMidiNote(map, lane, pattern.lanes[static_cast<std::size_t>(lane)].midiNote);
                     for (int step = 0; step < kStepsPerBar; ++step) {
                         const auto& cell = ticks[static_cast<std::size_t>(lane)][static_cast<std::size_t>(step)];
-                        const auto& r = view.bar[static_cast<std::size_t>(bar)].lanes[static_cast<std::size_t>(lane)]
-                                                [static_cast<std::size_t>(step)];
+                        const auto& r = view.bar[static_cast<std::size_t>(bar)]
+                                            .lanes[static_cast<std::size_t>(lane)][static_cast<std::size_t>(step)];
                         for (int i = 0; i < cell.count; ++i) {
                             const auto& tick = cell.ticks[static_cast<std::size_t>(i)];
-                            const double beat = static_cast<double>(bar) * 4.0 + static_cast<double>(step) * 0.25 +
-                                                tick.beats;
+                            const double beat =
+                                static_cast<double>(bar) * 4.0 + static_cast<double>(step) * 0.25 + tick.beats;
                             const int velocity =
                                 tick.grace ? std::max(1, static_cast<int>(r.velocity) - kFlamVelocityDrop) : r.velocity;
                             // A hit before its bar 1 plays there in pre-roll, and again before the loop comes round.
@@ -142,8 +150,8 @@ TEST_CASE("Every hit the grid draws is a note the engine plays, at its time and 
                     }
                 }
             }
-            const auto plays = enginePlays(model.setParams(), model.routes(), model.motionCurves(),
-                                           groove.bank, bpm, view.bars);
+            const auto plays =
+                enginePlays(model.setParams(), model.routes(), model.motionCurves(), groove.bank, bpm, view.bars);
             REQUIRE(plays.size() == drawn.size());
             std::vector<std::tuple<std::int64_t, int, int>> a, b;
             for (const auto& [key, velocity] : drawn)

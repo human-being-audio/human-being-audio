@@ -304,7 +304,6 @@ TEST_CASE("Undo and redo restore a parameter edit", "[plugin]") {
     REQUIRE(model.canRedo());
     model.redo();
     CHECK(model.get(ParamId::density) == Approx(0.85f).margin(1e-3f));
-
 }
 
 namespace {

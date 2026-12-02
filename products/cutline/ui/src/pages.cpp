@@ -21,17 +21,17 @@ std::string laneName(const Context& ctx, int lane) {
     const std::string_view caps = kitLaneName(ctx.noteMap(), lane);
     // The kit maps name lanes in capitals for the old panel; the grid reads them in sentence case, in full.
     static constexpr std::array<std::pair<std::string_view, std::string_view>, 12> kWords{{{"CL HAT", "Closed hat"},
-                                                                                         {"OP HAT", "Open hat"},
-                                                                                         {"HH TIP", "Hat tip"},
-                                                                                         {"HH OPEN", "Hat open"},
-                                                                                         {"HH CLSD", "Hat closed"},
-                                                                                         {"FL TOM", "Floor tom"},
-                                                                                         {"SN ALT", "Snare alt"},
-                                                                                         {"X-STICK", "Cross-stick"},
-                                                                                         {"GHOST2", "Ghost 2"},
-                                                                                         {"MAIN K", "Main (kick)"},
-                                                                                         {"MAIN S", "Main (snare)"},
-                                                                                         {"RIM 2", "Rim 2"}}};
+                                                                                           {"OP HAT", "Open hat"},
+                                                                                           {"HH TIP", "Hat tip"},
+                                                                                           {"HH OPEN", "Hat open"},
+                                                                                           {"HH CLSD", "Hat closed"},
+                                                                                           {"FL TOM", "Floor tom"},
+                                                                                           {"SN ALT", "Snare alt"},
+                                                                                           {"X-STICK", "Cross-stick"},
+                                                                                           {"GHOST2", "Ghost 2"},
+                                                                                           {"MAIN K", "Main (kick)"},
+                                                                                           {"MAIN S", "Main (snare)"},
+                                                                                           {"RIM 2", "Rim 2"}}};
     for (const auto& [from, to] : kWords)
         if (caps == from)
             return std::string(to);
@@ -45,11 +45,13 @@ std::string laneName(const Context& ctx, int lane) {
             start = true;
     }
     for (std::size_t i = 1; i + 1 < out.size(); ++i)
-        if (out[i] == ' ' && (i + 2 == out.size() || out[i + 2] == ' ') && std::isalpha(static_cast<unsigned char>(out[i + 1])))
+        if (out[i] == ' ' && (i + 2 == out.size() || out[i + 2] == ' ') &&
+            std::isalpha(static_cast<unsigned char>(out[i + 1])))
             out[i + 1] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[i + 1])));
     // Sentence case: only the first word keeps its capital, unless the word is one letter or a digit follows.
     for (std::size_t i = 1; i + 1 < out.size(); ++i)
-        if (out[i] == ' ' && i + 2 < out.size() && out[i + 2] != ' ' && std::isalpha(static_cast<unsigned char>(out[i + 2])))
+        if (out[i] == ' ' && i + 2 < out.size() && out[i + 2] != ' ' &&
+            std::isalpha(static_cast<unsigned char>(out[i + 2])))
             out[i + 1] = static_cast<char>(std::tolower(static_cast<unsigned char>(out[i + 1])));
     return out;
 }

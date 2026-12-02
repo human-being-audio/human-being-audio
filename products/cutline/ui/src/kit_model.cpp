@@ -223,8 +223,9 @@ float Model::curveDepth(int index) const {
 }
 
 std::string Model::stockName(int index) const {
-    const int shape = std::clamp(static_cast<int>(std::lround(get(motionParam(motionIndex(index), MotionField::shape)))),
-                                 0, static_cast<int>(choices::motionShape.size()) - 1);
+    const int shape =
+        std::clamp(static_cast<int>(std::lround(get(motionParam(motionIndex(index), MotionField::shape)))), 0,
+                   static_cast<int>(choices::motionShape.size()) - 1);
     return std::string(choices::motionShape[static_cast<std::size_t>(shape)]);
 }
 
@@ -248,7 +249,8 @@ bool Model::setCurveQuarters(int index, double quarters) {
         return false;
     for (int feel = 0; feel < static_cast<int>(hba::dsp::kLaneFeelFactors.size()); ++feel) {
         for (std::size_t i = 0; i < hba::dsp::kLaneLengthQuarters.size(); ++i) {
-            const double q = hba::dsp::kLaneLengthQuarters[i] * hba::dsp::kLaneFeelFactors[static_cast<std::size_t>(feel)];
+            const double q =
+                hba::dsp::kLaneLengthQuarters[i] * hba::dsp::kLaneFeelFactors[static_cast<std::size_t>(feel)];
             if (std::abs(q - quarters) > 1.0e-9)
                 continue;
             for (const auto& [field, value] : {std::pair{MotionField::length, static_cast<float>(i)},

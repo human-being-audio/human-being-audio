@@ -30,11 +30,13 @@ struct NoteOn {
     std::int64_t sample = 0; // from the start of the timeline
     int note = 0;
     int velocity = 0;
-    bool operator<(const NoteOn& o) const { return std::tie(sample, note, velocity) < std::tie(o.sample, o.note, o.velocity); }
+    bool operator<(const NoteOn& o) const {
+        return std::tie(sample, note, velocity) < std::tie(o.sample, o.note, o.velocity);
+    }
 };
 
-// Plays `bars` bars from beat 0 in blocks of `block`, calling `each(blockIndex, params)` before each block so a test can
-// move a parameter as automation would.
+// Plays `bars` bars from beat 0 in blocks of `block`, calling `each(blockIndex, params)` before each block so a test
+// can move a parameter as automation would.
 template <typename Each>
 std::vector<NoteOn> play(Engine& engine, const Params& base, double bpm, int bars, int block, Each&& each) {
     std::vector<NoteOn> out;
@@ -269,7 +271,8 @@ TEST_CASE("A struck lane sends its note at once and lets go 120 ms later, transp
         for (int i = 0; i < midi.count; ++i)
             if (!midi.events[static_cast<std::size_t>(i)].isNoteOn() &&
                 (midi.events[static_cast<std::size_t>(i)].data[0] & 0xF0u) == 0x80u)
-                offAt = static_cast<std::int64_t>(block) * kBlock + midi.events[static_cast<std::size_t>(i)].sampleOffset;
+                offAt =
+                    static_cast<std::int64_t>(block) * kBlock + midi.events[static_cast<std::size_t>(i)].sampleOffset;
     }
     CHECK(offAt == std::llround(0.12 * kSr));
 }

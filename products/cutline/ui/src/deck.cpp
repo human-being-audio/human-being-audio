@@ -77,7 +77,7 @@ Graph& densityGraph(Page& p, Context& ctx) {
         if (key != cache->key) {
             cache->key = key;
             cache->ladder = grid::densityLadder(pattern, ctx.model.groove().maps[static_cast<std::size_t>(ctx.scene())],
-                                                 p.dynamics, p.velocity);
+                                                p.dynamics, p.velocity);
         }
         return cache->ladder;
     };
@@ -161,8 +161,8 @@ Graph& swingGraph(Page& p, Context& ctx) {
         const auto& t = ctx.theme;
         const Playing p = playingValues(ctx);
         const std::vector<GridLine> xs{{0.0f, "1", true}, {0.25f, "e"}, {0.5f, "+"}, {0.75f, "a"}, {1.0f, "2", true}};
-        const std::vector<GridLine> ys{{0.0f, "0"}, {0.25f, "1/16"}, {1.0f / 3.0f, "1/8T"}, {0.5f, "1/8"},
-                                       {0.75f, "3/16"}, {1.0f, "1 beat"}};
+        const std::vector<GridLine> ys{{0.0f, "0"},   {0.25f, "1/16"}, {1.0f / 3.0f, "1/8T"},
+                                       {0.5f, "1/8"}, {0.75f, "3/16"}, {1.0f, "1 beat"}};
         hba::kit::drawGrid(canvas, gr, axis, xs, axis, ys);
         std::array<float, 97> line{}, straight{};
         for (std::size_t i = 0; i < line.size(); ++i) {
@@ -220,8 +220,8 @@ Graph& dynamicsGraph(Page& p, Context& ctx) {
     g.onPaint = [&ctx, vel, played, ghost](visage::Canvas& canvas, Graph& gr) {
         const auto& t = ctx.theme;
         const Playing p = playingValues(ctx);
-        const std::vector<GridLine> lines{{1.0f, "1"}, {32.0f, "32"}, {64.0f, "64", true}, {96.0f, "96"},
-                                          {127.0f, "127"}};
+        const std::vector<GridLine> lines{
+            {1.0f, "1"}, {32.0f, "32"}, {64.0f, "64", true}, {96.0f, "96"}, {127.0f, "127"}};
         hba::kit::drawGrid(canvas, gr, vel, lines, vel, lines);
         std::array<float, 127> line{}, straight{};
         for (std::size_t i = 0; i < line.size(); ++i) {
@@ -244,7 +244,8 @@ Graph& dynamicsGraph(Page& p, Context& ctx) {
                 continue;
             const float x = gr.toX(vel.unit(static_cast<float>(v)));
             const float y = gr.toY(vel.unit(static_cast<float>(applyDynamics(v, p.dynamics, p.velocity))));
-            const float d = gr.px(5.0f + std::min(5.0f, std::sqrt(static_cast<float>(count[static_cast<std::size_t>(v)]))));
+            const float d =
+                gr.px(5.0f + std::min(5.0f, std::sqrt(static_cast<float>(count[static_cast<std::size_t>(v)]))));
             canvas.setColor(t.inkA(0.9f));
             canvas.circle(x - d * 0.5f, y - d * 0.5f, d);
         }
@@ -274,8 +275,7 @@ Graph& dynamicsGraph(Page& p, Context& ctx) {
     g.describe = [&ctx, vel](visage::Point u) {
         const Playing p = playingValues(ctx);
         const int v = std::clamp(static_cast<int>(std::lround(vel.value(u.x))), 1, 127);
-        return "Written " + std::to_string(v) + " plays at " +
-               std::to_string(applyDynamics(v, p.dynamics, p.velocity));
+        return "Written " + std::to_string(v) + " plays at " + std::to_string(applyDynamics(v, p.dynamics, p.velocity));
     };
     return g;
 }
@@ -298,7 +298,8 @@ std::unique_ptr<Page> groovePage(Context& ctx) {
     // Three pictures, one showing: the tabs over them pick it.
     std::array<Graph*, 3> views{&densityGraph(p, ctx), &swingGraph(p, ctx), &dynamicsGraph(p, ctx)};
     auto& tabs = p.own<hba::kit::TabRow>(
-        ctx, std::vector<std::string>{"Density", "Swing", "Dynamics"}, [&ctx] { return static_cast<int>(ctx.grooveTab); },
+        ctx, std::vector<std::string>{"Density", "Swing", "Dynamics"},
+        [&ctx] { return static_cast<int>(ctx.grooveTab); },
         [&ctx](int i) { ctx.grooveTab = static_cast<GrooveTab>(std::clamp(i, 0, 2)); }, 11.5f, 18.0f);
     p.place(tabs, kCentreX, 6.0f, 260.0f, 18.0f);
     p.onTick = [&ctx, views, was = -1]() mutable {
@@ -331,23 +332,22 @@ std::unique_ptr<Page> fillPage(Context& ctx) {
     p.setRole("The fill you draw replaces the end of a bar, on the bars you choose. Off until you pick a count.");
     p.tokens(ParamId::fillEvery, "EVERY", 12.0f, 12.0f);
     p.toggle(ParamId::fillNow, "Fill now");
-    p.choices(
-        [] { return std::vector<std::string>{"1 beat", "2 beats", "4 beats"}; },
-        [&ctx] {
-            const int beats = ctx.pattern().fill.beats;
-            return beats >= 4 ? 2 : beats - 1;
-        },
-        [&ctx](int i) {
-            GrooveBank bank = ctx.model.groove().bank;
-            Pattern& pattern = bank.scenes[static_cast<std::size_t>(ctx.scene())];
-            const int beats = i == 2 ? 4 : i + 1;
-            if (pattern.fill.beats == beats)
-                return;
-            pattern.fill.beats = static_cast<std::uint8_t>(beats);
-            sanitise(pattern);
-            ctx.model.setGrooveBank(bank);
-        },
-        "LENGTH", 12.0f, 12.0f);
+    p.choices([] { return std::vector<std::string>{"1 beat", "2 beats", "4 beats"}; },
+              [&ctx] {
+                  const int beats = ctx.pattern().fill.beats;
+                  return beats >= 4 ? 2 : beats - 1;
+              },
+              [&ctx](int i) {
+                  GrooveBank bank = ctx.model.groove().bank;
+                  Pattern& pattern = bank.scenes[static_cast<std::size_t>(ctx.scene())];
+                  const int beats = i == 2 ? 4 : i + 1;
+                  if (pattern.fill.beats == beats)
+                      return;
+                  pattern.fill.beats = static_cast<std::uint8_t>(beats);
+                  sanitise(pattern);
+                  ctx.model.setGrooveBank(bank);
+              },
+              "LENGTH", 12.0f, 12.0f);
     auto& edit = p.own<hba::kit::TextButton>(ctx, "Draw the fill", [&ctx] { ctx.fillView = !ctx.fillView; }, 11.5f);
     edit.setJustification(visage::Font::kLeft);
     p.leftFrame(edit, 24.0f, nullptr, 140.0f);
@@ -385,23 +385,22 @@ std::unique_ptr<Page> lanesPage(Context& ctx) {
         if (change(bank.scenes[static_cast<std::size_t>(ctx.scene())].lanes[static_cast<std::size_t>(ctx.lane)]))
             ctx.model.setGrooveBank(bank);
     };
-    p.choices(
-        [] { return std::vector<std::string>{"Plays", "Muted", "Solo"}; },
-        [&ctx] {
-            const DrumLane& l = ctx.pattern().lanes[static_cast<std::size_t>(ctx.lane)];
-            return l.solo ? 2 : (l.muted ? 1 : 0);
-        },
-        [laneEdit](int i) {
-            laneEdit([i](DrumLane& l) {
-                const bool muted = i == 1, solo = i == 2;
-                if (l.muted == muted && l.solo == solo)
-                    return false;
-                l.muted = muted;
-                l.solo = solo;
-                return true;
-            });
-        },
-        "LANE", 11.5f, 12.0f);
+    p.choices([] { return std::vector<std::string>{"Plays", "Muted", "Solo"}; },
+              [&ctx] {
+                  const DrumLane& l = ctx.pattern().lanes[static_cast<std::size_t>(ctx.lane)];
+                  return l.solo ? 2 : (l.muted ? 1 : 0);
+              },
+              [laneEdit](int i) {
+                  laneEdit([i](DrumLane& l) {
+                      const bool muted = i == 1, solo = i == 2;
+                      if (l.muted == muted && l.solo == solo)
+                          return false;
+                      l.muted = muted;
+                      l.solo = solo;
+                      return true;
+                  });
+              },
+              "LANE", 11.5f, 12.0f);
     auto* timeline = p.adopt(makeLaneTimeline(ctx));
     p.place(*timeline, kCentreX, 18.0f, kCentreW, 250.0f);
     // Its loop and its pocket as choices too, so the keyboard and the click reach them.
@@ -505,7 +504,9 @@ std::unique_ptr<Page> slicerPage(Context& ctx) {
     Page& p = *page;
     p.setRole("Hold notes and they play through the gate on the grid: chopped, strummed, arpeggiated, or a clip.");
     p.tokens(ParamId::engineMode, nullptr, 12.0f, 14.0f);
-    p.tokens(ParamId::slicerStyle, "STYLE", 11.0f, 11.0f).setRelevant([&ctx] { return ctx.mode() == EngineMode::slicer; });
+    p.tokens(ParamId::slicerStyle, "STYLE", 11.0f, 11.0f).setRelevant([&ctx] {
+        return ctx.mode() == EngineMode::slicer;
+    });
     p.toggle(ParamId::slicerLatch, "Hold MIDI");
     // The strum: a chord's notes staggered by Strum, lowest first, against a sixteenth at the tempo.
     Graph& g = p.display();

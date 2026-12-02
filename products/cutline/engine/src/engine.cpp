@@ -275,11 +275,9 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
 
     // CC74 Slide (Brightness)
     if (xyDrivesCc74 || targetOn(MotionSend::cc74)) {
-        const double val01 =
-            xyDrivesCc74
-                ? static_cast<double>(padY)
-                : (std::clamp(motionSum(params, sends, MotionSend::cc74), -1.0, 1.0) * 0.5 +
-                   0.5);
+        const double val01 = xyDrivesCc74
+                                 ? static_cast<double>(padY)
+                                 : (std::clamp(motionSum(params, sends, MotionSend::cc74), -1.0, 1.0) * 0.5 + 0.5);
         const int v = toMidi7BitUni(val01);
         if (lastCc74 != v) {
             if (outMidi.push(MidiEvent::controlChange(offset, 1, 74, v)))
@@ -290,10 +288,9 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
 
     // CC1 Mod Wheel
     if (xyDrivesCc1 || targetOn(MotionSend::cc1)) {
-        const double val01 =
-            xyDrivesCc1
-                ? static_cast<double>(padX)
-                : (std::clamp(motionSum(params, sends, MotionSend::cc1), -1.0, 1.0) * 0.5 + 0.5);
+        const double val01 = xyDrivesCc1
+                                 ? static_cast<double>(padX)
+                                 : (std::clamp(motionSum(params, sends, MotionSend::cc1), -1.0, 1.0) * 0.5 + 0.5);
         const int v = toMidi7BitUni(val01);
         if (lastCc1 != v) {
             if (outMidi.push(MidiEvent::controlChange(offset, 1, 1, v)))
@@ -317,11 +314,9 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
 
     // Channel Pressure (Aftertouch)
     if (xyDrivesAt || targetOn(MotionSend::pressure)) {
-        const double val01 =
-            xyDrivesAt
-                ? static_cast<double>(padY)
-                : (std::clamp(motionSum(params, sends, MotionSend::pressure), -1.0, 1.0) * 0.5 +
-                   0.5);
+        const double val01 = xyDrivesAt
+                                 ? static_cast<double>(padY)
+                                 : (std::clamp(motionSum(params, sends, MotionSend::pressure), -1.0, 1.0) * 0.5 + 0.5);
         const int v = toMidi7BitUni(val01);
         if (lastPressure != v) {
             if (outMidi.push(MidiEvent::channelPressure(offset, 1, v)))
@@ -332,8 +327,7 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
 
     // Pitch bend goes out only while a modulator sends to it: up to two semitones either way, on a 12-semitone bend.
     if (targetOn(MotionSend::pitchBend)) {
-        const double st =
-            motionSum(params, sends, MotionSend::pitchBend) * 2.0;
+        const double st = motionSum(params, sends, MotionSend::pitchBend) * 2.0;
         const int pb = toPitchBend14(st, 12.0);
         if (std::abs(pb - lastBend) >= 16) {
             if (outMidi.push(MidiEvent::pitchBend(offset, 1, pb)))
@@ -824,7 +818,6 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
             pendingProg = -1;
         }
     }
-
 
     if (mode != lastEngineMode || slicerStyle != lastSlicerStyle) {
         flushAllActive(outMidi, 0);
