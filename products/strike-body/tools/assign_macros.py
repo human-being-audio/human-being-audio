@@ -72,7 +72,7 @@ TABLE = {
         "Bright: wireTone 0.6, clickTone 0.5",
         "Pitch: bodyHz 0.25, shellTune 0.25",
         "Snap: tight 0.4",
-        "Punch: punch 1, pitchDrop 0.4",
+        "Punch: punch 1, pitchDrop 0.55",
         "Rattle: wireDecay 0.25",
         "Smack: smack 1",
         "Tail: tight -0.4",
