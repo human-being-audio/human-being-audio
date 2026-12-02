@@ -260,6 +260,30 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 72 factory presets, eight macros, a visual 16-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
   },
+  continuum: {
+    kind: "Optimal-transport, corpus & time-sculpture FX",
+    hue: 82,
+    bpm: 172,
+    form: "helix",
+    alt: "Continuum’s citrine-gold Optimal Transport chamber with live source-to-target geodesic arcs over an LR4 Mono Sub Shield, six live routing station plates, W1 Geodesic interactive graph, compact engraved tapes, six unified Motion modulators and eight bespoke macros",
+    body: "Morph partials continuously along pitch instead of fading amplitudes, convolve live audio through a feature-tracked 6×6 minimum-phase corpus, or reorder an entire 4-bar phrase in a single Giant FFT—while an exact bilinear LR4 Mono Sub Shield and unity-sum transient bypass keep drums and sub-bass club-ready.",
+    features: [
+      [
+        "Reassigned 1D Optimal Transport & MIDI/Sidechain morphing",
+        "Glide harmonic mass continuously in log-frequency space via O(N) two-pointer Wasserstein transport with frequency reassignment, two-sided Laroche–Dolson peak phase locking, stereo IPD preservation, formant control, ten dynamic MIDI-pitchable target banks, live stereo Sidechain, Capture B, and Sculpt self-targeting.",
+      ],
+      [
+        "Concatenative 6×6 Minimum-Phase Corpus & Giant-FFT Time Sculpture",
+        "Navigate 36 cepstrum-converted minimum-phase kernels across eight built-in worlds or drag-and-drop User WAVs with a real-time 12-partition UPOLS convolver and live centroid/roughness tracking—or freeze 1–4 bars into a single Giant FFT for continuous Group-Delay peak reordering, zero-phase Palindromes, Jacobi–Anger Spectral Echoes, and Phase Clouds.",
+      ],
+      [
+        "Cascade fusion, Producer Guardrails & 32-slot Modulation",
+        "Chain Optimal Transport directly into the UPOLS Corpus at a constant latency across all four modes, protect the low end with an exact bilinear LR4 Mono Sub Shield, preserve drum snap with unity-sum transient bypass, finish through a TPT SVF, 1 kHz-pivoted bilinear Tilt EQ and 4× true-peak limiter, and patch six Motion shapes, three live audio followers (Env, Centroid, Flux) and eight macros across 32 MapCurve slots.",
+      ],
+    ],
+    credits:
+      "Includes 36 factory presets, eight bespoke macros per preset, drag-and-drop WAV Corpus/Sculpt import, WAV drag-out export, Undo/Redo and A/B compare.",
+  },
 };
 
 export const PRODUCT_SLUGS = Object.keys(studio.products);
@@ -468,6 +492,24 @@ export const FIELD_GUIDE_CHAPTERS = [
       "Post-Pole-1 Ladder & Continuous VariSlope",
       "Elliptic Allpass Hilbert FreqShift",
       "Closed-Form ADAA2 Shapers & Spice Stompboxes",
+    ],
+  },
+  {
+    num: "Chapter 12",
+    slug: "continuum",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.continuum.hue,
+    title: "Spectral Geodesics & Giant-FFT Time Sculpture: Wasserstein Transport, Minimum-Phase Corpora & Group Delay",
+    summary:
+      "Derive O(N) 1D Wasserstein optimal transport over log-frequency reassignment with two-sided peak phase locking, build a zero-allocation 12-partition UPOLS minimum-phase concatenative convolver, and reorder full phrases in time with continuous phase integration inside a single Giant FFT.",
+    topics: [
+      "1D Wasserstein Optimal Transport",
+      "Minimum-Phase Cepstrum UPOLS Corpus",
+      "Giant-FFT Continuous Group Delay",
+      "Jacobi–Anger Spectral Echo & Palindrome",
+      "Exact Bilinear LR4 Sub Shield & Tilt",
     ],
   },
   {

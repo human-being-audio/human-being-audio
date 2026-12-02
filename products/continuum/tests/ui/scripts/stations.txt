@@ -1,0 +1,34 @@
+# Continuum Stage stations, mode tokens, and direct Graph handle drags.
+focus 0 0
+tick 10
+
+# Click each of the 6 Station Plates along the Stage dock (y=434)
+down 120 434
+up 120 434
+tick 8
+down 325 434
+up 325 434
+tick 8
+down 530 434
+up 530 434
+tick 8
+down 740 434
+up 740 434
+tick 8
+down 945 434
+up 945 434
+tick 8
+down 1150 434
+up 1150 434
+tick 8
+
+# Click Capture button on Stage top strip (x=373, y=80)
+focus 2 0
+tick 8
+down 373 80
+up 373 80
+tick 12
+
+# Return cleanly to Transport
+focus 0 0
+tick 10

@@ -42,5 +42,9 @@
   "valence": {
     "cutoff_1": 0.64,
     "drive": 0.58
+  },
+  "continuum": {
+    "morph": 0.73,
+    "brightness": 0.62
   }
 }
