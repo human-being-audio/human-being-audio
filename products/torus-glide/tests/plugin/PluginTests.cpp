@@ -4,10 +4,16 @@
 
 #include "MidiExporter.h"
 #include "PluginProcessor.h"
+#include "tg/engine.h"
 #include "tg/export.h"
+#include "tg/manifold.h"
 
+#include <array>
 #include <cmath>
+#include <cstdio>
 #include <memory>
+#include <utility>
+#include <vector>
 
 using Catch::Approx;
 
@@ -296,6 +302,102 @@ TEST_CASE("The dragged MIDI file moves its chords the way the engine does", "[pl
         r.routes[0] = tg::makeRoute(tg::ModSource::mod1, tg::ParamId::morph, 1.0f, tg::unipolarMap());
         CHECK(voiceOneBends(r).size() > 8);
     }
+}
+
+// The modulators' feedback (a Motion modulator routed to its own settings) as the bounce plays it: the dragged MIDI's
+// pitch, at every steady point of the loop, is the engine's. Mod 2 as a square drives Morph and, at -0.8, its own
+// Depth; the engine settles that loop through the pre-roll, so the file must too, from its first point. Key Glide is
+// off (the file leaves the pitches' smoothing out), and the point at each square edge, where the engine's 2.2 ms
+// smoothing is mid-step, is skipped.
+TEST_CASE("The dragged MIDI file plays a modulator's feedback as the engine does, from the first point",
+          "[plugin][mpe-export]") {
+    tg::RenderRequest r;
+    r.bpm = 120.0;
+    r.sampleRate = 48000.0;
+    r.oversampling = 2;
+    r.params.set(tg::ParamId::mode, 1.0f); // Copedent
+    r.params.set(tg::ParamId::morphAuto, 0.0f);
+    r.params.set(tg::ParamId::morph, 0.0f);
+    r.params.set(tg::ParamId::glideMs, 0.0f);
+    r.params.set(tg::ParamId::mod2Shape, 4.0f); // Square
+    r.routes = {};
+    r.routes[0] = tg::makeRoute(tg::ModSource::mod2, tg::ParamId::morph, 1.0f, tg::unipolarMap());
+    r.routes[1] = tg::makeRoute(tg::ModSource::mod2, tg::ParamId::mod2Depth, -0.8f);
+
+    // The file: each voice's pitch at every point it was sampled (the bend held between changes).
+    const auto bytes = tg::exportMpeSmf(r.params, r.routes, r.curves, r.matrix, r.note, r.bpm, r.sampleRate);
+    juce::MemoryInputStream input(bytes.data(), bytes.size(), false);
+    juce::MidiFile file;
+    REQUIRE(file.readFrom(input, false));
+    const double range = tg::kMpeRanges[static_cast<std::size_t>(r.params.choice(tg::ParamId::mpeRange))];
+    std::array<int, tg::kVoiceCount> base{};
+    std::array<std::vector<std::pair<double, double>>, tg::kVoiceCount> bends; // (tick, semitones) per voice
+    for (int v = 0; v < tg::kVoiceCount; ++v)
+        for (const auto* event : *file.getTrack(v + 1)) {
+            if (event->message.isNoteOn())
+                base[static_cast<std::size_t>(v)] = event->message.getNoteNumber();
+            else if (event->message.isPitchWheel())
+                bends[static_cast<std::size_t>(v)].emplace_back(
+                    event->message.getTimeStamp(), (event->message.getPitchWheelValue() - 8192) / 8191.0 * range);
+        }
+    const auto fileAt = [&](int v, double tick) {
+        double st = 0.0;
+        for (const auto& [t, value] : bends[static_cast<std::size_t>(v)])
+            if (t <= tick + 1.0e-9)
+                st = value;
+        return base[static_cast<std::size_t>(v)] + st;
+    };
+
+    // The engine, driven as renderOfflineLoop drives it, read at each point the file samples (60 ticks at 960 PPQ).
+    auto engine = std::make_unique<tg::Engine>();
+    constexpr int kBlock = 32; // one control tick per block, so a point is read within a tick of where it falls
+    engine->prepare(r.sampleRate, kBlock, r.oversampling);
+    engine->setModCurves(r.curves);
+    engine->setRoutes(r.routes);
+    engine->setSceneMatrix(r.matrix);
+    engine->noteOn(r.note, tg::kShownVelocity);
+    std::vector<float> l(kBlock), rr(kBlock);
+    const double secondsPerBeat = 60.0 / r.bpm;
+    const double loopBeats = tg::manifold::loopBeats(r.params);
+    double ppq = -4.0; // the bounce's pre-roll
+    double worst = 0.0;
+    int compared = 0;
+    std::array<double, tg::kVoiceCount> previousEngine{}, previousFile{};
+    bool first = true;
+    for (double next = 0.0; next < loopBeats - 1.0e-9; next += 60.0 / 960.0) {
+        while (ppq + static_cast<double>(kBlock) / r.sampleRate / secondsPerBeat <= next + 1.0e-12) {
+            tg::Transport t{r.bpm, ppq, true};
+            engine->process(r.params, t, l.data(), rr.data(), kBlock, nullptr);
+            ppq += static_cast<double>(kBlock) / r.sampleRate / secondsPerBeat;
+        }
+        // A square edge lands within a tick of a point: skip the point where either side has just stepped.
+        bool edge = false;
+        std::array<double, tg::kVoiceCount> nowEngine{}, nowFile{};
+        for (int v = 0; v < tg::kVoiceCount; ++v) {
+            const auto vi = static_cast<std::size_t>(v);
+            nowEngine[vi] = static_cast<double>(engine->telemetry().voicePitches[vi]);
+            nowFile[vi] = fileAt(v, next * 960.0);
+            if (!first && (std::abs(nowEngine[vi] - previousEngine[vi]) > 0.25 ||
+                           std::abs(nowFile[vi] - previousFile[vi]) > 0.25))
+                edge = true;
+        }
+        previousEngine = nowEngine;
+        previousFile = nowFile;
+        // The square steps at the loop's start too (host beat 0): the first point is an edge with nothing before it.
+        if (first || edge) {
+            first = false;
+            continue;
+        }
+        for (int v = 0; v < tg::kVoiceCount; ++v)
+            worst = std::max(worst,
+                             std::abs(nowEngine[static_cast<std::size_t>(v)] - nowFile[static_cast<std::size_t>(v)]));
+        ++compared;
+    }
+    std::printf("mpe-export feedback  %d points x 5 voices, worst %.4f st\n", compared, worst);
+    CHECK(compared > 200);
+    // A bend moves in steps of range/8191 and is sent only when it moves 4 of them (0.023 st at 48 st); the engine's
+    // 2.2 ms pitch smoothing and a block's step add a little more.
+    CHECK(worst < 0.06);
 }
 
 TEST_CASE("torus-glide renders a mono host block beyond the prepared size", "[plugin][oversized]") {

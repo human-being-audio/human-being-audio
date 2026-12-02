@@ -39,8 +39,11 @@ bool writeWavFloat(const std::string& path, const std::vector<float>& interleave
 // one loop as the engine plays them for the note renderOfflineLoop bounces (struck a bar before the loop at
 // kShownVelocity and held, the first note a fresh engine hears, so its Random level is noteRandomLevel(1)), with its
 // routes, Motion modulators and macros applied. The live-only inputs are left out: the wheel, pressure, slide, the pad,
-// a key switch and the pitches' smoothing.
+// a key switch and the pitches' smoothing. The modulators step as the engine steps them, every
+// Engine::kControlInterval samples at `sampleRate` from the start of the bounce's pre-roll, so a modulator routed to
+// its own or another's settings feeds back exactly as it plays.
 std::vector<std::uint8_t> exportMpeSmf(const Params& params, const ModRoutes& routes, const ModCurves& curves,
-                                       const SceneMatrix& matrix, int rootNote, double bpm);
+                                       const SceneMatrix& matrix, int rootNote, double bpm,
+                                       double sampleRate = 48000.0);
 
 } // namespace tg

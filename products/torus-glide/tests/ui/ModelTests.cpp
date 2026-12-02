@@ -215,7 +215,7 @@ TEST_CASE("What plays at rest follows every step of a drag, not only each frame"
     CHECK(b == Approx(a * 0.5f).epsilon(1.0e-3));
 }
 
-TEST_CASE("Picking the Möbius world brings its mode and voicings in one step; Abyss keeps the mode", "[ui][undo]") {
+TEST_CASE("Picking the Mobius world brings its mode and voicings in one step; Abyss keeps the mode", "[ui][undo]") {
     auto proc = makeProcessor();
     tg::PluginModel model(*proc);
     tg::ui::Context ctx(model);

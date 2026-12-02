@@ -79,7 +79,7 @@ bool writeWavFloat(const std::string& path, const std::vector<float>& interleave
 }
 
 std::vector<std::uint8_t> exportMpeSmf(const Params& params, const ModRoutes& routes, const ModCurves& curves,
-                                       const SceneMatrix& matrix, int rootNote, double bpm) {
+                                       const SceneMatrix& matrix, int rootNote, double bpm, double sampleRate) {
     constexpr std::uint16_t kPpq = 960;
     const double safeBpm = std::clamp(bpm, 30.0, 300.0);
     const double loopBeats = manifold::loopBeats(params);
@@ -111,11 +111,17 @@ std::vector<std::uint8_t> exportMpeSmf(const Params& params, const ModRoutes& ro
         addMsg(0, static_cast<std::uint8_t>(0xB0 | ch), 38, 0);
     }
 
-    // Pitches as Engine::process sets them at its control ticks, from the routes and modulators at that beat (the
-    // modulators' previous sends one step back, as the engine reads them one tick back).
+    // Pitches as Engine::process sets them at its control ticks. The modulators step as the engine steps them: every
+    // kControlInterval samples from the start of the bounce's pre-roll, each tick reading the modulators' sends of the
+    // tick before (a modulator routed to its own or another's settings feeds back one tick late, as in the engine).
+    // A point between ticks plays what the last tick set.
+    const double sr = sampleRate > 8000.0 ? sampleRate : 48000.0;
+    const double tickBeats = static_cast<double>(Engine::kControlInterval) / sr * safeBpm / 60.0;
     ModSourceValues lastSends{};
-    const auto samplePitchesAt = [&](double beats) {
-        const double noteBeats = beats + kPreRollBeats;
+    ModSourceValues tickSources{};
+    long long ticksRun = 0; // control ticks run so far, from the pre-roll's start
+    const auto sourcesAt = [&](double noteBeats) {
+        const double beats = noteBeats - kPreRollBeats;
         const double seconds = noteBeats * 60.0 / safeBpm;
         // The note as the WAV bounce plays it: the first note a fresh engine hears, at the shown velocity, with the
         // Random level that note draws.
@@ -128,7 +134,19 @@ std::vector<std::uint8_t> exportMpeSmf(const Params& params, const ModRoutes& ro
             src[static_cast<std::size_t>(modulatorSource(m))] = lastSends[static_cast<std::size_t>(modulatorSource(m))];
         const hba::dsp::LaneClock clock{beats, noteBeats, seconds, seconds, -1.0, 1};
         runModulators(params, routes, curves, clock, src);
-        lastSends = src;
+        return src;
+    };
+    // Runs every control tick up to `noteBeats` (beats since the note, the pre-roll included).
+    const auto stepTo = [&](double noteBeats) {
+        while (ticksRun == 0 || static_cast<double>(ticksRun) * tickBeats <= noteBeats + 1.0e-12) {
+            tickSources = sourcesAt(static_cast<double>(ticksRun) * tickBeats);
+            lastSends = tickSources;
+            ++ticksRun;
+        }
+    };
+    const auto samplePitchesAt = [&](double beats) {
+        stepTo(beats + kPreRollBeats);
+        const ModSourceValues& src = tickSources;
         Params played = applySumsUnclamped(params, modSums(routes, src));
         const double morphBeforeClamp = static_cast<double>(played[ParamId::morph]);
         clampDestinations(played);
