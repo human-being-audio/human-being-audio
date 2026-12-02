@@ -45,7 +45,7 @@ const render = (c) => {
     return `<div class="title-card" style="--c:${col}"><div class="kicker">${esc(c.kicker || "Human Being Audio")}</div>${word(c.word)}<div class="sub">${esc(c.sub)}</div></div>`;
   if (c.type === "end")
     return `<div class="card" style="--c:${col}"><div class="kicker">${esc(c.kicker || "Human Being Audio")}</div><div style="margin-top:18px">${word(c.word)}</div><div class="sub">${esc(c.sub)}</div><div class="meta">${esc(c.meta || "VST3 · Audio Unit · Standalone — macOS · Windows · Ubuntu")}</div><div class="url">${esc(c.url || "humanbeingaudio.com")}</div></div>`;
-  return `<div class="lower" style="--c:${col}"><div class="kicker">${esc(c.kicker)}</div><div class="title">${esc(c.title)}</div><div class="desc">${esc(c.desc)}</div></div>`;
+  return `<div class="lower" style="--c:${col}${c.width ? `;max-width:${c.width}px` : ""}"><div class="kicker">${esc(c.kicker)}</div><div class="title">${esc(c.title)}</div><div class="desc">${esc(c.desc)}</div></div>`;
 };
 
 const browser = await chromium.launch();

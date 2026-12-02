@@ -5,7 +5,16 @@
   "midiClipFrom": "tract-form",
   "audioClipFrom": "livecut-redux",
   "products": {
-    "livecut-redux": {"vst3": "Livecut Redux", "qa": "livecut-redux", "root": "Livecut", "laneOffset": 1},
+    "livecut-redux": {
+      "vst3": "Livecut Redux", "qa": "livecut-redux", "root": "Livecut", "nameAttr": "presetName", "laneOffset": 1,
+      "setAttrs": {"livecutState": "3"},
+      "dropUnknownParams": true,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [
+        ["LivecutModCurves", "lane1Curve", "lane1Curve"],
+        ["LivecutModCurves", "lane2Curve", "lane2Curve"]
+      ]
+    },
     "tract-form": {"vst3": "Tract Form", "qa": "tract-form", "root": "TractForm", "nameAttr": "presetName", "laneOffset": 1},
     "pole-field": {
       "vst3": "Pole Field", "qa": "pole-field", "root": "PoleField", "nameAttr": "presetName", "laneOffset": 4,

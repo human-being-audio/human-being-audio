@@ -57,7 +57,7 @@ def main():
             im = im.crop((sx, sy, sx + sw, sy + sh)).resize((2560, 1440), Image.LANCZOS)
         elif it["kind"] == "full":
             src = Image.open(pick("p-*.png")).convert("RGB")
-            im = src.crop((0, TITLE_BAR_PX, src.width, src.height))
+            im = src.crop((0, TITLE_BAR_PX + cfg.get("trim", 0), src.width, src.height))  # "trim": rows of the badge below the title bar
         elif it["kind"] == "detail":
             ox, oy = it["offset"]
             im = Image.open(pick("p-*.png")).convert("RGB").crop((ox, TITLE_BAR_PX + oy, ox + 1920, TITLE_BAR_PX + oy + 1080))
