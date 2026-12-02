@@ -2,6 +2,7 @@
 // Ligature's part of the kit's shared pieces: the top bar's mark and meter, the macro bar's line, and the library
 // with each song's print (where its notes sit, from the bass to the top).
 #include "panels.h"
+#include "score.h"
 
 #include <visage/widgets.h>
 
@@ -24,7 +25,7 @@ std::string statusLine(Context& ctx) {
     const auto& t = ctx.model.telemetry();
     std::string line;
     if (t.playing && validItem(ctx.song(), t.performance.item)) {
-        const auto& pattern = ctx.doc().pattern(t.performance.item);
+        const auto& pattern = shownPattern(ctx, t.performance.item);
         const int span = pattern.spanAt(t.stepInItem);
         if (span >= 0 && span < static_cast<int>(pattern.spans.size())) {
             const auto& sp = pattern.spans[static_cast<std::size_t>(span)];

@@ -83,6 +83,15 @@ void compilePattern(const Pattern& pattern, CompiledPattern& out);
 // itemStartBeat + step / 4, its chord place, and for bass and melody the next note (nextOnset -1 when none). The
 // engine and the editor both build a note this way and play it through playNote().
 WrittenNote writtenNote(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING;
+
+// A held bridge from its third pass (holdPass 2 and on) plays each long chord or arp hit (two steps or more) twice, for
+// a double-time lift: the first stops short at 48% of its length, a second starts halfway, written at 95% of the
+// velocity (sent at the hold's 1.24: about 1.18 of the written). The engine sends these and the editor draws them.
+bool heldDouble(const CompiledNote& note, int holdPass) noexcept LG_NONBLOCKING;
+WrittenNote heldFirst(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING;
+WrittenNote heldSecond(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING;
+// Where the second hit is written, in steps from the item's start.
+float heldSecondStep(const CompiledNote& note) noexcept LG_NONBLOCKING;
 void compileSong(const Song& song, CompiledSong& out, std::uint64_t revision);
 // The same song, compiled from the document's pattern cache: patterns the editor already built are reused, and the ones
 // built here are cached for the editor until the next change. Identical output to compileSong(song, out, revision).

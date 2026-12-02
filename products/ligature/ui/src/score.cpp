@@ -70,14 +70,31 @@ void Score::rebuild(Context& ctx, ItemRef item) {
     notes_.clear();
     notes_.reserve(static_cast<std::size_t>(compiled_->count));
     for (int i = 0; i < compiled_->count; ++i) {
-        const WrittenNote w = writtenNote(*compiled_, i, c.passStart);
-        const PlayedNote p = playNote(song.play, w, c);
         const auto& n = compiled_->notes[static_cast<std::size_t>(i)];
+        // A held bridge from its third pass plays long chord and arp hits twice (lg::heldDouble), as drawn here.
+        const bool doubled = heldDouble(n, c.holdPass);
+        const WrittenNote w = doubled ? heldFirst(*compiled_, i, c.passStart) : writtenNote(*compiled_, i, c.passStart);
+        if (doubled) {
+            const PlayedNote second = playNote(song.play, heldSecond(*compiled_, i, c.passStart), c);
+            ScoreNote r;
+            r.on = static_cast<float>((second.on - c.passStart) * 4.0);
+            r.off = static_cast<float>((second.off - c.passStart) * 4.0);
+            r.writtenOn = heldSecondStep(n);
+            r.writtenOff = n.end;
+            r.pitch = second.pitch;
+            r.writtenPitch = n.pitch;
+            r.velocity = second.velocity;
+            r.writtenVelocity = n.velocity;
+            r.role = static_cast<Role>(std::clamp(static_cast<int>(n.role), 0, kRoleCount - 1));
+            r.span = n.span;
+            notes_.push_back(r);
+        }
+        const PlayedNote p = playNote(song.play, w, c);
         ScoreNote s;
         s.on = static_cast<float>((p.on - c.passStart) * 4.0);
         s.off = static_cast<float>((p.off - c.passStart) * 4.0);
         s.writtenOn = n.start;
-        s.writtenOff = n.end;
+        s.writtenOff = doubled ? static_cast<float>((w.end - c.passStart) * 4.0) : n.end;
         s.pitch = p.pitch;
         s.writtenPitch = n.pitch;
         s.velocity = p.velocity;

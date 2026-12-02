@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -220,7 +221,8 @@ class Takes final : public visage::Frame, public Live {
     void tick() override {
         if (!isDrawing())
             return;
-        const std::uint64_t k = ctx_.doc().revision() * 31u + static_cast<std::uint64_t>(ctx_.item.index) * 7u +
+        // Takes are written notes: they change with the written song, not with how it plays.
+        const std::uint64_t k = ctx_.doc().patternRevision() * 31u + static_cast<std::uint64_t>(ctx_.item.index) * 7u +
                                 (ctx_.item.isBridge() ? 3u : 0u);
         if (k != built_) {
             built_ = k;
@@ -591,9 +593,10 @@ class GrooveGrid final : public visage::Frame, public Live {
                     caps(canvas, ctx_, std::string(grooveLabel(st)), x, y, rowH, 0.9f, 7.5f, visage::Font::kCenter,
                          cell);
             }
-            // Where the swing puts each sixteenth: a tick at its played place under the cell it is written on.
+            // Where the swing puts each sixteenth: a tick at its played place (lg::playNote reads a written time
+            // through laneSwingUnwarp) under the cell it is written on.
             for (int s = 0; s < 16; ++s) {
-                const double played = hba::dsp::laneSwingWarp(static_cast<double>(s) * 0.25, swing) * 4.0;
+                const double played = hba::dsp::laneSwingUnwarp(static_cast<double>(s) * 0.25, swing) * 4.0;
                 const float x = labelW + static_cast<float>(played) * cell + cell * 0.5f;
                 canvas.setColor(s % 2 == 1 && swing > 0.5f ? th.accentA(0.85f) : th.inkA(0.3f));
                 canvas.rectangle(x - ctx_.px(0.6f), y + rowH - ctx_.px(5.0f), ctx_.px(1.2f), ctx_.px(5.0f));

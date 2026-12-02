@@ -333,9 +333,13 @@ void PluginProcessor::loadPreset(int index) {
         return;
     document_.load(all[static_cast<std::size_t>(index)], true);
     state.state.setProperty(kPresetNameProp, toJuce(all[static_cast<std::size_t>(index)].name), nullptr);
-    // A preset's macros start where it sets them (at rest, in every factory preset).
+    // A preset's macros start where it sets them (at rest, in every factory preset), each a whole host gesture.
     for (int k = 0; k < kMacroCount; ++k)
-        setParamValue(macroParam(k), document_.song().macros[static_cast<std::size_t>(k)]);
+        if (auto* p = hostParameter(macroParam(k))) {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost(p->convertTo0to1(document_.song().macros[static_cast<std::size_t>(k)]));
+            p->endChangeGesture();
+        }
     songChanged();
 }
 

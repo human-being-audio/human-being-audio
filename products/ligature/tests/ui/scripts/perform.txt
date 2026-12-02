@@ -10,3 +10,5 @@ up 750 530
 tick 5
 expect mood 0.77 0.02
 expect energy 0.86 0.02
+# both values, one undo step
+expect steps 1

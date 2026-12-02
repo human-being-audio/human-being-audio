@@ -130,6 +130,13 @@ class Document {
     void endModEdit();
     void setMotionCurve(int motion, const hba::dsp::Curve& curve, bool gestureStart);
     void setMacroName(int k, std::string name);
+    // An edit group: every change between beginGroup() and endGroup() is one undo step, taken at its first change (a
+    // handle that moves two values, a curve stroke with the shape and length it switches to). A discrete edit, a load,
+    // undo, redo or A/B ends the group.
+    void beginGroup() noexcept;
+    void endGroup() noexcept;
+    // How many undo steps this document has recorded (tests count steps with it).
+    std::uint64_t stepsTaken() const noexcept { return steps_; }
 
     // Bridges: route, length, choreography and chords
     void setRoute(int bridge, RouteId route);
@@ -158,12 +165,20 @@ class Document {
     void playChanged() noexcept { ++revision_; }
     // Whether this change opens an undo step: the first change of the gesture `tag` started.
     bool takeGesture(int tag) noexcept;
+    // ... or, inside an edit group, the group's first change.
+    bool stepFor(int tag) noexcept;
+    void pushHistory();
 
     Song song_;
     std::uint64_t revision_ = 1;
     std::uint64_t patternRevision_ = 1;
-    int gesture_ = -1; // the gesture started (a parameter, or kParamCount + a Motion curve) that has not changed yet
+    // The gesture started that has not changed yet: a parameter, kParamCount + a Motion curve, or after those a chord's
+    // edge (kChordEdgeTag) or its tension (kTensionTag).
+    int gesture_ = -1;
     bool modEditOpen_ = false;
+    bool groupOpen_ = false;
+    bool groupStepTaken_ = false;
+    std::uint64_t steps_ = 0;
     bool modEditStepTaken_ = false;
     std::uint64_t loads_ = 0;
     hba::studio::History<Song, 96> history_;

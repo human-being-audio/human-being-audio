@@ -61,7 +61,7 @@ std::vector<std::uint8_t> encode(const std::vector<TimedNote>& notes, std::optio
 // The notes of one pass of `p` starting at `offsetBeats`, as the engine plays them: each written note through
 // lg::playNote with the song's Play and its own macro values (velocity, length, octave, strum, swing and routes).
 void appendPattern(std::vector<TimedNote>& out, const Song& song, const Pattern& p, double offsetBeats,
-                   std::optional<Role> role, double bpm) {
+                   std::optional<Role> role, double bpm, const MacroValues* macros) {
     auto compiled = std::make_unique<CompiledPattern>();
     compilePattern(p, *compiled);
     PlayContext context;
@@ -69,7 +69,7 @@ void appendPattern(std::vector<TimedNote>& out, const Song& song, const Pattern&
     context.passBeats = p.bars * 4.0;
     context.bridge = p.bridge;
     context.bpm = bpm;
-    context.macros = song.macros;
+    context.macros = macros != nullptr ? *macros : song.macros;
     for (int i = 0; i < compiled->count; ++i) {
         const auto written = writtenNote(*compiled, i, offsetBeats);
         const auto r = static_cast<Role>(written.part);
@@ -83,26 +83,28 @@ void appendPattern(std::vector<TimedNote>& out, const Song& song, const Pattern&
 
 } // namespace
 
-std::vector<std::uint8_t> itemMidiFile(Document& doc, ItemRef item, std::optional<Role> role, double bpm) {
+std::vector<std::uint8_t> itemMidiFile(Document& doc, ItemRef item, std::optional<Role> role, double bpm,
+                                       const MacroValues* macros) {
     const auto& p = doc.pattern(item);
     std::vector<TimedNote> notes;
-    appendPattern(notes, doc.song(), p, 0.0, role, bpm);
+    appendPattern(notes, doc.song(), p, 0.0, role, bpm, macros);
     return encode(notes, role, bpm, p.bars * 4.0, doc.song().name + " " + itemKey(doc.song(), item), &doc.song());
 }
 
-std::vector<std::uint8_t> songMidiFile(Document& doc, std::optional<Role> role, double bpm, int passes) {
+std::vector<std::uint8_t> songMidiFile(Document& doc, std::optional<Role> role, double bpm, int passes,
+                                       const MacroValues* macros) {
     std::vector<TimedNote> notes;
     double at = 0.0;
     const auto& song = doc.song();
     for (int s = 0; s < static_cast<int>(song.sections.size()); ++s) {
         const auto& sp = doc.pattern(ItemRef::section(s));
         for (int k = 0; k < std::max(1, passes); ++k) {
-            appendPattern(notes, song, sp, at, role, bpm);
+            appendPattern(notes, song, sp, at, role, bpm, macros);
             at += sp.bars * 4.0;
         }
         if (s < static_cast<int>(song.bridges.size()) && s + 1 < static_cast<int>(song.sections.size())) {
             const auto& bp = doc.pattern(ItemRef::bridge(s));
-            appendPattern(notes, song, bp, at, role, bpm);
+            appendPattern(notes, song, bp, at, role, bpm, macros);
             at += bp.bars * 4.0;
         }
     }

@@ -719,3 +719,14 @@ TEST_CASE("A mod matrix edit is one undo step, and none when nothing changed", "
     doc.undo();
     CHECK(!doc.canUndo());
 }
+
+TEST_CASE("Matrix routes come back in their slots, a route at zero depth included", "[play][json]") {
+    Song song = defaultSong();
+    song.play.matrix[5] = {ModSource::macro3, ParamId::arpLength, -0.4f, {}};
+    song.play.matrix[1] = {ModSource::motion1, ParamId::swing, 0.0f, {}}; // routed, its depth not set yet
+    const auto json = serialiseSong(song);
+    const auto back = parseSong(json);
+    REQUIRE(back.has_value());
+    CHECK(back->play.matrix == song.play.matrix);
+    CHECK(serialiseSong(*back) == json); // the exact form a leader publishes reads back to the same bytes
+}

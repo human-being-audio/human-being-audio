@@ -36,7 +36,9 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     using hba::kit::Model::begin;
     using hba::kit::Model::beginJoined;
     using hba::kit::Model::beginNudge;
+    using hba::kit::Model::beginPair;
     using hba::kit::Model::end;
+    using hba::kit::Model::endPair;
     using hba::kit::Model::format;
     using hba::kit::Model::get;
     using hba::kit::Model::param;
@@ -93,6 +95,9 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     void begin(int id) final;
     void beginNudge(int id) final;
     void beginJoined(int id) final;
+    // Two values moved by one handle are one undo step (an edit group in the document), taken at the first change.
+    void beginPair(int a, int b) final;
+    void endPair(int a, int b) final;
     void set(int id, float real) final;
     void end(int id) final;
     std::string format(int id, float real) const final;
@@ -127,7 +132,9 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     bool curvePlayed(int index) const final;
     void playCurve(int index) final;
     float curvePhase(int index) const final;
-    void beginCurveEdit() final { curveGesture_ = true; }
+    // A curve stroke, with the shape and length it switches the modulator to, is one undo step: an edit group that
+    // lasts until the next gesture begins.
+    void beginCurveEdit() final;
     void setCurve(int index, const hba::dsp::Curve& c) final;
     std::optional<hba::dsp::LaneTime> curveTime(int index) const final;
     bool curveClock(int index, double& clock) const final;
@@ -158,6 +165,10 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     std::array<double, kParamCount> lastNudge_{};
     bool modEditOpen_ = false;
     bool curveGesture_ = false;
+    bool curveGroupOpen_ = false;
+    bool pairOpen_ = false;
+    // A curve stroke's group ends when anything else begins.
+    void closeCurveGroup();
 };
 
 } // namespace lg::ui

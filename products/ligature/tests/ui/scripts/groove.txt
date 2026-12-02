@@ -8,3 +8,4 @@ expect groove.1.6 4
 down 582 509
 up 582 509
 expect groove.1.6 3
+expect steps 2

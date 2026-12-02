@@ -8,3 +8,4 @@ up 666 522
 tick 5
 expect section.1.tonic 7
 expect section.1.mode 0
+expect steps 1

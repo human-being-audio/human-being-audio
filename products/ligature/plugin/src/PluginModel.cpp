@@ -91,9 +91,13 @@ void PluginModel::dragMidi(ui::DragScope scope, ItemRef item, std::optional<Role
     const double bpm = telemetry_.playing ? telemetry_.bpm : doc.song().bpm;
     std::vector<std::uint8_t> bytes;
     std::string name = doc.song().name;
+    // The notes as they play now: the host's macros, as the engine has them.
+    MacroValues macros{};
+    for (int k = 0; k < kMacroCount; ++k)
+        macros[static_cast<std::size_t>(k)] = processor_.paramValue(lg::macroParam(k));
     switch (scope) {
     case ui::DragScope::item: {
-        bytes = itemMidiFile(doc, item, role, bpm);
+        bytes = itemMidiFile(doc, item, role, bpm, &macros);
         const auto& s = doc.song();
         std::string lbl = itemKey(s, item);
         if (!item.isBridge() && item.index >= 0 && item.index < static_cast<int>(s.sections.size()))
@@ -108,7 +112,7 @@ void PluginModel::dragMidi(ui::DragScope scope, ItemRef item, std::optional<Role
         break;
     }
     case ui::DragScope::song:
-        bytes = songMidiFile(doc, role, bpm);
+        bytes = songMidiFile(doc, role, bpm, 2, &macros);
         name += " - Full Song";
         break;
     case ui::DragScope::performance: {
@@ -177,7 +181,12 @@ void PluginModel::savePreset() {
                                      if (!*alive || result != 1 || saveDialog_ == nullptr)
                                          return;
                                      const auto name = saveDialog_->getTextEditorContents("name");
-                                     if (processor_.presets.save(name, processor_.document().song())) {
+                                     // The macros are saved where the host has them now.
+                                     Song song = processor_.document().song();
+                                     for (int k = 0; k < kMacroCount; ++k)
+                                         song.macros[static_cast<std::size_t>(k)] =
+                                             processor_.paramValue(lg::macroParam(k));
+                                     if (processor_.presets.save(name, song)) {
                                          processor_.document().setName(name.trim().toStdString());
                                          processor_.state.state.setProperty("presetName", name.trim(), nullptr);
                                          processor_.songChanged();

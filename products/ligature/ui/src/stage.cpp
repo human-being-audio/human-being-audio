@@ -238,6 +238,7 @@ class SongStrip final : public visage::Frame, public Live {
     void resized() override { layout(); }
 
     void draw(visage::Canvas& canvas) override {
+        freshen();
         const Song& s = ctx_.song();
         for (const auto& slot : slots_) {
             if (slot.add)
@@ -252,10 +253,11 @@ class SongStrip final : public visage::Frame, public Live {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        freshen();
         const int i = hit(e.position);
         if (i < 0)
             return;
-        const auto& slot = slots_[static_cast<std::size_t>(i)];
+        const auto slot = slots_[static_cast<std::size_t>(i)];
         if (slot.add) {
             ctx_.edit([](Document& d) { d.addSection(); });
             return;
@@ -283,6 +285,7 @@ class SongStrip final : public visage::Frame, public Live {
 
     void mouseUp(const visage::MouseEvent&) override { releaseFire(); }
     void mouseMove(const visage::MouseEvent& e) override {
+        freshen();
         const int i = hit(e.position);
         std::string said = i >= 0 ? describe(slots_[static_cast<std::size_t>(i)], e.position) : std::string();
         if (i != hover_ || said != said_) {
@@ -320,7 +323,15 @@ class SongStrip final : public visage::Frame, public Live {
         redraw();
     }
 
+    // The slots are the song's: lay them out again whenever the song changed since (a section removed, an undo, a
+    // follower's song arriving between ticks), so no slot names an item the song no longer has.
+    void freshen() {
+        if (laidOut_ != ctx_.doc().revision())
+            layout();
+    }
+
     void layout() {
+        laidOut_ = ctx_.doc().revision();
         const Song& s = ctx_.song();
         slots_.clear();
         const auto order = stripOrder(s);
@@ -490,13 +501,14 @@ class SongStrip final : public visage::Frame, public Live {
     }
 
     void rename(const Slot& slot) {
-        if (!ctx_.editText)
-            return;
         const int index = slot.item.index;
+        if (!ctx_.editText || slot.item.isBridge() || index < 0 ||
+            index >= static_cast<int>(ctx_.song().sections.size()))
+            return; // the menu was open while the song changed
         ctx_.editText(*this, px(slot.x + 32.0f), px(8.0f), px(slot.w - 70.0f), px(22.0f),
                       ctx_.song().sections[static_cast<std::size_t>(index)].name, 14.0f,
                       [this, index](const std::string& name) {
-                          if (!name.empty())
+                          if (!name.empty() && index < static_cast<int>(ctx_.song().sections.size()))
                               ctx_.edit([index, name](Document& d) { d.setSectionName(index, name); });
                       });
     }
@@ -564,6 +576,7 @@ class SongStrip final : public visage::Frame, public Live {
     std::vector<Slot> slots_;
     int hover_ = -1;
     int pressedFire_ = -1, holding_ = -1;
+    std::uint64_t laidOut_ = ~0ull;
     std::chrono::steady_clock::time_point pressedAt_{};
     float drawn_ = -1.0f;
 };
@@ -677,6 +690,11 @@ class ScoreView final : public visage::Frame, public Live {
 
     void mouseDrag(const visage::MouseEvent& e) override {
         const float x = e.position.x / ctx_.scale, y = e.position.y / ctx_.scale;
+        // A drag edits the item it began on; if that went away (a preset, an undo), it lets go.
+        if (drag_ != Drag::none && (!validItem(ctx_.song(), dragItem_) || ctx_.doc().loadCount() != dragLoads_)) {
+            endDrag();
+            return;
+        }
         if (drag_ == Drag::pencil) {
             addStroke(x, y);
             redraw();
@@ -686,8 +704,8 @@ class ScoreView final : public visage::Frame, public Live {
             const float grid = pressedShift(e) ? 1.0f : 4.0f; // beats, or sixteenths with Shift
             const float edge = std::round(steps / grid) * grid;
             const float leftBeats = (edge - dragSpanStart_) / 4.0f;
-            const int section = ctx_.item.index, left = dragIndex_;
-            const bool first = !dragMoved_;
+            const int section = dragItem_.index, left = dragIndex_;
+            const bool first = !dragMoved_; // the document takes the step at the drag's first real change
             if (leftBeats != dragLast_) {
                 dragLast_ = leftBeats;
                 dragMoved_ = true;
@@ -697,7 +715,7 @@ class ScoreView final : public visage::Frame, public Live {
             }
         } else if (drag_ == Drag::tension) {
             const float u = std::clamp(1.0f - (y - tensionTop()) / tensionH(), 0.0f, 1.0f);
-            const int section = ctx_.item.index, index = dragIndex_;
+            const int section = dragItem_.index, index = dragIndex_;
             const bool first = !dragMoved_;
             if (std::abs(u - dragLast_) > 0.004f) {
                 dragLast_ = u;
@@ -709,8 +727,9 @@ class ScoreView final : public visage::Frame, public Live {
     }
 
     void mouseUp(const visage::MouseEvent&) override {
-        if (drag_ == Drag::pencil && stroke_.size() >= 2) {
-            const ItemRef item = ctx_.item;
+        if (drag_ == Drag::pencil && stroke_.size() >= 2 && validItem(ctx_.song(), dragItem_) &&
+            ctx_.doc().loadCount() == dragLoads_) {
+            const ItemRef item = dragItem_;
             const auto stroke = stroke_;
             ctx_.edit([item, stroke](Document& d) { d.applyMelodyContour(item, stroke); });
         }
@@ -757,6 +776,14 @@ class ScoreView final : public visage::Frame, public Live {
     void endDrag() {
         drag_ = Drag::none;
         dragMoved_ = false;
+        ctx_.dragging = false;
+    }
+    void startDrag(Drag kind) {
+        drag_ = kind;
+        dragMoved_ = false;
+        dragItem_ = ctx_.item;
+        dragLoads_ = ctx_.doc().loadCount();
+        ctx_.dragging = true;
     }
 
     bool headerButton(std::size_t lane, int which, float x, float y) const {
@@ -786,7 +813,7 @@ class ScoreView final : public visage::Frame, public Live {
     void harmonyDown(const visage::MouseEvent& e, const Pattern& pattern, float x, float y) {
         const int edge = boundaryAt(x, y);
         if (edge >= 0 && !e.shouldTriggerPopup()) {
-            drag_ = Drag::boundary;
+            startDrag(Drag::boundary);
             dragIndex_ = edge;
             dragSpanStart_ = pattern.spans[static_cast<std::size_t>(edge)].start;
             dragLast_ = -1.0f;
@@ -800,7 +827,7 @@ class ScoreView final : public visage::Frame, public Live {
             const auto& sp = pattern.spans[static_cast<std::size_t>(span)];
             const float cx = stepX(sp.start + sp.dur * 0.5f);
             if (std::abs(cx - x) <= 10.0f) {
-                drag_ = Drag::tension;
+                startDrag(Drag::tension);
                 dragIndex_ = span;
                 dragLast_ = sp.tension;
                 ctx_.selectChord(ctx_.item, span);
@@ -895,7 +922,7 @@ class ScoreView final : public visage::Frame, public Live {
         const ItemRef item = ctx_.item;
         // The pencil: a contour drawn over the melody lane becomes the melody's shape (one undo step on release).
         if (ctx_.pencil && role == Role::melody && !e.shouldTriggerPopup()) {
-            drag_ = Drag::pencil;
+            startDrag(Drag::pencil);
             stroke_.clear();
             addStroke(x, y);
             return;
@@ -1314,6 +1341,8 @@ class ScoreView final : public visage::Frame, public Live {
     int dragIndex_ = -1;
     float dragSpanStart_ = 0.0f, dragLast_ = -1.0f;
     bool dragMoved_ = false;
+    ItemRef dragItem_{};                        // the item the drag began on
+    std::uint64_t dragLoads_ = 0;               // the document's loads when it began
     std::vector<std::pair<float, int>> stroke_; // the contour being drawn (step, pitch)
     std::string said_;
     visage::Point saidAt_{};

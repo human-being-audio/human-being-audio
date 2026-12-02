@@ -789,10 +789,26 @@ std::string serialiseSong(const Song& song) {
         j["barSeeds"] = bs;
     }
     j["play"] = playJson(song.play);
-    if (std::any_of(song.play.matrix.begin(), song.play.matrix.end(), [](const ModRoute& r) { return r.active(); }))
-        j["modMatrix"] = json(hba::core::writeRoutesJson(
-            song.play.matrix, false, [](ModSource s) { return modSourceInfo(s).name; },
-            [](ParamId id) { return spec(id).key; }));
+    // Each route in its slot, up to the last slot with a source (an empty slot between reads "Off"), so a session
+    // keeps the matrix as the player laid it out, a route at zero depth included.
+    int lastSlot = -1;
+    for (int i = 0; i < kModSlotCount; ++i)
+        if (song.play.matrix[static_cast<std::size_t>(i)].source != ModSource::off)
+            lastSlot = i;
+    if (lastSlot >= 0) {
+        json routes = json::array();
+        for (int i = 0; i <= lastSlot; ++i) {
+            const ModRoute& r = song.play.matrix[static_cast<std::size_t>(i)];
+            const bool used = r.source != ModSource::off;
+            json entry{{"source", std::string(modSourceInfo(r.source).name)},
+                       {"dest", std::string(spec(used ? r.dest : ParamId::chordsVelocity).key)},
+                       {"amount", used ? r.amount : 0.0f}};
+            if (used && !r.map.empty())
+                entry["map"] = json(hba::core::writeMapJson(r.map));
+            routes.push_back(std::move(entry));
+        }
+        j["modMatrix"] = std::move(routes);
+    }
     if (std::any_of(song.macroNames.begin(), song.macroNames.end(), [](const std::string& n) { return !n.empty(); }))
         j["macroNames"] = song.macroNames;
     for (int k = 0; k < kMacroCount; ++k)
@@ -939,8 +955,9 @@ std::optional<Song> parseSongJson(std::string_view text) {
     if (j.contains("play") && j["play"].is_object())
         readPlay(j["play"], song.play);
     if (j.contains("modMatrix") && j["modMatrix"].is_array()) {
-        std::size_t slot = 0;
+        std::size_t slot = 0; // each entry is its slot: an "Off" (or unreadable) entry leaves its slot empty
         for (const auto& entry : j["modMatrix"]) {
+            const std::size_t here = slot++;
             const auto route = hba::core::readRouteJson<ModRoute>(
                 hba::core::Json(entry), [](const std::string& name) { return modSourceFromName(name); },
                 [](const std::string& key) -> std::optional<ParamId> {
@@ -948,8 +965,8 @@ std::optional<Song> parseSongJson(std::string_view text) {
                     return id && isDestination(*id) ? id : std::nullopt;
                 },
                 false);
-            if (route && route->active() && slot < song.play.matrix.size())
-                song.play.matrix[slot++] = *route;
+            if (route && route->source != ModSource::off && here < song.play.matrix.size())
+                song.play.matrix[here] = *route;
         }
     }
     if (j.contains("macroNames") && j["macroNames"].is_array())

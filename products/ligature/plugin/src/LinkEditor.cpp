@@ -48,11 +48,13 @@ void LinkPluginModel::dragMidi(ui::DragScope scope, ItemRef item) {
     const double bpm = telemetry_.playing ? telemetry_.bpm : doc.song().bpm;
     std::vector<std::uint8_t> bytes;
     std::string name = doc.song().name;
+    // The part as the follower plays it: with its leader's macros.
+    const MacroValues macros = telemetry_.performance.macros;
     if (scope == ui::DragScope::song) {
-        bytes = songMidiFile(doc, r, bpm);
+        bytes = songMidiFile(doc, r, bpm, 2, &macros);
         name += " - Full Song";
     } else {
-        bytes = itemMidiFile(doc, item, r, bpm);
+        bytes = itemMidiFile(doc, item, r, bpm, &macros);
         name += " - " +
                 (item.isBridge()
                      ? std::string(routeOrFirst(doc.song()

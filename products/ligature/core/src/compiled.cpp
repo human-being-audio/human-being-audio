@@ -114,6 +114,36 @@ WrittenNote writtenNote(const CompiledPattern& pattern, int index, double itemSt
     return w;
 }
 
+bool heldDouble(const CompiledNote& note, int holdPass) noexcept LG_NONBLOCKING {
+    return holdPass >= 2 &&
+           (note.role == static_cast<std::uint8_t>(Role::chords) ||
+            note.role == static_cast<std::uint8_t>(Role::arp)) &&
+           (note.end - note.start) >= 2.0f;
+}
+
+float heldSecondStep(const CompiledNote& note) noexcept LG_NONBLOCKING {
+    return note.start + (note.end - note.start) * 0.5f;
+}
+
+WrittenNote heldFirst(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING {
+    WrittenNote w = writtenNote(pattern, index, itemStartBeat);
+    if (pattern.count <= 0)
+        return w;
+    const auto& n = pattern.notes[static_cast<std::size_t>(std::clamp(index, 0, pattern.count - 1))];
+    w.end = itemStartBeat + (n.start + (n.end - n.start) * 0.48f) / 4.0;
+    return w;
+}
+
+WrittenNote heldSecond(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING {
+    WrittenNote w = writtenNote(pattern, index, itemStartBeat);
+    if (pattern.count <= 0)
+        return w;
+    const auto& n = pattern.notes[static_cast<std::size_t>(std::clamp(index, 0, pattern.count - 1))];
+    w.onset = itemStartBeat + heldSecondStep(n) / 4.0;
+    w.velocity = std::clamp(static_cast<int>(std::lround(static_cast<float>(n.velocity) * 0.95f)), 1, 127);
+    return w;
+}
+
 namespace {
 
 // `patternOf(item, bars)` gives the item's pattern at `bars` (0 for a section, the full length or a squeeze for a

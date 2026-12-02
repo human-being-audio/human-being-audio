@@ -244,6 +244,8 @@ std::optional<float> FakeModel::scriptValue(const std::string& key) const {
         return static_cast<float>(s.sections.size());
     if (key == "undo")
         return doc_.canUndo() ? 1.0f : 0.0f;
+    if (key == "steps") // undo steps recorded: one user action, one step
+        return static_cast<float>(doc_.stepsTaken());
     if (key == "playing")
         return telemetry_.playing ? 1.0f : 0.0f;
     if (key == "pins")

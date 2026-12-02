@@ -5,6 +5,7 @@ down 950 505
 up 950 505
 type 80%
 expect chordsVelocity 0.8 0.001
+expect steps 1
 # Carry macro 1's number onto the length: a route, one undo step.
 down 67 770
 drag 300 700
@@ -13,4 +14,4 @@ up 1100 505
 tick 3
 expect route.1.source 1
 expect route.1.dest 21
-expect undo 1
+expect steps 2

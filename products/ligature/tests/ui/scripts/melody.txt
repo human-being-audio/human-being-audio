@@ -14,5 +14,4 @@ drag 1200 280
 up 1200 280
 tick 3
 expect pins 8
-# Contrary motion and the MIDI channel menu's button are there too.
-expect undo 1
+expect steps 1

@@ -389,11 +389,6 @@ struct Engine::Impl {
               const PlayContext& context) noexcept LG_NONBLOCKING {
         const float s0 = static_cast<float>(p0 * 4.0), s1 = static_cast<float>(p1 * 4.0);
         const int holdPass = context.holdPass;
-        const auto longHit = [](const CompiledNote& n) noexcept LG_NONBLOCKING {
-            return (n.role == static_cast<std::uint8_t>(Role::chords) ||
-                    n.role == static_cast<std::uint8_t>(Role::arp)) &&
-                   (n.end - n.start) >= 2.0f;
-        };
         int lo = 0, hi = pattern.count;
         while (lo < hi) {
             const int mid = (lo + hi) / 2;
@@ -406,10 +401,8 @@ struct Engine::Impl {
             const auto& n = pattern.notes[static_cast<std::size_t>(i)];
             if (n.start >= s1 - 1e-5f)
                 break;
-            WrittenNote w = writtenNote(pattern, i, base);
-            if (holdPass >= 2 && longHit(n)) // the double pulse: the first hit stops short of the retrigger
-                w.end = base + (n.start + (n.end - n.start) * 0.48f) / 4.0;
-            queueNote(w, context);
+            // The double pulse (lg::heldDouble): the first hit stops short of the retrigger.
+            queueNote(heldDouble(n, holdPass) ? heldFirst(pattern, i, base) : writtenNote(pattern, i, base), context);
         }
         // Pass 2+ Escalating Hold: retrigger the second half of sustained Chord/Arp hits for urgent double-time lift.
         if (holdPass >= 2) {
@@ -417,17 +410,11 @@ struct Engine::Impl {
                 const auto& n = pattern.notes[static_cast<std::size_t>(i)];
                 if (n.start >= s1)
                     break;
-                if (!longHit(n))
+                if (!heldDouble(n, holdPass))
                     continue;
-                const float midStep = n.start + (n.end - n.start) * 0.5f;
-                if (midStep >= s0 - 1e-5f && midStep < s1 - 1e-5f) {
-                    WrittenNote w = writtenNote(pattern, i, base);
-                    w.onset = base + midStep / 4.0;
-                    // Played at the hold's 1.24: about 1.18 of the written velocity.
-                    w.velocity =
-                        std::clamp(static_cast<int>(std::lround(static_cast<float>(n.velocity) * 0.95f)), 1, 127);
-                    queueNote(w, context);
-                }
+                const float midStep = heldSecondStep(n);
+                if (midStep >= s0 - 1e-5f && midStep < s1 - 1e-5f)
+                    queueNote(heldSecond(pattern, i, base), context);
             }
         }
     }

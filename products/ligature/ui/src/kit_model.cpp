@@ -82,7 +82,46 @@ float Model::get(int id) const {
     return isHostParam(p) ? hostValue(p) : songParam(song(), p);
 }
 
+void Model::closeCurveGroup() {
+    if (!curveGroupOpen_)
+        return;
+    curveGroupOpen_ = false;
+    document().endGroup();
+}
+
+void Model::beginCurveEdit() {
+    closeCurveGroup();
+    document().beginGroup();
+    curveGroupOpen_ = true;
+    curveGesture_ = true;
+}
+
+void Model::beginPair(int a, int b) {
+    closeCurveGroup();
+    const ParamId pa = pid(a), pb = pid(b);
+    if (isHostParam(pa) || isHostParam(pb)) {
+        begin(a);
+        beginJoined(b);
+        return;
+    }
+    document().beginGroup();
+    pairOpen_ = true;
+    gestureStart_[static_cast<std::size_t>(pa)] = false;
+    gestureStart_[static_cast<std::size_t>(pb)] = false;
+}
+
+void Model::endPair(int a, int b) {
+    if (!pairOpen_) {
+        end(a);
+        end(b);
+        return;
+    }
+    pairOpen_ = false;
+    document().endGroup();
+}
+
 void Model::begin(int id) {
+    closeCurveGroup();
     const ParamId p = pid(id);
     if (isHostParam(p))
         hostBegin(p);
@@ -92,6 +131,7 @@ void Model::begin(int id) {
 
 // A burst of wheel notches or arrow keys on one song value is one undo step.
 void Model::beginNudge(int id) {
+    closeCurveGroup();
     const ParamId p = pid(id);
     if (isHostParam(p)) {
         hostBegin(p);
@@ -181,6 +221,11 @@ float Model::reach(int param) const {
 // A log destination moves in octaves; the rest are linear on their rails.
 std::optional<float> Model::moved(int param, float base, float sum) const {
     const auto& s = spec(pid(param));
+    if (s.mod == ModScale::wrap) { // a phase goes round the circle, as the engine wraps it
+        const float span = s.max - s.min;
+        const float v = std::fmod(base - s.min + sum * s.reach, span);
+        return s.min + (v < 0.0f ? v + span : v);
+    }
     if (s.mod != ModScale::octaves)
         return std::nullopt;
     return std::clamp(base * std::exp2(sum * s.reach), s.min, s.max);
@@ -202,6 +247,7 @@ hba::kit::Route Model::route(int slot) const {
 }
 
 void Model::beginMatrixEdit() {
+    closeCurveGroup();
     if (modEditOpen_)
         return;
     modEditOpen_ = true;
@@ -402,8 +448,11 @@ PlayContext Model::playContext(ItemRef item) const {
     const Song& s = song();
     PlayContext c;
     c.bpm = t.playing ? t.bpm : s.bpm;
+    // The macros the engine plays with: while it plays, the ones it reports (a follower plays its leader's); stopped,
+    // the host's.
     for (int k = 0; k < kMacroCount; ++k)
-        c.macros[static_cast<std::size_t>(k)] = hostValue(lg::macroParam(k));
+        c.macros[static_cast<std::size_t>(k)] =
+            t.playing ? t.performance.macros[static_cast<std::size_t>(k)] : hostValue(lg::macroParam(k));
     c.bridge = item.isBridge();
     c.passBeats = static_cast<double>(itemBars(s, item)) * 4.0;
     if (t.playing && t.performance.item == item) {

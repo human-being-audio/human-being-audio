@@ -65,7 +65,7 @@ struct Editor::Impl final {
             if (context.doc().loadCount() != context.loadsSeen)
                 context.songLoaded();
             const auto& t = context.model.telemetry();
-            if (t.playing)
+            if (t.playing && !context.dragging)
                 context.followTo(t.performance.item);
             context.validate();
         };
