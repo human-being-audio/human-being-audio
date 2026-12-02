@@ -1,0 +1,241 @@
+{
+    "name": "Sixteenth Time Ripple",
+    "category": "Sculpt",
+    "autoCapture": true,
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "morph": 0.92,
+    "transportShift": 0.0,
+    "phaseCoherence": 0.72,
+    "otSharpness": 0.5,
+    "ampLock": 0.85,
+    "otFormant": 0.2,
+    "feedback": 0.14,
+    "mix": 1.0,
+    "corpusX": 0.48,
+    "corpusY": 0.32,
+    "corpusFollow": 0.28,
+    "kernelLen": 68.0,
+    "corpusDamp": 0.25,
+    "cascadeBalance": 0.5,
+    "stereoDecor": 0.35,
+    "outputGain": 0.0,
+    "delayWarp": 0.76,
+    "echoRate": 16.0,
+    "sculptSpread": 0.55,
+    "sculptAmpWeight": 0.7,
+    "sculptPos": 0.0,
+    "freeze": false,
+    "sculptSync": true,
+    "motion": 1.0,
+    "subSplit": 85.0,
+    "transientBypass": 0.34,
+    "transientSens": 0.55,
+    "filterHz": 14000.0,
+    "filterRes": 0.1,
+    "toneTilt": 0.8,
+    "width": 1.36,
+    "ceiling": -0.3,
+    "engineMode": "Sculpt",
+    "targetSource": "Internal",
+    "targetBank": "Glass Choir",
+    "corpusWorld": "Metals",
+    "sculptMode": "Spectral Echo",
+    "filterMode": "Lowpass",
+    "subShield": true,
+    "limit": true,
+    "captureBars": "1 bar",
+    "quality": "2048 pt",
+    "auditionLoop": "Off",
+    "mod1On": true,
+    "mod1Mode": "Sync",
+    "mod1Rate": "1 bar",
+    "mod1Feel": "Straight",
+    "mod1Speed": 1.0,
+    "mod1Swing": 0.5,
+    "mod1Phase": 0.0,
+    "mod1Depth": 0.45,
+    "mod1Shape": "Sine",
+    "mod1Hz": 1.2,
+    "mod1Sustain": 1.0,
+    "mod1Loop": false,
+    "mod1Follow": "Own",
+    "mod1Ratio": "\u00d71",
+    "mod2On": true,
+    "mod2Mode": "Sync",
+    "mod2Rate": "1/2",
+    "mod2Feel": "Straight",
+    "mod2Speed": 1.0,
+    "mod2Swing": 0.5,
+    "mod2Phase": 0.0,
+    "mod2Depth": 0.35,
+    "mod2Shape": "Triangle",
+    "mod2Hz": 2.4,
+    "mod2Sustain": 1.0,
+    "mod2Loop": false,
+    "mod2Follow": "Own",
+    "mod2Ratio": "\u00d71",
+    "macroNames": [
+        "Warp",
+        "Echo",
+        "Spread",
+        "Scrub",
+        "Filter",
+        "Punch",
+        "Tilt",
+        "Narrow"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "toneTilt",
+            "amount": 0.22
+        },
+        {
+            "source": "Flux",
+            "dest": "width",
+            "amount": 0.24
+        },
+        {
+            "source": "Macro 1",
+            "dest": "delayWarp",
+            "amount": -0.95
+        },
+        {
+            "source": "Macro 1",
+            "dest": "morph",
+            "amount": -0.32
+        },
+        {
+            "source": "Macro 2",
+            "dest": "echoRate",
+            "amount": -0.88
+        },
+        {
+            "source": "Macro 2",
+            "dest": "sculptAmpWeight",
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 3",
+            "dest": "sculptSpread",
+            "amount": -0.55
+        },
+        {
+            "source": "Macro 3",
+            "dest": "delayWarp",
+            "amount": -0.45
+        },
+        {
+            "source": "Macro 3",
+            "dest": "stereoDecor",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 4",
+            "dest": "sculptPos",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 4",
+            "dest": "morph",
+            "amount": -0.38
+        },
+        {
+            "source": "Macro 5",
+            "dest": "filterHz",
+            "amount": -1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.68,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 5",
+            "dest": "filterRes",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 5",
+            "dest": "toneTilt",
+            "amount": -0.34
+        },
+        {
+            "source": "Macro 6",
+            "dest": "transientBypass",
+            "amount": 0.66
+        },
+        {
+            "source": "Macro 6",
+            "dest": "transientSens",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 6",
+            "dest": "toneTilt",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 7",
+            "dest": "toneTilt",
+            "amount": -0.82
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subSplit",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": -0.95
+        },
+        {
+            "source": "Macro 8",
+            "dest": "stereoDecor",
+            "amount": -0.35
+        },
+        {
+            "source": "Macro 8",
+            "dest": "toneTilt",
+            "amount": -0.24
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -0.35
+        }
+    ]
+}
