@@ -1,0 +1,19 @@
+# Motion: a modulator page, the matrix and the responses open and close cleanly; a macro is dragged and reset.
+focus 7 0
+tick 15
+shot motion.png
+focus 7 4
+tick 15
+shot matrix.png
+focus 7 5
+tick 15
+# The macro bar: Macro 1 dragged up half its travel, then a double-click back to 0.
+down 148 776
+drag 148 686
+up 148 686
+expect macro1 0.5 0.03
+dbl 148 776
+up 148 776
+expect macro1 0 0.01
+focus 8 0
+tick 15

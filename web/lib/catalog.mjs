@@ -62,23 +62,23 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "rings",
     learnHref: "/learn/pole-field",
-    alt: "Pole Field’s 2D Z-plane unit circle, 14-pole magnitude curve, stereo goniometer, modulation arcs and four movement lanes",
-    body: "Morph fourteen poles and fourteen zeros across twelve 3D filter cubes with polar interpolation, audio-rate FM, envelope following, inter-stage ADAA2 drive, mono Sub Lock and Burg LPC audio imprinting.",
+    alt: "Pole Field’s morph cube with its playing point, the 14-pole response with the sub split, the z-plane’s poles and zeros, the stations and the Morph page’s corner tiles",
+    body: "Drag through a 3D cube of fourteen poles and fourteen zeros and watch them move on the z-plane while the response you hear redraws. Twelve cubes with log-polar interpolation, audio-rate FM, an envelope follower, inter-stage ADAA2 drive, a mono Sub Lock and Burg LPC imprinting.",
     features: [
       [
-        "14-pole Z-plane lattice",
-        "Seven cascaded TPT pole-zero sections in Serial, Hybrid or Parallel topology across eleven curated morph cubes plus an Imprint cube, with Stereo/Mid/Side modes, audio-rate FM, MIDI pitch tracking and CC1/CC74/aftertouch morphing.",
+        "The morph cube is the control",
+        "Drag X and Y across the cube and Z through its depth: the response, its phase and the poles and zeros are drawn from the engine’s own formulas as you move. Seven TPT sections in Serial, Hybrid or Parallel across eleven curated cubes and the Imprint Cube, in Stereo, Mid or Side.",
       ],
       [
-        "Inter-stage ADAA2 drive & Sub Lock",
-        "Place Tube, Clip, Fold, Buchla or Sine saturation before, between or after filter stages with matched 2×/4×/8× HIIR oversampling, mono LR4 Sub Lock and look-ahead safety limiting.",
+        "Drive, Sub Lock and level",
+        "Tube, Clip, Fold, Buchla, Sine and more before, between or after the filter stages with 2×/4×/8× HIIR oversampling, a mono LR4 Sub Lock turned by Fit, look-ahead limiting, input and output meters and the latency shown.",
       ],
       [
-        "Audio imprint, Env lanes & A/B",
-        "Stamp any WAV’s 14th-order Burg LPC pole structure into the Imprint Cube, modulate from internal Input/Sidechain envelope followers, and compare edits with 64-step Undo/Redo and A/B slots.",
+        "Imprint, Motion and macros",
+        "Stamp the 14th-order Burg LPC resonances of a WAV, or of what just came in, into a corner of the Imprint Cube. Four Motion modulators, the envelope follower, MIDI key, bend, CC1, CC74 and aftertouch, and eight macros per preset move anything through a 32-route matrix, each route with its own curve.",
       ],
     ],
-    credits: "Includes 50 factory presets, eight macros, Undo/Redo and A/B compare.",
+    credits: "Includes 50 factory presets with eight macros each, Undo/Redo and A/B compare.",
   },
   cutline: {
     kind: "Drum sequencer & MIDI slicer",

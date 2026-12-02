@@ -429,7 +429,7 @@ export default function Lab3MorphCube({
       {showEngineer && (
         <CodeExcerpt
           file="products/pole-field/engine/src/engine.cpp"
-          lines="38-43"
+          lines="39-44"
           code={CPP_SUBLOCK}
         />
       )}

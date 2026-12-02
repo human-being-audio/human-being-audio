@@ -1,0 +1,66 @@
+# The stage's pictures are controls. Nothing sounds, so what plays is what the routes play at rest. Run with
+# presets/neuro-chew.json (its routes: 20, Macro 1 moving Morph X +100% and Morph Y -100%).
+param morphX 0.36
+param morphY 0.28
+param morphZ 0.18
+param macro1 0
+focus 0
+tick 10
+shot stage-rest.png
+# The cube (plot x 80..376, y 136..334; X across 0.62, Y down 0.66, Z back 0.30 up 0.30). The puck at X 36% Y 28%
+# Z 18% sits at (162.0, 229.2); dropped at (240, 200) on the slice at Z 18%: X 0.785, Y 0.056.
+down 162 229.2
+drag 200 215
+drag 240 200
+up 240 200
+expect morphX 0.785 0.02
+expect morphY 0.056 0.02
+# Z along the receding edge through X 1 Y 1: its ring at (279.5, 323.3), dropped at (330, 280): Z 0.846.
+down 279.5 323.3
+drag 300 300
+drag 330 280
+up 330 280
+expect morphZ 0.846 0.02
+# Double-click resets it (Z's default 18%).
+dbl 330 280
+up 330 280
+expect morphZ 0.18 0.005
+# Through the routes: Macro 1 at 50% moves Morph X +0.25 and Morph Y -0.25 at rest, so the puck sits at X 61% Y 3%
+# (207.9, 196.5). Dropped at (240, 230) it plays X 0.785, Y 0.286 there and stores X 0.535, Y 0.536.
+param morphX 0.36
+param morphY 0.28
+param macro1 0.5
+tick 3
+expect rest.morphX 0.61 0.002
+down 207.9 196.5
+drag 220 210
+drag 240 230
+up 240 230
+expect rest.morphX 0.785 0.02
+expect rest.morphY 0.286 0.02
+expect morphX 0.535 0.02
+expect morphY 0.536 0.02
+param macro1 0
+# The response (plot x 446..888, y 136..332; 20 Hz..20 kHz log): the sub split's handle at 110 Hz (555.1, 322.2),
+# dropped at x 590: 189.9 Hz.
+down 555.1 322.2
+drag 570 322.2
+drag 590 322.2
+up 590 322.2
+expect subSplit 189.9 4
+# A source carried from the strip (Mod 3, the third chip) onto Morph X's value on the Morph page takes slot 21.
+expect route.21.source 0
+down 880 78
+drag 890 120
+drag 960 400
+drag 990 506
+up 990 506
+tick 3
+expect route.21.source 3
+expect route.21.dest 8
+expect route.21.amount 0.35 0.001
+# The stations open their pages.
+down 400 400
+up 400 400
+tick 15
+shot stage-filter.png

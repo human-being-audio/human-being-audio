@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // 14-pole Z-plane filter cubes (7 cascaded 2nd-order pole-zero stages),
 // polar-stable trilinear interpolation, analytical passband auto-makeup,
-// exact TPT transfer response evaluation, and offline 14th-order Burg LPC imprinting.
+// and offline 14th-order Burg LPC imprinting. What the sections then do to a signal: pf/response.h.
 #pragma once
 
 #include "pf/nonblocking.h"
@@ -124,15 +124,6 @@ ResolvedLattice resolveLattice(int cubeIndex, float morphX, float morphY, float 
                                float resAmount, float transform, float stereoOffsetSt,
                                const ImprintData* imprint = nullptr, int activeStages = kNumStages,
                                int topology = 0) noexcept PF_NONBLOCKING;
-
-// Exact frequency magnitude response in dB of the TPT pole-zero SVF lattice at
-// `hz` (matching the DSP engine to numerical precision across Serial/Hybrid/Parallel).
-float evaluateMagnitudeDb(const ResolvedLattice& lattice, int activeStages, int topology, double hz,
-                          double sampleRate) noexcept;
-
-// Discrete-time Z-plane polar coordinates (via bilinear transform at `sampleRate`)
-// for plotting conjugate poles and zeros inside the unit circle.
-ZPlanePoint stageZPoint(const SectionSpec& s, double sampleRate) noexcept;
 
 // Offline 14th-order Burg LPC + Durand-Kerner complex root finder.
 // Removes DC, anti-alias decimates any sample rate to ~24 kHz, selects the highest-energy

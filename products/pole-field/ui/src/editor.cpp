@@ -2,76 +2,109 @@
 #include "pf/ui/editor.h"
 
 #include "panels.h"
-#include "top_bar.h"
 
-#include <hba/core/note_name.h>
-#include <hba/ui/editor_window.h>
-#include <hba/ui/voice_bar.h>
+#include <hba/kit/shell.h>
 
-#include <string>
+#include <algorithm>
 
 namespace pf::ui {
 
 namespace {
-constexpr float kMargin = metric::margin;
-constexpr float kContentWidth = kDefaultWidth - 2.0f * kMargin;
-constexpr hba::ui::DesignRect kTopBar{kMargin, 12.0f, kContentWidth, 64.0f};
-constexpr hba::ui::DesignRect kMainDeck{kMargin, 88.0f, kContentWidth, 432.0f};
-constexpr float kOutputWidth = 304.0f;
-constexpr hba::ui::DesignRect kMovement{kMargin, 532.0f, kContentWidth - kOutputWidth - kMargin, 176.0f};
-constexpr hba::ui::DesignRect kOutput{kDefaultWidth - kMargin - kOutputWidth, 532.0f, kOutputWidth, 176.0f};
-constexpr hba::ui::DesignRect kVoiceBar{kMargin, 716.0f, kContentWidth, hba::ui::kVoiceBarHeight};
+constexpr float kW = static_cast<float>(kDefaultWidth);
+constexpr hba::ui::DesignRect kTopBar{0.0f, 0.0f, kW, 56.0f};
+constexpr hba::ui::DesignRect kStage{0.0f, 56.0f, kW, 411.0f};
+constexpr hba::ui::DesignRect kDeck{0.0f, 467.0f, kW, 281.0f};
+constexpr hba::ui::DesignRect kMacroBar{0.0f, 748.0f, kW, 52.0f};
 
-using VoiceBar = hba::ui::StudioVoiceBar<Context, ParamFrame, ParamId, ParamKind>;
+// A source's own page: a Motion modulator's, the follower's, or the matrix for the rest.
+int sourcePage(int source) {
+    const int mod = source - static_cast<int>(ModSource::mod1);
+    return mod >= 0 && mod < kModCount ? mod : kMatrixTab;
+}
 } // namespace
 
 struct Editor::Impl final {
     Impl(Model& model, std::function<void()> showAbout)
-        : context(model), host(context, static_cast<float>(kDefaultWidth)), topBar(context, std::move(showAbout)),
-          zplane(makeZPlanePanel(context)), movement(makeMovementPanel(context)), output(makeOutputPanel(context)),
-          voiceBar(context, colour::poles, "VOICE",
-                   {
-                       {ParamId::pitchTrack, "Track", colour::sub, 92.0f, false, false},
-                       {ParamId::glide, "Glide", colour::sub, 136.0f, true, false},
-                       {ParamId::stereoMode, "Stereo", colour::poles, 118.0f, false, false},
-                       {ParamId::subLock, "Sub Lock", colour::sub, 102.0f, false, false},
-                       {ParamId::quality, "OS", colour::poles, 74.0f, false, true},
-                   },
-                   [this]() -> std::string {
-                       const auto& v = context.model.visuals();
-                       return v.activeNote >= 0 ? hba::core::midiNoteName(v.activeNote, false) : "MIDI";
-                   }) {
-        host.addPlaced(&topBar, kTopBar);
-        host.addPlaced(zplane.get(), kMainDeck);
-        host.addPlaced(movement.get(), kMovement);
-        host.addPlaced(output.get(), kOutput);
-        host.addPlaced(&voiceBar, kVoiceBar);
+        : context(model), shell(context, kW, static_cast<float>(kDefaultHeight)),
+          topBar(context, topBarConfig(context, std::move(showAbout))), stage(makeStage(context)),
+          deck(makeDeck(context)), macroBar(makeMacroBar(context)) {
+        shell.place(&topBar, kTopBar);
+        shell.place(stage.get(), kStage);
+        shell.place(deck.get(), kDeck);
+        shell.place(macroBar.get(), kMacroBar);
+        shell.finish();
+        context.showMatrix = [this] { context.setMotion(kMatrixTab); };
+        context.openMapping = [this](int source, int slot) {
+            context.mapSource = source;
+            context.mapSlot = slot;
+            context.setMotion(kResponsesTab);
+        };
+        context.openVoicing = [this] { context.setFocus(Focus::output); };
+        context.openSource = [this](int source) {
+            if (source == static_cast<int>(ModSource::env))
+                context.setFocus(Focus::follow);
+            else
+                context.setMotion(sourcePage(source));
+        };
+        context.isSourceOpen = [this](int source) {
+            if (source == static_cast<int>(ModSource::env))
+                return context.focus == Focus::follow;
+            if (context.focus != Focus::motion)
+                return false;
+            if (source == hba::kit::kNoSource)
+                return context.motionTab == kMatrixTab;
+            const int page = sourcePage(source);
+            return page < kModCount && page == context.motionTab;
+        };
+    }
+
+    ~Impl() {
+        shell.release();
+        context.showMatrix = nullptr;
+        context.openMapping = nullptr;
+        context.openVoicing = nullptr;
+        context.openSource = nullptr;
+        context.isSourceOpen = nullptr;
     }
 
     Context context;
-    hba::ui::StudioEditorWindow<Context> host;
-    TopBar topBar;
-    std::unique_ptr<Panel> zplane, movement, output;
-    VoiceBar voiceBar;
+    hba::kit::Shell shell;
+    hba::kit::TopBar topBar;
+    std::unique_ptr<Panel> stage, deck;
+    std::unique_ptr<hba::kit::Panel> macroBar;
 };
 
 Editor::Editor(Model& model, std::function<void()> showAbout)
     : impl_(std::make_unique<Impl>(model, std::move(showAbout))) {}
 
 Editor::~Editor() { detach(); }
-void Editor::attach(void* parentView, int width, int height) { impl_->host.attach(parentView, width, height); }
-void Editor::detach() { impl_->host.detach(); }
-visage::Frame& Editor::rootFrame() { return impl_->host.window(); }
-
-void Editor::setSize(int width, int height) { impl_->host.setSize(width, height); }
+void Editor::attach(void* parentView, int width, int height) { impl_->shell.host().attach(parentView, width, height); }
+void Editor::detach() { impl_->shell.host().detach(); }
+visage::Frame& Editor::rootFrame() { return impl_->shell.rootFrame(); }
+void Editor::setSize(int width, int height) { impl_->shell.host().setSize(width, height); }
+hba::kit::Shell& Editor::shell() { return impl_->shell; }
 
 #if defined(__linux__)
-int Editor::eventFd() const { return impl_->host.eventFd(); }
-void Editor::dispatchEvents() { impl_->host.dispatchEvents(); }
+int Editor::eventFd() const { return impl_->shell.host().eventFd(); }
+void Editor::dispatchEvents() { impl_->shell.host().dispatchEvents(); }
 #endif
 
+void Editor::setFocus(int focus, int tab) {
+    auto& c = impl_->context;
+    if (focus == static_cast<int>(Focus::library))
+        c.setFocus(Focus::library);
+    else if (focus == static_cast<int>(Focus::motion))
+        c.setMotion(std::clamp(tab, 0, kResponsesTab));
+    else
+        c.setFocus(static_cast<Focus>(std::clamp(focus, 0, kStationCount - 1)));
+}
+
+int Editor::imprintSlotAt(float designX, float designY) const {
+    return ui::imprintSlotAt(impl_->context, designX, designY);
+}
+
 void Editor::renderToPng(const std::string& path, int width, int height) {
-    impl_->host.renderToPng(path, width, height, false);
+    impl_->shell.renderToPng(path, width, height);
 }
 
 } // namespace pf::ui
