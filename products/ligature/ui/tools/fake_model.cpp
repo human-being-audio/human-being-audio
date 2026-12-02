@@ -248,6 +248,10 @@ std::optional<float> FakeModel::scriptValue(const std::string& key) const {
         return static_cast<float>(doc_.stepsTaken());
     if (key == "playing")
         return telemetry_.playing ? 1.0f : 0.0f;
+    if (key == "hold") // a bridge held: its first bar loops, building
+        return telemetry_.performance.hold ? 1.0f : 0.0f;
+    if (key == "bridgePlaying")
+        return telemetry_.playing && telemetry_.performance.item.isBridge() ? 1.0f : 0.0f;
     if (key == "pins")
         return static_cast<float>(s.pins.size());
     if (key == "grooveMask")

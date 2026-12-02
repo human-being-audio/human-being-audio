@@ -222,8 +222,7 @@ class SongStrip final : public visage::Frame, public Live {
     }
 
     void tick() override {
-        if (pressedFire_ >= 0 && holding_ < 0 &&
-            std::chrono::steady_clock::now() - pressedAt_ > std::chrono::milliseconds(230)) {
+        if (pressedFire_ >= 0 && holding_ < 0 && ctx_.now - pressedAt_ > 0.23) {
             holding_ = pressedFire_; // held past a tap: the bridge builds until it is let go
             ctx_.model.hold(holding_, true);
         }
@@ -269,7 +268,7 @@ class SongStrip final : public visage::Frame, public Live {
         if (buttonHit(slot, e.position)) {
             if (slot.item.isBridge()) {
                 pressedFire_ = slot.item.index;
-                pressedAt_ = std::chrono::steady_clock::now();
+                pressedAt_ = ctx_.now; // the editor's clock: a press held past 230 ms holds the bridge
             } else {
                 ctx_.model.launch(slot.item.index, pressedShift(e)); // Shift skips the bridge
             }
@@ -577,7 +576,7 @@ class SongStrip final : public visage::Frame, public Live {
     int hover_ = -1;
     int pressedFire_ = -1, holding_ = -1;
     std::uint64_t laidOut_ = ~0ull;
-    std::chrono::steady_clock::time_point pressedAt_{};
+    double pressedAt_ = 0.0;
     float drawn_ = -1.0f;
 };
 
