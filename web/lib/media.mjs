@@ -236,7 +236,7 @@ export const PRODUCT_MEDIA = {
     video: {
       title: "Cutline in Ableton Live 12",
       badge: "Watch it play",
-      seconds: 36,
+      seconds: 39,
       width: 1920,
       height: 1080,
       poster: "/media/cutline/cutline-demo-poster.webp",
@@ -245,7 +245,7 @@ export const PRODUCT_MEDIA = {
         { src: "/media/cutline/cutline-demo.mp4", type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"' },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM through Cutline’s built-in audition kit and stab synth: arrangement automation steps Rollers through its scenes, plays the PLAY pad on Amen, and switches slicer styles under a clip of held chords in Slicer: UKG Chord Stabs.",
+        "Recorded live in Ableton Live 12 at 172 BPM through Cutline’s built-in audition kit and stab synth: the Build macro opens an eight-bar Motion ramp onto Density in Rollers, automation plays the PLAY pad on Amen (a snare roll, double time, a hat roll in triplets), and held Fm(add9) and D♭maj7 chords run through the MIDI Slicer as Stab Chop, Strum / Flam and Break Arp in Slicer: UKG Chord Stabs.",
     },
     gallery: [
       {
@@ -253,7 +253,7 @@ export const PRODUCT_MEDIA = {
         width: 2560,
         height: 1440,
         label: "In Live · Rollers",
-        alt: "Cutline in Ableton Live 12 on a MIDI track, with Scene and Density automation lanes stepping the Rollers preset through scenes A to D",
+        alt: "Cutline in Ableton Live 12 on a MIDI track, its Macro 3 (Build) lane ramping up to bar 9 and its Scene lane stepping to B there, over the Rollers grid playing at Density 85% with the bar-8 fill lit",
       },
       {
         src: "/media/cutline/gallery/02-grid-rollers.webp",
@@ -305,7 +305,7 @@ export const PRODUCT_MEDIA = {
         width: 2560,
         height: 1440,
         label: "In Live · Slicer",
-        alt: "Cutline in Ableton Live 12 slicing a clip of held chords, with Slicer style and Gate automation lanes above the clip",
+        alt: "Cutline in Ableton Live 12 slicing a clip of held chords, its Slicer lane stepping at bars 9 and 13 and its Gate lane ramping, as Stab Chop plays D♭maj7 (C#3, F3, G#3, C4) through the 16-step gate",
       },
     ],
   },

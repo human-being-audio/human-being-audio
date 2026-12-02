@@ -17,12 +17,21 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Founder: drop the "Neuro Chew" preset (harsh); long notes with modulation are where it shines. Showcase clip 1
   became "Ocean Halo Long Notes".
 
-## Cutline (PR #105)
-- MIDI track; its audition kit makes the sound. Takes: a groove preset with scene/density automation, a PLAY pad
-  performance (automate padProgram/padTouch/padX/padY), and the MIDI Slicer over held chords.
-- The editor opens on GRID. The PLAY pill isn't in the AX tree: one `app_screenshot` of the plug-in window, then a
-  raw `app_click` at (1151, 57) switched it and the window stayed up.
-- Review fix: "Fill every four bars".
+## Cutline (PR #105; re-shot on the studio kit 2026-12-01) — examples/cutline
+- MIDI track; its audition kit (drums) and 8-voice stab synth (MIDI Slicer) make the sound. Takes: Rollers on the
+  Groove page with Build (Macro 3, which opens Motion 1's eight-bar ramp onto Density) and Scene automated; Amen on
+  the Play page with padTouch/padProgram/padX/padY; Slicer: UKG Chord Stabs on the Slicer page over a clip of held
+  Fm(add9) and D♭maj7 chords, with slicerStyle and gateLen automated.
+- Kit editor 1280x800 (window 1280x819) at (1240, 540); background 0x09090b, accent #7ea2f4. Its state needs
+  `format="3"` plus `modMatrix`, `macroNames` and `lane1Curve`/`lane2Curve` (profiles.json writes them); without
+  the format it loads the default state.
+- It opens on the Groove page. The pages along the stage's foot aren't in the AX tree: one `app_screenshot` of the
+  plug-in window, then a raw `app_click` at y 452 (window frame, title bar included): Groove 130, Fill 270,
+  Lanes 410, Play 550, Slicer 690, Output 830.
+- Automate choice parameters at the middle of each value's band: index/(count-1) can land one value low
+  (padProgram 0.2 played Repeat, not Roll; scene 1/3 happened to work). Mid-band values: padProgram Repeat 0,
+  Roll .22, Density .42, Rate .62, Drop .81, Fill 1; slicerStyle Stab Chop 0, Strum / Flam .3, Break Arp .55.
+- The Play page's Repeat program draws its "1/8" and "SHORT" labels on top of each other: keep Repeat off screen.
 
 ## Torus Glide (PR #106)
 - Founder: show the internal generation; MIDI notes that rise inside the manifold sound wrong. Latch `padHold`

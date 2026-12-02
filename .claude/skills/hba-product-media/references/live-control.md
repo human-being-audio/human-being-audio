@@ -22,16 +22,19 @@ Live's windows and Live's audio, wherever Live sits in the window stack.
 
 Clicking the device wrench, by AX or by coordinate, makes Live the active app. In testing, `open -g`, the View
 menu items and Play/Stop did not. Live's plug-in windows are floating panels that Live hides as soon as it stops
-being the active app. Under background control nothing activates Live again, so a hidden plug-in window stays
-hidden until Live is relaunched. A take therefore works only if no other app takes focus between the wrench
-click and `REC_CLOSED`.
+being the active app, and shows again when Live is activated. The `app_*` tools never activate Live, but
+`open -a "Ableton Live 12 Suite"` from Bash does, and the hidden plug-in window comes straight back (Cutline,
+2026-12-01). A take still works only if no other app takes focus between the wrench click and `REC_CLOSED`.
 
 - Before the first wrench click, tell the user that each take brings Live forward for about 45 s. During that
   time they shouldn't click or type in another app: keystrokes would go to Live, where space starts and stops the
   transport. Ask them to quit Screen Sharing (in testing it took focus back 0.5–1.5 s after most wrench clicks)
   and anything else they're driving, or run the takes while they're away from the Mac.
-- Right after the wrench click, check both: `lsappinfo info -only name "$(lsappinfo front)"` names `"Live"`, and
-  `snap` writes a 2560-wide PNG. If either fails, the window has already hidden; relaunch Live (step 1) and retry.
+- Even with nobody at the Mac, the app that was in front before (Chrome, Finder) sometimes took focus back
+  0.5 s after the wrench click. So right after it, run `open -a "Ableton Live 12 Suite"`, wait 2 s, then check
+  both: `lsappinfo info -only name "$(lsappinfo front)"` names `"Live"`, and `snap` writes a 2560-wide PNG.
+- Ask the user to park the pointer off the plug-in window (on the menu bar). The cursor isn't captured, but the
+  editor's hover state is: a pointer resting on Cutline's grid put a hover tooltip in every frame.
 - After the take, `check_takes.py` counts plug-in stills that fell back to the 5120x2880 composite. Any such still
   means the window hid mid-take, so redo it.
 - To see who took focus and when: `/usr/bin/log show --last 5m --style compact --predicate 'process ==
@@ -50,7 +53,8 @@ desktop-independent window filter returns its last frame, and that frame didn't 
 4. `app_screenshot` the main window at a small scale, `app_ax_find` title "plug" → the wrench AXCheckBox
    (≈ (29, 659) in the 1512x787 frame), `app_click` it. This makes Live the active app; from here until
    `REC_CLOSED` the user must not use another app. Wait 2–3 s.
-5. `~/.cache/hba-media/bin/snap com.ableton.live <png> "<Product>/"` — a 2560-wide PNG means the plug-in window
+5. `open -a "Ableton Live 12 Suite"` (keeps Live in front if the previous app took focus back), wait 2 s, then
+   `~/.cache/hba-media/bin/snap com.ableton.live <png> "<Product>/"` — a 2560-wide PNG means the plug-in window
    is up (5120x2880 means it fell back to the full composite: no such window). Also check that
    `lsappinfo info -only name "$(lsappinfo front)"` still names `"Live"`. The `rec` log's `windows:` line,
    or a 1 s probe recording, lists every on-screen Live window with its position.
@@ -62,8 +66,12 @@ desktop-independent window filter returns its last frame, and that frame didn't 
 8. Wait with an until-loop (not chained sleeps) for `REC_CLOSED` in `takes/<take>.log` and `stills/<take>/DONE`,
    then run `check_takes.py`.
 
-Quit and relaunch Live for every take: in the background it is the only way to get a hidden plug-in window
-back, and it resets the playhead and any state the previous take changed.
+Quit and relaunch Live for every take: it resets the playhead and any state the previous take changed.
+
+Live's Follow scrolls the arrangement once the playhead passes the middle of the view (about bar 9 of 16), so the
+session shots' lanes are whole only in the first half of a take: give `make_gallery.py` an `at` of about 0.6 or
+less for `session` items (Cutline's 0.577 picked bar 7.8 of a 27 s take). With the browser hidden (View ▸ Browser; Live remembers it), the default `wide` and
+`session` crops start about 1.5 bars into the arrangement.
 
 ## Capture tools (scripts/capture, built by setup.sh into ~/.cache/hba-media/bin)
 
@@ -80,9 +88,10 @@ Commands here run from the skill directory, like SKILL.md's.
 
 ## Failures seen, and fixes
 
-- **"Stream failed to start audio"** from `rec`: record a 2 s probe take first; the next one works.
-- **Plug-in window gone after a click on Live**, or after another app took focus from Live: quit and relaunch.
-  There is no background in-session fix.
+- **"Stream failed to start audio"** from `rec`: record a 2 s probe take first; the next one works. Write the
+  probe outside `takes/`: `check_takes.py` reads every `.mov` there and stops on one without a log.
+- **Plug-in window gone after a click on Live**, or after another app took focus from Live:
+  `open -a "Ableton Live 12 Suite"` brings it back; if it doesn't, quit and relaunch.
 - **Lineage** re-centres its window and activates Live about 3 s after it opens. Expect its window somewhere
   other than WinPos; `build_video.py` reads the real position from each take's log, and `takes.<take>.window`
   overrides it.
