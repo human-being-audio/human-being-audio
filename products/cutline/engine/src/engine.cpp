@@ -148,6 +148,7 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
             slot.active = false;
         }
     }
+    endStrikesOn(noteNum, offset, outMidi); // a struck lane on this pitch ends here, not later in this note
     int chosen = -1;
     for (int i = 0; i < kMaxActiveNotes; ++i) {
         if (!active[static_cast<std::size_t>(i)].active) {
@@ -727,7 +728,7 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
     readModulation(input, routes, curves, transport.ppq, lastMotion, mod);
     lastMotion = mod.motion;
     const Params& params = mod.played;
-    playStrikes(params, numSamples, outMidi);
+    playStrikes(params, outMidi);
 
     const float flashDecay = static_cast<float>(std::exp(-static_cast<double>(numSamples) / (0.115 * sampleRate)));
     for (auto& f : laneFlashes)
@@ -900,6 +901,7 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
             flushAllActive(outMidi, 0);
         wasPlaying = false;
         updatePosition(makeBlock(engaged, activeProg, windowStart, windowEnd), false);
+        endStrikes(numSamples, outMidi);
         outMidi.sort();
         lastEventCount = outMidi.count;
         renderAuditionAudio(params, left, right, numSamples);
@@ -991,6 +993,7 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         ++tickIdx;
     }
 
+    endStrikes(numSamples, outMidi);
     outMidi.sort();
     lastEventCount = outMidi.count;
 
@@ -1016,26 +1019,54 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
 
 // The lanes struck from the editor: a note-on at the block's first sample, its note-off 120 ms later (counted in
 // samples, so it ends while the transport is stopped too), and the audition kit's hit.
-void Engine::Impl::playStrikes(const Params& params, int numSamples, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING {
+void Engine::Impl::playStrikes(const Params& params, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING {
     const auto noteMap = static_cast<NoteMap>(std::clamp(params.choice(ParamId::noteMap), 0, kNoteMapCount - 1));
     const int scene = std::clamp(params.choice(ParamId::scene), 0, kSceneCount - 1);
     const Pattern& pat = groove.bank.scenes[static_cast<std::size_t>(scene)];
     for (int lane = 0; lane < kDrumLaneCount; ++lane) {
         Strike& strike = strikes[static_cast<std::size_t>(lane)];
-        if (strike.pendingVelocity > 0) {
-            if (strike.samplesLeft >= 0) { // struck again while it sounds: let the last one go first
-                outMidi.pushCritical(MidiEvent::noteOff(0, 1, strike.note));
-                strike.samplesLeft = -1;
-            }
-            const int velocity = std::clamp(strike.pendingVelocity, 1, 127);
-            strike.pendingVelocity = 0;
-            strike.note = effectiveLaneMidiNote(noteMap, lane, pat.lanes[static_cast<std::size_t>(lane)].midiNote);
-            if (outMidi.push(MidiEvent::noteOn(0, 1, strike.note, velocity))) {
-                strike.samplesLeft = static_cast<int>(std::lround(0.12 * sampleRate));
-                audition.triggerDrumLane(lane, velocity);
-                laneFlashes[static_cast<std::size_t>(lane)] = static_cast<float>(velocity) / 127.0f;
+        if (strike.pendingVelocity <= 0)
+            continue;
+        const int velocity = std::clamp(strike.pendingVelocity, 1, 127);
+        strike.pendingVelocity = 0;
+        const auto note = static_cast<std::int8_t>(
+            effectiveLaneMidiNote(noteMap, lane, pat.lanes[static_cast<std::size_t>(lane)].midiNote));
+        // Whatever sounds lets go first: this lane's last strike (its note may have been another), another lane's
+        // strike on this note, or the sequencer's note on it (its own note-off would cut the strike short).
+        if (strike.samplesLeft >= 0) {
+            outMidi.pushCritical(MidiEvent::noteOff(0, 1, strike.note));
+            strike.samplesLeft = -1;
+        }
+        endStrikesOn(note, 0, outMidi);
+        for (auto& slot : active) {
+            if (slot.active && slot.channel == 1 && slot.note == note) {
+                outMidi.pushCritical(MidiEvent::noteOff(0, 1, slot.note));
+                audition.noteOff(slot.note);
+                slot.active = false;
             }
         }
+        strike.note = note;
+        if (outMidi.push(MidiEvent::noteOn(0, 1, strike.note, velocity))) {
+            strike.samplesLeft = static_cast<int>(std::lround(0.12 * sampleRate));
+            audition.triggerDrumLane(lane, velocity);
+            laneFlashes[static_cast<std::size_t>(lane)] = static_cast<float>(velocity) / 127.0f;
+        }
+    }
+}
+
+// A struck note sounding on `note` ends at `offset`, or earlier if its 120 ms run out first in this block.
+void Engine::Impl::endStrikesOn(std::int8_t note, int offset, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING {
+    for (auto& strike : strikes) {
+        if (strike.samplesLeft < 0 || strike.note != note)
+            continue;
+        outMidi.pushCritical(MidiEvent::noteOff(std::min(offset, strike.samplesLeft), 1, strike.note));
+        strike.samplesLeft = -1;
+    }
+}
+
+// The struck notes' 120 ms, counted after the block's hits had their say (samplesLeft runs from the block's start).
+void Engine::Impl::endStrikes(int numSamples, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING {
+    for (auto& strike : strikes) {
         if (strike.samplesLeft < 0)
             continue;
         if (strike.samplesLeft < numSamples) {

@@ -222,7 +222,11 @@ struct Engine::Impl {
                        double beatsPerMs) noexcept CL_NONBLOCKING;
     double swingFor(std::int64_t absBar, double swing, double scaledEnd, double beatsPerMs,
                     double rate) noexcept CL_NONBLOCKING;
-    void playStrikes(const Params& params, int numSamples, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
+    // Struck lanes: their note-ons at the block's start, and their note-offs after the block's hits (endStrikes), so a
+    // hit of the sequencer's on a struck pitch ends the strike there (endStrikesOn) instead of being cut by it.
+    void playStrikes(const Params& params, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
+    void endStrikes(int numSamples, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
+    void endStrikesOn(std::int8_t note, int offset, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
     int sceneAtGrid(double gridBeat) const noexcept CL_NONBLOCKING;
     void pushDrumHit(const Block& b, const Pattern& pat, int lane, double hostBeat, double hostDur,
                      int velocity) noexcept CL_NONBLOCKING;
