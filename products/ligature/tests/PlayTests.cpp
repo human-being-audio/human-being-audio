@@ -11,6 +11,8 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -575,6 +577,66 @@ TEST_CASE("Every factory preset's swing moved to Play, and Play never changes a 
                 CHECK(a[i].pitch == b[i].pitch);
                 CHECK(a[i].velocity == b[i].velocity);
             }
+        }
+    }
+}
+
+TEST_CASE("Every factory preset ships eight named macros that play the song as written at rest", "[presets]") {
+    // tools/assign_macros.py writes them; this holds the bank to what a player is promised: eight macros named in one
+    // word, each moving something, three matrix slots left free, and every note as written until a macro moves.
+    auto compiled = std::make_unique<CompiledSong>();
+    for (const auto& path : presetFiles()) {
+        INFO(path.filename().string());
+        const auto song = parseSong(readFile(path));
+        REQUIRE(song.has_value());
+        CHECK(song->macros == std::array<float, kMacroCount>{});
+        const auto& matrix = song->play.matrix;
+        CHECK(std::count_if(matrix.begin(), matrix.end(), [](const ModRoute& r) { return r.active(); }) <=
+              kModSlotCount - 3);
+        for (int k = 0; k < kMacroCount; ++k) {
+            const auto& name = song->macroNames[static_cast<std::size_t>(k)];
+            INFO("macro " << k + 1 << " " << name);
+            CHECK(!name.empty());
+            CHECK(name.size() <= 9);
+            CHECK(std::all_of(name.begin(), name.end(),
+                              [](char c) { return std::isalpha(static_cast<unsigned char>(c)); }));
+            CHECK((!name.empty() && std::isupper(static_cast<unsigned char>(name[0]))));
+            CHECK(std::any_of(matrix.begin(), matrix.end(),
+                              [k](const ModRoute& r) { return r.active() && r.source == macroSource(k); }));
+        }
+
+        // At rest the routes move no note; at full travel each macro moves at least one.
+        Play bare = song->play;
+        bare.matrix = {};
+        std::array<int, kMacroCount> moved{};
+        compileSong(*song, *compiled, 1);
+        for (const auto item : stripOrder(*song)) {
+            const auto& pattern = compiled->pattern(item);
+            const double base = 37.5;
+            const auto rest = contextAt(base, pattern.bars * 4.0, item.isBridge(), song->bpm);
+            for (int i = 0; i < pattern.count; ++i) {
+                const auto w = writtenNote(pattern, i, base);
+                const auto a = playNote(bare, w, rest);
+                const auto b = playNote(song->play, w, rest);
+                if (a.on != b.on || a.off != b.off || a.pitch != b.pitch || a.velocity != b.velocity) {
+                    INFO(itemKey(*song, item) << " note " << i << " part " << w.part);
+                    CHECK(a.on == b.on);
+                    CHECK(a.off == b.off);
+                    CHECK(a.pitch == b.pitch);
+                    CHECK(a.velocity == b.velocity);
+                }
+                for (int k = 0; k < kMacroCount; ++k) {
+                    auto full = rest;
+                    full.macros[static_cast<std::size_t>(k)] = 1.0f;
+                    const auto c = playNote(song->play, w, full);
+                    moved[static_cast<std::size_t>(k)] +=
+                        c.on != b.on || c.off != b.off || c.pitch != b.pitch || c.velocity != b.velocity ? 1 : 0;
+                }
+            }
+        }
+        for (int k = 0; k < kMacroCount; ++k) {
+            INFO("macro " << k + 1 << " " << song->macroNames[static_cast<std::size_t>(k)]);
+            CHECK(moved[static_cast<std::size_t>(k)] > 0);
         }
     }
 }

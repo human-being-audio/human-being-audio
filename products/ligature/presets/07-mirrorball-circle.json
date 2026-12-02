@@ -129,5 +129,131 @@
             "solo": false
         }
     },
-    "pins": []
+    "pins": [],
+    "play": {
+        "motion": [
+            {
+                "shape": "Ramp up",
+                "mode": "Retrig",
+                "length": "4 bars",
+                "feel": "Straight",
+                "depth": 0.0
+            },
+            {}
+        ]
+    },
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "melodyOctave",
+            "amount": 0.5,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "hold"
+                ],
+                [
+                    0.3,
+                    1,
+                    0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "chordsOctave",
+            "amount": 0.5,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "hold"
+                ],
+                [
+                    0.6,
+                    1,
+                    0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 2",
+            "dest": "chordsLength",
+            "amount": -0.75
+        },
+        {
+            "source": "Macro 3",
+            "dest": "bassLength",
+            "amount": -0.65
+        },
+        {
+            "source": "Macro 4",
+            "dest": "bassLength",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "strum",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "motion1Depth",
+            "amount": 1.0
+        },
+        {
+            "source": "Motion 1",
+            "dest": "chordsVelocity",
+            "amount": 0.5
+        },
+        {
+            "source": "Motion 1",
+            "dest": "bassVelocity",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 7",
+            "dest": "chordsVelocity",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 7",
+            "dest": "bassOctave",
+            "amount": -0.5,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "hold"
+                ],
+                [
+                    0.6,
+                    1,
+                    0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 8",
+            "dest": "swing",
+            "amount": 1.0
+        }
+    ],
+    "macroNames": [
+        "Lift",
+        "Stab",
+        "Bounce",
+        "Glide",
+        "Strum",
+        "Build",
+        "Drop",
+        "Swing"
+    ]
 }
