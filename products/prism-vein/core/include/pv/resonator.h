@@ -106,7 +106,8 @@ inline double spunPan(double side, int index, double spin, double spinCycles) no
 struct Mode {
     double hz = 0.0;
     double g = 0.0; // tan(pi hz / fs)
-    double k = 1.0; // the damping for the mode's T60
+    double k = 1.0; // the damping for the mode's T60 (a minute when frozen)
+    double kOut = 1.0; // its output's scale: the damping of its ring unfrozen, so Freeze holds the level it rings at
     double gainL = 0.0;
     double gainR = 0.0;
     int voice = 0;
@@ -291,10 +292,14 @@ inline constexpr float kSpectrumFloorDb = -120.0f;
 // ---- Levels -------------------------------------------------------------------------------------------------
 
 // The colour's level matcher: it holds the wet's loudness to the dry body's (power over ~0.4 s each), within
-// +/-24 dB, and keeps its gain while the input is quieter than -60 dBFS (so a tail rings out as it was).
+// +/-24 dB, learning only while the dry plays. It keeps its gain while the input is quieter than -60 dBFS, or falling
+// away (its last ~15 ms 6 dB under the 0.4 s average: the input stopped), so a tail rings out for its Decay rather
+// than following the dry's average down; and while Freeze holds the ring, at the level it had.
 inline constexpr double kMatchSeconds = 0.4;
 inline constexpr double kMatchRangeDb = 24.0;
 inline constexpr double kMatchGateDb = -60.0;
+inline constexpr double kMatchFastSeconds = 0.015;
+inline constexpr double kMatchFallDb = -6.0;
 // The Input source's level: the input's RMS (5 ms up, 120 ms down) from -60 dBFS (0) to 0 dBFS (1).
 inline double levelSource(double rms) noexcept PV_NONBLOCKING {
     const double db = 20.0 * std::log10(std::max(rms, 1.0e-9));

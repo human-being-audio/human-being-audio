@@ -27,7 +27,9 @@ class ModalBank {
     int count() const noexcept PV_NONBLOCKING { return count_; }
 
   private:
-    std::array<double, kMaxModes> a1_{}, a2_{}, a3_{}, k_{};
+    // Each mode plays k s/(s^2+ks+1): its input scaled by in_ = k/kOut, its band-pass state by kOut_. Unfrozen the
+    // two are k and 1; Freeze lowers k (the damping) but not kOut, so the ring it holds keeps the level it had.
+    std::array<double, kMaxModes> a1_{}, a2_{}, a3_{}, in_{}, kOut_{};
     std::array<double, kMaxModes> ic1_{}, ic2_{};
     std::array<double, kMaxModes> gainL_{}, gainR_{}, stepL_{}, stepR_{}, targetL_{}, targetR_{};
     std::array<double, kMaxModes> power_{};

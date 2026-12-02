@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -272,6 +273,113 @@ TEST_CASE("Freeze holds the Lattice ringing after the input stops", "[engine]") 
             CHECK(fall > -6.0); // a minute to -60 dB: two seconds lose about 2 dB
         else
             CHECK(fall < -60.0);
+    }
+}
+
+TEST_CASE("Freezing a ringing Lattice keeps the ring at the level it had", "[engine]") {
+    // Two runs alike up to the moment the input stops: one lets the ring fade, the other freezes it there. Past the
+    // engine's own delay (the first ~20 ms out are still the input), the frozen ring is at least as loud as the fading
+    // one, block by block, at every Decay: Freeze holds the ring (a minute to -60 dB), it does not turn it down.
+    for (float decayMs : {80.0f, 200.0f, 1200.0f, 6000.0f}) {
+        std::array<std::array<double, 12>, 2> level{};
+        for (bool frozen : {false, true}) {
+            Params p = Params::defaults();
+            p.set(ParamId::color, 1.0f);
+            p.set(ParamId::decay, decayMs);
+            p.set(ParamId::shield, 0.0f);
+            p.set(ParamId::subLevelDb, -24.0f);
+            auto e = makeEngine(p);
+            TestSignal sig;
+            (void)render(*e, 1.0, 256, sig);
+            p.set(ParamId::freeze, frozen ? 1.0f : 0.0f);
+            e->setParams(p);
+            std::vector<float> in(256, 0.0f), l(256), r(256);
+            for (auto& block : level[frozen ? 1u : 0u]) {
+                e->process(in.data(), in.data(), nullptr, nullptr, l.data(), r.data(), 256);
+                for (std::size_t i = 0; i < l.size(); ++i)
+                    block += static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i];
+            }
+        }
+        for (std::size_t b = 4; b < 12; ++b) {
+            const double held = 10.0 * std::log10((level[1][b] + 1.0e-30) / (level[0][b] + 1.0e-30));
+            INFO("decay " << decayMs << " ms, block " << b << ": frozen against fading " << held << " dB");
+            CHECK(held > -0.5);
+            if (b < 6) // just past the stop the two are still one ring: held where it was, not turned up either
+                CHECK(held < 2.0);
+        }
+    }
+}
+
+TEST_CASE("Turning Decay or Damp while frozen leaves the held ring as it is", "[engine]") {
+    // A frozen ring rings a minute whatever Decay says: two frozen runs, one with Decay and Damp moved under the
+    // held ring, play the same level over the next half second (a chord's partials beat, so block by block would not).
+    std::array<double, 2> level{};
+    for (bool moved : {false, true}) {
+        Params p = Params::defaults();
+        p.set(ParamId::color, 1.0f);
+        p.set(ParamId::decay, 200.0f);
+        p.set(ParamId::shield, 0.0f);
+        p.set(ParamId::subLevelDb, -24.0f);
+        auto e = makeEngine(p);
+        TestSignal sig;
+        (void)render(*e, 1.0, 256, sig);
+        p.set(ParamId::freeze, 1.0f);
+        e->setParams(p);
+        std::vector<float> in(256, 0.0f), l(256), r(256);
+        for (int b = 0; b < 100; ++b) {
+            if (b == 20 && moved) {
+                p.set(ParamId::decay, 4000.0f);
+                p.set(ParamId::damp, 0.9f);
+                e->setParams(p);
+            }
+            e->process(in.data(), in.data(), nullptr, nullptr, l.data(), r.data(), 256);
+            if (b < 22)
+                continue;
+            for (std::size_t i = 0; i < l.size(); ++i)
+                level[moved ? 1u : 0u] += static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i];
+        }
+    }
+    const double change = 10.0 * std::log10((level[1] + 1.0e-30) / (level[0] + 1.0e-30));
+    INFO("moving Decay and Damp under the held ring changed it by " << change << " dB");
+    CHECK(std::abs(change) < 0.5);
+}
+
+TEST_CASE("Once the input stops the colour rings out for its Decay: the level matcher holds", "[engine]") {
+    // The tail falls at the same rate with the matcher as with it held still (from 0.5 s, past the hold's own glide):
+    // it does not follow the dry's 0.4 s average down, which cut a 6 s Decay to ~4.4 s.
+    for (float decayMs : {1200.0f, 6000.0f}) {
+        std::array<double, 2> slope{};
+        for (bool held : {false, true}) {
+            Params p = Params::defaults();
+            p.set(ParamId::color, 1.0f);
+            p.set(ParamId::decay, decayMs);
+            p.set(ParamId::shield, 0.0f);
+            p.set(ParamId::subLevelDb, -24.0f);
+            auto e = makeEngine(p);
+            TestSignal sig;
+            (void)render(*e, 2.0, 256, sig);
+            if (held)
+                e->holdLevelMatch(true);
+            std::vector<float> in(256, 0.0f), l(256), r(256);
+            const auto windowDb = [&] { // 0.25 s
+                double s = 0.0;
+                for (int b = 0; b < 47; ++b) {
+                    e->process(in.data(), in.data(), nullptr, nullptr, l.data(), r.data(), 256);
+                    for (std::size_t i = 0; i < l.size(); ++i)
+                        s += static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i];
+                }
+                return 10.0 * std::log10(s + 1.0e-30);
+            };
+            (void)windowDb();
+            (void)windowDb();
+            const double from = windowDb(); // 0.5 to 0.75 s
+            (void)windowDb();
+            (void)windowDb();
+            const double to = windowDb(); // 1.25 to 1.5 s
+            slope[held ? 1u : 0u] = (to - from) / (static_cast<double>(3 * 47 * 256) / kFs);
+        }
+        INFO("decay " << decayMs << " ms: " << slope[0] << " dB/s with the matcher, " << slope[1] << " held");
+        CHECK(std::abs(slope[0] - slope[1]) < 0.5);
     }
 }
 

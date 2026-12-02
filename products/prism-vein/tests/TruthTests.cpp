@@ -118,7 +118,7 @@ TEST_CASE("A Lattice mode rings for exactly its T60", "[engine][truth]") {
                 auto& m = modes.mode[0];
                 m.hz = hz;
                 m.g = std::tan(std::numbers::pi * hz / fs);
-                m.k = svfKForT60(hz, t60, fs);
+                m.k = m.kOut = svfKForT60(hz, t60, fs);
                 m.gainL = m.gainR = 1.0;
                 ModalBank bank;
                 bank.prepare(fs);

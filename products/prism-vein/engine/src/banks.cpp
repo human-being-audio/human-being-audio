@@ -52,7 +52,8 @@ void ModalBank::setModes(const ModeTable& table, const std::array<double, kMaxMo
             a1_[u] = 1.0 / (1.0 + g * (g + k));
             a2_[u] = g * a1_[u];
             a3_[u] = g * a2_[u];
-            k_[u] = k;
+            kOut_[u] = std::max(m.kOut, 1.0e-12);
+            in_[u] = k / kOut_[u];
         }
         // A mode silent before and after holds no state (so it does not ring back in stale).
         if (targetL == 0.0 && targetR == 0.0 && gainL_[u] == 0.0 && gainR_[u] == 0.0) {
@@ -73,12 +74,12 @@ void ModalBank::process(double x, double& left, double& right) noexcept PV_NONBL
     const bool ramping = ramp_ > 0;
     for (int i = 0; i < count_; ++i) {
         const auto u = static_cast<std::size_t>(i);
-        const double v3 = x - ic2_[u];
+        const double v3 = in_[u] * x - ic2_[u];
         const double v1 = a1_[u] * ic1_[u] + a2_[u] * v3;
         const double v2 = ic2_[u] + a2_[u] * ic1_[u] + a3_[u] * v3;
         ic1_[u] = 2.0 * v1 - ic1_[u];
         ic2_[u] = 2.0 * v2 - ic2_[u];
-        const double bp = k_[u] * v1;
+        const double bp = kOut_[u] * v1;
         if (ramping) {
             gainL_[u] += stepL_[u];
             gainR_[u] += stepR_[u];

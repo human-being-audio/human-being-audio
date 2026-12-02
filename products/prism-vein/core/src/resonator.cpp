@@ -85,7 +85,7 @@ void buildModes(const Voices& voices, const LatticeShape& shape, double sampleRa
             if (m.hz >= kModeTopRatio * fs || m.hz < 20.0 || fade <= 0.0) {
                 m.hz = std::clamp(m.hz, 20.0, kModeTopRatio * fs);
                 m.g = std::tan(kPi * m.hz / fs);
-                m.k = 1.0;
+                m.k = m.kOut = 1.0;
                 m.gainL = m.gainR = 0.0;
                 continue;
             }
@@ -93,6 +93,7 @@ void buildModes(const Voices& voices, const LatticeShape& shape, double sampleRa
             const double t60 = shape.frozen ? kFreezeT60Seconds : ring;
             m.g = std::tan(kPi * m.hz / fs);
             m.k = svfKForT60(m.hz, t60, fs);
+            m.kOut = svfKForT60(m.hz, ring, fs);
             const double gain = kExcite * weight * modeLoudness(ring) * partialGain(ratio, shape.tiltDb) * fade;
             const double side = partialSide(voice, v, n, shape.width);
             const PanGains pan = panGains(spunPan(side, slot, shape.spin, shape.spinCycles));

@@ -215,6 +215,7 @@ class Engine {
     double inputRms_ = 0.0;
     double sidechainRms_ = 0.0;
     double dryPow_ = 0.0;
+    double dryFast_ = 0.0; // the dry's power over ~15 ms: has the input stopped?
     double wetPow_ = 0.0;
     double matchGain_ = 1.0;
     bool holdMatch_ = false;

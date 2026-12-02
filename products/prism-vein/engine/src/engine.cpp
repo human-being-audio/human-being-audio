@@ -185,7 +185,7 @@ void Engine::reset() noexcept PV_NONBLOCKING {
     engineWeight_[static_cast<std::size_t>(activeEngine())] = 1.0;
 
     inputRms_ = sidechainRms_ = 0.0;
-    dryPow_ = wetPow_ = 0.0;
+    dryPow_ = wetPow_ = dryFast_ = 0.0;
     matchGain_ = 1.0;
     prevTransient_ = 0.0;
 
@@ -558,8 +558,11 @@ void Engine::updateControl(bool hasSidechain) noexcept PV_NONBLOCKING {
     {
         const double a = shapePrimed_ ? 1.0 - std::exp(-static_cast<double>(kControlStride) * invSr_ / 0.008) : 1.0;
         auto& sm = shapeSmooth_;
-        sm.decayLog += a * (std::log(shape.decayMs) - sm.decayLog);
-        sm.damp += a * (shape.damp - sm.damp);
+        // While Freeze holds the ring, Decay and Damp wait: the ring the modes hold keeps the level it rang at
+        // (pv/resonator.h Mode::kOut), and takes them up again, gliding, when it is let go.
+        const double ring = shape.frozen && shapePrimed_ ? 0.0 : a;
+        sm.decayLog += ring * (std::log(shape.decayMs) - sm.decayLog);
+        sm.damp += ring * (shape.damp - sm.damp);
         sm.tilt += a * (shape.tiltDb - sm.tilt);
         sm.partials += a * (shape.partials - sm.partials);
         sm.stretch += a * (shape.stretch - sm.stretch);
@@ -602,11 +605,13 @@ void Engine::updateControl(bool hasSidechain) noexcept PV_NONBLOCKING {
     c.targetTalk = static_cast<double>(p[ParamId::talk]);
     c.frozen = p.flag(ParamId::freeze);
 
-    // The matcher's target: the wet at the dry body's loudness, held while the input is quiet.
+    // The matcher's target: the wet at the dry body's loudness, learnt while the dry plays; held while the input is
+    // quiet or falling away (a tail rings for its Decay) and while Freeze holds the ring (pv/resonator.h).
     const double gate = std::pow(10.0, kMatchGateDb / 10.0);
+    const bool playing = dryPow_ > gate && dryFast_ > dryPow_ * std::pow(10.0, kMatchFallDb / 10.0);
     if (holdMatch_) {
         c.matchTarget = 1.0;
-    } else if (dryPow_ > gate && wetPow_ > 1.0e-14) {
+    } else if (playing && !c.frozen && wetPow_ > 1.0e-14) {
         const double range = std::pow(10.0, kMatchRangeDb / 20.0);
         c.matchTarget = std::clamp(std::sqrt(dryPow_ / wetPow_), 1.0 / range, range);
     }
@@ -1106,6 +1111,7 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
     const double gateCoef = hba::dsp::onePoleCoef(0.020, invSr_);
     const double matchCoef = hba::dsp::onePoleCoef(0.05, invSr_);
     const double powCoef = hba::dsp::onePoleCoef(kMatchSeconds, invSr_);
+    const double fastCoef = hba::dsp::onePoleCoef(kMatchFastSeconds, invSr_);
     const double rmsAttack = hba::dsp::onePoleCoef(0.005, invSr_);
     const double rmsRelease = hba::dsp::onePoleCoef(0.12, invSr_);
     const double grRelease = hba::dsp::onePoleCoef(0.065, invSr_);
@@ -1290,7 +1296,9 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         }
         wetL = wetHpL_.process(splitCoefs_, wetL);
         wetR = wetHpR_.process(splitCoefs_, wetR);
-        dryPow_ += powCoef * (0.5 * (dryL * dryL + dryR * dryR) - dryPow_);
+        const double dryNow = 0.5 * (dryL * dryL + dryR * dryR);
+        dryPow_ += powCoef * (dryNow - dryPow_);
+        dryFast_ += fastCoef * (dryNow - dryFast_);
         wetPow_ += powCoef * (0.5 * (wetL * wetL + wetR * wetR) - wetPow_);
         wetL *= match;
         wetR *= match;
