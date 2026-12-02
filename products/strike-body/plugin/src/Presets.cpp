@@ -15,15 +15,18 @@ namespace {
 const juce::Identifier kPresetProp{"StrikeBodyPresetName"};
 
 int categoryOrder(const std::string& cat) {
-    static constexpr std::array<std::string_view, 6> kOrder{"Snare",    "Kick", "Clap & Slap",
-                                                            "Metallic", "Toms", "FX & Hats"};
+    static constexpr std::array<std::string_view, 5> kOrder{"Snare", "Clap & Slap", "Metallic", "Toms", "FX & Hats"};
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), cat) - kOrder.begin());
 }
 } // namespace
 
+std::optional<PresetData> Presets::parseJson(std::string_view json) { return parsePresetJson(json); }
+
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Strike Body", "Presets"); }
 
-Presets::Presets(juce::AudioProcessorValueTreeState& state) : state_(state) {
+Presets::Presets(juce::AudioProcessorValueTreeState& state, hba::host::CurveStore<kModCurveCount>& curves,
+                 Matrix& matrix)
+    : state_(state), curves_(curves), matrix_(matrix) {
     scanPresets();
     // setValueNotifyingHost (no host is attached yet) so the APVTS values the
     // engine reads follow preset 0 as well as what the host and editor show.
@@ -36,9 +39,9 @@ Presets::~Presets() { *alive_ = false; }
 void Presets::scanPresets() {
     presets_ = hba::host::scanFactoryPresets<PresetData>(
         StrikeBodyPresetsData::namedResourceList, StrikeBodyPresetsData::originalFilenames,
-        StrikeBodyPresetsData::namedResourceListSize, StrikeBodyPresetsData::getNamedResource, parsePresetJson,
-        categoryOrder, true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePresetJson, "User", false);
+        StrikeBodyPresetsData::namedResourceListSize, StrikeBodyPresetsData::getNamedResource, parseJson, categoryOrder,
+        true);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseJson, "User", false);
 }
 
 std::vector<ui::PresetEntry> Presets::entries() const {
@@ -71,6 +74,9 @@ void Presets::applyPreset(const PresetData& data, int index) {
         if (auto* p = state_.getParameter(std::string(spec.key)))
             p->setValueNotifyingHost(p->convertTo0to1(data.params.real(spec.id)));
     }
+    matrix_.setRoutes(data.routes);
+    matrix_.setMacroNames(data.macroNames);
+    curves_.setAll(data.curves);
     currentIndex_ = index;
     setCurrentName(data.name);
 }
@@ -111,6 +117,9 @@ void Presets::saveUserPresetAsync() {
                                   if (auto* raw = state_.getRawParameterValue(std::string(spec.key)))
                                       data.params.set(spec.id, raw->load(std::memory_order_relaxed));
                               }
+                              data.routes = matrix_.routes();
+                              data.macroNames = matrix_.macroNames();
+                              data.curves = curves_.all();
                               file.replaceWithText(serialisePresetJson(data));
                               scanPresets();
                               setCurrentName(data.name);

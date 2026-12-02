@@ -1,65 +1,67 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "dt/preset.h"
-#include "dt/ui/editor.h"
-#include "dt/ui/fake_model.h"
+// dt-ui-snapshot <out.png> [preset.json] [focus] [tab] [width height]
+// dt-ui-snapshot --script FILE [--no-shots] [preset.json]
+// Renders or drives the editor without a window, with the real engine playing. The script language is the
+// kit's (hba/kit/script.h); its `note on` strikes the kick (the active slot, full velocity).
+#include "fake_model.h"
 
-#include <algorithm>
+#include "dt/ui/editor.h"
+
+#include <hba/kit/script.h>
+#include <hba/kit/shell.h>
+
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
-#include <iostream>
-#include <sstream>
 #include <string>
 
 int main(int argc, char** argv) {
-    std::string out = argc > 1 ? argv[1] : "datum-snapshot.png";
-    dt::ui::Editor::View view = dt::ui::Editor::View::sculpt;
-    std::string presetPath;
-    bool demoSidechain = false;
-    int width = dt::ui::kDefaultWidth;
-    int height = dt::ui::kDefaultHeight;
-
-    for (int i = 2; i < argc; ++i) {
-        const std::string arg = argv[i];
-        if (arg == "--sculpt" || arg == "sculpt") {
-            view = dt::ui::Editor::View::sculpt;
-        } else if (arg == "--anatomy" || arg == "anatomy") {
-            view = dt::ui::Editor::View::anatomy;
-        } else if (arg == "--compose" || arg == "compose") {
-            view = dt::ui::Editor::View::compose;
-        } else if (arg == "--sidechain") {
-            demoSidechain = true;
-        } else if (arg == "--preset" && i + 1 < argc) {
-            presetPath = argv[++i];
-        } else if (arg == "--width" && i + 1 < argc) {
-            width = std::max(640, std::atoi(argv[++i]));
-        } else if (arg == "--height" && i + 1 < argc) {
-            height = std::max(380, std::atoi(argv[++i]));
-        }
+    if (argc < 2) {
+        std::fprintf(stderr, "usage: dt-ui-snapshot <out.png> [preset.json] [focus] [tab] [width height]\n"
+                             "       dt-ui-snapshot --script FILE [--no-shots] [preset.json]\n");
+        return 2;
     }
-
     dt::ui::FakeModel model;
-    if (!presetPath.empty()) {
-        std::ifstream f(presetPath);
-        std::ostringstream ss;
-        ss << f.rdbuf();
-        if (auto p = dt::parsePreset(ss.str())) {
-            for (std::size_t i = 0; i < dt::kParamCount; ++i)
-                model.set(static_cast<dt::ParamId>(i), p->params[static_cast<dt::ParamId>(i)]);
-            model.setPitchCurve(p->pitchCurve);
-            model.setAmpCurve(p->ampCurve);
-            model.setPattern(p->pattern);
-            model.setPresetName(p->name);
+    const std::string first = argv[1];
+    if (first == "--script" && argc > 2) {
+        int at = 3;
+        const bool saveShots = !(argc > at && std::string(argv[at]) == "--no-shots");
+        if (!saveShots)
+            ++at;
+        if (argc > at) {
+            model.loadFile(argv[at]);
+            model.loadBank(argv[at]);
         }
+        dt::ui::Editor editor(model);
+        auto& shell = editor.shell();
+        shell.openOffscreen(dt::ui::kDefaultWidth, dt::ui::kDefaultHeight);
+        shell.advance(30);
+        std::ifstream in(argv[2]);
+        if (!in) {
+            std::fprintf(stderr, "cannot read %s\n", argv[2]);
+            return 2;
+        }
+        hba::kit::ScriptHooks hooks;
+        hooks.focus = [&editor](int page, int tab) { editor.setFocus(page, tab); };
+        hooks.note = [&model](bool on) {
+            if (on)
+                model.strike();
+        };
+        hooks.setParam = [&model](int id, float v) { model.setParamLive(static_cast<dt::ParamId>(id), v); };
+        hooks.openGestures = [&model] { return model.openGestures(); };
+        hooks.saveShots = saveShots;
+        return hba::kit::runScript(in, shell, model, hooks);
     }
-    if (demoSidechain)
-        model.setDemoSidechain(true);
-
+    if (argc > 2 && std::string(argv[2]) != "-") {
+        model.loadFile(argv[2]);
+        model.loadBank(argv[2]);
+    }
     dt::ui::Editor editor(model);
-    editor.setView(view);
-    editor.renderToPng(out, width, height);
-    const char* name = view == dt::ui::Editor::View::sculpt
-                           ? "sculpt"
-                           : (view == dt::ui::Editor::View::anatomy ? "anatomy" : "compose");
-    std::cout << "Saved " << out << " (" << name << ", " << width << "x" << height << ")\n";
+    if (argc > 3)
+        editor.setFocus(std::atoi(argv[3]), argc > 4 ? std::atoi(argv[4]) : 0);
+    const int width = argc > 6 ? std::atoi(argv[5]) : dt::ui::kDefaultWidth;
+    const int height = argc > 6 ? std::atoi(argv[6]) : dt::ui::kDefaultHeight;
+    editor.renderToPng(first, width, height);
+    std::printf("%s %dx%d\n", first.c_str(), width, height);
     return 0;
 }

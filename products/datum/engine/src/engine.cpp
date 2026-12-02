@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "dt/engine.h"
 
-#include <hba/dsp/sample_exchange.h>
+#include "body_shaper.h"
+#include "dt/kick.h"
+#include "dt/shaper.h"
 
+#include <hba/core/modulation.h>
 #include <hba/core/smf.h>
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/allpass.h>
@@ -11,9 +14,11 @@
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/harmonic_phase.h>
+#include <hba/dsp/lane_math.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/random.h>
+#include <hba/dsp/sample_exchange.h>
 #include <hba/dsp/svf.h>
 
 #include <algorithm>
@@ -21,106 +26,165 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <mutex>
+#include <vector>
 
 namespace dt {
 
 namespace {
 
+using engine_detail::BodyShaper;
+using kick::kHarmonicPartials;
+using kick::kMembraneModes;
+
 inline constexpr int kMaxVoices = 4;
-inline constexpr int kDisperserPairs = 4; // 4 matched pairs = 8-stage allpass disperser
-inline constexpr int kMembraneModes = 6;
-inline constexpr int kHarmonicPartials = 6; // H1..H6
+inline constexpr int kDisperserPairs = kick::kDisperserPairs;
 inline constexpr int kScRingSize = 4096;
-inline constexpr int kCavityDelaySize = 512;
+// The Sub-Link root finder reads its ring at about 48 kHz whatever the host rate (it decimates above it), so
+// its 30..140 Hz search fits the ring at every rate.
+inline constexpr double kScRingRate = 48000.0;
+// The cavity's feedback delay is half a period at Cavity tune: at the lowest tune that is fs / 90 samples.
+inline constexpr double kCavityMinTwiceHz = 90.0;
+// Meter ballistics: held peaks fall this fast whatever the rate or block size.
+inline constexpr double kPeakFallDbPerSec = 20.0;
+inline constexpr double kGrFallDbPerSec = 40.0;
+// The macros glide to a new value over this time constant, so a macro move never steps a level.
+inline constexpr double kMacroSmoothSec = 0.010;
+// The phase rotator's angle glides with this time constant (100 samples at 48 kHz).
+inline constexpr double kRotateSmoothSec = 100.0 / 48000.0;
 
-inline constexpr std::array<double, kMembraneModes> kBesselRatios{1.0, 1.5933, 2.1355, 2.2954, 2.6531, 2.9173};
-
+// The click as the audio thread plays it: resampled to the engine's rate with its offset applied (resampleClick),
+// so a voice reads its n-th sample n samples into the hit.
 struct ClickSlot {
     std::array<float, ClickSample::kMaxSamples> mono{};
     int length = 0;
-    double sampleRate = 48000.0;
-    int offsetSamples = 0;
     float polarity = 1.0f;
 };
 
-// What a voice reads its click sample from: the audio thread's ClickSlot, or a ClickSample directly
-// (preview and solvers), so nothing is copied into a 192 KB slot per render.
+// What a voice reads its click sample from.
 struct ClickView {
     const float* mono = nullptr;
     int length = 0;
-    double sampleRate = 48000.0;
-    int offsetSamples = 0;
     float polarity = 1.0f;
 
     static ClickView of(const ClickSlot& slot) noexcept DT_NONBLOCKING {
-        return {slot.mono.data(), slot.length, slot.sampleRate, slot.offsetSamples, slot.polarity};
-    }
-    static ClickView of(const ClickSample* sample) noexcept {
-        if (sample == nullptr || !sample->valid())
-            return {};
-        return {sample->mono.data(), std::min(ClickSample::kMaxSamples, static_cast<int>(sample->mono.size())),
-                sample->effectiveRate(), sample->offsetSamples, sample->polarity >= 0.0f ? 1.0f : -1.0f};
+        return {slot.mono.data(), slot.length, slot.polarity};
     }
 };
 
-double evalPitchHz(const hba::dsp::PreparedEnvelope& curve, double u, double baseHz, double endY,
-                   double sweepOctaves) noexcept DT_NONBLOCKING {
-    const double y = curve.evaluate(u);
-    const double rel = std::max(-0.5, y - endY);
-    const double oct = rel * sweepOctaves;
-    return std::clamp(baseHz * std::pow(2.0, oct), 18.0, 14000.0);
-}
+// ---- The matrix as the engine plays it ---------------------------------------------------------------
 
-// 4-point Gauss-Legendre integral of instantaneous frequency (Hz) over normalised time [u0, u1]. Multiply by
-// lengthSec to get cycles.
-double integratePitchCycles(const hba::dsp::PreparedEnvelope& curve, double u0, double u1, double baseHz, double endY,
-                            double sweepOctaves) noexcept DT_NONBLOCKING {
-    if (!(u1 > u0))
-        return 0.0;
-    constexpr std::array<double, 4> kX{-0.8611363115940526, -0.3399810435848563, 0.3399810435848563,
-                                       0.8611363115940526};
-    constexpr std::array<double, 4> kW{0.3478548451374538, 0.6521451548625461, 0.6521451548625461, 0.3478548451374538};
-    const double mid = 0.5 * (u0 + u1);
-    const double half = 0.5 * (u1 - u0);
-    double sum = 0.0;
-    for (std::size_t q = 0; q < 4; ++q)
-        sum += kW[q] * evalPitchHz(curve, mid + half * kX[q], baseHz, endY, sweepOctaves);
-    return half * sum;
-}
+// The active routes, sorted by when their destination is read. Routes to destinations read every sample (per
+// voice) or by the bus go through a map table per slot; routes to destinations read at the hit are sampled
+// exactly (hba::dsp::mapSource) when the hit starts.
+struct Modulation {
+    struct Active {
+        std::uint8_t slot = 0;
+        std::uint8_t source = 0;
+        std::uint8_t local = 0; // index into the destinations of its timing
+    };
+    struct Group {
+        std::array<Active, kModSlotCount> routes{};
+        std::array<std::uint8_t, kModSlotCount> dests{}; // ModDest indices
+        int routeCount = 0;
+        int destCount = 0;
 
-double computeTotalPhaseRad(const hba::dsp::PreparedEnvelope& curve, double lengthSec, double baseHz, double endY,
-                            double sweepOctaves) noexcept DT_NONBLOCKING {
-    constexpr int kPanels = 32;
-    double cycles = 0.0;
-    for (int i = 0; i < kPanels; ++i) {
-        const double u0 = static_cast<double>(i) / static_cast<double>(kPanels);
-        const double u1 = static_cast<double>(i + 1) / static_cast<double>(kPanels);
-        cycles += integratePitchCycles(curve, u0, u1, baseHz, endY, sweepOctaves);
+        void clear() noexcept DT_NONBLOCKING { routeCount = destCount = 0; }
+        void add(std::uint8_t slot, std::uint8_t source, std::uint8_t dest) noexcept DT_NONBLOCKING {
+            int local = 0;
+            while (local < destCount && dests[static_cast<std::size_t>(local)] != dest)
+                ++local;
+            if (local == destCount)
+                dests[static_cast<std::size_t>(destCount++)] = dest;
+            routes[static_cast<std::size_t>(routeCount++)] = {slot, source, static_cast<std::uint8_t>(local)};
+        }
+    };
+
+    ModRoutes routes{};
+    hba::core::ModMapTables<kModSlotCount> tables{};
+    Group all;    // every active route, for the hit
+    Group sample; // routes to destinations read every sample
+    Group bus;    // routes to destinations the bus reads
+    bool usesEnv1 = false, usesEnv2 = false, usesLfo = false;
+    bool routesDisperserTune = false, routesRotate = false;
+
+    void set(const ModRoutes& r) noexcept DT_NONBLOCKING {
+        routes = r;
+        tables.build(routes, kModSources);
+        all.clear();
+        sample.clear();
+        bus.clear();
+        usesEnv1 = usesEnv2 = usesLfo = false;
+        routesDisperserTune = routesRotate = false;
+        for (std::size_t s = 0; s < routes.size(); ++s) {
+            const auto& route = routes[s];
+            if (!route.active() || static_cast<std::size_t>(route.dest) >= kModDests.size())
+                continue;
+            const auto slot = static_cast<std::uint8_t>(s);
+            const auto source = static_cast<std::uint8_t>(route.source);
+            const auto dest = static_cast<std::uint8_t>(route.dest);
+            const auto& info = kModDests[dest];
+            all.add(slot, source, dest);
+            if (info.timing == ModTiming::sample)
+                sample.add(slot, source, dest);
+            else if (info.timing == ModTiming::block)
+                bus.add(slot, source, dest);
+            usesEnv1 = usesEnv1 || route.source == ModSource::env1;
+            usesEnv2 = usesEnv2 || route.source == ModSource::env2;
+            usesLfo = usesLfo || route.source == ModSource::lfo;
+            routesDisperserTune = routesDisperserTune || info.param == ParamId::disperseHz;
+            routesRotate = routesRotate || info.param == ParamId::phaseRotate;
+        }
     }
-    return hba::dsp::kTwoPi * cycles * lengthSec;
-}
 
-// Envelope-native transient shaper: a gain applied to the analytical envelope around the Attack (first ~10 ms),
-// Punch (around 24 ms) and Tail (from ~58 ms) regions, with no lookahead latency and no follower lag.
-// envAttack / envPunch / envTail are -1..+1 and scale to +-6.5 / 5.5 / 7 dB.
-double transientRegionGain(double timeMs, double envAttack, double envPunch, double envTail) noexcept DT_NONBLOCKING {
-    // Overlapping windows: Gaussian attack (sigma 5.5 ms), Gaussian punch (centre 24 ms, sigma 18 ms),
-    // logistic tail (centre 58 ms). They do not sum to one.
-    const double wAttack = std::exp(-0.5 * (timeMs / 5.5) * (timeMs / 5.5));
-    const double wPunch = std::exp(-0.5 * ((timeMs - 24.0) / 18.0) * ((timeMs - 24.0) / 18.0));
-    const double wTail = 1.0 / (1.0 + std::exp(-(timeMs - 58.0) / 14.0));
-    const double db = 6.5 * envAttack * wAttack + 5.5 * envPunch * wPunch + 7.0 * envTail * wTail;
-    return std::pow(10.0, db / 20.0);
-}
+    // `out` (a copy of `base`) with every routed destination moved, the sends exact: for the hit.
+    void applyAll(Params& out, const Params& base, const ModSourceValues& src) const noexcept DT_NONBLOCKING {
+        if (all.routeCount == 0)
+            return;
+        std::array<double, kModSlotCount> sums{};
+        for (int r = 0; r < all.routeCount; ++r) {
+            const auto& a = all.routes[static_cast<std::size_t>(r)];
+            sums[a.local] += routeSend(routes[a.slot], src);
+        }
+        write(out, base, all, sums);
+    }
 
-// Zero-phase spectral dip factor when instantaneous frequency passes through box-cut zone.
-double zeroPhaseBoxDip(double freqHz, double boxHz, double boxDb) noexcept DT_NONBLOCKING {
-    if (boxDb <= 0.05)
-        return 1.0;
-    const double ratio = std::log2(std::max(20.0, freqHz) / std::max(80.0, boxHz));
-    const double bell = std::exp(-0.5 * (ratio / 0.42) * (ratio / 0.42));
-    return std::pow(10.0, (-boxDb * bell) / 20.0);
-}
+    // `out`'s destinations of `group` moved from `base`, the sends through the map tables: per sample.
+    void apply(const Group& group, Params& out, const Params& base,
+               const ModSourceValues& src) const noexcept DT_NONBLOCKING {
+        if (group.routeCount == 0)
+            return;
+        std::array<double, kModSlotCount> sums{};
+        for (int r = 0; r < group.routeCount; ++r) {
+            const auto& a = group.routes[static_cast<std::size_t>(r)];
+            sums[a.local] += hba::core::routeSendTable(routes[a.slot], tables[a.slot], src[a.source]);
+        }
+        write(out, base, group, sums);
+    }
+
+  private:
+    static void write(Params& out, const Params& base, const Group& group,
+                      const std::array<double, kModSlotCount>& sums) noexcept DT_NONBLOCKING {
+        for (int d = 0; d < group.destCount; ++d) {
+            const auto& info = kModDests[group.dests[static_cast<std::size_t>(d)]];
+            const double moved = hba::core::applyModulation(info, static_cast<double>(base[info.param]),
+                                                            sums[static_cast<std::size_t>(d)]);
+            out[info.param] = static_cast<float>(hba::core::displayValue(info, moved));
+        }
+    }
+};
+
+// ---- A voice ---------------------------------------------------------------------------------------
+
+// What a voice is started with besides its parameters.
+struct HitContext {
+    const hba::dsp::PreparedEnvelope* pitchCurve = nullptr;
+    const ComposePattern* pattern = nullptr;
+    const Modulation* mod = nullptr;
+    const ModCurves* curves = nullptr;
+    double lfo = 0.0;                                        // the LFO's send at the hit
+    const std::array<double, kMacroCount>* macros = nullptr; // the macros' values at the hit
+};
 
 struct Voice {
     bool active = false;
@@ -135,10 +199,17 @@ struct Voice {
     double endY = 0.19;
     double sweepOctaves = 5.0;
     double velocity = 1.0;
-    double velPunch = 1.0;
+    double force = 1.0;
+    double tight = 0.0;
     double clickScale = 1.0;
     double driveScale = 1.0;
     double levelScale = 1.0;
+
+    // The voice's parameters as played (sample destinations moved by its routes), its hit's (every
+    // destination moved at the hit), and its sources.
+    Params played = Params::defaults();
+    Params hit = Params::defaults();
+    ModSourceValues src{};
 
     double phaseRad = 0.0;
     double startPhaseRad = 0.0;
@@ -157,7 +228,7 @@ struct Voice {
     double subFadeStep = 0.0;
     bool subFading = false;
 
-    double clickReadPos = 0.0;
+    int clickRead = 0; // samples into the hit, for the click sample
     hba::dsp::Lcg32 rng{0x51A7E123u};
     hba::dsp::Lcg32 rngR{0x9E3779B9u};
     hba::dsp::TwinTResonator twinT;
@@ -179,8 +250,16 @@ struct Voice {
     double cachedNoiseQ = -1.0;
     hba::dsp::SvfCoefs cachedNoiseCoefs{};
 
-    std::array<double, kCavityDelaySize> cavityDelay{};
+    // Sized in prepare() for the rate: half a period at the lowest Cavity tune.
+    std::vector<double> cavityDelay;
     int cavityPos = 0;
+
+    void prepare(double fs) {
+        cavityDelay.assign(static_cast<std::size_t>(std::ceil(fs / kCavityMinTwiceHz)) + 4u, 0.0);
+        reset(fs);
+    }
+
+    int cavitySize() const noexcept DT_NONBLOCKING { return static_cast<int>(cavityDelay.size()); }
 
     void reset(double fs) noexcept DT_NONBLOCKING {
         active = false;
@@ -195,7 +274,7 @@ struct Voice {
         fmCarrierPhase = 0.0;
         fmModPhase = 0.0;
         modePhases.fill(0.0);
-        cavityDelay.fill(0.0);
+        std::fill(cavityDelay.begin(), cavityDelay.end(), 0.0);
         cavityPos = 0;
         twinT.prepare(fs);
         beaterFilter.reset();
@@ -224,9 +303,16 @@ struct Voice {
         subFadeStep = subGain / std::max(8.0, fs * ms * 0.001);
     }
 
-    void trigger(double fs, const Params& p, const hba::dsp::PreparedEnvelope& pitchCurve, const ComposePattern& pat,
-                 int note, int slot, float vel, std::uint64_t triggerId,
-                 std::uint32_t randSeed) noexcept DT_NONBLOCKING {
+    // The envelopes' sends at the voice's time.
+    void updateEnvelopes(const Params& p, const ModCurves& curves, bool env1, bool env2) noexcept DT_NONBLOCKING {
+        if (env1)
+            src[static_cast<std::size_t>(ModSource::env1)] = envSend(p, curves, 0, timeSec);
+        if (env2)
+            src[static_cast<std::size_t>(ModSource::env2)] = envSend(p, curves, 1, timeSec);
+    }
+
+    void trigger(double fs, const Params& p, const HitContext& ctx, int note, int slot, float vel,
+                 std::uint64_t triggerId, std::uint32_t randSeed) noexcept DT_NONBLOCKING {
         reset(fs);
         active = true;
         subActive = true;
@@ -236,13 +322,34 @@ struct Voice {
 
         const double v = std::clamp(static_cast<double>(vel), 0.05, 1.0);
         velocity = v;
-        const double vp = static_cast<double>(p[ParamId::velToPunch]);
-        velPunch = (1.0 - vp) + vp * (0.45 + 0.55 * v);
+
+        // The hit's sources, then every destination moved by them: what this hit plays.
+        src = {};
+        src[static_cast<std::size_t>(ModSource::velocity)] = v;
+        src[static_cast<std::size_t>(ModSource::note)] = noteSourceValue(note);
+        src[static_cast<std::size_t>(ModSource::random)] =
+            static_cast<double>(hba::dsp::laneHash(static_cast<std::uint32_t>(triggerId) * 0x9e3779b9u ^
+                                                   static_cast<std::uint32_t>(note))) /
+                2147483647.5 -
+            1.0;
+        src[static_cast<std::size_t>(ModSource::lfo)] = ctx.lfo;
+        for (int k = 0; k < kMacroCount; ++k)
+            src[static_cast<std::size_t>(macroSource(k))] = (*ctx.macros)[static_cast<std::size_t>(k)];
+        updateEnvelopes(p, *ctx.curves, true, true);
+        hit = p;
+        ctx.mod->applyAll(hit, p, src);
+        played = hit;
+        const Params& h = hit;
+        const auto& pitchCurve = *ctx.pitchCurve;
+        const auto& pat = *ctx.pattern;
+
+        force = static_cast<double>(h[ParamId::force]);
+        tight = static_cast<double>(h[ParamId::tight]);
 
         // Interpolate active slot toward next slot by slotMorph
         const auto& slA = pat.slots[static_cast<std::size_t>(slotIndex)];
         const auto& slB = pat.slots[static_cast<std::size_t>((slotIndex + 1) % kKitSlots)];
-        const double morph = static_cast<double>(p[ParamId::slotMorph]);
+        const double morph = static_cast<double>(h[ParamId::slotMorph]);
         const double slTune = slA.tuneOffsetSt + (slB.tuneOffsetSt - slA.tuneOffsetSt) * morph;
         const double slLen = slA.lengthScale + (slB.lengthScale - slA.lengthScale) * morph;
         clickScale = slA.clickScale + (slB.clickScale - slA.clickScale) * morph;
@@ -250,56 +357,40 @@ struct Voice {
         levelScale = slA.levelScale + (slB.levelScale - slA.levelScale) * morph;
 
         // Deterministic PRNG unless humanize > 0
-        const double hum = static_cast<double>(p[ParamId::humanize]);
+        const double hum = static_cast<double>(h[ParamId::humanize]);
         rng = hba::dsp::Lcg32{hum > 1.0e-4 ? (randSeed ^ 0x51A7E123u) : 0x51A7E123u};
         rngR = hba::dsp::Lcg32{hum > 1.0e-4 ? (randSeed ^ 0x9E3779B9u) : 0x9E3779B9u};
         const double humPitch = hum > 1.0e-4 ? (rng.nextBipolar() * 0.004 * hum) : 0.0;
         const double humLen = hum > 1.0e-4 ? (1.0 + rng.nextBipolar() * 0.03 * hum) : 1.0;
 
         // Pitch: Kit mode uses tuneHz + slot offset; Chromatic transposes around C1 (MIDI 36)
-        const double semiOffset = (p.choice(ParamId::keyTrack) == static_cast<int>(KeyTrackMode::chromatic))
+        const double semiOffset = (h.choice(ParamId::keyTrack) == static_cast<int>(KeyTrackMode::chromatic))
                                       ? (static_cast<double>(note - 36) + slTune)
                                       : slTune;
-        baseHz = std::clamp(
-            static_cast<double>(p[ParamId::tuneHz]) * std::pow(2.0, semiOffset / 12.0) * (1.0 + humPitch), 22.0, 260.0);
-
-        // Tight macro shortens decay smoothly and sharpens punch
-        const double tight = static_cast<double>(p[ParamId::tight]);
-        const double rawLenSec =
-            static_cast<double>(p[ParamId::lengthMs]) * 0.001 * slLen * humLen * (1.0 - 0.42 * tight);
-        lengthSec = std::clamp(rawLenSec, 0.038, 1.40);
+        baseHz = kick::baseHz(static_cast<double>(h[ParamId::tuneHz]), semiOffset, humPitch);
+        lengthSec = kick::hitLengthSec(static_cast<double>(h[ParamId::lengthMs]), slLen, humLen, tight);
 
         const int lastNode = std::clamp(pitchCurve.curve().count, 1, hba::dsp::kMaxEnvNodes) - 1;
         endY = static_cast<double>(pitchCurve.curve().nodes[static_cast<std::size_t>(lastNode)].y);
-        const double punch = static_cast<double>(p[ParamId::punchAmt]);
-        const double pDepth = static_cast<double>(p[ParamId::pitchDepth]);
-        sweepOctaves = (2.2 + 5.6 * pDepth) * (0.55 + 0.65 * punch) * velPunch;
+        sweepOctaves = kick::sweepOctaves(static_cast<double>(h[ParamId::pitchDepth]),
+                                          static_cast<double>(h[ParamId::punchAmt]), force);
 
-        startPhaseRad = static_cast<double>(p[ParamId::startPhase]) * (hba::dsp::kPi / 180.0);
+        startPhaseRad = static_cast<double>(h[ParamId::startPhase]) * (hba::dsp::kPi / 180.0);
         phaseRad = startPhaseRad;
 
-        // Zero-Crossing Tail Snap: align final fade-out onto nearest positive-going zero crossing!
-        if (p.flag(ParamId::zeroCross)) {
-            const double totalPhi =
-                startPhaseRad + computeTotalPhaseRad(pitchCurve, lengthSec, baseHz, endY, sweepOctaves);
-            const double cycles = totalPhi / hba::dsp::kTwoPi;
-            const double targetCycles = std::max(2.0, std::round(cycles));
-            const double deltaCycles = targetCycles - cycles;
-            const double endHz = std::max(22.0, evalPitchHz(pitchCurve, 1.0, baseHz, endY, sweepOctaves));
-            const double deltaSec = std::clamp(deltaCycles / endHz, -0.015, 0.015);
-            lengthSec = std::max(0.036, lengthSec + deltaSec);
-        }
+        if (h.flag(ParamId::zeroCross))
+            lengthSec = kick::zeroCrossLengthSec(pitchCurve, lengthSec, baseHz, endY, sweepOctaves, startPhaseRad);
 
         // Precompute Schroeder / Peak-Min harmonic crest phases once at trigger
         const std::array<double, kHarmonicPartials> hAmps{
             1.0,
-            static_cast<double>(p[ParamId::harm2]),
-            static_cast<double>(p[ParamId::harm3]),
-            static_cast<double>(p[ParamId::harm4]),
-            static_cast<double>(p[ParamId::harm5]),
-            static_cast<double>(p[ParamId::harm6]),
+            static_cast<double>(h[ParamId::harm2]),
+            static_cast<double>(h[ParamId::harm3]),
+            static_cast<double>(h[ParamId::harm4]),
+            static_cast<double>(h[ParamId::harm5]),
+            static_cast<double>(h[ParamId::harm6]),
         };
-        const int hMode = p.choice(ParamId::headroomMode);
+        const int hMode = h.choice(ParamId::headroomMode);
         if (hMode == static_cast<int>(HeadroomMode::schroeder)) {
             // The partials are summed as sin(k * (phase - start) + harmPhases[k]): a sine basis.
             harmPhases = hba::dsp::schroederOrZeroPhasesSine(hAmps, startPhaseRad);
@@ -310,8 +401,8 @@ struct Voice {
         }
 
         twinT.prepare(fs);
-        twinT.trigger(0.95 * velPunch, startPhaseRad);
-        clickReadPos = 0.0;
+        twinT.trigger(kick::twinTStrike(force), startPhaseRad);
+        clickRead = 0;
     }
 
     struct Bands {
@@ -322,8 +413,10 @@ struct Voice {
         double envAmp = 0.0;
     };
 
+    // `noiseScale` holds the noise's level at the host rate (kick::noiseRateScale).
     Bands renderSample(double fs, const Params& p, const hba::dsp::PreparedEnvelope& pitchCurve,
-                       const hba::dsp::PreparedEnvelope& ampCurve, const ClickView& clickSlot) noexcept DT_NONBLOCKING {
+                       const hba::dsp::PreparedEnvelope& ampCurve, const ClickView& clickSlot,
+                       double noiseScale) noexcept DT_NONBLOCKING {
         Bands out{};
         if (!active)
             return out;
@@ -340,26 +433,14 @@ struct Voice {
         }
 
         // Analytical phase integration across [u0, u1]
-        const double dCycles = integratePitchCycles(pitchCurve, u0, u1, baseHz, endY, sweepOctaves) * lengthSec;
-        const double instHz = evalPitchHz(pitchCurve, u0, baseHz, endY, sweepOctaves);
+        const double dCycles = kick::pitchCycles(pitchCurve, u0, u1, baseHz, endY, sweepOctaves) * lengthSec;
+        const double instHz = kick::pitchHz(pitchCurve, u0, baseHz, endY, sweepOctaves);
 
         // Amplitude envelope + envelope-native Attack/Punch/Tail sculpting + smooth Zero-X end taper
-        double amp = ampCurve.evaluate(u0);
-        // 0.15 ms anti-click rise, only when the start phase is off a zero crossing (keeps sample-0 punch otherwise)
-        if (timeSec < 0.00015 && std::abs(std::sin(startPhaseRad)) > 0.05)
-            amp *= (timeSec / 0.00015);
-        // Raised-cosine closure over the final 8 ms (or 12% of the length if shorter) so the tail reaches exact zero
-        const double remSec = lengthSec - timeSec;
-        const double closeSec = std::min(0.008, lengthSec * 0.12);
-        if (remSec < closeSec) {
-            const double w = std::clamp(remSec / closeSec, 0.0, 1.0);
-            amp *= 0.5 - 0.5 * std::cos(hba::dsp::kPi * w);
-        }
-
-        const double transGain =
-            transientRegionGain(timeMs, static_cast<double>(p[ParamId::envAttack]),
-                                static_cast<double>(p[ParamId::envPunch]), static_cast<double>(p[ParamId::envTail]));
-        amp = std::min(1.8, amp * transGain) * velocity * levelScale;
+        double amp =
+            kick::envelope(ampCurve, timeSec, lengthSec, startPhaseRad, static_cast<double>(p[ParamId::envAttack]),
+                           static_cast<double>(p[ParamId::envPunch]), static_cast<double>(p[ParamId::envTail]));
+        amp = amp * velocity * levelScale;
 
         if (choking) {
             chokeGain -= chokeStep;
@@ -374,37 +455,35 @@ struct Voice {
 
         // Berger nonlinear tension pitch glide (Membrane mode or general subtle tension)
         const int topo = p.choice(ParamId::coreTopology);
+        const auto core = static_cast<CoreTopology>(topo);
         const double tens = static_cast<double>(p[ParamId::tension]);
-        const double bergerMult = (topo == static_cast<int>(CoreTopology::membrane))
-                                      ? (1.0 + 0.42 * tens * std::pow(std::min(1.0, amp), 1.5))
-                                      : (1.0 + 0.08 * tens * amp);
+        const double bergerMult = kick::bergerGlide(core, tens, amp);
         const double dPhi = hba::dsp::kTwoPi * dCycles * bergerMult;
 
         const double boxHz = static_cast<double>(p[ParamId::boxCutHz]);
-        const double boxDb = static_cast<double>(p[ParamId::boxCutDb]) + 2.5 * static_cast<double>(p[ParamId::tight]);
+        const double boxDb = kick::boxCutDepthDb(static_cast<double>(p[ParamId::boxCutDb]), tight);
         const bool boxZeroPh = p.flag(ParamId::boxZeroPhase);
-        const double zeroPhDip = boxZeroPh ? zeroPhaseBoxDip(instHz, boxHz, boxDb) : 1.0;
+        const double zeroPhDip = boxZeroPh ? kick::zeroPhaseDip(instHz, boxHz, boxDb) : 1.0;
 
         // --- 1. CORE TOPOLOGY (Native Sub + Body separation) ---
         const double pureSin = std::sin(phaseRad);
-        // Frequency-proportional split: sweepWeight is 0 at or below 1.15x baseHz and 1 from 2.55x up. It sets how
-        // much of the fundamental's pitch sweep is routed to Body instead of the pure Sub.
-        const double sweepWeight = std::clamp((instHz / std::max(24.0, baseHz) - 1.15) / 1.4, 0.0, 1.0);
+        const double sweepWeight = kick::sweepWeight(instHz, baseHz);
 
         double subSig = 0.0;
         double bodySig = 0.0;
 
-        if (topo == static_cast<int>(CoreTopology::sine)) {
+        if (core == CoreTopology::sine) {
             subSig = pureSin * (1.0 - 0.45 * sweepWeight);
             bodySig = pureSin * (0.45 * sweepWeight) * zeroPhDip;
-        } else if (topo == static_cast<int>(CoreTopology::twinT)) {
-            const double ttOut = twinT.process(instHz * bergerMult, lengthSec * 0.55, 0.35 + 0.5 * tens);
+        } else if (core == CoreTopology::twinT) {
+            const double ttOut =
+                twinT.process(instHz * bergerMult, kick::twinTDecaySec(lengthSec), kick::twinTDrive(tens));
             // Anchor pure sub phase while preserving Twin-T analog warmth & punch
             subSig = 0.70 * pureSin + 0.30 * ttOut;
             bodySig =
                 (0.55 * ttOut * sweepWeight + 0.25 * std::sin(2.0 * phaseRad + harmPhases[1]) * std::exp(-u0 * 3.5)) *
                 zeroPhDip;
-        } else if (topo == static_cast<int>(CoreTopology::harmonic)) {
+        } else if (core == CoreTopology::harmonic) {
             subSig = pureSin;
             const std::array<double, kHarmonicPartials> hAmps{
                 0.0,
@@ -422,55 +501,54 @@ struct Voice {
                     continue;
                 const double kNum = static_cast<double>(k + 1);
                 const double pHz = instHz * kNum;
-                if (pHz >= 0.44 * fs)
+                if (pHz >= kick::kPartialLimit * fs)
                     continue;
-                const double decayEnv = std::exp(-u0 * (1.2 + 5.8 * tilt * (kNum - 1.0)));
-                const double dip = boxZeroPh ? zeroPhaseBoxDip(pHz, boxHz, boxDb) : 1.0;
+                const double decayEnv = kick::harmonicDecay(static_cast<int>(k + 1), u0, tilt);
+                const double dip = boxZeroPh ? kick::zeroPhaseDip(pHz, boxHz, boxDb) : 1.0;
                 hSum += a * decayEnv * dip * std::sin(kNum * (phaseRad - startPhaseRad) + harmPhases[k]);
             }
             bodySig = hSum;
         } else { // Membrane: Berger tension + fundamental and 5 stiff Bessel overtones
             subSig = pureSin;
             double mSum = pureSin * (0.35 * sweepWeight) * zeroPhDip;
-            const double stiffB = 0.008 + 0.045 * tens;
-            for (std::size_t m = 1; m < kMembraneModes; ++m) {
-                const double ratio = kBesselRatios[m] * std::sqrt(1.0 + stiffB * static_cast<double>(m * m));
-                const double mHz = instHz * ratio;
-                if (mHz >= 0.44 * fs)
+            for (int m = 1; m < kMembraneModes; ++m) {
+                const double mHz = instHz * kick::membraneRatio(m, tens);
+                if (mHz >= kick::kPartialLimit * fs)
                     continue;
-                modePhases[m] += hba::dsp::kTwoPi * mHz * dt;
-                const double mDecay = std::exp(-timeSec / (0.012 + 0.055 / static_cast<double>(m)));
-                const double dip = boxZeroPh ? zeroPhaseBoxDip(mHz, boxHz, boxDb) : 1.0;
-                mSum += (0.28 / static_cast<double>(m)) * (0.35 + 0.65 * tens) * mDecay * dip * std::sin(modePhases[m]);
+                auto& modePhase = modePhases[static_cast<std::size_t>(m)];
+                modePhase += hba::dsp::kTwoPi * mHz * dt;
+                const double mDecay = std::exp(-timeSec / kick::membraneDecaySec(m));
+                const double dip = boxZeroPh ? kick::zeroPhaseDip(mHz, boxHz, boxDb) : 1.0;
+                mSum += kick::membraneLevel(m, tens) * mDecay * dip * std::sin(modePhase);
             }
             bodySig = mSum;
         }
 
-        // Helmholtz Cavity Port Resonator (active whenever cavityQ > 0 on any topology!)
+        // Helmholtz Cavity Port Resonator (active whenever cavityQ > 0 on any topology)
         const double cavAmt = static_cast<double>(p[ParamId::cavityQ]);
-        if (cavAmt > 0.01) {
+        if (cavAmt > 0.01 && !cavityDelay.empty()) {
             const double cavHz = static_cast<double>(p[ParamId::cavityHz]);
-            const double cavQ = 1.4 + 7.5 * cavAmt;
+            const double cavQ = kick::cavityQ(cavAmt);
             if (cavHz != cachedCavHz || cavQ != cachedCavQ) {
                 cachedCavCoefs = hba::dsp::SvfCoefs::make(cavHz, cavQ, fs);
                 cachedCavHz = cavHz;
                 cachedCavQ = cavQ;
             }
-            const int delaySamples =
-                std::clamp(static_cast<int>(fs / std::max(45.0, cavHz * 2.0)), 8, kCavityDelaySize - 2);
-            const int readIdx = (cavityPos - delaySamples + kCavityDelaySize) % kCavityDelaySize;
-            const double backPress = cavityDelay[static_cast<std::size_t>(readIdx)] * (0.25 * cavAmt);
+            const int size = cavitySize();
+            const int delaySamples = std::clamp(static_cast<int>(fs / std::max(45.0, cavHz * 2.0)), 8, size - 2);
+            const int readIdx = (cavityPos - delaySamples + size) % size;
+            const double backPress = cavityDelay[static_cast<std::size_t>(readIdx)] * kick::cavityFeedback(cavAmt);
             const double cavIn = (subSig + bodySig) * amp + backPress;
             const double cavOut = cavityFilter.bandpass(cachedCavCoefs, cavIn);
             cavityDelay[static_cast<std::size_t>(cavityPos)] = std::tanh(cavOut);
-            cavityPos = (cavityPos + 1) % kCavityDelaySize;
-            bodySig += cavOut * (0.42 * cavAmt);
+            cavityPos = (cavityPos + 1) % size;
+            bodySig += cavOut * kick::cavityMix(cavAmt);
         }
 
         // Minimum-phase SVF Box-Cut when zero-phase dip is switched off
         if (!boxZeroPh && boxDb > 0.05) {
             if (boxHz != cachedBoxHz) {
-                cachedBoxCoefs = hba::dsp::SvfCoefs::make(boxHz, 1.35, fs);
+                cachedBoxCoefs = hba::dsp::SvfCoefs::make(boxHz, kick::kBoxQ, fs);
                 cachedBoxHz = boxHz;
             }
             if (boxDb != cachedBoxDb) {
@@ -495,14 +573,15 @@ struct Voice {
         out.body = bodySig * amp;
 
         // --- 2. IMPACT ENGINE (Pure-DSP Beater + 2-Op FM + Dynamic Filter Noise + Optional Click WAV) ---
-        const double clickAmt = static_cast<double>(p[ParamId::clickAmt]) * clickScale * velPunch;
-        if (clickAmt > 1.0e-4 && timeMs < ClickSample::kWindowSeconds * 1000.0) {
+        const double clickAmt = static_cast<double>(p[ParamId::clickAmt]) * clickScale * force;
+        // Each layer ends on its own: the beater after five time constants, the FM and noise at their decay times
+        // (-60 dB), the click sample at the impact window; the hit's end closes them all (kick::impactClosure).
+        if (clickAmt > 1.0e-4) {
             const double bHard = static_cast<double>(p[ParamId::beaterHard]);
-            const double bTone = static_cast<double>(p[ParamId::beaterTone]);
             const int bType = p.choice(ParamId::beaterType);
 
             double beater = 0.0;
-            const double bDecayMs = 1.2 + (1.0 - bHard) * 7.5;
+            const double bDecayMs = kick::beaterTauMs(bHard);
             if (timeMs < bDecayMs * 5.0) {
                 const double envB = std::exp(-timeMs / bDecayMs);
                 const double tSec = timeSec;
@@ -521,7 +600,8 @@ struct Voice {
                              std::exp(-timeMs / (0.8 + (1.0 - bHard) * 3.0)) * 0.75;
                     break;
                 case static_cast<int>(BeaterType::leather):
-                    beater = (std::sin(hba::dsp::kTwoPi * 360.0 * tSec) + 0.4 * rng.nextBipolar()) * envB * 0.85;
+                    beater = (std::sin(hba::dsp::kTwoPi * 360.0 * tSec) + 0.4 * rng.nextBipolar() * noiseScale) * envB *
+                             0.85;
                     break;
                 case static_cast<int>(BeaterType::metal):
                     beater = (std::sin(hba::dsp::kTwoPi * 2650.0 * tSec) +
@@ -538,22 +618,22 @@ struct Voice {
                     break;
                 }
                 }
-                const double bHz = std::clamp(bTone * (0.65 + 0.65 * velocity), 220.0, 0.44 * fs);
+                const double bHz = kick::beaterFilterHz(static_cast<double>(p[ParamId::beaterTone]), fs);
                 if (bHz != cachedBeaterHz) {
-                    cachedBeaterCoefs = hba::dsp::SvfCoefs::make(bHz, 0.75, fs);
+                    cachedBeaterCoefs = hba::dsp::SvfCoefs::make(bHz, kick::kBeaterQ, fs);
                     cachedBeaterHz = bHz;
                 }
                 beater = beaterFilter.lowpass(cachedBeaterCoefs, beater);
             }
 
-            // Phase-locked 2-op transient FM knock
+            // Phase-locked 2-op transient FM knock, for its decay time (to -60 dB)
             double fmSig = 0.0;
             const double fmDepth = static_cast<double>(p[ParamId::fmDepth]);
             if (fmDepth > 1.0e-4) {
-                const double fmDec = static_cast<double>(p[ParamId::fmDecayMs]);
-                if (timeMs < fmDec * 5.5) {
-                    const double fmEnv = std::exp(-timeMs / fmDec);
-                    const double cHz = std::clamp(instHz * (1.8 + 3.2 * fmEnv), 60.0, 0.42 * fs);
+                const double fmTime = static_cast<double>(p[ParamId::fmDecayMs]);
+                if (timeMs < fmTime) {
+                    const double fmEnv = std::exp(-timeMs / kick::decayTau(fmTime));
+                    const double cHz = std::clamp(instHz * kick::fmCarrierRatio(fmEnv), 60.0, 0.42 * fs);
                     const double mHz = std::clamp(cHz * static_cast<double>(p[ParamId::fmRatio]), 60.0, 0.44 * fs);
                     const double idx = 4.8 * fmDepth * fmEnv;
                     fmSig = std::sin(fmCarrierPhase + idx * std::sin(fmModPhase)) * fmEnv * fmDepth * 0.72;
@@ -562,17 +642,16 @@ struct Voice {
                 }
             }
 
-            // Nord Dynamic Filter Noise (LP / BP / HP with upper-band stereo air)
+            // Filtered noise (LP / BP / HP with upper-band stereo air), for its decay time (to -60 dB)
             double nL = 0.0;
             double nR = 0.0;
             const double nLvl = static_cast<double>(p[ParamId::noiseLevel]);
             if (nLvl > 1.0e-4) {
-                const double nDec = static_cast<double>(p[ParamId::noiseDecayMs]);
-                if (timeMs < nDec * 5.5) {
-                    const double nEnv = std::exp(-timeMs / nDec);
-                    const double nHz = std::clamp(static_cast<double>(p[ParamId::noiseHz]) * (0.55 + 0.65 * velocity),
-                                                  220.0, 0.44 * fs);
-                    const double nQ = 0.65 + 4.5 * static_cast<double>(p[ParamId::noiseQ]);
+                const double nTime = static_cast<double>(p[ParamId::noiseDecayMs]);
+                if (timeMs < nTime) {
+                    const double nEnv = std::exp(-timeMs / kick::decayTau(nTime));
+                    const double nHz = kick::noiseFilterHz(static_cast<double>(p[ParamId::noiseHz]), fs);
+                    const double nQ = kick::noiseFilterQ(static_cast<double>(p[ParamId::noiseQ]));
                     if (nHz != cachedNoiseHz || nQ != cachedNoiseQ) {
                         cachedNoiseCoefs = hba::dsp::SvfCoefs::make(nHz, nQ, fs);
                         cachedNoiseHz = nHz;
@@ -594,188 +673,85 @@ struct Voice {
                         fL = noiseFilterL.bandpass(cachedNoiseCoefs, rawL);
                         fR = noiseFilterR.bandpass(cachedNoiseCoefs, rawR);
                     }
-                    nL = fL * nEnv * nLvl * 0.85;
-                    nR = fR * nEnv * nLvl * 0.85;
+                    nL = fL * nEnv * nLvl * 0.85 * noiseScale;
+                    nR = fR * nEnv * nLvl * 0.85 * noiseScale;
                 }
             }
 
-            // Optional user click WAV (lock-free read, linear interpolation)
+            // Optional user click WAV (lock-free read): already at the engine's rate, one sample per sample.
             double wavClick = 0.0;
             const double wavMix = static_cast<double>(p[ParamId::clickWavMix]);
-            if (clickSlot.mono != nullptr && clickSlot.length > 8 && wavMix > 1.0e-4) {
-                const double step = clickSlot.sampleRate / fs;
-                const double pos = clickReadPos + static_cast<double>(clickSlot.offsetSamples);
-                clickReadPos += step;
-                if (pos >= 0.0 && pos < static_cast<double>(clickSlot.length - 1)) {
-                    const int idx = static_cast<int>(pos);
-                    const double frac = pos - static_cast<double>(idx);
-                    const double s0 = clickSlot.mono[idx];
-                    const double s1 = clickSlot.mono[idx + 1];
-                    wavClick = (s0 + (s1 - s0) * frac) * static_cast<double>(clickSlot.polarity) * wavMix;
-                }
-            }
+            if (clickSlot.mono != nullptr && clickRead < clickSlot.length && wavMix > 1.0e-4 &&
+                timeMs < ClickSample::kWindowSeconds * 1000.0)
+                wavClick =
+                    static_cast<double>(clickSlot.mono[clickRead]) * static_cast<double>(clickSlot.polarity) * wavMix;
 
             const double monoClick = beater + fmSig + wavClick;
-            const double envScale = velocity * levelScale * (choking ? chokeGain : 1.0);
+            const double envScale = velocity * levelScale * (choking ? chokeGain : 1.0) *
+                                    kick::impactClosure(lengthSec - timeSec); // the hit's end closes them all
             out.clickL = (monoClick + nL) * clickAmt * envScale;
             out.clickR = (monoClick + nR) * clickAmt * envScale;
         }
 
+        ++clickRead;
         timeSec += dt;
         return out;
     }
 };
 
-// Drive below this fades in from a clean (identity) pass, so 0 -> a little drive is continuous.
-inline constexpr double kDriveFadeIn = 0.04;
-
-// Oversampled ADAA2 body shaper plus the matched paths for everything that bypasses it. The body
-// always runs through the oversampler, even at zero drive (where the shaper is an identity), and the
-// dry sub and impact paths run through the same up/down filter pair with nothing in between, so every
-// path has the same magnitude and phase response: a sub and body split from one oscillator (Sine,
-// Twin-T) sum back without combing, and switching drive on never jumps the body by the filter delay.
-struct BodyShaper {
-    hba::dsp::Oversampler os;
-    hba::dsp::Oversampler dryL;
-    hba::dsp::Oversampler dryR;
-    hba::dsp::Adaa2<hba::dsp::TanhShaper> tube;
-    hba::dsp::Adaa2<hba::dsp::HardClipShaper> hard;
-    hba::dsp::Adaa2<hba::dsp::SineFoldShaper> fold;
-    hba::dsp::Adaa2<hba::dsp::ParabolicClipShaper> parabolic;
-    hba::dsp::Adaa2<hba::dsp::AsymSoftShaper> asymSoft;
-    hba::dsp::DcBlocker asymSoftDc;
-    hba::dsp::Adaa2<hba::dsp::AsymMiddleShaper> asymTube;
-    hba::dsp::DcBlocker asymTubeDc;
-    hba::dsp::Adaa2<hba::dsp::ModuloWrapShaper> wrap;
-    hba::dsp::Adaa2<hba::dsp::RectifierShaper> rectifier;
-    hba::dsp::DcBlocker rectifierDc;
-    hba::dsp::Adaa2<hba::dsp::SoftBounceShaper> bounce;
-    hba::dsp::SoftClipAdaa1 soft;
-
-    void prepare(int factor, double baseSampleRate = 48000.0) {
-        os.prepare(factor);
-        dryL.prepare(factor);
-        dryR.prepare(factor);
-        const double osRate = baseSampleRate * static_cast<double>(os.factor());
-        asymSoftDc.prepare(10.0, osRate);
-        asymTubeDc.prepare(10.0, osRate);
-        rectifierDc.prepare(14.0, osRate);
-        reset();
-    }
-
-    void reset() noexcept DT_NONBLOCKING {
-        os.reset();
-        dryL.reset();
-        dryR.reset();
-        tube.reset();
-        hard.reset();
-        fold.reset();
-        parabolic.reset();
-        asymSoft.reset();
-        asymSoftDc.reset();
-        asymTube.reset();
-        asymTubeDc.reset();
-        wrap.reset();
-        rectifier.reset();
-        rectifierDc.reset();
-        bounce.reset();
-        soft.reset();
-    }
-
-    int factor() const noexcept DT_NONBLOCKING { return os.factor(); }
-    int latencySamples() const noexcept DT_NONBLOCKING { return os.latencySamples(); }
-
-    static double passThrough(hba::dsp::Oversampler& o, double x) noexcept DT_NONBLOCKING {
-        float buf[hba::dsp::kMaxOversampling]{};
-        o.up(static_cast<float>(x), buf);
-        return static_cast<double>(o.down(buf));
-    }
-
-    double shape(double x, double envAmp, double drive, int shaperType) noexcept DT_NONBLOCKING {
-        const double d = std::clamp(drive, 0.0, 1.0);
-        const double fade = std::min(1.0, d / kDriveFadeIn);
-        const double wet = fade * fade * (3.0 - 2.0 * fade);
-        const double gain = 1.0 + d * 6.5;
-        const double invComp = 1.0 / (1.0 + d * 1.45);
-        const double asymAmt = 0.38 * d;
-        const double asymDc = (shaperType == static_cast<int>(ShaperType::asym))
-                                  ? hba::dsp::analyticAsymDcOffset(asymAmt, std::min(1.5, envAmp * gain))
-                                  : 0.0;
-        float osBuf[hba::dsp::kMaxOversampling]{};
-        os.up(static_cast<float>(x * gain), osBuf);
-        const int fac = os.factor();
-        for (int s = 0; s < fac; ++s) {
-            const double u = static_cast<double>(osBuf[s]);
-            double y = u;
-            switch (shaperType) {
-            case static_cast<int>(ShaperType::tube):
-                y = tube.process(u);
-                break;
-            case static_cast<int>(ShaperType::tape):
-                y = soft.process(u, 0.55, 1.0);
-                break;
-            case static_cast<int>(ShaperType::soft):
-                y = soft.process(u, 0.72, 1.0);
-                break;
-            case static_cast<int>(ShaperType::hard):
-                y = hard.process(u);
-                break;
-            case static_cast<int>(ShaperType::fold):
-                y = fold.process(u * 0.75);
-                break;
-            case static_cast<int>(ShaperType::parabolic):
-                y = parabolic.process(u * 0.85);
-                break;
-            case static_cast<int>(ShaperType::asymSoft):
-                y = asymSoftDc.process(asymSoft.process(u * 0.85) * 1.45);
-                break;
-            case static_cast<int>(ShaperType::asymTube):
-                y = asymTubeDc.process(asymTube.process(u * 0.95) * 1.32);
-                break;
-            case static_cast<int>(ShaperType::wrap):
-                y = wrap.process(u * 0.82);
-                break;
-            case static_cast<int>(ShaperType::rectifier):
-                y = rectifierDc.process(rectifier.process(u * 0.90) * 1.45);
-                break;
-            case static_cast<int>(ShaperType::bounce):
-                y = bounce.process(u * 0.92);
-                break;
-            case static_cast<int>(ShaperType::asym):
-            default:
-                y = hba::dsp::analyticAsymShapeWithDc(u, asymAmt, asymDc);
-                break;
-            }
-            osBuf[s] = static_cast<float>(u + wet * (y - u));
-        }
-        return static_cast<double>(os.down(osBuf)) * invComp;
-    }
-};
+// The phase rotator's smoothing per sample at `fs`.
+inline double rotateSmoothCoef(double fs) noexcept { return 1.0 - std::exp(-1.0 / (kRotateSmoothSec * fs)); }
 
 } // namespace
 
 struct Engine::Impl {
     double fs = 48000.0;
     int osFactor = 4;
+    double noiseScale = 1.0;
 
     hba::dsp::PreparedEnvelope pitchCurve{hba::dsp::defaultKickPitchCurve()};
     hba::dsp::PreparedEnvelope ampCurve{hba::dsp::defaultKickAmpCurve()};
     ComposePattern pattern = defaultComposePattern();
+    ModCurves modCurves = defaultModCurves();
+    Modulation mod;
 
     std::array<Voice, kMaxVoices> voices{};
     std::uint64_t triggerCounter = 0;
     std::uint32_t randSeed = 0x13579BDFu;
 
     hba::dsp::SampleExchange<ClickSlot> clicks;
+    // The click as loaded, kept to resample again when the rate changes. Its lock serializes the exchange's producer
+    // (publishClickSample, clearClickSample and prepare, none of them on the audio thread).
+    std::mutex clickLock;
+    ClickSample clickSource;
+
+    // The kept click, resampled to the engine's rate, into the exchange (or an empty slot). Under clickLock.
+    void publishClickLocked() {
+        auto& slot = clicks.writable();
+        const std::vector<float> played = resampleClick(clickSource, fs);
+        const auto n = std::min(played.size(), slot.mono.size());
+        std::copy_n(played.begin(), n, slot.mono.begin());
+        slot.length = static_cast<int>(n);
+        slot.polarity = clickSource.polarity >= 0.0f ? 1.0f : -1.0f;
+        clicks.publish();
+    }
 
     // Up to 16x HIIR Oversampled ADAA2 Body Shaper (mono — body + sub are strictly mono)
     BodyShaper shaper;
+    // The preview's taps: the sub and the impact through their own matched paths.
+    hba::dsp::Oversampler subTapPath;
+    hba::dsp::Oversampler clickTapPath;
+    float* tapSub = nullptr;
+    float* tapBody = nullptr;
+    float* tapClick = nullptr;
+    float* tapSum = nullptr;
 
-    // Master Orchard/Bedrosian PhaseRotator (0..360 deg) + 8-stage Allpass Disperser
+    // Master PhaseRotator (0..360 deg) + 8-stage Allpass Disperser
     hba::dsp::PhaseRotator rotL, rotR;
     std::array<hba::dsp::AllpassPair, kDisperserPairs> dispL{}, dispR{};
+    double dispSetHz = -1.0;
 
-    // Zero-latency True-Peak Detector
+    // True-peak meter (4x oversampled) on the kick bus
     hba::dsp::TruePeakDetector truePeak;
 
     // Context Sequencer + Built-in Reference Sub-Bass state
@@ -786,8 +762,22 @@ struct Engine::Impl {
     double refBassPhase = 0.0;
     double refBassDuck = 1.0;
 
-    // Sub-Link Sidechain capture & live scope ring
+    // Modulators' clocks and the global sources
+    long long samplesSinceHit = 0;
+    long long freeSamples = 0;
+    std::array<double, kMacroCount> macros{};
+    double macroCoef = 1.0;
+    double lfoNow = 0.0;
+    double lfoPhaseNow = 0.0;
+    // The sources the bus follows: the newest voice's (held once it ends).
+    ModSourceValues busSrc{};
+    Params bus = Params::defaults();
+    int newestVoice = -1;
+
+    // Sub-Link Sidechain capture & live scope ring (decimated to about 48 kHz)
     std::array<float, kScRingSize> scLowRing{};
+    int scDecimation = 1;
+    int scDecimationPhase = 0;
     // The kick leaves latencySamples() late, so the scope compares it with the sidechain delayed as much.
     std::array<double, 8> scAlignDelay{};
     int scAlignPos = 0;
@@ -797,6 +787,7 @@ struct Engine::Impl {
 
     // Trigger-synced 256-point oscilloscope capture (~180 ms window)
     bool scopeCapturing = false;
+    HitReport captureHit{}; // the hit the running capture follows
     int scopeSampleIdx = 0;
     int scopeWindowSamples = 8640; // ~180 ms @ 48 kHz
     std::array<float, kScopePoints> capKick{};
@@ -814,17 +805,28 @@ struct Engine::Impl {
     // Smoothed controls (snapped to their targets on the first block after a reset)
     double phaseCos = 1.0;
     double phaseSin = 0.0;
+    double rotateCoef = 0.01;
     bool snapControls = true;
 
     TelemetrySnapshot tel{};
 
+    Impl() { mod.set(defaultRoutes()); }
+
     void prepare(double sampleRate, int /*maxBlockSize*/, int factor) {
         fs = std::max(8000.0, sampleRate);
         osFactor = (factor == 16) ? 16 : ((factor == 8) ? 8 : ((factor == 2) ? 2 : 4));
+        noiseScale = kick::noiseRateScale(fs);
+        macroCoef = 1.0 - std::exp(-1.0 / (kMacroSmoothSec * fs));
+        rotateCoef = rotateSmoothCoef(fs);
+        scDecimation = std::max(1, static_cast<int>(std::lround(fs / kScRingRate)));
         scopeWindowSamples = std::max(kScopePoints, static_cast<int>(std::round(fs * 0.180)));
         shaper.prepare(osFactor, fs);
+        subTapPath.prepare(osFactor);
+        clickTapPath.prepare(osFactor);
         rotL.prepare(fs);
         rotR.prepare(fs);
+        for (auto& v : voices)
+            v.prepare(fs);
         scLowpass.reset();
         reset();
     }
@@ -833,15 +835,19 @@ struct Engine::Impl {
         for (auto& v : voices)
             v.reset(fs);
         shaper.reset();
+        subTapPath.reset();
+        clickTapPath.reset();
         rotL.reset();
         rotR.reset();
         for (auto& ap : dispL)
             ap.reset();
         for (auto& ap : dispR)
             ap.reset();
+        dispSetHz = -1.0;
         truePeak.reset();
         scLowRing.fill(0.0f);
         scRingPos = 0;
+        scDecimationPhase = 0;
         scAlignDelay.fill(0.0);
         scAlignPos = 0;
         snapControls = true;
@@ -855,10 +861,31 @@ struct Engine::Impl {
         wasPlaying = false;
         refBassPhase = 0.0;
         refBassDuck = 1.0;
+        samplesSinceHit = 0;
+        freeSamples = 0;
+        triggerCounter = 0;
+        randSeed = 0x13579BDFu;
+        lfoNow = 0.0;
+        lfoPhaseNow = 0.0;
+        busSrc = {};
+        newestVoice = -1;
         tel = {};
     }
 
-    void startVoice(const Params& p, int midiNote, int slotIndex, float velocity) noexcept DT_NONBLOCKING {
+    hba::dsp::LaneClock clockAt(double hostPpq, double ppqPerSample) const noexcept DT_NONBLOCKING {
+        hba::dsp::LaneClock clock;
+        clock.hostPpq = hostPpq;
+        clock.notePpq = static_cast<double>(samplesSinceHit) * ppqPerSample;
+        clock.noteSec = static_cast<double>(samplesSinceHit) / fs;
+        clock.freeSec = static_cast<double>(freeSamples) / fs;
+        clock.seed = static_cast<std::uint32_t>(triggerCounter);
+        return clock;
+    }
+
+    void startVoice(const Params& p, int midiNote, int slotIndex, float velocity,
+                    const std::array<hba::dsp::LaneConfig, 1>& lfoLanes,
+                    const std::array<hba::dsp::Curve, 1>& lfoCurves, double hostPpq,
+                    double ppqPerSample) noexcept DT_NONBLOCKING {
         const int choke = p.choice(ParamId::chokeMode);
         int chosen = 0;
 
@@ -868,54 +895,39 @@ struct Engine::Impl {
                 if (voices[static_cast<std::size_t>(i)].active)
                     voices[static_cast<std::size_t>(i)].beginChoke(fs, 1.2);
             }
-            std::uint64_t oldest = UINT64_MAX;
-            for (int i = 0; i < kMaxVoices; ++i) {
-                const auto& v = voices[static_cast<std::size_t>(i)];
-                if (!v.active) {
-                    chosen = i;
-                    break;
-                }
-                if (v.age < oldest) {
-                    oldest = v.age;
-                    chosen = i;
-                }
-            }
         } else if (choke == static_cast<int>(ChokeMode::splitSub)) {
             // Fade the sub of older voices out over 1.2 ms while their body and click/air tails ring on
             for (auto& v : voices)
                 v.beginSubFade(fs, 1.2);
-            chosen = 0;
-            std::uint64_t oldest = UINT64_MAX;
-            for (int i = 0; i < kMaxVoices; ++i) {
-                const auto& v = voices[static_cast<std::size_t>(i)];
-                if (!v.active) {
-                    chosen = i;
-                    break;
-                }
-                if (v.age < oldest) {
-                    oldest = v.age;
-                    chosen = i;
-                }
+        }
+        std::uint64_t oldest = UINT64_MAX;
+        for (int i = 0; i < kMaxVoices; ++i) {
+            const auto& v = voices[static_cast<std::size_t>(i)];
+            if (!v.active) {
+                chosen = i;
+                break;
             }
-        } else { // Poly 4
-            std::uint64_t oldest = UINT64_MAX;
-            for (int i = 0; i < kMaxVoices; ++i) {
-                const auto& v = voices[static_cast<std::size_t>(i)];
-                if (!v.active) {
-                    chosen = i;
-                    break;
-                }
-                if (v.age < oldest) {
-                    oldest = v.age;
-                    chosen = i;
-                }
+            if (v.age < oldest) {
+                oldest = v.age;
+                chosen = i;
             }
         }
 
         ++triggerCounter;
         randSeed = randSeed * 1664525u + 1013904223u;
-        voices[static_cast<std::size_t>(chosen)].trigger(fs, p, pitchCurve, pattern, midiNote, slotIndex, velocity,
-                                                         triggerCounter, randSeed);
+        samplesSinceHit = 0;
+        // The LFO at the hit (a Retrig LFO restarts here).
+        lfoNow = hba::dsp::evaluateLaneSend(lfoLanes, lfoCurves, 0, clockAt(hostPpq, ppqPerSample), 1.0);
+        HitContext ctx;
+        ctx.pitchCurve = &pitchCurve;
+        ctx.pattern = &pattern;
+        ctx.mod = &mod;
+        ctx.curves = &modCurves;
+        ctx.lfo = lfoNow;
+        ctx.macros = &macros;
+        auto& voice = voices[static_cast<std::size_t>(chosen)];
+        voice.trigger(fs, p, ctx, midiNote, slotIndex, velocity, triggerCounter, randSeed);
+        newestVoice = chosen;
 
         // Start trigger-synced oscilloscope capture window when the hit leaves the oversampler
         scopeCapturing = true;
@@ -934,13 +946,29 @@ struct Engine::Impl {
         refBassDuck = 0.0;
         tel.lastSlot = slotIndex;
         tel.lastMidiNote = midiNote;
+
+        auto& hit = tel.hit;
+        hit.baseHz = static_cast<float>(voice.baseHz);
+        hit.startHz = static_cast<float>(kick::pitchHz(pitchCurve, 0.0, voice.baseHz, voice.endY, voice.sweepOctaves));
+        hit.lengthMs = static_cast<float>(voice.lengthSec * 1000.0);
+        hit.sweepOctaves = static_cast<float>(voice.sweepOctaves);
+        hit.force = static_cast<float>(voice.force);
+        hit.velocity = static_cast<float>(voice.velocity);
+        hit.boxCutDepthDb =
+            static_cast<float>(kick::boxCutDepthDb(static_cast<double>(voice.hit[ParamId::boxCutDb]), voice.tight));
+        hit.slot = voice.slotIndex;
+        hit.note = midiNote;
+        ++hit.count;
+        captureHit = hit; // the scopes this hit starts are published with it
     }
 
-    // Lightweight YIN fundamental detector over scLowRing (30..140 Hz), strictly [[clang::nonblocking]]
+    // Lightweight YIN fundamental detector over scLowRing (30..140 Hz) at the ring's rate, strictly
+    // [[clang::nonblocking]]
     float estimateSidechainRootHz() const noexcept DT_NONBLOCKING {
         constexpr int kWin = 1024;
-        const int minLag = std::max(8, static_cast<int>(fs / 140.0));
-        const int maxLag = std::min(kScRingSize - kWin - 1, static_cast<int>(fs / 30.0));
+        const double ringFs = fs / static_cast<double>(scDecimation);
+        const int minLag = std::max(8, static_cast<int>(ringFs / 140.0));
+        const int maxLag = std::min(kScRingSize - kWin - 1, static_cast<int>(ringFs / 30.0));
         if (maxLag <= minLag)
             return 0.0f;
 
@@ -985,79 +1013,82 @@ struct Engine::Impl {
         }
         if (bestLag <= 0 || bestCmn > 0.35)
             return 0.0f;
-        return static_cast<float>(fs / static_cast<double>(bestLag));
+        return static_cast<float>(ringFs / static_cast<double>(bestLag));
     }
 
-    // Queued trigger requests (supports triggerMidi/triggerSlot before process() runs with params!)
+    // Queued trigger requests (supports triggerMidi/triggerSlot before process() runs with params). A request
+    // names its MIDI note and its kit slot; a slot of -1 is the key mode's (Kit: the note's, Chromatic: the
+    // active one).
     struct PendingTrig {
-        bool valid = false;
-        bool isSlot = false;
-        int indexOrNote = 36;
-        float velocity = 0.95f;
+        int note = 36;
+        int slot = -1;
+        float velocity = kFullVelocity;
     };
     std::array<PendingTrig, 8> pendingTrigs{};
     int pendingCount = 0;
 
-    void enqueueTrigger(bool isSlot, int val, float vel) noexcept DT_NONBLOCKING {
+    void enqueueTrigger(int note, int slot, float vel) noexcept DT_NONBLOCKING {
         if (pendingCount < static_cast<int>(pendingTrigs.size()))
-            pendingTrigs[static_cast<std::size_t>(pendingCount++)] = {true, isSlot, val, vel};
+            pendingTrigs[static_cast<std::size_t>(pendingCount++)] = {note, slot, vel};
+    }
+
+    // The newest voice's index among the sounding ones, or -1.
+    int newestActive() const noexcept DT_NONBLOCKING {
+        int best = -1;
+        std::uint64_t age = 0;
+        for (int i = 0; i < kMaxVoices; ++i) {
+            const auto& v = voices[static_cast<std::size_t>(i)];
+            if (v.active && (best < 0 || v.age > age)) {
+                best = i;
+                age = v.age;
+            }
+        }
+        return best;
+    }
+
+    // Every parameter as played, the sources' and routes' levels and the modulators' phases, for the editor.
+    void report(const Params& p) noexcept DT_NONBLOCKING {
+        // The newest sounding voice (the one the bus follows), else the last hit.
+        const int sounding = newestActive();
+        const int newest = sounding >= 0 ? sounding : newestVoice;
+        ModSourceValues src{};
+        double env1Phase = 1.0, env2Phase = 1.0;
+        if (newest >= 0) {
+            const auto& v = voices[static_cast<std::size_t>(newest)];
+            src = v.src;
+            // A voice that has ended rests at its envelopes' ends.
+            const double t = v.active ? v.timeSec : 1.0e9;
+            env1Phase = envPhase(t, static_cast<double>(p[ParamId::env1Time]));
+            env2Phase = envPhase(t, static_cast<double>(p[ParamId::env2Time]));
+            src[static_cast<std::size_t>(ModSource::env1)] = envSend(p, modCurves, 0, t);
+            src[static_cast<std::size_t>(ModSource::env2)] = envSend(p, modCurves, 1, t);
+        }
+        src[static_cast<std::size_t>(ModSource::lfo)] = lfoNow;
+        for (int k = 0; k < kMacroCount; ++k)
+            src[static_cast<std::size_t>(macroSource(k))] = macros[static_cast<std::size_t>(k)];
+
+        const auto sums = modSums(mod.routes, src, tel.route);
+        for (std::size_t s = 0; s < src.size(); ++s)
+            tel.source[s] = static_cast<float>(src[s]);
+        tel.played = p.values;
+        for (std::size_t d = 0; d < kModDests.size(); ++d) {
+            const auto& info = kModDests[d];
+            const auto i = static_cast<std::size_t>(info.param);
+            if (info.timing == ModTiming::hit && newest >= 0)
+                tel.played[i] = voices[static_cast<std::size_t>(newest)].hit.values[i];
+            else
+                tel.played[i] = static_cast<float>(hba::core::displayValue(
+                    info, hba::core::applyModulation(info, static_cast<double>(p.values[i]), sums[d])));
+        }
+        tel.sinceHit = triggerCounter > 0 ? static_cast<float>(static_cast<double>(samplesSinceHit) / fs) : -1.0f;
+        tel.modPhase = {static_cast<float>(env1Phase), static_cast<float>(env2Phase), static_cast<float>(lfoPhaseNow)};
+        tel.modValue = {static_cast<float>(src[static_cast<std::size_t>(ModSource::env1)]),
+                        static_cast<float>(src[static_cast<std::size_t>(ModSource::env2)]), static_cast<float>(lfoNow)};
     }
 
     void process(const Params& p, const Transport& tr, float* left, float* right, int numSamples, const float* scL,
                  const float* scR) noexcept DT_NONBLOCKING {
         hba::dsp::ScopedFlushDenormals noDenormals;
-
-        // Flush pending MIDI/slot triggers with current parameter snapshot
-        for (int t = 0; t < pendingCount; ++t) {
-            const auto& pt = pendingTrigs[static_cast<std::size_t>(t)];
-            if (!pt.valid)
-                continue;
-            if (pt.isSlot) {
-                startVoice(p, 36 + pt.indexOrNote, pt.indexOrNote, pt.velocity);
-            } else {
-                const int slot = (p.choice(ParamId::keyTrack) == static_cast<int>(KeyTrackMode::kit))
-                                     ? std::clamp(pt.indexOrNote - 36, 0, kKitSlots - 1)
-                                     : p.choice(ParamId::activeSlot);
-                startVoice(p, pt.indexOrNote, slot, pt.velocity);
-            }
-        }
-        pendingCount = 0;
-
-        clicks.pull();
-        const ClickView clickView = ClickView::of(clicks.current());
-
-        const double subLvl = static_cast<double>(p[ParamId::subLevel]);
-        const double bodyLvl = static_cast<double>(p[ParamId::bodyLevel]);
-        const double clickLvl = static_cast<double>(p[ParamId::clickLevel]);
-        const double drive = static_cast<double>(p[ParamId::drive]);
-        const double glue = static_cast<double>(p[ParamId::shaperGlue]);
-        const int shaperType = p.choice(ParamId::shaperType);
-
-        const double rotRad = static_cast<double>(p[ParamId::phaseRotate]) * (hba::dsp::kPi / 180.0);
-        const double targetCos = std::cos(rotRad);
-        const double targetSin = std::sin(rotRad);
-        const bool useRot =
-            std::abs(p[ParamId::phaseRotate]) > 0.25f && std::abs(p[ParamId::phaseRotate] - 360.0f) > 0.25f;
-        if (snapControls) {
-            phaseCos = targetCos;
-            phaseSin = targetSin;
-            snapControls = false;
-        }
-        const int scAlignLatency = std::min(static_cast<int>(scAlignDelay.size()) - 1, shaper.latencySamples());
-
-        const double dispAmt = static_cast<double>(p[ParamId::disperseAmt]);
-        const double dispHz = static_cast<double>(p[ParamId::disperseHz]);
-        if (dispAmt > 1.0e-4) {
-            for (int k = 0; k < kDisperserPairs; ++k) {
-                const double f = dispHz * (1.0 + 0.14 * static_cast<double>(k));
-                dispL[static_cast<std::size_t>(k)].setFreq(f, fs);
-                dispR[static_cast<std::size_t>(k)].setFreq(f, fs);
-            }
-        }
-
-        const double outGain = hba::dsp::dbToGain(static_cast<double>(p[ParamId::outputDb]));
-        const double ceilLin = hba::dsp::dbToGain(static_cast<double>(p[ParamId::ceilingDb]));
-        const bool limitOn = p.flag(ParamId::limitOn);
 
         // Context sequencer timing
         const bool seqOn = p.flag(ParamId::seqRun);
@@ -1069,6 +1100,48 @@ struct Engine::Impl {
         const double swing = static_cast<double>(p[ParamId::seqSwing]);
         const int refMode = p.choice(ParamId::refBassMode);
 
+        // The modulators and macros as set this block.
+        const std::array<hba::dsp::LaneConfig, 1> lfoLanes{lfoConfig(p)};
+        const std::array<hba::dsp::Curve, 1> lfoCurves{modCurves[static_cast<std::size_t>(Modulator::lfo)]};
+        if (snapControls) {
+            for (int k = 0; k < kMacroCount; ++k)
+                macros[static_cast<std::size_t>(k)] = std::clamp(static_cast<double>(p[macroParam(k)]), 0.0, 1.0);
+        }
+        for (auto& v : voices)
+            if (v.active)
+                v.played = p;
+        bus = p;
+
+        // Flush pending MIDI/slot triggers with current parameter snapshot
+        const double startPpq = tr.playing ? tr.ppq : internalPpq;
+        for (int t = 0; t < pendingCount; ++t) {
+            const auto& pt = pendingTrigs[static_cast<std::size_t>(t)];
+            int slot = pt.slot;
+            if (slot < 0)
+                slot = (p.choice(ParamId::keyTrack) == static_cast<int>(KeyTrackMode::kit))
+                           ? std::clamp(pt.note - 36, 0, kKitSlots - 1)
+                           : p.choice(ParamId::activeSlot);
+            startVoice(p, pt.note, slot, pt.velocity, lfoLanes, lfoCurves, startPpq, ppqPerSample);
+        }
+        pendingCount = 0;
+
+        clicks.pull();
+        const ClickView clickView = ClickView::of(clicks.current());
+
+        const double rotDeg = static_cast<double>(p[ParamId::phaseRotate]);
+        const double rotRad = rotDeg * (hba::dsp::kPi / 180.0);
+        double targetCos = std::cos(rotRad);
+        double targetSin = std::sin(rotRad);
+        bool useRot = kick::rotatorActive(static_cast<double>(p[ParamId::phaseRotate]));
+        if (snapControls) {
+            phaseCos = targetCos;
+            phaseSin = targetSin;
+        }
+        const int scAlignLatency = std::min(static_cast<int>(scAlignDelay.size()) - 1, shaper.latencySamples());
+
+        if (!mod.routesDisperserTune && static_cast<double>(p[ParamId::disperseAmt]) > 1.0e-4)
+            setDisperser(static_cast<double>(p[ParamId::disperseHz]));
+
         // When the host transport starts, the internal clock may have stopped on the very step the host starts from:
         // forget the last fired step, or that step would be skipped.
         if (tr.playing && !wasPlaying) {
@@ -1079,6 +1152,9 @@ struct Engine::Impl {
 
         const auto scLpCoefs = hba::dsp::SvfCoefs::make(180.0, 0.707, fs);
         const double refDuckCoef = 1.0 - std::exp(-1.0 / (0.045 * fs));
+        const bool perSample = mod.sample.routeCount > 0;
+        const bool perBus = mod.bus.routeCount > 0;
+        snapControls = false;
 
         float blockPeakL = 0.0f;
         float blockPeakR = 0.0f;
@@ -1091,6 +1167,12 @@ struct Engine::Impl {
             const double curPpq = tr.playing ? (tr.ppq + ppqPerSample * static_cast<double>(i)) : internalPpq;
             if (!tr.playing)
                 internalPpq += ppqPerSample;
+
+            // The global sources: the macros glide to where they are set
+            for (int k = 0; k < kMacroCount; ++k) {
+                auto& m = macros[static_cast<std::size_t>(k)];
+                m += (std::clamp(static_cast<double>(p[macroParam(k)]), 0.0, 1.0) - m) * macroCoef;
+            }
 
             if (seqOn) {
                 const double rawStep = std::fmod(std::max(0.0, curPpq) * stepsPerBeat, static_cast<double>(seqLen));
@@ -1116,12 +1198,20 @@ struct Engine::Impl {
                         if (st.velocity > 0) {
                             const float rVel = static_cast<float>(st.velocity) / 127.0f *
                                                (subIdx == 0 ? 1.0f : (0.82f - 0.08f * static_cast<float>(subIdx)));
-                            startVoice(p, 36 + static_cast<int>(st.slot), static_cast<int>(st.slot), rVel);
+                            startVoice(p, 36 + static_cast<int>(st.slot), static_cast<int>(st.slot), rVel, lfoLanes,
+                                       lfoCurves, curPpq, ppqPerSample);
                         }
                     }
                 }
             } else {
                 tel.currentSeqStep = -1;
+            }
+
+            // The LFO this sample
+            if (mod.usesLfo || i == numSamples - 1) {
+                const auto clock = clockAt(curPpq, ppqPerSample);
+                lfoNow = hba::dsp::evaluateLaneSend(lfoLanes, lfoCurves, 0, clock, 1.0);
+                lfoPhaseNow = hba::dsp::resolveLanePhase(lfoLanes, 0, clock);
             }
 
             // Sum all active voices in native Sub / Body / Click bands
@@ -1135,7 +1225,14 @@ struct Engine::Impl {
             for (auto& v : voices) {
                 if (!v.active)
                     continue;
-                const auto b = v.renderSample(fs, p, pitchCurve, ampCurve, clickView);
+                if (perSample) {
+                    v.src[static_cast<std::size_t>(ModSource::lfo)] = lfoNow;
+                    for (int k = 0; k < kMacroCount; ++k)
+                        v.src[static_cast<std::size_t>(macroSource(k))] = macros[static_cast<std::size_t>(k)];
+                    v.updateEnvelopes(p, modCurves, mod.usesEnv1, mod.usesEnv2);
+                    mod.apply(mod.sample, v.played, p, v.src);
+                }
+                const auto b = v.renderSample(fs, v.played, pitchCurve, ampCurve, clickView, noiseScale);
                 sumSub += b.sub;
                 sumBody += b.body;
                 sumClickL += b.clickL;
@@ -1146,28 +1243,60 @@ struct Engine::Impl {
                 }
             }
 
-            const double subDry = sumSub * subLvl;
-            const double bodyDry = sumBody * bodyLvl;
-            const double effDrive = std::clamp(drive * activeDriveScale, 0.0, 1.0);
+            // The bus: its destinations follow the newest voice's sources
+            if (perBus) {
+                const int newest = newestActive();
+                if (newest >= 0) {
+                    auto& v = voices[static_cast<std::size_t>(newest)];
+                    if (!perSample) {
+                        v.src[static_cast<std::size_t>(ModSource::lfo)] = lfoNow;
+                        for (int k = 0; k < kMacroCount; ++k)
+                            v.src[static_cast<std::size_t>(macroSource(k))] = macros[static_cast<std::size_t>(k)];
+                        v.updateEnvelopes(p, modCurves, mod.usesEnv1, mod.usesEnv2);
+                    }
+                    busSrc = v.src;
+                } else {
+                    busSrc[static_cast<std::size_t>(ModSource::lfo)] = lfoNow;
+                    for (int k = 0; k < kMacroCount; ++k)
+                        busSrc[static_cast<std::size_t>(macroSource(k))] = macros[static_cast<std::size_t>(k)];
+                }
+                mod.apply(mod.bus, bus, p, busSrc);
+                // Set whenever the disperser plays (its amount may be routed up from 0): unchanged tunes are skipped.
+                if (static_cast<double>(bus[ParamId::disperseAmt]) > 1.0e-4)
+                    setDisperser(static_cast<double>(bus[ParamId::disperseHz]));
+                if (mod.routesRotate) {
+                    const double deg = static_cast<double>(bus[ParamId::phaseRotate]);
+                    targetCos = std::cos(deg * (hba::dsp::kPi / 180.0));
+                    targetSin = std::sin(deg * (hba::dsp::kPi / 180.0));
+                    useRot = kick::rotatorActive(deg);
+                }
+            }
+
+            const double subDry = sumSub * static_cast<double>(bus[ParamId::subLevel]);
+            const double bodyDry = sumBody * static_cast<double>(bus[ParamId::bodyLevel]);
+            const double clickLvl = static_cast<double>(bus[ParamId::clickLevel]);
+            const double glue = static_cast<double>(bus[ParamId::shaperGlue]);
+            const double effDrive = std::clamp(static_cast<double>(bus[ParamId::drive]) * activeDriveScale, 0.0, 1.0);
 
             // Phase-Native 3-Band Shaping: mono Body (plus optional Glue share of Sub) through oversampled ADAA2,
             // the rest of the sub and the impact layer through the matched dry paths.
             const double intoShaper = bodyDry + subDry * glue;
-            const double shaped = shaper.shape(intoShaper, maxEnvAmp, effDrive, shaperType);
+            const double shaped = shaper.shape(intoShaper, maxEnvAmp, effDrive, p.choice(ParamId::shaperType));
             const double subRest = subDry * (1.0 - glue);
 
             double outL = BodyShaper::passThrough(shaper.dryL, subRest + sumClickL * clickLvl) + shaped;
             double outR = BodyShaper::passThrough(shaper.dryR, subRest + sumClickR * clickLvl) + shaped;
 
-            // Smooth Orchard/Bedrosian PhaseRotator (0..360 deg)
-            phaseCos += (targetCos - phaseCos) * 0.01;
-            phaseSin += (targetSin - phaseSin) * 0.01;
+            // PhaseRotator (0..360 deg), its angle gliding
+            phaseCos += (targetCos - phaseCos) * rotateCoef;
+            phaseSin += (targetSin - phaseSin) * rotateCoef;
             if (useRot) {
                 outL = rotL.processCosSin(outL, phaseCos, phaseSin);
                 outR = rotR.processCosSin(outR, phaseCos, phaseSin);
             }
 
-            // Allpass Disperser (flat magnitude!)
+            // Allpass Disperser, mixed with the dry signal at its amount
+            const double dispAmt = static_cast<double>(bus[ParamId::disperseAmt]);
             if (dispAmt > 1.0e-4) {
                 double dL = outL;
                 double dR = outR;
@@ -1179,16 +1308,14 @@ struct Engine::Impl {
                 outR = outR * (1.0 - dispAmt) + dR * dispAmt;
             }
 
-            // Output gain + Zero-Latency C^2 Safety Limiter
+            // Output gain + the safety ceiling (memoryless C^2 soft clip, linked)
+            const double outGain = hba::dsp::dbToGain(static_cast<double>(bus[ParamId::outputDb]));
             outL *= outGain;
             outR *= outGain;
-            if (limitOn) {
-                const double g = hba::dsp::softClipLinked(outL, outR, 0.85 * ceilLin, ceilLin);
-                if (g < 0.9999)
-                    blockGrDb = std::max(blockGrDb, static_cast<float>(-hba::dsp::gainToDb(std::max(1.0e-4, g))));
-            } else {
-                hba::dsp::softClipLinked(outL, outR, 0.92, 1.15);
-            }
+            const auto ceil = kick::ceiling(static_cast<double>(bus[ParamId::ceilingDb]), p.flag(ParamId::limitOn));
+            const double g = hba::dsp::softClipLinked(outL, outR, ceil.knee, ceil.bound);
+            if (p.flag(ParamId::limitOn) && g < 0.9999)
+                blockGrDb = std::max(blockGrDb, static_cast<float>(-hba::dsp::gainToDb(std::max(1.0e-4, g))));
 
             // True-peak & level metering on kick bus (before optional reference bass)
             blockTruePeak = std::max(blockTruePeak, truePeak.process(outL, outR));
@@ -1198,8 +1325,11 @@ struct Engine::Impl {
             if (scL != nullptr && scR != nullptr) {
                 const double scIn = 0.5 * (static_cast<double>(scL[i]) + static_cast<double>(scR[i]));
                 const double scLow = scLowpass.lowpass(scLpCoefs, scIn);
-                scLowRing[static_cast<std::size_t>(scRingPos)] = static_cast<float>(scLow);
-                scRingPos = (scRingPos + 1) % kScRingSize;
+                if (++scDecimationPhase >= scDecimation) {
+                    scDecimationPhase = 0;
+                    scLowRing[static_cast<std::size_t>(scRingPos)] = static_cast<float>(scLow);
+                    scRingPos = (scRingPos + 1) % kScRingSize;
+                }
                 scEnergy += scIn * scIn;
                 const auto delaySize = static_cast<int>(scAlignDelay.size());
                 scAlignDelay[static_cast<std::size_t>(scAlignPos)] = scIn;
@@ -1212,49 +1342,10 @@ struct Engine::Impl {
             if (scopeCapturing && scopeSampleIdx < 0) {
                 ++scopeSampleIdx;
             } else if (scopeCapturing) {
-                const double kickMono = 0.5 * (outL + outR);
-                const double sumMono = kickMono + scSample;
-                const int bin =
-                    std::min(kScopePoints - 1, (scopeSampleIdx * kScopePoints) / std::max(1, scopeWindowSamples));
-                // Keep signed peak sample per bin for crisp waveform rendering
-                if (std::abs(kickMono) >= std::abs(capKick[static_cast<std::size_t>(bin)]))
-                    capKick[static_cast<std::size_t>(bin)] = static_cast<float>(kickMono);
-                if (std::abs(scSample) >= std::abs(capSc[static_cast<std::size_t>(bin)]))
-                    capSc[static_cast<std::size_t>(bin)] = static_cast<float>(scSample);
-                if (std::abs(sumMono) >= std::abs(capSum[static_cast<std::size_t>(bin)]))
-                    capSum[static_cast<std::size_t>(bin)] = static_cast<float>(sumMono);
-
-                capPeakKick = std::max(capPeakKick, std::abs(kickMono));
-                capPeakSum = std::max(capPeakSum, std::abs(sumMono));
-                capSumSq += kickMono * kickMono;
-                capDcAcc += kickMono;
-                capDot += kickMono * scSample;
-                capKickSq += kickMono * kickMono;
-                capScSq += scSample * scSample;
-                ++capCount;
-                ++scopeSampleIdx;
-
-                if (scopeSampleIdx >= scopeWindowSamples) {
-                    scopeCapturing = false;
-                    tel.kickScope = capKick;
-                    tel.scScope = capSc;
-                    tel.sumScope = capSum;
-                    const double rms = std::sqrt(capSumSq / std::max(1, capCount));
-                    tel.rmsDb = static_cast<float>(hba::dsp::gainToDb(std::max(1.0e-4, rms)));
-                    tel.crestDb = (capPeakKick > 1.0e-4 && rms > 1.0e-4)
-                                      ? static_cast<float>(hba::dsp::gainToDb(capPeakKick / rms))
-                                      : 0.0f;
-                    tel.dcPercent = static_cast<float>(std::abs(capDcAcc / std::max(1, capCount)) * 100.0);
-                    if (capKickSq > 1.0e-6 && capScSq > 1.0e-6) {
-                        tel.scCorrelation =
-                            static_cast<float>(std::clamp(capDot / std::sqrt(capKickSq * capScSq), -1.0, 1.0));
-                        tel.scPeakDeltaDb = static_cast<float>(
-                            hba::dsp::gainToDb(std::max(1.0e-4, capPeakSum) / std::max(1.0e-4, capPeakKick)));
-                    }
-                }
+                captureScope(0.5 * (outL + outR), scSample);
             }
 
-            // Optional built-in Reference Sub-Bass audition loop (locked to kick Tune Hz!)
+            // Optional built-in Reference Sub-Bass audition loop (locked to kick Tune Hz)
             if (refMode != static_cast<int>(RefBassMode::off) && (seqOn || tr.playing)) {
                 const double refHz = static_cast<double>(p[ParamId::tuneHz]);
                 refBassPhase += hba::dsp::kTwoPi * refHz / fs;
@@ -1280,20 +1371,34 @@ struct Engine::Impl {
             right[i] = static_cast<float>(outR);
             blockPeakL = std::max(blockPeakL, std::abs(left[i]));
             blockPeakR = std::max(blockPeakR, std::abs(right[i]));
+
+            if (tapSum != nullptr) {
+                tapSub[i] = static_cast<float>(BodyShaper::passThrough(subTapPath, subDry) * outGain);
+                tapBody[i] = static_cast<float>(shaped * outGain);
+                tapClick[i] = static_cast<float>(
+                    BodyShaper::passThrough(clickTapPath, 0.5 * (sumClickL + sumClickR) * clickLvl) * outGain);
+                tapSum[i] = static_cast<float>(0.5 * (outL + outR));
+            }
+
+            ++samplesSinceHit;
+            ++freeSamples;
         }
 
-        // Update block-level telemetry
+        // Block-level telemetry: held peaks fall at a fixed rate whatever the block size and host rate.
+        const double blockSec = static_cast<double>(numSamples) / fs;
         const float blockTpDb = static_cast<float>(hba::dsp::gainToDb(std::max(1.0e-4, blockTruePeak)));
-        tel.truePeakDb = std::max(blockTpDb, tel.truePeakDb - 0.002f * static_cast<float>(numSamples));
+        tel.truePeakDb = std::max(blockTpDb, tel.truePeakDb - static_cast<float>(kPeakFallDbPerSec * blockSec));
+        const auto peakFall = static_cast<float>(hba::dsp::dbToGain(-kPeakFallDbPerSec * blockSec));
+        tel.peakL = std::max(blockPeakL, tel.peakL * peakFall);
+        tel.peakR = std::max(blockPeakR, tel.peakR * peakFall);
+        tel.limiterGrDb =
+            std::max(blockGrDb, std::max(0.0f, tel.limiterGrDb - static_cast<float>(kGrFallDbPerSec * blockSec)));
         int activeCount = 0;
         for (const auto& v : voices)
             if (v.active)
                 ++activeCount;
         tel.activeVoices = activeCount;
         tel.sounding = activeCount > 0;
-        tel.peakL = std::max(blockPeakL, tel.peakL * 0.85f);
-        tel.peakR = std::max(blockPeakR, tel.peakR * 0.85f);
-        tel.limiterGrDb = std::max(blockGrDb, tel.limiterGrDb * 0.82f);
 
         const bool hasScAudio = scL != nullptr && (scEnergy / std::max(1, numSamples) > 1.0e-7);
         tel.scActive = hasScAudio;
@@ -1304,24 +1409,83 @@ struct Engine::Impl {
             tel.scRootHz = estimateSidechainRootHz();
             scRootCountdown = static_cast<int>(0.05 * fs);
         }
+        report(p);
+    }
+
+    void setDisperser(double hz) noexcept DT_NONBLOCKING {
+        if (hz == dispSetHz)
+            return;
+        dispSetHz = hz;
+        for (int k = 0; k < kDisperserPairs; ++k) {
+            const double f = kick::disperserStageHz(hz, k);
+            dispL[static_cast<std::size_t>(k)].setFreq(f, fs);
+            dispR[static_cast<std::size_t>(k)].setFreq(f, fs);
+        }
+    }
+
+    void captureScope(double kickMono, double scSample) noexcept DT_NONBLOCKING {
+        const double sumMono = kickMono + scSample;
+        const int bin = std::min(kScopePoints - 1, (scopeSampleIdx * kScopePoints) / std::max(1, scopeWindowSamples));
+        // Keep signed peak sample per bin for crisp waveform rendering
+        if (std::abs(kickMono) >= std::abs(capKick[static_cast<std::size_t>(bin)]))
+            capKick[static_cast<std::size_t>(bin)] = static_cast<float>(kickMono);
+        if (std::abs(scSample) >= std::abs(capSc[static_cast<std::size_t>(bin)]))
+            capSc[static_cast<std::size_t>(bin)] = static_cast<float>(scSample);
+        if (std::abs(sumMono) >= std::abs(capSum[static_cast<std::size_t>(bin)]))
+            capSum[static_cast<std::size_t>(bin)] = static_cast<float>(sumMono);
+
+        capPeakKick = std::max(capPeakKick, std::abs(kickMono));
+        capPeakSum = std::max(capPeakSum, std::abs(sumMono));
+        capSumSq += kickMono * kickMono;
+        capDcAcc += kickMono;
+        capDot += kickMono * scSample;
+        capKickSq += kickMono * kickMono;
+        capScSq += scSample * scSample;
+        ++capCount;
+        ++scopeSampleIdx;
+
+        if (scopeSampleIdx >= scopeWindowSamples) {
+            scopeCapturing = false;
+            tel.kickScope = capKick;
+            tel.scScope = capSc;
+            tel.sumScope = capSum;
+            tel.scopeHit = captureHit;
+            const double rms = std::sqrt(capSumSq / std::max(1, capCount));
+            tel.rmsDb = static_cast<float>(hba::dsp::gainToDb(std::max(1.0e-4, rms)));
+            tel.crestDb = (capPeakKick > 1.0e-4 && rms > 1.0e-4)
+                              ? static_cast<float>(hba::dsp::gainToDb(capPeakKick / rms))
+                              : 0.0f;
+            tel.dcPercent = static_cast<float>(std::abs(capDcAcc / std::max(1, capCount)) * 100.0);
+            if (capKickSq > 1.0e-6 && capScSq > 1.0e-6) {
+                tel.scCorrelation = static_cast<float>(std::clamp(capDot / std::sqrt(capKickSq * capScSq), -1.0, 1.0));
+                tel.scPeakDeltaDb = static_cast<float>(
+                    hba::dsp::gainToDb(std::max(1.0e-4, capPeakSum) / std::max(1.0e-4, capPeakKick)));
+            }
+        }
     }
 };
 
-Engine::Engine() : impl_(std::make_unique<Impl>()) {}
+Engine::Engine() : impl_(std::make_unique<Impl>()) { impl_->prepare(48000.0, 512, 4); }
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor) {
+    const double before = impl_->fs;
     impl_->prepare(sampleRate, maxBlockSize, oversamplingFactor);
+    const std::lock_guard<std::mutex> lock(impl_->clickLock);
+    if (impl_->clickSource.valid() && impl_->fs != before) // the click again, at the new rate
+        impl_->publishClickLocked();
 }
 
 void Engine::reset() noexcept DT_NONBLOCKING { impl_->reset(); }
 
 void Engine::triggerMidi(int midiNote, float velocity) noexcept DT_NONBLOCKING {
-    impl_->enqueueTrigger(false, std::clamp(midiNote, 0, 127), velocity);
+    impl_->enqueueTrigger(std::clamp(midiNote, 0, 127), -1, velocity);
 }
 
+// A slot is struck on MIDI note 36 + its index (a pad, Strike, the sequencer, or its key in Kit mode).
 void Engine::triggerSlot(int slotIndex, float velocity) noexcept DT_NONBLOCKING {
-    impl_->enqueueTrigger(true, std::clamp(slotIndex, 0, kKitSlots - 1), velocity);
+    const int slot = std::clamp(slotIndex, 0, kKitSlots - 1);
+    impl_->enqueueTrigger(36 + slot, slot, velocity);
 }
 
 void Engine::noteOff(int) noexcept DT_NONBLOCKING {
@@ -1331,6 +1495,13 @@ void Engine::noteOff(int) noexcept DT_NONBLOCKING {
 void Engine::allNotesOff() noexcept DT_NONBLOCKING {
     for (auto& v : impl_->voices)
         v.beginChoke(impl_->fs, 2.0);
+}
+
+void Engine::setPatch(const Patch& patch) noexcept DT_NONBLOCKING {
+    setCurves(patch.pitchCurve, patch.ampCurve);
+    setPattern(patch.pattern);
+    setRoutes(patch.routes);
+    setModCurves(patch.curves);
 }
 
 void Engine::setCurves(const hba::dsp::EnvelopeCurve& pitchCurve,
@@ -1343,22 +1514,28 @@ void Engine::setCurves(const hba::dsp::EnvelopeCurve& pitchCurve,
 
 void Engine::setPattern(const ComposePattern& pattern) noexcept DT_NONBLOCKING { impl_->pattern = pattern; }
 
+void Engine::setRoutes(const ModRoutes& routes) noexcept DT_NONBLOCKING {
+    if (!(impl_->mod.routes == routes))
+        impl_->mod.set(routes);
+}
+
+void Engine::setModCurves(const ModCurves& curves) noexcept DT_NONBLOCKING { impl_->modCurves = curves; }
+
 void Engine::publishClickSample(const ClickSample& sample) {
     if (!sample.valid()) {
         clearClickSample();
         return;
     }
-    auto& slot = impl_->clicks.writable();
-    const ClickView view = ClickView::of(&sample);
-    std::copy_n(view.mono, view.length, slot.mono.data());
-    slot.length = view.length;
-    slot.sampleRate = view.sampleRate;
-    slot.offsetSamples = std::max(sample.offsetSamples, -sample.maxDelaySamples());
-    slot.polarity = view.polarity;
-    impl_->clicks.publish();
+    ClickSample kept = sample;
+    kept.offsetSamples = std::max(kept.offsetSamples, -kept.maxDelaySamples());
+    const std::lock_guard<std::mutex> lock(impl_->clickLock);
+    impl_->clickSource = std::move(kept);
+    impl_->publishClickLocked();
 }
 
-void Engine::clearClickSample() noexcept DT_NONBLOCKING {
+void Engine::clearClickSample() {
+    const std::lock_guard<std::mutex> lock(impl_->clickLock);
+    impl_->clickSource = {};
     impl_->clicks.writable().length = 0;
     impl_->clicks.publish();
 }
@@ -1369,6 +1546,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 }
 
 int Engine::latencySamples() const noexcept DT_NONBLOCKING { return impl_->shaper.latencySamples(); }
+double Engine::latencyExact() const noexcept DT_NONBLOCKING { return impl_->shaper.os.latencyExact(); }
 int Engine::oversamplingFactor() const noexcept DT_NONBLOCKING { return impl_->osFactor; }
 const TelemetrySnapshot& Engine::telemetry() const noexcept DT_NONBLOCKING { return impl_->tel; }
 
@@ -1399,105 +1577,171 @@ void ClickSample::trimToPlayable() {
     offsetSamples = std::clamp(offsetSamples, -maxDelaySamples(), static_cast<int>(mono.size()) - 1);
 }
 
-PreviewSnapshot Engine::renderPreview(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                                      const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
-                                      const ClickSample* click, int slotIndex, double sampleRate) {
+namespace {
+// The modified Bessel function of the first kind, order 0 (its power series), for the Kaiser window.
+double besselI0(double x) {
+    double sum = 1.0, term = 1.0;
+    const double q = 0.25 * x * x;
+    for (int k = 1; k < 200; ++k) {
+        term *= q / (static_cast<double>(k) * static_cast<double>(k));
+        sum += term;
+        if (term < sum * 1.0e-17)
+            break;
+    }
+    return sum;
+}
+} // namespace
+
+std::vector<float> resampleClick(const ClickSample& sample, double rate) {
+    if (!sample.valid() || !(rate > 0.0))
+        return {};
+    const double src = sample.effectiveRate();
+    const double ratio = src / rate; // source samples per output sample
+    const auto& in = sample.mono;
+    const auto inLen = static_cast<long>(in.size());
+    const double offset = static_cast<double>(sample.offsetSamples);
+    // From the hit's first sample to the click's last, in output samples.
+    const double span = (static_cast<double>(inLen) - offset) / ratio;
+    if (span <= 0.0)
+        return {};
+    const auto wanted = static_cast<std::size_t>(std::ceil(span)) + 1u;
+    const auto outLen = std::min<std::size_t>(wanted, ClickSample::kMaxSamples);
+    std::vector<float> out(outLen, 0.0f);
+
+    if (src == rate) { // a shift by whole samples
+        for (std::size_t n = 0; n < outLen; ++n) {
+            const long k = static_cast<long>(n) + sample.offsetSamples;
+            if (k >= 0 && k < inLen)
+                out[n] = in[static_cast<std::size_t>(k)];
+        }
+    } else {
+        // A Kaiser-windowed sinc, in source samples: the passband ends at 0.9 x the lower Nyquist and the stopband
+        // (kStopDb down) starts at it.
+        constexpr double kStopDb = 100.0;
+        const double lower = std::min(1.0, 1.0 / ratio); // the lower Nyquist, in source Nyquists
+        const double cutoff = 0.5 * lower * 0.95;        // cycles per source sample: half amplitude
+        const double transition = 0.5 * lower * 0.10;    // cycles per source sample
+        const double beta = 0.1102 * (kStopDb - 8.7);
+        const double half = std::ceil((kStopDb - 8.0) / (2.285 * hba::dsp::kTwoPi * transition) * 0.5);
+        // The kernel tabulated at kSteps points per source sample over [0, half], read linearly between them.
+        constexpr int kSteps = 512;
+        const auto tableLen = static_cast<std::size_t>(half * kSteps) + 2u;
+        std::vector<double> table(tableLen, 0.0);
+        const double i0Beta = besselI0(beta);
+        for (std::size_t j = 0; j < tableLen; ++j) {
+            const double x = static_cast<double>(j) / kSteps;
+            const double t = x / half;
+            if (t > 1.0)
+                break;
+            const double window = besselI0(beta * std::sqrt(1.0 - t * t)) / i0Beta;
+            const double sinc = x == 0.0 ? 2.0 * cutoff : std::sin(hba::dsp::kTwoPi * cutoff * x) / (hba::dsp::kPi * x);
+            table[j] = sinc * window;
+        }
+        const auto kernel = [&table](double d) {
+            const double at = std::abs(d) * kSteps;
+            const auto j = static_cast<std::size_t>(at);
+            if (j + 1 >= table.size())
+                return 0.0;
+            const double f = at - static_cast<double>(j);
+            return table[j] + (table[j + 1] - table[j]) * f;
+        };
+        for (std::size_t n = 0; n < outLen; ++n) {
+            const double pos = offset + static_cast<double>(n) * ratio; // where in the source this sample reads
+            const long lo = std::max(0L, static_cast<long>(std::ceil(pos - half)));
+            const long hi = std::min(inLen - 1, static_cast<long>(std::floor(pos + half)));
+            double acc = 0.0;
+            for (long k = lo; k <= hi; ++k)
+                acc += static_cast<double>(in[static_cast<std::size_t>(k)]) * kernel(pos - static_cast<double>(k));
+            out[n] = static_cast<float>(acc);
+        }
+    }
+
+    // Cut at kMaxSamples (a host rate above ~340 kHz): faded out as a trimmed click is.
+    if (outLen < wanted) {
+        const auto fade = std::min(outLen, static_cast<std::size_t>(std::ceil(rate * ClickSample::kFadeOutSeconds)));
+        const std::size_t first = outLen - fade;
+        for (std::size_t i = 0; i < fade; ++i) {
+            const double w =
+                static_cast<double>(fade - 1 - i) / static_cast<double>(std::max<std::size_t>(1, fade - 1));
+            out[first + i] *= static_cast<float>(0.5 - 0.5 * std::cos(hba::dsp::kPi * w));
+        }
+    }
+    return out;
+}
+
+namespace {
+int qualityFactor(const Params& p) {
+    return kQualityFactors[static_cast<std::size_t>(
+        std::clamp(p.choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1))];
+}
+} // namespace
+
+PreviewSnapshot Engine::renderPreview(const Params& params, const Patch& patch, const ClickSample* click, int slotIndex,
+                                      double sampleRate) {
     PreviewSnapshot snap{};
     const double fs = std::max(22050.0, sampleRate);
-
     const Params p = previewParameters(params);
-    const hba::dsp::PreparedEnvelope pitchEnv{pitchCurve};
-    const hba::dsp::PreparedEnvelope ampEnv{ampCurve};
-    const ClickView clickView = ClickView::of(click);
 
-    Voice voice;
-    voice.trigger(fs, p, pitchEnv, pattern, 36 + slotIndex, slotIndex, 0.96f, 1, 0x51A7E123u);
-    snap.effectiveLengthMs = static_cast<float>(voice.lengthSec * 1000.0);
+    Engine eng;
+    eng.prepare(fs, 256, qualityFactor(p));
+    eng.setPatch(patch);
+    if (click != nullptr && click->valid())
+        eng.publishClickSample(*click);
+    auto& impl = *eng.impl_;
+    const int latency = eng.latencySamples();
+
+    // The hit starts in the first block; its length decides how much to render.
+    std::vector<float> l(256), r(256), sub(256), body(256), clk(256), sum(256);
+    impl.tapSub = sub.data();
+    impl.tapBody = body.data();
+    impl.tapClick = clk.data();
+    impl.tapSum = sum.data();
+    eng.triggerSlot(slotIndex, kFullVelocity);
+    const Transport still{172.0, 0.0, false};
+    std::vector<float> subAll, bodyAll, clkAll, sumAll;
+    int totalSamples = 0;
+    int rendered = 0;
+    do {
+        const int n = 256;
+        eng.process(p, still, l.data(), r.data(), n);
+        if (totalSamples == 0) {
+            const double lengthSec = static_cast<double>(eng.telemetry().hit.lengthMs) * 0.001;
+            totalSamples = std::max(kScopePoints, static_cast<int>(std::ceil(lengthSec * fs)) + 64);
+            snap.effectiveLengthMs = eng.telemetry().hit.lengthMs;
+        }
+        subAll.insert(subAll.end(), sub.begin(), sub.end());
+        bodyAll.insert(bodyAll.end(), body.begin(), body.end());
+        clkAll.insert(clkAll.end(), clk.begin(), clk.end());
+        sumAll.insert(sumAll.end(), sum.begin(), sum.end());
+        rendered += n;
+    } while (rendered < totalSamples + latency);
+    impl.tapSub = impl.tapBody = impl.tapClick = impl.tapSum = nullptr;
     snap.zeroCrossNorm = p.flag(ParamId::zeroCross) ? 1.0f : 0.0f;
 
-    const int totalSamples = std::max(kScopePoints, static_cast<int>(std::ceil(voice.lengthSec * fs)) + 64);
-
-    // Same shaper and matched dry path as the live engine; the band waves get their own matched paths so they
-    // line up with the sum, and the first `latency` samples (the oversampler's delay) are dropped.
-    BodyShaper shaper;
-    shaper.prepare(4);
-    hba::dsp::Oversampler subView;
-    hba::dsp::Oversampler clickViewPath;
-    subView.prepare(4);
-    clickViewPath.prepare(4);
-    const int latency = shaper.latencySamples();
-    hba::dsp::PhaseRotator rot;
-    rot.prepare(fs);
-    std::array<hba::dsp::AllpassPair, kDisperserPairs> disp{};
-    const double dispAmt = static_cast<double>(p[ParamId::disperseAmt]);
-    const double dispHz = static_cast<double>(p[ParamId::disperseHz]);
-    for (int k = 0; k < kDisperserPairs; ++k)
-        disp[static_cast<std::size_t>(k)].setFreq(dispHz * (1.0 + 0.14 * static_cast<double>(k)), fs);
     hba::dsp::TruePeakDetector tpDet;
-
-    const double subLvl = static_cast<double>(p[ParamId::subLevel]);
-    const double bodyLvl = static_cast<double>(p[ParamId::bodyLevel]);
-    const double clickLvl = static_cast<double>(p[ParamId::clickLevel]);
-    const double drive = std::clamp(static_cast<double>(p[ParamId::drive]) * voice.driveScale, 0.0, 1.0);
-    const double glue = static_cast<double>(p[ParamId::shaperGlue]);
-    const int shaperType = p.choice(ParamId::shaperType);
-    const bool useRot = std::abs(p[ParamId::phaseRotate]) > 0.25f && std::abs(p[ParamId::phaseRotate] - 360.0f) > 0.25f;
-    const double outGain = hba::dsp::dbToGain(static_cast<double>(p[ParamId::outputDb]));
-    const double ceilLin = hba::dsp::dbToGain(static_cast<double>(p[ParamId::ceilingDb]));
-    const bool limitOn = p.flag(ParamId::limitOn);
-
     double peak = 0.0;
     double truePk = 0.0;
     double sumSq = 0.0;
     double dcSum = 0.0;
-
-    for (int n = 0; n < totalSamples + latency; ++n) {
-        const auto b = voice.renderSample(fs, p, pitchEnv, ampEnv, clickView);
-        const double subDry = b.sub * subLvl;
-        const double bodyDry = b.body * bodyLvl;
-        const double shaped = shaper.shape(bodyDry + subDry * glue, b.envAmp, drive, shaperType);
-        const double clkRaw = 0.5 * (b.clickL + b.clickR) * clickLvl;
-        double sum = BodyShaper::passThrough(shaper.dryL, subDry * (1.0 - glue) + clkRaw) + shaped;
-        const double subAligned = BodyShaper::passThrough(subView, subDry);
-        const double clk = BodyShaper::passThrough(clickViewPath, clkRaw);
-        if (useRot)
-            sum = rot.process(sum, static_cast<double>(p[ParamId::phaseRotate]));
-        if (dispAmt > 1.0e-4) {
-            double d = sum;
-            for (int k = 0; k < kDisperserPairs; ++k)
-                d = disp[static_cast<std::size_t>(k)].process(d);
-            sum = sum * (1.0 - dispAmt) + d * dispAmt;
-        }
-        sum *= outGain;
-        if (limitOn)
-            sum = hba::dsp::softClip(sum, 0.85 * ceilLin, ceilLin);
-        else
-            sum = hba::dsp::softClip(sum, 0.92, 1.15);
-
-        const int i = n - latency;
-        if (i < 0)
-            continue;
-
-        truePk = std::max(truePk, tpDet.process(sum, sum));
-        peak = std::max(peak, std::abs(sum));
-        sumSq += sum * sum;
-        dcSum += sum;
-
-        const int bin = std::min(kScopePoints - 1, (i * kScopePoints) / totalSamples);
-        const auto bi = static_cast<std::size_t>(bin);
-        const double subScaled = subAligned * outGain;
-        const double bodyScaled = shaped * outGain;
-        const double clkScaled = clk * outGain;
-        if (std::abs(subScaled) >= std::abs(snap.subWave[bi]))
-            snap.subWave[bi] = static_cast<float>(subScaled);
-        if (std::abs(bodyScaled) >= std::abs(snap.bodyWave[bi]))
-            snap.bodyWave[bi] = static_cast<float>(bodyScaled);
-        if (std::abs(clkScaled) >= std::abs(snap.clickWave[bi]))
-            snap.clickWave[bi] = static_cast<float>(clkScaled);
-        if (std::abs(sum) >= std::abs(snap.sumWave[bi]))
-            snap.sumWave[bi] = static_cast<float>(sum);
+    const auto keep = [](float value, float& slot) {
+        if (std::abs(value) >= std::abs(slot))
+            slot = value;
+    };
+    for (int i = 0; i < totalSamples; ++i) {
+        const auto n = static_cast<std::size_t>(i + latency);
+        const double s = static_cast<double>(sumAll[n]);
+        truePk = std::max(truePk, tpDet.process(s, s));
+        peak = std::max(peak, std::abs(s));
+        sumSq += s * s;
+        dcSum += s;
+        const auto bin = static_cast<std::size_t>(std::min(kScopePoints - 1, (i * kScopePoints) / totalSamples));
+        keep(subAll[n], snap.subWave[bin]);
+        keep(bodyAll[n], snap.bodyWave[bin]);
+        keep(clkAll[n], snap.clickWave[bin]);
+        keep(sumAll[n], snap.sumWave[bin]);
     }
 
+    const hba::dsp::PreparedEnvelope pitchEnv{patch.pitchCurve};
     for (int k = 0; k < kScopePoints; ++k) {
         const double u = static_cast<double>(k) / static_cast<double>(kScopePoints - 1);
         snap.pitchNorm[static_cast<std::size_t>(k)] = static_cast<float>(pitchEnv.evaluate(u));
@@ -1511,9 +1755,8 @@ PreviewSnapshot Engine::renderPreview(const Params& params, const hba::dsp::Enve
     return snap;
 }
 
-float Engine::solveSubLinkPhase(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                                const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
-                                const std::array<float, kScopePoints>& sidechainScope, int slotIndex,
+float Engine::solveSubLinkPhase(const Params& params, const Patch& patch,
+                                const std::array<float, kScopePoints>& sidechainScope, const HitReport& hit,
                                 float* outBestCorr) {
     double scNormSq = 0.0;
     for (float s : sidechainScope)
@@ -1533,9 +1776,11 @@ float Engine::solveSubLinkPhase(const Params& params, const hba::dsp::EnvelopeCu
     // One engine for every candidate angle, reset between them (a fresh Engine zero-fills ~800 KB).
     Engine eng;
     eng.prepare(kFs, 256, 2);
-    eng.setCurves(pitchCurve, ampCurve);
-    eng.setPattern(pattern);
-    const int slot = std::clamp(slotIndex, 0, kKitSlots - 1);
+    eng.setPatch(patch);
+    // The captured hit as it was struck: its slot, its note (which a Chromatic key plays) and its velocity.
+    const int slot = std::clamp(hit.slot, 0, kKitSlots - 1);
+    const int note = std::clamp(hit.note, 0, 127);
+    const float velocity = std::clamp(hit.velocity, 0.05f, 1.0f);
     // Like the live scope, start the window when the hit leaves the oversampler.
     const int latency = eng.latencySamples();
     const int total = kWinSamples + latency;
@@ -1546,7 +1791,7 @@ float Engine::solveSubLinkPhase(const Params& params, const hba::dsp::EnvelopeCu
     auto evalAngle = [&](float deg) -> double {
         trial[ParamId::startPhase] = std::fmod(deg + 360.0f, 360.0f);
         eng.reset();
-        eng.triggerSlot(slot, 0.95f);
+        eng.impl_->enqueueTrigger(note, slot, velocity);
         kBins.fill(0.0f);
         for (int pos = 0; pos < total; pos += 256) {
             const int n = std::min(256, total - pos);
@@ -1600,9 +1845,7 @@ float Engine::solveSubLinkPhase(const Params& params, const hba::dsp::EnvelopeCu
     return bestAngle;
 }
 
-void Engine::autoAlignClick(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                            const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
-                            ClickSample& sample) {
+void Engine::autoAlignClick(const Params& params, const Patch& patch, ClickSample& sample) {
     if (!sample.valid())
         return;
     const double rate = sample.effectiveRate();
@@ -1624,19 +1867,34 @@ void Engine::autoAlignClick(const Params& params, const hba::dsp::EnvelopeCurve&
     Params core = previewParameters(params);
     core[ParamId::clickAmt] = 0.0f;
     const int slot = core.choice(ParamId::activeSlot);
-    const hba::dsp::PreparedEnvelope pitchEnv{pitchCurve};
-    const hba::dsp::PreparedEnvelope ampEnv{ampCurve};
+    const hba::dsp::PreparedEnvelope pitchEnv{patch.pitchCurve};
+    const hba::dsp::PreparedEnvelope ampEnv{patch.ampCurve};
+    Modulation mod;
+    mod.set(patch.routes);
+    std::array<double, kMacroCount> macros{};
+    for (int k = 0; k < kMacroCount; ++k)
+        macros[static_cast<std::size_t>(k)] = std::clamp(static_cast<double>(core[macroParam(k)]), 0.0, 1.0);
+    HitContext ctx;
+    ctx.pitchCurve = &pitchEnv;
+    ctx.pattern = &patch.pattern;
+    ctx.mod = &mod;
+    ctx.curves = &patch.curves;
+    ctx.macros = &macros;
     Voice voice;
-    voice.trigger(rate, core, pitchEnv, pattern, 36 + slot, slot, 0.96f, 1, 0x51A7E123u);
-    const double subLvl = static_cast<double>(core[ParamId::subLevel]);
-    const double bodyLvl = static_cast<double>(core[ParamId::bodyLevel]);
+    voice.prepare(rate);
+    voice.trigger(rate, core, ctx, 36 + slot, slot, kFullVelocity, 1, 0x51A7E123u);
+    const double subLvl = static_cast<double>(voice.hit[ParamId::subLevel]);
+    const double bodyLvl = static_cast<double>(voice.hit[ParamId::bodyLevel]);
     const int window = std::max(4, sample.maxDelaySamples());
     std::vector<double> y(static_cast<std::size_t>(window) + 1u, 0.0);
     double maxAbs = 0.0;
     for (auto& v : y) {
-        const auto b = voice.renderSample(rate, core, pitchEnv, ampEnv, ClickView{});
+        mod.apply(mod.sample, voice.played, core, voice.src);
+        const auto b =
+            voice.renderSample(rate, voice.played, pitchEnv, ampEnv, ClickView{}, kick::noiseRateScale(rate));
         v = b.sub * subLvl + b.body * bodyLvl;
         maxAbs = std::max(maxAbs, std::abs(v));
+        voice.updateEnvelopes(core, patch.curves, mod.usesEnv1, mod.usesEnv2);
     }
     int corePeakIdx = 0;
     double corePeakVal = 0.0;
@@ -1664,16 +1922,14 @@ void Engine::autoAlignClick(const Params& params, const hba::dsp::EnvelopeCurve&
     sample.polarity = (corePeakVal * static_cast<double>(clickPeakVal) < 0.0) ? -1.0f : 1.0f;
 }
 
-void Engine::renderOffline(const Params& params, const hba::dsp::EnvelopeCurve& pitchCurve,
-                           const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern,
-                           const ClickSample* click, double sampleRate, double bpm, bool renderPatternLoop,
-                           int slotIndex, std::vector<float>& outLeft, std::vector<float>& outRight,
-                           const std::function<bool()>& cancelled) {
+void Engine::renderOffline(const Params& params, const Patch& patch, const ClickSample* click, double sampleRate,
+                           double bpm, bool renderPatternLoop, int slotIndex, std::vector<float>& outLeft,
+                           std::vector<float>& outRight, const std::function<bool()>& cancelled, double fixedSeconds,
+                           float velocity) {
     const double fs = std::max(22050.0, sampleRate);
     Engine eng;
-    eng.prepare(fs, 256, 16);
-    eng.setCurves(pitchCurve, ampCurve);
-    eng.setPattern(pattern);
+    eng.prepare(fs, 256, kBounceOversampling);
+    eng.setPatch(patch);
     if (click != nullptr && click->valid())
         eng.publishClickSample(*click);
 
@@ -1681,6 +1937,7 @@ void Engine::renderOffline(const Params& params, const hba::dsp::EnvelopeCurve& 
     p[ParamId::humanize] = 0.0f;
     p[ParamId::refBassMode] = 0.0f;
 
+    const int latency = eng.latencySamples();
     int totalFrames = 0;
     if (renderPatternLoop) {
         p[ParamId::seqRun] = 1.0f;
@@ -1689,17 +1946,26 @@ void Engine::renderOffline(const Params& params, const hba::dsp::EnvelopeCurve& 
         const double stepsPerBeat = (rateIdx == 0) ? 4.0 : (rateIdx == 1 ? 6.0 : 8.0);
         const double beats = static_cast<double>(steps) / stepsPerBeat;
         const double sec = beats * (60.0 / std::clamp(bpm, 40.0, 260.0));
-        totalFrames = std::max(4096, static_cast<int>(std::round(sec * fs)));
+        totalFrames = std::max(4096, static_cast<int>(std::round((fixedSeconds > 0.0 ? fixedSeconds : sec) * fs)));
     } else {
         p[ParamId::seqRun] = 0.0f;
-        const auto pv = renderPreview(p, pitchCurve, ampCurve, pattern, click, slotIndex, fs);
-        const double tailSec = static_cast<double>(pv.effectiveLengthMs) * 0.001 + 0.045;
-        totalFrames = std::max(2048, static_cast<int>(std::ceil(tailSec * fs)));
-        eng.triggerSlot(slotIndex, 0.96f);
+        eng.triggerSlot(slotIndex, velocity);
+        if (fixedSeconds > 0.0) {
+            totalFrames = std::max(1, static_cast<int>(std::round(fixedSeconds * fs)));
+        } else {
+            // The hit's own length (as its routes play it) plus a 45 ms tail.
+            float probeL = 0.0f, probeR = 0.0f;
+            Engine probe;
+            probe.prepare(fs, 1, 4);
+            probe.setPatch(patch);
+            probe.triggerSlot(slotIndex, velocity);
+            probe.process(p, {bpm, 0.0, false}, &probeL, &probeR, 1);
+            const double tailSec = static_cast<double>(probe.telemetry().hit.lengthMs) * 0.001 + 0.045;
+            totalFrames = std::max(2048, static_cast<int>(std::ceil(tailSec * fs)));
+        }
     }
 
     // Render `latency` extra frames and drop that many from the front, so the hit starts at sample 0.
-    const int latency = eng.latencySamples();
     const int rendered = totalFrames + latency;
     outLeft.assign(static_cast<std::size_t>(rendered), 0.0f);
     outRight.assign(static_cast<std::size_t>(rendered), 0.0f);

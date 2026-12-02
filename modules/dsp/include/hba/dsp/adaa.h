@@ -376,6 +376,44 @@ struct SoftBounceShaper {
     }
 };
 
+// Soft-knee clipper with a hard bound: f(u) = softClip(u, knee, 1) (limiter.h), the identity up to the
+// knee, then a C^2 tanh shoulder to +-1. Exact closed-form ADAA2 antiderivatives, built from TanhShaper's
+// (the shoulder is a scaled tanh): with t = |u| - knee and r = 1 - knee,
+//   F1 = knee^2/2 + knee t + r^2 TanhShaper::ad1(t / r)
+//   F2 = sgn(u) (knee^3/6 + knee^2 t/2 + knee t^2/2 + r^3 TanhShaper::ad2(t / r)).
+template <int KneeMilli> struct SoftKneeShaper {
+    static_assert(KneeMilli > 0 && KneeMilli < 1000, "the knee sits inside the bound");
+    static constexpr double kKnee = static_cast<double>(KneeMilli) * 0.001;
+    static constexpr double kRange = 1.0 - kKnee;
+
+    static double eval(double u) noexcept HBA_DSP_NONBLOCKING { return softClip(u, kKnee, 1.0); }
+
+    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double a = std::abs(u);
+        if (a <= kKnee)
+            return 0.5 * a * a;
+        const double t = a - kKnee;
+        return 0.5 * kKnee * kKnee + kKnee * t + kRange * kRange * TanhShaper::ad1(t / kRange);
+    }
+
+    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+        const double a = std::abs(u);
+        double val = 0.0;
+        if (a <= kKnee) {
+            val = (1.0 / 6.0) * a * a * a;
+        } else {
+            const double t = a - kKnee;
+            val = (1.0 / 6.0) * kKnee * kKnee * kKnee + 0.5 * kKnee * kKnee * t + 0.5 * kKnee * t * t +
+                  kRange * kRange * kRange * TanhShaper::ad2(t / kRange);
+        }
+        return u < 0.0 ? -val : val;
+    }
+};
+
+// Datum's two soft clippers: Tape (knee 0.55) and Soft (knee 0.72).
+using TapeShaper = SoftKneeShaper<550>;
+using SoftShaper = SoftKneeShaper<720>;
+
 // -----------------------------------------------------------------------------
 // First-order ADAA processor (0.5-sample group delay, cached F1 state).
 // -----------------------------------------------------------------------------
@@ -468,7 +506,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// Studio 11-model ADAA2 switcher with click-free crossfade, exact 1-sample dry
+// Studio 13-model ADAA2 switcher with click-free crossfade, exact 1-sample dry
 // alignment, automatic A->B->A re-priming, and centroid DC-offset cancellation.
 // -----------------------------------------------------------------------------
 enum class ShaperModel : std::uint8_t {
@@ -483,6 +521,9 @@ enum class ShaperModel : std::uint8_t {
     wrap = 8,
     rectifier = 9,
     bounce = 10,
+    // Appended: the soft-knee clippers (SoftKneeShaper).
+    tape = 11,
+    soft = 12,
 };
 
 inline double evalShaper(ShaperModel model, double u) noexcept HBA_DSP_NONBLOCKING {
@@ -509,6 +550,10 @@ inline double evalShaper(ShaperModel model, double u) noexcept HBA_DSP_NONBLOCKI
         return RectifierShaper::eval(u);
     case ShaperModel::bounce:
         return SoftBounceShaper::eval(u);
+    case ShaperModel::tape:
+        return TapeShaper::eval(u);
+    case ShaperModel::soft:
+        return SoftShaper::eval(u);
     }
     return u;
 }
@@ -537,6 +582,10 @@ inline double ad1Shaper(ShaperModel model, double u) noexcept HBA_DSP_NONBLOCKIN
         return RectifierShaper::ad1(u);
     case ShaperModel::bounce:
         return SoftBounceShaper::ad1(u);
+    case ShaperModel::tape:
+        return TapeShaper::ad1(u);
+    case ShaperModel::soft:
+        return SoftShaper::ad1(u);
     }
     return 0.5 * u * u;
 }
@@ -555,6 +604,8 @@ class MultiShaperAdaa2 {
         wrap_.reset();
         rectifier_.reset();
         bounce_.reset();
+        tape_.reset();
+        soft_.reset();
         x1_ = 0.0;
         u1_ = 0.0;
         u2_ = 0.0;
@@ -660,6 +711,12 @@ class MultiShaperAdaa2 {
         case ShaperModel::bounce:
             bounce_.prime(u1, u2);
             return;
+        case ShaperModel::tape:
+            tape_.prime(u1, u2);
+            return;
+        case ShaperModel::soft:
+            soft_.prime(u1, u2);
+            return;
         }
     }
 
@@ -687,6 +744,10 @@ class MultiShaperAdaa2 {
             return rectifier_.process(u);
         case ShaperModel::bounce:
             return bounce_.process(u);
+        case ShaperModel::tape:
+            return tape_.process(u);
+        case ShaperModel::soft:
+            return soft_.process(u);
         }
         return u;
     }
@@ -702,6 +763,8 @@ class MultiShaperAdaa2 {
     Adaa2<ModuloWrapShaper> wrap_{};
     Adaa2<RectifierShaper> rectifier_{};
     Adaa2<SoftBounceShaper> bounce_{};
+    Adaa2<TapeShaper> tape_{};
+    Adaa2<SoftShaper> soft_{};
 
     double x1_ = 0.0;
     double u1_ = 0.0;

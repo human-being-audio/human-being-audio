@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// What the host sees and keeps: the parameters as the host lists them, typed values, the session (routes with
+// their maps, macro names, curves, macros), 1.x sessions, undo steps and balanced gestures.
+#include "PluginModel.h"
+#include "PluginProcessor.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <hba/core/wav.h>
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+using Catch::Approx;
+
+namespace {
+// Counts each parameter's open gestures as the host sees them.
+struct GestureCounter final : juce::AudioProcessorListener {
+    std::map<int, int> open;
+    int begins = 0;
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int index) override {
+        ++open[index];
+        ++begins;
+    }
+    void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int index) override { --open[index]; }
+    bool balanced() const {
+        for (const auto& [index, count] : open)
+            if (count != 0)
+                return false;
+        return true;
+    }
+};
+
+dt::ModRoute envRoute() {
+    dt::ModRoute r;
+    r.source = dt::ModSource::env1;
+    r.dest = *dt::modDestFor(dt::ParamId::beaterTone);
+    r.amount = -0.6f;
+    r.map = hba::dsp::maps::make({{0.0f, 0.0f, 0.3f, hba::dsp::Segment::smooth}, {0.7f, 1.0f}});
+    return r;
+}
+} // namespace
+
+TEST_CASE("Datum shows the host its macros first and at most 64 automatable parameters", "[plugin][host]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor proc;
+    const auto& params = proc.getParameters();
+    REQUIRE(params.size() == static_cast<int>(dt::kParamCount));
+    int automatable = 0;
+    for (auto* p : params)
+        automatable += p->isAutomatable() ? 1 : 0;
+    CHECK(automatable <= 64);
+    CHECK(automatable == 64);
+    for (int k = 0; k < dt::kMacroCount; ++k) {
+        auto* macro = dynamic_cast<juce::RangedAudioParameter*>(params[k]);
+        REQUIRE(macro != nullptr);
+        CHECK(macro->paramID == "macro" + juce::String(k + 1));
+        CHECK(macro->isAutomatable());
+    }
+    for (const char* setup : {"quality", "keyTrack", "chokeMode", "zeroCross", "headroomMode", "refBassMode", "seqRun"})
+        CHECK_FALSE(proc.state.getParameter(setup)->isAutomatable());
+}
+
+TEST_CASE("Datum reads values typed into the host the way it shows them", "[plugin][host]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor proc;
+    const auto read = [&](const char* key, const char* text) {
+        auto* p = proc.state.getParameter(key);
+        return p->convertFrom0to1(p->getValueForText(text));
+    };
+    CHECK(read("beaterTone", "2.4k") == Approx(2400.0f).margin(1.0f));
+    CHECK(read("lengthMs", "0.3 s") == Approx(300.0f).margin(0.5f));
+    CHECK(read("outputDb", "-3 dB") == Approx(-3.0f).margin(0.01f));
+    CHECK(read("punchAmt", "40%") == Approx(0.40f).margin(1e-4f));
+    CHECK(read("tuneHz", "A1") == Approx(55.0f).margin(0.01f));
+    CHECK(read("phaseRotate", "90") == Approx(90.0f).margin(0.01f));
+    // And shows them the way the editor does.
+    auto* tune = proc.state.getParameter("tuneHz");
+    CHECK(tune->getText(tune->convertTo0to1(55.0f), 64) == "55.0 Hz A1");
+}
+
+TEST_CASE("A Datum session keeps its routes with their maps, macro names, curves and macros", "[plugin][recall]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor source;
+    dt::PluginModel model(source);
+    model.beginMatrixEdit();
+    model.setModRoute(9, envRoute());
+    model.endMatrixEdit();
+    model.setMacroName(2, "Boom");
+    auto curve = hba::dsp::curves::make({{0.0f, 0.2f}, {0.5f, 0.9f, -0.4f}, {0.9f, 0.0f}});
+    model.beginCurveEdit();
+    model.setModCurve(1, curve);
+    model.begin(dt::ParamId::macro3);
+    model.set(dt::ParamId::macro3, 0.45f);
+    model.end(dt::ParamId::macro3);
+
+    juce::MemoryBlock blob;
+    source.getStateInformation(blob);
+    dt::PluginProcessor restored;
+    restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(restored.stateStore.routes() == source.stateStore.routes());
+    CHECK(restored.stateStore.routes()[9] == envRoute());
+    CHECK(restored.stateStore.macroNames()[2] == "Boom");
+    CHECK(restored.stateStore.modCurves()[1] == curve);
+    CHECK(restored.currentParams()[dt::ParamId::macro3] == Approx(0.45f).margin(1e-5f));
+    CHECK(restored.stateStore.all() == source.stateStore.all());
+}
+
+TEST_CASE("Route, curve and name edits are each one undo step, with their maps", "[plugin][history]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor proc;
+    dt::PluginModel model(proc);
+    const auto before = proc.stateStore.routes();
+
+    model.beginMatrixEdit();
+    model.setModRoute(9, envRoute());
+    auto moved = envRoute();
+    moved.amount = -0.2f;
+    model.setModRoute(9, moved); // a drag: many sets, one step
+    model.endMatrixEdit();
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(proc.stateStore.routes() == before);
+    CHECK_FALSE(model.canUndo());
+    model.redo();
+    CHECK(proc.stateStore.routes()[9] == moved);
+
+    // A matrix edit that changed nothing leaves no step; an unchanged name records none.
+    model.undo();
+    model.beginMatrixEdit();
+    model.endMatrixEdit();
+    CHECK_FALSE(model.canUndo());
+    model.setMacroName(0, model.macroName(0));
+    CHECK_FALSE(model.canUndo());
+    model.setMacroName(0, "Thump");
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.macroName(0) == "Macro 1");
+    // A curve grabbed and let go unchanged leaves no step either.
+    while (model.canUndo())
+        model.undo();
+    model.beginCurveEdit();
+    model.setModCurve(0, model.modCurve(0));
+    model.endCurveEdit();
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("A starting point and a Mutate are one undo step each, with balanced gestures", "[plugin][history]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor proc;
+    GestureCounter gestures;
+    proc.addListener(&gestures);
+    dt::PluginModel model(proc);
+    const auto start = proc.currentParams();
+
+    model.applyArchetype(1);
+    CHECK(gestures.balanced());
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK_FALSE(model.canUndo());
+    CHECK(proc.currentParams()[dt::ParamId::tuneHz] == Approx(start[dt::ParamId::tuneHz]).margin(1e-3f));
+
+    model.mutateKick();
+    CHECK(gestures.balanced());
+    CHECK(gestures.begins > 0);
+    model.undo();
+    CHECK_FALSE(model.canUndo());
+
+    model.begin(dt::ParamId::drive);
+    model.set(dt::ParamId::drive, 0.8f);
+    model.end(dt::ParamId::drive);
+    model.beginNudge(dt::ParamId::punchAmt);
+    model.set(dt::ParamId::punchAmt, 0.3f);
+    model.end(dt::ParamId::punchAmt);
+    CHECK(gestures.balanced());
+    proc.removeListener(&gestures);
+}
+
+TEST_CASE("A Datum 1.x session plays as it did: its velocity laws become routes, its decays times",
+          "[plugin][recall]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    // A 1.x session: parameters in their 1.x meaning, no routes, no macros or new parameters.
+    juce::ValueTree session("Datum");
+    const auto param = [&](const char* id, float value) {
+        juce::ValueTree node("PARAM");
+        node.setProperty("id", id, nullptr);
+        node.setProperty("value", value, nullptr);
+        session.appendChild(node, nullptr);
+    };
+    param("tuneHz", 49.0f);
+    param("beaterTone", 3000.0f);
+    param("noiseHz", 4000.0f);
+    param("fmDecayMs", 10.0f);
+    param("noiseDecayMs", 15.0f);
+    param("velToPunch", 0.4f);
+    juce::MemoryBlock blob;
+    juce::AudioProcessor::copyXmlToBinary(*session.createXml(), blob);
+
+    // Loaded into an instance whose newer parameters are in use: they start from their defaults.
+    dt::PluginProcessor proc;
+    proc.state.getParameter("macro1")->setValueNotifyingHost(0.7f);
+    proc.state.getParameter("force")->setValueNotifyingHost(0.2f);
+    proc.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    const auto p = proc.currentParams();
+    CHECK(p[dt::ParamId::tuneHz] == Approx(49.0f).margin(0.01f));
+    CHECK(p[dt::ParamId::beaterTone] == Approx(3900.0f).margin(0.5f));
+    CHECK(p[dt::ParamId::noiseHz] == Approx(4800.0f).margin(0.5f));
+    CHECK(p[dt::ParamId::fmDecayMs] == Approx(69.08f).margin(0.01f));
+    CHECK(p[dt::ParamId::noiseDecayMs] == Approx(103.62f).margin(0.01f));
+    CHECK(p[dt::ParamId::macro1] == 0.0f);
+    CHECK(p[dt::ParamId::force] == 1.0f);
+    const auto routes = proc.stateStore.routes();
+    CHECK(routes == dt::defaultRoutes(0.4f));
+    CHECK(routes[0].amount == Approx(0.22f));
+}
+
+TEST_CASE("A WAV bounce plays the routes", "[plugin][export]") {
+    // The export request carries the patch; the bounce renders it.
+    dt::Patch plain;
+    plain.routes = {};
+    dt::Patch routed = plain;
+    routed.routes[0] = envRoute();
+    std::vector<float> a, b, l, r;
+    const auto p = dt::Params::defaults();
+    dt::Engine::renderOffline(p, plain, nullptr, 48000.0, 172.0, false, 0, a, r);
+    dt::Engine::renderOffline(p, routed, nullptr, 48000.0, 172.0, false, 0, b, l);
+    REQUIRE(a.size() == b.size());
+    double diff = 0.0;
+    for (std::size_t i = 0; i < a.size(); ++i)
+        diff = std::max(diff, static_cast<double>(std::abs(a[i] - b[i])));
+    CHECK(diff > 1.0e-3);
+    dt::ExportRequest request;
+    CHECK(request.patch == dt::Patch{});
+}
+
+TEST_CASE("A double-click on a step is one undo step with the click it follows", "[plugin][history]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor processor;
+    dt::PluginModel model(processor);
+    const auto stepAt = [&model] { return model.pattern().steps[3].velocity; };
+    const auto edit = [&model](bool joined, std::uint8_t velocity) {
+        auto pat = model.pattern();
+        pat.steps[3].velocity = velocity;
+        if (joined)
+            model.beginJoinedPatternEdit();
+        else
+            model.beginPatternEdit();
+        model.setPattern(pat);
+        model.endPatternEdit();
+    };
+    const auto original = stepAt();
+    edit(false, 100); // a step there, its own undo step
+
+    // The first click paints it to 80, the second (a double-click) clears it: one step back to 100.
+    edit(false, 80);
+    edit(true, 0);
+    CHECK(stepAt() == 0);
+    model.undo();
+    CHECK(stepAt() == 100);
+    model.undo();
+    CHECK(stepAt() == original);
+    CHECK_FALSE(model.canUndo());
+
+    // A first click that changes nothing leaves no step to join: the clear is a step of its own.
+    model.redo();
+    REQUIRE(stepAt() == 100);
+    edit(false, 100);
+    edit(true, 0);
+    model.undo();
+    CHECK(stepAt() == 100);
+}
+
+TEST_CASE("A dropped click raises the Sample mix in a gesture of its own, after a gliding control lets go",
+          "[plugin][history]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor processor;
+    dt::PluginModel model(processor);
+    GestureCounter gestures;
+    processor.addListener(&gestures);
+    std::vector<dt::ParamId> settled;
+    int beginsAtSettle = -1;
+    model.settle = [&](dt::ParamId id) {
+        settled.push_back(id);
+        beginsAtSettle = gestures.begins;
+    };
+    juce::TemporaryFile wav(".wav");
+    std::array<float, 512> samples{};
+    samples[40] = 0.8f;
+    REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 1, 48000));
+    REQUIRE(model.get(dt::ParamId::clickWavMix) < 0.05f);
+    REQUIRE(model.loadClickFile(wav.getFile()));
+    CHECK(settled == std::vector<dt::ParamId>{dt::ParamId::clickWavMix});
+    CHECK(beginsAtSettle == 0); // let go before its gesture began
+    CHECK(gestures.begins == 1);
+    CHECK(gestures.balanced());
+    CHECK(model.get(dt::ParamId::clickWavMix) == Approx(0.65f).margin(1.0e-4));
+    processor.removeListener(&gestures);
+    model.settle = nullptr;
+}

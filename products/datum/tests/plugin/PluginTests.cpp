@@ -7,8 +7,10 @@
 
 #include <hba/core/wav.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
 
 using Catch::Approx;
@@ -128,8 +130,7 @@ TEST_CASE("Datum session recalls the imported click after its source is removed"
     std::array<float, 256> samples{};
     samples[42] = -0.7f;
     REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 1, 44100));
-    REQUIRE(source.clickStore.loadAudioFile(wav.getFile(), source.currentParams(), source.stateStore.pitchCurve(),
-                                            source.stateStore.ampCurve(), source.stateStore.pattern()));
+    REQUIRE(source.clickStore.loadAudioFile(wav.getFile(), source.currentParams(), source.stateStore.all()));
     const auto expected = source.clickStore.copySample();
     juce::MemoryBlock saved;
     source.getStateInformation(saved);
@@ -217,8 +218,7 @@ TEST_CASE("Datum redraws the preview at the new device rate after prepare", "[pl
     model.refreshVisuals();
     const auto bundle = processor.stateStore.all();
     const auto p = processor.currentParams();
-    const auto expected = dt::Engine::renderPreview(p, bundle.pitchCurve, bundle.ampCurve, bundle.pattern, nullptr,
-                                                    p.choice(dt::ParamId::activeSlot), 96000.0);
+    const auto expected = dt::Engine::renderPreview(p, bundle, nullptr, p.choice(dt::ParamId::activeSlot), 96000.0);
     REQUIRE(expected.sumWave != initial);
     const auto& actual = model.preview().sumWave;
     const auto mismatch = std::mismatch(actual.begin(), actual.end(), expected.sumWave.begin());
@@ -299,4 +299,102 @@ TEST_CASE("Datum wheel nudges coalesce into one undo step and a session load cle
     processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK_FALSE(model.canUndo());
     CHECK(processor.resampler.cancellable());
+}
+
+namespace {
+// A host that reports a tempo.
+struct TempoHead final : juce::AudioPlayHead {
+    double bpm = 172.0;
+    juce::Optional<PositionInfo> getPosition() const override {
+        PositionInfo info;
+        info.setBpm(bpm);
+        info.setPpqPosition(0.0);
+        info.setIsPlaying(false);
+        return info;
+    }
+};
+
+// Frames of the editor until the export of `kind` is in `want` (or about four seconds pass), `each` before every one.
+template <typename Each>
+bool exportReaches(dt::PluginModel& model, dt::ui::ExportKind kind, dt::ui::ExportState want, Each&& each) {
+    for (int frame = 0; frame < 800; ++frame) {
+        each(frame);
+        model.refreshVisuals();
+        if (model.exportState(kind) == want)
+            return true;
+        juce::Thread::sleep(5);
+    }
+    return false;
+}
+bool exportReaches(dt::PluginModel& model, dt::ui::ExportKind kind, dt::ui::ExportState want) {
+    return exportReaches(model, kind, want, [](int) {});
+}
+} // namespace
+
+TEST_CASE("Automation never cancels the WAV export; a change that holds, a new click or a new tempo makes it stale",
+          "[plugin][export]") {
+    using dt::ui::ExportKind;
+    using dt::ui::ExportState;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto folder =
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("dt-bounces", "");
+    REQUIRE(folder.createDirectory());
+    {
+        dt::PluginProcessor processor;
+        processor.prepareToPlay(48000.0, 512);
+        processor.resampler.setDirectory(folder);
+        dt::PluginModel model(processor);
+        auto* drive = processor.state.getParameter("drive");
+
+        // Drive automated every frame while the hit renders: the render still finishes.
+        model.startExport(ExportKind::hit);
+        CHECK(exportReaches(model, ExportKind::hit, ExportState::ready, [drive](int frame) {
+            drive->setValueNotifyingHost(0.3f + 0.002f * static_cast<float>(frame % 50));
+        }));
+        // Once it holds still, what was rendered is not what is set: stale.
+        drive->setValueNotifyingHost(0.9f);
+        model.refreshVisuals();
+        CHECK(model.exportState(ExportKind::hit) == ExportState::ready); // not at once: it may still be moving
+        juce::Thread::sleep(static_cast<int>(dt::PluginModel::kExportSettleMs) + 50);
+        CHECK(exportReaches(model, ExportKind::hit, ExportState::idle));
+
+        // A click dropped with the Sample mix already up changes the hit: stale at once.
+        processor.state.getParameter("clickWavMix")->setValueNotifyingHost(0.8f);
+        model.startExport(ExportKind::hit);
+        REQUIRE(exportReaches(model, ExportKind::hit, ExportState::ready));
+        const auto wav = folder.getChildFile("click.wav");
+        std::array<float, 512> samples{};
+        samples[40] = 0.8f;
+        REQUIRE(hba::core::writeWavFloat(wav.getFullPathName().toStdString(), samples, 1, 48000));
+        REQUIRE(model.loadClickFile(wav));
+        CHECK(model.exportState(ExportKind::hit) == ExportState::idle);
+        CHECK(model.get(dt::ParamId::clickWavMix) == Approx(0.8f)); // already up: left where it was
+
+        // The loop at a new tempo is another loop.
+        TempoHead head;
+        processor.setPlayHead(&head);
+        juce::AudioBuffer<float> buffer(
+            std::max(processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()), 512);
+        juce::MidiBuffer midi;
+        processor.processBlock(buffer, midi);
+        model.startExport(ExportKind::loop);
+        REQUIRE(exportReaches(model, ExportKind::loop, ExportState::ready));
+        head.bpm = 140.0;
+        processor.processBlock(buffer, midi);
+        model.refreshVisuals();
+        juce::Thread::sleep(static_cast<int>(dt::PluginModel::kExportSettleMs) + 50);
+        CHECK(exportReaches(model, ExportKind::loop, ExportState::idle));
+
+        // Steps recalled behind the editor's back (a session or a host preset) are another loop too.
+        model.startExport(ExportKind::loop);
+        REQUIRE(exportReaches(model, ExportKind::loop, ExportState::ready));
+        auto pattern = processor.stateStore.pattern();
+        pattern.steps[5].velocity = static_cast<std::uint8_t>(pattern.steps[5].velocity == 0 ? 100 : 0);
+        processor.stateStore.setPattern(pattern);
+        model.refreshVisuals();
+        juce::Thread::sleep(static_cast<int>(dt::PluginModel::kExportSettleMs) + 50);
+        CHECK(exportReaches(model, ExportKind::loop, ExportState::idle));
+        processor.setPlayHead(nullptr);
+    }
+    folder.deleteRecursively();
 }

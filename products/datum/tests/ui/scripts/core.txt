@@ -1,0 +1,62 @@
+# The Core page's pictures (plot x 408..852, y 501..719). The sweep: time 0..1.5 s square-root across,
+# 20 Hz..8 kHz log up. Preset 01: Tune 52 Hz, Punch 72%, Pitch depth 65%, Force 100%, its pitch curve from
+# 0.78 to 0.19 (a sweep of 0.59 x (2.2 + 5.6 x 0.65) x (0.55 + 0.65 x Punch) octaves); no route moves them at
+# rest (the macros are at 0, and Velocity's routes send nothing at full velocity).
+focus 1 0
+param zeroCross 0
+param tight 0
+param activeSlot 0
+param slotMorph 0
+param keyTrack 0
+param tuneHz 52
+param lengthMs 145
+tick 10
+# Punch: a press on the sweep's start column at 300 Hz (0.45198 up, y 620.47) brings the start as it plays
+# there. At the first sample the Harmonic core glides the pitch up by 1 + 0.08 x Tension 0.32 x the level 1.1898
+# (the amp curve's 1.0 with the Attack and Body regions' +1.51 dB): x1.03046, so the sweep starts at 291.1 Hz,
+# log2(291.1 / 52) / 0.59 = 4.2120 octaves, and Punch = (4.2120 / 5.84 - 0.55) / 0.65 = 0.26344.
+move 408 620.47
+down 408 620.47
+up 408 620.47
+tick 3
+expect punchAmt 0.26344 0.003
+# The sweep's end (Length 145 ms at 0.31091 across, x 546.05; 52 Hz at 0.15948 up, y 684.23) dragged to
+# 0.4 across (240 ms) and 0.2 up (66.29 Hz): with Tight 0 and slot A, both store what plays.
+move 546.05 684.23
+down 546.05 684.23
+drag 560 680
+drag 585.6 675.4
+up 585.6 675.4
+tick 3
+expect lengthMs 240 1.5
+expect tuneHz 66.29 0.3
+# With Tight at 50% the hit plays 21% shorter: the end now sits at 189.6 ms (0.35553 across, x 565.86); dragged
+# back to 0.4 across it stores the Length that plays 240 ms there: 240 / 0.79 = 303.8 ms.
+param tight 0.5
+tick 5
+move 565.86 675.4
+down 565.86 675.4
+drag 575 675.4
+drag 585.6 675.4
+up 585.6 675.4
+tick 3
+expect lengthMs 303.8 2.5
+param tight 0
+# Partials: H2 (2x on the 0.8..8 ratio axis, x 584.69) from 34% (-9.37 dB on -48..+6, y 563.05) down to
+# -20 dB (y 605.96): 10%.
+focus 1 1
+tick 10
+move 584.69 563.05
+down 584.69 563.05
+drag 584.69 580
+drag 584.69 605.96
+up 584.69 605.96
+tick 3
+expect harm2 0.1 0.002
+# Every Core tab opens, a strike sounds, and nothing is left open.
+note on
+tick 10
+focus 1 2
+tick 5
+focus 1 0
+tick 30

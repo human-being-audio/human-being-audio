@@ -122,6 +122,58 @@ inline Json writeMapJson(const hba::dsp::MapCurve& map) {
     return points;
 }
 
+// A modulation route as presets and sessions write it: {"source": "Env 1", "dest": "bodyHz", "amount": 0.5}
+// (a source's name and a parameter's key), with a "map" of [x, y, tension, segment] points when the route
+// bends its source. `findSource(name)` and `findDest(key)` return optionals of the product's source and
+// destination types. `strictMap`: a preset with an unreadable map is rejected; a session keeps the route,
+// read straight, so a newer build's map never costs an older one the whole route.
+template <typename Route, typename FindSource, typename FindDest>
+inline std::optional<Route> readRouteJson(const Json& entry, FindSource&& findSource, FindDest&& findDest,
+                                          bool strictMap = true) {
+    if (!entry.is_object() || !entry.contains("source") || !entry["source"].is_string() || !entry.contains("dest") ||
+        !entry["dest"].is_string() || !entry.contains("amount") || !entry["amount"].is_number())
+        return std::nullopt;
+    const auto source = findSource(entry["source"].template get<std::string>());
+    const auto dest = findDest(entry["dest"].template get<std::string>());
+    const auto amount = entry["amount"].template get<double>();
+    if (!source || !dest || !std::isfinite(amount))
+        return std::nullopt;
+    hba::dsp::MapCurve map{};
+    if (entry.contains("map") && !(entry["map"].is_array() && entry["map"].empty())) {
+        const auto read = readMapJson(entry["map"]);
+        if (!read && strictMap)
+            return std::nullopt;
+        if (read)
+            map = *read;
+    }
+    Route route{};
+    route.source = *source;
+    route.dest = *dest;
+    route.amount = static_cast<float>(std::clamp(amount, -1.0, 1.0));
+    route.map = map;
+    return route;
+}
+
+// Routes in slot order: every slot (a session keeps each route where the player put it; an empty slot is
+// {"source": "Off", ...} as `sourceName` names it), or only the active ones (a preset). A route's map is
+// written only when it has one. `sourceName(source)` and `destKey(dest)` give the names readRouteJson reads.
+template <typename Route, std::size_t N, typename SourceName, typename DestKey>
+inline Json writeRoutesJson(const std::array<Route, N>& routes, bool everySlot, SourceName&& sourceName,
+                            DestKey&& destKey) {
+    Json list = Json::array();
+    for (const auto& route : routes) {
+        if (!everySlot && !route.active())
+            continue;
+        Json entry{{"source", std::string(sourceName(route.source))},
+                   {"dest", std::string(destKey(route.dest))},
+                   {"amount", route.amount}};
+        if (!route.map.empty())
+            entry["map"] = writeMapJson(route.map);
+        list.push_back(std::move(entry));
+    }
+    return list;
+}
+
 inline std::optional<hba::dsp::Curve> parseCurveJson(std::string_view json) {
     const Json value = Json::parse(json, nullptr, false);
     return value.is_discarded() ? std::nullopt : readCurveJson(value);

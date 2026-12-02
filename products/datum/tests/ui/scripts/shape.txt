@@ -1,0 +1,59 @@
+# The Shape pages.
+# Shaper: a relative handle. Drive's handle sits where a full-scale input lands; a press anywhere in the plot
+# (x 402..622, y 501..719) takes it, and a drag 21.8 px up adds a tenth of Drive's range.
+focus 3 1
+param drive 0.4
+tick 10
+move 450 650
+down 450 650
+drag 450 640
+drag 450 628.2
+up 450 628.2
+tick 3
+expect drive 0.5 0.002
+# Box cut: a place/pick handle on two parameters (plot x 408..852, y 501..719; 30 Hz..3 kHz log across,
+# -21..+3 dB up). At 310 Hz (0.50712 across, x 633.16) and -3.5 dB (y 560.04) it goes to 0.6 across
+# (475.5 Hz) and -9 dB: Box cut 9 dB with Tight at 0.
+focus 3 2
+param tight 0
+param boxCutHz 310
+param boxCutDb 3.5
+tick 10
+move 633.16 560.04
+down 633.16 560.04
+drag 650 580
+drag 674.4 610
+up 674.4 610
+tick 3
+expect boxCutHz 475.5 2
+expect boxCutDb 9 0.05
+# Tight adds 2.5 dB x Tight to what plays: at 40% the cut plays 10 dB (y 619.08); dragged back to -9 dB it
+# stores the 8 dB that plays 9 dB there.
+param tight 0.4
+tick 5
+move 674.4 619.08
+down 674.4 619.08
+drag 674.4 614
+drag 674.4 610
+up 674.4 610
+tick 3
+expect boxCutDb 8 0.05
+# Balance: a follow handle on its bar (plot x 402..602 of the left half, y 501..707; 0..125% up). Body's bar
+# (0.5 across, x 502) from 86% (y 565.27) to 100% (y 542.2).
+focus 3 0
+param bodyLevel 0.86
+tick 10
+move 502 565.27
+down 502 565.27
+drag 502 550
+drag 502 542.2
+up 502 542.2
+tick 3
+expect bodyLevel 1.0 0.004
+# Every Shape tab and a strike, nothing left open.
+note on
+tick 10
+focus 3 1
+tick 5
+focus 3 2
+tick 30

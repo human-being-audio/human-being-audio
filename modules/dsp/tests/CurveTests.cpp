@@ -256,3 +256,19 @@ TEST_CASE("a baked map table follows the map it was built from", "[dsp][map]") {
     straight.build(MapCurve{}, true);
     CHECK(straight(-0.37) == -0.37);
 }
+
+TEST_CASE("a one-shot plays its curve once and holds its ends", "[dsp][curve]") {
+    // A decay drawn from 1 at the start to 0 near the end: periodic evaluation wraps back up to 1 after the
+    // last point, the one-shot holds 0.
+    const Curve decay = curves::make({{0.0f, 1.0f, -0.5f}, {0.9f, 0.0f}});
+    CHECK(evaluateOneShot(decay, 0.0) == 1.0f);
+    CHECK(evaluateOneShot(decay, 0.95) == 0.0f);
+    CHECK(evaluateOneShot(decay, 0.999999) == 0.0f);
+    CHECK(evaluate(decay, 0.95) > 0.4f);
+    for (double phase = 0.0; phase < 0.9; phase += 0.01)
+        CHECK(evaluateOneShot(decay, phase) == evaluate(decay, phase));
+    const Curve late = curves::make({{0.2f, 0.5f}, {0.6f, -0.25f}});
+    CHECK(evaluateOneShot(late, 0.1) == 0.5f);
+    CHECK(evaluateOneShot(late, 0.8) == -0.25f);
+    CHECK(evaluateOneShot(Curve{}, 0.5) == 0.0f);
+}

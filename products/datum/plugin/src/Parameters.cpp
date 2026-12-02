@@ -10,11 +10,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout() {
         kParamSpecs,
         [](const ParamSpec& s) {
             return juce::NormalisableRange<float>(
-                s.low, s.high,
-                [s](float, float, float norm) { return fromNormalised(s, std::clamp(norm, 0.0f, 1.0f)); },
+                s.min, s.max, [s](float, float, float norm) { return fromNormalised(s, std::clamp(norm, 0.0f, 1.0f)); },
                 [s](float, float, float val) { return toNormalised(s, val); });
         },
-        [](const ParamSpec& s, float v) { return formatValue(s, v); });
+        [](const ParamSpec& s, float v) { return formatValue(s, v); },
+        [](const ParamSpec& s, std::string_view text) { return parseValueText(s, text); });
 }
 
 ParameterValues::ParameterValues(const juce::AudioProcessorValueTreeState& state) : snap_(state, kParamSpecs) {}

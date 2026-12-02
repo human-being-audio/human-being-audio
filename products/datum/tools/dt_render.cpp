@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Headless CLI renderer for Datum presets (one-shot sample-0 kicks OR full context loops).
+// Datum's offline renderer: a preset (its macros and routes included) rendered for a fixed length, for the
+// preset audit, library prints and engine tests.
+//
+//   dt-render --preset P.json --out W.wav [--phrase oneshot|groove] [--rate 48000] [--os 16]
+//             [--velocity 0.96] [--slot 0..3] [--seconds S]
+//
+// oneshot: one hit of the kit slot at sample 0, 1.5 s long (the longest hit is 1.4 s plus Zero-X's 15 ms).
+// groove: the preset's pattern as 32 steps (two bars) at 172 BPM, 2 bars long.
+// The legacy form `dt-render out.wav [--preset P] [--loop]` still works.
 #include "dt/engine.h"
 #include "dt/preset.h"
 
@@ -16,35 +24,56 @@
 #include <string_view>
 #include <vector>
 
-int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::fprintf(stderr, "usage: dt-render <out.wav> [--preset <file.json>] [--bpm <bpm>] [--slot <0..3>] "
-                             "[--loop] [--bars <N>] [--ref-bass <0..4>]\n");
-        return 2;
-    }
-    const std::string outPath = argv[1];
-    std::string presetPath;
-    double bpm = 172.0;
-    int slot = 0;
-    bool loopMode = false;
-    int bars = 0;
-    int refBass = -1;
+namespace {
+constexpr double kGrooveBpm = 172.0;
+constexpr double kOneShotSeconds = 1.5;
 
-    for (int i = 2; i < argc; ++i) {
+int usage() {
+    std::fprintf(stderr, "usage: dt-render --preset <file.json> --out <out.wav> [--phrase oneshot|groove] "
+                         "[--rate <hz>] [--os 4|8|16] [--velocity <0..1>] [--slot <0..3>] [--seconds <s>]\n");
+    return 2;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    std::string outPath;
+    std::string presetPath;
+    std::string phrase = "oneshot";
+    double rate = 48000.0;
+    int os = 16;
+    float velocity = 0.96f;
+    int slot = 0;
+    double seconds = 0.0;
+
+    for (int i = 1; i < argc; ++i) {
         const std::string_view arg(argv[i]);
-        if (arg == "--preset" && i + 1 < argc)
+        const bool hasValue = i + 1 < argc;
+        if (arg == "--preset" && hasValue)
             presetPath = argv[++i];
-        else if (arg == "--bpm" && i + 1 < argc)
-            bpm = std::atof(argv[++i]);
-        else if (arg == "--slot" && i + 1 < argc)
-            slot = std::atoi(argv[++i]);
+        else if (arg == "--out" && hasValue)
+            outPath = argv[++i];
+        else if (arg == "--phrase" && hasValue)
+            phrase = argv[++i];
+        else if (arg == "--rate" && hasValue)
+            rate = std::atof(argv[++i]);
+        else if (arg == "--os" && hasValue)
+            os = std::atoi(argv[++i]);
+        else if (arg == "--velocity" && hasValue)
+            velocity = static_cast<float>(std::atof(argv[++i]));
+        else if (arg == "--slot" && hasValue)
+            slot = std::clamp(std::atoi(argv[++i]), 0, dt::kKitSlots - 1);
+        else if (arg == "--seconds" && hasValue)
+            seconds = std::atof(argv[++i]);
         else if (arg == "--loop")
-            loopMode = true;
-        else if (arg == "--bars" && i + 1 < argc)
-            bars = std::atoi(argv[++i]);
-        else if (arg == "--ref-bass" && i + 1 < argc)
-            refBass = std::atoi(argv[++i]);
+            phrase = "groove";
+        else if (!arg.starts_with("--") && outPath.empty())
+            outPath = std::string(arg);
+        else
+            return usage();
     }
+    if (outPath.empty() || (phrase != "oneshot" && phrase != "groove") || !(rate >= 22050.0 && rate <= 384000.0) ||
+        (os != 4 && os != 8 && os != 16))
+        return usage();
 
     dt::Preset preset;
     if (!presetPath.empty()) {
@@ -59,46 +88,49 @@ int main(int argc, char** argv) {
         }
         preset = *parsed;
     }
+    const dt::Patch patch = preset.patch();
+    dt::Params params = preset.params;
+    params[dt::ParamId::humanize] = 0.0f;
+    params[dt::ParamId::refBassMode] = 0.0f;
 
-    if (refBass >= 0)
-        preset.params.set(dt::ParamId::refBassMode, static_cast<float>(refBass));
+    // A fixed length whatever the preset: the audit compares renders sample for sample.
+    const bool groove = phrase == "groove";
+    const double length = seconds > 0.0 ? seconds : (groove ? 8.0 * 60.0 / kGrooveBpm : kOneShotSeconds);
+    const int frames = static_cast<int>(std::round(length * rate));
 
-    std::vector<float> left, right;
-    if (loopMode && bars > 0) {
-        // Render N continuous bars with Context Sequencer + optional Ref Sub-Bass
-        preset.params.set(dt::ParamId::seqRun, 1.0f);
-        preset.params.set(dt::ParamId::seqSteps, 1.0f); // 32-step (2-bar) phrasing
-        const double sr = 48000.0;
-        const int totalFrames = static_cast<int>(std::ceil((60.0 / bpm) * 4.0 * static_cast<double>(bars) * sr));
-        left.assign(static_cast<std::size_t>(totalFrames), 0.0f);
-        right.assign(static_cast<std::size_t>(totalFrames), 0.0f);
-        dt::Engine eng;
-        eng.prepare(sr, 512, 8);
-        eng.setCurves(preset.pitchCurve, preset.ampCurve);
-        eng.setPattern(preset.pattern);
-        const double beatsPerSample = (bpm / 60.0) / sr;
-        int pos = 0;
-        while (pos < totalFrames) {
-            const int n = std::min(512, totalFrames - pos);
-            dt::Transport tr{bpm, static_cast<double>(pos) * beatsPerSample, true};
-            eng.process(preset.params, tr, left.data() + pos, right.data() + pos, n);
-            pos += n;
-        }
+    dt::Engine eng;
+    eng.prepare(rate, 256, os);
+    eng.setPatch(patch);
+    if (groove) {
+        params[dt::ParamId::seqRun] = 1.0f;
+        params[dt::ParamId::seqSteps] = 1.0f; // 32 steps: two bars
     } else {
-        dt::Engine::renderOffline(preset.params, preset.pitchCurve, preset.ampCurve, preset.pattern, nullptr, 48000.0,
-                                  bpm, loopMode, slot, left, right);
+        params[dt::ParamId::seqRun] = 0.0f;
+        eng.triggerSlot(slot, velocity);
     }
-    std::vector<float> interleaved(left.size() * 2u);
-    for (std::size_t i = 0; i < left.size(); ++i) {
-        interleaved[i * 2u] = left[i];
-        interleaved[i * 2u + 1u] = right[i];
+
+    // Render the oversampler's latency more and drop it from the front, so the first hit starts at sample 0.
+    const int latency = eng.latencySamples();
+    const int rendered = frames + latency;
+    std::vector<float> left(static_cast<std::size_t>(rendered), 0.0f), right(static_cast<std::size_t>(rendered), 0.0f);
+    const double ppqPerSample = (kGrooveBpm / 60.0) / rate;
+    for (int pos = 0; pos < rendered; pos += 256) {
+        const int n = std::min(256, rendered - pos);
+        const dt::Transport tr{kGrooveBpm, ppqPerSample * static_cast<double>(pos), groove};
+        eng.process(params, tr, left.data() + pos, right.data() + pos, n);
     }
-    if (!hba::core::writeWavFloat(outPath, interleaved, 2, 48000)) {
+
+    std::vector<float> interleaved(static_cast<std::size_t>(frames) * 2u);
+    for (std::size_t i = 0; i < static_cast<std::size_t>(frames); ++i) {
+        interleaved[i * 2u] = left[i + static_cast<std::size_t>(latency)];
+        interleaved[i * 2u + 1u] = right[i + static_cast<std::size_t>(latency)];
+    }
+    if (!hba::core::writeWavFloat(outPath, interleaved, 2, static_cast<int>(rate))) {
         std::fprintf(stderr, "failed to write %s\n", outPath.c_str());
         return 1;
     }
     const double peak = hba::dsp::stereoTruePeak(interleaved);
-    std::printf("Rendered %s (%zu frames, %.1f ms, %.2f dBTP)\n", outPath.c_str(), left.size(),
-                static_cast<double>(left.size()) / 48.0, 20.0 * std::log10(peak));
+    std::printf("Rendered %s (%d frames, %.1f ms, %.2f dBTP)\n", outPath.c_str(), frames, 1000.0 * length,
+                20.0 * std::log10(std::max(1.0e-9, peak)));
     return 0;
 }

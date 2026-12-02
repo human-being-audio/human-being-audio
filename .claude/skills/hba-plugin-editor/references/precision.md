@@ -46,6 +46,35 @@ CHECK(measured == Catch::Approx(probe::toDb(drawnGainAt(hz, xover, fs))).margin(
 - `modules/dsp/tests/ProbeTests.cpp` is the template: an LR4 matches its prototype at the bilinear ratio to
   0.01 dB, 20 Hz–18 kHz, at 48 and 192 kHz.
 
+## DSP that does what its controls say
+
+The first precision review (Tract Form and Valence, 2026-12-01) found these classes of bug. Check every
+engine for each.
+
+- **Constants per sample that depend on the rate.** Leaks, one-pole damping, noise level, sample-and-hold
+  rates and delay-buffer lengths are derived from Hz and seconds at the rate the engine actually runs,
+  oversampling included. Valence's noise fell 6 dB at 4×, a triangle leak lost 6.6 dB, and a comb could not
+  tune below rate/4088. Test that level and tone hold at every Quality setting and at 44.1–192 kHz.
+- **Times are times.** Attack is the time to peak; decay and release the time to −60 dB (or say which). A
+  one-pole time constant labelled as a time is a lie: Valence's release was −27 dB at the time shown.
+- **Quality says what runs.** Tract Form capped its oversampling above 88.2 kHz while still saying "8×".
+- **No hidden couplings.** A level moves a level. Tract Form's Sub and Ceiling secretly set how hard the growl
+  clipped (54 dB of clipping at a −6 dB ceiling), and Limit off also bypassed the clipper.
+- **No hard-wired modulation.** Aftertouch, the mod wheel and velocity act through routes the matrix shows,
+  or not at all. Valence's aftertouch moved three destinations nobody could see.
+- **Every played value is reported.** A live dot that shows the rest value while a route moves the parameter
+  hides the modulation.
+- **Big-signal pictures.** A response measured at small signal overstates a ladder's resonance at playing
+  level by up to 19 dB. Draw at playing level, or label the picture small-signal. Measure at the engine's real
+  rate, not a fixed 96 kHz.
+- **Handles sit on their curve.** A cutoff handle sits on the response at the cutoff, not at a formula's guess
+  of the peak. A control the selected mode ignores is marked irrelevant (`setRelevant([&ctx] { return /* it plays */; })`: a function, read as it draws).
+- **Reach bars go through the engine's own apply function.** A log destination with a power skew moves in
+  octaves: drawing the reach linearly put Tract Form's bars 38–53% wrong.
+- **Tables where exactness is cheap.** A response map read at control rate goes through `mapSource`. A
+  `MapTable` read per sample fires a hold step one cell early, so evaluate breakpoints exactly in the cells
+  that hold them.
+
 ## Meters
 
 - Say what it measures: sample peak or true peak (4× oversampled), where in the chain (the last thing before

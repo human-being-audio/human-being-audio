@@ -96,6 +96,18 @@ class Page : public Panel {
         return value(id, label, kRightX + static_cast<float>(column) * (kValueW + kValueGap),
                      top + static_cast<float>(row) * kValuePitch);
     }
+    // ... down the left with the page's choices, below them (so a role line moves it down with them).
+    Tape& leftValue(int id, const char* label, float w = 200.0f) {
+        auto& t = add<Tape>(context_, id, label ? std::string(label) : std::string());
+        t.setCompact(true);
+        if (context_.model.reportsPlayed(id))
+            t.setLive([&model = context_.model, id] { return model.played(id); });
+        left_.push_back({&t, nullptr, {}, 46.0f, w});
+        return t;
+    }
+    template <ParamEnum E> Tape& leftValue(E id, const char* label, float w = 200.0f) {
+        return leftValue(static_cast<int>(id), label, w);
+    }
     template <ParamEnum E> Tape& value(E id, const char* label, float x, float y, float w = kValueW) {
         return value(static_cast<int>(id), label, x, y, w);
     }
@@ -118,6 +130,10 @@ class Page : public Panel {
     }
 
     void setNote(std::string note) { note_ = std::move(note); }
+    // What this part of the instrument is for, in a plain sentence under the title (two lines at most), for a
+    // product whose way of working is new to people (a drum built from layers, a kick tuned to a bass). The
+    // choices move down to make room.
+    void setRole(std::string role) { role_ = std::move(role); }
 
     // Hooks for the right-hand zone.
     std::function<void(visage::Canvas&)> onDraw;
@@ -131,12 +147,32 @@ class Page : public Panel {
         if (tabs_)
             tabs_->setBounds(px(kLeftX), px(21.0f), px(kLeftW), px(20.0f));
         float y = px(title_ ? 98.0f : 52.0f);
+        roleLines_.clear();
+        if (!role_.empty() && title_) { // wrapped to the column, as it is drawn
+            std::string line;
+            std::size_t at = 0;
+            while (at <= role_.size()) {
+                const std::size_t space = std::min(role_.find(' ', at), role_.size());
+                const std::string word = role_.substr(at, space - at);
+                const std::string trial = line.empty() ? word : line + " " + word;
+                if (!line.empty() && textWidth(context_, trial, 11.5f) > px(kLeftW + 20.0f) && roleLines_.empty()) {
+                    roleLines_.push_back(line);
+                    line = word;
+                } else {
+                    line = trial;
+                }
+                at = space + 1;
+            }
+            if (!line.empty())
+                roleLines_.push_back(line);
+            y += px(17.0f * static_cast<float>(roleLines_.size()) + 4.0f);
+        }
         const float w = px(kLeftW);
         for (auto& item : left_) {
             if (!item.caption.empty())
                 y += px(15.0f);
             const float h = item.row ? item.row->preferredHeight(w) : px(item.height);
-            item.frame->setBounds(px(kLeftX), y, w, h);
+            item.frame->setBounds(px(kLeftX), y, item.width > 0.0f ? px(item.width) : w, h);
             y += h + px(item.row ? 8.0f : 5.0f);
         }
         leftBottom_ = y;
@@ -187,6 +223,9 @@ class Page : public Panel {
         if (title_)
             text(canvas, context_, drawnTitle_.empty() ? title_() : drawnTitle_, px(kLeftX - 1.0f), px(44.0f),
                  px(kLeftW + 20.0f), px(40.0f), 31.0f, 1.0f, Weight::semibold);
+        for (std::size_t i = 0; i < roleLines_.size(); ++i)
+            text(canvas, context_, roleLines_[i], px(kLeftX), px(88.0f + 17.0f * static_cast<float>(i)),
+                 px(kLeftW + 20.0f), px(17.0f), 11.5f, 0.5f);
         for (const auto& item : left_) {
             if (!item.caption.empty())
                 caps(canvas, context_, item.caption, px(kLeftX), item.frame->y() - px(15.0f), px(12.0f), 0.42f, 8.5f);
@@ -218,10 +257,12 @@ class Page : public Panel {
         TokenRow* row;
         std::string caption;
         float height;
+        float width = 0.0f; // 0: the column's
     };
     std::string eyebrow_;
     std::function<std::string()> title_;
-    std::string drawnTitle_, note_;
+    std::string drawnTitle_, note_, role_;
+    std::vector<std::string> roleLines_;
     std::vector<LeftItem> left_;
     std::vector<Tape*> tapes_, tapesRight_;
     std::vector<std::unique_ptr<visage::Frame>> adopted_;

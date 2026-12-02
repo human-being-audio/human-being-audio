@@ -30,7 +30,9 @@ add_executable(hba_modules_tests
     dsp/tests/ProbeTests.cpp
     dsp/tests/VoiceTests.cpp
     core/tests/CorePrimitivesTests.cpp
+    core/tests/ModulationTests.cpp
     core/tests/PresetJsonTests.cpp
+    core/tests/ValueTextTests.cpp
     studio-ui/tests/HistoryTests.cpp)
 hba_build_for_host_only(hba_modules_tests)
 target_include_directories(hba_modules_tests PRIVATE "${PROJECT_SOURCE_DIR}/studio-ui")

@@ -68,7 +68,9 @@ if(NOT TARGET hba_studio_kit)
         src/kit/shell.cpp
         src/kit/text.cpp
         src/kit/top_bar.cpp
-        src/kit/voicing.cpp)
+        src/kit/voicing.cpp
+        src/kit/play.cpp
+        src/kit/hit.cpp)
     target_include_directories(hba_studio_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_compile_features(hba_studio_kit PUBLIC cxx_std_20)
     if(MSVC)

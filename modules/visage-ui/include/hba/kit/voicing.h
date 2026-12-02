@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Voicing: how notes are played. Every HBA instrument offers the same controls for it, in the same words
-// and the same order, so a player finds them without looking: VOICE (mono, legato, poly...), PORTAMENTO
+// and the same order, so a player finds them without looking: VOICE (mono, legato, poly...; a drum's choke),
+// KEYS (what the keys play: a kit of articulations or chromatic pitch), PORTAMENTO
 // (when the pitch glides), GLIDE (how long), BEND (the wheel's range), OCTAVE and QUALITY (oversampling).
 // A product names the parameters it has and leaves out what it lacks. The macro bar's right end sums them
 // up in every product and opens the page that holds them (Context::openVoicing).
@@ -15,7 +16,8 @@
 namespace hba::kit {
 
 struct Voicing {
-    int mode = -1;      // voice mode: mono, legato, poly...
+    int mode = -1;      // voice mode: mono, legato, poly... (a drum's choke)
+    int keys = -1;      // what keys play: kit (articulations, slots) or chromatic
     int glideMode = -1; // when it glides: always, legato only
     int glide = -1;     // glide time
     int bend = -1;      // pitch-bend range

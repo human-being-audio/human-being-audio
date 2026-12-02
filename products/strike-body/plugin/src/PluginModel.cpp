@@ -2,8 +2,13 @@
 #include "PluginModel.h"
 
 #include <hba/host/external_file_drag.h>
+#include <hba/kit/library.h>
+
+#include "sb/anatomy_render.h"
+#include "sb/export.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace sb {
@@ -11,28 +16,103 @@ namespace sb {
 PluginModel::PluginModel(PluginProcessor& processor)
     : processor_(processor), rng_(static_cast<std::uint32_t>(juce::Time::getHighResolutionTicks() & 0xffffffffu)) {
     for (std::size_t i = 0; i < kParamCount; ++i)
-        params_[i] = processor_.state.getParameter(std::string(paramSpecs()[i].key));
+        params_[i] = processor_.state.getParameter(toJuce(kParams[i].key));
     visuals_ = processor_.telemetry.read();
+    readMatrix();
+    anatomyThread_ = std::thread([this] { anatomyLoop(); });
+    requestAnatomy();
+}
+
+PluginModel::~PluginModel() {
+    {
+        const std::lock_guard<std::mutex> lock(anatomyLock_);
+        anatomyStop_ = true;
+    }
+    anatomyWake_.notify_one();
+    anatomyThread_.join(); // at most one render (tens of milliseconds) to finish
+}
+
+std::shared_ptr<const Anatomy> PluginModel::anatomy() const {
+    const std::lock_guard<std::mutex> lock(anatomyLock_);
+    return anatomy_;
+}
+
+// Asks for the anatomy of what is set now, if that is not what was last asked for.
+void PluginModel::requestAnatomy() {
+    AnatomyRequest request;
+    for (std::size_t i = 0; i < kParamCount; ++i)
+        request.params.values[i] = get(static_cast<ParamId>(i));
+    request.routes = routes_;
+    for (int c = 0; c < kModCurveCount; ++c)
+        request.curves[static_cast<std::size_t>(c)] = modCurve(c);
+    const double rate = processor_.engineSampleRate();
+    request.sampleRate = rate > 0.0 ? rate : 48000.0;
+    const std::uint64_t key = anatomyKey(request.params, request.routes, request.curves, request.sampleRate);
+    if (key == anatomyAsked_)
+        return;
+    anatomyAsked_ = key;
+    {
+        const std::lock_guard<std::mutex> lock(anatomyLock_);
+        anatomyPending_ = request;
+    }
+    anatomyWake_.notify_one();
+}
+
+void PluginModel::anatomyLoop() {
+    for (;;) {
+        AnatomyRequest request;
+        {
+            std::unique_lock<std::mutex> lock(anatomyLock_);
+            anatomyWake_.wait(lock, [this] { return anatomyStop_ || anatomyPending_.has_value(); });
+            if (anatomyStop_)
+                return;
+            request = *anatomyPending_;
+            anatomyPending_.reset();
+        }
+        // A render that fails (out of memory, a thread that won't start) keeps the last picture; nothing escapes
+        // the thread, where it would end the host.
+        const auto started = std::chrono::steady_clock::now();
+        std::shared_ptr<const Anatomy> rendered;
+        try {
+            rendered = renderAnatomy(request.params, request.routes, request.curves, request.sampleRate);
+        } catch (...) {
+            rendered = nullptr;
+        }
+        const auto took = std::chrono::steady_clock::now() - started;
+        std::unique_lock<std::mutex> lock(anatomyLock_);
+        if (rendered)
+            anatomy_ = std::move(rendered);
+        // Rest at least as long as the render took (and 30 ms) before the next: a drag or a host automating a
+        // parameter asks for a new picture every frame, and the render's threads must not take the machine from
+        // the host's audio for as long as that lasts. The newest request is the one rendered after.
+        anatomyWake_.wait_for(lock, std::max<std::chrono::steady_clock::duration>(took, std::chrono::milliseconds(30)),
+                              [this] { return anatomyStop_; });
+    }
 }
 
 float PluginModel::get(ParamId id) const {
     const auto idx = static_cast<std::size_t>(id);
     if (params_[idx] == nullptr)
-        return paramSpecs()[idx].def;
+        return kParams[idx].def;
     return params_[idx]->convertFrom0to1(params_[idx]->getValue());
 }
 
 void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_)
+    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::bypass)
         recordUndoBoundary();
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
 }
 
 void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_)
+    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::bypass)
         processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
                                          juce::Time::currentTimeMillis());
+    if (auto* p = params_[static_cast<std::size_t>(id)])
+        p->beginChangeGesture();
+}
+
+void PluginModel::beginJoined(ParamId id) {
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
 }
@@ -47,22 +127,43 @@ void PluginModel::end(ParamId id) {
         p->endChangeGesture();
 }
 
-void PluginModel::commitParam(ParamId id, float real) {
-    if (auto* p = params_[static_cast<std::size_t>(id)]) {
-        p->beginChangeGesture();
-        p->setValueNotifyingHost(p->convertTo0to1(clampValue(specOf(id), real)));
-        p->endChangeGesture();
-    }
+void PluginModel::readMatrix() {
+    routes_ = processor_.routes();
+    names_ = processor_.macroNames();
 }
 
-void PluginModel::applyParamsBatch(const Params& next, const std::string& label) {
+void PluginModel::refreshVisuals() {
+    readMatrix(); // a preset, an undo or the host may have changed them since the last frame
+    visuals_ = processor_.telemetry.read();
+    requestAnatomy();
+}
+
+// Many parameters as one undo step and one host gesture each: the first opens the step, the rest join it,
+// every gesture is closed. `resetModulation` (a starting point, which replaces the whole sound) also resets
+// the matrix to the default patch's (Velocity -> Force), the macros' names and the curves; Mutate keeps them.
+void PluginModel::applyParamsBatch(const Params& next, const std::string& label, bool resetModulation) {
     recordUndoBoundary();
     applyingSnapshot_ = true;
+    std::array<bool, kParamCount> open{};
     for (std::size_t i = 0; i < kParamCount; ++i) {
         const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::bypass)
+        if (id == ParamId::quality || id == ParamId::bypass || params_[i] == nullptr)
             continue;
-        commitParam(id, next.real(id));
+        const float target = params_[i]->convertTo0to1(clampValue(specOf(id), next.real(id)));
+        if (target == params_[i]->getValue())
+            continue;
+        params_[i]->beginChangeGesture();
+        params_[i]->setValueNotifyingHost(target);
+        open[i] = true;
+    }
+    for (std::size_t i = 0; i < kParamCount; ++i)
+        if (open[i])
+            params_[i]->endChangeGesture();
+    if (resetModulation) {
+        processor_.setRoutes(defaultRoutes());
+        processor_.setMacroNames(defaultMacroNames());
+        processor_.setModCurves(defaultModCurves());
+        readMatrix();
     }
     if (!label.empty())
         processor_.presets.setCurrentName(label);
@@ -76,18 +177,14 @@ void PluginModel::triggerAudition(Articulation art, float velocity) { processor_
 void PluginModel::runAutoAlign() {
     const double sr = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
     const AlignResult res = solveAutoAlign(processor_.currentParams(), sr);
-
-    recordUndoBoundary();
-    applyingSnapshot_ = true;
-    commitParam(ParamId::bodyPhase, res.bodyPhaseDeg);
-    commitParam(ParamId::shellOffsetMs, res.shellOffsetMs);
-    commitParam(ParamId::shellInvert, res.shellInvert ? 1.0f : 0.0f);
-    commitParam(ParamId::wireOffsetMs, res.wireOffsetMs);
-    commitParam(ParamId::wireInvert, res.wireInvert ? 1.0f : 0.0f);
-    applyingSnapshot_ = false;
-
-    processor_.bouncer.invalidate();
-    processor_.triggerAudition(Articulation::main, 1.0f);
+    Params next = processor_.currentParams();
+    next.set(ParamId::bodyPhase, res.bodyPhaseDeg);
+    next.set(ParamId::shellOffsetMs, res.shellOffsetMs);
+    next.set(ParamId::shellInvert, res.shellInvert ? 1.0f : 0.0f);
+    next.set(ParamId::wireOffsetMs, res.wireOffsetMs);
+    next.set(ParamId::wireInvert, res.wireInvert ? 1.0f : 0.0f);
+    applyParamsBatch(next, {}, false);
+    processor_.history.dropIfUnchanged(captureSnapshot()); // already aligned: no empty undo step
 }
 
 void PluginModel::loadArchetype(ui::Archetype kind) {
@@ -99,8 +196,7 @@ void PluginModel::loadArchetype(ui::Archetype kind) {
     recipe.params.set(ParamId::shellInvert, align.shellInvert ? 1.0f : 0.0f);
     recipe.params.set(ParamId::wireOffsetMs, align.wireOffsetMs);
     recipe.params.set(ParamId::wireInvert, align.wireInvert ? 1.0f : 0.0f);
-
-    applyParamsBatch(recipe.params, std::string(recipe.name));
+    applyParamsBatch(recipe.params, std::string(recipe.name), true);
 }
 
 void PluginModel::mutateSound() {
@@ -116,26 +212,69 @@ void PluginModel::mutateSound() {
     std::string base = processor_.presets.currentName();
     if (base.find(" (Mut)") == std::string::npos)
         base += " (Mut)";
-    applyParamsBatch(p, base);
+    applyParamsBatch(p, base, false);
 }
 
 void PluginModel::loadPreset(int index) {
     recordUndoBoundary();
     processor_.presets.load(index);
+    readMatrix();
     processor_.bouncer.invalidate();
-    processor_.triggerAudition(Articulation::main, 0.96f);
+    processor_.triggerAudition(Articulation::main, kShownVelocity);
 }
 
 void PluginModel::stepPreset(int delta) {
     recordUndoBoundary();
     processor_.presets.step(delta);
+    readMatrix();
     processor_.bouncer.invalidate();
-    processor_.triggerAudition(Articulation::main, 0.96f);
+    processor_.triggerAudition(Articulation::main, kShownVelocity);
+}
+
+ModRoute PluginModel::modRoute(int slot) const {
+    return slot >= 0 && slot < kModSlotCount ? routes_[static_cast<std::size_t>(slot)] : ModRoute{};
+}
+
+void PluginModel::setModRoute(int slot, const ModRoute& route) {
+    if (slot < 0 || slot >= kModSlotCount)
+        return;
+    routes_ = processor_.routes();
+    if (routes_[static_cast<std::size_t>(slot)] == route)
+        return;
+    routes_[static_cast<std::size_t>(slot)] = route;
+    processor_.setRoutes(routes_);
+}
+
+std::string PluginModel::macroName(int k) const {
+    return k >= 0 && k < kMacroCount ? names_[static_cast<std::size_t>(k)] : std::string{};
+}
+
+void PluginModel::setMacroName(int k, const std::string& name) {
+    if (k < 0 || k >= kMacroCount)
+        return;
+    auto names = processor_.macroNames();
+    if (names[static_cast<std::size_t>(k)] == name)
+        return;
+    recordUndoBoundary();
+    names[static_cast<std::size_t>(k)] = name;
+    processor_.setMacroNames(names);
+    names_ = names;
+}
+
+hba::dsp::Curve PluginModel::modCurve(int index) const { return processor_.curves.get(index); }
+
+void PluginModel::setModCurve(int index, const hba::dsp::Curve& curve) {
+    if (index < 0 || index >= kModCurveCount)
+        return;
+    processor_.curves.set(index, curve);
+    processor_.bouncer.invalidate();
 }
 
 void PluginModel::startBounce() {
     OneShotRequest req;
     req.params = processor_.currentParams();
+    req.routes = processor_.routes();
+    req.curves = processor_.modCurves();
     req.articulation = Articulation::main;
     req.velocity = 1.0f;
     req.pitchRatio = 1.0f;
@@ -158,8 +297,11 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
         // Quality and Bypass are session settings, not part of the sound: presets, Undo and A/B leave them alone.
         if (static_cast<ParamId>(i) == ParamId::quality || static_cast<ParamId>(i) == ParamId::bypass)
             continue;
-        s.params[i] = params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : paramSpecs()[i].def;
+        s.params[i] = params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : kParams[i].def;
     }
+    s.routes = processor_.routes();
+    s.macroNames = processor_.macroNames();
+    s.curves = processor_.modCurves();
     s.presetName = processor_.presets.currentName();
     return s;
 }
@@ -172,8 +314,12 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
             continue;
         params_[i]->setValueNotifyingHost(params_[i]->convertTo0to1(snapshot.params[i]));
     }
+    processor_.setRoutes(snapshot.routes);
+    processor_.setMacroNames(snapshot.macroNames);
+    processor_.setModCurves(snapshot.curves);
     if (!snapshot.presetName.empty())
         processor_.presets.setCurrentName(snapshot.presetName);
+    readMatrix();
     applyingSnapshot_ = false;
     processor_.bouncer.invalidate();
 }
@@ -196,5 +342,58 @@ void PluginModel::redo() {
 void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
 
 void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
+
+// A library fingerprint: the preset's hit rendered offline from its onset and measured from its start (a
+// one-shot's end is its tail). The key covers everything that changes the sound.
+bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
+    const auto& all = processor_.presets.all();
+    if (index < 0 || index >= static_cast<int>(all.size()))
+        return false;
+    const PresetData& preset = all[static_cast<std::size_t>(index)];
+    std::uint64_t h = 1469598103934665603ull;
+    const auto mix = [&h](const void* data, std::size_t size) {
+        const auto* bytes = static_cast<const unsigned char*>(data);
+        for (std::size_t i = 0; i < size; ++i)
+            h = (h ^ bytes[i]) * 1099511628211ull;
+    };
+    mix(preset.params.values.data(), sizeof(float) * preset.params.values.size());
+    const auto mixCurve = [&mix](int count, const auto& points) {
+        mix(&count, sizeof count);
+        for (int i = 0; i < count; ++i) {
+            const auto& pt = points[static_cast<std::size_t>(i)];
+            const int segment = static_cast<int>(pt.segment);
+            mix(&pt.x, sizeof pt.x);
+            mix(&pt.y, sizeof pt.y);
+            mix(&pt.tension, sizeof pt.tension);
+            mix(&segment, sizeof segment);
+        }
+    };
+    for (const auto& curve : preset.curves)
+        mixCurve(std::clamp(curve.count, 0, hba::dsp::kMaxCurvePoints), curve.points);
+    for (const auto& r : preset.routes) {
+        const int src = static_cast<int>(r.source), dest = static_cast<int>(r.dest);
+        mix(&src, sizeof src);
+        mix(&dest, sizeof dest);
+        mix(&r.amount, sizeof r.amount);
+        mixCurve(std::clamp(r.map.count, 0, hba::dsp::kMaxMapPoints), r.map.points);
+    }
+    key = h;
+    OneShotRequest request;
+    request.params = preset.params;
+    request.routes = preset.routes;
+    request.curves = preset.curves;
+    request.oversampling = 2;
+    request.normalizePeak = false;
+    job = [request] {
+        const auto interleaved = renderOneShot(request);
+        std::vector<float> left(interleaved.size() / 2), right(interleaved.size() / 2);
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            left[i] = interleaved[2 * i];
+            right[i] = interleaved[2 * i + 1];
+        }
+        return hba::kit::measurePrint(left, right, request.sampleRate, hba::kit::PrintFrom::start);
+    };
+    return true;
+}
 
 } // namespace sb
