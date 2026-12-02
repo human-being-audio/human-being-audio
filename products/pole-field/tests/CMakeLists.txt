@@ -1,10 +1,12 @@
 add_executable(pf-core-tests core/CoreTests.cpp)
 hba_build_for_host_only(pf-core-tests)
 target_link_libraries(pf-core-tests PRIVATE pf_core Catch2::Catch2WithMain pf_warnings)
+target_compile_definitions(pf-core-tests PRIVATE PF_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 catch_discover_tests(pf-core-tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(pf-engine-tests
     engine/EngineTests.cpp
+    engine/TruthTests.cpp
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/GainTests.cpp"
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/AdaaTests.cpp"
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/CurveTests.cpp"
@@ -13,7 +15,7 @@ hba_build_for_host_only(pf-engine-tests)
 target_include_directories(pf-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/studio-ui")
 target_link_libraries(pf-engine-tests PRIVATE pf_engine_internal Catch2::Catch2WithMain pf_warnings)
 if(HBA_RTSAN)
-    hba_realtime_suite(pf-engine-tests "[engine]")
+    hba_realtime_suite(pf-engine-tests "[engine]~[timing]")
 else()
     catch_discover_tests(pf-engine-tests DISCOVERY_MODE PRE_TEST)
 endif()
@@ -27,12 +29,24 @@ if(PF_BUILD_PLUGIN)
     endif()
     target_link_libraries(pf-plugin-tests PRIVATE PoleField Catch2::Catch2WithMain pf_warnings)
     catch_discover_tests(pf-plugin-tests DISCOVERY_MODE PRE_TEST)
+endif()
 
-    add_executable(pf-ui-tests ui/CurveEditTests.cpp)
+# The editor: its model held to the engine, and scripted sessions (clicks, drags, typing, carried sources) that each
+# must end with no host gesture left open. Run one with shots to look at it:
+#   build/dev/ui/pf-ui-snapshot --script tests/ui/scripts/stage.txt presets/neuro-chew.json
+if(TARGET pf_ui)
+    add_executable(pf-ui-tests ui/UiTests.cpp "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp")
     hba_build_for_host_only(pf-ui-tests)
-    target_include_directories(pf-ui-tests PRIVATE ${PROJECT_SOURCE_DIR}/ui/src)
-    target_link_libraries(pf-ui-tests PRIVATE pf_ui Catch2::Catch2WithMain pf_warnings)
+    target_include_directories(pf-ui-tests PRIVATE "${PROJECT_SOURCE_DIR}/ui/src" "${PROJECT_SOURCE_DIR}/ui/tools")
+    target_link_libraries(pf-ui-tests PRIVATE pf_ui pf_engine Catch2::Catch2WithMain pf_warnings)
     catch_discover_tests(pf-ui-tests DISCOVERY_MODE PRE_TEST)
+
+    file(GLOB PF_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")
+    foreach(script IN LISTS PF_UI_SCRIPTS)
+        get_filename_component(name "${script}" NAME_WE)
+        add_test(NAME "ui.script.${name}"
+            COMMAND pf-ui-snapshot --script "${script}" --no-shots "${PROJECT_SOURCE_DIR}/presets/neuro-chew.json")
+    endforeach()
 endif()
 
 if(PF_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")

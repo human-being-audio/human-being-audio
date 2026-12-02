@@ -1,0 +1,63 @@
+# Chords (plot x 380..860, y 501..719). F's root is MIDI 41; the pack's chords span -4..+24, so the scale runs from
+# MIDI 34 to 68 up the plot. Scene B (x 540) voice 3 is +14 (MIDI 55, y 584.35).
+param mode 1
+param rootKey 5
+param voicingPack 0
+param morph 0
+param morphAuto 1
+focus 2
+tick 10
+expect scene.B.3 14
+expect scene.custom 0
+# A note moves by as far as the pointer does from where it took hold: taken 8 px above its centre and moved 1 px,
+# it stays (and the chords stay the pack's).
+down 540 576.35
+drag 540 575.35
+up 540 575.35
+expect scene.B.3 14
+expect scene.custom 0
+# Dragged away and back, the chords are the pack's still.
+down 540 584.35
+drag 540 571.5
+drag 540 584.35
+up 540 584.35
+expect scene.B.3 14
+expect scene.custom 0
+# Dragged up two semitones (y 571.5) it lands on +16, and the chords are the player's own.
+down 540 584.35
+drag 540 578
+drag 540 571.5
+up 540 571.5
+expect scene.B.3 16
+expect scene.custom 1
+# Shift leaves it between semitones.
+shift 1
+down 540 571.5
+drag 540 568.3
+up 540 568.3
+shift 0
+expect scene.B.3 16.5 0.25
+# A double-click puts the pack's note back: the chords are the pack's again.
+dbl 540 571
+up 540 571
+expect scene.B.3 14
+expect scene.custom 0
+# Between the notes the next note's morph follows the pointer, through its routes: Mod 1 adds half its +100% at rest
+# (the modulators at their centre), so the pointer at 75% stores 25%. Below 50% is out of reach: Morph goes to 0
+# and the next note starts at 50%, the nearest. (Auto-Morph, Möbius' turn with the loop, lets go in the same step.)
+down 740 650
+expect rest.morph 0.75 0.003
+expect morph 0.25 0.003
+expect morphAuto 0
+drag 620 650
+expect morph 0 0.003
+drag 500 650
+up 500 650
+expect morph 0 0.003
+expect rest.morph 0.5 0.003
+# The tapes: Morph's number (x 924..1060, y 484..530) takes "60%".
+down 944 506
+up 944 506
+type 60%
+expect morph 0.6 0.001
+tick 5

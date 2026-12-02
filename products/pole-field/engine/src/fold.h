@@ -4,6 +4,7 @@
 #pragma once
 
 #include "pf/params.h"
+#include "pf/response.h"
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/control.h>
@@ -78,18 +79,16 @@ public:
             xfade_ = 0.0;
         }
 
-        const double gain = hba::dsp::dbToGain(drive01 * 24.0);
-        const double offset = 0.45 * asym01 * drive01;
+        // Gain, offset, blend and level from the formula the editor draws the transfer with (pf/response.h).
+        const auto stage = response::driveStage(drive01, asym01);
         double dry = 0.0;
         const double shaped =
-            shaper_.process(x, gain, offset, toShaperModel(prev_), toShaperModel(active_), xfade_, dry);
+            shaper_.process(x, stage.gain, stage.offset, toShaperModel(prev_), toShaperModel(active_), xfade_, dry);
         if (xfade_ < 1.0)
             xfade_ = std::min(1.0, xfade_ + xfadeInc_);
 
         const double wet = dc_.process(shaped);
-        const double blend = std::min(1.0, drive01 * 4.0);
-        const double comp = 1.0 / (1.0 + 0.35 * drive01);
-        return (1.0 - blend) * dry + blend * wet * comp;
+        return (1.0 - stage.blend) * dry + stage.blend * wet * stage.comp;
     }
 
   private:

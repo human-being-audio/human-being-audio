@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// What the editor reads of the audio and the engine: the input and output (sample peaks with the shared meter
+// ballistics, Hann-windowed 4096-point spectra), the engine's report (pf/telemetry.h) and the follower's recent
+// levels. The audio thread pushes; the editor's thread updates its Visuals once a frame.
 #pragma once
 
-#include "pf/engine.h"
+#include "pf/telemetry.h"
 #include "pf/ui/model.h"
 
 #include <hba/host/stereo_analysis.h>
@@ -17,39 +20,28 @@ class Analysis {
   public:
     Analysis();
 
-    void push(const float* preInMono, const float* leftOut, const float* rightOut, int numSamples) noexcept;
-
-    struct Status {
-        float gainReductionDb = 0.0f;
-        double ppq = 0.0;
-        double notePpq = 0.0;
-        double freeSec = 0.0;
-        double noteSec = 0.0;
-        int osFactor = 4;
-        std::array<float, kLaneCount> lanePhase{};
-        std::array<float, kLaneCount> laneValue{};
-        Engine::EffectiveState effective{};
-    };
-    void setStatus(const Status& status) noexcept;
+    // Audio thread: the block as it came in and as it went out.
+    void push(const float* inLeft, const float* inRight, const float* outLeft, const float* outRight,
+              int numSamples) noexcept;
+    void setTelemetry(const TelemetrySnapshot& snapshot) noexcept { telemetry_.publish(snapshot); }
     void setSampleRate(double sampleRate) noexcept { sampleRate_.store(sampleRate, std::memory_order_relaxed); }
+    void setLatency(int samples) noexcept { latency_.store(samples, std::memory_order_relaxed); }
 
+    // Editor thread.
     void update(ui::Visuals& visuals, float secondsSinceLastUpdate);
-
-    // Copies the most recent kHistorySize samples (~0.68 s at 48 kHz) of pre-filter mono input for Live Capture
-    // Imprint. Message thread.
+    // The last kHistorySize samples (~0.68 s at 48 kHz) of the input, mono, for a live imprint.
     void snapshotInput(std::vector<float>& destination, double& outSampleRate);
 
   private:
-    enum Channel { left, right, preIn, numChannels };
     static constexpr int kQueueSize = 1 << 15;
     static constexpr int kHistorySize = 1 << 15;
     static constexpr int kFftOrder = 12;
+    using Analyzer = hba::host::StereoAnalyzerBase<2, kQueueSize, kHistorySize, kFftOrder, ui::Visuals::kSpectrumBands>;
 
-    hba::host::StereoAnalyzerBase<numChannels, kQueueSize, kHistorySize, kFftOrder, ui::Visuals::kSpectrumBands> core_;
-    std::array<float, ui::Visuals::kEnvHistoryPoints> envHistory_{};
-
+    Analyzer in_, out_;
+    hba::host::TelemetryChannel<TelemetrySnapshot> telemetry_;
     std::atomic<double> sampleRate_{48000.0};
-    hba::host::TelemetryChannel<Status> status_;
+    std::atomic<int> latency_{0};
 };
 
 } // namespace pf

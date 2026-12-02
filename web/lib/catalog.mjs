@@ -62,23 +62,23 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "rings",
     learnHref: "/learn/pole-field",
-    alt: "Pole Field’s 2D Z-plane unit circle, 14-pole magnitude curve, stereo goniometer, modulation arcs and four movement lanes",
-    body: "Morph fourteen poles and fourteen zeros across twelve 3D filter cubes with polar interpolation, audio-rate FM, envelope following, inter-stage ADAA2 drive, mono Sub Lock and Burg LPC audio imprinting.",
+    alt: "Pole Field’s morph cube with its playing point, the 14-pole response with the sub split, the z-plane’s poles and zeros, the stations and the Morph page’s corner tiles",
+    body: "Drag through a 3D cube of fourteen poles and fourteen zeros and watch them move on the z-plane while the response you hear redraws. Twelve cubes with log-polar interpolation, audio-rate FM, an envelope follower, inter-stage ADAA2 drive, a mono Sub Lock and Burg LPC imprinting.",
     features: [
       [
-        "14-pole Z-plane lattice",
-        "Seven cascaded TPT pole-zero sections in Serial, Hybrid or Parallel topology across eleven curated morph cubes plus an Imprint cube, with Stereo/Mid/Side modes, audio-rate FM, MIDI pitch tracking and CC1/CC74/aftertouch morphing.",
+        "The morph cube is the control",
+        "Drag X and Y across the cube and Z through its depth: the response, its phase and the poles and zeros are drawn from the engine’s own formulas as you move. Seven TPT sections in Serial, Hybrid or Parallel across eleven curated cubes and the Imprint Cube, in Stereo, Mid or Side.",
       ],
       [
-        "Inter-stage ADAA2 drive & Sub Lock",
-        "Place Tube, Clip, Fold, Buchla or Sine saturation before, between or after filter stages with matched 2×/4×/8× HIIR oversampling, mono LR4 Sub Lock and look-ahead safety limiting.",
+        "Drive, Sub Lock and level",
+        "Tube, Clip, Fold, Buchla, Sine and more before, between or after the filter stages with 2×/4×/8× HIIR oversampling, a mono LR4 Sub Lock turned by Fit, look-ahead limiting, input and output meters and the latency shown.",
       ],
       [
-        "Audio imprint, Env lanes & A/B",
-        "Stamp any WAV’s 14th-order Burg LPC pole structure into the Imprint Cube, modulate from internal Input/Sidechain envelope followers, and compare edits with 64-step Undo/Redo and A/B slots.",
+        "Imprint, Motion and macros",
+        "Stamp the 14th-order Burg LPC resonances of a WAV, or of what just came in, into a corner of the Imprint Cube. Four Motion modulators, the envelope follower, MIDI key, bend, CC1, CC74 and aftertouch, and eight macros per preset move anything through a 32-route matrix, each route with its own curve.",
       ],
     ],
-    credits: "Includes 50 factory presets, eight macros, Undo/Redo and A/B compare.",
+    credits: "Includes 50 factory presets with eight macros each, Undo/Redo and A/B compare.",
   },
   cutline: {
     kind: "Drum sequencer & MIDI slicer",
@@ -100,7 +100,7 @@ const PRODUCT_DETAILS = {
     hue: 198,
     bpm: 172,
     form: "helix",
-    alt: "Torus Glide’s interactive 5-voice Möbius ribbon canvas, Scale Gravity rails, live chord capture pills, sound and stereo space core, and two tempo-locked movement lanes",
+    alt: "Torus Glide’s pitch-manifold stage: Shepard-Risset partials climbing under the bell, five chord ribbons bending through scenes A–D, six XY performance worlds, the bell and chord pages, and eight macros",
     body: "Unify bar-locked Shepard-Risset bass spirals, programmable non-pop polyphonic chord bends and hybrid Möbius endless chord glides in one engine. Lock a mono Sub-Anchor beneath 7-octave spirals, bend five voices smoothly through Scale and Just-Intonation Gravity Wells, or stream live MPE.",
     features: [
       [
@@ -109,14 +109,14 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Neuro Notch, Sub-Anchor & Stereo Space",
-        "Seven timbres (Reese Saw, Pure Sine, Formant Choir, Wavefold FM, Pulse Sub, Glass Bell, Super Organ) feeding an LR4 mono Sub-Anchor with harmonic warmth, HIIR oversampled ADAA2 shaping, 4-mode Cytomic SVF (LP 12, LP 24, Bandpass, Neuro Notch) and upper-band Stereo Space.",
+        "Seven timbres (Reese Saw, Pure Sine, Formant Choir, Wavefold FM, Pulse Sub, Glass Bell, Super Organ) feeding an LR4 mono Sub-Anchor with harmonic warmth, HIIR oversampled ADAA2 shaping through eleven shapers, an eight-mode filter (LP 12, LP 24, Bandpass, Neuro Notch, Post-P1, Stagger 5, FreqShift, VariSlope) and an upper-band Hadamard halo.",
       ],
       [
         "Live chord capture, MPE & Drag exports",
         "Hold any MIDI chord and click Cap A–D to capture voicings live, switch scenes via C0–D#0 keyswitches, stream MPE Lower Zone (±48 st), or drag 8× bar-locked .wav loops and 960-PPQ .mid clips straight into your DAW.",
       ],
     ],
-    credits: "Includes 36 factory presets, two drawable movement lanes, Undo/Redo and A/B compare.",
+    credits: "Includes 36 factory presets, eight macros, four Motion modulators, a 32-slot Mod Matrix, Undo/Redo and A/B compare.",
   },
   "strike-body": {
     kind: "Percussion synth",

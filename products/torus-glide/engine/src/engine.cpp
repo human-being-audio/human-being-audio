@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "tg/engine.h"
 
-#include "spiral_math.h"
+#include "tg/pad.h"
 
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
-#include <hba/dsp/oscillator.h>
+#include <hba/dsp/lane_math.h>
 #include <hba/dsp/pitch.h>
 
 #include <algorithm>
@@ -17,46 +17,42 @@ namespace {
 constexpr double kFdnModulationMs = 0.42;
 // Sub Warmth reaches its full low-passed path at 5% (1 / 0.05).
 constexpr double kSubWarmthFadeIn = 20.0;
-
-inline hba::dsp::ShaperModel shaperFromChoice(int idx) noexcept HBA_NONBLOCKING {
-    switch (std::clamp(idx, 0, 10)) {
-    case 0:
-        return hba::dsp::ShaperModel::tube;
-    case 1:
-        return hba::dsp::ShaperModel::buchla;
-    case 2:
-        return hba::dsp::ShaperModel::fold;
-    case 3:
-        return hba::dsp::ShaperModel::sine;
-    case 4:
-        return hba::dsp::ShaperModel::clip;
-    case 5:
-        return hba::dsp::ShaperModel::parabolic;
-    case 6:
-        return hba::dsp::ShaperModel::asymSoft;
-    case 7:
-        return hba::dsp::ShaperModel::asymTube;
-    case 8:
-        return hba::dsp::ShaperModel::wrap;
-    case 9:
-        return hba::dsp::ShaperModel::rectifier;
-    case 10:
-        return hba::dsp::ShaperModel::bounce;
-    }
-    return hba::dsp::ShaperModel::tube;
-}
-
-// Continuous signed velocity warp for the Spiral / Mobius pad X-axis (px is 0..1):
-// 0% -> minVel (reverse), 25% -> 0x exact freeze, 50% -> +1x bar-locked, 100% -> maxVel.
-// Spiral passes -2x / +3x, Mobius -1.5x / +2.5x.
-inline double padVelocityCurve(double px, double minVel, double maxVel) noexcept HBA_NONBLOCKING {
-    if (px < 0.25)
-        return minVel * (1.0 - 4.0 * px);
-    if (px < 0.50)
-        return 4.0 * (px - 0.25);
-    return 1.0 + (maxVel - 1.0) * 2.0 * (px - 0.50);
-}
 } // namespace
+
+void FilterChannel::reset(std::uint32_t seed) noexcept HBA_NONBLOCKING {
+    first_.reset();
+    second_.reset();
+    ladder_.reset(seed);
+    stagger_.reset();
+    shifter_.reset();
+    vari_.reset();
+}
+
+double FilterChannel::process(const manifold::FilterCoefs& c, double x, double shiftSign,
+                              const hba::dsp::HilbertCoefs& hilbert) noexcept HBA_NONBLOCKING {
+    switch (c.mode) {
+    case FilterMode::lp12:
+        return first_.lowpass(c.c1, x);
+    case FilterMode::lp24:
+        return second_.lowpass(c.c1, hba::dsp::softS1Limit(first_.lowpass(c.c1, x), 1.45));
+    case FilterMode::bandpass:
+        return first_.bandpass(c.c1, x) * manifold::kBandpassGain;
+    case FilterMode::neuroNotch: {
+        const double band = first_.bandpass(c.c1, x);
+        const double lift = second_.bandpass(c.c2, x);
+        return x - manifold::kNotchCut * band + manifold::kNotchLift * lift;
+    }
+    case FilterMode::postPole1:
+        return ladder_.process(x, c.g, c.res, 4, true, c.ladderDrive);
+    case FilterMode::stagger5:
+        return stagger_.process(x, c.stagger);
+    case FilterMode::freqShift:
+        return shifter_.process(x, shiftSign * c.shiftHz, c.feedback, hilbert, 1.0);
+    case FilterMode::variSlope:
+        return vari_.process(x, c.vari, c.slope, 0);
+    }
+    return x;
+}
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFactor) {
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
@@ -70,7 +66,7 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
     dcR_.prepare(16.0, sampleRate_);
     limiter_.prepare(sampleRate_);
 
-    // Mutually prime FDN diffusion lengths scaled smoothly with sample rate (zero allocation in process!).
+    // Mutually prime FDN diffusion lengths scaled with the sample rate (allocated here, never in process).
     constexpr std::array<double, kFdnLines> kFdnMs{29.73, 37.15, 43.98, 53.27};
     const int modulationHeadroom =
         std::max(24, static_cast<int>(std::ceil(kFdnModulationMs * 0.001 * sampleRate_)) + 2);
@@ -92,6 +88,15 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     gateOpen_ = false;
     keySwitchScene_ = -1;
     envLevel_ = 0.0;
+    envUnit_ = 0.0;
+    noteCounter_ = 0;
+    noteRandom_ = 0.0;
+    noteSamples_ = 0;
+    notePpq_ = 0.0;
+    freeSamples_ = 0;
+    releasePpq_ = -1.0;
+    gateWasOpen_ = false;
+    prevModSends_.fill(0.0);
     freePpq_ = 0.0;
     retrigPpqOffset_ = 0.0;
     lastTransportPpq_ = 0.0;
@@ -122,6 +127,8 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     for (auto& r : voicePitchRamp_)
         r.snap(41.0);
     voiceRampPrimed_ = false;
+    controlPrimed_ = false;
+    attackMsCached_ = releaseMsCached_ = glideMsCached_ = subCutoffCached_ = -1.0;
 
     for (int v = 0; v < kVoiceCount; ++v) {
         for (int k = 0; k < kOctaveCount; ++k) {
@@ -140,18 +147,8 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     oversamplerR_.reset();
     shaperL_.reset();
     shaperR_.reset();
-    filterL_.reset();
-    filterR_.reset();
-    filter2L_.reset();
-    filter2R_.reset();
-    postP1L_.reset(0x5A170001u);
-    postP1R_.reset(0x5A170002u);
-    stagger5L_.reset();
-    stagger5R_.reset();
-    freqShiftL_.reset();
-    freqShiftR_.reset();
-    variSlopeL_.reset();
-    variSlopeR_.reset();
+    filterL_.reset(0x5A170001u);
+    filterR_.reset(0x5A170002u);
     spaceBufL_.fill(0.0);
     spaceBufR_.fill(0.0);
     spaceWritePos_ = 0;
@@ -185,6 +182,27 @@ int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
     return limiter_.latency() + oversamplerL_.latencySamples();
 }
 
+// The times and the crossover a block starts with before its first control tick has read the routes: the set values.
+void Engine::primeControl(const Params& params) noexcept HBA_NONBLOCKING {
+    const double invSr = 1.0 / sampleRate_;
+    attackMsCached_ = static_cast<double>(params[ParamId::attackMs]);
+    releaseMsCached_ = static_cast<double>(params[ParamId::releaseMs]);
+    glideMsCached_ = static_cast<double>(params[ParamId::glideMs]);
+    attackCoef_ = hba::dsp::onePoleCoef(manifold::attackTau(attackMsCached_), invSr);
+    releaseCoef_ = hba::dsp::onePoleCoef(manifold::releaseTau(releaseMsCached_), invSr);
+    glideCoef_ = hba::dsp::onePoleCoef(manifold::glideTau(glideMsCached_), invSr);
+    subCutoffCached_ = static_cast<double>(params[ParamId::subCutoff]);
+    subSplitCoefs_ = hba::dsp::butterworth(subCutoffCached_, sampleRate_);
+    subWarmthCoefs_ = hba::dsp::butterworth(std::min(280.0, subCutoffCached_ * 2.6), sampleRate_);
+    targetSubAnchor_ = static_cast<double>(params[ParamId::subAnchor]);
+    targetSubWarmth_ = static_cast<double>(params[ParamId::subWarmth]);
+    targetDetuneCt_ = static_cast<double>(params[ParamId::detune]);
+    targetWidth_ = static_cast<double>(params[ParamId::width]);
+    targetOutGain_ = hba::dsp::dbToGain(static_cast<double>(params[ParamId::outputDb]));
+    pulseWidth_ = static_cast<double>(params[ParamId::pulseWidth]);
+    controlPrimed_ = true;
+}
+
 void Engine::process(const Params& params, const Transport& transport, float* outL, float* outR, int numSamples,
                      OutMidiBuffer* mpeOut) noexcept HBA_NONBLOCKING {
     hba::dsp::ScopedFlushDenormals flushDenormals;
@@ -203,6 +221,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             emitMpeAllNotesOff(*mpeOut, 0);
         return;
     }
+    if (!controlPrimed_)
+        primeControl(params);
 
     const double sr = sampleRate_;
     const double invSr = 1.0 / sr;
@@ -212,87 +232,38 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     if (transport.playing)
         freePpq_ = transport.ppq;
 
-    const auto mode = static_cast<Mode>(std::clamp(params.choice(ParamId::mode), 0, 2));
-    const int rootPc = std::clamp(params.choice(ParamId::rootKey), 0, 11);
-    const int scaleIdx = std::clamp(params.choice(ParamId::scale), 0, kScaleCount - 1);
-    const auto spiralDir = static_cast<SpiralDir>(std::clamp(params.choice(ParamId::spiralDir), 0, 2));
-    const int loopBarsIdx = std::clamp(params.choice(ParamId::loopBars), 0, static_cast<int>(kLoopBarBeats.size()) - 1);
-    const double loopBeats = kLoopBarBeats[static_cast<std::size_t>(loopBarsIdx)];
-    const int ratioIdx =
-        std::clamp(params.choice(ParamId::spiralRatio), 0, static_cast<int>(kSpiralRatioSemitones.size()) - 1);
-    const double ratioSemi = kSpiralRatioSemitones[static_cast<std::size_t>(ratioIdx)];
+    // The block's choices (not destinations: they hold for the block).
+    const auto mode = manifold::modeOf(params);
+    const int rootPc = params.choice(ParamId::rootKey);
+    const double loopBeats = manifold::loopBeats(params);
+    const double ratioSemi = manifold::ratioSemitones(params);
     const SpiralChord spiralChord = spiralChordForStack(params.choice(ParamId::spiralStack));
     std::array<double, kVoiceCount> spiralChordRatio{};
     for (std::size_t v = 0; v < spiralChordRatio.size(); ++v)
         spiralChordRatio[v] = std::exp2(spiralChord.intervals[v] / 12.0);
-    const double baseBellWidth = std::clamp(static_cast<double>(params.real(ParamId::bellWidth)) * 0.01, 0.25, 1.0);
-    const double phaseOffset = std::clamp(static_cast<double>(params.real(ParamId::phaseOffset)) * 0.01, 0.0, 1.0);
+    const double phaseOffset = std::clamp(static_cast<double>(params[ParamId::phaseOffset]), 0.0, 1.0);
+    const auto spiralDir = static_cast<SpiralDir>(params.choice(ParamId::spiralDir));
+    const auto timbre = static_cast<TimbreKind>(params.choice(ParamId::timbre));
+    const int driveModel = params.choice(ParamId::driveModel);
+    const int filterModeChoice = params.choice(ParamId::filterMode);
+    const bool useKeySwitch = params.flag(ParamId::keySwitch);
+    const bool retrig = params.flag(ParamId::retrig);
+    const bool useLimiter = params.flag(ParamId::limiter);
+    const bool mpeEnabled = params.flag(ParamId::mpeOut);
+    const int mpeRangeSt = static_cast<int>(kMpeRanges[static_cast<std::size_t>(params.choice(ParamId::mpeRange))]);
 
-    const bool morphAuto = params.flag(ParamId::morphAuto);
-    const double baseMorph = std::clamp(static_cast<double>(params.real(ParamId::morph)) * 0.01, 0.0, 1.0);
-    const double baseGravity = std::clamp(static_cast<double>(params.real(ParamId::gravity)) * 0.01, 0.0, 1.0);
-    const auto gravMode = static_cast<GravityMode>(std::clamp(params.choice(ParamId::gravityMode), 0, 2));
-    const double baseStagger = std::clamp(static_cast<double>(params.real(ParamId::stagger)) * 0.01, 0.0, 1.0);
-    const auto staggerOrder = static_cast<StaggerOrder>(std::clamp(params.choice(ParamId::staggerOrder), 0, 3));
-    const bool anchorSub = params.flag(ParamId::anchorSub);
-
-    const auto timbre = static_cast<TimbreKind>(std::clamp(params.choice(ParamId::timbre), 0, 6));
-    const double baseDetuneCt = std::clamp(static_cast<double>(params.real(ParamId::detune)), 0.0, 45.0);
-    const double baseWidth = std::clamp(static_cast<double>(params.real(ParamId::width)) * 0.01, 0.0, 1.0);
-    const double targetSpaceBase = std::clamp(static_cast<double>(params.real(ParamId::space)) * 0.01, 0.0, 1.0);
-    const double baseSubWarmth = std::clamp(static_cast<double>(params.real(ParamId::subWarmth)) * 0.01, 0.0, 1.0);
-    const double subCutoffHz = std::clamp(static_cast<double>(params.real(ParamId::subCutoff)), 45.0, 120.0);
-    const auto shaperModel = shaperFromChoice(params.choice(ParamId::driveModel));
-    const auto filterMode = static_cast<FilterMode>(std::clamp(params.choice(ParamId::filterMode), 0, 5));
-    const double baseFilterRes = std::clamp(static_cast<double>(params.real(ParamId::filterRes)) * 0.01, 0.0, 0.92);
-    const double baseRissetGate = std::clamp(static_cast<double>(params.real(ParamId::rissetGate)) * 0.01, 0.0, 1.0);
-
-    // 2D Playable Pitch-Manifold Pad state
-    const auto padProg =
-        static_cast<PadProgram>(std::clamp(params.choice(ParamId::padProgram), 0, kPadProgramCount - 1));
-    const double targetPadX = std::clamp(static_cast<double>(params.real(ParamId::padX)) * 0.01, 0.0, 1.0);
-    const double targetPadY = std::clamp(static_cast<double>(params.real(ParamId::padY)) * 0.01, 0.0, 1.0);
+    // The 2D Pitch-Manifold Pad
+    const auto padProg = static_cast<PadProgram>(params.choice(ParamId::padProgram));
+    const double targetPadX = std::clamp(static_cast<double>(params[ParamId::padX]), 0.0, 1.0);
+    const double targetPadY = std::clamp(static_cast<double>(params[ParamId::padY]), 0.0, 1.0);
     const bool padEngaged = params.flag(ParamId::padTouch) || params.flag(ParamId::padHold);
 
-    const double glideTau = std::max(0.001, static_cast<double>(params.real(ParamId::glideMs)) * 0.001);
-    const double glideCoef = hba::dsp::onePoleCoef(glideTau, invSr);
     const double smoothFast = hba::dsp::onePoleCoef(0.008, invSr);
     const double smoothPad = hba::dsp::onePoleCoef(0.014, invSr);
     const double voicePitchCoef = hba::dsp::onePoleCoef(0.0022, invSr);
-    const double attackCoef =
-        hba::dsp::onePoleCoef(std::max(0.001, static_cast<double>(params.real(ParamId::attackMs)) * 0.001), invSr);
-    const double releaseCoef =
-        hba::dsp::onePoleCoef(std::max(0.008, static_cast<double>(params.real(ParamId::releaseMs)) * 0.001), invSr);
-
-    const int lane1Idx = std::clamp(params.choice(ParamId::lane1Rate), 0, static_cast<int>(kLoopBarBeats.size()) - 1);
-    const double lane1Beats = kLoopBarBeats[static_cast<std::size_t>(lane1Idx)];
-    const double lane1Depth = static_cast<double>(params.real(ParamId::lane1Depth)) * 0.01;
-    const auto lane1Target = static_cast<LaneTarget>(std::clamp(params.choice(ParamId::lane1Target), 0, 6));
-
-    const int lane2Idx = std::clamp(params.choice(ParamId::lane2Rate), 0, static_cast<int>(kLane2BarBeats.size()) - 1);
-    const double lane2Beats = kLane2BarBeats[static_cast<std::size_t>(lane2Idx)];
-    const double lane2Depth = static_cast<double>(params.real(ParamId::lane2Depth)) * 0.01;
-    const auto lane2Target = static_cast<LaneTarget>(std::clamp(params.choice(ParamId::lane2Target), 0, 6));
-
-    const bool retrig = params.flag(ParamId::retrig);
-    const bool useKeySwitch = params.flag(ParamId::keySwitch);
-    const bool useLimiter = params.flag(ParamId::limiter);
-    const bool mpeEnabled = params.flag(ParamId::mpeOut);
-    const int mpeRangeSt =
-        static_cast<int>(kMpeRanges[static_cast<std::size_t>(std::clamp(params.choice(ParamId::mpeRange), 0, 2))]);
-    const double targetOutGain = hba::dsp::dbToGain(static_cast<double>(params.real(ParamId::outputDb)));
-    const double targetSubAnchorBase =
-        std::clamp(static_cast<double>(params.real(ParamId::subAnchor)) * 0.01, 0.0, 1.0);
-    const double targetBellCenter = std::clamp(static_cast<double>(params.real(ParamId::bellCenter)), 80.0, 2400.0);
-    const double targetFilterBase = std::clamp(static_cast<double>(params.real(ParamId::filterHz)), 120.0, 16000.0);
-    const double targetDriveBase = std::clamp(static_cast<double>(params.real(ParamId::drive)) * 0.01, 0.0, 1.0);
-
-    const hba::dsp::SvfCoefs subSplitCoefs = hba::dsp::butterworth(subCutoffHz, sr);
-    const hba::dsp::SvfCoefs subWarmthCoefs = hba::dsp::butterworth(std::min(280.0, subCutoffHz * 2.6), sr);
     const double fdnLpCoef = hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * 5400.0), invSr);
     const double fdnHpCoef = hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * 155.0), invSr);
 
-    constexpr int kControlInterval = 32;
     const double ctrlDt = invSr * kControlInterval;
     const double ctrlCoef55ms = hba::dsp::onePoleCoef(0.055, ctrlDt);
     const double ctrlCoef10ms = hba::dsp::onePoleCoef(0.010, ctrlDt);
@@ -300,49 +271,55 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const double ctrlCoef15ms = hba::dsp::onePoleCoef(0.015, ctrlDt);
     const int mpeThrottleSamples = std::max(64, static_cast<int>(sr * 0.0025));
 
-    // Control variables cached per sub-block
+    // The modulators as set; each tick moves their destinations (speed, phase, depth...) by the routes.
+    const ModConfigs baseModCfgs = modConfigs(params);
+    bool anyModOn = false;
+    for (const auto& cfg : baseModCfgs)
+        anyModOn = anyModOn || cfg.on;
+    int activeRoutes = 0;
+    for (const auto& route : routes_)
+        activeRoutes += route.active() ? 1 : 0;
+
+    // Control values cached per tick
     double curSpiralPos = 0.0;
     double curBarPhase = 0.0;
-    double curMorph = baseMorph;
-    double curGravity = baseGravity;
-    double curStagger = baseStagger;
-    double curBellWidth = baseBellWidth;
-    double curDrive = targetDriveBase;
-    double curSpace = targetSpaceBase;
-    double curSubWarmth = baseSubWarmth;
-    double curFilterHz = targetFilterBase;
-    double curFormantRatio = std::clamp(1.6 + std::log2(std::max(120.0, curFilterHz) / 120.0) * 0.68, 1.6, 6.2);
+    double curMorph = static_cast<double>(params[ParamId::morph]);
+    double curBellWidth = static_cast<double>(params[ParamId::bellWidth]);
+    double curDrive = static_cast<double>(params[ParamId::drive]);
+    double curSpace = static_cast<double>(params[ParamId::space]);
+    double curFilterHz = static_cast<double>(params[ParamId::filterHz]);
+    double curFormantRatio = manifold::formantRatio(curFilterHz);
     double curRevMix = std::pow(curSpace, 1.25) * 0.48;
-    double curBellCenter = targetBellCenter;
+    double curBellCenter = static_cast<double>(params[ParamId::bellCenter]);
     double curBellLog2 = std::log2(curBellCenter);
-    double curRissetGate = baseRissetGate;
-    double curLane1Val = 0.0;
-    double curLane2Val = 0.0;
-    double curLane1Phase = 0.0;
-    double curLane2Phase = 0.0;
-    double targetSubAnchorEff = targetSubAnchorBase;
-    double targetDetuneCtEff = baseDetuneCt;
-    double targetWidthEff = baseWidth;
+    double curRissetGate = static_cast<double>(params[ParamId::rissetGate]);
     double voidShimmerAmt = 0.0;
     double cachedDetuneCt = -1.0e9;
     double cachedDetuneRatio = 1.0;
     int curActiveScene = 0;
     std::array<double, kVoiceCount> targetVoicePitches{};
-    const double initQ = 0.707 + baseFilterRes * baseFilterRes * 7.5;
-    double curFilterRes = baseFilterRes;
-    double curFilterG = std::tan(hba::dsp::kPi * std::clamp(curFilterHz / sr, 1.0e-4, 0.45));
-    hba::dsp::SvfCoefs filterCoefs = hba::dsp::SvfCoefs::make(curFilterHz, initQ, sr);
-    hba::dsp::SvfCoefs filter2Coefs =
-        hba::dsp::SvfCoefs::make(std::min(16000.0, curFilterHz * 1.85), std::max(0.707, initQ * 0.85), sr);
+    manifold::FilterCoefs filterCoefs = manifold::filterCoefs(params, sr);
+    manifold::DriveStage driveStage = manifold::driveStage(driveModel, curDrive);
+
+    // The last tick's report.
+    Params reportPlayed = params;
+    ModSourceValues reportSources{};
+    std::array<float, kModSlotCount> reportRoutes{};
+    std::array<float, kModCount> reportModValue{};
+    std::array<float, kModCount> reportModPhase{};
+    ModConfigs reportCfgs = baseModCfgs;
+    hba::dsp::LaneClock reportClock{};
 
     float blockPeakL = 0.0f;
     float blockPeakR = 0.0f;
     float blockSubPeak = 0.0f;
     double blockRmsSum = 0.0;
+    double blockLimiterGain = 1.0;
     double lastGateEnv = 1.0;
     double lastEffectiveBellLog2 = curBellLog2;
     double lastSpiralVel = 1.0;
     double lastPadAmt = 0.0;
+    double lastRootMidi = rootMidiSmooth_.value();
 
     for (int i = 0; i < numSamples; ++i) {
         const double ppqNow = transport.playing ? (transport.ppq + static_cast<double>(i) * beatsPerSample) : freePpq_;
@@ -356,17 +333,23 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         const double padY = padYSmooth_.step(targetPadY, smoothFast);
         lastPadAmt = padAmt;
 
-        // Envelope: active whenever MIDI keys are held OR the playable X/Y Manifold / Drone is engaged!
+        // Envelope: active whenever MIDI keys are held or the X/Y Manifold / Drone is engaged.
         const bool anyGate = gateOpen_ || padEngaged;
+        if (anyGate && !gateWasOpen_ && !gateOpen_)
+            openNoteClock(); // the pad opened the gate: its drone is a note to the modulators
+        gateWasOpen_ = anyGate;
         const double envTarget = anyGate ? (gateOpen_ ? static_cast<double>(velocity_) : 0.92) : 0.0;
-        envLevel_ += (anyGate ? attackCoef : releaseCoef) * (envTarget - envLevel_);
+        const double envCoef = anyGate ? attackCoef_ : releaseCoef_;
+        envLevel_ += envCoef * (envTarget - envLevel_);
+        envUnit_ += envCoef * ((anyGate ? 1.0 : 0.0) - envUnit_);
 
-        // Root MIDI note: MIDI keys always take priority; Drone/Touch anchors smoothly to Root Key Octave 2!
+        // Root MIDI note: MIDI keys always take priority; Drone/Touch anchors to the Root Key's octave 2.
         const double baseNoteMidi = gateOpen_ ? static_cast<double>(currentNote_) : static_cast<double>(36 + rootPc);
         const double targetRootMidi = baseNoteMidi + static_cast<double>(pitchBendSt_);
-        const double rootMidi = rootMidiSmooth_.step(targetRootMidi, glideCoef);
+        const double rootMidi = rootMidiSmooth_.step(targetRootMidi, glideCoef_);
+        lastRootMidi = rootMidi;
 
-        // Continuous sample-rate loop cycle integrator (zero stair-stepping, bar-locked when pad inactive!)
+        // Sample-rate loop cycle integrator (bar-locked while the pad is not moving it)
         const double relPpq = retrig ? std::max(0.0, ppqNow - retrigPpqOffset_) : ppqNow;
         const double rawCycles = (relPpq / loopBeats) + phaseOffset;
         double dCycle = 0.0;
@@ -380,195 +363,146 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
 
         const double curVel = spiralVelSmooth_.step(targetSpiralVel_, smoothFast);
         lastSpiralVel = curVel;
-        if (padAmt > 1e-4 && (padProg == PadProgram::spiral || padProg == PadProgram::mobius)) {
+        if (padAmt > pad::kEngaged && (padProg == PadProgram::spiral || padProg == PadProgram::mobius)) {
             if (mode == Mode::spiral)
                 padSpiralOffset_ += (curVel - 1.0) * dCycle;
             else if (mode == Mode::mobius)
                 padMobiusOffset_ += (curVel - 1.0) * dCycle;
         }
 
-        const double effSpiralCycle = rawCycles + padSpiralOffset_;
-        curBarPhase = hba::dsp::frac(effSpiralCycle);
-        if (spiralDir == SpiralDir::rise)
-            curSpiralPos = effSpiralCycle;
-        else if (spiralDir == SpiralDir::fall)
-            curSpiralPos = -effSpiralCycle;
-        else
-            curSpiralPos = 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * curBarPhase);
+        // Spiral's bank moves every sample (the loop's phase with the pad's offset).
+        {
+            const double cycles = rawCycles + padSpiralOffset_;
+            curBarPhase = hba::dsp::frac(cycles);
+            curSpiralPos = spiralDir == SpiralDir::rise   ? cycles
+                           : spiralDir == SpiralDir::fall ? -cycles
+                                                          : 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * curBarPhase);
+        }
 
-        // Update modulation lanes, X/Y macro mapping, chord manifold, and filter coefficients every 32 samples
+        // The modulators' clocks: the host's position, the note's time since it opened the gate (quarters and
+        // seconds), a free-running count, and the note time of the release.
+        const double noteSec = static_cast<double>(noteSamples_) * invSr;
+        // The note's time in quarters, counted sample by sample at the tempo of each: a tempo change moves it on at
+        // the new tempo, it never rescales the time already played.
+        const double notePpq = notePpq_;
+        const double freeSec = static_cast<double>(freeSamples_) * invSr;
+        if (!anyGate && releasePpq_ < 0.0)
+            releasePpq_ = notePpq;
+        ++noteSamples_;
+        notePpq_ += beatsPerSample;
+        ++freeSamples_;
+
+        // Every control tick: the sources, the modulators, the routes, the pad's world, the smoothed targets, the
+        // chord and the filter's coefficients.
         if ((i & (kControlInterval - 1)) == 0) {
             const int rampSteps = std::min(kControlInterval, numSamples - i);
-            curLane1Phase = hba::dsp::frac(relPpq / lane1Beats);
-            curLane2Phase = hba::dsp::frac(relPpq / lane2Beats);
-            curLane1Val = static_cast<double>(hba::dsp::evaluate(curves_[0], curLane1Phase));
-            curLane2Val = static_cast<double>(hba::dsp::evaluate(curves_[1], curLane2Phase));
+            const bool lastTick = i + kControlInterval >= numSamples;
 
-            double modMorph = 0.0;
-            double modBell = 0.0;
-            double modFilter = 0.0;
-            double modDrive = 0.0;
-            double modGrav = 0.0;
-            double modGate = 0.0;
-            double modSpace = 0.0;
+            ModSourceValues src{};
+            src[static_cast<std::size_t>(ModSource::ampEnv)] = std::clamp(envUnit_, 0.0, 1.0);
+            src[static_cast<std::size_t>(ModSource::velocity)] = static_cast<double>(velocity_);
+            src[static_cast<std::size_t>(ModSource::note)] = noteSourceValue(baseNoteMidi);
+            src[static_cast<std::size_t>(ModSource::wheel)] = static_cast<double>(modWheel_);
+            src[static_cast<std::size_t>(ModSource::pressure)] = static_cast<double>(aftertouch_);
+            src[static_cast<std::size_t>(ModSource::slide)] = (static_cast<double>(timbreCc_) - 0.5) * 2.0;
+            src[static_cast<std::size_t>(ModSource::random)] = noteRandom_;
+            src[static_cast<std::size_t>(ModSource::padX)] = padX;
+            src[static_cast<std::size_t>(ModSource::padY)] = padY;
+            for (int k = 0; k < kMacroCount; ++k)
+                src[static_cast<std::size_t>(macroSource(k))] =
+                    std::clamp(static_cast<double>(params[macroParam(k)]), 0.0, 1.0);
+            for (int m = 0; m < kModCount; ++m)
+                src[static_cast<std::size_t>(modulatorSource(m))] = prevModSends_[static_cast<std::size_t>(m)];
 
-            const auto applyLane = [&](LaneTarget tgt, double val, double depth) noexcept HBA_NONBLOCKING {
-                const double uni = 0.5 * (val + 1.0);
-                const double bi = val;
-                switch (tgt) {
-                case LaneTarget::morph:
-                    modMorph += (morphAuto ? uni * depth : bi * 0.5 * depth);
-                    break;
-                case LaneTarget::bellCenter:
-                    modBell += bi * depth;
-                    break;
-                case LaneTarget::filter:
-                    modFilter += bi * depth;
-                    break;
-                case LaneTarget::drive:
-                    modDrive += bi * depth;
-                    break;
-                case LaneTarget::gravity:
-                    modGrav += bi * depth;
-                    break;
-                case LaneTarget::rissetGate:
-                    modGate += uni * depth;
-                    break;
-                case LaneTarget::space:
-                    modSpace += bi * depth;
-                    break;
+            // Pass 1: the routes (the modulators' last sends among them) move the modulators' own settings.
+            const hba::dsp::LaneClock clock{ppqNow, notePpq, freeSec, noteSec, releasePpq_, noteCounter_};
+            ModConfigs liveCfgs = baseModCfgs;
+            if (anyModOn || lastTick) {
+                liveCfgs = runModulators(params, routes_, curves_, clock, src);
+                for (int m = 0; m < kModCount; ++m) {
+                    const auto mi = static_cast<std::size_t>(m);
+                    const double send = src[static_cast<std::size_t>(modulatorSource(m))];
+                    prevModSends_[mi] = send;
+                    if (lastTick) {
+                        reportModValue[mi] = static_cast<float>(send);
+                        reportModPhase[mi] = static_cast<float>(hba::dsp::resolveLanePhase(liveCfgs, m, clock));
+                    }
                 }
-            };
-            applyLane(lane1Target, curLane1Val, lane1Depth);
-            applyLane(lane2Target, curLane2Val, lane2Depth);
-
-            // Compute X/Y Manifold Pad macro overrides/offsets (exact 0 effect when padAmt == 0!)
-            targetSpiralVel_ = 1.0;
-            double padBellOct = 0.0;
-            double padFilterOct = 0.0;
-            double padResAdd = 0.0;
-            double padDriveAdd = 0.0;
-            double padSpaceTarget = targetSpaceBase + modSpace * 0.5;
-            double padGateTarget = baseRissetGate + modGate * 0.65;
-            double padGravTarget = baseGravity + modGrav * 0.5;
-            double padStaggerTarget = baseStagger;
-            double padBellWidthTarget = baseBellWidth;
-            targetSubAnchorEff = targetSubAnchorBase;
-            curSubWarmth = baseSubWarmth;
-            targetDetuneCtEff = baseDetuneCt;
-            targetWidthEff = baseWidth;
-            voidShimmerAmt = 0.0;
-
-            if (padAmt > 1e-4) {
-                switch (padProg) {
-                case PadProgram::spiral:
-                    targetSpiralVel_ = 1.0 + padAmt * (padVelocityCurve(padX, -2.0, 3.0) - 1.0);
-                    padBellOct = padAmt * (padY - 0.5) * 3.2;
-                    padFilterOct = padAmt * (padY - 0.45) * 3.4;
-                    padSpaceTarget += padAmt * padY * 0.35;
-                    break;
-                case PadProgram::mobius:
-                    targetSpiralVel_ = 1.0 + padAmt * (padVelocityCurve(padX, -1.5, 2.5) - 1.0);
-                    padGravTarget = padGravTarget + padAmt * (padY - padGravTarget);
-                    padSpaceTarget += padAmt * (0.18 + 0.55 * padY);
-                    targetWidthEff = std::clamp(baseWidth + padAmt * 0.35 * padY, 0.0, 1.0);
-                    padFilterOct = padAmt * (padY - 0.4) * 2.2;
-                    break;
-                case PadProgram::copedent:
-                    padStaggerTarget = baseStagger + padAmt * (padY - baseStagger);
-                    padFilterOct = padAmt * (padY - 0.4) * 2.6;
-                    padSpaceTarget += padAmt * padY * 0.42;
-                    break;
-                case PadProgram::abyss:
-                    padBellOct = -padAmt * padX * 2.2;
-                    targetSubAnchorEff = std::clamp(
-                        targetSubAnchorBase + padAmt * (1.0 - targetSubAnchorBase) * (0.35 + 0.65 * padX), 0.0, 1.0);
-                    curSubWarmth = std::clamp(baseSubWarmth + padAmt * (0.90 - baseSubWarmth) * padX, 0.0, 1.0);
-                    padDriveAdd = padAmt * (0.72 * padY - 0.10);
-                    padFilterOct = padAmt * ((padY - 0.5) * 3.2 - 0.8 * padX);
-                    padResAdd = padAmt * 0.32 * padY;
-                    break;
-                case PadProgram::risset:
-                    padGateTarget = padGateTarget + padAmt * (0.96 * padX - padGateTarget);
-                    padFilterOct = padAmt * (padY - 0.45) * 3.2;
-                    padResAdd = padAmt * 0.38 * padY;
-                    padBellWidthTarget =
-                        std::clamp(baseBellWidth + padAmt * (0.40 + 0.55 * padY - baseBellWidth), 0.25, 1.0);
-                    break;
-                case PadProgram::voidSpace:
-                    padSpaceTarget = padSpaceTarget + padAmt * (0.18 + 0.82 * padX - padSpaceTarget);
-                    voidShimmerAmt = padAmt * (0.25 + 0.75 * padX);
-                    targetDetuneCtEff = std::clamp(baseDetuneCt + padAmt * 22.0 * padY, 0.0, 45.0);
-                    targetWidthEff = std::clamp(baseWidth + padAmt * (1.0 - baseWidth) * (0.4 + 0.6 * padY), 0.0, 1.0);
-                    padFilterOct = padAmt * (padY - 0.35) * 2.4;
-                    break;
-                }
+            } else {
+                prevModSends_.fill(0.0);
             }
 
-            // Morph position (0..1) — honors KeySwitch C0..D#0 and Copedent X-axis scrub!
-            double rawMorph = baseMorph + static_cast<double>(modWheel_) + modMorph;
-            if (padAmt > 1e-4 && padProg == PadProgram::copedent)
-                rawMorph = rawMorph + padAmt * (padX - std::clamp(rawMorph, 0.0, 1.0));
+            // Pass 2: every route, then the pad's world.
+            std::array<float, kModSlotCount> routeSends{};
+            Params played = params;
+            if (activeRoutes > 0)
+                played = applySumsUnclamped(params, modSums(routes_, src, routeSends));
+            const pad::Moves padMoves = pad::apply(padProg, padAmt, padX, padY, played);
+            const double morphBeforeClamp = static_cast<double>(played[ParamId::morph]);
+            clampDestinations(played);
+            if (mode == Mode::mobius)
+                played[ParamId::morph] = static_cast<float>(mobiusMorph(params, routes_, src, morphBeforeClamp));
+            targetSpiralVel_ = padMoves.velocity;
+            voidShimmerAmt = padMoves.shimmer;
 
+            // The scenes' morph position: a key switch glides to its scene; Mobius turns with the loop (Auto-Morph)
+            // or sits where Morph puts it; Copedent follows Morph, smoothed.
+            const manifold::Position position =
+                manifold::positionAt(played, rootMidi, rawCycles, padSpiralOffset_, padMobiusOffset_);
             if (useKeySwitch && keySwitchScene_ >= 0 && mode != Mode::spiral) {
                 const double targetKS = static_cast<double>(keySwitchScene_) /
                                         static_cast<double>(mode == Mode::mobius ? kSceneCount : (kSceneCount - 1));
                 curMorph = morphSmooth_.step(targetKS, ctrlCoef55ms);
             } else if (mode == Mode::mobius) {
-                const double mobCycle =
-                    morphAuto ? (rawCycles + padMobiusOffset_ + baseMorph + static_cast<double>(modWheel_))
-                              : (rawMorph + padMobiusOffset_);
-                const double dirMob = (spiralDir == SpiralDir::fall) ? -mobCycle : mobCycle;
-                curMorph = hba::dsp::frac(dirMob);
+                curMorph = position.morph;
                 morphSmooth_.snap(curMorph);
-                mobiusCycleOffset_ = static_cast<int>(std::floor(dirMob));
+                mobiusCycleOffset_ = position.mobiusCycle;
             } else {
-                curMorph = morphSmooth_.step(std::clamp(rawMorph, 0.0, 1.0), ctrlCoef10ms);
+                curMorph = morphSmooth_.step(position.morph, ctrlCoef10ms);
             }
 
-            curGravity = std::clamp(padGravTarget, 0.0, 1.0);
-            curStagger = std::clamp(padStaggerTarget, 0.0, 1.0);
-            curBellWidth = padBellWidthTarget;
-            curDrive = driveSmooth_.step(
-                std::clamp(targetDriveBase + modDrive * 0.5 + padDriveAdd + static_cast<double>(aftertouch_) * 0.25,
-                           0.0, 1.0),
-                ctrlCoef12ms);
-            curSpace = spaceSmooth_.step(std::clamp(padSpaceTarget, 0.0, 1.0), ctrlCoef15ms);
-            curBellCenter = bellCenterSmooth_.step(
-                std::clamp(targetBellCenter * std::pow(2.0, modBell * 2.0 + padBellOct), 80.0, 3200.0), ctrlCoef12ms);
+            curBellWidth = static_cast<double>(played[ParamId::bellWidth]);
+            curDrive = driveSmooth_.step(static_cast<double>(played[ParamId::drive]), ctrlCoef12ms);
+            curSpace = spaceSmooth_.step(static_cast<double>(played[ParamId::space]), ctrlCoef15ms);
+            curBellCenter = bellCenterSmooth_.step(static_cast<double>(played[ParamId::bellCenter]), ctrlCoef12ms);
             curBellLog2 = std::log2(curBellCenter);
-            const double filterModOct = modFilter * 3.0 + padFilterOct + (static_cast<double>(timbreCc_) - 0.5) * 2.0;
-            curFilterHz = filterSmooth_.step(std::clamp(targetFilterBase * std::pow(2.0, filterModOct), 100.0, 18000.0),
-                                             ctrlCoef10ms);
-            curFormantRatio = std::clamp(1.6 + std::log2(std::max(120.0, curFilterHz) / 120.0) * 0.68, 1.6, 6.2);
+            curFilterHz = filterSmooth_.step(static_cast<double>(played[ParamId::filterHz]), ctrlCoef10ms);
+            curFormantRatio = manifold::formantRatio(curFilterHz);
             curRevMix = std::pow(curSpace, 1.25) * (0.48 + 0.20 * voidShimmerAmt);
-            curRissetGate = std::clamp(padGateTarget, 0.0, 1.0);
+            curRissetGate = static_cast<double>(played[ParamId::rissetGate]);
+            filterCoefs = manifold::filterCoefs(filterModeChoice, curFilterHz,
+                                                static_cast<double>(played[ParamId::filterRes]), curDrive, sr);
+            driveStage = manifold::driveStage(driveModel, curDrive);
 
-            const double effFilterRes = std::clamp(baseFilterRes + padResAdd, 0.0, 0.94);
-            curFilterRes = effFilterRes;
-            curFilterG = std::tan(hba::dsp::kPi * std::clamp(curFilterHz / sr, 1.0e-4, 0.45));
-            const double filterQ = 0.707 + effFilterRes * effFilterRes * 7.5;
-            filterCoefs = hba::dsp::SvfCoefs::make(curFilterHz, filterQ, sr);
-            filter2Coefs = hba::dsp::SvfCoefs::make(std::clamp(curFilterHz * 1.85, 160.0, 18000.0),
-                                                    std::max(0.707, filterQ * 0.85), sr);
+            targetSubAnchor_ = static_cast<double>(played[ParamId::subAnchor]);
+            targetSubWarmth_ = static_cast<double>(played[ParamId::subWarmth]);
+            targetDetuneCt_ = static_cast<double>(played[ParamId::detune]);
+            targetWidth_ = static_cast<double>(played[ParamId::width]);
+            targetOutGain_ = hba::dsp::dbToGain(static_cast<double>(played[ParamId::outputDb]));
+            pulseWidth_ = static_cast<double>(played[ParamId::pulseWidth]);
+            if (const double ms = static_cast<double>(played[ParamId::attackMs]); ms != attackMsCached_) {
+                attackMsCached_ = ms;
+                attackCoef_ = hba::dsp::onePoleCoef(manifold::attackTau(ms), invSr);
+            }
+            if (const double ms = static_cast<double>(played[ParamId::releaseMs]); ms != releaseMsCached_) {
+                releaseMsCached_ = ms;
+                releaseCoef_ = hba::dsp::onePoleCoef(manifold::releaseTau(ms), invSr);
+            }
+            if (const double ms = static_cast<double>(played[ParamId::glideMs]); ms != glideMsCached_) {
+                glideMsCached_ = ms;
+                glideCoef_ = hba::dsp::onePoleCoef(manifold::glideTau(ms), invSr);
+            }
+            if (const double hz = static_cast<double>(played[ParamId::subCutoff]); hz != subCutoffCached_) {
+                subCutoffCached_ = hz;
+                subSplitCoefs_ = hba::dsp::butterworth(hz, sr);
+                subWarmthCoefs_ = hba::dsp::butterworth(std::min(280.0, hz * 2.6), sr);
+            }
 
             if (mode == Mode::spiral) {
                 curActiveScene = 0;
-                const int activeChords = spiralChord.count;
-                // The partial bank sounds frac(curSpiralPos) of a ratio step: a rising
-                // saw for Rise, a falling one for Fall. Pendulum's 0..1 swing is used
-                // as is so the bend turns round instead of wrapping at its top.
-                const double spiralStep =
-                    spiralDir == SpiralDir::pendulum ? curSpiralPos : hba::dsp::frac(curSpiralPos);
-                for (int v = 0; v < kVoiceCount; ++v) {
-                    const int ci = std::min(v, activeChords - 1);
-                    targetVoicePitches[static_cast<std::size_t>(v)] =
-                        rootMidi + spiralChord.intervals[static_cast<std::size_t>(ci)] + spiralStep * ratioSemi;
-                }
+                targetVoicePitches = manifold::spiralVoicePitches(played, rootMidi, curSpiralPos);
             } else {
-                const MorphEval eval =
-                    evaluateMorphPitches(matrix_, rootMidi, rootPc, scaleIdx, curMorph, curGravity, gravMode,
-                                         curStagger, staggerOrder, anchorSub, mode == Mode::mobius);
+                const MorphEval eval = manifold::chordPitches(played, matrix_, rootMidi, curMorph);
                 curActiveScene = eval.activeScene;
                 targetVoicePitches = eval.pitches;
                 const double cycleShift = mode == Mode::mobius ? static_cast<double>(mobiusCycleOffset_) * 12.0 : 0.0;
@@ -585,23 +519,54 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                 voiceRampPrimed_ = true;
             }
 
-            // Update MPE Lower Zone MIDI output cleanly at throttled intervals
+            // MPE Lower Zone MIDI output at throttled intervals: the voices as they sound, Möbius' whole turns included
+            // (as the dragged MIDI file and the telemetry have them), so a turn bends on instead of jumping back.
             if (mpeOut != nullptr && mpeEnabled) {
                 mpeThrottleCounter_ -= kControlInterval;
                 if (mpeThrottleCounter_ <= 0 || !anyGate) {
-                    updateMpeVoices(*mpeOut, i, targetVoicePitches, envLevel_ > 1e-4 && anyGate, mpeRangeSt,
+                    std::array<double, kVoiceCount> mpePitches = targetVoicePitches;
+                    if (mode == Mode::mobius)
+                        for (auto& pitch : mpePitches)
+                            pitch += 12.0 * static_cast<double>(mobiusCycleOffset_);
+                    updateMpeVoices(*mpeOut, i, mpePitches, envLevel_ > 1e-4 && anyGate, mpeRangeSt,
                                     std::clamp(std::log2(curFilterHz / 120.0) / std::log2(16000.0 / 120.0), 0.0, 1.0));
                     mpeThrottleCounter_ = mpeThrottleSamples;
                 }
             } else if (mpeOut != nullptr && !mpeEnabled) {
                 emitMpeAllNotesOff(*mpeOut, i);
             }
+
+            if (lastTick) {
+                // As played: the smoothed values where the engine smooths, wrapping destinations wrapped.
+                played[ParamId::drive] = static_cast<float>(curDrive);
+                played[ParamId::space] = static_cast<float>(curSpace);
+                played[ParamId::bellCenter] = static_cast<float>(curBellCenter);
+                played[ParamId::filterHz] = static_cast<float>(curFilterHz);
+                if (mode == Mode::copedent)
+                    played[ParamId::morph] = static_cast<float>(curMorph);
+                // The modulators' own settings as they ran this tick (moved by the routes' previous sends): the
+                // phase wrapped into range, Speed in the step it plays.
+                for (int m = 0; m < kModCount; ++m) {
+                    const auto& cfg = liveCfgs[static_cast<std::size_t>(m)];
+                    played[modParam(m, ModField::phase)] = static_cast<float>(cfg.phaseDeg);
+                    played[modParam(m, ModField::depth)] = static_cast<float>(cfg.depth);
+                    played[modParam(m, ModField::hz)] = static_cast<float>(cfg.hz);
+                    played[modParam(m, ModField::sustain)] = static_cast<float>(cfg.sustain);
+                    played[modParam(m, ModField::speed)] = static_cast<float>(hba::dsp::laneSpeedStep(cfg.speed));
+                    played[modParam(m, ModField::swing)] = static_cast<float>(cfg.swing);
+                }
+                reportPlayed = played;
+                reportSources = src;
+                reportRoutes = routeSends;
+                reportCfgs = liveCfgs;
+                reportClock = clock;
+            }
         }
 
-        const double subAnchor = subAnchorSmooth_.step(targetSubAnchorEff, smoothFast);
-        const double outGain = outputGainSmooth_.step(targetOutGain, smoothFast);
-        const double effDetuneCt = detuneSmooth_.step(targetDetuneCtEff, smoothFast);
-        const double effWidth = widthSmooth_.step(targetWidthEff, smoothFast);
+        const double subAnchor = subAnchorSmooth_.step(targetSubAnchor_, smoothFast);
+        const double outGain = outputGainSmooth_.step(targetOutGain_, smoothFast);
+        const double effDetuneCt = detuneSmooth_.step(targetDetuneCt_, smoothFast);
+        const double effWidth = widthSmooth_.step(targetWidth_, smoothFast);
         if (std::abs(effDetuneCt - cachedDetuneCt) > 1.0e-9) {
             cachedDetuneRatio = std::pow(2.0, (effDetuneCt * 0.5) / 1200.0);
             cachedDetuneCt = effDetuneCt;
@@ -621,10 +586,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             silentTailSamples_ = 0;
         }
 
-        const double formantRatio = curFormantRatio;
-        const double foldAmt = 0.2 + curDrive * 0.8;
-        const double pw = 0.5 + 0.28 * std::sin(hba::dsp::kTwoPi * curLane2Phase);
-
         double sumBodyL = 0.0;
         double sumBodyR = 0.0;
         double sumSub = 0.0;
@@ -642,9 +603,9 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             effWidth,
             voicePitchCoef,
             timbre,
-            formantRatio,
-            foldAmt,
-            pw,
+            curFormantRatio,
+            manifold::foldAmount(curDrive),
+            pulseWidth_,
             i == numSamples - 1,
             curBellLog2,
             spiralChordRatio,
@@ -656,42 +617,34 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         else
             renderMobiusSample(modeArgs, sumBodyL, sumBodyR, sumSub);
 
-        // Split stereo body (> subCutoffHz) from mono Sub-Anchor (< subCutoffHz) cleanly via LR4!
-        double bodyL = bodyHpL_.process(subSplitCoefs, sumBodyL);
-        double bodyR = bodyHpR_.process(subSplitCoefs, sumBodyR);
-        double subMono = subLp_.process(subSplitCoefs, sumSub) * subAnchor;
-        // Sub Warmth fades its saturated, low-passed path in over its first 5% rather than switching it in,
-        // and the low-pass always runs, so sweeping warmth up from zero (the Abyss pad) cannot click.
+        // Split the stereo body (above Sub X-Over) from the mono Sub-Anchor (below it) with LR4s.
+        double bodyL = bodyHpL_.process(subSplitCoefs_, sumBodyL);
+        double bodyR = bodyHpR_.process(subSplitCoefs_, sumBodyR);
+        double subMono = subLp_.process(subSplitCoefs_, sumSub) * subAnchor;
+        // Sub Warmth fades its saturated, low-passed path in over its first 5% rather than switching it in, and the
+        // low-pass always runs, so sweeping warmth up from zero (the Abyss pad) cannot click.
         {
-            const double subWarmth = subWarmthSmooth_.step(curSubWarmth, smoothFast);
+            const double subWarmth = subWarmthSmooth_.step(targetSubWarmth_, smoothFast);
             const double warmed =
                 subWarmth > 0.0
                     ? subMono + subWarmth * 0.28 * (std::tanh(2.4 * subMono) + 0.30 * (subMono * subMono - 0.12))
                     : subMono;
-            const double warmedLp = subWarmthLp_.lowpass(subWarmthCoefs, warmed);
+            const double warmedLp = subWarmthLp_.lowpass(subWarmthCoefs_, warmed);
             const double blend = subWarmth * kSubWarmthFadeIn;
             subMono = blend >= 1.0 ? warmedLp : subMono + blend * (warmedLp - subMono);
         }
 
-        // HIIR Oversampled ADAA2 Nonlinear Waveshaper on stereo upper body (constant latency!)
+        // Oversampled ADAA2 shaper on the stereo body (constant latency)
         {
             const int osN = oversamplerL_.factor();
-            const double driveGain = 1.0 + curDrive * 6.5;
-            const double wetMix = std::clamp(curDrive * 1.25, 0.0, 1.0);
             const auto runChannel = [&](double inVal, hba::dsp::Oversampler& os,
                                         hba::dsp::MultiShaperAdaa2& shaper) noexcept HBA_NONBLOCKING {
                 std::array<float, 8> upBuf{};
                 os.up(static_cast<float>(inVal), upBuf.data());
                 for (int s = 0; s < osN; ++s) {
-                    const double x = static_cast<double>(upBuf[static_cast<std::size_t>(s)]);
-                    if (curDrive > 0.005) {
-                        double dryAligned = 0.0;
-                        const double wet = shaper.process(x, driveGain, 0.0, shaperModel, shaperModel, 1.0, dryAligned);
-                        upBuf[static_cast<std::size_t>(s)] =
-                            static_cast<float>(dryAligned + wetMix * (wet * 0.78 - dryAligned));
-                    } else {
-                        upBuf[static_cast<std::size_t>(s)] = static_cast<float>(shaper.bypass(x));
-                    }
+                    const auto si = static_cast<std::size_t>(s);
+                    upBuf[si] =
+                        static_cast<float>(manifold::driveSample(shaper, driveStage, static_cast<double>(upBuf[si])));
                 }
                 return static_cast<double>(os.down(upBuf.data()));
             };
@@ -699,67 +652,18 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             bodyR = runChannel(bodyR, oversamplerR_, shaperR_);
         }
 
-        // 8 filter modes: dual-stage SVF (LP 12, LP 24, Bandpass, Neuro Notch), Post-Pole-1 ladder, 5-stage
-        // staggered filter, Hilbert frequency shifter (opposite shift on L and R) and variable-slope filter
-        switch (filterMode) {
-        case FilterMode::lp12:
-            bodyL = filterL_.lowpass(filterCoefs, bodyL);
-            bodyR = filterR_.lowpass(filterCoefs, bodyR);
-            break;
-        case FilterMode::lp24:
-            bodyL = filter2L_.lowpass(filterCoefs, hba::dsp::softS1Limit(filterL_.lowpass(filterCoefs, bodyL), 1.45));
-            bodyR = filter2R_.lowpass(filterCoefs, hba::dsp::softS1Limit(filterR_.lowpass(filterCoefs, bodyR), 1.45));
-            break;
-        case FilterMode::bandpass:
-            bodyL = filterL_.bandpass(filterCoefs, bodyL) * 1.45;
-            bodyR = filterR_.bandpass(filterCoefs, bodyR) * 1.45;
-            break;
-        case FilterMode::neuroNotch: {
-            const double bpL1 = filterL_.bandpass(filterCoefs, bodyL);
-            const double bpR1 = filterR_.bandpass(filterCoefs, bodyR);
-            const double bpL2 = filter2L_.bandpass(filter2Coefs, bodyL);
-            const double bpR2 = filter2R_.bandpass(filter2Coefs, bodyR);
-            bodyL = bodyL - 1.38 * bpL1 + 0.34 * bpL2;
-            bodyR = bodyR - 1.38 * bpR1 + 0.34 * bpR2;
-            break;
-        }
-        case FilterMode::postPole1: {
-            const double ladderDrive = 1.0 + 0.85 * curDrive;
-            bodyL = postP1L_.process(bodyL, curFilterG, curFilterRes, 4, true, ladderDrive);
-            bodyR = postP1R_.process(bodyR, curFilterG, curFilterRes, 4, true, ladderDrive);
-            break;
-        }
-        case FilterMode::stagger5:
-            bodyL = stagger5L_.process(bodyL, curFilterHz, curFilterRes, sr);
-            bodyR = stagger5R_.process(bodyR, curFilterHz, curFilterRes, sr);
-            break;
-        case FilterMode::freqShift: {
-            const double shiftHz = std::clamp(std::log2(std::max(curFilterHz, 24.0) / 800.0) * 155.0, -780.0, 780.0);
-            bodyL = freqShiftL_.process(bodyL, shiftHz, curFilterRes * 0.65, hilbertCoefs_, 1.0);
-            bodyR = freqShiftR_.process(bodyR, -shiftHz, curFilterRes * 0.65, hilbertCoefs_, 1.0);
-            break;
-        }
-        case FilterMode::variSlope: {
-            const double slope01 = std::clamp(0.18 + 0.82 * curFilterRes, 0.0, 1.0);
-            bodyL = variSlopeL_.process(bodyL, curFilterHz, curFilterRes, slope01, sr, 0);
-            bodyR = variSlopeR_.process(bodyR, curFilterHz, curFilterRes, slope01, sr, 0);
-            break;
-        }
-        }
+        // The filter (eight modes; FreqShift shifts the two channels opposite ways)
+        bodyL = filterL_.process(filterCoefs, bodyL, 1.0, hilbertCoefs_);
+        bodyR = filterR_.process(filterCoefs, bodyR, -1.0, hilbertCoefs_);
 
-        // Optional Risset Eternal Accelerando rhythmic pulse gate coupled to bar spiral!
-        // Placed BEFORE Manifold Space so Reverb Halo rings out naturally between gated stabs!
-        double gateGain = 1.0;
-        if (curRissetGate > 0.005) {
-            const double pulse = spiral::rissetPulse(curBarPhase);
-            gateGain = (1.0 - curRissetGate) + curRissetGate * (0.12 + 0.88 * pulse);
-        }
+        // The Risset accelerando gate, before Space so the halo rings out between gated stabs.
+        const double gateGain = manifold::rissetGateGain(curRissetGate, curBarPhase);
         lastGateEnv = gateGain;
 
         const double gatedBodyL = bodyL * gateGain * envLevel_;
         const double gatedBodyR = bodyR * gateGain * envLevel_;
 
-        // Upper-Band Stereo Dimension Chorus + 4-Tap Hadamard FDN Manifold Reverb (strictly > subCutoffHz!)
+        // Upper-band stereo dimension chorus + 4-tap Hadamard FDN reverb (above Sub X-Over only)
         double wetSpaceL = gatedBodyL;
         double wetSpaceR = gatedBodyR;
         {
@@ -812,7 +716,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                     const double fr = rpos - std::floor(rpos);
                     double v = buf[static_cast<std::size_t>(i0)] +
                                fr * (buf[static_cast<std::size_t>(i1)] - buf[static_cast<std::size_t>(i0)]);
-                    // Warm loop damping (keeps tail silky, zero harshness, zero sub mud)
+                    // Warm loop damping (keeps the tail silky, without sub mud)
                     fdnLp_[ji] += fdnLpCoef * (v - fdnLp_[ji]);
                     fdnHp_[ji] += fdnHpCoef * (fdnLp_[ji] - fdnHp_[ji]);
                     tap[ji] = fdnLp_[ji] - fdnHp_[ji];
@@ -851,7 +755,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             spaceWritePos_ = (spaceWritePos_ + 1) & kSpaceBufMask;
         }
 
-        // Recombine gated + spatial stereo upper body + rock-solid mono Sub-Anchor Floor!
+        // Recombine the gated, spatial stereo body with the mono Sub-Anchor
         const double subOut = subMono * (0.75 + 0.25 * gateGain) * envLevel_;
         double finalL = (wetSpaceL + subOut) * outGain;
         double finalR = (wetSpaceR + subOut) * outGain;
@@ -861,8 +765,9 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
 
         if (!useLimiter)
             hba::dsp::softClipLinked(finalL, finalR, 0.88, 1.0);
-        // Always run limiter lookahead delay line (amount=0 when bypassed) so PDC latency stays constant!
-        limiter_.process(finalL, finalR, 0.944, useLimiter ? 1.0 : 0.0); // -0.5 dBTP ceiling
+        // The limiter's lookahead always runs (amount 0 when off) so the reported latency stays constant.
+        limiter_.process(finalL, finalR, 0.944, useLimiter ? 1.0 : 0.0); // -0.5 dBFS sample-peak ceiling
+        blockLimiterGain = std::min(blockLimiterGain, limiter_.gain());
 
         outL[i] = static_cast<float>(finalL);
         outR[i] = static_cast<float>(finalR);
@@ -873,41 +778,60 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         blockRmsSum += 0.5 * (finalL * finalL + finalR * finalR);
     }
 
-    // Publish lock-free telemetry snapshot for 60 fps Visage UI!
+    // Publish the block's telemetry for the editor.
     telemetry_.mode = static_cast<int>(mode);
+    telemetry_.rootMidi = static_cast<float>(lastRootMidi);
     telemetry_.barPhase = static_cast<float>(curBarPhase);
     telemetry_.spiralPos = static_cast<float>(curSpiralPos);
     telemetry_.morphPos = static_cast<float>(curMorph);
-    telemetry_.lane1Value = static_cast<float>(curLane1Val);
-    telemetry_.lane2Value = static_cast<float>(curLane2Val);
-    telemetry_.lane1Phase = static_cast<float>(curLane1Phase);
-    telemetry_.lane2Phase = static_cast<float>(curLane2Phase);
+    telemetry_.mobiusCycle = mobiusCycleOffset_;
     telemetry_.activeScene = curActiveScene;
     const double curBeatTotal = curBarPhase * loopBeats;
     telemetry_.barNumber = static_cast<int>(std::floor(curBeatTotal / 4.0)) + 1;
     telemetry_.beatNumber = static_cast<int>(std::floor(std::fmod(curBeatTotal, 4.0))) + 1;
     telemetry_.bpm = static_cast<float>(bpm);
+    telemetry_.sampleRate = static_cast<float>(sr);
+    telemetry_.oversampling = oversamplingFactor_;
     telemetry_.gateLevel = static_cast<float>(lastGateEnv);
+    telemetry_.envLevel = static_cast<float>(envLevel_);
     telemetry_.sounding = envLevel_ > 1e-3;
-    for (int v = 0; v < kVoiceCount; ++v)
-        telemetry_.voicePitches[static_cast<std::size_t>(v)] =
-            static_cast<float>(targetVoicePitches[static_cast<std::size_t>(v)]);
+    telemetry_.sinceNote = noteCounter_ > 0 ? static_cast<float>(static_cast<double>(noteSamples_) * invSr) : -1.0f;
+    for (int v = 0; v < kVoiceCount; ++v) {
+        const auto vi = static_cast<std::size_t>(v);
+        telemetry_.voicePitches[vi] =
+            static_cast<float>(mode == Mode::spiral ? targetVoicePitches[vi] : voicePitchSmooth_[vi].value());
+    }
     telemetry_.peakL = blockPeakL;
     telemetry_.peakR = blockPeakR;
     telemetry_.subPeak = blockSubPeak;
     telemetry_.rmsLevel = static_cast<float>(std::sqrt(blockRmsSum / static_cast<double>(numSamples)));
-    telemetry_.limiterGain = static_cast<float>(limiter_.gain());
+    telemetry_.limiterGain = static_cast<float>(blockLimiterGain);
+    telemetry_.gainReductionDb =
+        static_cast<float>(std::max(0.0, -20.0 * std::log10(std::max(1.0e-6, blockLimiterGain))));
     telemetry_.effectiveBellHz = static_cast<float>(std::exp2(lastEffectiveBellLog2));
-    telemetry_.effectiveFilterHz = static_cast<float>(curFilterHz);
-    telemetry_.effectiveSpace = static_cast<float>(curSpace);
-    telemetry_.effectiveDrive = static_cast<float>(curDrive);
-    telemetry_.effectiveSubAnchor = static_cast<float>(targetSubAnchorEff);
     telemetry_.spiralVel = static_cast<float>(lastSpiralVel);
     telemetry_.padAmount = static_cast<float>(lastPadAmt);
     telemetry_.padActive = padEngaged;
     telemetry_.keySwitchScene = useKeySwitch ? keySwitchScene_ : -1;
 
-    // Publish currently held MIDI notes (up to 5 lowest) for one-click Live Chord Capture!
+    telemetry_.played = reportPlayed.values;
+    for (std::size_t s = 0; s < reportSources.size(); ++s)
+        telemetry_.source[s] = static_cast<float>(reportSources[s]);
+    telemetry_.route = reportRoutes;
+    telemetry_.modValue = reportModValue;
+    telemetry_.modPhase = reportModPhase;
+    telemetry_.noteReleasePpq = reportClock.releasePpq;
+    for (int m = 0; m < kModCount; ++m) {
+        const auto mi = static_cast<std::size_t>(m);
+        const auto time = hba::dsp::resolveLaneTime(reportCfgs, m);
+        telemetry_.modTime[mi] = time;
+        telemetry_.modClock[mi] = time.mode == ModMode::freeRun      ? reportClock.freeSec
+                                  : time.mode == ModMode::freeRetrig ? reportClock.noteSec
+                                  : time.mode == ModMode::sync       ? reportClock.hostPpq
+                                                                     : reportClock.notePpq;
+    }
+
+    // The held notes (up to the 5 lowest), for Live Chord Capture.
     int heldCount = 0;
     for (int k = 0; k < 128 && heldCount < kVoiceCount; ++k) {
         if (keysDown_[static_cast<std::size_t>(k)])

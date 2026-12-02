@@ -1,0 +1,51 @@
+# Modulation by hand: a source carried from the strip onto a control routes it (one step), a macro dragged and
+# reset, the matrix's pages and the responses.
+focus 5
+tick 10
+# Fifteen routes start a new patch; Mod 3 (the third chip, x 750) carried onto Cutoff's tape takes the sixteenth.
+expect route.15.source 21
+expect route.16.source 0
+down 750 81
+drag 760 120
+drag 900 400
+drag 990 506
+up 990 506
+tick 3
+expect route.16.source 3
+expect route.16.dest 12
+expect route.16.amount 0.35 0.001
+# The macro bar: Macro 1 dragged up half its travel, then a double-click back to 0.
+down 148 776
+drag 148 686
+up 148 686
+expect macro1 0.5 0.03
+dbl 148 776
+up 148 776
+expect macro1 0 0.01
+# The matrix (Motion tab 4): its second page of sixteen, and back.
+focus 8 4
+tick 10
+down 1198 514
+up 1198 514
+tick 5
+down 1158 514
+up 1158 514
+tick 5
+# The responses (Motion tab 5) open on Macro 1's route to the filter (slot 6): the S-curve shape bends it.
+focus 8 5
+tick 10
+expect route.6.source 14
+expect route.6.points 0
+expect route.6.at.0.25 0.25 0.001
+down 1048 645
+up 1048 645
+tick 5
+expect route.6.points 2
+expect route.6.at.0.25 0.146 0.002
+# The voicing summary (x 1140, y 774) opens the Play page; the Mod 1 chip opens its page.
+down 1140 774
+up 1140 774
+tick 5
+down 680 81
+up 680 81
+tick 5

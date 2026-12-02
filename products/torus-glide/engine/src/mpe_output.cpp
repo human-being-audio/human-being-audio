@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "tg/engine.h"
 
+#include <hba/dsp/lane_math.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -21,7 +23,24 @@ void Engine::noteOn(int note, float velocity, bool allowKeySwitch) noexcept HBA_
     gateOpen_ = true;
     silentTailSamples_ = 0;
     if (wasClosed)
-        retrigPpqOffset_ = lastTransportPpq_;
+        openGate();
+}
+
+// A note that opens the gate starts the note clocks (Note Retrig's loop, the Retrig and Envelope modulators) and
+// draws the note's Random level. A legato note keeps them.
+void Engine::openGate() noexcept HBA_NONBLOCKING {
+    retrigPpqOffset_ = lastTransportPpq_;
+    openNoteClock();
+}
+
+// The modulators' note clock and the note's Random level, started by a note or by the pad opening the gate with no
+// key held (a drone).
+void Engine::openNoteClock() noexcept HBA_NONBLOCKING {
+    noteSamples_ = 0;
+    notePpq_ = 0.0;
+    releasePpq_ = -1.0;
+    ++noteCounter_;
+    noteRandom_ = noteRandomLevel(noteCounter_);
 }
 
 void Engine::noteOff(int note) noexcept HBA_NONBLOCKING {
@@ -101,9 +120,23 @@ void Engine::updateMpeVoices(OutMidiBuffer& out, int offset, const std::array<do
     for (int v = 0; v < kVoiceCount; ++v) {
         auto& mv = mpeVoices_[static_cast<std::size_t>(v)];
         const auto ch = static_cast<std::uint8_t>(v + 1);
-        const double targetPitch = std::clamp(pitches[static_cast<std::size_t>(v)], 12.0, 116.0);
+        // An endless climb (Möbius turning) folds by octaves into MIDI's 12..116, and a voice whose bend would run
+        // past the range is struck again on the note it has reached.
+        double targetPitch = pitches[static_cast<std::size_t>(v)];
+        int fold = 0;
+        if (targetPitch > 116.0)
+            fold = static_cast<int>(std::ceil((targetPitch - 116.0) / 12.0));
+        else if (targetPitch < 12.0)
+            fold = -static_cast<int>(std::ceil((12.0 - targetPitch) / 12.0));
+        targetPitch = std::clamp(targetPitch - 12.0 * static_cast<double>(fold), 12.0, 116.0);
+        if (mv.active && (fold != mv.fold || std::abs(targetPitch - static_cast<double>(mv.baseNote)) >
+                                                 static_cast<double>(rangeSt) - 0.5)) {
+            out.push(offset, static_cast<std::uint8_t>(0x80 | (v + 1)), static_cast<std::uint8_t>(mv.baseNote), 0);
+            mv.active = false;
+        }
 
         if (!mv.active) {
+            mv.fold = fold;
             mv.baseNote = std::clamp(static_cast<int>(std::lround(targetPitch)), 12, 116);
             mv.lastBend14 = 8192;
             mv.lastTimbre7 = timbre7;

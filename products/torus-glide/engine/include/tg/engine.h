@@ -1,8 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Torus Glide's real-time engine: one note at a time spread over five voices (Spiral's partial bank, Copedent's
+// chord scenes, Mobius' wrapped torus), a mono Sub-Anchor under an LR4 crossover, the oversampled ADAA2 shaper,
+// eight filter modes, the Risset gate, the stereo Space, and the shared modulation (four Motion modulators, the
+// envelope, expression, the pad and eight macros through a 32-slot matrix, read every 32-sample control tick).
+// Everything it plays it reports as played (tg/telemetry.h), and its pitch, bell, gate, filter and shaper come from
+// the formulas the editor draws (tg/manifold.h).
 #pragma once
 
 #include "tg/chord_matrix.h"
+#include "tg/manifold.h"
+#include "tg/modulation.h"
+#include "tg/modulators.h"
 #include "tg/params.h"
+#include "tg/telemetry.h"
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/control.h>
@@ -51,40 +61,22 @@ struct OutMidiBuffer {
     }
 };
 
-struct TelemetrySnapshot {
-    int mode = 0;
-    float barPhase = 0.0f;   // 0..1 within current loopBars
-    float spiralPos = 0.0f;  // unwrapped octave phase for smooth spiral visualization
-    float morphPos = 0.0f;   // effective 0..1 morph position
-    float lane1Value = 0.0f; // -1..1
-    float lane2Value = 0.0f; // -1..1
-    float lane1Phase = 0.0f; // 0..1
-    float lane2Phase = 0.0f; // 0..1
-    int activeScene = 0;
-    int barNumber = 1;
-    int beatNumber = 1;
-    float bpm = 172.0f;
-    float gateLevel = 1.0f;
-    bool sounding = false;
-    std::array<float, kVoiceCount> voicePitches{};       // current MIDI pitches of 5 voices
-    std::array<float, kOctaveCount> spiralPartialU{};    // 0..7 log-octave positions
-    std::array<float, kOctaveCount> spiralPartialGain{}; // 0..1 bell weights
-    float peakL = 0.0f;
-    float peakR = 0.0f;
-    float subPeak = 0.0f;
-    float rmsLevel = 0.0f;
-    float limiterGain = 1.0f;
-    float effectiveBellHz = 320.0f;
-    float effectiveFilterHz = 2800.0f;
-    float effectiveSpace = 0.28f;
-    float effectiveDrive = 0.42f;
-    float effectiveSubAnchor = 0.78f;
-    float spiralVel = 1.0f;
-    float padAmount = 0.0f;
-    bool padActive = false;
-    int keySwitchScene = -1;
-    int heldNoteCount = 0;
-    std::array<int, kVoiceCount> heldNotes{};
+// One channel of the filter stage, as the engine runs it on the stereo body at the base rate: the mode's filter
+// from manifold::FilterCoefs (computed once per control tick). Each mode keeps its own state. The engine's filter
+// is two of these; tests probe one against manifold::filterResponse.
+class FilterChannel {
+  public:
+    void reset(std::uint32_t seed) noexcept HBA_NONBLOCKING;
+    // `shiftSign` +1 for the left channel, -1 for the right (FreqShift shifts them opposite ways).
+    double process(const manifold::FilterCoefs& c, double x, double shiftSign,
+                   const hba::dsp::HilbertCoefs& hilbert) noexcept HBA_NONBLOCKING;
+
+  private:
+    hba::dsp::SvfState first_, second_;
+    hba::dsp::TptPostPole1Ladder ladder_;
+    hba::dsp::StaggeredFilter5 stagger_;
+    hba::dsp::FreqShifterVoice shifter_;
+    hba::dsp::VariSlopeFilter vari_;
 };
 
 class Engine {
@@ -92,10 +84,13 @@ class Engine {
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
     void reset() noexcept HBA_NONBLOCKING;
 
-    void setLaneCurves(const LaneCurves& curves) noexcept HBA_NONBLOCKING { curves_ = curves; }
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { curves_ = curves; }
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { routes_ = routes; }
     void setSceneMatrix(const SceneMatrix& matrix) noexcept HBA_NONBLOCKING { matrix_ = matrix; }
 
-    // Real-time MIDI / expression input (audio thread, nonblocking).
+    // Real-time MIDI / expression input (audio thread, nonblocking). The wheel, pressure and slide are modulation
+    // sources: they move what the matrix routes them to (every factory preset routes them as Torus Glide always
+    // did: Wheel to Morph, Slide to Filter, Pressure to Drive).
     void noteOn(int note, float velocity, bool allowKeySwitch = false) noexcept HBA_NONBLOCKING;
     void noteOff(int note) noexcept HBA_NONBLOCKING;
     void clearKeySwitch() noexcept HBA_NONBLOCKING { keySwitchScene_ = -1; }
@@ -109,8 +104,11 @@ class Engine {
     int activeNote() const noexcept HBA_NONBLOCKING { return currentNote_; }
     static constexpr double kSilentEnvelope = 1e-6;
     static constexpr double spaceDrainSeconds(double amount) noexcept { return 0.04 + amount * 1.45; }
+    // The control tick: sources, routes, the pad and every smoothed target are read every this many samples.
+    static constexpr int kControlInterval = 32;
 
     int latencySamples() const noexcept HBA_NONBLOCKING;
+    int oversamplingFactor() const noexcept HBA_NONBLOCKING { return oversamplingFactor_; }
 
     // Main zero-allocation real-time audio + optional MPE MIDI output block.
     void process(const Params& params, const Transport& transport, float* outL, float* outR, int numSamples,
@@ -130,10 +128,9 @@ class Engine {
         int baseNote = 41;
         int lastBend14 = 8192;
         int lastTimbre7 = 64;
+        int fold = 0; // octaves the pitch was folded by to stay inside MIDI's 12..116
     };
 
-    double oscSample(TimbreKind kind, double phase, double inc, double formantRatio, double foldAmt,
-                     double pw) const noexcept HBA_NONBLOCKING;
     struct ModeRenderArgs {
         double sr = 48000.0;
         double invSr = 1.0 / 48000.0;
@@ -164,11 +161,15 @@ class Engine {
     void emitMpeAllNotesOff(OutMidiBuffer& out, int offset) noexcept HBA_NONBLOCKING;
     void updateMpeVoices(OutMidiBuffer& out, int offset, const std::array<double, kVoiceCount>& pitches, bool sounding,
                          int rangeSt, double filterNorm) noexcept HBA_NONBLOCKING;
+    void openGate() noexcept HBA_NONBLOCKING;
+    void openNoteClock() noexcept HBA_NONBLOCKING;
+    void primeControl(const Params& params) noexcept HBA_NONBLOCKING;
 
     double sampleRate_ = 48000.0;
     int oversamplingFactor_ = 4;
 
-    LaneCurves curves_ = defaultLaneCurves();
+    ModCurves curves_ = defaultModCurves();
+    ModRoutes routes_ = defaultRoutes();
     SceneMatrix matrix_ = matrixForPack(0);
 
     // Note / envelope / expression state
@@ -184,6 +185,18 @@ class Engine {
     float timbreCc_ = 0.5f;
     float aftertouch_ = 0.0f;
     double envLevel_ = 0.0;
+    double envUnit_ = 0.0; // the envelope's shape without the velocity: the Amp Env source
+
+    // Notes as the modulators count them: the notes that opened the gate, the samples since the last of them, the
+    // note time of its release (-1 while held), a free-running sample count, and the note's random level.
+    std::uint32_t noteCounter_ = 0;
+    double noteRandom_ = 0.0;
+    std::int64_t noteSamples_ = 0;
+    double notePpq_ = 0.0; // quarter notes since the note, counted at each sample's tempo
+    std::int64_t freeSamples_ = 0;
+    double releasePpq_ = -1.0;
+    bool gateWasOpen_ = false; // a MIDI note or the pad's touch or hold
+    std::array<double, kModCount> prevModSends_{};
 
     // Clocks & smoothers
     double freePpq_ = 0.0;
@@ -208,8 +221,8 @@ class Engine {
     hba::dsp::Smoother padXSmooth_;
     hba::dsp::Smoother padYSmooth_;
     hba::dsp::Smoother spiralVelSmooth_;
-    // Set at each control tick and held across blocks, so the smoother's first
-    // samples of a block keep heading for the pad's velocity, not for 1x.
+    // Set at each control tick and held across blocks, so the smoother's first samples of a block keep heading for
+    // the pad's velocity, not for 1x.
     double targetSpiralVel_ = 1.0;
     hba::dsp::Smoother detuneSmooth_;
     hba::dsp::Smoother widthSmooth_;
@@ -217,24 +230,29 @@ class Engine {
     std::array<hba::dsp::Ramp, kVoiceCount> voicePitchRamp_{};
     bool voiceRampPrimed_ = false;
 
+    // What each control tick leaves for the samples after it (and the next block's first samples).
+    bool controlPrimed_ = false;
+    double attackCoef_ = 0.0, releaseCoef_ = 0.0, glideCoef_ = 1.0;
+    double attackMsCached_ = -1.0, releaseMsCached_ = -1.0, glideMsCached_ = -1.0;
+    double subCutoffCached_ = -1.0;
+    hba::dsp::SvfCoefs subSplitCoefs_{}, subWarmthCoefs_{};
+    double targetSubAnchor_ = 0.78, targetSubWarmth_ = 0.35, targetDetuneCt_ = 14.0, targetWidth_ = 0.72;
+    double targetOutGain_ = 0.7;
+    double pulseWidth_ = 0.5;
+
     // Fixed-size oscillator partial bank: 5 voices × 7 octave copies
     std::array<std::array<PartialState, kOctaveCount>, kVoiceCount> partials_{};
 
-    // Shared HBA DSP stages (all zero-allocation in process!)
+    // Shared HBA DSP stages (all zero-allocation in process)
     hba::dsp::Lr4Highpass bodyHpL_, bodyHpR_;
     hba::dsp::Lr4Lowpass subLp_;
     hba::dsp::SvfState subWarmthLp_;
     hba::dsp::Oversampler oversamplerL_, oversamplerR_;
     hba::dsp::MultiShaperAdaa2 shaperL_, shaperR_;
-    hba::dsp::SvfState filterL_, filterR_;
-    hba::dsp::SvfState filter2L_, filter2R_;
-    hba::dsp::TptPostPole1Ladder postP1L_, postP1R_;
-    hba::dsp::StaggeredFilter5 stagger5L_, stagger5R_;
+    FilterChannel filterL_, filterR_;
     hba::dsp::HilbertCoefs hilbertCoefs_{};
-    hba::dsp::FreqShifterVoice freqShiftL_, freqShiftR_;
-    hba::dsp::VariSlopeFilter variSlopeL_, variSlopeR_;
 
-    // Upper-band Stereo Ensemble + 4-Tap Hadamard FDN Manifold Reverb (prepared once, zero heap alloc in process!)
+    // Upper-band Stereo Ensemble + 4-Tap Hadamard FDN Manifold Reverb (prepared once, zero heap alloc in process)
     static constexpr int kSpaceBufMask = 8191;
     static constexpr int kSpaceBufSize = kSpaceBufMask + 1;
     std::array<double, kSpaceBufSize> spaceBufL_{};

@@ -101,7 +101,8 @@ std::vector<float> renderCutlineSlicerIntoTract(const fs::path& clPresetPath, co
     if (!pfPresetPath.empty()) {
         pfParsed = pf::parsePreset(readTextFile(pfPresetPath));
         pfEng.prepare(kSr, kBlock, 4);
-        pfEng.setLaneCurves(pfParsed->curves);
+        pfEng.setRoutes(pfParsed->routes);
+        pfEng.setModCurves(pfParsed->curves);
     }
 
     const int totalFrames = static_cast<int>(std::llround((4.0 * bars * 60.0 / bpm) * kSr));

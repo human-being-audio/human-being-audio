@@ -1,0 +1,19 @@
+# The Imprint page: a corner captured from what is coming in, then cleared. Run with presets/neuro-chew.json.
+note on
+tick 40
+focus 5
+tick 15
+expect imprint.2 0
+# Corner B's Capture (x 660..717, y 697..721).
+down 688 709
+up 688 709
+tick 5
+expect imprint.2 1
+expect cube 11
+shot imprint.png
+# Its Clear (x 723..781).
+down 750 709
+up 750 709
+tick 5
+expect imprint.2 0
+note off

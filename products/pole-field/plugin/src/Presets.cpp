@@ -3,6 +3,7 @@
 
 #include "Parameters.h"
 #include <PoleFieldPresetsData.h>
+#include <hba/core/preset_json.h>
 #include <hba/host/preset_bank.h>
 
 #include <algorithm>
@@ -21,20 +22,38 @@ std::ptrdiff_t categoryRank(const std::string& category) {
                                                             "Env & FM", "Acoustic", "Breaks"};
     return std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin();
 }
+
+std::optional<Preset> parseFactory(std::string_view json) { return parsePreset(json); }
 } // namespace
 
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Pole Field", "Presets"); }
 
-Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, ImprintStore& imprint)
-    : state_(state), curves_(curves), imprint_(imprint) {
+Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, ImprintStore& imprint,
+                 RouteStore& routes)
+    : state_(state), curves_(curves), imprint_(imprint), routes_(routes) {
     scan();
+}
+
+std::optional<Preset> Presets::parseUser(std::string_view json) {
+    std::string error;
+    auto preset = parsePreset(json, &error);
+    if (!preset) {
+        const auto root = hba::core::Json::parse(json, nullptr, false);
+        const auto name = root.is_object() ? hba::core::jsonStringOr(root, "name", "(unnamed)") : "(unreadable)";
+        skipped_.push_back(name + ": " + error);
+        juce::Logger::writeToLog("Pole Field skipped the user preset \"" + juce::String(name) +
+                                 "\": " + juce::String(error));
+    }
+    return preset;
 }
 
 void Presets::scan() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
         PoleFieldPresetsData::namedResourceList, nullptr, PoleFieldPresetsData::namedResourceListSize,
-        PoleFieldPresetsData::getNamedResource, parsePreset, categoryRank, false);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePreset, kUserCategory, true);
+        PoleFieldPresetsData::getNamedResource, parseFactory, categoryRank, false);
+    skipped_.clear();
+    hba::host::appendUserPresets(
+        presets_, userDirectory(), [this](std::string_view json) { return parseUser(json); }, kUserCategory, true);
 }
 
 std::string Presets::currentName() const {
@@ -53,13 +72,15 @@ void Presets::load(int index) {
     if (index < 0 || index >= static_cast<int>(presets_.size()))
         return;
     const auto& preset = presets_[static_cast<std::size_t>(index)];
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (static_cast<ParamId>(i) == ParamId::quality)
+    for (const auto& s : kParams) {
+        if (!presetCarries(s.id))
             continue;
-        if (auto* parameter = state_.getParameter(toJuce(kParams[i].key)))
-            parameter->setValueNotifyingHost(parameter->convertTo0to1(preset.params.values[i]));
+        if (auto* parameter = state_.getParameter(toJuce(s.key)))
+            parameter->setValueNotifyingHost(parameter->convertTo0to1(preset.params[s.id]));
     }
     curves_.setAll(preset.curves);
+    routes_.setRoutes(preset.routes);
+    routes_.setMacroNames(preset.macroNames);
     if (preset.imprint.hasAny())
         imprint_.set(preset.imprint, preset.name);
     else
@@ -81,11 +102,12 @@ bool Presets::save(const juce::String& name) {
     Preset preset;
     preset.name = trimmed.toStdString();
     preset.category = kUserCategory;
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (auto* parameter = state_.getParameter(toJuce(kParams[i].key)))
-            preset.params.values[i] = parameter->convertFrom0to1(parameter->getValue());
-    }
+    for (const auto& s : kParams)
+        if (auto* parameter = state_.getParameter(toJuce(s.key)))
+            preset.params[s.id] = parameter->convertFrom0to1(parameter->getValue());
     preset.curves = curves_.all();
+    preset.routes = routes_.routes();
+    preset.macroNames = routes_.macroNames();
     preset.imprint = imprint_.get();
 
     const auto directory = userDirectory();

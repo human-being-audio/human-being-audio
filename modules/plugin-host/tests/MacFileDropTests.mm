@@ -70,6 +70,7 @@ TEST_CASE("Dropping a WAV on the embedded Mac editor imports it into processor s
     const auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
     REQUIRE(xml != nullptr);
     CHECK(xml->toString().contains("ImportProbe"));
+    // Pole Field imprints a file dropped anywhere but its Imprint page's corners into corner A.
     if (processor->getName() == "Pole Field")
-        CHECK(xml->getStringAttribute("imprintName3") == "ImportProbe");
+        CHECK(xml->getStringAttribute("imprintName") == "ImportProbe");
 }
