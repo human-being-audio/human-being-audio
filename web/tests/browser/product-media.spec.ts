@@ -12,7 +12,7 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
 
   await page.goto("/");
   const card = page.locator("#livecut-redux");
-  const play = card.getByRole("link", { name: "Play the 0:46 Livecut Redux demo video, with sound" });
+  const play = card.getByRole("link", { name: "Play the 0:39 Livecut Redux demo video, with sound" });
   await play.scrollIntoViewIfNeeded();
   await expect(play).toHaveAttribute("href", "/media/livecut-redux/livecut-redux-demo.mp4");
   const poster = card.locator("img.studio-interface");
@@ -28,7 +28,7 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
   const video = card.locator("video");
   await expect(video).toBeVisible();
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.3);
-  expect(await video.evaluate((v: HTMLVideoElement) => !v.paused && !v.muted && v.duration > 40)).toBe(true);
+  expect(await video.evaluate((v: HTMLVideoElement) => !v.paused && !v.muted && v.duration > 35)).toBe(true);
   await expect(deck).toHaveAttribute("data-playing", "false");
   // Media keys and the lock screen now drive the video, not the deck that played before it.
   expect(await page.evaluate(() => navigator.mediaSession.metadata?.title)).toBe("Livecut Redux in Ableton Live 12");
@@ -41,7 +41,7 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
   await thumbs.nth(1).click();
   const dialog = page.getByRole("dialog", { name: "Livecut Redux screenshots" });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("2 / 8 · Pad · Cut");
+  await expect(dialog).toContainText("2 / 8 · Cut · CutProc11");
   await expect(dialog.getByRole("figure")).toBeFocused();
   await expect(dialog.locator("figcaption")).toHaveAttribute("aria-live", "polite");
   await dialog.locator("figcaption").click();
@@ -55,7 +55,7 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
     });
   await expect.poll(chosenWidth).toBeGreaterThanOrEqual(1000);
   await page.keyboard.press("ArrowRight");
-  await expect(dialog).toContainText("3 / 8 · Pad · Tape");
+  await expect(dialog).toContainText("3 / 8 · Shape · WarpCut");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await thumbs.first().click();
@@ -75,7 +75,7 @@ test("without JavaScript the demo and screenshots are plain links to the files",
     "/media/livecut-redux/livecut-redux-demo.mp4",
   );
   const first = card.getByRole("list", { name: "Livecut Redux screenshots" }).getByRole("link").first();
-  await expect(first).toHaveAttribute("href", "/media/livecut-redux/gallery/01-live-session-pad.webp");
+  await expect(first).toHaveAttribute("href", "/media/livecut-redux/gallery/01-live-session-amen.webp");
   expect((await page.request.get("/media/livecut-redux/livecut-redux-demo.mp4")).ok()).toBe(true);
   await context.close();
 });
