@@ -7,6 +7,84 @@
     "swing": 0.23,
     "gateLen": 0.62,
     "strumMs": 10.0,
+    "motion1Shape": "Steps",
+    "motion1Length": "1 bar",
+    "motion1Depth": 0.0,
+    "motion2Shape": "Sine",
+    "motion2Length": "2 bars",
+    "motion2Depth": 0.0,
+    "macroNames": [
+        "Shuffle",
+        "Straight",
+        "Push",
+        "Lazy",
+        "Loose",
+        "Drift",
+        "Swagger",
+        "Rush"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "swing",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 2",
+            "dest": "swing",
+            "amount": -0.23
+        },
+        {
+            "source": "Macro 3",
+            "dest": "shiftMs",
+            "amount": -0.6
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shiftMs",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 5",
+            "dest": "motion1Depth",
+            "amount": 1.0
+        },
+        {
+            "source": "Motion 1",
+            "dest": "shiftMs",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 6",
+            "dest": "motion2Depth",
+            "amount": 1.0
+        },
+        {
+            "source": "Motion 2",
+            "dest": "shiftMs",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 7",
+            "dest": "swing",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 7",
+            "dest": "shiftMs",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "shiftMs",
+            "amount": -0.4
+        },
+        {
+            "source": "Macro 8",
+            "dest": "swing",
+            "amount": -0.23
+        }
+    ],
     "bank": {
         "scenes": [
             {

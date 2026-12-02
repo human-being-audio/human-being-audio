@@ -8,6 +8,79 @@
     "gateLen": 0.74,
     "strumMs": 22.0,
     "slicerLatch": true,
+    "motion1Shape": "Ramp up",
+    "motion1Length": "1 bar",
+    "motion1Depth": 0.0,
+    "motion2Shape": "Steps",
+    "motion2Length": "1 bar",
+    "motion2Depth": 0.0,
+    "macroNames": [
+        "Strum",
+        "Block",
+        "Pluck",
+        "Long",
+        "Swell",
+        "Human",
+        "Soft",
+        "Lazy"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "strumMs",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "strumMs",
+            "amount": -0.45
+        },
+        {
+            "source": "Macro 3",
+            "dest": "gateLen",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "gateLen",
+            "amount": 0.26
+        },
+        {
+            "source": "Macro 5",
+            "dest": "motion1Depth",
+            "amount": 1.0
+        },
+        {
+            "source": "Motion 1",
+            "dest": "velocity",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 6",
+            "dest": "motion2Depth",
+            "amount": 1.0
+        },
+        {
+            "source": "Motion 2",
+            "dest": "shiftMs",
+            "amount": 0.5
+        },
+        {
+            "source": "Motion 2",
+            "dest": "velocity",
+            "amount": 0.15
+        },
+        {
+            "source": "Macro 7",
+            "dest": "velocity",
+            "amount": -0.3
+        },
+        {
+            "source": "Macro 8",
+            "dest": "shiftMs",
+            "amount": 0.8
+        }
+    ],
     "bank": {
         "scenes": [
             {

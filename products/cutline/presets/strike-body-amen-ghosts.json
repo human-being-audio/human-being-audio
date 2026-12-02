@@ -4,6 +4,89 @@
     "category": "Strike Body",
     "noteMap": "Strike Body",
     "swing": 0.08,
+    "motion1Shape": "Ramp up",
+    "motion1Length": "8 bars",
+    "motion1Depth": 0.0,
+    "motion2Shape": "Steps",
+    "motion2Length": "1 bar",
+    "motion2Depth": 0.0,
+    "macroNames": [
+        "Ghosts",
+        "Strip",
+        "Build",
+        "Human",
+        "Shuffle",
+        "Soft",
+        "Rush",
+        "Lazy"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "density",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "density",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "motion1Depth",
+            "amount": 1.0
+        },
+        {
+            "source": "Motion 1",
+            "dest": "density",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "motion2Depth",
+            "amount": 1.0
+        },
+        {
+            "source": "Motion 2",
+            "dest": "shiftMs",
+            "amount": 0.5
+        },
+        {
+            "source": "Motion 2",
+            "dest": "velocity",
+            "amount": 0.15
+        },
+        {
+            "source": "Macro 5",
+            "dest": "swing",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "dynamics",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "velocity",
+            "amount": -0.15
+        },
+        {
+            "source": "Macro 7",
+            "dest": "shiftMs",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 7",
+            "dest": "density",
+            "amount": 0.2
+        },
+        {
+            "source": "Macro 8",
+            "dest": "shiftMs",
+            "amount": 0.8
+        }
+    ],
     "bank": {
         "scenes": [
             {
