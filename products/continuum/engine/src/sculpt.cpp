@@ -662,13 +662,45 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
     complexFft(outL, true);
     complexFft(outR, true);
 
-    // Fold any wraparound energy (from zero-padded tail n..phraseLen) cleanly back into the bar-locked phrase!
+    // Exact split-half circular wraparound into the bar-locked phrase:
+    //  - [0 .. phraseLen-1]           -> direct phrase
+    //  - [phraseLen .. midGap-1]      -> positive overflow wraps forward onto 0..
+    //  - [midGap .. n-1]              -> negative pre-echo/pre-shift wraps backward onto ..phraseLen-1
+    // This eliminates non-power-of-2 modulo seam clicks AND keeps bar-locked pre-echoes sample-exact at any BPM!
     out.left.assign(static_cast<std::size_t>(phraseLen), 0.0f);
     out.right.assign(static_cast<std::size_t>(phraseLen), 0.0f);
-    for (int i = 0; i < n; ++i) {
-        const int idx = i % phraseLen;
-        out.left[static_cast<std::size_t>(idx)] += static_cast<float>(outL[static_cast<std::size_t>(i)].real());
-        out.right[static_cast<std::size_t>(idx)] += static_cast<float>(outR[static_cast<std::size_t>(i)].real());
+    for (int i = 0; i < phraseLen; ++i) {
+        out.left[static_cast<std::size_t>(i)] = static_cast<float>(outL[static_cast<std::size_t>(i)].real());
+        out.right[static_cast<std::size_t>(i)] = static_cast<float>(outR[static_cast<std::size_t>(i)].real());
+    }
+    const int extra = n - phraseLen;
+    if (extra > 0) {
+        const int halfExtra = extra / 2;
+        const int midGap = phraseLen + halfExtra;
+        const int seamFade = std::min(halfExtra, std::max(16, static_cast<int>(sr * 0.004)));
+        for (int i = phraseLen; i < midGap; ++i) {
+            const int d = i - phraseLen;
+            const int distFromMid = midGap - 1 - i;
+            const double w = distFromMid < seamFade
+                                 ? (0.5 - 0.5 * std::cos(kPi * static_cast<double>(distFromMid) / seamFade))
+                                 : 1.0;
+            const int dst = d % phraseLen;
+            out.left[static_cast<std::size_t>(dst)] += static_cast<float>(outL[static_cast<std::size_t>(i)].real() * w);
+            out.right[static_cast<std::size_t>(dst)] +=
+                static_cast<float>(outR[static_cast<std::size_t>(i)].real() * w);
+        }
+        for (int i = midGap; i < n; ++i) {
+            const int d = n - i;
+            const int distFromMid = i - midGap;
+            const double w = distFromMid < seamFade
+                                 ? (0.5 - 0.5 * std::cos(kPi * static_cast<double>(distFromMid) / seamFade))
+                                 : 1.0;
+            const int rem = d % phraseLen;
+            const int dst = rem == 0 ? 0 : (phraseLen - rem);
+            out.left[static_cast<std::size_t>(dst)] += static_cast<float>(outL[static_cast<std::size_t>(i)].real() * w);
+            out.right[static_cast<std::size_t>(dst)] +=
+                static_cast<float>(outR[static_cast<std::size_t>(i)].real() * w);
+        }
     }
 
     // Exact RMS loudness match against original captured phrase (so Palindrome/Cloud never jump or drop in level!)
@@ -684,12 +716,12 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
     }
     const double rmsGain = outPow > 1.0e-12 ? std::clamp(std::sqrt(origPow / outPow), 0.25, 4.0) : 1.0;
 
-    // Apply RMS loudness match + C^2 linked soft-clip crest guard so zero-phase Palindrome spikes
-    // at N/2 stay lush and full-level without pulling down the entire phrase body!
+    // Apply RMS loudness match + high-knee C^2 linked soft-clip crest guard so studio signals <= -0.7 dBFS
+    // stay 100% linear while zero-phase Palindrome spikes at N/2 stay cleanly under 0 dBFS!
     for (int i = 0; i < phraseLen; ++i) {
         double l = static_cast<double>(out.left[static_cast<std::size_t>(i)]) * rmsGain;
         double r = static_cast<double>(out.right[static_cast<std::size_t>(i)]) * rmsGain;
-        hba::dsp::softClipLinked(l, r, 0.78, 0.96);
+        hba::dsp::softClipLinked(l, r, 0.92, 0.985);
         out.left[static_cast<std::size_t>(i)] = static_cast<float>(l);
         out.right[static_cast<std::size_t>(i)] = static_cast<float>(r);
     }
@@ -773,7 +805,8 @@ CorpusBank buildBuiltinCorpus(CorpusWorld world, int fftSize, double sampleRate)
             irL[0] = 0.48;
             irR[0] = 0.48;
             const double bodyHz = 140.0 + 180.0 * xNorm;
-            for (int i = 0; i < std::min(irLen, 1024); ++i) {
+            const int bodyLen = std::min(irLen, std::max(64, static_cast<int>(std::lround(bank.sampleRate * 0.04))));
+            for (int i = 0; i < bodyLen; ++i) {
                 const double t = static_cast<double>(i) / bank.sampleRate;
                 const double body = 0.22 * std::exp(-t / 0.018) * std::sin(kTwoPi * bodyHz * t);
                 irL[static_cast<std::size_t>(i)] += body;
@@ -805,10 +838,11 @@ CorpusBank buildBuiltinCorpus(CorpusWorld world, int fftSize, double sampleRate)
                 }
             }
 
-            // Diffuse / foley micro-texture bursts scaled by Y (Roughness)
+            // Diffuse / foley micro-texture bursts scaled by Y (Roughness), sample-rate invariant filter cutoff
             double lpL = 0.0;
             double lpR = 0.0;
-            const double brightCoef = 0.08 + 0.86 * xNorm;
+            const double noiseCutoffHz = std::min(0.42 * bank.sampleRate, 600.0 * std::exp2(xNorm * 4.5));
+            const double brightCoef = 1.0 - std::exp(-kTwoPi * noiseCutoffHz / bank.sampleRate);
             const double noiseDecay = 0.02 + 0.12 * (0.4 + 0.6 * yNorm);
             for (int i = 0; i < irLen; ++i) {
                 const double t = static_cast<double>(i) / bank.sampleRate;

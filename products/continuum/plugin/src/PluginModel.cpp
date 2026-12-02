@@ -110,10 +110,14 @@ void PluginModel::setModCurve(int mod, const Curve& curve) {
 void PluginModel::refreshVisuals() {
     if (processor_.hasLiveTelemetry()) {
         lastTel_ = processor_.readTelemetry();
-        visuals_.peakDbLeft = hba::ui::linearToDb(lastTel_.peakL);
-        visuals_.peakDbRight = hba::ui::linearToDb(lastTel_.peakR);
+        float pL = lastTel_.peakL;
+        float pR = lastTel_.peakR;
+        float grDb = lastTel_.gainReductionDb;
+        processor_.consumeMeterPeaks(pL, pR, grDb);
+        visuals_.peakDbLeft = hba::ui::linearToDb(pL);
+        visuals_.peakDbRight = hba::ui::linearToDb(pR);
         visuals_.rms = lastTel_.rms;
-        visuals_.gainReductionDb = lastTel_.gainReductionDb;
+        visuals_.gainReductionDb = grDb;
         visuals_.sounding = lastTel_.sounding;
         visuals_.bpm = lastTel_.bpm;
         visuals_.sampleRate = lastTel_.sampleRate;

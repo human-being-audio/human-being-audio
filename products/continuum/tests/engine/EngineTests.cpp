@@ -4,6 +4,7 @@
 #include "cn/sculpt.h"
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/limiter.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -284,12 +285,13 @@ TEST_CASE("Producer guardrails: LR4 Mono Sub Shield locks sub mono and exact imp
     ModRoutes emptyRoutes{};
     eng.setRoutes(emptyRoutes);
 
-    // 1. Exact impulse latency across all 4 modes at mix = 0 (dry alignment)
+    // 1. Exact bit-transparent impulse latency across all 4 modes at mix = 0, subShield = Off (raw dry alignment)
     for (int m = 0; m < 4; ++m) {
         eng.reset();
         Params p = Params::defaults();
         p[ParamId::engineMode] = static_cast<float>(m);
         p[ParamId::mix] = 0.0f;
+        p[ParamId::subShield] = 0.0f;
         p[ParamId::limit] = 0.0f;
         p[ParamId::outputGain] = 0.0f;
 
@@ -307,7 +309,7 @@ TEST_CASE("Producer guardrails: LR4 Mono Sub Shield locks sub mono and exact imp
             }
         }
         CHECK(peakIdx == eng.latencySamples());
-        CHECK(peakVal == Catch::Approx(0.5f).margin(1e-4f));
+        CHECK(peakVal == Catch::Approx(0.5f).margin(1e-6f));
     }
 
     // 2. LR4 Mono Sub Shield: hard-panned 55 Hz sub becomes strictly mono (corr > 0.999)
@@ -434,4 +436,303 @@ TEST_CASE("Retrig modulator mode resets phase cleanly on noteOn", "[engine]") {
     eng.noteOn(64, 1.0f);
     eng.process(p, tr, l.data(), r.data(), 128);
     CHECK(eng.telemetry().modPhases[0] < 0.02f);
+}
+
+TEST_CASE("Parallel Mix with LR4 Mono Sub Shield On has zero crossover phase-cancellation notch", "[engine][precision]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kLen = 16384;
+    Engine eng;
+    eng.prepare(kSr, 256, 1024);
+    ModRoutes emptyRoutes{};
+    eng.setRoutes(emptyRoutes);
+
+    constexpr std::array<double, 4> kProbeHz{45.0, 95.0, 220.0, 1000.0};
+    for (int mode = 0; mode < 4; ++mode) {
+        for (double hz : kProbeHz) {
+            eng.reset();
+            Params p = Params::defaults();
+            p[ParamId::engineMode] = static_cast<float>(mode);
+            p[ParamId::subShield] = 1.0f;
+            p[ParamId::subSplit] = 95.0f;
+            p[ParamId::mix] = 0.50f;
+            p[ParamId::morph] = 0.0f;
+            p[ParamId::transportShift] = 0.0f;
+            p[ParamId::feedback] = 0.0f;
+            p[ParamId::stereoDecor] = 0.0f;
+            p[ParamId::transientBypass] = 0.0f;
+            p[ParamId::filterMode] = static_cast<float>(FilterMode::lowpass);
+            p[ParamId::filterHz] = 18000.0f;
+            p[ParamId::filterRes] = 0.0f;
+            p[ParamId::toneTilt] = 0.0f;
+            p[ParamId::width] = 1.0f;
+            p[ParamId::outputGain] = 0.0f;
+            p[ParamId::limit] = 0.0f;
+
+            std::vector<float> l(kLen), r(kLen);
+            for (int i = 0; i < kLen; ++i) {
+                const float s = static_cast<float>(0.5 * std::sin(kTwoPi * hz * static_cast<double>(i) / kSr));
+                l[static_cast<std::size_t>(i)] = r[static_cast<std::size_t>(i)] = s;
+            }
+            Transport tr{};
+            for (int off = 0; off < kLen; off += 256)
+                eng.process(p, tr, l.data() + off, r.data() + off, 256);
+
+            double outPow = 0.0;
+            constexpr int kStart = 8192;
+            for (int i = kStart; i < kLen; ++i)
+                outPow += static_cast<double>(l[static_cast<std::size_t>(i)]) * l[static_cast<std::size_t>(i)];
+            const double outRms = std::sqrt(outPow / static_cast<double>(kLen - kStart));
+            const double inRms = 0.5 / std::sqrt(2.0);
+            const double errDb = 20.0 * std::log10(std::max(outRms / inRms, 1.0e-9));
+            INFO("mode=" << mode << " hz=" << hz << " errDb=" << errDb);
+            CHECK(errDb == Catch::Approx(0.0).margin(0.10));
+        }
+    }
+}
+
+TEST_CASE("True null at Mix 0% across sample rates and transparent Morph 0% stereo preservation", "[engine][precision]") {
+    constexpr std::array<double, 4> kRates{44100.0, 48000.0, 96000.0, 192000.0};
+    for (double sr : kRates) {
+        Engine eng;
+        eng.prepare(sr, 256, 1024);
+        ModRoutes emptyRoutes{};
+        eng.setRoutes(emptyRoutes);
+
+        Params p = Params::defaults();
+        p[ParamId::engineMode] = static_cast<float>(EngineMode::transport);
+        p[ParamId::mix] = 0.0f;
+        p[ParamId::subShield] = 0.0f;
+        p[ParamId::limit] = 0.0f;
+        p[ParamId::outputGain] = 0.0f;
+
+        const int lat = eng.latencySamples();
+        const int len = lat + 2048;
+        std::vector<float> origL(static_cast<std::size_t>(len)), origR(static_cast<std::size_t>(len));
+        for (int i = 0; i < len; ++i) {
+            origL[static_cast<std::size_t>(i)] =
+                static_cast<float>(0.45 * std::sin(kTwoPi * 330.0 * static_cast<double>(i) / sr));
+            origR[static_cast<std::size_t>(i)] =
+                static_cast<float>(0.35 * std::cos(kTwoPi * 740.0 * static_cast<double>(i) / sr));
+        }
+        std::vector<float> outL = origL, outR = origR;
+        Transport tr{};
+        for (int off = 0; off < len; off += 256) {
+            const int n = std::min(256, len - off);
+            eng.process(p, tr, outL.data() + off, outR.data() + off, n);
+        }
+        float maxResid = 0.0f;
+        for (int i = lat; i < len; ++i) {
+            maxResid = std::max(maxResid, std::abs(outL[static_cast<std::size_t>(i)] - origL[static_cast<std::size_t>(i - lat)]));
+            maxResid = std::max(maxResid, std::abs(outR[static_cast<std::size_t>(i)] - origR[static_cast<std::size_t>(i - lat)]));
+        }
+        INFO("sr=" << sr << " maxResid=" << maxResid);
+        CHECK(maxResid < 1.0e-5f);
+    }
+
+    // Morph = 0% in Transport preserves hard-panned stereo L/R isolation (> 50 dB) and exact unity loudness!
+    constexpr double kSr = 48000.0;
+    Engine eng;
+    eng.prepare(kSr, 256, 1024);
+    ModRoutes emptyRoutes{};
+    eng.setRoutes(emptyRoutes);
+    Params p = Params::defaults();
+    p[ParamId::engineMode] = static_cast<float>(EngineMode::transport);
+    p[ParamId::morph] = 0.0f;
+    p[ParamId::transportShift] = 0.0f;
+    p[ParamId::feedback] = 0.0f;
+    p[ParamId::stereoDecor] = 0.0f;
+    p[ParamId::subShield] = 0.0f;
+    p[ParamId::transientBypass] = 0.0f;
+    p[ParamId::filterHz] = 18000.0f;
+    p[ParamId::filterRes] = 0.0f;
+    p[ParamId::toneTilt] = 0.0f;
+    p[ParamId::width] = 1.0f;
+    p[ParamId::mix] = 1.0f;
+    p[ParamId::limit] = 0.0f;
+
+    constexpr int kLen = 12288;
+    std::vector<float> l(kLen, 0.0f), r(kLen, 0.0f);
+    for (int i = 0; i < kLen; ++i)
+        r[static_cast<std::size_t>(i)] = static_cast<float>(0.5 * std::sin(kTwoPi * 440.0 * static_cast<double>(i) / kSr));
+    Transport tr{};
+    for (int off = 0; off < kLen; off += 256)
+        eng.process(p, tr, l.data() + off, r.data() + off, 256);
+
+    double powL = 0.0, powR = 0.0;
+    for (int i = 6144; i < kLen; ++i) {
+        powL += static_cast<double>(l[static_cast<std::size_t>(i)]) * l[static_cast<std::size_t>(i)];
+        powR += static_cast<double>(r[static_cast<std::size_t>(i)]) * r[static_cast<std::size_t>(i)];
+    }
+    const double rmsL = std::sqrt(powL / 6144.0);
+    const double rmsR = std::sqrt(powR / 6144.0);
+    CHECK(rmsR == Catch::Approx(0.5 / std::sqrt(2.0)).margin(0.01));
+    CHECK(rmsL < rmsR * 1.0e-3); // > 60 dB stereo channel separation!
+}
+
+TEST_CASE("Optimal Transport preserves true stereo ILD and tracks hard-panned Right-channel pitch", "[engine][precision]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kLen = 32768;
+    std::vector<float> inL(kLen, 0.0f), inR(kLen, 0.0f), scL(kLen, 0.0f), scR(kLen, 0.0f);
+    for (int i = 0; i < kLen; ++i) {
+        inR[static_cast<std::size_t>(i)] = static_cast<float>(0.5 * std::sin(kTwoPi * 220.0 * static_cast<double>(i) / kSr));
+        scR[static_cast<std::size_t>(i)] = static_cast<float>(0.5 * std::sin(kTwoPi * 880.0 * static_cast<double>(i) / kSr));
+    }
+
+    Engine eng;
+    eng.prepare(kSr, 256, 2048);
+    ModRoutes emptyRoutes{};
+    eng.setRoutes(emptyRoutes);
+    Params p = Params::defaults();
+    p[ParamId::engineMode] = static_cast<float>(EngineMode::transport);
+    p[ParamId::targetSource] = static_cast<float>(TargetSource::sidechain);
+    p[ParamId::morph] = 0.50f;
+    p[ParamId::phaseCoherence] = 0.90f;
+    p[ParamId::otSharpness] = 0.65f;
+    p[ParamId::stereoDecor] = 0.0f;
+    p[ParamId::subShield] = 0.0f;
+    p[ParamId::transientBypass] = 0.0f;
+    p[ParamId::filterHz] = 18000.0f;
+    p[ParamId::toneTilt] = 0.0f;
+    p[ParamId::width] = 1.0f;
+    p[ParamId::mix] = 1.0f;
+    p[ParamId::limit] = 0.0f;
+
+    Transport tr{};
+    for (int off = 0; off < kLen; off += 256)
+        eng.process(p, tr, inL.data() + off, inR.data() + off, 256, scL.data() + off, scR.data() + off);
+
+    const auto specR = dftWindow(inR, kLen - 12288, 8192);
+    int peakBin = 1;
+    double peakMag = 0.0;
+    for (int k = 1; k < 4096; ++k) {
+        const double m = std::abs(specR[static_cast<std::size_t>(k)]);
+        if (m > peakMag) {
+            peakMag = m;
+            peakBin = k;
+        }
+    }
+    const double peakHz = static_cast<double>(peakBin) * kSr / 8192.0;
+    double powL = 0.0, powR = 0.0;
+    for (int i = kLen - 12288; i < kLen; ++i) {
+        powL += static_cast<double>(inL[static_cast<std::size_t>(i)]) * inL[static_cast<std::size_t>(i)];
+        powR += static_cast<double>(inR[static_cast<std::size_t>(i)]) * inR[static_cast<std::size_t>(i)];
+    }
+    INFO("Right-only OT peakHz=" << peakHz << " rmsL=" << std::sqrt(powL / 12288.0) << " rmsR=" << std::sqrt(powR / 12288.0));
+    CHECK(peakHz == Catch::Approx(440.0).margin(25.0));
+    CHECK(powR > powL * 100.0); // > 20 dB stereo panning preserved!
+}
+
+TEST_CASE("True-Peak Safety Limiter holds ceiling and reports positive block-peak GR; fast automation is click-free",
+          "[engine][precision]") {
+    constexpr double kSr = 48000.0;
+    Engine eng;
+    eng.prepare(kSr, 128, 1024);
+    ModRoutes emptyRoutes{};
+    eng.setRoutes(emptyRoutes);
+
+    // 1. True-peak limiter ceiling compliance + positive gainReductionDb telemetry
+    Params p = Params::defaults();
+    p[ParamId::engineMode] = static_cast<float>(EngineMode::transport);
+    p[ParamId::mix] = 0.0f;
+    p[ParamId::subShield] = 0.0f;
+    p[ParamId::outputGain] = 12.0f; // +12 dB drive into limiter!
+    p[ParamId::ceiling] = -1.0f;    // -1.0 dBTP ceiling
+    p[ParamId::limit] = 1.0f;
+
+    constexpr int kLen = 8192;
+    std::vector<float> l(kLen), r(kLen);
+    for (int i = 0; i < kLen; ++i) {
+        const float s = static_cast<float>(0.65 * std::sin(kTwoPi * 997.0 * static_cast<double>(i) / kSr));
+        l[static_cast<std::size_t>(i)] = r[static_cast<std::size_t>(i)] = s;
+    }
+    Transport tr{};
+    float maxGr = 0.0f;
+    for (int off = 0; off < kLen; off += 128) {
+        eng.process(p, tr, l.data() + off, r.data() + off, 128);
+        maxGr = std::max(maxGr, eng.telemetry().gainReductionDb);
+    }
+    std::vector<float> interleaved(static_cast<std::size_t>(kLen - 4096) * 2u);
+    for (int i = 4096; i < kLen; ++i) {
+        interleaved[static_cast<std::size_t>(i - 4096) * 2u] = l[static_cast<std::size_t>(i)];
+        interleaved[static_cast<std::size_t>(i - 4096) * 2u + 1u] = r[static_cast<std::size_t>(i)];
+    }
+    const double tpDb = 20.0 * std::log10(std::max(hba::dsp::stereoTruePeak(interleaved), 1.0e-9));
+    INFO("TruePeak=" << tpDb << " dBTP maxGr=" << maxGr << " dB");
+    CHECK(tpDb <= -0.75); // Strictly holds -1.0 dBTP ceiling within 0.25 dB margin
+    CHECK(maxGr > 4.0f);  // Positive GR telemetry reflects real limiting
+
+    // 2. Zipper-free / click-free fast parameter automation & guardrail toggles on a pure sine wave
+    eng.reset();
+    Params ap = Params::defaults();
+    ap[ParamId::engineMode] = static_cast<float>(EngineMode::corpus);
+    ap[ParamId::morph] = 0.0f;
+    ap[ParamId::mix] = 1.0f;
+    ap[ParamId::limit] = 0.0f;
+    ap[ParamId::subShield] = 0.0f;
+
+    std::vector<float> out;
+    out.reserve(16384);
+    for (int b = 0; b < 128; ++b) {
+        const float u = static_cast<float>(b) / 127.0f;
+        ap[ParamId::filterHz] = 250.0f * std::exp2(u * 5.0f);
+        ap[ParamId::toneTilt] = -9.0f + 18.0f * u;
+        ap[ParamId::outputGain] = -6.0f + 12.0f * u;
+        ap[ParamId::mix] = u;
+        ap[ParamId::width] = 0.2f + 1.6f * u;
+        ap[ParamId::subSplit] = 50.0f + 130.0f * u;
+        ap[ParamId::subShield] = (b >= 48 && b < 96) ? 1.0f : 0.0f;
+        ap[ParamId::limit] = (b >= 64) ? 1.0f : 0.0f;
+        std::array<float, 128> bl{}, br{};
+        for (int i = 0; i < 128; ++i) {
+            const double t = static_cast<double>(b * 128 + i) / kSr;
+            bl[static_cast<std::size_t>(i)] = static_cast<float>(0.4 * std::sin(kTwoPi * 300.0 * t));
+            br[static_cast<std::size_t>(i)] = static_cast<float>(0.4 * std::cos(kTwoPi * 300.0 * t));
+        }
+        eng.process(ap, tr, bl.data(), br.data(), 128);
+        for (float s : bl) {
+            REQUIRE(std::isfinite(s));
+            out.push_back(s);
+        }
+    }
+    float maxStep = 0.0f;
+    for (std::size_t i = 4096; i < out.size(); ++i)
+        maxStep = std::max(maxStep, std::abs(out[i] - out[i - 1]));
+    INFO("Max per-sample delta during fast automation & toggles=" << maxStep);
+    CHECK(maxStep < 0.08f); // Smooth per-sample modulation, zero hard step clicks!
+}
+
+TEST_CASE("Engine C Giant-FFT Spectral Echo wraps pre-echoes sample-exact on beat at non-power-of-2 BPM (172 BPM)",
+          "[engine][precision]") {
+    constexpr double kSr = 48000.0;
+    constexpr double kBpm = 172.0;
+    // 1 bar at 172 BPM = 66977 samples (NOT a power of 2 -> fftN = 131072!)
+    const int phraseLen = static_cast<int>(std::lround(4.0 * (60.0 / kBpm) * kSr));
+    std::vector<float> inL(static_cast<std::size_t>(phraseLen), 0.0f);
+    std::vector<float> inR(static_cast<std::size_t>(phraseLen), 0.0f);
+    const int pulseCenter = 4000;
+    for (int i = -48; i <= 48; ++i) {
+        const double w = 0.5 + 0.5 * std::cos(hba::dsp::kPi * static_cast<double>(i) / 48.0);
+        inL[static_cast<std::size_t>(pulseCenter + i)] = static_cast<float>(w);
+        inR[static_cast<std::size_t>(pulseCenter + i)] = static_cast<float>(w);
+    }
+
+    const auto echoed = sculptStereoPhrase(inL.data(), inR.data(), phraseLen, kSr, kBpm, 1, SculptMode::spectralEcho,
+                                           0.85, 4.0, 0.0, 0.5);
+    REQUIRE(echoed.valid());
+
+    // Pre-echo wraps backward across 0 onto exact beat: phraseLen + pulseCenter - phraseLen/4
+    const int echoOffset = phraseLen / 4;
+    const int expectedPre = phraseLen + pulseCenter - echoOffset;
+    int bestIdx = expectedPre;
+    float bestPeak = 0.0f;
+    for (int i = expectedPre - 1500; i <= expectedPre + 1500; ++i) {
+        const float v = std::abs(echoed.left[static_cast<std::size_t>(i)]);
+        if (v > bestPeak) {
+            bestPeak = v;
+            bestIdx = i;
+        }
+    }
+    INFO("172 BPM pre-echo expected=" << expectedPre << " actual=" << bestIdx << " peak=" << bestPeak);
+    CHECK(bestPeak > 0.15f);
+    CHECK(std::abs(bestIdx - expectedPre) <= 96);
 }

@@ -39,7 +39,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.30; }
+    double getTailLengthSeconds() const override { return 0.35; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -59,6 +59,11 @@ class PluginProcessor final : public juce::AudioProcessor,
     bool loadAudioFile(const juce::File& file);
     void clearUserAudio();
     TelemetrySnapshot readTelemetry() const { return telemetry_.read(); }
+    void consumeMeterPeaks(float& peakL, float& peakR, float& grDb) noexcept {
+        peakL = std::max(peakL, meterPeakL_.exchange(0.0f, std::memory_order_acq_rel));
+        peakR = std::max(peakR, meterPeakR_.exchange(0.0f, std::memory_order_acq_rel));
+        grDb = std::max(grDb, meterGrDb_.exchange(0.0f, std::memory_order_acq_rel));
+    }
     bool hasLiveTelemetry() const noexcept { return liveTelemetry_.load(std::memory_order_acquire); }
 
     struct HistorySnapshot {
@@ -80,6 +85,9 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::atomic<double> sampleRate_{48000.0};
     std::atomic<double> lastBpm_{172.0};
     std::atomic<bool> liveTelemetry_{false};
+    std::atomic<float> meterPeakL_{0.0f};
+    std::atomic<float> meterPeakR_{0.0f};
+    std::atomic<float> meterGrDb_{0.0f};
     hba::host::TelemetryChannel<TelemetrySnapshot> telemetry_;
 
   public:
@@ -115,6 +123,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     juce::CriticalSection restoreLock_;
     juce::String pendingUserAudioPath_;
     bool pendingClearUserAudio_ = false;
+    bool wasBypassed_ = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

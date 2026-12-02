@@ -57,7 +57,7 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
     config.presetMenu = [&context](visage::Frame& anchor) { hba::ui::showStudioPresetMenu(context.model, &anchor); };
     config.meter = [&context] {
         const auto& v = context.model.visuals();
-        return hba::kit::TopBarConfig::Meter{v.peakDbLeft, v.peakDbRight, -v.gainReductionDb};
+        return hba::kit::TopBarConfig::Meter{v.peakDbLeft, v.peakDbRight, v.gainReductionDb};
     };
     // Exact vector mark matching brand/build.py (two poles, sweeping OT geodesic, conjugate mirror, midpoint ring)
     config.drawMark = [&context](visage::Canvas& canvas, float cx, float cy, float scale) {

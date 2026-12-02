@@ -39,6 +39,13 @@ inline float princArg(float rad) noexcept HBA_NONBLOCKING {
     return x;
 }
 
+inline float catmullRom(float y0, float y1, float y2, float y3, float t) noexcept HBA_NONBLOCKING {
+    const float t2 = t * t;
+    const float t3 = t2 * t;
+    return 0.5f * ((2.0f * y1) + (-y0 + y2) * t + (2.0f * y0 - 5.0f * y1 + 4.0f * y2 - y3) * t2 +
+                   (-y0 + 3.0f * y1 - 3.0f * y2 + y3) * t3);
+}
+
 inline double midiToHz(double midi) noexcept HBA_NONBLOCKING { return 440.0 * std::exp2((midi - 69.0) / 12.0); }
 
 inline float binToLogNorm(float bin, int fftSize, double sampleRate) noexcept HBA_NONBLOCKING {
@@ -262,6 +269,7 @@ struct UpolsConvolver {
     std::array<float, kMaxFftBins> accImR{};
     float envInPow = 1.0e-4f;
     float envOutPow = 1.0e-4f;
+    float heldTargetMakeup = 1.0f;
     float makeupSmooth = 1.0f;
 
     void prepare(int newFftSize) noexcept HBA_NONBLOCKING {
@@ -283,6 +291,7 @@ struct UpolsConvolver {
         outBufR.fill(0.0f);
         envInPow = 1.0e-4f;
         envOutPow = 1.0e-4f;
+        heldTargetMakeup = 1.0f;
         makeupSmooth = 1.0f;
         for (int p = 0; p < kCorpusPartitions; ++p) {
             fdlReL[static_cast<std::size_t>(p)].fill(0.0f);
@@ -368,11 +377,14 @@ struct UpolsConvolver {
         accReR.fill(0.0f);
         accImR.fill(0.0f);
 
-        // Exponential decay shaping across partitions driven by `kernelLenMs` (8..240 ms) & `damp01`
-        const float partMs = static_cast<float>(static_cast<double>(partLen) * 1000.0 / std::max(sampleRate, 8000.0));
+        // Exponential decay shaping across partitions driven by `kernelLenMs` (8..240 ms) & `damp01`,
+        // expressed strictly in physical Hz and seconds so 44.1 / 48 / 96 / 192 kHz and 1024/2048 pt match!
+        const double safeSr = std::max(sampleRate, 8000.0);
+        const float partSec = static_cast<float>(static_cast<double>(partLen) / safeSr);
+        const float partMs = partSec * 1000.0f;
         const float tauMs = std::max(4.0f, kernelLenMs * 0.55f);
         const float damp = std::clamp(damp01, 0.0f, 1.0f);
-        const float invBins = 1.0f / static_cast<float>(std::max(1, numBins - 1));
+        const float binToNorm24k = static_cast<float>(safeSr / (static_cast<double>(fftSize) * 24000.0));
         const float stereoMix = std::clamp(stereoDecor01, 0.0f, 1.0f);
 
         float weightEnergy = 0.0f;
@@ -387,13 +399,15 @@ struct UpolsConvolver {
             const auto& xReR = fdlReR[static_cast<std::size_t>(slot)];
             const auto& xImR = fdlImR[static_cast<std::size_t>(slot)];
             const std::size_t off = static_cast<std::size_t>(p * numBins);
+            // Matches 48 kHz / 2048-pt (partSec = 21.333 ms -> 2.4 / 0.021333 = 112.5) across all sample rates!
+            const float dampTimeScale = 1.6f + 112.5f * (static_cast<float>(p) * partSec);
 
             for (int b = 0; b < numBins; ++b) {
                 const auto ub = static_cast<std::size_t>(b);
                 const std::size_t idx = off + ub;
-                // Frequency-dependent HF damping across early & late partitions (1.0 at damp == 0)
-                const float fNorm = static_cast<float>(b) * invBins;
-                const float hfDamp = std::exp(-(1.6f + 2.4f * static_cast<float>(p)) * damp * fNorm);
+                // Sample-rate invariant HF damping referenced to 24 kHz (1.0 at damp == 0)
+                const float fRef = std::min(1.0f, static_cast<float>(b) * binToNorm24k);
+                const float hfDamp = std::exp(-dampTimeScale * damp * fRef);
                 const float gain = pDecay * hfDamp;
 
                 const float hReL =
@@ -429,8 +443,8 @@ struct UpolsConvolver {
         // Inverse stereo FFT & extract exact linear overlap-save second half [partLen .. fftSize-1]
         fft.inverseStereo(accReL.data(), accImL.data(), accReR.data(), accImR.data(), timeL.data(), timeR.data());
 
-        // Gentle bounded RMS gain-staging lock across the 2D Corpus Map so sweeping from dark low-mid
-        // grains to bright crystalline grains transforms timbre radically without severe level dips!
+        // Gentle bounded RMS gain-staging lock across the 2D Corpus Map, updated ONLY while active input
+        // drives the convolver (holding steady during quiet tails so reverb/modal decay NEVER pumps or chokes!).
         float blkInPow = 0.0f;
         float blkOutPow = 0.0f;
         for (int i = 0; i < partLen; ++i) {
@@ -441,13 +455,16 @@ struct UpolsConvolver {
         }
         blkInPow /= static_cast<float>(2 * partLen);
         blkOutPow /= static_cast<float>(2 * partLen);
-        envInPow += 0.25f * (blkInPow - envInPow);
-        envOutPow += 0.25f * (blkOutPow - envOutPow);
-        const float targetMakeup = (envInPow > 1.0e-7f && envOutPow > 1.0e-9f)
-                                       ? std::clamp(std::sqrt(envInPow / envOutPow), 0.45f, 3.2f)
-                                       : 1.0f;
+        const float envCoef = static_cast<float>(hba::dsp::onePoleCoef(0.065, static_cast<double>(partSec)));
+        const float makeupCoef = static_cast<float>(hba::dsp::onePoleCoef(0.055, static_cast<double>(partSec)));
+        if (blkInPow > 1.0e-5f) {
+            envInPow += envCoef * (blkInPow - envInPow);
+            envOutPow += envCoef * (blkOutPow - envOutPow);
+            if (envOutPow > 1.0e-9f)
+                heldTargetMakeup = std::clamp(std::sqrt(envInPow / envOutPow), 0.65f, 2.2f);
+        }
         const float g0 = makeupSmooth;
-        const float g1 = makeupSmooth + 0.35f * (targetMakeup - makeupSmooth);
+        const float g1 = makeupSmooth + makeupCoef * (heldTargetMakeup - makeupSmooth);
         makeupSmooth = g1;
         const float invPart = 1.0f / static_cast<float>(std::max(1, partLen - 1));
         for (int i = 0; i < partLen; ++i) {
@@ -513,6 +530,7 @@ struct Engine::Impl {
     std::array<float, kMaxFftBins> frozenAMag{};
     std::array<float, kMaxFftBins> frozenAFreq{};
     std::array<float, kMaxFftBins> frozenAIpd{};
+    std::array<float, kMaxFftBins> frozenAIld{};
     bool frozenAValid = false;
 
     // Optimal Transport per-bin phase & frequency reassignment state (zero-alloc fixed arrays!)
@@ -526,9 +544,15 @@ struct Engine::Impl {
     std::array<float, kMaxFftBins> magA{};
     std::array<float, kMaxFftBins> freqA{};
     std::array<float, kMaxFftBins> ipdA{};
+    std::array<float, kMaxFftBins> ildA{};
     std::array<float, kMaxFftBins> magB{};
     std::array<float, kMaxFftBins> freqB{};
     std::array<float, kMaxFftBins> ipdB{};
+    std::array<float, kMaxFftBins> ildB{};
+    std::array<float, kMaxFftBins> origReL{};
+    std::array<float, kMaxFftBins> origImL{};
+    std::array<float, kMaxFftBins> origReR{};
+    std::array<float, kMaxFftBins> origImR{};
     std::array<float, kMaxFftBins> cdfA{};
     std::array<float, kMaxFftBins> cdfB{};
     std::array<float, kMaxFftBins> envA{};
@@ -538,8 +562,29 @@ struct Engine::Impl {
     std::array<float, kMaxFftBins> outFreqSum{};
     std::array<float, kMaxFftBins> outIpdSin{};
     std::array<float, kMaxFftBins> outIpdCos{};
+    std::array<float, kMaxFftBins> outIldSum{};
     std::array<float, kMaxFftBins> outPhase{};
     std::array<float, kMaxFftBins> lockedPhase{};
+
+    // Per-sample parameter smoothers (eliminate zipper noise & toggle clicks; snapped on first sample after reset!)
+    hba::dsp::Smoother mixSmooth{};
+    hba::dsp::Smoother outGainSmooth{};
+    hba::dsp::Smoother widthSmooth{};
+    hba::dsp::Smoother morphSmooth{};
+    hba::dsp::Smoother cascadeBalSmooth{};
+    hba::dsp::Smoother transBypassSmooth{};
+    hba::dsp::Smoother filterGSmooth{};
+    hba::dsp::Smoother filterKSmooth{};
+    hba::dsp::Smoother tiltGSmooth{};
+    hba::dsp::Smoother tiltLowSmooth{};
+    hba::dsp::Smoother tiltHighSmooth{};
+    hba::dsp::Smoother subSplitGSmooth{};
+    hba::dsp::Smoother subShieldSmooth{};
+    hba::dsp::Smoother limitAmtSmooth{};
+    hba::dsp::Smoother sculptPosCosSmooth{};
+    hba::dsp::Smoother sculptPosSinSmooth{};
+    int lastEngineMode = -1;
+    double modeFade = 1.0;
 
     // Modulation & MIDI state
     ModCurves modCurves = defaultModCurves();
@@ -651,7 +696,26 @@ struct Engine::Impl {
         synthPsi.fill(0.0f);
         fbMag.fill(0.0f);
         prevMagA.fill(0.0f);
+        frozenAIld.fill(0.0f);
         frozenAValid = false;
+        mixSmooth.reset();
+        outGainSmooth.reset();
+        widthSmooth.reset();
+        morphSmooth.reset();
+        cascadeBalSmooth.reset();
+        transBypassSmooth.reset();
+        filterGSmooth.reset();
+        filterKSmooth.reset();
+        tiltGSmooth.reset();
+        tiltLowSmooth.reset();
+        tiltHighSmooth.reset();
+        subSplitGSmooth.reset();
+        subShieldSmooth.reset();
+        limitAmtSmooth.reset();
+        sculptPosCosSmooth.reset();
+        sculptPosSinSmooth.reset();
+        lastEngineMode = -1;
+        modeFade = 1.0;
         freeClockSec = 0.0;
         auditionBeat = 0.0;
         sculptPlayPhase = 0.0;
@@ -819,8 +883,14 @@ struct Engine::Impl {
         const float omegaStep = static_cast<float>(kTwoPi * static_cast<double>(hop) / static_cast<double>(n));
         const float invOmega = static_cast<float>(static_cast<double>(n) / (kTwoPi * static_cast<double>(hop)));
         const double binHz = sampleRate / static_cast<double>(n);
+        const double hopSec = static_cast<double>(hop) / std::max(sampleRate, 8000.0);
 
-        // 1. Analyze Source A (reassigned true fractional bin frequencies + stereo IPD + live audio followers!)
+        const double otActivity =
+            std::max({morph01, std::abs(shiftSt) / 12.0, feedback01, freezeA ? 1.0 : 0.0, stereoDecor01});
+        const bool exactIdentity = otActivity < 1.0e-4;
+        const bool blendIdentity = !exactIdentity && otActivity < 0.06;
+
+        // 1. Analyze Source A (energy-true stereo RMS + ILD + dominant-channel reassigned frequency + stereo IPD!)
         double sumMagA = 0.0;
         double weightedLogHz = 0.0;
         double sumLogMag = 0.0;
@@ -835,20 +905,33 @@ struct Engine::Impl {
             const float reR = fb.reR[k];
             const float imR = fb.imR[k];
 
+            if (blendIdentity) {
+                origReL[uk] = reL;
+                origImL[uk] = imL;
+                origReR[uk] = reR;
+                origImR[uk] = imR;
+            }
+
             const float mL = std::hypot(reL, imL);
             const float mR = std::hypot(reR, imR);
-            const float mMid = 0.5f * (mL + mR);
+            const float mMid = std::sqrt(0.5f * (mL * mL + mR * mR));
+            const float ild = (mL + mR > 1.0e-12f) ? std::clamp((mR - mL) / (mL + mR), -1.0f, 1.0f) : 0.0f;
             const float phiL = std::atan2(imL, reL);
             const float phiR = std::atan2(imR, reR);
             const float ipd = princArg(phiR - phiL);
 
-            // Instantaneous frequency reassignment for accurate partial tracking
+            // Track instantaneous frequency on dominant channel or midpoint phase so hard-panned L OR R
+            // signals reassign frequency with equal precision!
+            const float refPhi = (mL > mR * 4.0f) ? phiL : ((mR > mL * 4.0f) ? phiR : princArg(phiL + 0.5f * ipd));
             const float expected = static_cast<float>(k) * omegaStep;
-            const float dPhi = princArg(phiL - prevPhiA[uk] - expected);
-            prevPhiA[uk] = phiL;
+            const float dPhi = princArg(refPhi - prevPhiA[uk] - expected);
+            prevPhiA[uk] = refPhi;
             const float trueBin =
                 std::clamp(static_cast<float>(k) + dPhi * invOmega, std::max(0.5f, static_cast<float>(k) - 1.5f),
                            static_cast<float>(bins - 1));
+
+            if (exactIdentity)
+                synthPsi[uk] = princArg(phiL + 0.5f * ipd);
 
             // Audio-reactive followers (computed BEFORE freeze/feedback so they reflect live input!)
             const double hz = static_cast<double>(k) * binHz;
@@ -863,16 +946,20 @@ struct Engine::Impl {
             prevMagA[uk] = mMid;
 
             if (!freezeA || !frozenAValid) {
+                const bool monoSubBin = subShieldOn && hz < subSplitHz;
                 magA[uk] = mMid;
                 freqA[uk] = trueBin;
-                ipdA[uk] = ipd;
+                ipdA[uk] = monoSubBin ? 0.0f : ipd;
+                ildA[uk] = monoSubBin ? 0.0f : ild;
                 frozenAMag[uk] = mMid;
                 frozenAFreq[uk] = trueBin;
-                frozenAIpd[uk] = ipd;
+                frozenAIpd[uk] = ipdA[uk];
+                frozenAIld[uk] = ildA[uk];
             } else {
                 magA[uk] = frozenAMag[uk];
                 freqA[uk] = frozenAFreq[uk];
                 ipdA[uk] = frozenAIpd[uk];
+                ildA[uk] = frozenAIld[uk];
             }
 
             // Inject soft-clamped spectral feedback bloom into Source A
@@ -894,7 +981,11 @@ struct Engine::Impl {
             hasInlineCapB = true;
         }
 
-        // Update smoothed audio-reactive followers (Centroid, Roughness, Flux)
+        // Update sample-rate invariant smoothed audio-reactive followers (Centroid, Roughness, Flux)
+        const double centCoef = hba::dsp::onePoleCoef(0.054, hopSec);
+        const double roughCoef = hba::dsp::onePoleCoef(0.066, hopSec);
+        const double fluxAtkCoef = hba::dsp::onePoleCoef(0.018, hopSec);
+        const double fluxRelCoef = hba::dsp::onePoleCoef(0.100, hopSec);
         if (validStatBins > 0 && sumMagA > 1.0e-5) {
             const double centLog = weightedLogHz / sumMagA;
             const double centNorm =
@@ -903,15 +994,16 @@ struct Engine::Impl {
             const double arith = sumMagA / static_cast<double>(validStatBins);
             const double flat = std::clamp(geo / std::max(arith, 1.0e-9), 0.0, 1.0);
             const double fluxNorm = std::clamp(fluxAcc / std::max(sumMagA, 1.0e-5) * 1.8, 0.0, 1.0);
-            centroidFollower += 0.18 * (centNorm - centroidFollower);
-            roughnessFollower += 0.15 * (flat - roughnessFollower);
-            fluxFollower += (fluxNorm > fluxFollower ? 0.45 : 0.10) * (fluxNorm - fluxFollower);
+            centroidFollower += centCoef * (centNorm - centroidFollower);
+            roughnessFollower += roughCoef * (flat - roughnessFollower);
+            fluxFollower += (fluxNorm > fluxFollower ? fluxAtkCoef : fluxRelCoef) * (fluxNorm - fluxFollower);
         } else {
-            fluxFollower *= 0.88;
+            fluxFollower *= std::exp(-hopSec / 0.083);
         }
 
         // 2. Prepare Target B spectrum (Internal Bank | Live Sidechain | Capture B | Sculpt!)
         double energyB = 0.0;
+        ildB.fill(0.0f);
         const bool useSidechain = (targetSrc == TargetSource::sidechain || targetSrc == TargetSource::sculpt) &&
                                   fb.hasSidechain && fb.scReL != nullptr;
         if (useSidechain) {
@@ -919,16 +1011,19 @@ struct Engine::Impl {
                 const auto uk = static_cast<std::size_t>(k);
                 const float mL = std::hypot(fb.scReL[k], fb.scImL[k]);
                 const float mR = std::hypot(fb.scReR[k], fb.scImR[k]);
-                const float mMid = 0.5f * (mL + mR);
+                const float mMid = std::sqrt(0.5f * (mL * mL + mR * mR));
                 const float phiL = std::atan2(fb.scImL[k], fb.scReL[k]);
                 const float phiR = std::atan2(fb.scImR[k], fb.scReR[k]);
+                const float ipd = princArg(phiR - phiL);
+                const float refPhi = (mL > mR * 4.0f) ? phiL : ((mR > mL * 4.0f) ? phiR : princArg(phiL + 0.5f * ipd));
                 const float expected = static_cast<float>(k) * omegaStep;
-                const float dPhi = princArg(phiL - prevPhiB[uk] - expected);
-                prevPhiB[uk] = phiL;
+                const float dPhi = princArg(refPhi - prevPhiB[uk] - expected);
+                prevPhiB[uk] = refPhi;
                 magB[uk] = mMid;
                 freqB[uk] = std::clamp(static_cast<float>(k) + dPhi * invOmega,
                                        std::max(0.5f, static_cast<float>(k) - 1.5f), static_cast<float>(bins - 1));
-                ipdB[uk] = princArg(phiR - phiL);
+                ipdB[uk] = ipd;
+                ildB[uk] = (mL + mR > 1.0e-12f) ? std::clamp((mR - mL) / (mL + mR), -1.0f, 1.0f) : 0.0f;
                 energyB += static_cast<double>(mMid) * static_cast<double>(mMid);
             }
         } else if (targetSrc == TargetSource::captureB) {
@@ -965,25 +1060,38 @@ struct Engine::Impl {
         }
 
         // Update input & target 64-bin log-Hz visual spectra for Stage UI
-        updateSpectrumTelemetry(magA, telemetry.specIn);
-        updateSpectrumTelemetry(magB, telemetry.specTarget);
+        updateSpectrumTelemetry(magA, telemetry.specIn, hopSec);
+        updateSpectrumTelemetry(magB, telemetry.specTarget, hopSec);
+
+        // Transparent unity identity at Morph = 0% (with Shift=0, Feedback=0, Freeze=Off, Decor=0):
+        // leave STFT bins untouched for exact < -110 dB 4x-COLA reconstruction!
+        const float fbDecay = static_cast<float>(std::exp(-hopSec / 0.065));
+        if (exactIdentity) {
+            for (int k = 0; k < bins; ++k)
+                fbMag[static_cast<std::size_t>(k)] = fbDecay * fbMag[static_cast<std::size_t>(k)];
+            telemetry.arcCount = 0;
+            telemetry.specOut = telemetry.specIn;
+            return;
+        }
 
         // If completely silent, decay output cleanly and bail fast
         const double totalTargetEnergy =
             ampLock01 * energyA + (1.0 - ampLock01) * ((1.0 - morph01) * energyA + morph01 * energyB);
         if (totalTargetEnergy < 1.0e-11 || (energyA < 1.0e-12 && ampLock01 > 0.99)) {
+            const float silentFbDecay = static_cast<float>(std::exp(-hopSec / 0.030));
             for (int k = 0; k < bins; ++k) {
                 fb.reL[k] = fb.imL[k] = fb.reR[k] = fb.imR[k] = 0.0f;
-                fbMag[static_cast<std::size_t>(k)] *= 0.7f;
+                fbMag[static_cast<std::size_t>(k)] *= silentFbDecay;
             }
             telemetry.arcCount = 0;
             telemetry.specOut.fill(0.0f);
             return;
         }
 
-        // 3. Smooth spectral envelopes for optional Formant Preservation (`otFormant`)
+        // 3. Smooth spectral envelopes for optional Formant Preservation (`otFormant`),
+        //    fixed ~330 Hz physical bandwidth invariant across sample rates & FFT sizes!
         if (formant01 > 0.01) {
-            constexpr int kR = 14;
+            const int kR = std::clamp(static_cast<int>(std::lround(330.0 / std::max(binHz, 1.0))), 3, 28);
             double runA = 0.0, runB = 0.0;
             for (int k = 0; k < std::min(bins, kR); ++k) {
                 runA += magA[static_cast<std::size_t>(k)];
@@ -1039,6 +1147,7 @@ struct Engine::Impl {
         outFreqSum.fill(0.0f);
         outIpdSin.fill(0.0f);
         outIpdCos.fill(0.0f);
+        outIldSum.fill(0.0f);
 
         const float t = static_cast<float>(std::clamp(morph01, 0.0, 1.0));
         const float oneMinusT = 1.0f - t;
@@ -1073,6 +1182,7 @@ struct Engine::Impl {
                     const float m0 = m * (1.0f - frac);
                     const float m1 = m * frac;
                     const float ipdBlend = princArg(ipdA[ui] + t * princArg(ipdB[uj] - ipdA[ui]));
+                    const float ildBlend = ildA[ui] + t * (ildB[uj] - ildA[ui]);
                     const float sIpd = std::sin(ipdBlend);
                     const float cIpd = std::cos(ipdBlend);
 
@@ -1082,11 +1192,13 @@ struct Engine::Impl {
                     outFreqSum[ub0] += m0 * kOut;
                     outIpdSin[ub0] += m0 * sIpd;
                     outIpdCos[ub0] += m0 * cIpd;
+                    outIldSum[ub0] += m0 * ildBlend;
 
                     outMagAcc[ub1] += m1;
                     outFreqSum[ub1] += m1 * kOut;
                     outIpdSin[ub1] += m1 * sIpd;
                     outIpdCos[ub1] += m1 * cIpd;
+                    outIldSum[ub1] += m1 * ildBlend;
 
                     // Record top highest-mass arcs for live GPU Stage rendering!
                     if (m > 0.004f) {
@@ -1199,43 +1311,70 @@ struct Engine::Impl {
             }
         }
 
-        // Reconstruct complex stereo bins L/R with stereo IPD + controlled spectral stereo decorrelation!
-        fb.reL[0] = fb.imL[0] = fb.reR[0] = fb.imR[0] = 0.0f;
-        fb.reL[bins - 1] = fb.imL[bins - 1] = fb.reR[bins - 1] = fb.imR[bins - 1] = 0.0f;
+        // Reconstruct complex stereo bins L/R with exact energy-conserving stereo ILD, IPD, & controlled decorrelation!
+        const float blendA = blendIdentity ? static_cast<float>(std::clamp(otActivity / 0.06, 0.0, 1.0)) : 1.0f;
+        fb.reL[0] = blendIdentity ? origReL[0] * (1.0f - blendA) : 0.0f;
+        fb.imL[0] = 0.0f;
+        fb.reR[0] = blendIdentity ? origReR[0] * (1.0f - blendA) : 0.0f;
+        fb.imR[0] = 0.0f;
+        const auto nyqU = static_cast<std::size_t>(bins - 1);
+        fb.reL[bins - 1] = blendIdentity ? origReL[nyqU] * (1.0f - blendA) : 0.0f;
+        fb.imL[bins - 1] = 0.0f;
+        fb.reR[bins - 1] = blendIdentity ? origReR[nyqU] * (1.0f - blendA) : 0.0f;
+        fb.imR[bins - 1] = 0.0f;
         const float decor = static_cast<float>(std::clamp(stereoDecor01, 0.0, 1.0));
+        const float fbOneMinus = 1.0f - fbDecay;
 
         for (int k = 1; k < bins - 1; ++k) {
             const auto uk = static_cast<std::size_t>(k);
             const float mag = outMagAcc[uk];
-            fbMag[uk] = 0.85f * fbMag[uk] + 0.15f * mag;
+            fbMag[uk] = fbDecay * fbMag[uk] + fbOneMinus * mag;
             const double hz = static_cast<double>(k) * binHz;
 
             float ipd = std::atan2(outIpdSin[uk], outIpdCos[uk]);
+            float ild = outMassSum[uk] > 1.0e-10f ? std::clamp(outIldSum[uk] / outMassSum[uk], -1.0f, 1.0f) : 0.0f;
             if (subShieldOn && hz < subSplitHz) {
-                ipd = 0.0f; // Keep sub phase strictly mono even inside STFT!
+                ipd = 0.0f; // Keep sub phase & level strictly mono even inside STFT!
+                ild = 0.0f;
             } else if (decor > 0.01f) {
                 // Smooth deterministic alternating phase spread above subSplitHz
                 const float spreadRad = decor * 0.78f * std::sin(static_cast<float>(k) * 1.6180339f);
                 ipd = princArg(ipd + spreadRad);
             }
 
+            const float ildNorm = 1.0f / std::sqrt(1.0f + ild * ild);
+            const float magL = mag * (1.0f - ild) * ildNorm;
+            const float magR = mag * (1.0f + ild) * ildNorm;
             const float phL = outPhase[uk] - 0.5f * ipd;
             const float phR = outPhase[uk] + 0.5f * ipd;
-            fb.reL[k] = mag * std::cos(phL);
-            fb.imL[k] = mag * std::sin(phL);
-            fb.reR[k] = mag * std::cos(phR);
-            fb.imR[k] = mag * std::sin(phR);
+            const float rL = magL * std::cos(phL);
+            const float iL = magL * std::sin(phL);
+            const float rR = magR * std::cos(phR);
+            const float iR = magR * std::sin(phR);
+            if (blendIdentity) {
+                fb.reL[k] = origReL[uk] + blendA * (rL - origReL[uk]);
+                fb.imL[k] = origImL[uk] + blendA * (iL - origImL[uk]);
+                fb.reR[k] = origReR[uk] + blendA * (rR - origReR[uk]);
+                fb.imR[k] = origImR[uk] + blendA * (iR - origImR[uk]);
+            } else {
+                fb.reL[k] = rL;
+                fb.imL[k] = iL;
+                fb.reR[k] = rR;
+                fb.imR[k] = iR;
+            }
         }
 
-        updateSpectrumTelemetry(outMagAcc, telemetry.specOut);
+        updateSpectrumTelemetry(outMagAcc, telemetry.specOut, hopSec);
     }
 
     void updateSpectrumTelemetry(const std::array<float, kMaxFftBins>& mags,
-                                 std::array<float, TelemetrySnapshot::kSpecBins>& dst) const noexcept HBA_NONBLOCKING {
+                                 std::array<float, TelemetrySnapshot::kSpecBins>& dst,
+                                 double hopSec) const noexcept HBA_NONBLOCKING {
         const double minLog = std::log2(32.0);
         const double maxLog = std::log2(std::min(18000.0, 0.48 * sampleRate));
         const double span = std::max(0.1, maxLog - minLog);
         const double invN = 1.0 / static_cast<double>(fftSize);
+        const float alpha = static_cast<float>(hba::dsp::onePoleCoef(0.025, hopSec));
         for (int i = 0; i < TelemetrySnapshot::kSpecBins; ++i) {
             const double t0 = static_cast<double>(i) / static_cast<double>(TelemetrySnapshot::kSpecBins);
             const double t1 = static_cast<double>(i + 1) / static_cast<double>(TelemetrySnapshot::kSpecBins);
@@ -1248,7 +1387,7 @@ struct Engine::Impl {
                 peak = std::max(peak, mags[static_cast<std::size_t>(b)]);
             const double db = 20.0 * std::log10(std::max(static_cast<double>(peak) * invN * 4.0, 1.0e-5));
             const float norm = static_cast<float>(std::clamp((db + 66.0) / 66.0, 0.0, 1.0));
-            dst[static_cast<std::size_t>(i)] = 0.65f * dst[static_cast<std::size_t>(i)] + 0.35f * norm;
+            dst[static_cast<std::size_t>(i)] += alpha * (norm - dst[static_cast<std::size_t>(i)]);
         }
     }
 
@@ -1355,13 +1494,29 @@ struct Engine::Impl {
         const float effCorpusY = static_cast<float>(
             std::clamp(corpusY01 * (1.0 - corpusFollow01) + roughnessFollower * corpusFollow01, 0.0, 1.0));
 
-        // Precompute block filter coefficients (exact bilinear TPT laws from cn::law!)
-        const auto subCoefs = hba::dsp::butterworth(subSplitHz, sampleRate);
-        const auto postSvfCoefs = hba::dsp::SvfCoefs::make(filterHz, law::filterQFromRes(filterRes), sampleRate);
-        const auto tiltCoefs = law::TiltCoefs::make(toneTiltDb, sampleRate);
+        // Precompute target filter/smoother coefficients (exact bilinear TPT laws from cn::law!)
+        const double invSr = 1.0 / sampleRate;
+        const double paramSmoothCoef = hba::dsp::onePoleCoef(0.008, invSr);
+        const double toggleSmoothCoef = hba::dsp::onePoleCoef(0.008, invSr);
+        const double limitSmoothCoef = hba::dsp::onePoleCoef(0.005, invSr);
+        const double modeFadeInc = 1.0 / std::max(1.0, 0.006 * sampleRate);
+        constexpr double kButterworthK = 1.0 / hba::dsp::kButterworthQ;
 
-        const double envAtk = hba::dsp::onePoleCoef(0.008, 1.0 / sampleRate);
-        const double envRel = hba::dsp::onePoleCoef(0.110, 1.0 / sampleRate);
+        const double targetSubG = hba::dsp::SvfCoefs::prewarp(subSplitHz, sampleRate);
+        const double targetFilterG = hba::dsp::SvfCoefs::prewarp(filterHz, sampleRate);
+        const double targetFilterK = 1.0 / law::filterQFromRes(filterRes);
+        const auto targetTilt = law::TiltCoefs::make(toneTiltDb, sampleRate);
+        const double targetScAngle = kTwoPi * sculptPos01;
+        const double targetScCos = std::cos(targetScAngle);
+        const double targetScSin = std::sin(targetScAngle);
+
+        const int modeInt = static_cast<int>(mode);
+        if (lastEngineMode >= 0 && lastEngineMode != modeInt)
+            modeFade = 0.0;
+        lastEngineMode = modeInt;
+
+        const double envAtk = hba::dsp::onePoleCoef(0.008, invSr);
+        const double envRel = hba::dsp::onePoleCoef(0.110, invSr);
 
         const int barsTarget = captureBarsCount(params);
         const int targetCaptureLen =
@@ -1377,6 +1532,7 @@ struct Engine::Impl {
         float blockPeakL = 0.0f;
         float blockPeakR = 0.0f;
         double blockRmsAcc = 0.0;
+        double blockMinLimiterGain = 1.0;
         double subDot = 0.0, subPowL = 0.0, subPowR = 0.0;
         double transAcc = 0.0;
 
@@ -1388,6 +1544,25 @@ struct Engine::Impl {
         for (int i = 0; i < numSamples; ++i) {
             const double curBeat =
                 transport.playing ? (transport.ppq + static_cast<double>(i) * beatsPerSample) : auditionBeat;
+
+            // Step per-sample audio-rate parameter smoothers (zero zipper noise, zero toggle clicks!)
+            const double smMix = mixSmooth.step(mix01, paramSmoothCoef);
+            const double smOutGain = outGainSmooth.step(outGainLin, paramSmoothCoef);
+            const double smWidth = widthSmooth.step(width01, paramSmoothCoef);
+            const double smMorph = morphSmooth.step(morph01, paramSmoothCoef);
+            const double smCascadeBal = cascadeBalSmooth.step(cascadeBal01, paramSmoothCoef);
+            const double smTransBypass = transBypassSmooth.step(transBypass01, paramSmoothCoef);
+            const double smSubG = subSplitGSmooth.step(targetSubG, paramSmoothCoef);
+            const double ss = subShieldSmooth.step(subShieldOn ? 1.0 : 0.0, toggleSmoothCoef);
+            const double smLimitAmt = limitAmtSmooth.step(limitOn ? 1.0 : 0.0, limitSmoothCoef);
+            const auto smSubCoefs = hba::dsp::SvfCoefs::fromGK(smSubG, kButterworthK);
+            const auto smSvfCoefs = hba::dsp::SvfCoefs::fromGK(filterGSmooth.step(targetFilterG, paramSmoothCoef),
+                                                               filterKSmooth.step(targetFilterK, paramSmoothCoef));
+            const law::TiltCoefs smTiltCoefs{tiltGSmooth.step(targetTilt.g, paramSmoothCoef),
+                                             tiltLowSmooth.step(targetTilt.lowGain, paramSmoothCoef),
+                                             tiltHighSmooth.step(targetTilt.highGain, paramSmoothCoef)};
+            const double smScCos = sculptPosCosSmooth.step(targetScCos, paramSmoothCoef);
+            const double smScSin = sculptPosSinSmooth.step(targetScSin, paramSmoothCoef);
 
             // Optional built-in audition stem mixed cleanly at input
             float audL = 0.0f, audR = 0.0f;
@@ -1412,34 +1587,37 @@ struct Engine::Impl {
             const double inPeak = std::max(std::abs(rawInL), std::abs(rawInR));
             envFollower += (inPeak > envFollower ? envAtk : envRel) * (inPeak - envFollower);
 
-            // Exact latency-aligned dry path
-            const double dryL = dryDelayL.process(rawInL);
-            const double dryR = dryDelayR.process(rawInR);
-
             // 1. Producer Guardrail A: Exact LR4 Mono Sub Shield (`subSplit`)
-            double subL = 0.0, subR = 0.0;
-            double bodyInL = rawInL, bodyInR = rawInR;
-            if (subShieldOn) {
-                double lowL = 0.0, lowR = 0.0;
-                subSplitL.process(subCoefs, rawInL, lowL, bodyInL);
-                subSplitR.process(subCoefs, rawInR, lowR, bodyInR);
-                const double monoSub = 0.5 * (lowL + lowR);
-                subL = subDelayL.process(monoSub);
-                subR = subDelayR.process(monoSub);
+            //    Always ticks continuously so toggling Sub Shield never clicks.
+            //    When Sub Shield is active (`ss == 1`), `low + high` is the exact unity-magnitude LR4 allpass
+            //    matching `sub + wet` in phase, eliminating the parallel Mix -inf dB crossover notch!
+            double lowL = 0.0, highL = 0.0;
+            double lowR = 0.0, highR = 0.0;
+            subSplitL.process(smSubCoefs, rawInL, lowL, highL);
+            subSplitR.process(smSubCoefs, rawInR, lowR, highR);
+
+            const double dryMatchedInL = rawInL + ss * ((lowL + highL) - rawInL);
+            const double dryMatchedInR = rawInR + ss * ((lowR + highR) - rawInR);
+            const double dryL = dryDelayL.process(dryMatchedInL);
+            const double dryR = dryDelayR.process(dryMatchedInR);
+
+            const double monoSub = 0.5 * (lowL + lowR);
+            const double subL = subDelayL.process(ss * monoSub);
+            const double subR = subDelayR.process(ss * monoSub);
+            const double bodyInL = rawInL + ss * (highL - rawInL);
+            const double bodyInR = rawInR + ss * (highR - rawInR);
+            if (ss > 1.0e-5) {
                 subDot += subL * subR;
                 subPowL += subL * subL;
                 subPowR += subR * subR;
-            } else {
-                (void)subDelayL.process(0.0);
-                (void)subDelayR.process(0.0);
             }
 
             // 2. Producer Guardrail B: Exact Unity-Sum Transient Bypass (`trans + body == input`)
             double tBypassL = 0.0, tBypassR = 0.0;
             double coreInL = bodyInL, coreInR = bodyInR;
-            if (transBypass01 > 0.001) {
+            if (smTransBypass > 1.0e-5) {
                 double tL = 0.0, tR = 0.0, bL = 0.0, bR = 0.0;
-                const double tGate = transSplit.process(bodyInL, bodyInR, transBypass01, transSens01, tL, tR, bL, bR);
+                const double tGate = transSplit.process(bodyInL, bodyInR, smTransBypass, transSens01, tL, tR, bL, bR);
                 tBypassL = transDelayL.process(tL);
                 tBypassR = transDelayR.process(tR);
                 coreInL = bL;
@@ -1454,30 +1632,39 @@ struct Engine::Impl {
             const double bodyDelayedL = bodyDelayL.process(coreInL);
             const double bodyDelayedR = bodyDelayR.process(coreInR);
 
-            // 3. Bar-locked Giant-FFT Sculpt loop reader (uses true phraseBeats & sampleRate ratio!)
+            // 3. Bar-locked Giant-FFT Sculpt loop reader (cubic Catmull-Rom interpolation + circular smooth scrub!)
             float scPlayL = 0.0f, scPlayR = 0.0f;
             if (needSculptPlayback) {
                 const int len = sculptBuf->length;
                 const double phraseBeats = sculptBuf->phraseBeats > 0.05
                                                ? sculptBuf->phraseBeats
                                                : static_cast<double>(std::max(1, sculptBuf->bars)) * 4.0;
-                double normPos = sculptPos01;
+                double smSculptPos = std::atan2(smScSin, smScCos) / kTwoPi;
+                if (smSculptPos < 0.0)
+                    smSculptPos += 1.0;
+                double normPos = smSculptPos;
                 if (sculptSyncOn) {
                     const double wrappedBeat = std::fmod(std::fmod(curBeat, phraseBeats) + phraseBeats, phraseBeats);
-                    normPos = std::fmod(wrappedBeat / phraseBeats + sculptPos01, 1.0);
+                    normPos = std::fmod(wrappedBeat / phraseBeats + smSculptPos, 1.0);
                 } else {
                     const double srScale = std::max(8000.0, sculptBuf->sampleRate) / sampleRate;
                     sculptPlayPhase = std::fmod(sculptPlayPhase + srScale / static_cast<double>(len), 1.0);
-                    normPos = std::fmod(sculptPlayPhase + sculptPos01, 1.0);
+                    normPos = std::fmod(sculptPlayPhase + smSculptPos, 1.0);
                 }
                 const double fIdx = normPos * static_cast<double>(len);
                 const int idx0 = std::clamp(static_cast<int>(std::floor(fIdx)), 0, len - 1);
+                const int idxM1 = (idx0 + len - 1) % len;
                 const int idx1 = (idx0 + 1) % len;
+                const int idx2 = (idx0 + 2) % len;
                 const float frac = static_cast<float>(fIdx - static_cast<double>(idx0));
-                scPlayL = sculptBuf->left[static_cast<std::size_t>(idx0)] * (1.0f - frac) +
-                          sculptBuf->left[static_cast<std::size_t>(idx1)] * frac;
-                scPlayR = sculptBuf->right[static_cast<std::size_t>(idx0)] * (1.0f - frac) +
-                          sculptBuf->right[static_cast<std::size_t>(idx1)] * frac;
+                scPlayL = catmullRom(sculptBuf->left[static_cast<std::size_t>(idxM1)],
+                                     sculptBuf->left[static_cast<std::size_t>(idx0)],
+                                     sculptBuf->left[static_cast<std::size_t>(idx1)],
+                                     sculptBuf->left[static_cast<std::size_t>(idx2)], frac);
+                scPlayR = catmullRom(sculptBuf->right[static_cast<std::size_t>(idxM1)],
+                                     sculptBuf->right[static_cast<std::size_t>(idx0)],
+                                     sculptBuf->right[static_cast<std::size_t>(idx1)],
+                                     sculptBuf->right[static_cast<std::size_t>(idx2)], frac);
                 telemetry.playheadNorm = static_cast<float>(normPos);
             }
 
@@ -1503,8 +1690,8 @@ struct Engine::Impl {
                 }
 
                 const double otMorph = (mode == EngineMode::cascade)
-                                           ? std::clamp(morph01 * (1.35 - 0.7 * cascadeBal01), 0.0, 1.0)
-                                           : morph01;
+                                           ? std::clamp(smMorph * (1.35 - 0.7 * smCascadeBal), 0.0, 1.0)
+                                           : smMorph;
                 float otOutL = 0.0f, otOutR = 0.0f;
                 stft.processSample(
                     static_cast<float>(coreInL), static_cast<float>(coreInR), scInL, scInR, useSc, otOutL, otOutR,
@@ -1528,7 +1715,7 @@ struct Engine::Impl {
                                         telemetry.cellWeights);
                     const double otDelayedL = otPadDelayL.process(static_cast<double>(otOutL));
                     const double otDelayedR = otPadDelayR.process(static_cast<double>(otOutR));
-                    const double corpAmt = std::clamp(cascadeBal01 * morph01 * 1.35, 0.0, 1.0);
+                    const double corpAmt = std::clamp(smCascadeBal * smMorph * 1.35, 0.0, 1.0);
                     wetL = otDelayedL * (1.0 - corpAmt) + static_cast<double>(convL) * corpAmt;
                     wetR = otDelayedR * (1.0 - corpAmt) + static_cast<double>(convR) * corpAmt;
                 }
@@ -1541,47 +1728,52 @@ struct Engine::Impl {
                                     static_cast<float>(stereoDecor01), sampleRate, convL, convR, telemetry.cellWeights);
                 const double delayedConvL = corpusPadDelayL.process(static_cast<double>(convL));
                 const double delayedConvR = corpusPadDelayR.process(static_cast<double>(convR));
-                wetL = bodyDelayedL * (1.0 - morph01) + delayedConvL * morph01;
-                wetR = bodyDelayedR * (1.0 - morph01) + delayedConvR * morph01;
+                wetL = bodyDelayedL * (1.0 - smMorph) + delayedConvL * smMorph;
+                wetR = bodyDelayedR * (1.0 - smMorph) + delayedConvR * smMorph;
             } else {
-                // Sculpt Mode (Giant-FFT Bar-Locked Time Sculpture, latency-aligned & LR4 sub-shield matched!)
+                // Sculpt Mode (Giant-FFT Bar-Locked Time Sculpture, latency-aligned & clicklessly sub-shield matched!)
                 if (hasValidSculpt) {
-                    double scBandL = scDelayedL;
-                    double scBandR = scDelayedR;
-                    if (subShieldOn) {
-                        double scLowL = 0.0, scLowR = 0.0;
-                        sculptSubSplitL.process(subCoefs, scDelayedL, scLowL, scBandL);
-                        sculptSubSplitR.process(subCoefs, scDelayedR, scLowR, scBandR);
-                    }
-                    wetL = bodyDelayedL * (1.0 - morph01) + scBandL * morph01;
-                    wetR = bodyDelayedR * (1.0 - morph01) + scBandR * morph01;
+                    double scLowL = 0.0, scHighL = 0.0;
+                    double scLowR = 0.0, scHighR = 0.0;
+                    sculptSubSplitL.process(smSubCoefs, scDelayedL, scLowL, scHighL);
+                    sculptSubSplitR.process(smSubCoefs, scDelayedR, scLowR, scHighR);
+                    const double scBandL = scDelayedL + ss * (scHighL - scDelayedL);
+                    const double scBandR = scDelayedR + ss * (scHighR - scDelayedR);
+                    wetL = bodyDelayedL * (1.0 - smMorph) + scBandL * smMorph;
+                    wetR = bodyDelayedR * (1.0 - smMorph) + scBandR * smMorph;
                 } else {
                     wetL = bodyDelayedL;
                     wetR = bodyDelayedR;
                 }
             }
 
-            // 5. Post-Sculpt Polish: Exact TPT SVF + Exact TPT Bilinear Tilt + Upper-Band Stereo Width
+            if (modeFade < 1.0) {
+                modeFade = std::min(1.0, modeFade + modeFadeInc);
+                wetL = bodyDelayedL + modeFade * (wetL - bodyDelayedL);
+                wetR = bodyDelayedR + modeFade * (wetR - bodyDelayedR);
+            }
+
+            // 5. Post-Sculpt Polish: Exact Per-Sample Smoothed TPT SVF + Bilinear Tilt + Upper-Band Stereo Width
             const auto runPostFilter = [&](hba::dsp::SvfState& st, double x) noexcept HBA_NONBLOCKING {
                 switch (filterMode) {
                 case FilterMode::lowpass:
-                    return st.lowpass(postSvfCoefs, x);
+                    return st.lowpass(smSvfCoefs, x);
                 case FilterMode::bandpass:
-                    return st.bandpass(postSvfCoefs, x);
+                    return st.bandpass(smSvfCoefs, x);
                 case FilterMode::highpass:
-                    return st.highpass(postSvfCoefs, x);
+                    return st.highpass(smSvfCoefs, x);
                 case FilterMode::notch:
-                    return st.notch(postSvfCoefs, x);
+                    return st.notch(smSvfCoefs, x);
                 }
                 return x;
             };
 
-            wetL = tiltL.process(tiltCoefs, runPostFilter(postSvfL, wetL));
-            wetR = tiltR.process(tiltCoefs, runPostFilter(postSvfR, wetR));
+            wetL = tiltL.process(smTiltCoefs, runPostFilter(postSvfL, wetL));
+            wetR = tiltR.process(smTiltCoefs, runPostFilter(postSvfR, wetR));
 
             // Stereo Width strictly on upper band (never widens mono sub!)
             const double mid = 0.5 * (wetL + wetR);
-            const double side = 0.5 * (wetL - wetR) * width01;
+            const double side = 0.5 * (wetL - wetR) * smWidth;
             wetL = mid + side;
             wetR = mid - side;
 
@@ -1589,12 +1781,13 @@ struct Engine::Impl {
             const double fullWetL = wetL + subL + tBypassL;
             const double fullWetR = wetR + subR + tBypassR;
 
-            // Exact latency-aligned Dry/Wet Mix + Output Gain
-            double outL = (dryL * (1.0 - mix01) + fullWetL * mix01) * outGainLin;
-            double outR = (dryR * (1.0 - mix01) + fullWetR * mix01) * outGainLin;
+            // Exact latency-aligned, phase-matched Dry/Wet Mix + Output Gain
+            double outL = (dryL * (1.0 - smMix) + fullWetL * smMix) * smOutGain;
+            double outR = (dryR * (1.0 - smMix) + fullWetR * smMix) * smOutGain;
 
-            // True-Peak Look-Ahead Limiter (always runs to keep constant latency; amount = 0 when off)
-            limiter.process(outL, outR, ceilingLin, limitOn ? 1.0 : 0.0);
+            // True-Peak Look-Ahead Limiter (always runs to keep constant latency; clickless amount transition!)
+            limiter.process(outL, outR, ceilingLin, smLimitAmt);
+            blockMinLimiterGain = std::min(blockMinLimiterGain, limiter.gain());
 
             const float fL = static_cast<float>(outL);
             const float fR = static_cast<float>(outR);
@@ -1616,24 +1809,25 @@ struct Engine::Impl {
         noteElapsedSec += blockDurSec;
         animTimeSec += blockDurSec;
 
-        // Smooth guardrail telemetry
+        // Sample-rate & block-size invariant guardrail telemetry smoothing
+        const double telCoef = hba::dsp::onePoleCoef(0.035, blockDurSec);
         const double subDenom = std::sqrt(subPowL * subPowR);
         if (subDenom > 1.0e-9)
-            subCorrSmooth += 0.25 * (std::clamp(subDot / subDenom, -1.0, 1.0) - subCorrSmooth);
+            subCorrSmooth += telCoef * (std::clamp(subDot / subDenom, -1.0, 1.0) - subCorrSmooth);
         const double blockSubRms =
             std::sqrt((subPowL + subPowR) / std::max(1.0, 2.0 * static_cast<double>(numSamples)));
-        subEnergySmooth += 0.25 * (std::clamp(blockSubRms * 3.0, 0.0, 1.0) - subEnergySmooth);
+        subEnergySmooth += telCoef * (std::clamp(blockSubRms * 3.0, 0.0, 1.0) - subEnergySmooth);
         const double blockTrans = transAcc / std::max(1.0, 2.0 * static_cast<double>(numSamples));
-        transActivitySmooth += 0.25 * (std::clamp(blockTrans * 6.0, 0.0, 1.0) - transActivitySmooth);
+        transActivitySmooth += telCoef * (std::clamp(blockTrans * 6.0, 0.0, 1.0) - transActivitySmooth);
 
-        // Update TelemetrySnapshot for UI & Studio Kit live dots
+        // Update TelemetrySnapshot for UI & Studio Kit live dots (uses block-peak GR so transients never vanish!)
         telemetry.peakL = blockPeakL;
         telemetry.peakR = blockPeakR;
         telemetry.rms =
             static_cast<float>(std::sqrt(blockRmsAcc / std::max(1.0, 2.0 * static_cast<double>(numSamples))));
-        telemetry.limiterGain = static_cast<float>(limiter.gain());
+        telemetry.limiterGain = static_cast<float>(blockMinLimiterGain);
         telemetry.gainReductionDb =
-            static_cast<float>(std::max(0.0, -20.0 * std::log10(std::max(limiter.gain(), 1.0e-5))));
+            static_cast<float>(std::max(0.0, -20.0 * std::log10(std::max(blockMinLimiterGain, 1.0e-5))));
         telemetry.sounding = telemetry.rms > 1.0e-4f || auditionLoop != AuditionLoop::off;
 
         telemetry.bpm = bpm;

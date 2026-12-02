@@ -18,6 +18,12 @@ const juce::String kDelayWarpId{"delayWarp"};
 const juce::String kEchoRateId{"echoRate"};
 const juce::String kSculptSpreadId{"sculptSpread"};
 const juce::String kSculptAmpWeightId{"sculptAmpWeight"};
+
+inline void atomicMax(std::atomic<float>& dst, float value) noexcept {
+    float cur = dst.load(std::memory_order_relaxed);
+    while (value > cur && !dst.compare_exchange_weak(cur, value, std::memory_order_relaxed, std::memory_order_relaxed))
+        ;
+}
 } // namespace
 
 PluginProcessor::PluginProcessor()
@@ -201,6 +207,7 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool byp
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
+    wasBypassed_ = true;
     advanceDryDelay(buffer, true);
     for (const auto event : midi)
         if (event.numBytes <= 3)
@@ -213,6 +220,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const int numSamples = buffer.getNumSamples();
     if (numSamples <= 0)
         return;
+
+    if (wasBypassed_) {
+        engine_.reset();
+        wasBypassed_ = false;
+    }
 
     for (const auto event : midi)
         if (event.numBytes <= 3)
@@ -242,6 +254,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     float* baseL = mainBus.getWritePointer(0);
     float* baseR = mainCh > 1 ? mainBus.getWritePointer(1) : nullptr;
 
+    float hostPeakL = 0.0f;
+    float hostPeakR = 0.0f;
+    float hostMaxGrDb = 0.0f;
+    double hostRmsSq = 0.0;
+
     // Sub-block cleanly in <= kMaxSubBlock (128) sample slices so oversized mono blocks never drop out
     // AND modulation/filter updates remain rock-solid regardless of host buffer size!
     for (int offset = 0; offset < numSamples; offset += kMaxSubBlock) {
@@ -259,13 +276,28 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         const float* chunkScR = scR != nullptr ? (scR + offset) : nullptr;
         engine_.process(params, tr, leftPtr, rightPtr, chunk, chunkScL, chunkScR);
 
+        const auto& chunkTel = engine_.telemetry();
+        hostPeakL = std::max(hostPeakL, chunkTel.peakL);
+        hostPeakR = std::max(hostPeakR, chunkTel.peakR);
+        hostMaxGrDb = std::max(hostMaxGrDb, chunkTel.gainReductionDb);
+        hostRmsSq += static_cast<double>(chunkTel.rms) * static_cast<double>(chunkTel.rms) * static_cast<double>(chunk);
+
         if (baseR == nullptr) {
             for (int i = 0; i < chunk; ++i)
                 leftPtr[i] = 0.5f * (leftPtr[i] + rightPtr[i]);
         }
     }
 
-    telemetry_.publish(engine_.telemetry());
+    auto snap = engine_.telemetry();
+    snap.peakL = hostPeakL;
+    snap.peakR = hostPeakR;
+    snap.gainReductionDb = hostMaxGrDb;
+    snap.rms = static_cast<float>(std::sqrt(hostRmsSq / std::max(1.0, static_cast<double>(numSamples))));
+    snap.sounding = snap.rms > 1.0e-4f || params.choice(ParamId::auditionLoop) != 0;
+    atomicMax(meterPeakL_, hostPeakL);
+    atomicMax(meterPeakR_, hostPeakR);
+    atomicMax(meterGrDb_, hostMaxGrDb);
+    telemetry_.publish(snap);
     liveTelemetry_.store(true, std::memory_order_release);
 }
 
