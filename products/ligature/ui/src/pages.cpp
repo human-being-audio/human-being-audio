@@ -20,7 +20,8 @@ namespace lg::ui {
 
 namespace {
 
-// What plays now, in the music's words: the chord under the playhead, then where launches land.
+// What plays now, in the music's words: the chord under the playhead and its numeral (in the key it is heading to,
+// in a bridge), then where a launch lands. Short: the macro bar's line has about 236 px.
 std::string statusLine(Context& ctx) {
     const auto& t = ctx.model.telemetry();
     std::string line;
@@ -29,17 +30,12 @@ std::string statusLine(Context& ctx) {
         const int span = pattern.spanAt(t.stepInItem);
         if (span >= 0 && span < static_cast<int>(pattern.spans.size())) {
             const auto& sp = pattern.spans[static_cast<std::size_t>(span)];
-            line = chordName(sp.chord) + "  " + numeralText(pattern, sp) + "     ";
+            line =
+                chordName(sp.chord) + "  " + (pattern.bridge ? sp.toAnalysis.numeral : sp.analysis.numeral) + "     ";
         }
     }
     const int land = static_cast<int>(std::lround(ctx.model.get(ParamId::land)));
-    line += "LAND " + std::string(kLandChoices[static_cast<std::size_t>(std::clamp(land, 0, 2))]);
-    const bool sound = ctx.model.get(ParamId::audition) >= 0.5f;
-    if (!sound)
-        line += "  \xc2\xb7  MIDI ONLY";
-    else
-        line += std::lround(ctx.model.get(ParamId::voices)) == 1 ? "  \xc2\xb7  STUDIO" : "  \xc2\xb7  KEYS";
-    return line;
+    return line + "LAND " + std::string(kLandChoices[static_cast<std::size_t>(std::clamp(land, 0, 2))]);
 }
 
 } // namespace
