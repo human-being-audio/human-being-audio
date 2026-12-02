@@ -4,10 +4,10 @@
  "bars": 16,
  "window": [
   1240,
-  580
+  540
  ],
  "laneHeight": 150,
- "name": "Prism Vein Demo - Chords",
+ "name": "Prism Vein Demo - Freeze",
  "tracks": [
   {
    "kind": "audio",
@@ -15,63 +15,67 @@
    "color": 11,
    "stem": "~/.cache/hba-media/stems/stem-chords.wav",
    "clip": "Held Chords",
-   "preset": "25-glass-halo",
+   "preset": "/Users/seandearnaley/.cache/hba-media/work/prism-vein/sets/endless-cloud-track-chords.json",
    "state": {
-    "color": 0.55
+    "color": 0.6
    },
    "params": {
-    "decay": 0.6,
-    "shimmer": 0.42,
-    "width": 0.6
+    "freeze": 0.0,
+    "macro1": 0.2,
+    "macro2": 0.0
    },
    "automation": {
-    "decay": [
+    "freeze": [
      [
       0,
-      0.5
+      0.0
+     ],
+     [
+      31.9,
+      0.0
      ],
      [
       32,
-      0.86
+      1.0
      ],
      [
       64,
-      0.65
+      1.0
      ]
     ],
-    "shimmer": [
+    "macro1": [
      [
       0,
-      0.25
+      0.2
      ],
      [
-      40,
+      32,
       0.7
      ],
      [
       64,
-      0.45
+      0.5
      ]
     ],
-    "width": [
+    "macro2": [
      [
       0,
-      0.45
+      0.0
      ],
      [
-      32,
-      0.9
+      40,
+      0.5
      ],
      [
       64,
-      0.65
+      0.25
      ]
     ]
    },
    "lanes": [
-    "decay",
-    "shimmer",
-    "width"
+    "freeze",
+    "macro1",
+    "macro2"
    ]
   }
  ]
