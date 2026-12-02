@@ -39,10 +39,9 @@ double wireGainAt(const Params& p, double seconds, Articulation art) {
 
 double bodyPitchHz(const Params& p, double seconds, Articulation /*art*/) {
     const double base = std::clamp(at(p, ParamId::bodyHz), 32.0, 360.0);
-    const double curve = at(p, ParamId::pitchCurve);
-    const double tau = perf::dropTauPlayedSeconds(at(p, ParamId::pitchTime), curve);
-    const double offset = pitchOffsetSt(seconds, std::clamp(at(p, ParamId::pitchDrop), 0.0, 36.0), tau,
-                                        perf::pitchCurveExponent(std::clamp(curve, 0.0, 1.0)));
+    const double offset = pitchOffsetSt(seconds, std::clamp(at(p, ParamId::pitchDrop), 0.0, 36.0),
+                                        perf::dropPlayedSeconds(at(p, ParamId::pitchTime)),
+                                        perf::dropShapeExponent(at(p, ParamId::pitchCurve)));
     return base * std::pow(2.0, offset / 12.0);
 }
 
