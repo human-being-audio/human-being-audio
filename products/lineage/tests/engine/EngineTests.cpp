@@ -1254,7 +1254,7 @@ TEST_CASE("Sound overhaul invariants: zero-Doppler strata, flat Disperse, Butter
         sineBuf.length = 96000;
         sineBuf.left.resize(static_cast<std::size_t>(sineBuf.length));
         sineBuf.right.resize(static_cast<std::size_t>(sineBuf.length));
-        const double omega = 2.0 * M_PI * 220.0 / fs;
+        const double omega = 2.0 * hba::dsp::kPi * 220.0 / fs;
         for (int i = 0; i < sineBuf.length; ++i) {
             const float s = 0.6f * static_cast<float>(std::sin(omega * static_cast<double>(i)));
             sineBuf.left[static_cast<std::size_t>(i)] = s;
@@ -1367,8 +1367,8 @@ TEST_CASE("Sound overhaul invariants: zero-Doppler strata, flat Disperse, Butter
         toneBuf.right.resize(48000);
         // 12 kHz (fs/4) + 120 Hz (near subSplit) test print!
         for (int i = 0; i < 48000; ++i) {
-            const float s = static_cast<float>(0.35 * std::sin(2.0 * M_PI * 12000.0 * i / fs) +
-                                               0.35 * std::sin(2.0 * M_PI * 120.0 * i / fs));
+            const float s = static_cast<float>(0.35 * std::sin(2.0 * hba::dsp::kPi * 12000.0 * i / fs) +
+                                               0.35 * std::sin(2.0 * hba::dsp::kPi * 120.0 * i / fs));
             toneBuf.left[static_cast<std::size_t>(i)] = s;
             toneBuf.right[static_cast<std::size_t>(i)] = s;
         }
