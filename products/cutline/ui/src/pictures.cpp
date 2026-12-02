@@ -500,11 +500,24 @@ class PlayPad final : public Picture {
         canvas.setColor(engaged ? t.accent : t.inkA(0.85f));
         canvas.ring(px0 - px(10.0f), py0 - px(10.0f), px(20.0f), px(2.0f));
         canvas.circle(px0 - px(3.0f), py0 - px(3.0f), px(6.0f));
+        if (hoverX_ >= 0.0f && !pressing_)
+            hba::kit::drawDescription(
+                canvas, ctx_, zoneText(program, hoverX_ / std::max(1.0f, w), 1.0f - hoverY_ / std::max(1.0f, h)),
+                hoverX_, hoverY_, w);
         caps(canvas, ctx_, engaged ? (hold ? "Held" : "Playing") : (v.pendingPadProgram >= 0 ? "Next 1/16" : "Press"),
              px(10.0f), px(8.0f), px(12.0f), engaged ? 0.9f : 0.42f, 9.0f, visage::Font::kLeft, 0.0f,
              engaged ? t.accent : hba::kit::kInk);
     }
 
+    void mouseMove(const visage::MouseEvent& e) override {
+        hoverX_ = e.position.x;
+        hoverY_ = e.position.y;
+        redraw();
+    }
+    void mouseExit(const visage::MouseEvent&) override {
+        hoverX_ = -1.0f;
+        redraw();
+    }
     void mouseDown(const visage::MouseEvent& e) override {
         if (pressing_ || e.shouldTriggerPopup())
             return;
@@ -564,6 +577,56 @@ class PlayPad final : public Picture {
         ctx_.model.end(ParamId::padTouch);
         ctx_.model.end(ParamId::padY);
         ctx_.model.end(ParamId::padX);
+    }
+
+    // What a press at (x, y), each 0..1, plays: the program's zone there, from cl/pad_programs.h.
+    static std::string zoneText(int program, float x, float y) {
+        char out[96];
+        const auto beatText = [](double beats) {
+            return beats >= 1.0 ? std::string("1 beat")
+                                : "1/" + std::to_string(static_cast<int>(std::lround(1.0 / beats)));
+        };
+        switch (static_cast<PadProgram>(std::clamp(program, 0, kPerfPadCount - 1))) {
+        case PadProgram::repeat:
+            std::snprintf(out, sizeof out, "Repeat the last %s \u00b7 notes %d%% of their length",
+                          beatText(pads::repeatWindowBeats(x)).c_str(),
+                          static_cast<int>(std::lround(pads::repeatGate(y) * 100.0)));
+            return out;
+        case PadProgram::roll: {
+            const double step = pads::rollStepBeats(x);
+            const char* lane = pads::rollLane(y) == 0 ? "kick" : (pads::rollLane(y) == 1 ? "snare" : "closed hat");
+            const std::string rate =
+                step == 1.0 / 6.0 ? "1/16T" : "1/" + std::to_string(static_cast<int>(std::lround(4.0 / step)));
+            std::snprintf(out, sizeof out, "Roll the %s in %s, louder through the bar", lane, rate.c_str());
+            return out;
+        }
+        case PadProgram::density:
+            std::snprintf(out, sizeof out, "Density %d%% \u00b7 Dynamics %d%%, while held",
+                          static_cast<int>(std::lround(x * 100.0f)), static_cast<int>(std::lround(y * 100.0f)));
+            return out;
+        case PadProgram::rate: {
+            const double m = pads::rateMultiplier(x);
+            const char* lanes = y < 0.3f ? "kick and snare only" : (y > 0.7f ? "no kick" : "every lane");
+            std::snprintf(out, sizeof out, "%s speed \u00b7 %s", m < 1.0 ? "Half" : (m > 1.0 ? "Double" : "Same"),
+                          lanes);
+            return out;
+        }
+        case PadProgram::drop:
+            switch (pads::dropZone(x)) {
+            case pads::DropZone::silence:
+                return "Drop everything";
+            case pads::DropZone::kickOnly:
+                return "Drop all but the kick";
+            case pads::DropZone::kickAndSnare:
+                return "Keep the kick and snare";
+            case pads::DropZone::noKick:
+                return "Drop the kick";
+            }
+            return {};
+        case PadProgram::fill:
+            return "Every bar plays its fill while held";
+        }
+        return {};
     }
 
     // The program's zones, from cl/pad_programs.h: X splits and Y splits, named.
@@ -721,6 +784,7 @@ class KitKeys final : public Picture {
     void mouseDown(const visage::MouseEvent& e) override {
         if (dragLane_ >= 0 || e.shouldTriggerPopup())
             return;
+        rangeFromKit(); // the keyboard as it is now, whether or not it has been drawn since the kit changed
         const int lane = laneAt(e.position.y);
         if (lane < 0)
             return;

@@ -1,5 +1,6 @@
 # The PLAY pad (x 372..672, y 485..735) and the audition pads beside it (x 692..1220, 66 px each).
 focus 3 0
+tick 15
 note on
 tick 30
 down 522 610

@@ -49,6 +49,22 @@ int main(int argc, char** argv) {
                 model.groove().bank.scenes[static_cast<std::size_t>(std::lround(model.get(cl::ParamId::scene)))];
             if (key == "bars")
                 return static_cast<float>(cl::patternBars(pattern));
+            // A lane's own settings in the edited scene: "pocket.LANE" (ms), "loop.LANE" (steps), "note.LANE" (its own
+            // MIDI note, 0 for the kit map's).
+            for (const char* field : {"pocket.", "loop.", "note."}) {
+                const std::string prefix = field;
+                if (key.rfind(prefix, 0) != 0)
+                    continue;
+                const int lane = std::atoi(key.substr(prefix.size()).c_str());
+                if (lane < 0 || lane >= cl::kDrumLaneCount)
+                    return std::nullopt;
+                const auto& l = pattern.lanes[static_cast<std::size_t>(lane)];
+                if (prefix == "pocket.")
+                    return static_cast<float>(l.offsetMs);
+                if (prefix == "loop.")
+                    return static_cast<float>(cl::laneLoopSteps(pattern, lane));
+                return static_cast<float>(l.midiNote);
+            }
             if (key.rfind("step.", 0) == 0) {
                 const auto dot = key.find('.', 5);
                 if (dot == std::string::npos)

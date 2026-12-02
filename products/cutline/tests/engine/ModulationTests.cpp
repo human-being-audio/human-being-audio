@@ -290,3 +290,70 @@ TEST_CASE("The WAV drag-out is the clip exactly, as a loop", "[engine][render]")
         peak = std::max(peak, std::abs(s));
     CHECK(peak > 0.01f);
 }
+
+TEST_CASE("Scrubbing: after any jump, every note sent is one the pattern has at that beat, and none hangs",
+          "[engine][host]") {
+    const GrooveBank bank = busyBank();
+    Params p;
+    p[ParamId::density] = 1.0f;
+    p[ParamId::swing] = 0.35f;
+    const double bpm = 140.0;
+    const double beatsPerSample = bpm / 60.0 / kSr;
+    // The pattern's note-ons over 16 bars, played straight through: what each beat should hold.
+    Engine steady;
+    steady.prepare(kSr, kBlock);
+    steady.setGroove(GrooveState(bank));
+    const auto reference = play(steady, p, bpm, 16);
+    std::vector<std::pair<std::int64_t, int>> expected;
+    for (const auto& n : reference)
+        expected.emplace_back(n.sample, n.note);
+    std::sort(expected.begin(), expected.end());
+
+    Engine engine;
+    engine.prepare(kSr, kBlock);
+    engine.setGroove(GrooveState(bank));
+    MidiEventBuffer midi;
+    std::array<int, 128> sounding{};
+    std::uint32_t seed = 12345u;
+    const auto next = [&seed] {
+        seed = seed * 1664525u + 1013904223u;
+        return seed;
+    };
+    std::int64_t at = 0;
+    for (int block = 0; block < 4000; ++block) {
+        // Mostly play on; now and then jump anywhere in the 16 bars, forwards or back.
+        if (next() % 23u == 0u)
+            at =
+                static_cast<std::int64_t>(next() % static_cast<std::uint32_t>(60.0 / beatsPerSample)) / kBlock * kBlock;
+        engine.process(p, {bpm, static_cast<double>(at) * beatsPerSample, true}, midi, nullptr, nullptr, kBlock);
+        for (int i = 0; i < midi.count; ++i) {
+            const auto& ev = midi.events[static_cast<std::size_t>(i)];
+            const int note = ev.data[1];
+            if (ev.isNoteOn()) {
+                ++sounding[static_cast<std::size_t>(note)];
+                const std::int64_t sample = at + ev.sampleOffset;
+                const auto found = std::lower_bound(expected.begin(), expected.end(), std::make_pair(sample - 1, note));
+                const bool ok = std::any_of(found, std::min(found + 8, expected.end()), [&](const auto& e) {
+                    return e.second == note && std::abs(e.first - sample) <= 1;
+                });
+                INFO("note " << note << " at sample " << sample);
+                CHECK(ok);
+            } else if ((ev.data[0] & 0xF0u) == 0x80u) {
+                sounding[static_cast<std::size_t>(note)] = std::max(0, sounding[static_cast<std::size_t>(note)] - 1);
+            }
+        }
+        at += kBlock;
+        if (at >= static_cast<std::int64_t>(60.0 / beatsPerSample))
+            at = 0;
+    }
+    // Stop: everything sounding ends.
+    engine.process(p, {bpm, static_cast<double>(at) * beatsPerSample, false}, midi, nullptr, nullptr, kBlock);
+    for (int i = 0; i < midi.count; ++i) {
+        const auto& ev = midi.events[static_cast<std::size_t>(i)];
+        if ((ev.data[0] & 0xF0u) == 0x80u)
+            sounding[static_cast<std::size_t>(ev.data[1])] =
+                std::max(0, sounding[static_cast<std::size_t>(ev.data[1])] - 1);
+    }
+    for (int n = 0; n < 128; ++n)
+        CHECK(sounding[static_cast<std::size_t>(n)] == 0);
+}

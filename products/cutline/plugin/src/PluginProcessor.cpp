@@ -159,6 +159,9 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     buffer.clear();
     const int numSamples = buffer.getNumSamples();
     ingestMidi(midi, readTransport(std::max(0, numSamples)));
+    // A pad struck while bypassed is not played when Cutline comes back.
+    for (auto& strike : strikes_)
+        strike.store(0, std::memory_order_relaxed);
     engine_.releaseAll(outEvents_);
     // The input, set aside so the note-offs go first. A note-off passes only for a note whose note-on passed through
     // while bypassed: Cutline consumed the others, so the instrument never had them.
