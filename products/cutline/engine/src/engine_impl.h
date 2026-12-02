@@ -63,6 +63,22 @@ struct Engine::Impl {
         bool on = false;
     };
 
+    // The Swing one bar plays with, latched when the first of its hits could start: a Swing that moves (a route, a
+    // macro, automation) changes the next bar, and never moves a hit across a block boundary, where it could be
+    // played twice or not at all.
+    struct SwingLatch {
+        std::int64_t bar = std::numeric_limits<std::int64_t>::min();
+        double swing = 0.0;
+    };
+
+    // A lane struck from the editor: its note-off, counted down in samples (it sounds while the transport is
+    // stopped too).
+    struct Strike {
+        int pendingVelocity = 0; // > 0: strike at the start of the next block
+        int samplesLeft = -1;    // >= 0: a struck note is sounding
+        std::int8_t note = 0;
+    };
+
     // One block's transport and controls, shared by playback and the pad programs.
     struct Block {
         const Params* params = nullptr;
@@ -83,10 +99,14 @@ struct Engine::Impl {
         float padY = 0.5f;
         float density = 0.5f;  // Density, or the Density pad's X while it is engaged
         float dynamics = 0.5f; // Dynamics, or the Density pad's Y while it is engaged
+        float velocity = 1.0f; // Velocity as played
     };
 
     double sampleRate = 48000.0;
-    LaneCurves curves = defaultLaneCurves();
+    MotionCurves curves = defaultMotionCurves();
+    ModRoutes routes{};
+    ModReading mod{};                               // the last block's reading
+    std::array<double, kMotionCount> lastMotion{}; // what the modulators sent in the last block
     GrooveState groove{};
     std::uint32_t grooveRevision = 0;
 
@@ -133,8 +153,11 @@ struct Engine::Impl {
     double repeatAnchor = 0.0;
     std::int64_t repeatBar = 0;
     bool repeatFill = false;
+    double repeatSwing = 0.0;
 
     std::array<FillLatch, kMaxBarsPerBlock> fillLatch{};
+    std::array<SwingLatch, kMaxBarsPerBlock> swingLatch{};
+    std::array<Strike, kDrumLaneCount> strikes{};
 
     // MIDI Slicer: the compiled phrase, and what it was last compiled from
     SlicerPlan slicerPlanData{};
@@ -164,8 +187,6 @@ struct Engine::Impl {
     // Telemetry
     PlayPosition pos{};
     double lastLanePpq = 0.0;
-    std::array<float, kLaneCount> phases{};
-    std::array<float, kLaneCount> values{};
     std::array<float, kDrumLaneCount> laneFlashes{};
     int lastEventCount = 0;
     std::uint8_t activityMask = 0;
@@ -191,6 +212,8 @@ struct Engine::Impl {
     int evalVelBias(const Params& params, double beat, bool padOn, float padY) const noexcept CL_NONBLOCKING;
     bool fillActiveFor(const Pattern& pat, std::int64_t absBar, bool fillNow, int everyBars, double scaledEnd,
                        double beatsPerMs) noexcept CL_NONBLOCKING;
+    double swingFor(std::int64_t absBar, double swing, double scaledEnd, double beatsPerMs) noexcept CL_NONBLOCKING;
+    void playStrikes(const Params& params, int numSamples, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
     int sceneAtGrid(double gridBeat) const noexcept CL_NONBLOCKING;
     void pushDrumHit(const Block& b, const Pattern& pat, int lane, double hostBeat, double hostDur,
                      int velocity) noexcept CL_NONBLOCKING;

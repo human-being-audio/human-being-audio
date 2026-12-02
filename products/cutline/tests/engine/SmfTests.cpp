@@ -100,7 +100,7 @@ TEST_CASE("Export writes the pattern once through at the current Rate", "[smf]")
     for (int rate = 0; rate < 3; ++rate) {
         Params p;
         p[ParamId::seqRate] = static_cast<float>(rate);
-        const Smf smf = parse(exportSmf(p, defaultLaneCurves(), HeldNotes{}, 172.0, 0, bank));
+        const Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 172.0, 0, bank));
         INFO("rate " << rate);
         CHECK(smf.ppq == 960);
         CHECK(smf.endTick == (rate == 0 ? 7680u : (rate == 1 ? 3840u : 1920u)));
@@ -120,7 +120,7 @@ TEST_CASE("Export plays what resolveBar reports, with Density and Dynamics appli
         p[ParamId::density] = density;
         p[ParamId::dynamics] = 0.8f;
         p[ParamId::noteMap] = static_cast<float>(NoteMap::chromatic);
-        const Smf smf = parse(exportSmf(p, defaultLaneCurves(), HeldNotes{}, 140.0, 0, bank));
+        const Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 140.0, 0, bank));
 
         int expected = 0;
         for (int bar = 0; bar < 2; ++bar) {
@@ -144,12 +144,12 @@ TEST_CASE("The last bar of an export has the fill when Fill is not Off", "[smf]"
     const GrooveBank bank = exportBank();
     Params p;
     p[ParamId::noteMap] = static_cast<float>(NoteMap::chromatic); // snare is note 37
-    Smf smf = parse(exportSmf(p, defaultLaneCurves(), HeldNotes{}, 140.0, 0, bank));
+    Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 140.0, 0, bank));
     CHECK(smf.endTick == 7680u);
     CHECK(count(smf, 37, 3840u, 7680u) == 2); // the main pattern's backbeats in bar 2
 
     p[ParamId::fillEvery] = 2.0f;
-    smf = parse(exportSmf(p, defaultLaneCurves(), HeldNotes{}, 140.0, 0, bank));
+    smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 140.0, 0, bank));
     CHECK(count(smf, 37, 0u, 3840u) == 2);            // bar 1 is untouched
     CHECK(count(smf, 37, 3840u, 3840u + 1920u) == 1); // beat 2 of bar 2, before the fill window
     CHECK(count(smf, 37, 3840u + 1920u, 7680u) == 3); // the drawn fill replaces the snare lane's last two beats
@@ -166,7 +166,7 @@ TEST_CASE("A hit before bar 1 or after the last bar wraps to the other end of th
     bank.scenes[0].lanes[1].steps[15].layer = Layer::core;
     bank.scenes[0].lanes[1].steps[15].nudge = 24; // lands on the next bar's downbeat
     Params p;
-    const Smf smf = parse(exportSmf(p, defaultLaneCurves(), HeldNotes{}, 120.0, 0, bank));
+    const Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 120.0, 0, bank));
     REQUIRE(smf.noteOns.size() == 3);
     CHECK(count(smf, 36, 0u, 1u) == 1);       // the kick itself
     CHECK(count(smf, 36, 3780u, 3840u) == 1); // its grace hit: 0.04 beats before the loop point
@@ -183,7 +183,7 @@ TEST_CASE("Two lanes that share a note on the same step export one note, the lou
     bank.scenes[0].lanes[1].steps[0].layer = Layer::core;
     Params p;
     p[ParamId::noteMap] = static_cast<float>(NoteMap::strikeBody);
-    const Smf smf = parse(exportSmf(p, defaultLaneCurves(), HeldNotes{}, 120.0, 0, bank));
+    const Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 120.0, 0, bank));
     REQUIRE(smf.noteOns.size() == 1);
     CHECK(smf.noteOns[0].note == 36);
     CHECK(smf.noteOns[0].velocity == 118);
@@ -197,14 +197,14 @@ TEST_CASE("Slicer export writes the compiled phrase, and Clip Slice writes no no
     held.push(55, 100);
     Params p;
     p[ParamId::engineMode] = static_cast<float>(EngineMode::slicer);
-    Smf smf = parse(exportSmf(p, defaultLaneCurves(), held, 120.0, 0, bank));
+    Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), held, 120.0, 0, bank));
     CHECK(smf.endTick == 3840u);
     CHECK(smf.noteOns.size() == 10); // five lit gate steps, two notes each
     for (const auto& on : smf.noteOns)
         CHECK((on.note == 48 || on.note == 55));
 
     p[ParamId::slicerStyle] = static_cast<float>(SlicerStyle::clipSlice);
-    smf = parse(exportSmf(p, defaultLaneCurves(), held, 120.0, 0, bank));
+    smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), held, 120.0, 0, bank));
     CHECK(smf.noteOns.empty());
     CHECK(smf.endTick == 3840u);
 }

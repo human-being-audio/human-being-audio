@@ -3,7 +3,7 @@ hba_product(cutline)
 
 juce_add_plugin(Cutline
     PRODUCT_NAME "${HBA_name}"
-    DESCRIPTION "Drum patterns you can read, and a MIDI slicer"
+    DESCRIPTION "A drum sequencer whose grid is what plays, with a PLAY pad and a MIDI slicer"
     COMPANY_NAME "${HBA_publisher}"
     COMPANY_WEBSITE "${HBA_website}"
     BUNDLE_ID "${HBA_bundle}"
@@ -29,6 +29,8 @@ juce_add_binary_data(CutlineLibrary HEADER_NAME CutlineLibraryData.h NAMESPACE C
 target_sources(Cutline PRIVATE
     src/Library.cpp
     src/Library.h
+    src/Matrix.cpp
+    src/Matrix.h
     src/MidiExporter.cpp
     src/MidiExporter.h
     src/Parameters.cpp

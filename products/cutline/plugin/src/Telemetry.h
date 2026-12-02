@@ -8,6 +8,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include <algorithm>
 #include <atomic>
 
 namespace cl {
@@ -16,9 +17,12 @@ class Telemetry {
   public:
     // Audio thread: never blocks; skips the update if the UI is mid-copy. The notes the engine sent go through a
     // lock-free ring, so none is lost to a skipped update.
-    void publish(const Engine& engine, double bpm, bool slicerMode) noexcept {
+    void publish(const Engine& engine, double bpm, bool slicerMode, float peakLeft, float peakRight) noexcept {
         for (const SentNote& note : engine.sentNotes())
             sent_.push(note);
+        // The meter's peaks are held until the editor reads them, so no block's peak is missed.
+        heldPeakL_ = std::max(heldPeakL_, peakLeft);
+        heldPeakR_ = std::max(heldPeakR_, peakRight);
         lastBpm_.store(bpm, std::memory_order_relaxed);
         const juce::SpinLock::ScopedTryLockType scoped(lock_);
         if (!scoped.isLocked())
@@ -38,10 +42,19 @@ class Telemetry {
         snapshot_.midiPadMask = engine.midiPadMask();
         snapshot_.capturedClipCount = engine.capturedClipCount();
         snapshot_.bpm = bpm;
-        snapshot_.ppq = engine.lanePpq();
-        snapshot_.lanePhase = engine.lanePhases();
-        snapshot_.laneValue = engine.laneValues();
+        snapshot_.ppq = engine.hostPpq();
+        const ModReading& mod = engine.modulation();
+        snapshot_.played = mod.played.values;
+        for (std::size_t s = 0; s < snapshot_.source.size(); ++s)
+            snapshot_.source[s] = static_cast<float>(mod.sources[s]);
+        snapshot_.route = mod.sends;
+        snapshot_.motionTime = mod.time;
+        for (std::size_t m = 0; m < snapshot_.motionSend.size(); ++m)
+            snapshot_.motionSend[m] = static_cast<float>(mod.motion[m]);
         snapshot_.laneFlash = engine.laneHitFlashes();
+        snapshot_.peakLeft = std::max(snapshot_.peakLeft, heldPeakL_);
+        snapshot_.peakRight = std::max(snapshot_.peakRight, heldPeakR_);
+        heldPeakL_ = heldPeakR_ = 0.0f;
         snapshot_.activeNotesLow = engine.activeNotesLowMask();
         snapshot_.activeNotesHigh = engine.activeNotesHighMask();
         snapshot_.lastBlockEvents = engine.lastBlockEventCount();
@@ -55,6 +68,7 @@ class Telemetry {
         const juce::SpinLock::ScopedLockType scoped(lock_);
         copyTo(out);
         snapshot_.activityMask = 0;
+        snapshot_.peakLeft = snapshot_.peakRight = 0.0f;
     }
 
     // Message thread peek without clearing activity bits (used by MIDI exporter).
@@ -84,6 +98,7 @@ class Telemetry {
     SlicerPlan plan_{};
     std::uint32_t planRevision_ = 0;
     SentNoteRing sent_;
+    float heldPeakL_ = 0.0f, heldPeakR_ = 0.0f; // audio thread only
     std::atomic<double> lastBpm_{172.0};
 };
 

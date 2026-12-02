@@ -6,6 +6,7 @@ add_library(cl_engine STATIC
     include/cl/midi_event.h
     include/cl/pad_programs.h
     include/cl/phrase.h
+    include/cl/render.h
     include/cl/resolve.h
     include/cl/sent_notes.h
     include/cl/smf.h
@@ -14,6 +15,7 @@ add_library(cl_engine STATIC
     src/engine_impl.h
     src/pad_programs.cpp
     src/phrase.cpp
+    src/render.cpp
     src/resolve.cpp
     src/smf.cpp)
 

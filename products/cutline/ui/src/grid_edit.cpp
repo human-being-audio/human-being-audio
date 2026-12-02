@@ -40,22 +40,24 @@ float heightFraction(Layer layer) noexcept {
     return layer == Layer::core ? 1.0f : (layer == Layer::detail ? 0.44f : 0.72f);
 }
 
-View resolveView(const GrooveState& groove, int scene, float density, float dynamics, int liveFillBar) noexcept {
+View resolveView(const GrooveState& groove, int scene, float density, float dynamics, int liveFillBar,
+                 float velocity) noexcept {
     const auto idx = static_cast<std::size_t>(std::clamp(scene, 0, kSceneCount - 1));
     const Pattern& pattern = groove.bank.scenes[idx];
     View view;
     view.bars = patternBars(pattern);
     for (int bar = 0; bar < view.bars; ++bar)
-        resolveBar(pattern, groove.maps[idx], bar, {density, dynamics, bar == liveFillBar},
+        resolveBar(pattern, groove.maps[idx], bar, {density, dynamics, bar == liveFillBar, velocity},
                    view.bar[static_cast<std::size_t>(bar)]);
     return view;
 }
 
-ResolvedBar resolveFillView(const GrooveState& groove, int scene, float density, float dynamics) noexcept {
+ResolvedBar resolveFillView(const GrooveState& groove, int scene, float density, float dynamics,
+                            float velocity) noexcept {
     const auto idx = static_cast<std::size_t>(std::clamp(scene, 0, kSceneCount - 1));
     const Pattern& pattern = groove.bank.scenes[idx];
     ResolvedBar bar;
-    resolveBar(pattern, groove.maps[idx], patternBars(pattern) - 1, {density, dynamics, true}, bar);
+    resolveBar(pattern, groove.maps[idx], patternBars(pattern) - 1, {density, dynamics, true, velocity}, bar);
     return bar;
 }
 

@@ -36,12 +36,24 @@ if(CL_BUILD_PLUGIN)
     target_link_libraries(cl-plugin-tests PRIVATE Cutline Catch2::Catch2WithMain cl_warnings)
     catch_discover_tests(cl-plugin-tests DISCOVERY_MODE PRE_TEST)
 
-    add_executable(cl-ui-tests ui/CurveEditTests.cpp ui/GridEditTests.cpp)
+    add_executable(cl-ui-tests ui/GridEditTests.cpp ui/UiTruthTests.cpp)
     hba_build_for_host_only(cl-ui-tests)
-    target_sources(cl-ui-tests PRIVATE ui/PlaySurfaceTests.cpp)
     target_include_directories(cl-ui-tests PRIVATE ${PROJECT_SOURCE_DIR}/ui/src)
     target_link_libraries(cl-ui-tests PRIVATE cl_ui Catch2::Catch2WithMain cl_warnings)
     catch_discover_tests(cl-ui-tests DISCOVERY_MODE PRE_TEST)
+
+    # Every scripted session in tests/ui/scripts drives the real editor off-screen (with the real engine playing in
+    # the harness's model) and fails on an `expect` that does not hold or a gesture left open. Run one with shots:
+    #   build/dev/ui/cl-ui-snapshot --script tests/ui/scripts/grid.txt presets/amen.json
+    if(TARGET cl-ui-snapshot)
+        file(GLOB CL_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")
+        foreach(script IN LISTS CL_UI_SCRIPTS)
+            get_filename_component(name "${script}" NAME_WE)
+            add_test(NAME "ui.script.${name}" COMMAND cl-ui-snapshot --script "${script}" --no-shots
+                                                       "${PROJECT_SOURCE_DIR}/presets/amen.json"
+                     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+        endforeach()
+    endif()
 endif()
 
 if(CL_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")

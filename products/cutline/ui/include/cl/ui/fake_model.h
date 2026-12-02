@@ -1,78 +1,133 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// The off-screen harness's model: the real engine playing inside it, one frame of audio (1/60 s at 48 kHz) per
+// refresh, with a transport that a script starts and stops ("note on" / "note off"). Undo, A/B, presets from a
+// folder, the factory library from patterns/ and fills/, and a count of open gestures.
 #pragma once
 
+#include "cl/engine.h"
+#include "cl/preset.h"
 #include "cl/ui/model.h"
+
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace cl::ui {
 
 class FakeModel final : public Model {
   public:
     FakeModel();
+    ~FakeModel() override;
 
+    // ---- Cutline's typed interface ------------------------------------------------------------------------------
     float get(ParamId id) const override { return params_[id]; }
-    void begin(ParamId) override {}
+    void begin(ParamId id) override;
+    void beginJoined(ParamId id) override;
     void set(ParamId id, float real) override;
-    void end(ParamId) override {}
+    void end(ParamId id) override;
 
-    const Visuals& visuals() override;
+    ModRoute modRoute(int slot) const override;
+    void setModRoute(int slot, const ModRoute& route) override;
+    void beginMatrixEdit() override;
+    void endMatrixEdit() override;
+    Curve motionCurve(int motion) const override;
+    void setMotionCurve(int motion, const Curve& curve) override;
+    void beginCurveEdit() override;
+    MacroNames macroNames() const override { return names_; }
+    void setMacroNames(const MacroNames& names) override;
 
-    Curve laneCurve(int lane) const override { return curves_[static_cast<std::size_t>(lane)]; }
-    void setLaneCurve(int lane, const Curve& curve) override { curves_[static_cast<std::size_t>(lane)] = curve; }
+    const Visuals& visuals() const override { return visuals_; }
+    void refreshVisuals() override;
 
     const GrooveState& groove() const override { return groove_; }
     void setGrooveBank(const GrooveBank& bank) override;
     void beginGrooveEdit() override;
     void endGrooveEdit() override;
+    bool grooveEditOpen() const override { return inGrooveEdit_; }
+    const std::vector<LibraryPattern>& patternLibrary() const override { return patterns_; }
+    const std::vector<LibraryFill>& fillLibrary() const override { return fills_; }
 
-    // What a gesture-aware host would record: undo snapshots taken and plugin-state writes made.
-    int undoSnapshots() const { return undoSnapshots_; }
-    int stateWrites() const { return stateWrites_; }
+    void strikeLane(int lane, float velocity) override;
+    ExportState exportState(ExportKind kind) const override;
+    void renderExport(ExportKind kind) override;
+    void dragExport(ExportKind /*kind*/) override {}
 
-    // For screenshots: what the snapshot tool can ask the fake model to show.
-    void showBars(int bars); // resize scene A to 1, 2 or 4 bars
-    void showLive();         // the last bar with its fill live, and a one-beat Repeat window held
-    void showSlicer();       // MIDI Slicer mode
-    void showPending();      // a 1 Bar scene switch to scene B waiting for the next bar
-    // PLAY: the real engine plays the pattern for a few bars, so the surface draws the notes it sent.
-    void showPlaying();
-    // ...and engages a program (0..5) partway through the last bar, by touch or, with `viaMidi`, by its Pad MIDI key.
-    void showPad(int program, bool viaMidi = false);
+    bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
-    void cloneActiveSceneToNext() override;
-    void clearActiveScene() override;
-
-    void dragMidiPhrase() override {}
-    std::string exportStatus() const override { return "Drag 2-bar .mid"; }
-
-    std::string presetName() const override { return presetName_; }
-    std::vector<PresetInfo> presets() const override {
-        return {{"Amen", "Breaks"}, {"Neuro", "Neuro"}, {"Slicer: UKG Chord Stabs", "MIDI Slicer"}};
-    }
-    void loadPreset(int) override {}
-    void stepPreset(int) override {}
+    std::string presetName() const override { return preset_.name; }
+    std::vector<hba::kit::PresetInfo> presets() const override;
+    void loadPreset(int index) override;
+    void stepPreset(int delta) override;
     void savePreset() override {}
+    std::vector<std::string> favourites() const override { return favourites_; }
+    bool setFavourites(const std::vector<std::string>& keys) override {
+        favourites_ = keys;
+        return true;
+    }
+
+    bool canUndo() const override { return undoAt_ > 0; }
+    bool canRedo() const override { return undoAt_ + 1 < static_cast<int>(history_.size()); }
+    void undo() override;
+    void redo() override;
+    bool isSlotB() const override { return slotB_; }
+    void toggleAB() override;
+    void copyAB() override;
+
+    // ---- The harness ----------------------------------------------------------------------------------------------
+    // Starts or stops the transport (from bar 1), as the script's "note on" and "note off" do.
+    void note(bool on);
+    // Loads a preset file, and the bank of presets in its folder (for the library).
+    bool loadFile(const std::string& path);
+    // Sets a parameter as automation would (no gesture, no undo step).
+    void setParamLive(ParamId id, float value);
+    // Open gestures: parameters begun and not ended, a matrix edit or a grid press not closed.
+    int openGestures() const;
+    int undoSteps() const { return static_cast<int>(history_.size()) - 1; }
 
   private:
-    void refresh();
-    void simulate();
+    struct Snapshot {
+        Params params;
+        ModRoutes routes{};
+        MacroNames names{};
+        MotionCurves curves = defaultMotionCurves();
+        GrooveBank bank{};
+        std::string name;
+        bool operator==(const Snapshot&) const = default;
+    };
+    Snapshot capture() const;
+    void apply(const Snapshot& s);
+    // Takes an undo step if the state differs from the last one, dropping anything after it.
+    void commit();
+    void publish();
 
     Params params_;
-    LaneCurves curves_ = defaultLaneCurves();
+    ModRoutes routes_{};
+    MacroNames names_{};
+    MotionCurves curves_ = defaultMotionCurves();
     GrooveState groove_{};
+    Preset preset_;
+    std::vector<std::string> presetFiles_;
+    int presetIndex_ = -1;
+    std::vector<std::string> favourites_;
+    std::vector<LibraryPattern> patterns_;
+    std::vector<LibraryFill> fills_;
+
+    std::unique_ptr<Engine> engine_;
+    double ppq_ = 0.0;
+    bool playing_ = false;
+    std::uint32_t seq_ = 0;
     Visuals visuals_;
-    bool live_ = false;
-    bool pending_ = false;
-    bool inGesture_ = false;
-    bool gestureSnapshot_ = false; // this gesture has taken its undo snapshot
-    bool gestureDirty_ = false;    // this gesture changed the bank, so its end writes the state
-    int undoSnapshots_ = 0;
-    int stateWrites_ = 0;
-    std::string presetName_ = "Amen";
-    // PLAY simulation: off until showPlaying or showPad.
-    bool simulate_ = false;
-    int simProgram_ = -1; // the program engaged partway through, or -1
-    bool simViaMidi_ = false;
-    std::uint32_t simSeq_ = 0;
+    std::array<int, kDrumLaneCount> strikes_{};
+    std::array<ExportState, 2> exports_{ExportState::idle, ExportState::idle};
+
+    std::vector<Snapshot> history_;
+    int undoAt_ = 0;
+    bool slotB_ = false;
+    Snapshot other_;
+    std::array<int, kParamCount> open_{};
+    bool matrixOpen_ = false;
+    bool curveOpen_ = false;
+    bool inGrooveEdit_ = false;
 };
 
 } // namespace cl::ui

@@ -18,6 +18,7 @@ void Engine::Impl::beginRepeat(double hostBeat, double rate, bool fillNow, int e
     repeatAnchor = std::floor(scaled * 4.0 + 1.0e-6) * 0.25;
     repeatBar = static_cast<std::int64_t>(std::floor(repeatAnchor / 4.0));
     repeatFill = fillScheduled(repeatBar, everyBars) || fillNow;
+    repeatSwing = static_cast<double>(mod.played[ParamId::swing]); // the loop keeps the Swing it began with
 }
 
 // Repeat: loops the resolved hits that start inside the window. X is the window, Y the gate length.
@@ -59,11 +60,10 @@ void Engine::Impl::playRepeat(const Block& b) noexcept CL_NONBLOCKING {
     const double start = std::min(repeatAnchor, barStart + 4.0 - window); // keep the window inside its bar
     const double scaledStart = b.windowStart * b.rate;
     const double scaledEnd = b.windowEnd * b.rate;
-    const HitTiming timing{static_cast<double>(params[ParamId::swing]), static_cast<double>(params[ParamId::gateLen]),
-                           b.beatsPerMs};
+    const HitTiming timing{repeatSwing, static_cast<double>(params[ParamId::gateLen]), b.beatsPerMs};
 
     ResolvedBar resolved;
-    resolveBar(pat, densityMap(), floorMod(repeatBar, bars), {b.density, b.dynamics, repeatFill}, resolved);
+    resolveBar(pat, densityMap(), floorMod(repeatBar, bars), {b.density, b.dynamics, repeatFill, b.velocity}, resolved);
 
     const auto firstCycle =
         std::max<std::int64_t>(0, static_cast<std::int64_t>(std::floor((scaledStart - repeatAnchor) / window)));

@@ -98,6 +98,11 @@ void Engine::Impl::reset() noexcept CL_NONBLOCKING {
     repeatBar = 0;
     repeatFill = false;
     fillLatch = {};
+    swingLatch = {};
+    for (auto& strike : strikes)
+        strike = {};
+    lastMotion = {};
+    mod = {};
     slicerKey = {};
     slicerPlanData.noteCount = 0;
     bumpSlicerPlanRevision();
@@ -110,8 +115,6 @@ void Engine::Impl::reset() noexcept CL_NONBLOCKING {
     lastSlicerStyle = SlicerStyle::stabChop;
     pos = {};
     lastLanePpq = 0.0;
-    phases.fill(0.0f);
-    values.fill(0.0f);
     laneFlashes.fill(0.0f);
     lastEventCount = 0;
     activityMask = 0;
@@ -252,13 +255,14 @@ void Engine::Impl::recordClipNoteOff(int midiNote, double ppq) noexcept CL_NONBL
 
 void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int offset, MidiEventBuffer& outMidi,
                                     bool padOn, float padX, float padY) noexcept CL_NONBLOCKING {
-    std::array<float, kLaneCount> sends{};
-    for (int lane = 0; lane < kLaneCount; ++lane)
-        sends[static_cast<std::size_t>(lane)] = static_cast<float>(laneSend(params, curves, lane, tickBeat));
+    // The modulators as the block plays them (their routes applied at its start), read at this tick.
+    std::array<double, kMotionCount> sends{};
+    for (int m = 0; m < kMotionCount; ++m)
+        sends[static_cast<std::size_t>(m)] = motionSendAt(mod, params, curves, m, tickBeat);
 
-    auto targetOn = [&](LaneTarget t) noexcept CL_NONBLOCKING {
-        for (int l = 0; l < kLaneCount; ++l) {
-            if (params.on(laneParam(l, LaneField::on)) && laneTargetOf(params, l) == t)
+    auto targetOn = [&](MotionSend t) noexcept CL_NONBLOCKING {
+        for (int m = 0; m < kMotionCount; ++m) {
+            if (motionSendOf(params, m) == t)
                 return true;
         }
         return false;
@@ -270,11 +274,11 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
     const bool xyDrivesAt = padOn && (xyCc == PadCcMode::cc1AndAt);
 
     // CC74 Slide (Brightness)
-    if (xyDrivesCc74 || targetOn(LaneTarget::cc74Slide)) {
+    if (xyDrivesCc74 || targetOn(MotionSend::cc74)) {
         const double val01 =
             xyDrivesCc74
                 ? static_cast<double>(padY)
-                : (std::clamp(static_cast<double>(laneSum(params, sends, LaneTarget::cc74Slide)), -1.0, 1.0) * 0.5 +
+                : (std::clamp(motionSum(params, sends, MotionSend::cc74), -1.0, 1.0) * 0.5 +
                    0.5);
         const int v = toMidi7BitUni(val01);
         if (lastCc74 != v) {
@@ -285,11 +289,11 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
     }
 
     // CC1 Mod Wheel
-    if (xyDrivesCc1 || targetOn(LaneTarget::cc1Mod)) {
+    if (xyDrivesCc1 || targetOn(MotionSend::cc1)) {
         const double val01 =
             xyDrivesCc1
                 ? static_cast<double>(padX)
-                : (std::clamp(static_cast<double>(laneSum(params, sends, LaneTarget::cc1Mod)), -1.0, 1.0) * 0.5 + 0.5);
+                : (std::clamp(motionSum(params, sends, MotionSend::cc1), -1.0, 1.0) * 0.5 + 0.5);
         const int v = toMidi7BitUni(val01);
         if (lastCc1 != v) {
             if (outMidi.push(MidiEvent::controlChange(offset, 1, 1, v)))
@@ -298,25 +302,25 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
         audition.setDrive(val01);
     }
 
-    auto emitAuxCc = [&](LaneTarget target, int ccNum, int& cache) noexcept CL_NONBLOCKING {
+    auto emitAuxCc = [&](MotionSend target, int ccNum, int& cache) noexcept CL_NONBLOCKING {
         if (!targetOn(target))
             return;
-        const double val = std::clamp(static_cast<double>(laneSum(params, sends, target)), -1.0, 1.0);
+        const double val = std::clamp(motionSum(params, sends, target), -1.0, 1.0);
         const int v = toMidi7Bit(val);
         if (cache != v) {
             if (outMidi.push(MidiEvent::controlChange(offset, 1, ccNum, v)))
                 cache = v;
         }
     };
-    emitAuxCc(LaneTarget::cc11Expr, 11, lastCc11);
-    emitAuxCc(LaneTarget::cc71Res, 71, lastCc71);
+    emitAuxCc(MotionSend::cc11, 11, lastCc11);
+    emitAuxCc(MotionSend::cc71, 71, lastCc71);
 
     // Channel Pressure (Aftertouch)
-    if (xyDrivesAt || targetOn(LaneTarget::pressure)) {
+    if (xyDrivesAt || targetOn(MotionSend::pressure)) {
         const double val01 =
             xyDrivesAt
                 ? static_cast<double>(padY)
-                : (std::clamp(static_cast<double>(laneSum(params, sends, LaneTarget::pressure)), -1.0, 1.0) * 0.5 +
+                : (std::clamp(motionSum(params, sends, MotionSend::pressure), -1.0, 1.0) * 0.5 +
                    0.5);
         const int v = toMidi7BitUni(val01);
         if (lastPressure != v) {
@@ -326,10 +330,10 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
         audition.setPressure(val01);
     }
 
-    // Pitch Scoop ONLY emits pitch bend if user explicitly enables Pitch Scoop lane!
-    if (targetOn(LaneTarget::pitchScoop)) {
+    // Pitch bend goes out only while a modulator sends to it: up to two semitones either way, on a 12-semitone bend.
+    if (targetOn(MotionSend::pitchBend)) {
         const double st =
-            static_cast<double>(std::clamp(laneSum(params, sends, LaneTarget::pitchScoop), -1.0f, 1.0f)) * 2.0;
+            motionSum(params, sends, MotionSend::pitchBend) * 2.0;
         const int pb = toPitchBend14(st, 12.0);
         if (std::abs(pb - lastBend) >= 16) {
             if (outMidi.push(MidiEvent::pitchBend(offset, 1, pb)))
@@ -341,15 +345,13 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
     }
 }
 
-int Engine::Impl::evalVelBias(const Params& params, double beat, bool padOn, float padY) const noexcept CL_NONBLOCKING {
-    std::array<float, kLaneCount> sends{};
-    for (int l = 0; l < kLaneCount; ++l)
-        sends[static_cast<std::size_t>(l)] = static_cast<float>(laneSend(params, curves, l, beat));
-    int bias = static_cast<int>(std::lround(laneSum(params, sends, LaneTarget::velocity) * 26.0f));
+int Engine::Impl::evalVelBias(const Params& params, double /*beat*/, bool padOn,
+                              float padY) const noexcept CL_NONBLOCKING {
+    // XY to CC's "CC74 + Vel" mode: the pad's Y leans every note it plays harder or softer.
     const auto xyCc = static_cast<PadCcMode>(std::clamp(params.choice(ParamId::padCcMode), 0, 3));
     if (padOn && xyCc == PadCcMode::cc74AndVel)
-        bias += static_cast<int>(std::lround((padY - 0.5f) * 44.0f));
-    return bias;
+        return static_cast<int>(std::lround((padY - 0.5f) * 44.0f));
+    return 0;
 }
 
 const Pattern& Engine::Impl::pattern() const noexcept CL_NONBLOCKING {
@@ -378,6 +380,21 @@ bool Engine::Impl::fillActiveFor(const Pattern& pat, std::int64_t absBar, bool f
         latch = {absBar, scheduled || fillNow};
     }
     return latch.on;
+}
+
+// The Swing bar `absBar` plays with: latched at the first block that could start one of its hits (a full early nudge,
+// lane offset and flam before the bar), so every hit of a bar is timed with one Swing. Before that moment no hit of the
+// bar can sound, and it follows Swing as set. Cleared with the fill latches (a jump, a new rate).
+double Engine::Impl::swingFor(std::int64_t absBar, double swing, double scaledEnd,
+                              double beatsPerMs) noexcept CL_NONBLOCKING {
+    SwingLatch& latch = swingLatch[static_cast<std::size_t>(floorMod(absBar, kMaxBarsPerBlock))];
+    if (latch.bar == absBar)
+        return latch.swing;
+    if (scaledEnd < static_cast<double>(absBar) * 4.0 - maxEarlyBeats(beatsPerMs))
+        return swing;
+    latch.bar = absBar;
+    latch.swing = swing;
+    return swing;
 }
 
 // The scene that plays a step whose grid time (window clock, host beats) is `gridBeat`.
@@ -409,8 +426,7 @@ void Engine::Impl::pushDrumHit(const Block& b, const Pattern& pat, int lane, dou
 void Engine::Impl::playPattern(const Block& b) noexcept CL_NONBLOCKING {
     const Params& params = *b.params;
     const int everyBars = kFillEveryBars[static_cast<std::size_t>(std::clamp(params.choice(ParamId::fillEvery), 0, 4))];
-    const HitTiming timing{static_cast<double>(params[ParamId::swing]), static_cast<double>(params[ParamId::gateLen]),
-                           b.beatsPerMs};
+    const double swingNow = static_cast<double>(params[ParamId::swing]);
     const double scaledStart = b.windowStart * b.rate;
     const double scaledEnd = b.windowEnd * b.rate;
     const double early = maxEarlyBeats(b.beatsPerMs);
@@ -460,8 +476,10 @@ void Engine::Impl::playPattern(const Block& b) noexcept CL_NONBLOCKING {
         const int bars = patternBars(pat);
         for (std::int64_t bar = firstBar; bar <= lastBar && bar < firstBar + kMaxBarsPerBlock; ++bar) {
             const bool fill = fillActiveFor(pat, bar, b.fillNow, everyBars, scaledEnd, b.beatsPerMs);
+            const HitTiming timing{swingFor(bar, swingNow, scaledEnd, b.beatsPerMs),
+                                   static_cast<double>(params[ParamId::gateLen]), b.beatsPerMs};
             ResolvedBar resolved;
-            resolveBar(pat, map, floorMod(bar, bars), {b.density, b.dynamics, fill}, resolved);
+            resolveBar(pat, map, floorMod(bar, bars), {b.density, b.dynamics, fill, b.velocity}, resolved);
             forEachHit(
                 pat, resolved, static_cast<double>(bar) * 4.0, timing, [&](const Hit& h) noexcept CL_NONBLOCKING {
                     if (h.beat < scaledStart - kBeatEps || h.beat >= scaledEnd - kBeatEps)
@@ -688,13 +706,19 @@ void Engine::Impl::emitBlockHits(const Block& b, double silenceAt, MidiEventBuff
     blockHitCount = 0;
 }
 
-void Engine::Impl::process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left,
+void Engine::Impl::process(const Params& input, const Transport& transport, MidiEventBuffer& outMidi, float* left,
                            float* right, int numSamples) noexcept CL_NONBLOCKING {
     hba::dsp::ScopedFlushDenormals ftz;
     outMidi.clear();
     sentCount = 0;
     if (numSamples <= 0)
         return;
+
+    // The routes, read at the block's start: everything below plays the parameters as they move them.
+    readModulation(input, routes, curves, transport.ppq, lastMotion, mod);
+    lastMotion = mod.motion;
+    const Params& params = mod.played;
+    playStrikes(params, numSamples, outMidi);
 
     const float flashDecay = static_cast<float>(std::exp(-static_cast<double>(numSamples) / (0.115 * sampleRate)));
     for (auto& f : laneFlashes)
@@ -801,12 +825,6 @@ void Engine::Impl::process(const Params& params, const Transport& transport, Mid
         }
     }
 
-    for (int lane = 0; lane < kLaneCount; ++lane) {
-        const auto idx = static_cast<std::size_t>(lane);
-        phases[idx] = static_cast<float>(
-            lanePhase(rawPpq, laneLengthQuarters(params, lane), params[laneParam(lane, LaneField::phase)]));
-        values[idx] = static_cast<float>(laneSend(params, curves, lane, rawPpq));
-    }
 
     if (mode != lastEngineMode || slicerStyle != lastSlicerStyle) {
         flushAllActive(outMidi, 0);
@@ -837,6 +855,7 @@ void Engine::Impl::process(const Params& params, const Transport& transport, Mid
         const bool densityPad = drumPad && part.program == PadProgram::density;
         part.density = densityPad ? padX : std::clamp(params[ParamId::density], 0.0f, 1.0f);
         part.dynamics = densityPad ? padY : std::clamp(params[ParamId::dynamics], 0.0f, 1.0f);
+        part.velocity = std::clamp(params[ParamId::velocity], 0.0f, 2.0f);
         part.isDrum = isDrum;
         part.padX = padX;
         part.padY = padY;
@@ -857,6 +876,11 @@ void Engine::Impl::process(const Params& params, const Transport& transport, Mid
         pos.repeatBeats = 0.0;
         pos.density = part.density;
         pos.dynamics = part.dynamics;
+        pos.velocity = part.velocity;
+        {
+            const SwingLatch& bar = swingLatch[static_cast<std::size_t>(floorMod(absBar, kMaxBarsPerBlock))];
+            pos.swing = bar.bar == absBar ? static_cast<float>(bar.swing) : params[ParamId::swing];
+        }
         pos.rate = static_cast<float>(part.rate);
         pos.beatInBar = static_cast<float>(inBar);
     };
@@ -866,6 +890,7 @@ void Engine::Impl::process(const Params& params, const Transport& transport, Mid
             flushAllActive(outMidi, 0);
         wasPlaying = false;
         updatePosition(makeBlock(engaged, activeProg, windowStart, windowEnd), false);
+        outMidi.sort();
         lastEventCount = outMidi.count;
         renderAuditionAudio(params, left, right, numSamples);
         return;
@@ -876,6 +901,7 @@ void Engine::Impl::process(const Params& params, const Transport& transport, Mid
         flushAllActive(outMidi, 0);
         clearDedupe();
         fillLatch = {};
+        swingLatch = {};
         prevScene = currentScene;
         sceneFromBeat = std::numeric_limits<double>::lowest();
         if (engaged && static_cast<PadProgram>(activeProg) == PadProgram::repeat)
@@ -918,6 +944,7 @@ void Engine::Impl::process(const Params& params, const Transport& transport, Mid
     // with the same number at another.
     if (b.rate != lastBlockRate) {
         fillLatch = {};
+        swingLatch = {};
         lastBlockRate = b.rate;
     }
     {
@@ -979,6 +1006,36 @@ void Engine::Impl::process(const Params& params, const Transport& transport, Mid
     renderAuditionAudio(params, left, right, numSamples);
 }
 
+// The lanes struck from the editor: a note-on at the block's first sample, its note-off 120 ms later (counted in
+// samples, so it ends while the transport is stopped too), and the audition kit's hit.
+void Engine::Impl::playStrikes(const Params& params, int numSamples, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING {
+    const auto noteMap = static_cast<NoteMap>(std::clamp(params.choice(ParamId::noteMap), 0, kNoteMapCount - 1));
+    const int scene = std::clamp(params.choice(ParamId::scene), 0, kSceneCount - 1);
+    const Pattern& pat = groove.bank.scenes[static_cast<std::size_t>(scene)];
+    for (int lane = 0; lane < kDrumLaneCount; ++lane) {
+        Strike& strike = strikes[static_cast<std::size_t>(lane)];
+        if (strike.samplesLeft >= 0) {
+            if (strike.samplesLeft < numSamples || strike.pendingVelocity > 0) {
+                const int at = strike.pendingVelocity > 0 ? 0 : std::max(0, strike.samplesLeft);
+                outMidi.pushCritical(MidiEvent::noteOff(at, 1, strike.note));
+                strike.samplesLeft = -1;
+            } else {
+                strike.samplesLeft -= numSamples;
+            }
+        }
+        if (strike.pendingVelocity <= 0)
+            continue;
+        const int velocity = std::clamp(strike.pendingVelocity, 1, 127);
+        strike.pendingVelocity = 0;
+        strike.note = effectiveLaneMidiNote(noteMap, lane, pat.lanes[static_cast<std::size_t>(lane)].midiNote);
+        if (!outMidi.push(MidiEvent::noteOn(0, 1, strike.note, velocity)))
+            continue;
+        strike.samplesLeft = static_cast<int>(std::lround(0.12 * sampleRate));
+        audition.triggerDrumLane(lane, velocity);
+        laneFlashes[static_cast<std::size_t>(lane)] = static_cast<float>(velocity) / 127.0f;
+    }
+}
+
 void Engine::Impl::releaseAll(MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING {
     outMidi.clear();
     sentCount = 0;
@@ -1011,7 +1068,12 @@ Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
 void Engine::reset() noexcept CL_NONBLOCKING { impl_->reset(); }
-void Engine::setLaneCurves(const LaneCurves& curves) noexcept CL_NONBLOCKING { impl_->curves = curves; }
+void Engine::setMotionCurves(const MotionCurves& curves) noexcept CL_NONBLOCKING { impl_->curves = curves; }
+void Engine::setRoutes(const ModRoutes& routes) noexcept CL_NONBLOCKING { impl_->routes = routes; }
+void Engine::strikeLane(int lane, int velocity) noexcept CL_NONBLOCKING {
+    if (lane >= 0 && lane < kDrumLaneCount)
+        impl_->strikes[static_cast<std::size_t>(lane)].pendingVelocity = std::clamp(velocity, 1, 127);
+}
 void Engine::setGroove(const GrooveState& groove) noexcept CL_NONBLOCKING {
     impl_->groove = groove;
     ++impl_->grooveRevision;
@@ -1091,9 +1153,8 @@ int Engine::pendingPadProgram() const noexcept CL_NONBLOCKING { return impl_->pe
 bool Engine::padEngaged() const noexcept CL_NONBLOCKING { return impl_->engaged; }
 std::uint8_t Engine::midiPadMask() const noexcept CL_NONBLOCKING { return impl_->midiPadHeld; }
 int Engine::capturedClipCount() const noexcept CL_NONBLOCKING { return impl_->capturedCount; }
-double Engine::lanePpq() const noexcept CL_NONBLOCKING { return impl_->lastLanePpq; }
-std::array<float, kLaneCount> Engine::lanePhases() const noexcept CL_NONBLOCKING { return impl_->phases; }
-std::array<float, kLaneCount> Engine::laneValues() const noexcept CL_NONBLOCKING { return impl_->values; }
+double Engine::hostPpq() const noexcept CL_NONBLOCKING { return impl_->lastLanePpq; }
+const ModReading& Engine::modulation() const noexcept CL_NONBLOCKING { return impl_->mod; }
 std::array<float, kDrumLaneCount> Engine::laneHitFlashes() const noexcept CL_NONBLOCKING { return impl_->laneFlashes; }
 int Engine::lastBlockEventCount() const noexcept CL_NONBLOCKING { return impl_->lastEventCount; }
 std::uint8_t Engine::lastActivityMask() const noexcept CL_NONBLOCKING { return impl_->activityMask; }

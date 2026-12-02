@@ -5,7 +5,7 @@
 
 #include "cl/groove_state.h"
 #include "cl/held_notes.h"
-#include "cl/lanes.h"
+#include "cl/modulation.h"
 #include "cl/midi_event.h"
 #include "cl/nonblocking.h"
 #include "cl/params.h"
@@ -46,6 +46,8 @@ struct PlayPosition {
     // The grid and ribbon resolve with these, so they show what plays.
     float density = 0.5f;
     float dynamics = 0.5f;
+    float velocity = 1.0f;  // Velocity as played: every resolved velocity is scaled by it
+    float swing = 0.0f;     // the Swing the playing bar plays with (latched at the bar's first hit)
     float rate = 1.0f;      // pattern beats per host beat: Rate, times the Rate pad while it is engaged
     float beatInBar = 0.0f; // 0..4 on the pattern's clock, at the start of the last block
 };
@@ -60,7 +62,9 @@ class Engine {
     void prepare(double sampleRate, int maxBlockSize);
     void reset() noexcept CL_NONBLOCKING;
 
-    void setLaneCurves(const LaneCurves& curves) noexcept CL_NONBLOCKING;
+    // The Motion modulators' drawn curves, and the modulation matrix.
+    void setMotionCurves(const MotionCurves& curves) noexcept CL_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept CL_NONBLOCKING;
     void setGroove(const GrooveState& groove) noexcept CL_NONBLOCKING;
     // setGroove without the intermediate copy: `pull(GrooveState&)` (a mailbox pull) writes straight into the
     // engine's groove and returns whether it did.
@@ -78,7 +82,13 @@ class Engine {
     void inputSustain(bool down) noexcept CL_NONBLOCKING;
     void inputAllNotesOff() noexcept CL_NONBLOCKING;
 
-    // Writes sample-accurate MIDI into `outMidi` and, when `left` and `right` are not null, the audition kit.
+    // A lane's drum struck from the editor (an audition pad): its note goes out at the start of the next block, at
+    // `velocity` (1..127), with a short note-off after it, and sounds the audition kit when it is on.
+    void strikeLane(int lane, int velocity) noexcept CL_NONBLOCKING;
+
+    // Writes sample-accurate MIDI into `outMidi` and, when `left` and `right` are not null, the audition kit. Every
+    // block reads the routes at its start: the drums, the pads and the slicer play the parameters as the routes move
+    // them.
     void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
                  int numSamples) noexcept CL_NONBLOCKING;
 
@@ -101,9 +111,11 @@ class Engine {
     bool padEngaged() const noexcept CL_NONBLOCKING;
     std::uint8_t midiPadMask() const noexcept CL_NONBLOCKING;
     int capturedClipCount() const noexcept CL_NONBLOCKING;
-    double lanePpq() const noexcept CL_NONBLOCKING;
-    std::array<float, kLaneCount> lanePhases() const noexcept CL_NONBLOCKING;
-    std::array<float, kLaneCount> laneValues() const noexcept CL_NONBLOCKING;
+    // The host position the last block started at (quarter notes, before Shift): the Motion modulators' clock.
+    double hostPpq() const noexcept CL_NONBLOCKING;
+    // What the routes made of the parameters in the last block: every value as played, each source, each route's
+    // send, and the Motion modulators' time and value.
+    const ModReading& modulation() const noexcept CL_NONBLOCKING;
     std::array<float, kDrumLaneCount> laneHitFlashes() const noexcept CL_NONBLOCKING;
     std::uint64_t activeNotesLowMask() const noexcept CL_NONBLOCKING;
     std::uint64_t activeNotesHighMask() const noexcept CL_NONBLOCKING;

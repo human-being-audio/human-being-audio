@@ -47,6 +47,7 @@ struct SlicerInputs {
     int rateIdx = 0;
     float density = 0.0f;
     float dynamics = 0.0f;
+    float velocity = 0.0f;
     float swing = 0.0f;
     float gateLen = 0.0f;
     float strumMs = 0.0f;

@@ -2,7 +2,7 @@ add_library(cl_core STATIC
     include/cl/curve.h
     include/cl/groove.h
     include/cl/groove_json.h
-    include/cl/lanes.h
+    include/cl/modulation.h
     include/cl/nonblocking.h
     include/cl/params.h
     include/cl/pattern.h
@@ -11,6 +11,7 @@ add_library(cl_core STATIC
     src/params.cpp
     src/groove_json.cpp
     src/groove_json_detail.h
+    src/modulation.cpp
     src/pattern.cpp
     src/preset.cpp
     src/vary.cpp)

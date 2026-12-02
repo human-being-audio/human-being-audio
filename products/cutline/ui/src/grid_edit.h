@@ -45,11 +45,14 @@ struct View {
     std::array<ResolvedBar, kMaxPatternBars> bar{};
 };
 
-// Every bar of `scene`, resolved for drawing. `liveFillBar` is the bar in the pattern whose fill is live, or -1.
-View resolveView(const GrooveState& groove, int scene, float density, float dynamics, int liveFillBar) noexcept;
+// Every bar of `scene`, resolved for drawing with the values the drums play with. `liveFillBar` is the bar in the
+// pattern whose fill is live, or -1.
+View resolveView(const GrooveState& groove, int scene, float density, float dynamics, int liveFillBar,
+                 float velocity = 1.0f) noexcept;
 
 // What the fill editor shows: the pattern's last bar with its fill switched on.
-ResolvedBar resolveFillView(const GrooveState& groove, int scene, float density, float dynamics) noexcept;
+ResolvedBar resolveFillView(const GrooveState& groove, int scene, float density, float dynamics,
+                            float velocity = 1.0f) noexcept;
 
 // Where the step cells are, in panel pixels: `steps` columns of `stepW` from `gridX`, eight rows of `rowH` from
 // `gridY`.

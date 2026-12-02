@@ -30,6 +30,7 @@ struct ResolveInput {
     float density = 0.5f;    // 0..1
     float dynamics = 0.5f;   // 0..1
     bool fillActive = false; // this bar's fill window is live
+    float velocity = 1.0f;   // 0..2: every velocity scaled, after Dynamics
 };
 
 // The Density value at or above which each stored step sounds: 0 for Core, (0, 0.5] for
@@ -43,8 +44,9 @@ bool rankBefore(int laneA, int stepA, int laneB, int stepB) noexcept CL_NONBLOCK
 
 void buildDensityMap(const Pattern& pattern, DensityMap& out) noexcept CL_NONBLOCKING;
 
-// v' = clamp(round(64 + (v - 64) * (0.5 + dynamics)), 1, 127)
-std::uint8_t applyDynamics(int velocity, float dynamics) noexcept CL_NONBLOCKING;
+// v' = clamp(round((64 + (v - 64) * (0.5 + dynamics)) * level), 1, 127): Dynamics sets the contrast about 64,
+// Velocity (`level`, 0..2) scales the result. At level 1 it is exactly the contrast alone.
+std::uint8_t applyDynamics(int velocity, float dynamics, float level = 1.0f) noexcept CL_NONBLOCKING;
 
 void resolveBar(const Pattern& pattern, const DensityMap& map, int barInPattern, const ResolveInput& in,
                 ResolvedBar& out) noexcept CL_NONBLOCKING;

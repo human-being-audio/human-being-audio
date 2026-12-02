@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "cl/render.h"
+
+#include "cl/engine.h"
+#include "cl/groove_state.h"
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
+namespace cl {
+
+double clipBeats(const Params& params, const GrooveBank& bank) {
+    const auto scene = static_cast<std::size_t>(std::clamp(params.choice(ParamId::scene), 0, kSceneCount - 1));
+    const double rate =
+        kSeqRateMultipliers[static_cast<std::size_t>(std::clamp(params.choice(ParamId::seqRate), 0, 2))];
+    return static_cast<double>(patternBars(bank.scenes[scene])) * 4.0 / rate;
+}
+
+std::vector<float> renderAudio(const RenderRequest& request, double beats) {
+    constexpr int kBlock = 64;
+    const double bpm = std::clamp(request.bpm, 20.0, 400.0);
+    const double sr = request.sampleRate > 1000.0 ? request.sampleRate : 48000.0;
+    const auto frames = static_cast<int>(std::llround(std::max(0.0, beats) * 60.0 / bpm * sr));
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(sr, kBlock);
+    engine->setMotionCurves(request.curves);
+    engine->setRoutes(request.routes);
+    engine->setGroove(GrooveState(request.bank));
+    for (int i = 0; i < request.held.count; ++i)
+        engine->inputNoteOn(request.held.notes[static_cast<std::size_t>(i)],
+                            request.held.velocities[static_cast<std::size_t>(i)]);
+    Params params = request.params;
+    params[ParamId::audition] = 1.0f;
+    std::vector<float> left(kBlock), right(kBlock);
+    std::vector<float> out;
+    out.reserve(static_cast<std::size_t>(frames) * 2u);
+    auto midi = std::make_unique<MidiEventBuffer>();
+    const double beatsPerSample = bpm / 60.0 / sr;
+    for (int done = 0; done < frames; done += kBlock) {
+        const int n = std::min(kBlock, frames - done);
+        engine->process(params, Transport{bpm, static_cast<double>(done) * beatsPerSample, true}, *midi, left.data(),
+                        right.data(), n);
+        for (int i = 0; i < n; ++i) {
+            out.push_back(left[static_cast<std::size_t>(i)]);
+            out.push_back(right[static_cast<std::size_t>(i)]);
+        }
+    }
+    return out;
+}
+
+std::vector<float> renderLoop(const RenderRequest& request) {
+    const double beats = clipBeats(request.params, request.bank);
+    std::vector<float> twice = renderAudio(request, beats * 2.0);
+    const std::size_t half = (twice.size() / 4u) * 2u; // whole stereo frames
+    return {twice.begin() + static_cast<std::ptrdiff_t>(half), twice.end()};
+}
+
+} // namespace cl

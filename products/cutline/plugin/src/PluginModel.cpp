@@ -5,6 +5,7 @@
 
 #include "Library.h"
 #include "Parameters.h"
+#include "cl/groove_json.h"
 
 #include <algorithm>
 #include <cmath>
@@ -28,14 +29,16 @@ PluginModel::~PluginModel() {
         saveDialog_->exitModalState(0);
 }
 
+// ---- Parameters -------------------------------------------------------------------------------------------------
+
 float PluginModel::get(ParamId id) const {
     const auto* parameter = parameters_[static_cast<std::size_t>(id)];
     return parameter->convertFrom0to1(parameter->getValue());
 }
 
 void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_ && !isPerformanceParam(id))
-        processor_.history.push(captureSnapshot());
+    if (!isPerformanceParam(id))
+        recordUndoBoundary();
     parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
 }
 
@@ -46,22 +49,64 @@ void PluginModel::beginNudge(ParamId id) {
     parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
 }
 
+void PluginModel::beginJoined(ParamId id) { parameters_[static_cast<std::size_t>(id)]->beginChangeGesture(); }
+
 void PluginModel::set(ParamId id, float real) {
     auto* parameter = parameters_[static_cast<std::size_t>(id)];
     parameter->setValueNotifyingHost(parameter->convertTo0to1(real));
 }
 
-void PluginModel::end(ParamId id) { parameters_[static_cast<std::size_t>(id)]->endChangeGesture(); }
+void PluginModel::end(ParamId id) {
+    parameters_[static_cast<std::size_t>(id)]->endChangeGesture();
+    if (!isPerformanceParam(id) && !applyingSnapshot_)
+        processor_.history.dropIfUnchanged(captureSnapshot()); // a click that changed nothing leaves no step
+}
+
+// ---- Modulation -------------------------------------------------------------------------------------------------
+
+ModRoute PluginModel::modRoute(int slot) const {
+    if (slot < 0 || slot >= kModSlotCount)
+        return {};
+    return processor_.matrix.routes()[static_cast<std::size_t>(slot)];
+}
+
+void PluginModel::setModRoute(int slot, const ModRoute& route) {
+    if (slot < 0 || slot >= kModSlotCount)
+        return;
+    ModRoutes routes = processor_.matrix.routes();
+    if (routes[static_cast<std::size_t>(slot)] == route)
+        return;
+    routes[static_cast<std::size_t>(slot)] = route;
+    processor_.matrix.setRoutes(routes);
+}
+
+Curve PluginModel::motionCurve(int motion) const {
+    return processor_.curves.get(std::clamp(motion, 0, kMotionCount - 1));
+}
+
+void PluginModel::setMotionCurve(int motion, const Curve& curve) {
+    if (motion < 0 || motion >= kMotionCount)
+        return;
+    processor_.curves.set(motion, curve);
+}
+
+void PluginModel::setMacroNames(const MacroNames& names) {
+    if (processor_.matrix.macroNames() == names)
+        return;
+    recordUndoBoundary();
+    processor_.matrix.setMacroNames(names);
+}
+
+// ---- What the engine reported -------------------------------------------------------------------------------------
 
 void PluginModel::refreshVisuals() {
     processor_.telemetry.read(visuals_);
     visuals_.sentCount = processor_.telemetry.drainSentNotes(visuals_.sent.data(), ui::kMaxSentPerRefresh);
     if (visuals_.playing)
         return;
-    // Stopped: show what the parameters say will play from the top of the pattern.
-    Params p;
-    for (int i = 0; i < kParamCount; ++i)
-        p[static_cast<ParamId>(i)] = get(static_cast<ParamId>(i));
+    // Stopped: show what the parameters say will play from the top of the pattern, with the routes applied as the
+    // engine reads them.
+    const Params p = playedParams();
     const int scene = std::clamp(p.choice(ParamId::scene), 0, kSceneCount - 1);
     const double bpm = processor_.telemetry.lastBpm();
     visuals_.activeScene = scene;
@@ -70,11 +115,12 @@ void PluginModel::refreshVisuals() {
     visuals_.pendingPadProgram = -1;
     visuals_.padEngaged = p.on(ParamId::padTouch) || p.on(ParamId::padHold);
     visuals_.position = {};
-    // The Density pad replaces Density and Dynamics while it is held, in drum mode.
     const bool densityPad = visuals_.padEngaged && visuals_.activePadProgram == static_cast<int>(PadProgram::density) &&
                             p.choice(ParamId::engineMode) == static_cast<int>(EngineMode::drum);
     visuals_.position.density = densityPad ? p[ParamId::padX] : p[ParamId::density];
     visuals_.position.dynamics = densityPad ? p[ParamId::padY] : p[ParamId::dynamics];
+    visuals_.position.velocity = p[ParamId::velocity];
+    visuals_.position.swing = p[ParamId::swing];
     visuals_.position.rate =
         static_cast<float>(kSeqRateMultipliers[static_cast<std::size_t>(std::clamp(p.choice(ParamId::seqRate), 0, 2))]);
     visuals_.bpm = bpm;
@@ -87,7 +133,6 @@ void PluginModel::refreshVisuals() {
             previewInputs_ = now;
             previewSerial_ = (previewSerial_ + 1u) & 0x7fffffffu;
         }
-        // Copied only when visuals_ holds something else (the engine's plan from playback, or an older preview).
         const std::uint32_t previewTag = 0x80000000u | previewSerial_;
         if (visuals_.slicerPlanRevision != previewTag) {
             visuals_.slicerPlan = previewPlan_;
@@ -96,28 +141,7 @@ void PluginModel::refreshVisuals() {
     }
 }
 
-const ui::Visuals& PluginModel::visuals() { return visuals_; }
-
-Curve PluginModel::laneCurve(int lane) const { return processor_.curves.get(lane); }
-void PluginModel::setLaneCurve(int lane, const Curve& curve) {
-    if (!applyingSnapshot_)
-        processor_.history.pushCoalesced(captureSnapshot(), 0x1000u + static_cast<std::uint64_t>(lane),
-                                         static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
-    processor_.curves.set(lane, curve);
-}
-
-// The curve write takes the undo snapshot (still showing the stock shape); the switch to Custom joins that step, and
-// so do the gesture's following setLaneCurve calls (same coalescing tag).
-void PluginModel::makeLaneCustom(int lane, const Curve& curve) {
-    setLaneCurve(lane, curve);
-    const ParamId shape = laneParam(lane, LaneField::shape);
-    const bool wasApplying = applyingSnapshot_;
-    applyingSnapshot_ = true;
-    begin(shape);
-    set(shape, static_cast<float>(LaneShape::custom));
-    end(shape);
-    applyingSnapshot_ = wasApplying;
-}
+// ---- The groove ---------------------------------------------------------------------------------------------------
 
 // The model keeps a copy of the published GrooveState and refetches it only when the store changed.
 const GrooveState& PluginModel::groove() const {
@@ -159,82 +183,106 @@ void PluginModel::endGrooveEdit() {
     grooveEditDirty_ = false;
 }
 
-void PluginModel::cloneActiveSceneToNext() {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
-    const int cur = std::clamp(static_cast<int>(get(ParamId::scene) + 0.5f), 0, kSceneCount - 1);
-    const int next = (cur + 1) % kSceneCount;
-    GrooveBank bank = processor_.patterns.bank();
-    bank.scenes[static_cast<std::size_t>(next)] = bank.scenes[static_cast<std::size_t>(cur)];
-    processor_.patterns.set(bank);
-    const bool prevApplying = applyingSnapshot_;
-    applyingSnapshot_ = true;
-    begin(ParamId::scene);
-    set(ParamId::scene, static_cast<float>(next));
-    end(ParamId::scene);
-    applyingSnapshot_ = prevApplying;
+const std::vector<ui::LibraryPattern>& PluginModel::patternLibrary() const { return factoryLibrary().patterns; }
+
+const std::vector<ui::LibraryFill>& PluginModel::fillLibrary() const { return factoryLibrary().fills; }
+
+void PluginModel::strikeLane(int lane, float velocity) {
+    processor_.strikeLane(lane, std::clamp(static_cast<int>(std::lround(velocity * 127.0f)), 1, 127));
 }
 
-// A cleared scene is empty and stays empty. In MIDI Slicer mode, Clear empties the gate strip instead.
-void PluginModel::clearActiveScene() {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
-    const int scene = std::clamp(static_cast<int>(get(ParamId::scene) + 0.5f), 0, kSceneCount - 1);
-    GrooveBank bank = processor_.patterns.bank();
-    if (static_cast<int>(get(ParamId::engineMode) + 0.5f) == static_cast<int>(EngineMode::slicer)) {
-        bank.slicerLength = 16;
-        bank.slicerSteps = {};
-    } else {
-        bank.scenes[static_cast<std::size_t>(scene)] = Pattern{};
-    }
-    processor_.patterns.set(bank);
+// ---- The clip as a file -------------------------------------------------------------------------------------------
+
+RenderRequest PluginModel::renderRequest() const {
+    RenderRequest request;
+    request.params = processor_.currentParams();
+    request.routes = processor_.matrix.routes();
+    request.curves = processor_.curves.all();
+    request.bank = processor_.patterns.bank();
+    request.held = visuals_.heldNotes;
+    request.bpm = processor_.telemetry.lastBpm();
+    request.sampleRate = processor_.engineSampleRate();
+    return request;
 }
 
-void PluginModel::dragMidiPhrase() {
-    if (dragSource_ == nullptr)
+int PluginModel::exportScene() const {
+    return visuals_.playing ? visuals_.activeScene
+                            : std::clamp(static_cast<int>(get(ParamId::scene) + 0.5f), 0, kSceneCount - 1);
+}
+
+ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
+    const auto i = static_cast<std::size_t>(kind);
+    if (exportFailed_[i])
+        return ui::ExportState::failed;
+    return exported_[i].existsAsFile() ? ui::ExportState::ready : ui::ExportState::idle;
+}
+
+// A render takes a few milliseconds of the message thread (the clip is a bar or four).
+void PluginModel::renderExport(ui::ExportKind kind) {
+    const auto i = static_cast<std::size_t>(kind);
+    const RenderRequest request = renderRequest();
+    const auto name = toJuce(processor_.presets.currentName());
+    exported_[i] = kind == ui::ExportKind::midi ? processor_.exporter.writeTempFile(request, exportScene(), name)
+                                                : processor_.exporter.writeTempWav(request, exportScene(), name);
+    exportFailed_[i] = !exported_[i].existsAsFile();
+}
+
+// A drag hands over the clip as it is now: rendered again first, so it never carries an older pattern.
+void PluginModel::dragExport(ui::ExportKind kind) {
+    renderExport(kind);
+    const auto i = static_cast<std::size_t>(kind);
+    if (dragSource_ == nullptr || !exported_[i].existsAsFile())
         return;
-    Params params;
-    for (int i = 0; i < kParamCount; ++i)
-        params[static_cast<ParamId>(i)] = get(static_cast<ParamId>(i));
-    ui::Visuals snap{};
-    processor_.telemetry.peek(snap);
-    const double bpm = processor_.telemetry.lastBpm();
-    const int scIdx = snap.playing ? snap.activeScene : std::clamp(params.choice(ParamId::scene), 0, kSceneCount - 1);
-    const auto file =
-        processor_.exporter.writeTempFile(params, processor_.curves.all(), processor_.patterns.bank(), snap.heldNotes,
-                                          bpm, scIdx, toJuce(processor_.presets.currentName()));
-    if (!file.existsAsFile()) {
-        juce::AlertWindow::showMessageBoxAsync(
-            juce::MessageBoxIconType::WarningIcon, "MIDI export failed",
-            "Could not write the MIDI file. Check that the temporary folder is writable, then try the export again.");
-        return;
-    }
-    hba::host::dragExternalFile(file, dragSource_);
+    hba::host::dragExternalFile(exported_[i], dragSource_);
 }
 
-std::string PluginModel::exportStatus() const {
-    const int scene = std::clamp(static_cast<int>(get(ParamId::scene) + 0.5f), 0, kSceneCount - 1);
-    return "Drag " + std::to_string(patternBars(groove().bank.scenes[static_cast<std::size_t>(scene)])) + "-bar .mid";
+// A library print: the preset's groove, its notes summed per sixteenth over the first one and a half bars of scene A
+// at its own Density (24 bands: the rhythm, its first sixteenth lowest).
+bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
+    const auto& all = processor_.presets.all();
+    if (index < 0 || index >= static_cast<int>(all.size()))
+        return false;
+    const Preset preset = all[static_cast<std::size_t>(index)];
+    key = std::hash<std::string>{}(preset.name + "/" + preset.category + "/" + serialiseGrooveBank(preset.bank));
+    job = [preset] {
+        std::array<float, 24> out{};
+        const GrooveState groove(preset.bank);
+        const Pattern& pattern = groove.bank.scenes[0];
+        const Params& p = preset.params;
+        for (int i = 0; i < 24; ++i) {
+            const int bar = (i / kStepsPerBar) % patternBars(pattern);
+            ResolvedBar resolved;
+            resolveBar(pattern, groove.maps[0], bar,
+                       {p[ParamId::density], p[ParamId::dynamics], false, p[ParamId::velocity]}, resolved);
+            float sum = 0.0f;
+            for (const auto& lane : resolved.lanes)
+                sum += static_cast<float>(lane[static_cast<std::size_t>(i % kStepsPerBar)].velocity) / 127.0f;
+            out[static_cast<std::size_t>(i)] = sum;
+        }
+        const float most = std::max(1.0e-6f, *std::max_element(out.begin(), out.end()));
+        for (auto& v : out)
+            v /= most;
+        return out;
+    };
+    return true;
 }
 
-std::string PluginModel::presetName() const { return processor_.presets.currentName(); }
+// ---- Presets ------------------------------------------------------------------------------------------------------
 
-std::vector<ui::PresetInfo> PluginModel::presets() const {
-    std::vector<ui::PresetInfo> result;
+std::vector<hba::kit::PresetInfo> PluginModel::presets() const {
+    std::vector<hba::kit::PresetInfo> result;
     for (const auto& preset : processor_.presets.all())
         result.push_back({preset.name, preset.category});
     return result;
 }
 
 void PluginModel::loadPreset(int index) {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
+    recordUndoBoundary();
     processor_.presets.load(index);
 }
 
 void PluginModel::stepPreset(int delta) {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
+    recordUndoBoundary();
     processor_.presets.step(delta);
 }
 
@@ -252,6 +300,8 @@ void PluginModel::savePreset() {
                                  }));
 }
 
+// ---- History ------------------------------------------------------------------------------------------------------
+
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
     for (std::size_t i = 0; i < kParams.size(); ++i)
@@ -259,6 +309,8 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
                           ? kParams[i].def // not part of a snapshot: see isPerformanceParam
                           : parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
     s.curves = processor_.curves.all();
+    s.routes = processor_.matrix.routes();
+    s.macroNames = processor_.matrix.macroNames();
     s.bank = processor_.patterns.bank();
     s.presetName = processor_.presets.currentName();
     return s;
@@ -270,18 +322,27 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
         if (!isPerformanceParam(static_cast<ParamId>(i)))
             parameters_[i]->setValueNotifyingHost(parameters_[i]->convertTo0to1(snapshot.params[i]));
     processor_.curves.setAll(snapshot.curves);
+    processor_.matrix.setRoutes(snapshot.routes);
+    processor_.matrix.setMacroNames(snapshot.macroNames);
     processor_.patterns.set(snapshot.bank);
     if (!snapshot.presetName.empty())
         processor_.presets.setCurrentName(snapshot.presetName);
     applyingSnapshot_ = false;
 }
 
+void PluginModel::recordUndoBoundary() {
+    if (!applyingSnapshot_)
+        processor_.history.push(captureSnapshot());
+}
+
 void PluginModel::undo() {
+    endGrooveEdit();
     if (const auto target = processor_.history.undo(captureSnapshot()))
         applySnapshot(*target);
 }
 
 void PluginModel::redo() {
+    endGrooveEdit();
     if (const auto target = processor_.history.redo(captureSnapshot()))
         applySnapshot(*target);
 }
@@ -289,9 +350,5 @@ void PluginModel::redo() {
 void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
 
 void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
-
-const std::vector<ui::LibraryPattern>& PluginModel::patternLibrary() const { return factoryLibrary().patterns; }
-
-const std::vector<ui::LibraryFill>& PluginModel::fillLibrary() const { return factoryLibrary().fills; }
 
 } // namespace cl

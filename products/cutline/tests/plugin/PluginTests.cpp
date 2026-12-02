@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
-#include "../../ui/src/controls.h"
 #include "PluginProcessor.h"
 
 #include "cl/groove_json.h"
@@ -42,7 +41,9 @@ void requireDefaultState(PluginProcessor& proc) {
         CHECK(model.get(id) == Approx(spec(id).def).margin(1e-3f));
     }
     CHECK(model.groove().bank == GrooveBank{});
-    CHECK(proc.curves.all() == defaultLaneCurves());
+    CHECK(proc.curves.all() == defaultMotionCurves());
+    CHECK(proc.matrix.routes() == ModRoutes{});
+    CHECK(proc.matrix.macroNames() == MacroNames{});
 }
 } // namespace
 
@@ -79,7 +80,12 @@ TEST_CASE("State round-trips parameters, curves and the groove bank", "[plugin]"
     PluginModel modelA(a);
     modelA.set(ParamId::density, 0.72f);
     modelA.set(ParamId::fillEvery, 2.0f);
-    modelA.setLaneCurve(1, curves::sine());
+    modelA.setMotionCurve(1, curves::sine());
+    ModRoute route{macroSource(2), destOf(ParamId::density), 0.4f, {}};
+    modelA.setModRoute(5, route);
+    MacroNames names{};
+    names[2] = "Build";
+    modelA.setMacroNames(names);
 
     GrooveBank bank = modelA.groove().bank;
     setPatternBars(bank.scenes[0], 2);
@@ -100,7 +106,9 @@ TEST_CASE("State round-trips parameters, curves and the groove bank", "[plugin]"
     PluginModel modelB(b);
     CHECK(modelB.get(ParamId::density) == Approx(0.72f).margin(1e-3f));
     CHECK(static_cast<int>(modelB.get(ParamId::fillEvery) + 0.5f) == 2);
-    CHECK(modelB.laneCurve(1) == curves::sine());
+    CHECK(modelB.motionCurve(1) == curves::sine());
+    CHECK(modelB.modRoute(5) == route);
+    CHECK(modelB.macroName(2) == "Build");
     CHECK(modelB.groove().bank == stored);
 }
 
@@ -282,7 +290,7 @@ TEST_CASE("With the transport playing, the plugin plays the bank it holds", "[pl
     proc.setPlayHead(nullptr);
 }
 
-TEST_CASE("Undo, redo, clone and clear work on the groove bank", "[plugin]") {
+TEST_CASE("Undo and redo restore a parameter edit", "[plugin]") {
     ScopedJuceGui gui;
     PluginProcessor proc;
     PluginModel model(proc);
@@ -297,18 +305,6 @@ TEST_CASE("Undo, redo, clone and clear work on the groove bank", "[plugin]") {
     model.redo();
     CHECK(model.get(ParamId::density) == Approx(0.85f).margin(1e-3f));
 
-    const Pattern sceneA = model.groove().bank.scenes[0];
-    model.cloneActiveSceneToNext();
-    CHECK(static_cast<int>(model.get(ParamId::scene) + 0.5f) == 1);
-    CHECK(model.groove().bank.scenes[1] == sceneA); // an exact copy: nothing is mutated
-
-    model.clearActiveScene();
-    CHECK(model.groove().bank.scenes[1] == Pattern{});
-    CHECK(model.groove().bank.scenes[0] == sceneA);
-    model.undo();
-    CHECK(model.groove().bank.scenes[1] == sceneA);
-
-    CHECK(model.exportStatus() == "Drag 1-bar .mid");
 }
 
 namespace {
@@ -627,23 +623,80 @@ TEST_CASE("cutline renders a mono host block beyond the prepared size", "[plugin
     proc.setPlayHead(nullptr);
 }
 
-TEST_CASE("Shared studio button supports keyboard activation and disabled history", "[plugin][gesture]") {
+TEST_CASE("The host sees the macros first, at most 64 automatable, and reads typed values", "[plugin][host]") {
     ScopedJuceGui gui;
-    PluginProcessor processor;
-    PluginModel model(processor);
-    cl::ui::Context context(model);
-    int clicks = 0, copies = 0;
-    cl::ui::Button button(context, "A", [&] { ++clicks; });
-    button.setAlternateAction([&] { ++copies; });
-    const visage::KeyEvent enter(visage::KeyCode::Return, 0, true);
-    REQUIRE(button.keyPress(enter));
-    REQUIRE(button.keyPress(enter.withShift()));
-    CHECK(clicks == 1);
-    CHECK(copies == 1);
-    button.setEnabledState(false);
-    CHECK_FALSE(button.keyPress(enter));
-    CHECK_FALSE(button.acceptsKeystrokes());
-    CHECK(clicks == 1);
+    PluginProcessor proc;
+    const auto& parameters = proc.getParameters();
+    REQUIRE(parameters.size() == kParamCount);
+    int automatable = 0;
+    for (auto* p : parameters)
+        automatable += p->isAutomatable() ? 1 : 0;
+    CHECK(automatable <= 64);
+    for (int k = 0; k < kMacroCount; ++k) {
+        auto* p = dynamic_cast<juce::RangedAudioParameter*>(parameters[k]);
+        REQUIRE(p != nullptr);
+        CHECK(p->getParameterID() == juce::String("macro") + juce::String(k + 1));
+        CHECK(p->isAutomatable());
+    }
+    // A host's typed entry reads the way the editor's fields do.
+    auto* density = dynamic_cast<juce::RangedAudioParameter*>(proc.state.getParameter("density"));
+    REQUIRE(density != nullptr);
+    CHECK(density->convertFrom0to1(density->getValueForText("62%")) == Approx(0.62f).margin(1e-4f));
+    CHECK(density->getText(density->convertTo0to1(0.62f), 32) == "62%");
+    auto* shift = dynamic_cast<juce::RangedAudioParameter*>(proc.state.getParameter("shiftMs"));
+    REQUIRE(shift != nullptr);
+    CHECK(shift->convertFrom0to1(shift->getValueForText("-4 ms")) == Approx(-4.0f).margin(1e-3f));
+    auto* speed = dynamic_cast<juce::RangedAudioParameter*>(proc.state.getParameter("motion1Speed"));
+    REQUIRE(speed != nullptr);
+    CHECK(speed->convertFrom0to1(speed->getValueForText("x2")) == Approx(2.0f).margin(1e-3f));
+}
+
+TEST_CASE("A matrix edit, a rename and a curve stroke are each one undo step", "[plugin][host]") {
+    ScopedJuceGui gui;
+    PluginProcessor proc;
+    PluginModel model(proc);
+    model.beginMatrixEdit();
+    model.setRoute(0, {static_cast<int>(ModSource::macro1), static_cast<int>(ParamId::density), 0.5f, {}});
+    model.setRoute(1, {static_cast<int>(ModSource::macro1), static_cast<int>(ParamId::swing), 0.2f, {}});
+    model.endMatrixEdit();
+    REQUIRE(model.canUndo());
+    model.setMacroName(0, "Build");
+    model.beginCurveEdit();
+    model.playCurve(0);
+    model.setCurve(0, curves::sine());
+    model.setCurve(0, curves::triangle());
+    CHECK(model.curvePlayed(0));
+    model.undo(); // the stroke, and the switch to the drawn curve with it
+    CHECK_FALSE(model.curvePlayed(0));
+    CHECK(model.motionCurve(0) == defaultMotionCurves()[0]);
+    CHECK(model.macroName(0) == "Build");
+    model.undo(); // the rename
+    CHECK(model.macroName(0).empty());
+    CHECK(model.route(1).dest == static_cast<int>(ParamId::swing));
+    model.undo(); // both routes at once
+    CHECK(model.route(0).source == hba::kit::kNoSource);
+    CHECK(model.route(1).source == hba::kit::kNoSource);
+    // A matrix edit that changed nothing leaves no step.
+    model.beginMatrixEdit();
+    model.endMatrixEdit();
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("A macro routed to Density plays, and the engine reports it played", "[plugin][host]") {
+    ScopedJuceGui gui;
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    PluginModel model(proc);
+    model.setModRoute(0, {macroSource(0), destOf(ParamId::density), 0.5f, {}});
+    model.set(ParamId::density, 0.2f);
+    model.set(macroParam(0), 0.6f);
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    proc.processBlock(audio, midi);
+    model.refreshVisuals();
+    // Stopped: the model applies the routes as the engine reads them.
+    CHECK(model.played(static_cast<int>(ParamId::density)) == Approx(0.5f).margin(1e-4f));
+    CHECK(model.playedParams()[ParamId::density] == Approx(0.5f).margin(1e-4f));
 }
 
 TEST_CASE("Playing the pad records no undo step, and Undo or A/B never re-engage Hold", "[plugin]") {
@@ -674,26 +727,6 @@ TEST_CASE("Playing the pad records no undo step, and Undo or A/B never re-engage
     model.toggleAB();
     model.toggleAB();
     CHECK(model.get(ParamId::padHold) == Approx(0.0f));
-}
-
-TEST_CASE("Turning a stock lane shape into a curve edit is one undo step", "[plugin]") {
-    ScopedJuceGui gui;
-    PluginProcessor proc;
-    PluginModel model(proc);
-    const ParamId shape = laneParam(0, LaneField::shape);
-    REQUIRE(model.get(shape) != Approx(static_cast<float>(LaneShape::custom)));
-    const float stock = model.get(shape);
-    const Curve before = model.laneCurve(0);
-
-    // What one click in the lane editor does: switch to Custom from the stock curve, then the click's edit.
-    model.makeLaneCustom(0, curves::sine());
-    model.setLaneCurve(0, curves::triangle());
-    CHECK(model.get(shape) == Approx(static_cast<float>(LaneShape::custom)));
-    REQUIRE(model.canUndo());
-    model.undo();
-    CHECK(model.get(shape) == Approx(stock));
-    CHECK(model.laneCurve(0) == before);
-    CHECK_FALSE(model.canUndo());
 }
 
 TEST_CASE("Wheel nudges coalesce into one undo step and a session load clears history", "[plugin]") {
@@ -735,7 +768,7 @@ TEST_CASE("Telemetry copies the slicer plan only when the engine recompiles it",
     REQUIRE(engine.slicerPlan().noteCount > 0);
 
     Telemetry telemetry;
-    telemetry.publish(engine, 172.0, true);
+    telemetry.publish(engine, 172.0, true, 0.0f, 0.0f);
     ui::Visuals out;
     telemetry.read(out);
     CHECK(out.slicerPlanRevision == first);
@@ -745,7 +778,7 @@ TEST_CASE("Telemetry copies the slicer plan only when the engine recompiles it",
     engine.process(params, {172.0, 256.0 * 172.0 / 60.0 / 48000.0, true}, midi, nullptr, nullptr, 256);
     CHECK(engine.slicerPlanRevision() == first);
     out.slicerPlan.noteCount = -1; // a marker a copy would overwrite
-    telemetry.publish(engine, 172.0, true);
+    telemetry.publish(engine, 172.0, true, 0.0f, 0.0f);
     telemetry.read(out);
     CHECK(out.slicerPlan.noteCount == -1);
 
@@ -753,7 +786,7 @@ TEST_CASE("Telemetry copies the slicer plan only when the engine recompiles it",
     engine.inputNoteOn(62, 100);
     engine.process(params, {172.0, 512.0 * 172.0 / 60.0 / 48000.0, true}, midi, nullptr, nullptr, 256);
     REQUIRE(engine.slicerPlanRevision() != first);
-    telemetry.publish(engine, 172.0, true);
+    telemetry.publish(engine, 172.0, true, 0.0f, 0.0f);
     telemetry.read(out);
     CHECK(out.slicerPlanRevision == engine.slicerPlanRevision());
     CHECK(out.slicerPlan.noteCount == engine.slicerPlan().noteCount);
