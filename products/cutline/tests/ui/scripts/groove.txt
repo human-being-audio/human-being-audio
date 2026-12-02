@@ -1,0 +1,13 @@
+# The Groove page: the Density ladder is the control. Its plot runs x 406..850 for 0..100%.
+focus 0 0
+print density
+down 761 620
+up 761 620
+expect density 0.8 0.02
+shot build/shots/script-density.png
+# Swing: the second sixteenth's handle, dragged up the played-time axis (plot y 519..715 for 0..1 beat).
+focus 0 1
+print swing
+# A value typed into the Swing tape (right column, second column of the first row).
+focus 0 2
+shot build/shots/script-dynamics.png

@@ -13,6 +13,7 @@ add_executable(cl-engine-tests
     engine/SmfTests.cpp
     engine/ResolveTests.cpp
     engine/HitsTests.cpp
+    engine/ModulationTests.cpp
     engine/PatternLintTests.cpp
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/GainTests.cpp"
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/CurveTests.cpp")
@@ -40,6 +41,7 @@ if(CL_BUILD_PLUGIN)
     hba_build_for_host_only(cl-ui-tests)
     target_include_directories(cl-ui-tests PRIVATE ${PROJECT_SOURCE_DIR}/ui/src)
     target_link_libraries(cl-ui-tests PRIVATE cl_ui Catch2::Catch2WithMain cl_warnings)
+    target_compile_definitions(cl-ui-tests PRIVATE CL_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets")
     catch_discover_tests(cl-ui-tests DISCOVERY_MODE PRE_TEST)
 
     # Every scripted session in tests/ui/scripts drives the real editor off-screen (with the real engine playing in

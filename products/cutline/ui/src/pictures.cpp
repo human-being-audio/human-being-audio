@@ -448,7 +448,9 @@ class PlayPad final : public Picture {
         const float x0 = 0.0f, y0 = 0.0f, w = width(), h = height();
         canvas.setColor(t.inkA(0.03f));
         canvas.roundedRectangle(x0, y0, w, h, px(6.0f));
-        const float rowH = h / static_cast<float>(kDrumLaneCount);
+        // The lanes between a band for the zones' names at the foot and the status at the head.
+        const float rowsTop = px(24.0f), rowsH = h - px(48.0f);
+        const float rowH = rowsH / static_cast<float>(kDrumLaneCount);
         // The pattern's bar, faint: what would play.
         const Playing p = playingValues(ctx_);
         const Pattern& pattern = ctx_.pattern();
@@ -457,7 +459,7 @@ class PlayPad final : public Picture {
                    v.playing ? v.position.barInPattern % patternBars(pattern) : 0,
                    {p.density, p.dynamics, false, p.velocity}, resolved);
         for (int lane = 0; lane < kDrumLaneCount; ++lane) {
-            const float y = h - rowH * static_cast<float>(lane + 1);
+            const float y = rowsTop + rowsH - rowH * static_cast<float>(lane + 1);
             for (int step = 0; step < kStepsPerBar; ++step) {
                 const auto& r = resolved.lanes[static_cast<std::size_t>(lane)][static_cast<std::size_t>(step)];
                 if (r.velocity == 0)
@@ -477,7 +479,7 @@ class PlayPad final : public Picture {
                 continue;
             const float light = 1.0f - age;
             const float x = w * std::clamp(s.note.beatInBar / 4.0f, 0.0f, 1.0f);
-            const float y = h - rowH * static_cast<float>(s.note.lane + 1);
+            const float y = rowsTop + rowsH - rowH * static_cast<float>(s.note.lane + 1);
             const float vel = static_cast<float>(s.note.velocity) / 127.0f;
             canvas.setColor(t.inkA(light * (0.3f + 0.7f * vel)));
             canvas.roundedRectangle(x, y + px(3.0f), std::max(px(3.0f), w / 64.0f), rowH - px(6.0f), px(1.5f));
@@ -570,7 +572,7 @@ class PlayPad final : public Picture {
             hline(canvas, 0.0f, h * (1.0f - at), w, std::max(1.0f, px(1.0f)), t.inkA(0.14f));
         };
         const auto xLabel = [&](float from, float to, const char* label) {
-            caps(canvas, ctx_, label, w * from, h - px(16.0f), px(12.0f), 0.5f, 8.5f, visage::Font::kCenter,
+            caps(canvas, ctx_, label, w * from, h - px(17.0f), px(12.0f), 0.5f, 8.5f, visage::Font::kCenter,
                  w * (to - from));
         };
         const auto yLabel = [&](float from, float to, const char* label) {
@@ -640,13 +642,13 @@ class PlayPad final : public Picture {
 // The kit's notes on a keyboard: each lane's pin on the note it sends (the kit map's, or its own). Drag a pin to give
 // the lane its own note in this scene; double-click it to go back to the kit map's.
 
-constexpr int kKeysLow = 24, kKeysHigh = 84; // C1 .. C6 (C4 = 60)
-
 bool blackKey(int note) {
-    const int n = note % 12;
+    const int n = ((note % 12) + 12) % 12;
     return n == 1 || n == 3 || n == 6 || n == 8 || n == 10;
 }
 
+// One row per lane over a keyboard that spans the kit's notes: each lane's dot on the note it sends, a hairline down
+// to its key. Drag a dot along its row to give the lane its own note in this scene; double-click it for the kit map's.
 class KitKeys final : public Picture {
   public:
     using Picture::Picture;
@@ -657,45 +659,44 @@ class KitKeys final : public Picture {
 
     void draw(visage::Canvas& canvas) override {
         const auto& t = ctx_.theme;
-        const float keysY = px(96.0f), keysH = height() - keysY - px(18.0f);
-        for (int note = kKeysLow; note <= kKeysHigh; ++note) {
-            const float x = noteX(note);
-            const float kw = keyW();
-            const bool black = blackKey(note);
-            canvas.setColor(black ? t.inkA(0.05f) : t.inkA(0.12f));
-            canvas.roundedRectangle(x + px(0.5f), keysY + (black ? 0.0f : keysH * 0.45f), kw - px(1.0f),
-                                    black ? keysH * 0.45f - px(1.0f) : keysH * 0.55f, px(2.0f));
-            if (note % 12 == 0)
-                hba::kit::tabular(canvas, ctx_, midiNoteLabel(note), x, height() - px(16.0f), px(14.0f), 9.0f, 0.5f);
-        }
         const Pattern& pattern = ctx_.pattern();
         const NoteMap map = ctx_.noteMap();
-        std::array<int, 128> stack{};
+        rangeFromKit();
+        const float keysY = keysTop(), keysH = height() - keysY - px(16.0f);
+        for (int note = low_; note <= high_; ++note) {
+            const float x = noteX(note);
+            const bool black = blackKey(note);
+            canvas.setColor(black ? t.inkA(0.05f) : t.inkA(0.12f));
+            canvas.roundedRectangle(x + px(0.5f), keysY + (black ? 0.0f : keysH * 0.45f), keyW() - px(1.0f),
+                                    black ? keysH * 0.45f - px(1.0f) : keysH * 0.55f, px(2.0f));
+            if (note % 12 == 0)
+                hba::kit::tabular(canvas, ctx_, midiNoteLabel(note), x, height() - px(14.0f), px(14.0f), 9.0f, 0.5f);
+        }
         for (int lane = 0; lane < kDrumLaneCount; ++lane) {
             const int own = pattern.lanes[static_cast<std::size_t>(lane)].midiNote;
             const int note = effectiveLaneMidiNote(map, lane, own);
-            const int level = stack[static_cast<std::size_t>(std::clamp(note, 0, 127))]++;
-            const float x = noteX(note) + keyW() * 0.5f;
-            const float y = keysY - px(16.0f) - px(18.0f) * static_cast<float>(level);
             const bool overridden = own >= 1 && own <= 127;
             const bool hot = hover_ == lane || dragLane_ == lane;
+            const float y = rowY(lane);
+            text(canvas, ctx_, laneName(ctx_, lane), 0.0f, y - px(7.0f), px(kNameW - 6.0f), px(14.0f), 10.5f,
+                 hot ? 1.0f : 0.7f);
+            hline(canvas, cellsX(), y, width() - cellsX(), std::max(1.0f, px(1.0f)), t.inkA(0.06f));
+            const float x = noteX(note) + keyW() * 0.5f;
             const unsigned colour = overridden ? t.accent : t.ink;
-            canvas.setColor(hba::ui::colour::withAlpha(colour, hot ? 1.0f : 0.75f));
-            canvas.rectangle(x - px(0.5f), y + px(12.0f), px(1.0f), keysY - y - px(12.0f));
-            const std::string name = laneName(ctx_, lane);
-            const float tw = textWidth(ctx_, name, 10.0f) + px(10.0f);
-            canvas.setColor(hba::ui::colour::withAlpha(colour, hot ? 0.3f : 0.14f));
-            canvas.roundedRectangle(x - tw * 0.5f, y - px(2.0f), tw, px(15.0f), px(3.0f));
-            text(canvas, ctx_, name, x - tw * 0.5f, y - px(2.0f), tw, px(15.0f), 10.0f, hot ? 1.0f : 0.85f,
-                 Weight::medium, visage::Font::kCenter);
-            pins_[static_cast<std::size_t>(lane)] = {x - tw * 0.5f, y - px(2.0f), tw, px(15.0f)};
+            canvas.setColor(hba::ui::colour::withAlpha(colour, 0.22f));
+            canvas.rectangle(x - px(0.5f), y, px(1.0f), keysY - y);
+            const float d = px(hot ? 10.0f : 8.0f);
+            canvas.setColor(hba::ui::colour::withAlpha(colour, hot ? 1.0f : 0.85f));
+            canvas.circle(x - d * 0.5f, y - d * 0.5f, d);
+            hba::kit::tabular(canvas, ctx_, midiNoteLabel(note), x + px(8.0f), y - px(7.0f), px(14.0f), 9.5f,
+                              hot ? 0.9f : 0.45f);
         }
         if (hover_ >= 0 && dragLane_ < 0) {
             const int own = pattern.lanes[static_cast<std::size_t>(hover_)].midiNote;
             const int note = effectiveLaneMidiNote(map, hover_, own);
-            std::string said = laneName(ctx_, hover_) + " · " + midiNoteLabel(note) + " (" +
+            std::string said = laneName(ctx_, hover_) + " \u00b7 " + midiNoteLabel(note) + " (" +
                                std::to_string(note) + ")";
-            said += own >= 1 ? " · its own note: double-click for the kit's" : " · the kit map's note";
+            said += own >= 1 ? " \u00b7 its own note: double-click for the kit's" : " \u00b7 the kit map's note";
             hba::kit::drawDescription(canvas, ctx_, said, hoverX_, hoverY_, width());
         }
     }
@@ -703,10 +704,10 @@ class KitKeys final : public Picture {
     void mouseMove(const visage::MouseEvent& e) override {
         hoverX_ = e.position.x;
         hoverY_ = e.position.y;
-        const int at = pinAt(e.position.x, e.position.y);
+        const int at = laneAt(e.position.y);
         if (at != hover_) {
             hover_ = at;
-            setCursorStyle(at >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
+            setCursorStyle(at >= 0 ? visage::MouseCursor::HorizontalResize : visage::MouseCursor::Arrow);
         }
         redraw();
     }
@@ -717,12 +718,13 @@ class KitKeys final : public Picture {
     void mouseDown(const visage::MouseEvent& e) override {
         if (dragLane_ >= 0 || e.shouldTriggerPopup())
             return;
-        const int lane = pinAt(e.position.x, e.position.y);
+        const int lane = laneAt(e.position.y);
         if (lane < 0)
             return;
         if (e.repeatClickCount() >= 2) {
             GrooveBank bank = ctx_.model.groove().bank;
-            auto& note = bank.scenes[static_cast<std::size_t>(ctx_.scene())].lanes[static_cast<std::size_t>(lane)].midiNote;
+            auto& note =
+                bank.scenes[static_cast<std::size_t>(ctx_.scene())].lanes[static_cast<std::size_t>(lane)].midiNote;
             if (note != 0) {
                 note = 0;
                 ctx_.model.setGrooveBank(bank);
@@ -731,15 +733,18 @@ class KitKeys final : public Picture {
         }
         dragLane_ = lane;
         button_ = e.button_id;
+        dragLow_ = low_; // the keyboard holds still while a dot is dragged
+        dragHigh_ = high_;
         ctx_.model.beginGrooveEdit();
+        mouseDrag(e);
     }
     void mouseDrag(const visage::MouseEvent& e) override {
         if (dragLane_ < 0)
             return;
-        const int note = std::clamp(
-            kKeysLow + static_cast<int>(std::floor(e.position.x / keyW())), kKeysLow, kKeysHigh);
+        const int note = std::clamp(low_ + static_cast<int>(std::floor((e.position.x - cellsX()) / keyW())), low_, high_);
         GrooveBank bank = ctx_.model.groove().bank;
-        auto& own = bank.scenes[static_cast<std::size_t>(ctx_.scene())].lanes[static_cast<std::size_t>(dragLane_)].midiNote;
+        auto& own =
+            bank.scenes[static_cast<std::size_t>(ctx_.scene())].lanes[static_cast<std::size_t>(dragLane_)].midiNote;
         const int kit = effectiveLaneMidiNote(ctx_.noteMap(), dragLane_, 0);
         const auto next = static_cast<std::uint8_t>(note == kit ? 0 : note);
         if (own != next) {
@@ -756,26 +761,45 @@ class KitKeys final : public Picture {
     }
 
   private:
-    struct Rect {
-        float x = 0, y = 0, w = 0, h = 0;
-    };
-    float keyW() const { return width() / static_cast<float>(kKeysHigh - kKeysLow + 1); }
-    float noteX(int note) const { return keyW() * static_cast<float>(std::clamp(note, kKeysLow, kKeysHigh) - kKeysLow); }
-    int pinAt(float x, float y) const {
-        for (int lane = kDrumLaneCount - 1; lane >= 0; --lane) {
-            const Rect& r = pins_[static_cast<std::size_t>(lane)];
-            if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)
+    static constexpr float kNameW = 86.0f;
+    float cellsX() const { return px(kNameW); }
+    float keysTop() const { return height() - px(66.0f); }
+    float rowY(int lane) const {
+        const float top = px(10.0f), bottom = keysTop() - px(12.0f);
+        return top + (bottom - top) * (static_cast<float>(lane) + 0.5f) / static_cast<float>(kDrumLaneCount);
+    }
+    int laneAt(float y) const {
+        for (int lane = 0; lane < kDrumLaneCount; ++lane)
+            if (std::abs(y - rowY(lane)) < px(9.0f))
                 return lane;
-        }
         return -1;
     }
+    // The keyboard spans the kit's notes, whole octaves, at least two (held while a dot is dragged).
+    void rangeFromKit() {
+        if (dragLane_ >= 0) {
+            low_ = dragLow_;
+            high_ = dragHigh_;
+            return;
+        }
+        int lo = 127, hi = 0;
+        for (int lane = 0; lane < kDrumLaneCount; ++lane) {
+            const int n = effectiveLaneMidiNote(ctx_.noteMap(), lane,
+                                                ctx_.pattern().lanes[static_cast<std::size_t>(lane)].midiNote);
+            lo = std::min(lo, n);
+            hi = std::max(hi, n);
+        }
+        low_ = std::max(0, (lo - 2) / 12 * 12);
+        high_ = std::min(127, std::max(low_ + 23, ((hi + 2) / 12 + 1) * 12 - 1));
+    }
+    float keyW() const { return (width() - cellsX()) / static_cast<float>(high_ - low_ + 1); }
+    float noteX(int note) const { return cellsX() + keyW() * static_cast<float>(std::clamp(note, low_, high_) - low_); }
     float key() const override {
         return grooveKey(ctx_) + static_cast<float>(hover_) * 3.0f + static_cast<float>(dragLane_) * 5.0f +
                hoverX_ * 0.0007f + hoverY_ * 0.0011f;
     }
 
-    std::array<Rect, kDrumLaneCount> pins_{};
     int hover_ = -1, dragLane_ = -1;
+    int low_ = 36, high_ = 59, dragLow_ = 36, dragHigh_ = 59;
     visage::MouseButton button_ = visage::kMouseButtonNone;
 };
 

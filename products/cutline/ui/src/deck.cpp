@@ -47,50 +47,8 @@ std::string choiceOf(const Context& ctx, ParamId id) { return hba::kit::choiceNa
 // ---------------------------------------------------------------------------------------------------------------
 // Groove: Density, Swing and Dynamics, each a picture you play.
 
-// Every hit of the pattern counted at a Density: how many note-ons a bar plays, on average over its bars (a ratchet
-// counts its hits, a flam two), as resolveBar plays them.
-struct Ladder {
-    std::vector<float> at;   // the Density where the count changes, ascending (0 first)
-    std::vector<float> hits; // hits a bar from there on
-    float most = 1.0f;
-};
-
-Ladder ladderOf(const Pattern& pattern, const DensityMap& map, const Playing& p) {
-    std::vector<float> thresholds{0.0f};
-    const int bars = patternBars(pattern);
-    for (int lane = 0; lane < kDrumLaneCount; ++lane)
-        for (int step = 0; step < patternSteps(pattern); ++step) {
-            const float on = map.onAt[static_cast<std::size_t>(lane)][static_cast<std::size_t>(step)];
-            if (on > 0.0f && on <= 1.0f)
-                thresholds.push_back(on);
-        }
-    std::sort(thresholds.begin(), thresholds.end());
-    thresholds.erase(std::unique(thresholds.begin(), thresholds.end()), thresholds.end());
-    Ladder out;
-    for (const float d : thresholds) {
-        int count = 0;
-        for (int bar = 0; bar < bars; ++bar) {
-            ResolvedBar resolved;
-            resolveBar(pattern, map, bar, {d, p.dynamics, false, p.velocity}, resolved);
-            for (const auto& lane : resolved.lanes)
-                for (const auto& s : lane)
-                    if (s.velocity > 0)
-                        count += static_cast<int>(s.ratchet) + (s.flam ? 1 : 0);
-        }
-        out.at.push_back(d);
-        out.hits.push_back(static_cast<float>(count) / static_cast<float>(bars));
-    }
-    out.most = std::max(8.0f, out.hits.empty() ? 8.0f : out.hits.back());
-    return out;
-}
-
-float hitsAt(const Ladder& l, float d) {
-    float h = l.hits.empty() ? 0.0f : l.hits.front();
-    for (std::size_t i = 0; i < l.at.size(); ++i)
-        if (d >= l.at[i])
-            h = l.hits[i];
-    return h;
-}
+using grid::Ladder;
+float hitsAt(const Ladder& l, float d) { return grid::ladderHitsAt(l, d); }
 
 Graph& densityGraph(Page& p, Context& ctx) {
     Graph& g = p.display(kCentreX, 30.0f, kCentreW, kPlotH - 16.0f);
@@ -118,7 +76,8 @@ Graph& densityGraph(Page& p, Context& ctx) {
                           static_cast<float>(ctx.scene()) * 0.25f;
         if (key != cache->key) {
             cache->key = key;
-            cache->ladder = ladderOf(pattern, ctx.model.groove().maps[static_cast<std::size_t>(ctx.scene())], p);
+            cache->ladder = grid::densityLadder(pattern, ctx.model.groove().maps[static_cast<std::size_t>(ctx.scene())],
+                                                 p.dynamics, p.velocity);
         }
         return cache->ladder;
     };
@@ -511,10 +470,19 @@ std::unique_ptr<Page> playPage(Context& ctx) {
     p.toggle(ParamId::padMidi, "Pad MIDI (C4 to F4)");
     p.chooser(ParamId::padCcMode, "XY TO CC");
     auto* pad = p.adopt(makePlayPad(ctx));
-    p.place(*pad, kCentreX, 18.0f, 420.0f, 250.0f);
+    p.place(*pad, kCentreX, 18.0f, 300.0f, 250.0f);
     std::vector<hba::kit::AuditionPads::Pad> lanes;
-    for (int lane = 0; lane < kDrumLaneCount; ++lane)
-        lanes.push_back({laneName(ctx, lane), {}});
+    // Short names: a pad is a finger wide.
+    for (int lane = 0; lane < kDrumLaneCount; ++lane) {
+        std::string name = laneName(ctx, lane);
+        if (name == "Closed hat")
+            name = "Hat";
+        else if (name == "Open hat")
+            name = "Open";
+        else if (name.size() > 6 && name.find(' ') != std::string::npos)
+            name = name.substr(0, name.find(' '));
+        lanes.push_back({name, {}});
+    }
     auto& pads = p.own<hba::kit::AuditionPads>(
         ctx, std::move(lanes), [&ctx](int lane, float velocity) { ctx.model.strikeLane(lane, velocity); },
         [](int) {}, // a drum plays itself out
@@ -523,7 +491,7 @@ std::unique_ptr<Page> playPage(Context& ctx) {
         const int own = ctx.pattern().lanes[static_cast<std::size_t>(lane)].midiNote;
         return midiNoteLabel(effectiveLaneMidiNote(ctx.noteMap(), lane, own));
     });
-    p.place(pads, kCentreX + 444.0f, 18.0f, kRightX + kRightW - kCentreX - 444.0f, 250.0f);
+    p.place(pads, kCentreX + 320.0f, 18.0f, kRightX + kRightW - kCentreX - 320.0f, 250.0f);
     return page;
 }
 

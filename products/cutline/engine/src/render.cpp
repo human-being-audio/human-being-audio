@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 
 namespace cl {
@@ -17,11 +18,12 @@ double clipBeats(const Params& params, const GrooveBank& bank) {
     return static_cast<double>(patternBars(bank.scenes[scene])) * 4.0 / rate;
 }
 
-std::vector<float> renderAudio(const RenderRequest& request, double beats) {
+namespace {
+// `frames` frames from the start of the timeline.
+std::vector<float> renderFrames(const RenderRequest& request, std::int64_t frames) {
     constexpr int kBlock = 64;
     const double bpm = std::clamp(request.bpm, 20.0, 400.0);
     const double sr = request.sampleRate > 1000.0 ? request.sampleRate : 48000.0;
-    const auto frames = static_cast<int>(std::llround(std::max(0.0, beats) * 60.0 / bpm * sr));
     auto engine = std::make_unique<Engine>();
     engine->prepare(sr, kBlock);
     engine->setMotionCurves(request.curves);
@@ -34,11 +36,11 @@ std::vector<float> renderAudio(const RenderRequest& request, double beats) {
     params[ParamId::audition] = 1.0f;
     std::vector<float> left(kBlock), right(kBlock);
     std::vector<float> out;
-    out.reserve(static_cast<std::size_t>(frames) * 2u);
+    out.reserve(static_cast<std::size_t>(std::max<std::int64_t>(0, frames)) * 2u);
     auto midi = std::make_unique<MidiEventBuffer>();
     const double beatsPerSample = bpm / 60.0 / sr;
-    for (int done = 0; done < frames; done += kBlock) {
-        const int n = std::min(kBlock, frames - done);
+    for (std::int64_t done = 0; done < frames; done += kBlock) {
+        const int n = static_cast<int>(std::min<std::int64_t>(kBlock, frames - done));
         engine->process(params, Transport{bpm, static_cast<double>(done) * beatsPerSample, true}, *midi, left.data(),
                         right.data(), n);
         for (int i = 0; i < n; ++i) {
@@ -49,11 +51,21 @@ std::vector<float> renderAudio(const RenderRequest& request, double beats) {
     return out;
 }
 
+std::int64_t framesOf(const RenderRequest& request, double beats) {
+    const double bpm = std::clamp(request.bpm, 20.0, 400.0);
+    const double sr = request.sampleRate > 1000.0 ? request.sampleRate : 48000.0;
+    return std::llround(std::max(0.0, beats) * 60.0 / bpm * sr);
+}
+} // namespace
+
+std::vector<float> renderAudio(const RenderRequest& request, double beats) {
+    return renderFrames(request, framesOf(request, beats));
+}
+
 std::vector<float> renderLoop(const RenderRequest& request) {
-    const double beats = clipBeats(request.params, request.bank);
-    std::vector<float> twice = renderAudio(request, beats * 2.0);
-    const std::size_t half = (twice.size() / 4u) * 2u; // whole stereo frames
-    return {twice.begin() + static_cast<std::ptrdiff_t>(half), twice.end()};
+    const std::int64_t frames = framesOf(request, clipBeats(request.params, request.bank));
+    std::vector<float> twice = renderFrames(request, frames * 2);
+    return {twice.end() - static_cast<std::ptrdiff_t>(frames * 2), twice.end()};
 }
 
 } // namespace cl

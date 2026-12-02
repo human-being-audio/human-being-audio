@@ -199,6 +199,7 @@ Tick tickAt(double beatsFromCellStart, bool grace) noexcept {
     const double at = beatsFromCellStart / kCellBeats;
     Tick tick;
     tick.grace = grace;
+    tick.beats = beatsFromCellStart;
     if (at < -kEps) {
         tick.outside = -1;
         tick.at = 0.0f;
@@ -286,6 +287,47 @@ bool setLaneLength(Pattern& pattern, int lane, int steps) noexcept {
         return false;
     length = next;
     return true;
+}
+
+} // namespace cl::ui::grid
+
+namespace cl::ui::grid {
+
+Ladder densityLadder(const Pattern& pattern, const DensityMap& map, float dynamics, float velocity) {
+    std::vector<float> thresholds{0.0f};
+    const int bars = patternBars(pattern);
+    for (int lane = 0; lane < kDrumLaneCount; ++lane)
+        for (int step = 0; step < patternSteps(pattern); ++step) {
+            const float on = map.onAt[static_cast<std::size_t>(lane)][static_cast<std::size_t>(step)];
+            if (on > 0.0f && on <= 1.0f)
+                thresholds.push_back(on);
+        }
+    std::sort(thresholds.begin(), thresholds.end());
+    thresholds.erase(std::unique(thresholds.begin(), thresholds.end()), thresholds.end());
+    Ladder out;
+    for (const float d : thresholds) {
+        int count = 0;
+        for (int bar = 0; bar < bars; ++bar) {
+            ResolvedBar resolved;
+            resolveBar(pattern, map, bar, {d, dynamics, false, velocity}, resolved);
+            for (const auto& lane : resolved.lanes)
+                for (const auto& s : lane)
+                    if (s.velocity > 0)
+                        count += static_cast<int>(s.ratchet) + (s.flam ? 1 : 0);
+        }
+        out.at.push_back(d);
+        out.hits.push_back(static_cast<float>(count) / static_cast<float>(bars));
+    }
+    out.most = std::max(8.0f, out.hits.empty() ? 8.0f : out.hits.back());
+    return out;
+}
+
+float ladderHitsAt(const Ladder& ladder, float density) noexcept {
+    float h = ladder.hits.empty() ? 0.0f : ladder.hits.front();
+    for (std::size_t i = 0; i < ladder.at.size(); ++i)
+        if (density >= ladder.at[i])
+            h = ladder.hits[i];
+    return h;
 }
 
 } // namespace cl::ui::grid

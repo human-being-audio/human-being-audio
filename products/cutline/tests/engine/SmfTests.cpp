@@ -2,6 +2,7 @@
 #include "cl/groove_state.h"
 #include "cl/hits.h"
 #include "cl/resolve.h"
+#include "cl/engine.h"
 #include "cl/smf.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -207,4 +208,67 @@ TEST_CASE("Slicer export writes the compiled phrase, and Clip Slice writes no no
     smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), held, 120.0, 0, bank));
     CHECK(smf.noteOns.empty());
     CHECK(smf.endTick == 3840u);
+}
+
+TEST_CASE("The MIDI drag-out holds exactly the notes the engine plays, macros and routes included", "[smf][render]") {
+    // Two bars with every layer and odd steps to swing; no flam or early nudge, so nothing wraps round the clip.
+    GrooveBank bank;
+    Pattern& pattern = bank.scenes[0];
+    pattern = Pattern{};
+    pattern.bars = 2;
+    for (int step = 0; step < 32; ++step) {
+        Step& s = pattern.lanes[4].steps[static_cast<std::size_t>(step)];
+        s.velocity = step % 2 == 0 ? 96 : 56;
+        s.layer = step % 2 == 0 ? Layer::core : (step % 4 == 1 ? Layer::groove : Layer::detail);
+    }
+    for (const int step : {0, 10, 16, 26}) {
+        pattern.lanes[0].steps[static_cast<std::size_t>(step)].velocity = 118;
+        pattern.lanes[0].steps[static_cast<std::size_t>(step)].layer = Layer::core;
+    }
+    pattern.lanes[0].steps[7].velocity = 96;
+    pattern.lanes[0].steps[7].layer = Layer::groove;
+    sanitise(bank);
+    Params p;
+    p[ParamId::density] = 0.2f;
+    p[ParamId::swing] = 0.4f;
+    p[ParamId::noteMap] = static_cast<float>(NoteMap::chromatic);
+    p[macroParam(0)] = 0.7f;
+    ModRoutes routes{};
+    routes[0] = {macroSource(0), destOf(ParamId::density), 1.0f, {}};
+    routes[1] = {macroSource(0), destOf(ParamId::dynamics), 0.3f, {}};
+    const double bpm = 120.0, sr = 48000.0;
+    const Smf smf = parse(exportSmf(p, routes, defaultMotionCurves(), HeldNotes{}, bpm, 0, bank));
+
+    Engine engine;
+    engine.prepare(sr, 256);
+    engine.setGroove(GrooveState(bank));
+    engine.setRoutes(routes);
+    MidiEventBuffer midi;
+    std::vector<SmfNote> played;
+    const double beatsPerSample = bpm / 60.0 / sr;
+    for (int done = 0; done < static_cast<int>(8.0 / beatsPerSample); done += 256) {
+        engine.process(p, {bpm, static_cast<double>(done) * beatsPerSample, true}, midi, nullptr, nullptr, 256);
+        for (int i = 0; i < midi.count; ++i) {
+            const auto& ev = midi.events[static_cast<std::size_t>(i)];
+            if (!ev.isNoteOn())
+                continue;
+            const double beat = static_cast<double>(done + ev.sampleOffset) * beatsPerSample;
+            played.push_back({static_cast<std::uint32_t>(std::llround(beat * kSmfPpq)), ev.data[1], ev.data[2]});
+        }
+    }
+    REQUIRE(played.size() == smf.noteOns.size());
+    REQUIRE(played.size() > 20);
+    const auto byTick = [](const SmfNote& a, const SmfNote& b) {
+        return a.tick != b.tick ? a.tick < b.tick : a.note < b.note;
+    };
+    auto file = smf.noteOns;
+    std::sort(file.begin(), file.end(), byTick);
+    std::sort(played.begin(), played.end(), byTick);
+    for (std::size_t i = 0; i < played.size(); ++i) {
+        INFO("note " << i);
+        CHECK(file[i].note == played[i].note);
+        CHECK(file[i].velocity == played[i].velocity);
+        // Within one sample at 48 kHz (0.04 ticks at 960 PPQ and 120 BPM): the same tick, or the next.
+        CHECK(std::abs(static_cast<int>(file[i].tick) - static_cast<int>(played[i].tick)) <= 1);
+    }
 }

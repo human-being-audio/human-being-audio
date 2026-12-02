@@ -378,9 +378,19 @@ void Grid::drawBlock(visage::Canvas& canvas, const grid::Cell& cell, const grid:
     for (int i = 0; i < ticks.count; ++i)
         mains += ticks.ticks[static_cast<std::size_t>(i)].grace ? 0 : 1;
     int drawn = 0;
+    // A hit a little outside its cell (a pocket of a millisecond or two) moves into the gap by exactly that much; one
+    // pushed further is drawn at the cell's edge with a notch on that side.
+    const float slack = std::max(1.0f, (stepW() - w) * 0.5f);
+    const auto place = [&](const grid::Tick& tick, bool& notched) {
+        const float exact = x + static_cast<float>(tick.beats / 0.25) * w;
+        const std::int8_t outside = tick.outside;
+        notched = outside != 0 && (exact < x - slack || exact > x + w + slack);
+        return std::clamp(exact, x - slack, x + w + slack);
+    };
     for (int i = 0; i < ticks.count; ++i) {
         const auto& tick = ticks.ticks[static_cast<std::size_t>(i)];
-        const float at = x + std::clamp(tick.at, 0.0f, 1.0f) * w;
+        bool notched = false;
+        const float at = place(tick, notched);
         if (tick.grace) {
             canvas.setColor(hba::ui::colour::withAlpha(colour, alpha * 0.55f));
             canvas.rectangle(at, by + bh * 0.35f, std::max(px(1.5f), w * 0.06f), bh * 0.65f);
@@ -390,7 +400,8 @@ void Grid::drawBlock(visage::Canvas& canvas, const grid::Cell& cell, const grid:
         float end = x + w;
         for (int j = i + 1; j < ticks.count; ++j) {
             if (!ticks.ticks[static_cast<std::size_t>(j)].grace) {
-                end = x + std::clamp(ticks.ticks[static_cast<std::size_t>(j)].at, 0.0f, 1.0f) * w - px(1.5f);
+                bool unused = false;
+                end = place(ticks.ticks[static_cast<std::size_t>(j)], unused) - px(1.5f);
                 break;
             }
         }
@@ -400,7 +411,7 @@ void Grid::drawBlock(visage::Canvas& canvas, const grid::Cell& cell, const grid:
         // Its onset, bright: where the hit lands.
         canvas.setColor(hba::ui::colour::withAlpha(0xffffffffu, std::min(1.0f, alpha * 1.1f)));
         canvas.rectangle(at, by, std::max(1.0f, px(1.5f)), bh);
-        if (tick.outside != 0) { // pushed out of its cell: a notch on the side it went
+        if (notched) { // pushed out of its cell: a notch on the side it went
             const float nx = tick.outside < 0 ? x - px(3.0f) : x + w - px(1.0f);
             canvas.setColor(hba::ui::colour::withAlpha(colour, alpha));
             canvas.rectangle(nx, by + bh * 0.5f - px(3.0f), px(4.0f), px(6.0f));
@@ -1316,21 +1327,21 @@ class Stage final : public Panel {
         const bool drum = context_.mode() == EngineMode::drum;
         const bool fill = drum && context_.fillView;
         float x = 226.0f;
-        const auto put = [&](visage::Frame& f, float w, bool visible) {
+        const auto put = [&](visage::Frame& f, float w, bool visible, float lift = 0.0f) {
             f.setVisible(visible);
             if (!visible)
                 return;
-            f.setBounds(px(x), px(kHeaderY + 2.0f), px(w), px(kHeaderH - 4.0f));
+            f.setBounds(px(x), px(kHeaderY + 2.0f - lift), px(w), px(kHeaderH - 4.0f));
             x += w + 18.0f;
         };
         put(bars_, 104.0f, drum);
         put(view_, 104.0f, drum);
         put(brush_, 166.0f, drum && !fill);
-        put(vary_, 38.0f, drum && !fill);
-        put(clone_, 84.0f, true);
-        put(clear_, 40.0f, true);
+        put(vary_, 38.0f, drum && !fill, 3.0f);
+        put(clone_, 84.0f, true, 3.0f);
+        put(clear_, 40.0f, true, 3.0f);
         library_.setLabel(fill ? "Fills" : "Patterns");
-        put(library_, 62.0f, drum);
+        put(library_, 62.0f, drum, 3.0f);
     }
 
     void setLength(int n) {

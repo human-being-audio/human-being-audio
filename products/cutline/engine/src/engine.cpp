@@ -1014,25 +1014,28 @@ void Engine::Impl::playStrikes(const Params& params, int numSamples, MidiEventBu
     const Pattern& pat = groove.bank.scenes[static_cast<std::size_t>(scene)];
     for (int lane = 0; lane < kDrumLaneCount; ++lane) {
         Strike& strike = strikes[static_cast<std::size_t>(lane)];
-        if (strike.samplesLeft >= 0) {
-            if (strike.samplesLeft < numSamples || strike.pendingVelocity > 0) {
-                const int at = strike.pendingVelocity > 0 ? 0 : std::max(0, strike.samplesLeft);
-                outMidi.pushCritical(MidiEvent::noteOff(at, 1, strike.note));
+        if (strike.pendingVelocity > 0) {
+            if (strike.samplesLeft >= 0) { // struck again while it sounds: let the last one go first
+                outMidi.pushCritical(MidiEvent::noteOff(0, 1, strike.note));
                 strike.samplesLeft = -1;
-            } else {
-                strike.samplesLeft -= numSamples;
+            }
+            const int velocity = std::clamp(strike.pendingVelocity, 1, 127);
+            strike.pendingVelocity = 0;
+            strike.note = effectiveLaneMidiNote(noteMap, lane, pat.lanes[static_cast<std::size_t>(lane)].midiNote);
+            if (outMidi.push(MidiEvent::noteOn(0, 1, strike.note, velocity))) {
+                strike.samplesLeft = static_cast<int>(std::lround(0.12 * sampleRate));
+                audition.triggerDrumLane(lane, velocity);
+                laneFlashes[static_cast<std::size_t>(lane)] = static_cast<float>(velocity) / 127.0f;
             }
         }
-        if (strike.pendingVelocity <= 0)
+        if (strike.samplesLeft < 0)
             continue;
-        const int velocity = std::clamp(strike.pendingVelocity, 1, 127);
-        strike.pendingVelocity = 0;
-        strike.note = effectiveLaneMidiNote(noteMap, lane, pat.lanes[static_cast<std::size_t>(lane)].midiNote);
-        if (!outMidi.push(MidiEvent::noteOn(0, 1, strike.note, velocity)))
-            continue;
-        strike.samplesLeft = static_cast<int>(std::lround(0.12 * sampleRate));
-        audition.triggerDrumLane(lane, velocity);
-        laneFlashes[static_cast<std::size_t>(lane)] = static_cast<float>(velocity) / 127.0f;
+        if (strike.samplesLeft < numSamples) {
+            outMidi.pushCritical(MidiEvent::noteOff(strike.samplesLeft, 1, strike.note));
+            strike.samplesLeft = -1;
+        } else {
+            strike.samplesLeft -= numSamples;
+        }
     }
 }
 

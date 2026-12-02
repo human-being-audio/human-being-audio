@@ -1,0 +1,48 @@
+# The grid: draw, paint along a lane, erase, set a velocity, each press one undo step, nothing left open.
+# Amen (two bars: 32 steps of 31.875 px from x 200; lanes 32 px from y 126). Lane 3 (Clap) starts empty.
+print undo
+expect step.3.0 0
+# A click on an empty cell draws a step with the brush (Groove, velocity 96).
+down 216 238
+up 216 238
+expect step.3.0 96
+expect undo 2
+# A drag along the lane paints every cell it passes: one undo step.
+down 280 238
+drag 330 238
+drag 376 238
+up 376 238
+expect step.3.2 96
+expect step.3.3 96
+expect step.3.4 96
+expect step.3.5 96
+expect undo 3
+# A click on a lit step turns it off.
+down 216 238
+up 216 238
+expect step.3.0 0
+expect undo 4
+# Up and down on a lit step sets its velocity (1.4 per pixel).
+down 280 238
+drag 280 230
+drag 280 218
+up 280 218
+expect step.3.2 124 1
+expect undo 5
+# Sideways from a lit step erases it and every lit step it passes.
+down 312 238
+drag 330 238
+drag 376 238
+up 376 238
+expect step.3.3 0
+expect step.3.4 0
+expect step.3.5 0
+expect step.3.2 124 1
+expect undo 6
+# Option-click on a lit step toggles its flam (no velocity change, no other step touched).
+alt 1
+down 280 238
+up 280 238
+alt 0
+expect step.3.2 124 1
+shot build/shots/script-grid.png

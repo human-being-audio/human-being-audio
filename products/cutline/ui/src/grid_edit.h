@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace cl::ui::grid {
 
@@ -142,6 +143,7 @@ struct Tick {
     float at = 0.0f;         // 0 = the cell's left edge (its straight-grid start), 1 = its right edge; clamped
     bool grace = false;      // a flam's early hit, drawn dimmer
     std::int8_t outside = 0; // -1: the hit starts before the cell, +1: after it (drawn clamped, with an arrow)
+    double beats = 0.0;      // exactly where it starts, in beats from the cell's straight-grid start (not clamped)
 };
 
 struct CellTicks {
@@ -165,6 +167,16 @@ void barTicks(const Pattern& pattern, const ResolvedBar& bar, const HitTiming& t
 // ratchet, nudge) without lane pockets; a slicer flam is a chord strum, not a grace hit. The phrase starts no note
 // before its first step.
 CellTicks slicerTicks(const Step& step, int gateStep, const HitTiming& timing) noexcept;
+
+// The Density picture: how many note-ons a bar plays (a ratchet counts its hits, a flam two), on average over the
+// pattern's bars, as Density rises: from 0, and at every Density where a step comes in (resolveBar's thresholds).
+struct Ladder {
+    std::vector<float> at;   // the Density where the count changes, ascending (0 first)
+    std::vector<float> hits; // hits a bar from there on
+    float most = 8.0f;       // the scale's top: the count at 100%, at least 8
+};
+Ladder densityLadder(const Pattern& pattern, const DensityMap& map, float dynamics, float velocity);
+float ladderHitsAt(const Ladder& ladder, float density) noexcept;
 
 // The phrase strip: the run of 8 bars (16 when Fill is 16) that holds the playing bar.
 inline constexpr int kMaxPhraseBars = 16;
