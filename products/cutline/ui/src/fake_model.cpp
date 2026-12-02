@@ -228,6 +228,11 @@ void FakeModel::publish() {
     engine_->setMotionCurves(curves_);
 }
 
+void FakeModel::holdNotes(const std::vector<int>& notes) {
+    for (const int n : notes)
+        engine_->inputNoteOn(n, 100, ppq_);
+}
+
 void FakeModel::note(bool on) {
     if (on && !playing_)
         ppq_ = 0.0;

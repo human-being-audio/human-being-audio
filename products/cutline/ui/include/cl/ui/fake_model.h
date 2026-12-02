@@ -78,6 +78,8 @@ class FakeModel final : public Model {
     void note(bool on);
     // Loads a preset file, and the bank of presets in its folder (for the library).
     bool loadFile(const std::string& path);
+    // Holds notes on the MIDI input (the MIDI Slicer's chord), as a keyboard would.
+    void holdNotes(const std::vector<int>& notes);
     // Sets a parameter as automation would (no gesture, no undo step).
     void setParamLive(ParamId id, float value);
     // Open gestures: parameters begun and not ended, a matrix edit or a grid press not closed.

@@ -535,7 +535,16 @@ std::unique_ptr<Page> slicerPage(Context& ctx) {
         }
         hba::kit::drawCaption(canvas, gr, "A chord, strummed lowest first");
     };
-    g.addHandle(hba::kit::handleX(ctx.model, "Strum", ParamId::strumMs));
+    // The handle sits where the strum ends: on the top note's start.
+    auto strum = hba::kit::handleX(ctx.model, "Strum", ParamId::strumMs);
+    strum.place = [&ctx, ms](bool played) {
+        const float v = played ? ctx.model.played(static_cast<int>(ParamId::strumMs)) : ctx.model.get(ParamId::strumMs);
+        return visage::Point{ms.unit(v), 0.85f};
+    };
+    strum.pick = [&ctx, ms](visage::Point u) {
+        ctx.model.set(ParamId::strumMs, std::clamp(ms.value(u.x), 0.0f, 45.0f));
+    };
+    g.addHandle(std::move(strum));
     g.describe = [ms](visage::Point u) {
         char out[48];
         std::snprintf(out, sizeof out, "%.0f ms after the chord's first note", static_cast<double>(ms.value(u.x)));

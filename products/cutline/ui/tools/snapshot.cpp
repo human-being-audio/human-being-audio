@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// cl-ui-snapshot <out.png> [preset.json|-] [focus] [tab] [--play FRAMES] [--fill]
+// cl-ui-snapshot <out.png> [preset.json|-] [focus] [tab] [--play FRAMES] [--fill] [--chord 48,55,58,62]
 // cl-ui-snapshot --script FILE [--no-shots] [preset.json]
 // Renders or drives the editor without a window, with the real engine playing inside the model. The script language
 // is the kit's (hba/kit/script.h); "note on" starts the transport from bar 1 and "note off" stops it.
@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include <vector>
 
 int main(int argc, char** argv) {
     if (argc < 2) {
@@ -83,6 +84,7 @@ int main(int argc, char** argv) {
     }
     int frames = 0;
     bool fill = false;
+    std::vector<int> chord;
     std::vector<std::string> rest;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
@@ -90,6 +92,14 @@ int main(int argc, char** argv) {
             frames = std::atoi(argv[++i]);
         else if (a == "--fill")
             fill = true;
+        else if (a == "--chord" && i + 1 < argc) {
+            std::string list = argv[++i];
+            for (std::size_t at = 0; at < list.size();) {
+                const auto comma = std::min(list.find(',', at), list.size());
+                chord.push_back(std::atoi(list.substr(at, comma - at).c_str()));
+                at = comma + 1;
+            }
+        }
         else
             rest.push_back(a);
     }
@@ -101,6 +111,7 @@ int main(int argc, char** argv) {
     if (rest.size() > 1)
         editor.setFocus(std::atoi(rest[1].c_str()), rest.size() > 2 ? std::atoi(rest[2].c_str()) : 0);
     editor.setFillView(fill);
+    model.holdNotes(chord);
     auto& shell = editor.shell();
     shell.openOffscreen(cl::ui::kDefaultWidth, cl::ui::kDefaultHeight);
     shell.advance(20);
