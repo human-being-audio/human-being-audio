@@ -1241,3 +1241,292 @@ TEST_CASE("Granular Freeze stretch, overlap, length, window, sync, spray, revers
         }
     }
 }
+
+TEST_CASE("Sound overhaul invariants: zero-Doppler strata, flat Disperse, Butterworth LP 24, DC-free cores",
+          "[engine][sound]") {
+    constexpr double fs = 48000.0;
+
+    SECTION("Modulating strataPos in Forward/Ping-Pong causes zero Doppler pitch shift") {
+        ln::PrintBuffer sineBuf;
+        sineBuf.sampleRate = fs;
+        sineBuf.rootMidiNote = 57; // A3 = 220 Hz
+        sineBuf.generation = 1;
+        sineBuf.length = 96000;
+        sineBuf.left.resize(static_cast<std::size_t>(sineBuf.length));
+        sineBuf.right.resize(static_cast<std::size_t>(sineBuf.length));
+        const double omega = 2.0 * M_PI * 220.0 / fs;
+        for (int i = 0; i < sineBuf.length; ++i) {
+            const float s = 0.6f * static_cast<float>(std::sin(omega * static_cast<double>(i)));
+            sineBuf.left[static_cast<std::size_t>(i)] = s;
+            sineBuf.right[static_cast<std::size_t>(i)] = s;
+        }
+        sineBuf.finalize();
+
+        for (const auto dir : {ln::StrataDir::forward, ln::StrataDir::reverse, ln::StrataDir::pingPong}) {
+            ln::Engine eng;
+            eng.prepare(fs, 128, 2);
+            eng.publishPrint(sineBuf);
+            auto p = ln::Params::defaults();
+            p[ln::ParamId::subLevel] = 0.0f;
+            p[ln::ParamId::genMix] = 1.0f;
+            p[ln::ParamId::strataRoute] = static_cast<float>(ln::StrataRoute::parallel);
+            p[ln::ParamId::strataBlend] = static_cast<float>(ln::StrataBlend::full);
+            p[ln::ParamId::strataDir] = static_cast<float>(dir);
+            p[ln::ParamId::strataPos] = 0.0f;
+            p[ln::ParamId::strataSpan] = 0.35f;
+            p[ln::ParamId::postDrive] = 0.0f;
+            p[ln::ParamId::postTone] = 0.0f;
+            p[ln::ParamId::disperse] = 0.0f;
+            p[ln::ParamId::density] = 0.0f;
+            p[ln::ParamId::limit] = 0.0f;
+            p[ln::ParamId::attack] = 1.0f;
+            p[ln::ParamId::outputGain] = 0.0f;
+
+            eng.noteOn(57, 1.0f);
+            constexpr int blocks = 240; // ~0.64 s
+            std::vector<float> l(static_cast<std::size_t>(blocks * 128));
+            std::vector<float> r(static_cast<std::size_t>(blocks * 128));
+            for (int b = 0; b < blocks; ++b) {
+                // Deliberately force the moving window edge past absPos (0.0 -> 0.55 sweep with 0.35 span!)
+                // to verify ZERO zipper re-triggering AND exact pitch-true 220 Hz playback!
+                const double t = static_cast<double>(b) / static_cast<double>(blocks);
+                p[ln::ParamId::strataPos] = static_cast<float>(0.55 * t);
+                eng.process(p, {172.0, 0.0, true}, l.data() + b * 128, r.data() + b * 128, 128);
+            }
+            int crossings = 0;
+            float maxStep = 0.0f;
+            const int start = 4096;
+            const int end = blocks * 128;
+            for (int i = start + 1; i < end; ++i) {
+                const float cur = l[static_cast<std::size_t>(i)];
+                const float prev = l[static_cast<std::size_t>(i - 1)];
+                maxStep = std::max(maxStep, std::abs(cur - prev));
+                if (prev <= 0.0f && cur > 0.0f)
+                    ++crossings;
+            }
+            const double estHz = static_cast<double>(crossings) * fs / static_cast<double>(end - start);
+            CAPTURE(static_cast<int>(dir), estHz, maxStep);
+            CHECK(std::abs(estHz - 220.0) < 4.5);
+            CHECK(maxStep < 0.08f);
+        }
+    }
+
+    SECTION("Disperse engage at 0 is clickless and stage frequencies are SR-independent above 0.03") {
+        // Verify sample-rate independence at disperse = 0.11 across 48 kHz vs 192 kHz
+        const double hz48 = ln::law::disperseStageHz(500.0, 0, false, 0.5, 0.11, 48000.0);
+        const double hz192 = ln::law::disperseStageHz(500.0, 0, false, 0.5, 0.11, 192000.0);
+        CAPTURE(hz48, hz192);
+        CHECK(std::abs(hz48 - hz192) < 1.0e-6);
+
+        // Verify smooth phase continuity across 0 -> 0.0005 -> 0.005 (zero hard phase jump!)
+        const double ph0 = ln::law::dispersePhaseRad(10000.0, 1200.0, 0.0005, 0.5, false, 48000.0);
+        const double ph1 = ln::law::dispersePhaseRad(10000.0, 1200.0, 0.005, 0.5, false, 48000.0);
+        const double ph4k = ln::law::dispersePhaseRad(4000.0, 1200.0, 0.005, 0.5, false, 48000.0);
+        CAPTURE(ph0, ph1, ph4k);
+        CHECK(std::abs(ph0) < 0.05);
+        CHECK(std::abs(ph1) < 0.36);
+        CHECK(std::abs(ph4k) < 0.14);
+
+        // Verify live engine Disperse engage from 0.0 -> 0.15 has zero click step
+        ln::Engine eng;
+        eng.prepare(fs, 128, 2);
+        auto p = ln::Params::defaults();
+        p[ln::ParamId::coreMode] = static_cast<float>(ln::CoreMode::analogReese);
+        p[ln::ParamId::filt1Mode] = static_cast<float>(ln::Filt1Mode::lp24);
+        p[ln::ParamId::filt1Hz] = 6000.0f;
+        p[ln::ParamId::subLevel] = 0.0f;
+        p[ln::ParamId::genMix] = 0.0f;
+        p[ln::ParamId::disperse] = 0.0f;
+        p[ln::ParamId::limit] = 0.0f;
+        p[ln::ParamId::attack] = 1.0f;
+        eng.noteOn(41, 0.9f);
+        std::vector<float> l(128), r(128);
+        for (int b = 0; b < 20; ++b)
+            eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 128);
+        float prev = l.back();
+        p[ln::ParamId::disperse] = 0.15f;
+        float maxEngageStep = 0.0f;
+        for (int b = 0; b < 12; ++b) {
+            eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 128);
+            for (float s : l) {
+                maxEngageStep = std::max(maxEngageStep, std::abs(s - prev));
+                prev = s;
+            }
+        }
+        CAPTURE(maxEngageStep);
+        CHECK(maxEngageStep < 0.25f);
+    }
+
+    SECTION("Post-Drive ADAA2 blend at 0.025 has no Nyquist comb notch and Re-Sculpt has no LR4 cancellation") {
+        ln::PrintBuffer toneBuf;
+        toneBuf.sampleRate = fs;
+        toneBuf.rootMidiNote = 69; // A4
+        toneBuf.generation = 1;
+        toneBuf.length = 48000;
+        toneBuf.left.resize(48000);
+        toneBuf.right.resize(48000);
+        // 12 kHz (fs/4) + 120 Hz (near subSplit) test print!
+        for (int i = 0; i < 48000; ++i) {
+            const float s = static_cast<float>(0.35 * std::sin(2.0 * M_PI * 12000.0 * i / fs) +
+                                               0.35 * std::sin(2.0 * M_PI * 120.0 * i / fs));
+            toneBuf.left[static_cast<std::size_t>(i)] = s;
+            toneBuf.right[static_cast<std::size_t>(i)] = s;
+        }
+        toneBuf.finalize();
+
+        const auto runPostRms = [&](float pd, ln::StrataRoute route) {
+            ln::Engine eng;
+            eng.prepare(fs, 256, 2);
+            eng.publishPrint(toneBuf);
+            auto p = ln::Params::defaults();
+            p[ln::ParamId::subLevel] = 0.0f;
+            p[ln::ParamId::subSplit] = 100.0f;
+            p[ln::ParamId::genMix] = 1.0f;
+            p[ln::ParamId::strataRoute] = static_cast<float>(route);
+            p[ln::ParamId::strataBlend] = static_cast<float>(ln::StrataBlend::full);
+            p[ln::ParamId::strataDir] = static_cast<float>(ln::StrataDir::forward);
+            p[ln::ParamId::filt1Mode] = static_cast<float>(ln::Filt1Mode::lp24);
+            p[ln::ParamId::filt1Hz] = 18000.0f;
+            p[ln::ParamId::filt1Res] = 0.0f;
+            p[ln::ParamId::filt2Mode] = static_cast<float>(ln::Filt2Mode::lp12);
+            p[ln::ParamId::filt2Hz] = 18000.0f;
+            p[ln::ParamId::drive] = 0.0f;
+            p[ln::ParamId::postDrive] = pd;
+            p[ln::ParamId::postTone] = 0.0f;
+            p[ln::ParamId::disperse] = 0.0f;
+            p[ln::ParamId::density] = 0.0f;
+            p[ln::ParamId::limit] = 0.0f;
+            p[ln::ParamId::attack] = 1.0f;
+            eng.noteOn(69, 1.0f);
+            std::vector<float> l(12288), r(12288);
+            for (int pos = 0; pos < 12288; pos += 256)
+                eng.process(p, {172.0, 0.0, true}, l.data() + pos, r.data() + pos, 256);
+            double sq = 0.0;
+            for (int i = 4096; i < 12288; ++i)
+                sq += static_cast<double>(l[static_cast<std::size_t>(i)]) * l[static_cast<std::size_t>(i)];
+            return std::sqrt(sq / 8192.0);
+        };
+
+        // Verify midpoint pd=0.025 (pdBlend=0.5) stays monotonically between endpoints pd=0.0 and pd=0.05
+        // (zero Nyquist comb-notch dip and zero -12.8 dB LR4 phase-cancellation dip below endpoints!)
+        for (const auto route : {ln::StrataRoute::parallel, ln::StrataRoute::resculpt}) {
+            const double rms0 = runPostRms(0.0f, route);
+            const double rmsMid = runPostRms(0.025f, route);
+            const double rmsFull = runPostRms(0.05f, route);
+            const double minEnd = std::min(rms0, rmsFull);
+            const double dipBelowEndDb = 20.0 * std::log10(std::max(1e-9, rmsMid) / std::max(1e-9, minEnd));
+            CAPTURE(static_cast<int>(route), rms0, rmsMid, rmsFull, dipBelowEndDb);
+            CHECK(dipBelowEndDb > -0.35);
+        }
+    }
+
+    SECTION("SVF allpass Disperse is flat-magnitude with positive stereo correlation") {
+        const auto renderMid = [&](float disp) {
+            ln::Engine eng;
+            eng.prepare(fs, 256, 2);
+            auto p = ln::Params::defaults();
+            p[ln::ParamId::coreMode] = static_cast<float>(ln::CoreMode::analogReese);
+            p[ln::ParamId::unison] = 0.5f;
+            p[ln::ParamId::detune] = 16.0f;
+            p[ln::ParamId::filt1Mode] = static_cast<float>(ln::Filt1Mode::lp24);
+            p[ln::ParamId::filt1Hz] = 2400.0f;
+            p[ln::ParamId::filt1Res] = 0.15f;
+            p[ln::ParamId::filt2Mode] = static_cast<float>(ln::Filt2Mode::lp12);
+            p[ln::ParamId::filt2Hz] = 14000.0f;
+            p[ln::ParamId::drive] = 0.0f;
+            p[ln::ParamId::subLevel] = 0.0f;
+            p[ln::ParamId::genMix] = 0.0f;
+            p[ln::ParamId::density] = 0.0f;
+            p[ln::ParamId::width] = 0.5f;
+            p[ln::ParamId::disperse] = disp;
+            p[ln::ParamId::limit] = 0.0f;
+            p[ln::ParamId::attack] = 1.0f;
+            eng.noteOn(41, 0.95f); // F2
+            std::vector<float> l(16384), r(16384);
+            for (int pos = 0; pos < 16384; pos += 256)
+                eng.process(p, {172.0, 0.0, true}, l.data() + pos, r.data() + pos, 256);
+            double eL = 0.0, eR = 0.0, dot = 0.0;
+            for (int i = 4096; i < 16384; ++i) {
+                const double a = l[static_cast<std::size_t>(i)];
+                const double b = r[static_cast<std::size_t>(i)];
+                eL += a * a;
+                eR += b * b;
+                dot += a * b;
+            }
+            const double rms = std::sqrt(0.5 * (eL + eR) / 12288.0);
+            const double corr = dot / (std::sqrt(eL * eR) + 1e-12);
+            return std::pair<double, double>{rms, corr};
+        };
+
+        const auto [rms0, corr0] = renderMid(0.0f);
+        for (const float disp : {0.35f, 0.55f, 0.85f}) {
+            const auto [rmsD, corrD] = renderMid(disp);
+            const double diffDb = std::abs(20.0 * std::log10(std::max(1e-9, rmsD) / std::max(1e-9, rms0)));
+            CAPTURE(disp, rms0, rmsD, diffDb, corr0, corrD);
+            CHECK(diffDb < 0.75);
+            CHECK(corrD > 0.25);
+        }
+    }
+
+    SECTION("LP 24 is maximally flat Butterworth at res=0 and controlled at res=0.35") {
+        constexpr double fc = 1200.0;
+        const double dc0 = std::abs(ln::law::filt1Response(ln::Filt1Mode::lp24, 10.0, fc, 0.0, 0.5, fs));
+        double maxBump0Db = -99.0;
+        for (double f = 40.0; f <= 600.0; f *= 1.15) {
+            const double m = std::abs(ln::law::filt1Response(ln::Filt1Mode::lp24, f, fc, 0.0, 0.5, fs));
+            maxBump0Db = std::max(maxBump0Db, 20.0 * std::log10(m / dc0));
+        }
+        CAPTURE(maxBump0Db);
+        CHECK(maxBump0Db < 0.05);
+
+        const double dc35 = std::abs(ln::law::filt1Response(ln::Filt1Mode::lp24, 10.0, fc, 0.35, 0.5, fs));
+        double maxPeak35Db = -99.0;
+        for (double f = 600.0; f <= 1600.0; f += 15.0) {
+            const double m = std::abs(ln::law::filt1Response(ln::Filt1Mode::lp24, f, fc, 0.35, 0.5, fs));
+            maxPeak35Db = std::max(maxPeak35Db, 20.0 * std::log10(m / dc35));
+        }
+        CAPTURE(maxPeak35Db);
+        CHECK(maxPeak35Db > 1.5);
+        CHECK(maxPeak35Db < 6.5);
+    }
+
+    SECTION("All 8 CoreModes render finite, DC-centered, rich Reese bodies") {
+        for (int m = 0; m < 8; ++m) {
+            ln::Engine eng;
+            eng.prepare(fs, 256, 2);
+            auto p = ln::Params::defaults();
+            p[ln::ParamId::coreMode] = static_cast<float>(m);
+            p[ln::ParamId::tone] = 0.72f;
+            p[ln::ParamId::unison] = 0.70f;
+            p[ln::ParamId::detune] = 20.0f;
+            p[ln::ParamId::filt1Mode] = static_cast<float>(ln::Filt1Mode::lp24);
+            p[ln::ParamId::filt1Hz] = 8000.0f;
+            p[ln::ParamId::filt1Res] = 0.0f;
+            p[ln::ParamId::filt2Mode] = static_cast<float>(ln::Filt2Mode::lp12);
+            p[ln::ParamId::filt2Hz] = 16000.0f;
+            p[ln::ParamId::drive] = 0.0f;
+            p[ln::ParamId::subLevel] = 0.0f;
+            p[ln::ParamId::genMix] = 0.0f;
+            p[ln::ParamId::disperse] = 0.0f;
+            p[ln::ParamId::density] = 0.0f;
+            p[ln::ParamId::limit] = 0.0f;
+            p[ln::ParamId::attack] = 1.0f;
+            eng.noteOn(29, 0.95f); // F1
+            std::vector<float> l(16384), r(16384);
+            for (int pos = 0; pos < 16384; pos += 256)
+                eng.process(p, {172.0, 0.0, true}, l.data() + pos, r.data() + pos, 256);
+            double sum = 0.0, sq = 0.0;
+            for (int i = 4096; i < 16384; ++i) {
+                const float s = l[static_cast<std::size_t>(i)];
+                REQUIRE(std::isfinite(s));
+                sum += s;
+                sq += static_cast<double>(s) * static_cast<double>(s);
+            }
+            const double mean = sum / 12288.0;
+            const double rms = std::sqrt(sq / 12288.0);
+            CAPTURE(m, mean, rms);
+            CHECK(std::abs(mean) < 0.02);
+            CHECK(rms > 0.08);
+        }
+    }
+}

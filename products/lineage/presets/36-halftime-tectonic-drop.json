@@ -9,8 +9,8 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 560.0,
-    "filt1Res": 0.42,
+    "filt1Hz": 720.0,
+    "filt1Res": 0.34,
     "drive": 0.48,
     "tone": 0.52,
     "filt2Hz": 1480.0,
@@ -20,7 +20,7 @@
     "unison": 0.64,
     "detune": 18.0,
     "subWarmth": 0.46,
-    "subSplit": 105.0,
+    "subSplit": 82.0,
     "subPhase": 0.0,
     "asym": 0.26,
     "filt1Keytrack": 0.25,
@@ -48,7 +48,7 @@
     "filt1Mode": "Post-P1",
     "driveType": "Chili",
     "filt2Mode": "LP 12",
-    "outputGain": -1.8,
+    "outputGain": -3.4,
     "strataDir": "Ping-Pong",
     "strataBlend": "Full",
     "strataRoute": "Parallel",
@@ -263,7 +263,17 @@
         {
             "source": "Macro 6",
             "dest": "density",
-            "amount": 0.68,
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filt2Hz",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subWarmth",
+            "amount": 0.94,
             "map": [
                 [
                     0.0,
@@ -287,13 +297,8 @@
         },
         {
             "source": "Macro 7",
-            "dest": "subWarmth",
-            "amount": 0.9
-        },
-        {
-            "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.6
+            "amount": 0.66
         },
         {
             "source": "Macro 7",

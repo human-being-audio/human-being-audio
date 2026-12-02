@@ -10,18 +10,18 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 680.0,
-    "filt1Res": 0.54,
+    "filt1Hz": 640.0,
+    "filt1Res": 0.28,
     "drive": 0.44,
     "tone": 0.58,
     "filt2Hz": 1420.0,
-    "filt2Res": 0.56,
-    "genMix": 0.78,
+    "filt2Res": 0.44,
+    "genMix": 0.68,
     "subLevel": 0.9,
     "unison": 0.72,
     "detune": 22.0,
     "subWarmth": 0.42,
-    "subSplit": 105.0,
+    "subSplit": 84.0,
     "subPhase": 0.0,
     "asym": 0.22,
     "filt1Keytrack": 0.42,
@@ -33,7 +33,7 @@
     "strataFade": 26.0,
     "postDrive": 0.2,
     "postTone": -0.04,
-    "strataSplit": 460.0,
+    "strataSplit": 360.0,
     "disperse": 0.46,
     "density": 0.48,
     "width": 0.8,
@@ -49,10 +49,10 @@
     "filt1Mode": "Comb",
     "driveType": "Tube",
     "filt2Mode": "Dual Notch",
-    "outputGain": -2.0,
+    "outputGain": -1.8,
     "strataDir": "Freeze",
-    "strataBlend": "Full",
-    "strataRoute": "Re-Sculpt",
+    "strataBlend": "Hi-Strata",
+    "strataRoute": "Parallel",
     "strataKeytrack": true,
     "printBars": "2 bars",
     "ampVelocity": 0.55,
@@ -217,11 +217,16 @@
         {
             "source": "Macro 3",
             "dest": "drive",
-            "amount": 0.74
+            "amount": 0.84
         },
         {
             "source": "Macro 3",
             "dest": "postDrive",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 3",
+            "dest": "postTone",
             "amount": 0.44
         },
         {
@@ -232,17 +237,77 @@
         {
             "source": "Macro 4",
             "dest": "filt2Hz",
-            "amount": -0.94
+            "amount": -0.94,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 4",
             "dest": "filt2Res",
-            "amount": -0.82
+            "amount": -0.82,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 4",
-            "dest": "mod2Depth",
-            "amount": -0.46
+            "dest": "postTone",
+            "amount": -0.54,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 5",
@@ -272,12 +337,37 @@
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.9
+            "amount": 0.96,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.6
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.45
         },
         {
             "source": "Macro 7",

@@ -10,18 +10,18 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 1020.0,
-    "filt1Res": 0.42,
-    "drive": 0.44,
+    "filt1Hz": 1220.0,
+    "filt1Res": 0.24,
+    "drive": 0.36,
     "tone": 0.6,
     "filt2Hz": 1500.0,
-    "filt2Res": 0.54,
+    "filt2Res": 0.42,
     "genMix": 0.78,
     "subLevel": 0.88,
     "unison": 0.7,
     "detune": 22.0,
     "subWarmth": 0.36,
-    "subSplit": 110.0,
+    "subSplit": 84.0,
     "subPhase": 0.0,
     "asym": 0.24,
     "filt1Keytrack": 0.3,
@@ -33,7 +33,7 @@
     "strataFade": 20.0,
     "postDrive": 0.22,
     "postTone": 0.04,
-    "strataSplit": 460.0,
+    "strataSplit": 340.0,
     "disperse": 0.32,
     "density": 0.48,
     "width": 0.76,
@@ -49,10 +49,10 @@
     "filt1Mode": "Stagger 5",
     "driveType": "Chili",
     "filt2Mode": "Dual Notch",
-    "outputGain": -2.4,
+    "outputGain": -4.0,
     "strataDir": "Scrub",
-    "strataBlend": "Full",
-    "strataRoute": "Re-Sculpt",
+    "strataBlend": "Hi-Strata",
+    "strataRoute": "Parallel",
     "strataKeytrack": true,
     "printBars": "2 bars",
     "ampVelocity": 0.55,
@@ -109,9 +109,9 @@
     "mod3Speed": 1.0,
     "mod3Swing": 0.5,
     "mod4On": true,
-    "mod4Rate": "1 bar",
+    "mod4Rate": "2 bars",
     "mod4Phase": 0.0,
-    "mod4Depth": 0.62,
+    "mod4Depth": 0.42,
     "mod4Shape": "Custom",
     "mod4Follow": "Own",
     "mod4Ratio": "×1",
@@ -235,12 +235,12 @@
         {
             "source": "Macro 3",
             "dest": "drive",
-            "amount": 0.72
+            "amount": 0.76
         },
         {
             "source": "Macro 3",
             "dest": "postDrive",
-            "amount": 0.44
+            "amount": 0.52
         },
         {
             "source": "Macro 3",
@@ -250,32 +250,112 @@
         {
             "source": "Macro 4",
             "dest": "filt2Hz",
-            "amount": -0.92
+            "amount": -0.92,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 4",
             "dest": "filt2Res",
-            "amount": -0.78
+            "amount": -0.78,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 4",
-            "dest": "mod2Depth",
-            "amount": -0.45
+            "dest": "postTone",
+            "amount": -0.54,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 5",
             "dest": "mod4Speed",
-            "amount": 0.65
+            "amount": 0.68
         },
         {
             "source": "Macro 5",
             "dest": "mod1Depth",
-            "amount": 0.44
+            "amount": 0.72,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 6",
             "dest": "genMix",
-            "amount": -0.68
+            "amount": -0.74
         },
         {
             "source": "Macro 6",
@@ -285,7 +365,27 @@
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.96
+            "amount": 0.96,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
@@ -304,13 +404,33 @@
         },
         {
             "source": "Macro 8",
-            "dest": "width",
-            "amount": 0.42
+            "dest": "postTone",
+            "amount": -0.68,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 8",
-            "dest": "postTone",
-            "amount": -0.42
+            "dest": "width",
+            "amount": -0.58
         }
     ]
 }

@@ -12,17 +12,17 @@
     "macro7": 0.0,
     "macro8": 0.0,
     "filt1Hz": 1250.0,
-    "filt1Res": 0.52,
+    "filt1Res": 0.42,
     "drive": 0.34,
     "tone": 0.64,
     "filt2Hz": 1950.0,
-    "filt2Res": 0.58,
+    "filt2Res": 0.46,
     "genMix": 0.64,
     "subLevel": 0.88,
     "unison": 0.7,
     "detune": 16.0,
     "subWarmth": 0.3,
-    "subSplit": 105.0,
+    "subSplit": 84.0,
     "subPhase": 0.0,
     "asym": 0.1,
     "filt1Keytrack": 0.28,
@@ -50,7 +50,7 @@
     "filt1Mode": "Formant",
     "driveType": "Sine",
     "filt2Mode": "Phaser 12",
-    "outputGain": -1.8,
+    "outputGain": -2.3,
     "strataDir": "Freeze",
     "strataBlend": "Full",
     "strataRoute": "Re-Sculpt",
@@ -298,12 +298,32 @@
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.9
+            "amount": 0.94,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.58
+            "amount": 0.66
         },
         {
             "source": "Macro 7",

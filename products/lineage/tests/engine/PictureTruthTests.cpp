@@ -27,16 +27,17 @@ TEST_CASE("Filter 1 drawn curves match small-signal DSP probe within 0.25 dB acr
     constexpr double tone = 0.62;
     const std::array<double, 7> freqs{60.0, 180.0, 480.0, 1100.0, 2200.0, 5500.0, 12000.0};
 
-    // 1. LP 24
+    // 1. LP 24 (maximally-flat Butterworth-to-Resonant two-stage Q1/Q2)
     for (double f : freqs) {
-        const auto c = hba::dsp::SvfCoefs::make(fc, ln::law::filt1Q(res), sr);
+        const auto c1 = hba::dsp::SvfCoefs::make(fc, ln::law::filt1Lp24Q1(res), sr);
+        const auto c2 = hba::dsp::SvfCoefs::make(fc, ln::law::filt1Lp24Q2(res), sr);
         hba::dsp::SvfState s1{}, s2{};
         const double measured = hba::dsp::probe::gainDbAt(
             [&](double x) {
                 // Small signal (1e-4) tests linear transfer identically to tanh small-signal slope
                 const double in = x * 1.0e-4;
-                const double mid = hba::dsp::softS1Limit(s1.lowpass(c, std::tanh(in * 1.15) * 0.92), 1.38);
-                return s2.lowpass(c, mid) * 1.0e4;
+                const double mid = hba::dsp::softS1Limit(s1.lowpass(c1, std::tanh(in * 1.15) * 0.92), 1.38);
+                return s2.lowpass(c2, mid) * 1.0e4;
             },
             f, sr);
         const double drawn = ln::law::toDb(std::abs(ln::law::filt1Response(ln::Filt1Mode::lp24, f, fc, res, tone, sr)));
@@ -195,7 +196,7 @@ TEST_CASE("Filter 2 Dual Notch, 12-pole Phaser, and Peak drawn curves match DSP 
                 for (auto& ap : aps)
                     y = ap.process(y);
                 fbState = y;
-                return (0.55 * (x * 1.0e-3) + 0.55 * y) * 1.0e3;
+                return (0.62 * (x * 1.0e-3) + 0.46 * y) * 1.0e3;
             },
             f, sr);
         const double drawn =
@@ -247,40 +248,33 @@ TEST_CASE("LR4 Sub Split, Strata Split, and 6-stage Dispersion phase match DSP p
         CHECK(std::abs(measHp - drawnHp) < 0.15);
     }
 
-    // 6-stage allpass Dispersion magnitude AND unwrapped phase truth check
+    // 6-stage 100%-wet SVF allpass Dispersion: exact 0.00 dB flat magnitude (zero comb notches!) & unwrapped phase
     constexpr double f1Hz = 960.0;
     constexpr double dispAmt = 0.65;
     constexpr double width = 0.72;
     const double base = ln::law::disperseBaseHz(f1Hz);
+    const double dispQ = ln::law::disperseStageQ(dispAmt);
     for (double f : {120.0, 340.0, 680.0, 1400.0, 3600.0}) {
-        std::array<hba::dsp::AllpassPair, ln::law::kDisperseStages> aps{};
+        std::array<hba::dsp::SvfState, ln::law::kDisperseStages> aps{};
+        std::array<hba::dsp::SvfCoefs, ln::law::kDisperseStages> cfs{};
         for (int s = 0; s < ln::law::kDisperseStages; ++s)
-            aps[static_cast<std::size_t>(s)].setFreq(ln::law::disperseStageHz(base, s, false, width), sr);
+            cfs[static_cast<std::size_t>(s)] =
+                hba::dsp::SvfCoefs::make(ln::law::disperseStageHz(base, s, false, width, dispAmt, sr), dispQ, sr);
         const auto measured = hba::dsp::probe::responseAt(
             [&](double x) {
                 double y = x;
-                for (auto& ap : aps)
-                    y = ap.process(y);
-                return x * (1.0 - dispAmt) + y * dispAmt;
-            },
-            f, sr);
-        const auto drawn = ln::law::disperseResponse(f, f1Hz, dispAmt, width, false, sr);
-        CHECK(std::abs(ln::law::toDb(std::abs(measured)) - ln::law::toDb(std::abs(drawn))) < 0.15);
-
-        // Pure 100% allpass cascade phase matches dispersePhaseRad (modulo 2*pi) to < 0.02 rad!
-        for (auto& ap : aps)
-            ap.reset();
-        const auto wetResp = hba::dsp::probe::responseAt(
-            [&](double x) {
-                double y = x;
-                for (auto& ap : aps)
-                    y = ap.process(y);
+                for (std::size_t s = 0; s < aps.size(); ++s)
+                    y = aps[s].allpass(cfs[s], y);
                 return y;
             },
             f, sr);
-        const double drawnPh = ln::law::dispersePhaseRad(f, f1Hz, width, false, sr);
-        const double err = std::abs(std::arg(wetResp * std::polar(1.0, -drawnPh)));
-        CAPTURE("DispersePhase", f, std::arg(wetResp), drawnPh, err);
+        const auto drawn = ln::law::disperseResponse(f, f1Hz, dispAmt, width, false, sr);
+        CHECK(std::abs(ln::law::toDb(std::abs(measured))) < 0.05);
+        CHECK(std::abs(ln::law::toDb(std::abs(measured)) - ln::law::toDb(std::abs(drawn))) < 0.15);
+
+        const double drawnPh = ln::law::dispersePhaseRad(f, f1Hz, dispAmt, width, false, sr);
+        const double err = std::abs(std::arg(measured * std::polar(1.0, -drawnPh)));
+        CAPTURE("DispersePhase", f, std::arg(measured), drawnPh, err);
         CHECK(err < 0.02);
     }
 }

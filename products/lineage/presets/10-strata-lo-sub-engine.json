@@ -11,8 +11,8 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 720.0,
-    "filt1Res": 0.32,
+    "filt1Hz": 980.0,
+    "filt1Res": 0.24,
     "drive": 0.4,
     "tone": 0.46,
     "filt2Hz": 1620.0,
@@ -22,7 +22,7 @@
     "unison": 0.58,
     "detune": 16.0,
     "subWarmth": 0.44,
-    "subSplit": 98.0,
+    "subSplit": 80.0,
     "subPhase": 0.0,
     "asym": 0.2,
     "filt1Keytrack": 0.28,
@@ -169,8 +169,8 @@
         },
         {
             "source": "Mod 2",
-            "dest": "strataPos",
-            "amount": 0.44
+            "dest": "tone",
+            "amount": 0.29
         },
         {
             "source": "Mod 3",
@@ -200,7 +200,7 @@
         {
             "source": "Macro 2",
             "dest": "genMix",
-            "amount": 0.42
+            "amount": 0.44
         },
         {
             "source": "Macro 3",
@@ -210,7 +210,7 @@
         {
             "source": "Macro 3",
             "dest": "postDrive",
-            "amount": 0.44
+            "amount": 0.46
         },
         {
             "source": "Macro 3",
@@ -230,12 +230,37 @@
         {
             "source": "Macro 5",
             "dest": "mod1Depth",
-            "amount": 0.5
+            "amount": 0.84,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 5",
-            "dest": "mod2Depth",
-            "amount": 0.52
+            "dest": "mod1Speed",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 5",
+            "dest": "motion",
+            "amount": 0.58
         },
         {
             "source": "Macro 6",
@@ -250,12 +275,32 @@
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.88
+            "amount": 0.94,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.6
+            "amount": 0.66
         },
         {
             "source": "Macro 7",
@@ -275,7 +320,7 @@
         {
             "source": "Macro 8",
             "dest": "postTone",
-            "amount": 0.48
+            "amount": 0.5
         }
     ]
 }

@@ -10,7 +10,7 @@
     "macro7": 0.0,
     "macro8": 0.0,
     "filt1Hz": 720.0,
-    "filt1Res": 0.56,
+    "filt1Res": 0.38,
     "drive": 0.46,
     "tone": 0.62,
     "filt2Hz": 1480.0,
@@ -20,7 +20,7 @@
     "unison": 0.66,
     "detune": 18.0,
     "subWarmth": 0.36,
-    "subSplit": 112.0,
+    "subSplit": 84.0,
     "subPhase": 0.0,
     "asym": 0.26,
     "filt1Keytrack": 0.55,
@@ -48,7 +48,7 @@
     "filt1Mode": "Comb",
     "driveType": "Asym Tube",
     "filt2Mode": "Notch",
-    "outputGain": -0.8,
+    "outputGain": -2.0,
     "strataDir": "Ping-Pong",
     "strataBlend": "Full",
     "strataRoute": "Parallel",
@@ -248,7 +248,7 @@
         {
             "source": "Macro 6",
             "dest": "disperse",
-            "amount": 0.84,
+            "amount": 0.86,
             "map": [
                 [
                     0.0,
@@ -273,42 +273,32 @@
         {
             "source": "Macro 6",
             "dest": "density",
-            "amount": 0.64,
-            "map": [
-                [
-                    0.0,
-                    0.0,
-                    0.0,
-                    "smooth"
-                ],
-                [
-                    0.45,
-                    0.64,
-                    0.0,
-                    "smooth"
-                ],
-                [
-                    1.0,
-                    1.0,
-                    0.0,
-                    "line"
-                ]
-            ]
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filt1Hz",
+            "amount": -0.48
         },
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.9
+            "amount": 0.96
         },
         {
             "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.6
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 7",
+            "dest": "filt1Hz",
+            "amount": -0.24
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.16
+            "amount": -0.08
         },
         {
             "source": "Macro 8",

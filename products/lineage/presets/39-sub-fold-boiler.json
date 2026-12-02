@@ -9,7 +9,7 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 360.0,
+    "filt1Hz": 440.0,
     "filt1Res": 0.3,
     "drive": 0.42,
     "tone": 0.36,
@@ -20,7 +20,7 @@
     "unison": 0.42,
     "detune": 12.0,
     "subWarmth": 0.58,
-    "subSplit": 115.0,
+    "subSplit": 88.0,
     "subPhase": 0.0,
     "asym": 0.22,
     "filt1Keytrack": 0.32,
@@ -268,17 +268,42 @@
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.84
+            "amount": 0.96,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
             "dest": "subSplit",
-            "amount": 0.62
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.45
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.16
+            "amount": -0.18
         },
         {
             "source": "Macro 8",

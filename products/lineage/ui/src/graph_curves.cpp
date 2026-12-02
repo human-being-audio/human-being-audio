@@ -67,13 +67,13 @@ std::array<float, kCurvePoints> dispersePhaseNormCurve(float filt1Hz, float disp
                                                        double sampleRate) {
     std::array<float, kCurvePoints> out{};
     const double sr = std::max(sampleRate, 22050.0);
-    const double wet = std::clamp(static_cast<double>(disperse01), 0.0, 1.0);
+    const double disp = std::clamp(static_cast<double>(disperse01), 0.0, 1.0);
     for (std::size_t i = 0; i < kCurvePoints; ++i) {
         const double hz = static_cast<double>(logFreqAt(i));
-        // 6 AllpassPair stages = 12 poles, sweeping 0 down to -12*pi radians (exact match to 0..-12pi axis)
+        // 6 SVF 2nd-order allpass stages = 12 poles, sweeping 0 down to -12*pi radians (exact match to 0..-12pi axis)
         const double ph =
-            law::dispersePhaseRad(hz, static_cast<double>(filt1Hz), static_cast<double>(width01), right, sr);
-        const double norm = (ph / (12.0 * law::kPi)) * wet; // 0 down to -1.0
+            law::dispersePhaseRad(hz, static_cast<double>(filt1Hz), disp, static_cast<double>(width01), right, sr);
+        const double norm = ph / (12.0 * law::kPi); // 0 down to -1.0
         out[i] = static_cast<float>(std::clamp(1.0 + norm, 0.0, 1.0));
     }
     return out;
