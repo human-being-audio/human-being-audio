@@ -1307,16 +1307,15 @@ TEST_CASE("Pre-roll: no CC before beat 0, from XY to CC or an expression lane", 
             CHECK(at >= -1.0e-9);
         }
     }
-    SECTION("An expression lane") {
+    SECTION("A Motion modulator sending a CC") {
         Engine eng;
         eng.prepare(kSr, kBlock);
         const auto beats = eventBeats(
             eng, bpm, -4.0, 1.0,
             [](double) {
                 Params p;
-                p[laneParam(0, LaneField::on)] = 1.0f;
-                p[laneParam(0, LaneField::target)] = static_cast<float>(LaneTarget::cc11Expr);
-                p[laneParam(0, LaneField::depth)] = 1.0f;
+                p[motionParam(0, MotionField::send)] = static_cast<float>(MotionSend::cc11);
+                p[motionParam(0, MotionField::depth)] = 1.0f;
                 return p;
             },
             isCc);

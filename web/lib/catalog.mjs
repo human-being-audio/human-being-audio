@@ -85,15 +85,16 @@ const PRODUCT_DETAILS = {
     hue: 262,
     bpm: 172,
     form: "tube",
-    alt: "Cutline’s eight-lane drum grid with four scene selectors, density and swing controls, and its GRID and PLAY tabs",
-    body: "Write a beat across eight lanes, switch between four scenes and use the PLAY pad to repeat, roll or drop parts without losing your place. MIDI Slicer plays held chords and captured clips through a gate pattern.",
+    alt: "Cutline’s eight-lane drum grid, each hit drawn where and how hard it plays, over scenes A to D, the phrase strip and the Groove page’s Density ladder",
+    body: "Draw a beat across eight lanes in three layers and the grid is what plays: every hit sits at its real, swung time and its real velocity, locked to the host’s bars. Bring layers in with Density, switch four scenes, and hold the PLAY pad to repeat, roll or drop parts without losing your place. MIDI Slicer plays held chords and captured clips through a gate.",
     features: [
-      ["Layered drum grid", "Draw Core, Groove and Detail hits. Density reveals the layers, swing delays offbeat sixteenths and Dynamics changes their velocity contrast."],
+      ["The grid is what plays", "Core, Groove and Detail hits drawn at their real time and velocity, with Swing, nudges, pockets, ratchets and flams. Density brings the layers in, nothing is random, and fills are drawn and off by default."],
       ["Six PLAY programs", "Hold Repeat, Roll, Density, Rate, Drop or Fill. Each engages on the next sixteenth and returns to the pattern in phase when you let go."],
-      ["MIDI Slicer", "Gate held notes or a captured clip across up to 32 steps. Use the built-in audition sound or send MIDI to another instrument."],
+      ["Macros, Motion and MIDI Slicer", "Eight macros per preset, two tempo-locked Motion shapes and a 16-route matrix move Density, Swing, Dynamics and more. Audition pads strike each drum, and the clip drags out as MIDI or WAV."],
     ],
-    credits: "Includes 46 patterns, 13 fills and 22 factory presets.",
+    credits: "Includes 46 patterns, 13 fills and 22 factory presets with eight macros each.",
   },
+
   "torus-glide": {
     kind: "Pitch-manifold synth",
     hue: 198,
@@ -348,7 +349,7 @@ export const FIELD_GUIDE_CHAPTERS = [
     title: "Drum grids, performance fills and MIDI slicing",
     summary:
       "Follow a beat from its three density layers to MIDI output, then hold a PLAY gesture and hear how the sequencer returns to the groove in phase.",
-    topics: ["Layered patterns", "Four scenes", "Quantized PLAY gestures", "MIDI Slicer"],
+    topics: ["Layered patterns", "Four scenes", "Quantized PLAY gestures", "Macros and Motion", "MIDI Slicer"],
   },
   {
     num: "Chapter 05",

@@ -168,3 +168,14 @@ that is not a `Graph` explains itself with `kit::drawDescription`.
   a test typed one through `getValueForText`).
 - An Audio Unit MIDI FX (`aumi`) with an audio input bus it cannot be given fails auval's channel check: leave the
   sidechain off the AU (`juce::PluginHostType::getPluginLoadedAs()` in the buses).
+- Geometry a picture works out while drawing (a keyboard's range, a pin's rectangle) must also be worked out when
+  the pointer arrives: a press can come before the first draw since the data changed. The harness finds these at
+  once, because `focus` + `tick` lays a page out without drawing it (Cutline's kit keys read a stale range).
+- In a harness script, give the deck a few frames after `focus` (`tick 15`) before pointing at the new page: the
+  page switch happens on the deck's tick.
+- A sequencer's "sounding" is its transport running: `kit::Model::sounding()` drives the live dots and the pictures'
+  animation, so return the engine's playing flag, and let the stopped pictures resolve with the routes applied as the
+  engine reads them (Cutline's `Model::paramsAt`).
+- Anything that moves time (Swing, Shift, a nudge) and is read per block can move a hit across a block boundary, where
+  it plays twice or not at all: latch it per bar (Cutline's Swing) or follow the window clock (its Shift), and test it
+  with the value swept every block.

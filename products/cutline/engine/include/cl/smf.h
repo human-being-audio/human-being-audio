@@ -5,7 +5,7 @@
 
 #include "cl/groove.h"
 #include "cl/held_notes.h"
-#include "cl/lanes.h"
+#include "cl/modulation.h"
 #include "cl/params.h"
 
 #include <cstdint>
@@ -15,10 +15,13 @@ namespace cl {
 
 inline constexpr std::uint16_t kSmfPpq = 960;
 
-// Writes `scene`'s pattern once through, bar 1 to the last bar, with the current Density, Dynamics,
-// Swing and Rate. The clip is `bars * 4 / rate` beats long. The last bar includes the fill when Fill
-// is not Off. In MIDI Slicer mode it writes the compiled slicer phrase for `held` instead.
-std::vector<std::uint8_t> exportSmf(const Params& params, const LaneCurves& curves, const HeldNotes& held, double bpm,
-                                    int scene, const GrooveBank& bank);
+// Writes `scene` as a loop of what the engine plays: the engine plays it from the start of the timeline, with the
+// parameters, routes and Motion modulators as given, and the second time round is kept. So every route read per block,
+// Shift, the fill schedule and the pads' settings are in it, each hit once where it falls when the clip loops (an early
+// hit of the first bar closes the clip; a late hit of the last bar opens it). The loop is the pattern's bars, or the
+// fill cycle when Fill is every more bars than that, at Rate. CC, pressure and pitch bend the Motion modulators send go
+// in with it. In MIDI Slicer mode it is the phrase `held` plays.
+std::vector<std::uint8_t> exportSmf(const Params& params, const ModRoutes& routes, const MotionCurves& curves,
+                                    const HeldNotes& held, double bpm, int scene, const GrooveBank& bank);
 
 } // namespace cl

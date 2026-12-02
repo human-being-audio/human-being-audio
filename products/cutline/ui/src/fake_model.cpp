@@ -1,304 +1,428 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "cl/ui/fake_model.h"
 
-#include "cl/phrase.h"
+#include "cl/groove_json.h"
+#include "cl/smf.h"
+
+#include <hba/kit/library.h>
 
 #include <algorithm>
-#include <array>
-#include <cstddef>
-#include <cstdint>
-#include <vector>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <tuple>
+
+#ifndef CL_PATTERNS_DIR
+#define CL_PATTERNS_DIR ""
+#endif
+#ifndef CL_FILLS_DIR
+#define CL_FILLS_DIR ""
+#endif
 
 namespace cl::ui {
 
 namespace {
 
-void put(Pattern& p, int lane, int step, int velocity, Layer layer) {
-    Step& s = p.lanes[static_cast<std::size_t>(lane)].steps[static_cast<std::size_t>(step)];
-    s.velocity = static_cast<std::uint8_t>(velocity);
-    s.layer = layer;
+constexpr double kSampleRate = 48000.0;
+constexpr int kFrameSamples = 800; // one 60 Hz frame
+constexpr int kBlock = 200;
+
+std::string readFile(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
 }
 
-// A two-bar break for screenshots: every layer, ratchets, flams, nudges, a lane pocket, a short lane and a drawn fill.
-Pattern showcasePattern() {
-    Pattern p{};
-    p.bars = 2;
-    for (const int step : {0, 10, 16, 26})
-        put(p, 0, step, 118, Layer::core);
-    put(p, 0, 2, 96, Layer::groove);
-    put(p, 0, 19, 96, Layer::detail);
-    for (const int step : {4, 12, 20, 28})
-        put(p, 1, step, 118, Layer::core);
-    put(p, 1, 27, 96, Layer::groove);
-    for (const int step : {7, 9, 23, 25})
-        put(p, 2, step, 56, Layer::detail);
-    put(p, 3, 12, 96, Layer::groove);
-    for (int step = 0; step < 32; step += 2)
-        put(p, 4, step, step % 4 == 0 ? 118 : 96, Layer::core);
-    for (int step = 1; step < 32; step += 4)
-        put(p, 4, step, 56, Layer::detail);
-    p.lanes[4].steps[14].ratchet = 2;
-    put(p, 5, 14, 96, Layer::groove);
-    put(p, 5, 30, 96, Layer::groove);
-    for (const int step : {0, 3, 6})
-        put(p, 6, step, 96, Layer::groove);
-    p.lanes[6].length = 7;
-    put(p, 7, 0, 96, Layer::core);
-    p.lanes[1].steps[12].flam = true;
-    p.lanes[1].steps[27].flam = true;
-    p.lanes[1].steps[27].nudge = -6; // a pushed, flammed snare: the grace hit lands in the step before
-    p.lanes[0].steps[10].nudge = 8;  // a laid-back kick
-    p.lanes[4].steps[30].ratchet = 3;
-    p.lanes[4].steps[22].nudge = 24; // a full late nudge: on the next step's start
-    p.lanes[6].offsetMs = 10;        // perc A sits 10 ms late
-    p.fill.beats = 2;
-    for (const int step : {8, 10, 12, 14})
-        p.fill.steps[1][static_cast<std::size_t>(step)].velocity = 96;
-    p.fill.steps[1][15].velocity = 118;
-    p.fill.steps[0][8].velocity = 96;
-    return p;
+// The factory library from the source folders (the plugin embeds the same files).
+void loadLibrary(std::vector<LibraryPattern>& patterns, std::vector<LibraryFill>& fills) {
+    namespace fs = std::filesystem;
+    for (const char* dir : {CL_PATTERNS_DIR, CL_FILLS_DIR}) {
+        std::error_code ec;
+        if (std::string(dir).empty() || !fs::is_directory(dir, ec))
+            continue;
+        for (const auto& entry : fs::directory_iterator(dir, ec)) {
+            if (entry.path().extension() != ".json")
+                continue;
+            const std::string json = readFile(entry.path().string());
+            const std::string category = libraryCategory(json);
+            std::string name;
+            if (auto fill = parseFill(json, nullptr, &name); fill && !name.empty()) {
+                fills.push_back({name, category.empty() ? "Fills" : category, *fill});
+                continue;
+            }
+            if (auto pattern = parsePattern(json, nullptr, &name); pattern && !name.empty())
+                patterns.push_back({name, category.empty() ? "Patterns" : category, *pattern});
+        }
+    }
+    const auto byCategoryThenName = [](const auto& a, const auto& b) {
+        return std::tie(a.category, a.name) < std::tie(b.category, b.name);
+    };
+    std::sort(patterns.begin(), patterns.end(), byCategoryThenName);
+    std::sort(fills.begin(), fills.end(), byCategoryThenName);
 }
 
 } // namespace
 
-FakeModel::FakeModel() {
-    params_[ParamId::density] = 0.6f;
-    params_[ParamId::swing] = 0.6f;
-    params_[ParamId::fillEvery] = 2.0f; // every 4 bars
-    GrooveBank bank;
-    bank.scenes[0] = showcasePattern();
-    groove_ = GrooveState(bank);
-    pending_ = true;
-    refresh();
+FakeModel::FakeModel() : engine_(std::make_unique<Engine>()) {
+    engine_->prepare(kSampleRate, kBlock);
+    preset_.name = "Init";
+    loadLibrary(patterns_, fills_);
+    publish();
+    history_.push_back(capture());
+    other_ = history_.back();
+    refreshVisuals();
 }
 
-void FakeModel::setGrooveBank(const GrooveBank& bank) {
-    if (!inGesture_ || !gestureSnapshot_)
-        ++undoSnapshots_;
-    gestureSnapshot_ = inGesture_;
-    if (inGesture_)
-        gestureDirty_ = true;
-    else
-        ++stateWrites_;
-    groove_ = GrooveState(bank);
-    refresh();
+FakeModel::~FakeModel() = default;
+
+// ---- Parameters -------------------------------------------------------------------------------------------------
+
+void FakeModel::begin(ParamId id) {
+    if (curveOpen_) {
+        curveOpen_ = false;
+        commit();
+    }
+    ++open_[static_cast<std::size_t>(id)];
 }
 
-void FakeModel::beginGrooveEdit() {
-    inGesture_ = true;
-    gestureSnapshot_ = false;
-    gestureDirty_ = false;
-}
-
-void FakeModel::endGrooveEdit() {
-    if (inGesture_ && gestureDirty_)
-        ++stateWrites_;
-    inGesture_ = false;
-    gestureSnapshot_ = false;
-    gestureDirty_ = false;
-}
-
-void FakeModel::showPending() {
-    pending_ = true;
-    refresh();
-}
+void FakeModel::beginJoined(ParamId id) { ++open_[static_cast<std::size_t>(id)]; }
 
 void FakeModel::set(ParamId id, float real) {
     params_[id] = clampToRange(spec(id), real);
-    refresh();
+    if (id == ParamId::scene && !playing_)
+        visuals_.activeScene = params_.choice(ParamId::scene);
 }
 
-void FakeModel::cloneActiveSceneToNext() {
-    const int cur = std::clamp(params_.choice(ParamId::scene), 0, kSceneCount - 1);
-    const int next = (cur + 1) % kSceneCount;
-    GrooveBank bank = groove_.bank;
-    bank.scenes[static_cast<std::size_t>(next)] = bank.scenes[static_cast<std::size_t>(cur)];
-    groove_ = GrooveState(bank);
-    set(ParamId::scene, static_cast<float>(next));
+void FakeModel::end(ParamId id) {
+    auto& n = open_[static_cast<std::size_t>(id)];
+    n = std::max(0, n - 1);
+    if (n == 0 && !isPerformanceParam(id))
+        commit();
 }
 
-void FakeModel::clearActiveScene() {
-    if (params_.choice(ParamId::engineMode) == static_cast<int>(EngineMode::slicer)) {
-        // MIDI Slicer: Clear empties the gate strip and leaves the scene alone.
-        GrooveBank bank = groove_.bank;
-        bank.slicerLength = 16;
-        bank.slicerSteps = {};
-        groove_ = GrooveState(bank);
-        refresh();
+void FakeModel::setParamLive(ParamId id, float value) { params_[id] = clampToRange(spec(id), value); }
+
+// ---- Modulation -------------------------------------------------------------------------------------------------
+
+ModRoute FakeModel::modRoute(int slot) const {
+    return routes_[static_cast<std::size_t>(std::clamp(slot, 0, kModSlotCount - 1))];
+}
+
+void FakeModel::setModRoute(int slot, const ModRoute& route) {
+    routes_[static_cast<std::size_t>(std::clamp(slot, 0, kModSlotCount - 1))] = route;
+    publish();
+    if (!matrixOpen_)
+        commit();
+}
+
+void FakeModel::beginMatrixEdit() {
+    if (curveOpen_) {
+        curveOpen_ = false;
+        commit();
+    }
+    matrixOpen_ = true;
+}
+
+void FakeModel::endMatrixEdit() {
+    matrixOpen_ = false;
+    commit();
+}
+
+Curve FakeModel::motionCurve(int motion) const {
+    return curves_[static_cast<std::size_t>(std::clamp(motion, 0, kMotionCount - 1))];
+}
+
+void FakeModel::setMotionCurve(int motion, const Curve& curve) {
+    curves_[static_cast<std::size_t>(std::clamp(motion, 0, kMotionCount - 1))] = curve;
+    publish();
+    if (!curveOpen_)
+        commit();
+}
+
+void FakeModel::beginCurveEdit() {
+    if (curveOpen_)
+        commit();
+    curveOpen_ = true;
+}
+
+void FakeModel::setMacroNames(const MacroNames& names) {
+    names_ = names;
+    commit();
+}
+
+// ---- The groove ---------------------------------------------------------------------------------------------------
+
+void FakeModel::setGrooveBank(const GrooveBank& bank) {
+    GrooveBank clean = bank;
+    sanitise(clean);
+    groove_ = GrooveState(clean);
+    publish();
+    if (!inGrooveEdit_)
+        commit();
+}
+
+void FakeModel::beginGrooveEdit() {
+    if (curveOpen_) {
+        curveOpen_ = false;
+        commit();
+    }
+    inGrooveEdit_ = true;
+}
+
+void FakeModel::endGrooveEdit() {
+    if (!inGrooveEdit_)
         return;
-    }
-    const int scene = std::clamp(params_.choice(ParamId::scene), 0, kSceneCount - 1);
-    GrooveBank bank = groove_.bank;
-    bank.scenes[static_cast<std::size_t>(scene)] = Pattern{};
-    groove_ = GrooveState(bank);
-    refresh();
+    inGrooveEdit_ = false;
+    commit();
 }
 
-void FakeModel::showBars(int bars) {
-    GrooveBank bank = groove_.bank;
-    setPatternBars(bank.scenes[0], bars);
-    groove_ = GrooveState(bank);
-    refresh();
+void FakeModel::strikeLane(int lane, float velocity) {
+    if (lane >= 0 && lane < kDrumLaneCount)
+        strikes_[static_cast<std::size_t>(lane)] = std::clamp(static_cast<int>(std::lround(velocity * 127.0f)), 1, 127);
 }
 
-void FakeModel::showLive() {
-    live_ = true;
-    refresh();
-}
+ExportState FakeModel::exportState(ExportKind kind) const { return exports_[static_cast<std::size_t>(kind)]; }
 
-void FakeModel::showSlicer() { set(ParamId::engineMode, static_cast<float>(EngineMode::slicer)); }
+void FakeModel::renderExport(ExportKind kind) { exports_[static_cast<std::size_t>(kind)] = ExportState::ready; }
 
-void FakeModel::refresh() {
-    const int scene = std::clamp(params_.choice(ParamId::scene), 0, kSceneCount - 1);
-    visuals_.bpm = 172.0;
-    visuals_.activeScene = scene;
-    visuals_.pendingScene = -1;
-    visuals_.activePadProgram = std::clamp(params_.choice(ParamId::padProgram), 0, kPerfPadCount - 1);
-    visuals_.pendingPadProgram = -1;
-    visuals_.padEngaged = params_.on(ParamId::padTouch) || params_.on(ParamId::padHold);
-    visuals_.midiPadMask = 0;
-    // Host bar 13 (the fifth of the phrase 9-16), bar 1 of the pattern, just after the flammed snare backbeat, so the
-    // flam is not under the playhead. A switch to scene B waits for the next bar.
-    const int bars = patternBars(groove_.bank.scenes[static_cast<std::size_t>(scene)]);
-    visuals_.position = {};
-    visuals_.position.density = params_[ParamId::density];
-    visuals_.position.dynamics = params_[ParamId::dynamics];
-    visuals_.position.beatInBar = 3.25f;
-    visuals_.sentCount = 0;
-    visuals_.position.absBar = 12;
-    visuals_.position.barInPattern = 12 % bars;
-    visuals_.position.stepInBar = 13;
-    if (pending_)
-        visuals_.pendingScene = (scene + 1) % kSceneCount;
-    if (live_) {
-        // Host bar 4, the last bar of the pattern, inside its fill window, with Repeat holding beat 2 of that bar.
-        visuals_.position.absBar = 3;
-        visuals_.position.barInPattern = 3 % bars;
-        visuals_.position.stepInBar = 13;
-        visuals_.position.fillLive = true;
-        visuals_.position.repeatStartStep = (bars - 1) * kStepsPerBar + 4;
-        visuals_.position.repeatBeats = 1.0;
-        visuals_.padEngaged = true;
-    }
-    visuals_.ppq = 3.0;
-    visuals_.playing = true;
-    visuals_.lastBlockEvents = 6;
-    visuals_.activityMask = static_cast<std::uint8_t>(kActNote | (visuals_.padEngaged ? kActPad : 0));
-    visuals_.laneFlash = {0.35f, 0.96f, 0.0f, 0.0f, 0.68f, 0.0f, 0.0f, 0.0f};
-    visuals_.heldNotes.clear();
-    for (const int note : {48, 55, 60})
-        visuals_.heldNotes.push(note, 100);
-    compileSlicer(params_, groove_, scene, visuals_.heldNotes, visuals_.bpm, visuals_.slicerPlan);
-    for (int l = 0; l < kLaneCount; ++l) {
-        const auto idx = static_cast<std::size_t>(l);
-        visuals_.lanePhase[idx] = static_cast<float>(
-            lanePhase(visuals_.ppq, laneLengthQuarters(params_, l), params_[laneParam(l, LaneField::phase)]));
-        visuals_.laneValue[idx] = static_cast<float>(laneSend(params_, curves_, l, visuals_.ppq));
-    }
-    if (simulate_)
-        simulate();
-}
-
-void FakeModel::showPlaying() {
-    simulate_ = true;
-    refresh();
-}
-
-void FakeModel::showPad(int program, bool viaMidi) {
-    // Where each program's puck sits in the screenshots: a half-beat Repeat, a 1/16T snare roll, Density up with
-    // Dynamics down, double speed, kick and snare only, and Fill (no axes).
-    struct Puck {
-        float x;
-        float y;
-    };
-    constexpr std::array<Puck, kPerfPadCount> kPucks{
-        {{0.30f, 0.62f}, {0.62f, 0.50f}, {0.95f, 0.30f}, {0.86f, 0.50f}, {0.62f, 0.50f}, {0.50f, 0.50f}}};
-    const int p = std::clamp(program, 0, kPerfPadCount - 1);
-    params_[ParamId::padProgram] = static_cast<float>(p);
-    params_[ParamId::padX] = kPucks[static_cast<std::size_t>(p)].x;
-    params_[ParamId::padY] = kPucks[static_cast<std::size_t>(p)].y;
-    if (viaMidi)
-        params_[ParamId::padMidi] = 1.0f;
-    simProgram_ = p;
-    simViaMidi_ = viaMidi;
-    simulate_ = true;
-    refresh();
-}
-
-// Plays the bank through the real engine from beat 0 to step 13 of the third bar, the program engaged on beat 2 of
-// that bar, and shows the last bar of what it sent, with the telemetry the plugin would read at that moment.
-void FakeModel::simulate() {
-    constexpr double kSampleRate = 48000.0;
-    constexpr int kBlock = 256;
-    const double bpm = visuals_.bpm;
-    const double end = 4.0 * 2.0 + 3.35;
-    const double engageAt = 4.0 * 2.0 + 1.0;
-    const bool slicer = params_.choice(ParamId::engineMode) == static_cast<int>(EngineMode::slicer);
-
-    Engine engine;
-    engine.prepare(kSampleRate, kBlock);
-    engine.setGroove(groove_);
-    engine.setLaneCurves(curves_);
-    if (slicer)
-        for (const int note : {48, 55, 67}) // a held chord, clear of the Pad MIDI keys
-            engine.inputNoteOn(note, 100, 0.0);
-
-    std::vector<float> l(kBlock), r(kBlock);
-    MidiEventBuffer midi;
-    std::vector<SentNote> sent;
-    const double beatsPerBlock = bpm / 60.0 / kSampleRate * static_cast<double>(kBlock);
-    double ppq = 0.0;
-    bool engaged = false;
-    for (; ppq + beatsPerBlock <= end; ppq += beatsPerBlock) {
-        Params p = params_;
-        p[ParamId::padTouch] = 0.0f;
-        p[ParamId::padHold] = 0.0f;
-        if (simProgram_ >= 0 && ppq >= engageAt) {
-            if (simViaMidi_ && !engaged)
-                engine.inputNoteOn(60 + simProgram_, 100, ppq);
-            else if (!simViaMidi_)
-                p[ParamId::padTouch] = 1.0f;
-            engaged = true;
+// A library print: the preset's groove, its notes summed per sixteenth across the first one and a half bars of its
+// scene A, at its own Density (24 bands: the rhythm, lowest band the first sixteenth).
+bool FakeModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
+    if (index < 0 || index >= static_cast<int>(presetFiles_.size()))
+        return false;
+    const std::string path = presetFiles_[static_cast<std::size_t>(index)];
+    key = std::hash<std::string>{}(path);
+    job = [path] {
+        std::array<float, 24> out{};
+        const auto preset = parsePreset(readFile(path));
+        if (!preset)
+            return out;
+        const GrooveState groove(preset->bank);
+        const Pattern& pattern = groove.bank.scenes[0];
+        const Params& p = preset->params;
+        for (int i = 0; i < 24; ++i) {
+            const int bar = (i / kStepsPerBar) % patternBars(pattern);
+            ResolvedBar resolved;
+            resolveBar(pattern, groove.maps[0], bar,
+                       {p[ParamId::density], p[ParamId::dynamics], false, p[ParamId::velocity]}, resolved);
+            float sum = 0.0f;
+            for (const auto& lane : resolved.lanes)
+                sum += static_cast<float>(lane[static_cast<std::size_t>(i % kStepsPerBar)].velocity) / 127.0f;
+            out[static_cast<std::size_t>(i)] = sum;
         }
-        engine.process(p, {bpm, ppq, true}, midi, l.data(), r.data(), kBlock);
-        for (const SentNote& note : engine.sentNotes())
-            sent.push_back(note);
-    }
-
-    // The last bar of what was sent (on the pattern's clock), newest last, numbered as the plugin's ring numbers them.
-    const PlayPosition pos = engine.position();
-    const double barHost = 4.0 / std::max(0.05, static_cast<double>(pos.rate));
-    std::vector<SentNote> recent;
-    for (const SentNote& note : sent)
-        if (note.ppq > ppq - barHost)
-            recent.push_back(note);
-    const std::size_t from = recent.size() > static_cast<std::size_t>(kMaxSentPerRefresh)
-                                 ? recent.size() - static_cast<std::size_t>(kMaxSentPerRefresh)
-                                 : 0;
-    visuals_.sentCount = 0;
-    for (std::size_t i = from; i < recent.size(); ++i) {
-        SentNote& out = visuals_.sent[static_cast<std::size_t>(visuals_.sentCount++)];
-        out = recent[i];
-        out.seq = ++simSeq_;
-    }
-
-    visuals_.position = pos;
-    visuals_.ppq = engine.lanePpq();
-    visuals_.playing = true;
-    visuals_.activeScene = engine.activeScene();
-    visuals_.pendingScene = engine.pendingScene();
-    visuals_.activePadProgram = engine.activePadProgram();
-    visuals_.pendingPadProgram = engine.pendingPadProgram();
-    visuals_.padEngaged = engine.padEngaged();
-    visuals_.midiPadMask = engine.midiPadMask();
-    visuals_.laneFlash = engine.laneHitFlashes();
-    visuals_.heldNotes = engine.activeHeldNotes();
-    if (slicer)
-        visuals_.slicerPlan = engine.slicerPlan();
-    visuals_.activityMask =
-        static_cast<std::uint8_t>(kActNote | (visuals_.padEngaged ? kActPad : 0) | (slicer ? kActSlice : 0));
+        const float most = std::max(1.0e-6f, *std::max_element(out.begin(), out.end()));
+        for (auto& v : out)
+            v /= most;
+        return out;
+    };
+    return true;
 }
 
-const Visuals& FakeModel::visuals() { return visuals_; }
+// ---- The engine ---------------------------------------------------------------------------------------------------
+
+void FakeModel::publish() {
+    engine_->setGroove(groove_);
+    engine_->setRoutes(routes_);
+    engine_->setMotionCurves(curves_);
+}
+
+void FakeModel::holdNotes(const std::vector<int>& notes) {
+    for (const int n : notes)
+        engine_->inputNoteOn(n, 100, ppq_);
+}
+
+void FakeModel::note(bool on) {
+    if (on && !playing_)
+        ppq_ = 0.0;
+    playing_ = on;
+}
+
+void FakeModel::refreshVisuals() {
+    nextFrame();
+    for (int lane = 0; lane < kDrumLaneCount; ++lane) {
+        auto& s = strikes_[static_cast<std::size_t>(lane)];
+        if (s > 0) {
+            engine_->strikeLane(lane, s);
+            s = 0;
+        }
+    }
+    const double bpm = 172.0;
+    std::array<float, kBlock> left{}, right{};
+    MidiEventBuffer midi;
+    visuals_.sentCount = 0;
+    float peakL = 0.0f, peakR = 0.0f;
+    for (int done = 0; done < kFrameSamples; done += kBlock) {
+        engine_->process(params_, Transport{bpm, ppq_, playing_}, midi, left.data(), right.data(), kBlock);
+        for (int i = 0; i < kBlock; ++i) {
+            peakL = std::max(peakL, std::abs(left[static_cast<std::size_t>(i)]));
+            peakR = std::max(peakR, std::abs(right[static_cast<std::size_t>(i)]));
+        }
+        for (const SentNote& n : engine_->sentNotes()) {
+            if (visuals_.sentCount >= kMaxSentPerRefresh)
+                break;
+            SentNote copy = n;
+            copy.seq = ++seq_;
+            visuals_.sent[static_cast<std::size_t>(visuals_.sentCount++)] = copy;
+        }
+        if (playing_)
+            ppq_ += bpm / 60.0 / kSampleRate * static_cast<double>(kBlock);
+    }
+    const Engine& e = *engine_;
+    visuals_.position = e.position();
+    visuals_.heldNotes = e.activeHeldNotes();
+    visuals_.activeScene = e.activeScene();
+    visuals_.pendingScene = e.pendingScene();
+    visuals_.activePadProgram = e.activePadProgram();
+    visuals_.pendingPadProgram = e.pendingPadProgram();
+    visuals_.padEngaged = e.padEngaged();
+    visuals_.midiPadMask = e.midiPadMask();
+    visuals_.capturedClipCount = e.capturedClipCount();
+    visuals_.bpm = bpm;
+    visuals_.ppq = e.hostPpq();
+    const ModReading& mod = e.modulation();
+    visuals_.played = mod.played.values;
+    for (int s = 0; s < kModSourceCount; ++s)
+        visuals_.source[static_cast<std::size_t>(s)] = static_cast<float>(mod.sources[static_cast<std::size_t>(s)]);
+    visuals_.route = mod.sends;
+    visuals_.motionTime = mod.time;
+    for (int m = 0; m < kMotionCount; ++m)
+        visuals_.motionSend[static_cast<std::size_t>(m)] = static_cast<float>(mod.motion[static_cast<std::size_t>(m)]);
+    visuals_.laneFlash = e.laneHitFlashes();
+    visuals_.activeNotesLow = e.activeNotesLowMask();
+    visuals_.activeNotesHigh = e.activeNotesHighMask();
+    visuals_.lastBlockEvents = e.lastBlockEventCount();
+    visuals_.activityMask = e.lastActivityMask();
+    visuals_.playing = e.isPlaying();
+    visuals_.peakLeft = peakL;
+    visuals_.peakRight = peakR;
+    if (e.slicerPlanRevision() != visuals_.slicerPlanRevision) {
+        visuals_.slicerPlan = e.slicerPlan();
+        visuals_.slicerPlanRevision = e.slicerPlanRevision();
+    }
+}
+
+// ---- Presets ------------------------------------------------------------------------------------------------------
+
+bool FakeModel::loadFile(const std::string& path) {
+    std::string error;
+    const auto preset = parsePreset(readFile(path), &error);
+    if (!preset)
+        return false;
+    namespace fs = std::filesystem;
+    presetFiles_.clear();
+    std::error_code ec;
+    const fs::path folder = fs::path(path).parent_path();
+    for (const auto& entry : fs::directory_iterator(folder, ec))
+        if (entry.path().extension() == ".json")
+            presetFiles_.push_back(entry.path().string());
+    std::sort(presetFiles_.begin(), presetFiles_.end());
+    presetIndex_ = static_cast<int>(std::find(presetFiles_.begin(), presetFiles_.end(), path) - presetFiles_.begin());
+    preset_ = *preset;
+    params_ = preset->params;
+    routes_ = preset->routes;
+    names_ = preset->macroNames;
+    curves_ = preset->curves;
+    groove_ = GrooveState(preset->bank);
+    publish();
+    commit();
+    return true;
+}
+
+std::vector<hba::kit::PresetInfo> FakeModel::presets() const {
+    std::vector<hba::kit::PresetInfo> out;
+    for (const auto& file : presetFiles_) {
+        const auto preset = parsePreset(readFile(file));
+        out.push_back({preset ? preset->name : file, preset ? preset->category : ""});
+    }
+    return out;
+}
+
+void FakeModel::loadPreset(int index) {
+    if (index >= 0 && index < static_cast<int>(presetFiles_.size())) {
+        const std::string file = presetFiles_[static_cast<std::size_t>(index)];
+        loadFile(file);
+    }
+}
+
+void FakeModel::stepPreset(int delta) {
+    if (presetFiles_.empty())
+        return;
+    const int n = static_cast<int>(presetFiles_.size());
+    loadPreset(((presetIndex_ + delta) % n + n) % n);
+}
+
+// ---- History ------------------------------------------------------------------------------------------------------
+
+FakeModel::Snapshot FakeModel::capture() const {
+    Snapshot s;
+    s.params = params_;
+    // Performance gestures are played, not edited: they are never an undo step.
+    for (ParamId id : {ParamId::padX, ParamId::padY, ParamId::padTouch, ParamId::padHold, ParamId::fillNow})
+        s.params[id] = spec(id).def;
+    s.routes = routes_;
+    s.names = names_;
+    s.curves = curves_;
+    s.bank = groove_.bank;
+    s.name = preset_.name;
+    return s;
+}
+
+void FakeModel::apply(const Snapshot& s) {
+    for (int i = 0; i < kParamCount; ++i)
+        if (!isPerformanceParam(static_cast<ParamId>(i)))
+            params_.values[static_cast<std::size_t>(i)] = s.params.values[static_cast<std::size_t>(i)];
+    routes_ = s.routes;
+    names_ = s.names;
+    curves_ = s.curves;
+    groove_ = GrooveState(s.bank);
+    preset_.name = s.name;
+    publish();
+}
+
+void FakeModel::commit() {
+    const Snapshot now = capture();
+    if (!history_.empty() && history_[static_cast<std::size_t>(undoAt_)] == now)
+        return;
+    history_.resize(static_cast<std::size_t>(undoAt_) + 1);
+    history_.push_back(now);
+    undoAt_ = static_cast<int>(history_.size()) - 1;
+}
+
+void FakeModel::undo() {
+    if (curveOpen_) {
+        curveOpen_ = false;
+        commit();
+    }
+    if (undoAt_ <= 0)
+        return;
+    --undoAt_;
+    apply(history_[static_cast<std::size_t>(undoAt_)]);
+}
+
+void FakeModel::redo() {
+    if (undoAt_ + 1 >= static_cast<int>(history_.size()))
+        return;
+    ++undoAt_;
+    apply(history_[static_cast<std::size_t>(undoAt_)]);
+}
+
+void FakeModel::toggleAB() {
+    const Snapshot here = capture();
+    apply(other_);
+    other_ = here;
+    slotB_ = !slotB_;
+}
+
+void FakeModel::copyAB() { other_ = capture(); }
+
+int FakeModel::openGestures() const {
+    int n = matrixOpen_ ? 1 : 0;
+    n += inGrooveEdit_ ? 1 : 0;
+    for (int open : open_)
+        n += open > 0 ? 1 : 0;
+    return n;
+}
 
 } // namespace cl::ui

@@ -8,7 +8,9 @@ Usage, from products/cutline:
 Every drum preset fills all four scenes from patterns/ (A main groove, B a variation, C a breakdown, D the
 peak) and leaves Fill Off. The five MIDI Slicer presets keep one scene. The manifest below is the only place
 that says which pattern goes where; tests/core/FactoryPresetTests.cpp fails if presets/ and patterns/ drift
-apart, so run this again whenever a pattern changes.
+apart, so run this again whenever a pattern changes. Every preset is written with its eight macros from
+tools/assign_macros.py (the table there is the only place that says what they do), so this and
+`assign_macros.py --rewrite` write the same files.
 
 Nobody can listen while this content is made, so the report prints note-ons per bar for every scene at
 Density 0%, 50% and 100%, and flags scenes that are empty or busier than the factory targets.
@@ -16,6 +18,8 @@ Density 0%, 50% and 100%, and flags scenes that are empty or busier than the fac
 import json
 import sys
 from pathlib import Path
+
+from assign_macros import dumps, with_macros
 
 ROOT = Path(__file__).resolve().parent.parent
 PATTERNS = ROOT / "patterns"
@@ -174,7 +178,7 @@ def report(patterns):
 
 
 def write(slug, preset):
-    (PRESETS / f"{slug}.json").write_text(json.dumps(preset, indent=4, ensure_ascii=False) + "\n")
+    (PRESETS / f"{slug}.json").write_text(dumps(with_macros(slug, preset)))
 
 
 def build(patterns):

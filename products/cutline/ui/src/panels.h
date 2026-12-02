@@ -1,43 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// The editor's parts. Each is a kit panel whose context is Cutline's own.
 #pragma once
 
-#include "controls.h"
+#include "theme.h"
 
+#include <hba/kit/context.h>
+#include <hba/kit/top_bar.h>
+
+#include <functional>
 #include <memory>
-#include <vector>
 
 namespace cl::ui {
 
-class Panel : public visage::Frame, public Live {
+// A frame that ticks with the editor and owns its children, seeing Cutline's context.
+class Panel : public hba::kit::Panel {
   public:
-    explicit Panel(Context& context);
-    ~Panel() override;
-
-    void tick() override {}
-    void draw(visage::Canvas& canvas) override { drawChrome(canvas); }
+    explicit Panel(Context& context) : hba::kit::Panel(context), context_(context) {}
 
   protected:
-    template <typename T, typename... Args> T& add(Args&&... args) {
-        auto control = std::make_unique<T>(std::forward<Args>(args)...);
-        T& reference = *control;
-        addChild(control.get());
-        owned_.push_back(std::move(control));
-        return reference;
-    }
-
-    float px(float designPixels) const { return context_.px(designPixels); }
-    void drawChrome(visage::Canvas& canvas) { drawPanel(canvas, context_, 0.0f, 0.0f, width(), height()); }
-
-    Context& context_;
-
-  private:
-    std::vector<std::unique_ptr<visage::Frame>> owned_;
+    Context& context_; // the kit's, as Cutline's
 };
 
-std::unique_ptr<Panel> makeMacroStripPanel(Context& context);
-std::unique_ptr<Panel> makeGridStagePanel(Context& context);
-std::unique_ptr<Panel> makeSetupPanel(Context& context);
-std::unique_ptr<Panel> makeMovementPanel(Context& context);
-std::unique_ptr<Panel> makeDeliveryPanel(Context& context);
+std::unique_ptr<Panel> makeStage(Context& context); // the grid, the stations and the drag-out corner
+std::unique_ptr<Panel> makeDeck(Context& context);  // the focused page
+std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context);
+std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);
+hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout);
 
 } // namespace cl::ui

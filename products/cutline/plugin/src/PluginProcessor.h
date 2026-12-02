@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "Matrix.h"
 #include "MidiExporter.h"
 #include "Parameters.h"
 #include "PatternStore.h"
@@ -12,6 +13,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
+#include <atomic>
 #include <bitset>
 #include <string>
 #include <vector>
@@ -51,18 +53,29 @@ class PluginProcessor final : public juce::AudioProcessor {
     void setStateInformation(const void* data, int size) override;
     void loadDefaultState();
 
+    // Everything the player edits and a preset carries: one Undo step restores it whole.
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
-        LaneCurves curves = defaultLaneCurves();
+        MotionCurves curves = defaultMotionCurves();
+        ModRoutes routes{};
+        MacroNames macroNames{};
         GrooveBank bank{};
         std::string presetName;
 
         bool operator==(const HistorySnapshot&) const = default;
     };
 
+    // A lane's drum struck from the editor: lock-free, picked up at the start of the next block (it sounds while the
+    // transport is stopped too).
+    void strikeLane(int lane, int velocity) noexcept;
+    // The parameters as set (message thread).
+    Params currentParams() const;
+    double engineSampleRate() const noexcept { return sampleRate_; }
+
     juce::AudioProcessorValueTreeState state;
     CurveStore curves;
     PatternStore patterns;
+    Matrix matrix;
     Presets presets;
     Telemetry telemetry;
     MidiExporter exporter;
@@ -74,7 +87,9 @@ class PluginProcessor final : public juce::AudioProcessor {
 
     ParameterValues values_;
     Engine engine_;
-    LaneCurves audioCurves_ = defaultLaneCurves();
+    MotionCurves audioCurves_ = defaultMotionCurves();
+    ModRoutes audioRoutes_{};
+    std::array<std::atomic<int>, kDrumLaneCount> strikes_{};
     MidiEventBuffer outEvents_{};
     juce::MidiBuffer bypassMidi_; // note-offs then the pass-through input, while bypassed
     // Notes whose note-on passed through while bypassed, per channel: their note-offs must reach the instrument even

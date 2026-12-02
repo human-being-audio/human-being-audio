@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace cl::ui::grid {
 
@@ -45,11 +46,14 @@ struct View {
     std::array<ResolvedBar, kMaxPatternBars> bar{};
 };
 
-// Every bar of `scene`, resolved for drawing. `liveFillBar` is the bar in the pattern whose fill is live, or -1.
-View resolveView(const GrooveState& groove, int scene, float density, float dynamics, int liveFillBar) noexcept;
+// Every bar of `scene`, resolved for drawing with the values the drums play with. `liveFillBar` is the bar in the
+// pattern whose fill is live, or -1.
+View resolveView(const GrooveState& groove, int scene, float density, float dynamics, int liveFillBar,
+                 float velocity = 1.0f) noexcept;
 
 // What the fill editor shows: the pattern's last bar with its fill switched on.
-ResolvedBar resolveFillView(const GrooveState& groove, int scene, float density, float dynamics) noexcept;
+ResolvedBar resolveFillView(const GrooveState& groove, int scene, float density, float dynamics,
+                            float velocity = 1.0f) noexcept;
 
 // Where the step cells are, in panel pixels: `steps` columns of `stepW` from `gridX`, eight rows of `rowH` from
 // `gridY`.
@@ -139,6 +143,7 @@ struct Tick {
     float at = 0.0f;         // 0 = the cell's left edge (its straight-grid start), 1 = its right edge; clamped
     bool grace = false;      // a flam's early hit, drawn dimmer
     std::int8_t outside = 0; // -1: the hit starts before the cell, +1: after it (drawn clamped, with an arrow)
+    double beats = 0.0;      // exactly where it starts, in beats from the cell's straight-grid start (not clamped)
 };
 
 struct CellTicks {
@@ -155,13 +160,30 @@ HitTiming tickTimingAtRate(float swing, double bpm, double rate) noexcept; // ra
 // A hit `beatsFromCellStart` after the start of its 16th-note cell (0.25 beats wide).
 Tick tickAt(double beatsFromCellStart, bool grace) noexcept;
 
-// The ticks of every cell of one resolved bar: forEachHit with the pattern's lane pockets, cell by cell.
-void barTicks(const Pattern& pattern, const ResolvedBar& bar, const HitTiming& timing, BarTicks& out) noexcept;
+// The ticks of every cell of one resolved bar: forEachHit with the pattern's lane pockets, cell by cell. `shiftBeats`
+// (pattern beats: Shift's milliseconds at the timing's rate) moves every hit as Shift moves the pattern against the
+// host.
+void barTicks(const Pattern& pattern, const ResolvedBar& bar, const HitTiming& timing, BarTicks& out,
+              double shiftBeats = 0.0) noexcept;
+// Shift as the grid draws it: its milliseconds in pattern beats at the timing's tempo and rate.
+inline double shiftBeatsOf(float shiftMs, const HitTiming& timing) noexcept {
+    return static_cast<double>(shiftMs) * timing.beatsPerMs;
+}
 
 // The ticks of one MIDI Slicer gate step, where it first plays in the phrase. The same forEachHit timing (Swing,
 // ratchet, nudge) without lane pockets; a slicer flam is a chord strum, not a grace hit. The phrase starts no note
 // before its first step.
 CellTicks slicerTicks(const Step& step, int gateStep, const HitTiming& timing) noexcept;
+
+// The Density picture: how many note-ons a bar plays (a ratchet counts its hits, a flam two), on average over the
+// pattern's bars, as Density rises: from 0, and at every Density where a step comes in (resolveBar's thresholds).
+struct Ladder {
+    std::vector<float> at;   // the Density where the count changes, ascending (0 first)
+    std::vector<float> hits; // hits a bar from there on
+    float most = 8.0f;       // the scale's top: the count at 100%, at least 8
+};
+Ladder densityLadder(const Pattern& pattern, const DensityMap& map, float dynamics, float velocity);
+float ladderHitsAt(const Ladder& ladder, float density) noexcept;
 
 // The phrase strip: the run of 8 bars (16 when Fill is 16) that holds the playing bar.
 inline constexpr int kMaxPhraseBars = 16;

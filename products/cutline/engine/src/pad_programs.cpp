@@ -18,6 +18,10 @@ void Engine::Impl::beginRepeat(double hostBeat, double rate, bool fillNow, int e
     repeatAnchor = std::floor(scaled * 4.0 + 1.0e-6) * 0.25;
     repeatBar = static_cast<std::int64_t>(std::floor(repeatAnchor / 4.0));
     repeatFill = fillScheduled(repeatBar, everyBars) || fillNow;
+    // The loop keeps the Swing its bar was playing with (the bar's latch), or the Swing now when the bar had none yet.
+    const SwingLatch& latch = swingLatch[static_cast<std::size_t>(floorMod(repeatBar, kMaxBarsPerBlock))];
+    repeatSwing =
+        latch.bar == repeatBar && latch.rate == rate ? latch.swing : static_cast<double>(mod.played[ParamId::swing]);
 }
 
 // Repeat: loops the resolved hits that start inside the window. X is the window, Y the gate length.
@@ -28,7 +32,10 @@ void Engine::Impl::playRepeat(const Block& b) noexcept CL_NONBLOCKING {
     const double window = pads::repeatWindowBeats(b.padX);
     const double gate = pads::repeatGate(b.padY);
     if (!b.isDrum) {
-        // MIDI Slicer: loop the phrase's notes that start inside the window.
+        // MIDI Slicer: loop the phrase's notes that start inside the window, from the phrase as compiled for the cycle
+        // the anchor is in (Repeat may have been held since before anything played: playSlicer never compiled it).
+        const double cycleBeats = std::max(1.0, static_cast<double>(patternSteps(pat)) * 0.25);
+        ensureSlicerPlan(params, b.bpm, static_cast<std::int64_t>(std::floor(repeatAnchor / cycleBeats)));
         const double phraseBeats = std::max(1.0, slicerPlanData.phraseBeats);
         const double local = repeatAnchor - std::floor(repeatAnchor / phraseBeats) * phraseBeats;
         const double from = std::min(local, phraseBeats - window);
@@ -59,11 +66,10 @@ void Engine::Impl::playRepeat(const Block& b) noexcept CL_NONBLOCKING {
     const double start = std::min(repeatAnchor, barStart + 4.0 - window); // keep the window inside its bar
     const double scaledStart = b.windowStart * b.rate;
     const double scaledEnd = b.windowEnd * b.rate;
-    const HitTiming timing{static_cast<double>(params[ParamId::swing]), static_cast<double>(params[ParamId::gateLen]),
-                           b.beatsPerMs};
+    const HitTiming timing{repeatSwing, static_cast<double>(params[ParamId::gateLen]), b.beatsPerMs};
 
     ResolvedBar resolved;
-    resolveBar(pat, densityMap(), floorMod(repeatBar, bars), {b.density, b.dynamics, repeatFill}, resolved);
+    resolveBar(pat, densityMap(), floorMod(repeatBar, bars), {b.density, b.dynamics, repeatFill, b.velocity}, resolved);
 
     const auto firstCycle =
         std::max<std::int64_t>(0, static_cast<std::int64_t>(std::floor((scaledStart - repeatAnchor) / window)));

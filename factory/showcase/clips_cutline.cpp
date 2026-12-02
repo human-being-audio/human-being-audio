@@ -33,7 +33,8 @@ std::vector<float> renderCutlineDrums(const fs::path& clPresetPath, double bpm, 
 
     cl::Engine clEng;
     clEng.prepare(kSr, kBlock);
-    clEng.setLaneCurves(clParsed->curves);
+    clEng.setMotionCurves(clParsed->curves);
+    clEng.setRoutes(clParsed->routes);
     clEng.setGroove(cl::GrooveState(clParsed->bank));
 
     StudioDrumKit kit;
@@ -84,7 +85,8 @@ std::vector<float> renderCutlineSlicerIntoTract(const fs::path& clPresetPath, co
 
     cl::Engine clEng;
     clEng.prepare(kSr, kBlock);
-    clEng.setLaneCurves(clParsed->curves);
+    clEng.setMotionCurves(clParsed->curves);
+    clEng.setRoutes(clParsed->routes);
     clEng.setGroove(cl::GrooveState(clParsed->bank));
     for (int note : chordNotes)
         clEng.inputNoteOn(note, 108, 0.0);
@@ -200,7 +202,8 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
         clP[cl::ParamId::noteMap] = static_cast<float>(cl::NoteMap::strikeBody);
         cl::Engine clEng;
         clEng.prepare(kSr, kBlock);
-        clEng.setLaneCurves(clParsed->curves);
+        clEng.setMotionCurves(clParsed->curves);
+        clEng.setRoutes(clParsed->routes);
         clEng.setGroove(cl::GrooveState(clParsed->bank));
 
         sb::Params sbP = sbParsed->params;
@@ -272,7 +275,8 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
 
         cl::Engine clEng;
         clEng.prepare(kSr, kBlock);
-        clEng.setLaneCurves(clParsed->curves);
+        clEng.setMotionCurves(clParsed->curves);
+        clEng.setRoutes(clParsed->routes);
         clEng.setGroove(cl::GrooveState(clParsed->bank));
         for (int n : {48, 55, 60, 63, 67, 70}) // Cmin9 user-played chord!
             clEng.inputNoteOn(n, 102, 0.0);

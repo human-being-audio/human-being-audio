@@ -1,0 +1,23 @@
+# The PLAY pad (x 372..672, y 485..735) and the audition pads beside it (x 692..1220, 66 px each).
+focus 3 0
+tick 15
+note on
+tick 30
+down 522 610
+tick 20
+expect padTouch 1
+expect padX 0.5 0.01
+drag 600 520
+tick 10
+expect padY 0.86 0.02
+up 600 520
+expect padTouch 0
+tick 30
+# Strike the kick's pad and the snare's.
+down 725 600
+up 725 600
+down 791 560
+up 791 560
+tick 6
+shot build/shots/script-play.png
+note off

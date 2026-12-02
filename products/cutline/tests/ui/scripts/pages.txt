@@ -1,0 +1,42 @@
+# The pages' pictures as controls: the phrase sets how often the fill plays, a lane's pocket drags, a lane's note moves
+# along the keyboard. Each change is one undo step; nothing is left open.
+print undo
+# Fill: the phrase picture (x 372..1220, y 489..733), eight bars of 97.25 px with 10 px between. A click on bar 4
+# fills every 4 bars; a second click turns fills off.
+focus 1 0
+tick 15
+expect fillEvery 0
+down 742 589
+up 742 589
+expect fillEvery 2
+down 742 589
+up 742 589
+expect fillEvery 0
+# Lanes: the kick's timeline (x 372..860, y 485..735); its pocket band is the top 20 px, 6 px a millisecond.
+focus 2 0
+tick 15
+expect pocket.0 0
+down 616 494
+drag 631 494
+drag 646 494
+up 646 494
+expect pocket.0 5
+# Its loop: the loop end sits at the timeline's right edge (the pattern's 32 steps); dragged to 12 steps.
+down 859 600
+drag 700 600
+drag 555 600
+up 555 600
+expect loop.0 12
+shot build/shots/script-lanes.png
+# Output: the kick's row on the keyboard (row y 494); C2 (36) is at x 598, E2 (40) at x 642.
+focus 5 0
+tick 15
+expect note.0 0
+down 598 494
+drag 620 494
+drag 642 494
+up 642 494
+expect note.0 40
+shot build/shots/script-output.png
+dbl 642 494
+expect note.0 0
