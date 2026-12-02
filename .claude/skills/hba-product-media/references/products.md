@@ -76,9 +76,31 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   drone starts with the transport and the edit finds bar 1.
 - The catalog said "Five timbres"; it has seven (flagged, not fixed).
 
-## Strike Body (PR #107)
-- One instance per drum voice: a kit is several MIDI tracks, each with its own preset (spec `tracks` list).
-- Vercel skipped the production deploy after the merge; redeploying main fixed it.
+## Strike Body (PR #107; re-shot on the studio kit 2026-12-02)
+- Strike Body is snares, claps, rims, toms and metals now; kicks are Datum's, so no take has a kick. The sets use no
+  kick at all (the Anvil take puts the Kirchhoff Anvil Hit on the downbeat where a kick would sit).
+- One instance per drum voice: each take is three MIDI tracks, each with its own preset (spec `tracks` list), the
+  featured one FIRST so its device is the one Live shows. Kit mode keys by pitch class: 36 Main, 37 Ghost, 38 Rim,
+  39 Roll. Takes (172 BPM, 16 bars; `~/.cache/hba-media/work/strike-body/cfg/gen_sets.py` writes the sets):
+  `snare` Neuro Crack 185Hz (Body page, the editor's default; Metal and Smack automated, with Layered Neuro Clap
+  and Razor Neuro Hat behind), `punch` Mefjus Steel Snap (Punch page; Punch and Tight), `metal` Kirchhoff Anvil
+  Hit (Shell page; Metal and Smack, with Rectifier Neuro Snare and the hat). Hat `outputDb` -9, clap -4.5.
+- Factory macros are unrouted ("Macro 1" to "Macro 8", all 0), so the sets automate the performance parameters
+  Punch, Tight, Metal and Smack (host parameters 8-11, normalised; Tight is -1..1, so 0.5 is rest). Do not caption
+  macros and keep the macro bar out of details.
+- State (no version attribute; `setStateInformation` needs only the root tag `StrikeBody`): root attributes
+  `StrikeBodyPresetName`, `modMatrix` (every route), `macroNames` (one name per line, `metaLinesAttrs`) and
+  `lane1Curve..lane3Curve` (Env 1, Env 2, LFO, on the root, no child), plus the PARAMs. preset2state prints
+  `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane3Curve`. Lane offset 1 (no sidechain bus).
+- Editor 1280x800 (window 1280x819) at (1240, 540), title `Strike Body/<track>`; background 0x09090b, accent hue 350
+  (#f072b3). Stations along the stage's foot are not AX buttons: raw clicks in the window frame at y 452-457: Play
+  124, Body 253, Shell 380, Wire 510, Punch 622-638, Drive 767, Output 895. Motion tabs (E1, E2, LFO, ... Matrix)
+  at y 99, Matrix about x 1218.
+- Details used: (640, 0) the "Line them up" lanes, (640, 520) the Punch and Shell pages (a few pixels of the page
+  description show at the left edge). Same macOS 27 badge masks as Livecut (video 2492,1078,140,40; gallery
+  2480,1012,160,42, `trim: 4`). Live's browser was left open in the session shots; the plug-in window covers the
+  second automation lane there.
+- Vercel skipped the production deploy after the PR #107 merge; redeploying main fixed it.
 
 ## Lineage (PR #108)
 - MIDI roller bass line for the Reese and Neuro takes, held notes for the Strata take.
