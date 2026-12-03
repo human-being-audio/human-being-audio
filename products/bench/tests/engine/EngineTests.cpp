@@ -1,0 +1,410 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "bn/engine.h"
+#include "bn/lut_adaa.h"
+
+#include <hba/dsp/limiter.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <vector>
+
+using Catch::Approx;
+
+namespace {
+
+bn::Params bypassAllSlots(bn::SplitMode mode, bn::QualityMode quality = bn::QualityMode::fast1x) {
+    bn::Params p = bn::Params::defaults();
+    p[bn::ParamId::splitMode] = static_cast<float>(mode);
+    p[bn::ParamId::quality] = static_cast<float>(quality);
+    p[bn::ParamId::mix] = 1.0f;
+    p[bn::ParamId::subShield] = 0.0f;
+    p[bn::ParamId::limit] = 0.0f;
+    p[bn::ParamId::busFeedback] = 0.0f;
+    p[bn::ParamId::laneAWidth] = 1.0f;
+    p[bn::ParamId::laneBWidth] = 1.0f;
+    p[bn::ParamId::laneCWidth] = 1.0f;
+    p[bn::ParamId::width] = 1.0f;
+    p[bn::ParamId::filterHz] = 18000.0f;
+    p[bn::ParamId::filterRes] = 0.0f;
+    p[bn::ParamId::toneTilt] = 0.0f;
+    for (int lane = 0; lane < bn::kLaneCount; ++lane) {
+        p[bn::laneModParam(lane, 0)] = static_cast<float>(bn::ModuleKind::bypass);
+        p[bn::laneModParam(lane, 1)] = static_cast<float>(bn::ModuleKind::bypass);
+    }
+    return p;
+}
+
+void runBlock(bn::Engine& eng, const std::vector<float>& inL, const std::vector<float>& inR, std::vector<float>& outL,
+              std::vector<float>& outR, int blockSize = 128, bn::MidiState midi = {}) {
+    const int n = static_cast<int>(inL.size());
+    outL.assign(static_cast<std::size_t>(n), 0.0f);
+    outR.assign(static_cast<std::size_t>(n), 0.0f);
+    double ppq = 0.0;
+    const double beatsPerSample = (128.0 / 60.0) / eng.sampleRate();
+    for (int pos = 0; pos < n; pos += blockSize) {
+        const int len = std::min(blockSize, n - pos);
+        bn::TransportState tr{128.0, ppq, true, true};
+        bn::MidiState m = midi;
+        m.noteOn = (pos == 0) && midi.noteOn;
+        eng.process(inL.data() + pos, inR.data() + pos, outL.data() + pos, outR.data() + pos, len, tr, m);
+        ppq += static_cast<double>(len) * beatsPerSample;
+    }
+}
+
+double rmsSlice(const std::vector<float>& buf, int start, int count) {
+    double acc = 0.0;
+    for (int i = start; i < start + count; ++i) {
+        const double v = static_cast<double>(buf[static_cast<std::size_t>(i)]);
+        acc += v * v;
+    }
+    return std::sqrt(acc / static_cast<double>(std::max(1, count)));
+}
+
+} // namespace
+
+TEST_CASE("3-Way Fuzzy STN reconstructs broadband sines + impulses + noise to < -105 dB", "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int total = 24576;
+    std::vector<float> inL(total, 0.0f), inR(total, 0.0f);
+    std::uint32_t rng = 0x51a7beefu;
+    for (int i = 0; i < total; ++i) {
+        rng = rng * 1664525u + 1013904223u;
+        const double noise = static_cast<double>(static_cast<std::int32_t>(rng)) * (1.0 / 2147483648.0);
+        const double sine = std::sin(2.0 * hba::dsp::kPi * 440.0 * static_cast<double>(i) / sr);
+        const double imp = (i % 4096 == 1024) ? 0.85 : 0.0;
+        inL[static_cast<std::size_t>(i)] = static_cast<float>(0.30 * sine + 0.18 * noise + imp);
+        inR[static_cast<std::size_t>(i)] =
+            static_cast<float>(0.30 * std::cos(2.0 * hba::dsp::kPi * 660.0 * i / sr) + 0.16 * noise + 0.7 * imp);
+    }
+
+    bn::ModRoutes noRoutes{};
+    bn::Engine stnEng, parEng;
+    stnEng.setParams(bypassAllSlots(bn::SplitMode::stn, bn::QualityMode::studio2x));
+    stnEng.setRoutes(noRoutes);
+    stnEng.prepare(sr, 256);
+
+    parEng.setParams(bypassAllSlots(bn::SplitMode::parallel, bn::QualityMode::studio2x));
+    parEng.setRoutes(noRoutes);
+    parEng.prepare(sr, 256);
+
+    REQUIRE(stnEng.latencySamples() == parEng.latencySamples());
+
+    std::vector<float> sL, sR, pL, pR;
+    runBlock(stnEng, inL, inR, sL, sR, 256);
+    runBlock(parEng, inL, inR, pL, pR, 256);
+
+    const int start = stnEng.latencySamples() + 4096;
+    const int count = total - start - 512;
+    double errSq = 0.0;
+    double refSq = 0.0;
+    for (int i = start; i < start + count; ++i) {
+        const auto idx = static_cast<std::size_t>(i);
+        const double eL = static_cast<double>(sL[idx] - pL[idx]);
+        const double eR = static_cast<double>(sR[idx] - pR[idx]);
+        errSq += eL * eL + eR * eR;
+        refSq += static_cast<double>(pL[idx]) * pL[idx] + static_cast<double>(pR[idx]) * pR[idx];
+    }
+    const double errDb = 10.0 * std::log10(std::max(errSq, 1.0e-30) / std::max(refSq, 1.0e-30));
+    INFO("STN vs Parallel reconstruction error = " << errDb << " dB");
+    REQUIRE(errDb < -105.0);
+}
+
+TEST_CASE("3-Way Fuzzy STN separates pure sine -> Lane A, sharp impulse -> Lane B, white noise -> Lane C", "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int total = 32768;
+    const auto measureSoloLaneRms = [&](const std::vector<float>& sig, int soloLane) {
+        bn::Params p = bypassAllSlots(bn::SplitMode::stn, bn::QualityMode::studio2x);
+        p[bn::ParamId::splitFocus] = 0.65f;
+        p[bn::laneSoloParam(soloLane)] = 1.0f;
+        bn::ModRoutes noRoutes{};
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(noRoutes);
+        eng.prepare(sr, 256);
+        std::vector<float> oL, oR;
+        runBlock(eng, sig, sig, oL, oR, 256);
+        return rmsSlice(oL, 12000, total - 14000);
+    };
+
+    // 1. Pure sustained 440 Hz sine -> overwhelmingly Lane A (Sines)
+    std::vector<float> sine(total, 0.0f);
+    for (int i = 0; i < total; ++i)
+        sine[static_cast<std::size_t>(i)] = static_cast<float>(0.5 * std::sin(2.0 * hba::dsp::kPi * 440.0 * i / sr));
+    const double sineA = measureSoloLaneRms(sine, 0);
+    const double sineB = measureSoloLaneRms(sine, 1);
+    const double sineC = measureSoloLaneRms(sine, 2);
+    INFO("Sine RMS A=" << sineA << " B=" << sineB << " C=" << sineC);
+    REQUIRE(sineA > sineB * 8.0);
+    REQUIRE(sineA > sineC * 8.0);
+
+    // 2. Sparse sharp broadband impulses -> overwhelmingly Lane B (Transients)
+    std::vector<float> impulses(total, 0.0f);
+    for (int i = 14000; i < total - 3000; i += 6144)
+        impulses[static_cast<std::size_t>(i)] = 0.95f;
+    const double impA = measureSoloLaneRms(impulses, 0);
+    const double impB = measureSoloLaneRms(impulses, 1);
+    const double impC = measureSoloLaneRms(impulses, 2);
+    INFO("Impulse RMS A=" << impA << " B=" << impB << " C=" << impC);
+    REQUIRE(impB > impA * 3.0);
+    REQUIRE(impB > impC * 2.5);
+
+    // 3. Stationary white noise -> predominantly Lane C (Noise)
+    std::vector<float> noise(total, 0.0f);
+    std::uint32_t rng = 0x91827364u;
+    for (int i = 0; i < total; ++i) {
+        rng = rng * 1664525u + 1013904223u;
+        noise[static_cast<std::size_t>(i)] =
+            static_cast<float>(static_cast<double>(static_cast<std::int32_t>(rng)) * (0.35 / 2147483648.0));
+    }
+    const double nA = measureSoloLaneRms(noise, 0);
+    const double nB = measureSoloLaneRms(noise, 1);
+    const double nC = measureSoloLaneRms(noise, 2);
+    INFO("Noise RMS A=" << nA << " B=" << nB << " C=" << nC);
+    REQUIRE(nC > nA * 2.5);
+    REQUIRE(nC > nB * 2.5);
+}
+
+TEST_CASE("Mix=0% exact null across sample rates and Mix=50% notch-free across LR4 crossovers", "[engine]") {
+    for (double sr : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        bn::Params p = bn::Params::defaults();
+        p[bn::ParamId::quality] = static_cast<float>(bn::QualityMode::fast1x);
+        p[bn::ParamId::splitMode] = static_cast<float>(bn::SplitMode::parallel);
+        p[bn::ParamId::subShield] = 0.0f;
+        p[bn::ParamId::limit] = 0.0f;
+        p[bn::ParamId::mix] = 0.0f;
+        bn::ModRoutes noRoutes{};
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(noRoutes);
+        eng.prepare(sr, 256);
+
+        const int lat = eng.latencySamples();
+        const int total = lat + 4096;
+        std::vector<float> inL(static_cast<std::size_t>(total), 0.0f), inR(static_cast<std::size_t>(total), 0.0f);
+        for (int i = 0; i < total; ++i) {
+            inL[static_cast<std::size_t>(i)] = static_cast<float>(0.4 * std::sin(2.0 * hba::dsp::kPi * 523.0 * i / sr));
+            inR[static_cast<std::size_t>(i)] = static_cast<float>(0.4 * std::cos(2.0 * hba::dsp::kPi * 784.0 * i / sr));
+        }
+        std::vector<float> outL, outR;
+        runBlock(eng, inL, inR, outL, outR, 128);
+
+        double maxErr = 0.0;
+        for (int i = lat + 256; i < total; ++i) {
+            maxErr = std::max(maxErr, std::abs(static_cast<double>(outL[static_cast<std::size_t>(i)]) -
+                                               static_cast<double>(inL[static_cast<std::size_t>(i - lat)])));
+            maxErr = std::max(maxErr, std::abs(static_cast<double>(outR[static_cast<std::size_t>(i)]) -
+                                               static_cast<double>(inR[static_cast<std::size_t>(i - lat)])));
+        }
+        INFO("sr=" << sr << " maxErr=" << maxErr);
+        REQUIRE(maxErr < 1.0e-5);
+    }
+
+    // Parallel Mix = 50% at 3-Band LR4 crossovers (180 Hz & 2400 Hz) + Sub Shield (95 Hz) MUST NOT notch!
+    constexpr double sr = 48000.0;
+    for (double testHz : {95.0, 180.0, 800.0, 2400.0, 6000.0}) {
+        bn::Params p = bypassAllSlots(bn::SplitMode::threeBand, bn::QualityMode::studio2x);
+        p[bn::ParamId::subShield] = 1.0f;
+        p[bn::ParamId::subSplit] = 95.0f;
+        p[bn::ParamId::splitLowHz] = 180.0f;
+        p[bn::ParamId::splitHighHz] = 2400.0f;
+        p[bn::ParamId::mix] = 0.50f;
+        p[bn::ParamId::filterHz] = 18000.0f;
+        bn::ModRoutes noRoutes{};
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(noRoutes);
+        eng.prepare(sr, 256);
+
+        const int total = 24000;
+        std::vector<float> in(total, 0.0f), outL, outR;
+        for (int i = 0; i < total; ++i)
+            in[static_cast<std::size_t>(i)] = static_cast<float>(0.4 * std::sin(2.0 * hba::dsp::kPi * testHz * i / sr));
+        runBlock(eng, in, in, outL, outR, 256);
+        const double inRms = rmsSlice(in, 12000, 8000);
+        const double outRms = rmsSlice(outL, 12000, 8000);
+        const double db = 20.0 * std::log10(outRms / std::max(inRms, 1.0e-9));
+        INFO("Mix=50% testHz=" << testHz << " gainDb=" << db);
+        REQUIRE(std::abs(db) < 0.35);
+    }
+}
+
+TEST_CASE("All 12 modular FX slots produce bounded musical audio and strict silence on zero input", "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int total = 16384;
+    std::vector<float> sigL(total, 0.0f), sigR(total, 0.0f), zero(total, 0.0f);
+    for (int i = 0; i < total; ++i) {
+        const double t = static_cast<double>(i) / sr;
+        const double s =
+            0.35 * std::sin(2.0 * hba::dsp::kPi * 110.0 * t) + 0.20 * std::sin(2.0 * hba::dsp::kPi * 330.0 * t);
+        sigL[static_cast<std::size_t>(i)] = static_cast<float>(s);
+        sigR[static_cast<std::size_t>(i)] = static_cast<float>(s * 0.9);
+    }
+
+    for (int m = 0; m < static_cast<int>(bn::ModuleKind::count); ++m) {
+        bn::Params p = bypassAllSlots(bn::SplitMode::parallel, bn::QualityMode::studio2x);
+        p[bn::ParamId::laneAMod1] = static_cast<float>(m);
+        p[bn::ParamId::laneAAmt1] = 0.65f;
+        p[bn::ParamId::laneATone1] = 0.55f;
+        p[bn::ParamId::laneAChar1] = 0.60f;
+        p[bn::ParamId::laneASolo] = 1.0f;
+
+        bn::ModRoutes noRoutes{};
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(noRoutes);
+        eng.prepare(sr, 256);
+
+        std::vector<float> outL, outR;
+        runBlock(eng, sigL, sigR, outL, outR, 256);
+
+        bool allFinite = true;
+        float peak = 0.0f;
+        for (float v : outL) {
+            if (!std::isfinite(v))
+                allFinite = false;
+            peak = std::max(peak, std::abs(v));
+        }
+        INFO("Module " << m << " (" << bn::kModuleChoices[static_cast<std::size_t>(m)] << ") peak=" << peak);
+        REQUIRE(allFinite);
+        REQUIRE(peak > 0.01f);
+        REQUIRE(peak < 4.0f);
+
+        // Silence input must produce strict silence (< -120 dBFS) across both Amt=0.0 and Amt=0.95!
+        for (float testAmt : {0.0f, 0.95f}) {
+            p[bn::ParamId::laneAAmt1] = testAmt;
+            eng.setParams(p);
+            eng.reset();
+            runBlock(eng, zero, zero, outL, outR, 256);
+            const double silentRms = rmsSlice(outL, 8000, 4000);
+            INFO("Module " << m << " amt=" << testAmt << " silentRms=" << silentRms);
+            REQUIRE(silentRms < 1.0e-6);
+        }
+    }
+
+    // Verify Rattle SAV excites real modal resonance & collision energy on impulsive snare hits (no -40 dB drop!).
+    {
+        bn::Params p = bypassAllSlots(bn::SplitMode::parallel, bn::QualityMode::studio2x);
+        p[bn::ParamId::laneAMod1] = static_cast<float>(bn::ModuleKind::rattleSav);
+        p[bn::ParamId::laneAAmt1] = 1.0f;
+        p[bn::ParamId::laneATone1] = 0.62f;
+        p[bn::ParamId::laneAChar1] = 0.72f;
+        p[bn::ParamId::laneASolo] = 1.0f;
+        p[bn::ParamId::laneAGain] = static_cast<float>(20.0 * std::log10(3.0));
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(bn::ModRoutes{});
+        eng.prepare(sr, 256);
+        std::vector<float> hit(total, 0.0f), outL, outR;
+        for (int i = 0; i < 4096; ++i)
+            hit[static_cast<std::size_t>(i)] = static_cast<float>(0.8 * std::exp(-static_cast<double>(i) / 900.0) *
+                                                                  std::sin(2.0 * hba::dsp::kPi * 395.0 * i / sr));
+        runBlock(eng, hit, hit, outL, outR, 256);
+        const double rRms = rmsSlice(outL, 2200, 3000);
+        INFO("Rattle SAV modal resonance RMS = " << rRms);
+        REQUIRE(rRms > 0.04);
+    }
+
+    // Verify Schumann PLL fractional harmonic ratio (ratio = 1.02) has zero phase-wrap click spikes!
+    {
+        bn::Params p = bypassAllSlots(bn::SplitMode::parallel, bn::QualityMode::fast1x);
+        p[bn::ParamId::laneAMod1] = static_cast<float>(bn::ModuleKind::schumannPll);
+        p[bn::ParamId::laneAAmt1] = 1.0f;
+        p[bn::ParamId::laneATone1] = 0.26f; // ratio = 1.02 (fractional!)
+        p[bn::ParamId::laneAChar1] = 0.35f;
+        p[bn::ParamId::laneASolo] = 1.0f;
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(bn::ModRoutes{});
+        eng.prepare(sr, 256);
+        std::vector<float> outL, outR;
+        runBlock(eng, sigL, sigR, outL, outR, 256);
+        float maxStep = 0.0f;
+        for (int i = 6000; i < total - 1; ++i)
+            maxStep =
+                std::max(maxStep, std::abs(outL[static_cast<std::size_t>(i + 1)] - outL[static_cast<std::size_t>(i)]));
+        INFO("Schumann PLL fractional ratio max sample-to-sample step = " << maxStep);
+        REQUIRE(maxStep < 0.25f);
+    }
+}
+
+TEST_CASE("Block-size invariance, extreme NaN/Inf resilience, bus feedback stability, and true-peak ceiling",
+          "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int total = 12288;
+    std::vector<float> inL(total, 0.0f), inR(total, 0.0f);
+    for (int i = 0; i < total; ++i) {
+        const double t = static_cast<double>(i) / sr;
+        inL[static_cast<std::size_t>(i)] = static_cast<float>(0.35 * std::sin(2.0 * hba::dsp::kPi * 220.0 * t));
+        inR[static_cast<std::size_t>(i)] = static_cast<float>(0.35 * std::cos(2.0 * hba::dsp::kPi * 330.0 * t));
+    }
+
+    // 1. Block-size invariance (16 vs 256 samples).
+    bn::Engine e16, e256;
+    e16.prepare(sr, 256);
+    e256.prepare(sr, 256);
+    std::vector<float> o16L, o16R, o256L, o256R;
+    runBlock(e16, inL, inR, o16L, o16R, 16);
+    runBlock(e256, inL, inR, o256L, o256R, 256);
+    double maxDiff = 0.0;
+    for (int i = 0; i < total; ++i)
+        maxDiff = std::max(maxDiff, std::abs(static_cast<double>(o16L[static_cast<std::size_t>(i)]) -
+                                             static_cast<double>(o256L[static_cast<std::size_t>(i)])));
+    REQUIRE(maxDiff < 1.0e-5);
+
+    // 2. Extreme NaN / Inf / 1e20 resilience.
+    std::vector<float> hostile = inL;
+    hostile[2048] = std::numeric_limits<float>::quiet_NaN();
+    hostile[2049] = std::numeric_limits<float>::infinity();
+    hostile[2050] = -std::numeric_limits<float>::infinity();
+    hostile[2051] = 1.0e20f;
+    hostile[2052] = -1.0e20f;
+    bn::Engine eHostile;
+    eHostile.prepare(sr, 256);
+    std::vector<float> hL, hR;
+    runBlock(eHostile, hostile, hostile, hL, hR, 128);
+    for (int i = 0; i < total; ++i) {
+        REQUIRE(std::isfinite(hL[static_cast<std::size_t>(i)]));
+        REQUIRE(std::isfinite(hR[static_cast<std::size_t>(i)]));
+        REQUIRE(std::abs(hL[static_cast<std::size_t>(i)]) < 8.0f);
+    }
+
+    // 3. Cross-lane bus feedback at max (0.75) stays strictly bounded and decays cleanly when input stops.
+    bn::Params fbP = bn::Params::defaults();
+    fbP[bn::ParamId::busFeedback] = 0.75f;
+    fbP[bn::ParamId::limit] = 0.0f;
+    bn::Engine eFb;
+    eFb.setParams(fbP);
+    eFb.prepare(sr, 256);
+    std::vector<float> burst(48000, 0.0f), fbOutL, fbOutR;
+    for (int i = 0; i < 8000; ++i)
+        burst[static_cast<std::size_t>(i)] = static_cast<float>(0.5 * std::sin(2.0 * hba::dsp::kPi * 200.0 * i / sr));
+    runBlock(eFb, burst, burst, fbOutL, fbOutR, 256);
+    for (float v : fbOutL) {
+        REQUIRE(std::isfinite(v));
+        REQUIRE(std::abs(v) < 6.0f);
+    }
+    REQUIRE(rmsSlice(fbOutL, 42000, 4000) < 0.02);
+
+    // 4. True-peak limiter compliance under +12 dB output drive & -1.0 dB ceiling.
+    bn::Params limP = bn::Params::defaults();
+    limP[bn::ParamId::outputGain] = 12.0f;
+    limP[bn::ParamId::limit] = 1.0f;
+    limP[bn::ParamId::ceiling] = -1.0f;
+    const auto res = bn::renderAudition(limP, bn::defaultRoutes(), bn::defaultModCurves(), bn::defaultLutCurve(),
+                                        bn::AuditionLoop::drumBreak, sr, 172.0, 1);
+    std::vector<float> interleaved;
+    interleaved.reserve(res.left.size() * 2);
+    for (std::size_t i = 0; i < res.left.size(); ++i) {
+        interleaved.push_back(res.left[i]);
+        interleaved.push_back(res.right[i]);
+    }
+    const double tpDb = 20.0 * std::log10(std::max(hba::dsp::stereoTruePeak(interleaved), 1.0e-9));
+    INFO("Measured True Peak = " << tpDb << " dBTP");
+    REQUIRE(tpDb <= -0.85);
+    REQUIRE(res.lastTelemetry.gainReductionDb >= 0.0f);
+}

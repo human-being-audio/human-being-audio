@@ -1,0 +1,27 @@
+# Bench live sound, idle settle, and frame timing across all workbench stations, motion views, and library.
+focus 0 0
+note on
+tick 20
+focus 1 0
+tick 12
+focus 2 0
+tick 12
+focus 3 0
+tick 12
+focus 4 0
+tick 12
+focus 5 0
+tick 12
+focus 6 0
+tick 12
+focus 6 6
+tick 10
+focus 6 7
+tick 10
+focus 7 0
+tick 10
+note off
+tick 40
+focus 0 0
+tick 30
+time 120

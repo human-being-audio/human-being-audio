@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+
+#include "bn/lut_adaa.h"
+#include "bn/modulation.h"
+#include "bn/modulators.h"
+#include "bn/params.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace bn {
+
+struct Preset {
+    std::string name{"Init"};
+    std::string category{"STN Surgical"};
+    Params params = Params::defaults();
+    ModCurves curves = defaultModCurves();
+    ModRoutes routes = defaultRoutes();
+    MacroNames macroNames = defaultMacroNames();
+    MapCurve lutCurve = defaultLutCurve();
+};
+
+std::string modCurveKey(int mod);
+std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);
+std::string serialisePreset(const Preset& preset);
+ModRoutes parseRoutes(std::string_view json);
+std::string serialiseRoutes(const ModRoutes& routes);
+MapCurve parseLutCurve(std::string_view json);
+std::string serialiseLutCurve(const MapCurve& curve);
+
+} // namespace bn
