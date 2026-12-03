@@ -140,10 +140,8 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 **38. Livecut's RTSan tag list has drifted: 61 of 530 test cases never run under RTSan.** (fixed)
 - Fixed: Livecut's RTSan suite is now an exclusion filter, `~[core]~[presets]~[timing]`: 525 cases run, up from 470.
 
-**39. The Actions cache is full again.**
-- Where: [ci-audit-2026-11-30.md](ci-audit-2026-11-30.md) row 4 (already tracked)
-- On 2026-12-03 the cache held 10.0 GB in 75 entries. 3.45 GB of it was superseded per-commit ccache on `main`; `ccache-mac-*` held 22 entries for 11 products (5.9 GB, about 270 MB each). One macOS refresh writes about 3.4 GB, so two between weekly sweeps push the cache past the limit and older entries are evicted.
-- Fix: delete the superseded entry right after each `main` save (needs `actions: write`), or run the dead-cache sweep after each refresh push.
+**39. The Actions cache is full again.** (fixed)
+- Fixed: after every push to `main` that saves caches, a `cache-sweep` job (`actions: write`) runs `ci_health.py --caches-only --delete-dead-caches`, so superseded entries go as soon as newer ones are saved, not at the weekly check. Run without deleting on 2026-12-03, the sweep found 16 dead entries (3.7 GB). It first runs on `main` after this merges.
 
 **40. `bundle.yml` also pins the Windows toolchain.** (owner's call)
 - Where: [bundle.yml:131](../.github/workflows/bundle.yml#L131), [bundle.yml:136](../.github/workflows/bundle.yml#L136); the owner decision in [ci-audit-2026-11-30.md](ci-audit-2026-11-30.md) names only `native.yml`, `livecut.yml` and `release.yml`

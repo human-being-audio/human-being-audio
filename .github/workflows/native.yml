@@ -363,6 +363,30 @@ jobs:
     with:
       research_gain: ${{ fromJSON(needs.plan.outputs.research_gain) }}
 
+  # A push to main saves new caches; the entries they supersede are never read again. Sweep them now, not at the
+  # weekly CI-health check: two macOS refreshes in a week (about 3.4 GB each) fill the 10 GB quota, and GitHub then
+  # evicts the oldest entries, live ones included. Only the dead are deleted (factory/quality/ci_health.py).
+  cache-sweep:
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [modules, ubuntu, realtime, windows, macos, livecut, website, factory]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            /studio.json
+            /factory/quality/
+          sparse-checkout-cone-mode: false
+      - name: Delete superseded and closed-PR caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 factory/quality/ci_health.py --repo "$GITHUB_REPOSITORY" --caches-only --delete-dead-caches
+
   required:
     name: Studio PR checks
     if: always()
