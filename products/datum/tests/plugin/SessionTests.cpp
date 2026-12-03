@@ -3,6 +3,7 @@
 // their maps, macro names, curves, macros), 1.x sessions, undo steps and balanced gestures.
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "dt/preset.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -114,6 +115,31 @@ TEST_CASE("A Datum session keeps its routes with their maps, macro names, curves
     CHECK(restored.stateStore.modCurves()[1] == curve);
     CHECK(restored.currentParams()[dt::ParamId::macro3] == Approx(0.45f).margin(1e-5f));
     CHECK(restored.stateStore.all() == source.stateStore.all());
+    // Each part is kept once: the curves and pattern without the routes and curves beside them.
+    const auto bundle = source.state.state.getProperty("DatumStateJson").toString();
+    CHECK(bundle.contains("pitchCurve"));
+    CHECK_FALSE(bundle.contains("modMatrix"));
+    CHECK_FALSE(bundle.contains("env1Curve"));
+}
+
+TEST_CASE("An older Datum 2 session, a whole preset where the curves and pattern are, still loads",
+          "[plugin][recall]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor source;
+    dt::Preset older;
+    hba::dsp::insertEnvelopeNode(older.pitchCurve, 0.42f, 0.24f, -0.3f, hba::dsp::EnvSegment::exp);
+    older.pattern.steps[5] = {100, 1, 2};
+    older.routes = {}; // the routes property's are the ones that play
+    auto session = source.state.copyState();
+    session.setProperty("DatumStateJson", juce::String(dt::serializePreset(older)), nullptr);
+    juce::MemoryBlock blob;
+    juce::AudioProcessor::copyXmlToBinary(*session.createXml(), blob);
+
+    dt::PluginProcessor restored;
+    restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(restored.stateStore.pitchCurve() == older.pitchCurve);
+    CHECK(restored.stateStore.pattern() == older.pattern);
+    CHECK(restored.stateStore.routes() == source.stateStore.routes());
 }
 
 TEST_CASE("Route, curve and name edits are each one undo step, with their maps", "[plugin][history]") {

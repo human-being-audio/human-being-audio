@@ -17,7 +17,7 @@ automation and the lane layout come out the same every time, and Live opens it r
     "name": "Datum", "color": 20,
     "preset": "01-neuro-core-52",     // products/<slug>/presets/<preset>.json, or a .json path (relative to this set file); omit for a plain track
     "state": {"refBassMode": "0"},    // plug-in values to override, as the plug-in stores them (real units/indices)
-    "bundle": {"refBassMode": "Off"}, // Datum only: keys in the DatumStateJson bundle
+    "bundle": {"steps": []},          // Datum only: keys in the DatumStateJson bundle (pitchCurve, ampCurve, slots, steps)
     "params": {"punchAmt": 0.72},     // what the set automates: normalised 0..1 start values
     "automation": {"punchAmt": [[0, 0.45], [32, 0.95], [64, 0.9]]},   // [beat, normalised value]
     "lanes": ["punchAmt"],            // lanes to unfold under the track, in order
@@ -80,7 +80,7 @@ instrument, clone an instrument (Tract Form) so the device lands on a MIDI track
   the routes and macro names as the root's `modMatrix` and `macroNames` attributes; strip the old `TorusGlideCurves`.
 - Strike Body: the root may be self-closing; missing PARAMs are added.
 - Lineage: strip `<Print>` (an old print buffer); `LineageCurves@laneNCurve`.
-- Datum: strip `<ClickSample>` (its namespaced attributes break the XML parser); `DatumStateJson` holds the whole
-  preset bundle, so a value you override in `state` should be overridden in `bundle` too.
+- Datum: strip `<ClickSample>` (its namespaced attributes break the XML parser); `DatumStateJson` holds the kick's
+  curves, the kit and the pattern (not the parameters: `state` overrides those on its own).
 - Prism Vein: synthesised root `PrismVein` with `PrismVeinState="2"`, `PrismVeinPresetName`, `chords`, `modMatrix`,
   `macroNames` and a `PrismVeinModCurves` child (the v2 state; see products.md).
