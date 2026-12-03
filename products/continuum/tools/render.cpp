@@ -28,76 +28,20 @@ bool readTextFile(const std::string& path, std::string& out) {
     return true;
 }
 
-std::uint16_t readLe16(const unsigned char* p) {
-    return static_cast<std::uint16_t>(p[0] | (static_cast<std::uint16_t>(p[1]) << 8u));
-}
-
-std::uint32_t readLe32(const unsigned char* p) {
-    return static_cast<std::uint32_t>(p[0] | (static_cast<std::uint32_t>(p[1]) << 8u) |
-                                      (static_cast<std::uint32_t>(p[2]) << 16u) |
-                                      (static_cast<std::uint32_t>(p[3]) << 24u));
-}
-
-// Minimal PCM16 / Float32 WAV loader for CLI input & sidechain testing.
+// A WAV file as left and right (a mono file on both).
 bool readWavFile(const std::string& path, std::vector<float>& left, std::vector<float>& right, double& sampleRate) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
+    const auto wav = hba::core::readWav(path);
+    if (!wav)
         return false;
-    std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (bytes.size() < 44 || std::memcmp(bytes.data(), "RIFF", 4) != 0 || std::memcmp(bytes.data() + 8, "WAVE", 4) != 0)
-        return false;
-
-    std::uint16_t audioFmt = 0, channels = 0, bitsPerSample = 0;
-    std::uint32_t sr = 48000;
-    std::size_t dataOffset = 0, dataSize = 0;
-    for (std::size_t pos = 12; pos + 8 <= bytes.size();) {
-        const std::uint32_t sz = readLe32(bytes.data() + pos + 4);
-        if (std::memcmp(bytes.data() + pos, "fmt ", 4) == 0 && pos + 8 + 16 <= bytes.size()) {
-            audioFmt = readLe16(bytes.data() + pos + 8);
-            channels = readLe16(bytes.data() + pos + 10);
-            sr = readLe32(bytes.data() + pos + 12);
-            bitsPerSample = readLe16(bytes.data() + pos + 22);
-        } else if (std::memcmp(bytes.data() + pos, "data", 4) == 0) {
-            dataOffset = pos + 8;
-            dataSize = std::min<std::size_t>(sz, bytes.size() - dataOffset);
-            break;
-        }
-        pos += 8 + sz + (sz & 1u);
-    }
-    if (dataOffset == 0 || channels == 0 || sr == 0)
-        return false;
-    sampleRate = static_cast<double>(sr);
-    const std::size_t bytesPerSample = bitsPerSample / 8u;
-    if (bytesPerSample == 0)
-        return false;
-    const std::size_t frames = dataSize / (bytesPerSample * channels);
+    const auto channels = static_cast<std::size_t>(wav->channels);
+    const std::size_t frames = wav->interleaved.size() / channels;
     left.resize(frames);
     right.resize(frames);
-    const unsigned char* p = bytes.data() + dataOffset;
     for (std::size_t f = 0; f < frames; ++f) {
-        auto sampleAt = [&](std::size_t ch) -> float {
-            const unsigned char* s = p + (f * channels + std::min<std::size_t>(ch, channels - 1)) * bytesPerSample;
-            if (audioFmt == 3 && bitsPerSample == 32) {
-                float v = 0.0f;
-                std::memcpy(&v, s, 4);
-                return v;
-            }
-            if (audioFmt == 1 && bitsPerSample == 16) {
-                const auto v = static_cast<std::int16_t>(readLe16(s));
-                return static_cast<float>(v) / 32768.0f;
-            }
-            if (audioFmt == 1 && bitsPerSample == 24) {
-                std::int32_t v = static_cast<std::int32_t>(s[0]) | (static_cast<std::int32_t>(s[1]) << 8) |
-                                 (static_cast<std::int32_t>(s[2]) << 16);
-                if (v & 0x800000)
-                    v |= ~0xffffff;
-                return static_cast<float>(v) / 8388608.0f;
-            }
-            return 0.0f;
-        };
-        left[f] = sampleAt(0);
-        right[f] = channels > 1 ? sampleAt(1) : left[f];
+        left[f] = wav->interleaved[f * channels];
+        right[f] = wav->interleaved[f * channels + (channels > 1 ? 1 : 0)];
     }
+    sampleRate = static_cast<double>(wav->sampleRate);
     return true;
 }
 

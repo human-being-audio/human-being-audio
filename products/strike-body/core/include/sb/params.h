@@ -26,7 +26,6 @@ namespace sb {
 
 inline constexpr int kModeCount = 24;
 inline constexpr int kArticulationCount = 4;
-inline constexpr int kScopeSamples = 256;
 inline constexpr int kMacroCount = 8;
 
 enum class ParamKind : std::uint8_t { continuous, choice, toggle };

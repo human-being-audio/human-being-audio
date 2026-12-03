@@ -195,11 +195,9 @@ void Engine::startVoice(Voice& v, Articulation art, double vel, double pitchRati
         setToneFilters(v, true, true);
     }
 
-    // Start a fresh latency-compensated 40 ms transient microscope capture
-    capturingScope_ = true;
-    scopeCaptureSample_ = 0;
-    scopeRmsSum_ = 0.0;
-    scopePeakAbs_ = 0.0;
+    // Measure this hit's lock afresh
+    measuringLock_ = true;
+    lockSample_ = 0;
     lockBandBodySq_ = 0.0;
     lockBandOtherSq_ = 0.0;
     lockBandSumSq_ = 0.0;

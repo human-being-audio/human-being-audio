@@ -13,9 +13,9 @@ namespace dt {
 using AudioStateBundle = Patch;
 
 // The session's non-parameter state, kept in the parameter tree as JSON properties so the host saves it with
-// the parameters: the patch (curves and pattern in "DatumStateJson", the routes, every slot in place, in
-// "DatumRoutesJson", the modulators' curves in "DatumModCurvesJson") and the macros' names
-// ("DatumMacroNamesJson"). Message thread, except pull().
+// the parameters: the patch (the kick's curves and the pattern in "DatumStateJson", the routes, every slot in
+// place, in "DatumRoutesJson", the modulators' curves in "DatumModCurvesJson"), each part once, and the macros'
+// names ("DatumMacroNamesJson"). Message thread, except pull().
 class StateStore {
   public:
     explicit StateStore(juce::AudioProcessorValueTreeState& state);

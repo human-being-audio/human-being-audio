@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <memory>
 
 namespace sb {
 
@@ -60,32 +59,12 @@ PluginProcessor::PluginProcessor()
       presets(state, curves, matrix), values_(state) {
     for (const auto& s : paramSpecs())
         state.addParameterListener(std::string(s.key), this);
-    seedPreviewTelemetry();
 }
 
 PluginProcessor::~PluginProcessor() {
     for (const auto& s : paramSpecs())
         state.removeParameterListener(std::string(s.key), this);
     cancelPendingUpdate();
-}
-
-void PluginProcessor::seedPreviewTelemetry() {
-    const Params params = values_.snapshot();
-    const double curSr = sampleRate_.load(std::memory_order_relaxed);
-    const double sr = curSr > 8000.0 ? curSr : 48000.0;
-    auto preview = std::make_unique<Engine>();
-    preview->prepare(sr, 256, 2);
-    preview->setRoutes(matrix.routes());
-    preview->setCurves(curves.all());
-    std::array<float, 256> l{};
-    std::array<float, 256> r{};
-    preview->process(params, l.data(), r.data(), 0);
-    preview->trigger(Articulation::main, 1.0f, 1.0f);
-    // Render 45 ms silently off the audio thread so the 40 ms Transient Microscope is alive on open.
-    const int blocks = std::max(1, static_cast<int>(std::ceil(0.045 * sr / 256.0)));
-    for (int b = 0; b < blocks; ++b)
-        preview->process(params, l.data(), r.data(), 256);
-    telemetry.publish(preview->telemetry());
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -248,7 +227,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     matrix.reloadFromState();
     presets.reloadFromState();
     history = {};
-    seedPreviewTelemetry();
 }
 
 } // namespace sb

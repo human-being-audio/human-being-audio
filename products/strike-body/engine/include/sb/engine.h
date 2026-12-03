@@ -272,9 +272,6 @@ class Engine {
     hba::dsp::Smoother shellDelSmooth_{};
     hba::dsp::Smoother wireDelSmooth_{};
 
-    // Latency-matching scope delay lines so BODY/SHELL/WIRE align sample-for-sample with SUM!
-    DelayBuf scopeLatBody_{}, scopeLatShell_{}, scopeLatWire_{};
-
     // 16-stage (8 matched pairs) series flat-magnitude all-pass disperser (L/R). The pair budget and corner
     // glide per sample; a pair joins with cleared state as an exact identity (c = -1) and eases to its corner.
     std::array<AllpassPair, kDisperserPairs> dispL_{};
@@ -304,22 +301,15 @@ class Engine {
     hba::dsp::Smoother outGainSmooth_{};
     hba::dsp::Smoother driveSmooth_{};
 
-    // 40 ms transient microscope capture state
-    bool capturingScope_ = false;
-    int scopeCaptureSample_ = 0;
-    int scopeTotalSamples_ = 1920; // 40 ms at 48 kHz
-    double scopeRmsSum_ = 0.0;
-    double scopePeakAbs_ = 0.0;
+    // The lock meter's measurement of the last hit (telemetry_.phaseLockPct), over its first 14 ms
+    bool measuringLock_ = false;
+    int lockSample_ = 0;
     double lockBandBodySq_ = 0.0;
     double lockBandOtherSq_ = 0.0;
     double lockBandSumSq_ = 0.0;
     double lockLpBody_ = 0.0;
     double lockLpOther_ = 0.0;
     int lockWindowSamples_ = 672; // 14 ms transient lock window
-    std::array<float, kScopeSamples> capBody_{};
-    std::array<float, kScopeSamples> capShell_{};
-    std::array<float, kScopeSamples> capWire_{};
-    std::array<float, kScopeSamples> capSum_{};
 
     TelemetrySnapshot telemetry_{};
 };

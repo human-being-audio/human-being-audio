@@ -268,24 +268,27 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### Datum
 
-**66. Datum saves its routes and curves twice.**
+**66. Datum saves its routes and curves twice.** (fixed)
 - Where: [StateStore.cpp:97-99](../products/datum/plugin/src/StateStore.cpp#L97-L99), [StateStore.cpp:105-113](../products/datum/plugin/src/StateStore.cpp#L105-L113)
 - `writeToTree` writes them inside `DatumStateJson` (via `serializePreset`) and again in `DatumRoutesJson` and `DatumModCurvesJson`.
 - Fix: keep one copy, after checking which one recall reads and what older sessions carry.
+- Fixed: Recall read the routes and the modulators' curves only from their own properties, so `DatumStateJson` now holds just the kick's curves and the pattern (`serializeEnvelopesAndPattern`). The copy had been a hazard as well as waste: the bundle was read with the strict preset parser, so a session from a newer Datum with a route this version can't read would have lost its curves and pattern. `parseEnvelopesAndPattern` reads only those, from the new text or the whole preset older sessions kept there. The media skill's `preset2state` writes the same, and its notes no longer say to override parameters in the bundle, which recall never read. Tested both ways.
 
 ### Strike Body
 
-**67. Strike Body still feeds the removed Transient Microscope.**
+**67. Strike Body still feeds the removed Transient Microscope.** (fixed)
 - Where: [telemetry.h:18-23](../products/strike-body/core/include/sb/telemetry.h#L18-L23), [engine.cpp:687-843](../products/strike-body/engine/src/engine.cpp#L687-L843), [PluginProcessor.cpp:33-50](../products/strike-body/plugin/src/PluginProcessor.cpp#L33-L50), [PluginProcessor.cpp:198](../products/strike-body/plugin/src/PluginProcessor.cpp#L198)
 - The engine fills the scope arrays through three scope delay lines and publishes them every block. `seedPreviewTelemetry` renders a whole Engine at construction and on every `setStateInformation` "so the 40 ms Transient Microscope is alive on open". The UI reads only `phaseLockPct` and `modeEnergy`.
 - Fix: keep `phaseLockPct` and `modeEnergy`; drop the scope capture and the seeding.
+- Fixed: The four 256-point waves, `scopePeak`, `crestDb`, `kScopeSamples` and the three latency-matched scope delay lines are gone, along with `seedPreviewTelemetry` and its render of a whole Engine at construction and on every restore. The lock meter now reads the aligned layers directly over the hit's first 14 ms. Before and after, a probe hashed every factory preset's output at 44.1, 48 and 96 kHz, with blocks of 64 and 333, through four hits; all 132 hashes, lock readings and mode energies came out identical.
 
 **68. Every parameter change cancels the export render in Strike Body and Torus Glide.** (fixed)
 - Fixed: Neither `parameterChanged` invalidates the export any more. Each model keys what it rendered and, every editor frame, marks the export stale once what is set differs and has held for 150 ms, as Datum does. Strike Body keys on `anatomyKey`, Torus Glide on the preset fingerprint's hash. Tested: before, automation kept the render from ever finishing.
 
-**69. Strike Body has no test that the editor shows the values that played.**
+**69. Strike Body has no test that the editor shows the values that played.** (fixed)
 - Where: [strike-body tests](../products/strike-body/tests); compare [datum PlayedTests.cpp](../products/datum/tests/ui/PlayedTests.cpp) and [torus-glide UiTruthTests.cpp](../products/torus-glide/tests/ui/UiTruthTests.cpp)
 - Fix: add a played-values truth test like Datum's.
+- Fixed: `tests/ui/PlayedTests.cpp` (`sb_ui_tests`) strikes the harness's model, which runs the real engine, and checks that the next hit the editor draws at rest is the hit the engine plays: every hit-timed destination on all 22 factory presets, then every parameter with macro and Velocity routes and Punch, Tight, Metal and Smack in play. Skipping the performance moves in `restValues` makes it fail.
 
 ### Torus Glide
 
@@ -430,10 +433,11 @@ All items in this section are the owner's call: they set version numbers and wha
 - `softS1Limit` (used by bench, torus-glide, pole-field, lineage, valence, and inside character.h, spice_drive.h, freq_shift.h and svf.h) and `softClip` match for finite input. They differ for NaN input (`softS1Limit` returns NaN, `softClip` 0) and for a ceiling at or below 1e-6 (`softS1Limit` passes x through).
 - Fix: merge them if those two cases may change; it touches many audio paths.
 
-**100. Datum and Ligature compute one-pole coefficients by hand.**
+**100. Datum and Ligature compute one-pole coefficients by hand.** (fixed)
 - Where: [datum engine.cpp:703](../products/datum/engine/src/engine.cpp#L703), [:819](../products/datum/engine/src/engine.cpp#L819), [:1154](../products/datum/engine/src/engine.cpp#L1154), [sketch_synth.h:246](../products/ligature/engine/src/sketch_synth.h#L246); shared [control.h:24](../modules/dsp/include/hba/dsp/control.h#L24)
 - They write `1 - exp(-1/(tau*fs))` where `hba::dsp::onePoleCoef(tau, 1/fs)` exists. The grouping of the division differs, so the last bit can change and bit-exact reference tests could break.
 - Fix: switch, and re-baseline any bit-exact tests.
+- Fixed: The four sites call `hba::dsp::onePoleCoef`. No test held their last bit: Datum's bit-exact tests compare the engine with itself across block sizes and routes, and still pass.
 
 **101. Products keep their own smoother, `hzToMidi` and `toDb`.**
 - Where: [valence engine.cpp:80](../products/valence/engine/src/engine.cpp#L80), [torus-glide played.h:177](../products/torus-glide/ui/src/played.h#L177), [prism-vein pictures.h:25](../products/prism-vein/ui/src/pictures.h#L25), [torus-glide deck.cpp:51](../products/torus-glide/ui/src/deck.cpp#L51), [datum deck.cpp:56](../products/datum/ui/src/deck.cpp#L56), [datum hit_view.cpp:41](../products/datum/ui/src/hit_view.cpp#L41)
@@ -443,10 +447,11 @@ All items in this section are the owner's call: they set version numbers and wha
 **102. Note naming is still implemented three times, and the kit's copy misnames very low notes.** (fixed)
 - Fixed: `value_text` and the kit go through `note_name.h`, `hzToMidi` and `midiToHz`, and `kNoteNames` is gone. Names are unchanged for MIDI 0–127, except 286 float frequencies within 3e-6 of a semitone of a halfway point, where the old single-precision maths picked the wrong neighbour. Below MIDI 0 the kit now reads B-2 for MIDI -1. Tested.
 
-**103. Two render tools have their own WAV reader.**
+**103. Two render tools have their own WAV reader.** (fixed)
 - Where: [pv_render.cpp:36](../products/prism-vein/tools/pv_render.cpp#L36), [continuum render.cpp:42](../products/continuum/tools/render.cpp#L42)
 - `hba_core` has only a writer (`wav.h`).
 - Fix: add a shared `readWav` to `wav.h` and use it in both.
+- Fixed: `hba::core::readWav` reads 16- and 24-bit PCM and 32-bit float, plain or `WAVE_FORMAT_EXTENSIBLE`, and returns nothing for anything else. `pv-render` and `cn-render` use it. Continuum's copy had rendered an extensible or unknown-format file as silence; it now fails with its message. Tested.
 
 **104. Ligature's triple buffer resembles the shared sample exchange.** (checked)
 - Where: [triple_buffer.h](../products/ligature/engine/include/lg/triple_buffer.h), [sample_exchange.h](../modules/dsp/include/hba/dsp/sample_exchange.h)

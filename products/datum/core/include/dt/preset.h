@@ -50,6 +50,12 @@ std::optional<MacroNames> parseMacroNames(std::string_view json);
 std::string serializeMacroNames(const MacroNames& names);
 std::optional<ModCurves> parseModCurves(std::string_view json);
 std::string serializeModCurves(const ModCurves& curves);
+// The kick's pitch and amp curves and the kit's pattern on their own, for session state: the routes, the
+// modulators' curves and the macro names have their own. The parser also reads the whole preset older sessions
+// kept there, and takes only these from it: a route it cannot read does not lose the curves. The patch's other
+// parts are their defaults; nullopt if the text is not a JSON object.
+std::string serializeEnvelopesAndPattern(const Patch& patch);
+std::optional<Patch> parseEnvelopesAndPattern(std::string_view json);
 
 // "env1Curve", "env2Curve", "lfoCurve"
 std::string_view modCurveKey(int modulator);

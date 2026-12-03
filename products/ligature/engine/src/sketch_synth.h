@@ -6,6 +6,7 @@
 
 #include "lg/nonblocking.h"
 
+#include <hba/dsp/control.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/oscillator.h>
 #include <hba/dsp/pitch.h>
@@ -243,7 +244,7 @@ class SketchSynth {
         hba::dsp::SvfState filter;
     };
 
-    double coef(double seconds) const noexcept LG_NONBLOCKING { return 1.0 - std::exp(-1.0 / (seconds * sr_)); }
+    double coef(double seconds) const noexcept LG_NONBLOCKING { return hba::dsp::onePoleCoef(seconds, 1.0 / sr_); }
 
     double renderVoice(Voice& v) noexcept LG_NONBLOCKING {
         ++v.age;
