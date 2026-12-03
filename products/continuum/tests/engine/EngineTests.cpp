@@ -10,8 +10,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
+#include <memory>
 #include <vector>
 
 using namespace cn;
@@ -744,4 +746,76 @@ TEST_CASE("Engine C Giant-FFT Spectral Echo wraps pre-echoes sample-exact on bea
     INFO("172 BPM pre-echo expected=" << expectedPre << " actual=" << bestIdx << " peak=" << bestPeak);
     CHECK(bestPeak > 0.15f);
     CHECK(std::abs(bestIdx - expectedPre) <= 96);
+}
+
+TEST_CASE("A new sculpture fades in from the one it replaces instead of jumping mid-loop", "[engine][precision]") {
+    // Worst case: the new loop is the old one inverted. A hard swap mid-loop jumps by up to twice the amplitude;
+    // the fade passes through zero. Re-renders land like this while a macro sweeps Warp or Spread.
+    constexpr double kSr = 48000.0;
+    constexpr double kBpm = 172.0;
+    Engine eng;
+    eng.prepare(kSr, 128, 2048);
+    eng.setRoutes(ModRoutes{});
+    Params p = Params::defaults();
+    p[ParamId::engineMode] = static_cast<float>(EngineMode::sculpt);
+    p[ParamId::morph] = 1.0f;
+    p[ParamId::mix] = 1.0f;
+    p[ParamId::subShield] = 0.0f;
+    p[ParamId::limit] = 0.0f;
+    p[ParamId::transientBypass] = 0.0f;
+    p[ParamId::sculptSync] = 1.0f;
+
+    auto loop = [&](float sign) {
+        auto b = std::make_shared<SculptBuffer>();
+        b->sampleRate = kSr;
+        b->bpm = kBpm;
+        b->bars = 2;
+        b->phraseBeats = 8.0;
+        b->fftSize = 2048;
+        b->length = static_cast<int>(std::lround(8.0 * 60.0 / kBpm * kSr));
+        b->left.resize(static_cast<std::size_t>(b->length));
+        for (int i = 0; i < b->length; ++i)
+            b->left[static_cast<std::size_t>(i)] =
+                sign * static_cast<float>(0.4 * std::sin(kTwoPi * 220.0 * static_cast<double>(i) / kSr));
+        b->right = b->left;
+        return SculptHandle(b);
+    };
+
+    Transport tr{};
+    tr.bpm = kBpm;
+    tr.playing = true;
+    std::vector<float> out;
+    auto run = [&](int blocks) {
+        for (int b = 0; b < blocks; ++b) {
+            std::array<float, 128> bl{}, br{};
+            eng.process(p, tr, bl.data(), br.data(), 128);
+            tr.ppq += 128.0 * kBpm / 60.0 / kSr;
+            for (float s : bl) {
+                REQUIRE(std::isfinite(s));
+                out.push_back(s);
+            }
+        }
+    };
+
+    eng.publishSculpt(loop(1.0f));
+    run(160); // 0.43 s: the swap below lands at a loop position where the sine is about -0.28, not a zero crossing
+    const std::size_t swapAt = out.size();
+    eng.publishSculpt(loop(-1.0f));
+    run(120);
+
+    auto rmsOf = [&](std::size_t from, std::size_t n) {
+        double acc = 0.0;
+        for (std::size_t i = from; i < from + n; ++i)
+            acc += static_cast<double>(out[i]) * out[i];
+        return std::sqrt(acc / static_cast<double>(n));
+    };
+    float maxStep = 0.0f;
+    for (std::size_t i = swapAt - 2048; i < out.size(); ++i)
+        maxStep = std::max(maxStep, std::abs(out[i] - out[i - 1]));
+    const double before = rmsOf(swapAt - 4800, 4800);
+    const double after = rmsOf(out.size() - 4800, 4800);
+    INFO("max step " << maxStep << ", rms before " << before << ", after " << after);
+    CHECK(before > 0.1);
+    CHECK(maxStep < 0.03f); // the sine's own largest step is 0.4 * 2pi * 220 / 48000 = 0.0115
+    CHECK(after == Catch::Approx(before).epsilon(0.05));
 }
