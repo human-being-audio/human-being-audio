@@ -8,6 +8,7 @@
 #include "panels.h"
 #include "score.h"
 
+#include <hba/core/note_name.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/play.h>
@@ -76,12 +77,6 @@ std::string noteValue(float steps) {
     char out[24];
     std::snprintf(out, sizeof out, "%.2f beats", static_cast<double>(steps) / 4.0);
     return out;
-}
-
-std::string noteText(int pitch) {
-    static constexpr std::array<const char*, 12> kNames{"C",  "C#", "D",  "D#", "E",  "F",
-                                                        "F#", "G",  "G#", "A",  "A#", "B"};
-    return std::string(kNames[static_cast<std::size_t>(mod12(pitch))]) + std::to_string(pitch / 12 - 1);
 }
 
 // "bar 2, beat 3" from steps into the item.
@@ -1309,11 +1304,12 @@ class ScoreView final : public visage::Frame, public Live {
                 return partName(kLaneRoles[lane]) + ": click for its page";
             const auto& n = scoreOf(ctx_).notes(ctx_, ctx_.item)[static_cast<std::size_t>(index)];
             if (n.velocity <= 0)
-                return noteText(n.pitch) + "  not played (velocity 0%)";
-            std::string out = noteText(n.pitch) + "  \xc2\xb7  velocity " + std::to_string(n.velocity) +
+                return hba::core::midiNoteName(n.pitch) + "  not played (velocity 0%)";
+            std::string out = hba::core::midiNoteName(n.pitch) + "  \xc2\xb7  velocity " + std::to_string(n.velocity) +
                               "  \xc2\xb7  " + noteValue(n.off - n.on) + "  \xc2\xb7  " + whereText(n.on);
             if (n.moved())
-                out += "  \xc2\xb7  written " + noteText(n.writtenPitch) + " at " + whereText(n.writtenOn);
+                out +=
+                    "  \xc2\xb7  written " + hba::core::midiNoteName(n.writtenPitch) + " at " + whereText(n.writtenOn);
             if (n.pinned)
                 out += "  \xc2\xb7  pinned";
             return out;

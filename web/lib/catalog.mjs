@@ -298,7 +298,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "12 Real-Time Modular FX & Drawable Poly-ADAA2 LUT Lab",
-        "Load two serial slots per lane from twelve zero-allocation processors: Drawable LUT-ADAA2 waveshaper (256-bin piecewise-linear closed-form F1/F2 antiderivatives compiled from any user-drawn curve), Audio-Rate Loopback Self-PM, Schumann PLL Chaos Harmonizer, SAV Nonlinear Modal Collision Rattle, 14-Pole Z-Plane Morphing Filterbank, Post-Pole-1 Ladder / Staggered 5-Band Talking Filter, Spice ADAA2 + Buchla 259 Folder, 16-Stage Exact-Unity Allpass Transient Chirp, Bode Elliptic Hilbert Shifter, Key-Tracked Rate+Follow, and 12-Pole Phaser.",
+        "Load two serial slots per lane from eleven zero-allocation processors: Drawable LUT-ADAA2 waveshaper (256-bin piecewise-linear closed-form F1/F2 antiderivatives compiled from any user-drawn curve), Audio-Rate Loopback Self-PM, Schumann PLL Chaos Harmonizer, SAV Nonlinear Modal Collision Rattle, 14-Pole Z-Plane Morphing Filterbank, Post-Pole-1 Ladder / Staggered 5-Band Talking Filter, Spice ADAA2 + Buchla 259 Folder, 16-Stage Exact-Unity Allpass Transient Chirp, Bode Elliptic Hilbert Shifter, Key-Tracked Rate+Follow, and 12-Pole Phaser.",
       ],
       [
         "Cross-Lane Ring Feedback, Master Bus & 32-Slot MapCurve Matrix",

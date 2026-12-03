@@ -96,16 +96,4 @@ inline void showCopyABMenu(bool isSlotB, visage::Frame* anchor, CopyFn&& onCopy,
     menu.show(anchor);
 }
 
-template <typename ButtonT>
-inline void syncHistoryButtons(ButtonT& undo, ButtonT& redo, ButtonT& ab, bool canUndo, bool canRedo, bool isSlotB,
-                               unsigned slotAAccent, unsigned slotBAccent, unsigned enabledAccent = colour::textDim,
-                               unsigned disabledAccent = colour::textFaint) {
-    undo.setEnabledState(canUndo);
-    redo.setEnabledState(canRedo);
-    undo.setAccent(canUndo ? enabledAccent : disabledAccent);
-    redo.setAccent(canRedo ? enabledAccent : disabledAccent);
-    ab.setLabel(isSlotB ? "B" : "A");
-    ab.setAccent(isSlotB ? slotBAccent : slotAAccent);
-}
-
 } // namespace hba::ui

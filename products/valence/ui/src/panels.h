@@ -14,7 +14,6 @@
 
 namespace vl::ui {
 
-// A frame that ticks with the editor and owns its children.
 // Valence's voicing, in the kit's standard words (the Output page, the macro bar's summary). It has no
 // separate portamento mode: its glide applies to every note (legato modes glide only when tied).
 inline hba::kit::Voicing voicing() {
@@ -31,6 +30,7 @@ inline hba::kit::Voicing voicing() {
     return v;
 }
 
+// A frame that ticks with the editor and owns its children.
 class Panel : public visage::Frame, public Live {
   public:
     explicit Panel(Context& context) : context_(context) { context_.live.push_back(this); }

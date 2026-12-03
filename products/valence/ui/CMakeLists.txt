@@ -4,7 +4,6 @@ add_embedded_resources(vl_ui_brand "vl_brand.h" "vl::ui::brand"
 add_library(vl_ui STATIC
     include/vl/ui/editor.h
     include/vl/ui/model.h
-    src/anim.h
     src/bench.cpp
     src/controls.h
     src/deck.cpp

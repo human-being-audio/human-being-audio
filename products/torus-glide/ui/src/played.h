@@ -12,6 +12,7 @@
 
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/crossover.h>
+#include <hba/dsp/pitch.h>
 
 #include <algorithm>
 #include <cmath>
@@ -174,6 +175,6 @@ inline double outputTransferDb(double db, bool limiter) {
 }
 
 inline double hzToMidi(double hz) { return 69.0 + 12.0 * std::log2(std::max(hz, 1.0e-3) / 440.0); }
-inline double midiToHz(double midi) { return 440.0 * std::exp2((midi - 69.0) / 12.0); }
+using hba::dsp::midiToHz;
 
 } // namespace tg::ui

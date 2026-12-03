@@ -113,8 +113,8 @@ export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:39-43
 //   Post-lattice Mid passes unfiltered at subSplit -> Sub + WetMid == exact 0.00 dB LR4_AP!
 //   Post-lattice Side runs LR4_HP(subSplit) so sub band stays < -65 dB strictly mono!`;
 
-export const CPP_ADAA = `// modules/dsp/include/hba/dsp/adaa.h:100-124 (TanhShaper ADAA2)
-static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+export const CPP_ADAA = `// modules/dsp/include/hba/dsp/adaa.h:98-122 (TanhShaper ADAA2)
+static double ad1(double u) noexcept HBA_NONBLOCKING {
     const double a = std::abs(u);
     if (a <= 0.5) { // Maclaurin polynomial eliminates cancellation near 0
         const double u2 = u * u;
@@ -124,7 +124,7 @@ static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
     }
     return a + std::log1p(std::exp(-2.0 * a)) - kLn2;
 }
-static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+static double ad2(double u) noexcept HBA_NONBLOCKING {
     const double a = std::abs(u);
     // Landen-transformed dilogarithm Li_2(-e^{-2|u|}) gives ~1e-15 seam continuity
     const double x = std::exp(-2.0 * a);

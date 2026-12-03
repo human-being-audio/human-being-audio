@@ -18,7 +18,7 @@ inline float clampParam(float real, float low, float high, float def, bool isCon
     return isContinuous ? clamped : std::round(clamped);
 }
 
-// Log/power curve used by Tract Form, Pole Field, Cutline, Lineage, and Valence:
+// Log/power curve shared by the products' parameters and the studio kit's controls:
 // skew == 0.0f selects logarithmic mapping; otherwise real = low + span * norm^skew.
 inline float toNormalisedLogSkew(float real, float low, float high, float def, float skew,
                                  bool isContinuous) noexcept HBA_NONBLOCKING {
@@ -45,28 +45,6 @@ inline float fromNormalisedLogSkew(float norm, float low, float high, float def,
         real = low + (high - low) * (usePow ? std::pow(n, skew) : n);
     }
     return clampParam(real, low, high, def, isContinuous);
-}
-
-// JUCE NormalisableRange skew convention used by Torus Glide, Strike Body, Datum, and Prism Vein:
-// norm = lin^skew, lin = norm^(1/skew).
-inline float toNormalisedJuceSkew(float real, float low, float high, float def, float skew,
-                                  bool isContinuous) noexcept HBA_NONBLOCKING {
-    const float value = clampParam(real, low, high, def, isContinuous);
-    const float span = high - low;
-    if (span <= 0.0f)
-        return 0.0f;
-    const float linear = std::clamp((value - low) / span, 0.0f, 1.0f);
-    if (!isContinuous || !std::isfinite(skew) || skew <= 0.0f || skew == 1.0f)
-        return linear;
-    return std::pow(linear, skew);
-}
-
-inline float fromNormalisedJuceSkew(float norm, float low, float high, float def, float skew,
-                                    bool isContinuous) noexcept HBA_NONBLOCKING {
-    const float n = std::clamp(std::isfinite(norm) ? norm : 0.0f, 0.0f, 1.0f);
-    const bool usePow = isContinuous && std::isfinite(skew) && skew > 0.0f && skew != 1.0f;
-    const float linear = usePow ? std::pow(n, 1.0f / skew) : n;
-    return clampParam(low + linear * (high - low), low, high, def, isContinuous);
 }
 
 } // namespace hba::core

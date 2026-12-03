@@ -89,8 +89,6 @@ EngineRate engineRate(float hz, double sampleRate, int factor) {
     return r;
 }
 
-float harmonicPosition(float harmonic) { return std::log(harmonic) / std::log(kSculptTop); }
-
 // The engine's models (engine/src/voice_core.h), without their DC offsets so
 // every model fills the same -1..1 band.
 GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseDegrees, float pmIndex, float shape) {

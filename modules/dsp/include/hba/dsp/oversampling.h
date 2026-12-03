@@ -12,6 +12,7 @@
 #include <hba/dsp/nonblocking.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 
 #include "hiir/Downsampler2xFpu.h"

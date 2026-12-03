@@ -65,24 +65,4 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
     return clampValue(s, static_cast<float>(*value));
 }
 
-PadCaptions padCaptions(PadProgram program) noexcept HBA_NONBLOCKING {
-    switch (program) {
-    case PadProgram::spiral:
-        return {"Spiral", "Velocity", "Bell & Air"};
-    case PadProgram::mobius:
-        return {"M\xc3\xb6"
-                "bius",
-                "Torus Flow", "Gravity & Halo"};
-    case PadProgram::copedent:
-        return {"Copedent", "Chord Morph", "Stagger & Air"};
-    case PadProgram::abyss:
-        return {"Abyss", "Sub Dive", "Drive & Bite"};
-    case PadProgram::risset:
-        return {"Risset", "Pulse Gate", "Filter Focus"};
-    case PadProgram::voidSpace:
-        return {"Void", "Manifold Halo", "Detune & Width"};
-    }
-    return {"Spiral", "Velocity", "Bell & Air"};
-}
-
 } // namespace tg

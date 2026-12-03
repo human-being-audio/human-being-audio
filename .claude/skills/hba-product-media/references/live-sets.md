@@ -82,4 +82,5 @@ instrument, clone an instrument (Tract Form) so the device lands on a MIDI track
 - Lineage: strip `<Print>` (an old print buffer); `LineageCurves@laneNCurve`.
 - Datum: strip `<ClickSample>` (its namespaced attributes break the XML parser); `DatumStateJson` holds the whole
   preset bundle, so a value you override in `state` should be overridden in `bundle` too.
-- Prism Vein: synthesised root `PrismVein` with `PrismVeinPresetName` and `PrismVeinChordMask` (bit 0 = C).
+- Prism Vein: synthesised root `PrismVein` with `PrismVeinState="2"`, `PrismVeinPresetName`, `chords`, `modMatrix`,
+  `macroNames` and a `PrismVeinModCurves` child (the v2 state; see products.md).

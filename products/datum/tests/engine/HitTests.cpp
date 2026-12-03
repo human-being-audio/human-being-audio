@@ -365,7 +365,7 @@ TEST_CASE("Where the grid resolves the sweep, its strongest partial is the drawn
 TEST_CASE("Each layer of the hit falls 60 dB when the formulas say", "[engine][hit]") {
     // Each line the stage draws ends where its part falls 60 dB, measured as RMS over 1 ms windows against the
     // formula's power over the same windows: the fundamental (the sub alone) against the envelope that shapes it
-    // (kick::envelope, as kick::envelopeEndSeconds scans it), the impact against its parts' levels added
+    // (kick::envelope), the impact against its parts' levels added
     // (kick::impactRms). No click sample. Also printed, as set: the whole core (its body's partials and cavity, and
     // an asymmetric shaper's DC blocker settling after the hit, ring on past the envelope).
     constexpr double kCoreToleranceSec = 0.0035, kImpactTolerance = 0.12; // 1 ms windows

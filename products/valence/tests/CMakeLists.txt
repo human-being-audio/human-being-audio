@@ -6,7 +6,7 @@ if(VL_BUILD_TESTS)
 
     add_executable(vl_engine_tests engine/EngineTests.cpp)
     hba_build_for_host_only(vl_engine_tests)
-    target_link_libraries(vl_engine_tests PRIVATE vl_engine_internal vl_core Catch2::Catch2WithMain vl_warnings)
+    target_link_libraries(vl_engine_tests PRIVATE vl_engine_internal Catch2::Catch2WithMain vl_warnings)
     target_compile_definitions(vl_engine_tests PRIVATE VL_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets")
     if(HBA_RTSAN)
         hba_realtime_suite(vl_engine_tests "[engine]~[benchmark]")

@@ -145,7 +145,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     virtual ExportState exportState(ExportKind /*kind*/) const { return ExportState::idle; }
     virtual void renderExport(ExportKind /*kind*/) {}
     virtual void dragExport(ExportKind /*kind*/) {}
-    virtual std::string exportStatus() const { return {}; }
 
     // A library fingerprint for preset `index`: a key for its content and a job (run on a worker thread) that
     // measures its groove. False when it cannot be measured.

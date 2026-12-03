@@ -39,7 +39,6 @@ struct StyleInfo {
 
 std::span<const StyleInfo> styleCatalog(Role r) noexcept;
 std::span<const std::string_view> styleNames(Role r) noexcept;
-std::span<const std::string_view> styleCategories(Role r) noexcept;
 bool styleIsOff(Role r, int style) noexcept;
 bool rateApplies(Role r, int style) noexcept;
 

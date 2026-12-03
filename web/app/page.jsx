@@ -16,7 +16,7 @@ import {
   storeKey,
 } from "../lib/store.mjs";
 import Hero from "./Hero";
-import { ProductGallery, ProductVideo } from "./ProductMedia";
+import { CARD_SIZES, ProductGallery, ProductVideo } from "./ProductMedia";
 import ShowcasePlayer from "./ShowcasePlayer";
 
 export const revalidate = 60;
@@ -51,7 +51,7 @@ function Product({ product, release, unavailable }) {
           <Image
             src={PRODUCT_IMAGES[slug]}
             alt={product.alt}
-            sizes="(max-width: 800px) 93vw, (max-width: 1152px) 92vw, 760px"
+            sizes={CARD_SIZES}
             className="studio-interface"
           />
         )}
@@ -292,9 +292,10 @@ export default async function Page() {
               <div className="faq__body">
                 Close your host and open the signed, notarized PKG. It installs
                 the Audio Unit (Audio Unit Music Effect for Livecut Redux, Pole
-                Field and Prism Vein, Audio Unit MIDI FX for Cutline and
-                Ligature) and VST3 in the system Audio Plug-Ins folder and the
-                standalone in Applications. All eleven plugins require macOS 12 or
+                Field, Prism Vein, Continuum and Bench, Audio Unit MIDI FX for
+                Cutline and Ligature) and VST3 in the system Audio Plug-Ins
+                folder and the standalone in Applications. All thirteen plugins
+                require macOS 12 or
                 later and contain universal Apple Silicon and Intel binaries.
                 <p>
                   If Tract Form still shows the old publisher, quit your host.

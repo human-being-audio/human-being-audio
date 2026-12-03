@@ -7,10 +7,10 @@ way a jungle or drum & bass producer would re-edit a break. It is based on
 Nick Collins' [BBCut](https://composerprogrammer.com/bbcut2.html) library for
 SuperCollider.
 
-CutProc11, WarpCut and SQPusher come from BBCut. Bounce is new to this port.
-It cuts the way 2020s club music does: triplet bounces against a straight beat,
-a ratchet that climbs in semitones to close each phrase, and the odd halftime
-bar.
+CutProc11, WarpCut and SQPusher come from BBCut; Bounce, Rush and Loops are
+new to this port. Bounce cuts the way 2020s club music does: triplet bounces
+against a straight beat, a ratchet that climbs in semitones to close each
+phrase, and the odd halftime bar.
 
 This repository is a ground-up port of Remy Muller's original Livecut plugin to
 [JUCE 9](https://juce.com) as a native 64-bit **VST3**, **AU** and

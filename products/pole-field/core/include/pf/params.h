@@ -547,8 +547,6 @@ inline float toNormalised(const ParamSpec& s, float real) noexcept PF_NONBLOCKIN
 inline float fromNormalised(const ParamSpec& s, float norm) noexcept PF_NONBLOCKING {
     return hba::core::fromNormalisedLogSkew(norm, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
-// Kept for callers written before the shared names.
-inline float clampToRange(const ParamSpec& s, float v) noexcept PF_NONBLOCKING { return clampValue(s, v); }
 
 // How a parameter's value reads as text (hba/core/value_text.h): a bipolar range carries a sign; the sub split
 // shows its note.
@@ -577,7 +575,6 @@ struct Params {
         return std::clamp(static_cast<int>(std::lround((*this)[id])), static_cast<int>(s.min), static_cast<int>(s.max));
     }
     bool on(ParamId id) const noexcept PF_NONBLOCKING { return (*this)[id] >= 0.5f; }
-    bool flag(ParamId id) const noexcept PF_NONBLOCKING { return on(id); }
     void set(ParamId id, float v) noexcept PF_NONBLOCKING { (*this)[id] = clampValue(spec(id), v); }
 
     bool operator==(const Params&) const = default;

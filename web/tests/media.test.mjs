@@ -20,6 +20,7 @@ const { PRODUCT_IMAGES } = await import("../lib/productImages.mjs");
 const PUBLIC = path.resolve(import.meta.dirname, "../public");
 const VIDEO_BUDGET = 12 * 1024 * 1024; // per encode; the page only fetches one, and only on play
 const IMAGE_BUDGET = 400 * 1024;
+const SCREENSHOT_BUDGET = 2 * 1024 * 1024; // lib/productImages.mjs originals
 
 const file = (src) => path.join(PUBLIC, src);
 
@@ -109,6 +110,10 @@ test("every product card shows a demo video or a fallback interface screenshot",
   }
   for (const [slug, image] of Object.entries(PRODUCT_IMAGES)) {
     assert.ok(PRODUCT_SLUGS.includes(slug), `Unknown product ${slug}`);
-    assert.ok(existsSync(fileURLToPath(image.src)), `${slug} screenshot ${image.src} is missing`);
+    assert.ok(!PRODUCT_MEDIA[slug]?.video, `${slug} has a video, so its screenshot is never shown: drop it`);
+    const screenshot = fileURLToPath(image.src);
+    assert.ok(existsSync(screenshot), `${slug} screenshot ${image.src} is missing`);
+    // next/image decodes the original on every build; a 5K interface PNG compresses to well under this.
+    assert.ok(statSync(screenshot).size <= SCREENSHOT_BUDGET, `${slug} screenshot is over budget: recompress it`);
   }
 });

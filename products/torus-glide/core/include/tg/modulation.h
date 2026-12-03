@@ -204,12 +204,6 @@ inline double mobiusMorph(const Params& params, const ModRoutes& routes, const M
     return std::clamp(static_cast<double>(params[ParamId::morph]), info.min, info.max) + info.reach * sum;
 }
 
-// The parameters as the routes move them for `sources`, wrapping destinations shown wrapped: what a control's
-// modulation ring shows.
-inline Params modulated(const Params& params, const ModRoutes& routes, const ModSourceValues& sources) noexcept {
-    return hba::core::modulatedParams(params, kModDests, modSums(routes, sources));
-}
-
 // The velocity of every note Torus Glide plays for itself: the audition, the WAV bounce, the dragged MIDI file and the
 // editor's pictures at rest. One value, so what is dragged out is what the pictures show.
 inline constexpr float kShownVelocity = 0.95f;

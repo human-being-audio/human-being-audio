@@ -10,6 +10,8 @@
 #include "pv/nonblocking.h"
 #include "pv/params.h"
 
+#include <hba/dsp/control.h>
+
 #include <array>
 #include <cmath>
 #include <complex>
@@ -51,13 +53,13 @@ inline double modeT60Seconds(double hz, double decayMs, double damp) noexcept PV
 // The TPT state-variable filter's damping k (= 1/Q) that makes its digital poles decay 60 dB in `t60` seconds at
 // `hz` (g = tan(pi hz / fs)): the pole radius r = sqrt((1 + g^2 - g k) / (1 + g^2 + g k)) with r^(fs t60) = 1e-3.
 inline double svfKForT60(double hz, double t60, double sampleRate) noexcept PV_NONBLOCKING {
-    const double g = std::tan(3.14159265358979323846 * std::clamp(hz, 1.0, 0.49 * sampleRate) / sampleRate);
+    const double g = std::tan(hba::dsp::kPi * std::clamp(hz, 1.0, 0.49 * sampleRate) / sampleRate);
     const double rho = std::pow(10.0, -6.0 / (sampleRate * std::max(t60, 1.0e-4)));
     return std::clamp((1.0 + g * g) * (1.0 - rho) / (g * (1.0 + rho)), 1.0e-7, 2.0);
 }
 // A mode's -3 dB bandwidth for its T60 (Hz): a ring that lasts longer is narrower, ln(1000) / (pi T60).
 inline double modeBandwidthHz(double t60) noexcept PV_NONBLOCKING {
-    return 6.907755278982137 / (3.14159265358979323846 * std::max(t60, 1.0e-4));
+    return 6.907755278982137 / (hba::dsp::kPi * std::max(t60, 1.0e-4));
 }
 // Each mode's level is raised by sqrt(kModeRefBandwidthHz / bandwidth), so a narrow mode gives back about as much of
 // a broad sound as a wide one: Decay changes the ring, not the loudness, and the level matcher has little left to do.

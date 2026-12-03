@@ -20,6 +20,7 @@ if(CN_BUILD_TESTS)
             target_sources(cn_plugin_tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/MacFileDropTests.mm")
         endif()
         target_link_libraries(cn_plugin_tests PRIVATE Continuum Catch2::Catch2WithMain cn_warnings)
+        target_compile_definitions(cn_plugin_tests PRIVATE CN_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets")
         catch_discover_tests(cn_plugin_tests DISCOVERY_MODE PRE_TEST)
 
         file(GLOB CN_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")

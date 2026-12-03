@@ -34,27 +34,6 @@ double deterministicHash(std::uint32_t x) {
     return static_cast<double>(x & 0x00ffffffu) / static_cast<double>(0x01000000u);
 }
 
-void computeWaveformPeaks(const float* left, const float* right, int length,
-                          std::array<float, kSculptWavePoints>& out) {
-    out.fill(0.0f);
-    if (length <= 0)
-        return;
-    float maxPeak = 1.0e-5f;
-    for (int i = 0; i < kSculptWavePoints; ++i) {
-        const int a = static_cast<int>((static_cast<std::int64_t>(i) * length) / kSculptWavePoints);
-        const int b =
-            std::max(a + 1, static_cast<int>((static_cast<std::int64_t>(i + 1) * length) / kSculptWavePoints));
-        float p = 0.0f;
-        for (int s = a; s < std::min(b, length); ++s)
-            p = std::max(p, 0.5f * (std::abs(left[s]) + std::abs(right[s])));
-        out[static_cast<std::size_t>(i)] = p;
-        maxPeak = std::max(maxPeak, p);
-    }
-    const float inv = 1.0f / maxPeak;
-    for (float& v : out)
-        v = std::clamp(v * inv, 0.0f, 1.0f);
-}
-
 void computeSpectrogramHeatmap(const float* left, const float* right, int length, double sampleRate,
                                std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows>& out) {
     out.fill(0);
@@ -458,7 +437,6 @@ SculptSource analyzeSculptSource(const float* left, const float* right, int numS
         src.specR[k] = {static_cast<float>(bufR[k].real()), static_cast<float>(bufR[k].imag())};
     }
 
-    computeWaveformPeaks(src.origL.data(), src.origR.data(), capped, src.origPeaks);
     computeSpectrogramHeatmap(src.origL.data(), src.origR.data(), capped, src.sampleRate, src.origHeatmap);
     return src;
 }
@@ -736,8 +714,6 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
     out.mode = mode;
     out.label = source.label;
     out.origHeatmap = source.origHeatmap;
-    out.origPeaks = source.origPeaks;
-    computeWaveformPeaks(out.left.data(), out.right.data(), phraseLen, out.sculptPeaks);
     computeSpectrogramHeatmap(out.left.data(), out.right.data(), phraseLen, sr, out.sculptHeatmap);
 
     out.shiftCount = 0;

@@ -39,20 +39,6 @@ const std::vector<Shape>& factoryShapes();
 inline constexpr std::string_view kUserBank = "Yours";
 std::string shapeKey(std::string_view bank, std::string_view name);
 
-// The shape library over a page: banks down the left, the shapes as tiles, the one playing lit with its
-// playhead. A click plays a shape (one undo step: the curve, the modulator switched to it, and its length if
-// it was made for one) and leaves the browser open to try the next; a double click plays it and closes.
-// Save, rename, star and delete from here. `close` is called when it should be hidden.
-std::unique_ptr<Panel> makeShapeBrowser(Context& context, int curve, std::function<void()> close);
-
-// The shape a modulator plays, by name, with the previous and next shapes of its bank a click away, a star,
-// Save and Browse. `browse` opens the browser.
-std::unique_ptr<Panel> makeShapeStrip(Context& context, int curve, std::function<void()> browse);
-
-// Saves the curve as a new shape of the player's own ("Shape 3", or `name`), with its length if the product
-// reports one. Returns the name it was saved under, or empty when it could not be saved.
-std::string saveShape(Context& context, int curve, std::string name = {});
-
 // The kit's half of a modulator page: the editor in the centre, the shape strip under the values on the
 // right (its fourth row) and the browser over the whole page, opened from the strip. A product puts its
 // choices on the left and its values (length, speed, phase, swing, depth...) in the right column's first

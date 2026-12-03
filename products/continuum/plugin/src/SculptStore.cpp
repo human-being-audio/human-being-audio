@@ -36,13 +36,6 @@ std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows> SculptStore::heatmap
     return {};
 }
 
-std::array<float, kSculptWavePoints> SculptStore::peaks() const {
-    const juce::ScopedLock sl(lock_);
-    if (currentSculpt_ && currentSculpt_->valid())
-        return currentSculpt_->sculptPeaks;
-    return {};
-}
-
 std::array<SculptBuffer::PeakShift, 16> SculptStore::shifts() const {
     const juce::ScopedLock sl(lock_);
     if (currentSculpt_ && currentSculpt_->valid())

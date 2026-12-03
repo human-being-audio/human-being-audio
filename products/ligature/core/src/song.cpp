@@ -92,11 +92,6 @@ constexpr std::array<std::string_view, 11> kMelodyStyles{
 constexpr std::array<std::string_view, 11> kArpStyles{
     "Up 16ths", "Pluck 8ths", "Counter", "Pendulum", "Cascade", "Euclidean", "Poly 3:4", "Gate", "Alberti", "Harp", "Off"};
 
-constexpr std::array<std::string_view, 3> kChordCategories{"Sustain", "Groove", "Motion"};
-constexpr std::array<std::string_view, 3> kBassCategories{"Foundation", "Groove", "Melodic"};
-constexpr std::array<std::string_view, 3> kMelodyCategories{"Lead", "Riff", "Textural"};
-constexpr std::array<std::string_view, 3> kArpCategories{"Classic", "Rhythmic", "Harmonic"};
-
 constexpr std::array<std::string_view, kRoleCount> kRoleNames{"Chords", "Bass", "Melody", "Arp"};
 constexpr std::array<std::string_view, 6> kStutterNames{"none", "r32", "r64", "gate", "accent", "fill"};
 constexpr std::array<std::string_view, 6> kGrooveLabels{"Off", "Roll 1/32", "Roll 1/64", "Rest", "Accent", "Fill"};
@@ -267,21 +262,6 @@ std::span<const std::string_view> styleNames(Role r) noexcept {
         return kMelodyStyles;
     case Role::arp:
         return kArpStyles;
-    default:
-        return {};
-    }
-}
-
-std::span<const std::string_view> styleCategories(Role r) noexcept {
-    switch (r) {
-    case Role::chords:
-        return kChordCategories;
-    case Role::bass:
-        return kBassCategories;
-    case Role::melody:
-        return kMelodyCategories;
-    case Role::arp:
-        return kArpCategories;
     default:
         return {};
     }

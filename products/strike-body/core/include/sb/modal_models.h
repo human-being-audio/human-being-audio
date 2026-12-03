@@ -48,7 +48,7 @@ inline constexpr ModalGeometry kKirchhoffPlate{
     {0, 1, 2, 1, 3, 2, 4, 3, 5, 2, 4, 6, 3, 5, 4, 7, 5, 6, 4, 7, 6, 8, 5, 7},
 };
 
-// 3. Pure Circular Drumhead: analytical Bessel J_m(alpha_mn) membrane roots (toms, timpani, kicks)
+// 3. Pure Circular Drumhead: analytical Bessel J_m(alpha_mn) membrane roots (toms, timpani)
 inline constexpr ModalGeometry kDrumhead{
     {1.000, 1.594, 2.136, 2.296, 2.653, 2.918, 3.156, 3.501, 3.600, 3.652, 4.060, 4.154,
      4.480, 4.602, 4.904, 5.131, 5.420, 5.650, 5.960, 6.240, 6.580, 6.910, 7.280, 7.680},

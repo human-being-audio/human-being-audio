@@ -9,7 +9,7 @@ hba::host::StudioAboutConfig aboutConfig() {
     auto cfg = hba::host::kitAboutConfig(1689.05f / 334.0f);
     cfg.wordmarkData = ui::brand::tract_form_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::tract_form_logotype_on_dark_svg.size);
-    cfg.monogramData = ui::brand::tract_form_tile_svg.data; // the app icon's tile, as Valence's About shows its own
+    cfg.monogramData = ui::brand::tract_form_tile_svg.data; // the app icon's tile
     cfg.monogramSize = static_cast<std::size_t>(ui::brand::tract_form_tile_svg.size);
     cfg.accessibilitySuffix = ". Sub-locked neuro bass synthesizer.";
     cfg.headline = "Sub-locked neuro bass synthesizer";

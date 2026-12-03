@@ -96,8 +96,6 @@ void Editor::setFocus(int focus, int tab) {
         if (f == Focus::lanes)
             c.selectLane(tab);
         c.setFocus(f);
-        if (c.onFocusChanged)
-            c.onFocusChanged();
     }
 }
 

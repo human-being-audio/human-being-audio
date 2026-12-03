@@ -2,6 +2,7 @@
 #include "pv/chords.h"
 
 #include <hba/core/preset_json.h>
+#include <hba/dsp/pitch.h>
 
 #include <algorithm>
 #include <cctype>
@@ -70,8 +71,6 @@ std::uint16_t relativeMask(const Chord& chord) {
             rel = static_cast<std::uint16_t>(rel | (1u << ((pc - chord.root + 12) % 12)));
     return rel;
 }
-
-double midiToHz(double note) noexcept PV_NONBLOCKING { return 440.0 * std::exp2((note - 69.0) / 12.0); }
 
 int parsePitchClass(std::string name) {
     std::string t;
@@ -194,7 +193,7 @@ Voices chordVoices(const std::array<int, kMaxVoices>& notes, int count, double s
         return v;
     const int root = notes[0];
     v.rootNote = root;
-    const double rootHz = midiToHz(static_cast<double>(root) + shiftSt);
+    const double rootHz = hba::dsp::midiToHz(static_cast<double>(root) + shiftSt);
     const double top = 0.42 * std::max(sampleRate, 8000.0);
     for (int i = 0; i < v.count; ++i) {
         const int n = notes[static_cast<std::size_t>(i)];
@@ -214,7 +213,7 @@ Voices chordVoices(const std::array<int, kMaxVoices>& notes, int count, double s
             hz = rootHz * std::pow(2.0045, (static_cast<double>(n - root) + micro) / 12.0);
             break;
         case Tuning::equal:
-            hz = midiToHz(static_cast<double>(n) + shiftSt + micro);
+            hz = hba::dsp::midiToHz(static_cast<double>(n) + shiftSt + micro);
             break;
         }
         auto& voice = v.voice[static_cast<std::size_t>(i)];

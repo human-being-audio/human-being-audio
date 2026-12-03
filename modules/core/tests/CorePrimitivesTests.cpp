@@ -64,10 +64,6 @@ TEST_CASE("hba::core param_math and note_name handle edge values cleanly", "[cor
     CHECK(hba::core::fromNormalisedLogSkew(0.5f, 20.0f, 2000.0f, 200.0f, 0.0f, true) ==
           Catch::Approx(200.0f).margin(1e-3f));
 
-    const float juceNorm = hba::core::toNormalisedJuceSkew(320.0f, 80.0f, 2400.0f, 320.0f, 0.35f, true);
-    CHECK(hba::core::fromNormalisedJuceSkew(juceNorm, 80.0f, 2400.0f, 320.0f, 0.35f, true) ==
-          Catch::Approx(320.0f).margin(1e-3f));
-
     CHECK(hba::core::midiNoteName(69) == "A4");
     CHECK(hba::core::midiNoteName(61, false) == "C#4");
     CHECK(hba::core::midiNoteName(61, true) == "Db4");

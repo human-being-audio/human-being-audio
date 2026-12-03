@@ -78,7 +78,6 @@ class FakeModel final : public Model {
     std::uint64_t sculptRevision() const override { return sculptRevision_; }
     std::string sculptLabel() const override { return sculptLabel_; }
     std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows> sculptHeatmap() const override { return heatmap_; }
-    std::array<float, kSculptWavePoints> sculptPeaks() const override { return peaks_; }
     std::array<SculptBuffer::PeakShift, 16> sculptShifts() const override { return shifts_; }
     int sculptShiftCount() const override { return shiftCount_; }
     bool hasUserCorpus() const override { return hasUserCorpus_; }
@@ -86,7 +85,6 @@ class FakeModel final : public Model {
 
     void triggerCaptureSculpt() override;
     void triggerCaptureB() override;
-    void clearSculpt() override;
     void clearUserCorpus() override;
     void browseAudioFile() override {}
     ExportState exportState() const override { return exportState_; }
@@ -130,7 +128,6 @@ class FakeModel final : public Model {
     std::uint64_t sculptRevision_ = 1;
     std::string sculptLabel_{"2b \xc2\xb7 262k FFT"};
     std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows> heatmap_{};
-    std::array<float, kSculptWavePoints> peaks_{};
     std::array<SculptBuffer::PeakShift, 16> shifts_{};
     int shiftCount_ = 0;
     bool hasUserCorpus_ = false;

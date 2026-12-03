@@ -23,8 +23,6 @@ class Presets {
 
     void scan();
     const std::vector<Preset>& all() const noexcept { return presets_; }
-    // The user presets the last scan could not read ("name: why"): one saved by Pole Field 1.x is in another form.
-    const std::vector<std::string>& skippedUserPresets() const noexcept { return skipped_; }
     std::string currentName() const;
     int currentIndex() const;
 
@@ -44,7 +42,6 @@ class Presets {
     ImprintStore& imprint_;
     RouteStore& routes_;
     std::vector<Preset> presets_;
-    std::vector<std::string> skipped_;
 };
 
 } // namespace pf

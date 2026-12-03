@@ -10,8 +10,11 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SHARED = {".clang-format", ".clang-format-ignore", ".clang-tidy", ".clangd", "studio.json",
+SHARED = {".clang-format", ".clang-format-ignore", ".clang-tidy", "studio.json",
           ".github/workflows/native.yml", "factory/release/standalone-linux.py"}
+# Files no CI build reads: clangd's settings reach only editors, and the CI health report is run by hand or by the
+# weekly task (the plan job runs factory/quality's unit tests on every change anyway).
+NO_BUILD_INPUTS = {".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py"}
 VENDOR = {"third_party", "libs", "build", "_deps", ".cpm-cache"}
 TRANSLATIONS = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
 HEADERS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
@@ -23,6 +26,10 @@ FORMATTED = ("products/", "modules/", "research/", "factory/showcase/")
 SHARED_TESTS = re.compile(r"modules/[^/]+/tests/")
 # Linux-only CI inputs: the Ubuntu job's packages and its headless window manager.
 LINUX_TOOLCHAIN = {"cmake/ubuntu-26.04-packages.txt", "cmake/with-window-manager.sh"}
+# macOS-only CI inputs: the cached ccache copy and the Visage patch StudioDependencies.cmake applies only on Apple.
+MACOS_TOOLCHAIN = ("cmake/macos-build-tools.sh", "cmake/patches/macos/")
+# What the modules job compiles (modules/CMakeLists.txt): the dsp, core and studio-ui libraries and their tests.
+MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/studio-ui/", "modules/CMakeLists.txt", "cmake/")
 # Products whose build compiles another product's code: Ligature's studio voices build these instruments' core and
 # engine directories and embed their factory presets (products/ligature/voices/CMakeLists.txt).
 BUILDS_FROM = {"ligature": ("torus-glide", "lineage", "datum", "strike-body")}
@@ -50,12 +57,12 @@ RESEARCH_GAIN_SOURCES = (
     "products/tract-form/engine/",
     ".github/workflows/factory.yml",
 )
-# Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
-# The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs).
 # macOS plugin jobs, longest first (CI timings, November 2026). GitHub starts at most five macOS jobs at a time, so the
 # rest queue: starting the slowest first ends the lane sooner. A product missing here starts first, its cost unknown.
 MACOS_LONGEST_FIRST = ("valence", "tract-form", "ligature", "cutline", "lineage", "datum", "prism-vein", "torus-glide",
                        "strike-body", "pole-field")
+# Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
+# The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs).
 WEBSITE_INPUTS = re.compile(
     r"products/[^/]+/presets/|products/cutline/(patterns|fills)/|products/pole-field/(core|engine)/src/|"
     r"modules/dsp/include/hba/dsp/adaa\.h$|factory/release/release\.py$")
@@ -107,15 +114,19 @@ def affected(products, changes, root=ROOT):
 
 
 def plan_checks(products, changes, version_only=(), root=ROOT):
+    if changes is not None:
+        changes = [p for p in changes if p not in NO_BUILD_INPUTS]
     paths = set(changes or [])
     full = changes is None or ".github/workflows/native.yml" in paths or any(p.startswith("factory/quality/") for p in paths)
     windows_toolchain = {p for p in paths if p.startswith("cmake/patches/windows/") or p == "cmake/windows-release.ps1"}
     windows_editor_tests = {p for p in paths if p.startswith("modules/plugin-host/tests/windows/")}
     linux_toolchain = paths.intersection(LINUX_TOOLCHAIN)
-    cross_platform = paths.difference(version_only, windows_toolchain, windows_editor_tests, linux_toolchain)
+    macos_toolchain = {p for p in paths if p.startswith(MACOS_TOOLCHAIN)}
+    cross_platform = paths.difference(version_only, windows_toolchain, windows_editor_tests, linux_toolchain,
+                                      macos_toolchain)
     native = affected(products, None if changes is None else cross_platform, root)
     macos = [p for p in native if p != "livecut-redux"]
-    if ".github/workflows/macos-product.yml" in paths:
+    if ".github/workflows/macos-product.yml" in paths or macos_toolchain:
         macos = [p for p in products if p != "livecut-redux"]
     windows_products = set(products if windows_toolchain else native)
     # A full Torus Glide build already includes the shared target.
@@ -132,7 +143,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
     if native:
         jobs.append("realtime")
     shared_tests = {p for p in cross_platform if SHARED_TESTS.match(p)}
-    if full or any(p.startswith(("modules/", "cmake/")) for p in cross_platform - shared_tests) or any(
+    if full or any(p.startswith(MODULES_JOB_SOURCES) for p in cross_platform - shared_tests) or any(
             names_shared_test(cmake_text(root / "modules" / "CMakeLists.txt"), p, "") for p in shared_tests):
         jobs.append("modules")
     if windows:
@@ -140,7 +151,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
     if macos:
         jobs.append("macos")
     # livecut.yml is the cheapest job that fetches pluginval through factory/release/pluginval.sh on macOS and Windows.
-    livecut_all_platforms = "livecut-redux" in native or bool(
+    livecut_all_platforms = "livecut-redux" in native or bool(macos_toolchain) or bool(
         paths.intersection({".github/workflows/livecut.yml", "factory/release/pluginval.sh"}))
     livecut_windows_only = "livecut-redux" in windows_products and not livecut_all_platforms
     if livecut_all_platforms or livecut_windows_only:
@@ -153,8 +164,8 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
     if full or research_gain or "studio.json" in paths or any(
             p.startswith(("factory/", "design/studio/")) or "/docs/releases/" in p or
             (p.startswith("products/") and len(Path(p).parts) == 3 and p.endswith("/CMakeLists.txt")) or
-            p in {".github/workflows/factory.yml", ".github/workflows/release.yml",
-                  ".github/workflows/bundle.yml"} for p in paths) or any(
+            p in {".github/workflows/factory.yml", ".github/workflows/release.yml", ".github/workflows/bundle.yml",
+                  ".github/workflows/publish.yml", ".github/workflows/edition.yml"} for p in paths) or any(
             p.startswith(SHOWCASE_SOURCES) for p in cross_platform - shared_tests):
         jobs.append("factory")
     return {"products": ubuntu, "macos": longest_first(macos), "windows": windows,
@@ -184,11 +195,18 @@ CACHE_INPUTS = {
     ".github/workflows/website.yml": ("website",),
 }
 CACHE_KEY_LINE = re.compile(r"(?i:cache)|\bkey:|restore-keys:|\b[A-Z0-9_]+_(?:VERSION|TAG):|^\s*(?:CC|CXX):")
+# Comments, and the actions a step uses: a cache is versioned by its paths and compression, not by the version of
+# actions/cache that saved it, so bumping an action (or a comment that mentions a cache) leaves every key as it was.
+NOT_A_CACHE_KEY = re.compile(r"^\s*(?:#|(?:-\s+)?uses:\s)")
+
+
+def changes_cache_key(line):
+    return not NOT_A_CACHE_KEY.match(line) and CACHE_KEY_LINE.search(line) is not None
 
 
 def cache_keys_changed(base, path, head="HEAD"):
     diff = subprocess.check_output(["git", "diff", "--no-renames", "-U0", base, head, "--", path], cwd=ROOT, text=True)
-    return any(line.startswith(("+", "-")) and not line.startswith(("+++", "---")) and CACHE_KEY_LINE.search(line[1:])
+    return any(line.startswith(("+", "-")) and not line.startswith(("+++", "---")) and changes_cache_key(line[1:])
                for line in diff.splitlines())
 
 
@@ -201,8 +219,12 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
         for p in changes:
             if p.startswith(".github/workflows/") and not keys_changed(p):
                 continue
-            if p.startswith("cmake/patches/"):
-                stale.update(WINDOWS_CACHES if p.startswith("cmake/patches/windows/") else EVERY_NATIVE_CACHE)
+            if p.startswith("cmake/patches/windows/"):
+                stale.update(WINDOWS_CACHES)
+            elif p.startswith("cmake/patches/macos/"):
+                stale.update(("macos", "livecut"))  # only the macOS CPM keys hash the macOS patches
+            elif p.startswith("cmake/patches/"):
+                stale.update(EVERY_NATIVE_CACHE)
             else:
                 stale.update(CACHE_INPUTS.get(p, ()))
     plugins = [p for p in products if p != "livecut-redux"]

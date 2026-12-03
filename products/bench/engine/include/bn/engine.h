@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Bench DSP engine: phase-coherent 4-mode structural splitter (3-Way Fuzzy STN, Bilinear LR4 3-Band,
-// M/S + Sub, Parallel), 3 modular lanes x 2 serial slots (12 hot-swappable zero-alloc modules
+// M/S + Sub, Parallel), 3 modular lanes x 2 serial slots (11 hot-swappable zero-alloc modules
 // including Drawable Poly-ADAA2 LUT, Loopback FM, Schumann PLL, Rattle SAV, 14-Pole Z-Plane,
 // Post-P1/Staggered, Spice ADAA2 + Buchla 259, Transient Chirp, Bode Shift, Rate+Follow,
 // 12-Pole Phaser), HIIR 1x/2x/4x matched oversampling, cross-lane guarded feedback, post-SVF/Tilt,
@@ -95,8 +95,7 @@ class Engine {
     void setLutCurve(const MapCurve& curve) noexcept HBA_NONBLOCKING;
 
     void process(const float* inL, const float* inR, float* outL, float* outR, int numSamples,
-                 const TransportState& transport, const MidiState& midi, const float* scL = nullptr,
-                 const float* scR = nullptr) noexcept HBA_NONBLOCKING;
+                 const TransportState& transport, const MidiState& midi) noexcept HBA_NONBLOCKING;
 
     int latencySamples() const noexcept HBA_NONBLOCKING;
     double sampleRate() const noexcept HBA_NONBLOCKING;

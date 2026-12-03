@@ -31,10 +31,6 @@ struct Preset {
 std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);
 std::string serialisePreset(const Preset& preset);
 
-// One curve on its own, in the same form a preset stores it. For session state.
-std::optional<Curve> parseCurve(std::string_view json);
-std::string serialiseCurve(const Curve& curve);
-
 // The routes on their own, every slot in place, for session state. An unreadable entry is an empty slot.
 ModRoutes parseRoutes(std::string_view json);
 std::string serialiseRoutes(const ModRoutes& routes);

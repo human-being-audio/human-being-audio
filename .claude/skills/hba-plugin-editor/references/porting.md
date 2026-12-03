@@ -2,7 +2,7 @@
 
 How Tract Form went from its own editor to the studio kit and the design system (`design-system.md`), in the
 order that worked, with the traps it hit. Valence was the first product on the kit; Tract Form proved the kit
-general; the next products (Strike Body with Datum, Cutline, Ligature) follow this path. Read the root
+general; every other product has since followed this path, so use it for a new one. Read the root
 `AGENTS.md` (and the product's own, where one exists — Tract Form has one), the product's `README.md`, and its
 tier, as the founder set them on 2026-11-30:
 
@@ -57,8 +57,8 @@ four built-in "macros" become ordinary performance parameters that preset macros
   hit.
 - **Modulators fit the instrument.** Sustained instruments: LFOs and drawn curves, envelopes. Drums: one-shot
   drawn envelopes per hit, velocity, note, random per hit, macros — an LFO only where it plays a role (rolls).
-  The modulator engine is product-local today (`tf/modulators.h`); the second product that needs it lifts it
-  into `hba_dsp` rather than copying it.
+  The modulator engine is still product-local (`<ns>/modulators.h` in nine products, and Continuum's, Bench's
+  and Lineage's are identical apart from the namespace); lift it into `hba_dsp` rather than copying it again.
 - **An offline renderer** (`tools/<p>-render --preset P --out W [--phrase …]`) that reads presets (including
   macro values) and renders a fixed length: the preset audit, library fingerprints and engine tests all use
   it. Library prints of a one-shot read its start (`kit::measurePrint(…, PrintFrom::start)`): the last 4096
@@ -160,7 +160,7 @@ that is not a `Graph` explains itself with `kit::drawDescription`.
 - The kit is shared: after a kit change, run every kit product's ctest (`ctest --preset dev` in each; the
   `ui.*` cases are their scripts) and look at a shot of each page that changed.
 - A product's engine and presets have other readers: `factory/showcase/clips_<product>.cpp` (CI builds it
-  against every engine) and the website's `npm test` in `web/` (preset counts, quoted code).
+  against the eight `SHOWCASE_PRODUCTS` engines) and the website's `npm test` in `web/` (preset counts, quoted code).
 - Root-owned copies in `/Library/Audio/Plug-Ins` shadow a user install of the same plug-in; `auval -a` shows
   which one is registered (see `verify.md`).
 - `hba::host::makeParameterLayout` hands each format and parse lambda its own *copy* of the spec: find the parameter

@@ -12,7 +12,6 @@
 #include <hba/kit/text.h>
 
 #include <algorithm>
-#include <functional>
 
 namespace cl::ui {
 
@@ -50,7 +49,6 @@ struct Context : hba::kit::Context {
     Focus beforeLibrary = Focus::groove;
     int motionTab = 0;
     GrooveTab grooveTab = GrooveTab::density;
-    std::function<void()> onFocusChanged;
 
     // The grid's own state (the editor's, not saved): the layer a new step takes, whether the grid shows the fill
     // bar, and the lane the Lanes page shows.
@@ -62,8 +60,6 @@ struct Context : hba::kit::Context {
         if (f == focus)
             return;
         focus = f;
-        if (onFocusChanged)
-            onFocusChanged();
     }
     void toggleLibrary() {
         if (focus == Focus::library) {
@@ -78,8 +74,6 @@ struct Context : hba::kit::Context {
             return;
         motionTab = tab;
         focus = Focus::motion;
-        if (onFocusChanged)
-            onFocusChanged();
     }
     void selectLane(int l) { lane = std::clamp(l, 0, kDrumLaneCount - 1); }
 

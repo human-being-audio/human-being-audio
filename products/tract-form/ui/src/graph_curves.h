@@ -41,7 +41,6 @@ struct EngineRate {
 // From what the model reports (f0 0 before any note: F1).
 EngineRate engineRate(float hz, double sampleRate, int factor);
 
-float harmonicPosition(float harmonic);
 // One cycle of a reese voice: its model bent by Shape, phase-modulated by the master.
 GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseDegrees, float pmIndex, float shape);
 

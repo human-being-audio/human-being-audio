@@ -155,13 +155,6 @@ std::string serialisePreset(const Preset& preset) {
     return root.dump(2) + "\n";
 }
 
-std::optional<Curve> parseCurve(std::string_view json) {
-    const Json root = Json::parse(json, nullptr, false);
-    return hba::core::readCurveJson(root);
-}
-
-std::string serialiseCurve(const Curve& curve) { return hba::core::writeCurveJson(curve).dump(); }
-
 std::string serialiseRoutes(const ModRoutes& routes) {
     return hba::core::writeRoutesJson(routes, true, sourceName, destKey).dump();
 }

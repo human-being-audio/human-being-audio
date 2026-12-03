@@ -39,8 +39,4 @@ inline double polyBlepPulse(double phase, double inc, double width) noexcept HBA
     return y;
 }
 
-inline double polyBlepSquare(double phase, double inc) noexcept HBA_NONBLOCKING {
-    return polyBlepPulse(phase, inc, 0.5);
-}
-
 } // namespace hba::dsp

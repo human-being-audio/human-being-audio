@@ -82,12 +82,6 @@ class Telemetry {
         snapshot_.peakLeft = snapshot_.peakRight = 0.0f;
     }
 
-    // Message thread peek without clearing activity bits (used by MIDI exporter).
-    void peek(ui::Visuals& out) const {
-        const juce::SpinLock::ScopedLockType scoped(lock_);
-        copyTo(out);
-    }
-
     // Message thread: the notes sent since the last drain, oldest first, up to `max`.
     int drainSentNotes(SentNote* out, int max) noexcept { return sent_.drain(out, max); }
     // Message thread: forgets what was sent while nobody was watching (the editor was closed).

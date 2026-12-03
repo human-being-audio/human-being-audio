@@ -330,15 +330,14 @@ void hannBinKernel(double bin, double fractionalBin, int fftSize, double& re, do
     const double nearest = std::round(d);
     if (std::abs(d - nearest) < 1.0e-6)
         d = nearest + 1.0e-6;
-    const double pi = 3.14159265358979323846;
-    const double theta = pi * (n - 1.0) / n;
+    const double theta = hba::dsp::kPi * (n - 1.0) / n;
     // [0.5 / d + 0.25 e^{j theta} / (d - 1) + 0.25 e^{-j theta} / (d + 1)]
     const double ct = std::cos(theta), st = std::sin(theta);
     const double sumRe = 0.5 / d + 0.25 * ct / (d - 1.0) + 0.25 * ct / (d + 1.0);
     const double sumIm = 0.25 * st / (d - 1.0) - 0.25 * st / (d + 1.0);
     // times e^{-j pi d (N - 1) / N} 2 sin(pi d) / pi
-    const double scale = 2.0 * std::sin(pi * d) / pi;
-    const double ph = -pi * d * (n - 1.0) / n;
+    const double scale = 2.0 * std::sin(hba::dsp::kPi * d) / hba::dsp::kPi;
+    const double ph = -hba::dsp::kPi * d * (n - 1.0) / n;
     const double pr = std::cos(ph), pi_ = std::sin(ph);
     re = scale * (pr * sumRe - pi_ * sumIm);
     im = scale * (pr * sumIm + pi_ * sumRe);

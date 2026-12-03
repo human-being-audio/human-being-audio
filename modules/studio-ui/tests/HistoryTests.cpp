@@ -5,7 +5,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
-#include <string_view>
 
 namespace {
 using IntHistory = hba::studio::History<int>;
@@ -65,14 +64,11 @@ TEST_CASE("History coalescing splits on time, tag, push, undo and backwards cloc
         REQUIRE(h.undo(3) == 2);
         REQUIRE(h.undo(2) == 1);
     }
-    SECTION("push() and breakCoalescing() end a run") {
+    SECTION("push() ends a run") {
         IntHistory h;
         h.pushCoalesced(1, 7u, 1000);
         h.push(2);
         h.pushCoalesced(3, 7u, 1010);
-        h.breakCoalescing();
-        h.pushCoalesced(4, 7u, 1020);
-        REQUIRE(h.undo(5) == 4);
         REQUIRE(h.undo(4) == 3);
         REQUIRE(h.undo(3) == 2);
         REQUIRE(h.undo(2) == 1);
@@ -92,7 +88,6 @@ TEST_CASE("Parameter tags coalesce a wheel burst but keep separate drags apart",
     using hba::studio::parameterTag;
     STATIC_REQUIRE(parameterTag(TestParam::cutoff) != parameterTag(TestParam::drive));
     STATIC_REQUIRE(parameterTag(TestParam::cutoff) == parameterTag(3));
-    STATIC_REQUIRE(parameterTag(std::string_view{"cutoff"}) != parameterTag(std::string_view{"drive"}));
     // Disjoint from the hand-picked curve/lane/divider tags products use.
     for (const std::uint64_t productTag : {0x1000u + 3u, 0x2000u, 100u + 3u, 200u, 203u, 301u, 313u})
         CHECK(parameterTag(TestParam::cutoff) != productTag);

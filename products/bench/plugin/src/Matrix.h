@@ -26,7 +26,6 @@ class Matrix {
     std::uint64_t lutRevision() const noexcept { return lutRevision_.load(std::memory_order_acquire); }
 
     void reloadFromState();
-    std::uint64_t revision() const noexcept { return revision_.load(std::memory_order_acquire); }
 
     bool pull(ModRoutes& destination) noexcept { return mailbox_.pull(destination); }
     bool pullLut(MapCurve& destination) noexcept { return lutMailbox_.pull(destination); }
@@ -37,7 +36,6 @@ class Matrix {
     hba::host::StateMailbox<MapCurve> lutMailbox_{defaultLutCurve()};
     mutable juce::CriticalSection namesLock_;
     MacroNames names_ = defaultMacroNames();
-    std::atomic<std::uint64_t> revision_{1};
     std::atomic<std::uint64_t> lutRevision_{1};
 };
 

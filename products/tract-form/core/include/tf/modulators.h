@@ -84,12 +84,6 @@ inline double modLengthQuarters(const Params& params, int mod) noexcept {
     return hba::dsp::resolveLaneLengthQuarters(modConfigs(params), mod);
 }
 
-// The timing mode `mod` runs in. A follower runs in its leader's clock domain (tempo or Hz), and takes its
-// leader's mode when the leader restarts on notes, so linked modulators stay locked.
-inline ModMode modEffectiveMode(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneMode(modConfigs(params), mod);
-}
-
 inline bool modUsesFreeClock(const Params& params, int mod) noexcept {
     return hba::dsp::resolveLaneUsesFreeClock(modConfigs(params), mod);
 }

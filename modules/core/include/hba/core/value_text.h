@@ -123,7 +123,7 @@ inline std::string noteName(double hz) {
     if (midi < 0 || midi > 127)
         return {};
     const int pc = ((midi % 12) + 12) % 12;
-    const int octave = (midi >= 0 ? midi / 12 : (midi - 11) / 12) - 1;
+    const int octave = midi / 12 - 1;
     return std::string(kNoteNames[static_cast<std::size_t>(pc)]) + std::to_string(octave);
 }
 

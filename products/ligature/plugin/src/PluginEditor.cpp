@@ -11,7 +11,7 @@ hba::host::StudioAboutConfig makeAboutConfig() {
     auto cfg = hba::host::kitAboutConfig(1396.45f / 334.0f);
     cfg.wordmarkData = ui::brand::ligature_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::ligature_logotype_on_dark_svg.size);
-    cfg.monogramData = ui::brand::ligature_tile_svg.data; // the app icon's tile, as every kit product's About
+    cfg.monogramData = ui::brand::ligature_tile_svg.data; // the app icon's tile
     cfg.monogramSize = static_cast<std::size_t>(ui::brand::ligature_tile_svg.size);
     cfg.accessibilitySuffix = ". Chords, parts and the bridges between your sections.";
     cfg.headline = "Chords, parts and the bridges between them";

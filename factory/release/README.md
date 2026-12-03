@@ -83,7 +83,7 @@ The release workflow (`.github/workflows/release.yml`) runs these from the repos
 | `pluginval.sh PLUGIN` / `pluginval.sh --fetch DIR` | The one pinned, checksum-verified pluginval. Needs `RUNNER_OS`. |
 | `test_release.py`, `test_store.py`, `test_bundle.py`, `test_recall.py`, `test_linux_window.py` | Unit tests: `python3 -m unittest discover -s factory/release`. `fixtures/bundle-choices.plist` is Installer's real `-showChoicesXML` answer for a bundle PKG. |
 
-A new product needs `fixtures/<product>.vststate` with its expected values in `fixtures/parameters.json`, and an entry in the `product` options of `release.yml`; the unit tests fail without them.
+A new product needs `fixtures/<product>.vststate` with its expected values in `fixtures/parameters.json`, an entry in the `product` options of `release.yml`, and its two VST3 class IDs in the table in `test_release.py` (`ProductIdentityTests`); the unit tests fail without them.
 
 ## Investigating a slow or failed qualification
 

@@ -62,7 +62,6 @@ float toY(const Area& area, float value);
 float cycleAt(const Area& area, float x);
 float valueAt(const Area& area, float y);
 Pos pointPos(const Area& area, const hba::dsp::CurvePoint& point);
-float snap(float cycle, bool free);
 
 int pickPoint(const hba::dsp::Curve& curve, const Area& area, Pos at, float radius);
 int segmentAt(const hba::dsp::Curve& curve, float cycle);

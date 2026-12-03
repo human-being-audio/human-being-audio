@@ -592,12 +592,6 @@ std::optional<BridgeRoleMode> bridgeRoleModeFromString(std::string_view s) noexc
     return std::nullopt;
 }
 
-bool routeIsArrangement(RouteId id) noexcept {
-    return id == RouteId::lift || id == RouteId::strip || id == RouteId::riser || id == RouteId::gospel ||
-           id == RouteId::halftime || id == RouteId::solofill || id == RouteId::middle8 || id == RouteId::breakdown ||
-           id == RouteId::linecliche;
-}
-
 std::vector<Route> routesFor(Key from, Key to) {
     auto arr = arrangementRoutesFor(to);
     auto mod = modulationRoutesFor(from, to);

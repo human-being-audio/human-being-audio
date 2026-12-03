@@ -203,7 +203,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   `macro2`, Motion `macro4`) and `choir` 47 Formant Choir Drift (Motion LFO 1; Vowel `macro1`, Drift `macro4`) play Fm9,
   Dbmaj7, Ebadd9 and Cm7, one chord per bar; `horizon` 45 Split Horizon Lead (Motion Matrix; Split `macro2`, Motion
   `macro4`) plays an F minor line. All presets route and name the macros (rest 0). The horizon take is quiet (-36 dB rms):
-  `gainDb` +5. There are no Valence showcase clips; `vl-render`'s demo chord phrase is C minor, so the lines are the set's own.
+  `gainDb` +5. Valence's six site clips come from `vl-render`, not factory/showcase; its demo chord phrase is C minor, so the lines are the set's own.
 - profiles.json: `cloneFrom` Tract Form (an instrument), `cid` `ABCDEF01-9182FAEB-48626D75-566C6E63` (the Audio Module
   Class in `moduleinfo.json`), root `Valence`, `nameAttr` `ValencePresetName`, lane offset 1 (no sidechain bus).
 - State: root attributes `ValencePresetName`, `ValenceMatrix` ("source,dest,amount;" for 16 slots), `ValenceMatrixMaps`
@@ -247,6 +247,8 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Captions: Corpus's cursor tracks brightness and roughness; Sculpt's picture is the time-sculpture grid with a playhead.
   Details at (640, 520) cut the left text column at the edge, as for Livecut.
 ## Not yet treated
+- Bench: no media yet (its card shows the `productImages.mjs` screenshot); add profiles.json and
+  preset2state entries first.
 - Ligature: no QA set yet — clone a device and add profiles.json + preset2state entries first.
 - Ligature's editor is 1240 pt wide, so a full view comes out at 2480 px, under the site's 2560 minimum for full
   views. Check whether its editor can be enlarged before capturing; if it can't, use session shots and 1:1 details

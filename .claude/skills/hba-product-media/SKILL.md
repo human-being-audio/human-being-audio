@@ -1,13 +1,13 @@
 ---
 name: hba-product-media
-description: Make a Human Being Audio "product treatment" — a 30–60 s demo video and an eight-shot Retina screenshot gallery of one studio plug-in, captured live in Ableton Live 12 under background control (generated .als sets, ScreenCaptureKit recording; Live needs focus only during each take), cut with captions, mastered, encoded, and wired into the homepage card via web/lib/media.mjs with passing web tests, then PR'd. Also covers re-making a product's website audio demo clips (factory/showcase). Use this whenever the user asks for a product treatment, demo video, product video, screenshots, gallery, poster, media or showcase clips for any HBA plug-in (Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Livecut Redux, Lineage, Datum, Prism Vein, Ligature, Valence or a new one), or to re-capture, re-cut or fix one, even if they don't say "treatment".
+description: Make a Human Being Audio "product treatment" — a 30–60 s demo video and an eight-shot Retina screenshot gallery of one studio plug-in, captured live in Ableton Live 12 under background control (generated .als sets, ScreenCaptureKit recording; Live needs focus only during each take), cut with captions, mastered, encoded, and wired into the homepage card via web/lib/media.mjs with passing web tests, then PR'd. Also covers re-making a product's website audio demo clips (factory/showcase). Use this whenever the user asks for a product treatment, demo video, product video, screenshots, gallery, poster, media or showcase clips for any HBA plug-in (Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Livecut Redux, Lineage, Datum, Prism Vein, Ligature, Valence, Continuum, Bench or a new one), or to re-capture, re-cut or fix one, even if they don't say "treatment".
 ---
 
 # HBA product treatment
 
 A treatment is what a product's homepage card shows: a demo video recorded live in Ableton Live 12, an eight-shot
-gallery, and a poster. Nine products have one (Livecut Redux, Tract Form, Pole Field, Cutline, Torus Glide,
-Strike Body, Lineage, Datum, Prism Vein — PRs #100–#110). Everything here was learned making those; the bundled
+gallery, and a poster. Eleven products have one (Livecut Redux, Tract Form, Pole Field, Cutline, Torus Glide,
+Strike Body, Lineage, Datum, Prism Vein, Valence, Continuum — PRs #100–#110, #141–#155). Everything here was learned making those; the bundled
 scripts replace the scratch scripts that were lost to a reboot, so use them rather than rewriting.
 
 ## What "done" looks like
@@ -121,8 +121,7 @@ for media.mjs. Aim for: two session shots (01 and 08), three full views, three 1
 
 ### 6. Site, review, PR
 
-Copy `<work>/edit/out/<slug>-demo.{mp4,webm}` into `web/public/media/<slug>/`, add the media.mjs entry and the
-test slug, run `cd web && node --test tests/`. Then one review of the whole change by a subagent given the PNG
+Copy `<work>/edit/out/<slug>-demo.{mp4,webm}` into `web/public/media/<slug>/`, add the media.mjs entry, run `cd web && node --test tests/`. Then one review of the whole change by a subagent given the PNG
 originals, the contact sheet, the automation per take and the product source — it has caught a wrong alt text,
 a drone under a video, a chord label without its 9th and a false voice count. Fix what it confirms, then follow
 `references/site-and-release.md` for branches, stacked PRs, merging and the Vercel deploy check.

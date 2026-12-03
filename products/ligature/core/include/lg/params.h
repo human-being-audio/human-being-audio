@@ -167,7 +167,6 @@ inline constexpr std::array<std::string_view, 9> kMotionShapeChoices{
 inline constexpr std::array<std::string_view, 2> kMotionModeChoices{"Sync", "Retrig"};
 
 inline int landBars(int choice) noexcept { return choice <= 0 ? 1 : choice == 1 ? 2 : 4; }
-inline int landChoice(int bars) noexcept { return bars <= 1 ? 0 : bars == 2 ? 1 : 2; }
 // A part's register (-1..1) and rate (0.5, 1, 2) as the choices above index them.
 inline int registerChoice(int reg) noexcept { return reg < 0 ? 0 : reg > 0 ? 2 : 1; }
 inline float rateOfChoice(int choice) noexcept { return choice <= 0 ? 0.5f : choice == 1 ? 1.0f : 2.0f; }

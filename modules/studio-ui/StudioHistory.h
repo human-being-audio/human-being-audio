@@ -23,7 +23,7 @@ inline constexpr std::int64_t kCoalesceWindowMs = 450;
 // parameter tags live in their own namespace above 2^32 and never collide with those.
 inline constexpr std::uint64_t kParameterTagBase = std::uint64_t{0x5041'5241} << 32; // "PARA"
 
-// Tag for one host parameter, from its enum id (any enum or integer) ...
+// Tag for one host parameter, from its enum id (any enum or integer).
 template <typename Id>
     requires std::is_enum_v<Id> || std::is_integral_v<Id>
 constexpr std::uint64_t parameterTag(Id id) noexcept {
@@ -33,16 +33,6 @@ constexpr std::uint64_t parameterTag(Id id) noexcept {
     else
         raw = static_cast<std::uint64_t>(id);
     return kParameterTagBase | (raw & 0xffff'ffffu);
-}
-
-// ... or from its string key (FNV-1a), for products that address parameters by name.
-constexpr std::uint64_t parameterTag(std::string_view key) noexcept {
-    std::uint32_t hash = 2166136261u;
-    for (const char c : key) {
-        hash ^= static_cast<std::uint8_t>(c);
-        hash *= 16777619u;
-    }
-    return kParameterTagBase | hash;
 }
 
 // Undo/redo history with A/B compare. Each A/B slot keeps its own undo and redo stacks: toggleAB()
@@ -91,10 +81,6 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
         lastCoalesceTag_ = tag;
         lastCoalesceMs_ = nowMs;
     }
-
-    // Ends any pending coalescing run without recording anything, so the next pushCoalesced starts a
-    // new undo step even with the same tag inside the window.
-    void breakCoalescing() noexcept { lastCoalesceTag_ = 0; }
 
     std::optional<Snapshot> undo(const Snapshot& current) {
         lastCoalesceTag_ = 0;

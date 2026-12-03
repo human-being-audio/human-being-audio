@@ -1173,34 +1173,6 @@ juce::String LivecutAudioProcessor::holdStatusText() const {
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new LivecutAudioProcessor(); }
 
-juce::String LivecutAudioProcessor::modeStatusText() const {
-    const auto settings = livecut::engine::settingsFrom(reader.read());
-    const auto requested = settings.requestedMode;
-    const auto name = [](livecut::ProcessingMode mode) {
-        return mode == livecut::ProcessingMode::live ? "Live" : "Studio";
-    };
-    switch (modeState()) {
-    case ModeState::unprepared:
-        return "Awaiting audio preparation";
-    case ModeState::error:
-        return "Cannot configure audio; check sample rate and available memory, then prepare again";
-    case ModeState::pendingObservation:
-        return "Apply pending: waiting for explicit stopped transport or audio preparation";
-    case ModeState::pendingPlaying:
-        return "Apply pending: stop host playback first";
-    case ModeState::pendingHostChange:
-        return "Apply pending: host audio configuration is changing";
-    case ModeState::active:
-        break;
-    }
-    const auto active = activeMode();
-    if (requested != active || settings.requestedSpectral != activeSpectral())
-        return juce::String("Pending ") + name(requested) + (settings.requestedSpectral ? " + Spectral" : "") +
-               "; active " + name(active) + (activeSpectral() ? " + Spectral" : "") + ". Applies when stopped.";
-    return juce::String(name(active)) + " active; " + juce::String(publishedLatency.load()) +
-           " samples latency. Host compensation is host-controlled.";
-}
-
 juce::String LivecutAudioProcessor::transformStatusText() const {
     using Reason = livecut::DisplayState::TransformReason;
     juce::String reason;
@@ -1242,36 +1214,4 @@ juce::String LivecutAudioProcessor::transformStatusText() const {
     return reason + "\nEligible " + juce::String(display.transformEligible.load()) + " | Attack aligned " +
            juce::String(display.attackApplied.load()) + " | Reversed " + juce::String(display.reverseApplied.load()) +
            " | Ineligible " + juce::String(display.transformIneligible.load());
-}
-
-juce::String LivecutAudioProcessor::spectralStatusText() const {
-    using Availability = livecut::spectral::Availability;
-    const auto fault = display.spectralFault.load();
-    if (fault != livecut::spectral::Fault::none)
-        return "Spectral error: output gated. Stop the host to replace the prepared stream.";
-    const auto settings = livecut::engine::settingsFrom(reader.read());
-    if (settings.requestedSpectral != activeSpectral())
-        return "Spectral configuration pending. Applies when the host stops.";
-    if (!activeSpectral())
-        return "Spectral off; no additional spectral delay.";
-    juce::String state;
-    switch (display.spectralAvailability.load()) {
-    case Availability::waiting:
-        state = "Waiting for fresh analysis; spectral wet is zero";
-        break;
-    case Availability::priming:
-        state = "Priming spectral overlap; wet coverage is partial";
-        break;
-    case Availability::ready:
-        state = "Spectral analysis ready";
-        break;
-    case Availability::disabled:
-        state = "Awaiting prepared spectral output";
-        break;
-    }
-    if (settings.spectralFreeze)
-        state += "; Freeze requested at the next eligible analysis";
-    return state + "\nFFT " + juce::String(display.spectralFftSize.load()) + " / hop " +
-           juce::String(display.spectralHop.load()) + "; additional delay " +
-           juce::String(display.spectralDelay.load()) + " samples. Short loops may remain Waiting.";
 }

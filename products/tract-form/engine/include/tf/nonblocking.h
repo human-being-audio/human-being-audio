@@ -4,12 +4,6 @@
 // locks, throws or makes a system call. Other compilers see nothing.
 #pragma once
 
-#if defined(__clang__) && defined(__has_cpp_attribute)
-#if __has_cpp_attribute(clang::nonblocking)
-#define TF_NONBLOCKING [[clang::nonblocking]]
-#endif
-#endif
+#include <hba/dsp/nonblocking.h>
 
-#ifndef TF_NONBLOCKING
-#define TF_NONBLOCKING
-#endif
+#define TF_NONBLOCKING HBA_NONBLOCKING

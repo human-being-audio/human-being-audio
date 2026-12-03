@@ -3,7 +3,7 @@ hba_product(strike-body)
 
 juce_add_plugin(StrikeBody
     PRODUCT_NAME "${HBA_name}"
-    DESCRIPTION "Phase-locked neuro snare, kick & nonlinear modal percussion synthesizer"
+    DESCRIPTION "Phase-locked neuro snare, clap, rim, tom & nonlinear modal percussion synthesizer"
     COMPANY_NAME "${HBA_publisher}"
     COMPANY_WEBSITE "${HBA_website}"
     BUNDLE_ID "${HBA_bundle}"
