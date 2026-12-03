@@ -399,21 +399,24 @@ All items in this section are the owner's call: they set version numbers and wha
 - It copies about a dozen helpers (`applyModulation`, `ModRoute`, `modSums`, `modulated` and others) and redeclares `enum class ModScale`. The copies have drifted: the shared `applyModulation` returns early with `if (sum == 0.0)`, Tract Form's does not.
 - Fix: alias to `hba::core` as Torus Glide does ([tg/modulation.h:86](../products/torus-glide/core/include/tg/modulation.h#L86)). Accept up to one ulp of change on unmodulated octave-scale values.
 
-**94. Continuum and Bench share DSP laws, an audition synth and lane ranges by copy.**
+**94. Continuum and Bench share DSP laws, an audition synth and lane ranges by copy.** (partly fixed)
 - Where: [cn/dsp_law.h:44-150](../products/continuum/core/include/cn/dsp_law.h#L44-L150), [bn/dsp_law.h](../products/bench/core/include/bn/dsp_law.h), [continuum engine.cpp:88-264](../products/continuum/engine/src/engine.cpp#L88-L264), [bench engine.cpp:380](../products/bench/engine/src/engine.cpp#L380), [cn/params.h:325-327](../products/continuum/core/include/cn/params.h#L325-L327), [bn/params.h:442-444](../products/bench/core/include/bn/params.h#L442-L444)
 - Both `dsp_law.h` files repeat `TiltCoefs`, `TiltState`, `tiltResponse`, `postFilterResponse`, `postChainMagDb`, the `svf*` helpers and `lr4*Mag`. `AuditionSynth` is copied in both engines. Both `params.h` hard-code the lane speed and swing ranges (`0.25f, 4.0f` / `0.50f, 0.75f`), where Lineage uses `hba::dsp::kLaneSpeedMin` and its siblings.
 - Fix: move the tilt/SVF/LR4 magnitude laws and the audition synth into `modules/dsp` (or `plugin-host`), and use the `hba::dsp` lane constants. The values are identical, so recall is unchanged.
+- Partly fixed: The SVF, LR4 and tilt prototypes (`bilinearRatio`, `svfLp`/`Hp`/`Bp`/`Notch`/`Allpass`, `lr4Lp`/`Hp`, `TiltCoefs`, `TiltState`, `tiltResponse`) are one copy in `hba/dsp/svf_response.h`, which Lineage's laws use too. Both `params.h` read the lane ranges from `hba::dsp`. The two `AuditionSynth`s are not copies: their pluck arps differ in cutoff, resonance and pan, so merging them would change one product's audition loop, which is the owner's call. The filter laws built on the prototypes (`postFilterResponse`, `postChainMagDb`) stay in each product, with its own `FilterMode`.
 
-**95. Datum and Strike Body copy the host preset menu.**
+**95. Datum and Strike Body copy the host preset menu.** (fixed)
 - Where: [datum PluginEditor.cpp:42](../products/datum/plugin/src/PluginEditor.cpp#L42), [strike-body PluginEditor.cpp:34](../products/strike-body/plugin/src/PluginEditor.cpp#L34), [plugin_editor.h:182](../modules/plugin-host/include/hba/host/plugin_editor.h#L182)
 - `openDatumPresetMenu` and `openStrikePresetMenu` repeat `StudioPluginEditor::openPresetMenu` line for line, then add "Start from" and "Mutate".
 - Fix: give the base menu a hook to add items and handle their selection.
+- Fixed: `StudioPluginEditor` asks the product for its preset-level items (`addPresetActions`) and hands their selection back (`presetAction`); Datum and Strike Body add their starting points and Mutate there instead of copying the menu.
 
-**96. Datum keeps its starting-point labels twice, and both drums have their own render worker.** (partly fixed)
+**96. Datum keeps its starting-point labels twice, and both drums have their own render worker.** (fixed)
 - Where: [datum PluginEditor.cpp:14](../products/datum/plugin/src/PluginEditor.cpp#L14), [datum PluginModel.cpp:223-310](../products/datum/plugin/src/PluginModel.cpp#L223-L310), [sb/archetypes.h](../products/strike-body/core/include/sb/archetypes.h); [datum PluginModel.cpp:89](../products/datum/plugin/src/PluginModel.cpp#L89), [strike-body PluginModel.cpp:61](../products/strike-body/plugin/src/PluginModel.cpp#L61)
 - Datum names its starting points in `kStartingPoints` and again in `applyArchetype`'s switch; Strike Body keeps them once, in `core/archetypes.h`. Datum's `hitLoop` and Strike Body's `anatomyLoop` are the same render-the-latest-request worker, except that Strike Body's rests between renders.
 - Fix: keep Datum's labels in one table, and share one worker.
-- Partly fixed: The names are kept once, in `PluginModel::kStartingPoints`; the menu lists them and `applyArchetype` names the preset from them. A test checks the name a starting point gives. The two render workers are still separate.
+- Partly fixed: The names are kept once, in `PluginModel::kStartingPoints`; the menu lists them and `applyArchetype` names the preset from them. A test checks the name a starting point gives.
+- Fixed: The render worker is one `hba::host::LatestRender` (`latest_render.h`), with Strike Body's rest between renders as a setting. Tested in the shared modules.
 
 **97. Pole Field and Torus Glide have largely parallel plugin layers.**
 - Where: [pole-field plugin/src](../products/pole-field/plugin/src), [torus-glide plugin/src](../products/torus-glide/plugin/src)

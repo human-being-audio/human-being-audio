@@ -2,8 +2,6 @@
 #include "PluginEditor.h"
 
 #include <embedded/dt_brand.h>
-#include <hba/host/accessible_controls.h>
-#include <hba/ui/preset_menu.h>
 
 namespace dt {
 
@@ -26,54 +24,25 @@ hba::host::StudioAboutConfig aboutConfig() {
 
 PluginEditor::PluginEditor(PluginProcessor& processor)
     : StudioPluginEditor(processor, ui::kMinWidth, ui::kMinHeight, ui::kDefaultWidth, ui::kDefaultHeight, 0xff09090bu,
-                         aboutConfig()) {
-    model_.openHostPresetMenu = [this](visage::Frame& anchor) { openDatumPresetMenu(anchor); };
+                         aboutConfig()) {}
+
+// Action 0 is Mutate, 1.. the starting points.
+void PluginEditor::addPresetActions(juce::PopupMenu& menu, int firstId) {
+    juce::PopupMenu starts;
+    for (std::size_t i = 0; i < PluginModel::kStartingPoints.size(); ++i)
+        starts.addItem(firstId + 1 + static_cast<int>(i), PluginModel::kStartingPoints[i]);
+    menu.addSubMenu("Start from", starts);
+    menu.addItem(firstId, "Mutate");
 }
 
-// The shared host menu (presets by category, Save, Copy A/B) with Datum's preset-level actions between them.
-void PluginEditor::openDatumPresetMenu(visage::Frame& anchor) {
-    // Item ids: preset index + 1 (JUCE reserves 0 for "dismissed"), then the actions after the presets.
-    juce::PopupMenu menu;
-    const auto presets = model_.presets();
-    const int count = static_cast<int>(presets.size());
-    hba::ui::forEachPresetGroup(presets, [&](const auto& category, std::size_t first, std::size_t last) {
-        juce::PopupMenu group;
-        for (std::size_t i = first; i < last; ++i)
-            group.addItem(static_cast<int>(i) + 1, juce::String::fromUTF8(presets[i].name.c_str()));
-        menu.addSubMenu(juce::String::fromUTF8(category.c_str()), group);
-    });
-    menu.addSeparator();
-    const int startAt = count + 10;
-    constexpr int startCount = static_cast<int>(PluginModel::kStartingPoints.size());
-    juce::PopupMenu starts;
-    for (int i = 0; i < startCount; ++i)
-        starts.addItem(startAt + i, PluginModel::kStartingPoints[static_cast<std::size_t>(i)]);
-    menu.addSubMenu("Start from", starts);
-    menu.addItem(count + 3, "Mutate");
-    menu.addSeparator();
-    menu.addItem(count + 1, hba::ui::kSaveUserPresetLabel);
-    menu.addItem(count + 2, hba::ui::copyABMenuLabel(model_.isSlotB()));
-    const auto area = hba::host::controlBounds(anchor, view_.rootFrame(), getWidth());
-    menu.showMenuAsync(
-        juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)),
-        [editor = juce::Component::SafePointer<PluginEditor>(this), count, startAt](int selection) {
-            if (!editor || selection == 0)
-                return;
-            auto& model = editor->model_;
-            if (selection == count + 1) {
-                model.savePreset();
-            } else if (selection == count + 2) {
-                model.copyAB();
-            } else if (selection == count + 3) {
-                model.mutateKick();
-                model.triggerAudition(-1, kFullVelocity);
-            } else if (selection >= startAt && selection < startAt + startCount) {
-                model.applyArchetype(selection - startAt);
-                model.triggerAudition(-1, kFullVelocity);
-            } else if (selection >= 1 && selection <= count) {
-                model.loadPreset(selection - 1);
-            }
-        });
+void PluginEditor::presetAction(int index) {
+    if (index == 0)
+        model_.mutateKick();
+    else if (index <= static_cast<int>(PluginModel::kStartingPoints.size()))
+        model_.applyArchetype(index - 1);
+    else
+        return;
+    model_.triggerAudition(-1, kFullVelocity);
 }
 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {

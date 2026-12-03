@@ -322,10 +322,10 @@ constexpr ParamSpec pick(std::string_view key, std::string_view name, const std:
         detail::pick("mod" #n "Mode", "Mod " #n " Mode", kModModeChoices, 0, false),                                   \
         detail::pick("mod" #n "Rate", "Mod " #n " Length", kModRateChoices, defaultRate, false),                       \
         detail::pick("mod" #n "Feel", "Mod " #n " Feel", kModFeelChoices, 0, false),                                   \
-        detail::cont("mod" #n "Speed", "Mod " #n " Speed", 0.25f, 4.0f, 1.0f, 0.0f, Unit::speed, false,                \
-                     ModScale::octaves, 2.0f),                                                                         \
-        detail::cont("mod" #n "Swing", "Mod " #n " Swing", 0.50f, 0.75f, 0.50f, 1.0f, Unit::percent, false,            \
-                     ModScale::linear, 0.25f),                                                                         \
+        detail::cont("mod" #n "Speed", "Mod " #n " Speed", hba::dsp::kLaneSpeedMin, hba::dsp::kLaneSpeedMax, 1.0f,     \
+                     0.0f, Unit::speed, false, ModScale::octaves, 2.0f),                                               \
+        detail::cont("mod" #n "Swing", "Mod " #n " Swing", hba::dsp::kLaneSwingMin, hba::dsp::kLaneSwingMax, 0.50f,    \
+                     1.0f, Unit::percent, false, ModScale::linear, 0.25f),                                             \
         detail::cont("mod" #n "Phase", "Mod " #n " Phase", 0.0f, 360.0f, 0.0f, 1.0f, Unit::degrees, false,             \
                      ModScale::wrap, 180.0f),                                                                          \
         detail::cont("mod" #n "Depth", "Mod " #n " Depth", 0.0f, 1.0f, defaultDepth, 1.0f, Unit::percent, false,       \

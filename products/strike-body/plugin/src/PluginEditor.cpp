@@ -2,8 +2,6 @@
 #include "PluginEditor.h"
 
 #include <embedded/sb_brand.h>
-#include <hba/host/accessible_controls.h>
-#include <hba/ui/preset_menu.h>
 
 #include "sb/archetypes.h"
 
@@ -26,52 +24,23 @@ hba::host::StudioAboutConfig aboutConfig() {
 
 PluginEditor::PluginEditor(PluginProcessor& processor)
     : StudioPluginEditor(processor, ui::kMinWidth, ui::kMinHeight, ui::kDefaultWidth, ui::kDefaultHeight, 0xff09090bu,
-                         aboutConfig()) {
-    model_.openHostPresetMenu = [this](visage::Frame& anchor) { openStrikePresetMenu(anchor); };
-}
+                         aboutConfig()) {}
 
-// The shared host menu (presets by category, Save, Copy A/B) with the starting points and Mutate between them.
-void PluginEditor::openStrikePresetMenu(visage::Frame& anchor) {
-    // Item ids: preset index + 1 (JUCE reserves 0 for "dismissed"), then the actions after the presets.
-    juce::PopupMenu menu;
-    const auto presets = model_.presets();
-    const int count = static_cast<int>(presets.size());
-    hba::ui::forEachPresetGroup(presets, [&](const auto& category, std::size_t first, std::size_t last) {
-        juce::PopupMenu group;
-        for (std::size_t i = first; i < last; ++i)
-            group.addItem(static_cast<int>(i) + 1, juce::String::fromUTF8(presets[i].name.c_str()));
-        menu.addSubMenu(juce::String::fromUTF8(category.c_str()), group);
-    });
-    menu.addSeparator();
-    const int startAt = count + 10;
+// Action 0 is Mutate, 1.. the starting points.
+void PluginEditor::addPresetActions(juce::PopupMenu& menu, int firstId) {
     juce::PopupMenu starts;
     for (std::size_t i = 0; i < kArchetypes.size(); ++i)
-        starts.addItem(startAt + static_cast<int>(i),
+        starts.addItem(firstId + 1 + static_cast<int>(i),
                        juce::String(std::string(makeArchetypeRecipe(kArchetypes[i]).name)));
     menu.addSubMenu("Start from", starts);
-    menu.addItem(count + 3, "Mutate");
-    menu.addSeparator();
-    menu.addItem(count + 1, hba::ui::kSaveUserPresetLabel);
-    menu.addItem(count + 2, hba::ui::copyABMenuLabel(model_.isSlotB()));
-    const auto area = hba::host::controlBounds(anchor, view_.rootFrame(), getWidth());
-    menu.showMenuAsync(
-        juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)),
-        [editor = juce::Component::SafePointer<PluginEditor>(this), count, startAt](int selection) {
-            if (!editor || selection == 0)
-                return;
-            auto& model = editor->model_;
-            if (selection == count + 1) {
-                model.savePreset();
-            } else if (selection == count + 2) {
-                model.copyAB();
-            } else if (selection == count + 3) {
-                model.mutateSound(); // strikes the preview hit itself
-            } else if (selection >= startAt && selection < startAt + static_cast<int>(kArchetypes.size())) {
-                model.loadArchetype(kArchetypes[static_cast<std::size_t>(selection - startAt)]);
-            } else if (selection >= 1 && selection <= count) {
-                model.loadPreset(selection - 1);
-            }
-        });
+    menu.addItem(firstId, "Mutate");
+}
+
+void PluginEditor::presetAction(int index) {
+    if (index == 0)
+        model_.mutateSound(); // strikes the preview hit itself
+    else if (index <= static_cast<int>(kArchetypes.size()))
+        model_.loadArchetype(kArchetypes[static_cast<std::size_t>(index - 1)]);
 }
 
 } // namespace sb
