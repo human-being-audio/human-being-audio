@@ -28,17 +28,21 @@ struct ShapeLibrary {
     bool operator==(const ShapeLibrary&) const = default;
 };
 
-// ["Bass/Coupled Reese", ...]. Anything that is not a string is skipped.
-inline std::vector<std::string> parseNameList(std::string_view json) {
+// The strings of a JSON array. Anything that is not a string is skipped; anything that is not an array has none.
+inline std::vector<std::string> readNameList(const Json& list) {
     std::vector<std::string> out;
-    const Json root = Json::parse(json, nullptr, false);
-    if (!root.is_array())
+    if (!list.is_array())
         return out;
-    for (const auto& entry : root) {
+    for (const auto& entry : list) {
         if (entry.is_string())
             out.push_back(entry.get<std::string>());
     }
     return out;
+}
+
+// ["Bass/Coupled Reese", ...]. Anything that is not a string is skipped.
+inline std::vector<std::string> parseNameList(std::string_view json) {
+    return readNameList(Json::parse(json, nullptr, false));
 }
 
 inline std::string serialiseNameList(const std::vector<std::string>& names) {
@@ -73,7 +77,7 @@ inline ShapeLibrary parseShapeLibrary(std::string_view json) {
         }
     }
     if (root.contains("favourites"))
-        out.favourites = parseNameList(root["favourites"].dump());
+        out.favourites = readNameList(root["favourites"]);
     return out;
 }
 

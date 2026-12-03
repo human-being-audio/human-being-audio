@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "bn/ui/fake_model.h"
+#include "fake_model.h"
 
 #include "bn/dsp_law.h"
 

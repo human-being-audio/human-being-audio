@@ -188,7 +188,8 @@ void PluginModel::savePreset() {
                                              processor_.paramValue(lg::macroParam(k));
                                      if (processor_.presets.save(name, song)) {
                                          processor_.document().setName(name.trim().toStdString());
-                                         processor_.state.state.setProperty("presetName", name.trim(), nullptr);
+                                         processor_.state.state.setProperty(PluginProcessor::kPresetNameProp,
+                                                                            name.trim(), nullptr);
                                          processor_.songChanged();
                                      }
                                  }));

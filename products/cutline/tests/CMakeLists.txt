@@ -14,9 +14,7 @@ add_executable(cl-engine-tests
     engine/ResolveTests.cpp
     engine/HitsTests.cpp
     engine/ModulationTests.cpp
-    engine/PatternLintTests.cpp
-    "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/GainTests.cpp"
-    "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/CurveTests.cpp")
+    engine/PatternLintTests.cpp)
 hba_build_for_host_only(cl-engine-tests)
 target_link_libraries(cl-engine-tests PRIVATE cl_engine_internal Catch2::Catch2WithMain cl_warnings)
 target_compile_definitions(cl-engine-tests PRIVATE
@@ -40,7 +38,7 @@ if(CL_BUILD_PLUGIN)
     add_executable(cl-ui-tests ui/GridEditTests.cpp ui/UiTruthTests.cpp)
     hba_build_for_host_only(cl-ui-tests)
     target_include_directories(cl-ui-tests PRIVATE ${PROJECT_SOURCE_DIR}/ui/src)
-    target_link_libraries(cl-ui-tests PRIVATE cl_ui Catch2::Catch2WithMain cl_warnings)
+    target_link_libraries(cl-ui-tests PRIVATE cl_ui_harness Catch2::Catch2WithMain cl_warnings)
     target_compile_definitions(cl-ui-tests PRIVATE CL_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets")
     catch_discover_tests(cl-ui-tests DISCOVERY_MODE PRE_TEST)
 

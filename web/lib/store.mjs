@@ -11,8 +11,8 @@ import { PRODUCT_SLUGS, STUDIO } from "./catalog.mjs";
 // buyer keeps their edition, and updates to every plugin in it, for good. Each edition is its
 // own Polar product, keyed "edition-<year>", so the next one can be set up before the year
 // turns and goes on sale when studio.json's edition year changes.
-export const STORE = STUDIO.store;
-export const STORE_PLATFORMS = new Set(STORE.storePlatforms);
+const STORE = STUDIO.store;
+const STORE_PLATFORMS = new Set(STORE.storePlatforms);
 export const BUNDLE = "bundle";
 export const EDITION = STORE.bundle.edition;
 export const PAID_SLUGS = PRODUCT_SLUGS.filter((slug) => STUDIO.products[slug].tier === "paid");

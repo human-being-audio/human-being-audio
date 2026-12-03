@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "cl/ui/fake_model.h"
+#include "fake_model.h"
 
 #include "cl/groove_json.h"
 #include "cl/smf.h"
@@ -274,10 +274,8 @@ void FakeModel::refreshVisuals() {
     visuals_.heldNotes = e.activeHeldNotes();
     visuals_.activeScene = e.activeScene();
     visuals_.pendingScene = e.pendingScene();
-    visuals_.activePadProgram = e.activePadProgram();
     visuals_.pendingPadProgram = e.pendingPadProgram();
     visuals_.padEngaged = e.padEngaged();
-    visuals_.midiPadMask = e.midiPadMask();
     visuals_.capturedClipCount = e.capturedClipCount();
     visuals_.bpm = bpm;
     visuals_.ppq = e.hostPpq();
@@ -290,10 +288,6 @@ void FakeModel::refreshVisuals() {
     for (int m = 0; m < kMotionCount; ++m)
         visuals_.motionSend[static_cast<std::size_t>(m)] = static_cast<float>(mod.motion[static_cast<std::size_t>(m)]);
     visuals_.laneFlash = e.laneHitFlashes();
-    visuals_.activeNotesLow = e.activeNotesLowMask();
-    visuals_.activeNotesHigh = e.activeNotesHighMask();
-    visuals_.lastBlockEvents = e.lastBlockEventCount();
-    visuals_.activityMask = e.lastActivityMask();
     visuals_.playing = e.isPlaying();
     visuals_.peakLeft = peakL;
     visuals_.peakRight = peakR;

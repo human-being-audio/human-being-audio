@@ -730,9 +730,11 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
 
 SculptBuffer sculptStereoPhrase(const float* left, const float* right, int numSamples, double sampleRate, double bpm,
                                 int bars, SculptMode mode, double delayWarp, double echoRate, double sculptSpread,
-                                double sculptAmpWeight, std::string label) {
+                                double sculptAmpWeight, std::string label, const std::function<bool()>& cancelled) {
     const auto src = analyzeSculptSource(left, right, numSamples, sampleRate, bpm, bars, std::move(label));
-    return renderSculptFromSource(src, mode, delayWarp, echoRate, sculptSpread, sculptAmpWeight);
+    if (cancelled && cancelled())
+        return {};
+    return renderSculptFromSource(src, mode, delayWarp, echoRate, sculptSpread, sculptAmpWeight, cancelled);
 }
 
 CorpusBank buildBuiltinCorpus(CorpusWorld world, int fftSize, double sampleRate) {

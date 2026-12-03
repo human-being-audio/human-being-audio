@@ -16,7 +16,7 @@ import release
 import verify_product
 
 HERE = Path(__file__).resolve().parent
-PAID = bundle.paid()
+PAID = release.edition_products(release.EDITION)
 FREE = [slug for slug, s in release.PRODUCTS.items() if s["tier"] == "free"]
 SHA = "c" * 40
 
@@ -106,8 +106,8 @@ class PlanTests(Planned):
     def test_an_edition_holds_the_products_whose_first_edition_has_come(self):
         year, last = release.EDITION, PAID[-1]
         with mock.patch.dict(release.PRODUCTS[last], firstEdition=year + 1):
-            self.assertNotIn(last, bundle.paid(year))
-            self.assertIn(last, bundle.paid(year + 1))
+            self.assertNotIn(last, release.edition_products(year))
+            self.assertIn(last, release.edition_products(year + 1))
             manifest = bundle.plan(self.releases, self.records, "2026.12.2")
             self.assertNotIn(last, [p["slug"] for p in manifest["products"]])
             self.assertEqual(manifest["unreleased"], [])
@@ -178,6 +178,23 @@ class MacInstallerTests(Planned):
         self.assertIn('"$packages/$PRODUCT-notices.pkg"', script)
         for component in bundle.MAC_COMPONENTS[:-1]:
             self.assertRegex(script, rf'(?m)^package "[^"]+" "[^"]+" {component} ')
+
+    def test_a_standalone_takes_audio_input_by_its_own_plist(self):
+        # The packager signs a standalone with audio-input.entitlements when its Info.plist asks for the microphone,
+        # and names no product for it. JUCE writes that key for MICROPHONE_PERMISSION_ENABLED, so every effect (the
+        # products that process live input) must set it, and no instrument needs it.
+        script = (HERE / "macos-components.sh").read_text()
+        self.assertRegex(script, r'(?m)^if plutil -extract NSMicrophoneUsageDescription raw -o - '
+                                 r'"\$artefacts/Standalone/\$NAME\.app/Contents/Info\.plist" >/dev/null 2>&1; then\n'
+                                 r'    entitlements="\$repo/factory/release/audio-input\.entitlements"$')
+        products = HERE.parents[1] / "products"
+        for slug in release.PRODUCTS:
+            cmake = "\n".join(path.read_text() for path in sorted((products / slug).rglob("CMakeLists.txt"))
+                              if not {"build", "third_party", "libs"} & set(path.relative_to(products).parts))
+            with self.subTest(product=slug):
+                effect = re.search(r"\bIS_SYNTH\s+FALSE\b", cmake) is not None
+                self.assertIsNotNone(re.search(r"\bIS_SYNTH\s+(TRUE|FALSE)\b", cmake))
+                self.assertEqual(re.search(r"\bMICROPHONE_PERMISSION_ENABLED\s+TRUE\b", cmake) is not None, effect)
 
     def test_choice_changes_select_only_the_chosen_plug_ins(self):
         changes = plistlib.loads(bundle.choices(self.manifest, [PAID[-1]]))

@@ -75,9 +75,8 @@ struct DisplaySnapshot
     std::uint32_t phrase = 0;
     int phraseBars = 0, unitsPerBar = 8, transformReason = 0, cutterError = 0;
     int fractureFamily = 0, fractureState = 0, fractureVoices = 0;
-    int resonatorState = 0, effectRoute = 0, requestedEffectRoute = 0;
-    bool cutting = false, timingSupported = true, resonatorRetuning = false;
-    bool resonatorPending = false, effectRouteTransition = false;
+    int resonatorState = 0, effectRoute = 0;
+    bool cutting = false, timingSupported = true;
 };
 // All values own their storage. Seal only after the optional Cutter::endRenderContext.
 // `before` holds its events in the order they were observed, NOT reconstructed from event kinds.

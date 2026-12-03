@@ -81,7 +81,7 @@ The release workflow (`.github/workflows/release.yml`) runs these from the repos
 | `verify_product.py <product> <bundle.vst3> [--version X.Y.Z]` | Checks the installed `moduleinfo.json` name, version, publisher and class IDs against `studio.json`. `--version` expects a released version other than the catalogue's. |
 | `verify_recall.py <product> <bundle.vst3>` | Loads `fixtures/<product>.vststate` into the installed VST3 and compares the parameters in `fixtures/parameters.json`. Needs `pedalboard` 0.9.26. |
 | `pluginval.sh PLUGIN` / `pluginval.sh --fetch DIR` | The one pinned, checksum-verified pluginval. Needs `RUNNER_OS`. |
-| `test_release.py`, `test_store.py`, `test_bundle.py`, `test_recall.py`, `test_linux_window.py` | Unit tests: `python3 -m unittest discover -s factory/release`. `fixtures/bundle-choices.plist` is Installer's real `-showChoicesXML` answer for a bundle PKG. |
+| `test_release.py`, `test_store.py`, `test_bundle.py`, `test_recall.py`, `test_linux_window.py` | Unit tests: `python3 -m unittest discover -s factory/release`. `fixtures/bundle-choices.plist` is Installer's real `-showChoicesXML` answer for a bundle PKG. It is a partial capture: 9 plug-ins, without Bench. Its test checks the listing against the fixture's own choices, not the catalogue, so it still passes as products are added. |
 
 A new product needs `fixtures/<product>.vststate` with its expected values in `fixtures/parameters.json`, an entry in the `product` options of `release.yml`, and its two VST3 class IDs in the table in `test_release.py` (`ProductIdentityTests`); the unit tests fail without them.
 

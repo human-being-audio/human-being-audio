@@ -17,11 +17,12 @@ if(TF_BUILD_PLUGIN)
     target_link_libraries(tf_plugin_tests PRIVATE TractForm Catch2::Catch2WithMain tf_warnings)
     catch_discover_tests(tf_plugin_tests DISCOVERY_MODE PRE_TEST)
 
-    # The interface's editing logic, which needs no window. It is internal to tf_ui.
-    add_executable(tf_ui_tests ui/CurveEditTests.cpp ui/ReachTests.cpp)
+    # The interface's model, which needs no window. It is internal to tf_ui; the harness's model stands in for the
+    # plugin's. (The shared curve gestures are tested in the modules build: modules/visage-ui/tests/CurveEditTests.cpp.)
+    add_executable(tf_ui_tests ui/ReachTests.cpp)
     hba_build_for_host_only(tf_ui_tests)
     target_include_directories(tf_ui_tests PRIVATE ${PROJECT_SOURCE_DIR}/ui/src)
-    target_link_libraries(tf_ui_tests PRIVATE tf_ui Catch2::Catch2WithMain tf_warnings)
+    target_link_libraries(tf_ui_tests PRIVATE tf_ui_harness Catch2::Catch2WithMain tf_warnings)
     catch_discover_tests(tf_ui_tests DISCOVERY_MODE PRE_TEST)
 
     # Scripted editor sessions (clicks, drags, typing, Alt-drags, carried sources, sound): each must end

@@ -205,7 +205,6 @@ if(LC_BUILD_TESTS)
     endif()
 
     add_executable(LivecutEngineTests
-        "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/GainTests.cpp"
         tests/engine/AttackCandidatesTests.cpp
         tests/engine/TransformPlaybackTests.cpp
         tests/engine/RecutSelectionTests.cpp

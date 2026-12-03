@@ -2,7 +2,7 @@
 // ln-ui-snapshot <out.png> [preset.json] [focus] [tab] [width height]
 // ln-ui-snapshot --script FILE [--no-shots] [preset.json]
 #include "ln/ui/editor.h"
-#include "ln/ui/fake_model.h"
+#include "fake_model.h"
 
 #include <hba/kit/script.h>
 

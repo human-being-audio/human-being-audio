@@ -5,10 +5,12 @@ The weekly CI-health task runs this, and so can anyone with the GitHub CLI signe
     python3 factory/quality/ci_health.py                       # markdown report for the last 7 days
     python3 factory/quality/ci_health.py --days 14 --json      # machine-readable (or --json-out FILE for both)
     python3 factory/quality/ci_health.py --delete-dead-caches  # also delete the caches the report lists as dead
+    python3 factory/quality/ci_health.py --caches-only --delete-dead-caches  # just the sweep (native.yml, after main saves)
 
 Only the dead caches are ever deleted: entries saved for a pull request that is no longer open (nothing else can restore
-them) and per-commit ccache entries that a newer entry of the same family on the same ref has superseded (restore-keys
-picks the newest, so the older ones are never read again).
+them), per-commit ccache entries that a newer entry of the same family on the same ref has superseded (restore-keys
+picks the newest, so the older ones are never read again), and likewise older content-hashed entries (the npm, CPM,
+pluginval and macOS ccache-tool caches) once their inputs have changed.
 """
 import argparse
 import json
@@ -28,6 +30,13 @@ WORKFLOW = "native.yml"
 CACHE_QUOTA = 10 * 1024**3
 PR_REF = re.compile(r"^refs/pull/(\d+)/merge$")
 PER_COMMIT = re.compile(r"^(?P<family>ccache-.+)-[0-9a-f]{40}$")
+# Keys named by a hash of their inputs (hashFiles, or setup-node's hash of the lockfile). A newer entry of a family on
+# the same ref was saved from newer inputs: setup-node and the pluginval and ccache-tool steps have no restore keys, and
+# the CPM cache's restore key is its family, which picks the newest. Only a branch that predates the change still asks
+# for the older entry, by its exact key, and without it that run fills the cache again. A family is everything before
+# the hash, so another OS, architecture or runner image is another family.
+CONTENT_HASHED = re.compile(r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pluginval-[^-]+-|macos-ccache-tool-.+-)"
+                            r"[0-9a-f]{64}(?:-(?:[0-9a-f]{64}|stock))?$")
 AGGREGATOR = "Studio PR checks"  # Fails whenever any lane fails, so it never says which test flaked.
 LANES = ("ubuntu", "windows", "macos", "rtsan", "livecut-macos", "livecut-windows")
 
@@ -125,9 +134,9 @@ def dead_caches(caches, open_prs):
         if pr and int(pr.group(1)) not in open_prs:
             dead.append((cache, f"PR #{pr.group(1)} is closed"))  # group(1) is digits only
             continue
-        per_commit = PER_COMMIT.match(cache["key"])
-        if per_commit:
-            slot = (cache["ref"], per_commit.group("family"))
+        keyed = PER_COMMIT.match(cache["key"]) or CONTENT_HASHED.match(cache["key"])
+        if keyed:
+            slot = (cache["ref"], keyed.group("family"))
             newest.setdefault(slot, []).append(cache)
     for (ref, family), entries in newest.items():
         entries.sort(key=lambda c: c["created_at"], reverse=True)
@@ -190,10 +199,14 @@ def collect(repo, days):
             failed = sorted(safe(j["name"]) for j in first if j["conclusion"] == "failure" and j["name"] != AGGREGATOR)
             if failed:
                 flaky.append({"run": r["id"], "branch": safe(r["branch"]), "failed_then_passed": failed})
+    return (runs, flaky, *collect_caches(repo))
+
+
+def collect_caches(repo):
     caches = gh_lines("api", f"repos/{repo}/actions/caches?per_page=100", "--paginate", "--jq", ".actions_caches[]")
     open_prs = {p["number"] for p in json.loads(gh("pr", "list", "-R", repo, "--state", "open", "--limit", "500",
                                                    "--json", "number"))}
-    return runs, flaky, caches, open_prs
+    return caches, open_prs
 
 
 def markdown(report):
@@ -231,8 +244,17 @@ def main():
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
     parser.add_argument("--json-out", type=Path, help="also write the JSON report to this file")
     parser.add_argument("--delete-dead-caches", action="store_true")
+    parser.add_argument("--caches-only", action="store_true", help="report (and sweep) the caches alone, not the runs")
     args = parser.parse_args()
     repo = args.repo or json.loads(gh("repo", "view", "--json", "nameWithOwner"))["nameWithOwner"]
+    if args.caches_only:
+        dead = dead_caches(*collect_caches(repo))
+        for cache, why in dead:
+            if args.delete_dead_caches:
+                gh("api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache['id']}")
+            print(f"{'deleted' if args.delete_dead_caches else 'dead'}: {safe(cache['key'])} ({why})")
+        print(f"{len(dead)} dead entries, {round(sum(c['size_in_bytes'] for c, _ in dead) / 1024**2)} MB.")
+        return
     products = list(json.loads((native.ROOT / "studio.json").read_text())["products"])
     runs, flaky, caches, open_prs = collect(repo, args.days)
     dead = dead_caches(caches, open_prs)

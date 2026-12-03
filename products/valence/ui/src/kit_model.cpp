@@ -452,9 +452,6 @@ bool Model::setCurveQuarters(int index, double quarters) {
     return false;
 }
 
-std::vector<hba::kit::Shape> Model::userShapes() const { return userCurves(); }
-bool Model::setUserShapes(const std::vector<hba::kit::Shape>& shapes) { return setUserCurves(shapes); }
-
 const char* destGroup(ModDest dest) {
     switch (dest) {
     case ModDest::hyperDetune:

@@ -131,11 +131,11 @@ void PluginModel::refreshVisuals() {
     const double bpm = processor_.telemetry.lastBpm();
     visuals_.activeScene = scene;
     visuals_.pendingScene = -1;
-    visuals_.activePadProgram = std::clamp(p.choice(ParamId::padProgram), 0, kPerfPadCount - 1);
     visuals_.pendingPadProgram = -1;
     visuals_.padEngaged = p.on(ParamId::padTouch) || p.on(ParamId::padHold);
     visuals_.position = {};
-    const bool densityPad = visuals_.padEngaged && visuals_.activePadProgram == static_cast<int>(PadProgram::density) &&
+    const int padProgram = std::clamp(p.choice(ParamId::padProgram), 0, kPerfPadCount - 1);
+    const bool densityPad = visuals_.padEngaged && padProgram == static_cast<int>(PadProgram::density) &&
                             p.choice(ParamId::engineMode) == static_cast<int>(EngineMode::drum);
     visuals_.position.density = densityPad ? p[ParamId::padX] : p[ParamId::density];
     visuals_.position.dynamics = densityPad ? p[ParamId::padY] : p[ParamId::dynamics];
@@ -239,7 +239,8 @@ ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
     return exported_[i].existsAsFile() ? ui::ExportState::ready : ui::ExportState::idle;
 }
 
-// A render takes a few milliseconds of the message thread (the clip is a bar or four).
+// A render holds the message thread until the file is written: a few milliseconds for MIDI; for a WAV about 1/80 of
+// the audio, the clip played twice (0.2 s for four bars at 172 BPM, 9 s for sixteen at half rate and 20 BPM).
 void PluginModel::renderExport(ui::ExportKind kind) {
     const auto i = static_cast<std::size_t>(kind);
     const RenderRequest request = renderRequest();

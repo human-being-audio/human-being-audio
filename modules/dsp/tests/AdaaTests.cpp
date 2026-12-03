@@ -511,3 +511,34 @@ TEST_CASE(
         CHECK(r36 < r24 * 0.45);
     }
 }
+
+TEST_CASE("The frequency shifter keeps its image at the design floor from 20 Hz up, at every rate", "[dsp]") {
+    // HilbertCoefs designs hiir's half-band with a 40 Hz transition band (40/fs); as a Hilbert pair that band lies
+    // across DC, so the quadrature holds from 20 Hz to fs/2 - 20 Hz and the image climbs below 20 Hz.
+    constexpr double kShift = 300.0;
+    auto imageDb = [](double sr, double fIn) {
+        const auto coefs = hba::dsp::HilbertCoefs::make(sr);
+        hba::dsp::FreqShifterVoice voice;
+        const int settle = static_cast<int>(sr);
+        const int n = static_cast<int>(sr);
+        double upRe = 0.0, upIm = 0.0, imageRe = 0.0, imageIm = 0.0;
+        for (int i = 0; i < settle + n; ++i) {
+            const double y = voice.process(0.25 * std::sin(2.0 * kPi * fIn * i / sr), kShift, 0.0, coefs);
+            if (i < settle)
+                continue;
+            const double w = (0.5 - 0.5 * std::cos(2.0 * kPi * (i - settle) / n)) * y;
+            upRe += w * std::cos(2.0 * kPi * (fIn + kShift) * i / sr);
+            upIm -= w * std::sin(2.0 * kPi * (fIn + kShift) * i / sr);
+            imageRe += w * std::cos(2.0 * kPi * (kShift - fIn) * i / sr);
+            imageIm -= w * std::sin(2.0 * kPi * (kShift - fIn) * i / sr);
+        }
+        return 10.0 * std::log10((imageRe * imageRe + imageIm * imageIm) / (upRe * upRe + upIm * upIm));
+    };
+    for (double sr : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        const double at20 = imageDb(sr, 20.0);
+        const double at10 = imageDb(sr, 10.0);
+        INFO(sr << " Hz: image " << at20 << " dB for 20 Hz in, " << at10 << " dB for 10 Hz in");
+        CHECK(at20 < -70.0);
+        CHECK(at10 > -40.0);
+    }
+}

@@ -129,7 +129,9 @@ test("a checkout is one product, versioned, and returns Polar's hosted URL", asy
   assert.equal(checkout.url, "https://sandbox.polar.sh/checkout/c1");
   assert.equal(seen.url, "https://sandbox-api.polar.sh/v1/checkouts/");
   assert.equal(seen.init.headers.Authorization, "Bearer polar_oat_test");
-  assert.equal(seen.init.headers["Polar-Version"], "2026-10");
+  // Polar's API version comes from the catalogue, which factory/release/store.py reads too.
+  assert.match(STUDIO.store.polarVersion, /^\d{4}-\d{2}$/);
+  assert.equal(seen.init.headers["Polar-Version"], STUDIO.store.polarVersion);
   assert.deepEqual(seen.body.products, ["prod-1"]);
   assert.equal(seen.body.success_url, "https://example.test/thanks?checkout_id={CHECKOUT_ID}");
   assert.deepEqual(seen.body.metadata, { item: BUNDLE });

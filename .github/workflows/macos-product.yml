@@ -56,7 +56,10 @@ jobs:
         with:
           path: .ccache
           key: ccache-mac-${{ inputs.product }}-plugin-${{ github.sha }}
-          restore-keys: ccache-mac-${{ inputs.product }}-plugin-
+          # A product with no cache of its own yet starts from another product's (see native.yml).
+          restore-keys: |
+            ccache-mac-${{ inputs.product }}-plugin-
+            ccache-mac-
       - uses: actions/cache@v6
         with:
           path: .pluginval

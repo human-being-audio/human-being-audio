@@ -1,7 +1,4 @@
 add_executable(tf_engine_tests
-    "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/GainTests.cpp"
-    "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/AdaaTests.cpp"
-    "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/CurveTests.cpp"
     helpers.h
     helpers.cpp
     DspTests.cpp

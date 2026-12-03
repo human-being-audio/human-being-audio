@@ -77,20 +77,16 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - The hero says "three free to download"; that is correct today but not derived from `tier`. The bundle section prices every paid plugin as `priceOf(PAID_SLUGS[0])`; all ten are 19 today, but no test requires the paid prices to be equal.
 - Fix: derive the free count from `studio.json`, and either test that paid prices are equal or word the bundle copy per product.
 
-**24. Several website exports are used only in their own file or only by tests.**
-- Where: [store.mjs:14-19](../web/lib/store.mjs#L14-L19), [dspMath.js:2](../web/app/learn/pole-field/dspMath.js#L2), [adaa.js:23](../web/app/learn/pole-field/dsp/adaa.js#L23), [FieldGuideCanvases.js:13](../web/app/learn/pole-field/components/FieldGuideCanvases.js#L13)
-- `STORE` and `STORE_PLATFORMS` are used only inside `store.mjs`; `EDITION_SLUGS` only by `tests/store.test.mjs`. `dspMath.js` re-exports `NUM_STAGES`, which nothing imports from it. `BUCHLA_CELLS` and `prepareHiDpiCanvas` are used only in their own files.
-- Fix: drop the `export` keywords and the `NUM_STAGES` re-export.
+**24. Several website exports are used only in their own file or only by tests.** (fixed)
+- Fixed: `STORE`, `STORE_PLATFORMS`, `BUCHLA_CELLS` and `prepareHiDpiCanvas` are no longer exported, and `dspMath.js` no longer re-exports `NUM_STAGES`. `EDITION_SLUGS` stays exported: its test is the only check of the site's edition rule, and no other export says which plug-ins an edition holds.
 
 **25. `/api/releases` has no caller but an e2e test.** (owner's call)
 - Where: [api/releases/route.js](../web/app/api/releases/route.js), [catalog.spec.ts:67](../web/tests/browser/catalog.spec.ts#L67)
 - `git grep 'api/releases'` finds only the test.
 - Fix: keep and document it if it is meant to be a public API. Otherwise remove it and have the test compare against `readCatalog()`.
 
-**26. Polar's API version is pinned in two places.**
-- Where: [checkout.mjs:5](../web/lib/checkout.mjs#L5), [store.py:33](../factory/release/store.py#L33)
-- Both hold `POLAR_VERSION = "2026-10"`, so a bump must touch both.
-- Fix: move it to `studio.json` `store` and read it from there.
+**26. Polar's API version is pinned in two places.** (fixed)
+- Fixed: `studio.json` holds it as `store.polarVersion`, which `checkout.mjs` and `store.py` both read. Each side's test checks that its `Polar-Version` header is the catalogue's value.
 
 **27. Four press screenshots show the editors from before the kit.** (owner's call)
 - Where: [datum-interface.png](../products/datum/press/screenshots/datum-interface.png), [strike-body-interface.png](../products/strike-body/press/screenshots/strike-body-interface.png), [pole-field-interface.png](../products/pole-field/press/screenshots/pole-field-interface.png), [torus-glide-interface.png](../products/torus-glide/press/screenshots/torus-glide-interface.png)
@@ -104,10 +100,8 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - `juce_add_plugin(LigatureLink PRODUCT_NAME "Ligature Link" … FORMATS VST3 AU Standalone)`, and the README tells users to "load the smaller **Ligature Link** plugin". Every packager handles only `$NAME`, as do the staging step in `bundle.yml:199-213` and the Windows signing list. Link was added in 3e98d74d (Nov 29), after `ligature/v2.0.0`, with bundle-ID suffix `.link` and plug-in code `LgLk`; the next Ligature release will leave it out.
 - Fix: either package it (component packages, NSIS files, Linux folder, signing list, `verify_product` for its class IDs) or remove the README instruction.
 
-**29. The macOS packager hard-codes which products take audio input.**
-- Where: [macos-components.sh:85-87](../factory/release/macos-components.sh#L85-L87)
-- `[[ $PRODUCT == livecut-redux || $PRODUCT == pole-field || $PRODUCT == prism-vein ]]` repeats what the `NSMicrophoneUsageDescription` check on the next line already decides. All five input products set `MICROPHONE_PERMISSION_ENABLED TRUE`, including at the released tags `prism-vein/v1.0.1`, `pole-field/v1.1.3` and `livecut-redux/v2.0.4`; Continuum and Bench already rely on the plist check alone.
-- Fix: drop the slug list. Review it with care, because it decides signing entitlements.
+**29. The macOS packager hard-codes which products take audio input.** (fixed)
+- Fixed: the standalone's audio-input entitlement now follows its Info.plist alone, as Continuum's and Bench's already did. A test checks that the packager names no product for it and that every effect, and no instrument, sets `MICROPHONE_PERMISSION_ENABLED`, which is what writes that key.
 
 **30. The single-product Windows installer lags the bundle installer.** (fixed)
 - Fixed: The uninstaller removes the empty publisher folder, and the `MessageBox` has `/SD IDOK`.
@@ -117,45 +111,39 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - The macOS preinstall removes Livecut 0.x copies (`com.seandearnaley.livecut`), which share plug-in IDs, so hosts would otherwise list the plug-in twice. The Windows and Linux installers have nothing equivalent, though Livecut's 0.5.0 and 0.7.0 release notes mention Windows.
 - Fix: decide whether Windows needs the same cleanup.
 
-**32. The showcase product list is kept in four places.**
-- Where: [build_showcase.py:28-37](../factory/showcase/build_showcase.py#L28-L37), [native.py:39](../factory/quality/native.py#L39), [showcase CMakeLists.txt:15-22](../factory/showcase/CMakeLists.txt#L15-L22), [render_showcase.cpp:27-73](../factory/showcase/render_showcase.cpp#L27-L73), [clips_livecut.cpp:37-39](../factory/showcase/clips_livecut.cpp#L37-L39)
+**32. The showcase product list is kept in four places.** (fixed)
+- Where: [build_showcase.py:28-37](../factory/showcase/build_showcase.py#L28-L37), [native.py:42](../factory/quality/native.py#L42), [showcase CMakeLists.txt:15-22](../factory/showcase/CMakeLists.txt#L15-L22), [render_showcase.cpp:27-73](../factory/showcase/render_showcase.cpp#L27-L73), [clips_livecut.cpp:37-39](../factory/showcase/clips_livecut.cpp#L37-L39)
 - `render_showcase.cpp` itself lists the products twice (the `renderProduct` lambda and the all-products list), and `test_native.py` checks only three of the lists. `renderLivecutClips` takes no repository root and finds its presets through `__FILE__`; the other seven take `repoRoot`.
 - Fix: one `{slug, fn}` table in `render_showcase.cpp`, one list imported by the Python side, and `repoRoot` passed to the Livecut renderer.
+- Fixed: `render_showcase.cpp` renders from one `{slug, fn}` table, `build_showcase.py` imports native.py's `SHOWCASE_PRODUCTS`, and the Livecut renderer takes `repoRoot`. `test_native.py` now checks the table and the CMakeLists.txt against that list. The CMakeLists.txt still names the products itself, since CMake can't read Python.
 
 **33. The release qualification steps are copied between workflows.**
 - Where: [windows-test.ps1:6-16](../factory/release/windows-test.ps1#L6-L16) and [windows-bundle-test.ps1:32-42](../factory/release/windows-bundle-test.ps1#L32-L42); [release.yml:169-179](../.github/workflows/release.yml#L169-L179) and [macos-bundle-test.sh:54-61](../factory/release/macos-bundle-test.sh#L54-L61); [release.yml:226-232](../.github/workflows/release.yml#L226-L232) and [bundle.yml:355-366](../.github/workflows/bundle.yml#L355-L366)
 - `Test-Signature` and `Invoke-Installer`, the auval/standalone/pluginval block, and the Linux install-and-verify steps each exist twice.
 - Fix: shared helper scripts that both callers run.
 
-**34. Small leftovers in `factory/release`.**
-- Where: [bundle.py:40-42](../factory/release/bundle.py#L40-L42), [README.md:84](../factory/release/README.md#L84), [store.py:79-98](../factory/release/store.py#L79-L98)
-- `bundle.paid()` only calls `release.edition_products`, which `store.py` calls directly. `fixtures/bundle-choices.plist` is a 9-plug-in capture with no Bench; the test passes because it reads the fixture's own list, but the README doesn't say it is partial. `Polar.upload` reads the whole installer into memory and hashes each part twice.
-- Fix: inline `bundle.paid()`, note the partial capture in the README, and stream the upload with one hash per part.
+**34. Small leftovers in `factory/release`.** (fixed)
+- Fixed: `bundle.paid()` is gone and its callers call `release.edition_products`. The README says the choices fixture is a partial capture, 9 plug-ins without Bench. `Polar.upload` reads the installer one part at a time and hashes each part once, and `upload_once` hashes it a part at a time too; tests check that Polar is sent the same parts and checksums as before and that no read asks for more than a part.
 
 ## CI
 
-**35. `MACOS_LONGEST_FIRST` has no rank for Continuum or Bench.**
-- Where: [native.py:55-58](../factory/quality/native.py#L55-L58); already open in [ci-audit-2026-11-30.md](ci-audit-2026-11-30.md) row 15
+**35. `MACOS_LONGEST_FIRST` has no rank for Continuum or Bench.** (fixed)
+- Where: [native.py:63-66](../factory/quality/native.py#L63-L66); already open in [ci-audit-2026-11-30.md](ci-audit-2026-11-30.md) row 15
 - The tuple lists 10 products. Unranked products start first by design.
 - Fix: let the weekly CI-health task rank both from measured timings.
+- Fixed: `ci_health.py` over 14 days of runs measured Continuum at 15.5 min and Bench at 9.3, the two longest, and the rest had drifted too (Ligature fell from third to seventh). All twelve now follow those medians.
 
-**36. A new product never gets a ccache saved on `main`.**
-- Where: [native.yml:11-22](../.github/workflows/native.yml#L11-L22), [native.yml:184-186](../.github/workflows/native.yml#L184-L186), [macos-product.yml:58-59](../.github/workflows/macos-product.yml#L58-L59)
-- The push trigger excludes `products/**` and `studio.json`, so merging a new product never saves its ccache, and the restore keys are per product (`ccache-ubuntu-${{ matrix.product }}-`), so nothing falls back. On 2026-12-03 the cache list had no `main` ccache for Continuum or Bench on the Ubuntu, RTSan and Windows lanes, and none for Bench on macOS. Every PR touching either builds cold, JUCE, Visage and FreeType included.
-- Fix: in `refresh_checks`, compare `studio.json` between base and head and refresh every lane for new products (and add `studio.json` to the push trigger). Or add a second restore key, `ccache-<lane>-`, so a new product at least reuses another product's FreeType and Visage objects.
+**36. A new product never gets a ccache saved on `main`.** (fixed)
+- Fixed: the Ubuntu, RTSan, Windows and macOS lanes fall back to any product's cache of their lane (`ccache-ubuntu-` after `ccache-ubuntu-<product>-`, and so on). With `CCACHE_BASEDIR` and `CCACHE_NOHASHDIR` set, a new product's Visage, FreeType and shared-module objects can hit. Pushes of `products/**` still save no cache on `main`, so a new product's own objects are cached from its first refresh.
 
-**37. Tool settings files still start the full matrix.**
-- Where: [native.py:13-14](../factory/quality/native.py#L13-L14), [native.py:55-58](../factory/quality/native.py#L55-L58)
-- `.clang-format` and `.clang-format-ignore` only affect the format job, and `.clang-tidy` only the Ubuntu job, but all three are in `SHARED`. Each weekly re-ranking PR edits `native.py` and so triggers a full run of about 300 runner-minutes.
-- Fix: route the format files to `format` and `.clang-tidy` to `ubuntu`. Consider moving `MACOS_LONGEST_FIRST` into a small data file that the planner reads.
+**37. Tool settings files still start the full matrix.** (fixed)
+- Fixed: `.clang-format` and `.clang-format-ignore` start only the format job, and `.clang-tidy` only the Ubuntu job, for every product, whose clang-tidy check then reads every translation unit. Tested. `MACOS_LONGEST_FIRST` stays in `native.py`, so a weekly re-ranking PR still runs the full matrix.
 
 **38. Livecut's RTSan tag list has drifted: 61 of 530 test cases never run under RTSan.** (fixed)
 - Fixed: Livecut's RTSan suite is now an exclusion filter, `~[core]~[presets]~[timing]`: 525 cases run, up from 470.
 
-**39. The Actions cache is full again.**
-- Where: [ci-audit-2026-11-30.md](ci-audit-2026-11-30.md) row 4 (already tracked)
-- On 2026-12-03 the cache held 10.0 GB in 75 entries. 3.45 GB of it was superseded per-commit ccache on `main`; `ccache-mac-*` held 22 entries for 11 products (5.9 GB, about 270 MB each). One macOS refresh writes about 3.4 GB, so two between weekly sweeps push the cache past the limit and older entries are evicted.
-- Fix: delete the superseded entry right after each `main` save (needs `actions: write`), or run the dead-cache sweep after each refresh push.
+**39. The Actions cache is full again.** (fixed)
+- Fixed: after every push to `main` that saves caches, a `cache-sweep` job (`actions: write`) runs `ci_health.py --caches-only --delete-dead-caches`, so superseded entries go as soon as newer ones are saved, not at the weekly check. Run without deleting on 2026-12-03, the sweep found 16 dead entries (3.7 GB). It first runs on `main` after this merges.
 
 **40. `bundle.yml` also pins the Windows toolchain.** (owner's call)
 - Where: [bundle.yml:131](../.github/workflows/bundle.yml#L131), [bundle.yml:136](../.github/workflows/bundle.yml#L136); the owner decision in [ci-audit-2026-11-30.md](ci-audit-2026-11-30.md) names only `native.yml`, `livecut.yml` and `release.yml`
@@ -165,25 +153,22 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 **41. The universal macOS release ccache key ignores the macOS Visage patch.** (fixed)
 - Fixed: The key also hashes `cmake/patches/macos/**`.
 
-**42. The dead-cache check recognises only keys that end in a commit SHA.**
-- Where: [ci_health.py:119-135](../factory/quality/ci_health.py#L119-L135)
-- Superseded content-hashed entries on `main` are never flagged. On 2026-12-03 there were two `node-cache-Linux-x64-npm-*` entries on `main` with different lockfile hashes (111 MB each); setup-node has no restore keys, so the older one is dead.
-- Fix: also treat an older entry in the same key family (`node-cache-`, `cpm-plugin-v3-<os>-`, `pluginval-<os>-`, `macos-ccache-tool-`) on the same ref as superseded.
+**42. The dead-cache check recognises only keys that end in a commit SHA.** (fixed)
+- Fixed: `dead_caches` also flags an older `node-cache-`, `cpm-plugin-v3-<os>-`, `pluginval-<os>-` or `macos-ccache-tool-` entry when a newer one of the same family is on the same ref. A family is everything before the content hash, so an entry for another platform, architecture or runner image is never counted as superseded. Tested.
 
 **43. Only Livecut compiles its plugin sources with `-Werror=function-effects`.**
 - Where: [livecut-redux CMakeLists.txt:153-158](../products/livecut-redux/CMakeLists.txt#L153-L158), [StudioHelpers.cmake:16-40](../cmake/StudioHelpers.cmake#L16-L40), [cutline CMakeLists.txt:12-13](../products/cutline/CMakeLists.txt#L12-L13)
 - `hba_require_nonblocking` checks the engines. Livecut adds the flag to its own plugin sources, which hold `processBlock`; Cutline's `plugin/src` and the other products' plugin sources get no such check. Livecut also defines its plugin and tests inline (sources under `src/`), not through `hba_product_plugin`/`hba_product_tests`.
 - Fix: decide whether `hba_product_plugin` should apply the check to every product, then move Livecut onto the shared helpers.
 
-**44. Three products recompile the shared DSP tests.**
+**44. Three products recompile the shared DSP tests.** (fixed)
 - Where: [tract-form tests/engine/CMakeLists.txt:2-4](../products/tract-form/tests/engine/CMakeLists.txt#L2-L4), [pole-field tests/CMakeLists.txt:10-13](../products/pole-field/tests/CMakeLists.txt#L10-L13), [cutline tests/CMakeLists.txt:18-19](../products/cutline/tests/CMakeLists.txt#L18-L19)
 - They build `modules/dsp/tests/` (Gain, Adaa, Curve, DspModules) again, which the modules job already builds.
 - Fix: drop them from the product test lists, unless running them in each product's build is deliberate.
+- Fixed: Partly deliberate: the modules job builds them only on Linux, so a product build is where they meet macOS, Windows and RealtimeSanitizer. Pole Field, which runs all four (its RTSan suite takes the `[engine]` cases), keeps them, with a comment saying why. Tract Form, Cutline and Livecut (which had `GainTests.cpp` too) drop their partial copies.
 
-**45. Eight products re-check `<NS>_BUILD_TESTS` inside `tests/`.**
-- Where: [bench tests/CMakeLists.txt:1](../products/bench/tests/CMakeLists.txt#L1) and the same line in continuum, datum, ligature, lineage, prism-vein, strike-body and valence; [StudioProject.cmake:87-91](../cmake/StudioProject.cmake#L87-L91)
-- `hba_product_tests` adds `tests/` only when the option is on. Cutline, Pole Field, Torus Glide and Tract Form don't re-check. Harmless.
-- Fix: drop the redundant guards, or leave them.
+**45. Eight products re-check `<NS>_BUILD_TESTS` inside `tests/`.** (fixed)
+- Fixed: The guard and its `endif()` are gone from the eight `tests/CMakeLists.txt`, whose bodies move out one indent. Each of the eight adds `tests/` only through `hba_product_tests`, which checks the option, and registers the same tests as before.
 
 ## Versions and release notes
 
@@ -223,45 +208,41 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### Tract Form
 
-**52. Four Tract Form engine tests can never fail CI.**
+**52. Four Tract Form engine tests can never fail CI.** (fixed)
 - Where: [HarmonicTests.cpp:208](../products/tract-form/tests/engine/HarmonicTests.cpp#L208), [HarmonicTests.cpp:257](../products/tract-form/tests/engine/HarmonicTests.cpp#L257), [HarmonicTests.cpp:379](../products/tract-form/tests/engine/HarmonicTests.cpp#L379), [EngineTests.cpp:318](../products/tract-form/tests/engine/EngineTests.cpp#L318)
 - They are tagged `[!mayfail]`, and their comments admit the checks miss (for example by +4.8 / +6.7 dB at HarmonicTests.cpp:208).
 - Fix: assert the measured values with tolerances, or move them into the `tf-render` metrics.
+- Fixed: None is `[!mayfail]` any more. Each spec target is now a `CHECK_NOFAIL`, still reported but never fatal, and a hard `CHECK` holds today's measurement a little past where it is: Weight's octave +7.2 dB (held to 8.5), off-harmonic noise -4.5 dB (held to -3), Fit's crest range 0.96 dB (held to 0.6) and C1's mono low end -55.8 dB (held to -54). The comments carry the new figures.
 
-**53. Tract Form's and Cutline's test fakes are compiled into the shipping plugin.**
-- Where: [tract-form ui/CMakeLists.txt:8](../products/tract-form/ui/CMakeLists.txt#L8), [ui/CMakeLists.txt:12](../products/tract-form/ui/CMakeLists.txt#L12); [cutline ui/CMakeLists.txt:6](../products/cutline/ui/CMakeLists.txt#L6), [ui/CMakeLists.txt:10](../products/cutline/ui/CMakeLists.txt#L10), [ui/CMakeLists.txt:23-24](../products/cutline/ui/CMakeLists.txt#L23-L24)
-- `fake_model.cpp` is part of `tf_ui` and `cl_ui`, which the plugins link; Cutline's also bakes the source-tree `CL_PATTERNS_DIR`/`CL_FILLS_DIR` paths into `cl_ui`. Ligature keeps its fake in a separate `lg_ui_harness` library ([ligature ui/CMakeLists.txt:36](../products/ligature/ui/CMakeLists.txt#L36)); Valence and Livecut keep theirs under `ui/tools/`.
-- Fix: move both fakes into harness-only targets.
+**53. Tract Form's and Cutline's test fakes are compiled into the shipping plugin.** (fixed)
+- Fixed: Each fake moved to `ui/tools/` in a harness library (`tf_ui_harness`, `cl_ui_harness`, like Ligature's `lg_ui_harness`) that the snapshot tool and UI tests link and the plugin does not; Cutline's `CL_PATTERNS_DIR`/`CL_FILLS_DIR` moved with it.
 
 **54. Tract Form's preset fingerprint trusts a route map's stored count.** (fixed)
 - Fixed: The loop clamps the count to `kMaxMapPoints`. Defensive only: preset JSON already refuses maps over 16 points, so there is no test.
 
 ### Ligature
 
-**55. Ligature's `PluginModel` hard-codes the preset-name property.**
-- Where: [PluginModel.cpp:191](../products/ligature/plugin/src/PluginModel.cpp#L191), [PluginProcessor.cpp:15](../products/ligature/plugin/src/PluginProcessor.cpp#L15)
-- It writes `"presetName"` while the processor defines `kPresetNameProp`.
-- Fix: share the identifier.
+**55. Ligature's `PluginModel` hard-codes the preset-name property.** (fixed)
+- Fixed: `kPresetNameProp` is a public static member of `PluginProcessor` (as Prism Vein's `kStateVersionId` is), and the model's preset save writes through it.
 
 **56. Ligature's `processBlock` can grow the host's MIDI buffer on the audio thread.**
-- Where: [PluginProcessor.cpp:201](../products/ligature/plugin/src/PluginProcessor.cpp#L201), [PluginProcessor.cpp:237](../products/ligature/plugin/src/PluginProcessor.cpp#L237), [PluginProcessor.cpp:299](../products/ligature/plugin/src/PluginProcessor.cpp#L299)
+- Where: [PluginProcessor.cpp:200](../products/ligature/plugin/src/PluginProcessor.cpp#L200), [PluginProcessor.cpp:236](../products/ligature/plugin/src/PluginProcessor.cpp#L236), [PluginProcessor.cpp:298](../products/ligature/plugin/src/PluginProcessor.cpp#L298)
 - It adds events to the host's `MidiBuffer` without `ensureSize`, which can allocate. Its own `bypassMidi_` is pre-sized (line 27). Other products do the same.
 - Fix: decide on a studio rule (reserve in `prepareToPlay`, or accept host-owned growth) and apply it everywhere.
 
-**57. Ligature's triple buffer may get two producers.**
+**57. Ligature's triple buffer may get two producers.** (fixed)
 - Where: [triple_buffer.h](../products/ligature/engine/include/lg/triple_buffer.h)
 - `setStateInformation` and `songChanged` may run off the message thread while the timer publishes the `TripleBuffer`, which expects a single producer. This is speculative and unconfirmed.
 - Fix: confirm which threads publish; if more than one can, serialise them.
+- Fixed: Confirmed: the timer (a follower mirroring its leader, or a leader draining remote edits) and a host restoring on another thread could both publish, and both changed the document. `setStateInformation` still replaces the state tree at once, but off the message thread it leaves the song for the timer, whose next tick loads it before anything else. Tested from a background thread.
 
 ### Valence
 
 **58. 31 of Valence's 34 UI scripts cannot fail.** (fixed)
 - Fixed: Valence's 25 screenshot and timing sessions moved to `tests/ui/sessions/`, outside the ctest glob. Of the 9 left, t1, t4, t8, lb, mc and m3 now `expect` measured values (t4's envelope steps were dragging the filter response; they now drag the envelope amount), and graph, motion and responses already did. Tract Form's three scripts and Ligature's `pages.txt` stay in ctest as smoke runs: they walk every page and fail only if the editor crashes.
 
-**59. Valence keeps an old `userCurves` layer under the kit's shapes.**
-- Where: [model.h:95-96](../products/valence/ui/include/vl/ui/model.h#L95-L96), [model.h:110-111](../products/valence/ui/include/vl/ui/model.h#L110-L111), [kit_model.cpp:455-456](../products/valence/ui/src/kit_model.cpp#L455-L456)
-- The kit's `userShapes` overrides are marked `final` and forward to `userCurves`/`setUserCurves`.
-- Fix: override `userShapes`/`setUserShapes` directly, as Tract Form does.
+**59. Valence keeps an old `userCurves` layer under the kit's shapes.** (fixed)
+- Fixed: The plugin's model and the snapshot harness override the kit's `userShapes`/`setUserShapes` directly, as Tract Form does; Valence's `final` forwarders and its `userCurves`/`setUserCurves` are gone.
 
 **60. Valence saves user presets through a file chooser and ignores write failures.** (fixed)
 - Fixed: Valence saves through the same name dialog as Tract Form, via `Presets::save(name)`, which refuses an empty name and returns false on a failed write. As in Tract Form and Ligature, a failure is not shown to the user.
@@ -282,10 +263,8 @@ All items in this section are the owner's call: they set version numbers and wha
 **64. Whether Pole Field allows modal loops depends on whether tests are built.** (fixed)
 - Fixed: Pole Field, Cutline and Prism Vein set `JUCE_MODAL_LOOPS_PERMITTED=0`. The release preset builds tests, so their shipped binaries had modal loops on. Pole Field's and Cutline's Mac About tests did need a modal loop; they now run the main run loop, as Tract Form's identical test does. Ligature, the last, does the same for both its targets; its tests need no modal loop.
 
-**65. Pole Field keeps its own copy of Tract Form's install script.**
-- Where: [pole-field install.sh](../products/pole-field/tools/scripts/install.sh), [tract-form install.sh](../products/tract-form/tools/scripts/install.sh)
-- The shared `PF_INSTALL_PLUGIN` option already installs on build.
-- Fix: delete Pole Field's copy, or make one shared script.
+**65. Pole Field keeps its own copy of Tract Form's install script.** (fixed)
+- Fixed: Pole Field's copy is deleted. Only its README used it; the README now installs by configuring with `-DPF_INSTALL_PLUGIN=ON`. Tract Form keeps its script.
 
 ### Datum
 
@@ -310,10 +289,8 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### Torus Glide
 
-**70. Torus Glide's UI target doesn't list two of its headers.**
-- Where: [ui/CMakeLists.txt:6-19](../products/torus-glide/ui/CMakeLists.txt#L6-L19)
-- `src/hotspot.h` and `src/position.h` exist but are not in the source list.
-- Fix: add them.
+**70. Torus Glide's UI target doesn't list two of its headers.** (fixed)
+- Fixed: `src/hotspot.h` and `src/position.h` are in `tg_ui`'s source list, in its alphabetical order.
 
 ### Livecut Redux
 
@@ -327,17 +304,13 @@ All items in this section are the owner's call: they set version numbers and wha
 - The plugin uses only `PadProgram::cut`. `mapPad`, `padCaptions`, `padZone`, `sameDiscreteState` and PadGate's program switching (`pending`, `programChanged`, `alwaysEngaged=false`) are reached from `tests/engine/PadProgramsTests.cpp` (808 lines), `EngineSettingsTests.cpp`, `FractureIntegrationTests.cpp`, `ImpactEffectsTests.cpp`, the one-off `tools/migrate_presets.py`, and `research/gain/render.cpp`, which calls `mapPad(PadProgram::rush, …)` and which CI builds.
 - Fix: cut PadProgram down to what the processor and research/gain use, and remove the dead tests. Delete or archive `migrate_presets.py`.
 
-**73. Livecut stores display state that nothing reads.**
-- Where: [DisplayState.h:56-63](../products/livecut-redux/src/DisplayState.h#L56-L63), [PluginProcessor.cpp:959-968](../products/livecut-redux/src/PluginProcessor.cpp#L959-L968), [PluginProcessor.cpp:1020-1024](../products/livecut-redux/src/PluginProcessor.cpp#L1020-L1024)
-- `resonatorRetuning`, `resonatorPending`, `requestedEffectRoute` and `effectRouteTransition` are stored each block and never read. With `spectralStatusText` removed in this change, `spectralFftSize`, `spectralHop` and `spectralAvailability` have no readers either.
-- Fix: drop the fields and their stores, which also saves atomic writes on the audio path.
+**73. Livecut stores display state that nothing reads.** (fixed)
+- Fixed: The seven fields are gone with their stores (`spectralAvailability`'s ran once a sample in the spectral path), and so are the four `DisplaySnapshot` fields that only fed them.
 
 ### Cutline
 
-**74. Cutline's telemetry fills fields the UI never reads.**
-- Where: [model.h:44](../products/cutline/ui/include/cl/ui/model.h#L44), [model.h:85](../products/cutline/ui/include/cl/ui/model.h#L85), [Telemetry.h:58-81](../products/cutline/plugin/src/Telemetry.h#L58-L81), [stage.cpp:1338](../products/cutline/ui/src/stage.cpp#L1338)
-- In `VisualsState`, `activePadProgram`, `midiPadMask`, `activeNotesLow`/`activeNotesHigh`, `lastBlockEvents` and `activityMask` are filled but no file under `ui/src` reads them. `ExportState::rendering` is never set, yet `stage.cpp` checks for it.
-- Fix: drop the fields and their audio-thread stores; either set `rendering` while an export runs or remove the state.
+**74. Cutline's telemetry fills fields the UI never reads.** (fixed)
+- Fixed: The six fields are gone with their stores, as are the engine's per-block activity mask and event count, which fed only them. `ExportState::rendering` is removed with its check, since `renderExport` writes the file on the message thread before it returns and no frame can draw it; a long WAV clip still holds the editor (9 s for sixteen bars at half rate and 20 BPM), which `OfflineWavWorker`, as in Datum, would fix at the cost of the drag rendering afresh.
 
 **75. A Cutline matrix route change outside a matrix edit records no undo step.** (fixed)
 - Fixed: `setModRoute` records its own undo step when no matrix edit is open; kit drags open one, so a drag is still one step. Tested.
@@ -347,10 +320,8 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### Lineage
 
-**77. `ln-plugin-snapshot` is built but used by nothing.**
-- Where: [plugin/CMakeLists.txt:72-74](../products/lineage/plugin/CMakeLists.txt#L72-L74), [tools/snapshot.cpp](../products/lineage/plugin/tools/snapshot.cpp)
-- No test, script, workflow or doc refers to it.
-- Fix: delete the target and the source, or register it as a test or document its use.
+**77. `ln-plugin-snapshot` is built but used by nothing.** (fixed)
+- Fixed: Nothing in the repository (workflows, docs, skills, factory scripts) used it, so the target and its source are deleted.
 
 ### Continuum
 
@@ -364,48 +335,39 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### visage-ui and plugin-host
 
-**80. Three `TabRow` setters are never called.**
-- Where: [kit/controls.h:294-301](../modules/visage-ui/include/hba/kit/controls.h#L294-L301)
-- `setRightAligned`, `setDots` and `setDotLevels` have no callers, so the dot and right-align drawing in `controls.cpp` never runs.
-- Fix: delete them and their drawing, or use them.
+**80. Three `TabRow` setters are never called.** (fixed)
+- Fixed: `setRightAligned`, `setDots` and `setDotLevels` are deleted, with the dot drawing, the right-align offset and `contentWidth()`, which only the offset used.
 
-**81. The X11 drag test covers a class no product uses.**
-- Where: [X11FileDragTests.cpp:31](../modules/visage-ui/tests/X11FileDragTests.cpp#L31), [ui/controls.h:59](../modules/visage-ui/include/hba/ui/controls.h#L59), [datum tests/CMakeLists.txt:57-60](../products/datum/tests/CMakeLists.txt#L57-L60)
+**81. The X11 drag test covers a class no product uses.** (fixed)
+- Where: [X11FileDragTests.cpp:31](../modules/visage-ui/tests/X11FileDragTests.cpp#L31), [ui/controls.h:59](../modules/visage-ui/include/hba/ui/controls.h#L59), [datum tests/CMakeLists.txt:56-59](../products/datum/tests/CMakeLists.txt#L56-L59)
 - The test drives `hba::ui::ActionButtonBase`, whose only user is this test; Datum builds it as `dt_x11_drag_tests`. The shipping drag-outs use `hba::kit::DragOut`.
 - Fix: drive `hba::kit::DragOut` with Datum's fake model, then delete `ActionButtonBase`.
+- Fixed: The test drives `hba::kit::DragOut`, the corner every product ships, through an empty model (the corner reads nothing from it), and `dt_x11_drag_tests` links the kit. `ActionButtonBase` is deleted. Linux-only, so CI's Ubuntu Datum job is its first run.
 
 **82. Top-bar meters fall at different rates across products, and there are three dB converters.**
 - Where: [kit top_bar.cpp:101-102](../modules/visage-ui/src/kit/top_bar.cpp#L101-L102), [ui/controls.h:28](../modules/visage-ui/include/hba/ui/controls.h#L28), [stereo_analysis.h:56](../modules/plugin-host/include/hba/host/stereo_analysis.h#L56), [gain.h:14](../modules/dsp/include/hba/dsp/gain.h#L14)
 - Lineage, Pole Field and Tract Form feed the kit `TopBar` peaks that already fall at 30 dB/s (`updatePeakMeters`), and `TopBar` applies its own 36 dB/s fall on top. Bench and Continuum feed raw peaks. `hba::ui::linearToDb`, `StereoAnalyzerBase::linearToDb` and `hba::dsp::gainToDb` each convert to dB with different floors.
 - Fix: choose one place for meter ballistics and one converter.
 
-**83. The plugin-host targets don't declare what their headers include.**
-- Where: [plugin-host CMakeLists.txt:31](../modules/plugin-host/CMakeLists.txt#L31)
-- `hba_plugin_host` links only `hba_plugin_host_headers`, but its headers include `hba/core/*` (`offline_export.h`, `curve_store.h`, `user_library.h`), `hba/dsp/curve.h`, `hba/ui/*` plus Visage (`accessible_controls.h`, `plugin_editor.h`) and `StudioAbout.h`. They build only because every product links those itself.
-- Fix: declare the dependencies on the targets.
+**83. The plugin-host targets don't declare what their headers include.** (fixed)
+- Fixed: `hba_plugin_host_headers`, which `hba_plugin_host` links, now declares `hba_core`, `hba_dsp`, `hba_visage_ui`, `visage` and `hba_studio_ui`. JUCE stays with each product, which links its modules once, PRIVATE, so they compile into the shared code only.
 
-**84. The shared curve-gesture code is tested only inside Tract Form.**
-- Where: [movement_edit.h](../modules/visage-ui/include/hba/ui/movement_edit.h), [CurveEditTests.cpp](../products/tract-form/tests/ui/CurveEditTests.cpp)
-- `hba::ui::edit` has no test under `modules/`.
-- Fix: move the tests into `modules/visage-ui/tests`.
+**84. The shared curve-gesture code is tested only inside Tract Form.** (fixed)
+- Fixed: The tests moved to [CurveEditTests.cpp](../modules/visage-ui/tests/CurveEditTests.cpp), and the modules build compiles them with `movement_edit.cpp`, which needs only `hba_dsp`, not Visage. A change to the gesture code now starts the modules CI job.
 
 ### dsp and core
 
 **85. The modulation sum adds an out-of-range destination to the last one.** (fixed)
 - Fixed: Such a route sends 0 and is left out of the sum. Tested.
 
-**86. The frequency shifter's comment probably states the wrong transition band.**
-- Where: [freq_shift.h:4](../modules/dsp/include/hba/dsp/freq_shift.h#L4), [freq_shift.h:36](../modules/dsp/include/hba/dsp/freq_shift.h#L36)
-- The comment says "~20 Hz transition", but the code uses `k = tan²((1 - 80/fs)·π/4)`, which is hiir's transition of 40/fs; the lower edge is nearer 40 Hz.
-- Fix: check against hiir's design formula, then correct the comment.
+**86. The frequency shifter's comment probably states the wrong transition band.** (fixed)
+- Fixed: Measured, the 90° band does start at 20 Hz at every rate: hiir's 40 Hz transition straddles DC in the Hilbert pair. The comment now says so, names the 40/fs design and the measured image floor (−90 dB at 48 kHz, −69 dB at 384 kHz), and a test holds the 20 Hz edge.
 
 **87. `writeMapJson` does not reject non-finite values.** (fixed)
 - Fixed: Non-finite values are written as 0, as `writeCurveJson` does. Tested.
 
-**88. Two small inefficiencies.**
-- Where: [oversampling.h:202](../modules/dsp/include/hba/dsp/oversampling.h#L202), [oversampling.h:296](../modules/dsp/include/hba/dsp/oversampling.h#L296), [user_library.h:76](../modules/core/include/hba/core/user_library.h#L76)
-- `Oversampler::up` and `LocalOversampler::up` zero a 16-float `std::array` on every call or loop pass (no allocation). `parseNameList(root["favourites"].dump())` turns JSON back into text only to parse it again.
-- Fix: skip the zeroing where every element is written; read the JSON node directly.
+**88. Two small inefficiencies.** (fixed)
+- Fixed: Both `up`s leave their scratch array unzeroed, since each stage reads only what it has just copied in; every factor's output is bit-identical. The favourites are read from the JSON node (`readNameList`).
 
 ## Duplicated code
 
@@ -508,10 +470,8 @@ All items in this section are the owner's call: they set version numbers and wha
 **109. The showcase-clips guide cites Prism Vein names that no longer exist.** (fixed)
 - Fixed: The history is kept and the current rule restated: Color about 0.5–0.7, chords from the preset's four slots or held MIDI.
 
-**110. Tract Form's design spec describes the editor from before the kit.**
-- Where: [2026-11-15-tract-form-design.md:359-399](../products/tract-form/docs/superpowers/specs/2026-11-15-tract-form-design.md#L359-L399); compare [editor.h:20-24](../products/tract-form/ui/include/tf/ui/editor.h#L20-L24)
-- It says "Default 1280×762 logical pixels, minimum 960×572"; the code is 1280×800 and 960×600. It also describes one screen with no tabs, a seven-column graph, an "Interim" Movement panel, a Voice bar, macros in the top bar, and a `setCustomModCurve` that no longer exists.
-- Fix: rewrite the Interface section to match the kit editor.
+**110. Tract Form's design spec describes the editor from before the kit.** (fixed)
+- Fixed: the spec's Interface section now describes the kit editor: 1280×800 (minimum 960×600), the top bar, the stage and its eight stations, the deck's pages (Motion's six modulators, matrix and responses, and the library), the macro bar, and `setModCurve`. It says the revision notes' Interface sections are from before the kit.
 
 ## Found while fixing
 
@@ -520,7 +480,5 @@ All items in this section are the owner's call: they set version numbers and wha
 - Not checked in a host. It looks like a display-scale mismatch in the kit's menu placement or in the off-screen harness.
 - Fix: check it in a host on a Retina display, then fix where the scale is lost.
 
-**112. Continuum's automatic Sculpt step does not check for cancel.**
-- Where: `sculptStereoPhrase` in [continuum engine.cpp](../products/continuum/engine/src/engine.cpp)
-- Since item 15, closing the plug-in during an export waits for its render. Every render checks `RenderCancel` except this step, which runs to its end (at worst 8 bars at 40 BPM and 192 kHz).
-- Fix: pass the cancel check into `sculptStereoPhrase`, so closing during it returns sooner.
+**112. Continuum's automatic Sculpt step does not check for cancel.** (fixed)
+- Fixed: `sculptStereoPhrase` takes the render's cancel check, asks it after the forward FFT and passes it to `renderSculptFromSource`, which asks every 8192 bins; `renderOffline` returns before its first block when it is cancelled during the bake. Tested.

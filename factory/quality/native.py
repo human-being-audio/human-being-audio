@@ -10,8 +10,11 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SHARED = {".clang-format", ".clang-format-ignore", ".clang-tidy", "studio.json",
-          ".github/workflows/native.yml", "factory/release/standalone-linux.py"}
+SHARED = {"studio.json", ".github/workflows/native.yml", "factory/release/standalone-linux.py"}
+# Tool settings that one job alone reads: clang-format's by the format job, and clang-tidy's by the Ubuntu job's
+# studio-lint, which then checks every translation unit of every product.
+FORMAT_SETTINGS = {".clang-format", ".clang-format-ignore"}
+TIDY_SETTINGS = {".clang-tidy"}
 # Files no CI build reads: clangd's settings reach only editors, and the CI health report is run by hand or by the
 # weekly task (the plan job runs factory/quality's unit tests on every change anyway).
 NO_BUILD_INPUTS = {".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py"}
@@ -28,14 +31,17 @@ SHARED_TESTS = re.compile(r"modules/[^/]+/tests/")
 LINUX_TOOLCHAIN = {"cmake/ubuntu-26.04-packages.txt", "cmake/with-window-manager.sh"}
 # macOS-only CI inputs: the cached ccache copy and the Visage patch StudioDependencies.cmake applies only on Apple.
 MACOS_TOOLCHAIN = ("cmake/macos-build-tools.sh", "cmake/patches/macos/")
-# What the modules job compiles (modules/CMakeLists.txt): the dsp, core and studio-ui libraries and their tests.
-MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/studio-ui/", "modules/CMakeLists.txt", "cmake/")
+# What the modules job compiles (modules/CMakeLists.txt): the dsp, core and studio-ui libraries, visage-ui's curve
+# gestures (which need no Visage), and their tests.
+MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/studio-ui/",
+                       "modules/visage-ui/include/hba/ui/movement_edit.h", "modules/visage-ui/src/movement_edit.cpp",
+                       "modules/CMakeLists.txt", "cmake/")
 # Products whose build compiles another product's code: Ligature's studio voices build these instruments' core and
 # engine directories and embed their factory presets (products/ligature/voices/CMakeLists.txt).
 BUILDS_FROM = {"ligature": ("torus-glide", "lineage", "datum", "strike-body")}
 BORROWED_PARTS = ("core/", "engine/", "presets/")
-# Products whose engines factory/showcase/CMakeLists.txt compiles into studio-showcase. test_native.py checks that this,
-# the CMakeLists.txt and factory/showcase/build_showcase.py name the same products.
+# Products whose engines factory/showcase/CMakeLists.txt compiles into studio-showcase; build_showcase.py imports this
+# list, and test_native.py checks that the CMakeLists.txt and render_showcase.cpp's table name the same products.
 SHOWCASE_PRODUCTS = ("livecut-redux", "tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "prism-vein", "lineage")
 ENGINE_PARTS = {"livecut-redux": ("src/engine/",)}
 SHOWCASE_SOURCES = (
@@ -57,10 +63,11 @@ RESEARCH_GAIN_SOURCES = (
     "products/tract-form/engine/",
     ".github/workflows/factory.yml",
 )
-# macOS plugin jobs, longest first (CI timings, November 2026). GitHub starts at most five macOS jobs at a time, so the
-# rest queue: starting the slowest first ends the lane sooner. A product missing here starts first, its cost unknown.
-MACOS_LONGEST_FIRST = ("valence", "tract-form", "ligature", "cutline", "lineage", "datum", "prism-vein", "torus-glide",
-                       "strike-body", "pole-field")
+# macOS plugin jobs, longest first (median minutes over 14 days of CI to 3 December 2026; ci_health.py reports drift).
+# GitHub starts at most five macOS jobs at a time, so the rest queue: starting the slowest first ends the lane sooner. A
+# product missing here starts first, its cost unknown.
+MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline", "lineage", "ligature", "pole-field",
+                       "torus-glide", "datum", "strike-body", "prism-vein")
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
 # The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs).
 WEBSITE_INPUTS = re.compile(
@@ -122,8 +129,10 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
     windows_editor_tests = {p for p in paths if p.startswith("modules/plugin-host/tests/windows/")}
     linux_toolchain = paths.intersection(LINUX_TOOLCHAIN)
     macos_toolchain = {p for p in paths if p.startswith(MACOS_TOOLCHAIN)}
+    format_settings = paths.intersection(FORMAT_SETTINGS)
+    tidy_settings = paths.intersection(TIDY_SETTINGS)
     cross_platform = paths.difference(version_only, windows_toolchain, windows_editor_tests, linux_toolchain,
-                                      macos_toolchain)
+                                      macos_toolchain, format_settings, tidy_settings)
     native = affected(products, None if changes is None else cross_platform, root)
     macos = [p for p in native if p != "livecut-redux"]
     if ".github/workflows/macos-product.yml" in paths or macos_toolchain:
@@ -134,11 +143,11 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
     if windows_editor_only:
         windows_products.add("torus-glide")
     windows = [p for p in products if p in windows_products and p != "livecut-redux"]
-    # The Ubuntu job alone installs the Linux package list and runs under the headless window manager.
-    ubuntu = products if linux_toolchain else native
+    # The Ubuntu job alone installs the Linux package list, runs under the headless window manager and runs clang-tidy.
+    ubuntu = products if linux_toolchain or tidy_settings else native
     jobs = ["ubuntu"] if ubuntu else []
-    if native or windows_editor_tests or any(p.startswith(FORMATTED) and Path(p).suffix in TRANSLATIONS | HEADERS
-                                             for p in paths):
+    if native or windows_editor_tests or format_settings or any(
+            p.startswith(FORMATTED) and Path(p).suffix in TRANSLATIONS | HEADERS for p in paths):
         jobs.append("format")
     if native:
         jobs.append("realtime")
@@ -239,7 +248,7 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
 
 
 def lint_inputs(product, sources, changes):
-    if changes is None:
+    if changes is None or TIDY_SETTINGS.intersection(changes):
         return sources
     relevant = [p for p in changes if affected([product], [p])]
     if any(Path(p).suffix in {".h", ".hh", ".hpp", ".hxx", ".inl", ".inc", ".in", ".cmake", ".json"}

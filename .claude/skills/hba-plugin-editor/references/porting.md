@@ -87,7 +87,7 @@ compare bytes).
 | `ui/src/graph_curves.{h,cpp}` | the pictures' formulas that are drawing-only (sampled curves, harmonic positions); anything the engine also computes lives in core |
 | `ui/src/pages.cpp` | the macro bar's line (held note + `voicingSummary`), the library's print colours, the top bar config |
 | `ui/src/editor.cpp` | `kit::Shell` places top bar / stage / deck / macro bar; the hooks `showMatrix`, `openSource`, `isSourceOpen`, `openMapping`, `openVoicing` (nulled again, and `shell.release()`, in `~Impl`) |
-| `ui/include/<p>/ui/fake_model.h`, `ui/src/fake_model.cpp`, `ui/tools/snapshot.cpp` | the off-screen harness: canned visuals computed once per frame (better: the real engine embedded, so pictures show what it plays), modulators running while silent as the engine's do, open gestures (and open matrix edits) counted; shot and `--script` modes |
+| `ui/tools/fake_model.{h,cpp}`, `ui/tools/snapshot.cpp` | the off-screen harness, never compiled into the plugin (the snapshot tool's own sources, or a `<p>_ui_harness` library when UI tests share the fake): canned visuals computed once per frame (better: the real engine embedded, so pictures show what it plays), modulators running while silent as the engine's do, open gestures (and open matrix edits) counted; shot and `--script` modes |
 
 ## 3. Pages
 

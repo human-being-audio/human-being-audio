@@ -11,6 +11,7 @@ same commit as the code it describes.
 | `core/` | `tf_core` | `hba_dsp`, `hba_core` | Parameter table, `Params`, lane shapes, vowels, preset JSON |
 | `engine/` | `tf_engine` | `tf_core`, `hba_dsp` | All DSP. No JUCE, threads or I/O |
 | `ui/` | `tf_ui` | `tf_core`, `hba_visage_ui`, Visage | The interface, behind `tf/ui/editor.h` and `tf/ui/model.h` |
+| `ui/tools/` | `tf_ui_harness`, `tf-ui-snapshot` | `tf_ui` | The off-screen model and snapshot tool; the UI tests link it, the plugin does not |
 | `plugin/` | `TractForm` | all of the above, JUCE | Formats, host parameters, MIDI, state, presets, analysis |
 | `tools/` | `tf-render`, `tf_analysis` | `tf_engine` | Preset to WAV, with measurements shared with the engine tests |
 | `presets/` | | | Factory presets, one flat JSON file each |

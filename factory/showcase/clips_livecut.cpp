@@ -34,13 +34,8 @@ namespace {
 
 using livecut::engine::Settings;
 
-// The factory presets, in the repository this file is built from (renderLivecutClips is given no repository root).
-fs::path livecutPresetDir() {
-    return fs::path(__FILE__).parent_path().parent_path().parent_path() / "products" / "livecut-redux" / "presets";
-}
-
-lc::PresetData loadLivecutPreset(const std::string& file) {
-    const auto path = livecutPresetDir() / file;
+lc::PresetData loadLivecutPreset(const fs::path& repoRoot, const std::string& file) {
+    const auto path = repoRoot / "products/livecut-redux/presets" / file;
     std::string error;
     auto preset = lc::parsePresetJson(readTextFile(path), &error);
     if (!preset)
@@ -171,10 +166,10 @@ struct LivecutClip {
 constexpr int kClipBars = 4;
 constexpr int kPreRollBars = 1; // the transport runs a bar before the clip, so the first cuts have a bar to replay
 
-std::vector<float> renderLivecutClip(const LivecutClip& clip) {
+std::vector<float> renderLivecutClip(const fs::path& repoRoot, const LivecutClip& clip) {
     using namespace livecut::engine;
-    const auto first = loadLivecutPreset(clip.preset);
-    const auto next = clip.nextPreset.empty() ? first : loadLivecutPreset(clip.nextPreset);
+    const auto first = loadLivecutPreset(repoRoot, clip.preset);
+    const auto next = clip.nextPreset.empty() ? first : loadLivecutPreset(repoRoot, clip.nextPreset);
     const auto stem = renderBreakStem(clip.pattern, kClipBars + kPreRollBars);
     const auto bpm = clip.pattern.bpm;
     const Timing timing{bpm, 4.0};
@@ -271,7 +266,7 @@ std::vector<float> renderLivecutClip(const LivecutClip& clip) {
 
 } // namespace
 
-void renderLivecutClips(const fs::path& outDir) {
+void renderLivecutClips(const fs::path& repoRoot, const fs::path& outDir) {
     const std::vector<LivecutClip> clips = {
         {
             "01-jungle-amen-chop",
@@ -356,7 +351,7 @@ void renderLivecutClips(const fs::path& outDir) {
 
     for (const auto& clip : clips)
         emitClip(outDir, "livecut-redux", clip.id, clip.title, clip.tag, clip.pattern.bpm, clip.key, clip.note,
-                 renderLivecutClip(clip), -12.8);
+                 renderLivecutClip(repoRoot, clip), -12.8);
 }
 
 } // namespace hba::showcase

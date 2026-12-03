@@ -17,7 +17,27 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.affected(self.products, ["products/future-instrument/engine/new.cpp"]), ["future-instrument"])
         self.assertEqual(native.affected(self.products, ["modules/dsp/include/hba/dsp/gain.h"]), self.products)
         self.assertEqual(native.affected(self.products, ["web/src/example.ts"]), [])
-        self.assertEqual(native.affected(self.products, [".clang-tidy"]), self.products)
+        self.assertEqual(native.affected(self.products, ["studio.json"]), self.products)
+
+    def test_tool_settings_start_only_the_job_that_reads_them(self):
+        for path in (".clang-format", ".clang-format-ignore"):
+            with self.subTest(path=path):
+                plan = native.plan_checks(self.products, [path])
+                self.assertEqual(plan["jobs"], ["format"])
+                self.assertEqual((plan["products"], plan["macos"], plan["windows"]), ([], [], []))
+        plan = native.plan_checks(self.products, [".clang-tidy"])
+        self.assertEqual(plan["jobs"], ["ubuntu"])
+        self.assertEqual(plan["products"], self.products)
+        self.assertEqual((plan["macos"], plan["windows"]), ([], []))
+        # Every product's clang-tidy check then reads all of its translation units, not only changed ones.
+        sources = {"products/p/src/a.cpp", "products/p/src/b.cpp"}
+        self.assertEqual(native.lint_inputs("p", sources, [".clang-tidy"]), sources)
+        self.assertEqual(native.lint_inputs("p", sources, [".clang-format"]), set())
+        # Beside a product change, the other platforms still build only that product.
+        combined = native.plan_checks(self.products, [".clang-tidy", ".clang-format", "products/tract-form/engine/a.cpp"])
+        self.assertEqual(combined["products"], self.products)
+        self.assertEqual((combined["macos"], combined["windows"]), (["tract-form"], ["tract-form"]))
+        self.assertIn("format", combined["jobs"])
 
     def test_a_product_built_from_another_products_engine_rebuilds_with_it(self):
         products = ["torus-glide", "lineage", "ligature"]
@@ -52,11 +72,13 @@ class NativeQualityTests(unittest.TestCase):
     def test_showcase_product_lists_agree(self):
         showcase = native.ROOT / "factory/showcase"
         built = re.findall(r'add_subdirectory\("\$\{STUDIO_ROOT\}/products/([^"/]+)"', (showcase / "CMakeLists.txt").read_text())
+        rendered = re.findall(r'\{"([^"]+)", render\w+Clips\}', (showcase / "render_showcase.cpp").read_text())
         script = ast.parse((showcase / "build_showcase.py").read_text())
-        encoded = next(ast.literal_eval(node.value) for node in script.body if isinstance(node, ast.Assign)
-                       and any(getattr(t, "id", None) == "SHOWCASE_PRODUCTS" for t in node.targets))
+        imported = [alias.name for node in script.body if isinstance(node, ast.ImportFrom) and node.module == "native"
+                    for alias in node.names]
         self.assertEqual(tuple(built), native.SHOWCASE_PRODUCTS)
-        self.assertEqual(tuple(encoded), native.SHOWCASE_PRODUCTS)
+        self.assertEqual(tuple(rendered), native.SHOWCASE_PRODUCTS)
+        self.assertIn("SHOWCASE_PRODUCTS", imported)
         self.assertLessEqual(set(native.SHOWCASE_PRODUCTS), set(CATALOGUE))
         for source in native.SHOWCASE_SOURCES:
             self.assertTrue((native.ROOT / source).is_dir(), source)
@@ -290,7 +312,8 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_the_modules_job_runs_only_for_what_it_compiles(self):
         for path in ("modules/dsp/include/hba/dsp/gain.h", "modules/studio-ui/StudioHistory.h", "modules/CMakeLists.txt",
-                     "cmake/StudioHelpers.cmake"):
+                     "cmake/StudioHelpers.cmake", "modules/visage-ui/include/hba/ui/movement_edit.h",
+                     "modules/visage-ui/src/movement_edit.cpp", "modules/visage-ui/tests/CurveEditTests.cpp"):
             with self.subTest(path=path):
                 self.assertIn("modules", native.plan_checks(self.products, [path])["jobs"])
         for path in ("modules/visage-ui/include/hba/kit/graph.h", "modules/plugin-host/include/hba/host/sidechain.h"):

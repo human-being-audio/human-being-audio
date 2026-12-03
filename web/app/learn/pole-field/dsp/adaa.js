@@ -20,7 +20,7 @@ function dilogPosHalf(y) {
   return y * (t * b1 - b2 + DILOG_CHEB[0]);
 }
 
-export const BUCHLA_CELLS = [
+const BUCHLA_CELLS = [
   [1.0, -2.0],
   [3.0, 2.02693442],
   [4.99, -2.09327472],

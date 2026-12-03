@@ -358,32 +358,57 @@ ear.
 
 ## Interface
 
-One screen, no tabs, resizable with a fixed aspect ratio. Default 1280×762
-logical pixels, minimum 960×572.
+Built on the studio kit (`hba_studio_kit`), as every HBA editor is. Resizable at a
+fixed aspect ratio: designed at 1280×800 logical pixels, minimum 960×600
+(`tf/ui/editor.h`). Four bands, top to bottom:
 
-- **Top bar**: the product wordmark (opens the studio About page), preset name
-  with previous/next and Save, Undo, Redo, the A/B slot, and the eight macro
-  knobs with live modulation arcs. The preset menu offers categorized presets,
-  Save User Preset and A/B copy; Shift+Enter on A/B also copies the active slot.
-- **Signal graph**, seven columns: Master, Reese A/B, Tract, Fold, Filter, Sculpt,
-  Out ("Revision 2, pass 1"), with the sub path (Split, Fit, Warmth) underneath
-  from Master to Out. Each node draws its own live shape and holds its own values.
-- **Analysis**: scope (master, growl, output, phase-locked to the master), phase
-  correlation, spectrum.
-- **Movement**: the first four modulators (on, mode, follow, rate or Hz, phase,
-  shape, depth) drawn with a moving playhead; the selected one's curve is edited
-  in place. Interim, until the editor gets its modulation page.
-- **Output**: meters, Attack, Decay, Sustain, Release, Squash, Limit, Ceiling and
-  Bounce WAV.
-- **Voice bar**: Mode (`playMode`), Glide, Portamento (`glideMode`), Bend,
-  Octave and Quality.
+- **Top bar**: the kit's. The wordmark and mark (they open the studio About
+  page), the preset name with previous/next, the preset menu (categories, Save
+  User Preset, A/B copy), the library, Undo, Redo, A/B, and the output meter
+  with the limiters' gain reduction.
+- **Stage**: the held sound. The voice is phase-locked to the note, so two
+  periods of the output stand still in Tract Form's light, with the growl behind
+  them and the locked sub sine beneath. Drag it to play it: sideways moves Morph,
+  up and down moves Drive. Under it the signal path as eight stations (Play,
+  Voices, Tract, Fold, Filter, Sculpt, Sub, Output), each with a small live
+  picture and a word on what it is doing; each opens its page in the deck.
+- **Deck**: the page in focus. A station's page is a display that is the control
+  (the kit's `Graph`), with its values beside it as compact tapes and its choices
+  on the left.
+  - Play: the kit's voicing section (Mode, Portamento, Glide, Bend, Octave,
+    Quality), the glide and Punch's throw drawn, and the amp envelope.
+  - Voices: one cycle of the master as each Reese voice plays it, the stack
+    fanned out behind; drag a wave sideways for its phase, up or down for Shape.
+  - Tract: the formant response as played between the two vowels it morphs
+    across, and those vowels on the vowel chart; Morph rides the line between.
+  - Fold: the shaper's transfer and one cycle of a sine through it; sideways for
+    Drive, up or down for Asym.
+  - Filter: the response over Reach's range of harmonics, over the output's
+    spectrum; the handle is the cutoff, sideways for Reach and up for Resonance.
+  - Sculpt: the bank's response over the first 64 harmonics; the handle is the
+    first band.
+  - Sub: where the sub hands over to the growl, and the sub against one cycle of
+    the master (Fit, Warmth).
+  - Output: the stereo field over frequency, Squash and the ceiling as a level
+    curve with the gain being taken off now, the phase scope, and Bounce WAV.
+  - Motion: a page for each of the six modulators (its shape on its musical grid
+    with what it plays now, its timing and depth, and the shape shelf), the
+    matrix, and the responses (each route's own curve over its source's travel).
+  - The preset library (the kit's: search, favourites, and fingerprints measured
+    by rendering each preset) takes the deck over from the top bar.
+- **Macro bar**: the eight macros with their live modulation, then the held note
+  and the voicing summed up; the summary opens Play.
+
+Modulation is the kit's: right-click any control for its routes, carry a source
+onto a control, or Alt-drag a control for the selected source's depth.
 
 No taglines, legends or helper text. Everything is drawn as vectors; no bitmaps.
+The "Interface" notes under the revisions below record the editor before the kit.
 
 `ui` reads and writes through `ui::Model`: real-valued get/set with gesture
 begin and end (`beginNudge` for a mouse-wheel or arrow-key step, so a burst on
-one control is one undo step), modulator curves (`setCustomModCurve` writes a
-curve and switches its modulator to Custom as one undo step), the routes and the
+one control is one undo step), modulator curves (`setModCurve` writes a modulator's curve as one undo
+step), the routes and the
 macros' names (one undo step each), preset operations, history, offline WAV
 rendering, and a `Visuals` snapshot (scope, stereo field, spectrum, levels, gain
 reduction, current note, and the engine's `ModulationState`: each modulator's

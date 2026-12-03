@@ -116,8 +116,6 @@ void Engine::Impl::reset() noexcept CL_NONBLOCKING {
     pos = {};
     lastLanePpq = 0.0;
     laneFlashes.fill(0.0f);
-    lastEventCount = 0;
-    activityMask = 0;
     playingState = false;
     clearDedupe();
     audition.reset();
@@ -764,7 +762,6 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
     lastTransportPpq = rawPpq;
     lastLanePpq = rawPpq;
     playingState = transport.playing;
-    activityMask = 0;
 
     // One clock for playback and switching: window time is the transport minus Shift, so the pattern's grid as it
     // sounds. The window follows the transport below beat 0 too, but nothing plays there except bar 0's own early
@@ -903,7 +900,6 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         updatePosition(makeBlock(engaged, activeProg, windowStart, windowEnd), false);
         endStrikes(numSamples, outMidi);
         outMidi.sort();
-        lastEventCount = outMidi.count;
         renderAuditionAudio(params, left, right, numSamples);
         return;
     }
@@ -995,24 +991,6 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
 
     endStrikes(numSamples, outMidi);
     outMidi.sort();
-    lastEventCount = outMidi.count;
-
-    std::uint8_t act = 0;
-    for (int i = 0; i < outMidi.count; ++i) {
-        const auto& ev = outMidi.events[static_cast<std::size_t>(i)];
-        const std::uint8_t hi = ev.data[0] & 0xF0u;
-        if (ev.isNoteOn())
-            act |= kActNote;
-        else if (hi == 0xB0u || hi == 0xD0u || hi == 0xE0u)
-            act |= kActCc;
-    }
-    if (engaged)
-        act |= kActPad;
-    if (!isDrum && lastEffectiveHeld.count > 0)
-        act |= kActSlice;
-    if (capturedCount > 0)
-        act |= kActClip;
-    activityMask = act;
 
     renderAuditionAudio(params, left, right, numSamples);
 }
@@ -1089,7 +1067,6 @@ void Engine::Impl::releaseAll(MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING 
         strike = {};
     }
     wasPlaying = false; // the next block is a fresh start, not the continuation of the bypassed one
-    lastEventCount = outMidi.count;
 }
 
 void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float* right,
@@ -1203,8 +1180,6 @@ int Engine::capturedClipCount() const noexcept CL_NONBLOCKING { return impl_->ca
 double Engine::hostPpq() const noexcept CL_NONBLOCKING { return impl_->lastLanePpq; }
 const ModReading& Engine::modulation() const noexcept CL_NONBLOCKING { return impl_->mod; }
 std::array<float, kDrumLaneCount> Engine::laneHitFlashes() const noexcept CL_NONBLOCKING { return impl_->laneFlashes; }
-int Engine::lastBlockEventCount() const noexcept CL_NONBLOCKING { return impl_->lastEventCount; }
-std::uint8_t Engine::lastActivityMask() const noexcept CL_NONBLOCKING { return impl_->activityMask; }
 bool Engine::isPlaying() const noexcept CL_NONBLOCKING { return impl_->playingState; }
 
 std::uint64_t Engine::activeNotesLowMask() const noexcept CL_NONBLOCKING {

@@ -12,7 +12,6 @@ namespace lg {
 namespace {
 const juce::Identifier kFormatProp{"format"};
 const juce::Identifier kSongProp{"song"};
-const juce::Identifier kPresetNameProp{"presetName"};
 constexpr int kStateFormat = 2;
 constexpr const char* kDefaultPreset = "Neon Pivot";
 
@@ -626,6 +625,7 @@ void PluginProcessor::drainRemoteCommands() {
 void PluginProcessor::timerCallback() { serviceMessageThread(); }
 
 void PluginProcessor::serviceMessageThread() {
+    applyPendingRestore(); // first, so nothing below publishes the song the session replaced
     drainCapture();
     if (recordingRiff_.load(std::memory_order_relaxed))
         drainRiffCapture();
@@ -668,19 +668,39 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
 }
 
 // Ligature 2 state carries format="2" (or later). Anything else (a v1 session, or bytes that do not parse) loads
-// the default song.
+// the default song. A host may restore on any thread, but the document, the engine's song buffers (single producer)
+// and the link hub belong to the message thread: off it, the song waits for the timer's next tick.
 void PluginProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
-    bool loaded = false;
+    std::optional<Song> song;
     if (xml != nullptr && xml->hasTagName(state.state.getType()) &&
         xml->getIntAttribute(kFormatProp.toString(), 0) >= kStateFormat) {
         state.replaceState(juce::ValueTree::fromXml(*xml));
-        if (auto song = parseSong(state.state.getProperty(kSongProp).toString().toStdString())) {
-            document_.load(*song, false);
-            loaded = true;
-        }
+        song = parseSong(state.state.getProperty(kSongProp).toString().toStdString());
     }
-    if (!loaded) {
+    const auto* messages = juce::MessageManager::getInstanceWithoutCreating();
+    if (messages == nullptr || messages->isThisTheMessageThread()) {
+        applyRestore(std::move(song));
+        return;
+    }
+    const juce::ScopedLock lock(restoreLock_);
+    pendingRestore_ = PendingRestore{std::move(song)};
+}
+
+void PluginProcessor::applyPendingRestore() {
+    std::optional<PendingRestore> pending;
+    {
+        const juce::ScopedLock lock(restoreLock_);
+        pending.swap(pendingRestore_);
+    }
+    if (pending)
+        applyRestore(std::move(pending->song));
+}
+
+void PluginProcessor::applyRestore(std::optional<Song> song) {
+    if (song) {
+        document_.load(*song, false);
+    } else {
         const int index = presets.indexOf(kDefaultPreset);
         document_.load(index >= 0 ? presets.all()[static_cast<std::size_t>(index)] : defaultSong(), false);
         state.state.setProperty(kPresetNameProp, toJuce(document_.song().name), nullptr);

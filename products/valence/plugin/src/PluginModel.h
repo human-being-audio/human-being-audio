@@ -34,8 +34,8 @@ class PluginModel final : public ui::Model {
     std::vector<std::string> favourites() const override;
     bool setFavourites(const std::vector<std::string>& names) override;
 
-    std::vector<CurveShape> userCurves() const override;
-    bool setUserCurves(const std::vector<CurveShape>& shapes) override;
+    std::vector<hba::kit::Shape> userShapes() const override;
+    bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override;
     hba::kit::ShapeLibrary shapeLibrary() const override;
     bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override;
 

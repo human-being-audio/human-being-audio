@@ -110,13 +110,81 @@ class DeliverTests(unittest.TestCase):
         for _, _, headers, body in puts:
             self.assertEqual(headers["x-amz-checksum-sha256"],
                              base64.b64encode(hashlib.sha256(body).digest()).decode())
+        # Every part's bounds and SHA-256, as Polar is told them when the file is created and again
+        # when it is completed.
+        for file_id, path in zip(file_ids, self.files):
+            content = path.read_bytes()
+            spans = [(n, start, min(start + 10, len(content))) for n, start in enumerate(range(0, len(content), 10), 1)]
+            checksums = [base64.b64encode(hashlib.sha256(content[start:end]).digest()).decode()
+                         for _, start, end in spans]
+            with self.subTest(file=path.name):
+                self.assertEqual(fake.uploads[file_id]["upload"]["parts"],
+                                 [{"number": n, "chunk_start": start, "chunk_end": end, "checksum_sha256_base64": c}
+                                  for (n, start, end), c in zip(spans, checksums)])
+                completed, = [json.loads(body) for method, url, _, body in fake.requests
+                              if url.endswith(f"/files/{file_id}/uploaded")]
+                self.assertEqual(completed, {
+                    "id": "u-" + file_id, "path": "p/" + file_id,
+                    "parts": [{"number": n, "checksum_etag": f'"etag-{n}"', "checksum_sha256_base64": c}
+                              for (n, _, _), c in zip(spans, checksums)]})
         api_calls = [r for r in fake.requests if r[0] != "PUT"]
+        # Polar's API version is the catalogue's, which the website's checkout sends too.
+        self.assertRegex(release.STUDIO["store"]["polarVersion"], r"^\d{4}-\d{2}$")
         for _, url, headers, _ in api_calls:
             self.assertTrue(url.startswith("https://sandbox-api.polar.sh/v1/"))
             self.assertEqual(headers["Authorization"], "Bearer polar_oat_test")
-            self.assertEqual(headers["Polar-Version"], store.POLAR_VERSION)
+            self.assertEqual(headers["Polar-Version"], release.STUDIO["store"]["polarVersion"])
         self.assertEqual(fake.benefits["benefit-product"]["properties"]["files"], ["old-file", "file-1", "file-2"])
         self.assertEqual(fake.benefits["benefit-edition"]["properties"]["files"], ["file-1", "file-2"])
+
+    def test_installers_are_read_a_part_at_a_time(self):
+        # An installer can be gigabytes: no read may ask for more than one part, or for the whole file.
+        reads = []
+        opened = Path.open
+
+        class Recorded:
+            def __init__(self, stream):
+                self.stream = stream
+
+            def read(self, size=-1):
+                reads.append(size)
+                return self.stream.read(size)
+
+            def __getattr__(self, name):
+                return getattr(self.stream, name)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.stream.close()
+
+        fake = FakePolar()
+        polar = store.Polar("t", "sandbox", send=fake)
+        old_part = store.PART_BYTES
+        store.PART_BYTES = 10
+        self.addCleanup(setattr, store, "PART_BYTES", old_part)
+        with mock.patch.object(Path, "open", lambda path, *args, **kwargs: Recorded(opened(path, *args, **kwargs))), \
+                mock.patch.object(Path, "read_bytes", side_effect=AssertionError("read a whole installer")):
+            self.assertEqual(store.deliver(PAID, self.files, polar, self.mapping), ["file-1", "file-2"])
+        self.assertTrue(reads)
+        self.assertTrue(all(0 < size <= 10 for size in reads), reads)
+
+    def test_a_part_polar_was_not_given_is_never_sent(self):
+        fake = FakePolar()
+
+        def moved(method, url, headers, body):
+            status, answer_headers, answer = fake(method, url, headers, body)
+            if method == "POST" and url.endswith("/files/"):
+                created = json.loads(answer)
+                created["upload"]["parts"][0]["chunk_end"] += 1
+                answer = json.dumps(created).encode()
+            return status, answer_headers, answer
+
+        polar = store.Polar("t", "sandbox", send=moved)
+        with self.assertRaisesRegex(RuntimeError, "not a part it was given"):
+            polar.upload(self.files[0])
+        self.assertFalse(any(method == "PUT" for method, *_ in fake.requests))
 
     def test_free_product_and_missing_benefits_upload_nothing(self):
         fake = FakePolar()
