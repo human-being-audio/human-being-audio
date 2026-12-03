@@ -15,6 +15,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -129,6 +130,30 @@ TEST_CASE("A host state load cannot be undone into the previous session", "[plug
     b.processor->setStateInformation("nonsense", 8); // the default-song fallback is a fresh session too
     CHECK(!doc.canUndo());
     CHECK(!doc.canRedo());
+}
+
+TEST_CASE("A session restored off the message thread loads on the next timer tick", "[plugin]") {
+    Init init;
+    Host a;
+    a.processor->document().setBpm(137.0);
+    a.processor->document().setStyle(Role::arp, 0);
+    a.processor->songChanged();
+    juce::MemoryBlock state;
+    a.processor->getStateInformation(state);
+
+    Host b;
+    const auto before = b.processor->document().song();
+    REQUIRE(!(before == a.processor->document().song()));
+    std::thread([&] { b.processor->setStateInformation(state.getData(), static_cast<int>(state.getSize())); }).join();
+    CHECK(b.processor->document().song() == before); // the document and engine are left to the message thread
+
+    b.processor->serviceMessageThread();
+    CHECK(b.processor->document().song() == a.processor->document().song());
+    CHECK(!b.processor->document().canUndo());
+
+    std::thread([&] { b.processor->setStateInformation("nonsense", 8); }).join();
+    b.processor->serviceMessageThread();
+    CHECK(b.processor->document().song().bpm != 137.0); // unreadable bytes still load the default song
 }
 
 TEST_CASE("MIDI notes C-1 to B-1 launch sections and bridges", "[plugin]") {

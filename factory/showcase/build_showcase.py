@@ -25,16 +25,9 @@ BUILD_DIR = SHOWCASE_DIR / "build"
 WEB_AUDIO_DIR = REPO_ROOT / "web" / "public" / "audio"
 WEB_MANIFEST = REPO_ROOT / "web" / "app" / "audioManifest.json"
 STUDIO_CATALOG = REPO_ROOT / "studio.json"
-SHOWCASE_PRODUCTS = (
-    "livecut-redux",
-    "tract-form",
-    "pole-field",
-    "cutline",
-    "torus-glide",
-    "strike-body",
-    "prism-vein",
-    "lineage",
-)
+# The products with clips here: one list, kept by the CI planner (it rebuilds the showcase when their engines change).
+sys.path.insert(0, str(REPO_ROOT / "factory" / "quality"))
+from native import SHOWCASE_PRODUCTS  # noqa: E402
 PEAK_BARS = 64
 
 

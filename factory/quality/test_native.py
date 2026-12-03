@@ -72,11 +72,13 @@ class NativeQualityTests(unittest.TestCase):
     def test_showcase_product_lists_agree(self):
         showcase = native.ROOT / "factory/showcase"
         built = re.findall(r'add_subdirectory\("\$\{STUDIO_ROOT\}/products/([^"/]+)"', (showcase / "CMakeLists.txt").read_text())
+        rendered = re.findall(r'\{"([^"]+)", render\w+Clips\}', (showcase / "render_showcase.cpp").read_text())
         script = ast.parse((showcase / "build_showcase.py").read_text())
-        encoded = next(ast.literal_eval(node.value) for node in script.body if isinstance(node, ast.Assign)
-                       and any(getattr(t, "id", None) == "SHOWCASE_PRODUCTS" for t in node.targets))
+        imported = [alias.name for node in script.body if isinstance(node, ast.ImportFrom) and node.module == "native"
+                    for alias in node.names]
         self.assertEqual(tuple(built), native.SHOWCASE_PRODUCTS)
-        self.assertEqual(tuple(encoded), native.SHOWCASE_PRODUCTS)
+        self.assertEqual(tuple(rendered), native.SHOWCASE_PRODUCTS)
+        self.assertIn("SHOWCASE_PRODUCTS", imported)
         self.assertLessEqual(set(native.SHOWCASE_PRODUCTS), set(CATALOGUE))
         for source in native.SHOWCASE_SOURCES:
             self.assertTrue((native.ROOT / source).is_dir(), source)

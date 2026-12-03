@@ -111,10 +111,11 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - The macOS preinstall removes Livecut 0.x copies (`com.seandearnaley.livecut`), which share plug-in IDs, so hosts would otherwise list the plug-in twice. The Windows and Linux installers have nothing equivalent, though Livecut's 0.5.0 and 0.7.0 release notes mention Windows.
 - Fix: decide whether Windows needs the same cleanup.
 
-**32. The showcase product list is kept in four places.**
+**32. The showcase product list is kept in four places.** (fixed)
 - Where: [build_showcase.py:28-37](../factory/showcase/build_showcase.py#L28-L37), [native.py:42](../factory/quality/native.py#L42), [showcase CMakeLists.txt:15-22](../factory/showcase/CMakeLists.txt#L15-L22), [render_showcase.cpp:27-73](../factory/showcase/render_showcase.cpp#L27-L73), [clips_livecut.cpp:37-39](../factory/showcase/clips_livecut.cpp#L37-L39)
 - `render_showcase.cpp` itself lists the products twice (the `renderProduct` lambda and the all-products list), and `test_native.py` checks only three of the lists. `renderLivecutClips` takes no repository root and finds its presets through `__FILE__`; the other seven take `repoRoot`.
 - Fix: one `{slug, fn}` table in `render_showcase.cpp`, one list imported by the Python side, and `repoRoot` passed to the Livecut renderer.
+- Fixed: `render_showcase.cpp` renders from one `{slug, fn}` table, `build_showcase.py` imports native.py's `SHOWCASE_PRODUCTS`, and the Livecut renderer takes `repoRoot`. `test_native.py` now checks the table and the CMakeLists.txt against that list. The CMakeLists.txt still names the products itself, since CMake can't read Python.
 
 **33. The release qualification steps are copied between workflows.**
 - Where: [windows-test.ps1:6-16](../factory/release/windows-test.ps1#L6-L16) and [windows-bundle-test.ps1:32-42](../factory/release/windows-bundle-test.ps1#L32-L42); [release.yml:169-179](../.github/workflows/release.yml#L169-L179) and [macos-bundle-test.sh:54-61](../factory/release/macos-bundle-test.sh#L54-L61); [release.yml:226-232](../.github/workflows/release.yml#L226-L232) and [bundle.yml:355-366](../.github/workflows/bundle.yml#L355-L366)
@@ -126,10 +127,11 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 
 ## CI
 
-**35. `MACOS_LONGEST_FIRST` has no rank for Continuum or Bench.**
+**35. `MACOS_LONGEST_FIRST` has no rank for Continuum or Bench.** (fixed)
 - Where: [native.py:63-66](../factory/quality/native.py#L63-L66); already open in [ci-audit-2026-11-30.md](ci-audit-2026-11-30.md) row 15
 - The tuple lists 10 products. Unranked products start first by design.
 - Fix: let the weekly CI-health task rank both from measured timings.
+- Fixed: `ci_health.py` over 14 days of runs measured Continuum at 15.5 min and Bench at 9.3, the two longest, and the rest had drifted too (Ligature fell from third to seventh). All twelve now follow those medians.
 
 **36. A new product never gets a ccache saved on `main`.** (fixed)
 - Fixed: the Ubuntu, RTSan, Windows and macOS lanes fall back to any product's cache of their lane (`ccache-ubuntu-` after `ccache-ubuntu-<product>-`, and so on). With `CCACHE_BASEDIR` and `CCACHE_NOHASHDIR` set, a new product's Visage, FreeType and shared-module objects can hit. Pushes of `products/**` still save no cache on `main`, so a new product's own objects are cached from its first refresh.
@@ -228,10 +230,11 @@ All items in this section are the owner's call: they set version numbers and wha
 - It adds events to the host's `MidiBuffer` without `ensureSize`, which can allocate. Its own `bypassMidi_` is pre-sized (line 27). Other products do the same.
 - Fix: decide on a studio rule (reserve in `prepareToPlay`, or accept host-owned growth) and apply it everywhere.
 
-**57. Ligature's triple buffer may get two producers.**
+**57. Ligature's triple buffer may get two producers.** (fixed)
 - Where: [triple_buffer.h](../products/ligature/engine/include/lg/triple_buffer.h)
 - `setStateInformation` and `songChanged` may run off the message thread while the timer publishes the `TripleBuffer`, which expects a single producer. This is speculative and unconfirmed.
 - Fix: confirm which threads publish; if more than one can, serialise them.
+- Fixed: Confirmed: the timer (a follower mirroring its leader, or a leader draining remote edits) and a host restoring on another thread could both publish, and both changed the document. `setStateInformation` still replaces the state tree at once, but off the message thread it leaves the song for the timer, whose next tick loads it before anything else. Tested from a background thread.
 
 ### Valence
 

@@ -139,7 +139,7 @@ std::vector<float> renderTractSequence(const fs::path& presetPath, double bpm, i
                                        const std::vector<NoteEvent>& notes,
                                        std::function<void(tf::Params&, tf::Engine&, double prog)> automate);
 
-void renderLivecutClips(const fs::path& outDir);
+void renderLivecutClips(const fs::path& repoRoot, const fs::path& outDir);
 void renderTractFormClips(const fs::path& repoRoot, const fs::path& outDir);
 void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir);
 void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir);

@@ -104,6 +104,9 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     void drainCapture();
     void drainRiffCapture();
     void drainRemoteCommands();
+    // Message thread: the restored song (none: the default preset) becomes the document and is published.
+    void applyRestore(std::optional<Song> song);
+    void applyPendingRestore();
     void analyzeSidechain(const juce::AudioBuffer<float>& sc, double beatStart, double beatsPerSample) noexcept;
 
     struct RiffEvent {
@@ -136,6 +139,12 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     std::bitset<128> heldInput_;                       // notes held on the MIDI input (outside the one-key chord range)
     std::atomic<std::uint32_t> heldChord_{0};          // pitch-class mask | lowest note << 16 | count << 24
     std::uint64_t instanceId_ = 0;
+    // A session restored off the message thread, waiting for serviceMessageThread() to apply it.
+    struct PendingRestore {
+        std::optional<Song> song;
+    };
+    juce::CriticalSection restoreLock_;
+    std::optional<PendingRestore> pendingRestore_;
     int lastLinkGroup_ = 0;
     std::atomic<int> lastScene_{0}; // written on the message thread by prepare/restore, read by processBlock
     std::uint64_t followerSongGeneration_ = 0;

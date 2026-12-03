@@ -40,8 +40,8 @@ MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/studio-ui/",
 # engine directories and embed their factory presets (products/ligature/voices/CMakeLists.txt).
 BUILDS_FROM = {"ligature": ("torus-glide", "lineage", "datum", "strike-body")}
 BORROWED_PARTS = ("core/", "engine/", "presets/")
-# Products whose engines factory/showcase/CMakeLists.txt compiles into studio-showcase. test_native.py checks that this,
-# the CMakeLists.txt and factory/showcase/build_showcase.py name the same products.
+# Products whose engines factory/showcase/CMakeLists.txt compiles into studio-showcase; build_showcase.py imports this
+# list, and test_native.py checks that the CMakeLists.txt and render_showcase.cpp's table name the same products.
 SHOWCASE_PRODUCTS = ("livecut-redux", "tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "prism-vein", "lineage")
 ENGINE_PARTS = {"livecut-redux": ("src/engine/",)}
 SHOWCASE_SOURCES = (
@@ -63,10 +63,11 @@ RESEARCH_GAIN_SOURCES = (
     "products/tract-form/engine/",
     ".github/workflows/factory.yml",
 )
-# macOS plugin jobs, longest first (CI timings, November 2026). GitHub starts at most five macOS jobs at a time, so the
-# rest queue: starting the slowest first ends the lane sooner. A product missing here starts first, its cost unknown.
-MACOS_LONGEST_FIRST = ("valence", "tract-form", "ligature", "cutline", "lineage", "datum", "prism-vein", "torus-glide",
-                       "strike-body", "pole-field")
+# macOS plugin jobs, longest first (median minutes over 14 days of CI to 3 December 2026; ci_health.py reports drift).
+# GitHub starts at most five macOS jobs at a time, so the rest queue: starting the slowest first ends the lane sooner. A
+# product missing here starts first, its cost unknown.
+MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline", "lineage", "ligature", "pole-field",
+                       "torus-glide", "datum", "strike-body", "prism-vein")
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
 # The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs).
 WEBSITE_INPUTS = re.compile(
