@@ -82,6 +82,9 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     // Message thread, 20 times a second: collects the captured performance and keeps linked instances in step.
     void serviceMessageThread();
 
+    // The state property holding the name of the preset last loaded or saved.
+    static inline const juce::Identifier kPresetNameProp{"presetName"};
+
     juce::AudioProcessorValueTreeState state;
     Presets presets;
 

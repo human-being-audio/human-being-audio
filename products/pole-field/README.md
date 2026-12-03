@@ -28,10 +28,11 @@ ctest --preset dev
 
 The editor's scripted sessions (`tests/ui/scripts`) run as tests; `build/dev/ui/pf-ui-snapshot` renders the editor without a window.
 
-To install into `~/Library/Audio/Plug-Ins` on macOS:
+To install into `~/Library/Audio/Plug-Ins` on macOS, configure with `-DPF_INSTALL_PLUGIN=ON`; every build then copies the VST3 and Audio Unit there:
 
 ```sh
-tools/scripts/install.sh build/dev
+cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM" -DPF_INSTALL_PLUGIN=ON
+cmake --build --preset dev
 ```
 
 ## Licence

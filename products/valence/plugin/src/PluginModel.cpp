@@ -26,8 +26,8 @@ void PluginModel::setMacroName(int k, const std::string& name) {
 
 std::vector<std::string> PluginModel::favourites() const { return library().favourites(); }
 bool PluginModel::setFavourites(const std::vector<std::string>& names) { return library().setFavourites(names); }
-std::vector<CurveShape> PluginModel::userCurves() const { return library().shapes(); }
-bool PluginModel::setUserCurves(const std::vector<CurveShape>& shapes) { return library().setShapes(shapes); }
+std::vector<hba::kit::Shape> PluginModel::userShapes() const { return library().shapes(); }
+bool PluginModel::setUserShapes(const std::vector<hba::kit::Shape>& shapes) { return library().setShapes(shapes); }
 hba::kit::ShapeLibrary PluginModel::shapeLibrary() const { return library().shapeLibrary(); }
 bool PluginModel::setShapeLibrary(const hba::kit::ShapeLibrary& lib) { return library().setShapeLibrary(lib); }
 

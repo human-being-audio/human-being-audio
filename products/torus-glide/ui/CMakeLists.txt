@@ -8,12 +8,14 @@ add_library(tg_ui STATIC
     include/tg/ui/model.h
     src/deck.cpp
     src/editor.cpp
+    src/hotspot.h
     src/kit_model.cpp
     src/pages.cpp
     src/panels.h
     src/pictures.cpp
     src/pictures.h
     src/played.h
+    src/position.h
     src/stage.cpp
     src/theme.h
     src/world.cpp

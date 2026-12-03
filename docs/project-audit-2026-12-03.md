@@ -164,10 +164,8 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - They build `modules/dsp/tests/` (Gain, Adaa, Curve, DspModules) again, which the modules job already builds.
 - Fix: drop them from the product test lists, unless running them in each product's build is deliberate.
 
-**45. Eight products re-check `<NS>_BUILD_TESTS` inside `tests/`.**
-- Where: [bench tests/CMakeLists.txt:1](../products/bench/tests/CMakeLists.txt#L1) and the same line in continuum, datum, ligature, lineage, prism-vein, strike-body and valence; [StudioProject.cmake:87-91](../cmake/StudioProject.cmake#L87-L91)
-- `hba_product_tests` adds `tests/` only when the option is on. Cutline, Pole Field, Torus Glide and Tract Form don't re-check. Harmless.
-- Fix: drop the redundant guards, or leave them.
+**45. Eight products re-check `<NS>_BUILD_TESTS` inside `tests/`.** (fixed)
+- Fixed: The guard and its `endif()` are gone from the eight `tests/CMakeLists.txt`, whose bodies move out one indent. Each of the eight adds `tests/` only through `hba_product_tests`, which checks the option, and registers the same tests as before.
 
 ## Versions and release notes
 
@@ -222,13 +220,11 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### Ligature
 
-**55. Ligature's `PluginModel` hard-codes the preset-name property.**
-- Where: [PluginModel.cpp:191](../products/ligature/plugin/src/PluginModel.cpp#L191), [PluginProcessor.cpp:15](../products/ligature/plugin/src/PluginProcessor.cpp#L15)
-- It writes `"presetName"` while the processor defines `kPresetNameProp`.
-- Fix: share the identifier.
+**55. Ligature's `PluginModel` hard-codes the preset-name property.** (fixed)
+- Fixed: `kPresetNameProp` is a public static member of `PluginProcessor` (as Prism Vein's `kStateVersionId` is), and the model's preset save writes through it.
 
 **56. Ligature's `processBlock` can grow the host's MIDI buffer on the audio thread.**
-- Where: [PluginProcessor.cpp:201](../products/ligature/plugin/src/PluginProcessor.cpp#L201), [PluginProcessor.cpp:237](../products/ligature/plugin/src/PluginProcessor.cpp#L237), [PluginProcessor.cpp:299](../products/ligature/plugin/src/PluginProcessor.cpp#L299)
+- Where: [PluginProcessor.cpp:200](../products/ligature/plugin/src/PluginProcessor.cpp#L200), [PluginProcessor.cpp:236](../products/ligature/plugin/src/PluginProcessor.cpp#L236), [PluginProcessor.cpp:298](../products/ligature/plugin/src/PluginProcessor.cpp#L298)
 - It adds events to the host's `MidiBuffer` without `ensureSize`, which can allocate. Its own `bypassMidi_` is pre-sized (line 27). Other products do the same.
 - Fix: decide on a studio rule (reserve in `prepareToPlay`, or accept host-owned growth) and apply it everywhere.
 
@@ -242,10 +238,8 @@ All items in this section are the owner's call: they set version numbers and wha
 **58. 31 of Valence's 34 UI scripts cannot fail.** (fixed)
 - Fixed: Valence's 25 screenshot and timing sessions moved to `tests/ui/sessions/`, outside the ctest glob. Of the 9 left, t1, t4, t8, lb, mc and m3 now `expect` measured values (t4's envelope steps were dragging the filter response; they now drag the envelope amount), and graph, motion and responses already did. Tract Form's three scripts and Ligature's `pages.txt` stay in ctest as smoke runs: they walk every page and fail only if the editor crashes.
 
-**59. Valence keeps an old `userCurves` layer under the kit's shapes.**
-- Where: [model.h:95-96](../products/valence/ui/include/vl/ui/model.h#L95-L96), [model.h:110-111](../products/valence/ui/include/vl/ui/model.h#L110-L111), [kit_model.cpp:455-456](../products/valence/ui/src/kit_model.cpp#L455-L456)
-- The kit's `userShapes` overrides are marked `final` and forward to `userCurves`/`setUserCurves`.
-- Fix: override `userShapes`/`setUserShapes` directly, as Tract Form does.
+**59. Valence keeps an old `userCurves` layer under the kit's shapes.** (fixed)
+- Fixed: The plugin's model and the snapshot harness override the kit's `userShapes`/`setUserShapes` directly, as Tract Form does; Valence's `final` forwarders and its `userCurves`/`setUserCurves` are gone.
 
 **60. Valence saves user presets through a file chooser and ignores write failures.** (fixed)
 - Fixed: Valence saves through the same name dialog as Tract Form, via `Presets::save(name)`, which refuses an empty name and returns false on a failed write. As in Tract Form and Ligature, a failure is not shown to the user.
@@ -266,10 +260,8 @@ All items in this section are the owner's call: they set version numbers and wha
 **64. Whether Pole Field allows modal loops depends on whether tests are built.** (fixed)
 - Fixed: Pole Field, Cutline and Prism Vein set `JUCE_MODAL_LOOPS_PERMITTED=0`. The release preset builds tests, so their shipped binaries had modal loops on. Pole Field's and Cutline's Mac About tests did need a modal loop; they now run the main run loop, as Tract Form's identical test does. Ligature, the last, does the same for both its targets; its tests need no modal loop.
 
-**65. Pole Field keeps its own copy of Tract Form's install script.**
-- Where: [pole-field install.sh](../products/pole-field/tools/scripts/install.sh), [tract-form install.sh](../products/tract-form/tools/scripts/install.sh)
-- The shared `PF_INSTALL_PLUGIN` option already installs on build.
-- Fix: delete Pole Field's copy, or make one shared script.
+**65. Pole Field keeps its own copy of Tract Form's install script.** (fixed)
+- Fixed: Pole Field's copy is deleted. Only its README used it; the README now installs by configuring with `-DPF_INSTALL_PLUGIN=ON`. Tract Form keeps its script.
 
 ### Datum
 
@@ -294,10 +286,8 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### Torus Glide
 
-**70. Torus Glide's UI target doesn't list two of its headers.**
-- Where: [ui/CMakeLists.txt:6-19](../products/torus-glide/ui/CMakeLists.txt#L6-L19)
-- `src/hotspot.h` and `src/position.h` exist but are not in the source list.
-- Fix: add them.
+**70. Torus Glide's UI target doesn't list two of its headers.** (fixed)
+- Fixed: `src/hotspot.h` and `src/position.h` are in `tg_ui`'s source list, in its alphabetical order.
 
 ### Livecut Redux
 
@@ -352,7 +342,7 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fixed: `setRightAligned`, `setDots` and `setDotLevels` are deleted, with the dot drawing, the right-align offset and `contentWidth()`, which only the offset used.
 
 **81. The X11 drag test covers a class no product uses.**
-- Where: [X11FileDragTests.cpp:31](../modules/visage-ui/tests/X11FileDragTests.cpp#L31), [ui/controls.h:59](../modules/visage-ui/include/hba/ui/controls.h#L59), [datum tests/CMakeLists.txt:57-60](../products/datum/tests/CMakeLists.txt#L57-L60)
+- Where: [X11FileDragTests.cpp:31](../modules/visage-ui/tests/X11FileDragTests.cpp#L31), [ui/controls.h:59](../modules/visage-ui/include/hba/ui/controls.h#L59), [datum tests/CMakeLists.txt:56-59](../products/datum/tests/CMakeLists.txt#L56-L59)
 - The test drives `hba::ui::ActionButtonBase`, whose only user is this test; Datum builds it as `dt_x11_drag_tests`. The shipping drag-outs use `hba::kit::DragOut`.
 - Fix: drive `hba::kit::DragOut` with Datum's fake model, then delete `ActionButtonBase`.
 

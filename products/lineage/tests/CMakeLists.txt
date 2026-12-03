@@ -1,41 +1,39 @@
-if(LN_BUILD_TESTS)
-    add_executable(ln_core_tests core/CoreTests.cpp)
-    hba_build_for_host_only(ln_core_tests)
-    target_link_libraries(ln_core_tests PRIVATE ln_core Catch2::Catch2WithMain ln_warnings)
-    catch_discover_tests(ln_core_tests DISCOVERY_MODE PRE_TEST)
+add_executable(ln_core_tests core/CoreTests.cpp)
+hba_build_for_host_only(ln_core_tests)
+target_link_libraries(ln_core_tests PRIVATE ln_core Catch2::Catch2WithMain ln_warnings)
+catch_discover_tests(ln_core_tests DISCOVERY_MODE PRE_TEST)
 
-    add_executable(ln_engine_tests engine/EngineTests.cpp engine/PictureTruthTests.cpp)
-    hba_build_for_host_only(ln_engine_tests)
-    target_link_libraries(ln_engine_tests PRIVATE ln_engine ln_core Catch2::Catch2WithMain ln_warnings)
-    if(HBA_RTSAN)
-        hba_realtime_suite(ln_engine_tests "[engine]")
-    else()
-        catch_discover_tests(ln_engine_tests DISCOVERY_MODE PRE_TEST)
+add_executable(ln_engine_tests engine/EngineTests.cpp engine/PictureTruthTests.cpp)
+hba_build_for_host_only(ln_engine_tests)
+target_link_libraries(ln_engine_tests PRIVATE ln_engine ln_core Catch2::Catch2WithMain ln_warnings)
+if(HBA_RTSAN)
+    hba_realtime_suite(ln_engine_tests "[engine]")
+else()
+    catch_discover_tests(ln_engine_tests DISCOVERY_MODE PRE_TEST)
+endif()
+
+if(LN_BUILD_PLUGIN)
+    add_executable(ln_plugin_tests plugin/PluginTests.cpp)
+    hba_build_for_host_only(ln_plugin_tests)
+    if(APPLE)
+        target_sources(ln_plugin_tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/MacFileDropTests.mm")
     endif()
+    target_link_libraries(ln_plugin_tests PRIVATE Lineage Catch2::Catch2WithMain ln_warnings)
+    catch_discover_tests(ln_plugin_tests DISCOVERY_MODE PRE_TEST)
 
-    if(LN_BUILD_PLUGIN)
-        add_executable(ln_plugin_tests plugin/PluginTests.cpp)
-        hba_build_for_host_only(ln_plugin_tests)
-        if(APPLE)
-            target_sources(ln_plugin_tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/MacFileDropTests.mm")
-        endif()
-        target_link_libraries(ln_plugin_tests PRIVATE Lineage Catch2::Catch2WithMain ln_warnings)
-        catch_discover_tests(ln_plugin_tests DISCOVERY_MODE PRE_TEST)
+    # Scripted editor sessions (clicks, drags, typing, Alt-drags, carried sources, Strata, XY worlds):
+    # each must end with no host gesture left open.
+    file(GLOB LN_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")
+    foreach(script IN LISTS LN_UI_SCRIPTS)
+        get_filename_component(name "${script}" NAME_WE)
+        add_test(NAME "ui.script.${name}"
+                 COMMAND ln-ui-snapshot --script "${script}" --no-shots
+                         "${PROJECT_SOURCE_DIR}/presets/01-strata-obsidian-crown.json")
+    endforeach()
+endif()
 
-        # Scripted editor sessions (clicks, drags, typing, Alt-drags, carried sources, Strata, XY worlds):
-        # each must end with no host gesture left open.
-        file(GLOB LN_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")
-        foreach(script IN LISTS LN_UI_SCRIPTS)
-            get_filename_component(name "${script}" NAME_WE)
-            add_test(NAME "ui.script.${name}"
-                     COMMAND ln-ui-snapshot --script "${script}" --no-shots
-                             "${PROJECT_SOURCE_DIR}/presets/01-strata-obsidian-crown.json")
-        endforeach()
-    endif()
-
-    if(LN_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        add_test(NAME lineage-editor-renders
-            COMMAND /usr/bin/python3 "${PROJECT_SOURCE_DIR}/../../factory/release/standalone-linux.py"
-                    "$<TARGET_FILE:Lineage_Standalone>")
-    endif()
+if(LN_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME lineage-editor-renders
+        COMMAND /usr/bin/python3 "${PROJECT_SOURCE_DIR}/../../factory/release/standalone-linux.py"
+                "$<TARGET_FILE:Lineage_Standalone>")
 endif()

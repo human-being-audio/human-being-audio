@@ -175,8 +175,8 @@ class SnapshotModel final : public vl::ui::Model {
         return true;
     }
 
-    std::vector<vl::CurveShape> userCurves() const override { return shapes_; }
-    bool setUserCurves(const std::vector<vl::CurveShape>& shapes) override {
+    std::vector<hba::kit::Shape> userShapes() const override { return shapes_; }
+    bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override {
         shapes_ = shapes;
         return true;
     }
@@ -199,7 +199,7 @@ class SnapshotModel final : public vl::ui::Model {
   private:
     vl::Params params_{};
     vl::ModMatrix matrix_ = vl::defaultModMatrix();
-    std::vector<vl::CurveShape> shapes_;
+    std::vector<hba::kit::Shape> shapes_;
     vl::MacroNames macroNames_{};
     std::vector<std::string> favourites_, shapeFavourites_;
     vl::LfoCurves curves_ = vl::defaultLfoCurves();

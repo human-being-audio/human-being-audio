@@ -12,7 +12,6 @@ namespace lg {
 namespace {
 const juce::Identifier kFormatProp{"format"};
 const juce::Identifier kSongProp{"song"};
-const juce::Identifier kPresetNameProp{"presetName"};
 constexpr int kStateFormat = 2;
 constexpr const char* kDefaultPreset = "Neon Pivot";
 
