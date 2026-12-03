@@ -25,8 +25,21 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Close-shot captions (width 480) cover the editor's left text column; make_gallery/captions accept `trim` and
   `width`.
 
-## Tract Form (PR #101)
-- MIDI bass line on one track over a drum stem on an audio track. Lane offset 1.
+## Tract Form (PR #101; re-shot on the studio kit 2026-12-02)
+- Bass alone, no drums (the founder wants the instrument audible): a MIDI clip of the showcase lines
+  (`factory/showcase/clips_tract_form.cpp`: roller, talker, vowel line) tiled over 16 bars. The talker line has a
+  Gb (F Phrygian), so captions say "a bass line in F", never "F minor". Lane offset 1.
+- Takes (`~/.cache/hba-media/work/p1/gen_sets.py` writes the sets): `roller` Dark Techstep Roller (the Voices page; Open
+  `macro1` and Roll `macro4`), `talker` Throat Wobble (Motion Mod 2; Vowel `macro3`, Gargle `macro4`), `slap` Vowel Slap
+  (Motion Matrix; Vowel `macro3`, Slap `macro4`). Presets route and name all eight macros (rest 0), so the sets
+  automate macros. The slap take is quiet (rms -31.7 dB vs -22.7): `gainDb` +5 in the cut.
+- State: root `TractForm` has no version attribute, but without `modMatrix` the plug-in loads default routes: root
+  attributes `presetName`, `modMatrix`, `macroNames` (one per line) and `lane1Curve..lane6Curve` (Mod 1..6, on the root).
+  preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane6Curve`.
+- Editor 1280x800 (window 1280x819) at (1240, 540), title `Tract Form/<track>`; accent OKLCH hue 194 (#07c4c3 in
+  captions, computed). It opens on the Play station; the Motion tabs (Mod 1.. Matrix) are at y 99 in the window frame:
+  Mod 1 x 611, Mod 2 x 662, Matrix x 1218. The stations (Play, Voices, Tract, Fold, Filter, Sculpt, Sub, Output) are at
+  y about 449, x 211, 333, 456, 579, 701, 824, 946, 1069. Same macOS 27 badge masks as Livecut; details at (640, 520).
 
 ## Pole Field (PR #104; re-shot on the studio kit 2026-12-02)
 - Effect on long-note stems: reese (Ocean Phase Halo, Morph page), chords (Free Drift Choir, Motion 1 page), saw
@@ -116,13 +129,22 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   second automation lane there.
 - Vercel skipped the production deploy after the PR #107 merge; redeploying main fixed it.
 
-## Lineage (PR #108)
-- MIDI roller bass line for the Reese and Neuro takes, held notes for the Strata take.
-- Strata's auto-print needs the plug-in's own preset load: inject a neighbouring preset, then AX-click
-  "Next preset" in the plug-in window. That load disables Live's automation for the track; re-enable it with Live's
-  "Re-Enable Automation" button (AX, in the main window).
-- The editor re-centres itself and activates Live ~3 s after opening; read the window position from each take log.
-- The MP4 went over budget at CRF 21; finish_video.sh now retries at 23.
+## Lineage (PR #108; re-shot on the studio kit 2026-12-02)
+- Takes: `reese` Bristol Chest Roller (14; the Core page, Open `macro1` and Chest `macro7`) and `neuro` Formant Crawler (20;
+  Motion Mod 1, Vowel `macro1` and Talk `macro5`) play the showcase roller and talker lines (a Gb in the talker: say "in
+  F"); `strata` Glass Freeze (04) plays held notes (F, Ab, Bb, C, G) with Stretch `macro2` and Cloud `macro6`. Lane offset 1.
+  The editor opens on the Strata station with an empty buffer for non-Strata presets: switch to Core before the take.
+- Strata's print loads from the state itself: the root attributes `LineagePrintGen="2"`, `LineagePrintRoot` (the preset's
+  printRoot, 31 for Glass Freeze) and `LineagePrintBpm="172"` make `setStateInformation` render the Gen 2 print (the
+  spec's track-level `attrs`). The card then reads "GEN 2 · G1 · 2b" with no preset click, so Live's automation stays on.
+  Only Gen 2 works this way; a preset with `printStacks` > 0 (08 Strata Neuro Stack) would still need the Next-preset click.
+- State: root `Lineage` with `LineagePresetName`, `modMatrix`, `macroNames` and a `LineageCurves` child with
+  `lane1Curve..lane6Curve` (six Motion modulators); `dropUnknownParams` removes the QA set's 1.x PARAMs. preset2state prints
+  `@name`, `@autoPrint`, `@printRoot`, `@printStacks`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane6Curve`.
+- Editor 1280x800 (window 1280x819) at (1240, 540); accent OKLCH hue 166 (#4bc599 in captions, computed). Station row
+  y about 448 (Strata x 857); Motion tabs at y 96: Mod 1 x 590, Mod 2 x 642, Matrix x 1198. The window may re-centre
+  after a few seconds: read its real rect from each take log (it stayed at (1240, 540) in this round).
+- Don't claim "16-grain": only the commit title says it. The Freeze plays the print as overlapping grains (Overlap tape).
 
 ## Datum (PR #109) — examples/datum
 - Datum plays its own context sequencer, so the MIDI clip is empty. Gate `seqRun` 0 → 1 at beat 0.02; without the
@@ -166,8 +188,24 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   description's last line show at the left edge).
 - Not shown: Vocoder (the Lattice on the reese, Freeze and Comb were the three takes) and the Motion Matrix page.
 
+## Valence (2026-12-02) — no QA set; the device is cloned from Tract Form
+- Chords, a pad and a lead, all polyphonic: `cathedral` 43 HyperSaw Cathedral (the bench on Serial 4, its Filter 1 page; Swarm
+  `macro2`, Motion `macro4`) and `choir` 47 Formant Choir Drift (Motion LFO 1; Vowel `macro1`, Drift `macro4`) play Fm9,
+  Dbmaj7, Ebadd9 and Cm7, one chord per bar; `horizon` 45 Split Horizon Lead (Motion Matrix; Split `macro2`, Motion
+  `macro4`) plays an F minor line. All presets route and name the macros (rest 0). The horizon take is quiet (-36 dB rms):
+  `gainDb` +5. There are no Valence showcase clips; `vl-render`'s demo chord phrase is C minor, so the lines are the set's own.
+- profiles.json: `cloneFrom` Tract Form (an instrument), `cid` `ABCDEF01-9182FAEB-48626D75-566C6E63` (the Audio Module
+  Class in `moduleinfo.json`), root `Valence`, `nameAttr` `ValencePresetName`, lane offset 1 (no sidechain bus).
+- State: root attributes `ValencePresetName`, `ValenceMatrix` ("source,dest,amount;" for 16 slots), `ValenceMatrixMaps`
+  (each route's response map, may be empty), `ValenceMacroNames` (one per line) and a `ValenceCurves` child with
+  `lane1Curve`/`lane2Curve` (the two LFOs). preset2state prints `@name`, `@matrix`, `@maps`, `@macroNames`, `@lane1Curve`,
+  `@lane2Curve`. There is no version attribute.
+- Editor 1280x800 (window 1280x819) at (1240, 540), title `Valence/<track>`; accent #ff5a2a. It opens on the bench with the
+  Source page; the Motion tabs are at y 107 in the window frame: LFO 1 x 1114, LFO 2 x 1165, Matrix x 1218. The route
+  (Serial 4 / Serial 6 / Parallel / Split) is chosen by the preset. Details at (640, 520); same badge masks as Livecut.
+
 ## Not yet treated
-- Ligature and Valence: no QA set yet — clone a device and add profiles.json + preset2state entries first.
+- Ligature: no QA set yet — clone a device and add profiles.json + preset2state entries first.
 - Ligature's editor is 1240 pt wide, so a full view comes out at 2480 px, under the site's 2560 minimum for full
   views. Check whether its editor can be enlarged before capturing; if it can't, use session shots and 1:1 details
   for the gallery instead of full views.

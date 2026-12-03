@@ -15,7 +15,13 @@
         ["LivecutModCurves", "lane2Curve", "lane2Curve"]
       ]
     },
-    "tract-form": {"vst3": "Tract Form", "qa": "tract-form", "root": "TractForm", "nameAttr": "presetName", "laneOffset": 1},
+    "tract-form": {
+      "vst3": "Tract Form", "qa": "tract-form", "root": "TractForm", "nameAttr": "presetName", "laneOffset": 1,
+      "dropUnknownParams": true,
+      "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve",
+                    "lane4Curve": "lane4Curve", "lane5Curve": "lane5Curve", "lane6Curve": "lane6Curve"},
+      "metaLinesAttrs": {"macroNames": "macroNames"}
+    },
     "pole-field": {
       "vst3": "Pole Field", "qa": "pole-field", "root": "PoleField", "nameAttr": "presetName", "laneOffset": 4,
       "setAttrs": {"imprintData": "{\"slots\":[null,null,null,null]}"}, "clearAttrPrefixes": ["imprintName"],
@@ -43,12 +49,20 @@
     },
     "lineage": {
       "vst3": "Lineage", "qa": "lineage", "root": "Lineage", "nameAttr": "LineagePresetName", "laneOffset": 1, "strip": ["Print"],
+      "dropUnknownParams": true, "metaAttrs": {"modMatrix": "modMatrix"}, "metaLinesAttrs": {"macroNames": "macroNames"},
       "metaChildAttrs": [["LineageCurves", "lane1Curve", "lane1Curve"], ["LineageCurves", "lane2Curve", "lane2Curve"],
-                         ["LineageCurves", "lane3Curve", "lane3Curve"], ["LineageCurves", "lane4Curve", "lane4Curve"]]
+                         ["LineageCurves", "lane3Curve", "lane3Curve"], ["LineageCurves", "lane4Curve", "lane4Curve"],
+                         ["LineageCurves", "lane5Curve", "lane5Curve"], ["LineageCurves", "lane6Curve", "lane6Curve"]]
     },
     "datum": {
       "vst3": "Datum", "qa": "datum", "root": "Datum", "nameAttr": "DatumPresetName", "laneOffset": 4, "strip": ["ClickSample"],
       "jsonAttr": {"attr": "DatumStateJson", "meta": "bundle"}
+    },
+    "valence": {
+      "vst3": "Valence", "root": "Valence", "nameAttr": "ValencePresetName", "laneOffset": 1,
+      "metaAttrs": {"ValenceMatrix": "matrix", "ValenceMatrixMaps": "maps"}, "metaLinesAttrs": {"ValenceMacroNames": "macroNames"},
+      "metaChildAttrs": [["ValenceCurves", "lane1Curve", "lane1Curve"], ["ValenceCurves", "lane2Curve", "lane2Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-566C6E63"
     },
     "prism-vein": {
       "vst3": "Prism Vein", "root": "PrismVein", "nameAttr": "PrismVeinPresetName", "laneOffset": 4,
