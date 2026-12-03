@@ -79,13 +79,13 @@ export default function Hero() {
       <SculptureMount />
       <div className="hero__copy">
         <h1 className="hero__title" id="hero-title">
-          <span>Free plugins</span>
+          <span>Open-source plugins</span>
           <span className="thin">by</span>
           <span>Human Being Audio.</span>
         </h1>
         <p className="hero__lede">
-          Cut up a breakbeat, synthesize or resample a bassline, morph a filterbank, color audio into harmonic glass, articulate MIDI phrases, glide chords across a pitch torus or forge phase-locked drums. Free to download,
-          open to study, built for making music.
+          Cut up a breakbeat, synthesize or resample a bassline, morph a filterbank, color audio into harmonic glass, articulate MIDI phrases, glide chords across a pitch torus or forge phase-locked drums. Open to study, three free to
+          download, built for making music.
         </p>
         <div className="hero__actions">
           <a className="btn btn--primary" href="#plugins">

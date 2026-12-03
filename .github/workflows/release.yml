@@ -241,7 +241,7 @@ jobs:
 
   finalize:
     outputs:
-      tag: ${{ steps.published.outputs.tag }}
+      tag: ${{ steps.tag.outputs.tag }}
     needs: package
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -254,6 +254,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 factory/release/release.py env "$PRODUCT"
+      - id: tag
+        run: echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: Collect the three tested packages from the private draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -271,21 +273,16 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS)
           for file in dist/*; do gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-digest "$GITHUB_SHA"; done
           gh release upload "$TAG" dist/release.json dist/SHA256SUMS --clobber
-      - name: Publish the verified draft
-        id: published
-        if: inputs.publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release edit "$TAG" --draft=false --latest=false
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-  verify-downloads:
+  # Publishing (and, for a paid product, delivering its installers to the store first) lives in
+  # publish.yml so a draft approved later goes through exactly the same steps.
+  publish:
     needs: finalize
     if: inputs.publish
     permissions:
-      contents: read
+      contents: write
       attestations: read
-    uses: ./.github/workflows/verify-downloads.yml
+    uses: ./.github/workflows/publish.yml
+    secrets: inherit
     with:
       tag: ${{ needs.finalize.outputs.tag }}

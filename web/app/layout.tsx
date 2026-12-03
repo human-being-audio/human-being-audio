@@ -3,10 +3,12 @@ import Link from "next/link";
 import Image from "next/image";
 import { PRODUCTS, STUDIO } from "../lib/catalog.mjs";
 import mark from "../../design/studio/mark.svg";
+import { Analytics } from "@vercel/analytics/next";
+import TrackClicks from "./TrackClicks";
 import "./globals.css";
 
 const productNames = new Intl.ListFormat("en").format(PRODUCTS.map((product) => product.name));
-const siteTitle = "Human Being Audio · Free audio plugins";
+const siteTitle = "Human Being Audio · Open-source audio plugins";
 const siteDescription = `${productNames}. Open-source audio effects and instruments for macOS, Windows and Ubuntu.`;
 
 export const metadata: Metadata = {
@@ -69,6 +71,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <a href={STUDIO.repository + "/issues"}>Report a problem ↗</a>
           </div>
         </footer>
+        {/* The analytics script is served only by Vercel deployments; elsewhere it would 404. */}
+        {process.env.VERCEL === "1" && <Analytics />}
+        <TrackClicks />
       </body>
     </html>
   );

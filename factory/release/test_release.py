@@ -30,6 +30,44 @@ class ReleaseRecordTests(unittest.TestCase):
                 release.record(release.product("livecut-redux"), Path(tmp), "a" * 40)
             self.assertFalse((Path(tmp) / "release.json").exists())
 
+class StoreTierTests(unittest.TestCase):
+    def test_every_product_has_a_known_tier_and_paid_products_a_price(self):
+        for slug, settings in release.PRODUCTS.items():
+            with self.subTest(product=slug):
+                self.assertIn(settings["tier"], ("free", "paid"))
+                if settings["tier"] == "paid":
+                    self.assertGreater(settings["price"], 0)
+
+    def test_free_products_publish_everything(self):
+        free = [slug for slug, s in release.PRODUCTS.items() if s["tier"] == "free"]
+        self.assertTrue(free)
+        for slug in free:
+            self.assertEqual(release.store_files(release.product(slug)), [])
+
+    def test_paid_products_keep_only_linux_public(self):
+        paid = [slug for slug, s in release.PRODUCTS.items() if s["tier"] == "paid"]
+        self.assertTrue(paid)
+        for slug in paid:
+            item = release.product(slug)
+            self.assertEqual(release.store_files(item), [item["assets"]["macos"], item["assets"]["windows"]])
+            self.assertNotIn(item["assets"]["linux"], release.store_files(item))
+
+    def test_store_files_follow_the_drafts_record_not_mains_version(self):
+        slug = next(s for s, v in release.PRODUCTS.items() if v["tier"] == "paid")
+        metadata = {"product": slug, "version": "0.0.1",
+                    "downloads": {"macos": {"file": "Old.pkg"}, "windows": {"file": "Old.exe"},
+                                  "linux": {"file": "Old.tar.gz"}}}
+        item = release.from_record(release.product(slug), metadata)
+        self.assertEqual(release.store_files(item), ["Old.pkg", "Old.exe"])
+        with self.assertRaises(ValueError):
+            release.from_record(release.product("datum"), metadata)
+
+    def test_unknown_tier_is_refused(self):
+        item = dict(release.product("datum"), tier="donationware")
+        with self.assertRaises(ValueError):
+            release.store_files(item)
+
+
 class ProductNotesTests(unittest.TestCase):
     def test_every_installer_has_its_product_notices(self):
         for slug in release.PRODUCTS:

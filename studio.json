@@ -2,6 +2,18 @@
   "publisher": "Human Being Audio",
   "website": "https://humanbeingaudio.com",
   "repository": "https://github.com/seandearnaley/human-being-audio",
+  "store": {
+    "provider": "polar",
+    "currency": "USD",
+    "bundle": {
+      "name": "All Plugins",
+      "price": 79
+    },
+    "storePlatforms": [
+      "macos",
+      "windows"
+    ]
+  },
   "products": {
     "livecut-redux": {
       "name": "Livecut Redux",
@@ -9,7 +21,8 @@
       "bundle": "com.humanbeingmusic.livecutredux",
       "manufacturerCode": "Sdrn",
       "pluginCode": "Lvct",
-      "license": "GPL-3.0-or-later"
+      "license": "GPL-3.0-or-later",
+      "tier": "free"
     },
     "tract-form": {
       "name": "Tract Form",
@@ -17,7 +30,9 @@
       "bundle": "com.humanbeingmusic.tractform",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Trfm",
-      "license": "AGPL-3.0-or-later"
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19
     },
     "pole-field": {
       "name": "Pole Field",
@@ -25,7 +40,8 @@
       "bundle": "com.humanbeingmusic.polefield",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Plfd",
-      "license": "AGPL-3.0-or-later"
+      "license": "AGPL-3.0-or-later",
+      "tier": "free"
     },
     "cutline": {
       "name": "Cutline",
@@ -33,7 +49,9 @@
       "bundle": "com.humanbeingmusic.cutline",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Ctln",
-      "license": "AGPL-3.0-or-later"
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19
     },
     "torus-glide": {
       "name": "Torus Glide",
@@ -41,7 +59,9 @@
       "bundle": "com.humanbeingmusic.torusglide",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Trgl",
-      "license": "AGPL-3.0-or-later"
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19
     },
     "strike-body": {
       "name": "Strike Body",
@@ -49,7 +69,9 @@
       "bundle": "com.humanbeingmusic.strikebody",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Stbd",
-      "license": "AGPL-3.0-or-later"
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19
     },
     "lineage": {
       "name": "Lineage",
@@ -57,7 +79,9 @@
       "bundle": "com.humanbeingmusic.lineage",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Lng1",
-      "license": "AGPL-3.0-or-later"
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19
     },
     "datum": {
       "name": "Datum",
@@ -65,7 +89,8 @@
       "bundle": "com.humanbeingmusic.datum",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Dtm1",
-      "license": "AGPL-3.0-or-later"
+      "license": "AGPL-3.0-or-later",
+      "tier": "free"
     },
     "prism-vein": {
       "name": "Prism Vein",
@@ -73,7 +98,9 @@
       "bundle": "com.humanbeingmusic.prismvein",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Prvn",
-      "license": "AGPL-3.0-or-later"
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19
     },
     "ligature": {
       "name": "Ligature",
@@ -81,7 +108,9 @@
       "bundle": "com.humanbeingmusic.ligature",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Lgtr",
-      "license": "AGPL-3.0-or-later"
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19
     },
     "valence": {
       "name": "Valence",
@@ -89,7 +118,9 @@
       "bundle": "com.humanbeingmusic.valence",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Vlnc",
-      "license": "AGPL-3.0-or-later"
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19
     },
     "continuum": {
       "name": "Continuum",
@@ -97,7 +128,9 @@
       "bundle": "com.humanbeingmusic.continuum",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Cntm",
-      "license": "AGPL-3.0-or-later"
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19
     }
   }
 }

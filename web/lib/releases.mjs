@@ -1,4 +1,5 @@
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "./catalog.mjs";
+import { isStoreDownload } from "./store.mjs";
 const prefix = STUDIO.repository + "/releases/";
 const api =
   "https://api.github.com/repos/" +
@@ -53,16 +54,18 @@ async function publishedRelease({ row, slug, version }, read) {
   const stem = PRODUCTS_BY_SLUG[slug].name.replaceAll(" ", "-") + "-" + version;
   const downloads = Object.entries(suffix).map(([os, ext]) => {
     const file = stem + ext;
-    const asset = assetFor(row, file);
     const info = record.downloads?.[os];
-    if (
-      !info ||
-      file !== info.file ||
-      info.bytes <= 0 ||
-      asset.size !== info.bytes ||
-      !/^[a-f0-9]{64}$/.test(info.sha256) ||
-      asset.digest !== "sha256:" + info.sha256
-    ) {
+    if (!info || file !== info.file || !(info.bytes > 0) || !/^[a-f0-9]{64}$/.test(info.sha256)) {
+      throw new Error("Download does not match its manifest: " + file);
+    }
+    // A paid product's macOS and Windows installers are delivered by the store, not GitHub.
+    // The attested record still names their size and digest so buyers can verify them; any
+    // copy left on a release published before the product was paid is never linked.
+    if (isStoreDownload(slug, os)) {
+      return { os, file, bytes: info.bytes, sha256: info.sha256, store: true };
+    }
+    const asset = assetFor(row, file);
+    if (asset.size !== info.bytes || asset.digest !== "sha256:" + info.sha256) {
       throw new Error("Download does not match its manifest: " + file);
     }
     return {

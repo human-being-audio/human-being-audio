@@ -4,6 +4,7 @@ import { PLATFORMS, PRODUCTS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.mj
 import { PRODUCT_MEDIA } from "../lib/media.mjs";
 import { PRODUCT_IMAGES } from "../lib/productImages.mjs";
 import { readCatalog } from "../lib/releases.mjs";
+import { BUNDLE, PAID_SLUGS, checkoutHref, formatPrice, priceOf } from "../lib/store.mjs";
 import Hero from "./Hero";
 import { ProductGallery, ProductVideo } from "./ProductMedia";
 import ShowcasePlayer from "./ShowcasePlayer";
@@ -62,15 +63,35 @@ function Product({ product, release, unavailable }) {
         {release ? (
           <>
             <h4>
-              Download {product.name} {release.version}
+              {product.tier === "paid" ? "Get" : "Download"} {product.name} {release.version}
             </h4>
             <div className="studio-actions">
-              {release.downloads.map((asset) => (
-                <a key={asset.os} className="btn" href={asset.url}>
-                  {PLATFORMS[asset.os]}
+              {product.tier === "paid" && (
+                <a className="btn" href={checkoutHref(slug)} data-track="buy" data-product={slug}>
+                  Buy for macOS and Windows · {formatPrice(product.price)}
                 </a>
-              ))}
+              )}
+              {release.downloads
+                .filter((asset) => !asset.store)
+                .map((asset) => (
+                  <a
+                    key={asset.os}
+                    className="btn"
+                    href={asset.url}
+                    data-track="download"
+                    data-product={slug}
+                    data-os={asset.os}
+                  >
+                    {PLATFORMS[asset.os]}
+                  </a>
+                ))}
             </div>
+            {product.tier === "paid" && (
+              <p className="muted" style={{ marginTop: "0.75rem" }}>
+                The source is free on GitHub. Buying gets the signed installers, every update
+                in your store library, and support.
+              </p>
+            )}
             <details>
               <summary>Files and checksums</summary>
               <dl>
@@ -78,6 +99,7 @@ function Product({ product, release, unavailable }) {
                   <div key={asset.os}>
                     <dt>
                       {asset.file} · {(asset.bytes / 1e6).toFixed(1)} MB
+                      {asset.store && " · delivered by the store"}
                     </dt>
                     <dd>
                       <code>{asset.sha256}</code>
@@ -167,6 +189,25 @@ export default async function Page() {
                     <span className="mono muted" data-window-kind="" />
                   </p>
                 </div>
+              </div>
+            </div>
+          </section>
+          <section className="section" id="buy" aria-labelledby="buy-title">
+            <div className="wrap">
+              <div className="section__head">
+                <h2 id="buy-title">All plugins</h2>
+              </div>
+              <p>
+                {new Intl.ListFormat("en").format(PRODUCTS.filter((p) => p.tier === "free").map((p) => p.name))}{" "}
+                are free.
+                The other {PAID_SLUGS.length} are {formatPrice(priceOf(PAID_SLUGS[0]))} each, or{" "}
+                {formatPrice(priceOf(BUNDLE))} for all of them with one installer per platform: tick
+                the plugins you want when you install. Every update is included.
+              </p>
+              <div className="studio-actions" style={{ marginTop: "1rem" }}>
+                <a className="btn" href={checkoutHref(BUNDLE)} data-track="buy" data-product={BUNDLE}>
+                  Buy all {PAID_SLUGS.length} · {formatPrice(priceOf(BUNDLE))}
+                </a>
               </div>
             </div>
           </section>

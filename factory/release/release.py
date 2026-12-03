@@ -10,6 +10,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 STUDIO = json.loads((ROOT / "studio.json").read_text())
 PRODUCTS = STUDIO["products"]
+# A paid product's installers for these platforms are sold through the store and never
+# published on GitHub; its other assets (Linux, release.json, SHA256SUMS) stay public.
+STORE_PLATFORMS = tuple(STUDIO["store"]["storePlatforms"])
 
 
 def product(slug):
@@ -21,6 +24,23 @@ def product(slug):
     return dict(settings, slug=slug, version=version, tag=f"{slug}/v{version}",
                 assets={"macos": stem + ".pkg", "windows": stem + "-windows-x64.exe",
                         "linux": stem + "-ubuntu-26.04-x86_64.tar.gz"})
+
+
+def store_files(item):
+    """The installers a paid product sells through the store instead of the public release."""
+    if item["tier"] == "free":
+        return []
+    if item["tier"] != "paid":
+        raise ValueError(f"Unknown tier {item['tier']!r} for {item['slug']}")
+    return [item["assets"][platform] for platform in STORE_PLATFORMS]
+
+
+def from_record(item, metadata):
+    """The product as a published release.json describes it (its version may predate main's)."""
+    if metadata.get("product") != item["slug"]:
+        raise ValueError(f"release.json is for {metadata.get('product')!r}, not {item['slug']!r}")
+    return dict(item, version=metadata["version"],
+                assets={platform: row["file"] for platform, row in metadata["downloads"].items()})
 
 
 def record(item, directory, sha):
@@ -50,18 +70,21 @@ def notes(item, sha):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("env", "record", "notes"))
+    parser.add_argument("command", choices=("env", "record", "notes", "store-files"))
     parser.add_argument("slug", choices=PRODUCTS)
     args = parser.parse_args()
     item = product(args.slug)
     if args.command == "notes":
         print(notes(item, os.environ["GITHUB_SHA"]))
         return
+    if args.command == "store-files":
+        print("\n".join(store_files(item)))
+        return
     if args.command == "record":
         record(item, Path("dist"), os.environ["GITHUB_SHA"])
         return
     artifact_dir = ROOT / "products" / args.slug / "build/release" / item["artifacts"]
-    values = dict(PRODUCT=args.slug, NAME=item["name"], VERSION=item["version"], TAG=item["tag"],
+    values = dict(PRODUCT=args.slug, NAME=item["name"], VERSION=item["version"], TAG=item["tag"], TIER=item["tier"],
                   PUBLISHER=STUDIO["publisher"], WEBSITE=STUDIO["website"], BUNDLE=item["bundle"], ARTIFACTS=artifact_dir,
                   **{platform.upper() + "_FILE": name for platform, name in item["assets"].items()})
     with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as out:
