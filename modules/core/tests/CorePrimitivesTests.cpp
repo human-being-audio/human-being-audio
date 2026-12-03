@@ -2,6 +2,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <hba/core/hash.h>
 #include <hba/core/note_name.h>
 #include <hba/core/param_math.h>
 #include <hba/core/smf.h>
@@ -18,6 +19,20 @@
 #include <limits>
 #include <random>
 #include <vector>
+
+TEST_CASE("hba::core::Fnv1a is FNV-1a: the published offset and test vectors", "[core][hash]") {
+    using hba::core::Fnv1a;
+    CHECK(Fnv1a{}.value() == 0xcbf29ce484222325ull);
+    CHECK(Fnv1a{}.bytes("a", 1).value() == 0xaf63dc4c8601ec8cull);
+    CHECK(Fnv1a{}.bytes("foobar", 6).value() == 0x85944171f73967e8ull);
+    // Values by their exact bits; text with its length, so a split moves the key.
+    CHECK(Fnv1a{}.add(0.0f).value() != Fnv1a{}.add(-0.0f).value());
+    CHECK(Fnv1a{}.add(1.0f).value() != Fnv1a{}.add(1.0).value());
+    CHECK(Fnv1a{}.add("ab").add("c").value() != Fnv1a{}.add("a").add("bc").value());
+    Fnv1a key;
+    key(0.5)(2)(true);
+    CHECK(key.value() == Fnv1a{}.add(0.5).add(2).add(true).value());
+}
 
 TEST_CASE("hba::core::writeWavFloat writes spec-compliant IEEE float WAV with fact chunk", "[core][wav]") {
     const auto path =

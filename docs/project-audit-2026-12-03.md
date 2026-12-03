@@ -386,10 +386,11 @@ All items in this section are the owner's call: they set version numbers and wha
 - 94 lines each, differing only in namespace, licence line and (after this change) Livecut's header comment. Every product's `Context` derives from `hba::kit::Context`, and the class uses only `ctx_.scale`.
 - Fix: one `hba::kit::Hotspot`, lifted from Livecut's GPL-3.0 copy.
 
-**92. The FNV hash seed is copied 20 times with a digit missing.**
+**92. The FNV hash seed is copied 20 times with a digit missing.** (fixed)
 - Where: [livecut theme.h:51](../products/livecut-redux/ui/src/theme.h#L51), [livecut kit_model.cpp:157](../products/livecut-redux/ui/src/kit_model.cpp#L157), [livecut OfflineRender.cpp:125](../products/livecut-redux/src/OfflineRender.cpp#L125), and 17 more occurrences in datum, lineage, pole-field, prism-vein, strike-body, torus-glide, tract-form and valence; compare [cutline vary.cpp:62](../products/cutline/core/src/vary.cpp#L62)
 - `1469598103934665603ull` appears in 19 files across 9 products; FNV-1a's offset is `14695981039346656037`, which Cutline uses. The `Key` hasher in four `theme.h` files is the same copy. As a seed it still hashes, so nothing is broken, but correcting it changes every preset-fingerprint cache key.
 - Fix: one shared hasher with the correct offset, accepting that cached fingerprints are rebuilt once.
+- Fixed: `hba::core::Fnv1a` (`modules/core/include/hba/core/hash.h`) has the published offset and prime, and a test pins it to FNV-1a's test vectors. Every copy with the wrong offset uses it: the presets' print keys, the hit, anatomy and export keys, the editors' rest and redraw keys, the four `Key` classes in `theme.h`, Lineage's `Hash64`, the kit's `Hash` and shelf key, and Tract Form's test helper. Lineage's print key also multiplied by the wrong number (the mangled offset, not the prime). Every one of these keys an in-memory cache, so each is rebuilt once. Cutline's `vary.cpp` already had the right constants and is unchanged. So is Continuum's capture hash: it names capture files on disk, so changing it would duplicate each capture.
 
 **93. Tract Form keeps a private, drifted copy of the shared modulation matrix.**
 - Where: [tf/modulation.h](../products/tract-form/core/include/tf/modulation.h) (301 lines), [tf/params.h:225](../products/tract-form/core/include/tf/params.h#L225), [tf/modulation.h:179](../products/tract-form/core/include/tf/modulation.h#L179); compare [hba/core/modulation.h:157](../modules/core/include/hba/core/modulation.h#L157)
