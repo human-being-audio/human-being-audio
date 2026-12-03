@@ -496,10 +496,8 @@ All items in this section are the owner's call: they set version numbers and wha
 **109. The showcase-clips guide cites Prism Vein names that no longer exist.** (fixed)
 - Fixed: The history is kept and the current rule restated: Color about 0.5–0.7, chords from the preset's four slots or held MIDI.
 
-**110. Tract Form's design spec describes the editor from before the kit.**
-- Where: [2026-11-15-tract-form-design.md:359-399](../products/tract-form/docs/superpowers/specs/2026-11-15-tract-form-design.md#L359-L399); compare [editor.h:20-24](../products/tract-form/ui/include/tf/ui/editor.h#L20-L24)
-- It says "Default 1280×762 logical pixels, minimum 960×572"; the code is 1280×800 and 960×600. It also describes one screen with no tabs, a seven-column graph, an "Interim" Movement panel, a Voice bar, macros in the top bar, and a `setCustomModCurve` that no longer exists.
-- Fix: rewrite the Interface section to match the kit editor.
+**110. Tract Form's design spec describes the editor from before the kit.** (fixed)
+- Fixed: the spec's Interface section now describes the kit editor: 1280×800 (minimum 960×600), the top bar, the stage and its eight stations, the deck's pages (Motion's six modulators, matrix and responses, and the library), the macro bar, and `setModCurve`. It says the revision notes' Interface sections are from before the kit.
 
 ## Found while fixing
 
