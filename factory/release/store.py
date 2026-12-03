@@ -33,7 +33,8 @@ import urllib.request
 import bundle
 import release
 
-POLAR_VERSION = "2026-10"
+# Polar's API version: studio.json's store.polarVersion, which the website's checkout sends too.
+POLAR_VERSION = release.STUDIO["store"]["polarVersion"]
 # Polar's own uploader sends 10 MB parts in order; S3 wants >= 5 MiB for every part but the last.
 PART_BYTES = 10_000_000
 # Polar's file list answers at most 100 files a page.
@@ -44,6 +45,24 @@ EDITION_KEY = re.compile(r"edition-(\d{4})")
 
 def b64sha256(data):
     return base64.b64encode(hashlib.sha256(data).digest()).decode()
+
+
+def read_part(stream, start, end):
+    """Bytes start to end (exclusive) of an open file."""
+    stream.seek(start)
+    chunk = stream.read(end - start)
+    if len(chunk) != end - start:
+        raise RuntimeError(f"{stream.name} changed while it was being uploaded")
+    return chunk
+
+
+def sha256_file(path):
+    """A file's SHA-256 digest, read a part at a time."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        while chunk := stream.read(PART_BYTES):
+            digest.update(chunk)
+    return digest.digest()
 
 
 def parts(size, part_bytes=None):
@@ -88,25 +107,38 @@ class Polar:
         return json.loads(data or b"null")
 
     def upload(self, path):
-        data = Path(path).read_bytes()
-        layout = parts(len(data))
+        """Upload a file in Polar's parts, holding one part in memory at a time. Polar wants every
+        part's SHA-256 before it hands out the parts' URLs, so the file is read twice: once to hash
+        each part (and the whole file), then once to send the parts."""
+        size = path.stat().st_size
+        whole, checksums = hashlib.sha256(), {}  # (number, start, end) -> that part's SHA-256
+        with path.open("rb") as stream:
+            for number, start, end in parts(size):
+                chunk = read_part(stream, start, end)
+                whole.update(chunk)
+                checksums[number, start, end] = b64sha256(chunk)
         mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         created = self.call("POST", "/files/", {
-            "service": "downloadable", "name": path.name, "mime_type": mime, "size": len(data),
-            "checksum_sha256_base64": b64sha256(data),
+            "service": "downloadable", "name": path.name, "mime_type": mime, "size": size,
+            "checksum_sha256_base64": base64.b64encode(whole.digest()).decode(),
             "upload": {"parts": [{"number": n, "chunk_start": start, "chunk_end": end,
-                                  "checksum_sha256_base64": b64sha256(data[start:end])}
-                                 for n, start, end in layout]},
+                                  "checksum_sha256_base64": checksum}
+                                 for (n, start, end), checksum in checksums.items()]},
         })
         done = []
-        for part in sorted(created["upload"]["parts"], key=lambda p: p["number"]):
-            chunk = data[part["chunk_start"]:part["chunk_end"]]
-            status, headers, body = self.send("PUT", part["url"], dict(part.get("headers") or {}), chunk)
-            etag = next((value for key, value in headers.items() if key.lower() == "etag"), None)
-            if not 200 <= status < 300 or not etag:
-                raise RuntimeError(f"Part {part['number']} of {path.name} failed with {status}: {body[:300]!r}")
-            done.append({"number": part["number"], "checksum_etag": etag,
-                         "checksum_sha256_base64": b64sha256(chunk)})
+        with path.open("rb") as stream:
+            for part in sorted(created["upload"]["parts"], key=lambda p: p["number"]):
+                span = (part["number"], part["chunk_start"], part["chunk_end"])
+                number, start, end = span
+                if span not in checksums:
+                    raise RuntimeError(f"Polar asked for part {number} of {path.name} as bytes {start}-{end}, "
+                                       "which is not a part it was given")
+                chunk = read_part(stream, start, end)
+                status, headers, body = self.send("PUT", part["url"], dict(part.get("headers") or {}), chunk)
+                etag = next((value for key, value in headers.items() if key.lower() == "etag"), None)
+                if not 200 <= status < 300 or not etag:
+                    raise RuntimeError(f"Part {number} of {path.name} failed with {status}: {body[:300]!r}")
+                done.append({"number": number, "checksum_etag": etag, "checksum_sha256_base64": checksums[span]})
         finished = self.call("POST", f"/files/{created['id']}/uploaded", {
             "id": created["upload"]["id"], "path": created["upload"]["path"], "parts": done})
         if not finished.get("is_uploaded") or finished.get("flagged_malicious_at"):
@@ -181,8 +213,8 @@ def upload_once(files, polar, targets):
     records = polar.files(listed) if listed else {}
     file_ids = []
     for path in map(Path, files):
-        data = path.read_bytes()
-        digests = {hashlib.sha256(data).hexdigest(), b64sha256(data)}
+        digest = sha256_file(path)
+        digests = {digest.hex(), base64.b64encode(digest).decode()}
         reused = next((file_id for file_id in listed
                        if (record := records.get(file_id)) and record.get("name") == path.name
                        and record.get("is_uploaded") and not record.get("flagged_malicious_at")

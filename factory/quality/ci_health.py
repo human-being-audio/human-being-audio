@@ -7,8 +7,9 @@ The weekly CI-health task runs this, and so can anyone with the GitHub CLI signe
     python3 factory/quality/ci_health.py --delete-dead-caches  # also delete the caches the report lists as dead
 
 Only the dead caches are ever deleted: entries saved for a pull request that is no longer open (nothing else can restore
-them) and per-commit ccache entries that a newer entry of the same family on the same ref has superseded (restore-keys
-picks the newest, so the older ones are never read again).
+them), per-commit ccache entries that a newer entry of the same family on the same ref has superseded (restore-keys
+picks the newest, so the older ones are never read again), and likewise older content-hashed entries (the npm, CPM,
+pluginval and macOS ccache-tool caches) once their inputs have changed.
 """
 import argparse
 import json
@@ -28,6 +29,13 @@ WORKFLOW = "native.yml"
 CACHE_QUOTA = 10 * 1024**3
 PR_REF = re.compile(r"^refs/pull/(\d+)/merge$")
 PER_COMMIT = re.compile(r"^(?P<family>ccache-.+)-[0-9a-f]{40}$")
+# Keys named by a hash of their inputs (hashFiles, or setup-node's hash of the lockfile). A newer entry of a family on
+# the same ref was saved from newer inputs: setup-node and the pluginval and ccache-tool steps have no restore keys, and
+# the CPM cache's restore key is its family, which picks the newest. Only a branch that predates the change still asks
+# for the older entry, by its exact key, and without it that run fills the cache again. A family is everything before
+# the hash, so another OS, architecture or runner image is another family.
+CONTENT_HASHED = re.compile(r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pluginval-[^-]+-|macos-ccache-tool-.+-)"
+                            r"[0-9a-f]{64}(?:-(?:[0-9a-f]{64}|stock))?$")
 AGGREGATOR = "Studio PR checks"  # Fails whenever any lane fails, so it never says which test flaked.
 LANES = ("ubuntu", "windows", "macos", "rtsan", "livecut-macos", "livecut-windows")
 
@@ -125,9 +133,9 @@ def dead_caches(caches, open_prs):
         if pr and int(pr.group(1)) not in open_prs:
             dead.append((cache, f"PR #{pr.group(1)} is closed"))  # group(1) is digits only
             continue
-        per_commit = PER_COMMIT.match(cache["key"])
-        if per_commit:
-            slot = (cache["ref"], per_commit.group("family"))
+        keyed = PER_COMMIT.match(cache["key"]) or CONTENT_HASHED.match(cache["key"])
+        if keyed:
+            slot = (cache["ref"], keyed.group("family"))
             newest.setdefault(slot, []).append(cache)
     for (ref, family), entries in newest.items():
         entries.sort(key=lambda c: c["created_at"], reverse=True)

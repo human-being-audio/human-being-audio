@@ -1,5 +1,5 @@
 // Barrel module re-exporting Pole Field's JavaScript DSP core.
-export { FACTORY_CUBES, NUM_STAGES, SAMPLE_RATE } from "./dsp/cubes.js";
+export { FACTORY_CUBES, SAMPLE_RATE } from "./dsp/cubes.js";
 export {
   compareCartesianVsPolar,
   evaluateMagnitudeDb,

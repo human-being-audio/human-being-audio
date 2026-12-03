@@ -10,8 +10,11 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SHARED = {".clang-format", ".clang-format-ignore", ".clang-tidy", "studio.json",
-          ".github/workflows/native.yml", "factory/release/standalone-linux.py"}
+SHARED = {"studio.json", ".github/workflows/native.yml", "factory/release/standalone-linux.py"}
+# Tool settings that one job alone reads: clang-format's by the format job, and clang-tidy's by the Ubuntu job's
+# studio-lint, which then checks every translation unit of every product.
+FORMAT_SETTINGS = {".clang-format", ".clang-format-ignore"}
+TIDY_SETTINGS = {".clang-tidy"}
 # Files no CI build reads: clangd's settings reach only editors, and the CI health report is run by hand or by the
 # weekly task (the plan job runs factory/quality's unit tests on every change anyway).
 NO_BUILD_INPUTS = {".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py"}
@@ -122,8 +125,10 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
     windows_editor_tests = {p for p in paths if p.startswith("modules/plugin-host/tests/windows/")}
     linux_toolchain = paths.intersection(LINUX_TOOLCHAIN)
     macos_toolchain = {p for p in paths if p.startswith(MACOS_TOOLCHAIN)}
+    format_settings = paths.intersection(FORMAT_SETTINGS)
+    tidy_settings = paths.intersection(TIDY_SETTINGS)
     cross_platform = paths.difference(version_only, windows_toolchain, windows_editor_tests, linux_toolchain,
-                                      macos_toolchain)
+                                      macos_toolchain, format_settings, tidy_settings)
     native = affected(products, None if changes is None else cross_platform, root)
     macos = [p for p in native if p != "livecut-redux"]
     if ".github/workflows/macos-product.yml" in paths or macos_toolchain:
@@ -134,11 +139,11 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
     if windows_editor_only:
         windows_products.add("torus-glide")
     windows = [p for p in products if p in windows_products and p != "livecut-redux"]
-    # The Ubuntu job alone installs the Linux package list and runs under the headless window manager.
-    ubuntu = products if linux_toolchain else native
+    # The Ubuntu job alone installs the Linux package list, runs under the headless window manager and runs clang-tidy.
+    ubuntu = products if linux_toolchain or tidy_settings else native
     jobs = ["ubuntu"] if ubuntu else []
-    if native or windows_editor_tests or any(p.startswith(FORMATTED) and Path(p).suffix in TRANSLATIONS | HEADERS
-                                             for p in paths):
+    if native or windows_editor_tests or format_settings or any(
+            p.startswith(FORMATTED) and Path(p).suffix in TRANSLATIONS | HEADERS for p in paths):
         jobs.append("format")
     if native:
         jobs.append("realtime")
@@ -239,7 +244,7 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
 
 
 def lint_inputs(product, sources, changes):
-    if changes is None:
+    if changes is None or TIDY_SETTINGS.intersection(changes):
         return sources
     relevant = [p for p in changes if affected([product], [p])]
     if any(Path(p).suffix in {".h", ".hh", ".hpp", ".hxx", ".inl", ".inc", ".in", ".cmake", ".json"}

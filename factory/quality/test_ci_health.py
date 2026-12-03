@@ -4,6 +4,7 @@ import unittest
 import ci_health
 
 SHA_A, SHA_B = "a" * 40, "b" * 40
+HASH_A, HASH_B = "a" * 64, "b" * 64  # hashFiles' SHA-256
 
 
 def cache(id_, key, ref="refs/heads/main", created="2026-11-29T00:00:00Z", mb=10):
@@ -43,6 +44,34 @@ class CiHealthTests(unittest.TestCase):
         self.assertEqual(set(dead), {1, 4, 7})
         self.assertIn("superseded", dead[1])
         self.assertIn("PR #7", dead[4])
+
+    def test_older_content_hashed_entries_of_a_family_are_superseded(self):
+        old, new = "2026-11-28T00:00:00Z", "2026-11-29T00:00:00Z"
+        caches = [
+            # setup-node keys on the lockfile's hash and has no restore keys.
+            cache(1, f"node-cache-Linux-x64-npm-{HASH_A}", created=old),
+            cache(2, f"node-cache-Linux-x64-npm-{HASH_B}", created=new),
+            cache(3, f"node-cache-macOS-arm64-npm-{HASH_A}", created=old),               # another platform: kept
+            # The CPM cache restores the newest entry for its OS.
+            cache(4, f"cpm-plugin-v3-Linux-{HASH_A}-stock", created=old),
+            cache(5, f"cpm-plugin-v3-Linux-{HASH_B}-stock", created=new),
+            cache(6, f"cpm-plugin-v3-macOS-{HASH_A}-{HASH_B}", created=old),
+            cache(7, f"cpm-plugin-v3-macOS-{HASH_B}-{HASH_B}", created=new),
+            cache(8, f"cpm-plugin-v3-Windows-{HASH_A}-{HASH_A}", created=old),            # only one for its OS: kept
+            cache(9, f"pluginval-macOS-{HASH_A}", created=old),
+            cache(10, f"pluginval-macOS-{HASH_B}", created=new),
+            cache(11, f"pluginval-Windows-{HASH_A}", created=old),                        # another OS: kept
+            cache(12, f"macos-ccache-tool-macos-26-ARM64-{HASH_A}", created=old),
+            cache(13, f"macos-ccache-tool-macos-26-ARM64-{HASH_B}", created=new),
+            cache(14, f"macos-ccache-tool-macos-26-X64-{HASH_A}", created=old),           # another architecture: kept
+            cache(15, f"pluginval-macOS-{HASH_A}", ref="refs/heads/other", created=old),  # newest on its ref: kept
+            cache(16, f"playwright-ubuntu-shell-{HASH_A}", created=old),                  # not a listed family: kept
+            cache(17, f"playwright-ubuntu-shell-{HASH_B}", created=new),
+        ]
+        dead = {c["id"]: why for c, why in ci_health.dead_caches(caches, open_prs=set())}
+        self.assertEqual(set(dead), {1, 4, 6, 9, 12})
+        self.assertIn("superseded by a newer node-cache-Linux-x64-npm- entry on refs/heads/main", dead[1])
+        self.assertIn("cpm-plugin-v3-macOS-", dead[6])
 
     def test_runs_summarize_lanes_queueing_and_full_runs(self):
         products = ["tract-form", "cutline"]

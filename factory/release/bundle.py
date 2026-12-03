@@ -37,11 +37,6 @@ TAG = re.compile(r"(?P<slug>[a-z0-9][a-z0-9-]*)/v(?P<version>\d+\.\d+\.\d+)")
 MAC_COMPONENTS = ("vst3", "au", "app", "notices")
 
 
-def paid(edition=release.EDITION):
-    """The products an edition's bundle sells, in catalogue order."""
-    return release.edition_products(edition)
-
-
 def title(edition):
     """The edition's name: All Plugins 2027."""
     return f"{STORE['bundle']['name']} {edition}"
@@ -85,8 +80,9 @@ def latest(releases, allow_unreleased=False, edition=release.EDITION):
         key = tuple(int(part) for part in match["version"].split("."))
         if key > newest.get(match["slug"], ((), None))[0]:
             newest[match["slug"]] = (key, entry["tag_name"])
-    chosen = {slug: newest[slug][1] for slug in paid(edition) if slug in newest}
-    missing = [slug for slug in paid(edition) if slug not in newest]
+    products = release.edition_products(edition)
+    chosen = {slug: newest[slug][1] for slug in products if slug in newest}
+    missing = [slug for slug in products if slug not in newest]
     if missing and not allow_unreleased:
         raise ValueError("No published release for " + ", ".join(missing) +
                          ": release them first, or leave them out with --allow-unreleased")

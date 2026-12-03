@@ -2,7 +2,7 @@ import { STUDIO } from "./catalog.mjs";
 import { nameOf, polarApi } from "./store.mjs";
 
 // Polar checkout for one store item, and what a buyer sees when the store can't take the order.
-const POLAR_VERSION = "2026-10";
+// Polar's API version is studio.json's store.polarVersion, which factory/release/store.py sends too.
 
 export async function createCheckout({ productId, item, origin }, env = process.env, send = fetch) {
   const response = await send(polarApi(env) + "/checkouts/", {
@@ -10,7 +10,7 @@ export async function createCheckout({ productId, item, origin }, env = process.
     headers: {
       Authorization: "Bearer " + env.POLAR_ACCESS_TOKEN,
       "Content-Type": "application/json",
-      "Polar-Version": POLAR_VERSION,
+      "Polar-Version": STUDIO.store.polarVersion,
     },
     body: JSON.stringify({
       products: [productId],

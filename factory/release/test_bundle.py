@@ -16,7 +16,7 @@ import release
 import verify_product
 
 HERE = Path(__file__).resolve().parent
-PAID = bundle.paid()
+PAID = release.edition_products(release.EDITION)
 FREE = [slug for slug, s in release.PRODUCTS.items() if s["tier"] == "free"]
 SHA = "c" * 40
 
@@ -106,8 +106,8 @@ class PlanTests(Planned):
     def test_an_edition_holds_the_products_whose_first_edition_has_come(self):
         year, last = release.EDITION, PAID[-1]
         with mock.patch.dict(release.PRODUCTS[last], firstEdition=year + 1):
-            self.assertNotIn(last, bundle.paid(year))
-            self.assertIn(last, bundle.paid(year + 1))
+            self.assertNotIn(last, release.edition_products(year))
+            self.assertIn(last, release.edition_products(year + 1))
             manifest = bundle.plan(self.releases, self.records, "2026.12.2")
             self.assertNotIn(last, [p["slug"] for p in manifest["products"]])
             self.assertEqual(manifest["unreleased"], [])

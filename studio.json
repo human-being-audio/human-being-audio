@@ -4,6 +4,7 @@
   "repository": "https://github.com/seandearnaley/human-being-audio",
   "store": {
     "provider": "polar",
+    "polarVersion": "2026-10",
     "currency": "USD",
     "bundle": {
       "name": "All Plugins",

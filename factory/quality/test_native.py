@@ -17,7 +17,27 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.affected(self.products, ["products/future-instrument/engine/new.cpp"]), ["future-instrument"])
         self.assertEqual(native.affected(self.products, ["modules/dsp/include/hba/dsp/gain.h"]), self.products)
         self.assertEqual(native.affected(self.products, ["web/src/example.ts"]), [])
-        self.assertEqual(native.affected(self.products, [".clang-tidy"]), self.products)
+        self.assertEqual(native.affected(self.products, ["studio.json"]), self.products)
+
+    def test_tool_settings_start_only_the_job_that_reads_them(self):
+        for path in (".clang-format", ".clang-format-ignore"):
+            with self.subTest(path=path):
+                plan = native.plan_checks(self.products, [path])
+                self.assertEqual(plan["jobs"], ["format"])
+                self.assertEqual((plan["products"], plan["macos"], plan["windows"]), ([], [], []))
+        plan = native.plan_checks(self.products, [".clang-tidy"])
+        self.assertEqual(plan["jobs"], ["ubuntu"])
+        self.assertEqual(plan["products"], self.products)
+        self.assertEqual((plan["macos"], plan["windows"]), ([], []))
+        # Every product's clang-tidy check then reads all of its translation units, not only changed ones.
+        sources = {"products/p/src/a.cpp", "products/p/src/b.cpp"}
+        self.assertEqual(native.lint_inputs("p", sources, [".clang-tidy"]), sources)
+        self.assertEqual(native.lint_inputs("p", sources, [".clang-format"]), set())
+        # Beside a product change, the other platforms still build only that product.
+        combined = native.plan_checks(self.products, [".clang-tidy", ".clang-format", "products/tract-form/engine/a.cpp"])
+        self.assertEqual(combined["products"], self.products)
+        self.assertEqual((combined["macos"], combined["windows"]), (["tract-form"], ["tract-form"]))
+        self.assertIn("format", combined["jobs"])
 
     def test_a_product_built_from_another_products_engine_rebuilds_with_it(self):
         products = ["torus-glide", "lineage", "ligature"]

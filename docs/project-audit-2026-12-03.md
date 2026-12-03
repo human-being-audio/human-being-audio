@@ -77,20 +77,16 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - The hero says "three free to download"; that is correct today but not derived from `tier`. The bundle section prices every paid plugin as `priceOf(PAID_SLUGS[0])`; all ten are 19 today, but no test requires the paid prices to be equal.
 - Fix: derive the free count from `studio.json`, and either test that paid prices are equal or word the bundle copy per product.
 
-**24. Several website exports are used only in their own file or only by tests.**
-- Where: [store.mjs:14-19](../web/lib/store.mjs#L14-L19), [dspMath.js:2](../web/app/learn/pole-field/dspMath.js#L2), [adaa.js:23](../web/app/learn/pole-field/dsp/adaa.js#L23), [FieldGuideCanvases.js:13](../web/app/learn/pole-field/components/FieldGuideCanvases.js#L13)
-- `STORE` and `STORE_PLATFORMS` are used only inside `store.mjs`; `EDITION_SLUGS` only by `tests/store.test.mjs`. `dspMath.js` re-exports `NUM_STAGES`, which nothing imports from it. `BUCHLA_CELLS` and `prepareHiDpiCanvas` are used only in their own files.
-- Fix: drop the `export` keywords and the `NUM_STAGES` re-export.
+**24. Several website exports are used only in their own file or only by tests.** (fixed)
+- Fixed: `STORE`, `STORE_PLATFORMS`, `BUCHLA_CELLS` and `prepareHiDpiCanvas` are no longer exported, and `dspMath.js` no longer re-exports `NUM_STAGES`. `EDITION_SLUGS` stays exported: its test is the only check of the site's edition rule, and no other export says which plug-ins an edition holds.
 
 **25. `/api/releases` has no caller but an e2e test.** (owner's call)
 - Where: [api/releases/route.js](../web/app/api/releases/route.js), [catalog.spec.ts:67](../web/tests/browser/catalog.spec.ts#L67)
 - `git grep 'api/releases'` finds only the test.
 - Fix: keep and document it if it is meant to be a public API. Otherwise remove it and have the test compare against `readCatalog()`.
 
-**26. Polar's API version is pinned in two places.**
-- Where: [checkout.mjs:5](../web/lib/checkout.mjs#L5), [store.py:33](../factory/release/store.py#L33)
-- Both hold `POLAR_VERSION = "2026-10"`, so a bump must touch both.
-- Fix: move it to `studio.json` `store` and read it from there.
+**26. Polar's API version is pinned in two places.** (fixed)
+- Fixed: `studio.json` holds it as `store.polarVersion`, which `checkout.mjs` and `store.py` both read. Each side's test checks that its `Polar-Version` header is the catalogue's value.
 
 **27. Four press screenshots show the editors from before the kit.** (owner's call)
 - Where: [datum-interface.png](../products/datum/press/screenshots/datum-interface.png), [strike-body-interface.png](../products/strike-body/press/screenshots/strike-body-interface.png), [pole-field-interface.png](../products/pole-field/press/screenshots/pole-field-interface.png), [torus-glide-interface.png](../products/torus-glide/press/screenshots/torus-glide-interface.png)
@@ -118,7 +114,7 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - Fix: decide whether Windows needs the same cleanup.
 
 **32. The showcase product list is kept in four places.**
-- Where: [build_showcase.py:28-37](../factory/showcase/build_showcase.py#L28-L37), [native.py:39](../factory/quality/native.py#L39), [showcase CMakeLists.txt:15-22](../factory/showcase/CMakeLists.txt#L15-L22), [render_showcase.cpp:27-73](../factory/showcase/render_showcase.cpp#L27-L73), [clips_livecut.cpp:37-39](../factory/showcase/clips_livecut.cpp#L37-L39)
+- Where: [build_showcase.py:28-37](../factory/showcase/build_showcase.py#L28-L37), [native.py:42](../factory/quality/native.py#L42), [showcase CMakeLists.txt:15-22](../factory/showcase/CMakeLists.txt#L15-L22), [render_showcase.cpp:27-73](../factory/showcase/render_showcase.cpp#L27-L73), [clips_livecut.cpp:37-39](../factory/showcase/clips_livecut.cpp#L37-L39)
 - `render_showcase.cpp` itself lists the products twice (the `renderProduct` lambda and the all-products list), and `test_native.py` checks only three of the lists. `renderLivecutClips` takes no repository root and finds its presets through `__FILE__`; the other seven take `repoRoot`.
 - Fix: one `{slug, fn}` table in `render_showcase.cpp`, one list imported by the Python side, and `repoRoot` passed to the Livecut renderer.
 
@@ -127,15 +123,13 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - `Test-Signature` and `Invoke-Installer`, the auval/standalone/pluginval block, and the Linux install-and-verify steps each exist twice.
 - Fix: shared helper scripts that both callers run.
 
-**34. Small leftovers in `factory/release`.**
-- Where: [bundle.py:40-42](../factory/release/bundle.py#L40-L42), [README.md:84](../factory/release/README.md#L84), [store.py:79-98](../factory/release/store.py#L79-L98)
-- `bundle.paid()` only calls `release.edition_products`, which `store.py` calls directly. `fixtures/bundle-choices.plist` is a 9-plug-in capture with no Bench; the test passes because it reads the fixture's own list, but the README doesn't say it is partial. `Polar.upload` reads the whole installer into memory and hashes each part twice.
-- Fix: inline `bundle.paid()`, note the partial capture in the README, and stream the upload with one hash per part.
+**34. Small leftovers in `factory/release`.** (fixed)
+- Fixed: `bundle.paid()` is gone and its callers call `release.edition_products`. The README says the choices fixture is a partial capture, 9 plug-ins without Bench. `Polar.upload` reads the installer one part at a time and hashes each part once, and `upload_once` hashes it a part at a time too; tests check that Polar is sent the same parts and checksums as before and that no read asks for more than a part.
 
 ## CI
 
 **35. `MACOS_LONGEST_FIRST` has no rank for Continuum or Bench.**
-- Where: [native.py:55-58](../factory/quality/native.py#L55-L58); already open in [ci-audit-2026-11-30.md](ci-audit-2026-11-30.md) row 15
+- Where: [native.py:63-66](../factory/quality/native.py#L63-L66); already open in [ci-audit-2026-11-30.md](ci-audit-2026-11-30.md) row 15
 - The tuple lists 10 products. Unranked products start first by design.
 - Fix: let the weekly CI-health task rank both from measured timings.
 
@@ -144,10 +138,8 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - The push trigger excludes `products/**` and `studio.json`, so merging a new product never saves its ccache, and the restore keys are per product (`ccache-ubuntu-${{ matrix.product }}-`), so nothing falls back. On 2026-12-03 the cache list had no `main` ccache for Continuum or Bench on the Ubuntu, RTSan and Windows lanes, and none for Bench on macOS. Every PR touching either builds cold, JUCE, Visage and FreeType included.
 - Fix: in `refresh_checks`, compare `studio.json` between base and head and refresh every lane for new products (and add `studio.json` to the push trigger). Or add a second restore key, `ccache-<lane>-`, so a new product at least reuses another product's FreeType and Visage objects.
 
-**37. Tool settings files still start the full matrix.**
-- Where: [native.py:13-14](../factory/quality/native.py#L13-L14), [native.py:55-58](../factory/quality/native.py#L55-L58)
-- `.clang-format` and `.clang-format-ignore` only affect the format job, and `.clang-tidy` only the Ubuntu job, but all three are in `SHARED`. Each weekly re-ranking PR edits `native.py` and so triggers a full run of about 300 runner-minutes.
-- Fix: route the format files to `format` and `.clang-tidy` to `ubuntu`. Consider moving `MACOS_LONGEST_FIRST` into a small data file that the planner reads.
+**37. Tool settings files still start the full matrix.** (fixed)
+- Fixed: `.clang-format` and `.clang-format-ignore` start only the format job, and `.clang-tidy` only the Ubuntu job, for every product, whose clang-tidy check then reads every translation unit. Tested. `MACOS_LONGEST_FIRST` stays in `native.py`, so a weekly re-ranking PR still runs the full matrix.
 
 **38. Livecut's RTSan tag list has drifted: 61 of 530 test cases never run under RTSan.** (fixed)
 - Fixed: Livecut's RTSan suite is now an exclusion filter, `~[core]~[presets]~[timing]`: 525 cases run, up from 470.
@@ -165,10 +157,8 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 **41. The universal macOS release ccache key ignores the macOS Visage patch.** (fixed)
 - Fixed: The key also hashes `cmake/patches/macos/**`.
 
-**42. The dead-cache check recognises only keys that end in a commit SHA.**
-- Where: [ci_health.py:119-135](../factory/quality/ci_health.py#L119-L135)
-- Superseded content-hashed entries on `main` are never flagged. On 2026-12-03 there were two `node-cache-Linux-x64-npm-*` entries on `main` with different lockfile hashes (111 MB each); setup-node has no restore keys, so the older one is dead.
-- Fix: also treat an older entry in the same key family (`node-cache-`, `cpm-plugin-v3-<os>-`, `pluginval-<os>-`, `macos-ccache-tool-`) on the same ref as superseded.
+**42. The dead-cache check recognises only keys that end in a commit SHA.** (fixed)
+- Fixed: `dead_caches` also flags an older `node-cache-`, `cpm-plugin-v3-<os>-`, `pluginval-<os>-` or `macos-ccache-tool-` entry when a newer one of the same family is on the same ref. A family is everything before the content hash, so an entry for another platform, architecture or runner image is never counted as superseded. Tested.
 
 **43. Only Livecut compiles its plugin sources with `-Werror=function-effects`.**
 - Where: [livecut-redux CMakeLists.txt:153-158](../products/livecut-redux/CMakeLists.txt#L153-L158), [StudioHelpers.cmake:16-40](../cmake/StudioHelpers.cmake#L16-L40), [cutline CMakeLists.txt:12-13](../products/cutline/CMakeLists.txt#L12-L13)

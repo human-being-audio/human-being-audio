@@ -10,7 +10,7 @@ import {
  * Retina rendering without excessive GPU fill), resets the transform to logical
  * CSS units, and clears the frame.
  */
-export function prepareHiDpiCanvas(canvas, logicalW, logicalH) {
+function prepareHiDpiCanvas(canvas, logicalW, logicalH) {
   if (!canvas) return null;
   const dpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 2);
   const targetW = Math.round(logicalW * dpr);
