@@ -1,0 +1,332 @@
+{
+    "name": "Snare Wire Rattle",
+    "category": "Breakbeat & Drums",
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "splitMode": "STN",
+    "splitFocus": 0.62,
+    "splitLowHz": 180.0,
+    "splitHighHz": 2400.0,
+    "perfX": 0.0,
+    "perfY": 0.0,
+    "mix": 1.0,
+    "outputGain": 0.0,
+    "laneAMod1": "LUT-ADAA",
+    "laneAAmt1": 0.38,
+    "laneATone1": 0.5,
+    "laneAChar1": 0.68,
+    "laneAMod2": "Bypass",
+    "laneAAmt2": 0.3,
+    "laneATone2": 0.5,
+    "laneAChar2": 0.35,
+    "laneAGain": 0.0,
+    "laneAWidth": 1.0,
+    "laneBMod1": "Rattle SAV",
+    "laneBAmt1": 0.48,
+    "laneBTone1": 0.58,
+    "laneBChar1": 0.56,
+    "laneBMod2": "Trans Chirp",
+    "laneBAmt2": 0.4,
+    "laneBTone2": 0.6,
+    "laneBChar2": 0.28,
+    "laneBGain": 0.0,
+    "laneBWidth": 1.0,
+    "laneCMod1": "Rattle SAV",
+    "laneCAmt1": 0.38,
+    "laneCTone1": 0.72,
+    "laneCChar1": 0.64,
+    "laneCMod2": "Bypass",
+    "laneCAmt2": 0.3,
+    "laneCTone2": 0.5,
+    "laneCChar2": 0.35,
+    "laneCGain": 0.0,
+    "laneCWidth": 1.34,
+    "busFeedback": 0.0,
+    "filterHz": 16000.0,
+    "filterRes": 0.1,
+    "toneTilt": 0.0,
+    "width": 1.0,
+    "filterMode": "Lowpass",
+    "subShield": true,
+    "subSplit": 95.0,
+    "limit": true,
+    "ceiling": -0.3,
+    "motion": 1.0,
+    "laneAMute": false,
+    "laneBMute": false,
+    "laneCMute": false,
+    "laneASolo": false,
+    "laneBSolo": false,
+    "laneCSolo": false,
+    "curveDrive": 0.45,
+    "quality": "2x Studio",
+    "auditionLoop": "Off",
+    "mod1On": true,
+    "mod1Mode": "Sync",
+    "mod1Rate": "1 bar",
+    "mod1Feel": "Straight",
+    "mod1Speed": 1.0,
+    "mod1Swing": 0.5,
+    "mod1Phase": 0.0,
+    "mod1Depth": 0.42,
+    "mod1Shape": "Sine",
+    "mod1Hz": 1.2,
+    "mod1Sustain": 1.0,
+    "mod1Loop": false,
+    "mod1Follow": "Own",
+    "mod1Ratio": "\u00d71",
+    "mod2On": true,
+    "mod2Mode": "Sync",
+    "mod2Rate": "1/2",
+    "mod2Feel": "Straight",
+    "mod2Speed": 1.0,
+    "mod2Swing": 0.5,
+    "mod2Phase": 0.0,
+    "mod2Depth": 0.32,
+    "mod2Shape": "Triangle",
+    "mod2Hz": 2.4,
+    "mod2Sustain": 1.0,
+    "mod2Loop": false,
+    "mod2Follow": "Own",
+    "mod2Ratio": "\u00d71",
+    "lutCurve": [
+        [
+            0.0,
+            -0.96,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.2,
+            -0.78,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.5,
+            0.0,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.8,
+            0.78,
+            0.0,
+            "smooth"
+        ],
+        [
+            1.0,
+            0.96,
+            0.0,
+            "line"
+        ]
+    ],
+    "macroNames": [
+        "Shape",
+        "Rattle",
+        "Air",
+        "Morph",
+        "Balance",
+        "Space",
+        "Filter",
+        "Chaos"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "laneAAmt1",
+            "amount": 0.62,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "curveDrive",
+            "amount": 0.55,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "laneATone1",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 2",
+            "dest": "laneBAmt1",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 2",
+            "dest": "laneBTone1",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.22
+        },
+        {
+            "source": "Macro 3",
+            "dest": "laneCAmt1",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 3",
+            "dest": "laneCTone1",
+            "amount": -0.64
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.22
+        },
+        {
+            "source": "Macro 4",
+            "dest": "perfX",
+            "amount": 0.76
+        },
+        {
+            "source": "Macro 4",
+            "dest": "laneBAmt2",
+            "amount": 0.54
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 5",
+            "dest": "laneAGain",
+            "amount": -0.42
+        },
+        {
+            "source": "Macro 5",
+            "dest": "laneBGain",
+            "amount": 0.28
+        },
+        {
+            "source": "Macro 5",
+            "dest": "laneCGain",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 6",
+            "dest": "width",
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 6",
+            "dest": "laneCWidth",
+            "amount": 0.66
+        },
+        {
+            "source": "Macro 6",
+            "dest": "toneTilt",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 7",
+            "dest": "filterHz",
+            "amount": -0.96,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.68,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "filterRes",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 7",
+            "dest": "toneTilt",
+            "amount": -0.28
+        },
+        {
+            "source": "Macro 8",
+            "dest": "busFeedback",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 8",
+            "dest": "perfY",
+            "amount": 0.74
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.18
+        },
+        {
+            "source": "Env B",
+            "dest": "laneBChar1",
+            "amount": 0.22
+        },
+        {
+            "source": "Mod 1",
+            "dest": "laneCTone1",
+            "amount": 0.16
+        }
+    ]
+}

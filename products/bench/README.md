@@ -1,0 +1,63 @@
+# Bench
+
+**Phase-Coherent 3-Way STN + Multiband Modular FX Workstation & Drawable Poly-ADAA2 LUT Lab for Human Being Audio.**
+
+Bench is a real-time stereo Audio FX plugin (VST3, AU, Standalone — JUCE 9 + Visage 1.0 on `hba_studio_kit`) that splits any signal into three phase-coherent structural lanes (`STN`, `3-Band`, `M/S + Sub`, or `Parallel`), routes each lane through two oversampled modular FX slots, and finishes through a calibrated master bus and 4× true-peak limiter.
+
+![Bench Interface](press/screenshots/bench-interface.png)
+
+## 4 Phase-Coherent Splitters (Exact Unity Reconstruction)
+
+All four routing modes run at the exact same constant latency (`stftSize + osLatency + limiterLatency`), with matched HIIR polyphase oversampling (`1x Fast`, `2x Studio`, `4x Ultra`) on every lane and on the dry path so parallel `Mix = 50%` never comb-filters:
+
+1. **STN (3-Way Fuzzy Sines / Transients / Noise)**: 4× Hann² COLA stereo STFT (`2048`-pt in 2×/4× quality, `1024`-pt in 1× Fast) with horizontal/vertical median tonality and transientness ratios feeding raised-cosine soft masks ($m_S + m_T + m_N \equiv 1.000000$, verified to `< -105 dB` broadband unity reconstruction).
+2. **3-Band LR4 (Low / Mid / High)**: exact bilinear Linkwitz–Riley 4th-order crossovers with high-band allpass alignment (`< 0.05 dB` visual-to-DSP probe accuracy) and matching allpass dry path.
+3. **M/S + Sub (Sub / Upper Mid / Upper Side)**: exact bilinear LR4 sub split with independent Mid and Side upper lanes summing back to unity.
+4. **Parallel (Bus A / Bus B / Bus C)**: exact $1/3$-normalized 3-bus parallel rack for clean layering and cross-bus modulation.
+
+## 12 Real-Time Modular FX & Drawable Poly-ADAA2 LUT Lab
+
+Every lane hosts **2 serial slots** (6 active processors simultaneously, all zero-allocation and `[[clang::nonblocking]]`):
+
+1. **LUT-ADAA**: Drawable Poly-ADAA2 waveshaper — edits in the interactive `LUT Lab` curve editor are delivered lock-free via `StateMailbox` and compiled zero-allocation into a 256-bin piecewise-linear table with exact closed-form quadratic $F_1$ and cubic $F_2$ antiderivatives ($F_2'' \equiv F_1' \equiv f$, `> 30 dB` aliasing suppression vs. naive lookup), persisted in plugin state, presets, Undo/Redo, and A/B slots.
+2. **Loopback FM**: Audio-rate Catmull-Rom cubic self-phase-modulation delay loop with controllable damping and MIDI key-tracking.
+3. **Schumann PLL**: Phase-locked loop chaos harmonizer with input-gated zero-silence VCO, continuous fractional harmonic divider/multiplier ratios, and leaky loop-filter instability.
+4. **Rattle SAV**: Energy-stable Scalar Auxiliary Variable (SAV) 4-mode nonlinear modal plate resonator with pitch-invariant excitation and soft gap collision rattle.
+5. **Z-Plane**: 14-pole (7 cascaded peaking biquads) log-polar morphing formant filterbank (`< 0.10 dB` visual-to-DSP match at active oversampled rate).
+6. **Post-P1**: Post-Pole-1 asymmetric 24 dB/oct TPT ladder smoothly morphing into a 5-band staggered parallel talking bandpass bank.
+7. **Spice ADAA2**: 6-model ADAA2 voiced stompbox overdrive paired with a closed-form ADAA2 Buchla 259 West-Coast wavefolder with group-delay-aligned internal wet/dry mixing.
+8. **Trans Chirp**: Unity-sum dual-RMS transient shaper feeding up to 16 cascaded unity-magnitude allpass dispersion stages (`|H| == 1.000` across fractional Dispersion via pole interpolation).
+9. **Bode Shift**: Laurent de Soras elliptic two-path Hilbert single-sideband frequency shifter with bipolar Shift Hz, stereo spread, and feedback.
+10. **Rate+Follow**: Sample-rate and bit-depth decimator with MIDI key-tracking and rate-invariant reconstruction smoothing.
+11. **12-Pole Phaser**: Stereo 12-stage allpass phaser with right-channel `1.18×` stereo frequency offset and bipolar feedback.
+12. **Bypass**: Exact transparent pass-through.
+
+## Master Bus, Cross-Lane Feedback & Modulation
+
+- **Guarded Cross-Lane Ring Feedback (`C → A → B → C`)**: soft-limited, DC-blocked inter-lane feedback controlled by `Bus Feedback`.
+- **Master Post Chain**: TPT SVF (Lowpass / Bandpass / Highpass / Notch), exact 1 kHz-pivoted bilinear Tilt EQ, stereo width, exact bilinear LR4 Mono Sub Shield (`40–200 Hz`, with phase-matched dry allpass), and a 4× oversampled true-peak lookahead limiter (`< 0.05 dB` visual-to-DSP match).
+- **32-Slot `MapCurve` Matrix & 23 Sources**: 6 unified Motion modulators (`Mod 1..6`), 3 live pre-module lane envelope followers (`Env A`, `Env B`, `Env C`), `Centroid`, `Flux`, MIDI expression (`Wheel`, `Pressure`, `Note`), and 8 per-preset macros.
+- **36 Factory Presets**: 6 categories (`STN Surgical`, `Neuro Bass`, `Breakbeat & Drums`, `Chaos FM/PLL`, `LUT Shaper Lab`, `Multiband Master`), each audited with 8 non-clamping, level-safe macros, built-in audition loops (`Neuro Bass`, `Drum Break`, `Choir Pad`, `Pluck Arp`), 2-bar `.wav` drag-out export, 64-step Undo/Redo, and A/B compare.
+
+## Building & Testing
+
+```bash
+cd products/bench
+
+# Fast engine-only loop (core, engine, CLI bn-render, DSP & PictureTruth Catch2 tests)
+cmake --preset engine -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
+cmake --build --preset engine
+ctest --preset engine --output-on-failure
+
+# Full plugin build (VST3, AU, Standalone, UI snapshot/scripts, plugin tests)
+cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
+cmake --build --preset dev
+ctest --preset dev --output-on-failure
+
+# Verify canonical preset macros
+python3 tools/assign_macros.py --check
+```
+
+## License
+
+`AGPL-3.0-or-later`

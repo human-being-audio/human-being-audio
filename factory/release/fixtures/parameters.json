@@ -46,5 +46,9 @@
   "continuum": {
     "morph": 0.73,
     "brightness": 0.62
+  },
+  "bench": {
+    "split_focus": 0.72,
+    "lut_drive": 0.68
   }
 }

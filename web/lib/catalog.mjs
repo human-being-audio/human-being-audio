@@ -284,6 +284,30 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 36 factory presets, eight bespoke macros per preset, drag-and-drop WAV Corpus/Sculpt import, WAV drag-out export, Undo/Redo and A/B compare.",
   },
+  bench: {
+    kind: "3-way STN & multiband modular FX workstation",
+    hue: 238,
+    bpm: 172,
+    form: "lattice",
+    alt: "Bench’s blueprint-cobalt 3-way structural workbench with live Sines, Transients, and Noise lane spectra, three dual-slot modular racks, interactive 3-Way Fuzzy STN raised-cosine mask display, compact engraved tapes, six unified Motion modulators, and eight bespoke macros",
+    body: "Decompose any audio into Sines, Transients, and Noise—or 3-Band LR4, Mid/Side + Sub, or Parallel—at exact phase-coherent unity reconstruction, route each lane through two oversampled modular slots including a Drawable Poly-ADAA2 LUT lab, and cross-patch lanes with live envelope followers and guarded ring feedback.",
+    features: [
+      [
+        "4 Phase-Coherent Splitters with Exact Unity Reconstruction",
+        "Split incoming stereo audio via 3-Way Fuzzy STN raised-cosine masks (mS + mT + mN = 1.000, < -105 dB broadband unity null), exact bilinear 3-Band LR4 crossovers, Mid/Side + Sub, or normalized 3-bus Parallel—all sharing constant latency, matched HIIR 1×/2×/4× lane and dry oversampling, and phase-matched allpass dry alignment so Mix=50% never comb-filters.",
+      ],
+      [
+        "12 Real-Time Modular FX & Drawable Poly-ADAA2 LUT Lab",
+        "Load two serial slots per lane from twelve zero-allocation processors: Drawable LUT-ADAA2 waveshaper (256-bin piecewise-linear closed-form F1/F2 antiderivatives compiled from any user-drawn curve), Audio-Rate Loopback Self-PM, Schumann PLL Chaos Harmonizer, SAV Nonlinear Modal Collision Rattle, 14-Pole Z-Plane Morphing Filterbank, Post-Pole-1 Ladder / Staggered 5-Band Talking Filter, Spice ADAA2 + Buchla 259 Folder, 16-Stage Exact-Unity Allpass Transient Chirp, Bode Elliptic Hilbert Shifter, Key-Tracked Rate+Follow, and 12-Pole Phaser.",
+      ],
+      [
+        "Cross-Lane Ring Feedback, Master Bus & 32-Slot MapCurve Matrix",
+        "Feed lanes around a soft-limited DC-blocked ring (C → A → B → C), lock low-end energy with a bilinear LR4 Mono Sub Shield, finish through a TPT SVF, 1 kHz-pivoted bilinear Tilt EQ, and 4× lookahead true-peak limiter, and modulate any parameter from six Motion shapes, three live per-lane envelopes (Env A/B/C), Centroid, Flux, MIDI expression, and eight bespoke macros.",
+      ],
+    ],
+    credits:
+      "Includes 36 factory presets, eight bespoke macros per preset, drawable Poly-ADAA2 LUT persistence, built-in audition loops, WAV drag-out export, Undo/Redo and A/B compare.",
+  },
 };
 
 export const PRODUCT_SLUGS = Object.keys(studio.products);
@@ -510,6 +534,24 @@ export const FIELD_GUIDE_CHAPTERS = [
       "Giant-FFT Continuous Group Delay",
       "Jacobi–Anger Spectral Echo & Palindrome",
       "Exact Bilinear LR4 Sub Shield & Tilt",
+    ],
+  },
+  {
+    num: "Chapter 13",
+    slug: "bench",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.bench.hue,
+    title: "Structural Modularity & Drawable Poly-ADAA2: Fuzzy STN, Exact Bilinear LR4 & SAV Modal Rattle",
+    summary:
+      "Build a unity-reconstructing 3-way Fuzzy STN STFT splitter alongside phase-matched 3-Band LR4 and HIIR oversampled lanes, compile arbitrary user-drawn waveshaper curves into exact closed-form piecewise-linear ADAA2 antiderivatives, and stabilize nonlinear modal collision rattles with Scalar Auxiliary Variables.",
+    topics: [
+      "3-Way Fuzzy STN Raised-Cosine Masks",
+      "Drawable Piecewise-Linear Poly-ADAA2",
+      "HIIR-Matched Phase-Coherent Dry/Wet",
+      "SAV Energy-Stable Modal Collision",
+      "Audio-Rate Loopback Self-PM & Schumann PLL",
     ],
   },
   {

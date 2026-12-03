@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+
+#include "Matrix.h"
+#include "bn/preset.h"
+#include "bn/ui/model.h"
+
+#include <hba/host/curve_store.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <array>
+#include <string>
+#include <vector>
+
+namespace bn {
+
+using CurveStore = hba::host::CurveStore<kModCount>;
+
+class Presets {
+  public:
+    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, Matrix& matrix);
+
+    void scanPresets();
+    std::vector<ui::PresetInfo> entries() const;
+    int count() const noexcept { return static_cast<int>(presets_.size()); }
+    int currentIndex() const noexcept {
+        const juce::ScopedLock sl(nameLock_);
+        return currentIndex_;
+    }
+    std::string currentName() const {
+        const juce::ScopedLock sl(nameLock_);
+        return currentName_;
+    }
+    const Preset* at(int index) const;
+
+    void setCurrentName(std::string name, bool updateTree = true);
+    void load(int index);
+    void step(int delta);
+    void loadInit();
+    bool save(const juce::String& name);
+    bool removeUserPreset(int index);
+
+    static juce::File userDirectory();
+
+  private:
+    void applyPreset(const Preset& data, int index);
+    void syncIndexFromName();
+
+    juce::AudioProcessorValueTreeState& state_;
+    CurveStore& curves_;
+    Matrix& matrix_;
+    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
+    std::vector<Preset> presets_;
+    mutable juce::CriticalSection nameLock_;
+    int currentIndex_ = -1;
+    std::string currentName_{"STN Surgical Sculpt"};
+};
+
+} // namespace bn
