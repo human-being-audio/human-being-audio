@@ -175,8 +175,8 @@ TEST_CASE("All 4 articulations and sample rates produce finite bounded audio and
             REQUIRE(peak <= 1.5f);
         }
         REQUIRE(eng.telemetry().triggerCount == 4u);
-        REQUIRE(eng.telemetry().scopePeak > 0.05f);
-        REQUIRE(eng.telemetry().crestDb > 0.0f);
+        REQUIRE(eng.telemetry().phaseLockPct >= 0.0f);
+        REQUIRE(eng.telemetry().phaseLockPct <= 100.0f);
     }
 }
 

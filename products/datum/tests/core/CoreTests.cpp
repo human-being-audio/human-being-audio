@@ -223,6 +223,26 @@ TEST_CASE("Datum preset JSON round-trips params, macros, routes with maps, curve
     CHECK(dt::parseRoutes("[{\"source\": \"Velo") == dt::defaultRoutes());
 
     CHECK_FALSE(dt::parsePreset(R"({"modMatrix": [{"source": "Nope", "dest": "tuneHz", "amount": 1}]})").has_value());
+
+    // A session's curves and pattern stand alone, with none of the routes or curves kept beside them.
+    dt::Patch patch;
+    patch.pitchCurve = orig.pitchCurve;
+    patch.pattern = orig.pattern;
+    const std::string envelopes = dt::serializeEnvelopesAndPattern(patch);
+    CHECK(envelopes.find("modMatrix") == std::string::npos);
+    CHECK(envelopes.find("env1Curve") == std::string::npos);
+    const auto kept = dt::parseEnvelopesAndPattern(envelopes);
+    REQUIRE(kept.has_value());
+    CHECK(*kept == patch);
+    // The whole preset an older session kept there gives its curves and pattern, even past a route this
+    // version cannot read.
+    const auto older = dt::parseEnvelopesAndPattern(
+        R"({"modMatrix": [{"source": "Nope", "dest": "tuneHz", "amount": 1}], "steps": [{"i": 3, "v": 90}]})");
+    REQUIRE(older.has_value());
+    CHECK(older->pattern.steps[3].velocity == 90);
+    CHECK(dt::parseEnvelopesAndPattern(json)->pitchCurve == orig.pitchCurve);
+    CHECK_FALSE(dt::parseEnvelopesAndPattern("[1, 2]").has_value());
+    CHECK_FALSE(dt::parseEnvelopesAndPattern("{\"steps\": ").has_value());
 }
 
 TEST_CASE("A Datum 1.x preset loads with its velocity laws as routes and its decays as times", "[core][presets]") {

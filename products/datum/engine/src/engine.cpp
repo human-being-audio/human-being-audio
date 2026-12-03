@@ -700,7 +700,7 @@ struct Voice {
 };
 
 // The phase rotator's smoothing per sample at `fs`.
-inline double rotateSmoothCoef(double fs) noexcept { return 1.0 - std::exp(-1.0 / (kRotateSmoothSec * fs)); }
+inline double rotateSmoothCoef(double fs) noexcept { return hba::dsp::onePoleCoef(kRotateSmoothSec, 1.0 / fs); }
 
 } // namespace
 
@@ -816,7 +816,7 @@ struct Engine::Impl {
         fs = std::max(8000.0, sampleRate);
         osFactor = (factor == 16) ? 16 : ((factor == 8) ? 8 : ((factor == 2) ? 2 : 4));
         noiseScale = kick::noiseRateScale(fs);
-        macroCoef = 1.0 - std::exp(-1.0 / (kMacroSmoothSec * fs));
+        macroCoef = hba::dsp::onePoleCoef(kMacroSmoothSec, 1.0 / fs);
         rotateCoef = rotateSmoothCoef(fs);
         scDecimation = std::max(1, static_cast<int>(std::lround(fs / kScRingRate)));
         scopeWindowSamples = std::max(kScopePoints, static_cast<int>(std::round(fs * 0.180)));
@@ -1151,7 +1151,7 @@ struct Engine::Impl {
         wasPlaying = tr.playing;
 
         const auto scLpCoefs = hba::dsp::SvfCoefs::make(180.0, 0.707, fs);
-        const double refDuckCoef = 1.0 - std::exp(-1.0 / (0.045 * fs));
+        const double refDuckCoef = hba::dsp::onePoleCoef(0.045, 1.0 / fs);
         const bool perSample = mod.sample.routeCount > 0;
         const bool perBus = mod.bus.routeCount > 0;
         snapControls = false;

@@ -1,5 +1,5 @@
-// Datum (studio kit) factory preset -> plug-in state rows: @name, @bundle (the serialised preset Datum keeps in
-// DatumStateJson), @routes / @modCurves / @macroNames (what DatumRoutesJson, DatumModCurvesJson and
+// Datum (studio kit) factory preset -> plug-in state rows: @name, @bundle (the kick's curves and the pattern Datum
+// keeps in DatumStateJson), @routes / @modCurves / @macroNames (what DatumRoutesJson, DatumModCurvesJson and
 // DatumMacroNamesJson hold: without DatumRoutesJson the plug-in takes the session for a Datum 1.x one and migrates
 // it, and without the others it loads the default curves and macro names), then key<TAB>value<TAB>display name.
 #include "dt/params.h"
@@ -16,7 +16,7 @@ int main(int, char** argv) {
             if (c == '\n' || c == '\t') c = ' ';
         return text;
     };
-    std::cout << "@name\t" << p->name << "\n@bundle\t" << oneRow(dt::serializePreset(*p)) << "\n@routes\t"
+    std::cout << "@name\t" << p->name << "\n@bundle\t" << oneRow(dt::serializeEnvelopesAndPattern(p->patch())) << "\n@routes\t"
               << oneRow(dt::serializeRoutes(p->routes)) << "\n@modCurves\t" << oneRow(dt::serializeModCurves(p->curves))
               << "\n@macroNames\t" << oneRow(dt::serializeMacroNames(p->macroNames)) << "\n";
     for (std::size_t i = 0; i < dt::kParamCount; ++i) {
