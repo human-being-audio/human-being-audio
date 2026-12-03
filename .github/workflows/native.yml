@@ -182,8 +182,11 @@ jobs:
         with:
           path: .ccache
           key: ccache-ubuntu-${{ matrix.product }}-${{ github.sha }}
+          # A product with no cache of its own yet (a new one: pushes of products/** never refresh main)
+          # starts from another product's, whose Visage, FreeType and shared-module objects still hit.
           restore-keys: |
             ccache-ubuntu-${{ matrix.product }}-
+            ccache-ubuntu-
       - name: Install build dependencies
         working-directory: .
         run: |
@@ -245,8 +248,11 @@ jobs:
         with:
           path: .ccache
           key: ccache-rtsan-${{ matrix.product }}-${{ github.sha }}
+          # A product with no cache of its own yet (a new one: pushes of products/** never refresh main)
+          # starts from another product's, whose Visage, FreeType and shared-module objects still hit.
           restore-keys: |
             ccache-rtsan-${{ matrix.product }}-
+            ccache-rtsan-
       - name: Install LLVM and engine build dependencies
         working-directory: .
         run: |
@@ -310,8 +316,11 @@ jobs:
         with:
           path: .ccache
           key: ccache-windows-${{ matrix.product }}-${{ github.sha }}
+          # A product with no cache of its own yet (a new one: pushes of products/** never refresh main)
+          # starts from another product's, whose Visage, FreeType and shared-module objects still hit.
           restore-keys: |
             ccache-windows-${{ matrix.product }}-
+            ccache-windows-
       - shell: pwsh
         env:
           PRODUCT: ${{ matrix.product }}

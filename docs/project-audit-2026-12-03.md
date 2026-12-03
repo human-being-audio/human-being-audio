@@ -133,10 +133,8 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - The tuple lists 10 products. Unranked products start first by design.
 - Fix: let the weekly CI-health task rank both from measured timings.
 
-**36. A new product never gets a ccache saved on `main`.**
-- Where: [native.yml:11-22](../.github/workflows/native.yml#L11-L22), [native.yml:184-186](../.github/workflows/native.yml#L184-L186), [macos-product.yml:58-59](../.github/workflows/macos-product.yml#L58-L59)
-- The push trigger excludes `products/**` and `studio.json`, so merging a new product never saves its ccache, and the restore keys are per product (`ccache-ubuntu-${{ matrix.product }}-`), so nothing falls back. On 2026-12-03 the cache list had no `main` ccache for Continuum or Bench on the Ubuntu, RTSan and Windows lanes, and none for Bench on macOS. Every PR touching either builds cold, JUCE, Visage and FreeType included.
-- Fix: in `refresh_checks`, compare `studio.json` between base and head and refresh every lane for new products (and add `studio.json` to the push trigger). Or add a second restore key, `ccache-<lane>-`, so a new product at least reuses another product's FreeType and Visage objects.
+**36. A new product never gets a ccache saved on `main`.** (fixed)
+- Fixed: the Ubuntu, RTSan, Windows and macOS lanes fall back to any product's cache of their lane (`ccache-ubuntu-` after `ccache-ubuntu-<product>-`, and so on). With `CCACHE_BASEDIR` and `CCACHE_NOHASHDIR` set, a new product's Visage, FreeType and shared-module objects can hit. Pushes of `products/**` still save no cache on `main`, so a new product's own objects are cached from its first refresh.
 
 **37. Tool settings files still start the full matrix.** (fixed)
 - Fixed: `.clang-format` and `.clang-format-ignore` start only the format job, and `.clang-tidy` only the Ubuntu job, for every product, whose clang-tidy check then reads every translation unit. Tested. `MACOS_LONGEST_FIRST` stays in `native.py`, so a weekly re-ranking PR still runs the full matrix.
