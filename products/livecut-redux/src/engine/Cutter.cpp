@@ -42,6 +42,10 @@ bool hasSwingWarp(double swing, double beatsPerBar) noexcept HBA_NONBLOCKING {
     // SwingGrid only warps complete pairs of eighths (one quarter note).
     return swing > 50.0 && beatsPerBar >= 1.0;
 }
+
+bool sameMeter(double beatsPerBar, double other) noexcept HBA_NONBLOCKING {
+    return std::abs(beatsPerBar - other) <= 1.0e-9;
+}
 } // namespace
 
 Cutter::Cutter()
@@ -473,7 +477,7 @@ void Cutter::beginRenderContext(const Timing& timing, const Position& position, 
         loopEndBeats = beats + *beatsToLoopEnd;
     }
 
-    const auto meterChanged = havePosition && std::abs(previousBeatsPerBar - timing.beatsPerBar) > 1.0e-9;
+    const auto meterChanged = havePosition && !sameMeter(previousBeatsPerBar, timing.beatsPerBar);
     if (havePosition)
     {
         const auto drift = static_cast<double> (bar - expectedBar) * timing.beatsPerBar + (beats - expectedBeatsIntoBar);
@@ -491,12 +495,13 @@ void Cutter::beginRenderContext(const Timing& timing, const Position& position, 
     if (observer != nullptr && (! havePosition || meterChanged))
         observer->discontinuity (sampleOffset);
     previousBeatsPerBar = timing.beatsPerBar;
+    blockOutlivedMeter = blockOutlivedMeter || meterChanged;
 
     if (cutting && ! hasSwingWarp (swing, timing.beatsPerBar))
     {
-        // The rest of the block from where the host says this context starts, at its tempo. (Across a meter change
-        // the host's place and the block's units count different bars: the block carries on from its own count.)
-        if (hasActivePlan && !meterChanged)
+        // The rest of the block from where the host says this context starts, at its tempo; a block placed in
+        // another meter, or played through a change, carries on from its own count.
+        if (hasActivePlan && !blockOutlivedMeter && sameMeter(activePlan.beatsPerBar, timing.beatsPerBar))
             livePlayer.retime(samplesPerUnit(timing),
                               static_cast<double>(bar - activePlan.phraseBar) * activePlan.unitsPerBar +
                                   beats * activePlan.unitsPerBar / timing.beatsPerBar - activePlan.start);
@@ -1061,6 +1066,7 @@ void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
     }
     const auto intoBar = blockStart - std::floor (blockStart / unitsPerBar) * unitsPerBar;
     plan.activationBar = phraseBar + static_cast<std::int64_t> (std::floor (blockStart / unitsPerBar));
+    plan.beatsPerBar = timing.beatsPerBar;
     plan.activationBeat = *SwingGrid::toPhysical (std::clamp (intoBar * timing.beatsPerBar / unitsPerBar, 0.0, timing.beatsPerBar), timing.beatsPerBar, swing);
     const auto& comb = side != nullptr ? side->comb : combParams;
     const auto committed =
@@ -1337,6 +1343,7 @@ void Cutter::activatePlans(std::int64_t bar, double beats, double halfSample,
         queueHead = (queueHead + 1) % plans.size();
         --queued;
         hasActivePlan = true;
+        blockOutlivedMeter = false;
         // How far this frame lies past the block's place, so each of its cuts starts on the frame nearest its own
         // (a swung block follows its places sample by sample instead: renderSwung).
         const auto lead = hasSwingWarp(swing, timing.beatsPerBar)
@@ -1349,6 +1356,11 @@ void Cutter::activatePlans(std::int64_t bar, double beats, double halfSample,
         // Every block counts its cuts' elapsed units across re-times, each stretch at the tempo it played at, so
         // its cuts stay on their grid points through tempo automation (as the phrase report places them).
         livePlayer.setExactRetime(true);
+        // A block that starts late (planned at a meter change, after its place had passed) is laid out from the
+        // host's place on this frame, not on whichever frame the next render context starts: the same in any blocks.
+        // One placed in another meter counts its place differently from the host and carries on from its own count.
+        if (!hasSwingWarp(swing, timing.beatsPerBar) && sameMeter(activePlan.beatsPerBar, timing.beatsPerBar))
+            livePlayer.retime(samplesPerUnit(timing), lead);
         const auto& fx = activePlan.effects;
         bitCrusher.setBlock (fx[0], fx[1], fx[2], fx[3]);
         combFilter.setBlock (activePlan.comb, fx[4], fx[5]);

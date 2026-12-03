@@ -295,6 +295,7 @@ public:
         SourceRegion source{};
         std::int64_t phraseBar = 0, activationBar = 0;
         double activationBeat = 0.0, start = 0.0, end = 0.0;
+        double beatsPerBar = 4.0; // the meter its activation beat was placed in
         int unitsPerBar = 8;
         std::array<double, 6> effects{};
         CombParameters comb;
@@ -336,6 +337,9 @@ public:
   BlockPlan activePlan;
   std::size_t queueHead = 0, queued = 0, maximumQueued = 0;
   bool hasActivePlan = false;
+  // The active block has played through a meter change, so its count of units no longer matches the host's place
+  // (mid-bar, a unit changes length): it carries on from its own count until the next block replaces it.
+  bool blockOutlivedMeter = false;
   std::uint64_t activations = 0; // blocks activated since prepare()
   SourceRegion planningSource{};
   TransformParameters transformParameters;
