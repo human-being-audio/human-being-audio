@@ -130,7 +130,7 @@ std::string SculptStore::userCorpusLabel() const {
 
 void SculptStore::submitCapture(std::vector<float> left, std::vector<float> right, double sampleRate, double bpm,
                                 int bars, SculptMode mode, double delayWarp, double echoRate, double sculptSpread,
-                                double sculptAmpWeight, std::string label, juce::File saveTo) {
+                                double sculptAmpWeight, std::string label) {
     if (left.size() < 512)
         return;
     const auto ticket = ticketCounter_.fetch_add(1, std::memory_order_acq_rel) + 1;
@@ -149,12 +149,16 @@ void SculptStore::submitCapture(std::vector<float> left, std::vector<float> righ
         pendingJob_.echoRate = echoRate;
         pendingJob_.sculptSpread = sculptSpread;
         pendingJob_.sculptAmpWeight = sculptAmpWeight;
-        pendingJob_.saveTo = std::move(saveTo);
         pendingJob_.ticket = ticket;
         hasPendingJob_ = true;
     }
     state_.store(ui::SculptState::sculpting, std::memory_order_release);
     wakeEvent_.signal();
+}
+
+bool SculptStore::saveCapture(const juce::File& file, const std::vector<float>& left, const std::vector<float>& right,
+                              double sampleRate) {
+    return file.existsAsFile() || writeCapture(file, left, right, sampleRate);
 }
 
 juce::File SculptStore::captureDirectory() { return hba::host::studioUserDirectory("Continuum", "Captures"); }
@@ -365,8 +369,6 @@ void SculptStore::run() {
         auto cancelled = [this, t = job.ticket] {
             return threadShouldExit() || ticketCounter_.load(std::memory_order_acquire) != t;
         };
-        if (job.hasNewPcm && job.saveTo != juce::File{} && !job.saveTo.existsAsFile())
-            writeCapture(job.saveTo, job.left, job.right, job.sampleRate);
         if (job.hasNewPcm) {
             auto analyzed = std::make_shared<SculptSource>(
                 analyzeSculptSource(job.left.data(), job.right.data(), static_cast<int>(job.left.size()),

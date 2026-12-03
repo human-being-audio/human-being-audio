@@ -334,12 +334,18 @@ void PluginProcessor::triggerCaptureSculpt() {
         stem = static_cast<int>(loop);
     }
     lastBake_ = currentBake();
-    // Live audio is kept as a WAV; the built-in stem is rendered again on restore, so it writes no file.
-    const auto file = stem < 0 ? SculptStore::captureFileFor(capL, capR, sr, lbl) : juce::File{};
-    rememberCapture({file.getFullPathName(), juce::String(lbl), bpm, bars, stem});
+    // Live audio is kept as a WAV, written here before the session refers to it: a session saved, or the plug-in
+    // closed, while the worker is still busy then finds it. The built-in stem is rendered again on restore, so it
+    // writes no file. If the write fails the session keeps no path, and a reopened session has no sculpture.
+    juce::String path;
+    if (stem < 0) {
+        const auto file = SculptStore::captureFileFor(capL, capR, sr, lbl);
+        if (SculptStore::saveCapture(file, capL, capR, sr))
+            path = file.getFullPathName();
+    }
+    rememberCapture({path, juce::String(lbl), bpm, bars, stem});
     sculptStore.submitCapture(std::move(capL), std::move(capR), sr, bpm, bars, lastBake_.mode, lastBake_.delayWarp,
-                              lastBake_.echoRate, lastBake_.sculptSpread, lastBake_.sculptAmpWeight, std::move(lbl),
-                              file);
+                              lastBake_.echoRate, lastBake_.sculptSpread, lastBake_.sculptAmpWeight, std::move(lbl));
     exporter.invalidate();
 }
 

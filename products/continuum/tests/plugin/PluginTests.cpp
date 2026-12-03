@@ -170,13 +170,10 @@ TEST_CASE("A sculpture captured from the input comes back when the session is re
         proc.processBlock(buf, midi);
     }
     proc.triggerCaptureSculpt();
-    REQUIRE(proc.sculptStore.waitForIdle(30000));
-    const auto captured = proc.sculptStore.currentSculpt();
-    REQUIRE(captured);
-    REQUIRE(captured->valid());
-    CHECK(captured->label == "2b Live");
 
-    // The capture is written to the user's Captures folder; this test's own file goes when it ends.
+    // The capture is written to the user's Captures folder before the session refers to it, so a session saved
+    // (or the plug-in closed) while the sculpture is still being made finds it. This test's own file goes when it
+    // ends.
     const auto path = proc.state.state.getProperty("ContinuumCapturePath").toString();
     struct RemoveWhenDone {
         juce::String path;
@@ -185,6 +182,14 @@ TEST_CASE("A sculpture captured from the input comes back when the session is re
                 juce::File(path).deleteFile();
         }
     } removeWhenDone{path};
+    REQUIRE(juce::File::isAbsolutePath(path));
+    CHECK(juce::File(path).existsAsFile());
+
+    REQUIRE(proc.sculptStore.waitForIdle(30000));
+    const auto captured = proc.sculptStore.currentSculpt();
+    REQUIRE(captured);
+    REQUIRE(captured->valid());
+    CHECK(captured->label == "2b Live");
 
     juce::MemoryBlock session;
     proc.getStateInformation(session);

@@ -171,7 +171,7 @@ test("a checkout returns the buyer to the deployment they bought from", async (t
   Object.assign(process.env, env);
   t.mock.method(console, "log", () => {}); // analytics has no Vercel endpoint here
   let body;
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
     body = JSON.parse(init.body);
     return Response.json({ id: "c1", url: "https://sandbox.polar.sh/checkout/c1" }, { status: 201 });
   });
