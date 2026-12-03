@@ -37,18 +37,13 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
-      - name: Install Ninja and ccache if the image lacks them
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-          HOMEBREW_NO_INSTALL_CLEANUP: '1'
-        run: |
-          missing=()
-          for tool in ninja ccache; do
-            command -v "$tool" >/dev/null || missing+=("$tool")
-          done
-          if ((${#missing[@]} > 0)); then
-            brew install "${missing[@]}"
-          fi
+      # Homebrew's ccache, copied by cmake/macos-build-tools.sh: only a job that finds no copy installs it.
+      - uses: actions/cache@v6
+        with:
+          path: .tools/ccache
+          key: macos-ccache-tool-macos-26-${{ runner.arch }}-${{ hashFiles('cmake/macos-build-tools.sh') }}
+      - name: Put Ninja and ccache on the PATH
+        run: bash "$GITHUB_WORKSPACE/cmake/macos-build-tools.sh" "$GITHUB_WORKSPACE/.tools"
       - uses: actions/cache@v6
         with:
           path: .cpm-cache

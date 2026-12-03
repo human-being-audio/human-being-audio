@@ -246,6 +246,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.refresh_checks(self.products, ["cmake/patches/windows/visage.cmake"])["jobs"],
                          ["windows", "livecut"])
         self.assertEqual(native.refresh_checks(self.products, ["cmake/ubuntu-26.04-packages.txt"])["jobs"], ["ubuntu"])
+        self.assertEqual(native.refresh_checks(self.products, ["cmake/macos-build-tools.sh"])["jobs"], ["macos", "livecut"])
         self.assertEqual(native.refresh_checks(self.products, ["README.md", "products/datum/engine/a.cpp"])["jobs"], [])
         # Workflow edits count only when they touch cache keys, pinned tools or compilers.
         workflow = ".github/workflows/livecut.yml"
