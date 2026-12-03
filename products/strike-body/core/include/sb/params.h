@@ -314,7 +314,7 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::ranged(ParamId::pitchDrop, "pitchDrop", "Pitch Drop", 0.0f, 36.0f, 19.0f, Unit::semitones, 4.0f / 3.0f,
                    ModTiming::sample, ParamGroup::body),
     detail::amount(ParamId::pitchCurve, "pitchCurve", "Drop Curve", 0.55f, ModTiming::sample, ParamGroup::body),
-    // The time the drop takes to fall to -60 dB of its depth (its curve included).
+    // The time the drop takes to fall to -60 dB of its depth, whatever Drop Curve's shape.
     detail::ranged(ParamId::pitchTime, "pitchTime", "Drop Time", 3.0f, 1000.0f, 35.7f, Unit::ms, 0.0f, ModTiming::hit,
                    ParamGroup::body),
     detail::ranged(ParamId::bodyDecay, "bodyDecay", "Body Decay", 150.0f, 8000.0f, 1070.0f, Unit::ms, 0.0f,

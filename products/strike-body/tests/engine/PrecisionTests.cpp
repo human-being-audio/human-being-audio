@@ -145,9 +145,10 @@ TEST_CASE("The Quality factor changes neither the level nor the tone below 8 kHz
     p.set(sb::ParamId::limiter, 0.0f); // the limiter's own work follows the peaks, not the factor
     p.set(sb::ParamId::outputDb, -12.0f);
     const auto ref = renderMono(p, 48000.0, 0.3, 2);
+    // A band's energy in the hit's first 50 ms: every bin of that window's DFT (20 Hz apart) from lo up to hi.
     const auto band = [](const std::vector<double>& x, double lo, double hi) {
         double total = 0.0;
-        for (double hz = lo; hz < hi; hz += 250.0) {
+        for (double hz = lo; hz < hi; hz += 20.0) {
             double re = 0.0, im = 0.0;
             for (std::size_t i = 0; i < 2400; ++i) {
                 const double w = hba::dsp::kTwoPi * hz * static_cast<double>(i) / 48000.0;
@@ -162,9 +163,11 @@ TEST_CASE("The Quality factor changes neither the level nor the tone below 8 kHz
         const auto x = renderMono(p, 48000.0, 0.3, q);
         CAPTURE(q);
         CHECK(rmsDb(x, 48000.0, 0.0, 0.3) == Catch::Approx(rmsDb(ref, 48000.0, 0.0, 0.3)).margin(0.1));
-        CHECK(band(x, 250.0, 2000.0) == Catch::Approx(band(ref, 250.0, 2000.0)).margin(0.2));
+        // 2x folds a little of the driven body's sweep back below 2 kHz, so this band is 0.2..0.4 dB louder there
+        // than at 4x or 8x (the most for the snappiest Drop Curve).
+        CHECK(band(x, 250.0, 2000.0) == Catch::Approx(band(ref, 250.0, 2000.0)).margin(0.5));
         CHECK(band(x, 2000.0, 8000.0) == Catch::Approx(band(ref, 2000.0, 8000.0)).margin(0.3));
-        // Above 8 kHz the shaped signal is up to ~1 dB brighter than at 2x: ADAA2's averaging is a gentle
+        // Above 8 kHz the shaped signal is up to ~1.2 dB brighter than at 2x: ADAA2's averaging is a gentle
         // low-pass at the rate it runs (96 kHz at 2x), and 2x folds more back.
         CHECK(band(x, 8000.0, 16000.0) == Catch::Approx(band(ref, 8000.0, 16000.0)).margin(1.3));
     }

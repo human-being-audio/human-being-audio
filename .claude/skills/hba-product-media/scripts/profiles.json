@@ -73,6 +73,12 @@
       "metaLinesAttrs": {"macroNames": "macroNames"},
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-436E746D"
     },
+    "valence": {
+      "vst3": "Valence", "root": "Valence", "nameAttr": "ValencePresetName", "laneOffset": 1,
+      "metaAttrs": {"ValenceMatrix": "matrix", "ValenceMatrixMaps": "maps"}, "metaLinesAttrs": {"ValenceMacroNames": "macroNames"},
+      "metaChildAttrs": [["ValenceCurves", "lane1Curve", "lane1Curve"], ["ValenceCurves", "lane2Curve", "lane2Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-566C6E63"
+    },
     "prism-vein": {
       "vst3": "Prism Vein", "root": "PrismVein", "nameAttr": "PrismVeinPresetName", "laneOffset": 4,
       "metaAttrs": {"chords": "chords", "modMatrix": "modMatrix", "macroNames": "macroNames"},

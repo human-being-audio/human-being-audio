@@ -5,7 +5,9 @@
 # ///
 """Audit every factory preset's macros: render each preset at rest and with each macro at half and full
 travel, and check that every macro is audible across its whole travel without jumping the level, that the
-preset leaves matrix slots free, and (with --baseline) that it still sounds exactly as it did at rest.
+preset leaves matrix slots free, and (with --baseline) that it still sounds exactly as it did at rest — or, when
+it does not, how far it moved (with --baseline-render, the presets as they were through the renderer as it was:
+what an engine change does to the bank).
 
 Product-agnostic: you give it the product's offline renderer as a command template.
 
@@ -226,7 +228,8 @@ def audit_preset(path: pathlib.Path, args, pool) -> dict:
         old = pathlib.Path(args.baseline) / path.name
         if old.exists():
             jobs["baseline"] = json.loads(old.read_text())
-    futures = {key: pool.submit(render, args.render, p, phrase, work) for key, p in jobs.items()}
+    futures = {key: pool.submit(render, (args.baseline_render or args.render) if key == "baseline" else args.render,
+                                p, phrase, work) for key, p in jobs.items()}
     renders = {key: f.result() for key, f in futures.items()}
     rest = renders["rest"]
 
@@ -236,7 +239,12 @@ def audit_preset(path: pathlib.Path, args, pool) -> dict:
     if any(abs(float(s)) > 1e-9 for s in stored):
         report["problems"].append(f"macros do not rest at 0 ({stored})")
     if "baseline" in renders and renders["baseline"].digest != renders["as-is"].digest:
-        report["problems"].append("sounds different at rest from the baseline preset")
+        moved = change(renders["baseline"], renders["as-is"], renders["baseline"])
+        report["baseline"] = moved
+        report["problems"].append(
+            f"sounds different at rest from the baseline: D {moved['D']:.1f}, attack {moved['attack']:.1f}, "
+            f"fine {moved['fine']:.1f}, band {moved['band']:.1f}; RMS {moved['rms']:+.1f}, peak {moved['peak']:+.1f}, "
+            f"loudest 100 ms {moved['loudest']:+.1f} dB")
     if all(renders[(i, 1.0)].digest == rest.digest for i in range(len(keys))):
         report["problems"].append("no macro changes the render at all: does the renderer read the macro values "
                                   "where they are written (--key, --params-key)?")
@@ -296,6 +304,9 @@ def main() -> int:
     ap.add_argument("--length", default="Decay,Tail,Release,Boom,Sustain,Ring,Room,Rattle",
                     help="macro names allowed to raise RMS by lengthening the note")
     ap.add_argument("--baseline", help="a directory of the presets as they were, to check rest is unchanged")
+    ap.add_argument("--baseline-render",
+                    help="the renderer for the --baseline presets (default --render): a build from before an engine "
+                         "change shows how far that change moves each preset at rest")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--json", help="write the full report here")
     args = ap.parse_args()

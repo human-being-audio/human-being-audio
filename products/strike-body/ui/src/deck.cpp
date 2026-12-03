@@ -172,10 +172,9 @@ std::unique_ptr<Page> bodyPage(Context& ctx) {
     // The values are played ones (performance applied), so the helpers run with no performance of their own.
     auto pitchAt = [&ctx](double seconds, bool played) {
         const double drop = at(ctx, ParamId::pitchDrop, played);
-        const double curve = at(ctx, ParamId::pitchCurve, played);
-        const double tau = perf::dropTauSeconds(at(ctx, ParamId::pitchTime, played), curve, 0.0);
-        const double exponent = perf::pitchCurveExponent(curve);
-        return at(ctx, ParamId::bodyHz, played) * std::exp2(pitchOffsetSt(seconds, drop, tau, exponent) / 12.0);
+        const double dropSeconds = perf::dropPlayedSeconds(at(ctx, ParamId::pitchTime, played));
+        const double shape = perf::dropShapeExponent(at(ctx, ParamId::pitchCurve, played));
+        return at(ctx, ParamId::bodyHz, played) * std::exp2(pitchOffsetSt(seconds, drop, dropSeconds, shape) / 12.0);
     };
     g.onPaint = [&ctx, &g, time, hz, pitchAt, traces = std::make_shared<std::array<Trace, 3>>()](visage::Canvas& canvas,
                                                                                                  Graph&) {
@@ -199,7 +198,7 @@ std::unique_ptr<Page> bodyPage(Context& ctx) {
                               "Pitch  \xc2\xb7  " + ctx.model.format(ParamId::bodyHz, ctx.model.get(ParamId::bodyHz)));
     };
     // Both handles sit on the curve: the drop where the pitch starts, its time where the drop has run out
-    // (Drop Time is its -60 dB point, so the curve is on the body note there).
+    // (Drop Time is its -60 dB point whatever Drop Curve's shape, so the curve is on the body note there).
     // Punch adds to the drop and shortens its time as it plays, so each handle sits on the played curve and a drag
     // sets the stored value that plays where the pointer is.
     auto drop = handleY(ctx.model, "Drop", ParamId::pitchDrop);
@@ -222,7 +221,7 @@ std::unique_ptr<Page> bodyPage(Context& ctx) {
     dropTime.pick = [&ctx, time](visage::Point u) {
         const float set = ctx.model.get(ParamId::pitchTime);
         const float played = restValues(ctx)[static_cast<std::size_t>(ParamId::pitchTime)];
-        const float ratio = set > 0.0f && played > 0.0f ? played / set : 1.0f; // what Punch and the curve do to it
+        const float ratio = set > 0.0f && played > 0.0f ? played / set : 1.0f; // what Punch does to it
         setClamped(ctx, ParamId::pitchTime, time.value(u.x) * 1000.0f / ratio);
     };
     g.addHandle(std::move(dropTime));

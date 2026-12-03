@@ -36,20 +36,25 @@ inline double decayScale(double tight) noexcept HBA_NONBLOCKING {
 inline double pitchDropSt(double drop, double punch) noexcept HBA_NONBLOCKING {
     return std::clamp(drop + punch * 6.0, 0.0, 36.0);
 }
-// The drop's curve 0..1, and the exponent it shapes the pitch envelope with: offset = drop * env^exponent.
+// The drop's curve 0..1 as played: Punch makes it snappier.
 inline double pitchCurve(double curve, double punch) noexcept HBA_NONBLOCKING {
     return std::clamp(curve + punch * 0.25, 0.0, 1.0);
 }
-inline double pitchCurveExponent(double curvePlayed) noexcept HBA_NONBLOCKING { return 1.0 + 2.4 * curvePlayed; }
-// The pitch envelope's time constant for a Drop Time (ms, the drop at -60 dB of its depth with `curve` (the
-// drop's own curve, 0..1, without Punch) shaping it). Punch shortens it by up to 35%.
-inline double dropTauSeconds(double dropTimeMs, double curve, double punch) noexcept HBA_NONBLOCKING {
-    const double tau = dropTimeMs * 0.001 * pitchCurveExponent(std::clamp(curve, 0.0, 1.0)) / kLn1000;
-    return std::max(0.0005, tau * (1.0 - 0.35 * punch));
+// The shape a played curve gives the drop: the power of time its fall in dB follows (sb/formulas.h: dropShape).
+// 50% is an exponential (x1); 0% holds the pitch up and falls late (x2); 100% snaps down early and settles slowly
+// (x0.5). Whatever the curve, the drop is at -60 dB of its depth at Drop Time.
+inline double dropShapeExponent(double curvePlayed) noexcept HBA_NONBLOCKING {
+    return std::exp2(1.0 - 2.0 * std::clamp(curvePlayed, 0.0, 1.0));
 }
-// The Drop Time a time constant and a played curve give (ms): what the drop's -60 dB point is.
-inline double dropTimeMs(double tauSeconds, double curvePlayed) noexcept HBA_NONBLOCKING {
-    return tauSeconds * kLn1000 / pitchCurveExponent(curvePlayed) * 1000.0;
+// Drop Time (ms: where the drop has fallen to -60 dB of its depth) as the hit plays it (s): Punch shortens it by
+// up to 35%.
+inline double dropSeconds(double dropTimeMs, double punch) noexcept HBA_NONBLOCKING {
+    return std::max(0.0005, dropTimeMs * 0.001 * (1.0 - 0.35 * punch));
+}
+// Presets before version 3 and the archetypes' recipes drew the drop as a time constant (ms) and a curve 0..1 that
+// raised its exponential to 1 + 2.4 x curve: an exponential still, at -60 dB of its depth this many ms in.
+inline double legacyDropTimeMs(double tauMs, double curve) noexcept {
+    return tauMs * kLn1000 / (1.0 + 2.4 * std::clamp(curve, 0.0, 1.0));
 }
 // Body Decay (ms to -60 dB) as the body envelope's time constant, Tight applied.
 inline double bodyTauSeconds(double decayMs, double tight) noexcept HBA_NONBLOCKING {
@@ -120,9 +125,9 @@ inline double roomFeedback(double room, double tight) noexcept HBA_NONBLOCKING {
 
 // A decay or duck time as played (ms to -60 dB) as its time constant (s).
 inline double t60TauSeconds(double t60Ms) noexcept HBA_NONBLOCKING { return t60Ms * 0.001 / kLn1000; }
-// The pitch envelope's time constant for a Drop Time and a Drop Curve as played.
-inline double dropTauPlayedSeconds(double dropTimeMs, double curvePlayed) noexcept HBA_NONBLOCKING {
-    return std::max(0.0005, dropTimeMs * 0.001 * pitchCurveExponent(std::clamp(curvePlayed, 0.0, 1.0)) / kLn1000);
+// Drop Time as played (ms) in seconds.
+inline double dropPlayedSeconds(double dropTimeMs) noexcept HBA_NONBLOCKING {
+    return std::max(0.0005, dropTimeMs * 0.001);
 }
 
 } // namespace perf
@@ -139,7 +144,7 @@ struct PerformanceMove {
 inline constexpr std::array<PerformanceMove, 27> kPerformanceMoves{{
     {ParamId::punch, ParamId::pitchDrop, 6.0},
     {ParamId::punch, ParamId::pitchCurve, 0.25},
-    {ParamId::punch, ParamId::pitchTime, 0.65, true}, // the time constant; the curve's move shortens it more
+    {ParamId::punch, ParamId::pitchTime, 0.65, true},
     {ParamId::punch, ParamId::bodyFm, 0.14},
     {ParamId::punch, ParamId::bodyLevel, 1.12, true},
     {ParamId::punch, ParamId::shellTension, 0.14},
@@ -173,12 +178,9 @@ inline constexpr std::array<PerformanceMove, 27> kPerformanceMoves{{
 inline void applyPerformance(std::array<float, kParamCount>& played, const Performance& perf) noexcept {
     const auto at = [&played](ParamId id) -> float& { return played[static_cast<std::size_t>(id)]; };
     const auto v = [&played](ParamId id) { return static_cast<double>(played[static_cast<std::size_t>(id)]); };
-    const double curve = v(ParamId::pitchCurve);
-    const double curvePlayed = perf::pitchCurve(curve, perf.punch);
-    at(ParamId::pitchTime) = static_cast<float>(
-        perf::dropTimeMs(perf::dropTauSeconds(v(ParamId::pitchTime), curve, perf.punch), curvePlayed));
+    at(ParamId::pitchTime) = static_cast<float>(perf::dropSeconds(v(ParamId::pitchTime), perf.punch) * 1000.0);
     at(ParamId::pitchDrop) = static_cast<float>(perf::pitchDropSt(v(ParamId::pitchDrop), perf.punch));
-    at(ParamId::pitchCurve) = static_cast<float>(curvePlayed);
+    at(ParamId::pitchCurve) = static_cast<float>(perf::pitchCurve(v(ParamId::pitchCurve), perf.punch));
     at(ParamId::bodyDecay) =
         static_cast<float>(perf::bodyTauSeconds(v(ParamId::bodyDecay), perf.tight) * kLn1000 * 1000.0);
     at(ParamId::bodyFm) = static_cast<float>(perf::bodyFm(v(ParamId::bodyFm), perf.punch, perf.metal));

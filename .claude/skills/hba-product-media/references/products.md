@@ -146,7 +146,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   after a few seconds: read its real rect from each take log (it stayed at (1240, 540) in this round).
 - Don't claim "16-grain": only the commit title says it. The Freeze plays the print as overlapping grains (Overlap tape).
 
-## Datum (PR #109; re-prepared on the studio kit 2026-12-02) — examples/datum (the old pre-kit set shapes)
+## Datum (PR #109; re-shot on the studio kit 2026-12-02) — examples/datum (the old pre-kit set shapes)
 - The kicks come from a MIDI clip, not from the sequencer. Since the kit port `seqRun` is a setup parameter
   (`automatable = false`), so Live has no lane for it: a gate automation on it never reaches the plug-in (the Neuro take
   recorded digital silence). Setting `seqRun` 1 in the state is no fix either: with the transport stopped the sequencer
@@ -231,7 +231,6 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   take `onset` by hand (1.55 s; Play landed 1.53-1.60 s after the recording started on the other takes).
 - Captions: Corpus's cursor tracks brightness and roughness; Sculpt's picture is the time-sculpture grid with a playhead.
   Details at (640, 520) cut the left text column at the edge, as for Livecut.
-
 ## Not yet treated
 - Ligature: no QA set yet — clone a device and add profiles.json + preset2state entries first.
 - Ligature's editor is 1240 pt wide, so a full view comes out at 2480 px, under the site's 2560 minimum for full

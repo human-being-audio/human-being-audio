@@ -84,13 +84,21 @@ TEST_CASE("Time parameters are what their text says", "[core]") {
     CHECK(sb::perf::shellTauSeconds(2000.0, 0.0, 0.0) * sb::kLn1000 == Catch::Approx(2.0));
     CHECK(sb::perf::wireTauSeconds(500.0, 0.0) * sb::kLn1000 == Catch::Approx(0.5));
     CHECK(sb::perf::duckTauSeconds(100.0) * sb::kLn1000 == Catch::Approx(0.1));
-    // The drop's time is where its pitch offset, its curve included, has fallen to 1/1000 of the drop.
-    for (double curve : {0.0, 0.3, 0.55, 1.0}) {
-        const double tau = sb::perf::dropTauSeconds(40.0, curve, 0.0);
-        const double exponent = sb::perf::pitchCurveExponent(curve);
-        CHECK(sb::pitchOffsetSt(0.040, 20.0, tau, exponent) == Catch::Approx(0.020).epsilon(1e-9));
-        CHECK(sb::perf::dropTimeMs(tau, curve) == Catch::Approx(40.0));
+    // The drop's time is where its pitch offset has fallen to 1/1000 of the drop, whatever its curve; the curve
+    // shapes the way there (50% an exponential, below it holding the pitch up longer, above it snapping down sooner).
+    CHECK(sb::perf::dropSeconds(40.0, 0.0) == Catch::Approx(0.040));
+    CHECK(sb::perf::dropSeconds(40.0, 1.0) == Catch::Approx(0.026)); // full Punch: x0.65
+    CHECK(sb::perf::dropShapeExponent(0.5) == Catch::Approx(1.0));
+    double before = 21.0;
+    for (double curve : {0.0, 0.3, 0.5, 0.55, 1.0}) {
+        const double shape = sb::perf::dropShapeExponent(curve);
+        CHECK(sb::pitchOffsetSt(0.0, 20.0, 0.040, shape) == Catch::Approx(20.0));
+        CHECK(sb::pitchOffsetSt(0.040, 20.0, 0.040, shape) == Catch::Approx(0.020).epsilon(1e-9));
+        const double quarter = sb::pitchOffsetSt(0.010, 20.0, 0.040, shape);
+        CHECK(quarter < before); // a higher curve is further down a quarter of the way in
+        before = quarter;
     }
+    CHECK(sb::pitchOffsetSt(0.010, 20.0, 0.040, 1.0) == Catch::Approx(20.0 * std::pow(1000.0, -0.25)));
     // Tight scales every decay by 2.45 at -100% and 1/2.45 at +100%.
     CHECK(sb::perf::decayScale(-1.0) == Catch::Approx(2.45));
     CHECK(sb::perf::decayScale(1.0) == Catch::Approx(1.0 / 2.45));
@@ -199,7 +207,7 @@ TEST_CASE("Version 2 presets parse into today's parameters, sounding the same", 
     REQUIRE(old.has_value());
     const auto& p = old->params;
     CHECK(p.real(sb::ParamId::bodyHz) == 185.0f);
-    CHECK(p.real(sb::ParamId::pitchCurve) == Catch::Approx(0.64f));
+    CHECK(p.real(sb::ParamId::pitchCurve) == 0.5f); // its exponential, which a curve then only steepened
     CHECK(p.real(sb::ParamId::drive) == Catch::Approx(0.46f));
     CHECK(p.real(sb::ParamId::scoopAmt) == Catch::Approx(-0.24f));
     CHECK(p.real(sb::ParamId::punch) == Catch::Approx(0.25f));
@@ -210,8 +218,12 @@ TEST_CASE("Version 2 presets parse into today's parameters, sounding the same", 
     // The time constants then decode to the same time constants now.
     CHECK(sb::perf::bodyTauSeconds(p.real(sb::ParamId::bodyDecay), 0.0) == Catch::Approx(0.146).epsilon(1e-7));
     CHECK(sb::perf::duckTauSeconds(p.real(sb::ParamId::wireDuckMs)) == Catch::Approx(0.010).epsilon(1e-7));
-    CHECK(sb::perf::dropTauSeconds(p.real(sb::ParamId::pitchTime), p.real(sb::ParamId::pitchCurve), 0.0) ==
-          Catch::Approx(0.0105).epsilon(1e-6));
+    // The drop then: exp(-t / 10.5 ms) raised to 1 + 2.4 x 64%, at -60 dB of its depth 28.6 ms in.
+    CHECK(p.real(sb::ParamId::pitchTime) == Catch::Approx(10.5 * sb::kLn1000 / (1.0 + 2.4 * 0.64)).epsilon(1e-6));
+    for (double t : {0.002, 0.010, 0.030})
+        CHECK(sb::pitchOffsetSt(t, 20.0, sb::perf::dropSeconds(p.real(sb::ParamId::pitchTime), 0.0),
+                                sb::perf::dropShapeExponent(p.real(sb::ParamId::pitchCurve))) ==
+              Catch::Approx(20.0 * std::pow(std::exp(-t / 0.0105), 1.0 + 2.4 * 0.64)).epsilon(1e-5));
 }
 
 TEST_CASE("Every factory preset parses strictly, rests its macros, and is not a kick", "[core][presets]") {
