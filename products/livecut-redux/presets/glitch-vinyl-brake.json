@@ -1,18 +1,107 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Vinyl Brake Cut",
     "category": "Glitch",
-    "surface": "Classic",
-    "procedure": "CutProc11",
-    "subdivision": "8",
-    "seed": 15,
-    "fade": 2.5,
-    "fractureProcedure": "TapeCut",
-    "fractureActivity": 0.62,
-    "fractureTapeStartSpeed": 1.0,
-    "fractureTapeEndSpeed": 0.0,
-    "fractureTapeCurve": "Smooth",
-    "fractureTapeCycle": "1 beat",
-    "fractureTapeAlternate": true,
-    "subAnchor": 0.0,
-    "limiter": true
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "CutProc11",
+        "grid": "8",
+        "seed": 15.0,
+        "fade": 2.5,
+        "subAnchor": 0.0,
+        "limiter": true,
+        "reader": "Tape",
+        "grainActivity": 0.62,
+        "tapeStart": 1.0,
+        "tapeEnd": 0.0,
+        "tapeCurve": "Smooth",
+        "tapeCycle": "1 beat",
+        "tapeAlternate": true
+    },
+    "macroNames": [
+        "Choke",
+        "Drag",
+        "Ease",
+        "Reverse",
+        "Ghost",
+        "Anchor",
+        "Dry",
+        "Width"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tapeStart",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tapeEnd",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "reverse",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "ampMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "subAnchor",
+            "amount": 1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.05,
+                    0.4,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "mix",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMax",
+            "amount": 1.0
+        }
+    ]
 }

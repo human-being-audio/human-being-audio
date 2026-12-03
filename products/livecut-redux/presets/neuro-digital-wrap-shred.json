@@ -1,21 +1,95 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Digital Wrap Break Shred",
     "category": "Neuro",
-    "surface": "Classic",
-    "procedure": "SQPusher",
-    "subdivision": "16",
-    "seed": 19,
-    "fade": 2.0,
-    "activity": 0.74,
-    "impactDriveEnabled": true,
-    "impactDriveMode": "Digital Wrap",
-    "impactDriveDb": 14.0,
-    "impactDriveEnvDb": 8.0,
-    "impactDriveRepeatDb": 6.0,
-    "impactDriveMix": 0.72,
-    "impactTransientEnabled": true,
-    "impactTransientAttackDb": 5.5,
-    "impactTransientSustainDb": -3.5,
-    "subAnchor": 115.0,
-    "limiter": true
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "SQPusher",
+        "grid": "16",
+        "seed": 16.0,
+        "fade": 2.0,
+        "activity": 0.74,
+        "driveDb": 14.0,
+        "subAnchor": 115.0,
+        "limiter": true,
+        "driveOn": true,
+        "driveMode": "Digital Wrap",
+        "driveEnv": 8.0,
+        "driveRepeat": 6.0,
+        "driveMix": 0.72,
+        "transientOn": true,
+        "transientAttack": 5.5,
+        "transientSustain": -3.5
+    },
+    "macroNames": [
+        "Shred",
+        "Wrap",
+        "Tight",
+        "Choke",
+        "Clean",
+        "Ghost",
+        "Swing",
+        "Width"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "activity",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "phraseMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "driveDb",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "transientSustain",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "driveChance",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "ampMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMax",
+            "amount": 1.0
+        }
+    ]
 }

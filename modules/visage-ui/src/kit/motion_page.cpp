@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A modulator page's values, laid out the same in every product: the cycle and its speed, its feel and
+// phase, its swing (its sustain when it is an envelope) and depth, in the right-hand column's first three
+// rows, with the shape strip under them. Which of a pair is showing follows the modulator's mode.
+#include <hba/kit/motion.h>
+#include <hba/kit/page.h>
+
+#include <hba/dsp/lane_math.h>
+
+#include <string>
+#include <vector>
+
+namespace hba::kit {
+
+void addMotionValues(Page& page, int curve, const MotionValues& ids) {
+    Context& ctx = page.context();
+    const auto timeOf = [&ctx, curve] { return ctx.model.curveTime(curve); };
+    const auto tempo = [timeOf] {
+        const auto t = timeOf();
+        return !t || t->tempo();
+    };
+    const auto envelope = [timeOf] {
+        const auto t = timeOf();
+        return t && t->mode == hba::dsp::LaneMode::oneShot;
+    };
+
+    Tape* length = ids.length >= 0 ? &page.valueAt(ids.length, "LENGTH", 0, 0) : nullptr;
+    Tape* hz = ids.hz >= 0 ? &page.valueAt(ids.hz, "RATE", 0, 0) : nullptr;
+    if (ids.speed >= 0) {
+        // The speed's scale is its steps: every one a tick it lands on.
+        auto& speed = page.valueAt(ids.speed, "SPEED", 1, 0);
+        speed.setGrid([] {
+            std::vector<Tape::GridTick> ticks;
+            for (std::size_t i = 0; i < hba::dsp::kLaneSpeeds.size(); ++i)
+                ticks.push_back(
+                    {static_cast<float>(hba::dsp::kLaneSpeeds[i]), std::string(hba::dsp::kLaneSpeedLabels[i])});
+            return ticks;
+        });
+    }
+    if (ids.feel >= 0) {
+        auto& feel = page.own<TokenRow>(ctx, ids.feel, 10.5f, 9.0f, 20.0f);
+        page.place(feel, kRightX, kValueTop + kValuePitch + 18.0f, kValueW + 8.0f, 22.0f);
+        page.onDraw = [&page, &ctx, before = std::move(page.onDraw), tempo](visage::Canvas& canvas) {
+            if (before)
+                before(canvas);
+            caps(canvas, ctx, "FEEL", page.px(kRightX), page.px(kValueTop + kValuePitch + 1.0f), page.px(12.0f),
+                 tempo() ? 0.5f : 0.25f, 8.5f);
+        };
+    }
+    if (ids.phase >= 0)
+        page.valueAt(ids.phase, "PHASE", 1, 1);
+    Tape* swing = ids.swing >= 0 ? &page.valueAt(ids.swing, "SWING", 0, 2) : nullptr;
+    Tape* sustain = ids.sustain >= 0 ? &page.valueAt(ids.sustain, "SUSTAIN", 0, 2) : nullptr;
+    if (ids.depth >= 0)
+        page.valueAt(ids.depth, "DEPTH", 1, 2);
+
+    // A tempo cycle shows its length, a free one its rate; an envelope its sustain where the swing was.
+    const auto show = [length, hz, swing, sustain, tempo, envelope] {
+        const bool t = tempo(), env = envelope();
+        if (length)
+            length->setVisible(t || !hz);
+        if (hz)
+            hz->setVisible(!t || !length);
+        if (swing)
+            swing->setVisible(!env || !sustain);
+        if (sustain)
+            sustain->setVisible(env || !swing);
+        return (t ? 1 : 0) + (env ? 2 : 0);
+    };
+    show();
+    if (swing) // swing moves the tempo clocks only: it recedes in Free, Free R and Envelope
+        swing->setRelevant([timeOf] {
+            const auto t = timeOf();
+            return !t || (t->tempo() && t->mode != hba::dsp::LaneMode::oneShot);
+        });
+    page.onTick = [before = std::move(page.onTick), show, was = -1]() mutable {
+        const bool dirty = before ? before() : false;
+        const int now = show();
+        const bool changed = now != was;
+        was = now;
+        return dirty || changed;
+    };
+}
+
+MatrixParts addMatrix(Page& page, float responsesY) {
+    Context& ctx = page.context();
+    auto& responses = page.own<TextButton>(ctx, "Responses", [&ctx] {
+        if (ctx.openMapping)
+            ctx.openMapping(kNoSource, -1);
+    });
+    responses.setJustification(visage::Font::kLeft); // flush with the left column, not centred in its box
+    page.place(responses, kLeftX, responsesY, 120.0f, 28.0f);
+    auto* editor = static_cast<Panel*>(page.adopt(makeMatrixEditor(ctx)));
+    // The caption sits above the matrix, never on its first row.
+    page.place(*editor, kCentreX, 40.0f, kRightX + kRightW - kCentreX, 232.0f);
+    const int slots = ctx.model.routeSlots();
+    const std::string caption = slots == 16   ? std::string("SIXTEEN ROUTES")
+                                : slots == 32 ? std::string("THIRTY-TWO ROUTES")
+                                              : std::to_string(slots) + " ROUTES";
+    page.onDraw = [&page, &ctx, caption, before = std::move(page.onDraw)](visage::Canvas& canvas) {
+        if (before)
+            before(canvas);
+        caps(canvas, ctx, caption, page.px(kCentreX), page.px(24.0f), page.px(12.0f), 0.5f);
+    };
+    return {editor, &responses};
+}
+
+} // namespace hba::kit

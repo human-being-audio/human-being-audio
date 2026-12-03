@@ -1,9 +1,16 @@
 add_library(sb_core STATIC
+    include/sb/anatomy.h
     include/sb/archetypes.h
+    include/sb/formulas.h
     include/sb/modal_models.h
+    include/sb/modulation.h
     include/sb/params.h
+    include/sb/performance.h
     include/sb/preset.h
+    include/sb/telemetry.h
+    src/anatomy.cpp
     src/archetypes.cpp
+    src/modulation.cpp
     src/params.cpp
     src/preset.cpp)
 

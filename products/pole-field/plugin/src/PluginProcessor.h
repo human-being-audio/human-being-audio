@@ -5,6 +5,7 @@
 #include "ImprintStore.h"
 #include "Parameters.h"
 #include "Presets.h"
+#include "RouteStore.h"
 #include "StudioHistory.h"
 #include "pf/engine.h"
 
@@ -13,6 +14,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -21,7 +23,7 @@ namespace pf {
 class PluginProcessor final : public juce::AudioProcessor,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::AsyncUpdater {
-public:
+  public:
     PluginProcessor();
     ~PluginProcessor() override;
 
@@ -30,7 +32,6 @@ public:
     void reset() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
-
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -52,9 +53,18 @@ public:
 
     Params currentParams() const noexcept { return values_.snapshot(); }
 
+    // The modulation matrix and the macros' names (the session's; a preset load replaces them).
+    ModRoutes routes() const { return modulation.routes(); }
+    void setRoutes(const ModRoutes& routes) { modulation.setRoutes(routes); }
+    MacroNames macroNames() const { return modulation.macroNames(); }
+    void setMacroNames(const MacroNames& names) { modulation.setMacroNames(names); }
+
+    // Everything the user can change that a preset carries: one undo step restores it all.
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
-        LaneCurves curves = defaultLaneCurves();
+        ModCurves curves = defaultModCurves();
+        ModRoutes routes = defaultRoutes();
+        MacroNames macroNames = defaultMacroNames();
         ImprintData imprint{};
         std::array<std::string, kNumImprintSlots> imprintLabels{};
         std::string presetName;
@@ -65,6 +75,7 @@ public:
     juce::AudioProcessorValueTreeState state;
     CurveStore curves;
     ImprintStore imprint;
+    RouteStore modulation;
     Presets presets;
     Analysis analysis;
     hba::studio::History<HistorySnapshot> history;
@@ -84,11 +95,12 @@ public:
     double sampleRate_ = 48000.0;
     int blockSize_ = 512;
     std::vector<float> monoScratchR_;
-    std::vector<float> preInMono_;
-    LaneCurves audioCurves_ = defaultLaneCurves();
-    ImprintData audioImprint_ {};
+    std::vector<float> inScratchL_, inScratchR_;
+    ModCurves audioCurves_ = defaultModCurves();
+    ModRoutes audioRoutes_ = defaultRoutes();
+    ImprintData audioImprint_{};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };
 
-}
+} // namespace pf

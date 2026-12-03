@@ -18,6 +18,7 @@
 #include <complex>
 #include <cstdio>
 #include <future>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -54,7 +55,7 @@ ModRoute route(ModSource source, ParamId dest, float amount = 1.0f) { return {so
 
 constexpr int kRateBar = 5;  // 1 bar
 constexpr int kRateHalf = 6; // 1/2
-constexpr int kRateSixteenth = 11;
+constexpr int kRateSixteenth = 9; // 1/16
 constexpr double kBpm = 174.0;
 double quartersToSeconds(double q) { return q * 60.0 / kBpm; }
 
@@ -91,15 +92,16 @@ double subRange(const Setup& s, int note = 29) {
 
 namespace {
 // A patch in which every destination can be heard: every modulator an Envelope that loops (so its
-// phase, depth and sustain all count) on a gentle route of its own, Punch, a ladder filter, a stack of
-// three, notches, a decaying amp envelope, two tied notes at velocity 0.7 that glide, and a release.
+// phase, depth, sustain and speed all count) on a gentle route of its own, Punch, a ladder filter, a stack of
+// three, notches, a decaying amp envelope, two tied notes at velocity 0.7 that glide, and a release. Swing
+// delays the tempo clocks (Sync and Retrig), not an Envelope's, so a swing's row retriggers its modulator.
 struct TablePatch {
     Setup setup;
     std::vector<NoteEvent> events;
     long long frames = 0;
 };
 
-TablePatch tablePatch() {
+TablePatch tablePatch(std::optional<ParamId> dest = std::nullopt) {
     TablePatch t;
     Setup& s = t.setup;
     s = still();
@@ -122,6 +124,8 @@ TablePatch tablePatch() {
         p[modParam(i, ModField::sustain)] = 0.6f;
         p[modParam(i, ModField::loop)] = 1.0f;
         s.routes[static_cast<std::size_t>(i)] = route(modulatorSource(i), gentle[i], 0.3f);
+        if (dest == modParam(i, ModField::swing))
+            p[modParam(i, ModField::mode)] = static_cast<float>(ModMode::retrig);
     }
     const double fs = s.sampleRate;
     t.events = {{0, 29, true, 0.0f, false, 0.7f},
@@ -145,13 +149,18 @@ TEST_CASE("every destination is moved, audibly and within range, by a modulator 
     // same patch without it: the output changes for at least one sign of each, stays finite and under the
     // ceiling, the destination as played stays in its range, and the result does not depend on the block
     // size. One path applies every route, so this covers the matrix.
-    const TablePatch base = tablePatch();
-    const auto reference = render(base.setup, base.events, base.frames);
-    REQUIRE(allFinite(reference.left));
+    const TablePatch plain = tablePatch();
+    const auto plainReference = render(plain.setup, plain.events, plain.frames);
+    REQUIRE(allFinite(plainReference.left));
     std::vector<std::future<DestResult>> jobs;
     for (int d = 0; d < kModDestCount; ++d) {
-        jobs.push_back(std::async(std::launch::async, [d, &base, &reference] {
+        jobs.push_back(std::async(std::launch::async, [d, &plain, &plainReference] {
             const auto& info = kModDests[static_cast<std::size_t>(d)];
+            // A swing's row plays its own patch, against its own reference.
+            const TablePatch base = tablePatch(info.param);
+            const bool own = base.setup.params.values != plain.setup.params.values;
+            const Rendered ownReference = own ? render(base.setup, base.events, base.frames) : Rendered{};
+            const Rendered& reference = own ? ownReference : plainReference;
             DestResult r;
             r.key = std::string(spec(info.param).key);
             const auto id = static_cast<std::size_t>(info.param);

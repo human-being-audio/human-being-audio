@@ -7,6 +7,8 @@
 #include "engine/CutProcedures.h"
 #include "engine/RealtimeAssert.h"
 
+#include <lc/telemetry.h>
+
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -57,6 +59,7 @@ void Loops::chooseBlock(Random&, const CutParameters& params, const BlockContext
         cut.fade = false; // joins crossfade, and the track is the input itself
         cut.loopLevel = static_cast<std::uint8_t> (level);
         cuts.push_back (cut);
+        cuts.kind = level > 0 ? lc::BlockKind::loop : lc::BlockKind::track;
     };
 
     const auto unitsPerBar = static_cast<double> (context.unitsPerBar);

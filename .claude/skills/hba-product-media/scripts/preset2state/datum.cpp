@@ -1,5 +1,7 @@
-// Datum factory preset -> plug-in state rows: @name, @bundle (the serialised preset Datum keeps in
-// DatumStateJson), then key<TAB>value<TAB>display name.
+// Datum (studio kit) factory preset -> plug-in state rows: @name, @bundle (the serialised preset Datum keeps in
+// DatumStateJson), @routes / @modCurves / @macroNames (what DatumRoutesJson, DatumModCurvesJson and
+// DatumMacroNamesJson hold: without DatumRoutesJson the plug-in takes the session for a Datum 1.x one and migrates
+// it, and without the others it loads the default curves and macro names), then key<TAB>value<TAB>display name.
 #include "dt/params.h"
 #include "dt/preset.h"
 #include <fstream>
@@ -9,10 +11,14 @@ int main(int, char** argv) {
     std::ifstream in(argv[1]); std::stringstream ss; ss << in.rdbuf();
     std::string err; const auto p = dt::parsePreset(ss.str(), &err);
     if (!p) { std::cerr << err << "\n"; return 1; }
-    std::string bundle = dt::serializePreset(*p);
-    for (auto& c : bundle)
-        if (c == '\n' || c == '\t') c = ' ';  // keep the bundle on one row
-    std::cout << "@name\t" << p->name << "\n@bundle\t" << bundle << "\n";
+    const auto oneRow = [](std::string text) {
+        for (auto& c : text)
+            if (c == '\n' || c == '\t') c = ' ';
+        return text;
+    };
+    std::cout << "@name\t" << p->name << "\n@bundle\t" << oneRow(dt::serializePreset(*p)) << "\n@routes\t"
+              << oneRow(dt::serializeRoutes(p->routes)) << "\n@modCurves\t" << oneRow(dt::serializeModCurves(p->curves))
+              << "\n@macroNames\t" << oneRow(dt::serializeMacroNames(p->macroNames)) << "\n";
     for (std::size_t i = 0; i < dt::kParamCount; ++i) {
         const auto& s = dt::kParamSpecs[i];
         std::cout << s.key << "\t" << p->params.values[i] << "\t" << s.name << "\n";

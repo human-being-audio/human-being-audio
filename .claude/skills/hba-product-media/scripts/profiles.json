@@ -1,33 +1,90 @@
 {
-  "_doc": "How make_live_set.py builds each product's Live device. vst3: the plug-in name Live shows. qa: the Live-saved QA set it copies the device from (a folder '<qa> Project/<qa>.als' under qaSets). root: the APVTS state tag. nameAttr: root attribute holding the preset name. metaAttrs: root attribute <- @meta row of preset2state. metaChildAttrs: [child tag, attribute, @meta row]. jsonAttr: root attribute holding a JSON bundle (spec 'bundle' entries override keys). strip: child elements removed before parsing (they carry data Live's copy doesn't need or that ElementTree can't parse). setAttrs / clearAttrPrefixes: reset session-only state. laneOffset: Live numbers a device's automation envelopes from 1, or from 4 when the plug-in has a sidechain bus (Device On + sidechain entries come first). cloneFrom + cid: for a plug-in with no QA set, copy another studio device and swap the class ID.",
+  "_doc": "How make_live_set.py builds each product's Live device. vst3: the plug-in name Live shows. qa: the Live-saved QA set it copies the device from (a folder '<qa> Project/<qa>.als' under qaSets). root: the APVTS state tag. nameAttr: root attribute holding the preset name. metaAttrs: root attribute <- @meta row of preset2state. metaLinesAttrs: the same for a multi-line value whose breaks the row prints as a literal \\n (Cutline's macro names). metaChildAttrs: [child tag, attribute, @meta row]. jsonAttr: root attribute holding a JSON bundle (spec 'bundle' entries override keys). strip: child elements removed before parsing (they carry data Live's copy doesn't need or that ElementTree can't parse). setAttrs / clearAttrPrefixes: reset session-only state. laneOffset: Live numbers a device's automation envelopes from 1, or from 4 when the plug-in has a sidechain bus (Device On + sidechain entries come first). dropUnknownParams: remove PARAMs the preset's plug-in version doesn't have (a QA set from an older version). cloneFrom + cid: for a plug-in with no QA set, copy another studio device and swap the class ID.",
   "qaSets": "/Users/seandearnaley/Documents/Codex/2026-11-27/hba-release-qualification/mac-signed-sets",
   "liveTemplate": "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Builtin/Templates/DefaultLiveSet.als",
   "midiClipFrom": "tract-form",
   "audioClipFrom": "livecut-redux",
   "products": {
-    "livecut-redux": {"vst3": "Livecut Redux", "qa": "livecut-redux", "root": "Livecut", "laneOffset": 1},
-    "tract-form": {"vst3": "Tract Form", "qa": "tract-form", "root": "TractForm", "nameAttr": "presetName", "laneOffset": 1},
+    "livecut-redux": {
+      "vst3": "Livecut Redux", "qa": "livecut-redux", "root": "Livecut", "nameAttr": "presetName", "laneOffset": 1,
+      "setAttrs": {"livecutState": "3"},
+      "dropUnknownParams": true,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [
+        ["LivecutModCurves", "lane1Curve", "lane1Curve"],
+        ["LivecutModCurves", "lane2Curve", "lane2Curve"]
+      ]
+    },
+    "tract-form": {
+      "vst3": "Tract Form", "qa": "tract-form", "root": "TractForm", "nameAttr": "presetName", "laneOffset": 1,
+      "dropUnknownParams": true,
+      "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve",
+                    "lane4Curve": "lane4Curve", "lane5Curve": "lane5Curve", "lane6Curve": "lane6Curve"},
+      "metaLinesAttrs": {"macroNames": "macroNames"}
+    },
     "pole-field": {
       "vst3": "Pole Field", "qa": "pole-field", "root": "PoleField", "nameAttr": "presetName", "laneOffset": 4,
-      "setAttrs": {"imprintData": "{\"slots\":[null,null,null,null]}"}, "clearAttrPrefixes": ["imprintName"]
+      "setAttrs": {"imprintData": "{\"slots\":[null,null,null,null]}"}, "clearAttrPrefixes": ["imprintName"],
+      "dropUnknownParams": true, "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["PoleFieldModCurves", "lane1Curve", "lane1Curve"], ["PoleFieldModCurves", "lane2Curve", "lane2Curve"],
+                         ["PoleFieldModCurves", "lane3Curve", "lane3Curve"], ["PoleFieldModCurves", "lane4Curve", "lane4Curve"]]
     },
-    "cutline": {"vst3": "Cutline", "qa": "cutline", "root": "Cutline", "nameAttr": "presetName", "metaAttrs": {"grooveBank": "bank"}, "laneOffset": 1},
+    "cutline": {
+      "vst3": "Cutline", "qa": "cutline", "root": "Cutline", "nameAttr": "presetName", "laneOffset": 1, "setAttrs": {"format": "3"},
+      "metaAttrs": {"grooveBank": "bank", "modMatrix": "matrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve"},
+      "metaLinesAttrs": {"macroNames": "macroNames"}
+    },
     "torus-glide": {
       "vst3": "Torus Glide", "qa": "torus-glide", "root": "TorusGlide", "nameAttr": "TorusGlidePresetName", "laneOffset": 1,
-      "metaChildAttrs": [["TorusGlideMatrix", "json", "matrix"], ["TorusGlideCurves", "lane1Curve", "lane1Curve"], ["TorusGlideCurves", "lane2Curve", "lane2Curve"]]
+      "strip": ["TorusGlideCurves"], "dropUnknownParams": true, "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["TorusGlideMatrix", "json", "matrix"], ["TorusGlideModCurves", "lane1Curve", "lane1Curve"],
+                         ["TorusGlideModCurves", "lane2Curve", "lane2Curve"], ["TorusGlideModCurves", "lane3Curve", "lane3Curve"],
+                         ["TorusGlideModCurves", "lane4Curve", "lane4Curve"]]
     },
-    "strike-body": {"vst3": "Strike Body", "qa": "strike-body", "root": "StrikeBody", "nameAttr": "StrikeBodyPresetName", "laneOffset": 1},
+    "strike-body": {
+      "vst3": "Strike Body", "qa": "strike-body", "root": "StrikeBody", "nameAttr": "StrikeBodyPresetName", "laneOffset": 1,
+      "dropUnknownParams": true,
+      "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve"},
+      "metaLinesAttrs": {"macroNames": "macroNames"}
+    },
     "lineage": {
       "vst3": "Lineage", "qa": "lineage", "root": "Lineage", "nameAttr": "LineagePresetName", "laneOffset": 1, "strip": ["Print"],
+      "dropUnknownParams": true, "metaAttrs": {"modMatrix": "modMatrix"}, "metaLinesAttrs": {"macroNames": "macroNames"},
       "metaChildAttrs": [["LineageCurves", "lane1Curve", "lane1Curve"], ["LineageCurves", "lane2Curve", "lane2Curve"],
-                         ["LineageCurves", "lane3Curve", "lane3Curve"], ["LineageCurves", "lane4Curve", "lane4Curve"]]
+                         ["LineageCurves", "lane3Curve", "lane3Curve"], ["LineageCurves", "lane4Curve", "lane4Curve"],
+                         ["LineageCurves", "lane5Curve", "lane5Curve"], ["LineageCurves", "lane6Curve", "lane6Curve"]]
     },
     "datum": {
       "vst3": "Datum", "qa": "datum", "root": "Datum", "nameAttr": "DatumPresetName", "laneOffset": 4, "strip": ["ClickSample"],
-      "jsonAttr": {"attr": "DatumStateJson", "meta": "bundle"}
+      "dropUnknownParams": true,
+      "jsonAttr": {"attr": "DatumStateJson", "meta": "bundle"},
+      "metaAttrs": {"DatumRoutesJson": "routes", "DatumModCurvesJson": "modCurves", "DatumMacroNamesJson": "macroNames"}
+    },
+    "valence": {
+      "vst3": "Valence", "root": "Valence", "nameAttr": "ValencePresetName", "laneOffset": 1,
+      "metaAttrs": {"ValenceMatrix": "matrix", "ValenceMatrixMaps": "maps"}, "metaLinesAttrs": {"ValenceMacroNames": "macroNames"},
+      "metaChildAttrs": [["ValenceCurves", "lane1Curve", "lane1Curve"], ["ValenceCurves", "lane2Curve", "lane2Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-566C6E63"
+    },
+    "continuum": {
+      "vst3": "Continuum", "root": "Continuum", "nameAttr": "ContinuumPresetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve",
+                    "lane4Curve": "lane4Curve", "lane5Curve": "lane5Curve", "lane6Curve": "lane6Curve"},
+      "metaLinesAttrs": {"macroNames": "macroNames"},
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-436E746D"
+    },
+    "valence": {
+      "vst3": "Valence", "root": "Valence", "nameAttr": "ValencePresetName", "laneOffset": 1,
+      "metaAttrs": {"ValenceMatrix": "matrix", "ValenceMatrixMaps": "maps"}, "metaLinesAttrs": {"ValenceMacroNames": "macroNames"},
+      "metaChildAttrs": [["ValenceCurves", "lane1Curve", "lane1Curve"], ["ValenceCurves", "lane2Curve", "lane2Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-566C6E63"
     },
     "prism-vein": {
-      "vst3": "Prism Vein", "root": "PrismVein", "nameAttr": "PrismVeinPresetName", "metaAttrs": {"PrismVeinChordMask": "mask"}, "laneOffset": 4,
+      "vst3": "Prism Vein", "root": "PrismVein", "nameAttr": "PrismVeinPresetName", "laneOffset": 4,
+      "metaAttrs": {"chords": "chords", "modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["PrismVeinModCurves", "lane1Curve", "lane1Curve"], ["PrismVeinModCurves", "lane2Curve", "lane2Curve"],
+                         ["PrismVeinModCurves", "lane3Curve", "lane3Curve"], ["PrismVeinModCurves", "lane4Curve", "lane4Curve"]],
+      "setAttrs": {"PrismVeinState": "2"},
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-5072766E"
     }
   }

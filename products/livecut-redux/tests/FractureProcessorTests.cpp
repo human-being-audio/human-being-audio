@@ -5,6 +5,7 @@
 #include "engine/AllocationCounter.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <memory>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -46,22 +47,21 @@ void set (LivecutAudioProcessor& processor, const char* id, float value)
 
 void configure (LivecutAudioProcessor& processor, bool studio, float family)
 {
-    using namespace livecut::ids;
-    set (processor, mode, studio ? 1.0f : 0.0f);
-    set (processor, procedure, 1.0f);
-    set (processor, straightChance, 1.0f);
-    set (processor, minPhraseBars, 1.0f);
-    set (processor, maxPhraseBars, 1.0f);
-    set (processor, minPan, 0.0f);
-    set (processor, maxPan, 0.0f);
-    set (processor, fractureProcedure, family);
-    set (processor, fractureTapeStartSpeed, 1.0f);
-    set (processor, fractureTapeEndSpeed, .2f);
-    set (processor, fractureFrequencyEnabled, 1.0f);
-    set (processor, fractureFrequencyMode, 1.0f);
-    set (processor, fractureFrequencyHz, 173.0f);
-    set (processor, fractureFrequencyEnvHz, 70.0f);
-    set (processor, fractureFrequencyRepeatHz, -90.0f);
+    set(processor, "mode", studio ? 1.0f : 0.0f);
+    set(processor, "procedure", 1.0f);
+    set(processor, "warpSlices", 1.0f);
+    set(processor, "phraseMin", 1.0f);
+    set(processor, "phraseMax", 1.0f);
+    set(processor, "panMin", 0.0f);
+    set(processor, "panMax", 0.0f);
+    set(processor, "reader", family);
+    set(processor, "tapeStart", 1.0f);
+    set(processor, "tapeEnd", .2f);
+    set(processor, "shiftOn", 1.0f);
+    set(processor, "shiftMode", 1.0f);
+    set(processor, "shiftHz", 173.0f);
+    set(processor, "shiftEnv", 70.0f);
+    set(processor, "shiftRepeat", -90.0f);
 }
 
 float input (int frame, int channel)
@@ -141,10 +141,10 @@ TEST_CASE ("Studio Tape and Frequency render their original delayed setting and 
     for (auto* processor : { &live, &studio })
     {
         configure (*processor, processor == &studio, 2.0f);
-        set (*processor, livecut::ids::wet, .65f);
-        set (*processor, livecut::ids::outputTrim, -3.0f);
-        set (*processor, livecut::ids::impactFilterEnabled, 1.0f);
-        set (*processor, livecut::ids::impactFilterCutoff, 1100.0f);
+        set(*processor, "mix", .65f);
+        set(*processor, "output", -3.0f);
+        set(*processor, "filterOn", 1.0f);
+        set(*processor, "filterCutoff", 1100.0f);
         processor->prepareToPlay (rate, 137);
     }
     FractureHead liveHead, studioHead;
@@ -162,11 +162,11 @@ TEST_CASE ("Studio Tape and Frequency render their original delayed setting and 
         if (frame == 137 * 19)
             for (auto* processor : { &live, &studio })
             {
-                set (*processor, livecut::ids::fractureTapeEndSpeed, .8f);
-                set (*processor, livecut::ids::fractureTapeCurve, 0.0f);
-                set (*processor, livecut::ids::fractureFrequencyMode, 0.0f);
-                set (*processor, livecut::ids::fractureFrequencyHz, -137.0f);
-                set (*processor, livecut::ids::fractureFrequencyEnvHz, 123.0f);
+                set(*processor, "tapeEnd", .8f);
+                set(*processor, "tapeCurve", 0.0f);
+                set(*processor, "shiftMode", 0.0f);
+                set(*processor, "shiftHz", -137.0f);
+                set(*processor, "shiftEnv", 123.0f);
             }
         juce::AudioBuffer<float> buffer (2, count);
         fill (buffer, frame);
@@ -206,9 +206,9 @@ TEST_CASE ("Fracture Hold retains the post Frequency wet chain and Capture retai
     useClassicSurface (unmodulated);
     for (auto* candidate : { &processor, &wetReference, &unmodulated })
         configure (*candidate, studio, family);
-    set (processor, livecut::ids::wet, .35f);
-    set (processor, livecut::ids::outputTrim, -6.0f);
-    set (unmodulated, livecut::ids::fractureFrequencyEnabled, 0.0f);
+    set(processor, "mix", .35f);
+    set(processor, "output", -6.0f);
+    set(unmodulated, "shiftOn", 0.0f);
     for (auto* candidate : { &processor, &wetReference, &unmodulated })
         candidate->prepareToPlay (rate, 137);
     FractureHead head, wetHead, unmodulatedHead;
@@ -224,10 +224,10 @@ TEST_CASE ("Fracture Hold retains the post Frequency wet chain and Capture retai
     {
         if (frame == barFrames)
         {
-            set (processor, livecut::ids::hold, 1.0f);
+            set(processor, "hold", 1.0f);
             // Heard Hold must retain the already effected wet phrase even
             // when the live chain's Frequency control is subsequently disabled.
-            set (processor, livecut::ids::fractureFrequencyEnabled, 0.0f);
+            set(processor, "shiftOn", 0.0f);
         }
         if (frame == latency + barFrames)
             captured = processor.getCaptureService().rolling().acquireLatest();
@@ -276,12 +276,13 @@ TEST_CASE ("Fracture Hold retains the post Frequency wet chain and Capture retai
 
 TEST_CASE ("Zero speed Tape reaches the processor output as silence rather than held input", "[fracture][processor][tape-zero]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useLayoutDefaults(processor);
     useClassicSurface (processor);
     configure (processor, false, 2.0f);
-    set (processor, livecut::ids::fractureTapeStartSpeed, 0.0f);
-    set (processor, livecut::ids::fractureTapeEndSpeed, 0.0f);
+    set(processor, "tapeStart", 0.0f);
+    set(processor, "tapeEnd", 0.0f);
     processor.prepareToPlay (rate, 137);
     FractureHead head;
     processor.setPlayHead (&head);

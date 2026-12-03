@@ -2,6 +2,7 @@
 #include "cl/groove_state.h"
 #include "cl/hits.h"
 #include "cl/resolve.h"
+#include "cl/engine.h"
 #include "cl/smf.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -100,7 +101,7 @@ TEST_CASE("Export writes the pattern once through at the current Rate", "[smf]")
     for (int rate = 0; rate < 3; ++rate) {
         Params p;
         p[ParamId::seqRate] = static_cast<float>(rate);
-        const Smf smf = parse(exportSmf(p, defaultLaneCurves(), HeldNotes{}, 172.0, 0, bank));
+        const Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 172.0, 0, bank));
         INFO("rate " << rate);
         CHECK(smf.ppq == 960);
         CHECK(smf.endTick == (rate == 0 ? 7680u : (rate == 1 ? 3840u : 1920u)));
@@ -120,7 +121,7 @@ TEST_CASE("Export plays what resolveBar reports, with Density and Dynamics appli
         p[ParamId::density] = density;
         p[ParamId::dynamics] = 0.8f;
         p[ParamId::noteMap] = static_cast<float>(NoteMap::chromatic);
-        const Smf smf = parse(exportSmf(p, defaultLaneCurves(), HeldNotes{}, 140.0, 0, bank));
+        const Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 140.0, 0, bank));
 
         int expected = 0;
         for (int bar = 0; bar < 2; ++bar) {
@@ -140,20 +141,28 @@ TEST_CASE("Export plays what resolveBar reports, with Density and Dynamics appli
     }
 }
 
-TEST_CASE("The last bar of an export has the fill when Fill is not Off", "[smf]") {
+TEST_CASE("An export fills the bars the engine fills, over the fill's cycle", "[smf]") {
     const GrooveBank bank = exportBank();
     Params p;
     p[ParamId::noteMap] = static_cast<float>(NoteMap::chromatic); // snare is note 37
-    Smf smf = parse(exportSmf(p, defaultLaneCurves(), HeldNotes{}, 140.0, 0, bank));
+    Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 140.0, 0, bank));
     CHECK(smf.endTick == 7680u);
     CHECK(count(smf, 37, 3840u, 7680u) == 2); // the main pattern's backbeats in bar 2
 
-    p[ParamId::fillEvery] = 2.0f;
-    smf = parse(exportSmf(p, defaultLaneCurves(), HeldNotes{}, 140.0, 0, bank));
+    p[ParamId::fillEvery] = 1.0f; // every 2 bars: the engine fills bar 2
+    smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 140.0, 0, bank));
+    CHECK(smf.endTick == 7680u);
     CHECK(count(smf, 37, 0u, 3840u) == 2);            // bar 1 is untouched
     CHECK(count(smf, 37, 3840u, 3840u + 1920u) == 1); // beat 2 of bar 2, before the fill window
     CHECK(count(smf, 37, 3840u + 1920u, 7680u) == 3); // the drawn fill replaces the snare lane's last two beats
     CHECK(count(smf, 36, 3840u + 1920u, 7680u) == 1); // the kick draws nothing in the fill and plays through
+
+    // Every 4 bars on a 2-bar pattern: the clip is the fill's four bars, and only bar 4 fills, as the engine plays it.
+    p[ParamId::fillEvery] = 2.0f;
+    smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 140.0, 0, bank));
+    CHECK(smf.endTick == 15360u);
+    CHECK(count(smf, 37, 3840u + 1920u, 7680u) == 1);   // bar 2 plays the pattern
+    CHECK(count(smf, 37, 11520u + 1920u, 15360u) == 3); // bar 4 plays the fill
 }
 
 TEST_CASE("A hit before bar 1 or after the last bar wraps to the other end of the clip", "[smf]") {
@@ -166,7 +175,7 @@ TEST_CASE("A hit before bar 1 or after the last bar wraps to the other end of th
     bank.scenes[0].lanes[1].steps[15].layer = Layer::core;
     bank.scenes[0].lanes[1].steps[15].nudge = 24; // lands on the next bar's downbeat
     Params p;
-    const Smf smf = parse(exportSmf(p, defaultLaneCurves(), HeldNotes{}, 120.0, 0, bank));
+    const Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 120.0, 0, bank));
     REQUIRE(smf.noteOns.size() == 3);
     CHECK(count(smf, 36, 0u, 1u) == 1);       // the kick itself
     CHECK(count(smf, 36, 3780u, 3840u) == 1); // its grace hit: 0.04 beats before the loop point
@@ -183,7 +192,7 @@ TEST_CASE("Two lanes that share a note on the same step export one note, the lou
     bank.scenes[0].lanes[1].steps[0].layer = Layer::core;
     Params p;
     p[ParamId::noteMap] = static_cast<float>(NoteMap::strikeBody);
-    const Smf smf = parse(exportSmf(p, defaultLaneCurves(), HeldNotes{}, 120.0, 0, bank));
+    const Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 120.0, 0, bank));
     REQUIRE(smf.noteOns.size() == 1);
     CHECK(smf.noteOns[0].note == 36);
     CHECK(smf.noteOns[0].velocity == 118);
@@ -197,14 +206,77 @@ TEST_CASE("Slicer export writes the compiled phrase, and Clip Slice writes no no
     held.push(55, 100);
     Params p;
     p[ParamId::engineMode] = static_cast<float>(EngineMode::slicer);
-    Smf smf = parse(exportSmf(p, defaultLaneCurves(), held, 120.0, 0, bank));
+    Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), held, 120.0, 0, bank));
     CHECK(smf.endTick == 3840u);
     CHECK(smf.noteOns.size() == 10); // five lit gate steps, two notes each
     for (const auto& on : smf.noteOns)
         CHECK((on.note == 48 || on.note == 55));
 
     p[ParamId::slicerStyle] = static_cast<float>(SlicerStyle::clipSlice);
-    smf = parse(exportSmf(p, defaultLaneCurves(), held, 120.0, 0, bank));
+    smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), held, 120.0, 0, bank));
     CHECK(smf.noteOns.empty());
     CHECK(smf.endTick == 3840u);
+}
+
+TEST_CASE("The MIDI drag-out holds exactly the notes the engine plays, macros and routes included", "[smf][render]") {
+    // Two bars with every layer and odd steps to swing; no flam or early nudge, so nothing wraps round the clip.
+    GrooveBank bank;
+    Pattern& pattern = bank.scenes[0];
+    pattern = Pattern{};
+    pattern.bars = 2;
+    for (int step = 0; step < 32; ++step) {
+        Step& s = pattern.lanes[4].steps[static_cast<std::size_t>(step)];
+        s.velocity = step % 2 == 0 ? 96 : 56;
+        s.layer = step % 2 == 0 ? Layer::core : (step % 4 == 1 ? Layer::groove : Layer::detail);
+    }
+    for (const int step : {0, 10, 16, 26}) {
+        pattern.lanes[0].steps[static_cast<std::size_t>(step)].velocity = 118;
+        pattern.lanes[0].steps[static_cast<std::size_t>(step)].layer = Layer::core;
+    }
+    pattern.lanes[0].steps[7].velocity = 96;
+    pattern.lanes[0].steps[7].layer = Layer::groove;
+    sanitise(bank);
+    Params p;
+    p[ParamId::density] = 0.2f;
+    p[ParamId::swing] = 0.4f;
+    p[ParamId::noteMap] = static_cast<float>(NoteMap::chromatic);
+    p[macroParam(0)] = 0.7f;
+    ModRoutes routes{};
+    routes[0] = {macroSource(0), destOf(ParamId::density), 1.0f, {}};
+    routes[1] = {macroSource(0), destOf(ParamId::dynamics), 0.3f, {}};
+    const double bpm = 120.0, sr = 48000.0;
+    const Smf smf = parse(exportSmf(p, routes, defaultMotionCurves(), HeldNotes{}, bpm, 0, bank));
+
+    Engine engine;
+    engine.prepare(sr, 256);
+    engine.setGroove(GrooveState(bank));
+    engine.setRoutes(routes);
+    MidiEventBuffer midi;
+    std::vector<SmfNote> played;
+    const double beatsPerSample = bpm / 60.0 / sr;
+    for (int done = 0; done < static_cast<int>(8.0 / beatsPerSample); done += 256) {
+        engine.process(p, {bpm, static_cast<double>(done) * beatsPerSample, true}, midi, nullptr, nullptr, 256);
+        for (int i = 0; i < midi.count; ++i) {
+            const auto& ev = midi.events[static_cast<std::size_t>(i)];
+            if (!ev.isNoteOn())
+                continue;
+            const double beat = static_cast<double>(done + ev.sampleOffset) * beatsPerSample;
+            played.push_back({static_cast<std::uint32_t>(std::llround(beat * kSmfPpq)), ev.data[1], ev.data[2]});
+        }
+    }
+    REQUIRE(played.size() == smf.noteOns.size());
+    REQUIRE(played.size() > 20);
+    const auto byTick = [](const SmfNote& a, const SmfNote& b) {
+        return a.tick != b.tick ? a.tick < b.tick : a.note < b.note;
+    };
+    auto file = smf.noteOns;
+    std::sort(file.begin(), file.end(), byTick);
+    std::sort(played.begin(), played.end(), byTick);
+    for (std::size_t i = 0; i < played.size(); ++i) {
+        INFO("note " << i);
+        CHECK(file[i].note == played[i].note);
+        CHECK(file[i].velocity == played[i].velocity);
+        // Within one sample at 48 kHz (0.04 ticks at 960 PPQ and 120 BPM): the same tick, or the next.
+        CHECK(std::abs(static_cast<int>(file[i].tick) - static_cast<int>(played[i].tick)) <= 1);
+    }
 }

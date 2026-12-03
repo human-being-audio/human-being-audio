@@ -1,0 +1,82 @@
+{
+ "product": "prism-vein",
+ "bpm": 172,
+ "bars": 16,
+ "window": [
+  1240,
+  540
+ ],
+ "laneHeight": 150,
+ "name": "Prism Vein Demo - Lattice",
+ "tracks": [
+  {
+   "kind": "audio",
+   "name": "Reese",
+   "color": 3,
+   "stem": "~/.cache/hba-media/stems/stem-reese.wav",
+   "clip": "Held Reese",
+   "preset": "01-iridescent-nines",
+   "state": {
+    "color": 0.6
+   },
+   "params": {
+    "color": 0.5,
+    "macro1": 0.15,
+    "macro5": 0.0
+   },
+   "automation": {
+    "color": [
+     [
+      0,
+      0.5
+     ],
+     [
+      32,
+      0.7
+     ],
+     [
+      64,
+      0.58
+     ]
+    ],
+    "macro1": [
+     [
+      0,
+      0.15
+     ],
+     [
+      32,
+      0.8
+     ],
+     [
+      64,
+      0.4
+     ]
+    ],
+    "macro5": [
+     [
+      0,
+      0.0
+     ],
+     [
+      24,
+      0.1
+     ],
+     [
+      48,
+      0.7
+     ],
+     [
+      64,
+      0.3
+     ]
+    ]
+   },
+   "lanes": [
+    "color",
+    "macro1",
+    "macro5"
+   ]
+  }
+ ]
+}

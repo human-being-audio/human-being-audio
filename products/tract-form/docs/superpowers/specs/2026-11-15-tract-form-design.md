@@ -243,7 +243,7 @@ macros' names are session state, not parameters ("Modulation").
 | `ceiling` | Ceiling | −12–0 dB | −0.3 |
 | `quality` | Quality | 2×, 4×, 8× | 4× |
 | `mod{1..6}On` | Mod | off/on | on |
-| `mod{1..6}Rate` | Rate | 32 bars … 1/32, below | 1/8, 1/4, 1/8, 1/2, 1/2, 2 bars |
+| `mod{1..6}Rate` | Rate | 32 bars … 1/32 straight, below | 1/8, 1/4, 1/8, 1/2, 1/2, 2 bars |
 | `mod{1..6}Phase` | Phase | 0–360° | 0, 90, 180, 270, 0, 0 |
 | `mod{1..6}Depth` | Depth | −1–1 | 0.62, 0.79, 0.46, 0.38, 1, 1 |
 | `mod{1..6}Shape` | Shape | Sine, Triangle, Ramp up, Ramp down, Square, Steps, Custom, Drift, ADSR | Sine; ADSR, Drift for 5, 6 |
@@ -253,6 +253,9 @@ macros' names are session state, not parameters ("Modulation").
 | `mod{1..6}Hz` | Hz | 0.01–20 Hz, log | 0.5 |
 | `mod{1..6}Sustain` | Sustain | 0–1 of the cycle | 1; 0.7 for 5 |
 | `mod{1..6}Loop` | Loop | off/on | off |
+| `mod{1..6}Feel` | Feel | Straight, Dotted, Triplet | Straight |
+| `mod{1..6}Speed` | Speed | ÷4–×4, log, played in steps | ×1 |
+| `mod{1..6}Swing` | Swing | 50–75 % | 50 % |
 | `playMode` | Play mode | Mono, Legato | Legato |
 | `glideMode` | Portamento | Always, Legato | Legato |
 | `bendRange` | Bend range | ±2, 7, 12, 24, 48 st | ±2 |
@@ -265,8 +268,18 @@ record it.
 
 Six modulators, a matrix of 32 routes, and eight macros ("Revision 2, pass 2").
 
-**Modulators.** Rates: 32 bars, 16 bars, 8 bars, 4 bars, 2 bars, 1 bar, 1/2, 1/4,
-1/4T, 1/8, 1/8T, 1/16, 1/16T, 1/32. `Steps` holds eight values per cycle from a
+**Modulators.** Rates, the cycle in straight note values: 32 bars, 16 bars, 8 bars, 4 bars, 2 bars,
+1 bar, 1/2, 1/4, 1/8, 1/16, 1/32. **Feel** stretches it: Dotted ×1.5, Triplet ×2/3 (1/8 Triplet is the
+old 1/8T). **Speed** reads the cycle faster or slower in musical steps (÷4, ÷3, ÷2, ÷1.5, ×1, ×1.5, ×2,
+×3, ×4; a value between two plays the nearer by ratio, and shows that step), in either clock domain (it
+multiplies a Free rate too), so the shape stays on the grid wherever it is set or swept; a follower plays
+its leader's cycle at its ratio and its own speed. **Swing** delays every second sixteenth of the tempo
+clocks (Sync and Retrig) to `swing` of the pair (50 % straight, 2/3 a triplet shuffle, 75 % the most) and
+leaves every eighth in place. Feel, speed and swing are the studio's shared lane time (`hba/dsp/lane_math.h`);
+at their defaults they change nothing, bit for bit. Speed and swing are destinations (speed on the octaves
+scale, two octaves at full depth: ÷4–×4). The engine reports each modulator's time as it plays it and the
+clock it reads (`ModulationState::modTime`, `modClock`), from which the editor draws its grid and playhead.
+`Steps` holds eight values per cycle from a
 fixed hash of the modulator and step index, so each has its own pattern and it
 repeats identically on every pass. `Drift` eases to a new random level every
 cycle, `ADSR` rises, falls to a plateau at 0.6, holds and releases to zero.
@@ -445,6 +458,21 @@ Hosts: pluginval at strictness 10, `auval -v aumu Trfm Hbmu`.
 Interface: `tf-ui-snapshot` renders the editor headlessly against `FakeModel`;
 `tf-plugin-snapshot` plays a note through the real processor and renders the
 interface from the real analysis, with no host or audio device.
+
+Pictures: each deck picture draws a law in `core` that the engine runs too
+(`tf/filter_law.h`, `sculpt_law.h`, `tract_law.h`, `fold_law.h`, `sub_law.h`), for
+the note playing (F1 before any) at the rate the engine runs it.
+`tests/engine/PictureTruthTests.cpp` plays sines through the engine's own filters,
+bank, tract, folder and sub (`hba/dsp/probe.h`) at 48 kHz × 2 and × 4 and 96 kHz
+× 2 and holds them to the pictures: the Filter, Sculpt and Tract responses within
+0.05 dB (small-signal, bilinear at the oversampled rate, Drive's gain included,
+nothing from the host's Nyquist up; Sculpt shows channel A), the fold on a sine
+within 0.01 of full scale (ADAA2's smoothing), and the sub at the output, Warmth's
+harmonics through the LR4 at the split, within 0.05 dB and 1°. The handles sit on
+their curves: the filter's cutoff (the Notch's on its wall at 0.9 × the cutoff;
+a height asks for the Resonance that makes it), Sculpt's first band (in Bell a
+height asks for the Depth that makes it; in Phaser and Comb Depth follows the
+pointer's travel) and the Tract's first formant.
 
 ## Revision 0.2
 

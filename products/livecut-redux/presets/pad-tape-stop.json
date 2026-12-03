@@ -1,11 +1,130 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Tape Stop",
-    "category": "Pad",
-    "surface": "Pad",
-    "padProgram": "Tape",
-    "padX": 0.6,
-    "padY": 0.55,
-    "padQuantize": "Bar",
-    "subAnchor": 0.0,
-    "limiter": true
+    "category": "Perform",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "phraseMin": 1.0,
+        "phraseMax": 2.0,
+        "procedure": "CutProc11",
+        "seed": 606.0,
+        "grid": "16",
+        "reader": "Tape",
+        "tapeLayout": "Stops",
+        "tapeStop": "2 beats",
+        "tapeDensity": 2.2,
+        "quantize": "Bar",
+        "straight": false,
+        "subAnchor": 0.0,
+        "limiter": true,
+        "driveOn": true,
+        "driveMode": "Drive",
+        "driveDb": 6.0,
+        "driveMix": 0.0,
+        "shiftOn": true,
+        "shiftMode": "Shift",
+        "shiftHz": 2.0,
+        "shiftMix": 0.0
+    },
+    "macroNames": [
+        "Sparse",
+        "Stops",
+        "Saturate",
+        "Wow",
+        "Flutter",
+        "Grind",
+        "Anchor",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "tapeDensity",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tapeDensity",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "driveMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shiftMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "output",
+            "amount": 0.2
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shiftMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shiftHz",
+            "amount": 0.02
+        },
+        {
+            "source": "Macro 6",
+            "dest": "driveMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "driveDb",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "output",
+            "amount": -0.3
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subAnchor",
+            "amount": 1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.05,
+                    0.4,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
 }

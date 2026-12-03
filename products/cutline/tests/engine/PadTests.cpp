@@ -1035,3 +1035,102 @@ TEST_CASE("releaseAll sends a note-off for every sounding note and does not catc
             CHECK_FALSE(midi.events[static_cast<std::size_t>(i)].isNoteOn());
     }
 }
+
+TEST_CASE("MIDI Slicer: Repeat held from the first block loops the phrase of the chord held, and follows a new chord",
+          "[engine][pads][slicer]") {
+    // Window 1 beat (X < 0.25), anchored on beat 0: every beat replays the phrase's first beat.
+    const auto run = [](bool touch, bool newChord) {
+        Engine eng;
+        eng.prepare(kSr, kBlock);
+        eng.setGroove(GrooveState(GrooveBank{}));
+        for (const int note : {48, 55, 67})
+            eng.inputNoteOn(note, 100, 0.0);
+        bool changed = false;
+        return play(eng, 2.0, [&](double ppq) {
+            if (newChord && !changed && ppq >= 4.0) { // bar 2: another chord
+                changed = true;
+                for (const int note : {48, 55, 67})
+                    eng.inputNoteOff(note, ppq);
+                eng.inputNoteOn(62, 100, ppq);
+            }
+            Params p = padParams(PadProgram::repeat, 0.1f, 0.5f);
+            p[ParamId::engineMode] = static_cast<float>(EngineMode::slicer);
+            p[ParamId::padTouch] = touch ? 1.0f : 0.0f;
+            return p;
+        });
+    };
+    const Run reference = run(false, false);
+    std::vector<NoteOn> firstBeat;
+    for (const auto& on : reference.noteOns)
+        if (beatOf(on) == 0)
+            firstBeat.push_back(on);
+    REQUIRE(!firstBeat.empty());
+
+    const Run held = run(true, false);
+    std::size_t inTwoBars = 0; // the run ends just past beat 8, where the next window's chord starts
+    for (const auto& on : held.noteOns)
+        inTwoBars += beatOf(on) < 8 ? 1u : 0u;
+    CHECK(inTwoBars == firstBeat.size() * 8u);
+    for (int beat = 0; beat < 8; ++beat)
+        CHECK(countInBeat(held, firstBeat.front().note, beat) == countInBeat(reference, firstBeat.front().note, 0));
+    for (std::size_t i = 0; i < firstBeat.size(); ++i) {
+        INFO("note " << i);
+        CHECK(held.noteOns[i].note == firstBeat[i].note);
+        CHECK(held.noteOns[i].sample == firstBeat[i].sample);
+    }
+
+    // The chord changes at bar 2: the loop plays the new one from there.
+    const Run changed = run(true, true);
+    for (const auto& on : changed.noteOns) {
+        INFO("note " << on.note << " at beat " << beatOf(on));
+        if (beatOf(on) >= 5)
+            CHECK(on.note == 62);
+        else if (beatOf(on) < 4)
+            CHECK(on.note != 62);
+    }
+    CHECK(countInBeat(changed, 62, 6) > 0);
+}
+
+TEST_CASE("A struck lane and the pattern on its pitch never overlap: each ends the other where it starts",
+          "[engine][pads]") {
+    // The snare (D2, 38 in the default kit map) on step 1 only: a 16th at 132 BPM is 114 ms, inside a strike's 120.
+    GrooveBank bank;
+    bank.scenes[0] = Pattern{};
+    bank.scenes[0].lanes[1].steps[1].velocity = 100;
+    const auto sixteenth = static_cast<std::int64_t>(std::llround(0.25 * 60.0 / kBpm * kSr));
+    const auto strikeLength = static_cast<std::int64_t>(std::llround(0.12 * kSr));
+    SECTION("struck, then the pattern's snare 114 ms later: the strike ends there, the pattern's runs its length") {
+        Engine eng;
+        eng.prepare(kSr, kBlock);
+        eng.setGroove(GrooveState(bank));
+        eng.strikeLane(1, 110);
+        // take() fails a note-on of a note that is already on.
+        const Run run = play(eng, 0.25, [](double) { return Params{}; });
+        REQUIRE(run.noteOns.size() == 2u);
+        const int note = run.noteOns[0].note;
+        CHECK(run.noteOns[1].note == note);
+        CHECK(std::abs(run.noteOns[1].sample - sixteenth) <= 1);
+        REQUIRE(run.noteOffs.size() == 2u);
+        CHECK(run.noteOffs[0].sample == run.noteOns[1].sample); // the strike, at the pattern's hit
+        CHECK(run.noteOffs[1].sample > strikeLength);           // the pattern's, at its own end: not cut at 120 ms
+    }
+    SECTION("the pattern's snare sounding, then struck: the pattern's lets go, the strike runs its 120 ms") {
+        Engine eng;
+        eng.prepare(kSr, kBlock);
+        eng.setGroove(GrooveState(bank));
+        bool struck = false;
+        const Run run = play(eng, 0.5, [&](double ppq) {
+            if (!struck && ppq >= 0.25 + 0.1) { // a tenth of a beat after the pattern's snare
+                struck = true;
+                eng.strikeLane(1, 110);
+            }
+            Params p;
+            p[ParamId::gateLen] = 1.0f; // the pattern's snare is long enough to be sounding
+            return p;
+        });
+        REQUIRE(run.noteOns.size() == 2u);
+        REQUIRE(run.noteOffs.size() == 2u);
+        CHECK(run.noteOffs[0].sample == run.noteOns[1].sample); // the pattern's, at the strike
+        CHECK(std::abs(run.noteOffs[1].sample - (run.noteOns[1].sample + strikeLength)) <= 1);
+    }
+}

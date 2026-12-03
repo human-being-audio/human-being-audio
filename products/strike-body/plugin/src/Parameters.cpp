@@ -5,11 +5,17 @@ namespace sb {
 
 juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout() {
     return hba::host::makeParameterLayout(
-        paramSpecs(), [](const ParamSpec& s) { return juce::NormalisableRange<float>(s.low, s.high, 0.0f, s.skew); },
-        [](const ParamSpec& s, float v) { return formatValue(s, v); });
+        kParams,
+        [](const ParamSpec& spec) {
+            return juce::NormalisableRange<float>(
+                spec.min, spec.max, [&spec](float, float, float norm) { return fromNormalised(spec, norm); },
+                [&spec](float, float, float real) { return toNormalised(spec, real); });
+        },
+        [](const ParamSpec& spec, float real) { return formatValue(spec, real); },
+        [](const ParamSpec& spec, std::string_view text) { return parseValueText(spec, text); });
 }
 
-ParameterValues::ParameterValues(const juce::AudioProcessorValueTreeState& state) : snap_(state, paramSpecs()) {}
+ParameterValues::ParameterValues(const juce::AudioProcessorValueTreeState& state) : snap_(state, kParams) {}
 
 Params ParameterValues::snapshot() const noexcept { return snap_.snapshot(); }
 

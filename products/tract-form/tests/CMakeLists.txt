@@ -18,7 +18,7 @@ if(TF_BUILD_PLUGIN)
     catch_discover_tests(tf_plugin_tests DISCOVERY_MODE PRE_TEST)
 
     # The interface's editing logic, which needs no window. It is internal to tf_ui.
-    add_executable(tf_ui_tests ui/CurveEditTests.cpp)
+    add_executable(tf_ui_tests ui/CurveEditTests.cpp ui/ReachTests.cpp)
     hba_build_for_host_only(tf_ui_tests)
     target_include_directories(tf_ui_tests PRIVATE ${PROJECT_SOURCE_DIR}/ui/src)
     target_link_libraries(tf_ui_tests PRIVATE tf_ui Catch2::Catch2WithMain tf_warnings)

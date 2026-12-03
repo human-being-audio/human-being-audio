@@ -1,21 +1,100 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Sub-Locked Filth",
     "category": "Neuro",
-    "surface": "Classic",
-    "procedure": "WarpCut",
-    "subdivision": "16",
-    "seed": 14,
-    "fade": 2.5,
-    "crusher": true,
-    "minBits": 6.5,
-    "maxBits": 14.0,
-    "minRate": 4200.0,
-    "maxRate": 18000.0,
-    "impactFilterEnabled": true,
-    "impactFilterType": "High-pass",
-    "impactFilterCutoff": 260.0,
-    "impactFilterQ": 2.1,
-    "impactFilterMix": 0.8,
-    "subAnchor": 140.0,
-    "limiter": true
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "WarpCut",
+        "grid": "16",
+        "seed": 14.0,
+        "fade": 2.5,
+        "filterCutoff": 260.0,
+        "filterQ": 2.1,
+        "subAnchor": 140.0,
+        "limiter": true,
+        "crusher": true,
+        "bitsMin": 6.5,
+        "bitsMax": 14.0,
+        "rateMin": 4200.0,
+        "rateMax": 18000.0,
+        "filterOn": true,
+        "filterType": "High-pass",
+        "filterMix": 0.8
+    },
+    "macroNames": [
+        "Drill",
+        "Crush",
+        "Thin",
+        "Warp",
+        "Soft",
+        "Alias",
+        "Swing",
+        "Width"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "warpSlices",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bitsMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bitsMin",
+            "amount": -0.3
+        },
+        {
+            "source": "Macro 3",
+            "dest": "filterCutoff",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "warpEven",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "fade",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "rateMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "rateMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMax",
+            "amount": 1.0
+        }
+    ]
 }

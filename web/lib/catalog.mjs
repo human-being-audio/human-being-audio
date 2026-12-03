@@ -14,24 +14,24 @@ const PRODUCT_DETAILS = {
     hue: 43,
     bpm: 168,
     form: "monoliths",
-    alt: "Livecut Redux 2.1’s GPU performance pad, eight MIDI-playable program tabs, live phrase waveform tape and output peak meter",
-    body: "Cut a break into tempo-locked phrases of repeats with causal cubic resampling and mono Sub-Anchor. Play eight GPU-rendered programs from the pad or over MIDI C1–G1, or open Classic for deep BBCut, Fracture and Tuned Resonator control.",
+    alt: "Livecut Redux 3.0’s stage drawing the phrase as it is cut: each block and cut as long as it lasts and as tall as its gain, threaded to the slice it replays in the input lane, the playhead on the host’s beat and the rest of the phrase forecast ahead, with its eight macros",
+    body: "Cut a live break into phrases the way a jungle producer re-edits one: blocks of cuts repeated, rolled and stuttered in time with the host’s bars by six cutting procedures. Crush, filter, drive, ring or tape-stop the cuts, keep the low end mono beneath them with Sub Anchor, and drag the last whole phrase out as a WAV.",
     features: [
       [
-        "Pad, MIDI & Classic",
-        "Move across the pad or trigger all eight programs live via MIDI C1–G1 with CC1/CC74/aftertouch expression. Switch to Classic for direct access to CutProc11, WarpCut, SQPusher, Bounce, GrainCut, TapeCut and Tuned Resonator.",
+        "Six procedures, Always or Held",
+        "CutProc11, WarpCut and SQPusher from Nick Collins’ BBCut, with Bounce, Rush and Loops, each on its own page. Play Always cuts while the host plays; Held cuts while Cut is held on the stage, by a MIDI note or from a host parameter, and lets go on the next beat or bar.",
       ],
       [
-        "Sub-Anchor & safety limiter",
-        "Keep sub-bass mono and rock-solid beneath breakbeat chops with a global LR4 Sub-Anchor crossover (40–200 Hz) and zero-latency C² linked safety limiter.",
+        "The phrase as it is cut",
+        "The stage draws every block and cut as long as it lasts and as tall as its gain, threaded to the slice of input it replays, with the playhead on the host’s beat and the rest of the phrase forecast by the engine’s own planner, exact while nothing changes. Truth tests hold the forecast to the engine’s plan and every cut boundary to the sample through loops, scrubbing and tempo changes.",
       ],
       [
-        "One-drag WAV & A/B workflow",
-        "Drag the last complete phrase straight into your DAW as a 32-bit float stereo WAV, backed by 64-step Undo/Redo, A/B compare and Roll Seed.",
+        "Macros, Motion and a 16-route matrix",
+        "Eight macros written for each preset, two Motion modulators in note values that can restart with each phrase, and the Phrase and Random sources (where a block starts in its phrase; a level drawn per phrase, the same every pass), each route with its own response curve. Every block of cuts reads its routes at its own place in the phrase, as the forecast reads them.",
       ],
     ],
     credits:
-      "Includes 32 factory presets, Undo/Redo and A/B compare. A modern Visage port of Remy Muller’s Livecut, based on Nick Collins’ BBCut.",
+      "Includes 32 factory presets with eight macros each, Undo/Redo and A/B compare. A modern Visage port of Remy Muller’s Livecut, based on Nick Collins’ BBCut.",
   },
   "tract-form": {
     kind: "Bass synthesizer",
@@ -39,19 +39,19 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "prisms",
     alt: "Tract Form’s oscillator flow, Pre/Post formant tract, live analysis, modulation arcs and four movement lanes",
-    body: "One master sine phase-modulates two reese voices, each a sine, saw, pulse or resonant phase-distortion oscillator stacked up to seven deep, and becomes a clean, locked mono sub underneath. Shape them through a resonant filter that follows the note, morph vowels, fold, carve Sculpt notches and animate four tempo-locked lanes.",
+    body: "One master sine phase-modulates two reese voices, each a sine, saw, pulse or resonant phase-distortion oscillator stacked up to seven deep, and becomes a clean, locked mono sub underneath. Shape them through a resonant filter that follows the note, morph vowels, fold, carve Sculpt notches, and move any of it with six modulators and eight macros through a 32-slot matrix.",
     features: [
       [
         "Reese core and resonant filter",
-        "Sine, Saw, Pulse or resonant PD per voice, stacked up to seven deep; a Clean, Ladder, MS-20, Low-pass or Notch filter that tracks the note before or after the fold; and a phase-locked mono sub that never moves.",
+        "Sine, Saw, Pulse or resonant PD per voice, stacked up to seven deep; a Clean, Ladder, MS-20, Low-pass, Notch or Post-P1 filter that tracks the note before or after the fold; and a phase-locked mono sub that never moves.",
       ],
       [
         "Pre/Post vocal tract & Stereo Sculpt",
-        "Morph six vowels before or after wavefolding, carve multi-notch Bell, Phaser or Comb Stereo Sculpt, and drive everything via four Sync/Retrig/1-Shot lanes plus smooth CC1, CC74, aftertouch and RPN pitch bend.",
+        "Morph six vowels before or after wavefolding, carve multi-notch Bell, Phaser or Comb Stereo Sculpt, and route six modulators (Sync, Retrig, Envelope, Free or Free R; 32 bars to 1/32 with swing and a stepped Speed), eight macros, velocity, CC1, CC74 and aftertouch to 79 destinations in a 32-slot matrix, each route with its own response curve.",
       ],
       [
         "Resample & A/B workflow",
-        "Render four bars offline with 16× oversampling and drag the WAV into a session, with zero-latency C² safety limiting, 64-step Undo/Redo and A/B compare.",
+        "Render four bars offline with 16× oversampling and drag the WAV into a session, with look-ahead safety limiting, 64-step Undo/Redo and A/B compare.",
       ],
     ],
     credits: "Includes 58 factory presets, eight macros, Undo/Redo and A/B compare.",
@@ -62,44 +62,45 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "rings",
     learnHref: "/learn/pole-field",
-    alt: "Pole Field’s 2D Z-plane unit circle, 14-pole magnitude curve, stereo goniometer, modulation arcs and four movement lanes",
-    body: "Morph fourteen poles and fourteen zeros across twelve 3D filter cubes with polar interpolation, audio-rate FM, envelope following, inter-stage ADAA2 drive, mono Sub Lock and Burg LPC audio imprinting.",
+    alt: "Pole Field’s morph cube with its playing point, the 14-pole response with the sub split, the z-plane’s poles and zeros, the stations and the Morph page’s corner tiles",
+    body: "Drag through a 3D cube of fourteen poles and fourteen zeros and watch them move on the z-plane while the response you hear redraws. Twelve cubes with log-polar interpolation, audio-rate FM, an envelope follower, inter-stage ADAA2 drive, a mono Sub Lock and Burg LPC imprinting.",
     features: [
       [
-        "14-pole Z-plane lattice",
-        "Seven cascaded TPT pole-zero sections in Serial, Hybrid or Parallel topology across eleven curated morph cubes plus an Imprint cube, with Stereo/Mid/Side modes, audio-rate FM, MIDI pitch tracking and CC1/CC74/aftertouch morphing.",
+        "The morph cube is the control",
+        "Drag X and Y across the cube and Z through its depth: the response, its phase and the poles and zeros are drawn from the engine’s own formulas as you move. Seven TPT sections in Serial, Hybrid or Parallel across eleven curated cubes and the Imprint Cube, in Stereo, Mid or Side.",
       ],
       [
-        "Inter-stage ADAA2 drive & Sub Lock",
-        "Place Tube, Clip, Fold, Buchla or Sine saturation before, between or after filter stages with matched 2×/4×/8× HIIR oversampling, mono LR4 Sub Lock and zero-latency safety limiting.",
+        "Drive, Sub Lock and level",
+        "Tube, Clip, Fold, Buchla, Sine and more before, between or after the filter stages with 2×/4×/8× HIIR oversampling, a mono LR4 Sub Lock turned by Fit, look-ahead limiting, input and output meters and the latency shown.",
       ],
       [
-        "Audio imprint, Env lanes & A/B",
-        "Stamp any WAV’s 14th-order Burg LPC pole structure into the Imprint Cube, modulate from internal Input/Sidechain envelope followers, and compare edits with 64-step Undo/Redo and A/B slots.",
+        "Imprint, Motion and macros",
+        "Stamp the 14th-order Burg LPC resonances of a WAV, or of what just came in, into a corner of the Imprint Cube. Four Motion modulators, the envelope follower, MIDI key, bend, CC1, CC74 and aftertouch, and eight macros per preset move anything through a 32-route matrix, each route with its own curve.",
       ],
     ],
-    credits: "Includes 50 factory presets, eight macros, Undo/Redo and A/B compare.",
+    credits: "Includes 50 factory presets with eight macros each, Undo/Redo and A/B compare.",
   },
   cutline: {
     kind: "Drum sequencer & MIDI slicer",
     hue: 262,
     bpm: 172,
     form: "tube",
-    alt: "Cutline’s eight-lane drum grid with four scene selectors, density and swing controls, and its GRID and PLAY tabs",
-    body: "Write a beat across eight lanes, switch between four scenes and use the PLAY pad to repeat, roll or drop parts without losing your place. MIDI Slicer plays held chords and captured clips through a gate pattern.",
+    alt: "Cutline’s eight-lane drum grid, each hit drawn where and how hard it plays, over scenes A to D, the phrase strip and the Groove page’s Density ladder",
+    body: "Draw a beat across eight lanes in three layers and the grid is what plays: every hit sits at its real, swung time and its real velocity, locked to the host’s bars. Bring layers in with Density, switch four scenes, and hold the PLAY pad to repeat, roll or drop parts without losing your place. MIDI Slicer plays held chords and captured clips through a gate.",
     features: [
-      ["Layered drum grid", "Draw Core, Groove and Detail hits. Density reveals the layers, swing delays offbeat sixteenths and Dynamics changes their velocity contrast."],
+      ["The grid is what plays", "Core, Groove and Detail hits drawn at their real time and velocity, with Swing, nudges, pockets, ratchets and flams. Density brings the layers in, nothing is random, and fills are drawn and off by default."],
       ["Six PLAY programs", "Hold Repeat, Roll, Density, Rate, Drop or Fill. Each engages on the next sixteenth and returns to the pattern in phase when you let go."],
-      ["MIDI Slicer", "Gate held notes or a captured clip across up to 32 steps. Use the built-in audition sound or send MIDI to another instrument."],
+      ["Macros, Motion and MIDI Slicer", "Eight macros per preset, two tempo-locked Motion shapes and a 16-route matrix move Density, Swing, Dynamics and more. Audition pads strike each drum, and the clip drags out as MIDI or WAV."],
     ],
-    credits: "Includes 46 patterns, 13 fills and 22 factory presets.",
+    credits: "Includes 46 patterns, 13 fills and 22 factory presets with eight macros each.",
   },
+
   "torus-glide": {
     kind: "Pitch-manifold synth",
     hue: 198,
     bpm: 172,
     form: "helix",
-    alt: "Torus Glide’s interactive 5-voice Möbius ribbon canvas, Scale Gravity rails, live chord capture pills, sound and stereo space core, and two tempo-locked movement lanes",
+    alt: "Torus Glide’s pitch-manifold stage: Shepard-Risset partials climbing under the bell, five chord ribbons bending through scenes A–D, six XY performance worlds, the bell and chord pages, and eight macros",
     body: "Unify bar-locked Shepard-Risset bass spirals, programmable non-pop polyphonic chord bends and hybrid Möbius endless chord glides in one engine. Lock a mono Sub-Anchor beneath 7-octave spirals, bend five voices smoothly through Scale and Just-Intonation Gravity Wells, or stream live MPE.",
     features: [
       [
@@ -108,67 +109,68 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Neuro Notch, Sub-Anchor & Stereo Space",
-        "Seven timbres (Reese Saw, Pure Sine, Formant Choir, Wavefold FM, Pulse Sub, Glass Bell, Super Organ) feeding an LR4 mono Sub-Anchor with harmonic warmth, HIIR oversampled ADAA2 shaping, 4-mode Cytomic SVF (LP 12, LP 24, Bandpass, Neuro Notch) and upper-band Stereo Space.",
+        "Seven timbres (Reese Saw, Pure Sine, Formant Choir, Wavefold FM, Pulse Sub, Glass Bell, Super Organ) feeding an LR4 mono Sub-Anchor with harmonic warmth, HIIR oversampled ADAA2 shaping through eleven shapers, an eight-mode filter (LP 12, LP 24, Bandpass, Neuro Notch, Post-P1, Stagger 5, FreqShift, VariSlope) and an upper-band Hadamard halo.",
       ],
       [
         "Live chord capture, MPE & Drag exports",
         "Hold any MIDI chord and click Cap A–D to capture voicings live, switch scenes via C0–D#0 keyswitches, stream MPE Lower Zone (±48 st), or drag 8× bar-locked .wav loops and 960-PPQ .mid clips straight into your DAW.",
       ],
     ],
-    credits: "Includes 36 factory presets, two drawable movement lanes, Undo/Redo and A/B compare.",
+    credits: "Includes 36 factory presets, eight macros, four Motion modulators, a 32-slot Mod Matrix, Undo/Redo and A/B compare.",
   },
   "strike-body": {
     kind: "Percussion synth",
-    hue: 24,
+    hue: 350,
     bpm: 172,
     form: "membrane",
-    alt: "Strike Body’s 40 ms Transient Microscope, glowing interactive Chladni modal drumhead, six performance macro dials, Quick-Start Archetypes, Mutate pad, and four-column percussion rack",
-    body: "Synthesize phase-locked neuro snares, kicks, claps, metallic anvils and chromatic toms from three coupled layers: a pitch-whip Fundamental Body, a 24-mode nonlinear tensioned Modal Shell, and transient-ducked Wire & Click.",
+    alt: "Strike Body’s hit anatomy: the measured hit as a glowing heat map with the body’s falling pitch, the shell’s modes and the wire’s band drawn on it, the first 12 ms lined up in lanes, audition pads and eight macros",
+    body: "Synthesize phase-locked neuro snares, claps, rims, metallic anvils and chromatic toms from three coupled layers: a pitch-dropping Body, a 24-mode nonlinear tensioned Modal Shell, and transient-ducked Wire & Click.",
     features: [
       [
-        "40 ms Microscope & Grid-Locked Auto-Align",
-        "Inspect latency-compensated Body, Shell, Wire and Sum waveforms live over the first 40 ms. Drag across the scope to scrub alignment and start phase, or hit Auto-Align to maximize constructive transient summation at 0.00 ms grid drift.",
+        "Hit anatomy & sample-accurate alignment",
+        "See the hit as the engine renders it: each layer’s energy over time and frequency, with the body’s falling pitch, the shell’s modes and the wire’s band drawn on it and dragged directly. Line the layers up over the first 12 ms by hand, or let Auto-Align do it.",
       ],
       [
         "24-Mode Nonlinear Shell & 6 Mallet Exciters",
-        "Tap or drag the Chladni drumhead across six physical geometries (Snare Shell, Kirchhoff Plate, Drumhead, Metallic Bar, Hollow Pipe, Glass Bell) and six mallets (Wood Stick, Hard Felt, Metal Hammer, Rim Flam, Skin Thump, Laser Snap).",
+        "Strike six physical geometries (Snare Shell, Kirchhoff Plate, Drumhead, Metallic Bar, Hollow Pipe, Glass Bell) with six mallets (Wood Stick, Hard Felt, Metal Hammer, Rim Flam, Skin Thump, Laser Snap), each mode as loud as where the strike lands.",
       ],
       [
-        "16-Stage Series Disperser, Macros & Drag .wav",
-        "Shape transients with a flat-magnitude 16-stage series allpass Disperser, Tone Scoop, stereo Studio Room, HIIR oversampled ADAA2 clipping, six automatable macros, Smart Mutate and sample-0 key-tagged one-shot .wav drag.",
+        "16-Stage Disperser, Modulation Matrix & Drag .wav",
+        "Shape transients with a flat-magnitude 16-stage series all-pass Disperser, Tone Scoop, stereo Studio Room and oversampled ADAA2 clipping. Route envelopes, an LFO, velocity and eight macros to 40 destinations, each with its own response curve, and drag the hit out as a one-shot .wav.",
       ],
     ],
-    credits: "Includes 28 factory presets, six Quick-Start Archetypes, Mutate, Undo/Redo and A/B compare.",
+    credits: "Includes 22 factory presets, five Starting Points, Mutate, Undo/Redo and A/B compare.",
   },
   lineage: {
     kind: "Resampling bass synth",
     hue: 166,
     bpm: 172,
     form: "strata",
-    alt: "Lineage’s glowing geological strata pad, non-destructive Print/Stack Gen-2 resampler ribbon, PLAY/STUDIO view switch, and unified studio Voice footer bar",
-    body: "Sculpt analog, sync and TZFM Reese basses, then print and stack them non-destructively into a live Strata resampler without leaving the synth. Lock a phase-pure mono sub beneath 4-voice polyphonic chords, crossfade-scrub reversed or pitched Gen-2 layers across an LR4 crossover, or drop in your own audio.",
+    alt: "Lineage 2.0’s five live XY performance worlds and Gen-3 Strata resampling deck above eight interactive DSP curve pages, 32-slot modulation matrix, and eight-macro performance bar",
+    body: "Sculpt analog, HyperSaw, Virus Grain, sync and TZFM Reese basses, then print and stack them non-destructively into a mipmapped Strata resampler without leaving the synth. Play polyphonic Gen-3 layers chromatically—forward, reversed, scrubbed or granular-frozen—through Re-Sculpt or an LR4 crossover while a phase-locked mono sub anchors the lowest note.",
     features: [
       [
-        "Non-destructive Gen-2 Strata resampler",
-        "Print 1–4 bar loops in-plugin, stack up to 4 generations with instant undo, scrub loop windows with equal-power crossfades, split Blend / Hi-Strata / Lo-Strata at 460 Hz, or drag-and-drop external WAV/AIFF/FLAC stems.",
+        "Non-destructive Gen-3 Strata resampler & Freeze",
+        "Print 1–4 bar loops in-plugin, stack up to four generations with instant step-back, scrub or dual-Hann Freeze windows with click-free equal-power crossfades and 4-level anti-aliased mipmaps, route Parallel or live Re-Sculpt across a tunable 140–2400 Hz crossover, or drop in WAV/AIFF/FLAC stems with YIN pitch detection and Lanczos resampling.",
       ],
       [
-        "Mono, Legato & Poly 4 with lowest-note sub lock",
-        "Run seven zero-aliasing Reese/Sync/TZFM cores through dual morphing filters, 2×/4×/8× oversampled ADAA2 waveshapers, phase dispersion and harmonic density while a dedicated LR4 mono sub tracks the lowest active chord note.",
+        "8 Reese & Virus cores, dual filters & 14 drives",
+        "Drive Analog Reese, HyperSaw, Virus Grain, Pulse, Soft/Hard Sync, TZFM and Sub Fold through 9 Filter 1 modes (Post-P1, VariSlope, Stagger 5, Formant, Comb, Bode FreqShift), 14 oversampled drives (ADAA2 shapers, Spice, and key-tracked Rate+Follow), 12-pole stereo Phaser, 6-stage allpass dispersion and 4-voice polyphonic sub lock.",
       ],
       [
-        "Sculptural PLAY & STUDIO workflow",
-        "Perform across five expressive XY worlds in PLAY or dial every filter rail, modulation lane and Voice bar control in STUDIO, backed by 64-step Undo/Redo, A/B compare and instant drag-out WAV export.",
+        "Five XY worlds, 6 modulators & 32-slot Mod Matrix",
+        "Perform across five reactive GPU XY worlds (Sculpt, Reese, Strata, Disperse, Abyss) above eight live DSP curve pages, patch 20 sources including eight macros across 32 matrix slots with per-route response curves and musical-time swung modulators, backed by Undo/Redo, A/B compare and drag-out WAV export.",
       ],
     ],
-    credits: "Includes 28 factory presets, four modulation lanes, Undo/Redo and A/B compare.",
+    credits:
+      "Includes 40 factory presets, eight macros, a visual 32-slot Mod Matrix, Undo/Redo and A/B compare.",
   },
   datum: {
     kind: "Neuro kick synth",
-    hue: 152,
+    hue: 130,
     bpm: 172,
     form: "piston",
-    alt: "Datum’s phase-separated Sub/Body/Click/Sum waveform stage with direct-manipulation Pitch and Amp splines, six luminous macro dials, Quick-Start Archetypes, and unified Voice footer bar",
+    alt: "Datum’s hit anatomy: the measured kick as a glowing heat map with its pitch sweep and partials drawn on it, Sub-Link lining the kick up against the sidechain bass, audition pads and eight macros",
     body: "Synthesize phase-locked neurofunk, Twin-T, and modal membrane kicks from pure DSP before any FX chain. Sculpt analytical pitch and amplitude splines with Zero-X tail snap, balance Sub/Body/Click without crossover phase smear, align directly against a live sidechain sub-bass with Sub-Link, and compose 4-slot A/B/C/D grooves.",
     features: [
       [
@@ -187,35 +189,35 @@ const PRODUCT_DETAILS = {
     credits: "Includes 36 factory presets, 4-slot Kit Composer, Sub-Link sidechain alignment, Undo/Redo and A/B compare.",
   },
   "prism-vein": {
-    kind: "Spectral colorizer",
+    kind: "Chord resonator & spectral colour",
     hue: 212,
     bpm: 172,
     form: "lattice",
-    alt: "Prism Vein’s 60 FPS Spectral Prism Lattice with interactive 12-note chord strip, upward harmonic bloom and downward Bark Auto-Tame overlay, COLOR/LATTICE switcher, four movement lanes, and Voice footer bar",
-    body: "Turn raw neuro reeses, drum breaks and growls into phase-locked harmonic glass. Drive four real-time spectral engines—Chord Lattice, Carrier Morph, Harmonic Comb and Glass Freeze—from MIDI chords, an interactive chord strip or a live stereo sidechain while Bark Auto-Tame melts harshness and a mono LR4 Sub Shield protects the low end.",
+    alt: "Prism Vein colouring a reese: the output’s spectrum as a heat map with every chord note’s partials drawn as coloured veins and named at the right, the chord it pulls toward on a keyboard above its four progression slots, eight stations from Colour to Output, the Lattice page’s response and ring curves with their handles, and eight macros along the bottom",
+    body: "Ring any sound in a chord. Prism Vein runs drums, reeses and growls through four engines tuned to the chord you pick or play: a Lattice of resonators on every partial, Combs that growl inside their loops, a Vocoder that sings the input on a chord bank or your sidechain, and a Freeze that holds it as a cloud on the chord’s exact partials. The sub stays mono and untouched beneath, and a Bark tame keeps the top smooth.",
     features: [
       [
-        "Four engines & Zero-Latency Live mode",
-        "Switch between 4× COLA Chord Lattice, stereo sidechain Carrier Morph, 12-voice stereo Harmonic Comb and shimmering Glass Freeze—or flip to Live 0 ms for zero-latency tracking with real-time FFT visualization.",
+        "Four engines, in tune to the cent",
+        "Lattice resonators that ring exactly as long as Decay says, waveguide Combs with drive inside the loop, a Vocoder of up to 40 bands on saw, pulse, noise or sidechain carriers, and Freeze sung on the chord’s exact partials: every voice within 2 cents, every engine aligned to the same latency so switching never moves the sound.",
       ],
       [
-        "Bark Auto-Tame, Sub Shield & Transient Preserve",
-        "Keep club-ready weight intact with a phase-matched mono LR4 Sub Shield, dual-RMS Transient Preserve that lets drum cracks bypass smearing, and a two-pass 24-band Bark Auto-Tame suppressor that cuts harsh resonance spikes without dulling sheen.",
+        "Chords that move with the bar",
+        "Four chord slots step every half, one, two or four bars, or follow the MIDI chord you hold. Pick Equal, Just or Neuro tuning, detune and glide the voices, Spin each partial around the stereo field, and make the colour talk through A, E, I, O and U formants.",
       ],
       [
-        "MIDI chords, Freeze, 4 movement lanes & A/B",
-        "Play polyphonic chords live with Sustain, Pitch Bend and Mod Wheel expression, paint voicings on the 12-note chord strip, capture spectral Freeze halos, and animate parameters across four tempo-locked curve lanes with 64-step Undo/Redo and A/B slots.",
+        "Mix-safe, and modulation everywhere",
+        "Sub Lock keeps everything below it mono and in phase on an LR4 split, the Shield passes hits through dry, a 24-band Bark tame cuts what stands out and a level matcher holds Color’s loudness. Eight macros per preset, four Motion modulators and a 32-route matrix with a response curve on every route.",
       ],
     ],
     credits:
-      "Includes 32 factory presets, built-in Neuro/Break audition loop, Undo/Redo and A/B compare.",
+      "Includes 28 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
   },
   ligature: {
     kind: "MIDI chord & bridge generator",
     hue: 295,
     bpm: 122,
     form: "knot",
-    alt: "Ligature’s song strip of a Verse and Chorus joined by a backdoor bridge, harmony lane with Roman numerals, function words and tension line, Melody, Chords, Arp and Bass part lanes over a stutter row, chord-neighbourhood ring inspector, and keyboard lens",
+    alt: "Ligature playing its Verse: the song strip of a Verse and a Chorus joined by a backdoor bridge, over the Verse’s harmony lane (chord names, Roman numerals, function words and the tension line) and piano rolls for melody, chords, arp and bass drawn as the MIDI they send, with the Lift and Bounce macros raising the melody and chords an octave and shortening the bass, the chord’s neighbourhood of in-key, borrowed and outside chords below, and eight macros along the bottom",
     body: "Write up to four sections, each with its own key, length and chord progression, joined in a ring by short bridges that modulate between their keys. Ligature generates chords, bass, melody and arp parts, then lets you launch sections and fire bridges like clips, locked to your DAW’s transport and timed backwards so the next section lands on the grid.",
     features: [
       [
@@ -223,8 +225,8 @@ const PRODUCT_DETAILS = {
         "Modulate through common-tone, pivot-chord, backdoor, ii-V, Neapolitan, diminished-pivot, hexatonic-pole or stutter-slam bridges, and read every chord by its Roman numeral, a Home/Away/Pull/Colour function word, the tension line and a neighbourhood ring of in-key, borrowed and outside substitutes.",
       ],
       [
-        "Four generated parts with one-click mutation",
-        "Shape chords (Hold, Stabs, 2-Step, Push, Pulse), bass (Anchor, Garage, Offbeat, Rolling), a melody motif and an arp (Up 16ths, Pluck 8ths, Counter) by density, register and rate, then Nudge, Twist or Rewrite them, pin notes and add 1/32, 1/64 or gate stutter to any step.",
+        "Four generated parts you see and play",
+        "Shape chords, bass, a melody motif and an arp by style, density, register and rate, then Nudge, Twist or Rewrite them, pin notes or draw the melody’s contour. Every note on screen is the MIDI it sends, moved live by velocity, length, octave, strum and swing, eight macros, two Motion shapes and a sixteen-route matrix.",
       ],
       [
         "Live launching, followers & Drag MIDI",
@@ -232,31 +234,55 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 44 factory songs from pop and garage to DnB and ambient, a Studio audition sound built on Torus Glide, Lineage, Strike Body and Datum, Undo/Redo and A/B compare.",
+      "Includes 44 factory songs from pop and garage to DnB and ambient, each with its own eight macros, a Studio audition sound built on Torus Glide, Lineage, Strike Body and Datum, Undo/Redo and A/B compare.",
   },
   valence: {
     kind: "Virtual-analog & wavetable synth",
     hue: 16,
     bpm: 128,
     form: "prisms",
-    alt: "Valence 2.0’s dual-oscillator HyperSaw and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 17-mode ADAA2 saturation and Spice stage, visual 8-slot Mod Matrix and studio FX rack",
-    body: "Sixteen-voice virtual-analog, HyperSaw, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 17 ADAA2 and Spice distortion models, an interactive 8-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
+    alt: "Valence 2.0’s dual-oscillator HyperSaw and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 16-mode saturation and Spice stage, visual 16-slot Mod Matrix and studio FX rack",
+    body: "Sixteen-voice virtual-analog, HyperSaw, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 14 ADAA2 shapers and Spice drives, an interactive 16-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
     features: [
       [
         "HyperSaw, 16 IFFT wavetables & User WAV",
         "Layer 9-saw HyperSaw, Classic VA, Formant, WavePWM, Grain Complex, TZFM or 16 mipmapped IFFT wavetables—plus drag-and-drop mono WAV/AIFF/FLAC FFT resynthesis—with full-voice stereo unison and quadrature LFO phase spread.",
       ],
       [
-        "Dual filters, Bode FreqShift & 17-mode saturation",
-        "Route Post-Pole-1 asymmetric ladder, 5-pole Staggered Filter, elliptic Hilbert FreqShift and continuous VariSlope in Series, Split, Parallel or Stereo Spread with 17 ADAA2 shapers, key-tracked Rate+Follow and five Spice stompboxes.",
+        "Dual filters, Bode FreqShift & 16-mode saturation",
+        "Route Post-Pole-1 asymmetric ladder, 5-pole Staggered Filter, elliptic Hilbert FreqShift and continuous VariSlope in Serial 4, Serial 6, Parallel or Split with nine ADAA2 shapers, five ADAA2 Spice stompboxes, and Bit/Rate and key-tracked Rate+Follow rate reducers.",
       ],
       [
-        "Visual 8-slot Mod Matrix, 12-pole Phaser & Tape Delay",
-        "Patch ten modulation sources to fourteen destinations inline beside drawable tempo-locked LFO curves, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and zero-latency safety limiting.",
+        "Visual 16-slot Mod Matrix, 12-pole Phaser & Tape Delay",
+        "Patch 17 modulation sources, eight macros among them, to 51 destinations in a 16-slot matrix beside drawable LFO shapes from 32 bars to 1/32 with swing and a stepped Speed that stays in sync, each route with its own response curve, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and look-ahead safety limiting.",
       ],
     ],
     credits:
-      "Includes 72 factory presets, visual 8-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
+      "Includes 72 factory presets, eight macros, a visual 16-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
+  },
+  continuum: {
+    kind: "Optimal-transport, corpus & time-sculpture FX",
+    hue: 82,
+    bpm: 172,
+    form: "helix",
+    alt: "Continuum’s citrine-gold Optimal Transport chamber with live source-to-target geodesic arcs over an LR4 Mono Sub Shield, six live routing station plates, W1 Geodesic interactive graph, compact engraved tapes, six unified Motion modulators and eight bespoke macros",
+    body: "Morph partials continuously along pitch instead of fading amplitudes, convolve live audio through a feature-tracked 6×6 minimum-phase corpus, or reorder an entire 4-bar phrase in a single Giant FFT—while an exact bilinear LR4 Mono Sub Shield and unity-sum transient bypass keep drums and sub-bass club-ready.",
+    features: [
+      [
+        "Reassigned 1D Optimal Transport & MIDI/Sidechain morphing",
+        "Glide harmonic mass continuously in log-frequency space via O(N) two-pointer Wasserstein transport with frequency reassignment, two-sided Laroche–Dolson peak phase locking, stereo IPD preservation, formant control, ten dynamic MIDI-pitchable target banks, live stereo Sidechain, Capture B, and Sculpt self-targeting.",
+      ],
+      [
+        "Concatenative 6×6 Minimum-Phase Corpus & Giant-FFT Time Sculpture",
+        "Navigate 36 cepstrum-converted minimum-phase kernels across eight built-in worlds or drag-and-drop User WAVs with a real-time 12-partition UPOLS convolver and live centroid/roughness tracking—or freeze 1–4 bars into a single Giant FFT for continuous Group-Delay peak reordering, zero-phase Palindromes, Jacobi–Anger Spectral Echoes, and Phase Clouds.",
+      ],
+      [
+        "Cascade fusion, Producer Guardrails & 32-slot Modulation",
+        "Chain Optimal Transport directly into the UPOLS Corpus at a constant latency across all four modes, protect the low end with an exact bilinear LR4 Mono Sub Shield, preserve drum snap with unity-sum transient bypass, finish through a TPT SVF, 1 kHz-pivoted bilinear Tilt EQ and 4× true-peak limiter, and patch six Motion shapes, three live audio followers (Env, Centroid, Flux) and eight macros across 32 MapCurve slots.",
+      ],
+    ],
+    credits:
+      "Includes 36 factory presets, eight bespoke macros per preset, drag-and-drop WAV Corpus/Sculpt import, WAV drag-out export, Undo/Redo and A/B compare.",
   },
 };
 
@@ -347,7 +373,7 @@ export const FIELD_GUIDE_CHAPTERS = [
     title: "Drum grids, performance fills and MIDI slicing",
     summary:
       "Follow a beat from its three density layers to MIDI output, then hold a PLAY gesture and hear how the sequencer returns to the groove in phase.",
-    topics: ["Layered patterns", "Four scenes", "Quantized PLAY gestures", "MIDI Slicer"],
+    topics: ["Layered patterns", "Four scenes", "Quantized PLAY gestures", "Macros and Motion", "MIDI Slicer"],
   },
   {
     num: "Chapter 05",
@@ -358,10 +384,10 @@ export const FIELD_GUIDE_CHAPTERS = [
     hue: PRODUCTS_BY_SLUG["livecut-redux"].hue,
     title: "Causal Cubic Resampling & Zero-Click Breakbeat Slicing",
     summary:
-      "Deconstruct how Livecut Redux (GPL-3.0 free forever) captures rolling audio rings, performs causal cubic tape braking and pitch-climbing ratchets, and guards output peaks at zero latency.",
+      "Deconstruct how Livecut Redux (GPL-3.0 free forever) captures rolling audio rings, performs causal cubic tape braking and pitch-climbing ratchets, and guards output peaks with a memoryless C² limiter.",
     topics: [
       "Causal Cubic Resampling",
-      "Zero-Latency C² Limiter",
+      "Memoryless C² Limiter",
       "Ring Buffer Capture",
       "GPL-3.0 Heritage",
     ],
@@ -465,7 +491,25 @@ export const FIELD_GUIDE_CHAPTERS = [
       "1/sqrt(N) HyperSaw & Quadrature Unison",
       "Post-Pole-1 Ladder & Continuous VariSlope",
       "Elliptic Allpass Hilbert FreqShift",
-      "17-Mode ADAA2 & Spice Stompboxes",
+      "Closed-Form ADAA2 Shapers & Spice Stompboxes",
+    ],
+  },
+  {
+    num: "Chapter 12",
+    slug: "continuum",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.continuum.hue,
+    title: "Spectral Geodesics & Giant-FFT Time Sculpture: Wasserstein Transport, Minimum-Phase Corpora & Group Delay",
+    summary:
+      "Derive O(N) 1D Wasserstein optimal transport over log-frequency reassignment with two-sided peak phase locking, build a zero-allocation 12-partition UPOLS minimum-phase concatenative convolver, and reorder full phrases in time with continuous phase integration inside a single Giant FFT.",
+    topics: [
+      "1D Wasserstein Optimal Transport",
+      "Minimum-Phase Cepstrum UPOLS Corpus",
+      "Giant-FFT Continuous Group Delay",
+      "Jacobi–Anger Spectral Echo & Palindrome",
+      "Exact Bilinear LR4 Sub Shield & Tilt",
     ],
   },
   {

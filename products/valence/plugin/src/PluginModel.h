@@ -34,6 +34,8 @@ class PluginModel final : public ui::Model {
 
     std::vector<CurveShape> userCurves() const override;
     bool setUserCurves(const std::vector<CurveShape>& shapes) override;
+    hba::kit::ShapeLibrary shapeLibrary() const override;
+    bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override;
 
     ModSlot modSlot(int index) const override {
         const auto& m = processor_.modMatrix();

@@ -2,12 +2,27 @@
 #include "cl/params.h"
 
 #include <hba/core/param_math.h>
+#include <hba/dsp/lane_math.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
-#include <cstdio>
 
 namespace cl {
+
+namespace {
+std::string lowerTrimmed(std::string_view text) {
+    std::string out;
+    for (const char ch : text)
+        out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+    const auto first = out.find_first_not_of(" \t");
+    if (first == std::string::npos)
+        return {};
+    return out.substr(first, out.find_last_not_of(" \t") - first + 1);
+}
+
+bool speedOf(const ParamSpec& s) { return s.key == "motion1Speed" || s.key == "motion2Speed"; }
+} // namespace
 
 std::optional<ParamId> findParam(std::string_view key) {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
@@ -20,8 +35,7 @@ std::optional<ParamId> findParam(std::string_view key) {
 float clampToRange(const ParamSpec& spec, float real) {
     if (spec.kind == ParamKind::toggle && std::isfinite(real))
         return real >= 0.5f ? 1.0f : 0.0f;
-    const bool isCont = spec.kind == ParamKind::continuous && spec.unit != Unit::integer;
-    return hba::core::clampParam(real, spec.min, spec.max, spec.def, isCont);
+    return hba::core::clampParam(real, spec.min, spec.max, spec.def, spec.kind == ParamKind::continuous);
 }
 
 float toNormalised(const ParamSpec& spec, float real) {
@@ -34,9 +48,8 @@ float fromNormalised(const ParamSpec& spec, float normalised) {
     const float n = std::clamp(std::isfinite(normalised) ? normalised : 0.0f, 0.0f, 1.0f);
     if (spec.kind == ParamKind::toggle)
         return n >= 0.5f ? 1.0f : 0.0f;
-    const bool isCont = spec.kind == ParamKind::continuous;
-    const float raw = hba::core::fromNormalisedLogSkew(n, spec.min, spec.max, spec.def, spec.skew, isCont);
-    return spec.unit == Unit::integer ? std::clamp(std::round(raw), spec.min, spec.max) : raw;
+    return hba::core::fromNormalisedLogSkew(n, spec.min, spec.max, spec.def, spec.skew,
+                                            spec.kind == ParamKind::continuous);
 }
 
 std::string formatValue(const ParamSpec& spec, float real) {
@@ -46,34 +59,31 @@ std::string formatValue(const ParamSpec& spec, float real) {
             std::clamp(static_cast<int>(v + 0.5f), 0, static_cast<int>(spec.choices.size()) - 1));
         return std::string(spec.choices[idx]);
     }
-    char buf[32]{};
-    switch (spec.unit) {
-    case Unit::percent:
-        if (spec.min < 0.0f)
-            std::snprintf(buf, sizeof(buf), "%+.0f%%", static_cast<double>(v * 100.0f));
-        else
-            std::snprintf(buf, sizeof(buf), "%.0f%%", static_cast<double>(v * 100.0f));
-        return buf;
-    case Unit::ms:
-        if (spec.min < 0.0f)
-            std::snprintf(buf, sizeof(buf), "%+.1f ms", static_cast<double>(v));
-        else
-            std::snprintf(buf, sizeof(buf), "%.0f ms", static_cast<double>(v));
-        return buf;
-    case Unit::degrees:
-        std::snprintf(buf, sizeof(buf), "%.0f\u00b0", static_cast<double>(v));
-        return buf;
-    case Unit::dB:
-        std::snprintf(buf, sizeof(buf), "%.1f dB", static_cast<double>(v));
-        return buf;
-    case Unit::integer:
-        std::snprintf(buf, sizeof(buf), "%d", static_cast<int>(std::lround(v)));
-        return buf;
-    case Unit::none:
-        std::snprintf(buf, sizeof(buf), "%.2f", static_cast<double>(v));
-        return buf;
+    // A Motion speed plays the nearest musical step, and reads as it.
+    if (speedOf(spec))
+        return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(v)));
+    return hba::core::formatValueText(static_cast<double>(v), spec.style());
+}
+
+std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {
+    if (spec.kind != ParamKind::continuous) {
+        const std::string t = lowerTrimmed(text);
+        for (std::size_t i = 0; i < spec.choices.size(); ++i)
+            if (lowerTrimmed(spec.choices[i]) == t)
+                return static_cast<float>(i);
+        if (spec.kind == ParamKind::toggle) {
+            if (t == "on" || t == "1" || t == "true" || t == "yes")
+                return 1.0f;
+            if (t == "off" || t == "0" || t == "false" || t == "no")
+                return 0.0f;
+        }
+        return std::nullopt;
     }
-    return {};
+    const std::optional<double> value =
+        speedOf(spec) ? hba::dsp::parseLaneSpeed(text) : hba::core::parseValueText(text, spec.style());
+    if (!value || !std::isfinite(*value))
+        return std::nullopt;
+    return clampToRange(spec, static_cast<float>(*value));
 }
 
 } // namespace cl

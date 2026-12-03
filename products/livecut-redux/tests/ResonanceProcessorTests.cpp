@@ -3,6 +3,7 @@
 #include "ProcessorTestSupport.h"
 #include "engine/AllocationCounter.h"
 #include <catch2/catch_test_macros.hpp>
+#include <memory>
 #include <catch2/generators/catch_generators.hpp>
 #include <chrono>
 #include <cmath>
@@ -40,10 +41,11 @@ TEST_CASE ("Prepared Spectral adds its measured delay once to Live and Studio dr
 {
     const auto studio = GENERATE (false, true);
     const auto bypass = GENERATE (false, true);
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     setResonance (processor, "mode", studio ? 1.0f : 0.0f);
-    setResonance (processor, "resonanceSpectralEnabled", 1.0f);
-    setResonance (processor, "wet", bypass ? 1.0f : 0.0f);
+    setResonance(processor, "spectral", 1.0f);
+    setResonance(processor, "mix", bypass ? 1.0f : 0.0f);
     processor.setNonRealtime (true);
     processor.prepareToPlay (8000.0, 137);
     const auto expectedDelay = (studio ? 4000 : 0) + 2048;
@@ -78,12 +80,13 @@ TEST_CASE ("Prepared Spectral adds its measured delay once to Live and Studio dr
 }
 TEST_CASE ("Spectral Capture stores heard output at exclusive end and retains warm-up metadata", "[processor][resonance][capture]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useClassicSurface (processor);
-    setResonance (processor, "resonanceSpectralEnabled", 1.0f);
-    setResonance (processor, "minPhraseBars", 1.0f);
-    setResonance (processor, "maxPhraseBars", 1.0f);
-    setResonance (processor, "wet", 0.0f);
+    setResonance(processor, "spectral", 1.0f);
+    setResonance(processor, "phraseMin", 1.0f);
+    setResonance(processor, "phraseMax", 1.0f);
+    setResonance(processor, "mix", 0.0f);
     processor.setNonRealtime (true);
     processor.prepareToPlay (8000.0, 16000);
     ResonanceHead head;
@@ -112,7 +115,8 @@ TEST_CASE ("Spectral Capture stores heard output at exclusive end and retains wa
 TEST_CASE ("Spectral Apply validates the complete prepared tuple and observed stopped transport", "[processor][resonance][apply]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     processor.prepareToPlay (8000, 64);
     ResonanceHead head;
     head.at (0);
@@ -121,7 +125,7 @@ TEST_CASE ("Spectral Apply validates the complete prepared tuple and observed st
     buffer.clear ();
     juce::MidiBuffer midi;
     processor.processBlock (buffer, midi);
-    setResonance (processor, "resonanceSpectralEnabled", 1);
+    setResonance(processor, "spectral", 1);
     processor.applyRequestedMode ();
     CHECK_FALSE (processor.activeSpectral ());
     CHECK (processor.reportedLatencySamples () == 0);
@@ -147,8 +151,9 @@ TEST_CASE ("A Spectral worker fault remains gated until same-configuration stopp
     juce::ScopedJuceInitialiser_GUI gui;
     livecut::spectral::TestHooks hooks;
     hooks.pause = true;
-    LivecutAudioProcessor processor (&hooks);
-    setResonance (processor, "resonanceSpectralEnabled", 1);
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>(&hooks);
+    auto& processor = *processorStorage;
+    setResonance(processor, "spectral", 1);
     processor.prepareToPlay (8000, 2048);
     ResonanceHead head;
     head.at (0, false);
@@ -202,8 +207,9 @@ TEST_CASE ("Release cancels an actual blocked offline callback before AU-style r
 {
     livecut::spectral::TestHooks hooks;
     hooks.pause = true;
-    LivecutAudioProcessor processor (&hooks);
-    setResonance (processor, "resonanceSpectralEnabled", 1);
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>(&hooks);
+    auto& processor = *processorStorage;
+    setResonance(processor, "spectral", 1);
     processor.setNonRealtime (true);
     processor.prepareToPlay (8000, 4096);
     auto audio = std::async (std::launch::async,
@@ -237,8 +243,9 @@ TEST_CASE ("Release cancels an actual blocked offline callback before AU-style r
 
 TEST_CASE ("A newer Spectral generation supersedes an obsolete preparation without republishing it", "[processor][resonance][lifecycle]")
 {
-    LivecutAudioProcessor processor;
-    setResonance (processor, "resonanceSpectralEnabled", 1);
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
+    setResonance(processor, "spectral", 1);
     struct Reprepare
     {
         LivecutAudioProcessor *processor;
@@ -269,13 +276,13 @@ TEST_CASE ("Spectral localMix zero delays exact prior processing and original sm
     for (auto *p : {&prior, &spectral})
     {
         setResonance (*p, "mode", studio ? 1 : 0);
-        setResonance (*p, "wet", .37f);
-        setResonance (*p, "outputTrim", 3);
+        setResonance(*p, "mix", .37f);
+        setResonance(*p, "output", 3);
         setResonance (*p, "crusher", 1);
-        setResonance (*p, "minBits", 8);
+        setResonance(*p, "bitsMin", 8);
     }
-    setResonance (spectral, "resonanceSpectralEnabled", 1);
-    setResonance (spectral, "resonanceSpectralMix", 0);
+    setResonance(spectral, "spectral", 1);
+    setResonance(spectral, "spectralMix", 0);
     prior.prepareToPlay (8000, 137);
     spectral.prepareToPlay (8000, 137);
     spectral.setNonRealtime (true);
@@ -293,8 +300,8 @@ TEST_CASE ("Spectral localMix zero delays exact prior processing and original sm
         if (first == 4110)
             for (auto *p : {&prior, &spectral})
             {
-                setResonance (*p, "wet", .81f);
-                setResonance (*p, "outputTrim", -3);
+                setResonance(*p, "mix", .81f);
+                setResonance(*p, "output", -3);
             }
         juce::AudioBuffer<float> a (2, count);
         for (int i = 0; i < count; ++i)
@@ -317,12 +324,12 @@ TEST_CASE ("Owned Spectral display values follow the heard source rather than th
     LivecutAudioProcessor prior, spectral;
     useClassicSurface (prior);
     useClassicSurface (spectral);
-    setResonance (spectral, "resonanceSpectralEnabled", 1);
-    setResonance (spectral, "resonanceSpectralMix", 0);
+    setResonance(spectral, "spectral", 1);
+    setResonance(spectral, "spectralMix", 0);
     for (auto *p : {&prior, &spectral})
     {
-        setResonance (*p, "minPhraseBars", 1);
-        setResonance (*p, "maxPhraseBars", 1);
+        setResonance(*p, "phraseMin", 1);
+        setResonance(*p, "phraseMax", 1);
         p->prepareToPlay (8000, 1);
     }
     spectral.setNonRealtime (true);
@@ -344,8 +351,8 @@ TEST_CASE ("Owned Spectral display values follow the heard source rather than th
         if (n == 1000)
             for (auto *p : {&prior, &spectral})
             {
-                setResonance (*p, "resonanceEnabled", 1);
-                for (const auto *id : {"resonanceWeight1", "resonanceWeight2", "resonanceWeight3", "resonanceWeight4"})
+                setResonance(*p, "resonatorOn", 1);
+                for (const auto* id : {"weight1", "weight2", "weight3", "weight4"})
                     setResonance (*p, id, 0);
             }
         priorHead.at (n / 4000.0);

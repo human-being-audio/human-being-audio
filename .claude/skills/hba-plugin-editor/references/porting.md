@@ -115,6 +115,9 @@ right. For each station:
   re-rendered as set whenever a parameter changes (throttled, off the audio thread), not only on the next hit.
 - **Envelopes**: `envelopeZone` is an ADSR. A one-shot's decay or a pitch drop is a `Graph` with handles
   (time across, level or pitch up) or a drawn curve (kit `motion.h`).
+- **Modulator pages**: the product's choices on the left, then `addMotionValues` and `addMotion` last (`motion.md`);
+  the kit model's `curveTime`/`curveClock`/`curveSend`/`curveDepth`/`stock*`/`setCurveQuarters` from the core's
+  one timing function and the engine's telemetry, and `shapeLibrary` from `hba::host::UserLibrary`.
 - **Standard sections**: the voicing (`voicingColumn` + `glideGraph`, and `openVoicing` pointing at the page);
   the matrix page with a Responses button; the Responses page (`makeMappingEditor`) as the motion tab after the
   matrix; envelopes with `envelopeZone` (pass `left`/`width` to put one in the centre).
@@ -130,6 +133,19 @@ right. For each station:
   through session state, undo and redo).
 - The freeze check (hold a note, shoot twice, the curves must differ) and the idle check (`time N` silent).
 - pluginval at strictness 10 and auval; install and ask the founder to restart Live.
+
+## 4b. A generator on the kit (Ligature)
+
+A MIDI generator writes its notes on the message thread, so its kit parameters split in two, in one core table
+(`lg/params.h`): values that change **what is written** (style, density, energy) regenerate the song and are not
+modulation destinations; values that change **how it is played** (velocity, length, octave, strum, swing, the Motion
+modulators) are applied by the engine to each note at its onset and are the destinations. One core function
+(`lg::playNote`) turns a written note into the sent note; the engine sends with it and the editor draws with it, and two
+truth tests hold the pair (the engine's MIDI against `playNote` to a sample; the editor's score against the engine's
+MIDI). Host parameters are the macros and the performance settings; every other value lives in the song, so its edits
+are the document's undo steps (`kit::Model::begin/set/end` map to one document gesture each). Choices that are not
+parameters (a section's key, a bridge's length) use `kit::ChoiceRow` through `Page::choices`; a product's own picture
+that is not a `Graph` explains itself with `kit::drawDescription`.
 
 ## 5. Traps this session hit
 
@@ -147,3 +163,19 @@ right. For each station:
   against every engine) and the website's `npm test` in `web/` (preset counts, quoted code).
 - Root-owned copies in `/Library/Audio/Plug-Ins` shadow a user install of the same plug-in; `auval -a` shows
   which one is registered (see `verify.md`).
+- `hba::host::makeParameterLayout` hands each format and parse lambda its own *copy* of the spec: find the parameter
+  by its key, never by the spec's address in your table (Ligature's host-typed values read the wrong parameter until
+  a test typed one through `getValueForText`).
+- An Audio Unit MIDI FX (`aumi`) with an audio input bus it cannot be given fails auval's channel check: leave the
+  sidechain off the AU (`juce::PluginHostType::getPluginLoadedAs()` in the buses).
+- Geometry a picture works out while drawing (a keyboard's range, a pin's rectangle) must also be worked out when
+  the pointer arrives: a press can come before the first draw since the data changed. The harness finds these at
+  once, because `focus` + `tick` lays a page out without drawing it (Cutline's kit keys read a stale range).
+- In a harness script, give the deck a few frames after `focus` (`tick 15`) before pointing at the new page: the
+  page switch happens on the deck's tick.
+- A sequencer's "sounding" is its transport running: `kit::Model::sounding()` drives the live dots and the pictures'
+  animation, so return the engine's playing flag, and let the stopped pictures resolve with the routes applied as the
+  engine reads them (Cutline's `Model::paramsAt`).
+- Anything that moves time (Swing, Shift, a nudge) and is read per block can move a hit across a block boundary, where
+  it plays twice or not at all: latch it per bar (Cutline's Swing) or follow the window clock (its Shift), and test it
+  with the value swept every block.

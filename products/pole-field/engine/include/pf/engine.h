@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Pole Field DSP engine. Pure C++20, no JUCE, no threads, no I/O.
-// Engine::process is [[clang::nonblocking]] and verified at compile time.
+// Pole Field's DSP engine: the 14-pole filterbank (seven pole-zero sections morphed across a cube's eight corners)
+// oversampled with its drive, the mono sub lock under an LR4 split, audio-rate FM, the envelope follower, the
+// limiter, and the shared modulation (four Motion modulators, the follower, the note, bend, wheel, slide, pressure
+// and eight macros through a 32-slot matrix, read every 8-sample control tick). Its sections and drive are built
+// from the formulas the editor draws (pf/response.h), and everything it plays it reports (pf/telemetry.h).
+// Pure C++20, no JUCE, no threads, no I/O. Engine::process is [[clang::nonblocking]], checked at compile time.
 #pragma once
 
 #include "pf/cubes.h"
-#include "pf/lanes.h"
+#include "pf/modulation.h"
+#include "pf/modulators.h"
 #include "pf/nonblocking.h"
 #include "pf/params.h"
+#include "pf/telemetry.h"
 
-#include <array>
 #include <memory>
 
 namespace pf {
@@ -20,17 +25,26 @@ struct Transport {
 };
 
 class Engine {
-public:
+  public:
+    // The control tick: sources, routes and every modulated target are read every this many samples (and the
+    // sections' coefficients worked out again).
+    static constexpr int kControlInterval = 8;
+
     Engine();
     ~Engine();
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
-    // Allocates all delay/oversampling buffers. Call outside the audio thread.
+    // Allocates the oversamplers' and the limiter's buffers. Call outside the audio thread.
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
     void reset() noexcept PF_NONBLOCKING;
 
-    // Real-time safe MIDI pitch tracking & expression hooks (last-note priority, F1 = 0 st).
+    void setRoutes(const ModRoutes& routes) noexcept PF_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept PF_NONBLOCKING;
+    void setImprint(const ImprintData& imprint) noexcept PF_NONBLOCKING;
+
+    // MIDI (audio thread). The last note held is the Key source (glided by Glide); the bend, wheel, slide (CC74)
+    // and pressure are sources too: they move what the matrix routes them to.
     void noteOn(int midiNote) noexcept PF_NONBLOCKING;
     void noteOff(int midiNote) noexcept PF_NONBLOCKING;
     void pitchBend(float semitones) noexcept PF_NONBLOCKING;
@@ -39,44 +53,20 @@ public:
     void setAftertouch(float norm01) noexcept PF_NONBLOCKING;
     void allNotesOff() noexcept PF_NONBLOCKING;
 
-    void setLaneCurves(const LaneCurves& curves) noexcept PF_NONBLOCKING;
-    void setImprint(const ImprintData& imprint) noexcept PF_NONBLOCKING;
-
-    // Processes `numSamples` of stereo audio in-place, with optional stereo external sidechain.
+    // Processes `numSamples` of stereo audio in place, with an optional stereo sidechain.
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
                  const float* scLeft = nullptr, const float* scRight = nullptr) noexcept PF_NONBLOCKING;
 
+    // The oversamplers' round trip, the lattice's alignment and the limiter's look-ahead, in samples.
     int latencySamples() const noexcept PF_NONBLOCKING;
     int oversamplingFactor() const noexcept PF_NONBLOCKING;
-    float gainReductionDb() const noexcept PF_NONBLOCKING;
-    double lanePpq() const noexcept PF_NONBLOCKING;
-    double notePpq() const noexcept PF_NONBLOCKING;
-    double freeSeconds() const noexcept PF_NONBLOCKING;
-    double noteSeconds() const noexcept PF_NONBLOCKING;
-    std::array<float, kLaneCount> lanePhases() const noexcept PF_NONBLOCKING;
-    std::array<float, kLaneCount> laneValues() const noexcept PF_NONBLOCKING;
+    double sampleRate() const noexcept PF_NONBLOCKING;
+    // What the last block played (pf/telemetry.h).
+    const TelemetrySnapshot& telemetry() const noexcept PF_NONBLOCKING;
 
-    // Effective modulated values at the end of the last processed block, so the
-    // UI draws live moving poles, zeros, envelope follower, and transfer curve.
-    struct EffectiveState {
-        float morphX = 0.36f;
-        float morphY = 0.28f;
-        float morphZ = 0.18f;
-        float freq = 0.0f;
-        float res = 0.62f;
-        float drive = 0.34f;
-        float transform = 0.0f;
-        float spread = 0.22f;
-        float fmAmount = 0.0f;
-        float envLevel = 0.0f;
-        float midiShiftSt = 0.0f;
-        int activeNote = -1;
-    };
-    EffectiveState effectiveState() const noexcept PF_NONBLOCKING;
-
-private:
+  private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
 
-}
+} // namespace pf

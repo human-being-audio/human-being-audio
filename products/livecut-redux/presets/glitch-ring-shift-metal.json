@@ -1,18 +1,87 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Ring Shift Metal",
     "category": "Glitch",
-    "surface": "Classic",
-    "procedure": "WarpCut",
-    "subdivision": "16",
-    "seed": 16,
-    "fade": 2.5,
-    "fractureFrequencyEnabled": true,
-    "fractureFrequencyMode": "Frequency Shift",
-    "fractureFrequencyChance": 0.75,
-    "fractureFrequencyHz": 185.0,
-    "fractureFrequencyEnvHz": 420.0,
-    "fractureFrequencyRepeatHz": 120.0,
-    "fractureFrequencyMix": 0.7,
-    "subAnchor": 120.0,
-    "limiter": true
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "WarpCut",
+        "grid": "16",
+        "seed": 16.0,
+        "fade": 2.5,
+        "shiftHz": 185.0,
+        "subAnchor": 120.0,
+        "limiter": true,
+        "shiftOn": true,
+        "shiftMode": "Shift",
+        "shiftChance": 0.75,
+        "shiftEnv": 420.0,
+        "shiftRepeat": 120.0,
+        "shiftMix": 0.7
+    },
+    "macroNames": [
+        "Drill",
+        "Shift",
+        "Dive",
+        "Soft",
+        "Warp",
+        "Climb",
+        "Swing",
+        "Width"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "warpSlices",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "shiftHz",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "shiftEnv",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "fade",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "warpEven",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shiftRepeat",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "panMax",
+            "amount": 1.0
+        }
+    ]
 }

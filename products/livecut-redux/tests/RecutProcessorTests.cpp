@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "ProcessorTestSupport.h"
 #include "HostSync.h"
-#include "lc/ui/editor.h"
-#include <hba/ui/theme.h>
-#include <visage/ui.h>
 #include <catch2/catch_test_macros.hpp>
+#include <memory>
 #include <catch2/generators/catch_generators.hpp>
 #include "engine/AllocationCounter.h"
 #include <algorithm>
@@ -42,12 +39,13 @@ void setRecut (LivecutAudioProcessor& processor, const char* id, float value)
 
 TEST_CASE ("Studio capture completes before delayed bar entry across original context splits", "[processor][recut][capture]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useClassicSurface (processor);
     setRecut (processor, "mode", 1.0f);
-    setRecut (processor, "wet", 0.0f);
-    setRecut (processor, "minPhraseBars", 1.0f);
-    setRecut (processor, "maxPhraseBars", 1.0f);
+    setRecut(processor, "mix", 0.0f);
+    setRecut(processor, "phraseMin", 1.0f);
+    setRecut(processor, "phraseMax", 1.0f);
     processor.prepareToPlay (8000.0, 16000);
     RecutHead head;
     processor.setPlayHead (&head);
@@ -86,9 +84,10 @@ TEST_CASE ("Studio capture completes before delayed bar entry across original co
 
 TEST_CASE ("Short loops retain a single Studio fill and do not cross raw transport epochs", "[processor][recut][epochs]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     setRecut (processor, "mode", 1.0f);
-    setRecut (processor, "wet", 0.0f);
+    setRecut(processor, "mix", 0.0f);
     processor.prepareToPlay (8000.0, 1000);
     RecutHead head;
     processor.setPlayHead (&head);
@@ -114,7 +113,8 @@ TEST_CASE ("Short loops retain a single Studio fill and do not cross raw transpo
 
 TEST_CASE ("Unsupported preparation gates explicitly and valid reprepare recovers", "[processor][recut][prepare]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useLayoutDefaults(processor);
     processor.prepareToPlay (1000.0, 32);
     CHECK (processor.getDisplayState().status.load() == livecut::DisplayState::Status::preparationError);
@@ -136,27 +136,26 @@ TEST_CASE ("Unsupported preparation gates explicitly and valid reprepare recover
 }
 }
 
-TEST_CASE ("Recut parameters append with neutral defaults and explicit nonautomatable mode", "[processor][recut][parameters]")
-{
-    LivecutAudioProcessor processor;
-    const auto& parameters = processor.getParameters();
-    for (const auto* id : { "mode", "attackAlign", "attackThreshold", "reverseChance" })
+TEST_CASE("Recut parameters have neutral defaults and Mode is not automatable", "[processor][recut][parameters]") {
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
+    for (const auto* id : {"mode", "attackAlign", "attackThreshold", "reverse"})
         REQUIRE (processor.getParameterState().getParameter (id) != nullptr);
-    CHECK_FALSE (processor.getParameterState().getParameter ("mode")->isAutomatable());
-    CHECK (dynamic_cast<juce::AudioProcessorParameterWithID*> (parameters[42])->paramID == "mode");
+    CHECK_FALSE(processor.getParameterState().getParameter("mode")->isAutomatable());
     CHECK (processor.getParameterState().getRawParameterValue ("mode")->load() == 0.0f);
     CHECK (processor.getParameterState().getRawParameterValue ("attackAlign")->load() == 0.0f);
-    CHECK (processor.getParameterState().getRawParameterValue ("reverseChance")->load() == 0.0f);
+    CHECK(processor.getParameterState().getRawParameterValue("reverse")->load() == 0.0f);
 }
 
 TEST_CASE ("Studio delays raw dry and unity bypass by exactly half a second", "[processor][recut][latency]")
 {
     const auto block = GENERATE (1, 137, 512);
     const auto bypass = GENERATE (false, true);
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     setRecut (processor, "mode", 1.0f);
-    setRecut (processor, "wet", bypass ? 1.0f : 0.0f);
-    setRecut (processor, "outputTrim", bypass ? 12.0f : 0.0f);
+    setRecut(processor, "mix", bypass ? 1.0f : 0.0f);
+    setRecut(processor, "output", bypass ? 12.0f : 0.0f);
     processor.prepareToPlay (8000.0, block);
     REQUIRE (processor.getLatencySamples() == 4000);
     juce::MidiBuffer midi;
@@ -234,11 +233,14 @@ TEST_CASE ("Continuous host PPQ preserves the input epoch through a meter-only c
 TEST_CASE("Studio stream keeps transport per callback and settings only when they change",
           "[processor][recut][contexts][memory]") {
     // Before the split each pending slot copied the whole settings: about 17 MB
-    // per 48 kHz Studio stream. The transport ring still covers one-frame callbacks.
+    // per 48 kHz Studio stream. The inputs (every parameter and the MIDI sources) are recorded only as they change. The
+    // transport ring still covers one-frame callbacks.
     livecut::StreamResources studio(48000.0, livecut::ProcessingMode::studio);
     CHECK(studio.timeline.capacity() == 24002);
     CHECK(studio.settingsTimeline.capacity() == 24000 / livecut::StreamResources::exactSettingsFrames + 2);
-    CHECK(studio.timeline.allocatedBytes() + studio.settingsTimeline.allocatedBytes() < 3'500'000);
+    CHECK(studio.timeline.allocatedBytes() + studio.settingsTimeline.allocatedBytes() +
+              studio.patchTimeline.allocatedBytes() <
+          3'500'000);
 
     // Every callback changes a setting. From exactSettingsFrames frames up, each
     // delayed context renders exactly the settings its own callback recorded;
@@ -254,8 +256,9 @@ TEST_CASE("Studio stream keeps transport per callback and settings only when the
     std::int64_t maximumEarly = 0;
     for (std::uint32_t callback = 0; resources.inputFrame < 4 * latency; ++callback) {
         livecut::RenderContext context;
-        context.settings.seed = callback;
-        context.settings.padX = static_cast<float>(callback % 7) / 7.0f;
+        context.inputs.params.values[static_cast<std::size_t>(lc::ParamId::seed)] = static_cast<float>(callback);
+        context.inputs.wheel = static_cast<float>(callback % 7) / 7.0f;
+        REQUIRE(resources.recordPatch({}));
         REQUIRE(resources.appendContext(context, block, epochCounter));
         callbackStart.push_back(resources.inputFrame);
         recorded.insert(recorded.end(), static_cast<std::size_t>(block), callback);
@@ -268,13 +271,14 @@ TEST_CASE("Studio stream keeps transport per callback and settings only when the
             if (!resources.rendering) {
                 REQUIRE(resources.beginRendering(*rendered));
                 const auto source = recorded[static_cast<std::size_t>(*rendered)];
-                const auto seed = resources.rendering->context.settings.seed;
+                const auto seed =
+                    static_cast<std::uint32_t>(resources.rendering->context.inputs.params[lc::ParamId::seed]);
                 exact &= seed == source;
                 ordered &= seed >= source;
                 // How far ahead of its own callback this frame's settings were recorded.
                 maximumEarly = std::max(maximumEarly, callbackStart[seed] - *rendered);
                 consistent &=
-                    juce::exactlyEqual(resources.rendering->context.settings.padX, static_cast<float>(seed % 7) / 7.0f);
+                    juce::exactlyEqual(resources.rendering->context.inputs.wheel, static_cast<float>(seed % 7) / 7.0f);
             }
             ++resources.nextRender;
             if (++resources.rendering->offset == resources.rendering->frameCount)
@@ -293,19 +297,19 @@ TEST_CASE("Studio stream keeps transport per callback and settings only when the
 
 TEST_CASE ("Studio uses original delayed settings and tempo throughout split output buffers", "[processor][recut][contexts]")
 {
-    const auto swing = GENERATE (50.0f, 75.0f);
+    const auto swing = GENERATE(0.5f, 0.75f);
     LivecutAudioProcessor live, studio;
     setRecut (studio, "mode", 1.0f);
     for (auto* processor : { &live, &studio })
     {
         setRecut (*processor, "procedure", 1.0f);
-        setRecut (*processor, "wet", .5f);
-        setRecut (*processor, "outputTrim", -6.0f);
-        setRecut (*processor, "minPitch", -700.0f);
-        setRecut (*processor, "maxPitch", 900.0f);
+        setRecut(*processor, "mix", .5f);
+        setRecut(*processor, "output", -6.0f);
+        setRecut(*processor, "pitchMin", -700.0f);
+        setRecut(*processor, "pitchMax", 900.0f);
         setRecut (*processor, "swing", swing);
         setRecut (*processor, "crusher", 1.0f);
-        setRecut (*processor, "minBits", 8.0f);
+        setRecut(*processor, "bitsMin", 8.0f);
         processor->prepareToPlay (8000.0, 137);
     }
     RecutHead liveHead, studioHead;
@@ -326,8 +330,8 @@ TEST_CASE ("Studio uses original delayed settings and tempo throughout split out
         {
             for (auto* processor : { &live, &studio })
             {
-                setRecut (*processor, "wet", .8f);
-                setRecut (*processor, "outputTrim", 3.0f);
+                setRecut(*processor, "mix", .8f);
+                setRecut(*processor, "output", 3.0f);
                 setRecut (*processor, "accent", 1.0f);
             }
         }
@@ -406,7 +410,8 @@ TEST_CASE ("Mode Apply waits for an observed stop and keeps capture service owne
 TEST_CASE ("Healthy Live bypass observes transport for Apply without advancing its engine", "[processor][recut][apply]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     processor.prepareToPlay (8000.0, 32);
     RecutHead head;
     head.at (0.0);
@@ -434,8 +439,9 @@ TEST_CASE ("Apply reconciles synchronous host reprepare or release outside the c
 {
     const auto release = GENERATE (false, true);
     juce::ScopedJuceInitialiser_GUI gui;
-    LivecutAudioProcessor processor;
-    setRecut (processor, "wet", 0.0f);
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
+    setRecut(processor, "mix", 0.0f);
     processor.prepareToPlay (8000.0, 32);
     RecutHead head;
     head.at (0.0, false);
@@ -501,16 +507,19 @@ TEST_CASE ("Apply reconciles synchronous host reprepare or release outside the c
 TEST_CASE ("A restored requested Studio mode uses preparation or waits while existing audio runs", "[processor][recut][state][apply]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    LivecutAudioProcessor source;
+    auto sourceStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& source = *sourceStorage;
     setRecut (source, "mode", 1.0f);
     juce::MemoryBlock saved;
     source.getStateInformation (saved);
-    LivecutAudioProcessor fresh;
+    auto freshStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& fresh = *freshStorage;
     fresh.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
     fresh.prepareToPlay (8000.0, 32);
     CHECK (fresh.activeMode() == livecut::ProcessingMode::studio);
     CHECK (fresh.reportedLatencySamples() == 4000);
-    LivecutAudioProcessor running;
+    auto runningStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& running = *runningStorage;
     running.prepareToPlay (8000.0, 32);
     RecutHead head;
     head.at (0.0);
@@ -526,16 +535,15 @@ TEST_CASE ("A restored requested Studio mode uses preparation or waits while exi
     CHECK (running.reportedLatencySamples() == 0);
 }
 
-TEST_CASE ("A 0.4 state replaces every adjusted Recut control with its neutral default", "[processor][recut][state]")
-{
-    LivecutAudioProcessor processor;
+TEST_CASE("A session without the Recut controls replaces every adjusted one with its neutral default",
+          "[processor][recut][state]") {
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     juce::MemoryBlock saved;
     processor.getStateInformation (saved);
     auto xml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), static_cast<int> (saved.getSize()));
     REQUIRE (xml);
-    xml->setAttribute ("schemaVersion", 4);
-    for (const auto* id : { "mode", "attackAlign", "attackThreshold", "reverseChance" })
-    {
+    for (const auto* id : {"mode", "attackAlign", "attackThreshold", "reverse"}) {
         auto* child = xml->getChildByAttribute ("id", id);
         REQUIRE (child);
         xml->removeChildElement (child, true);
@@ -543,7 +551,7 @@ TEST_CASE ("A 0.4 state replaces every adjusted Recut control with its neutral d
     }
     juce::AudioProcessor::copyXmlToBinary (*xml, saved);
     processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
-    const auto restored = livecut::SettingsReader (processor.getParameterState()).read();
+    const auto restored = livecut::engine::settingsFrom(processor.currentParams());
     CHECK (restored.requestedMode == livecut::ProcessingMode::live);
     CHECK_FALSE (restored.attackAlign);
     CHECK (restored.attackThresholdDb == 6.0f);
@@ -553,8 +561,9 @@ TEST_CASE ("A 0.4 state replaces every adjusted Recut control with its neutral d
 TEST_CASE ("Concurrent lifecycle preparation never restores an obsolete Apply candidate", "[processor][recut][apply][lifecycle]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    LivecutAudioProcessor processor;
-    setRecut (processor, "wet", 0.0f);
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
+    setRecut(processor, "mix", 0.0f);
     processor.prepareToPlay (8000.0, 32);
     RecutHead head;
     head.at (0.0, false);
@@ -588,7 +597,8 @@ TEST_CASE ("Every new configuration requires fresh audio transport evidence befo
 {
     const auto priorRunning = GENERATE (false, true);
     juce::ScopedJuceInitialiser_GUI gui;
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     processor.prepareToPlay (8000.0, 32);
     RecutHead head;
     head.at (0.0, priorRunning);
@@ -626,7 +636,8 @@ TEST_CASE ("Every new configuration requires fresh audio transport evidence befo
 TEST_CASE ("Bounded latency reconciliation retries publish even when the numeric latency already matches", "[processor][recut][apply][retry]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     processor.prepareToPlay (8000.0, 32);
     RecutHead head;
     head.at (0.0, false);
@@ -669,7 +680,8 @@ TEST_CASE ("Missing host transport never provides stopped evidence for Apply", "
     const auto bypass = GENERATE (false, true);
     const auto keepHead = GENERATE (false, true);
     juce::ScopedJuceInitialiser_GUI gui;
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     processor.prepareToPlay (8000.0, 32);
     RecutHead head;
     head.at (0.0);
@@ -707,7 +719,8 @@ TEST_CASE ("Bounded notifications reconcile empty and failed configurations on r
 {
     const auto failPreparation = GENERATE (false, true);
     juce::ScopedJuceInitialiser_GUI gui;
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     processor.prepareToPlay (8000.0, 32);
     RecutHead head;
     head.at (0.0, false);
@@ -764,7 +777,8 @@ TEST_CASE ("Obsolete Apply prebuild cannot overwrite a newer published configura
 {
     const auto failObsoleteAllocation = GENERATE (false, true);
     juce::ScopedJuceInitialiser_GUI gui;
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     processor.prepareToPlay (8000.0, 32);
     RecutHead head;
     head.at (0.0, false);
@@ -796,18 +810,19 @@ TEST_CASE ("Obsolete Apply prebuild cannot overwrite a newer published configura
 TEST_CASE ("Studio transforms feed one delayed mixer and final-output capture with published counters", "[processor][recut][selection][capture]")
 {
     const auto reverse = GENERATE (false, true);
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     useLayoutDefaults(processor);
     useClassicSurface (processor);
-    for (const auto* id : { "mode", "attackAlign", "minPhraseBars", "maxPhraseBars", "straightChance" })
+    for (const auto* id : {"mode", "attackAlign", "phraseMin", "phraseMax", "warpSlices"})
         setRecut (processor, id, 1.0f);
-    setRecut (processor, "reverseChance", reverse ? 1.0f : 0.0f);
+    setRecut(processor, "reverse", reverse ? 1.0f : 0.0f);
     setRecut (processor, "procedure", 1.0f);
-    setRecut (processor, "subdivision", 6.0f); //32 units: complete first source fits the500ms lead
-    setRecut (processor, "minPan", 0.0f);
-    setRecut (processor, "maxPan", 0.0f);
-    setRecut (processor, "wet", .5f);
-    setRecut (processor, "outputTrim", -6.0f);
+    setRecut(processor, "grid", 6.0f); // 32 units: complete first source fits the500ms lead
+    setRecut(processor, "panMin", 0.0f);
+    setRecut(processor, "panMax", 0.0f);
+    setRecut(processor, "mix", .5f);
+    setRecut(processor, "output", -6.0f);
     processor.prepareToPlay (8000.0, 137);
     RecutHead head;
     processor.setPlayHead (&head);
@@ -865,9 +880,10 @@ TEST_CASE ("Studio's exact dry and bypass latency scales to supported production
 {
     const auto rate = GENERATE (44100.0, 48000.0, 96000.0, 192000.0);
     const auto bypass = GENERATE (false, true);
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     setRecut (processor, "mode", 1.0f);
-    setRecut (processor, "wet", bypass ? 1.0f : 0.0f);
+    setRecut(processor, "mix", bypass ? 1.0f : 0.0f);
     processor.prepareToPlay (rate, 137);
     const auto latency = static_cast<int> (std::lround (.5 * rate));
     REQUIRE (processor.reportedLatencySamples() == latency);
@@ -898,8 +914,9 @@ TEST_CASE ("Deferred host latency restarts converge without changing the release
 {
     const auto rate = GENERATE (8000.0, 48000.0);
     juce::ScopedJuceInitialiser_GUI gui;
-    LivecutAudioProcessor processor;
-    setRecut (processor, "wet", 0.0f);
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
+    setRecut(processor, "mix", 0.0f);
     processor.prepareToPlay (rate, 137);
     RecutHead head;
     head.at (0.0, false);
@@ -977,7 +994,8 @@ namespace {
 struct HostSession {
     static constexpr double rate = 48000.0, bpm = 172.0;
     static constexpr int block = 512;
-    LivecutAudioProcessor processor;
+    std::unique_ptr<LivecutAudioProcessor> owned = std::make_unique<LivecutAudioProcessor>();
+    LivecutAudioProcessor& processor = *owned;
     RecutHead head;
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> buffer{2, block};
@@ -1023,7 +1041,7 @@ struct HostSession {
         for (; played < end; played += block) {
             // Automation sweeps Reverse Chance between 30% and 60% over each 8 s.
             const auto sweep = static_cast<double>(played % static_cast<std::int64_t>(8.0 * rate)) / (8.0 * rate);
-            setRecut(processor, "reverseChance", static_cast<float>(.3 + .3 * sweep));
+            setRecut(processor, "reverse", static_cast<float>(.3 + .3 * sweep));
             head.at(static_cast<double>(played) * bpm / 60.0 / rate);
             for (int i = 0; i < block; ++i) {
                 const auto sample = drum(played + i);
@@ -1055,35 +1073,4 @@ TEST_CASE("Syncopated Reverse aligns and reverses cuts in Studio in a playing ho
     CHECK(display.attackApplied.load() == engine.attackAligned);
     CHECK(display.reverseApplied.load() == engine.reversed);
     CHECK(display.transformEligible.load() == engine.eligible);
-}
-
-TEST_CASE("The Classic panel repaints the Recut status as its counters move", "[processor][recut][ui]") {
-    juce::ScopedJuceInitialiser_GUI gui;
-    HostSession session(true);
-    livecut::PluginModel model(session.processor);
-    // Declared before the editor, whose frames point at it until they are destroyed.
-    std::vector<visage::Frame*> repaints;
-    visage::FrameEventHandler events;
-    events.request_redraw = [&](visage::Frame* frame) { repaints.push_back(frame); };
-    lc::ui::Editor editor(model);
-    auto& root = editor.rootFrame();
-    // The editor places the top bar, phrase tape, Pad panel and then the Classic panel.
-    REQUIRE(root.children().size() == 4);
-    auto* classic = root.children()[3];
-    auto* live = dynamic_cast<hba::ui::Live*>(classic);
-    REQUIRE(live != nullptr);
-    REQUIRE(classic->isVisible());
-    // The editor's first frame paints everything; after that only ticks ask for paint.
-    model.refreshVisuals();
-    live->tick();
-    root.setEventHandler(&events);
-    const auto painted = model.visuals().transformStatus;
-
-    session.play(6.0);
-    model.refreshVisuals();
-    live->tick();
-    REQUIRE(session.processor.getCutter().transformStats().attackAligned > 0);
-    REQUIRE(model.visuals().transformStatus != painted);
-    CHECK(std::ranges::find(repaints, classic) != repaints.end());
-    root.setEventHandler(nullptr);
 }

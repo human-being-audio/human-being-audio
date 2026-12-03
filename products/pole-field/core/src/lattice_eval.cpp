@@ -10,7 +10,6 @@
 namespace pf {
 
 namespace {
-constexpr double kPi = 3.14159265358979323846;
 
 double logTrilerp(double c000, double c100, double c010, double c110, double c001, double c101, double c011,
                   double c111, double x, double y, double z) noexcept PF_NONBLOCKING {
@@ -189,75 +188,6 @@ ResolvedLattice resolveLattice(int cubeIndex, float morphX, float morphY, float 
     const double fineTrim = std::pow(10.0, (std::clamp(cornerMakeupDb, -6.0, 6.0) + resTrimDb) / 20.0);
     out.makeupLinear = static_cast<float>(autoGain * fineTrim);
     return out;
-}
-
-float evaluateMagnitudeDb(const ResolvedLattice& lattice, int activeStages, int topology, double hz,
-                          double sampleRate) noexcept {
-    const int n = std::clamp(activeStages, 1, kNumStages);
-    const double fs = std::max(sampleRate, 22050.0);
-    const double gEval = std::tan(kPi * std::clamp(hz, 10.0, 0.48 * fs) / fs);
-
-    const auto stageH = [&](const SectionSpec& s) -> std::complex<double> {
-        const double gp = std::tan(kPi * std::clamp(static_cast<double>(s.poleHz), 20.0, 0.47 * fs) / fs);
-        const double gz = std::tan(kPi * std::clamp(static_cast<double>(s.zeroHz), 20.0, 0.47 * fs) / fs);
-        const double kp = 1.0 / std::clamp(static_cast<double>(s.poleQ), 0.5, 45.0);
-        const double kz = 1.0 / std::clamp(static_cast<double>(s.zeroQ), 0.5, 24.0);
-        const double r = gz / gp;
-        const double norm = 1.0 / std::max(0.25, r);
-        const std::complex<double> sNorm(0.0, gEval / gp);
-        const std::complex<double> s2 = sNorm * sNorm;
-        const std::complex<double> num = norm * (s2 + (r * kz) * sNorm + r * r);
-        const std::complex<double> den = s2 + kp * sNorm + 1.0;
-        return num / den;
-    };
-
-    const auto stageBpH = [&](const SectionSpec& s) -> std::complex<double> {
-        const double gp = std::tan(kPi * std::clamp(static_cast<double>(s.poleHz), 20.0, 0.47 * fs) / fs);
-        const double kp = 1.0 / std::clamp(static_cast<double>(s.poleQ), 0.5, 45.0);
-        const std::complex<double> sNorm(0.0, gEval / gp);
-        return (std::sqrt(kp) * sNorm) / (sNorm * sNorm + kp * sNorm + 1.0);
-    };
-
-    std::complex<double> total(1.0, 0.0);
-    if (topology == 0) {
-        for (int i = 0; i < n; ++i)
-            total *= stageH(lattice.stages[static_cast<std::size_t>(i)]);
-    } else if (topology == 2) {
-        total = {0.0, 0.0};
-        const double invSqrtN = 1.0 / std::sqrt(static_cast<double>(n));
-        for (int i = 0; i < n; ++i) {
-            const double sign = (i & 1) == 0 ? invSqrtN : -invSqrtN;
-            total += sign * stageBpH(lattice.stages[static_cast<std::size_t>(i)]);
-        }
-    } else {
-        std::complex<double> a(1.0, 0.0), b(1.0, 0.0);
-        for (int i = 0; i < n; ++i) {
-            if ((i & 1) == 0)
-                a *= stageH(lattice.stages[static_cast<std::size_t>(i)]);
-            else
-                b *= stageH(lattice.stages[static_cast<std::size_t>(i)]);
-        }
-        total = 0.5 * (a + b);
-    }
-
-    const double mag = std::abs(total) * static_cast<double>(lattice.makeupLinear);
-    return static_cast<float>(20.0 * std::log10(std::max(mag, 1.0e-4)));
-}
-
-ZPlanePoint stageZPoint(const SectionSpec& s, double sampleRate) noexcept {
-    const double fs = std::max(sampleRate, 22050.0);
-    const auto bilinearRoot = [&](double hz, double q) -> std::pair<float, float> {
-        const double g = std::tan(kPi * std::clamp(hz, 20.0, 0.47 * fs) / fs);
-        const double k = 1.0 / std::clamp(q, 0.5, 45.0);
-        const double disc = std::max(0.0, 1.0 - 0.25 * k * k);
-        const std::complex<double> sc(-0.5 * g * k, g * std::sqrt(disc));
-        const std::complex<double> z = (1.0 + sc) / (1.0 - sc);
-        return {static_cast<float>(std::clamp(std::abs(z), 0.0, 0.999)),
-                static_cast<float>(std::clamp(std::abs(std::arg(z)), 0.0, kPi))};
-    };
-    const auto [pr, pt] = bilinearRoot(s.poleHz, s.poleQ);
-    const auto [zr, zt] = bilinearRoot(s.zeroHz, s.zeroQ);
-    return {pr, pt, zr, zt};
 }
 
 } // namespace pf

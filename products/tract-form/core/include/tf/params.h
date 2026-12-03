@@ -101,6 +101,9 @@ enum class ParamId : std::uint8_t {
     mod1Hz,
     mod1Sustain,
     mod1Loop,
+    mod1Feel,
+    mod1Speed,
+    mod1Swing,
     mod2On,
     mod2Rate,
     mod2Phase,
@@ -112,6 +115,9 @@ enum class ParamId : std::uint8_t {
     mod2Hz,
     mod2Sustain,
     mod2Loop,
+    mod2Feel,
+    mod2Speed,
+    mod2Swing,
     mod3On,
     mod3Rate,
     mod3Phase,
@@ -123,6 +129,9 @@ enum class ParamId : std::uint8_t {
     mod3Hz,
     mod3Sustain,
     mod3Loop,
+    mod3Feel,
+    mod3Speed,
+    mod3Swing,
     mod4On,
     mod4Rate,
     mod4Phase,
@@ -134,6 +143,9 @@ enum class ParamId : std::uint8_t {
     mod4Hz,
     mod4Sustain,
     mod4Loop,
+    mod4Feel,
+    mod4Speed,
+    mod4Swing,
     mod5On,
     mod5Rate,
     mod5Phase,
@@ -145,6 +157,9 @@ enum class ParamId : std::uint8_t {
     mod5Hz,
     mod5Sustain,
     mod5Loop,
+    mod5Feel,
+    mod5Speed,
+    mod5Swing,
     mod6On,
     mod6Rate,
     mod6Phase,
@@ -156,6 +171,9 @@ enum class ParamId : std::uint8_t {
     mod6Hz,
     mod6Sustain,
     mod6Loop,
+    mod6Feel,
+    mod6Speed,
+    mod6Swing,
     playMode,
     glideMode,
     bendRange,
@@ -168,8 +186,26 @@ inline constexpr int kMacroCount = 8;
 // The modulators: each an LFO, a drawn curve (MSEG) or an envelope, routed to anything by the matrix.
 inline constexpr int kModCount = 6;
 
-enum class ModField : std::uint8_t { on, rate, phase, depth, shape, follow, ratio, mode, hz, sustain, loop };
-inline constexpr int kModFieldCount = 11;
+// A modulator's parameters, in the table's order. Feel stretches its cycle (straight, dotted, triplet), speed
+// reads it faster or slower in musical steps and swing delays every second sixteenth (hba/dsp/lane_math.h,
+// "Musical time").
+enum class ModField : std::uint8_t {
+    on,
+    rate,
+    phase,
+    depth,
+    shape,
+    follow,
+    ratio,
+    mode,
+    hz,
+    sustain,
+    loop,
+    feel,
+    speed,
+    swing
+};
+inline constexpr int kModFieldCount = 14;
 
 constexpr ParamId modParam(int mod, ModField field) {
     return static_cast<ParamId>(static_cast<int>(ParamId::mod1On) + mod * kModFieldCount + static_cast<int>(field));
@@ -179,8 +215,9 @@ constexpr ParamId macroParam(int macro) { return static_cast<ParamId>(static_cas
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
 
 // Unit decides how a value is shown. `percent` shows a 0..1 (or -1..1) value
-// multiplied by 100.
-enum class Unit : std::uint8_t { none, percent, ms, cents, degrees, dB, hz, ratio, harmonic, semitones };
+// multiplied by 100; `speed` shows the musical step a modulator plays at ("×2", "÷1.5"), which is the
+// value the engine uses (hba::dsp::laneSpeedStep).
+enum class Unit : std::uint8_t { none, percent, ms, cents, degrees, dB, hz, ratio, harmonic, semitones, speed };
 
 // How a modulation route moves a parameter. `automatic` decides from the parameter: a continuous one on
 // a logarithmic scale moves by octaves, one in degrees wraps round, any other moves in its own units; a
@@ -241,8 +278,10 @@ inline constexpr std::array<std::string_view, 5> bendRange{"\xc2\xb1"
                                                            "\xc2\xb1"
                                                            "48 st"};
 inline constexpr std::array<std::string_view, 4> octave{"-2 oct", "-1 oct", "0 oct", "+1 oct"};
-// A modulator's cycle, from 32 bars down to a 32nd note.
-inline constexpr auto& modRate = hba::dsp::kLaneLongRateLabels;
+// A modulator's cycle in straight note values, from 32 bars down to a 32nd note; its feel makes it dotted
+// or a triplet.
+inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
+inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
 // "Custom" plays the modulator's drawn curve; "Drift" is a smooth random walk to a new level every cycle;
 // "ADSR" rises, falls to a plateau and releases, for the Envelope mode.
 inline constexpr std::array<std::string_view, 9> modShape{"Sine",  "Triangle", "Ramp up", "Ramp down", "Square",
@@ -258,8 +297,8 @@ inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Enve
 inline constexpr std::array<double, 5> kFbCycles { 0.25, 0.5, 1.0, 2.0, 4.0 };
 // Quarter notes per roll for each Beat lock division.
 inline constexpr std::array<double, 9> kBeatLockQuarters { 32.0, 16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125 };
-// Quarter notes per cycle for each modulator rate.
-inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLongRateQuarters;
+// Quarter notes per cycle for each modulator rate, straight (the feel stretches it).
+inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
 inline constexpr std::array<int, 3> kQualityFactors { 2, 4, 8 };
 inline constexpr std::array<int, 5> kBendSemitones{2, 7, 12, 24, 48};
 inline constexpr std::array<int, 4> kOctaveSemitones{-24, -12, 0, 12};
@@ -329,7 +368,8 @@ constexpr ParamSpec moved(ParamSpec spec, ModScale scale, float reach = 0.0f) {
 } // namespace detail
 
 // Only a modulator's depth is automatable: the rest shapes it rather than performs it, and Live shows an
-// empty device panel above 64 automatable parameters.
+// empty device panel above 64 automatable parameters. Speed is a destination on the octaves scale reaching two
+// octaves (a full-depth route sweeps ÷4..×4) and plays the nearest musical step; swing moves linearly.
 #define TF_MOD(n, rate, phase, depth, shape, mode, sustain)                                                            \
     detail::toggle("mod" #n "On", "Mod " #n, true, false),                                                             \
         detail::choice("mod" #n "Rate", "Mod " #n " rate", choices::modRate, rate, false),                             \
@@ -343,7 +383,13 @@ constexpr ParamSpec moved(ParamSpec spec, ModScale scale, float reach = 0.0f) {
                                      hba::dsp::kLaneDefaultHz, Unit::hz, 0.0f, false),                                 \
                       ModScale::none),                                                                                 \
         detail::amount("mod" #n "Sustain", "Mod " #n " sustain", sustain, false),                                      \
-        detail::toggle("mod" #n "Loop", "Mod " #n " loop", false, false)
+        detail::toggle("mod" #n "Loop", "Mod " #n " loop", false, false),                                              \
+        detail::choice("mod" #n "Feel", "Mod " #n " feel", choices::modFeel, 0, false),                                \
+        detail::moved(detail::ranged("mod" #n "Speed", "Mod " #n " speed", hba::dsp::kLaneSpeedMin,                    \
+                                     hba::dsp::kLaneSpeedMax, 1.0f, Unit::speed, 0.0f, false),                         \
+                      ModScale::octaves, 2.0f),                                                                        \
+        detail::ranged("mod" #n "Swing", "Mod " #n " swing", hba::dsp::kLaneSwingMin, hba::dsp::kLaneSwingMax,         \
+                       hba::dsp::kLaneSwingMin, Unit::percent, 1.0f, false)
 
 #define TF_MACRO(n) detail::moved(detail::amount("macro" #n, "Macro " #n, 0.0f), ModScale::none)
 
@@ -430,10 +476,11 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::toggle("limit", "Limit", true, false),
     detail::ranged("ceiling", "Ceiling", -12.0f, 0.0f, -0.3f, Unit::dB),
     detail::choice("quality", "Quality", choices::quality, 1, false),
-    // The 1.x lanes' rates, phases and depths, then a sine bar and a slow drift ready to be routed.
-    TF_MOD(1, 9, 0.0f, 0.62f, ModShape::sine, ModMode::sync, 1.0f),
+    // The 1.x lanes' rates (1/8, 1/4, 1/8, 1/2), phases and depths, then a half-note envelope and a slow
+    // two-bar drift ready to be routed.
+    TF_MOD(1, 8, 0.0f, 0.62f, ModShape::sine, ModMode::sync, 1.0f),
     TF_MOD(2, 7, 90.0f, 0.79f, ModShape::sine, ModMode::sync, 1.0f),
-    TF_MOD(3, 9, 180.0f, 0.46f, ModShape::sine, ModMode::sync, 1.0f),
+    TF_MOD(3, 8, 180.0f, 0.46f, ModShape::sine, ModMode::sync, 1.0f),
     TF_MOD(4, 6, 270.0f, 0.38f, ModShape::sine, ModMode::sync, 1.0f),
     TF_MOD(5, 6, 0.0f, 1.0f, ModShape::adsr, ModMode::oneShot, 0.7f),
     TF_MOD(6, 4, 0.0f, 1.0f, ModShape::drift, ModMode::sync, 1.0f),
@@ -481,8 +528,14 @@ static_assert(detail::tableIsValid(), "parameter table is inconsistent");
 static_assert(detail::automatableCount() <= 64, "Live shows an empty device panel above 64 automatable parameters");
 static_assert(static_cast<int>(ParamId::macro8) == 7 && spec(ParamId::macro8).key == "macro8",
               "the eight macros are the first eight parameters");
-static_assert(spec(ParamId::mod6Loop).key == "mod6Loop" && spec(modParam(2, ModField::depth)).key == "mod3Depth",
+static_assert(spec(ParamId::mod6Swing).key == "mod6Swing" && spec(modParam(2, ModField::depth)).key == "mod3Depth",
               "modulator layout");
+static_assert(spec(modParam(0, ModField::loop)).key == "mod1Loop" &&
+                  spec(modParam(0, ModField::feel)).key == "mod1Feel" &&
+                  spec(modParam(3, ModField::speed)).key == "mod4Speed" &&
+                  spec(modParam(5, ModField::swing)).key == "mod6Swing",
+              "modulator layout");
+static_assert(spec(ParamId::mod2On).key == "mod2On" && spec(ParamId::playMode).key == "playMode", "modulator layout");
 static_assert(spec(modParam(5, ModField::hz)).key == "mod6Hz" && spec(ParamId::mod1On).key == "mod1On",
               "modulator layout");
 static_assert(spec(ParamId::quality).key == "quality", "kParams order must match ParamId");
@@ -499,6 +552,15 @@ static_assert(spec(ParamId::octave).key == "octave", "kParams order");
 static_assert(kFbCycles.size() == choices::fbTime.size());
 static_assert(kBeatLockQuarters.size() == choices::beatLock.size());
 static_assert(kModRateQuarters.size() == choices::modRate.size());
+static_assert(choices::modFeel.size() == hba::dsp::kLaneFeelFactors.size());
+// The defaults keep the lengths of the old list, whose triplets are now a feel: 1/8, 1/4, 1/8, 1/2, 1/2, 2 bars.
+static_assert(kModRateQuarters[static_cast<std::size_t>(spec(ParamId::mod1Rate).def)] == 0.5 &&
+                  kModRateQuarters[static_cast<std::size_t>(spec(ParamId::mod2Rate).def)] == 1.0 &&
+                  kModRateQuarters[static_cast<std::size_t>(spec(ParamId::mod3Rate).def)] == 0.5 &&
+                  kModRateQuarters[static_cast<std::size_t>(spec(ParamId::mod4Rate).def)] == 2.0 &&
+                  kModRateQuarters[static_cast<std::size_t>(spec(ParamId::mod5Rate).def)] == 2.0 &&
+                  kModRateQuarters[static_cast<std::size_t>(spec(ParamId::mod6Rate).def)] == 8.0,
+              "the modulators' default lengths");
 static_assert(kLaneRatios.size() == choices::modRatio.size());
 static_assert(choices::modFollow.size() == static_cast<std::size_t>(kModCount) + 1);
 static_assert(choices::modShape.size() == static_cast<std::size_t>(ModShape::adsr) + 1);

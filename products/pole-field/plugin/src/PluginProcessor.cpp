@@ -11,7 +11,7 @@
 namespace pf {
 
 namespace {
-const juce::String kQualityId { "quality" };
+const juce::String kQualityId{"quality"};
 }
 
 PluginProcessor::PluginProcessor()
@@ -19,8 +19,9 @@ PluginProcessor::PluginProcessor()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "PoleField", makeParameterLayout()), curves(state, defaultLaneCurves()), imprint(state),
-      presets(state, curves, imprint), values_(state) {
+      state(*this, nullptr, "PoleField", makeParameterLayout()),
+      curves(state, defaultModCurves(), juce::Identifier("PoleFieldModCurves"), true), imprint(state),
+      modulation(state), presets(state, curves, imprint, modulation), values_(state) {
     state.addParameterListener(kQualityId, this);
 }
 
@@ -34,18 +35,22 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     blockSize_ = std::max(1, samplesPerBlock);
     const auto scratchSize = static_cast<std::size_t>(std::max(4096, blockSize_));
     monoScratchR_.assign(scratchSize, 0.0f);
-    preInMono_.assign(scratchSize, 0.0f);
+    inScratchL_.assign(scratchSize, 0.0f);
+    inScratchR_.assign(scratchSize, 0.0f);
     analysis.setSampleRate(sampleRate_);
     prepareEngine();
 }
 
 void PluginProcessor::prepareEngine() {
-    const auto quality = static_cast<std::size_t>(
-        std::clamp(values_.snapshot().choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1));
+    const auto quality = static_cast<std::size_t>(values_.snapshot().choice(ParamId::quality));
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[quality]);
+    engine_.setModCurves(curves.all());
+    engine_.setRoutes(modulation.routes());
+    engine_.setImprint(imprint.get());
     for (auto& delay : dryDelay_)
         delay.prepare(engine_.latencySamples());
     setLatencySamples(engine_.latencySamples());
+    analysis.setLatency(engine_.latencySamples());
 }
 
 void PluginProcessor::parameterChanged(const juce::String&, float) {
@@ -65,7 +70,8 @@ void PluginProcessor::handleAsyncUpdate() {
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     const auto& in = layouts.getMainInputChannelSet();
     const auto& out = layouts.getMainOutputChannelSet();
-    if (in != out) return false;
+    if (in != out)
+        return false;
     if (in != juce::AudioChannelSet::stereo() && in != juce::AudioChannelSet::mono())
         return false;
     if (layouts.inputBuses.size() > 1) {
@@ -89,6 +95,8 @@ Transport PluginProcessor::readTransport() const {
 }
 
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
+    // The note is the Key source; the bend, wheel, slide and pressure are sources the matrix routes (every preset
+    // carries the routes that make them do what they always did).
     struct Sink {
         Engine& engine;
         void onNoteOn(int note, float) noexcept { engine.noteOn(note); }
@@ -119,7 +127,7 @@ void PluginProcessor::reset() {
 
 void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool bypassed) {
     const int channels = std::min(getMainBusNumInputChannels(), buffer.getNumChannels());
-    for (int ch = 0; ch < channels; ++ch) {
+    for (int ch = 0; ch < std::min(channels, 2); ++ch) {
         auto& delay = dryDelay_[static_cast<std::size_t>(ch)];
         auto* data = buffer.getWritePointer(ch);
         for (int i = 0; i < buffer.getNumSamples(); ++i) {
@@ -157,73 +165,91 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const bool hasSidechain = hba::host::getSidechainPointers(*this, buffer, scLeft, scRight, 1);
 
     const Params params = values_.snapshot();
-    if (curves.pull(audioCurves_)) engine_.setLaneCurves(audioCurves_);
-    if (imprint.pull(audioImprint_)) engine_.setImprint(audioImprint_);
+    if (curves.pull(audioCurves_))
+        engine_.setModCurves(audioCurves_);
+    if (modulation.pull(audioRoutes_))
+        engine_.setRoutes(audioRoutes_);
+    if (imprint.pull(audioImprint_))
+        engine_.setImprint(audioImprint_);
 
     const Transport blockStart = readTransport();
     const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_;
-    const int maxChunk = static_cast<int>(std::min(monoScratchR_.size(), preInMono_.size()));
+    const int maxChunk = static_cast<int>(std::min({monoScratchR_.size(), inScratchL_.size(), inScratchR_.size()}));
     if (maxChunk <= 0) {
         buffer.clear();
         midi.clear();
         return;
     }
 
+    // The engine meters each slice it is given; the block's meters are the loudest of its slices.
+    float grDb = 0.0f, inL = 0.0f, inR = 0.0f, outL = 0.0f, outR = 0.0f;
     hba::host::renderMidiBlock(
         mainBus, midi, monoScratchR_, maxChunk,
         [&](int offset, int count, float* left, float* right) {
-            if (isMono) {
+            if (isMono)
                 std::copy_n(left, count, right);
-                std::copy_n(left, count, preInMono_.data());
-            } else {
-                for (int i = 0; i < count; ++i)
-                    preInMono_[static_cast<std::size_t>(i)] = 0.5f * (left[i] + right[i]);
-            }
+            std::copy_n(left, count, inScratchL_.data());
+            std::copy_n(right, count, inScratchR_.data());
             Transport transport = blockStart;
             transport.ppq += quartersPerSample * offset;
             engine_.process(params, transport, left, right, count, hasSidechain ? scLeft + offset : nullptr,
                             hasSidechain ? scRight + offset : nullptr);
+            const TelemetrySnapshot& sliceMeters = engine_.telemetry();
+            grDb = std::max(grDb, sliceMeters.gainReductionDb);
+            inL = std::max(inL, sliceMeters.inPeakL);
+            inR = std::max(inR, sliceMeters.inPeakR);
+            outL = std::max(outL, sliceMeters.outPeakL);
+            outR = std::max(outR, sliceMeters.outPeakR);
             if (isMono) {
                 // Fold to mono here so the analysis sees the mono output; renderMidiBlock's own
                 // 0.5 * (L + R) fold of two equal channels then leaves it unchanged.
                 for (int i = 0; i < count; ++i)
                     left[i] = right[i] = 0.5f * (left[i] + right[i]);
             }
-            analysis.push(preInMono_.data(), left, right, count);
+            analysis.push(inScratchL_.data(), inScratchR_.data(), left, right, count);
         },
         [&](const juce::MidiMessage& message) { handleMidi(message); });
     midi.clear();
-
-    Analysis::Status status;
-    status.gainReductionDb = engine_.gainReductionDb();
-    status.ppq = engine_.lanePpq();
-    status.notePpq = engine_.notePpq();
-    status.freeSec = engine_.freeSeconds();
-    status.noteSec = engine_.noteSeconds();
-    status.osFactor = engine_.oversamplingFactor();
-    status.lanePhase = engine_.lanePhases();
-    status.laneValue = engine_.laneValues();
-    status.effective = engine_.effectiveState();
-    analysis.setStatus(status);
+    TelemetrySnapshot snapshot = engine_.telemetry();
+    snapshot.gainReductionDb = grDb;
+    snapshot.inPeakL = inL;
+    snapshot.inPeakR = inR;
+    snapshot.outPeakL = outL;
+    snapshot.outPeakR = outR;
+    analysis.setTelemetry(snapshot);
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    if (const auto xml = state.copyState().createXml()) copyXmlToBinary(*xml, destination);
+    if (const auto xml = state.copyState().createXml())
+        copyXmlToBinary(*xml, destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    if (const auto xml = getXmlFromBinary(data, size))
-        if (xml->hasTagName(state.state.getType())) {
-            state.replaceState(juce::ValueTree::fromXml(*xml));
-            curves.reloadFromState();
-            imprint.reloadFromState();
-            // Undo must not step back into the previous session's edits.
-            history.clearHistory();
+    const auto xml = getXmlFromBinary(data, size);
+    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
+        return;
+    // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
+    // a curve, an imprint) reads as a new instance has it, not as this instance last held it. Sessions from Pole
+    // Field 1.x are not converted: their lanes and values are in another form.
+    auto session = juce::ValueTree::fromXml(*xml);
+    for (const auto& s : kParams) {
+        const juce::String id(std::string(s.key));
+        if (!session.getChildWithProperty("id", id).isValid()) {
+            juce::ValueTree param("PARAM");
+            param.setProperty("id", id, nullptr);
+            param.setProperty("value", s.def, nullptr);
+            session.appendChild(param, nullptr);
         }
+    }
+    state.replaceState(session);
+    curves.reloadFromState();
+    imprint.reloadFromState();
+    modulation.reloadFromState();
+    history = {}; // undo and A/B belong to the session that was replaced
 }
 
-}
+} // namespace pf
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new pf::PluginProcessor(); }

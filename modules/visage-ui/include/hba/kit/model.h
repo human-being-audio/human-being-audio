@@ -7,6 +7,7 @@
 
 #include <hba/core/user_library.h>
 #include <hba/dsp/curve.h>
+#include <hba/dsp/lane_math.h>
 
 #include <concepts>
 #include <cstdint>
@@ -77,6 +78,7 @@ struct PresetInfo {
 
 // A drawn modulation shape the user saved (the same type the user library reads and writes).
 using Shape = hba::core::NamedCurve;
+using ShapeLibrary = hba::core::ShapeLibrary;
 
 template <typename E>
 concept ParamEnum = std::is_enum_v<E>;
@@ -118,6 +120,10 @@ class Model {
     // How far a full-depth route moves a control, as a share of its whole range; 0 when the
     // parameter is not a modulation destination.
     virtual float reach(int /*param*/) const { return 0.0f; }
+    // Where routes adding up to `sum` (full-depth routes' worth: amount x source) take `param` from
+    // `base`, in its own units, for a product whose modulation is not linear on the control's rail (octaves
+    // on a power-skewed scale): reach bars end there. Empty: `reach` is linear on the rail.
+    virtual std::optional<float> moved(int /*param*/, float /*base*/, float /*sum*/) const { return std::nullopt; }
     // The section a destination belongs to, for grouped menus, and its name there.
     virtual std::string_view destGroup(int /*param*/) const { return {}; }
     virtual std::string destName(int p) const { return std::string(param(p).name); }
@@ -185,6 +191,32 @@ class Model {
     // The user's saved shapes, read fresh and handed back whole; false if they could not be kept.
     virtual std::vector<Shape> userShapes() const { return {}; }
     virtual bool setUserShapes(const std::vector<Shape>& /*shapes*/) { return false; }
+    // The saved shapes with the favourite shapes ("Bank/Name", factory shapes too), kept together. A product
+    // that keeps no favourites leaves these: its shapes still save, and starring a shape says it cannot.
+    virtual ShapeLibrary shapeLibrary() const { return {userShapes(), {}}; }
+    virtual bool setShapeLibrary(const ShapeLibrary& library) {
+        return library.favourites.empty() && setUserShapes(library.shapes);
+    }
+
+    // ---- A drawn shape's time and sound (optional: without them the editor draws one cycle in sixteenths) -----
+    // When the modulator plays, from the product's own timing (hba/dsp/lane_math.h): its length, feel, speed,
+    // swing and phase as they play right now (moved by their routes while a note sounds). The editor draws
+    // its bars and beats, its timeline and its playhead from this, with the functions the engine plays.
+    virtual std::optional<hba::dsp::LaneTime> curveTime(int /*index*/) const { return std::nullopt; }
+    // Where the modulator's clock stands while it sounds, as LaneTime reads it: quarter notes for the tempo
+    // modes (the host's position for Sync, the note's for Retrig and Envelope), seconds for the free ones.
+    virtual bool curveClock(int /*index*/, double& /*clock*/) const { return false; }
+    // What it sends its routes now, after its depth, -1..1, while it sounds; and its depth as set.
+    virtual bool curveSend(int /*index*/, float& /*value*/) const { return false; }
+    virtual float curveDepth(int /*index*/) const { return 1.0f; }
+    // The shape it plays while it is not playing its drawn curve: its name ("Sine"), its value at `phase`
+    // (false when it has no fixed picture, such as a random walk), and its points to start drawing from.
+    virtual std::string stockName(int /*index*/) const { return {}; }
+    virtual bool stockValue(int /*index*/, double /*phase*/, float& /*value*/) const { return false; }
+    virtual hba::dsp::Curve stockCurve(int index) const { return curve(index); }
+    // Sets the modulator's cycle to `quarters` (a shape made for four bars sets 16), joining the edit already
+    // begun. False when no length the product offers is that long.
+    virtual bool setCurveQuarters(int /*index*/, double /*quarters*/) { return false; }
 
     // Called once per frame before anything ticks: pick up what the engine reported since the last.
     virtual void refreshVisuals() {}

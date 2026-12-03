@@ -3,65 +3,251 @@
 What was captured, what worked, and what to watch for. Window sizes are the plug-in window including its 19-pt
 title bar; positions are where the sets put it (right half of a 2560x1440 display).
 
-## Livecut Redux (PR #100, re-cut #103)
-- No preset2state tool (Livecut has no `core/include`): give its tracks `state` values only, no `preset`.
-- Effect on an audio track playing a license-clean break (`stem-break.wav` from build_stems.sh, or the showcase
-  StudioDrumKit). Takes per slicer mode; the Impact take ran 7 dB quieter (use `gainDb`).
-- The Recut counters stayed at 0 in Live during capture (reported, not fixed in the plug-in session).
+## Livecut Redux (PR #100, re-cut #103; re-shot on the studio kit 2026-12-02)
+- Effect on an audio track playing the license-clean break (`stem-break.wav`, an Amen-style break from the showcase
+  StudioDrumKit). It cuts only while the transport plays, so no gate. No sidechain bus: lane offset 1. The Pad and
+  Classic surfaces are gone (PR #146); the editor is the kit's stage over deck pages.
+- preset2state exists (`scripts/preset2state/livecut-redux.cpp`): `@name`, `@modMatrix`, `@macroNames`,
+  `@lane1Curve`/`@lane2Curve` (the two Motion modulators), then every parameter. State needs the root attribute
+  `livecutState="3"` (profiles.json sets it; without it the plug-in loads defaults) plus `presetName`, `modMatrix`,
+  `macroNames` and a `LivecutModCurves` child; `dropUnknownParams` strips the QA set's old PARAMs.
+- Macros are host parameters 0-7 (`macro1`..`macro8`) and rest at 0 in every preset, so the set automates them.
+  Takes: Amen 172 Chopper (Chop, Repeat) on the Cut page; WarpCut Drill (Slices, Warp) on the Shape page; Rush Drop,
+  a Perform preset (Push, Grit), on the Matrix page. The Cut page's tab follows the preset's procedure.
+- Kit editor 1280x800 (window 1280x819) at (1240, 540), title "Livecut Redux/Break"; background 0x09090b, accent
+  #f97b43. The deck stations (Phrase, Cut, Shape, Glitch, Impact, Texture, Resonance, Output) are AX buttons; the
+  Motion tabs are not: Matrix is at (1197, 97) in the window frame (title bar included).
+- Levels differ by take: amen needed gainDb +2, warpcut -0.5 in the cut. Live's browser was left open, so the wide
+  shots show it; the macOS 27 capture badge is masked as for Pole Field (video mask y 1078, gallery y 1012 h 42,
+  and `trim: 4` rows off the full views).
+- Details at offset (640, 520) cut a stray fragment of the left text column at their left edge (2560 - 1920 is the
+  largest offset).
+- Close-shot captions (width 480) cover the editor's left text column; make_gallery/captions accept `trim` and
+  `width`.
 
-## Tract Form (PR #101)
-- MIDI bass line on one track over a drum stem on an audio track. Lane offset 1.
+## Tract Form (PR #101; re-shot on the studio kit 2026-12-02)
+- Bass alone, no drums (the founder wants the instrument audible): a MIDI clip of the showcase lines
+  (`factory/showcase/clips_tract_form.cpp`: roller, talker, vowel line) tiled over 16 bars. The talker line has a
+  Gb (F Phrygian), so captions say "a bass line in F", never "F minor". Lane offset 1.
+- Takes (`~/.cache/hba-media/work/p1/gen_sets.py` writes the sets): `roller` Dark Techstep Roller (the Voices page; Open
+  `macro1` and Roll `macro4`), `talker` Throat Wobble (Motion Mod 2; Vowel `macro3`, Gargle `macro4`), `slap` Vowel Slap
+  (Motion Matrix; Vowel `macro3`, Slap `macro4`). Presets route and name all eight macros (rest 0), so the sets
+  automate macros. The slap take is quiet (rms -31.7 dB vs -22.7): `gainDb` +5 in the cut.
+- State: root `TractForm` has no version attribute, but without `modMatrix` the plug-in loads default routes: root
+  attributes `presetName`, `modMatrix`, `macroNames` (one per line) and `lane1Curve..lane6Curve` (Mod 1..6, on the root).
+  preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane6Curve`.
+- Editor 1280x800 (window 1280x819) at (1240, 540), title `Tract Form/<track>`; accent OKLCH hue 194 (#07c4c3 in
+  captions, computed). It opens on the Play station; the Motion tabs (Mod 1.. Matrix) are at y 99 in the window frame:
+  Mod 1 x 611, Mod 2 x 662, Matrix x 1218. The stations (Play, Voices, Tract, Fold, Filter, Sculpt, Sub, Output) are at
+  y about 449, x 211, 333, 456, 579, 701, 824, 946, 1069. Same macOS 27 badge masks as Livecut; details at (640, 520).
 
-## Pole Field (PR #104)
-- Effect on long-note stems (reese, fifths, chords). Lane offset 4.
-- Founder: drop the "Neuro Chew" preset (harsh); long notes with modulation are where it shines. Showcase clip 1
-  became "Ocean Halo Long Notes".
+## Pole Field (PR #104; re-shot on the studio kit 2026-12-02)
+- Effect on long-note stems: reese (Ocean Phase Halo, Morph page), chords (Free Drift Choir, Motion 1 page), saw
+  fifths (Side Phase Halo, Matrix page). Founder: drop "Neuro Chew" (harsh); long notes with modulation are where it
+  shines. Automated macros only (host parameters 0-7: `macro1`..`macro8`, normalised): Halo `macro2` Sweep and
+  `macro6` Tide, Choir `macro3` Shimmer and `macro6` Drift, Side Phase `macro1` Spiral and `macro4` Phase. The
+  Motion modulators run on their own (Free/Sync per preset); the first 40 parameters are the automatable ones.
+- Lane offset stays 4: the sidechain bus is unchanged, and SelectedEnvelope is the index in the set's `params`
+  plus the offset, so the new parameter order does not move it.
+- State (2.x, no `format` gate: `setStateInformation` only needs the root tag `PoleField` and fills missing PARAMs with
+  defaults): root attributes `presetName`, `modMatrix` (JSON, every slot) and `macroNames` (JSON array), a
+  `PoleFieldModCurves` child with `lane1Curve..lane4Curve` (the Motion curves), plus the PARAMs. A QA set from 1.x
+  carries old PARAMs; `dropUnknownParams` removes them. preset2state prints `@modMatrix`, `@macroNames`,
+  `@lane<N>Curve`. Check the load in the editor: the preset name, the macro names and the route badges (M1, SLD...)
+  appear next to Morph X/Y/Z, Freq, Transform and Spread.
+- Kit editor 1280x800 (window 1280x819) at (1240, 540); background 0x09090b, accent #c582e3 (197, 130, 227).
+  It opens on the Morph page. The tabs along the top right are not in the AX tree; a raw `app_click` in this session
+  from a subagent was refused as "background"; the parent session clicked the deck-page tabs in window coordinates (frame
+  1280x819, title bar included): M1 (807, 97), M2 (~841, 97), Matrix (1197, 97). The station row (Morph, Filter, Drive,
+  Sub, Follow, Imprint, Output) are AX buttons [9]..[15].
+- Pole Field's output needs sound at the input; the 22.3 s stems cover 16 bars at 172 BPM.
+- macOS 27 draws a purple capture-indicator badge in the title bar of captured windows (top-left of the plug-in and of
+  Live's main window). Full views and details crop the title bar; wide and session shots paint it over with the
+  title bar's gray (`mask` in video.json and gallery.json: [x, y, w, h, colour] in capture pixels). The mov frames put
+  the plug-in window at y 1080 (the log's rect), the snap composites at y 1014: use a different mask y for each.
+- The Choir take started late (Stop/Stop/Play sent after a screenshot), leaving 12.6 bars: cut only bars 1-12 of it.
 
-## Cutline (PR #105)
-- MIDI track; its audition kit makes the sound. Takes: a groove preset with scene/density automation, a PLAY pad
-  performance (automate padProgram/padTouch/padX/padY), and the MIDI Slicer over held chords.
-- The editor opens on GRID. The PLAY pill isn't in the AX tree: one `app_screenshot` of the plug-in window, then a
-  raw `app_click` at (1151, 57) switched it and the window stayed up.
-- Review fix: "Fill every four bars".
+## Cutline (PR #105; re-shot on the studio kit 2026-12-01) — examples/cutline
+- MIDI track; its audition kit (drums) and 8-voice stab synth (MIDI Slicer) make the sound. Takes: Rollers on the
+  Groove page with Build (Macro 3, which opens Motion 1's eight-bar ramp onto Density) and Scene automated; Amen on
+  the Play page with padTouch/padProgram/padX/padY; Slicer: UKG Chord Stabs on the Slicer page over a clip of held
+  Fm(add9) and D♭maj7 chords, with slicerStyle and gateLen automated.
+- Kit editor 1280x800 (window 1280x819) at (1240, 540); background 0x09090b, accent #7ea2f4. Its state needs
+  `format="3"` plus `modMatrix`, `macroNames` and `lane1Curve`/`lane2Curve` (profiles.json writes them); without
+  the format it loads the default state.
+- It opens on the Groove page. The pages along the stage's foot aren't in the AX tree: one `app_screenshot` of the
+  plug-in window, then a raw `app_click` at y 452 (window frame, title bar included): Groove 130, Fill 270,
+  Lanes 410, Play 550, Slicer 690, Output 830.
+- Automate choice parameters at the middle of each value's band: index/(count-1) can land one value low
+  (padProgram 0.2 played Repeat, not Roll; scene 1/3 happened to work). Mid-band values: padProgram Repeat 0,
+  Roll .22, Density .42, Rate .62, Drop .81, Fill 1; slicerStyle Stab Chop 0, Strum / Flam .3, Break Arp .55.
+- The Play page's Repeat program draws its "1/8" and "SHORT" labels on top of each other: keep Repeat off screen.
 
-## Torus Glide (PR #106)
-- Founder: show the internal generation; MIDI notes that rise inside the manifold sound wrong. Latch `padHold`
-  (Drone Hold) with no clip notes and automate padX/padY. Gate it: padHold 0 at beat 0 → 1 at beat 0.02, so the
-  drone starts with the transport and the edit finds bar 1.
+## Torus Glide (PR #106; re-shot on the studio kit 2026-12-02)
+- Founder: show the internal generation; MIDI notes that rise inside the manifold sound wrong. The clip is empty
+  and DRONE (the stage button; parameter `padHold`, "Drone Hold") is on. Space no longer latches it. Gate it:
+  padHold 0 at beat 0 -> 1 at beat 0.02, so the drone starts with the transport and the edit finds bar 1.
+  Automate `padX`, `padY` and one macro (`macro2`, a host parameter 0-7; the kit's presets route their macros).
+- Takes (172 BPM, 16 bars; `~/.cache/hba-media/work/torus-glide/cfg/gen_sets.py` writes the sets): `spiral` 29 Glass
+  Bell Shepard Halo (Spiral world, the editor's default Play page; Climb), `motion` 30 Super Organ Risset Cathedral
+  (Mobius, Motion Mod 1 tab; Pull), `matrix` 23 Velvet Choir Space Bloom (Copedent, Motion Matrix tab; Scene).
+  The drone tails past 16 bars (19 bars of sound) and its quietest 50 ms is the drone itself (-29 to -33 dB).
+- State: root `TorusGlide` with `TorusGlidePresetName`, `modMatrix`, `macroNames` (JSON array), a `TorusGlideMatrix`
+  child (`json`, the chord scenes) and a `TorusGlideModCurves` child (`lane1Curve..lane4Curve`); `dropUnknownParams`
+  removes the QA set's stale PARAMs (112 remain). Lane offset 1. preset2state prints `@name`, `@matrix`,
+  `@lane1Curve..@lane4Curve`, `@modMatrix`, `@macroNames`.
+- Editor 1280x800 (window 1280x819) at (1240, 540), title `Torus Glide/<track>`; background 0x09090b, accent hue 198
+  (#00c3cb). The stations (Play, Spiral, Chords, Sound, Sub, Shape, Space, Output) sit under the stage at y about
+  454; the Motion tabs at y 96: Mod 1 at x 678, Matrix at 1203-1205. Same macOS 27 badge masks as Livecut.
+- Detail offsets: (640, 190) the Spiral stage and Bell panel (the maximum x offset is 640, which clips the
+  Mobius tab, so start below the tab row), (640, 520) the Motion and Matrix pages.
 - The catalog said "Five timbres"; it has seven (flagged, not fixed).
 
-## Strike Body (PR #107)
-- One instance per drum voice: a kit is several MIDI tracks, each with its own preset (spec `tracks` list).
-- Vercel skipped the production deploy after the merge; redeploying main fixed it.
+## Strike Body (PR #107; re-shot on the studio kit 2026-12-02)
+- Strike Body is snares, claps, rims, toms and metals now; kicks are Datum's, so no take has a kick. The sets use no
+  kick at all (the Anvil take puts the Kirchhoff Anvil Hit on the downbeat where a kick would sit).
+- One instance per drum voice: each take is three MIDI tracks, each with its own preset (spec `tracks` list), the
+  featured one FIRST so its device is the one Live shows. Kit mode keys by pitch class: 36 Main, 37 Ghost, 38 Rim,
+  39 Roll. Takes (172 BPM, 16 bars; `~/.cache/hba-media/work/strike-body/cfg/gen_sets.py` writes the sets):
+  `snare` Neuro Crack 185Hz (Body page, the editor's default; Metal and Smack automated, with Layered Neuro Clap
+  and Razor Neuro Hat behind), `punch` Mefjus Steel Snap (Punch page; Punch and Tight), `metal` Kirchhoff Anvil
+  Hit (Shell page; Metal and Smack, with Rectifier Neuro Snare and the hat). Hat `outputDb` -9, clap -4.5.
+- Factory macros are unrouted ("Macro 1" to "Macro 8", all 0), so the sets automate the performance parameters
+  Punch, Tight, Metal and Smack (host parameters 8-11, normalised; Tight is -1..1, so 0.5 is rest). Do not caption
+  macros and keep the macro bar out of details.
+- State (no version attribute; `setStateInformation` needs only the root tag `StrikeBody`): root attributes
+  `StrikeBodyPresetName`, `modMatrix` (every route), `macroNames` (one name per line, `metaLinesAttrs`) and
+  `lane1Curve..lane3Curve` (Env 1, Env 2, LFO, on the root, no child), plus the PARAMs. preset2state prints
+  `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane3Curve`. Lane offset 1 (no sidechain bus).
+- Editor 1280x800 (window 1280x819) at (1240, 540), title `Strike Body/<track>`; background 0x09090b, accent hue 350
+  (#f072b3). Stations along the stage's foot are not AX buttons: raw clicks in the window frame at y 452-457: Play
+  124, Body 253, Shell 380, Wire 510, Punch 622-638, Drive 767, Output 895. Motion tabs (E1, E2, LFO, ... Matrix)
+  at y 99, Matrix about x 1218.
+- Details used: (640, 0) the "Line them up" lanes, (640, 520) the Punch and Shell pages (a few pixels of the page
+  description show at the left edge). Same macOS 27 badge masks as Livecut (video 2492,1078,140,40; gallery
+  2480,1012,160,42, `trim: 4`). Live's browser was left open in the session shots; the plug-in window covers the
+  second automation lane there.
+- Vercel skipped the production deploy after the PR #107 merge; redeploying main fixed it.
 
-## Lineage (PR #108)
-- MIDI roller bass line for the Reese and Neuro takes, held notes for the Strata take.
-- Strata's auto-print needs the plug-in's own preset load: inject a neighbouring preset, then AX-click
-  "Next preset" in the plug-in window. That load disables Live's automation for the track; re-enable it with Live's
-  "Re-Enable Automation" button (AX, in the main window).
-- The editor re-centres itself and activates Live ~3 s after opening; read the window position from each take log.
-- The MP4 went over budget at CRF 21; finish_video.sh now retries at 23.
+## Lineage (PR #108; re-shot on the studio kit 2026-12-02)
+- Takes: `reese` Bristol Chest Roller (14; the Core page, Open `macro1` and Chest `macro7`) and `neuro` Formant Crawler (20;
+  Motion Mod 1, Vowel `macro1` and Talk `macro5`) play the showcase roller and talker lines (a Gb in the talker: say "in
+  F"); `strata` Glass Freeze (04) plays held notes (F, Ab, Bb, C, G) with Stretch `macro2` and Cloud `macro6`. Lane offset 1.
+  The editor opens on the Strata station with an empty buffer for non-Strata presets: switch to Core before the take.
+- Strata's print loads from the state itself: the root attributes `LineagePrintGen="2"`, `LineagePrintRoot` (the preset's
+  printRoot, 31 for Glass Freeze) and `LineagePrintBpm="172"` make `setStateInformation` render the Gen 2 print (the
+  spec's track-level `attrs`). The card then reads "GEN 2 · G1 · 2b" with no preset click, so Live's automation stays on.
+  Only Gen 2 works this way; a preset with `printStacks` > 0 (08 Strata Neuro Stack) would still need the Next-preset click.
+- State: root `Lineage` with `LineagePresetName`, `modMatrix`, `macroNames` and a `LineageCurves` child with
+  `lane1Curve..lane6Curve` (six Motion modulators); `dropUnknownParams` removes the QA set's 1.x PARAMs. preset2state prints
+  `@name`, `@autoPrint`, `@printRoot`, `@printStacks`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane6Curve`.
+- Editor 1280x800 (window 1280x819) at (1240, 540); accent OKLCH hue 166 (#4bc599 in captions, computed). Station row
+  y about 448 (Strata x 857); Motion tabs at y 96: Mod 1 x 590, Mod 2 x 642, Matrix x 1198. The window may re-centre
+  after a few seconds: read its real rect from each take log (it stayed at (1240, 540) in this round).
+- Don't claim "16-grain": only the commit title says it. The Freeze plays the print as overlapping grains (Overlap tape).
 
-## Datum (PR #109) — examples/datum
-- Datum plays its own context sequencer, so the MIDI clip is empty. Gate `seqRun` 0 → 1 at beat 0.02; without the
-  gate it plays before the transport and bar 1 has to be found by hand.
-- Turn the Reference Sub off (`state.refBassMode "0"`, `bundle.refBassMode "Off"`): left on, it drones under the
-  kicks (and it isn't automatable, so the set can't switch it off mid-take).
-- Takes: Neuro Core 52 (Harmonic core) on SCULPT, Twin-T 909 Club on ANATOMY, Birch 22 Studio (Membrane) on
-  SCULPT. The COMPOSE shot was a fourth take: the Membrane set with the editor switched to COMPOSE (AX "COMPOSE"
-  button) and the transport left stopped, so the sequencer ran free; its bar 1 is a step-1 hit picked by hand
-  (`takes.compose.onset`).
-- Window 1280x781 at (1240, 580). Lane offset 4. Editor background 0x0b0d12.
+## Datum (PR #109; re-shot on the studio kit 2026-12-02) — examples/datum (the old pre-kit set shapes)
+- The kicks come from a MIDI clip, not from the sequencer. Since the kit port `seqRun` is a setup parameter
+  (`automatable = false`), so Live has no lane for it: a gate automation on it never reaches the plug-in (the Neuro take
+  recorded digital silence). Setting `seqRun` 1 in the state is no fix either: with the transport stopped the sequencer
+  runs on its own clock, so kicks sound before Play. Keep `seqRun` "0" (state) and false (bundle).
+- Kit mode (`keyTrack` Kit, the factory default): note 36 + n strikes slot n (A..D), played at the preset's Tune plus
+  the slot's own offset (`engine.cpp`, pending triggers), velocity from the note; noteOff does nothing. So the clip uses
+  notes 36 (A Main) and 37 (B Ghost), never a pitch of its own. `gen_sets.py` (`dt_notes`) writes the clip from the
+  preset's own pattern: only steps before `seqSteps` (16 by default; steps 16-31 are inert), ratchets as sub-hits
+  (velocity x 0.82 - 0.08 k), swing delaying odd steps, tiled over 16 bars. 01/06/28 give A on 1 and 2.5, B on 3
+  (beats 0, 2, 2.5 of each bar).
+- State: `DatumRoutesJson`, `DatumModCurvesJson` and `DatumMacroNamesJson` come from preset2state (`@routes`,
+  `@modCurves`, `@macroNames`; profiles.json). Without `DatumRoutesJson` the plug-in migrates the session as a Datum 1.x
+  one. `DatumStateJson` holds the curves, kit and pattern. Each factory preset has its own eight macros (host parameters
+  `macro1`..`macro8`, rest 0): automate those. Lane offset 4. Turn the Reference Sub off (`refBassMode` "0" / "Off").
+- Takes: neuro 01 Neuro Core 52 (recorded on the Core page, Sweep tab, the stage's hit picture; Click `macro1`, Boom `macro4`), bitten 06 Asym
+  Bitten (Shape page, Shaper tab; Bite `macro5`, Drive `macro6`), birch 28 Birch 22 Studio (Compose page; Click `macro1`,
+  Boom `macro4`; the first neuro take, kept in `stills/neuro-old`, was silent from the seqRun gate). Editor 1280x819 at (1240, 540), title `Datum/Datum`, accent hue 130; stations at window y about 448
+  (Play x 130, Core 269, Impact 410, Shape 549, Master 690, Compose 829; Shape tabs y 514: Balance 83, Shaper 143,
+  Box cut 200).
 
-## Prism Vein (PR #110) — examples/prism-vein
-- Effect on dry stems: reese through Iridescent F Min9 (COLOR view), chords through Glass Halo Freeze (LATTICE
-  view, AX "LATTICE"), saw fifths through Live 0ms Neuro Jam (Harmonic Comb).
-- Keep the source up front: Color ~0.5, Source (`inHarmMix`) ~0.7. With no MIDI held, "MIDI + Keys" uses the
-  preset's chord keys, so pick presets whose keys suit the stem (F-minor-safe: 01, 05, 06, 12, 20, 22).
-- No QA set: the device is cloned from Pole Field (profiles.json). Window 1280x781 at (1240, 580). Lane offset 4.
+## Prism Vein (PR #110; re-shot on the studio kit 2026-12-02) — examples/prism-vein
+- Effect on dry long-note stems: reese (01 Iridescent Nines, Lattice), chords (23 Endless Cloud, Freeze engine) and saw
+  fifths (12 Talking Reese, Comb). All three open on the Colour page, which shows the engine's own picture; the
+  engine tabs Lattice, Comb, Vocoder and Freeze are on that page. No QA set: the device is cloned from Pole Field
+  (profiles.json `cloneFrom`), so a fresh root is written and no stale PARAMs carry over.
+- State (v2): root `PrismVein` with `PrismVeinState="2"` (without it the plug-in loads the defaults whole),
+  `PrismVeinPresetName`, `chords` (four slots as JSON), `modMatrix`, `macroNames` and a `PrismVeinModCurves` child
+  with `lane1Curve..lane4Curve`, plus the PARAMs. preset2state prints `@name`, `@chords`, `@modMatrix`,
+  `@macroNames`, `@lane1Curve..@lane4Curve`. Decode a generated set's state before a take.
+- Lane offset 4 (the sidechain bus, as before). Macros are host parameters (`macro1`..`macro8`) resting at 0.
+  Removed since v1: Source (`inHarmMix`), Focus Q and the global Motion depth. Color is 0 for the dry body and 1
+  for the engine alone, level matched: 0.6 with ramps between 0.5 and 0.7 keeps the source up front. `freeze` is a
+  toggle that holds any engine's ring (60 s); automate it at beat 31.9 -> 32 to flip it at bar 9.
+- Chords: with no MIDI on an audio track the preset's own four slots step every Progression (1 bar, 2 bars...).
+  CHECK THE STEMS' CHORDS AGAINST EACH PRESET'S before choosing: the stems play Fm7, Dbmaj7, Eb, C7, Fm9, Db, Bbm, C
+  two bars each (roots F Db Eb C F Db Bb C, `scripts/stems/render_stems.cpp`). Iridescent Nines fits. Endless Cloud's
+  Ebmaj9 / Bbadd9 / Cm11 / Abmaj7#11 (with D natural) and Talking Reese's one-bar Fm, Fm, Db, Eb did not, so
+  the takes use copies of those two presets with chords set to the track's (`endless-cloud-track-chords.json`:
+  Fm7, Dbmaj7, Ebsus2, C7 at its own two bars; `talking-reese-track-chords.json`: Fm, Db, Eb, C at two bars),
+  passed as `preset` paths. Captions then say "its chords set to the track's", never "factory chords".
+- Takes: Lattice (Color, Bright, Swirl), Freeze (Freeze toggle on at bar 9, Bright, Stretch), Comb (Color, Vowel,
+  Growl). The Freeze take's ring sounds on after the stem ends (19 bars to cut from, 36 stills).
+- Window 1280x819 at (1240, 540), title "Prism Vein/<track name>"; editor background 0x09090b, accent hue 212
+  (#5aa9ff in captions). macOS 27 badge masked as for Livecut (video mask 2492,1078,140,40; gallery 2480,1012,160,42,
+  `trim: 4`). Close-shot captions (width 480) hide the left text column: the Freeze caption sets `bottom: 400`
+  (captions.mjs) so it sits above the Freeze toggle and engine tabs.
+- Detail offsets used: (640,0) chord panel and spectrogram, (0,520) engine column with the toggle and held
+  partials (the parameters are cut at the right edge), (640,520) comb plots and parameters (a few pixels of the
+  description's last line show at the left edge).
+- Not shown: Vocoder (the Lattice on the reese, Freeze and Comb were the three takes) and the Motion Matrix page.
 
+## Valence (2026-12-02) — no QA set; the device is cloned from Tract Form
+- Chords, a pad and a lead, all polyphonic: `cathedral` 43 HyperSaw Cathedral (the bench on Serial 4, its Filter 1 page; Swarm
+  `macro2`, Motion `macro4`) and `choir` 47 Formant Choir Drift (Motion LFO 1; Vowel `macro1`, Drift `macro4`) play Fm9,
+  Dbmaj7, Ebadd9 and Cm7, one chord per bar; `horizon` 45 Split Horizon Lead (Motion Matrix; Split `macro2`, Motion
+  `macro4`) plays an F minor line. All presets route and name the macros (rest 0). The horizon take is quiet (-36 dB rms):
+  `gainDb` +5. There are no Valence showcase clips; `vl-render`'s demo chord phrase is C minor, so the lines are the set's own.
+- profiles.json: `cloneFrom` Tract Form (an instrument), `cid` `ABCDEF01-9182FAEB-48626D75-566C6E63` (the Audio Module
+  Class in `moduleinfo.json`), root `Valence`, `nameAttr` `ValencePresetName`, lane offset 1 (no sidechain bus).
+- State: root attributes `ValencePresetName`, `ValenceMatrix` ("source,dest,amount;" for 16 slots), `ValenceMatrixMaps`
+  (each route's response map, may be empty), `ValenceMacroNames` (one per line) and a `ValenceCurves` child with
+  `lane1Curve`/`lane2Curve` (the two LFOs). preset2state prints `@name`, `@matrix`, `@maps`, `@macroNames`, `@lane1Curve`,
+  `@lane2Curve`. There is no version attribute.
+- Editor 1280x800 (window 1280x819) at (1240, 540), title `Valence/<track>`; accent #ff5a2a. It opens on the bench with the
+  Source page; the Motion tabs are at y 107 in the window frame: LFO 1 x 1114, LFO 2 x 1165, Matrix x 1218. The route
+  (Serial 4 / Serial 6 / Parallel / Split) is chosen by the preset. Details at (640, 520); same badge masks as Livecut.
+
+## Continuum (2026-12-02) — effect on dry stems; no QA set, the device is cloned from Pole Field
+- Optimal-transport (Transport), corpus (Corpus) and giant-FFT (Sculpt) FX, 1280x800 kit editor (window 1280x819), accent
+  #d0980f (sampled), station plates at window y about 453 (Transport x 122, Corpus 330, Sculpt 536, Guard 742, Filter 950,
+  Motion 1157). The stage picture follows the preset's engine; the deck page follows the station clicked.
+- Takes: `transport` reese + 01 Geodesic Choir (Morph `macro1`, Bloom `macro4`), `corpus` break + 15 Industrial Foley Skin
+  (Bright `macro1`, Body `macro3`), `sculpt` chords + 27 Slow Gravity Melt (Group Delay, Capture Len 4 bars; Filter `macro5`,
+  Tilt `macro7`). Sculpt set: `set-sculpt.json` in the work dir (the track's audio is stem-chords-loop4.wav, bars 1-4 of
+  the chords stem (Fm9, Dbmaj7) four times; `ContinuumUserAudioPath` is stem-chords-4bars.wav, exactly 5.581 s); the
+  first Sculpt take (24 Endless Phase Cloud, Cloud and Scrub automated) was noise and is `set-sculpt-v1.json`. Macros are
+  host parameters `macro1`..`macro8`. No host MIDI reaches an audio effect, so Transport's internal bank sits at A2; avoid
+  pitch macros (Geodesic Choir's macro2 and macro6 route to Pitch Shift). Offline chroma of the output showed no A.
+- Sculpt lessons: never automate Scrub (`sculptPos`): the read offset moves, so it acts as a varispeed (it transposed
+  the chords about +6.5, -10.6 and +9.8 semitones). Macros on bake parameters (Warp, Cloud, Peaks, Echo:
+  `delayWarp`, `sculptSpread`, `echoRate`, `sculptAmpWeight`) re-render the sculpture, which fades in over 40 ms
+  (PR #156; before it the plug-in baked from base values and these macros did nothing in Live). A re-render takes a
+  moment, so under a fast sweep the sound moves in steps; Filter, Tilt and Narrow move per sample. A WAV loaded through
+  `ContinuumUserAudioPath` is capped at 2^19 samples (10.92 s at 48 kHz) and that length becomes the phrase: trim stems to
+  whole bars equal to the preset's Capture Len, or the bar-locked loop wraps mid-bar (Phase Cloud's smear is 20 % of the
+  phrase). Measure a Sculpt take against its dry loop (spectral flatness, peak above floor, pitch-class match) before
+  cutting: the good take read 0.001, 47.7 dB, 0.95; the noise one 0.073, 25.4, 0.28.
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-436E746D`, root `Continuum`, `nameAttr`
+  `ContinuumPresetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix`, `macroNames` (one per line),
+  `lane1Curve..lane6Curve`; no version attribute. preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane<N>Curve`.
+- Sculpt makes sound only after a capture, which a preset click normally triggers. The set's track `attrs` puts
+  `ContinuumUserAudioPath` (the stem) in the state, so the plug-in sculpts that WAV on load (stage reads "STEM-CHORDS-4BARS",
+  phrase 5.58 s). While the transport is stopped Sculpt plays its phrase, so check_takes finds bar 1 at 0.001 s: find bar 1
+  by cross-correlating the take against cn-render's output on the same loop (`cn-render --preset <p.json> --in <loop.wav>
+  --bpm 172 --bars 8 --out <o.wav>`; r = 0.974 here; cn-render treats any bare argument as the output path, so `--help`
+  writes a file named "--help") and give the take `onset` (1.582 s). Its window sat at (1188, 510), not (1240, 540): the
+  cut reads the log's rect, and a gallery item with a different window takes its own `mask` (make_gallery.py).
+- Captions: Corpus's cursor tracks brightness and roughness; Sculpt's picture is the time-sculpture grid with a playhead.
+  Details at (640, 520) cut the left text column at the edge, as for Livecut.
 ## Not yet treated
-- Ligature and Valence: no QA set yet — clone a device and add profiles.json + preset2state entries first.
+- Ligature: no QA set yet — clone a device and add profiles.json + preset2state entries first.
 - Ligature's editor is 1240 pt wide, so a full view comes out at 2480 px, under the site's 2560 minimum for full
   views. Check whether its editor can be enlarged before capturing; if it can't, use session shots and 1:1 details
   for the gallery instead of full views.

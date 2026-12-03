@@ -20,6 +20,8 @@ class Presets {
     ~Presets();
 
     std::vector<ui::PresetInfo> entries() const;
+    // Every preset as loaded (factory, then the user's), in the order entries() lists them.
+    const std::vector<Preset>& all() const { return presets_; }
     std::string currentName() const { return currentName_; }
     void setCurrentName(std::string name);
     int currentIndex() const { return currentIndex_; }

@@ -61,36 +61,39 @@ jobs:
             brew install "${missing[@]}"
           fi
 
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: .cpm-cache
-          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
+          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
+          # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
+          # reuses the previous cache and downloads only what changed instead of every package in every job.
+          restore-keys: cpm-plugin-v3-${{ runner.os }}-
 
-      - uses: actions/cache/restore@v5
+      - uses: actions/cache/restore@v6
         id: ccache
         with:
           path: .ccache
           key: ccache-livecut-${{ runner.os }}-${{ github.sha }}
           restore-keys: ccache-livecut-${{ runner.os }}-
 
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         if: runner.os == 'Windows'
         with:
           path: C:\Program Files\LLVM
           key: llvm-win64-23.1.6
 
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         if: runner.os == 'Windows'
         with:
           path: .tools
           key: ccache-win64-4.14.3
 
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: .vst3validator
           key: vst3sdk-validator-${{ runner.os }}-${{ env.VST3SDK_TAG }}
 
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: .pluginval
           key: pluginval-${{ runner.os }}-${{ hashFiles('factory/release/pluginval.sh') }}
@@ -182,7 +185,7 @@ jobs:
 
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}

@@ -20,13 +20,18 @@ endfunction()
 
 function(hba_add_visage)
     # Override Visage's Git clone with the identical FreeType 2.14.1 commit from its upstream mirror.
-    # Visage still configures the font engine before it calls FetchContent_MakeAvailable.
-    include(FetchContent)
-    FetchContent_Declare(freetype
+    # CPM only downloads it, into the shared source cache, so a fresh build tree (every CI job) reuses it
+    # instead of fetching it again. The first declaration wins, so Visage's own FetchContent_Declare is
+    # ignored; Visage still configures the font engine before it calls FetchContent_MakeAvailable.
+    CPMAddPackage(
+        NAME freetype_source
+        VERSION 2.14.1
         URL "https://github.com/freetype/freetype/archive/526ec5c47b9ebccc4754c85ac0c0cdf7c85a5e9b.tar.gz"
         URL_HASH SHA256=d24f53b60034dc5c48e90d122d432a8f04a05b9e0a98c8d8e49b4a759207ce2e
-        EXCLUDE_FROM_ALL
+        DOWNLOAD_ONLY YES
     )
+    include(FetchContent)
+    FetchContent_Declare(freetype SOURCE_DIR "${freetype_source_SOURCE_DIR}" EXCLUDE_FROM_ALL)
     if(WIN32)
         include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/windows/visage.cmake")
     elseif(APPLE)
@@ -35,12 +40,25 @@ function(hba_add_visage)
         set(visage_platform_patch PATCHES
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/macos/visage-1.0.0-macos-key-passthrough.patch")
     endif()
+    # CPM names a cached source directory after its arguments and never patches an existing one again, so an
+    # edited patch would keep building the old patched sources. Key the directory on the patches' contents.
+    set(visage_sha256 4ad2deb0ac069c1ac070652691d7eef8ee47961748bc3859d14f49d3bd0a7335)
+    set(visage_cache_key "${visage_sha256}")
+    foreach(patch IN LISTS visage_platform_patch)
+        if(NOT patch STREQUAL "PATCHES")
+            file(SHA256 "${patch}" patch_digest)
+            string(APPEND visage_cache_key ";${patch_digest}")
+        endif()
+    endforeach()
+    string(SHA1 visage_cache_key "${visage_cache_key}")
+    string(SUBSTRING "${visage_cache_key}" 0 12 visage_cache_key)
     CPMAddPackage(
         NAME visage
         VERSION 1.0.0
+        CUSTOM_CACHE_KEY "1.0.0-${visage_cache_key}"
         ${visage_platform_patch}
         URL "https://github.com/VitalAudio/visage/archive/refs/tags/v1.0.0.tar.gz"
-        URL_HASH SHA256=4ad2deb0ac069c1ac070652691d7eef8ee47961748bc3859d14f49d3bd0a7335
+        URL_HASH SHA256=${visage_sha256}
         SYSTEM YES
     )
     set(visage_SOURCE_DIR "${visage_SOURCE_DIR}" PARENT_SCOPE)

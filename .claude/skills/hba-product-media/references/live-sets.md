@@ -15,7 +15,7 @@ automation and the lane layout come out the same every time, and Live opens it r
   "tracks": [{
     "kind": "midi",                   // or "audio"
     "name": "Datum", "color": 20,
-    "preset": "01-neuro-core-52",     // products/<slug>/presets/<preset>.json (or a path); omit for a plain track
+    "preset": "01-neuro-core-52",     // products/<slug>/presets/<preset>.json, or a .json path (relative to this set file); omit for a plain track
     "state": {"refBassMode": "0"},    // plug-in values to override, as the plug-in stores them (real units/indices)
     "bundle": {"refBassMode": "Off"}, // Datum only: keys in the DatumStateJson bundle
     "params": {"punchAmt": 0.72},     // what the set automates: normalised 0..1 start values
@@ -73,9 +73,11 @@ instrument, clone an instrument (Tract Form) so the device lands on a MIDI track
 
 ## State quirks per product
 
-- Pole Field: clear `imprintData`/`imprintName*` (session data from the QA set).
+- Pole Field: clear `imprintData`/`imprintName*` (session data from the QA set); 2.x state is `modMatrix`, `macroNames` and a
+  `PoleFieldModCurves` child (see products.md), and `dropUnknownParams` strips 1.x PARAMs.
 - Cutline: `grooveBank` holds the serialised groove bank.
-- Torus Glide: `TorusGlideMatrix@json` and `TorusGlideCurves@lane1Curve/lane2Curve`.
+- Torus Glide: `TorusGlideMatrix@json`, `TorusGlideModCurves@lane1Curve..lane4Curve` (the Motion modulators), and
+  the routes and macro names as the root's `modMatrix` and `macroNames` attributes; strip the old `TorusGlideCurves`.
 - Strike Body: the root may be self-closing; missing PARAMs are added.
 - Lineage: strip `<Print>` (an old print buffer); `LineageCurves@laneNCurve`.
 - Datum: strip `<ClickSample>` (its namespaced attributes break the XML parser); `DatumStateJson` holds the whole

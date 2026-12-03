@@ -88,11 +88,11 @@ AlignResult solveAutoAlign(const Params& baseParams, double sampleRate) {
     };
 
     const auto shellWave =
-        renderLowBandLayer(baseParams, 0.0, std::max(25.0f, baseParams.real(ParamId::shellLevel)), 0.0);
+        renderLowBandLayer(baseParams, 0.0, std::max(0.25f, baseParams.real(ParamId::shellLevel)), 0.0);
     const auto wireWave =
-        renderLowBandLayer(baseParams, 0.0, 0.0, std::max(25.0f, baseParams.real(ParamId::wireLevel)));
+        renderLowBandLayer(baseParams, 0.0, 0.0, std::max(0.25f, baseParams.real(ParamId::wireLevel)));
     const auto initBody =
-        renderLowBandLayer(baseParams, std::max(25.0f, baseParams.real(ParamId::bodyLevel)), 0.0, 0.0);
+        renderLowBandLayer(baseParams, std::max(0.25f, baseParams.real(ParamId::bodyLevel)), 0.0, 0.0);
 
     const int initShellShift = static_cast<int>(std::lround(res.shellOffsetMs * 0.001 * sr));
     res.beforeLockPct = static_cast<float>(evalLock(initBody, shellWave, initShellShift, res.shellInvert ? -1.0 : 1.0));
@@ -112,7 +112,7 @@ AlignResult solveAutoAlign(const Params& baseParams, double sampleRate) {
         const float candPhase = static_cast<float>(pIdx) * 22.5f;
         Params bp = baseParams;
         bp.set(ParamId::bodyPhase, candPhase);
-        const auto candBody = renderLowBandLayer(bp, std::max(25.0f, baseParams.real(ParamId::bodyLevel)), 0.0, 0.0);
+        const auto candBody = renderLowBandLayer(bp, std::max(0.25f, baseParams.real(ParamId::bodyLevel)), 0.0, 0.0);
 
         for (int sh = 0; sh <= maxShift; sh += stepShift) {
             for (int inv = 0; inv < 2; ++inv) {

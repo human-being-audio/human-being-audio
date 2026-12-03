@@ -6,7 +6,9 @@
 #include <hba/host/sidechain.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace pv {
 
@@ -20,8 +22,10 @@ PluginProcessor::PluginProcessor()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "PrismVein", makeParameterLayout()), values_(state), stateStore(state),
-      presets(state, stateStore) {
+      state(*this, nullptr, "PrismVein", makeParameterLayout()),
+      curves(state, defaultModCurves(), juce::Identifier("PrismVeinModCurves"), true), chords(state), modulation(state),
+      presets(state, curves, chords, modulation), values_(state) {
+    state.state.setProperty(kStateVersionId, kStateVersion, nullptr);
     state.addParameterListener(kQualityId, this);
     state.addParameterListener(kLatencyId, this);
 }
@@ -32,10 +36,22 @@ PluginProcessor::~PluginProcessor() {
     cancelPendingUpdate();
 }
 
+double PluginProcessor::getTailLengthSeconds() const {
+    const Params params = currentParams();
+    if (params.flag(ParamId::freeze))
+        return std::numeric_limits<double>::infinity();
+    double decayMs = static_cast<double>(params[ParamId::decay]);
+    if (const auto dest = modDestFor(ParamId::decay)) {
+        const auto [low, high] = hba::core::modSumBounds(routes(), *dest, kModSources);
+        (void)low;
+        decayMs = hba::core::applyModulation(modDestInfo(*dest), decayMs, std::max(0.0, high));
+    }
+    return decayMs * 0.001 + static_cast<double>(engine_.latencySamples()) / sampleRate_;
+}
+
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
-    monoScratchR_.assign(static_cast<std::size_t>(std::max(4096, blockSize_)), 0.0f);
     standalonePpq_ = 0.0;
     midiParser_.reset(2.0f);
     prepareEngine();
@@ -45,11 +61,12 @@ void PluginProcessor::prepareEngine() {
     const Params params = values_.snapshot();
     engine_.setParams(params);
     engine_.prepare(sampleRate_, blockSize_, qualityFactor(params));
-    const auto extra = stateStore.all();
-    audioChordMask_ = extra.chordMask;
-    audioCurves_ = extra.curves;
-    engine_.setChordMask(audioChordMask_);
-    engine_.setLaneCurves(audioCurves_);
+    audioCurves_ = curves.all();
+    audioRoutes_ = modulation.routes();
+    audioChords_ = chords.get();
+    engine_.setCurves(audioCurves_);
+    engine_.setRoutes(audioRoutes_);
+    engine_.setChords(audioChords_);
     for (auto& delay : dryDelay_)
         delay.prepare(engine_.latencySamples());
     setLatencySamples(engine_.latencySamples());
@@ -124,15 +141,15 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         void onModWheel(float norm01) noexcept { engine.setModWheel(norm01); }
         void onSustain(bool down) noexcept { engine.setSustainPedal(down); }
         void onTimbre(float) noexcept {}
-        void onChannelPressure(float) noexcept {}
-        void onPolyAftertouch(int, float) noexcept {}
+        void onChannelPressure(float value) noexcept { engine.setPressure(value); }
+        void onPolyAftertouch(int, float value) noexcept { engine.setPressure(value); }
         void onResetControllers() noexcept { engine.resetControllers(); }
         void onAllNotesOff() noexcept { engine.allNotesOff(); }
     };
     midiParser_.process(message, Sink{engine_});
 }
 
-// Keeps a latency-aligned dry copy so host bypass stays in time with the processed path.
+// Keeps a latency-aligned dry copy so the host's bypass stays in time with the processed path.
 void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool bypassed) {
     const int channels =
         std::min({getMainBusNumInputChannels(), buffer.getNumChannels(), static_cast<int>(dryDelay_.size())});
@@ -149,6 +166,7 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool byp
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     advanceDryDelay(buffer, true);
+    bypassed_ = true;
     for (const auto event : midi)
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
@@ -157,68 +175,64 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
-
     const int numSamples = buffer.getNumSamples();
     const int totalChannels = buffer.getNumChannels();
     if (numSamples <= 0 || totalChannels < 1) {
         midi.clear();
         return;
     }
-
     advanceDryDelay(buffer, false);
+    if (bypassed_) { // back from bypass: what the engine held (rings, delays, the STFT) is from before it
+        engine_.reset();
+        bypassed_ = false;
+    }
 
-    const int bus0Count = std::max(1, getChannelCountOfBus(true, 0));
-    const int mainCh = std::min(totalChannels, bus0Count);
+    const int mainCh = std::min(totalChannels, std::max(1, getChannelCountOfBus(true, 0)));
     const bool isMono = mainCh == 1;
-
-    // Optional Sidechain Carrier bus (input bus 1 on Audio FX plugins). Its channels sit beyond the main
-    // bus's, so the in-place render below never overwrites them.
+    // The optional sidechain (input bus 1). Its channels sit beyond the main bus's, so the in-place render below
+    // never overwrites them.
     const float* scBusL = nullptr;
     const float* scBusR = nullptr;
     const bool hasSc = hba::host::getSidechainPointers(*this, buffer, scBusL, scBusR, 1);
 
-    const Params params = values_.snapshot();
-    engine_.setParams(params);
-    if (stateStore.pull(audioChordMask_, audioCurves_)) {
-        engine_.setChordMask(audioChordMask_);
-        engine_.setLaneCurves(audioCurves_);
-    }
-
-    const int maxChunk = static_cast<int>(monoScratchR_.size());
-    if (maxChunk <= 0) {
-        buffer.clear();
-        midi.clear();
-        return;
-    }
+    engine_.setParams(values_.snapshot());
+    if (curves.pull(audioCurves_))
+        engine_.setCurves(audioCurves_);
+    if (modulation.pull(audioRoutes_))
+        engine_.setRoutes(audioRoutes_);
+    if (chords.pull(audioChords_))
+        engine_.setChords(audioChords_);
 
     const Transport transportStart = readTransport(numSamples);
     const double beatsPerSample = (transportStart.bpm / 60.0) / sampleRate_;
 
+    // The meters gather across the engine's slices (MIDI events split the block).
+    float inPeakL = 0.0f, inPeakR = 0.0f, peakL = 0.0f, peakR = 0.0f, gr = 0.0f;
+    bool sounding = false;
     const auto render = [&](int from, int to) {
-        if (to <= from)
-            return;
         int pos = from;
         while (pos < to) {
-            const int chunk = std::min(maxChunk, to - pos);
+            const int chunk = std::min(kMaxRenderFrames, to - pos);
             float* left = buffer.getWritePointer(0) + pos;
             float* right = isMono ? monoScratchR_.data() : (buffer.getWritePointer(1) + pos);
             if (isMono)
                 std::memcpy(right, left, static_cast<std::size_t>(chunk) * sizeof(float));
-
-            const float* scL = hasSc ? scBusL + pos : nullptr;
-            const float* scR = hasSc ? scBusR + pos : nullptr;
-
             Transport seg = transportStart;
             if (seg.playing)
                 seg.ppq += static_cast<double>(pos) * beatsPerSample;
             engine_.setTransport(seg);
-
-            engine_.process(left, right, scL, scR, left, right, chunk);
-
-            if (isMono) {
+            engine_.process(left, right, hasSc ? scBusL + pos : nullptr, hasSc ? scBusR + pos : nullptr, left, right,
+                            chunk);
+            if (isMono)
                 for (int i = 0; i < chunk; ++i)
                     left[i] = 0.5f * (left[i] + right[i]);
-            }
+            const auto& t = engine_.telemetry();
+            inPeakL = std::max(inPeakL, t.inPeakL);
+            inPeakR = std::max(inPeakR, t.inPeakR);
+            peakL = std::max(peakL, t.peakL);
+            peakR = std::max(peakR, t.peakR);
+            gr = std::max(gr, t.gainReductionDb);
+            sounding = sounding || t.sounding;
             pos += chunk;
         }
     };
@@ -237,16 +251,22 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const int outCh = getChannelCountOfBus(false, 0);
     for (int ch = mainCh; ch < std::min(outCh, totalChannels); ++ch)
         buffer.clear(ch, 0, numSamples);
-
     midi.clear();
-    telemetry.publish(engine_.telemetry());
+
+    TelemetrySnapshot published = engine_.telemetry();
+    published.inPeakL = inPeakL;
+    published.inPeakR = inPeakR;
+    published.peakL = peakL;
+    published.peakR = peakR;
+    published.gainReductionDb = gr;
+    published.sounding = sounding;
+    telemetry.publish(published);
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    const auto session = state.copyState();
-    if (const auto xml = session.createXml())
+    if (const auto xml = state.copyState().createXml())
         copyXmlToBinary(*xml, destination);
 }
 
@@ -254,12 +274,29 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
     if (xml == nullptr || !xml->hasTagName(state.state.getType()))
         return;
-    state.replaceState(juce::ValueTree::fromXml(*xml));
-    stateStore.reloadFromState();
+    // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names, a
+    // curve, the chords) reads as a new instance has it, not as this instance last held it. A session from Prism Vein
+    // 1 (no version) loads as the defaults whole: its engines are not these, and a parameter that kept its name
+    // (Decay, Tilt, Grit's shaper) no longer means what it meant.
+    auto session = juce::ValueTree::fromXml(*xml);
+    if (static_cast<int>(session.getProperty(kStateVersionId, 0)) < kStateVersion)
+        session = juce::ValueTree(state.state.getType());
+    session.setProperty(kStateVersionId, kStateVersion, nullptr);
+    for (const auto& spec : kParamSpecs) {
+        const juce::String id(std::string(spec.key));
+        if (!session.getChildWithProperty("id", id).isValid()) {
+            juce::ValueTree param("PARAM");
+            param.setProperty("id", id, nullptr);
+            param.setProperty("value", spec.def, nullptr);
+            session.appendChild(param, nullptr);
+        }
+    }
+    state.replaceState(session);
+    curves.reloadFromState();
+    chords.reloadFromState();
+    modulation.reloadFromState();
     presets.reloadFromState();
-    // Undo steps from before the session load would restore a different song's state.
-    history.clearHistory();
-    // Ensure recalled latencyMode / OS quality updates engine latency immediately.
+    history = {}; // undo and A/B belong to the session that was replaced
     schedulePrepare();
 }
 

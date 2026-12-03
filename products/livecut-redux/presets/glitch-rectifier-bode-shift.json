@@ -1,25 +1,114 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Rectifier Bode Shift",
     "category": "Glitch",
-    "surface": "Classic",
-    "procedure": "Bounce",
-    "subdivision": "16",
-    "seed": 23,
-    "fade": 2.5,
-    "bounceChance": 0.62,
-    "ratchetChance": 0.78,
-    "climb": 8,
-    "impactDriveEnabled": true,
-    "impactDriveMode": "Rectifier",
-    "impactDriveDb": 13.5,
-    "impactDriveEnvDb": 6.0,
-    "impactDriveMix": 0.68,
-    "fractureFrequencyEnabled": true,
-    "fractureFrequencyMode": "Frequency Shift",
-    "fractureFrequencyHz": 85.0,
-    "fractureFrequencyEnvHz": 180.0,
-    "fractureFrequencyRepeatHz": 120.0,
-    "fractureFrequencyMix": 0.58,
-    "subAnchor": 120.0,
-    "limiter": true
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "Bounce",
+        "grid": "16",
+        "seed": 16.0,
+        "fade": 2.5,
+        "bounce": 0.62,
+        "ratchet": 0.78,
+        "climb": 8.0,
+        "driveDb": 13.5,
+        "shiftHz": 85.0,
+        "subAnchor": 120.0,
+        "limiter": true,
+        "driveOn": true,
+        "driveMode": "Rectifier",
+        "driveEnv": 6.0,
+        "driveMix": 0.68,
+        "shiftOn": true,
+        "shiftMode": "Shift",
+        "shiftEnv": 180.0,
+        "shiftRepeat": 120.0,
+        "shiftMix": 0.58
+    },
+    "macroNames": [
+        "Bounce",
+        "Shift",
+        "Grit",
+        "Choke",
+        "Halftime",
+        "Climb",
+        "Swing",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "bounce",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "shiftHz",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "driveDb",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "halftime",
+            "amount": 0.6,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shiftRepeat",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shiftEnv",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 7",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
 }

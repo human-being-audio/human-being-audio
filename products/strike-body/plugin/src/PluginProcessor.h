@@ -2,12 +2,15 @@
 #pragma once
 
 #include "Bouncer.h"
+#include "Matrix.h"
 #include "Parameters.h"
 #include "Presets.h"
 #include "StudioHistory.h"
 #include "Telemetry.h"
+#include "sb/anatomy.h"
 #include "sb/engine.h"
 
+#include <hba/host/curve_store.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -36,7 +39,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return Engine::tailSeconds(currentParams()); }
+    double getTailLengthSeconds() const override { return Engine::tailSeconds(currentParams(), matrix.routes()); }
     // The "bypass" parameter is the host's bypass, so hosts show one switch, not two.
     juce::AudioProcessorParameter* getBypassParameter() const override { return state.getParameter("bypass"); }
 
@@ -50,21 +53,39 @@ class PluginProcessor final : public juce::AudioProcessor,
     void setStateInformation(const void* data, int size) override;
 
     Params currentParams() const noexcept { return values_.snapshot(); }
-    void triggerAudition(Articulation art, float velocity = 0.96f) noexcept;
+    void triggerAudition(Articulation art, float velocity = kShownVelocity) noexcept;
     void seedPreviewTelemetry();
 
+    // Message thread. The matrix, the macros' names and the drawn curves: session state, not host parameters
+    // (the editor's PluginModel makes each change one undo step).
+    ModRoutes routes() const { return matrix.routes(); }
+    void setRoutes(const ModRoutes& routes);
+    MacroNames macroNames() const { return matrix.macroNames(); }
+    void setMacroNames(const MacroNames& names) { matrix.setMacroNames(names); }
+    ModCurves modCurves() const { return curves.all(); }
+    void setModCurves(const ModCurves& next);
+
+    // Everything the undo history and A/B keep: whatever a preset carries, and the preset's name.
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
+        ModRoutes routes = defaultRoutes();
+        MacroNames macroNames = defaultMacroNames();
+        ModCurves curves = defaultModCurves();
         std::string presetName;
 
         bool operator==(const HistorySnapshot&) const = default;
     };
 
     juce::AudioProcessorValueTreeState state;
+    hba::host::CurveStore<kModCurveCount> curves;
+    Matrix matrix;
     Presets presets;
     Bouncer bouncer;
     TelemetryChannel telemetry;
     hba::studio::History<HistorySnapshot> history;
+
+    // The rate the engine runs at (the host's), for the editor's pictures of its filters.
+    double engineSampleRate() const { return sampleRate_.load(std::memory_order_relaxed); }
 
   private:
     static constexpr std::size_t kAuditionQueueSize = 16;
@@ -74,9 +95,12 @@ class PluginProcessor final : public juce::AudioProcessor,
     void handleAsyncUpdate() override;
     void prepareEngine();
     void handleMidi(const juce::MidiMessage& message, const Params& params) noexcept;
+    Transport readTransport() const;
 
     ParameterValues values_;
     Engine engine_;
+    ModRoutes audioRoutes_ = defaultRoutes();
+    ModCurves audioCurves_ = defaultModCurves();
     std::atomic<double> sampleRate_{48000.0};
     int blockSize_ = 512;
 

@@ -6,6 +6,8 @@
 #include "engine/CutProcedures.h"
 #include "engine/CutShaping.h"
 
+#include <lc/telemetry.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -149,6 +151,7 @@ void SQPusher::chooseBlock(Random& random, const CutParameters& params, const Bl
             cut.gate = params.dutyCycle;
             cut.amp = static_cast<float> (random.uniform (params.minAmp, params.maxAmp));
             cuts.assign (1, cut);
+            cuts.kind = lc::BlockKind::plain;
             return;
         }
     }
@@ -163,6 +166,7 @@ void SQPusher::chooseBlock(Random& random, const CutParameters& params, const Bl
             cut.gate = params.fillDutyCycle;
             cuts.push_back (cut);
         }
+        cuts.kind = lc::BlockKind::fill;
 
         ++fillBlock;
     } else {
@@ -183,6 +187,7 @@ void SQPusher::chooseBlock(Random& random, const CutParameters& params, const Bl
         cut.units = (semiquavers ? 0.25 : 0.5) * unitsPerBeat;
         cut.gate = params.dutyCycle;
         cuts.assign (static_cast<std::size_t> (semiquavers ? 2 * quavers : quavers), cut);
+        cuts.kind = semiquavers ? lc::BlockKind::semiquaver : lc::BlockKind::quaver;
     }
 
     scatter (cuts, random, params);

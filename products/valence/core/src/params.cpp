@@ -48,26 +48,22 @@ constexpr std::array<std::string_view, 8> kCharacterModes{
     "Clean", "Vintage Air", "Analog Boost", "Disperser", "Fixed-Pt 24", "Bass Enhancer", "Stereo Wide", "Speaker Cab",
 };
 
-constexpr std::array<std::string_view, 12> kLfoShapes{
-    "Sine",     "Triangle", "Saw",         "Square",   "S&H",    "Sync Sine",
-    "Sync Tri", "Sync Saw", "Sync Square", "Sync S&H", "Custom", "Sync Custom",
+// The lane shapes and modes in hba::dsp::LaneWaveform's and LaneMode's order, in the words Tract Form uses.
+constexpr std::array<std::string_view, 9> kLfoShapes{
+    "Sine", "Triangle", "Ramp up", "Ramp down", "Square", "Steps", "Custom", "Drift", "ADSR",
 };
+static_assert(kLfoShapes.size() == static_cast<std::size_t>(LfoShape::adsr) + 1);
 
-constexpr std::array<double, 14> kSyncBeats{
-    16.0, 8.0, 4.0, 3.0, 2.0, 1.5, 1.0, 0.75, 0.6667, 0.5, 0.3333, 0.25, 0.1667, 0.125,
-};
+constexpr std::array<std::string_view, 5> kLfoModes{"Sync", "Retrig", "Envelope", "Free", "Free R"};
+static_assert(kLfoModes.size() == static_cast<std::size_t>(LfoMode::freeRetrig) + 1);
 
-constexpr std::array<std::string_view, 14> kSyncLabels{
-    "4 Bars", "2 Bars", "1 Bar", "3/4", "1/2", "1/4.", "1/4", "1/8.", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32",
-};
-
-std::size_t syncDivIndex(float rateHz) noexcept VL_NONBLOCKING {
-    const double r = std::clamp(static_cast<double>(rateHz), 0.05, 20.0);
-    const double norm = std::clamp(std::log(r / 0.05) / std::log(20.0 / 0.05), 0.0, 1.0);
-    return static_cast<std::size_t>(
-        std::clamp(static_cast<int>(std::lround(norm * static_cast<double>(kSyncBeats.size() - 1u))), 0,
-                   static_cast<int>(kSyncBeats.size() - 1u)));
-}
+// An LFO's lengths, feels, speeds and swings are the lanes' (hba/dsp/lane_math.h); a length of 7 is a quarter note.
+constexpr auto kLengths = hba::dsp::kLaneLengthLabels;
+constexpr auto kFeels = hba::dsp::kLaneFeelLabels;
+static_assert(kLengths[7] == "1/4");
+constexpr float kSpeedMin = hba::dsp::kLaneSpeedMin, kSpeedMax = hba::dsp::kLaneSpeedMax;
+constexpr float kSwingMin = hba::dsp::kLaneSwingMin, kSwingMax = hba::dsp::kLaneSwingMax;
+constexpr std::span<const std::string_view> kNoChoices{};
 
 constexpr std::array<std::string_view, 11> kLfo1Dests{
     "Cutoff 1",   "Cutoff 1+2", "Wave Morph", "Pitch",     "Hyper Detune", "Shape / PW",
@@ -92,12 +88,13 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(ModSource::count
 };
 
 constexpr std::array<std::string_view, static_cast<std::size_t>(ModDest::count)> kModDestNames{
-    "Cutoff 1",   "Cutoff 2",    "Res 1",      "Res 2",      "Drive",       "WT Morph",  "Shape/PW", "Osc2 Pitch",
-    "FM Amt",     "Hard Sync",   "Ring Mod",   "Filt Bal",   "Phaser Hz",   "Pan",       "Detune",   "Density",
-    "Spread",     "Osc Mix",     "Sub",        "Noise",      "Osc2 Fine",   "Key Track", "Env Amt",  "Amp Atk",
-    "Amp Dec",    "Amp Sus",     "Amp Rel",    "Filt Atk",   "Filt Dec",    "Filt Sus",  "Filt Rel", "LFO1 Rate",
-    "LFO1 Depth", "LFO2 Rate",   "LFO2 Depth", "Phaser Mix", "Phaser Rate", "Chorus",    "Delay",    "Delay Time",
-    "Reverb",     "Reverb Size", "Glide",      "Level",      "Mono Sub",
+    "Cutoff 1",   "Cutoff 2",    "Res 1",      "Res 2",      "Drive",       "WT Morph",   "Shape/PW",   "Osc2 Pitch",
+    "FM Amt",     "Hard Sync",   "Ring Mod",   "Filt Bal",   "Phaser Hz",   "Pan",        "Detune",     "Density",
+    "Spread",     "Osc Mix",     "Sub",        "Noise",      "Osc2 Fine",   "Key Track",  "Env Amt",    "Amp Atk",
+    "Amp Dec",    "Amp Sus",     "Amp Rel",    "Filt Atk",   "Filt Dec",    "Filt Sus",   "Filt Rel",   "LFO1 Rate",
+    "LFO1 Depth", "LFO2 Rate",   "LFO2 Depth", "Phaser Mix", "Phaser Rate", "Chorus",     "Delay",      "Delay Time",
+    "Reverb",     "Reverb Size", "Glide",      "Level",      "Mono Sub",    "LFO1 Speed", "LFO1 Phase", "LFO1 Swing",
+    "LFO2 Speed", "LFO2 Phase",  "LFO2 Swing",
 };
 } // namespace
 
@@ -156,35 +153,61 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::filtEnvAmt, "filtEnvAmt", "Filt Env", "%", ParamKind::continuous, -1.0f, 1.0f, 0.42f, 1.0f},
 
     // Envelopes (42..49)
-    {ParamId::ampAttack, "ampAttack", "Amp Atk", "s", ParamKind::continuous, 0.001f, 4.0f, 0.006f, 0.0f},
-    {ParamId::ampDecay, "ampDecay", "Amp Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 0.35f, 0.0f},
+    {ParamId::ampAttack, "ampAttack", "Amp Atk", "s", ParamKind::continuous, 0.0005f, 4.0f, 0.0045f, 0.0f},
+    {ParamId::ampDecay, "ampDecay", "Amp Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 0.85f, 0.0f},
     {ParamId::ampSustain, "ampSustain", "Amp Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.72f, 1.0f},
-    {ParamId::ampRelease, "ampRelease", "Amp Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 0.38f, 0.0f},
-    {ParamId::filtAttack, "filtAttack", "Filt Atk", "s", ParamKind::continuous, 0.001f, 4.0f, 0.008f, 0.0f},
-    {ParamId::filtDecay, "filtDecay", "Filt Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 0.45f, 0.0f},
+    {ParamId::ampRelease, "ampRelease", "Amp Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 0.84f, 0.0f},
+    {ParamId::filtAttack, "filtAttack", "Filt Atk", "s", ParamKind::continuous, 0.0005f, 4.0f, 0.006f, 0.0f},
+    {ParamId::filtDecay, "filtDecay", "Filt Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 1.09f, 0.0f},
     {ParamId::filtSustain, "filtSustain", "Filt Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
-    {ParamId::filtRelease, "filtRelease", "Filt Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 0.45f, 0.0f},
+    {ParamId::filtRelease, "filtRelease", "Filt Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 1.0f, 0.0f},
 
-    // Dual LFOs (50..57)
-    {ParamId::lfo1Shape, "lfo1Shape", "LFO 1 Shape", "", ParamKind::choice, 0.0f, 11.0f, 0.0f, 1.0f, kLfoShapes},
+    // The two LFOs (50..73). Only the rates, speeds and depths are automatable (the rest are setup, and Live
+    // shows an empty device panel past 64 automatable parameters). LFO 2 starts 270 degrees in: its triangle
+    // starts at its trough, as Valence's always has.
+    {ParamId::lfo1Shape, "lfo1Shape", "LFO 1 Shape", "", ParamKind::choice, 0.0f, 8.0f, 0.0f, 1.0f, kLfoShapes, false},
+    {ParamId::lfo1Mode, "lfo1Mode", "LFO 1 Mode", "", ParamKind::choice, 0.0f, 4.0f, 3.0f, 1.0f, kLfoModes, false},
+    {ParamId::lfo1Length, "lfo1Length", "LFO 1 Length", "", ParamKind::choice, 0.0f, 10.0f, 7.0f, 1.0f, kLengths,
+     false},
+    {ParamId::lfo1Feel, "lfo1Feel", "LFO 1 Feel", "", ParamKind::choice, 0.0f, 2.0f, 0.0f, 1.0f, kFeels, false},
     {ParamId::lfo1Rate, "lfo1Rate", "LFO 1 Rate", "Hz", ParamKind::continuous, 0.05f, 20.0f, 0.85f, 0.0f},
+    {ParamId::lfo1Speed, "lfo1Speed", "LFO 1 Speed", "", ParamKind::continuous, kSpeedMin, kSpeedMax, 1.0f, 0.0f},
+    {ParamId::lfo1Phase, "lfo1Phase", "LFO 1 Phase", "°", ParamKind::continuous, 0.0f, 360.0f, 0.0f, 1.0f, kNoChoices,
+     false},
+    {ParamId::lfo1Swing, "lfo1Swing", "LFO 1 Swing", "%", ParamKind::continuous, kSwingMin, kSwingMax, 0.5f, 1.0f,
+     kNoChoices, false},
+    {ParamId::lfo1Sustain, "lfo1Sustain", "LFO 1 Sustain", "%", ParamKind::continuous, 0.0f, 1.0f, 1.0f, 1.0f,
+     kNoChoices, false},
+    {ParamId::lfo1Loop, "lfo1Loop", "LFO 1 Loop", "", ParamKind::toggle, 0.0f, 1.0f, 0.0f, 1.0f, kNoChoices, false},
     {ParamId::lfo1Dest, "lfo1Dest", "LFO 1 Dest", "", ParamKind::choice, 0.0f, 10.0f, 0.0f, 1.0f, kLfo1Dests, false},
     {ParamId::lfo1Amt, "lfo1Amt", "LFO 1 Depth", "%", ParamKind::continuous, -1.0f, 1.0f, 0.12f, 1.0f},
-    {ParamId::lfo2Shape, "lfo2Shape", "LFO 2 Shape", "", ParamKind::choice, 0.0f, 11.0f, 1.0f, 1.0f, kLfoShapes},
+    {ParamId::lfo2Shape, "lfo2Shape", "LFO 2 Shape", "", ParamKind::choice, 0.0f, 8.0f, 1.0f, 1.0f, kLfoShapes, false},
+    {ParamId::lfo2Mode, "lfo2Mode", "LFO 2 Mode", "", ParamKind::choice, 0.0f, 4.0f, 3.0f, 1.0f, kLfoModes, false},
+    {ParamId::lfo2Length, "lfo2Length", "LFO 2 Length", "", ParamKind::choice, 0.0f, 10.0f, 7.0f, 1.0f, kLengths,
+     false},
+    {ParamId::lfo2Feel, "lfo2Feel", "LFO 2 Feel", "", ParamKind::choice, 0.0f, 2.0f, 0.0f, 1.0f, kFeels, false},
     {ParamId::lfo2Rate, "lfo2Rate", "LFO 2 Rate", "Hz", ParamKind::continuous, 0.05f, 20.0f, 2.40f, 0.0f},
+    {ParamId::lfo2Speed, "lfo2Speed", "LFO 2 Speed", "", ParamKind::continuous, kSpeedMin, kSpeedMax, 1.0f, 0.0f},
+    {ParamId::lfo2Phase, "lfo2Phase", "LFO 2 Phase", "°", ParamKind::continuous, 0.0f, 360.0f, 270.0f, 1.0f, kNoChoices,
+     false},
+    {ParamId::lfo2Swing, "lfo2Swing", "LFO 2 Swing", "%", ParamKind::continuous, kSwingMin, kSwingMax, 0.5f, 1.0f,
+     kNoChoices, false},
+    {ParamId::lfo2Sustain, "lfo2Sustain", "LFO 2 Sustain", "%", ParamKind::continuous, 0.0f, 1.0f, 1.0f, 1.0f,
+     kNoChoices, false},
+    {ParamId::lfo2Loop, "lfo2Loop", "LFO 2 Loop", "", ParamKind::toggle, 0.0f, 1.0f, 0.0f, 1.0f, kNoChoices, false},
     {ParamId::lfo2Dest, "lfo2Dest", "LFO 2 Dest", "", ParamKind::choice, 0.0f, 11.0f, 0.0f, 1.0f, kLfo2Dests, false},
     {ParamId::lfo2Amt, "lfo2Amt", "LFO 2 Depth", "%", ParamKind::continuous, -1.0f, 1.0f, 0.0f, 1.0f},
 
-    // Master FX Rack (58..64)
+    // Master FX Rack (74..80)
     {ParamId::phaserMix, "phaserMix", "Phaser", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
     {ParamId::phaserRate, "phaserRate", "Phaser Rate", "Hz", ParamKind::continuous, 0.05f, 6.0f, 0.42f, 0.0f},
     {ParamId::chorusMix, "chorusMix", "Chorus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.22f, 1.0f},
     {ParamId::delayMix, "delayMix", "Delay", "%", ParamKind::continuous, 0.0f, 1.0f, 0.18f, 1.0f},
     {ParamId::delayTime, "delayTime", "Delay Time", "s", ParamKind::continuous, 0.04f, 1.0f, 0.375f, 0.0f},
     {ParamId::reverbMix, "reverbMix", "Reverb", "%", ParamKind::continuous, 0.0f, 1.0f, 0.22f, 1.0f},
-    {ParamId::reverbDecay, "reverbDecay", "Reverb Size", "s", ParamKind::continuous, 0.2f, 8.0f, 2.4f, 0.0f},
+    {ParamId::reverbDecay, "reverbDecay", "Reverb Size", "s", ParamKind::continuous, 0.2f, 8.0f, 1.98f, 0.0f},
 
-    // Playability, Quality & Master Output (65..71); the setup choices are not automatable
+    // Playability, Quality & Master Output (81..87); the setup choices are not automatable
     {ParamId::playMode, "playMode", "Voice Mode", "", ParamKind::choice, 0.0f, 6.0f, 0.0f, 1.0f, kPlayModes, false},
     {ParamId::glide, "glide", "Glide", "s", ParamKind::continuous, 0.0f, 1.5f, 0.0f, 2.5f},
     {ParamId::bendRange, "bendRange", "Bend Range", "", ParamKind::choice, 0.0f, 4.0f, 0.0f, 1.0f, kBendLabels, false},
@@ -197,7 +220,7 @@ const std::array<ParamSpec, kParamCount> kParams{{
 
 // Whole banks of eight for Push and other controllers, the macros first; at most kMaxAutomatable of them
 // automatable (tests/core/CoreTests.cpp counts them).
-static_assert(kParamCount == 72, "Valence keeps nine banks of eight host parameters");
+static_assert(kParamCount == 88, "Valence keeps eleven banks of eight host parameters");
 static_assert(static_cast<std::size_t>(ParamId::macro1) == 0, "the macros are the first bank");
 
 std::optional<ParamId> findParam(std::string_view key) noexcept {
@@ -230,24 +253,44 @@ std::string formatValue(const ParamSpec& s, float real) {
     }
 
     char buf[48];
+    if (s.id == ParamId::lfo1Speed || s.id == ParamId::lfo2Speed)
+        return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(v))); // the step it plays
     if (s.id == ParamId::monoSubHz && v <= 22.0f)
         return "Off";
     if (s.unit == "Hz") {
-        if (v >= 10000.0f)
-            std::snprintf(buf, sizeof buf, "%.1fk Hz", static_cast<double>(v * 0.001f));
-        else if (v >= 1000.0f)
-            std::snprintf(buf, sizeof buf, "%.2fk Hz", static_cast<double>(v * 0.001f));
-        else if (v >= 100.0f)
-            std::snprintf(buf, sizeof buf, "%.0f Hz", static_cast<double>(v));
-        else
-            std::snprintf(buf, sizeof buf, "%.1f Hz", static_cast<double>(v));
-        return buf;
+        // At least two significant figures (0.050 Hz, 0.85 Hz, 2.4 Hz). Each form holds the values it shows
+        // below the next form's start, so a value that rounds up to the next form is written in that one
+        // (0.0996 is "0.10 Hz", 99.96 is "100 Hz") and its text reads back to the same text.
+        struct Form {
+            double below, scale;
+            int decimals;
+            const char* format;
+        };
+        static constexpr std::array<Form, 6> kForms{{{0.1, 1.0, 3, "%.3f Hz"},
+                                                     {1.0, 1.0, 2, "%.2f Hz"},
+                                                     {100.0, 1.0, 1, "%.1f Hz"},
+                                                     {1000.0, 1.0, 0, "%.0f Hz"},
+                                                     {10000.0, 0.001, 2, "%.2fk Hz"},
+                                                     {1.0e30, 0.001, 1, "%.1fk Hz"}}};
+        const auto hz = static_cast<double>(v);
+        for (const auto& form : kForms) {
+            const double unit = std::pow(10.0, form.decimals);
+            const double shown = std::round(hz * form.scale * unit) / unit / form.scale;
+            if (shown < form.below) {
+                std::snprintf(buf, sizeof buf, form.format, hz * form.scale);
+                return buf;
+            }
+        }
     }
     if (s.unit == "s") {
         if (v < 0.0005f)
             return "Off";
-        if (v < 1.0f)
-            std::snprintf(buf, sizeof buf, "%.0f ms", static_cast<double>(v * 1000.0f));
+        // A tenth of a millisecond below 10 ms (a 0.75 ms attack is not "1 ms"), whole ones up to a second.
+        const double ms = static_cast<double>(v) * 1000.0;
+        if (std::round(ms * 10.0) < 100.0)
+            std::snprintf(buf, sizeof buf, "%.1f ms", ms);
+        else if (std::round(ms) < 1000.0)
+            std::snprintf(buf, sizeof buf, "%.0f ms", ms);
         else
             std::snprintf(buf, sizeof buf, "%.2f s", static_cast<double>(v));
         return buf;
@@ -261,6 +304,10 @@ std::string formatValue(const ParamSpec& s, float real) {
     }
     if (s.unit == "dB") {
         std::snprintf(buf, sizeof buf, "%+.1f dB", static_cast<double>(v));
+        return buf;
+    }
+    if (s.unit == "°") {
+        std::snprintf(buf, sizeof buf, "%.0f°", static_cast<double>(v));
         return buf;
     }
     if (s.unit == "saws") {
@@ -286,35 +333,26 @@ std::string formatValue(const ParamSpec& s, float real) {
         return buf;
     }
     if (s.id == ParamId::filterBalance) {
-        if (std::abs(v) < 0.03f)
+        // The louder filter's share of the output (filterBalanceShare): "F1 75%" is three quarters Filter 1.
+        // Centre only where the shares round to half each.
+        const double f2 = filterBalanceShare(static_cast<double>(v));
+        const long percent = std::lround(100.0 * std::max(f2, 1.0 - f2));
+        if (percent == 50)
             return "Center";
-        if (v < 0.0f)
-            std::snprintf(buf, sizeof buf, "F1 %.0f%%", static_cast<double>(-v * 100.0f));
-        else
-            std::snprintf(buf, sizeof buf, "F2 %.0f%%", static_cast<double>(v * 100.0f));
+        std::snprintf(buf, sizeof buf, "%s %ld%%", f2 < 0.5 ? "F1" : "F2", percent);
         return buf;
     }
     std::snprintf(buf, sizeof buf, "%.2f", static_cast<double>(v));
     return buf;
 }
 
-double lfoRateToBeats(float rateHz) noexcept VL_NONBLOCKING { return kSyncBeats[syncDivIndex(rateHz)]; }
-
-std::string_view formatSyncDivision(float rateHz) noexcept { return kSyncLabels[syncDivIndex(rateHz)]; }
-
-static_assert(kSyncDivisionCount == static_cast<int>(kSyncBeats.size()));
-
-float syncDivisionRate(int index) noexcept {
-    const double t =
-        static_cast<double>(std::clamp(index, 0, kSyncDivisionCount - 1)) / static_cast<double>(kSyncDivisionCount - 1);
-    return static_cast<float>(0.05 * std::pow(20.0 / 0.05, t));
-}
-
-std::string_view syncDivisionLabel(int index) noexcept {
-    return kSyncLabels[static_cast<std::size_t>(std::clamp(index, 0, kSyncDivisionCount - 1))];
-}
-
 std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
+    if (s.id == ParamId::lfo1Speed || s.id == ParamId::lfo2Speed) {
+        const auto speed = hba::dsp::parseLaneSpeed(text);
+        if (!speed)
+            return std::nullopt;
+        return clampToRange(s, static_cast<float>(*speed));
+    }
     std::string t;
     for (char c : text)
         t.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
@@ -365,10 +403,13 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
             return std::nullopt;
         }
     }
-    float sign = 1.0f;
     if (s.id == ParamId::filterBalance && (t.rfind("f1", 0) == 0 || t.rfind("f2", 0) == 0)) {
-        sign = t[1] == '1' ? -1.0f : 1.0f;
-        t = t.substr(2);
+        // "F1 75%": Filter 1's share of the output, as formatValue writes it.
+        char* shareEnd = nullptr;
+        const double share = std::strtod(t.c_str() + 2, &shareEnd) / 100.0;
+        if (shareEnd == t.c_str() + 2 || !std::isfinite(share))
+            return std::nullopt;
+        return clampToRange(s, static_cast<float>(t[1] == '1' ? 1.0 - 2.0 * share : 2.0 * share - 1.0));
     }
 
     char* end = nullptr;
@@ -395,6 +436,9 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
             v *= 0.001;
         else if (!suffix.empty() && suffix != "s" && suffix != "sec")
             return std::nullopt;
+    } else if (s.unit == "°") {
+        if (!suffix.empty() && suffix != "°" && suffix != "deg" && suffix != "degrees")
+            return std::nullopt;
     } else if (percent) {
         if (!suffix.empty() && suffix != "%")
             return std::nullopt;
@@ -403,7 +447,36 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
                !(s.unit == "ct" && suffix == "cents")) {
         return std::nullopt;
     }
-    return clampToRange(s, static_cast<float>(v) * sign);
+    return clampToRange(s, static_cast<float>(v));
+}
+
+hba::dsp::LaneTime lfoTime(const Params& params, int lane) noexcept VL_NONBLOCKING {
+    return lfoTime(params, lane, LfoTimeMods{});
+}
+
+hba::dsp::LaneTime lfoTime(const Params& params, int lane, const LfoTimeMods& mods) noexcept VL_NONBLOCKING {
+    namespace dsp = hba::dsp;
+    dsp::LaneTime t;
+    t.mode = static_cast<LfoMode>(params.choice(lfoParam(lane, LfoField::mode)));
+    t.feel = params.choice(lfoParam(lane, LfoField::feel));
+    t.gridQuarters =
+        dsp::kLaneLengthQuarters[static_cast<std::size_t>(params.choice(lfoParam(lane, LfoField::length)))];
+    t.speed =
+        dsp::laneSpeedStep(static_cast<double>(params[lfoParam(lane, LfoField::speed)]) * std::exp2(mods.speedOctaves));
+    t.quarters = t.gridQuarters * dsp::laneFeelFactor(t.feel) / t.speed;
+    t.hz = std::clamp(static_cast<double>(params[lfoParam(lane, LfoField::rate)]) * std::exp2(mods.rateOctaves),
+                      static_cast<double>(dsp::kLaneFloorHz), kLfoMaxModHz) *
+           t.speed;
+    t.swing = std::clamp(static_cast<double>(params[lfoParam(lane, LfoField::swing)]) + mods.swing,
+                         static_cast<double>(dsp::kLaneSwingMin), static_cast<double>(dsp::kLaneSwingMax));
+    double phase = static_cast<double>(params[lfoParam(lane, LfoField::phase)]) + mods.phaseDeg;
+    // Envelope reads its phase as where in the cycle it starts: a route past either end comes round.
+    if (t.mode == LfoMode::oneShot)
+        phase -= 360.0 * std::floor(phase / 360.0);
+    t.phaseDeg = phase;
+    t.sustain = static_cast<double>(params[lfoParam(lane, LfoField::sustain)]);
+    t.loop = params.flag(lfoParam(lane, LfoField::loop));
+    return t;
 }
 
 LfoCurves defaultLfoCurves() noexcept {
@@ -449,6 +522,17 @@ std::optional<ModDest> findModDest(std::string_view name) noexcept {
     return std::nullopt;
 }
 
-ModMatrix defaultModMatrix() noexcept { return ModMatrix{}; }
+// The init patch plays the wheel and aftertouch the way Valence always has, through ordinary routes the
+// player can see, change and remove: aftertouch opens both filters (+0.45 and +0.35 octave) and moves the
+// wave morph (+0.25); the wheel deepens LFO 1 (+0.35). Factory presets carry their own matrices.
+ModMatrix defaultModMatrix() noexcept {
+    const auto amountFor = [](ModDest dest, double move) { return static_cast<float>(move / modDestInfo(dest).reach); };
+    ModMatrix m{};
+    m[0] = {ModSource::aftertouch, ModDest::cutoff1, amountFor(ModDest::cutoff1, 0.45), {}};
+    m[1] = {ModSource::aftertouch, ModDest::cutoff2, amountFor(ModDest::cutoff2, 0.35), {}};
+    m[2] = {ModSource::aftertouch, ModDest::wtMorph, amountFor(ModDest::wtMorph, 0.25), {}};
+    m[3] = {ModSource::modWheel, ModDest::lfo1Amt, amountFor(ModDest::lfo1Amt, 0.35), {}};
+    return m;
+}
 
 } // namespace vl

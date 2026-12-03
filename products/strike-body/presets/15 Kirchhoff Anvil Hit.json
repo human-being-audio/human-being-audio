@@ -1,62 +1,196 @@
 {
     "format": "strike-body-preset",
-    "version": 2,
+    "version": 3,
     "name": "Kirchhoff Anvil Hit",
     "category": "Metallic",
-    "params": {
-        "bodyHz": 148.0,
-        "bodyWave": "Sub-Square",
-        "bodyPhase": 90.0,
-        "pitchDrop": 12.0,
-        "pitchCurve": 54.0,
-        "pitchTime": 10.0,
-        "bodyDecay": 195.0,
-        "bodyFm": 46.0,
-        "bodyFmRatio": 2.76,
-        "bodyLevel": 54.0,
-        "shellModel": "Kirchhoff Plate",
-        "malletType": "Metal Hammer",
-        "shellTune": 11.0,
-        "shellTension": 68.0,
-        "strikePos": 76.0,
-        "shellStretch": 24.0,
-        "shellDecay": 460.0,
-        "shellDamp": 14.0,
-        "shellSpread": 80.0,
-        "shellOffsetMs": 0.0,
-        "shellInvert": false,
-        "shellLevel": 98.0,
-        "wireColor": "Crushed Metal",
-        "wireBuzz": 64.0,
-        "clickAmt": 84.0,
-        "clickTone": 7800.0,
-        "wireDuck": 62.0,
-        "wireDuckMs": 8.0,
-        "wireTone": 6800.0,
-        "wireDecay": 220.0,
-        "wireWidth": 72.0,
-        "wireOffsetMs": 0.0,
-        "wireInvert": false,
-        "wireLevel": 42.0,
-        "humanize": 0.0,
-        "disperserAmt": 38.0,
-        "disperserHz": 520.0,
-        "drive": 56.0,
-        "driveModel": "Buchla",
-        "scoopAmt": 24.0,
-        "roomAmt": 34.0,
-        "chokeMode": "Poly 4x",
-        "keyTrack": "Kit Map",
-        "subMono": true,
-        "limiter": true,
-        "outputDb": -1.5,
-        "macroPunch": 0.0,
-        "macroTight": 0.0,
-        "macroMetal": 0.0,
-        "macroSmack": 0.0,
-        "bodyMute": false,
-        "shellMute": false,
-        "wireMute": false,
-        "layerSolo": "Off"
-    }
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "punch": 0.0,
+    "tight": 0.0,
+    "metal": 0.0,
+    "smack": 0.0,
+    "force": 1.0,
+    "bodyHz": 148.0,
+    "bodyWave": "Sub-Square",
+    "bodyPhase": 90.0,
+    "pitchDrop": 12.0,
+    "pitchCurve": 0.54,
+    "pitchTime": 30.086042,
+    "bodyDecay": 1347.0123,
+    "bodyFm": 0.46,
+    "bodyFmRatio": 2.76,
+    "bodyLevel": 0.54,
+    "shellModel": "Kirchhoff Plate",
+    "malletType": "Metal Hammer",
+    "shellTune": 11.0,
+    "shellTension": 0.68,
+    "strikePos": 0.76,
+    "shellStretch": 0.24,
+    "shellDecay": 3177.5674,
+    "shellDamp": 0.14,
+    "shellSpread": 0.8,
+    "shellOffsetMs": 0.0,
+    "shellInvert": false,
+    "shellLevel": 0.98,
+    "wireColor": "Crushed Metal",
+    "wireBuzz": 0.64,
+    "clickAmt": 0.84,
+    "clickTone": 7800.0,
+    "wireDuck": 0.62,
+    "wireDuckMs": 55.262043,
+    "wireTone": 6800.0,
+    "wireDecay": 1519.7062,
+    "wireWidth": 0.72,
+    "wireOffsetMs": 0.0,
+    "wireInvert": false,
+    "wireLevel": 0.42,
+    "humanize": 0.0,
+    "disperserAmt": 0.38,
+    "disperserHz": 520.0,
+    "drive": 0.56,
+    "driveModel": "Buchla",
+    "scoopAmt": 0.24,
+    "roomAmt": 0.34,
+    "subMono": true,
+    "limiter": true,
+    "outputDb": -1.5,
+    "env1Time": 300.0,
+    "env2Time": 80.0,
+    "lfoShape": "Sine",
+    "lfoMode": "Retrig",
+    "lfoRate": "1/16",
+    "lfoHz": 4.0,
+    "lfoPhase": 0.0,
+    "keyTrack": "Kit",
+    "ghostBelow": 0.36,
+    "chokeMode": "Poly 4",
+    "bodyMute": false,
+    "shellMute": false,
+    "wireMute": false,
+    "layerSolo": "Off",
+    "macroNames": [
+        "Bright",
+        "Pitch",
+        "Ring",
+        "Choke",
+        "Metal",
+        "Thin",
+        "Grit",
+        "Room"
+    ],
+    "modMatrix": [
+        {
+            "source": "Velocity",
+            "dest": "force",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shellDamp",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "wireTone",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 2",
+            "dest": "shellTune",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bodyHz",
+            "amount": 0.2
+        },
+        {
+            "source": "Macro 3",
+            "dest": "shellDecay",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "tight",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 5",
+            "dest": "metal",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "bodyLevel",
+            "amount": -0.6
+        },
+        {
+            "source": "Macro 7",
+            "dest": "drive",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputDb",
+            "amount": -0.05
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomAmt",
+            "amount": 0.66
+        },
+        {
+            "source": "Macro 8",
+            "dest": "tight",
+            "amount": -0.15
+        }
+    ],
+    "env1Curve": [
+        [
+            0.0,
+            1.0,
+            -0.5,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ],
+    "env2Curve": [
+        [
+            0.0,
+            1.0,
+            -0.8,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ]
 }

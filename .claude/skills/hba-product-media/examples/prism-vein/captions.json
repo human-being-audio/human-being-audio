@@ -7,34 +7,35 @@
     "Prism ",
     "Vein"
    ],
-   "sub": "Spectral colour for basses, pads and chords, live in your DAW."
+   "sub": "Rings whatever comes in as a chord."
   },
   "context": {
    "type": "lower",
-   "kicker": "Iridescent F Min9 · Ableton Live 12",
-   "title": "Colour on a reese",
-   "desc": "A dry reese stem plays through Prism Vein while Live automates Color, Motion and Fan."
+   "kicker": "Iridescent Nines \u00b7 Ableton Live 12",
+   "title": "A reese, rung as a chord",
+   "desc": "A dry reese plays through Prism Vein's Lattice while Live automates Color and the Bright and Swirl macros."
   },
-  "reese": {
+  "lattice": {
    "type": "lower",
-   "color": "#5fcfe8",
-   "kicker": "COLOR · Chord Lattice",
-   "title": "Iridescent F Min9",
-   "desc": "The lattice refracts the reese into F min9 harmonics while the bass itself stays up front."
+   "kicker": "Colour page \u00b7 Lattice",
+   "title": "Every partial, rung",
+   "desc": "A tuned resonator at every partial of each chord note: F m9, then D\u266d maj7, A\u266d add9 and E\u266d sus2, a bar each.",
+   "width": 480
   },
-  "chords": {
+  "freeze": {
    "type": "lower",
-   "color": "#9b8cff",
-   "kicker": "LATTICE · Glass Freeze",
-   "title": "Glass Halo Freeze",
-   "desc": "Held chords under a frozen glass halo, with Decay, Shimmer and Fan automated."
+   "kicker": "Freeze \u00b7 Endless Cloud",
+   "title": "The ring, held",
+   "desc": "A cloud of the chords sung on the chord's partials, its chords set to the track's. At bar 9 Live switches Freeze on.",
+   "width": 480,
+   "bottom": 400
   },
   "comb": {
    "type": "lower",
-   "color": "#e8a23c",
-   "kicker": "Harmonic Comb · Live 0 ms",
-   "title": "Live 0ms Neuro Jam",
-   "desc": "Saw fifths through the 12-voice Harmonic Comb at zero latency, with Decay, Tame and Grit automated."
+   "kicker": "Comb \u00b7 Talking Reese",
+   "title": "A comb on each note",
+   "desc": "A waveguide comb on each chord note, Drive saturating inside its loop, on saw fifths. Live automates Vowel and Growl.",
+   "width": 480
   },
   "end": {
    "type": "end",
@@ -42,7 +43,7 @@
     "Prism ",
     "Vein"
    ],
-   "sub": "Spectral colorizer."
+   "sub": "Chord resonator and spectral colour."
   }
  }
 }

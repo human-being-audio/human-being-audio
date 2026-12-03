@@ -1,0 +1,123 @@
+# The stage and the Play page.
+# The pads strike a slot and change nothing (pad B at the deck's pads, y 481..663); the slot tokens under
+# them choose the active slot (C at x 512, y 709).
+focus 0
+tick 10
+move 555 572
+down 555 572
+up 555 572
+tick 5
+expect activeSlot 0
+shot play-pad.png
+move 512 709
+down 512 709
+up 512 709
+tick 3
+expect activeSlot 2
+param activeSlot 0
+# Strike (stage, x 690..780, y 68..94) plays the active slot.
+move 735 81
+down 735 81
+up 735 81
+tick 15
+shot stage-strike.png
+# The hit picture (stage x 60..880, y 52..344; its plot x 100..874, y 130..382; time 0..0.25 s square-root
+# across, 30 Hz..20 kHz log up). Preset 01 with Tight 0, slot A and Zero-X off plays Length and Tune as set.
+param zeroCross 0
+param tight 0
+param tuneHz 52
+param lengthMs 145
+param punchAmt 0.72
+param noiseDecayMs 110
+param noiseHz 5000
+focus 0
+tick 10
+# The sweep's end (145 ms at 0.76158 across, x 689.46; 52 Hz at 0.08459 up, y 360.68) to 0.85 across
+# (180.6 ms) and 0.12 up (65.46 Hz).
+move 689.46 360.68
+down 689.46 360.68
+drag 720 356
+drag 757.9 351.76
+up 757.9 351.76
+tick 3
+expect lengthMs 180.6 1.5
+expect tuneHz 65.46 0.3
+# With Tight at 35% the hit plays 14.7% shorter: its end now sits at 154.06 ms (0.78502 across, x 707.61); dragged
+# back to 0.85 across it stores the Length that plays 180.6 ms there: 180.6 / 0.853 = 211.7 ms.
+param tight 0.35
+tick 5
+move 707.61 351.76
+down 707.61 351.76
+drag 730 351.76
+drag 757.9 351.76
+up 757.9 351.76
+tick 3
+expect lengthMs 211.7 2
+expect tuneHz 65.46 0.3
+param tight 0
+# Punch: a press at the start's column (x 130.96) at 300 Hz (0.35412 up, y 292.76) brings the start as it plays
+# there: glided x1.03046 at the first sample (as on the Core page), so Punch 0.26344 over Tune 52 Hz.
+param tuneHz 52
+tick 3
+move 130.96 292.76
+down 130.96 292.76
+up 130.96 292.76
+tick 3
+expect punchAmt 0.26344 0.003
+# The noise's handle (110 ms at 0.66332 across, x 613.42; 5 kHz at 0.78680 up, y 183.73) to 0.5 across (62.5 ms)
+# and 0.7 up (2.84 kHz).
+move 613.42 183.73
+down 613.42 183.73
+drag 560 195
+drag 487 205.6
+up 487 205.6
+tick 3
+expect noiseDecayMs 62.5 0.6
+expect noiseHz 2843.6 12
+shot hit-handles.png
+# Back to the preset's kick, which the Sub-Link expectations below are for.
+param zeroCross 1
+param tight 0.44
+param lengthMs 136
+param punchAmt 0.72
+param noiseDecayMs 110.524
+param noiseHz 5280
+# Sub-Link hears the harness's 49 Hz bass on the sidechain: Tune to root (x 1080..1240, y 370..396) sets
+# Tune to it, one gesture.
+param tuneHz 52
+tick 30
+move 1160 383
+down 1160 383
+up 1160 383
+tick 3
+expect tuneHz 49 0.6
+# Match phase (x 900..1060) sets Start phase to line the kick up with the bass.
+move 980 383
+down 980 383
+up 980 383
+tick 3
+# The solver's best angle for the harness's bass and preset 01, for the hit the scope captured: Strike's, at full
+# velocity on slot A. A brute-force search of the output (1 deg steps) puts it at 342 too.
+expect startPhase 342 1
+# Carry Env 1 from the source strip onto the Core page's Tune: a route in the first free slot (14: the preset's three
+# velocity routes and its macros' ten come first).
+focus 1 0
+tick 10
+move 950 80
+down 950 80
+drag 960 200
+drag 990 505
+tick 3
+up 990 505
+tick 5
+expect route.14.source 1
+expect route.14.dest 8
+expect route.14.amount 0.35 0.001
+# The stations open their pages; the drag-out corner renders a hit on a click.
+move 270 436
+down 270 436
+up 270 436
+move 1130 436
+down 1130 436
+up 1130 436
+tick 30

@@ -34,7 +34,7 @@ PluginProcessor::~PluginProcessor() {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
+    sampleRate_.store(sampleRate > 8000.0 ? sampleRate : 48000.0, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
     standalonePpq_ = 0.0;
     prepareEngine();
@@ -43,15 +43,15 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 void PluginProcessor::prepareEngine() {
     const auto qIdx = static_cast<std::size_t>(
         std::clamp(values_.snapshot().choice(ParamId::quality), 0, static_cast<int>(kOsFactors.size()) - 1));
-    engine_.prepare(sampleRate_, blockSize_, kOsFactors[qIdx]);
+    engine_.prepare(engineSampleRate(), blockSize_, kOsFactors[qIdx]);
     audioBundle_ = stateStore.all();
-    engine_.setCurves(audioBundle_.pitchCurve, audioBundle_.ampCurve);
-    engine_.setPattern(audioBundle_.pattern);
+    engine_.setPatch(audioBundle_);
     setLatencySamples(engine_.latencySamples());
 }
 
+// Called on whichever thread changed the parameter (automation: the audio thread). The WAV corners are not
+// invalidated here: PluginModel makes an export stale once what is set has moved on and held still.
 void PluginProcessor::parameterChanged(const juce::String& id, float) {
-    resampler.invalidate();
     if (id == kQualityId) {
         pendingPrepare_.store(true, std::memory_order_release);
         if (auto* mm = juce::MessageManager::getInstanceWithoutCreating()) {
@@ -96,7 +96,7 @@ Transport PluginProcessor::readTransport(int numSamples) {
         transport.bpm = 172.0;
         transport.ppq = standalonePpq_;
         transport.playing = true;
-        standalonePpq_ += (transport.bpm / 60.0 / sampleRate_) * static_cast<double>(numSamples);
+        standalonePpq_ += (transport.bpm / 60.0 / engineSampleRate()) * static_cast<double>(numSamples);
     }
     return transport;
 }
@@ -130,10 +130,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const bool hasSc = hba::host::getSidechainPointers(*this, buffer, scInL, scInR);
 
     const Params params = values_.snapshot();
-    if (stateStore.pull(audioBundle_)) {
-        engine_.setCurves(audioBundle_.pitchCurve, audioBundle_.ampCurve);
-        engine_.setPattern(audioBundle_.pattern);
-    }
+    if (stateStore.pull(audioBundle_))
+        engine_.setPatch(audioBundle_);
 
     const int audSlot = pendingAuditionSlot_.exchange(-2, std::memory_order_acq_rel);
     if (audSlot >= -1) {
@@ -146,7 +144,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const Transport transportStart = readTransport(numSamples);
     lastBpm_.store(transportStart.bpm, std::memory_order_relaxed);
-    const double beatsPerSample = (transportStart.bpm / 60.0) / sampleRate_;
+    const double beatsPerSample = (transportStart.bpm / 60.0) / engineSampleRate();
 
     hba::host::renderMidiBlock(
         outBus, midi, monoScratchR_, hasSc ? static_cast<int>(scScratchL_.size()) : numSamples,
@@ -181,6 +179,21 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (xml == nullptr || !xml->hasTagName(state.state.getType()))
         return;
     auto session = juce::ValueTree::fromXml(*xml);
+    // A Datum 1.x session carries its parameters to 2.0's meaning first, and every parameter the session
+    // does not have starts from its default (not from what this instance had).
+    StateStore::migrateLegacySession(session);
+    for (const auto& s : kParamSpecs) {
+        const juce::String key(std::string(s.key));
+        bool found = false;
+        for (int i = 0; i < session.getNumChildren() && !found; ++i)
+            found = session.getChild(i).hasType("PARAM") && session.getChild(i).getProperty("id").toString() == key;
+        if (!found) {
+            juce::ValueTree node("PARAM");
+            node.setProperty("id", key, nullptr);
+            node.setProperty("value", s.def, nullptr);
+            session.appendChild(node, nullptr);
+        }
+    }
     ClickSample sample;
     // A malformed click child only loses the click: the parameters, curves and pattern still restore.
     ClickStore::decodeState(session, sample);

@@ -2,6 +2,7 @@
 #include "tf/params.h"
 
 #include <array>
+#include <string>
 #include <string_view>
 
 #include <catch2/catch_approx.hpp>
@@ -76,7 +77,13 @@ TEST_CASE("values are formatted for display") {
     CHECK(formatValue(spec(ParamId::mod1Hz), 12.5f) == "12.5 Hz");
     CHECK(formatValue(spec(ParamId::sideGain), 4.2f) == "+4.2 dB");
     CHECK(formatValue(spec(ParamId::ceiling), -0.3f) == "-0.3 dB");
-    CHECK(formatValue(spec(ParamId::aRatio), 1.0f) == "1.000");
+    CHECK(formatValue(spec(ParamId::aRatio), 1.0f) == "×1.000");
+    CHECK(formatValue(spec(ParamId::sculptSpread), 2.0f) == "×2.000");
+    // Two significant figures below 1 Hz.
+    CHECK(formatValue(spec(ParamId::mod1Hz), 0.05f) == "0.050 Hz");
+    CHECK(formatValue(spec(ParamId::mod1Hz), 0.012f) == "0.012 Hz");
+    CHECK(formatValue(spec(ParamId::mod1Hz), 0.01f) == "0.010 Hz");
+    CHECK(formatValue(spec(ParamId::mod1Hz), 0.25f) == "0.25 Hz");
     CHECK(formatValue(spec(ParamId::bPhase), 180.0f) == "180°");
     CHECK(formatValue(spec(ParamId::vowelB), 5.0f) == "u");
     CHECK(formatValue(spec(ParamId::limit), 1.0f) == "On");
@@ -127,6 +134,12 @@ TEST_CASE("a typed value reads back what formatValue writes, for every continuou
 }
 
 TEST_CASE("typed values take the forms a player types") {
+    // Ratios read with the times sign before or after, or none.
+    for (const char* typed : {"x2", "×2", "2x", "2×", "2", "×2.000"}) {
+        CAPTURE(typed);
+        CHECK(parseValueText(spec(ParamId::aRatio), typed) == Approx(2.0f));
+    }
+    CHECK(parseValueText(spec(ParamId::mod1Hz), "0.050 Hz") == Approx(0.05f));
     CHECK(parseValueText(spec(ParamId::coupling), "40") == Approx(0.4f));
     CHECK(parseValueText(spec(ParamId::coupling), "40%") == Approx(0.4f));
     CHECK(parseValueText(spec(ParamId::aPm), "-25 %") == Approx(-0.25f));
@@ -147,4 +160,113 @@ TEST_CASE("typed values take the forms a player types") {
     CHECK_FALSE(parseValueText(spec(ParamId::coupling), "loud").has_value());
     CHECK_FALSE(parseValueText(spec(ParamId::xover), "100 ms").has_value());
     CHECK_FALSE(parseValueText(spec(ParamId::coupling), "").has_value());
+}
+
+TEST_CASE("each modulator's musical time: a straight length, a feel, a speed in steps and swing") {
+    // Fourteen fields each, the three new ones right after the loop, in the table's order.
+    CHECK(kModFieldCount == 14);
+    CHECK(kParamCount == static_cast<int>(ParamId::mod1On) + kModCount * kModFieldCount + 4);
+    for (int mod = 0; mod < kModCount; ++mod) {
+        const std::string n = std::to_string(mod + 1);
+        CAPTURE(mod);
+        CHECK(static_cast<int>(modParam(mod, ModField::feel)) == static_cast<int>(modParam(mod, ModField::loop)) + 1);
+        CHECK(spec(modParam(mod, ModField::feel)).key == "mod" + n + "Feel");
+        CHECK(spec(modParam(mod, ModField::speed)).key == "mod" + n + "Speed");
+        CHECK(spec(modParam(mod, ModField::swing)).key == "mod" + n + "Swing");
+        CHECK(spec(modParam(mod, ModField::feel)).name == "Mod " + n + " feel");
+        CHECK(spec(modParam(mod, ModField::speed)).name == "Mod " + n + " speed");
+        CHECK(spec(modParam(mod, ModField::swing)).name == "Mod " + n + " swing");
+    }
+    // The lengths are straight: the triplets are a feel now.
+    CHECK(choices::modRate.size() == 11);
+    for (const auto label : choices::modRate)
+        CHECK(label.back() != 'T');
+    CHECK(choices::modFeel[2] == "Triplet");
+    const auto p = Params::defaults();
+    const std::array<double, kModCount> lengths{0.5, 1.0, 0.5, 2.0, 2.0, 8.0}; // 1/8, 1/4, 1/8, 1/2, 1/2, 2 bars
+    for (int mod = 0; mod < kModCount; ++mod) {
+        CAPTURE(mod);
+        CHECK(kModRateQuarters[static_cast<std::size_t>(p.choice(modParam(mod, ModField::rate)))] ==
+              lengths[static_cast<std::size_t>(mod)]);
+        CHECK(p.choice(modParam(mod, ModField::feel)) == 0);
+        CHECK(p[modParam(mod, ModField::speed)] == 1.0f);
+        CHECK(p[modParam(mod, ModField::swing)] == 0.5f);
+    }
+
+    const auto& feel = spec(ParamId::mod1Feel);
+    CHECK(feel.kind == ParamKind::choice);
+    CHECK_FALSE(feel.automatable);
+    CHECK_FALSE(modDestFor(ParamId::mod1Feel).has_value());
+
+    // Speed: x1/4..x4 on a logarithmic scale with x1 in the middle, a destination reaching two octaves.
+    const auto& speed = spec(ParamId::mod1Speed);
+    CHECK(speed.min == 0.25f);
+    CHECK(speed.max == 4.0f);
+    CHECK(speed.skew == 0.0f);
+    CHECK(speed.unit == Unit::speed);
+    CHECK_FALSE(speed.automatable);
+    CHECK(toNormalised(speed, 1.0f) == Approx(0.5f));
+    REQUIRE(modDestFor(ParamId::mod1Speed).has_value());
+    CHECK(modDestInfo(*modDestFor(ParamId::mod1Speed)).scale == ModScale::octaves);
+    CHECK(modDestInfo(*modDestFor(ParamId::mod1Speed)).reach == 2.0);
+
+    // Swing: 50 % (straight) to 75 %, a linear destination reaching half its range.
+    const auto& swing = spec(ParamId::mod6Swing);
+    CHECK(swing.min == 0.5f);
+    CHECK(swing.max == 0.75f);
+    CHECK(swing.unit == Unit::percent);
+    CHECK_FALSE(swing.automatable);
+    REQUIRE(modDestFor(ParamId::mod6Swing).has_value());
+    CHECK(modDestInfo(*modDestFor(ParamId::mod6Swing)).scale == ModScale::linear);
+    CHECK(modDestInfo(*modDestFor(ParamId::mod6Swing)).reach == Approx(0.125));
+}
+
+TEST_CASE("a speed shows the step it plays and reads back as that step") {
+    const auto& speed = spec(ParamId::mod3Speed);
+    // Every step round-trips: shown, typed back, the same value and text.
+    for (std::size_t i = 0; i < hba::dsp::kLaneSpeeds.size(); ++i) {
+        const auto value = static_cast<float>(hba::dsp::kLaneSpeeds[i]);
+        const std::string shown = formatValue(speed, value);
+        CAPTURE(shown);
+        CHECK(shown == hba::dsp::kLaneSpeedLabels[i]);
+        const auto parsed = parseValueText(speed, shown);
+        REQUIRE(parsed.has_value());
+        CHECK(*parsed == value);
+        CHECK(formatValue(speed, *parsed) == shown);
+    }
+    CHECK(formatValue(speed, 2.0f) == "×2");
+    CHECK(parseValueText(speed, "×2") == Approx(2.0f));
+    CHECK(formatValue(speed, *parseValueText(speed, "×2")) == "×2");
+    CHECK(formatValue(speed, 2.0f / 3.0f) == "÷1.5");
+    // Between two steps it shows (and a typed value lands on) the nearer, by ratio: what the engine plays.
+    CHECK(formatValue(speed, 1.3f) == "×1.5");
+    CHECK(formatValue(speed, 1.22f) == "×1");
+    CHECK(parseValueText(speed, "1.3") == Approx(1.5f));
+    for (const char* typed : {"x2", "×2", "2", "*2", "double", " x 2 "}) {
+        CAPTURE(typed);
+        CHECK(parseValueText(speed, typed) == Approx(2.0f));
+    }
+    for (const char* typed : {"÷2", "/2", "1/2", "0.5", "half"}) {
+        CAPTURE(typed);
+        CHECK(parseValueText(speed, typed) == Approx(0.5f));
+    }
+    CHECK(parseValueText(speed, "÷3") == Approx(1.0f / 3.0f));
+    CHECK(parseValueText(speed, "x16") == Approx(4.0f));
+    CHECK_FALSE(parseValueText(speed, "fast").has_value());
+    CHECK_FALSE(parseValueText(speed, "").has_value());
+}
+
+TEST_CASE("swing shows and reads as a percentage, and a feel by its name") {
+    const auto& swing = spec(ParamId::mod2Swing);
+    CHECK(formatValue(swing, 0.5f) == "50 %");
+    CHECK(formatValue(swing, 0.75f) == "75 %");
+    CHECK(parseValueText(swing, "60 %") == Approx(0.6f));
+    CHECK(formatValue(swing, *parseValueText(swing, "60 %")) == "60 %");
+    CHECK(parseValueText(swing, "66") == Approx(0.66f));
+    CHECK(parseValueText(swing, "90 %") == Approx(0.75f)); // clamped
+    CHECK(parseValueText(swing, "10") == Approx(0.5f));
+    const auto& feel = spec(ParamId::mod2Feel);
+    CHECK(formatValue(feel, 0.0f) == "Straight");
+    CHECK(formatValue(feel, 2.0f) == "Triplet");
+    CHECK(parseValueText(feel, "dotted") == Approx(1.0f));
 }

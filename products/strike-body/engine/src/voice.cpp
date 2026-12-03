@@ -27,7 +27,30 @@ void Engine::startVoice(Voice& v, Articulation art, double vel, double pitchRati
     v.stealing = false;
     v.bodyStealing = false;
 
-    const double hum = std::clamp(static_cast<double>(params.real(ParamId::humanize)) * 0.01, 0.0, 1.0);
+    // The hit's sources, and every destination as its routes move it at the hit.
+    v.noteSource = noteSourceValue(static_cast<double>(midiNote));
+    v.randomSource = randomSourceValue(triggerSeq_);
+    v.env1Ms = static_cast<double>(params.real(ParamId::env1Time));
+    v.env2Ms = static_cast<double>(params.real(ParamId::env2Time));
+    for (int k = 0; k < kMacroCount; ++k)
+        macroValues_[static_cast<std::size_t>(macroSource(k))] =
+            std::clamp(static_cast<double>(params.real(macroParam(k))), 0.0, 1.0);
+    lfoCfg_[0] = lfoConfig(params);
+    lfoValue_ = lfoAt(ppqNow_);
+    ModSourceValues sources = macroValues_;
+    sources[static_cast<std::size_t>(ModSource::lfo)] = lfoValue_;
+    voiceSources(v, sources, true);
+    const auto sums = modSums(routes_, sources);
+    for (std::size_t d = 0; d < kModDests.size(); ++d)
+        v.played[d] = static_cast<float>(
+            hba::core::applyModulation(kModDests[d], static_cast<double>(params[kModDests[d].param]), sums[d]));
+    // The played values are kept as floats for the editor; the engine reads the exact ones.
+    const auto exact = [&params, &sums](ParamId id) {
+        const auto d = static_cast<std::size_t>(kModDestIndex[static_cast<std::size_t>(id)]);
+        return hba::core::applyModulation(kModDests[d], static_cast<double>(params[id]), sums[d]);
+    };
+
+    const double hum = std::clamp(exact(ParamId::humanize), 0.0, 1.0);
     const std::uint32_t seedOffset = (hum > 1e-4) ? (triggerSeq_ * 2654435761u) : 0u;
     v.rngL = 0x51a7c3d1u ^ seedOffset;
     v.rngR = 0x9e3779b9u ^ (seedOffset * 3u);
@@ -45,40 +68,50 @@ void Engine::startVoice(Voice& v, Articulation art, double vel, double pitchRati
         v.humStrikeOff = 0.0;
     }
 
-    const detail::ArtProfile prof = detail::profileFor(art);
-    const double mTight = std::clamp(static_cast<double>(params.real(ParamId::macroTight)) * 0.01, -1.0, 1.0);
-    const double mMetal = std::clamp(static_cast<double>(params.real(ParamId::macroMetal)) * 0.01, 0.0, 1.0);
-    const double decayScale = detail::tightDecayScale(mTight);
+    const ArtProfile prof = profileFor(art);
+    v.hitTight = exact(ParamId::tight);
+    v.hitMetal = exact(ParamId::metal);
+    v.force = std::clamp(exact(ParamId::force), 0.0, 1.0);
+    const double tight = v.hitTight;
+    const double metal = v.hitMetal;
+    const double punch = exact(ParamId::punch);
 
-    // Layer 1: Phase-locked Body starts at exact phase phi_0 (0..360 deg -> 0..1 cycles)
-    v.bodyPhase = std::clamp(static_cast<double>(params.real(ParamId::bodyPhase)) / 360.0, 0.0, 1.0);
+    // Layer 1: the body starts at its start phase (0..360 deg -> 0..1 cycles), its envelopes' times as the hit
+    // takes them.
+    {
+        const auto& phaseInfo =
+            kModDests[static_cast<std::size_t>(kModDestIndex[static_cast<std::size_t>(ParamId::bodyPhase)])];
+        const double base = static_cast<double>(params.real(ParamId::bodyPhase));
+        const double sum = sums[static_cast<std::size_t>(kModDestIndex[static_cast<std::size_t>(ParamId::bodyPhase)])];
+        const double degrees = sum == 0.0 ? base : hba::core::displayValue(phaseInfo, exact(ParamId::bodyPhase));
+        v.bodyPhase = std::clamp(degrees / 360.0, 0.0, 1.0);
+    }
     v.fmPhase = 0.0;
     v.bodyEnv = 1.0;
-    v.pitchEnv = 1.0;
+    v.dropU = 0.0;
+    v.dropStep = 1.0 / (perf::dropSeconds(exact(ParamId::pitchTime), punch) * sampleRate_);
+    const double bodyDecaySec = perf::bodyTauSeconds(exact(ParamId::bodyDecay), tight);
+    v.bodyDecayCoef = std::exp(
+        -1.0 / (std::max(kBodyTauFloorSeconds, bodyDecaySec * prof.bodyDecayMult * v.humDecayMult) * sampleRate_));
 
-    // Layer 2: Initialize 24 nonlinear modal oscillators from physical shell geometry + Metal macro
+    // Layer 2: the 24 modes from the shell's geometry, Metal and the routes as the hit takes them
     const auto model = static_cast<ShellModel>(std::clamp(params.choice(ParamId::shellModel), 0, 5));
     v.malletType = static_cast<MalletType>(std::clamp(params.choice(ParamId::malletType), 0, 5));
     const ModalGeometry& geom = modalGeometry(model);
 
-    const double bodyHz =
-        std::clamp(static_cast<double>(params.real(ParamId::bodyHz)), 32.0, 360.0) * v.pitchRatio * v.humPitchMult;
-    const double shellTuneSt = static_cast<double>(params.real(ParamId::shellTune)) + prof.shellPitchSt + mMetal * 3.5;
-    const double shellRootHz = std::clamp(bodyHz * detail::semitoneRatio(shellTuneSt), 45.0, 4400.0);
-    const double stretch =
-        std::clamp(static_cast<double>(params.real(ParamId::shellStretch)) * 0.01 + mMetal * 0.28, -0.5, 1.0);
-    const double strikePos = std::clamp(static_cast<double>(params.real(ParamId::strikePos)) * 0.01 + prof.strikeShift +
-                                            v.humStrikeOff + mMetal * 0.34,
-                                        0.0, 1.0);
-    const double baseDecaySec = std::max(0.018, static_cast<double>(params.real(ParamId::shellDecay)) * 0.001 *
-                                                    decayScale * (1.0 + 0.35 * mMetal)) *
-                                v.humDecayMult;
-    const double hiDamp =
-        std::clamp(static_cast<double>(params.real(ParamId::shellDamp)) * 0.01 - mMetal * 0.28, 0.0, 1.0);
-    const double spread =
-        std::clamp(static_cast<double>(params.real(ParamId::shellSpread)) * 0.01 + mMetal * 0.18, 0.0, 1.0);
+    const double bodyHz = std::clamp(exact(ParamId::bodyHz), 32.0, 360.0) * v.pitchRatio * v.humPitchMult;
+    const double shellTuneSt = perf::shellTuneSt(exact(ParamId::shellTune), metal) + prof.shellPitchSt;
+    const double shellRootHz = shellRoot(bodyHz, shellTuneSt);
+    const double stretch = perf::shellStretch(exact(ParamId::shellStretch), metal);
+    const double strikePos =
+        std::clamp(perf::strikePos(exact(ParamId::strikePos), metal) + prof.strikeShift + v.humStrikeOff, 0.0, 1.0);
+    const double baseDecaySec = perf::shellTauSeconds(exact(ParamId::shellDecay), tight, metal) * v.humDecayMult;
+    const double hiDamp = perf::shellDamp(exact(ParamId::shellDamp), metal);
+    const double spread = perf::shellSpread(exact(ParamId::shellSpread), metal);
 
-    const double maxSafeHz = 0.43 * sampleRate_;
+    // Modes are balanced over the same set at every rate (those below kShellBalanceHz) and played below the
+    // ceiling the rate allows, so the shell's level does not change with the rate.
+    const double ceilingHz = shellModeCeilingHz(sampleRate_);
     double weightSum = 0.0;
     for (int k = 0; k < kModeCount; ++k) {
         const auto ki = static_cast<std::size_t>(k);
@@ -89,7 +122,14 @@ void Engine::startVoice(Voice& v, Articulation art, double vel, double pitchRati
         m.re = 0.0;
         m.im = 0.0;
 
-        if (freq >= maxSafeHz) {
+        if (freq >= kShellBalanceHz) {
+            m.excWeight = 0.0;
+            m.decayCoef = 0.9;
+            continue;
+        }
+        const double exc = strikeModeWeight(geom.gains[ki], geom.radialOrder[ki], geom.angularOrder[ki], strikePos);
+        weightSum += exc * exc;
+        if (freq >= ceilingHz) {
             m.excWeight = 0.0;
             m.decayCoef = 0.9;
             continue;
@@ -99,15 +139,11 @@ void Engine::startVoice(Voice& v, Articulation art, double vel, double pitchRati
         m.cosW = std::cos(w);
         m.sinW = std::sin(w);
 
-        const double freqScale = std::pow(std::max(1.0, ratio), 0.30 + 0.96 * hiDamp);
-        const double modeTau = std::max(0.004, baseDecaySec / freqScale);
+        const double modeTau = std::max(kModeTauFloorSeconds, baseDecaySec / modeDecayDivisor(ratio, hiDamp));
         m.decayCoef = std::exp(-1.0 / (modeTau * sampleRate_));
-
-        const double exc = strikeModeWeight(geom.gains[ki], geom.radialOrder[ki], geom.angularOrder[ki], strikePos);
         m.excWeight = exc;
-        weightSum += exc * exc;
 
-        const double pan = (k < 2) ? 0.0 : (((k & 1) ? 1.0 : -1.0) * spread * std::min(1.0, 0.35 + 0.05 * k));
+        const double pan = modePan(k, spread);
         m.gainL = std::cos((pan + 1.0) * 0.25 * hba::dsp::kPi);
         m.gainR = std::sin((pan + 1.0) * 0.25 * hba::dsp::kPi);
     }
@@ -122,11 +158,44 @@ void Engine::startVoice(Voice& v, Articulation art, double vel, double pitchRati
     v.wireEnv = 1.0;
     v.clickEnv = 1.0;
     v.duckEnv = 1.0;
+    const double wireDecaySec = perf::wireTauSeconds(exact(ParamId::wireDecay), tight);
+    v.wireDecayCoef = std::exp(
+        -1.0 / (std::max(kWireTauFloorSeconds, wireDecaySec * prof.wireDecayMult * v.humDecayMult) * sampleRate_));
+    v.duckDecayCoef = std::exp(-1.0 / (perf::duckTauSeconds(exact(ParamId::wireDuckMs)) * sampleRate_));
     v.crushHoldL = 0.0;
     v.crushHoldR = 0.0;
     v.crushPhase = 0.0;
 
-    // Start fresh latency-compensated 40 ms Transient Microscope capture!
+    // What it reads every sample, as the hit takes it (each block sets it again)
+    {
+        const auto solo = static_cast<LayerSolo>(std::clamp(params.choice(ParamId::layerSolo), 0, 3));
+        LayerGates gates;
+        gates.body = (solo == LayerSolo::none) ? !params.flag(ParamId::bodyMute) : (solo == LayerSolo::body);
+        gates.shell = (solo == LayerSolo::none) ? !params.flag(ParamId::shellMute) : (solo == LayerSolo::shell);
+        gates.wire = (solo == LayerSolo::none) ? !params.flag(ParamId::wireMute) : (solo == LayerSolo::wire);
+        ToneValues tone{};
+        tone[static_cast<std::size_t>(Tone::bodyHz)] = exact(ParamId::bodyHz);
+        tone[static_cast<std::size_t>(Tone::pitchDrop)] = exact(ParamId::pitchDrop);
+        tone[static_cast<std::size_t>(Tone::pitchCurve)] = exact(ParamId::pitchCurve);
+        tone[static_cast<std::size_t>(Tone::bodyFm)] = exact(ParamId::bodyFm);
+        tone[static_cast<std::size_t>(Tone::bodyFmRatio)] = exact(ParamId::bodyFmRatio);
+        tone[static_cast<std::size_t>(Tone::bodyLevel)] = exact(ParamId::bodyLevel);
+        tone[static_cast<std::size_t>(Tone::shellTension)] = exact(ParamId::shellTension);
+        tone[static_cast<std::size_t>(Tone::shellLevel)] = exact(ParamId::shellLevel);
+        tone[static_cast<std::size_t>(Tone::wireBuzz)] = exact(ParamId::wireBuzz);
+        tone[static_cast<std::size_t>(Tone::clickAmt)] = exact(ParamId::clickAmt);
+        tone[static_cast<std::size_t>(Tone::clickTone)] = exact(ParamId::clickTone);
+        tone[static_cast<std::size_t>(Tone::wireDuck)] = exact(ParamId::wireDuck);
+        tone[static_cast<std::size_t>(Tone::wireTone)] = exact(ParamId::wireTone);
+        tone[static_cast<std::size_t>(Tone::wireWidth)] = exact(ParamId::wireWidth);
+        tone[static_cast<std::size_t>(Tone::wireLevel)] = exact(ParamId::wireLevel);
+        tone[static_cast<std::size_t>(Tone::punch)] = punch;
+        blockWireColor_ = static_cast<WireColor>(std::clamp(params.choice(ParamId::wireColor), 0, 2));
+        v.tone = toneOf(tone, metal, gates);
+        setToneFilters(v, true, true);
+    }
+
+    // Start a fresh latency-compensated 40 ms transient microscope capture
     capturingScope_ = true;
     scopeCaptureSample_ = 0;
     scopeRmsSum_ = 0.0;
@@ -160,7 +229,7 @@ void Engine::releaseVoice(Voice& v) noexcept HBA_NONBLOCKING {
     rv.releaseStep = std::max(rv.fadeOutGain, 1.0e-6) / std::max(1.0, kStealFadeSeconds * sampleRate_);
 }
 
-void Engine::trigger(Articulation art, float velocity, float pitchRatio) noexcept HBA_NONBLOCKING {
+void Engine::trigger(Articulation art, float velocity, float pitchRatio, int note) noexcept HBA_NONBLOCKING {
     int chosen = -1;
     double oldestAge = -1.0;
     for (int i = 0; i < kMaxVoices; ++i) {
@@ -182,15 +251,18 @@ void Engine::trigger(Articulation art, float velocity, float pitchRatio) noexcep
     for (int i = 0; i < kMaxVoices; ++i) {
         if (i == chosen || !voices_[static_cast<std::size_t>(i)].active)
             continue;
-        if (choke == ChokeMode::monoCut) {
+        if (choke == ChokeMode::mono) {
             voices_[static_cast<std::size_t>(i)].stealing = true;
         } else if (choke == ChokeMode::splitSub) {
             voices_[static_cast<std::size_t>(i)].bodyStealing = true;
         }
     }
 
+    // A retriggered LFO restarts with the hit.
+    sinceHit_ = 0;
+    newest_ = chosen;
     startVoice(voices_[static_cast<std::size_t>(chosen)], art, static_cast<double>(velocity),
-               static_cast<double>(pitchRatio), -1, cachedParams_);
+               static_cast<double>(pitchRatio), note, cachedParams_);
 }
 
 void Engine::noteOn(int midiNote, float velocity, const Params& params) noexcept HBA_NONBLOCKING {
@@ -199,7 +271,7 @@ void Engine::noteOn(int midiNote, float velocity, const Params& params) noexcept
     const auto mode = static_cast<KeyTrackMode>(std::clamp(params.choice(ParamId::keyTrack), 0, 1));
     if (mode == KeyTrackMode::chromatic) {
         const double ratio = detail::semitoneRatio(static_cast<double>(midiNote - 60));
-        trigger(Articulation::main, velocity, static_cast<float>(ratio));
+        trigger(Articulation::main, velocity, static_cast<float>(ratio), midiNote);
         return;
     }
 
@@ -211,10 +283,10 @@ void Engine::noteOn(int midiNote, float velocity, const Params& params) noexcept
         art = Articulation::rim;
     else if (pc == 3 || pc == 4)
         art = Articulation::roll;
-    else if (velocity < 0.36f)
+    else if (velocity < params.real(ParamId::ghostBelow))
         art = Articulation::ghost;
 
-    trigger(art, velocity, 1.0f);
+    trigger(art, velocity, 1.0f, midiNote);
 }
 
 void Engine::noteOff(int) noexcept HBA_NONBLOCKING {}

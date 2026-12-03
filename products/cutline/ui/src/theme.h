@@ -1,104 +1,101 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Cutline 3 dark-chrome design tokens, the 8-lane palette and the six pad colours.
+// Cutline's look and what the editor is looking at. The studio's ink on near-black and one light, Cutline's own hue
+// (OKLCH 262, its website card's). The context adds to the kit's: the page in focus, the grid's brush and view, and
+// the lane in focus.
 #pragma once
 
+#include "cl/groove.h"
 #include "cl/ui/model.h"
 
-#include <hba/ui/theme.h>
+#include <hba/kit/anim.h>
+#include <hba/kit/context.h>
+#include <hba/kit/text.h>
 
 #include <algorithm>
-#include <array>
-#include <vector>
+#include <functional>
 
 namespace cl::ui {
 
-using hba::ui::Live;
-using hba::ui::Weight;
+using hba::kit::caps;
+using hba::kit::capsWidth;
+using hba::kit::hline;
+using hba::kit::lerp;
+using hba::kit::Live;
+using hba::kit::Smooth;
+using hba::kit::tabular;
+using hba::kit::text;
+using hba::kit::textWidth;
+using hba::kit::vline;
+using hba::kit::Weight;
 
-struct Context {
-    explicit Context(Model& m) : model(m) {}
+inline constexpr float kHue = 262.0f;
+
+// The deck's pages: the stations along the stage's foot, then Motion and the library.
+enum class Focus { groove, fill, lanes, play, slicer, output, motion, library };
+inline constexpr int kStationCount = 6; // groove .. output
+// The Motion tabs: the two modulators, the matrix, the responses.
+inline constexpr int kMatrixTab = kMotionCount;
+inline constexpr int kResponsesTab = kMotionCount + 1;
+// The Groove page's tabs.
+enum class GrooveTab { density, swing, dynamics };
+
+struct Context : hba::kit::Context {
+    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
+        theme.accent = hba::kit::oklchArgb(kHue);
+        selectedSource = static_cast<int>(ModSource::macro1); // what Alt-drag sets until another is picked
+    }
 
     Model& model;
-    float scale = 1.0f;
-    std::vector<Live*> live;
-    bool fillView = false; // the grid shows the fill bar instead of the pattern
+    Focus focus = Focus::groove;
+    Focus beforeLibrary = Focus::groove;
+    int motionTab = 0;
+    GrooveTab grooveTab = GrooveTab::density;
+    std::function<void()> onFocusChanged;
 
-    float px(float designPixels) const { return designPixels * scale; }
+    // The grid's own state (the editor's, not saved): the layer a new step takes, whether the grid shows the fill
+    // bar, and the lane the Lanes page shows.
+    Layer brush = Layer::groove;
+    bool fillView = false;
+    int lane = 0;
+
+    void setFocus(Focus f) {
+        if (f == focus)
+            return;
+        focus = f;
+        if (onFocusChanged)
+            onFocusChanged();
+    }
+    void toggleLibrary() {
+        if (focus == Focus::library) {
+            setFocus(beforeLibrary);
+        } else {
+            beforeLibrary = focus;
+            setFocus(Focus::library);
+        }
+    }
+    void setMotion(int tab) {
+        if (focus == Focus::motion && tab == motionTab)
+            return;
+        motionTab = tab;
+        focus = Focus::motion;
+        if (onFocusChanged)
+            onFocusChanged();
+    }
+    void selectLane(int l) { lane = std::clamp(l, 0, kDrumLaneCount - 1); }
+
+    // The scene the grid edits: the Scene parameter's (it is the one that plays once a switch lands).
+    int scene() const { return std::clamp(static_cast<int>(model.get(ParamId::scene) + 0.5f), 0, kSceneCount - 1); }
+    const Pattern& pattern() const { return model.groove().bank.scenes[static_cast<std::size_t>(scene())]; }
+    EngineMode mode() const {
+        return static_cast<EngineMode>(std::clamp(static_cast<int>(model.get(ParamId::engineMode) + 0.5f), 0, 1));
+    }
+    NoteMap noteMap() const {
+        return static_cast<NoteMap>(
+            std::clamp(static_cast<int>(model.get(ParamId::noteMap) + 0.5f), 0, kNoteMapCount - 1));
+    }
 };
 
-namespace colour {
-using hba::ui::colour::edge;
-using hba::ui::colour::panel;
-using hba::ui::colour::raised;
-using hba::ui::colour::text;
-using hba::ui::colour::textDim;
-using hba::ui::colour::textFaint;
-using hba::ui::colour::track;
-using hba::ui::colour::window;
-using hba::ui::colour::withAlpha;
-
-inline constexpr unsigned onColour = 0xff0c0f15;  // Dark crisp text on bright colored tabs/sheets
-inline constexpr unsigned iris = 0xff936eff;      // Electric iris
-inline constexpr unsigned lavender = 0xffbaa3ff;  // Soft lavender (ghosts)
-inline constexpr unsigned cyan = 0xff1cd8ee;      // Electric cyan
-inline constexpr unsigned teal = 0xff1fe4b5;      // Mint teal
-inline constexpr unsigned amber = 0xffffa01e;     // Solar amber
-inline constexpr unsigned vermilion = 0xffff4e3e; // Blaze vermilion
-inline constexpr unsigned coral = 0xffff4593;     // Hyper coral
-inline constexpr unsigned emerald = 0xff28df8a;   // Neon emerald
-inline constexpr unsigned sky = 0xff4f8cff;       // Signal blue
-
-inline constexpr std::array<unsigned, kDrumLaneCount> lane{
-    vermilion, // 0: KICK
-    iris,      // 1: SNARE
-    lavender,  // 2: GHOST
-    coral,     // 3: CLAP
-    cyan,      // 4: CL HAT
-    teal,      // 5: OP HAT
-    amber,     // 6: PERC A
-    emerald,   // 7: PERC B
-};
-
-inline constexpr std::array<unsigned, kPerfPadCount> pad{
-    coral,     // 0: Repeat
-    vermilion, // 1: Roll
-    iris,      // 2: Density (the GRID's Density knob)
-    teal,      // 3: Rate
-    sky,       // 4: Drop
-    amber,     // 5: Fill (the GRID's fill colour)
-};
-
-inline unsigned lerpArgb(unsigned a, unsigned b, float t) {
-    t = std::clamp(t, 0.0f, 1.0f);
-    const auto mixChan = [t](unsigned ca, unsigned cb) -> unsigned {
-        return static_cast<unsigned>(
-            std::lround(static_cast<float>(ca) + (static_cast<float>(cb) - static_cast<float>(ca)) * t));
-    };
-    return (mixChan((a >> 24) & 0xffu, (b >> 24) & 0xffu) << 24) |
-           (mixChan((a >> 16) & 0xffu, (b >> 16) & 0xffu) << 16) | (mixChan((a >> 8) & 0xffu, (b >> 8) & 0xffu) << 8) |
-           mixChan(a & 0xffu, b & 0xffu);
-}
-
-inline unsigned programArgb(int program) {
-    return pad[static_cast<std::size_t>(std::clamp(program, 0, kPerfPadCount - 1))];
-}
-} // namespace colour
-
-namespace metric {
-using namespace hba::ui::metric;
-} // namespace metric
-
-namespace type {
-using namespace hba::ui::type;
-} // namespace type
-
-inline visage::Font font(const Context& context, float designSize, Weight weight = Weight::regular) {
-    return hba::ui::fontPx(context.px(designSize), weight);
-}
-
-inline void drawPanel(visage::Canvas& canvas, const Context& context, float x, float y, float width, float height,
-                      unsigned fill = colour::panel, float designRadius = metric::radius) {
-    hba::ui::drawPanel(canvas, context.scale, x, y, width, height, fill, designRadius);
-}
+// A lane's name in the kit map in use, as the grid writes it ("Kick", "HH open").
+std::string laneName(const Context& ctx, int lane);
 
 } // namespace cl::ui

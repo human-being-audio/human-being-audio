@@ -25,7 +25,7 @@ On Ubuntu, the editor uses Vulkan through the desktop graphics driver. The studi
 - **Filter** follows the note: Clean, Ladder, MS-20, Low-pass, Notch or Post-P1, with resonance and drive, before or after the fold.
 - **Fold & 4× ADAA1 Growl Stage** pairs an oversampled ADAA2 wavefolder with a 4× HIIR ADAA1 growl clipper for clean, alias-free rolling harmonics.
 - **Mid/side** keeps everything below the crossover mono.
-- **Movement & MIDI expression** pairs four Bézier curve lanes (`Sync`, `Retrig`, `1-Shot`, plus BPM-independent `Free` and note-retriggered `Free R` Hz LFOs with phase-locked `Follow` + `÷4..×4` ratios) with smooth `CC1`, `CC74`, aftertouch, `CC121`, and RPN `00 00` pitch-bend modulation, visualized with live modulation ghost arcs on macro knobs and bars.
+- **Modulation & MIDI expression**: six modulators (`Sync`, `Retrig`, `Envelope`, BPM-independent `Free` and note-retriggered `Free R`; nine shapes, a curve you draw among them, with about ninety factory shapes in banks and your own; lengths from 32 bars to 1/32, straight, dotted or triplet, a `Speed` that steps from `÷4` to `×4` and stays in sync, swing and phase; any can `Follow` another at `÷4..×4`), velocity, note, `CC1`, aftertouch, `CC74`, a per-note random and eight macros route to 79 destinations in a 32-slot matrix, each route with its own response curve. Every control draws the reach of the routes that move it, and `CC121` and RPN `00 00` pitch-bend range are honoured.
 - **Resample & A/B workflow** renders four bars offline at 16× and hands you the WAV to drag into your session, alongside 64-step Undo/Redo (`⌘Z` / `⌘⇧Z`) and A/B Compare.
 
 ## Install and release

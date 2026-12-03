@@ -4,6 +4,7 @@
 #include "mod.h"
 #include "panels.h"
 #include "spectrum.h"
+#include "vl/mix_law.h"
 
 #include <hba/kit/graph.h>
 #include <hba/kit/mapping.h>
@@ -132,6 +133,40 @@ void freqLight(visage::Canvas& canvas, const Context& ctx, const FreqPlot& plot,
     }
 }
 
+// Where the cutoff handle sat when a press took hold of it. The kit settles every parameter a press takes
+// just before it does (hba::kit::Context::settle), which is where a drag starts; from then on only the
+// pointer's vertical travel moves the resonance, so a sideways drag leaves it alone however the response's
+// level at the new cutoff differs, from the first event of every gesture.
+class CutoffDrag final : public hba::kit::Context::Settler {
+  public:
+    CutoffDrag(Context& context, ParamId res, std::function<float()> handleY)
+        : ctx_(context), res_(static_cast<int>(res)), handleY_(std::move(handleY)) {
+        ctx_.settlers.push_back(this);
+    }
+    ~CutoffDrag() override { std::erase(ctx_.settlers, static_cast<hba::kit::Context::Settler*>(this)); }
+    CutoffDrag(const CutoffDrag&) = delete;
+    CutoffDrag& operator=(const CutoffDrag&) = delete;
+
+    void settle(int id) override {
+        if (id != res_)
+            return;
+        startY_ = handleY_();
+        vertical_ = false;
+    }
+    // Whether the pointer, at `y` (plot units), has moved up or down since the press.
+    bool vertical(float y) {
+        vertical_ = vertical_ || std::abs(y - startY_) > 1.0e-4f;
+        return vertical_;
+    }
+
+  private:
+    Context& ctx_;
+    int res_;
+    std::function<float()> handleY_;
+    float startY_ = 0.0f;
+    bool vertical_ = false;
+};
+
 // What a filter slot does to a flat signal, measured from the engine's own filter: its impulse
 // response, transformed. The curve follows the modulated cutoff, so it moves as the sound does.
 class ResponseView {
@@ -141,18 +176,16 @@ class ResponseView {
     bool tick() {
         auto& m = ctx_.model;
         const auto& tel = m.visuals();
-        Key key;
-        key.type = static_cast<int>(std::lround(m.get(second_ ? ParamId::filt2Type : ParamId::filt1Type)));
+        Key key = settings(0.0f);
         float control = m.get(second_ ? ParamId::cutoff2 : ParamId::cutoff1);
         if (second_ && m.get(ParamId::cutoffLink) > 0.5f) // the engine's law: Filter 2 rides Filter 1, offset
             control = std::clamp(m.get(ParamId::cutoff1) * control / 2400.0f, 22.0f, 19500.0f);
         const float live = tel.sounding ? (second_ ? tel.effCutoff2 : tel.effCutoff1) : control;
-        key.res = std::min(m.get(second_ ? ParamId::res2 : ParamId::res1), 0.99f); // as the engine clamps it
-        key.sat = m.get(ParamId::ladderPreSat) > 0.5f;
-        // Serial 6 follows Filter 1 with two more poles, tuned just above it.
-        key.extraPoles =
-            !second_ && static_cast<FilterRouting>(static_cast<int>(std::lround(m.get(ParamId::filterRouting)))) ==
-                            FilterRouting::serial6;
+        // The resonance as played while a note sounds and a route moves it, otherwise as set; as the engine
+        // clamps it.
+        const ParamId resId = second_ ? ParamId::res2 : ParamId::res1;
+        const bool resMoves = tel.sounding && !m.routesTo(static_cast<int>(resId)).empty();
+        key.res = std::min(resMoves ? (second_ ? tel.effRes2 : tel.effRes1) : m.get(resId), 0.99f);
         // A step of a 48th of an octave is under a pixel: no need to measure finer than that.
         key.step = static_cast<int>(std::lround(std::log2(std::max(live, 10.0f)) * 48.0f));
         bool dirty = control != control_;
@@ -260,21 +293,101 @@ class ResponseView {
         }
     }
 
+    // The measured response at `hz` in the plot's units (0 at the bottom, 1 at the top), for a handle
+    // that sits on the curve.
+    float unitAt(float hz) const {
+        const float at = std::clamp(hzToSpec(hz), 0.0f, 1.0f) * static_cast<float>(kColumns - 1);
+        const auto i = static_cast<std::size_t>(std::min(static_cast<int>(at), kColumns - 2));
+        const float f = at - static_cast<float>(i);
+        const float db = db_[i] * (1.0f - f) + db_[i + 1] * f;
+        return std::clamp((db - kBottomDb) / (kTopDb - kBottomDb), 0.0f, 1.0f);
+    }
+
+    // The response as set (cutoff and resonance as the controls hold them, not as modulation plays them) at
+    // the cutoff, in plot units: one bin of the same eased impulse response the curve is measured from, so
+    // the handle sits on the curve wherever nothing moves the filter, and stays put while something does.
+    // Cached for the last settings.
+    float unitAsSet(float cutoffHz, float res) {
+        Key key = settings(std::min(std::max(res, 0.0f), 0.99f));
+        if (key == setKey_ && cutoffHz == setHz_)
+            return setUnit_;
+        setKey_ = key;
+        setHz_ = cutoffHz;
+        float db = 0.0f;
+        if (!shifter() && key.type != bypassType()) {
+            auto& sc = scratch();
+            const int length = impulseLength(key.rate, cutoffHz);
+            Engine::filterImpulse(second_, key.type, cutoffHz, key.res, key.sat, key.rate, sc.re.data(), length);
+            ease(sc.re.data(), length);
+            const double w = 2.0 * 3.14159265358979323846 * static_cast<double>(cutoffHz) / key.rate;
+            double re = 0.0, im = 0.0;
+            for (int i = 0; i < length; ++i) {
+                const double x = static_cast<double>(sc.re[static_cast<std::size_t>(i)]);
+                re += x * std::cos(w * i);
+                im -= x * std::sin(w * i);
+            }
+            db = 10.0f * std::log10(std::max(static_cast<float>(re * re + im * im), 1.0e-12f));
+            if (key.extraPoles)
+                db -= extraPolesDb(cutoffHz, cutoffHz, key.res);
+        }
+        setUnit_ = std::clamp((db - kBottomDb) / (kTopDb - kBottomDb), 0.0f, 1.0f);
+        return setUnit_;
+    }
+
   private:
     // Everything the measured curve depends on.
     struct Key {
         int type = -1, step = 0;
         float res = 0.0f;
         bool sat = false, extraPoles = false;
+        double rate = 96000.0;
         bool operator==(const Key&) const = default;
     };
 
     static constexpr int kColumns = 150;
-    static constexpr int kImpulse = 8192, kFft = 16384;
-    static constexpr double kRate = 96000.0; // the engine's rate at 2x on a 48 kHz session
+    // 32768 points keep bins under 12 Hz up to a 384 kHz engine rate (96 kHz at 4x).
+    static constexpr int kImpulse = 8192, kFft = 32768;
     static constexpr float kTopDb = 20.0f, kBottomDb = -52.0f;
 
     int bypassType() const { return second_ ? static_cast<int>(Filt2Type::bypass) : -1; }
+
+    // What the response depends on besides the cutoff: the type, the engine's rate, the ladder's saturation,
+    // Serial 6's extra poles, and `res`.
+    Key settings(float res) const {
+        auto& m = ctx_.model;
+        Key key;
+        key.type = static_cast<int>(std::lround(m.get(second_ ? ParamId::filt2Type : ParamId::filt1Type)));
+        key.res = res;
+        // The rate the engine runs its filters at: the session's, times Oversample.
+        key.rate = m.sampleRate() * static_cast<double>(kQualityFactors[static_cast<std::size_t>(
+                                        std::clamp(static_cast<int>(std::lround(m.get(ParamId::quality))), 0, 2))]);
+        key.sat = m.get(ParamId::ladderPreSat) > 0.5f;
+        // Serial 6 follows Filter 1 with two more poles, tuned just above it.
+        key.extraPoles =
+            !second_ && static_cast<FilterRouting>(static_cast<int>(std::lround(m.get(ParamId::filterRouting)))) ==
+                            FilterRouting::serial6;
+        return key;
+    }
+
+    // A filter tuned low rings for longer, so it is listened to for longer: 85 ms, or 43 ms above 400 Hz.
+    static int impulseLength(double rate, float cutoffHz) {
+        const int full = std::clamp(static_cast<int>(std::lround(rate * static_cast<double>(kImpulse) / 96000.0)),
+                                    kImpulse / 2, kFft);
+        return cutoffHz < 400.0f ? full : full / 2;
+    }
+    // Ease the last quarter out, so a resonance still ringing at the end is not cut square.
+    static void ease(float* response, int length) {
+        for (int i = length * 3 / 4; i < length; ++i) {
+            const float t = static_cast<float>(i - length * 3 / 4) / static_cast<float>(length / 4);
+            response[static_cast<std::size_t>(i)] *= 0.5f + 0.5f * std::cos(3.14159265f * t);
+        }
+    }
+    // The engine's extra low-pass in Serial 6, 8% above the cutoff, Q = 0.78 + 4.8 res^2: its gain at `f`, in dB down.
+    static float extraPolesDb(float f, float cutoffHz, float res) {
+        const float fc = std::min(cutoffHz * 1.08f, 19000.0f), q = 0.78f + 4.8f * res * res;
+        const float r = f / fc, real = 1.0f - r * r, imag = r / q;
+        return 10.0f * std::log10(real * real + imag * imag);
+    }
     bool shifter() const {
         return type_ == (second_ ? static_cast<int>(Filt2Type::freqShift) : static_cast<int>(Filt1Type::freqShift));
     }
@@ -290,8 +403,9 @@ class ResponseView {
         return *shared;
     }
 
-    // Limits of this picture: it is measured at 96 kHz whatever the session runs at, and over a
-    // window of 43 to 85 ms, so a resonance or comb tuned under about 100 Hz reads a little soft.
+    // Limits of this picture: it is the small-signal response (an impulse at -34 dBFS, where the
+    // ladders are linear), measured at the engine's own rate over a window of about 43 to 85 ms (at most
+    // kFft samples), so a resonance or comb tuned under about 100 Hz reads a little soft.
     void measure(const Key& key) {
         if (shifter())
             return;
@@ -299,16 +413,12 @@ class ResponseView {
         auto& sc = scratch();
         sc.re.fill(0.0f);
         sc.im.fill(0.0f);
-        // A filter tuned low rings for longer, so it is listened to for longer.
-        const int length = cutoffHz < 400.0f ? kImpulse : kImpulse / 2;
-        Engine::filterImpulse(second_, key.type, cutoffHz, key.res, key.sat, kRate, sc.re.data(), length);
-        // Ease the last quarter out, so a resonance still ringing at the end is not cut square.
-        for (int i = length * 3 / 4; i < length; ++i) {
-            const float t = static_cast<float>(i - length * 3 / 4) / static_cast<float>(length / 4);
-            sc.re[static_cast<std::size_t>(i)] *= 0.5f + 0.5f * std::cos(3.14159265f * t);
-        }
+        const double rate = key.rate;
+        const int length = impulseLength(rate, cutoffHz);
+        Engine::filterImpulse(second_, key.type, cutoffHz, key.res, key.sat, rate, sc.re.data(), length);
+        ease(sc.re.data(), length);
         sc.fft.transformComplex(sc.re.data(), sc.im.data(), false);
-        const float binHz = static_cast<float>(kRate) / static_cast<float>(kFft);
+        const float binHz = static_cast<float>(rate) / static_cast<float>(kFft);
         const auto power = [&sc](int k) {
             const auto i = static_cast<std::size_t>(k);
             return sc.re[i] * sc.re[i] + sc.im[i] * sc.im[i];
@@ -330,13 +440,9 @@ class ResponseView {
                 p /= static_cast<float>(k1 - k0 + 1);
             }
             float db = 10.0f * std::log10(std::max(p, 1.0e-12f));
-            if (key.extraPoles) {
-                // The engine's extra low-pass: 8% above the cutoff, Q = 0.78 + 4.8 res^2.
-                const float f = specToHz(static_cast<float>(c) / static_cast<float>(kColumns - 1));
-                const float fc = std::min(cutoffHz * 1.08f, 19000.0f), q = 0.78f + 4.8f * key.res * key.res;
-                const float r = f / fc, real = 1.0f - r * r, imag = r / q;
-                db -= 10.0f * std::log10(real * real + imag * imag);
-            }
+            if (key.extraPoles)
+                db -=
+                    extraPolesDb(specToHz(static_cast<float>(c) / static_cast<float>(kColumns - 1)), cutoffHz, key.res);
             db_[static_cast<std::size_t>(c)] = db;
         }
     }
@@ -344,7 +450,8 @@ class ResponseView {
     Context& ctx_;
     bool second_;
     int type_ = -1;
-    Key key_;
+    Key key_, setKey_;
+    float setHz_ = -1.0f, setUnit_ = 0.5f;
     float control_ = 0.0f, live_ = 1000.0f;
     bool wasLit_ = false;
     std::array<float, kColumns> db_{};
@@ -703,7 +810,9 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
     if (which == 0) {
         p.tokens(ParamId::osc1Mode);
         p.chooser(ParamId::osc1Wave, "TABLE").setRelevant(readsTable(ctx, ParamId::osc1Mode));
-        p.valueAt(ParamId::hyperDensity, "DENSITY", 0, 0).setRelevant(oscUses(ctx, ParamId::hyperDensity));
+        auto& density = p.valueAt(ParamId::hyperDensity, "DENSITY", 0, 0);
+        density.setLive([&ctx] { return ctx.model.visuals().effDensity; });
+        density.setRelevant(oscUses(ctx, ParamId::hyperDensity));
         auto& detune = p.valueAt(ParamId::hyperDetune, "DETUNE", 1, 0);
         detune.setLive([&ctx] { return ctx.model.visuals().effDetune; });
         detune.setRelevant(oscUses(ctx, ParamId::hyperDetune));
@@ -744,13 +853,13 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
 
             hline(canvas, x, p.px(196.0f), w, std::max(1.0f, p.px(0.8f)), colour::inkA(0.1f));
             caps(canvas, ctx, "MIX", x, p.px(206.0f), p.px(12.0f), 0.5f);
-            const float bal = ctx.model.get(ParamId::oscBalance);
-            // The engine's law: balance is Osc 2's share of an equal-power crossfade.
-            const float g2 = std::clamp((bal + 1.0f) * 0.5f, 0.0f, 1.0f), g1 = 1.0f - g2;
+            // The engine's law (vl::oscMixGains): balance is Osc 2's share of an equal-power crossfade; each
+            // bar is that oscillator's level, as a share of its full level.
+            const auto gains = oscMixGains(static_cast<double>(ctx.model.get(ParamId::oscBalance)));
+            const auto g1 = static_cast<float>(gains.osc1), g2 = static_cast<float>(gains.osc2);
             const float pitch = w / 4.0f, cw = pitch - p.px(18.0f), gy = p.px(228.0f);
-            const int o2 = static_cast<int>(std::lround(g2 * 100.0f));
-            gauge(canvas, ctx, x, gy, cw, "Osc 1", 100 - o2, g1);
-            gauge(canvas, ctx, x + pitch, gy, cw, "Osc 2", o2, g2);
+            gauge(canvas, ctx, x, gy, cw, "Osc 1", static_cast<int>(std::lround(g1 * 100.0f)), g1);
+            gauge(canvas, ctx, x + pitch, gy, cw, "Osc 2", static_cast<int>(std::lround(g2 * 100.0f)), g2);
             const float sub = ctx.model.get(ParamId::subLevel), noise = ctx.model.get(ParamId::noiseLevel);
             gauge(canvas, ctx, x + 2.0f * pitch, gy, cw, "Sub", static_cast<int>(std::lround(sub * 100.0f)), sub);
             gauge(canvas, ctx, x + 3.0f * pitch, gy, cw, "Noise", static_cast<int>(std::lround(noise * 100.0f)), noise);
@@ -890,7 +999,9 @@ std::unique_ptr<Page> filterPage(Context& ctx, int which) {
     p.valueAt(cutoffId, "CUTOFF", 0, 0).setLive([&ctx, first] {
         return first ? ctx.model.visuals().effCutoff1 : ctx.model.visuals().effCutoff2;
     });
-    p.valueAt(resId, "RESONANCE", 1, 0);
+    p.valueAt(resId, "RESONANCE", 1, 0).setLive([&ctx, first] {
+        return first ? ctx.model.visuals().effRes1 : ctx.model.visuals().effRes2;
+    });
     p.valueAt(ParamId::filtEnvAmt, "ENVELOPE", 0, 1);
     p.valueAt(ParamId::keyTrack, "KEY TRACK", 1, 1);
 
@@ -903,7 +1014,7 @@ std::unique_ptr<Page> filterPage(Context& ctx, int which) {
     p.place(g, kCentreX, 14.0f, kCentreW, 256.0f);
     g.setInsets(10.0f, 20.0f, 10.0f, 20.0f);
     g.onPaint = [&ctx, first, view, scope, scopeTrace](visage::Canvas& canvas, Graph& graph) {
-        hba::kit::drawCaption(canvas, graph, "RESPONSE");
+        hba::kit::drawCaption(canvas, graph, "RESPONSE  \xc2\xb7  -34 dBFS");
         if (scope->read(ctx.model, first ? StageTap::filter1 : StageTap::filter2)) {
             scopeTrace->set(scope->shown(), -1.6f, 1.6f);
             scopeTrace->draw(canvas, graph, Trace::Look::ghost, -1.0f, 0.8f);
@@ -922,17 +1033,43 @@ std::unique_ptr<Page> filterPage(Context& ctx, int which) {
     cutoff.name = "Cutoff";
     cutoff.x = static_cast<int>(cutoffId);
     cutoff.y = static_cast<int>(resId);
-    // The response already marks where the cutoff is being played; the handle stays where it is set.
-    cutoff.place = [&ctx, resId, actual](bool) {
-        return visage::Point{hzToSpec(actual()), std::clamp(ctx.model.get(resId), 0.0f, 1.0f)};
+    // The handle sits on the response as set (the cutoff and resonance the controls hold), at the cutoff: on
+    // the drawn curve wherever nothing moves the filter, and still while modulation moves the drawn one.
+    // Across moves the cutoff; up and down move the resonance until the response at the cutoff meets the
+    // pointer (Newton steps on the measured response, then one set); where it hardly rises with resonance (a
+    // band-pass's), a bounded nudge. A sideways drag leaves the resonance alone.
+    cutoff.place = [&ctx, resId, view, actual](bool) {
+        const float hz = actual();
+        return visage::Point{hzToSpec(hz), view->unitAsSet(hz, ctx.model.get(resId))};
     };
-    cutoff.pick = [&ctx, first, cutoffId, resId](visage::Point u) {
+    auto drag = std::make_shared<CutoffDrag>(
+        ctx, resId, [&ctx, resId, view, actual] { return view->unitAsSet(actual(), ctx.model.get(resId)); });
+    cutoff.pick = [&ctx, first, cutoffId, resId, view, actual, drag](visage::Point u) {
         float hz = specToHz(u.x);
         // A linked Filter 2 holds an offset from Filter 1: turn the place pointed at back into one.
         if (!first && ctx.model.get(ParamId::cutoffLink) > 0.5f)
             hz = hz * 2400.0f / std::max(20.0f, ctx.model.get(ParamId::cutoff1));
         ctx.model.set(cutoffId, clampToRange(spec(cutoffId), hz));
-        ctx.model.set(resId, std::clamp(u.y, 0.0f, 1.0f));
+        if (!drag->vertical(u.y))
+            return;
+        const float at = actual();
+        float res = std::clamp(ctx.model.get(resId), 0.0f, 1.0f);
+        for (int step = 0; step < 6; ++step) {
+            const float level = view->unitAsSet(at, res);
+            const float gap = u.y - level;
+            if (std::abs(gap) < 0.004f)
+                break;
+            const float probe = std::clamp(res + (gap > 0.0f ? 0.04f : -0.04f), 0.0f, 1.0f);
+            if (probe == res)
+                break;
+            const float slope = (view->unitAsSet(at, probe) - level) / (probe - res);
+            if (std::abs(slope) < 0.05f) {
+                res = std::clamp(res + std::clamp(0.5f * gap, -0.04f, 0.04f), 0.0f, 1.0f);
+                break;
+            }
+            res = std::clamp(res + gap / slope, 0.0f, 1.0f);
+        }
+        ctx.model.set(resId, res);
     };
     g.addHandle(std::move(cutoff));
     return page;
@@ -945,8 +1082,12 @@ std::unique_ptr<Page> saturatePage(Context& ctx) {
     p.tokens(ParamId::satType, nullptr, 11.5f, 11.0f);
     p.toggle(ParamId::satPost, "Saturate after Filter 2");
     p.valueAt(ParamId::drive, "DRIVE", 0, 0).setLive([&ctx] { return ctx.model.visuals().effDrive; });
-    p.valueAt(ParamId::filterBalance, "FILTER BALANCE", 1, 0).setLive([&ctx] {
-        return ctx.model.visuals().effFilterBal;
+    auto& balance = p.valueAt(ParamId::filterBalance, "FILTER BALANCE", 1, 0);
+    balance.setLive([&ctx] { return ctx.model.visuals().effFilterBal; });
+    // Serial 6 always runs Filter 2 after its six poles: there is nothing to balance there.
+    balance.setRelevant([&ctx] {
+        return filterBalanceApplies(
+            static_cast<FilterRouting>(static_cast<int>(std::lround(ctx.model.get(ParamId::filterRouting)))));
     });
     auto& character = p.own<TokenRow>(ctx, ParamId::vintageAir, 12.0f, 14.0f, 24.0f);
 
@@ -1056,7 +1197,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     p.valueAt(ParamId::delayMix, "DELAY", 1, 1);
     p.valueAt(ParamId::delayTime, "DELAY TIME", 0, 2);
     p.valueAt(ParamId::reverbMix, "REVERB", 1, 2);
-    p.valueAt(ParamId::reverbDecay, "REVERB SIZE", 0, 3);
+    p.valueAt(ParamId::reverbDecay, "REVERB RT60", 0, 3); // measured at 1 kHz: Size is its RT60
 
     // What a single hit becomes. Delay repeats stand on a time line (left head up, right head down)
     // at the engine's own times and levels; the reverb is the envelope beneath them. The first
@@ -1265,53 +1406,42 @@ std::unique_ptr<Page> envelopePage(Context& ctx, bool amp) {
     return page;
 }
 
+// An LFO: its shape, mode and destination on the left; its shape drawn in the centre, on its own musical grid,
+// with what it plays now and the next bars as it plays them; its timing and depth on the right, with the
+// shape strip (and the shape browser over the page) under them.
 std::unique_ptr<Page> lfoPage(Context& ctx, int lane) {
-    const ParamId shape = lane == 0 ? ParamId::lfo1Shape : ParamId::lfo2Shape;
-    const ParamId rate = lane == 0 ? ParamId::lfo1Rate : ParamId::lfo2Rate;
-    const ParamId dest = lane == 0 ? ParamId::lfo1Dest : ParamId::lfo2Dest;
-    const ParamId amt = lane == 0 ? ParamId::lfo1Amt : ParamId::lfo2Amt;
-    auto page = std::make_unique<Page>(ctx, lane == 0 ? "MOTION  \xc2\xb7  LFO 1" : "MOTION  \xc2\xb7  LFO 2",
-                                       [&ctx, shape] { return choiceName(ctx, shape); });
+    const auto pick = [lane](ParamId one, ParamId two) { return lane == 0 ? one : two; };
+    const ParamId shape = pick(ParamId::lfo1Shape, ParamId::lfo2Shape);
+    const ParamId mode = pick(ParamId::lfo1Mode, ParamId::lfo2Mode);
+    auto page = std::make_unique<Page>(
+        ctx, lane == 0 ? "MOTION  \xc2\xb7  LFO 1" : "MOTION  \xc2\xb7  LFO 2", [&ctx, shape, mode] {
+            return static_cast<hba::dsp::LaneMode>(std::lround(ctx.model.get(mode))) == hba::dsp::LaneMode::oneShot
+                       ? std::string("Envelope")
+                       : choiceName(ctx, shape);
+        });
     Page& p = *page;
-    p.tokens(shape, nullptr, 11.5f, 12.0f);
-    p.chooser(dest, "MOVES");
-    auto& rateTape = p.tape(rate, "RATE");
-    rateTape.setText([&ctx, shape, rate](float v) {
-        const int s = static_cast<int>(std::lround(ctx.model.get(shape)));
-        return isLfoSynced(s) ? std::string(formatSyncDivision(v)) : formatValue(spec(rate), v);
-    });
-    // Synced, the scale is the note values themselves, and it snaps from one to the next.
-    rateTape.setGrid([&ctx, shape] {
-        std::vector<Tape::GridTick> ticks;
-        if (isLfoSynced(static_cast<int>(std::lround(ctx.model.get(shape))))) {
-            for (int i = 0; i < kSyncDivisionCount; ++i)
-                ticks.push_back({syncDivisionRate(i), std::string(syncDivisionLabel(i))});
-        }
-        return ticks;
-    });
-    p.tape(amt, "DEPTH");
-    auto* editor = p.adopt(makeCurveEditor(ctx, lane));
-    auto* shelf = p.adopt(makeShapeShelf(ctx, lane));
-    p.onLayout = [&p, editor, shelf] {
-        editor->setBounds(p.px(kRightX - 40.0f), p.px(20.0f), p.px(kRightW + 40.0f), p.height() - p.px(30.0f));
-        shelf->setBounds(p.px(kCentreX), p.px(150.0f), p.px(kCentreW), p.px(112.0f));
-    };
+    p.tokens(shape, nullptr, 11.0f, 11.0f);
+    p.tokens(mode, "MODE", 11.0f, 11.0f);
+    p.toggle(pick(ParamId::lfo1Loop, ParamId::lfo2Loop), "Loop to sustain");
+    p.chooser(pick(ParamId::lfo1Dest, ParamId::lfo2Dest), "MOVES");
+
+    hba::kit::MotionValues values;
+    values.length = static_cast<int>(pick(ParamId::lfo1Length, ParamId::lfo2Length));
+    values.hz = static_cast<int>(pick(ParamId::lfo1Rate, ParamId::lfo2Rate));
+    values.feel = static_cast<int>(pick(ParamId::lfo1Feel, ParamId::lfo2Feel));
+    values.speed = static_cast<int>(pick(ParamId::lfo1Speed, ParamId::lfo2Speed));
+    values.phase = static_cast<int>(pick(ParamId::lfo1Phase, ParamId::lfo2Phase));
+    values.swing = static_cast<int>(pick(ParamId::lfo1Swing, ParamId::lfo2Swing));
+    values.sustain = static_cast<int>(pick(ParamId::lfo1Sustain, ParamId::lfo2Sustain));
+    values.depth = static_cast<int>(pick(ParamId::lfo1Amt, ParamId::lfo2Amt));
+    hba::kit::addMotionValues(p, lane, values);
+    hba::kit::addMotion(p, lane); // last: its browser draws over the page
     return page;
 }
 
 std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
-    Page& p = *page;
-    auto& responses = p.own<TextButton>(ctx, "Responses", [&ctx] {
-        if (ctx.openMapping)
-            ctx.openMapping(hba::kit::kNoSource, -1);
-    });
-    p.place(responses, kLeftX, 110.0f, 120.0f, 28.0f);
-    auto* editor = p.adopt(makeMatrixEditor(ctx));
-    p.place(*editor, kCentreX, 40.0f, kRightX + kRightW - kCentreX, 232.0f);
-    p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
-        caps(canvas, ctx, "SIXTEEN ROUTES", p.px(kCentreX), p.px(24.0f), p.px(12.0f), 0.5f);
-    };
+    hba::kit::addMatrix(*page);
     return page;
 }
 

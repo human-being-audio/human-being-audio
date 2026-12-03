@@ -31,9 +31,14 @@ class FakeModel final : public Model {
         favourites_ = keys;
         return true;
     }
-    std::vector<hba::kit::Shape> userShapes() const override { return shapes_; }
+    std::vector<hba::kit::Shape> userShapes() const override { return shapes_.shapes; }
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override {
-        shapes_ = shapes;
+        shapes_.shapes = shapes;
+        return true;
+    }
+    hba::kit::ShapeLibrary shapeLibrary() const override { return shapes_; }
+    bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override {
+        shapes_ = library;
         return true;
     }
 
@@ -72,7 +77,7 @@ class FakeModel final : public Model {
     ModCurves curves_ = defaultModCurves();
     MacroNames macroNames_ = defaultMacroNames();
     std::vector<std::string> favourites_;
-    std::vector<hba::kit::Shape> shapes_;
+    hba::kit::ShapeLibrary shapes_;
     std::vector<Preset> bank_;
     std::string name_ = "Coupled Reese";
     Visuals visuals_{};

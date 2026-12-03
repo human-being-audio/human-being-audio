@@ -57,15 +57,20 @@ if(NOT TARGET hba_studio_kit)
         src/kit/library.cpp
         src/kit/macros.cpp
         src/kit/mapping.cpp
+        src/kit/matrix.cpp
         src/kit/mod.cpp
         src/kit/model.cpp
         src/kit/motion.cpp
+        src/kit/motion_page.cpp
         src/kit/script.cpp
+        src/kit/shape_banks.cpp
         src/kit/shapes.cpp
         src/kit/shell.cpp
         src/kit/text.cpp
         src/kit/top_bar.cpp
-        src/kit/voicing.cpp)
+        src/kit/voicing.cpp
+        src/kit/play.cpp
+        src/kit/hit.cpp)
     target_include_directories(hba_studio_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_compile_features(hba_studio_kit PUBLIC cxx_std_20)
     if(MSVC)

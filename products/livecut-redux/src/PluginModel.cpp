@@ -1,363 +1,327 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PluginModel.h"
 
-#include <hba/host/external_file_drag.h>
+#include "OfflineRender.h"
 
-#include "Parameters.h"
+#include <hba/host/external_file_drag.h>
+#include <hba/host/parameters.h>
 #include <hba/host/preset_bank.h>
+#include <hba/kit/library.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 
 namespace livecut {
 
 namespace {
-constexpr std::array<const char*, 8> kPadProgramNames{"Cut",    "Bounce", "Glitch", "Suction",
-                                                      "Filter", "Tape",   "Loops",  "Rush"};
+// Undo and A/B hold the sound, not the performance: Cut and Latch are never recorded, restored or compared.
+bool inHistory(lc::ParamId id) { return !lc::isPerformanceParameter(id); }
 
-constexpr std::array<const char*, 4> kProcedureNames{"CutProc11", "WarpCut", "SQPusher", "Bounce"};
+std::int64_t nowMs() { return static_cast<std::int64_t>(juce::Time::currentTimeMillis()); }
 
-std::string buildHeadline(const DisplayState& display, const juce::AudioProcessorValueTreeState& state, bool onPad) {
-    const auto status = display.status.load(std::memory_order_relaxed);
-    if (onPad) {
-        const int pending = display.padPendingProgram.load(std::memory_order_relaxed);
-        if (pending >= 0 && pending < 8) {
-            const int active = std::clamp(display.padActiveProgram.load(std::memory_order_relaxed), 0, 7);
-            const bool bar = state.getRawParameterValue(ids::padQuantize)->load() > 0.5f;
-            return std::string(kPadProgramNames[static_cast<std::size_t>(active)]) + " \u2192 " +
-                   kPadProgramNames[static_cast<std::size_t>(pending)] + (bar ? " on bar" : " on beat");
-        }
-        if (status == DisplayState::Status::startingSoon)
-            return display.padEngaged.load(std::memory_order_relaxed) ? "Starting" : "Press pad or C1\u2013G1";
-    }
-
-    switch (status) {
-    case DisplayState::Status::waitingForHost:
-        return "Waiting for transport";
-    case DisplayState::Status::barTooLong:
-        return "Bar too slow (>8s)";
-    case DisplayState::Status::startingSoon:
-        return "Waiting for grid";
-    case DisplayState::Status::filling:
-        return "Filling Studio buffer";
-    case DisplayState::Status::planOverflow:
-        return "Plan overflow";
-    case DisplayState::Status::sourceUnavailable:
-        return "Source unavailable";
-    case DisplayState::Status::preparationError:
-        return "Preparation error";
-    case DisplayState::Status::streamError:
-        return "Stream error";
-    case DisplayState::Status::cutting:
-        break;
-    }
-
-    if (onPad) {
-        const int active = std::clamp(display.padActiveProgram.load(std::memory_order_relaxed), 0, 7);
-        return std::string("Pad \u00b7 ") + kPadProgramNames[static_cast<std::size_t>(active)];
-    }
-
-    const int proc =
-        std::clamp(static_cast<int>(std::lround(state.getRawParameterValue(ids::procedure)->load())), 0, 3);
-    const int bars = std::max(1, display.phraseBars.load(std::memory_order_relaxed));
-    return std::string(kProcedureNames[static_cast<std::size_t>(proc)]) + " \u00b7 " + std::to_string(bars) +
-           (bars == 1 ? " bar" : " bars");
+// A well-mixed 32-bit hash (for a new seed that does not repeat the last).
+std::uint32_t mix32(std::uint32_t x) {
+    x ^= x >> 16;
+    x *= 0x7feb352dU;
+    x ^= x >> 15;
+    x *= 0x846ca68bU;
+    x ^= x >> 16;
+    return x;
 }
 } // namespace
 
 PluginModel::PluginModel(LivecutAudioProcessor& processor) : processor_(processor) {
-    for (auto* p : processor_.getParameters()) {
-        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p))
-            params_.emplace(ranged->getParameterID().toStdString(), ranged);
+    for (std::size_t i = 0; i < lc::kParamCount; ++i) {
+        params_[i] = processor_.getParameterState().getParameter(hba::host::toJuce(lc::kParamSpecs[i].key));
+        jassert(params_[i] != nullptr);
     }
-    refreshVisuals();
+    readMatrix();
+    *visuals_ = processor_.telemetry.read();
 }
 
-PluginModel::~PluginModel() { *alive_ = false; }
-
-juce::RangedAudioParameter* PluginModel::findParam(std::string_view id) const {
-    const auto it = params_.find(std::string(id));
-    return it == params_.end() ? nullptr : it->second;
+PluginModel::~PluginModel() {
+    // An editor closed with Cut pressed lets go of it.
+    processor_.setCutHeld(false);
 }
 
-float PluginModel::getNormalised(std::string_view id) const {
-    if (auto* p = findParam(id))
-        return std::clamp(p->getValue(), 0.0f, 1.0f);
-    return 0.0f;
+float PluginModel::get(lc::ParamId id) const {
+    const auto* p = params_[static_cast<std::size_t>(id)];
+    return p != nullptr ? p->convertFrom0to1(p->getValue()) : lc::spec(id).def;
 }
 
-float PluginModel::getReal(std::string_view id) const {
-    if (auto* p = findParam(id))
-        return p->convertFrom0to1(p->getValue());
-    return 0.0f;
-}
-
-float PluginModel::defaultNormalised(std::string_view id) const {
-    if (auto* p = findParam(id))
-        return p->getDefaultValue();
-    return 0.0f;
-}
-
-// A drag, click or menu pick is one undo step; performance controls take none.
-void PluginModel::beginGesture(std::string_view id) {
-    if (auto* p = findParam(id)) {
-        if (!isPerformanceParameter(id))
-            processor_.pushUndoSnapshot();
+void PluginModel::begin(lc::ParamId id) {
+    if (!applyingSnapshot_ && inHistory(id) && gestureDepth_ == 0 && matrixEditDepth_ == 0) {
+        processor_.history.push(captureSnapshot());
+        gesturePushedHistory_ = true;
+        nudgeRun_.reset();
+    }
+    ++gestureDepth_;
+    if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
-    }
 }
 
-// A burst of wheel notches or arrow keys on one control coalesces into one undo step.
-void PluginModel::beginNudge(std::string_view id) {
-    if (auto* p = findParam(id)) {
-        if (!isPerformanceParameter(id))
-            processor_.pushCoalescedUndo(id);
+void PluginModel::beginNudge(lc::ParamId id) {
+    if (!applyingSnapshot_ && inHistory(id) && gestureDepth_ == 0 && matrixEditDepth_ == 0) {
+        // A burst of nudges on one control is one step: the first pushes it, the rest join it. Coalesced here, not
+        // by History, so a burst that returns where it began (and so leaves no step) starts the next one afresh.
+        const auto tag = hba::studio::parameterTag(id);
+        const auto now = nowMs();
+        const auto joins =
+            nudgeRun_ && nudgeTag_ == tag && now >= nudgeMs_ && now - nudgeMs_ <= hba::studio::kCoalesceWindowMs;
+        if (!joins) {
+            nudgeRun_ = captureSnapshot();
+            processor_.history.push(*nudgeRun_);
+        }
+        nudgeTag_ = tag;
+        nudgeMs_ = now;
+        gesturePushedHistory_ = true;
+    }
+    ++gestureDepth_;
+    if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
-    }
 }
 
-void PluginModel::setNormalised(std::string_view id, float normalised) {
-    if (id == ids::padX || id == ids::padY)
-        processor_.clearMidiAxisOverride();
-    if (auto* p = findParam(id))
-        p->setValueNotifyingHost(std::clamp(normalised, 0.0f, 1.0f));
+void PluginModel::beginJoined(lc::ParamId id) {
+    ++gestureDepth_;
+    if (auto* p = params_[static_cast<std::size_t>(id)])
+        p->beginChangeGesture();
 }
 
-void PluginModel::endGesture(std::string_view id) {
-    if (auto* p = findParam(id))
+void PluginModel::set(lc::ParamId id, float real) {
+    if (auto* p = params_[static_cast<std::size_t>(id)])
+        p->setValueNotifyingHost(p->convertTo0to1(lc::clampValue(lc::spec(id), real)));
+}
+
+void PluginModel::end(lc::ParamId id) {
+    if (auto* p = params_[static_cast<std::size_t>(id)])
         p->endChangeGesture();
-}
-
-std::string PluginModel::formatValue(std::string_view id) const {
-    if (auto* p = findParam(id)) {
-        const auto text = p->getCurrentValueAsText();
-        const auto label = p->getLabel();
-        if (label.isNotEmpty() && !text.containsIgnoreCase(label))
-            return (text + " " + label).toStdString();
-        return text.toStdString();
+    if (gestureDepth_ > 0)
+        --gestureDepth_;
+    if (gestureDepth_ == 0 && gesturePushedHistory_) {
+        gesturePushedHistory_ = false;
+        if (nudgeRun_ && *nudgeRun_ == captureSnapshot())
+            nudgeRun_.reset(); // back where the burst began: its step goes, and the next nudge starts a new one
+        dropIfUnchanged();
     }
-    return {};
 }
 
-std::vector<std::string> PluginModel::choices(std::string_view id) const {
-    if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(findParam(id))) {
-        std::vector<std::string> out;
-        out.reserve(static_cast<std::size_t>(choice->choices.size()));
-        for (const auto& s : choice->choices)
-            out.push_back(s.toStdString());
-        return out;
-    }
-    return {};
+void PluginModel::setInGesture(lc::ParamId id, float real) {
+    beginJoined(id);
+    set(id, real);
+    end(id);
 }
 
-bool PluginModel::isBool(std::string_view id) const {
-    if (auto* p = findParam(id))
-        return p->isBoolean();
-    return false;
+void PluginModel::readMatrix() {
+    // The revision first: the store writes the routes, then bumps it, so a write landing between these reads leaves
+    // the new routes under the old revision (read again next frame), never old routes under the new one.
+    routesRevision_ = processor_.modulation.revision();
+    routes_ = processor_.routes();
+    names_ = processor_.macroNames();
 }
 
-float PluginModel::normalisedStep(std::string_view id) const {
-    if (auto* p = findParam(id)) {
-        const auto& range = p->getNormalisableRange();
-        const float span = range.end - range.start;
-        return range.interval > 0.0f && span > 0.0f ? std::min(1.0f, range.interval / span) : 0.0f;
-    }
-    return 0.0f;
+void PluginModel::refreshVisuals() {
+    if (processor_.modulation.revision() != routesRevision_)
+        readMatrix();
+    *visuals_ = processor_.telemetry.read();
 }
 
-std::vector<lc::ui::PresetEntry> PluginModel::presets() const {
-    const auto& entries = processor_.getPresets().all();
-    std::vector<lc::ui::PresetEntry> out;
-    out.reserve(entries.size());
-    for (const auto& e : entries)
-        out.push_back({e.name, e.category, e.category != "User"});
-    return out;
+lc::ModRoute PluginModel::modRoute(int slot) const {
+    return slot >= 0 && slot < lc::kModSlotCount ? routes_[static_cast<std::size_t>(slot)] : lc::ModRoute{};
 }
 
-std::string PluginModel::presetName() const { return processor_.getPresets().currentName(); }
-
-void PluginModel::loadPreset(int index) {
-    processor_.pushUndoSnapshot();
-    processor_.getPresets().load(index);
-    processor_.clearMidiAxisOverride();
-    processor_.applyRequestedMode();
-}
-
-void PluginModel::stepPreset(int delta) {
-    processor_.pushUndoSnapshot();
-    processor_.getPresets().step(delta);
-    processor_.clearMidiAxisOverride();
-    processor_.applyRequestedMode();
-}
-
-void PluginModel::savePreset() {
-    auto dir = Presets::userDirectory();
-    dir.createDirectory();
-    const auto suggested = dir.getChildFile(juce::String(presetName()) + ".json");
-    fileChooser_ = std::make_unique<juce::FileChooser>("Save Livecut Redux Preset", suggested, "*.json");
-    const auto alive = alive_;
-    fileChooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
-                                  juce::FileBrowserComponent::warnAboutOverwriting,
-                              [this, alive](const juce::FileChooser& chooser) {
-                                  if (!*alive)
-                                      return;
-                                  const auto file = chooser.getResult();
-                                  if (file != juce::File{})
-                                      processor_.getPresets().saveToFile(file);
-                              });
-}
-
-bool PluginModel::canUndo() const { return processor_.canUndo(); }
-bool PluginModel::canRedo() const { return processor_.canRedo(); }
-void PluginModel::undo() { processor_.undo(); }
-void PluginModel::redo() { processor_.redo(); }
-bool PluginModel::isSlotB() const { return processor_.isSlotB(); }
-void PluginModel::toggleAB() { processor_.toggleAB(); }
-void PluginModel::copyAB() { processor_.copyAB(); }
-void PluginModel::rollSeed() { processor_.rollSeed(); }
-
-void PluginModel::requestCapture() { processor_.getCaptureService().requestCapture(); }
-
-void PluginModel::saveCapture() {
-    auto& cap = processor_.getCaptureService();
-    if (!cap.hasPhraseReady())
+void PluginModel::setModRoute(int slot, const lc::ModRoute& route) {
+    if (slot < 0 || slot >= lc::kModSlotCount)
         return;
-    const auto dir = juce::File::getSpecialLocation(juce::File::userDesktopDirectory);
-    const auto suggested = dir.getChildFile("Livecut-Phrase.wav");
-    fileChooser_ = std::make_unique<juce::FileChooser>("Save Captured Phrase", suggested, "*.wav");
-    const auto alive = alive_;
-    fileChooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
-                                  juce::FileBrowserComponent::warnAboutOverwriting,
-                              [this, alive](const juce::FileChooser& chooser) {
-                                  if (!*alive)
-                                      return;
-                                  const auto file = chooser.getResult();
-                                  if (file != juce::File{})
-                                      processor_.getCaptureService().requestSave(file);
-                              });
+    routes_ = processor_.routes();
+    if (routes_[static_cast<std::size_t>(slot)] == route)
+        return;
+    // Outside a matrix edit a route change is its own undo step.
+    const auto own = matrixEditDepth_ == 0 && gestureDepth_ == 0;
+    if (own)
+        recordUndoBoundary();
+    routes_[static_cast<std::size_t>(slot)] = route;
+    processor_.setRoutes(routes_);
+    routesRevision_ = processor_.modulation.revision();
 }
 
-void PluginModel::beginDragCaptureWav() {
+void PluginModel::beginMatrixEdit() {
+    if (matrixEditDepth_++ == 0 && gestureDepth_ == 0)
+        recordUndoBoundary();
+}
+
+void PluginModel::endMatrixEdit() {
+    if (matrixEditDepth_ == 0)
+        return;
+    if (--matrixEditDepth_ == 0 && gestureDepth_ == 0)
+        dropIfUnchanged();
+}
+
+std::string PluginModel::macroName(int k) const {
+    return k >= 0 && k < lc::kMacroCount ? names_[static_cast<std::size_t>(k)] : std::string{};
+}
+
+void PluginModel::setMacroName(int k, const std::string& name) {
+    if (k < 0 || k >= lc::kMacroCount)
+        return;
+    auto names = processor_.macroNames();
+    if (names[static_cast<std::size_t>(k)] == name)
+        return;
+    if (matrixEditDepth_ == 0 && gestureDepth_ == 0)
+        recordUndoBoundary();
+    names[static_cast<std::size_t>(k)] = name;
+    processor_.setMacroNames(names);
+    names_ = names;
+    routesRevision_ = processor_.modulation.revision();
+}
+
+hba::dsp::Curve PluginModel::modCurve(int mod) const {
+    return processor_.curves.get(std::clamp(mod, 0, lc::kModCount - 1));
+}
+
+void PluginModel::setModCurve(int mod, const hba::dsp::Curve& curve) {
+    if (mod < 0 || mod >= lc::kModCount)
+        return;
+    processor_.curves.set(mod, curve);
+}
+
+void PluginModel::reseed() {
+    // A new seed, never the one playing: every phrase cuts a new way. One undo step.
+    const auto& s = lc::spec(lc::ParamId::seed);
+    const auto span = static_cast<std::uint32_t>(s.max - s.min) + 1u;
+    const auto current = static_cast<std::uint32_t>(std::lround(get(lc::ParamId::seed)));
+    auto next = static_cast<std::uint32_t>(s.min) + mix32(current * 0x9e3779b9U ^ ++reseedCount_) % span;
+    if (next == current)
+        next = static_cast<std::uint32_t>(s.min) + (next - static_cast<std::uint32_t>(s.min) + 1u) % span;
+    recordUndoBoundary();
+    setInGesture(lc::ParamId::seed, static_cast<float>(next));
+    dropIfUnchanged();
+}
+
+void PluginModel::dragKeptPhrase() {
     juce::File file;
     const auto dir = hba::host::studioUserDirectory("Livecut Redux", "Captures");
-    const auto result = processor_.getCaptureService().prepareDragWav(juce::String(presetName()), dir, file);
+    const auto result = processor_.getCaptureService().prepareDragWav(
+        juce::String::fromUTF8(processor_.presets.currentName().c_str()), dir, file);
     if (result.failed()) {
         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "WAV export failed",
                                                result.getErrorMessage() + "\nTry dragging the phrase again.");
         return;
     }
-    if (!hba::host::dragExternalFile(file, dragSource_))
+    if (dragSource_ == nullptr || !hba::host::dragExternalFile(file, dragSource_))
         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Could not start the drag",
                                                "Drag the saved WAV from " + file.getFullPathName());
 }
 
-void PluginModel::applyRequestedMode() { processor_.applyRequestedMode(); }
-
-void PluginModel::refreshVisuals() {
-    const auto& d = processor_.getDisplayState();
-    const auto& state = processor_.getParameterState();
-    const bool onPad = state.getRawParameterValue(ids::surface)->load() < 0.5f;
-
-    const auto status = d.status.load(std::memory_order_relaxed);
-    visuals_.cutting = (status == DisplayState::Status::cutting);
-    visuals_.bpm = d.bpm.load(std::memory_order_relaxed);
-    visuals_.beatsPerBar = d.beatsPerBar.load(std::memory_order_relaxed);
-    visuals_.beat = d.beat.load(std::memory_order_relaxed);
-    visuals_.unitsPerBar = std::max(1, d.unitsPerBar.load(std::memory_order_relaxed));
-    visuals_.phraseBars = std::max(1, d.phraseBars.load(std::memory_order_relaxed));
-    visuals_.blockStart = d.blockStart.load(std::memory_order_relaxed);
-    visuals_.blockEnd = d.blockEnd.load(std::memory_order_relaxed);
-    visuals_.positionInPhrase = d.position.load(std::memory_order_relaxed);
-
-    visuals_.padActiveProgram = d.padActiveProgram.load(std::memory_order_relaxed);
-    visuals_.padPendingProgram = d.padPendingProgram.load(std::memory_order_relaxed);
-    visuals_.padEngaged = d.padEngaged.load(std::memory_order_relaxed);
-    visuals_.midiPadMask = d.midiPadMask.load(std::memory_order_relaxed);
-
-    for (std::size_t i = 0; i < lc::ui::VisualState::kWaveformBins; ++i) {
-        visuals_.waveform[i] = d.waveform[i].load(std::memory_order_relaxed);
-        visuals_.sliceMarks[i] = d.sliceMarks[i].load(std::memory_order_relaxed) > 0.5f ? 1u : 0u;
-    }
-    visuals_.outputPeakL = d.outputPeakL.load(std::memory_order_relaxed);
-    visuals_.outputPeakR = d.outputPeakR.load(std::memory_order_relaxed);
-    visuals_.limiterGrDb = d.limiterGrDb.load(std::memory_order_relaxed);
-
-    visuals_.headline = buildHeadline(d, state, onPad);
-    visuals_.hasCapture = processor_.getCaptureService().hasPhraseReady();
-    visuals_.captureStatus = processor_.getCaptureService().statusText().toStdString();
-    visuals_.holdStatus = processor_.holdStatusText().toStdString();
-    visuals_.transformStatus = processor_.transformStatusText().toStdString();
-
-    // Fracture summary
-    switch (d.fractureState.load(std::memory_order_relaxed)) {
-    case engine::FractureState::off:
-        visuals_.fractureStatus = "Classic reader; Ring / Shift available";
-        break;
-    case engine::FractureState::waiting:
-        visuals_.fractureStatus = "Waiting for Grain history";
-        break;
-    case engine::FractureState::playing:
-        visuals_.fractureStatus =
-            d.fractureFamily.load(std::memory_order_relaxed) == engine::FractureProcedure::grainCut
-                ? ("GrainCut \u00b7 " + std::to_string(d.fractureVoices.load(std::memory_order_relaxed)) + " voices")
-                : ("TapeCut \u00b7 " +
-                   juce::String(d.fractureTapeSpeed.load(std::memory_order_relaxed), 2).toStdString() + "x");
-        break;
-    case engine::FractureState::ended:
-        visuals_.fractureStatus = "Cut ended; waiting for next cut";
-        break;
-    case engine::FractureState::sourceLost:
-        visuals_.fractureStatus = "Source lost";
-        break;
-    case engine::FractureState::transformBudgetExhausted:
-        visuals_.fractureStatus = "Transform budget exhausted";
-        break;
-    case engine::FractureState::capacityError:
-        visuals_.fractureStatus = "Voice capacity limit";
-        break;
-    case engine::FractureState::contextUnavailable:
-        visuals_.fractureStatus = "Source context unavailable";
-        break;
-    }
-
-    // Resonator summary
-    switch (d.resonatorState.load(std::memory_order_relaxed)) {
-    case engine::Resonator::State::ready:
-        visuals_.resonatorStatus =
-            d.resonatorRetuning.load(std::memory_order_relaxed) ? "Retuning (50 ms crossfade)" : "Resonator ready";
-        break;
-    case engine::Resonator::State::invalidWeights:
-        visuals_.resonatorStatus = "All weights zero (silent wet)";
-        break;
-    case engine::Resonator::State::invalidParameters:
-        visuals_.resonatorStatus = "Invalid tuning";
-        break;
-    case engine::Resonator::State::unsupportedRate:
-        visuals_.resonatorStatus = "Unsupported sample rate";
-        break;
-    }
-
-    // Mode & Spectral summary
-    const auto modeState = processor_.modeState();
-    const bool reqStudio = state.getRawParameterValue(ids::mode)->load() > 0.5f;
-    const bool reqSpectral = state.getRawParameterValue(ids::resonanceSpectralEnabled)->load() > 0.5f;
-    const bool fault = d.spectralFault.load(std::memory_order_relaxed) != spectral::Fault::none;
-
-    visuals_.activeStudio = (processor_.activeMode() == ProcessingMode::studio);
-    visuals_.activeSpectral = processor_.activeSpectral();
-    visuals_.canApplyMode = modeState != LivecutAudioProcessor::ModeState::unprepared &&
-                            modeState != LivecutAudioProcessor::ModeState::pendingPlaying &&
-                            modeState != LivecutAudioProcessor::ModeState::pendingHostChange &&
-                            (reqStudio != visuals_.activeStudio || reqSpectral != visuals_.activeSpectral ||
-                             modeState != LivecutAudioProcessor::ModeState::active || fault);
-
-    const auto modeLabel = [](bool studio) { return studio ? "Studio" : "Live"; };
-    std::string spec = std::string("Active: ") + modeLabel(visuals_.activeStudio) +
-                       (visuals_.activeSpectral ? " / Spectral on\n" : " / Spectral off\n") +
-                       "Requested: " + modeLabel(reqStudio) + (reqSpectral ? " / Spectral on\n" : " / Spectral off\n") +
-                       processor_.spectralStatusText().toStdString();
-    visuals_.spectralStatus = std::move(spec);
+bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
+    const auto& all = processor_.presets.all();
+    if (index < 0 || index >= static_cast<int>(all.size()))
+        return false;
+    const lc::PresetData preset = all[static_cast<std::size_t>(index)];
+    key = presetKey(preset);
+    // Two bars of the synthetic break at 172 BPM, cut by the preset (Live mode, Play: Always), measured whole.
+    job = [preset] {
+        constexpr double kRate = 48000.0;
+        const auto out = renderPresetOffline(preset, kRate, 172.0, 2);
+        return hba::kit::measurePrint(out.left, out.right, kRate);
+    };
+    return true;
 }
+
+std::vector<lc::ui::PresetEntry> PluginModel::presets() const {
+    std::vector<lc::ui::PresetEntry> out;
+    for (const auto& e : processor_.presets.entries())
+        out.push_back({e.name, e.category});
+    return out;
+}
+
+void PluginModel::loadPreset(int index) {
+    // One undo step: everything the preset carries (a Studio or Spectral one asks for its stream at once).
+    recordUndoBoundary();
+    processor_.presets.load(index);
+    processor_.applyRequestedMode();
+    readMatrix();
+    dropIfUnchanged();
+}
+
+void PluginModel::stepPreset(int delta) {
+    recordUndoBoundary();
+    processor_.presets.step(delta);
+    processor_.applyRequestedMode();
+    readMatrix();
+    dropIfUnchanged();
+}
+
+PluginModel::Snapshot PluginModel::captureSnapshot() const {
+    Snapshot s;
+    for (std::size_t i = 0; i < lc::kParamCount; ++i) {
+        if (!inHistory(static_cast<lc::ParamId>(i)))
+            continue;
+        s.params[i] =
+            params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : lc::kParamSpecs[i].def;
+    }
+    s.curves = processor_.curves.all();
+    s.routes = processor_.routes();
+    s.macroNames = processor_.macroNames();
+    s.presetName = processor_.presets.currentName();
+    return s;
+}
+
+void PluginModel::applySnapshot(const Snapshot& snapshot) {
+    applyingSnapshot_ = true;
+    for (std::size_t i = 0; i < lc::kParamCount; ++i) {
+        if (!inHistory(static_cast<lc::ParamId>(i)) || params_[i] == nullptr)
+            continue;
+        const float next = params_[i]->convertTo0to1(snapshot.params[i]);
+        if (std::abs(params_[i]->getValue() - next) > 1.0e-6f) {
+            params_[i]->beginChangeGesture();
+            params_[i]->setValueNotifyingHost(next);
+            params_[i]->endChangeGesture();
+        }
+    }
+    if (processor_.curves.all() != snapshot.curves)
+        processor_.curves.setAll(snapshot.curves);
+    if (processor_.routes() != snapshot.routes)
+        processor_.setRoutes(snapshot.routes);
+    if (processor_.macroNames() != snapshot.macroNames)
+        processor_.setMacroNames(snapshot.macroNames);
+    if (processor_.presets.currentName() != snapshot.presetName)
+        processor_.presets.setCurrentName(snapshot.presetName);
+    processor_.applyRequestedMode(); // undo, redo and A/B restore Studio and Spectral as a preset load does
+    readMatrix();
+    applyingSnapshot_ = false;
+}
+
+void PluginModel::recordUndoBoundary() {
+    if (!applyingSnapshot_) {
+        dropIfUnchanged(); // the step before, if it changed nothing (a curve edit has no end to drop it at)
+        processor_.history.push(captureSnapshot());
+        nudgeRun_.reset();
+    }
+}
+
+void PluginModel::dropIfUnchanged() {
+    if (!applyingSnapshot_)
+        processor_.history.dropIfUnchanged(captureSnapshot());
+}
+
+void PluginModel::undo() {
+    nudgeRun_.reset();
+    dropIfUnchanged(); // a curve edit that changed nothing (a click on a point) leaves no step
+    if (const auto target = processor_.history.undo(captureSnapshot()))
+        applySnapshot(*target);
+}
+
+void PluginModel::redo() {
+    nudgeRun_.reset();
+    if (const auto target = processor_.history.redo(captureSnapshot()))
+        applySnapshot(*target);
+}
+
+void PluginModel::toggleAB() {
+    nudgeRun_.reset();
+    applySnapshot(processor_.history.toggleAB(captureSnapshot()));
+}
+
+void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
 
 } // namespace livecut

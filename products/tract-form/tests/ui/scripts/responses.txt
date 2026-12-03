@@ -36,9 +36,9 @@ expect route.13.amount -0.4 0.02
 shot responses-macro.png
 focus 8 6
 tick 20
-move 705 525
-down 705 525
-up 705 525
+move 705 540
+down 705 540
+up 705 540
 tick 20
 move 1188 706
 down 1188 706
@@ -52,9 +52,9 @@ shot responses-mod1.png
 # that snaps onto an end adds nothing.
 focus 8 6
 tick 20
-move 1157 666
-down 1157 666
-up 1157 666
+move 1157 671
+down 1157 671
+up 1157 671
 tick 20
 expect route.14.points 0
 move 983 508

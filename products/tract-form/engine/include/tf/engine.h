@@ -30,11 +30,14 @@ struct Taps {
     // the low-pass's lag at f0, so the sub at the output sits at fit against
     // the master).
     float* master = nullptr;
-    float* growl = nullptr;   // the mono growl path just before it is summed with the sub
+    // The mono growl and the sub as they are summed into the output (after their
+    // levels, the limiters and Ceiling's gain), before the amp gate.
+    float* growl = nullptr;
     // The mono growl just before the growl clipper (after Squash, kGrowlGain
     // and mid/side), for measurement: it runs ahead of the other taps by the
     // clipper's 4x trip and the limiter's delay.
     float* growlPreClip = nullptr;
+    float* sub = nullptr;
 };
 
 class Engine {
@@ -45,8 +48,7 @@ public:
     Engine& operator=(const Engine&) = delete;
 
     // Allocates. Not real-time safe. `oversampling` is 2, 4, 8 or 16 (1 is
-    // accepted too). At host rates >= 88.2 kHz the factor is halved, and halved
-    // again at >= 176.4 kHz, but never below 2 when 2 or more was requested.
+    // accepted too), and runs as given at every host rate.
     void prepare(double sampleRate, int maxBlockSize, int oversampling);
     void reset() noexcept TF_NONBLOCKING;
     int latencySamples() const noexcept TF_NONBLOCKING;
@@ -85,6 +87,9 @@ public:
     // gain reduction in dB (>= 0).
     float growlClipDb() const noexcept TF_NONBLOCKING;
     float growlClipMeanDb() const noexcept TF_NONBLOCKING;
+    // Squash's make-up gain in dB after the last block (level-matched over 0.2 s; see squash.h): with
+    // tf::feel::squashGainDb it is Squash's transfer at its current operating point.
+    float squashMakeupDb() const noexcept TF_NONBLOCKING;
     double modPpq() const noexcept TF_NONBLOCKING;      // the modulators' clock in quarter notes
     double notePpq() const noexcept TF_NONBLOCKING;     // note-relative clock for Retrig and Envelope
     double freeSeconds() const noexcept TF_NONBLOCKING; // monotonic free-running clock in seconds for Free

@@ -1,0 +1,82 @@
+{
+ "product": "prism-vein",
+ "bpm": 172,
+ "bars": 16,
+ "window": [
+  1240,
+  540
+ ],
+ "laneHeight": 150,
+ "name": "Prism Vein Demo - Freeze",
+ "tracks": [
+  {
+   "kind": "audio",
+   "name": "Chords",
+   "color": 11,
+   "stem": "~/.cache/hba-media/stems/stem-chords.wav",
+   "clip": "Held Chords",
+   "preset": "endless-cloud-track-chords.json",
+   "state": {
+    "color": 0.6
+   },
+   "params": {
+    "freeze": 0.0,
+    "macro1": 0.2,
+    "macro2": 0.0
+   },
+   "automation": {
+    "freeze": [
+     [
+      0,
+      0.0
+     ],
+     [
+      31.9,
+      0.0
+     ],
+     [
+      32,
+      1.0
+     ],
+     [
+      64,
+      1.0
+     ]
+    ],
+    "macro1": [
+     [
+      0,
+      0.2
+     ],
+     [
+      32,
+      0.7
+     ],
+     [
+      64,
+      0.5
+     ]
+    ],
+    "macro2": [
+     [
+      0,
+      0.0
+     ],
+     [
+      40,
+      0.5
+     ],
+     [
+      64,
+      0.25
+     ]
+    ]
+   },
+   "lanes": [
+    "freeze",
+    "macro1",
+    "macro2"
+   ]
+  }
+ ]
+}

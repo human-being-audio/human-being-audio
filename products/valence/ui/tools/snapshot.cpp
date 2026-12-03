@@ -180,6 +180,12 @@ class SnapshotModel final : public vl::ui::Model {
         shapes_ = shapes;
         return true;
     }
+    hba::kit::ShapeLibrary shapeLibrary() const override { return {shapes_, shapeFavourites_}; }
+    bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override {
+        shapes_ = library.shapes;
+        shapeFavourites_ = library.favourites;
+        return true;
+    }
 
     // The matrix is held here only so its editor can be exercised; the snapshot engine ignores it.
     vl::ModSlot modSlot(int index) const override {
@@ -195,7 +201,7 @@ class SnapshotModel final : public vl::ui::Model {
     vl::ModMatrix matrix_ = vl::defaultModMatrix();
     std::vector<vl::CurveShape> shapes_;
     vl::MacroNames macroNames_{};
-    std::vector<std::string> favourites_;
+    std::vector<std::string> favourites_, shapeFavourites_;
     vl::LfoCurves curves_ = vl::defaultLfoCurves();
     vl::TelemetrySnapshot vis_{};
     std::unique_ptr<vl::Engine> engine_;

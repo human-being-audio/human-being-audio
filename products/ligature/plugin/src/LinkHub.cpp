@@ -30,15 +30,15 @@ namespace lg {
 
 namespace {
 constexpr std::uint32_t kShmMagic = 0x48424C47u; // "HBLG"
-constexpr std::uint32_t kShmVersion = 2u;
+constexpr std::uint32_t kShmVersion = 3u;
 constexpr std::size_t kMaxSongBytes = 65536u;
 constexpr std::size_t kMaxNameBytes = 64u;
 constexpr std::size_t kRemoteRingSize = 32u;
 constexpr std::int64_t kStaleMs = 3000; // expire dead/crashed instances after 3 s
 #if defined(_WIN32)
-constexpr const char* kShmName = "Local\\hba_lg_link_v2"; // per logon session
+constexpr const char* kShmName = "Local\\hba_lg_link_v3"; // per logon session
 #else
-constexpr const char* kShmPrefix = "/hba_lg_link_v2_"; // + the user's uid
+constexpr const char* kShmPrefix = "/hba_lg_link_v3_"; // + the user's uid
 static_assert(sizeof(uid_t) <= sizeof(std::uint32_t), "segmentName() bounds the name by a 32-bit uid");
 #endif
 
@@ -95,6 +95,7 @@ WirePerformance toWire(const Performance& p, std::uint64_t epoch) noexcept {
     w.started = p.started ? 1u : 0u;
     w.previewing = p.previewing ? 1u : 0u;
     w.previewBeat = p.previewBeat;
+    w.macros = p.macros;
     constexpr std::uint64_t kLow = (std::uint64_t{1} << 40) - 1u;
     w.generation = (epoch << 40) | (p.generation & kLow);
     return w;
@@ -110,7 +111,10 @@ bool fromWire(const WirePerformance& w, Performance& out) noexcept {
                         inRange(w.holdPass, 0, kMaxHoldPass);
     const bool flags = isFlag(w.hold) && isFlag(w.planActive) && isFlag(w.started) && isFlag(w.previewing);
     const bool clocks = std::isfinite(w.anchor) && std::isfinite(w.planStart) && std::isfinite(w.previewBeat);
-    if (!known || !indices || !counts || !flags || !clocks)
+    bool macros = true;
+    for (float m : w.macros)
+        macros = macros && std::isfinite(m) && m >= 0.0f && m <= 1.0f;
+    if (!known || !indices || !counts || !flags || !clocks || !macros)
         return false;
     Performance p;
     p.item.kind = bridge ? ItemRef::Kind::bridge : ItemRef::Kind::section;
@@ -129,6 +133,7 @@ bool fromWire(const WirePerformance& w, Performance& out) noexcept {
     p.previewing = w.previewing != 0u;
     p.previewBeat = w.previewBeat;
     p.generation = w.generation;
+    p.macros = w.macros;
     out = p;
     return true;
 }

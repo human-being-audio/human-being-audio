@@ -1,0 +1,799 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Livecut Redux's parameter table. The engine's settings, the plugin's host parameters, the editor's labels, the
+// preset files and the modulation destinations all derive from it, so a parameter is defined exactly once.
+//
+// Conventions (the studio kit's): a "%" value is stored 0..1 (or -1..1) and shown x100; `skew` maps the normalised
+// position as real = min + span * norm^skew, with 0 meaning logarithmic; frequencies and times that span decades
+// are logarithmic. A whole-number value (bars, repeats, semitones, the seed) is continuous with `integer` set: the
+// engine rounds it, and its text shows the whole number that plays.
+//
+// Every continuous parameter is a modulation destination unless its `mod` says none. When a destination is read
+// decides what modulating it means (ModTiming):
+// - `hit`: the cut procedure's own settings and every per-cut effect are read once at the start of each block of
+//   cuts, at the block's own musical position (the routes, the Motion modulators at that beat, the Phrase source
+//   at that point of the phrase). A block plays the values it took until the next. The editor's forecast reads
+//   them the same way, so the phrase it draws is the phrase that plays.
+// - `block`: read once per processing block (the output's mix and level, the spectral mix, the fade, the swing).
+//
+// Host order: the eight macros are parameters 0..7 (Push and Live's first bank), then seven more whole banks of
+// eight automatable parameters (64 in all: Live shows an empty device panel above 64), then the rest, which hosts
+// cannot automate (a macro or a route moves them).
+#pragma once
+
+#include <hba/core/modulation.h>
+#include <hba/core/param_math.h>
+#include <hba/core/value_text.h>
+#include <hba/dsp/lane_math.h>
+#include <hba/dsp/nonblocking.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace lc {
+
+inline constexpr int kMacroCount = 8;
+// The Motion modulators (Mod 1, Mod 2).
+inline constexpr int kModCount = 2;
+inline constexpr int kResonatorVoices = 4;
+
+using hba::core::ModScale;
+using hba::core::ModTiming;
+using hba::core::Unit;
+
+enum class ParamKind : std::uint8_t { continuous, choice, toggle };
+
+// The cutting procedures. CutProc11, WarpCut and SQPusher are Nick Collins' BBCut procedures; Bounce, Rush and
+// Loops are Livecut Redux's own.
+enum class Procedure : std::uint8_t { cutProc11, warpCut, sqPusher, bounce, rush, loops };
+inline constexpr int kProcedureCount = 6;
+// How a cut reads its source: Cut replays it (every procedure), Grain scatters grains over it, Tape varispeeds it.
+enum class Reader : std::uint8_t { cut, grain, tape };
+// Always: Livecut cuts while the host plays. Held: it cuts while Cut is held (the stage, a MIDI note, the Cut
+// parameter) or latched, from the next unit of its grid, and lets go on the next beat or bar (Quantize).
+enum class Play : std::uint8_t { always, held };
+enum class FilterType : std::uint8_t { lowPass, bandPass, highPass, suction, sweep };
+enum class TapeLayout : std::uint8_t { cycle, stops };
+
+using ModMode = hba::dsp::LaneMode;
+using ModShape = hba::dsp::LaneWaveform;
+
+// Where a parameter lives: the editor's pages and the matrix's destination groups.
+enum class Section : std::uint8_t {
+    macro,
+    phrase,    // the grid, phrase lengths, seed, gates, fade, swing, accent, how it plays
+    cutProc11, // each procedure's own settings
+    warpCut,
+    sqPusher,
+    bounce,
+    rush,
+    loops,
+    shape,   // every cut's random gain, pan and pitch
+    glitch,  // the crusher and the comb
+    impact,  // the slice filter, drive and transient shaper
+    texture, // the readers (grain, tape) and the ring / frequency shift
+    resonance,
+    output,
+    motion,
+};
+
+enum class ParamId : std::uint8_t {
+    // Bank 1 (0..7): the eight macros.
+    macro1,
+    macro2,
+    macro3,
+    macro4,
+    macro5,
+    macro6,
+    macro7,
+    macro8,
+
+    // Bank 2 (8..15): what cuts, and the output.
+    procedure,
+    grid,
+    play,
+    held,
+    latch,
+    quantize,
+    mix,
+    output,
+
+    // Bank 3 (16..23): the phrase.
+    phraseMin,
+    phraseMax,
+    seed,
+    fade,
+    gate,
+    fillGate,
+    swing,
+    accent,
+
+    // Bank 4 (24..31): CutProc11 and WarpCut.
+    stutter,
+    stutterArea,
+    repeatsMin,
+    repeatsMax,
+    warpSlices,
+    warpEven,
+    warpRitard,
+    warpAccel,
+
+    // Bank 5 (32..39): SQPusher, Bounce and Rush.
+    activity,
+    bounce,
+    ratchet,
+    climb,
+    halftime,
+    rollBeats,
+    rollCurve,
+    rollPitch,
+
+    // Bank 6 (40..47): every cut's shape, and Loops.
+    ampMin,
+    ampMax,
+    panMin,
+    panMax,
+    pitchMin,
+    pitchMax,
+    loopLength,
+    loopDepth,
+
+    // Bank 7 (48..55): the effects a performer reaches for.
+    filterCutoff,
+    filterQ,
+    driveDb,
+    shiftHz,
+    resonatorMix,
+    freeze,
+    hold,
+    straight,
+
+    // Bank 8 (56..63).
+    subAnchor,
+    limiter,
+    mod1Speed,
+    mod2Speed,
+    reverse,
+    crusher,
+    comb,
+    tapeDensity,
+
+    // Not automatable: a macro or a route moves the continuous ones.
+    mode,
+    attackAlign,
+    attackThreshold,
+
+    bitsMin,
+    bitsMax,
+    rateMin,
+    rateMax,
+    combType,
+    combFeedback,
+    delayMin,
+    delayMax,
+
+    filterOn,
+    filterType,
+    filterChance,
+    filterEnv,
+    filterRepeat,
+    filterMix,
+    squeeze,
+    tailLevel,
+    tailDecay,
+    driveOn,
+    driveMode,
+    driveChance,
+    driveEnv,
+    driveRepeat,
+    driveMix,
+    transientOn,
+    transientChance,
+    transientAttack,
+    transientSustain,
+    transientTime,
+    transientMix,
+    impactAttack,
+    impactDecay,
+
+    reader,
+    grainActivity,
+    grainSize,
+    grainDensity,
+    grainSpread,
+    grainPitch,
+    grainPan,
+    tapeLayout,
+    tapeStart,
+    tapeEnd,
+    tapeCurve,
+    tapeCycle,
+    tapeAlternate,
+    tapeStop,
+    shiftOn,
+    shiftMode,
+    shiftChance,
+    shiftEnv,
+    shiftRepeat,
+    shiftMix,
+
+    resonatorOn,
+    resonatorRoot,
+    resonatorDecay,
+    resonatorExcite,
+    interval1,
+    interval2,
+    interval3,
+    interval4,
+    weight1,
+    weight2,
+    weight3,
+    weight4,
+    effectOrder,
+    spectral,
+    smear,
+    spectralMix,
+
+    // The two Motion modulators (their Speed sits in bank 8, so a host can perform it).
+    mod1On,
+    mod1Rate,
+    mod1Phase,
+    mod1Depth,
+    mod1Shape,
+    mod1Mode,
+    mod1Hz,
+    mod1Sustain,
+    mod1Loop,
+    mod1Feel,
+    mod1Swing,
+
+    mod2On,
+    mod2Rate,
+    mod2Phase,
+    mod2Depth,
+    mod2Shape,
+    mod2Mode,
+    mod2Hz,
+    mod2Sustain,
+    mod2Loop,
+    mod2Feel,
+    mod2Swing,
+
+    count
+};
+
+inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
+// The parameters a host may automate: the first 64, in eight banks of eight, the macros first.
+inline constexpr int kAutomatableCount = 64;
+
+// A Motion modulator's settings, in the order their parameters follow modNOn (Speed sits in bank 8).
+enum class ModField : std::uint8_t { on, rate, phase, depth, shape, mode, hz, sustain, loop, feel, swing, speed };
+inline constexpr int kModParamStride = 11; // the fields stored from modNOn (all but speed)
+
+constexpr ParamId modParam(int mod, ModField field) noexcept {
+    const int m = std::clamp(mod, 0, kModCount - 1);
+    if (field == ModField::speed)
+        return static_cast<ParamId>(static_cast<int>(ParamId::mod1Speed) + m);
+    return static_cast<ParamId>(static_cast<int>(ParamId::mod1On) + m * kModParamStride + static_cast<int>(field));
+}
+constexpr ParamId macroParam(int macro) noexcept {
+    return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + std::clamp(macro, 0, kMacroCount - 1));
+}
+constexpr ParamId intervalParam(int voice) noexcept {
+    return static_cast<ParamId>(static_cast<int>(ParamId::interval1) + std::clamp(voice, 0, kResonatorVoices - 1));
+}
+constexpr ParamId weightParam(int voice) noexcept {
+    return static_cast<ParamId>(static_cast<int>(ParamId::weight1) + std::clamp(voice, 0, kResonatorVoices - 1));
+}
+
+struct ParamSpec {
+    ParamId id{};
+    std::string_view key;
+    std::string_view name;
+    ParamKind kind = ParamKind::continuous;
+    float min = 0.0f;
+    float max = 1.0f;
+    float def = 0.0f;
+    Unit unit = Unit::none;
+    // real = min + (max - min) * normalised^skew. Zero means logarithmic.
+    float skew = 1.0f;
+    std::span<const std::string_view> choices{};
+    bool automatable = true;
+    // A whole number: the engine plays it rounded, and its text shows the number that plays.
+    bool integer = false;
+    // How a route moves it (automatic: octaves on a log scale, else linear; a choice or toggle is never a
+    // destination) and how far at full depth (0: two octaves on a log scale, else half the range).
+    ModScale mod = ModScale::automatic;
+    float modReach = 0.0f;
+    ModTiming timing = ModTiming::hit;
+    Section section = Section::phrase;
+};
+
+namespace choices {
+inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
+inline constexpr std::array<std::string_view, kProcedureCount> procedure{"CutProc11", "WarpCut", "SQPusher",
+                                                                         "Bounce",    "Rush",    "Loops"};
+// Units a bar: the grid every cut is a whole number of.
+inline constexpr std::array<std::string_view, 7> grid{"6", "8", "12", "16", "18", "24", "32"};
+inline constexpr std::array<std::string_view, 2> play{"Always", "Held"};
+inline constexpr std::array<std::string_view, 2> quantize{"Beat", "Bar"};
+inline constexpr std::array<std::string_view, 3> loopLength{"1 bar", "1/2 bar", "1/4 bar"};
+inline constexpr std::array<std::string_view, 2> mode{"Live", "Studio"};
+inline constexpr std::array<std::string_view, 2> combType{"Feedforward", "Feedback"};
+inline constexpr std::array<std::string_view, 5> filterType{"Low-pass", "Band-pass", "High-pass", "Suction", "Sweep"};
+inline constexpr std::array<std::string_view, 6> driveMode{"Drive",     "Wavefold",    "Digital Wrap",
+                                                           "Rectifier", "Soft Bounce", "Asym 4:1"};
+inline constexpr std::array<std::string_view, 3> reader{"Cut", "Grain", "Tape"};
+inline constexpr std::array<std::string_view, 2> tapeLayout{"Cycle", "Stops"};
+inline constexpr std::array<std::string_view, 2> tapeCurve{"Linear", "Smooth"};
+inline constexpr std::array<std::string_view, 4> beats{"1/2 beat", "1 beat", "2 beats", "4 beats"};
+inline constexpr std::array<std::string_view, 2> shiftMode{"Ring", "Shift"};
+inline constexpr std::array<std::string_view, 3> effectOrder{"Impact, Resonator, Shift", "Resonator, Impact, Shift",
+                                                             "Impact, Shift, Resonator"};
+// The Motion modulators' choices (the shared lane vocabulary). In Livecut the "note" a lane restarts from is the
+// phrase: Retrig restarts at every phrase, Envelope runs once from each.
+inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
+inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
+inline constexpr std::array<std::string_view, 9> modShape{
+    "Sine", "Triangle", "Ramp Up", "Ramp Down", "Square", "Steps", "Custom", "Drift", "ADSR",
+};
+inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Envelope", "Free", "Free R"};
+} // namespace choices
+
+// Units a bar for each Grid choice.
+inline constexpr std::array<int, 7> kGridUnits{6, 8, 12, 16, 18, 24, 32};
+// The Loops procedure's outer loop, as a share of the bar, for each Loop choice.
+inline constexpr std::array<double, 3> kLoopBars{1.0, 0.5, 0.25};
+// Beats for each of the beat-length choices (a tape cycle, a tape stop).
+inline constexpr std::array<double, 4> kBeatChoices{0.5, 1.0, 2.0, 4.0};
+// Quarter notes per Motion cycle for each length choice (32 bars .. 1/32).
+inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
+// Sub Anchor: below this it is off.
+inline constexpr float kSubAnchorOffBelowHz = 40.0f;
+
+namespace detail {
+constexpr ParamSpec amount(ParamId id, std::string_view key, std::string_view name, float def, Section section,
+                           float reach = 0.0f) {
+    return {
+        .id = id, .key = key, .name = name, .def = def, .unit = Unit::percent, .modReach = reach, .section = section};
+}
+constexpr ParamSpec ranged(ParamId id, std::string_view key, std::string_view name, float min, float max, float def,
+                           Unit unit, float skew, Section section, float reach = 0.0f) {
+    return {.id = id,
+            .key = key,
+            .name = name,
+            .min = min,
+            .max = max,
+            .def = def,
+            .unit = unit,
+            .skew = skew,
+            .modReach = reach,
+            .section = section};
+}
+constexpr ParamSpec whole(ParamId id, std::string_view key, std::string_view name, float min, float max, float def,
+                          Unit unit, Section section, float reach = 0.0f) {
+    ParamSpec s = ranged(id, key, name, min, max, def, unit, 1.0f, section, reach);
+    s.integer = true;
+    return s;
+}
+constexpr ParamSpec choice(ParamId id, std::string_view key, std::string_view name,
+                           std::span<const std::string_view> list, int def, Section section) {
+    return {.id = id,
+            .key = key,
+            .name = name,
+            .kind = ParamKind::choice,
+            .max = static_cast<float>(list.size() - 1),
+            .def = static_cast<float>(def),
+            .choices = list,
+            .mod = ModScale::none,
+            .section = section};
+}
+constexpr ParamSpec toggle(ParamId id, std::string_view key, std::string_view name, bool def, Section section) {
+    return {.id = id,
+            .key = key,
+            .name = name,
+            .kind = ParamKind::toggle,
+            .def = def ? 1.0f : 0.0f,
+            .choices = choices::offOn,
+            .mod = ModScale::none,
+            .section = section};
+}
+constexpr ParamSpec setup(ParamSpec s) {
+    s.automatable = false;
+    return s;
+}
+constexpr ParamSpec unrouted(ParamSpec s) {
+    s.mod = ModScale::none;
+    return s;
+}
+constexpr ParamSpec perBlock(ParamSpec s) {
+    s.timing = ModTiming::block;
+    return s;
+}
+constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view name) {
+    return perBlock(unrouted(amount(id, key, name, 0.0f, Section::macro)));
+}
+constexpr ParamSpec modSpeed(ParamId id, std::string_view key, std::string_view name) {
+    // Read in kLaneSpeeds' steps (hba::dsp::laneSpeedStep), so a swept speed stays on the bar.
+    return perBlock(ranged(id, key, name, hba::dsp::kLaneSpeedMin, hba::dsp::kLaneSpeedMax, 1.0f, Unit::ratio, 0.0f,
+                           Section::motion, 2.0f));
+}
+} // namespace detail
+
+#define LC_MOD_SPECS(N, ON, RATE, SHAPE)                                                                               \
+    detail::setup(detail::toggle(ParamId::mod##N##On, "mod" #N "On", "Mod " #N " On", ON, Section::motion)),           \
+        detail::setup(detail::choice(ParamId::mod##N##Rate, "mod" #N "Rate", "Mod " #N " Length", choices::modRate,    \
+                                     RATE, Section::motion)),                                                          \
+        detail::setup(                                                                                                 \
+            detail::perBlock(detail::ranged(ParamId::mod##N##Phase, "mod" #N "Phase", "Mod " #N " Phase", 0.0f,        \
+                                            360.0f, 0.0f, Unit::degrees, 1.0f, Section::motion, 180.0f))),             \
+        detail::setup(detail::perBlock(detail::amount(ParamId::mod##N##Depth, "mod" #N "Depth", "Mod " #N " Depth",    \
+                                                      1.0f, Section::motion, 1.0f))),                                  \
+        detail::setup(detail::choice(ParamId::mod##N##Shape, "mod" #N "Shape", "Mod " #N " Shape", choices::modShape,  \
+                                     SHAPE, Section::motion)),                                                         \
+        detail::setup(detail::choice(ParamId::mod##N##Mode, "mod" #N "Mode", "Mod " #N " Mode", choices::modMode, 0,   \
+                                     Section::motion)),                                                                \
+        detail::setup(detail::perBlock(                                                                                \
+            detail::ranged(ParamId::mod##N##Hz, "mod" #N "Hz", "Mod " #N " Rate", hba::dsp::kLaneFloorHz,              \
+                           hba::dsp::kLaneMaxHz, hba::dsp::kLaneDefaultHz, Unit::hz, 0.0f, Section::motion, 2.0f))),   \
+        detail::setup(detail::perBlock(detail::amount(ParamId::mod##N##Sustain, "mod" #N "Sustain",                    \
+                                                      "Mod " #N " Sustain", 1.0f, Section::motion, 0.5f))),            \
+        detail::setup(                                                                                                 \
+            detail::toggle(ParamId::mod##N##Loop, "mod" #N "Loop", "Mod " #N " Loop", false, Section::motion)),        \
+        detail::setup(detail::choice(ParamId::mod##N##Feel, "mod" #N "Feel", "Mod " #N " Feel", choices::modFeel, 0,   \
+                                     Section::motion)),                                                                \
+        detail::setup(detail::perBlock(detail::ranged(ParamId::mod##N##Swing, "mod" #N "Swing", "Mod " #N " Swing",    \
+                                                      hba::dsp::kLaneSwingMin, hba::dsp::kLaneSwingMax, 0.5f,          \
+                                                      Unit::percent, 1.0f, Section::motion, 0.25f)))
+
+namespace detail {
+// Order must match ParamId (checked below). Defaults are the engine's own (src/engine), so a preset that leaves a
+// parameter out plays the engine's default.
+constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
+    using P = ParamId;
+    using S = Section;
+    using U = Unit;
+    return {{
+        detail::macro(P::macro1, "macro1", "Macro 1"),
+        detail::macro(P::macro2, "macro2", "Macro 2"),
+        detail::macro(P::macro3, "macro3", "Macro 3"),
+        detail::macro(P::macro4, "macro4", "Macro 4"),
+        detail::macro(P::macro5, "macro5", "Macro 5"),
+        detail::macro(P::macro6, "macro6", "Macro 6"),
+        detail::macro(P::macro7, "macro7", "Macro 7"),
+        detail::macro(P::macro8, "macro8", "Macro 8"),
+
+        // Bank 2.
+        detail::choice(P::procedure, "procedure", "Procedure", choices::procedure, 0, S::phrase),
+        detail::choice(P::grid, "grid", "Grid", choices::grid, 1, S::phrase), // 8 units a bar
+        detail::choice(P::play, "play", "Play", choices::play, 0, S::phrase),
+        // The performer's hand: excluded from undo and A/B (isPerformanceParameter).
+        detail::toggle(P::held, "held", "Cut", false, S::phrase),
+        detail::toggle(P::latch, "latch", "Latch", false, S::phrase),
+        detail::choice(P::quantize, "quantize", "Quantize", choices::quantize, 0, S::phrase),
+        detail::perBlock(detail::amount(P::mix, "mix", "Mix", 1.0f, S::output)),
+        detail::perBlock(
+            detail::ranged(P::output, "output", "Output", -24.0f, 24.0f, 0.0f, U::dB, 1.0f, S::output, 12.0f)),
+
+        // Bank 3: the phrase. Lengths in whole bars; a phrase draws its length between the two.
+        detail::whole(P::phraseMin, "phraseMin", "Shortest", 1.0f, 8.0f, 1.0f, U::none, S::phrase, 3.5f),
+        detail::whole(P::phraseMax, "phraseMax", "Longest", 1.0f, 8.0f, 4.0f, U::none, S::phrase, 3.5f),
+        // Every phrase reseeds from the seed and its bar, so a seed cuts the same way every time through.
+        detail::unrouted(detail::whole(P::seed, "seed", "Seed", 1.0f, 999.0f, 1.0f, U::none, S::phrase)),
+        // Each cut's fade in and out (an exponential attack and release).
+        detail::perBlock(detail::ranged(P::fade, "fade", "Fade", 0.0f, 100.0f, 0.0f, U::ms, 3.0f, S::phrase, 25.0f)),
+        // The share of a regular cut that sounds, and of a stutter's, roll's or fill's.
+        detail::amount(P::gate, "gate", "Gate", 1.0f, S::phrase),
+        detail::amount(P::fillGate, "fillGate", "Fill Gate", 1.0f, S::phrase),
+        // The second sixteenth of each pair lands this late (50% is straight). Read at each phrase's start.
+        detail::ranged(P::swing, "swing", "Swing", 0.5f, 0.75f, 0.5f, U::percent, 1.0f, S::phrase, 0.125f),
+        // Louder downbeats and backbeats, quieter ghosts: read at the start of each block of cuts.
+        detail::amount(P::accent, "accent", "Accent", 0.0f, S::phrase),
+
+        // Bank 4: CutProc11 (odd-length cuts, repeated, and a stutter roll near the end of each phrase).
+        detail::amount(P::stutter, "stutter", "Stutter", 0.8f, S::cutProc11),
+        // A stutter may start once fewer than this many bars of the phrase remain.
+        detail::amount(P::stutterArea, "stutterArea", "Stutter Area", 0.5f, S::cutProc11),
+        detail::whole(P::repeatsMin, "repeatsMin", "Fewest", 0.0f, 4.0f, 0.0f, U::none, S::cutProc11, 2.0f),
+        detail::whole(P::repeatsMax, "repeatsMax", "Most", 0.0f, 4.0f, 1.0f, U::none, S::cutProc11, 2.0f),
+        // WarpCut: a block is a plain slice, or a roll that is even, accelerating or slowing.
+        detail::amount(P::warpSlices, "warpSlices", "Slices", 0.3f, S::warpCut),
+        detail::amount(P::warpEven, "warpEven", "Even", 0.5f, S::warpCut),
+        detail::amount(P::warpRitard, "warpRitard", "Ritard", 0.5f, S::warpCut),
+        // The ratio between successive cuts of a roll.
+        detail::ranged(P::warpAccel, "warpAccel", "Accel", 0.5f, 0.999f, 0.9f, U::ratio, 1.0f, S::warpCut),
+
+        // Bank 5: SQPusher (quavers and semiquavers, a transcribed fill on every phrase's last bar).
+        detail::amount(P::activity, "activity", "Activity", 0.5f, S::sqPusher),
+        // Bounce: triplet bounces against the beat, a ratchet that climbs to close a phrase, the odd halftime bar.
+        detail::amount(P::bounce, "bounce", "Bounce", 0.4f, S::bounce),
+        detail::amount(P::ratchet, "ratchet", "Ratchet", 0.7f, S::bounce),
+        detail::whole(P::climb, "climb", "Climb", 0.0f, 12.0f, 7.0f, U::semitones, S::bounce, 6.0f),
+        detail::amount(P::halftime, "halftime", "Halftime", 0.15f, S::bounce),
+        // Rush: the track, and a roll of whole beats into every bar line, even, rushing or dragging.
+        detail::whole(P::rollBeats, "rollBeats", "Roll", 1.0f, 4.0f, 3.0f, U::none, S::rush, 3.0f),
+        detail::ranged(P::rollCurve, "rollCurve", "Curve", -1.0f, 1.0f, 0.0f, U::percent, 1.0f, S::rush),
+        detail::ranged(P::rollPitch, "rollPitch", "Rise", -1200.0f, 1200.0f, 0.0f, U::cents, 1.0f, S::rush, 600.0f),
+
+        // Bank 6: every cut's random gain, pan and pitch, between two bounds; and Loops.
+        detail::amount(P::ampMin, "ampMin", "Gain Low", 1.0f, S::shape),
+        detail::amount(P::ampMax, "ampMax", "Gain High", 1.0f, S::shape),
+        detail::ranged(P::panMin, "panMin", "Pan Left", -1.0f, 1.0f, -0.2f, U::percent, 1.0f, S::shape),
+        detail::ranged(P::panMax, "panMax", "Pan Right", -1.0f, 1.0f, 0.2f, U::percent, 1.0f, S::shape),
+        detail::ranged(P::pitchMin, "pitchMin", "Pitch Low", -2400.0f, 2400.0f, 0.0f, U::cents, 1.0f, S::shape,
+                       1200.0f),
+        detail::ranged(P::pitchMax, "pitchMax", "Pitch High", -2400.0f, 2400.0f, 0.0f, U::cents, 1.0f, S::shape,
+                       1200.0f),
+        detail::choice(P::loopLength, "loopLength", "Loop", choices::loopLength, 1, S::loops),
+        detail::whole(P::loopDepth, "loopDepth", "Depth", 0.0f, 3.0f, 2.0f, U::none, S::loops, 3.0f),
+
+        // Bank 7.
+        detail::ranged(P::filterCutoff, "filterCutoff", "Cutoff", 30.0f, 18000.0f, 12000.0f, U::hz, 0.0f, S::impact,
+                       3.0f),
+        detail::ranged(P::filterQ, "filterQ", "Resonance", 0.5f, 8.0f, 0.707f, U::none, 0.0f, S::impact, 1.5f),
+        detail::ranged(P::driveDb, "driveDb", "Drive", 0.0f, 30.0f, 6.0f, U::dB, 1.0f, S::impact, 15.0f),
+        detail::ranged(P::shiftHz, "shiftHz", "Shift", -2000.0f, 2000.0f, 100.0f, U::hz, 1.0f, S::texture, 500.0f),
+        detail::amount(P::resonatorMix, "resonatorMix", "Ring Mix", 1.0f, S::resonance),
+        detail::toggle(P::freeze, "freeze", "Freeze", false, S::resonance),
+        // Audio Hold: holds the last whole phrase as cut and plays it on.
+        detail::toggle(P::hold, "hold", "Hold", false, S::phrase),
+        // Every cut on even divisions of the beat: a procedure plays no triplets.
+        detail::toggle(P::straight, "straight", "Straight", false, S::phrase),
+
+        // Bank 8.
+        detail::perBlock(detail::ranged(P::subAnchor, "subAnchor", "Sub Anchor", 0.0f, 200.0f, 0.0f, U::hz, 1.0f,
+                                        S::output, 100.0f)),
+        detail::toggle(P::limiter, "limiter", "Limiter", false, S::output),
+        detail::modSpeed(P::mod1Speed, "mod1Speed", "Mod 1 Speed"),
+        detail::modSpeed(P::mod2Speed, "mod2Speed", "Mod 2 Speed"),
+        // Studio: the chance a cut plays backwards.
+        detail::amount(P::reverse, "reverse", "Reverse", 0.0f, S::output),
+        detail::toggle(P::crusher, "crusher", "Crusher", false, S::glitch),
+        detail::toggle(P::comb, "comb", "Comb", false, S::glitch),
+        // Tape stops: 0 stops every four bars, 4 every beat.
+        detail::ranged(P::tapeDensity, "tapeDensity", "Stops", 0.0f, 4.0f, 0.0f, U::none, 1.0f, S::texture, 2.0f),
+
+        // Studio: 500 ms of look-ahead, so a cut can start on the input's attack or play backwards.
+        detail::setup(detail::choice(P::mode, "mode", "Mode", choices::mode, 0, S::output)),
+        detail::setup(detail::toggle(P::attackAlign, "attackAlign", "Attack Align", false, S::output)),
+        detail::setup(detail::ranged(P::attackThreshold, "attackThreshold", "Threshold", 3.0f, 24.0f, 6.0f, U::dB, 1.0f,
+                                     S::output)),
+
+        // The crusher (bits and sample-and-hold rate swept across each block between two random settings) and the
+        // comb (a delay swept the same way).
+        detail::setup(detail::ranged(P::bitsMin, "bitsMin", "Bits Low", 1.0f, 32.0f, 32.0f, U::none, 1.0f, S::glitch)),
+        detail::setup(detail::ranged(P::bitsMax, "bitsMax", "Bits High", 1.0f, 32.0f, 32.0f, U::none, 1.0f, S::glitch)),
+        detail::setup(
+            detail::ranged(P::rateMin, "rateMin", "Rate Low", 100.0f, 192000.0f, 192000.0f, U::hz, 0.0f, S::glitch)),
+        detail::setup(
+            detail::ranged(P::rateMax, "rateMax", "Rate High", 100.0f, 192000.0f, 192000.0f, U::hz, 0.0f, S::glitch)),
+        detail::setup(detail::choice(P::combType, "combType", "Comb Type", choices::combType, 0, S::glitch)),
+        detail::setup(
+            detail::ranged(P::combFeedback, "combFeedback", "Feedback", 0.0f, 0.9f, 0.5f, U::percent, 1.0f, S::glitch)),
+        detail::setup(
+            detail::ranged(P::delayMin, "delayMin", "Delay Low", 1.0f, 50.0f, 10.0f, U::ms, 1.0f, S::glitch, 20.0f)),
+        detail::setup(
+            detail::ranged(P::delayMax, "delayMax", "Delay High", 1.0f, 50.0f, 10.0f, U::ms, 1.0f, S::glitch, 20.0f)),
+
+        // Impact: a filter, a drive and a transient shaper on each cut, struck by the cut's envelope.
+        detail::setup(detail::toggle(P::filterOn, "filterOn", "Filter", false, S::impact)),
+        detail::setup(detail::choice(P::filterType, "filterType", "Filter Type", choices::filterType, 0, S::impact)),
+        detail::setup(detail::amount(P::filterChance, "filterChance", "Filter Chance", 1.0f, S::impact)),
+        // In octaves.
+        detail::setup(
+            detail::ranged(P::filterEnv, "filterEnv", "Envelope", -6.0f, 6.0f, 0.0f, U::none, 1.0f, S::impact, 3.0f)),
+        detail::setup(
+            detail::ranged(P::filterRepeat, "filterRepeat", "Repeat", -4.0f, 4.0f, 0.0f, U::none, 1.0f, S::impact)),
+        detail::setup(detail::amount(P::filterMix, "filterMix", "Filter Mix", 1.0f, S::impact)),
+        // Suction: both band edges close in on the cutoff (0 leaves 30 Hz-18 kHz open).
+        detail::setup(
+            detail::ranged(P::squeeze, "squeeze", "Squeeze", 0.0f, 0.85f, 0.425f, U::percent, 1.0f, S::impact)),
+        // Sweep: the tuned tail each roll strikes, its level and its decay to -60 dB.
+        detail::setup(detail::amount(P::tailLevel, "tailLevel", "Tail", 0.0f, S::impact)),
+        detail::setup(
+            detail::ranged(P::tailDecay, "tailDecay", "Tail Decay", 50.0f, 2000.0f, 600.0f, U::ms, 0.0f, S::impact)),
+        detail::setup(detail::toggle(P::driveOn, "driveOn", "Drive On", false, S::impact)),
+        detail::setup(detail::choice(P::driveMode, "driveMode", "Drive Mode", choices::driveMode, 0, S::impact)),
+        detail::setup(detail::amount(P::driveChance, "driveChance", "Drive Chance", 1.0f, S::impact)),
+        detail::setup(
+            detail::ranged(P::driveEnv, "driveEnv", "Drive Env", -24.0f, 24.0f, 0.0f, U::dB, 1.0f, S::impact)),
+        detail::setup(
+            detail::ranged(P::driveRepeat, "driveRepeat", "Drive Repeat", -24.0f, 24.0f, 0.0f, U::dB, 1.0f, S::impact)),
+        detail::setup(detail::amount(P::driveMix, "driveMix", "Drive Mix", 1.0f, S::impact)),
+        detail::setup(detail::toggle(P::transientOn, "transientOn", "Transient", false, S::impact)),
+        detail::setup(detail::amount(P::transientChance, "transientChance", "Transient Chance", 1.0f, S::impact)),
+        detail::setup(detail::ranged(P::transientAttack, "transientAttack", "Attack", -18.0f, 18.0f, 0.0f, U::dB, 1.0f,
+                                     S::impact)),
+        detail::setup(detail::ranged(P::transientSustain, "transientSustain", "Sustain", -18.0f, 18.0f, 0.0f, U::dB,
+                                     1.0f, S::impact)),
+        detail::setup(detail::ranged(P::transientTime, "transientTime", "Response", 10.0f, 200.0f, 40.0f, U::ms, 0.0f,
+                                     S::impact)),
+        detail::setup(detail::amount(P::transientMix, "transientMix", "Transient Mix", 1.0f, S::impact)),
+        detail::setup(
+            detail::ranged(P::impactAttack, "impactAttack", "Strike", 0.0f, 25.0f, 1.0f, U::ms, 1.0f, S::impact)),
+        // The cut envelope's decay to -60 dB.
+        detail::setup(
+            detail::ranged(P::impactDecay, "impactDecay", "Decay", 5.0f, 1000.0f, 80.0f, U::ms, 0.0f, S::impact)),
+
+        // Texture: how a cut reads its source, and the ring / frequency shift.
+        detail::setup(detail::choice(P::reader, "reader", "Reader", choices::reader, 0, S::texture)),
+        detail::setup(detail::amount(P::grainActivity, "grainActivity", "Activity", 0.5f, S::texture)),
+        detail::setup(
+            detail::ranged(P::grainSize, "grainSize", "Size", 10.0f, 160.0f, 40.0f, U::ms, 0.0f, S::texture, 1.0f)),
+        detail::setup(detail::ranged(P::grainDensity, "grainDensity", "Density", 0.5f, 4.0f, 2.0f, U::ratio, 0.0f,
+                                     S::texture, 1.0f)),
+        detail::setup(
+            detail::ranged(P::grainSpread, "grainSpread", "Spread", 0.0f, 250.0f, 40.0f, U::ms, 1.0f, S::texture)),
+        detail::setup(detail::ranged(P::grainPitch, "grainPitch", "Pitch Spread", 0.0f, 1200.0f, 300.0f, U::cents, 1.0f,
+                                     S::texture)),
+        detail::setup(detail::amount(P::grainPan, "grainPan", "Pan Spread", 0.3f, S::texture)),
+        detail::setup(detail::choice(P::tapeLayout, "tapeLayout", "Tape", choices::tapeLayout, 0, S::texture)),
+        detail::setup(
+            detail::ranged(P::tapeStart, "tapeStart", "Start Speed", 0.0f, 1.0f, 1.0f, U::ratio, 1.0f, S::texture)),
+        detail::setup(detail::ranged(P::tapeEnd, "tapeEnd", "End Speed", 0.0f, 1.0f, 0.0f, U::ratio, 1.0f, S::texture)),
+        detail::setup(detail::choice(P::tapeCurve, "tapeCurve", "Curve", choices::tapeCurve, 1, S::texture)),
+        detail::setup(detail::choice(P::tapeCycle, "tapeCycle", "Cycle", choices::beats, 1, S::texture)),
+        detail::setup(detail::toggle(P::tapeAlternate, "tapeAlternate", "Alternate", false, S::texture)),
+        detail::setup(detail::choice(P::tapeStop, "tapeStop", "Stop", choices::beats, 1, S::texture)),
+        detail::setup(detail::toggle(P::shiftOn, "shiftOn", "Shift On", false, S::texture)),
+        detail::setup(detail::choice(P::shiftMode, "shiftMode", "Shift Mode", choices::shiftMode, 0, S::texture)),
+        detail::setup(detail::amount(P::shiftChance, "shiftChance", "Shift Chance", 1.0f, S::texture)),
+        detail::setup(detail::ranged(P::shiftEnv, "shiftEnv", "Shift Env", -2000.0f, 2000.0f, 0.0f, U::hz, 1.0f,
+                                     S::texture, 500.0f)),
+        detail::setup(detail::ranged(P::shiftRepeat, "shiftRepeat", "Shift Repeat", -2000.0f, 2000.0f, 0.0f, U::hz,
+                                     1.0f, S::texture, 500.0f)),
+        detail::setup(detail::amount(P::shiftMix, "shiftMix", "Shift Mix", 1.0f, S::texture)),
+
+        // Resonance: four tuned voices struck by the cuts, and the spectral freeze and smear.
+        detail::setup(detail::toggle(P::resonatorOn, "resonatorOn", "Resonator", false, S::resonance)),
+        detail::setup(detail::ranged(P::resonatorRoot, "resonatorRoot", "Root", 40.0f, 800.0f, 110.0f, U::hz, 0.0f,
+                                     S::resonance, 1.0f)),
+        detail::setup(detail::ranged(P::resonatorDecay, "resonatorDecay", "Decay", 40.0f, 5000.0f, 500.0f, U::ms, 0.0f,
+                                     S::resonance)),
+        detail::setup(detail::ranged(P::resonatorExcite, "resonatorExcite", "Excite", -12.0f, 12.0f, 0.0f, U::dB, 1.0f,
+                                     S::resonance)),
+        detail::setup(detail::whole(P::interval1, "interval1", "Voice 1", -12.0f, 24.0f, 0.0f, U::semitones,
+                                    S::resonance, 12.0f)),
+        detail::setup(detail::whole(P::interval2, "interval2", "Voice 2", -12.0f, 24.0f, 7.0f, U::semitones,
+                                    S::resonance, 12.0f)),
+        detail::setup(detail::whole(P::interval3, "interval3", "Voice 3", -12.0f, 24.0f, 12.0f, U::semitones,
+                                    S::resonance, 12.0f)),
+        detail::setup(detail::whole(P::interval4, "interval4", "Voice 4", -12.0f, 24.0f, 19.0f, U::semitones,
+                                    S::resonance, 12.0f)),
+        detail::setup(detail::amount(P::weight1, "weight1", "Level 1", 1.0f, S::resonance)),
+        detail::setup(detail::amount(P::weight2, "weight2", "Level 2", 1.0f, S::resonance)),
+        detail::setup(detail::amount(P::weight3, "weight3", "Level 3", 1.0f, S::resonance)),
+        detail::setup(detail::amount(P::weight4, "weight4", "Level 4", 1.0f, S::resonance)),
+        detail::setup(detail::choice(P::effectOrder, "effectOrder", "Order", choices::effectOrder, 0, S::resonance)),
+        // The spectral engine adds its FFT's latency; Freeze holds the spectrum, Smear blurs it over time.
+        detail::setup(detail::toggle(P::spectral, "spectral", "Spectral", false, S::resonance)),
+        detail::setup(detail::perBlock(
+            detail::ranged(P::smear, "smear", "Smear", 0.0f, 2000.0f, 0.0f, U::ms, 2.0f, S::resonance, 500.0f))),
+        detail::setup(
+            detail::perBlock(detail::amount(P::spectralMix, "spectralMix", "Spectral Mix", 1.0f, S::resonance))),
+
+        // Mod 1: a bar's sine; Mod 2: a four-bar rise. Neither moves anything until a route reaches for it.
+        LC_MOD_SPECS(1, true, 5, 0),
+        LC_MOD_SPECS(2, true, 3, 2),
+    }};
+}
+} // namespace detail
+
+#undef LC_MOD_SPECS
+
+inline constexpr std::array<ParamSpec, kParamCount> kParamSpecs = detail::makeParamTable();
+
+constexpr const ParamSpec& spec(ParamId id) noexcept {
+    return kParamSpecs[std::min(static_cast<std::size_t>(id), kParamCount - 1)];
+}
+
+// The table is checked at compile time: a bad entry fails the build.
+namespace detail {
+constexpr bool inOrder() {
+    for (std::size_t i = 0; i < kParamCount; ++i)
+        if (static_cast<std::size_t>(kParamSpecs[i].id) != i)
+            return false;
+    return true;
+}
+constexpr int automatableCount() {
+    int n = 0;
+    for (const auto& s : kParamSpecs)
+        n += s.automatable ? 1 : 0;
+    return n;
+}
+constexpr bool automatableFirst() {
+    for (std::size_t i = 0; i < kParamCount; ++i)
+        if (kParamSpecs[i].automatable != (i < static_cast<std::size_t>(kAutomatableCount)))
+            return false;
+    return true;
+}
+constexpr bool defaultsInRange() {
+    for (const auto& s : kParamSpecs)
+        if (s.def < s.min || s.def > s.max || s.min > s.max)
+            return false;
+    return true;
+}
+constexpr bool keysUnique() {
+    for (std::size_t i = 0; i < kParamCount; ++i)
+        for (std::size_t j = i + 1; j < kParamCount; ++j)
+            if (kParamSpecs[i].key == kParamSpecs[j].key)
+                return false;
+    return true;
+}
+} // namespace detail
+static_assert(detail::inOrder(), "kParamSpecs must list the parameters in ParamId order");
+static_assert(detail::automatableCount() == kAutomatableCount, "Live shows at most 64 automatable parameters");
+static_assert(detail::automatableFirst(), "the automatable parameters come first, in whole banks of eight");
+static_assert(kAutomatableCount % 8 == 0 && kAutomatableCount <= 64, "whole banks of eight for Push, at most 64");
+static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7,
+              "the macros are host parameters 0..7");
+static_assert(detail::defaultsInRange(), "every default inside its range");
+static_assert(detail::keysUnique(), "parameter keys are unique");
+static_assert(modParam(1, ModField::swing) == ParamId::mod2Swing && modParam(0, ModField::on) == ParamId::mod1On &&
+              modParam(1, ModField::speed) == ParamId::mod2Speed && modParam(0, ModField::swing) == ParamId::mod1Swing);
+
+// A value held to its parameter's range (a choice or toggle to a whole index; a whole number rounded).
+constexpr float clampValue(const ParamSpec& s, float v) noexcept {
+    if (!(v == v)) // NaN
+        return s.def;
+    const float c = std::clamp(v, s.min, s.max);
+    if (s.kind != ParamKind::continuous || s.integer)
+        return static_cast<float>(static_cast<int>(c + (c >= 0.0f ? 0.5f : -0.5f)));
+    return c;
+}
+
+// How a parameter's value reads as text (hba/core/value_text.h): a bipolar range carries a sign; the filter's
+// cutoff and the resonator's root show their note.
+constexpr hba::core::ValueStyle valueStyle(const ParamSpec& s) noexcept {
+    return {s.unit, s.min < 0.0f, s.id == ParamId::filterCutoff || s.id == ParamId::resonatorRoot};
+}
+
+constexpr bool isModSpeed(ParamId id) noexcept { return id == ParamId::mod1Speed || id == ParamId::mod2Speed; }
+
+// Played rather than set: the performer's hand on Cut and Latch. Undo and A/B leave them be.
+constexpr bool isPerformanceParameter(ParamId id) noexcept { return id == ParamId::held || id == ParamId::latch; }
+
+struct Params {
+    std::array<float, kParamCount> values{};
+
+    static constexpr Params defaults() noexcept {
+        Params p;
+        for (std::size_t i = 0; i < kParamCount; ++i)
+            p.values[i] = kParamSpecs[i].def;
+        return p;
+    }
+
+    constexpr float& operator[](ParamId id) noexcept { return values[static_cast<std::size_t>(id)]; }
+    constexpr float operator[](ParamId id) const noexcept { return values[static_cast<std::size_t>(id)]; }
+
+    float real(ParamId id) const noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
+    int choice(ParamId id) const noexcept HBA_NONBLOCKING {
+        const auto& s = spec(id);
+        return std::clamp(static_cast<int>(std::lround(real(id))), static_cast<int>(s.min), static_cast<int>(s.max));
+    }
+    // A whole-number parameter as the engine plays it.
+    int whole(ParamId id) const noexcept HBA_NONBLOCKING { return choice(id); }
+    bool flag(ParamId id) const noexcept HBA_NONBLOCKING { return real(id) >= 0.5f; }
+    // Clamped to the parameter's range (a choice to a whole index).
+    void set(ParamId id, float v) noexcept HBA_NONBLOCKING {
+        values[static_cast<std::size_t>(id)] = clampValue(spec(id), v);
+    }
+    bool operator==(const Params&) const = default;
+};
+
+std::optional<ParamId> findParam(std::string_view key);
+
+// "2.40 kHz D7", "22%", "27.6 ms", "-3.0 dB", "+7 st", "x1.5", "3" (a whole number), "+1.5 oct" (the filter's
+// envelope and repeat), "Off" (Sub Anchor below 40 Hz), a choice's name, "On".
+std::string formatValue(const ParamSpec& s, float real);
+// A typed value, read the way formatValue writes it (and the shared forms: "2.4k", "0.5 s", "-3 dB", "x2", a note
+// name for the cutoff and the root, a choice's name, "on"/"off"). Clamped to the range; nothing if unreadable.
+std::optional<float> parseValueText(const ParamSpec& s, std::string_view text);
+
+} // namespace lc

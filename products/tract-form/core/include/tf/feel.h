@@ -81,6 +81,13 @@ inline double squashGainDb(double levelDb, double a) noexcept {
     }
     return 0.0;
 }
+
+// Squash's transfer for one band at its current operating point: the static curve plus the make-up gain
+// the engine reports (Engine::squashMakeupDb). The make-up follows the level over 0.2 s, so this is what
+// a level change faster than that hears; a steady level comes out at its own level plus the lift.
+inline double squashNetDb(double levelDb, double a, double makeupDb) noexcept {
+    return levelDb + squashGainDb(levelDb, a) + makeupDb;
+}
 }
 
 namespace tf {

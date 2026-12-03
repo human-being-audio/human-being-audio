@@ -85,9 +85,10 @@ void buildDensityMap(const Pattern& pattern, DensityMap& out) noexcept CL_NONBLO
     rankLayer(pattern, Layer::detail, 0.5f, out);
 }
 
-std::uint8_t applyDynamics(int velocity, float dynamics) noexcept CL_NONBLOCKING {
+std::uint8_t applyDynamics(int velocity, float dynamics, float level) noexcept CL_NONBLOCKING {
     const float d = std::isfinite(dynamics) ? std::clamp(dynamics, 0.0f, 1.0f) : 0.5f;
-    const float v = 64.0f + (static_cast<float>(velocity) - 64.0f) * (0.5f + d);
+    const float l = std::isfinite(level) ? std::clamp(level, 0.0f, 2.0f) : 1.0f;
+    const float v = (64.0f + (static_cast<float>(velocity) - 64.0f) * (0.5f + d)) * l;
     return static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(v)), 1, 127));
 }
 
@@ -130,7 +131,7 @@ void resolveBar(const Pattern& pattern, const DensityMap& map, int barInPattern,
             r.ratchet = static_cast<std::uint8_t>(std::clamp(static_cast<int>(s.ratchet), 1, 4));
             r.nudge = static_cast<std::int8_t>(std::clamp(static_cast<int>(s.nudge), -24, 24));
             r.flam = s.flam;
-            r.velocity = (sounding && audible) ? applyDynamics(s.velocity, in.dynamics) : std::uint8_t{0};
+            r.velocity = (sounding && audible) ? applyDynamics(s.velocity, in.dynamics, in.velocity) : std::uint8_t{0};
         }
     }
 }

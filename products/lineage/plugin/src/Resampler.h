@@ -10,8 +10,9 @@ namespace ln {
 
 struct ExportRequest {
     Params params = Params::defaults();
-    LaneCurves curves = defaultLaneCurves();
-    PrintBuffer printBuf;
+    ModRoutes routes = defaultRoutes();
+    ModCurves curves = defaultModCurves();
+    PrintHandle printBuf;
     double sampleRate = 48000.0;
     double bpm = 172.0;
     int note = 29;
@@ -24,13 +25,13 @@ class Resampler {
 
     static juce::File directory();
 
-    ui::ExportState state() const noexcept { return worker_.state(); }
+    ui::ResampleState state() const noexcept { return worker_.state(); }
     void start(const ExportRequest& request, const juce::String& presetName);
     void invalidate() noexcept { worker_.invalidate(); }
     juce::File file() const { return worker_.file(); }
 
   private:
-    hba::host::OfflineWavWorker<ExportRequest, ui::ExportState> worker_;
+    hba::host::OfflineWavWorker<ExportRequest, ui::ResampleState> worker_;
 };
 
 } // namespace ln

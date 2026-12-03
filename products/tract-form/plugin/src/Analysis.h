@@ -19,7 +19,8 @@ class Analysis {
 
     // Audio thread. Any pointer may be null (treated as silence). Drops the block
     // when the queue is full, which is what happens while the editor is closed.
-    void push(const float* master, const float* growl, const float* left, const float* right, int numSamples) noexcept;
+    void push(const float* master, const float* sub, const float* growl, const float* left, const float* right,
+              int numSamples) noexcept;
 
     // Audio thread: state of the engine after the block, published whole so the interface never
     // reads one block's gate with another's note.
@@ -28,6 +29,10 @@ class Analysis {
         int note = -1;
         bool gate = false;
         float gainReductionDb = 0.0f;
+        float growlClipDb = 0.0f;
+        float squashMakeupDb = 0.0f;
+        double bpm = 174.0;
+        int oversampling = 4;
         double ppq = 0.0;
         double notePpq = 0.0;
         double freeSec = 0.0;
@@ -44,7 +49,7 @@ class Analysis {
     void update(ui::Visuals& visuals, float secondsSinceLastUpdate);
 
   private:
-    enum Channel { master, growl, left, right, numChannels };
+    enum Channel { master, sub, growl, left, right, numChannels };
     static constexpr int kQueueSize = 1 << 15;
     static constexpr int kHistorySize = 1 << 14;
     static constexpr int kFftOrder = 13;

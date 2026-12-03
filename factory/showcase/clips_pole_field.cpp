@@ -23,7 +23,8 @@ std::vector<float> processWithPoleField(const fs::path& presetPath, double bpm, 
 
     pf::Engine engine;
     engine.prepare(kSr, kBlock, 4);
-    engine.setLaneCurves(parsed->curves);
+    engine.setRoutes(parsed->routes);
+    engine.setModCurves(parsed->curves);
     if (parsed->imprint.hasAny()) engine.setImprint(parsed->imprint);
 
     const int totalFrames = static_cast<int>(audio.size() / 2);
@@ -111,7 +112,7 @@ void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path pfDir = repoRoot / "products/pole-field/presets";
     const fs::path tfDir = repoRoot / "products/tract-form/presets";
 
-    // 1. Ocean Halo Long Notes (held detuned saw fifths -> Ocean Phase Halo, its movement lanes doing the morphing)
+    // 1. Ocean Halo Long Notes (held detuned saw fifths -> Ocean Phase Halo, its Motion modulators doing the morphing)
     {
         const std::vector<NoteEvent> fifths = {
             {0.0, 7.6, 41, 0.92f, 0.0f}, {8.0, 7.6, 37, 0.92f, 0.0f},
@@ -122,8 +123,9 @@ void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir) {
             [](pf::Params& p, double t) {
                 p[pf::ParamId::morphZ] = lerpF(0.28f, 0.62f, smoothStep(t));
             });
-        emitClip(outDir, "pole-field", "01-ocean-halo-long-notes", "Ocean Halo Long Notes", "Movement Lanes", 172.0, "F Minor",
-                 "Long detuned saw fifths held two bars each while Ocean Phase Halo's four movement lanes sweep the 14-pole Z-plane filter",
+        emitClip(outDir, "pole-field", "01-ocean-halo-long-notes", "Ocean Halo Long Notes", "Motion", 172.0, "F Minor",
+                 "Long detuned saw fifths held two bars each while Ocean Phase Halo's Motion modulators sweep the "
+                 "14-pole Z-plane filter",
                  std::move(wet), -13.0);
     }
 

@@ -173,6 +173,9 @@ def build_device(product, track, spec, ids, cache):
     for attr, key in prof.get("metaAttrs", {}).items():
         if key in meta:
             state.set(attr, meta[key])
+    for attr, key in prof.get("metaLinesAttrs", {}).items():  # a multi-line value, its breaks printed as "\n"
+        if key in meta:
+            state.set(attr, meta[key].replace("\\n", "\n"))
     for child, attr, key in prof.get("metaChildAttrs", []):
         if key not in meta:
             continue
@@ -186,10 +189,16 @@ def build_device(product, track, spec, ids, cache):
         state.set(prof["jsonAttr"]["attr"], json.dumps(bundle, indent=4))
     for attr, val in prof.get("setAttrs", {}).items():
         state.set(attr, val)
+    for attr, val in track.get("attrs", {}).items():  # root attributes the spec sets (Lineage's LineagePrintGen ...)
+        state.set(attr, str(val))
     for prefix in prof.get("clearAttrPrefixes", []):
         for attr in list(state.attrib):
             if attr.startswith(prefix):
                 state.set(attr, "")
+    if prof.get("dropUnknownParams") and values:  # PARAMs the plug-in no longer has (a QA set from an older version)
+        for p in state.findall("PARAM"):
+            if p.get("id") not in values:
+                state.remove(p)
     existing = {p.get("id"): p for p in state.findall("PARAM")}
     for k, v in values.items():
         if k in existing:
@@ -288,7 +297,14 @@ def audio_clip(template, track, beats, bpm, proj):
 
 
 def main():
-    spec = json.loads(Path(sys.argv[1]).read_text())
+    spec_path = Path(sys.argv[1]).expanduser().resolve()
+    spec = json.loads(spec_path.read_text())
+    # A preset given as a file path resolves from the set file's own folder (so examples carry their own presets).
+    for track in spec.get("tracks", []):
+        preset = track.get("preset")
+        if preset and preset.endswith(".json"):
+            path = Path(preset).expanduser()
+            track["preset"] = str(path if path.is_absolute() else spec_path.parent / path)
     proj = Path(sys.argv[2]).expanduser().resolve()
     (proj / "Ableton Project Info").mkdir(parents=True, exist_ok=True)
     product = spec["product"]

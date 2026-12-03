@@ -23,6 +23,8 @@ namespace hba::kit {
 struct Axis {
     float min = 0.0f, max = 1.0f;
     bool log = false;
+    // Square-root spacing from min: a hit's first milliseconds, a short glide, get room (ignored when log).
+    bool root = false;
     float unit(float value) const;
     float value(float unit) const;
 };
@@ -55,6 +57,9 @@ class Graph final : public visage::Frame, public Live {
         // sets the values from where it is; without, a drag moves x and y by how far the pointer goes.
         std::function<visage::Point(bool played)> place;
         std::function<void(visage::Point unit)> pick;
+        // Moved only by a press on it: a press elsewhere on the plot leaves it where it is (for a picture people
+        // click to read, where a handle brought to the pointer would change the sound).
+        bool grabOnly = false;
     };
 
     explicit Graph(Context& context);
@@ -70,6 +75,9 @@ class Graph final : public visage::Frame, public Live {
     std::function<float()> watch;
     // True while the picture moves on its own (a meter, a live trace): it redraws every frame.
     std::function<bool()> animate;
+    // What is under the pointer, in a few words with its numbers ("Shell mode 3  412 Hz  rings 0.84 s"), for a
+    // pointer over the plot and away from the handles: the picture explains itself. Empty: nothing to say there.
+    std::function<std::string(visage::Point unit)> describe;
 
     // Space around the plot for labels, in design pixels.
     void setInsets(float left, float top, float right, float bottom);
@@ -89,6 +97,8 @@ class Graph final : public visage::Frame, public Live {
     visage::Point unitOf(std::size_t handle, bool played = false) const;
     // How lit a handle is: 1 while held, less while hovered.
     float glow(std::size_t handle) const;
+    // Whether a handle is held (a drag in progress): a picture whose axes follow the values holds them still.
+    bool held() const { return drag_ >= 0; }
 
     void tick() override;
     void draw(visage::Canvas& canvas) override;
@@ -115,6 +125,8 @@ class Graph final : public visage::Frame, public Live {
     std::vector<Smooth> glow_;
     float insetL_ = 0.0f, insetT_ = 0.0f, insetR_ = 0.0f, insetB_ = 0.0f;
     int hover_ = -1, drag_ = -1;
+    std::string description_; // what `describe` says about the place under the pointer
+    float describeX_ = 0.0f, describeY_ = 0.0f;
     bool open_ = false;     // the held handle's gesture is open (from its first move, so a click alone
                             // leaves no undo step)
     int jumpedHandle_ = -1; // the last press brought this handle to the pointer: a double-click resets it
@@ -150,6 +162,10 @@ class Trace {
 // The grid behind a plot: hairlines at each line, labels along the bottom and left edges.
 void drawGrid(visage::Canvas& canvas, const Graph& graph, const Axis& x, const std::vector<GridLine>& xs, const Axis& y,
               const std::vector<GridLine>& ys);
+// What a picture says about the place under the pointer (Graph::describe), drawn beside the pointer at (x, y) and
+// kept inside a frame `width` wide: for a product's own pictures that explain themselves the same way.
+void drawDescription(visage::Canvas& canvas, const Context& ctx, const std::string& said, float x, float y,
+                     float width);
 // A caption over a plot, at its top left, in the deck's small capitals.
 void drawCaption(visage::Canvas& canvas, const Graph& graph, const std::string& caption);
 // Frequency lines for a log plot from `lo` to `hi` Hz: 50, 100, 200, 500, 1k ... labelled.

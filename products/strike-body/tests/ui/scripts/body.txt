@@ -1,0 +1,36 @@
+# The Body page's picture (plot x 408..852, y 501..719; time 0..1 s square-root, 20..4000 Hz log): the body
+# note's handle at the end of the curve and the drop's at its start, where the played curve is.
+focus 1
+param punch 0
+param bodyHz 200
+param pitchDrop 12
+param pitchTime 30
+tick 10
+# The body note from 200 Hz (0.4346 up, y 624.26) to 0.52 up (y 605.64): 20 * 200^0.52 = 314.5 Hz.
+move 825.4 624.26
+down 825.4 624.26
+drag 825.4 615
+drag 825.4 605.64
+up 825.4 605.64
+tick 3
+expect bodyHz 314.5 1.5
+# The drop's start, 12 st over 314.5 Hz (629 Hz, 0.6509 up, y 577.12), to 0.72 up (y 562.04): 20 * 200^0.72 =
+# 907.3 Hz, 12 * log2(907.3 / 314.5) = 18.34 st.
+move 408 577.12
+down 408 577.12
+drag 408 570
+drag 408 562.04
+up 408 562.04
+tick 3
+expect pitchDrop 18.34 0.25
+# With Punch at 100% the curve starts 6 st higher; the handle sits there, and dragging it stores the drop less
+# Punch's 6 st: from 24.34 st played (1283.7 Hz, 0.7855 up, y 547.76) back to 0.72 up stores 12.34 st.
+param punch 1
+tick 5
+move 408 547.76
+down 408 547.76
+drag 408 555
+drag 408 562.04
+up 408 562.04
+tick 3
+expect pitchDrop 12.34 0.3

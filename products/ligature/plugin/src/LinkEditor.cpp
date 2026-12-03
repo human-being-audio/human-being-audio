@@ -48,11 +48,13 @@ void LinkPluginModel::dragMidi(ui::DragScope scope, ItemRef item) {
     const double bpm = telemetry_.playing ? telemetry_.bpm : doc.song().bpm;
     std::vector<std::uint8_t> bytes;
     std::string name = doc.song().name;
+    // The part as the follower plays it: with its leader's macros.
+    const MacroValues macros = telemetry_.performance.macros;
     if (scope == ui::DragScope::song) {
-        bytes = songMidiFile(doc, r, bpm);
+        bytes = songMidiFile(doc, r, bpm, 2, &macros);
         name += " - Full Song";
     } else {
-        bytes = itemMidiFile(doc, item, r, bpm);
+        bytes = itemMidiFile(doc, item, r, bpm, &macros);
         name += " - " +
                 (item.isBridge()
                      ? std::string(routeOrFirst(doc.song()
@@ -93,7 +95,7 @@ hba::host::StudioAboutConfig makeLinkAboutConfig() {
     cfg.headline = "Ligature Link — Satellite MIDI Out";
     cfg.body = "Syncs sample-accurately to your Ligature Lead instance over shared memory and outputs one dedicated "
                "part on MIDI Channel 1, with live remote controls and instant drag-and-drop MIDI.";
-    cfg.backgroundArgb = 0xff0a0d12u;
+    cfg.backgroundArgb = 0xff09090bu;
     cfg.wordmarkWidth = 200.0f;
     cfg.wordmarkHeight = 36.0f;
     cfg.headlineFont = 16.0f;
@@ -106,6 +108,6 @@ hba::host::StudioAboutConfig makeLinkAboutConfig() {
 
 LinkPluginEditor::LinkPluginEditor(LinkProcessor& processor)
     : StudioPluginEditor(processor, ui::kLinkMinWidth, ui::kLinkMinHeight, ui::kLinkDefaultWidth,
-                         ui::kLinkDefaultHeight, 0xff0a0d12u, makeLinkAboutConfig()) {}
+                         ui::kLinkDefaultHeight, 0xff09090bu, makeLinkAboutConfig()) {}
 
 } // namespace lg

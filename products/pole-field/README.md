@@ -6,20 +6,27 @@ Seven cascaded second-order pole-zero TPT SVF sections interpolate across 3D mor
 
 ## What it does
 
-- **14-pole Z-plane morphing** across 11 curated 3D cubes plus a WAV-imprintable Imprint Cube (Serial, Hybrid or Parallel topology; 4P to 14P).
-- **Inter-stage ADAA drive** with 11 shapers (Tube, Clip, Fold, Buchla, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier, Soft Bounce) and an `Asym` control, selectable Pre, Inter or Post lattice inside HIIR oversampling (2×, 4× or 8×).
-- **Sub lock** splits and phase-aligns a clean mono sub below `Sub split` with continuous `Fit` phase rotation.
-- **MIDI pitch tracking & expression** shifts all 14 poles and zeros smoothly with glide relative to F1, responds to `CC1`, `CC74`, aftertouch, `CC121`, and RPN `00 00` pitch bend, and displays live modulation ghost arcs across the top-bar macros.
-- **Burg LPC WAV Imprint** extracts 7 conjugate pole pairs from any audio file into the Imprint Cube.
-- **Movement & A/B workflow** provides four drawable and follower lanes with five timing modes (`Sync`, `Retrig`, `1-Shot`, `Free` Hz, and `Free R` MIDI-retriggered Hz from `0.05`–`20 Hz` with exact phase-locked `Follow` + `Ratio` scaling), an Envelope Follower shape, plus 64-step Undo/Redo (`⌘Z` / `⌘⇧Z`) and A/B Compare across parameters, curves, and imprints.
+- **The morph cube is the control.** Drag X and Y across the cube on the stage and Z through its depth; the response (magnitude or phase), the poles and zeros on the z-plane and every station's picture are drawn from the formulas the engine runs (`core/include/pf/response.h`), held to it by measured truth tests (`tests/engine/TruthTests.cpp`).
+- **14-pole Z-plane morphing** across 11 curated 3D cubes plus the Imprint Cube (Serial, Hybrid or Parallel topology; 4P to 14P; Stereo, Mid or Side).
+- **Inter-stage ADAA drive** with 11 shapers (Tube, Clip, Fold, Buchla, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier, Soft Bounce) and `Asym`, `Before`, `Between` or `After` the filter stages, inside HIIR oversampling (2×, 4× or 8×).
+- **Sub Lock** keeps the low end below `Sub split` mono and out of the filterbank through an LR4 split, with `Fit` turning its phase against the body.
+- **Imprint**: 14th-order Burg LPC turns any WAV, AIFF or FLAC, or the last 32,768 samples that came in (0.68 s at 48 kHz), into the resonances of one of the Imprint Cube's four front corners.
+- **Modulation**: four Motion modulators (tempo-synced, retriggered, one-shot or free), the envelope follower (`Env`), MIDI `Key` (glided; +100% on Freq tracks the note across the keyboard), `Bend`, `CC1` (Wheel), `CC74` (Slide) and aftertouch route to any of the 40 automatable targets through a 32-slot matrix, each route with its own response curve. Key, Bend, Wheel, Slide and aftertouch are routed by default, as visible matrix rows.
+- **Eight macros per preset** (host parameters 1–8), named and written for each of the 50 factory presets.
+- **Output**: input and output meters, mix, look-ahead limiter and ceiling, and the latency it reports; plus 64-step Undo/Redo (`⌘Z` / `⌘⇧Z`) and A/B across parameters, routes, curves, macro names and imprints.
+
+`pf-render` (`tools/render.cpp`) renders a preset over deterministic test material, offline, for listening and measuring. Pole Field 2 reads only its own presets and sessions: those from 1.x load as defaults.
 
 ## Building
 
 ```sh
-export PATH=/opt/homebrew/bin:$PATH
 cd products/pole-field
-cmake --workflow --preset check
+cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
+cmake --build --preset dev
+ctest --preset dev
 ```
+
+The editor's scripted sessions (`tests/ui/scripts`) run as tests; `build/dev/ui/pf-ui-snapshot` renders the editor without a window.
 
 To install into `~/Library/Audio/Plug-Ins` on macOS:
 

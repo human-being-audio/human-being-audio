@@ -6,6 +6,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <hba/core/preset_json.h>
 
+#include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -156,4 +158,46 @@ TEST_CASE("The slicer presets start in MIDI Slicer mode with a gate and a patter
     CHECK(presets.at("Slicer: Neuro Bass + Stab").params.choice(ParamId::slicerStyle) ==
           static_cast<int>(SlicerStyle::bassStab));
     CHECK(presets.at("Slicer: UKG Chord Stabs").params[ParamId::swing] > 0.3f);
+}
+
+// The macros of every factory preset come from tools/assign_macros.py: eight, named and routed, resting at 0, with
+// three of the sixteen matrix slots left for the player.
+TEST_CASE("Every factory preset has eight named macros, each routed, with three matrix slots free", "[presets]") {
+    const auto presets = loadPresets();
+    for (const auto& [name, preset] : presets) {
+        INFO(name);
+        const auto used = std::count_if(preset.routes.begin(), preset.routes.end(),
+                                        [](const ModRoute& route) { return route.active(); });
+        CHECK(used <= kModSlotCount - 3);
+        for (int k = 0; k < kMacroCount; ++k) {
+            INFO("macro " << k + 1);
+            CHECK(!preset.macroNames[static_cast<std::size_t>(k)].empty());
+            CHECK(preset.params[macroParam(k)] == 0.0f);
+            CHECK(std::any_of(preset.routes.begin(), preset.routes.end(),
+                              [k](const ModRoute& route) { return route.active() && route.source == macroSource(k); }));
+        }
+    }
+}
+
+// At rest the matrix moves nothing (a Motion modulator a macro opens rests at depth 0), so every preset plays exactly
+// as built; each macro turned up moves something somewhere in the phrase.
+TEST_CASE("Factory presets play as built with their macros at rest, and every macro moves the groove", "[presets]") {
+    const auto presets = loadPresets();
+    constexpr std::array<double, 7> kAt{0.0, 1.0, 2.5, 5.0, 9.0, 17.0, 26.0}; // quarter notes into the phrase
+    const auto movesAt = [](const Preset& preset, const Params& params, double ppq) {
+        ModReading reading;
+        readModulation(params, preset.routes, preset.curves, ppq, {}, reading);
+        return !(reading.played == params);
+    };
+    for (const auto& [name, preset] : presets) {
+        INFO(name);
+        for (const double ppq : kAt)
+            CHECK(!movesAt(preset, preset.params, ppq));
+        for (int k = 0; k < kMacroCount; ++k) {
+            INFO("macro " << k + 1);
+            Params up = preset.params;
+            up[macroParam(k)] = 1.0f;
+            CHECK(std::any_of(kAt.begin(), kAt.end(), [&](double ppq) { return movesAt(preset, up, ppq); }));
+        }
+    }
 }

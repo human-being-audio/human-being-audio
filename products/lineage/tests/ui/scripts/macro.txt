@@ -1,0 +1,26 @@
+# Lineage 2.0 Macro Bar & Source Strip gestures: vertical drag, double-click reset, voicing summary, SourceStrip.
+focus 5
+tick 10
+# Drag Macro 1 vertically (x=60..164, y=762..792; x=148 avoids handle <76 and label 76..134).
+down 148 776
+drag 148 686
+up 148 686
+expect macro1 0.5 0.03
+# Double-click outside label resets Macro 1 to 0.
+dbl 148 776
+expect macro1 0.0 0.01
+# Drag Macro 2 vertically (x=178..282, y=762..792; x=266 avoids handle and label).
+down 266 776
+drag 266 686
+up 266 686
+expect macro2 0.5 0.03
+dbl 266 776
+expect macro2 0.0 0.01
+# Click voicing summary on bottom right (x=1140, y=774) -> opens Play page.
+down 1140 774
+up 1140 774
+tick 10
+# Click Mod 1 chip in SourceStrip (x=582, y=81) -> opens Motion Mod 1.
+down 582 81
+up 582 81
+tick 10

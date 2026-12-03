@@ -513,7 +513,10 @@ Print measurePrint(const std::vector<float>& left, const std::vector<float>& rig
     std::vector<float> re(kFft), im(kFft, 0.0f);
     const std::size_t start = from == PrintFrom::start ? 0 : left.size() - static_cast<std::size_t>(kFft);
     for (std::size_t i = 0; i < re.size(); ++i) {
-        const float w = 0.5f - 0.5f * std::cos(6.2831853f * static_cast<float>(i) / static_cast<float>(kFft - 1));
+        // A held sound: a Hann window. A one-shot's hit is its first milliseconds, so from the start the window
+        // is flat for its first half (the crack at full weight) and only its tail tapers.
+        const float phase = static_cast<float>(i) / static_cast<float>(kFft - 1);
+        const float w = from == PrintFrom::start && phase < 0.5f ? 1.0f : 0.5f - 0.5f * std::cos(6.2831853f * phase);
         re[i] = 0.5f * (left[start + i] + right[start + i]) * w;
     }
     fft->transformComplex(re.data(), im.data(), false);

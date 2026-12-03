@@ -200,3 +200,40 @@ TEST_CASE("a bad map makes a bad route") {
     CHECK(routes[0] == ModRoute{ModSource::wheel, *modDestFor(ParamId::morph), 0.5f});
     CHECK(routes[1] == ModRoute{ModSource::wheel, *modDestFor(ParamId::drive), 0.25f});
 }
+
+TEST_CASE("a modulator's feel, speed and swing travel with a preset, after its loop") {
+    Preset preset;
+    preset.params[modParam(1, ModField::feel)] = static_cast<float>(hba::dsp::LaneFeel::triplet);
+    preset.params[modParam(1, ModField::speed)] = 1.5f;
+    preset.params[modParam(1, ModField::swing)] = 0.625f;
+    preset.params[modParam(4, ModField::feel)] = static_cast<float>(hba::dsp::LaneFeel::dotted);
+    preset.params[modParam(4, ModField::speed)] = 0.25f;
+    const std::string json = serialisePreset(preset);
+    const auto loop = json.find("\"mod2Loop\"");
+    const auto feel = json.find("\"mod2Feel\": \"Triplet\"");
+    const auto speed = json.find("\"mod2Speed\": 1.5");
+    const auto swing = json.find("\"mod2Swing\": 0.625");
+    REQUIRE(loop != std::string::npos);
+    REQUIRE(feel != std::string::npos);
+    REQUIRE(speed != std::string::npos);
+    REQUIRE(swing != std::string::npos);
+    CHECK((loop < feel && feel < speed && speed < swing));
+    CHECK(swing < json.find("\"mod3On\""));
+    CHECK(json.find("\"mod5Feel\": \"Dotted\"") != std::string::npos);
+    CHECK(json.find("\"mod1Feel\": \"Straight\"") != std::string::npos);
+
+    const auto parsed = parsePreset(json);
+    REQUIRE(parsed.has_value());
+    for (int mod = 0; mod < kModCount; ++mod)
+        for (const ModField f : {ModField::rate, ModField::feel, ModField::speed, ModField::swing}) {
+            CAPTURE(mod, static_cast<int>(f));
+            CHECK(parsed->params[modParam(mod, f)] == preset.params[modParam(mod, f)]);
+        }
+    // The old triplet rates are not lengths any more: a preset that still has one is refused, not misread.
+    std::string error;
+    CHECK_FALSE(parsePreset(R"({"mod1Rate":"1/8T"})", &error).has_value());
+    CHECK(error == "bad value for \"mod1Rate\"");
+    const auto straight = parsePreset(R"({"mod1Rate":"1/8","mod1Feel":"Triplet"})");
+    REQUIRE(straight.has_value());
+    CHECK(modTime(straight->params, 0).quarters == Approx(1.0 / 3.0));
+}

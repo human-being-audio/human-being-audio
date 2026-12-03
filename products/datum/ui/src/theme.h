@@ -1,61 +1,101 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Precision dark-obsidian & phase-coded acoustic palette for Datum.
+// Datum's look: the studio's ink on near-black and one light, Datum's own hue (OKLCH 130). The editor's
+// context adds the deck's focus and each station's tab to the kit's.
 #pragma once
 
 #include "dt/ui/model.h"
 
-#include <hba/ui/theme.h>
+#include <hba/kit/anim.h>
+#include <hba/kit/context.h>
+#include <hba/kit/text.h>
 
 #include <algorithm>
 #include <array>
+#include <functional>
 
 namespace dt::ui {
 
-using hba::ui::drawCurve;
-using hba::ui::drawLabel;
-using hba::ui::drawPanel;
-using hba::ui::font;
-using hba::ui::Live;
-using hba::ui::Weight;
+using hba::kit::caps;
+using hba::kit::capsWidth;
+using hba::kit::hline;
+using hba::kit::lerp;
+using hba::kit::Live;
+using hba::kit::Smooth;
+using hba::kit::tabular;
+using hba::kit::text;
+using hba::kit::textWidth;
+using hba::kit::vline;
+using hba::kit::Weight;
 
-using Context = hba::ui::StudioContext<Model>;
+inline constexpr float kHue = 130.0f;
 
-namespace colour {
-using hba::ui::colour::edge;
-using hba::ui::colour::panel;
-using hba::ui::colour::raised;
-using hba::ui::colour::text;
-using hba::ui::colour::textDim;
-using hba::ui::colour::textFaint;
-using hba::ui::colour::track;
-using hba::ui::colour::window;
-using hba::ui::colour::withAlpha;
+// The stations, in the order a kick is made: play and tune it, its core, its attack, its shape, its master and
+// the bass it sits on, then the arrangement. Then the pages beyond them.
+enum class Focus { play, core, impact, shape, master, compose, motion, library };
+inline constexpr int kStationCount = 6;
+// Each station's tabs.
+inline constexpr std::array<int, kStationCount> kStationTabs{1, 3, 2, 3, 2, 1};
+// The motion tabs: a modulator's page (Env 1, Env 2, LFO), the matrix, the responses.
+inline constexpr int kMatrixTab = kModulatorCount;
+inline constexpr int kResponsesTab = kModulatorCount + 1;
 
-inline constexpr unsigned sub = 0xff3ee5a0u;       // Phase-locked Sub emerald (CORE / Zero-X)
-inline constexpr unsigned impact = 0xff38e8ffu;    // Electric cyan (IMPACT / Click / Amp curve)
-inline constexpr unsigned body = 0xfff5a638u;      // Warm amber (SHAPE / Pitch curve / Drive)
-inline constexpr unsigned sidechain = 0xffa884ffu; // Iris violet (MASTER / Sub-Link / Slot D)
-inline constexpr unsigned alert = 0xffff5d5du;     // Peak / clip / GR
-inline constexpr unsigned onColour = 0xff090c12u;  // Dark crisp ink on active pills
+struct Context : hba::kit::Context {
+    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
+        theme.accent = hba::kit::oklchArgb(kHue);
+        selectedSource = static_cast<int>(ModSource::env1); // what Alt-drag sets until another is picked
+    }
 
-inline constexpr std::array<unsigned, kKitSlots> slotPalette{
-    sub,       // A · Main
-    impact,    // B · Ghost
-    body,      // C · Double
-    sidechain, // D · Sub
+    Model& model;
+    Focus focus = Focus::core;
+    Focus beforeLibrary = Focus::core;
+    std::array<int, kStationCount> tabs{};
+    int motionTab = 0;
+    std::function<void()> onFocusChanged;
+
+    int tab(Focus f) const {
+        const auto i = static_cast<std::size_t>(f);
+        return i < tabs.size() ? tabs[i] : 0;
+    }
+
+    void setFocus(Focus f) {
+        if (f == focus)
+            return;
+        focus = f;
+        if (onFocusChanged)
+            onFocusChanged();
+    }
+
+    void setTab(Focus f, int t) {
+        const auto i = static_cast<std::size_t>(f);
+        if (i >= tabs.size())
+            return;
+        const int clamped = std::clamp(t, 0, kStationTabs[i] - 1);
+        if (focus == f && tabs[i] == clamped)
+            return;
+        tabs[i] = clamped;
+        focus = f;
+        if (onFocusChanged)
+            onFocusChanged();
+    }
+
+    // The preset library takes over the deck; asking again returns to what was there.
+    void toggleLibrary() {
+        if (focus == Focus::library) {
+            setFocus(beforeLibrary);
+        } else {
+            beforeLibrary = focus;
+            setFocus(Focus::library);
+        }
+    }
+
+    void setMotion(int t) {
+        if (focus == Focus::motion && t == motionTab)
+            return;
+        motionTab = t;
+        focus = Focus::motion;
+        if (onFocusChanged)
+            onFocusChanged();
+    }
 };
-
-inline unsigned slotAccent(int slot) {
-    return slotPalette[static_cast<std::size_t>(std::clamp(slot, 0, kKitSlots - 1))];
-}
-} // namespace colour
-
-namespace metric {
-using namespace hba::ui::metric;
-}
-
-namespace type {
-using namespace hba::ui::type;
-}
 
 } // namespace dt::ui

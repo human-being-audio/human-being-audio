@@ -1,38 +1,28 @@
 add_embedded_resources(cl_ui_brand "cl_brand.h" "cl::ui::brand"
-    "${PROJECT_SOURCE_DIR}/brand/logo/cutline-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/cutline-mark-on-dark.svg")
+    "${PROJECT_SOURCE_DIR}/brand/logo/cutline-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/cutline-tile.svg")
 
 add_library(cl_ui STATIC
     include/cl/ui/editor.h
     include/cl/ui/fake_model.h
     include/cl/ui/model.h
-    src/controls.h
-    src/delivery_panel.cpp
+    src/deck.cpp
     src/editor.cpp
     src/fake_model.cpp
     src/grid_edit.cpp
     src/grid_edit.h
-    src/grid_stage.h
-    src/grid_stage_draw.cpp
-    src/grid_stage_input.cpp
-    src/movement_edit.cpp
-    src/movement_edit.h
-    src/movement_panel.cpp
-    src/pad_art.cpp
-    src/pad_art.h
-    src/sent_history.h
-    src/panel.cpp
+    src/kit_model.cpp
+    src/pages.cpp
     src/panels.h
-    src/play_panel.cpp
-    src/play_panel.h
-    src/pulse_ribbon.cpp
-    src/pulse_ribbon.h
-    src/setup_panel.cpp
-    src/theme.h
-    src/top_bar.cpp
-    src/top_bar.h)
+    src/pictures.cpp
+    src/pictures.h
+    src/played.h
+    src/stage.cpp
+    src/theme.h)
 target_include_directories(cl_ui PUBLIC include)
 target_compile_features(cl_ui PUBLIC cxx_std_20)
-target_link_libraries(cl_ui PUBLIC cl_core cl_engine hba_visage_ui PRIVATE visage cl_ui_brand cl_warnings)
+target_compile_definitions(cl_ui PRIVATE CL_PATTERNS_DIR="${PROJECT_SOURCE_DIR}/patterns"
+                                         CL_FILLS_DIR="${PROJECT_SOURCE_DIR}/fills")
+target_link_libraries(cl_ui PUBLIC cl_core cl_engine hba_studio_kit PRIVATE visage cl_ui_brand cl_warnings)
 
 add_executable(cl-ui-snapshot tools/snapshot.cpp)
 hba_build_for_host_only(cl-ui-snapshot)

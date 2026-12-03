@@ -7,7 +7,7 @@ using namespace detail;
 
 void Engine::Impl::prepare(double sampleRate, int oversampling) {
     fs = sampleRate;
-    factor = effectiveOversampling(sampleRate, oversampling);
+    factor = effectiveOversampling(oversampling);
     fo = fs * factor;
     controlOs = kControlPeriodOs;
     controlBase = std::max(1, kControlPeriodOs / factor);
@@ -19,7 +19,7 @@ void Engine::Impl::prepare(double sampleRate, int oversampling) {
     decSub.prepare(factor);
     decL.prepare(factor);
     decR.prepare(factor);
-    const int foldTargetRate = effectiveOversampling(sampleRate, 16);
+    const int foldTargetRate = foldTargetFactor(sampleRate);
     localSub.prepare(factor, foldTargetRate);
     localA.prepare(factor, foldTargetRate);
     localB.prepare(factor, foldTargetRate);
@@ -405,9 +405,10 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
         effPrimed = true;
     }
 
-    // The modulators: their shapes, rates and modes as set, their phase, depth and sustain (and Motion) as
-    // the routes moved them last period, each send smoothed so a step (a curve swapped, a modulator
-    // switched on, a retrigger) never clicks.
+    // The modulators: their shapes, rates, feels and modes as set, their phase, depth, sustain, speed and
+    // swing (and Motion) as the routes moved them last period, each send smoothed so a step (a curve
+    // swapped, a modulator switched on, a retrigger) never clicks. A moved speed plays the nearest step
+    // (hba::dsp::laneSpeedStep), so a swept speed stays on the grid.
     ModSourceValues src{};
     {
         auto mods = modConfigs(p);
@@ -420,6 +421,8 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
                 kModDests[static_cast<std::size_t>(kModDestIndex[static_cast<std::size_t>(phase)])], e(phase));
             cfg.depth = e(modParam(i, ModField::depth));
             cfg.sustain = e(modParam(i, ModField::sustain));
+            cfg.speed = e(modParam(i, ModField::speed));
+            cfg.swing = e(modParam(i, ModField::swing));
         }
         const LaneClock clock{
             uiPpq,   uiNotePpq, uiFreeSec, uiNoteSec, releasedAt >= 0 ? static_cast<double>(releasedAt) * qps : -1.0,
@@ -431,6 +434,24 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
             src[static_cast<std::size_t>(modulatorSource(i))] = send;
             ui.modValue[m] = static_cast<float>(send);
             ui.modPhase[m] = static_cast<float>(resolveLanePhase(mods, i, clock));
+            // When it plays, and the clock it reads (before swing), as resolveLanePhase reads them.
+            const LaneTime time = resolveLaneTime(mods, i);
+            ui.modTime[m] = time;
+            switch (time.mode) {
+            case ModMode::sync:
+                ui.modClock[m] = uiPpq;
+                break;
+            case ModMode::retrig:
+            case ModMode::oneShot:
+                ui.modClock[m] = std::max(0.0, uiNotePpq);
+                break;
+            case ModMode::freeRun:
+                ui.modClock[m] = uiFreeSec;
+                break;
+            case ModMode::freeRetrig:
+                ui.modClock[m] = std::max(0.0, uiNoteSec);
+                break;
+            }
         }
     }
     src[static_cast<std::size_t>(ModSource::velocity)] = noteVelocity;
@@ -493,37 +514,32 @@ void Engine::Impl::updateSculptTargets(const Params& p, double f0, double first,
 
         const int count = std::clamp(p.choice(ParamId::sculptCount), 0, kSculptMaxBands - 1) + 1;
         const double depthEff = e(ParamId::sculptDepth);
-        const double gainDb = feel::sculptGainDb(static_cast<float>(depthEff));
+        const double gainDb = sculptBellDb(depthEff);
         const double sculptResEff = e(ParamId::sculptRes);
-        const double k = 1.0 / feel::sculptQ(static_cast<float>(sculptResEff));
+        const double k = sculptDamping(sculptResEff);
         const double spread = e(ParamId::sculptSpread);
         // Bell tracks exact harmonics; Phaser and Comb apply subtle opposing stereo offset when Width > 0.
-        const double stereoRatio = sMode == SculptMode::bell ? 1.0 : std::exp2(0.035 * widthVal);
+        const double stereoRatio = sculptStereoRatio(sMode, widthVal);
 
-        const double combHzA = std::clamp(first * f0 * stereoRatio, 25.0, 0.40 * fo);
-        const double combHzB = std::clamp(first * f0 / stereoRatio, 25.0, 0.40 * fo);
-        sculptCoefsA.setSpecial(count, depthEff, sculptResEff, fo / combHzA, snap ? 0 : controlOs);
-        sculptCoefsB.setSpecial(count, depthEff, sculptResEff, fo / combHzB, snap ? 0 : controlOs);
+        sculptCoefsA.setSpecial(count, depthEff, sculptResEff, combDelaySamples(first, f0, stereoRatio, false, fo),
+                                snap ? 0 : controlOs);
+        sculptCoefsB.setSpecial(count, depthEff, sculptResEff, combDelaySamples(first, f0, stereoRatio, true, fo),
+                                snap ? 0 : controlOs);
 
         double harmonic = first;
         for (int i = 0; i < kSculptMaxBands; ++i, harmonic *= spread) {
-            const double sgn = (i & 1) == 0 ? 1.0 : -1.0;
-            const double hzBand = harmonic * f0;
-            const double hzA = hzBand * (sgn > 0.0 ? stereoRatio : 1.0 / stereoRatio);
-            const double hzB = hzBand * (sgn > 0.0 ? 1.0 / stereoRatio : stereoRatio);
-            const bool on = i < count && hzBand < kMaxFilterRatio * fo;
+            const SculptBand a = sculptBand(i, harmonic, count, f0, stereoRatio, false, fo);
+            const SculptBand b = sculptBand(i, harmonic, count, f0, stereoRatio, true, fo);
             auto& gs = sculptGainSmooth[static_cast<std::size_t>(i)];
-            const double target = on ? gainDb : 0.0;
+            const double target = a.on ? gainDb : 0.0;
             double db = gs.step(target, c);
             if (std::abs(db - target) < 1e-3) {
                 gs.snap(target);
                 db = target;
             }
-            const double m = db == 0.0 ? 0.0 : (dbToGain(db) - 1.0) * k;
-            const double gA = SvfCoefs::prewarp(std::min(hzA, kMaxFilterRatio * fo), fo);
-            const double gB = SvfCoefs::prewarp(std::min(hzB, kMaxFilterRatio * fo), fo);
-            sculptCoefsA.setTarget(i, gA, k, m, snap ? 0 : controlOs);
-            sculptCoefsB.setTarget(i, gB, k, m, snap ? 0 : controlOs);
+            const double m = sculptBellMix(db, k);
+            sculptCoefsA.setTarget(i, a.g, k, m, snap ? 0 : controlOs);
+            sculptCoefsB.setTarget(i, b.g, k, m, snap ? 0 : controlOs);
         }
     }
 }
@@ -573,8 +589,8 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     // the loop's at min(reach, kLoopMaxHarmonic) x f0.
     const double f0 = incM * fo;
     const double reachHarmonic = e(ParamId::reach);
-    t[reachG] = SvfCoefs::prewarp(std::min(reachHarmonic * f0, kMaxFilterRatio * fo), fo);
-    t[topG] = SvfCoefs::prewarp(std::min(kTopHarmonicRatio * reachHarmonic * f0, kMaxFilterRatio * fo), fo);
+    t[reachG] = SvfCoefs::prewarp(filterCutoffHz(reachHarmonic, f0, fo), fo);
+    t[topG] = SvfCoefs::prewarp(topCutoffHz(reachHarmonic, f0, fo), fo);
     const double loopHarmonic = std::min(reachHarmonic, kLoopMaxHarmonic);
     t[loopG] = SvfCoefs::prewarp(std::min(loopHarmonic * f0, kMaxFilterRatio * fo), fo);
 
@@ -595,7 +611,7 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     t[shapeA] = e(ParamId::aShape);
     t[shapeB] = e(ParamId::bShape);
     t[filterResO] = e(ParamId::filterRes);
-    t[filterDriveG] = dbToGain(kFilterMaxDriveDb * e(ParamId::filterDrive));
+    t[filterDriveG] = filterDriveGain(e(ParamId::filterDrive));
     t[filterPost_] = std::clamp(sm(filterPosSm), 0.0, 1.0);
 
     // The stack: equal-power gains for its size, Szabo's offsets scaled by
@@ -733,8 +749,9 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     b[ceilingGain] = dbToGain(std::min(0.0, e(ParamId::ceiling)));
     b[limitAmt] = std::clamp(sm(limitOn), 0.0, 1.0);
     b[ampVel] = std::clamp(1.0 - e(ParamId::ampVelocity) * (1.0 - noteVelocity), 0.0, 1.0);
+    // The growl limiter's static threshold: room for the sub's exact steady-state peak.
     const double subPeak = b[subLevel] * lr4LowpassMagnitude(f0, splitHz, fs);
-    b[growlCeiling] = std::max(b[ceilingGain] * kGrowlCeilingMargin - subPeak, kGrowlCeilingFloor);
+    b[growlCeiling] = staging::growlThreshold(subPeak, b[growlLevel]);
     for (std::size_t i = 0; i < baseCount; ++i) {
         if (snap)
             base[i].snap(b[i]);

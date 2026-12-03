@@ -410,6 +410,37 @@ bool Tape::onReadout(float x, float y) const {
     return x < readoutWidth() - context_.px(10.0f) && y > context_.px(12.0f) && y < context_.px(33.0f);
 }
 
+// A value of named steps (a synced rate's note values, a choice read on a scale) is chosen from a list of them,
+// not typed: the click opens the list with the step that plays ticked. One undo step.
+bool Tape::chooseStep() {
+    std::vector<GridTick> steps = grid_ ? grid_() : std::vector<GridTick>{};
+    if (steps.empty() && info().kind == Kind::choice) {
+        for (std::size_t i = 0; i < info().choices.size(); ++i)
+            steps.push_back({static_cast<float>(i), std::string(info().choices[i])});
+    }
+    if (steps.empty())
+        return false;
+    const float now = value();
+    std::size_t current = 0;
+    for (std::size_t i = 1; i < steps.size(); ++i)
+        if (std::abs(steps[i].value - now) < std::abs(steps[current].value - now))
+            current = i;
+    visage::PopupMenu menu;
+    for (std::size_t i = 0; i < steps.size(); ++i)
+        menu.addOption(static_cast<int>(i), steps[i].label).select(i == current);
+    menu.onSelection() = [this, steps](int index) {
+        if (index < 0 || index >= static_cast<int>(steps.size()))
+            return;
+        context_.settle(id());
+        context_.model.begin(id());
+        context_.model.set(id(), steps[static_cast<std::size_t>(index)].value);
+        context_.model.end(id());
+        redraw();
+    };
+    menu.show(this);
+    return true;
+}
+
 void Tape::typeValue() {
     if (!context_.editText)
         return;
@@ -535,7 +566,8 @@ bool Tape::keyPress(const visage::KeyEvent& key) {
         return true;
     }
     if (code == Key::Return && !key.isRepeat() && !dragging_) { // Return types a value
-        typeValue();
+        if (!chooseStep())
+            typeValue();
         return true;
     }
     return ParamFrame::keyPress(key);
@@ -692,7 +724,8 @@ void Tape::mouseUp(const visage::MouseEvent& e) {
     if (typed) { // a click, not a drag, on the number: type a value
         velocity_ = 0.0f;
         context_.model.end(id());
-        typeValue();
+        if (!chooseStep())
+            typeValue();
         return;
     }
     railJumped_ = onRail;
@@ -854,8 +887,12 @@ void Tape::paint(visage::Canvas& canvas) {
                     hi = std::max(hi, v);
                 }
             }
-            const float far = std::clamp(pos + swing * hi, 0.0f, 1.0f);
-            const float near = std::clamp(pos + swing * lo, 0.0f, 1.0f);
+            const auto railEnd = [&](float v) {
+                if (const auto m = ctx.model.moved(id(), value(), r.amount * v))
+                    return railNorm(*m);
+                return std::clamp(pos + swing * v, 0.0f, 1.0f);
+            };
+            const float far = railEnd(hi), near = railEnd(lo);
             const bool lit = ctx.hoverSource == r.source || (depthDrag_ && r.slot == depthSlot_);
             const float yy = ry - ctx.px(3.5f) - ctx.px(3.0f) * static_cast<float>(row++);
             canvas.setColor(lit ? ctx.theme.accent : ctx.theme.inkA(0.62f));
@@ -1000,7 +1037,8 @@ void TokenRow::resized() { strip_.layout(context_, width()); }
 
 void TokenRow::tick() {
     strip_.layout(context_, width());
-    if (strip_.step(context_, static_cast<int>(std::lround(value()))))
+    const bool relevant = !relevant_ || relevant_();
+    if (strip_.step(context_, static_cast<int>(std::lround(value()))) || relevant != drawnRelevant_)
         redraw();
     ParamFrame::tick();
 }
@@ -1028,7 +1066,75 @@ void TokenRow::mouseExit(const visage::MouseEvent& e) {
     setCursorStyle(visage::MouseCursor::Arrow);
 }
 
-void TokenRow::paint(visage::Canvas& canvas) { strip_.draw(canvas, context_, static_cast<int>(std::lround(value()))); }
+void TokenRow::paint(visage::Canvas& canvas) {
+    drawnRelevant_ = !relevant_ || relevant_();
+    strip_.draw(canvas, context_, static_cast<int>(std::lround(value())), drawnRelevant_ ? 1.0f : 0.35f);
+}
+
+// ---------------------------------------------------------------------------------------------
+// ChoiceRow
+
+ChoiceRow::ChoiceRow(Context& context, std::function<std::vector<std::string>()> items, std::function<int()> selected,
+                     std::function<void(int)> pick, float designSize, float designGap, float designPitch)
+    : context_(context), items_(std::move(items)), selected_(std::move(selected)), pick_(std::move(pick)) {
+    strip_.setStyle(designSize, designGap, designPitch);
+    refresh();
+    context_.live.push_back(this);
+}
+
+ChoiceRow::~ChoiceRow() { std::erase(context_.live, static_cast<Live*>(this)); }
+
+void ChoiceRow::refresh() {
+    auto now = items_ ? items_() : std::vector<std::string>{};
+    if (now != shown_) {
+        shown_ = now;
+        strip_.setItems(std::move(now));
+        strip_.layout(context_, width());
+        redraw();
+    }
+}
+
+float ChoiceRow::preferredHeight(float width) {
+    refresh();
+    strip_.layout(context_, width);
+    return strip_.contentHeight(context_);
+}
+
+void ChoiceRow::resized() { strip_.layout(context_, width()); }
+
+void ChoiceRow::tick() {
+    if (!isDrawing())
+        return;
+    refresh();
+    strip_.layout(context_, width());
+    if (strip_.step(context_, selected_ ? selected_() : -1))
+        redraw();
+}
+
+void ChoiceRow::draw(visage::Canvas& canvas) { strip_.draw(canvas, context_, selected_ ? selected_() : -1); }
+
+void ChoiceRow::mouseDown(const visage::MouseEvent& e) {
+    if (e.shouldTriggerPopup())
+        return;
+    const int idx = strip_.hit(e.position.x, e.position.y);
+    if (idx >= 0 && pick_ && (!selected_ || idx != selected_()))
+        pick_(idx);
+}
+
+void ChoiceRow::mouseMove(const visage::MouseEvent& e) {
+    const int idx = strip_.hit(e.position.x, e.position.y);
+    if (idx != strip_.hover()) {
+        strip_.setHover(idx);
+        setCursorStyle(idx >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
+        redraw();
+    }
+}
+
+void ChoiceRow::mouseExit(const visage::MouseEvent&) {
+    strip_.setHover(-1);
+    setCursorStyle(visage::MouseCursor::Arrow);
+    redraw();
+}
 
 // ---------------------------------------------------------------------------------------------
 // Toggle
@@ -1076,6 +1182,7 @@ TabRow::TabRow(Context& context, std::vector<std::string> items, std::function<i
     : context_(context), selected_(std::move(selected)), onSelect_(std::move(onSelect)) {
     strip_.setItems(std::move(items));
     strip_.setStyle(designSize, designGap, 24.0f);
+    setAcceptsKeystrokes(true);
     context_.live.push_back(this);
 }
 
@@ -1130,12 +1237,34 @@ void TabRow::draw(visage::Canvas& canvas) {
             x += w + context_.px(18.0f);
         }
     }
+    if (focusCue_.visible)
+        hba::ui::drawKeyboardFocus(canvas, *this, context_.scale);
 }
 
 void TabRow::mouseDown(const visage::MouseEvent& e) {
     const int idx = strip_.hit(e.position.x - originX(), e.position.y);
     if (idx >= 0 && onSelect_)
         onSelect_(idx);
+}
+
+bool TabRow::keyPress(const visage::KeyEvent& key) {
+    if (key.isMainModifier() || focusCue_.byClick || !onSelect_)
+        return false;
+    const int n = static_cast<int>(strip_.items().size());
+    if (n <= 1)
+        return false;
+    const int cur = std::clamp(selected_ ? selected_() : 0, 0, n - 1);
+    using Key = visage::KeyCode;
+    const auto code = key.keyCode();
+    if (code == Key::Left || code == Key::Up) {
+        onSelect_((cur + n - 1) % n);
+        return true;
+    }
+    if (code == Key::Right || code == Key::Down || code == Key::Space || code == Key::Return) {
+        onSelect_((cur + 1) % n);
+        return true;
+    }
+    return false;
 }
 
 void TabRow::mouseMove(const visage::MouseEvent& e) {

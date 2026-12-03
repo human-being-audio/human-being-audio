@@ -1,0 +1,46 @@
+# Continuum UI interaction walkthrough — verifies every station, hero drag, typing, and zero leaked gestures.
+note on
+tick 10
+
+# 1. Transport view + hero drag (Morph x Pitch Shift)
+focus 0 0
+tick 10
+drag 400 220 680 180 10
+tick 8
+
+# 2. Corpus view + 2D corpus map drag (Brightness x Roughness)
+focus 1 0
+tick 10
+drag 320 260 520 180 10
+tick 8
+
+# 3. Sculpt view + Giant-FFT warp drag
+focus 2 0
+tick 10
+drag 500 220 760 190 10
+tick 8
+
+# 4. Guardrails view (LR4 Mono Sub Shield)
+focus 3 0
+tick 10
+
+# 5. Post Filter & Tilt view
+focus 4 0
+tick 10
+
+# 6. Motion views: Mod 1, Matrix, Responses
+focus 5 0
+tick 8
+focus 5 6
+tick 8
+focus 5 7
+tick 8
+
+# 7. Preset Library overlay
+focus 6 0
+tick 8
+
+# Return cleanly to Transport and test idle repaint discipline
+focus 0 0
+note off
+tick 20

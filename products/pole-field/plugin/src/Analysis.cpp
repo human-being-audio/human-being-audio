@@ -5,61 +5,38 @@
 
 namespace pf {
 
-Analysis::Analysis() { envHistory_.fill(0.0f); }
+Analysis::Analysis() = default;
 
-void Analysis::push(const float* preInMono, const float* leftOut, const float* rightOut, int numSamples) noexcept {
-    core_.pushChannels({leftOut, rightOut, preInMono}, numSamples, preIn, left, right);
+void Analysis::push(const float* inLeft, const float* inRight, const float* outLeft, const float* outRight,
+                    int numSamples) noexcept {
+    in_.pushChannels({inLeft, inRight}, numSamples);
+    out_.pushChannels({outLeft, outRight}, numSamples);
 }
 
-void Analysis::setStatus(const Status& status) noexcept { status_.publish(status); }
-
 void Analysis::snapshotInput(std::vector<float>& destination, double& outSampleRate) {
-    float dummyL = 0.0f, dummyR = 0.0f;
-    core_.drainQueue(left, right, dummyL, dummyR);
+    float peakL = 0.0f, peakR = 0.0f;
+    in_.drainQueue(0, 1, peakL, peakR);
     outSampleRate = sampleRate_.load(std::memory_order_relaxed);
     destination.resize(static_cast<std::size_t>(kHistorySize));
     for (int i = 0; i < kHistorySize; ++i)
-        destination[static_cast<std::size_t>(i)] = core_.history(preIn, kHistorySize - 1 - i);
+        destination[static_cast<std::size_t>(i)] =
+            0.5f * (in_.history(0, kHistorySize - 1 - i) + in_.history(1, kHistorySize - 1 - i));
 }
 
 void Analysis::update(ui::Visuals& visuals, float seconds) {
-    float peakLeft = 0.0f, peakRight = 0.0f;
-    core_.drainQueue(left, right, peakLeft, peakRight);
-
     const double sampleRate = sampleRate_.load(std::memory_order_relaxed);
-    core_.computeStereo(left, right, visuals.gonioLeft, visuals.gonioRight, visuals.correlation);
-    core_.computeSpectrum(left, right, sampleRate, seconds, visuals.spectrumDb);
-    core_.updatePeakMeters(peakLeft, peakRight, seconds, visuals.peakDbLeft, visuals.peakDbRight);
-
-    const Status status = status_.read();
-    visuals.sampleRate = sampleRate;
-    visuals.osFactor = status.osFactor;
-    visuals.gainReductionDb = status.gainReductionDb;
-    visuals.ppq = status.ppq;
-    visuals.notePpq = status.notePpq;
-    visuals.freeSec = status.freeSec;
-    visuals.noteSec = status.noteSec;
-    visuals.lanePhase = status.lanePhase;
-    visuals.laneValue = status.laneValue;
-
-    const auto& eff = status.effective;
-    visuals.effMorphX = eff.morphX;
-    visuals.effMorphY = eff.morphY;
-    visuals.effMorphZ = eff.morphZ;
-    visuals.effFreq = eff.freq;
-    visuals.effRes = eff.res;
-    visuals.effDrive = eff.drive;
-    visuals.effTransform = eff.transform;
-    visuals.effSpread = eff.spread;
-    visuals.effFmAmount = eff.fmAmount;
-    visuals.envLevel = eff.envLevel;
-    visuals.midiShiftSt = eff.midiShiftSt;
-    visuals.activeNote = eff.activeNote;
-
-    // Shift scrolling envelope history left by one frame.
-    std::rotate(envHistory_.begin(), envHistory_.begin() + 1, envHistory_.end());
-    envHistory_.back() = visuals.envLevel;
-    visuals.envHistory = envHistory_;
+    float inL = 0.0f, inR = 0.0f, outL = 0.0f, outR = 0.0f;
+    in_.drainQueue(0, 1, inL, inR);
+    out_.drainQueue(0, 1, outL, outR);
+    in_.computeSpectrum(0, 1, sampleRate, seconds, visuals.inputSpectrumDb);
+    out_.computeSpectrum(0, 1, sampleRate, seconds, visuals.spectrumDb);
+    in_.updatePeakMeters(inL, inR, seconds, visuals.inPeakDbLeft, visuals.inPeakDbRight);
+    out_.updatePeakMeters(outL, outR, seconds, visuals.peakDbLeft, visuals.peakDbRight);
+    visuals.engine = telemetry_.read();
+    visuals.gainReductionDb = visuals.engine.gainReductionDb;
+    visuals.latencySamples = latency_.load(std::memory_order_relaxed);
+    std::rotate(visuals.envHistory.begin(), visuals.envHistory.begin() + 1, visuals.envHistory.end());
+    visuals.envHistory.back() = visuals.engine.envLevel;
 }
 
 } // namespace pf

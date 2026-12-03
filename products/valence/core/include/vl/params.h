@@ -5,6 +5,7 @@
 #include "vl/nonblocking.h"
 
 #include <hba/dsp/curve.h>
+#include <hba/dsp/lane_math.h>
 
 #include <array>
 #include <cmath>
@@ -80,6 +81,18 @@ enum class FilterRouting : std::uint8_t {
     split = 3,
 };
 
+// Filter Balance mixes the two filters' outputs: -1 is Filter 1's alone, +1 Filter 2's alone, Centre half
+// of each (a linear crossfade). In Serial 4 the two outputs are taps of one chain (after Filter 1, after
+// Filter 2, which filters Filter 1's output); in Parallel and Split they are two filters side by side.
+// Serial 6 always runs Filter 2 after its six-pole stage, so Balance does nothing there.
+constexpr bool filterBalanceApplies(FilterRouting routing) noexcept { return routing != FilterRouting::serial6; }
+
+// Filter 2's share of the output (0..1) at a balance of -1..1; Filter 1 has the rest.
+constexpr double filterBalanceShare(double balance) noexcept {
+    const double share = 0.5 * (balance + 1.0);
+    return share < 0.0 ? 0.0 : (share > 1.0 ? 1.0 : share);
+}
+
 enum class SatType : std::uint8_t {
     off = 0,
     lightAsym = 1,
@@ -111,38 +124,15 @@ enum class CharacterMode : std::uint8_t {
     speakerCab = 7,
 };
 
-enum class LfoShape : std::uint8_t {
-    sine = 0,
-    triangle = 1,
-    saw = 2,
-    square = 3,
-    sampleHold = 4,
-    syncSine = 5,
-    syncTriangle = 6,
-    syncSaw = 7,
-    syncSquare = 8,
-    syncSampleHold = 9,
-    custom = 10,
-    syncCustom = 11,
-};
-
-inline constexpr bool isLfoSynced(int shapeIdx) noexcept VL_NONBLOCKING {
-    return (shapeIdx >= 5 && shapeIdx <= 9) || shapeIdx == 11;
-}
-
-inline constexpr bool isLfoCustom(int shapeIdx) noexcept VL_NONBLOCKING { return shapeIdx == 10 || shapeIdx == 11; }
+// The two LFOs play the studio's shared lane shapes, modes and musical time (hba/dsp/lane_math.h), the same
+// ones Tract Form's modulators play: a Shape or Mode choice's index is the LaneWaveform or LaneMode it names.
+using LfoShape = hba::dsp::LaneWaveform;
+using LfoMode = hba::dsp::LaneMode;
 
 inline constexpr int kLfoLaneCount = 2;
 using LfoCurves = std::array<hba::dsp::Curve, kLfoLaneCount>;
 
 LfoCurves defaultLfoCurves() noexcept;
-double lfoRateToBeats(float rateHz) noexcept VL_NONBLOCKING;
-std::string_view formatSyncDivision(float rateHz) noexcept;
-
-// A synced LFO's rate control picks one of these note values; each has a rate value that selects it.
-inline constexpr int kSyncDivisionCount = 14;
-float syncDivisionRate(int index) noexcept;
-std::string_view syncDivisionLabel(int index) noexcept;
 
 enum class Lfo1Dest : std::uint8_t {
     cutoff1 = 0,
@@ -267,7 +257,14 @@ enum class ModDest : std::uint8_t {
     glide = 42,
     level = 43,
     monoSubHz = 44,
-    count = 45,
+    // The LFOs' musical time (after the rest, so saved matrices keep their meaning).
+    lfo1Speed = 45,
+    lfo1Phase = 46,
+    lfo1Swing = 47,
+    lfo2Speed = 48,
+    lfo2Phase = 49,
+    lfo2Swing = 50,
+    count = 51,
 };
 
 // A route: its source, bent by its response map, times its amount, times the destination's reach. The map
@@ -357,17 +354,33 @@ enum class ParamId : std::size_t {
     filtSustain,
     filtRelease,
 
-    // Dual LFOs (50..57)
+    // The two LFOs (50..73): twelve controls each, in LfoField's order
     lfo1Shape,
+    lfo1Mode,
+    lfo1Length,
+    lfo1Feel,
     lfo1Rate,
+    lfo1Speed,
+    lfo1Phase,
+    lfo1Swing,
+    lfo1Sustain,
+    lfo1Loop,
     lfo1Dest,
     lfo1Amt,
     lfo2Shape,
+    lfo2Mode,
+    lfo2Length,
+    lfo2Feel,
     lfo2Rate,
+    lfo2Speed,
+    lfo2Phase,
+    lfo2Swing,
+    lfo2Sustain,
+    lfo2Loop,
     lfo2Dest,
     lfo2Amt,
 
-    // Master FX Rack (58..64)
+    // Master FX Rack (74..80)
     phaserMix,
     phaserRate,
     chorusMix,
@@ -376,7 +389,7 @@ enum class ParamId : std::size_t {
     reverbMix,
     reverbDecay,
 
-    // Playability, Quality & Master Output (65..71)
+    // Playability, Quality & Master Output (81..87)
     playMode,
     glide,
     bendRange,
@@ -389,6 +402,32 @@ enum class ParamId : std::size_t {
 };
 
 inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
+
+// An LFO's controls, in the order each LFO lists them.
+enum class LfoField : std::uint8_t {
+    shape,   // LfoShape
+    mode,    // LfoMode: Sync, Retrig, Envelope, Free, Free R
+    length,  // a straight note value, hba::dsp::kLaneLengthLabels
+    feel,    // Straight, Dotted, Triplet
+    rate,    // Hz, for Free and Free R
+    speed,   // reads the cycle faster or slower in hba::dsp::kLaneSpeeds' steps
+    phase,   // degrees
+    swing,   // 0.5 (straight) .. 0.75
+    sustain, // Envelope: where the cycle holds while the note is held
+    loop,    // Envelope: run from the start to the sustain and round again while held
+    dest,
+    depth,
+    count
+};
+inline constexpr int kLfoFieldCount = static_cast<int>(LfoField::count);
+
+constexpr ParamId lfoParam(int lane, LfoField field) noexcept {
+    return static_cast<ParamId>(static_cast<int>(ParamId::lfo1Shape) + (lane > 0 ? kLfoFieldCount : 0) +
+                                static_cast<int>(field));
+}
+static_assert(lfoParam(0, LfoField::depth) == ParamId::lfo1Amt && lfoParam(1, LfoField::shape) == ParamId::lfo2Shape &&
+                  lfoParam(1, LfoField::depth) == ParamId::lfo2Amt,
+              "each LFO lists its controls in LfoField's order");
 
 // What a matrix destination moves and how far. `reach` is the swing of a route at full depth: in
 // octaves for a parameter on a logarithmic scale (cutoffs, times, rates), otherwise in the
@@ -493,6 +532,19 @@ constexpr ModDestInfo modDestInfo(ModDest d) noexcept {
         return {ParamId::outputGain, 24.0};
     case ModDest::monoSubHz:
         return {ParamId::monoSubHz, 1.5, false};
+    // Speed moves in octaves and plays the step it lands nearest; phase in degrees; swing in its own units.
+    case ModDest::lfo1Speed:
+        return {ParamId::lfo1Speed, 2.0, false};
+    case ModDest::lfo1Phase:
+        return {ParamId::lfo1Phase, 180.0, false};
+    case ModDest::lfo1Swing:
+        return {ParamId::lfo1Swing, 0.125, false};
+    case ModDest::lfo2Speed:
+        return {ParamId::lfo2Speed, 2.0, false};
+    case ModDest::lfo2Phase:
+        return {ParamId::lfo2Phase, 180.0, false};
+    case ModDest::lfo2Swing:
+        return {ParamId::lfo2Swing, 0.125, false};
     case ModDest::count:
         break;
     }
@@ -524,6 +576,7 @@ struct ParamSpec {
 };
 
 extern const std::array<ParamSpec, kParamCount> kParams;
+struct Params;
 inline constexpr std::size_t kMaxAutomatable = 64;
 
 inline const ParamSpec& spec(ParamId id) noexcept VL_NONBLOCKING { return kParams[static_cast<std::size_t>(id)]; }
@@ -534,8 +587,9 @@ float clampToRange(const ParamSpec& s, float real) noexcept VL_NONBLOCKING;
 float toNormalised(const ParamSpec& s, float real) noexcept VL_NONBLOCKING;
 float fromNormalised(const ParamSpec& s, float norm) noexcept VL_NONBLOCKING;
 std::string formatValue(const ParamSpec& s, float real);
-// A typed value, read the way formatValue writes it ("2.4k", "350 ms", "-3 dB", "40%", "On", a choice's
-// name). Clamped to the range; nothing if it cannot be read.
+// A typed value, read the way formatValue writes it ("2.4k", "350 ms", "-3 dB", "40%", "On", "90°", a
+// choice's name; an LFO's speed as its step, "×2" or "÷1.5"). Clamped to the range; nothing if it cannot be
+// read.
 std::optional<float> parseValueText(const ParamSpec& s, std::string_view text);
 
 struct Params {
@@ -561,5 +615,25 @@ struct Params {
         return v < 0 ? 0 : (v >= n ? n - 1 : v);
     }
 };
+
+// What the matrix adds to an LFO's time, in each destination's own units: octaves of rate and of speed,
+// degrees of phase, and swing.
+struct LfoTimeMods {
+    double rateOctaves = 0.0;
+    double speedOctaves = 0.0;
+    double phaseDeg = 0.0;
+    double swing = 0.0;
+};
+
+// When LFO `lane` plays (hba::dsp::LaneTime): its mode; one cycle in quarter notes, the length stretched by
+// the feel and read at the speed's step; the straight length the shape is drawn on; its free rate in Hz
+// times the speed's step; the step, feel, swing and phase; and the Envelope mode's sustain and loop. The
+// engine plays it and the editor draws it, so both read this one definition: as the controls set it, or with
+// what the matrix adds (the engine's, every sample).
+hba::dsp::LaneTime lfoTime(const Params& params, int lane) noexcept VL_NONBLOCKING;
+hba::dsp::LaneTime lfoTime(const Params& params, int lane, const LfoTimeMods& mods) noexcept VL_NONBLOCKING;
+
+// The fastest an LFO's free rate goes under its routes, before its speed.
+inline constexpr double kLfoMaxModHz = 30.0;
 
 } // namespace vl

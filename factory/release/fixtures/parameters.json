@@ -1,7 +1,7 @@
 {
   "livecut-redux": {
-    "max_amp": 0.89,
-    "min_amp": 0.74
+    "gain_high": 0.89,
+    "gain_low": 0.74
   },
   "tract-form": {
     "coupling": 0.42,
@@ -42,5 +42,9 @@
   "valence": {
     "cutoff_1": 0.64,
     "drive": 0.58
+  },
+  "continuum": {
+    "morph": 0.73,
+    "brightness": 0.62
   }
 }

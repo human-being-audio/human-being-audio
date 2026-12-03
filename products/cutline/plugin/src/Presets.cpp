@@ -25,8 +25,8 @@ std::ptrdiff_t categoryRank(const std::string& category) {
 
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Cutline", "Presets"); }
 
-Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, PatternStore& patterns)
-    : state_(state), curves_(curves), patterns_(patterns) {
+Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, PatternStore& patterns, Matrix& matrix)
+    : state_(state), curves_(curves), patterns_(patterns), matrix_(matrix) {
     scan();
 }
 
@@ -60,6 +60,8 @@ void Presets::load(int index) {
             parameter->setValueNotifyingHost(parameter->convertTo0to1(preset.params.values[i]));
     }
     curves_.setAll(preset.curves);
+    matrix_.setRoutes(preset.routes);
+    matrix_.setMacroNames(preset.macroNames);
     patterns_.set(preset.bank);
     setCurrentName(preset.name);
 }
@@ -83,6 +85,8 @@ bool Presets::save(const juce::String& name) {
             preset.params.values[i] = parameter->convertFrom0to1(parameter->getValue());
     }
     preset.curves = curves_.all();
+    preset.routes = matrix_.routes();
+    preset.macroNames = matrix_.macroNames();
     preset.bank = patterns_.bank();
 
     const auto directory = userDirectory();

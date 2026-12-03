@@ -1,11 +1,123 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "Loop Fold",
-    "category": "Pad",
-    "surface": "Pad",
-    "padProgram": "Loops",
-    "padX": 0.48,
-    "padY": 0.76,
-    "padQuantize": "Bar",
-    "subAnchor": 90.0,
-    "limiter": true
+    "category": "Perform",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "phraseMin": 1.0,
+        "phraseMax": 2.0,
+        "procedure": "Loops",
+        "seed": 707.0,
+        "grid": "16",
+        "loopLength": "1/2 bar",
+        "loopDepth": 3.0,
+        "quantize": "Bar",
+        "straight": false,
+        "subAnchor": 90.0,
+        "limiter": true,
+        "shiftOn": true,
+        "shiftMode": "Shift",
+        "shiftHz": 120.0,
+        "shiftMix": 0.0,
+        "transientOn": true,
+        "transientSustain": 12.0,
+        "transientTime": 120.0,
+        "transientMix": 0.0
+    },
+    "macroNames": [
+        "Shift",
+        "Unfold",
+        "Metal",
+        "Phaser",
+        "Climb",
+        "Loose",
+        "Dry",
+        "Room"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "shiftMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "loopDepth",
+            "amount": -1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 3",
+            "dest": "shiftMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "shiftHz",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shiftMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shiftHz",
+            "amount": -0.22
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shiftMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shiftRepeat",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "subAnchor",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "mix",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "transientMix",
+            "amount": 1.0
+        }
+    ]
 }

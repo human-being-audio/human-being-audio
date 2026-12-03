@@ -8,6 +8,8 @@
 
 namespace vl {
 
+// The host's parameters: the text a host shows and reads back is formatValue's and parseValueText's (an LFO's
+// rate is always its free rate in Hz; its note value is its Length, its speed shows the step it plays).
 juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout();
 
 class ParameterValues {

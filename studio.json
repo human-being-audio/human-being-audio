@@ -90,6 +90,14 @@
       "manufacturerCode": "Hbmu",
       "pluginCode": "Vlnc",
       "license": "AGPL-3.0-or-later"
+    },
+    "continuum": {
+      "name": "Continuum",
+      "artifacts": "plugin/Continuum_artefacts/Release",
+      "bundle": "com.humanbeingmusic.continuum",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Cntm",
+      "license": "AGPL-3.0-or-later"
     }
   }
 }

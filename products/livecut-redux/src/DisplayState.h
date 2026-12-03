@@ -15,17 +15,11 @@
 namespace livecut
 {
 
-// What the editor shows about the cutter. The audio thread writes it at the end
-// of every block and the editor reads it on a timer. Each field is atomic on its
-// own, so a read may mix neighbouring blocks, which a display can tolerate.
-struct DisplayState
-{
-    static constexpr std::size_t waveformBins = 128;
-
-    std::atomic<int> padActiveProgram{0}, padPendingProgram{-1};
-    std::atomic<bool> padEngaged{false};
-    std::atomic<std::uint8_t> midiPadMask{0};
-
+// The processor's status, beside the editor's telemetry (lc::Telemetry): the stream, Hold, Studio's transforms,
+// the readers, the resonator and the spectral engine, for status text and tests. The audio thread writes it at
+// the end of every block. Each field is atomic on its own, so a read may mix neighbouring blocks, which a status
+// line can tolerate.
+struct DisplayState {
     enum class Status
     {
         waitingForHost, // the host is stopped or doesn't report its transport
@@ -67,13 +61,6 @@ struct DisplayState
     std::atomic<spectral::Fault> spectralFault { spectral::Fault::none };
     std::atomic<bool> spectralConfigured { false };
     std::atomic<int> spectralFftSize { 0 }, spectralHop { 0 }, spectralDelay { 0 };
-
-    // Lock-free real-time visualization telemetry (input waveform, slice markers, output peak & limiter GR).
-    std::array<std::atomic<float>, waveformBins> waveform{};
-    std::array<std::atomic<float>, waveformBins> sliceMarks{};
-    std::atomic<float> outputPeakL{0.0f};
-    std::atomic<float> outputPeakR{0.0f};
-    std::atomic<float> limiterGrDb{0.0f};
 
     static_assert (std::atomic<Status>::is_always_lock_free);
     static_assert (std::atomic<double>::is_always_lock_free);

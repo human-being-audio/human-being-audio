@@ -1,0 +1,47 @@
+{
+ "accent": "#7ea2f4",
+ "caps": {
+  "title": {
+   "type": "title",
+   "word": [
+    "Cut",
+    "line"
+   ],
+   "sub": "Drum sequencer and MIDI slicer: the grid is what plays."
+  },
+  "context": {
+   "type": "lower",
+   "kicker": "Rollers · Ableton Live 12",
+   "title": "A groove on the grid",
+   "desc": "Cutline plays Rollers through its built-in audition kit while Live automates the Build macro and the scene."
+  },
+  "rollers": {
+   "type": "lower",
+   "kicker": "Groove page · Build macro",
+   "title": "Rollers",
+   "desc": "Build opens Motion 1, an eight-bar ramp onto Density: the grid fills to every Detail hit, then starts again from Core at bar 9."
+  },
+  "amen": {
+   "type": "lower",
+   "color": "#9b8cff",
+   "kicker": "PLAY pad · Amen",
+   "title": "Rolls on the pad",
+   "desc": "Automation plays the pad: a snare roll from 1/16 to 1/32, double time without the kick, a hat roll in triplets."
+  },
+  "slicer": {
+   "type": "lower",
+   "color": "#5fcfe8",
+   "kicker": "MIDI Slicer · UKG Chord Stabs",
+   "title": "Chords, sliced",
+   "desc": "Fm(add9) and Dbmaj7, held in a clip, play through the 16-step gate: Stab Chop, then Strum / Flam, then Break Arp."
+  },
+  "end": {
+   "type": "end",
+   "word": [
+    "Cut",
+    "line"
+   ],
+   "sub": "Drum sequencer & MIDI slicer."
+  }
+ }
+}

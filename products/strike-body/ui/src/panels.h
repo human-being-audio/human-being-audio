@@ -1,24 +1,40 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// The editor's parts. Each is a kit panel whose context is Strike Body's own.
 #pragma once
 
 #include "theme.h"
 
-#include <visage/ui.h>
+#include <hba/kit/context.h>
+#include <hba/kit/top_bar.h>
+#include <hba/kit/voicing.h>
 
+#include <functional>
 #include <memory>
 
 namespace sb::ui {
 
-class Panel : public visage::Frame {
+// A frame that ticks with the editor and owns its children, seeing Strike Body's context.
+class Panel : public hba::kit::Panel {
   public:
-    explicit Panel(Context& ctx) : context_(ctx) {}
+    explicit Panel(Context& context) : hba::kit::Panel(context), context_(context) {}
 
   protected:
-    Context& context_;
+    Context& context_; // the kit's, as Strike Body's
 };
 
-std::unique_ptr<Panel> makeStagePanel(Context& ctx);
-std::unique_ptr<Panel> makeMacroPanel(Context& ctx);
-std::unique_ptr<Panel> makeRackPanel(Context& ctx);
+// Strike Body's voicing in the kit's standard words: VOICE is how hits choke, KEYS what the keys play.
+inline hba::kit::Voicing voicing() {
+    hba::kit::Voicing v;
+    v.mode = static_cast<int>(ParamId::chokeMode);
+    v.keys = static_cast<int>(ParamId::keyTrack);
+    v.quality = static_cast<int>(ParamId::quality);
+    return v;
+}
+
+std::unique_ptr<Panel> makeStage(Context& context); // the hit and the stations
+std::unique_ptr<Panel> makeDeck(Context& context);  // the focused station's page
+std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context);
+std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);
+hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout);
 
 } // namespace sb::ui

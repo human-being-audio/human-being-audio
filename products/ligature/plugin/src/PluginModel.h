@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// The editor's model over the processor (message thread only): the document, the host parameters with their
+// gestures, the performance commands, the engine's telemetry once a frame, presets, and the player's favourites and
+// saved shapes from their user library.
 #pragma once
 
 #include "PluginProcessor.h"
 #include "lg/ui/model.h"
+
+#include <hba/host/user_library.h>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -19,24 +24,17 @@ class PluginModel final : public ui::Model {
     void edit(const std::function<void(Document&)>& change) override;
     void editLive(const std::function<void(Document&)>& change) override;
 
+    float hostValue(ParamId id) const override { return processor_.paramValue(id); }
+    void hostBegin(ParamId id) override;
+    void hostSet(ParamId id, float real) override;
+    void hostEnd(ParamId id) override;
+
     void launch(int section, bool direct) override;
     void fire(int bridge) override;
     void hold(int bridge, bool down) override;
     void togglePreview(ItemRef from) override;
-    int land() const override;
-    void setLand(int bars) override;
-    bool beat() const override;
-    void setBeat(bool on) override;
-    bool audition() const override { return processor_.paramValue(ParamId::audition) >= 0.5f; }
-    void setAudition(bool on) override { processor_.setParamValue(ParamId::audition, on ? 1.0f : 0.0f); }
-    bool studioVoices() const override { return processor_.paramValue(ParamId::voices) >= 0.5f; }
-    void setStudioVoices(bool on) override { processor_.setParamValue(ParamId::voices, on ? 1.0f : 0.0f); }
     void auditionChord(ItemRef item, int span) override;
 
-    int outputRole() const override { return processor_.outputRole(); }
-    void setOutputRole(int role) override { processor_.setOutputRole(role); }
-    int linkGroup() const override { return processor_.linkGroup(); }
-    void setLinkGroup(int group) override { processor_.setLinkGroup(group); }
     bool leaderFound() const override { return processor_.leaderFound(); }
     int linkedSatelliteCount() const override { return processor_.linkedSatelliteCount(); }
     std::optional<Chord> playedChord() const override { return processor_.playedChord(); }
@@ -47,22 +45,27 @@ class PluginModel final : public ui::Model {
     void toggleRiffCapture(int section) override { processor_.toggleRiffCapture(section); }
 
     void refreshVisuals() override;
-    const EngineTelemetry& telemetry() override { return telemetry_; }
+    const EngineTelemetry& telemetry() const override { return telemetry_; }
 
     void dragMidi(ui::DragScope scope, ItemRef item, std::optional<Role> role) override;
     std::string exportStatus() const override { return status_; }
 
     std::string presetName() const override { return processor_.presetName(); }
-    std::vector<ui::PresetInfo> presets() const override;
+    std::vector<hba::kit::PresetInfo> presets() const override;
     void loadPreset(int index) override;
     void stepPreset(int delta) override;
     void savePreset() override;
+    bool presetJson(int index, std::string& json) const override;
 
-    bool canUndo() const override { return processor_.document().canUndo(); }
-    bool canRedo() const override { return processor_.document().canRedo(); }
+    std::vector<std::string> favourites() const override { return library_.favourites(); }
+    bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
+    std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
+    bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
+    hba::kit::ShapeLibrary shapeLibrary() const override { return library_.shapeLibrary(); }
+    bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override { return library_.setShapeLibrary(library); }
+
     void undo() override;
     void redo() override;
-    bool isSlotB() const override { return processor_.document().isSlotB(); }
     void toggleAB() override;
     void copyAB() override;
 
@@ -79,6 +82,7 @@ class PluginModel final : public ui::Model {
     std::unique_ptr<juce::AlertWindow> saveDialog_;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
     juce::Component* dragSource_ = nullptr;
+    hba::host::UserLibrary library_{"Ligature"};
 };
 
 } // namespace lg

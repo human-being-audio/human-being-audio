@@ -14,7 +14,6 @@
 #include <tg/preset.h>
 
 #include <hba/dsp/limiter.h>
-#include <hba/dsp/oscillator.h>
 #include <hba/dsp/random.h>
 #include <hba/dsp/svf.h>
 
@@ -402,8 +401,6 @@ void neutraliseGlide(tg::Params& p) noexcept {
     p.set(ParamId::padHold, 0.0f);
     p.set(ParamId::bypass, 0.0f);
     p.set(ParamId::subAnchor, 0.0f); // the bass part owns the sub
-    p.set(ParamId::lane1Depth, 0.0f);
-    p.set(ParamId::lane2Depth, 0.0f);
 }
 
 } // namespace
@@ -504,28 +501,29 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
         neutraliseGlide(part->params);
         if (part->chordal) {
             // Warm, focused organ/keys bed: dry enough that stabs and bridges never smear together.
-            part->params.set(tg::ParamId::space, 8.0f);
-            part->params.set(tg::ParamId::drive, 6.0f);
+            part->params.set(tg::ParamId::space, 0.08f);
+            part->params.set(tg::ParamId::drive, 0.06f);
             part->params.set(tg::ParamId::detune, 3.5f);
-            part->params.set(tg::ParamId::width, 52.0f);
+            part->params.set(tg::ParamId::width, 0.52f);
             part->params.set(tg::ParamId::filterHz, 2100.0f);
-            part->params.set(tg::ParamId::filterRes, 8.0f);
-            part->params.set(tg::ParamId::attackMs, 6.0f);
-            part->params.set(tg::ParamId::releaseMs, 95.0f);
+            part->params.set(tg::ParamId::filterRes, 0.08f);
+            part->params.set(tg::ParamId::attackMs, 13.8155f);  // to 90%: a 6 ms time constant
+            part->params.set(tg::ParamId::releaseMs, 656.237f); // to -60 dB: a 95 ms time constant
         } else {
             // Crisp, centered glass-bell lead that floats clearly above the chord bed.
-            part->params.set(tg::ParamId::space, 10.0f);
-            part->params.set(tg::ParamId::drive, 6.0f);
+            part->params.set(tg::ParamId::space, 0.10f);
+            part->params.set(tg::ParamId::drive, 0.06f);
             part->params.set(tg::ParamId::detune, 2.0f);
-            part->params.set(tg::ParamId::width, 18.0f);
+            part->params.set(tg::ParamId::width, 0.18f);
             part->params.set(tg::ParamId::filterHz, 4600.0f);
-            part->params.set(tg::ParamId::filterRes, 8.0f);
-            part->params.set(tg::ParamId::attackMs, 4.0f);
-            part->params.set(tg::ParamId::releaseMs, 105.0f);
+            part->params.set(tg::ParamId::filterRes, 0.08f);
+            part->params.set(tg::ParamId::attackMs, 9.21034f);  // to 90%: a 4 ms time constant
+            part->params.set(tg::ParamId::releaseMs, 725.314f); // to -60 dB: a 105 ms time constant
         }
         part->engine.prepare(sr, block, kOversampling);
+        part->engine.setRoutes({}); // every pitch from the scene matrix, nothing moving it
         if (preset)
-            part->engine.setLaneCurves(preset->curves);
+            part->engine.setModCurves(preset->curves);
     }
 
     const auto bass = ln::parsePreset(voice_presets::bass());
@@ -543,33 +541,35 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
     m.bassParams[ln::ParamId::filt1Hz] = 360.0f;
     m.bassParams[ln::ParamId::filt2Hz] = 720.0f;
     m.bassParams[ln::ParamId::drive] = 0.18f;
-    m.bassParams[ln::ParamId::postDrive] = 0.06f;
     m.bassParams[ln::ParamId::release] = 52.0f;
-    m.bassParams[ln::ParamId::lane1On] = 0.0f;
-    m.bassParams[ln::ParamId::lane2On] = 0.0f;
+    m.bassParams[ln::ParamId::motion] = 0.0f;
+    for (int mod = 0; mod < ln::kModCount; ++mod)
+        m.bassParams[ln::modParam(mod, ln::ModField::on)] = 0.0f;
     m.bass.prepare(sr, block, kOversampling);
     if (bass)
-        m.bass.setLaneCurves(bass->curves);
+        m.bass.setModCurves(bass->curves);
+    m.bass.setRoutes(ln::ModRoutes{});
 
     const auto arp = sb::parsePresetJson(voice_presets::arp());
     loaded = loaded && arp.has_value();
     m.arpParams = arp ? arp->params : sb::Params::defaults();
     m.arpParams.set(sb::ParamId::keyTrack, static_cast<float>(sb::KeyTrackMode::chromatic));
-    m.arpParams.set(sb::ParamId::chokeMode, static_cast<float>(sb::ChokeMode::poly4x));
+    m.arpParams.set(sb::ParamId::chokeMode, static_cast<float>(sb::ChokeMode::poly4));
     m.arpParams.set(sb::ParamId::humanize, 0.0f);
     // Pure harmonic chromatic pluck (kalimba/marimba): no pitch-drop sweep, minimal inharmonic shell, dry and crisp.
     m.arpParams.set(sb::ParamId::pitchDrop, 0.0f);
-    m.arpParams.set(sb::ParamId::bodyLevel, 88.0f);
-    m.arpParams.set(sb::ParamId::bodyFm, 16.0f);
+    // (Strike Body's percentages are 0..1, its decays the time to -60 dB: kLn1000 time constants.)
+    m.arpParams.set(sb::ParamId::bodyLevel, 0.88f);
+    m.arpParams.set(sb::ParamId::bodyFm, 0.16f);
     m.arpParams.set(sb::ParamId::bodyFmRatio, 2.0f);
-    m.arpParams.set(sb::ParamId::bodyDecay, 125.0f);
-    m.arpParams.set(sb::ParamId::shellLevel, 14.0f);
-    m.arpParams.set(sb::ParamId::shellDecay, 50.0f);
-    m.arpParams.set(sb::ParamId::shellDamp, 68.0f);
+    m.arpParams.set(sb::ParamId::bodyDecay, static_cast<float>(125.0 * sb::kLn1000));
+    m.arpParams.set(sb::ParamId::shellLevel, 0.14f);
+    m.arpParams.set(sb::ParamId::shellDecay, static_cast<float>(50.0 * sb::kLn1000));
+    m.arpParams.set(sb::ParamId::shellDamp, 0.68f);
     m.arpParams.set(sb::ParamId::wireLevel, 0.0f);
-    m.arpParams.set(sb::ParamId::clickAmt, 14.0f);
-    m.arpParams.set(sb::ParamId::roomAmt, 6.0f);
-    m.arpParams.set(sb::ParamId::drive, 4.0f);
+    m.arpParams.set(sb::ParamId::clickAmt, 0.14f);
+    m.arpParams.set(sb::ParamId::roomAmt, 0.06f);
+    m.arpParams.set(sb::ParamId::drive, 0.04f);
     m.arpParams.set(sb::ParamId::disperserAmt, 0.0f);
     m.arp.prepare(sr, block, kOversampling);
 
@@ -583,12 +583,12 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
     m.clapParams.set(sb::ParamId::roomAmt, 0.0f);
     m.clapParams.set(sb::ParamId::drive, 0.0f);
     m.clapParams.set(sb::ParamId::disperserAmt, 0.0f);
-    m.clapParams.set(sb::ParamId::bodyLevel, 28.0f);
-    m.clapParams.set(sb::ParamId::bodyDecay, 22.0f);
-    m.clapParams.set(sb::ParamId::shellLevel, 65.0f);
-    m.clapParams.set(sb::ParamId::shellDecay, 24.0f);
-    m.clapParams.set(sb::ParamId::shellDamp, 75.0f);
-    m.clapParams.set(sb::ParamId::clickAmt, 36.0f);
+    m.clapParams.set(sb::ParamId::bodyLevel, 0.28f);
+    m.clapParams.set(sb::ParamId::bodyDecay, static_cast<float>(22.0 * sb::kLn1000));
+    m.clapParams.set(sb::ParamId::shellLevel, 0.65f);
+    m.clapParams.set(sb::ParamId::shellDecay, static_cast<float>(24.0 * sb::kLn1000));
+    m.clapParams.set(sb::ParamId::shellDamp, 0.75f);
+    m.clapParams.set(sb::ParamId::clickAmt, 0.36f);
     m.clap.prepare(sr, block, kOversampling);
 
     const auto kick = dt::parsePreset(voice_presets::kick());
@@ -603,10 +603,8 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
     m.kickParams[dt::ParamId::drive] = 0.0f;
     m.kickParams[dt::ParamId::clickAmt] = 0.14f;
     m.kick.prepare(sr, block, kOversampling);
-    if (kick) {
-        m.kick.setCurves(kick->pitchCurve, kick->ampCurve);
-        m.kick.setPattern(kick->pattern);
-    }
+    if (kick)
+        m.kick.setPatch(kick->patch());
 
     m.hat.prepare(sr);
 

@@ -1,21 +1,95 @@
 {
+    "format": "livecut-redux-preset",
+    "version": 3,
     "name": "WarpCut Drill",
     "category": "Glitch",
-    "surface": "Classic",
-    "procedure": "WarpCut",
-    "subdivision": "16",
-    "seed": 13,
-    "minPhraseBars": 1,
-    "maxPhraseBars": 2,
-    "fade": 2.0,
-    "straightChance": 0.15,
-    "regularChance": 0.45,
-    "ritardChance": 0.65,
-    "accel": 0.84,
-    "minPitch": -700.0,
-    "maxPitch": 1200.0,
-    "minPan": -0.65,
-    "maxPan": 0.65,
-    "subAnchor": 100.0,
-    "limiter": true
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "WarpCut",
+        "grid": "16",
+        "phraseMin": 1.0,
+        "phraseMax": 2.0,
+        "seed": 13.0,
+        "fade": 2.0,
+        "warpSlices": 0.15,
+        "warpEven": 0.45,
+        "warpRitard": 0.65,
+        "warpAccel": 0.84,
+        "panMin": -0.65,
+        "panMax": 0.65,
+        "pitchMin": -700.0,
+        "pitchMax": 1200.0,
+        "subAnchor": 100.0,
+        "limiter": true
+    },
+    "macroNames": [
+        "Drill",
+        "Slices",
+        "Soft",
+        "Warp",
+        "Rush",
+        "Swing",
+        "Dive",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "warpEven",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 1",
+            "dest": "warpSlices",
+            "amount": -0.3
+        },
+        {
+            "source": "Macro 2",
+            "dest": "warpSlices",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "fade",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "warpEven",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "warpAccel",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "pitchMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "pitchMax",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
 }

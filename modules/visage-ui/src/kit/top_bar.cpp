@@ -111,7 +111,8 @@ void TopBar::tick() {
 void TopBar::resized() {
     const auto px = [this](float v) { return context_.px(v); };
     const float h = height();
-    wordmark_.setBounds(px(58.0f), 0.0f, px(80.0f), h);
+    // As wide as the product's name ("strike body" outruns a fixed width), plus room to click.
+    wordmark_.setBounds(px(58.0f), 0.0f, textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(10.0f), h);
 
     const float nameW =
         textWidth(context_, shownPreset_.empty() ? "Init" : shownPreset_, 14.0f, Weight::medium) + px(16.0f);

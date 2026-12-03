@@ -5,6 +5,7 @@
 #include "engine/AllocationCounter.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <memory>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -42,23 +43,22 @@ void setImpactParameter (LivecutAudioProcessor& processor, const char* id, float
 
 void configureImpactProcessor (LivecutAudioProcessor& processor, bool studio)
 {
-    using namespace livecut::ids;
-    setImpactParameter (processor, mode, studio ? 1.0f : 0.0f);
-    setImpactParameter (processor, procedure, 1.0f);
-    setImpactParameter (processor, straightChance, 1.0f);
-    setImpactParameter (processor, minPhraseBars, 1.0f);
-    setImpactParameter (processor, maxPhraseBars, 1.0f);
-    setImpactParameter (processor, minPan, 0.0f);
-    setImpactParameter (processor, maxPan, 0.0f);
-    setImpactParameter (processor, impactFilterEnabled, 1.0f);
-    setImpactParameter (processor, impactFilterCutoff, 900.0f);
-    setImpactParameter (processor, impactFilterEnvOctaves, 1.0f);
-    setImpactParameter (processor, impactFilterRepeatOctaves, -2.0f);
-    setImpactParameter (processor, impactDriveEnabled, 1.0f);
-    setImpactParameter (processor, impactDriveDb, 15.0f);
-    setImpactParameter (processor, impactTransientEnabled, 1.0f);
-    setImpactParameter (processor, impactTransientAttackDb, 7.0f);
-    setImpactParameter (processor, impactTransientSustainDb, -4.0f);
+    setImpactParameter(processor, "mode", studio ? 1.0f : 0.0f);
+    setImpactParameter(processor, "procedure", 1.0f);
+    setImpactParameter(processor, "warpSlices", 1.0f);
+    setImpactParameter(processor, "phraseMin", 1.0f);
+    setImpactParameter(processor, "phraseMax", 1.0f);
+    setImpactParameter(processor, "panMin", 0.0f);
+    setImpactParameter(processor, "panMax", 0.0f);
+    setImpactParameter(processor, "filterOn", 1.0f);
+    setImpactParameter(processor, "filterCutoff", 900.0f);
+    setImpactParameter(processor, "filterEnv", 1.0f);
+    setImpactParameter(processor, "filterRepeat", -2.0f);
+    setImpactParameter(processor, "driveOn", 1.0f);
+    setImpactParameter(processor, "driveDb", 15.0f);
+    setImpactParameter(processor, "transientOn", 1.0f);
+    setImpactParameter(processor, "transientAttack", 7.0f);
+    setImpactParameter(processor, "transientSustain", -4.0f);
 }
 
 float processorInput (int frame, int channel)
@@ -87,14 +87,14 @@ void appendOutput (StereoOutput& output, const juce::AudioBuffer<float>& buffer)
 
 TEST_CASE ("Studio Impact follows original delayed settings and tempo", "[impact][processor][contexts]")
 {
-    const auto swing = GENERATE (50.0f, 75.0f);
+    const auto swing = GENERATE(0.5f, 0.75f);
     LivecutAudioProcessor live, studio;
     for (auto* processor : { &live, &studio })
     {
         configureImpactProcessor (*processor, processor == &studio);
-        setImpactParameter (*processor, livecut::ids::swing, swing);
-        setImpactParameter (*processor, livecut::ids::wet, .6f);
-        setImpactParameter (*processor, livecut::ids::outputTrim, -3.0f);
+        setImpactParameter(*processor, "swing", swing);
+        setImpactParameter(*processor, "mix", .6f);
+        setImpactParameter(*processor, "output", -3.0f);
         processor->prepareToPlay (8000.0, 137);
     }
     ImpactHead liveHead, studioHead;
@@ -112,11 +112,11 @@ TEST_CASE ("Studio Impact follows original delayed settings and tempo", "[impact
         if (first == 137 * 40)
             for (auto* processor : { &live, &studio })
             {
-                setImpactParameter (*processor, livecut::ids::impactDriveMode, 1.0f);
-                setImpactParameter (*processor, livecut::ids::impactDriveChance, .53f);
-                setImpactParameter (*processor, livecut::ids::impactFilterQ, 3.0f);
-                setImpactParameter (*processor, livecut::ids::impactAttackMs, 7.0f);
-                setImpactParameter (*processor, livecut::ids::impactDecayMs, 170.0f);
+                setImpactParameter(*processor, "driveMode", 1.0f);
+                setImpactParameter(*processor, "driveChance", .53f);
+                setImpactParameter(*processor, "filterQ", 3.0f);
+                setImpactParameter(*processor, "impactAttack", 7.0f);
+                setImpactParameter(*processor, "impactDecay", 170.0f);
             }
         juce::AudioBuffer<float> input (2, count);
         fillImpactInput (input, first);
@@ -149,8 +149,8 @@ TEST_CASE ("Impact Hold stores effected wet while Capture stores the heard mix",
     useClassicSurface (wetReference);
     configureImpactProcessor (processor, studio);
     configureImpactProcessor (wetReference, studio);
-    setImpactParameter (processor, livecut::ids::wet, .5f);
-    setImpactParameter (processor, livecut::ids::outputTrim, -6.0f);
+    setImpactParameter(processor, "mix", .5f);
+    setImpactParameter(processor, "output", -6.0f);
     for (auto* p : { &processor, &wetReference })
         p->prepareToPlay (8000.0, 137);
     ImpactHead head, referenceHead;
@@ -164,9 +164,8 @@ TEST_CASE ("Impact Hold stores effected wet while Capture stores the heard mix",
     {
         if (first == 16000)
         {
-            setImpactParameter (processor, livecut::ids::hold, 1.0f);
-            for (const auto* id : { livecut::ids::impactFilterEnabled, livecut::ids::impactDriveEnabled,
-                                    livecut::ids::impactTransientEnabled })
+            setImpactParameter(processor, "hold", 1.0f);
+            for (const auto* id : {"filterOn", "driveOn", "transientOn"})
                 setImpactParameter (processor, id, 0.0f);
         }
         if (first == latency + 16000)
@@ -207,7 +206,8 @@ TEST_CASE ("Impact Hold stores effected wet while Capture stores the heard mix",
 
 TEST_CASE ("An active Impact configuration retains Studio latency through release and preparation", "[impact][processor][latency]")
 {
-    LivecutAudioProcessor processor;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
     configureImpactProcessor (processor, true);
     processor.prepareToPlay (8000.0, 137);
     REQUIRE (processor.reportedLatencySamples() == 4000);

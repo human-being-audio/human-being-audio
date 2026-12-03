@@ -175,6 +175,7 @@ class Tape final : public ParamFrame, public Context::Settler {
 
     void stepGrid(int direction); // one tick up or down, as one nudge
     void typeValue();             // opens the text field over the read-out
+    bool chooseStep();            // a value of named steps: lists them instead (false: it has none)
     bool onReadout(float x, float y) const;
 
     std::string label_;
@@ -224,6 +225,8 @@ class TokenRow final : public ParamFrame {
         : TokenRow(context, static_cast<int>(id), designSize, designGap, designPitch) {}
 
     float preferredHeight(float width);
+    // A choice the rest of the patch makes moot (a rate on a style that has none) draws dimmed.
+    void setRelevant(std::function<bool()> relevant) { relevant_ = std::move(relevant); }
     void tick() override;
     void resized() override;
     void mouseDown(const visage::MouseEvent& e) override;
@@ -233,6 +236,36 @@ class TokenRow final : public ParamFrame {
   private:
     void paint(visage::Canvas& canvas) override;
     TokenStrip strip_;
+    std::function<bool()> relevant_;
+    bool drawnRelevant_ = true;
+};
+
+// Choices that are not a parameter (a section's key, a bridge's length): the tokens of a TokenRow, with what they
+// are, which is selected and what a pick does supplied by the product, read as it draws (the list may change).
+// A pick of the selected token does nothing. Wraps onto more rows when the column is narrow.
+class ChoiceRow final : public visage::Frame, public Live {
+  public:
+    ChoiceRow(Context& context, std::function<std::vector<std::string>()> items, std::function<int()> selected,
+              std::function<void(int)> pick, float designSize = 12.0f, float designGap = 14.0f,
+              float designPitch = 24.0f);
+    ~ChoiceRow() override;
+
+    float preferredHeight(float width);
+    void tick() override;
+    void resized() override;
+    void draw(visage::Canvas& canvas) override;
+    void mouseDown(const visage::MouseEvent& e) override;
+    void mouseMove(const visage::MouseEvent& e) override;
+    void mouseExit(const visage::MouseEvent& e) override;
+
+  private:
+    void refresh();
+    Context& context_;
+    TokenStrip strip_;
+    std::function<std::vector<std::string>()> items_;
+    std::function<int()> selected_;
+    std::function<void(int)> pick_;
+    std::vector<std::string> shown_;
 };
 
 // A two-state parameter: a small switch with its sentence.
@@ -273,6 +306,11 @@ class TabRow final : public visage::Frame, public Live {
     void mouseDown(const visage::MouseEvent& e) override;
     void mouseMove(const visage::MouseEvent& e) override;
     void mouseExit(const visage::MouseEvent& e) override;
+    bool keyPress(const visage::KeyEvent& key) override;
+    void focusChanged(bool focused, bool clicked) override {
+        focusCue_.changed(focused, clicked);
+        redraw();
+    }
 
   private:
     float originX();
@@ -285,6 +323,7 @@ class TabRow final : public visage::Frame, public Live {
     float dotKey_ = -1.0f;
     bool right_ = false;
     int drawn_ = -2;
+    hba::ui::FocusVisibility focusCue_;
 };
 
 // A quiet text button. An action control, so keyboard focus and screen readers reach it.
@@ -299,6 +338,7 @@ class TextButton final : public visage::Frame, public Live, public hba::ui::Acti
     void setJustification(visage::Font::Justification j) { just_ = j; }
     void setWeight(Weight w) { weight_ = w; }
     void setOnRightClick(std::function<void()> fn) { onRight_ = std::move(fn); }
+    void setOnClick(std::function<void()> fn) { onClick_ = std::move(fn); }
     void tick() override;
     void draw(visage::Canvas& canvas) override;
     void mouseEnter(const visage::MouseEvent&) override;

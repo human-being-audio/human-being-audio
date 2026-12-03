@@ -1,60 +1,67 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "ln/preset.h"
+// ln-ui-snapshot <out.png> [preset.json] [focus] [tab] [width height]
+// ln-ui-snapshot --script FILE [--no-shots] [preset.json]
 #include "ln/ui/editor.h"
 #include "ln/ui/fake_model.h"
 
+#include <hba/kit/script.h>
+
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
-#include <iostream>
-#include <sstream>
 #include <string>
 
 int main(int argc, char** argv) {
-    std::string out = argc > 1 ? argv[1] : "lineage-snapshot.png";
-    bool studio = false;
-    int world = 0;
-    std::string presetPath;
-    int width = ln::ui::kDefaultWidth;
-    int height = ln::ui::kDefaultHeight;
-
-    for (int i = 2; i < argc; ++i) {
-        const std::string arg = argv[i];
-        if (arg == "--studio" || arg == "studio") {
-            studio = true;
-        } else if (arg == "--play" || arg == "play") {
-            studio = false;
-        } else if (arg == "--world" && i + 1 < argc) {
-            world = std::clamp(std::atoi(argv[++i]), 0, ln::kPadProgramCount - 1);
-        } else if (arg == "--preset" && i + 1 < argc) {
-            presetPath = argv[++i];
-        } else if (arg == "--width" && i + 1 < argc) {
-            width = std::max(640, std::atoi(argv[++i]));
-        } else if (arg == "--height" && i + 1 < argc) {
-            height = std::max(380, std::atoi(argv[++i]));
-        }
+    if (argc < 2) {
+        std::fprintf(stderr, "usage: ln-ui-snapshot <out.png> [preset.json] [focus] [tab] [width height]\n"
+                             "       ln-ui-snapshot --script FILE [--no-shots] [preset.json]\n");
+        return 2;
     }
-
     ln::ui::FakeModel model;
-    if (!presetPath.empty()) {
-        std::ifstream f(presetPath);
-        std::ostringstream ss;
-        ss << f.rdbuf();
-        if (auto p = ln::parsePreset(ss.str())) {
-            for (int i = 0; i < ln::kParamCount; ++i)
-                model.set(static_cast<ln::ParamId>(i), p->params[static_cast<ln::ParamId>(i)]);
-            for (int lane = 0; lane < ln::kLaneCount; ++lane)
-                model.setLaneCurve(lane, p->curves[static_cast<std::size_t>(lane)]);
-            model.setPresetName(p->name);
+    const std::string first = argv[1];
+    if (first == "--script" && argc > 2) {
+        int at = 3;
+        const bool saveShots = !(argc > at && std::string(argv[at]) == "--no-shots");
+        if (!saveShots)
+            ++at;
+        if (argc > at) {
+            if (!model.loadFile(argv[at])) {
+                std::fprintf(stderr, "ln-ui-snapshot: failed to load preset '%s'\n", argv[at]);
+                return 2;
+            }
+            model.loadBank(argv[at]);
         }
+        std::ifstream in(argv[2]);
+        if (!in) {
+            std::fprintf(stderr, "ln-ui-snapshot: failed to open script '%s'\n", argv[2]);
+            return 2;
+        }
+        ln::ui::Editor editor(model);
+        auto& shell = editor.shell();
+        shell.openOffscreen(ln::ui::kDefaultWidth, ln::ui::kDefaultHeight);
+        shell.advance(30);
+        hba::kit::ScriptHooks hooks;
+        hooks.focus = [&editor](int page, int tab) { editor.setFocus(page, tab); };
+        hooks.note = [&model](bool on) { model.note(on); };
+        hooks.setParam = [&model](int id, float v) { model.setParamLive(static_cast<ln::ParamId>(id), v); };
+        hooks.openGestures = [&model] { return model.openGestures(); };
+        hooks.saveShots = saveShots;
+        return hba::kit::runScript(in, shell, model, hooks);
     }
-    model.set(ln::ParamId::padProgram, static_cast<float>(world));
-
+    if (argc > 2 && std::string(argv[2]) != "-") {
+        if (!model.loadFile(argv[2])) {
+            std::fprintf(stderr, "ln-ui-snapshot: failed to load preset '%s'\n", argv[2]);
+            return 2;
+        }
+        model.loadBank(argv[2]);
+    }
     ln::ui::Editor editor(model);
-    if (studio)
-        editor.setView(ln::ui::Editor::View::studio);
-    editor.renderToPng(out, width, height);
-    std::cout << "Saved " << out << " (" << (studio ? "studio" : "play") << ", world=" << world << ", " << width << "x"
-              << height << ")\n";
+    if (argc > 3)
+        editor.setFocus(std::atoi(argv[3]), argc > 4 ? std::atoi(argv[4]) : 0);
+    const int width = std::max(128, argc > 6 ? std::atoi(argv[5]) : ln::ui::kDefaultWidth);
+    const int height = std::max(128, argc > 6 ? std::atoi(argv[6]) : ln::ui::kDefaultHeight);
+    editor.renderToPng(first, width, height);
+    std::printf("%s %dx%d\n", first.c_str(), width, height);
     return 0;
 }

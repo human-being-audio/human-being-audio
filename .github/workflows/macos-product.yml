@@ -49,17 +49,20 @@ jobs:
           if ((${#missing[@]} > 0)); then
             brew install "${missing[@]}"
           fi
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: .cpm-cache
-          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ runner.os == 'Windows' && hashFiles('cmake/patches/windows/**') || 'stock' }}
-      - uses: actions/cache/restore@v5
+          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
+          # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
+          # reuses the previous cache and downloads only what changed instead of every package in every job.
+          restore-keys: cpm-plugin-v3-${{ runner.os }}-
+      - uses: actions/cache/restore@v6
         id: ccache
         with:
           path: .ccache
           key: ccache-mac-${{ inputs.product }}-plugin-${{ github.sha }}
           restore-keys: ccache-mac-${{ inputs.product }}-plugin-
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: .pluginval
           key: pluginval-${{ runner.os }}-${{ hashFiles('factory/release/pluginval.sh') }}
@@ -90,7 +93,7 @@ jobs:
             --skip-gui-tests --timeout-ms 300000 --validate "$ARTEFACTS/VST3/${PRODUCT_NAME}.vst3"
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}

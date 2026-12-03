@@ -16,7 +16,13 @@ draws; it does not move the furniture. Everything below is built from the studio
 
 ## A deck page
 
-- **Left column** (`kLeftX`): the eyebrow and title, then the page's choices: token rows, choosers, toggles.
+- **Left column** (`kLeftX`): the eyebrow and title, then the page's choices: token rows, choosers, toggles, and
+  a value or two that belong with them (`Page::leftValue`, stacked under the choices; never placed at a fixed y,
+  which collides once anything above it moves).
+- **Role line** (`Page::setRole`): one plain sentence under the title saying what this part of the instrument is
+  for ("The weight and the note: a tone that drops from the strike to its pitch."), wrapped to two lines. Use it
+  where the way of working is new to people (Strike Body's layered drum, Datum's kick tuned to the track), on
+  every page of that product, not a few.
 - **Centre** (`kCentreX`): the picture, and it is the control: `Page::display()`, a `graph.h` `Graph` with
   handles (a response, a transfer, a waveform, a stereo field), or a kit editor (envelope, curve, matrix,
   responses). It draws what the DSP does, measured (`precision.md`).
@@ -32,7 +38,7 @@ draws; it does not move the furniture. Everything below is built from the studio
 | Feature | Where | Kit piece |
 |---|---|---|
 | Voicing: VOICE, PORTAMENTO, GLIDE, BEND, OCTAVE, QUALITY | the page that holds it (Play, Output…), left column, with the glide drawn; the macro bar's summary opens it | `voicing.h` `voicingColumn`, `glideGraph`, `voicingSummary`, `Context::openVoicing` |
-| Modulators (LFOs, envelopes, drawn curves) | Motion tabs, one page each | `motion.h` curve editor and shape shelf |
+| Modulators (LFOs, envelopes, drawn curves) | Motion tabs, one page each: the shape drawn in the centre on its own musical grid with its timeline, LENGTH/SPEED/FEEL/PHASE/SWING/DEPTH on the right, the shape strip under them, the shape browser over the page | `motion.h` `addMotionValues` + `addMotion` (`motion.md`) |
 | The matrix | Motion tab after the modulators | `motion.h` `makeMatrixEditor` (a response glyph per row) |
 | Responses: each route's curve over its source's travel, every destination of one source on one axis | Motion tab after the matrix; from a macro's menu, a route's submenu, a matrix row's glyph | `mapping.h` `makeMappingEditor`, `Context::openMapping`; maps are `hba::dsp::MapCurve` on every route |
 | Macros | macro bar | `macros.h` |
@@ -58,7 +64,8 @@ row here first.
 ## Words
 
 Use these and no others for the same thing: Voice, Portamento, Glide, Bend, Octave, Quality (oversampling),
-Depth (a route's amount), Response (a route's map), Macro, Matrix, Library, Mono below (a crossover under
+Depth (a route's amount; a modulator's own depth), Length, Feel (Straight, Dotted, Triplet), Speed (×1.5, ÷2),
+Swing, Phase, Shape (a modulator's drawn or built-in cycle), Sync, Retrig, Envelope, Free, Free R, Response (a route's map), Macro, Matrix, Library, Mono below (a crossover under
 which the output is mono). Sentence case in menus, small capitals for captions. Quality choices name the
 factor they run ("2×", "4×", "8×"), never "Live" or "HQ". A product's own feature never takes one of these
 words (a drum product's built-in "macros" are performance parameters; Datum's "Kit Matrix" is a kit map).

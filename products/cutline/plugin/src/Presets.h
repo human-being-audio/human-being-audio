@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "Matrix.h"
 #include "PatternStore.h"
-#include "cl/lanes.h"
 #include "cl/preset.h"
 
 #include <hba/host/curve_store.h>
@@ -13,12 +13,12 @@
 
 namespace cl {
 
-// The two expression lanes' curves, in the plugin state (lane1Curve, lane2Curve) and mailed to the audio thread.
-using CurveStore = hba::host::CurveStore<kLaneCount>;
+// The two Motion modulators' drawn curves, in the plugin state and mailed to the audio thread.
+using CurveStore = hba::host::CurveStore<kMotionCount>;
 
 class Presets {
   public:
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, PatternStore& patterns);
+    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, PatternStore& patterns, Matrix& matrix);
 
     const std::vector<Preset>& all() const { return presets_; }
     std::string currentName() const;
@@ -37,6 +37,7 @@ class Presets {
     juce::AudioProcessorValueTreeState& state_;
     CurveStore& curves_;
     PatternStore& patterns_;
+    Matrix& matrix_;
     std::vector<Preset> presets_;
 };
 

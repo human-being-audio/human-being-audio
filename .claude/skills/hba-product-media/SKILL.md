@@ -26,7 +26,7 @@ scripts replace the scratch scripts that were lost to a reboot, so use them rath
   (the Pole Field video dropped its harsh "Neuro Chew" preset for this). Synths that generate their own motion:
   use the internal generator, not MIDI notes that fight it (Torus Glide uses Drone Hold, see products.md).
 - The instrument must be audible. No breakbeats or extra voices under a tonal effect; keep the source up front
-  (Prism Vein: Color ~0.5, Source ~0.7). No drones the captions don't explain (Datum's Ref Sub).
+  (Prism Vein: Color ~0.5, its mix of the colour). No drones the captions don't explain (Datum's Ref Sub).
 - Every caption claim must be checkable in the source or on screen ("12-voice", not "16-voice").
 - Keep replies short and progress visible; the founder judges by what they can see and play.
 

@@ -70,7 +70,7 @@ double measureAliasingRatioDb(Fn&& fn, double drive) {
 TEMPLATE_TEST_CASE("ADAA2 shapers satisfy exact antiderivative identities", "[dsp][adaa]", hba::dsp::TanhShaper,
                    hba::dsp::HardClipShaper, hba::dsp::TriangleFoldShaper, hba::dsp::Buchla259Shaper,
                    hba::dsp::SineFoldShaper, hba::dsp::ParabolicClipShaper, hba::dsp::ModuloWrapShaper,
-                   hba::dsp::SoftBounceShaper) {
+                   hba::dsp::SoftBounceShaper, hba::dsp::TapeShaper, hba::dsp::SoftShaper) {
     using S = TestType;
 
     // Odd symmetry of f and F2, even symmetry of F1, bounded output.
@@ -98,7 +98,7 @@ TEMPLATE_TEST_CASE("ADAA2 shapers satisfy exact antiderivative identities", "[ds
 TEMPLATE_TEST_CASE("ADAA2 handles turning points, plateaus, and extreme sweeps cleanly", "[dsp][adaa]",
                    hba::dsp::TanhShaper, hba::dsp::HardClipShaper, hba::dsp::TriangleFoldShaper,
                    hba::dsp::Buchla259Shaper, hba::dsp::SineFoldShaper, hba::dsp::ParabolicClipShaper,
-                   hba::dsp::ModuloWrapShaper, hba::dsp::SoftBounceShaper) {
+                   hba::dsp::ModuloWrapShaper, hba::dsp::SoftBounceShaper, hba::dsp::TapeShaper, hba::dsp::SoftShaper) {
     using S = TestType;
     hba::dsp::Adaa2<S> proc;
 
@@ -129,7 +129,7 @@ TEMPLATE_TEST_CASE("ADAA2 handles turning points, plateaus, and extreme sweeps c
 TEMPLATE_TEST_CASE("ADAA2 materially beats naive shaping and ADAA1 on high-drive aliasing", "[dsp][adaa]",
                    hba::dsp::TanhShaper, hba::dsp::HardClipShaper, hba::dsp::TriangleFoldShaper,
                    hba::dsp::Buchla259Shaper, hba::dsp::SineFoldShaper, hba::dsp::ParabolicClipShaper,
-                   hba::dsp::SoftBounceShaper) {
+                   hba::dsp::SoftBounceShaper, hba::dsp::TapeShaper, hba::dsp::SoftShaper) {
     using S = TestType;
     const double drive = 6.0;
 
@@ -145,6 +145,46 @@ TEMPLATE_TEST_CASE("ADAA2 materially beats naive shaping and ADAA1 on high-drive
     CHECK(adaa1Db < naiveDb - 5.0);
     CHECK(adaa2Db < adaa1Db - 4.0);
     CHECK(adaa2Db < naiveDb - 14.0);
+}
+
+TEST_CASE("The soft-knee shapers are the studio soft clipper, with exact antiderivatives across the knee",
+          "[dsp][adaa]") {
+    using hba::dsp::SoftKneeShaper;
+    const auto check = []<typename S>(S, double knee) {
+        // The transfer is softClip(u, knee, 1): the identity to the knee, bounded by 1.
+        for (double u : {-40.0, -2.0, -1.0, -0.8, -0.3, 0.0, 0.1, 0.5, 0.7, 0.9, 1.3, 7.0, 40.0}) {
+            CHECK(S::eval(u) == hba::dsp::softClip(u, knee, 1.0));
+            CHECK(std::abs(S::eval(u)) <= 1.0);
+        }
+        CHECK(S::eval(0.5 * knee) == 0.5 * knee);
+        // F1 is the limiter's own soft-clip antiderivative.
+        for (double u : {-9.0, -1.0, -0.6, 0.0, 0.3, 0.6, 0.95, 2.5, 12.0})
+            CHECK_THAT(S::ad1(u), Catch::Matchers::WithinAbs(hba::dsp::softClipUnitF1(u, knee), 1e-12));
+        // Both antiderivatives are continuous at the knee (the step across 2e-9 is the slope's), with matching
+        // slopes from either side.
+        const double e = 1e-9;
+        CHECK_THAT(S::ad2(knee + e) - S::ad2(knee - e), Catch::Matchers::WithinAbs(2.0 * e * S::ad1(knee), 1e-14));
+        CHECK_THAT(S::ad1(knee + e) - S::ad1(knee - e), Catch::Matchers::WithinAbs(2.0 * e * knee, 1e-14));
+        const double h = 1e-6;
+        for (double u : {knee - 0.01, knee + 0.01, -knee - 0.01, -knee + 0.01}) {
+            CHECK_THAT((S::ad2(u + h) - S::ad2(u - h)) / (2.0 * h), Catch::Matchers::WithinAbs(S::ad1(u), 1e-8));
+            CHECK_THAT((S::ad1(u + h) - S::ad1(u - h)) / (2.0 * h), Catch::Matchers::WithinAbs(S::eval(u), 1e-8));
+        }
+    };
+    check(hba::dsp::TapeShaper{}, 0.55);
+    check(hba::dsp::SoftShaper{}, 0.72);
+    CHECK(hba::dsp::evalShaper(hba::dsp::ShaperModel::tape, 0.9) == hba::dsp::TapeShaper::eval(0.9));
+    CHECK(hba::dsp::evalShaper(hba::dsp::ShaperModel::soft, -0.9) == hba::dsp::SoftShaper::eval(-0.9));
+    CHECK(hba::dsp::ad1Shaper(hba::dsp::ShaperModel::tape, 1.7) == hba::dsp::TapeShaper::ad1(1.7));
+
+    // Below the knee ADAA2 is the exact three-point mean: a linear signal passes with one sample of delay.
+    hba::dsp::Adaa2<hba::dsp::TapeShaper> adaa;
+    std::array<double, 4> x{0.1, -0.2, 0.3, 0.05};
+    std::array<double, 4> y{};
+    for (std::size_t i = 0; i < x.size(); ++i)
+        y[i] = adaa.process(x[i]);
+    CHECK_THAT(y[3], Catch::Matchers::WithinAbs((x[3] + x[2] + x[1]) / 3.0, 1e-12));
+    (void)SoftKneeShaper<500>::eval(0.0);
 }
 
 TEST_CASE("softGuard is C^2 continuous across knee and strictly bounded", "[dsp][adaa]") {

@@ -23,6 +23,10 @@ float Axis::unit(float v) const {
         const float lo = std::max(min, 1.0e-6f), hi = std::max(max, 1.0e-6f);
         return lo == hi ? 0.0f : std::log(std::max(v, 1.0e-6f) / lo) / std::log(hi / lo);
     }
+    if (root) {
+        const float t = max == min ? 0.0f : (v - min) / (max - min);
+        return t < 0.0f ? -std::sqrt(-t) : std::sqrt(t); // keeps its sign, so the inverse holds either side
+    }
     return max == min ? 0.0f : (v - min) / (max - min);
 }
 
@@ -31,6 +35,8 @@ float Axis::value(float u) const {
         const float lo = std::max(min, 1.0e-6f), hi = std::max(max, 1.0e-6f);
         return lo * std::pow(hi / lo, u);
     }
+    if (root)
+        return min + (max - min) * u * std::abs(u);
     return min + (max - min) * u;
 }
 
@@ -236,6 +242,24 @@ void Graph::draw(visage::Canvas& canvas) {
     if (onPaint)
         onPaint(canvas, *this);
     drawHandles(canvas);
+    if (!description_.empty() && hover_ < 0 && drag_ < 0)
+        drawDescription(canvas, ctx_, description_, describeX_, describeY_, width());
+}
+
+void drawDescription(visage::Canvas& canvas, const Context& ctx, const std::string& said, float x, float y,
+                     float width) {
+    // Beside the pointer, kept inside the frame, in the handle labels' style.
+    const auto& t = ctx.theme;
+    const float w = textWidth(ctx, said, 10.5f) + ctx.px(14.0f), hgt = ctx.px(19.0f);
+    const float bx = std::clamp(x + ctx.px(12.0f), ctx.px(2.0f), std::max(ctx.px(2.0f), width - w - ctx.px(2.0f)));
+    float by = y - hgt - ctx.px(8.0f);
+    if (by < ctx.px(2.0f))
+        by = y + ctx.px(14.0f);
+    canvas.setColor(t.bgA(0.9f));
+    canvas.roundedRectangle(bx, by, w, hgt, ctx.px(4.0f));
+    canvas.setColor(t.inkA(0.18f));
+    canvas.roundedRectangleBorder(bx, by, w, hgt, ctx.px(4.0f), std::max(1.0f, ctx.px(0.8f)));
+    text(canvas, ctx, said, bx, by, w, hgt, 10.5f, 0.92f, Weight::regular, visage::Font::kCenter);
 }
 
 void Graph::drawHandles(visage::Canvas& canvas) {
@@ -303,14 +327,19 @@ void Graph::drawHandles(visage::Canvas& canvas) {
 }
 
 void Graph::mouseDown(const visage::MouseEvent& e) {
-    if (drag_ >= 0 || handles_.empty())
+    if (drag_ >= 0)
         return; // a second button mid-drag must not open the gesture twice
+    description_.clear(); // what was under the pointer before the press no longer describes the picture
+    if (handles_.empty())
+        return;
     const float x = e.position.x, y = e.position.y;
     const int near = nearest(x, y, px(kReach));
     const int index = near >= 0 ? near : nearest(x, y, std::numeric_limits<float>::max());
     if (index < 0)
         return;
     Handle& h = handles_[static_cast<std::size_t>(index)];
+    if (near < 0 && h.grabOnly)
+        return;
     if (e.shouldTriggerPopup()) {
         if (primary(h) >= 0)
             showControlMenu(ctx_, *this, primary(h), e.position);
@@ -406,6 +435,20 @@ void Graph::mouseUp(const visage::MouseEvent& e) {
 
 void Graph::mouseMove(const visage::MouseEvent& e) {
     const int index = nearest(e.position.x, e.position.y, px(kReach));
+    // Away from the handles, over the plot, the picture says what is there.
+    if (describe) {
+        const bool over = index < 0 && drag_ < 0 && e.position.x >= plotX() && e.position.x <= plotX() + plotW() &&
+                          e.position.y >= plotY() && e.position.y <= plotY() + plotH();
+        std::string said =
+            over ? describe({(e.position.x - plotX()) / plotW(), 1.0f - (e.position.y - plotY()) / plotH()})
+                 : std::string();
+        if (said != description_ || (!said.empty() && (e.position.x != describeX_ || e.position.y != describeY_))) {
+            description_ = std::move(said);
+            describeX_ = e.position.x;
+            describeY_ = e.position.y;
+            redraw();
+        }
+    }
     if (index == hover_)
         return;
     hover_ = index;
@@ -418,6 +461,7 @@ void Graph::mouseExit(const visage::MouseEvent&) {
     if (hover_ >= 0 && ctx_.hoverParam == primary(handles_[static_cast<std::size_t>(hover_)]))
         ctx_.hoverParam = -1;
     hover_ = -1;
+    description_.clear();
     setCursorStyle(visage::MouseCursor::Arrow);
     redraw();
 }
@@ -553,10 +597,14 @@ void drawGrid(visage::Canvas& canvas, const Graph& graph, const Axis& x, const s
         hline(canvas, px0, ly, pw, line, t.inkA(g.major ? 0.12f : 0.045f));
         if (g.label.empty())
             continue;
-        // Above its line, unless that would run into the caption: then below it.
+        // Above its line, unless that would run into the caption: then below it. On a faint backing of the ground,
+        // so it reads over a bright picture (a spectrogram's onset) as it does over an empty one.
         const float above = ly - graph.px(14.0f);
-        text(canvas, ctx, g.label, px0 + graph.px(4.0f), above < py0 ? ly + graph.px(1.0f) : above, graph.px(60.0f),
-             graph.px(13.0f), 9.5f, 0.38f);
+        const float labelY = above < py0 ? ly + graph.px(1.0f) : above;
+        canvas.setColor(t.bgA(0.62f));
+        canvas.roundedRectangle(px0 + graph.px(1.5f), labelY + graph.px(0.5f),
+                                textWidth(ctx, g.label, 9.5f) + graph.px(5.0f), graph.px(12.0f), graph.px(2.0f));
+        text(canvas, ctx, g.label, px0 + graph.px(4.0f), labelY, graph.px(60.0f), graph.px(13.0f), 9.5f, 0.38f);
     }
 }
 

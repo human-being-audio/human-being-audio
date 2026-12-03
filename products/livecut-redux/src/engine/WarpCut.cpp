@@ -7,6 +7,8 @@
 #include "engine/RealtimeAssert.h"
 #include "engine/CutShaping.h"
 
+#include <lc/telemetry.h>
+
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -40,6 +42,7 @@ void WarpCut::chooseBlock(Random& random, const CutParameters& params, const Blo
         cut.gate = std::min (soundingUnits / blockUnits, 1.0);
         cut.amp = static_cast<float> (random.uniform (params.minAmp, params.maxAmp));
         cuts.push_back (cut);
+        cuts.kind = lc::BlockKind::slice;
         return;
     }
 
@@ -55,6 +58,7 @@ void WarpCut::chooseBlock(Random& random, const CutParameters& params, const Blo
     {
         for (auto& c : cuts)
             c.units = blockUnits / repeats;
+        cuts.kind = lc::BlockKind::roll;
     }
     else
     {
@@ -65,11 +69,13 @@ void WarpCut::chooseBlock(Random& random, const CutParameters& params, const Blo
 
         for (std::size_t i = 0; i < cuts.size(); ++i)
             cuts[i].units = first * std::pow (accel, static_cast<double> (i));
+        cuts.kind = lc::BlockKind::accel;
 
         // A ritard reverses the durations only, so the sweep still starts at the original pitch.
         if (random.chance(params.ritardChance)) {
             for (std::size_t i = 0, j = cuts.size(); i + 1 < j; ++i, --j)
                 std::swap(cuts[i], cuts[j - 1]);
+            cuts.kind = lc::BlockKind::ritard;
         }
     }
 

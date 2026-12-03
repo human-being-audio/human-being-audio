@@ -1,0 +1,19 @@
+# The Sub page's SPLIT: with Limit making room for a hot sub, the Growl handle sits on Limit's plateau, where
+# every Growl above the knee draws at one height. Touching it there must not pull Growl down to the knee;
+# dragging it below the plateau sets Growl from its height.
+focus 6
+param limit 1
+param subLevel 0.8
+param growlLevel 0.9
+tick 10
+move 576 676
+down 576 676
+drag 576 675
+up 576 675
+expect growlLevel 0.9 0.001
+expect subLevel 0.8 0.001
+down 576 676
+drag 576 700
+drag 576 715
+up 576 715
+expect growlLevel 0.05 0.05

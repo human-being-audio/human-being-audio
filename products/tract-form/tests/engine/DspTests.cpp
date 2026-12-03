@@ -6,6 +6,7 @@
 #include "tf/modulators.h"
 #include "limiter.h"
 #include "squash.h"
+#include "tf/feel.h"
 #include "tract.h"
 #include "voice.h"
 
@@ -339,6 +340,37 @@ TEST_CASE("squash compresses loud bands and lifts quiet ones", "[dsp][squash]") 
     CHECK(SquashCurve::gainDb(-60.0, 1.0) > 6.0);
     CHECK(SquashCurve::gainDb(-200.0, 1.0) == 0.0);
     CHECK(SquashCurve::gainDb(-5.0, 0.0) == 0.0);
+}
+
+TEST_CASE("the LEVEL picture is Squash's transfer for a band at its operating point", "[dsp][squash][truth]") {
+    // A sine in the middle band (1 kHz) held at L: the gain that band applies is the static curve the Output
+    // page draws, and with the make-up the engine reports the band comes out at
+    // tf::feel::squashNetDb(L, amount, make-up). (A pure tone also leaks through the crossovers' skirts
+    // into the other two bands, which Squash lifts on their own, so the tone as a whole reads up to
+    // ~4 dB louder than its band at amount 1: the picture is one band's transfer, as it says.)
+    const double fs = 48000.0;
+    const double amount = GENERATE(0.3, 0.6, 1.0);
+    const double level = GENERATE(-6.0, -18.0, -30.0, -45.0, -60.0);
+    CAPTURE(amount, level);
+    Squash s;
+    s.prepare(fs);
+    const double a = std::sqrt(2.0) * std::pow(10.0, level / 20.0); // RMS `level`
+    double band = 0.0;
+    int count = 0;
+    for (int i = 0; i < static_cast<int>(3.0 * fs); ++i) {
+        double l = a * std::sin(2.0 * kPi * 1000.0 * i / fs), r = l;
+        s.process(l, r, amount);
+        if (i >= static_cast<int>(2.5 * fs)) {
+            band += s.bandGainDb(1);
+            ++count;
+        }
+    }
+    band /= count;
+    // The band's level at 1 kHz is the sine's, less the LR4 low-pass at 2.5 kHz on it (0.11 dB).
+    const double inBand = level + 20.0 * std::log10(1.0 / (1.0 + std::pow(1000.0 / 2500.0, 4.0)));
+    std::printf("[squash truth] amount %.1f at %+.0f dB: band gain %+.2f (curve %+.2f), drawn out %+.2f\n", amount,
+                level, band, feel::squashGainDb(inBand, amount), feel::squashNetDb(inBand, amount, s.makeupDb()));
+    CHECK(band == Catch::Approx(feel::squashGainDb(inBand, amount)).margin(0.05));
 }
 
 TEST_CASE("squash make-up never lowers the level, loud or quiet", "[dsp][squash]") {

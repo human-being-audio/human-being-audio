@@ -10,8 +10,15 @@ namespace cl {
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Cutline", makeParameterLayout()), curves(state, defaultLaneCurves()), patterns(state),
-      presets(state, curves, patterns), values_(state) {}
+      state(*this, nullptr, "Cutline", makeParameterLayout()), curves(state, defaultMotionCurves()), patterns(state),
+      matrix(state), presets(state, curves, patterns, matrix), values_(state) {}
+
+void PluginProcessor::strikeLane(int lane, int velocity) noexcept {
+    if (lane >= 0 && lane < kDrumLaneCount)
+        strikes_[static_cast<std::size_t>(lane)].store(std::clamp(velocity, 1, 127), std::memory_order_release);
+}
+
+Params PluginProcessor::currentParams() const { return values_.snapshot(); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
@@ -111,7 +118,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
-        engine_.setLaneCurves(audioCurves_);
+        engine_.setMotionCurves(audioCurves_);
+    if (matrix.pull(audioRoutes_))
+        engine_.setRoutes(audioRoutes_);
+    for (int lane = 0; lane < kDrumLaneCount; ++lane)
+        if (const int velocity = strikes_[static_cast<std::size_t>(lane)].exchange(0, std::memory_order_acq_rel);
+            velocity > 0)
+            engine_.strikeLane(lane, velocity);
     engine_.pullGroove([this](GrooveState& destination) noexcept { return patterns.pull(destination); });
 
     const int numChannels = buffer.getNumChannels();
@@ -129,8 +142,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             midi.addEvent(ev.data, ev.size, juce::jlimit(0, numSamples - 1, ev.sampleOffset));
     }
 
+    // The meter reads the audition kit's output, the last thing before the host: sample peaks.
+    float peakL = 0.0f, peakR = 0.0f;
+    if (left != nullptr)
+        peakL = buffer.getMagnitude(0, 0, numSamples);
+    peakR = right != nullptr ? buffer.getMagnitude(1, 0, numSamples) : peakL;
     telemetry.publish(engine_, transport.bpm,
-                      params.choice(ParamId::engineMode) == static_cast<int>(EngineMode::slicer));
+                      params.choice(ParamId::engineMode) == static_cast<int>(EngineMode::slicer), peakL, peakR);
 }
 
 // Bypassed: every note Cutline has sounding gets its note-off first, at the block's first sample, so a slicer or drum
@@ -141,7 +159,11 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     buffer.clear();
     const int numSamples = buffer.getNumSamples();
     ingestMidi(midi, readTransport(std::max(0, numSamples)));
+    // A pad struck while bypassed is not played when Cutline comes back.
+    for (auto& strike : strikes_)
+        strike.store(0, std::memory_order_relaxed);
     engine_.releaseAll(outEvents_);
+    telemetry.markStopped();
     // The input, set aside so the note-offs go first. A note-off passes only for a note whose note-on passed through
     // while bypassed: Cutline consumed the others, so the instrument never had them.
     bypassMidi_.clear();
@@ -206,6 +228,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (current) {
         state.replaceState(juce::ValueTree::fromXml(*xml));
         curves.reloadFromState();
+        matrix.reloadFromState();
         if (patterns.reloadFromState())
             return;
     }
@@ -217,7 +240,9 @@ void PluginProcessor::loadDefaultState() {
         if (auto* parameter = state.getParameter(toJuce(spec.key)))
             parameter->setValueNotifyingHost(parameter->getDefaultValue());
     }
-    curves.setAll(defaultLaneCurves());
+    curves.setAll(defaultMotionCurves());
+    matrix.setRoutes({});
+    matrix.setMacroNames({});
     patterns.clear();
     presets.clearCurrentName();
 }

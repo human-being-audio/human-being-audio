@@ -44,7 +44,7 @@ struct ChordHit {
 };
 
 void emitChord(SlicerPlan& out, const HeldNotes& held, const Step& step, int gateIdx, const ChordHit& c,
-               double totalBeats, float dynamics) noexcept CL_NONBLOCKING {
+               double totalBeats, float dynamics, float level) noexcept CL_NONBLOCKING {
     for (int r = 0; r < c.reps; ++r) {
         const double base = c.at + static_cast<double>(r) * c.subStep;
         if (base >= totalBeats - 0.02)
@@ -64,7 +64,7 @@ void emitChord(SlicerPlan& out, const HeldNotes& held, const Step& step, int gat
             n.note = static_cast<std::int8_t>(held.notes[static_cast<std::size_t>(vi)]);
             n.voice = static_cast<std::int8_t>(std::min(vi, 7));
             n.step = static_cast<std::int16_t>(gateIdx);
-            n.velocity = applyDynamics(velocity, dynamics);
+            n.velocity = applyDynamics(velocity, dynamics, level);
             pushNote(out, n);
         }
     }
@@ -87,6 +87,7 @@ void compileSlicer(const Params& params, const GrooveState& groove, int scene, c
 
     const double swing = static_cast<double>(params[ParamId::swing]);
     const float dynamics = params[ParamId::dynamics];
+    const float level = params[ParamId::velocity];
     const double gateLen = static_cast<double>(std::clamp(params[ParamId::gateLen], 0.05f, 1.0f));
     const auto rateIdx = static_cast<std::size_t>(std::clamp(params.choice(ParamId::seqRate), 0, 2));
     const double beatsPerMs = std::clamp(bpm, 20.0, 400.0) / 60000.0 * kSeqRateMultipliers[rateIdx];
@@ -108,7 +109,8 @@ void compileSlicer(const Params& params, const GrooveState& groove, int scene, c
             // The lowest held note follows the kick lane of the resolved bar, with the kick step's ratchet and nudge.
             const int bar = s16 / kStepsPerBar;
             if (bar != resolvedBar) {
-                resolveBar(pattern, groove.maps[sceneIdx], bar, {params[ParamId::density], dynamics, false}, kickBar);
+                resolveBar(pattern, groove.maps[sceneIdx], bar, {params[ParamId::density], dynamics, false, level},
+                           kickBar);
                 resolvedBar = bar;
             }
             const ResolvedStep& kick = kickBar.lanes[0][static_cast<std::size_t>(s16 % kStepsPerBar)];
@@ -128,7 +130,7 @@ void compileSlicer(const Params& params, const GrooveState& groove, int scene, c
                     bass.note = static_cast<std::int8_t>(held.notes[0]);
                     bass.voice = 0;
                     bass.step = static_cast<std::int16_t>(s16 % kStepsPerBar);
-                    bass.velocity = applyDynamics(static_cast<int>(held.velocities[0]), dynamics);
+                    bass.velocity = applyDynamics(static_cast<int>(held.velocities[0]), dynamics, level);
                     pushNote(out, bass);
                 }
             }
@@ -157,7 +159,7 @@ void compileSlicer(const Params& params, const GrooveState& groove, int scene, c
             stab.spreadBeats = step.flam ? strumBeats : strumBeats * 0.45; // a light spread unless flammed
             stab.reverse = reverse;
             stab.accent = step.flam;
-            emitChord(out, held, step, gateIdx, stab, totalBeats, dynamics);
+            emitChord(out, held, step, gateIdx, stab, totalBeats, dynamics, level);
             continue;
         }
 
@@ -185,7 +187,7 @@ void compileSlicer(const Params& params, const GrooveState& groove, int scene, c
                 n.note = static_cast<std::int8_t>(held.notes[static_cast<std::size_t>(voice)]);
                 n.voice = static_cast<std::int8_t>(std::min(voice, 7));
                 n.step = static_cast<std::int16_t>(gateIdx);
-                n.velocity = applyDynamics(static_cast<int>(step.velocity), dynamics);
+                n.velocity = applyDynamics(static_cast<int>(step.velocity), dynamics, level);
                 pushNote(out, n);
             }
             continue;
@@ -200,7 +202,7 @@ void compileSlicer(const Params& params, const GrooveState& groove, int scene, c
         chop.spreadBeats = strum ? strumBeats : 0.0;
         chop.reverse = reverse;
         chop.accent = strum;
-        emitChord(out, held, step, gateIdx, chop, totalBeats, dynamics);
+        emitChord(out, held, step, gateIdx, chop, totalBeats, dynamics, level);
     }
 
     sortNotes(out);
@@ -209,8 +211,8 @@ void compileSlicer(const Params& params, const GrooveState& groove, int scene, c
 bool SlicerInputs::sameAs(const SlicerInputs& other) const noexcept CL_NONBLOCKING {
     return valid && other.valid && grooveRevision == other.grooveRevision && scene == other.scene &&
            style == other.style && rateIdx == other.rateIdx && density == other.density && dynamics == other.dynamics &&
-           swing == other.swing && gateLen == other.gateLen && strumMs == other.strumMs && bpm == other.bpm &&
-           held.sameAs(other.held);
+           velocity == other.velocity && swing == other.swing && gateLen == other.gateLen && strumMs == other.strumMs &&
+           bpm == other.bpm && held.sameAs(other.held);
 }
 
 SlicerInputs slicerInputs(const Params& params, int scene, const HeldNotes& held, double bpm,
@@ -223,6 +225,7 @@ SlicerInputs slicerInputs(const Params& params, int scene, const HeldNotes& held
     in.rateIdx = params.choice(ParamId::seqRate);
     in.density = params[ParamId::density];
     in.dynamics = params[ParamId::dynamics];
+    in.velocity = params[ParamId::velocity];
     in.swing = params[ParamId::swing];
     in.gateLen = params[ParamId::gateLen];
     in.strumMs = params[ParamId::strumMs];

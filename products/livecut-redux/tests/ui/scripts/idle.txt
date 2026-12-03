@@ -1,0 +1,13 @@
+# What a frame costs: cutting (the stage follows the engine), then stopped (nothing moves, the pointer is still:
+# nothing should redraw), on the stage with the Cut and Motion pages.
+tick 30
+time 60
+focus 1 0
+tick 10
+time 60
+note off
+tick 60
+time 120
+focus 8 0
+tick 10
+time 120

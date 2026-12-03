@@ -4,12 +4,14 @@
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/probe.h>
 #include <hba/dsp/svf.h>
 
 #include <algorithm>
 #include <bit>
 #include <cassert>
 #include <cmath>
+#include <complex>
 #include <numbers>
 #include <optional>
 
@@ -514,6 +516,82 @@ void ImpactEffects::processBand(double& left, double& right, double envelope, do
     }
     left += mix * (hold * bandLeft - left);
     right += mix * (hold * bandRight - right);
+}
+
+RestingBand restingBand(const ImpactParameters::Filter& requested, double sampleRate) noexcept {
+    const auto sweep = requested.type == ImpactParameters::Filter::Type::sweep;
+    const auto q = std::clamp(static_cast<double>(requested.q), 0.5, 8.0);
+    const auto limit = 0.45 * sampleRate;
+    RestingBand band;
+    if (sweep) {
+        band.lowHz = detail::sweepLowHz;
+        band.highHz = std::min(
+            std::max(std::clamp(static_cast<double>(requested.cutoffHz), 30.0, 18000.0), band.lowHz * semitone), limit);
+        band.lowQ = detail::sweepLowQ;
+    } else {
+        auto low = std::clamp(static_cast<double>(std::clamp(requested.bandLowHz, 30.0f, 18000.0f)), 30.0, limit);
+        auto high = std::clamp(static_cast<double>(std::clamp(requested.bandHighHz, 30.0f, 18000.0f)), 30.0, limit);
+        high = std::min(std::max(high, low * semitone), limit);
+        low = std::min(low, high / semitone);
+        band.lowHz = low;
+        band.highHz = high;
+        band.lowQ = q;
+    }
+    band.highQ = q;
+    const auto& table = sweep ? sweepPowerTable() : pinkPowerTable();
+    const auto width = std::log2(std::min(band.highHz, makeupHighestHz) / band.lowHz);
+    const auto pink = std::exp(0.5 * (table.logOpen - table.interpolate(width, q)));
+    band.hold = sweep ? std::min(sweepMakeupCeiling, std::min(pink, sweepPeakCeiling / lowPassPeak(q)))
+                      : std::min(makeupCeiling, pink);
+    return band;
+}
+
+double restingFilterGain(const ImpactParameters::Filter& f, double hz, double sampleRate) noexcept {
+    using Cplx = std::complex<double>;
+    const auto svf = [hz, sampleRate](double fc, double q, int out) {
+        const auto w = hba::dsp::probe::bilinearRatio(hz, fc, sampleRate);
+        const Cplx s(0.0, w), den = 1.0 + s / q + s * s;
+        return out == 0 ? 1.0 / den : out == 1 ? (s / q) / den : (s * s) / den;
+    };
+    const auto q = std::clamp(static_cast<double>(f.q), 0.5, 8.0);
+    const auto mix = std::clamp(static_cast<double>(f.mix), 0.0, 1.0);
+    Cplx h;
+    switch (f.type) {
+    case ImpactParameters::Filter::Type::band:
+    case ImpactParameters::Filter::Type::sweep: {
+        const auto band = restingBand(f, sampleRate);
+        h = band.hold * svf(band.lowHz, band.lowQ, 2) * svf(band.highHz, band.highQ, 0);
+        break;
+    }
+    default: {
+        const auto cutoff =
+            std::clamp(static_cast<double>(std::clamp(f.cutoffHz, 30.0f, 18000.0f)), 30.0, 0.45 * sampleRate);
+        const auto out = f.type == ImpactParameters::Filter::Type::lowPass    ? 0
+                         : f.type == ImpactParameters::Filter::Type::bandPass ? 1
+                                                                              : 2;
+        h = svf(cutoff, q, out);
+        break;
+    }
+    }
+    return std::abs(1.0 + mix * (h - 1.0));
+}
+
+double driveTransfer(ImpactParameters::Drive::Mode mode, double x) noexcept HBA_NONBLOCKING {
+    switch (mode) {
+    case ImpactParameters::Drive::Mode::wavefold:
+        return std::sin(x);
+    case ImpactParameters::Drive::Mode::wrap:
+        return hba::dsp::ModuloWrapShaper::eval(x * 0.85);
+    case ImpactParameters::Drive::Mode::rectifier:
+        return hba::dsp::RectifierShaper::eval(x * 0.90) * 1.45;
+    case ImpactParameters::Drive::Mode::bounce:
+        return hba::dsp::SoftBounceShaper::eval(x * 0.95);
+    case ImpactParameters::Drive::Mode::asymTube:
+        return hba::dsp::AsymMiddleShaper::eval(x * 0.95) * 1.25;
+    case ImpactParameters::Drive::Mode::drive:
+        break;
+    }
+    return std::tanh(x);
 }
 
 void ImpactEffects::processDrive(double& left, double& right, double envelope) noexcept HBA_NONBLOCKING {

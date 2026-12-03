@@ -14,7 +14,8 @@
 
 namespace hba::dsp {
 
-inline constexpr int kMaxCurvePoints = 32;
+// Enough for two bars of sixteenth gates (an on and an off each) or four bars of sixteenth steps.
+inline constexpr int kMaxCurvePoints = 64;
 
 // How the segment leaving a point reaches the next one.
 enum class Segment : std::uint8_t {
@@ -104,6 +105,22 @@ inline float evaluate(const Curve& curve, double phase) noexcept HBA_NONBLOCKING
     const float span = end - start;
     const float t = span > 1.0e-6f ? std::clamp((x - start) / span, 0.0f, 1.0f) : 0.0f;
     return a.y + (b.y - a.y) * detail::segmentShape(a.segment, a.tension, t);
+}
+
+// The curve played once, as a one-shot envelope plays it: `phase` 0..1 across, holding the first point's
+// value before it and the last point's after it (no wrap back to the start). Between its points it is
+// evaluate() exactly.
+inline float evaluateOneShot(const Curve& curve, double phase) noexcept HBA_NONBLOCKING {
+    const int count = std::min(curve.count, kMaxCurvePoints);
+    if (count <= 0 || !std::isfinite(phase))
+        return 0.0f;
+    const auto& first = curve.points[0];
+    const auto& last = curve.points[static_cast<std::size_t>(count - 1)];
+    if (phase <= static_cast<double>(first.x))
+        return first.y;
+    if (phase >= static_cast<double>(last.x))
+        return last.y;
+    return evaluate(curve, phase);
 }
 
 // Editing helpers used by interfaces and presets. All keep points sorted and in range.
