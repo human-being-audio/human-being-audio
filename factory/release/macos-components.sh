@@ -76,14 +76,14 @@ package() {
 mkdir -p "$packages"
 # Installer runs a package's scripts whenever it installs that package, so the first one (VST3)
 # carries Livecut Redux's preinstall script, which removes old copies of all its bundles.
-# The standalone gets the audio-input entitlement when it processes live input.
+# The standalone gets the audio-input entitlement when it processes live input: when its Info.plist asks for the
+# microphone, which JUCE writes for MICROPHONE_PERMISSION_ENABLED (every effect sets it; test_bundle.py checks).
 scripts=()
 entitlements=""
 if [[ $PRODUCT == livecut-redux ]]; then
     scripts=(--scripts "$product_dir/packaging/macos/scripts")
 fi
-if [[ $PRODUCT == livecut-redux || $PRODUCT == pole-field || $PRODUCT == prism-vein ]] \
-   || plutil -extract NSMicrophoneUsageDescription raw -o - "$artefacts/Standalone/$NAME.app/Contents/Info.plist" >/dev/null 2>&1; then
+if plutil -extract NSMicrophoneUsageDescription raw -o - "$artefacts/Standalone/$NAME.app/Contents/Info.plist" >/dev/null 2>&1; then
     entitlements="$repo/factory/release/audio-input.entitlements"
 fi
 package "$artefacts/VST3/$NAME.vst3" "/Library/Audio/Plug-Ins/VST3" vst3 "" ${scripts[@]+"${scripts[@]}"}

@@ -100,10 +100,8 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - `juce_add_plugin(LigatureLink PRODUCT_NAME "Ligature Link" … FORMATS VST3 AU Standalone)`, and the README tells users to "load the smaller **Ligature Link** plugin". Every packager handles only `$NAME`, as do the staging step in `bundle.yml:199-213` and the Windows signing list. Link was added in 3e98d74d (Nov 29), after `ligature/v2.0.0`, with bundle-ID suffix `.link` and plug-in code `LgLk`; the next Ligature release will leave it out.
 - Fix: either package it (component packages, NSIS files, Linux folder, signing list, `verify_product` for its class IDs) or remove the README instruction.
 
-**29. The macOS packager hard-codes which products take audio input.**
-- Where: [macos-components.sh:85-87](../factory/release/macos-components.sh#L85-L87)
-- `[[ $PRODUCT == livecut-redux || $PRODUCT == pole-field || $PRODUCT == prism-vein ]]` repeats what the `NSMicrophoneUsageDescription` check on the next line already decides. All five input products set `MICROPHONE_PERMISSION_ENABLED TRUE`, including at the released tags `prism-vein/v1.0.1`, `pole-field/v1.1.3` and `livecut-redux/v2.0.4`; Continuum and Bench already rely on the plist check alone.
-- Fix: drop the slug list. Review it with care, because it decides signing entitlements.
+**29. The macOS packager hard-codes which products take audio input.** (fixed)
+- Fixed: the standalone's audio-input entitlement now follows its Info.plist alone, as Continuum's and Bench's already did. A test checks that the packager names no product for it and that every effect, and no instrument, sets `MICROPHONE_PERMISSION_ENABLED`, which is what writes that key.
 
 **30. The single-product Windows installer lags the bundle installer.** (fixed)
 - Fixed: The uninstaller removes the empty publisher folder, and the `MessageBox` has `/SD IDOK`.

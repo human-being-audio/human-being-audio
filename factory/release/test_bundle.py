@@ -179,6 +179,23 @@ class MacInstallerTests(Planned):
         for component in bundle.MAC_COMPONENTS[:-1]:
             self.assertRegex(script, rf'(?m)^package "[^"]+" "[^"]+" {component} ')
 
+    def test_a_standalone_takes_audio_input_by_its_own_plist(self):
+        # The packager signs a standalone with audio-input.entitlements when its Info.plist asks for the microphone,
+        # and names no product for it. JUCE writes that key for MICROPHONE_PERMISSION_ENABLED, so every effect (the
+        # products that process live input) must set it, and no instrument needs it.
+        script = (HERE / "macos-components.sh").read_text()
+        self.assertRegex(script, r'(?m)^if plutil -extract NSMicrophoneUsageDescription raw -o - '
+                                 r'"\$artefacts/Standalone/\$NAME\.app/Contents/Info\.plist" >/dev/null 2>&1; then\n'
+                                 r'    entitlements="\$repo/factory/release/audio-input\.entitlements"$')
+        products = HERE.parents[1] / "products"
+        for slug in release.PRODUCTS:
+            cmake = "\n".join(path.read_text() for path in sorted((products / slug).rglob("CMakeLists.txt"))
+                              if not {"build", "third_party", "libs"} & set(path.relative_to(products).parts))
+            with self.subTest(product=slug):
+                effect = re.search(r"\bIS_SYNTH\s+FALSE\b", cmake) is not None
+                self.assertIsNotNone(re.search(r"\bIS_SYNTH\s+(TRUE|FALSE)\b", cmake))
+                self.assertEqual(re.search(r"\bMICROPHONE_PERMISSION_ENABLED\s+TRUE\b", cmake) is not None, effect)
+
     def test_choice_changes_select_only_the_chosen_plug_ins(self):
         changes = plistlib.loads(bundle.choices(self.manifest, [PAID[-1]]))
         self.assertEqual([c["choiceIdentifier"] for c in changes], PAID)
