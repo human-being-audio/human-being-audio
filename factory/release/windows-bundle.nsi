@@ -1,0 +1,121 @@
+﻿Unicode true
+; The All Plugins installer: one section per paid plug-in on the components page, each installing
+; what windows.nsi installs for that product, in the same places and with the same uninstall entry,
+; so a product's own installer and this one update and remove each other's copies. bundle.py nsis
+; writes the sections ($%BUNDLE_SECTIONS%) from the bundle manifest; $%PAYLOADS%\<product> holds
+; each signed payload. Silent: /S installs every plug-in, /S /PLUGINS=tract-form,cutline only those.
+!include "MUI2.nsh"
+!include "x64.nsh"
+!include "LogicLib.nsh"
+!include "Sections.nsh"
+!include "FileFunc.nsh"
+!include "StrFunc.nsh"
+${StrLoc}
+
+!define BUNDLE "$%BUNDLE_NAME%"
+!define VERSION "$%BUNDLE_VERSION%"
+!define PUBLISHER "$%PUBLISHER%"
+!define UNINSTALL_ROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall"
+
+Name "${PUBLISHER} ${BUNDLE}"
+OutFile "$%GITHUB_WORKSPACE%\dist\$%WINDOWS_FILE%"
+InstallDir "$PROGRAMFILES64\${PUBLISHER}"
+RequestExecutionLevel admin
+SetCompressor /SOLID lzma
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "${PUBLISHER} ${BUNDLE}"
+VIAddVersionKey "CompanyName" "${PUBLISHER}"
+VIAddVersionKey "FileDescription" "${PUBLISHER} ${BUNDLE} installer"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
+!uninstfinalize 'pwsh -NoProfile -NonInteractive -File "$%GITHUB_WORKSPACE%\factory\release\sign-uninstaller.ps1" "%1"' = 0
+
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "$%GITHUB_WORKSPACE%\design\studio\header.bmp"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "$%GITHUB_WORKSPACE%\design\studio\welcome.bmp"
+BrandingText "${PUBLISHER}"
+Caption "${BUNDLE} · ${PUBLISHER}"
+!define MUI_WELCOMEPAGE_TITLE "${BUNDLE}"
+!define MUI_WELCOMEPAGE_TEXT "${PUBLISHER}  /  ${VERSION}$\r$\n$\r$\nChoose the plug-ins to install on the next page. Each one installs its VST3 plug-in and standalone app. Close your audio host before installing.$\r$\n$\r$\nThe plug-ins go into the system VST3 folder. The apps are available in the ${PUBLISHER} Start menu folder, and each plug-in can be removed on its own from Installed apps."
+!define MUI_COMPONENTSPAGE_SMALLDESC
+!define MUI_FINISHPAGE_LINK "${PUBLISHER}"
+!define MUI_FINISHPAGE_LINK_LOCATION "$%WEBSITE%"
+!insertmacro MUI_PAGE_WELCOME
+; A page's custom function belongs to the page inserted right after it.
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Tick the plug-ins to install. Each comes as a VST3 plug-in and a standalone app."
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE ComponentsLeave
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+; One product, as windows.nsi installs it. Its folder gets a copy of the one uninstaller.
+!macro InstallProduct _SLUG _NAME _VERSION
+  SetRegView 64
+  SetShellVarContext all
+  SetOutPath "$COMMONFILES64\VST3\${_NAME}.vst3"
+  File /r "$%PAYLOADS%\${_SLUG}\VST3\${_NAME}.vst3\*"
+  SetOutPath "$INSTDIR\${_NAME}"
+  File "$%PAYLOADS%\${_SLUG}\Standalone\${_NAME}.exe"
+  File "$%PAYLOADS%\${_SLUG}\LICENSE"
+  File "$%PAYLOADS%\${_SLUG}\README.md"
+  WriteUninstaller "$INSTDIR\${_NAME}\Uninstall.exe"
+  CreateDirectory "$SMPROGRAMS\${PUBLISHER}"
+  CreateShortcut "$SMPROGRAMS\${PUBLISHER}\${_NAME}.lnk" "$INSTDIR\${_NAME}\${_NAME}.exe"
+  WriteRegStr HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}" "URLInfoAbout" "$%WEBSITE%"
+  WriteRegStr HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}" "DisplayIcon" "$INSTDIR\${_NAME}\${_NAME}.exe"
+  WriteRegStr HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}" "DisplayName" "${_NAME}"
+  WriteRegStr HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}" "DisplayVersion" "${_VERSION}"
+  WriteRegStr HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}" "Publisher" "${PUBLISHER}"
+  WriteRegStr HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}" "UninstallString" '"$INSTDIR\${_NAME}\Uninstall.exe"'
+  WriteRegStr HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}" "QuietUninstallString" '"$INSTDIR\${_NAME}\Uninstall.exe" /S'
+  WriteRegDWORD HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}" "NoModify" 1
+  WriteRegDWORD HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}" "NoRepair" 1
+!macroend
+
+; Run by the uninstaller copy in the product's folder ($INSTDIR), as windows.nsi's uninstaller.
+!macro RemoveProduct _SLUG _NAME
+  RMDir /r "$COMMONFILES64\VST3\${_NAME}.vst3"
+  Delete "$INSTDIR\${_NAME}.exe"
+  Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\README.md"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
+  RMDir "$PROGRAMFILES64\${PUBLISHER}"
+  Delete "$SMPROGRAMS\${PUBLISHER}\${_NAME}.lnk"
+  RMDir "$SMPROGRAMS\${PUBLISHER}"
+  DeleteRegKey HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}"
+!macroend
+
+!include "$%BUNDLE_SECTIONS%"
+
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_OK "${BUNDLE} requires 64-bit Windows." /SD IDOK
+    Abort
+  ${EndIf}
+  Call SelectFromCommandLine
+  Call CountChosen
+  ${If} $R9 == 0
+    MessageBox MB_OK "/PLUGINS= names none of this bundle's plug-ins." /SD IDOK
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Function ComponentsLeave
+  Call CountChosen
+  ${If} $R9 == 0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Choose at least one plug-in to install."
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Section "Uninstall"
+  SetRegView 64
+  SetShellVarContext all
+  Call un.RemoveFolder
+SectionEnd

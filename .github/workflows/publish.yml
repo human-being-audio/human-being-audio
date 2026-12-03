@@ -1,0 +1,107 @@
+name: Publish a verified release
+run-name: Publish ${{ inputs.tag }}
+
+# The one way a verified draft becomes public. A paid product's signed macOS and Windows
+# installers go to the Polar store and are removed from the draft first, because a published
+# GitHub release is immutable. Source, Linux, release.json, SHA256SUMS and the attestations stay.
+# Only a delivery to the production store (POLAR_SERVER=production) takes them off: while the
+# store is the sandbox they stay public, as before the store, and the sandbox gets a copy.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Verified draft to publish (for example pole-field/v0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-publish-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: release
+    # Polar replaces a benefit's whole file list on each write, and every paid product shares its
+    # editions' benefits, so every job that writes a benefit (here, bundle.yml's deliver and
+    # edition.yml) waits its turn in one queue rather than overwriting another's files.
+    concurrency:
+      group: studio-polar-benefits
+      queue: max
+    permissions:
+      contents: write
+      attestations: read
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the draft and read its record
+        run: |
+          [[ $TAG =~ ^([a-z0-9][a-z0-9-]*)/v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::Expected a product tag such as pole-field/v0.1.0"; exit 1; }
+          echo "PRODUCT=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft | jq -e '.isDraft'
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -D dist -p release.json -p SHA256SUMS
+          jq -e --arg product "${BASH_REMATCH[1]}" --arg version "${BASH_REMATCH[2]}" \
+            '.product == $product and .version == $version' dist/release.json > /dev/null \
+            || { echo "::error::The draft's release.json does not describe $TAG"; exit 1; }
+          python3 factory/release/release.py store-files "${BASH_REMATCH[1]}" --record dist/release.json > "$RUNNER_TEMP/store-files"
+      - name: Deliver paid installers through the store and take them off the draft
+        env:
+          POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
+          POLAR_SERVER: ${{ vars.POLAR_SERVER }}
+          POLAR_BENEFITS: ${{ vars.POLAR_BENEFITS }}
+        run: |
+          mapfile -t files < <(grep . "$RUNNER_TEMP/store-files" || true)
+          if ((${#files[@]} == 0)); then
+            echo "$PRODUCT is free: every installer stays on the public release."
+            exit 0
+          fi
+          present=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          pending=()
+          for file in "${files[@]}"; do
+            if grep -Fxq "$file" <<<"$present"; then pending+=("$file"); else echo "$file already left the draft (an earlier run delivered it)."; fi
+          done
+          if ((${#pending[@]} == 0)); then exit 0; fi
+          target=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)
+          for file in "${pending[@]}"; do
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -D dist -p "$file"
+            gh attestation verify "dist/$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-digest "$target"
+          done
+          (cd dist && sha256sum --check --strict --ignore-missing SHA256SUMS)
+          if [[ $POLAR_SERVER != production ]]; then
+            # The sandbox store sells nothing, so the installers stay on the public release (and the
+            # live site, which doesn't sell the product yet, keeps linking them). The sandbox gets a
+            # copy to rehearse the delivery; a failed rehearsal must not hold back the release.
+            echo "::notice::The store is the Polar sandbox: $PRODUCT's installers stay on the public release."
+            python3 factory/release/store.py deliver "$PRODUCT" "${pending[@]/#/dist/}" \
+              || echo "::warning::Rehearsal delivery to the Polar sandbox failed; the release still publishes with its installers."
+            exit 0
+          fi
+          python3 factory/release/store.py deliver "$PRODUCT" "${pending[@]/#/dist/}"
+          for file in "${pending[@]}"; do
+            gh release delete-asset "$TAG" "$file" --repo "$GITHUB_REPOSITORY" --yes
+          done
+      - name: Publish the draft
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+
+  verify-downloads:
+    needs: publish
+    permissions:
+      contents: read
+      attestations: read
+    uses: ./.github/workflows/verify-downloads.yml
+    with:
+      tag: ${{ inputs.tag }}

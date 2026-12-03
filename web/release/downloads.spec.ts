@@ -41,14 +41,14 @@ test.beforeAll(async ({}, info) => {
 });
 
 for (const [os, label] of platforms) {
-  test(`live ${label} button delivers the immutable release asset`, async ({ page }, info) => {
+  test(`live ${label} button delivers the immutable release asset, or the store sells it`, async ({ page }, info) => {
     test.setTimeout(5 * 60_000);
     const { product, version, downloads } = record;
     const site = new URL(`/#${product}`, studio.website).href;
     const card = page.locator(`article[data-plugin="${product}"]`);
-    const heading = card.getByRole("heading", {
-      name: `Download ${studio.products[product].name} ${version}`, exact: true,
-    });
+    const settings = studio.products[product];
+    const verb = settings.tier === "paid" ? "Get" : "Download";
+    const heading = card.getByRole("heading", { name: `${verb} ${settings.name} ${version}`, exact: true });
     // The public page and release feed each revalidate every 60 seconds.
     await expect.poll(async () => {
       const response = page.url() === site
@@ -60,6 +60,22 @@ for (const [os, label] of platforms) {
 
     const { file, bytes, sha256 } = downloads[os];
     expect(basename(file)).toBe(file);
+    // publish.yml takes a paid product's macOS and Windows installers off the release only when
+    // it delivered them to the production store; with the sandbox store they stay public, and so
+    // does the site's link, because that deployment doesn't sell the product.
+    const assets: { name: string }[] = JSON.parse(ghRelease("view", tag, "--json", "assets")).assets;
+    const sold = settings.tier === "paid" && studio.store.storePlatforms.includes(os)
+      && !assets.some(({ name }) => name === file);
+    if (sold) {
+      // Sold, not published: no public link and no public asset, and the card's Buy link opens
+      // the store's checkout for this product.
+      await expect(card.getByRole("link", { name: label, exact: true })).toHaveCount(0);
+      const buy = card.getByRole("link", { name: /^Buy for macOS and Windows/ });
+      await expect(buy).toHaveCount(1);
+      expect(await buy.getAttribute("href")).toBe(`/api/checkout?item=${product}`);
+      console.log(`${label}: ${file} is sold through the store and absent from the public release`);
+      return;
+    }
     const button = card.getByRole("link", { name: label, exact: true });
     await expect(button).toHaveCount(1);
     const href = await button.getAttribute("href");

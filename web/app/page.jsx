@@ -4,6 +4,17 @@ import { PLATFORMS, PRODUCTS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.mj
 import { PRODUCT_MEDIA } from "../lib/media.mjs";
 import { PRODUCT_IMAGES } from "../lib/productImages.mjs";
 import { readCatalog } from "../lib/releases.mjs";
+import {
+  BUNDLE,
+  EDITION,
+  PAID_SLUGS,
+  checkoutHref,
+  formatPrice,
+  nameOf,
+  priceOf,
+  sellsHere,
+  storeKey,
+} from "../lib/store.mjs";
 import Hero from "./Hero";
 import { ProductGallery, ProductVideo } from "./ProductMedia";
 import ShowcasePlayer from "./ShowcasePlayer";
@@ -15,6 +26,10 @@ const REPOSITORY_SLUG = new URL(STUDIO.repository).pathname.slice(1);
 function Product({ product, release, unavailable }) {
   const { slug } = product;
   const media = PRODUCT_MEDIA[slug];
+  // Sold here: this deployment's store has the product. Otherwise a paid product's installers
+  // still on its GitHub release stay linked, as before the store.
+  const sold = product.tier === "paid" && sellsHere(slug);
+  const linked = (asset) => asset.url && !(sold && asset.store);
   return (
     <article
       id={slug}
@@ -62,15 +77,41 @@ function Product({ product, release, unavailable }) {
         {release ? (
           <>
             <h4>
-              Download {product.name} {release.version}
+              {product.tier === "paid" ? "Get" : "Download"} {product.name} {release.version}
             </h4>
             <div className="studio-actions">
-              {release.downloads.map((asset) => (
-                <a key={asset.os} className="btn" href={asset.url}>
-                  {PLATFORMS[asset.os]}
+              {sold && (
+                <a className="btn" href={checkoutHref(slug)} data-track="buy" data-product={slug}>
+                  Buy for macOS and Windows · {formatPrice(product.price)}
                 </a>
-              ))}
+              )}
+              {release.downloads
+                .filter(linked)
+                .map((asset) => (
+                  <a
+                    key={asset.os}
+                    className="btn"
+                    href={asset.url}
+                    data-track="download"
+                    data-product={slug}
+                    data-os={asset.os}
+                  >
+                    {PLATFORMS[asset.os]}
+                  </a>
+                ))}
             </div>
+            {sold && (
+              <p className="muted" style={{ marginTop: "0.75rem" }}>
+                The source is free on GitHub. Buying gets the signed installers, every update
+                in your store library, and support.
+              </p>
+            )}
+            {!sold && release.downloads.some((asset) => !asset.url) && (
+              <p className="muted" style={{ marginTop: "0.75rem" }}>
+                The signed macOS and Windows installers of this version are sold through the
+                store, which isn&apos;t open yet. The source is free on GitHub.
+              </p>
+            )}
             <details>
               <summary>Files and checksums</summary>
               <dl>
@@ -78,6 +119,7 @@ function Product({ product, release, unavailable }) {
                   <div key={asset.os}>
                     <dt>
                       {asset.file} · {(asset.bytes / 1e6).toFixed(1)} MB
+                      {!linked(asset) && " · delivered by the store"}
                     </dt>
                     <dd>
                       <code>{asset.sha256}</code>
@@ -170,6 +212,35 @@ export default async function Page() {
               </div>
             </div>
           </section>
+          {sellsHere(BUNDLE) && (
+            <section className="section" id="buy" aria-labelledby="buy-title">
+              <div className="wrap">
+                <div className="section__head">
+                  <h2 id="buy-title">{nameOf(BUNDLE)}</h2>
+                </div>
+                <p>
+                  {new Intl.ListFormat("en").format(PRODUCTS.filter((p) => p.tier === "free").map((p) => p.name))}{" "}
+                  are free. The other {PAID_SLUGS.length} are {formatPrice(priceOf(PAID_SLUGS[0]))} each,
+                  updates included.
+                </p>
+                <p>
+                  {nameOf(BUNDLE)} is {formatPrice(priceOf(BUNDLE))}, paid once: every paid plugin so far
+                  and every one released in {EDITION}, with one installer per platform
+                  where you tick the plugins you want. You keep it, and updates to every plugin in it, for
+                  good.
+                </p>
+                <div className="studio-actions" style={{ marginTop: "1rem" }}>
+                  <a className="btn" href={checkoutHref(BUNDLE)} data-track="buy" data-product={storeKey(BUNDLE)}>
+                    Buy {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
+                  </a>
+                </div>
+                <p className="studio-facts">
+                  Polar sells on our behalf: it takes the payment, handles sales tax and keeps your
+                  downloads, so your receipt comes from Polar.
+                </p>
+              </div>
+            </section>
+          )}
           <section className="section notes" id="notes">
             <div className="wrap notes__grid">
               <div>

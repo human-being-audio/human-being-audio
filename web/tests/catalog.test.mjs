@@ -142,7 +142,7 @@ test("one invalid factory manifest withholds only that product’s three downloa
     return { tag_name: tag, target_commitish: record.source, assets };
   });
   const broken = records.find((record) => record.product === "cutline");
-  broken.downloads.macos.sha256 = "0".repeat(64);
+  broken.downloads.linux.sha256 = "0".repeat(64);
   const { releases, errors } = await readCatalog(async (url) =>
     url.startsWith("https://api.github.com/") ? rows : manifests.get(url),
   );
@@ -152,10 +152,81 @@ test("one invalid factory manifest withholds only that product’s three downloa
   assert.deepEqual(releases.map((r) => r.product), PRODUCT_SLUGS.filter((slug) => slug !== "cutline"));
   for (const release of releases) {
     const row = rows.find((entry) => entry.tag_name === release.product + "/v" + release.version);
-    assert.deepEqual(release.downloads.map((d) => d.url), row.assets.slice(0, 3).map((a) => a.browser_download_url));
+    const paid = STUDIO.products[release.product].tier === "paid";
+    // A paid product's macOS and Windows installers still on its release keep a verified url,
+    // marked as the store's: the page links them only where this deployment doesn't sell it.
+    assert.deepEqual(
+      release.downloads.map((d) => d.url),
+      row.assets.slice(0, 3).map((a) => a.browser_download_url),
+    );
+    assert.deepEqual(release.downloads.map((d) => Boolean(d.store)), [paid, paid, false]);
     assert.deepEqual(release.downloads.map((d) => d.os), ["macos", "windows", "linux"]);
   }
   assert.equal(releases.flatMap((r) => r.downloads).length, (PRODUCT_SLUGS.length - 1) * 3);
+});
+
+test("a paid installer left on a release must still match its record", async () => {
+  const records = JSON.parse(execFileSync("python3", [fileURLToPath(new URL("./release_manifests.py", import.meta.url))], { encoding: "utf8" }));
+  const record = records.find(({ product }) => STUDIO.products[product].tier === "paid");
+  const tag = record.product + "/v" + record.version;
+  const base = repo + "/releases/download/" + encodeURIComponent(tag) + "/";
+  const assets = Object.values(record.downloads).map(({ file, bytes, sha256 }) => ({
+    name: file, size: bytes, digest: "sha256:" + sha256, browser_download_url: base + file,
+  }));
+  assets[0].digest = "sha256:" + "0".repeat(64);
+  assets.push({ name: "release.json", browser_download_url: base + "release.json" });
+  const row = { tag_name: tag, target_commitish: record.source, assets };
+  const { releases, errors } = await readCatalog(async (url) =>
+    url.startsWith("https://api.github.com/") ? [row] : record,
+  );
+  assert.deepEqual(releases, []);
+  assert.deepEqual([...errors.keys()], [record.product]);
+});
+
+test("a paid release without public macOS and Windows installers still resolves from its record", async () => {
+  const records = JSON.parse(execFileSync("python3", [fileURLToPath(new URL("./release_manifests.py", import.meta.url))], { encoding: "utf8" }));
+  const record = records.find(({ product }) => STUDIO.products[product].tier === "paid");
+  const tag = record.product + "/v" + record.version;
+  const base = repo + "/releases/download/" + encodeURIComponent(tag) + "/";
+  const { linux } = record.downloads;
+  const row = {
+    tag_name: tag,
+    target_commitish: record.source,
+    assets: [
+      { name: linux.file, size: linux.bytes, digest: "sha256:" + linux.sha256, browser_download_url: base + linux.file },
+      { name: "release.json", browser_download_url: base + "release.json" },
+    ],
+  };
+  const { releases: [release], errors } = await readCatalog(async (url) =>
+    url.startsWith("https://api.github.com/") ? [row] : record,
+  );
+  assert.equal(errors.size, 0);
+  assert.deepEqual(release.downloads.map(({ os, store, url }) => [os, Boolean(store), Boolean(url)]), [
+    ["macos", true, false],
+    ["windows", true, false],
+    ["linux", false, true],
+  ]);
+});
+
+test("a free release still needs every installer on GitHub", async () => {
+  const records = JSON.parse(execFileSync("python3", [fileURLToPath(new URL("./release_manifests.py", import.meta.url))], { encoding: "utf8" }));
+  const record = records.find(({ product }) => STUDIO.products[product].tier === "free");
+  const tag = record.product + "/v" + record.version;
+  const base = repo + "/releases/download/" + encodeURIComponent(tag) + "/";
+  const { linux } = record.downloads;
+  const row = {
+    tag_name: tag,
+    target_commitish: record.source,
+    assets: [
+      { name: linux.file, size: linux.bytes, digest: "sha256:" + linux.sha256, browser_download_url: base + linux.file },
+      { name: "release.json", browser_download_url: base + "release.json" },
+    ],
+  };
+  const { releases, errors } = await readCatalog(async (url) =>
+    url.startsWith("https://api.github.com/") ? [row] : record,
+  );
+  assert.deepEqual(releases, []);
+  assert.deepEqual([...errors.keys()], [record.product]);
 });
 
 test("the CI credential only accompanies release API requests", async (t) => {

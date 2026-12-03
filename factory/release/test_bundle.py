@@ -1,0 +1,374 @@
+import contextlib
+import io
+import json
+from pathlib import Path
+import plistlib
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+import xml.etree.ElementTree as ET
+
+import bundle
+import release
+import verify_product
+
+HERE = Path(__file__).resolve().parent
+PAID = bundle.paid()
+FREE = [slug for slug, s in release.PRODUCTS.items() if s["tier"] == "free"]
+SHA = "c" * 40
+
+
+def published(slug, version, **flags):
+    return {"tag_name": f"{slug}/v{version}", "draft": False, "prerelease": False, **flags}
+
+
+def record(slug, version, source=SHA):
+    return {"product": slug, "version": version, "source": source,
+            "downloads": {"linux": {"file": f"{slug}-{version}.tar.gz"}}}
+
+
+class Planned(unittest.TestCase):
+    """A manifest for every paid product at 1.<index>.0, planned from fake releases and records."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.records = Path(self.tmp.name)
+        self.releases = []
+        for index, slug in enumerate(PAID):
+            version = f"1.{index}.0"
+            self.releases.append(published(slug, version))
+            (self.records / f"{slug}.json").write_text(json.dumps(record(slug, version)))
+        self.manifest = bundle.plan(self.releases, self.records, "2026.12.2")
+
+
+class LatestTests(unittest.TestCase):
+    def test_newest_published_release_wins_by_version_not_by_listing_order(self):
+        slug = PAID[0]
+        releases = [published(s, "1.0.0") for s in PAID] + [
+            published(slug, "1.10.0"), published(slug, "1.9.0"),
+            published(slug, "2.0.0", draft=True), published(slug, "3.0.0", prerelease=True),
+            dict(tag_name=f"archive/{slug}/tags/v9.0.0", draft=False, prerelease=False),
+            published(FREE[0], "9.0.0")]
+        chosen, missing = bundle.latest(releases)
+        self.assertEqual(chosen[slug], f"{slug}/v1.10.0")
+        self.assertEqual(list(chosen), PAID)
+        self.assertEqual(missing, [])
+
+    def test_a_paid_product_without_a_published_release_stops_the_bundle_unless_allowed(self):
+        releases = [published(s, "1.0.0") for s in PAID[1:]] + [published(PAID[0], "1.0.0", draft=True)]
+        with self.assertRaisesRegex(ValueError, PAID[0]):
+            bundle.latest(releases)
+        chosen, missing = bundle.latest(releases, allow_unreleased=True)
+        self.assertEqual(missing, [PAID[0]])
+        self.assertNotIn(PAID[0], chosen)
+        with self.assertRaises(ValueError):
+            bundle.latest([], allow_unreleased=True)
+
+    def test_releases_read_as_gh_api_json_lines_or_one_array(self):
+        rows = [published(PAID[0], "1.0.0"), published(PAID[1], "2.0.0")]
+        lines = "\n".join(json.dumps(row) for row in rows) + "\n"
+        self.assertEqual(bundle.read_releases(lines), rows)
+        self.assertEqual(bundle.read_releases(json.dumps(rows)), rows)
+
+
+class PlanTests(Planned):
+    def test_manifest_holds_every_paid_product_in_catalogue_order_and_no_free_one(self):
+        self.assertEqual([p["slug"] for p in self.manifest["products"]], PAID)
+        self.assertTrue(PAID)
+        for index, item in enumerate(self.manifest["products"]):
+            settings = release.PRODUCTS[item["slug"]]
+            self.assertEqual(item["version"], f"1.{index}.0")
+            self.assertEqual(item["tag"], f"{item['slug']}/v1.{index}.0")
+            self.assertEqual((item["name"], item["bundle"], item["source"]), (settings["name"], settings["bundle"], SHA))
+        self.assertEqual(self.manifest["unreleased"], [])
+
+    def test_files_follow_the_product_naming_with_the_bundle_stem(self):
+        year = release.EDITION
+        self.assertEqual((self.manifest["name"], self.manifest["edition"]), (f"All Plugins {year}", year))
+        self.assertEqual(self.manifest["files"], {
+            "macos": f"Human-Being-Audio-All-Plugins-{year}-2026.12.2.pkg",
+            "windows": f"Human-Being-Audio-All-Plugins-{year}-2026.12.2-windows-x64.exe",
+            "linux": f"Human-Being-Audio-All-Plugins-{year}-2026.12.2-ubuntu-26.04-x86_64.tar.gz"})
+        for name in self.manifest["files"].values():
+            self.assertTrue(bundle.is_bundle_file(name))
+            self.assertTrue(bundle.is_bundle_file(name, year))
+            self.assertFalse(bundle.is_bundle_file(name, year + 1))
+        product = release.product(PAID[0])
+        for name in product["assets"].values():
+            self.assertFalse(bundle.is_bundle_file(name))
+        self.assertFalse(bundle.is_bundle_file(f"Human-Being-Audio-All-Plugins-{year}-2026.12.2.zip"))
+        self.assertFalse(bundle.is_bundle_file("Human-Being-Audio-All-Plugins-2026.12.2.pkg"))
+
+    def test_an_edition_holds_the_products_whose_first_edition_has_come(self):
+        year, last = release.EDITION, PAID[-1]
+        with mock.patch.dict(release.PRODUCTS[last], firstEdition=year + 1):
+            self.assertNotIn(last, bundle.paid(year))
+            self.assertIn(last, bundle.paid(year + 1))
+            manifest = bundle.plan(self.releases, self.records, "2026.12.2")
+            self.assertNotIn(last, [p["slug"] for p in manifest["products"]])
+            self.assertEqual(manifest["unreleased"], [])
+            following = bundle.plan(self.releases, self.records, "2026.12.2", edition=year + 1)
+            self.assertEqual([p["slug"] for p in following["products"]], PAID)
+            self.assertEqual(following["name"], f"All Plugins {year + 1}")
+
+    def test_record_must_match_its_tag_and_name_a_full_commit(self):
+        slug = PAID[0]
+        for broken in (record(slug, "9.9.9"), record(slug, "1.0.0", source="abc"), record(PAID[1], "1.0.0")):
+            with self.subTest(record=broken):
+                (self.records / f"{slug}.json").write_text(json.dumps(broken))
+                with self.assertRaises(ValueError):
+                    bundle.plan(self.releases, self.records, "2026.12.2")
+
+    def test_version_fits_a_windows_file_version(self):
+        for version in ("2026.12", "2026.12.2.1", "v2026.12.2", "2026.12.65536", ""):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                bundle.plan(self.releases, self.records, version)
+
+    def test_unreleased_products_are_listed_in_the_summary(self):
+        manifest = bundle.plan(self.releases[1:], self.records, "2026.12.2", allow_unreleased=True)
+        self.assertEqual(manifest["unreleased"], [PAID[0]])
+        self.assertNotIn(PAID[0], [p["slug"] for p in manifest["products"]])
+        self.assertIn(release.PRODUCTS[PAID[0]]["name"], bundle.summary(manifest))
+
+    def test_shell_views_of_the_manifest(self):
+        lines = bundle.rows(self.manifest).splitlines()
+        self.assertEqual(len(lines), len(PAID))
+        first = self.manifest["products"][0]
+        self.assertEqual(lines[0].split("\t"), [first["slug"], first["name"], first["version"], first["bundle"]])
+        self.assertEqual(bundle.field(self.manifest, "files.macos"), self.manifest["files"]["macos"])
+        with self.assertRaises(ValueError):
+            bundle.field(self.manifest, "products")
+        env = bundle.env(self.manifest)
+        self.assertEqual(env["WINDOWS_FILE"], self.manifest["files"]["windows"])
+        self.assertEqual(env["BUNDLE_EDITION"], str(release.EDITION))
+        self.assertEqual((env["PUBLISHER"], env["WEBSITE"]), (release.STUDIO["publisher"], release.STUDIO["website"]))
+
+
+class MacInstallerTests(Planned):
+    def test_distribution_shows_one_preselected_checkbox_per_plug_in(self):
+        root = ET.fromstring(bundle.distribution(self.manifest))
+        self.assertEqual(root.find("options").get("customize"), "always")
+        self.assertEqual([line.get("choice") for line in root.find("choices-outline")], PAID)
+        choices = {choice.get("id"): choice for choice in root.findall("choice")}
+        self.assertEqual(list(choices), PAID)
+        for item in self.manifest["products"]:
+            choice = choices[item["slug"]]
+            self.assertEqual((choice.get("visible"), choice.get("start_selected"), choice.get("title")),
+                             ("true", "true", item["name"]))
+            self.assertIn(item["version"], choice.get("description"))
+            self.assertEqual([ref.get("id") for ref in choice.findall("pkg-ref")],
+                             [f"{item['bundle']}.{component}" for component in bundle.MAC_COMPONENTS])
+
+    def test_every_component_package_is_referenced_once_with_its_file_and_version(self):
+        root = ET.fromstring(bundle.distribution(self.manifest))
+        refs = {ref.get("id"): ref for ref in root.findall("pkg-ref")}
+        self.assertEqual(len(refs), len(PAID) * len(bundle.MAC_COMPONENTS))
+        for item in self.manifest["products"]:
+            for component in bundle.MAC_COMPONENTS:
+                ref = refs[f"{item['bundle']}.{component}"]
+                self.assertEqual((ref.text, ref.get("version")), (f"{item['slug']}-{component}.pkg", item["version"]))
+
+    def test_component_package_names_match_macos_components_sh(self):
+        script = (HERE / "macos-components.sh").read_text()
+        self.assertIn('"$packages/$PRODUCT-$name.pkg"', script)
+        self.assertIn('"$packages/$PRODUCT-notices.pkg"', script)
+        for component in bundle.MAC_COMPONENTS[:-1]:
+            self.assertRegex(script, rf'(?m)^package "[^"]+" "[^"]+" {component} ')
+
+    def test_choice_changes_select_only_the_chosen_plug_ins(self):
+        changes = plistlib.loads(bundle.choices(self.manifest, [PAID[-1]]))
+        self.assertEqual([c["choiceIdentifier"] for c in changes], PAID)
+        self.assertEqual([c["attributeSetting"] for c in changes], [0] * (len(PAID) - 1) + [1])
+        self.assertTrue(all(c["choiceAttribute"] == "selected" for c in changes))
+        with self.assertRaises(ValueError):
+            bundle.choices(self.manifest, ["datum"])
+
+    def test_installers_real_choice_listing_passes_and_a_hidden_or_unticked_choice_fails(self):
+        # fixtures/bundle-choices.plist is `installer -showChoicesXML` for a locally built bundle.
+        shown = (HERE / "fixtures/bundle-choices.plist").read_bytes()
+        listed = [item["choiceIdentifier"] for item in plistlib.loads(shown)[0]["childItems"]]
+        manifest = {"products": [{"slug": slug} for slug in listed]}
+        self.assertEqual(bundle.check_choices(manifest, shown), listed)
+        for change in ({"choiceIsSelected": 0}, {"choiceIsVisible": False}, {"choiceIsEnabled": False}):
+            with self.subTest(change=change):
+                data = plistlib.loads(shown)
+                data[0]["childItems"][1].update(change)
+                with self.assertRaises(ValueError):
+                    bundle.check_choices(manifest, plistlib.dumps(data))
+        with self.assertRaises(ValueError):
+            bundle.check_choices({"products": manifest["products"][::-1]}, shown)
+
+    def test_welcome_panel_names_the_bundle_and_every_plug_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "distribution.xml").write_text(bundle.distribution(self.manifest))
+            path = directory / "bundle.json"
+            path.write_text(json.dumps(self.manifest))
+            subprocess.run([sys.executable, str(HERE / "macos-welcome.py"), tmp, "--bundle", str(path)], check=True)
+            root = ET.parse(directory / "distribution.xml").getroot()
+            self.assertEqual(root.findtext("title"), f"All Plugins {release.EDITION} · {release.STUDIO['publisher']}")
+            self.assertEqual(root.find("welcome").get("file"), "welcome.html")
+            self.assertEqual(len(root.findall("choice")), len(PAID))
+            html = (directory / "resources/welcome.html").read_text()
+            self.assertIn(self.manifest["version"], html)
+            for item in self.manifest["products"]:
+                self.assertIn(f"{item['name']} {item['version']}", html)
+            self.assertTrue((directory / "resources/welcome.png").read_bytes())
+
+    def test_product_welcome_panel_is_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "distribution.xml").write_text('<?xml version="1.0"?><installer-gui-script minSpecVersion="1"/>')
+            subprocess.run([sys.executable, str(HERE / "macos-welcome.py"), tmp, PAID[0]], check=True)
+            item = release.product(PAID[0])
+            html = (directory / "resources/welcome.html").read_text()
+            self.assertIn(f"<h2>{item['name']}</h2><p>Version {item['version']} · {item['license']}</p>", html)
+            self.assertIn("Install the Audio Unit, VST3 plug-in and standalone app.", html)
+            self.assertEqual(ET.parse(directory / "distribution.xml").getroot().findtext("title"),
+                             f"{item['name']} · {release.STUDIO['publisher']}")
+
+
+class WindowsInstallerTests(Planned):
+    def test_one_section_per_plug_in_installs_through_the_shared_macro(self):
+        script = bundle.nsis(self.manifest)
+        sections = re.findall(r'(?m)^Section "([^"]+)" (\S+)$', script)
+        self.assertEqual([name for name, _ in sections], [p["name"] for p in self.manifest["products"]])
+        self.assertEqual(len({section for _, section in sections}), len(PAID))
+        for item in self.manifest["products"]:
+            self.assertIn(f'!insertmacro InstallProduct "{item["slug"]}" "{item["name"]}" "{item["version"]}"', script)
+            self.assertIn(f'!insertmacro RemoveProduct "{item["slug"]}" "{item["name"]}"', script)
+            self.assertIn(f'",{item["slug"]},"', script)
+        self.assertNotRegex(script, r"(?m)^Section /o")
+
+    def test_every_section_is_counted_offered_on_the_command_line_and_described(self):
+        script = bundle.nsis(self.manifest)
+        for _, section in re.findall(r'(?m)^Section "([^"]+)" (\S+)$', script):
+            for use in (f"!insertmacro UnselectSection ${{{section}}}", f"${{SectionIsSelected}} ${{{section}}}",
+                        f"!insertmacro MUI_DESCRIPTION_TEXT ${{{section}}}"):
+                self.assertEqual(script.count(use), 1, use)
+        for block in ("Function SelectFromCommandLine", "Function CountChosen", "Function un.RemoveFolder"):
+            self.assertEqual(script.count(block), 1)
+        self.assertEqual(script.count("FunctionEnd"), 3)
+        self.assertEqual(script.count("SectionEnd"), len(PAID))
+
+    def test_strings_are_escaped_for_nsis(self):
+        self.assertEqual(bundle._nsis('A "$" B'), '"A $\\"$$$\\" B"')
+
+    def test_nsi_includes_the_generated_sections_and_defines_their_macros(self):
+        nsi = (HERE / "windows-bundle.nsi").read_text(encoding="utf-8-sig")
+        self.assertIn('!include "$%BUNDLE_SECTIONS%"', nsi)
+        self.assertLess(nsi.index("!macro InstallProduct"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
+        self.assertLess(nsi.index("!macro RemoveProduct"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
+        self.assertIn("!insertmacro MUI_PAGE_COMPONENTS", nsi)
+        # The same install places and uninstall entry as each product's own installer.
+        product = (HERE / "windows.nsi").read_text(encoding="utf-8-sig")
+        self.assertIn(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\HumanBeingAudio-$%PRODUCT%", product)
+        self.assertIn(r'"${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}"', nsi)
+        self.assertIn(r'InstallDir "$PROGRAMFILES64\$%PUBLISHER%\${NAME}"', product)
+        self.assertIn(r'InstallDir "$PROGRAMFILES64\${PUBLISHER}"', nsi)
+        for key in ("URLInfoAbout", "DisplayIcon", "DisplayName", "DisplayVersion", "Publisher", "UninstallString",
+                    "QuietUninstallString", "NoModify", "NoRepair"):
+            self.assertIn(f'"{key}"', nsi)
+
+    def test_sections_file_is_written_with_a_byte_order_mark(self):
+        path = Path(self.tmp.name) / "sections.nsh"
+        manifest = Path(self.tmp.name) / "bundle.json"
+        manifest.write_text(json.dumps(self.manifest))
+        subprocess.run([sys.executable, str(HERE / "bundle.py"), "nsis", str(manifest), str(path)], check=True)
+        self.assertTrue(path.read_bytes().startswith(b"\xef\xbb\xbf"))
+
+    def test_sign_list_names_each_standalone_and_vst3_binary(self):
+        files = bundle.sign_list(self.manifest, "D:\\a\\_temp\\payloads")
+        self.assertEqual(len(files), 2 * len(PAID))
+        name, slug = self.manifest["products"][0]["name"], PAID[0]
+        self.assertEqual(files[:2], [f"D:\\a\\_temp\\payloads\\{slug}\\Standalone\\{name}.exe",
+                                     f"D:\\a\\_temp\\payloads\\{slug}\\VST3\\{name}.vst3\\Contents\\x86_64-win\\{name}.vst3"])
+
+    def test_sign_list_prints_lf_lines_even_where_text_mode_writes_crlf(self):
+        manifest = Path(self.tmp.name) / "bundle.json"
+        manifest.write_text(json.dumps(self.manifest))
+        raw = io.BytesIO()
+        windows_stdout = io.TextIOWrapper(raw, encoding="utf-8", newline="\r\n")
+        argv = ["bundle.py", "sign-list", str(manifest), "D:\\a\\_temp\\payloads"]
+        with mock.patch.object(sys, "argv", argv), mock.patch.object(sys, "stdout", windows_stdout):
+            bundle.main()
+        windows_stdout.flush()
+        printed = raw.getvalue()
+        self.assertNotIn(b"\r", printed)
+        self.assertEqual(printed.decode().splitlines(), bundle.sign_list(self.manifest, "D:\\a\\_temp\\payloads"))
+
+
+class LinuxArchiveTests(Planned):
+    def test_install_text_lists_each_plug_in_with_its_source(self):
+        text = bundle.install_txt(self.manifest)
+        self.assertIn(f"All Plugins {release.EDITION} 2026.12.2", text)
+        self.assertIn("~/.vst3/", text)
+        for item in self.manifest["products"]:
+            self.assertIn(f"{item['name']} {item['version']}  {release.STUDIO['repository']}/tree/{SHA}/products/{item['slug']}", text)
+
+
+class VerifyVersionTests(unittest.TestCase):
+    def test_an_expected_version_replaces_the_catalogues(self):
+        slug = PAID[0]
+        config = release.product(slug)
+        processor, controller = verify_product.class_ids(slug)
+        publisher = release.STUDIO["publisher"]
+        info = {"Name": config["name"], "Version": "0.0.1",
+                "Factory Info": {"Vendor": publisher, "URL": release.STUDIO["website"]},
+                "Classes": [{"Category": "Audio Module Class", "CID": processor, "Vendor": publisher, "Name": config["name"]},
+                            {"Category": "Component Controller Class", "CID": controller, "Vendor": publisher, "Name": config["name"]}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = Path(tmp) / "Plugin.vst3"
+            (plugin / "Contents/Resources").mkdir(parents=True)
+            (plugin / "Contents/Resources/moduleinfo.json").write_text(json.dumps(info))
+            with contextlib.redirect_stdout(io.StringIO()):
+                verify_product.verify(slug, plugin, "0.0.1")
+            with self.assertRaises(ValueError):
+                verify_product.verify(slug, plugin, "0.0.2")
+
+
+def steps(workflow, job):
+    """The step blocks of one job, keyed by name (or by `uses` plus position for unnamed ones)."""
+    text = (release.ROOT / ".github/workflows" / workflow).read_text()
+    body = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)", text)[1]
+    blocks = re.split(r"(?m)^      - ", body.split("    steps:\n", 1)[1])[1:]
+    keyed = {}
+    for block in blocks:
+        name = re.match(r"name: (.+)", block)
+        key = name[1] if name else block.splitlines()[0] + f" #{sum(k.startswith(block.splitlines()[0]) for k in keyed)}"
+        keyed[key] = block.rstrip().replace("inputs.product", "matrix.product.slug")
+    return keyed
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_bundle_builds_each_product_with_the_release_build_steps(self):
+        release_steps, payload_steps = steps("release.yml", "package"), steps("bundle.yml", "payload")
+        shared = [key for key in release_steps if key in payload_steps]
+        for expected in ("Identify the universal macOS compiler cache", "Export release environment",
+                         "Install Linux dependencies", "Build Release and run the native tests",
+                         "Build Release and run the native Windows tests"):
+            self.assertIn(expected, shared)
+        self.assertEqual(sum(key.startswith("uses: actions/cache@") for key in shared), 4)
+        for key in shared:
+            if key != "uses: actions/checkout@v7 #0":
+                self.assertEqual(payload_steps[key], release_steps[key], key)
+
+    def test_bundle_runs_on_main_by_dispatch_and_delivers_only_to_the_bundle_benefit(self):
+        text = (release.ROOT / ".github/workflows/bundle.yml").read_text()
+        trigger = re.search(r"(?ms)^on:\n(.*?)^\S", text)[1]
+        self.assertEqual(re.findall(r"(?m)^  (\w+):", trigger), ["workflow_dispatch"])
+        self.assertIn("test \"$GITHUB_REF\" = refs/heads/main", text)
+        self.assertIn("store.py deliver-bundle", text)
+        self.assertNotRegex(text, r"store\.py deliver [\"$a-z]")
+        self.assertNotIn("upload-artifact", text)
+        self.assertNotIn("--draft=false", text)
+        for job in ("macos", "windows", "deliver"):
+            self.assertRegex(text, rf"(?ms)^  {job}:\n(?:(?!^  \w).)*?environment: release")
+
+
+if __name__ == "__main__":
+    unittest.main()

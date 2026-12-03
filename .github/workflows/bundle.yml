@@ -1,0 +1,415 @@
+name: All Plugins bundle
+run-name: ${{ inputs.deliver && 'Deliver' || 'Qualify' }} All Plugins ${{ inputs.edition || 'on sale' }} from ${{ github.ref_name }}
+
+# One installer per platform holding every paid plug-in, where the buyer ticks the ones to install.
+# Each paid product is rebuilt from the source commit its newest published release records: a paid
+# release's signed macOS and Windows installers leave GitHub for the store before it is published,
+# so there is nothing public to repackage. Payloads and finished installers wait in a private draft
+# release (bundle-staging/<run id>), never in workflow artifacts, which anyone signed in to GitHub can
+# download from a public repository. factory/release/README.md describes the flow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Bundle version (empty for today's UTC date, such as 2026.12.2)
+        type: string
+        default: ''
+      edition:
+        description: Yearly edition to build, such as 2027 (empty for the edition on sale in studio.json)
+        type: string
+        default: ''
+      allow-unreleased:
+        description: Leave out paid products that have no published release yet
+        type: boolean
+        default: false
+      deliver:
+        description: Deliver the qualified installers to the edition's store benefit
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-bundle
+  cancel-in-progress: false
+
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+  CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
+  HBA_TOOLS_DIR: ${{ github.workspace }}/.tools
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_NOHASHDIR: 'true'
+  CCACHE_COMPRESS: 'true'
+  CCACHE_MAXSIZE: 500M
+  STAGING: bundle-staging/${{ github.run_id }}
+
+jobs:
+  plan:
+    permissions:
+      contents: write
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      manifest: ${{ steps.plan.outputs.manifest }}
+      products: ${{ steps.plan.outputs.products }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      ALLOW_UNRELEASED: ${{ inputs.allow-unreleased }}
+      EDITION: ${{ inputs.edition }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Choose each paid product's newest published release
+        id: plan
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          python3 -m unittest discover -s factory/release
+          options=()
+          if [[ $ALLOW_UNRELEASED == true ]]; then options+=(--allow-unreleased); fi
+          if [[ -n $EDITION ]]; then options+=(--edition "$EDITION"); fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | {tag_name, draft, prerelease}' > "$RUNNER_TEMP/releases.jsonl"
+          python3 factory/release/bundle.py latest --releases "$RUNNER_TEMP/releases.jsonl" "${options[@]}" > "$RUNNER_TEMP/latest"
+          mkdir "$RUNNER_TEMP/records"
+          while IFS=$'\t' read -r slug tag; do
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p release.json -O "$RUNNER_TEMP/records/$slug.json"
+          done < "$RUNNER_TEMP/latest"
+          python3 factory/release/bundle.py plan --releases "$RUNNER_TEMP/releases.jsonl" --records "$RUNNER_TEMP/records" \
+            --version "${VERSION:-$(date -u +%Y.%-m.%-d)}" "${options[@]}" > "$RUNNER_TEMP/bundle.json"
+          python3 factory/release/bundle.py summary "$RUNNER_TEMP/bundle.json" >> "$GITHUB_STEP_SUMMARY"
+          echo "manifest=$(jq -c . "$RUNNER_TEMP/bundle.json")" >> "$GITHUB_OUTPUT"
+          echo "products=$(jq -c .products "$RUNNER_TEMP/bundle.json")" >> "$GITHUB_OUTPUT"
+      - name: Open the private staging draft
+        run: |
+          gh release create "$STAGING" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "All Plugins staging · run $GITHUB_RUN_ID · never publish" \
+            --notes "Plug-in payloads and bundle installers of $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID for repository writers. Delete this draft when done; never publish it."
+
+  # Builds and tests each product exactly as release.yml's package job does (test_bundle.py keeps the
+  # steps identical), from the released commit, and stages its unsigned plug-ins in the draft.
+  payload:
+    name: ${{ matrix.product.name }} ${{ matrix.product.version }} on ${{ matrix.os }}
+    needs: plan
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        product: ${{ fromJSON(needs.plan.outputs.products) }}
+        os: [macos-26, windows-2025-vs2026, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      PRODUCT: ${{ matrix.product.slug }}
+      CTEST_PARALLEL_LEVEL: ${{ contains(fromJSON('["livecut-redux","tract-form"]'), matrix.product.slug) && '4' || '1' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ matrix.product.tag }}
+          persist-credentials: false
+      - name: Check out the commit the release records
+        env:
+          SOURCE: ${{ matrix.product.source }}
+        run: test "$(git rev-parse HEAD)" = "$SOURCE"
+      - uses: actions/cache@v6
+        with:
+          path: .cpm-cache
+          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
+          # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
+          # reuses the previous cache and downloads only what changed instead of every package in every job.
+          restore-keys: cpm-plugin-v3-${{ runner.os }}-
+      - uses: actions/cache@v6
+        if: runner.os == 'Windows'
+        with:
+          path: C:\Program Files\LLVM
+          key: llvm-win64-23.1.6
+      - uses: actions/cache@v6
+        if: runner.os == 'Windows'
+        with:
+          path: .tools
+          key: ccache-win64-4.14.3
+      - name: Identify the universal macOS compiler cache
+        if: runner.os == 'macOS'
+        id: mac-toolchain
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          missing=()
+          for tool in ninja ccache; do
+            command -v "$tool" >/dev/null || missing+=("$tool")
+          done
+          if ((${#missing[@]} > 0)); then
+            brew install "${missing[@]}"
+          fi
+          echo "version=$(xcrun clang --version | head -1)-$(xcrun --show-sdk-version)" >> "$GITHUB_OUTPUT"
+          echo "CCACHE_MAXSIZE=200M" >> "$GITHUB_ENV"
+      - uses: actions/cache@v6
+        if: runner.os == 'macOS'
+        with:
+          path: .ccache
+          key: ccache-universal-release-v1-${{ matrix.product.slug }}-${{ steps.mac-toolchain.outputs.version }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/native-presets.json', 'cmake/StudioHelpers.cmake', 'cmake/StudioProject.cmake') }}
+      - name: Export release environment
+        run: |
+          PY=$(command -v python3 || command -v python)
+          "$PY" factory/release/release.py env "$PRODUCT"
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          xargs -a cmake/ubuntu-26.04-packages.txt sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends
+          echo CC=clang-22 >> "$GITHUB_ENV"
+          echo CXX=clang++-22 >> "$GITHUB_ENV"
+      - name: Build Release and run the native tests
+        if: runner.os != 'Windows'
+        working-directory: products/${{ matrix.product.slug }}
+        run: |
+          cmake --preset release
+          cmake --build --preset release
+          if [[ $RUNNER_OS == Linux ]]; then
+            xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset release
+          else
+            ccache --show-stats
+            ctest --preset release
+          fi
+      - name: Build Release and run the native Windows tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./cmake/windows-release.ps1 -Product $env:PRODUCT
+      - name: Stage the plug-ins in the private draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ matrix.product.version }}
+        run: |
+          test "$VERSION" = "$EXPECTED"
+          artifacts=$ARTIFACTS
+          temp=$RUNNER_TEMP
+          if [[ $RUNNER_OS == Windows ]]; then
+            artifacts=$(cygpath -u "$ARTIFACTS")
+            temp=$(cygpath -u "$RUNNER_TEMP")
+          fi
+          stage="$temp/payload/$PRODUCT"
+          mkdir -p "$stage/VST3" "$stage/Standalone"
+          cp -a "$artifacts/VST3/$NAME.vst3" "$stage/VST3/"
+          case $RUNNER_OS in
+            macOS)
+              mkdir "$stage/AU"
+              cp -a "$artifacts/AU/$NAME.component" "$stage/AU/"
+              cp -a "$artifacts/Standalone/$NAME.app" "$stage/Standalone/"
+              platform=macos ;;
+            Windows)
+              cp "$artifacts/Standalone/$NAME.exe" "$stage/Standalone/"
+              platform=windows ;;
+            Linux)
+              install -m 755 "$artifacts/Standalone/$NAME" "$stage/Standalone/"
+              platform=linux ;;
+          esac
+          cp "products/$PRODUCT/LICENSE" "products/$PRODUCT/README.md" "$stage/"
+          archive="$temp/$PRODUCT-$platform.tar.gz"
+          COPYFILE_DISABLE=1 tar -C "$temp/payload" -czf "$archive" "$PRODUCT"
+          gh release upload "$STAGING" "$archive" --repo "$GITHUB_REPOSITORY" --clobber
+
+  macos:
+    needs: [plan, payload]
+    environment: release
+    permissions:
+      contents: write
+    runs-on: macos-26
+    # Signing every bundle plus Apple's notarization queue for one large PKG.
+    timeout-minutes: 120
+    env:
+      MANIFEST: ${{ needs.plan.outputs.manifest }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Collect the plug-ins from the private draft
+        run: |
+          printf '%s' "$MANIFEST" > "$RUNNER_TEMP/bundle.json"
+          python3 factory/release/bundle.py env "$RUNNER_TEMP/bundle.json"
+          gh release download "$STAGING" --repo "$GITHUB_REPOSITORY" -p '*-macos.tar.gz' -D "$RUNNER_TEMP/archives"
+          mkdir "$RUNNER_TEMP/payloads"
+          for archive in "$RUNNER_TEMP"/archives/*.tar.gz; do tar -xzf "$archive" -C "$RUNNER_TEMP/payloads"; done
+      - name: Sign every plug-in, build the bundle PKG and notarize it
+        env:
+          MACOS_APPLICATION_IDENTITY: ${{ secrets.MACOS_APPLICATION_IDENTITY }}
+          MACOS_INSTALLER_IDENTITY: ${{ secrets.MACOS_INSTALLER_IDENTITY }}
+          MACOS_APPLICATION_P12: ${{ secrets.MACOS_APPLICATION_P12 }}
+          MACOS_INSTALLER_P12: ${{ secrets.MACOS_INSTALLER_P12 }}
+          MACOS_P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
+          NOTARY_API_KEY: ${{ secrets.NOTARY_API_KEY }}
+          NOTARY_API_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_API_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
+        run: bash factory/release/notarize.sh --bundle "$RUNNER_TEMP/bundle.json" "$RUNNER_TEMP/payloads"
+      - name: Choose, install and validate the plug-ins
+        env:
+          MACOS_APPLICATION_IDENTITY: ${{ secrets.MACOS_APPLICATION_IDENTITY }}
+        run: bash factory/release/macos-bundle-test.sh "$RUNNER_TEMP/bundle.json" "dist/$MACOS_FILE"
+      - name: Stage the tested PKG in the private draft
+        run: gh release upload "$STAGING" "dist/$MACOS_FILE" --repo "$GITHUB_REPOSITORY" --clobber
+
+  windows:
+    needs: [plan, payload]
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    env:
+      MANIFEST: ${{ needs.plan.outputs.manifest }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Collect the plug-ins from the private draft
+        id: payloads
+        run: |
+          PY=$(command -v python3 || command -v python)
+          temp=$(cygpath -u "$RUNNER_TEMP")
+          printf '%s' "$MANIFEST" > "$temp/bundle.json"
+          "$PY" factory/release/bundle.py env "$temp/bundle.json"
+          echo "PAYLOADS=$RUNNER_TEMP\\payloads" >> "$GITHUB_ENV"
+          echo "BUNDLE_SECTIONS=$RUNNER_TEMP\\bundle-sections.nsh" >> "$GITHUB_ENV"
+          gh release download "$STAGING" --repo "$GITHUB_REPOSITORY" -p '*-windows.tar.gz' -D "$temp/archives"
+          mkdir "$temp/payloads"
+          for archive in "$temp"/archives/*.tar.gz; do tar -xzf "$archive" -C "$temp/payloads"; done
+          { echo 'files<<EOF'; "$PY" factory/release/bundle.py sign-list "$temp/bundle.json" "$RUNNER_TEMP\\payloads"; echo EOF; } >> "$GITHUB_OUTPUT"
+      - name: Log in to the Windows signing profile with GitHub OIDC
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign every plug-in's standalone and VST3
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ steps.payloads.outputs.files }}
+      - name: Build the bundle installer
+        shell: pwsh
+        env:
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          choco install nsis --version=3.13 --yes --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory dist | Out-Null
+          python factory/release/bundle.py nsis "$env:RUNNER_TEMP/bundle.json" $env:BUNDLE_SECTIONS
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 factory/release/windows-bundle.nsi
+      - name: Sign the finished installer
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\dist\${{ env.WINDOWS_FILE }}
+      - name: Choose, install, validate and uninstall the plug-ins
+        shell: pwsh
+        run: ./factory/release/windows-bundle-test.ps1 -Manifest "$env:RUNNER_TEMP/bundle.json"
+      - name: Stage the tested installer in the private draft
+        run: gh release upload "$STAGING" "dist/$WINDOWS_FILE" --repo "$GITHUB_REPOSITORY" --clobber
+
+  linux:
+    needs: [plan, payload]
+    permissions:
+      contents: write
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      MANIFEST: ${{ needs.plan.outputs.manifest }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          xargs -a cmake/ubuntu-26.04-packages.txt sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends
+      - name: Collect the plug-ins from the private draft and build the archive
+        run: |
+          printf '%s' "$MANIFEST" > "$RUNNER_TEMP/bundle.json"
+          python3 factory/release/bundle.py env "$RUNNER_TEMP/bundle.json"
+          gh release download "$STAGING" --repo "$GITHUB_REPOSITORY" -p '*-linux.tar.gz' -D "$RUNNER_TEMP/archives"
+          mkdir "$RUNNER_TEMP/payloads"
+          for archive in "$RUNNER_TEMP"/archives/*.tar.gz; do tar -xzf "$archive" -C "$RUNNER_TEMP/payloads"; done
+          bash factory/release/linux-bundle.sh "$RUNNER_TEMP/payloads" "$RUNNER_TEMP/bundle.json" dist
+      - name: Install the archive and validate the plug-ins
+        run: |
+          folder=$(python3 factory/release/bundle.py field "$RUNNER_TEMP/bundle.json" folder)
+          python3 factory/release/bundle.py rows "$RUNNER_TEMP/bundle.json" > "$RUNNER_TEMP/rows"
+          mkdir -p "$RUNNER_TEMP/installed" "$HOME/.vst3"
+          tar -xzf "dist/$LINUX_FILE" -C "$RUNNER_TEMP/installed"
+          test -s "$RUNNER_TEMP/installed/$folder/INSTALL.txt"
+          while IFS=$'\t' read -r slug name version identifier; do
+            cp -a "$RUNNER_TEMP/installed/$folder/$name/VST3/$name.vst3" "$HOME/.vst3/"
+            python3 factory/release/verify_product.py "$slug" "$HOME/.vst3/$name.vst3" --version "$version"
+          done < "$RUNNER_TEMP/rows"
+          IFS=$'\t' read -r slug name version identifier < "$RUNNER_TEMP/rows"
+          xvfb-run -a cmake/with-window-manager.sh /usr/bin/python3 factory/release/standalone-linux.py "$RUNNER_TEMP/installed/$folder/$name/Standalone/$name"
+          xvfb-run -a cmake/with-window-manager.sh bash factory/release/pluginval.sh "$HOME/.vst3/$name.vst3"
+      - name: Stage the tested archive in the private draft
+        run: gh release upload "$STAGING" "dist/$LINUX_FILE" --repo "$GITHUB_REPOSITORY" --clobber
+
+  # Only a run dispatched with deliver reaches the store. A qualifying run leaves the tested installers
+  # in the private draft for maintainers to try; delete it afterwards.
+  deliver:
+    needs: [plan, macos, windows, linux]
+    if: inputs.deliver
+    environment: release
+    # One queue for every job that writes a Polar benefit: see publish.yml.
+    concurrency:
+      group: studio-polar-benefits
+      queue: max
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      MANIFEST: ${{ needs.plan.outputs.manifest }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Collect the three tested installers
+        run: |
+          printf '%s' "$MANIFEST" > "$RUNNER_TEMP/bundle.json"
+          python3 factory/release/bundle.py env "$RUNNER_TEMP/bundle.json"
+          mkdir dist
+          for platform in macos windows linux; do
+            gh release download "$STAGING" --repo "$GITHUB_REPOSITORY" -D dist \
+              -p "$(python3 factory/release/bundle.py field "$RUNNER_TEMP/bundle.json" "files.$platform")"
+          done
+          { echo '```'; (cd dist && sha256sum -- *); echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Deliver to the edition's store benefit
+        env:
+          POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
+          POLAR_SERVER: ${{ vars.POLAR_SERVER }}
+          POLAR_BENEFITS: ${{ vars.POLAR_BENEFITS }}
+        run: |
+          python3 factory/release/store.py deliver-bundle --edition "$BUNDLE_EDITION" \
+            "dist/$MACOS_FILE" "dist/$WINDOWS_FILE" "dist/$LINUX_FILE"
+      - name: Delete the private staging draft
+        run: gh release delete "$STAGING" --repo "$GITHUB_REPOSITORY" --yes

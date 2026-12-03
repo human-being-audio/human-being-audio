@@ -1,0 +1,48 @@
+name: Open an All Plugins edition
+run-name: Open All Plugins ${{ inputs.year }}
+
+# Run once for a new yearly edition, after creating its product and downloadables benefit in Polar
+# and adding edition-<year> to POLAR_BENEFITS, before it goes on sale: the edition's benefit gets
+# every installer its products' own buyers can download, so it starts with the whole catalogue.
+# Later product releases reach it through publish.yml, and its bundle installers through
+# bundle.yml. factory/release/README.md describes the flow.
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: Edition year, such as 2028
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-edition-${{ inputs.year }}
+  cancel-in-progress: false
+
+jobs:
+  open:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: release
+    # One queue for every job that writes a Polar benefit: see publish.yml.
+    concurrency:
+      group: studio-polar-benefits
+      queue: max
+    env:
+      YEAR: ${{ inputs.year }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fill the edition's benefit from its products' benefits
+        env:
+          POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
+          POLAR_SERVER: ${{ vars.POLAR_SERVER }}
+          POLAR_BENEFITS: ${{ vars.POLAR_BENEFITS }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          [[ $YEAR =~ ^[0-9]{4}$ ]] || { echo "::error::Expected a year such as 2028"; exit 1; }
+          python3 -m unittest discover -s factory/release
+          python3 factory/release/store.py open-edition "$YEAR"

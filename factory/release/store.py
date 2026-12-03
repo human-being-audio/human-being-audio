@@ -1,0 +1,213 @@
+"""Deliver signed installers through the Polar store.
+
+    store.py deliver <product> FILE...
+    store.py deliver-bundle [--edition YEAR] FILE...
+    store.py open-edition YEAR
+
+The All Plugins bundle sells in yearly editions, each with its own downloadables benefit; a paid
+product belongs to every edition from its firstEdition on. `deliver` uploads each FILE, a paid
+product's installer, and adds it to the product's benefit and to every edition that holds the
+product, so buyers of the product and of those editions see the new version in their customer
+portal. `deliver-bundle` uploads one edition's All Plugins installers (bundle.py; the edition on
+sale by default) to that edition's benefit only. `open-edition` fills a new edition's benefit with
+every installer its products' own buyers have: run it once after creating the edition in Polar,
+before it goes on sale. Earlier versions stay listed. Reads POLAR_ACCESS_TOKEN (scopes files:write,
+benefits:read, benefits:write), POLAR_SERVER ("production"; anything else is the sandbox) and
+POLAR_BENEFITS, a JSON object mapping each paid product slug and each edition-<year> to its
+benefit id. Standard library only.
+"""
+import argparse
+import base64
+import hashlib
+import json
+import mimetypes
+import os
+from pathlib import Path
+import re
+import sys
+import urllib.request
+
+import bundle
+import release
+
+POLAR_VERSION = "2026-10"
+# Polar's own uploader sends 10 MB parts in order; S3 wants >= 5 MiB for every part but the last.
+PART_BYTES = 10_000_000
+APIS = {"production": "https://api.polar.sh/v1", "sandbox": "https://sandbox-api.polar.sh/v1"}
+EDITION_KEY = re.compile(r"edition-(\d{4})")
+
+
+def b64sha256(data):
+    return base64.b64encode(hashlib.sha256(data).digest()).decode()
+
+
+def parts(size, part_bytes=None):
+    """Polar's part list for a file: 1-based numbers, chunk_end exclusive."""
+    part_bytes = part_bytes or PART_BYTES
+    if size <= 0:
+        raise ValueError("Cannot upload an empty file")
+    return [(index + 1, start, min(start + part_bytes, size))
+            for index, start in enumerate(range(0, size, part_bytes))]
+
+
+class Polar:
+    def __init__(self, token, server, send=None):
+        if not token:
+            raise ValueError("POLAR_ACCESS_TOKEN is not set")
+        self.api = APIS.get(server, APIS["sandbox"])
+        self.token = token
+        self.send = send or self._urlopen
+
+    @staticmethod
+    def _urlopen(method, url, headers, body):
+        request = urllib.request.Request(url, data=body, method=method, headers=headers)
+        with urllib.request.urlopen(request, timeout=300) as response:
+            return response.status, dict(response.headers), response.read()
+
+    def call(self, method, path, payload=None):
+        headers = {"Authorization": "Bearer " + self.token, "Polar-Version": POLAR_VERSION,
+                   "Accept": "application/json"}
+        body = None
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+            body = json.dumps(payload).encode()
+        status, _, data = self.send(method, self.api + path, headers, body)
+        if not 200 <= status < 300:
+            raise RuntimeError(f"Polar {method} {path} returned {status}: {data[:500]!r}")
+        return json.loads(data or b"null")
+
+    def upload(self, path):
+        data = Path(path).read_bytes()
+        layout = parts(len(data))
+        mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        created = self.call("POST", "/files/", {
+            "service": "downloadable", "name": path.name, "mime_type": mime, "size": len(data),
+            "checksum_sha256_base64": b64sha256(data),
+            "upload": {"parts": [{"number": n, "chunk_start": start, "chunk_end": end,
+                                  "checksum_sha256_base64": b64sha256(data[start:end])}
+                                 for n, start, end in layout]},
+        })
+        done = []
+        for part in sorted(created["upload"]["parts"], key=lambda p: p["number"]):
+            chunk = data[part["chunk_start"]:part["chunk_end"]]
+            status, headers, body = self.send("PUT", part["url"], dict(part.get("headers") or {}), chunk)
+            etag = next((value for key, value in headers.items() if key.lower() == "etag"), None)
+            if not 200 <= status < 300 or not etag:
+                raise RuntimeError(f"Part {part['number']} of {path.name} failed with {status}: {body[:300]!r}")
+            done.append({"number": part["number"], "checksum_etag": etag,
+                         "checksum_sha256_base64": b64sha256(chunk)})
+        finished = self.call("POST", f"/files/{created['id']}/uploaded", {
+            "id": created["upload"]["id"], "path": created["upload"]["path"], "parts": done})
+        if not finished.get("is_uploaded") or finished.get("flagged_malicious_at"):
+            raise RuntimeError(f"Polar did not accept {path.name}: {finished!r}")
+        return created["id"]
+
+    def downloadables(self, benefit_id):
+        """A downloadables benefit's properties: its file ids, and which of them are archived."""
+        benefit = self.call("GET", f"/benefits/{benefit_id}")
+        if benefit.get("type") != "downloadables":
+            raise RuntimeError(f"Benefit {benefit_id} is {benefit.get('type')!r}, not downloadables")
+        return benefit.get("properties") or {}
+
+    def attach(self, benefit_id, file_ids):
+        """Add file_ids to a benefit, keeping its files. Polar replaces the whole list on each write,
+        so the workflows that call this share one concurrency queue; reading the list back after the
+        write makes sure no other write replaced it before a caller removes its GitHub copies."""
+        properties = self.downloadables(benefit_id)
+        files = list(properties.get("files") or [])
+        files += [file_id for file_id in file_ids if file_id not in files]
+        # Earlier versions stay listed: dropping a file id may withdraw it from past buyers.
+        self.call("PATCH", f"/benefits/{benefit_id}", {
+            "type": "downloadables",
+            "properties": {"files": files, "archived": properties.get("archived") or {}}})
+        listed = set(self.downloadables(benefit_id).get("files") or [])
+        missing = [file_id for file_id in file_ids if file_id not in listed]
+        if missing:
+            raise RuntimeError(f"Benefit {benefit_id} does not list {', '.join(missing)} after the update: "
+                               "another write may have replaced its files")
+
+
+def editions_for(slug, mapping):
+    """The editions holding a paid product: each from its firstEdition through the one on sale, which
+    must all have a benefit, and any later edition already set up in POLAR_BENEFITS."""
+    first = release.PRODUCTS[slug]["firstEdition"]
+    years = set(range(first, max(first, release.EDITION) + 1))
+    years |= {int(match[1]) for key in mapping if (match := EDITION_KEY.fullmatch(key)) and int(match[1]) >= first}
+    return [release.edition_key(year) for year in sorted(years)]
+
+
+def require(mapping, keys):
+    missing = [key for key in keys if not mapping.get(key)]
+    if missing:
+        raise ValueError("POLAR_BENEFITS has no benefit for " + ", ".join(missing))
+    return [mapping[key] for key in keys]
+
+
+def benefits_for(slug, mapping):
+    return require(mapping, [slug, *editions_for(slug, mapping)])
+
+
+def deliver(slug, files, polar, mapping):
+    if release.PRODUCTS[slug]["tier"] != "paid":
+        raise ValueError(f"{slug} is free: its installers are published on GitHub")
+    targets = benefits_for(slug, mapping)
+    file_ids = [polar.upload(Path(path)) for path in files]
+    for benefit_id in targets:
+        polar.attach(benefit_id, file_ids)
+    return file_ids
+
+
+def deliver_bundle(files, polar, mapping, edition=release.EDITION):
+    """An edition's All Plugins installers go to that edition's benefit alone: a single product's
+    buyers, and other editions' buyers, did not buy them."""
+    strays = [Path(path).name for path in files if not bundle.is_bundle_file(Path(path).name, edition)]
+    if strays:
+        raise ValueError(f"Not {bundle.title(edition)} installers: " + ", ".join(strays))
+    target, = require(mapping, [release.edition_key(edition)])
+    file_ids = [polar.upload(Path(path)) for path in files]
+    polar.attach(target, file_ids)
+    return file_ids
+
+
+def open_edition(edition, polar, mapping):
+    """Give a new edition every installer its products' own buyers can download, so it starts with
+    the whole catalogue; later releases reach it through `deliver`. Archived files stay out."""
+    products = release.edition_products(edition)
+    *sources, target = require(mapping, [*products, release.edition_key(edition)])
+    file_ids = []
+    for benefit_id in sources:
+        properties = polar.downloadables(benefit_id)
+        archived = properties.get("archived") or {}
+        file_ids += [file_id for file_id in properties.get("files") or []
+                     if not archived.get(file_id) and file_id not in file_ids]
+    polar.attach(target, file_ids)
+    return file_ids
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    product = commands.add_parser("deliver")
+    product.add_argument("slug", choices=release.PRODUCTS)
+    product.add_argument("files", nargs="+", type=Path)
+    bundled = commands.add_parser("deliver-bundle")
+    bundled.add_argument("--edition", type=int, default=release.EDITION)
+    bundled.add_argument("files", nargs="+", type=Path)
+    commands.add_parser("open-edition").add_argument("edition", type=int)
+    args = parser.parse_args()
+    mapping = json.loads(os.environ.get("POLAR_BENEFITS") or "{}")
+    polar = Polar(os.environ.get("POLAR_ACCESS_TOKEN"), os.environ.get("POLAR_SERVER", "sandbox"))
+    if args.command == "open-edition":
+        file_ids = open_edition(args.edition, polar, mapping)
+        print(f"{bundle.title(args.edition)}: {len(file_ids)} installers from its products", file=sys.stderr)
+        return
+    if args.command == "deliver":
+        file_ids = deliver(args.slug, args.files, polar, mapping)
+    else:
+        file_ids = deliver_bundle(args.files, polar, mapping, args.edition)
+    for path, file_id in zip(args.files, file_ids):
+        print(f"{path.name}: Polar file {file_id}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
