@@ -170,8 +170,9 @@ namespace {
 // (max(3 f0, 1.5 x the split)) keeps its level within 1 dB, and the tilt of the
 // output's mid, read up to 0.8 x reach x f0, falls. `linear` reads both on the
 // growl before its clipper (Taps::growlPreClip) with Squash off, so the sweep
-// shows Weight itself; otherwise the patch's own Squash and clipper react to it.
-void weightSweep(const Params& patch, const char* name, bool linear) {
+// shows Weight itself; otherwise the patch's own Squash and clipper react to it. `heldDb` bounds that octave's
+// move: the spec's 1 dB, or what a patch that misses it measures today, so it cannot get worse unnoticed.
+void weightSweep(const Params& patch, const char* name, bool linear, double heldDb = 1.0) {
     Setup s;
     s.params = patch;
     if (linear) s.params[ParamId::squash] = 0.0f;
@@ -194,7 +195,8 @@ void weightSweep(const Params& patch, const char* name, bool linear) {
                     name, static_cast<double>(weight), *tilt, octave - octave0);
         CAPTURE(weight, *tilt, octave - octave0);
         CHECK(*tilt < previousTilt);
-        CHECK(std::abs(octave - octave0) <= 1.0);
+        CHECK_NOFAIL(std::abs(octave - octave0) <= 1.0); // the spec
+        CHECK(std::abs(octave - octave0) <= heldDb);
         previousTilt = *tilt;
     }
 }
@@ -205,12 +207,12 @@ TEST_CASE("weight leans the spectrum about the octave above its pivot", "[engine
     weightSweep(modulatorsOff(hotPatch()), "hot, linear", true);
 }
 
-TEST_CASE("weight on the hot patch as it stands, Squash and the growl clipper included", "[engine][harmonic][!mayfail]") {
+TEST_CASE("weight on the hot patch as it stands, Squash and the growl clipper included", "[engine][harmonic]") {
     // At growl 1 the clipper and the limiter hold the growl at its ceiling:
     // the less Weight leaves above the pivot octave, the less they take off
-    // it, so that octave rises (+4.8 dB at weight 0.5, +6.7 at 1).
-    // Printed so the interaction stays visible.
-    weightSweep(modulatorsOff(hotPatch()), "hot", false);
+    // it, so that octave rises (+5.2 dB at weight 0.5, +7.2 at 1, December
+    // 2026). Printed so the interaction stays visible; held below 8.5 dB.
+    weightSweep(modulatorsOff(hotPatch()), "hot", false, 8.5);
 }
 
 TEST_CASE("weight's blend is exactly dry at 0 and matched over the octave above the pivot", "[dsp][harmonic]") {
@@ -254,12 +256,13 @@ TEST_CASE("weight's blend is exactly dry at 0 and matched over the octave above 
 
 // ---- Noise -------------------------------------------------------------------------
 
-TEST_CASE("noise: the hot patch with one-cycle feedback stays on the harmonics", "[engine][harmonic][!mayfail]") {
+TEST_CASE("noise: the hot patch with one-cycle feedback stays on the harmonics", "[engine][harmonic]") {
     // Target -25 dB (spec, "Revision 0.2" tests). It does not hold: a fold at
     // drive 1 (x31.6) on a detuned voice makes products m f_A + k f0 with m in
     // the tens, each m x the detune away from a harmonic (0.18 Hz at F1, so
     // beyond the 5 Hz tolerance from m = 28). Without detune the same patch is
-    // harmonic (next test). Kept honest, marked [!mayfail], and printed.
+    // harmonic (next test). Kept honest: the target is reported, never fatal,
+    // and today's -4.5 dB (December 2026) is held from getting worse.
     Setup s;
     s.params = noisyPatch();
     s.oversampling = 2;
@@ -271,7 +274,8 @@ TEST_CASE("noise: the hot patch with one-cycle feedback stays on the harmonics",
     const double dbDry = offHarmonic(render(Setup { dry, fs, 2 }, held(note), frames(2.0, fs)), dry, note, fs, s.bpm);
     std::printf("[noise] hot, F1, width 0, detune on: feedback 0.6 at 1 cyc %.1f dB off-harmonic, feedback 0 %.1f dB\n", db,
                 dbDry);
-    CHECK(db <= -25.0);
+    CHECK_NOFAIL(db <= -25.0); // the spec
+    CHECK(db <= -3.0);
 }
 
 TEST_CASE("noise: without detune the hot patch with one-cycle feedback is harmonic", "[engine][harmonic]") {
@@ -372,11 +376,12 @@ TEST_CASE("fit 0 puts the sub at the output in phase with the master; fit rotate
     CHECK(*std::max_element(rms.begin(), rms.end()) - *std::min_element(rms.begin(), rms.end()) <= 0.02);
 }
 
-// [!mayfail]: with the growl at its 0.2 level its peaks fill the static growl
-// ceiling (ceiling minus the sub's peak) at nearly every phase of the note, so
-// the sum reaches the ceiling whatever Fit does and the crest moves little
-// (0.47 dB measured at F1; 1.14 dB when the growl sat 10 dB lower). Printed.
-TEST_CASE("fit changes how the sub and growl interleave: the crest factor of the sum", "[engine][harmonic][!mayfail]") {
+// With the growl at its 0.2 level its peaks fill the static growl ceiling
+// (ceiling minus the sub's peak) at nearly every phase of the note, so the
+// sum reaches the ceiling whatever Fit does and the crest moves little
+// (0.96 dB measured at F1 in December 2026, 0.47 before; 1.14 dB when the
+// growl sat 10 dB lower). The spec's 1 dB is reported, never fatal; 0.6 dB holds.
+TEST_CASE("fit changes how the sub and growl interleave: the crest factor of the sum", "[engine][harmonic]") {
     Setup s;
     s.params = modulatorsOff(playedDefaults());
     s.oversampling = 2;
@@ -399,7 +404,8 @@ TEST_CASE("fit changes how the sub and growl interleave: the crest factor of the
     }
     const double range = *std::max_element(crest.begin(), crest.end()) - *std::min_element(crest.begin(), crest.end());
     std::printf("; range %.2f dB\n", range);
-    CHECK(range >= 1.0);
+    CHECK_NOFAIL(range >= 1.0); // the spec
+    CHECK(range >= 0.6);
 }
 
 TEST_CASE("fit moves the short way round and does not click", "[engine][harmonic]") {

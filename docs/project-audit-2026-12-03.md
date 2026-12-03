@@ -207,10 +207,11 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### Tract Form
 
-**52. Four Tract Form engine tests can never fail CI.**
+**52. Four Tract Form engine tests can never fail CI.** (fixed)
 - Where: [HarmonicTests.cpp:208](../products/tract-form/tests/engine/HarmonicTests.cpp#L208), [HarmonicTests.cpp:257](../products/tract-form/tests/engine/HarmonicTests.cpp#L257), [HarmonicTests.cpp:379](../products/tract-form/tests/engine/HarmonicTests.cpp#L379), [EngineTests.cpp:318](../products/tract-form/tests/engine/EngineTests.cpp#L318)
 - They are tagged `[!mayfail]`, and their comments admit the checks miss (for example by +4.8 / +6.7 dB at HarmonicTests.cpp:208).
 - Fix: assert the measured values with tolerances, or move them into the `tf-render` metrics.
+- Fixed: None is `[!mayfail]` any more. Each spec target is now a `CHECK_NOFAIL`, still reported but never fatal, and a hard `CHECK` holds today's measurement a little past where it is: Weight's octave +7.2 dB (held to 8.5), off-harmonic noise -4.5 dB (held to -3), Fit's crest range 0.96 dB (held to 0.6) and C1's mono low end -55.8 dB (held to -54). The comments carry the new figures.
 
 **53. Tract Form's and Cutline's test fakes are compiled into the shipping plugin.**
 - Where: [tract-form ui/CMakeLists.txt:8](../products/tract-form/ui/CMakeLists.txt#L8), [ui/CMakeLists.txt:12](../products/tract-form/ui/CMakeLists.txt#L12); [cutline ui/CMakeLists.txt:6](../products/cutline/ui/CMakeLists.txt#L6), [ui/CMakeLists.txt:10](../products/cutline/ui/CMakeLists.txt#L10), [ui/CMakeLists.txt:23-24](../products/cutline/ui/CMakeLists.txt#L23-L24)

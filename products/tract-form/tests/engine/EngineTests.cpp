@@ -308,18 +308,20 @@ TEST_CASE("mono low end: side energy an octave below the crossover is 60 dB unde
     CHECK(monoLowEnd(note, width, growl) < -60.0);
 }
 
-// [!mayfail]: at C1 the split follows the note down to 90 Hz (2.75 x 32.7 Hz),
-// so the growl keeps its second harmonic (65 Hz) where a fixed 120 Hz split
-// took 10 dB more off it, and the growl clipper's one gain on both channels
-// moves that side content down to the note's rate. Measured -56.5 dB at width
-// 1 and growl 1, -62.0 at width 0.64 and growl 0.76 (-63.5 with the split
-// held at 120 Hz). A second side LR4 before the clipper bought 3 dB, a side
-// high-pass after it nothing. Printed.
-TEST_CASE("mono low end at C1 with the split following the note", "[engine][spec][!mayfail]") {
+// At C1 the split follows the note down to 90 Hz (2.75 x 32.7 Hz), so the
+// growl keeps its second harmonic (65 Hz) where a fixed 120 Hz split took
+// 10 dB more off it, and the growl clipper's one gain on both channels moves
+// that side content down to the note's rate. Measured -55.8 dB at width 1 and
+// growl 1, -65.5 at width 0.64 and growl 0.76 (December 2026). A second side
+// LR4 before the clipper bought 3 dB, a side high-pass after it nothing. The
+// spec's -60 dB is reported, never fatal; -54 dB holds.
+TEST_CASE("mono low end at C1 with the split following the note", "[engine][spec]") {
     const float width = GENERATE(0.64f, 1.0f);
     const float growl = GENERATE(0.76f, 1.0f);
     CAPTURE(width, growl);
-    CHECK(monoLowEnd(24, width, growl) < -60.0);
+    const double db = monoLowEnd(24, width, growl);
+    CHECK_NOFAIL(db < -60.0); // the spec
+    CHECK(db < -54.0);
 }
 
 // ---- Verification: block independence -------------------------------------
