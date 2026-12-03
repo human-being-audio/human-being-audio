@@ -51,6 +51,7 @@ class FakePolar:
                                                        "archived": self.archived.get(benefit_id, {})}}).encode()
         if method == "PATCH":
             self.benefits[benefit_id] = payload
+            self.benefit_files[benefit_id] = list(payload["properties"]["files"])
             return 200, {}, b"{}"
         return 404, {}, b"not found"
 
@@ -124,6 +125,32 @@ class DeliverTests(unittest.TestCase):
             store.deliver(PAID, self.files, polar, self.mapping)
         self.assertFalse(any(url.endswith("/uploaded") for _, url, _, _ in fake.requests))
         self.assertEqual(fake.benefits, {})
+
+    def test_a_write_that_loses_to_another_stops_the_delivery(self):
+        # Two deliveries read the same edition list; the other's write lands after ours and
+        # replaces it. The delivery must fail, so publish.yml keeps the GitHub copies.
+        fake = FakePolar(benefit_files={"benefit-edition": ["older"]})
+
+        def rival(method, url, headers, body):
+            result = fake(method, url, headers, body)
+            if method == "PATCH" and url.endswith("/benefits/benefit-edition"):
+                fake.benefit_files["benefit-edition"] = ["older", "rivals-file"]
+            return result
+
+        polar = store.Polar("t", "sandbox", send=rival)
+        with self.assertRaisesRegex(RuntimeError, "another write"):
+            store.deliver(PAID, self.files, polar, self.mapping)
+
+    def test_publishing_bundling_and_opening_editions_share_one_queue(self):
+        root = release.ROOT / ".github/workflows"
+        for name, job in (("publish.yml", "publish"), ("bundle.yml", "deliver"), ("edition.yml", "open")):
+            text = (root / name).read_text()
+            block = text[text.index(f"\n  {job}:\n"):]
+            block = block[:block.index("\n    steps:")]
+            with self.subTest(workflow=name):
+                self.assertIn("group: studio-polar-benefits", block)
+                self.assertIn("queue: max", block)
+                self.assertNotIn("cancel-in-progress: true", block)
 
     def test_a_release_reaches_every_edition_from_the_products_first(self):
         mapping = {PAID: "product", release.edition_key(YEAR - 1): "older", EDITION: "now",

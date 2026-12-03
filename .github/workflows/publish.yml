@@ -29,6 +29,12 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: release
+    # Polar replaces a benefit's whole file list on each write, and every paid product shares its
+    # editions' benefits, so every job that writes a benefit (here, bundle.yml's deliver and
+    # edition.yml) waits its turn in one queue rather than overwriting another's files.
+    concurrency:
+      group: studio-polar-benefits
+      queue: max
     permissions:
       contents: write
       attestations: read
@@ -45,6 +51,9 @@ jobs:
           echo "PRODUCT=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft | jq -e '.isDraft'
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -D dist -p release.json -p SHA256SUMS
+          jq -e --arg product "${BASH_REMATCH[1]}" --arg version "${BASH_REMATCH[2]}" \
+            '.product == $product and .version == $version' dist/release.json > /dev/null \
+            || { echo "::error::The draft's release.json does not describe $TAG"; exit 1; }
           python3 factory/release/release.py store-files "${BASH_REMATCH[1]}" --record dist/release.json > "$RUNNER_TEMP/store-files"
       - name: Deliver paid installers through the store and take them off the draft
         env:

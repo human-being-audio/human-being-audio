@@ -26,6 +26,10 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     environment: release
+    # One queue for every job that writes a Polar benefit: see publish.yml.
+    concurrency:
+      group: studio-polar-benefits
+      queue: max
     env:
       YEAR: ${{ inputs.year }}
     steps:

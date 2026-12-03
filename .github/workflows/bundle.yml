@@ -373,6 +373,10 @@ jobs:
     needs: [plan, macos, windows, linux]
     if: inputs.deliver
     environment: release
+    # One queue for every job that writes a Polar benefit: see publish.yml.
+    concurrency:
+      group: studio-polar-benefits
+      queue: max
     permissions:
       contents: write
       id-token: write

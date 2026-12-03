@@ -1,3 +1,5 @@
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
 from pathlib import Path
 import re
@@ -61,6 +63,25 @@ class StoreTierTests(unittest.TestCase):
         self.assertEqual(release.store_files(item), ["Old.pkg", "Old.exe"])
         with self.assertRaises(ValueError):
             release.from_record(release.product("datum"), metadata)
+
+    def test_publish_workflows_store_files_command_reads_the_drafts_record(self):
+        # publish.yml runs `release.py store-files <slug> --record dist/release.json`.
+        slug = next(s for s, v in release.PRODUCTS.items() if v["tier"] == "paid")
+        metadata = {"product": slug, "version": "0.0.1",
+                    "downloads": {"macos": {"file": "Old.pkg"}, "windows": {"file": "Old.exe"},
+                                  "linux": {"file": "Old.tar.gz"}}}
+        workflow = (release.ROOT / ".github/workflows/publish.yml").read_text()
+        self.assertIn('release.py store-files "${BASH_REMATCH[1]}" --record dist/release.json', workflow)
+        with tempfile.TemporaryDirectory() as tmp:
+            record = Path(tmp) / "release.json"
+            record.write_text(json.dumps(metadata))
+            with redirect_stdout(io.StringIO()) as out:
+                release.main(["store-files", slug, "--record", str(record)])
+            self.assertEqual(out.getvalue().split(), ["Old.pkg", "Old.exe"])
+            with self.assertRaises(ValueError):
+                release.main(["store-files", "datum", "--record", str(record)])
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                release.main(["notes", slug, "--record", str(record)])
 
     def test_unknown_tier_is_refused(self):
         item = dict(release.product("datum"), tier="donationware")

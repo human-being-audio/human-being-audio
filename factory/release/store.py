@@ -110,6 +110,9 @@ class Polar:
         return benefit.get("properties") or {}
 
     def attach(self, benefit_id, file_ids):
+        """Add file_ids to a benefit, keeping its files. Polar replaces the whole list on each write,
+        so the workflows that call this share one concurrency queue; reading the list back after the
+        write makes sure no other write replaced it before a caller removes its GitHub copies."""
         properties = self.downloadables(benefit_id)
         files = list(properties.get("files") or [])
         files += [file_id for file_id in file_ids if file_id not in files]
@@ -117,6 +120,11 @@ class Polar:
         self.call("PATCH", f"/benefits/{benefit_id}", {
             "type": "downloadables",
             "properties": {"files": files, "archived": properties.get("archived") or {}}})
+        listed = set(self.downloadables(benefit_id).get("files") or [])
+        missing = [file_id for file_id in file_ids if file_id not in listed]
+        if missing:
+            raise RuntimeError(f"Benefit {benefit_id} does not list {', '.join(missing)} after the update: "
+                               "another write may have replaced its files")
 
 
 def editions_for(slug, mapping):

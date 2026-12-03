@@ -87,16 +87,22 @@ def notes(item, sha):
 
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("env", "record", "notes", "store-files"))
     parser.add_argument("slug", choices=PRODUCTS)
-    args = parser.parse_args()
+    parser.add_argument("--record", type=Path,
+                        help="store-files only: a draft's release.json, whose version names the installers")
+    args = parser.parse_args(argv)
+    if args.record and args.command != "store-files":
+        parser.error("--record applies to store-files only")
     item = product(args.slug)
     if args.command == "notes":
         print(notes(item, os.environ["GITHUB_SHA"]))
         return
     if args.command == "store-files":
+        if args.record:
+            item = from_record(item, json.loads(args.record.read_text()))
         print("\n".join(store_files(item)))
         return
     if args.command == "record":
