@@ -219,16 +219,30 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   #d0980f (sampled), station plates at window y about 453 (Transport x 122, Corpus 330, Sculpt 536, Guard 742, Filter 950,
   Motion 1157). The stage picture follows the preset's engine; the deck page follows the station clicked.
 - Takes: `transport` reese + 01 Geodesic Choir (Morph `macro1`, Bloom `macro4`), `corpus` break + 15 Industrial Foley Skin
-  (Bright `macro1`, Body `macro3`), `sculpt` chords + 24 Endless Phase Cloud (Cloud `macro2`, Scrub `macro4`). Macros are
+  (Bright `macro1`, Body `macro3`), `sculpt` chords + 27 Slow Gravity Melt (Group Delay, Capture Len 4 bars; Filter `macro5`,
+  Tilt `macro7`). Sculpt set: `set-sculpt.json` in the work dir (the track's audio is stem-chords-loop4.wav, bars 1-4 of
+  the chords stem (Fm9, Dbmaj7) four times; `ContinuumUserAudioPath` is stem-chords-4bars.wav, exactly 5.581 s); the
+  first Sculpt take (24 Endless Phase Cloud, Cloud and Scrub automated) was noise and is `set-sculpt-v1.json`. Macros are
   host parameters `macro1`..`macro8`. No host MIDI reaches an audio effect, so Transport's internal bank sits at A2; avoid
   pitch macros (Geodesic Choir's macro2 and macro6 route to Pitch Shift). Offline chroma of the output showed no A.
+- Sculpt lessons: never automate Scrub (`sculptPos`): the read offset moves, so it acts as a varispeed (it transposed
+  the chords about +6.5, -10.6 and +9.8 semitones). The macros that route only to bake parameters (Warp, Cloud, Peaks,
+  Echo: `delayWarp`, `sculptSpread`, `echoRate`, `sculptAmpWeight`) do nothing while it plays: the plug-in re-bakes from
+  the base values, not the modulated ones. Only Filter, Tilt and Narrow change the sound live. A WAV loaded through
+  `ContinuumUserAudioPath` is capped at 2^19 samples (10.92 s at 48 kHz) and that length becomes the phrase: trim stems to
+  whole bars equal to the preset's Capture Len, or the bar-locked loop wraps mid-bar (Phase Cloud's smear is 20 % of the
+  phrase). Measure a Sculpt take against its dry loop (spectral flatness, peak above floor, pitch-class match) before
+  cutting: the good take read 0.001, 47.7 dB, 0.95; the noise one 0.073, 25.4, 0.28.
 - profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-436E746D`, root `Continuum`, `nameAttr`
   `ContinuumPresetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix`, `macroNames` (one per line),
   `lane1Curve..lane6Curve`; no version attribute. preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane<N>Curve`.
 - Sculpt makes sound only after a capture, which a preset click normally triggers. The set's track `attrs` puts
-  `ContinuumUserAudioPath` (the stem) in the state, so the plug-in sculpts that WAV on load (stage reads "STEM-CHORDS",
-  phrase 10.9 s). While the transport is stopped Sculpt plays its phrase, so check_takes finds bar 1 at 0.003 s: give the
-  take `onset` by hand (1.55 s; Play landed 1.53-1.60 s after the recording started on the other takes).
+  `ContinuumUserAudioPath` (the stem) in the state, so the plug-in sculpts that WAV on load (stage reads "STEM-CHORDS-4BARS",
+  phrase 5.58 s). While the transport is stopped Sculpt plays its phrase, so check_takes finds bar 1 at 0.001 s: find bar 1
+  by cross-correlating the take against cn-render's output on the same loop (`cn-render --preset <p.json> --in <loop.wav>
+  --bpm 172 --bars 8 --out <o.wav>`; r = 0.974 here; cn-render treats any bare argument as the output path, so `--help`
+  writes a file named "--help") and give the take `onset` (1.582 s). Its window sat at (1188, 510), not (1240, 540): the
+  cut reads the log's rect, and a gallery item with a different window takes its own `mask` (make_gallery.py).
 - Captions: Corpus's cursor tracks brightness and roughness; Sculpt's picture is the time-sculpture grid with a playhead.
   Details at (640, 520) cut the left text column at the edge, as for Livecut.
 ## Not yet treated
