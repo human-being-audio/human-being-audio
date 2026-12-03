@@ -449,6 +449,23 @@ struct Checked
     double worstLandingSamples = 0.0;
 };
 
+// Where a block's cuts start, frames after the block's own: each on the frame nearest its place on the host's
+// timeline, the earlier at a tie (within 10^-4 of a frame), as the player lays a block out. The last is where the
+// block ends.
+std::vector<std::int64_t> cutStarts(const LoopsHost& host, const Activated& block, double samplesPerUnit) {
+    const auto beatsPerUnit = host.meter / unitsPerBar;
+    const auto place = static_cast<double>(block.phraseBar) * host.meter + block.start * beatsPerUnit;
+    // How far the block's frame lies past its place, in frames.
+    const auto lead = (host.beatAt[static_cast<std::size_t>(block.frame)] - place) * samplesPerUnit / beatsPerUnit;
+    std::vector<std::int64_t> starts{0};
+    auto units = 0.0;
+    for (const auto& cut : block.cuts) {
+        units += cut.units;
+        starts.push_back(static_cast<std::int64_t>(std::ceil(units * samplesPerUnit - lead - 0.5 - 1.0e-4)));
+    }
+    return starts;
+}
+
 // Checks every frame of a constant-tempo run against what the blocks say: a track
 // block plays the input; a replay cut at age `a` plays the loop's read frame plus
 // `a`, at its level's gain. The 2 ms after each join into or inside a replay are
@@ -471,14 +488,8 @@ Checked checkPlayed (const LoopsHost& host, double samplesPerUnit)
         if (b > 0)
             checked.worstLandingSamples = std::max (checked.worstLandingSamples, std::abs (off));
         checked.replays += block.replay() ? 1 : 0;
-        // The cuts' sample layout, rounded cumulatively as the player does.
-        std::vector<std::int64_t> starts { 0 };
-        auto units = 0.0;
-        for (const auto& cut : block.cuts)
-        {
-            units += cut.units;
-            starts.push_back (std::lround (units * samplesPerUnit));
-        }
+        // The cuts' sample layout, as the player lays it out.
+        const auto starts = cutStarts(host, block, samplesPerUnit);
         for (auto f = block.frame; f < end; ++f)
         {
             const auto i = static_cast<std::size_t> (f);
@@ -1095,17 +1106,16 @@ std::vector<Segment> segmentsOf (const LoopsHost& host, double samplesPerUnit)
     std::vector<Segment> segments;
     for (const auto& block : host.blocks)
     {
-        auto units = 0.0;
-        std::int64_t start = 0;
+        const auto starts = cutStarts(host, block, samplesPerUnit);
         for (std::size_t k = 0; k < block.cuts.size(); ++k)
         {
             const auto& cut = block.cuts[k];
+            const auto start = starts[k];
             const auto replay = cut.loopLevel > 0;
             const auto read = replay || block.source.firstFrame != block.frame ? block.source.firstFrame : block.frame + start;
-            segments.push_back ({ block.frame + start, replay ? read : block.frame + start,
-                                  replay ? block.loop.gains[static_cast<std::size_t> (cut.loopLevel - 1)] : 1.f, replay, k == 0 });
-            units += cut.units;
-            start = std::lround (units * samplesPerUnit);
+            segments.push_back({block.frame + start, replay ? read : block.frame + start,
+                                replay ? block.loop.gains[static_cast<std::size_t>(cut.loopLevel - 1)] : 1.f, replay,
+                                k == 0});
         }
     }
     return segments;
@@ -1137,10 +1147,7 @@ float joinError (const LoopsHost& host, double samplesPerUnit, std::int64_t& joi
         if (now.blockStart && before.replay)
         {
             const auto& block = *std::find_if (host.blocks.rbegin(), host.blocks.rend(), [&] (const Activated& b) { return b.frame < now.start; });
-            auto units = 0.0;
-            for (const auto& cut : block.cuts)
-                units += cut.units;
-            from = std::min (now.start, block.frame + std::lround (units * samplesPerUnit));
+            from = std::min(now.start, block.frame + cutStarts(host, block, samplesPerUnit).back());
         }
         for (auto f = from; f < from + fade && f < static_cast<std::int64_t> (host.outLeft.size()); ++f)
         {
@@ -1303,13 +1310,7 @@ TEST_CASE ("A restart into Loops fades the outgoing cut out", "[loops][joins]")
         CHECK_FALSE (first->replay());
         // The outgoing classic cut that played the frame before, read on from its block's source.
         const auto& out = *(first - 1);
-        std::vector<std::int64_t> starts { 0 };
-        auto units = 0.0;
-        for (const auto& cut : out.cuts)
-        {
-            units += cut.units;
-            starts.push_back (std::lround (units * samplesPerUnitOf (host)));
-        }
+        const auto starts = cutStarts(host, out, samplesPerUnitOf(host));
         auto k = std::size_t { 0 };
         while (k + 2 < starts.size() && restart - out.frame > starts[k + 1])
             ++k;

@@ -166,6 +166,7 @@ public:
         int frames = 0;     // until the next cut starts, as laid out when it started
         std::int64_t phraseBar = 0;
         double blockStart = 0.0; // its block's start, units into the phrase
+        double start = 0.0;      // its own place as planned, units into the phrase, before swing
         std::uint16_t cut = 0;   // its index in its block
     };
     static constexpr std::size_t playedCutCapacity = 1024;
@@ -437,6 +438,7 @@ public:
     std::optional<std::size_t> fractureCut;
     bool frequencySelected = false;
     double fractureBpm = 0.0;
+    std::uint32_t fractureLayouts = 0; // the player's layout the Tape motion last followed
     std::size_t effectsCut = 0; // the cut the effects were last set for
     std::optional<std::size_t> impactCut;
     float crusherGate = 0.0f;

@@ -481,7 +481,14 @@ void Cutter::beginRenderContext(const Timing& timing, const Position& position, 
 
     if (cutting && ! hasSwingWarp (swing, timing.beatsPerBar))
     {
-        livePlayer.setSamplesPerUnit (samplesPerUnit (timing));
+        // The rest of the block from where the host says this context starts, at its tempo. (Across a meter change
+        // the host's place and the block's units count different bars: the block carries on from its own count.)
+        if (hasActivePlan && !meterChanged)
+            livePlayer.retime(samplesPerUnit(timing),
+                              static_cast<double>(bar - activePlan.phraseBar) * activePlan.unitsPerBar +
+                                  beats * activePlan.unitsPerBar / timing.beatsPerBar - activePlan.start);
+        else
+            livePlayer.setSamplesPerUnit(samplesPerUnit(timing));
 
         // Re-timing can finish a cut early; set the effects up for the one now playing.
         if (livePlayer.currentCut() != effectsCut)
@@ -1048,6 +1055,7 @@ void Cutter::startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING {
         return;
     fractureCut=index;
     fractureBpm=renderTiming.bpm;
+    fractureLayouts = livePlayer.layoutCount();
     const auto& playing=livePlayer.cuts()[index];
     FractureCutContext context;
     context.identity={activePlan.impactSeed,activePlan.phraseBar,activePlan.start,playing.logicalStart,index,livePlayer.cuts().size()};
@@ -1228,12 +1236,12 @@ void Cutter::renderSource(std::int64_t frame, float& left, float& right,
     }
     const auto age=livePlayer.currentCutAge();
     const auto sounding=livePlayer.currentSoundingFrames();
-    // Only an actual BPM value change retargets Tape. A one-frame musical
-    // gate rounding change at a host boundary is not a tempo edit.
-    if(std::abs(fractureBpm-renderTiming.bpm)>0)
-    {
+    // Only a new layout retargets Tape: an actual BPM value change, or the host's place moving the block
+    // (LivePlayer::retime). A one-frame musical gate rounding change at a host boundary is not a tempo edit.
+    if (std::abs(fractureBpm - renderTiming.bpm) > 0 || fractureLayouts != livePlayer.layoutCount()) {
         fractureReader.retimeTape(age,std::max(sounding-age,0));
         fractureBpm=renderTiming.bpm;
+        fractureLayouts = livePlayer.layoutCount();
     }
     const auto& diagnostics=fractureReader.diagnostics();
     if(sourceContext!=nullptr && diagnostics.source.frameCount>0)
@@ -1294,7 +1302,15 @@ void Cutter::activatePlans(std::int64_t bar, double beats, double halfSample,
         queueHead = (queueHead + 1) % plans.size();
         --queued;
         hasActivePlan = true;
-        livePlayer.startBlock ({ activePlan.cuts.data(), activePlan.count }, samplesPerUnit (timing), activePlan.source);
+        // How far this frame lies past the block's place, so each of its cuts starts on the frame nearest its own
+        // (a swung block follows its places sample by sample instead: renderSwung).
+        const auto lead = hasSwingWarp(swing, timing.beatsPerBar)
+                              ? 0.0
+                              : (static_cast<double>(bar - activePlan.activationBar) * timing.beatsPerBar + beats -
+                                 activePlan.activationBeat) *
+                                    activePlan.unitsPerBar / timing.beatsPerBar;
+        livePlayer.startBlock({activePlan.cuts.data(), activePlan.count}, samplesPerUnit(timing), activePlan.source,
+                              lead);
         // Every block counts its cuts' elapsed units across re-times, each stretch at the tempo it played at, so
         // its cuts stay on their grid points through tempo automation (as the phrase report places them).
         livePlayer.setExactRetime(true);
@@ -1487,6 +1503,9 @@ void Cutter::noteCutStart(std::int64_t frame) noexcept HBA_NONBLOCKING {
     played.frames = cut.size;
     played.phraseBar = activePlan.phraseBar;
     played.blockStart = activePlan.start;
+    played.start = activePlan.start;
+    for (std::size_t c = 0; c < cut.index && c < activePlan.count; ++c)
+        played.start += activePlan.cuts[c].units;
     played.cut = static_cast<std::uint16_t>(cut.index);
     (*playedCuts)[static_cast<std::size_t>(playedTotal % playedCutCapacity)] = played;
     ++playedTotal;

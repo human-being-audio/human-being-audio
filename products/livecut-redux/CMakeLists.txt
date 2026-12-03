@@ -190,7 +190,8 @@ if(LC_BUILD_TESTS)
             tests/PluginProcessorTests.cpp
             tests/RecutProcessorTests.cpp
             tests/ResonanceProcessorTests.cpp
-            tests/SpectralTests.cpp)
+            tests/SpectralTests.cpp
+            tests/TimingTests.cpp)
         hba_build_for_host_only(LivecutTests)
         target_include_directories(LivecutTests PRIVATE tests)
         target_link_libraries(LivecutTests
