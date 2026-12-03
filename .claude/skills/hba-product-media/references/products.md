@@ -226,9 +226,10 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   host parameters `macro1`..`macro8`. No host MIDI reaches an audio effect, so Transport's internal bank sits at A2; avoid
   pitch macros (Geodesic Choir's macro2 and macro6 route to Pitch Shift). Offline chroma of the output showed no A.
 - Sculpt lessons: never automate Scrub (`sculptPos`): the read offset moves, so it acts as a varispeed (it transposed
-  the chords about +6.5, -10.6 and +9.8 semitones). The macros that route only to bake parameters (Warp, Cloud, Peaks,
-  Echo: `delayWarp`, `sculptSpread`, `echoRate`, `sculptAmpWeight`) do nothing while it plays: the plug-in re-bakes from
-  the base values, not the modulated ones. Only Filter, Tilt and Narrow change the sound live. A WAV loaded through
+  the chords about +6.5, -10.6 and +9.8 semitones). Macros on bake parameters (Warp, Cloud, Peaks, Echo:
+  `delayWarp`, `sculptSpread`, `echoRate`, `sculptAmpWeight`) re-render the sculpture, which fades in over 40 ms
+  (PR #156; before it the plug-in baked from base values and these macros did nothing in Live). A re-render takes a
+  moment, so under a fast sweep the sound moves in steps; Filter, Tilt and Narrow move per sample. A WAV loaded through
   `ContinuumUserAudioPath` is capped at 2^19 samples (10.92 s at 48 kHz) and that length becomes the phrase: trim stems to
   whole bars equal to the preset's Capture Len, or the bar-locked loop wraps mid-bar (Phase Cloud's smear is 20 % of the
   phrase). Measure a Sculpt take against its dry loop (spectral flatness, peak above floor, pitch-class match) before
