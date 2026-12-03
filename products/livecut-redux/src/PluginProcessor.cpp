@@ -621,6 +621,7 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
         input.running = true;
         input.timing = sync->timing;
         input.position = sync->position;
+        input.beatsToLoopEnd = sync->beatsToLoopEnd.value_or(std::numeric_limits<double>::infinity());
         input.ppq = *info->getPpqPosition();
     } else if (wrapperType == wrapperType_Standalone && processingSampleRate > 0.0) {
         constexpr double standaloneBpm = 168.0;
@@ -708,7 +709,8 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
             if (!resources.spectral)
                 processingRunning = context.running;
             if (context.running)
-                resources.cutter.beginRenderContext(context.timing, context.position, *rendered, i, this);
+                resources.cutter.beginRenderContext(context.timing, context.position, *rendered, i, this,
+                                                    std::optional<double>{context.beatsToLoopEnd});
             else if (newEpoch)
                 discontinuity(i);
         }
