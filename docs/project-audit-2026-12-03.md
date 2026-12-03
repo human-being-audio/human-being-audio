@@ -455,10 +455,11 @@ All items in this section are the owner's call: they set version numbers and wha
 - `lg::TripleBuffer` is close to `hba::dsp::SampleExchange`.
 - Fix: check whether `SampleExchange` covers Ligature's use (see item 57) and switch if it does.
 
-**105. Valence's route map is a more exact `MapTable`.**
+**105. Valence's route map is a more exact `MapTable`.** (fixed)
 - Where: [route_map.h](../products/valence/core/include/vl/route_map.h), [curve.h:243](../modules/dsp/include/hba/dsp/curve.h#L243)
 - Valence's `RouteMap`, used by its engine, does what `hba::dsp::MapTable` does, more exactly.
 - Fix: consider moving `RouteMap` into `modules/dsp` and measuring whether the other products should use it.
+- Fixed: `hba::dsp::MapTable` is now `RouteMap`: the 256-step table, with every step near a breakpoint or straying more than 5e-4 from its chord evaluated exactly. Valence uses it, and `route_map.h` and its copy of the test are gone. Only Datum's and Strike Body's engines read maps through `MapTable` (directly and through `hba/core/modulation.h`'s `ModMapTables`); the other products evaluate the map exactly. Measured against `mapSource` on the editor's response shapes, the old table stayed within 3e-5 on straight segments, S-curve and Ease in, but missed by up to 0.088 of the swing on Ease out (0.175 bipolar, all in the first 1/256 of the travel), ramped across a cell at each of Steps' steps (a whole step wrong there; 1.1% of the travel off by more than 0.01), and missed a sharply bent knee by 0.36. The new one stays within 5e-4 everywhere and is exact on steps, so the two drums play steps and knees where the editor draws them. A read costs about 7 ns instead of 3.5 (Apple silicon, -O2); a build evaluates the map up to about a thousand times instead of 257, only when a route's map changes.
 
 ## Docs and skills
 

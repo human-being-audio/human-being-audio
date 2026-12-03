@@ -3,7 +3,6 @@ add_library(vl_core STATIC
     include/vl/nonblocking.h
     include/vl/params.h
     include/vl/preset.h
-    include/vl/route_map.h
     src/params.cpp
     src/preset.cpp)
 
