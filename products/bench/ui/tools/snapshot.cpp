@@ -2,7 +2,7 @@
 // bn-ui-snapshot <out.png> [preset.json] [focus] [tab] [width height]
 // bn-ui-snapshot --script FILE [--no-shots] [preset.json]
 #include "bn/ui/editor.h"
-#include "bn/ui/fake_model.h"
+#include "fake_model.h"
 
 #include <hba/kit/script.h>
 

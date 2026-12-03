@@ -2,7 +2,7 @@
 // cn-ui-snapshot <out.png> [preset.json] [focus] [tab] [width height]
 // cn-ui-snapshot --script FILE [--no-shots] [preset.json]
 #include "cn/ui/editor.h"
-#include "cn/ui/fake_model.h"
+#include "fake_model.h"
 
 #include <hba/kit/script.h>
 
