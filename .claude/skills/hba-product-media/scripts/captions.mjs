@@ -21,7 +21,7 @@ const css = `
 *{box-sizing:border-box;margin:0}
 html,body{width:1920px;height:1080px;background:transparent;-webkit-font-smoothing:antialiased;color:#eef0f6;font-family:Anybody,sans-serif}
 .lower{position:absolute;left:64px;bottom:64px;max-width:700px;padding:26px 34px 28px 34px;border-radius:14px;
-  background:rgba(10,11,18,.84);border:1px solid rgba(238,240,246,.13);box-shadow:0 18px 60px rgba(0,0,0,.45)}
+  background:rgba(10,11,18,var(--a,.84));border:1px solid rgba(238,240,246,.13);box-shadow:0 18px 60px rgba(0,0,0,.45)}
 .lower::before{content:"";position:absolute;left:0;top:22px;bottom:22px;width:5px;border-radius:0 4px 4px 0;background:var(--c)}
 .kicker{font-family:"Martian Mono",monospace;font-stretch:87.5%;font-weight:500;font-size:19px;letter-spacing:.06em;text-transform:uppercase;color:var(--c)}
 .title{font-size:58px;font-weight:760;font-stretch:124%;letter-spacing:-.02em;line-height:1.02;margin:10px 0 10px}
@@ -45,7 +45,7 @@ const render = (c) => {
     return `<div class="title-card" style="--c:${col}"><div class="kicker">${esc(c.kicker || "Human Being Audio")}</div>${word(c.word)}<div class="sub">${esc(c.sub)}</div></div>`;
   if (c.type === "end")
     return `<div class="card" style="--c:${col}"><div class="kicker">${esc(c.kicker || "Human Being Audio")}</div><div style="margin-top:18px">${word(c.word)}</div><div class="sub">${esc(c.sub)}</div><div class="meta">${esc(c.meta || "VST3 · Audio Unit · Standalone — macOS · Windows · Ubuntu")}</div><div class="url">${esc(c.url || "humanbeingaudio.com")}</div></div>`;
-  return `<div class="lower" style="--c:${col}${c.width ? `;max-width:${c.width}px` : ""}${c.bottom ? `;bottom:${c.bottom}px` : ""}"><div class="kicker">${esc(c.kicker)}</div><div class="title">${esc(c.title)}</div><div class="desc">${esc(c.desc)}</div></div>`;
+  return `<div class="lower" style="--c:${col}${c.width ? `;max-width:${c.width}px` : ""}${c.bottom ? `;bottom:${c.bottom}px` : ""}${c.alpha ? `;--a:${c.alpha}` : ""}"><div class="kicker">${esc(c.kicker)}</div><div class="title">${esc(c.title)}</div><div class="desc">${esc(c.desc)}</div></div>`;
 };
 
 const browser = await chromium.launch();
