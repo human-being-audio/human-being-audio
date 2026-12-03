@@ -627,7 +627,7 @@ struct Engine::Impl {
     double sculptPlayPhase = 0.0;
     double sculptFade = 1.0;      // 0..1 from the previous sculpture to the current one; 1 = no fade running
     bool heardSinceReset = false; // a sculpture arriving before anything is heard starts in place, no fade
-    int activeMidiNote = 45; // A2 (110 Hz) default internal bank pitch
+    int activeMidiNote = 45;      // A2 (110 Hz) default internal bank pitch
     double pitchBendSt = 0.0;
     double modWheel = 0.0;
     double aftertouch = 0.0;

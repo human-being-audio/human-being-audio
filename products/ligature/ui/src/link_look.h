@@ -82,7 +82,7 @@ struct Paint {
 };
 
 // Words the editor shows about the music.
-std::string itemName(const Song& song, ItemRef item);    // "Verse", or a bridge's route name
+std::string itemName(const Song& song, ItemRef item); // "Verse", or a bridge's route name
 Route bridgeRoute(const Song& song, int bridge);
 
 // True when `role` is currently sounding (not muted, and either nothing is soloed or this role is soloed).
