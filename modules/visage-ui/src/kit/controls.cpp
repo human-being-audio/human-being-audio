@@ -1188,61 +1188,22 @@ TabRow::TabRow(Context& context, std::vector<std::string> items, std::function<i
 
 TabRow::~TabRow() { std::erase(context_.live, static_cast<Live*>(this)); }
 
-float TabRow::contentWidth() {
-    strip_.layout(context_, 4096.0f);
-    float w = 0.0f;
-    for (const auto& item : strip_.items())
-        w += textWidth(context_, item, 11.5f, Weight::medium);
-    return w + context_.px(18.0f) * static_cast<float>(std::max<std::size_t>(1, strip_.items().size()) - 1);
-}
-
-float TabRow::originX() { return right_ ? std::max(0.0f, width() - contentWidth()) : 0.0f; }
-
 void TabRow::tick() {
     strip_.layout(context_, 4096.0f);
     const int sel = selected_ ? selected_() : -1;
-    bool dirty = strip_.step(context_, sel) || sel != drawn_;
-    if (dots_) {
-        float key = 0.0f;
-        for (std::size_t i = 0; i < strip_.items().size(); ++i) {
-            const int idx = static_cast<int>(i);
-            if (dots_(idx))
-                key += (1.0f + std::round((dotLevels_ ? dotLevels_(idx) : 1.0f) * 24.0f)) * static_cast<float>(i + 1);
-        }
-        dirty = dirty || key != dotKey_;
-        dotKey_ = key;
-    }
-    if (dirty)
+    if (strip_.step(context_, sel) || sel != drawn_)
         redraw();
 }
 
 void TabRow::draw(visage::Canvas& canvas) {
     drawn_ = selected_ ? selected_() : -1;
-    const float ox = originX();
-    canvas.saveState();
-    canvas.setPosition(ox, 0.0f);
     strip_.draw(canvas, context_, drawn_);
-    canvas.restoreState();
-    if (dots_) {
-        // A lit dot before a tab marks a source that is currently moving something.
-        float x = ox;
-        for (std::size_t i = 0; i < strip_.items().size(); ++i) {
-            const float w = textWidth(context_, strip_.items()[i], 11.5f, Weight::medium);
-            if (dots_(static_cast<int>(i))) {
-                const float level = dotLevels_ ? std::clamp(dotLevels_(static_cast<int>(i)), 0.0f, 1.0f) : 1.0f;
-                const float d = context_.px(lerp(2.6f, 4.0f, level));
-                canvas.setColor(context_.theme.inkA(lerp(0.35f, 1.0f, level)));
-                canvas.circle(x - context_.px(6.0f) - d * 0.5f, context_.px(8.6f) - d * 0.5f, d);
-            }
-            x += w + context_.px(18.0f);
-        }
-    }
     if (focusCue_.visible)
         hba::ui::drawKeyboardFocus(canvas, *this, context_.scale);
 }
 
 void TabRow::mouseDown(const visage::MouseEvent& e) {
-    const int idx = strip_.hit(e.position.x - originX(), e.position.y);
+    const int idx = strip_.hit(e.position.x, e.position.y);
     if (idx >= 0 && onSelect_)
         onSelect_(idx);
 }
@@ -1268,7 +1229,7 @@ bool TabRow::keyPress(const visage::KeyEvent& key) {
 }
 
 void TabRow::mouseMove(const visage::MouseEvent& e) {
-    const int idx = strip_.hit(e.position.x - originX(), e.position.y);
+    const int idx = strip_.hit(e.position.x, e.position.y);
     if (idx != strip_.hover()) {
         strip_.setHover(idx);
         setCursorStyle(idx >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);

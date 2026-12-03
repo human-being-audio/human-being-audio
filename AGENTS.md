@@ -57,7 +57,7 @@ ctest --preset engine
 git-clang-format --binary clang-format origin/main -- products modules research factory/showcase \
   ':(exclude,glob)**/third_party/**' ':(exclude,glob)**/libs/**'
 
-# Standalone shared modules unit tests (hba_dsp, hba_core, StudioHistory):
+# Standalone shared modules unit tests (hba_dsp, hba_core, StudioHistory, the curve gestures of movement_edit.h):
 cmake -S modules -B modules/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build modules/build
 ctest --test-dir modules/build --output-on-failure

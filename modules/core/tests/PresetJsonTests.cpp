@@ -157,4 +157,9 @@ TEST_CASE("the shape library keeps shapes, their lengths and the favourites, and
     REQUIRE(oddRead.shapes.size() == 1);
     CHECK(oddRead.shapes[0].quarters == 0.0);
     CHECK(oddRead.favourites.empty());
+
+    // A favourite that is not a name is skipped; the rest are kept in order.
+    const auto mixed = hba::core::parseShapeLibrary(
+        R"({"shapes": [], "favourites": ["Gates/Trance", 3, null, ["x"], "Yours/Riser"]})");
+    CHECK(mixed.favourites == std::vector<std::string>{"Gates/Trance", "Yours/Riser"});
 }

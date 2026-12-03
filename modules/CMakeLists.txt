@@ -33,9 +33,14 @@ add_executable(hba_modules_tests
     core/tests/ModulationTests.cpp
     core/tests/PresetJsonTests.cpp
     core/tests/ValueTextTests.cpp
-    studio-ui/tests/HistoryTests.cpp)
+    studio-ui/tests/HistoryTests.cpp
+    # The shared curve gestures (hba::ui::edit) need only hba_dsp, so they build here without Visage.
+    visage-ui/src/movement_edit.cpp
+    visage-ui/tests/CurveEditTests.cpp)
 hba_build_for_host_only(hba_modules_tests)
-target_include_directories(hba_modules_tests PRIVATE "${PROJECT_SOURCE_DIR}/studio-ui")
+target_include_directories(hba_modules_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/studio-ui"
+    "${PROJECT_SOURCE_DIR}/visage-ui/include")
 target_link_libraries(hba_modules_tests PRIVATE hba_core hba_dsp Catch2::Catch2WithMain)
 if(MSVC)
     target_compile_options(hba_modules_tests PRIVATE /W4 /WX)

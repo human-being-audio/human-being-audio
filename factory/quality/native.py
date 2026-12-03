@@ -31,8 +31,11 @@ SHARED_TESTS = re.compile(r"modules/[^/]+/tests/")
 LINUX_TOOLCHAIN = {"cmake/ubuntu-26.04-packages.txt", "cmake/with-window-manager.sh"}
 # macOS-only CI inputs: the cached ccache copy and the Visage patch StudioDependencies.cmake applies only on Apple.
 MACOS_TOOLCHAIN = ("cmake/macos-build-tools.sh", "cmake/patches/macos/")
-# What the modules job compiles (modules/CMakeLists.txt): the dsp, core and studio-ui libraries and their tests.
-MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/studio-ui/", "modules/CMakeLists.txt", "cmake/")
+# What the modules job compiles (modules/CMakeLists.txt): the dsp, core and studio-ui libraries, visage-ui's curve
+# gestures (which need no Visage), and their tests.
+MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/studio-ui/",
+                       "modules/visage-ui/include/hba/ui/movement_edit.h", "modules/visage-ui/src/movement_edit.cpp",
+                       "modules/CMakeLists.txt", "cmake/")
 # Products whose build compiles another product's code: Ligature's studio voices build these instruments' core and
 # engine directories and embed their factory presets (products/ligature/voices/CMakeLists.txt).
 BUILDS_FROM = {"ligature": ("torus-glide", "lineage", "datum", "strike-body")}

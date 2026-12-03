@@ -2,6 +2,12 @@ if(NOT TARGET hba_plugin_host_headers)
     add_library(hba_plugin_host_headers INTERFACE)
     target_include_directories(hba_plugin_host_headers INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_compile_features(hba_plugin_host_headers INTERFACE cxx_std_20)
+    # What the headers include: hba/core and hba/dsp (curve_store.h, offline_export.h, user_library.h), hba/ui and
+    # Visage (accessible_controls.h, plugin_editor.h) and StudioAbout.h (plugin_editor.h). hba_studio_ui comes later
+    # in the same configure, from hba_product() in the product's plugin directory; CMake resolves the name when it
+    # generates. JUCE is left to each product: its modules add their sources to every target that links them, so the
+    # product links them PRIVATE to its shared code, once.
+    target_link_libraries(hba_plugin_host_headers INTERFACE hba_core hba_dsp hba_visage_ui visage hba_studio_ui)
 endif()
 
 # INTERFACE sources (linked PRIVATE by each plugin's SharedCode static archive)

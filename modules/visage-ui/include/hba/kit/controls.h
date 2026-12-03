@@ -291,15 +291,10 @@ class TabRow final : public visage::Frame, public Live {
            std::function<void(int)> onSelect, float designSize = 11.5f, float designGap = 18.0f);
     ~TabRow() override;
 
-    void setRightAligned(bool right) { right_ = right; }
     void setItems(std::vector<std::string> items) {
         strip_.setItems(std::move(items));
         redraw();
     }
-    void setDots(std::function<bool(int)> active) { dots_ = std::move(active); }
-    // 0..1 brightness for each lit dot, so a source can be seen breathing.
-    void setDotLevels(std::function<float(int)> level) { dotLevels_ = std::move(level); }
-    float contentWidth();
     void tick() override;
     void draw(visage::Canvas& canvas) override;
     void resized() override { strip_.layout(context_, 4096.0f); }
@@ -313,15 +308,10 @@ class TabRow final : public visage::Frame, public Live {
     }
 
   private:
-    float originX();
     Context& context_;
     TokenStrip strip_;
     std::function<int()> selected_;
     std::function<void(int)> onSelect_;
-    std::function<bool(int)> dots_;
-    std::function<float(int)> dotLevels_;
-    float dotKey_ = -1.0f;
-    bool right_ = false;
     int drawn_ = -2;
     hba::ui::FocusVisibility focusCue_;
 };

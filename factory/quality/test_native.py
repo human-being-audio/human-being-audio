@@ -310,7 +310,8 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_the_modules_job_runs_only_for_what_it_compiles(self):
         for path in ("modules/dsp/include/hba/dsp/gain.h", "modules/studio-ui/StudioHistory.h", "modules/CMakeLists.txt",
-                     "cmake/StudioHelpers.cmake"):
+                     "cmake/StudioHelpers.cmake", "modules/visage-ui/include/hba/ui/movement_edit.h",
+                     "modules/visage-ui/src/movement_edit.cpp", "modules/visage-ui/tests/CurveEditTests.cpp"):
             with self.subTest(path=path):
                 self.assertIn("modules", native.plan_checks(self.products, [path])["jobs"])
         for path in ("modules/visage-ui/include/hba/kit/graph.h", "modules/plugin-host/include/hba/host/sidechain.h"):

@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Single-sideband Hilbert Bode Frequency Shifter using Laurent de Soras's
 // elliptic two-path allpass design (NIST DLMF 22.2.E1 AGM elliptic nome,
-// 8 2nd-order allpass sections per quadrature path, ~20 Hz transition across
-// 8..384 kHz). Zero heap allocation and strictly [[clang::nonblocking]].
+// 8 2nd-order allpass sections per quadrature path). The half-band it is
+// designed from has hiir's transition bandwidth of 40/fs (40 Hz at any rate);
+// as a Hilbert pair that band straddles DC and Nyquist, so the 90-degree
+// difference holds from 20 Hz to fs/2 - 20 Hz across 8..384 kHz. There the
+// image sits at the design's equiripple floor (measured: -90 dB at 48 kHz,
+// -69 dB at 384 kHz, as the fixed 40 Hz grows narrower against fs); below
+// 20 Hz it climbs (-32 dB at 10 Hz, 48 kHz). Zero heap allocation and
+// strictly [[clang::nonblocking]].
 #pragma once
 
 #include <hba/dsp/control.h>
@@ -33,6 +39,7 @@ struct HilbertCoefs {
     static HilbertCoefs make(double sampleRateHz) noexcept HBA_NONBLOCKING {
         HilbertCoefs out{};
         out.sampleRate = std::clamp(sampleRateHz, 8000.0, 384000.0);
+        // hiir's PolyphaseIir2Designer: k = tan^2((1 - 2 * tbw) * pi / 4), here with tbw = 40 / fs.
         const double k = std::pow(std::tan((1.0 - 80.0 / out.sampleRate) * kPi * 0.25), 2.0);
         const double q = std::exp(-kPi * agm(1.0, std::sqrt(std::max(1.0e-18, 1.0 - k * k))) / agm(1.0, k));
         constexpr int order = static_cast<int>(2u * kSectionCount + 1u);

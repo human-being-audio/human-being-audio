@@ -348,10 +348,8 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### visage-ui and plugin-host
 
-**80. Three `TabRow` setters are never called.**
-- Where: [kit/controls.h:294-301](../modules/visage-ui/include/hba/kit/controls.h#L294-L301)
-- `setRightAligned`, `setDots` and `setDotLevels` have no callers, so the dot and right-align drawing in `controls.cpp` never runs.
-- Fix: delete them and their drawing, or use them.
+**80. Three `TabRow` setters are never called.** (fixed)
+- Fixed: `setRightAligned`, `setDots` and `setDotLevels` are deleted, with the dot drawing, the right-align offset and `contentWidth()`, which only the offset used.
 
 **81. The X11 drag test covers a class no product uses.**
 - Where: [X11FileDragTests.cpp:31](../modules/visage-ui/tests/X11FileDragTests.cpp#L31), [ui/controls.h:59](../modules/visage-ui/include/hba/ui/controls.h#L59), [datum tests/CMakeLists.txt:57-60](../products/datum/tests/CMakeLists.txt#L57-L60)
@@ -363,33 +361,25 @@ All items in this section are the owner's call: they set version numbers and wha
 - Lineage, Pole Field and Tract Form feed the kit `TopBar` peaks that already fall at 30 dB/s (`updatePeakMeters`), and `TopBar` applies its own 36 dB/s fall on top. Bench and Continuum feed raw peaks. `hba::ui::linearToDb`, `StereoAnalyzerBase::linearToDb` and `hba::dsp::gainToDb` each convert to dB with different floors.
 - Fix: choose one place for meter ballistics and one converter.
 
-**83. The plugin-host targets don't declare what their headers include.**
-- Where: [plugin-host CMakeLists.txt:31](../modules/plugin-host/CMakeLists.txt#L31)
-- `hba_plugin_host` links only `hba_plugin_host_headers`, but its headers include `hba/core/*` (`offline_export.h`, `curve_store.h`, `user_library.h`), `hba/dsp/curve.h`, `hba/ui/*` plus Visage (`accessible_controls.h`, `plugin_editor.h`) and `StudioAbout.h`. They build only because every product links those itself.
-- Fix: declare the dependencies on the targets.
+**83. The plugin-host targets don't declare what their headers include.** (fixed)
+- Fixed: `hba_plugin_host_headers`, which `hba_plugin_host` links, now declares `hba_core`, `hba_dsp`, `hba_visage_ui`, `visage` and `hba_studio_ui`. JUCE stays with each product, which links its modules once, PRIVATE, so they compile into the shared code only.
 
-**84. The shared curve-gesture code is tested only inside Tract Form.**
-- Where: [movement_edit.h](../modules/visage-ui/include/hba/ui/movement_edit.h), [CurveEditTests.cpp](../products/tract-form/tests/ui/CurveEditTests.cpp)
-- `hba::ui::edit` has no test under `modules/`.
-- Fix: move the tests into `modules/visage-ui/tests`.
+**84. The shared curve-gesture code is tested only inside Tract Form.** (fixed)
+- Fixed: The tests moved to [CurveEditTests.cpp](../modules/visage-ui/tests/CurveEditTests.cpp), and the modules build compiles them with `movement_edit.cpp`, which needs only `hba_dsp`, not Visage. A change to the gesture code now starts the modules CI job.
 
 ### dsp and core
 
 **85. The modulation sum adds an out-of-range destination to the last one.** (fixed)
 - Fixed: Such a route sends 0 and is left out of the sum. Tested.
 
-**86. The frequency shifter's comment probably states the wrong transition band.**
-- Where: [freq_shift.h:4](../modules/dsp/include/hba/dsp/freq_shift.h#L4), [freq_shift.h:36](../modules/dsp/include/hba/dsp/freq_shift.h#L36)
-- The comment says "~20 Hz transition", but the code uses `k = tan²((1 - 80/fs)·π/4)`, which is hiir's transition of 40/fs; the lower edge is nearer 40 Hz.
-- Fix: check against hiir's design formula, then correct the comment.
+**86. The frequency shifter's comment probably states the wrong transition band.** (fixed)
+- Fixed: Measured, the 90° band does start at 20 Hz at every rate: hiir's 40 Hz transition straddles DC in the Hilbert pair. The comment now says so, names the 40/fs design and the measured image floor (−90 dB at 48 kHz, −69 dB at 384 kHz), and a test holds the 20 Hz edge.
 
 **87. `writeMapJson` does not reject non-finite values.** (fixed)
 - Fixed: Non-finite values are written as 0, as `writeCurveJson` does. Tested.
 
-**88. Two small inefficiencies.**
-- Where: [oversampling.h:202](../modules/dsp/include/hba/dsp/oversampling.h#L202), [oversampling.h:296](../modules/dsp/include/hba/dsp/oversampling.h#L296), [user_library.h:76](../modules/core/include/hba/core/user_library.h#L76)
-- `Oversampler::up` and `LocalOversampler::up` zero a 16-float `std::array` on every call or loop pass (no allocation). `parseNameList(root["favourites"].dump())` turns JSON back into text only to parse it again.
-- Fix: skip the zeroing where every element is written; read the JSON node directly.
+**88. Two small inefficiencies.** (fixed)
+- Fixed: Both `up`s leave their scratch array unzeroed, since each stage reads only what it has just copied in; every factor's output is bit-identical. The favourites are read from the JSON node (`readNameList`).
 
 ## Duplicated code
 

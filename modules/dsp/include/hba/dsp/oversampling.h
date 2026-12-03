@@ -199,7 +199,8 @@ public:
     }
 
     void up(float x, float* out) noexcept HBA_NONBLOCKING {
-        std::array<float, kMaxOversampling> tmp{};
+        // Not zeroed: each stage reads only the elements it has just copied in.
+        std::array<float, kMaxOversampling> tmp;
         halfBandUp(u2_, x, out);
         if (factor_ >= 4) {
             tmp[0] = out[0];
@@ -291,9 +292,10 @@ public:
         out[0] = x;
         int n = 1;
         int rate = domain_;
+        // Not zeroed: each pass reads only the n elements it has just copied in.
+        std::array<float, kMaxOversampling> in;
         while (n < factor_) {
             rate *= 2;
-            std::array<float, kMaxOversampling> in {};
             for (int i = 0; i < n; ++i) in[static_cast<std::size_t>(i)] = out[i];
             for (int i = 0; i < n; ++i) {
                 const float v = in[static_cast<std::size_t>(i)];
