@@ -7,7 +7,6 @@ add_library(lc_ui STATIC
     src/deck.h
     src/editor.cpp
     src/effects.cpp
-    src/hotspot.h
     src/kit_model.cpp
     src/pages.cpp
     src/panels.h

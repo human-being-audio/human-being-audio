@@ -5,15 +5,7 @@
 #include <hba/host/accessible_controls.h>
 #include <hba/ui/preset_menu.h>
 
-#include <array>
-
 namespace dt {
-
-namespace {
-// The starting points PluginModel::applyArchetype builds, in its order.
-constexpr std::array<const char*, 7> kStartingPoints{"Neuro Core 52", "Twin-T 808",  "Analog 909",  "Tech Membrane",
-                                                     "Halftime 41",   "Pure Sub 46", "Scalpel Snap"};
-} // namespace
 
 hba::host::StudioAboutConfig aboutConfig() {
     // brand/logo/datum-logotype-on-dark.svg is 1248.32 x 334: the mark beside "datum" (brand/build.py).
@@ -52,9 +44,10 @@ void PluginEditor::openDatumPresetMenu(visage::Frame& anchor) {
     });
     menu.addSeparator();
     const int startAt = count + 10;
+    constexpr int startCount = static_cast<int>(PluginModel::kStartingPoints.size());
     juce::PopupMenu starts;
-    for (std::size_t i = 0; i < kStartingPoints.size(); ++i)
-        starts.addItem(startAt + static_cast<int>(i), kStartingPoints[i]);
+    for (int i = 0; i < startCount; ++i)
+        starts.addItem(startAt + i, PluginModel::kStartingPoints[static_cast<std::size_t>(i)]);
     menu.addSubMenu("Start from", starts);
     menu.addItem(count + 3, "Mutate");
     menu.addSeparator();
@@ -74,7 +67,7 @@ void PluginEditor::openDatumPresetMenu(visage::Frame& anchor) {
             } else if (selection == count + 3) {
                 model.mutateKick();
                 model.triggerAudition(-1, kFullVelocity);
-            } else if (selection >= startAt && selection < startAt + static_cast<int>(kStartingPoints.size())) {
+            } else if (selection >= startAt && selection < startAt + startCount) {
                 model.applyArchetype(selection - startAt);
                 model.triggerAudition(-1, kFullVelocity);
             } else if (selection >= 1 && selection <= count) {

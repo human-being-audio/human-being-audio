@@ -169,6 +169,7 @@ TEST_CASE("A starting point and a Mutate are one undo step each, with balanced g
     CHECK(gestures.balanced());
     CHECK(gestures.begins > 0);
     CHECK(gestures.unbracketed == 0); // every value it changed, inside a gesture the host sees
+    CHECK(proc.presets.currentName() == "Twin-T 808"); // the name the menu's "Start from" lists
     REQUIRE(model.canUndo());
     model.undo();
     CHECK_FALSE(model.canUndo());

@@ -112,7 +112,10 @@ class PluginModel final : public ui::Model {
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
-    // Preset-level actions, from the preset menu: each one undo step.
+    // Preset-level actions, from the preset menu: each one undo step. The starting points applyArchetype builds, in
+    // its order, by the names the menu lists and the preset takes.
+    static constexpr std::array<const char*, 7> kStartingPoints{
+        "Neuro Core 52", "Twin-T 808", "Analog 909", "Tech Membrane", "Halftime 41", "Pure Sub 46", "Scalpel Snap"};
     void applyArchetype(int archetypeIndex);
     void mutateKick();
 
