@@ -99,6 +99,22 @@ struct TelemetrySnapshot {
 
 using RenderCancelFn = std::function<bool()>;
 
+// What a Sculpt phrase is rendered with. These parameters act only when a sculpture is rendered, not per
+// sample, so of the modulation sources only the macros reach them (an LFO can't re-render a phrase). The
+// plug-in and the offline renderer both bake from this, so a macro on Warp moves the sound in both.
+struct SculptBake {
+    SculptMode mode = SculptMode::groupDelay;
+    double delayWarp = 0.0;
+    double echoRate = 4.0;
+    double sculptSpread = 0.0;
+    double sculptAmpWeight = 0.5;
+
+    // Whether rendering with `other` would sound the same: a change below 1/1000 of a unit isn't worth a render.
+    bool sameAs(const SculptBake& other) const noexcept;
+};
+
+SculptBake sculptBakeAtMacros(const Params& params, const ModRoutes& routes) noexcept;
+
 class Engine {
   public:
     Engine();

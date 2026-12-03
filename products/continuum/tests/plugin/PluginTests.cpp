@@ -94,6 +94,61 @@ TEST_CASE("PluginProcessor processes stereo + sidechain, saves/restores state, a
     CHECK(model.get(ParamId::transportShift) == Catch::Approx(-7.0f).margin(1e-2f));
 }
 
+TEST_CASE("A macro on a Sculpt bake parameter re-renders the sculpture in the plug-in, as offline", "[plugin]") {
+    // Endless Phase Cloud's Cloud macro (2) routes only to sculptSpread and delayWarp, which act when a
+    // sculpture is rendered. Before this was fixed the plug-in re-rendered from the base values, so Cloud did
+    // nothing in a DAW while the offline renderer (and the macro audit) heard it.
+    juce::ScopedJuceInitialiser_GUI init;
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    int cloud = -1;
+    for (int i = 0; i < proc.presets.count(); ++i)
+        if (proc.presets.at(i)->name == "Endless Phase Cloud")
+            cloud = i;
+    REQUIRE(cloud >= 0);
+    proc.presets.load(cloud); // auto-captures: with no audio yet, the built-in stem
+    REQUIRE(proc.sculptStore.waitForIdle(30000));
+    proc.servicePendingTasks();
+    REQUIRE(proc.sculptStore.waitForIdle(30000));
+    const auto atRest = proc.sculptStore.currentSculpt();
+    REQUIRE(atRest);
+    REQUIRE(atRest->valid());
+
+    auto setMacro = [&](int macro, float value) {
+        proc.state.getParameter("macro" + juce::String(macro))->setValueNotifyingHost(value);
+        proc.servicePendingTasks();
+        REQUIRE(proc.sculptStore.waitForIdle(30000));
+    };
+
+    // Filter (5) reaches no bake parameter: no render.
+    setMacro(5, 1.0f);
+    CHECK(proc.sculptStore.currentSculpt() == atRest);
+    setMacro(5, 0.0f);
+
+    // Cloud (2): a new sculpture, rendered with the settings the offline renderer would use.
+    setMacro(2, 1.0f);
+    const auto moved = proc.sculptStore.currentSculpt();
+    REQUIRE(moved);
+    CHECK(moved != atRest);
+    const auto bake = sculptBakeAtMacros(proc.currentParams(), proc.matrix.routes());
+    const auto base = proc.currentParams();
+    CHECK(bake.sculptSpread < base[ParamId::sculptSpread] - 0.5);
+    CHECK(bake.delayWarp < base[ParamId::delayWarp] - 0.4);
+    double diff = 0.0;
+    for (int i = 0; i < std::min(moved->length, atRest->length); ++i)
+        diff = std::max(diff, static_cast<double>(std::abs(moved->left[static_cast<std::size_t>(i)] -
+                                                           atRest->left[static_cast<std::size_t>(i)])));
+    CHECK(diff > 0.01);
+
+    // Back at rest the sculpture is the first one again, sample for sample.
+    setMacro(2, 0.0f);
+    const auto again = proc.sculptStore.currentSculpt();
+    REQUIRE(again);
+    REQUIRE(again->length == atRest->length);
+    CHECK(again->left == atRest->left);
+    CHECK(again->right == atRest->right);
+}
+
 TEST_CASE("All embedded factory presets load cleanly into PluginProcessor", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI init;
     PluginProcessor proc;

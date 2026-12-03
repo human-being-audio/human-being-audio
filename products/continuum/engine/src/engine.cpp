@@ -48,6 +48,35 @@ inline float catmullRom(float y0, float y1, float y2, float y3, float t) noexcep
 
 inline double midiToHz(double midi) noexcept HBA_NONBLOCKING { return 440.0 * std::exp2((midi - 69.0) / 12.0); }
 
+// A new sculpture fades in over this long, from the one it replaces (or from silence).
+constexpr double kSculptFadeSec = 0.04;
+
+// One sample of a sculpture's loop. Bar-locked, its position is the transport's place in the phrase; free, it is
+// `freePhase`. `scrub` (0..1) offsets either. Returns the loop position read.
+inline double readSculptLoop(const SculptBuffer& buf, bool barLocked, double curBeat, double freePhase, double scrub,
+                             float& outL, float& outR) noexcept HBA_NONBLOCKING {
+    const int len = buf.length;
+    const double phraseBeats =
+        buf.phraseBeats > 0.05 ? buf.phraseBeats : static_cast<double>(std::max(1, buf.bars)) * 4.0;
+    double normPos = std::fmod(freePhase + scrub, 1.0);
+    if (barLocked) {
+        const double wrappedBeat = std::fmod(std::fmod(curBeat, phraseBeats) + phraseBeats, phraseBeats);
+        normPos = std::fmod(wrappedBeat / phraseBeats + scrub, 1.0);
+    }
+    const double fIdx = normPos * static_cast<double>(len);
+    const int idx0 = std::clamp(static_cast<int>(std::floor(fIdx)), 0, len - 1);
+    const int idxM1 = (idx0 + len - 1) % len;
+    const int idx1 = (idx0 + 1) % len;
+    const int idx2 = (idx0 + 2) % len;
+    const float frac = static_cast<float>(fIdx - static_cast<double>(idx0));
+    const auto at = [](const std::vector<float>& v, int i) noexcept HBA_NONBLOCKING {
+        return v[static_cast<std::size_t>(i)];
+    };
+    outL = catmullRom(at(buf.left, idxM1), at(buf.left, idx0), at(buf.left, idx1), at(buf.left, idx2), frac);
+    outR = catmullRom(at(buf.right, idxM1), at(buf.right, idx0), at(buf.right, idx1), at(buf.right, idx2), frac);
+    return normPos;
+}
+
 inline float binToLogNorm(float bin, int fftSize, double sampleRate) noexcept HBA_NONBLOCKING {
     const double hz = std::max(20.0, static_cast<double>(bin) * sampleRate / static_cast<double>(fftSize));
     const double minL = std::log2(32.0);
@@ -597,6 +626,8 @@ struct Engine::Impl {
     bool noteReleased = false;
     double auditionBeat = 0.0;
     double sculptPlayPhase = 0.0;
+    double sculptFade = 1.0;      // 0..1 from the previous sculpture to the current one; 1 = no fade running
+    bool heardSinceReset = false; // a sculpture arriving before anything is heard starts in place, no fade
     int activeMidiNote = 45; // A2 (110 Hz) default internal bank pitch
     bool midiGate = false;
     double pitchBendSt = 0.0;
@@ -719,6 +750,8 @@ struct Engine::Impl {
         freeClockSec = 0.0;
         auditionBeat = 0.0;
         sculptPlayPhase = 0.0;
+        sculptFade = 1.0;
+        heardSinceReset = false;
         envFollower = 0.0;
         centroidFollower = 0.5;
         fluxFollower = 0.0;
@@ -1398,11 +1431,16 @@ struct Engine::Impl {
             return;
 
         // Lock-free pull of any newly published Giant-FFT Sculpt, User Corpus, or Capture B buffer
-        sculptExchange.pull();
+        // A new sculpture waits until the running fade ends: the exchange keeps `previous` alive until the next pull.
+        if (sculptFade >= 1.0 && sculptExchange.pull())
+            sculptFade = heardSinceReset ? 0.0 : 1.0; // an offline render publishes before its first block
+        heardSinceReset = true;
         userCorpusExchange.pull();
         captureBExchange.pull();
 
         const SculptBuffer* sculptBuf = sculptExchange.current().get();
+        const SculptBuffer* fadeFromBuf = sculptFade < 1.0 ? sculptExchange.previous().get() : nullptr;
+        const bool fadeFromValid = fadeFromBuf != nullptr && fadeFromBuf->valid();
         const CorpusBank* userBank = userCorpusExchange.current().get();
 
         const double bpm = std::clamp(transport.bpm, 40.0, 260.0);
@@ -1526,8 +1564,12 @@ struct Engine::Impl {
         const bool runStft = (mode == EngineMode::transport || mode == EngineMode::cascade);
         const bool runUpols = (mode == EngineMode::corpus || mode == EngineMode::cascade);
         const bool hasValidSculpt = (sculptBuf != nullptr && sculptBuf->valid());
+        const bool sculptAudible = hasValidSculpt || fadeFromValid; // includes a sculpture fading out to none
         const bool needSculptPlayback =
-            hasValidSculpt && (mode == EngineMode::sculpt || targetSrc == TargetSource::sculpt);
+            sculptAudible && (mode == EngineMode::sculpt || targetSrc == TargetSource::sculpt);
+        const double sculptFadeInc = 1.0 / std::max(1.0, kSculptFadeSec * sampleRate);
+        if (!needSculptPlayback)
+            sculptFade = 1.0; // nothing is heard, so there is nothing to fade
 
         float blockPeakL = 0.0f;
         float blockPeakR = 0.0f;
@@ -1633,39 +1675,34 @@ struct Engine::Impl {
             const double bodyDelayedR = bodyDelayR.process(coreInR);
 
             // 3. Bar-locked Giant-FFT Sculpt loop reader (cubic Catmull-Rom interpolation + circular smooth scrub!)
+            //    A new sculpture (a re-render after Warp or Spread moved, or a fresh capture) fades in from the
+            //    one it replaces over kSculptFadeSec, with equal-gain weights: re-renders of one phrase are
+            //    correlated, so their sum holds level.
             float scPlayL = 0.0f, scPlayR = 0.0f;
             if (needSculptPlayback) {
-                const int len = sculptBuf->length;
-                const double phraseBeats = sculptBuf->phraseBeats > 0.05
-                                               ? sculptBuf->phraseBeats
-                                               : static_cast<double>(std::max(1, sculptBuf->bars)) * 4.0;
                 double smSculptPos = std::atan2(smScSin, smScCos) / kTwoPi;
                 if (smSculptPos < 0.0)
                     smSculptPos += 1.0;
-                double normPos = smSculptPos;
-                if (sculptSyncOn) {
-                    const double wrappedBeat = std::fmod(std::fmod(curBeat, phraseBeats) + phraseBeats, phraseBeats);
-                    normPos = std::fmod(wrappedBeat / phraseBeats + smSculptPos, 1.0);
-                } else {
-                    const double srScale = std::max(8000.0, sculptBuf->sampleRate) / sampleRate;
-                    sculptPlayPhase = std::fmod(sculptPlayPhase + srScale / static_cast<double>(len), 1.0);
-                    normPos = std::fmod(sculptPlayPhase + smSculptPos, 1.0);
+                const SculptBuffer& lead = hasValidSculpt ? *sculptBuf : *fadeFromBuf;
+                if (!sculptSyncOn) {
+                    const double srScale = std::max(8000.0, lead.sampleRate) / sampleRate;
+                    sculptPlayPhase = std::fmod(sculptPlayPhase + srScale / static_cast<double>(lead.length), 1.0);
                 }
-                const double fIdx = normPos * static_cast<double>(len);
-                const int idx0 = std::clamp(static_cast<int>(std::floor(fIdx)), 0, len - 1);
-                const int idxM1 = (idx0 + len - 1) % len;
-                const int idx1 = (idx0 + 1) % len;
-                const int idx2 = (idx0 + 2) % len;
-                const float frac = static_cast<float>(fIdx - static_cast<double>(idx0));
-                scPlayL = catmullRom(sculptBuf->left[static_cast<std::size_t>(idxM1)],
-                                     sculptBuf->left[static_cast<std::size_t>(idx0)],
-                                     sculptBuf->left[static_cast<std::size_t>(idx1)],
-                                     sculptBuf->left[static_cast<std::size_t>(idx2)], frac);
-                scPlayR = catmullRom(sculptBuf->right[static_cast<std::size_t>(idxM1)],
-                                     sculptBuf->right[static_cast<std::size_t>(idx0)],
-                                     sculptBuf->right[static_cast<std::size_t>(idx1)],
-                                     sculptBuf->right[static_cast<std::size_t>(idx2)], frac);
-                telemetry.playheadNorm = static_cast<float>(normPos);
+                if (hasValidSculpt) {
+                    const double normPos = readSculptLoop(*sculptBuf, sculptSyncOn, curBeat, sculptPlayPhase,
+                                                          smSculptPos, scPlayL, scPlayR);
+                    telemetry.playheadNorm = static_cast<float>(normPos);
+                }
+                if (sculptFade < 1.0) {
+                    sculptFade = std::min(1.0, sculptFade + sculptFadeInc);
+                    const auto gIn = static_cast<float>(0.5 - 0.5 * std::cos(kPi * sculptFade));
+                    float outL = 0.0f, outR = 0.0f;
+                    if (fadeFromValid)
+                        (void)readSculptLoop(*fadeFromBuf, sculptSyncOn, curBeat, sculptPlayPhase, smSculptPos, outL,
+                                             outR);
+                    scPlayL = gIn * scPlayL + (1.0f - gIn) * outL;
+                    scPlayR = gIn * scPlayR + (1.0f - gIn) * outR;
+                }
             }
 
             // Keep Sculpt latency-alignment delay running smoothly across all modes
@@ -1683,7 +1720,7 @@ struct Engine::Impl {
                     scInR = (scRight != nullptr && std::isfinite(scRight[i])) ? std::clamp(scRight[i], -100.0f, 100.0f)
                                                                               : scInL;
                     useSc = true;
-                } else if (targetSrc == TargetSource::sculpt && hasValidSculpt) {
+                } else if (targetSrc == TargetSource::sculpt && sculptAudible) {
                     scInL = scPlayL;
                     scInR = scPlayR;
                     useSc = true;
@@ -1732,7 +1769,7 @@ struct Engine::Impl {
                 wetR = bodyDelayedR * (1.0 - smMorph) + delayedConvR * smMorph;
             } else {
                 // Sculpt Mode (Giant-FFT Bar-Locked Time Sculpture, latency-aligned & clicklessly sub-shield matched!)
-                if (hasValidSculpt) {
+                if (sculptAudible) {
                     double scLowL = 0.0, scHighL = 0.0;
                     double scLowR = 0.0, scHighR = 0.0;
                     sculptSubSplitL.process(smSubCoefs, scDelayedL, scLowL, scHighL);
@@ -2023,6 +2060,24 @@ void Engine::renderAuditionStem(AuditionLoop loop, double sampleRate, double bpm
                             outR[static_cast<std::size_t>(i)]);
 }
 
+bool SculptBake::sameAs(const SculptBake& other) const noexcept {
+    constexpr double eps = 1.0e-3;
+    return mode == other.mode && std::abs(delayWarp - other.delayWarp) < eps &&
+           std::abs(echoRate - other.echoRate) < eps && std::abs(sculptSpread - other.sculptSpread) < eps &&
+           std::abs(sculptAmpWeight - other.sculptAmpWeight) < eps;
+}
+
+SculptBake sculptBakeAtMacros(const Params& params, const ModRoutes& routes) noexcept {
+    ModValues mv{};
+    for (int k = 0; k < kMacroCount; ++k)
+        mv[macroSource(k)] = static_cast<double>(params[macroParam(k)]);
+    ModSums ms{};
+    sumModRoutes(routes, mv, ms);
+    auto at = [&](ParamId id) { return ms.read(id, static_cast<double>(params[id])); };
+    return {static_cast<SculptMode>(params.choice(ParamId::sculptMode)), at(ParamId::delayWarp), at(ParamId::echoRate),
+            at(ParamId::sculptSpread), at(ParamId::sculptAmpWeight)};
+}
+
 bool Engine::renderOffline(const Params& params, const ModRoutes& routes, const ModCurves& curves, double sampleRate,
                            double bpm, int bars, const float* inLeft, const float* inRight, int inLen,
                            const float* scLeft, const float* scRight, int scLen, const SculptBuffer* sculptBuf,
@@ -2068,19 +2123,10 @@ bool Engine::renderOffline(const Params& params, const ModRoutes& routes, const 
         const int capLen = std::min(
             totalSamples,
             std::max(512, static_cast<int>(std::lround(static_cast<double>(capBars) * 4.0 * (60.0 / safeBpm) * sr))));
-        // Evaluate macro-modulated Sculpt parameters at rest for faithful offline render!
-        ModValues mv{};
-        for (int k = 0; k < kMacroCount; ++k)
-            mv[macroSource(k)] = static_cast<double>(params[macroParam(k)]);
-        ModSums ms{};
-        sumModRoutes(routes, mv, ms);
-        const double warp = ms.read(ParamId::delayWarp, static_cast<double>(params[ParamId::delayWarp]));
-        const double rate = ms.read(ParamId::echoRate, static_cast<double>(params[ParamId::echoRate]));
-        const double spread = ms.read(ParamId::sculptSpread, static_cast<double>(params[ParamId::sculptSpread]));
-        const double ampW = ms.read(ParamId::sculptAmpWeight, static_cast<double>(params[ParamId::sculptAmpWeight]));
-        auto baked = sculptStereoPhrase(srcL.data(), srcR.data(), capLen, sr, safeBpm, capBars,
-                                        static_cast<SculptMode>(params.choice(ParamId::sculptMode)), warp, rate, spread,
-                                        ampW, "Auto Sculpt");
+        const auto bake = sculptBakeAtMacros(params, routes);
+        auto baked =
+            sculptStereoPhrase(srcL.data(), srcR.data(), capLen, sr, safeBpm, capBars, bake.mode, bake.delayWarp,
+                               bake.echoRate, bake.sculptSpread, bake.sculptAmpWeight, "Auto Sculpt");
         engine.publishSculpt(std::make_shared<SculptBuffer>(std::move(baked)));
     }
 
