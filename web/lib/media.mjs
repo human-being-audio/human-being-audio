@@ -571,14 +571,14 @@ export const PRODUCT_MEDIA = {
         width: 2560,
         height: 1596,
         label: "Neuro Core 52",
-        alt: "Neuro Core 52 on the Core page: the hit plotted as frequency over time on the stage, the Harmonic core's pitch sweep graph, and the Tune, Punch, Length and Pitch depth dials",
+        alt: "Neuro Core 52 on the Core page: the hit plotted as frequency over time on the stage, the Harmonic core's pitch sweep graph, and the Tune, Punch, Length and Pitch depth values",
       },
       {
         src: "/media/datum/gallery/03-asym-bitten-shape.webp",
         width: 2560,
         height: 1596,
         label: "Asym Bitten",
-        alt: "Asym Bitten on the Shape page, Shaper tab: the Asym shaper's transfer curve beside the Drive, Glue, Body and Sub dials, under the hit picture",
+        alt: "Asym Bitten on the Shape page, Shaper tab: the Asym shaper's transfer curve beside the Drive, Glue, Body and Sub values, under the hit picture",
       },
       {
         src: "/media/datum/gallery/04-birch-22-studio-compose.webp",
@@ -593,7 +593,7 @@ export const PRODUCT_MEDIA = {
         height: 1080,
         detail: true,
         label: "Harmonic core sweep",
-        alt: "The Core page up close: the Harmonic core's pitch sweep graph beside the Tune, Punch, Length, Pitch depth, Start phase, Tension, Cavity tune and Cavity dials",
+        alt: "The Core page up close: the Harmonic core's pitch sweep graph beside the Tune, Punch, Length, Pitch depth, Start phase, Tension, Cavity tune and Cavity values",
       },
       {
         src: "/media/datum/gallery/06-asym-transfer-curve.webp",
@@ -601,7 +601,7 @@ export const PRODUCT_MEDIA = {
         height: 1080,
         detail: true,
         label: "Asym transfer curve",
-        alt: "The Shape page up close: the Asym transfer curve with its Drive as it plays readout, beside the Drive, Glue, Body and Sub dials",
+        alt: "The Shape page up close: the Asym transfer curve with its Drive as it plays readout, beside the Drive, Glue, Body and Sub values",
       },
       {
         src: "/media/datum/gallery/07-compose-kit-slots.webp",
@@ -609,7 +609,7 @@ export const PRODUCT_MEDIA = {
         height: 1080,
         detail: true,
         label: "Kit slots",
-        alt: "The Compose page up close: the struck steps over the Tune, Length, Click, Drive and Level settings of the four kit slots, with the Swing and Morph dials and the MIDI and Loop WAV drag-outs",
+        alt: "The Compose page up close: the struck steps over the Tune, Length, Click, Drive and Level settings of the four kit slots, with the Swing and Morph values and the MIDI and Loop WAV drag-outs",
       },
       {
         src: "/media/datum/gallery/08-live-session-birch.webp",
@@ -648,21 +648,21 @@ export const PRODUCT_MEDIA = {
         width: 2560,
         height: 1596,
         label: "Geodesic Choir",
-        alt: "Geodesic Choir on the Transport page: arcs gliding the reese's spectrum toward Glass Choir over the six station plates, with the W1 Geodesic graph and the Morph, Coherence, Amp lock and Bloom dials",
+        alt: "Geodesic Choir on the Transport page: arcs gliding the reese's spectrum toward Glass Choir over the six station plates, with the W1 Geodesic graph and the Morph, Coherence, Amp lock and Bloom values",
       },
       {
         src: "/media/continuum/gallery/03-industrial-foley-skin-corpus.webp",
         width: 2560,
         height: 1596,
         label: "Industrial Foley Skin",
-        alt: "Industrial Foley Skin on the Corpus page: the 6x6 corpus map with its tracking cursor beside the minimum-phase kernel and its response, over the UPOLS decay graph and the Brightness, Roughness and Kernel length dials",
+        alt: "Industrial Foley Skin on the Corpus page: the 6x6 corpus map with its tracking cursor beside the minimum-phase kernel and its response, over the UPOLS decay graph and the Brightness, Roughness and Kernel length values",
       },
       {
         src: "/media/continuum/gallery/04-endless-phase-cloud-sculpt.webp",
         width: 2560,
         height: 1596,
         label: "Endless Phase Cloud",
-        alt: "Endless Phase Cloud on the Sculpt page: the giant-FFT time-sculpture grid with its playhead, above the Group Delay graph and the Time warp, Dispersion and Scrub dials",
+        alt: "Endless Phase Cloud on the Sculpt page: the giant-FFT time-sculpture grid with its playhead, above the Group Delay graph and the Time warp, Dispersion and Scrub values",
       },
       {
         src: "/media/continuum/gallery/05-glass-choir-transport-graph.webp",
@@ -670,7 +670,7 @@ export const PRODUCT_MEDIA = {
         height: 1080,
         detail: true,
         label: "Transport graph",
-        alt: "The Transport deck up close: the W1 Geodesic graph of Glass Choir beside the Morph, Pitch shift, Coherence, Focus, Amp lock, Formant, Bloom and Cascade dials",
+        alt: "The Transport deck up close: the W1 Geodesic graph of Glass Choir beside the Morph, Pitch shift, Coherence, Focus, Amp lock, Formant, Bloom and Cascade values",
       },
       {
         src: "/media/continuum/gallery/06-foley-kernel-decay.webp",
@@ -678,7 +678,7 @@ export const PRODUCT_MEDIA = {
         height: 1080,
         detail: true,
         label: "Corpus decay",
-        alt: "The Corpus deck up close: the UPOLS decay curve beside the Brightness, Roughness, Auto-track, Kernel length, Damping, Decorrelate, Cascade and Mix dials",
+        alt: "The Corpus deck up close: the UPOLS decay curve beside the Brightness, Roughness, Auto-track, Kernel length, Damping, Decorrelate, Cascade and Mix values",
       },
       {
         src: "/media/continuum/gallery/07-phase-cloud-group-delay.webp",
@@ -686,7 +686,7 @@ export const PRODUCT_MEDIA = {
         height: 1080,
         detail: true,
         label: "Sculpt graph",
-        alt: "The Sculpt deck up close: the Group Delay curve beside the Time warp, Echo div, Dispersion, Peak bias, Scrub, Morph, Mix and Output dials, under the sculpture grid",
+        alt: "The Sculpt deck up close: the Group Delay curve beside the Time warp, Echo div, Dispersion, Peak bias, Scrub, Morph, Mix and Output values, under the sculpture grid",
       },
       {
         src: "/media/continuum/gallery/08-live-session-sculpt.webp",
