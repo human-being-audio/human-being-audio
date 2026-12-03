@@ -133,10 +133,12 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
                                     double sculptSpread, double sculptAmpWeight,
                                     const std::function<bool()>& cancelled = {});
 
-// Convenience one-shot: analyze + sculpt in a single call (for offline CLI & DSP tests).
+// Convenience one-shot: analyze + sculpt in a single call (for offline renders & DSP tests). Returns an empty buffer
+// once `cancelled` answers true.
 SculptBuffer sculptStereoPhrase(const float* left, const float* right, int numSamples, double sampleRate, double bpm,
                                 int bars, SculptMode mode, double delayWarp, double echoRate, double sculptSpread,
-                                double sculptAmpWeight, std::string label = "Sculpt");
+                                double sculptAmpWeight, std::string label = "Sculpt",
+                                const std::function<bool()>& cancelled = {});
 
 // Builds one of the 8 curated 6x6 minimum-phase stereo Corpus Worlds (deterministic, worker/prepare thread).
 CorpusBank buildBuiltinCorpus(CorpusWorld world, int fftSize, double sampleRate);

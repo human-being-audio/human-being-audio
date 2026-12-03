@@ -508,7 +508,5 @@ All items in this section are the owner's call: they set version numbers and wha
 - Not checked in a host. It looks like a display-scale mismatch in the kit's menu placement or in the off-screen harness.
 - Fix: check it in a host on a Retina display, then fix where the scale is lost.
 
-**112. Continuum's automatic Sculpt step does not check for cancel.**
-- Where: `sculptStereoPhrase` in [continuum engine.cpp](../products/continuum/engine/src/engine.cpp)
-- Since item 15, closing the plug-in during an export waits for its render. Every render checks `RenderCancel` except this step, which runs to its end (at worst 8 bars at 40 BPM and 192 kHz).
-- Fix: pass the cancel check into `sculptStereoPhrase`, so closing during it returns sooner.
+**112. Continuum's automatic Sculpt step does not check for cancel.** (fixed)
+- Fixed: `sculptStereoPhrase` takes the render's cancel check, asks it after the forward FFT and passes it to `renderSculptFromSource`, which asks every 8192 bins; `renderOffline` returns before its first block when it is cancelled during the bake. Tested.

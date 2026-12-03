@@ -2098,7 +2098,9 @@ bool Engine::renderOffline(const Params& params, const ModRoutes& routes, const 
         const auto bake = sculptBakeAtMacros(params, routes);
         auto baked =
             sculptStereoPhrase(srcL.data(), srcR.data(), capLen, sr, safeBpm, capBars, bake.mode, bake.delayWarp,
-                               bake.echoRate, bake.sculptSpread, bake.sculptAmpWeight, "Auto Sculpt");
+                               bake.echoRate, bake.sculptSpread, bake.sculptAmpWeight, "Auto Sculpt", cancelled);
+        if (cancelled && cancelled())
+            return false;
         engine.publishSculpt(std::make_shared<SculptBuffer>(std::move(baked)));
     }
 

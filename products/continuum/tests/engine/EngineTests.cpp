@@ -819,3 +819,32 @@ TEST_CASE("A new sculpture fades in from the one it replaces instead of jumping 
     CHECK(maxStep < 0.03f); // the sine's own largest step is 0.4 * 2pi * 220 / 48000 = 0.0115
     CHECK(after == Catch::Approx(before).epsilon(0.05));
 }
+
+TEST_CASE("A cancelled render stops inside its automatic sculpt", "[engine]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kLen = 32768;
+    std::vector<float> inL(kLen, 0.0f), inR(kLen, 0.0f);
+    for (int i = 0; i < kLen; ++i)
+        inL[static_cast<std::size_t>(i)] = inR[static_cast<std::size_t>(i)] =
+            static_cast<float>(0.3 * std::sin(kTwoPi * 220.0 * static_cast<double>(i) / kSr));
+
+    // Cancelled once the forward FFT is done: the bins are never sculpted.
+    int asked = 0;
+    const auto sculpted = sculptStereoPhrase(inL.data(), inR.data(), kLen, kSr, 120.0, 1, SculptMode::groupDelay, 0.45,
+                                             4.0, 0.45, 0.55, "Sculpt", [&asked] { return ++asked > 1; });
+    CHECK_FALSE(sculpted.valid());
+    CHECK(asked >= 2);
+
+    // A render in Sculpt mode bakes its own sculpture first; cancelled during it, it renders no block.
+    Params p = Params::defaults();
+    p[ParamId::engineMode] = static_cast<float>(EngineMode::sculpt);
+    const ModRoutes routes{};
+    const ModCurves curves{};
+    std::vector<float> outL, outR;
+    int checks = 0;
+    CHECK_FALSE(Engine::renderOffline(p, routes, curves, kSr, 120.0, 1, inL.data(), inR.data(), kLen, nullptr, nullptr,
+                                      0, nullptr, nullptr, outL, outR, AuditionLoop::neuroBass,
+                                      [&checks] { return ++checks > 1; }));
+    CHECK(outL.empty());
+    CHECK(outR.empty());
+}
