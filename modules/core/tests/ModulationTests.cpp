@@ -131,6 +131,22 @@ TEST_CASE("Routes sum per destination through their maps, and bound their reach"
     CHECK(out[Id::mode] == 1.0f);
 }
 
+TEST_CASE("A route whose destination is out of range moves nothing", "[core][modulation]") {
+    std::array<Route, 3> routes{};
+    routes[0] = {Source::lfo, Dest{1}, 0.5f};
+    routes[1] = {Source::lfo, static_cast<Dest>(kDestCount), 1.0f}; // one past the last
+    routes[2] = {Source::velocity, static_cast<Dest>(200), -0.25f}; // far out (an old or corrupt preset)
+    const std::array<double, 3> values{0.0, 1.0, 1.0};
+    std::array<float, 3> sends{};
+    const auto sums = hba::core::modSums<kDestCount>(routes, values, kSources, sends);
+    CHECK(sums[0] == 0.0);
+    CHECK(sums[1] == Catch::Approx(0.5));
+    CHECK(sums[2] == 0.0); // the last destination is not where they land
+    CHECK(sends[0] == Catch::Approx(0.5f));
+    CHECK(sends[1] == 0.0f);
+    CHECK(sends[2] == 0.0f);
+}
+
 TEST_CASE("Routes round-trip through preset JSON, maps included", "[core][modulation]") {
     std::array<Route, 4> routes{};
     routes[0] = {Source::lfo, Dest{2}, 0.5f, hba::dsp::maps::make({{0.0f, -1.0f}, {0.5f, 0.3f, 0.4f}, {1.0f, 1.0f}})};

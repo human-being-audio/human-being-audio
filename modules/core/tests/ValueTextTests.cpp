@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/core/note_name.h>
 #include <hba/core/value_text.h>
+#include <hba/dsp/pitch.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cctype>
 #include <cmath>
+#include <string>
 #include <vector>
 
 using hba::core::formatValueText;
@@ -148,4 +152,27 @@ TEST_CASE("A frequency's note is the note of the number it prints", "[core][valu
         }
     }
     CHECK(checked > 400);
+}
+
+TEST_CASE("Note names and typed notes come from note_name.h and midiToHz, low notes included", "[core][value-text]") {
+    namespace detail = hba::core::value_text_detail;
+    for (int midi = 0; midi <= 127; ++midi) {
+        const std::string name = hba::core::midiNoteName(midi);
+        INFO("midi " << midi << " " << name);
+        CHECK(detail::noteName(hba::dsp::midiToHz(midi)) == name);
+        std::string typed = name;
+        for (auto& c : typed)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        const auto hz = detail::noteHz(typed);
+        REQUIRE(hz.has_value());
+        CHECK(*hz == hba::dsp::midiToHz(midi));
+    }
+    CHECK(detail::noteName(hba::dsp::midiToHz(0)) == "C-1");
+    CHECK(detail::noteName(hba::dsp::midiToHz(127)) == "G9");
+    CHECK(detail::noteName(hba::dsp::midiToHz(-1)).empty()); // below MIDI's notes
+    CHECK(detail::noteName(hba::dsp::midiToHz(128)).empty());
+    // Below MIDI 0 the octave floors: the B under C-1 is B-2, not B-1.
+    CHECK(hba::core::midiNoteName(-1) == "B-2");
+    CHECK(hba::core::midiNoteName(-12) == "C-2");
+    CHECK(hba::core::midiNoteName(-13) == "B-3");
 }

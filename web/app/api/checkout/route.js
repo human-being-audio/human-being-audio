@@ -1,11 +1,12 @@
 import { track } from "@vercel/analytics/server";
-import { STUDIO } from "../../../lib/catalog.mjs";
 import { createCheckout, storeUnavailable } from "../../../lib/checkout.mjs";
 import { parseSelection, polarProductIds, storeKey } from "../../../lib/store.mjs";
 
 // GET /api/checkout?item=<paid slug | bundle>: opens a Polar checkout for that one item ("bundle"
 // is the All Plugins edition on sale) and redirects the buyer to it. A plain link, so Buy works without JavaScript. Polar is the
-// merchant of record: it takes payment, charges tax and delivers the installers.
+// merchant of record: it takes payment, charges tax and delivers the installers. Polar returns
+// the buyer to the deployment they bought from, so a Preview's sandbox checkout never lands on
+// (and is never counted by) the production site.
 export const dynamic = "force-dynamic";
 
 export async function GET(request) {
@@ -20,7 +21,7 @@ export async function GET(request) {
   }
   let checkout;
   try {
-    checkout = await createCheckout({ productId, item: key, origin: STUDIO.website });
+    checkout = await createCheckout({ productId, item: key, origin: url.origin });
   } catch (error) {
     console.error(error);
     return storeUnavailable(item);

@@ -54,6 +54,17 @@ def store_files(item):
     return [item["assets"][platform] for platform in STORE_PLATFORMS]
 
 
+def is_store_file(slug, name):
+    """Whether a file name is one of the installers a paid product sells through the store, at any
+    version: Tract-Form-2.0.1.pkg is, the product's read-me note or Linux archive is not."""
+    settings = PRODUCTS[slug]
+    prefix = settings["name"].replace(" ", "-")
+    match = re.match(re.escape(prefix) + r"-(\d+\.\d+\.\d+)", name)
+    if not match:
+        return False
+    return name in store_files(dict(settings, slug=slug, assets=assets(prefix + "-" + match[1])))
+
+
 def from_record(item, metadata):
     """The product as a published release.json describes it (its version may predate main's)."""
     if metadata.get("product") != item["slug"]:

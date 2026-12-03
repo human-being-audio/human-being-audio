@@ -1,26 +1,30 @@
-# vertical-only plate drag leaves resonance alone
-print res1
+# vertical-only plate drag leaves resonance alone (the preset's 0.36) and moves the cutoff
+expect res1 0.36 0.001
 down 530 250
 drag 530 230
 drag 532 215
-print res1
-print cutoff1
+expect res1 0.36 0.001
+expect cutoff1 3798 40
 up 532 215
-# sideways opens resonance
+# sideways opens resonance and leaves the cutoff
 down 530 250
 drag 560 250
 drag 580 250
-print res1
+expect res1 0.577 0.01
+expect cutoff1 3798 40
 # wheel during the drag is ignored
 wheel 530 250 3
-print res1
+expect res1 0.577 0.01
+expect cutoff1 3798 40
 up 580 250
-# shift held through a tape drag keeps it alive
+# shift held through a drag in the response keeps it alive, moving finely
 down 700 560
 drag 690 560
-print res1
+expect res1 0.688 0.01
+expect cutoff1 2389 25
 shift 1
 drag 670 560
-print res1
+expect res1 0.688 0.01
+expect cutoff1 2327 10
 shift 0
 up 670 560

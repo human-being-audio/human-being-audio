@@ -17,6 +17,7 @@ down 196 497
 up 196 497
 tick 30
 shot lb-lb2.png
+# Filter 1's cutoff, typed into its compact value and then dragged up a little.
 focus 1
 tick 30
 down 960 505
@@ -24,12 +25,12 @@ up 960 505
 tick 10
 type 800
 tick 30
-print cutoff1
+expect cutoff1 800 1
 down 1000 505
 drag 1000 497
 up 1000 497
 tick 20
-print cutoff1
+expect cutoff1 1000 1
 right 1
 down 120 772
 up 120 772

@@ -11,10 +11,11 @@ product, so buyers of the product and of those editions see the new version in t
 portal. `deliver-bundle` uploads one edition's All Plugins installers (bundle.py; the edition on
 sale by default) to that edition's benefit only. `open-edition` fills a new edition's benefit with
 every installer its products' own buyers have: run it once after creating the edition in Polar,
-before it goes on sale. Earlier versions stay listed. Reads POLAR_ACCESS_TOKEN (scopes files:write,
-benefits:read, benefits:write), POLAR_SERVER ("production"; anything else is the sandbox) and
-POLAR_BENEFITS, a JSON object mapping each paid product slug and each edition-<year> to its
-benefit id. Standard library only.
+before it goes on sale. Earlier versions stay listed, and a file a target benefit already lists
+under the same name and SHA-256 (an earlier run that stopped part way) is not uploaded again.
+Reads POLAR_ACCESS_TOKEN (scopes files:write, benefits:read, benefits:write), POLAR_SERVER
+("production"; anything else is the sandbox) and POLAR_BENEFITS, a JSON object mapping each paid
+product slug and each edition-<year> to its benefit id. Standard library only.
 """
 import argparse
 import base64
@@ -25,6 +26,8 @@ import os
 from pathlib import Path
 import re
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 
 import bundle
@@ -33,6 +36,8 @@ import release
 POLAR_VERSION = "2026-10"
 # Polar's own uploader sends 10 MB parts in order; S3 wants >= 5 MiB for every part but the last.
 PART_BYTES = 10_000_000
+# Polar's file list answers at most 100 files a page.
+FILES_PAGE = 100
 APIS = {"production": "https://api.polar.sh/v1", "sandbox": "https://sandbox-api.polar.sh/v1"}
 EDITION_KEY = re.compile(r"edition-(\d{4})")
 
@@ -61,8 +66,14 @@ class Polar:
     @staticmethod
     def _urlopen(method, url, headers, body):
         request = urllib.request.Request(url, data=body, method=method, headers=headers)
-        with urllib.request.urlopen(request, timeout=300) as response:
-            return response.status, dict(response.headers), response.read()
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                return response.status, dict(response.headers), response.read()
+        except urllib.error.HTTPError as error:
+            # urlopen raises for any status of 400 or more; the caller's messages need the body,
+            # which holds Polar's reason (a 422's validation detail, say).
+            with error:
+                return error.code, dict(error.headers or {}), error.read()
 
     def call(self, method, path, payload=None):
         headers = {"Authorization": "Bearer " + self.token, "Polar-Version": POLAR_VERSION,
@@ -101,6 +112,16 @@ class Polar:
         if not finished.get("is_uploaded") or finished.get("flagged_malicious_at"):
             raise RuntimeError(f"Polar did not accept {path.name}: {finished!r}")
         return created["id"]
+
+    def files(self, file_ids):
+        """Polar's records of file_ids by id: name, checksums, whether the upload completed."""
+        ids = list(dict.fromkeys(file_ids))
+        records = {}
+        for start in range(0, len(ids), FILES_PAGE):
+            query = urllib.parse.urlencode([("ids", file_id) for file_id in ids[start:start + FILES_PAGE]]
+                                           + [("limit", FILES_PAGE)])
+            records |= {item["id"]: item for item in self.call("GET", "/files/?" + query).get("items") or []}
+        return records
 
     def downloadables(self, benefit_id):
         """A downloadables benefit's properties: its file ids, and which of them are archived."""
@@ -147,11 +168,37 @@ def benefits_for(slug, mapping):
     return require(mapping, [slug, *editions_for(slug, mapping)])
 
 
+def upload_once(files, polar, targets):
+    """Each file's Polar id: one a target benefit already lists, uploaded and not archived there,
+    with the same name and SHA-256, or a new upload. A rerun after a delivery that stopped part way
+    (the product's benefit updated, an edition's not) then lists each installer once."""
+    listed = []
+    for benefit_id in targets:
+        properties = polar.downloadables(benefit_id)
+        archived = properties.get("archived") or {}
+        listed += [file_id for file_id in properties.get("files") or []
+                   if not archived.get(file_id) and file_id not in listed]
+    records = polar.files(listed) if listed else {}
+    file_ids = []
+    for path in map(Path, files):
+        data = path.read_bytes()
+        digests = {hashlib.sha256(data).hexdigest(), b64sha256(data)}
+        reused = next((file_id for file_id in listed
+                       if (record := records.get(file_id)) and record.get("name") == path.name
+                       and record.get("is_uploaded") and not record.get("flagged_malicious_at")
+                       and {record.get("checksum_sha256_hex"), record.get("checksum_sha256_base64")} & digests),
+                      None)
+        if reused:
+            print(f"{path.name}: already in the store as Polar file {reused}", file=sys.stderr)
+        file_ids.append(reused or polar.upload(path))
+    return file_ids
+
+
 def deliver(slug, files, polar, mapping):
     if release.PRODUCTS[slug]["tier"] != "paid":
         raise ValueError(f"{slug} is free: its installers are published on GitHub")
     targets = benefits_for(slug, mapping)
-    file_ids = [polar.upload(Path(path)) for path in files]
+    file_ids = upload_once(files, polar, targets)
     for benefit_id in targets:
         polar.attach(benefit_id, file_ids)
     return file_ids
@@ -164,22 +211,27 @@ def deliver_bundle(files, polar, mapping, edition=release.EDITION):
     if strays:
         raise ValueError(f"Not {bundle.title(edition)} installers: " + ", ".join(strays))
     target, = require(mapping, [release.edition_key(edition)])
-    file_ids = [polar.upload(Path(path)) for path in files]
+    file_ids = upload_once(files, polar, [target])
     polar.attach(target, file_ids)
     return file_ids
 
 
 def open_edition(edition, polar, mapping):
     """Give a new edition every installer its products' own buyers can download, so it starts with
-    the whole catalogue; later releases reach it through `deliver`. Archived files stay out."""
+    the whole catalogue; later releases reach it through `deliver`. Archived files stay out, and so
+    does anything that isn't one of the product's store installers, such as the read-me note each
+    product's benefit was started with."""
     products = release.edition_products(edition)
     *sources, target = require(mapping, [*products, release.edition_key(edition)])
     file_ids = []
-    for benefit_id in sources:
+    for slug, benefit_id in zip(products, sources):
         properties = polar.downloadables(benefit_id)
         archived = properties.get("archived") or {}
-        file_ids += [file_id for file_id in properties.get("files") or []
-                     if not archived.get(file_id) and file_id not in file_ids]
+        listed = [file_id for file_id in properties.get("files") or []
+                  if not archived.get(file_id) and file_id not in file_ids]
+        records = polar.files(listed) if listed else {}
+        file_ids += [file_id for file_id in listed
+                     if release.is_store_file(slug, (records.get(file_id) or {}).get("name") or "")]
     polar.attach(target, file_ids)
     return file_ids
 

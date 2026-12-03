@@ -3,6 +3,9 @@
 
 #include "PluginEditor.h"
 
+#include "sb/preset.h"
+
+#include <hba/core/preset_json.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -13,6 +16,42 @@ namespace sb {
 
 namespace {
 const juce::String kQualityId{"quality"};
+
+// A Strike Body 1.x session (only 1.x had the built-in macroPunch, and its sessions keep every parameter) holds
+// its values in 1.x's units: percentages 0..100, decays as time constants, the drop's old curve. They are carried
+// to today's parameters the way a 1.x preset is (parsePresetJson), so the session sounds as it did; Quality and
+// Bypass stay as the session had them.
+void migrateLegacySession(juce::ValueTree& session) {
+    if (!session.getChildWithProperty("id", "macroPunch").isValid())
+        return;
+    auto params = hba::core::Json::object();
+    for (const auto& child : session) {
+        if (!child.hasType("PARAM"))
+            continue;
+        const auto value = static_cast<double>(child.getProperty("value"));
+        if (std::isfinite(value))
+            params[child.getProperty("id").toString().toStdString()] = value;
+    }
+    auto root = hba::core::Json::object();
+    root["params"] = std::move(params);
+    const auto legacy = parsePresetJson(root.dump());
+    if (!legacy)
+        return;
+    for (const auto& s : kParams) {
+        if (s.id == ParamId::quality || s.id == ParamId::bypass)
+            continue;
+        const juce::String id(std::string(s.key));
+        auto param = session.getChildWithProperty("id", id);
+        if (!param.isValid()) {
+            param = juce::ValueTree("PARAM");
+            param.setProperty("id", id, nullptr);
+            session.appendChild(param, nullptr);
+        }
+        param.setProperty("value", legacy->params.real(s.id), nullptr);
+    }
+    for (const char* gone : {"macroPunch", "macroTight", "macroMetal", "macroSmack"})
+        session.removeChild(session.getChildWithProperty("id", gone), nullptr);
+}
 } // namespace
 
 PluginProcessor::PluginProcessor()
@@ -62,8 +101,9 @@ void PluginProcessor::prepareEngine() {
     setLatencySamples(engine_.latencySamples());
 }
 
+// Called on whichever thread changed the parameter (automation: the audio thread). The bounce is not invalidated
+// here: PluginModel makes it stale once what is set has moved on and held still.
 void PluginProcessor::parameterChanged(const juce::String& id, float) {
-    bouncer.invalidate();
     if (id == kQualityId) {
         if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
             mm != nullptr && mm->isThisTheMessageThread())
@@ -190,7 +230,20 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
     if (xml == nullptr || !xml->hasTagName(state.state.getType()))
         return;
-    state.replaceState(juce::ValueTree::fromXml(*xml));
+    // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
+    // a curve) reads as a new instance has it, not as this instance last held it. A 1.x session is converted first.
+    auto session = juce::ValueTree::fromXml(*xml);
+    migrateLegacySession(session);
+    for (const auto& s : kParams) {
+        const juce::String id(std::string(s.key));
+        if (!session.getChildWithProperty("id", id).isValid()) {
+            juce::ValueTree param("PARAM");
+            param.setProperty("id", id, nullptr);
+            param.setProperty("value", s.def, nullptr);
+            session.appendChild(param, nullptr);
+        }
+    }
+    state.replaceState(session);
     curves.reloadFromState();
     matrix.reloadFromState();
     presets.reloadFromState();

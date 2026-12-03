@@ -13,6 +13,17 @@ namespace cn {
 
 namespace {
 const juce::String kQualityId{"quality"};
+const juce::Identifier kCapturePath{"ContinuumCapturePath"};
+const juce::Identifier kCaptureName{"ContinuumCaptureName"};
+const juce::Identifier kCaptureBpm{"ContinuumCaptureBpm"};
+const juce::Identifier kCaptureBars{"ContinuumCaptureBars"};
+const juce::Identifier kCaptureStem{"ContinuumCaptureStem"};
+
+// The samples a capture of `bars` holds at `bpm`: what triggerCaptureSculpt takes and a stem restore renders.
+int captureSamples(int bars, double bpm, double sampleRate) {
+    return std::clamp(static_cast<int>(std::lround(static_cast<double>(bars) * 4.0 * (60.0 / bpm) * sampleRate)), 512,
+                      kMaxGiantFftSize);
+}
 
 inline void atomicMax(std::atomic<float>& dst, float value) noexcept {
     float cur = dst.load(std::memory_order_relaxed);
@@ -36,6 +47,9 @@ PluginProcessor::PluginProcessor()
           else
               (void)p;
       }) {
+    // The first preset may auto-capture, which reaches exporter and members declared after presets: apply it
+    // once every member exists.
+    presets.load(0);
     state.addParameterListener(kQualityId, this);
 
     if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
@@ -91,12 +105,15 @@ void PluginProcessor::servicePendingTasks() {
     }
     if (pendingStateRestore_.exchange(false, std::memory_order_acq_rel)) {
         juce::String audioPath;
+        CaptureRef capture;
         bool clearAudio = false;
         {
             const juce::ScopedLock sl(restoreLock_);
             audioPath = pendingUserAudioPath_;
+            capture = pendingCapture_;
             clearAudio = pendingClearUserAudio_;
             pendingUserAudioPath_.clear();
+            pendingCapture_ = {};
             pendingClearUserAudio_ = false;
         }
         history.clearHistory();
@@ -109,6 +126,10 @@ void PluginProcessor::servicePendingTasks() {
             if (f.existsAsFile())
                 loadAudioFile(f);
         }
+        // A sculpture captured from the input comes back from the WAV written at capture, one of the built-in stem
+        // by rendering the stem again; without the WAV, as before.
+        if (capture.path.isNotEmpty() || capture.stem >= 0)
+            restoreCapture(capture);
     }
     // Re-render the sculpture when what it is baked from moves: a Sculpt parameter, a macro routed to one, or the
     // route itself. One render at a time: a new request would cancel the running one, so during a macro sweep a
@@ -291,8 +312,7 @@ void PluginProcessor::triggerCaptureSculpt() {
     const double sr = sampleRate_.load(std::memory_order_relaxed);
     const double bpm = lastBpm_.load(std::memory_order_relaxed);
     const int bars = captureBarsCount(p);
-    const int want = std::clamp(static_cast<int>(std::lround(static_cast<double>(bars) * 4.0 * (60.0 / bpm) * sr)), 512,
-                                kMaxGiantFftSize);
+    const int want = captureSamples(bars, bpm, sr);
 
     std::vector<float> capL, capR;
     bool hasSignal = false;
@@ -304,16 +324,74 @@ void PluginProcessor::triggerCaptureSculpt() {
         hasSignal = peak > 1.0e-3f;
     }
     std::string lbl = std::to_string(bars) + "b Live";
+    int stem = -1;
     if (!hasSignal) {
         // Fallback to built-in breakbeat stem so Sculpt works immediately even before audio has flowed!
         const auto aud = static_cast<AuditionLoop>(p.choice(ParamId::auditionLoop));
-        Engine::renderAuditionStem(aud != AuditionLoop::off ? aud : AuditionLoop::drumBreak, sr, bpm, want, capL, capR);
+        const auto loop = aud != AuditionLoop::off ? aud : AuditionLoop::drumBreak;
+        Engine::renderAuditionStem(loop, sr, bpm, want, capL, capR);
         lbl = std::to_string(bars) + "b Stem";
+        stem = static_cast<int>(loop);
     }
     lastBake_ = currentBake();
+    // Live audio is kept as a WAV, written here before the session refers to it: a session saved, or the plug-in
+    // closed, while the worker is still busy then finds it. The built-in stem is rendered again on restore, so it
+    // writes no file. If the write fails the session keeps no path, and a reopened session has no sculpture.
+    juce::String path;
+    if (stem < 0) {
+        const auto file = SculptStore::captureFileFor(capL, capR, sr, lbl);
+        if (SculptStore::saveCapture(file, capL, capR, sr))
+            path = file.getFullPathName();
+    }
+    rememberCapture({path, juce::String(lbl), bpm, bars, stem});
     sculptStore.submitCapture(std::move(capL), std::move(capR), sr, bpm, bars, lastBake_.mode, lastBake_.delayWarp,
                               lastBake_.echoRate, lastBake_.sculptSpread, lastBake_.sculptAmpWeight, std::move(lbl));
     exporter.invalidate();
+}
+
+PluginProcessor::CaptureRef PluginProcessor::captureRefIn(const juce::ValueTree& tree) {
+    const double bpm = tree.getProperty(kCaptureBpm, 172.0);
+    const int stem = tree.getProperty(kCaptureStem, -1);
+    return {tree.getProperty(kCapturePath).toString(), tree.getProperty(kCaptureName).toString(),
+            std::isfinite(bpm) && bpm > 0.0 ? bpm : 172.0, tree.getProperty(kCaptureBars, 2),
+            stem < 0 ? -1
+                     : std::clamp(stem, static_cast<int>(AuditionLoop::neuroBass),
+                                  static_cast<int>(AuditionLoop::pluckArp))};
+}
+
+void PluginProcessor::rememberCapture(const CaptureRef& capture) {
+    state.state.setProperty(kCapturePath, capture.path, nullptr);
+    state.state.setProperty(kCaptureName, capture.name, nullptr);
+    state.state.setProperty(kCaptureBpm, capture.bpm, nullptr);
+    state.state.setProperty(kCaptureBars, capture.bars, nullptr);
+    state.state.setProperty(kCaptureStem, capture.stem, nullptr);
+}
+
+void PluginProcessor::forgetCapture() {
+    for (const auto& id : {kCapturePath, kCaptureName, kCaptureBpm, kCaptureBars, kCaptureStem})
+        state.state.removeProperty(id, nullptr);
+}
+
+bool PluginProcessor::restoreCapture(const CaptureRef& capture) {
+    const SculptBake bake = currentBake();
+    const double sr = sampleRate_.load(std::memory_order_relaxed);
+    if (capture.stem >= 0) {
+        std::vector<float> stemL, stemR;
+        Engine::renderAuditionStem(static_cast<AuditionLoop>(capture.stem), sr, capture.bpm,
+                                   captureSamples(capture.bars, capture.bpm, sr), stemL, stemR);
+        sculptStore.submitCapture(std::move(stemL), std::move(stemR), sr, capture.bpm, capture.bars, bake.mode,
+                                  bake.delayWarp, bake.echoRate, bake.sculptSpread, bake.sculptAmpWeight,
+                                  capture.name.toStdString());
+    } else if (!juce::File::isAbsolutePath(capture.path) ||
+               !sculptStore.loadCapture(juce::File(capture.path), sr, capture.bpm, capture.bars, bake.mode,
+                                        bake.delayWarp, bake.echoRate, bake.sculptSpread, bake.sculptAmpWeight,
+                                        capture.name.toStdString())) {
+        return false;
+    }
+    lastBake_ = bake;
+    rememberCapture(capture);
+    exporter.invalidate();
+    return true;
 }
 
 bool PluginProcessor::loadAudioFile(const juce::File& file) {
@@ -326,6 +404,7 @@ bool PluginProcessor::loadAudioFile(const juce::File& file) {
         lastBake_ = bake;
         state.state.setProperty("ContinuumUserAudioPath", file.getFullPathName(), nullptr);
         state.state.setProperty("ContinuumUserAudioName", file.getFileNameWithoutExtension(), nullptr);
+        forgetCapture(); // the sculpture is the file's now
         exporter.invalidate();
     }
     return ok;
@@ -356,6 +435,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
             const std::string restoredPreset = tree.hasProperty("ContinuumPresetName")
                                                    ? tree.getProperty("ContinuumPresetName").toString().toStdString()
                                                    : std::string{};
+            const CaptureRef capture = captureRefIn(tree);
 
             suppressParamPrepare_.store(true, std::memory_order_release);
             state.replaceState(tree);
@@ -369,6 +449,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
             {
                 const juce::ScopedLock sl(restoreLock_);
                 pendingUserAudioPath_ = audioPath;
+                pendingCapture_ = capture;
                 pendingClearUserAudio_ = audioPath.isEmpty();
             }
             pendingPrepare_.store(true, std::memory_order_release);

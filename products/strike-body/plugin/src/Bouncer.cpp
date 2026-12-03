@@ -12,7 +12,7 @@ Bouncer::Bouncer()
           return renderOneShot(req, [&cancel] { return cancel.requested(); });
       }) {}
 
-void Bouncer::start(const OneShotRequest& request, const juce::String& presetName) {
+bool Bouncer::start(const OneShotRequest& request, const juce::String& presetName, std::uint64_t key) {
     const std::string stem = keyTaggedStem(presetName.isEmpty() ? std::string("Strike Body") : presetName.toStdString(),
                                            request.params.real(ParamId::bodyHz));
     const auto safe = juce::File::createLegalFileName(juce::String(stem));
@@ -20,7 +20,10 @@ void Bouncer::start(const OneShotRequest& request, const juce::String& presetNam
     OneShotRequest req = request;
     req.oversampling = 8;
     req.normalizePeak = true;
-    worker_.start(req, directory().getChildFile(name), juce::roundToInt(req.sampleRate));
+    if (!worker_.start(req, directory_.getChildFile(name), juce::roundToInt(req.sampleRate)))
+        return false;
+    key_ = key;
+    return true;
 }
 
 } // namespace sb

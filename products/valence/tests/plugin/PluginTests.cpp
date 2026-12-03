@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <map>
 #include <set>
 #include <vector>
 
@@ -109,6 +110,15 @@ juce::File writeFloatWav(const juce::File& file, int channels, int sampleRate, i
 juce::String storedUserWavPrefix(const vl::PluginProcessor& proc) {
     return proc.state.state.getProperty("ValenceUserWav").toString().upToFirstOccurrenceOf(".", false, false);
 }
+
+// The host gestures a change opens and closes, by parameter index.
+struct GestureCounter final : juce::AudioProcessorListener {
+    std::map<int, int> begun, ended;
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int index) override { ++begun[index]; }
+    void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int index) override { ++ended[index]; }
+};
 } // namespace
 
 TEST_CASE("Valence processor loads all 72 factory presets with finite bounded stereo audio", "[plugin]") {
@@ -214,6 +224,34 @@ TEST_CASE("Valence state round-trip, Undo/Redo, and A/B history persist", "[plug
     CHECK(restored.modMatrix()[2].amount == Catch::Approx(testSlot.amount).margin(0.005f));
 }
 
+TEST_CASE("Valence: a Quality change records no undo step and keeps redo", "[plugin]") {
+    ensureJuce();
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+
+    model.begin(vl::ParamId::cutoff1);
+    model.set(vl::ParamId::cutoff1, 5400.0f);
+    model.end(vl::ParamId::cutoff1);
+    model.undo();
+    REQUIRE(model.canRedo());
+    REQUIRE_FALSE(model.canUndo());
+
+    // A click and a wheel notch on Quality: the snapshot leaves Quality out, so neither is a step.
+    const float quality = model.get(vl::ParamId::quality);
+    model.begin(vl::ParamId::quality);
+    model.set(vl::ParamId::quality, quality > 0.5f ? 0.0f : 1.0f);
+    model.end(vl::ParamId::quality);
+    model.beginNudge(vl::ParamId::quality);
+    model.set(vl::ParamId::quality, quality);
+    model.end(vl::ParamId::quality);
+    CHECK_FALSE(model.canUndo());
+    CHECK(model.canRedo());
+
+    model.redo();
+    CHECK(model.get(vl::ParamId::cutoff1) == Catch::Approx(5400.0f).margin(10.0f));
+}
+
 TEST_CASE("Valence takes back a drawn LFO shape and its switch-on in one Undo", "[plugin]") {
     ensureJuce();
     vl::PluginProcessor proc;
@@ -279,6 +317,58 @@ TEST_CASE("Valence imports a normal WAV and restores it from session state", "[p
     vl::PluginProcessor restored;
     restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
     CHECK(restored.userWavName() == "Long");
+}
+
+TEST_CASE("Valence: a dropped WAV switches to its bank inside host gestures, as one undo step", "[plugin][import]") {
+    ensureJuce();
+    TempDir tmp;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+    model.begin(vl::ParamId::osc1Mode);
+    model.set(vl::ParamId::osc1Mode, static_cast<float>(vl::OscMode::hyperSaw));
+    model.end(vl::ParamId::osc1Mode);
+    model.begin(vl::ParamId::osc1Wave);
+    model.set(vl::ParamId::osc1Wave, 3.0f);
+    model.end(vl::ParamId::osc1Wave);
+    proc.history = {};
+
+    GestureCounter gestures;
+    proc.addListener(&gestures);
+    REQUIRE(model.importUserWav(writeFloatWav(tmp.dir.getChildFile("Pad.wav"), 1, 48000, 4800)));
+    proc.removeListener(&gestures);
+    CHECK(model.get(vl::ParamId::osc1Wave) == Catch::Approx(16.0f));
+    CHECK(model.get(vl::ParamId::osc1Mode) == Catch::Approx(static_cast<float>(vl::OscMode::wavetable)));
+    for (const char* id : {"osc1Wave", "osc1Mode"}) {
+        INFO(id);
+        const int index = proc.state.getParameter(id)->getParameterIndex();
+        CHECK(gestures.begun[index] == 1);
+        CHECK(gestures.ended[index] == 1);
+    }
+
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(vl::ParamId::osc1Wave) == Catch::Approx(3.0f));
+    CHECK(model.get(vl::ParamId::osc1Mode) == Catch::Approx(static_cast<float>(vl::OscMode::hyperSaw)));
+    CHECK_FALSE(model.canUndo());
+
+    // Another WAV on the User WAV bank already changes no parameter: no step that would undo nothing.
+    model.redo();
+    REQUIRE(model.importUserWav(writeFloatWav(tmp.dir.getChildFile("Pad 2.wav"), 1, 48000, 4800)));
+    CHECK(proc.userWavName() == "Pad 2");
+    model.undo();
+    CHECK_FALSE(model.canUndo());
+    CHECK(model.get(vl::ParamId::osc1Wave) == Catch::Approx(3.0f));
+}
+
+TEST_CASE("Valence saves no preset under an empty name and keeps the current one", "[plugin][presets]") {
+    ensureJuce();
+    vl::PluginProcessor proc;
+    const auto name = proc.presets.currentName();
+    const auto count = proc.presets.entries().size();
+    CHECK_FALSE(proc.presets.save("   "));
+    CHECK(proc.presets.currentName() == name);
+    CHECK(proc.presets.entries().size() == count);
 }
 
 TEST_CASE("Valence rejects WAV headers with absurd sample rates", "[plugin][import]") {

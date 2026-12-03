@@ -4,12 +4,15 @@
 
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "sb/performance.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <map>
 #include <memory>
+#include <utility>
 
 // Every processor here is made on the heap, as a host makes one: it is about 0.5 MB (most of it the engine), and
 // two on the stack overflow the 1 MB stack Windows gives a test.
@@ -124,6 +127,28 @@ TEST_CASE("PluginModel Undo/Redo, A/B, Archetypes, Mutate, and Auto-Align work e
     REQUIRE(energy > 0.02);
     model.refreshVisuals();
     REQUIRE(model.visuals().triggerCount >= 1u);
+}
+
+TEST_CASE("Mutate and a starting point strike the preview hit once, at the level shown", "[plugin][model]") {
+    // The preset menu strikes nothing of its own: the one hit is the model's.
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
+    proc.prepareToPlay(48000.0, 256);
+    sb::PluginModel model(proc);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    model.triggerAudition(sb::Articulation::main);
+    proc.processBlock(audio, midi); // the engine's own count from here on (not the preview's it was seeded with)
+    const auto strikes = [&](const std::function<void()>& action) {
+        const auto before = proc.telemetry.read().triggerCount;
+        action();
+        proc.processBlock(audio, midi);
+        const auto after = proc.telemetry.read();
+        CHECK(after.lastVelocity == Approx(sb::kShownVelocity));
+        return after.triggerCount - before;
+    };
+    CHECK(strikes([&] { model.mutateSound(); }) == 1u);
+    CHECK(strikes([&] { model.loadArchetype(sb::Archetype::clap); }) == 1u);
 }
 
 TEST_CASE("PluginModel Undo, Redo and A/B leave the host's Bypass alone", "[plugin][model]") {
@@ -484,4 +509,134 @@ TEST_CASE("A new instance, its session and its history carry the default route, 
     model.setModRoute(0, sb::ModRoute{});
     model.toggleAB();
     CHECK(b.routes() == routes);
+}
+
+TEST_CASE("A Strike Body session starts from the defaults: what it does not carry is not left from before",
+          "[plugin][recall]") {
+    auto aOwned = makeProcessor();
+    auto& a = *aOwned;
+    juce::MemoryBlock saved;
+    a.getStateInformation(saved);
+    const std::array<sb::ParamId, 4> missing{sb::ParamId::macro1, sb::ParamId::force, sb::ParamId::ghostBelow,
+                                             sb::ParamId::env1Time};
+    auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+    REQUIRE(xml != nullptr);
+    for (const auto id : missing)
+        if (auto* param = xml->getChildByAttribute("id", std::string(sb::spec(id).key)))
+            xml->removeChildElement(param, true);
+    juce::MemoryBlock partial;
+    juce::AudioProcessor::copyXmlToBinary(*xml, partial);
+
+    auto bOwned = makeProcessor();
+    auto& b = *bOwned;
+    for (const auto id : missing) {
+        auto* p = b.state.getParameter(std::string(sb::spec(id).key));
+        p->setValueNotifyingHost(p->getValue() < 0.5f ? 0.8f : 0.2f);
+    }
+    b.setStateInformation(partial.getData(), static_cast<int>(partial.getSize()));
+    for (const auto id : missing) {
+        CAPTURE(sb::spec(id).key);
+        CHECK(b.currentParams().real(id) == Approx(sb::spec(id).def).epsilon(1e-4).margin(1e-5f));
+    }
+    // What it carried, it restores.
+    CHECK(b.currentParams().real(sb::ParamId::shellTension) ==
+          Approx(a.currentParams().real(sb::ParamId::shellTension)));
+}
+
+TEST_CASE("A Strike Body 1.x session plays as it did: its percentages, decays and macros in today's parameters",
+          "[plugin][recall]") {
+    // The 1.0 release's recall session as 1.0 saved it (every parameter, percentages 0..100, decays as one-pole time
+    // constants, the drop's old curve, the built-in macros), here with Punch and Tight moved and Quality at 8x.
+    const std::array<std::pair<const char*, double>, 56> legacy{{
+        {"bodyDecay", 146.0},   {"bodyFm", 22.0},       {"bodyFmRatio", 2.35},  {"bodyHz", 185.0},
+        {"bodyLevel", 92.0},    {"bodyMute", 0.0},      {"bodyPhase", 90.0},    {"bodyWave", 1.0},
+        {"bypass", 0.0},        {"chokeMode", 0.0},     {"clickAmt", 74.0},     {"clickTone", 4900.0},
+        {"disperserAmt", 64.0}, {"disperserHz", 340.0}, {"drive", 46.0},        {"driveModel", 0.0},
+        {"humanize", 0.0},      {"keyTrack", 0.0},      {"layerSolo", 0.0},     {"limiter", 1.0},
+        {"macroMetal", 0.0},    {"macroPunch", 40.0},   {"macroSmack", 0.0},    {"macroTight", -50.0},
+        {"malletType", 0.0},    {"outputDb", -1.5},     {"pitchCurve", 64.0},   {"pitchDrop", 20.0},
+        {"pitchTime", 10.5},    {"quality", 2.0},       {"roomAmt", 16.0},      {"scoopAmt", 28.0},
+        {"shellDamp", 44.0},    {"shellDecay", 165.0},  {"shellInvert", 0.0},   {"shellLevel", 74.0},
+        {"shellModel", 0.0},    {"shellMute", 0.0},     {"shellOffsetMs", 0.0}, {"shellSpread", 38.0},
+        {"shellStretch", 0.0},  {"shellTension", 78.0}, {"shellTune", 4.0},     {"strikePos", 32.0},
+        {"subMono", 1.0},       {"wireBuzz", 44.0},     {"wireColor", 0.0},     {"wireDecay", 158.0},
+        {"wireDuck", 80.0},     {"wireDuckMs", 10.0},   {"wireInvert", 0.0},    {"wireLevel", 74.0},
+        {"wireMute", 0.0},      {"wireOffsetMs", 0.0},  {"wireTone", 6200.0},   {"wireWidth", 48.0},
+    }};
+    juce::XmlElement xml("StrikeBody");
+    xml.setAttribute("StrikeBodyPresetName", "Neuro Crack 185Hz");
+    for (const auto& [id, value] : legacy) {
+        auto* param = xml.createNewChildElement("PARAM");
+        param->setAttribute("id", id);
+        param->setAttribute("value", value);
+    }
+    juce::MemoryBlock session;
+    juce::AudioProcessor::copyXmlToBinary(xml, session);
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
+    proc.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+
+    const auto p = proc.currentParams();
+    const auto near = [](double value) { return Approx(value).epsilon(1e-4); };
+    CHECK(p.real(sb::ParamId::shellTension) == near(0.78));
+    CHECK(p.real(sb::ParamId::bodyLevel) == near(0.92));
+    CHECK(p.real(sb::ParamId::scoopAmt) == near(0.28));
+    CHECK(p.real(sb::ParamId::disperserAmt) == near(0.64));
+    CHECK(p.real(sb::ParamId::bodyDecay) == near(146.0 * sb::kLn1000));
+    CHECK(p.real(sb::ParamId::shellDecay) == near(165.0 * sb::kLn1000));
+    CHECK(p.real(sb::ParamId::wireDuckMs) == near(10.0 * sb::kLn1000));
+    CHECK(p.real(sb::ParamId::punch) == near(0.4));
+    CHECK(p.real(sb::ParamId::tight) == near(-0.5));
+    CHECK(p.real(sb::ParamId::pitchCurve) == near(0.5));
+    CHECK(p.real(sb::ParamId::pitchTime) == near(sb::perf::legacyDropTimeMs(10.5, 0.64)));
+    CHECK(p.real(sb::ParamId::bodyHz) == near(185.0));
+    CHECK(p.choice(sb::ParamId::bodyWave) == 1);
+    CHECK(p.choice(sb::ParamId::quality) == 2);                                  // a session setting: kept as it was
+    CHECK(p.real(sb::ParamId::force) == near(sb::spec(sb::ParamId::force).def)); // not in 1.x: the default
+    CHECK(p.real(sb::ParamId::ghostBelow) == near(sb::spec(sb::ParamId::ghostBelow).def));
+    CHECK(proc.routes() == sb::defaultRoutes());
+    CHECK(proc.presets.currentName() == "Neuro Crack 185Hz");
+}
+
+namespace {
+// Frames of the editor until the bounce is in `want` (or about ten seconds pass), `each` before every one.
+template <typename Each> bool bounceReaches(sb::PluginModel& model, sb::ui::BounceState want, Each&& each) {
+    for (int frame = 0; frame < 2000; ++frame) {
+        each(frame);
+        model.refreshVisuals();
+        if (model.bounceState() == want)
+            return true;
+        juce::Thread::sleep(5);
+    }
+    return false;
+}
+} // namespace
+
+TEST_CASE("Automation never cancels the bounce; a change that holds makes it stale", "[plugin][export]") {
+    using sb::ui::BounceState;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto folder =
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("sb-bounces", "");
+    REQUIRE(folder.createDirectory());
+    {
+        auto procOwned = makeProcessor();
+        auto& proc = *procOwned;
+        proc.prepareToPlay(48000.0, 256);
+        proc.bouncer.setDirectory(folder);
+        sb::PluginModel model(proc);
+        auto* drive = proc.state.getParameter("drive");
+
+        // Drive automated every frame while the hit renders: the render still finishes.
+        model.startBounce();
+        CHECK(bounceReaches(model, BounceState::ready, [drive](int frame) {
+            drive->setValueNotifyingHost(0.3f + 0.002f * static_cast<float>(frame % 50));
+        }));
+        // Once it holds still, what was rendered is not what is set: stale.
+        drive->setValueNotifyingHost(0.9f);
+        model.refreshVisuals();
+        CHECK(model.bounceState() == BounceState::ready); // not at once: it may still be moving
+        juce::Thread::sleep(static_cast<int>(sb::PluginModel::kExportSettleMs) + 50);
+        CHECK(bounceReaches(model, BounceState::idle, [](int) {}));
+    }
+    folder.deleteRecursively();
 }

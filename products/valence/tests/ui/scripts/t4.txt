@@ -1,13 +1,13 @@
-# XY drag on filter 1 plate: up = cutoff, right = resonance
+# XY drag on Filter 1's plate: up moves the cutoff, right the resonance.
 move 530 250
 tick 12
 shot t4-u-hover.png
 down 530 250
 drag 560 235
-print cutoff1
-print res1
+expect cutoff1 1348 15
+expect res1 0.49 0.01
 up 560 235
-# flick with real frames between events
+# A flick in the response with real frames between events: once released, nothing moves on.
 down 700 560
 tick 1
 drag 680 560
@@ -17,10 +17,12 @@ tick 1
 drag 610 560
 up 610 560
 tick 2
-print res1
+expect cutoff1 826 10
+expect res1 0.693 0.01
 tick 50
-print res1
-# slow drag then stop: no momentum
+expect cutoff1 826 10
+expect res1 0.693 0.01
+# A slow drag that stops before it lets go: no momentum either.
 down 700 624
 tick 1
 drag 690 624
@@ -29,20 +31,19 @@ drag 680 624
 tick 6
 up 680 624
 tick 3
-print filtEnvAmt
-# centre detent on envelope amount: walk it down through zero
-down 700 624
-drag 700 680
-print filtEnvAmt
-drag 700 700
-print filtEnvAmt
-drag 700 714
-print filtEnvAmt
-drag 700 716
-print filtEnvAmt
-drag 700 730
-print filtEnvAmt
-up 700 730
+expect cutoff1 2092 25
+tick 30
+expect cutoff1 2092 25
+# The envelope amount's tape: a drag down walks it through zero on its ticks (0.05 apart).
+down 990 575
+drag 990 602
+expect filtEnvAmt 0.2
+drag 990 620
+expect filtEnvAmt 0
+drag 990 640
+expect filtEnvAmt -0.2
+up 990 640
+expect filtEnvAmt -0.2
 # a new note sends a wavefront
 note off
 tick 40

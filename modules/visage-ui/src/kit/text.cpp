@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/kit/text.h>
 
+#include <hba/core/note_name.h>
+#include <hba/dsp/pitch.h>
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -76,11 +79,9 @@ float tabular(visage::Canvas& canvas, const Context& context, std::string_view s
 }
 
 std::string noteName(float hz) {
-    static constexpr const char* kNames[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
     if (!(hz > 1.0f))
         return {};
-    const int midi = static_cast<int>(std::lround(69.0f + 12.0f * std::log2(hz / 440.0f)));
-    return std::string(kNames[((midi % 12) + 12) % 12]) + std::to_string(midi / 12 - 1);
+    return hba::core::midiNoteName(static_cast<int>(std::lround(hba::dsp::hzToMidi(static_cast<double>(hz)))));
 }
 
 float capsWidth(const Context& context, std::string_view s, float designSize) {

@@ -28,8 +28,6 @@ Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, 
     for (std::size_t i = 0; i < kParams.size(); ++i)
         params_[i] = state_.getParameter(std::string(kParams[i].key));
     scanPresets();
-    if (!presets_.empty())
-        applyPreset(presets_[0], 0);
 }
 
 void Presets::scanPresets() {

@@ -84,8 +84,14 @@ class PluginModel final : public ui::Model {
     void toggleAB() override;
     void copyAB() override;
 
+    // How long what is set must hold still before a finished (or running) resample of something else is made stale:
+    // a knob turned re-renders, automation that keeps moving does not cancel every render.
+    static constexpr double kExportSettleMs = 150.0;
+
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
+    // Invalidates the resample once what is set has moved away from what it rendered and held still (above).
+    void keepResampleCurrent();
     Snapshot captureSnapshot() const;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
@@ -105,6 +111,9 @@ class PluginModel final : public ui::Model {
     bool applyingSnapshot_ = false;
     int gestureDepth_ = 0;
     bool gesturePushedHistory_ = false;
+    // What the resample would render now, and since when (message thread only).
+    std::uint64_t resampleSeenKey_ = 0;
+    double resampleSeenAt_ = 0.0;
 };
 
 } // namespace tg

@@ -39,6 +39,8 @@ class PluginProcessor final : public juce::AudioProcessor,
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
     double getTailLengthSeconds() const override;
+    // The "bypass" parameter is the host's bypass, so hosts show one switch, not two.
+    juce::AudioProcessorParameter* getBypassParameter() const override { return state.getParameter("bypass"); }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }

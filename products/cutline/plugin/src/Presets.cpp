@@ -56,6 +56,8 @@ void Presets::load(int index) {
         return;
     const auto& preset = presets_[static_cast<std::size_t>(index)];
     for (std::size_t i = 0; i < kParams.size(); ++i) {
+        if (isPerformanceParam(static_cast<ParamId>(i)))
+            continue; // a load neither engages nor releases Hold, nor moves the pad
         if (auto* parameter = state_.getParameter(toJuce(kParams[i].key)))
             parameter->setValueNotifyingHost(parameter->convertTo0to1(preset.params.values[i]));
     }
@@ -81,6 +83,8 @@ bool Presets::save(const juce::String& name) {
     preset.name = trimmed.toStdString();
     preset.category = kUserCategory;
     for (std::size_t i = 0; i < kParams.size(); ++i) {
+        if (isPerformanceParam(static_cast<ParamId>(i)))
+            continue; // played, not saved: see isPerformanceParam
         if (auto* parameter = state_.getParameter(toJuce(kParams[i].key)))
             preset.params.values[i] = parameter->convertFrom0to1(parameter->getValue());
     }

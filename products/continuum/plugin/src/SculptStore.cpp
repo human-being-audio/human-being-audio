@@ -1,11 +1,81 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "SculptStore.h"
 
+#include <hba/core/wav.h>
+#include <hba/host/preset_bank.h>
+
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <utility>
 
 namespace cn {
+
+namespace {
+// Reads up to kMaxGiantFftSize frames of WAV/AIFF/FLAC: finite and clamped at the file's rate (raw), and resampled
+// to the host rate for the Giant-FFT Sculpt (res).
+bool readForSculpt(const juce::File& file, double targetSampleRate, std::vector<float>& rawL, std::vector<float>& rawR,
+                   double& srcSr, std::vector<float>& resL, std::vector<float>& resR) {
+    if (!file.existsAsFile())
+        return false;
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));
+    if (!reader || reader->lengthInSamples < 256)
+        return false;
+
+    const int readSamples = static_cast<int>(std::min<juce::int64>(reader->lengthInSamples, kMaxGiantFftSize));
+    juce::AudioBuffer<float> raw(static_cast<int>(std::max<unsigned int>(1u, reader->numChannels)), readSamples);
+    if (!reader->read(&raw, 0, readSamples, 0, true, reader->numChannels > 1))
+        return false;
+
+    const float* rL = raw.getReadPointer(0);
+    const float* rR = raw.getNumChannels() > 1 ? raw.getReadPointer(1) : rL;
+    srcSr = reader->sampleRate > 8000.0 ? reader->sampleRate : 48000.0;
+    const double dstSr = std::max(targetSampleRate, 8000.0);
+
+    rawL.assign(static_cast<std::size_t>(readSamples), 0.0f);
+    rawR.assign(static_cast<std::size_t>(readSamples), 0.0f);
+    for (int i = 0; i < readSamples; ++i) {
+        rawL[static_cast<std::size_t>(i)] = std::isfinite(rL[i]) ? std::clamp(rL[i], -100.0f, 100.0f) : 0.0f;
+        rawR[static_cast<std::size_t>(i)] = std::isfinite(rR[i]) ? std::clamp(rR[i], -100.0f, 100.0f) : 0.0f;
+    }
+
+    // Resample cleanly to host sample rate for Giant-FFT Sculpt
+    const int outLen = std::clamp(static_cast<int>(std::lround(static_cast<double>(readSamples) * dstSr / srcSr)), 512,
+                                  kMaxGiantFftSize);
+    resL.assign(static_cast<std::size_t>(outLen), 0.0f);
+    resR.assign(static_cast<std::size_t>(outLen), 0.0f);
+    for (int i = 0; i < outLen; ++i) {
+        const double pos = static_cast<double>(i) * srcSr / dstSr;
+        const int i0 = std::clamp(static_cast<int>(std::floor(pos)), 0, readSamples - 1);
+        const int i1 = std::min(i0 + 1, readSamples - 1);
+        const float f = static_cast<float>(pos - static_cast<double>(i0));
+        resL[static_cast<std::size_t>(i)] =
+            rawL[static_cast<std::size_t>(i0)] * (1.0f - f) + rawL[static_cast<std::size_t>(i1)] * f;
+        resR[static_cast<std::size_t>(i)] =
+            rawR[static_cast<std::size_t>(i0)] * (1.0f - f) + rawR[static_cast<std::size_t>(i1)] * f;
+    }
+    return true;
+}
+
+// Writes a capture as a 32-bit float WAV through a temporary file, so a crash never leaves half a capture behind.
+bool writeCapture(const juce::File& file, const std::vector<float>& left, const std::vector<float>& right,
+                  double sampleRate) {
+    if (!file.getParentDirectory().createDirectory())
+        return false;
+    const std::size_t n = std::min(left.size(), right.size());
+    std::vector<float> interleaved(n * 2u);
+    for (std::size_t i = 0; i < n; ++i) {
+        interleaved[i * 2u] = left[i];
+        interleaved[i * 2u + 1u] = right[i];
+    }
+    juce::TemporaryFile temp(file);
+    return hba::core::writeWavFloat(temp.getFile().getFullPathName().toStdString(), interleaved, 2,
+                                    static_cast<int>(std::lround(sampleRate))) &&
+           temp.overwriteTargetFileWithTemporary();
+}
+} // namespace
 
 SculptStore::SculptStore(OnPublishSculpt onSculpt, OnPublishCorpus onCorpus, OnPublishCaptureB onCapB)
     : juce::Thread("Continuum Giant-FFT Worker"), onSculpt_(std::move(onSculpt)), onCorpus_(std::move(onCorpus)),
@@ -86,6 +156,38 @@ void SculptStore::submitCapture(std::vector<float> left, std::vector<float> righ
     wakeEvent_.signal();
 }
 
+bool SculptStore::saveCapture(const juce::File& file, const std::vector<float>& left, const std::vector<float>& right,
+                              double sampleRate) {
+    return file.existsAsFile() || writeCapture(file, left, right, sampleRate);
+}
+
+juce::File SculptStore::captureDirectory() { return hba::host::studioUserDirectory("Continuum", "Captures"); }
+
+juce::File SculptStore::captureFileFor(const std::vector<float>& left, const std::vector<float>& right,
+                                       double sampleRate, const std::string& label) {
+    std::uint64_t hash = 14695981039346656037ull; // FNV-1a over the samples and the rate
+    const auto mix = [&hash](std::uint64_t v) { hash = (hash ^ v) * 1099511628211ull; };
+    for (const float s : left)
+        mix(std::bit_cast<std::uint32_t>(s));
+    for (const float s : right)
+        mix(std::bit_cast<std::uint32_t>(s));
+    mix(std::bit_cast<std::uint64_t>(sampleRate));
+    const auto name = juce::String(label) + " " + juce::String::toHexString(static_cast<juce::int64>(hash));
+    return captureDirectory().getChildFile(juce::File::createLegalFileName(name) + ".wav");
+}
+
+bool SculptStore::loadCapture(const juce::File& file, double targetSampleRate, double bpm, int bars, SculptMode mode,
+                              double delayWarp, double echoRate, double sculptSpread, double sculptAmpWeight,
+                              std::string label) {
+    std::vector<float> rawL, rawR, resL, resR;
+    double srcSr = 48000.0;
+    if (!readForSculpt(file, targetSampleRate, rawL, rawR, srcSr, resL, resR))
+        return false;
+    submitCapture(std::move(resL), std::move(resR), std::max(targetSampleRate, 8000.0), bpm, bars, mode, delayWarp,
+                  echoRate, sculptSpread, sculptAmpWeight, std::move(label));
+    return true;
+}
+
 void SculptStore::requestResculpt(SculptMode mode, double delayWarp, double echoRate, double sculptSpread,
                                   double sculptAmpWeight) {
     const juce::ScopedLock sl(lock_);
@@ -110,46 +212,11 @@ void SculptStore::requestResculpt(SculptMode mode, double delayWarp, double echo
 bool SculptStore::loadAudioFile(const juce::File& file, double targetSampleRate, int fftSize, double bpm, int bars,
                                 SculptMode mode, double delayWarp, double echoRate, double sculptSpread,
                                 double sculptAmpWeight) {
-    if (!file.existsAsFile())
+    std::vector<float> rawCopyL, rawCopyR, resL, resR;
+    double srcSr = 48000.0;
+    if (!readForSculpt(file, targetSampleRate, rawCopyL, rawCopyR, srcSr, resL, resR))
         return false;
-    juce::AudioFormatManager fm;
-    fm.registerBasicFormats();
-    std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));
-    if (!reader || reader->lengthInSamples < 256)
-        return false;
-
-    const int readSamples = static_cast<int>(std::min<juce::int64>(reader->lengthInSamples, kMaxGiantFftSize));
-    juce::AudioBuffer<float> raw(static_cast<int>(std::max<unsigned int>(1u, reader->numChannels)), readSamples);
-    if (!reader->read(&raw, 0, readSamples, 0, true, reader->numChannels > 1))
-        return false;
-
-    const float* rL = raw.getReadPointer(0);
-    const float* rR = raw.getNumChannels() > 1 ? raw.getReadPointer(1) : rL;
-    const double srcSr = reader->sampleRate > 8000.0 ? reader->sampleRate : 48000.0;
     const double dstSr = std::max(targetSampleRate, 8000.0);
-
-    std::vector<float> rawCopyL(static_cast<std::size_t>(readSamples));
-    std::vector<float> rawCopyR(static_cast<std::size_t>(readSamples));
-    for (int i = 0; i < readSamples; ++i) {
-        rawCopyL[static_cast<std::size_t>(i)] = std::isfinite(rL[i]) ? std::clamp(rL[i], -100.0f, 100.0f) : 0.0f;
-        rawCopyR[static_cast<std::size_t>(i)] = std::isfinite(rR[i]) ? std::clamp(rR[i], -100.0f, 100.0f) : 0.0f;
-    }
-
-    // Resample cleanly to host sample rate for Giant-FFT Sculpt
-    const int outLen = std::clamp(static_cast<int>(std::lround(static_cast<double>(readSamples) * dstSr / srcSr)), 512,
-                                  kMaxGiantFftSize);
-    std::vector<float> resL(static_cast<std::size_t>(outLen));
-    std::vector<float> resR(static_cast<std::size_t>(outLen));
-    for (int i = 0; i < outLen; ++i) {
-        const double pos = static_cast<double>(i) * srcSr / dstSr;
-        const int i0 = std::clamp(static_cast<int>(std::floor(pos)), 0, readSamples - 1);
-        const int i1 = std::min(i0 + 1, readSamples - 1);
-        const float f = static_cast<float>(pos - static_cast<double>(i0));
-        resL[static_cast<std::size_t>(i)] =
-            rawCopyL[static_cast<std::size_t>(i0)] * (1.0f - f) + rawCopyL[static_cast<std::size_t>(i1)] * f;
-        resR[static_cast<std::size_t>(i)] =
-            rawCopyR[static_cast<std::size_t>(i0)] * (1.0f - f) + rawCopyR[static_cast<std::size_t>(i1)] * f;
-    }
 
     const std::string stem = file.getFileNameWithoutExtension().toStdString();
 

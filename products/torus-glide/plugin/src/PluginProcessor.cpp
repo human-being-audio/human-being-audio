@@ -65,8 +65,9 @@ void PluginProcessor::prepareEngine() {
     setLatencySamples(engine_.latencySamples());
 }
 
+// Called on whichever thread changed the parameter (automation: the audio thread). The resample is not invalidated
+// here: PluginModel makes it stale once what is set has moved on and held still.
 void PluginProcessor::parameterChanged(const juce::String& id, float value) {
-    resampler.invalidate();
     const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
     const bool onMessageThread = mm != nullptr && mm->isThisTheMessageThread();
     if (id == kQualityId) {

@@ -9,11 +9,12 @@ tick 10
 shot mc-mc0.png
 up 700 530
 tick 20
+# A drag up on Macro 1's value in the macro bar raises it.
 down 140 772
 drag 140 742
 up 140 742
 tick 30
-print macro1
+expect macro1 0.1667 0.005
 move 140 772
 tick 30
 shot mc-mc1.png

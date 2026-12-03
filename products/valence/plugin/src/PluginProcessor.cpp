@@ -311,13 +311,18 @@ bool PluginProcessor::importUserWavFile(const juce::File& file) {
     syncUserWavToState();
 
     // Auto-select Bank #16 ("User WAV") and Wavetable mode (if currently on non-WT mode) so user hears it immediately
-    if (auto* waveParam = state.getParameter("osc1Wave"))
+    if (auto* waveParam = state.getParameter("osc1Wave")) {
+        waveParam->beginChangeGesture();
         waveParam->setValueNotifyingHost(waveParam->convertTo0to1(16.0f));
+        waveParam->endChangeGesture();
+    }
     if (auto* modeParam = state.getParameter("osc1Mode")) {
         const int curMode = static_cast<int>(std::lround(modeParam->convertFrom0to1(modeParam->getValue())));
         if (curMode == static_cast<int>(OscMode::hyperSaw) || curMode == static_cast<int>(OscMode::classicVa) ||
             curMode == static_cast<int>(OscMode::hyperPulse)) {
+            modeParam->beginChangeGesture();
             modeParam->setValueNotifyingHost(modeParam->convertTo0to1(static_cast<float>(OscMode::wavetable)));
+            modeParam->endChangeGesture();
         }
     }
     return true;

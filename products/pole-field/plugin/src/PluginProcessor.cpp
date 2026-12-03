@@ -231,8 +231,8 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (xml == nullptr || !xml->hasTagName(state.state.getType()))
         return;
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
-    // a curve, an imprint) reads as a new instance has it, not as this instance last held it. Sessions from Pole
-    // Field 1.x are not converted: their lanes and values are in another form.
+    // a curve, an imprint) reads as its default, not as this instance last held it (nor as the preset a new instance
+    // opens on). Sessions from Pole Field 1.x are not converted: their lanes and values are in another form.
     auto session = juce::ValueTree::fromXml(*xml);
     for (const auto& s : kParams) {
         const juce::String id(std::string(s.key));

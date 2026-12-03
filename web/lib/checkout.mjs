@@ -19,7 +19,11 @@ export async function createCheckout({ productId, item, origin }, env = process.
     }),
     signal: AbortSignal.timeout(8000),
   });
-  if (!response.ok) throw new Error("Polar checkout returned " + response.status);
+  if (!response.ok) {
+    // Polar's answer (a 422's validation detail, say) is what makes a refusal diagnosable.
+    const detail = await response.text().catch(() => "");
+    throw new Error(`Polar checkout returned ${response.status}: ${detail.slice(0, 500)}`);
+  }
   const checkout = await response.json();
   if (typeof checkout?.url !== "string" || !checkout.url.startsWith("https://")) {
     throw new Error("Polar checkout has no URL");

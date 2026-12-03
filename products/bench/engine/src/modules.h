@@ -827,7 +827,7 @@ struct Phaser12Module {
 };
 
 // -----------------------------------------------------------------------------
-// Unified Hot-Swappable Slot Container (click-free 8 ms fade on module change)
+// Unified Hot-Swappable Slot Container (click-free 8 ms crossfade on module change)
 // -----------------------------------------------------------------------------
 class ModuleSlot {
   public:
@@ -846,6 +846,7 @@ class ModuleSlot {
         rate_.prepare(osRate_);
         phaser_.prepare(osRate_);
         activeKind_ = ModuleKind::bypass;
+        outgoingKind_ = ModuleKind::bypass;
         fade_ = 1.0;
     }
 
@@ -866,16 +867,35 @@ class ModuleSlot {
 
     void process(ModuleKind kind, double& l, double& r, double amt, double tone, double ch,
                  const SlotContext& ctx) noexcept HBA_NONBLOCKING {
-        if (kind != activeKind_) {
+        // A change waits for a fade in progress to finish, so at most two modules ever run.
+        if (kind != activeKind_ && fade_ >= 1.0) {
             resetKind(kind);
+            outgoingKind_ = activeKind_;
             activeKind_ = kind;
             fade_ = 0.0;
         }
-        if (kind == ModuleKind::bypass)
+        if (fade_ >= 1.0) {
+            runKind(activeKind_, l, r, amt, tone, ch, ctx);
             return;
+        }
 
-        const double dryL = l;
-        const double dryR = r;
+        // The outgoing module keeps running and crossfades into the new one; Bypass on either side is the dry signal.
+        double oldL = l;
+        double oldR = r;
+        runKind(outgoingKind_, oldL, oldR, amt, tone, ch, ctx);
+        runKind(activeKind_, l, r, amt, tone, ch, ctx);
+        fade_ = std::min(1.0, fade_ + fadeInc_);
+        l = oldL + fade_ * (l - oldL);
+        r = oldR + fade_ * (r - oldR);
+    }
+
+    bool activeIsLut() const noexcept HBA_NONBLOCKING { return activeKind_ == ModuleKind::lutAdaa; }
+    double lastLutIn() const noexcept HBA_NONBLOCKING { return lut_.lastIn; }
+    double lastLutOut() const noexcept HBA_NONBLOCKING { return lut_.lastOut; }
+
+  private:
+    void runKind(ModuleKind kind, double& l, double& r, double amt, double tone, double ch,
+                 const SlotContext& ctx) noexcept HBA_NONBLOCKING {
         switch (kind) {
         case ModuleKind::lutAdaa:
             lut_.process(l, r, amt, tone, ch, ctx);
@@ -914,19 +934,8 @@ class ModuleSlot {
         case ModuleKind::count:
             break;
         }
-
-        if (fade_ < 1.0) {
-            fade_ = std::min(1.0, fade_ + fadeInc_);
-            l = dryL + fade_ * (l - dryL);
-            r = dryR + fade_ * (r - dryR);
-        }
     }
 
-    bool activeIsLut() const noexcept HBA_NONBLOCKING { return activeKind_ == ModuleKind::lutAdaa; }
-    double lastLutIn() const noexcept HBA_NONBLOCKING { return lut_.lastIn; }
-    double lastLutOut() const noexcept HBA_NONBLOCKING { return lut_.lastOut; }
-
-  private:
     void resetKind(ModuleKind kind) noexcept HBA_NONBLOCKING {
         switch (kind) {
         case ModuleKind::lutAdaa:
@@ -972,6 +981,7 @@ class ModuleSlot {
     double fadeInc_ = 0.002;
     double fade_ = 1.0;
     ModuleKind activeKind_ = ModuleKind::bypass;
+    ModuleKind outgoingKind_ = ModuleKind::bypass;
 
     LutAdaaModule lut_{};
     LoopbackFmModule lfm_{};

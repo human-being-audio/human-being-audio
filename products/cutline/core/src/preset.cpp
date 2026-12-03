@@ -134,6 +134,8 @@ std::string serialisePreset(const Preset& preset) {
         root["category"] = preset.category;
     const Params defaults;
     for (std::size_t i = 0; i < kParams.size(); ++i) {
+        if (isPerformanceParam(static_cast<ParamId>(i)))
+            continue; // the performer's hand, not the preset's
         if (preset.params.values[i] != defaults.values[i])
             root[std::string(kParams[i].key)] = writeValue(kParams[i], preset.params.values[i]);
     }

@@ -46,6 +46,20 @@ class SculptStore final : private juce::Thread {
                        SculptMode mode, double delayWarp, double echoRate, double sculptSpread, double sculptAmpWeight,
                        std::string label);
 
+    // Where live captures are kept, and the file one is kept in: named by its audio, so the same audio is written
+    // once.
+    static juce::File captureDirectory();
+    static juce::File captureFileFor(const std::vector<float>& left, const std::vector<float>& right, double sampleRate,
+                                     const std::string& label);
+    // Writes a live capture to `file` as a float WAV, unless it is already there. Called before a session refers to
+    // the file, so a session saved, or a plug-in closed, before the sculpture is ready still finds it.
+    static bool saveCapture(const juce::File& file, const std::vector<float>& left, const std::vector<float>& right,
+                            double sampleRate);
+
+    // Sculpts a capture written by submitCapture again, as a capture: no User Corpus or Capture B.
+    bool loadCapture(const juce::File& file, double targetSampleRate, double bpm, int bars, SculptMode mode,
+                     double delayWarp, double echoRate, double sculptSpread, double sculptAmpWeight, std::string label);
+
     // Re-sculpts instantly from cached forward Giant-FFT source when sculpt parameters move!
     void requestResculpt(SculptMode mode, double delayWarp, double echoRate, double sculptSpread,
                          double sculptAmpWeight);

@@ -48,8 +48,6 @@ Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, 
         applyPreset(presets_[0], 0);
 }
 
-Presets::~Presets() { *alive_ = false; }
-
 void Presets::scanPresets() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
         ValencePresetsData::namedResourceList, ValencePresetsData::originalFilenames,
@@ -110,37 +108,31 @@ void Presets::step(int delta) {
         load(next);
 }
 
-void Presets::saveUserPresetAsync() {
+bool Presets::save(const juce::String& name) {
+    const auto trimmed = name.trim();
+    if (trimmed.isEmpty())
+        return false;
+    Preset data;
+    data.name = trimmed.toStdString();
+    data.category = "User";
+    for (std::size_t i = 0; i < kParams.size(); ++i) {
+        if (auto* raw = state_.getRawParameterValue(std::string(kParams[i].key)))
+            data.params[static_cast<ParamId>(i)] = raw->load(std::memory_order_relaxed);
+    }
+    data.curves = curves_.all();
+    if (getMatrix_)
+        data.modMatrix = getMatrix_();
+    data.macroNames = readMacroNames(state_.state);
+
     const auto dir = userDirectory();
-    dir.createDirectory();
-    chooser_ = std::make_unique<juce::FileChooser>(
-        "Save Valence Preset",
-        dir.getChildFile(juce::File::createLegalFileName(currentName_.empty() ? "Custom Valence" : currentName_) +
-                         ".json"),
-        "*.json");
-    const auto alive = alive_;
-    chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this, alive](const juce::FileChooser& fc) {
-                              if (!*alive)
-                                  return;
-                              const auto file = fc.getResult();
-                              if (file == juce::File{})
-                                  return;
-                              Preset data;
-                              data.name = file.getFileNameWithoutExtension().toStdString();
-                              data.category = "User";
-                              for (std::size_t i = 0; i < kParams.size(); ++i) {
-                                  if (auto* raw = state_.getRawParameterValue(std::string(kParams[i].key)))
-                                      data.params[static_cast<ParamId>(i)] = raw->load(std::memory_order_relaxed);
-                              }
-                              data.curves = curves_.all();
-                              if (getMatrix_)
-                                  data.modMatrix = getMatrix_();
-                              data.macroNames = readMacroNames(state_.state);
-                              file.replaceWithText(serialisePreset(data));
-                              scanPresets();
-                              setCurrentName(data.name);
-                          });
+    if (dir.createDirectory().failed())
+        return false;
+    const auto file = dir.getChildFile(juce::File::createLegalFileName(trimmed) + ".json");
+    if (!file.replaceWithText(serialisePreset(data)))
+        return false;
+    scanPresets();
+    setCurrentName(data.name);
+    return true;
 }
 
 void Presets::reloadFromState() {

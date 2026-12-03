@@ -105,6 +105,20 @@ class PluginProcessor final : public juce::AudioProcessor,
   private:
     static constexpr int kMaxSubBlock = 128;
 
+    // The capture the sculpture was made from, kept in state so a session can bring it back: a live capture's WAV,
+    // or the AuditionLoop of the built-in stem, which is rendered again (-1 when the capture is a file).
+    struct CaptureRef {
+        juce::String path;
+        juce::String name;
+        double bpm = 172.0;
+        int bars = 2;
+        int stem = -1;
+    };
+    static CaptureRef captureRefIn(const juce::ValueTree& tree);
+    void rememberCapture(const CaptureRef& capture);
+    void forgetCapture();
+    bool restoreCapture(const CaptureRef& capture);
+
     void parameterChanged(const juce::String& id, float value) override;
     void timerCallback() override;
     SculptBake currentBake() const { return sculptBakeAtMacros(values_.snapshot(), matrix.routes()); }
@@ -126,6 +140,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::atomic<bool> suppressParamPrepare_{false};
     juce::CriticalSection restoreLock_;
     juce::String pendingUserAudioPath_;
+    CaptureRef pendingCapture_;
     bool pendingClearUserAudio_ = false;
     bool wasBypassed_ = false;
 

@@ -6,9 +6,14 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <hba/core/note_name.h>
 #include <hba/core/wav.h>
+#include <hba/dsp/pitch.h>
+#include <hba/host/offline_export.h>
+#include <hba/kit/text.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <vector>
 
@@ -591,4 +596,42 @@ TEST_CASE("Undo preserves Strata step-back history when print is unchanged, and 
     // Illegal punctuation-only preset names must fail safely without writing ".json"
     CHECK_FALSE(proc.presets.save("////"));
     CHECK_FALSE(proc.presets.save("   "));
+}
+
+// The bounce worker (shared hba::host::OfflineWavWorker) is destroyed with the processor. A render still
+// running then is told to stop and waited for: never killed, since a killed thread can hold the allocator's
+// lock. This one takes longer to notice than the old 2 s kill timeout.
+TEST_CASE("Destroying a bounce worker waits for its render instead of killing it", "[plugin][export]") {
+    ensureJuce();
+    enum class State { idle, rendering, ready, failed };
+    std::atomic<bool> started{false}, finished{false};
+    {
+        hba::host::OfflineWavWorker<int, State> worker(
+            "Lineage stop test", [&](int, const hba::host::RenderCancel& cancel) {
+                started.store(true);
+                for (int i = 0; i < 250; ++i)
+                    juce::Thread::sleep(10); // 2.5 s of work that ignores `cancel`
+                finished.store(cancel.requested());
+                return std::vector<float>{};
+            });
+        juce::TemporaryFile target(".wav");
+        REQUIRE(worker.start(0, target.getFile(), 48000));
+        for (int i = 0; i < 500 && !started.load(); ++i)
+            juce::Thread::sleep(2);
+        REQUIRE(started.load());
+    }
+    CHECK(finished.load());
+}
+
+// The kit's note for a frequency (Lineage's editor links the kit) is note_name.h's: every MIDI note reads
+// as before, and below MIDI 0 the octave floors (it used to truncate: MIDI -1 read "B-1").
+TEST_CASE("The kit names a frequency's note as note_name.h does, below MIDI 0 too", "[plugin][ui]") {
+    for (int midi = -24; midi <= 127; ++midi) {
+        INFO("midi " << midi);
+        CHECK(hba::kit::noteName(static_cast<float>(hba::dsp::midiToHz(midi))) == hba::core::midiNoteName(midi));
+    }
+    CHECK(hba::kit::noteName(static_cast<float>(hba::dsp::midiToHz(0))) == "C-1");
+    CHECK(hba::kit::noteName(static_cast<float>(hba::dsp::midiToHz(-1))) == "B-2");
+    CHECK(hba::kit::noteName(440.0f) == "A4");
+    CHECK(hba::kit::noteName(1.0f).empty());
 }

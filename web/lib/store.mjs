@@ -56,12 +56,13 @@ export function checkoutHref(key) {
 
 // POLAR_PRODUCT_IDS maps each store key (a paid slug or "edition-<year>") to its Polar product
 // id, per Vercel environment, so Preview can point at the sandbox and Production at the live
-// store with the same code.
+// store with the same code. A malformed map sells nothing, and says so in the deployment's log.
 export function polarProductIds(env = process.env) {
   try {
     const ids = JSON.parse(env.POLAR_PRODUCT_IDS ?? "{}");
     return ids && typeof ids === "object" ? ids : {};
-  } catch {
+  } catch (error) {
+    console.error("POLAR_PRODUCT_IDS is not valid JSON, so the store is off: " + error.message);
     return {};
   }
 }
@@ -71,6 +72,18 @@ export function polarProductIds(env = process.env) {
 // product's installers that are still on its GitHub release stay linked, as before the store.
 export function sellsHere(item, env = process.env) {
   return Boolean(env.POLAR_ACCESS_TOKEN) && Boolean(polarProductIds(env)[storeKey(item)]);
+}
+
+// What a product's card offers. `buy` is its checkout link whenever this deployment sells the
+// product, whatever GitHub says: a paid product with no release yet, or whose release could not
+// be read, still sells. `linked(asset)` says whether the card links one of a release's downloads:
+// it has a url, and the store doesn't sell it here.
+export function productOffer(product, env = process.env) {
+  const sold = product.tier === "paid" && sellsHere(product.slug, env);
+  return {
+    buy: sold ? checkoutHref(product.slug) : null,
+    linked: (asset) => Boolean(asset.url) && !(sold && asset.store),
+  };
 }
 
 export function polarApi(env = process.env) {

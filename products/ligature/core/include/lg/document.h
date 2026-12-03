@@ -164,6 +164,9 @@ class Document {
     // ... or, inside an edit group, the group's first change.
     bool stepFor(int tag) noexcept;
     void pushHistory();
+    // A song that replaced the session (a restore, a leader's song) starts a fresh history: no undo, no redo, and
+    // A/B back to A with B empty, so neither slot can bring back the song it replaced.
+    void resetHistory() { history_ = {}; }
 
     Song song_;
     std::uint64_t revision_ = 1;

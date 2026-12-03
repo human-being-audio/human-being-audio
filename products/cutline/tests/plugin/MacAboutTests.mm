@@ -3,6 +3,22 @@
 #include "PluginEditor.h"
 #include <catch2/catch_test_macros.hpp>
 
+namespace {
+// Lets the window come up without a modal loop (the plugin is built with JUCE_MODAL_LOOPS_PERMITTED=0):
+// runs the main run loop, which carries JUCE's message queue and timers, and hands window events to NSApp.
+void runMainLoopFor(double seconds) {
+    NSDate* until = [NSDate dateWithTimeIntervalSinceNow:seconds];
+    while (until.timeIntervalSinceNow > 0) {
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.005, true);
+        while (NSEvent* event = [NSApp nextEventMatchingMask:NSEventMaskAny
+                                                   untilDate:nil
+                                                      inMode:NSDefaultRunLoopMode
+                                                     dequeue:YES])
+            [NSApp sendEvent:event];
+    }
+}
+} // namespace
+
 TEST_CASE("A click on the Cutline wordmark reveals About inside a native Mac host") {
     const juce::ScopedJuceInitialiser_GUI gui;
     cl::PluginProcessor processor;
@@ -13,8 +29,7 @@ TEST_CASE("A click on the Cutline wordmark reveals About inside a native Mac hos
     editor.setBounds(30, 36, cl::ui::kMinWidth, cl::ui::kMinHeight);
     host.addToDesktop(juce::ComponentPeer::windowIsTemporary);
     host.setVisible(true);
-    auto* loop = juce::MessageManager::getInstance();
-    loop->runDispatchLoopUntil(30);
+    runMainLoopFor(0.03);
 
     auto* surface = dynamic_cast<juce::NSViewComponent*>(editor.findChildWithID("instrumentSurface"));
     auto* about = editor.findChildWithID("aboutSheet");
@@ -67,7 +82,7 @@ TEST_CASE("Cutline exposes visible shared controls to a native accessibility cli
     editor.setBounds(host.getLocalBounds());
     host.addToDesktop(juce::ComponentPeer::windowIsTemporary);
     host.setVisible(true);
-    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+    runMainLoopFor(0.05);
 
     auto* group = editor.findChildWithID("studioControls");
     REQUIRE(group != nullptr);

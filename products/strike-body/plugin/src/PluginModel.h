@@ -85,8 +85,14 @@ class PluginModel final : public ui::Model {
     // The hit as set, rendered and measured on the model's own thread whenever what it depends on changes.
     std::shared_ptr<const Anatomy> anatomy() const override;
 
+    // How long what is set must hold still before a finished (or running) bounce of something else is made stale:
+    // a knob turned re-renders, automation that keeps moving does not cancel every render.
+    static constexpr double kExportSettleMs = 150.0;
+
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
+    // Invalidates the bounce once what is set has moved away from what it rendered and held still (above).
+    void keepBounceCurrent();
     Snapshot captureSnapshot() const;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
@@ -105,6 +111,9 @@ class PluginModel final : public ui::Model {
     bool applyingSnapshot_ = false;
     std::mt19937 rng_;
     hba::host::UserLibrary library_{"Strike Body"};
+    // What the bounce would render now, and since when (message thread only).
+    std::uint64_t bounceSeenKey_ = 0;
+    double bounceSeenAt_ = 0.0;
 
     // The anatomy worker: one thread, the latest request wins (a drag asks every frame; only the newest is
     // rendered, the ones it overtook are dropped).

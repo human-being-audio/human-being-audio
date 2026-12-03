@@ -204,7 +204,8 @@ inline double routeSendTable(const Route& route, const hba::dsp::MapTable& table
     return route.active() ? table(sourceValue) * static_cast<double>(route.amount) : 0.0;
 }
 
-// Every destination's route sum for `values`, and each route's send in `sends`.
+// Every destination's route sum for `values`, and each route's send in `sends`. A route whose destination
+// is out of range (a corrupt or old preset) sends nothing, as one whose source is out of range does.
 template <std::size_t ND, typename Route, std::size_t NR, std::size_t NS, typename SourceTable>
 inline std::array<double, ND> modSums(const std::array<Route, NR>& routes, const std::array<double, NS>& values,
                                       const SourceTable& sources,
@@ -212,10 +213,11 @@ inline std::array<double, ND> modSums(const std::array<Route, NR>& routes, const
     std::array<double, ND> sum{};
     for (std::size_t r = 0; r < NR; ++r) {
         const auto& route = routes[r];
-        const double send = routeSend(route, values, sources);
+        const auto dest = static_cast<std::size_t>(route.dest);
+        const double send = dest < ND ? routeSend(route, values, sources) : 0.0;
         sends[r] = static_cast<float>(send);
-        if (route.active())
-            sum[std::min(static_cast<std::size_t>(route.dest), ND - 1)] += send;
+        if (route.active() && dest < ND)
+            sum[dest] += send;
     }
     return sum;
 }

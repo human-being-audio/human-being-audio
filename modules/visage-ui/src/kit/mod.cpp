@@ -239,10 +239,10 @@ void carryMove(Context& ctx, visage::Point at) {
 
 bool carryDrop(Context& ctx) {
     const int source = ctx.dragSource;
-    const int target = ctx.dropTarget;
+    const auto* target = ctx.landingTarget();
     bool routed = false;
-    if (source != kNoSource && target >= 0 && target < static_cast<int>(ctx.modTargets.size())) {
-        const int param = ctx.modTargets[static_cast<std::size_t>(target)].param;
+    if (source != kNoSource && target != nullptr) {
+        const int param = target->param;
         if (ctx.model.reach(param) > 0.0f) {
             routed = ctx.model.ensureRoute(source, param) >= 0;
             if (routed)
@@ -491,7 +491,7 @@ class ModOverlay final : public Panel {
             return;
         const Theme& t = context_.theme;
         const auto from = context_.dragFrom, at = context_.dragAt;
-        const bool landing = context_.dropTarget >= 0;
+        const bool landing = context_.landingTarget() != nullptr;
         canvas.setColor(landing ? t.accent : t.inkA(0.55f));
         canvas.segment(from.x, from.y, at.x, at.y, px(1.3f), true);
         const float r = px(landing ? 5.0f : 3.5f);

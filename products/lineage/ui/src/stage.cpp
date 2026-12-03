@@ -11,6 +11,7 @@
 #include <hba/core/note_name.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/page.h>
+#include <hba/ui/controls.h>
 
 #include <algorithm>
 #include <array>
@@ -418,6 +419,9 @@ class Stage final : public Panel {
         if (dragWavArmed_ && std::hypot(e.position.x - dragWavStartX_, e.position.y - dragWavStartY_) > px(4.0f)) {
             dragWavArmed_ = false;
             pressButton_ = visage::kMouseButtonNone;
+#if defined(__linux__)
+            hba::ui::releasePointerForFileDrag(*this, e); // Visage's X11 grab would keep the drag from starting
+#endif
             context_.model.dragResampledFile();
         }
     }

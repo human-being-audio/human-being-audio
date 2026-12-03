@@ -65,11 +65,9 @@ void PluginEditor::openStrikePresetMenu(visage::Frame& anchor) {
             } else if (selection == count + 2) {
                 model.copyAB();
             } else if (selection == count + 3) {
-                model.mutateSound();
-                model.triggerAudition(Articulation::main, kShownVelocity);
+                model.mutateSound(); // strikes the preview hit itself
             } else if (selection >= startAt && selection < startAt + static_cast<int>(kArchetypes.size())) {
                 model.loadArchetype(kArchetypes[static_cast<std::size_t>(selection - startAt)]);
-                model.triggerAudition(Articulation::main, kShownVelocity);
             } else if (selection >= 1 && selection <= count) {
                 model.loadPreset(selection - 1);
             }

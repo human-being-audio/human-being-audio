@@ -274,6 +274,20 @@ class WindowsInstallerTests(Planned):
                     "QuietUninstallString", "NoModify", "NoRepair"):
             self.assertIn(f'"{key}"', nsi)
 
+    def test_both_installers_run_silently_and_leave_no_empty_publisher_folder(self):
+        for name, publisher in (("windows.nsi", "$%PUBLISHER%"), ("windows-bundle.nsi", "${PUBLISHER}")):
+            nsi = (HERE / name).read_text(encoding="utf-8-sig")
+            with self.subTest(installer=name):
+                # .onInit runs in a silent install (/S) too, which must not wait on a dialog.
+                on_init = nsi[nsi.index("Function .onInit"):]
+                on_init = on_init[:on_init.index("FunctionEnd")]
+                boxes = [line for line in on_init.splitlines() if line.strip().startswith("MessageBox")]
+                self.assertTrue(boxes)
+                for line in boxes:
+                    self.assertIn(" /SD ", line)
+                # Removing the last plug-in removes the empty Program Files\Human Being Audio.
+                self.assertIn(f'RMDir "$PROGRAMFILES64\\{publisher}"', nsi)
+
     def test_sections_file_is_written_with_a_byte_order_mark(self):
         path = Path(self.tmp.name) / "sections.nsh"
         manifest = Path(self.tmp.name) / "bundle.json"
@@ -356,6 +370,15 @@ class WorkflowTests(unittest.TestCase):
         for key in shared:
             if key != "uses: actions/checkout@v7 #0":
                 self.assertEqual(payload_steps[key], release_steps[key], key)
+
+    def test_universal_macos_ccache_key_hashes_the_macos_visage_patch(self):
+        # The cache never re-saves under a key it matched, so a patch the key ignores would leave
+        # the files it touches recompiling on every release build.
+        for name in ("release.yml", "bundle.yml"):
+            text = (release.ROOT / ".github/workflows" / name).read_text()
+            key, = re.findall(r"(?m)^\s+key: ccache-universal-release-.*$", text)
+            with self.subTest(workflow=name):
+                self.assertIn("'cmake/patches/macos/**'", key)
 
     def test_bundle_runs_on_main_by_dispatch_and_delivers_only_to_the_bundle_benefit(self):
         text = (release.ROOT / ".github/workflows/bundle.yml").read_text()

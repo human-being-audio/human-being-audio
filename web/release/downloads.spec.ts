@@ -73,6 +73,8 @@ for (const [os, label] of platforms) {
       const buy = card.getByRole("link", { name: /^Buy for macOS and Windows/ });
       await expect(buy).toHaveCount(1);
       expect(await buy.getAttribute("href")).toBe(`/api/checkout?item=${product}`);
+      // Each Buy request opens a checkout, so crawlers must not follow it.
+      expect(await buy.getAttribute("rel")).toBe("nofollow");
       console.log(`${label}: ${file} is sold through the store and absent from the public release`);
       return;
     }

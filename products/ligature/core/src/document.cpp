@@ -210,12 +210,12 @@ void Document::load(Song song, bool undoable) {
     ++loads_;
     change([&](Song& s) { s = std::move(song); }, undoable);
     if (!undoable)
-        history_.clearHistory();
+        resetHistory();
 }
 
 void Document::mirror(Song song) {
     change([&](Song& s) { s = std::move(song); }, false);
-    history_.clearHistory();
+    resetHistory();
 }
 
 void Document::undo() {

@@ -12,6 +12,7 @@ import {
   formatPrice,
   nameOf,
   priceOf,
+  productOffer,
   sellsHere,
   storeKey,
 } from "../lib/store.mjs";
@@ -26,10 +27,21 @@ const REPOSITORY_SLUG = new URL(STUDIO.repository).pathname.slice(1);
 function Product({ product, release, unavailable }) {
   const { slug } = product;
   const media = PRODUCT_MEDIA[slug];
-  // Sold here: this deployment's store has the product. Otherwise a paid product's installers
-  // still on its GitHub release stay linked, as before the store.
-  const sold = product.tier === "paid" && sellsHere(slug);
-  const linked = (asset) => asset.url && !(sold && asset.store);
+  // Sold here: this deployment's store has the product, so Buy shows with or without a GitHub
+  // release. Otherwise a paid product's installers still on its GitHub release stay linked, as
+  // before the store. Buy links are GETs that open a checkout, so crawlers must not follow them.
+  const { buy, linked } = productOffer(product);
+  const buyLink = buy && (
+    <a className="btn" href={buy} rel="nofollow" data-track="buy" data-product={slug}>
+      Buy for macOS and Windows · {formatPrice(product.price)}
+    </a>
+  );
+  const storeNote = buy && (
+    <p className="muted" style={{ marginTop: "0.75rem" }}>
+      The source is free on GitHub. Buying gets the signed installers, every update
+      in your store library, and support.
+    </p>
+  );
   return (
     <article
       id={slug}
@@ -80,11 +92,7 @@ function Product({ product, release, unavailable }) {
               {product.tier === "paid" ? "Get" : "Download"} {product.name} {release.version}
             </h4>
             <div className="studio-actions">
-              {sold && (
-                <a className="btn" href={checkoutHref(slug)} data-track="buy" data-product={slug}>
-                  Buy for macOS and Windows · {formatPrice(product.price)}
-                </a>
-              )}
+              {buyLink}
               {release.downloads
                 .filter(linked)
                 .map((asset) => (
@@ -100,13 +108,8 @@ function Product({ product, release, unavailable }) {
                   </a>
                 ))}
             </div>
-            {sold && (
-              <p className="muted" style={{ marginTop: "0.75rem" }}>
-                The source is free on GitHub. Buying gets the signed installers, every update
-                in your store library, and support.
-              </p>
-            )}
-            {!sold && release.downloads.some((asset) => !asset.url) && (
+            {storeNote}
+            {!buy && release.downloads.some((asset) => !asset.url) && (
               <p className="muted" style={{ marginTop: "0.75rem" }}>
                 The signed macOS and Windows installers of this version are sold through the
                 store, which isn&apos;t open yet. The source is free on GitHub.
@@ -130,11 +133,20 @@ function Product({ product, release, unavailable }) {
             </details>
           </>
         ) : (
-          <p>
-            {unavailable
-              ? "Download status is temporarily unavailable."
-              : "A packaged studio release has yet to be published."}
-          </p>
+          <>
+            {buy && (
+              <>
+                <h4>Get {product.name}</h4>
+                <div className="studio-actions">{buyLink}</div>
+                {storeNote}
+              </>
+            )}
+            <p>
+              {unavailable
+                ? "Download status is temporarily unavailable."
+                : "A packaged studio release has yet to be published."}
+            </p>
+          </>
         )}
         <div className="studio-actions" style={{ gap: "0.75rem 1.25rem", alignItems: "center" }}>
           <a href={STUDIO.repository + "/tree/main/products/" + slug}>
@@ -230,7 +242,13 @@ export default async function Page() {
                   good.
                 </p>
                 <div className="studio-actions" style={{ marginTop: "1rem" }}>
-                  <a className="btn" href={checkoutHref(BUNDLE)} data-track="buy" data-product={storeKey(BUNDLE)}>
+                  <a
+                    className="btn"
+                    href={checkoutHref(BUNDLE)}
+                    rel="nofollow"
+                    data-track="buy"
+                    data-product={storeKey(BUNDLE)}
+                  >
                     Buy {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
                   </a>
                 </div>

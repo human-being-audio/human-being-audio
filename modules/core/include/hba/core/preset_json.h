@@ -116,8 +116,10 @@ inline Json writeMapJson(const hba::dsp::MapCurve& map) {
     for (int i = 0; i < n; ++i) {
         const auto& point = map.points[static_cast<std::size_t>(i)];
         const auto segIdx = std::min<std::size_t>(static_cast<std::size_t>(point.segment), kSegmentNames.size() - 1u);
-        points.push_back(Json::array({std::clamp(point.x, 0.0f, 1.0f), std::clamp(point.y, -1.0f, 1.0f),
-                                      std::clamp(point.tension, -1.0f, 1.0f), std::string(kSegmentNames[segIdx])}));
+        const float x = std::isfinite(point.x) ? std::clamp(point.x, 0.0f, 1.0f) : 0.0f;
+        const float y = std::isfinite(point.y) ? std::clamp(point.y, -1.0f, 1.0f) : 0.0f;
+        const float t = std::isfinite(point.tension) ? std::clamp(point.tension, -1.0f, 1.0f) : 0.0f;
+        points.push_back(Json::array({x, y, t, std::string(kSegmentNames[segIdx])}));
     }
     return points;
 }

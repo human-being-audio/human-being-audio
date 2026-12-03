@@ -14,11 +14,12 @@
 namespace tg {
 
 namespace {
-// Undo and A/B hold the sound, not the performance: the pad's position, touch and drone latch, and the CPU
-// Quality setting are never recorded, restored or compared.
+// Undo and A/B hold the sound, not the performance: the pad's position, touch and drone latch, the CPU Quality
+// setting and Bypass (the host's own bypass) are never recorded, restored or compared.
 bool inHistory(ParamId id) {
     switch (id) {
     case ParamId::quality:
+    case ParamId::bypass:
     case ParamId::padX:
     case ParamId::padY:
     case ParamId::padTouch:
@@ -30,6 +31,43 @@ bool inHistory(ParamId id) {
 }
 
 std::int64_t nowMs() { return static_cast<std::int64_t>(juce::Time::currentTimeMillis()); }
+
+// What a sound is made of: the parameters, the routes with their maps, the modulators' curves and the chord scenes.
+// A preset's print and the resample are keyed by it.
+std::uint64_t soundKey(const Params& params, const ModRoutes& routes, const ModCurves& curves,
+                       const SceneMatrix& matrix) {
+    std::uint64_t h = 1469598103934665603ull;
+    const auto mix = [&h](const void* data, std::size_t size) {
+        const auto* bytes = static_cast<const unsigned char*>(data);
+        for (std::size_t i = 0; i < size; ++i)
+            h = (h ^ bytes[i]) * 1099511628211ull;
+    };
+    mix(params.values.data(), sizeof(float) * params.values.size());
+    const auto mixPoint = [&mix](const auto& pt) {
+        const auto segment = static_cast<int>(pt.segment);
+        mix(&pt.x, sizeof pt.x);
+        mix(&pt.y, sizeof pt.y);
+        mix(&pt.tension, sizeof pt.tension);
+        mix(&segment, sizeof segment);
+    };
+    for (const auto& r : routes) {
+        const auto src = static_cast<int>(r.source), dest = static_cast<int>(r.dest);
+        mix(&src, sizeof src);
+        mix(&dest, sizeof dest);
+        mix(&r.amount, sizeof r.amount);
+        mix(&r.map.count, sizeof r.map.count);
+        for (int i = 0; i < std::clamp(r.map.count, 0, hba::dsp::kMaxMapPoints); ++i)
+            mixPoint(r.map.points[static_cast<std::size_t>(i)]);
+    }
+    for (const auto& c : curves) {
+        mix(&c.count, sizeof c.count);
+        for (int i = 0; i < std::clamp(c.count, 0, hba::dsp::kMaxCurvePoints); ++i)
+            mixPoint(c.points[static_cast<std::size_t>(i)]);
+    }
+    for (const auto& scene : matrix.offsets)
+        mix(scene.data(), sizeof(float) * scene.size());
+    return h;
+}
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
@@ -110,6 +148,23 @@ void PluginModel::refreshVisuals() {
         readMatrix();
     visuals_ = processor_.telemetry.read();
     invalidateRest();
+    keepResampleCurrent();
+}
+
+void PluginModel::keepResampleCurrent() {
+    auto& resampler = processor_.resampler;
+    const auto state = resampler.state();
+    if (state != ui::ResampleState::ready && state != ui::ResampleState::rendering)
+        return;
+    const std::uint64_t now =
+        soundKey(processor_.currentParams(), processor_.routes(), processor_.curves.all(), processor_.matrix.get());
+    const double ms = juce::Time::getMillisecondCounterHiRes();
+    if (now != resampleSeenKey_) {
+        resampleSeenKey_ = now;
+        resampleSeenAt_ = ms;
+    }
+    if (now != resampler.key() && ms - resampleSeenAt_ >= kExportSettleMs)
+        resampler.invalidate();
 }
 
 ModRoute PluginModel::modRoute(int slot) const {
@@ -218,37 +273,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     if (index < 0 || index >= static_cast<int>(all.size()))
         return false;
     const PresetData preset = all[static_cast<std::size_t>(index)];
-    std::uint64_t h = 1469598103934665603ull;
-    const auto mix = [&h](const void* data, std::size_t size) {
-        const auto* bytes = static_cast<const unsigned char*>(data);
-        for (std::size_t i = 0; i < size; ++i)
-            h = (h ^ bytes[i]) * 1099511628211ull;
-    };
-    mix(preset.params.values.data(), sizeof(float) * preset.params.values.size());
-    const auto mixPoint = [&mix](const auto& pt) {
-        const auto segment = static_cast<int>(pt.segment);
-        mix(&pt.x, sizeof pt.x);
-        mix(&pt.y, sizeof pt.y);
-        mix(&pt.tension, sizeof pt.tension);
-        mix(&segment, sizeof segment);
-    };
-    for (const auto& r : preset.routes) {
-        const auto src = static_cast<int>(r.source), dest = static_cast<int>(r.dest);
-        mix(&src, sizeof src);
-        mix(&dest, sizeof dest);
-        mix(&r.amount, sizeof r.amount);
-        mix(&r.map.count, sizeof r.map.count);
-        for (int i = 0; i < std::clamp(r.map.count, 0, hba::dsp::kMaxMapPoints); ++i)
-            mixPoint(r.map.points[static_cast<std::size_t>(i)]);
-    }
-    for (const auto& c : preset.curves) {
-        mix(&c.count, sizeof c.count);
-        for (int i = 0; i < std::clamp(c.count, 0, hba::dsp::kMaxCurvePoints); ++i)
-            mixPoint(c.points[static_cast<std::size_t>(i)]);
-    }
-    for (const auto& scene : preset.matrix.offsets)
-        mix(scene.data(), sizeof(float) * scene.size());
-    key = h;
+    key = soundKey(preset.params, preset.routes, preset.curves, preset.matrix);
     // Half a second of F2 held, at 172 BPM from the loop's start; the print reads its settled end.
     job = [preset] {
         constexpr double kRate = 48000.0;
@@ -298,7 +323,9 @@ void PluginModel::startResample() {
     req.note = perf.note;
     req.bpm = perf.bpm;
     req.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
-    processor_.resampler.start(req, juce::String(processor_.presets.currentName()));
+    const std::uint64_t key = soundKey(req.params, req.routes, req.curves, req.matrix);
+    if (processor_.resampler.start(req, juce::String(processor_.presets.currentName()), key))
+        resampleSeenKey_ = key;
 }
 
 void PluginModel::dragResampledWav() {

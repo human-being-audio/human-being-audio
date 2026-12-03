@@ -114,6 +114,25 @@ TEST_CASE("a response map round-trips through JSON", "[core][preset][map]") {
     CHECK_FALSE(hba::core::readMapJson(hba::core::Json::parse(R"([[0.5, 2, 0, "warp"]])")).has_value());
 }
 
+TEST_CASE("a response map with a non-finite point is written so it reads back", "[core][preset][map]") {
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    hba::dsp::MapCurve map{};
+    map.count = 3;
+    map.points[0] = {0.0f, nan, 0.0f, hba::dsp::Segment::line};
+    map.points[1] = {0.5f, 0.5f, nan, hba::dsp::Segment::smooth};
+    map.points[2] = {nan, -inf, 0.0f, hba::dsp::Segment::line};
+    const auto encoded = hba::core::writeMapJson(map);
+    REQUIRE(encoded.size() == 3);
+    for (const auto& point : encoded)
+        for (std::size_t i = 0; i < 3; ++i)
+            CHECK(point[i].is_number());       // a NaN would be written as null
+    CHECK(encoded[2][1].get<float>() == 0.0f); // as addMapPoint and writeCurveJson read a non-finite value
+    const auto back = hba::core::readMapJson(encoded);
+    REQUIRE(back.has_value());
+    CHECK(back->count == 3);
+}
+
 TEST_CASE("the shape library keeps shapes, their lengths and the favourites, and reads the old file", "[core][json]") {
     hba::core::ShapeLibrary lib;
     lib.shapes.push_back({"Gate", hba::dsp::curves::square(), 0.0});

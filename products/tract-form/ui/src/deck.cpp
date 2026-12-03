@@ -17,6 +17,7 @@
 #include <hba/kit/voicing.h>
 
 #include <hba/ui/accessible_controls.h>
+#include <hba/ui/controls.h>
 
 #include <algorithm>
 #include <array>
@@ -935,6 +936,9 @@ class WavButton final : public visage::Frame, public Live, public hba::ui::Actio
         if (std::hypot(e.position.x - downX_, e.position.y - downY_) < ctx_.px(5.0f))
             return;
         dragged_ = true;
+#if defined(__linux__)
+        hba::ui::releasePointerForFileDrag(*this, e); // Visage's X11 grab would keep the drag from starting
+#endif
         ctx_.model.dragResampledFile();
     }
     void mouseUp(const visage::MouseEvent& e) override {

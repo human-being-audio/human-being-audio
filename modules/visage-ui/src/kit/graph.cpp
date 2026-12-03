@@ -76,7 +76,7 @@ Graph::Graph(Context& context) : ctx_(context) { ctx_.live.push_back(this); }
 Graph::~Graph() {
     finish();
     std::erase(ctx_.live, static_cast<Live*>(this));
-    std::erase_if(ctx_.modTargets, [this](const auto& t) { return t.frame == this; });
+    ctx_.eraseModTargets(this);
     if (hover_ >= 0 && ctx_.hoverParam == primary(handles_[static_cast<std::size_t>(hover_)]))
         ctx_.hoverParam = -1;
 }
@@ -291,9 +291,8 @@ void Graph::drawHandles(visage::Canvas& canvas) {
         }
         const int param = primary(h);
         const bool canLand = ctx_.dragSource != kNoSource && param >= 0 && m.reach(param) > 0.0f;
-        const bool landing = canLand && ctx_.dropTarget >= 0 &&
-                             ctx_.modTargets[static_cast<std::size_t>(ctx_.dropTarget)].frame == this &&
-                             ctx_.modTargets[static_cast<std::size_t>(ctx_.dropTarget)].param == param;
+        const auto* target = ctx_.landingTarget();
+        const bool landing = canLand && target != nullptr && target->frame == this && target->param == param;
 
         const float r = px(lerp(4.6f, 6.0f, g));
         if (g > 0.01f || landing) {

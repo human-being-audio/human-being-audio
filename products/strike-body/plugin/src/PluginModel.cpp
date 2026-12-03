@@ -13,6 +13,19 @@
 
 namespace sb {
 
+namespace {
+// The rate a bounce renders at: the host's, or 48 kHz before the host has said.
+double bounceRate(const PluginProcessor& processor) {
+    return processor.getSampleRate() > 8000.0 ? processor.getSampleRate() : 48000.0;
+}
+
+// What a bounce renders from: the parameters (but Bypass and Humanize, which a bounce ignores as the anatomy
+// does), the routes, the curves and the rate.
+std::uint64_t bounceKey(const Params& params, const ModRoutes& routes, const ModCurves& curves, double rate) {
+    return anatomyKey(params, routes, curves, rate);
+}
+} // namespace
+
 PluginModel::PluginModel(PluginProcessor& processor)
     : processor_(processor), rng_(static_cast<std::uint32_t>(juce::Time::getHighResolutionTicks() & 0xffffffffu)) {
     for (std::size_t i = 0; i < kParamCount; ++i)
@@ -136,11 +149,29 @@ void PluginModel::refreshVisuals() {
     readMatrix(); // a preset, an undo or the host may have changed them since the last frame
     visuals_ = processor_.telemetry.read();
     requestAnatomy();
+    keepBounceCurrent();
+}
+
+void PluginModel::keepBounceCurrent() {
+    auto& bouncer = processor_.bouncer;
+    const auto state = bouncer.state();
+    if (state != ui::BounceState::ready && state != ui::BounceState::rendering)
+        return;
+    const std::uint64_t now =
+        bounceKey(processor_.currentParams(), processor_.routes(), processor_.modCurves(), bounceRate(processor_));
+    const double ms = juce::Time::getMillisecondCounterHiRes();
+    if (now != bounceSeenKey_) {
+        bounceSeenKey_ = now;
+        bounceSeenAt_ = ms;
+    }
+    if (now != bouncer.key() && ms - bounceSeenAt_ >= kExportSettleMs)
+        bouncer.invalidate();
 }
 
 // Many parameters as one undo step and one host gesture each: the first opens the step, the rest join it,
 // every gesture is closed. `resetModulation` (a starting point, which replaces the whole sound) also resets
 // the matrix to the default patch's (Velocity -> Force), the macros' names and the curves; Mutate keeps them.
+// The new sound's preview hit is struck here, once (the preset menu strikes none of its own).
 void PluginModel::applyParamsBatch(const Params& next, const std::string& label, bool resetModulation) {
     recordUndoBoundary();
     applyingSnapshot_ = true;
@@ -169,7 +200,7 @@ void PluginModel::applyParamsBatch(const Params& next, const std::string& label,
         processor_.presets.setCurrentName(label);
     applyingSnapshot_ = false;
     processor_.bouncer.invalidate();
-    processor_.triggerAudition(Articulation::main, 1.0f);
+    processor_.triggerAudition(Articulation::main, kShownVelocity);
 }
 
 void PluginModel::triggerAudition(Articulation art, float velocity) { processor_.triggerAudition(art, velocity); }
@@ -278,10 +309,12 @@ void PluginModel::startBounce() {
     req.articulation = Articulation::main;
     req.velocity = 1.0f;
     req.pitchRatio = 1.0f;
-    req.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
+    req.sampleRate = bounceRate(processor_);
     req.oversampling = 8;
     req.normalizePeak = true;
-    processor_.bouncer.start(req, juce::String(processor_.presets.currentName()));
+    const std::uint64_t key = bounceKey(req.params, req.routes, req.curves, req.sampleRate);
+    if (processor_.bouncer.start(req, juce::String(processor_.presets.currentName()), key))
+        bounceSeenKey_ = key;
 }
 
 void PluginModel::dragBouncedWav() {

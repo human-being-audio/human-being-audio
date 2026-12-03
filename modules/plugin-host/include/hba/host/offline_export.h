@@ -72,8 +72,9 @@ class RenderCancel {
 // Renders a stereo-interleaved WAV on a background thread. The render callback is either
 //   std::vector<float>(const RequestT&)                       -- runs to completion, or
 //   std::vector<float>(const RequestT&, const RenderCancel&)  -- cancellable (preferred).
-// Destroying the worker (e.g. closing the plugin mid-bounce) waits for a non-cancellable render to
-// finish, but gives a cancellable one only kCancelledStopTimeoutMs to notice RenderCancel and return.
+// Destroying the worker (e.g. closing the plugin mid-bounce) tells a cancellable render to stop and
+// waits for it to return; a non-cancellable one runs to completion first. The thread is never killed:
+// a killed render could still hold the allocator's or the file system's locks and wedge the host.
 //
 // StateT is an enum with idle, rendering, ready and failed. start() returns false while a render is
 // running; the WAV goes to a uniquely named sibling of `target`, which file() returns once state() is
@@ -82,20 +83,13 @@ template <typename RequestT, typename StateT> class OfflineWavWorker final : pri
   public:
     using RenderFn = std::function<std::vector<float>(const RequestT&, const RenderCancel&)>;
 
-    static constexpr int kCancelledStopTimeoutMs = 2000;
-
     template <typename Fn>
         requires std::invocable<Fn&, const RequestT&, const RenderCancel&> || std::invocable<Fn&, const RequestT&>
     OfflineWavWorker(const juce::String& threadName, Fn&& renderFn)
         : juce::Thread(threadName), renderFn_(wrap(std::forward<Fn>(renderFn))),
           cancellable_(std::invocable<Fn&, const RequestT&, const RenderCancel&>) {}
 
-    ~OfflineWavWorker() override {
-        if (cancellable_)
-            stopThread(kCancelledStopTimeoutMs);
-        else
-            stopThread();
-    }
+    ~OfflineWavWorker() override { stopThread(); }
 
     bool cancellable() const noexcept { return cancellable_; }
 

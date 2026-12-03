@@ -1,10 +1,14 @@
 import base64
 import hashlib
+import http.server
 import json
+import os
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest import mock
+import urllib.parse
 
 import bundle
 import release
@@ -17,14 +21,16 @@ EDITION = release.edition_key(YEAR)
 
 
 class FakePolar:
-    """Records every request and answers like Polar's files and benefits endpoints."""
+    """Records every request and answers like Polar's files and benefits endpoints. `files` holds
+    Polar's file records by id (name, checksums, is_uploaded); uploads add to it."""
 
-    def __init__(self, benefit_files=None, archived=None):
+    def __init__(self, benefit_files=None, archived=None, files=None):
         self.requests = []
         self.archived = archived or {}
         self.uploads = {}
         self.benefits = {}
         self.benefit_files = benefit_files or {}
+        self.files = dict(files or {})
 
     def __call__(self, method, url, headers, body):
         self.requests.append((method, url, headers, body))
@@ -36,13 +42,23 @@ class FakePolar:
         if method == "POST" and path == "/files/":
             file_id = f"file-{len(self.uploads) + 1}"
             self.uploads[file_id] = payload
+            self.files[file_id] = {"name": payload["name"], "is_uploaded": False, "checksum_sha256_hex": None,
+                                   "checksum_sha256_base64": payload["checksum_sha256_base64"]}
             parts = [dict(p, url=f"https://s3.test/{file_id}?part={p['number']}",
                           headers={"x-amz-checksum-sha256": p["checksum_sha256_base64"]})
                      for p in payload["upload"]["parts"]]
             return 201, {}, json.dumps({"id": file_id, "upload": {"id": "u-" + file_id, "path": "p/" + file_id,
                                                                    "parts": parts}}).encode()
         if method == "POST" and path.endswith("/uploaded"):
+            self.files[path.split("/")[2]]["is_uploaded"] = True
             return 200, {}, json.dumps({"is_uploaded": True, "flagged_malicious_at": None}).encode()
+        if method == "GET" and path.startswith("/files/?"):
+            query = urllib.parse.parse_qs(path.split("?", 1)[1])
+            ids = query["ids"]
+            assert len(ids) <= int(query["limit"][0]) <= 100, query
+            items = [dict(self.files[file_id], id=file_id) for file_id in ids if file_id in self.files]
+            return 200, {}, json.dumps({"items": items,
+                                        "pagination": {"total_count": len(items), "max_page": 1}}).encode()
         benefit_id = path.split("/")[2]
         if method == "GET":
             files = self.benefit_files.get(benefit_id, [])
@@ -141,6 +157,53 @@ class DeliverTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "another write"):
             store.deliver(PAID, self.files, polar, self.mapping)
 
+    def test_a_rerun_after_a_partial_delivery_lists_each_installer_once(self):
+        # The product's benefit took the files, then an edition's write failed: the rerun reuses
+        # the files already listed rather than uploading them again.
+        fake = FakePolar(benefit_files={"benefit-product": ["old-file"]})
+        polar = store.Polar("t", "sandbox", send=fake)
+        failures = [502]
+
+        def edition_fails_once(method, url, headers, body):
+            if method == "PATCH" and url.endswith("/benefits/benefit-edition") and failures:
+                return failures.pop(), {}, b"bad gateway"
+            return fake(method, url, headers, body)
+
+        polar.send = edition_fails_once
+        with self.assertRaisesRegex(RuntimeError, "502: b'bad gateway'"):
+            store.deliver(PAID, self.files, polar, self.mapping)
+        self.assertEqual(fake.benefit_files["benefit-product"], ["old-file", "file-1", "file-2"])
+        uploads = len(fake.uploads)
+        self.assertEqual(store.deliver(PAID, self.files, polar, self.mapping), ["file-1", "file-2"])
+        self.assertEqual(len(fake.uploads), uploads)
+        self.assertEqual(fake.benefit_files["benefit-product"], ["old-file", "file-1", "file-2"])
+        self.assertEqual(fake.benefit_files["benefit-edition"], ["file-1", "file-2"])
+
+    def test_only_a_listed_file_with_the_same_name_and_bytes_is_reused(self):
+        data = self.files[0].read_bytes()
+        hex_digest = hashlib.sha256(data).hexdigest()
+        files = {
+            "other-bytes": {"name": self.files[0].name, "is_uploaded": True, "checksum_sha256_hex": "0" * 64},
+            "other-name": {"name": "B.pkg", "is_uploaded": True, "checksum_sha256_hex": hex_digest},
+            "unfinished": {"name": self.files[0].name, "is_uploaded": False, "checksum_sha256_hex": hex_digest},
+            "archived": {"name": self.files[0].name, "is_uploaded": True, "checksum_sha256_hex": hex_digest},
+            "unlisted": {"name": self.files[0].name, "is_uploaded": True, "checksum_sha256_hex": hex_digest},
+        }
+        listed = ["other-bytes", "other-name", "unfinished", "archived"]
+        fake = FakePolar(benefit_files={"benefit-product": listed}, files=files,
+                         archived={"benefit-product": {"archived": True}})
+        polar = store.Polar("t", "sandbox", send=fake)
+        self.assertEqual(store.deliver(PAID, self.files[:1], polar, self.mapping), ["file-1"])
+        self.assertEqual(list(fake.uploads), ["file-1"])
+        # A match listed in any target benefit (here an edition's), known by either checksum, is reused.
+        same = {"name": self.files[0].name, "is_uploaded": True, "checksum_sha256_hex": None,
+                "checksum_sha256_base64": base64.b64encode(hashlib.sha256(data).digest()).decode()}
+        fake = FakePolar(benefit_files={"benefit-edition": ["same"]}, files={"same": same})
+        polar = store.Polar("t", "sandbox", send=fake)
+        self.assertEqual(store.deliver(PAID, self.files[:1], polar, self.mapping), ["same"])
+        self.assertEqual(fake.uploads, {})
+        self.assertEqual(fake.benefit_files["benefit-product"], ["same"])
+
     def test_publishing_bundling_and_opening_editions_share_one_queue(self):
         root = release.ROOT / ".github/workflows"
         for name, job in (("publish.yml", "publish"), ("bundle.yml", "deliver"), ("edition.yml", "open")):
@@ -192,6 +255,15 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(list(fake.benefits), ["benefit-edition"])
         self.assertEqual(fake.benefits["benefit-edition"]["properties"]["files"], ["old-bundle"] + file_ids)
 
+    def test_a_bundle_rerun_reuses_the_installers_its_edition_lists(self):
+        fake = FakePolar()
+        polar = store.Polar("t", "sandbox", send=fake)
+        files = self.bundle_files(YEAR)
+        first = store.deliver_bundle(files, polar, self.mapping)
+        self.assertEqual(store.deliver_bundle(files, polar, self.mapping), first)
+        self.assertEqual(len(fake.uploads), len(files))
+        self.assertEqual(fake.benefit_files["benefit-edition"], first)
+
     def test_bundle_delivery_refuses_other_files_editions_or_a_missing_benefit(self):
         fake = FakePolar()
         polar = store.Polar("t", "sandbox", send=fake)
@@ -206,23 +278,88 @@ class DeliverTests(unittest.TestCase):
     def test_a_new_edition_starts_with_every_installer_its_products_buyers_have(self):
         products = release.edition_products(YEAR)
         mapping = {slug: "b-" + slug for slug in products} | {EDITION: "b-edition"}
-        fake = FakePolar(benefit_files={"b-" + products[0]: ["f1", "f2"], "b-" + products[1]: ["f3", "f1"],
+        first = release.assets(release.PRODUCTS[products[0]]["name"].replace(" ", "-") + "-1.2.3")
+        second = release.assets(release.PRODUCTS[products[1]]["name"].replace(" ", "-") + "-0.9.0")
+        files = {"f1": first["macos"], "f2": first["windows"], "f3": second["macos"], "f4": second["windows"],
+                 "note0": f"{release.PRODUCTS[products[0]]['name']} - licence and source.txt",
+                 "note1": "README.md", "linux": first["linux"], "older": first["macos"].replace("1.2.3", "1.2"),
+                 "stranger": first["windows"]}
+        fake = FakePolar(benefit_files={"b-" + products[0]: ["note0", "f1", "f2", "linux", "older"],
+                                        "b-" + products[1]: ["note1", "f3", "f1", "f4", "stranger"],
                                         "b-edition": ["kept"]},
-                         archived={"b-" + products[1]: {"f3": True}})
+                         archived={"b-" + products[1]: {"f3": True}},
+                         files={file_id: {"name": name, "is_uploaded": True} for file_id, name in files.items()})
         polar = store.Polar("t", "sandbox", send=fake)
-        self.assertEqual(store.open_edition(YEAR, polar, mapping), ["f1", "f2"])
+        # Only the products' own store installers: no read-me notes, Linux archives or another
+        # product's file, and nothing archived.
+        self.assertEqual(store.open_edition(YEAR, polar, mapping), ["f1", "f2", "f4"])
         self.assertEqual(list(fake.benefits), ["b-edition"])
-        self.assertEqual(fake.benefits["b-edition"]["properties"]["files"], ["kept", "f1", "f2"])
+        self.assertEqual(fake.benefits["b-edition"]["properties"]["files"], ["kept", "f1", "f2", "f4"])
         before = len(fake.requests)
         with self.assertRaisesRegex(ValueError, products[0]):
             store.open_edition(YEAR, polar, {k: v for k, v in mapping.items() if k != products[0]})
         self.assertEqual(len(fake.requests), before)
+
+    def test_store_installers_are_recognised_at_any_version(self):
+        name = release.PRODUCTS[PAID]["name"].replace(" ", "-")
+        for platform, file in release.assets(name + "-10.0.12").items():
+            with self.subTest(file=file):
+                self.assertEqual(release.is_store_file(PAID, file), platform in release.STORE_PLATFORMS)
+        for file in (name + ".pkg", name + "-1.0.pkg", "x" + name + "-1.0.0.pkg", name + "-1.0.0.pkg.txt",
+                     "README.md", ""):
+            with self.subTest(file=file):
+                self.assertFalse(release.is_store_file(PAID, file))
+        other = next(slug for slug in release.PRODUCTS if slug != PAID)
+        self.assertFalse(release.is_store_file(other, name + "-1.0.0.pkg"))
 
     def test_production_only_when_asked(self):
         self.assertEqual(store.Polar("t", "production").api, "https://api.polar.sh/v1")
         self.assertEqual(store.Polar("t", "").api, "https://sandbox-api.polar.sh/v1")
         with self.assertRaises(ValueError):
             store.Polar("", "production")
+
+
+class HttpErrorTests(unittest.TestCase):
+    """urlopen raises for any status of 400 or more; Polar's reason must still reach the error."""
+
+    def setUp(self):
+        self.body = json.dumps({"detail": [{"loc": ["body", "name"], "msg": "Field required",
+                                            "type": "missing"}]}).encode()
+        body = self.body
+
+        class Unprocessable(http.server.BaseHTTPRequestHandler):
+            def answer(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(422)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            do_GET = do_POST = do_PUT = do_PATCH = answer
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Unprocessable)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.api = f"http://127.0.0.1:{server.server_port}/v1"
+        patcher = mock.patch.dict(os.environ, {"no_proxy": "127.0.0.1", "NO_PROXY": "127.0.0.1"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_422_keeps_polars_detail(self):
+        polar = store.Polar("t", "sandbox")
+        polar.api = self.api
+        with self.assertRaisesRegex(RuntimeError, r"Polar POST /files/ returned 422: .*Field required"):
+            polar.call("POST", "/files/", {"name": "A.pkg"})
+
+    def test_a_refused_part_answers_with_its_status_and_body(self):
+        status, headers, data = store.Polar._urlopen("PUT", self.api + "/part", {}, b"chunk")
+        self.assertEqual((status, data), (422, self.body))
+        self.assertEqual(headers.get("Content-Type"), "application/json")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@
 
 #include "Library.h"
 #include "Parameters.h"
-#include "cl/groove_json.h"
+#include "cl/preset.h"
 
 #include <algorithm>
 #include <cmath>
@@ -76,8 +76,23 @@ void PluginModel::setModRoute(int slot, const ModRoute& route) {
     ModRoutes routes = processor_.matrix.routes();
     if (routes[static_cast<std::size_t>(slot)] == route)
         return;
+    // Outside a matrix edit a route change is its own undo step.
+    if (matrixEditDepth_ == 0)
+        recordUndoBoundary();
     routes[static_cast<std::size_t>(slot)] = route;
     processor_.matrix.setRoutes(routes);
+}
+
+void PluginModel::beginMatrixEdit() {
+    if (matrixEditDepth_++ == 0)
+        recordUndoBoundary();
+}
+
+void PluginModel::endMatrixEdit() {
+    if (matrixEditDepth_ == 0)
+        return;
+    if (--matrixEditDepth_ == 0 && !applyingSnapshot_)
+        processor_.history.dropIfUnchanged(captureSnapshot());
 }
 
 ModRoutes PluginModel::routes() const { return processor_.matrix.routes(); }
@@ -250,7 +265,9 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     if (index < 0 || index >= static_cast<int>(all.size()))
         return false;
     const Preset preset = all[static_cast<std::size_t>(index)];
-    key = std::hash<std::string>{}(preset.name + "/" + preset.category + "/" + serialiseGrooveBank(preset.bank));
+    // Keyed on everything the preset holds, so a preset saved again under its name with another Density or bank
+    // draws again.
+    key = std::hash<std::string>{}(serialisePreset(preset));
     job = [preset] {
         std::array<float, 24> out{};
         const GrooveState groove(preset.bank);

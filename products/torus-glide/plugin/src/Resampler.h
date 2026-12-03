@@ -6,21 +6,30 @@
 
 #include <hba/host/offline_export.h>
 
+#include <cstdint>
+
 namespace tg {
 
 class Resampler {
   public:
     Resampler();
 
+    // Where resamples go: the user's Torus Glide/Resamples folder (a test points it elsewhere with setDirectory).
     static juce::File directory();
+    void setDirectory(const juce::File& folder) { directory_ = folder; }
 
     ui::ResampleState state() const noexcept { return worker_.state(); }
-    void start(const RenderRequest& request, const juce::String& presetName);
+    // False while a render is running (the request is dropped). `key` names what the request renders (PluginModel
+    // compares it with what is set now).
+    bool start(const RenderRequest& request, const juce::String& presetName, std::uint64_t key = 0);
+    std::uint64_t key() const noexcept { return key_; }
     void invalidate() noexcept { worker_.invalidate(); }
     juce::File file() const { return worker_.file(); }
 
   private:
     hba::host::OfflineWavWorker<RenderRequest, ui::ResampleState> worker_;
+    std::uint64_t key_ = 0;
+    juce::File directory_ = directory();
 };
 
 } // namespace tg

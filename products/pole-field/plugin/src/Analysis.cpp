@@ -14,8 +14,8 @@ void Analysis::push(const float* inLeft, const float* inRight, const float* outL
 }
 
 void Analysis::snapshotInput(std::vector<float>& destination, double& outSampleRate) {
-    float peakL = 0.0f, peakR = 0.0f;
-    in_.drainQueue(0, 1, peakL, peakR);
+    // The drained peaks are kept for the meter's next update, so a capture never hides a peak from it.
+    in_.drainQueue(0, 1, heldInPeakL_, heldInPeakR_);
     outSampleRate = sampleRate_.load(std::memory_order_relaxed);
     destination.resize(static_cast<std::size_t>(kHistorySize));
     for (int i = 0; i < kHistorySize; ++i)
@@ -25,7 +25,8 @@ void Analysis::snapshotInput(std::vector<float>& destination, double& outSampleR
 
 void Analysis::update(ui::Visuals& visuals, float seconds) {
     const double sampleRate = sampleRate_.load(std::memory_order_relaxed);
-    float inL = 0.0f, inR = 0.0f, outL = 0.0f, outR = 0.0f;
+    float inL = heldInPeakL_, inR = heldInPeakR_, outL = 0.0f, outR = 0.0f;
+    heldInPeakL_ = heldInPeakR_ = 0.0f;
     in_.drainQueue(0, 1, inL, inR);
     out_.drainQueue(0, 1, outL, outR);
     in_.computeSpectrum(0, 1, sampleRate, seconds, visuals.inputSpectrumDb);
