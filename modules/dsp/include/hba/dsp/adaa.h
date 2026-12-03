@@ -24,8 +24,6 @@
 
 namespace hba::dsp {
 
-#define HBA_DSP_NONBLOCKING HBA_NONBLOCKING
-
 namespace detail {
 inline constexpr double kPi2Over24 = (kPi * kPi) / 24.0;
 
@@ -39,7 +37,7 @@ inline constexpr std::array<double, 18> kDilogCheb {
     +1.87442653990880606e-14, +3.52804205603105309e-15, -2.99143426079556090e-16,
 };
 
-inline double dilogPosHalf(double y) noexcept HBA_DSP_NONBLOCKING {
+inline double dilogPosHalf(double y) noexcept HBA_NONBLOCKING {
     const double t = 4.0 * y - 1.0;
     const double twoT = 2.0 * t;
     double b1 = 0.0;
@@ -67,7 +65,7 @@ concept Adaa2Shaper = Adaa1Shaper<S> && requires(double u) {
 // C^2-smooth headroom guard: exact identity for |y| <= knee, matching value,
 // unity slope, and zero curvature at |y| == knee, asymptoting to +/-ceiling.
 // softClip (limiter.h) with loop-headroom defaults.
-inline double softGuard(double y, double knee = 2.5, double ceiling = 4.0) noexcept HBA_DSP_NONBLOCKING {
+inline double softGuard(double y, double knee = 2.5, double ceiling = 4.0) noexcept HBA_NONBLOCKING {
     return softClip(y, knee, ceiling);
 }
 
@@ -95,9 +93,9 @@ struct TanhShaper {
         +2.26765029477620576e-08, -7.94543006854117066e-09, +2.81158188310833838e-09,
     };
 
-    static double eval(double u) noexcept HBA_DSP_NONBLOCKING { return std::tanh(u); }
+    static double eval(double u) noexcept HBA_NONBLOCKING { return std::tanh(u); }
 
-    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad1(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         if (a <= 0.5) {
             const double u2 = u * u;
@@ -108,7 +106,7 @@ struct TanhShaper {
         return a + std::log1p(std::exp(-2.0 * a)) - kLn2;
     }
 
-    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad2(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         if (a <= 0.5) {
             const double u2 = u * u;
@@ -126,18 +124,18 @@ struct TanhShaper {
 
 // Hard clipper: f(u) = clamp(u, -1, 1).
 struct HardClipShaper {
-    static double eval(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double eval(double u) noexcept HBA_NONBLOCKING {
         if (u > 1.0) return 1.0;
         if (u < -1.0) return -1.0;
         return u;
     }
 
-    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad1(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         return a <= 1.0 ? 0.5 * a * a : a - 0.5;
     }
 
-    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad2(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         const double val = a <= 1.0 ? (1.0 / 6.0) * a * a * a : 0.5 * a * a - 0.5 * a + (1.0 / 6.0);
         return u < 0.0 ? -val : val;
@@ -147,17 +145,17 @@ struct HardClipShaper {
 // Symmetric triangle wavefolder, period 4, identity on [-1, 1].
 // Both f and F1 have exact zero mean over a period, so F2 is strictly periodic.
 struct TriangleFoldShaper {
-    static double eval(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double eval(double u) noexcept HBA_NONBLOCKING {
         const double v = u + 1.0 - 4.0 * std::floor((u + 1.0) * 0.25);
         return 1.0 - std::abs(v - 2.0);
     }
 
-    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad1(double u) noexcept HBA_NONBLOCKING {
         const double v = u + 1.0 - 4.0 * std::floor((u + 1.0) * 0.25);
         return v <= 2.0 ? 0.5 * v * v - v : -0.5 * v * v + 3.0 * v - 4.0;
     }
 
-    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad2(double u) noexcept HBA_NONBLOCKING {
         const double v = u + 1.0 - 4.0 * std::floor((u + 1.0) * 0.25);
         if (v <= 2.0) return ((1.0 / 6.0) * v - 0.5) * v * v + (1.0 / 3.0);
         return (((-1.0 / 6.0) * v + 1.5) * v - 4.0) * v + 3.0;
@@ -185,7 +183,7 @@ struct Buchla259Shaper {
     static constexpr double kRailA1 = +1.33347853657052084e+00;
     static constexpr double kRailA2 = +1.91552893313865766e+01;
 
-    static double eval(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double eval(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         double y = kRailY;
         if (a < kRailThresh) {
@@ -196,7 +194,7 @@ struct Buchla259Shaper {
         return u < 0.0 ? -y : y;
     }
 
-    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad1(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         if (a >= kRailThresh) return kRailA1 + kRailY * (a - kRailThresh);
         double y = 0.5 * a * a;
@@ -209,7 +207,7 @@ struct Buchla259Shaper {
         return y;
     }
 
-    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad2(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         double y = 0.0;
         if (a >= kRailThresh) {
@@ -231,16 +229,16 @@ struct Buchla259Shaper {
 // Sinusoidal wavefolder: f(u) = sin(u) (exact unity small-signal slope at 0,
 // matching Tanh, HardClip, TriangleFold, and Buchla259).
 struct SineFoldShaper {
-    static double eval(double u) noexcept HBA_DSP_NONBLOCKING { return std::sin(u); }
-    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING { return -std::cos(u); }
-    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING { return -std::sin(u); }
+    static double eval(double u) noexcept HBA_NONBLOCKING { return std::sin(u); }
+    static double ad1(double u) noexcept HBA_NONBLOCKING { return -std::cos(u); }
+    static double ad2(double u) noexcept HBA_NONBLOCKING { return -std::sin(u); }
 };
 
 // Exact C^1 parabolic soft-clipper: identity for |u| <= 0.5 (-6 dBFS, 0% THD),
 // smooth parabolic shoulder on 0.5 < |u| <= 1.5, hard ceiling +/-1.0 beyond.
 // Exact C^2 first antiderivative and C^3 second antiderivative for ADAA2.
 struct ParabolicClipShaper {
-    static double eval(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double eval(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         double y = 1.0;
         if (a <= 0.5) {
@@ -252,7 +250,7 @@ struct ParabolicClipShaper {
         return u < 0.0 ? -y : y;
     }
 
-    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad1(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         if (a <= 0.5)
             return 0.5 * a * a;
@@ -263,7 +261,7 @@ struct ParabolicClipShaper {
         return (23.0 / 24.0) + (a - 1.5);
     }
 
-    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad2(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         double val = 0.0;
         if (a <= 0.5) {
@@ -290,17 +288,17 @@ template <int NegMilli, int PosMilli> struct AsymDualCeilingShaper {
     static constexpr double kNeg = static_cast<double>(NegMilli) * 0.001;
     static constexpr double kPos = static_cast<double>(PosMilli) * 0.001;
 
-    static double eval(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double eval(double u) noexcept HBA_NONBLOCKING {
         const double c = u >= 0.0 ? kPos : kNeg;
         return c * TanhShaper::eval(u / c);
     }
 
-    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad1(double u) noexcept HBA_NONBLOCKING {
         const double c = u >= 0.0 ? kPos : kNeg;
         return (c * c) * TanhShaper::ad1(u / c);
     }
 
-    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad2(double u) noexcept HBA_NONBLOCKING {
         const double c = u >= 0.0 ? kPos : kNeg;
         return (c * c * c) * TanhShaper::ad2(u / c);
     }
@@ -315,18 +313,18 @@ using AsymSoftShaper = AsymDualCeilingShaper<1000, 132>;   // 7.6:1 deep diode-l
 // capturing 24-bit DSP56300 raw accumulator overflow (MOVE A1, X0) with exact continuous
 // closed-form ADAA2 antiderivatives: F1(u) = 0.5*t^2, F2(u) = n/3 + t^3/6.
 struct ModuloWrapShaper {
-    static double eval(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double eval(double u) noexcept HBA_NONBLOCKING {
         const double n = std::floor((u + 1.0) * 0.5);
         return u - 2.0 * n;
     }
 
-    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad1(double u) noexcept HBA_NONBLOCKING {
         const double n = std::floor((u + 1.0) * 0.5);
         const double t = u - 2.0 * n;
         return 0.5 * t * t;
     }
 
-    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad2(double u) noexcept HBA_NONBLOCKING {
         const double n = std::floor((u + 1.0) * 0.5);
         const double t = u - 2.0 * n;
         return n * (1.0 / 3.0) + (t * t * t) * (1.0 / 6.0);
@@ -339,15 +337,15 @@ struct ModuloWrapShaper {
 //   F1(u) = sgn(u) * (0.5*a^2 for a<=1; a - 0.5 for a>1)
 //   F2(u) = a^3/6 for a<=1; 1/6 + 0.5*a*(a - 1) for a>1.
 struct RectifierShaper {
-    static double eval(double u) noexcept HBA_DSP_NONBLOCKING { return std::min(std::abs(u), 1.0); }
+    static double eval(double u) noexcept HBA_NONBLOCKING { return std::min(std::abs(u), 1.0); }
 
-    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad1(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         const double g = a <= 1.0 ? 0.5 * a * a : (a - 0.5);
         return u < 0.0 ? -g : g;
     }
 
-    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad2(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         if (a <= 1.0)
             return (1.0 / 6.0) * a * a * a;
@@ -363,15 +361,15 @@ struct SoftBounceShaper {
     static constexpr double kTanhW = 0.45;
     static constexpr double kFoldW = 0.55;
 
-    static double eval(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double eval(double u) noexcept HBA_NONBLOCKING {
         return kTanhW * TanhShaper::eval(u) + kFoldW * TriangleFoldShaper::eval(u);
     }
 
-    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad1(double u) noexcept HBA_NONBLOCKING {
         return kTanhW * TanhShaper::ad1(u) + kFoldW * TriangleFoldShaper::ad1(u);
     }
 
-    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad2(double u) noexcept HBA_NONBLOCKING {
         return kTanhW * TanhShaper::ad2(u) + kFoldW * TriangleFoldShaper::ad2(u);
     }
 };
@@ -386,9 +384,9 @@ template <int KneeMilli> struct SoftKneeShaper {
     static constexpr double kKnee = static_cast<double>(KneeMilli) * 0.001;
     static constexpr double kRange = 1.0 - kKnee;
 
-    static double eval(double u) noexcept HBA_DSP_NONBLOCKING { return softClip(u, kKnee, 1.0); }
+    static double eval(double u) noexcept HBA_NONBLOCKING { return softClip(u, kKnee, 1.0); }
 
-    static double ad1(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad1(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         if (a <= kKnee)
             return 0.5 * a * a;
@@ -396,7 +394,7 @@ template <int KneeMilli> struct SoftKneeShaper {
         return 0.5 * kKnee * kKnee + kKnee * t + kRange * kRange * TanhShaper::ad1(t / kRange);
     }
 
-    static double ad2(double u) noexcept HBA_DSP_NONBLOCKING {
+    static double ad2(double u) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         double val = 0.0;
         if (a <= kKnee) {
@@ -422,16 +420,16 @@ class Adaa1 {
 public:
     static constexpr double kEps = 1.0e-5;
 
-    Adaa1() noexcept HBA_DSP_NONBLOCKING { reset(); }
+    Adaa1() noexcept HBA_NONBLOCKING { reset(); }
 
-    void reset() noexcept HBA_DSP_NONBLOCKING { prime(0.0); }
+    void reset() noexcept HBA_NONBLOCKING { prime(0.0); }
 
-    void prime(double u1) noexcept HBA_DSP_NONBLOCKING {
+    void prime(double u1) noexcept HBA_NONBLOCKING {
         x1_ = u1;
         f1_1_ = Shaper::ad1(u1);
     }
 
-    double process(double x0) noexcept HBA_DSP_NONBLOCKING {
+    double process(double x0) noexcept HBA_NONBLOCKING {
         const double f1_0 = Shaper::ad1(x0);
         const double diff = x0 - x1_;
         const double y = std::abs(diff) > kEps ? (f1_0 - f1_1_) / diff : Shaper::eval(0.5 * (x0 + x1_));
@@ -456,11 +454,11 @@ public:
     static constexpr double kEps2 = 1.0e-4;
     static constexpr double kEpsTurn = 1.0e-4;
 
-    Adaa2() noexcept HBA_DSP_NONBLOCKING { reset(); }
+    Adaa2() noexcept HBA_NONBLOCKING { reset(); }
 
-    void reset() noexcept HBA_DSP_NONBLOCKING { prime(0.0, 0.0); }
+    void reset() noexcept HBA_NONBLOCKING { prime(0.0, 0.0); }
 
-    void prime(double u1, double u2) noexcept HBA_DSP_NONBLOCKING {
+    void prime(double u1, double u2) noexcept HBA_NONBLOCKING {
         x1_ = u1;
         x2_ = u2;
         f2_1_ = Shaper::ad2(u1);
@@ -468,7 +466,7 @@ public:
         d1_1_ = std::abs(diff) > kEps1 ? (f2_1_ - Shaper::ad2(u2)) / diff : Shaper::ad1(0.5 * (u1 + u2));
     }
 
-    double process(double x0) noexcept HBA_DSP_NONBLOCKING {
+    double process(double x0) noexcept HBA_NONBLOCKING {
         const double f2_0 = Shaper::ad2(x0);
         const double diff01 = x0 - x1_;
         const double d1_0 = std::abs(diff01) > kEps1 ? (f2_0 - f2_1_) / diff01 : Shaper::ad1(0.5 * (x0 + x1_));
@@ -526,7 +524,7 @@ enum class ShaperModel : std::uint8_t {
     soft = 12,
 };
 
-inline double evalShaper(ShaperModel model, double u) noexcept HBA_DSP_NONBLOCKING {
+inline double evalShaper(ShaperModel model, double u) noexcept HBA_NONBLOCKING {
     switch (model) {
     case ShaperModel::fold:
         return TriangleFoldShaper::eval(u);
@@ -558,7 +556,7 @@ inline double evalShaper(ShaperModel model, double u) noexcept HBA_DSP_NONBLOCKI
     return u;
 }
 
-inline double ad1Shaper(ShaperModel model, double u) noexcept HBA_DSP_NONBLOCKING {
+inline double ad1Shaper(ShaperModel model, double u) noexcept HBA_NONBLOCKING {
     switch (model) {
     case ShaperModel::fold:
         return TriangleFoldShaper::ad1(u);
@@ -592,7 +590,7 @@ inline double ad1Shaper(ShaperModel model, double u) noexcept HBA_DSP_NONBLOCKIN
 
 class MultiShaperAdaa2 {
   public:
-    void reset() noexcept HBA_DSP_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         fold_.reset();
         sine_.reset();
         tube_.reset();
@@ -617,7 +615,7 @@ class MultiShaperAdaa2 {
     }
 
     // Advances the 1-sample dry alignment register while bypassing shaping.
-    double bypass(double x) noexcept HBA_DSP_NONBLOCKING {
+    double bypass(double x) noexcept HBA_NONBLOCKING {
         const double dry = x1_;
         x1_ = x;
         primed_ = false;
@@ -627,7 +625,7 @@ class MultiShaperAdaa2 {
     // Processes `u = gain * x + offset` with crossfade `mix` (0 = `from`, 1 = `to`),
     // returning both the centroid-bias-cancelled shaped output and exact 1-sample dry.
     double process(double x, double gain, double offset, ShaperModel from, ShaperModel to, double mix,
-                   double& outDry) noexcept HBA_DSP_NONBLOCKING {
+                   double& outDry) noexcept HBA_NONBLOCKING {
         const double dry = x1_;
         x1_ = x;
         outDry = dry;
@@ -676,7 +674,7 @@ class MultiShaperAdaa2 {
     }
 
   private:
-    void primeModel(ShaperModel model, double u1, double u2) noexcept HBA_DSP_NONBLOCKING {
+    void primeModel(ShaperModel model, double u1, double u2) noexcept HBA_NONBLOCKING {
         switch (model) {
         case ShaperModel::fold:
             fold_.prime(u1, u2);
@@ -720,7 +718,7 @@ class MultiShaperAdaa2 {
         }
     }
 
-    double tickModel(ShaperModel model, double u) noexcept HBA_DSP_NONBLOCKING {
+    double tickModel(ShaperModel model, double u) noexcept HBA_NONBLOCKING {
         switch (model) {
         case ShaperModel::fold:
             return fold_.process(u);
@@ -775,7 +773,5 @@ class MultiShaperAdaa2 {
     ShaperModel activeFrom_ = ShaperModel::fold;
     bool primed_ = false;
 };
-
-#undef HBA_DSP_NONBLOCKING
 
 }  // namespace hba::dsp

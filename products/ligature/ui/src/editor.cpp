@@ -112,25 +112,12 @@ void Editor::setFocus(int focus, int tab) {
         c.setFocus(static_cast<Focus>(std::clamp(focus, 0, kStationCount - 1)));
 }
 
-void Editor::focusItem(ItemRef item) {
-    auto& c = impl_->context;
-    c.item = item;
-    c.follow = false;
-    c.changed();
-    c.validate();
-}
-
 void Editor::selectChord(ItemRef item, int span) {
     auto& c = impl_->context;
     c.item = item;
     c.chord = span;
     c.changed();
     c.validate();
-}
-
-void Editor::setFollow(bool follow) {
-    impl_->context.follow = follow;
-    impl_->context.changed();
 }
 
 void Editor::renderToPng(const std::string& path, int width, int height) {

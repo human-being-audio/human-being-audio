@@ -15,7 +15,7 @@ struct OfflineAudio {
     std::vector<float> left, right;
 };
 
-// A drum break, `bars` bars of 4/4 at `bpm` (kick, snare, hats and a bass note), deterministic.
+// A drum break, `bars` bars of 4/4 at `bpm` (kick, snare and hats), deterministic.
 OfflineAudio syntheticBreak(double sampleRate, double bpm, int bars);
 
 OfflineAudio renderPresetOffline(const lc::PresetData& preset, double sampleRate, double bpm, int bars);

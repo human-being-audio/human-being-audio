@@ -44,7 +44,6 @@ struct TelemetrySnapshot {
     float peakL = 0.0f;
     float peakR = 0.0f;
     float rms = 0.0f;
-    float limiterGain = 1.0f;
     float gainReductionDb = 0.0f;
     bool sounding = false;
 
@@ -76,22 +75,12 @@ struct TelemetrySnapshot {
     // Giant-FFT Sculpt playback & capture ring status
     bool hasSculpt = false;
     float playheadNorm = 0.0f;
-    float captureFillNorm = 0.0f;
     float phraseMs = 2790.0f;
-    int sculptFftSize = 0;
 
     // Producer guardrail live readouts
     float subCorr = 1.0f;
-    float subEnergy = 0.0f;
-    float transientActivity = 0.0f;
 
-    // Live audio-reactive & modulation state for honest UI live dots & source glow
-    float envFollow = 0.0f;
-    float centroidFollow = 0.5f;
-    float fluxFollow = 0.0f;
-    int midiNote = 45; // Active MIDI pitch target (default A2)
-    bool midiGate = false;
-
+    // Live modulation state for honest UI live dots & source glow
     std::array<float, kModCount> modPhases{};
     std::array<float, kModSourceCount> sourceValues{};
     std::array<float, kModDestCount> playedDests{};

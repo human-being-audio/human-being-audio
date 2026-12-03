@@ -1,6 +1,7 @@
 #include "analysis.h"
 
 #include <hba/core/wav.h>
+#include <hba/dsp/control.h>
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +15,7 @@
 namespace tf::analysis {
 
 namespace {
-constexpr double kPi = 3.14159265358979323846;
+using hba::dsp::kPi;
 
 struct Biquad {
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;

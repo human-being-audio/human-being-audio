@@ -76,7 +76,6 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     int capturedRiffNoteCount() const noexcept { return static_cast<int>(riffNotes_.size()); }
     void toggleRiffCapture(int section);
     std::vector<TimedNote> capturedPerformance() const { return capture_; }
-    double lastBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
     float paramValue(ParamId id) const;
     void setParamValue(ParamId id, float value);
     juce::RangedAudioParameter* hostParameter(ParamId id) const; // null for a song parameter

@@ -157,10 +157,6 @@ inline constexpr float kKeyFreqAmount = 1.0f;        // the played semitones fro
 ModRoutes defaultRoutes() noexcept;
 MacroNames defaultMacroNames();
 
-// What a route sends its destination for `sources`: its source through its map, times its amount.
-inline double routeSend(const ModRoute& route, const ModSourceValues& sources) noexcept PF_NONBLOCKING {
-    return hba::core::routeSend(route, sources, kModSources);
-}
 // Every destination's route sum for `sources`, each route's send in `sends`.
 inline std::array<double, kModDestCount> modSums(const ModRoutes& routes, const ModSourceValues& sources,
                                                  std::array<float, kModSlotCount>& sends) noexcept PF_NONBLOCKING {
@@ -180,12 +176,6 @@ inline Params applySums(const Params& params, const std::array<double, kModDestC
             static_cast<float>(hba::core::applyModulation(info, static_cast<double>(params[info.param]), sums[d]));
     }
     return out;
-}
-
-// The parameters as the routes move them for `sources`, wrapping destinations shown wrapped: what a control's
-// modulation ring shows.
-inline Params modulated(const Params& params, const ModRoutes& routes, const ModSourceValues& sources) noexcept {
-    return hba::core::modulatedParams(params, kModDests, modSums(routes, sources));
 }
 
 // Sources at rest: no audio and no MIDI (the modulators and the follower at 0, no note, bend, wheel, slide or

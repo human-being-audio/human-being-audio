@@ -34,10 +34,10 @@ TEST_CASE("Area maps a cycle and a value to pixels and back") {
 }
 
 TEST_CASE("Snapping goes to sixteenths unless free") {
-    CHECK(edit::snap(0.26f, false) == Approx(0.25f));
-    CHECK(edit::snap(0.04f, false) == Approx(0.0625f));
-    CHECK(edit::snap(0.03f, false) == 0.0f);
-    CHECK(edit::snap(0.03f, true) == Approx(0.03f));
+    CHECK(edit::Gesture{}.snapCycle(0.26f, false) == Approx(0.25f));
+    CHECK(edit::Gesture{}.snapCycle(0.04f, false) == Approx(0.0625f));
+    CHECK(edit::Gesture{}.snapCycle(0.03f, false) == 0.0f);
+    CHECK(edit::Gesture{}.snapCycle(0.03f, true) == Approx(0.03f));
 }
 
 TEST_CASE("A handle is picked within its reach, nearest first") {

@@ -435,7 +435,6 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
 inline constexpr std::array<ParamSpec, kParamCount> kParamSpecs = detail::makeParamTable();
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParamSpecs[static_cast<std::size_t>(id)]; }
-constexpr const ParamSpec& specOf(ParamId id) noexcept { return spec(id); }
 
 // The table is checked at compile time: a bad entry fails the build.
 namespace detail {
@@ -483,7 +482,6 @@ static_assert(choices::lfoShape.size() == static_cast<std::size_t>(hba::dsp::Lan
 inline float clampParam(const ParamSpec& s, float v) noexcept DT_NONBLOCKING {
     return hba::core::clampParam(v, s.min, s.max, s.def, s.kind == ParamKind::continuous);
 }
-inline float clampToRange(const ParamSpec& s, float v) noexcept DT_NONBLOCKING { return clampParam(s, v); }
 
 inline float toNormalised(const ParamSpec& s, float real) noexcept DT_NONBLOCKING {
     return hba::core::toNormalisedLogSkew(real, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);

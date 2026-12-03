@@ -127,7 +127,6 @@ void LinkProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
 
     const auto tele = engine_.telemetry();
     telemetry_.publish(tele);
-    lastBpm_.store(tele.bpm, std::memory_order_relaxed);
 }
 
 void LinkProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {

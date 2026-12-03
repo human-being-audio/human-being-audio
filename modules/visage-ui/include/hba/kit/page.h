@@ -156,7 +156,6 @@ class Page : public Panel {
     std::function<bool()> onTick; // return true to repaint
 
     float leftBottom() const { return leftBottom_; }
-    float tapesBottom() const { return tapesBottom_; }
 
     void resized() override {
         if (tabs_)
@@ -199,7 +198,6 @@ class Page : public Panel {
             const float pitch = n <= 4 ? 64.0f : (n == 5 ? 52.0f : 44.0f);
             for (std::size_t i = 0; i < n; ++i)
                 list[i]->setBounds(px(x), px(17.0f + pitch * static_cast<float>(i)), px(width_), px(46.0f));
-            return 17.0f + pitch * static_cast<float>(n);
         };
         if (twoColumn_) {
             for (auto* list : {&tapes_, &tapesRight_})
@@ -207,10 +205,10 @@ class Page : public Panel {
                     t->setLabelWidth(128.0f);
         }
         if (tapesRight_.empty()) {
-            tapesBottom_ = px(stack(tapes_, kCentreX, kCentreW));
+            stack(tapes_, kCentreX, kCentreW);
         } else { // two equal columns of scales
             const float colW = (kRightX + kRightW - kCentreX - 44.0f) * 0.5f;
-            tapesBottom_ = px(stack(tapes_, kCentreX, colW));
+            stack(tapes_, kCentreX, colW);
             stack(tapesRight_, kCentreX + colW + 44.0f, colW);
         }
         if (onLayout)
@@ -285,7 +283,7 @@ class Page : public Panel {
     std::vector<Tape*> tapes_, tapesRight_;
     std::vector<std::unique_ptr<visage::Frame>> adopted_;
     TabRow* tabs_ = nullptr;
-    float leftBottom_ = 0.0f, tapesBottom_ = 0.0f;
+    float leftBottom_ = 0.0f;
     bool twoColumn_ = false;
 };
 

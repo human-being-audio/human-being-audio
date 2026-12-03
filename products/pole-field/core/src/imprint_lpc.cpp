@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pf/cubes.h"
 
+#include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
 
 #include <algorithm>
@@ -12,7 +13,7 @@
 namespace pf {
 
 namespace {
-constexpr double kPi = 3.14159265358979323846;
+using hba::dsp::kPi;
 } // namespace
 
 // -----------------------------------------------------------------------------

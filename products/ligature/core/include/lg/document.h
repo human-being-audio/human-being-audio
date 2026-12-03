@@ -79,7 +79,6 @@ class Document {
     void stepStyle(Role role, int delta);
     void setDensity(Role role, float density, bool gestureStart); // one undo step per drag
     void setRegister(Role role, int reg);
-    void setRate(Role role, float rate);
     void mutate(Role role, Mutation m, ItemRef focus = ItemRef::section(0));
     void globalMutate(ItemRef focus, Mutation m, bool alsoRollStyles = false);
     void mutateBar(ItemRef item, Role role, int bar);
@@ -90,9 +89,7 @@ class Document {
     void toggleMute(Role role);
     void toggleSolo(Role role);
     void togglePartLock(Role role);
-    void unlockAll();
     void setMidiChannel(Role role, int channel); // 0 = role default (1..4), or 1..16
-    void resetMidiChannels();
     void togglePin(ItemRef item, const Note& note);
     void clearPins(ItemRef item, Role role);
     int pinCount(ItemRef item, Role role) const;
@@ -115,7 +112,6 @@ class Document {
     void clearGroove(ItemRef item);
     void applyGroovePreset(ItemRef item, int presetIndex);
     void toggleGrooveRole(Role role);
-    void setGrooveMask(std::uint8_t mask);
     void setHumanize(float humanize, bool gestureStart);
 
     // Any song parameter of the table (lg::ParamId from chordsVelocity on): Play values change how notes play and keep
@@ -184,8 +180,6 @@ class Document {
     hba::studio::History<Song, 96> history_;
     std::map<std::pair<ItemRef, int>, Pattern> cache_;
 };
-
-std::string_view mutationName(Mutation m) noexcept;
 
 // Energy's chord voicing: shell below 0.28, close below 0.48, drop-2 below 0.74, open above.
 VoicingStyle energyVoicing(float energy) noexcept;

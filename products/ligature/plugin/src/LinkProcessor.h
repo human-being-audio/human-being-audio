@@ -61,7 +61,6 @@ class LinkProcessor final : public juce::AudioProcessor, private juce::Timer {
     std::string leaderSongName() const;
     int linkedSatelliteCount() const;
     EngineTelemetry telemetry() const { return telemetry_.read(); }
-    double lastBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
 
     // Bidirectional remote commands sent to the group's Leader.
     void sendRemote(const RemoteCommand& cmd);
@@ -83,7 +82,6 @@ class LinkProcessor final : public juce::AudioProcessor, private juce::Timer {
     std::uint64_t instanceId_ = 0;
     std::uint64_t seenSongGeneration_ = 0;
     int lastLinkGroup_ = 0;
-    std::atomic<double> lastBpm_{122.0};
     double sampleRate_ = 48000.0;
 
     std::atomic<float>* roleParam_ = nullptr;

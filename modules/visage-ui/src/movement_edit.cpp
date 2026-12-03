@@ -96,12 +96,6 @@ float Gesture::snapCycle(float cycle, bool free) const {
     return std::round(cycle * d) / d;
 }
 
-float snap(float cycle, bool free) {
-    if (free)
-        return cycle;
-    return std::round(cycle * kSnapDivisions) / kSnapDivisions;
-}
-
 int pickPoint(const hba::dsp::Curve& curve, const Area& area, Pos at, float radius) {
     int best = -1;
     float nearest = radius;

@@ -40,7 +40,6 @@ std::optional<Preset> Presets::parseUser(std::string_view json) {
     if (!preset) {
         const auto root = hba::core::Json::parse(json, nullptr, false);
         const auto name = root.is_object() ? hba::core::jsonStringOr(root, "name", "(unnamed)") : "(unreadable)";
-        skipped_.push_back(name + ": " + error);
         juce::Logger::writeToLog("Pole Field skipped the user preset \"" + juce::String(name) +
                                  "\": " + juce::String(error));
     }
@@ -51,7 +50,6 @@ void Presets::scan() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
         PoleFieldPresetsData::namedResourceList, nullptr, PoleFieldPresetsData::namedResourceListSize,
         PoleFieldPresetsData::getNamedResource, parseFactory, categoryRank, false);
-    skipped_.clear();
     hba::host::appendUserPresets(
         presets_, userDirectory(), [this](std::string_view json) { return parseUser(json); }, kUserCategory, true);
 }

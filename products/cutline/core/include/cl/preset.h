@@ -28,9 +28,6 @@ struct Preset {
 std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);
 std::string serialisePreset(const Preset& preset);
 
-std::optional<Curve> parseCurve(std::string_view json);
-std::string serialiseCurve(const Curve& curve);
-
 // The matrix as plugin state writes it (every slot), and back; anything unreadable is an empty slot.
 std::string serialiseRoutes(const ModRoutes& routes);
 ModRoutes parseRoutes(std::string_view json);

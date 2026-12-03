@@ -7,6 +7,8 @@
 
 #include <juce_events/juce_events.h>
 
+#include <filesystem>
+
 using namespace cn;
 
 TEST_CASE("JUCE host parameter contract: <= 64 automatable, macros first, host typed values work", "[plugin]") {
@@ -153,7 +155,20 @@ TEST_CASE("All embedded factory presets load cleanly into PluginProcessor", "[pl
     juce::ScopedJuceInitialiser_GUI init;
     PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
-    REQUIRE(proc.presets.count() >= 36);
+
+    // Every presets/*.json is embedded and must parse. Presets saved on this machine append after the
+    // factory bank under "User", so only the factory entries are counted.
+    int files = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(CN_PRESETS_DIR))
+        if (entry.path().extension() == ".json")
+            ++files;
+    REQUIRE(files == 36);
+    int factory = 0;
+    for (int i = 0; i < proc.presets.count(); ++i)
+        if (proc.presets.at(i)->category != "User")
+            ++factory;
+    CHECK(factory == files);
+
     for (int i = 0; i < proc.presets.count(); ++i) {
         proc.presets.load(i);
         CHECK(!proc.presets.currentName().empty());

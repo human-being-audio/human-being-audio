@@ -13,7 +13,9 @@ if(SB_BUILD_TESTS)
     if(HBA_RTSAN)
         hba_realtime_suite(sb_engine_tests "[engine]~[timing]") # a clock means nothing under its instrumentation
     else()
-        catch_discover_tests(sb_engine_tests DISCOVERY_MODE PRE_TEST)
+        catch_discover_tests(sb_engine_tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)
+        # A wall-clock budget, so it runs alone: in parallel with other tests it measures the machine's load.
+        catch_discover_tests(sb_engine_tests TEST_SPEC "[timing]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
     endif()
 
     if(SB_BUILD_PLUGIN)

@@ -22,6 +22,7 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/state_mailbox.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/stereo_analysis.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/telemetry_channel.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/user_library.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/visage_surface.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/midi_expression.cpp")
     if(APPLE)

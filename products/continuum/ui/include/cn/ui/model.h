@@ -52,17 +52,9 @@ struct Visuals {
 
     bool hasSculpt = false;
     float playheadNorm = 0.0f;
-    float captureFillNorm = 0.0f;
     float phraseMs = 2790.0f;
-    int sculptFftSize = 0;
 
     float subCorr = 1.0f;
-    float subEnergy = 0.0f;
-    float transientActivity = 0.0f;
-
-    float envFollow = 0.0f;
-    float centroidFollow = 0.5f;
-    float fluxFollow = 0.0f;
 
     std::array<float, kModCount> modPhases{};
     std::array<float, kModSourceCount> sourceValues{};
@@ -120,7 +112,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     virtual std::uint64_t sculptRevision() const { return 0; }
     virtual std::string sculptLabel() const { return "LIVE RING"; }
     virtual std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows> sculptHeatmap() const { return {}; }
-    virtual std::array<float, kSculptWavePoints> sculptPeaks() const { return {}; }
     virtual std::array<SculptBuffer::PeakShift, 16> sculptShifts() const { return {}; }
     virtual int sculptShiftCount() const { return 0; }
     virtual bool hasUserCorpus() const { return false; }
@@ -128,7 +119,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
 
     virtual void triggerCaptureSculpt() {}
     virtual void triggerCaptureB() {}
-    virtual void clearSculpt() {}
     virtual void clearUserCorpus() {}
     virtual void browseAudioFile() {}
 

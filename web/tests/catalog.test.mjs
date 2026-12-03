@@ -14,14 +14,15 @@ test("catalog SSOT stays in strict parity with studio.json, sculpture forms, fie
     assert.ok(product.name && product.kind && product.body && product.alt && product.credits);
     assert.ok(Number.isFinite(product.hue) && product.hue >= 0 && product.hue < 360);
     assert.ok(validForms.has(product.form), `Unknown form ${product.form} for ${product.slug}`);
-    assert.ok(Array.isArray(audioManifest[product.slug]) && audioManifest[product.slug].length >= 5);
+    assert.ok(Array.isArray(audioManifest[product.slug]), `No showcase clips for ${product.slug}`);
+    assert.equal(audioManifest[product.slug].length, 6, `${product.slug} needs six showcase clips`);
     assert.ok(
       FIELD_GUIDE_CHAPTERS.some((ch) => ch.slug === product.slug && ch.hue === product.hue),
       `Missing or hue-drifted field guide chapter for ${product.slug}`,
     );
   }
 });
-const repo = "https://github.com/seandearnaley/human-being-audio";
+const repo = STUDIO.repository;
 const sha = "a".repeat(40),
   digest = "b".repeat(64);
 function fixture(slug = "livecut-redux", version = "1.0.1") {

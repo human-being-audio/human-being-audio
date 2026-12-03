@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $installer = (Resolve-Path "dist/$env:WINDOWS_FILE").Path
 $plugin = "$env:CommonProgramFiles\VST3\$env:NAME.vst3"
-$app = "$env:ProgramFiles\Human Being Audio\$env:NAME\$env:NAME.exe"
+$app = Join-Path $env:ProgramFiles "$env:PUBLISHER\$env:NAME\$env:NAME.exe"
 $pe = "$plugin\Contents\x86_64-win\$env:NAME.vst3"
 function Test-Signature($path) {
     $signature = Get-AuthenticodeSignature -LiteralPath $path

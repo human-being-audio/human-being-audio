@@ -46,9 +46,7 @@ class Editor {
     // What the deck shows: 0 perform, 1 section, 2 bridge, 3 harmony, 4..7 chords, bass, melody, arp, 8 groove,
     // 9 motion (tab 0, 1 the modulators, 2 the matrix, 3 the responses), 10 the library.
     void setFocus(int focus, int tab = 0);
-    void focusItem(ItemRef item);
     void selectChord(ItemRef item, int span);
-    void setFollow(bool follow);
     void renderToPng(const std::string& path, int width = kDefaultWidth, int height = kDefaultHeight);
 
   private:

@@ -197,33 +197,11 @@ void PluginModel::keepExportCurrent(std::uint64_t stateKey, const ComposePattern
         resampler.invalidate();
 }
 
-const PreviewSnapshot& PluginModel::preview() {
-    const Params curP = Engine::previewParameters(processor_.currentParams());
-    const AudioStateBundle curB = processor_.stateStore.all();
-    const std::uint64_t clickVer = processor_.clickStore.version();
-
-    const double sr = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
-    if (previewValid_ && sr == cachedSampleRate_ && curP.values == cachedParams_.values && curB == cachedBundle_ &&
-        clickVer == cachedClickVer_)
-        return preview_;
-
-    cachedParams_ = curP;
-    cachedBundle_ = curB;
-    cachedClickVer_ = clickVer;
-    cachedSampleRate_ = sr;
-    const auto click = processor_.clickStore.copySample();
-    preview_ =
-        Engine::renderPreview(curP, curB, click.valid() ? &click : nullptr, curP.choice(ParamId::activeSlot), sr);
-    previewValid_ = true;
-    return preview_;
-}
-
 void PluginModel::setPitchCurve(const hba::dsp::EnvelopeCurve& curve) {
     if (!applyingSnapshot_ && editing_ == 0) // inside an edit, its begin recorded the step
         processor_.history.pushCoalesced(captureSnapshot(), 201u, juce::Time::currentTimeMillis());
     processor_.stateStore.setPitchCurve(curve);
     processor_.resampler.invalidate();
-    previewValid_ = false;
 }
 
 void PluginModel::setAmpCurve(const hba::dsp::EnvelopeCurve& curve) {
@@ -231,7 +209,6 @@ void PluginModel::setAmpCurve(const hba::dsp::EnvelopeCurve& curve) {
         processor_.history.pushCoalesced(captureSnapshot(), 202u, juce::Time::currentTimeMillis());
     processor_.stateStore.setAmpCurve(curve);
     processor_.resampler.invalidate();
-    previewValid_ = false;
 }
 
 void PluginModel::setPattern(const ComposePattern& pat) {
@@ -239,7 +216,6 @@ void PluginModel::setPattern(const ComposePattern& pat) {
         processor_.history.pushCoalesced(captureSnapshot(), 203u, juce::Time::currentTimeMillis());
     processor_.stateStore.setPattern(pat);
     processor_.resampler.invalidate();
-    previewValid_ = false;
 }
 
 void PluginModel::triggerAudition(int slot, float velocity) { processor_.requestAudition(slot, velocity); }
@@ -350,7 +326,6 @@ void PluginModel::applyArchetype(int archetypeIndex) {
     processor_.presets.setCurrentName(label);
     processor_.resampler.invalidate();
     applyingSnapshot_ = false;
-    previewValid_ = false;
 }
 
 void PluginModel::mutateKick() {
@@ -376,7 +351,6 @@ void PluginModel::mutateKick() {
     nudge(ParamId::beaterTone, nextFloat(-1200.0f, 1200.0f));
     nudge(ParamId::disperseAmt, nextFloat(-0.12f, 0.12f));
     applyingSnapshot_ = false;
-    previewValid_ = false;
 }
 
 // The chooser's answer can arrive after the editor (and this model) has gone: it reaches only the processor,
@@ -392,24 +366,17 @@ void PluginModel::browseClickSample() {
     });
 }
 
-bool PluginModel::loadClickFile(const juce::File& file) {
-    if (!loadClick(processor_, file, settle))
-        return false;
-    previewValid_ = false;
-    return true;
-}
+bool PluginModel::loadClickFile(const juce::File& file) { return loadClick(processor_, file, settle); }
 
 void PluginModel::alignClickSample() {
     const auto bundle = processor_.stateStore.all();
     processor_.clickStore.alignCurrent(processor_.currentParams(), bundle);
     processor_.resampler.invalidate();
-    previewValid_ = false;
 }
 
 void PluginModel::clearClickSample() {
     processor_.clickStore.clear();
     processor_.resampler.invalidate();
-    previewValid_ = false;
 }
 
 // The hit the scope was captured with (its slot, note and velocity) lined up with the bass.
@@ -425,7 +392,6 @@ void PluginModel::matchSubLinkPhase() {
     begin(ParamId::startPhase);
     set(ParamId::startPhase, bestDeg);
     end(ParamId::startPhase);
-    previewValid_ = false;
 }
 
 ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
@@ -481,14 +447,12 @@ void PluginModel::loadPreset(int index) {
     recordUndoBoundary();
     processor_.presets.load(index);
     processor_.resampler.invalidate();
-    previewValid_ = false;
 }
 
 void PluginModel::stepPreset(int delta) {
     recordUndoBoundary();
     processor_.presets.step(delta);
     processor_.resampler.invalidate();
-    previewValid_ = false;
 }
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
@@ -519,7 +483,6 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
     if (!snapshot.presetName.empty())
         processor_.presets.setCurrentName(snapshot.presetName);
     applyingSnapshot_ = false;
-    previewValid_ = false;
     lastEditChanged_ = false;
 }
 
@@ -537,7 +500,6 @@ void PluginModel::setModRoute(int slot, const ModRoute& route) {
     routes[static_cast<std::size_t>(slot)] = route;
     processor_.stateStore.setRoutes(routes);
     processor_.resampler.invalidate();
-    previewValid_ = false;
 }
 
 hba::dsp::Curve PluginModel::modCurve(int modulator) const {
@@ -555,7 +517,6 @@ void PluginModel::setModCurve(int modulator, const hba::dsp::Curve& curve) {
     curves[static_cast<std::size_t>(modulator)] = curve;
     processor_.stateStore.setModCurves(curves);
     processor_.resampler.invalidate();
-    previewValid_ = false;
 }
 
 std::string PluginModel::macroName(int k) const {

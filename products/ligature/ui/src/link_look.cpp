@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 
 namespace lg::ui::look {
 
@@ -43,32 +42,6 @@ unsigned oklch(float lightness, float chroma, float hueDegrees, float alpha) {
 unsigned role(Role) {
     static const unsigned light = oklch(0.72f, 0.17f, 295.0f);
     return light;
-}
-
-unsigned keyColour(Key k, float lightness, float chroma, float alpha) {
-    return oklch(lightness, chroma, keyHue(k), alpha);
-}
-
-unsigned mix(unsigned a, unsigned b, float t) {
-    t = std::clamp(t, 0.0f, 1.0f);
-    const auto lerp = [t](unsigned x, unsigned y) {
-        return static_cast<unsigned>(
-            std::lround(static_cast<float>(x) + (static_cast<float>(y) - static_cast<float>(x)) * t));
-    };
-    return (lerp((a >> 24) & 0xffu, (b >> 24) & 0xffu) << 24) | (lerp((a >> 16) & 0xffu, (b >> 16) & 0xffu) << 16) |
-           (lerp((a >> 8) & 0xffu, (b >> 8) & 0xffu) << 8) | lerp(a & 0xffu, b & 0xffu);
-}
-
-unsigned gold() { return role(Role::chords); }
-
-unsigned stutter() {
-    static const unsigned value = oklch(0.76f, 0.14f, 295.0f);
-    return value;
-}
-
-unsigned bridgeAccent() {
-    static const unsigned value = oklch(0.74f, 0.16f, 298.0f);
-    return value;
 }
 
 } // namespace colour
@@ -118,49 +91,6 @@ std::string ellipsize(std::string_view text, float size, Weight weight, float wi
     return {};
 }
 
-std::vector<std::string> wrapText(std::string_view text, float size, Weight weight, float width) {
-    std::vector<std::string> lines;
-    std::string line;
-    std::size_t i = 0;
-    while (i < text.size()) {
-        while (i < text.size() && text[i] == ' ')
-            ++i;
-        std::size_t j = i;
-        while (j < text.size() && text[j] != ' ')
-            ++j;
-        if (j == i)
-            break;
-        const std::string word(text.substr(i, j - i));
-        const std::string candidate = line.empty() ? word : line + " " + word;
-        if (!line.empty() && textWidth(candidate, size, weight) > width) {
-            lines.push_back(line);
-            line = word;
-        } else {
-            line = candidate;
-        }
-        i = j;
-    }
-    if (!line.empty())
-        lines.push_back(line);
-    return lines;
-}
-
-std::string upper(std::string_view text) {
-    std::string out(text);
-    for (char& c : out)
-        if (c >= 'a' && c <= 'z')
-            c = static_cast<char>(c - 'a' + 'A');
-    return out;
-}
-
-float spacedWidth(std::string_view str, float size, Weight weight, float spacingEm) {
-    const auto utf32 = visage::String::convertToUtf32(std::string(str));
-    if (utf32.empty())
-        return 0.0f;
-    return measureFont(weight).stringWidth(utf32) * size / kMeasureSize +
-           static_cast<float>(utf32.size() - 1) * spacingEm * size;
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // Paint
 
@@ -183,14 +113,6 @@ void Paint::hgrad(unsigned left, unsigned right, float x, float y, float w, floa
 
 void Paint::hgrad(const visage::Gradient& gradient, float x, float y, float w, float h, float radius) const {
     canvas.setColor(visage::Brush::linear(gradient, {px(x), px(y)}, {px(x + w), px(y)}));
-    if (radius > 0.0f)
-        canvas.roundedRectangle(px(x), px(y), px(w), px(h), px(radius));
-    else
-        canvas.rectangle(px(x), px(y), px(w), px(h));
-}
-
-void Paint::vgrad(unsigned top, unsigned bottom, float x, float y, float w, float h, float radius) const {
-    canvas.setColor(visage::Brush::linear(visage::Gradient(top, bottom), {px(x), px(y)}, {px(x), px(y + h)}));
     if (radius > 0.0f)
         canvas.roundedRectangle(px(x), px(y), px(w), px(h), px(radius));
     else
@@ -270,63 +192,6 @@ float Paint::spaced(std::string_view str, float size, Weight weight, unsigned ar
     return pen - x - (utf32.empty() ? 0.0f : spacingEm * size);
 }
 
-void Paint::dashedRoundRect(unsigned argb, float x, float y, float w, float h, float radius, float thickness,
-                            float dash, float gap) const {
-    visage::Path path;
-    path.addRoundedRectangle(x, y, w, h, radius, radius);
-    stroke(path, argb, thickness, {dash, gap});
-}
-
-void Paint::playIcon(unsigned argb, float cx, float cy, float size) const {
-    // M4.5 2.8v10.4L13 8z in a 16-unit box
-    const float u = size / 16.0f;
-    const float x0 = cx - 8.0f * u;
-    const float y0 = cy - 8.0f * u;
-    canvas.setColor(argb);
-    canvas.triangle(px(x0 + 4.5f * u), px(y0 + 2.8f * u), px(x0 + 4.5f * u), px(y0 + 13.2f * u), px(x0 + 13.0f * u),
-                    px(y0 + 8.0f * u));
-}
-
-void Paint::stopIcon(unsigned argb, float cx, float cy, float size) const {
-    const float u = size / 16.0f;
-    rect(argb, cx - 4.5f * u, cy - 4.5f * u, 9.0f * u, 9.0f * u, 1.5f * u);
-}
-
-void Paint::diceIcon(unsigned argb, float cx, float cy, float size) const {
-    const float u = size / 16.0f;
-    border(argb, cx - 5.8f * u, cy - 5.8f * u, 11.6f * u, 11.6f * u, 2.8f * u, 1.4f * u);
-    circle(argb, cx - 2.4f * u, cy - 2.4f * u, 1.15f * u);
-    circle(argb, cx, cy, 1.15f * u);
-    circle(argb, cx + 2.4f * u, cy + 2.4f * u, 1.15f * u);
-}
-
-void Paint::lockIcon(unsigned argb, float cx, float cy, float size, bool locked) const {
-    const float u = size / 16.0f;
-    const float t = std::max(1.0f, 1.4f * u);
-    // Shackle arch
-    visage::Path shackle;
-    const float sx = cx - 3.2f * u;
-    const float sy = cy - 0.6f * u;
-    if (locked) {
-        shackle.moveTo(sx, sy);
-        shackle.lineTo(sx, sy - 3.2f * u);
-        shackle.bezierTo(sx, sy - 6.4f * u, cx + 3.2f * u, sy - 6.4f * u, cx + 3.2f * u, sy - 3.2f * u);
-        shackle.lineTo(cx + 3.2f * u, sy);
-    } else {
-        // Unlocked: shackle slightly lifted and open on the right
-        shackle.moveTo(sx, sy);
-        shackle.lineTo(sx, sy - 3.6f * u);
-        shackle.bezierTo(sx, sy - 6.8f * u, cx + 3.2f * u, sy - 6.8f * u, cx + 3.2f * u, sy - 3.6f * u);
-        shackle.lineTo(cx + 3.2f * u, sy - 2.2f * u);
-    }
-    stroke(shackle, argb, t);
-    // Padlock body
-    if (locked)
-        rect(argb, cx - 5.0f * u, cy - 0.6f * u, 10.0f * u, 7.2f * u, 1.8f * u);
-    else
-        border(argb, cx - 5.0f * u, cy - 0.6f * u, 10.0f * u, 7.2f * u, 1.8f * u, t);
-}
-
 void Paint::dragGripIcon(unsigned argb, float cx, float cy, float size) const {
     const float u = size / 12.0f;
     const float r = std::max(0.85f, 1.05f * u);
@@ -352,65 +217,10 @@ std::string itemName(const Song& song, ItemRef item) {
     return song.sections[static_cast<std::size_t>(item.index)].name;
 }
 
-std::string itemLetters(const Song& song, ItemRef item) {
-    if (!item.isBridge())
-        return sectionLetter(item.index);
-    if (item.index < 0 || item.index >= static_cast<int>(song.bridges.size()))
-        return {};
-    const auto& b = song.bridges[static_cast<std::size_t>(item.index)];
-    return sectionLetter(b.from) + " " + std::string(kArrow) + " " + sectionLetter(b.to);
-}
-
 Route bridgeRoute(const Song& song, int bridge) {
     const auto& b = song.bridges[static_cast<std::size_t>(bridge)];
     return routeOrFirst(song.sections[static_cast<std::size_t>(b.from)].key,
                         song.sections[static_cast<std::size_t>(b.to)].key, b.route);
-}
-
-std::string numeralText(const Pattern& pattern, const Span& span) {
-    if (pattern.bridge)
-        return span.analysis.numeral + " " + std::string(kArrow) + " " + span.toAnalysis.numeral;
-    return span.analysis.numeral;
-}
-
-std::string functionText(Function f) {
-    switch (f) {
-    case Function::home:
-        return "Home. Settled; the chord the loop returns to.";
-    case Function::away:
-        return "Away. Moves off home without pulling hard.";
-    case Function::pull:
-        return "Pull. Wants to resolve home.";
-    case Function::colour:
-        return "Colour. Borrowed from outside the key.";
-    }
-    return {};
-}
-
-std::string formatBpm(double bpm) {
-    char text[32];
-    if (std::abs(bpm - std::round(bpm)) < 0.05)
-        std::snprintf(text, sizeof text, "%d", static_cast<int>(std::lround(bpm)));
-    else
-        std::snprintf(text, sizeof text, "%.1f", bpm);
-    return text;
-}
-
-const Span* previousSpan(Document& doc, const Pattern& pattern, int span) {
-    const int n = static_cast<int>(pattern.spans.size());
-    if (span < 0 || span >= n)
-        return nullptr;
-    if (pattern.bridge && span == 0) {
-        const auto& song = doc.song();
-        if (pattern.item.index < 0 || pattern.item.index >= static_cast<int>(song.bridges.size()))
-            return nullptr;
-        const auto& from =
-            doc.pattern(ItemRef::section(song.bridges[static_cast<std::size_t>(pattern.item.index)].from));
-        return from.spans.empty() ? nullptr : &from.spans.back();
-    }
-    if (n < 2)
-        return nullptr;
-    return &pattern.spans[static_cast<std::size_t>((span - 1 + n) % n)];
 }
 
 } // namespace lg::ui::look

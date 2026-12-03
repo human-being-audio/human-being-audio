@@ -43,7 +43,7 @@ std::optional<PresetData> Presets::parseUser(std::string_view json) {
     if (!preset) {
         const auto root = hba::core::Json::parse(json, nullptr, false);
         const auto name = root.is_object() ? hba::core::jsonStringOr(root, "name", "(unnamed)") : "(unreadable)";
-        skipped_.push_back(name + ": " + error);
+        // A user preset saved by Prism Vein 1 has other engines and parameters and is not converted.
         juce::Logger::writeToLog("Prism Vein skipped the user preset \"" + juce::String(name) +
                                  "\": " + juce::String(error));
     }
@@ -55,7 +55,6 @@ void Presets::scanPresets() {
         PrismVeinPresetsData::namedResourceList, PrismVeinPresetsData::originalFilenames,
         PrismVeinPresetsData::namedResourceListSize, PrismVeinPresetsData::getNamedResource, parse, categoryOrder,
         true);
-    skipped_.clear();
     hba::host::appendUserPresets(
         presets_, userDirectory(), [this](std::string_view json) { return parseUser(json); }, "User", false);
 }

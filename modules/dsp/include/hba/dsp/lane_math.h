@@ -29,20 +29,10 @@ inline constexpr std::array<std::string_view, 12> kLaneRateLabels{
 inline constexpr std::array<double, 12> kLaneRateQuarters{
     32.0, 16.0, 8.0, 4.0, 2.0, 1.0, 2.0 / 3.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125,
 };
-// The same rates with 16 and 32 bars in front, for a product whose lanes may move that slowly.
-inline constexpr std::array<std::string_view, 14> kLaneLongRateLabels{
-    "32 bars", "16 bars", "8 bars", "4 bars", "2 bars", "1 bar", "1/2",
-    "1/4",     "1/4T",    "1/8",    "1/8T",   "1/16",   "1/16T", "1/32",
-};
-inline constexpr std::array<double, 14> kLaneLongRateQuarters{
-    128.0, 64.0, 32.0, 16.0, 8.0, 4.0, 2.0, 1.0, 2.0 / 3.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125,
-};
-inline constexpr std::array<std::string_view, 5> kLaneFollowLabels{"Own", "Lane 1", "Lane 2", "Lane 3", "Lane 4"};
 inline constexpr std::array<std::string_view, 7> kLaneRatioLabels{
     "\u00f74", "\u00f73", "\u00f72", "\u00d71", "\u00d72", "\u00d73", "\u00d74",
 };
 inline constexpr std::array<double, 7> kLaneRatios{0.25, 1.0 / 3.0, 0.5, 1.0, 2.0, 3.0, 4.0};
-inline constexpr std::array<std::string_view, 5> kLaneModeLabels{"Sync", "Retrig", "1-Shot", "Free", "Free R"};
 
 inline constexpr float kLaneMinHz = 0.05f;
 inline constexpr float kLaneMaxHz = 20.0f;
@@ -168,7 +158,7 @@ struct LaneClock {
     std::uint32_t seed = 0;
 };
 
-// rateIndex indexes `rates` (kLaneRateQuarters, or kLaneLongRateQuarters for a product that offers them),
+// rateIndex indexes `rates` (kLaneRateQuarters, or a product's own table of note lengths in quarters),
 // phaseDeg is a phase offset in degrees, shape is a LaneWaveform as an int, and hz is the free-running rate
 // (kLaneFloorHz..kLaneMaxHz) used by the Free and Free R modes. sustain and loop make the 1-Shot mode an
 // envelope: below 1 the cycle stops at `sustain` (a position in it) while the note is held, or with `loop`

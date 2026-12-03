@@ -85,18 +85,6 @@ void pickBestPartSeeds(Song& s, ItemRef item, Role role, Mutation m, const Patte
 
 } // namespace
 
-std::string_view mutationName(Mutation m) noexcept {
-    switch (m) {
-    case Mutation::nudge:
-        return "Nudge";
-    case Mutation::twist:
-        return "Twist";
-    case Mutation::rewrite:
-        return "Rewrite";
-    }
-    return "";
-}
-
 VoicingStyle energyVoicing(float energy) noexcept {
     return energy < 0.28f   ? VoicingStyle::shell
            : energy < 0.48f ? VoicingStyle::close
@@ -576,10 +564,6 @@ void Document::setRegister(Role role, int reg) {
     change([&](Song& s) { s.part(role).reg = reg; });
 }
 
-void Document::setRate(Role role, float rate) {
-    change([&](Song& s) { s.part(role).rate = rate; });
-}
-
 void Document::mutate(Role role, Mutation m, ItemRef focus) {
     const ItemRef item = validItem(song_, focus) ? focus : ItemRef::section(0);
     const Pattern prev = pattern(item);
@@ -728,26 +712,8 @@ void Document::togglePartLock(Role role) {
     change([&](Song& s) { s.part(role).locked = !s.part(role).locked; });
 }
 
-void Document::unlockAll() {
-    change([&](Song& s) {
-        s.harmonyLocked = false;
-        for (auto& sec : s.sections)
-            for (auto& c : sec.chords)
-                c.locked = false;
-        for (auto& p : s.parts)
-            p.locked = false;
-    });
-}
-
 void Document::setMidiChannel(Role role, int channel) {
     change([&](Song& s) { s.part(role).midiChannel = std::clamp(channel, 0, 16); });
-}
-
-void Document::resetMidiChannels() {
-    change([&](Song& s) {
-        for (auto& p : s.parts)
-            p.midiChannel = 0;
-    });
 }
 
 void Document::togglePin(ItemRef item, const Note& note) {
@@ -855,10 +821,6 @@ void Document::applyGroovePreset(ItemRef item, int presetIndex) {
 
 void Document::toggleGrooveRole(Role role) {
     change([&](Song& s) { s.grooveMask ^= static_cast<std::uint8_t>(1u << static_cast<unsigned>(role)); });
-}
-
-void Document::setGrooveMask(std::uint8_t mask) {
-    change([&](Song& s) { s.grooveMask = static_cast<std::uint8_t>(mask & 0x0Fu); });
 }
 
 void Document::setHumanize(float humanize, bool gestureStart) {

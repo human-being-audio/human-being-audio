@@ -139,15 +139,8 @@ void PluginModel::refreshVisuals() {
         visuals_.kernelMag = lastTel_.kernelMag;
         visuals_.hasSculpt = lastTel_.hasSculpt;
         visuals_.playheadNorm = lastTel_.playheadNorm;
-        visuals_.captureFillNorm = lastTel_.captureFillNorm;
         visuals_.phraseMs = lastTel_.phraseMs;
-        visuals_.sculptFftSize = lastTel_.sculptFftSize;
         visuals_.subCorr = lastTel_.subCorr;
-        visuals_.subEnergy = lastTel_.subEnergy;
-        visuals_.transientActivity = lastTel_.transientActivity;
-        visuals_.envFollow = lastTel_.envFollow;
-        visuals_.centroidFollow = lastTel_.centroidFollow;
-        visuals_.fluxFollow = lastTel_.fluxFollow;
         visuals_.modPhases = lastTel_.modPhases;
         visuals_.sourceValues = lastTel_.sourceValues;
         visuals_.playedDests = lastTel_.playedDests;

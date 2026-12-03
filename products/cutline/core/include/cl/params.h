@@ -105,7 +105,6 @@ constexpr int motionOf(ParamId id) noexcept {
     const int i = static_cast<int>(id) - static_cast<int>(ParamId::motion1Speed);
     return i >= 0 && i < kMotionCount * kMotionFieldCount ? i / kMotionFieldCount : -1;
 }
-constexpr bool isMotionSpeed(ParamId id) noexcept { return id == ParamId::motion1Speed || id == ParamId::motion2Speed; }
 
 // Where a Motion modulator sends its value besides its routes: nowhere, a MIDI CC, channel pressure or pitch bend.
 enum class MotionSend : std::uint8_t { off = 0, cc74 = 1, cc1 = 2, cc11 = 3, cc71 = 4, pressure = 5, pitchBend = 6 };

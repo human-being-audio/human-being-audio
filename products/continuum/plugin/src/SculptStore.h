@@ -33,7 +33,6 @@ class SculptStore final : private juce::Thread {
     std::uint64_t revision() const noexcept { return revision_.load(std::memory_order_acquire); }
     std::string label() const;
     std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows> heatmap() const;
-    std::array<float, kSculptWavePoints> peaks() const;
     std::array<SculptBuffer::PeakShift, 16> shifts() const;
     int shiftCount() const noexcept { return shiftCount_.load(std::memory_order_acquire); }
 

@@ -17,7 +17,7 @@ hba::host::StudioAboutConfig makeAboutConfig() {
         ". Phase-coherent 3-way STN and multiband modular FX workstation with Drawable Poly-ADAA2 LUT Lab.";
     cfg.headline = "Phase-coherent 3-way STN & multiband modular FX lab";
     cfg.body = "Decompose live audio into exact-reconstruction Sines, Transients & Noise, bilinear LR4 3-Band, "
-               "M/S + Sub, or normalized 3-bus Parallel lanes — then chain 12 zero-allocation modules including a "
+               "M/S + Sub, or normalized 3-bus Parallel lanes — then chain 11 zero-allocation modules including a "
                "user-drawable Poly-ADAA2 transfer shaper, audio-rate Loopback FM, Schumann PLL chaos harmonizer, "
                "SAV modal collision rattle, 14-pole Z-Plane, Bode frequency shift, and exact-unity allpass chirp.";
     return cfg;

@@ -2,6 +2,7 @@
 // The bottom line is the studio kit's macro bar; Valence supplies what its voice line says.
 #include "panels.h"
 
+#include <hba/core/note_name.h>
 #include <hba/kit/macros.h>
 
 #include <algorithm>
@@ -20,11 +21,10 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
     };
     status.text = [&context] {
         const auto& tel = context.model.visuals();
-        static constexpr const char* kNames[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
         // The held note, then the voicing summed up as every HBA instrument does it.
         std::string line;
         if (tel.activeNote >= 0)
-            line = std::string(kNames[tel.activeNote % 12]) + std::to_string(tel.activeNote / 12 - 1) + "     ";
+            line = hba::core::midiNoteName(tel.activeNote) + "     ";
         return line + hba::kit::voicingSummary(context, voicing());
     };
     return hba::kit::makeMacroBar(context, std::move(status));

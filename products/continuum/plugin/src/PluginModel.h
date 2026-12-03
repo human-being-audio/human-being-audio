@@ -70,7 +70,6 @@ class PluginModel final : public ui::Model {
     std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows> sculptHeatmap() const override {
         return processor_.sculptStore.heatmap();
     }
-    std::array<float, kSculptWavePoints> sculptPeaks() const override { return processor_.sculptStore.peaks(); }
     std::array<SculptBuffer::PeakShift, 16> sculptShifts() const override { return processor_.sculptStore.shifts(); }
     int sculptShiftCount() const override { return processor_.sculptStore.shiftCount(); }
     bool hasUserCorpus() const override { return processor_.sculptStore.hasUserCorpus(); }
@@ -78,7 +77,6 @@ class PluginModel final : public ui::Model {
 
     void triggerCaptureSculpt() override { processor_.triggerCaptureSculpt(); }
     void triggerCaptureB() override { processor_.triggerCaptureB(); }
-    void clearSculpt() override { processor_.sculptStore.clearSculpt(); }
     void clearUserCorpus() override { processor_.clearUserAudio(); }
     void browseAudioFile() override;
     bool loadAudioFile(const juce::File& file);

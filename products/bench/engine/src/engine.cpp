@@ -8,6 +8,7 @@
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/oversampling.h>
+#include <hba/dsp/pitch.h>
 #include <hba/dsp/stft.h>
 #include <hba/dsp/svf.h>
 
@@ -22,8 +23,6 @@ namespace bn {
 namespace {
 
 constexpr double kTwoPi = hba::dsp::kTwoPi;
-
-inline double midiToHz(double midi) noexcept HBA_NONBLOCKING { return 440.0 * std::exp2((midi - 69.0) / 12.0); }
 
 // 19-comparator optimal Bose-Nelson sorting network for 9 elements; returns exact median v[4].
 inline float median9(std::array<float, 9> v) noexcept HBA_NONBLOCKING {
@@ -422,7 +421,7 @@ struct AuditionSynth {
         case AuditionLoop::neuroBass: {
             constexpr std::array<double, 4> kNotes{29.0, 32.0, 31.0, 24.0};
             const int step = std::clamp(static_cast<int>(beatIn2Bars * 0.5), 0, 3);
-            const double f0 = midiToHz(kNotes[static_cast<std::size_t>(step)]);
+            const double f0 = hba::dsp::midiToHz(kNotes[static_cast<std::size_t>(step)]);
             phase1 += f0 * 0.994 * dt;
             phase2 += f0 * 1.006 * dt;
             phase3 += f0 * 2.003 * dt;
@@ -497,7 +496,7 @@ struct AuditionSynth {
             double sL = 0.0;
             double sR = 0.0;
             for (int v = 0; v < 4; ++v) {
-                const double f = midiToHz(notes[static_cast<std::size_t>(v)]);
+                const double f = hba::dsp::midiToHz(notes[static_cast<std::size_t>(v)]);
                 const double vib = 1.0 + 0.0025 * std::sin(kTwoPi * (beatIn2Bars * 0.5 + 0.21 * v));
                 chordPhases[static_cast<std::size_t>(v)] += f * vib * dt;
                 chordPhases[static_cast<std::size_t>(v)] -= std::floor(chordPhases[static_cast<std::size_t>(v)]);
@@ -519,7 +518,7 @@ struct AuditionSynth {
             const double stepF = beatInBar * 4.0;
             const int step = std::clamp(static_cast<int>(std::floor(stepF)), 0, 15);
             const double age = (stepF - static_cast<double>(step)) * (secPerBeat * 0.25);
-            const double f = midiToHz(kArp[static_cast<std::size_t>(step % 8)]);
+            const double f = hba::dsp::midiToHz(kArp[static_cast<std::size_t>(step % 8)]);
             phase1 += f * dt;
             phase2 += f * 1.004 * dt;
             phase1 -= std::floor(phase1);
@@ -795,8 +794,7 @@ const EngineTelemetry& Engine::telemetry() const noexcept HBA_NONBLOCKING { retu
 const LutAdaa2Table& Engine::lutTable() const noexcept HBA_NONBLOCKING { return impl_->lutTable; }
 
 void Engine::process(const float* inL, const float* inR, float* outL, float* outR, int numSamples,
-                     const TransportState& transport, const MidiState& midi, const float*,
-                     const float*) noexcept HBA_NONBLOCKING {
+                     const TransportState& transport, const MidiState& midi) noexcept HBA_NONBLOCKING {
     if (numSamples <= 0 || outL == nullptr || outR == nullptr)
         return;
 
@@ -859,7 +857,7 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     const double envRel = hba::dsp::onePoleCoef(0.065, dt);
     const double lvlRel = hba::dsp::onePoleCoef(0.050, dt);
 
-    const double midiHz = midiToHz(static_cast<double>(std::clamp(midi.lastNote, 12, 115)));
+    const double midiHz = hba::dsp::midiToHz(static_cast<double>(std::clamp(midi.lastNote, 12, 115)));
     const int delayMask = d.stftSize - 1;
 
     float blockInPeakL = 0.0f;

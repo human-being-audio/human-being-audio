@@ -25,7 +25,6 @@ inline constexpr int kCorpusWavePreview = 96;
 
 inline constexpr int kSculptHeatCols = 64;
 inline constexpr int kSculptHeatRows = 40;
-inline constexpr int kSculptWavePoints = 192;
 inline constexpr int kMaxGiantFftSize = 524288; // ~10.9 s at 48 kHz (4 bars at 88+ BPM)
 
 // Pre-partitioned minimum-phase stereo convolution kernel for one cell of the 6x6 corpus map.
@@ -83,7 +82,6 @@ struct SculptSource {
     std::vector<std::complex<float>> specL;
     std::vector<std::complex<float>> specR;
     std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows> origHeatmap{};
-    std::array<float, kSculptWavePoints> origPeaks{};
 
     bool valid() const noexcept {
         return phraseSamples >= 512 && fftSize >= phraseSamples &&
@@ -113,8 +111,6 @@ struct SculptBuffer {
     std::string label{"Sculpt"};
     std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows> origHeatmap{};
     std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows> sculptHeatmap{};
-    std::array<float, kSculptWavePoints> origPeaks{};
-    std::array<float, kSculptWavePoints> sculptPeaks{};
     std::array<PeakShift, 16> shifts{};
     int shiftCount = 0;
 

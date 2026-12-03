@@ -86,25 +86,10 @@ inline double regionGain(double timeMs, double attack, double body, double tail)
 
 // The 0.15 ms rise a hit gets when it starts off a zero crossing (a start phase whose sine is above 0.05).
 inline constexpr double kAntiClickSec = 0.00015;
-inline double antiClickGain(double timeSec, double startPhaseRad) noexcept DT_NONBLOCKING {
-    if (timeSec < kAntiClickSec && std::abs(std::sin(startPhaseRad)) > 0.05)
-        return timeSec / kAntiClickSec;
-    return 1.0;
-}
-
-// The raised-cosine closure over the hit's last 8 ms (or 12% of it, if shorter): the tail ends on zero.
-inline double closureGain(double timeSec, double lengthSec) noexcept DT_NONBLOCKING {
-    const double remSec = lengthSec - timeSec;
-    const double closeSec = std::min(0.008, lengthSec * 0.12);
-    if (remSec < closeSec) {
-        const double w = std::clamp(remSec / closeSec, 0.0, 1.0);
-        return 0.5 - 0.5 * std::cos(kPi * w);
-    }
-    return 1.0;
-}
 
 // The amplitude envelope at `timeSec` into a hit of `lengthSec`, before velocity, the kit slot's level and a
-// choke: the amp curve, the anti-click rise, the closure and the regions, held at most 1.8.
+// choke: the amp curve, the anti-click rise, the closure (a raised cosine over the hit's last 8 ms, or 12% of it if
+// shorter: the tail ends on zero) and the regions, held at most 1.8.
 inline double envelope(const hba::dsp::PreparedEnvelope& ampCurve, double timeSec, double lengthSec,
                        double startPhaseRad, double attack, double body, double tail) noexcept DT_NONBLOCKING {
     double amp = ampCurve.evaluate(timeSec / lengthSec);
@@ -262,8 +247,6 @@ inline double gainDb(std::complex<double> h) noexcept { return 20.0 * std::log10
 
 // ---- The impact layer -------------------------------------------------------------------------------
 
-// The click sample plays for a hit's first 140 ms.
-inline constexpr double kImpactWindowSec = 0.140;
 // Decay times are times to -60 dB; the engine plays exp(-t / tau) with tau = time / ln(1000), and stops at the
 // time (where the layer is 60 dB down) or at the hit's end, whichever comes first.
 inline constexpr double kLn1000 = 6.907755278982137;
@@ -466,26 +449,6 @@ inline double ceilingTransfer(double x, double ceilingDb, bool limitOn) noexcept
 
 inline constexpr double kMinus60 = 1.0e-3; // -60 dB as an amplitude ratio
 
-// When the amplitude envelope (as the hit plays it: its curve, the anti-click rise, the closure and the regions)
-// last stands within -60 dB of its peak: where the core (sub and body, which it shapes) falls that far for good.
-// Scanned every 0.25 ms.
-inline double envelopeEndSeconds(const hba::dsp::PreparedEnvelope& ampCurve, double lengthSec, double startPhaseRad,
-                                 double attack, double body, double tail) noexcept {
-    constexpr double kStep = 0.00025;
-    const int steps = static_cast<int>(std::ceil(lengthSec / kStep));
-    double peak = 0.0;
-    for (int i = 0; i <= steps; ++i)
-        peak = std::max(
-            peak, envelope(ampCurve, std::min(lengthSec, i * kStep), lengthSec, startPhaseRad, attack, body, tail));
-    double end = 0.0;
-    for (int i = 0; i <= steps; ++i) {
-        const double t = std::min(lengthSec, i * kStep);
-        if (envelope(ampCurve, t, lengthSec, startPhaseRad, attack, body, tail) >= peak * kMinus60)
-            end = t;
-    }
-    return std::min(lengthSec, end + kStep);
-}
-
 // How long the beater sounds (s): its partials decay with their own time constants and the engine stops it after
 // five of its gate's (where it is 43 dB down), whichever falls 60 dB first; Dirac is its one cycle.
 inline double beaterSeconds(const BeaterSpectrum& b) noexcept {
@@ -495,29 +458,6 @@ inline double beaterSeconds(const BeaterSpectrum& b) noexcept {
     for (int i = 0; i < b.count; ++i)
         ownTau = std::max(ownTau, b.partials[static_cast<std::size_t>(i)].tauMs);
     return std::min(5.0 * b.gateTauMs, kLn1000 * ownTau) * 0.001;
-}
-
-// The impact's parts: when each has fallen 60 dB (or stopped), from the hit; 0 for a part that does not play.
-// Each also stops at the hit's end. `clickAmount` is Click x the kit slot's click x Force as played; `sampleMix` the
-// click sample's level (it plays for kImpactWindowSec when one is loaded).
-struct ImpactEnds {
-    double beater = 0.0, fm = 0.0, noise = 0.0, sample = 0.0;
-    double latest() const noexcept { return std::max({beater, fm, noise, sample}); }
-};
-inline ImpactEnds impactEnds(BeaterType type, double hardness, double fmDepth, double fmDecayMs, double noiseLevel,
-                             double noiseDecayMs, double sampleMix, bool hasSample, double clickAmount,
-                             double lengthSec) noexcept {
-    ImpactEnds e;
-    if (clickAmount <= 1.0e-4)
-        return e;
-    e.beater = std::min(lengthSec, beaterSeconds(beaterSpectrum(type, hardness)));
-    if (fmDepth > 1.0e-4)
-        e.fm = std::min(lengthSec, fmDecayMs * 0.001);
-    if (noiseLevel > 1.0e-4)
-        e.noise = std::min(lengthSec, noiseDecayMs * 0.001);
-    if (hasSample && sampleMix > 1.0e-4)
-        e.sample = std::min(lengthSec, kImpactWindowSec);
-    return e;
 }
 
 // The noise's RMS through its filter, at its start and at full level: white noise drawn uniformly from -1..1
@@ -614,19 +554,6 @@ inline double impactRms(const ImpactSpec& s, double seconds) noexcept {
         power += n * n;
     }
     return std::sqrt(power);
-}
-
-// When the impact last stands within -60 dB of its loudest (s), scanned every 0.05 ms.
-inline double impactEndSeconds(const ImpactSpec& s) noexcept {
-    constexpr double kStep = 0.00005;
-    const int steps = static_cast<int>(std::ceil(s.lengthSec / kStep));
-    double peak = 0.0, end = 0.0;
-    for (int i = 0; i <= steps; ++i)
-        peak = std::max(peak, impactRms(s, i * kStep));
-    for (int i = 0; i <= steps; ++i)
-        if (impactRms(s, i * kStep) >= peak * kMinus60 && peak > 0.0)
-            end = i * kStep;
-    return std::min(s.lengthSec, end + kStep);
 }
 
 // The FM knock's carrier (Hz) `seconds` into a hit whose fundamental is at `pitchHz` then: from 5 x the pitch down

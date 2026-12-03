@@ -145,8 +145,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     // Changes with the values the routes play at rest, so a control or a picture redraws when a macro or a route
     // moves what it shows.
     float wiredKey() const final;
-    // Where a parameter is being played now, for live marks.
-    float effective(ParamId id) { return played(static_cast<int>(id)); }
 
   private:
     mutable Params rest_ = Params::defaults();

@@ -116,9 +116,6 @@ class PluginModel final : public ui::Model {
     void applyArchetype(int archetypeIndex);
     void mutateKick();
 
-    // One hit rendered off-line as set (the old stage's picture), computed when asked and only when stale.
-    const PreviewSnapshot& preview();
-
     // How long what is set must hold still before a finished (or running) export of something else is made stale:
     // a knob turned or a tempo changed re-renders, automation that keeps moving does not cancel every render.
     static constexpr double kExportSettleMs = 150.0;
@@ -137,15 +134,7 @@ class PluginModel final : public ui::Model {
     std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     juce::Component* dragSource_ = nullptr;
     TelemetrySnapshot visuals_{};
-    PreviewSnapshot preview_{};
     hba::host::UserLibrary library_{"Datum"};
-
-    // Change-detection cache for the preview
-    Params cachedParams_{};
-    AudioStateBundle cachedBundle_{};
-    std::uint64_t cachedClickVer_ = ~0ull;
-    double cachedSampleRate_ = 0.0;
-    bool previewValid_ = false;
     bool applyingSnapshot_ = false;
     int editing_ = 0;              // pattern or curve edits open
     Snapshot editStart_{};         // the state a pattern or curve edit began on

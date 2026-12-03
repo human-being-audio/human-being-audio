@@ -7,13 +7,9 @@ if(NOT TARGET hba_visage_ui)
         include/hba/ui/controls.h
         include/hba/ui/editor_window.h
         include/hba/ui/movement_edit.h
-        include/hba/ui/movement_panel.h
-        include/hba/ui/panel.h
         include/hba/ui/preset_menu.h
-        include/hba/ui/studio_editor.h
         include/hba/ui/theme.h
         include/hba/ui/top_bar.h
-        include/hba/ui/voice_bar.h
         src/movement_edit.cpp)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_sources(hba_visage_ui PRIVATE src/x11_file_drag.cpp)
@@ -38,6 +34,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/controls.h
         include/hba/kit/field.h
         include/hba/kit/graph.h
+        include/hba/kit/hit.h
         include/hba/kit/library.h
         include/hba/kit/macros.h
         include/hba/kit/mapping.h
@@ -46,6 +43,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/motion.h
         include/hba/kit/page.h
         include/hba/kit/pads.h
+        include/hba/kit/play.h
         include/hba/kit/script.h
         include/hba/kit/shell.h
         include/hba/kit/text.h

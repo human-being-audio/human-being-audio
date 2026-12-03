@@ -40,9 +40,7 @@ class Presets {
     void setCurrentName(std::string name, bool updateTree = true);
     void load(int index);
     void step(int delta);
-    void loadInit();
     bool save(const juce::String& name);
-    bool removeUserPreset(int index);
 
     static juce::File userDirectory();
 

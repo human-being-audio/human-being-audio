@@ -3,10 +3,10 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { PLAY_EVENT } from "./ShowcasePlayer";
 
-// Shared with ShowcasePlayer: whoever starts playing announces it and everyone else pauses.
-const PLAY_EVENT = "hba:showcase-play";
-const CARD_SIZES = "(max-width: 800px) 93vw, (max-width: 1152px) 92vw, 760px";
+// The product card's picture width, shared with page.jsx's screenshot fallback.
+export const CARD_SIZES = "(max-width: 800px) 93vw, (max-width: 1152px) 92vw, 760px";
 
 const plainClick = (event) =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;

@@ -166,7 +166,7 @@ TEST_CASE("A preset with a bad value, route or curve is refused with a reason, a
     CHECK(clamped->params[lc::ParamId::climb] == 7.0f);
 }
 
-TEST_CASE("Session state round-trips every matrix slot, the macro names and both curves", "[core][preset]") {
+TEST_CASE("Session state round-trips every matrix slot and the macro names", "[core][preset]") {
     lc::ModRoutes routes{};
     routes[3] = lc::makeRoute(lc::ModSource::slide, lc::ParamId::shiftHz, 0.5f);
     routes[9] = lc::makeRoute(lc::ModSource::macro8, lc::ParamId::rollPitch, -0.25f,
@@ -183,8 +183,6 @@ TEST_CASE("Session state round-trips every matrix slot, the macro names and both
     CHECK(lc::parseMacroNames(lc::serialiseMacroNames(names)) == names);
     CHECK(!lc::parseMacroNames("{").has_value());
 
-    lc::ModCurves curves{hba::dsp::curves::sine(), hba::dsp::curves::rampDown()};
-    CHECK(lc::parseModCurves(lc::serialiseModCurves(curves)) == curves);
     CHECK(lc::modCurveKey(0) == "mod1Curve");
     CHECK(lc::modCurveKey(1) == "mod2Curve");
 }

@@ -55,7 +55,6 @@ std::string_view routeIdString(RouteId id) noexcept;
 std::optional<RouteId> routeFromString(std::string_view s) noexcept;
 std::string_view bridgeRoleModeString(BridgeRoleMode m) noexcept;
 std::optional<BridgeRoleMode> bridgeRoleModeFromString(std::string_view s) noexcept;
-bool routeIsArrangement(RouteId id) noexcept;
 
 // Every family that applies to the pair. When `from == to` (or relative major/minor), arrangement bridges appear
 // first; for distant key changes, harmonic modulation bridges appear first while arrangement bridges remain available.

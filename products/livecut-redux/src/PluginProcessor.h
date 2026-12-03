@@ -70,11 +70,9 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     livecut::ProcessingMode activeMode() const { return publishedMode.load(std::memory_order_acquire); }
     ModeState modeState() const { return publishedModeState.load(std::memory_order_acquire); }
     int reportedLatencySamples() const { return publishedLatency.load(std::memory_order_acquire); }
-    juce::String modeStatusText() const;
     juce::String transformStatusText() const;
     bool activeSpectral() const { return publishedSpectral.load(std::memory_order_acquire); }
     int spectralAddedLatencySamples() const { return display.spectralDelay.load(std::memory_order_acquire); }
-    juce::String spectralStatusText() const;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;

@@ -415,7 +415,9 @@ class ShapeState {
 };
 
 // ---------------------------------------------------------------------------------------------------------
-// The browser: a page-sized panel over the modulator's page.
+// The browser: a page-sized panel over the modulator's page. A click plays a shape (one undo step: the curve,
+// the modulator switched to it, and its length if it was made for one) and leaves the browser open to try the
+// next; a double click plays it and closes.
 class ShapeBrowser final : public Panel {
   public:
     ShapeBrowser(Context& ctx, std::shared_ptr<ShapeState> state, std::function<void()> close)
@@ -1052,21 +1054,8 @@ class ShapeShelf final : public Panel {
 
 } // namespace
 
-std::unique_ptr<Panel> makeShapeBrowser(Context& context, int curve, std::function<void()> close) {
-    return std::make_unique<ShapeBrowser>(context, std::make_shared<ShapeState>(context, curve), std::move(close));
-}
-
-std::unique_ptr<Panel> makeShapeStrip(Context& context, int curve, std::function<void()> browse) {
-    return std::make_unique<ShapeStrip>(context, std::make_shared<ShapeState>(context, curve), std::move(browse));
-}
-
 std::unique_ptr<Panel> makeShapeShelf(Context& context, int curve) {
     return std::make_unique<ShapeShelf>(context, curve);
-}
-
-std::string saveShape(Context& context, int curve, std::string name) {
-    ShapeState state(context, curve);
-    return state.save(std::move(name));
 }
 
 MotionParts addMotion(Page& page, int curve, int valueSteps) {

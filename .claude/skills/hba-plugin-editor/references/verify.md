@@ -1,7 +1,8 @@
 # Build, drive, look, review
 
 Commands run from `products/<product>` unless noted. Valence names are used; other products have the same presets
-and their own namespace (`TF_`, `PV_`, `CL_`… — see `studio.json`).
+and their own namespace (`TF_`, `PV_`, `CL_`… — the `hba_product_setup(<NS>)` argument in each product's
+`CMakeLists.txt`).
 
 ## Build, test, install
 
@@ -73,7 +74,8 @@ narrow layouts). For a real window, launch the standalone and capture it with `s
 
 - Tract Form: `tools/scripts/install.sh build/dev` (copies, re-signs ad hoc, makes the system forget the old
   Audio Unit). Every product can install itself on build when configured with `-D<NS>_INSTALL_PLUGIN=ON`
-  (`cmake/StudioProject.cmake`; Valence `VL_`, Strike Body `SB_` — the namespace is in `studio.json`).
+  (`cmake/StudioProject.cmake`; Valence `VL_`, Strike Body `SB_` — the namespace is the `hba_product_setup(<NS>)`
+  argument in the product's `CMakeLists.txt`).
 - Install only what passes the tests and pluginval (`/Applications/pluginval.app/Contents/MacOS/pluginval
   --strictness-level 10 --validate-in-process --validate "<path>.vst3"`).
 - A root-owned copy in `/Library/Audio/Plug-Ins/{VST3,Components}` shadows the user's install of the same
@@ -91,9 +93,9 @@ branch's base (`origin/main`) for committed work, as CI does:
 
 ```bash
 LLVM=$(brew --prefix llvm@22)/bin
-python3 $LLVM/git-clang-format --binary $LLVM/clang-format --force HEAD -- products modules factory/showcase
+python3 $LLVM/git-clang-format --binary $LLVM/clang-format --force HEAD -- products modules research factory/showcase
 $LLVM/clang-format -i <new untracked files>                                  # new files whole
-python3 $LLVM/git-clang-format --binary $LLVM/clang-format --diff HEAD -- products modules   # clean?
+python3 $LLVM/git-clang-format --binary $LLVM/clang-format --diff HEAD -- products modules research factory/showcase   # clean?
 ```
 
 CI pitfalls that broke the Valence PR: the Windows build (clang with the MSVC runtime) rejects deprecated CRT
@@ -101,7 +103,7 @@ calls (`getenv`, `sscanf`; use `juce::SystemStats::getEnvironmentVariable`, `std
 leaving two blank lines; JSON written on one line where clang-format expands it. Other products' tests exercise
 the shared modules — run a search for their tests of anything shared you touched
 (`grep -rn <symbol> products/*/tests`). A product's engine and presets are also read by
-`factory/showcase/clips_<product>.cpp` (CI builds it against every engine: `cmake -S factory/showcase -B
+`factory/showcase/clips_<product>.cpp` (CI builds it against the eight `SHOWCASE_PRODUCTS` engines: `cmake -S factory/showcase -B
 factory/showcase/build -G Ninja -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"`) and by the website's `npm test` in `web/`
 (preset counts must match `web/lib/catalog.mjs`). Transient CI failures (a dependency download returning HTTP 618) are
 not code problems; the next push re-runs them.

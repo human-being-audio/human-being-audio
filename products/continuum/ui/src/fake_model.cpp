@@ -40,13 +40,6 @@ void FakeModel::synthSculptVisuals() {
                 static_cast<std::uint8_t>(std::lround(val * 255.0f));
         }
     }
-    for (int i = 0; i < kSculptWavePoints; ++i) {
-        const float u = static_cast<float>(i) / static_cast<float>(kSculptWavePoints - 1);
-        const float beat = std::exp(-std::fmod(u * 8.0f, 1.0f) * 3.5f);
-        const float pal = std::exp(-std::abs(u - 0.5f) * 3.0f);
-        peaks_[static_cast<std::size_t>(i)] =
-            std::clamp(0.14f + 0.80f * (mode == SculptMode::palindrome ? pal : beat), 0.05f, 0.96f);
-    }
     shiftCount_ = 12;
     for (int i = 0; i < shiftCount_; ++i) {
         const float fn = (static_cast<float>(i) + 0.5f) / static_cast<float>(shiftCount_);
@@ -168,15 +161,8 @@ void FakeModel::compute() {
     visuals_.bpm = 172.0;
     visuals_.hasSculpt = (sculptState_ == SculptState::ready);
     visuals_.playheadNorm = std::fmod(t * 0.36f, 1.0f);
-    visuals_.captureFillNorm = 1.0f;
     visuals_.phraseMs = static_cast<float>(captureBarsCount(params_) * 4.0 * (60.0 / 172.0) * 1000.0);
-    visuals_.sculptFftSize = 262144;
     visuals_.subCorr = params_.on(ParamId::subShield) ? 0.999f : 0.72f;
-    visuals_.subEnergy = sounding_ ? 0.76f : 0.0f;
-    visuals_.transientActivity = sounding_ ? 0.58f : 0.0f;
-    visuals_.envFollow = static_cast<float>(srcVals[ModSource::env]);
-    visuals_.centroidFollow = static_cast<float>(srcVals[ModSource::centroid]);
-    visuals_.fluxFollow = static_cast<float>(srcVals[ModSource::flux]);
     visuals_.sounding = sounding_;
     visuals_.peakDbLeft = sounding_ ? -3.2f : -100.0f;
     visuals_.peakDbRight = sounding_ ? -2.9f : -100.0f;
@@ -402,13 +388,6 @@ void FakeModel::triggerCaptureSculpt() {
 
 void FakeModel::triggerCaptureB() {
     ++sculptRevision_;
-    compute();
-}
-
-void FakeModel::clearSculpt() {
-    sculptState_ = SculptState::idle;
-    ++sculptRevision_;
-    sculptLabel_ = "LIVE RING";
     compute();
 }
 

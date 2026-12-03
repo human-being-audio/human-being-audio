@@ -4,7 +4,8 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import manifest from "./audioManifest.json";
 import { drawShowcaseFrame } from "./showcase/drawSpectrum";
 
-const PLAY_EVENT = "hba:showcase-play";
+// Whoever starts playing announces it and every other player (ProductMedia's videos too) pauses.
+export const PLAY_EVENT = "hba:showcase-play";
 const NO_TRACKS = [];
 
 // Hydration and the reduced-motion preference as external stores: the server snapshot keeps the

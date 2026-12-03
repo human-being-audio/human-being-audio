@@ -906,8 +906,6 @@ void Grid::mouseDown(const visage::MouseEvent& e) {
         }
         ctx_.selectLane(rowLane);
         ctx_.setFocus(Focus::lanes);
-        if (ctx_.onFocusChanged)
-            ctx_.onFocusChanged();
         return;
     }
 

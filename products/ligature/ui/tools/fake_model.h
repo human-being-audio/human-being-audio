@@ -82,7 +82,6 @@ class FakeModel final : public Model {
         int pitch = 0, velocity = 0, channel = 0;
     };
     const std::vector<Sent>& sent() const { return sent_; }
-    void clearSent() { sent_.clear(); }
     // Runs the engine for `seconds` of audio (the harness runs a frame per refreshVisuals).
     void runFor(double seconds) { runEngine(static_cast<int>(seconds * 48000.0)); }
     // The song as a script reads it ("section.1.tonic", "chord.1.2.root", "bridge.1.bars", "groove.1.6", ...;

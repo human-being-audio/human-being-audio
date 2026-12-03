@@ -72,17 +72,12 @@ test("browse the studio products, inspect images and open install notes", async 
     await expect(page.locator("#" + slug)).toContainText("Download status is temporarily unavailable.");
   for (const release of releases) {
     const card = page.locator("#" + release.product);
-    for (const asset of release.downloads)
-      await expect(
-        card.locator("a").filter({
-          hasText:
-            asset.os === "linux"
-              ? "Ubuntu"
-              : asset.os === "windows"
-                ? "Windows"
-                : "macOS",
-        }),
-      ).toHaveAttribute("href", asset.url);
+    for (const asset of release.downloads) {
+      const link = card.locator(`a[data-track="download"][data-os="${asset.os}"]`);
+      // A paid release's macOS and Windows installers can live only in the store: no url, so no link.
+      if (asset.url) await expect(link).toHaveAttribute("href", asset.url);
+      else await expect(link).toHaveCount(0);
+    }
   }
   expect(errors).toEqual([]);
 });

@@ -39,9 +39,6 @@ class Presets {
     std::vector<PresetEntry> entries() const;
     // Every preset, factory and user, in the order entries() lists them.
     const std::vector<lc::PresetData>& all() const { return presets_; }
-    // The user presets the last scan could not read ("name: why"), each also written to JUCE's log: one saved by
-    // Livecut Redux 2.1 or earlier is in other units and is not converted.
-    const std::vector<std::string>& skippedUserPresets() const { return skipped_; }
     std::string currentName() const { return currentName_; }
     void setCurrentName(std::string name);
     int currentIndex() const { return currentIndex_; }
@@ -68,7 +65,6 @@ class Presets {
     CurveStore& curves_;
     RouteStore& routes_;
     std::vector<lc::PresetData> presets_;
-    std::vector<std::string> skipped_;
     int currentIndex_ = -1;
     std::string currentName_;
     std::unique_ptr<juce::FileChooser> chooser_;

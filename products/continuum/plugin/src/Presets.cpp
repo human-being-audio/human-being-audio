@@ -109,11 +109,6 @@ void Presets::step(int delta) {
         load(next);
 }
 
-void Presets::loadInit() {
-    Preset init;
-    applyPreset(init, -1);
-}
-
 bool Presets::save(const juce::String& name) {
     const auto trimmed = name.trim();
     if (trimmed.isEmpty())
@@ -140,20 +135,6 @@ bool Presets::save(const juce::String& name) {
         return false;
     scanPresets();
     setCurrentName(data.name);
-    return true;
-}
-
-bool Presets::removeUserPreset(int index) {
-    if (index < 0 || index >= static_cast<int>(presets_.size()))
-        return false;
-    if (presets_[static_cast<std::size_t>(index)].category != "User")
-        return false;
-    const auto legal = juce::File::createLegalFileName(presets_[static_cast<std::size_t>(index)].name).trim();
-    const auto file = userDirectory().getChildFile(legal + ".json");
-    if (file.existsAsFile())
-        file.deleteFile();
-    scanPresets();
-    syncIndexFromName();
     return true;
 }
 

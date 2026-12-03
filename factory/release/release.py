@@ -109,7 +109,7 @@ def main(argv=None):
         record(item, Path("dist"), os.environ["GITHUB_SHA"])
         return
     artifact_dir = ROOT / "products" / args.slug / "build/release" / item["artifacts"]
-    values = dict(PRODUCT=args.slug, NAME=item["name"], VERSION=item["version"], TAG=item["tag"], TIER=item["tier"],
+    values = dict(PRODUCT=args.slug, NAME=item["name"], VERSION=item["version"], TAG=item["tag"],
                   PUBLISHER=STUDIO["publisher"], WEBSITE=STUDIO["website"], BUNDLE=item["bundle"], ARTIFACTS=artifact_dir,
                   **{platform.upper() + "_FILE": name for platform, name in item["assets"].items()})
     with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as out:

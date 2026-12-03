@@ -30,9 +30,6 @@ class Presets {
     // Every preset, factory and user, in the order entries() lists them.
     const std::vector<PresetData>& all() const { return presets_; }
     int count() const noexcept { return static_cast<int>(presets_.size()); }
-    // The user presets the last scan could not read ("name: why"), each also written to JUCE's log: one saved by
-    // Prism Vein 1 has other engines and parameters and is not converted.
-    const std::vector<std::string>& skippedUserPresets() const { return skipped_; }
     std::string currentName() const { return currentName_; }
     void setCurrentName(std::string name);
     int currentIndex() const { return currentIndex_; }
@@ -55,7 +52,6 @@ class Presets {
     ChordStore& chords_;
     RouteStore& routes_;
     std::vector<PresetData> presets_;
-    std::vector<std::string> skipped_;
     int currentIndex_ = 0;
     std::string currentName_;
     std::unique_ptr<juce::FileChooser> chooser_;

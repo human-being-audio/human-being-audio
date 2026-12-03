@@ -7,6 +7,7 @@
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/pitch.h>
 #include <hba/dsp/sample_exchange.h>
 #include <hba/dsp/stft.h>
 #include <hba/dsp/svf.h>
@@ -45,8 +46,6 @@ inline float catmullRom(float y0, float y1, float y2, float y3, float t) noexcep
     return 0.5f * ((2.0f * y1) + (-y0 + y2) * t + (2.0f * y0 - 5.0f * y1 + 4.0f * y2 - y3) * t2 +
                    (-y0 + 3.0f * y1 - 3.0f * y2 + y3) * t3);
 }
-
-inline double midiToHz(double midi) noexcept HBA_NONBLOCKING { return 440.0 * std::exp2((midi - 69.0) / 12.0); }
 
 // A new sculpture fades in over this long, from the one it replaces (or from silence).
 constexpr double kSculptFadeSec = 0.04;
@@ -132,7 +131,7 @@ struct AuditionSynth {
             // Gritty dark Reese bass progression (F1 -> G#1 -> G1 -> C1) with rich stereo detune & sub anchor
             constexpr std::array<double, 4> kNotes{29.0, 32.0, 31.0, 24.0};
             const int step = std::clamp(static_cast<int>(beatIn2Bars * 0.5), 0, 3);
-            const double f0 = midiToHz(kNotes[static_cast<std::size_t>(step)]);
+            const double f0 = hba::dsp::midiToHz(kNotes[static_cast<std::size_t>(step)]);
             phase1 += f0 * 0.994 * dt;
             phase2 += f0 * 1.006 * dt;
             phase3 += f0 * 2.003 * dt;
@@ -219,7 +218,7 @@ struct AuditionSynth {
             double sL = 0.0;
             double sR = 0.0;
             for (int v = 0; v < 4; ++v) {
-                const double f = midiToHz(notes[static_cast<std::size_t>(v)]);
+                const double f = hba::dsp::midiToHz(notes[static_cast<std::size_t>(v)]);
                 const double vib = 1.0 + 0.0025 * std::sin(kTwoPi * (beatIn2Bars * 0.5 + 0.21 * v));
                 chordPhases[static_cast<std::size_t>(v)] += f * vib * dt;
                 chordPhases[static_cast<std::size_t>(v)] -= std::floor(chordPhases[static_cast<std::size_t>(v)]);
@@ -242,7 +241,7 @@ struct AuditionSynth {
             const double stepF = beatInBar * 4.0;
             const int step = std::clamp(static_cast<int>(std::floor(stepF)), 0, 15);
             const double age = (stepF - static_cast<double>(step)) * (secPerBeat * 0.25);
-            const double f = midiToHz(kArp[static_cast<std::size_t>(step % 8)]);
+            const double f = hba::dsp::midiToHz(kArp[static_cast<std::size_t>(step % 8)]);
             phase1 += f * dt;
             phase2 += f * 1.004 * dt;
             phase1 -= std::floor(phase1);
@@ -628,8 +627,7 @@ struct Engine::Impl {
     double sculptPlayPhase = 0.0;
     double sculptFade = 1.0;      // 0..1 from the previous sculpture to the current one; 1 = no fade running
     bool heardSinceReset = false; // a sculpture arriving before anything is heard starts in place, no fade
-    int activeMidiNote = 45; // A2 (110 Hz) default internal bank pitch
-    bool midiGate = false;
+    int activeMidiNote = 45;      // A2 (110 Hz) default internal bank pitch
     double pitchBendSt = 0.0;
     double modWheel = 0.0;
     double aftertouch = 0.0;
@@ -640,8 +638,6 @@ struct Engine::Impl {
     double fluxFollower = 0.0;
     double roughnessFollower = 0.3;
     double subCorrSmooth = 1.0;
-    double subEnergySmooth = 0.0;
-    double transActivitySmooth = 0.0;
     double animTimeSec = 0.0;
 
     // Telemetry snapshot
@@ -757,8 +753,6 @@ struct Engine::Impl {
         fluxFollower = 0.0;
         roughnessFollower = 0.3;
         subCorrSmooth = 1.0;
-        subEnergySmooth = 0.0;
-        transActivitySmooth = 0.0;
         animTimeSec = 0.0;
         captureWritePos.store(0, std::memory_order_relaxed);
         captureFilled.store(0, std::memory_order_relaxed);
@@ -1078,14 +1072,14 @@ struct Engine::Impl {
                     energyB += static_cast<double>(magB[uk]) * static_cast<double>(magB[uk]);
                 }
             } else {
-                const double rootHz = midiToHz(static_cast<double>(activeMidiNote) + pitchBendSt);
+                const double rootHz = hba::dsp::midiToHz(static_cast<double>(activeMidiNote) + pitchBendSt);
                 fillInternalTargetBank(targetBank, rootHz, animTimeSec);
                 for (int k = 0; k < bins; ++k)
                     energyB += static_cast<double>(magB[static_cast<std::size_t>(k)]) *
                                static_cast<double>(magB[static_cast<std::size_t>(k)]);
             }
         } else {
-            const double rootHz = midiToHz(static_cast<double>(activeMidiNote) + pitchBendSt);
+            const double rootHz = hba::dsp::midiToHz(static_cast<double>(activeMidiNote) + pitchBendSt);
             fillInternalTargetBank(targetBank, rootHz, animTimeSec);
             for (int k = 0; k < bins; ++k)
                 energyB += static_cast<double>(magB[static_cast<std::size_t>(k)]) *
@@ -1576,7 +1570,6 @@ struct Engine::Impl {
         double blockRmsAcc = 0.0;
         double blockMinLimiterGain = 1.0;
         double subDot = 0.0, subPowL = 0.0, subPowR = 0.0;
-        double transAcc = 0.0;
 
         const auto seqBefore = captureSeq.load(std::memory_order_relaxed);
         captureSeq.store(seqBefore + 1, std::memory_order_release);
@@ -1659,12 +1652,11 @@ struct Engine::Impl {
             double coreInL = bodyInL, coreInR = bodyInR;
             if (smTransBypass > 1.0e-5) {
                 double tL = 0.0, tR = 0.0, bL = 0.0, bR = 0.0;
-                const double tGate = transSplit.process(bodyInL, bodyInR, smTransBypass, transSens01, tL, tR, bL, bR);
+                (void)transSplit.process(bodyInL, bodyInR, smTransBypass, transSens01, tL, tR, bL, bR);
                 tBypassL = transDelayL.process(tL);
                 tBypassR = transDelayR.process(tR);
                 coreInL = bL;
                 coreInR = bR;
-                transAcc += tGate;
             } else {
                 (void)transDelayL.process(0.0);
                 (void)transDelayR.process(0.0);
@@ -1851,18 +1843,12 @@ struct Engine::Impl {
         const double subDenom = std::sqrt(subPowL * subPowR);
         if (subDenom > 1.0e-9)
             subCorrSmooth += telCoef * (std::clamp(subDot / subDenom, -1.0, 1.0) - subCorrSmooth);
-        const double blockSubRms =
-            std::sqrt((subPowL + subPowR) / std::max(1.0, 2.0 * static_cast<double>(numSamples)));
-        subEnergySmooth += telCoef * (std::clamp(blockSubRms * 3.0, 0.0, 1.0) - subEnergySmooth);
-        const double blockTrans = transAcc / std::max(1.0, 2.0 * static_cast<double>(numSamples));
-        transActivitySmooth += telCoef * (std::clamp(blockTrans * 6.0, 0.0, 1.0) - transActivitySmooth);
 
         // Update TelemetrySnapshot for UI & Studio Kit live dots (uses block-peak GR so transients never vanish!)
         telemetry.peakL = blockPeakL;
         telemetry.peakR = blockPeakR;
         telemetry.rms =
             static_cast<float>(std::sqrt(blockRmsAcc / std::max(1.0, 2.0 * static_cast<double>(numSamples))));
-        telemetry.limiterGain = static_cast<float>(blockMinLimiterGain);
         telemetry.gainReductionDb =
             static_cast<float>(std::max(0.0, -20.0 * std::log10(std::max(blockMinLimiterGain, 1.0e-5))));
         telemetry.sounding = telemetry.rms > 1.0e-4f || auditionLoop != AuditionLoop::off;
@@ -1908,22 +1894,11 @@ struct Engine::Impl {
         }
 
         telemetry.hasSculpt = hasValidSculpt;
-        telemetry.captureFillNorm = static_cast<float>(
-            std::clamp(static_cast<double>(ringFill) / static_cast<double>(targetCaptureLen), 0.0, 1.0));
         telemetry.phraseMs = static_cast<float>(
             hasValidSculpt ? (static_cast<double>(sculptBuf->length) * 1000.0 / sculptBuf->sampleRate)
                            : (static_cast<double>(targetCaptureLen) * 1000.0 / sampleRate));
-        telemetry.sculptFftSize = hasValidSculpt ? sculptBuf->fftSize : 0;
 
         telemetry.subCorr = static_cast<float>(subCorrSmooth);
-        telemetry.subEnergy = static_cast<float>(subEnergySmooth);
-        telemetry.transientActivity = static_cast<float>(transActivitySmooth);
-
-        telemetry.envFollow = static_cast<float>(envFollower);
-        telemetry.centroidFollow = static_cast<float>(centroidFollower);
-        telemetry.fluxFollow = static_cast<float>(fluxFollower);
-        telemetry.midiNote = activeMidiNote;
-        telemetry.midiGate = midiGate;
 
         for (int s = 0; s < kModSourceCount; ++s)
             telemetry.sourceValues[static_cast<std::size_t>(s)] =
@@ -1948,7 +1923,6 @@ void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 
 void Engine::noteOn(int midiNote, float /*velocity*/) noexcept HBA_NONBLOCKING {
     impl_->activeMidiNote = std::clamp(midiNote, 12, 96);
-    impl_->midiGate = true;
     impl_->noteElapsedPpq = 0.0;
     impl_->noteElapsedSec = 0.0;
     impl_->noteReleasePpq = -1.0;
@@ -1957,7 +1931,6 @@ void Engine::noteOn(int midiNote, float /*velocity*/) noexcept HBA_NONBLOCKING {
 
 void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
     if (impl_->activeMidiNote == midiNote) {
-        impl_->midiGate = false;
         if (!impl_->noteReleased) {
             impl_->noteReleasePpq = impl_->noteElapsedPpq;
             impl_->noteReleased = true;
@@ -1975,7 +1948,6 @@ void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
     impl_->aftertouch = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
-    impl_->midiGate = false;
     if (!impl_->noteReleased) {
         impl_->noteReleasePpq = impl_->noteElapsedPpq;
         impl_->noteReleased = true;

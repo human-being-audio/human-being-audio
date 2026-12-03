@@ -269,6 +269,51 @@ class NativeQualityTests(unittest.TestCase):
         for line in ("      - run: ctest --preset dev", "    timeout-minutes: 45", "  CMAKE_BUILD_PARALLEL_LEVEL: 4"):
             self.assertFalse(native.CACHE_KEY_LINE.search(line), line)
 
+    def test_action_bumps_and_comments_leave_cache_keys_alone(self):
+        for line in ("      - uses: actions/cache@v6", "        uses: actions/cache/restore@v6",
+                     "      - uses: actions/setup-node@v7", "      # Restore the ccache main saved; PRs never save one."):
+            self.assertFalse(native.changes_cache_key(line), line)
+        for line in ("          key: ccache-ubuntu-${{ matrix.product }}-${{ github.sha }}", "  CCACHE_MAXSIZE: 750M"):
+            self.assertTrue(native.changes_cache_key(line), line)
+
+    def test_store_workflows_run_the_release_tests_that_read_them(self):
+        # factory/release/test_release.py and test_store.py check publish.yml and edition.yml.
+        for workflow in (".github/workflows/publish.yml", ".github/workflows/edition.yml"):
+            with self.subTest(workflow=workflow):
+                self.assertEqual(native.plan_checks(self.products, [workflow])["jobs"], ["factory"])
+
+    def test_files_no_build_reads_select_no_jobs(self):
+        for path in (".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py"):
+            with self.subTest(path=path):
+                self.assertEqual(native.plan_checks(self.products, [path])["jobs"], [])
+        self.assertIn("modules", native.plan_checks(self.products, ["factory/quality/native.py"])["jobs"])
+
+    def test_the_modules_job_runs_only_for_what_it_compiles(self):
+        for path in ("modules/dsp/include/hba/dsp/gain.h", "modules/studio-ui/StudioHistory.h", "modules/CMakeLists.txt",
+                     "cmake/StudioHelpers.cmake"):
+            with self.subTest(path=path):
+                self.assertIn("modules", native.plan_checks(self.products, [path])["jobs"])
+        for path in ("modules/visage-ui/include/hba/kit/graph.h", "modules/plugin-host/include/hba/host/sidechain.h"):
+            with self.subTest(path=path):
+                plan = native.plan_checks(self.products, [path])
+                self.assertNotIn("modules", plan["jobs"])
+                self.assertEqual(plan["products"], self.products)
+
+    def test_macos_only_inputs_rebuild_every_plugin_on_macos_alone(self):
+        plugins = [p for p in self.products if p != "livecut-redux"]
+        for path in ("cmake/patches/macos/visage-1.0.0-macos-key-passthrough.patch", "cmake/macos-build-tools.sh"):
+            with self.subTest(path=path):
+                plan = native.plan_checks(self.products, [path])
+                self.assertEqual(plan["jobs"], ["macos", "livecut"])
+                self.assertEqual(plan["macos"], native.longest_first(plugins))
+                self.assertEqual((plan["products"], plan["windows"]), ([], []))
+                self.assertFalse(plan["livecut_windows_only"])
+        self.assertEqual(native.refresh_checks(self.products, ["cmake/patches/macos/a.patch"])["jobs"],
+                         ["macos", "livecut"])
+        combined = native.plan_checks(self.products, ["cmake/macos-build-tools.sh", "products/tract-form/engine/a.cpp"])
+        self.assertEqual(combined["products"], ["tract-form"])
+        self.assertEqual(combined["macos"], native.longest_first(plugins))
+
     def test_pluginval_script_changes_exercise_its_macos_and_windows_fetch(self):
         plan = native.plan_checks(self.products, ["factory/release/pluginval.sh"])
         self.assertIn("livecut", plan["jobs"])

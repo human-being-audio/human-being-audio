@@ -680,11 +680,4 @@ std::string formatValue(const ParamSpec& s, float real);
 // note name for the filter and bell, a choice's name, "on"/"off"). Clamped to the range; nothing if unreadable.
 std::optional<float> parseValueText(const ParamSpec& s, std::string_view text);
 
-struct PadCaptions {
-    std::string_view name;
-    std::string_view xLabel;
-    std::string_view yLabel;
-};
-PadCaptions padCaptions(PadProgram program) noexcept HBA_NONBLOCKING;
-
 } // namespace tg

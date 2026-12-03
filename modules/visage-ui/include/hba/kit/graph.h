@@ -66,7 +66,6 @@ class Graph final : public visage::Frame, public Live {
     ~Graph() override;
 
     std::size_t addHandle(Handle handle);
-    std::size_t handleCount() const { return handles_.size(); }
 
     // Draws the picture inside plot(), under the handles. Called on every redraw.
     std::function<void(visage::Canvas&, Graph&)> onPaint;
