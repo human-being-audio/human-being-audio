@@ -156,8 +156,6 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     livecut::spectral::DisplaySnapshot sourceDisplay() const;
     void publishSourceDisplay(const livecut::spectral::DisplaySnapshot&);
     void failStream();
-    // Spectral deadline fallback from sample `first`: unity raw input delayed by the whole declared L0+Ds.
-    void passDelayedRaw(float* left, float* right, int first, int frames) noexcept HBA_NONBLOCKING;
     void enterReplacementLock();
     bool enterCurrentOperation(std::uint64_t);
     void publishStopHandle();

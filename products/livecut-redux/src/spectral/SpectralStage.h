@@ -22,17 +22,7 @@ enum class Availability
     priming,
     ready
 };
-enum class Fault
-{
-    none,
-    packetContract,
-    inputAdmission,
-    deadline,
-    staleResult,
-    workerFailure,
-    callbackContract,
-    stopped
-};
+enum class Fault { none, packetContract, staleResult, kernelFailure, callbackContract, stopped };
 enum class EventKind
 {
     discontinuity,
@@ -115,23 +105,19 @@ struct Result
 };
 struct TestHooks
 {
-    std::atomic<bool> pause{false}, corruptOutput{false};
-    std::atomic<std::int64_t> delayAtInputFrame{-1};
-    std::atomic<int> delayMicroseconds{0};
-    std::size_t inputCapacityOverride = 0;
-    std::atomic<std::uint64_t> offlineWaitsObserved { 0 };
+    std::atomic<bool> corruptOutput{false}; // the next result that will be heard is mistagged: stale, so it gates
 };
 struct Preparation
 {
     double sampleRate = 48000;
     bool enabled = true;
-    TestHooks *testHooks = nullptr; // test seam, lifetime must extend through join
+    TestHooks* testHooks = nullptr; // test seam, outliving the Stage
 };
 class StopHandle
 {
   public:
     StopHandle () = default;
-    void requestStop () const noexcept; // lifecycle/off audio: cancellation + waiter notification
+    void requestStop() const noexcept; // lifecycle/off audio: the Stage gates from its next frame
     bool requested () const noexcept;
 
   private:
@@ -144,19 +130,22 @@ class Stage
 {
   public:
     explicit Stage (Preparation);
-    ~Stage (); // callback exclusion first; requestStop/join off audio and callback lock
+    ~Stage(); // off audio, after callback exclusion
     Stage (const Stage &) = delete;
     Stage &operator= (const Stage &) = delete;
+    // The audio thread runs the kernel itself and never waits, in either mode, so a realtime callback renders what
+    // an offline one does, sample for sample, at any block size or render speed.
     void beginCallback (Execution) noexcept;
     Result process (const Packet &) noexcept;
-    void endCallback () noexcept;   // only explicit offline mode may wait
-    void requestStop () noexcept;   // lifecycle/off audio: safe cancellation; does not destroy/join
+    void endCallback() noexcept;
+    void requestStop() noexcept;    // lifecycle/off audio: safe cancellation; does not destroy
     StopHandle stopHandle () const; // copy off audio before publishing the prepared stream
     Fault fault () const noexcept;
     int latency() const noexcept; // Ds, the spectral delay in samples; the Cutter's look-ahead L0 is separate
     int guardFrames () const noexcept;
     const Configuration &configuration () const noexcept;
-    std::uint64_t offlineWaits () const noexcept;
+    // Kernel slices done at once because a result fell due before the pace reached it (audio thread only).
+    std::uint64_t urgentSlices() const noexcept;
     std::size_t explicitStorageBytes () const noexcept; // immutable capacities
   private:
     struct Impl;

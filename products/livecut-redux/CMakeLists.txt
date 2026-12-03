@@ -61,7 +61,7 @@ if(LC_BUILD_PLUGIN)
         src/spectral/JuceFft.cpp)
     target_include_directories(LivecutSpectral PUBLIC src)
     target_compile_features(LivecutSpectral PUBLIC cxx_std_20)
-    target_link_libraries(LivecutSpectral PRIVATE juce::juce_dsp
+    target_link_libraries(LivecutSpectral PUBLIC hba_dsp PRIVATE juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags lc_warnings)
 
     include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProduct.cmake")

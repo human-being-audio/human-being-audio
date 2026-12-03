@@ -146,11 +146,11 @@ TEST_CASE ("Spectral Apply validates the complete prepared tuple and observed st
     CHECK (processor.reportedLatencySamples () == 6048);
 }
 
-TEST_CASE ("A Spectral worker fault remains gated until same-configuration stopped replacement", "[processor][resonance][fault]")
-{
+TEST_CASE("A Spectral fault remains gated until same-configuration stopped replacement",
+          "[processor][resonance][fault]") {
     juce::ScopedJuceInitialiser_GUI gui;
     livecut::spectral::TestHooks hooks;
-    hooks.pause = true;
+    hooks.corruptOutput = true; // the first result that would be heard is mistagged
     auto processorStorage = std::make_unique<LivecutAudioProcessor>(&hooks);
     auto& processor = *processorStorage;
     setResonance(processor, "spectral", 1);
@@ -158,18 +158,18 @@ TEST_CASE ("A Spectral worker fault remains gated until same-configuration stopp
     ResonanceHead head;
     head.at (0, false);
     processor.setPlayHead (&head);
+    REQUIRE(processor.getLatencySamples() == 2048);
     juce::AudioBuffer<float> buffer (2, 2048);
-    // A distinct value per input frame shows exactly which frame comes out.
-    const auto input = [](int block, int channel, int i) {
-        return (channel == 0 ? .25f : -.25f) + static_cast<float>(block * 2048 + i) / 16384.0f;
-    };
-    const auto fill = [&](int block) {
+    juce::MidiBuffer midi;
+    const auto fill = [&] {
         for (int channel = 0; channel < 2; ++channel)
             for (int i = 0; i < 2048; ++i)
-                buffer.setSample(channel, i, input(block, channel, i));
+                buffer.setSample(channel, i, channel == 0 ? .25f : -.25f);
     };
-    fill(0);
-    juce::MidiBuffer midi;
+    fill();
+    processor.processBlock(buffer, midi); // nothing is due yet
+    CHECK(processor.getDisplayState().spectralFault.load() == livecut::spectral::Fault::none);
+    fill();
     std::size_t allocations = 0;
     {
         const livecut::engine::testing::AllocationCounter counter;
@@ -177,21 +177,13 @@ TEST_CASE ("A Spectral worker fault remains gated until same-configuration stopp
         allocations = counter.count ();
     }
     CHECK (allocations == 0);
-    REQUIRE (processor.getDisplayState ().spectralFault.load () == livecut::spectral::Fault::deadline);
+    REQUIRE(processor.getDisplayState().spectralFault.load() == livecut::spectral::Fault::staleResult);
     CHECK (processor.getDisplayState ().status.load () == livecut::DisplayState::Status::streamError);
-    REQUIRE(processor.getLatencySamples() == 2048);
-    // A Spectral deadline miss passes the dry input instead of muting, still delayed by the
-    // reported latency (L0 + Ds): nothing is due yet, so never the undelayed input.
-    CHECK(buffer.getMagnitude(0, 2048) == 0.0f);
-    hooks.pause = false;
-    fill(1);
+    CHECK(juce::exactlyEqual(buffer.getMagnitude(0, 2048), 0.0f)); // the mistagged result is never heard
+    fill();
     processor.processBlock (buffer, midi);
-    auto aligned = true;
-    for (int channel = 0; channel < 2; ++channel)
-        for (int i = 0; i < 2048; ++i)
-            aligned = aligned && juce::exactlyEqual(buffer.getSample(channel, i), input(0, channel, i));
-    CHECK(aligned);
-    CHECK (processor.getDisplayState ().spectralFault.load () == livecut::spectral::Fault::deadline);
+    CHECK(juce::exactlyEqual(buffer.getMagnitude(0, 2048), 0.0f));
+    CHECK(processor.getDisplayState().spectralFault.load() == livecut::spectral::Fault::staleResult);
     processor.applyRequestedMode ();
     CHECK (processor.modeState () == LivecutAudioProcessor::ModeState::active);
     CHECK (processor.getDisplayState ().spectralFault.load () == livecut::spectral::Fault::none);
@@ -203,11 +195,9 @@ TEST_CASE ("A Spectral worker fault remains gated until same-configuration stopp
     CHECK (processor.getDisplayState ().spectralFault.load () == livecut::spectral::Fault::none);
 }
 
-TEST_CASE ("Release cancels an actual blocked offline callback before AU-style recursive reprepare", "[processor][resonance][lifecycle]")
-{
-    livecut::spectral::TestHooks hooks;
-    hooks.pause = true;
-    auto processorStorage = std::make_unique<LivecutAudioProcessor>(&hooks);
+TEST_CASE("Release and an AU-style recursive reprepare never wait on an offline Spectral callback",
+          "[processor][resonance][lifecycle]") {
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
     auto& processor = *processorStorage;
     setResonance(processor, "spectral", 1);
     processor.setNonRealtime (true);
@@ -222,16 +212,10 @@ TEST_CASE ("Release cancels an actual blocked offline callback before AU-style r
                                  processor.processBlock (buffer, midi);
                                  return buffer.getMagnitude (0, 4096);
                              });
-    const auto until = std::chrono::steady_clock::now () + std::chrono::seconds (2);
-    while (hooks.offlineWaitsObserved.load () == 0 && std::chrono::steady_clock::now () < until)
-        std::this_thread::yield ();
-    const auto waited = hooks.offlineWaitsObserved.load () > 0;
-    processor.releaseResources (); // cancellation must precede waiting for hostCallback
-    CHECK (waited);
+    processor.releaseResources(); // before or during the callback: neither waits on Spectral
     REQUIRE (audio.wait_for (std::chrono::seconds (2)) == std::future_status::ready);
     CHECK(juce::exactlyEqual(audio.get(), 0.0f));
-    CHECK (processor.reportedLatencySamples () == 2048);
-    hooks.pause = false;
+    CHECK(processor.reportedLatencySamples() == 2048);
     {
         const juce::ScopedLock auOuter (processor.getCallbackLock ());
         processor.prepareToPlay (16000, 64);
