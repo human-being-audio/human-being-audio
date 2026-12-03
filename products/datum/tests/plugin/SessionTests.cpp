@@ -136,12 +136,14 @@ TEST_CASE("Route, curve and name edits are each one undo step, with their maps",
     model.beginMatrixEdit();
     model.endMatrixEdit();
     CHECK_FALSE(model.canUndo());
-    model.setMacroName(0, model.macroName(0));
+    const auto preset = model.macroName(0); // the first factory preset's own name for it
+    model.setMacroName(0, preset);
     CHECK_FALSE(model.canUndo());
+    REQUIRE(preset != "Thump");
     model.setMacroName(0, "Thump");
     REQUIRE(model.canUndo());
     model.undo();
-    CHECK(model.macroName(0) == "Macro 1");
+    CHECK(model.macroName(0) == preset);
     // A curve grabbed and let go unchanged leaves no step either.
     while (model.canUndo())
         model.undo();

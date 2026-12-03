@@ -82,14 +82,14 @@
     "lfoPhase": 0.0,
     "lfoDepth": 1.0,
     "macroNames": [
-        "Macro 1",
-        "Macro 2",
-        "Macro 3",
-        "Macro 4",
-        "Macro 5",
-        "Macro 6",
-        "Macro 7",
-        "Macro 8"
+        "Grit",
+        "Pitch",
+        "Knock",
+        "Boom",
+        "Punch",
+        "Sweep",
+        "Weight",
+        "Tail"
     ],
     "modMatrix": [
         {
@@ -148,6 +148,51 @@
                     "line"
                 ]
             ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "drive",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shaperGlue",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tuneHz",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 3",
+            "dest": "envPunch",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 4",
+            "dest": "lengthMs",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 5",
+            "dest": "punchAmt",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "pitchDepth",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "envTail",
+            "amount": 0.6
         }
     ],
     "env1Curve": [
