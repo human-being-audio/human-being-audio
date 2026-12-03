@@ -14,6 +14,8 @@
 #include <hba/dsp/random.h>
 
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -130,6 +132,90 @@ TEST_CASE("hba::dsp pitch, random, oscillator, allpass, and biquad are accurate 
         CHECK(std::isfinite(y));
         CHECK(std::abs(y) <= 1.15);
         ph = hba::dsp::frac(ph + inc);
+    }
+}
+
+namespace {
+// A PCM or extensible WAV file's bytes: a "fmt " chunk of `fmtSize` bytes, then "data".
+std::vector<unsigned char> pcmWav(std::uint16_t format, std::uint16_t channels, std::uint16_t bits,
+                                  const std::vector<unsigned char>& data, bool extensible = false) {
+    std::vector<unsigned char> out;
+    const auto le = [&out](std::uint32_t v, int n) {
+        for (int i = 0; i < n; ++i)
+            out.push_back(static_cast<unsigned char>((v >> (8 * i)) & 0xFFu));
+    };
+    const std::uint32_t fmtSize = extensible ? 40u : 16u;
+    out.insert(out.end(), {'R', 'I', 'F', 'F'});
+    le(4u + 8u + fmtSize + 8u + static_cast<std::uint32_t>(data.size()), 4);
+    out.insert(out.end(), {'W', 'A', 'V', 'E', 'f', 'm', 't', ' '});
+    le(fmtSize, 4);
+    le(extensible ? 0xFFFEu : format, 2);
+    le(channels, 2);
+    le(44100u, 4);
+    le(44100u * channels * bits / 8u, 4);
+    le(static_cast<std::uint32_t>(channels * bits / 8u), 2);
+    le(bits, 2);
+    if (extensible) {
+        le(22u, 2);    // cbSize
+        le(bits, 2);   // valid bits
+        le(0u, 4);     // channel mask
+        le(format, 2); // the sub-format GUID begins with the format code
+        out.insert(out.end(), std::size_t{14}, static_cast<unsigned char>(0));
+    }
+    out.insert(out.end(), {'d', 'a', 't', 'a'});
+    le(static_cast<std::uint32_t>(data.size()), 4);
+    out.insert(out.end(), data.begin(), data.end());
+    return out;
+}
+
+std::filesystem::path writeBytes(const std::vector<unsigned char>& bytes) {
+    const auto path =
+        std::filesystem::temp_directory_path() / ("hba_wave_" + std::to_string(std::random_device{}()) + ".wav");
+    std::ofstream out(path, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    return path;
+}
+} // namespace
+
+TEST_CASE("hba::core::readWav reads what the tools take in", "[core][wav]") {
+    SECTION("the studio's own float files") {
+        const auto path =
+            std::filesystem::temp_directory_path() / ("hba_wave_" + std::to_string(std::random_device{}()) + ".wav");
+        const std::vector<float> samples{0.25f, -0.25f, 0.5f, -0.5f, 0.0f, 1.0f};
+        REQUIRE(hba::core::writeWavFloat(path.string(), samples, 2, 48000));
+        const auto wav = hba::core::readWav(path.string());
+        std::filesystem::remove(path);
+        REQUIRE(wav.has_value());
+        CHECK(wav->channels == 2);
+        CHECK(wav->sampleRate == 48000);
+        CHECK(wav->interleaved == samples);
+    }
+    SECTION("16- and 24-bit PCM, plain or extensible") {
+        for (const bool extensible : {false, true}) {
+            const auto pcm16 = writeBytes(pcmWav(1, 1, 16, {0x00, 0x40, 0x00, 0x80}, extensible));
+            const auto a = hba::core::readWav(pcm16.string());
+            std::filesystem::remove(pcm16);
+            REQUIRE(a.has_value());
+            CHECK(a->sampleRate == 44100);
+            CHECK(a->interleaved == std::vector<float>{0.5f, -1.0f});
+            const auto pcm24 = writeBytes(pcmWav(1, 2, 24, {0x00, 0x00, 0xC0, 0x00, 0x00, 0x20, 0xFF}, extensible));
+            const auto b = hba::core::readWav(pcm24.string());
+            std::filesystem::remove(pcm24);
+            REQUIRE(b.has_value());
+            CHECK(b->channels == 2);
+            CHECK(b->interleaved == std::vector<float>{-0.5f, 0.25f}); // the odd byte left over is not a frame
+        }
+    }
+    SECTION("nothing it cannot read") {
+        CHECK_FALSE(hba::core::readWav("/nonexistent/hba.wav").has_value());
+        const auto pcm8 = writeBytes(pcmWav(1, 1, 8, {0x80, 0x80}));
+        CHECK_FALSE(hba::core::readWav(pcm8.string()).has_value());
+        std::filesystem::remove(pcm8);
+        auto noFmt = pcmWav(1, 1, 16, {0x00, 0x40});
+        std::memcpy(noFmt.data() + 12, "junk", 4); // the "fmt " chunk skipped as unknown
+        const auto junk = writeBytes(noFmt);
+        CHECK_FALSE(hba::core::readWav(junk.string()).has_value());
+        std::filesystem::remove(junk);
     }
 }
 

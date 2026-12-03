@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The editor's pictures draw every value as it plays (ui/src/played.h): at rest, the next hit as the routes and
+// Punch, Tight, Metal and Smack will play it. These check that against the engine itself: the harness's model runs
+// the real engine, so striking it (Main, full velocity) reports what the hit took.
+#include "../../ui/tools/fake_model.h"
+#include "played.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+using namespace sb;
+using namespace sb::ui;
+using Catch::Approx;
+
+namespace {
+
+// Strikes the model and compares the hit the engine reports with the one drawn at rest: the destinations read
+// at the hit, or with `everyParam` every parameter (for routes whose sources hold still while the hit sounds).
+void checkRestIsPlayed(FakeModel& model, bool everyParam) {
+    for (int i = 0; i < 12; ++i) // the last hit ends
+        model.refreshVisuals();
+    Context ctx(model);
+    const auto rest = restValues(ctx);
+    model.strike();
+    model.refreshVisuals();
+    const auto& t = model.visuals();
+    REQUIRE(t.active);
+    for (const auto& s : kParams) {
+        const auto dest = modDestFor(s.id);
+        if (!everyParam && (!dest || modDestInfo(*dest).timing != ModTiming::hit))
+            continue;
+        INFO(s.key);
+        const auto i = static_cast<std::size_t>(s.id);
+        CHECK(rest[i] == Approx(t.played[i]).margin(1.0e-4));
+    }
+    // While it sounds, the pictures read the engine's report.
+    CHECK(model.sounding());
+    const auto played = playedValues(ctx);
+    for (std::size_t i = 0; i < played.size(); ++i)
+        CHECK(played[i] == t.played[i]);
+}
+
+} // namespace
+
+TEST_CASE("The next hit the editor draws is the hit the engine plays", "[ui][played]") {
+    SECTION("every factory preset as it is") {
+        std::vector<std::filesystem::path> files;
+        for (const auto& entry : std::filesystem::directory_iterator(SB_PRESET_DIR))
+            if (entry.path().extension() == ".json")
+                files.push_back(entry.path());
+        std::sort(files.begin(), files.end());
+        REQUIRE(!files.empty());
+        for (const auto& file : files) {
+            INFO(file.filename().string());
+            FakeModel model;
+            REQUIRE(model.loadFile(file.string()));
+            checkRestIsPlayed(model, false);
+        }
+    }
+    SECTION("macros and Velocity through the routes, then the performance moves, on every parameter") {
+        FakeModel model;
+        model.setModRoute(4, ModRoute{ModSource::macro1, destOf(ParamId::bodyHz), 0.5f, {}});
+        model.setModRoute(5, ModRoute{ModSource::macro2, destOf(ParamId::drive), -0.4f, {}});
+        model.setModRoute(6, ModRoute{ModSource::macro1, destOf(ParamId::bodyPhase), 0.3f, {}});
+        model.setModRoute(7, ModRoute{ModSource::velocity, destOf(ParamId::punch), 0.25f, {}});
+        model.set(ParamId::macro1, 0.6f);
+        model.set(ParamId::macro2, 0.9f);
+        model.set(ParamId::tight, 0.5f);
+        model.set(ParamId::metal, 0.4f);
+        model.set(ParamId::smack, 0.3f);
+        checkRestIsPlayed(model, true);
+    }
+}

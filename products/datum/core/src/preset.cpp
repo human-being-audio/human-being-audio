@@ -145,6 +145,66 @@ void convertLegacy(Preset& out, const Json& root) {
     out.routes = defaultRoutes(readOld("velToPunch", 0.0f, 1.0f, kDefaultVelToPunch));
     out.params[ParamId::force] = 1.0f;
 }
+
+// The kick's curves and the kit's pattern: a preset's, and a session's on their own.
+void writeEnvelopesAndPattern(Json& j, const hba::dsp::EnvelopeCurve& pitchCurve,
+                              const hba::dsp::EnvelopeCurve& ampCurve, const ComposePattern& pattern) {
+    j["pitchCurve"] = encodeEnv(pitchCurve);
+    j["ampCurve"] = encodeEnv(ampCurve);
+
+    Json slots = Json::array();
+    for (const auto& sl : pattern.slots) {
+        slots.push_back({{"tune", cleanFloat(sl.tuneOffsetSt)},
+                         {"len", cleanFloat(sl.lengthScale)},
+                         {"click", cleanFloat(sl.clickScale)},
+                         {"drive", cleanFloat(sl.driveScale)},
+                         {"level", cleanFloat(sl.levelScale)}});
+    }
+    j["slots"] = std::move(slots);
+
+    Json steps = Json::array();
+    for (int i = 0; i < kMaxSeqSteps; ++i) {
+        const auto& st = pattern.steps[static_cast<std::size_t>(i)];
+        if (st.velocity > 0)
+            steps.push_back({{"i", i}, {"v", st.velocity}, {"s", st.slot}, {"r", st.ratchet}});
+    }
+    j["steps"] = std::move(steps);
+}
+
+void readEnvelopesAndPattern(const Json& j, hba::dsp::EnvelopeCurve& pitchCurve, hba::dsp::EnvelopeCurve& ampCurve,
+                             ComposePattern& pattern) {
+    decodeEnv(j, "pitchCurve", pitchCurve);
+    decodeEnv(j, "ampCurve", ampCurve);
+
+    if (j.contains("slots") && j["slots"].is_array()) {
+        for (std::size_t i = 0; i < std::min<std::size_t>(kKitSlots, j["slots"].size()); ++i) {
+            const auto& item = j["slots"][i];
+            if (!item.is_object())
+                continue;
+            auto& slot = pattern.slots[i];
+            slot.tuneOffsetSt = item.value("tune", slot.tuneOffsetSt);
+            slot.lengthScale = item.value("len", slot.lengthScale);
+            slot.clickScale = item.value("click", slot.clickScale);
+            slot.driveScale = item.value("drive", slot.driveScale);
+            slot.levelScale = item.value("level", slot.levelScale);
+        }
+    }
+    if (j.contains("steps") && j["steps"].is_array()) {
+        pattern.steps.fill({});
+        for (const auto& item : j["steps"]) {
+            if (!item.is_object())
+                continue;
+            const int idx = item.value("i", -1);
+            if (idx < 0 || idx >= kMaxSeqSteps)
+                continue;
+            auto& st = pattern.steps[static_cast<std::size_t>(idx)];
+            st.velocity = static_cast<std::uint8_t>(std::clamp(item.value("v", 0), 0, 127));
+            st.slot = static_cast<std::uint8_t>(std::clamp(item.value("s", 0), 0, kKitSlots - 1));
+            st.ratchet = static_cast<std::uint8_t>(std::clamp(item.value("r", 1), 1, 3));
+        }
+    }
+    sanitizePattern(pattern);
+}
 } // namespace
 
 std::string_view modCurveKey(int modulator) {
@@ -163,26 +223,7 @@ std::string serializePreset(const Preset& preset) {
     for (int m = 0; m < kModulatorCount; ++m)
         j[std::string(modCurveKey(m))] =
             cleanCurve(hba::core::writeCurveJson(preset.curves[static_cast<std::size_t>(m)]));
-    j["pitchCurve"] = encodeEnv(preset.pitchCurve);
-    j["ampCurve"] = encodeEnv(preset.ampCurve);
-
-    Json slots = Json::array();
-    for (const auto& sl : preset.pattern.slots) {
-        slots.push_back({{"tune", cleanFloat(sl.tuneOffsetSt)},
-                         {"len", cleanFloat(sl.lengthScale)},
-                         {"click", cleanFloat(sl.clickScale)},
-                         {"drive", cleanFloat(sl.driveScale)},
-                         {"level", cleanFloat(sl.levelScale)}});
-    }
-    j["slots"] = std::move(slots);
-
-    Json steps = Json::array();
-    for (int i = 0; i < kMaxSeqSteps; ++i) {
-        const auto& st = preset.pattern.steps[static_cast<std::size_t>(i)];
-        if (st.velocity > 0)
-            steps.push_back({{"i", i}, {"v", st.velocity}, {"s", st.slot}, {"r", st.ratchet}});
-    }
-    j["steps"] = std::move(steps);
+    writeEnvelopesAndPattern(j, preset.pitchCurve, preset.ampCurve, preset.pattern);
     return j.dump(4) + "\n";
 }
 
@@ -246,37 +287,7 @@ std::optional<Preset> parsePreset(std::string_view jsonText, std::string* errorO
             out.curves[static_cast<std::size_t>(m)] = *curve;
         }
 
-        decodeEnv(j, "pitchCurve", out.pitchCurve);
-        decodeEnv(j, "ampCurve", out.ampCurve);
-
-        if (j.contains("slots") && j["slots"].is_array()) {
-            for (std::size_t i = 0; i < std::min<std::size_t>(kKitSlots, j["slots"].size()); ++i) {
-                const auto& item = j["slots"][i];
-                if (!item.is_object())
-                    continue;
-                auto& slot = out.pattern.slots[i];
-                slot.tuneOffsetSt = item.value("tune", slot.tuneOffsetSt);
-                slot.lengthScale = item.value("len", slot.lengthScale);
-                slot.clickScale = item.value("click", slot.clickScale);
-                slot.driveScale = item.value("drive", slot.driveScale);
-                slot.levelScale = item.value("level", slot.levelScale);
-            }
-        }
-        if (j.contains("steps") && j["steps"].is_array()) {
-            out.pattern.steps.fill({});
-            for (const auto& item : j["steps"]) {
-                if (!item.is_object())
-                    continue;
-                const int idx = item.value("i", -1);
-                if (idx < 0 || idx >= kMaxSeqSteps)
-                    continue;
-                auto& st = out.pattern.steps[static_cast<std::size_t>(idx)];
-                st.velocity = static_cast<std::uint8_t>(std::clamp(item.value("v", 0), 0, 127));
-                st.slot = static_cast<std::uint8_t>(std::clamp(item.value("s", 0), 0, kKitSlots - 1));
-                st.ratchet = static_cast<std::uint8_t>(std::clamp(item.value("r", 1), 1, 3));
-            }
-        }
-        sanitizePattern(out.pattern);
+        readEnvelopesAndPattern(j, out.pitchCurve, out.ampCurve, out.pattern);
         return out;
     } catch (const std::exception& e) {
         fail(errorOut, e.what());
@@ -323,6 +334,25 @@ std::string serializeModCurves(const ModCurves& curves) {
     for (int m = 0; m < kModulatorCount; ++m)
         j[std::string(modCurveKey(m))] = hba::core::writeCurveJson(curves[static_cast<std::size_t>(m)]);
     return j.dump();
+}
+
+std::string serializeEnvelopesAndPattern(const Patch& patch) {
+    Json j = Json::object();
+    writeEnvelopesAndPattern(j, patch.pitchCurve, patch.ampCurve, patch.pattern);
+    return j.dump();
+}
+
+std::optional<Patch> parseEnvelopesAndPattern(std::string_view json) {
+    try {
+        const Json j = Json::parse(json);
+        if (!j.is_object())
+            return std::nullopt;
+        Patch out;
+        readEnvelopesAndPattern(j, out.pitchCurve, out.ampCurve, out.pattern);
+        return out;
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
 }
 
 } // namespace dt

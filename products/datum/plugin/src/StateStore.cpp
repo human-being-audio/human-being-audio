@@ -88,13 +88,8 @@ void StateStore::setMacroNames(const MacroNames& names) {
 }
 
 void StateStore::writeToTree(const AudioStateBundle& bundle) {
-    Preset wrapper;
-    wrapper.pitchCurve = bundle.pitchCurve;
-    wrapper.ampCurve = bundle.ampCurve;
-    wrapper.pattern = bundle.pattern;
-    wrapper.routes = bundle.routes;
-    wrapper.curves = bundle.curves;
-    state_.state.setProperty(kBundleProp, juce::String(serializePreset(wrapper)), nullptr);
+    // Each part once: the routes and the modulators' curves are not in the bundle.
+    state_.state.setProperty(kBundleProp, juce::String(serializeEnvelopesAndPattern(bundle)), nullptr);
     state_.state.setProperty(kRoutesProp, juce::String(serializeRoutes(bundle.routes)), nullptr);
     state_.state.setProperty(kCurvesProp, juce::String(serializeModCurves(bundle.curves)), nullptr);
 }
@@ -103,7 +98,7 @@ void StateStore::reloadFromState() {
     const auto& tree = state_.state;
     AudioStateBundle next;
     if (tree.hasProperty(kBundleProp)) {
-        if (auto parsed = parsePreset(text(tree, kBundleProp))) {
+        if (const auto parsed = parseEnvelopesAndPattern(text(tree, kBundleProp))) {
             next.pitchCurve = parsed->pitchCurve;
             next.ampCurve = parsed->ampCurve;
             next.pattern = parsed->pattern;
