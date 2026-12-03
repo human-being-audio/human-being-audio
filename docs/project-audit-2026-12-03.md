@@ -213,10 +213,8 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fix: assert the measured values with tolerances, or move them into the `tf-render` metrics.
 - Fixed: None is `[!mayfail]` any more. Each spec target is now a `CHECK_NOFAIL`, still reported but never fatal, and a hard `CHECK` holds today's measurement a little past where it is: Weight's octave +7.2 dB (held to 8.5), off-harmonic noise -4.5 dB (held to -3), Fit's crest range 0.96 dB (held to 0.6) and C1's mono low end -55.8 dB (held to -54). The comments carry the new figures.
 
-**53. Tract Form's and Cutline's test fakes are compiled into the shipping plugin.**
-- Where: [tract-form ui/CMakeLists.txt:8](../products/tract-form/ui/CMakeLists.txt#L8), [ui/CMakeLists.txt:12](../products/tract-form/ui/CMakeLists.txt#L12); [cutline ui/CMakeLists.txt:6](../products/cutline/ui/CMakeLists.txt#L6), [ui/CMakeLists.txt:10](../products/cutline/ui/CMakeLists.txt#L10), [ui/CMakeLists.txt:23-24](../products/cutline/ui/CMakeLists.txt#L23-L24)
-- `fake_model.cpp` is part of `tf_ui` and `cl_ui`, which the plugins link; Cutline's also bakes the source-tree `CL_PATTERNS_DIR`/`CL_FILLS_DIR` paths into `cl_ui`. Ligature keeps its fake in a separate `lg_ui_harness` library ([ligature ui/CMakeLists.txt:36](../products/ligature/ui/CMakeLists.txt#L36)); Valence and Livecut keep theirs under `ui/tools/`.
-- Fix: move both fakes into harness-only targets.
+**53. Tract Form's and Cutline's test fakes are compiled into the shipping plugin.** (fixed)
+- Fixed: Each fake moved to `ui/tools/` in a harness library (`tf_ui_harness`, `cl_ui_harness`, like Ligature's `lg_ui_harness`) that the snapshot tool and UI tests link and the plugin does not; Cutline's `CL_PATTERNS_DIR`/`CL_FILLS_DIR` moved with it.
 
 **54. Tract Form's preset fingerprint trusts a route map's stored count.** (fixed)
 - Fixed: The loop clamps the count to `kMaxMapPoints`. Defensive only: preset JSON already refuses maps over 16 points, so there is no test.
@@ -305,17 +303,13 @@ All items in this section are the owner's call: they set version numbers and wha
 - The plugin uses only `PadProgram::cut`. `mapPad`, `padCaptions`, `padZone`, `sameDiscreteState` and PadGate's program switching (`pending`, `programChanged`, `alwaysEngaged=false`) are reached from `tests/engine/PadProgramsTests.cpp` (808 lines), `EngineSettingsTests.cpp`, `FractureIntegrationTests.cpp`, `ImpactEffectsTests.cpp`, the one-off `tools/migrate_presets.py`, and `research/gain/render.cpp`, which calls `mapPad(PadProgram::rush, …)` and which CI builds.
 - Fix: cut PadProgram down to what the processor and research/gain use, and remove the dead tests. Delete or archive `migrate_presets.py`.
 
-**73. Livecut stores display state that nothing reads.**
-- Where: [DisplayState.h:56-63](../products/livecut-redux/src/DisplayState.h#L56-L63), [PluginProcessor.cpp:959-968](../products/livecut-redux/src/PluginProcessor.cpp#L959-L968), [PluginProcessor.cpp:1020-1024](../products/livecut-redux/src/PluginProcessor.cpp#L1020-L1024)
-- `resonatorRetuning`, `resonatorPending`, `requestedEffectRoute` and `effectRouteTransition` are stored each block and never read. With `spectralStatusText` removed in this change, `spectralFftSize`, `spectralHop` and `spectralAvailability` have no readers either.
-- Fix: drop the fields and their stores, which also saves atomic writes on the audio path.
+**73. Livecut stores display state that nothing reads.** (fixed)
+- Fixed: The seven fields are gone with their stores (`spectralAvailability`'s ran once a sample in the spectral path), and so are the four `DisplaySnapshot` fields that only fed them.
 
 ### Cutline
 
-**74. Cutline's telemetry fills fields the UI never reads.**
-- Where: [model.h:44](../products/cutline/ui/include/cl/ui/model.h#L44), [model.h:85](../products/cutline/ui/include/cl/ui/model.h#L85), [Telemetry.h:58-81](../products/cutline/plugin/src/Telemetry.h#L58-L81), [stage.cpp:1338](../products/cutline/ui/src/stage.cpp#L1338)
-- In `VisualsState`, `activePadProgram`, `midiPadMask`, `activeNotesLow`/`activeNotesHigh`, `lastBlockEvents` and `activityMask` are filled but no file under `ui/src` reads them. `ExportState::rendering` is never set, yet `stage.cpp` checks for it.
-- Fix: drop the fields and their audio-thread stores; either set `rendering` while an export runs or remove the state.
+**74. Cutline's telemetry fills fields the UI never reads.** (fixed)
+- Fixed: The six fields are gone with their stores, as are the engine's per-block activity mask and event count, which fed only them. `ExportState::rendering` is removed with its check, since `renderExport` writes the file on the message thread before it returns and no frame can draw it; a long WAV clip still holds the editor (9 s for sixteen bars at half rate and 20 BPM), which `OfflineWavWorker`, as in Datum, would fix at the cost of the drag rendering afresh.
 
 **75. A Cutline matrix route change outside a matrix edit records no undo step.** (fixed)
 - Fixed: `setModRoute` records its own undo step when no matrix edit is open; kit drags open one, so a drag is still one step. Tested.
@@ -325,10 +319,8 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### Lineage
 
-**77. `ln-plugin-snapshot` is built but used by nothing.**
-- Where: [plugin/CMakeLists.txt:72-74](../products/lineage/plugin/CMakeLists.txt#L72-L74), [tools/snapshot.cpp](../products/lineage/plugin/tools/snapshot.cpp)
-- No test, script, workflow or doc refers to it.
-- Fix: delete the target and the source, or register it as a test or document its use.
+**77. `ln-plugin-snapshot` is built but used by nothing.** (fixed)
+- Fixed: Nothing in the repository (workflows, docs, skills, factory scripts) used it, so the target and its source are deleted.
 
 ### Continuum
 

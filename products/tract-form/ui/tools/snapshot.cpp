@@ -1,8 +1,8 @@
 // tf-ui-snapshot <out.png> [preset.json] [focus] [tab] [width height]
 // tf-ui-snapshot --script FILE [--no-shots] [preset.json]
 // Renders or drives the editor without a window. The script language is the kit's (hba/kit/script.h).
+#include "fake_model.h"
 #include "tf/ui/editor.h"
-#include "tf/ui/fake_model.h"
 
 #include <hba/kit/script.h>
 

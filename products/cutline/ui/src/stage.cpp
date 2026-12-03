@@ -1335,8 +1335,7 @@ class Stage final : public Panel {
         hba::kit::DragOut::Status s;
         const auto state = ctx.model.exportState(kind);
         s.ready = state == ExportState::ready;
-        s.working = state == ExportState::rendering;
-        s.failed = state == ExportState::failed;
+        s.failed = state == ExportState::failed; // never `working`: the render is done before the click returns
         // The clip's bars as the file has them: the pattern, or the fill's cycle with it (clipBars).
         const int bars = clipBars(ctx.model.setParams(), ctx.model.groove().bank);
         s.detail = std::to_string(bars) + (bars == 1 ? " bar" : " bars");

@@ -956,16 +956,11 @@ void LivecutAudioProcessor::renderSpectralOutput(const livecut::spectral::Result
     delayedDisplay = packet.display;
     haveDelayedDisplay = true;
     processingRunning = context.running;
-    display.spectralAvailability = result.availability;
 }
 
 void LivecutAudioProcessor::publishSpectralConfiguration() {
     display.spectralConfigured = stream->spectralEnabled;
     display.spectralFault = livecut::spectral::Fault::none;
-    display.spectralAvailability =
-        stream->spectralEnabled ? livecut::spectral::Availability::waiting : livecut::spectral::Availability::disabled;
-    display.spectralFftSize = stream->spectral ? stream->spectral->configuration().size : 0;
-    display.spectralHop = stream->spectral ? stream->spectral->configuration().hop : 0;
     display.spectralDelay = stream->spectral ? stream->spectral->latency() : 0;
     display.transformEligible = display.attackApplied = display.reverseApplied = display.transformIneligible = 0;
     display.transformReason = livecut::DisplayState::TransformReason::off;
@@ -998,11 +993,7 @@ livecut::spectral::DisplaySnapshot LivecutAudioProcessor::sourceDisplay() const 
     result.fractureVoices = static_cast<int>(fracture.activeVoices);
     result.fractureTapeSpeed = fracture.tapeSpeed;
     result.resonatorState = static_cast<int>(resonator.state);
-    result.resonatorRetuning = resonator.retuning;
-    result.resonatorPending = resonator.pending;
     result.effectRoute = static_cast<int>(route.active);
-    result.requestedEffectRoute = static_cast<int>(route.requested);
-    result.effectRouteTransition = route.transitioning;
     return result;
 }
 
@@ -1017,11 +1008,7 @@ void LivecutAudioProcessor::publishSourceDisplay(const livecut::spectral::Displa
     display.fractureVoices = source.fractureVoices;
     display.fractureTapeSpeed = source.fractureTapeSpeed;
     display.resonatorState = static_cast<livecut::engine::Resonator::State>(source.resonatorState);
-    display.resonatorRetuning = source.resonatorRetuning;
-    display.resonatorPending = source.resonatorPending;
     display.effectRoute = static_cast<livecut::engine::EffectRoute>(source.effectRoute);
-    display.requestedEffectRoute = static_cast<livecut::engine::EffectRoute>(source.requestedEffectRoute);
-    display.effectRouteTransition = source.effectRouteTransition;
     display.phraseBars = source.phraseBars;
     display.unitsPerBar = source.unitsPerBar;
     display.blockStart = source.blockStart;

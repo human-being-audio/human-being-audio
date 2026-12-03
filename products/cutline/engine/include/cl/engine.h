@@ -26,14 +26,6 @@ struct Transport {
     bool playing = false;
 };
 
-enum ActivityBit : std::uint8_t {
-    kActNote = 1u << 0u,
-    kActCc = 1u << 1u,
-    kActPad = 1u << 2u,
-    kActSlice = 1u << 3u,
-    kActClip = 1u << 4u,
-};
-
 // Where the engine is in the active scene's pattern.
 struct PlayPosition {
     std::int64_t absBar = 0;  // floor(beat * rate / 4); beat = the transport minus Shift, never below 0
@@ -119,8 +111,6 @@ class Engine {
     std::array<float, kDrumLaneCount> laneHitFlashes() const noexcept CL_NONBLOCKING;
     std::uint64_t activeNotesLowMask() const noexcept CL_NONBLOCKING;
     std::uint64_t activeNotesHighMask() const noexcept CL_NONBLOCKING;
-    int lastBlockEventCount() const noexcept CL_NONBLOCKING;
-    std::uint8_t lastActivityMask() const noexcept CL_NONBLOCKING;
     bool isPlaying() const noexcept CL_NONBLOCKING;
 
   private:

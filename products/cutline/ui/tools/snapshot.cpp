@@ -3,8 +3,8 @@
 // cl-ui-snapshot --script FILE [--no-shots] [preset.json]
 // Renders or drives the editor without a window, with the real engine playing inside the model. The script language
 // is the kit's (hba/kit/script.h); "note on" starts the transport from bar 1 and "note off" stops it.
+#include "fake_model.h"
 #include "cl/ui/editor.h"
-#include "cl/ui/fake_model.h"
 
 #include <hba/kit/script.h>
 #include <hba/kit/shell.h>

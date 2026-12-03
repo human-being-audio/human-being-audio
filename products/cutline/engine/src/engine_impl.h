@@ -196,8 +196,6 @@ struct Engine::Impl {
     PlayPosition pos{};
     double lastLanePpq = 0.0;
     std::array<float, kDrumLaneCount> laneFlashes{};
-    int lastEventCount = 0;
-    std::uint8_t activityMask = 0;
     bool playingState = false;
 
     AuditionSynth audition{};

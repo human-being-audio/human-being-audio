@@ -68,7 +68,3 @@ target_link_libraries(Lineage
         ln_ui_brand
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
-
-add_executable(ln-plugin-snapshot tools/snapshot.cpp)
-hba_build_for_host_only(ln-plugin-snapshot)
-target_link_libraries(ln-plugin-snapshot PRIVATE Lineage ln_warnings)

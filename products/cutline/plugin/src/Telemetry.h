@@ -36,10 +36,8 @@ class Telemetry {
         snapshot_.heldNotes = engine.activeHeldNotes();
         snapshot_.activeScene = engine.activeScene();
         snapshot_.pendingScene = engine.pendingScene();
-        snapshot_.activePadProgram = engine.activePadProgram();
         snapshot_.pendingPadProgram = engine.pendingPadProgram();
         snapshot_.padEngaged = engine.padEngaged();
-        snapshot_.midiPadMask = engine.midiPadMask();
         snapshot_.capturedClipCount = engine.capturedClipCount();
         snapshot_.bpm = bpm;
         snapshot_.ppq = engine.hostPpq();
@@ -55,10 +53,6 @@ class Telemetry {
         snapshot_.peakLeft = std::max(snapshot_.peakLeft, heldPeakL_);
         snapshot_.peakRight = std::max(snapshot_.peakRight, heldPeakR_);
         heldPeakL_ = heldPeakR_ = 0.0f;
-        snapshot_.activeNotesLow = engine.activeNotesLowMask();
-        snapshot_.activeNotesHigh = engine.activeNotesHighMask();
-        snapshot_.lastBlockEvents = engine.lastBlockEventCount();
-        snapshot_.activityMask |= engine.lastActivityMask();
         snapshot_.playing = engine.isPlaying();
     }
 
@@ -69,16 +63,13 @@ class Telemetry {
         if (!scoped.isLocked())
             return;
         snapshot_.playing = false;
-        snapshot_.activeNotesLow = snapshot_.activeNotesHigh = 0;
-        snapshot_.lastBlockEvents = 0;
     }
 
-    // Message thread: copies latest snapshot for rendering and resets latched activity bits. The slicer plan is
-    // copied only when `out` does not already hold this revision of it.
+    // Message thread: copies latest snapshot for rendering and resets the held peaks. The slicer plan is copied only
+    // when `out` does not already hold this revision of it.
     void read(ui::Visuals& out) const {
         const juce::SpinLock::ScopedLockType scoped(lock_);
         copyTo(out);
-        snapshot_.activityMask = 0;
         snapshot_.peakLeft = snapshot_.peakRight = 0.0f;
     }
 

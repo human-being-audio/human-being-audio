@@ -5,11 +5,9 @@ add_embedded_resources(tf_ui_brand "tf_brand.h" "tf::ui::brand"
 # The interface, built on the studio kit (modules/visage-ui, hba_studio_kit).
 add_library(tf_ui STATIC
     include/tf/ui/editor.h
-    include/tf/ui/fake_model.h
     include/tf/ui/model.h
     src/deck.cpp
     src/editor.cpp
-    src/fake_model.cpp
     src/graph_curves.cpp
     src/kit_model.cpp
     src/pages.cpp
@@ -20,6 +18,12 @@ target_include_directories(tf_ui PUBLIC include)
 target_compile_features(tf_ui PUBLIC cxx_std_20)
 target_link_libraries(tf_ui PUBLIC tf_core hba_visage_ui hba_studio_kit PRIVATE hba_dsp visage tf_warnings)
 
+# The off-screen harness: a model with canned visuals and real parameters, routes and curves, for the snapshot tool
+# and the UI tests. The plugin links tf_ui only, so the harness never ships.
+add_library(tf_ui_harness STATIC tools/fake_model.cpp tools/fake_model.h)
+hba_build_for_host_only(tf_ui_harness)
+target_include_directories(tf_ui_harness PUBLIC tools)
+target_link_libraries(tf_ui_harness PUBLIC tf_ui PRIVATE tf_warnings)
 add_executable(tf-ui-snapshot tools/snapshot.cpp)
 hba_build_for_host_only(tf-ui-snapshot)
-target_link_libraries(tf-ui-snapshot PRIVATE tf_ui tf_warnings)
+target_link_libraries(tf-ui-snapshot PRIVATE tf_ui_harness tf_warnings)

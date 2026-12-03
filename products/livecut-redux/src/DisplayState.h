@@ -53,14 +53,11 @@ struct DisplayState {
     std::atomic<double> fractureTapeSpeed { 0.0 };
 
     std::atomic<engine::Resonator::State> resonatorState { engine::Resonator::State::ready };
-    std::atomic<bool> resonatorRetuning { false }, resonatorPending { false }, effectRouteTransition { false };
     std::atomic<engine::EffectRoute> effectRoute { engine::EffectRoute::impactResonatorFrequency };
-    std::atomic<engine::EffectRoute> requestedEffectRoute { engine::EffectRoute::impactResonatorFrequency };
 
-    std::atomic<spectral::Availability> spectralAvailability { spectral::Availability::disabled };
     std::atomic<spectral::Fault> spectralFault { spectral::Fault::none };
     std::atomic<bool> spectralConfigured { false };
-    std::atomic<int> spectralFftSize { 0 }, spectralHop { 0 }, spectralDelay { 0 };
+    std::atomic<int> spectralDelay{0};
 
     static_assert (std::atomic<Status>::is_always_lock_free);
     static_assert (std::atomic<double>::is_always_lock_free);

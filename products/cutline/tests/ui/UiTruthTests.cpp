@@ -2,13 +2,13 @@
 // The editor's pictures are what plays. Each test computes what a picture draws, with the editor's own functions and
 // the values the editor resolves with (Model::playedParams: the routes applied as the engine reads them), and plays
 // the same preset through the engine, then compares them.
+#include "fake_model.h"
 #include "grid_edit.h"
 
 #include "cl/engine.h"
 #include "cl/groove_state.h"
 #include "cl/hits.h"
 #include "cl/preset.h"
-#include "cl/ui/fake_model.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

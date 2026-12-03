@@ -2,8 +2,8 @@
 // The kit draws each route's reach bar on a control's rail from Model::moved: where the engine takes the
 // value. Tract Form's octave destinations sit on power-skewed rails, where a share of the range in octaves
 // is not a share of the rail.
+#include "fake_model.h"
 #include "tf/modulation.h"
-#include "tf/ui/fake_model.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

@@ -52,10 +52,8 @@ struct VisualsState {
     HeldNotes heldNotes{};
     int activeScene = 0;
     int pendingScene = -1;
-    int activePadProgram = 0;
     int pendingPadProgram = -1;
     bool padEngaged = false;
-    std::uint8_t midiPadMask = 0;
     int capturedClipCount = 0;
     double bpm = 172.0;
     double ppq = 0.0; // the host's position at the last block (quarter notes): the Motion modulators' clock
@@ -66,10 +64,6 @@ struct VisualsState {
     std::array<hba::dsp::LaneTime, kMotionCount> motionTime{};
     std::array<float, kMotionCount> motionSend{};
     std::array<float, kDrumLaneCount> laneFlash{};
-    std::uint64_t activeNotesLow = 0;
-    std::uint64_t activeNotesHigh = 0;
-    int lastBlockEvents = 0;
-    std::uint8_t activityMask = 0;
     bool playing = false;
     float peakLeft = 0.0f, peakRight = 0.0f; // the audition kit's output, sample peaks since the last read
 };
@@ -81,8 +75,9 @@ struct Visuals : VisualsState {
 };
 
 // A file handed to the host by dragging the stage's corner: the clip as MIDI, or the audition kit playing it as WAV.
+// renderExport writes the file before it returns, on the thread that draws, so no frame sees a render in progress.
 enum class ExportKind : std::uint8_t { midi, wav };
-enum class ExportState : std::uint8_t { idle, rendering, ready, failed };
+enum class ExportState : std::uint8_t { idle, ready, failed };
 
 class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
   public:
