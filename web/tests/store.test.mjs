@@ -4,12 +4,16 @@ import { PRODUCT_SLUGS, STUDIO } from "../lib/catalog.mjs";
 import { createCheckout, storeUnavailable } from "../lib/checkout.mjs";
 import {
   BUNDLE,
+  EDITION,
+  EDITION_SLUGS,
   PAID_SLUGS,
   checkoutHref,
   isStoreDownload,
+  nameOf,
   parseSelection,
   polarApi,
   polarProductIds,
+  storeKey,
 } from "../lib/store.mjs";
 
 const free = PRODUCT_SLUGS.filter((slug) => STUDIO.products[slug].tier === "free");
@@ -19,6 +23,22 @@ test("studio.json splits the catalogue into a free tier and priced paid products
   assert.equal(free.length + PAID_SLUGS.length, PRODUCT_SLUGS.length);
   for (const slug of PAID_SLUGS) assert.ok(STUDIO.products[slug].price > 0, slug);
   assert.ok(STUDIO.store.bundle.price > 0);
+});
+
+test("every paid plugin names the first All Plugins edition that includes it", () => {
+  assert.ok(Number.isInteger(EDITION) && EDITION >= 2027);
+  for (const slug of PAID_SLUGS) assert.ok(Number.isInteger(STUDIO.products[slug].firstEdition), slug);
+  for (const slug of free) assert.equal(STUDIO.products[slug].firstEdition, undefined, slug);
+  assert.ok(EDITION_SLUGS.length > 0);
+  for (const slug of PAID_SLUGS) {
+    assert.equal(EDITION_SLUGS.includes(slug), STUDIO.products[slug].firstEdition <= EDITION, slug);
+  }
+});
+
+test("the bundle sells as the edition on sale, keyed by its year", () => {
+  assert.equal(storeKey(BUNDLE), "edition-" + EDITION);
+  assert.equal(nameOf(BUNDLE), STUDIO.store.bundle.name + " " + EDITION);
+  for (const slug of PAID_SLUGS) assert.equal(storeKey(slug), slug);
 });
 
 test("only a paid product's macOS and Windows installers come from the store", () => {
@@ -42,7 +62,7 @@ test("store configuration defaults to the sandbox and tolerates a bad product ma
   assert.equal(polarApi({}), "https://sandbox-api.polar.sh/v1");
   assert.equal(polarApi({ POLAR_SERVER: "production" }), "https://api.polar.sh/v1");
   assert.deepEqual(polarProductIds({ POLAR_PRODUCT_IDS: "{not json" }), {});
-  assert.deepEqual(polarProductIds({ POLAR_PRODUCT_IDS: '{"bundle":"p1"}' }), { bundle: "p1" });
+  assert.deepEqual(polarProductIds({ POLAR_PRODUCT_IDS: '{"edition-2027":"p1"}' }), { "edition-2027": "p1" });
 });
 
 test("a checkout is one product, versioned, and returns Polar's hosted URL", async () => {

@@ -13,6 +13,21 @@ PRODUCTS = STUDIO["products"]
 # A paid product's installers for these platforms are sold through the store and never
 # published on GitHub; its other assets (Linux, release.json, SHA256SUMS) stay public.
 STORE_PLATFORMS = tuple(STUDIO["store"]["storePlatforms"])
+# The All Plugins bundle sells in yearly editions. A paid product belongs to every edition from its
+# firstEdition on, so an edition holds the catalogue up to the end of its year and its buyers keep
+# getting updates to those products afterwards. EDITION is the one on sale.
+EDITION = STUDIO["store"]["bundle"]["edition"]
+
+
+def edition_key(year):
+    """An edition's key in POLAR_BENEFITS, and in the website's POLAR_PRODUCT_IDS."""
+    return f"edition-{year}"
+
+
+def edition_products(year):
+    """The paid products in the edition of `year`, in catalogue order."""
+    return [slug for slug, settings in PRODUCTS.items()
+            if settings["tier"] == "paid" and settings["firstEdition"] <= year]
 
 
 def assets(stem):

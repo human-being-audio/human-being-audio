@@ -1,14 +1,20 @@
 """Deliver signed installers through the Polar store.
 
     store.py deliver <product> FILE...
-    store.py deliver-bundle FILE...
+    store.py deliver-bundle [--edition YEAR] FILE...
+    store.py open-edition YEAR
 
-`deliver` uploads each FILE, a paid product's installer, to Polar and adds it to the downloadables
-benefit of the product and of the bundle, so buyers of either see the new version in their customer
-portal. `deliver-bundle` uploads the All Plugins installers (bundle.py) and adds them to the bundle's
-benefit only. Earlier versions stay listed. Reads POLAR_ACCESS_TOKEN (scopes files:write, benefits:read, benefits:write),
-POLAR_SERVER ("production"; anything else is the sandbox) and POLAR_BENEFITS, a JSON object
-mapping each paid product slug and "bundle" to its benefit id. Standard library only.
+The All Plugins bundle sells in yearly editions, each with its own downloadables benefit; a paid
+product belongs to every edition from its firstEdition on. `deliver` uploads each FILE, a paid
+product's installer, and adds it to the product's benefit and to every edition that holds the
+product, so buyers of the product and of those editions see the new version in their customer
+portal. `deliver-bundle` uploads one edition's All Plugins installers (bundle.py; the edition on
+sale by default) to that edition's benefit only. `open-edition` fills a new edition's benefit with
+every installer its products' own buyers have: run it once after creating the edition in Polar,
+before it goes on sale. Earlier versions stay listed. Reads POLAR_ACCESS_TOKEN (scopes files:write,
+benefits:read, benefits:write), POLAR_SERVER ("production"; anything else is the sandbox) and
+POLAR_BENEFITS, a JSON object mapping each paid product slug and each edition-<year> to its
+benefit id. Standard library only.
 """
 import argparse
 import base64
@@ -17,6 +23,7 @@ import json
 import mimetypes
 import os
 from pathlib import Path
+import re
 import sys
 import urllib.request
 
@@ -27,6 +34,7 @@ POLAR_VERSION = "2026-10"
 # Polar's own uploader sends 10 MB parts in order; S3 wants >= 5 MiB for every part but the last.
 PART_BYTES = 10_000_000
 APIS = {"production": "https://api.polar.sh/v1", "sandbox": "https://sandbox-api.polar.sh/v1"}
+EDITION_KEY = re.compile(r"edition-(\d{4})")
 
 
 def b64sha256(data):
@@ -94,11 +102,15 @@ class Polar:
             raise RuntimeError(f"Polar did not accept {path.name}: {finished!r}")
         return created["id"]
 
-    def attach(self, benefit_id, file_ids):
+    def downloadables(self, benefit_id):
+        """A downloadables benefit's properties: its file ids, and which of them are archived."""
         benefit = self.call("GET", f"/benefits/{benefit_id}")
         if benefit.get("type") != "downloadables":
             raise RuntimeError(f"Benefit {benefit_id} is {benefit.get('type')!r}, not downloadables")
-        properties = benefit.get("properties") or {}
+        return benefit.get("properties") or {}
+
+    def attach(self, benefit_id, file_ids):
+        properties = self.downloadables(benefit_id)
         files = list(properties.get("files") or [])
         files += [file_id for file_id in file_ids if file_id not in files]
         # Earlier versions stay listed: dropping a file id may withdraw it from past buyers.
@@ -107,11 +119,24 @@ class Polar:
             "properties": {"files": files, "archived": properties.get("archived") or {}}})
 
 
-def benefits_for(slug, mapping):
-    missing = [key for key in (slug, "bundle") if not mapping.get(key)]
+def editions_for(slug, mapping):
+    """The editions holding a paid product: each from its firstEdition through the one on sale, which
+    must all have a benefit, and any later edition already set up in POLAR_BENEFITS."""
+    first = release.PRODUCTS[slug]["firstEdition"]
+    years = set(range(first, max(first, release.EDITION) + 1))
+    years |= {int(match[1]) for key in mapping if (match := EDITION_KEY.fullmatch(key)) and int(match[1]) >= first}
+    return [release.edition_key(year) for year in sorted(years)]
+
+
+def require(mapping, keys):
+    missing = [key for key in keys if not mapping.get(key)]
     if missing:
         raise ValueError("POLAR_BENEFITS has no benefit for " + ", ".join(missing))
-    return [mapping[slug], mapping["bundle"]]
+    return [mapping[key] for key in keys]
+
+
+def benefits_for(slug, mapping):
+    return require(mapping, [slug, *editions_for(slug, mapping)])
 
 
 def deliver(slug, files, polar, mapping):
@@ -124,16 +149,30 @@ def deliver(slug, files, polar, mapping):
     return file_ids
 
 
-def deliver_bundle(files, polar, mapping):
-    """The All Plugins installers go to the bundle's benefit alone: a single product's buyers
-    did not buy them."""
-    strays = [Path(path).name for path in files if not bundle.is_bundle_file(Path(path).name)]
+def deliver_bundle(files, polar, mapping, edition=release.EDITION):
+    """An edition's All Plugins installers go to that edition's benefit alone: a single product's
+    buyers, and other editions' buyers, did not buy them."""
+    strays = [Path(path).name for path in files if not bundle.is_bundle_file(Path(path).name, edition)]
     if strays:
-        raise ValueError("Not All Plugins installers: " + ", ".join(strays))
-    if not mapping.get("bundle"):
-        raise ValueError("POLAR_BENEFITS has no benefit for bundle")
+        raise ValueError(f"Not {bundle.title(edition)} installers: " + ", ".join(strays))
+    target, = require(mapping, [release.edition_key(edition)])
     file_ids = [polar.upload(Path(path)) for path in files]
-    polar.attach(mapping["bundle"], file_ids)
+    polar.attach(target, file_ids)
+    return file_ids
+
+
+def open_edition(edition, polar, mapping):
+    """Give a new edition every installer its products' own buyers can download, so it starts with
+    the whole catalogue; later releases reach it through `deliver`. Archived files stay out."""
+    products = release.edition_products(edition)
+    *sources, target = require(mapping, [*products, release.edition_key(edition)])
+    file_ids = []
+    for benefit_id in sources:
+        properties = polar.downloadables(benefit_id)
+        archived = properties.get("archived") or {}
+        file_ids += [file_id for file_id in properties.get("files") or []
+                     if not archived.get(file_id) and file_id not in file_ids]
+    polar.attach(target, file_ids)
     return file_ids
 
 
@@ -143,14 +182,21 @@ def main():
     product = commands.add_parser("deliver")
     product.add_argument("slug", choices=release.PRODUCTS)
     product.add_argument("files", nargs="+", type=Path)
-    commands.add_parser("deliver-bundle").add_argument("files", nargs="+", type=Path)
+    bundled = commands.add_parser("deliver-bundle")
+    bundled.add_argument("--edition", type=int, default=release.EDITION)
+    bundled.add_argument("files", nargs="+", type=Path)
+    commands.add_parser("open-edition").add_argument("edition", type=int)
     args = parser.parse_args()
     mapping = json.loads(os.environ.get("POLAR_BENEFITS") or "{}")
     polar = Polar(os.environ.get("POLAR_ACCESS_TOKEN"), os.environ.get("POLAR_SERVER", "sandbox"))
+    if args.command == "open-edition":
+        file_ids = open_edition(args.edition, polar, mapping)
+        print(f"{bundle.title(args.edition)}: {len(file_ids)} installers from its products", file=sys.stderr)
+        return
     if args.command == "deliver":
         file_ids = deliver(args.slug, args.files, polar, mapping)
     else:
-        file_ids = deliver_bundle(args.files, polar, mapping)
+        file_ids = deliver_bundle(args.files, polar, mapping, args.edition)
     for path, file_id in zip(args.files, file_ids):
         print(f"{path.name}: Polar file {file_id}", file=sys.stderr)
 

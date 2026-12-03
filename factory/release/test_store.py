@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 import bundle
 import release
@@ -11,13 +12,16 @@ import store
 
 PAID = next(slug for slug, s in release.PRODUCTS.items() if s["tier"] == "paid")
 FREE = next(slug for slug, s in release.PRODUCTS.items() if s["tier"] == "free")
+YEAR = release.EDITION
+EDITION = release.edition_key(YEAR)
 
 
 class FakePolar:
     """Records every request and answers like Polar's files and benefits endpoints."""
 
-    def __init__(self, benefit_files=None):
+    def __init__(self, benefit_files=None, archived=None):
         self.requests = []
+        self.archived = archived or {}
         self.uploads = {}
         self.benefits = {}
         self.benefit_files = benefit_files or {}
@@ -43,7 +47,8 @@ class FakePolar:
         if method == "GET":
             files = self.benefit_files.get(benefit_id, [])
             return 200, {}, json.dumps({"id": benefit_id, "type": "downloadables",
-                                        "properties": {"files": files, "archived": {}}}).encode()
+                                        "properties": {"files": files,
+                                                       "archived": self.archived.get(benefit_id, {})}}).encode()
         if method == "PATCH":
             self.benefits[benefit_id] = payload
             return 200, {}, b"{}"
@@ -67,9 +72,9 @@ class DeliverTests(unittest.TestCase):
             path = Path(self.tmp.name) / name
             path.write_bytes(bytes(range(256)) * (size // 256) + bytes(size % 256))
             self.files.append(path)
-        self.mapping = {PAID: "benefit-product", "bundle": "benefit-bundle"}
+        self.mapping = {PAID: "benefit-product", EDITION: "benefit-edition"}
 
-    def test_uploads_every_part_with_its_checksum_and_adds_files_to_both_benefits(self):
+    def test_uploads_every_part_with_its_checksum_and_adds_files_to_product_and_edition(self):
         fake = FakePolar(benefit_files={"benefit-product": ["old-file"]})
         polar = store.Polar("polar_oat_test", "sandbox", send=fake)
         old_part = store.PART_BYTES
@@ -94,7 +99,7 @@ class DeliverTests(unittest.TestCase):
             self.assertEqual(headers["Authorization"], "Bearer polar_oat_test")
             self.assertEqual(headers["Polar-Version"], store.POLAR_VERSION)
         self.assertEqual(fake.benefits["benefit-product"]["properties"]["files"], ["old-file", "file-1", "file-2"])
-        self.assertEqual(fake.benefits["benefit-bundle"]["properties"]["files"], ["file-1", "file-2"])
+        self.assertEqual(fake.benefits["benefit-edition"]["properties"]["files"], ["file-1", "file-2"])
 
     def test_free_product_and_missing_benefits_upload_nothing(self):
         fake = FakePolar()
@@ -120,29 +125,61 @@ class DeliverTests(unittest.TestCase):
         self.assertFalse(any(url.endswith("/uploaded") for _, url, _, _ in fake.requests))
         self.assertEqual(fake.benefits, {})
 
-    def test_bundle_installers_go_to_the_bundle_benefit_alone(self):
-        fake = FakePolar(benefit_files={"benefit-bundle": ["old-bundle"]})
-        polar = store.Polar("t", "sandbox", send=fake)
+    def test_a_release_reaches_every_edition_from_the_products_first(self):
+        mapping = {PAID: "product", release.edition_key(YEAR - 1): "older", EDITION: "now",
+                   release.edition_key(YEAR + 1): "next"}
+        self.assertEqual(release.PRODUCTS[PAID]["firstEdition"], YEAR)
+        self.assertEqual(store.benefits_for(PAID, mapping), ["product", "now", "next"])
+        with mock.patch.dict(release.PRODUCTS[PAID], firstEdition=YEAR - 1):
+            self.assertEqual(store.benefits_for(PAID, mapping), ["product", "older", "now", "next"])
+            with self.assertRaisesRegex(ValueError, release.edition_key(YEAR - 1)):
+                store.benefits_for(PAID, {k: v for k, v in mapping.items() if v != "older"})
+        with mock.patch.dict(release.PRODUCTS[PAID], firstEdition=YEAR + 1):
+            self.assertEqual(store.benefits_for(PAID, mapping), ["product", "next"])
+            with self.assertRaises(ValueError):
+                store.benefits_for(PAID, {PAID: "product", EDITION: "now"})
+
+    def bundle_files(self, edition):
         files = []
-        for name in release.assets(bundle.stem("2026.12.2")).values():
+        for name in release.assets(bundle.stem("2026.12.2", edition)).values():
             path = Path(self.tmp.name) / name
             path.write_bytes(name.encode())
             files.append(path)
-        file_ids = store.deliver_bundle(files, polar, self.mapping)
-        self.assertEqual(file_ids, ["file-1", "file-2", "file-3"])
-        self.assertEqual(list(fake.benefits), ["benefit-bundle"])
-        self.assertEqual(fake.benefits["benefit-bundle"]["properties"]["files"], ["old-bundle"] + file_ids)
+        return files
 
-    def test_bundle_delivery_refuses_a_products_installer_or_a_missing_benefit(self):
+    def test_bundle_installers_go_to_their_editions_benefit_alone(self):
+        fake = FakePolar(benefit_files={"benefit-edition": ["old-bundle"]})
+        polar = store.Polar("t", "sandbox", send=fake)
+        file_ids = store.deliver_bundle(self.bundle_files(YEAR), polar, self.mapping)
+        self.assertEqual(file_ids, ["file-1", "file-2", "file-3"])
+        self.assertEqual(list(fake.benefits), ["benefit-edition"])
+        self.assertEqual(fake.benefits["benefit-edition"]["properties"]["files"], ["old-bundle"] + file_ids)
+
+    def test_bundle_delivery_refuses_other_files_editions_or_a_missing_benefit(self):
         fake = FakePolar()
         polar = store.Polar("t", "sandbox", send=fake)
         with self.assertRaisesRegex(ValueError, self.files[0].name):
             store.deliver_bundle(self.files, polar, self.mapping)
-        bundle_file = Path(self.tmp.name) / release.assets(bundle.stem("2026.12.2"))["macos"]
-        bundle_file.write_bytes(b"pkg")
-        with self.assertRaises(ValueError):
-            store.deliver_bundle([bundle_file], polar, {PAID: "only-product"})
+        with self.assertRaisesRegex(ValueError, str(YEAR + 1)):
+            store.deliver_bundle(self.bundle_files(YEAR + 1), polar, self.mapping)
+        with self.assertRaisesRegex(ValueError, EDITION):
+            store.deliver_bundle(self.bundle_files(YEAR), polar, {PAID: "only-product"})
         self.assertEqual(fake.requests, [])
+
+    def test_a_new_edition_starts_with_every_installer_its_products_buyers_have(self):
+        products = release.edition_products(YEAR)
+        mapping = {slug: "b-" + slug for slug in products} | {EDITION: "b-edition"}
+        fake = FakePolar(benefit_files={"b-" + products[0]: ["f1", "f2"], "b-" + products[1]: ["f3", "f1"],
+                                        "b-edition": ["kept"]},
+                         archived={"b-" + products[1]: {"f3": True}})
+        polar = store.Polar("t", "sandbox", send=fake)
+        self.assertEqual(store.open_edition(YEAR, polar, mapping), ["f1", "f2"])
+        self.assertEqual(list(fake.benefits), ["b-edition"])
+        self.assertEqual(fake.benefits["b-edition"]["properties"]["files"], ["kept", "f1", "f2"])
+        before = len(fake.requests)
+        with self.assertRaisesRegex(ValueError, products[0]):
+            store.open_edition(YEAR, polar, {k: v for k, v in mapping.items() if k != products[0]})
+        self.assertEqual(len(fake.requests), before)
 
     def test_production_only_when_asked(self):
         self.assertEqual(store.Polar("t", "production").api, "https://api.polar.sh/v1")

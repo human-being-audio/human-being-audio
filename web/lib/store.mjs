@@ -5,10 +5,18 @@ import { PRODUCT_SLUGS, STUDIO } from "./catalog.mjs";
 // A Polar checkout sells exactly one product (several products in one checkout make the buyer
 // pick one), so the store sells each paid plugin on its own, or the bundle; choosing which
 // plugins to install happens in the bundle installer.
+//
+// The bundle is sold in yearly editions. "All Plugins 2027" is every paid plugin whose
+// firstEdition is 2027 or earlier: the catalogue so far plus everything released in 2027. A
+// buyer keeps their edition, and updates to every plugin in it, for good. Each edition is its
+// own Polar product, keyed "edition-<year>", so the next one can be set up before the year
+// turns and goes on sale when studio.json's edition year changes.
 export const STORE = STUDIO.store;
 export const STORE_PLATFORMS = new Set(STORE.storePlatforms);
 export const BUNDLE = "bundle";
+export const EDITION = STORE.bundle.edition;
 export const PAID_SLUGS = PRODUCT_SLUGS.filter((slug) => STUDIO.products[slug].tier === "paid");
+export const EDITION_SLUGS = PAID_SLUGS.filter((slug) => STUDIO.products[slug].firstEdition <= EDITION);
 
 export function isStoreDownload(slug, os) {
   return STUDIO.products[slug]?.tier === "paid" && STORE_PLATFORMS.has(os);
@@ -19,7 +27,13 @@ export function priceOf(key) {
 }
 
 export function nameOf(key) {
-  return key === BUNDLE ? STORE.bundle.name : STUDIO.products[key].name;
+  return key === BUNDLE ? `${STORE.bundle.name} ${EDITION}` : STUDIO.products[key].name;
+}
+
+// The key a Buy link's item has in POLAR_PRODUCT_IDS and in analytics: the slug, or the
+// edition on sale for "bundle".
+export function storeKey(item) {
+  return item === BUNDLE ? "edition-" + EDITION : item;
 }
 
 export function formatPrice(amount) {
@@ -40,8 +54,9 @@ export function checkoutHref(key) {
   return "/api/checkout?" + new URLSearchParams({ item: key });
 }
 
-// POLAR_PRODUCT_IDS maps each store key to its Polar product id, per Vercel environment, so
-// Preview can point at the sandbox and Production at the live store with the same code.
+// POLAR_PRODUCT_IDS maps each store key (a paid slug or "edition-<year>") to its Polar product
+// id, per Vercel environment, so Preview can point at the sandbox and Production at the live
+// store with the same code.
 export function polarProductIds(env = process.env) {
   try {
     const ids = JSON.parse(env.POLAR_PRODUCT_IDS ?? "{}");

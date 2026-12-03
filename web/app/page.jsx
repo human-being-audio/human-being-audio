@@ -4,7 +4,7 @@ import { PLATFORMS, PRODUCTS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.mj
 import { PRODUCT_MEDIA } from "../lib/media.mjs";
 import { PRODUCT_IMAGES } from "../lib/productImages.mjs";
 import { readCatalog } from "../lib/releases.mjs";
-import { BUNDLE, PAID_SLUGS, checkoutHref, formatPrice, priceOf } from "../lib/store.mjs";
+import { BUNDLE, EDITION, PAID_SLUGS, checkoutHref, formatPrice, nameOf, priceOf, storeKey } from "../lib/store.mjs";
 import Hero from "./Hero";
 import { ProductGallery, ProductVideo } from "./ProductMedia";
 import ShowcasePlayer from "./ShowcasePlayer";
@@ -195,18 +195,22 @@ export default async function Page() {
           <section className="section" id="buy" aria-labelledby="buy-title">
             <div className="wrap">
               <div className="section__head">
-                <h2 id="buy-title">All plugins</h2>
+                <h2 id="buy-title">{nameOf(BUNDLE)}</h2>
               </div>
               <p>
                 {new Intl.ListFormat("en").format(PRODUCTS.filter((p) => p.tier === "free").map((p) => p.name))}{" "}
-                are free.
-                The other {PAID_SLUGS.length} are {formatPrice(priceOf(PAID_SLUGS[0]))} each, or{" "}
-                {formatPrice(priceOf(BUNDLE))} for all of them with one installer per platform: tick
-                the plugins you want when you install. Every update is included.
+                are free. The other {PAID_SLUGS.length} are {formatPrice(priceOf(PAID_SLUGS[0]))} each,
+                updates included.
+              </p>
+              <p>
+                {nameOf(BUNDLE)} is {formatPrice(priceOf(BUNDLE))}, paid once: every paid plugin so far
+                and every one released in {EDITION}, with one installer per platform
+                where you tick the plugins you want. You keep it, and updates to every plugin in it, for
+                good.
               </p>
               <div className="studio-actions" style={{ marginTop: "1rem" }}>
-                <a className="btn" href={checkoutHref(BUNDLE)} data-track="buy" data-product={BUNDLE}>
-                  Buy all {PAID_SLUGS.length} · {formatPrice(priceOf(BUNDLE))}
+                <a className="btn" href={checkoutHref(BUNDLE)} data-track="buy" data-product={storeKey(BUNDLE)}>
+                  Buy {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
                 </a>
               </div>
             </div>

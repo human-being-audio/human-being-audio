@@ -1,7 +1,8 @@
-"""The All Plugins bundle: every paid product's current release in one installer per platform.
+"""The All Plugins bundle: one edition's paid products, at their current releases, in one installer
+per platform.
 
-    bundle.py latest --releases FILE [--allow-unreleased]
-    bundle.py plan --releases FILE --records DIR --version VERSION [--allow-unreleased]
+    bundle.py latest --releases FILE [--edition YEAR] [--allow-unreleased]
+    bundle.py plan --releases FILE --records DIR --version VERSION [--edition YEAR] [--allow-unreleased]
     bundle.py env|rows|summary|distribution|install-txt MANIFEST
     bundle.py field MANIFEST KEY
     bundle.py choices MANIFEST --only PRODUCT...
@@ -12,7 +13,9 @@
 FILE lists the repository's releases as `gh api` gives them (objects with tag_name, draft and
 prerelease, one per line or in one array). `latest` prints each paid product's newest published
 release tag. DIR holds those releases' release.json files as <product>.json; `plan` checks them and
-prints the bundle manifest (bundle.json) that every other command reads. The bundle workflow
+prints the bundle manifest (bundle.json) that every other command reads. --edition picks the yearly
+edition (studio.json's edition on sale by default): its products are the paid products whose
+firstEdition is that year or earlier. The bundle workflow
 (.github/workflows/bundle.yml) runs these; factory/release/README.md describes the whole flow.
 Standard library only.
 """
@@ -34,20 +37,28 @@ TAG = re.compile(r"(?P<slug>[a-z0-9][a-z0-9-]*)/v(?P<version>\d+\.\d+\.\d+)")
 MAC_COMPONENTS = ("vst3", "au", "app", "notices")
 
 
-def paid():
-    """The products the bundle sells, in catalogue order."""
-    return [slug for slug, settings in release.PRODUCTS.items() if settings["tier"] == "paid"]
+def paid(edition=release.EDITION):
+    """The products an edition's bundle sells, in catalogue order."""
+    return release.edition_products(edition)
 
 
-def stem(version):
-    """The bundle's file stem: Human-Being-Audio-All-Plugins-<version>."""
-    return f"{release.STUDIO['publisher']} {STORE['bundle']['name']}".replace(" ", "-") + "-" + version
+def title(edition):
+    """The edition's name: All Plugins 2027."""
+    return f"{STORE['bundle']['name']} {edition}"
 
 
-def is_bundle_file(name):
-    """Whether a file name is one of some bundle version's three installers."""
-    match = re.match(re.escape(stem("")) + r"(\d+\.\d+\.\d+)", name)
-    return bool(match) and name in release.assets(stem(match[1])).values()
+def stem(version, edition):
+    """The bundle's file stem: Human-Being-Audio-All-Plugins-2027-<version>."""
+    return f"{release.STUDIO['publisher']} {title(edition)}".replace(" ", "-") + "-" + version
+
+
+def is_bundle_file(name, edition=None):
+    """Whether a file name is one of a bundle's three installers: any edition's, or `edition`'s."""
+    prefix = f"{release.STUDIO['publisher']} {STORE['bundle']['name']}".replace(" ", "-")
+    match = re.match(re.escape(prefix) + r"-(\d{4})-(\d+\.\d+\.\d+)", name)
+    if not match or (edition is not None and int(match[1]) != edition):
+        return False
+    return name in release.assets(stem(match[2], int(match[1]))).values()
 
 
 def check_version(version):
@@ -64,8 +75,8 @@ def read_releases(text):
     return [json.loads(line) for line in text.splitlines() if line.strip()]
 
 
-def latest(releases, allow_unreleased=False):
-    """Each paid product's newest published release tag, and the paid products with none."""
+def latest(releases, allow_unreleased=False, edition=release.EDITION):
+    """Each of the edition's products' newest published release tag, and its products with none."""
     newest = {}
     for entry in releases:
         match = TAG.fullmatch(entry.get("tag_name") or "")
@@ -74,8 +85,8 @@ def latest(releases, allow_unreleased=False):
         key = tuple(int(part) for part in match["version"].split("."))
         if key > newest.get(match["slug"], ((), None))[0]:
             newest[match["slug"]] = (key, entry["tag_name"])
-    chosen = {slug: newest[slug][1] for slug in paid() if slug in newest}
-    missing = [slug for slug in paid() if slug not in newest]
+    chosen = {slug: newest[slug][1] for slug in paid(edition) if slug in newest}
+    missing = [slug for slug in paid(edition) if slug not in newest]
     if missing and not allow_unreleased:
         raise ValueError("No published release for " + ", ".join(missing) +
                          ": release them first, or leave them out with --allow-unreleased")
@@ -84,10 +95,10 @@ def latest(releases, allow_unreleased=False):
     return chosen, missing
 
 
-def plan(releases, records, version, allow_unreleased=False):
+def plan(releases, records, version, allow_unreleased=False, edition=release.EDITION):
     """The bundle manifest: each chosen release checked against its own release.json."""
     check_version(version)
-    chosen, missing = latest(releases, allow_unreleased)
+    chosen, missing = latest(releases, allow_unreleased, edition)
     products = []
     for slug, tag in chosen.items():
         metadata = json.loads((Path(records) / f"{slug}.json").read_text())
@@ -98,10 +109,10 @@ def plan(releases, records, version, allow_unreleased=False):
             raise ValueError(f"{tag}'s release.json has no full source commit")
         products.append(dict(slug=slug, name=item["name"], version=item["version"], tag=tag,
                              source=metadata["source"], bundle=item["bundle"], license=item["license"]))
-    publisher, name = release.STUDIO["publisher"], STORE["bundle"]["name"]
-    return dict(name=name, publisher=publisher, website=release.STUDIO["website"],
+    publisher, name = release.STUDIO["publisher"], title(edition)
+    return dict(name=name, edition=edition, publisher=publisher, website=release.STUDIO["website"],
                 repository=release.STUDIO["repository"], version=version, folder=f"{publisher} {name}",
-                files=release.assets(stem(version)), products=products, unreleased=missing)
+                files=release.assets(stem(version, edition)), products=products, unreleased=missing)
 
 
 def field(manifest, key):
@@ -120,7 +131,7 @@ def rows(manifest):
 
 def env(manifest):
     return dict(BUNDLE_NAME=manifest["name"], BUNDLE_VERSION=manifest["version"],
-                PUBLISHER=manifest["publisher"], WEBSITE=manifest["website"],
+                BUNDLE_EDITION=str(manifest["edition"]), PUBLISHER=manifest["publisher"], WEBSITE=manifest["website"],
                 **{platform.upper() + "_FILE": name for platform, name in manifest["files"].items()})
 
 
@@ -270,6 +281,7 @@ def main():
     for name in ("latest", "plan"):
         command = commands.add_parser(name)
         command.add_argument("--releases", type=Path, required=True)
+        command.add_argument("--edition", type=int, default=release.EDITION)
         command.add_argument("--allow-unreleased", action="store_true")
         if name == "plan":
             command.add_argument("--records", type=Path, required=True)
@@ -300,12 +312,13 @@ def run(args):
     if args.command in ("latest", "plan"):
         releases = read_releases(args.releases.read_text())
         if args.command == "latest":
-            chosen, missing = latest(releases, args.allow_unreleased)
+            chosen, missing = latest(releases, args.allow_unreleased, args.edition)
             for slug in missing:
                 print(f"Leaving out {slug}: it has no published release", file=sys.stderr)
             sys.stdout.write("".join(f"{slug}\t{tag}\n" for slug, tag in chosen.items()))
         else:
-            print(json.dumps(plan(releases, args.records, args.version, args.allow_unreleased), indent=2))
+            print(json.dumps(plan(releases, args.records, args.version, args.allow_unreleased, args.edition),
+                             indent=2))
         return
     manifest = json.loads(args.manifest.read_text())
     if args.command == "env":

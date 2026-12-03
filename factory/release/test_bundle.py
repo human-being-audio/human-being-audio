@@ -87,16 +87,33 @@ class PlanTests(Planned):
         self.assertEqual(self.manifest["unreleased"], [])
 
     def test_files_follow_the_product_naming_with_the_bundle_stem(self):
+        year = release.EDITION
+        self.assertEqual((self.manifest["name"], self.manifest["edition"]), (f"All Plugins {year}", year))
         self.assertEqual(self.manifest["files"], {
-            "macos": "Human-Being-Audio-All-Plugins-2026.12.2.pkg",
-            "windows": "Human-Being-Audio-All-Plugins-2026.12.2-windows-x64.exe",
-            "linux": "Human-Being-Audio-All-Plugins-2026.12.2-ubuntu-26.04-x86_64.tar.gz"})
+            "macos": f"Human-Being-Audio-All-Plugins-{year}-2026.12.2.pkg",
+            "windows": f"Human-Being-Audio-All-Plugins-{year}-2026.12.2-windows-x64.exe",
+            "linux": f"Human-Being-Audio-All-Plugins-{year}-2026.12.2-ubuntu-26.04-x86_64.tar.gz"})
         for name in self.manifest["files"].values():
             self.assertTrue(bundle.is_bundle_file(name))
+            self.assertTrue(bundle.is_bundle_file(name, year))
+            self.assertFalse(bundle.is_bundle_file(name, year + 1))
         product = release.product(PAID[0])
         for name in product["assets"].values():
             self.assertFalse(bundle.is_bundle_file(name))
-        self.assertFalse(bundle.is_bundle_file("Human-Being-Audio-All-Plugins-2026.12.2.zip"))
+        self.assertFalse(bundle.is_bundle_file(f"Human-Being-Audio-All-Plugins-{year}-2026.12.2.zip"))
+        self.assertFalse(bundle.is_bundle_file("Human-Being-Audio-All-Plugins-2026.12.2.pkg"))
+
+    def test_an_edition_holds_the_products_whose_first_edition_has_come(self):
+        year, last = release.EDITION, PAID[-1]
+        with mock.patch.dict(release.PRODUCTS[last], firstEdition=year + 1):
+            self.assertNotIn(last, bundle.paid(year))
+            self.assertIn(last, bundle.paid(year + 1))
+            manifest = bundle.plan(self.releases, self.records, "2026.12.2")
+            self.assertNotIn(last, [p["slug"] for p in manifest["products"]])
+            self.assertEqual(manifest["unreleased"], [])
+            following = bundle.plan(self.releases, self.records, "2026.12.2", edition=year + 1)
+            self.assertEqual([p["slug"] for p in following["products"]], PAID)
+            self.assertEqual(following["name"], f"All Plugins {year + 1}")
 
     def test_record_must_match_its_tag_and_name_a_full_commit(self):
         slug = PAID[0]
@@ -127,6 +144,7 @@ class PlanTests(Planned):
             bundle.field(self.manifest, "products")
         env = bundle.env(self.manifest)
         self.assertEqual(env["WINDOWS_FILE"], self.manifest["files"]["windows"])
+        self.assertEqual(env["BUNDLE_EDITION"], str(release.EDITION))
         self.assertEqual((env["PUBLISHER"], env["WEBSITE"]), (release.STUDIO["publisher"], release.STUDIO["website"]))
 
 
@@ -192,7 +210,7 @@ class MacInstallerTests(Planned):
             path.write_text(json.dumps(self.manifest))
             subprocess.run([sys.executable, str(HERE / "macos-welcome.py"), tmp, "--bundle", str(path)], check=True)
             root = ET.parse(directory / "distribution.xml").getroot()
-            self.assertEqual(root.findtext("title"), f"All Plugins · {release.STUDIO['publisher']}")
+            self.assertEqual(root.findtext("title"), f"All Plugins {release.EDITION} · {release.STUDIO['publisher']}")
             self.assertEqual(root.find("welcome").get("file"), "welcome.html")
             self.assertEqual(len(root.findall("choice")), len(PAID))
             html = (directory / "resources/welcome.html").read_text()
@@ -287,7 +305,7 @@ class WindowsInstallerTests(Planned):
 class LinuxArchiveTests(Planned):
     def test_install_text_lists_each_plug_in_with_its_source(self):
         text = bundle.install_txt(self.manifest)
-        self.assertIn("All Plugins 2026.12.2", text)
+        self.assertIn(f"All Plugins {release.EDITION} 2026.12.2", text)
         self.assertIn("~/.vst3/", text)
         for item in self.manifest["products"]:
             self.assertIn(f"{item['name']} {item['version']}  {release.STUDIO['repository']}/tree/{SHA}/products/{item['slug']}", text)

@@ -7,7 +7,8 @@
     "currency": "USD",
     "bundle": {
       "name": "All Plugins",
-      "price": 79
+      "price": 79,
+      "edition": 2027
     },
     "storePlatforms": [
       "macos",
@@ -32,7 +33,8 @@
       "pluginCode": "Trfm",
       "license": "AGPL-3.0-or-later",
       "tier": "paid",
-      "price": 19
+      "price": 19,
+      "firstEdition": 2027
     },
     "pole-field": {
       "name": "Pole Field",
@@ -51,7 +53,8 @@
       "pluginCode": "Ctln",
       "license": "AGPL-3.0-or-later",
       "tier": "paid",
-      "price": 19
+      "price": 19,
+      "firstEdition": 2027
     },
     "torus-glide": {
       "name": "Torus Glide",
@@ -61,7 +64,8 @@
       "pluginCode": "Trgl",
       "license": "AGPL-3.0-or-later",
       "tier": "paid",
-      "price": 19
+      "price": 19,
+      "firstEdition": 2027
     },
     "strike-body": {
       "name": "Strike Body",
@@ -71,7 +75,8 @@
       "pluginCode": "Stbd",
       "license": "AGPL-3.0-or-later",
       "tier": "paid",
-      "price": 19
+      "price": 19,
+      "firstEdition": 2027
     },
     "lineage": {
       "name": "Lineage",
@@ -81,7 +86,8 @@
       "pluginCode": "Lng1",
       "license": "AGPL-3.0-or-later",
       "tier": "paid",
-      "price": 19
+      "price": 19,
+      "firstEdition": 2027
     },
     "datum": {
       "name": "Datum",
@@ -100,7 +106,8 @@
       "pluginCode": "Prvn",
       "license": "AGPL-3.0-or-later",
       "tier": "paid",
-      "price": 19
+      "price": 19,
+      "firstEdition": 2027
     },
     "ligature": {
       "name": "Ligature",
@@ -110,7 +117,8 @@
       "pluginCode": "Lgtr",
       "license": "AGPL-3.0-or-later",
       "tier": "paid",
-      "price": 19
+      "price": 19,
+      "firstEdition": 2027
     },
     "valence": {
       "name": "Valence",
@@ -120,7 +128,8 @@
       "pluginCode": "Vlnc",
       "license": "AGPL-3.0-or-later",
       "tier": "paid",
-      "price": 19
+      "price": 19,
+      "firstEdition": 2027
     },
     "continuum": {
       "name": "Continuum",
@@ -130,7 +139,8 @@
       "pluginCode": "Cntm",
       "license": "AGPL-3.0-or-later",
       "tier": "paid",
-      "price": 19
+      "price": 19,
+      "firstEdition": 2027
     }
   }
 }

@@ -1,5 +1,5 @@
 name: All Plugins bundle
-run-name: ${{ inputs.deliver && 'Deliver' || 'Qualify' }} the All Plugins bundle from ${{ github.ref_name }}
+run-name: ${{ inputs.deliver && 'Deliver' || 'Qualify' }} All Plugins ${{ inputs.edition || 'on sale' }} from ${{ github.ref_name }}
 
 # One installer per platform holding every paid plug-in, where the buyer ticks the ones to install.
 # Each paid product is rebuilt from the source commit its newest published release records: a paid
@@ -14,12 +14,16 @@ on:
         description: Bundle version (empty for today's UTC date, such as 2026.12.2)
         type: string
         default: ''
+      edition:
+        description: Yearly edition to build, such as 2027 (empty for the edition on sale in studio.json)
+        type: string
+        default: ''
       allow-unreleased:
         description: Leave out paid products that have no published release yet
         type: boolean
         default: false
       deliver:
-        description: Deliver the qualified installers to the store's All Plugins benefit
+        description: Deliver the qualified installers to the edition's store benefit
         type: boolean
         default: false
 
@@ -54,6 +58,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ inputs.version }}
       ALLOW_UNRELEASED: ${{ inputs.allow-unreleased }}
+      EDITION: ${{ inputs.edition }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -65,6 +70,7 @@ jobs:
           python3 -m unittest discover -s factory/release
           options=()
           if [[ $ALLOW_UNRELEASED == true ]]; then options+=(--allow-unreleased); fi
+          if [[ -n $EDITION ]]; then options+=(--edition "$EDITION"); fi
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | {tag_name, draft, prerelease}' > "$RUNNER_TEMP/releases.jsonl"
           python3 factory/release/bundle.py latest --releases "$RUNNER_TEMP/releases.jsonl" "${options[@]}" > "$RUNNER_TEMP/latest"
           mkdir "$RUNNER_TEMP/records"
@@ -393,11 +399,13 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*
-      - name: Deliver to the store's All Plugins benefit
+      - name: Deliver to the edition's store benefit
         env:
           POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
           POLAR_SERVER: ${{ vars.POLAR_SERVER }}
           POLAR_BENEFITS: ${{ vars.POLAR_BENEFITS }}
-        run: python3 factory/release/store.py deliver-bundle "dist/$MACOS_FILE" "dist/$WINDOWS_FILE" "dist/$LINUX_FILE"
+        run: |
+          python3 factory/release/store.py deliver-bundle --edition "$BUNDLE_EDITION" \
+            "dist/$MACOS_FILE" "dist/$WINDOWS_FILE" "dist/$LINUX_FILE"
       - name: Delete the private staging draft
         run: gh release delete "$STAGING" --repo "$GITHUB_REPOSITORY" --yes
