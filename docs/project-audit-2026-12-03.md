@@ -23,7 +23,7 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - Fixed: The outgoing module keeps running for the 8 ms and crossfades into the new one, Bypass counting as the dry signal; a change during a fade waits for it, so at most two modules run. A test switches nine times through a steady sine: the largest sample step fell from 0.158 to 0.0124, under the modules' own 0.0127.
 
 **7. Continuum does not recall a sculpture captured from the input.** (fixed)
-- Fixed: A live capture is written once as a float WAV to `~/Music/Human Being Audio/Continuum/Captures/` (worker thread, through a temporary file, named by its audio). The session keeps its path, name, tempo and bars and sculpts it again on reopen. A capture of the built-in stem writes no file: the session keeps which loop it was and renders it again. A missing file opens as before, with no sculpture. Opening an audio file forgets the capture. Live captures are never cleaned up. Tested both ways.
+- Fixed: A live capture is written once as a float WAV to `~/Music/Human Being Audio/Continuum/Captures/` (through a temporary file, named by its audio), before the session refers to it. The session keeps its path, name, tempo and bars and sculpts it again on reopen. A capture of the built-in stem writes no file: the session keeps which loop it was and renders it again. A missing file opens as before, with no sculpture. Opening an audio file forgets the capture. Live captures are never cleaned up. Tested both ways.
 
 **8. A fresh Pole Field instance shows "Neuro Chew" but plays the defaults.** (fixed)
 - Fixed: The `Presets` constructor loads the preset a new instance shows, so it plays Neuro Chew's values, routes and macros; a host restore still replaces everything. Tested.
