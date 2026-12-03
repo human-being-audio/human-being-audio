@@ -210,9 +210,12 @@ public:
                                    float& right) noexcept HBA_NONBLOCKING = 0;
     };
 
-    // Cuts a stereo buffer in place. `position` is the host's position at its first sample.
+    // Cuts a stereo buffer in place. `position` is the host's position at its first sample. While the host loops toward
+    // its loop's end, `beatsToLoopEnd` is how many quarter notes on from `position` the end lies. The end is exclusive:
+    // the host wraps before the end's own place comes, so nothing placed at or past it starts.
     void process(float* left, float* right, int numSamples, const Timing& timing, const Position& position,
-                 Observer* observer = nullptr) noexcept HBA_NONBLOCKING;
+                 Observer* observer = nullptr,
+                 std::optional<double> beatsToLoopEnd = std::nullopt) noexcept HBA_NONBLOCKING;
 
     // One physical input clock, independent of the renderer's original contexts.
     bool ingestInputFrame(std::int64_t frame, StereoFrame raw) noexcept HBA_NONBLOCKING;
@@ -220,9 +223,9 @@ public:
     std::optional<StereoFrame> rawInputFrame(std::int64_t frame) const noexcept HBA_NONBLOCKING {
         return livePlayer.rawFrame(frame);
     }
-    // A context is an ORIGINAL host segment, possibly split over output buffers.
-    void beginRenderContext(const Timing&, const Position&, std::int64_t firstFrame, int sampleOffset,
-                            Observer*) noexcept HBA_NONBLOCKING;
+    // A context is an ORIGINAL host segment, possibly split over output buffers; `beatsToLoopEnd` as process's.
+    void beginRenderContext(const Timing&, const Position&, std::int64_t firstFrame, int sampleOffset, Observer*,
+                            std::optional<double> beatsToLoopEnd = std::nullopt) noexcept HBA_NONBLOCKING;
     void renderOne(std::int64_t frame, float& left, float& right, int sampleOffset, Observer*) noexcept HBA_NONBLOCKING;
     void endRenderContext(int sampleOffset, Observer*) noexcept HBA_NONBLOCKING;
 
@@ -268,8 +271,10 @@ public:
     void planBlock(const Timing& timing) noexcept HBA_NONBLOCKING;
     void activatePlans(std::int64_t bar, double beats, double halfSample,
                        const Timing& timing) noexcept HBA_NONBLOCKING;
-    void renderSwung(float& left, float& right, std::int64_t bar, double beats, double beatsPerSample,
+    void renderSwung(float& left, float& right, std::int64_t bar, double beats, double beatsPerSample, double reach,
                      const Timing& timing, std::int64_t renderedExclusiveEnd) noexcept HBA_NONBLOCKING;
+    // Quarter notes from `bar` and `beats` to the host's loop end; infinite while it isn't looping toward one.
+    double beatsToLoopEnd(std::int64_t bar, double beats) const noexcept HBA_NONBLOCKING;
     double physicalDistance(double phraseUnits, std::int64_t bar, double beats,
                             const Timing& timing) const noexcept HBA_NONBLOCKING;
     void startEffectsCut() noexcept HBA_NONBLOCKING;
@@ -467,6 +472,10 @@ public:
     double previousBeatsPerBar = 4.0;
 
     Timing renderTiming;
+    // The host's loop end (exclusive) in this render context, from its bar: loopEndBeats may run past that bar.
+    bool loopEndKnown = false;
+    std::int64_t loopEndBar = 0;
+    double loopEndBeats = 0.0;
     std::int64_t renderBar = 0, renderCursor = 0;
     double renderBeats = 0.0, renderBeatsPerSample = 0.0;
     bool renderContextActive = false;

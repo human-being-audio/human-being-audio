@@ -15,6 +15,8 @@ struct HostSync
 {
     engine::Timing timing;
     engine::Position position;
+    // While the host loops toward its loop's end: quarter notes from the position to it (engine::Cutter takes it).
+    std::optional<double> beatsToLoopEnd;
 };
 
 // The cutter's view of the host transport, or nothing when the host is stopped

@@ -94,3 +94,20 @@ TEST_CASE ("Without a bar count, the bar is found from the bar start", "[hostsyn
     CHECK (sync->position.bar == 8);
     CHECK_THAT (sync->position.beatsIntoBar, WithinAbs (1.0, 1.0e-12));
 }
+
+TEST_CASE("While the host loops toward its loop's end, the Cutter is told how far it lies", "[hostsync]") {
+    const auto looping = [](double ppq, double start, double end, bool on = true) {
+        auto info = playing(ppq);
+        info.setIsLooping(on);
+        info.setLoopPoints(juce::AudioPlayHead::LoopPoints{start, end});
+        return info;
+    };
+    CHECK_THAT(*hostSync(looping(10.5, 4.0, 13.0))->beatsToLoopEnd, WithinAbs(2.5, 1.0e-12));
+    CHECK_THAT(*hostSync(looping(1.0, 4.0, 13.0))->beatsToLoopEnd, WithinAbs(12.0, 1.0e-12)); // playing into it
+    CHECK_FALSE(hostSync(looping(13.0, 4.0, 13.0))->beatsToLoopEnd);        // past its end: the host plays on
+    CHECK_FALSE(hostSync(looping(10.5, 4.0, 13.0, false))->beatsToLoopEnd); // the loop switched off
+    CHECK_FALSE(hostSync(looping(10.5, 13.0, 13.0))->beatsToLoopEnd);       // an empty loop
+    auto noPoints = playing(10.5);
+    noPoints.setIsLooping(true);
+    CHECK_FALSE(hostSync(noPoints)->beatsToLoopEnd);
+}
