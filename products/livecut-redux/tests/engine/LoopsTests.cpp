@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 using namespace livecut::engine;
@@ -449,6 +450,23 @@ struct Checked
     double worstLandingSamples = 0.0;
 };
 
+// Where a block's cuts start, frames after the block's own: each on the frame nearest its place on the host's
+// timeline, the earlier at a tie (within 10^-4 of a frame), as the player lays a block out. The last is where the
+// block ends.
+std::vector<std::int64_t> cutStarts(const LoopsHost& host, const Activated& block, double samplesPerUnit) {
+    const auto beatsPerUnit = host.meter / unitsPerBar;
+    const auto place = static_cast<double>(block.phraseBar) * host.meter + block.start * beatsPerUnit;
+    // How far the block's frame lies past its place, in frames.
+    const auto lead = (host.beatAt[static_cast<std::size_t>(block.frame)] - place) * samplesPerUnit / beatsPerUnit;
+    std::vector<std::int64_t> starts{0};
+    auto units = 0.0;
+    for (const auto& cut : block.cuts) {
+        units += cut.units;
+        starts.push_back(static_cast<std::int64_t>(std::ceil(units * samplesPerUnit - lead - 0.5 - 1.0e-4)));
+    }
+    return starts;
+}
+
 // Checks every frame of a constant-tempo run against what the blocks say: a track
 // block plays the input; a replay cut at age `a` plays the loop's read frame plus
 // `a`, at its level's gain. The 2 ms after each join into or inside a replay are
@@ -471,14 +489,8 @@ Checked checkPlayed (const LoopsHost& host, double samplesPerUnit)
         if (b > 0)
             checked.worstLandingSamples = std::max (checked.worstLandingSamples, std::abs (off));
         checked.replays += block.replay() ? 1 : 0;
-        // The cuts' sample layout, rounded cumulatively as the player does.
-        std::vector<std::int64_t> starts { 0 };
-        auto units = 0.0;
-        for (const auto& cut : block.cuts)
-        {
-            units += cut.units;
-            starts.push_back (std::lround (units * samplesPerUnit));
-        }
+        // The cuts' sample layout, as the player lays it out.
+        const auto starts = cutStarts(host, block, samplesPerUnit);
         for (auto f = block.frame; f < end; ++f)
         {
             const auto i = static_cast<std::size_t> (f);
@@ -1095,17 +1107,16 @@ std::vector<Segment> segmentsOf (const LoopsHost& host, double samplesPerUnit)
     std::vector<Segment> segments;
     for (const auto& block : host.blocks)
     {
-        auto units = 0.0;
-        std::int64_t start = 0;
+        const auto starts = cutStarts(host, block, samplesPerUnit);
         for (std::size_t k = 0; k < block.cuts.size(); ++k)
         {
             const auto& cut = block.cuts[k];
+            const auto start = starts[k];
             const auto replay = cut.loopLevel > 0;
             const auto read = replay || block.source.firstFrame != block.frame ? block.source.firstFrame : block.frame + start;
-            segments.push_back ({ block.frame + start, replay ? read : block.frame + start,
-                                  replay ? block.loop.gains[static_cast<std::size_t> (cut.loopLevel - 1)] : 1.f, replay, k == 0 });
-            units += cut.units;
-            start = std::lround (units * samplesPerUnit);
+            segments.push_back({block.frame + start, replay ? read : block.frame + start,
+                                replay ? block.loop.gains[static_cast<std::size_t>(cut.loopLevel - 1)] : 1.f, replay,
+                                k == 0});
         }
     }
     return segments;
@@ -1137,10 +1148,7 @@ float joinError (const LoopsHost& host, double samplesPerUnit, std::int64_t& joi
         if (now.blockStart && before.replay)
         {
             const auto& block = *std::find_if (host.blocks.rbegin(), host.blocks.rend(), [&] (const Activated& b) { return b.frame < now.start; });
-            auto units = 0.0;
-            for (const auto& cut : block.cuts)
-                units += cut.units;
-            from = std::min (now.start, block.frame + std::lround (units * samplesPerUnit));
+            from = std::min(now.start, block.frame + cutStarts(host, block, samplesPerUnit).back());
         }
         for (auto f = from; f < from + fade && f < static_cast<std::int64_t> (host.outLeft.size()); ++f)
         {
@@ -1303,13 +1311,7 @@ TEST_CASE ("A restart into Loops fades the outgoing cut out", "[loops][joins]")
         CHECK_FALSE (first->replay());
         // The outgoing classic cut that played the frame before, read on from its block's source.
         const auto& out = *(first - 1);
-        std::vector<std::int64_t> starts { 0 };
-        auto units = 0.0;
-        for (const auto& cut : out.cuts)
-        {
-            units += cut.units;
-            starts.push_back (std::lround (units * samplesPerUnitOf (host)));
-        }
+        const auto starts = cutStarts(host, out, samplesPerUnitOf(host));
         auto k = std::size_t { 0 };
         while (k + 2 < starts.size() && restart - out.frame > starts[k + 1])
             ++k;
@@ -1889,4 +1891,234 @@ TEST_CASE ("A late press captures the frame a half-sample bar line activates on,
                 REQUIRE (repeat != late.blocks.end());
                 CHECK (repeat->loop.captureFrame == started->frame);
             }
+}
+
+namespace {
+// The input names its own frames: each channel is a ramp of the frame, with periods far apart, so a mix of two reads
+// (a crossfade) is told from a mix of three.
+StereoFrame coded(std::int64_t frame) {
+    const auto ramp = [frame](std::int64_t period, double low, double span) {
+        const auto n = static_cast<double>(((frame % period) + period) % period);
+        return static_cast<float>(low + span * (n + .5) / static_cast<double>(period));
+    };
+    return {ramp(100003, .3, .4), ramp(1 << 19, -.8, 1.6)};
+}
+
+// Live's loop brace from the song's start to `loopEnd` quarter notes (none: no loop), on the coded input, in 4/4 at
+// `bpm`. The host splits a buffer that would cross the loop's end after the last frame before it, tells the Cutter how
+// far the end lies, and wraps: the next buffer starts as far past the loop's start as the frame's step overshot the
+// end. A host that doesn't honour its loop (`wraps` false) reports it the same, but plays on through its end unsplit.
+struct Brace {
+    std::vector<float> inLeft, inRight, outLeft, outRight;
+    std::vector<Cutter::PlayedCut> cuts;
+    std::int64_t wrap = -1;                            // the first frame after the first wrap
+    FractureState fractureAtWrap = FractureState::off; // the Tape or Grain reader's state on the pass's last frame
+};
+
+Brace playBrace(double rate, double bpm, const CutParameters& params, std::optional<double> loopEnd,
+                std::int64_t frames, int block, Procedure procedure = Procedure::loops,
+                FractureProcedure family = FractureProcedure::classic, bool wraps = true) {
+    Cutter cutter;
+    OnsetDetector detector;
+    Epoch bounds;
+    REQUIRE(detector.prepare(rate, 8192, 3.0));
+    bounds.epoch = detector.epoch();
+    cutter.prepare(rate);
+    cutter.setTransformSource(detector, bounds);
+    cutter.setProcedure(procedure);
+    cutter.setUnitsPerBar(unitsPerBar);
+    cutter.setParameters(params);
+    FractureParameters fracture;
+    fracture.procedure = family;
+    cutter.setFracture(fracture);
+    const auto perFrame = bpm / 60.0 / rate;
+    Brace brace;
+    auto place = 0.0;
+    std::vector<float> left, right;
+    for (std::int64_t frame = 0; frame < frames;) {
+        auto count = std::min<std::int64_t>(block, frames - frame);
+        const auto bar = static_cast<std::int64_t>(std::floor(place / 4.0));
+        std::optional<double> toEnd;
+        if (loopEnd && place < *loopEnd) {
+            if (wraps)
+                count = std::min(count,
+                                 std::max<std::int64_t>(
+                                     static_cast<std::int64_t>(std::ceil((*loopEnd - place) / perFrame - 1.0e-9)), 1));
+            toEnd = *loopEnd - place;
+        }
+        left.resize(static_cast<std::size_t>(count));
+        right.resize(static_cast<std::size_t>(count));
+        for (std::int64_t i = 0; i < count; ++i) {
+            const auto in = coded(frame + i);
+            auto l = in.left, r = in.right;
+            brace.inLeft.push_back(l);
+            brace.inRight.push_back(r);
+            detector.process(frame + i, l, r);
+            left[static_cast<std::size_t>(i)] = in.left;
+            right[static_cast<std::size_t>(i)] = in.right;
+        }
+        cutter.process(left.data(), right.data(), static_cast<int>(count), {bpm, 4.0},
+                       {bar, place - 4.0 * static_cast<double>(bar)}, nullptr, toEnd);
+        REQUIRE(cutter.error() == Cutter::Error::none);
+        brace.outLeft.insert(brace.outLeft.end(), left.begin(), left.end());
+        brace.outRight.insert(brace.outRight.end(), right.begin(), right.end());
+        for (auto n = static_cast<std::uint64_t>(brace.cuts.size()); n < cutter.playedCutCount(); ++n)
+            if (const auto cut = cutter.playedCut(n))
+                brace.cuts.push_back(*cut);
+        frame += count;
+        place += static_cast<double>(count) * perFrame;
+        if (loopEnd && wraps && place >= *loopEnd - 1.0e-9) {
+            brace.fractureAtWrap = cutter.fractureDiagnostics().state;
+            place -= *loopEnd;
+            if (brace.wrap < 0)
+                brace.wrap = frame;
+            ++bounds.epoch;
+            bounds.first = frame;
+            REQUIRE(detector.beginTransportEpoch(bounds.epoch));
+        }
+    }
+    return brace;
+}
+
+double placeOf(const Cutter::PlayedCut& cut) {
+    return static_cast<double>(cut.phraseBar) * 4.0 + cut.start * 4.0 / unitsPerBar;
+}
+} // namespace
+
+TEST_CASE("Live's loop end is exclusive: a Loops cut placed on it doesn't start, and the wrap fades from the cut heard",
+          "[loops][joins][loop]") {
+    // Where the loop's end lies in the later half of the pass's last frame, that frame is the one nearest a cut placed
+    // on the end. Started there, the cut was never heard, but at the wrap it ran on under what follows, nested inside
+    // its own join's fade: up to a quarter of the 2 ms crossfade was a replay from elsewhere in the loop. The wrap
+    // must fade from the cut heard on the last frame, read on, to the input (nothing cuts until the next 16th), and
+    // from nothing else.
+    constexpr double rate = 48000.0, bpm = 174.5;
+    const auto perBeat = rate * 60.0 / bpm;
+    const auto join = static_cast<std::int64_t>(std::lround(.002 * rate));
+    const auto params = GENERATE(loops(.25, 3), loops(.5, 2));
+    CAPTURE(params.loopBars, params.loopDepth);
+    const auto reference = playBrace(rate, bpm, params, std::nullopt, static_cast<std::int64_t>(6.0 * rate), 512);
+    // Ends on cut starts inside a replay, and on pass boundaries, past the first capture, each in the later half of a
+    // frame (clear of a tie).
+    std::vector<double> ends;
+    std::size_t inside = 0, boundaries = 0;
+    for (const auto& cut : reference.cuts) {
+        const auto place = placeOf(cut);
+        const auto at = place * perBeat;
+        const auto into = at - std::floor(at);
+        if (place < 4.0 || place > 16.0 || into < .05 || into > .45)
+            continue;
+        if (cut.cut > 0 ? inside++ < 6 : boundaries++ < 3)
+            ends.push_back(place);
+    }
+    REQUIRE(inside >= 3);
+    REQUIRE(boundaries >= 2);
+    for (const auto end : ends) {
+        CAPTURE(end);
+        const auto brace = playBrace(rate, bpm, params, end, static_cast<std::int64_t>(end * perBeat) + 4800, 512);
+        REQUIRE(brace.wrap == static_cast<std::int64_t>(std::ceil(end * perBeat)));
+        // Nothing placed at or past the end starts in the pass.
+        for (const auto& cut : brace.cuts)
+            if (cut.outputFrame < brace.wrap)
+                CHECK(placeOf(cut) < end - 1.0e-9);
+        // The last frame plays the cut heard (a Loops cut is centred and unpitched, at its level's gain), or the run-on
+        // of a block's last cut, which reads on as it would have.
+        const auto last = brace.wrap - 1;
+        const auto heard = std::find_if(brace.cuts.rbegin(), brace.cuts.rend(),
+                                        [&](const Cutter::PlayedCut& cut) { return cut.outputFrame <= last; });
+        REQUIRE(heard != brace.cuts.rend());
+        const auto read = heard->sourceFrame + (last - heard->outputFrame);
+        const auto at = static_cast<std::size_t>(last);
+        const auto gain = brace.outLeft[at] / coded(read).left;
+        CHECK(std::abs(brace.outRight[at] - gain * coded(read).right) <= 1.0e-6f);
+        // From the wrap, 2 ms fade from that cut, read on, to the input (which plays until the next 16th): each sample
+        // is the two alone, mixed, the cut's share falling from all of it to none.
+        auto residual = 0.f, share = 1.f, rise = 0.f;
+        for (std::int64_t i = 0; i < join; ++i) {
+            const auto f = static_cast<std::size_t>(brace.wrap + i);
+            const auto cut = coded(read + 1 + i);
+            const auto dl = gain * cut.left - brace.inLeft[f], dr = gain * cut.right - brace.inRight[f];
+            const auto ol = brace.outLeft[f] - brace.inLeft[f], orr = brace.outRight[f] - brace.inRight[f];
+            const auto norm = dl * dl + dr * dr;
+            const auto a = norm > 1.0e-12f ? (ol * dl + orr * dr) / norm : 0.f;
+            residual = std::max({residual, std::abs(ol - a * dl), std::abs(orr - a * dr)});
+            if (norm > 1.0e-12f) {
+                if (i == 0)
+                    CHECK(a >= 1.f - 1.0e-4f);
+                rise = std::max(rise, a - share);
+                share = a;
+            }
+        }
+        CHECK(residual <= 1.0e-6f);
+        CHECK(rise <= 1.0e-4f);
+        CHECK(share <= 1.f / static_cast<float>(join) + 1.0e-4f);
+        for (auto f = static_cast<std::size_t>(brace.wrap + join); f < static_cast<std::size_t>(brace.wrap + 2 * join);
+             ++f) {
+            CHECK(brace.outLeft[f] == brace.inLeft[f]);
+            CHECK(brace.outRight[f] == brace.inRight[f]);
+        }
+    }
+}
+
+TEST_CASE("A host that reports a loop but plays on through its end still cuts after it", "[loops][loop]") {
+    // A host that doesn't split its buffer at the loop's end, or doesn't wrap there, is followed as if it weren't
+    // looping once a frame lies past the end: only a cut placed on the end itself starts a frame late.
+    constexpr double rate = 48000.0, bpm = 174.5;
+    const auto perBeat = rate * 60.0 / bpm;
+    const auto frames = static_cast<std::int64_t>(6.0 * rate);
+    const auto reference = playBrace(rate, bpm, loops(.25, 3), std::nullopt, frames, 4096);
+    std::optional<double> end;
+    for (const auto& cut : reference.cuts) {
+        const auto at = placeOf(cut) * perBeat;
+        if (placeOf(cut) > 6.0 && cut.cut > 0 && at - std::floor(at) > .05 && at - std::floor(at) < .45) {
+            end = placeOf(cut);
+            break;
+        }
+    }
+    REQUIRE(end);
+    const auto played =
+        playBrace(rate, bpm, loops(.25, 3), end, frames, 4096, Procedure::loops, FractureProcedure::classic, false);
+    REQUIRE(played.cuts.size() == reference.cuts.size());
+    for (std::size_t n = 0; n < played.cuts.size(); ++n) {
+        CAPTURE(n, placeOf(reference.cuts[n]));
+        CHECK(played.cuts[n].outputFrame ==
+              reference.cuts[n].outputFrame + (std::abs(placeOf(reference.cuts[n]) - *end) < 1.0e-9 ? 1 : 0));
+    }
+}
+
+TEST_CASE("At Live's loop end, a Tape or Grain cut placed on it doesn't start and its reader stays in bounds",
+          "[loops][loop][fracture]") {
+    // The cut before a held one plays one frame more. A Tape or Grain reader was prepared for that cut's own frames, so
+    // the extra frame is silent rather than read past them, even under Rush's and Loops' unfaded cuts.
+    constexpr double rate = 48000.0, bpm = 174.5;
+    const auto perBeat = rate * 60.0 / bpm;
+    const auto procedure = GENERATE(Procedure::cutProc11, Procedure::rush, Procedure::loops);
+    const auto family = GENERATE(FractureProcedure::tapeCut, FractureProcedure::grainCut);
+    CAPTURE(static_cast<int>(procedure), static_cast<int>(family));
+    auto params = procedure == Procedure::rush    ? mapPad(PadProgram::rush, .5f, .9f, {}).cut
+                  : procedure == Procedure::loops ? loops(.25, 3)
+                                                  : CutParameters{};
+    params.minPan = params.maxPan = 0;
+    params.minCents = params.maxCents = 0;
+    const auto reference =
+        playBrace(rate, bpm, params, std::nullopt, static_cast<std::int64_t>(6.0 * rate), 512, procedure, family);
+    auto tried = 0;
+    for (const auto& cut : reference.cuts) {
+        const auto end = placeOf(cut);
+        const auto at = end * perBeat;
+        if (cut.cut == 0 || end < 4.0 || at - std::floor(at) < .05 || at - std::floor(at) > .45 || tried >= 6)
+            continue;
+        ++tried;
+        CAPTURE(end);
+        const auto brace =
+            playBrace(rate, bpm, params, end, static_cast<std::int64_t>(at) + 2400, 512, procedure, family);
+        REQUIRE(brace.wrap == static_cast<std::int64_t>(std::ceil(at)));
+        for (const auto& played : brace.cuts)
+            if (played.outputFrame < brace.wrap)
+                CHECK(placeOf(played) < end - 1.0e-9);
+        CHECK(brace.fractureAtWrap != FractureState::transformBudgetExhausted);
+        CHECK(brace.fractureAtWrap != FractureState::capacityError);
+        CHECK(brace.fractureAtWrap != FractureState::sourceLost);
+    }
+    CHECK(tried >= 3);
 }

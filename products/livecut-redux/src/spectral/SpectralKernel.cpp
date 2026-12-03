@@ -13,10 +13,7 @@ namespace
 {
 constexpr auto pi = std::numbers::pi;
 constexpr auto infinityFrame = std::numeric_limits<std::int64_t>::max ();
-double wrap (double phase)
-{
-    return std::remainder (phase, 2 * pi);
-}
+double wrap(double phase) noexcept HBA_NONBLOCKING { return std::remainder(phase, 2 * pi); }
 } // namespace
 Configuration Configuration::prepare (double rate, int reference)
 {
@@ -48,13 +45,14 @@ Wola::Wola (double rate, int reference)
     for (int n = 0; n < config.size; ++n)
         window[static_cast<std::size_t> (n)] = std::sqrt (.5 - .5 * std::cos (2 * pi * n / config.size));
 }
-void Wola::setControls (Controls c)
-{
+bool Wola::setControls(Controls c) noexcept HBA_NONBLOCKING {
     if (!std::isfinite (c.smearMs) || c.smearMs < 0 || c.smearMs > 2000)
-        throw std::invalid_argument ("Invalid smear time");
+        return false;
+    finish();
     controls = c;
     smearCoefficient = c.smearMs > 0 ? std::exp (-config.hop / (.001 * c.smearMs * sampleRate)) : 0;
     state.waitingForHistory = !admitted || (c.freeze && !state.frozen);
+    return true;
 }
 void Wola::clearAnalysis ()
 {
@@ -75,6 +73,8 @@ void Wola::clearAnalysis ()
 void Wola::reset ()
 {
     const auto highestEpoch = state.epoch;
+    nextJob = jobCount = 0;
+    progress = {};
     clearAnalysis ();
     for (auto &channel : channels)
         std::fill (channel.output.begin (), channel.output.end (), 0);
@@ -87,8 +87,9 @@ void Wola::reset ()
     firstSynthesisSource = -1;
     std::fill (outputTags.begin (), outputTags.end (), OutputTag{});
 }
-bool Wola::beginEpoch (std::uint64_t id)
-{
+void Wola::queue(Job job) noexcept HBA_NONBLOCKING { jobs[static_cast<std::size_t>(jobCount++)] = job; }
+bool Wola::startEpoch(std::uint64_t id) noexcept HBA_NONBLOCKING {
+    finish();
     if (id <= state.epoch)
         return false;
     const auto boundary = nextSource + config.size;
@@ -98,10 +99,20 @@ bool Wola::beginEpoch (std::uint64_t id)
         while (end - config.size < nextSource)
         {
             ++state.closureWindows;
-            renderWindow (end, boundary);
+            queue({end, boundary, 0});
             end += config.hop;
         }
     }
+    queue({0, 0, id});
+    return true;
+}
+bool Wola::beginEpoch(std::uint64_t id) noexcept HBA_NONBLOCKING {
+    if (!startEpoch(id))
+        return false;
+    finish();
+    return true;
+}
+void Wola::openEpoch(std::uint64_t id) noexcept HBA_NONBLOCKING {
     // No array clear here. Input validity uses absolute epochStart; bins reset
     // lazily in the first full analysis using their epoch tag.
     epochStart = nextSource;
@@ -113,22 +124,50 @@ bool Wola::beginEpoch (std::uint64_t id)
     state.waitingForHistory = true;
     state.freezeCaptureEnd = -1;
     ++state.epochResets;
-    return true;
 }
-void Wola::renderWindow (std::int64_t end, std::int64_t upperOutput)
-{
-    const auto start = end - config.size;
-    if (!admitted && start < epochStart)
+int Wola::slicesPerWindow() const noexcept {
+    const auto ranges = (config.size / 2 + binsPerSlice) / binsPerSlice; // ceil ((N/2 + 1) / binsPerSlice)
+    // open, then per channel a transform and the analysis ranges, admit, then per channel the synthesis ranges,
+    // an inverse and an overlap-add.
+    return 1 + 2 * (1 + ranges) + 1 + 2 * (ranges + 2);
+}
+void Wola::slice() noexcept HBA_NONBLOCKING {
+    if (idle())
         return;
-    ++state.analysisWindows;
-    const bool complete = start >= epochStart && end <= nextSource;
-    if (complete)
-        ++completeFrames;
-    const bool capture = controls.freeze && !state.frozen && complete && completeFrames >= 2;
-    if (!controls.freeze)
-        state.frozen = false;
-    for (auto &c : channels)
-    {
+    const auto& job = jobs[static_cast<std::size_t>(nextJob)];
+    if (job.epoch != 0)
+        openEpoch(job.epoch);
+    else if (!windowSlice(job))
+        return;
+    progress = {};
+    if (++nextJob == jobCount)
+        nextJob = jobCount = 0;
+}
+void Wola::finish() noexcept HBA_NONBLOCKING {
+    while (!idle())
+        slice();
+}
+// The window's work in its order, a slice at a time. Nothing else touches the kernel between slices (every other
+// call finishes the queued work first), so a window done in slices is the same to the bit as one done at once.
+bool Wola::windowSlice(const Job& job) noexcept HBA_NONBLOCKING {
+    const auto end = job.end, start = end - config.size;
+    const auto bins = config.size / 2 + 1;
+    auto& p = progress;
+    auto& c = channels[static_cast<std::size_t>(p.channel)];
+    switch (p.phase) {
+    case Phase::open:
+        if (!admitted && start < epochStart)
+            return true;
+        ++state.analysisWindows;
+        p.complete = start >= epochStart && end <= nextSource;
+        if (p.complete)
+            ++completeFrames;
+        p.capture = controls.freeze && !state.frozen && p.complete && completeFrames >= 2;
+        if (!controls.freeze)
+            state.frozen = false;
+        p.phase = Phase::transform;
+        return false;
+    case Phase::transform:
         std::fill (c.spectrum.begin (), c.spectrum.end (), 0);
         for (int n = 0; n < config.size; ++n)
         {
@@ -139,8 +178,12 @@ void Wola::renderWindow (std::int64_t end, std::int64_t upperOutput)
             c.spectrum[static_cast<std::size_t> (n)] = static_cast<float> (input * window[static_cast<std::size_t> (n)]);
         }
         fft->forward (c.spectrum.data ());
-        for (int k = 0; k <= config.size / 2; ++k)
-        {
+        p.bin = 0;
+        p.phase = Phase::analyse;
+        return false;
+    case Phase::analyse: {
+        const auto last = std::min(p.bin + binsPerSlice, bins);
+        for (int k = p.bin; k < last; ++k) {
             auto &b = c.bins[static_cast<std::size_t> (k)];
             if (b.epoch != state.epoch)
             {
@@ -161,44 +204,49 @@ void Wola::renderWindow (std::int64_t end, std::int64_t upperOutput)
             b.previousPhase = phase;
             b.previousMagnitude = magnitude;
             b.magnitude = magnitude;
-            if (capture)
-            {
+            if (p.capture) {
                 b.frozenMagnitude = magnitude;
                 b.phase = phase;
             }
         }
-    }
-    if (!admitted && completeFrames < 2)
-        return;
-    if (!admitted)
-    {
-        admitted = true;
-        firstSynthesisSource = start;
-    }
-    if (capture)
-    {
-        for (int k = 0; k <= config.size / 2; ++k)
-        {
-            auto &l = channels[0].bins[static_cast<std::size_t> (k)];
-            auto &r = channels[1].bins[static_cast<std::size_t> (k)];
-            const auto advance = l.magnitude >= r.magnitude ? l.advance : r.advance;
-            l.frozenAdvance = r.frozenAdvance = (k == 0 || k == config.size / 2) ? 0 : advance;
+        p.bin = last;
+        if (last == bins) {
+            p.phase = p.channel == 0 ? Phase::transform : Phase::admit;
+            p.channel = 1 - p.channel;
         }
-        state.frozen = true;
-        state.freezeCaptureEnd = end;
+        return false;
     }
-    state.waitingForHistory = !admitted || (controls.freeze && !state.frozen);
-    state.lastAnalysisEnd = end;
-    double dominant = 0;
-    for (auto &c : channels)
-    {
-        for (int k = 0; k <= config.size / 2; ++k)
-        {
+    case Phase::admit:
+        if (!admitted && completeFrames < 2)
+            return true;
+        if (!admitted) {
+            admitted = true;
+            firstSynthesisSource = start;
+        }
+        if (p.capture) {
+            for (int k = 0; k <= config.size / 2; ++k) {
+                auto& l = channels[0].bins[static_cast<std::size_t>(k)];
+                auto& r = channels[1].bins[static_cast<std::size_t>(k)];
+                const auto advance = l.magnitude >= r.magnitude ? l.advance : r.advance;
+                l.frozenAdvance = r.frozenAdvance = (k == 0 || k == config.size / 2) ? 0 : advance;
+            }
+            state.frozen = true;
+            state.freezeCaptureEnd = end;
+        }
+        state.waitingForHistory = !admitted || (controls.freeze && !state.frozen);
+        state.lastAnalysisEnd = end;
+        p.dominant = 0;
+        p.bin = 0;
+        p.phase = Phase::synthesise;
+        return false;
+    case Phase::synthesise: {
+        const auto last = std::min(p.bin + binsPerSlice, bins);
+        for (int k = p.bin; k < last; ++k) {
             auto &b = c.bins[static_cast<std::size_t> (k)];
             double magnitude = b.magnitude;
             if (state.frozen)
             {
-                if (!capture)
+                if (!p.capture)
                     b.phase = wrap (b.phase + b.frozenAdvance);
                 magnitude = b.frozenMagnitude;
             }
@@ -220,24 +268,31 @@ void Wola::renderWindow (std::int64_t end, std::int64_t upperOutput)
                 c.spectrum[static_cast<std::size_t> (2 * k + 1)] =
                     (k == 0 || k == config.size / 2) ? 0.0f : static_cast<float> (magnitude * std::sin (b.phase));
             }
-            if (magnitude > dominant)
-            {
-                dominant = magnitude;
+            if (magnitude > p.dominant) {
+                p.dominant = magnitude;
                 state.dominantBin = k;
                 state.dominantMagnitude = magnitude;
                 state.dominantAdvance = state.frozen ? b.frozenAdvance : b.advance;
                 state.dominantPhase = b.phase;
             }
         }
+        p.bin = last;
+        if (last == bins)
+            p.phase = Phase::inverse;
+        return false;
+    }
+    case Phase::inverse:
         fft->inverse (c.spectrum.data ());
+        p.phase = Phase::overlap;
+        return false;
+    case Phase::overlap:
         // Product of equal root-periodic-Hann windows sums to 2 for N/4 hops.
         // Explicit scheduler: input window [end-N,end) writes [end,end+N).
         // This scheduler's exact unity delay is measured, not inferred as N-H.
         for (int n = 0; n < config.size; ++n)
         {
             const auto target = end + n;
-            if (target >= epochStart + config.size && target < upperOutput)
-            {
+            if (target >= epochStart + config.size && target < job.upper) {
                 const auto slot = static_cast<std::size_t> (target % (2 * config.size));
                 c.output[slot] += c.spectrum[static_cast<std::size_t> (n)] * window[static_cast<std::size_t> (n)] * .5;
                 outputTags[slot] = {target, state.epoch,
@@ -245,22 +300,35 @@ void Wola::renderWindow (std::int64_t end, std::int64_t upperOutput)
                                                                                                            : SpectralState::ready};
             }
         }
+        if (p.channel == 1)
+            return true;
+        p.channel = 1;
+        p.bin = 0;
+        p.phase = Phase::synthesise;
+        return false;
     }
+    return true;
 }
-Frame Wola::process (Frame input)
-{
+Frame Wola::advance(Frame input) noexcept HBA_NONBLOCKING {
+    finish();
     const auto current = nextSource;
     channels[0].input[static_cast<std::size_t> (current % config.size)] = input.left;
     channels[1].input[static_cast<std::size_t> (current % config.size)] = input.right;
     ++nextSource;
+    // The window this frame completes writes from nextSource on, never the output read below.
     if (nextSource % config.hop == 0)
-        renderWindow (nextSource, infinityFrame);
+        queue({nextSource, infinityFrame, 0});
     const auto index = static_cast<std::size_t> (current % (2 * config.size));
     const Frame output{static_cast<float> (channels[0].output[index]), static_cast<float> (channels[1].output[index])};
     channels[0].output[index] = channels[1].output[index] = 0;
     state.outputState = outputTags[index].frame == current ? outputTags[index].state : SpectralState::waiting;
     state.outputEpoch = outputTags[index].frame == current ? outputTags[index].epoch : 0;
     outputTags[index] = {};
+    return output;
+}
+Frame Wola::process(Frame input) noexcept HBA_NONBLOCKING {
+    const auto output = advance(input);
+    finish();
     return output;
 }
 std::size_t Wola::explicitStorageBytes () const

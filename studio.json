@@ -141,6 +141,17 @@
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
+    },
+    "bench": {
+      "name": "Bench",
+      "artifacts": "plugin/Bench_artefacts/Release",
+      "bundle": "com.humanbeingmusic.bench",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Bnch",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19,
+      "firstEdition": 2027
     }
   }
 }

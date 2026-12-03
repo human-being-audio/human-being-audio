@@ -166,6 +166,7 @@ public:
         int frames = 0;     // until the next cut starts, as laid out when it started
         std::int64_t phraseBar = 0;
         double blockStart = 0.0; // its block's start, units into the phrase
+        double start = 0.0;      // its own place as planned, units into the phrase, before swing
         std::uint16_t cut = 0;   // its index in its block
     };
     static constexpr std::size_t playedCutCapacity = 1024;
@@ -209,9 +210,12 @@ public:
                                    float& right) noexcept HBA_NONBLOCKING = 0;
     };
 
-    // Cuts a stereo buffer in place. `position` is the host's position at its first sample.
+    // Cuts a stereo buffer in place. `position` is the host's position at its first sample. While the host loops toward
+    // its loop's end, `beatsToLoopEnd` is how many quarter notes on from `position` the end lies. The end is exclusive:
+    // the host wraps before the end's own place comes, so nothing placed at or past it starts.
     void process(float* left, float* right, int numSamples, const Timing& timing, const Position& position,
-                 Observer* observer = nullptr) noexcept HBA_NONBLOCKING;
+                 Observer* observer = nullptr,
+                 std::optional<double> beatsToLoopEnd = std::nullopt) noexcept HBA_NONBLOCKING;
 
     // One physical input clock, independent of the renderer's original contexts.
     bool ingestInputFrame(std::int64_t frame, StereoFrame raw) noexcept HBA_NONBLOCKING;
@@ -219,9 +223,9 @@ public:
     std::optional<StereoFrame> rawInputFrame(std::int64_t frame) const noexcept HBA_NONBLOCKING {
         return livePlayer.rawFrame(frame);
     }
-    // A context is an ORIGINAL host segment, possibly split over output buffers.
-    void beginRenderContext(const Timing&, const Position&, std::int64_t firstFrame, int sampleOffset,
-                            Observer*) noexcept HBA_NONBLOCKING;
+    // A context is an ORIGINAL host segment, possibly split over output buffers; `beatsToLoopEnd` as process's.
+    void beginRenderContext(const Timing&, const Position&, std::int64_t firstFrame, int sampleOffset, Observer*,
+                            std::optional<double> beatsToLoopEnd = std::nullopt) noexcept HBA_NONBLOCKING;
     void renderOne(std::int64_t frame, float& left, float& right, int sampleOffset, Observer*) noexcept HBA_NONBLOCKING;
     void endRenderContext(int sampleOffset, Observer*) noexcept HBA_NONBLOCKING;
 
@@ -267,8 +271,10 @@ public:
     void planBlock(const Timing& timing) noexcept HBA_NONBLOCKING;
     void activatePlans(std::int64_t bar, double beats, double halfSample,
                        const Timing& timing) noexcept HBA_NONBLOCKING;
-    void renderSwung(float& left, float& right, std::int64_t bar, double beats, double beatsPerSample,
+    void renderSwung(float& left, float& right, std::int64_t bar, double beats, double beatsPerSample, double reach,
                      const Timing& timing, std::int64_t renderedExclusiveEnd) noexcept HBA_NONBLOCKING;
+    // Quarter notes from `bar` and `beats` to the host's loop end; infinite while it isn't looping toward one.
+    double beatsToLoopEnd(std::int64_t bar, double beats) const noexcept HBA_NONBLOCKING;
     double physicalDistance(double phraseUnits, std::int64_t bar, double beats,
                             const Timing& timing) const noexcept HBA_NONBLOCKING;
     void startEffectsCut() noexcept HBA_NONBLOCKING;
@@ -289,6 +295,7 @@ public:
         SourceRegion source{};
         std::int64_t phraseBar = 0, activationBar = 0;
         double activationBeat = 0.0, start = 0.0, end = 0.0;
+        double beatsPerBar = 4.0; // the meter its activation beat was placed in
         int unitsPerBar = 8;
         std::array<double, 6> effects{};
         CombParameters comb;
@@ -330,6 +337,9 @@ public:
   BlockPlan activePlan;
   std::size_t queueHead = 0, queued = 0, maximumQueued = 0;
   bool hasActivePlan = false;
+  // The active block has played through a meter change, so its count of units no longer matches the host's place
+  // (mid-bar, a unit changes length): it carries on from its own count until the next block replaces it.
+  bool blockOutlivedMeter = false;
   std::uint64_t activations = 0; // blocks activated since prepare()
   SourceRegion planningSource{};
   TransformParameters transformParameters;
@@ -437,6 +447,7 @@ public:
     std::optional<std::size_t> fractureCut;
     bool frequencySelected = false;
     double fractureBpm = 0.0;
+    std::uint32_t fractureLayouts = 0; // the player's layout the Tape motion last followed
     std::size_t effectsCut = 0; // the cut the effects were last set for
     std::optional<std::size_t> impactCut;
     float crusherGate = 0.0f;
@@ -461,6 +472,10 @@ public:
     double previousBeatsPerBar = 4.0;
 
     Timing renderTiming;
+    // The host's loop end (exclusive) in this render context, from its bar: loopEndBeats may run past that bar.
+    bool loopEndKnown = false;
+    std::int64_t loopEndBar = 0;
+    double loopEndBeats = 0.0;
     std::int64_t renderBar = 0, renderCursor = 0;
     double renderBeats = 0.0, renderBeatsPerSample = 0.0;
     bool renderContextActive = false;

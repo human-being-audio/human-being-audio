@@ -1,0 +1,26 @@
+# Bench Drawable LUT-ADAA2 Lab point insertion, drag, and LUT Drive adjustment.
+focus 4 0
+note on
+tick 12
+
+# Double-click inside LUT plot (centre column x=372..860, y=481..737) to insert a breakpoint
+dbl 680 560
+tick 8
+
+# Drag the newly inserted point upward
+down 680 560
+drag 690 530
+up 690 530
+tick 8
+
+# Drag LUT Drive compact tape (top-left of right column x=960, y=516)
+down 960 516
+drag 1020 516
+up 1020 516
+tick 8
+expect curveDrive 0.65 0.30
+
+# Return cleanly to Split
+note off
+focus 0 0
+tick 16

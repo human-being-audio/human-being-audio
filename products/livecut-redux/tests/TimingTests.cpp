@@ -1,0 +1,604 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Timing as a host measures it, through the real plug-in: the latency reported is the delay processed, in every mode,
+// at every rate and block size; dry and bypass null against the input once delayed by it; every cut lands on the
+// host's grid, sample for sample, wherever the blocks fall (a mid-bar start, a loop, tempo changes, non-integer
+// tempos); and an offline render in large blocks is the realtime render in small ones.
+//
+// The input names its own frames: the left channel is constant and the right a code of the frame, so every output
+// sample says which input frame it plays (their ratio; a cut's gain scales both). A cut's first sample is silent (the
+// engine's shortest envelope), so a cut is heard to start on the very sample.
+#include "PluginProcessor.h"
+#include "ProcessorTestSupport.h"
+
+#include <hba/host/parameters.h>
+#include <lc/params.h>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <random>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace {
+using P = lc::ParamId;
+using livecut::engine::Cutter;
+
+constexpr float kLevel = 0.5f;            // the left channel
+constexpr std::int64_t kPeriod = 1 << 19; // frames the code repeats after (5.4 s at 96 kHz)
+constexpr double kUnitsPerBar = 16.0;     // the grid the patch cuts on
+
+float code(std::int64_t frame) {
+    const auto n = static_cast<double>(((frame % kPeriod) + kPeriod) % kPeriod);
+    return static_cast<float>((n + 0.5) / static_cast<double>(kPeriod) * 1.6 - 0.8);
+}
+// The input frame an output sample plays, the one nearest `near`; nothing for a silent sample.
+std::optional<std::int64_t> decode(float left, float right, std::int64_t near) {
+    if (std::abs(left) < 1.0e-4f)
+        return std::nullopt;
+    const auto value = static_cast<double>(right) / static_cast<double>(left) * kLevel;
+    const auto n = static_cast<std::int64_t>(std::llround((value + 0.8) / 1.6 * static_cast<double>(kPeriod) - 0.5));
+    const auto base = near - (((near % kPeriod) + kPeriod) % kPeriod);
+    auto best = base + n;
+    for (const auto candidate : {base + n - kPeriod, base + n + kPeriod})
+        if (std::abs(candidate - near) < std::abs(best - near))
+            best = candidate;
+    return best;
+}
+
+void setParam(LivecutAudioProcessor& processor, P id, float real) {
+    auto* p = processor.getParameterState().getParameter(hba::host::toJuce(lc::spec(id).key));
+    REQUIRE(p != nullptr);
+    p->setValueNotifyingHost(p->convertTo0to1(real));
+}
+
+// How the plug-in is set up for a run.
+struct Setup {
+    bool studio = false;
+    bool spectral = false;
+    int procedure = 0; // lc::Procedure: CutProc11, WarpCut, SQPusher, Bounce, Rush, Loops
+    float mix = 1.0f;
+    float spectralMix = 0.0f; // 0: Spectral's delay alone
+    float smear = 0.0f;       // ms
+};
+
+std::string describe(const Setup& s) {
+    static constexpr std::array<const char*, 6> names{"CutProc11", "WarpCut", "SQPusher", "Bounce", "Rush", "Loops"};
+    std::ostringstream out;
+    out << (s.studio ? "Studio" : "Live") << (s.spectral ? " + Spectral" : "") << ", "
+        << names[static_cast<std::size_t>(s.procedure)];
+    return out.str();
+}
+
+// A plain patch whose cuts read their input as it is: unity gain, centred, unpitched, gate 1, the shortest fade,
+// sixteen units a bar, no Sub Anchor or limiter; Spectral at local mix 0 (its delay alone) unless the setup says.
+void usePlainPatch(LivecutAudioProcessor& processor, const Setup& setup) {
+    useLayoutDefaults(processor);
+    useClassicSurface(processor);
+    setParam(processor, P::mode, setup.studio ? 1.0f : 0.0f);
+    setParam(processor, P::spectral, setup.spectral ? 1.0f : 0.0f);
+    setParam(processor, P::spectralMix, setup.spectralMix);
+    setParam(processor, P::smear, setup.smear);
+    setParam(processor, P::procedure, static_cast<float>(setup.procedure));
+    setParam(processor, P::grid, 3.0f); // 16 units a bar
+    setParam(processor, P::seed, 5.0f);
+    setParam(processor, P::phraseMin, 1.0f);
+    setParam(processor, P::phraseMax, 2.0f);
+    setParam(processor, P::panMin, 0.0f);
+    setParam(processor, P::panMax, 0.0f);
+    setParam(processor, P::pitchMin, 0.0f);
+    setParam(processor, P::pitchMax, 0.0f);
+    setParam(processor, P::climb, 0.0f);
+    setParam(processor, P::halftime, 0.0f);
+    setParam(processor, P::rollPitch, 0.0f);
+    setParam(processor, P::subAnchor, 0.0f);
+    setParam(processor, P::limiter, 0.0f);
+    setParam(processor, P::mix, setup.mix);
+}
+
+// The host's transport as JUCE's VST3 and AU wrappers hand it over: playing, the tempo, 4/4, the place at the block's
+// first sample and its bar's start (they leave the bar count out), and the loop.
+struct Head final : juce::AudioPlayHead {
+    juce::Optional<PositionInfo> getPosition() const override { return info; }
+    PositionInfo info;
+};
+
+// What the host plays: from `startPpq`, at the tempo `bpmAt` gives at each block's first sample. A block that would
+// cross the loop's end ends on the frame the end falls in, and the next starts at the loop's start, as Live splits.
+struct Timeline {
+    double startPpq = 0.0;
+    std::function<double(double ppq)> bpmAt = [](double) { return 120.0; };
+    std::optional<std::pair<double, double>> loop;
+    // The tempo moves within each block too (a ramp the host integrates): each block reports the tempo at its first
+    // sample, and the next starts where the ramp has really taken the song.
+    bool continuous = false;
+};
+
+struct Bench {
+    Bench(double sampleRate, const Setup& s, bool nonRealtime = false) : rate(sampleRate), setup(s) {
+        processor = std::make_unique<LivecutAudioProcessor>();
+        usePlainPatch(*processor, setup);
+        processor->setNonRealtime(nonRealtime);
+        processor->setPlayHead(&head);
+        processor->prepareToPlay(rate, 512);
+        latency = processor->getLatencySamples();
+    }
+
+    // Plays `frames` frames in blocks of the sizes `nextBlock` gives, through processBlock (or the host's bypass).
+    void run(std::int64_t frames, const std::function<int()>& nextBlock, const Timeline& timeline,
+             bool bypass = false) {
+        auto place = timeline.startPpq;
+        if (timeline.loop)
+            loopEnd = timeline.loop->second;
+        juce::MidiBuffer midi;
+        juce::AudioBuffer<float> buffer(2, 1);
+        for (std::int64_t done = 0; done < frames;) {
+            const auto bpm = timeline.bpmAt(place);
+            const auto perFrame = bpm / 60.0 / rate;
+            auto count = static_cast<int>(std::min<std::int64_t>(nextBlock(), frames - done));
+            if (timeline.loop && place < timeline.loop->second) {
+                const auto toEnd =
+                    static_cast<std::int64_t>(std::ceil((timeline.loop->second - place) / perFrame - 1.0e-9));
+                count = static_cast<int>(std::min<std::int64_t>(count, std::max<std::int64_t>(toEnd, 1)));
+            }
+            head.info.setIsPlaying(true);
+            head.info.setBpm(bpm);
+            head.info.setTimeSignature(juce::AudioPlayHead::TimeSignature{4, 4});
+            head.info.setPpqPosition(place);
+            head.info.setPpqPositionOfLastBarStart(std::floor(place / 4.0) * 4.0);
+            head.info.setIsLooping(timeline.loop.has_value());
+            if (timeline.loop)
+                head.info.setLoopPoints(juce::AudioPlayHead::LoopPoints{timeline.loop->first, timeline.loop->second});
+            buffer.setSize(2, count, false, false, true);
+            auto sample = place;
+            for (int i = 0; i < count; ++i) {
+                buffer.setSample(0, i, kLevel);
+                buffer.setSample(1, i, code(frame + i));
+                const auto step = timeline.continuous ? timeline.bpmAt(sample) / 60.0 / rate : perFrame;
+                ppq.push_back(sample);
+                known.push_back(place + static_cast<double>(i) * perFrame);
+                beatsPerFrame.push_back(perFrame);
+                sample += step;
+            }
+            if (bypass)
+                processor->processBlockBypassed(buffer, midi);
+            else
+                processor->processBlock(buffer, midi);
+            for (int i = 0; i < count; ++i) {
+                left.push_back(buffer.getSample(0, i));
+                right.push_back(buffer.getSample(1, i));
+            }
+            const auto& cutter = processor->getCutter();
+            for (; drained < cutter.playedCutCount(); ++drained)
+                if (const auto cut = cutter.playedCut(drained))
+                    cuts.push_back(*cut);
+            frame += count;
+            done += count;
+            place = sample;
+            if (timeline.loop && place >= timeline.loop->second - 1.0e-9)
+                place = timeline.loop->first + (place - timeline.loop->second);
+        }
+    }
+
+    // Mode and Spectral as a user sets them, applied while the host is stopped (the plug-in applies a latency change
+    // only then, and tells the host).
+    void switchTo(bool studio, bool spectral) {
+        setup.studio = studio;
+        setup.spectral = spectral;
+        setParam(*processor, P::mode, studio ? 1.0f : 0.0f);
+        setParam(*processor, P::spectral, spectral ? 1.0f : 0.0f);
+        head.info.setIsPlaying(false);
+        head.info.setPpqPosition(0.0);
+        juce::AudioBuffer<float> stopped(2, 64);
+        stopped.clear();
+        juce::MidiBuffer midi;
+        processor->processBlock(stopped, midi);
+        processor->applyRequestedMode();
+        latency = processor->getLatencySamples();
+    }
+
+    double rate;
+    Setup setup;
+    std::unique_ptr<LivecutAudioProcessor> processor;
+    Head head;
+    int latency = 0;
+    std::optional<double> loopEnd;
+    std::int64_t frame = 0;
+    std::uint64_t drained = 0;
+    // Each input frame's place on the host's timeline, the place the plug-in can know (its block's first sample's,
+    // advanced at the block's tempo: the same, unless the tempo moves within a block), and its length there.
+    std::vector<double> ppq, known, beatsPerFrame;
+    std::vector<float> left, right;
+    std::vector<Cutter::PlayedCut> cuts;
+};
+
+std::function<int()> fixed(int size) {
+    return [size] { return size; };
+}
+// Sizes a host splitting at automation or loop points might give: anything from 1 to `most`.
+std::function<int()> scattered(unsigned seed, int most) {
+    auto engine = std::make_shared<std::mt19937>(seed);
+    return [engine, most] { return std::uniform_int_distribution<int>(1, most)(*engine); };
+}
+
+// What a run measured, in frames.
+struct Measured {
+    std::size_t cuts = 0, blocks = 0, unheard = 0;
+    std::size_t atLoopEnd = 0; // placed on the loop's end yet started in the pass, which the host wraps first
+    double worstBlock = 0.0;   // a block's first cut from its place on the host's timeline
+    double worstCut = 0.0;     // any cut from its planned place on the host's timeline
+    double worstHost = 0.0;    // any cut from its place on the timeline the host really played
+    std::string firstProblem;
+
+    void problem(const std::string& what) {
+        if (firstProblem.empty())
+            firstProblem = what;
+    }
+};
+
+// Every cut the engine started: where the host's timeline put it against where it was planned, and whether the output
+// plays it there, the reported latency later, from the frame the engine read.
+Measured measure(const Bench& bench) {
+    Measured m;
+    const auto frames = static_cast<std::int64_t>(bench.left.size());
+    const auto seamless = bench.setup.procedure >= 4; // Rush and Loops join their cuts without the envelope
+    // Rush's and Loops' joins crossfade for 2 ms: read the cut past them.
+    const auto probe = seamless ? static_cast<std::int64_t>(std::ceil(0.0025 * bench.rate)) + 1 : 1;
+    for (const auto& cut : bench.cuts) {
+        const auto heard = cut.outputFrame + bench.latency;
+        if (cut.outputFrame < 1 || heard + probe >= frames || cut.gateFrames <= probe)
+            continue;
+        const auto r = static_cast<std::size_t>(cut.outputFrame);
+        const auto step = bench.beatsPerFrame[r];
+        const auto planned = static_cast<double>(cut.phraseBar) * 4.0 + cut.start * 4.0 / kUnitsPerBar;
+        // A cut placed on the loop's end would be nearest the pass's last frame when the end lies in that frame's later
+        // half, but the host wraps before its place comes (Live's loop end is exclusive): it must not start in the
+        // pass, where it would only fade out under what follows the wrap, never heard. Counted, and none may.
+        if (bench.loopEnd && planned >= *bench.loopEnd - 1.0e-9 && r + 1 < bench.ppq.size() &&
+            bench.ppq[r + 1] < bench.ppq[r]) {
+            ++m.atLoopEnd;
+            continue;
+        }
+        ++m.cuts;
+        const auto at = static_cast<std::size_t>(heard);
+        const auto silentStart = seamless || std::abs(bench.left[at]) < 1.0e-6f;
+        const auto read = decode(bench.left[at + static_cast<std::size_t>(probe)],
+                                 bench.right[at + static_cast<std::size_t>(probe)], cut.sourceFrame + probe);
+        if (!silentStart || !read || *read != cut.sourceFrame + probe) {
+            ++m.unheard;
+            std::ostringstream s;
+            s << "the cut the engine started at frame " << cut.outputFrame << " (reading " << cut.sourceFrame
+              << ") is not heard at " << heard << (read ? "" : " (silent)")
+              << (read ? " (it plays frame " + std::to_string(*read - probe) + ")" : "");
+            m.problem(s.str());
+        }
+        // On the host's grid: its frame's place against its planned place.
+        const auto off = (bench.known[r] - planned) / step;
+        m.worstHost = std::max(m.worstHost, std::abs(bench.ppq[r] - planned) / step);
+        if (cut.cut == 0) {
+            const auto blockPpq = static_cast<double>(cut.phraseBar) * 4.0 + cut.blockStart * 4.0 / kUnitsPerBar;
+            const auto blockOff = std::abs(bench.known[r] - blockPpq) / step;
+            if (blockOff > 0.5 + 1.0e-6) {
+                std::ostringstream s;
+                s << "the block at unit " << cut.blockStart << " of the phrase at bar " << cut.phraseBar << " starts "
+                  << (bench.known[r] - blockPpq) / step << " frames from its place";
+                m.problem(s.str());
+            }
+            m.worstBlock = std::max(m.worstBlock, blockOff);
+            ++m.blocks;
+        }
+        if (std::abs(off) > 0.5 + 1.0e-6) {
+            std::ostringstream s;
+            s << "cut " << cut.cut << " of the block at unit " << cut.blockStart << " of the phrase at bar "
+              << cut.phraseBar << " starts " << off << " frames from its place";
+            m.problem(s.str());
+        }
+        m.worstCut = std::max(m.worstCut, std::abs(off));
+    }
+    return m;
+}
+
+void check(const Measured& m, std::size_t fewest = 8) {
+    INFO(m.firstProblem);
+    INFO(m.atLoopEnd << " cut(s) on the loop's end started in the pass");
+    CHECK(m.cuts >= fewest);
+    CHECK(m.atLoopEnd == 0);
+    CHECK(m.unheard == 0);
+    CHECK(m.worstBlock <= 0.5 + 1.0e-6); // the frame nearest the block's place
+    CHECK(m.worstCut <= 0.5 + 1.0e-6);   // and every cut's
+}
+
+std::int64_t seconds(double s, double rate) { return static_cast<std::int64_t>(std::llround(s * rate)); }
+
+// What a host hears about the plug-in: each latency change, with the latency it then reports.
+struct HostListener final : juce::AudioProcessorListener {
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged(juce::AudioProcessor* processor, const ChangeDetails& details) override {
+        if (details.latencyChanged)
+            told.push_back(processor->getLatencySamples());
+    }
+    std::vector<int> told;
+};
+
+// The first frame where the output isn't the input `latency` frames later (silence before), or -1.
+std::int64_t firstMismatch(const Bench& bench) {
+    for (std::size_t n = 0; n < bench.left.size(); ++n) {
+        const auto from = static_cast<std::int64_t>(n) - bench.latency;
+        const auto left = from >= 0 ? kLevel : 0.0f;
+        const auto right = from >= 0 ? code(from) : 0.0f;
+        if (bench.left[n] != left || bench.right[n] != right)
+            return static_cast<std::int64_t>(n);
+    }
+    return -1;
+}
+
+// Every cut of a 174.5 bpm run (a tempo whose grid falls between frames) in `block`-frame blocks (0: scattered sizes).
+void checkSteadyGrid(double rate, int block) {
+    const auto studio = GENERATE(false, true);
+    const auto spectral = GENERATE(false, true);
+    const auto procedure = GENERATE(0, 1, 2, 3, 4, 5);
+    Setup setup{studio, spectral, procedure};
+    CAPTURE(rate, describe(setup), block);
+    Bench bench(rate, setup, true);
+    Timeline timeline;
+    timeline.bpmAt = [](double) { return 174.5; };
+    bench.run(seconds(3.0, rate) + bench.latency, block > 0 ? fixed(block) : scattered(11, 3000), timeline);
+    check(measure(bench));
+}
+
+// Every cut through `timeline`, `secs` long, in every mode, for procedures that lay their cuts out differently: plain
+// blocks, Bounce's, Rush's rolls and Loops' replays.
+void checkTransport(const Timeline& timeline, double secs) {
+    // 48 kHz and steady blocks are the grid tests'; a tiny odd block and scattered ones move what the host changes.
+    const auto [rate, block] =
+        GENERATE(Catch::Generators::table<double, int>({{44100.0, 7}, {44100.0, 0}, {96000.0, 0}}));
+    const auto studio = GENERATE(false, true);
+    const auto spectral = GENERATE(false, true);
+    const auto procedure = GENERATE(0, 3, 4, 5);
+    const Setup setup{studio, spectral, procedure};
+    CAPTURE(rate, describe(setup), block);
+    Bench bench(rate, setup, true);
+    bench.run(seconds(secs, rate) + bench.latency, block > 0 ? fixed(block) : scattered(5, 3000), timeline);
+    check(measure(bench));
+}
+} // namespace
+
+TEST_CASE("Every cut is heard on the host's grid, the reported latency later, in every mode, rate and block size",
+          "[timing][grid]") {
+    checkSteadyGrid(GENERATE(44100.0, 48000.0, 96000.0), GENERATE(4096, 0)); // 0: scattered sizes, odd and tiny
+}
+
+TEST_CASE("Every cut is heard on the host's grid in one-sample blocks too", "[timing][grid]") {
+    checkSteadyGrid(44100.0, 1);
+}
+
+TEST_CASE("Cuts stay on the grid when the transport starts mid-bar", "[timing][transport]") {
+    Timeline timeline;
+    timeline.startPpq = 3.0 * 4.0 + 1.37;
+    timeline.bpmAt = [](double) { return 172.0; };
+    checkTransport(timeline, 3.0);
+}
+
+TEST_CASE("Cuts stay on the grid through Live's loop brace, which wraps mid-phrase off the frame grid",
+          "[timing][transport]") {
+    Timeline timeline;
+    timeline.bpmAt = [](double) { return 174.5; };
+    timeline.loop = std::make_pair(4.0, 13.0); // two bars and a quarter, from bar 2
+    checkTransport(timeline, 6.0);
+}
+
+TEST_CASE("Cuts stay on the grid through tempo steps between non-integer tempos", "[timing][transport]") {
+    Timeline timeline;
+    timeline.bpmAt = [](double ppq) { return ppq < 6.3 ? 172.0 : ppq < 14.1 ? 174.5 : 140.25; };
+    checkTransport(timeline, 6.0);
+}
+
+TEST_CASE("Cuts stay on the grid as the tempo ramps, a new tempo every block", "[timing][transport]") {
+    Timeline timeline;
+    timeline.bpmAt = [](double ppq) { return 120.0 + 3.0 * ppq; };
+    checkTransport(timeline, 4.0);
+}
+
+TEST_CASE("Cuts stay on the grid the host can know as the tempo ramps within each block", "[timing][transport]") {
+    // The host reports each block's tempo at its first sample and integrates the ramp across it: the next block starts
+    // further on than that tempo says. Each block re-anchors the cuts to the host's place (LivePlayer::retime).
+    Timeline timeline;
+    timeline.bpmAt = [](double ppq) { return 120.0 + 3.0 * ppq; };
+    timeline.continuous = true;
+    checkTransport(timeline, 4.0);
+}
+
+TEST_CASE("Mix 0 and the host's bypass play the input exactly the reported latency later, in every mode, rate and "
+          "block size",
+          "[timing][latency]") {
+    const auto rate = GENERATE(44100.0, 48000.0, 96000.0);
+    const auto studio = GENERATE(false, true);
+    const auto spectral = GENERATE(false, true);
+    const auto block = GENERATE(1, 13, 4096, 0); // 0: scattered sizes
+    const auto bypass = GENERATE(false, true);
+    CAPTURE(rate, studio, spectral, block, bypass);
+    juce::ScopedJuceInitialiser_GUI messages; // a Mode or Spectral change applies on the message thread
+    // Set up in Live, then switched as a user would, stopped: the latency changes and the host is told it, once.
+    Bench bench(rate, Setup{false, false, 0, 0.0f});
+    REQUIRE(bench.latency == 0);
+    HostListener host;
+    bench.processor->addListener(&host);
+    bench.switchTo(studio, spectral);
+    bench.processor->removeListener(&host);
+    if (studio || spectral) {
+        CHECK(bench.latency >= (studio ? static_cast<int>(std::lround(0.5 * rate)) : 0) + (spectral ? 1024 : 0));
+        CHECK(host.told == std::vector<int>{bench.latency});
+    } else
+        CHECK(host.told.empty());
+    // In realtime, as Live plays: the delay processed is the latency reported, to the sample, wherever blocks fall.
+    Timeline timeline;
+    timeline.bpmAt = [](double) { return 174.5; };
+    bench.run(seconds(0.25, rate) + bench.latency, block > 0 ? fixed(block) : scattered(3, 3000), timeline, bypass);
+    CHECK(firstMismatch(bench) == -1);
+}
+
+TEST_CASE("An offline bounce in large blocks is the realtime render in small ones, sample for sample",
+          "[timing][offline]") {
+    // Live's export renders offline in large blocks; playback is realtime in whatever blocks the audio device asks
+    // for. (A host reports its tempo once a block, so under tempo changes blocks that fall differently are different
+    // timelines: the grid tests hold each to its own.) Spectral's renders are held to the same in the tests below.
+    const auto rate = GENERATE(44100.0, 96000.0);
+    const auto studio = GENERATE(false, true);
+    const auto procedure = GENERATE(0, 3, 4, 5);
+    const Setup setup{studio, false, procedure};
+    CAPTURE(rate, describe(setup));
+    Timeline timeline;
+    timeline.bpmAt = [](double) { return 174.5; };
+    Bench bounce(rate, setup, true);
+    bounce.run(seconds(4.0, rate) + bounce.latency, fixed(8192), timeline);
+    Bench played(rate, setup, false);
+    played.run(seconds(4.0, rate) + played.latency, scattered(9, 700), timeline);
+    REQUIRE(bounce.latency == played.latency);
+    REQUIRE(bounce.cuts.size() > 8);
+    CHECK(bounce.left == played.left);
+    CHECK(bounce.right == played.right);
+}
+
+TEST_CASE("With Spectral, an offline bounce is the same in any blocks", "[timing][offline]") {
+    const auto studio = GENERATE(false, true);
+    const auto procedure = GENERATE(0, 5);
+    const Setup setup{studio, true, procedure};
+    CAPTURE(describe(setup));
+    constexpr double rate = 48000.0;
+    Timeline timeline;
+    timeline.bpmAt = [](double) { return 174.5; };
+    Bench large(rate, setup, true);
+    large.run(seconds(3.0, rate) + large.latency, fixed(8192), timeline);
+    Bench small(rate, setup, true);
+    small.run(seconds(3.0, rate) + small.latency, scattered(13, 300), timeline);
+    REQUIRE(large.cuts.size() > 4);
+    CHECK(large.left == small.left);
+    CHECK(large.right == small.right);
+}
+
+TEST_CASE("With Spectral, a bounce the host calls realtime but renders faster is the offline bounce, sample for sample",
+          "[timing][offline][spectral]") {
+    // Live's VST3 export reports realtime (JUCE's isNonRealtime() stays false) and renders as fast as it can, in
+    // blocks of any size. Spectral's results must come out all the same: nothing in it may depend on how much time
+    // the host leaves between blocks.
+    const auto studio = GENERATE(false, true);
+    const auto procedure = GENERATE(0, 5);
+    // A whole buffer at once, twice Spectral's 4096-frame guard; an audio device's sizes; any size at all.
+    const auto host = GENERATE(as<std::string>{}, "whole buffers", "device blocks", "any blocks");
+    Setup setup{studio, true, procedure};
+    setup.spectralMix = 1.0f;
+    setup.smear = 300.0f; // an effect no other path makes
+    CAPTURE(describe(setup), host);
+    constexpr double rate = 48000.0;
+    Timeline timeline;
+    timeline.bpmAt = [](double) { return 174.5; };
+    Bench bounce(rate, setup, true);
+    bounce.run(seconds(3.0, rate) + bounce.latency, fixed(8192), timeline);
+
+    Bench rendered(rate, setup, false);
+    const auto blocks = host == "whole buffers"   ? fixed(8192)
+                        : host == "device blocks" ? scattered(19, 700)
+                                                  : scattered(29, 8192);
+    rendered.run(seconds(3.0, rate) + rendered.latency, blocks, timeline);
+
+    REQUIRE(bounce.latency == rendered.latency);
+    REQUIRE(bounce.cuts.size() > 4);
+    CHECK(firstMismatch(bounce) != -1); // the bounce is processed, not the input passed through
+    CHECK(rendered.processor->getDisplayState().spectralFault.load() == livecut::spectral::Fault::none);
+    CHECK(rendered.left == bounce.left);
+    CHECK(rendered.right == bounce.right);
+}
+
+TEST_CASE("The phrase kept for drag-out is the heard phrase, from its bar line to the next", "[timing][capture]") {
+    const auto rate = GENERATE(44100.0, 96000.0);
+    const auto studio = GENERATE(false, true);
+    const auto spectral = GENERATE(false, true);
+    const auto procedure = GENERATE(0, 5);
+    const Setup setup{studio, spectral, procedure};
+    CAPTURE(rate, describe(setup));
+    Bench bench(rate, setup, true);
+    setParam(*bench.processor, P::phraseMax, 1.0f); // one-bar phrases
+    Timeline timeline;
+    timeline.bpmAt = [](double) { return 174.5; };
+    bench.run(seconds(5.0, rate) + bench.latency, scattered(17, 2000), timeline);
+    auto kept = bench.processor->getCaptureService().rolling().acquireLatest();
+    REQUIRE(kept);
+    const auto keptLeft = kept.channel(0), keptRight = kept.channel(1);
+    // Where each phrase starts, in the frames the engine rendered.
+    std::vector<std::int64_t> starts;
+    for (const auto& cut : bench.cuts)
+        if (cut.cut == 0 && cut.blockStart == 0.0)
+            starts.push_back(cut.outputFrame);
+    REQUIRE(starts.size() >= 2);
+    // The kept phrase is one of them, heard: every sample of the output from its first frame, the latency after its
+    // start, up to the next phrase's.
+    std::optional<std::size_t> match;
+    for (std::size_t i = 0; i + 1 < starts.size(); ++i) {
+        const auto from = static_cast<std::size_t>(starts[i] + bench.latency);
+        if (static_cast<std::int64_t>(keptLeft.size()) != starts[i + 1] - starts[i] ||
+            from + keptLeft.size() > bench.left.size())
+            continue;
+        if (std::equal(keptLeft.begin(), keptLeft.end(), bench.left.begin() + static_cast<std::ptrdiff_t>(from)) &&
+            std::equal(keptRight.begin(), keptRight.end(), bench.right.begin() + static_cast<std::ptrdiff_t>(from)))
+            match = i;
+    }
+    REQUIRE(match);
+    // And its first frame is the one nearest its bar line.
+    const auto r = static_cast<std::size_t>(starts[*match]);
+    const auto barPpq = std::round(bench.known[r] / 4.0) * 4.0;
+    CHECK(std::abs(bench.known[r] - barPpq) / bench.beatsPerFrame[r] <= 0.5 + 1.0e-6);
+}
+
+// Not a check: prints the worst timing errors per scenario, in frames, for a before/after table
+// (`LivecutTests "[.report]"`).
+TEST_CASE("Timing report", "[.report]") {
+    struct Scenario {
+        const char* name;
+        Timeline timeline;
+        double secs;
+    };
+    std::vector<Scenario> scenarios(6);
+    scenarios[0] = {"steady 174.5 bpm", {}, 4.0};
+    scenarios[0].timeline.bpmAt = [](double) { return 174.5; };
+    scenarios[1] = {"starts mid-bar, 172 bpm", {}, 4.0};
+    scenarios[1].timeline.startPpq = 13.37;
+    scenarios[1].timeline.bpmAt = [](double) { return 172.0; };
+    scenarios[2] = {"loop brace 4-13, 174.5 bpm", {}, 9.0};
+    scenarios[2].timeline.bpmAt = [](double) { return 174.5; };
+    scenarios[2].timeline.loop = std::make_pair(4.0, 13.0);
+    scenarios[3] = {"tempo steps 172/174.5/140.25", {}, 7.0};
+    scenarios[3].timeline.bpmAt = [](double ppq) { return ppq < 6.3 ? 172.0 : ppq < 14.1 ? 174.5 : 140.25; };
+    scenarios[4] = {"ramp, a tempo every block", {}, 6.0};
+    scenarios[4].timeline.bpmAt = [](double ppq) { return 120.0 + 3.0 * ppq; };
+    scenarios[5] = {"ramp within blocks", {}, 6.0};
+    scenarios[5].timeline.bpmAt = [](double ppq) { return 120.0 + 3.0 * ppq; };
+    scenarios[5].timeline.continuous = true;
+    std::cout << "| Scenario (44.1 kHz, Live and Studio, all procedures, blocks 512 and scattered) | Worst block start "
+                 "| Worst cut | Worst cut vs the true timeline | Cuts not heard |\n|---|---|---|---|---|\n";
+    for (const auto& scenario : scenarios) {
+        Measured worst;
+        for (const bool studio : {false, true})
+            for (int procedure = 0; procedure < 6; ++procedure)
+                for (const int block : {512, 0}) {
+                    Bench bench(44100.0, Setup{studio, false, procedure}, true);
+                    bench.run(seconds(scenario.secs, 44100.0) + bench.latency,
+                              block > 0 ? fixed(block) : scattered(5, 3000), scenario.timeline);
+                    const auto m = measure(bench);
+                    worst.cuts += m.cuts;
+                    worst.unheard += m.unheard;
+                    worst.worstBlock = std::max(worst.worstBlock, m.worstBlock);
+                    worst.worstCut = std::max(worst.worstCut, m.worstCut);
+                    worst.worstHost = std::max(worst.worstHost, m.worstHost);
+                }
+        std::cout << "| " << scenario.name << " | " << worst.worstBlock << " | " << worst.worstCut << " | "
+                  << worst.worstHost << " | " << worst.unheard << " of " << worst.cuts << " |\n";
+    }
+}

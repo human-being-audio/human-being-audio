@@ -1101,16 +1101,18 @@ TEST_CASE ("Under tempo automation a stop keeps its brake and ends in silence", 
             }
 }
 
-TEST_CASE ("A stop the next block cuts short fades out over 5 ms", "[tape][cutter][tempo]")
-{
+TEST_CASE("A stop follows a host that runs ahead and ends in silence on its bar line", "[tape][cutter][tempo]") {
     // A host whose positions run ahead by just under the jump tolerance at every
-    // buffer through the second half of a four-beat stop: the next bar begins 400
-    // or so frames before the stop's frames end, while it still sounds. It fades
-    // out under the spin-up rather than cutting to it.
+    // buffer through the second half of a four-beat stop, 0.08 beats in all: the
+    // stop's frames as first laid out would end 400 or so frames after the host's
+    // next bar line. The stop follows the host instead (LivePlayer::retime), braking
+    // over what is left of its bar, so it ends in silence on the frame before the bar
+    // line, where the spin-up starts, still and silent. (A restart that cuts a stop
+    // short fades it out under what follows: "A restart in the middle of a stop".)
     TapeCutter tape (padSpot (1.0, 0.0));
     double skew = 0.0;
     float sineStep = 0.f, previousIn = 0.f;
-    std::int64_t cutShort = -1, barLine = -1;
+    std::int64_t barLine = -1;
     std::vector<float> out;
     std::array<float, 512> left {}, right {}, in {};
     while (tape.frame < 4 * 96000 + 4800)
@@ -1121,14 +1123,12 @@ TEST_CASE ("A stop the next block cuts short fades out over 5 ms", "[tape][cutte
         if (beats > 14.0 && beats < 15.9)
             skew += .0009;
         const auto at = beats + skew;
-        const auto bar = static_cast<std::int64_t> (std::floor (at / 4.0));
-        const auto speedBefore = tape.cutter.fractureDiagnostics().tapeSpeed;
-        tape.cutter.process (left.data(), right.data(), 512, { 120.0, 4.0 }, { bar, at - 4.0 * static_cast<double> (bar) });
-        if (cutShort < 0 && bar == 4 && speedBefore > 0.0 && speedBefore < 1.0)
-            cutShort = tape.frame;
+        const auto bar = static_cast<std::int64_t>(std::floor(at / 4.0));
+        tape.cutter.process(left.data(), right.data(), 512, {120.0, 4.0}, {bar, at - 4.0 * static_cast<double>(bar)});
         for (std::size_t i = 0; i < left.size(); ++i)
         {
-            if (barLine < 0 && at + static_cast<double> (i) / 24000.0 >= 16.0 - 1e-9)
+            // The frame nearest the host's bar line, the earlier at a tie.
+            if (barLine < 0 && at + (static_cast<double>(i) + .5) / 24000.0 >= 16.0)
                 barLine = tape.frame + static_cast<std::int64_t> (i);
             if (tape.frame > 0 || i > 0)
                 sineStep = std::max (sineStep, std::abs (in[i] - previousIn));
@@ -1137,12 +1137,15 @@ TEST_CASE ("A stop the next block cuts short fades out over 5 ms", "[tape][cutte
         }
         tape.frame += 512;
     }
-    REQUIRE (tape.cutter.error() == Cutter::Error::none);
-    REQUIRE (cutShort > 0); // the bar line came while the stop still sounded
-    // Around the bar line: the stop's end, faded, into the spin-up's first 5 ms.
+    REQUIRE(tape.cutter.error() == Cutter::Error::none);
     const auto at = static_cast<std::size_t> (barLine);
-    const auto step = largestStep (out, at - 240, at + 240);
-    CAPTURE (skew, cutShort, barLine, step, sineStep);
+    const auto step = largestStep(out, at - 4800, at + 1);
+    CAPTURE(skew, barLine, step, sineStep, out[at - 2], out[at - 1], out[at], out[at + 1]);
+    CHECK(std::abs(out[at - 2]) > 0.f);   // the stop still sounds,
+    CHECK(std::abs(out[at - 1]) < 1e-6f); // ends in silence,
+    CHECK(out[at] == 0.f);                // and the spin-up starts on the bar line, still,
+    CHECK(std::abs(out[at + 1]) > 0.f);   // and winds up from there.
+    // The brake into that silence never steps further than the sine itself.
     CHECK (step <= sineStep);
 }
 

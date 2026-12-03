@@ -34,6 +34,7 @@ public:
         int playable = 0; // samples that sound before the gate closes
         int soundingFrames = 0; // physical musical gate, independent of classic availability
         bool transformDecided = false;
+        bool transformed = false; // a transform reads it (setCurrentTransform)
         double units = 0.0;
         double logicalStart = 0.0;
         double gate = 1.0;
@@ -50,11 +51,13 @@ public:
 
     void setFadeSamples(int samples) noexcept HBA_NONBLOCKING;
 
-    // Starts a block. Sizes are rounded cumulatively, so they add up to the
-    // block's length in samples exactly. The first cut plays the input live,
-    // so it honours only a pitch below the original.
+    // Starts a block on the next frame, which lies `lead` units past the block's place on the host's timeline
+    // (within half a frame either way). Every cut starts on the frame nearest its own place, the earlier at an exact
+    // tie, as a block starts; the sizes add up to the block's length exactly. The first cut plays the input live, so
+    // it honours only a pitch below the original.
     void startBlock(std::span<const Cut> cuts, double samplesPerUnit) noexcept HBA_NONBLOCKING;
-    void startBlock(std::span<const Cut> cuts, double samplesPerUnit, SourceRegion source) noexcept HBA_NONBLOCKING;
+    void startBlock(std::span<const Cut> cuts, double samplesPerUnit, SourceRegion source,
+                    double lead = 0.0) noexcept HBA_NONBLOCKING;
 
     // Raw ingestion and rendering are separate: a delayed renderer (Studio's
     // look-ahead) addresses an explicit older frame without ingesting that audio twice.
@@ -90,17 +93,31 @@ public:
     void retimeMusicalCut(int samplesToEnd, int samplesToGate,
                           std::int64_t renderedExclusiveEnd) noexcept HBA_NONBLOCKING;
 
+    // Keeps the cut due to start on the next frame from starting there when its place lies at or past `unitsIntoBlock`
+    // (the host's loop end, which it wraps at before that place comes): the cut before plays one frame more. With
+    // `readOn` it reads on if it sounds to its end unfaded and untransformed (Rush's and Loops' joins); otherwise that
+    // frame is silent, as its fade or gate left it. Returns whether it held one.
+    bool holdCutStart(double unitsIntoBlock, bool readOn = true) noexcept HBA_NONBLOCKING;
+
     // Records one input frame and replaces it with the output frame.
     void process(float& left, float& right) noexcept HBA_NONBLOCKING;
 
     // Re-times the rest of the block for a new tempo: what has already played
     // stays, and everything after it is laid out again at the new length of a unit.
     void setSamplesPerUnit(double samplesPerUnit) noexcept HBA_NONBLOCKING;
+    // The same, from where the host says the next frame is: `unitsIntoBlock` units past the block's place. A host whose
+    // tempo moved within its last buffer (a ramp) has moved the song further than that buffer's tempo says; the rest
+    // of the block is laid out again from the host's place, each cut on the frame nearest its own. Nothing changes
+    // while the host agrees with the count to a thousandth of a frame, so a steady tempo plays the same in any buffers.
+    void retime(double samplesPerUnit, double unitsIntoBlock) noexcept HBA_NONBLOCKING;
     // For this block only: count the current cut's elapsed units across re-times,
     // each stretch at the tempo it played at, rather than all of it at the last
     // tempo, so its cuts end on their grid points through tempo automation. The
     // Cutter asks for it on every block.
     void setExactRetime(bool exact) noexcept HBA_NONBLOCKING { exactRetime = exact; }
+    // Counts the re-times that laid the rest of a block out again, so a motion drawn over a cut's frames (Tape's) can
+    // follow each one, whether a tempo change or the host's place moved it.
+    std::uint32_t layoutCount() const noexcept HBA_NONBLOCKING { return layouts; }
 
     std::span<const PlayingCut> cuts() const noexcept HBA_NONBLOCKING { return {playing.data(), playingCount}; }
 
@@ -128,6 +145,7 @@ public:
   private:
     int playableFor(const PlayingCut& cut, int soundingLength) const noexcept HBA_NONBLOCKING;
     void skipFinishedCuts() noexcept HBA_NONBLOCKING;
+    void relayout(double newSamplesPerUnit, std::optional<double> unitsIntoBlock) noexcept HBA_NONBLOCKING;
 
     struct Transform
     {
@@ -147,6 +165,7 @@ public:
     std::size_t current = 0;
     int position = 0; // samples into the current cut
     bool exactRetime = false;
+    std::uint32_t layouts = 0;
     // When exact: the current cut's units up to its last re-time (from its place in the block, so the fraction of a
     // frame its start was rounded by counts too).
     double retimedUnits = 0.0;
