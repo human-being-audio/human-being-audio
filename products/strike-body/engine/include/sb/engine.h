@@ -121,7 +121,7 @@ class Engine {
     struct VoiceTone {
         double bodyHz = 185.0;
         double pitchDropSt = 0.0;
-        double pitchCurveExp = 1.0;
+        double dropShapeExp = 1.0;
         double bodyFm = 0.0;
         double bodyFmRatio = 1.0;
         double bodyLevel = 0.0;
@@ -173,8 +173,8 @@ class Engine {
         double bodyPhase = 0.0;
         double fmPhase = 0.0;
         double bodyEnv = 0.0;
-        double pitchEnv = 0.0;
-        double pitchDecayCoef = 0.0;
+        double dropU = 0.0;    // Drop Times since the hit
+        double dropStep = 0.0; // per sample
         double bodyDecayCoef = 0.0;
 
         // Layer 2: 24-Mode Modal Shell

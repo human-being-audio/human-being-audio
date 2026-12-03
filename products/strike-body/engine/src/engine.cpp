@@ -205,7 +205,7 @@ Engine::VoiceTone Engine::toneOf(const ToneValues& t, double metal, LayerGates g
     VoiceTone out;
     out.bodyHz = std::clamp(at(Tone::bodyHz), 32.0, 360.0);
     out.pitchDropSt = perf::pitchDropSt(at(Tone::pitchDrop), punch);
-    out.pitchCurveExp = perf::pitchCurveExponent(perf::pitchCurve(at(Tone::pitchCurve), punch));
+    out.dropShapeExp = perf::dropShapeExponent(perf::pitchCurve(at(Tone::pitchCurve), punch));
     out.bodyFm = perf::bodyFm(at(Tone::bodyFm), punch, metal);
     out.bodyFmRatio = std::clamp(at(Tone::bodyFmRatio), 1.0, 7.0);
     out.bodyLevel = gates.body ? perf::bodyLevel(at(Tone::bodyLevel), punch, metal) : 0.0;
@@ -469,7 +469,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             // ----------------------------------------------------------------
             double bodySample = 0.0;
             if (v.bodyEnv > 1e-5 && v.bodyFadeGain > 1e-4 && tone.bodyLevel > 1e-4) {
-                const double shapedPitchEnv = std::pow(std::max(0.0, v.pitchEnv), tone.pitchCurveExp);
+                const double shapedPitchEnv = dropShape(v.dropU, tone.dropShapeExp);
                 const double instBodyHz =
                     tone.bodyHz * v.pitchRatio * v.humPitchMult * semitoneRatio(tone.pitchDropSt * shapedPitchEnv);
                 v.bodyPhase = hba::dsp::frac(v.bodyPhase + std::min(instBodyHz, 0.44 * sr) * invSr);
@@ -488,7 +488,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                 rawBodyR += bOut;
             }
             v.bodyEnv *= v.bodyDecayCoef;
-            v.pitchEnv *= v.pitchDecayCoef;
+            v.dropU += v.dropStep;
 
             // ----------------------------------------------------------------
             // Layer 2: 24-Mode Modal Shell + 6 Mallet Materials

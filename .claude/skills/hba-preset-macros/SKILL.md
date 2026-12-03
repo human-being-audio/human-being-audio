@@ -85,6 +85,8 @@ uv run .claude/skills/hba-preset-macros/scripts/macro_audit.py \
 ```
 
 Add `--baseline <dir of the old presets>` to prove rest is unchanged, and `--json report.json` for the numbers.
+After an engine change, add `--baseline-render '<the old build's renderer>'` too: the baseline presets render through
+the old engine, and each preset that moved at rest reports how far (the same D, attack, fine and level measures).
 It prints one line per preset (each macro's score at full travel, `!` where it fails) and the reasons, then the
 bank's level at rest: spread, median, quietest and loudest by RMS, peak and the loudest 100 ms. Compare presets
 by the loudest 100 ms — whole-file RMS reads a pluck as quieter than a pad because of the silence after it

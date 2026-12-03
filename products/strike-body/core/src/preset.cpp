@@ -95,12 +95,14 @@ std::optional<PresetData> parseLegacy(const Json& root, const Json& params, std:
             return std::nullopt;
         }
     }
-    // The drop's time constant then; now its -60 dB point, its curve included.
+    // The drop's time constant then, its curve steepening an exponential; now an exponential is the curve's
+    // middle and Drop Time is its -60 dB point.
+    data.params[ParamId::pitchCurve] = 0.5f;
     if (params.contains("pitchTime") && params["pitchTime"].is_number()) {
         const double tau = params["pitchTime"].get<double>();
-        const double exponent = perf::pitchCurveExponent(std::clamp(legacyCurve * 0.01, 0.0, 1.0));
         data.params[ParamId::pitchTime] =
-            clampValue(spec(ParamId::pitchTime), static_cast<float>(tau * kLn1000 / exponent));
+            clampValue(spec(ParamId::pitchTime),
+                       static_cast<float>(perf::legacyDropTimeMs(tau, std::clamp(legacyCurve * 0.01, 0.0, 1.0))));
     }
     return data;
 }

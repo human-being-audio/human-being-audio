@@ -88,9 +88,8 @@ void Engine::startVoice(Voice& v, Articulation art, double vel, double pitchRati
     }
     v.fmPhase = 0.0;
     v.bodyEnv = 1.0;
-    v.pitchEnv = 1.0;
-    v.pitchDecayCoef = std::exp(
-        -1.0 / (perf::dropTauSeconds(exact(ParamId::pitchTime), exact(ParamId::pitchCurve), punch) * sampleRate_));
+    v.dropU = 0.0;
+    v.dropStep = 1.0 / (perf::dropSeconds(exact(ParamId::pitchTime), punch) * sampleRate_);
     const double bodyDecaySec = perf::bodyTauSeconds(exact(ParamId::bodyDecay), tight);
     v.bodyDecayCoef = std::exp(
         -1.0 / (std::max(kBodyTauFloorSeconds, bodyDecaySec * prof.bodyDecayMult * v.humDecayMult) * sampleRate_));
