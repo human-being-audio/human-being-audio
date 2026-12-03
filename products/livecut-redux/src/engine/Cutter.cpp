@@ -1060,7 +1060,7 @@ void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
             }
     }
     const auto intoBar = blockStart - std::floor (blockStart / unitsPerBar) * unitsPerBar;
-    plan.activationBar = phraseBar + static_cast<std::int64_t>(std::floor(blockStart / unitsPerBar));
+    plan.activationBar = phraseBar + static_cast<std::int64_t> (std::floor (blockStart / unitsPerBar));
     plan.activationBeat = *SwingGrid::toPhysical (std::clamp (intoBar * timing.beatsPerBar / unitsPerBar, 0.0, timing.beatsPerBar), timing.beatsPerBar, swing);
     const auto& comb = side != nullptr ? side->comb : combParams;
     const auto committed =
