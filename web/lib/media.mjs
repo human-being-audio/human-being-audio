@@ -620,6 +620,83 @@ export const PRODUCT_MEDIA = {
       },
     ],
   },
+  continuum: {
+    video: {
+      title: "Continuum in Ableton Live 12",
+      badge: "Watch it reshape",
+      seconds: 39,
+      width: 1920,
+      height: 1080,
+      poster: "/media/continuum/continuum-demo-poster.webp",
+      sources: [
+        { src: "/media/continuum/continuum-demo.webm", type: 'video/webm; codecs="vp9, opus"' },
+        { src: "/media/continuum/continuum-demo.mp4", type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"' },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: dry stems through three factory presets, one per engine, with two macros automated on each. Geodesic Choir transports a reese toward Glass Choir, Industrial Foley Skin convolves a break with a foley corpus, and Endless Phase Cloud sculpts the chords into a held harmonic cloud with the giant FFT.",
+    },
+    gallery: [
+      {
+        src: "/media/continuum/gallery/01-live-session-transport.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Transport",
+        alt: "Continuum in Ableton Live 12 on the reese track: the stem's waveform with the automation lanes for the Morph and Bloom macros",
+      },
+      {
+        src: "/media/continuum/gallery/02-geodesic-choir-transport.webp",
+        width: 2560,
+        height: 1596,
+        label: "Geodesic Choir",
+        alt: "Geodesic Choir on the Transport page: arcs gliding the reese's spectrum toward Glass Choir over the six station plates, with the W1 Geodesic graph and the Morph, Coherence, Amp lock and Bloom dials",
+      },
+      {
+        src: "/media/continuum/gallery/03-industrial-foley-skin-corpus.webp",
+        width: 2560,
+        height: 1596,
+        label: "Industrial Foley Skin",
+        alt: "Industrial Foley Skin on the Corpus page: the 6x6 corpus map with its tracking cursor beside the minimum-phase kernel and its response, over the UPOLS decay graph and the Brightness, Roughness and Kernel length dials",
+      },
+      {
+        src: "/media/continuum/gallery/04-endless-phase-cloud-sculpt.webp",
+        width: 2560,
+        height: 1596,
+        label: "Endless Phase Cloud",
+        alt: "Endless Phase Cloud on the Sculpt page: the giant-FFT time-sculpture grid with its playhead, above the Group Delay graph and the Time warp, Dispersion and Scrub dials",
+      },
+      {
+        src: "/media/continuum/gallery/05-glass-choir-transport-graph.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Transport graph",
+        alt: "The Transport deck up close: the W1 Geodesic graph of Glass Choir beside the Morph, Pitch shift, Coherence, Focus, Amp lock, Formant, Bloom and Cascade dials",
+      },
+      {
+        src: "/media/continuum/gallery/06-foley-kernel-decay.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Corpus decay",
+        alt: "The Corpus deck up close: the UPOLS decay curve beside the Brightness, Roughness, Auto-track, Kernel length, Damping, Decorrelate, Cascade and Mix dials",
+      },
+      {
+        src: "/media/continuum/gallery/07-phase-cloud-group-delay.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Sculpt graph",
+        alt: "The Sculpt deck up close: the Group Delay curve beside the Time warp, Echo div, Dispersion, Peak bias, Scrub, Morph, Mix and Output dials, under the sculpture grid",
+      },
+      {
+        src: "/media/continuum/gallery/08-live-session-sculpt.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Sculpt",
+        alt: "Continuum in Ableton Live 12 on the chords track: the stem's waveform with the automation lanes for the Cloud and Scrub macros",
+      },
+    ],
+  },
   "prism-vein": {
     video: {
       title: "Prism Vein in Ableton Live 12",
