@@ -29,6 +29,8 @@ struct CallbackTransport {
     engine::Timing timing;
     engine::Position position;
     double ppq = 0.0;
+    double beatsToLoopEnd =
+        std::numeric_limits<double>::infinity(); // HostSync's; infinite while the host isn't looping
     bool running = false, bypass = false, resetHold = false;
 };
 

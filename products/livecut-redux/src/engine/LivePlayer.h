@@ -34,6 +34,7 @@ public:
         int playable = 0; // samples that sound before the gate closes
         int soundingFrames = 0; // physical musical gate, independent of classic availability
         bool transformDecided = false;
+        bool transformed = false; // a transform reads it (setCurrentTransform)
         double units = 0.0;
         double logicalStart = 0.0;
         double gate = 1.0;
@@ -91,6 +92,12 @@ public:
     void advanceToUnits(double logicalUnits) noexcept HBA_NONBLOCKING;
     void retimeMusicalCut(int samplesToEnd, int samplesToGate,
                           std::int64_t renderedExclusiveEnd) noexcept HBA_NONBLOCKING;
+
+    // Keeps the cut due to start on the next frame from starting there when its place lies at or past `unitsIntoBlock`
+    // (the host's loop end, which it wraps at before that place comes): the cut before plays one frame more. With
+    // `readOn` it reads on if it sounds to its end unfaded and untransformed (Rush's and Loops' joins); otherwise that
+    // frame is silent, as its fade or gate left it. Returns whether it held one.
+    bool holdCutStart(double unitsIntoBlock, bool readOn = true) noexcept HBA_NONBLOCKING;
 
     // Records one input frame and replaces it with the output frame.
     void process(float& left, float& right) noexcept HBA_NONBLOCKING;

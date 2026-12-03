@@ -31,6 +31,11 @@ std::optional<HostSync> hostSync (const juce::AudioPlayHead::PositionInfo& info)
     sync.position.beatsIntoBar = *ppq - barStart;
     sync.position.bar = info.getBarCount()
                             .orFallback (static_cast<std::int64_t> (std::llround (barStart / sync.timing.beatsPerBar)));
+    // The loop brace, while the host plays toward its end: the host wraps before the end's place comes.
+    if (const auto loop = info.getLoopPoints(); info.getIsLooping() && loop && std::isfinite(loop->ppqStart) &&
+                                                std::isfinite(loop->ppqEnd) && loop->ppqEnd > loop->ppqStart &&
+                                                *ppq < loop->ppqEnd)
+        sync.beatsToLoopEnd = loop->ppqEnd - *ppq;
     return sync;
 }
 

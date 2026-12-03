@@ -229,7 +229,7 @@ std::function<int()> scattered(unsigned seed, int most) {
 // What a run measured, in frames.
 struct Measured {
     std::size_t cuts = 0, blocks = 0, unheard = 0;
-    std::size_t atLoopEnd = 0; // placed on the loop's end, so never reached: the host wraps first
+    std::size_t atLoopEnd = 0; // placed on the loop's end yet started in the pass, which the host wraps first
     double worstBlock = 0.0;   // a block's first cut from its place on the host's timeline
     double worstCut = 0.0;     // any cut from its planned place on the host's timeline
     double worstHost = 0.0;    // any cut from its place on the timeline the host really played
@@ -256,9 +256,9 @@ Measured measure(const Bench& bench) {
         const auto r = static_cast<std::size_t>(cut.outputFrame);
         const auto step = bench.beatsPerFrame[r];
         const auto planned = static_cast<double>(cut.phraseBar) * 4.0 + cut.start * 4.0 / kUnitsPerBar;
-        // A cut placed on the loop's end starts on the pass's last frame when the end lies in that frame's later half,
-        // and the host wraps before its place comes (Live's loop end is exclusive): what it began fades out under
-        // what follows the wrap. It is never heard, nor meant to be.
+        // A cut placed on the loop's end would be nearest the pass's last frame when the end lies in that frame's later
+        // half, but the host wraps before its place comes (Live's loop end is exclusive): it must not start in the
+        // pass, where it would only fade out under what follows the wrap, never heard. Counted, and none may.
         if (bench.loopEnd && planned >= *bench.loopEnd - 1.0e-9 && r + 1 < bench.ppq.size() &&
             bench.ppq[r + 1] < bench.ppq[r]) {
             ++m.atLoopEnd;
@@ -305,8 +305,9 @@ Measured measure(const Bench& bench) {
 
 void check(const Measured& m, std::size_t fewest = 8) {
     INFO(m.firstProblem);
-    INFO(m.atLoopEnd << " cut(s) on the loop's end, never reached");
+    INFO(m.atLoopEnd << " cut(s) on the loop's end started in the pass");
     CHECK(m.cuts >= fewest);
+    CHECK(m.atLoopEnd == 0);
     CHECK(m.unheard == 0);
     CHECK(m.worstBlock <= 0.5 + 1.0e-6); // the frame nearest the block's place
     CHECK(m.worstCut <= 0.5 + 1.0e-6);   // and every cut's

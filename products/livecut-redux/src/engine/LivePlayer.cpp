@@ -218,6 +218,38 @@ void LivePlayer::relayout(double newSamplesPerUnit, std::optional<double> unitsI
     skipFinishedCuts();
 }
 
+bool LivePlayer::holdCutStart(double unitsIntoBlock, bool readOn) noexcept HBA_NONBLOCKING {
+    if (current >= playingCount || position != 0 || playing[current].logicalStart < unitsIntoBlock)
+        return false;
+    // The cut that played the frame before: past any a faster tempo shrank to nothing.
+    auto before = current;
+    while (before > 0 && playing[before - 1].size == 0)
+        --before;
+    if (before == 0)
+        return false;
+    --before;
+    auto& heard = playing[before];
+    // Its count at its end: the held cut's, plus its own length.
+    retimedUnits += heard.units;
+    retimedPosition = heard.size;
+    position = heard.size;
+    const auto runsOn = readOn && !heard.requested.fade && !heard.transformed && heard.soundingFrames >= heard.size &&
+                        heard.playable >= heard.size;
+    ++heard.size;
+    if (runsOn) {
+        ++heard.soundingFrames;
+        heard.playable = playableFor(heard, heard.soundingFrames);
+    }
+    for (auto i = before + 1; i <= current; ++i)
+        ++playing[i].start;
+    auto& held = playing[current];
+    held.size = std::max(held.size - 1, 0);
+    held.soundingFrames = std::min(held.soundingFrames, held.size);
+    held.playable = std::min(held.playable, held.size);
+    current = before;
+    return true;
+}
+
 void LivePlayer::skipFinishedCuts() noexcept HBA_NONBLOCKING {
     // A faster tempo can shrink what's left of a cut, or a whole cut, to nothing.
     while (current < playingCount && position >= playing[current].size) {
@@ -310,6 +342,7 @@ bool LivePlayer::setCurrentTransform(SourceRegion completeFixedSpan, bool revers
         return false;
     transform = Transform { completeFixedSpan, cut.rate, cut.soundingFrames, reverse };
     cut.transformDecided = true;
+    cut.transformed = true;
     return true;
 }
 
