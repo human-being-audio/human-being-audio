@@ -275,10 +275,11 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### Strike Body
 
-**67. Strike Body still feeds the removed Transient Microscope.**
+**67. Strike Body still feeds the removed Transient Microscope.** (fixed)
 - Where: [telemetry.h:18-23](../products/strike-body/core/include/sb/telemetry.h#L18-L23), [engine.cpp:687-843](../products/strike-body/engine/src/engine.cpp#L687-L843), [PluginProcessor.cpp:33-50](../products/strike-body/plugin/src/PluginProcessor.cpp#L33-L50), [PluginProcessor.cpp:198](../products/strike-body/plugin/src/PluginProcessor.cpp#L198)
 - The engine fills the scope arrays through three scope delay lines and publishes them every block. `seedPreviewTelemetry` renders a whole Engine at construction and on every `setStateInformation` "so the 40 ms Transient Microscope is alive on open". The UI reads only `phaseLockPct` and `modeEnergy`.
 - Fix: keep `phaseLockPct` and `modeEnergy`; drop the scope capture and the seeding.
+- Fixed: The four 256-point waves, `scopePeak`, `crestDb`, `kScopeSamples` and the three latency-matched scope delay lines are gone, along with `seedPreviewTelemetry` and its render of a whole Engine at construction and on every restore. The lock meter now reads the aligned layers directly over the hit's first 14 ms. Before and after, a probe hashed every factory preset's output at 44.1, 48 and 96 kHz, with blocks of 64 and 333, through four hits; all 132 hashes, lock readings and mode energies came out identical.
 
 **68. Every parameter change cancels the export render in Strike Body and Torus Glide.** (fixed)
 - Fixed: Neither `parameterChanged` invalidates the export any more. Each model keys what it rendered and, every editor frame, marks the export stale once what is set differs and has held for 150 ms, as Datum does. Strike Body keys on `anatomyKey`, Torus Glide on the preset fingerprint's hash. Tested: before, automation kept the render from ever finishing.

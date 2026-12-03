@@ -69,7 +69,6 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
     clickBurstSamples_ = kClickBurstSeconds * sampleRate_;
     settleSamples_ = 64.0 * sampleRate_ / 48000.0;
 
-    scopeTotalSamples_ = std::max(kScopeSamples, static_cast<int>(std::lround(0.040 * sampleRate_)));
     lockWindowSamples_ = std::max(64, static_cast<int>(std::lround(0.014 * sampleRate_)));
     mapTables_.build(routes_, kModSources);
     classifyRoutes();
@@ -96,9 +95,6 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     bodyDelSmooth_.reset();
     shellDelSmooth_.reset();
     wireDelSmooth_.reset();
-    scopeLatBody_.reset();
-    scopeLatShell_.reset();
-    scopeLatWire_.reset();
     for (auto& ap : dispL_)
         ap.reset();
     for (auto& ap : dispR_)
@@ -124,19 +120,13 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     outGainSmooth_.reset();
     driveSmooth_.reset();
 
-    capturingScope_ = false;
-    scopeCaptureSample_ = 0;
-    scopeRmsSum_ = 0.0;
-    scopePeakAbs_ = 0.0;
+    measuringLock_ = false;
+    lockSample_ = 0;
     lockBandBodySq_ = 0.0;
     lockBandOtherSq_ = 0.0;
     lockBandSumSq_ = 0.0;
     lockLpBody_ = 0.0;
     lockLpOther_ = 0.0;
-    capBody_.fill(0.0f);
-    capShell_.fill(0.0f);
-    capWire_.fill(0.0f);
-    capSum_.fill(0.0f);
     telemetry_ = {};
 }
 
@@ -408,7 +398,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const double smoothDisperser = hba::dsp::onePoleCoef(0.020, invSr);
     const double shellTensionDecay = std::exp(-1.0 / (kTensionSeconds * sr));
     const double lockLpAlpha = 1.0 - std::exp(-hba::dsp::kTwoPi * 700.0 * invSr);
-    const int totalLat = latencySamples();
 
     // Each voice's tone for this block, as set (routes that move it per sample override it below)
     constexpr int kVoiceSlots = kMaxVoices + kReleaseVoices;
@@ -683,10 +672,28 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         const double alignedWireL = delWireL_.readFrac(wDel);
         const double alignedWireR = delWireR_.readFrac(wDel);
 
-        // Latency-matched scope buffers so BODY/SHELL/WIRE align sample-for-sample with the output
-        scopeLatBody_.push(0.5 * (alignedBodyL + alignedBodyR));
-        scopeLatShell_.push(0.5 * (alignedShellL + alignedShellR));
-        scopeLatWire_.push(0.5 * (alignedWireL + alignedWireR));
+        // The lock meter: how the aligned layers sum below 700 Hz over the hit's first 14 ms.
+        if (measuringLock_) {
+            const double bM = 0.5 * (alignedBodyL + alignedBodyR);
+            const double sM = 0.5 * (alignedShellL + alignedShellR);
+            const double wM = 0.5 * (alignedWireL + alignedWireR);
+            lockLpBody_ += lockLpAlpha * (bM - lockLpBody_);
+            lockLpOther_ += lockLpAlpha * ((sM + wM) - lockLpOther_);
+            lockBandBodySq_ += lockLpBody_ * lockLpBody_;
+            lockBandOtherSq_ += lockLpOther_ * lockLpOther_;
+            lockBandSumSq_ += (lockLpBody_ + lockLpOther_) * (lockLpBody_ + lockLpOther_);
+            if (++lockSample_ >= lockWindowSamples_) {
+                measuringLock_ = false;
+                // 0% = total destructive cancellation, 50% = orthogonal/uncorrelated, 100% = full constructive lock
+                if (lockBandBodySq_ > 1e-8 && lockBandOtherSq_ > 1e-8) {
+                    const double cross = 0.5 * (lockBandSumSq_ - lockBandBodySq_ - lockBandOtherSq_);
+                    const double r = std::clamp(cross / std::sqrt(lockBandBodySq_ * lockBandOtherSq_), -1.0, 1.0);
+                    telemetry_.phaseLockPct = static_cast<float>(std::clamp(50.0 + 50.0 * r, 0.0, 100.0));
+                } else {
+                    telemetry_.phaseLockPct = 100.0f;
+                }
+            }
+        }
 
         double sumL = alignedBodyL + alignedShellL + alignedWireL;
         double sumR = alignedBodyR + alignedShellR + alignedWireR;
@@ -780,78 +787,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         if (!useLimiter) {
             finL = hba::dsp::softGuard(finL, kGuardKnee, kGuardBound);
             finR = hba::dsp::softGuard(finR, kGuardKnee, kGuardBound);
-        }
-
-        // Latency-compensated 40 ms transient microscope capture
-        if (capturingScope_) {
-            const double bM = scopeLatBody_.readInt(totalLat);
-            const double sM = scopeLatShell_.readInt(totalLat);
-            const double wM = scopeLatWire_.readInt(totalLat);
-            const double finM = 0.5 * (finL + finR);
-
-            // Start recording right as latency clears so t = 0 ms on the microscope is sample 0 of the hit
-            const int recSample = scopeCaptureSample_ - totalLat;
-            if (recSample >= 0) {
-                scopeRmsSum_ += finM * finM;
-                scopePeakAbs_ = std::max(scopePeakAbs_, std::abs(finM));
-
-                // Band-limited (700 Hz LP) 0-14 ms constructive summation score -> the 0..100% lock meter
-                if (recSample < lockWindowSamples_) {
-                    lockLpBody_ += lockLpAlpha * (bM - lockLpBody_);
-                    lockLpOther_ += lockLpAlpha * ((sM + wM) - lockLpOther_);
-                    const double bLo = lockLpBody_;
-                    const double oLo = lockLpOther_;
-                    lockBandBodySq_ += bLo * bLo;
-                    lockBandOtherSq_ += oLo * oLo;
-                    lockBandSumSq_ += (bLo + oLo) * (bLo + oLo);
-                }
-
-                const int bucket =
-                    std::min(kScopeSamples - 1, (recSample * kScopeSamples) / std::max(1, scopeTotalSamples_));
-                const int prevBucket = recSample == 0
-                                           ? -1
-                                           : std::min(kScopeSamples - 1, ((recSample - 1) * kScopeSamples) /
-                                                                             std::max(1, scopeTotalSamples_));
-                if (bucket != prevBucket) {
-                    capBody_[static_cast<std::size_t>(bucket)] = static_cast<float>(bM);
-                    capShell_[static_cast<std::size_t>(bucket)] = static_cast<float>(sM);
-                    capWire_[static_cast<std::size_t>(bucket)] = static_cast<float>(wM);
-                    capSum_[static_cast<std::size_t>(bucket)] = static_cast<float>(finM);
-                } else {
-                    auto keepPeak = [](float& dst, double cand) {
-                        if (std::abs(cand) > std::abs(static_cast<double>(dst)))
-                            dst = static_cast<float>(cand);
-                    };
-                    keepPeak(capBody_[static_cast<std::size_t>(bucket)], bM);
-                    keepPeak(capShell_[static_cast<std::size_t>(bucket)], sM);
-                    keepPeak(capWire_[static_cast<std::size_t>(bucket)], wM);
-                    keepPeak(capSum_[static_cast<std::size_t>(bucket)], finM);
-                }
-            }
-
-            ++scopeCaptureSample_;
-            if (recSample + 1 >= scopeTotalSamples_) {
-                capturingScope_ = false;
-                telemetry_.bodyWave = capBody_;
-                telemetry_.shellWave = capShell_;
-                telemetry_.wireWave = capWire_;
-                telemetry_.sumWave = capSum_;
-                telemetry_.scopePeak = static_cast<float>(std::max(0.15, scopePeakAbs_));
-
-                const double rms = std::sqrt(scopeRmsSum_ / static_cast<double>(scopeTotalSamples_));
-                telemetry_.crestDb =
-                    static_cast<float>(hba::dsp::gainToDb(std::max(1e-4, scopePeakAbs_) / std::max(1e-5, rms)));
-
-                // Constructive summation index in [0..100%]:
-                // 0% = total destructive cancellation, 50% = orthogonal/uncorrelated, 100% = full constructive lock
-                if (lockBandBodySq_ > 1e-8 && lockBandOtherSq_ > 1e-8) {
-                    const double cross = 0.5 * (lockBandSumSq_ - lockBandBodySq_ - lockBandOtherSq_);
-                    const double r = std::clamp(cross / std::sqrt(lockBandBodySq_ * lockBandOtherSq_), -1.0, 1.0);
-                    telemetry_.phaseLockPct = static_cast<float>(std::clamp(50.0 + 50.0 * r, 0.0, 100.0));
-                } else {
-                    telemetry_.phaseLockPct = 100.0f;
-                }
-            }
         }
 
         const float fL = static_cast<float>(finL);

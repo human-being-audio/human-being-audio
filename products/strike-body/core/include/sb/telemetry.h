@@ -13,15 +13,8 @@
 namespace sb {
 
 struct TelemetrySnapshot {
-    // The 40 ms transient microscope of the last hit (256 points over 0..40 ms, latency compensated): each
-    // layer after its alignment delay, and the output.
-    std::array<float, kScopeSamples> bodyWave{};
-    std::array<float, kScopeSamples> shellWave{};
-    std::array<float, kScopeSamples> wireWave{};
-    std::array<float, kScopeSamples> sumWave{};
-    float scopePeak = 1.0f;
-    float crestDb = 0.0f;
-    // How the layers sum below 700 Hz over the first 14 ms: 0 cancelling, 50 unrelated, 100 in phase.
+    // How the last hit's layers, each after its alignment delay, sum below 700 Hz over its first 14 ms:
+    // 0 cancelling, 50 unrelated, 100 in phase.
     float phaseLockPct = 100.0f;
 
     // The 24 shell modes' amplitudes now (the loudest voice's), 0..1.
