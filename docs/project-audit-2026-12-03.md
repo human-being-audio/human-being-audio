@@ -161,10 +161,11 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - `hba_require_nonblocking` checks the engines. Livecut adds the flag to its own plugin sources, which hold `processBlock`; Cutline's `plugin/src` and the other products' plugin sources get no such check. Livecut also defines its plugin and tests inline (sources under `src/`), not through `hba_product_plugin`/`hba_product_tests`.
 - Fix: decide whether `hba_product_plugin` should apply the check to every product, then move Livecut onto the shared helpers.
 
-**44. Three products recompile the shared DSP tests.**
+**44. Three products recompile the shared DSP tests.** (fixed)
 - Where: [tract-form tests/engine/CMakeLists.txt:2-4](../products/tract-form/tests/engine/CMakeLists.txt#L2-L4), [pole-field tests/CMakeLists.txt:10-13](../products/pole-field/tests/CMakeLists.txt#L10-L13), [cutline tests/CMakeLists.txt:18-19](../products/cutline/tests/CMakeLists.txt#L18-L19)
 - They build `modules/dsp/tests/` (Gain, Adaa, Curve, DspModules) again, which the modules job already builds.
 - Fix: drop them from the product test lists, unless running them in each product's build is deliberate.
+- Fixed: Partly deliberate: the modules job builds them only on Linux, so a product build is where they meet macOS, Windows and RealtimeSanitizer. Pole Field, which runs all four (its RTSan suite takes the `[engine]` cases), keeps them, with a comment saying why. Tract Form, Cutline and Livecut (which had `GainTests.cpp` too) drop their partial copies.
 
 **45. Eight products re-check `<NS>_BUILD_TESTS` inside `tests/`.** (fixed)
 - Fixed: The guard and its `endif()` are gone from the eight `tests/CMakeLists.txt`, whose bodies move out one indent. Each of the eight adds `tests/` only through `hba_product_tests`, which checks the option, and registers the same tests as before.

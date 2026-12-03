@@ -4,6 +4,8 @@ target_link_libraries(pf-core-tests PRIVATE pf_core Catch2::Catch2WithMain pf_wa
 target_compile_definitions(pf-core-tests PRIVATE PF_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 catch_discover_tests(pf-core-tests DISCOVERY_MODE PRE_TEST)
 
+# The shared DSP tests also run here: the modules job builds them only on Linux, so this is where they meet macOS,
+# Windows and RealtimeSanitizer (their [engine] cases join the realtime suite).
 add_executable(pf-engine-tests
     engine/EngineTests.cpp
     engine/TruthTests.cpp
