@@ -146,16 +146,26 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   after a few seconds: read its real rect from each take log (it stayed at (1240, 540) in this round).
 - Don't claim "16-grain": only the commit title says it. The Freeze plays the print as overlapping grains (Overlap tape).
 
-## Datum (PR #109) — examples/datum
-- Datum plays its own context sequencer, so the MIDI clip is empty. Gate `seqRun` 0 → 1 at beat 0.02; without the
-  gate it plays before the transport and bar 1 has to be found by hand.
-- Turn the Reference Sub off (`state.refBassMode "0"`, `bundle.refBassMode "Off"`): left on, it drones under the
-  kicks (and it isn't automatable, so the set can't switch it off mid-take).
-- Takes: Neuro Core 52 (Harmonic core) on SCULPT, Twin-T 909 Club on ANATOMY, Birch 22 Studio (Membrane) on
-  SCULPT. The COMPOSE shot was a fourth take: the Membrane set with the editor switched to COMPOSE (AX "COMPOSE"
-  button) and the transport left stopped, so the sequencer ran free; its bar 1 is a step-1 hit picked by hand
-  (`takes.compose.onset`).
-- Window 1280x781 at (1240, 580). Lane offset 4. Editor background 0x0b0d12.
+## Datum (PR #109; re-shot on the studio kit 2026-12-02) — examples/datum (the old pre-kit set shapes)
+- The kicks come from a MIDI clip, not from the sequencer. Since the kit port `seqRun` is a setup parameter
+  (`automatable = false`), so Live has no lane for it: a gate automation on it never reaches the plug-in (the Neuro take
+  recorded digital silence). Setting `seqRun` 1 in the state is no fix either: with the transport stopped the sequencer
+  runs on its own clock, so kicks sound before Play. Keep `seqRun` "0" (state) and false (bundle).
+- Kit mode (`keyTrack` Kit, the factory default): note 36 + n strikes slot n (A..D), played at the preset's Tune plus
+  the slot's own offset (`engine.cpp`, pending triggers), velocity from the note; noteOff does nothing. So the clip uses
+  notes 36 (A Main) and 37 (B Ghost), never a pitch of its own. `gen_sets.py` (`dt_notes`) writes the clip from the
+  preset's own pattern: only steps before `seqSteps` (16 by default; steps 16-31 are inert), ratchets as sub-hits
+  (velocity x 0.82 - 0.08 k), swing delaying odd steps, tiled over 16 bars. 01/06/28 give A on 1 and 2.5, B on 3
+  (beats 0, 2, 2.5 of each bar).
+- State: `DatumRoutesJson`, `DatumModCurvesJson` and `DatumMacroNamesJson` come from preset2state (`@routes`,
+  `@modCurves`, `@macroNames`; profiles.json). Without `DatumRoutesJson` the plug-in migrates the session as a Datum 1.x
+  one. `DatumStateJson` holds the curves, kit and pattern. Each factory preset has its own eight macros (host parameters
+  `macro1`..`macro8`, rest 0): automate those. Lane offset 4. Turn the Reference Sub off (`refBassMode` "0" / "Off").
+- Takes: neuro 01 Neuro Core 52 (recorded on the Core page, Sweep tab, the stage's hit picture; Click `macro1`, Boom `macro4`), bitten 06 Asym
+  Bitten (Shape page, Shaper tab; Bite `macro5`, Drive `macro6`), birch 28 Birch 22 Studio (Compose page; Click `macro1`,
+  Boom `macro4`; the first neuro take, kept in `stills/neuro-old`, was silent from the seqRun gate). Editor 1280x819 at (1240, 540), title `Datum/Datum`, accent hue 130; stations at window y about 448
+  (Play x 130, Core 269, Impact 410, Shape 549, Master 690, Compose 829; Shape tabs y 514: Balance 83, Shaper 143,
+  Box cut 200).
 
 ## Prism Vein (PR #110; re-shot on the studio kit 2026-12-02) — examples/prism-vein
 - Effect on dry long-note stems: reese (01 Iridescent Nines, Lattice), chords (23 Endless Cloud, Freeze engine) and saw
@@ -204,6 +214,23 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   Source page; the Motion tabs are at y 107 in the window frame: LFO 1 x 1114, LFO 2 x 1165, Matrix x 1218. The route
   (Serial 4 / Serial 6 / Parallel / Split) is chosen by the preset. Details at (640, 520); same badge masks as Livecut.
 
+## Continuum (2026-12-02) — effect on dry stems; no QA set, the device is cloned from Pole Field
+- Optimal-transport (Transport), corpus (Corpus) and giant-FFT (Sculpt) FX, 1280x800 kit editor (window 1280x819), accent
+  #d0980f (sampled), station plates at window y about 453 (Transport x 122, Corpus 330, Sculpt 536, Guard 742, Filter 950,
+  Motion 1157). The stage picture follows the preset's engine; the deck page follows the station clicked.
+- Takes: `transport` reese + 01 Geodesic Choir (Morph `macro1`, Bloom `macro4`), `corpus` break + 15 Industrial Foley Skin
+  (Bright `macro1`, Body `macro3`), `sculpt` chords + 24 Endless Phase Cloud (Cloud `macro2`, Scrub `macro4`). Macros are
+  host parameters `macro1`..`macro8`. No host MIDI reaches an audio effect, so Transport's internal bank sits at A2; avoid
+  pitch macros (Geodesic Choir's macro2 and macro6 route to Pitch Shift). Offline chroma of the output showed no A.
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-436E746D`, root `Continuum`, `nameAttr`
+  `ContinuumPresetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix`, `macroNames` (one per line),
+  `lane1Curve..lane6Curve`; no version attribute. preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane<N>Curve`.
+- Sculpt makes sound only after a capture, which a preset click normally triggers. The set's track `attrs` puts
+  `ContinuumUserAudioPath` (the stem) in the state, so the plug-in sculpts that WAV on load (stage reads "STEM-CHORDS",
+  phrase 10.9 s). While the transport is stopped Sculpt plays its phrase, so check_takes finds bar 1 at 0.003 s: give the
+  take `onset` by hand (1.55 s; Play landed 1.53-1.60 s after the recording started on the other takes).
+- Captions: Corpus's cursor tracks brightness and roughness; Sculpt's picture is the time-sculpture grid with a playhead.
+  Details at (640, 520) cut the left text column at the edge, as for Livecut.
 ## Not yet treated
 - Ligature: no QA set yet — clone a device and add profiles.json + preset2state entries first.
 - Ligature's editor is 1240 pt wide, so a full view comes out at 2480 px, under the site's 2560 minimum for full
