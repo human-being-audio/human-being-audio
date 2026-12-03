@@ -304,6 +304,81 @@ TEST_CASE("The body's pitch is what bodyPitchHz says, wherever it sounds", "[eng
     std::printf("pitch  ALL worst %.4f cents, mean %.4f (tolerance %.1f)\n", all.worst, all.mean(), kTolerance);
 }
 
+TEST_CASE("Drop Curve shapes the drop, and Drop Time stays where it has fallen 60 dB", "[engine][anatomy]") {
+    // A pure sine body (FM off) from a sine's zero (Start Phase 0, so the DC blocker has almost nothing to settle),
+    // 24 st over 360 Hz, Drop Time 80 ms, its level held up by a long decay. Its pitch measured period by period
+    // from its rising zero crossings, as dB of the drop (20 log10 of the offset over the drop); where that first
+    // falls through -20 dB and through -60 dB, against dropShape's 1000^-(u^p): T (1/3)^(1/p), and T itself.
+    constexpr double kNote = 360.0, kDrop = 24.0, kTime = 0.080;
+    struct Measured {
+        double t20 = 0.0, t60 = 0.0, atFifth = 0.0; // s, s, and the offset (st) a fifth of Drop Time in
+    };
+    const auto measure = [&](double curve) {
+        auto set = sb::Params::defaults();
+        set.set(sb::ParamId::bodyWave, 0.0f);
+        set.set(sb::ParamId::bodyFm, 0.0f);
+        set.set(sb::ParamId::bodyFmRatio, 1.0f);
+        set.set(sb::ParamId::bodyPhase, 0.0f);
+        set.set(sb::ParamId::punch, 0.0f);
+        set.set(sb::ParamId::bodyHz, static_cast<float>(kNote));
+        set.set(sb::ParamId::pitchDrop, static_cast<float>(kDrop));
+        set.set(sb::ParamId::pitchTime, static_cast<float>(kTime * 1000.0));
+        set.set(sb::ParamId::pitchCurve, static_cast<float>(curve));
+        set.set(sb::ParamId::bodyDecay, 8000.0f);
+        const auto x = renderSolo(set, sb::LayerSolo::body, 2.0 * kTime);
+        std::vector<double> up; // rising zero crossings (samples)
+        for (std::size_t n = 1; n < x.size(); ++n)
+            if (x[n - 1] < 0.0 && x[n] >= 0.0)
+                up.push_back(static_cast<double>(n - 1) + x[n - 1] / (x[n - 1] - x[n]));
+        // Each period's middle (s) and its pitch as dB of the drop.
+        std::vector<std::pair<double, double>> track;
+        for (std::size_t k = 0; k + 1 < up.size(); ++k) {
+            const double offset = 12.0 * std::log2(kSr / (up[k + 1] - up[k]) / kNote);
+            if (offset <= 0.0)
+                break; // past the drop, into the measurement's floor
+            track.emplace_back(0.5 * (up[k] + up[k + 1]) / kSr, 20.0 * std::log10(offset / kDrop));
+        }
+        const auto through = [&track](double db) {
+            for (std::size_t k = 1; k < track.size(); ++k)
+                if (track[k].second <= db) {
+                    const auto [t0, d0] = track[k - 1];
+                    const auto [t1, d1] = track[k];
+                    return t0 + (t1 - t0) * (db - d0) / (d1 - d0);
+                }
+            return -1.0;
+        };
+        const auto offsetAt = [&track](double t) {
+            for (std::size_t k = 1; k < track.size(); ++k)
+                if (track[k].first >= t) {
+                    const auto [t0, d0] = track[k - 1];
+                    const auto [t1, d1] = track[k];
+                    return kDrop * std::pow(10.0, (d0 + (d1 - d0) * (t - t0) / (t1 - t0)) / 20.0);
+                }
+            return -1.0;
+        };
+        return Measured{through(-20.0), through(-60.0), offsetAt(0.2 * kTime)};
+    };
+    std::vector<Measured> all;
+    for (const double curve : {0.15, 0.5, 0.85}) {
+        const double p = sb::perf::dropShapeExponent(curve);
+        const Measured m = measure(curve);
+        const double t20 = kTime * std::pow(1.0 / 3.0, 1.0 / p);
+        const double fifth = sb::pitchOffsetSt(0.2 * kTime, kDrop, kTime, p);
+        std::printf("drop   curve %3.0f%% (t^%.3f): -20 dB at %6.2f ms (formula %6.2f), -60 dB at %6.2f ms (Drop Time "
+                    "%.0f), %5.2f st a fifth in (formula %5.2f)\n",
+                    curve * 100.0, p, m.t20 * 1000.0, t20 * 1000.0, m.t60 * 1000.0, kTime * 1000.0, m.atFifth, fifth);
+        INFO("curve " << curve);
+        CHECK(m.t20 == Catch::Approx(t20).epsilon(0.01));
+        CHECK(m.t60 == Catch::Approx(kTime).epsilon(0.005));
+        CHECK(m.atFifth == Catch::Approx(fifth).epsilon(0.01));
+        all.push_back(m);
+    }
+    // The curve moves the drop: a fifth of the way in, the low curve is still most of the drop up while the high
+    // one is nearly down, and their -20 dB points are tens of milliseconds apart.
+    CHECK(all.front().atFifth - all.back().atFifth > 10.0);
+    CHECK(all.front().t20 - all.back().t20 > 0.020);
+}
+
 TEST_CASE("The shell's modes ring where shellModes says", "[engine][anatomy]") {
     // A long Hann window from 150 ms (the strike's tension bend has settled), zero-padded 4x, parabolic peaks; the
     // modes measured within 40 dB of the loudest, each searched within +-3% (or half way to a neighbour).

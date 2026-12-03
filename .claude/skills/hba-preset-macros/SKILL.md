@@ -40,7 +40,7 @@ per preset; this is how that was done and checked.
 
 1. **Read the product first**: the root `AGENTS.md` (and the product's own, if it has one), the preset format
    (`presets/*.json`: `macroNames`, `modMatrix` routes `{source, dest, amount[, map]}`, the macro values
-   `macro1..8` — at the top level, or nested in `"params"` in older products such as Strike Body), the
+   `macro1..8` — at the top level, or nested in `"params"` in products such as Livecut Redux), the
    destinations and their reach (`core/include/.../params.h` or `modulation.h`: `modDestInfo`), and its
    generator `tools/assign_macros.py` (the table that writes every preset's macros; `--rewrite` writes,
    `--check` validates). Keep the generator the single source of truth: change the table, then `--rewrite`.
@@ -85,6 +85,8 @@ uv run .claude/skills/hba-preset-macros/scripts/macro_audit.py \
 ```
 
 Add `--baseline <dir of the old presets>` to prove rest is unchanged, and `--json report.json` for the numbers.
+After an engine change, add `--baseline-render '<the old build's renderer>'` too: the baseline presets render through
+the old engine, and each preset that moved at rest reports how far (the same D, attack, fine and level measures).
 It prints one line per preset (each macro's score at full travel, `!` where it fails) and the reasons, then the
 bank's level at rest: spread, median, quietest and loudest by RMS, peak and the loudest 100 ms. Compare presets
 by the loudest 100 ms — whole-file RMS reads a pluck as quieter than a pad because of the silence after it

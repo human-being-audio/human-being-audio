@@ -10,10 +10,11 @@ namespace {
 // drop's time as one-pole time constants. These convert them.
 constexpr float pct(float percent) { return percent * 0.01f; }
 float t60(float tauMs) { return static_cast<float>(static_cast<double>(tauMs) * kLn1000); }
-// The drop's time constant with its curve (percent) shaping it: its -60 dB point.
+// The drop's time constant with its curve (percent) steepening it, as the recipes were drawn: its -60 dB point.
+// (Each recipe keeps its curve, which now shapes the drop: above 50% it snaps down early.)
 float dropTime(float tauMs, float curvePercent) {
-    return static_cast<float>(static_cast<double>(tauMs) * kLn1000 /
-                              perf::pitchCurveExponent(static_cast<double>(curvePercent) * 0.01));
+    return static_cast<float>(
+        perf::legacyDropTimeMs(static_cast<double>(tauMs), static_cast<double>(curvePercent) * 0.01));
 }
 } // namespace
 

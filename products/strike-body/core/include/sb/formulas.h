@@ -6,6 +6,7 @@
 #pragma once
 
 #include "sb/params.h"
+#include "sb/performance.h"
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/allpass.h>
@@ -40,11 +41,18 @@ inline double bodyShape(BodyWave wave, double theta) noexcept HBA_NONBLOCKING {
     return s1;
 }
 
-// The body's pitch offset in semitones `seconds` after the hit: the drop shaped by its curve's exponent,
-// falling with the pitch envelope's time constant (sb/performance.h: dropTauSeconds).
-inline double pitchOffsetSt(double seconds, double dropSt, double tauSeconds, double curveExponent) noexcept {
-    const double env = std::exp(-std::max(0.0, seconds) / std::max(1.0e-6, tauSeconds));
-    return dropSt * std::pow(env, curveExponent);
+// The share of the drop left `u` Drop Times after the hit, for the curve's shape exponent `p`
+// (sb/performance.h: dropShapeExponent): 1000^-(u^p), a fall in dB that goes as the p-th power of time. Every shape
+// starts at the whole drop and is at 1/1000 of it (-60 dB) at u = 1. p = 1 falls in dB at one rate (an
+// exponential); above 1 it holds the pitch up and falls late, below 1 it snaps down early and settles slowly.
+inline double dropShape(double u, double p) noexcept HBA_NONBLOCKING {
+    return u > 0.0 ? std::exp(-kLn1000 * std::pow(u, p)) : 1.0;
+}
+
+// The body's pitch offset in semitones `seconds` after the hit: a drop of `dropSt` that falls to -60 dB of it in
+// `dropSeconds` (Drop Time as played), shaped by its curve's exponent.
+inline double pitchOffsetSt(double seconds, double dropSt, double dropSeconds, double shapeExponent) noexcept {
+    return dropSt * dropShape(std::max(0.0, seconds) / std::max(1.0e-6, dropSeconds), shapeExponent);
 }
 
 // How each articulation scales the layers. Main is the parameters as set.
