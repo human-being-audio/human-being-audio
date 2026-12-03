@@ -431,10 +431,11 @@ All items in this section are the owner's call: they set version numbers and wha
 - They write `1 - exp(-1/(tau*fs))` where `hba::dsp::onePoleCoef(tau, 1/fs)` exists. The grouping of the division differs, so the last bit can change and bit-exact reference tests could break.
 - Fix: switch, and re-baseline any bit-exact tests.
 
-**101. Products keep their own smoother, `hzToMidi` and `toDb`.**
+**101. Products keep their own smoother, `hzToMidi` and `toDb`.** (partly fixed)
 - Where: [valence engine.cpp:80](../products/valence/engine/src/engine.cpp#L80), [torus-glide played.h:177](../products/torus-glide/ui/src/played.h#L177), [prism-vein pictures.h:25](../products/prism-vein/ui/src/pictures.h#L25), [torus-glide deck.cpp:51](../products/torus-glide/ui/src/deck.cpp#L51), [datum deck.cpp:56](../products/datum/ui/src/deck.cpp#L56), [datum hit_view.cpp:41](../products/datum/ui/src/hit_view.cpp#L41)
 - Valence's `Smoother` starts from 0, whereas `hba::dsp::Smoother` jumps to the first value it sees. Torus Glide's `hzToMidi` floors at 1e-3, `pitch.h` at 1e-6. The four `toDb` helpers floor at 1e-9; the shared `gainToDb` floors at 1e-30 and `probe::toDb` at 1e-12. Each switch changes a start-up ramp or what a meter reads at silence.
 - Fix: switch where the difference is acceptable, one product at a time.
+- Partly fixed: Torus Glide's editor uses `pitch.h`'s `hzToMidi`. Everything it converts is at least 1 Hz, so neither floor applies and the values are the same. Checked, kept: Valence's `Smoother` doesn't start from 0. `prepare` sets it to the parameter's default and the first block snaps it to the live value, as the shared one does; it differs only in keeping its own coefficient, where `hba::dsp::Smoother` takes one each step. The four `toDb` helpers print their floor: a level at or below 1e-9 reads -180.0 dB, and would read -600.0 dB through `gainToDb`.
 
 **102. Note naming is still implemented three times, and the kit's copy misnames very low notes.** (fixed)
 - Fixed: `value_text` and the kit go through `note_name.h`, `hzToMidi` and `midiToHz`, and `kNoteNames` is gone. Names are unchanged for MIDI 0–127, except 286 float frequencies within 3e-6 of a semitone of a halfway point, where the old single-precision maths picked the wrong neighbour. Below MIDI 0 the kit now reads B-2 for MIDI -1. Tested.

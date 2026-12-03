@@ -174,7 +174,7 @@ inline double outputTransferDb(double db, bool limiter) {
     return 20.0 * std::log10(std::max(1.0e-9, hba::dsp::softClip(std::pow(10.0, db / 20.0), 0.88, 1.0)));
 }
 
-inline double hzToMidi(double hz) { return 69.0 + 12.0 * std::log2(std::max(hz, 1.0e-3) / 440.0); }
+using hba::dsp::hzToMidi;
 using hba::dsp::midiToHz;
 
 } // namespace tg::ui
