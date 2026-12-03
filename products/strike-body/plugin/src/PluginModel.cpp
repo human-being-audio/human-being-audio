@@ -58,7 +58,7 @@ void PluginModel::requestAnatomy() {
     if (key == anatomyAsked_)
         return;
     anatomyAsked_ = key;
-    anatomies_.request(std::move(request));
+    anatomies_.request(request);
 }
 
 float PluginModel::get(ParamId id) const {
