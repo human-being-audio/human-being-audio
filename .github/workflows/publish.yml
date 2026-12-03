@@ -4,6 +4,8 @@ run-name: Publish ${{ inputs.tag }}
 # The one way a verified draft becomes public. A paid product's signed macOS and Windows
 # installers go to the Polar store and are removed from the draft first, because a published
 # GitHub release is immutable. Source, Linux, release.json, SHA256SUMS and the attestations stay.
+# Only a delivery to the production store (POLAR_SERVER=production) takes them off: while the
+# store is the sandbox they stay public, as before the store, and the sandbox gets a copy.
 on:
   workflow_call:
     inputs:
@@ -79,6 +81,15 @@ jobs:
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-digest "$target"
           done
           (cd dist && sha256sum --check --strict --ignore-missing SHA256SUMS)
+          if [[ $POLAR_SERVER != production ]]; then
+            # The sandbox store sells nothing, so the installers stay on the public release (and the
+            # live site, which doesn't sell the product yet, keeps linking them). The sandbox gets a
+            # copy to rehearse the delivery; a failed rehearsal must not hold back the release.
+            echo "::notice::The store is the Polar sandbox: $PRODUCT's installers stay on the public release."
+            python3 factory/release/store.py deliver "$PRODUCT" "${pending[@]/#/dist/}" \
+              || echo "::warning::Rehearsal delivery to the Polar sandbox failed; the release still publishes with its installers."
+            exit 0
+          fi
           python3 factory/release/store.py deliver "$PRODUCT" "${pending[@]/#/dist/}"
           for file in "${pending[@]}"; do
             gh release delete-asset "$TAG" "$file" --repo "$GITHUB_REPOSITORY" --yes

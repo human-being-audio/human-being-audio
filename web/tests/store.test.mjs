@@ -13,6 +13,7 @@ import {
   parseSelection,
   polarApi,
   polarProductIds,
+  sellsHere,
   storeKey,
 } from "../lib/store.mjs";
 
@@ -65,6 +66,18 @@ test("store configuration defaults to the sandbox and tolerates a bad product ma
   assert.deepEqual(polarProductIds({ POLAR_PRODUCT_IDS: '{"edition-2027":"p1"}' }), { "edition-2027": "p1" });
 });
 
+test("a deployment sells only what its store has a product and a token for", () => {
+  const paid = PAID_SLUGS[0];
+  const ids = JSON.stringify({ [paid]: "p1", [storeKey(BUNDLE)]: "p2" });
+  assert.equal(sellsHere(paid, {}), false);
+  assert.equal(sellsHere(paid, { POLAR_PRODUCT_IDS: ids }), false);
+  assert.equal(sellsHere(paid, { POLAR_ACCESS_TOKEN: "t" }), false);
+  assert.equal(sellsHere(paid, { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: ids }), true);
+  assert.equal(sellsHere(BUNDLE, { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: ids }), true);
+  assert.equal(sellsHere(PAID_SLUGS[1], { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: ids }), false);
+  assert.equal(sellsHere(BUNDLE, { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: "{not json" }), false);
+});
+
 test("a checkout is one product, versioned, and returns Polar's hosted URL", async () => {
   let seen;
   const checkout = await createCheckout(
@@ -93,5 +106,11 @@ test("a refused or malformed checkout is an error, never a redirect", async () =
 test("when the store can't take an order the buyer gets an answer, not a crash", async () => {
   const response = storeUnavailable(PAID_SLUGS[0]);
   assert.ok(response instanceof Response);
-  assert.ok(response.status >= 300 && response.status < 600);
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("Retry-After"), "300");
+  const text = await response.text();
+  assert.match(text, new RegExp(STUDIO.products[PAID_SLUGS[0]].name));
+  assert.match(text, /nothing was charged/);
+  assert.ok(text.includes(STUDIO.repository));
+  assert.match(await storeUnavailable(BUNDLE).text(), new RegExp(nameOf(BUNDLE)));
 });

@@ -152,6 +152,16 @@ class DeliverTests(unittest.TestCase):
                 self.assertIn("queue: max", block)
                 self.assertNotIn("cancel-in-progress: true", block)
 
+    def test_installers_leave_github_only_after_a_production_delivery(self):
+        text = (release.ROOT / ".github/workflows/publish.yml").read_text()
+        guard = text.index("if [[ $POLAR_SERVER != production ]]; then")
+        rehearsal = text[guard:text.index("\n          fi\n", guard)]
+        self.assertIn("store.py deliver", rehearsal)
+        self.assertIn("exit 0", rehearsal)
+        self.assertNotIn("delete-asset", rehearsal)
+        self.assertLess(guard, text.index("gh release delete-asset"))
+        self.assertEqual(text.count("gh release delete-asset"), 1)
+
     def test_a_release_reaches_every_edition_from_the_products_first(self):
         mapping = {PAID: "product", release.edition_key(YEAR - 1): "older", EDITION: "now",
                    release.edition_key(YEAR + 1): "next"}

@@ -58,11 +58,14 @@ async function publishedRelease({ row, slug, version }, read) {
     if (!info || file !== info.file || !(info.bytes > 0) || !/^[a-f0-9]{64}$/.test(info.sha256)) {
       throw new Error("Download does not match its manifest: " + file);
     }
-    // A paid product's macOS and Windows installers are delivered by the store, not GitHub.
-    // The attested record still names their size and digest so buyers can verify them; any
-    // copy left on a release published before the product was paid is never linked.
-    if (isStoreDownload(slug, os)) {
-      return { os, file, bytes: info.bytes, sha256: info.sha256, store: true };
+    // A paid product's macOS and Windows installers are sold through the store, which takes them
+    // off GitHub; the attested record still names their size and digest so buyers can verify
+    // them. A release published before the product was paid, or while the store was the Polar
+    // sandbox, still carries them: they keep a verified url, which the page links only where
+    // this deployment doesn't sell the product.
+    const store = isStoreDownload(slug, os);
+    if (store && !(Array.isArray(row.assets) && row.assets.some((value) => value?.name === file))) {
+      return { os, file, bytes: info.bytes, sha256: info.sha256, store };
     }
     const asset = assetFor(row, file);
     if (asset.size !== info.bytes || asset.digest !== "sha256:" + info.sha256) {
@@ -74,6 +77,7 @@ async function publishedRelease({ row, slug, version }, read) {
       url: asset.browser_download_url,
       bytes: asset.size,
       sha256: info.sha256,
+      ...(store && { store }),
     };
   });
   return {

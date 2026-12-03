@@ -1,3 +1,4 @@
+import { STUDIO } from "./catalog.mjs";
 import { nameOf, polarApi } from "./store.mjs";
 
 // Polar checkout for one store item, and what a buyer sees when the store can't take the order.
@@ -27,11 +28,16 @@ export async function createCheckout({ productId, item, origin }, env = process.
 }
 
 // What a buyer gets when the store cannot take the order: no product id or token configured
-// for this deployment, or Polar refused or timed out. `item` is the slug or "bundle".
+// for this deployment, or Polar refused or timed out. `item` is the slug or "bundle". Plain text
+// and a 503, so it works without the site's pages and says plainly that nothing was charged.
 export function storeUnavailable(item) {
-  // TODO(owner): choose what a buyer sees here. This default is a plain 503 page.
   return new Response(
-    `The store can't take orders for ${nameOf(item)} right now. Please try again shortly.`,
+    [
+      `The store can't take orders for ${nameOf(item)} right now, and nothing was charged.`,
+      `Please try again in a few minutes: ${STUDIO.website}`,
+      ``,
+      `The source code is free on GitHub: ${STUDIO.repository}`,
+    ].join("\n") + "\n",
     { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "300" } },
   );
 }

@@ -60,15 +60,19 @@ for (const [os, label] of platforms) {
 
     const { file, bytes, sha256 } = downloads[os];
     expect(basename(file)).toBe(file);
-    if (settings.tier === "paid" && studio.store.storePlatforms.includes(os)) {
+    // publish.yml takes a paid product's macOS and Windows installers off the release only when
+    // it delivered them to the production store; with the sandbox store they stay public, and so
+    // does the site's link, because that deployment doesn't sell the product.
+    const assets: { name: string }[] = JSON.parse(ghRelease("view", tag, "--json", "assets")).assets;
+    const sold = settings.tier === "paid" && studio.store.storePlatforms.includes(os)
+      && !assets.some(({ name }) => name === file);
+    if (sold) {
       // Sold, not published: no public link and no public asset, and the card's Buy link opens
       // the store's checkout for this product.
       await expect(card.getByRole("link", { name: label, exact: true })).toHaveCount(0);
       const buy = card.getByRole("link", { name: /^Buy for macOS and Windows/ });
       await expect(buy).toHaveCount(1);
       expect(await buy.getAttribute("href")).toBe(`/api/checkout?item=${product}`);
-      const assets: { name: string }[] = JSON.parse(ghRelease("view", tag, "--json", "assets")).assets;
-      expect(assets.map(({ name }) => name)).not.toContain(file);
       console.log(`${label}: ${file} is sold through the store and absent from the public release`);
       return;
     }

@@ -66,6 +66,13 @@ export function polarProductIds(env = process.env) {
   }
 }
 
+// Whether this deployment can sell `item` (a paid slug or "bundle"): it has a store token and a
+// Polar product for the item. Until it can, the site doesn't offer the item for sale: a paid
+// product's installers that are still on its GitHub release stay linked, as before the store.
+export function sellsHere(item, env = process.env) {
+  return Boolean(env.POLAR_ACCESS_TOKEN) && Boolean(polarProductIds(env)[storeKey(item)]);
+}
+
 export function polarApi(env = process.env) {
   return env.POLAR_SERVER === "production" ? "https://api.polar.sh/v1" : "https://sandbox-api.polar.sh/v1";
 }
