@@ -52,7 +52,7 @@ def main():
             return files[min(len(files) - 1, int(len(files) * it.get("at", 0.6)))]
         if it["kind"] == "session":
             im = Image.open(pick("f-*.png")).convert("RGB")
-            for mx, my, mw, mh, col in cfg.get("mask", []):  # the capture-indicator badge (see media_common.wide_filter)
+            for mx, my, mw, mh, col in it.get("mask", cfg.get("mask", [])):  # an item's own mask when its plug-in window sat elsewhere; the capture-indicator badge (see media_common.wide_filter)
                 im.paste(tuple(int(col[i:i + 2], 16) for i in (2, 4, 6)), (mx, my, mx + mw, my + mh))
             im = im.crop((sx, sy, sx + sw, sy + sh)).resize((2560, 1440), Image.LANCZOS)
         elif it["kind"] == "full":
