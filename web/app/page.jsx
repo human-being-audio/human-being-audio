@@ -213,6 +213,10 @@ export default async function Page() {
                   Buy {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
                 </a>
               </div>
+              <p className="studio-facts">
+                Polar sells on our behalf: it takes the payment, handles sales tax and keeps your
+                downloads, so your receipt comes from Polar.
+              </p>
             </div>
           </section>
           <section className="section notes" id="notes">
