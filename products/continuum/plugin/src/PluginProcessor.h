@@ -98,12 +98,16 @@ class PluginProcessor final : public juce::AudioProcessor,
     Exporter exporter;
     hba::studio::History<HistorySnapshot> history;
 
+    // The message-thread work the 30 Hz timer does: re-prepare, finish a state restore, re-render the sculpture
+    // when its bake settings move. Hosts without a message loop (and tests) call it directly.
+    void servicePendingTasks();
+
   private:
     static constexpr int kMaxSubBlock = 128;
 
     void parameterChanged(const juce::String& id, float value) override;
     void timerCallback() override;
-    void servicePendingTasks();
+    SculptBake currentBake() const { return sculptBakeAtMacros(values_.snapshot(), matrix.routes()); }
     void prepareEngine();
     Transport readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
@@ -117,8 +121,8 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::array<hba::dsp::DelayLine<float>, 2> dryDelay_{};
     std::array<float, kMaxSubBlock> monoScratchR_{};
     std::atomic<bool> pendingPrepare_{false};
-    std::atomic<bool> pendingResculpt_{false};
     std::atomic<bool> pendingStateRestore_{false};
+    SculptBake lastBake_{}; // message thread: the settings of the last sculpture asked for
     std::atomic<bool> suppressParamPrepare_{false};
     juce::CriticalSection restoreLock_;
     juce::String pendingUserAudioPath_;

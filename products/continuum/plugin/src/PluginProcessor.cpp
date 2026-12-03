@@ -13,11 +13,6 @@ namespace cn {
 
 namespace {
 const juce::String kQualityId{"quality"};
-const juce::String kSculptModeId{"sculptMode"};
-const juce::String kDelayWarpId{"delayWarp"};
-const juce::String kEchoRateId{"echoRate"};
-const juce::String kSculptSpreadId{"sculptSpread"};
-const juce::String kSculptAmpWeightId{"sculptAmpWeight"};
 
 inline void atomicMax(std::atomic<float>& dst, float value) noexcept {
     float cur = dst.load(std::memory_order_relaxed);
@@ -42,11 +37,6 @@ PluginProcessor::PluginProcessor()
               (void)p;
       }) {
     state.addParameterListener(kQualityId, this);
-    state.addParameterListener(kSculptModeId, this);
-    state.addParameterListener(kDelayWarpId, this);
-    state.addParameterListener(kEchoRateId, this);
-    state.addParameterListener(kSculptSpreadId, this);
-    state.addParameterListener(kSculptAmpWeightId, this);
 
     if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
         startTimerHz(30);
@@ -55,11 +45,6 @@ PluginProcessor::PluginProcessor()
 PluginProcessor::~PluginProcessor() {
     stopTimer();
     state.removeParameterListener(kQualityId, this);
-    state.removeParameterListener(kSculptModeId, this);
-    state.removeParameterListener(kDelayWarpId, this);
-    state.removeParameterListener(kEchoRateId, this);
-    state.removeParameterListener(kSculptSpreadId, this);
-    state.removeParameterListener(kSculptAmpWeightId, this);
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -92,9 +77,6 @@ void PluginProcessor::parameterChanged(const juce::String& id, float) {
     if (id == kQualityId) {
         if (!suppressParamPrepare_.load(std::memory_order_acquire))
             pendingPrepare_.store(true, std::memory_order_release);
-    } else if (id == kSculptModeId || id == kDelayWarpId || id == kEchoRateId || id == kSculptSpreadId ||
-               id == kSculptAmpWeightId) {
-        pendingResculpt_.store(true, std::memory_order_release);
     }
 }
 
@@ -128,10 +110,13 @@ void PluginProcessor::servicePendingTasks() {
                 loadAudioFile(f);
         }
     }
-    if (pendingResculpt_.exchange(false, std::memory_order_acq_rel)) {
-        const auto p = values_.snapshot();
-        sculptStore.requestResculpt(static_cast<SculptMode>(p.choice(ParamId::sculptMode)), p[ParamId::delayWarp],
-                                    p[ParamId::echoRate], p[ParamId::sculptSpread], p[ParamId::sculptAmpWeight]);
+    // Re-render the sculpture when what it is baked from moves: a Sculpt parameter, a macro routed to one, or the
+    // route itself. One render at a time: a new request would cancel the running one, so during a macro sweep a
+    // sculpture lands as each render finishes instead of none landing until the sweep stops.
+    const SculptBake bake = currentBake();
+    if (!bake.sameAs(lastBake_) && sculptStore.state() != ui::SculptState::sculpting) {
+        sculptStore.requestResculpt(bake.mode, bake.delayWarp, bake.echoRate, bake.sculptSpread, bake.sculptAmpWeight);
+        lastBake_ = bake;
         exporter.invalidate();
     }
 }
@@ -325,20 +310,20 @@ void PluginProcessor::triggerCaptureSculpt() {
         Engine::renderAuditionStem(aud != AuditionLoop::off ? aud : AuditionLoop::drumBreak, sr, bpm, want, capL, capR);
         lbl = std::to_string(bars) + "b Stem";
     }
-    sculptStore.submitCapture(std::move(capL), std::move(capR), sr, bpm, bars,
-                              static_cast<SculptMode>(p.choice(ParamId::sculptMode)), p[ParamId::delayWarp],
-                              p[ParamId::echoRate], p[ParamId::sculptSpread], p[ParamId::sculptAmpWeight],
-                              std::move(lbl));
+    lastBake_ = currentBake();
+    sculptStore.submitCapture(std::move(capL), std::move(capR), sr, bpm, bars, lastBake_.mode, lastBake_.delayWarp,
+                              lastBake_.echoRate, lastBake_.sculptSpread, lastBake_.sculptAmpWeight, std::move(lbl));
     exporter.invalidate();
 }
 
 bool PluginProcessor::loadAudioFile(const juce::File& file) {
     const Params p = values_.snapshot();
-    const bool ok = sculptStore.loadAudioFile(
-        file, sampleRate_.load(std::memory_order_relaxed), fftSizeFor(p), lastBpm_.load(std::memory_order_relaxed),
-        captureBarsCount(p), static_cast<SculptMode>(p.choice(ParamId::sculptMode)), p[ParamId::delayWarp],
-        p[ParamId::echoRate], p[ParamId::sculptSpread], p[ParamId::sculptAmpWeight]);
+    const SculptBake bake = currentBake();
+    const bool ok = sculptStore.loadAudioFile(file, sampleRate_.load(std::memory_order_relaxed), fftSizeFor(p),
+                                              lastBpm_.load(std::memory_order_relaxed), captureBarsCount(p), bake.mode,
+                                              bake.delayWarp, bake.echoRate, bake.sculptSpread, bake.sculptAmpWeight);
     if (ok) {
+        lastBake_ = bake;
         state.state.setProperty("ContinuumUserAudioPath", file.getFullPathName(), nullptr);
         state.state.setProperty("ContinuumUserAudioName", file.getFileNameWithoutExtension(), nullptr);
         exporter.invalidate();
