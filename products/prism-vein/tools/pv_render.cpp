@@ -32,62 +32,6 @@ std::string readFile(const std::string& path) {
     return ss.str();
 }
 
-// A WAV file's samples, interleaved: 16- or 24-bit PCM or 32-bit float.
-bool readWav(const std::string& path, std::vector<float>& out, int& channels, int& rate) {
-    const std::string data = readFile(path);
-    const auto u16 = [&](std::size_t at) {
-        return static_cast<unsigned>(static_cast<unsigned char>(data[at])) |
-               (static_cast<unsigned>(static_cast<unsigned char>(data[at + 1])) << 8u);
-    };
-    const auto u32 = [&](std::size_t at) { return u16(at) | (u16(at + 2) << 16u); };
-    if (data.size() < 12 || data.compare(0, 4, "RIFF") != 0 || data.compare(8, 4, "WAVE") != 0)
-        return false;
-    int format = 0, bits = 0;
-    std::size_t at = 12;
-    while (at + 8 <= data.size()) {
-        const std::string id = data.substr(at, 4);
-        const std::size_t size = u32(at + 4);
-        const std::size_t body = at + 8;
-        if (id == "fmt " && body + 16 <= data.size()) {
-            format = static_cast<int>(u16(body));
-            channels = static_cast<int>(u16(body + 2));
-            rate = static_cast<int>(u32(body + 4));
-            bits = static_cast<int>(u16(body + 14));
-            if (format == 0xFFFE && body + 26 <= data.size())
-                format = static_cast<int>(u16(body + 24));
-        } else if (id == "data" && channels > 0) {
-            const std::size_t bytes = std::min(size, data.size() - body);
-            const int width = bits / 8;
-            if (width <= 0)
-                return false;
-            const std::size_t count = bytes / static_cast<std::size_t>(width);
-            out.resize(count);
-            for (std::size_t i = 0; i < count; ++i) {
-                const std::size_t p = body + i * static_cast<std::size_t>(width);
-                if (format == 3 && bits == 32) {
-                    const unsigned v = u32(p);
-                    float f = 0.0f;
-                    std::memcpy(&f, &v, sizeof f);
-                    out[i] = f;
-                } else if (format == 1 && bits == 16) {
-                    out[i] = static_cast<float>(static_cast<std::int16_t>(u16(p))) / 32768.0f;
-                } else if (format == 1 && bits == 24) {
-                    const auto v =
-                        static_cast<std::int32_t>(
-                            (u16(p) | (static_cast<unsigned>(static_cast<unsigned char>(data[p + 2])) << 16u)) << 8u) >>
-                        8;
-                    out[i] = static_cast<float>(v) / 8388608.0f;
-                } else {
-                    return false;
-                }
-            }
-            return true;
-        }
-        at = body + size + (size & 1u);
-    }
-    return false;
-}
-
 } // namespace
 
 int main(int argc, char** argv) {
@@ -173,12 +117,14 @@ int main(int argc, char** argv) {
     std::vector<float> input;
     int inputChannels = 2;
     if (!inputPath.empty()) {
-        int inputRate = 0;
-        if (!readWav(inputPath, input, inputChannels, inputRate) || inputChannels < 1) {
+        auto wav = hba::core::readWav(inputPath);
+        if (!wav) {
             std::fprintf(stderr, "Failed to read %s\n", inputPath.c_str());
             return 1;
         }
-        sr = static_cast<double>(inputRate);
+        input = std::move(wav->interleaved);
+        inputChannels = wav->channels;
+        sr = static_cast<double>(wav->sampleRate);
     } else {
         preset.params.set(pv::ParamId::demo, 1.0f);
     }

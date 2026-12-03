@@ -54,7 +54,6 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     Params currentParams() const noexcept { return values_.snapshot(); }
     void triggerAudition(Articulation art, float velocity = kShownVelocity) noexcept;
-    void seedPreviewTelemetry();
 
     // Message thread. The matrix, the macros' names and the drawn curves: session state, not host parameters
     // (the editor's PluginModel makes each change one undo step).
