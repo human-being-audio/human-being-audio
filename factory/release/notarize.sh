@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
-# Run from the repository root by release.yml with the release.py env variables and the signing secrets.
+# Run from the repository root with the signing secrets, either
+#   notarize.sh                            by release.yml with the release.py env variables, or
+#   notarize.sh --bundle MANIFEST PAYLOADS by bundle.yml for the All Plugins PKG (macos-bundle.sh).
 # Imports the Developer ID certificates into a throwaway keychain, builds and signs the PKG (macos.sh),
-# notarizes and staples it, installs it, and checks each installed bundle's signature.
+# notarizes and staples it. For a product it then installs the PKG and checks each installed bundle's
+# signature; macos-bundle-test.sh installs and checks the bundle, choice by choice.
 set -euo pipefail
 umask 077
+manifest=""
+if [[ ${1:-} == --bundle ]]; then
+  [[ $# -eq 3 ]] || { echo "Usage: $0 [--bundle MANIFEST PAYLOADS]" >&2; exit 64; }
+  manifest=$2
+  payloads=$3
+fi
 work=$(mktemp -d)
 keychain="$work/signing.keychain-db"
 cleanup() {
@@ -21,8 +30,13 @@ for variable in MACOS_APPLICATION_P12 MACOS_INSTALLER_P12; do
 done
 security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
 security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
-(umask 022; bash factory/release/macos.sh "$ARTIFACTS" "$VERSION" dist --sign "$MACOS_APPLICATION_IDENTITY" "$MACOS_INSTALLER_IDENTITY")
-pkg="dist/$MACOS_FILE"
+if [[ -n $manifest ]]; then
+  (umask 022; bash factory/release/macos-bundle.sh "$payloads" "$manifest" dist --sign "$MACOS_APPLICATION_IDENTITY" "$MACOS_INSTALLER_IDENTITY")
+  pkg="dist/$(python3 factory/release/bundle.py field "$manifest" files.macos)"
+else
+  (umask 022; bash factory/release/macos.sh "$ARTIFACTS" "$VERSION" dist --sign "$MACOS_APPLICATION_IDENTITY" "$MACOS_INSTALLER_IDENTITY")
+  pkg="dist/$MACOS_FILE"
+fi
 printf '%s' "$NOTARY_API_KEY" | base64 -D > "$work/notary.p8"
 xcrun notarytool submit "$pkg" --key "$work/notary.p8" --key-id "$NOTARY_API_KEY_ID" --issuer "$NOTARY_API_ISSUER_ID" --wait --output-format json > "$work/result.json"
 jq -e '.status == "Accepted"' "$work/result.json"
@@ -30,6 +44,7 @@ xcrun stapler staple "$pkg"
 xcrun stapler validate "$pkg"
 pkgutil --check-signature "$pkg"
 spctl --assess --type install --verbose=2 "$pkg"
+[[ -z $manifest ]] || exit 0
 sudo installer -pkg "$pkg" -target /
 for bundle in "/Library/Audio/Plug-Ins/VST3/$NAME.vst3" "/Library/Audio/Plug-Ins/Components/$NAME.component" "/Applications/$NAME.app"; do
   codesign --verify --strict --verbose=2 "$bundle"

@@ -40,7 +40,7 @@ try {
     } finally {
         if (!$standalone.HasExited) { $standalone.Kill(); $standalone.WaitForExit() }
     }
-    python factory/release/verify_product.py $env:PRODUCT $plugin
+    python factory/release/verify_product.py $env:PRODUCT $plugin --version $env:VERSION
     if ($LASTEXITCODE) { throw 'Installed VST3 identity changed' }
     & "$env:ProgramFiles\Git\bin\bash.exe" factory/release/pluginval.sh "$plugin"
     if ($LASTEXITCODE) { throw "pluginval returned $LASTEXITCODE" }

@@ -15,15 +15,19 @@ PRODUCTS = STUDIO["products"]
 STORE_PLATFORMS = tuple(STUDIO["store"]["storePlatforms"])
 
 
+def assets(stem):
+    """Each platform's package name for a product or bundle file stem such as Tract-Form-2.0.1."""
+    return {"macos": stem + ".pkg", "windows": stem + "-windows-x64.exe",
+            "linux": stem + "-ubuntu-26.04-x86_64.tar.gz"}
+
+
 def product(slug):
     settings = PRODUCTS[slug]
     source = ROOT / "products" / slug
     project = (source / "CMakeLists.txt").read_text()
     version, = re.findall(r"(?im)^project\(\w+\s+VERSION\s+(\d+\.\d+\.\d+)\s", project)
     stem = settings["name"].replace(" ", "-") + "-" + version
-    return dict(settings, slug=slug, version=version, tag=f"{slug}/v{version}",
-                assets={"macos": stem + ".pkg", "windows": stem + "-windows-x64.exe",
-                        "linux": stem + "-ubuntu-26.04-x86_64.tar.gz"})
+    return dict(settings, slug=slug, version=version, tag=f"{slug}/v{version}", assets=assets(stem))
 
 
 def store_files(item):

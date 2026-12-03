@@ -1,10 +1,12 @@
-"""Deliver a paid product's signed installers through the Polar store.
+"""Deliver signed installers through the Polar store.
 
     store.py deliver <product> FILE...
+    store.py deliver-bundle FILE...
 
-Uploads each FILE to Polar and adds it to the downloadables benefit of the product and of the
-bundle, so buyers of either see the new version in their customer portal. Earlier versions stay
-listed. Reads POLAR_ACCESS_TOKEN (scopes files:write, benefits:read, benefits:write),
+`deliver` uploads each FILE, a paid product's installer, to Polar and adds it to the downloadables
+benefit of the product and of the bundle, so buyers of either see the new version in their customer
+portal. `deliver-bundle` uploads the All Plugins installers (bundle.py) and adds them to the bundle's
+benefit only. Earlier versions stay listed. Reads POLAR_ACCESS_TOKEN (scopes files:write, benefits:read, benefits:write),
 POLAR_SERVER ("production"; anything else is the sandbox) and POLAR_BENEFITS, a JSON object
 mapping each paid product slug and "bundle" to its benefit id. Standard library only.
 """
@@ -18,6 +20,7 @@ from pathlib import Path
 import sys
 import urllib.request
 
+import bundle
 import release
 
 POLAR_VERSION = "2026-10"
@@ -121,15 +124,34 @@ def deliver(slug, files, polar, mapping):
     return file_ids
 
 
+def deliver_bundle(files, polar, mapping):
+    """The All Plugins installers go to the bundle's benefit alone: a single product's buyers
+    did not buy them."""
+    strays = [Path(path).name for path in files if not bundle.is_bundle_file(Path(path).name)]
+    if strays:
+        raise ValueError("Not All Plugins installers: " + ", ".join(strays))
+    if not mapping.get("bundle"):
+        raise ValueError("POLAR_BENEFITS has no benefit for bundle")
+    file_ids = [polar.upload(Path(path)) for path in files]
+    polar.attach(mapping["bundle"], file_ids)
+    return file_ids
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("deliver",))
-    parser.add_argument("slug", choices=release.PRODUCTS)
-    parser.add_argument("files", nargs="+", type=Path)
+    commands = parser.add_subparsers(dest="command", required=True)
+    product = commands.add_parser("deliver")
+    product.add_argument("slug", choices=release.PRODUCTS)
+    product.add_argument("files", nargs="+", type=Path)
+    commands.add_parser("deliver-bundle").add_argument("files", nargs="+", type=Path)
     args = parser.parse_args()
     mapping = json.loads(os.environ.get("POLAR_BENEFITS") or "{}")
     polar = Polar(os.environ.get("POLAR_ACCESS_TOKEN"), os.environ.get("POLAR_SERVER", "sandbox"))
-    for path, file_id in zip(args.files, deliver(args.slug, args.files, polar, mapping)):
+    if args.command == "deliver":
+        file_ids = deliver(args.slug, args.files, polar, mapping)
+    else:
+        file_ids = deliver_bundle(args.files, polar, mapping)
+    for path, file_id in zip(args.files, file_ids):
         print(f"{path.name}: Polar file {file_id}", file=sys.stderr)
 
 

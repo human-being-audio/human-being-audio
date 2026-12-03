@@ -1,29 +1,57 @@
-"""Add the studio welcome panel to Apple's synthesized component distribution."""
+"""Add the studio welcome panel to an installer's distribution.xml.
+
+    macos-welcome.py DIRECTORY PRODUCT            a product's synthesized distribution (macos.sh)
+    macos-welcome.py DIRECTORY --bundle MANIFEST  the All Plugins distribution (macos-bundle.sh)
+"""
 from html import escape
+import json
 import shutil
 import sys
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from release import product, ROOT, STUDIO
 
-directory = Path(sys.argv[1])
-item = product(sys.argv[2])
-name = escape(item["name"])
-publisher = escape(STUDIO["publisher"])
-resources = directory / "resources"
-resources.mkdir()
-shutil.copyfile(ROOT / "design/studio/welcome.png", resources / "welcome.png")
-(resources / "welcome.html").write_text(f"""<!doctype html><html lang="en"><meta charset="utf-8">
+
+def welcome(directory, title, heading, details, paragraphs):
+    publisher = escape(STUDIO["publisher"])
+    resources = directory / "resources"
+    resources.mkdir()
+    shutil.copyfile(ROOT / "design/studio/welcome.png", resources / "welcome.png")
+    body = "\n".join(f"<p>{escape(paragraph)}</p>" for paragraph in paragraphs)
+    (resources / "welcome.html").write_text(f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <style>body {{font: 13px -apple-system, sans-serif}} header {{font-weight:600}} h2 {{font-size:24px;margin:6px 0}}</style>
-<header>{publisher}</header><h2>{name}</h2><p>Version {item["version"]} · {item["license"]}</p>
-<p>Install the Audio Unit, VST3 plug-in and standalone app. Close your audio host before installing.</p>
-<p>The plug-ins go into the system Audio Plug-Ins folder and the app goes into Applications.</p>
+<header>{publisher}</header><h2>{escape(heading)}</h2><p>{escape(details)}</p>
+{body}
 <p><a href="{STUDIO["website"]}">{publisher}</a></p></html>""", encoding="utf-8")
-file = directory / "distribution.xml"
-xml = ET.parse(file)
-root = xml.getroot()
-ET.SubElement(root, "title").text = f"{item['name']} · {STUDIO['publisher']}"
-ET.SubElement(root, "welcome", {"file": "welcome.html", "mime-type": "text/html"})
-for element in ("background", "background-darkAqua"):
-    ET.SubElement(root, element, {"file": "welcome.png", "mime-type": "image/png", "alignment": "bottomleft", "scaling": "none"})
-xml.write(file, encoding="utf-8", xml_declaration=True)
+    file = directory / "distribution.xml"
+    xml = ET.parse(file)
+    root = xml.getroot()
+    ET.SubElement(root, "title").text = title
+    ET.SubElement(root, "welcome", {"file": "welcome.html", "mime-type": "text/html"})
+    for element in ("background", "background-darkAqua"):
+        ET.SubElement(root, element, {"file": "welcome.png", "mime-type": "image/png", "alignment": "bottomleft", "scaling": "none"})
+    xml.write(file, encoding="utf-8", xml_declaration=True)
+
+
+def main(argv):
+    directory = Path(argv[1])
+    if argv[2] == "--bundle":
+        bundle = json.loads(Path(argv[3]).read_text())
+        products = bundle["products"]
+        licenses = " · ".join(sorted({item["license"] for item in products}))
+        welcome(directory, f"{bundle['name']} · {STUDIO['publisher']}", bundle["name"],
+                f"Version {bundle['version']} · {len(products)} plug-ins · {licenses}",
+                ["Choose the plug-ins to install on the Installation Type screen. Each one installs its "
+                 "Audio Unit, VST3 plug-in and standalone app. Close your audio host before installing.",
+                 " · ".join(f"{item['name']} {item['version']}" for item in products),
+                 "The plug-ins go into the system Audio Plug-Ins folder and the apps go into Applications."])
+        return
+    item = product(argv[2])
+    welcome(directory, f"{item['name']} · {STUDIO['publisher']}", item["name"],
+            f"Version {item['version']} · {item['license']}",
+            ["Install the Audio Unit, VST3 plug-in and standalone app. Close your audio host before installing.",
+             "The plug-ins go into the system Audio Plug-Ins folder and the app goes into Applications."])
+
+
+if __name__ == "__main__":
+    main(sys.argv)

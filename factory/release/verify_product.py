@@ -21,8 +21,11 @@ def class_ids(slug):
     return (PROCESSOR_PREFIX + suffix, CONTROLLER_PREFIX + suffix)
 
 
-def verify(slug, bundle):
+def verify(slug, bundle, version=None):
+    """version defaults to the catalogue's; the bundle checks the release it rebuilt instead."""
     config = product(slug)
+    if version:
+        config["version"] = version
     source = (bundle / "Contents/Resources/moduleinfo.json").read_text(encoding="utf-8-sig")
     # Steinberg's moduleinfo permits trailing commas after the last member.
     info = json.loads(re.sub(r",\s*([}\]])", r"\1", source))
@@ -44,5 +47,6 @@ if __name__ == "__main__":
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("slug", choices=PRODUCTS)
     args.add_argument("bundle", type=Path)
+    args.add_argument("--version", help="expected version, when it is not the catalogue's")
     parsed = args.parse_args()
-    verify(parsed.slug, parsed.bundle)
+    verify(parsed.slug, parsed.bundle, parsed.version)

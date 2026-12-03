@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import bundle
 import release
 import store
 
@@ -118,6 +119,30 @@ class DeliverTests(unittest.TestCase):
             store.deliver(PAID, self.files, polar, self.mapping)
         self.assertFalse(any(url.endswith("/uploaded") for _, url, _, _ in fake.requests))
         self.assertEqual(fake.benefits, {})
+
+    def test_bundle_installers_go_to_the_bundle_benefit_alone(self):
+        fake = FakePolar(benefit_files={"benefit-bundle": ["old-bundle"]})
+        polar = store.Polar("t", "sandbox", send=fake)
+        files = []
+        for name in release.assets(bundle.stem("2026.12.2")).values():
+            path = Path(self.tmp.name) / name
+            path.write_bytes(name.encode())
+            files.append(path)
+        file_ids = store.deliver_bundle(files, polar, self.mapping)
+        self.assertEqual(file_ids, ["file-1", "file-2", "file-3"])
+        self.assertEqual(list(fake.benefits), ["benefit-bundle"])
+        self.assertEqual(fake.benefits["benefit-bundle"]["properties"]["files"], ["old-bundle"] + file_ids)
+
+    def test_bundle_delivery_refuses_a_products_installer_or_a_missing_benefit(self):
+        fake = FakePolar()
+        polar = store.Polar("t", "sandbox", send=fake)
+        with self.assertRaisesRegex(ValueError, self.files[0].name):
+            store.deliver_bundle(self.files, polar, self.mapping)
+        bundle_file = Path(self.tmp.name) / release.assets(bundle.stem("2026.12.2"))["macos"]
+        bundle_file.write_bytes(b"pkg")
+        with self.assertRaises(ValueError):
+            store.deliver_bundle([bundle_file], polar, {PAID: "only-product"})
+        self.assertEqual(fake.requests, [])
 
     def test_production_only_when_asked(self):
         self.assertEqual(store.Polar("t", "production").api, "https://api.polar.sh/v1")
