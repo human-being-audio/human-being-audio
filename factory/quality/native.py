@@ -172,6 +172,7 @@ CACHE_INPUTS = {
     "cmake/StudioProject.cmake": EVERY_NATIVE_CACHE,
     "cmake/native-presets.json": EVERY_NATIVE_CACHE,
     "cmake/ubuntu-26.04-packages.txt": ("ubuntu",),
+    "cmake/macos-build-tools.sh": ("macos", "livecut"),
     "cmake/windows-release.ps1": WINDOWS_CACHES,
     "web/package-lock.json": ("website",),
     # Workflow files count only when a changed line touches a cache key, pinned tool version, compiler or ccache setting.

@@ -15,6 +15,7 @@ on:
       - cmake/StudioProject.cmake
       - cmake/native-presets.json
       - cmake/patches/**
+      - cmake/macos-build-tools.sh
       - cmake/ubuntu-26.04-packages.txt
       - cmake/windows-release.ps1
       - web/package-lock.json
