@@ -338,10 +338,11 @@ All items in this section are the owner's call: they set version numbers and wha
 **80. Three `TabRow` setters are never called.** (fixed)
 - Fixed: `setRightAligned`, `setDots` and `setDotLevels` are deleted, with the dot drawing, the right-align offset and `contentWidth()`, which only the offset used.
 
-**81. The X11 drag test covers a class no product uses.**
+**81. The X11 drag test covers a class no product uses.** (fixed)
 - Where: [X11FileDragTests.cpp:31](../modules/visage-ui/tests/X11FileDragTests.cpp#L31), [ui/controls.h:59](../modules/visage-ui/include/hba/ui/controls.h#L59), [datum tests/CMakeLists.txt:56-59](../products/datum/tests/CMakeLists.txt#L56-L59)
 - The test drives `hba::ui::ActionButtonBase`, whose only user is this test; Datum builds it as `dt_x11_drag_tests`. The shipping drag-outs use `hba::kit::DragOut`.
 - Fix: drive `hba::kit::DragOut` with Datum's fake model, then delete `ActionButtonBase`.
+- Fixed: The test drives `hba::kit::DragOut`, the corner every product ships, through an empty model (the corner reads nothing from it), and `dt_x11_drag_tests` links the kit. `ActionButtonBase` is deleted. Linux-only, so CI's Ubuntu Datum job is its first run.
 
 **82. Top-bar meters fall at different rates across products, and there are three dB converters.**
 - Where: [kit top_bar.cpp:101-102](../modules/visage-ui/src/kit/top_bar.cpp#L101-L102), [ui/controls.h:28](../modules/visage-ui/include/hba/ui/controls.h#L28), [stereo_analysis.h:56](../modules/plugin-host/include/hba/host/stereo_analysis.h#L56), [gain.h:14](../modules/dsp/include/hba/dsp/gain.h#L14)
