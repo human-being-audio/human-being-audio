@@ -633,7 +633,7 @@ export const PRODUCT_MEDIA = {
         { src: "/media/continuum/continuum-demo.mp4", type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"' },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: dry stems through three factory presets, one per engine, with two macros automated on each. Geodesic Choir transports a reese toward Glass Choir, Industrial Foley Skin convolves a break with a foley corpus, and Endless Phase Cloud sculpts the chords into a held harmonic cloud with the giant FFT.",
+        "Recorded live in Ableton Live 12 at 172 BPM: dry stems through three factory presets, one per engine, with two macros automated on each. Geodesic Choir transports a reese toward Glass Choir, Industrial Foley Skin convolves a break with a foley corpus, and Slow Gravity Melt runs the first four bars of the chords through the giant FFT's Group Delay, with the Filter and Tilt macros automated.",
     },
     gallery: [
       {
@@ -658,11 +658,11 @@ export const PRODUCT_MEDIA = {
         alt: "Industrial Foley Skin on the Corpus page: the 6x6 corpus map with its tracking cursor beside the minimum-phase kernel and its response, over the UPOLS decay graph and the Brightness, Roughness and Kernel length values",
       },
       {
-        src: "/media/continuum/gallery/04-endless-phase-cloud-sculpt.webp",
+        src: "/media/continuum/gallery/04-slow-gravity-melt-sculpt.webp",
         width: 2560,
         height: 1596,
-        label: "Endless Phase Cloud",
-        alt: "Endless Phase Cloud on the Sculpt page: the giant-FFT time-sculpture grid with its playhead, above the Group Delay graph and the Time warp, Dispersion and Scrub values",
+        label: "Slow Gravity Melt",
+        alt: "Slow Gravity Melt on the Sculpt page: the giant-FFT time-sculpture grid with its playhead, above the Group Delay graph and the Time warp, Dispersion and Scrub values",
       },
       {
         src: "/media/continuum/gallery/05-glass-choir-transport-graph.webp",
@@ -681,19 +681,19 @@ export const PRODUCT_MEDIA = {
         alt: "The Corpus deck up close: the UPOLS decay curve beside the Brightness, Roughness, Auto-track, Kernel length, Damping, Decorrelate, Cascade and Mix values",
       },
       {
-        src: "/media/continuum/gallery/07-phase-cloud-group-delay.webp",
+        src: "/media/continuum/gallery/07-group-delay-curve.webp",
         width: 1920,
         height: 1080,
         detail: true,
-        label: "Sculpt graph",
-        alt: "The Sculpt deck up close: the Group Delay curve beside the Time warp, Echo div, Dispersion, Peak bias, Scrub, Morph, Mix and Output values, under the sculpture grid",
+        label: "Group Delay graph",
+        alt: "The Sculpt deck up close: the Group Delay graph, a straight line sloping across frequency, beside the Time warp, Echo div, Dispersion, Peak bias, Scrub, Morph, Mix and Output values, under the sculpture grid",
       },
       {
         src: "/media/continuum/gallery/08-live-session-sculpt.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Sculpt",
-        alt: "Continuum in Ableton Live 12 on the chords track: the stem's waveform with the automation lanes for the Cloud and Scrub macros",
+        alt: "Continuum in Ableton Live 12 on the chords track: the stem's waveform with the automation lanes for the Filter and Tilt macros",
       },
     ],
   },
