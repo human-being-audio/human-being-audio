@@ -29,17 +29,7 @@ function Test-Gone($product) {
     $installed = Get-Installed $product
     return !(Test-Path -LiteralPath $installed.PE) -and !(Test-Path -LiteralPath $installed.App) -and !(Test-Path -LiteralPath $installed.Key)
 }
-function Test-Signature($path) {
-    $signature = Get-AuthenticodeSignature -LiteralPath $path
-    if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) {
-        throw "Missing trusted, timestamped Authenticode signature: $path"
-    }
-    return $signature.SignerCertificate.Subject
-}
-function Invoke-Installer($file, $arguments) {
-    $process = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
-    if ($process.ExitCode) { throw "$file $arguments returned $($process.ExitCode)" }
-}
+. "$PSScriptRoot/windows-common.ps1"
 
 $publisher = Test-Signature $installer
 

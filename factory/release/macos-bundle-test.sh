@@ -51,11 +51,4 @@ while IFS=$'\t' read -r slug name version identifier; do
 done < "$work/rows"
 
 IFS=$'\t' read -r slug name version identifier < "$work/rows"
-# The runner's AU registry may predate the just-installed bundles.
-pkill -9 -x -u "$UID" AudioComponentRegistrar || [ "$?" -eq 1 ]
-plist="/Library/Audio/Plug-Ins/Components/$name.component/Contents/Info.plist"
-auval -strict -v "$(plutil -extract AudioComponents.0.type raw -o - "$plist")" \
-    "$(plutil -extract AudioComponents.0.subtype raw -o - "$plist")" \
-    "$(plutil -extract AudioComponents.0.manufacturer raw -o - "$plist")"
-swift "$release/standalone-mac.swift" "/Applications/$name.app"
-NAME=$name bash "$release/pluginval.sh" "/Library/Audio/Plug-Ins/VST3/$name.vst3"
+bash "$release/validate-installed.sh" "$name" "/Library/Audio/Plug-Ins/VST3/$name.vst3" "/Applications/$name.app"
