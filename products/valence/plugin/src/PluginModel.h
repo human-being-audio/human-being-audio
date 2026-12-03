@@ -5,12 +5,14 @@
 #include "vl/ui/model.h"
 
 #include <array>
+#include <memory>
 
 namespace vl {
 
 class PluginModel final : public ui::Model {
   public:
     explicit PluginModel(PluginProcessor& processor);
+    ~PluginModel() override;
 
     float get(ParamId id) const override;
     void begin(ParamId id) override;
@@ -45,6 +47,8 @@ class PluginModel final : public ui::Model {
     void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
     void setModSlot(int index, const ModSlot& slot) override { processor_.setModSlot(index, slot); }
     std::string userWavName() const override { return processor_.userWavName(); }
+    // A dropped WAV, as one undo step (see PluginModel.cpp).
+    bool importUserWav(const juce::File& file);
 
     const StageScope* stageScope() const override { return &processor_.engine().stageScope(); }
     double sampleRate() const override { return processor_.engine().sampleRate(); }
@@ -57,7 +61,7 @@ class PluginModel final : public ui::Model {
     bool presetParams(int index, Params& out) const override { return processor_.presets.params(index, out); }
     void loadPreset(int index) override;
     void stepPreset(int delta) override;
-    void savePreset() override { processor_.presets.saveUserPresetAsync(); }
+    void savePreset() override;
 
     bool canUndo() const override { return processor_.history.canUndo(); }
     bool canRedo() const override { return processor_.history.canRedo(); }
@@ -78,6 +82,8 @@ class PluginModel final : public ui::Model {
     std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     TelemetrySnapshot visuals_{};
     bool applyingSnapshot_ = false;
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+    std::unique_ptr<juce::AlertWindow> saveDialog_;
 };
 
 } // namespace vl

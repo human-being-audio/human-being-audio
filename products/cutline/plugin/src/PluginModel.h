@@ -30,12 +30,12 @@ class PluginModel final : public ui::Model {
     void set(ParamId id, float real) override;
     void end(ParamId id) override;
 
-    // The matrix (a matrix edit is one undo step: begin, set slots, end), the macros' names (a rename is one step)
-    // and the Motion curves (begin a curve edit, then set as the hand moves).
+    // The matrix (a matrix edit is one undo step: begin, set slots, end; a route set outside one is its own step), the
+    // macros' names (a rename is one step) and the Motion curves (begin a curve edit, then set as the hand moves).
     ModRoute modRoute(int slot) const override;
     void setModRoute(int slot, const ModRoute& route) override;
-    void beginMatrixEdit() override { recordUndoBoundary(); }
-    void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
+    void beginMatrixEdit() override;
+    void endMatrixEdit() override;
     Curve motionCurve(int motion) const override;
     ModRoutes routes() const override;          // one copy of the matrix, not one per slot
     MotionCurves motionCurves() const override; // one copy of the curves
@@ -95,6 +95,7 @@ class PluginModel final : public ui::Model {
     std::array<juce::RangedAudioParameter*, kParamCount> parameters_{};
     ui::Visuals visuals_{};
     bool applyingSnapshot_ = false;
+    int matrixEditDepth_ = 0;         // open beginMatrixEdit calls
     bool inGrooveEdit_ = false;       // between beginGrooveEdit and endGrooveEdit
     bool grooveEditSnapshot_ = false; // this gesture has taken its undo snapshot
     bool grooveEditDirty_ = false;    // this gesture changed the bank: its end writes the state

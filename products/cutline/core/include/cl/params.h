@@ -339,7 +339,8 @@ constexpr int automatableCount() noexcept {
 static_assert(automatableCount() <= 64);
 
 // Live-performance gestures (the PLAY pad's X/Y, touch and Hold, and Fill now) are played, not edited: Undo and
-// A/B neither record them as steps nor restore them (an Undo must never re-engage Hold).
+// A/B neither record them as steps nor restore them (an Undo must never re-engage Hold), and presets neither save
+// nor load them.
 constexpr bool isPerformanceParam(ParamId id) noexcept {
     return id == ParamId::padX || id == ParamId::padY || id == ParamId::padTouch || id == ParamId::padHold ||
            id == ParamId::fillNow;

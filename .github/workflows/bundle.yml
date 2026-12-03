@@ -154,7 +154,7 @@ jobs:
         if: runner.os == 'macOS'
         with:
           path: .ccache
-          key: ccache-universal-release-v1-${{ matrix.product.slug }}-${{ steps.mac-toolchain.outputs.version }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/native-presets.json', 'cmake/StudioHelpers.cmake', 'cmake/StudioProject.cmake') }}
+          key: ccache-universal-release-v1-${{ matrix.product.slug }}-${{ steps.mac-toolchain.outputs.version }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/native-presets.json', 'cmake/StudioHelpers.cmake', 'cmake/StudioProject.cmake', 'cmake/patches/macos/**') }}
       - name: Export release environment
         run: |
           PY=$(command -v python3 || command -v python)

@@ -117,14 +117,15 @@ float PluginModel::get(ParamId id) const {
 }
 
 void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::seqRun && id != ParamId::refBassMode)
+    // Quality is a session setting the history leaves out: a step for it would only clear Redo.
+    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::seqRun && id != ParamId::refBassMode)
         recordUndoBoundary();
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
 }
 
 void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::seqRun && id != ParamId::refBassMode)
+    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::seqRun && id != ParamId::refBassMode)
         processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
                                          juce::Time::currentTimeMillis());
     if (auto* p = params_[static_cast<std::size_t>(id)])
@@ -308,13 +309,23 @@ void PluginModel::applyArchetype(int archetypeIndex) {
         break;
     }
 
+    // Every parameter it changes in a host gesture of its own, all closed once every value is set.
     applyingSnapshot_ = true;
+    std::array<bool, kParamCount> open{};
     for (std::size_t i = 0; i < kParamCount; ++i) {
         const auto id = static_cast<ParamId>(i);
         if (id == ParamId::quality || id == ParamId::seqRun || id == ParamId::refBassMode || params_[i] == nullptr)
             continue;
-        params_[i]->setValueNotifyingHost(params_[i]->convertTo0to1(p[id]));
+        const float target = params_[i]->convertTo0to1(p[id]);
+        if (target == params_[i]->getValue())
+            continue;
+        params_[i]->beginChangeGesture();
+        params_[i]->setValueNotifyingHost(target);
+        open[i] = true;
     }
+    for (std::size_t i = 0; i < kParamCount; ++i)
+        if (open[i])
+            params_[i]->endChangeGesture();
     // A starting point: its curves, the default routes and modulator curves, unnamed macros.
     auto bundle = processor_.stateStore.all();
     bundle.pitchCurve = pitch;

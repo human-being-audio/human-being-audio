@@ -39,6 +39,7 @@ class Analysis {
     using Analyzer = hba::host::StereoAnalyzerBase<2, kQueueSize, kHistorySize, kFftOrder, ui::Visuals::kSpectrumBands>;
 
     Analyzer in_, out_;
+    float heldInPeakL_ = 0.0f, heldInPeakR_ = 0.0f; // editor thread: input peaks snapshotInput drained
     hba::host::TelemetryChannel<TelemetrySnapshot> telemetry_;
     std::atomic<double> sampleRate_{48000.0};
     std::atomic<int> latency_{0};

@@ -1,120 +1,76 @@
 # Project audit, 2026-12-03
 
-This audit covered the whole repository: the 13 products, the shared modules, CI, the factory scripts, the website and the docs. The items below were left for the owner because they change behaviour, versions, shipped content or someone's workflow; the mechanical fixes went in with this change.
+This audit covered the whole repository: the 13 products, the shared modules, CI, the factory scripts, the website and the docs. The items below were left for the owner because they change behaviour, versions, shipped content or someone's workflow; the mechanical fixes went in with this change. Items marked (fixed) were then fixed in the follow-up pull request, each with a line on what changed; the rest are still open.
 
 ## Broken
 
-**1. Strike Body strikes the preview hit twice on Mutate and on "Start from".**
-- Where: [PluginEditor.cpp:68-72](../products/strike-body/plugin/src/PluginEditor.cpp#L68-L72), [PluginModel.cpp:172](../products/strike-body/plugin/src/PluginModel.cpp#L172)
-- `mutateSound` and `loadArchetype` both go through `applyParamsBatch`, which already ends with `triggerAudition(Articulation::main, 1.0f)`. The preset-menu callback then calls `triggerAudition` again. The processor queues audition requests, so both play in the same audio block. Datum keeps one pending request and does not double.
-- Fix: delete the two `model.triggerAudition` lines (69 and 72). If the menu's `kShownVelocity` is the intended level, use it at line 172.
+**1. Strike Body strikes the preview hit twice on Mutate and on "Start from".** (fixed)
+- Fixed: The preset menu no longer strikes; `applyParamsBatch` strikes once, at `kShownVelocity`. A test checks that Mutate and Start from strike once at that level. It cannot reach the menu's popup callback, so it passes either way.
 
-**2. Cutline presets save and restore Hold and the other pad gestures.**
-- Where: [Presets.cpp:58-60](../products/cutline/plugin/src/Presets.cpp#L58-L60), [Presets.cpp:83](../products/cutline/plugin/src/Presets.cpp#L83), [preset.cpp:128-136](../products/cutline/core/src/preset.cpp#L128-L136), [params.h:341-343](../products/cutline/core/include/cl/params.h#L341-L343)
-- Load and save walk every parameter, and `serialisePreset` writes every value that differs from its default, so `padHold`, `padTouch`, `padX`, `padY` and `fillNow` are stored. A user preset saved with Hold engaged writes `"padHold": true` and engages Hold again on load; loading any preset releases a held pad. params.h says live gestures "are played, not edited" and "an Undo must never re-engage Hold". None of the 22 factory presets contain these keys.
-- Fix: skip `isPerformanceParam(id)` in load, save and `serialisePreset`, as Livecut's `presetCarries` does ([preset.cpp:101](../products/livecut-redux/core/src/preset.cpp#L101)). Add a test.
+**2. Cutline presets save and restore Hold and the other pad gestures.** (fixed)
+- Fixed: Preset load, save and `serialisePreset` skip `isPerformanceParam`, so presets neither carry nor release Hold and the pad. Tested.
 
-**3. Strike Body and Cutline sessions keep the instance's values for parameters the session lacks.**
-- Where: [strike-body PluginProcessor.cpp:193](../products/strike-body/plugin/src/PluginProcessor.cpp#L193), [cutline PluginProcessor.cpp:229](../products/cutline/plugin/src/PluginProcessor.cpp#L229)
-- Both call `state.replaceState(juce::ValueTree::fromXml(*xml))` directly. In this JUCE version a parameter missing from the session keeps its current value, not its default. Pole Field ([PluginProcessor.cpp:237-246](../products/pole-field/plugin/src/PluginProcessor.cpp#L237-L246)), Livecut ([PluginProcessor.cpp:1124-1133](../products/livecut-redux/src/PluginProcessor.cpp#L1124-L1133)), Datum and Torus Glide add a default for every missing parameter first. Strike Body's recall fixture carries only 56 of its 73 parameters, and its sessions get no conversion (its presets get `parseLegacy`).
-- Fix: copy Pole Field's loop over `kParams` before `replaceState` in both products. Decide whether older Strike Body sessions need converting.
+**3. Strike Body and Cutline sessions keep the instance's values for parameters the session lacks.** (fixed)
+- Fixed: Not as described: in JUCE 9.0.6 `replaceState` already gives a parameter the session lacks its default, and tests in Cutline and Strike Body now pin that. Strike Body adds Pole Field's default-fill loop anyway, so it doesn't rely on that detail. Strike Body's real bug was elsewhere: sessions from every release so far (1.0.0–1.0.4) store 1.x units, so Tension 78 or Body Decay 146 loaded clamped to the end of the range. `migrateLegacySession` now converts a 1.x session (recognised by `macroPunch`) through the 1.x preset parser, keeping Quality and Bypass. Tested.
 
-**4. Ligature's A/B slots survive a session restore.**
-- Where: [document.cpp:209-218](../products/ligature/core/src/document.cpp#L209-L218), [PluginProcessor.cpp:679](../products/ligature/plugin/src/PluginProcessor.cpp#L679), [PluginProcessor.cpp:685](../products/ligature/plugin/src/PluginProcessor.cpp#L685), [StudioHistory.h:141-148](../modules/studio-ui/StudioHistory.h#L141-L148)
-- `setStateInformation` calls `document_.load(*song, false)`, which calls `history_.clearHistory()`. That drops the undo and redo stacks but, as its comment says, "A/B snapshots stay". After a host restore the A/B toggle brings back the replaced session's song. `Document::mirror` does the same. Tract Form ([PluginProcessor.cpp:267](../products/tract-form/plugin/src/PluginProcessor.cpp#L267)) and Valence ([PluginProcessor.cpp:375](../products/valence/plugin/src/PluginProcessor.cpp#L375)) reset the whole history.
-- Fix: add a `Document::resetHistory()` that does `history_ = {};` and use it for non-undoable loads and in `mirror`.
+**4. Ligature's A/B slots survive a session restore.** (fixed)
+- Fixed: `Document::resetHistory()` (`history_ = {}`) replaces `clearHistory()` in non-undoable loads and in `mirror`, so neither A/B slot keeps the replaced song. Tested.
 
-**5. The website hides a product's Buy button whenever its GitHub release is missing.**
-- Where: [page.jsx:77-87](../web/app/page.jsx#L77-L87)
-- The per-product Buy link is rendered only inside `{release ? (…)}`. Valence, Continuum and Bench have no GitHub release yet, so none of them can be bought on its own, though all three are paid and in All Plugins 2027. When the GitHub fetch fails or hits its rate limit, every per-product Buy button disappears.
-- Fix: render Buy outside the `release` check whenever `sold` is true.
+**5. The website hides a product's Buy button whenever its GitHub release is missing.** (fixed)
+- Fixed: Buy shows whenever this deployment's store sells the product, with or without a GitHub release (`productOffer` in `store.mjs`).
 
-**6. Bench clicks when a slot changes module.**
-- Where: [modules.h:830](../products/bench/engine/src/modules.h#L830), [modules.h:868-874](../products/bench/engine/src/modules.h#L868-L874)
-- The header promises a "click-free 8 ms fade on module change". The code resets the new module, sets `fade_ = 0.0` and drops the old module's output in the same sample, so only the new module fades in. A switch to Bypass returns before any fade. Both cases put a step in the signal.
-- Fix: keep the outgoing module running for the fade and crossfade old into new, including into Bypass (dry). If a hard switch is intended, correct the comment.
+**6. Bench clicks when a slot changes module.** (fixed)
+- Fixed: The outgoing module keeps running for the 8 ms and crossfades into the new one, Bypass counting as the dry signal; a change during a fade waits for it, so at most two modules run. A test switches nine times through a steady sine: the largest sample step fell from 0.158 to 0.0124, under the modules' own 0.0127.
 
-**7. Continuum does not recall a sculpture captured from the input.** (owner's call)
-- Where: [PluginProcessor.cpp:100-106](../products/continuum/plugin/src/PluginProcessor.cpp#L100-L106), [PluginProcessor.cpp:372](../products/continuum/plugin/src/PluginProcessor.cpp#L372), [SculptStore.cpp:94](../products/continuum/plugin/src/SculptStore.cpp#L94)
-- The capture is never saved in state. A restore with no audio path sets `pendingClearUserAudio_`, which clears the user corpus and the sculpture. `SculptStore::requestResculpt` returns early when there is no cached source. So after a session is reopened, a preset that relies on a capture has no sculpture, and changing sculpt parameters cannot rebuild it.
-- Fix: save the captured sculpture (or its source buffer) in state and rebuild it on restore. If that is not wanted, document that captures are not recalled and show "recapture" in the UI.
+**7. Continuum does not recall a sculpture captured from the input.** (fixed)
+- Fixed: A live capture is written once as a float WAV to `~/Music/Human Being Audio/Continuum/Captures/` (worker thread, through a temporary file, named by its audio). The session keeps its path, name, tempo and bars and sculpts it again on reopen. A capture of the built-in stem writes no file: the session keeps which loop it was and renders it again. A missing file opens as before, with no sculpture. Opening an audio file forgets the capture. Live captures are never cleaned up. Tested both ways.
 
-**8. A fresh Pole Field instance shows "Neuro Chew" but plays the defaults.**
-- Where: [Presets.cpp:18](../products/pole-field/plugin/src/Presets.cpp#L18), [Presets.cpp:58](../products/pole-field/plugin/src/Presets.cpp#L58), [PluginProcessor.cpp:17-26](../products/pole-field/plugin/src/PluginProcessor.cpp#L17-L26), [modulation.cpp:50](../products/pole-field/core/src/modulation.cpp#L50)
-- `kDefaultPreset = "Neuro Chew"` is only the fallback label. The engine starts with the generic macros (Vowel, Throat, Depth, Pitch, Reso, Drive, Motion, Spread) and the default routes. `neuro-chew.json` has the macros Comb, Razor, Hollow, Sink, Snarl, Smooth, Grit, Width and 20 routes. Datum, Strike Body and Torus Glide apply preset 0 in the constructor.
-- Fix: load preset 0 in the constructor, or label a fresh instance "Init".
+**8. A fresh Pole Field instance shows "Neuro Chew" but plays the defaults.** (fixed)
+- Fixed: The `Presets` constructor loads the preset a new instance shows, so it plays Neuro Chew's values, routes and macros; a host restore still replaces everything. Tested.
 
-**9. Torus Glide shows two bypass switches in hosts.**
-- Where: [params.h:530](../products/torus-glide/core/include/tg/params.h#L530); compare [strike-body PluginProcessor.h:44](../products/strike-body/plugin/src/PluginProcessor.h#L44)
-- `bypass` is a host-automatable parameter, but Torus Glide has no `getBypassParameter()` override, so hosts add their own bypass beside it. Strike Body returns `state.getParameter("bypass")`.
-- Fix: add the same override to Torus Glide's `PluginProcessor.h`.
+**9. Torus Glide shows two bypass switches in hosts.** (fixed)
+- Fixed: `getBypassParameter()` returns `bypass`, and Undo and A/B now leave Bypass alone, as Strike Body's do. Tested.
 
-**10. Three hand-made drag-outs skip the Linux X11 pointer release.**
-- Where: [tract-form deck.cpp:932-939](../products/tract-form/ui/src/deck.cpp#L932-L939), [lineage stage.cpp:418-421](../products/lineage/ui/src/stage.cpp#L418-L421), [link_editor.cpp:97-106](../products/ligature/ui/src/link_editor.cpp#L97-L106), [link_editor.cpp:293-301](../products/ligature/ui/src/link_editor.cpp#L293-L301); compare [kit play.cpp:302](../modules/visage-ui/src/kit/play.cpp#L302)
-- The kit's `DragOut` and Livecut call `hba::ui::releasePointerForFileDrag` because "Visage's X11 grab would keep the drag from starting", and the X11 test asserts the host gets `AlreadyGrabbed` until that release runs. Tract Form's `WavButton` (a private copy of `kit::DragOut`), Lineage's WAV drag and the Ligature Link editor's two drags (`SatBtn` and the roll's `onDragOut`) never call it. Not run on Linux.
-- Fix: replace `WavButton` with `hba::kit::DragOut`. Add `#if defined(__linux__) hba::ui::releasePointerForFileDrag(*this, e);` to the Lineage and Link editor drag paths.
+**10. Three hand-made drag-outs skip the Linux X11 pointer release.** (fixed)
+- Fixed: All four drags call `releasePointerForFileDrag` on Linux after they mark the drag, as the kit's `DragOut` does. Built only on macOS here; the Linux branch is the kit's call.
 
-**11. Datum's starting points change parameters without host gestures.**
-- Where: [PluginModel.cpp:311-317](../products/datum/plugin/src/PluginModel.cpp#L311-L317)
-- `applyArchetype` calls `setValueNotifyingHost` for every parameter with no `beginChangeGesture`/`endChangeGesture`, so hosts can record it as unbracketed automation. Strike Body's `applyParamsBatch` and Datum's own `begin`/`end` path use gestures.
-- Fix: wrap each changed parameter in a begin/end gesture, as `applyParamsBatch` does.
+**11. Datum's starting points change parameters without host gestures.** (fixed)
+- Fixed: Each changed parameter gets a begin/end gesture, and unchanged ones are skipped. Tested: before, 77 changes landed outside a gesture.
 
-**12. A Quality change in Valence records an undo step that does nothing; in Datum it clears redo.**
-- Where: [valence PluginModel.cpp:46-60](../products/valence/plugin/src/PluginModel.cpp#L46-L60), [valence PluginModel.cpp:101-106](../products/valence/plugin/src/PluginModel.cpp#L101-L106), [datum PluginModel.cpp:119-131](../products/datum/plugin/src/PluginModel.cpp#L119-L131); compare [tract-form PluginModel.cpp:33-43](../products/tract-form/plugin/src/PluginModel.cpp#L33-L43)
-- Valence's `begin` and `beginNudge` record a step for every id, but `captureSnapshot` leaves out `quality`. The pushed step equals the current state, and `push` clears redo. Datum has the same gap; its `end` removes the empty step with `dropIfUnchanged`, but the redo stack is already gone. Valence also stamps coalescing with `juce::Time::getMillisecondCounter()`, a 32-bit counter that wraps, where Tract Form uses `currentTimeMillis`.
-- Fix: copy Tract Form's `id != ParamId::quality` guard into Valence's `begin` and `beginNudge`, and add `quality` to Datum's exclusions in the same two functions.
+**12. A Quality change in Valence records an undo step that does nothing; in Datum it clears redo.** (fixed)
+- Fixed: Valence and Datum skip Quality in `begin` and `beginNudge`, and Valence stamps coalescing with `currentTimeMillis`. Tested in both.
 
-**13. Cutline's preset fingerprint cache ignores the parameters it renders.**
-- Where: [PluginModel.cpp:253](../products/cutline/plugin/src/PluginModel.cpp#L253), [PluginModel.cpp:263](../products/cutline/plugin/src/PluginModel.cpp#L263)
-- The key hashes the name, category and groove bank, but the render job also reads Density, Dynamics … Velocity. A user preset overwritten with the same name and bank but a different Density shows the old fingerprint.
-- Fix: put the parameters the job reads into the key, or hash `serialisePreset(preset)`.
+**13. Cutline's preset fingerprint cache ignores the parameters it renders.** (fixed)
+- Fixed: The key hashes `serialisePreset(preset)`, so it changes with every value the render reads. Tested.
 
-**14. The kit reads `Context::dropTarget` as an index without a bounds check.**
-- Where: [controls.cpp:477](../modules/visage-ui/src/kit/controls.cpp#L477), [controls.cpp:920](../modules/visage-ui/src/kit/controls.cpp#L920), [graph.cpp:295-296](../modules/visage-ui/src/kit/graph.cpp#L295-L296), [valence bench.cpp:190](../products/valence/ui/src/bench.cpp#L190)
-- `Tape::~Tape` and `Graph::~Graph` erase from `modTargets`, but `dropTarget` is only recomputed on the next `carryMove`. If a target is destroyed during a carry, the index can point past the end. Only `carryDrop` checks the bounds ([mod.cpp:244](../modules/visage-ui/src/kit/mod.cpp#L244)).
-- Fix: check `dropTarget < modTargets.size()` at each reader, or reset `dropTarget = -1` wherever targets are erased.
+**14. The kit reads `Context::dropTarget` as an index without a bounds check.** (fixed)
+- Fixed: `Context::eraseModTargets` clears `dropTarget` when it removes a target, and `landingTarget()` bounds-checks it. Every kit reader and Valence's bench use them.
 
-**15. `OfflineWavWorker` can force-kill its render thread.**
-- Where: [offline_export.h:85](../modules/plugin-host/include/hba/host/offline_export.h#L85), [offline_export.h:93-98](../modules/plugin-host/include/hba/host/offline_export.h#L93-L98)
-- A cancellable worker is stopped with `stopThread(kCancelledStopTimeoutMs)` (2000 ms). JUCE kills a thread that misses the timeout, and its docs warn the thread "could still be holding locks". A render that doesn't poll `RenderCancel` could wedge the host on unload.
-- Fix: wait without a timeout (`stopThread()`), or log and leak the thread instead of killing it.
+**15. `OfflineWavWorker` can force-kill its render thread.** (fixed)
+- Fixed: The destructor waits (`stopThread()`) and never kills the thread. Every render checks `RenderCancel` every 256–512 frames except Continuum's automatic Sculpt step, which ends in bounded time. Tested.
 
 ## Store and website
 
-**16. `store.py` loses Polar's error text.**
-- Where: [store.py:61-64](../factory/release/store.py#L61-L64), [store.py:74-76](../factory/release/store.py#L74-L76), [store.py:95-96](../factory/release/store.py#L95-L96)
-- `urllib.request.urlopen` raises `HTTPError` for any status of 400 or more, so the `returned {status}: {data[:500]}` and part-failure messages only ever run against the test fake. A local server answering 422 gave `HTTP Error 422: Unprocessable Content` with no body. PR #165 says no workflow has run against Polar yet, so the first real failure will be hard to diagnose.
-- Fix: in `_urlopen`, add `except urllib.error.HTTPError as e: return e.code, dict(e.headers), e.read()`. Consider an explicit `User-Agent`; nobody checked whether Polar rejects urllib's default.
+**16. `store.py` loses Polar's error text.** (fixed)
+- Fixed: `_urlopen` returns an `HTTPError`'s status, headers and body, so Polar's reason reaches the error message. Whether Polar accepts urllib's default `User-Agent` is still unchecked.
 
-**17. Opening an edition copies every product's read-me note into All Plugins.**
-- Where: [store.py:172-184](../factory/release/store.py#L172-L184); [factory/release/README.md:40](../factory/release/README.md#L40), [README.md:103](../factory/release/README.md#L103)
-- `open_edition` copies every non-archived file from each product's benefit. The README says each benefit was started with a note on the plug-in's licence and source, so All Plugins 2028 buyers would see 10 per-product notes. The docstring promises only "every installer".
-- Fix: copy only files whose names match `release.assets` stems (for example `.pkg` or `-windows-x64.exe`), or archive the notes.
+**17. Opening an edition copies every product's read-me note into All Plugins.** (fixed)
+- Fixed: `open_edition` copies only files named as one of the product's store installers (`release.is_store_file`). Not yet run against Polar.
 
-**18. A retry after a partial delivery lists installers twice.**
-- Where: [store.py:150-157](../factory/release/store.py#L150-L157), [publish.yml:71-76](../.github/workflows/publish.yml#L71-L76)
-- `deliver` uploads new Polar files on every run, and `publish.yml` skips only files already removed from the draft. If the product-benefit attach succeeds and an edition attach then fails, a rerun uploads the files again and the product's benefit lists two files with the same name. `bundle.yml`'s deliver job has the same gap.
-- Fix: before uploading, look in the target benefits for a file with the same name and SHA-256 and reuse its id.
+**18. A retry after a partial delivery lists installers twice.** (fixed)
+- Fixed: `upload_once` reuses a file that a target benefit already lists, uploaded and not archived, with the same name and SHA-256. Not yet run against Polar.
 
-**19. A Preview deployment sends sandbox buyers back to the production site.**
-- Where: [route.js:23](../web/app/api/checkout/route.js#L23)
-- `createCheckout({ productId, item: key, origin: STUDIO.website })` always returns buyers to `https://humanbeingaudio.com/thanks`, which then counts `checkout_completed` for sandbox test purchases.
-- Fix: use the request's origin (`new URL(request.url).origin`).
+**19. A Preview deployment sends sandbox buyers back to the production site.** (fixed)
+- Fixed: The checkout returns buyers to the request's own origin.
 
-**20. Crawlers can create Polar checkouts.**
-- Where: [page.jsx:84](../web/app/page.jsx#L84), [page.jsx:233](../web/app/page.jsx#L233), [route.js](../web/app/api/checkout/route.js)
-- Buy links are plain GET links, and each request creates a Polar checkout and records `checkout_started`. The site has no `robots.txt` (no `app/robots.js`, nothing in `public/`) and no `rel="nofollow"`, so crawlers and link-preview bots will create checkouts and inflate the metric.
-- Fix: add `rel="nofollow"` to Buy links and an `app/robots.js` that disallows `/api/`.
+**20. Crawlers can create Polar checkouts.** (fixed)
+- Fixed: Buy links carry `rel="nofollow"`, and `app/robots.js` disallows `/api/`.
 
-**21. The thanks page counts a completed checkout on every load.**
-- Where: [thanks/page.jsx:30](../web/app/thanks/page.jsx#L30)
-- `<TrackOnce name="checkout_completed" />` fires on every load of a static page, including refreshes and direct visits with no `checkout_id`.
-- Fix: track only when the `checkout_id` query parameter is present.
+**21. The thanks page counts a completed checkout on every load.** (fixed)
+- Fixed: `TrackOnce` counts only when the URL carries a `checkout_id`.
 
-**22. The website swallows store errors.**
-- Where: [store.mjs:64](../web/lib/store.mjs#L64), [checkout.mjs:22](../web/lib/checkout.mjs#L22)
-- When `POLAR_PRODUCT_IDS` is malformed JSON, `catch { return {}; }` turns the whole store off (Buy links and the bundle section disappear) with no log. `throw new Error("Polar checkout returned " + response.status)` drops Polar's error body, such as the 422 validation detail.
-- Fix: `console.error` the parse failure, and put a truncated `await response.text()` into the error message.
+**22. The website swallows store errors.** (fixed)
+- Fixed: A malformed `POLAR_PRODUCT_IDS` is logged, and a refused checkout's error carries Polar's status and up to 500 characters of its body.
 
 **23. Some visible copy is hard-coded where the catalogue could supply it.** (owner's call)
 - Where: [Hero.jsx:87](../web/app/Hero.jsx#L87), [page.jsx:223](../web/app/page.jsx#L223)
@@ -153,10 +109,8 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - `[[ $PRODUCT == livecut-redux || $PRODUCT == pole-field || $PRODUCT == prism-vein ]]` repeats what the `NSMicrophoneUsageDescription` check on the next line already decides. All five input products set `MICROPHONE_PERMISSION_ENABLED TRUE`, including at the released tags `prism-vein/v1.0.1`, `pole-field/v1.1.3` and `livecut-redux/v2.0.4`; Continuum and Bench already rely on the plist check alone.
 - Fix: drop the slug list. Review it with care, because it decides signing entitlements.
 
-**30. The single-product Windows installer lags the bundle installer.**
-- Where: [windows.nsi:39-44](../factory/release/windows.nsi#L39-L44), [windows.nsi:69-81](../factory/release/windows.nsi#L69-L81); compare [windows-bundle.nsi:87](../factory/release/windows-bundle.nsi#L87), [windows-bundle.nsi:97](../factory/release/windows-bundle.nsi#L97)
-- The product uninstaller never runs `RMDir "$PROGRAMFILES64\$%PUBLISHER%"`, so removing a single product leaves an empty `Human Being Audio` folder in Program Files. `.onInit`'s `MessageBox` has no `/SD IDOK`, so a silent install on 32-bit Windows would wait on a dialog.
-- Fix: add both, as the bundle installer has them.
+**30. The single-product Windows installer lags the bundle installer.** (fixed)
+- Fixed: The uninstaller removes the empty publisher folder, and the `MessageBox` has `/SD IDOK`.
 
 **31. Old Livecut copies are removed only on macOS.** (owner's call)
 - Where: [preinstall](../products/livecut-redux/packaging/macos/scripts/preinstall), [windows.nsi](../factory/release/windows.nsi), [linux.sh](../factory/release/linux.sh)
@@ -195,10 +149,8 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - `.clang-format` and `.clang-format-ignore` only affect the format job, and `.clang-tidy` only the Ubuntu job, but all three are in `SHARED`. Each weekly re-ranking PR edits `native.py` and so triggers a full run of about 300 runner-minutes.
 - Fix: route the format files to `format` and `.clang-tidy` to `ubuntu`. Consider moving `MACOS_LONGEST_FIRST` into a small data file that the planner reads.
 
-**38. Livecut's RTSan tag list has drifted: 61 of 530 test cases never run under RTSan.**
-- Where: [livecut-redux CMakeLists.txt:258-260](../products/livecut-redux/CMakeLists.txt#L258-L260)
-- Livecut lists the tags RTSan runs, while every other product uses `[engine]`. The missed cases include "Resonance routing and retuning allocate nothing in any source family" ([ResonanceIntegrationTests.cpp:152](../products/livecut-redux/tests/engine/ResonanceIntegrationTests.cpp#L152)), "The fixed plan queue handles dense subdivisions…" ([PerformTests.cpp:88](../products/livecut-redux/tests/engine/PerformTests.cpp#L88)), all 10 `[transform][span]` cases, 8 of 9 EffectsTests (`[comb]`, `[crusher]`) and 7 of 8 StraightTests.
-- Fix: add `[resonance]`, `[perform]`, `[transform]`, `[straight]`, `[comb]` and `[crusher]`, or switch to an exclusion filter (for example `~[picture]~[studio]~[core]…`).
+**38. Livecut's RTSan tag list has drifted: 61 of 530 test cases never run under RTSan.** (fixed)
+- Fixed: Livecut's RTSan suite is now an exclusion filter, `~[core]~[presets]~[timing]`: 525 cases run, up from 470.
 
 **39. The Actions cache is full again.**
 - Where: [ci-audit-2026-11-30.md](ci-audit-2026-11-30.md) row 4 (already tracked)
@@ -210,10 +162,8 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - `key: llvm-win64-23.1.6` and `key: ccache-win64-4.14.3` appear here too. Bundle's payload jobs run the release tag's `cmake/windows-release.ps1`, so after a bump the cache key (read from `main`) and the installer pins (read from the tag) disagree. The cache hits, never re-saves, and every run reinstalls the 1.1 GB LLVM package.
 - Fix: include `bundle.yml` in the bump. Optionally key on `hashFiles('cmake/windows-release.ps1')` so there are no literal versions to keep in step.
 
-**41. The universal macOS release ccache key ignores the macOS Visage patch.**
-- Where: [release.yml:121](../.github/workflows/release.yml#L121), [bundle.yml:157](../.github/workflows/bundle.yml#L157)
-- The key hashes `StudioDependencies`, `native-presets`, `StudioHelpers` and `StudioProject`, but not `cmake/patches/macos/**` or `CPM.cmake`. There are no restore keys and a matching key never re-saves, so the files a Visage macOS patch touches recompile on every release build until one of the hashed files changes.
-- Fix: add `cmake/patches/macos/**` to the hash.
+**41. The universal macOS release ccache key ignores the macOS Visage patch.** (fixed)
+- Fixed: The key also hashes `cmake/patches/macos/**`.
 
 **42. The dead-cache check recognises only keys that end in a commit SHA.**
 - Where: [ci_health.py:119-135](../factory/quality/ci_health.py#L119-L135)
@@ -283,10 +233,8 @@ All items in this section are the owner's call: they set version numbers and wha
 - `fake_model.cpp` is part of `tf_ui` and `cl_ui`, which the plugins link; Cutline's also bakes the source-tree `CL_PATTERNS_DIR`/`CL_FILLS_DIR` paths into `cl_ui`. Ligature keeps its fake in a separate `lg_ui_harness` library ([ligature ui/CMakeLists.txt:36](../products/ligature/ui/CMakeLists.txt#L36)); Valence and Livecut keep theirs under `ui/tools/`.
 - Fix: move both fakes into harness-only targets.
 
-**54. Tract Form's preset fingerprint trusts a route map's stored count.**
-- Where: [PluginModel.cpp:170-171](../products/tract-form/plugin/src/PluginModel.cpp#L170-L171)
-- `presetPrint` loops over `r.map.count` without clamping it, unlike the curves loop beside it.
-- Fix: clamp the count to the map's capacity.
+**54. Tract Form's preset fingerprint trusts a route map's stored count.** (fixed)
+- Fixed: The loop clamps the count to `kMaxMapPoints`. Defensive only: preset JSON already refuses maps over 16 points, so there is no test.
 
 ### Ligature
 
@@ -307,25 +255,19 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### Valence
 
-**58. 31 of Valence's 34 UI scripts cannot fail.**
-- Where: [valence tests/ui/scripts](../products/valence/tests/ui/scripts), [t3.txt](../products/valence/tests/ui/scripts/t3.txt); also [tract-form library.txt](../products/tract-form/tests/ui/scripts/library.txt), [matrix.txt](../products/tract-form/tests/ui/scripts/matrix.txt), [pages.txt](../products/tract-form/tests/ui/scripts/pages.txt) and [ligature pages.txt](../products/ligature/tests/ui/scripts/pages.txt)
-- They run in ctest through a glob but have no `expect`; only `graph.txt`, `motion.txt` and `responses.txt` assert anything. `t3.txt` is just `tick 3` and `shot t3-m1.png`; `chk`, `lf`, `hero`, `all`, `fin`, `p3`–`p7` and `t5` are screenshot sessions; `t8.txt` describes behaviours in comments but only prints `res1`; `m4.txt` and `p8.txt` time 700 frames with no threshold.
-- Fix: turn the prints into `expect KEY VALUE [TOL]`, and move screenshot-only scripts out of the ctest glob.
+**58. 31 of Valence's 34 UI scripts cannot fail.** (fixed)
+- Fixed: Valence's 25 screenshot and timing sessions moved to `tests/ui/sessions/`, outside the ctest glob. Of the 9 left, t1, t4, t8, lb, mc and m3 now `expect` measured values (t4's envelope steps were dragging the filter response; they now drag the envelope amount), and graph, motion and responses already did. Tract Form's three scripts and Ligature's `pages.txt` stay in ctest as smoke runs: they walk every page and fail only if the editor crashes.
 
 **59. Valence keeps an old `userCurves` layer under the kit's shapes.**
 - Where: [model.h:95-96](../products/valence/ui/include/vl/ui/model.h#L95-L96), [model.h:110-111](../products/valence/ui/include/vl/ui/model.h#L110-L111), [kit_model.cpp:455-456](../products/valence/ui/src/kit_model.cpp#L455-L456)
 - The kit's `userShapes` overrides are marked `final` and forward to `userCurves`/`setUserCurves`.
 - Fix: override `userShapes`/`setUserShapes` directly, as Tract Form does.
 
-**60. Valence saves user presets through a file chooser and ignores write failures.**
-- Where: [Presets.cpp:116-140](../products/valence/plugin/src/Presets.cpp#L116-L140)
-- `saveUserPresetAsync` opens a `FileChooser` and ignores the `replaceWithText` result. Tract Form and Ligature use a name dialog.
-- Fix: use the same name dialog and report a failed write.
+**60. Valence saves user presets through a file chooser and ignores write failures.** (fixed)
+- Fixed: Valence saves through the same name dialog as Tract Form, via `Presets::save(name)`, which refuses an empty name and returns false on a failed write. As in Tract Form and Ligature, a failure is not shown to the user.
 
-**61. Valence's WAV import changes parameters without a gesture or undo step.**
-- Where: [PluginProcessor.cpp:264](../products/valence/plugin/src/PluginProcessor.cpp#L264), [PluginProcessor.cpp:314-320](../products/valence/plugin/src/PluginProcessor.cpp#L314-L320), [PluginProcessor.h:53-61](../products/valence/plugin/src/PluginProcessor.h#L53-L61)
-- `importUserWavFile` sets `osc1Wave` and `osc1Mode` with no gesture and records no undo step, and the user WAV is not part of `HistorySnapshot`.
-- Fix: bracket the change in gestures and an undo step; decide whether the WAV belongs in the snapshot.
+**61. Valence's WAV import changes parameters without a gesture or undo step.** (fixed)
+- Fixed: The import's two parameter changes are wrapped in gestures, and a dropped file goes through `PluginModel::importUserWav`, which records one undo step if the import changed a parameter. Tested. The WAV itself is still not in the snapshot, so replacing one user table with another on the User WAV bank cannot be undone back to the old table.
 
 **62. Valence's brand folder is incomplete.** (owner's call)
 - Where: [valence brand/](../products/valence/brand)
@@ -334,15 +276,11 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### Pole Field
 
-**63. Pole Field's input snapshot drains the meter's queue.**
-- Where: [Analysis.cpp:16-24](../products/pole-field/plugin/src/Analysis.cpp#L16-L24)
-- `snapshotInput` calls `in_.drainQueue`, so the input meter misses the peaks in what it drained.
-- Fix: read the history without draining, or feed the drained peaks to the meter.
+**63. Pole Field's input snapshot drains the meter's queue.** (fixed)
+- Fixed: `snapshotInput` keeps the peaks it drains, and the meter's next `update` takes them. Tested.
 
-**64. Whether Pole Field allows modal loops depends on whether tests are built.**
-- Where: [pole-field plugin/CMakeLists.txt:52](../products/pole-field/plugin/CMakeLists.txt#L52); also [cutline:56](../products/cutline/plugin/CMakeLists.txt#L56), [prism-vein:50](../products/prism-vein/plugin/CMakeLists.txt#L50), [ligature:50](../products/ligature/plugin/CMakeLists.txt#L50) and [ligature:100](../products/ligature/plugin/CMakeLists.txt#L100)
-- `JUCE_MODAL_LOOPS_PERMITTED=$<BOOL:${PF_BUILD_TESTS}>` makes the shipped binary depend on a test option. No Pole Field test needs modal loops; Bench, Continuum, Datum, Lineage and Strike Body set it to 0.
-- Fix: set it to 0 unless a product's tests need it, and then only for the test build.
+**64. Whether Pole Field allows modal loops depends on whether tests are built.** (fixed)
+- Fixed: Pole Field, Cutline and Prism Vein set `JUCE_MODAL_LOOPS_PERMITTED=0`. The release preset builds tests, so their shipped binaries had modal loops on. Pole Field's and Cutline's Mac About tests did need a modal loop; they now run the main run loop, as Tract Form's identical test does. Ligature, the last, does the same for both its targets; its tests need no modal loop.
 
 **65. Pole Field keeps its own copy of Tract Form's install script.**
 - Where: [pole-field install.sh](../products/pole-field/tools/scripts/install.sh), [tract-form install.sh](../products/tract-form/tools/scripts/install.sh)
@@ -363,10 +301,8 @@ All items in this section are the owner's call: they set version numbers and wha
 - The engine fills the scope arrays through three scope delay lines and publishes them every block. `seedPreviewTelemetry` renders a whole Engine at construction and on every `setStateInformation` "so the 40 ms Transient Microscope is alive on open". The UI reads only `phaseLockPct` and `modeEnergy`.
 - Fix: keep `phaseLockPct` and `modeEnergy`; drop the scope capture and the seeding.
 
-**68. Every parameter change cancels the export render in Strike Body and Torus Glide.**
-- Where: [strike-body PluginProcessor.cpp:65-66](../products/strike-body/plugin/src/PluginProcessor.cpp#L65-L66), [torus-glide PluginProcessor.cpp:68-69](../products/torus-glide/plugin/src/PluginProcessor.cpp#L68-L69); compare [datum PluginModel.h:121](../products/datum/plugin/src/PluginModel.h#L121), [datum PluginModel.cpp:196](../products/datum/plugin/src/PluginModel.cpp#L196)
-- `parameterChanged` calls `bouncer.invalidate()` / `resampler.invalidate()` for every parameter, automation from the audio thread included. Datum waits for changes to settle (`kExportSettleMs = 150`), so moving automation does not cancel every render.
-- Fix: use Datum's settle logic in both.
+**68. Every parameter change cancels the export render in Strike Body and Torus Glide.** (fixed)
+- Fixed: Neither `parameterChanged` invalidates the export any more. Each model keys what it rendered and, every editor frame, marks the export stale once what is set differs and has held for 150 ms, as Datum does. Strike Body keys on `anatomyKey`, Torus Glide on the preset fingerprint's hash. Tested: before, automation kept the render from ever finishing.
 
 **69. Strike Body has no test that the editor shows the values that played.**
 - Where: [strike-body tests](../products/strike-body/tests); compare [datum PlayedTests.cpp](../products/datum/tests/ui/PlayedTests.cpp) and [torus-glide UiTruthTests.cpp](../products/torus-glide/tests/ui/UiTruthTests.cpp)
@@ -403,15 +339,11 @@ All items in this section are the owner's call: they set version numbers and wha
 - In `VisualsState`, `activePadProgram`, `midiPadMask`, `activeNotesLow`/`activeNotesHigh`, `lastBlockEvents` and `activityMask` are filled but no file under `ui/src` reads them. `ExportState::rendering` is never set, yet `stage.cpp` checks for it.
 - Fix: drop the fields and their audio-thread stores; either set `rendering` while an export runs or remove the state.
 
-**75. A Cutline matrix route change outside a matrix edit records no undo step.**
-- Where: [PluginModel.cpp:73-81](../products/cutline/plugin/src/PluginModel.cpp#L73-L81); compare [livecut PluginModel.cpp:132-140](../products/livecut-redux/src/PluginModel.cpp#L132-L140)
-- Livecut's `setModRoute` makes the change its own undo step when no matrix edit or gesture is open; Cutline's doesn't.
-- Fix: do as Livecut does.
+**75. A Cutline matrix route change outside a matrix edit records no undo step.** (fixed)
+- Fixed: `setModRoute` records its own undo step when no matrix edit is open; kit drags open one, so a drag is still one step. Tested.
 
-**76. Cutline's snapshot tool exits 0 on a mistyped script path.**
-- Where: [snapshot.cpp:20](../products/cutline/ui/tools/snapshot.cpp#L20), [snapshot.cpp:39](../products/cutline/ui/tools/snapshot.cpp#L39)
-- `std::ifstream in(argv[2]);` is never checked, so a wrong path runs nothing. Livecut's harness returns 2. The usage string also leaves out `--chord`, which the top comment lists.
-- Fix: check the stream and return 2; add `--chord` to the usage.
+**76. Cutline's snapshot tool exits 0 on a mistyped script path.** (fixed)
+- Fixed: The tool returns 2 when it cannot open the script (ctest `ui.script.unreadable`), and the usage lists `--chord`.
 
 ### Lineage
 
@@ -422,15 +354,11 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### Continuum
 
-**78. Continuum's preset constructor can reach `exporter` before it exists.**
-- Where: [PluginProcessor.h:97-98](../products/continuum/plugin/src/PluginProcessor.h#L97-L98), [Presets.cpp:27-32](../products/continuum/plugin/src/Presets.cpp#L27-L32), [PluginProcessor.cpp:33-37](../products/continuum/plugin/src/PluginProcessor.cpp#L33-L37), [PluginProcessor.cpp:289](../products/continuum/plugin/src/PluginProcessor.cpp#L289)
-- `presets` is declared, and so constructed, before `exporter`. The `Presets` constructor applies preset 0, whose auto-capture callback runs `triggerCaptureSculpt()`, which calls `exporter.invalidate()`. It is safe today only because preset 01 (Geodesic Choir) has no `autoCapture`; reordering the presets would make it undefined behaviour.
-- Fix: declare `exporter` before `presets`, or apply the first preset in the processor constructor's body.
+**78. Continuum's preset constructor can reach `exporter` before it exists.** (fixed)
+- Fixed: The `Presets` constructor no longer applies a preset; the processor applies the first one in its constructor body, once every member exists.
 
-**79. Running Continuum's preset generator alone overwrites the audited macros.**
-- Where: [continuum generate_presets.py](../products/continuum/tools/generate_presets.py); compare [bench generate_presets.py:425](../products/bench/tools/generate_presets.py#L425)
-- Bench's generator runs `assign_macros.py` at the end; Continuum's does not. Generate followed by assign reproduces the committed bank; generate alone does not. `assign_macros.py --check` passes 36/36 for both today.
-- Fix: run `assign_macros.py --rewrite` at the end of Continuum's generator, as Bench's does.
+**79. Running Continuum's preset generator alone overwrites the audited macros.** (fixed)
+- Fixed: The generator runs `assign_macros.py --rewrite` at the end, and `assign_macros.py` writes the 4-space JSON the bank uses, so generating reproduces all 36 committed presets byte for byte. Bench's scripts still write 2-space JSON, so Bench's generator does not reproduce its bank's layout.
 
 ## Shared modules
 
@@ -463,20 +391,16 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ### dsp and core
 
-**85. The modulation sum adds an out-of-range destination to the last one.**
-- Where: [modulation.h:218](../modules/core/include/hba/core/modulation.h#L218)
-- `sum[std::min(static_cast<std::size_t>(route.dest), ND - 1)] += send;` quietly adds such a route to the last destination, while `routeSend` returns 0 for an out-of-range source. It matters only for corrupt or old preset routes.
-- Fix: skip routes whose destination is out of range.
+**85. The modulation sum adds an out-of-range destination to the last one.** (fixed)
+- Fixed: Such a route sends 0 and is left out of the sum. Tested.
 
 **86. The frequency shifter's comment probably states the wrong transition band.**
 - Where: [freq_shift.h:4](../modules/dsp/include/hba/dsp/freq_shift.h#L4), [freq_shift.h:36](../modules/dsp/include/hba/dsp/freq_shift.h#L36)
 - The comment says "~20 Hz transition", but the code uses `k = tan²((1 - 80/fs)·π/4)`, which is hiir's transition of 40/fs; the lower edge is nearer 40 Hz.
 - Fix: check against hiir's design formula, then correct the comment.
 
-**87. `writeMapJson` does not reject non-finite values.**
-- Where: [preset_json.h:113-123](../modules/core/include/hba/core/preset_json.h#L113-L123); compare [preset_json.h:83-85](../modules/core/include/hba/core/preset_json.h#L83-L85)
-- It clamps but has no `isfinite` check, unlike `writeCurveJson`. A NaN would be written as `null` and the whole map rejected when read back. Only corrupt data can reach it, because `addMapPoint` already cleans values.
-- Fix: add the same `isfinite` guard.
+**87. `writeMapJson` does not reject non-finite values.** (fixed)
+- Fixed: Non-finite values are written as 0, as `writeCurveJson` does. Tested.
 
 **88. Two small inefficiencies.**
 - Where: [oversampling.h:202](../modules/dsp/include/hba/dsp/oversampling.h#L202), [oversampling.h:296](../modules/dsp/include/hba/dsp/oversampling.h#L296), [user_library.h:76](../modules/core/include/hba/core/user_library.h#L76)
@@ -550,10 +474,8 @@ All items in this section are the owner's call: they set version numbers and wha
 - Valence's `Smoother` starts from 0, whereas `hba::dsp::Smoother` jumps to the first value it sees. Torus Glide's `hzToMidi` floors at 1e-3, `pitch.h` at 1e-6. The four `toDb` helpers floor at 1e-9; the shared `gainToDb` floors at 1e-30 and `probe::toDb` at 1e-12. Each switch changes a start-up ramp or what a meter reads at silence.
 - Fix: switch where the difference is acceptable, one product at a time.
 
-**102. Note naming is still implemented three times, and the kit's copy misnames very low notes.**
-- Where: [value_text.h:117-128](../modules/core/include/hba/core/value_text.h#L117-L128), [value_text.h:171](../modules/core/include/hba/core/value_text.h#L171), [kit text.cpp:78-84](../modules/visage-ui/src/kit/text.cpp#L78-L84); shared [note_name.h](../modules/core/include/hba/core/note_name.h), [pitch.h:12](../modules/dsp/include/hba/dsp/pitch.h#L12)
-- `value_text_detail::kNoteNames` and `noteName(hz)` repeat `midiNoteName`/`hzToNoteName`, and `noteHz` ends with the `midiToHz` expression. The kit's `noteName(float hz)` uses `midi / 12 - 1`, which truncates toward zero, so MIDI -1 prints "B-1" instead of "B-2". This is UI text only.
-- Fix: route all of them through `note_name.h` and `midiToHz`.
+**102. Note naming is still implemented three times, and the kit's copy misnames very low notes.** (fixed)
+- Fixed: `value_text` and the kit go through `note_name.h`, `hzToMidi` and `midiToHz`, and `kNoteNames` is gone. Names are unchanged for MIDI 0–127, except 286 float frequencies within 3e-6 of a semitone of a halfway point, where the old single-precision maths picked the wrong neighbour. Below MIDI 0 the kit now reads B-2 for MIDI -1. Tested.
 
 **103. Two render tools have their own WAV reader.**
 - Where: [pv_render.cpp:36](../products/prism-vein/tools/pv_render.cpp#L36), [continuum render.cpp:42](../products/continuum/tools/render.cpp#L42)
@@ -572,27 +494,33 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ## Docs and skills
 
-**106. Two skills' descriptions don't name Continuum or Bench.**
-- Where: [hba-plugin-editor SKILL.md:3](../.claude/skills/hba-plugin-editor/SKILL.md#L3), [hba-preset-macros SKILL.md:3](../.claude/skills/hba-preset-macros/SKILL.md#L3)
-- hba-plugin-editor lists eleven products. hba-preset-macros says "any HBA instrument", and both new products are effects, so neither skill triggers reliably for them.
-- Fix: add Continuum and Bench (and "effect" for the macros skill).
+**106. Two skills' descriptions don't name Continuum or Bench.** (fixed)
+- Fixed: Both descriptions name Continuum and Bench, and the macros skill covers effects.
 
 **107. The porting guide's tier table has no Continuum or Bench.** (owner's call)
 - Where: [porting.md:9-13](../.claude/skills/hba-plugin-editor/references/porting.md#L9-L13)
 - The founder set the tiers on 2026-11-30, before both products existed.
 - Fix: place Continuum and Bench in the table.
 
-**108. The verify guide gives the instrument `auval` type for every product.**
-- Where: [verify.md:20](../.claude/skills/hba-plugin-editor/references/verify.md#L20)
-- `auval -v aumu …` is correct only for instruments. Effects need `aumf`, and the MIDI effects (Cutline, Ligature) need `aumi`.
-- Fix: give all three types, or read the type from the component's `Info.plist` as `release.yml` does.
+**108. The verify guide gives the instrument `auval` type for every product.** (fixed)
+- Fixed: The guide gives `aumu`, `aumf` and `aumi`, and how to read the type from the built component as `release.yml` does.
 
-**109. The showcase-clips guide cites Prism Vein names that no longer exist.**
-- Where: [showcase-clips.md:19-25](../.claude/skills/hba-product-media/references/showcase-clips.md#L19-L25)
-- It uses `demoAudition`, "Source (`inHarmMix`) ~0.7" and "the preset's `chordMask`". None of the three exist in `products/prism-vein`, and `products.md:180` says "Removed since v1: Source (`inHarmMix`)".
-- Fix: keep the history, but restate the current rule: Color about 0.5–0.7, and the chords come from the preset's four slots or held MIDI.
+**109. The showcase-clips guide cites Prism Vein names that no longer exist.** (fixed)
+- Fixed: The history is kept and the current rule restated: Color about 0.5–0.7, chords from the preset's four slots or held MIDI.
 
 **110. Tract Form's design spec describes the editor from before the kit.**
 - Where: [2026-11-15-tract-form-design.md:359-399](../products/tract-form/docs/superpowers/specs/2026-11-15-tract-form-design.md#L359-L399); compare [editor.h:20-24](../products/tract-form/ui/include/tf/ui/editor.h#L20-L24)
 - It says "Default 1280×762 logical pixels, minimum 960×572"; the code is 1280×800 and 960×600. It also describes one screen with no tabs, a seven-column graph, an "Interim" Movement panel, a Voice bar, macros in the top bar, and a `setCustomModCurve` that no longer exists.
 - Fix: rewrite the Interface section to match the kit editor.
+
+## Found while fixing
+
+**111. Valence's right-click menu on Filter 1's response opened at about half the click position in the off-screen editor.**
+- Where: Valence's UI harness: a right-click at (700, 585) opened the menu at (350, 295).
+- Not checked in a host. It looks like a display-scale mismatch in the kit's menu placement or in the off-screen harness.
+- Fix: check it in a host on a Retina display, then fix where the scale is lost.
+
+**112. Continuum's automatic Sculpt step does not check for cancel.**
+- Where: `sculptStereoPhrase` in [continuum engine.cpp](../products/continuum/engine/src/engine.cpp)
+- Since item 15, closing the plug-in during an export waits for its render. Every render checks `RenderCancel` except this step, which runs to its end (at worst 8 bars at 40 BPM and 192 kHz).
+- Fix: pass the cancel check into `sculptStereoPhrase`, so closing during it returns sooner.

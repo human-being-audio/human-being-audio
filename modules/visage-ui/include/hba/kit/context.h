@@ -58,6 +58,12 @@ struct Context {
         std::function<bool(float, float)> contains; // frame-local pixels; empty means the whole frame
     };
     std::vector<ModTarget> modTargets;
+    // Removes `frame`'s targets. dropTarget indexes modTargets, so it is cleared when any go; the next
+    // carryMove finds the target again.
+    void eraseModTargets(const visage::Frame* frame) {
+        if (std::erase_if(modTargets, [frame](const ModTarget& t) { return t.frame == frame; }) > 0)
+            dropTarget = -1;
+    }
 
     // A control still gliding after a flick holds its parameter's gesture open; anything else about
     // to take hold of that parameter asks it to let go first, so gestures never nest.
@@ -81,6 +87,13 @@ struct Context {
     int mapSource = kNoSource;          // the response editor's source and selected route
     int mapSlot = -1;
     std::optional<hba::dsp::MapCurve> mapClipboard; // a response copied, to paste onto another route
+
+    // The target a carried source is over, or null: read dropTarget only through this.
+    const ModTarget* landingTarget() const {
+        return dropTarget >= 0 && static_cast<std::size_t>(dropTarget) < modTargets.size()
+                   ? &modTargets[static_cast<std::size_t>(dropTarget)]
+                   : nullptr;
+    }
 
     // ---- Hooks the product's editor provides -----------------------------------------------
     // Type a value or a name over a frame: one shared text field at `anchor`'s local bounds.

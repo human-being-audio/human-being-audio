@@ -17,8 +17,10 @@ cmake --build --preset engine && ctest --preset engine   # engine with -Wfunctio
 A new source file goes in `ui/CMakeLists.txt` (the build reconfigures itself); presets are globbed with
 `CONFIGURE_DEPENDS`, so a new or edited preset JSON is picked up by the next build. The realtime-sanitizer preset
 runs in CI only. Live keeps the plug-in binary it loaded — after an
-install, ask the founder to restart Live. Validators: `auval -v aumu <pluginCode> <manufacturerCode>` (codes in
-`studio.json`), and pluginval in CI.
+install, ask the founder to restart Live. Validators: `auval -strict -v <type> <pluginCode> <manufacturerCode>` (codes in
+`studio.json`; the type is `aumu` for an instrument, `aumf` for an effect and `aumi` for the MIDI
+effects Cutline and Ligature, or read it from the built component as `release.yml` does:
+`plutil -extract AudioComponents.0.type raw -o - <component>/Contents/Info.plist`), and pluginval in CI.
 
 ## Drive the editor off-screen
 

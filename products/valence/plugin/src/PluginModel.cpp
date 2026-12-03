@@ -36,6 +36,12 @@ PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
         params_[i] = processor_.state.getParameter(std::string(kParams[i].key));
 }
 
+PluginModel::~PluginModel() {
+    *alive_ = false;
+    if (saveDialog_)
+        saveDialog_->exitModalState(0);
+}
+
 float PluginModel::get(ParamId id) const {
     const auto idx = static_cast<std::size_t>(id);
     if (params_[idx] == nullptr)
@@ -43,17 +49,18 @@ float PluginModel::get(ParamId id) const {
     return params_[idx]->convertFrom0to1(params_[idx]->getValue());
 }
 
+// Quality is not in the snapshot, so a step for it would undo nothing and clear redo.
 void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_)
+    if (!applyingSnapshot_ && id != ParamId::quality)
         recordUndoBoundary();
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
 }
 
 void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_) {
+    if (!applyingSnapshot_ && id != ParamId::quality) {
         processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
-                                         static_cast<std::int64_t>(juce::Time::getMillisecondCounter()));
+                                         static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
     }
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
@@ -96,6 +103,34 @@ void PluginModel::loadPreset(int index) {
 void PluginModel::stepPreset(int delta) {
     recordUndoBoundary();
     processor_.presets.step(delta);
+}
+
+// The name is typed into a native dialog: text entry inside a plugin's own view is unreliable in some hosts.
+void PluginModel::savePreset() {
+    const auto current = processor_.presets.currentName();
+    saveDialog_ = std::make_unique<juce::AlertWindow>("Save preset", juce::String(), juce::MessageBoxIconType::NoIcon);
+    saveDialog_->addTextEditor("name", juce::String(current.empty() ? "Custom Valence" : current));
+    saveDialog_->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    saveDialog_->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    std::weak_ptr<bool> guard = alive_;
+    saveDialog_->enterModalState(true, juce::ModalCallbackFunction::create([this, guard](int result) {
+                                     const auto alive = guard.lock();
+                                     if (!alive || !*alive || !saveDialog_)
+                                         return;
+                                     if (result == 1)
+                                         processor_.presets.save(saveDialog_->getTextEditorContents("name"));
+                                 }));
+}
+
+// The import switches oscillator 1 to the User WAV bank (and to Wavetable from a mode without tables): one undo step
+// takes both back. The table itself is not in the snapshot: like a preset load, Undo leaves it in the User WAV bank.
+bool PluginModel::importUserWav(const juce::File& file) {
+    const auto before = captureSnapshot();
+    if (!processor_.importUserWavFile(file))
+        return false;
+    if (!applyingSnapshot_ && !(captureSnapshot() == before))
+        processor_.history.push(before);
+    return true;
 }
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {

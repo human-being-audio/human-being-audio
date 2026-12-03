@@ -19,9 +19,6 @@ class PluginEditor final : public hba::host::StudioPluginEditor<PluginProcessor,
 
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void filesDropped(const juce::StringArray& files, int x, int y) override;
-
-  private:
-    PluginProcessor& processor_;
 };
 
 } // namespace vl

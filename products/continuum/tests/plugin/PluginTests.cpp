@@ -151,6 +151,109 @@ TEST_CASE("A macro on a Sculpt bake parameter re-renders the sculpture in the pl
     CHECK(again->right == atRest->right);
 }
 
+TEST_CASE("A sculpture captured from the input comes back when the session is reopened", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI init;
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+
+    // A second and a half of input in the capture ring, so the capture is live audio and not the built-in stem.
+    juce::AudioBuffer<float> buf(2, 256);
+    juce::MidiBuffer midi;
+    for (int block = 0, n = 0; block < 288; ++block) {
+        for (int i = 0; i < 256; ++i, ++n) {
+            const double t = static_cast<double>(n) / 48000.0;
+            const auto v = static_cast<float>(0.3 * std::sin(2.0 * juce::MathConstants<double>::pi * 220.0 * t) +
+                                              0.2 * std::sin(2.0 * juce::MathConstants<double>::pi * 331.0 * t));
+            buf.setSample(0, i, v);
+            buf.setSample(1, i, v);
+        }
+        proc.processBlock(buf, midi);
+    }
+    proc.triggerCaptureSculpt();
+    REQUIRE(proc.sculptStore.waitForIdle(30000));
+    const auto captured = proc.sculptStore.currentSculpt();
+    REQUIRE(captured);
+    REQUIRE(captured->valid());
+    CHECK(captured->label == "2b Live");
+
+    // The capture is written to the user's Captures folder; this test's own file goes when it ends.
+    const auto path = proc.state.state.getProperty("ContinuumCapturePath").toString();
+    struct RemoveWhenDone {
+        juce::String path;
+        ~RemoveWhenDone() {
+            if (juce::File::isAbsolutePath(path))
+                juce::File(path).deleteFile();
+        }
+    } removeWhenDone{path};
+
+    juce::MemoryBlock session;
+    proc.getStateInformation(session);
+
+    PluginProcessor reopened;
+    reopened.prepareToPlay(48000.0, 256);
+    reopened.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    REQUIRE(reopened.sculptStore.waitForIdle(30000));
+    const auto back = reopened.sculptStore.currentSculpt();
+    REQUIRE(back);
+    CHECK(back->label == captured->label);
+    REQUIRE(back->length == captured->length);
+    CHECK(back->left == captured->left);
+    CHECK(back->right == captured->right);
+
+    // Without the file the session reopens as it did before captures were kept: no sculpture.
+    REQUIRE(juce::File::isAbsolutePath(path));
+    REQUIRE(juce::File(path).deleteFile());
+    PluginProcessor missing;
+    missing.prepareToPlay(48000.0, 256);
+    missing.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    REQUIRE(missing.sculptStore.waitForIdle(30000));
+    CHECK(missing.sculptStore.currentSculpt() == nullptr);
+}
+
+TEST_CASE("A sculpture of the built-in stem comes back rendered again, with no file written", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI init;
+    const auto filesInCaptures = [] {
+        juce::StringArray names;
+        for (const auto& f : SculptStore::captureDirectory().findChildFiles(juce::File::findFiles, false))
+            names.add(f.getFullPathName());
+        names.sort(false);
+        return names;
+    };
+    const auto before = filesInCaptures();
+
+    // No audio has flowed, so Endless Phase Cloud's auto-capture sculpts the built-in stem.
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    int cloud = -1;
+    for (int i = 0; i < proc.presets.count(); ++i)
+        if (proc.presets.at(i)->name == "Endless Phase Cloud")
+            cloud = i;
+    REQUIRE(cloud >= 0);
+    proc.presets.load(cloud);
+    REQUIRE(proc.sculptStore.waitForIdle(30000));
+    const auto captured = proc.sculptStore.currentSculpt();
+    REQUIRE(captured);
+    REQUIRE(captured->valid());
+    CHECK(captured->label == "2b Stem");
+
+    juce::MemoryBlock session;
+    proc.getStateInformation(session);
+    CHECK(proc.state.state.getProperty("ContinuumCapturePath").toString().isEmpty());
+
+    PluginProcessor reopened;
+    reopened.prepareToPlay(48000.0, 256);
+    reopened.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    REQUIRE(reopened.sculptStore.waitForIdle(30000));
+    const auto back = reopened.sculptStore.currentSculpt();
+    REQUIRE(back);
+    CHECK(back->label == captured->label);
+    REQUIRE(back->length == captured->length);
+    CHECK(back->left == captured->left);
+    CHECK(back->right == captured->right);
+
+    CHECK(filesInCaptures() == before);
+}
+
 TEST_CASE("All embedded factory presets load cleanly into PluginProcessor", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI init;
     PluginProcessor proc;

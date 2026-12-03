@@ -18,11 +18,15 @@
 using Catch::Approx;
 
 namespace {
-// Counts each parameter's open gestures as the host sees them.
+// Counts each parameter's open gestures as the host sees them, and the changes made outside one.
 struct GestureCounter final : juce::AudioProcessorListener {
     std::map<int, int> open;
     int begins = 0;
-    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    int unbracketed = 0;
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int index, float) override {
+        if (open[index] <= 0)
+            ++unbracketed;
+    }
     void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
     void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int index) override {
         ++open[index];
@@ -163,6 +167,8 @@ TEST_CASE("A starting point and a Mutate are one undo step each, with balanced g
 
     model.applyArchetype(1);
     CHECK(gestures.balanced());
+    CHECK(gestures.begins > 0);
+    CHECK(gestures.unbracketed == 0); // every value it changed, inside a gesture the host sees
     REQUIRE(model.canUndo());
     model.undo();
     CHECK_FALSE(model.canUndo());
@@ -182,6 +188,30 @@ TEST_CASE("A starting point and a Mutate are one undo step each, with balanced g
     model.end(dt::ParamId::punchAmt);
     CHECK(gestures.balanced());
     proc.removeListener(&gestures);
+}
+
+TEST_CASE("A Quality change leaves Undo and Redo as they were", "[plugin][history]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor proc;
+    dt::PluginModel model(proc);
+    model.begin(dt::ParamId::drive);
+    model.set(dt::ParamId::drive, 0.8f);
+    model.end(dt::ParamId::drive);
+    model.undo();
+    REQUIRE(model.canRedo());
+
+    const float quality = model.get(dt::ParamId::quality);
+    model.begin(dt::ParamId::quality);
+    model.set(dt::ParamId::quality, quality < 0.5f ? 1.0f : 0.0f);
+    model.end(dt::ParamId::quality);
+    CHECK(model.canRedo());
+    model.beginNudge(dt::ParamId::quality);
+    model.set(dt::ParamId::quality, quality);
+    model.end(dt::ParamId::quality);
+    CHECK(model.canRedo());
+    CHECK_FALSE(model.canUndo());
+    model.redo();
+    CHECK(model.get(dt::ParamId::drive) == Approx(0.8f).margin(1e-4f));
 }
 
 TEST_CASE("A Datum 1.x session plays as it did: its velocity laws become routes, its decays times",

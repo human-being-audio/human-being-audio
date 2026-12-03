@@ -21,8 +21,7 @@ hba::host::StudioAboutConfig aboutConfig() {
 
 PluginEditor::PluginEditor(PluginProcessor& processor)
     : StudioPluginEditor(processor, ui::kMinWidth, ui::kMinHeight, ui::kDefaultWidth, ui::kDefaultHeight, 0xff09090bu,
-                         aboutConfig()),
-      processor_(processor) {}
+                         aboutConfig()) {}
 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
     for (const auto& path : files) {
@@ -38,7 +37,7 @@ void PluginEditor::filesDropped(const juce::StringArray& files, int, int) {
         const juce::File f(path);
         const auto ext = f.getFileExtension().toLowerCase();
         if (ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac") {
-            if (processor_.importUserWavFile(f))
+            if (model_.importUserWav(f))
                 break;
         }
     }

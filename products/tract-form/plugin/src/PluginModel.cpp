@@ -168,7 +168,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         mix(&dest, sizeof dest);
         mix(&r.amount, sizeof r.amount);
         mix(&r.map.count, sizeof r.map.count); // a response changes the sound, so the print too
-        for (int i = 0; i < r.map.count; ++i) {
+        for (int i = 0; i < std::clamp(r.map.count, 0, kMaxMapPoints); ++i) {
             const auto& pt = r.map.points[static_cast<std::size_t>(i)];
             const int segment = static_cast<int>(pt.segment);
             mix(&pt.x, sizeof pt.x);

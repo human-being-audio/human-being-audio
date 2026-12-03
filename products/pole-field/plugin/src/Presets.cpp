@@ -32,6 +32,9 @@ Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, 
                  RouteStore& routes)
     : state_(state), curves_(curves), imprint_(imprint), routes_(routes) {
     scan();
+    // A new instance plays the preset it shows (Neuro Chew: its values, routes and macros), not the bare defaults.
+    // load calls setValueNotifyingHost, which is safe here: no host is attached yet. A host's restore replaces it.
+    load(currentIndex());
 }
 
 std::optional<Preset> Presets::parseUser(std::string_view json) {

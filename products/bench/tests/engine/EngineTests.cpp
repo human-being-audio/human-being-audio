@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -330,6 +331,59 @@ TEST_CASE("All 12 modular FX slots produce bounded musical audio and strict sile
         INFO("Schumann PLL fractional ratio max sample-to-sample step = " << maxStep);
         REQUIRE(maxStep < 0.25f);
     }
+}
+
+TEST_CASE("A slot changing module crossfades the old one into the new, Bypass included, without a click", "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int segment = 4096;
+    const std::array<bn::ModuleKind, 9> sequence{
+        bn::ModuleKind::bypass,         bn::ModuleKind::lutAdaa,   bn::ModuleKind::bodeShift,
+        bn::ModuleKind::phaser12,       bn::ModuleKind::bypass,    bn::ModuleKind::zPlane,
+        bn::ModuleKind::transientChirp, bn::ModuleKind::bodeShift, bn::ModuleKind::bypass};
+    constexpr int total = segment * static_cast<int>(sequence.size());
+    std::vector<float> sine(total, 0.0f);
+    for (int i = 0; i < total; ++i)
+        sine[static_cast<std::size_t>(i)] =
+            static_cast<float>(0.5 * std::sin(2.0 * hba::dsp::kPi * 220.0 * static_cast<double>(i) / sr));
+
+    const auto paramsFor = [](bn::ModuleKind kind) {
+        bn::Params p = bypassAllSlots(bn::SplitMode::parallel);
+        p[bn::ParamId::laneAMod1] = static_cast<float>(kind);
+        p[bn::ParamId::laneAAmt1] = 0.8f;
+        p[bn::ParamId::laneATone1] = 0.85f;
+        p[bn::ParamId::laneAChar1] = 0.5f;
+        p[bn::ParamId::laneASolo] = 1.0f;
+        return p;
+    };
+    // Plays the sine through lane A with kindOf(segment) in its first slot, changed between blocks as a host
+    // would, and returns the largest sample-to-sample step of the output.
+    const auto render = [&](const auto& kindOf) {
+        bn::Engine eng;
+        eng.setParams(paramsFor(kindOf(0)));
+        eng.setRoutes(bn::ModRoutes{});
+        eng.prepare(sr, 128);
+        std::vector<float> outL(static_cast<std::size_t>(total), 0.0f), outR(static_cast<std::size_t>(total), 0.0f);
+        for (int pos = 0; pos < total; pos += 128) {
+            eng.setParams(paramsFor(kindOf(pos / segment)));
+            const bn::TransportState tr{128.0, 0.0, false, true};
+            eng.process(sine.data() + pos, sine.data() + pos, outL.data() + pos, outR.data() + pos, 128, tr, {});
+        }
+        float step = 0.0f;
+        for (int i = 1; i < total; ++i)
+            step = std::max(step, std::abs(outL[static_cast<std::size_t>(i)] - outL[static_cast<std::size_t>(i - 1)]));
+        return step;
+    };
+
+    // Each module alone, never switched: the largest step a steady sine through it makes.
+    float steady = 0.0f;
+    for (const auto kind : sequence) {
+        const float step = render([kind](int) { return kind; });
+        UNSCOPED_INFO(bn::kModuleChoices[static_cast<std::size_t>(kind)] << " alone: largest step " << step);
+        steady = std::max(steady, step);
+    }
+    const float switched = render([&](int seg) { return sequence[static_cast<std::size_t>(seg)]; });
+    INFO("steady " << steady << ", switched " << switched);
+    REQUIRE(switched < 1.2f * steady);
 }
 
 TEST_CASE("Block-size invariance, extreme NaN/Inf resilience, bus feedback stability, and true-peak ceiling",

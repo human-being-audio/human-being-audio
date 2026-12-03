@@ -212,6 +212,37 @@ TEST_CASE("Document edits are undoable and keep the song valid", "[document]") {
     CHECK(doc.song().bridges[0].to == 1);
 }
 
+TEST_CASE("A restored or mirrored song leaves no A/B slot holding the song it replaced", "[document]") {
+    for (const bool mirror : {false, true}) {
+        Document doc;
+        doc.toggleAB(); // B, from A
+        doc.setBpm(150.0);
+        const auto edited = doc.song();
+        doc.toggleAB(); // back to A; B keeps the edit
+        REQUIRE(!doc.isSlotB());
+
+        auto restored = doc.song();
+        restored.bpm = 96.0;
+        if (mirror)
+            doc.mirror(restored);
+        else
+            doc.load(restored, false);
+        CHECK(!doc.canUndo());
+        CHECK(!doc.isSlotB());
+        doc.toggleAB(); // a fresh B starts from the restored song
+        CHECK(doc.isSlotB());
+        CHECK(doc.song() == restored);
+        CHECK(!(doc.song() == edited));
+
+        // Restoring while in B lands in A with an empty B too.
+        doc.setBpm(170.0);
+        doc.load(restored, false);
+        CHECK(!doc.isSlotB());
+        doc.toggleAB();
+        CHECK(doc.song() == restored);
+    }
+}
+
 TEST_CASE("Section length changes rescale stutter and keep chords filling the bars", "[document]") {
     Document doc;
     doc.setSectionBars(0, 8);

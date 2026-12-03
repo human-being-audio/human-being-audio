@@ -9,6 +9,7 @@
 #include <embedded/lg_brand.h>
 #include <visage/ui.h>
 #include <visage_widgets/button.h>
+#include <hba/ui/controls.h>
 #include <hba/ui/editor_window.h>
 #include <hba/ui/top_bar.h>
 
@@ -103,6 +104,9 @@ class SatBtn final : public visage::Frame {
             draggedOut_ = true;
             pressed_ = false;
             redraw();
+#if defined(__linux__)
+            hba::ui::releasePointerForFileDrag(*this, e); // Visage's X11 grab would keep the drag from starting
+#endif
             onDragOut();
         }
     }
@@ -298,6 +302,9 @@ class MiniRoll final : public visage::Frame {
         if (dx * dx + dy * dy >= 25.0f) {
             draggedOut_ = true;
             pressed_ = false;
+#if defined(__linux__)
+            hba::ui::releasePointerForFileDrag(*this, e); // Visage's X11 grab would keep the drag from starting
+#endif
             onDragOut();
         }
     }

@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "MidiExporter.h"
+#include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "tg/engine.h"
 #include "tg/export.h"
@@ -113,6 +114,44 @@ TEST_CASE("Hosts see the macros first and at most 64 automatable parameters", "[
         CHECK(!proc.state.getParameter(setup)->isAutomatable());
     for (const char* speed : {"mod1Speed", "mod4Speed"})
         CHECK(proc.state.getParameter(speed)->isAutomatable());
+}
+
+TEST_CASE("Torus Glide's Bypass parameter is the host bypass", "[plugin][host]") {
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
+    auto* bypass = proc.state.getParameter("bypass");
+    REQUIRE(bypass != nullptr);
+    CHECK(proc.getBypassParameter() == bypass);
+}
+
+TEST_CASE("Undo and A/B leave the host's bypass alone", "[plugin][host]") {
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
+    tg::PluginModel model(proc);
+    auto* bypass = proc.getBypassParameter();
+    REQUIRE(bypass != nullptr);
+
+    // Bypass engaged by the host is no undo step of its own.
+    bypass->setValueNotifyingHost(1.0f);
+    model.begin(tg::ParamId::bypass);
+    model.set(tg::ParamId::bypass, 1.0f);
+    model.end(tg::ParamId::bypass);
+    CHECK_FALSE(model.canUndo());
+
+    // A sound edit, undone, leaves Bypass as the host set it; so does a switch to B and back.
+    const float drive = model.get(tg::ParamId::drive);
+    model.begin(tg::ParamId::drive);
+    model.set(tg::ParamId::drive, drive > 0.5f ? 0.1f : 0.9f);
+    model.end(tg::ParamId::drive);
+    bypass->setValueNotifyingHost(0.0f);
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(tg::ParamId::drive) == Approx(drive));
+    CHECK(bypass->getValue() == 0.0f);
+    bypass->setValueNotifyingHost(1.0f);
+    model.toggleAB();
+    model.toggleAB();
+    CHECK(bypass->getValue() == 1.0f);
 }
 
 TEST_CASE("A host reads and types values the way the editor does", "[plugin][host]") {
@@ -585,4 +624,48 @@ TEST_CASE("The meter covers the whole host block, however MIDI splits it", "[plu
         for (int i = 0; i < block; ++i)
             squares += 0.5 * static_cast<double>(audio.getSample(ch, i)) * static_cast<double>(audio.getSample(ch, i));
     CHECK(meter.rmsLevel == Approx(std::sqrt(squares / block)).epsilon(1e-3));
+}
+
+namespace {
+// Frames of the editor until the resample is in `want` (or about twenty seconds pass), `each` before every one.
+template <typename Each> bool resampleReaches(tg::PluginModel& model, tg::ui::ResampleState want, Each&& each) {
+    for (int frame = 0; frame < 4000; ++frame) {
+        each(frame);
+        model.refreshVisuals();
+        if (model.resampleState() == want)
+            return true;
+        juce::Thread::sleep(5);
+    }
+    return false;
+}
+} // namespace
+
+TEST_CASE("Automation never cancels the resample; a change that holds makes it stale", "[plugin][export]") {
+    using tg::ui::ResampleState;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto folder =
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("tg-resamples", "");
+    REQUIRE(folder.createDirectory());
+    {
+        auto procOwned = makeProcessor();
+        auto& proc = *procOwned;
+        proc.prepareToPlay(48000.0, 512);
+        proc.resampler.setDirectory(folder);
+        proc.state.getParameter("loopBars")->setValueNotifyingHost(0.0f); // half a bar: a short render
+        tg::PluginModel model(proc);
+        auto* drive = proc.state.getParameter("drive");
+
+        // Drive automated every frame while the loop renders: the render still finishes.
+        model.startResample();
+        CHECK(resampleReaches(model, ResampleState::ready, [drive](int frame) {
+            drive->setValueNotifyingHost(0.3f + 0.002f * static_cast<float>(frame % 50));
+        }));
+        // Once it holds still, what was rendered is not what is set: stale.
+        drive->setValueNotifyingHost(0.9f);
+        model.refreshVisuals();
+        CHECK(model.resampleState() == ResampleState::ready); // not at once: it may still be moving
+        juce::Thread::sleep(static_cast<int>(tg::PluginModel::kExportSettleMs) + 50);
+        CHECK(resampleReaches(model, ResampleState::idle, [](int) {}));
+    }
+    folder.deleteRecursively();
 }

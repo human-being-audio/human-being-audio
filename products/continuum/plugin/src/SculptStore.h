@@ -42,9 +42,21 @@ class SculptStore final : private juce::Thread {
     std::string userCorpusLabel() const;
 
     // Captures raw PCM (from Engine capture ring or audition stem), runs Giant-FFT analysis + sculpt asynchronously.
+    // With saveTo set, the worker first writes the PCM there as a float WAV (unless it exists) so a session can
+    // bring the sculpture back.
     void submitCapture(std::vector<float> left, std::vector<float> right, double sampleRate, double bpm, int bars,
                        SculptMode mode, double delayWarp, double echoRate, double sculptSpread, double sculptAmpWeight,
-                       std::string label);
+                       std::string label, juce::File saveTo = {});
+
+    // Where live captures are kept, and the file one is kept in: named by its audio, so the same audio is written
+    // once.
+    static juce::File captureDirectory();
+    static juce::File captureFileFor(const std::vector<float>& left, const std::vector<float>& right, double sampleRate,
+                                     const std::string& label);
+
+    // Sculpts a capture written by submitCapture again, as a capture: no User Corpus or Capture B.
+    bool loadCapture(const juce::File& file, double targetSampleRate, double bpm, int bars, SculptMode mode,
+                     double delayWarp, double echoRate, double sculptSpread, double sculptAmpWeight, std::string label);
 
     // Re-sculpts instantly from cached forward Giant-FFT source when sculpt parameters move!
     void requestResculpt(SculptMode mode, double delayWarp, double echoRate, double sculptSpread,
@@ -77,6 +89,7 @@ class SculptStore final : private juce::Thread {
         double echoRate = 4.0;
         double sculptSpread = 0.45;
         double sculptAmpWeight = 0.55;
+        juce::File saveTo;
         std::uint64_t ticket = 0;
     };
 

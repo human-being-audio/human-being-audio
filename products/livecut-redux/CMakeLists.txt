@@ -256,8 +256,9 @@ if(LC_BUILD_TESTS)
             Catch2::Catch2WithMain)
 
     if(HBA_RTSAN)
-        hba_realtime_suite(LivecutEngineTests
-            "[cutter],[effects],[impact],[frequency],[resonator],[fracture],[player],[pad],[padgate],[loops],[rush],[tape],[bounce],[warpcut],[sqpusher],[cutproc11],[history],[onset],[swinggrid],[delaytimeline],[attackcache],[accent],[hold],[route],[recut],[truth],[settings]")
+        # Every engine test but the preset and factory-bank checks (tests/core), so a new tag can't be left out; a
+        # clock means nothing under its instrumentation.
+        hba_realtime_suite(LivecutEngineTests "~[core]~[presets]~[timing]")
     else()
         catch_discover_tests(LivecutEngineTests DISCOVERY_MODE PRE_TEST)
     endif()

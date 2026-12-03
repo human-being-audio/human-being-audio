@@ -72,3 +72,19 @@ TEST_CASE("A preset without a bank gets the default bank", "[preset]") {
     CHECK(parsed->bank == GrooveBank{});
     CHECK(parsed->params[ParamId::swing] == Approx(0.2f));
 }
+
+TEST_CASE("A preset does not carry the pad's live gestures", "[preset]") {
+    Preset preset;
+    preset.params[ParamId::density] = 0.7f;
+    preset.params[ParamId::padHold] = 1.0f;
+    preset.params[ParamId::padTouch] = 1.0f;
+    preset.params[ParamId::padX] = 0.9f;
+    preset.params[ParamId::padY] = 0.1f;
+    preset.params[ParamId::fillNow] = 1.0f;
+    const std::string json = serialisePreset(preset);
+    CHECK(json.find("\"density\"") != std::string::npos);
+    for (const auto id : {ParamId::padHold, ParamId::padTouch, ParamId::padX, ParamId::padY, ParamId::fillNow}) {
+        INFO(std::string(spec(id).key));
+        CHECK(json.find("\"" + std::string(spec(id).key) + "\"") == std::string::npos);
+    }
+}

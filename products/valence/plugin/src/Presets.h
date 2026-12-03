@@ -9,7 +9,6 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <functional>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -25,7 +24,6 @@ class Presets {
   public:
     Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, std::function<ModMatrix()> getMatrix,
             std::function<void(const ModMatrix&)> setMatrix);
-    ~Presets();
 
     static juce::File userDirectory();
 
@@ -41,7 +39,9 @@ class Presets {
 
     void load(int index);
     void step(int delta);
-    void saveUserPresetAsync();
+    // Writes the current parameters, curves, matrix and macro names as a user preset and selects it. False, and
+    // nothing changes, when the name is empty or the file cannot be written.
+    bool save(const juce::String& name);
     void reloadFromState();
 
   private:
@@ -56,8 +56,6 @@ class Presets {
     std::vector<Preset> presets_;
     std::string currentName_;
     int currentIndex_ = 0;
-    std::unique_ptr<juce::FileChooser> chooser_;
-    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
 } // namespace vl

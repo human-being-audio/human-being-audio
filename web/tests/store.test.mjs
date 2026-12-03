@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { PRODUCT_SLUGS, STUDIO } from "../lib/catalog.mjs";
+import robots from "../app/robots.js";
+import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.mjs";
 import { createCheckout, storeUnavailable } from "../lib/checkout.mjs";
 import {
   BUNDLE,
@@ -13,6 +15,7 @@ import {
   parseSelection,
   polarApi,
   polarProductIds,
+  productOffer,
   sellsHere,
   storeKey,
 } from "../lib/store.mjs";
@@ -59,14 +62,19 @@ test("a Buy link names one paid product or the bundle, and nothing else is sold"
   assert.equal(read("/api/checkout"), null);
 });
 
-test("store configuration defaults to the sandbox and tolerates a bad product map", () => {
+test("store configuration defaults to the sandbox and logs a bad product map", (t) => {
+  const logged = t.mock.method(console, "error", () => {});
   assert.equal(polarApi({}), "https://sandbox-api.polar.sh/v1");
   assert.equal(polarApi({ POLAR_SERVER: "production" }), "https://api.polar.sh/v1");
-  assert.deepEqual(polarProductIds({ POLAR_PRODUCT_IDS: "{not json" }), {});
   assert.deepEqual(polarProductIds({ POLAR_PRODUCT_IDS: '{"edition-2027":"p1"}' }), { "edition-2027": "p1" });
+  assert.equal(logged.mock.callCount(), 0);
+  assert.deepEqual(polarProductIds({ POLAR_PRODUCT_IDS: "{not json" }), {});
+  assert.equal(logged.mock.callCount(), 1);
+  assert.match(logged.mock.calls[0].arguments[0], /POLAR_PRODUCT_IDS/);
 });
 
-test("a deployment sells only what its store has a product and a token for", () => {
+test("a deployment sells only what its store has a product and a token for", (t) => {
+  t.mock.method(console, "error", () => {});
   const paid = PAID_SLUGS[0];
   const ids = JSON.stringify({ [paid]: "p1", [storeKey(BUNDLE)]: "p2" });
   assert.equal(sellsHere(paid, {}), false);
@@ -76,6 +84,36 @@ test("a deployment sells only what its store has a product and a token for", () 
   assert.equal(sellsHere(BUNDLE, { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: ids }), true);
   assert.equal(sellsHere(PAID_SLUGS[1], { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: ids }), false);
   assert.equal(sellsHere(BUNDLE, { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: "{not json" }), false);
+});
+
+test("a sold product's card offers Buy with or without a GitHub release", () => {
+  const product = PRODUCTS_BY_SLUG[PAID_SLUGS[0]];
+  const env = { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: JSON.stringify({ [product.slug]: "p1" }) };
+  const installer = { os: "macos", url: "https://github.com/a.pkg", store: true };
+  const archive = { os: "linux", url: "https://github.com/a.tar.gz" };
+  const sold = productOffer(product, env);
+  // The offer takes no release: Buy can't depend on GitHub's answer.
+  assert.equal(sold.buy, checkoutHref(product.slug));
+  assert.equal(sold.linked(installer), false);
+  assert.equal(sold.linked(archive), true);
+  assert.equal(sold.linked({ os: "windows", store: true }), false);
+  const unsold = productOffer(product, {});
+  assert.equal(unsold.buy, null);
+  assert.equal(unsold.linked(installer), true);
+  assert.equal(unsold.linked({ os: "windows", store: true }), false);
+  const freeProduct = PRODUCTS_BY_SLUG[free[0]];
+  const freeEnv = { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: JSON.stringify({ [free[0]]: "p2" }) };
+  assert.equal(productOffer(freeProduct, freeEnv).buy, null);
+});
+
+test("crawlers stay off Buy links: every one is nofollow and robots.txt disallows /api/", () => {
+  const page = readFileSync(new URL("../app/page.jsx", import.meta.url), "utf8");
+  const buys = [...page.matchAll(/<a\b[^>]*>/g)].map(([tag]) => tag).filter((tag) => tag.includes('data-track="buy"'));
+  assert.equal(buys.length, 2);
+  for (const tag of buys) assert.match(tag, /rel="nofollow"/);
+  const rules = [robots().rules].flat();
+  assert.ok(rules.some((rule) => rule.userAgent === "*" && [rule.disallow].flat().includes("/api/")));
+  assert.ok(checkoutHref(BUNDLE).startsWith("/api/"));
 });
 
 test("a checkout is one product, versioned, and returns Polar's hosted URL", async () => {
@@ -99,8 +137,51 @@ test("a checkout is one product, versioned, and returns Polar's hosted URL", asy
 
 test("a refused or malformed checkout is an error, never a redirect", async () => {
   const args = [{ productId: "p", item: BUNDLE, origin: "https://example.test" }, { POLAR_ACCESS_TOKEN: "t" }];
-  await assert.rejects(createCheckout(...args, async () => new Response("no", { status: 422 })), /422/);
+  await assert.rejects(createCheckout(...args, async () => new Response("no", { status: 422 })), /422: no$/);
   await assert.rejects(createCheckout(...args, async () => Response.json({ url: "http://insecure" })), /no URL/);
+});
+
+test("a refused checkout keeps Polar's reason, cut short", async () => {
+  const args = [{ productId: "p", item: BUNDLE, origin: "https://example.test" }, { POLAR_ACCESS_TOKEN: "t" }];
+  const detail = { detail: [{ loc: ["body", "products", 0], msg: "Product does not exist.", type: "value_error" }] };
+  await assert.rejects(
+    createCheckout(...args, async () => Response.json(detail, { status: 422 })),
+    (error) => error.message.startsWith("Polar checkout returned 422: ") && error.message.includes("Product does not exist."),
+  );
+  await assert.rejects(
+    createCheckout(...args, async () => new Response("x".repeat(5000), { status: 500 })),
+    (error) => error.message.length < 600,
+  );
+});
+
+test("a checkout returns the buyer to the deployment they bought from", async (t) => {
+  const slug = PAID_SLUGS[0];
+  const env = {
+    POLAR_ACCESS_TOKEN: "polar_oat_test",
+    POLAR_PRODUCT_IDS: JSON.stringify({ [slug]: "prod-1" }),
+    VERCEL_WEB_ANALYTICS_DISABLE_LOGS: "1",
+  };
+  const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  t.after(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, env);
+  t.mock.method(console, "log", () => {}); // analytics has no Vercel endpoint here
+  let body;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    body = JSON.parse(init.body);
+    return Response.json({ id: "c1", url: "https://sandbox.polar.sh/checkout/c1" }, { status: 201 });
+  });
+  const { GET } = await import("../app/api/checkout/route.js");
+  const preview = "https://studio-git-branch.vercel.app";
+  const response = await GET(new Request(preview + checkoutHref(slug)));
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("Location"), "https://sandbox.polar.sh/checkout/c1");
+  assert.equal(body.success_url, preview + "/thanks?checkout_id={CHECKOUT_ID}");
+  assert.notEqual(new URL(body.success_url).origin, new URL(STUDIO.website).origin);
 });
 
 test("when the store can't take an order the buyer gets an answer, not a crash", async () => {

@@ -38,7 +38,7 @@ Caption "${NAME} · $%PUBLISHER%"
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_OK "${NAME} requires 64-bit Windows."
+    MessageBox MB_OK "${NAME} requires 64-bit Windows." /SD IDOK
     Abort
   ${EndIf}
 FunctionEnd
@@ -75,6 +75,7 @@ Section "Uninstall"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
+  RMDir "$PROGRAMFILES64\$%PUBLISHER%"
   Delete "$SMPROGRAMS\$%PUBLISHER%\${NAME}.lnk"
   RMDir "$SMPROGRAMS\$%PUBLISHER%"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"

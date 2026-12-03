@@ -422,7 +422,7 @@ def process_preset(path: Path, rewrite: bool) -> bool:
     expected["macroNames"] = names
     expected["modMatrix"] = combined
     if rewrite:
-        path.write_text(json.dumps(expected, indent=2) + "\n")
+        path.write_text(json.dumps(expected, indent=4) + "\n")  # the layout clang-format gives JSON
         return True
     return doc.get("macroNames") == names and doc.get("modMatrix") == combined
 

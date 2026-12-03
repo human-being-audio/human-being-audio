@@ -21,8 +21,9 @@ if(VL_BUILD_TESTS)
         target_link_libraries(vl_plugin_tests PRIVATE Valence Catch2::Catch2WithMain vl_warnings)
         catch_discover_tests(vl_plugin_tests DISCOVERY_MODE PRE_TEST)
 
-        # Scripted editor sessions (clicks, drags, typing, Alt- and right-clicks, sound): each must end
-        # with no host gesture left open. Run one with shots to look at it:
+        # Scripted editor sessions (clicks, drags, typing, Alt- and right-clicks, sound): each must hold its
+        # `expect` checks and end with no host gesture left open. Run one with shots to look at it (the
+        # screenshot-only sessions, which check nothing, are in ui/sessions and run by hand):
         #   build/dev/ui/vl-ui-snapshot --script tests/ui/scripts/mc.txt presets/01-asym-reese-monolith.json
         file(GLOB VL_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")
         foreach(script IN LISTS VL_UI_SCRIPTS)

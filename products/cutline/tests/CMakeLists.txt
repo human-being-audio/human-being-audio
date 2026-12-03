@@ -55,6 +55,10 @@ if(CL_BUILD_PLUGIN)
                                                        "${PROJECT_SOURCE_DIR}/presets/amen.json"
                      WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
         endforeach()
+        # A script path that does not open fails the run rather than running nothing.
+        add_test(NAME ui.script.unreadable
+                 COMMAND cl-ui-snapshot --script "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/missing.txt" --no-shots)
+        set_tests_properties(ui.script.unreadable PROPERTIES WILL_FAIL TRUE)
     endif()
 endif()
 

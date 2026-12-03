@@ -17,7 +17,8 @@
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: cl-ui-snapshot <out.png> [preset.json|-] [focus] [tab] [--play FRAMES] [--fill]\n"
+        std::fprintf(stderr, "usage: cl-ui-snapshot <out.png> [preset.json|-] [focus] [tab] [--play FRAMES] [--fill] "
+                             "[--chord 48,55,58,62]\n"
                              "       cl-ui-snapshot --script FILE [--no-shots] [preset.json]\n");
         return 2;
     }
@@ -32,11 +33,15 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "could not load %s\n", argv[at]);
             return 2;
         }
+        std::ifstream in(argv[2]);
+        if (!in) {
+            std::fprintf(stderr, "could not open script %s\n", argv[2]);
+            return 2;
+        }
         cl::ui::Editor editor(model);
         auto& shell = editor.shell();
         shell.openOffscreen(cl::ui::kDefaultWidth, cl::ui::kDefaultHeight);
         shell.advance(30);
-        std::ifstream in(argv[2]);
         hba::kit::ScriptHooks hooks;
         hooks.focus = [&editor](int page, int tab) { editor.setFocus(page, tab); };
         hooks.note = [&model](bool on) { model.note(on); };

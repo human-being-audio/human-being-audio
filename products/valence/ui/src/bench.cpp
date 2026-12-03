@@ -166,7 +166,7 @@ class Bench final : public Panel {
         if (dragElem_ != Elem::none)
             endDrag();
         context_.spectra = nullptr;
-        std::erase_if(context_.modTargets, [this](const auto& t) { return t.frame == this; });
+        context_.eraseModTargets(this);
     }
 
     void resized() override {
@@ -186,11 +186,8 @@ class Bench final : public Panel {
 
         // A carried source about to land on a plate lights it as a grab would.
         std::optional<ParamId> landing;
-        if (context_.dropTarget >= 0) {
-            const auto& target = context_.modTargets[static_cast<std::size_t>(context_.dropTarget)];
-            if (target.frame == this)
-                landing = static_cast<ParamId>(target.param);
-        }
+        if (const auto* target = context_.landingTarget(); target != nullptr && target->frame == this)
+            landing = static_cast<ParamId>(target->param);
         for (std::size_t i = 0; i < kElems; ++i) {
             const auto e = static_cast<Elem>(i);
             const bool lands = landing && dragParam(e) == landing;

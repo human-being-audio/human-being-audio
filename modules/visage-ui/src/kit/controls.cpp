@@ -303,7 +303,7 @@ Tape::Tape(Context& context, int id, std::string label) : ParamFrame(context, id
 Tape::~Tape() {
     endGesture();
     std::erase(context_.settlers, static_cast<Context::Settler*>(this));
-    std::erase_if(context_.modTargets, [this](const auto& t) { return t.frame == this; });
+    context_.eraseModTargets(this);
     if (context_.hoverParam == static_cast<int>(id()))
         context_.hoverParam = -1;
 }
@@ -474,7 +474,7 @@ float Tape::modKey() const {
     auto& m = context_.model;
     float key = static_cast<float>(context_.hoverSource) * 7.0f + (context_.dragSource != kNoSource ? 0.5f : 0.0f) +
                 (depthDrag_ ? 0.25f : 0.0f);
-    if (context_.dropTarget >= 0 && context_.modTargets[static_cast<std::size_t>(context_.dropTarget)].frame == this)
+    if (const auto* landing = context_.landingTarget(); landing != nullptr && landing->frame == this)
         key += 100.0f;
     // Routes wired on their sources' own pages can reach controls that are not matrix destinations.
     key += m.wiredKey();
@@ -916,8 +916,8 @@ void Tape::paint(visage::Canvas& canvas) {
 
     // A carried source can land here: say so, and say when it is about to.
     if (isDest_ && ctx.dragSource != kNoSource) {
-        const bool landing =
-            ctx.dropTarget >= 0 && ctx.modTargets[static_cast<std::size_t>(ctx.dropTarget)].frame == this;
+        const auto* target = ctx.landingTarget();
+        const bool landing = target != nullptr && target->frame == this;
         canvas.setColor(landing ? ctx.theme.accent : ctx.theme.inkA(0.2f));
         canvas.roundedRectangleBorder(-ctx.px(1.0f), -ctx.px(1.0f), w + ctx.px(2.0f), height() + ctx.px(2.0f),
                                       ctx.px(5.0f), ctx.px(landing ? 1.4f : 1.0f));

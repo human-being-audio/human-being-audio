@@ -35,6 +35,14 @@ float playedNow(pf::PluginProcessor& proc, pf::ParamId id) {
     proc.analysis.update(visuals, 0.016f);
     return visuals.engine.played[static_cast<std::size_t>(id)];
 }
+
+// A host restore of a session that carries nothing: every parameter, route, name, curve and imprint at its default
+// (a new instance opens on Neuro Chew).
+void restoreDefaults(pf::PluginProcessor& proc) {
+    juce::MemoryBlock blob;
+    pf::PluginProcessor::copyXmlToBinary(*juce::ValueTree(proc.state.state.getType()).createXml(), blob);
+    proc.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+}
 } // namespace
 
 TEST_CASE("Pole Field processes every factory preset and round-trips its state: routes, names, curves, imprint",
@@ -86,7 +94,7 @@ TEST_CASE("Pole Field processes every factory preset and round-trips its state: 
     CHECK(restored->macroNames() == names);
 }
 
-TEST_CASE("A session restores from the defaults: what it does not carry is as a new Pole Field has it", "[plugin]") {
+TEST_CASE("A session restores from the defaults: what it does not carry takes its default", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     proc->prepareToPlay(48000.0, 256);
@@ -108,6 +116,30 @@ TEST_CASE("A session restores from the defaults: what it does not carry is as a 
     CHECK(proc->routes() == pf::defaultRoutes());
     CHECK(proc->macroNames() == pf::defaultMacroNames());
     CHECK_FALSE(proc->imprint.get().hasAny());
+}
+
+TEST_CASE("A new instance plays the preset it shows, and a host restore replaces it", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    CHECK(proc->presets.currentName() == "Neuro Chew");
+    const int shown = proc->presets.currentIndex();
+    REQUIRE(shown >= 0);
+    const auto& preset = proc->presets.all()[static_cast<std::size_t>(shown)];
+    CHECK(proc->routes() == preset.routes);
+    CHECK(proc->macroNames() == preset.macroNames);
+    CHECK(proc->curves.all() == preset.curves);
+    const auto opened = proc->currentParams();
+    proc->presets.load(shown);
+    CHECK(proc->currentParams() == opened);
+
+    restoreDefaults(*proc);
+    const auto restored = proc->currentParams();
+    for (const auto& s : pf::kParams) {
+        INFO(std::string(s.key));
+        CHECK(restored[s.id] == Catch::Approx(s.def).epsilon(1e-4).margin(1e-5));
+    }
+    CHECK(proc->routes() == pf::defaultRoutes());
+    CHECK(proc->macroNames() == pf::defaultMacroNames());
 }
 
 TEST_CASE("Host parameters: macros 0..7, 40 automatable in banks of eight, typed values read as shown", "[plugin]") {
@@ -141,6 +173,7 @@ TEST_CASE("MIDI moves the poles through the routes it shows: bend, wheel, slide,
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     proc->prepareToPlay(48000.0, 256);
+    restoreDefaults(*proc); // the default routes, which the expectations below are written against
     if (auto* motion = proc->state.getParameter("motion"))
         motion->setValueNotifyingHost(0.0f);
     juce::AudioBuffer<float> audio(2, 256);
@@ -194,6 +227,7 @@ TEST_CASE("Undo, redo and A/B hold parameters, routes, macro names, curves and t
 
     // A matrix edit is one undo step; one that changes nothing leaves none.
     const auto routesBefore = proc->routes();
+    const auto namesBefore = proc->macroNames();
     model.beginMatrixEdit();
     model.setModRoute(31, pf::makeRoute(pf::ModSource::env, pf::ParamId::res, 0.5f));
     model.endMatrixEdit();
@@ -202,7 +236,7 @@ TEST_CASE("Undo, redo and A/B hold parameters, routes, macro names, curves and t
     CHECK(proc->macroNames()[0] == "Snarl");
 
     model.undo();
-    CHECK(proc->macroNames()[0] == pf::defaultMacroNames()[0]);
+    CHECK(proc->macroNames() == namesBefore);
     model.undo();
     CHECK(proc->routes() == routesBefore);
     model.undo();
@@ -398,4 +432,20 @@ TEST_CASE("The plugin's latency is the engine's: an impulse through the dry path
         moment += static_cast<double>(i) * static_cast<double>(buf.getSample(0, i));
     }
     CHECK(std::abs(moment / sum - static_cast<double>(proc->getLatencySamples())) < 0.2);
+}
+
+TEST_CASE("Capturing the input for an imprint leaves its peaks to the input meter", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    pf::Analysis analysis;
+    std::vector<float> in(256, 0.0f), out(256, 0.0f);
+    in[100] = 0.9f;
+    analysis.push(in.data(), in.data(), out.data(), out.data(), 256);
+    std::vector<float> captured;
+    double sampleRate = 0.0;
+    analysis.snapshotInput(captured, sampleRate);
+    REQUIRE(std::find(captured.begin(), captured.end(), 0.9f) != captured.end());
+    pf::ui::Visuals visuals;
+    analysis.update(visuals, 0.016f);
+    CHECK(visuals.inPeakDbLeft == Catch::Approx(20.0f * std::log10(0.9f)).margin(0.01f));
+    CHECK(visuals.inPeakDbRight == Catch::Approx(20.0f * std::log10(0.9f)).margin(0.01f));
 }

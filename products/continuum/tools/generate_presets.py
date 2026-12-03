@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
@@ -376,6 +378,8 @@ def main() -> None:
         out = PRESETS_DIR / f"{stem}.json"
         out.write_text(json.dumps(doc, indent=2) + "\n")
     print(f"Wrote {len(PRESETS)} factory presets to {PRESETS_DIR}")
+    assign_script = Path(__file__).resolve().parent / "assign_macros.py"
+    subprocess.run([sys.executable, str(assign_script), "--rewrite"], check=True)
 
 
 if __name__ == "__main__":

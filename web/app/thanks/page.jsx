@@ -9,8 +9,9 @@ export const metadata = {
   robots: { index: false },
 };
 
-// Polar returns buyers here after checkout. The redirect is not proof of payment (Polar's own
-// email and customer portal are); it only thanks the buyer and counts the completed checkout.
+// Polar returns buyers here after checkout, with ?checkout_id=. The redirect is not proof of
+// payment (Polar's own email and customer portal are); it only thanks the buyer and counts the
+// completed checkout, which a visit without a checkout_id never does.
 export default function ThanksPage() {
   return (
     <main id="main" className="section">
@@ -27,7 +28,7 @@ export default function ThanksPage() {
         <p>
           <Link href="/#install">Install notes</Link>
         </p>
-        <TrackOnce name="checkout_completed" />
+        <TrackOnce name="checkout_completed" param="checkout_id" />
       </div>
     </main>
   );

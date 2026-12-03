@@ -11,6 +11,9 @@
 // what parsing returns gives the same text again.
 #pragma once
 
+#include <hba/core/note_name.h>
+#include <hba/dsp/pitch.h>
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -114,17 +117,12 @@ inline int tierDecimals(double a, int most, std::initializer_list<double> thresh
     return std::max(0, d);
 }
 
-inline constexpr std::array<std::string_view, 12> kNoteNames{"C",  "C#", "D",  "D#", "E",  "F",
-                                                             "F#", "G",  "G#", "A",  "A#", "B"};
-
 // The nearest note's name, or nothing outside MIDI's notes 0..127.
 inline std::string noteName(double hz) {
-    const int midi = static_cast<int>(std::lround(69.0 + 12.0 * std::log2(std::max(hz, 1.0) / 440.0)));
+    const int midi = static_cast<int>(std::lround(hba::dsp::hzToMidi(std::max(hz, 1.0))));
     if (midi < 0 || midi > 127)
         return {};
-    const int pc = ((midi % 12) + 12) % 12;
-    const int octave = midi / 12 - 1;
-    return std::string(kNoteNames[static_cast<std::size_t>(pc)]) + std::to_string(octave);
+    return hba::core::midiNoteName(midi);
 }
 
 inline std::string lowerTrimmed(std::string_view text) {
@@ -167,8 +165,7 @@ inline std::optional<double> noteHz(const std::string& t) {
     const long octave = std::strtol(t.c_str() + i, &end, 10);
     if (end == t.c_str() + i || *end != '\0' || octave < -1 || octave > 9)
         return std::nullopt;
-    const double midi = static_cast<double>((octave + 1) * 12 + pc);
-    return 440.0 * std::exp2((midi - 69.0) / 12.0);
+    return hba::dsp::midiToHz(static_cast<double>((octave + 1) * 12 + pc));
 }
 
 } // namespace value_text_detail

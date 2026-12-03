@@ -1,45 +1,53 @@
-# filter 1 page: drag cutoff tape sideways, vertical, flick; plate drag; token click; double-click reset
-print cutoff1
+# Filter 1's page (the editor opens on it) and its plate on the stage; the preset sets 620 Hz, resonance 0.36.
+expect cutoff1 620 1
+expect res1 0.36 0.001
+# A sideways drag in the response carries the cutoff with the pointer.
 down 650 500
 drag 600 500
 drag 560 500
-print cutoff1
+expect cutoff1 425 5
 up 560 500
 tick 5
-print cutoff1
+expect cutoff1 425 5
+# A press and a drag up in the response set the resonance where the response meets the pointer.
 down 650 560
 drag 650 520
 up 650 520
-print res1
-# flick the resonance tape
+expect res1 0.92 0.01
+# A flick: once released, nothing moves on.
 down 700 560
 drag 690 560
 drag 670 560
 drag 640 560
 up 640 560
 tick 3
-print res1
+expect res1 0.688 0.01
+expect cutoff1 1230 15
 tick 60
-print res1
-# plate drag (bench): filter 1 plate at x=530, y=57+193
+expect res1 0.688 0.01
+expect cutoff1 1230 15
+# The plate: a drag up raises the cutoff; a wheel notch over it nudges the resonance.
 down 530 250
 drag 530 220
-print cutoff1
+expect cutoff1 5817 60
 up 530 220
 wheel 530 250 1
-print res1
-# token click: LP 12 on the filter type row
+expect res1 0.708 0.01
+# A token click: LP 12 on the filter type row.
 down 124 575
 up 124 575
 tick 20
-print filt1Type
+expect filt1Type 1
+# A double-click in the response resets the cutoff and the resonance.
 dbl 650 500
 tick 30
-print cutoff1
-# route to parallel mid-animation
+expect cutoff1 2400 1
+expect res1 0.25 0.001
+# Route to Parallel, mid-animation and after.
 down 262 87
 up 262 87
 tick 8
+expect filterRouting 2
 shot t1-t1-mid.png
 tick 60
 shot t1-t1-end.png

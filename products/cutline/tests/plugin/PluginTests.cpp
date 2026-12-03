@@ -7,8 +7,10 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <set>
 #include <string>
 #include <utility>
@@ -201,6 +203,31 @@ TEST_CASE("State with another root tag, or with no bank, loads the default state
     param->setAttribute("id", "density");
     param->setAttribute("value", 0.9);
     load(noBank);
+}
+
+TEST_CASE("A parameter the session does not carry takes its default, not the instance's value", "[plugin]") {
+    ScopedJuceGui gui;
+    PluginProcessor proc;
+    {
+        PluginModel model(proc);
+        disturb(model);
+        REQUIRE(model.get(ParamId::density) == Approx(0.9f).margin(1e-3f));
+    }
+    // A current session that carries Swing and the bank, but not Density. replaceState itself gives Density its
+    // default: the APVTS appends a PARAM for it, and its child-added listener reads the missing value as the default.
+    juce::XmlElement xml("Cutline");
+    xml.setAttribute("format", 3);
+    xml.setAttribute("grooveBank", toJuce(serialiseGrooveBank(GrooveBank{})));
+    auto* param = xml.createNewChildElement("PARAM");
+    param->setAttribute("id", "swing");
+    param->setAttribute("value", 0.31);
+    juce::MemoryBlock blob;
+    juce::AudioProcessor::copyXmlToBinary(xml, blob);
+    proc.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+
+    PluginModel model(proc);
+    CHECK(model.get(ParamId::swing) == Approx(0.31f).margin(1e-3f));
+    CHECK(model.get(ParamId::density) == Approx(spec(ParamId::density).def).margin(1e-3f));
 }
 
 namespace {
@@ -681,6 +708,29 @@ TEST_CASE("A matrix edit, a rename and a curve stroke are each one undo step", "
     CHECK_FALSE(model.canUndo());
 }
 
+TEST_CASE("A route set outside a matrix edit is its own undo step", "[plugin][host]") {
+    ScopedJuceGui gui;
+    PluginProcessor proc;
+    PluginModel model(proc);
+    const ModRoute route{macroSource(0), destOf(ParamId::density), 0.5f, {}};
+    model.setModRoute(0, route);
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.modRoute(0) == ModRoute{});
+    model.redo();
+    CHECK(model.modRoute(0) == route);
+
+    // Inside a matrix edit, every route it sets is one step.
+    model.beginMatrixEdit();
+    model.setModRoute(1, {macroSource(1), destOf(ParamId::swing), 0.2f, {}});
+    model.setModRoute(2, {macroSource(2), destOf(ParamId::dynamics), 0.3f, {}});
+    model.endMatrixEdit();
+    model.undo();
+    CHECK(model.modRoute(1) == ModRoute{});
+    CHECK(model.modRoute(2) == ModRoute{});
+    CHECK(model.modRoute(0) == route);
+}
+
 TEST_CASE("A macro routed to Density plays, and the engine reports it played", "[plugin][host]") {
     ScopedJuceGui gui;
     PluginProcessor proc;
@@ -726,6 +776,40 @@ TEST_CASE("Playing the pad records no undo step, and Undo or A/B never re-engage
     model.toggleAB();
     model.toggleAB();
     CHECK(model.get(ParamId::padHold) == Approx(0.0f));
+}
+
+TEST_CASE("Loading a preset neither releases nor engages Hold", "[plugin]") {
+    ScopedJuceGui gui;
+    PluginProcessor proc;
+    PluginModel model(proc);
+    model.set(ParamId::padHold, 1.0f);
+    model.set(ParamId::padX, 0.3f);
+    proc.presets.load(0);
+    CHECK(model.get(ParamId::padHold) == Approx(1.0f));
+    CHECK(model.get(ParamId::padX) == Approx(0.3f).margin(1e-3f));
+
+    // A preset that holds Hold (as a user preset saved with Hold engaged once did) does not engage it.
+    model.set(ParamId::padHold, 0.0f);
+    auto& presets = const_cast<std::vector<Preset>&>(proc.presets.all()); // the processor's own, not const
+    presets[0].params[ParamId::padHold] = 1.0f;
+    proc.presets.load(0);
+    CHECK(model.get(ParamId::padHold) == Approx(0.0f));
+}
+
+TEST_CASE("A preset's print is keyed on the values it is drawn from, not only its name and bank", "[plugin]") {
+    ScopedJuceGui gui;
+    PluginProcessor proc;
+    PluginModel model(proc);
+    std::uint64_t before = 0;
+    std::uint64_t after = 0;
+    std::function<std::array<float, 24>()> job;
+    REQUIRE(model.presetPrint(0, before, job));
+    // The same preset saved again under its name, category and bank, with another Density.
+    auto& presets = const_cast<std::vector<Preset>&>(proc.presets.all()); // the processor's own, not const
+    auto& density = presets[0].params[ParamId::density];
+    density = density > 0.5f ? 0.1f : 0.9f;
+    REQUIRE(model.presetPrint(0, after, job));
+    CHECK(after != before);
 }
 
 TEST_CASE("Wheel nudges coalesce into one undo step and a session load clears history", "[plugin]") {
