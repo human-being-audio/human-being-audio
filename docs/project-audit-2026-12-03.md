@@ -476,10 +476,11 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ## Found while fixing
 
-**111. Valence's right-click menu on Filter 1's response opened at about half the click position in the off-screen editor.**
+**111. Valence's right-click menu on Filter 1's response opened at about half the click position in the off-screen editor.** (fixed)
 - Where: Valence's UI harness: a right-click at (700, 585) opened the menu at (350, 295).
 - Not checked in a host. It looks like a display-scale mismatch in the kit's menu placement or in the off-screen harness.
 - Fix: check it in a host on a Retina display, then fix where the scale is lost.
+- Fixed: It was the off-screen harness, not the editor. Without a native window, Visage's `setWindowDimensions` gives the editor the screen's scale but not the top-level frame above it, where `PopupMenu` attaches. On a Retina display a menu was therefore laid out at half scale: at half the click position and cut to the window's top-left quarter. A host's window sets both scales (`addToWindow`). `Shell::openOffscreen` now gives the top level the window's scale, and a screenshot of the same right-click shows the whole menu at the click.
 
 **112. Continuum's automatic Sculpt step does not check for cancel.** (fixed)
 - Fixed: `sculptStereoPhrase` takes the render's cancel check, asks it after the forward FFT and passes it to `renderSculptFromSource`, which asks every 8192 bins; `renderOffline` returns before its first block when it is cancelled during the bake. Tested.
