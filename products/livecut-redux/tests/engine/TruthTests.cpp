@@ -313,7 +313,6 @@ TEST_CASE("Each cut starts where the report places it, reads its block's start, 
         const auto& logged = report.cuts[block.firstCut + cut.cut];
         INFO("cut " << cut.cut << " of the block at " << cut.blockStart << " in the phrase at bar " << cut.phraseBar);
         const auto unitsToBeats = report.beatsPerBar / report.unitsPerBar;
-        const auto samplesPerUnit = unitsToBeats / step;
         // The block starts on the first frame within half a frame of its place: the nearest frame, the earlier
         // one at an exact tie.
         const auto blockPpq = report.startPpq + cut.blockStart * unitsToBeats;
@@ -321,12 +320,11 @@ TEST_CASE("Each cut starts where the report places it, reads its block's start, 
             blockFrame = static_cast<std::int64_t>(std::ceil(blockPpq / step - 0.5));
             CHECK(cut.outputFrame == blockFrame);
         }
-        // Its cuts start at the block's frame plus their place in it rounded to the nearest frame (rounded from the
-        // block's start, so they tile it exactly).
+        // Each of its cuts starts on the frame nearest its own place on the host's timeline, as a block would (the
+        // report's places are floats: 0.05 frame of slack).
         const auto into = static_cast<double>(logged.start) - cut.blockStart;
-        CHECK(std::abs(static_cast<double>(cut.outputFrame - blockFrame) - into * samplesPerUnit) <= 0.5 + 0.05);
         const auto onHost = std::abs(static_cast<double>(cut.outputFrame) - (blockPpq + into * unitsToBeats) / step);
-        CHECK(onHost <= 1.0 + 0.05);
+        CHECK(onHost <= 0.5 + 0.05);
         worstOnHost = std::max(worstOnHost, onHost);
         // Its gain is the report's: centred, its amp (Rush's swell included; a Loops replay's level hold, measured
         // from the loop as it plays, is the engine's alone: Cutter::loopDiagnostics().gains).
@@ -349,7 +347,7 @@ TEST_CASE("Each cut starts where the report places it, reads its block's start, 
             CHECK(cut.gateFrames == cut.frames);
         }
     }
-    CHECK(worstOnHost <= 1.05);
+    CHECK(worstOnHost <= 0.5 + 0.05);
 
     // The phrase playing now flags exactly the cuts that have started.
     lc::PhraseReport now;
@@ -478,7 +476,7 @@ TEST_CASE("Blocks land on the host's units through a tempo step and a tempo ramp
     }
 }
 
-TEST_CASE("Every cut lands within a frame of its host position through a tempo ramp", "[truth]") {
+TEST_CASE("Every cut lands within half a frame of its host position through a tempo ramp", "[truth]") {
     // Each block re-times its cuts exactly as the tempo moves (LivePlayer::setExactRetime), so a cut inside a block
     // starts where the report places it on the host's timeline, not where the block's tempo at its start put it.
     const auto procedure = GENERATE(0, 1, 2, 3, 4, 5);
@@ -515,12 +513,12 @@ TEST_CASE("Every cut lands within a frame of its host position through a tempo r
         const auto off = (rig.hostPpq[frame] - cutPpq) / step;
         INFO("cut " << cut.cut << " of the block at " << cut.blockStart << " in the phrase at bar " << cut.phraseBar
                     << ": " << off << " frames off");
-        CHECK(std::abs(off) <= 1.0);
+        CHECK(std::abs(off) <= 0.5 + 0.05);
         worst = std::max(worst, std::abs(off));
         ++cuts;
     }
     CHECK(cuts > 15); // Loops plays few: a pass is a cut
-    CHECK(worst <= 1.0);
+    CHECK(worst <= 0.5 + 0.05);
 }
 
 TEST_CASE("Block-time modulation plans and plays the same in every buffer size", "[truth]") {

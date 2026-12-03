@@ -17,6 +17,19 @@
 namespace livecut::engine
 {
 
+namespace {
+// A place this close to exactly half a frame is a tie. The host's position carries rounding that depends on its
+// buffer size (a few millionths of a frame at worst); within this the earlier frame always takes the cut, so every
+// buffer size plays the same frames.
+constexpr double tieFrames = 1.0e-4;
+
+// The frame nearest `frames` frames on, the earlier at a tie: the frame a block starting there would start on
+// (Cutter::reached).
+int nearestFrame(double frames) noexcept HBA_NONBLOCKING {
+    return static_cast<int>(std::ceil(frames - 0.5 - tieFrames));
+}
+} // namespace
+
 float fadeEnvelope(int t, int fade, int length) noexcept HBA_NONBLOCKING {
     const auto time = static_cast<double> (t);
     const auto fadeLength = static_cast<double> (fade);
@@ -82,8 +95,8 @@ void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit)
     startBlock (cuts, newSamplesPerUnit, sourceForNextFrame());
 }
 
-void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit,
-                            SourceRegion newSource) noexcept HBA_NONBLOCKING {
+void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit, SourceRegion newSource,
+                            double lead) noexcept HBA_NONBLOCKING {
     source = newSource;
     transform.reset();
     LC_ASSERT(cuts.size() <= maxCutsPerBlock);
@@ -91,9 +104,11 @@ void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit,
     current = 0;
     position = 0;
     exactRetime = false;
-    retimedUnits = 0.0;
-    retimedPosition = 0;
     samplesPerUnit = newSamplesPerUnit;
+    // The first cut starts on this frame, however far within half a frame its place is.
+    lead = std::clamp(lead, -0.5 / samplesPerUnit, 0.5 / samplesPerUnit);
+    retimedUnits = lead;
+    retimedPosition = 0;
 
     auto units = 0.0;
     auto start = 0;
@@ -102,7 +117,7 @@ void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit,
     {
         const auto& cut = cuts[i];
         units += cut.units;
-        const auto end = static_cast<int> (std::lround (units * samplesPerUnit));
+        const auto end = nearestFrame((units - lead) * samplesPerUnit);
         const auto size = end - start;
 
         if (size > 0)
@@ -136,30 +151,45 @@ void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit,
 }
 
 void LivePlayer::setSamplesPerUnit(double newSamplesPerUnit) noexcept HBA_NONBLOCKING {
+    relayout(newSamplesPerUnit, std::nullopt);
+}
+
+void LivePlayer::retime(double newSamplesPerUnit, double unitsIntoBlock) noexcept HBA_NONBLOCKING {
+    relayout(newSamplesPerUnit, unitsIntoBlock);
+}
+
+void LivePlayer::relayout(double newSamplesPerUnit, std::optional<double> unitsIntoBlock) noexcept HBA_NONBLOCKING {
     const auto unchanged = std::abs (newSamplesPerUnit - samplesPerUnit) <= 1.0e-9 * samplesPerUnit;
     const auto exactElapsed = retimedUnits + (position - retimedPosition) / samplesPerUnit;
+    // The host's place for the next frame, in the current cut's units, where it disagrees with the count.
+    std::optional<double> hostElapsed;
+    if (exactRetime && unitsIntoBlock && current < playingCount) {
+        const auto said = *unitsIntoBlock - playing[current].logicalStart;
+        if (std::abs(said - exactElapsed) * newSamplesPerUnit > 1.0e-3)
+            hostElapsed = said;
+    }
 
-    // An unchanged tempo re-times nothing: the exact count keeps its last stretch, so how often a host's buffers
-    // re-time the block (each render context does) never moves a cut by a rounding.
-    if (unchanged)
+    // An unchanged tempo the host agrees with re-times nothing: the exact count keeps its last stretch, so how often
+    // a host's buffers re-time the block (each render context does) never moves a cut by a rounding.
+    if (unchanged && !hostElapsed)
         return;
     if (current >= playingCount) {
         samplesPerUnit = newSamplesPerUnit;
         return;
     }
 
-    // Lay out the rest of the block again in units from the current sample,
-    // rounding cumulatively so the cuts still add up to the block.
+    // Lay out the rest of the block again in units from the current sample, each
+    // cut on the frame nearest its place, so the cuts still add up to the block.
+    ++layouts;
     auto& now = playing[current];
-    const auto elapsedUnits = exactRetime ? exactElapsed : position / samplesPerUnit;
+    const auto elapsedUnits = hostElapsed ? *hostElapsed : exactRetime ? exactElapsed : position / samplesPerUnit;
     if (exactRetime)
     {
         retimedUnits = elapsedUnits;
         retimedPosition = position;
     }
-    const auto samplesFromCutStart = [&] (double unitsFromNow)
-    {
-        return position + static_cast<int> (std::lround (std::max (unitsFromNow, 0.0) * newSamplesPerUnit));
+    const auto samplesFromCutStart = [&](double unitsFromNow) {
+        return position + nearestFrame(std::max(unitsFromNow, 0.0) * newSamplesPerUnit);
     };
 
     const auto soundingUnitsLeft = now.gate * now.units - elapsedUnits;
