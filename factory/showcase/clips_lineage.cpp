@@ -188,13 +188,13 @@ std::vector<float> withLineageDrums(std::vector<float> bass, BreakPattern pat, i
 } // namespace
 
 // ============================================================================
-// LINEAGE 2.0 (6 showcase clips: Gen-3 Strata, Poly 4 Strata, Granular Freeze,
-//              Virus HyperSaw Chili, Bode Gen-3 Warp, and Halftime Strata Ghost)
+// LINEAGE 2.0 (6 showcase clips: Strata HyperSaw, Poly 4 Strata, Granular Freeze,
+//              Virus HyperSaw Chili, Bode Strata Warp, and Halftime Strata Ghost)
 // ============================================================================
 void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path pDir = repoRoot / "products/lineage/presets";
 
-    // 1. Obsidian Crown (Gen-3 Strata flagship, 172 BPM F minor over stepper drums)
+    // 1. Obsidian Crown (Strata flagship, 172 BPM F minor over stepper drums)
     {
         const std::vector<NoteEvent> riff = {
             {0.00, 1.85, 29, 0.96f, 0.0f},  {2.00, 1.35, 32, 0.90f, 0.0f},   {3.50, 0.48, 31, 0.86f, 0.0f},
@@ -204,15 +204,15 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
         };
         auto audio = renderLineageMono(
             pDir / "01-strata-obsidian-crown.json", 172.0, 4, riff, [](ln::Params& p, ln::Engine&, double t) {
-                p[ln::ParamId::macro1] = lerpF(0.0f, 0.42f, 0.5 - 0.5 * std::cos(kTwoPi * t));
-                p[ln::ParamId::macro4] = lerpF(0.0f, 0.38f, smoothStep((t - 0.25) / 0.55));
-                p[ln::ParamId::macro6] = lerpF(0.0f, 0.34f, 0.5 - 0.5 * std::cos(kTwoPi * 2.0 * t));
+                p[ln::ParamId::macro1] = lerpF(0.0f, 0.42f, 0.5 - 0.5 * std::cos(kTwoPi * t));       // Open
+                p[ln::ParamId::macro3] = lerpF(0.0f, 0.45f, smoothStep((t - 0.25) / 0.55));          // Growl
+                p[ln::ParamId::macro6] = lerpF(0.0f, 0.40f, 0.5 - 0.5 * std::cos(kTwoPi * 2.0 * t)); // Scrub
             });
         audio = withLineageDrums(std::move(audio), stepperBreak(172.0), 4, 0.34);
-        emitClip(outDir, "lineage", "01-strata-obsidian-crown", "Obsidian Crown · Gen-3 Strata", "Gen-3 Strata", 172.0,
+        emitClip(outDir, "lineage", "01-strata-obsidian-crown", "Obsidian Crown · Strata", "Gen 2 Strata", 172.0,
                  "F min",
-                 "Flagship Gen-3 Re-Sculpted HyperSaw Strata layer played chromatically over a locked F1 sub with live "
-                 "Open, Notch and Scrub macros",
+                 "HyperSaw reese with its Gen 2 Strata print ping-ponging above 380 Hz over a phase-locked mono sub, "
+                 "with live Open, Growl and Scrub macros",
                  std::move(audio), -13.0);
     }
 
@@ -226,13 +226,13 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
         };
         auto audio = renderLineageChords(
             pDir / "05-strata-poly-cathedral.json", 172.0, 4, prog, [](ln::Params& p, ln::Engine&, double t) {
-                p[ln::ParamId::macro1] = lerpF(0.05f, 0.55f, 0.5 - 0.5 * std::cos(kTwoPi * t));
-                p[ln::ParamId::macro3] = lerpF(0.0f, 0.34f, smoothStep((t - 0.25) / 0.50));
-                p[ln::ParamId::macro5] = lerpF(0.0f, 0.42f, 0.5 - 0.5 * std::cos(kTwoPi * 2.0 * t));
+                p[ln::ParamId::macro1] = lerpF(0.05f, 0.55f, 0.5 - 0.5 * std::cos(kTwoPi * t));      // Open
+                p[ln::ParamId::macro2] = lerpF(0.0f, 0.50f, smoothStep((t - 0.25) / 0.50));          // Choir
+                p[ln::ParamId::macro5] = lerpF(0.0f, 0.42f, 0.5 - 0.5 * std::cos(kTwoPi * 2.0 * t)); // Breathe
             });
         emitClip(outDir, "lineage", "02-strata-poly-choir", "Poly Strata Choir", "Poly 4 Strata", 172.0, "A min",
-                 "Four-voice polyphonic chromatic Hi-Strata chords gliding above an LR4 mono sub locked to each "
-                 "chord’s lowest note",
+                 "Four-voice HyperSaw chords with a Strata print above 500 Hz and a mono sub locked to each chord’s "
+                 "lowest note, with live Open, Choir and Breathe macros",
                  std::move(audio), -13.6);
     }
 
@@ -245,13 +245,13 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
         };
         auto audio = renderLineageMono(
             pDir / "04-strata-glass-freeze.json", 172.0, 4, riff, [](ln::Params& p, ln::Engine&, double t) {
-                p[ln::ParamId::macro2] = lerpF(0.0f, 0.65f, 0.5 - 0.5 * std::cos(kTwoPi * t));
-                p[ln::ParamId::macro1] = lerpF(0.0f, 0.45f, smoothStep((t - 0.2) / 0.6));
+                p[ln::ParamId::macro2] = lerpF(0.0f, 0.65f, 0.5 - 0.5 * std::cos(kTwoPi * t)); // Stretch
+                p[ln::ParamId::macro1] = lerpF(0.0f, 0.45f, smoothStep((t - 0.2) / 0.6));      // Vowel
             });
         emitClip(outDir, "lineage", "03-strata-glass-freeze", "Glass Freeze · Virus Grain", "Granular Freeze", 172.0,
                  "G min",
-                 "Virus Grain formant core captured in dual-Hann Strata Freeze, played chromatically while scanning "
-                 "the frozen harmonic cloud",
+                 "Virus Grain core through an open-vowel formant, its Strata print frozen into grains and re-sculpted, "
+                 "scanned live with the Stretch and Vowel macros",
                  std::move(audio), -13.4);
     }
 
@@ -266,19 +266,19 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
         };
         auto audio = renderLineageMono(
             pDir / "28-virus-hypersaw-chili.json", 172.0, 4, roller, [](ln::Params& p, ln::Engine&, double t) {
-                p[ln::ParamId::macro1] = lerpF(0.0f, 0.48f, 0.5 - 0.5 * std::cos(kTwoPi * t));
-                p[ln::ParamId::macro2] = lerpF(0.0f, 0.42f, smoothStep((t - 0.35) / 0.45));
-                p[ln::ParamId::macro4] = lerpF(0.0f, 0.36f, 0.5 - 0.5 * std::cos(kTwoPi * 2.0 * t));
+                p[ln::ParamId::macro1] = lerpF(0.0f, 0.48f, 0.5 - 0.5 * std::cos(kTwoPi * t));       // Open
+                p[ln::ParamId::macro2] = lerpF(0.0f, 0.42f, smoothStep((t - 0.35) / 0.45));          // Notch
+                p[ln::ParamId::macro4] = lerpF(0.0f, 0.36f, 0.5 - 0.5 * std::cos(kTwoPi * 2.0 * t)); // Sweep
             });
         audio = withLineageDrums(std::move(audio), stepperBreak(172.0), 4, 0.34);
         emitClip(outDir, "lineage", "04-virus-hypersaw-chili", "HyperSaw Chili · Post-P1", "Virus Spice", 172.0,
                  "F min",
-                 "Seven-saw HyperSaw pushed through Post-Pole-1 diode-clipping ladder, Chili ADAA2 Spice and stereo "
-                 "Dual Notch",
+                 "Wide seven-voice HyperSaw through the Post-P1 filter, Chili Spice drive and a slowly swept stereo "
+                 "Dual Notch, with live Open, Notch and Sweep macros",
                  std::move(audio), -13.0);
     }
 
-    // 5. Bode Strata Warp (Gen-3 TZFM + elliptic Hilbert Bode FreqShift + Bounce + Disperse)
+    // 5. Bode Strata Warp (TZFM + slow Hilbert Bode FreqShift + Bounce + Disperse, Strata print on top)
     {
         const std::vector<NoteEvent> neuro = {
             {0.00, 2.75, 29, 0.96f, 0.0f},  {3.00, 0.92, 32, 0.88f, 0.0f}, {4.00, 1.85, 34, 0.92f, -2.0f},
@@ -287,13 +287,12 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
         };
         auto audio = renderLineageMono(
             pDir / "11-strata-bode-warp.json", 172.0, 4, neuro, [](ln::Params& p, ln::Engine&, double t) {
-                p[ln::ParamId::macro1] = lerpF(0.0f, 0.52f, 0.5 - 0.5 * std::cos(kTwoPi * t));
-                p[ln::ParamId::macro2] = lerpF(0.0f, 0.44f, smoothStep((t - 0.25) / 0.55));
+                p[ln::ParamId::macro1] = lerpF(0.0f, 0.30f, 0.5 - 0.5 * std::cos(kTwoPi * t)); // Warp
+                p[ln::ParamId::macro2] = lerpF(0.0f, 0.44f, smoothStep((t - 0.25) / 0.55));    // Metal
             });
-        emitClip(outDir, "lineage", "05-bode-strata-warp", "Bode Strata Warp · Gen-3", "FreqShift Gen-3", 172.0,
-                 "F min",
-                 "Gen-3 TZFM Strata loop swept through elliptic Hilbert Bode frequency shifting, Bounce shaper and "
-                 "6-stage allpass dispersion",
+        emitClip(outDir, "lineage", "05-bode-strata-warp", "Bode Strata Warp", "FreqShift Strata", 172.0, "F min",
+                 "TZFM reese through a slow Bode frequency shift (1.4 Hz at rest), Bounce shaper and allpass "
+                 "dispersion, its Strata print above 320 Hz, with live Warp and Metal macros",
                  std::move(audio), -13.2);
     }
 

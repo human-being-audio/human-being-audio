@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
     if (argc < 2) {
         std::fprintf(stderr, "usage: ln-render [--out <out.wav> | <out.wav>] [--preset <file.json>]\n"
                              "                 [--note <midi>] [--bpm <bpm>] [--bars <n>] [--os <2|4|8>]\n"
-                             "                 [--phrase <bass|melody|chord|stab>]\n");
+                             "                 [--phrase <bass|melody|chord|stab>] [--stats]\n");
         return 2;
     }
 
@@ -31,6 +31,7 @@ int main(int argc, char** argv) {
     double bpm = 172.0;
     int bars = 2;
     int os = 4;
+    bool stats = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg(argv[i]);
@@ -53,6 +54,8 @@ int main(int argc, char** argv) {
             os = std::atoi(argv[++i]);
         else if (arg == "--phrase" && i + 1 < argc)
             phrase = argv[++i];
+        else if (arg == "--stats")
+            stats = true;
         else if (!arg.empty() && arg[0] == '-') {
             std::fprintf(stderr, "unknown option: %.*s\n", static_cast<int>(arg.size()), arg.data());
             return 2;
@@ -171,6 +174,8 @@ int main(int argc, char** argv) {
     std::size_t evIdx = 0;
     const double qPerSample = bpm / (60.0 * kSr);
     int pos = 0;
+    float maxGrDb = 0.0f;
+    int limitedSamples = 0;
     while (pos < total) {
         while (evIdx < events.size() && events[evIdx].sample <= pos) {
             const auto& e = events[evIdx++];
@@ -185,8 +190,15 @@ int main(int argc, char** argv) {
         const int chunk = std::max(1, nextStop - pos);
         eng.process(p, {bpm, static_cast<double>(pos) * qPerSample, true}, left.data() + pos, right.data() + pos,
                     chunk);
+        const float grDb = -eng.telemetry().gainReductionDb;
+        maxGrDb = std::max(maxGrDb, grDb);
+        if (grDb > 1.0f)
+            limitedSamples += chunk;
         pos += chunk;
     }
+    if (stats)
+        std::printf("limiter: max %.2f dB gain reduction, over 1 dB for %.1f%% of the render\n",
+                    static_cast<double>(maxGrDb), 100.0 * static_cast<double>(limitedSamples) / total);
 
     std::vector<float> interleaved(static_cast<std::size_t>(total) * 2u);
     for (int i = 0; i < total; ++i) {
