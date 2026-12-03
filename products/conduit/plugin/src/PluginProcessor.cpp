@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginProcessor.h"
+
+#include "PluginEditor.h"
+
+#include <hba/host/sidechain.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace cd {
+
+namespace {
+const juce::String kQualityId{"quality"};
+
+inline void atomicMax(std::atomic<float>& dst, float value) noexcept {
+    float cur = dst.load(std::memory_order_relaxed);
+    while (value > cur && !dst.compare_exchange_weak(cur, value, std::memory_order_relaxed, std::memory_order_relaxed))
+        ;
+}
+} // namespace
+
+PluginProcessor::PluginProcessor()
+    : AudioProcessor(BusesProperties()
+                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)
+                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "Conduit", makeParameterLayout()), values_(state), curves(state, defaultModCurves()),
+      matrix(state), presets(state, curves, matrix) {
+    state.addParameterListener(kQualityId, this);
+    if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
+        startTimerHz(30);
+}
+
+PluginProcessor::~PluginProcessor() {
+    stopTimer();
+    state.removeParameterListener(kQualityId, this);
+}
+
+void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    const double sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 8000.0, 384000.0) : 48000.0;
+    sampleRate_.store(sr, std::memory_order_relaxed);
+    blockSize_ = std::max(1, samplesPerBlock);
+    standalonePpq_ = 0.0;
+    midiParser_.reset(2.0f);
+    midiState_ = {};
+    heldNotes_ = 0;
+    prepareEngine();
+}
+
+void PluginProcessor::prepareEngine() {
+    const Params params = values_.snapshot();
+    const double sr = sampleRate_.load(std::memory_order_relaxed);
+    engine_.setParams(params);
+    audioCurves_ = curves.all();
+    audioRoutes_ = matrix.routes();
+    engine_.setModCurves(audioCurves_);
+    engine_.setRoutes(audioRoutes_);
+    engine_.prepare(sr, std::min(blockSize_, kMaxSubBlock));
+    for (auto& d : dryDelay_)
+        d.prepare(engine_.latencySamples());
+    setLatencySamples(engine_.latencySamples());
+}
+
+void PluginProcessor::parameterChanged(const juce::String& id, float) {
+    // STRICTLY ATOMIC-ONLY: JUCE can call parameterChanged() synchronously on the real-time audio thread!
+    if (id == kQualityId) {
+        if (!suppressParamPrepare_.load(std::memory_order_acquire))
+            pendingPrepare_.store(true, std::memory_order_release);
+    }
+}
+
+void PluginProcessor::timerCallback() { servicePendingTasks(); }
+
+void PluginProcessor::servicePendingTasks() {
+    if (pendingPrepare_.exchange(false, std::memory_order_acq_rel)) {
+        suspendProcessing(true);
+        prepareEngine();
+        suspendProcessing(false);
+        exporter.invalidate();
+    }
+    if (pendingStateRestore_.exchange(false, std::memory_order_acq_rel)) {
+        history.clearHistory();
+        exporter.invalidate();
+    }
+}
+
+bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
+    const auto& in = layouts.getMainInputChannelSet();
+    const auto& out = layouts.getMainOutputChannelSet();
+    if (in != out)
+        return false;
+    if (in != juce::AudioChannelSet::stereo() && in != juce::AudioChannelSet::mono())
+        return false;
+    if (layouts.inputBuses.size() > 1) {
+        const auto& sc = layouts.getChannelSet(true, 1);
+        if (!sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo())
+            return false;
+    }
+    return true;
+}
+
+TransportState PluginProcessor::readTransport(int numSamples) {
+    TransportState tr;
+    if (const auto* playHead = getPlayHead()) {
+        if (const auto pos = playHead->getPosition()) {
+            const double rawBpm = pos->getBpm().orFallback(tr.bpm);
+            tr.bpm = std::isfinite(rawBpm) ? std::clamp(rawBpm, 20.0, 320.0) : 128.0;
+            const auto ppq = pos->getPpqPosition();
+            const double rawPpq = ppq.orFallback(0.0);
+            tr.hasPpq = ppq.hasValue() && std::isfinite(rawPpq);
+            tr.ppq = tr.hasPpq ? rawPpq : 0.0;
+            tr.playing = pos->getIsPlaying();
+            lastBpm_.store(tr.bpm, std::memory_order_relaxed);
+            return tr;
+        }
+    }
+    if (wrapperType == wrapperType_Standalone) {
+        tr.bpm = 128.0;
+        tr.ppq = standalonePpq_;
+        tr.hasPpq = true;
+        tr.playing = true;
+        standalonePpq_ +=
+            (tr.bpm / 60.0 / sampleRate_.load(std::memory_order_relaxed)) * static_cast<double>(numSamples);
+        lastBpm_.store(tr.bpm, std::memory_order_relaxed);
+    }
+    return tr;
+}
+
+void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
+    struct Sink {
+        MidiState& state;
+        int& held;
+        void onNoteOn(int note, float) noexcept {
+            state.lastNote = std::clamp(note, 0, 127);
+            state.gate = true;
+            state.noteOn = true;
+            ++held;
+        }
+        void onNoteOff(int) noexcept {
+            held = std::max(0, held - 1);
+            if (held == 0)
+                state.gate = false;
+        }
+        void onPitchBend(float) noexcept {}
+        void onPitchBendRange(float) noexcept {}
+        void onModWheel(float norm01) noexcept { state.wheel = std::clamp(norm01, 0.0f, 1.0f); }
+        void onSustain(bool) noexcept {}
+        void onTimbre(float) noexcept {}
+        void onChannelPressure(float norm01) noexcept { state.pressure = std::clamp(norm01, 0.0f, 1.0f); }
+        void onPolyAftertouch(int, float norm01) noexcept { state.pressure = std::clamp(norm01, 0.0f, 1.0f); }
+        void onResetControllers() noexcept {
+            state.wheel = 0.0f;
+            state.pressure = 0.0f;
+            state.gate = false;
+            held = 0;
+        }
+        void onAllNotesOff() noexcept {
+            state.gate = false;
+            held = 0;
+        }
+    };
+    midiParser_.process(message, Sink{midiState_, heldNotes_});
+}
+
+void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool bypassed) {
+    auto mainBus = getBusBuffer(buffer, true, 0);
+    const int channels = std::min(mainBus.getNumChannels(), static_cast<int>(dryDelay_.size()));
+    for (int ch = 0; ch < channels; ++ch) {
+        auto& d = dryDelay_[static_cast<std::size_t>(ch)];
+        auto* data = mainBus.getWritePointer(ch);
+        for (int i = 0; i < mainBus.getNumSamples(); ++i) {
+            const float dry = d.process(data[i]);
+            if (bypassed)
+                data[i] = dry;
+        }
+    }
+}
+
+void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    juce::ScopedNoDenormals noDenormals;
+    wasBypassed_ = true;
+    advanceDryDelay(buffer, true);
+    for (const auto event : midi)
+        if (event.numBytes <= 3)
+            handleMidi(event.getMessage());
+    midi.clear();
+
+    // Clear live meters and publish an idle telemetry snapshot so bypassed UI displays don't freeze on stale peaks.
+    meterPeakL_.store(0.0f, std::memory_order_relaxed);
+    meterPeakR_.store(0.0f, std::memory_order_relaxed);
+    meterGrDb_.store(0.0f, std::memory_order_relaxed);
+    EngineTelemetry idle{};
+    idle.sampleRate = sampleRate_.load(std::memory_order_relaxed);
+    idle.bpm = lastBpm_.load(std::memory_order_relaxed);
+    idle.osFactor = engine_.telemetry().osFactor;
+    idle.latencySamples = engine_.latencySamples();
+    telemetry_.publish(idle);
+    liveTelemetry_.store(true, std::memory_order_release);
+}
+
+void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    juce::ScopedNoDenormals noDenormals;
+    const int numSamples = buffer.getNumSamples();
+    if (numSamples <= 0)
+        return;
+
+    if (wasBypassed_) {
+        engine_.reset();
+        wasBypassed_ = false;
+    }
+
+    midiState_.noteOn = false;
+    for (const auto event : midi)
+        if (event.numBytes <= 3)
+            handleMidi(event.getMessage());
+    midi.clear();
+
+    if (curves.pull(audioCurves_))
+        engine_.setModCurves(audioCurves_);
+    if (matrix.pull(audioRoutes_))
+        engine_.setRoutes(audioRoutes_);
+
+    advanceDryDelay(buffer, false);
+
+    auto mainBus = getBusBuffer(buffer, true, 0);
+    const int mainCh = mainBus.getNumChannels();
+    if (mainCh <= 0)
+        return;
+
+    // Read active sidechain input bus (inputBus = 1) safely with zero allocation.
+    const float* scBaseL = nullptr;
+    const float* scBaseR = nullptr;
+    const bool hasSc = hba::host::getSidechainPointers(*this, buffer, scBaseL, scBaseR, 1);
+
+    const Params params = values_.snapshot();
+    engine_.setParams(params);
+
+    const TransportState baseTr = readTransport(numSamples);
+    const double sr = sampleRate_.load(std::memory_order_relaxed);
+    const double beatsPerSample = (std::clamp(baseTr.bpm, 20.0, 320.0) / 60.0) / std::max(sr, 8000.0);
+
+    float* baseL = mainBus.getWritePointer(0);
+    float* baseR = mainCh > 1 ? mainBus.getWritePointer(1) : nullptr;
+
+    float hostPeakL = 0.0f;
+    float hostPeakR = 0.0f;
+    float hostMaxGrDb = 0.0f;
+    double hostRmsSq = 0.0;
+
+    for (int offset = 0; offset < numSamples; offset += kMaxSubBlock) {
+        const int chunk = std::min(kMaxSubBlock, numSamples - offset);
+        TransportState tr = baseTr;
+        if (tr.playing)
+            tr.ppq = baseTr.ppq + static_cast<double>(offset) * beatsPerSample;
+
+        MidiState chunkMidi = midiState_;
+        chunkMidi.noteOn = (offset == 0) && midiState_.noteOn;
+
+        float* leftPtr = baseL + offset;
+        float* rightPtr = baseR != nullptr ? (baseR + offset) : monoScratchR_.data();
+        if (baseR == nullptr)
+            std::memcpy(monoScratchR_.data(), leftPtr, static_cast<std::size_t>(chunk) * sizeof(float));
+
+        const float* scL = hasSc ? (scBaseL + offset) : nullptr;
+        const float* scR = hasSc ? (scBaseR + offset) : nullptr;
+
+        engine_.process(leftPtr, rightPtr, leftPtr, rightPtr, chunk, tr, chunkMidi, scL, scR);
+
+        const auto& chunkTel = engine_.telemetry();
+        hostPeakL = std::max(hostPeakL, chunkTel.outPeakL);
+        hostPeakR = std::max(hostPeakR, chunkTel.outPeakR);
+        hostMaxGrDb = std::max(hostMaxGrDb, chunkTel.gainReductionDb);
+        hostRmsSq += static_cast<double>(chunkTel.rms) * static_cast<double>(chunkTel.rms) * static_cast<double>(chunk);
+
+        if (baseR == nullptr) {
+            for (int i = 0; i < chunk; ++i)
+                leftPtr[i] = 0.5f * (leftPtr[i] + rightPtr[i]);
+        }
+    }
+
+    auto snap = engine_.telemetry();
+    snap.outPeakL = hostPeakL;
+    snap.outPeakR = hostPeakR;
+    snap.gainReductionDb = hostMaxGrDb;
+    snap.rms = static_cast<float>(std::sqrt(hostRmsSq / std::max(1.0, static_cast<double>(numSamples))));
+    snap.sounding = snap.rms > 1.0e-4f || params.choice(ParamId::auditionScene) != 0;
+    atomicMax(meterPeakL_, hostPeakL);
+    atomicMax(meterPeakR_, hostPeakR);
+    atomicMax(meterGrDb_, hostMaxGrDb);
+    telemetry_.publish(snap);
+    liveTelemetry_.store(true, std::memory_order_release);
+}
+
+juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
+
+void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
+    auto copy = state.copyState();
+    if (auto xml = copy.createXml())
+        copyXmlToBinary(*xml, destination);
+}
+
+void PluginProcessor::setStateInformation(const void* data, int size) {
+    if (auto xml = getXmlFromBinary(data, size)) {
+        if (xml->hasTagName(state.state.getType())) {
+            auto tree = juce::ValueTree::fromXml(*xml);
+            const std::string restoredPreset = tree.hasProperty("ConduitPresetName")
+                                                   ? tree.getProperty("ConduitPresetName").toString().toStdString()
+                                                   : std::string{};
+
+            suppressParamPrepare_.store(true, std::memory_order_release);
+            state.replaceState(tree);
+            suppressParamPrepare_.store(false, std::memory_order_release);
+
+            curves.reloadFromState();
+            matrix.reloadFromState();
+            if (!restoredPreset.empty())
+                presets.setCurrentName(restoredPreset, false);
+
+            pendingPrepare_.store(true, std::memory_order_release);
+            pendingStateRestore_.store(true, std::memory_order_release);
+
+            auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+            if (mm == nullptr || mm->isThisTheMessageThread())
+                servicePendingTasks();
+        }
+    }
+}
+
+} // namespace cd
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new cd::PluginProcessor(); }

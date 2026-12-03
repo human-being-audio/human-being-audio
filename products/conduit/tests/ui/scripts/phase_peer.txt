@@ -1,0 +1,36 @@
+# Conduit top strip Delta & Monitor toggles plus Sub Phase and Master controls verification.
+focus 0 0
+note on
+tick 10
+
+# Toggle Monitor Key (x=395, y=82) and Delta Listen (x=466, y=82)
+down 395 82
+up 395 82
+tick 6
+expect monitorTrigger 1.0 0.01
+down 466 82
+up 466 82
+tick 6
+expect deltaListen 1.0 0.01
+
+# Toggle both back off
+down 466 82
+up 466 82
+tick 6
+expect deltaListen 0.0 0.01
+down 395 82
+up 395 82
+tick 6
+expect monitorTrigger 0.0 0.01
+
+# Sweep Sub Phase & Master views cleanly
+focus 2 0
+tick 10
+set subLock 1.0
+tick 10
+focus 5 0
+tick 10
+set filterHz 2400.0
+tick 10
+note off
+tick 20
