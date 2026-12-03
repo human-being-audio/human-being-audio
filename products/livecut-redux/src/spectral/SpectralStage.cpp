@@ -1,25 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "SpectralStage.h"
-#include <chrono>
 #include <cmath>
 #include <limits>
-#include <stdexcept>
-#include <thread>
 #include <vector>
-
-#if __has_cpp_attribute(clang::nonblocking)
-#define LC_NONBLOCKING_UNLESS(blocking) [[clang::nonblocking(!(blocking))]]
-#else
-#define LC_NONBLOCKING_UNLESS(blocking)
-#endif
 
 namespace livecut::spectral
 {
 namespace
 {
-constexpr std::size_t chunkFrames = 64;
-Availability availability (SpectralState s)
-{
+Availability availability(SpectralState s) noexcept HBA_NONBLOCKING {
     switch (s)
     {
     case SpectralState::waiting:
@@ -29,7 +18,7 @@ Availability availability (SpectralState s)
     case SpectralState::ready:
         return Availability::ready;
     }
-    throw std::logic_error ("Unknown spectral availability");
+    return Availability::waiting;
 }
 bool finiteRange (double v, double low, double high) noexcept
 {
@@ -61,97 +50,46 @@ bool validPacket (const Packet &p) noexcept
     // endRenderContext emits completion only, at exclusive sourceFrame+1.
     return p.after.count == 0 || p.after.items[0].kind == EventKind::phraseCompleted;
 }
-template <class Item> struct Ring
-{
-    explicit Ring (std::size_t capacity) : items (capacity) {}
-    Item *producer () noexcept
-    {
-        const auto head = written.load (std::memory_order_relaxed);
-        return head - read.load (std::memory_order_acquire) < items.size () ? &items[static_cast<std::size_t> (head % items.size ())]
-                                                                            : nullptr;
-    }
-    void publish () noexcept
-    {
-        written.fetch_add (1, std::memory_order_release);
-    }
-    const Item *consumer () const noexcept
-    {
-        const auto tail = read.load (std::memory_order_relaxed);
-        return tail < written.load (std::memory_order_acquire) ? &items[static_cast<std::size_t> (tail % items.size ())] : nullptr;
-    }
-    void consume () noexcept
-    {
-        read.fetch_add (1, std::memory_order_release);
-    }
-    std::vector<Item> items;
-    alignas (64) std::atomic<std::uint64_t> written{0};
-    alignas (64) std::atomic<std::uint64_t> read{0};
-};
 } // namespace
 struct StopHandle::State
 {
     std::atomic<bool> stopping{false};
-    std::atomic<std::uint64_t> progress{0};
 };
 StopHandle::StopHandle (std::shared_ptr<State> s) : state (std::move (s)) {}
 void StopHandle::requestStop () const noexcept
 {
-    if (!state)
-        return;
-    state->stopping.store (true, std::memory_order_release);
-    state->progress.fetch_add (1, std::memory_order_release);
-    state->progress.notify_all ();
+    if (state)
+        state->stopping.store(true, std::memory_order_release);
 }
 bool StopHandle::requested () const noexcept
 {
     return state && state->stopping.load (std::memory_order_acquire);
 }
+// The audio thread runs the kernel itself, so a result is never missing when due, whatever the host's block sizes
+// or render speed: a realtime callback renders what an offline one does, sample for sample. The kernel takes each
+// frame as soon as it is free; the work of a window (two FFTs a channel and the bins between) is sliced and paced
+// to twice its average rate, so it spreads over the hop rather than landing in one callback. Whatever the pace
+// leaves undone when a result falls due (the guard's end) is done then.
 struct Stage::Impl
 {
-    struct InputFrame
-    {
+    // One frame: its input until the kernel takes it, then its wet result until it is due.
+    struct Slot {
         Frame processed;
         std::uint64_t epoch = 1;
         Wola::Controls controls;
-    };
-    struct WetFrame
-    {
         Frame wet;
         std::int64_t source = -1;
-        std::uint64_t epoch = 0;
+        std::uint64_t outputEpoch = 0;
         Availability state = Availability::waiting;
     };
-    struct InputChunk
-    {
-        std::int64_t first = 0;
-        std::array<InputFrame, chunkFrames> frames;
-    };
-    struct OutputChunk
-    {
-        std::int64_t first = 0;
-        std::array<WetFrame, chunkFrames> frames;
-    };
-    explicit Impl (Preparation p)
-        : prepared (p), config (Configuration::prepare (p.sampleRate, 4096)), guard (config.size),
-          kernel (p.enabled ? std::make_unique<Wola> (p.sampleRate, 4096) : nullptr),
-          input (!p.enabled                                          ? 0
-                 : p.testHooks && p.testHooks->inputCapacityOverride ? p.testHooks->inputCapacityOverride
-                                                                     : static_cast<std::size_t> (guard) / chunkFrames + 8),
-          output (p.enabled ? static_cast<std::size_t> (guard) / chunkFrames + 4 : 0),
-          metadata (p.enabled ? static_cast<std::size_t> (config.size + guard) : 0),
-          workerEpochs (p.enabled ? static_cast<std::size_t> (config.size) : 0)
-    {
-        if (p.testHooks && p.testHooks->inputCapacityOverride > 8192)
-            throw std::invalid_argument ("Input capacity exceeds preparation bound");
-        if (p.enabled)
-            thread = std::thread ([this] { run (); });
-    }
-    ~Impl ()
-    {
-        stop ();
-        if (thread.joinable ())
-            thread.join ();
-    }
+    explicit Impl(Preparation p)
+        : prepared(p), config(Configuration::prepare(p.sampleRate, 4096)), guard(config.size),
+          kernel(p.enabled ? std::make_unique<Wola>(p.sampleRate, 4096) : nullptr),
+          // A frame's slot is live from its packet until its result is read, guard frames later.
+          slots(p.enabled ? static_cast<std::size_t>(guard) + 1 : 0),
+          metadata(p.enabled ? static_cast<std::size_t>(config.size + guard) : 0),
+          kernelEpochs(p.enabled ? static_cast<std::size_t>(config.size) : 0),
+          pace(kernel ? 2 * kernel->slicesPerWindow() : 0) {}
     Fault fault () const noexcept
     {
         const auto f = failure.load (std::memory_order_acquire);
@@ -163,37 +101,75 @@ struct Stage::Impl
     }
     void fail (Fault f) noexcept
     {
-        auto expected = Fault::none;
-        failure.compare_exchange_strong (expected, f, std::memory_order_acq_rel);
-        // No notify on producer fault: real-time fault paths only publish atomics.
-        // Worker exit notifies offline waiters; offline producer faults return directly.
+        auto none = Fault::none;
+        failure.compare_exchange_strong(none, f, std::memory_order_acq_rel);
     }
-    void advanceProgress () noexcept
-    {
-        cancellation.state->progress.fetch_add (1, std::memory_order_release);
-        cancellation.state->progress.notify_all ();
-    }
-    void stop () noexcept
-    {
-        cancellation.requestStop ();
-    }
-    void waitProgress (std::uint64_t observed) noexcept
-    {
-        // Only explicit offline producer paths reach this function.
-        waits.fetch_add (1, std::memory_order_relaxed);
-        if (prepared.testHooks) prepared.testHooks->offlineWaitsObserved.fetch_add (1, std::memory_order_release);
-        cancellation.state->progress.wait (observed, std::memory_order_acquire);
-    }
-    Result gated () const noexcept
-    {
+    Result gated() const noexcept {
         Result r;
-        r.fault = fault ();
+        r.fault = fault();
         r.recoveryRequired = r.fault != Fault::none;
         return r;
     }
-    // The audio-thread half of Stage::process. The real-time instantiation is
-    // checked nonblocking; only the offline one may wait for worker progress.
-    template <bool Offline> Result processPacket(const Packet& p) noexcept LC_NONBLOCKING_UNLESS(Offline) {
+    Slot& slot(std::int64_t frame) noexcept {
+        return slots[static_cast<std::size_t>(frame % static_cast<std::int64_t>(slots.size()))];
+    }
+    // The kernel takes the frame at the cursor. A new epoch first queues the old one's closing windows and its own
+    // reset, and the frame waits for them. False on a kernel failure.
+    bool feed() noexcept HBA_NONBLOCKING {
+        auto& frame = slot(cursor);
+        // Close the admitted old suffix under its own controls. A request on the first new-epoch frame applies
+        // only after that closure.
+        if (frame.epoch != epoch) {
+            if (!kernel->startEpoch(frame.epoch))
+                return false; // unordered epochs
+            epoch = frame.epoch;
+            return true;
+        }
+        if (frame.controls.freeze != active.freeze || frame.controls.smearMs < active.smearMs ||
+            frame.controls.smearMs > active.smearMs) {
+            if (!kernel->setControls(frame.controls))
+                return false;
+            active = frame.controls;
+        }
+        const auto kernelSlot = static_cast<std::size_t>(cursor % config.size);
+        const auto outputEpoch = kernelEpochs[kernelSlot];
+        kernelEpochs[kernelSlot] = epoch;
+        frame.wet = kernel->advance(frame.processed);
+        frame.source = cursor - config.size;
+        frame.outputEpoch = outputEpoch;
+        if (frame.source >= 0 && prepared.testHooks && prepared.testHooks->corruptOutput.exchange(false))
+            ++frame.source;
+        const auto& diagnostics = kernel->diagnostics();
+        frame.state = availability(diagnostics.outputState);
+        ++cursor;
+        // The overlap-add's owner must be the delayed source's epoch, and the output finite.
+        return (diagnostics.outputEpoch == 0 || diagnostics.outputEpoch == outputEpoch) &&
+               std::isfinite(frame.wet.left) && std::isfinite(frame.wet.right);
+    }
+    // The kernel's work for this packet: every frame up to `newest` in as soon as the kernel is free, and slices
+    // paced by credit, unless the result for `due` isn't done yet. False on a kernel failure.
+    bool work(std::int64_t newest, std::int64_t due) noexcept HBA_NONBLOCKING {
+        credit += pace;
+        for (;;) {
+            if (kernel->idle()) {
+                if (cursor > newest) {
+                    credit = 0; // no saving up while idle
+                    return true;
+                }
+                if (!feed())
+                    return false;
+                continue;
+            }
+            if (cursor > due) {
+                if (credit < config.hop)
+                    return true;
+                credit -= config.hop;
+            } else
+                ++urgent;
+            kernel->slice();
+        }
+    }
+    Result processPacket(const Packet& p) noexcept HBA_NONBLOCKING {
         const auto latency = prepared.enabled ? config.size + guard : 0;
         if (!callbackOpen) {
             fail(Fault::callbackContract);
@@ -216,212 +192,58 @@ struct Stage::Impl
             r.valid = true;
             return r;
         }
-        if (!writing)
-            for (;;) {
-                const auto observed = cancellation.state->progress.load(std::memory_order_acquire);
-                writing = input.producer();
-                if (writing)
-                    break;
-                if constexpr (Offline) {
-                    if (!healthy())
-                        return gated();
-                    waitProgress(observed);
-                } else {
-                    fail(Fault::inputAdmission);
-                    return gated();
-                }
-            }
-        if (writeOffset == 0)
-            writing->first = nextFrame;
-        writing->frames[writeOffset++] = {p.processed, p.epoch, {p.spectral.freeze, p.spectral.smearMs}};
-        if (writeOffset == chunkFrames) {
-            input.publish();
-            writing = nullptr;
-            writeOffset = 0;
-            publishedFrames = static_cast<std::uint64_t>(nextFrame + 1);
+        auto& input = slot(nextFrame);
+        input.processed = p.processed;
+        input.epoch = p.epoch;
+        input.controls = {p.spectral.freeze, p.spectral.smearMs};
+        const auto due = nextFrame - guard; // the frame whose result is read now; negative: none yet
+        if (!work(nextFrame, due)) {
+            fail(Fault::kernelFailure);
+            return gated();
         }
-        const auto slot = static_cast<std::size_t>(nextFrame % latency);
+        const auto metadataSlot = static_cast<std::size_t>(nextFrame % latency);
         Result result;
         if (nextFrame >= latency) {
-            result.packet = metadata[slot];
+            result.packet = metadata[metadataSlot];
             result.valid = true;
         }
-        metadata[slot] = p;
-        if (nextFrame >= guard) {
-            const auto expected = nextFrame - guard;
-            if (!reading) {
-                for (;;) {
-                    const auto observed = cancellation.state->progress.load(std::memory_order_acquire);
-                    reading = output.consumer();
-                    if (reading)
-                        break;
-                    if constexpr (Offline) {
-                        if (!healthy())
-                            return gated();
-                        waitProgress(observed);
-                    } else {
-                        fail(Fault::deadline);
-                        return gated();
-                    }
-                }
-                if (reading->first != expected) {
-                    fail(Fault::staleResult);
-                    return gated();
-                }
-            }
-            if (reading->first + static_cast<std::int64_t>(readOffset) != expected) {
+        metadata[metadataSlot] = p;
+        if (result.valid) {
+            const auto& wet = slot(due);
+            if (wet.source != result.packet.sourceFrame || wet.outputEpoch != result.packet.epoch ||
+                result.packet.sourceFrame != nextFrame - latency) {
                 fail(Fault::staleResult);
                 return gated();
             }
-            const auto& wet = reading->frames[readOffset++];
-            if (result.valid) {
-                if (wet.source != result.packet.sourceFrame || wet.epoch != result.packet.epoch ||
-                    result.packet.sourceFrame != nextFrame - latency) {
-                    fail(Fault::staleResult);
-                    return gated();
-                }
-                result.spectralWet = wet.wet;
-                result.availability = wet.state;
-            }
-            if (readOffset == chunkFrames) {
-                output.consume();
-                reading = nullptr;
-                readOffset = 0;
-            }
+            result.spectralWet = wet.wet;
+            result.availability = wet.state;
         }
         ++nextFrame;
         return healthy() ? result : gated();
     }
-    void run () noexcept
-    {
-        Wola::Controls active;
-        std::int64_t expected = 0;
-        std::uint64_t epoch = 1;
-        unsigned idleSpins = 0;
-        try
-        {
-            while (healthy ())
-            {
-                auto *hooks = prepared.testHooks;
-                if (hooks && hooks->pause.load (std::memory_order_acquire))
-                {
-                    const auto sleepUs = idleSpins < 16 ? 50 : (idleSpins < 64 ? 200 : 1000);
-                    if (idleSpins < 64)
-                        ++idleSpins;
-                    std::this_thread::sleep_for(std::chrono::microseconds(sleepUs));
-                    continue;
-                }
-                const auto *source = input.consumer ();
-                auto *destination = output.producer ();
-                if (!source || !destination)
-                {
-                    const auto sleepUs = idleSpins < 16 ? 50 : (idleSpins < 64 ? 200 : 1000);
-                    if (idleSpins < 64)
-                        ++idleSpins;
-                    std::this_thread::sleep_for(std::chrono::microseconds(sleepUs));
-                    continue;
-                }
-                idleSpins = 0;
-                if (source->first != expected)
-                {
-                    fail (Fault::workerFailure);
-                    break;
-                }
-                if (hooks)
-                {
-                    auto at = hooks->delayAtInputFrame.load (std::memory_order_acquire);
-                    if (at == expected && hooks->delayAtInputFrame.compare_exchange_strong (at, -1))
-                    {
-                        const auto until = std::chrono::steady_clock::now () + std::chrono::microseconds (hooks->delayMicroseconds.load ());
-                        while (healthy () && std::chrono::steady_clock::now () < until)
-                            std::this_thread::sleep_for (std::chrono::microseconds (50));
-                    }
-                }
-                destination->first = expected;
-                if (hooks && hooks->corruptOutput.exchange (false))
-                    ++destination->first;
-                bool finished = true;
-                for (std::size_t i = 0; i < chunkFrames; ++i)
-                {
-                    if (!healthy ())
-                    {
-                        finished = false;
-                        break;
-                    }
-                    const auto &frame = source->frames[i];
-                    // Close the admitted old suffix under its own controls.
-                    // A request on the first new-epoch frame applies only after
-                    // beginEpoch has completed that prior epoch's closure.
-                    if (frame.epoch != epoch)
-                    {
-                        if (!kernel->beginEpoch (frame.epoch))
-                            throw std::logic_error ("Unordered spectral epoch");
-                        epoch = frame.epoch;
-                    }
-                    if (frame.controls.freeze != active.freeze || frame.controls.smearMs < active.smearMs ||
-                        frame.controls.smearMs > active.smearMs) {
-                        kernel->setControls (frame.controls);
-                        active = frame.controls;
-                    }
-                    const auto absolute = expected + static_cast<std::int64_t> (i);
-                    const auto slot = static_cast<std::size_t> (absolute % config.size);
-                    const auto outputEpoch = workerEpochs[slot];
-                    workerEpochs[slot] = epoch;
-                    auto &result = destination->frames[i];
-                    result.wet = kernel->process (frame.processed);
-                    result.source = absolute - config.size;
-                    result.epoch = outputEpoch;
-                    const auto &diagnostics = kernel->diagnostics ();
-                    result.state = availability (diagnostics.outputState);
-                    if (diagnostics.outputEpoch != 0 && diagnostics.outputEpoch != outputEpoch)
-                        throw std::logic_error ("OLA ownership differs from delayed source epoch");
-                    if (!std::isfinite (result.wet.left) || !std::isfinite (result.wet.right))
-                        throw std::runtime_error ("Non-finite spectral output");
-                }
-                if (!finished)
-                    break;
-                expected += static_cast<std::int64_t> (chunkFrames);
-                output.publish ();
-                input.consume ();
-                processedFrames.store (static_cast<std::uint64_t> (expected), std::memory_order_release);
-                advanceProgress ();
-            }
-        }
-        catch (...)
-        {
-            fail (Fault::workerFailure);
-        }
-        advanceProgress ();
-    }
     Preparation prepared;
     Configuration config;
     int guard;
-    std::unique_ptr<Wola> kernel; // exclusively worker-owned after construction
-    Ring<InputChunk> input;
-    Ring<OutputChunk> output;
-    std::vector<Packet> metadata;            // audio-owned, fixed Ds slots
-    std::vector<std::uint64_t> workerEpochs; // worker-owned, fixed N slots
+    std::unique_ptr<Wola> kernel;
+    std::vector<Slot> slots;                 // fixed guard + 1 frames
+    std::vector<Packet> metadata;            // fixed Ds slots
+    std::vector<std::uint64_t> kernelEpochs; // the epoch of each of the kernel's last N frames
+    Wola::Controls active;                   // the kernel's
+    std::uint64_t epoch = 1;                 // the kernel's
+    std::int64_t cursor = 0;                 // the next frame the kernel takes
+    std::int64_t pace, credit = 0;           // slices a frame earns, in hop units, and the credit unspent
+    std::uint64_t urgent = 0;                // slices done unpaced because a result was due
     std::atomic<Fault> failure{Fault::none};
-    StopHandle cancellation{std::make_shared<StopHandle::State> ()};
-    std::atomic<std::uint64_t> processedFrames{0}, waits{0};
-    std::thread thread;
-    InputChunk *writing = nullptr;
-    const OutputChunk *reading = nullptr;
-    std::size_t writeOffset = 0, readOffset = 0;
+    StopHandle cancellation{std::make_shared<StopHandle::State>()};
     std::int64_t nextFrame = 0;
-    std::uint64_t publishedFrames = 0, lastEpoch = 0;
-    Execution execution = Execution::realtime;
+    std::uint64_t lastEpoch = 0;
     bool callbackOpen = false;
 };
-static_assert (std::atomic<std::uint64_t>::is_always_lock_free);
 static_assert (std::atomic<bool>::is_always_lock_free);
 static_assert (std::atomic<Fault>::is_always_lock_free);
 Stage::Stage (Preparation p) : impl (std::make_unique<Impl> (p)) {}
 Stage::~Stage () = default;
-void Stage::requestStop () noexcept
-{
-    impl->stop ();
-}
+void Stage::requestStop() noexcept { impl->cancellation.requestStop(); }
 StopHandle Stage::stopHandle () const
 {
     return impl->cancellation;
@@ -442,10 +264,7 @@ const Configuration &Stage::configuration () const noexcept
 {
     return impl->config;
 }
-std::uint64_t Stage::offlineWaits () const noexcept
-{
-    return impl->waits.load (std::memory_order_relaxed);
-}
+std::uint64_t Stage::urgentSlices() const noexcept { return impl->urgent; }
 void Stage::beginCallback (Execution e) noexcept
 {
     auto &state = *impl;
@@ -454,15 +273,9 @@ void Stage::beginCallback (Execution e) noexcept
         state.fail (Fault::callbackContract);
         return;
     }
-    state.execution = e;
     state.callbackOpen = true;
 }
-Result Stage::process (const Packet &p) noexcept
-{
-    // Real-time callbacks never wait: a full input ring or a late worker is a fault.
-    // Only an explicit offline callback may block until the worker catches up.
-    return impl->execution == Execution::offline ? impl->processPacket<true>(p) : impl->processPacket<false>(p);
-}
+Result Stage::process(const Packet& p) noexcept { return impl->processPacket(p); }
 void Stage::endCallback () noexcept
 {
     auto &state = *impl;
@@ -471,22 +284,14 @@ void Stage::endCallback () noexcept
         state.fail (Fault::callbackContract);
         return;
     }
-    if (state.prepared.enabled && state.execution == Execution::offline)
-        while (state.healthy ())
-        {
-            const auto observed = state.cancellation.state->progress.load (std::memory_order_acquire);
-            if (state.processedFrames.load (std::memory_order_acquire) >= state.publishedFrames)
-                break;
-            state.waitProgress (observed);
-        }
     state.callbackOpen = false;
 }
 std::size_t Stage::explicitStorageBytes () const noexcept
 {
     const auto &s = *impl;
-    return sizeof (*this) + sizeof (Impl) + sizeof (StopHandle::State) + s.input.items.capacity () * sizeof (Impl::InputChunk) +
-           s.output.items.capacity () * sizeof (Impl::OutputChunk) + s.metadata.capacity () * sizeof (Packet) +
-           s.workerEpochs.capacity () * sizeof (std::uint64_t) + (s.kernel ? s.kernel->explicitStorageBytes () : 0);
+    return sizeof(*this) + sizeof(Impl) + sizeof(StopHandle::State) + s.slots.capacity() * sizeof(Impl::Slot) +
+           s.metadata.capacity() * sizeof(Packet) + s.kernelEpochs.capacity() * sizeof(std::uint64_t) +
+           (s.kernel ? s.kernel->explicitStorageBytes() : 0);
 }
 Frame Result::localWet () const noexcept
 {

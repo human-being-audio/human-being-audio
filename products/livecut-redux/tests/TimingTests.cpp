@@ -66,6 +66,8 @@ struct Setup {
     bool spectral = false;
     int procedure = 0; // lc::Procedure: CutProc11, WarpCut, SQPusher, Bounce, Rush, Loops
     float mix = 1.0f;
+    float spectralMix = 0.0f; // 0: Spectral's delay alone
+    float smear = 0.0f;       // ms
 };
 
 std::string describe(const Setup& s) {
@@ -77,13 +79,14 @@ std::string describe(const Setup& s) {
 }
 
 // A plain patch whose cuts read their input as it is: unity gain, centred, unpitched, gate 1, the shortest fade,
-// sixteen units a bar, no Sub Anchor or limiter; Spectral at local mix 0 (its delay alone).
+// sixteen units a bar, no Sub Anchor or limiter; Spectral at local mix 0 (its delay alone) unless the setup says.
 void usePlainPatch(LivecutAudioProcessor& processor, const Setup& setup) {
     useLayoutDefaults(processor);
     useClassicSurface(processor);
     setParam(processor, P::mode, setup.studio ? 1.0f : 0.0f);
     setParam(processor, P::spectral, setup.spectral ? 1.0f : 0.0f);
-    setParam(processor, P::spectralMix, 0.0f);
+    setParam(processor, P::spectralMix, setup.spectralMix);
+    setParam(processor, P::smear, setup.smear);
     setParam(processor, P::procedure, static_cast<float>(setup.procedure));
     setParam(processor, P::grid, 3.0f); // 16 units a bar
     setParam(processor, P::seed, 5.0f);
@@ -446,8 +449,7 @@ TEST_CASE("An offline bounce in large blocks is the realtime render in small one
           "[timing][offline]") {
     // Live's export renders offline in large blocks; playback is realtime in whatever blocks the audio device asks
     // for. (A host reports its tempo once a block, so under tempo changes blocks that fall differently are different
-    // timelines: the grid tests hold each to its own.) Spectral's realtime render can't wait for its worker, so its
-    // offline bounce is checked against itself in other blocks instead (the next test).
+    // timelines: the grid tests hold each to its own.) Spectral's renders are held to the same in the tests below.
     const auto rate = GENERATE(44100.0, 96000.0);
     const auto studio = GENERATE(false, true);
     const auto procedure = GENERATE(0, 3, 4, 5);
@@ -480,6 +482,39 @@ TEST_CASE("With Spectral, an offline bounce is the same in any blocks", "[timing
     REQUIRE(large.cuts.size() > 4);
     CHECK(large.left == small.left);
     CHECK(large.right == small.right);
+}
+
+TEST_CASE("With Spectral, a bounce the host calls realtime but renders faster is the offline bounce, sample for sample",
+          "[timing][offline][spectral]") {
+    // Live's VST3 export reports realtime (JUCE's isNonRealtime() stays false) and renders as fast as it can, in
+    // blocks of any size. Spectral's results must come out all the same: nothing in it may depend on how much time
+    // the host leaves between blocks.
+    const auto studio = GENERATE(false, true);
+    const auto procedure = GENERATE(0, 5);
+    // A whole buffer at once, twice Spectral's 4096-frame guard; an audio device's sizes; any size at all.
+    const auto host = GENERATE(as<std::string>{}, "whole buffers", "device blocks", "any blocks");
+    Setup setup{studio, true, procedure};
+    setup.spectralMix = 1.0f;
+    setup.smear = 300.0f; // an effect no other path makes
+    CAPTURE(describe(setup), host);
+    constexpr double rate = 48000.0;
+    Timeline timeline;
+    timeline.bpmAt = [](double) { return 174.5; };
+    Bench bounce(rate, setup, true);
+    bounce.run(seconds(3.0, rate) + bounce.latency, fixed(8192), timeline);
+
+    Bench rendered(rate, setup, false);
+    const auto blocks = host == "whole buffers"   ? fixed(8192)
+                        : host == "device blocks" ? scattered(19, 700)
+                                                  : scattered(29, 8192);
+    rendered.run(seconds(3.0, rate) + rendered.latency, blocks, timeline);
+
+    REQUIRE(bounce.latency == rendered.latency);
+    REQUIRE(bounce.cuts.size() > 4);
+    CHECK(firstMismatch(bounce) != -1); // the bounce is processed, not the input passed through
+    CHECK(rendered.processor->getDisplayState().spectralFault.load() == livecut::spectral::Fault::none);
+    CHECK(rendered.left == bounce.left);
+    CHECK(rendered.right == bounce.right);
 }
 
 TEST_CASE("The phrase kept for drag-out is the heard phrase, from its bar line to the next", "[timing][capture]") {

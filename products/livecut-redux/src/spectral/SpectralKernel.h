@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <hba/dsp/nonblocking.h>
+
 #include <array>
 #include <complex>
 #include <cstddef>
@@ -28,10 +30,13 @@ struct Frame
 struct FftPlan
 {
     virtual ~FftPlan () = default;
-    virtual void forward (float *twoN) noexcept = 0;
-    virtual void inverse (float *twoN) noexcept = 0;
+    // Neither allocates, at any size: the audio thread runs them.
+    virtual void forward(float* twoN) noexcept HBA_NONBLOCKING = 0;
+    virtual void inverse(float* twoN) noexcept HBA_NONBLOCKING = 0;
 };
 std::unique_ptr<FftPlan> makeJuceFft (int order);
+// The plan that does JUCE's real-only work in its own scratch, as makeJuceFft does wherever JUCE would allocate.
+std::unique_ptr<FftPlan> makeJuceFftWithOwnScratch(int order);
 
 class Wola
 {
@@ -53,10 +58,23 @@ class Wola
         std::uint64_t analysisWindows = 0, closureWindows = 0, epochResets = 0;
     };
     explicit Wola (double rate, int referenceSizeAt48k = 4096);
-    void setControls (Controls);
+    // The real-time half, run on the audio thread. A window's analysis and synthesis is queued work that slice()
+    // does a bounded piece at a time, so a caller can spread it over the hop (SpectralStage). Every other call
+    // finishes the queued work first, so how it is sliced never changes a sample.
+    // False: a Smear time outside 0..2000 ms, which leaves the controls as they were.
+    bool setControls(Controls) noexcept HBA_NONBLOCKING;
     void reset ();
-    bool beginEpoch (std::uint64_t);
-    Frame process (Frame);
+    // False: an epoch that isn't newer. startEpoch queues the closing windows of an admitted epoch and the new
+    // epoch's reset; beginEpoch also does them.
+    bool startEpoch(std::uint64_t) noexcept HBA_NONBLOCKING;
+    bool beginEpoch(std::uint64_t) noexcept HBA_NONBLOCKING;
+    // One frame in, the frame due out. advance queues the window a hop boundary completes; process also does it.
+    Frame advance(Frame) noexcept HBA_NONBLOCKING;
+    Frame process(Frame) noexcept HBA_NONBLOCKING;
+    bool idle() const noexcept { return nextJob == jobCount; }
+    void slice() noexcept HBA_NONBLOCKING; // one bounded piece of the queued work; nothing when idle
+    void finish() noexcept HBA_NONBLOCKING;
+    int slicesPerWindow() const noexcept; // the slices of one window's whole analysis and synthesis
     const Diagnostics &diagnostics () const
     {
         return state;
@@ -91,7 +109,32 @@ class Wola
         std::vector<float> spectrum;
         std::vector<Bin> bins;
     };
-    void renderWindow (std::int64_t exclusiveEnd, std::int64_t upperOutput);
+    // Queued work: a window analysing [end - N, end) and adding its output below upper, or, with a nonzero epoch,
+    // that epoch's reset after the previous one's closing windows.
+    struct Job {
+        std::int64_t end = 0, upper = 0;
+        std::uint64_t epoch = 0;
+    };
+    // Where the window in progress is between slices, and the values its later slices need.
+    enum class Phase : std::uint8_t {
+        open,       // whether the window counts, and whether it captures Freeze
+        transform,  // one channel's windowed input, forward
+        analyse,    // one channel's bins, a range at a time
+        admit,      // admission and the Freeze capture
+        synthesise, // one channel's bins, a range at a time
+        inverse,    // one channel, inverse
+        overlap     // one channel's overlap-add
+    };
+    struct Progress {
+        Phase phase = Phase::open;
+        int channel = 0, bin = 0;
+        bool complete = false, capture = false;
+        double dominant = 0;
+    };
+    static constexpr int binsPerSlice = 256;
+    void queue(Job) noexcept HBA_NONBLOCKING;
+    bool windowSlice(const Job&) noexcept HBA_NONBLOCKING; // true once the window is done
+    void openEpoch(std::uint64_t) noexcept HBA_NONBLOCKING;
     void clearAnalysis ();
     Configuration config;
     std::unique_ptr<FftPlan> fft;
@@ -111,6 +154,9 @@ class Wola
     double sampleRate, smearCoefficient = 0;
     std::int64_t nextSource = 0, epochStart = 0;
     int completeFrames = 0;
+    std::array<Job, 8> jobs{}; // at most four closing windows and a reset, or one window
+    int nextJob = 0, jobCount = 0;
+    Progress progress;
 };
 
 } // namespace livecut::spectral

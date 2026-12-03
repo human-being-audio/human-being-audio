@@ -59,8 +59,8 @@ LivecutAudioProcessor::LivecutAudioProcessor(livecut::spectral::TestHooks* hooks
 }
 
 void LivecutAudioProcessor::enterReplacementLock() {
-    // Lifecycle only. A retry must cancel the latest published worker, rather
-    // than wait behind an offline callback using a newer uncancelled worker.
+    // Lifecycle only. Stops the latest published Spectral stage, so a callback
+    // still running gates from its next frame instead of rendering on.
     for (;;) {
         std::shared_ptr<const livecut::spectral::StopHandle> stop;
         {
@@ -495,26 +495,6 @@ void LivecutAudioProcessor::failStream() {
     display.status = livecut::DisplayState::Status::streamError;
 }
 
-void LivecutAudioProcessor::passDelayedRaw(float* left, float* right, int first, int frames) noexcept HBA_NONBLOCKING {
-    // The host still compensates the declared L0+Ds, so this is the raw input
-    // from exactly that long ago, as bypass would play it. History keeps
-    // ingesting; audio not yet (or no longer) retained is silence, never the
-    // undelayed input. A null right channel is a mono buffer.
-    auto& resources = *stream;
-    auto ingesting = true;
-    for (int i = first; i < frames; ++i) {
-        const auto inLeft = std::isfinite(left[i]) ? left[i] : 0.0f;
-        const auto inRight = right == nullptr ? inLeft : (std::isfinite(right[i]) ? right[i] : 0.0f);
-        ingesting = ingesting && resources.cutter.ingestInputFrame(resources.inputFrame, {inLeft, inRight});
-        std::optional<livecut::engine::StereoFrame> delayed;
-        if (ingesting)
-            delayed = resources.cutter.rawInputFrame(resources.inputFrame++ - resources.latency);
-        left[i] = delayed ? delayed->left : 0.0f;
-        if (right != nullptr)
-            right[i] = delayed ? delayed->right : 0.0f;
-    }
-}
-
 void LivecutAudioProcessor::beginRenderBlock(const livecut::RenderContext& context, std::int64_t renderFrame,
                                              bool newEpoch) {
     auto& resources = *stream;
@@ -582,14 +562,7 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
         if (frames > 0)
             observeTransport();
         failStream();
-        // Graceful fallback on Spectral worker deadline: delayed dry input instead of brick-muting.
-        if (resources.spectral && resources.spectral->fault() == livecut::spectral::Fault::deadline &&
-            buffer.getNumChannels() >= 1) {
-            passDelayedRaw(buffer.getWritePointer(0),
-                           buffer.getNumChannels() >= 2 ? buffer.getWritePointer(1) : nullptr, 0, frames);
-        } else {
-            buffer.clear();
-        }
+        buffer.clear();
         publishTelemetry(buffer, true);
         return;
     }
@@ -799,15 +772,7 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
             const auto result = resources.spectral->process(packet); // sealed after endRenderContext
             if (result.recoveryRequired) {
                 failStream();
-                // Graceful delayed-dry fallback on Spectral deadline miss instead of brick-muting remaining samples.
-                if (result.fault == livecut::spectral::Fault::deadline) {
-                    const auto delayed = resources.cutter.rawInputFrame(physical - resources.latency);
-                    left = delayed ? delayed->left : 0.0f;
-                    right = delayed ? delayed->right : 0.0f;
-                    passDelayedRaw(ch0, ch1, i + 1, frames);
-                } else {
-                    buffer.clear(i, frames - i);
-                }
+                buffer.clear(i, frames - i);
                 break;
             }
             if (result.valid) {
@@ -1282,8 +1247,6 @@ juce::String LivecutAudioProcessor::transformStatusText() const {
 juce::String LivecutAudioProcessor::spectralStatusText() const {
     using Availability = livecut::spectral::Availability;
     const auto fault = display.spectralFault.load();
-    if (fault == livecut::spectral::Fault::deadline)
-        return "Spectral deadline missed: passing dry audio. Stop the host to reset.";
     if (fault != livecut::spectral::Fault::none)
         return "Spectral error: output gated. Stop the host to replace the prepared stream.";
     const auto settings = livecut::engine::settingsFrom(reader.read());

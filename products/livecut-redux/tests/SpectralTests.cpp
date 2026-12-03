@@ -5,6 +5,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <juce_core/juce_core.h>
+#include <juce_dsp/juce_dsp.h>
 #include <catch2/generators/catch_generators.hpp>
 #include <chrono>
 #include <cmath>
@@ -12,6 +13,7 @@
 #include <future>
 #include <mutex>
 #include <numbers>
+#include <random>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -227,121 +229,155 @@ void contractFaults ()
     }
 }
 
-void boundedWorkerFaults ()
-{
-    {
-        TestHooks hooks;
-        hooks.pause = true;
-        hooks.inputCapacityOverride = 1;
-        Stage s ({48000, true, &hooks});
-        s.beginCallback (Execution::realtime);
-        Result r;
-        for (int n = 0; n < 200; ++n)
-        {
-            r = s.process (packet (n));
-            if (r.recoveryRequired)
-                break;
-        }
-        require (r.fault == Fault::inputAdmission && !r.valid, "bounded input overflow cannot overwrite/substitute");
-        s.endCallback ();
+void staleResultGates() {
+    TestHooks hooks;
+    hooks.corruptOutput = true;
+    Stage s({48000, true, &hooks});
+    s.beginCallback(Execution::realtime);
+    Result r;
+    for (int n = 0; n < 9000; ++n) {
+        r = s.process(packet(n));
+        if (r.recoveryRequired)
+            break;
     }
-    {
-        TestHooks hooks;
-        hooks.pause = true;
-        Stage s ({48000, true, &hooks});
-        s.beginCallback (Execution::realtime);
-        Result r;
-        for (int n = 0; n <= s.guardFrames (); ++n)
+    require(r.fault == Fault::staleResult && !r.valid, "a mistagged result cannot escape");
+    require(s.process(packet(9000)).fault == Fault::staleResult, "the fault stays");
+    s.endCallback();
+}
+void cancellationAndModes() {
+    auto stage = std::make_unique<Stage>(Preparation{48000, true});
+    auto stop = stage->stopHandle();
+    stage->beginCallback(Execution::offline);
+    for (int n = 0; n < 9000; ++n)
+        good(stage->process(packet(n)));
+    stop.requestStop();
+    const auto stopped = stage->process(packet(9000));
+    require(stopped.fault == Fault::stopped && stopped.recoveryRequired && !stopped.valid,
+            "a stopped stage gates from its next frame");
+    stage->endCallback();
+    stage.reset();
+    stop.requestStop();
+    require(stop.requested(), "retained safe cancellation handle survives Stage destruction");
+    // Callbacks switch modes freely, and a realtime one never allocates, window renders and epoch closures included.
+    Stage replacement({48000, true});
+    std::int64_t n = 0;
+    for (const auto mode : {Execution::offline, Execution::realtime, Execution::offline, Execution::realtime}) {
+        std::size_t allocations = 0, faults = 0;
         {
-            r = s.process (packet (n));
-            if (r.recoveryRequired)
-                break;
+            livecut::engine::testing::AllocationCounter counter;
+            replacement.beginCallback(mode);
+            for (const auto end = n + 6000; n < end; ++n)
+                faults += replacement.process(packet(n, n < 20000 ? 1u : 2u)).recoveryRequired ? 1 : 0;
+            replacement.endCallback();
+            allocations = counter.count();
         }
-        require (r.fault == Fault::deadline && !r.valid, "missing guard deadline is explicit fault");
-        s.endCallback ();
-    }
-    {
-        TestHooks hooks;
-        hooks.corruptOutput = true;
-        Stage s ({48000, true, &hooks});
-        s.beginCallback (Execution::offline);
-        Result r;
-        for (int n = 0; n < 9000; ++n)
-        {
-            r = s.process (packet (n));
-            if (r.recoveryRequired)
-                break;
-        }
-        require (r.fault == Fault::staleResult && !r.valid, "worker output tag mismatch cannot escape");
-        s.endCallback ();
+        require(faults == 0 && replacement.fault() == Fault::none, "every mode renders on");
+        if (mode == Execution::realtime)
+            require(allocations == 0, "a realtime callback cannot allocate");
     }
 }
-void cancellationAndReentry ()
-{
-    TestHooks hooks;
-    hooks.pause = true;
-    auto stage = std::make_unique<Stage> (Preparation{48000, true, &hooks});
-    auto stop = stage->stopHandle ();
-    std::mutex callbackGuard, lifecycleGate;
-    auto audio = std::async (std::launch::async,
-                             [&]
-                             {
-                                 std::lock_guard guard (callbackGuard);
-                                 stage->beginCallback (Execution::offline);
-                                 Result r;
-                                 for (int n = 0; n < 30000; ++n)
-                                 {
-                                     r = stage->process (packet (n));
-                                     if (r.recoveryRequired)
-                                         break;
-                                 }
-                                 stage->endCallback ();
-                                 return r.fault;
-                             });
-    const auto until = std::chrono::steady_clock::now () + std::chrono::seconds (2);
-    while (stage->offlineWaits () == 0 && std::chrono::steady_clock::now () < until)
-        std::this_thread::yield ();
-    require (stage->offlineWaits () > 0, "actual offline callback reached a blocking wait");
-    {
-        std::lock_guard gate (lifecycleGate);
-        stop.requestStop ();
-        std::unique_ptr<Stage> retired;
-        {
-            std::lock_guard guard (callbackGuard);
-            retired = std::move (stage);
+// Packets whose epochs, Freeze and Smear move: two seeks, a run of short epochs, Freeze held and released, Smear
+// swept; noise over a sine.
+Packet moving(std::int64_t n, double rate) {
+    const auto t = static_cast<double>(n) / rate;
+    const auto third = static_cast<std::int64_t>(2 * rate), churn = static_cast<std::int64_t>(3.5 * rate);
+    std::uint64_t epoch = 1;
+    if (n >= third)
+        ++epoch;
+    if (n >= churn)
+        epoch += static_cast<std::uint64_t>(std::min<std::int64_t>(n - churn, 60) / 7 + 1);
+    if (n >= static_cast<std::int64_t>(5 * rate))
+        ++epoch;
+    auto p = packet(n, epoch);
+    const auto noise =
+        static_cast<float>((static_cast<std::uint32_t>(n) * 1664525u + 1013904223u) >> 8) / 16777216.0f - .5f;
+    const auto tone = static_cast<float>(std::sin(2 * std::numbers::pi * 220 * t));
+    p.processed = {.3f * tone + .1f * noise, .3f * tone - .1f * noise};
+    p.spectral.freeze = static_cast<std::int64_t>(t / .7) % 3 == 1;
+    p.spectral.smearMs = 400 * (1 + std::sin(t));
+    return p;
+}
+// Spectral's work is spread over the hop, a slice at a time, and the result of every frame is the kernel's when run
+// at once: the paced stage is checked against a bare kernel taking the same frames, epochs and controls.
+void pacedIsImmediate(double rate, int most) {
+    Stage stage({rate, true});
+    Wola kernel(rate, 4096);
+    const auto size = kernel.declaredLatency(), guard = stage.guardFrames();
+    const auto frames = static_cast<std::int64_t>(6 * rate);
+    std::vector<Frame> immediate;
+    std::vector<SpectralState> states;
+    std::uint64_t epoch = 1;
+    Wola::Controls active;
+    for (std::int64_t n = 0; n < frames; ++n) {
+        const auto p = moving(n, rate);
+        if (p.epoch != epoch) {
+            require(kernel.beginEpoch(p.epoch), "ordered epochs");
+            epoch = p.epoch;
         }
-        retired.reset ();
+        if (p.spectral.freeze != active.freeze || !juce::exactlyEqual(p.spectral.smearMs, active.smearMs)) {
+            require(kernel.setControls({p.spectral.freeze, p.spectral.smearMs}), "valid controls");
+            active = {p.spectral.freeze, p.spectral.smearMs};
+        }
+        immediate.push_back(kernel.process(p.processed));
+        states.push_back(kernel.diagnostics().outputState);
     }
-    require (audio.wait_for (std::chrono::seconds (2)) == std::future_status::ready,
-             "offline cancellation wakes before lifecycle callback exclusion");
-    require (audio.get () == Fault::stopped, "cancelled callback gates stopped explicitly");
-    stop.requestStop ();
-    require (stop.requested (), "retained safe cancellation handle survives Stage destruction");
-    Stage replacement ({48000, true});
-    replacement.beginCallback (Execution::offline);
-    for (int n = 0; n < 16000; ++n)
-        good (replacement.process (packet (n)));
-    replacement.endCallback ();
-    const auto waits = replacement.offlineWaits ();
-    std::array<Result, 64> realtimeResults;
-    std::size_t callbackAllocations = 0;
-    {
-        livecut::engine::testing::AllocationCounter allocations;
-        replacement.beginCallback (Execution::realtime);
-        for (std::size_t i = 0; i < realtimeResults.size (); ++i)
-            realtimeResults[i] = replacement.process (packet (16000 + static_cast<int> (i)));
-        replacement.endCallback ();
-        callbackAllocations = allocations.count ();
+    std::mt19937 chance(static_cast<unsigned>(rate) + static_cast<unsigned>(most));
+    std::int64_t n = 0, compared = 0, ready = 0;
+    bool realtime = false;
+    while (n < frames) {
+        stage.beginCallback((realtime = !realtime) ? Execution::realtime : Execution::offline);
+        for (const auto end = std::min(frames, n + std::uniform_int_distribution<std::int64_t>(1, most)(chance));
+             n < end; ++n) {
+            const auto r = stage.process(moving(n, rate));
+            good(r);
+            if (!r.valid)
+                continue;
+            const auto at = static_cast<std::size_t>(n - guard); // the kernel frame whose output this is
+            require(r.packet.sourceFrame == n - guard - size, "the result is the delayed source's");
+            require(juce::exactlyEqual(r.spectralWet.left, immediate[at].left) &&
+                        juce::exactlyEqual(r.spectralWet.right, immediate[at].right),
+                    "paced output is the immediate kernel's, to the bit");
+            require(r.availability == (states[at] == SpectralState::ready     ? Availability::ready
+                                       : states[at] == SpectralState::priming ? Availability::priming
+                                                                              : Availability::waiting),
+                    "paced availability is the kernel's");
+            ++compared;
+            ready += r.availability == Availability::ready ? 1 : 0;
+        }
+        stage.endCallback();
     }
-    for (const auto &result : realtimeResults)
-        good (result);
-    require (callbackAllocations == 0, "replacement realtime callback cannot allocate");
-    require (replacement.offlineWaits () == waits, "offline-to-realtime callback cannot wait");
-    replacement.beginCallback (Execution::offline);
-    for (int n = 16064; n < 20000; ++n)
-        good (replacement.process (packet (n)));
-    replacement.endCallback ();
-    require (replacement.fault () == Fault::none, "realtime-to-offline reentry uses same ordered worker");
+    require(compared == frames - size - guard && ready > frames / 2, "every heard frame compared, most of them wet");
+    require(stage.urgentSlices() == 0, "the pace finishes every window before its result falls due");
+}
+void ownScratchTransforms() {
+    for (const auto order : {10, 12, 15}) {
+        const auto size = std::size_t{1} << order;
+        // The reference is JUCE's own real-only transform, whatever makeJuceFft picks at this size.
+        const juce::dsp::FFT reference(order);
+        const auto own = makeJuceFftWithOwnScratch(order);
+        std::vector<float> a(2 * size), b(2 * size);
+        for (std::size_t i = 0; i < size; ++i)
+            a[i] = b[i] = static_cast<float>(std::sin(.37 * static_cast<double>(i)) +
+                                             .25 * std::cos(.011 * static_cast<double>(i * i % 977)));
+        reference.performRealOnlyForwardTransform(a.data(), true);
+        own->forward(b.data());
+        float peak = 0, error = 0;
+        for (std::size_t k = 0; k <= size; ++k) // bins 0..N/2, as the kernel reads them
+        {
+            peak = std::max(peak, std::abs(a[k]));
+            error = std::max(error, std::abs(a[k] - b[k]));
+        }
+        INFO("order " << order << " forward error " << error << " of " << peak);
+        REQUIRE(error <= 1e-5f * peak);
+        std::copy(a.begin(), a.end(), b.begin());
+        reference.performRealOnlyInverseTransform(a.data());
+        own->inverse(b.data());
+        error = 0;
+        for (std::size_t i = 0; i < size; ++i)
+            error = std::max(error, std::abs(a[i] - b[i]));
+        INFO("inverse error " << error);
+        REQUIRE(error <= 1e-5f);
+    }
 }
 void transitionAudio ()
 {
@@ -414,14 +450,10 @@ void transitionAudio ()
 }
 
 } // namespace
-TEST_CASE ("Spectral worker preserves measured delay, unity, ordered events and exclusive end", "[spectral]")
-{
+TEST_CASE("Spectral preserves measured delay, unity, ordered events and exclusive end", "[spectral]") {
     identityAndEvents ();
 }
-TEST_CASE ("Spectral worker preserves old suffix through rapid epochs and returns to Ready", "[spectral]")
-{
-    rapidEpochs ();
-}
+TEST_CASE("Spectral preserves old suffix through rapid epochs and returns to Ready", "[spectral]") { rapidEpochs(); }
 TEST_CASE ("Spectral routes keep explicit local dry and consumer eligibility", "[spectral]")
 {
     helperPolicy ();
@@ -435,14 +467,19 @@ TEST_CASE ("Spectral event, control and callback bounds fault explicitly", "[spe
     contractFaults ();
 }
 
-TEST_CASE ("Spectral worker faults bound admission, deadlines and stale output", "[spectral]")
-{
-    boundedWorkerFaults ();
+TEST_CASE("A stale Spectral result gates instead of escaping", "[spectral]") { staleResultGates(); }
+TEST_CASE("Spectral cancellation gates and survives destruction; callbacks switch modes without allocating",
+          "[spectral]") {
+    cancellationAndModes();
 }
-TEST_CASE ("Spectral offline cancellation permits safe destruction and realtime reentry", "[spectral]")
-{
-    cancellationAndReentry ();
+TEST_CASE("Spectral paces a window's work over the hop, and its output is the kernel's run at once, to the bit",
+          "[spectral][paced]") {
+    const auto rate = GENERATE(8000.0, 48000.0, 96000.0);
+    const auto most = GENERATE(1, 64, 700, 8192);
+    CAPTURE(rate, most);
+    pacedIsImmediate(rate, most);
 }
+TEST_CASE("Spectral's own-scratch transforms are JUCE's real-only ones", "[spectral][fft]") { ownScratchTransforms(); }
 TEST_CASE ("Spectral Freeze and Smear retain stereo phase and declared magnitude time", "[spectral]")
 {
     transitionAudio ();
