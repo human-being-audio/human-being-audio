@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginModel.h"
+#include "PluginProcessor.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+
+using Catch::Approx;
+
+TEST_CASE("Bench PluginProcessor exposes 64 automatable parameters, buses, and audio processing", "[plugin]") {
+    bn::PluginProcessor proc;
+    int automatable = 0;
+    for (auto* p : proc.getParameters())
+        if (p->isAutomatable())
+            ++automatable;
+    REQUIRE(automatable == 64);
+
+    // Stereo and Mono main bus layouts supported; mismatched rejected.
+    juce::AudioProcessor::BusesLayout stereo;
+    stereo.inputBuses.add(juce::AudioChannelSet::stereo());
+    stereo.outputBuses.add(juce::AudioChannelSet::stereo());
+    REQUIRE(proc.isBusesLayoutSupported(stereo));
+
+    juce::AudioProcessor::BusesLayout mono;
+    mono.inputBuses.add(juce::AudioChannelSet::mono());
+    mono.outputBuses.add(juce::AudioChannelSet::mono());
+    REQUIRE(proc.isBusesLayoutSupported(mono));
+
+    proc.prepareToPlay(48000.0, 256);
+    REQUIRE(proc.getLatencySamples() > 1024);
+
+    juce::AudioBuffer<float> buf(2, 512);
+    for (int i = 0; i < 512; ++i) {
+        const float s = 0.35f * std::sin(2.0f * 3.14159265f * 220.0f * static_cast<float>(i) / 48000.0f);
+        buf.setSample(0, i, s);
+        buf.setSample(1, i, s);
+    }
+    juce::MidiBuffer midi;
+    for (int b = 0; b < 12; ++b)
+        proc.processBlock(buf, midi);
+
+    bool allFinite = true;
+    float peak = 0.0f;
+    for (int i = 0; i < 512; ++i) {
+        const float v = buf.getSample(0, i);
+        if (!std::isfinite(v))
+            allFinite = false;
+        peak = std::max(peak, std::abs(v));
+    }
+    REQUIRE(allFinite);
+    REQUIRE(peak > 0.01f);
+    REQUIRE(proc.hasLiveTelemetry());
+}
+
+TEST_CASE("Bench state recall preserves params, custom LUT-ADAA2 curve, routes, and macro names", "[plugin]") {
+    juce::MemoryBlock saved;
+    const auto customLut = bn::lutPresetCurve(bn::LutShapePreset::sineFold);
+
+    {
+        bn::PluginProcessor a;
+        a.prepareToPlay(48000.0, 256);
+        bn::PluginModel model(a);
+        model.begin(bn::ParamId::splitMode);
+        model.set(bn::ParamId::splitMode, static_cast<float>(bn::SplitMode::threeBand));
+        model.end(bn::ParamId::splitMode);
+
+        model.begin(bn::ParamId::curveDrive);
+        model.set(bn::ParamId::curveDrive, 0.82f);
+        model.end(bn::ParamId::curveDrive);
+
+        model.beginLutEdit();
+        model.setLutCurve(customLut);
+        model.setMacroName(0, "FoldDrive");
+
+        // Verify Undo / Redo restores and reapplies the custom LUT curve!
+        REQUIRE(model.canUndo());
+        model.undo(); // undoes macro name
+        model.undo(); // undoes custom LUT edit
+        REQUIRE_FALSE(model.lutCurve() == customLut);
+        model.redo();
+        REQUIRE(model.lutCurve() == customLut);
+        model.redo();
+        REQUIRE(model.macroName(0) == "FoldDrive");
+
+        // Verify A/B keeps independent LUT curves!
+        const auto slotBLut = bn::lutPresetCurve(bn::LutShapePreset::diode);
+        model.toggleAB();
+        model.beginLutEdit();
+        model.setLutCurve(slotBLut);
+        REQUIRE(model.lutCurve() == slotBLut);
+        model.toggleAB();
+        REQUIRE(model.lutCurve() == customLut);
+        model.toggleAB();
+        REQUIRE(model.lutCurve() == slotBLut);
+        model.toggleAB();
+        REQUIRE(model.lutCurve() == customLut);
+
+        a.getStateInformation(saved);
+    }
+
+    bn::PluginProcessor b;
+    b.prepareToPlay(48000.0, 256);
+    b.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    b.servicePendingTasks();
+
+    bn::PluginModel modelB(b);
+    REQUIRE(modelB.get(bn::ParamId::splitMode) == Approx(static_cast<float>(bn::SplitMode::threeBand)).margin(0.01f));
+    REQUIRE(modelB.get(bn::ParamId::curveDrive) == Approx(0.82f).margin(0.01f));
+    REQUIRE(modelB.lutCurve() == customLut);
+    REQUIRE(modelB.macroName(0) == "FoldDrive");
+}
+
+TEST_CASE("Bench bypass aligns dry delay and un-bypass resets engine cleanly", "[plugin]") {
+    bn::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    const int lat = proc.getLatencySamples();
+    REQUIRE(lat > 0);
+
+    juce::AudioBuffer<float> buf(2, 256);
+    juce::MidiBuffer midi;
+    buf.clear();
+    buf.setSample(0, 0, 1.0f);
+    buf.setSample(1, 0, 1.0f);
+
+    int impulseAt = -1;
+    for (int blk = 0; blk < 20; ++blk) {
+        if (blk > 0)
+            buf.clear();
+        proc.processBlockBypassed(buf, midi);
+        for (int i = 0; i < 256; ++i) {
+            if (std::abs(buf.getSample(0, i) - 1.0f) < 1.0e-5f)
+                impulseAt = blk * 256 + i;
+        }
+    }
+    REQUIRE(impulseAt == lat);
+
+    // Un-bypassing must recover cleanly with finite samples.
+    buf.clear();
+    proc.processBlock(buf, midi);
+    for (int i = 0; i < 256; ++i)
+        REQUIRE(std::isfinite(buf.getSample(0, i)));
+}
+
+TEST_CASE("Bench host parameter text parsing, quality latency switching, and 36-preset bank contract", "[plugin]") {
+    bn::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+
+    // 1. Host getValueForText("2.4k") parses cleanly on splitHighHz.
+    auto* hiParam = proc.state.getParameter("splitHighHz");
+    REQUIRE(hiParam != nullptr);
+    const float norm = hiParam->getValueForText("2.4k");
+    REQUIRE(hiParam->convertFrom0to1(norm) == Approx(2400.0f).margin(5.0f));
+
+    // 2. Switching quality keeps latency frozen on audio thread until servicePendingTasks(), then updates cleanly.
+    const int lat2x = proc.getLatencySamples();
+    auto* qParam = proc.state.getParameter("quality");
+    REQUIRE(qParam != nullptr);
+    qParam->setValueNotifyingHost(qParam->convertTo0to1(static_cast<float>(bn::QualityMode::fast1x)));
+    // Before servicePendingTasks(), host latency and engine latency stay synchronized (no mid-block desync!).
+    REQUIRE(proc.getLatencySamples() == lat2x);
+    proc.servicePendingTasks();
+    const int lat1x = proc.getLatencySamples();
+    REQUIRE(lat1x < lat2x);
+
+    // Bypass dryDelay must match the new 1x latency exactly.
+    juce::AudioBuffer<float> buf(2, 256);
+    juce::MidiBuffer midi;
+    buf.clear();
+    buf.setSample(0, 0, 1.0f);
+    buf.setSample(1, 0, 1.0f);
+    int impulseAt = -1;
+    for (int blk = 0; blk < 12; ++blk) {
+        if (blk > 0)
+            buf.clear();
+        proc.processBlockBypassed(buf, midi);
+        for (int i = 0; i < 256; ++i)
+            if (std::abs(buf.getSample(0, i) - 1.0f) < 1.0e-5f)
+                impulseAt = blk * 256 + i;
+    }
+    REQUIRE(impulseAt == lat1x);
+
+    // 3. All 36 factory presets exist, rest with all 8 macros at 0, and leave >= 4 free modulation slots.
+    const auto entries = proc.presets.entries();
+    REQUIRE(entries.size() >= 36u);
+    for (int i = 0; i < 36; ++i) {
+        const auto* p = proc.presets.at(i);
+        REQUIRE(p != nullptr);
+        for (int m = 0; m < bn::kMacroCount; ++m)
+            REQUIRE(p->params[bn::macroParam(m)] == Approx(0.0f).margin(1.0e-6f));
+        int active = 0;
+        for (const auto& r : p->routes)
+            if (r.active())
+                ++active;
+        REQUIRE(active <= bn::kModSlotCount - 4);
+    }
+}

@@ -1,0 +1,52 @@
+# Bench complete UI interaction walkthrough across all stations & hero XY morph drag.
+note on
+tick 10
+
+# 1. Split view + Hero Performance XY Morph relative drag (inside hero spectrum chamber x=40..1240, y=138..260)
+focus 0 0
+tick 10
+down 460 190
+drag 580 155
+up 580 155
+tick 8
+expect perfX 0.25 0.10
+expect perfY 0.57 0.05
+
+# Double-click hero XY pad resets Morph X/Y to 0
+dbl 580 155
+tick 6
+expect perfX 0.0 0.02
+expect perfY 0.0 0.02
+
+# 2. Lane A, Lane B, Lane C inspectors
+focus 1 0
+tick 10
+focus 2 0
+tick 10
+focus 3 0
+tick 10
+
+# 3. Drawable LUT Lab
+focus 4 0
+tick 10
+
+# 4. Master & Post-SVF/Tilt/Sub Shield
+focus 5 0
+tick 10
+
+# 5. Motion views: Mod 1, Matrix, Responses
+focus 6 0
+tick 8
+focus 6 6
+tick 8
+focus 6 7
+tick 8
+
+# 6. Preset Library
+focus 7 0
+tick 8
+
+# Return cleanly to Split and verify idle settle
+focus 0 0
+note off
+tick 20

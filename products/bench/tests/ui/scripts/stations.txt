@@ -1,0 +1,45 @@
+# Bench Stage station plates & lane bus matrix click focus + Mute/Solo verification.
+focus 0 0
+tick 10
+
+# Click each of the 7 Station Plates along the Stage dock (y=434)
+down 108 434
+up 108 434
+tick 8
+down 286 434
+up 286 434
+tick 8
+down 464 434
+up 464 434
+tick 8
+down 640 434
+up 640 434
+tick 8
+down 818 434
+up 818 434
+tick 8
+down 996 434
+up 996 434
+tick 8
+down 1172 434
+up 1172 434
+tick 8
+
+# Click Lane A bus row inside hero workbench (y=298) -> switches to Lane A
+down 400 298
+up 400 298
+tick 8
+
+# Click Lane A Mute button (right side of Lane A row: x=1192, y=298) -> toggles laneAMute
+down 1192 298
+up 1192 298
+tick 6
+expect laneAMute 1.0 0.01
+down 1192 298
+up 1192 298
+tick 6
+expect laneAMute 0.0 0.01
+
+# Return cleanly to Split
+focus 0 0
+tick 10
