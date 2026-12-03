@@ -3,6 +3,10 @@
 #include <hba/kit/context.h>
 #include <hba/kit/model.h>
 #include <hba/kit/play.h>
+
+// Xlib defines Status as a macro, so the corner's status type is named before X11's headers come in.
+using CornerStatus = hba::kit::DragOut::Status;
+
 #include <visage/app.h>
 #include <visage_windowing/linux/windowing_x11.h>
 
@@ -49,7 +53,7 @@ TEST_CASE("An embedded drag-out corner hands its X11 pointer grab to the native 
     visage::ApplicationWindow app;
     int renders = 0, hostGrab = -1;
     const auto ready = [] {
-        hba::kit::DragOut::Status status;
+        CornerStatus status;
         status.ready = true;
         return status;
     };

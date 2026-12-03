@@ -52,8 +52,8 @@ struct DisplayState {
     std::atomic<int> fractureVoices { 0 };
     std::atomic<double> fractureTapeSpeed { 0.0 };
 
-    std::atomic<engine::Resonator::State> resonatorState { engine::Resonator::State::ready };
-    std::atomic<engine::EffectRoute> effectRoute { engine::EffectRoute::impactResonatorFrequency };
+    std::atomic<engine::Resonator::State> resonatorState{engine::Resonator::State::ready};
+    std::atomic<engine::EffectRoute> effectRoute{engine::EffectRoute::impactResonatorFrequency};
 
     std::atomic<spectral::Fault> spectralFault { spectral::Fault::none };
     std::atomic<bool> spectralConfigured { false };
