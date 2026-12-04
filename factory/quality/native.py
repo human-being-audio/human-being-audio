@@ -21,7 +21,7 @@ NO_BUILD_INPUTS = {".clangd", "factory/quality/ci_health.py", "factory/quality/t
 VENDOR = {"third_party", "libs", "build", "_deps", ".cpm-cache"}
 TRANSLATIONS = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
 HEADERS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
-# Trees whose changed C++ lines the format job checks (keep in step with its git-clang-format pathspec in native.yml).
+# Trees whose changed C++ lines the format job checks.
 FORMATTED = ("products/", "modules/", "research/", "factory/showcase/")
 # Shared test sources. Each consumer compiles them by path ("../../modules/<module>/tests/<file>" or the directory that
 # holds them), so a change rebuilds only the products whose CMake names it, plus the modules job if modules/CMakeLists.txt

@@ -121,6 +121,11 @@ class TreeTests(unittest.TestCase):
         self.assertFalse(hits, "Open an HBA ticket instead of leaving TODO, FIXME, XXX or HACK in a comment:\n"
                                + "\n".join(hits))
 
+    def test_comments_promise_no_sync(self):
+        hits = offenders(repo_rules.sync_promise)
+        self.assertFalse(hits, "A comment promising two files stay in step is not a check. "
+                               "Write a test that compares them, then delete the comment:\n" + "\n".join(hits))
+
 
 if __name__ == "__main__":
     unittest.main()
