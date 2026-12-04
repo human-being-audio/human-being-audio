@@ -85,7 +85,11 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_format_job_checks_the_trees_native_formats(self):
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
-        pathspec = re.search(r"git-clang-format-22 .*? -- (.*?) \\$", workflow, re.M).group(1).split()
+        match = re.search(r"git-clang-format-22 .*? -- (.*?) \\$", workflow, re.M)
+        self.assertIsNotNone(
+            match, "native.yml's format job no longer has a 'git-clang-format-22 ... -- <trees> \\' line; "
+                   "update this test to read its pathspec")
+        pathspec = match.group(1).split()
         self.assertEqual(pathspec, [tree.rstrip("/") for tree in native.FORMATTED])
 
     def test_linux_only_inputs_rebuild_every_product_on_ubuntu_alone(self):

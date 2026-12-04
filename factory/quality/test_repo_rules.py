@@ -75,6 +75,24 @@ class PrecisionTests(unittest.TestCase):
                 with self.subTest(path=path):
                     self.assertIs(repo_rules.comment_scanner(path), scanner)
 
+    def test_prose_allowlist(self):
+        allowed = [
+            "README.md", "products/cutline/README.md", "AGENTS.md", "products/tract-form/CLAUDE.md",
+            ".claude/skills/hba-plugin-editor/references/controls.md",
+            "products/livecut-redux/docs/releases/1.0.0-beta.1.md", "products/pole-field/docs/releases/2.0.0.md",
+            "products/tract-form/press/copy.md", "docs/ci-audit-2026-11-30.md", "TRADEMARKS.md"]
+        refused = [
+            "products/cutline/docs/plans/x.md", "products/livecut-redux/docs/skin.md",
+            "products/livecut-redux/docs/releases/0.5.0-validation.md",
+            "products/livecut-redux/docs/releases/0.5.0-memory.md", "docs/superpowers/specs/x.md",
+            "modules/dsp/NOTES.md"]
+        for path in allowed:
+            with self.subTest(allowed=path):
+                self.assertTrue(repo_rules.prose_allowed(path))
+        for path in refused:
+            with self.subTest(refused=path):
+                self.assertFalse(repo_rules.prose_allowed(path))
+
 
 @functools.cache
 def _tree_comments() -> list[tuple[str, int, str]]:
@@ -125,6 +143,19 @@ class TreeTests(unittest.TestCase):
         hits = offenders(repo_rules.sync_promise)
         self.assertFalse(hits, "A comment promising two files stay in step is not a check. "
                                "Write a test that compares them, then delete the comment:\n" + "\n".join(hits))
+
+    def test_prose_files_live_where_shipped_or_agent_facing(self):
+        hits = [f for f in repo_rules.tracked_files()
+                if f.endswith(".md") and not f.startswith("web/")
+                and not repo_rules.prose_allowed(f) and f not in repo_rules.PENDING_HARVEST]
+        self.assertFalse(hits, "Plans, specs, audits and design notes go on the HBA ticket and in the PR "
+                               "description, not in the repo:\n" + "\n".join(hits))
+
+    def test_pending_harvest_only_names_tracked_files(self):
+        tracked = set(repo_rules.tracked_files())
+        stale = [f for f in repo_rules.PENDING_HARVEST if f not in tracked]
+        self.assertFalse(stale, "Remove harvested files from PENDING_HARVEST in factory/quality/repo_rules.py:\n"
+                                + "\n".join(stale))
 
 
 if __name__ == "__main__":

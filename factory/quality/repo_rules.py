@@ -97,8 +97,55 @@ def work_marker(comment: str) -> bool:
 
 
 def tracked_files(root: Path = ROOT) -> list[str]:
-    listing = subprocess.run(["git", "ls-files"], cwd=root, check=True, capture_output=True, text=True).stdout
-    return [path for path in listing.splitlines() if not _VENDORED_SEGMENTS & set(path.split("/"))]
+    listing = subprocess.run(["git", "ls-files", "-z"], cwd=root, check=True, capture_output=True, text=True).stdout
+    return [path for path in listing.split("\0") if path and not _VENDORED_SEGMENTS & set(path.split("/"))]
+
+
+PENDING_HARVEST: tuple[str, ...] = (
+    "products/cutline/docs/plans/2026-11-26-groove-model-1-foundation.md",
+    "products/cutline/docs/plans/2026-11-26-groove-model-2-cutover.md",
+    "products/cutline/docs/specs/2026-11-26-grid-design.md",
+    "products/cutline/docs/specs/2026-11-26-groove-model-design.md",
+    "products/cutline/docs/specs/2026-11-26-pattern-library-design.md",
+    "products/cutline/docs/specs/2026-11-26-play-design.md",
+    "products/livecut-redux/docs/audit/1.0-listening.md",
+    "products/livecut-redux/docs/releases/0.3.0-validation.md",
+    "products/livecut-redux/docs/releases/0.4.0-validation.md",
+    "products/livecut-redux/docs/releases/0.5.0-memory.md",
+    "products/livecut-redux/docs/releases/0.5.0-validation.md",
+    "products/livecut-redux/docs/skin.md",
+    "products/livecut-redux/docs/superpowers/plans/2026-10-19-bounce.md",
+    "products/livecut-redux/docs/superpowers/plans/2026-11-01-livecut-1.0-pad-slice-1.md",
+    "products/livecut-redux/docs/superpowers/plans/2026-11-01-livecut-1.0-straight.md",
+    "products/livecut-redux/docs/superpowers/plans/2026-11-02-livecut-1.0-filter.md",
+    "products/livecut-redux/docs/superpowers/plans/2026-11-02-livecut-1.0-rush.md",
+    "products/livecut-redux/docs/superpowers/plans/2026-11-02-livecut-1.0-suction.md",
+    "products/livecut-redux/docs/superpowers/plans/2026-11-02-livecut-1.0-tape.md",
+    "products/livecut-redux/docs/superpowers/plans/2026-11-03-livecut-1.0-loops.md",
+    "products/livecut-redux/docs/superpowers/specs/2026-10-19-bounce-procedure-design.md",
+    "products/livecut-redux/docs/superpowers/specs/2026-11-01-livecut-1.0-pad-design.md",
+    "products/livecut-redux/docs/superpowers/specs/2026-11-01-livecut-1.0-straight-design.md",
+    "products/livecut-redux/docs/superpowers/specs/2026-11-02-livecut-1.0-filter-design.md",
+    "products/livecut-redux/docs/superpowers/specs/2026-11-02-livecut-1.0-rush-design.md",
+    "products/livecut-redux/docs/superpowers/specs/2026-11-02-livecut-1.0-suction-design.md",
+    "products/livecut-redux/docs/superpowers/specs/2026-11-02-livecut-1.0-tape-design.md",
+    "products/livecut-redux/docs/superpowers/specs/2026-11-03-livecut-1.0-loops-design.md",
+    "products/tract-form/docs/superpowers/specs/2026-11-15-tract-form-design.md",
+)
+
+
+_PROSE_ALLOWED = re.compile("|".join((
+    r"(^|/)README\.md$",
+    r"(^|/)(AGENTS|CLAUDE)\.md$",
+    r"^\.claude/skills/",
+    r"^products/[^/]+/docs/releases/\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?\.md$",
+    r"^products/[^/]+/press/",
+    r"^docs/[^/]+\.md$",
+    r"^TRADEMARKS\.md$")))
+
+
+def prose_allowed(path: str) -> bool:
+    return bool(_PROSE_ALLOWED.search(path))
 
 
 def scan_comments(files: Iterable[str], root: Path = ROOT) -> list[tuple[str, int, str]]:
