@@ -100,22 +100,18 @@ $LLVM/clang-format -i <new untracked files>                                  # n
 python3 $LLVM/git-clang-format --binary $LLVM/clang-format --diff HEAD -- products modules research factory/showcase   # clean?
 ```
 
-CI pitfalls that broke the Valence PR: the Windows build (clang with the MSVC runtime) rejects deprecated CRT
-calls (`getenv`, `sscanf`; use `juce::SystemStats::getEnvironmentVariable`, `std::from_chars`); a removed block
-leaving two blank lines; JSON written on one line where clang-format expands it. Other products' tests exercise
-the shared modules — run a search for their tests of anything shared you touched
+Other products' tests exercise the shared modules — run a search for their tests of anything shared you touched
 (`grep -rn <symbol> products/*/tests`). A product's engine and presets are also read by
 `factory/showcase/clips_<product>.cpp` (CI builds it against the eight `SHOWCASE_PRODUCTS` engines: `cmake -S factory/showcase -B
-factory/showcase/build -G Ninja -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"`) and by the website's `npm test` in `web/`
-(preset counts must match `web/lib/catalog.mjs`). Transient CI failures (a dependency download returning HTTP 618) are
-not code problems; the next push re-runs them.
+factory/showcase/build -G Ninja -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"`) and by the website's `npm test` in `web/`.
+Transient CI failures (a dependency download returning HTTP 618) are not code problems; the next push re-runs them.
 
 ## The review brief
 
 Before handing over, give an independent subagent (read-only: no edits, builds or runs) the diff and a brief
-that states what changed, the rules (gestures, undo, idle repaint, real-time, warnings, Windows CRT, shared
-modules), and pointed questions: gesture balance on every path (second button, destruction, cancel), undo
-granularity, stale indices after a preset/undo replaced data under an open menu, idle repaint keys, state
-compatibility, Windows, other products using a changed shared module, and "tests passing for the wrong reason".
+that states what changed, the rules (gestures, undo, idle repaint, real-time, shared modules), and pointed
+questions: gesture balance on every path (second button, destruction, cancel), undo granularity, stale indices
+after a preset/undo replaced data under an open menu, idle repaint keys, state compatibility, Windows, other
+products using a changed shared module, and "tests passing for the wrong reason".
 Ask for severity, file:line, a concrete scenario and a fix, plus a "checked, no issue" list. Fix every real
 finding, re-run everything, and report what it found.

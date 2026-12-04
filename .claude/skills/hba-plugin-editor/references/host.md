@@ -16,7 +16,6 @@ to JUCE's `beginChangeGesture`/`endChangeGesture` and records an undo boundary a
   same parameter (a display, the macro bar, a plate on the bench) calls `context.settle(id)` first. A wheel notch
   during a drag is ignored. A side parameter opened mid-drag uses `beginJoined` (no new undo step) and only once
   the hand clearly moves that way — every drag touching it would flatten its automation in Touch/Latch.
-- The off-screen harness counts open gestures and fails a script that ends with any open: keep that green.
 
 ## Undo
 

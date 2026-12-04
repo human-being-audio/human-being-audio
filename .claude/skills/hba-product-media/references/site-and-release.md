@@ -25,10 +25,7 @@ Copy the `datum` entry in `web/lib/media.mjs` and change it. Shape:
 Then run `cd web && node --test tests/`. The media tests walk every `PRODUCT_MEDIA` entry, so a new entry is
 covered without touching the test file.
 
-What the tests enforce: every file exists; poster and gallery dimensions match the WebP headers; each video ≤ 12 MiB
-and each image ≤ 400 KB; full views ≥ 2560 wide and details ≥ 1920; every shot has a label and a unique alt longer
-than 40 characters; the MP4 runs within 1 s of `seconds`. The homepage reads `PRODUCT_MEDIA[slug]` for every card,
-so no page code changes.
+The homepage reads `PRODUCT_MEDIA[slug]` for every card, so no page code changes.
 
 ## Alt text and captions
 
