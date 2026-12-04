@@ -236,25 +236,61 @@ TEST_CASE("a response map holds its ends and shapes its segments", "[dsp][map]")
     CHECK(evaluateMap(step, 0.51f) == 1.0f);
 }
 
-TEST_CASE("a baked map table follows the map it was built from", "[dsp][map]") {
-    const MapCurve map = maps::make({{0.0f, -0.2f, -0.5f}, {0.4f, 0.9f, 0.3f, Segment::smooth}, {1.0f, 0.1f}});
-    for (bool bipolar : {false, true}) {
-        MapTable table;
-        table.build(map, bipolar);
-        double worst = 0.0, total = 0.0;
-        constexpr int kProbes = 4000;
-        for (int i = 0; i <= kProbes; ++i) {
-            const double s = bipolar ? -1.0 + 2.0 * i / kProbes : static_cast<double>(i) / kProbes;
-            const double error = std::abs(table(s) - mapSource(map, s, bipolar));
-            worst = std::max(worst, error);
-            total += error;
-        }
-        CHECK(total / kProbes < 0.002); // indistinguishable on average
-        CHECK(worst < 0.08);            // the sharp knee at the start is the hardest place
+TEST_CASE("a baked map table plays exactly what the editor draws", "[dsp][map]") {
+    using maps::make;
+    struct Case {
+        const char* name;
+        MapCurve map;
+    };
+    MapCurve staircase;
+    for (int i = 0; i < 16; ++i)
+        addMapPoint(staircase, {static_cast<float>(i) / 16.0f, i % 2 ? 1.0f : -1.0f, 0.0f, Segment::hold});
+    MapCurve zigzag;
+    for (int i = 0; i < 16; ++i) {
+        const float x = 0.03f + 0.06f * static_cast<float>(i) + 0.004f * static_cast<float>(i % 3);
+        addMapPoint(zigzag, {x, i % 2 ? 1.0f : -1.0f, (i % 5 - 2) * 0.5f, Segment::line});
     }
+    const std::array<Case, 10> cases{{
+        {"straight", make({{0.0f, -1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}})},
+        {"tension +1", make({{0.0f, -1.0f, 1.0f}, {1.0f, 1.0f, 0.0f}})},
+        {"tension -1", make({{0.0f, -1.0f, -1.0f}, {1.0f, 1.0f, 0.0f}})},
+        {"tension +1 on 2%", make({{0.49f, -1.0f, 1.0f}, {0.51f, 1.0f, 0.0f}})},
+        {"hold step at 0.3", make({{0.0f, -1.0f, 0.0f, Segment::hold}, {0.3f, 1.0f, 0.0f}})},
+        {"hold step on a step edge", make({{0.0f, -1.0f, 0.0f, Segment::hold}, {0.25f, 1.0f, 0.0f}})},
+        {"smooth 3%", make({{0.5f, -1.0f, 0.0f, Segment::smooth}, {0.53f, 1.0f, 0.0f}})},
+        {"16-step staircase", staircase},
+        {"16-point zigzag", zigzag},
+        {"knee and smooth", make({{0.0f, -0.2f, -0.5f}, {0.4f, 0.9f, 0.3f, Segment::smooth}, {1.0f, 0.1f}})},
+    }};
+    for (const auto& c : cases) {
+        for (bool bipolar : {false, true}) {
+            CAPTURE(c.name, bipolar);
+            MapTable route;
+            route.build(c.map, bipolar);
+            const auto source = [bipolar](double x01) { return bipolar ? 2.0 * x01 - 1.0 : x01; };
+            // At each breakpoint and just either side of it (well inside one of the table's 256 steps): exact.
+            for (int p = 0; p < c.map.count; ++p) {
+                const double x = static_cast<double>(c.map.points[static_cast<std::size_t>(p)].x);
+                for (double dx : {-1.0e-3, -1.0e-5, 0.0, 1.0e-5, 1.0e-3}) {
+                    const double src = source(std::clamp(x + dx, 0.0, 1.0));
+                    CHECK(route(src) == mapSource(c.map, src, bipolar));
+                }
+            }
+            // Everywhere else within kTolerance's neighbourhood of the drawn map.
+            double worst = 0.0;
+            constexpr int kProbes = 200000;
+            for (int i = 0; i <= kProbes; ++i) {
+                const double src = source(static_cast<double>(i) / kProbes);
+                worst = std::max(worst, std::abs(route(src) - mapSource(c.map, src, bipolar)));
+            }
+            CHECK(worst < 1.0e-3);
+        }
+    }
+    // An empty map is the source itself.
     MapTable straight;
-    straight.build(MapCurve{}, true);
+    straight.build({}, true);
     CHECK(straight(-0.37) == -0.37);
+    CHECK(straight.exactSteps() == 0);
 }
 
 TEST_CASE("a one-shot plays its curve once and holds its ends", "[dsp][curve]") {

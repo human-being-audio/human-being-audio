@@ -449,10 +449,11 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fix: switch, and re-baseline any bit-exact tests.
 - Fixed: The four sites call `hba::dsp::onePoleCoef`. No test held their last bit: Datum's bit-exact tests compare the engine with itself across block sizes and routes, and still pass.
 
-**101. Products keep their own smoother, `hzToMidi` and `toDb`.**
+**101. Products keep their own smoother, `hzToMidi` and `toDb`.** (partly fixed)
 - Where: [valence engine.cpp:80](../products/valence/engine/src/engine.cpp#L80), [torus-glide played.h:177](../products/torus-glide/ui/src/played.h#L177), [prism-vein pictures.h:25](../products/prism-vein/ui/src/pictures.h#L25), [torus-glide deck.cpp:51](../products/torus-glide/ui/src/deck.cpp#L51), [datum deck.cpp:56](../products/datum/ui/src/deck.cpp#L56), [datum hit_view.cpp:41](../products/datum/ui/src/hit_view.cpp#L41)
 - Valence's `Smoother` starts from 0, whereas `hba::dsp::Smoother` jumps to the first value it sees. Torus Glide's `hzToMidi` floors at 1e-3, `pitch.h` at 1e-6. The four `toDb` helpers floor at 1e-9; the shared `gainToDb` floors at 1e-30 and `probe::toDb` at 1e-12. Each switch changes a start-up ramp or what a meter reads at silence.
 - Fix: switch where the difference is acceptable, one product at a time.
+- Partly fixed: Torus Glide's editor uses `pitch.h`'s `hzToMidi`. Everything it converts is at least 1 Hz, so neither floor applies and the values are the same. Checked, kept: Valence's `Smoother` doesn't start from 0. `prepare` sets it to the parameter's default and the first block snaps it to the live value, as the shared one does; it differs only in keeping its own coefficient, where `hba::dsp::Smoother` takes one each step. The four `toDb` helpers print their floor: a level at or below 1e-9 reads -180.0 dB, and would read -600.0 dB through `gainToDb`.
 
 **102. Note naming is still implemented three times, and the kit's copy misnames very low notes.** (fixed)
 - Fixed: `value_text` and the kit go through `note_name.h`, `hzToMidi` and `midiToHz`, and `kNoteNames` is gone. Names are unchanged for MIDI 0–127, except 286 float frequencies within 3e-6 of a semitone of a halfway point, where the old single-precision maths picked the wrong neighbour. Below MIDI 0 the kit now reads B-2 for MIDI -1. Tested.
@@ -469,10 +470,11 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fix: check whether `SampleExchange` covers Ligature's use (see item 57) and switch if it does.
 - Checked, kept: `SampleExchange` covers the use, but it keeps a fourth slot for `previous()`, which Ligature never reads, and a `CompiledSong` is 1.97 MB. Switching would cost about 2 MB per instance for nothing.
 
-**105. Valence's route map is a more exact `MapTable`.**
+**105. Valence's route map is a more exact `MapTable`.** (fixed)
 - Where: [route_map.h](../products/valence/core/include/vl/route_map.h), [curve.h:243](../modules/dsp/include/hba/dsp/curve.h#L243)
 - Valence's `RouteMap`, used by its engine, does what `hba::dsp::MapTable` does, more exactly.
 - Fix: consider moving `RouteMap` into `modules/dsp` and measuring whether the other products should use it.
+- Fixed: `hba::dsp::MapTable` is now `RouteMap`: the 256-step table, with every step near a breakpoint or straying more than 5e-4 from its chord evaluated exactly. Valence uses it, and `route_map.h` and its copy of the test are gone. Only Datum's and Strike Body's engines read maps through `MapTable` (directly and through `hba/core/modulation.h`'s `ModMapTables`); the other products evaluate the map exactly. Measured against `mapSource` on the editor's response shapes, the old table stayed within 3e-5 on straight segments, S-curve and Ease in, but missed by up to 0.088 of the swing on Ease out (0.175 bipolar, all in the first 1/256 of the travel), ramped across a cell at each of Steps' steps (a whole step wrong there; 1.1% of the travel off by more than 0.01), and missed a sharply bent knee by 0.36. The new one stays within 5e-4 everywhere and is exact on steps, so the two drums play steps and knees where the editor draws them. A read costs about 7 ns instead of 3.5 (Apple silicon, -O2); a build evaluates the map up to about a thousand times instead of 257, only when a route's map changes.
 
 ## Docs and skills
 
@@ -495,10 +497,11 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ## Found while fixing
 
-**111. Valence's right-click menu on Filter 1's response opened at about half the click position in the off-screen editor.**
+**111. Valence's right-click menu on Filter 1's response opened at about half the click position in the off-screen editor.** (fixed)
 - Where: Valence's UI harness: a right-click at (700, 585) opened the menu at (350, 295).
 - Not checked in a host. It looks like a display-scale mismatch in the kit's menu placement or in the off-screen harness.
 - Fix: check it in a host on a Retina display, then fix where the scale is lost.
+- Fixed: It was the off-screen harness, not the editor. Without a native window, Visage's `setWindowDimensions` gives the editor the screen's scale but not the top-level frame above it, where `PopupMenu` attaches. On a Retina display a menu was therefore laid out at half scale: at half the click position and cut to the window's top-left quarter. A host's window sets both scales (`addToWindow`). `Shell::openOffscreen` now gives the top level the window's scale, and a screenshot of the same right-click shows the whole menu at the click.
 
 **112. Continuum's automatic Sculpt step does not check for cancel.** (fixed)
 - Fixed: `sculptStereoPhrase` takes the render's cancel check, asks it after the forward FFT and passes it to `renderSculptFromSource`, which asks every 8192 bins; `renderOffline` returns before its first block when it is cancelled during the bake. Tested.
