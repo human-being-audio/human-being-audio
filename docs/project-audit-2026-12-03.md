@@ -382,7 +382,7 @@ All items in this section are the owner's call: they set version numbers and wha
 - Where: [bn/modulators.h](../products/bench/core/include/bn/modulators.h), [cn/modulators.h](../products/continuum/core/include/cn/modulators.h), [ln/modulators.h](../products/lineage/core/include/ln/modulators.h), and the copies in datum, livecut-redux, pole-field, prism-vein, torus-glide and tract-form
 - Bench's, Continuum's and Lineage's are identical apart from the namespace and include paths. `modLeader`, `modLengthQuarters`, `modUsesFreeClock`, `modRateHz` and `modSend` have no callers in Continuum or Bench, and `modLeader` none in Lineage. The porting guide now says to lift the engine into `hba_dsp`.
 - Fix: lift the shared modulator code into `hba_dsp`. Until then, delete the unused helpers from the Continuum and Bench copies.
-- Partly fixed: Continuum's and Bench's copies no longer carry the five helpers nothing calls, and Lineage's no longer carries `modLeader`. The engines are still per product.
+- Partly fixed: Continuum's and Bench's copies no longer carry the five helpers nothing calls, and Lineage's no longer carries `modLeader`. The engine itself is the shared lane router (`lane_math.h`); what each product kept was reading its parameters into it, and that is now one function, `hba::dsp::laneConfigs`, which Bench, Continuum, Lineage, Tract Form and Pole Field call with their own field layout. Pole Field's copy did not hold `feel` to the last feel, but `lane_math.h` holds it on every read, so nothing it plays changes. Torus Glide, Prism Vein and Livecut keep their readers: their parameters spell a switch `flag` rather than `on`, and Livecut's modulators have no follow or ratio. Each product still binds the lane functions (`modTime`, `modPhase`, its curves) to its own parameters.
 
 **90. The route and matrix stores are near-copies of one `StateMailbox` wrapper.** (partly fixed)
 - Where: `plugin/src/Matrix.{h,cpp}` in bench, continuum, cutline, lineage, strike-body and tract-form; `RouteStore.{h,cpp}` in [livecut-redux](../products/livecut-redux/src/RouteStore.h), [pole-field](../products/pole-field/plugin/src/RouteStore.h), [prism-vein](../products/prism-vein/plugin/src/RouteStore.h) and [torus-glide](../products/torus-glide/plugin/src/RouteStore.h); [cutline Matrix.cpp:21](../products/cutline/plugin/src/Matrix.cpp#L21)
@@ -431,10 +431,11 @@ All items in this section are the owner's call: they set version numbers and wha
 - `PluginModel.cpp` (about 290 of 365/390 lines differ) and `kit_model.cpp` (about 281 of 450/501) run in parallel, and `Telemetry.h`, `Parameters.cpp` and `Presets.cpp` are near-identical across products.
 - Fix: extract the common parts as the next product needs them.
 
-**98. Every product forwards its editor to the host by hand.**
+**98. Every product forwards its editor to the host by hand.** (fixed)
 - Where: each product's `ui/src/editor.cpp` (about 13 files)
 - Each repeats the same four `DesignRect` constants and the host-forwarding methods (`attach`, `detach`, `setSize`, `eventFd`, `renderToPng`). `studio_editor.h`, which was meant for this, was deleted in this change because no product used it.
 - Fix: adopt a kit-level forwarding base, or accept the copies.
+- Fixed: `hba::kit::EditorBase` ([kit/editor.h](../modules/visage-ui/include/hba/kit/editor.h)) holds what a host and the tools drive: attach, detach, size, the root frame, the Linux event loop, a PNG at the editor's default size or any other, and the Shell for the script runner. Every product's `Editor` derives from it and binds the Shell its implementation owns, and keeps only its own methods (focus, Cutline's fill view, Ligature's chord selection and so on). Valence also drops the nine off-screen forwards the other twelve had already dropped; its snapshot tool drives the Shell as theirs do. The four `DesignRect` constants stay with each product, since they are its layout. The base header declares only `visage::Frame` and `Shell`, so a plug-in still includes `editor.h` without Visage's headers.
 
 **99. The studio has two tanh soft clippers.**
 - Where: [svf.h:87](../modules/dsp/include/hba/dsp/svf.h#L87), [limiter.h:22](../modules/dsp/include/hba/dsp/limiter.h#L22)

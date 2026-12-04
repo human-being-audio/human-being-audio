@@ -62,13 +62,11 @@ struct Editor::Impl final {
 };
 
 Editor::Editor(Model& model, std::function<void()> showAbout)
-    : impl_(std::make_unique<Impl>(model, std::move(showAbout))) {}
+    : EditorBase(kDefaultWidth, kDefaultHeight), impl_(std::make_unique<Impl>(model, std::move(showAbout))) {
+    bind(impl_->shell);
+}
 
 Editor::~Editor() { detach(); }
-void Editor::attach(void* parentView, int width, int height) { impl_->shell.host().attach(parentView, width, height); }
-void Editor::detach() { impl_->shell.host().detach(); }
-visage::Frame& Editor::rootFrame() { return impl_->shell.rootFrame(); }
-void Editor::setSize(int width, int height) { impl_->shell.host().setSize(width, height); }
 
 void Editor::setFocus(int focus, int tab) {
     auto& c = impl_->context;
@@ -80,26 +78,6 @@ void Editor::setFocus(int focus, int tab) {
         c.sourceTab = std::clamp(tab, 0, 2);
         c.focus = static_cast<Focus>(std::clamp(focus, 0, static_cast<int>(Focus::output)));
     }
-}
-
-#if defined(__linux__)
-int Editor::eventFd() const { return impl_->shell.host().eventFd(); }
-void Editor::dispatchEvents() { impl_->shell.host().dispatchEvents(); }
-#endif
-
-void Editor::openOffscreen(int width, int height) { impl_->shell.openOffscreen(width, height); }
-void Editor::advance(int ticks, float dtSeconds) { impl_->shell.advance(ticks, dtSeconds); }
-bool Editor::typeText(const std::string& text) { return impl_->shell.typeText(text); }
-void Editor::setPointerState(bool alt, bool rightButton) { impl_->shell.setPointerState(alt, rightButton); }
-void Editor::capture(const std::string& path) { impl_->shell.capture(path); }
-double Editor::measureFrame(int frames) { return impl_->shell.measureFrame(frames); }
-void Editor::renderToPng(const std::string& path, int width, int height) {
-    impl_->shell.renderToPng(path, width, height);
-}
-hba::kit::Shell& Editor::shell() { return impl_->shell; }
-
-void Editor::pointer(Pointer phase, float designX, float designY, bool shift, float wheel) {
-    impl_->shell.pointer(static_cast<hba::kit::Shell::Pointer>(phase), designX, designY, shift, wheel);
 }
 
 } // namespace vl::ui
