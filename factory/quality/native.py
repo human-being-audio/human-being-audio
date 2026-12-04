@@ -15,9 +15,10 @@ SHARED = {"studio.json", ".github/workflows/native.yml", "factory/release/standa
 # studio-lint, which then checks every translation unit of every product.
 FORMAT_SETTINGS = {".clang-format", ".clang-format-ignore"}
 TIDY_SETTINGS = {".clang-tidy"}
-# Files no CI build reads: clangd's settings reach only editors, and the CI health report is run by hand or by the
-# weekly task (the plan job runs factory/quality's unit tests on every change anyway).
-NO_BUILD_INPUTS = {".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py"}
+# Files no CI build reads: clangd's settings reach only editors, and the CI health report and the repo rules are run
+# by hand, by the weekly task or by the plan job's unit tests on every change.
+NO_BUILD_INPUTS = {".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py",
+                   "factory/quality/repo_rules.py", "factory/quality/test_repo_rules.py"}
 VENDOR = {"third_party", "libs", "build", "_deps", ".cpm-cache"}
 TRANSLATIONS = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
 HEADERS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
