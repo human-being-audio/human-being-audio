@@ -14,6 +14,7 @@ const PRODUCT_DETAILS = {
     hue: 43,
     bpm: 168,
     form: "monoliths",
+    tagline: "Re-edits a live break into jungle cuts, in time with your host’s bars.",
     alt: "Livecut Redux 3.0’s stage drawing the phrase as it is cut: each block and cut as long as it lasts and as tall as its gain, threaded to the slice it replays in the input lane, the playhead on the host’s beat and the rest of the phrase forecast ahead, with its eight macros",
     body: "Cut a live break into phrases the way a jungle producer re-edits one: blocks of cuts repeated, rolled and stuttered in time with the host’s bars by six cutting procedures. Crush, filter, drive, ring or tape-stop the cuts, keep the low end mono beneath them with Sub Anchor, and drag the last whole phrase out as a WAV.",
     features: [
@@ -38,6 +39,7 @@ const PRODUCT_DETAILS = {
     hue: 194,
     bpm: 172,
     form: "prisms",
+    tagline: "Neuro reese bass over a phase-locked mono sub, with vowels you can morph.",
     alt: "Tract Form’s oscillator flow, Pre/Post formant tract, live analysis, modulation arcs and four movement lanes",
     body: "One master sine phase-modulates two reese voices, each a sine, saw, pulse or resonant phase-distortion oscillator stacked up to seven deep, and becomes a clean, locked mono sub underneath. Shape them through a resonant filter that follows the note, morph vowels, fold, carve Sculpt notches, and move any of it with six modulators and eight macros through a 32-slot matrix.",
     features: [
@@ -61,6 +63,7 @@ const PRODUCT_DETAILS = {
     hue: 318,
     bpm: 172,
     form: "rings",
+    tagline: "Fourteen poles and zeros you drag through a cube while the filter redraws.",
     learnHref: "/learn/pole-field",
     alt: "Pole Field’s morph cube with its playing point, the 14-pole response with the sub split, the z-plane’s poles and zeros, the stations and the Morph page’s corner tiles",
     body: "Drag through a 3D cube of fourteen poles and fourteen zeros and watch them move on the z-plane while the response you hear redraws. Twelve cubes with log-polar interpolation, audio-rate FM, an envelope follower, inter-stage ADAA2 drive, a mono Sub Lock and Burg LPC imprinting.",
@@ -85,6 +88,7 @@ const PRODUCT_DETAILS = {
     hue: 262,
     bpm: 172,
     form: "tube",
+    tagline: "An eight-lane drum sequencer whose grid is exactly what plays.",
     alt: "Cutline’s eight-lane drum grid, each hit drawn where and how hard it plays, over scenes A to D, the phrase strip and the Groove page’s Density ladder",
     body: "Draw a beat across eight lanes in three layers and the grid is what plays: every hit sits at its real, swung time and its real velocity, locked to the host’s bars. Bring layers in with Density, switch four scenes, and hold the PLAY pad to repeat, roll or drop parts without losing your place. MIDI Slicer plays held chords and captured clips through a gate.",
     features: [
@@ -100,6 +104,7 @@ const PRODUCT_DETAILS = {
     hue: 198,
     bpm: 172,
     form: "helix",
+    tagline: "Endless Shepard-Risset spirals and chord bends, locked to the bar.",
     alt: "Torus Glide’s pitch-manifold stage: Shepard-Risset partials climbing under the bell, five chord ribbons bending through scenes A–D, six XY performance worlds, the bell and chord pages, and eight macros",
     body: "Unify bar-locked Shepard-Risset bass spirals, programmable non-pop polyphonic chord bends and hybrid Möbius endless chord glides in one engine. Lock a mono Sub-Anchor beneath 7-octave spirals, bend five voices smoothly through Scale and Just-Intonation Gravity Wells, or stream live MPE.",
     features: [
@@ -123,6 +128,7 @@ const PRODUCT_DETAILS = {
     hue: 350,
     bpm: 172,
     form: "membrane",
+    tagline: "Phase-locked snares, claps, rims and toms from a modal drum model.",
     alt: "Strike Body’s hit anatomy: the measured hit as a glowing heat map with the body’s falling pitch, the shell’s modes and the wire’s band drawn on it, the first 12 ms lined up in lanes, audition pads and eight macros",
     body: "Synthesize phase-locked neuro snares, claps, rims, metallic anvils and chromatic toms from three coupled layers: a pitch-dropping Body, a 24-mode nonlinear tensioned Modal Shell, and transient-ducked Wire & Click.",
     features: [
@@ -146,6 +152,7 @@ const PRODUCT_DETAILS = {
     hue: 166,
     bpm: 172,
     form: "strata",
+    tagline: "Reese basses you print, stack and replay as stereo generations.",
     alt: "Lineage 2.0’s five live XY performance worlds and Gen-3 Strata resampling deck above eight interactive DSP curve pages, 32-slot modulation matrix, and eight-macro performance bar",
     body: "Sculpt analog, HyperSaw, Virus Grain, sync and TZFM Reese basses, then print and stack them non-destructively into a mipmapped Strata resampler without leaving the synth. Play polyphonic Gen-3 layers chromatically—forward, reversed, scrubbed or granular-frozen—through Re-Sculpt or an LR4 crossover while a phase-locked mono sub anchors the lowest note.",
     features: [
@@ -170,6 +177,7 @@ const PRODUCT_DETAILS = {
     hue: 130,
     bpm: 172,
     form: "piston",
+    tagline: "Kicks synthesized from pure DSP and lined up against your sub.",
     alt: "Datum’s hit anatomy: the measured kick as a glowing heat map with its pitch sweep and partials drawn on it, Sub-Link lining the kick up against the sidechain bass, audition pads and eight macros",
     body: "Synthesize phase-locked neurofunk, Twin-T, and modal membrane kicks from pure DSP before any FX chain. Sculpt analytical pitch and amplitude splines with Zero-X tail snap, balance Sub/Body/Click without crossover phase smear, align directly against a live sidechain sub-bass with Sub-Link, and compose 4-slot A/B/C/D grooves.",
     features: [
@@ -193,6 +201,7 @@ const PRODUCT_DETAILS = {
     hue: 212,
     bpm: 172,
     form: "lattice",
+    tagline: "Rings any sound in a chord: resonators, combs, a vocoder and a freeze.",
     alt: "Prism Vein colouring a reese: the output’s spectrum as a heat map with every chord note’s partials drawn as coloured veins and named at the right, the chord it pulls toward on a keyboard above its four progression slots, eight stations from Colour to Output, the Lattice page’s response and ring curves with their handles, and eight macros along the bottom",
     body: "Ring any sound in a chord. Prism Vein runs drums, reeses and growls through four engines tuned to the chord you pick or play: a Lattice of resonators on every partial, Combs that growl inside their loops, a Vocoder that sings the input on a chord bank or your sidechain, and a Freeze that holds it as a cloud on the chord’s exact partials. The sub stays mono and untouched beneath, and a Bark tame keeps the top smooth.",
     features: [
@@ -217,6 +226,7 @@ const PRODUCT_DETAILS = {
     hue: 295,
     bpm: 122,
     form: "knot",
+    tagline: "Writes chords, bass, melody and arps, with bridges that change key.",
     alt: "Ligature playing its Verse: the song strip of a Verse and a Chorus joined by a backdoor bridge, over the Verse’s harmony lane (chord names, Roman numerals, function words and the tension line) and piano rolls for melody, chords, arp and bass drawn as the MIDI they send, with the Lift and Bounce macros raising the melody and chords an octave and shortening the bass, the chord’s neighbourhood of in-key, borrowed and outside chords below, and eight macros along the bottom",
     body: "Write up to four sections, each with its own key, length and chord progression, joined in a ring by short bridges that modulate between their keys. Ligature generates chords, bass, melody and arp parts, then lets you launch sections and fire bridges like clips, locked to your DAW’s transport and timed backwards so the next section lands on the grid.",
     features: [
@@ -240,7 +250,8 @@ const PRODUCT_DETAILS = {
     kind: "Virtual-analog & wavetable synth",
     hue: 16,
     bpm: 128,
-    form: "prisms",
+    form: "wavetable",
+    tagline: "A sixteen-voice HyperSaw and wavetable synth with dual driven filters.",
     alt: "Valence 2.0’s dual-oscillator HyperSaw and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 16-mode saturation and Spice stage, visual 16-slot Mod Matrix and studio FX rack",
     body: "Sixteen-voice virtual-analog, HyperSaw, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 14 ADAA2 shapers and Spice drives, an interactive 16-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
     features: [
@@ -264,7 +275,8 @@ const PRODUCT_DETAILS = {
     kind: "Optimal-transport, corpus & time-sculpture FX",
     hue: 82,
     bpm: 172,
-    form: "helix",
+    form: "geodesic",
+    tagline: "Morphs spectra along pitch, convolves with a corpus and reorders time.",
     alt: "Continuum’s citrine-gold Optimal Transport chamber with live source-to-target geodesic arcs over an LR4 Mono Sub Shield, six live routing station plates, W1 Geodesic interactive graph, compact engraved tapes, six unified Motion modulators and eight bespoke macros",
     body: "Morph partials continuously along pitch instead of fading amplitudes, convolve live audio through a feature-tracked 6×6 minimum-phase corpus, or reorder an entire 4-bar phrase in a single Giant FFT—while an exact bilinear LR4 Mono Sub Shield and unity-sum transient bypass keep drums and sub-bass club-ready.",
     features: [
@@ -288,7 +300,8 @@ const PRODUCT_DETAILS = {
     kind: "3-way STN & multiband modular FX workstation",
     hue: 238,
     bpm: 172,
-    form: "lattice",
+    form: "triad",
+    tagline: "Splits audio into sines, transients and noise, and patches each one.",
     alt: "Bench’s blueprint-cobalt 3-way structural workbench with live Sines, Transients, and Noise lane spectra, three dual-slot modular racks, interactive 3-Way Fuzzy STN raised-cosine mask display, compact engraved tapes, six unified Motion modulators, and eight bespoke macros",
     body: "Decompose any audio into Sines, Transients, and Noise—or 3-Band LR4, Mid/Side + Sub, or Parallel—at exact phase-coherent unity reconstruction, route each lane through two oversampled modular slots including a Drawable Poly-ADAA2 LUT lab, and cross-patch lanes with live envelope followers and guarded ring feedback.",
     features: [
@@ -312,26 +325,51 @@ const PRODUCT_DETAILS = {
 
 export const PRODUCT_SLUGS = Object.keys(studio.products);
 
+// What a host loads each plug-in as: an instrument, an audio effect (Audio Unit Music Effect on
+// macOS) or a MIDI effect (Audio Unit MIDI FX). The catalogue filters by it; the install notes
+// name the Audio Unit type from it.
+const FAMILY = {
+  "livecut-redux": "effect",
+  "pole-field": "effect",
+  "prism-vein": "effect",
+  continuum: "effect",
+  bench: "effect",
+  cutline: "midi",
+  ligature: "midi",
+};
+export const FAMILIES = [
+  { id: "instrument", label: "Instruments" },
+  { id: "effect", label: "Effects" },
+  { id: "midi", label: "MIDI" },
+];
+
 export const PRODUCTS = PRODUCT_SLUGS.map((slug) => ({
   slug,
+  family: FAMILY[slug] ?? "instrument",
   ...studio.products[slug],
   ...PRODUCT_DETAILS[slug],
 }));
 
 export const PRODUCTS_BY_SLUG = Object.fromEntries(PRODUCTS.map((p) => [p.slug, p]));
 
-export const SCULPTURE_FORMS = [
-  { id: "monoliths", label: "Monoliths" },
-  { id: "tube", label: "Tube" },
-  { id: "rings", label: "Rings" },
-  { id: "prisms", label: "Prisms" },
-  { id: "helix", label: "Helix" },
-  { id: "membrane", label: "Membrane" },
-  { id: "strata", label: "Strata" },
-  { id: "piston", label: "Piston" },
-  { id: "lattice", label: "Lattice" },
-  { id: "knot", label: "Knot" },
-];
+// One sculpture per plug-in, named for what it draws. The hero's picker and the product pages
+// show each plug-in's own form; app/sculpture/forms/<id>.js builds it.
+const FORM_LABELS = {
+  monoliths: "Monoliths",
+  prisms: "Prisms",
+  rings: "Rings",
+  tube: "Tube",
+  helix: "Helix",
+  membrane: "Membrane",
+  strata: "Strata",
+  piston: "Piston",
+  lattice: "Lattice",
+  knot: "Knot",
+  wavetable: "Wavetable",
+  geodesic: "Geodesics",
+  triad: "Triad",
+};
+export const SCULPTURE_FORMS = PRODUCTS.map(({ form, slug }) => ({ id: form, label: FORM_LABELS[form], product: slug }));
 
 export const FIELD_GUIDE_CHAPTERS = [
   {

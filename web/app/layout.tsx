@@ -4,6 +4,7 @@ import Image from "next/image";
 import { PRODUCTS, STUDIO } from "../lib/catalog.mjs";
 import mark from "../../design/studio/mark.svg";
 import { Analytics } from "@vercel/analytics/next";
+import SculptureMount from "./SculptureMount";
 import TrackClicks from "./TrackClicks";
 import "./globals.css";
 
@@ -13,7 +14,7 @@ const siteDescription = `${productNames}. Open-source audio effects and instrume
 
 export const metadata: Metadata = {
   metadataBase: new URL(STUDIO.website),
-  title: siteTitle,
+  title: { default: siteTitle, template: "%s · Human Being Audio" },
   description: siteDescription,
   alternates: { canonical: "/" },
   icons: { icon: mark.src },
@@ -24,7 +25,7 @@ export const metadata: Metadata = {
     siteName: STUDIO.publisher,
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
   },
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
@@ -35,6 +36,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <a className="skip" href="#main">
           Skip to content
         </a>
+        {/* One stage for the whole site: the sculpture persists across navigations and each page
+            says where it stands with [data-shot] elements (app/sculpture.js). */}
+        <div className="stage" id="stage" aria-hidden="true">
+          <div className="stage__light" />
+          <canvas id="stage-canvas" />
+        </div>
+        <SculptureMount />
         <header className="site-header">
           <div className="wrap site-header__bar">
             <Link className="wordmark" href="/">
