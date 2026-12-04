@@ -28,28 +28,22 @@ std::uint64_t bounceKey(const Params& params, const ModRoutes& routes, const Mod
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor)
-    : processor_(processor), rng_(static_cast<std::uint32_t>(juce::Time::getHighResolutionTicks() & 0xffffffffu)) {
+    : processor_(processor), rng_(static_cast<std::uint32_t>(juce::Time::getHighResolutionTicks() & 0xffffffffu)),
+      // Rest at least as long as a render took (and 30 ms) before the next: a drag or a host automating a parameter
+      // asks for a new picture every frame, and the render's threads must not take the machine from the host's
+      // audio for as long as that lasts.
+      anatomies_([](const AnatomyRequest& r) { return renderAnatomy(r.params, r.routes, r.curves, r.sampleRate); },
+                 std::chrono::milliseconds(30)) {
     for (std::size_t i = 0; i < kParamCount; ++i)
         params_[i] = processor_.state.getParameter(toJuce(kParams[i].key));
     visuals_ = processor_.telemetry.read();
     readMatrix();
-    anatomyThread_ = std::thread([this] { anatomyLoop(); });
     requestAnatomy();
 }
 
-PluginModel::~PluginModel() {
-    {
-        const std::lock_guard<std::mutex> lock(anatomyLock_);
-        anatomyStop_ = true;
-    }
-    anatomyWake_.notify_one();
-    anatomyThread_.join(); // at most one render (tens of milliseconds) to finish
-}
+PluginModel::~PluginModel() = default; // the anatomy's thread: at most one render (tens of milliseconds) to finish
 
-std::shared_ptr<const Anatomy> PluginModel::anatomy() const {
-    const std::lock_guard<std::mutex> lock(anatomyLock_);
-    return anatomy_;
-}
+std::shared_ptr<const Anatomy> PluginModel::anatomy() const { return anatomies_.latest(); }
 
 // Asks for the anatomy of what is set now, if that is not what was last asked for.
 void PluginModel::requestAnatomy() {
@@ -65,43 +59,7 @@ void PluginModel::requestAnatomy() {
     if (key == anatomyAsked_)
         return;
     anatomyAsked_ = key;
-    {
-        const std::lock_guard<std::mutex> lock(anatomyLock_);
-        anatomyPending_ = request;
-    }
-    anatomyWake_.notify_one();
-}
-
-void PluginModel::anatomyLoop() {
-    for (;;) {
-        AnatomyRequest request;
-        {
-            std::unique_lock<std::mutex> lock(anatomyLock_);
-            anatomyWake_.wait(lock, [this] { return anatomyStop_ || anatomyPending_.has_value(); });
-            if (anatomyStop_)
-                return;
-            request = *anatomyPending_;
-            anatomyPending_.reset();
-        }
-        // A render that fails (out of memory, a thread that won't start) keeps the last picture; nothing escapes
-        // the thread, where it would end the host.
-        const auto started = std::chrono::steady_clock::now();
-        std::shared_ptr<const Anatomy> rendered;
-        try {
-            rendered = renderAnatomy(request.params, request.routes, request.curves, request.sampleRate);
-        } catch (...) {
-            rendered = nullptr;
-        }
-        const auto took = std::chrono::steady_clock::now() - started;
-        std::unique_lock<std::mutex> lock(anatomyLock_);
-        if (rendered)
-            anatomy_ = std::move(rendered);
-        // Rest at least as long as the render took (and 30 ms) before the next: a drag or a host automating a
-        // parameter asks for a new picture every frame, and the render's threads must not take the machine from
-        // the host's audio for as long as that lasts. The newest request is the one rendered after.
-        anatomyWake_.wait_for(lock, std::max<std::chrono::steady_clock::duration>(took, std::chrono::milliseconds(30)),
-                              [this] { return anatomyStop_; });
-    }
+    anatomies_.request(request);
 }
 
 float PluginModel::get(ParamId id) const {

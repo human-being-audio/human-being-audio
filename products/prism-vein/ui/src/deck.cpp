@@ -3,7 +3,6 @@
 // line on what it is for, its picture in the centre (drawn from the formulas the engine plays, pv/resonator.h, and
 // the control: drag its handles), its values compact on the right. Then the Motion pages (four modulators, the
 // matrix, the responses) and the library.
-#include "hotspot.h"
 #include "panels.h"
 #include "pictures.h"
 
@@ -13,6 +12,7 @@
 #include <hba/kit/controls.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/hit.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
@@ -29,6 +29,8 @@
 #include <vector>
 
 namespace pv::ui {
+
+using hba::kit::Hotspot;
 
 namespace {
 

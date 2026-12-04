@@ -1,12 +1,11 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
-// A place on a drawn surface (a station, a world's tab, the drone, a chord's column) that the keyboard and a screen
-// reader can reach: a frame over it that leaves the pointer to the surface beneath, named for what it does
-// (hba::host::AccessibleControls reads the name and presses it as an hba::ui::ActionControl), pressed with Return or
-// Space, the studio's hairline round it while the keyboard has it. Hotspots in a row step with the arrow keys.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A place on a drawn surface (a station, a lane, a tab, a corner) that the keyboard and a screen reader can reach:
+// a frame over it that leaves the pointer to the surface beneath, named for what it does (hba::host::AccessibleControls
+// reads the name and presses it as an hba::ui::ActionControl), pressed with Return or Space, the studio's hairline
+// round it while the keyboard has it. Hotspots in a row step with the arrow keys.
 #pragma once
 
-#include "theme.h"
-
+#include <hba/kit/context.h>
 #include <hba/ui/accessible_controls.h>
 #include <hba/ui/controls.h>
 
@@ -17,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace pv::ui {
+namespace hba::kit {
 
 class Hotspot final : public visage::Frame, public hba::ui::ActionControl {
   public:
@@ -31,7 +30,7 @@ class Hotspot final : public visage::Frame, public hba::ui::ActionControl {
     // The row it steps along with Left and Right (or Up and Down).
     void setRow(std::vector<Hotspot*>* row) { row_ = row; }
 
-    // Its name as what it does now says ("Drone, on"): called as the surface ticks.
+    // Its name as what it does now says ("Cut, held", "Drone, on"): called as the surface ticks.
     void sync() {
         std::string n = name_();
         if (n != name())
@@ -91,4 +90,4 @@ class Hotspot final : public visage::Frame, public hba::ui::ActionControl {
     hba::ui::FocusVisibility focusCue_;
 };
 
-} // namespace pv::ui
+} // namespace hba::kit

@@ -39,7 +39,6 @@ target_sources(TorusGlide PRIVATE
     src/Presets.h
     src/Resampler.cpp
     src/Resampler.h
-    src/RouteStore.cpp
     src/RouteStore.h
     src/Telemetry.h)
 

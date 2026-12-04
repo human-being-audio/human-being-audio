@@ -52,26 +52,18 @@ bool loadClick(PluginProcessor& processor, const juce::File& file, const std::fu
 
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
+PluginModel::PluginModel(PluginProcessor& processor)
+    : processor_(processor), hits_([](const HitRequest& r) {
+          return renderHit(r.params, r.patch, r.click.valid() ? &r.click : nullptr, r.sampleRate, r.key);
+      }) {
     for (std::size_t i = 0; i < kParamCount; ++i)
         params_[i] = processor_.state.getParameter(std::string(kParamSpecs[i].key));
-    hitThread_ = std::thread([this] { hitLoop(); });
     refreshVisuals();
 }
 
-PluginModel::~PluginModel() {
-    {
-        const std::lock_guard<std::mutex> lock(hitLock_);
-        hitStop_ = true;
-    }
-    hitWake_.notify_one();
-    hitThread_.join(); // at most one render (tens of milliseconds) to finish
-}
+PluginModel::~PluginModel() = default; // the hit picture's thread: at most one render (tens of milliseconds) to finish
 
-std::shared_ptr<const HitPicture> PluginModel::hitPicture() const {
-    const std::lock_guard<std::mutex> lock(hitLock_);
-    return hitPicture_;
-}
+std::shared_ptr<const HitPicture> PluginModel::hitPicture() const { return hits_.latest(); }
 
 // Asks for the picture of what is set now, if that is not what was last asked for.
 void PluginModel::requestHitPicture(const Params& params, const Patch& patch, double rate, std::uint64_t clickVersion) {
@@ -79,35 +71,7 @@ void PluginModel::requestHitPicture(const Params& params, const Patch& patch, do
     if (key == hitAsked_)
         return;
     hitAsked_ = key;
-    HitRequest request{params, patch, processor_.clickStore.copySample(), rate, key};
-    {
-        const std::lock_guard<std::mutex> lock(hitLock_);
-        hitPending_ = std::move(request);
-    }
-    hitWake_.notify_one();
-}
-
-void PluginModel::hitLoop() {
-    for (;;) {
-        HitRequest request;
-        {
-            std::unique_lock<std::mutex> lock(hitLock_);
-            hitWake_.wait(lock, [this] { return hitStop_ || hitPending_.has_value(); });
-            if (hitStop_)
-                return;
-            request = std::move(*hitPending_);
-            hitPending_.reset();
-        }
-        std::shared_ptr<const HitPicture> rendered;
-        try {
-            rendered = renderHit(request.params, request.patch, request.click.valid() ? &request.click : nullptr,
-                                 request.sampleRate, request.key);
-        } catch (...) { // out of memory, or no thread to be had: the picture there is stays
-            continue;
-        }
-        const std::lock_guard<std::mutex> lock(hitLock_);
-        hitPicture_ = std::move(rendered);
-    }
+    hits_.request(HitRequest{params, patch, processor_.clickStore.copySample(), rate, key});
 }
 
 float PluginModel::get(ParamId id) const {
@@ -227,7 +191,8 @@ void PluginModel::applyArchetype(int archetypeIndex) {
     Params p = Params::defaults();
     auto pitch = hba::dsp::defaultKickPitchCurve();
     auto amp = hba::dsp::defaultKickAmpCurve();
-    std::string label = "Neuro Core 52";
+    const bool known = archetypeIndex >= 0 && archetypeIndex < static_cast<int>(kStartingPoints.size());
+    const char* label = kStartingPoints[known ? static_cast<std::size_t>(archetypeIndex) : 0];
 
     switch (archetypeIndex) {
     case 0: // Neuro
@@ -239,7 +204,6 @@ void PluginModel::applyArchetype(int archetypeIndex) {
         p.set(ParamId::drive, 0.44f);
         p.set(ParamId::tight, 0.42f);
         p.set(ParamId::boxCutDb, 4.5f);
-        label = "Neuro Core 52";
         break;
     case 1: // 808
         p.set(ParamId::coreTopology, 1.0f);
@@ -250,7 +214,6 @@ void PluginModel::applyArchetype(int archetypeIndex) {
         p.set(ParamId::drive, 0.28f);
         p.set(ParamId::tight, 0.10f);
         p.set(ParamId::boxCutDb, 1.5f);
-        label = "Twin-T 808";
         break;
     case 2: // 909
         p.set(ParamId::coreTopology, 1.0f);
@@ -261,7 +224,6 @@ void PluginModel::applyArchetype(int archetypeIndex) {
         p.set(ParamId::drive, 0.42f);
         p.set(ParamId::tight, 0.28f);
         p.set(ParamId::beaterType, 2.0f);
-        label = "Analog 909";
         break;
     case 3: // Tech
         p.set(ParamId::coreTopology, 3.0f);
@@ -273,7 +235,6 @@ void PluginModel::applyArchetype(int archetypeIndex) {
         p.set(ParamId::tight, 0.32f);
         p.set(ParamId::tension, 0.45f);
         p.set(ParamId::cavityQ, 0.42f);
-        label = "Tech Membrane";
         break;
     case 4: // Half
         p.set(ParamId::coreTopology, 0.0f);
@@ -283,7 +244,6 @@ void PluginModel::applyArchetype(int archetypeIndex) {
         p.set(ParamId::clickAmt, 0.42f);
         p.set(ParamId::drive, 0.34f);
         p.set(ParamId::tight, 0.18f);
-        label = "Halftime 41";
         break;
     case 5: // Sub
         p.set(ParamId::coreTopology, 0.0f);
@@ -293,7 +253,6 @@ void PluginModel::applyArchetype(int archetypeIndex) {
         p.set(ParamId::clickAmt, 0.18f);
         p.set(ParamId::drive, 0.14f);
         p.set(ParamId::tight, 0.25f);
-        label = "Pure Sub 46";
         break;
     case 6: // Click
         p.set(ParamId::coreTopology, 2.0f);
@@ -304,7 +263,6 @@ void PluginModel::applyArchetype(int archetypeIndex) {
         p.set(ParamId::drive, 0.50f);
         p.set(ParamId::tight, 0.62f);
         p.set(ParamId::beaterType, 4.0f);
-        label = "Scalpel Snap";
         break;
     default:
         break;
