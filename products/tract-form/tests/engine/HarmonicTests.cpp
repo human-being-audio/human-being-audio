@@ -1,4 +1,4 @@
-// The 0.2 harmonic core (spec, "Revision 0.2"): Reach, Weight, Fit, feedback
+// The harmonic core: Reach, Weight, Fit, feedback
 // in cycles, Beat lock, and the noise measures that motivated them.
 #include "helpers.h"
 
@@ -171,7 +171,7 @@ namespace {
 // output's mid, read up to 0.8 x reach x f0, falls. `linear` reads both on the
 // growl before its clipper (Taps::growlPreClip) with Squash off, so the sweep
 // shows Weight itself; otherwise the patch's own Squash and clipper react to it. `heldDb` bounds that octave's
-// move: the spec's 1 dB, or what a patch that misses it measures today, so it cannot get worse unnoticed.
+// move: the 1 dB target, or what a patch that misses it measures today, so it cannot get worse unnoticed.
 void weightSweep(const Params& patch, const char* name, bool linear, double heldDb = 1.0) {
     Setup s;
     s.params = patch;
@@ -195,7 +195,7 @@ void weightSweep(const Params& patch, const char* name, bool linear, double held
                     name, static_cast<double>(weight), *tilt, octave - octave0);
         CAPTURE(weight, *tilt, octave - octave0);
         CHECK(*tilt < previousTilt);
-        CHECK_NOFAIL(std::abs(octave - octave0) <= 1.0); // the spec
+        CHECK_NOFAIL(std::abs(octave - octave0) <= 1.0); // the target
         CHECK(std::abs(octave - octave0) <= heldDb);
         previousTilt = *tilt;
     }
@@ -257,7 +257,7 @@ TEST_CASE("weight's blend is exactly dry at 0 and matched over the octave above 
 // ---- Noise -------------------------------------------------------------------------
 
 TEST_CASE("noise: the hot patch with one-cycle feedback stays on the harmonics", "[engine][harmonic]") {
-    // Target -25 dB (spec, "Revision 0.2" tests). It does not hold: a fold at
+    // Target -25 dB. It does not hold: a fold at
     // drive 1 (x31.6) on a detuned voice makes products m f_A + k f0 with m in
     // the tens, each m x the detune away from a harmonic (0.18 Hz at F1, so
     // beyond the 5 Hz tolerance from m = 28). Without detune the same patch is
@@ -274,7 +274,7 @@ TEST_CASE("noise: the hot patch with one-cycle feedback stays on the harmonics",
     const double dbDry = offHarmonic(render(Setup { dry, fs, 2 }, held(note), frames(2.0, fs)), dry, note, fs, s.bpm);
     std::printf("[noise] hot, F1, width 0, detune on: feedback 0.6 at 1 cyc %.1f dB off-harmonic, feedback 0 %.1f dB\n", db,
                 dbDry);
-    CHECK_NOFAIL(db <= -25.0); // the spec
+    CHECK_NOFAIL(db <= -25.0); // the target
     CHECK(db <= -3.0);
 }
 
@@ -380,7 +380,7 @@ TEST_CASE("fit 0 puts the sub at the output in phase with the master; fit rotate
 // (ceiling minus the sub's peak) at nearly every phase of the note, so the
 // sum reaches the ceiling whatever Fit does and the crest moves little
 // (0.96 dB measured at F1 in December 2026, 0.47 before; 1.14 dB when the
-// growl sat 10 dB lower). The spec's 1 dB is reported, never fatal; 0.6 dB holds.
+// growl sat 10 dB lower). The 1 dB target is reported, never fatal; 0.6 dB holds.
 TEST_CASE("fit changes how the sub and growl interleave: the crest factor of the sum", "[engine][harmonic]") {
     Setup s;
     s.params = modulatorsOff(playedDefaults());
@@ -404,7 +404,7 @@ TEST_CASE("fit changes how the sub and growl interleave: the crest factor of the
     }
     const double range = *std::max_element(crest.begin(), crest.end()) - *std::min_element(crest.begin(), crest.end());
     std::printf("; range %.2f dB\n", range);
-    CHECK_NOFAIL(range >= 1.0); // the spec
+    CHECK_NOFAIL(range >= 1.0); // the target
     CHECK(range >= 0.6);
 }
 
@@ -678,7 +678,7 @@ TEST_CASE("sculpt on: block sizes 1, 7, 64 and 512 give identical output", "[eng
 }
 
 TEST_CASE("every voice model and stack size stays on the harmonics with detune removed", "[engine][harmonic][models]") {
-    // Revision 2, pass 1: the Saw and Pulse edges are PolyBLEP'd from the
+    // The Saw and Pulse edges are PolyBLEP'd from the
     // phase's actual advance, PD is continuous, and every model takes the
     // master's PM and the fold. With nothing detuned and no spread, any energy
     // off the harmonics is aliasing.
@@ -716,4 +716,20 @@ TEST_CASE("every filter type stays finite and bounded at full resonance and driv
     REQUIRE(std::isfinite(peak));
     CHECK(peak <= 1.0);
     CHECK(peak > 0.01);
+}
+
+TEST_CASE("the Clean filter ignores Resonance and Drive, in either position", "[engine][harmonic][models]") {
+    const int position = GENERATE(0, 1); // Pre, Post
+    CAPTURE(position);
+    Setup s;
+    s.params = modulatorsOff(playedDefaults());
+    s.params[ParamId::filterType] = static_cast<float>(FilterType::clean);
+    s.params[ParamId::filterPos] = static_cast<float>(position);
+    s.params[ParamId::filterRes] = 0.0f;
+    s.params[ParamId::filterDrive] = 0.0f;
+    const auto plain = render(s, held(29), frames(0.5, s.sampleRate));
+    s.params[ParamId::filterRes] = 1.0f;
+    s.params[ParamId::filterDrive] = 1.0f;
+    const auto pushed = render(s, held(29), frames(0.5, s.sampleRate));
+    CHECK(hashOutput(plain) == hashOutput(pushed));
 }

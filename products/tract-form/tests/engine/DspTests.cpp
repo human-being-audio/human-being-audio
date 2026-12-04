@@ -322,6 +322,20 @@ TEST_CASE("the gate ramps 2 ms up, 30 ms down and fades in 1 ms", "[dsp][voice]"
     CHECK(last < 0.002);
 }
 
+TEST_CASE("Punch falls exponentially to 1 % of its throw over Punch time", "[dsp][voice]") {
+    PitchPunch punch;
+    punch.prepare(48000.0);
+    for (const double ms : {5.0, 32.0, 180.0}) {
+        CAPTURE(ms);
+        punch.trigger(1.0);
+        const double samples = ms * 48.0;
+        punch.advance(samples / 2.0, ms);
+        CHECK(punch.value() == Catch::Approx(0.1).epsilon(1e-6));
+        punch.advance(samples / 2.0, ms);
+        CHECK(punch.value() == Catch::Approx(0.01).epsilon(1e-6));
+    }
+}
+
 TEST_CASE("squash at 0 is flat", "[dsp][squash]") {
     const double fs = GENERATE(44100.0, 48000.0, 96000.0);
     Squash s;

@@ -45,7 +45,8 @@ For an incremental build, use `cmake --build --preset dev` and `ctest --preset d
 Logos, the app icon and usage rules are in [brand/](brand); screenshots, a fact
 sheet and ready-to-use copy are in [press/](press).
 
-The design is in [docs/superpowers/specs](docs/superpowers/specs/2026-11-15-tract-form-design.md);
+The tests in [tests/](tests) hold the design's rules; the 2.0 design document they came from is
+[on GitHub at its last revision](https://github.com/seandearnaley/human-being-audio/blob/dcdb0ea9d67315c5239e4313fc5d2b4fc9f535a3/products/tract-form/docs/superpowers/specs/2026-11-15-tract-form-design.md).
 [AGENTS.md](AGENTS.md) describes the layout and how to check work by measurement.
 
 ## Licence

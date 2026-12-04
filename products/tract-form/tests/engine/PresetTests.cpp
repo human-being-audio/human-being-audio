@@ -1,8 +1,7 @@
 // The factory bank: every file in presets/ loads, is complete and named, and
 // plays within the instrument's promises (the sub does not move, the output
-// stays under the ceiling) and the 0.2 voicing targets (spec, "Measuring
-// noise": the growl is harmonic and weighted to the bottom). TF_PRESETS_DIR is
-// set by CMake.
+// stays under the ceiling) and the voicing targets (the growl is harmonic and
+// weighted to the bottom). TF_PRESETS_DIR is set by CMake.
 #include "helpers.h"
 
 #include "tf/preset.h"
@@ -49,7 +48,7 @@ std::vector<File> presetFiles() {
 
 constexpr std::array<std::string_view, 6> kCategories{"Reese", "Neuro", "Talk", "Sub", "Motion", "Pluck & Stab"};
 
-// The spec's voicing targets with the lanes off (motion 0), per category:
+// The voicing targets with the lanes off (motion 0), per category:
 // spectral tilt from 500 Hz to 0.8 x Reach x f0 in dB per octave, and the
 // most off-harmonic energy allowed. Sub presets have no growl to hold.
 struct VoicingTarget {
