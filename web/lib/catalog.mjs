@@ -346,6 +346,30 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 36 factory presets, eight bespoke macros per preset, active stereo/mono sidechain bus, 4-bus lock-free Peer Field Bus, built-in paired audition scenes, WAV drag-out export, Undo/Redo and A/B compare.",
   },
+  diptych: {
+    kind: "Dual filter with a modulation matrix",
+    hue: 106,
+    bpm: 172,
+    form: "panels",
+    tagline: "Any two of twenty-three filters in four circuits, moved by a full matrix.",
+    alt: "Diptych’s response graph with each filter’s own curve and the whole circuit’s in to out, the circuit diagram with its two plates, the five stations and Filter 1’s page with its model, picture and six values",
+    body: "Any two of the studio’s twenty-three filters, wired in series, in parallel, left and right or mid and side, with nothing in front of them but modulation. Drag each filter on the response you hear: every curve is drawn from the engine’s own formulas and measured against it.",
+    features: [
+      [
+        "Twenty-three models, either filter",
+        "Clean state-variable shapes, saturating ladders from 6 to 24 dB and an MS-20, variable-slope filters, a Vowel and the five-band Stagger, tuned combs and a frequency shifter. They are the studio’s shared filter primitive: the same code the other products play, each model naming its own controls.",
+      ],
+      [
+        "Four circuits, drawn true",
+        "Serial, Parallel, Left/Right and Mid/Side with Balance, Link and Spread. The stage draws each filter alone and the whole circuit in each channel, in magnitude or phase, with the cancellations a parallel pair really makes; tests play sines through the engine and hold the picture to it within 0.05 dB.",
+      ],
+      [
+        "A matrix with via and responses",
+        "Four Motion modulators, an envelope follower with a sidechain, MIDI key, bend, wheel, slide and pressure, and eight macros per preset reach any control through 32 routes. Each route has its own response curve and can be scaled by a second source, so the wheel sets how far a sweep goes.",
+      ],
+    ],
+    credits: "Includes 33 factory presets with eight macros each, Undo/Redo and A/B compare.",
+  },
 };
 
 export const PRODUCT_SLUGS = Object.keys(studio.products);
@@ -360,6 +384,7 @@ const FAMILY = {
   continuum: "effect",
   bench: "effect",
   conduit: "effect",
+  diptych: "effect",
   cutline: "midi",
   ligature: "midi",
 };
@@ -395,6 +420,7 @@ const FORM_LABELS = {
   geodesic: "Geodesics",
   triad: "Triad",
   dipole: "Dipole",
+  panels: "Panels",
 };
 export const SCULPTURE_FORMS = PRODUCTS.map(({ form, slug }) => ({ id: form, label: FORM_LABELS[form], product: slug }));
 
@@ -635,6 +661,24 @@ export const FIELD_GUIDE_CHAPTERS = [
       "Zero-Ripple 4+4 Elliptic Hilbert Phase Servo",
       "Sympathetic Phase-Coherent Harmonic Magnet",
       "Lock-Free Atomic Cross-Track Peer Field Bus",
+    ],
+  },
+  {
+    num: "Chapter 15",
+    slug: "diptych",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.diptych.hue,
+    title: "One Filter, Every Product: Zero-Delay Feedback, Exact Responses & Scaled Modulation",
+    summary:
+      "Build a filter as a single primitive with coefficients computed apart from state, derive each model’s exact digital response so a picture can be tested against sines, and scale one modulation route by another without leaving the control-rate tick.",
+    topics: [
+      "TPT State-Variable & Ladder Topologies",
+      "Exact Bilinear Responses to Nyquist",
+      "Serial, Parallel & Mid/Side Sums",
+      "Truth Tests With Sine Probes",
+      "Via-Scaled Modulation Routes",
     ],
   },
   {

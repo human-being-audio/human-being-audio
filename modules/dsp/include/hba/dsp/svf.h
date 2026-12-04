@@ -4,6 +4,7 @@
 #pragma once
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -40,6 +41,31 @@ struct SvfCoefs {
 };
 
 inline constexpr double kButterworthQ = 0.70710678118654752440;
+
+// The SVF's outputs mixed: out = m0 x + m1 v1 + m2 v2 (Simper's m0, m1, m2). With D = s^2 + k s + 1 the mix
+// plays (m0 s^2 + (m0 k + m1) s + (m0 + m2)) / D, so one state serves every second-order response and a
+// morph between them is a line between two mixes.
+struct SvfMix {
+    double m0 = 0.0, m1 = 0.0, m2 = 1.0;
+
+    static constexpr SvfMix lowpass() noexcept { return {0.0, 0.0, 1.0}; }
+    static constexpr SvfMix bandpass(double k) noexcept { return {0.0, k, 0.0}; }
+    static constexpr SvfMix highpass(double k) noexcept { return {1.0, -k, -1.0}; }
+    static constexpr SvfMix notch(double k) noexcept { return {1.0, -k, 0.0}; }
+    static constexpr SvfMix allpass(double k) noexcept { return {1.0, -2.0 * k, 0.0}; }
+    // Low minus high: unity either side of the cutoff (turned over above it), 2 Q at it.
+    static constexpr SvfMix peak(double k) noexcept { return {-1.0, k, 2.0}; }
+    // Low-pass at 0, band-pass at 0.5, high-pass at 1. The band here is the SVF's own (s / D, as tall at the
+    // cutoff as the low and the high: Q), and each stretch is an equal-power crossfade, so with the three a
+    // quarter turn apart at the cutoff the resonant peak keeps its height, exactly, the whole way across.
+    static SvfMix morph(double position, double k) noexcept HBA_NONBLOCKING {
+        const double t = 2.0 * std::clamp(position, 0.0, 1.0);
+        if (t < 1.0)
+            return {0.0, std::sin(0.5 * kPi * t), std::cos(0.5 * kPi * t)};
+        const double high = std::sin(0.5 * kPi * (t - 1.0)), band = std::cos(0.5 * kPi * (t - 1.0));
+        return {high, band - k * high, -high};
+    }
+};
 
 struct SvfState {
     double ic1 = 0.0, ic2 = 0.0;
@@ -80,6 +106,12 @@ struct SvfState {
         tick(c, x, v1, v2);
         return x - c.k * v1;
     }
+    // Any second-order response as a mix of the input, the band and the low outputs (see SvfMix).
+    double mixed(const SvfCoefs& c, double x, const SvfMix& mix) noexcept HBA_NONBLOCKING {
+        double v1, v2;
+        tick(c, x, v1, v2);
+        return mix.m0 * x + mix.m1 * v1 + mix.m2 * v2;
+    }
 };
 
 // Soft S1-style inter-stage peak limiter modeling DSP56300 hardware 24-bit S1 saturation
@@ -108,6 +140,12 @@ struct SvfCascade24 {
         const double mid = softS1Limit(s1.highpass(c, x), stageCeiling);
         return s2.highpass(c, mid);
     }
+
+    // Two unity-gain band-passes: 12 dB/oct either side of the centre.
+    double bandpass(const SvfCoefs& c, double x, double stageCeiling = 1.4) noexcept HBA_NONBLOCKING {
+        const double mid = softS1Limit(s1.bandpass(c, x), stageCeiling);
+        return s2.bandpass(c, mid);
+    }
 };
 
 // 5-Stage Staggered Multi-Band / Multi-Resonance Filter (inspired by DSP56300 @05DC03).
@@ -115,6 +153,12 @@ struct SvfCascade24 {
 // with alternating sign so notches form between the peaks, each S1-limited, with global feedback of the
 // output scaled by res01 for liquid talking neuro sweeps.
 struct StaggeredFilter5 {
+    static constexpr std::array<double, 5> kRatios{0.36, 0.64, 1.00, 1.62, 2.55};
+    static constexpr std::array<double, 5> kWeights{0.72, -0.58, 0.92, -0.64, 0.52};
+    static constexpr double kSumGain = 0.78; // the five bands
+    static constexpr double kBodyLow = 0.35; // the lowest stage's low-pass state
+    static constexpr double kBodyDry = 0.25; // the input
+
     struct Coefs {
         std::array<SvfCoefs, 5> stages{};
         double fb = 0.0;
@@ -123,7 +167,6 @@ struct StaggeredFilter5 {
             const double r = std::clamp(res01, 0.0, 1.0);
             const double sr = std::max(sampleRate, 8000.0);
             const double fc = std::clamp(cutoffHz, 40.0, 0.32 * sr);
-            constexpr std::array<double, 5> kRatios{0.36, 0.64, 1.00, 1.62, 2.55};
             const double q = 1.6 + 8.5 * r * r;
             Coefs out{};
             out.fb = 0.42 * r;
@@ -143,7 +186,6 @@ struct StaggeredFilter5 {
     }
 
     double process(double x, const Coefs& c) noexcept HBA_NONBLOCKING {
-        constexpr std::array<double, 5> kWeights{0.72, -0.58, 0.92, -0.64, 0.52};
         const double in = softS1Limit(x - c.fb * fbState, 2.4);
 
         double sum = 0.0;
@@ -152,8 +194,8 @@ struct StaggeredFilter5 {
             sum += kWeights[i] * softS1Limit(bp, 1.45);
         }
         // Preserve low-end anchor below the staggered peaks so bass lines stay weighty
-        const double body = stages[0].ic2 * 0.35 + 0.25 * in;
-        const double out = softS1Limit(sum * 0.78 + body, 1.8);
+        const double body = stages[0].ic2 * kBodyLow + kBodyDry * in;
+        const double out = softS1Limit(sum * kSumGain + body, 1.8);
         fbState = out;
         return out;
     }
@@ -247,6 +289,61 @@ struct VariSlopeFilter {
     double process(double x, double cutoffHz, double res01, double slope01, double sampleRate,
                    int mode = 0) noexcept HBA_NONBLOCKING {
         return process(x, Coefs::make(cutoffHz, res01, sampleRate, mode), slope01, mode);
+    }
+};
+
+// Three-formant vowel filter: the cutoff walks A, E, I, O, U (120 Hz to 7.68 kHz, an octave and a half a
+// vowel) and three unity-gain band-passes sit on the vowel's formants, their Q from the resonance.
+struct VowelFilter {
+    static constexpr std::array<std::array<double, 3>, 5> kFormants{{
+        {730.0, 1090.0, 2440.0},
+        {530.0, 1840.0, 2480.0},
+        {270.0, 2290.0, 3010.0},
+        {570.0, 840.0, 2410.0},
+        {300.0, 870.0, 2240.0},
+    }};
+    static constexpr std::array<double, 3> kGains{0.95, 0.72, 0.42};
+    static constexpr double kOutputGain = 0.9;
+
+    // Where the cutoff sits among the five vowels: 0 (A) .. 4 (U).
+    static double position(double cutoffHz) noexcept HBA_NONBLOCKING {
+        return std::clamp(std::log2(std::max(cutoffHz, 60.0) / 120.0) / 6.0, 0.0, 1.0) * 4.0;
+    }
+
+    struct Coefs {
+        std::array<SvfCoefs, 3> formants{};
+
+        static Coefs make(double cutoffHz, double res01, double sampleRate) noexcept HBA_NONBLOCKING {
+            const double norm = position(cutoffHz);
+            const auto v0 = static_cast<std::size_t>(std::min(3.0, std::floor(norm)));
+            const std::size_t v1 = std::min(v0 + 1u, std::size_t{4});
+            const double frac = norm - static_cast<double>(v0);
+            const double q = 3.5 + 9.5 * std::clamp(res01, 0.0, 1.0);
+            Coefs out{};
+            for (std::size_t i = 0; i < 3u; ++i) {
+                const double hz = kFormants[v0][i] + frac * (kFormants[v1][i] - kFormants[v0][i]);
+                out.formants[i] = SvfCoefs::make(hz, q, sampleRate);
+            }
+            return out;
+        }
+    };
+
+    std::array<SvfState, 3> formants{};
+
+    void reset() noexcept HBA_NONBLOCKING {
+        for (auto& s : formants)
+            s.reset();
+    }
+
+    double process(double x, const Coefs& c) noexcept HBA_NONBLOCKING {
+        double sum = 0.0;
+        for (std::size_t i = 0; i < 3u; ++i)
+            sum += kGains[i] * formants[i].bandpass(c.formants[i], x);
+        return sum * kOutputGain;
+    }
+
+    double process(double x, double cutoffHz, double res01, double sampleRate) noexcept HBA_NONBLOCKING {
+        return process(x, Coefs::make(cutoffHz, res01, sampleRate));
     }
 };
 

@@ -1,0 +1,15 @@
+# What a frame costs: playing (every picture follows the engine), then idle (nothing comes in, the pointer is still:
+# nothing should redraw), on a Filter page, the Circuit page and a Motion page.
+note on
+tick 30
+time 60
+focus 2
+tick 10
+time 60
+note off
+tick 60
+expect sounding 0
+time 120
+focus 5 0
+tick 10
+time 120

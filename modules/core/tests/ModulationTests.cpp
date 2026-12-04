@@ -187,3 +187,113 @@ TEST_CASE("Routes round-trip through preset JSON, maps included", "[core][modula
     unknown["dest"] = "mode"; // not a destination
     CHECK(!hba::core::readRouteJson<Route>(unknown, findSource, findDest).has_value());
 }
+
+TEST_CASE("A via source scales a route, and a route without one is untouched", "[core][modulation]") {
+    using hba::core::viaGain;
+    // A unipolar via is its value; a bipolar one is brought into 0..1, so it closes the route at -1.
+    CHECK(viaGain(0.0, false) == 0.0);
+    CHECK(viaGain(0.25, false) == 0.25);
+    CHECK(viaGain(1.5, false) == 1.0);
+    CHECK(viaGain(-0.5, false) == 0.0);
+    CHECK(viaGain(-1.0, true) == 0.0);
+    CHECK(viaGain(0.0, true) == 0.5);
+    CHECK(viaGain(1.0, true) == 1.0);
+
+    // Velocity lets the LFO's route through.
+    Route plain{Source::lfo, Dest{0}, 0.8f};
+    Route scaled = plain;
+    scaled.via = Source::velocity;
+    CHECK(!plain.scaled());
+    CHECK(scaled.scaled());
+    hba::core::ModMapTables<1> tables;
+    tables.build(std::array<Route, 1>{scaled}, kSources);
+    for (const double lfo : {-1.0, -0.3, 0.0, 0.6, 1.0})
+        for (const double velocity : {0.0, 0.2, 0.5, 1.0}) {
+            const std::array<double, 3> values{0.0, lfo, velocity};
+            const double whole = lfo * static_cast<double>(plain.amount);
+            CHECK(hba::core::routeSend(plain, values, kSources) == whole);
+            CHECK(hba::core::routeSend(scaled, values, kSources) == whole * velocity);
+            CHECK(hba::core::routeSendTable(scaled, tables[0], values, kSources) == whole * velocity);
+            CHECK(hba::core::routeSendTable(plain, tables[0], values, kSources) == whole);
+        }
+
+    // A bipolar via: the LFO fading velocity's route in and out, never turning it over.
+    Route tremolo{Source::velocity, Dest{1}, 1.0f};
+    tremolo.via = Source::lfo;
+    CHECK(hba::core::routeSend(tremolo, std::array<double, 3>{0.0, -1.0, 1.0}, kSources) == 0.0);
+    CHECK(hba::core::routeSend(tremolo, std::array<double, 3>{0.0, 0.0, 1.0}, kSources) == 0.5);
+    CHECK(hba::core::routeSend(tremolo, std::array<double, 3>{0.0, 1.0, 1.0}, kSources) == 1.0);
+
+    // A via out of range (a corrupt preset) is no via.
+    Route corrupt = plain;
+    corrupt.via = static_cast<Source>(200);
+    CHECK(!corrupt.scaled());
+    CHECK(hba::core::routeSend(corrupt, std::array<double, 3>{0.0, 0.5, 0.0}, kSources) ==
+          0.5 * static_cast<double>(plain.amount));
+
+    // What a scaled route can reach includes nothing at all: a ring drawn from the bounds covers the closed route.
+    CHECK(hba::core::routeSendBounds(plain, true) == std::pair{-0.8f * 1.0, 0.8f * 1.0});
+    Route up{Source::velocity, Dest{0}, 0.5f, hba::dsp::maps::make({{0.0f, 0.4f}, {1.0f, 1.0f}})};
+    CHECK(hba::core::routeSendBounds(up, false).first == Catch::Approx(0.2));
+    up.via = Source::lfo;
+    CHECK(hba::core::routeSendBounds(up, false).first == 0.0);
+    CHECK(hba::core::routeSendBounds(up, false).second == Catch::Approx(0.5));
+
+    // The sums carry it.
+    std::array<Route, 2> routes{scaled, Route{Source::velocity, Dest{1}, 0.5f}};
+    std::array<float, 2> sends{};
+    const auto sums = hba::core::modSums<kDestCount>(routes, std::array<double, 3>{0.0, 1.0, 0.25}, kSources, sends);
+    CHECK(sums[0] == Catch::Approx(0.8 * 0.25));
+    CHECK(sums[1] == Catch::Approx(0.125));
+    CHECK(sends[0] == Catch::Approx(0.2f));
+}
+
+TEST_CASE("A route's via source round-trips through JSON, written only when set", "[core][modulation]") {
+    const auto sourceName = [](Source s) { return kSources[static_cast<std::size_t>(s)].name; };
+    const auto destKey = [](Dest d) {
+        return kTable[static_cast<std::size_t>(kDests[static_cast<std::size_t>(d)].param)].key;
+    };
+    const auto findSource = [](const std::string& name) -> std::optional<Source> {
+        for (std::size_t i = 0; i < kSources.size(); ++i)
+            if (kSources[i].name == name)
+                return static_cast<Source>(i);
+        return std::nullopt;
+    };
+    const auto findDest = [](const std::string& key) -> std::optional<Dest> {
+        for (std::size_t i = 0; i < kTable.size(); ++i)
+            if (kTable[i].key == key && kDestIndex[i] >= 0)
+                return static_cast<Dest>(kDestIndex[i]);
+        return std::nullopt;
+    };
+    std::array<Route, 2> routes{};
+    routes[0] = {Source::lfo, Dest{0}, 0.5f};
+    routes[0].via = Source::velocity;
+    routes[1] = {Source::velocity, Dest{1}, 0.25f};
+    const auto json = hba::core::writeRoutesJson(routes, false, sourceName, destKey);
+    REQUIRE(json.size() == 2);
+    CHECK(json[0]["via"] == "Velocity");
+    CHECK(!json[1].contains("via"));
+    CHECK(hba::core::readRouteJson<Route, true>(json[0], findSource, findDest).value() == routes[0]);
+    CHECK(hba::core::readRouteJson<Route, true>(json[1], findSource, findDest).value() == routes[1]);
+
+    // Products without a via control reject a scaled preset. Legacy sessions keep the underlying route.
+    CHECK_FALSE(hba::core::readRouteJson<Route>(json[0], findSource, findDest));
+    const auto unscaled = hba::core::readRouteJson<Route>(json[0], findSource, findDest, false);
+    REQUIRE(unscaled);
+    CHECK_FALSE(unscaled->scaled());
+    CHECK(unscaled->source == routes[0].source);
+    CHECK(unscaled->amount == routes[0].amount);
+
+    auto malformed = json[0];
+    malformed["via"] = 3;
+    CHECK_FALSE(hba::core::readRouteJson<Route, true>(malformed, findSource, findDest));
+
+    // A via this build does not know: a preset is rejected, a session keeps the route unscaled.
+    auto unknown = json[0];
+    unknown["via"] = "Aftertouch";
+    CHECK(!hba::core::readRouteJson<Route, true>(unknown, findSource, findDest).has_value());
+    const auto lenient = hba::core::readRouteJson<Route, true>(unknown, findSource, findDest, false);
+    REQUIRE(lenient.has_value());
+    CHECK(!lenient->scaled());
+    CHECK(lenient->amount == 0.5f);
+}

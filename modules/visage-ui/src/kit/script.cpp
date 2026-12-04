@@ -24,7 +24,7 @@ std::optional<int> findKey(const Model& model, const std::string& key) {
 }
 
 // A value the script can read: a parameter by its key, or a matrix route by slot (1-based, as the matrix
-// numbers them): "route.3.amount", "route.3.source", "route.3.dest", "route.3.points" (its response's
+// numbers them): "route.3.amount", "route.3.source", "route.3.dest", "route.3.via", "route.3.points" (its response's
 // breakpoints, 0 when straight), "route.3.at.0.75" (its response at three quarters of the source's travel).
 // A drawn curve by number (1-based): "curve.1.points", "curve.1.played" (1 when the modulator plays its
 // drawn curve), "curve.1.at.0.25" (the curve at a quarter of the cycle). And the player's library:
@@ -86,6 +86,8 @@ std::optional<float> readValue(const Model& model, const std::string& key, const
         return static_cast<float>(r.source);
     if (field == "dest")
         return static_cast<float>(r.dest);
+    if (field == "via")
+        return static_cast<float>(r.via);
     if (field == "points")
         return static_cast<float>(r.map.count);
     if (field.rfind("at.", 0) == 0) {

@@ -145,6 +145,14 @@ class Tape final : public ParamFrame, public Context::Settler {
     }
     // When this returns false the scale recedes: still usable, but plainly not in play right now.
     void setRelevant(std::function<bool()> provider) { relevant_ = std::move(provider); }
+    // Renames it, for a value whose meaning follows a choice (a filter's Shape is a slope on one model, a morph
+    // on another).
+    void setLabel(std::string label) {
+        if (label == label_)
+            return;
+        label_ = std::move(label);
+        redraw();
+    }
     // Lets go of a glide when something else takes hold of this parameter.
     void settle(int param) override {
         if (param == id() && coasting_)

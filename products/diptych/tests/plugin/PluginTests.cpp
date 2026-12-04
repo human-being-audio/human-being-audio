@@ -1,0 +1,752 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginModel.h"
+#include "PluginProcessor.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+std::unique_ptr<dp::PluginProcessor> makeProcessor() { return std::make_unique<dp::PluginProcessor>(); }
+
+float playedNow(dp::PluginProcessor& proc, dp::ParamId id) {
+    dp::ui::Visuals visuals;
+    proc.analysis.update(visuals, 0.016f);
+    return visuals.engine.played[static_cast<std::size_t>(id)];
+}
+
+// A host restore of a session that carries nothing: every parameter, route, name and curve at its default.
+void restoreDefaults(dp::PluginProcessor& proc) {
+    juce::MemoryBlock blob;
+    dp::PluginProcessor::copyXmlToBinary(*juce::ValueTree(proc.state.state.getType()).createXml(), blob);
+    proc.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+}
+
+std::unique_ptr<dp::PluginProcessor> saveAndRestore(dp::PluginProcessor& proc) {
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+    auto restored = makeProcessor();
+    restored->prepareToPlay(48000.0, 256);
+    restored->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    return restored;
+}
+
+juce::AudioProcessor::BusesLayout layoutOf(const juce::AudioChannelSet& in, const juce::AudioChannelSet& out,
+                                           const juce::AudioChannelSet& sidechain) {
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add(in);
+    layout.inputBuses.add(sidechain);
+    layout.outputBuses.add(out);
+    return layout;
+}
+
+// What a host sees of the gestures: every begin closed by one end, none opened twice, none closed unopened.
+struct GestureCounter final : juce::AudioProcessorListener {
+    std::array<int, dp::kParamCount> open{};
+    int begun = 0, faults = 0;
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int index) override {
+        auto& n = open[static_cast<std::size_t>(index)];
+        faults += n > 0 ? 1 : 0;
+        ++n;
+        ++begun;
+    }
+    void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int index) override {
+        auto& n = open[static_cast<std::size_t>(index)];
+        faults += n <= 0 ? 1 : 0;
+        --n;
+    }
+    int stillOpen() const {
+        int n = 0;
+        for (int o : open)
+            n += std::abs(o);
+        return n;
+    }
+};
+} // namespace
+
+TEST_CASE("Diptych loads and processes every factory preset", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    const auto& bank = proc->presets.all();
+    REQUIRE_FALSE(bank.empty());
+
+    // Every file in presets/ is in the bank: none failed to parse.
+    std::size_t files = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(DP_PRESET_DIR))
+        files += entry.path().extension() == ".json" ? 1u : 0u;
+    const auto factory = static_cast<std::size_t>(
+        std::count_if(bank.begin(), bank.end(), [](const dp::Preset& p) { return p.category != "User"; }));
+    CHECK(factory == files);
+
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    for (std::size_t idx = 0; idx < bank.size(); ++idx) {
+        INFO(bank[idx].name);
+        proc->presets.load(static_cast<int>(idx));
+        CHECK(proc->presets.currentName() == bank[idx].name);
+        CHECK(proc->routes() == bank[idx].routes);
+        CHECK(proc->macroNames() == bank[idx].macroNames);
+        CHECK(proc->curves.all() == bank[idx].curves);
+        const auto params = proc->currentParams();
+        for (const auto& s : dp::kParams) {
+            if (!dp::presetCarries(s.id))
+                continue;
+            INFO(std::string(s.key));
+            CHECK(params[s.id] == Catch::Approx(bank[idx].params[s.id]).epsilon(1e-4).margin(1e-4));
+        }
+        for (int b = 0; b < 8; ++b) {
+            for (int i = 0; i < 256; ++i) {
+                const float t = static_cast<float>(b * 256 + i) / 48000.0f;
+                const float v = 0.35f * std::sin(2.0f * 3.14159265f * 110.0f * t) +
+                                0.2f * std::sin(2.0f * 3.14159265f * 880.0f * t);
+                audio.setSample(0, i, v);
+                audio.setSample(1, i, v);
+            }
+            proc->processBlock(audio, midi);
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < 256; ++i)
+                    REQUIRE(std::isfinite(audio.getSample(c, i)));
+        }
+    }
+}
+
+TEST_CASE("The state round-trips parameters, routes, macro names, curves and the preset's name", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+
+    // Every parameter somewhere other than its default.
+    for (const auto& s : dp::kParams) {
+        auto* p = proc->state.getParameter(dp::toJuce(s.key));
+        REQUIRE(p != nullptr);
+        p->setValueNotifyingHost(dp::toNormalised(s, s.def) < 0.5f ? 0.8f : 0.2f);
+    }
+    proc->curves.set(0, hba::dsp::curves::rampUp());
+    proc->curves.set(3, hba::dsp::curves::square());
+    auto routes = proc->routes();
+    routes[30] = dp::makeRoute(dp::ModSource::mod3, dp::ParamId::f2Res, -0.25f,
+                               hba::dsp::maps::make({{0.0f, 0.0f, 0.0f, hba::dsp::Segment::smooth},
+                                                     {1.0f, 1.0f, 0.0f, hba::dsp::Segment::line}}));
+    proc->setRoutes(routes);
+    auto names = proc->macroNames();
+    names[3] = "Wobble";
+    proc->setMacroNames(names);
+    proc->presets.setCurrentName("Mine");
+
+    const auto restored = saveAndRestore(*proc);
+    const auto before = proc->currentParams();
+    const auto after = restored->currentParams();
+    for (const auto& s : dp::kParams) {
+        INFO(std::string(s.key));
+        CHECK(after[s.id] != Catch::Approx(s.def).margin(1e-5));
+        CHECK(after[s.id] == Catch::Approx(before[s.id]).epsilon(1e-5).margin(1e-5));
+    }
+    CHECK(restored->curves.all() == proc->curves.all());
+    CHECK(restored->curves.get(0) == hba::dsp::curves::rampUp());
+    CHECK(restored->routes() == routes);
+    CHECK(restored->macroNames() == names);
+    CHECK(restored->presets.currentName() == "Mine");
+}
+
+TEST_CASE("A route scaled by a via source survives a state save and restore", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    auto routes = proc->routes();
+    routes[20] = dp::makeRoute(dp::ModSource::mod2, dp::ParamId::f2Cutoff, 0.4f, {}, dp::ModSource::wheel);
+    routes[21] = dp::makeRoute(dp::ModSource::env, dp::ParamId::f1Drive, -0.6f,
+                               hba::dsp::maps::make({{0.0f, 0.0f, 0.0f, hba::dsp::Segment::smooth},
+                                                     {1.0f, 1.0f, 0.0f, hba::dsp::Segment::line}}),
+                               dp::ModSource::macro5);
+    proc->setRoutes(routes);
+    REQUIRE(proc->routes()[20].scaled());
+
+    const auto restored = saveAndRestore(*proc);
+    const auto got = restored->routes();
+    CHECK(got[20].source == dp::ModSource::mod2);
+    CHECK(got[20].via == dp::ModSource::wheel);
+    CHECK(got[20].amount == Catch::Approx(0.4f));
+    CHECK(got[21].via == dp::ModSource::macro5);
+    CHECK(got == routes);
+
+    // The same through the editor's model, as one undo step.
+    dp::PluginModel model(*restored);
+    CHECK(model.routesVia());
+    auto route = model.modRoute(20);
+    route.via = dp::ModSource::pressure;
+    model.beginMatrixEdit();
+    model.setModRoute(20, route);
+    model.endMatrixEdit();
+    CHECK(saveAndRestore(*restored)->routes()[20].via == dp::ModSource::pressure);
+    model.undo();
+    CHECK(restored->routes()[20].via == dp::ModSource::wheel);
+}
+
+TEST_CASE("A session restores from the defaults: what it does not carry takes its default", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    if (auto* p = proc->state.getParameter("f1Res"))
+        p->setValueNotifyingHost(0.9f);
+    auto routes = proc->routes();
+    routes[31] = dp::makeRoute(dp::ModSource::env, dp::ParamId::mix, 0.5f);
+    proc->setRoutes(routes);
+    proc->curves.set(1, hba::dsp::curves::square());
+    // A session that carries one parameter and nothing else.
+    juce::ValueTree session(proc->state.state.getType());
+    juce::ValueTree param("PARAM");
+    param.setProperty("id", "balance", nullptr);
+    param.setProperty("value", 0.71f, nullptr);
+    session.appendChild(param, nullptr);
+    juce::MemoryBlock blob;
+    proc->copyXmlToBinary(*session.createXml(), blob);
+    proc->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    const auto params = proc->currentParams();
+    CHECK(params[dp::ParamId::balance] == Catch::Approx(0.71f).margin(1e-5f));
+    CHECK(params[dp::ParamId::f1Res] == Catch::Approx(dp::spec(dp::ParamId::f1Res).def).margin(1e-5f));
+    CHECK(proc->routes() == dp::defaultRoutes());
+    CHECK(proc->macroNames() == dp::defaultMacroNames());
+    CHECK(proc->curves.all() == dp::defaultModCurves());
+}
+
+TEST_CASE("A new instance plays the preset it shows, and a host restore replaces it", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    const int shown = proc->presets.currentIndex();
+    REQUIRE(shown >= 0);
+    const auto& preset = proc->presets.all()[static_cast<std::size_t>(shown)];
+    CHECK(proc->presets.currentName() == preset.name);
+    CHECK(proc->routes() == preset.routes);
+    CHECK(proc->macroNames() == preset.macroNames);
+    CHECK(proc->curves.all() == preset.curves);
+    const auto opened = proc->currentParams();
+    proc->presets.load(shown);
+    CHECK(proc->currentParams() == opened);
+
+    restoreDefaults(*proc);
+    const auto restored = proc->currentParams();
+    for (const auto& s : dp::kParams) {
+        INFO(std::string(s.key));
+        CHECK(restored[s.id] == Catch::Approx(s.def).epsilon(1e-4).margin(1e-5));
+    }
+    CHECK(proc->routes() == dp::defaultRoutes());
+    CHECK(proc->macroNames() == dp::defaultMacroNames());
+}
+
+TEST_CASE("Host parameters: macros 0..7, the automatable ones first in banks of eight, at most 64", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    const auto& all = proc->getParameters();
+    REQUIRE(all.size() == dp::kParamCount);
+    int automatable = 0;
+    for (int i = 0; i < all.size(); ++i) {
+        auto* p = dynamic_cast<juce::RangedAudioParameter*>(all[i]);
+        REQUIRE(p != nullptr);
+        CHECK(p->getParameterID().toStdString() == std::string(dp::kParams[static_cast<std::size_t>(i)].key));
+        automatable += p->isAutomatable() ? 1 : 0;
+        CHECK(p->isAutomatable() == (i < dp::kAutomatableCount));
+    }
+    CHECK(automatable == dp::kAutomatableCount);
+    CHECK(automatable <= 64); // Live opens a plug-in with more to an empty device panel
+    CHECK(automatable % 8 == 0);
+    for (int k = 0; k < dp::kMacroCount; ++k)
+        CHECK(dynamic_cast<juce::RangedAudioParameter*>(all[k])->getParameterID() == "macro" + juce::String(k + 1));
+}
+
+TEST_CASE("Typed values: the host reads what the editor reads, and every parameter's text reads back", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    const auto typed = [&](const char* id, const char* text) {
+        auto* p = proc->state.getParameter(id);
+        REQUIRE(p != nullptr);
+        return p->convertFrom0to1(p->getValueForText(text));
+    };
+    CHECK(typed("f1Cutoff", "2.4k") == Catch::Approx(2400.0f).margin(0.5f));
+    CHECK(typed("f2Cutoff", "82 Hz") == Catch::Approx(82.0f).margin(0.01f));
+    CHECK(typed("f1Cutoff", "A3") == Catch::Approx(220.0f).margin(0.05f));
+    CHECK(typed("envRelease", "0.5 s") == Catch::Approx(500.0f).margin(0.5f));
+    CHECK(typed("outputGain", "-3 dB") == Catch::Approx(-3.0f).margin(0.01f));
+    CHECK(typed("f1Res", "40%") == Catch::Approx(0.4f).margin(1e-4f));
+    CHECK(std::lround(typed("routing", "Mid/Side")) == static_cast<long>(dp::Routing::midSide));
+    CHECK(std::lround(typed("f2Model", "Ladder 24")) == dp::modelChoice(hba::dsp::FilterModel::ladder24));
+    CHECK(std::lround(typed("envSource", "Sidechain")) == static_cast<long>(dp::EnvSource::sidechain));
+    CHECK(std::lround(typed("link", "On")) == 1);
+
+    // What the host shows for a value is what the editor shows, and typing it back gives the value that shows it.
+    for (const auto& s : dp::kParams) {
+        auto* p = proc->state.getParameter(dp::toJuce(s.key));
+        REQUIRE(p != nullptr);
+        for (float norm : {0.0f, 0.13f, 0.25f, 0.5f, 0.77f, 1.0f}) {
+            const float real = p->convertFrom0to1(norm);
+            const auto text = p->getText(p->convertTo0to1(real), 64);
+            INFO(std::string(s.key) << " at " << norm << " reads \"" << text.toStdString() << "\"");
+            CHECK(text.toStdString() == dp::formatValue(s, real));
+            const float back = p->getValueForText(text);
+            CHECK(p->getText(back, 64) == text);
+            const auto parsed = dp::parseValueText(s, text.toStdString());
+            REQUIRE(parsed.has_value());
+            CHECK(p->convertFrom0to1(back) == Catch::Approx(*parsed).epsilon(1e-4).margin(1e-4));
+        }
+    }
+}
+
+TEST_CASE("Gestures balance: every begin a host sees is closed by one end", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    GestureCounter counter;
+    proc->addListener(&counter);
+    {
+        dp::PluginModel model(*proc);
+        model.begin(dp::ParamId::f1Cutoff);
+        model.set(dp::ParamId::f1Cutoff, 800.0f);
+        model.set(dp::ParamId::f1Cutoff, 400.0f);
+        CHECK(counter.open[static_cast<std::size_t>(dp::ParamId::f1Cutoff)] == 1);
+        model.end(dp::ParamId::f1Cutoff);
+        CHECK(counter.stillOpen() == 0);
+
+        // A handle that moves two parameters: one gesture each, one undo step.
+        model.beginPair(dp::ParamId::f2Cutoff, dp::ParamId::f2Res);
+        model.set(dp::ParamId::f2Cutoff, 3000.0f);
+        model.set(dp::ParamId::f2Res, 0.7f);
+        CHECK(counter.open[static_cast<std::size_t>(dp::ParamId::f2Cutoff)] == 1);
+        CHECK(counter.open[static_cast<std::size_t>(dp::ParamId::f2Res)] == 1);
+        model.endPair(dp::ParamId::f2Cutoff, dp::ParamId::f2Res);
+        CHECK(counter.stillOpen() == 0);
+        model.undo();
+        CHECK(model.get(dp::ParamId::f2Cutoff) == Catch::Approx(dp::spec(dp::ParamId::f2Cutoff).def).epsilon(1e-4));
+        CHECK(model.get(dp::ParamId::f2Res) == Catch::Approx(dp::spec(dp::ParamId::f2Res).def).margin(1e-4f));
+
+        for (int i = 0; i < 3; ++i) {
+            model.beginNudge(dp::ParamId::mix);
+            model.set(dp::ParamId::mix, model.get(dp::ParamId::mix) - 0.05f);
+            model.end(dp::ParamId::mix);
+        }
+        // The kit's interface, by index, reaches the same parameters.
+        const int quality = static_cast<int>(dp::ParamId::quality);
+        static_cast<hba::kit::Model&>(model).begin(quality);
+        static_cast<hba::kit::Model&>(model).set(quality, 2.0f);
+        static_cast<hba::kit::Model&>(model).end(quality);
+        CHECK(counter.stillOpen() == 0);
+        const int begunByHand = counter.begun;
+        CHECK(begunByHand == 7);
+
+        // Undo, redo, A/B, a matrix edit, a curve edit and a preset load open no gesture they leave open.
+        model.undo();
+        model.redo();
+        model.toggleAB();
+        model.copyAB();
+        model.toggleAB();
+        model.beginMatrixEdit();
+        model.setModRoute(31, dp::makeRoute(dp::ModSource::env, dp::ParamId::f1Res, 0.5f));
+        model.endMatrixEdit();
+        model.beginCurveEdit();
+        model.setModCurve(2, hba::dsp::curves::triangle());
+        model.stepPreset(1);
+        model.loadPreset(0);
+        CHECK(counter.stillOpen() == 0);
+    }
+    CHECK(counter.faults == 0);
+    CHECK(counter.stillOpen() == 0);
+    proc->removeListener(&counter);
+}
+
+TEST_CASE("MIDI moves the filters through the routes it shows: bend, wheel, slide, pressure and CC121", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    restoreDefaults(*proc); // the default routes, which the expectations below are written against
+    if (auto* motion = proc->state.getParameter("motion"))
+        motion->setValueNotifyingHost(0.0f);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 101, 0), 0);
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 100, 0), 0);
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 6, 12), 0); // RPN 00 00 = 12 st
+    midi.addEvent(juce::MidiMessage::pitchWheel(1, 16383), 0);      // +12 st
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 74, 127), 0);
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
+    midi.addEvent(juce::MidiMessage::channelPressureChange(1, 127), 0);
+    audio.clear();
+    proc->processBlock(audio, midi);
+    CHECK(midi.isEmpty()); // an effect passes no MIDI on
+    juce::MidiBuffer empty;
+    const auto settle = [&] {
+        for (int i = 0; i < 64; ++i) {
+            audio.clear();
+            proc->processBlock(audio, empty);
+        }
+    };
+    settle();
+    const auto defaults = dp::Params::defaults();
+    const double octave = 2.0;
+    // Filter 1: the bend's octave and the wheel's two; Filter 2: the bend's octave and the slide's two.
+    const double f1 = static_cast<double>(defaults[dp::ParamId::f1Cutoff]) *
+                      std::pow(octave, 1.0 + static_cast<double>(dp::kWheelCutoffAmount * dp::kCutoffReachOctaves));
+    const double f2 = static_cast<double>(defaults[dp::ParamId::f2Cutoff]) *
+                      std::pow(octave, 1.0 + static_cast<double>(dp::kSlideCutoffAmount * dp::kCutoffReachOctaves));
+    CHECK(static_cast<double>(playedNow(*proc, dp::ParamId::f1Cutoff)) == Catch::Approx(f1).epsilon(0.01));
+    CHECK(static_cast<double>(playedNow(*proc, dp::ParamId::f2Cutoff)) == Catch::Approx(f2).epsilon(0.01));
+    CHECK(playedNow(*proc, dp::ParamId::f1Res) ==
+          Catch::Approx(defaults[dp::ParamId::f1Res] + 0.5f * dp::kPressureResAmount).margin(0.01f));
+
+    juce::MidiBuffer resetMidi;
+    resetMidi.addEvent(juce::MidiMessage::controllerEvent(1, 121, 0), 0);
+    audio.clear();
+    proc->processBlock(audio, resetMidi);
+    settle();
+    CHECK(playedNow(*proc, dp::ParamId::f1Cutoff) == Catch::Approx(defaults[dp::ParamId::f1Cutoff]).epsilon(0.01));
+    CHECK(playedNow(*proc, dp::ParamId::f2Cutoff) == Catch::Approx(defaults[dp::ParamId::f2Cutoff]).epsilon(0.01));
+    CHECK(playedNow(*proc, dp::ParamId::f1Res) == Catch::Approx(defaults[dp::ParamId::f1Res]).margin(0.01f));
+}
+
+TEST_CASE("A note is the Key source: a Key route tracks a cutoff by the played semitones", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    restoreDefaults(*proc);
+    if (auto* motion = proc->state.getParameter("motion"))
+        motion->setValueNotifyingHost(0.0f);
+    auto routes = proc->routes();
+    routes[31] = dp::makeRoute(dp::ModSource::key, dp::ParamId::f2Cutoff, dp::kKeyCutoffAmount);
+    proc->setRoutes(routes);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 72, 0.8f), 0); // an octave above middle C
+    for (int i = 0; i < 200; ++i) {
+        audio.clear();
+        proc->processBlock(audio, midi);
+        midi.clear();
+    }
+    dp::ui::Visuals visuals;
+    proc->analysis.update(visuals, 0.016f);
+    CHECK(visuals.engine.note == 72);
+    CHECK(visuals.engine.noteHeld);
+    CHECK(visuals.engine.played[static_cast<std::size_t>(dp::ParamId::f2Cutoff)] ==
+          Catch::Approx(2.0f * dp::spec(dp::ParamId::f2Cutoff).def).epsilon(0.01));
+}
+
+TEST_CASE("Undo, redo and A/B hold parameters, routes, macro names and curves", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    dp::PluginModel model(*proc);
+    CHECK_FALSE(model.canUndo());
+
+    const float x0 = model.get(dp::ParamId::balance);
+    model.begin(dp::ParamId::balance);
+    model.set(dp::ParamId::balance, 0.9f);
+    model.end(dp::ParamId::balance);
+    CHECK(model.canUndo());
+
+    // A matrix edit is one undo step; one that changes nothing leaves none.
+    const auto routesBefore = proc->routes();
+    const auto namesBefore = proc->macroNames();
+    model.beginMatrixEdit();
+    model.setModRoute(31, dp::makeRoute(dp::ModSource::env, dp::ParamId::f1Res, 0.5f));
+    model.endMatrixEdit();
+    CHECK(proc->routes()[31].source == dp::ModSource::env);
+    model.setMacroName(0, "Snarl");
+    CHECK(proc->macroNames()[0] == "Snarl");
+    CHECK(model.macroName(0) == "Snarl");
+
+    model.undo();
+    CHECK(proc->macroNames() == namesBefore);
+    model.undo();
+    CHECK(proc->routes() == routesBefore);
+    model.undo();
+    CHECK(model.get(dp::ParamId::balance) == Catch::Approx(x0).margin(1e-4f));
+    CHECK_FALSE(model.canUndo());
+    model.redo();
+    CHECK(model.get(dp::ParamId::balance) == Catch::Approx(0.9f).margin(1e-4f));
+
+    const auto depth = model.canUndo();
+    model.beginMatrixEdit();
+    model.endMatrixEdit();
+    CHECK(model.canUndo() == depth);
+
+    // A gesture that ends where it began leaves no step.
+    model.undo();
+    REQUIRE_FALSE(model.canUndo());
+    model.begin(dp::ParamId::f1Drive);
+    model.end(dp::ParamId::f1Drive);
+    CHECK_FALSE(model.canUndo());
+
+    // A/B: B starts as A; edits on B leave A as it was.
+    const float resA = model.get(dp::ParamId::f1Res);
+    model.toggleAB();
+    CHECK(model.isSlotB());
+    CHECK(model.get(dp::ParamId::f1Res) == Catch::Approx(resA).margin(1e-4f));
+    model.begin(dp::ParamId::f1Res);
+    model.set(dp::ParamId::f1Res, 0.05f);
+    model.end(dp::ParamId::f1Res);
+    model.setModRoute(30, dp::makeRoute(dp::ModSource::mod2, dp::ParamId::mix, 0.3f, {}, dp::ModSource::wheel));
+    model.toggleAB();
+    CHECK_FALSE(model.isSlotB());
+    CHECK(model.get(dp::ParamId::f1Res) == Catch::Approx(resA).margin(1e-4f));
+    CHECK_FALSE(proc->routes()[30].active());
+    model.toggleAB();
+    CHECK(model.get(dp::ParamId::f1Res) == Catch::Approx(0.05f).margin(1e-4f));
+    CHECK(proc->routes()[30].via == dp::ModSource::wheel);
+}
+
+TEST_CASE("Undo and A/B belong to the processor: they outlive the editor's model", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    const float start = proc->currentParams()[dp::ParamId::f1Res];
+    {
+        dp::PluginModel model(*proc);
+        model.begin(dp::ParamId::f1Res);
+        model.set(dp::ParamId::f1Res, 0.85f);
+        model.end(dp::ParamId::f1Res);
+    }
+    dp::PluginModel reopened(*proc);
+    REQUIRE(reopened.canUndo());
+    reopened.undo();
+    CHECK(reopened.get(dp::ParamId::f1Res) == Catch::Approx(start).margin(1e-4f));
+}
+
+TEST_CASE("Nudges coalesce into one undo step, a curve edit is one, and loading a session clears history", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    dp::PluginModel model(*proc);
+    const float start = model.get(dp::ParamId::f1Res);
+    for (int i = 0; i < 5; ++i) {
+        model.beginNudge(dp::ParamId::f1Res);
+        model.set(dp::ParamId::f1Res, model.get(dp::ParamId::f1Res) + 0.01f);
+        model.end(dp::ParamId::f1Res);
+    }
+    model.undo();
+    CHECK(model.get(dp::ParamId::f1Res) == Catch::Approx(start).margin(1e-4f));
+    CHECK_FALSE(model.canUndo());
+
+    model.beginCurveEdit();
+    model.setModCurve(1, hba::dsp::curves::square());
+    model.setModCurve(1, hba::dsp::curves::triangle());
+    model.undo();
+    CHECK(model.modCurve(1) == dp::defaultModCurves()[1]);
+
+    // Quality is the session's CPU, not the sound: it leaves no undo step.
+    model.begin(dp::ParamId::quality);
+    model.set(dp::ParamId::quality, 2.0f);
+    model.end(dp::ParamId::quality);
+    CHECK_FALSE(model.canUndo());
+
+    juce::MemoryBlock blob;
+    proc->getStateInformation(blob);
+    model.begin(dp::ParamId::f1Drive);
+    model.set(dp::ParamId::f1Drive, 0.9f);
+    model.end(dp::ParamId::f1Drive);
+    CHECK(model.canUndo());
+    proc->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("Bus layouts: mono or stereo in and out alike, with an optional mono or stereo sidechain", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    using Set = juce::AudioChannelSet;
+    REQUIRE(proc->getBusCount(true) == 2);
+    REQUIRE(proc->getBusCount(false) == 1);
+    CHECK(proc->getBus(true, 1)->getName() == "Sidechain");
+    CHECK_FALSE(proc->getBus(true, 1)->isEnabledByDefault());
+    CHECK(proc->acceptsMidi());
+    CHECK_FALSE(proc->producesMidi());
+
+    for (const auto& main : {Set::mono(), Set::stereo()})
+        for (const auto& sidechain : {Set::disabled(), Set::mono(), Set::stereo()}) {
+            INFO(main.getDescription() << " with sidechain " << sidechain.getDescription());
+            const auto layout = layoutOf(main, main, sidechain);
+            CHECK(proc->isBusesLayoutSupported(layout));
+            CHECK(proc->setBusesLayout(layout));
+        }
+    CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::mono(), Set::stereo(), Set::disabled())));
+    CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::stereo(), Set::mono(), Set::disabled())));
+    CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::create5point1(), Set::create5point1(), Set::disabled())));
+    CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::stereo(), Set::stereo(), Set::create5point1())));
+    CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::disabled(), Set::disabled(), Set::disabled())));
+}
+
+TEST_CASE("The follower hears the sidechain when Env Source says so, and the input otherwise", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    // A silent main input and a loud sidechain: the follower's level after a quarter of a second.
+    const auto envLevel = [](dp::EnvSource source, bool sidechainConnected) {
+        auto proc = makeProcessor();
+        using Set = juce::AudioChannelSet;
+        REQUIRE(proc->setBusesLayout(
+            layoutOf(Set::stereo(), Set::stereo(), sidechainConnected ? Set::stereo() : Set::disabled())));
+        auto* p = proc->state.getParameter("envSource");
+        REQUIRE(p != nullptr);
+        p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(source)));
+        proc->prepareToPlay(48000.0, 256);
+        juce::AudioBuffer<float> buf(sidechainConnected ? 4 : 2, 256);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 48; ++b) {
+            buf.clear();
+            if (sidechainConnected)
+                for (int i = 0; i < 256; ++i) {
+                    const float v =
+                        0.7f * std::sin(2.0f * 3.14159265f * 200.0f * static_cast<float>(b * 256 + i) / 48000.0f);
+                    buf.setSample(2, i, v);
+                    buf.setSample(3, i, v);
+                }
+            proc->processBlock(buf, midi);
+        }
+        dp::ui::Visuals visuals;
+        proc->analysis.update(visuals, 0.016f);
+        return visuals.engine.envLevel;
+    };
+    CHECK(envLevel(dp::EnvSource::sidechain, true) > 0.2f);
+    CHECK(envLevel(dp::EnvSource::input, true) < 1.0e-3f);
+    // Asked for a sidechain that is not connected, the follower hears the input (here, silence).
+    CHECK(envLevel(dp::EnvSource::sidechain, false) < 1.0e-3f);
+}
+
+TEST_CASE("A mono track with a stereo sidechain renders only the main bus", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    const auto render = [](bool withSidechain) {
+        auto proc = makeProcessor();
+        using Set = juce::AudioChannelSet;
+        REQUIRE(
+            proc->setBusesLayout(layoutOf(Set::mono(), Set::mono(), withSidechain ? Set::stereo() : Set::disabled())));
+        proc->prepareToPlay(48000.0, 256);
+        std::vector<float> out;
+        juce::AudioBuffer<float> buf(withSidechain ? 3 : 1, 256);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 16; ++b) {
+            buf.clear();
+            for (int i = 0; i < 256; ++i)
+                buf.setSample(
+                    0, i, 0.4f * std::sin(2.0f * 3.14159265f * 180.0f * static_cast<float>(b * 256 + i) / 48000.0f));
+            if (b == 4)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 41, 0.8f), 100); // splits the block mid-way
+            proc->processBlock(buf, midi);
+            midi.clear();
+            for (int i = 0; i < 256; ++i)
+                out.push_back(buf.getSample(0, i));
+            if (withSidechain)
+                for (int ch = 1; ch < 3; ++ch)
+                    for (int i = 0; i < 256; ++i)
+                        REQUIRE(buf.getSample(ch, i) == 0.0f); // the sidechain is never written as "right"
+        }
+        return out;
+    };
+    const auto plain = render(false);
+    const auto withSc = render(true);
+    REQUIRE(plain.size() == withSc.size());
+    float maxDiff = 0.0f, peak = 0.0f;
+    for (std::size_t i = 0; i < plain.size(); ++i) {
+        REQUIRE(std::isfinite(plain[i]));
+        maxDiff = std::max(maxDiff, std::abs(plain[i] - withSc[i]));
+        peak = std::max(peak, std::abs(plain[i]));
+    }
+    CHECK(peak > 0.05f);
+    CHECK(maxDiff == 0.0f);
+}
+
+TEST_CASE("Host bypass nulls against dry audio delayed by the reported latency", "[plugin][bypass]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = makeProcessor();
+    auto* quality = proc->state.getParameter("quality");
+    REQUIRE(quality != nullptr);
+    for (double rate : {44100.0, 96000.0}) {
+        for (float q : {0.0f, 0.5f, 1.0f}) {
+            quality->setValueNotifyingHost(q);
+            proc->prepareToPlay(rate, 64);
+            const int latency = proc->getLatencySamples();
+            REQUIRE(latency > 0);
+            juce::MidiBuffer midi;
+            juce::AudioBuffer<float> active(2, 64);
+            active.clear();
+            active.setSample(0, 63, 0.7f);
+            active.setSample(1, 63, -0.4f);
+            proc->processBlock(active, midi);
+            juce::AudioBuffer<float> bypass(2, latency + 64);
+            bypass.clear();
+            proc->processBlockBypassed(bypass, midi);
+            bypass.addSample(0, latency - 1, -0.7f);
+            bypass.addSample(1, latency - 1, 0.4f);
+            CAPTURE(rate, q, latency);
+            CHECK(bypass.getMagnitude(0, bypass.getNumSamples()) == 0.0f);
+        }
+    }
+}
+
+TEST_CASE("The plugin's latency is the engine's: an impulse through the dry path arrives on time", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = makeProcessor();
+    if (auto* mix = proc->state.getParameter("mix"))
+        mix->setValueNotifyingHost(0.0f);
+    proc->prepareToPlay(48000.0, 512);
+    juce::AudioBuffer<float> buf(2, 512);
+    juce::MidiBuffer midi;
+    for (int b = 0; b < 4; ++b) { // let the mix settle at dry
+        buf.clear();
+        proc->processBlock(buf, midi);
+    }
+    buf.clear();
+    buf.setSample(0, 0, 0.25f);
+    buf.setSample(1, 0, 0.25f);
+    proc->processBlock(buf, midi);
+    double sum = 0.0, moment = 0.0;
+    for (int i = 0; i < 512; ++i) {
+        sum += static_cast<double>(buf.getSample(0, i));
+        moment += static_cast<double>(i) * static_cast<double>(buf.getSample(0, i));
+    }
+    REQUIRE(sum > 0.1);
+    // The dry signal takes the oversamplers' round trip, whose delay is not a whole number of samples (5.45 at
+    // 4x): the host is told the nearest, so the impulse's centre lands within half a sample of it.
+    CHECK(std::abs(moment / sum - static_cast<double>(proc->getLatencySamples())) < 0.51);
+}
+
+TEST_CASE("The meters and the report reach the editor's model", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    dp::Analysis analysis;
+    std::vector<float> in(256, 0.0f), out(256, 0.0f);
+    in[100] = 0.9f;
+    out[30] = -0.5f;
+    analysis.push(in.data(), in.data(), out.data(), out.data(), 256);
+    dp::ui::Visuals visuals;
+    analysis.update(visuals, 0.016f);
+    CHECK(visuals.inPeakDbLeft == Catch::Approx(20.0f * std::log10(0.9f)).margin(0.01f));
+    CHECK(visuals.inPeakDbRight == Catch::Approx(20.0f * std::log10(0.9f)).margin(0.01f));
+    CHECK(visuals.peakDbLeft == Catch::Approx(20.0f * std::log10(0.5f)).margin(0.01f));
+
+    auto proc = makeProcessor();
+    for (float q : {0.0f, 1.0f}) {
+        proc->state.getParameter("quality")->setValueNotifyingHost(q);
+        proc->prepareToPlay(96000.0, 256);
+        juce::AudioBuffer<float> buf(2, 256);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 4; ++b) {
+            for (int i = 0; i < 256; ++i) {
+                const float v =
+                    0.4f * std::sin(2.0f * 3.14159265f * 300.0f * static_cast<float>(b * 256 + i) / 96000.0f);
+                buf.setSample(0, i, v);
+                buf.setSample(1, i, v);
+            }
+            proc->processBlock(buf, midi);
+        }
+        dp::PluginModel model(*proc);
+        model.refreshVisuals();
+        // The rate the pictures draw the filters at is the rate they play at.
+        CHECK(model.sampleRate() == 96000.0);
+        CHECK(model.oversampling() == dp::kQualityFactors[q < 0.5f ? 0u : 2u]);
+        CHECK(model.filterRate() == 96000.0 * model.oversampling());
+        CHECK(model.visuals().latencySamples == proc->getLatencySamples());
+        CHECK(model.visuals().engine.active);
+        CHECK(model.sounding());
+    }
+}
