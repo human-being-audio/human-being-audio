@@ -355,3 +355,70 @@ TEST_CASE("Shape edits do exactly what they say", "[dsp][motion][curve]") {
         CHECK(curve_ops::randomise(1, 64, 0).count == 64);
     }
 }
+
+namespace lane_layout {
+// A product's modulator parameters, as laneConfigs reads them: fifteen per lane, found through modParam.
+enum class Field { on, rate, phase, depth, shape, follow, ratio, mode, hz, sustain, loop, feel, speed, swing, count };
+constexpr int kLanes = 2;
+constexpr int kFields = static_cast<int>(Field::count);
+constexpr int modParam(int lane, Field field) { return lane * kFields + static_cast<int>(field); }
+constexpr auto kValues = static_cast<std::size_t>(kLanes * kFields);
+
+struct Params {
+    std::array<float, kValues> values{};
+    float& set(int lane, Field field) { return values[static_cast<std::size_t>(modParam(lane, field))]; }
+    float operator[](int id) const { return values[static_cast<std::size_t>(id)]; }
+    bool on(int id) const { return (*this)[id] >= 0.5f; }
+    int choice(int id) const { return static_cast<int>((*this)[id] + 0.5f); }
+};
+} // namespace lane_layout
+
+TEST_CASE("laneConfigs reads every lane field from a product's parameters", "[dsp][lane]") {
+    using lane_layout::Field;
+    lane_layout::Params params;
+    params.set(1, Field::on) = 1.0f;
+    params.set(1, Field::rate) = 3.0f;
+    params.set(1, Field::phase) = 90.0f;
+    params.set(1, Field::depth) = 0.5f;
+    params.set(1, Field::shape) = 99.0f; // past the last shape: held to Envelope
+    params.set(1, Field::follow) = 1.0f;
+    params.set(1, Field::ratio) = 4.0f;
+    params.set(1, Field::mode) = 99.0f; // past the last mode: held to Free Retrig
+    params.set(1, Field::hz) = 2.5f;
+    params.set(1, Field::sustain) = 0.25f;
+    params.set(1, Field::loop) = 1.0f;
+    params.set(1, Field::feel) = 7.0f; // past the last feel: held to Triplet
+    params.set(1, Field::speed) = 2.0f;
+    params.set(1, Field::swing) = 0.625f;
+    static constexpr std::array<double, 3> kRates{4.0, 2.0, 1.0};
+
+    const auto lanes = laneConfigs<lane_layout::kLanes, Field>(params, kRates);
+
+    const LaneConfig& rest = lanes[0];
+    CHECK_FALSE(rest.on);
+    CHECK(rest.rateIndex == 0);
+    CHECK(rest.shape == 0);
+    CHECK(rest.mode == LaneMode::sync);
+    CHECK(rest.feel == 0);
+    CHECK_FALSE(rest.loop);
+
+    const LaneConfig& set = lanes[1];
+    CHECK(set.on);
+    CHECK(set.rateIndex == 3);
+    CHECK(set.phaseDeg == 90.0);
+    CHECK(set.depth == 0.5);
+    CHECK(set.shape == static_cast<int>(LaneWaveform::adsr));
+    CHECK(set.follow == 1);
+    CHECK(set.ratioIndex == 4);
+    CHECK(set.mode == LaneMode::freeRetrig);
+    CHECK(set.hz == 2.5);
+    CHECK(set.sustain == 0.25);
+    CHECK(set.loop);
+    CHECK(set.feel == static_cast<int>(kLaneFeelFactors.size()) - 1);
+    CHECK(set.speed == 2.0);
+    CHECK(set.swing == 0.625);
+    for (const auto& lane : lanes) {
+        CHECK(lane.rates.data() == kRates.data());
+        CHECK(lane.rates.size() == kRates.size());
+    }
+}

@@ -27,27 +27,7 @@ using ModConfigs = std::array<hba::dsp::LaneConfig, kModCount>;
 
 // The modulators as shared lanes, from the parameters (as set, or as the routes move them).
 inline ModConfigs modConfigs(const Params& params) noexcept PF_NONBLOCKING {
-    ModConfigs mods{};
-    for (int i = 0; i < kModCount; ++i) {
-        auto& cfg = mods[static_cast<std::size_t>(i)];
-        cfg.on = params.on(modParam(i, ModField::on));
-        cfg.rateIndex = params.choice(modParam(i, ModField::rate));
-        cfg.phaseDeg = static_cast<double>(params[modParam(i, ModField::phase)]);
-        cfg.depth = static_cast<double>(params[modParam(i, ModField::depth)]);
-        cfg.shape = std::clamp(params.choice(modParam(i, ModField::shape)), 0, static_cast<int>(ModShape::adsr));
-        cfg.follow = params.choice(modParam(i, ModField::follow));
-        cfg.ratioIndex = params.choice(modParam(i, ModField::ratio));
-        cfg.mode = static_cast<ModMode>(
-            std::clamp(params.choice(modParam(i, ModField::mode)), 0, static_cast<int>(ModMode::freeRetrig)));
-        cfg.hz = static_cast<double>(params[modParam(i, ModField::hz)]);
-        cfg.sustain = static_cast<double>(params[modParam(i, ModField::sustain)]);
-        cfg.loop = params.on(modParam(i, ModField::loop));
-        cfg.rates = kModRateQuarters;
-        cfg.feel = params.choice(modParam(i, ModField::feel));
-        cfg.speed = static_cast<double>(params[modParam(i, ModField::speed)]);
-        cfg.swing = static_cast<double>(params[modParam(i, ModField::swing)]);
-    }
-    return mods;
+    return hba::dsp::laneConfigs<kModCount, ModField>(params, kModRateQuarters);
 }
 
 // A modulator's time as played (what the editor draws its grid, timeline and playhead from).

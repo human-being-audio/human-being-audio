@@ -88,19 +88,11 @@ struct Editor::Impl final {
 };
 
 Editor::Editor(Model& model, std::function<void()> showAbout)
-    : impl_(std::make_unique<Impl>(model, std::move(showAbout))) {}
+    : EditorBase(kDefaultWidth, kDefaultHeight), impl_(std::make_unique<Impl>(model, std::move(showAbout))) {
+    bind(impl_->shell);
+}
 
 Editor::~Editor() { detach(); }
-void Editor::attach(void* parentView, int width, int height) { impl_->shell.host().attach(parentView, width, height); }
-void Editor::detach() { impl_->shell.host().detach(); }
-visage::Frame& Editor::rootFrame() { return impl_->shell.rootFrame(); }
-void Editor::setSize(int width, int height) { impl_->shell.host().setSize(width, height); }
-hba::kit::Shell& Editor::shell() { return impl_->shell; }
-
-#if defined(__linux__)
-int Editor::eventFd() const { return impl_->shell.host().eventFd(); }
-void Editor::dispatchEvents() { impl_->shell.host().dispatchEvents(); }
-#endif
 
 void Editor::setFocus(int focus, int tab) {
     auto& c = impl_->context;
@@ -118,10 +110,6 @@ void Editor::selectChord(ItemRef item, int span) {
     c.chord = span;
     c.changed();
     c.validate();
-}
-
-void Editor::renderToPng(const std::string& path, int width, int height) {
-    impl_->shell.renderToPng(path, width, height);
 }
 
 } // namespace lg::ui
