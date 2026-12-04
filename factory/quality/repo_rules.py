@@ -199,3 +199,16 @@ def citation_resolves(token: str, guide: str, files: Collection[str]) -> bool:
         if candidate in files or any(known.startswith(candidate + "/") for known in files):
             return True
     return False
+
+
+def dangling_citations(files: Collection[str], root: Path = ROOT) -> list[str]:
+    known = set(files)
+    hits: list[str] = []
+    for guide in agent_guides(files):
+        if not (root / guide).is_file():
+            continue
+        text = (root / guide).read_text(encoding="utf-8")
+        for line, token in cited_paths(text, bare_names=guide.rsplit("/", 1)[-1] == "AGENTS.md"):
+            if not citation_resolves(token, guide, known):
+                hits.append(f"{guide}:{line}: {token}")
+    return hits

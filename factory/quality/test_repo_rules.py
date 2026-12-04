@@ -184,16 +184,16 @@ class TreeTests(unittest.TestCase):
                                 + "\n".join(stale))
 
     def test_agent_guides_cite_paths_that_exist(self):
-        files = repo_rules.tracked_files()
-        known = set(files)
-        hits = []
-        for guide in repo_rules.agent_guides(files):
-            text = (repo_rules.ROOT / guide).read_text(encoding="utf-8")
-            for line, token in repo_rules.cited_paths(text, bare_names=guide.rsplit("/", 1)[-1] == "AGENTS.md"):
-                if not repo_rules.citation_resolves(token, guide, known):
-                    hits.append(f"{guide}:{line}: {token}")
+        hits = repo_rules.dangling_citations(repo_rules.tracked_files())
         self.assertFalse(hits, "Agent guides cite paths that don't exist; fix or remove the reference:\n"
                                + "\n".join(hits))
+
+    def test_dangling_citations_skip_a_guide_missing_from_the_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "AGENTS.md").write_text("ok\n`factory/nope.py`\n")
+            found = repo_rules.dangling_citations(["AGENTS.md", "web/AGENTS.md"], root)
+        self.assertEqual(found, ["AGENTS.md:2: factory/nope.py"])
 
 
 if __name__ == "__main__":
