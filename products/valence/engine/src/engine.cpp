@@ -13,10 +13,10 @@
 #include "vl/mix_law.h"
 #include "vl/engine.h"
 #include "vl/envelope.h"
+#include "vl/filters.h"
 #include "vl/route_map.h"
 
 #include "adsr.h"
-#include "comb.h"
 #include "fx.h"
 #include "shapers.h"
 #include "wavetables.h"
@@ -26,6 +26,7 @@
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/denormals.h>
+#include <hba/dsp/filter.h>
 #include <hba/dsp/freq_shift.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
@@ -196,164 +197,6 @@ class Lfo {
     double freeCycles_ = 0.0, freeWhole_ = 0.0; // Free's cycles
     std::uint32_t seed_ = 0, played_ = 0;
     double clock_ = 0.0, position_ = 0.0, value_ = 0.0;
-};
-
-// 3-Formant morphing Vowel filter (A -> E -> I -> O -> U driven by cutoff)
-class VowelFilter {
-  public:
-    void reset() noexcept VL_NONBLOCKING {
-        for (auto& s : svf_)
-            s.reset();
-    }
-
-    double process(double x, double cutoffHz, double res01, double sampleRate) noexcept VL_NONBLOCKING {
-        const double norm = std::clamp(std::log2(std::max(cutoffHz, 60.0) / 120.0) / 6.0, 0.0, 1.0) * 4.0;
-        const auto v0 = static_cast<std::size_t>(std::min(3.0, std::floor(norm)));
-        const std::size_t v1 = std::min(v0 + 1u, std::size_t{4});
-        const double frac = norm - static_cast<double>(v0);
-
-        constexpr std::array<std::array<double, 3>, 5> kFormants{{
-            {730.0, 1090.0, 2440.0},
-            {530.0, 1840.0, 2480.0},
-            {270.0, 2290.0, 3010.0},
-            {570.0, 840.0, 2410.0},
-            {300.0, 870.0, 2240.0},
-        }};
-
-        const double q = 3.5 + 9.5 * std::clamp(res01, 0.0, 1.0);
-        double sum = 0.0;
-        constexpr std::array<double, 3> kGains{0.95, 0.72, 0.42};
-        for (std::size_t i = 0; i < 3u; ++i) {
-            const double hz = kFormants[v0][i] + frac * (kFormants[v1][i] - kFormants[v0][i]);
-            const auto coefs = hba::dsp::SvfCoefs::make(hz, q, sampleRate);
-            sum += kGains[i] * svf_[i].bandpass(coefs, x);
-        }
-        return sum * 0.9;
-    }
-
-  private:
-    std::array<hba::dsp::SvfState, 3> svf_{};
-};
-
-// Versatile per-channel filter slot: SvfCascade24, TptPostPole1Ladder, StaggeredFilter5, Vowel, Hermite Comb,
-// Hilbert Bode FreqShift, and Continuous 6->36 dB/oct VariSlope
-class MultiFilterChannel {
-  public:
-    // Sizes what depends on the rate the slot runs at (the comb's delay line). Off the audio thread.
-    void prepare(double sampleRate) { comb_.prepare(sampleRate); }
-
-    void reset(std::uint32_t seed) noexcept VL_NONBLOCKING {
-        svf24_.reset();
-        ladder_.reset(seed);
-        stagger5_.reset();
-        vowel_.reset();
-        comb_.reset();
-        freqShift_.reset();
-        variSlope_.reset();
-    }
-
-    double processFilt1(double x, Filt1Type type, double cutoffHz, double res01, double sampleRate, bool postPole1Sat,
-                        const hba::dsp::HilbertCoefs& hilbertCoefs, double stereoShiftSign) noexcept VL_NONBLOCKING {
-        const double fc = std::clamp(cutoffHz, 20.0, 0.45 * sampleRate);
-        const double r = std::clamp(res01, 0.0, 0.99);
-        const double q12 = 0.707 + 13.0 * r * r;
-        const double q24 = 0.707 + 9.5 * r * r;
-
-        switch (type) {
-        case Filt1Type::lp24: {
-            const auto c = hba::dsp::SvfCoefs::make(fc, q24, sampleRate);
-            return svf24_.lowpass(c, x, 1.35);
-        }
-        case Filt1Type::lp12:
-            return svf24_.s1.lowpass(hba::dsp::SvfCoefs::make(fc, q12, sampleRate), x);
-        case Filt1Type::ladder24:
-            return ladder_.process(x, hba::dsp::SvfCoefs::prewarp(fc, sampleRate), res01, 4, postPole1Sat);
-        case Filt1Type::ladder18:
-            return ladder_.process(x, hba::dsp::SvfCoefs::prewarp(fc, sampleRate), res01, 3, postPole1Sat);
-        case Filt1Type::ladder12:
-            return ladder_.process(x, hba::dsp::SvfCoefs::prewarp(fc, sampleRate), res01, 2, postPole1Sat);
-        case Filt1Type::ladder6:
-            return ladder_.process(x, hba::dsp::SvfCoefs::prewarp(fc, sampleRate), res01, 1, postPole1Sat);
-        case Filt1Type::hp12:
-            return svf24_.s1.highpass(hba::dsp::SvfCoefs::make(fc, q12, sampleRate), x);
-        case Filt1Type::bp12:
-            return svf24_.s1.bandpass(hba::dsp::SvfCoefs::make(fc, 0.85 + 14.0 * r * r, sampleRate), x);
-        case Filt1Type::notch:
-            return svf24_.s1.notch(hba::dsp::SvfCoefs::make(fc, 0.8 + 10.0 * r * r, sampleRate), x);
-        case Filt1Type::vowel:
-            return vowel_.process(x, fc, res01, sampleRate);
-        case Filt1Type::combPos:
-            return comb_.process(x, fc, res01, false);
-        case Filt1Type::combNeg:
-            return comb_.process(x, fc, res01, true);
-        case Filt1Type::stagger5:
-            return stagger5_.process(x, fc, res01, sampleRate);
-        case Filt1Type::freqShift: {
-            // Cutoff centered at 1 kHz maps exponentially to signed [-1600 Hz, +1600 Hz] Bode shift!
-            const double shiftHz = Engine::frequencyShiftHz(fc) + stereoShiftSign * (1.2 + 5.0 * r);
-            return freqShift_.process(x, shiftHz, r * 0.78, hilbertCoefs, 1.0);
-        }
-        case Filt1Type::variSlope: {
-            const double slope01 = std::clamp(0.20 + 0.80 * r, 0.0, 1.0);
-            return variSlope_.process(x, fc, r * 0.92, slope01, sampleRate, 0);
-        }
-        }
-        return x;
-    }
-
-    double processFilt2(double x, Filt2Type type, double cutoffHz, double res01, double sampleRate, bool postPole1Sat,
-                        const hba::dsp::HilbertCoefs& hilbertCoefs, double stereoShiftSign) noexcept VL_NONBLOCKING {
-        switch (type) {
-        case Filt2Type::lp12:
-            return processFilt1(x, Filt1Type::lp12, cutoffHz, res01, sampleRate, postPole1Sat, hilbertCoefs,
-                                stereoShiftSign);
-        case Filt2Type::lp24:
-            return processFilt1(x, Filt1Type::lp24, cutoffHz, res01, sampleRate, postPole1Sat, hilbertCoefs,
-                                stereoShiftSign);
-        case Filt2Type::hp12:
-            return processFilt1(x, Filt1Type::hp12, cutoffHz, res01, sampleRate, postPole1Sat, hilbertCoefs,
-                                stereoShiftSign);
-        case Filt2Type::bp12:
-            return processFilt1(x, Filt1Type::bp12, cutoffHz, res01, sampleRate, postPole1Sat, hilbertCoefs,
-                                stereoShiftSign);
-        case Filt2Type::notch:
-            return processFilt1(x, Filt1Type::notch, cutoffHz, res01, sampleRate, postPole1Sat, hilbertCoefs,
-                                stereoShiftSign);
-        case Filt2Type::ladder24:
-            return processFilt1(x, Filt1Type::ladder24, cutoffHz, res01, sampleRate, postPole1Sat, hilbertCoefs,
-                                stereoShiftSign);
-        case Filt2Type::vowel:
-            return processFilt1(x, Filt1Type::vowel, cutoffHz, res01, sampleRate, postPole1Sat, hilbertCoefs,
-                                stereoShiftSign);
-        case Filt2Type::combPos:
-            return processFilt1(x, Filt1Type::combPos, cutoffHz, res01, sampleRate, postPole1Sat, hilbertCoefs,
-                                stereoShiftSign);
-        case Filt2Type::combNeg:
-            return processFilt1(x, Filt1Type::combNeg, cutoffHz, res01, sampleRate, postPole1Sat, hilbertCoefs,
-                                stereoShiftSign);
-        case Filt2Type::bypass:
-            return x;
-        case Filt2Type::stagger5:
-            return processFilt1(x, Filt1Type::stagger5, cutoffHz, res01, sampleRate, postPole1Sat, hilbertCoefs,
-                                stereoShiftSign);
-        case Filt2Type::freqShift:
-            return processFilt1(x, Filt1Type::freqShift, cutoffHz, res01, sampleRate, postPole1Sat, hilbertCoefs,
-                                stereoShiftSign);
-        case Filt2Type::variSlope:
-            return processFilt1(x, Filt1Type::variSlope, cutoffHz, res01, sampleRate, postPole1Sat, hilbertCoefs,
-                                stereoShiftSign);
-        }
-        return x;
-    }
-
-  private:
-    hba::dsp::SvfCascade24 svf24_{};
-    hba::dsp::TptPostPole1Ladder ladder_{};
-    hba::dsp::StaggeredFilter5 stagger5_{};
-    VowelFilter vowel_{};
-    detail::VoiceComb comb_{};
-    hba::dsp::FreqShifterVoice freqShift_{};
-    hba::dsp::VariSlopeFilter variSlope_{};
 };
 
 inline double sampleWave(const detail::WavetableBank& wtBank, const detail::UserWavetable* userWt, int bank,
@@ -777,10 +620,13 @@ struct Voice {
 
     VoiceOscillator osc1{};
     VoiceOscillator osc2{};
-    MultiFilterChannel filt1L{};
-    MultiFilterChannel filt1R{};
-    MultiFilterChannel filt2L{};
-    MultiFilterChannel filt2R{};
+    // The two filter slots (hba/dsp/filter.h): a channel each, and each slot's coefficients shared by both.
+    hba::dsp::Filter filt1L{};
+    hba::dsp::Filter filt1R{};
+    hba::dsp::Filter filt2L{};
+    hba::dsp::Filter filt2R{};
+    hba::dsp::FilterCoefs filt1Coefs{};
+    hba::dsp::FilterCoefs filt2Coefs{};
     hba::dsp::SvfState ser6L{};
     hba::dsp::SvfState ser6R{};
     detail::ChannelSaturator satL{};
@@ -849,7 +695,7 @@ struct Engine::Impl {
     std::array<detail::UserWavetable, 3> userWtSlots_{};
     std::atomic<int> activeUserWt_{-1};
     int nextUserWtWrite_ = 0;
-    hba::dsp::HilbertCoefs hilbertCoefs{};
+    hba::dsp::FilterRate filterRate{}; // what the filters need of the oversampled rate
     std::array<Voice, kMaxVoices> voices{};
     std::uint64_t noteCounter = 0;
 
@@ -960,7 +806,7 @@ struct Engine::Impl {
         osFactor =
             (oversamplingFactor == 1 || oversamplingFactor == 2 || oversamplingFactor == 4) ? oversamplingFactor : 2;
         osRate = sampleRate * static_cast<double>(osFactor);
-        hilbertCoefs = hba::dsp::HilbertCoefs::make(osRate);
+        filterRate = hba::dsp::FilterRate::make(osRate);
         noiseGain = 0.55 * std::sqrt(osRate / detail::kReferenceEngineRate);
 
         decimatorL.prepare(osFactor);
@@ -1426,6 +1272,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const bool subIsDirect = static_cast<int>(subShape) >= 3;
     const auto filt1Type = static_cast<Filt1Type>(params.choice(ParamId::filt1Type));
     const auto filt2Type = static_cast<Filt2Type>(params.choice(ParamId::filt2Type));
+    const hba::dsp::FilterModel filt1Model = filterModel(filt1Type);
+    const hba::dsp::FilterModel filt2Model = filterModel(filt2Type);
     const auto routing = static_cast<FilterRouting>(params.choice(ParamId::filterRouting));
     const auto satType = static_cast<SatType>(params.choice(ParamId::satType));
     const bool satPost = params.flag(ParamId::satPost);
@@ -2113,22 +1961,22 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 double tapSat = 0.0;
                 double tapF2 = 0.0;
 
+                // One set of coefficients per slot, for both channels; free while nothing moves.
+                v.filt1Coefs.set(filterSpec(filt1Model, fc1, vRes1, postPole1Sat), d.filterRate);
+                v.filt2Coefs.set(filterSpec(filt2Model, fc2, vRes2, postPole1Sat), d.filterRate);
+
                 switch (routing) {
                 case FilterRouting::serial4: {
-                    double f1L = v.filt1L.processFilt1(sigL, filt1Type, fc1, vRes1, d.osRate, postPole1Sat,
-                                                       d.hilbertCoefs, -1.0);
-                    double f1R =
-                        v.filt1R.processFilt1(sigR, filt1Type, fc1, vRes1, d.osRate, postPole1Sat, d.hilbertCoefs, 1.0);
+                    double f1L = v.filt1L.process(v.filt1Coefs, sigL, -1.0);
+                    double f1R = v.filt1R.process(v.filt1Coefs, sigR, 1.0);
                     tapF1 = 0.5 * (f1L + f1R);
                     if (!satPost) {
                         f1L = v.satL.process(f1L, satType, vDrive, freq1);
                         f1R = v.satR.process(f1R, satType, vDrive, freq1);
                         tapSat = 0.5 * (f1L + f1R);
                     }
-                    double f2L =
-                        v.filt2L.processFilt2(f1L, filt2Type, fc2, vRes2, d.osRate, postPole1Sat, d.hilbertCoefs, -1.0);
-                    double f2R =
-                        v.filt2R.processFilt2(f1R, filt2Type, fc2, vRes2, d.osRate, postPole1Sat, d.hilbertCoefs, 1.0);
+                    double f2L = v.filt2L.process(v.filt2Coefs, f1L, -1.0);
+                    double f2R = v.filt2R.process(v.filt2Coefs, f1R, 1.0);
                     tapF2 = 0.5 * (f2L + f2R);
                     if (satPost) {
                         f2L = v.satL.process(f2L, satType, vDrive, freq1);
@@ -2145,10 +1993,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
                 case FilterRouting::serial6: {
                     // True resonant 6-pole (36 dB/oct) cascade with S1 inter-stage limiting!
-                    double f1L = v.filt1L.processFilt1(sigL, filt1Type, fc1, vRes1, d.osRate, postPole1Sat,
-                                                       d.hilbertCoefs, -1.0);
-                    double f1R =
-                        v.filt1R.processFilt1(sigR, filt1Type, fc1, vRes1, d.osRate, postPole1Sat, d.hilbertCoefs, 1.0);
+                    double f1L = v.filt1L.process(v.filt1Coefs, sigL, -1.0);
+                    double f1R = v.filt1R.process(v.filt1Coefs, sigR, 1.0);
                     tapF1 = 0.5 * (f1L + f1R);
                     if (!satPost) {
                         f1L = v.satL.process(f1L, satType, vDrive, freq1);
@@ -2159,10 +2005,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     const auto extraC = hba::dsp::SvfCoefs::make(std::min(fc1 * 1.08, 19000.0), qSer6, d.osRate);
                     f1L = hba::dsp::softS1Limit(v.ser6L.lowpass(extraC, f1L), 1.45);
                     f1R = hba::dsp::softS1Limit(v.ser6R.lowpass(extraC, f1R), 1.45);
-                    double f2L =
-                        v.filt2L.processFilt2(f1L, filt2Type, fc2, vRes2, d.osRate, postPole1Sat, d.hilbertCoefs, -1.0);
-                    double f2R =
-                        v.filt2R.processFilt2(f1R, filt2Type, fc2, vRes2, d.osRate, postPole1Sat, d.hilbertCoefs, 1.0);
+                    double f2L = v.filt2L.process(v.filt2Coefs, f1L, -1.0);
+                    double f2R = v.filt2R.process(v.filt2Coefs, f1R, 1.0);
                     tapF2 = 0.5 * (f2L + f2R);
                     if (satPost) {
                         f2L = v.satL.process(f2L, satType, vDrive, freq1);
@@ -2175,20 +2019,16 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 }
 
                 case FilterRouting::parallel: {
-                    double f1L = v.filt1L.processFilt1(sigL, filt1Type, fc1, vRes1, d.osRate, postPole1Sat,
-                                                       d.hilbertCoefs, -1.0);
-                    double f1R =
-                        v.filt1R.processFilt1(sigR, filt1Type, fc1, vRes1, d.osRate, postPole1Sat, d.hilbertCoefs, 1.0);
+                    double f1L = v.filt1L.process(v.filt1Coefs, sigL, -1.0);
+                    double f1R = v.filt1R.process(v.filt1Coefs, sigR, 1.0);
                     tapF1 = 0.5 * (f1L + f1R);
                     if (!satPost) {
                         f1L = v.satL.process(f1L, satType, vDrive, freq1);
                         f1R = v.satR.process(f1R, satType, vDrive, freq1);
                         tapSat = 0.5 * (f1L + f1R);
                     }
-                    const double f2L = v.filt2L.processFilt2(sigL, filt2Type, fc2, vRes2, d.osRate, postPole1Sat,
-                                                             d.hilbertCoefs, -1.0);
-                    const double f2R =
-                        v.filt2R.processFilt2(sigR, filt2Type, fc2, vRes2, d.osRate, postPole1Sat, d.hilbertCoefs, 1.0);
+                    const double f2L = v.filt2L.process(v.filt2Coefs, sigL, -1.0);
+                    const double f2R = v.filt2R.process(v.filt2Coefs, sigR, 1.0);
                     const double w2 = filterBalanceShare(vFBal);
                     const double w1 = 1.0 - w2;
                     sigL = f1L * w1 + f2L * w2;
@@ -2210,20 +2050,16 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     tapSrcA = 0.5 * (src1L + src1R);
                     tapSrcB = 0.5 * (src2L + src2R);
 
-                    double f1L = v.filt1L.processFilt1(src1L, filt1Type, fc1, vRes1, d.osRate, postPole1Sat,
-                                                       d.hilbertCoefs, -1.0);
-                    double f1R = v.filt1R.processFilt1(src1R, filt1Type, fc1, vRes1, d.osRate, postPole1Sat,
-                                                       d.hilbertCoefs, 1.0);
+                    double f1L = v.filt1L.process(v.filt1Coefs, src1L, -1.0);
+                    double f1R = v.filt1R.process(v.filt1Coefs, src1R, 1.0);
                     tapF1 = 0.5 * (f1L + f1R);
                     if (!satPost) {
                         f1L = v.satL.process(f1L, satType, vDrive, freq1);
                         f1R = v.satR.process(f1R, satType, vDrive, freq1);
                         tapSat = 0.5 * (f1L + f1R);
                     }
-                    const double f2L = v.filt2L.processFilt2(src2L, filt2Type, fc2, vRes2, d.osRate, postPole1Sat,
-                                                             d.hilbertCoefs, -1.0);
-                    const double f2R = v.filt2R.processFilt2(src2R, filt2Type, fc2, vRes2, d.osRate, postPole1Sat,
-                                                             d.hilbertCoefs, 1.0);
+                    const double f2L = v.filt2L.process(v.filt2Coefs, src2L, -1.0);
+                    const double f2R = v.filt2R.process(v.filt2Coefs, src2R, 1.0);
                     const double w2 = filterBalanceShare(vFBal);
                     const double w1 = 1.0 - w2;
                     sigL = (f1L * w1 + f2L * w2) * 1.45;
@@ -2448,26 +2284,11 @@ void Engine::filterImpulse(bool second, int type, float cutoffHz, float res01, b
                            float* response, int count) {
     if (response == nullptr || count <= 0)
         return;
-    // Two identical filters hear opposite impulses and the difference is kept: whatever a filter
-    // adds of its own (the ladder's noise floor, even-order colour) is the same in both and cancels.
-    constexpr double kLevel = 0.02; // well inside the ladder's linear range
-    MultiFilterChannel up, down;
-    up.prepare(sampleRate);
-    down.prepare(sampleRate);
-    up.reset(1u);
-    down.reset(1u);
-    const auto hilbert = hba::dsp::HilbertCoefs::make(sampleRate);
-    const auto fc = static_cast<double>(cutoffHz), res = static_cast<double>(res01);
-    const auto run = [&](MultiFilterChannel& filter, double x) {
-        return second ? filter.processFilt2(x, static_cast<Filt2Type>(type), fc, res, sampleRate, postPole1Sat, hilbert,
-                                            0.0)
-                      : filter.processFilt1(x, static_cast<Filt1Type>(type), fc, res, sampleRate, postPole1Sat, hilbert,
-                                            0.0);
-    };
-    for (int i = 0; i < count; ++i) {
-        const double x = i == 0 ? kLevel : 0.0;
-        response[i] = static_cast<float>((run(up, x) - run(down, -x)) / (2.0 * kLevel));
-    }
+    const hba::dsp::FilterModel model =
+        second ? filterModel(static_cast<Filt2Type>(type)) : filterModel(static_cast<Filt1Type>(type));
+    hba::dsp::measureFilterImpulse(
+        filterSpec(model, static_cast<double>(cutoffHz), static_cast<double>(res01), postPole1Sat), sampleRate,
+        response, count);
 }
 
 void Engine::renderChord(const Params& params, double sampleRate, const std::vector<int>& notes, double holdSeconds,

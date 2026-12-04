@@ -3,8 +3,10 @@
 #pragma once
 
 #include "bn/curve.h"
+#include "bn/modulation.h"
 #include "bn/params.h"
 
+#include <hba/core/motion.h>
 #include <hba/dsp/lane_math.h>
 
 #include <algorithm>
@@ -30,35 +32,54 @@ inline ModCurves defaultModCurves() noexcept {
     return curves;
 }
 
-using ModConfigs = std::array<hba::dsp::LaneConfig, kModCount>;
+// What the shared modulators (hba/core/motion.h) need of Bench. The engine runs the matrix's first pass itself
+// (its routes move a modulator's speed, swing, phase, depth and rate, and Motion stays in 0..1), so only the lanes
+// are read through this.
+struct Motion {
+    using Matrix = ModMatrix;
+    static constexpr int count = kModCount;
+    static constexpr auto& rates = kModRateQuarters;
+    static constexpr ParamId scale = ParamId::motion;
+    // A setting's parameter: the modulator's block is in its own order (ModField).
+    static constexpr ParamId param(int mod, hba::core::ModField field) noexcept {
+        constexpr std::array<ModField, hba::core::kModFieldCount> kOwn{
+            ModField::on,     ModField::rate,  ModField::phase, ModField::depth, ModField::shape,
+            ModField::follow, ModField::ratio, ModField::mode,  ModField::hz,    ModField::sustain,
+            ModField::loop,   ModField::feel,  ModField::speed, ModField::swing};
+        return modParam(mod, kOwn[static_cast<std::size_t>(field)]);
+    }
+    static constexpr ModSource source(int mod) noexcept { return modulatorSource(mod); }
+};
+
+namespace detail {
+// Motion::param names each shared field's parameter ("mod1Depth"), and Params::choice keeps Feel inside the lane
+// feels (modConfigs clamped it itself before it was the shared one).
+constexpr bool motionMatches() {
+    for (int m = 0; m < kModCount; ++m) {
+        for (int f = 0; f < hba::core::kModFieldCount; ++f) {
+            const auto key = spec(Motion::param(m, static_cast<hba::core::ModField>(f))).key;
+            const auto name = hba::core::kModFieldNames[static_cast<std::size_t>(f)];
+            if (key.size() != name.size() + 4 || key.substr(0, 3) != "mod" || key[3] != static_cast<char>('1' + m) ||
+                key.substr(4) != name)
+                return false;
+        }
+        if (static_cast<int>(spec(modParam(m, ModField::feel)).max + 0.5f) >=
+            static_cast<int>(hba::dsp::kLaneFeelFactors.size()))
+            return false;
+    }
+    return true;
+}
+} // namespace detail
+static_assert(detail::motionMatches(), "the shared modulators read Bench's parameters as modConfigs did");
+
+using ModConfigs = hba::core::ModConfigs<Motion>;
 
 inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
-    ModConfigs mods{};
-    for (int i = 0; i < kModCount; ++i) {
-        auto& cfg = mods[static_cast<std::size_t>(i)];
-        cfg.on = params.on(modParam(i, ModField::on));
-        cfg.rateIndex = params.choice(modParam(i, ModField::rate));
-        cfg.phaseDeg = static_cast<double>(params[modParam(i, ModField::phase)]);
-        cfg.depth = static_cast<double>(params[modParam(i, ModField::depth)]);
-        cfg.shape = std::clamp(params.choice(modParam(i, ModField::shape)), 0, static_cast<int>(ModShape::adsr));
-        cfg.follow = params.choice(modParam(i, ModField::follow));
-        cfg.ratioIndex = params.choice(modParam(i, ModField::ratio));
-        cfg.mode = static_cast<ModMode>(
-            std::clamp(params.choice(modParam(i, ModField::mode)), 0, static_cast<int>(ModMode::freeRetrig)));
-        cfg.hz = static_cast<double>(params[modParam(i, ModField::hz)]);
-        cfg.sustain = static_cast<double>(params[modParam(i, ModField::sustain)]);
-        cfg.loop = params.on(modParam(i, ModField::loop));
-        cfg.rates = kModRateQuarters;
-        cfg.feel = std::clamp(params.choice(modParam(i, ModField::feel)), 0,
-                              static_cast<int>(hba::dsp::kLaneFeelFactors.size()) - 1);
-        cfg.speed = static_cast<double>(params[modParam(i, ModField::speed)]);
-        cfg.swing = static_cast<double>(params[modParam(i, ModField::swing)]);
-    }
-    return mods;
+    return hba::core::modConfigs<Motion>(params);
 }
 
 inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneTime(modConfigs(params), mod);
+    return hba::core::modTime<Motion>(params, mod);
 }
 inline int modLeader(const Params& params, int mod) noexcept {
     return hba::dsp::resolveLaneSource(modConfigs(params), mod);

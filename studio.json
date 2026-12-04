@@ -153,6 +153,17 @@
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
+    },
+    "diptych": {
+      "name": "Diptych",
+      "artifacts": "plugin/Diptych_artefacts/Release",
+      "bundle": "com.humanbeingmusic.diptych",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Dpty",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19,
+      "firstEdition": 2027
     }
   }
 }

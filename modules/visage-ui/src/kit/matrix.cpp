@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The matrix: sixteen routes a page, each as source, destination and a bipolar amount you drag, with a live
-// dot while it sounds and a glyph that opens its response.
+// dot while it sounds and a glyph that opens its response. Where the product's routes can be scaled by a second
+// source (Model::routesVia), each row also names it ("x Whl"): click to choose one, right-click to clear it.
 #include <hba/kit/anim.h>
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/text.h>
 
+#include <hba/core/modulation.h>
 #include <hba/dsp/curve.h>
 
 #include <algorithm>
@@ -23,7 +25,8 @@ class MatrixEditor final : public Panel {
   public:
     explicit MatrixEditor(Context& ctx)
         : Panel(ctx), slots_(ctx.model.routeSlots()), shown_(static_cast<std::size_t>(slots_)),
-          glow_(static_cast<std::size_t>(slots_)), drawn_(static_cast<std::size_t>(slots_)) {}
+          glow_(static_cast<std::size_t>(slots_)), drawn_(static_cast<std::size_t>(slots_)),
+          via_(ctx.model.routesVia()) {}
 
     void tick() override {
         bool moving = !primed_, anyLive = false;
@@ -84,8 +87,16 @@ class MatrixEditor final : public Panel {
             text(canvas, context_, on ? std::string(m.source(slot.source).name) : "Off", r.x + r.srcX, r.y, r.srcW, r.h,
                  12.0f, lerp(base, 1.0f, hover_.slot == i && hover_.zone == 0 ? 1.0f : 0.0f),
                  on ? Weight::medium : Weight::regular);
-            text(canvas, context_, "\xe2\x86\x92", r.x + r.dstX - px(18.0f), r.y, px(16.0f), r.h, 11.0f,
-                 on ? 0.45f : 0.2f);
+            if (via_ && on) { // what scales the route, or a faint mark where one can be chosen
+                const bool hot = hover_.slot == i && hover_.zone == 4;
+                const bool scaled = slot.via > kNoSource && slot.via < m.sourceCount();
+                const std::string by = scaled ? "\xc3\x97 " + std::string(m.source(slot.via).tag) : "\xc3\x97";
+                text(canvas, context_, by, r.x + r.viaX, r.y, r.viaW, r.h, 10.0f, hot ? 1.0f : (scaled ? 0.8f : 0.22f),
+                     scaled ? Weight::medium : Weight::regular);
+            } else {
+                text(canvas, context_, "\xe2\x86\x92", r.x + r.dstX - px(18.0f), r.y, px(16.0f), r.h, 11.0f,
+                     on ? 0.45f : 0.2f);
+            }
             text(canvas, context_, slot.dest >= 0 ? m.destName(slot.dest) : std::string("\xe2\x80\x94"), r.x + r.dstX,
                  r.y, r.dstW, r.h, 12.0f,
                  lerp(on ? 0.82f : 0.3f, 1.0f, hover_.slot == i && hover_.zone == 1 ? 1.0f : 0.0f));
@@ -104,8 +115,11 @@ class MatrixEditor final : public Panel {
                 float live = 0.0f;
                 if (on && liveValue(slot.source, live)) { // how much of that depth is being applied now
                     // Through the route's response, as the engine sends it.
-                    const float sent = static_cast<float>(
+                    float sent = static_cast<float>(
                         hba::dsp::mapSource(slot.map, static_cast<double>(live), m.source(slot.source).bipolar));
+                    if (via_ && slot.via > kNoSource && slot.via < m.sourceCount()) // times what its via lets through
+                        sent *= static_cast<float>(
+                            hba::core::viaGain(static_cast<double>(viaLevel(slot.via)), m.source(slot.via).bipolar));
                     const float lx = mid + amt * std::clamp(sent, -1.0f, 1.0f) * aw * 0.5f;
                     const float dot = px(2.3f);
                     canvas.setColor(t.bg);
@@ -166,6 +180,20 @@ class MatrixEditor final : public Panel {
         if (h.zone == 3) {
             if (s.source != kNoSource && context_.openMapping)
                 context_.openMapping(s.source, h.slot);
+            return;
+        }
+        if (h.zone == 4) {
+            if (s.source == kNoSource)
+                return;
+            if (!(e.isRightButton() || e.isShiftDown())) {
+                chooseVia(h.slot, s);
+            } else if (s.via != kNoSource) { // the right button clears it
+                s.via = kNoSource;
+                context_.model.beginMatrixEdit();
+                context_.model.setRoute(h.slot, s);
+                context_.model.endMatrixEdit();
+                redraw();
+            }
             return;
         }
         if (h.zone < 2 && !(e.isRightButton() || e.isShiftDown())) {
@@ -286,16 +314,52 @@ class MatrixEditor final : public Panel {
         menu.show(this, {r.x + (source ? r.srcX : r.dstX) - px(10.0f), r.y + r.h});
     }
 
+    // What scales a route: none, or any source but the route's own.
+    void chooseVia(int slot, const Route& current) {
+        const Model& m = context_.model;
+        visage::PopupMenu menu;
+        menu.addOption(0, "Not scaled").select(current.via == kNoSource);
+        for (int i = 1; i < m.sourceCount(); ++i)
+            if (i != current.source)
+                menu.addOption(i, "Scaled by " + std::string(m.source(i).name)).select(i == current.via);
+        menu.onSelection() = [this, slot, current](int index) {
+            Model& model = context_.model;
+            Route s = model.route(slot);
+            if (s.source != current.source || s.dest != current.dest || s.via != current.via)
+                return; // the matrix was replaced while the menu was open (a preset, an undo)
+            if (index < 0 || index >= model.sourceCount() || index == s.via || index == s.source)
+                return;
+            s.via = index;
+            model.beginMatrixEdit();
+            model.setRoute(slot, s);
+            model.endMatrixEdit();
+            redraw();
+        };
+        const Row r = row(slot);
+        menu.show(this, {r.x + r.viaX - px(10.0f), r.y + r.h});
+    }
+
+    // Where a via source stands: a macro where it is set, any other source as the engine reports it (at rest,
+    // where a unipolar one closes the route, 0).
+    float viaLevel(int source) const {
+        const Model& m = context_.model;
+        const int macro = m.source(source).macro;
+        if (macro >= 0)
+            return m.get(m.macroParam(macro));
+        float value = 0.0f;
+        return m.sourceLevel(source, value) ? value : 0.0f;
+    }
+
     // Where a source stands right now, -1..1, for the sources the engine reports. Macros are left
     // out: a macro's position is on its own control, and drawing it here would repaint every frame.
     bool liveValue(int source, float& value) const { return context_.model.sourceLevel(source, value); }
 
     struct Row {
-        float x, y, w, h, srcX, srcW, dstX, dstW, amtX, amtW, mapX, mapW;
+        float x, y, w, h, srcX, srcW, dstX, dstW, amtX, amtW, mapX, mapW, viaX, viaW;
     };
     struct Hit {
         int slot = -1;
-        int zone = 0; // 0 source, 1 destination, 2 amount, 3 response
+        int zone = 0; // 0 source, 1 destination, 2 amount, 3 response, 4 what scales it (via)
     };
 
     static constexpr int kPageSlots = 16;
@@ -322,9 +386,11 @@ class MatrixEditor final : public Panel {
         r.w = w;
         r.h = h - px(4.0f);
         r.srcX = px(22.0f);
-        r.srcW = px(96.0f);
-        r.dstX = px(142.0f);
-        r.dstW = px(100.0f);
+        r.srcW = px(via_ ? 60.0f : 96.0f);
+        r.viaX = px(84.0f);
+        r.viaW = px(34.0f);
+        r.dstX = px(via_ ? 122.0f : 142.0f);
+        r.dstW = px(via_ ? 122.0f : 100.0f);
         r.amtX = px(250.0f);
         r.mapW = px(26.0f);
         r.amtW = std::max(px(60.0f), w - px(250.0f) - px(60.0f) - r.mapW - px(12.0f));
@@ -340,6 +406,8 @@ class MatrixEditor final : public Panel {
             const float lx = mx - r.x;
             if (lx >= r.mapX - px(4.0f) && lx <= r.mapX + r.mapW + px(4.0f))
                 return {i, 3};
+            if (via_ && lx >= r.viaX - px(4.0f) && lx < r.viaX + r.viaW)
+                return {i, 4};
             return {i, lx < r.dstX - px(20.0f) ? 0 : (lx < r.amtX - px(6.0f) ? 1 : 2)};
         }
         return {};
@@ -355,6 +423,7 @@ class MatrixEditor final : public Panel {
     int page_ = 0;
     float lastX_ = 0.0f;
     bool primed_ = false, wasLive_ = false;
+    bool via_ = false; // the product's routes can be scaled by a second source
 };
 
 } // namespace

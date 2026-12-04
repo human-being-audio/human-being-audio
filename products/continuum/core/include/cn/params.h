@@ -3,6 +3,7 @@
 // studio kit UI, modulation destinations, and preset JSON.
 #pragma once
 
+#include <hba/core/modulation.h>
 #include <hba/dsp/lane_math.h>
 
 #include <array>
@@ -270,7 +271,8 @@ inline constexpr std::array<std::string_view, 7> kModRatioChoices = hba::dsp::kL
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
 enum class Unit : std::uint8_t { none, percent, ms, degrees, dB, hz, semitones, speed, cycles };
-enum class ModScale : std::uint8_t { none, automatic, linear, octaves, wrap };
+// How a route moves a parameter: the shared matrix's scales (hba/core/modulation.h).
+using hba::core::ModScale;
 
 struct ParamSpec {
     std::string_view key;

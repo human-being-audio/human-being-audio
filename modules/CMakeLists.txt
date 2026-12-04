@@ -25,6 +25,7 @@ add_executable(hba_modules_tests
     dsp/tests/AdaaTests.cpp
     dsp/tests/CurveTests.cpp
     dsp/tests/DspModulesTests.cpp
+    dsp/tests/FilterTests.cpp
     dsp/tests/GainTests.cpp
     dsp/tests/MotionTests.cpp
     dsp/tests/ProbeTests.cpp

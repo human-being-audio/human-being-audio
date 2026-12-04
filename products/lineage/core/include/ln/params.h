@@ -3,6 +3,7 @@
 // studio kit UI, modulation destinations, and preset JSON.
 #pragma once
 
+#include <hba/core/modulation.h>
 #include <hba/dsp/lane_math.h>
 
 #include <array>
@@ -229,7 +230,8 @@ constexpr ParamId macroParam(int macro) { return static_cast<ParamId>(static_cas
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
 enum class Unit : std::uint8_t { none, percent, ms, cents, degrees, dB, hz, semitones, speed, multiplier };
-enum class ModScale : std::uint8_t { automatic, none, linear, octaves, wrap };
+// How a route moves a parameter: the shared matrix's scales (hba/core/modulation.h).
+using hba::core::ModScale;
 
 struct ParamSpec {
     std::string_view key;

@@ -153,12 +153,24 @@ inline std::optional<Route> readRouteJson(const Json& entry, FindSource&& findSo
     route.dest = *dest;
     route.amount = static_cast<float>(std::clamp(amount, -1.0, 1.0));
     route.map = map;
+    // The source that scales the route, by name. One a build does not know costs a preset the route and a
+    // session only the scaling, as an unreadable map does.
+    if constexpr (requires { route.via; }) {
+        if (entry.contains("via") && entry["via"].is_string()) {
+            const auto via = findSource(entry["via"].template get<std::string>());
+            if (via)
+                route.via = *via;
+            else if (strictMap)
+                return std::nullopt;
+        }
+    }
     return route;
 }
 
 // Routes in slot order: every slot (a session keeps each route where the player put it; an empty slot is
-// {"source": "Off", ...} as `sourceName` names it), or only the active ones (a preset). A route's map is
-// written only when it has one. `sourceName(source)` and `destKey(dest)` give the names readRouteJson reads.
+// {"source": "Off", ...} as `sourceName` names it), or only the active ones (a preset). A route's map and its
+// via source are written only when it has one. `sourceName(source)` and `destKey(dest)` give the names readRouteJson
+// reads.
 template <typename Route, std::size_t N, typename SourceName, typename DestKey>
 inline Json writeRoutesJson(const std::array<Route, N>& routes, bool everySlot, SourceName&& sourceName,
                             DestKey&& destKey) {
@@ -171,6 +183,10 @@ inline Json writeRoutesJson(const std::array<Route, N>& routes, bool everySlot, 
                    {"amount", route.amount}};
         if (!route.map.empty())
             entry["map"] = writeMapJson(route.map);
+        if constexpr (requires { route.scaled(); }) {
+            if (route.scaled())
+                entry["via"] = std::string(sourceName(route.via));
+        }
         list.push_back(std::move(entry));
     }
     return list;

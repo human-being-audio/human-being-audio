@@ -3,8 +3,10 @@
 #pragma once
 
 #include "ln/curve.h"
+#include "ln/modulation.h"
 #include "ln/params.h"
 
+#include <hba/core/motion.h>
 #include <hba/dsp/lane_math.h>
 
 #include <algorithm>
@@ -30,30 +32,45 @@ inline ModCurves defaultModCurves() noexcept {
     return curves;
 }
 
-using ModConfigs = std::array<hba::dsp::LaneConfig, kModCount>;
-
-inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
-    ModConfigs mods{};
-    for (int i = 0; i < kModCount; ++i) {
-        auto& cfg = mods[static_cast<std::size_t>(i)];
-        cfg.on = params.on(modParam(i, ModField::on));
-        cfg.rateIndex = params.choice(modParam(i, ModField::rate));
-        cfg.phaseDeg = static_cast<double>(params[modParam(i, ModField::phase)]);
-        cfg.depth = static_cast<double>(params[modParam(i, ModField::depth)]);
-        cfg.shape = std::clamp(params.choice(modParam(i, ModField::shape)), 0, static_cast<int>(ModShape::adsr));
-        cfg.follow = params.choice(modParam(i, ModField::follow));
-        cfg.ratioIndex = params.choice(modParam(i, ModField::ratio));
-        cfg.mode = static_cast<ModMode>(
-            std::clamp(params.choice(modParam(i, ModField::mode)), 0, static_cast<int>(ModMode::freeRetrig)));
-        cfg.hz = static_cast<double>(params[modParam(i, ModField::hz)]);
-        cfg.sustain = static_cast<double>(params[modParam(i, ModField::sustain)]);
-        cfg.loop = params.on(modParam(i, ModField::loop));
-        cfg.rates = kModRateQuarters;
-        cfg.feel = std::clamp(params.choice(modParam(i, ModField::feel)), 0,
-                              static_cast<int>(hba::dsp::kLaneFeelFactors.size()) - 1);
-        cfg.speed = static_cast<double>(params[modParam(i, ModField::speed)]);
-        cfg.swing = static_cast<double>(params[modParam(i, ModField::swing)]);
+// What the shared modulators (hba/core/motion.h) need of Lineage. The engine runs the matrix's first pass itself
+// (every sample, from its list of active routes, and only while a modulator is on), so only the lanes are read
+// through this.
+struct Motion {
+    using Matrix = ModMatrix;
+    static constexpr int count = kModCount;
+    static constexpr auto& rates = kModRateQuarters;
+    static constexpr ParamId scale = ParamId::motion;
+    static constexpr ParamId param(int mod, hba::core::ModField field) noexcept {
+        return modParam(mod, static_cast<ModField>(field));
     }
+    static constexpr ModSource source(int mod) noexcept { return modulatorSource(mod); }
+};
+
+namespace detail {
+// Motion::param names each shared field's parameter ("mod1Depth"): ModField is in the shared order.
+constexpr bool motionMatches() {
+    for (int m = 0; m < kModCount; ++m)
+        for (int f = 0; f < hba::core::kModFieldCount; ++f) {
+            const auto key = spec(Motion::param(m, static_cast<hba::core::ModField>(f))).key;
+            const auto name = hba::core::kModFieldNames[static_cast<std::size_t>(f)];
+            if (key.size() != name.size() + 4 || key.substr(0, 3) != "mod" || key[3] != static_cast<char>('1' + m) ||
+                key.substr(4) != name)
+                return false;
+        }
+    return true;
+}
+} // namespace detail
+static_assert(kModFieldCount == hba::core::kModFieldCount && detail::motionMatches(),
+              "the shared modulators read Lineage's parameters as modConfigs did");
+
+using ModConfigs = hba::core::ModConfigs<Motion>;
+
+// The shared lanes, with Feel kept inside the lane feels: Params::choice does not clamp, and the shared
+// modConfigs leaves that to it.
+inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
+    ModConfigs mods = hba::core::modConfigs<Motion>(params);
+    for (auto& cfg : mods)
+        cfg.feel = std::clamp(cfg.feel, 0, static_cast<int>(hba::dsp::kLaneFeelFactors.size()) - 1);
     return mods;
 }
 

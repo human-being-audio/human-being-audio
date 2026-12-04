@@ -50,5 +50,9 @@
   "bench": {
     "split_focus": 0.72,
     "lut_drive": 0.68
+  },
+  "diptych": {
+    "filter_1_resonance": 0.72,
+    "balance": 0.68
   }
 }

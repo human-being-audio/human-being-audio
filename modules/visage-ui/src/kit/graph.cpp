@@ -508,6 +508,8 @@ void Trace::draw(visage::Canvas& canvas, const Graph& graph, Look look, float fi
     if (units_.size() < 2)
         return;
     const auto& t = graph.context().theme;
+    const unsigned lightArgb = tint_ != 0 ? tint_ : t.accent;
+    const auto lightA = [lightArgb](float alpha) { return hba::ui::colour::withAlpha(lightArgb, alpha); };
     // The graph's box runs past the plot so a glow at the edge is not cut off.
     const float pad = graph.px(6.0f);
     const float bx = graph.plotX(), bw = graph.plotW();
@@ -525,23 +527,23 @@ void Trace::draw(visage::Canvas& canvas, const Graph& graph, Look look, float fi
     }
     if (fill >= 0.0f) {
         const float centre = std::clamp((graph.toY(fill) - by) / bh, 0.0f, 1.0f);
-        const unsigned near = look == Look::light ? t.accentA(0.16f * presence) : t.inkA(0.07f * presence);
-        const unsigned far = look == Look::light ? t.accentA(0.015f * presence) : t.inkA(0.0f);
+        const unsigned near = look == Look::light ? lightA(0.16f * presence) : t.inkA(0.07f * presence);
+        const unsigned far = look == Look::light ? lightA(0.015f * presence) : t.inkA(0.0f);
         if (centre > 0.98f)
             canvas.setColor(visage::Brush::vertical(visage::Gradient(near, far)));
         else if (centre < 0.02f)
             canvas.setColor(visage::Brush::vertical(visage::Gradient(far, near)));
         else
-            canvas.setColor(look == Look::light ? t.accentA(0.07f * presence) : t.inkA(0.04f * presence));
+            canvas.setColor(look == Look::light ? lightA(0.07f * presence) : t.inkA(0.04f * presence));
         canvas.graphFill(data_, bx, by, bw, bh, centre);
     }
     switch (look) {
     case Look::light:
-        canvas.setColor(t.accentA(0.06f * presence));
+        canvas.setColor(lightA(0.06f * presence));
         canvas.graphLine(data_, bx, by, bw, bh, graph.px(9.0f));
-        canvas.setColor(t.accentA(0.2f * presence));
+        canvas.setColor(lightA(0.2f * presence));
         canvas.graphLine(data_, bx, by, bw, bh, graph.px(3.4f));
-        canvas.setColor(hba::ui::colour::withAlpha(hba::ui::colour::lerpArgb(t.accent, t.ink, 0.45f), presence));
+        canvas.setColor(hba::ui::colour::withAlpha(hba::ui::colour::lerpArgb(lightArgb, t.ink, 0.45f), presence));
         canvas.graphLine(data_, bx, by, bw, bh, graph.px(1.6f));
         break;
     case Look::ink:
