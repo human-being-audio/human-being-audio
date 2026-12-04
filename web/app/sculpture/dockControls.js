@@ -49,29 +49,17 @@ function envelope(f1, f2, f3) {
   return { line: `M${pts.join("L")}`, fill: `M2 99L${pts.join("L")}L98 99Z`, comb };
 }
 
-export function mountDockControls({ root, dock, pad, formPicker, cards, byId, stage, seedOf, reducedMotion, signal }) {
-  const $ = (selector, scope = document) => scope.querySelector(selector);
-  const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
+// The hero's console. `show(id)` switches the stage to a plug-in; `listeners` are told whenever the
+// stage changes underneath the console (a catalogue card, reduced motion), so it stays in sync.
+export function mountDockControls({ dock, stage, show, listeners, signal }) {
+  const $ = (selector, scope = dock) => scope.querySelector(selector);
+  const $$ = (selector, scope = dock) => [...scope.querySelectorAll(selector)];
+  const pad = $("[data-vowel-pad]");
+  const formPicker = $("#form-picker");
+  const root = document.documentElement;
   const cleanups = [];
 
-  $("#stage")?.style.setProperty("--stage-hue", stage.hue);
-  dock.style.setProperty("--hue", stage.hue);
-
-  function syncWindowLabel() {
-    const p = byId[stage.pluginId];
-    $("[data-window-name]").textContent = p.name;
-    $("[data-window-kind]").textContent = `${stage.form} · ${p.statusLabel.toLowerCase()}`;
-  }
-
-  formPicker.addEventListener(
-    "change",
-    (e) => {
-      stage.form = e.target.value;
-      syncWindowLabel();
-      stage.wake();
-    },
-    { signal },
-  );
+  formPicker.addEventListener("change", (e) => show(e.target.value), { signal });
 
   // Vowel space setup
   const vowels = VOWELS.map((v) => ({ ...v }));
@@ -180,40 +168,14 @@ export function mountDockControls({ root, dock, pad, formPicker, cards, byId, st
     { signal },
   );
 
-  function showPlugin(id) {
-    const p = byId[id];
-    if (!p || stage.pluginId === id) return;
-    Object.assign(stage, { form: p.form, pluginId: id, hue: p.hue, bpm: p.bpm, seed: seedOf(p) });
-    $("#stage")?.style.setProperty("--stage-hue", p.hue);
-    dock.style.setProperty("--hue", p.hue);
-    const radio = $(`input[name="form"][value="${stage.form}"]`);
+  const sync = () => {
+    dock.style.setProperty("--hue", stage.hue);
+    const radio = $(`input[name="sculpture"][value="${stage.pluginId}"]`);
     if (radio) radio.checked = true;
-    $$(".plugin").forEach((c) => c.toggleAttribute("data-active", c.dataset.plugin === id));
-    syncWindowLabel();
-    stage.wake();
-  }
-  syncWindowLabel();
-
-  let centreId = null;
-  let hoverId = null;
-  for (const card of cards) {
-    card.addEventListener("pointerenter", () => { hoverId = card.dataset.plugin; showPlugin(hoverId); }, { signal });
-    card.addEventListener("pointerleave", () => { hoverId = null; if (centreId) showPlugin(centreId); }, { signal });
-    card.addEventListener("focusin", () => showPlugin(card.dataset.plugin), { signal });
-  }
-  const centreIO = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) {
-        if (e.isIntersecting) {
-          centreId = e.target.dataset.plugin;
-          if (!hoverId) showPlugin(centreId);
-        }
-      }
-    },
-    { rootMargin: "-48% 0px -48% 0px" },
-  );
-  cards.forEach((c) => centreIO.observe(c));
-  cleanups.push(() => centreIO.disconnect());
+    syncFreeze();
+  };
+  listeners.add(sync);
+  cleanups.push(() => listeners.delete(sync));
 
   $("[data-hit]").addEventListener("click", () => { stage.hit = 1; stage.wake(); }, { signal });
   const freezeBtn = $("[data-freeze]");
@@ -221,15 +183,7 @@ export function mountDockControls({ root, dock, pad, formPicker, cards, byId, st
   freezeBtn.addEventListener("click", () => { stage.frozen = !stage.frozen; syncFreeze(); stage.wake(); }, { signal });
   syncFreeze();
 
-  reducedMotion.addEventListener(
-    "change",
-    () => {
-      stage.frozen = reducedMotion.matches;
-      syncFreeze();
-      stage.wake();
-    },
-    { signal },
-  );
+  sync();
 
   return () => {
     for (const fn of cleanups) fn();

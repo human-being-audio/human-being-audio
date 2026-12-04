@@ -50,5 +50,9 @@
   "bench": {
     "split_focus": 0.72,
     "lut_drive": 0.68
+  },
+  "conduit": {
+    "force": 0.22,
+    "parting": 0.78
   }
 }

@@ -1,0 +1,48 @@
+# Conduit complete UI interaction walkthrough across all stations & Hero Morph XY drag.
+note on
+tick 10
+
+# 1. FIELD view + Hero Performance XY Morph drag inside radar (x=60..894, y=158..360)
+focus 0 0
+tick 10
+down 477 259
+drag 685 208
+up 685 208
+tick 8
+expect perfX 0.50 0.06
+expect perfY 0.50 0.06
+
+# Double-click hero radar resets Field X/Y to 0
+dbl 685 208
+tick 6
+expect perfX 0.0 0.02
+expect perfY 0.0 0.02
+
+# 2. PARTING, SUB PHASE, STN & GLUE, PEER BUS, MASTER stations
+focus 1 0
+tick 10
+focus 2 0
+tick 10
+focus 3 0
+tick 10
+focus 4 0
+tick 10
+focus 5 0
+tick 10
+
+# 3. Motion views: Mod 1, Matrix, Responses
+focus 6 0
+tick 8
+focus 6 6
+tick 8
+focus 6 7
+tick 8
+
+# 4. Preset Library
+focus 7 0
+tick 8
+
+# Return cleanly to FIELD and settle idle
+focus 0 0
+note off
+tick 20
