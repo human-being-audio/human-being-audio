@@ -13,7 +13,6 @@
 #include "vl/mix_law.h"
 #include "vl/engine.h"
 #include "vl/envelope.h"
-#include "vl/route_map.h"
 
 #include "adsr.h"
 #include "comb.h"
@@ -885,9 +884,9 @@ struct Engine::Impl {
     LfoCurves customCurves = defaultLfoCurves();
     ModMatrix modMatrix = defaultModMatrix();
     // Each slot's response map, rebuilt only when the slot's map or its source's polarity changes: the matrix
-    // is read every sample, and RouteMap plays exactly what the editor draws at a table's cost. Straight (the
+    // is read every sample, and MapTable plays exactly what the editor draws at a table's cost. Straight (the
     // source as it is) while empty.
-    std::array<RouteMap, kModSlotCount> modMaps{};
+    std::array<hba::dsp::MapTable, kModSlotCount> modMaps{};
     // White noise is drawn per sample at the engine rate; this keeps its level per hertz the same at every
     // rate (what it is at 48 kHz at 2x), so the oversampling factor does not change how loud it is.
     double noiseGain = 0.55;
