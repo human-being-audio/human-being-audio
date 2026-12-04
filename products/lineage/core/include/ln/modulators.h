@@ -77,9 +77,6 @@ inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
 inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept {
     return hba::dsp::resolveLaneTime(modConfigs(params), mod);
 }
-inline int modLeader(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneSource(modConfigs(params), mod);
-}
 inline double modLengthQuarters(const Params& params, int mod) noexcept {
     return hba::dsp::resolveLaneLengthQuarters(modConfigs(params), mod);
 }

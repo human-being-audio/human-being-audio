@@ -4,11 +4,11 @@
 // fourteen poles and zeros make, as the engine plays it (both channels, the input's spectrum behind, the sub split);
 // on the right the z-plane those poles and zeros sit on, moving as you morph. Under them the seven stations, each
 // with a live picture of its part, which open the deck's pages; the modulation sources along the top.
-#include "hotspot.h"
 #include "panels.h"
 #include "pictures.h"
 
 #include <hba/kit/graph.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/page.h>
 
@@ -22,6 +22,8 @@
 #include <vector>
 
 namespace pf::ui {
+
+using hba::kit::Hotspot;
 
 namespace {
 

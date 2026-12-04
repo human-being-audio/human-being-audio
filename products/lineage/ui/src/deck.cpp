@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Lineage 2.0 Deck (281 px): 8 interactive Graph-driven station pages + 6 PR #135 Modulator pages
+// Lineage 2.0 Deck (281 px): 8 interactive Graph-driven station pages + 6 Modulator pages
 // + 32-slot Matrix + Responses + Preset Library.
 #include "graph_curves.h"
 #include "panels.h"
@@ -869,7 +869,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Motion: 6 unified PR #135 modulators + 32-slot Matrix + Responses!
+// Motion: 6 unified modulators + 32-slot Matrix + Responses!
 
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     const auto field = [mod](ModField f) { return modParam(mod, f); };

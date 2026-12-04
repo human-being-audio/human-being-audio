@@ -5,8 +5,8 @@ from pathlib import Path
 from math import isclose
 from pedalboard import load_plugin
 
-# Tract Form's session came from the pre-branding build at e1cb736; Livecut Redux's from its studio-kit build (PR #146).
-# Pole Field's reference session came from its first 0.1.0 candidate (PR #28, 5833dfc).
+# Tract Form's session came from the pre-branding build at e1cb736; Livecut Redux's from its studio-kit build at 81d63eb.
+# Pole Field's reference session came from its first 0.1.0 candidate (5833dfc).
 fixtures = Path(__file__).with_name("fixtures")
 slug, bundle = sys.argv[1:]
 expected = json.loads((fixtures / "parameters.json").read_text())[slug]

@@ -154,6 +154,17 @@
       "price": 19,
       "firstEdition": 2027
     },
+    "conduit": {
+      "name": "Conduit",
+      "artifacts": "plugin/Conduit_artefacts/Release",
+      "bundle": "com.humanbeingmusic.conduit",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Cndt",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19,
+      "firstEdition": 2027
+    },
     "diptych": {
       "name": "Diptych",
       "artifacts": "plugin/Diptych_artefacts/Release",

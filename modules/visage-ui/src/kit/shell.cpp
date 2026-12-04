@@ -46,6 +46,10 @@ void Shell::finish() {
 void Shell::openOffscreen(int width, int height) {
     auto& window = host_.window();
     window.setWindowDimensions(static_cast<float>(width), static_cast<float>(height));
+    // Without a native window, the scale reaches the window and its children but not the top-level frame above it,
+    // where a popup menu attaches. A host's window sets both, so give the top level the window's scale here too, or
+    // on a Retina display a menu is laid out at half scale: at half the click position and cut to a quarter.
+    window.topParentFrame()->setDpiScale(window.dpiScale());
     window.setWindowless(width, height);
     host_.layout();
 }

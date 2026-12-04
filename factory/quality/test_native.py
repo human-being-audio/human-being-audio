@@ -83,6 +83,18 @@ class NativeQualityTests(unittest.TestCase):
         for source in native.SHOWCASE_SOURCES:
             self.assertTrue((native.ROOT / source).is_dir(), source)
 
+    def test_format_job_checks_the_trees_native_formats(self):
+        workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
+        match = re.search(r"git-clang-format(?:-\d+)? .*? -- (.*?) \\$", workflow, re.M)
+        self.assertIsNotNone(
+            match, "native.yml's format job no longer has a 'git-clang-format ... -- <trees> \\' line; "
+                   "update this test to read its pathspec")
+        pathspec = match.group(1).split()
+        self.assertEqual(
+            pathspec, [tree.rstrip("/") for tree in native.FORMATTED],
+            ".github/workflows/native.yml's git-clang-format pathspec and FORMATTED in factory/quality/native.py "
+            "must list the same trees; edit one to match the other")
+
     def test_linux_only_inputs_rebuild_every_product_on_ubuntu_alone(self):
         for path in sorted(native.LINUX_TOOLCHAIN):
             with self.subTest(path=path):
@@ -305,7 +317,8 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertEqual(native.plan_checks(self.products, [workflow])["jobs"], ["factory"])
 
     def test_files_no_build_reads_select_no_jobs(self):
-        for path in (".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py"):
+        for path in (".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py",
+                     "factory/quality/repo_rules.py", "factory/quality/test_repo_rules.py"):
             with self.subTest(path=path):
                 self.assertEqual(native.plan_checks(self.products, [path])["jobs"], [])
         self.assertIn("modules", native.plan_checks(self.products, ["factory/quality/native.py"])["jobs"])

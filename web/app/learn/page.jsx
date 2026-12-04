@@ -3,7 +3,7 @@ import { FIELD_GUIDE_CHAPTERS, PRODUCTS_BY_SLUG, STUDIO } from "../../lib/catalo
 import "./learn.css";
 
 export const metadata = {
-  title: "DSP Field Guides · Human Being Audio",
+  title: "DSP Field Guides",
   description:
     "Interactive, two-layer VST & audio DSP masterclasses — play live Web Audio engines in your browser on Layer 1, then trace the real-time C++20 math and source code on Layer 2.",
   alternates: { canonical: "/learn" },

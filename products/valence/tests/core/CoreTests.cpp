@@ -2,7 +2,6 @@
 #include "vl/envelope.h"
 #include "vl/params.h"
 #include "vl/preset.h"
-#include "vl/route_map.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -299,63 +298,6 @@ TEST_CASE("Filter Balance is a crossfade wherever it applies", "[core]") {
         CHECK(vl::formatValue(balance, *back) == text);
         CHECK(std::abs(*back - v) <= 0.0101f); // half a percent of share is a hundredth of the travel
     }
-}
-
-TEST_CASE("A route's map plays exactly what the editor draws", "[core][matrix][maps]") {
-    using hba::dsp::Segment;
-    using hba::dsp::maps::make;
-    struct Case {
-        const char* name;
-        hba::dsp::MapCurve map;
-    };
-    hba::dsp::MapCurve staircase;
-    for (int i = 0; i < 16; ++i)
-        hba::dsp::addMapPoint(staircase, {static_cast<float>(i) / 16.0f, i % 2 ? 1.0f : -1.0f, 0.0f, Segment::hold});
-    hba::dsp::MapCurve zigzag;
-    for (int i = 0; i < 16; ++i) {
-        const float x = 0.03f + 0.06f * static_cast<float>(i) + 0.004f * static_cast<float>(i % 3);
-        hba::dsp::addMapPoint(zigzag, {x, i % 2 ? 1.0f : -1.0f, (i % 5 - 2) * 0.5f, Segment::line});
-    }
-    const std::array<Case, 9> cases{{
-        {"straight", make({{0.0f, -1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}})},
-        {"tension +1", make({{0.0f, -1.0f, 1.0f}, {1.0f, 1.0f, 0.0f}})},
-        {"tension -1", make({{0.0f, -1.0f, -1.0f}, {1.0f, 1.0f, 0.0f}})},
-        {"tension +1 on 2%", make({{0.49f, -1.0f, 1.0f}, {0.51f, 1.0f, 0.0f}})},
-        {"hold step at 0.3", make({{0.0f, -1.0f, 0.0f, Segment::hold}, {0.3f, 1.0f, 0.0f}})},
-        {"hold step on a step edge", make({{0.0f, -1.0f, 0.0f, Segment::hold}, {0.25f, 1.0f, 0.0f}})},
-        {"smooth 3%", make({{0.5f, -1.0f, 0.0f, Segment::smooth}, {0.53f, 1.0f, 0.0f}})},
-        {"16-step staircase", staircase},
-        {"16-point zigzag", zigzag},
-    }};
-    for (const auto& c : cases) {
-        for (bool bipolar : {false, true}) {
-            CAPTURE(c.name, bipolar);
-            vl::RouteMap route;
-            route.build(c.map, bipolar);
-            const auto source = [bipolar](double x01) { return bipolar ? 2.0 * x01 - 1.0 : x01; };
-            // At each breakpoint and just either side of it (well inside one of the table's 256 steps): exact.
-            for (int p = 0; p < c.map.count; ++p) {
-                const double x = static_cast<double>(c.map.points[static_cast<std::size_t>(p)].x);
-                for (double dx : {-1.0e-3, -1.0e-5, 0.0, 1.0e-5, 1.0e-3}) {
-                    const double src = source(std::clamp(x + dx, 0.0, 1.0));
-                    CHECK(route(src) == hba::dsp::mapSource(c.map, src, bipolar));
-                }
-            }
-            // Everywhere else within kTolerance's neighbourhood of the drawn map.
-            double worst = 0.0;
-            constexpr int kProbes = 200000;
-            for (int i = 0; i <= kProbes; ++i) {
-                const double src = source(static_cast<double>(i) / kProbes);
-                worst = std::max(worst, std::abs(route(src) - hba::dsp::mapSource(c.map, src, bipolar)));
-            }
-            CHECK(worst < 1.0e-3);
-        }
-    }
-    // An empty map is the source itself.
-    vl::RouteMap straight;
-    straight.build({}, true);
-    CHECK(straight(-0.37) == -0.37);
-    CHECK(straight.exactSteps() == 0);
 }
 
 TEST_CASE("Rates read back as written: two figures below 1 Hz", "[core][text]") {

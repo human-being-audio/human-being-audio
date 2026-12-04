@@ -6,11 +6,11 @@
 // is the host's beat, at the sample heard. Beyond what the engine has planned, the rest of the phrase is drawn as
 // it will cut (the forecast), fainter. With Play: Held, pressing the phrase cuts while held. The stations along the
 // foot open the deck's pages; the corner hands out the last whole phrase as a WAV.
-#include "hotspot.h"
 #include "panels.h"
 #include "phrase.h"
 
 #include <hba/kit/graph.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/page.h>
 #include <hba/ui/controls.h>
@@ -24,6 +24,8 @@
 #include <string>
 
 namespace lc::ui {
+
+using hba::kit::Hotspot;
 
 namespace {
 

@@ -3,18 +3,15 @@
 
 #include "PluginProcessor.h"
 
+#include <hba/host/latest_render.h>
 #include <hba/host/user_library.h>
 #include "dt/ui/model.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <array>
-#include <condition_variable>
 #include <cstdint>
 #include <memory>
-#include <mutex>
-#include <optional>
-#include <thread>
 
 namespace dt {
 
@@ -112,7 +109,10 @@ class PluginModel final : public ui::Model {
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
-    // Preset-level actions, from the preset menu: each one undo step.
+    // Preset-level actions, from the preset menu: each one undo step. The starting points applyArchetype builds, in
+    // its order, by the names the menu lists and the preset takes.
+    static constexpr std::array<const char*, 7> kStartingPoints{
+        "Neuro Core 52", "Twin-T 808", "Analog 909", "Tech Membrane", "Halftime 41", "Pure Sub 46", "Scalpel Snap"};
     void applyArchetype(int archetypeIndex);
     void mutateKick();
 
@@ -123,7 +123,6 @@ class PluginModel final : public ui::Model {
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
     void requestHitPicture(const Params& params, const Patch& patch, double rate, std::uint64_t clickVersion);
-    void hitLoop();
     // Invalidates the export once what is set has moved away from what it rendered and held still (above).
     void keepExportCurrent(std::uint64_t stateKey, const ComposePattern& pattern);
     Snapshot captureSnapshot() const;
@@ -146,8 +145,8 @@ class PluginModel final : public ui::Model {
     // Lets an asynchronous file chooser's answer reach this model only while it exists.
     std::shared_ptr<PluginModel*> self_ = std::make_shared<PluginModel*>(this);
 
-    // The hit picture's worker: one thread, the latest request wins (a drag asks every frame; only the newest is
-    // rendered), joined in the destructor.
+    // The hit picture, rendered on a thread of its own from the newest request (a drag asks every frame; only the
+    // newest is rendered).
     struct HitRequest {
         Params params = Params::defaults();
         Patch patch{};
@@ -155,13 +154,8 @@ class PluginModel final : public ui::Model {
         double sampleRate = 48000.0;
         std::uint64_t key = 0;
     };
-    mutable std::mutex hitLock_;
-    std::condition_variable hitWake_;
-    std::optional<HitRequest> hitPending_;
-    std::shared_ptr<const HitPicture> hitPicture_;
     std::uint64_t hitAsked_ = 0; // the key last requested (message thread only)
-    bool hitStop_ = false;
-    std::thread hitThread_; // last: started once everything it reads exists
+    hba::host::LatestRender<HitRequest, HitPicture> hits_;
     std::uint32_t rng_ = 0x73c91a4bu;
 };
 

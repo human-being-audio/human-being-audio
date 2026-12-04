@@ -1,6 +1,6 @@
 # Showcase Audio Clips
 
-The website plays 84 clips: six composed, automated musical examples for each of the fourteen products. Every clip is rendered offline from the product's C++20 DSP engine at 48 kHz stereo, encoded to stripped VBR MP3 (`libmp3lame -q:a 2`) in `web/public/audio/<product>/`, and listed with a precomputed 64-bar peak envelope in `web/app/audioManifest.json`.
+The website plays 90 clips: six composed, automated musical examples for each of the fifteen products. Every clip is rendered offline from the product's C++20 DSP engine at 48 kHz stereo, encoded to stripped VBR MP3 (`libmp3lame -q:a 2`) in `web/public/audio/<product>/`, and listed with a precomputed 64-bar peak envelope in `web/app/audioManifest.json`.
 
 `build_showcase.py` regenerates the 54 clips of the nine products that have composition recipes here (`clips_*.cpp`):
 
