@@ -2,6 +2,7 @@
 // modulation destinations all derive from it, so a parameter is defined exactly once.
 #pragma once
 
+#include <hba/core/modulation.h>
 #include <hba/dsp/lane_math.h>
 
 #include <array>
@@ -219,10 +220,8 @@ enum class ParamKind : std::uint8_t { continuous, toggle, choice };
 // value the engine uses (hba::dsp::laneSpeedStep).
 enum class Unit : std::uint8_t { none, percent, ms, cents, degrees, dB, hz, ratio, harmonic, semitones, speed };
 
-// How a modulation route moves a parameter. `automatic` decides from the parameter: a continuous one on
-// a logarithmic scale moves by octaves, one in degrees wraps round, any other moves in its own units; a
-// choice or toggle is not a destination. `none` keeps a continuous parameter out of reach.
-enum class ModScale : std::uint8_t { automatic, none, linear, octaves, wrap };
+// How a modulation route moves a parameter: the studio's scales (hba/core/modulation.h).
+using hba::core::ModScale;
 
 struct ParamSpec {
     std::string_view key;
