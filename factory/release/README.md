@@ -75,9 +75,11 @@ The release workflow (`.github/workflows/release.yml`) runs these from the repos
 | `windows-bundle.nsi` | NSIS All Plugins installer: a components page with one section per plug-in (`bundle.py nsis`), each installed as `windows.nsi` installs it, with its own uninstall entry. `/S /PLUGINS=a,b` installs only those plug-ins. |
 | `windows-bundle-test.ps1 -Manifest bundle.json` | Windows: installs one chosen plug-in and uninstalls it, runs `windows-test.ps1` on the first plug-in, checks every other plug-in, then uninstalls everything. |
 | `windows-test.ps1` | Windows: installs silently, checks signatures and registry metadata, opens the standalone (`verify_windows_editor.py`), runs `verify_product.py` and pluginval, scans the event log for crashes, then uninstalls. |
+| `windows-common.ps1` | `Test-Signature` and `Invoke-Installer`, which `windows-test.ps1` and `windows-bundle-test.ps1` dot-source. |
 | `linux.sh` | Builds the Ubuntu archive with `INSTALL.txt`. |
 | `linux-bundle.sh PAYLOADS MANIFEST OUTPUT` | Builds the All Plugins Ubuntu archive: one directory per plug-in and one `INSTALL.txt`. |
 | `standalone-mac.swift`, `standalone-linux.py` | Launch the installed standalone and wait for its window (Linux also checks that the editor painted). |
+| `validate-installed.sh NAME VST3 STANDALONE` | macOS and Ubuntu: runs one installed plug-in through auval (macOS), the standalone check and pluginval, for `release.yml` and for the first plug-in of each bundle test. Needs `RUNNER_OS`. |
 | `verify_product.py <product> <bundle.vst3> [--version X.Y.Z]` | Checks the installed `moduleinfo.json` name, version, publisher and class IDs against `studio.json`. `--version` expects a released version other than the catalogue's. |
 | `verify_recall.py <product> <bundle.vst3>` | Loads `fixtures/<product>.vststate` into the installed VST3 and compares the parameters in `fixtures/parameters.json`. Needs `pedalboard` 0.9.26. |
 | `pluginval.sh PLUGIN` / `pluginval.sh --fetch DIR` | The one pinned, checksum-verified pluginval. Needs `RUNNER_OS`. |
