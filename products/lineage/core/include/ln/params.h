@@ -106,7 +106,7 @@ enum class ParamId : std::uint8_t {
     octave,
     quality,
 
-    // Six unified modulators (PR #135 musical time, feel, stepped Speed, swing, shape banks, envelopes)
+    // Six unified modulators (musical time, feel, stepped Speed, swing, shape banks, envelopes)
     mod1On,
     mod1Rate,
     mod1Phase,

@@ -3,11 +3,15 @@ from __future__ import annotations
 
 import io
 import re
+import subprocess
 import tokenize
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 ROOT = Path(__file__).resolve().parents[2]
+
+COMMENT_SCOPE = ("products/", "modules/", "research/", "factory/", "cmake/", "design/", ".github/")
+_VENDORED_SEGMENTS = {"third_party", "libs"}
 
 Comments = list[tuple[int, str]]
 
@@ -90,3 +94,23 @@ def sync_promise(comment: str) -> bool:
 
 def work_marker(comment: str) -> bool:
     return bool(re.search(r"\b(?:TODO|FIXME|XXX|HACK)\b", comment))
+
+
+def tracked_files(root: Path = ROOT) -> list[str]:
+    listing = subprocess.run(["git", "ls-files"], cwd=root, check=True, capture_output=True, text=True).stdout
+    return [path for path in listing.splitlines() if not _VENDORED_SEGMENTS & set(path.split("/"))]
+
+
+def scan_comments(files: Iterable[str], root: Path = ROOT) -> list[tuple[str, int, str]]:
+    found: list[tuple[str, int, str]] = []
+    for path in files:
+        scanner = comment_scanner(path) if path.startswith(COMMENT_SCOPE) else None
+        if scanner is None or not (root / path).is_file():
+            continue
+        text = (root / path).read_text(encoding="utf-8", errors="replace")
+        try:
+            comments = scanner(text)
+        except (tokenize.TokenError, SyntaxError) as error:
+            raise ValueError(f"{path}: cannot read comments: {error}") from error
+        found.extend((path, line, comment) for line, comment in comments)
+    return found

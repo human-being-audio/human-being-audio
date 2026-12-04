@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Studio kit Model forwarding for Lineage 2.0: parameter table, engraving ticks,
-// modulation destinations, grouped menus, and PR #135 shared motion timing.
+// modulation destinations, grouped menus, and shared motion timing.
 #include "ln/ui/model.h"
 
 #include "ln/modulators.h"

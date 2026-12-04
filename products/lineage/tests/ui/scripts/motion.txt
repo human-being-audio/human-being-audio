@@ -1,4 +1,4 @@
-# Lineage 2.0 Motion system (PR #135) on Mod 2: drawing points, pencil, line, invert, random, shape browser & follow.
+# Lineage 2.0 Motion system on Mod 2: drawing points, pencil, line, invert, random, shape browser & follow.
 focus 8 1
 param mod2Follow 0
 param mod2Shape 0

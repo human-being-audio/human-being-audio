@@ -1,4 +1,7 @@
+import functools
+import tempfile
 import unittest
+from pathlib import Path
 
 import repo_rules
 
@@ -71,6 +74,52 @@ class PrecisionTests(unittest.TestCase):
             for path in paths:
                 with self.subTest(path=path):
                     self.assertIs(repo_rules.comment_scanner(path), scanner)
+
+
+@functools.cache
+def _tree_comments() -> list[tuple[str, int, str]]:
+    return repo_rules.scan_comments(repo_rules.tracked_files())
+
+
+def offenders(matcher) -> list[str]:
+    return [f"{path}:{line}: {text.strip()}" for path, line, text in _tree_comments() if matcher(text)]
+
+
+class TreeTests(unittest.TestCase):
+    def test_scan_skips_missing_and_out_of_scope_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, text in (("products/a/ok.cpp", "// HBA-1\n"), ("web/x.cpp", "// HBA-2\n")):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+            found = repo_rules.scan_comments(["products/a/ok.cpp", "products/a/missing.cpp", "web/x.cpp"], root)
+        self.assertEqual(found, [("products/a/ok.cpp", 1, " HBA-1")])
+
+    def test_scan_reads_invalid_utf8(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "products/a").mkdir(parents=True)
+            (root / "products/a/bad.cpp").write_bytes(b"\xff\xfe // TODO\n")
+            found = repo_rules.scan_comments(["products/a/bad.cpp"], root)
+        self.assertEqual(found, [("products/a/bad.cpp", 1, " TODO")])
+
+    def test_scan_names_the_path_when_a_file_cannot_be_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "products/a").mkdir(parents=True)
+            (root / "products/a/broken.py").write_text("x = (\n")
+            with self.assertRaisesRegex(ValueError, "products/a/broken.py: cannot read comments"):
+                repo_rules.scan_comments(["products/a/broken.py"], root)
+
+    def test_comments_carry_no_pr_ticket_or_audit_numbers(self):
+        hits = offenders(repo_rules.history_number)
+        self.assertFalse(hits, "Comments don't carry PR, ticket or audit numbers; git history has them. "
+                               "Say why the code is this way, or delete the comment:\n" + "\n".join(hits))
+
+    def test_comments_leave_no_work_markers(self):
+        hits = offenders(repo_rules.work_marker)
+        self.assertFalse(hits, "Open an HBA ticket instead of leaving TODO, FIXME, XXX or HACK in a comment:\n"
+                               + "\n".join(hits))
 
 
 if __name__ == "__main__":
