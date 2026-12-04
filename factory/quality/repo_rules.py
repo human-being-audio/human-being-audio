@@ -26,7 +26,7 @@ _C_TOKENS = re.compile(
 
 _HARNESS_SCRIPT = re.compile(r"^products/[^/]+/tests/ui/scripts/[^/]+\.txt$")
 _C_SUFFIXES = {".h", ".hpp", ".c", ".cpp", ".mm"}
-_HASH_SUFFIXES = {".cmake", ".yml", ".yaml", ".sh", ".ps1"}
+_HASH_SUFFIXES = {".yml", ".yaml", ".sh", ".ps1"}
 
 
 def c_comments(text: str) -> Comments:
@@ -52,22 +52,34 @@ def python_comments(text: str) -> Comments:
             if token.type == tokenize.COMMENT]
 
 
-def hash_comments(text: str) -> Comments:
+def hash_comments(text: str, cmake: bool = False) -> Comments:
+    """CMake's double-quoted strings span lines and escape with a backslash; a quote opened on one line carries on."""
     found: Comments = []
+    quote = ""
     for number, line in enumerate(text.split("\n"), 1):
         if number == 1 and line.startswith("#!"):
             continue
-        quote = ""
+        if not cmake:
+            quote = ""
+        skip = False
         for i, char in enumerate(line):
-            if quote:
-                if char == quote:
+            if skip:
+                skip = False
+            elif quote:
+                if cmake and char == "\\":
+                    skip = True
+                elif char == quote:
                     quote = ""
-            elif char in "'\"":
+            elif char == '"' or (char == "'" and not cmake):
                 quote = char
             elif char == "#" and (i == 0 or line[i - 1] in " \t"):
                 found.append((number, line[i + 1:]))
                 break
     return found
+
+
+def cmake_comments(text: str) -> Comments:
+    return hash_comments(text, cmake=True)
 
 
 def comment_scanner(path: str) -> Callable[[str], Comments] | None:
@@ -77,29 +89,33 @@ def comment_scanner(path: str) -> Callable[[str], Comments] | None:
         return c_comments
     if suffix == ".py":
         return python_comments
-    if suffix in _HASH_SUFFIXES or name == "CMakeLists.txt" or _HARNESS_SCRIPT.match(path):
+    if suffix == ".cmake" or name == "CMakeLists.txt":
+        return cmake_comments
+    if suffix in _HASH_SUFFIXES or _HARNESS_SCRIPT.match(path):
         return hash_comments
     return None
 
 
 def history_number(comment: str) -> bool:
     return bool(re.search(
-        r"\bHBA-\d+\b|\bPR\s*#\d+|\bpull request\s*#\d+|\(#\d+\)|\baudit(?: item)?\s+#?\d+", comment, re.I))
+        r"\bHBA-\d+\b|\bPR\s*#\d+|\bpull request\s*#\d+|\(#\d{3,}\b|\baudit(?: item)?\s+#?\d+\b(?!\.\d)", comment, re.I))
 
 
 def sync_promise(comment: str) -> bool:
     return bool(re.search(
         r"\b(?:keep|keeps|keeping|kept)\b[^.;]*?\bin (?:step|sync) with\b[^.;]*?"
-        r"(?:/|\.(?:py|yml|yaml|h|hpp|cpp|mm|cmake|json|mjs|ts|tsx|sh|md|txt)\b)", comment, re.I))
+        r"(?:(?<![\w.])(?:products|modules|factory|cmake|design|research|docs|web|\.github|\.claude)/"
+        r"|\.(?:py|yml|yaml|h|hpp|cpp|mm|cmake|json|mjs|ts|tsx|sh|md|txt)\b)", comment, re.I))
 
 
 def work_marker(comment: str) -> bool:
     return bool(re.search(r"\b(?:TODO|FIXME|XXX|HACK)\b", comment))
 
 
-def tracked_files(root: Path = ROOT) -> list[str]:
+def tracked_files(root: Path = ROOT, vendored: bool = False) -> list[str]:
     listing = subprocess.run(["git", "ls-files", "-z"], cwd=root, check=True, capture_output=True, text=True).stdout
-    return [path for path in listing.split("\0") if path and not _VENDORED_SEGMENTS & set(path.split("/"))]
+    return [path for path in listing.split("\0")
+            if path and (vendored or not _VENDORED_SEGMENTS & set(path.split("/")))]
 
 
 PENDING_HARVEST: tuple[str, ...] = (
@@ -172,8 +188,9 @@ _BARE_SOURCE_NAME = re.compile(r"[\w.+-]+\.(?:h|cpp|cmake)")
 
 def agent_guides(files: Iterable[str]) -> list[str]:
     return [path for path in files
-            if path.rsplit("/", 1)[-1] in ("AGENTS.md", "CLAUDE.md")
-            or (path.startswith(".claude/skills/") and path.endswith(".md"))]
+            if not path.startswith("web/")
+            and (path.rsplit("/", 1)[-1] in ("AGENTS.md", "CLAUDE.md")
+                 or (path.startswith(".claude/skills/") and path.endswith(".md")))]
 
 
 def cited_paths(text: str, bare_names: bool) -> list[tuple[int, str]]:
@@ -207,7 +224,7 @@ def dangling_citations(files: Collection[str], root: Path = ROOT) -> list[str]:
     for guide in agent_guides(files):
         if not (root / guide).is_file():
             continue
-        text = (root / guide).read_text(encoding="utf-8")
+        text = (root / guide).read_text(encoding="utf-8", errors="replace")
         for line, token in cited_paths(text, bare_names=guide.rsplit("/", 1)[-1] == "AGENTS.md"):
             if not citation_resolves(token, guide, known):
                 hits.append(f"{guide}:{line}: {token}")

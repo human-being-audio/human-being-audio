@@ -8,22 +8,28 @@ import repo_rules
 MUST_FAIL = {
     repo_rules.history_number: [
         "Six unified modulators (PR #135 musical time)", "(PR #28, 5833dfc)", "HBA-17: rules",
-        "fixed in audit item 4", "Audit 93 moved this", "see (#170)", "from pull request #146"],
+        "fixed in audit item 4", "Audit 93 moved this", "see (#170)", "from pull request #146",
+        "Tempo-synced rates (#135: musical time)"],
     repo_rules.sync_promise: [
         "Keep in step with FORMATTED in factory/quality/native.py.",
         "Trees the format job checks (keep in step with its git-clang-format pathspec in native.yml).",
-        "Kept in sync with web/lib/catalog.mjs."],
+        "Kept in sync with web/lib/catalog.mjs.",
+        "Keep in sync with modules/dsp/adaa.h", "Keep in step with cmake/StudioHelpers.cmake"],
     repo_rules.work_marker: ["TODO: remove", "FIXME later", "XXX", "HACK around JUCE"],
 }
 MUST_PASS = {
     repo_rules.history_number: [
-        "at commit 722d960", "MIDI note 36 (A Main)", "a pre-PR check", "step #3 of the pattern"],
+        "at commit 722d960", "MIDI note 36 (A Main)", "a pre-PR check", "step #3 of the pattern",
+        "Lydian (#11) colour", "Cmaj7(#11) voicing", "renders the macro audit 0.5 and 1.0 travel"],
     repo_rules.sync_promise: [
         "moves a procedure's settings in step with the host's timeline",
         "Keep the single-slot active/corner fields and slot 0 in sync so both kinds of caller see the same imprint",
         "keeps linked instances in step.",
         "Sync mode keeps the LFO in sync with the host's tempo.",
-        "Keep the phase in step with the transport."],
+        "Keep the phase in step with the transport.",
+        "Keeps the gate in step with the 1/16 grid.",
+        "Keeps the menu in step with the A/B slot",
+        "keep the LFO phase in sync with the host's bars/beats position"],
     repo_rules.work_marker: ["a hacky workaround", "todo list", "the XXL preset"],
 }
 
@@ -61,12 +67,19 @@ class PrecisionTests(unittest.TestCase):
         text = '#!/usr/bin/env bash\necho ${#arr[@]} $# "a # b" https://x#y\nfoo  # real TODO\n'
         self.assertEqual(repo_rules.hash_comments(text), [(3, " real TODO")])
 
+    def test_cmake_comments_skip_multiline_strings(self):
+        text = ('check_cxx_source_compiles("\n  #error TODO\n  int \\"x\\" = 1; # inner\n" OK)\n'
+                'set(A \'it\')  # real HBA-3\n')
+        self.assertEqual(repo_rules.cmake_comments(text), [(5, " real HBA-3")])
+        self.assertEqual(repo_rules.hash_comments(text)[0], (2, "error TODO"))
+
     def test_comment_scanner_dispatches_by_path(self):
         expected = {
             repo_rules.c_comments: ["a/b.h", "a/b.hpp", "a/b.c", "a/b.cpp", "a/b.mm"],
             repo_rules.python_comments: ["a/b.py"],
+            repo_rules.cmake_comments: ["cmake/X.cmake", "products/p/CMakeLists.txt"],
             repo_rules.hash_comments: [
-                "cmake/X.cmake", "products/p/CMakeLists.txt", ".github/workflows/native.yml", "a/b.yaml",
+                ".github/workflows/native.yml", "a/b.yaml",
                 "a/b.sh", "a/b.ps1", "products/lineage/tests/ui/scripts/motion.txt"],
             None: ["products/p/notes.txt", "a/b.md", "a/b.json"],
         }
@@ -112,12 +125,26 @@ class PrecisionTests(unittest.TestCase):
             with self.subTest(dangling=token):
                 self.assertFalse(repo_rules.citation_resolves(token, guide, files))
 
+    def test_citations_resolve_against_vendored_files_too(self):
+        files = ["AGENTS.md", "modules/dsp/third_party/hiir/x.h"]
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "AGENTS.md").write_text("`modules/dsp/third_party/hiir`\n")
+            self.assertEqual(repo_rules.dangling_citations(files, Path(tmp)), [])
+
+    def test_tracked_files_can_include_vendored_paths(self):
+        self.assertFalse([f for f in repo_rules.tracked_files() if "third_party" in f.split("/")])
+        self.assertTrue([f for f in repo_rules.tracked_files(vendored=True) if "third_party" in f.split("/")])
+
     def test_agent_guides(self):
-        files = ["AGENTS.md", "README.md", "products/tract-form/AGENTS.md", "products/tract-form/CLAUDE.md",
+        files = ["AGENTS.md", "README.md", "web/AGENTS.md", "web/CLAUDE.md", "products/tract-form/AGENTS.md", "products/tract-form/CLAUDE.md",
                  ".claude/skills/a/SKILL.md", ".claude/skills/a/run.py"]
         self.assertEqual(repo_rules.agent_guides(files),
                          ["AGENTS.md", "products/tract-form/AGENTS.md", "products/tract-form/CLAUDE.md",
                           ".claude/skills/a/SKILL.md"])
+
+
+MISFIRE = (" If the comment is correct, the rule misfired: fix its matcher in factory/quality/repo_rules.py "
+           "and add the line to MUST_PASS in factory/quality/test_repo_rules.py.")
 
 
 @functools.cache
@@ -157,36 +184,49 @@ class TreeTests(unittest.TestCase):
 
     def test_comments_carry_no_pr_ticket_or_audit_numbers(self):
         hits = offenders(repo_rules.history_number)
-        self.assertFalse(hits, "Comments don't carry PR, ticket or audit numbers; git history has them. "
-                               "Say why the code is this way, or delete the comment:\n" + "\n".join(hits))
+        if hits:
+            self.fail("Comments don't carry PR, ticket or audit numbers; git history has them. "
+                      "Say why the code is this way, or delete the comment." + MISFIRE + "\n" + "\n".join(hits))
 
     def test_comments_leave_no_work_markers(self):
         hits = offenders(repo_rules.work_marker)
-        self.assertFalse(hits, "Open an HBA ticket instead of leaving TODO, FIXME, XXX or HACK in a comment:\n"
-                               + "\n".join(hits))
+        if hits:
+            self.fail("Open an HBA ticket instead of leaving TODO, FIXME, XXX or HACK in a comment."
+                      + MISFIRE + "\n" + "\n".join(hits))
 
     def test_comments_promise_no_sync(self):
         hits = offenders(repo_rules.sync_promise)
-        self.assertFalse(hits, "A comment promising two files stay in step is not a check. "
-                               "Write a test that compares them, then delete the comment:\n" + "\n".join(hits))
+        if hits:
+            self.fail("A comment promising two files stay in step is not a check. "
+                      "Write a test that compares them, then delete the comment." + MISFIRE + "\n" + "\n".join(hits))
 
     def test_prose_files_live_where_shipped_or_agent_facing(self):
         hits = [f for f in repo_rules.tracked_files()
                 if f.endswith(".md") and not f.startswith("web/")
                 and not repo_rules.prose_allowed(f) and f not in repo_rules.PENDING_HARVEST]
-        self.assertFalse(hits, "Plans, specs, audits and design notes go on the HBA ticket and in the PR "
-                               "description, not in the repo:\n" + "\n".join(hits))
+        if hits:
+            self.fail("Plans, specs, audits and design notes go on the HBA ticket and in the PR description, "
+                      "not in the repo. If the file ships or agents read it, add its pattern to _PROSE_ALLOWED "
+                      "in factory/quality/repo_rules.py:\n" + "\n".join(hits))
 
     def test_pending_harvest_only_names_tracked_files(self):
         tracked = set(repo_rules.tracked_files())
         stale = [f for f in repo_rules.PENDING_HARVEST if f not in tracked]
-        self.assertFalse(stale, "Remove harvested files from PENDING_HARVEST in factory/quality/repo_rules.py:\n"
-                                + "\n".join(stale))
+        if stale:
+            self.fail("Remove harvested files from PENDING_HARVEST in factory/quality/repo_rules.py:\n"
+                      + "\n".join(stale))
 
     def test_agent_guides_cite_paths_that_exist(self):
-        hits = repo_rules.dangling_citations(repo_rules.tracked_files())
-        self.assertFalse(hits, "Agent guides cite paths that don't exist; fix or remove the reference:\n"
-                               + "\n".join(hits))
+        hits = repo_rules.dangling_citations(repo_rules.tracked_files(vendored=True))
+        if hits:
+            self.fail("Agent guides cite paths that aren't tracked; fix or remove the reference (git add a new "
+                      "file, drop :line suffixes and #anchors, write <windows.h> for a header outside the repo):\n"
+                      + "\n".join(hits))
+
+    def test_dangling_citations_read_invalid_utf8(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "AGENTS.md").write_bytes(b"\xff `factory/nope.py`\n")
+            self.assertEqual(repo_rules.dangling_citations(["AGENTS.md"], Path(tmp)), ["AGENTS.md:1: factory/nope.py"])
 
     def test_dangling_citations_skip_a_guide_missing_from_the_checkout(self):
         with tempfile.TemporaryDirectory() as tmp:
