@@ -6,6 +6,7 @@
 #include "tf/curve.h"
 #include "tf/params.h"
 
+#include <hba/core/modulation.h>
 #include <hba/dsp/lane_math.h>
 #include <hba/dsp/nonblocking.h>
 
@@ -68,67 +69,15 @@ constexpr const ModSourceInfo& modSourceInfo(ModSource source) {
 }
 std::optional<ModSource> findModSource(std::string_view name);
 
-// A destination's scale, resolved: never `automatic`.
-constexpr ModScale modScaleOf(const ParamSpec& s) {
-    if (s.kind != ParamKind::continuous || s.mod == ModScale::none)
-        return ModScale::none;
-    if (s.mod != ModScale::automatic)
-        return s.mod;
-    if (s.skew == 0.0f)
-        return ModScale::octaves;
-    return s.unit == Unit::degrees ? ModScale::wrap : ModScale::linear;
-}
-
-namespace detail {
-constexpr int countModDests() {
-    int n = 0;
-    for (const auto& s : kParams)
-        n += modScaleOf(s) != ModScale::none ? 1 : 0;
-    return n;
-}
-} // namespace detail
-inline constexpr int kModDestCount = detail::countModDests();
-
-// A destination: an index into the parameters a route can reach, in table order.
+// The destinations: every continuous parameter the table does not keep out of reach, in table order. A route at
+// amount 1 and a source at 1 moves `param` by `reach`, in octaves when `scale` is octaves (degrees, wrapping round,
+// when it is wrap), otherwise in its own units: the studio's matrix (hba/core/modulation.h), read from kParams.
+using hba::core::modScaleOf;
 enum class ModDest : std::uint8_t {};
-
-// What a destination moves and how far: a route at amount 1 and a source at 1 moves `param` by `reach`, in
-// octaves when `scale` is octaves (degrees, wrapping round, when it is wrap), otherwise in its own units.
-struct ModDestInfo {
-    ParamId param = ParamId::count;
-    ModScale scale = ModScale::none;
-    double reach = 0.0;
-};
-
-namespace detail {
-constexpr std::array<ModDestInfo, kModDestCount> makeModDests() {
-    std::array<ModDestInfo, kModDestCount> out{};
-    std::size_t n = 0;
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        const auto& s = kParams[i];
-        const ModScale scale = modScaleOf(s);
-        if (scale == ModScale::none)
-            continue;
-        const double half = 0.5 * (static_cast<double>(s.max) - static_cast<double>(s.min));
-        const double reach = s.modReach > 0.0f            ? static_cast<double>(s.modReach)
-                             : scale == ModScale::octaves ? 2.0
-                                                          : half;
-        out[n++] = {static_cast<ParamId>(i), scale, reach};
-    }
-    return out;
-}
-constexpr std::array<int, kParamCount> makeModDestIndex() {
-    std::array<int, kParamCount> out{};
-    out.fill(-1);
-    int n = 0;
-    for (std::size_t i = 0; i < kParams.size(); ++i)
-        if (modScaleOf(kParams[i]) != ModScale::none)
-            out[i] = n++;
-    return out;
-}
-} // namespace detail
-inline constexpr std::array<ModDestInfo, kModDestCount> kModDests = detail::makeModDests();
-inline constexpr std::array<int, kParamCount> kModDestIndex = detail::makeModDestIndex();
+using ModDestInfo = hba::core::ModDestInfo<ParamId>;
+inline constexpr int kModDestCount = hba::core::countModDests(kParams);
+inline constexpr auto kModDests = hba::core::makeModDests<kModDestCount, ParamId>(kParams);
+inline constexpr auto kModDestIndex = hba::core::makeModDestIndex(kParams);
 
 constexpr const ModDestInfo& modDestInfo(ModDest dest) {
     return kModDests[std::min(static_cast<std::size_t>(dest), kModDests.size() - 1)];
@@ -149,58 +98,17 @@ static_assert(modDestInfo(*modDestFor(ParamId::morph)).reach == 0.5 &&
               modDestInfo(*modDestFor(ParamId::fit)).scale == ModScale::wrap &&
               modDestInfo(*modDestFor(ParamId::fit)).reach == 180.0);
 
-// A destination's base value (in range) in the domain routes add in: log2 of it for octaves, otherwise
-// itself. The engine smooths it there.
-inline double modDomain(const ModDestInfo& info, double base) noexcept HBA_NONBLOCKING {
-    const auto& s = spec(info.param);
-    const double value = std::clamp(base, static_cast<double>(s.min), static_cast<double>(s.max));
-    return info.scale == ModScale::octaves ? std::log2(value) : value;
-}
+// A destination's base in the domain routes add in (log2 of it for octaves, otherwise itself), where the engine
+// smooths it; that base moved by the routes' sum, in range except that a wrapping one is not wrapped (the engine
+// plays the unwrapped phase so it never jumps); and a moved value as a parameter shows it.
+using hba::core::applyModulation;
+using hba::core::displayValue;
+using hba::core::fromModDomain;
+using hba::core::modDomain;
 
-// A destination's value from its base in that domain moved by `sum` (the routes' amounts times their
-// sources), in the parameter's units. Kept in range, except that a wrapping one is not wrapped: the engine
-// plays the unwrapped phase so it never jumps (see displayValue).
-inline double fromModDomain(const ModDestInfo& info, double domain, double sum) noexcept HBA_NONBLOCKING {
-    const auto& s = spec(info.param);
-    const double moved = domain + info.reach * sum;
-    switch (info.scale) {
-    case ModScale::octaves:
-        return std::clamp(std::exp2(moved), static_cast<double>(s.min), static_cast<double>(s.max));
-    case ModScale::wrap:
-        return moved;
-    case ModScale::linear:
-    case ModScale::automatic:
-    case ModScale::none:
-        break;
-    }
-    return std::clamp(moved, static_cast<double>(s.min), static_cast<double>(s.max));
-}
-
-inline double applyModulation(const ModDestInfo& info, double base, double sum) noexcept HBA_NONBLOCKING {
-    return fromModDomain(info, modDomain(info, base), sum);
-}
-
-// A moved value as a parameter shows it: wrapping destinations back into their range.
-inline double displayValue(const ModDestInfo& info, double value) noexcept HBA_NONBLOCKING {
-    if (info.scale != ModScale::wrap)
-        return value;
-    const auto& s = spec(info.param);
-    const double range = static_cast<double>(s.max) - static_cast<double>(s.min);
-    return s.min + (value - s.min) - range * std::floor((value - s.min) / range);
-}
-
-// One slot of the matrix. A slot whose source is Off does nothing.
-struct ModRoute {
-    ModSource source = ModSource::off;
-    ModDest dest{};
-    float amount = 0.0f; // -1..1
-    // How the route bends its source before the amount scales it (see MapCurve): empty, as every route
-    // starts, reads the source as it is.
-    MapCurve map{};
-
-    constexpr bool active() const { return source != ModSource::off && source < ModSource::count && amount != 0.0f; }
-    bool operator==(const ModRoute&) const = default;
-};
+// One slot of the matrix. A slot whose source is Off does nothing. Its map bends the source before the amount
+// scales it (see MapCurve): empty, as every route starts, reads the source as it is.
+using ModRoute = hba::core::ModRoute<ModSource, ModDest>;
 
 // Thirty-two slots: the default patch's expression wiring and its lanes take twelve, and every factory
 // preset routes its eight macros on top, with room left for the player.
@@ -236,44 +144,25 @@ static_assert(std::is_trivially_copyable_v<ModulationState>, "the engine hands i
 // What a route sends its destination for `sources`: its source through its map, times its amount. Zero
 // when the route is inactive. With an empty map, exactly the source times the amount.
 inline double routeSend(const ModRoute& route, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
-    if (!route.active())
-        return 0.0;
-    const auto source = static_cast<std::size_t>(route.source);
-    return hba::dsp::mapSource(route.map, sources[source], kModSources[source].bipolar) *
-           static_cast<double>(route.amount);
+    return hba::core::routeSend(route, sources, kModSources);
 }
 
 // Every destination's route sum for `sources`, and each route's send in `sends`.
 inline std::array<double, kModDestCount> modSums(const ModRoutes& routes, const ModSourceValues& sources,
                                                  std::array<float, kModSlotCount>& sends) noexcept HBA_NONBLOCKING {
-    std::array<double, kModDestCount> sum{};
-    for (std::size_t r = 0; r < routes.size(); ++r) {
-        const auto& route = routes[r];
-        const double send = routeSend(route, sources);
-        sends[r] = static_cast<float>(send);
-        if (route.active())
-            sum[std::min(static_cast<std::size_t>(route.dest), sum.size() - 1)] += send;
-    }
-    return sum;
+    return hba::core::modSums<kModDestCount>(routes, sources, kModSources, sends);
 }
 
 // Every destination's route sum for `sources`.
 inline std::array<double, kModDestCount> modSums(const ModRoutes& routes,
                                                  const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
-    std::array<float, kModSlotCount> sends{};
-    return modSums(routes, sources, sends);
+    return hba::core::modSums<kModDestCount>(routes, sources, kModSources);
 }
 
 // The parameters as the routes move them for `sources`, every destination in range and wrapping ones
 // shown wrapped: what a knob's modulation ring shows, and what the engine plays without its smoothing.
 inline Params modulated(const Params& params, const ModRoutes& routes, const ModSourceValues& sources) noexcept {
-    Params out = params;
-    const auto sum = modSums(routes, sources);
-    for (std::size_t d = 0; d < kModDests.size(); ++d) {
-        const auto& info = kModDests[d];
-        out[info.param] = static_cast<float>(displayValue(info, applyModulation(info, params[info.param], sum[d])));
-    }
-    return out;
+    return hba::core::modulatedParams(params, kModDests, modSums(routes, sources));
 }
 
 // The Note source for a pitch in MIDI notes: 0 at 36, -1 at 0, 1 at 72 and above.
