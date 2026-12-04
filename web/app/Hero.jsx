@@ -1,82 +1,16 @@
-import { PRODUCTS, SCULPTURE_FORMS } from "../lib/catalog.mjs";
-import SculptureMount from "./SculptureMount";
+import { PRODUCTS } from "../lib/catalog.mjs";
+import { BUNDLE, PAID_SLUGS, formatPrice, priceOf, sellsHere } from "../lib/store.mjs";
+import FormGlyph from "./FormGlyph";
+import { spell } from "./InstallNotes";
 
-const FORM_GLYPHS = {
-  monoliths: (
-    <>
-      <rect x="2" y="5" width="3" height="9" />
-      <rect x="6.5" y="2" width="3" height="12" />
-      <rect x="11" y="7" width="3" height="7" />
-    </>
-  ),
-  tube: (
-    <>
-      <ellipse cx="8" cy="8" rx="6.5" ry="4" fill="none" strokeWidth="2" />
-      <circle cx="8" cy="8" r="1.6" />
-    </>
-  ),
-  rings: (
-    <>
-      <polygon points="8,1.5 14,5 14,11 8,14.5 2,11 2,5" fill="none" strokeWidth="1.5" />
-      <polygon points="8,5 11,10 5,10" fill="none" strokeWidth="1.5" />
-    </>
-  ),
-  prisms: (
-    <>
-      <polygon points="8,1 14,8 8,15 2,8" />
-      <line x1="2" y1="8" x2="14" y2="8" stroke="var(--paper)" strokeWidth="1" />
-    </>
-  ),
-  helix: (
-    <>
-      <ellipse cx="8" cy="8" rx="6.2" ry="3.2" fill="none" strokeWidth="1.5" transform="rotate(-28 8 8)" />
-      <ellipse cx="8" cy="8" rx="6.2" ry="3.2" fill="none" strokeWidth="1.5" transform="rotate(28 8 8)" />
-      <circle cx="8" cy="8" r="1.5" />
-    </>
-  ),
-  membrane: (
-    <>
-      <circle cx="8" cy="8" r="6.4" fill="none" strokeWidth="1.4" />
-      <circle cx="8" cy="8" r="3.6" fill="none" strokeWidth="1.3" />
-      <circle cx="10.2" cy="6.2" r="1.5" />
-    </>
-  ),
-  strata: (
-    <>
-      <polygon points="3,4.2 13,2.8 14,5.0 2,6.4" />
-      <polygon points="2,8.0 14,7.2 14,9.4 2,10.2" />
-      <polygon points="3,11.6 13,11.2 12,13.4 4,13.8" />
-    </>
-  ),
-  piston: (
-    <>
-      <line x1="1.5" y1="8" x2="14.5" y2="8" stroke="currentColor" strokeWidth="1.2" opacity="0.45" />
-      <path d="M2.5 8 C4 2.2 5.6 2.2 7 8 C8.6 13.4 10.6 13.4 12.2 8 L13.8 8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      <circle cx="2.5" cy="8" r="1.4" />
-    </>
-  ),
-  lattice: (
-    <>
-      <polygon points="6.5,2 11.5,12.5 1.5,12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-      <line x1="9.2" y1="7.2" x2="14.6" y2="4.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-      <line x1="9.8" y1="8.6" x2="14.8" y2="8.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-      <line x1="10.4" y1="10.0" x2="14.6" y2="12.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-    </>
-  ),
-  knot: (
-    <>
-      <ellipse cx="8" cy="5.4" rx="2.5" ry="4" fill="none" strokeWidth="1.4" />
-      <ellipse cx="8" cy="5.4" rx="2.5" ry="4" fill="none" strokeWidth="1.4" transform="rotate(120 8 8)" />
-      <ellipse cx="8" cy="5.4" rx="2.5" ry="4" fill="none" strokeWidth="1.4" transform="rotate(240 8 8)" />
-    </>
-  ),
-};
+const free = PRODUCTS.filter((p) => p.tier === "free");
 
-// A server component: the sculpture's DOM is rendered here and SculptureMount wires it up.
+// A server component: the hero's words, the sculpture's grab zone and its console. The sculpture
+// itself lives on the site-wide stage (app/layout.tsx), which finds this page's shots and dock.
 export default function Hero() {
+  const bundle = sellsHere(BUNDLE);
   return (
     <section className="hero wrap" aria-labelledby="hero-title">
-      <SculptureMount />
       <div className="hero__copy">
         <h1 className="hero__title" id="hero-title">
           <span>Open-source plugins</span>
@@ -84,43 +18,70 @@ export default function Hero() {
           <span>Human Being Audio.</span>
         </h1>
         <p className="hero__lede">
-          Cut up a breakbeat, synthesize or resample a bassline, morph a filterbank, color audio into harmonic glass, articulate MIDI phrases, glide chords across a pitch torus or forge phase-locked drums. Open to study, three free to
-          download, built for making music.
+          Bass synths, drum and kick synths, a break slicer, chord and spectral effects and MIDI
+          writers, made for bass music, breaks and sound design. Every line of source is open, and{" "}
+          {spell(free.length)} are free to download.
         </p>
         <div className="hero__actions">
           <a className="btn btn--primary" href="#plugins">
             Browse the plugins
           </a>
-          <a className="btn" href="#install">
-            How installing works
-          </a>
+          {bundle ? (
+            <a className="btn" href="#buy">
+              Every paid plugin · {formatPrice(priceOf(BUNDLE))}
+            </a>
+          ) : (
+            <a className="btn" href="#install">
+              How installing works
+            </a>
+          )}
         </div>
+        <ul className="hero__facts" role="list">
+          <li>
+            <b>{PRODUCTS.length}</b> plugins
+          </li>
+          <li>
+            <b>{free.length}</b> free
+          </li>
+          <li>
+            <b>{formatPrice(priceOf(PAID_SLUGS[0]))}</b> each, or all for <b>{formatPrice(priceOf(BUNDLE))}</b>
+          </li>
+          <li>VST3 · AU · Standalone</li>
+          <li>macOS · Windows · Ubuntu</li>
+        </ul>
       </div>
 
-      <div className="hero__grab grab" data-grab aria-hidden="true">
+      <div
+        className="hero__grab grab"
+        data-grab=""
+        data-shot=""
+        data-zoom="1.02"
+        data-elv="0.14"
+        aria-hidden="true"
+      >
         <span className="grab__hint">drag to twist · tap to hit</span>
       </div>
 
       <aside className="hero__dock dock" aria-labelledby="dock-title" style={{ "--hue": PRODUCTS[0].hue }}>
         <div className="dock__head">
           <h2 className="dock__title" id="dock-title">
-            Play with the sculpture
+            Play with the sculptures
           </h2>
-          <span className="dock__meta mono" data-backend>
+          <span className="dock__meta mono" data-backend="">
             3D: loading…
           </span>
-          <button type="button" className="btn btn--quiet" data-enable-scene="" hidden>Enable 3D</button>
+          <button type="button" className="btn btn--quiet" data-enable-scene="" hidden>
+            Enable 3D
+          </button>
         </div>
 
         <fieldset className="forms" id="form-picker">
-          <legend>Form</legend>
-          {SCULPTURE_FORMS.map((form, index) => (
-            <label className="chip" key={form.id}>
-              <input type="radio" name="form" value={form.id} defaultChecked={index === 0} />
-              <svg className="glyph" viewBox="0 0 16 16" aria-hidden="true">
-                {FORM_GLYPHS[form.id]}
-              </svg>
-              {form.label}
+          <legend>Plugin sculpture</legend>
+          {PRODUCTS.map((product, index) => (
+            <label className="chip" key={product.slug} style={{ "--hue": product.hue }}>
+              <input type="radio" name="sculpture" value={product.slug} defaultChecked={index === 0} />
+              <FormGlyph form={product.form} />
+              {product.name}
             </label>
           ))}
         </fieldset>
@@ -136,18 +97,13 @@ export default function Hero() {
           <span className="vowel__axis vowel__axis--bottom" aria-hidden="true">
             open
           </span>
-          <div className="vowel__pad" data-vowel-pad aria-hidden="true">
-            <svg
-              className="vowel__art"
-              viewBox="0 0 100 100"
-              preserveAspectRatio="none"
-            >
-              <polyline className="vowel__arc" data-arc points="" />
-              <path className="vowel__comb" data-comb d="" />
-              <path className="vowel__fill" data-env-fill d="" />
-              <path className="vowel__line" data-env-line d="" />
+          <div className="vowel__pad" data-vowel-pad="" aria-hidden="true">
+            <svg className="vowel__art" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <polyline className="vowel__arc" data-arc="" points="" />
+              <path className="vowel__comb" data-comb="" d="" />
+              <path className="vowel__fill" data-env-fill="" d="" />
+              <path className="vowel__line" data-env-line="" d="" />
             </svg>
-
             <span className="vowel__puck"></span>
           </div>
           <input
@@ -171,78 +127,51 @@ export default function Hero() {
             aria-label="Vowel position, front to back"
           />
           <p className="vowel__read">
-            <output
-              className="vowel__ipa"
-              data-readout="vowel"
-              htmlFor="m-formant m-open"
-            >
+            <output className="vowel__ipa" data-readout="vowel" htmlFor="m-formant m-open">
               /a/
             </output>
             <span className="mono" data-readout="hz"></span>
           </p>
         </div>
 
-        <div className="dock__pair">
-          <div className="macro">
-            <div className="macro__top">
-              <label htmlFor="m-slice">Slice</label>
-              <output htmlFor="m-slice" data-readout="slice">
-                32nds
-              </output>
+        <div className="dock__side">
+          <div className="dock__pair">
+            <div className="macro">
+              <div className="macro__top">
+                <label htmlFor="m-slice">Slice</label>
+                <output htmlFor="m-slice" data-readout="slice">
+                  32nds
+                </output>
+              </div>
+              <div className="ruler" aria-hidden="true"></div>
+              <input id="m-slice" type="range" min="0" max="100" defaultValue="50" data-macro="slice" />
             </div>
-            <div className="ruler" aria-hidden="true"></div>
-            <input
-              id="m-slice"
-              type="range"
-              min="0"
-              max="100"
-              defaultValue="50"
-              data-macro="slice"
-            />
-          </div>
-          <div className="macro">
-            <div className="macro__top">
-              <label htmlFor="m-chaos">
-                <span className="glitch">Chaos</span>
-              </label>
-              <output htmlFor="m-chaos" data-readout="chaos">
-                15%
-              </output>
+            <div className="macro">
+              <div className="macro__top">
+                <label htmlFor="m-chaos">
+                  <span className="glitch">Chaos</span>
+                </label>
+                <output htmlFor="m-chaos" data-readout="chaos">
+                  15%
+                </output>
+              </div>
+              <svg className="noise" viewBox="0 0 120 16" preserveAspectRatio="none" aria-hidden="true">
+                <path data-noise="" d="" />
+              </svg>
+              <input id="m-chaos" type="range" min="0" max="100" defaultValue="15" data-macro="chaos" />
             </div>
-            <svg
-              className="noise"
-              viewBox="0 0 120 16"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path data-noise d="" />
-            </svg>
-            <input
-              id="m-chaos"
-              type="range"
-              min="0"
-              max="100"
-              defaultValue="15"
-              data-macro="chaos"
-            />
           </div>
-        </div>
-
-        <div className="dock__row">
-          <p className="dock__note">A silent, interactive sculpture.</p>
-          <span>
-            <button className="btn btn--quiet" type="button" data-hit>
-              Hit it
-            </button>
-            <button
-              className="btn btn--quiet"
-              type="button"
-              data-freeze
-              aria-pressed="false"
-            >
-              Freeze
-            </button>
-          </span>
+          <div className="dock__row">
+            <p className="dock__note">A silent, interactive sculpture for each plugin.</p>
+            <span>
+              <button className="btn btn--quiet" type="button" data-hit="">
+                Hit it
+              </button>
+              <button className="btn btn--quiet" type="button" data-freeze="" aria-pressed="false">
+                Freeze
+              </button>
+            </span>
+          </div>
         </div>
       </aside>
     </section>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "dt/hit_render.h"
 
+#include <hba/core/hash.h>
 #include <hba/dsp/hit_grid.h>
 
 #include <algorithm>
@@ -106,12 +107,8 @@ void runTogether(std::vector<std::function<void()>> jobs) {
 }
 
 std::uint64_t hitKey(const Params& params, const Patch& patch, double sampleRate, std::uint64_t clickVersion) {
-    std::uint64_t h = 1469598103934665603ull;
-    const auto mix = [&h](const void* data, std::size_t size) {
-        const auto* bytes = static_cast<const unsigned char*>(data);
-        for (std::size_t i = 0; i < size; ++i)
-            h = (h ^ bytes[i]) * 1099511628211ull;
-    };
+    hba::core::Fnv1a h;
+    const auto mix = [&h](const void* data, std::size_t size) { h.bytes(data, size); };
     const Params p = Engine::previewParameters(params);
     mix(p.values.data(), sizeof(float) * p.values.size());
     const auto mixPoints = [&mix](const auto& points, int count) {
@@ -153,7 +150,7 @@ std::uint64_t hitKey(const Params& params, const Patch& patch, double sampleRate
     }
     mix(&sampleRate, sizeof sampleRate);
     mix(&clickVersion, sizeof clickVersion);
-    return h;
+    return h.value();
 }
 
 HitRenders renderHitLayers(const Params& params, const Patch& patch, const ClickSample* click, double sampleRate) {

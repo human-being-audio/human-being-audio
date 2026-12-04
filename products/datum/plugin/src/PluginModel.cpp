@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 
+#include <hba/core/hash.h>
 #include <hba/host/external_file_drag.h>
 #include <hba/host/offline_export.h>
 #include <hba/kit/library.h>
@@ -531,10 +532,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     if (index < 0 || index >= static_cast<int>(all.size()))
         return false;
     const Preset preset = all[static_cast<std::size_t>(index)];
-    std::uint64_t h = 1469598103934665603ull;
-    for (const char c : serializePreset(preset))
-        h = (h ^ static_cast<unsigned char>(c)) * 1099511628211ull;
-    key = h;
+    key = hba::core::Fnv1a{}.add(serializePreset(preset)).value();
     job = [preset] {
         constexpr double kRate = 48000.0;
         std::vector<float> left, right;

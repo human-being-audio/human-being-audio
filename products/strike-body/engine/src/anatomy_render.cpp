@@ -3,11 +3,11 @@
 
 #include "sb/engine.h"
 
+#include <hba/core/hash.h>
 #include <hba/dsp/hit_grid.h>
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <memory>
 #include <thread>
 #include <utility>
@@ -38,12 +38,8 @@ void measureAnatomyGrid(const std::vector<float>& left, const std::vector<float>
 }
 
 std::uint64_t anatomyKey(const Params& params, const ModRoutes& routes, const ModCurves& curves, double sampleRate) {
-    std::uint64_t h = 1469598103934665603ull;
-    const auto mix = [&h](const void* data, std::size_t size) {
-        const auto* bytes = static_cast<const unsigned char*>(data);
-        for (std::size_t i = 0; i < size; ++i)
-            h = (h ^ bytes[i]) * 1099511628211ull;
-    };
+    hba::core::Fnv1a h;
+    const auto mix = [&h](const void* data, std::size_t size) { h.bytes(data, size); };
     // Bypass and Humanize are off in every render (one typical hit), so changing them changes nothing drawn.
     auto values = params.values;
     values[static_cast<std::size_t>(ParamId::bypass)] = 0.0f;
@@ -70,7 +66,7 @@ std::uint64_t anatomyKey(const Params& params, const ModRoutes& routes, const Mo
     for (const auto& c : curves)
         mixPoints(c.points, std::clamp(c.count, 0, hba::dsp::kMaxCurvePoints));
     mix(&sampleRate, sizeof sampleRate);
-    return h;
+    return h.value();
 }
 
 AnatomyRenders renderAnatomyLayers(const Params& params, const ModRoutes& routes, const ModCurves& curves,

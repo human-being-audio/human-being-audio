@@ -44,8 +44,9 @@ for (const [os, label] of platforms) {
   test(`live ${label} button delivers the immutable release asset, or the store sells it`, async ({ page }, info) => {
     test.setTimeout(5 * 60_000);
     const { product, version, downloads } = record;
-    const site = new URL(`/#${product}`, studio.website).href;
-    const card = page.locator(`article[data-plugin="${product}"]`);
+    const site = new URL(`/plugins/${product}`, studio.website).href;
+    // The plug-in page's offer: its heading, Buy and download links.
+    const card = page.locator("#offer");
     const settings = studio.products[product];
     const verb = settings.tier === "paid" ? "Get" : "Download";
     const heading = card.getByRole("heading", { name: `${verb} ${settings.name} ${version}`, exact: true });

@@ -7,6 +7,8 @@
 #include "engine/ModulationRuntime.h"
 #include "engine/OnsetDetector.h"
 
+#include <hba/core/hash.h>
+
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -122,12 +124,8 @@ OfflineAudio renderPresetOffline(const lc::PresetData& preset, double sampleRate
 }
 
 std::uint64_t presetKey(const lc::PresetData& preset) {
-    std::uint64_t h = 1469598103934665603ull;
-    const auto mix = [&h](const void* data, std::size_t size) {
-        const auto* bytes = static_cast<const unsigned char*>(data);
-        for (std::size_t i = 0; i < size; ++i)
-            h = (h ^ bytes[i]) * 1099511628211ull;
-    };
+    hba::core::Fnv1a h;
+    const auto mix = [&h](const void* data, std::size_t size) { h.bytes(data, size); };
     mix(preset.params.values.data(), sizeof(float) * preset.params.values.size());
     const auto mixPoint = [&mix](const auto& pt) {
         const auto segment = static_cast<int>(pt.segment);
@@ -150,7 +148,7 @@ std::uint64_t presetKey(const lc::PresetData& preset) {
         for (int i = 0; i < std::clamp(c.count, 0, hba::dsp::kMaxCurvePoints); ++i)
             mixPoint(c.points[static_cast<std::size_t>(i)]);
     }
-    return h;
+    return h.value();
 }
 
 } // namespace livecut

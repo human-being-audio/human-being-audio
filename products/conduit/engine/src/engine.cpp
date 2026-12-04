@@ -1,0 +1,2207 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "cd/engine.h"
+
+#include <hba/dsp/adaa.h>
+#include <hba/dsp/control.h>
+#include <hba/dsp/crossover.h>
+#include <hba/dsp/denormals.h>
+#include <hba/dsp/limiter.h>
+#include <hba/dsp/oversampling.h>
+#include <hba/dsp/stft.h>
+#include <hba/dsp/svf.h>
+#include <hba/dsp/transient_split.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+
+namespace cd {
+
+namespace {
+
+constexpr double kPi = hba::dsp::kPi;
+constexpr double kTwoPi = hba::dsp::kTwoPi;
+constexpr int kMaxBlockScratch = 1024;
+
+inline double midiToHz(double midi) noexcept HBA_NONBLOCKING { return 440.0 * std::exp2((midi - 69.0) / 12.0); }
+
+inline double wrapPi(double rad) noexcept HBA_NONBLOCKING {
+    while (rad > kPi)
+        rad -= kTwoPi;
+    while (rad < -kPi)
+        rad += kTwoPi;
+    return rad;
+}
+
+inline double smoothstep01(double edge0, double edge1, double x) noexcept HBA_NONBLOCKING {
+    const double span = edge1 - edge0;
+    if (std::abs(span) < 1.0e-12)
+        return x >= edge1 ? 1.0 : 0.0;
+    const double t = std::clamp((x - edge0) / span, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+// Smooth unit-vector step on S^1 with antipodal symmetry breaking (never deadlocks at 180 deg,
+// never clicks across +-180 deg branch cut, preserves unit magnitude).
+inline void stepUnitPhasor(double& curRe, double& curIm, double tgtRe, double tgtIm,
+                           double alpha) noexcept HBA_NONBLOCKING {
+    const double dot = curRe * tgtRe + curIm * tgtIm;
+    double dRe = tgtRe - curRe;
+    double dIm = tgtIm - curIm;
+    // Break antipodal symmetry cleanly around the circle when nearly 180 deg opposite.
+    if (dot < -0.95) {
+        const double perpRe = -curIm;
+        const double perpIm = curRe;
+        dRe += 0.25 * perpRe;
+        dIm += 0.25 * perpIm;
+    }
+    curRe += alpha * dRe;
+    curIm += alpha * dIm;
+    const double len = std::hypot(curRe, curIm);
+    if (len > 1.0e-6) {
+        curRe /= len;
+        curIm /= len;
+    } else {
+        curRe = tgtRe;
+        curIm = tgtIm;
+    }
+}
+
+// 19-comparator optimal Bose-Nelson sorting network for 9 elements; returns exact median v[4].
+inline float median9(std::array<float, 9> v) noexcept HBA_NONBLOCKING {
+    const auto cmp = [&](std::size_t a, std::size_t b) noexcept HBA_NONBLOCKING {
+        if (v[a] > v[b])
+            std::swap(v[a], v[b]);
+    };
+    cmp(1, 2);
+    cmp(4, 5);
+    cmp(7, 8);
+    cmp(0, 1);
+    cmp(3, 4);
+    cmp(6, 7);
+    cmp(1, 2);
+    cmp(4, 5);
+    cmp(7, 8);
+    cmp(0, 3);
+    cmp(5, 8);
+    cmp(4, 7);
+    cmp(3, 6);
+    cmp(1, 4);
+    cmp(2, 5);
+    cmp(4, 7);
+    cmp(4, 2);
+    cmp(6, 4);
+    cmp(4, 2);
+    return v[4];
+}
+
+// -----------------------------------------------------------------------------
+// 4+4 Bilinear Elliptic Hilbert Allpass Branch (20..400 Hz, < 0.11 deg error at 44.1..192 kHz)
+// Exact unity magnitude |H(e^jw)| == 1.000000 at every frequency.
+// -----------------------------------------------------------------------------
+struct HilbertAp4 {
+    static constexpr std::size_t kSections = 4;
+    std::array<double, kSections> a{};
+    std::array<double, kSections> s{};
+
+    void prepare(const std::array<double, kSections>& polesHz, double sr) noexcept HBA_NONBLOCKING {
+        const double safeSr = std::max(sr, 8000.0);
+        for (std::size_t i = 0; i < kSections; ++i) {
+            const double fp = std::min(polesHz[i], 0.45 * safeSr);
+            const double g = std::tan(kPi * fp / safeSr);
+            a[i] = (1.0 - g) / (1.0 + g);
+        }
+        reset();
+    }
+
+    void reset() noexcept HBA_NONBLOCKING { s.fill(0.0); }
+
+    double process(double x) noexcept HBA_NONBLOCKING {
+        double v = x;
+        for (std::size_t i = 0; i < kSections; ++i) {
+            const double ai = a[i];
+            const double y = -ai * v + s[i];
+            s[i] = v + ai * y;
+            v = y;
+        }
+        return v;
+    }
+};
+
+// -----------------------------------------------------------------------------
+// 0-Degree Adaptive Kick-Sub Phase-Lock Servo
+// Uses zero-ripple 4+4 Bilinear Elliptic Hilbert quadrature correlation:
+//   - Correlates band-limited Main Sub against RAW PDC-aligned Key (delKeyMono), so LR4's own
+//     crossover lag is AUTOMATICALLY measured and compensated to true 0.0 deg against the DAW Kick!
+//   - Uses keySubMono strictly for scalar sub-band coherence energy & Sub Ducking
+//   - Computes normalized per-channel L+R self-phase psi of H_I with ZERO 2*omega ripple & zero
+//     anti-phase stereo collapse
+//   - Smooths both held phase error and applied rotation on S^1 with antipodal symmetry breaking
+//     (zero 180 deg deadlock, zero +-180 deg branch-cut click for partial subLock, zero engagement dip)
+//   - Smooth 4 ms Mono Sub Shield crossfade
+// -----------------------------------------------------------------------------
+class SubPhaseServo {
+  public:
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
+        sr_ = std::max(sampleRate, 8000.0);
+        mApIL_.prepare(law::kHilbertPolesI, sr_);
+        mApQL_.prepare(law::kHilbertPolesQ, sr_);
+        mApIR_.prepare(law::kHilbertPolesI, sr_);
+        mApQR_.prepare(law::kHilbertPolesQ, sr_);
+        kRawApI_.prepare(law::kHilbertPolesI, sr_);
+        kRawApQ_.prepare(law::kHilbertPolesQ, sr_);
+        kSubApI_.prepare(law::kHilbertPolesI, sr_);
+        kSubApQ_.prepare(law::kHilbertPolesQ, sr_);
+        m2ApIL_.prepare(law::kHilbertPolesI, sr_);
+        m2ApQL_.prepare(law::kHilbertPolesI, sr_);
+        m2ApIR_.prepare(law::kHilbertPolesI, sr_);
+        m2ApQR_.prepare(law::kHilbertPolesI, sr_);
+        yApI_.prepare(law::kHilbertPolesI, sr_);
+        yApQ_.prepare(law::kHilbertPolesQ, sr_);
+        reset();
+    }
+
+    void reset(bool initSubShield = true, bool initPolarityInvert = false) noexcept HBA_NONBLOCKING {
+        mApIL_.reset();
+        mApQL_.reset();
+        mApIR_.reset();
+        mApQR_.reset();
+        kRawApI_.reset();
+        kRawApQ_.reset();
+        kSubApI_.reset();
+        kSubApQ_.reset();
+        m2ApIL_.reset();
+        m2ApQL_.reset();
+        m2ApIR_.reset();
+        m2ApQR_.reset();
+        yApI_.reset();
+        yApQ_.reset();
+
+        rRe_ = 0.0;
+        rIm_ = 0.0;
+        eM_ = 0.0;
+        eK_ = 0.0;
+        pRe_ = 1.0;
+        pIm_ = 0.0;
+        fbRe_ = 0.0;
+        fbIm_ = 0.0;
+        holdErrRe_ = 1.0;
+        holdErrIm_ = 0.0;
+        appRotRe_ = 1.0;
+        appRotIm_ = 0.0;
+        smRotBlend_ = 0.0;
+        smPolarity_ = initPolarityInvert ? -1.0 : 1.0;
+        smShield_ = initSubShield ? 1.0 : 0.0;
+        subDuckEnv_ = 0.0;
+
+        rawErrDeg_ = 0.0f;
+        lockedErrDeg_ = 0.0f;
+        appliedDeg_ = 0.0f;
+        coherence_ = 0.0f;
+        duckDb_ = 0.0f;
+    }
+
+    void processSample(double& subL, double& subR, double keyRawMono, double keySubMono, double subLock01,
+                       double manualPhaseDeg, bool invertPolarity, double phaseSpeedMs, double phaseConf01,
+                       double subDuck01, double subDuckRelMs, bool subShieldOn,
+                       double subGainLin) noexcept HBA_NONBLOCKING {
+        const double dt = 1.0 / sr_;
+        const double blendAlpha = hba::dsp::onePoleCoef(0.004, dt);
+
+        // Smooth 4 ms Mono Sub Shield crossfade (zero mid-audio click or filter reset!).
+        smShield_ += blendAlpha * ((subShieldOn ? 1.0 : 0.0) - smShield_);
+        if (smShield_ > 1.0e-5) {
+            const double mono = 0.5 * (subL + subR);
+            subL += smShield_ * (mono - subL);
+            subR += smShield_ * (mono - subR);
+        }
+
+        // Run 4+4 Bilinear Elliptic Hilbert on Main Sub L/R, RAW PDC-aligned Key, and Key Sub.
+        const double mIL = mApIL_.process(subL);
+        const double mQL = mApQL_.process(subL);
+        const double mIR = mApIR_.process(subR);
+        const double mQR = mApQR_.process(subR);
+        const double mI = 0.5 * (mIL + mIR);
+        const double mQ = 0.5 * (mQL + mQR);
+
+        // Raw Key analytic signal carries ZERO LR4 crossover phase lag!
+        // Frequency orthogonality against LR4-bandlimited Main Sub isolates sub correlation automatically.
+        const double kRawI = kRawApI_.process(keyRawMono);
+        const double kRawQ = kRawApQ_.process(keyRawMono);
+        // Key Sub analytic signal provides clean band-limited sub power for coherence denominator.
+        const double kSubI = kSubApI_.process(keySubMono);
+        const double kSubQ = kSubApQ_.process(keySubMono);
+
+        // Normalized per-channel L+R self-phase reference of H_I:
+        //   - Zero 2*omega ripple
+        //   - Immune to anti-phase stereo sub (L == -R)
+        //   - Power-normalized so soft/loud pitch transitions track cleanly
+        const double m2IL = m2ApIL_.process(mIL);
+        const double m2QL = m2ApQL_.process(mQL);
+        const double m2IR = m2ApIR_.process(mIR);
+        const double m2QR = m2ApQR_.process(mQR);
+
+        const double pInstRe = 0.5 * ((m2IL * mIL + m2QL * mQL) + (m2IR * mIR + m2QR * mQR));
+        const double pInstIm = 0.5 * ((m2IL * mQL - m2QL * mIL) + (m2IR * mQR - m2QR * mIR));
+        const double pPow = 0.5 * ((mIL * mIL + mQL * mQL) + (mIR * mIR + mQR * mQR));
+
+        const double corrAlpha = hba::dsp::onePoleCoef(std::clamp(phaseSpeedMs, 10.0, 250.0) * 0.001, dt);
+        const double psiAlpha = hba::dsp::onePoleCoef(0.012, dt);
+
+        if (pPow > 1.0e-9) {
+            const double invP = 1.0 / (pPow + 1.0e-12);
+            pRe_ += psiAlpha * (pInstRe * invP - pRe_);
+            pIm_ += psiAlpha * (pInstIm * invP - pIm_);
+        }
+
+        // Cross-correlate Main Sub against RAW PDC-aligned Key!
+        rRe_ += corrAlpha * ((mI * kRawI + mQ * kRawQ) - rRe_);
+        rIm_ += corrAlpha * ((mI * kRawQ - mQ * kRawI) - rIm_);
+        eM_ += corrAlpha * ((mI * mI + mQ * mQ) - eM_);
+        eK_ += corrAlpha * ((kSubI * kSubI + kSubQ * kSubQ) - eK_);
+
+        const double rMag = std::hypot(rRe_, rIm_);
+        const double denom = std::sqrt(std::max(eM_, 0.0) * std::max(eK_, 0.0)) + 1.0e-10;
+        const double coh = std::clamp(rMag / denom, 0.0, 1.0);
+        const bool signalsPresent = (eM_ > 1.0e-8 && eK_ > 1.0e-8);
+        const double rawErrRad = signalsPresent ? std::atan2(rIm_, rRe_) : 0.0;
+
+        // Smooth coherence gate: update held lock unit phasor with antipodal symmetry breaking;
+        // hold stably between kick hits so sub phase never drifts during gaps.
+        const double confLo = std::clamp(phaseConf01, 0.0, 0.92);
+        const double confHi = std::min(1.0, confLo + 0.18);
+        const double gate = signalsPresent ? smoothstep01(confLo, confHi, coh) : 0.0;
+
+        if (gate > 1.0e-4 && rMag > 1.0e-12) {
+            const double uRe = rRe_ / rMag;
+            const double uIm = rIm_ / rMag;
+            const double holdAlpha = std::min(1.0, corrAlpha * (1.5 * gate));
+            stepUnitPhasor(holdErrRe_, holdErrIm_, uRe, uIm, holdAlpha);
+        }
+
+        const double heldErrRad = std::atan2(holdErrIm_, holdErrRe_);
+        const double lockAmt = std::clamp(subLock01, 0.0, 1.0);
+        const double manualRad = manualPhaseDeg * (kPi / 180.0);
+
+        // Compute target lag phasor and slew the applied rotation phasor smoothly on S^1!
+        // Eliminates both +-180 deg branch-cut clicks for 0 < subLock < 1 and engagement nulls!
+        const double targetLagRad = lockAmt * heldErrRad - manualRad;
+        const double tgtRe = std::cos(targetLagRad);
+        const double tgtIm = std::sin(targetLagRad);
+        const double slewAlpha = hba::dsp::onePoleCoef(0.014, dt);
+        stepUnitPhasor(appRotRe_, appRotIm_, tgtRe, tgtIm, slewAlpha);
+
+        const bool wantRot = (lockAmt > 1.0e-4 || std::abs(manualPhaseDeg) > 1.0e-3 || std::abs(appRotIm_) > 1.0e-3 ||
+                              appRotRe_ < 0.999);
+        smRotBlend_ += blendAlpha * ((wantRot ? 1.0 : 0.0) - smRotBlend_);
+
+        const double targetPol = invertPolarity ? -1.0 : 1.0;
+        smPolarity_ += blendAlpha * (targetPol - smPolarity_);
+
+        // Combine exact H_I self-phase phasor (pUnit) with smoothed applied rotation (appRot)
+        // via complex multiply: exp(j*(psi + appLag)) = (pRe + j*pIm) * (appRe + j*appIm) — zero atan2/cos/sin!
+        const double pLen = std::hypot(pRe_, pIm_);
+        const double pURe = pLen > 1.0e-6 ? (pRe_ / pLen) : 1.0;
+        const double pUIm = pLen > 1.0e-6 ? (pIm_ / pLen) : 0.0;
+        const double cPhi = pURe * appRotRe_ - pUIm * appRotIm_;
+        const double sPhi = pURe * appRotIm_ + pUIm * appRotRe_;
+
+        if (smRotBlend_ > 1.0e-5) {
+            const double rotL = cPhi * mIL - sPhi * mQL;
+            const double rotR = cPhi * mIR - sPhi * mQR;
+            subL += smRotBlend_ * (rotL - subL);
+            subR += smRotBlend_ * (rotR - subR);
+        }
+
+        subL *= smPolarity_;
+        subR *= smPolarity_;
+
+        // Honest post-servo residual phase error measured directly against RAW PDC-aligned Key!
+        const double yMono = 0.5 * (subL + subR);
+        const double yI = yApI_.process(yMono);
+        const double yQ = yApQ_.process(yMono);
+        fbRe_ += corrAlpha * ((yI * kRawI + yQ * kRawQ) - fbRe_);
+        fbIm_ += corrAlpha * ((yI * kRawQ - yQ * kRawI) - fbIm_);
+        const double lockedErrRad = signalsPresent ? std::atan2(fbIm_, fbRe_) : 0.0;
+
+        // Time-domain Sub Ducking triggered strictly by band-limited Key Sub envelope.
+        const double kSubAbs = std::abs(keySubMono);
+        const double dAtk = hba::dsp::onePoleCoef(0.0025, dt);
+        const double dRel = hba::dsp::onePoleCoef(std::clamp(subDuckRelMs, 15.0, 400.0) * 0.001, dt);
+        subDuckEnv_ += (kSubAbs > subDuckEnv_ ? dAtk : dRel) * (kSubAbs - subDuckEnv_);
+        const double dNorm = std::clamp(subDuckEnv_ * 4.2, 0.0, 1.0);
+        const double duckDb = 24.0 * std::clamp(subDuck01, 0.0, 1.0) * dNorm;
+        const double totalSubGain = subGainLin * hba::dsp::dbToGain(-duckDb);
+
+        subL *= totalSubGain;
+        subR *= totalSubGain;
+
+        const double appLagRad = std::atan2(appRotIm_, appRotRe_);
+        rawErrDeg_ = static_cast<float>(wrapPi(rawErrRad) * (180.0 / kPi));
+        lockedErrDeg_ = static_cast<float>(wrapPi(lockedErrRad) * (180.0 / kPi));
+        appliedDeg_ = static_cast<float>(wrapPi(-appLagRad + (invertPolarity ? kPi : 0.0)) * (180.0 / kPi));
+        coherence_ = static_cast<float>(signalsPresent ? coh : 0.0);
+        duckDb_ = static_cast<float>(duckDb);
+    }
+
+    float rawErrDeg() const noexcept HBA_NONBLOCKING { return rawErrDeg_; }
+    float lockedErrDeg() const noexcept HBA_NONBLOCKING { return lockedErrDeg_; }
+    float appliedDeg() const noexcept HBA_NONBLOCKING { return appliedDeg_; }
+    float coherence() const noexcept HBA_NONBLOCKING { return coherence_; }
+    float duckDb() const noexcept HBA_NONBLOCKING { return duckDb_; }
+
+  private:
+    double sr_ = 48000.0;
+    HilbertAp4 mApIL_{}, mApQL_{}, mApIR_{}, mApQR_{};
+    HilbertAp4 kRawApI_{}, kRawApQ_{};
+    HilbertAp4 kSubApI_{}, kSubApQ_{};
+    HilbertAp4 m2ApIL_{}, m2ApQL_{}, m2ApIR_{}, m2ApQR_{};
+    HilbertAp4 yApI_{}, yApQ_{};
+
+    double rRe_ = 0.0, rIm_ = 0.0;
+    double eM_ = 0.0, eK_ = 0.0;
+    double pRe_ = 1.0, pIm_ = 0.0;
+    double fbRe_ = 0.0, fbIm_ = 0.0;
+    double holdErrRe_ = 1.0, holdErrIm_ = 0.0;
+    double appRotRe_ = 1.0, appRotIm_ = 0.0;
+    double smRotBlend_ = 0.0;
+    double smPolarity_ = 1.0;
+    double smShield_ = 1.0;
+    double subDuckEnv_ = 0.0;
+
+    float rawErrDeg_ = 0.0f;
+    float lockedErrDeg_ = 0.0f;
+    float appliedDeg_ = 0.0f;
+    float coherence_ = 0.0f;
+    float duckDb_ = 0.0f;
+};
+
+// -----------------------------------------------------------------------------
+// 24-Band Bark Acoustic Force-Field STFT Processor (4x Hann^2 COLA)
+// Exact latency == fftSize samples.
+// Unity reconstruction < -115 dB when force == 0 && parting == 0 && STN trims == 0 dB.
+// -----------------------------------------------------------------------------
+struct ForceFieldFrameParams {
+    double force = 0.0;
+    double parting = 0.0;
+    double partWidth = 1.0;
+    double sensitivityDb = 0.0;
+    double attackMs = 4.0;
+    double releaseMs = 110.0;
+    double spread = 0.35;
+    double focusLowHz = 110.0;
+    double focusHighHz = 14000.0;
+    double keyTiltDb = 0.0;
+    PartMode partMode = PartMode::centerOut;
+    double partFreqHz = 240.0;
+    double partSlope = 0.50;
+    double magnetHarm = 0.0;
+    double magnetGlue = 0.0;
+    double duckFloorDb = -18.0;
+    double attractCeilDb = 6.0;
+    double stereoLink = 0.75;
+    double stnFocus = 0.58;
+    double sineWeight = 1.0;
+    double transWeight = 0.25;
+    double noiseWeight = 0.85;
+    double sineGainLin = 1.0;
+    double transGainLin = 1.0;
+    double noiseGainLin = 1.0;
+};
+
+class ForceFieldStft {
+  public:
+    static constexpr int kMaxN = 2048;
+    static constexpr int kMaxBins = kMaxN / 2 + 1;
+    static constexpr int kHistFrames = 9;
+
+    void prepare(int fftSize, double sampleRate) noexcept HBA_NONBLOCKING {
+        sr_ = std::max(sampleRate, 8000.0);
+        fft_.prepare(fftSize);
+        size_ = fft_.size();
+        hop_ = size_ / 4;
+        mask_ = size_ - 1;
+        numBins_ = fft_.numBins();
+        hzPerBin_ = sr_ / static_cast<double>(size_);
+        // Parseval normalization: Hann window energy = 0.375 * N -> exact RMS invariant to FFT size!
+        parsevalScale_ = std::sqrt(2.0) / (static_cast<double>(size_) * std::sqrt(0.375));
+        fftRefScale_ = static_cast<double>(size_) * 0.25;
+
+        const double invN = 1.0 / static_cast<double>(size_);
+        for (int i = 0; i < size_; ++i) {
+            const float w = static_cast<float>(0.5 * (1.0 - std::cos(kTwoPi * static_cast<double>(i) * invN)));
+            anaWin_[static_cast<std::size_t>(i)] = w;
+            synWin_[static_cast<std::size_t>(i)] = w * (2.0f / 3.0f);
+        }
+
+        // Disjoint Bark bin ranges (half-open [f0, f1) -> zero boundary double-counting!).
+        int prevEnd = 0;
+        for (int b = 0; b < kBarkCount; ++b) {
+            const auto bu = static_cast<std::size_t>(b);
+            const double f0 = law::kBarkEdgesHz[bu];
+            const double f1 = law::kBarkEdgesHz[bu + 1];
+            int k0 = std::clamp(static_cast<int>(std::floor(f0 / hzPerBin_ + 0.5)), 1, numBins_ - 2);
+            int k1 = std::clamp(static_cast<int>(std::floor(f1 / hzPerBin_ + 0.5)) - 1, k0, numBins_ - 2);
+            if (b > 0 && k0 <= prevEnd && prevEnd + 1 <= k1)
+                k0 = prevEnd + 1;
+            barkStart_[bu] = k0;
+            barkEnd_[bu] = k1;
+            prevEnd = std::max(prevEnd, k1);
+        }
+
+        for (int k = 0; k < numBins_; ++k) {
+            const auto ku = static_cast<std::size_t>(k);
+            const double hz = static_cast<double>(k) * hzPerBin_;
+            binHz_[ku] = hz;
+            if (hz <= law::kBarkCentersHz[0]) {
+                binBarkLo_[ku] = 0;
+                binBarkHi_[ku] = 0;
+                binBarkFrac_[ku] = 0.0f;
+            } else if (hz >= law::kBarkCentersHz[kBarkCount - 1]) {
+                binBarkLo_[ku] = kBarkCount - 1;
+                binBarkHi_[ku] = kBarkCount - 1;
+                binBarkFrac_[ku] = 0.0f;
+            } else {
+                int lo = 0;
+                while (lo + 1 < kBarkCount && law::kBarkCentersHz[static_cast<std::size_t>(lo + 1)] < hz)
+                    ++lo;
+                const int hi = std::min(lo + 1, kBarkCount - 1);
+                const double fLo = law::kBarkCentersHz[static_cast<std::size_t>(lo)];
+                const double fHi = law::kBarkCentersHz[static_cast<std::size_t>(hi)];
+                const double t = (hz - fLo) / std::max(fHi - fLo, 1.0e-6);
+                binBarkLo_[ku] = static_cast<std::uint8_t>(lo);
+                binBarkHi_[ku] = static_cast<std::uint8_t>(hi);
+                binBarkFrac_[ku] = static_cast<float>(std::clamp(t, 0.0, 1.0));
+            }
+        }
+
+        reset();
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        inML_.fill(0.0f);
+        inMR_.fill(0.0f);
+        inKL_.fill(0.0f);
+        inKR_.fill(0.0f);
+        outL_.fill(0.0f);
+        outR_.fill(0.0f);
+        for (auto& h : magHist_)
+            h.fill(0.0f);
+        prevMag_.fill(0.0f);
+        kEnvL_.fill(0.0);
+        kEnvR_.fill(0.0);
+        barkMain_.fill(0.0f);
+        barkKey_.fill(0.0f);
+        barkGainDb_.fill(0.0f);
+        barkPart_.fill(0.0f);
+        barkColl_.fill(0.0f);
+        pos_ = 0;
+        hopCounter_ = 0;
+        histIdx_ = 0;
+        keyEnv_ = 0.0f;
+        collisionPeak_ = 0.0f;
+        centroid_ = 0.0f;
+        flux_ = 0.0f;
+    }
+
+    int fftSize() const noexcept HBA_NONBLOCKING { return size_; }
+
+    void processSample(float mL, float mR, float kL, float kR, const ForceFieldFrameParams& fp, float& yL,
+                       float& yR) noexcept HBA_NONBLOCKING {
+        const auto p = static_cast<std::size_t>(pos_);
+        yL = outL_[p];
+        yR = outR_[p];
+        outL_[p] = 0.0f;
+        outR_[p] = 0.0f;
+
+        inML_[p] = std::isfinite(mL) ? mL : 0.0f;
+        inMR_[p] = std::isfinite(mR) ? mR : 0.0f;
+        inKL_[p] = std::isfinite(kL) ? kL : 0.0f;
+        inKR_[p] = std::isfinite(kR) ? kR : 0.0f;
+
+        pos_ = (pos_ + 1) & mask_;
+        ++hopCounter_;
+        if (hopCounter_ < hop_)
+            return;
+        hopCounter_ = 0;
+
+        processHop(fp);
+    }
+
+    const std::array<float, kBarkCount>& barkMain() const noexcept HBA_NONBLOCKING { return barkMain_; }
+    const std::array<float, kBarkCount>& barkKey() const noexcept HBA_NONBLOCKING { return barkKey_; }
+    const std::array<float, kBarkCount>& barkGainDb() const noexcept HBA_NONBLOCKING { return barkGainDb_; }
+    const std::array<float, kBarkCount>& barkPart() const noexcept HBA_NONBLOCKING { return barkPart_; }
+    const std::array<float, kBarkCount>& barkCollision() const noexcept HBA_NONBLOCKING { return barkColl_; }
+    float keyEnv() const noexcept HBA_NONBLOCKING { return keyEnv_; }
+    float collisionPeak() const noexcept HBA_NONBLOCKING { return collisionPeak_; }
+    float centroid() const noexcept HBA_NONBLOCKING { return centroid_; }
+    float flux() const noexcept HBA_NONBLOCKING { return flux_; }
+
+  private:
+    void processHop(const ForceFieldFrameParams& fp) noexcept HBA_NONBLOCKING {
+        // 1. Window & Forward Stereo FFT for Main and Key.
+        for (int i = 0; i < size_; ++i) {
+            const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
+            const float w = anaWin_[static_cast<std::size_t>(i)];
+            timeL_[static_cast<std::size_t>(i)] = inML_[idx] * w;
+            timeR_[static_cast<std::size_t>(i)] = inMR_[idx] * w;
+        }
+        fft_.forwardStereo(timeL_.data(), timeR_.data(), reML_.data(), imML_.data(), reMR_.data(), imMR_.data(),
+                           scratchRe_.data(), scratchIm_.data());
+
+        for (int i = 0; i < size_; ++i) {
+            const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
+            const float w = anaWin_[static_cast<std::size_t>(i)];
+            timeL_[static_cast<std::size_t>(i)] = inKL_[idx] * w;
+            timeR_[static_cast<std::size_t>(i)] = inKR_[idx] * w;
+        }
+        fft_.forwardStereo(timeL_.data(), timeR_.data(), reKL_.data(), imKL_.data(), reKR_.data(), imKR_.data(),
+                           scratchRe_.data(), scratchIm_.data());
+
+        // 2. Store Main magnitude frame into 9-frame STN ring + compute centroid/flux + single-pass keySumSq.
+        auto& curMag = magHist_[static_cast<std::size_t>(histIdx_)];
+        double magSum = 0.0;
+        double weightedHz = 0.0;
+        double fluxSum = 0.0;
+        double keyPowTotal = 0.0;
+        for (int k = 0; k < numBins_; ++k) {
+            const auto ku = static_cast<std::size_t>(k);
+            const float m2L = reML_[ku] * reML_[ku] + imML_[ku] * imML_[ku];
+            const float m2R = reMR_[ku] * reMR_[ku] + imMR_[ku] * imMR_[ku];
+            const float m = std::sqrt(0.5f * (m2L + m2R));
+            curMag[ku] = m;
+            if (k > 0 && k < numBins_ - 1) {
+                magSum += static_cast<double>(m);
+                weightedHz += static_cast<double>(m) * binHz_[ku];
+                const float diff = m - prevMag_[ku];
+                if (diff > 0.0f)
+                    fluxSum += static_cast<double>(diff);
+                keyPowTotal +=
+                    0.5 * (static_cast<double>(reKL_[ku]) * reKL_[ku] + static_cast<double>(imKL_[ku]) * imKL_[ku] +
+                           static_cast<double>(reKR_[ku]) * reKR_[ku] + static_cast<double>(imKR_[ku]) * imKR_[ku]);
+            }
+            prevMag_[ku] = m;
+        }
+        if (magSum > 1.0e-5) {
+            const double cHz = weightedHz / magSum;
+            const double cNorm =
+                std::clamp((std::log2(std::max(cHz, 60.0)) - std::log2(60.0)) / std::log2(14000.0 / 60.0), 0.0, 1.0);
+            centroid_ += 0.25f * (static_cast<float>(cNorm) - centroid_);
+            const double fNorm = std::clamp(fluxSum / (magSum + 1.0e-5), 0.0, 1.0);
+            flux_ += 0.35f * (static_cast<float>(fNorm) - flux_);
+        } else {
+            centroid_ *= 0.90f;
+            flux_ *= 0.80f;
+        }
+
+        const bool stnTrimsActive =
+            (std::abs(fp.sineGainLin - 1.0) > 1.0e-4 || std::abs(fp.transGainLin - 1.0) > 1.0e-4 ||
+             std::abs(fp.noiseGainLin - 1.0) > 1.0e-4);
+        const bool stnWeightsUniform =
+            (std::abs(fp.sineWeight - 1.0) < 1.0e-4 && std::abs(fp.transWeight - 1.0) < 1.0e-4 &&
+             std::abs(fp.noiseWeight - 1.0) < 1.0e-4);
+        const bool fieldActive = (std::abs(fp.force) > 1.0e-4 || fp.parting > 1.0e-4);
+        const bool needStn = stnTrimsActive || (fieldActive && !stnWeightsUniform);
+
+        // 3. 3-Way Fuzzy STN raised-cosine masks (mS + mT + mN == 1.000000 identically).
+        if (needStn) {
+            const float focus = static_cast<float>(fp.stnFocus);
+            for (int k = 0; k < numBins_; ++k) {
+                const auto ku = static_cast<std::size_t>(k);
+                std::array<float, kHistFrames> hVals{};
+                for (int t = 0; t < kHistFrames; ++t)
+                    hVals[static_cast<std::size_t>(t)] = magHist_[static_cast<std::size_t>(t)][ku];
+                const float mH = median9(hVals);
+
+                std::array<float, kHistFrames> vVals{};
+                for (int dk = -4; dk <= 4; ++dk) {
+                    const int kk = std::clamp(k + dk, 0, numBins_ - 1);
+                    vVals[static_cast<std::size_t>(dk + 4)] = curMag[static_cast<std::size_t>(kk)];
+                }
+                const float mV = median9(vVals);
+                const auto masks = law::stnFuzzyMasks(mH, mV, focus);
+                mS_[ku] = masks[0];
+                mT_[ku] = masks[1];
+                mN_[ku] = masks[2];
+            }
+        }
+        histIdx_ = (histIdx_ + 1) % kHistFrames;
+
+        // 4. 24-Band Bark Spectral Analysis (Parseval-calibrated RMS, disjoint bins, FFT-size invariant!).
+        const double hopSec = static_cast<double>(hop_) / sr_;
+        const double atkAlpha = hba::dsp::onePoleCoef(std::clamp(fp.attackMs, 0.5, 80.0) * 0.001, hopSec);
+        const double relAlpha = hba::dsp::onePoleCoef(std::clamp(fp.releaseMs, 15.0, 600.0) * 0.001, hopSec);
+        const double sensLin = hba::dsp::dbToGain(std::clamp(fp.sensitivityDb, -36.0, 24.0));
+
+        std::array<double, kBarkCount> rawPressL{};
+        std::array<double, kBarkCount> rawPressR{};
+        std::array<double, kBarkCount> barkPan{};
+        std::array<double, kBarkCount> barkFocus{};
+        std::array<double, kBarkCount> preBarkPow{};
+
+        for (int b = 0; b < kBarkCount; ++b) {
+            const auto bu = static_cast<std::size_t>(b);
+            double mPow = 0.0;
+            double kPowL = 0.0;
+            double kPowR = 0.0;
+            for (int k = barkStart_[bu]; k <= barkEnd_[bu]; ++k) {
+                const auto ku = static_cast<std::size_t>(k);
+                mPow += 0.5 * (static_cast<double>(reML_[ku]) * reML_[ku] + static_cast<double>(imML_[ku]) * imML_[ku] +
+                               static_cast<double>(reMR_[ku]) * reMR_[ku] + static_cast<double>(imMR_[ku]) * imMR_[ku]);
+                kPowL += static_cast<double>(reKL_[ku]) * reKL_[ku] + static_cast<double>(imKL_[ku]) * imKL_[ku];
+                kPowR += static_cast<double>(reKR_[ku]) * reKR_[ku] + static_cast<double>(imKR_[ku]) * imKR_[ku];
+            }
+            preBarkPow[bu] = mPow;
+            const double mRms = std::sqrt(mPow) * parsevalScale_;
+            const double kRmsL = std::sqrt(kPowL) * parsevalScale_;
+            const double kRmsR = std::sqrt(kPowR) * parsevalScale_;
+
+            kEnvL_[bu] += (kRmsL > kEnvL_[bu] ? atkAlpha : relAlpha) * (kRmsL - kEnvL_[bu]);
+            kEnvR_[bu] += (kRmsR > kEnvR_[bu] ? atkAlpha : relAlpha) * (kRmsR - kEnvR_[bu]);
+
+            const double link = std::clamp(fp.stereoLink, 0.0, 1.0);
+            const double kMean = 0.5 * (kEnvL_[bu] + kEnvR_[bu]);
+            const double detL = kEnvL_[bu] + link * (kMean - kEnvL_[bu]);
+            const double detR = kEnvR_[bu] + link * (kMean - kEnvR_[bu]);
+
+            const double centerHz = law::kBarkCentersHz[bu];
+            const double fMask = law::focusBandMask(centerHz, fp.focusLowHz, fp.focusHighHz, sr_);
+            const double tGain = law::keyTiltGain(centerHz, fp.keyTiltDb);
+            barkFocus[bu] = fMask;
+
+            const double sL = detL * sensLin * tGain;
+            const double sR = detR * sensLin * tGain;
+            // Studio-calibrated C^inf Hill-2 Bark detector (knee 0.032 ~= -30 dBFS/band):
+            // dead-clean sidelobe rejection (s^2) + immediate 55..85% response on -18..-12 dBFS mixes!
+            constexpr double kKneeSq = 0.032 * 0.032;
+            const double sL2 = sL * sL;
+            const double sR2 = sR * sR;
+            rawPressL[bu] = fMask * (sL2 / (sL2 + kKneeSq));
+            rawPressR[bu] = fMask * (sR2 / (sR2 + kKneeSq));
+            barkPan[bu] = (kEnvR_[bu] - kEnvL_[bu]) / (kEnvL_[bu] + kEnvR_[bu] + 1.0e-6);
+
+            const auto toVis = [](double rms) noexcept HBA_NONBLOCKING -> float {
+                const double db = 20.0 * std::log10(std::max(rms, 1.0e-4));
+                return static_cast<float>(std::clamp((db + 60.0) / 60.0, 0.0, 1.0));
+            };
+            barkMain_[bu] += 0.35f * (toVis(mRms) - barkMain_[bu]);
+            barkKey_[bu] += 0.35f * (toVis(kMean) - barkKey_[bu]);
+        }
+
+        // Neighbor spread across adjacent Bark bands.
+        const double sp = std::clamp(fp.spread, 0.0, 1.0);
+        const double sideW = 0.30 * sp;
+        const double midW = 1.0 - 2.0 * sideW;
+        std::array<double, kBarkCount> pressL{};
+        std::array<double, kBarkCount> pressR{};
+        double peakColl = 0.0;
+
+        for (int b = 0; b < kBarkCount; ++b) {
+            const auto bu = static_cast<std::size_t>(b);
+            const auto bPrev = static_cast<std::size_t>(std::max(0, b - 1));
+            const auto bNext = static_cast<std::size_t>(std::min(kBarkCount - 1, b + 1));
+            pressL[bu] = std::clamp(midW * rawPressL[bu] + sideW * (rawPressL[bPrev] + rawPressL[bNext]), 0.0, 1.0);
+            pressR[bu] = std::clamp(midW * rawPressR[bu] + sideW * (rawPressR[bPrev] + rawPressR[bNext]), 0.0, 1.0);
+            const double pMean = 0.5 * (pressL[bu] + pressR[bu]);
+            const double coll = std::clamp(pMean * (0.35 + 0.65 * static_cast<double>(barkMain_[bu])), 0.0, 1.0);
+            barkColl_[bu] += 0.35f * (static_cast<float>(coll) - barkColl_[bu]);
+            peakColl = std::max(peakColl, pMean);
+        }
+
+        const double keyRmsTotal = std::sqrt(keyPowTotal) * parsevalScale_;
+        const double kEnvTarget = std::clamp(keyRmsTotal * sensLin * 2.2, 0.0, 1.0);
+        keyEnv_ += 0.30f * (static_cast<float>(kEnvTarget) - keyEnv_);
+        collisionPeak_ += 0.30f * (static_cast<float>(peakColl) - collisionPeak_);
+
+        std::array<double, kBarkCount> barkPartAccum{};
+        std::array<int, kBarkCount> barkPartCount{};
+
+        // 5. Per-Bin Acoustic Force-Field Modification (exact bit-identity when force==0 && parting==0 && trims==0).
+        if (fieldActive || stnTrimsActive) {
+            const double mFloorRef = 0.02 * fftRefScale_;
+            for (int k = 1; k < numBins_ - 1; ++k) {
+                const auto ku = static_cast<std::size_t>(k);
+                const std::size_t b0 = binBarkLo_[ku];
+                const std::size_t b1 = binBarkHi_[ku];
+                const double t = static_cast<double>(binBarkFrac_[ku]);
+
+                const double pL = pressL[b0] + t * (pressL[b1] - pressL[b0]);
+                const double pR = pressR[b0] + t * (pressR[b1] - pressR[b0]);
+                const double pMean = 0.5 * (pL + pR);
+                const double pan = barkPan[b0] + t * (barkPan[b1] - barkPan[b0]);
+                const double fMask = barkFocus[b0] + t * (barkFocus[b1] - barkFocus[b0]);
+                const double barkNorm = (static_cast<double>(b0) + t) / static_cast<double>(kBarkCount - 1);
+
+                double wStn = 1.0;
+                double gStn = 1.0;
+                if (needStn) {
+                    const double sM = static_cast<double>(mS_[ku]);
+                    const double tM = static_cast<double>(mT_[ku]);
+                    const double nM = static_cast<double>(mN_[ku]);
+                    wStn = std::clamp(sM * fp.sineWeight + tM * fp.transWeight + nM * fp.noiseWeight, 0.0, 1.0);
+                    gStn = sM * fp.sineGainLin + tM * fp.transGainLin + nM * fp.noiseGainLin;
+                }
+
+                double rl = static_cast<double>(reML_[ku]);
+                double il = static_cast<double>(imML_[ku]);
+                double rr = static_cast<double>(reMR_[ku]);
+                double ir = static_cast<double>(imMR_[ku]);
+
+                // Mid / Side complex decomposition (exact invertible L=M+S, R=M-S).
+                double mRe = 0.5 * (rl + rr);
+                double mIm = 0.5 * (il + ir);
+                double sRe = 0.5 * (rl - rr);
+                double sIm = 0.5 * (il - ir);
+
+                // A) Stereo-Azimuth Spectral Parting (energy-conserving quadrature Mid->Side rotation).
+                double appliedPart = 0.0;
+                if (fp.parting > 1.0e-4 && pMean > 1.0e-5) {
+                    const double pMask = law::partingFreqMask(binHz_[ku], fp.partFreqHz);
+                    const double slopeW = law::partingSlopeWeight(barkNorm, fp.partSlope);
+                    const double pAmt = std::clamp(fp.parting * pMean * pMask * slopeW * wStn, 0.0, 1.0);
+                    appliedPart = pAmt;
+
+                    if (pAmt > 1.0e-5) {
+                        if (fp.partMode == PartMode::centerOut) {
+                            const double theta = pAmt * (0.47 * kPi);
+                            const double cT = std::cos(theta);
+                            const double sT = std::sin(theta) * std::clamp(fp.partWidth, 0.0, 2.0);
+                            const double addSRe = sT * (-mIm);
+                            const double addSIm = sT * (mRe);
+                            mRe *= cT;
+                            mIm *= cT;
+                            sRe += addSRe;
+                            sIm += addSIm;
+                        } else if (fp.partMode == PartMode::keyPan) {
+                            // C^1-smooth crossfade between quadrature Center Out (|pan|<=0.05) and opposite-side
+                            // azimuth push (|pan|>=0.35) — zero discontinuity near center!
+                            const double centerBlend = smoothstep01(0.35, 0.05, std::abs(pan));
+                            const double panBlend = 1.0 - centerBlend;
+
+                            // 1. Center Out branch
+                            double coMRe = mRe, coMIm = mIm, coSRe = sRe, coSIm = sIm;
+                            if (centerBlend > 1.0e-4) {
+                                const double theta = pAmt * centerBlend * (0.47 * kPi);
+                                const double cT = std::cos(theta);
+                                const double sT = std::sin(theta) * std::clamp(fp.partWidth, 0.0, 2.0);
+                                coSRe += sT * (-coMIm);
+                                coSIm += sT * (coMRe);
+                                coMRe *= cT;
+                                coMIm *= cT;
+                            }
+                            // 2. Opposite-pan L/R push branch
+                            double pLRe = coMRe + coSRe;
+                            double pLIm = coMIm + coSIm;
+                            double pRRe = coMRe - coSRe;
+                            double pRIm = coMIm - coSIm;
+                            if (panBlend > 1.0e-4) {
+                                const double opp = -std::clamp(pan, -1.0, 1.0);
+                                const double shift = pAmt * panBlend * std::clamp(fp.partWidth, 0.0, 2.0) * 0.65;
+                                const double gL = std::clamp(1.0 - shift * opp, 0.18, 1.65);
+                                const double gR = std::clamp(1.0 + shift * opp, 0.18, 1.65);
+                                pLRe *= gL;
+                                pLIm *= gL;
+                                pRRe *= gR;
+                                pRIm *= gR;
+                            }
+                            mRe = 0.5 * (pLRe + pRRe);
+                            mIm = 0.5 * (pLIm + pRIm);
+                            sRe = 0.5 * (pLRe - pRRe);
+                            sIm = 0.5 * (pLIm - pRIm);
+                        } else if (fp.partMode == PartMode::midOnly) {
+                            const double midCarve = std::clamp(1.0 - 0.80 * pAmt, 0.15, 1.0);
+                            mRe *= midCarve;
+                            mIm *= midCarve;
+                        } else if (fp.partMode == PartMode::sideOnly) {
+                            // Open stereo Side cleanly (under Repel, force acts on Side separately below only when
+                            // force!=0).
+                            const double sideBoost = 1.0 + 0.65 * pAmt * std::clamp(fp.partWidth, 0.0, 2.0);
+                            sRe *= sideBoost;
+                            sIm *= sideBoost;
+                        }
+                    }
+                }
+                barkPartAccum[b0] += appliedPart;
+                ++barkPartCount[b0];
+
+                // B) Bipolar Repel (-) vs Sympathetic Attract (+) Magnitude & Harmonic Coupling.
+                // Mid Only & Side Only consistently target their respective component under BOTH Repel AND Attract!
+                double gainL = gStn;
+                double gainR = gStn;
+                if (fp.force < -1.0e-4) {
+                    const double rL = (-fp.force) * pL * wStn;
+                    const double rR = (-fp.force) * pR * wStn;
+                    const double gL = hba::dsp::dbToGain(fp.duckFloorDb * rL);
+                    const double gR = hba::dsp::dbToGain(fp.duckFloorDb * rR);
+                    if (fp.partMode == PartMode::midOnly) {
+                        const double gM = 0.5 * (gL + gR);
+                        mRe *= gM;
+                        mIm *= gM;
+                    } else if (fp.partMode == PartMode::sideOnly) {
+                        const double gS = 0.5 * (gL + gR);
+                        sRe *= gS;
+                        sIm *= gS;
+                    } else {
+                        gainL *= gL;
+                        gainR *= gR;
+                    }
+                } else if (fp.force > 1.0e-4) {
+                    const double aL = fp.force * pL * wStn;
+                    const double aR = fp.force * pR * wStn;
+                    const double gL = hba::dsp::dbToGain(fp.attractCeilDb * aL);
+                    const double gR = hba::dsp::dbToGain(fp.attractCeilDb * aR);
+                    if (fp.partMode == PartMode::midOnly) {
+                        const double gM = 0.5 * (gL + gR);
+                        mRe *= gM;
+                        mIm *= gM;
+                    } else if (fp.partMode == PartMode::sideOnly) {
+                        const double gS = 0.5 * (gL + gR);
+                        sRe *= gS;
+                        sIm *= gS;
+                    } else {
+                        gainL *= gL;
+                        gainR *= gR;
+                    }
+
+                    // Sympathetic Magnet Glue: draw stereo width toward Key azimuth when attracting.
+                    if (fp.magnetGlue > 1.0e-4 && fp.partMode != PartMode::sideOnly) {
+                        const double glueShrink = std::clamp(1.0 - 0.55 * fp.force * fp.magnetGlue * pMean, 0.25, 1.0);
+                        sRe *= glueShrink;
+                        sIm *= glueShrink;
+                    }
+                }
+
+                rl = (mRe + sRe) * gainL;
+                il = (mIm + sIm) * gainL;
+                rr = (mRe - sRe) * gainR;
+                ir = (mIm - sIm) * gainR;
+
+                // Sympathetic Magnet Harmonics: soft-gated & bounded (+<=7 dB) so quiet Main noise floor NEVER hisses!
+                if (fp.force > 1.0e-4 && fp.magnetHarm > 1.0e-4 && pMean > 1.0e-4) {
+                    const double kMagL = std::hypot(static_cast<double>(reKL_[ku]), static_cast<double>(imKL_[ku]));
+                    const double kMagR = std::hypot(static_cast<double>(reKR_[ku]), static_cast<double>(imKR_[ku]));
+                    const double mMagL = std::hypot(rl, il);
+                    const double mMagR = std::hypot(rr, ir);
+                    const double blend = 0.30 * fp.force * fp.magnetHarm * pMean * fMask * wStn;
+                    if (mMagL > 1.0e-7) {
+                        const double gateL = mMagL / (mMagL + mFloorRef);
+                        const double symL = std::min(blend * std::sqrt(kMagL * mMagL), 1.25 * mMagL) * gateL;
+                        rl += symL * (rl / mMagL);
+                        il += symL * (il / mMagL);
+                    }
+                    if (mMagR > 1.0e-7) {
+                        const double gateR = mMagR / (mMagR + mFloorRef);
+                        const double symR = std::min(blend * std::sqrt(kMagR * mMagR), 1.25 * mMagR) * gateR;
+                        rr += symR * (rr / mMagR);
+                        ir += symR * (ir / mMagR);
+                    }
+                }
+
+                reML_[ku] = static_cast<float>(rl);
+                imML_[ku] = static_cast<float>(il);
+                reMR_[ku] = static_cast<float>(rr);
+                imMR_[ku] = static_cast<float>(ir);
+            }
+        }
+
+        // 6. Measure HONEST per-Bark gain change (actual post/pre bin RMS ratio!) & actual applied parting!
+        for (int b = 0; b < kBarkCount; ++b) {
+            const auto bu = static_cast<std::size_t>(b);
+            double postPow = 0.0;
+            for (int k = barkStart_[bu]; k <= barkEnd_[bu]; ++k) {
+                const auto ku = static_cast<std::size_t>(k);
+                postPow +=
+                    0.5 * (static_cast<double>(reML_[ku]) * reML_[ku] + static_cast<double>(imML_[ku]) * imML_[ku] +
+                           static_cast<double>(reMR_[ku]) * reMR_[ku] + static_cast<double>(imMR_[ku]) * imMR_[ku]);
+            }
+            double actualDb = 0.0;
+            if (preBarkPow[bu] > 1.0e-10) {
+                const double ratio = std::sqrt(postPow / preBarkPow[bu]);
+                actualDb = std::clamp(20.0 * std::log10(std::max(ratio, 1.0e-4)), -36.0, 12.0);
+            }
+            barkGainDb_[bu] += 0.35f * (static_cast<float>(actualDb) - barkGainDb_[bu]);
+
+            const double actualPart =
+                barkPartCount[bu] > 0 ? (barkPartAccum[bu] / static_cast<double>(barkPartCount[bu])) : 0.0;
+            barkPart_[bu] += 0.35f * (static_cast<float>(std::clamp(actualPart, 0.0, 1.0)) - barkPart_[bu]);
+        }
+
+        // 7. Inverse Stereo FFT + 4x Hann^2 COLA Overlap-Add.
+        fft_.inverseStereo(reML_.data(), imML_.data(), reMR_.data(), imMR_.data(), timeL_.data(), timeR_.data());
+        for (int i = 0; i < size_; ++i) {
+            const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
+            const float sw = synWin_[static_cast<std::size_t>(i)];
+            outL_[idx] += timeL_[static_cast<std::size_t>(i)] * sw;
+            outR_[idx] += timeR_[static_cast<std::size_t>(i)] * sw;
+        }
+    }
+
+    hba::dsp::RealFft<kMaxN> fft_{};
+    double sr_ = 48000.0;
+    double hzPerBin_ = 48000.0 / 2048.0;
+    double parsevalScale_ = 1.0;
+    double fftRefScale_ = 512.0;
+    int size_ = 2048;
+    int hop_ = 512;
+    int mask_ = 2047;
+    int numBins_ = 1025;
+    int pos_ = 0;
+    int hopCounter_ = 0;
+    int histIdx_ = 0;
+
+    std::array<float, kMaxN> anaWin_{};
+    std::array<float, kMaxN> synWin_{};
+    std::array<float, kMaxN> inML_{};
+    std::array<float, kMaxN> inMR_{};
+    std::array<float, kMaxN> inKL_{};
+    std::array<float, kMaxN> inKR_{};
+    std::array<float, kMaxN> outL_{};
+    std::array<float, kMaxN> outR_{};
+
+    std::array<float, kMaxN> timeL_{};
+    std::array<float, kMaxN> timeR_{};
+    std::array<float, kMaxN> scratchRe_{};
+    std::array<float, kMaxN> scratchIm_{};
+
+    std::array<float, kMaxBins> reML_{};
+    std::array<float, kMaxBins> imML_{};
+    std::array<float, kMaxBins> reMR_{};
+    std::array<float, kMaxBins> imMR_{};
+    std::array<float, kMaxBins> reKL_{};
+    std::array<float, kMaxBins> imKL_{};
+    std::array<float, kMaxBins> reKR_{};
+    std::array<float, kMaxBins> imKR_{};
+
+    std::array<std::array<float, kMaxBins>, kHistFrames> magHist_{};
+    std::array<float, kMaxBins> prevMag_{};
+    std::array<float, kMaxBins> mS_{};
+    std::array<float, kMaxBins> mT_{};
+    std::array<float, kMaxBins> mN_{};
+
+    std::array<double, kMaxBins> binHz_{};
+    std::array<std::uint8_t, kMaxBins> binBarkLo_{};
+    std::array<std::uint8_t, kMaxBins> binBarkHi_{};
+    std::array<float, kMaxBins> binBarkFrac_{};
+
+    std::array<int, kBarkCount> barkStart_{};
+    std::array<int, kBarkCount> barkEnd_{};
+    std::array<double, kBarkCount> kEnvL_{};
+    std::array<double, kBarkCount> kEnvR_{};
+
+    std::array<float, kBarkCount> barkMain_{};
+    std::array<float, kBarkCount> barkKey_{};
+    std::array<float, kBarkCount> barkGainDb_{};
+    std::array<float, kBarkCount> barkPart_{};
+    std::array<float, kBarkCount> barkColl_{};
+
+    float keyEnv_ = 0.0f;
+    float collisionPeak_ = 0.0f;
+    float centroid_ = 0.0f;
+    float flux_ = 0.0f;
+};
+
+// -----------------------------------------------------------------------------
+// Paired Studio Audition Synthesizer (Simultaneous Main Stem + Key Partner!)
+// -----------------------------------------------------------------------------
+struct PairedAuditionSynth {
+    double sr = 48000.0;
+    double phMain1 = 0.0;
+    double phMain2 = 0.0;
+    double phMain3 = 0.0;
+    double phSub = 0.0;
+    double phKey1 = 0.0;
+    double phKey2 = 0.0;
+    std::array<double, 4> padPh{};
+    std::uint32_t rng = 0x2468ace1u;
+    hba::dsp::SvfState lpL{}, lpR{};
+    hba::dsp::SvfState form1{}, form2{}, form3{};
+    hba::dsp::SvfState keyHpL{}, keyHpR{};
+
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
+        sr = std::max(sampleRate, 8000.0);
+        reset();
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        phMain1 = phMain2 = phMain3 = phSub = phKey1 = phKey2 = 0.0;
+        padPh.fill(0.0);
+        rng = 0x2468ace1u;
+        lpL.reset();
+        lpR.reset();
+        form1.reset();
+        form2.reset();
+        form3.reset();
+        keyHpL.reset();
+        keyHpR.reset();
+    }
+
+    double nextNoise() noexcept HBA_NONBLOCKING {
+        rng = rng * 1664525u + 1013904223u;
+        return static_cast<double>(static_cast<std::int32_t>(rng)) * (1.0 / 2147483648.0);
+    }
+
+    void processSample(AuditionScene scene, double barBeat, double bpm, float& mainL, float& mainR, float& keyL,
+                       float& keyR) noexcept HBA_NONBLOCKING {
+        mainL = mainR = keyL = keyR = 0.0f;
+        if (scene == AuditionScene::off)
+            return;
+
+        const double dt = 1.0 / sr;
+        const double beatIn2Bars = std::fmod(std::max(0.0, barBeat), 8.0);
+        const double beatInBar = std::fmod(beatIn2Bars, 4.0);
+        const double secPerBeat = 60.0 / std::clamp(bpm, 40.0, 260.0);
+
+        switch (scene) {
+        case AuditionScene::kickSub: {
+            constexpr std::array<double, 4> kNotes{33.0, 33.0, 31.0, 36.0};
+            const int noteIdx = std::clamp(static_cast<int>(beatIn2Bars * 0.5), 0, 3);
+            const double f0 = midiToHz(kNotes[static_cast<std::size_t>(noteIdx)]);
+            phSub += f0 * dt;
+            phMain1 += f0 * 0.996 * dt;
+            phMain2 += f0 * 1.004 * dt;
+            phSub -= std::floor(phSub);
+            phMain1 -= std::floor(phMain1);
+            phMain2 -= std::floor(phMain2);
+
+            const double subWave = std::sin(kTwoPi * phSub + (135.0 * kPi / 180.0));
+            const double sawL = 2.0 * phMain1 - 1.0;
+            const double sawR = 2.0 * phMain2 - 1.0;
+            const double cut = 280.0 + 950.0 * (0.5 + 0.5 * std::sin(kTwoPi * beatIn2Bars * 0.25));
+            const auto cLp = hba::dsp::SvfCoefs::make(cut, 1.8, sr);
+            const double growlL = lpL.lowpass(cLp, std::tanh(1.5 * (0.65 * sawL + 0.35 * sawR)));
+            const double growlR = lpR.lowpass(cLp, std::tanh(1.5 * (0.35 * sawL + 0.65 * sawR)));
+            mainL = static_cast<float>(0.44 * subWave + 0.26 * growlL);
+            mainR = static_cast<float>(0.44 * subWave + 0.26 * growlR);
+
+            const double stepF = beatInBar * 4.0;
+            const int step = std::clamp(static_cast<int>(std::floor(stepF)), 0, 15);
+            const double age = (stepF - static_cast<double>(step)) * (secPerBeat * 0.25);
+            if (step == 0 || step == 6 || step == 10) {
+                const double env = std::exp(-age / 0.095);
+                const double fKick = 55.0 + 165.0 * std::exp(-age / 0.013);
+                phKey1 += fKick * dt;
+                phKey1 -= std::floor(phKey1);
+                const double kClick = std::exp(-age / 0.004) * nextNoise() * 0.20;
+                const double kSig = std::tanh(1.4 * env * std::sin(kTwoPi * phKey1)) * 0.56 + kClick;
+                keyL = static_cast<float>(kSig);
+                keyR = static_cast<float>(kSig);
+            }
+            break;
+        }
+        case AuditionScene::vocalPad: {
+            constexpr std::array<double, 4> kChord{57.0, 60.0, 64.0, 67.0};
+            double padL = 0.0;
+            double padR = 0.0;
+            for (std::size_t i = 0; i < 4; ++i) {
+                const double f = midiToHz(kChord[i]);
+                padPh[i] += f * (1.0 + 0.002 * (static_cast<double>(i) - 1.5)) * dt;
+                padPh[i] -= std::floor(padPh[i]);
+                const double saw = 2.0 * padPh[i] - 1.0;
+                const double tri = 1.0 - 4.0 * std::abs(padPh[i] - 0.5);
+                const double voice = 0.55 * saw + 0.45 * tri;
+                const double panL = (i % 2 == 0) ? 0.60 : 0.45;
+                const double panR = (i % 2 == 0) ? 0.45 : 0.60;
+                padL += voice * panL;
+                padR += voice * panR;
+            }
+            const auto cPad = hba::dsp::SvfCoefs::make(3800.0, 0.85, sr);
+            mainL = static_cast<float>(0.24 * lpL.lowpass(cPad, padL));
+            mainR = static_cast<float>(0.24 * lpR.lowpass(cPad, padR));
+
+            constexpr std::array<double, 8> kMel{69.0, 72.0, 71.0, 67.0, 69.0, 74.0, 72.0, 69.0};
+            const double slotF = beatIn2Bars;
+            const int slot = std::clamp(static_cast<int>(std::floor(slotF)), 0, 7);
+            const double age = (slotF - static_cast<double>(slot)) * secPerBeat;
+            const double vEnv = (1.0 - std::exp(-age / 0.018)) * std::exp(-age / 0.34);
+            const double fVox =
+                midiToHz(kMel[static_cast<std::size_t>(slot)]) * (1.0 + 0.008 * std::sin(kTwoPi * 5.4 * age));
+            phKey1 += fVox * dt;
+            phKey1 -= std::floor(phKey1);
+            const double glottal = (2.0 * phKey1 - 1.0) + 0.14 * nextNoise();
+            const double f1 =
+                form1.bandpass(hba::dsp::SvfCoefs::make(720.0 + 180.0 * std::sin(beatIn2Bars), 4.5, sr), glottal);
+            const double f2 =
+                form2.bandpass(hba::dsp::SvfCoefs::make(1480.0 + 320.0 * std::cos(beatIn2Bars), 5.5, sr), glottal);
+            const double f3 = form3.bandpass(hba::dsp::SvfCoefs::make(2850.0, 6.0, sr), glottal);
+            const double vox = vEnv * (0.55 * f1 + 0.50 * f2 + 0.30 * f3);
+            keyL = static_cast<float>(vox);
+            keyR = static_cast<float>(vox);
+            break;
+        }
+        case AuditionScene::snareSynth: {
+            constexpr std::array<double, 4> kArp{50.0, 57.0, 62.0, 65.0};
+            const double stepF = beatInBar * 4.0;
+            const int step = std::clamp(static_cast<int>(std::floor(stepF)), 0, 15);
+            const double age = (stepF - static_cast<double>(step)) * (secPerBeat * 0.25);
+            const double fArp = midiToHz(kArp[static_cast<std::size_t>(step % 4)]);
+            phMain1 += fArp * dt;
+            phMain2 += fArp * 1.005 * dt;
+            phMain3 += (fArp * 0.5) * dt;
+            phMain1 -= std::floor(phMain1);
+            phMain2 -= std::floor(phMain2);
+            phMain3 -= std::floor(phMain3);
+
+            const double stabEnv = 0.45 + 0.55 * std::exp(-age / 0.11);
+            const double sL =
+                stabEnv * (0.50 * (2.0 * phMain1 - 1.0) + 0.35 * (2.0 * phMain2 - 1.0) + 0.35 * (2.0 * phMain3 - 1.0));
+            const double sR =
+                stabEnv * (0.35 * (2.0 * phMain1 - 1.0) + 0.50 * (2.0 * phMain2 - 1.0) + 0.35 * (2.0 * phMain3 - 1.0));
+            const auto cSyn = hba::dsp::SvfCoefs::make(4800.0, 1.1, sr);
+            mainL = static_cast<float>(0.36 * lpL.lowpass(cSyn, sL));
+            mainR = static_cast<float>(0.36 * lpR.lowpass(cSyn, sR));
+
+            const bool mainSn = (step == 4 || step == 12);
+            const bool ghostSn = (step == 7 || step == 15);
+            if (mainSn || ghostSn) {
+                const double gain = mainSn ? 0.62 : 0.25;
+                const double bEnv = std::exp(-age / (mainSn ? 0.068 : 0.030));
+                const double wEnv = std::exp(-age / (mainSn ? 0.115 : 0.045));
+                phKey1 += (195.0 + 115.0 * std::exp(-age / 0.009)) * dt;
+                phKey1 -= std::floor(phKey1);
+                const double body = bEnv * std::sin(kTwoPi * phKey1);
+                const auto cW = hba::dsp::SvfCoefs::make(2400.0, 0.85, sr);
+                const double wireL = wEnv * keyHpL.highpass(cW, nextNoise());
+                const double wireR = wEnv * keyHpR.highpass(cW, nextNoise());
+                keyL = static_cast<float>(gain * (0.65 * body + 0.72 * wireL));
+                keyR = static_cast<float>(gain * (0.65 * body + 0.72 * wireR));
+            }
+            break;
+        }
+        case AuditionScene::breakReese: {
+            constexpr std::array<double, 4> kNotes{29.0, 32.0, 31.0, 27.0};
+            const int nIdx = std::clamp(static_cast<int>(beatIn2Bars * 0.5), 0, 3);
+            const double f0 = midiToHz(kNotes[static_cast<std::size_t>(nIdx)]);
+            phMain1 += f0 * 0.993 * dt;
+            phMain2 += f0 * 1.007 * dt;
+            phSub += f0 * dt;
+            phMain1 -= std::floor(phMain1);
+            phMain2 -= std::floor(phMain2);
+            phSub -= std::floor(phSub);
+            const double sub = std::sin(kTwoPi * phSub + (115.0 * kPi / 180.0));
+            const double lfo = 0.5 + 0.5 * std::sin(kTwoPi * beatIn2Bars * 0.25);
+            const auto cReese = hba::dsp::SvfCoefs::make(320.0 + 2100.0 * lfo * lfo, 2.0, sr);
+            const double rL = std::tanh(1.6 * (0.55 * (2.0 * phMain1 - 1.0) + 0.45 * (2.0 * phMain2 - 1.0)));
+            const double rR = std::tanh(1.6 * (0.45 * (2.0 * phMain1 - 1.0) + 0.55 * (2.0 * phMain2 - 1.0)));
+            mainL = static_cast<float>(0.38 * sub + 0.34 * lpL.lowpass(cReese, rL));
+            mainR = static_cast<float>(0.38 * sub + 0.34 * lpR.lowpass(cReese, rR));
+
+            const double stepF = beatInBar * 4.0;
+            const int step = std::clamp(static_cast<int>(std::floor(stepF)), 0, 15);
+            const double age = (stepF - static_cast<double>(step)) * (secPerBeat * 0.25);
+            double kL = 0.0, kR = 0.0;
+            if (step == 0 || step == 10) {
+                const double env = std::exp(-age / 0.090);
+                phKey1 += (52.0 + 180.0 * std::exp(-age / 0.014)) * dt;
+                phKey1 -= std::floor(phKey1);
+                const double ks = 0.58 * std::tanh(1.6 * env * std::sin(kTwoPi * phKey1));
+                kL += ks;
+                kR += ks;
+            }
+            if (step == 4 || step == 12 || step == 7 || step == 9) {
+                const bool big = (step == 4 || step == 12);
+                const double g = big ? 0.50 : 0.20;
+                const double bEnv = std::exp(-age / (big ? 0.060 : 0.028));
+                const double wEnv = std::exp(-age / (big ? 0.100 : 0.042));
+                phKey2 += (188.0 + 95.0 * std::exp(-age / 0.010)) * dt;
+                phKey2 -= std::floor(phKey2);
+                const double b = bEnv * std::sin(kTwoPi * phKey2);
+                const auto cW = hba::dsp::SvfCoefs::make(2800.0, 0.9, sr);
+                const double nL = wEnv * keyHpL.highpass(cW, nextNoise());
+                const double nR = wEnv * keyHpR.highpass(cW, nextNoise());
+                kL += g * (0.60 * b + 0.70 * nL);
+                kR += g * (0.60 * b + 0.70 * nR);
+            }
+            const double hatEnv = std::exp(-age / ((step == 2 || step == 14) ? 0.055 : 0.020));
+            const double hat = ((step % 2 == 0) ? 0.16 : 0.08) * hatEnv * nextNoise();
+            keyL = static_cast<float>(kL + hat);
+            keyR = static_cast<float>(kR + hat);
+            break;
+        }
+        case AuditionScene::off:
+            break;
+        }
+    }
+};
+
+} // namespace
+
+struct Engine::Impl {
+    double sr = 48000.0;
+    int stftSize = 2048;
+    int osFactor = 2;
+
+    Params params = Params::defaults();
+    ModRoutes routes = defaultRoutes();
+    ModCurves modCurves = defaultModCurves();
+
+    ForceFieldStft stft{};
+    SubPhaseServo subServo{};
+
+    // Exact stftSize delay rings aligning dryMain & delKey to STFT output!
+    std::array<double, ForceFieldStft::kMaxN> dryDelayL{};
+    std::array<double, ForceFieldStft::kMaxN> dryDelayR{};
+    std::array<double, ForceFieldStft::kMaxN> keyDelayL{};
+    std::array<double, ForceFieldStft::kMaxN> keyDelayR{};
+    int delayPos = 0;
+
+    // Exact Bilinear LR4 Sub crossover (Main, Key) + matched Allpass on Dry!
+    hba::dsp::Lr4Split mainLr4L{}, mainLr4R{};
+    hba::dsp::Lr4Split keyLr4{};
+    hba::dsp::Lr4Allpass drySubApL{}, drySubApR{};
+
+    // Post-Field Unity-Sum TransientSplit + C^1-smooth RMS Body Glue
+    hba::dsp::TransientSplit transSplit{};
+    double glueRmsSq = 0.0;
+
+    // HIIR 1x/2x/4x Matched Oversampling for ADAA2 Drive (Wet, Dry, and Monitor Key matched identically!)
+    hba::dsp::Oversampler wetOs2L{}, wetOs2R{}, wetOs4L{}, wetOs4R{};
+    hba::dsp::Oversampler dryOs2L{}, dryOs2R{}, dryOs4L{}, dryOs4R{};
+    hba::dsp::Oversampler keyOs2L{}, keyOs2R{}, keyOs4L{}, keyOs4R{};
+    hba::dsp::Adaa2<hba::dsp::TanhShaper> satL{}, satR{};
+    // Exact 1-sample oversampled-rate delay matching Adaa2's 1.0-sample group delay (zero HF comb filtering!).
+    double wetSatPrevL = 0.0, wetSatPrevR = 0.0;
+    double drySatPrevL = 0.0, drySatPrevR = 0.0;
+    double keySatPrevL = 0.0, keySatPrevR = 0.0;
+    law::TiltState drivePreL{}, drivePreR{}, drivePostL{}, drivePostR{};
+
+    // Smooth noise-floored Auto Makeup RMS trackers (zero hard gate step!)
+    double autoDrySq = 0.0;
+    double autoWetSq = 0.0;
+    double smAutoMakeup = 1.0;
+
+    // Master Post-Chain (exact cd::law, always active -> zero 19.5 kHz bypass click!)
+    hba::dsp::SvfState postSvfL{}, postSvfR{};
+    law::TiltState tiltL{}, tiltR{};
+    hba::dsp::Limiter limiter{};
+
+    // Per-sample smoothers
+    double smForce = -0.45;
+    double smParting = 0.55;
+    double smPartWidth = 1.25;
+    double smSensDb = 0.0;
+    double smSubLock = 0.65;
+    double smSubFreq = 105.0;
+    double smSubPhaseDeg = 0.0;
+    double smSubDuck = 0.20;
+    double smSubGain = 1.0;
+    double smTransPunch = 0.0;
+    double smBodyGlue = 0.15;
+    double smDrive = 0.15;
+    double smDriveTone = 0.50;
+    double smAutoGain = 0.40;
+    double smDelta = 0.0;
+    double smMix = 1.0;
+    double smFilterHz = 18000.0;
+    double smFilterRes = 0.08;
+    double smTiltDb = 0.0;
+    double smWidth = 1.0;
+    double smOutGain = 1.0;
+    double smPerfX = 0.0;
+    double smPerfY = 0.0;
+
+    // Modulator & clock state
+    std::array<double, kModCount> prevModSend{};
+    double freeSec = 0.0;
+    double internalBeat = 0.0;
+    double noteAgeSec = 0.0;
+    double noteAgeBeats = 0.0;
+    double releasePpq = -1.0;
+    std::uint32_t noteSeed = 0;
+    bool prevGate = false;
+
+    // Per-bus Field Bus peer streaming state (zero cross-bus cursor leak!)
+    std::array<float, kMaxBlockScratch> peerKeyL{};
+    std::array<float, kMaxBlockScratch> peerKeyR{};
+    std::array<std::uint64_t, kPeerBusCount> peerReadCursor{};
+    std::array<std::uint64_t, kPeerBusCount> peerReadHb{};
+    std::array<int, kPeerBusCount> peerStaleSamples{};
+    std::array<std::uint64_t, kPeerBusCount> peerSeenHb{};
+    std::array<int, kPeerBusCount> peerIdleSamples{};
+    int keyIdleSamples = 72000;
+
+    PairedAuditionSynth audition{};
+    EngineTelemetry telemetry{};
+
+    void prepare(double sampleRate) {
+        sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 8000.0, 384000.0) : 48000.0;
+        stftSize = stftSizeFor(params);
+        osFactor = oversampleFactorFor(params);
+
+        stft.prepare(stftSize, sr);
+        subServo.prepare(sr);
+        transSplit.prepare(sr);
+        wetOs2L.prepare(2);
+        wetOs2R.prepare(2);
+        wetOs4L.prepare(4);
+        wetOs4R.prepare(4);
+        dryOs2L.prepare(2);
+        dryOs2R.prepare(2);
+        dryOs4L.prepare(4);
+        dryOs4R.prepare(4);
+        keyOs2L.prepare(2);
+        keyOs2R.prepare(2);
+        keyOs4L.prepare(4);
+        keyOs4R.prepare(4);
+        limiter.prepare(sr);
+        audition.prepare(sr);
+        reset();
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        stft.reset();
+        subServo.reset(params.on(ParamId::subShield), params.choice(ParamId::subPolarity) == 1);
+        dryDelayL.fill(0.0);
+        dryDelayR.fill(0.0);
+        keyDelayL.fill(0.0);
+        keyDelayR.fill(0.0);
+        delayPos = 0;
+
+        mainLr4L.reset();
+        mainLr4R.reset();
+        keyLr4.reset();
+        drySubApL.reset();
+        drySubApR.reset();
+
+        transSplit.reset();
+        glueRmsSq = 0.0;
+
+        wetOs2L.reset();
+        wetOs2R.reset();
+        wetOs4L.reset();
+        wetOs4R.reset();
+        dryOs2L.reset();
+        dryOs2R.reset();
+        dryOs4L.reset();
+        dryOs4R.reset();
+        keyOs2L.reset();
+        keyOs2R.reset();
+        keyOs4L.reset();
+        keyOs4R.reset();
+        satL.reset();
+        satR.reset();
+        wetSatPrevL = wetSatPrevR = 0.0;
+        drySatPrevL = drySatPrevR = 0.0;
+        keySatPrevL = keySatPrevR = 0.0;
+        drivePreL.reset();
+        drivePreR.reset();
+        drivePostL.reset();
+        drivePostR.reset();
+
+        autoDrySq = 0.0;
+        autoWetSq = 0.0;
+        smAutoMakeup = 1.0;
+
+        postSvfL.reset();
+        postSvfR.reset();
+        tiltL.reset();
+        tiltR.reset();
+        limiter.reset();
+        audition.reset();
+
+        smForce = static_cast<double>(params[ParamId::force]);
+        smParting = static_cast<double>(params[ParamId::parting]);
+        smPartWidth = static_cast<double>(params[ParamId::partWidth]);
+        smSensDb = static_cast<double>(params[ParamId::sensitivity]);
+        smSubLock = static_cast<double>(params[ParamId::subLock]);
+        smSubFreq = law::clampSubFreqHz(static_cast<double>(params[ParamId::subFreq]), sr);
+        smSubPhaseDeg = static_cast<double>(params[ParamId::subPhaseDeg]);
+        smSubDuck = static_cast<double>(params[ParamId::subDuck]);
+        smSubGain = hba::dsp::dbToGain(static_cast<double>(params[ParamId::subGain]));
+        smTransPunch = static_cast<double>(params[ParamId::transPunch]);
+        smBodyGlue = static_cast<double>(params[ParamId::bodyGlue]);
+        smDrive = static_cast<double>(params[ParamId::drive]);
+        smDriveTone = static_cast<double>(params[ParamId::driveTone]);
+        smAutoGain = static_cast<double>(params[ParamId::autoGain]);
+        smDelta = params.on(ParamId::deltaListen) ? 1.0 : 0.0;
+        smMix = static_cast<double>(params[ParamId::mix]);
+        smFilterHz = law::clampFilterHz(static_cast<double>(params[ParamId::filterHz]), sr);
+        smFilterRes = static_cast<double>(params[ParamId::filterRes]);
+        smTiltDb = static_cast<double>(params[ParamId::toneTilt]);
+        smWidth = static_cast<double>(params[ParamId::width]);
+        smOutGain = hba::dsp::dbToGain(static_cast<double>(params[ParamId::outputGain]));
+        smPerfX = static_cast<double>(params[ParamId::perfX]);
+        smPerfY = static_cast<double>(params[ParamId::perfY]);
+
+        prevModSend.fill(0.0);
+        freeSec = 0.0;
+        internalBeat = 0.0;
+        noteAgeSec = 0.0;
+        noteAgeBeats = 0.0;
+        releasePpq = -1.0;
+        noteSeed = 0;
+        prevGate = false;
+
+        const int initStale = static_cast<int>(sr);
+        peerReadCursor.fill(0);
+        peerReadHb.fill(0);
+        peerStaleSamples.fill(initStale);
+        peerSeenHb.fill(0);
+        peerIdleSamples.fill(initStale);
+        keyIdleSamples = std::max(4096, static_cast<int>(std::llround(1.5 * sr)));
+        telemetry = {};
+    }
+
+    int latency() const noexcept HBA_NONBLOCKING {
+        int osLat = 1; // 1x uses exact 1-sample ADAA2 alignment delay
+        if (osFactor == 2)
+            osLat = dryOs2L.latencySamples();
+        else if (osFactor == 4)
+            osLat = dryOs4L.latencySamples();
+        return stftSize + osLat + limiter.latency();
+    }
+
+    // Exact 1-sample delay-aligned ADAA2 saturation (matches Adaa2's 1.0-sample group delay at osRate -> zero HF
+    // comb!).
+    double runDriveSample(double x, double& prevX, double driveAmt, double driveTone01, double osRate,
+                          hba::dsp::Adaa2<hba::dsp::TanhShaper>& shaper, law::TiltState& preTilt,
+                          law::TiltState& postTilt) noexcept HBA_NONBLOCKING {
+        const double xDel = prevX;
+        prevX = x;
+        if (driveAmt <= 1.0e-5) {
+            shaper.prime(x, xDel);
+            preTilt.reset();
+            postTilt.reset();
+            return xDel;
+        }
+        const double tiltDb = (driveTone01 - 0.5) * 10.0;
+        const auto cPre = law::TiltCoefs::make(tiltDb, osRate);
+        const auto cPost = law::TiltCoefs::make(-0.65 * tiltDb, osRate);
+        const double pre = preTilt.process(cPre, x);
+        const double gain = 1.0 + 4.5 * driveAmt * driveAmt;
+        const double shaped = shaper.process(pre * gain) / std::tanh(gain);
+        const double out = postTilt.process(cPost, shaped);
+        return xDel + driveAmt * (out - xDel);
+    }
+
+    void evalMods(const TransportState& transport, const MidiState& midi, double blockSec, double bpm,
+                  ModValues& srcOut, ModSums& sumsOut) noexcept HBA_NONBLOCKING {
+        if (midi.noteOn) {
+            noteAgeSec = 0.0;
+            noteAgeBeats = 0.0;
+            releasePpq = -1.0;
+            ++noteSeed;
+        }
+        if (prevGate && !midi.gate)
+            releasePpq = noteAgeBeats;
+        prevGate = midi.gate;
+
+        const bool validHostPpq = transport.hasPpq && std::isfinite(transport.ppq);
+        const double ppqNow =
+            (validHostPpq && transport.playing) ? transport.ppq : (validHostPpq ? transport.ppq : internalBeat);
+
+        srcOut[ModSource::off] = 0.0;
+        srcOut[ModSource::keyEnv] = static_cast<double>(stft.keyEnv());
+        srcOut[ModSource::collision] = static_cast<double>(stft.collisionPeak());
+        srcOut[ModSource::phaseErr] = std::clamp(static_cast<double>(subServo.rawErrDeg()) / 180.0, -1.0, 1.0);
+        srcOut[ModSource::centroid] = static_cast<double>(stft.centroid());
+        srcOut[ModSource::flux] = static_cast<double>(stft.flux());
+        srcOut[ModSource::wheel] = std::clamp(static_cast<double>(midi.wheel), 0.0, 1.0);
+        srcOut[ModSource::pressure] = std::clamp(static_cast<double>(midi.pressure), 0.0, 1.0);
+        srcOut[ModSource::note] = std::clamp((static_cast<double>(midi.lastNote) - 60.0) / 36.0, -1.0, 1.0);
+        for (int m = 0; m < kMacroCount; ++m)
+            srcOut[macroSource(m)] = static_cast<double>(params[macroParam(m)]);
+
+        // Pass 1: evaluate routes using previous modulator sends + external/macro sources.
+        for (int i = 0; i < kModCount; ++i)
+            srcOut[modulatorSource(i)] = prevModSend[static_cast<std::size_t>(i)];
+
+        ModSums preSums{};
+        sumModRoutes(routes, srcOut, preSums);
+
+        ModConfigs cfgs = modConfigs(params);
+        for (int i = 0; i < kModCount; ++i) {
+            auto& cfg = cfgs[static_cast<std::size_t>(i)];
+            cfg.speed = preSums.read(modParam(i, ModField::speed), cfg.speed);
+            cfg.swing = preSums.read(modParam(i, ModField::swing), cfg.swing);
+            cfg.phaseDeg = preSums.read(modParam(i, ModField::phase), cfg.phaseDeg);
+            cfg.depth = preSums.read(modParam(i, ModField::depth), cfg.depth);
+            cfg.hz = preSums.read(modParam(i, ModField::hz), cfg.hz);
+        }
+        const double motionPlayed =
+            std::clamp(preSums.read(ParamId::motion, static_cast<double>(params[ParamId::motion])), 0.0, 1.0);
+
+        hba::dsp::LaneClock clock{};
+        clock.hostPpq = ppqNow;
+        clock.notePpq = noteAgeBeats;
+        clock.freeSec = freeSec;
+        clock.noteSec = noteAgeSec;
+        clock.releasePpq = releasePpq;
+        clock.seed = noteSeed;
+
+        for (int i = 0; i < kModCount; ++i) {
+            const auto iu = static_cast<std::size_t>(i);
+            const double val = hba::dsp::evaluateLaneSend(cfgs, modCurves, i, clock, motionPlayed);
+            const double ph = hba::dsp::resolveLanePhase(cfgs, i, clock);
+            const auto lt = hba::dsp::resolveLaneTime(cfgs, i);
+            const bool usesFree = hba::dsp::resolveLaneUsesFreeClock(cfgs, i);
+            srcOut[modulatorSource(i)] = val;
+            prevModSend[iu] = val;
+            telemetry.modOutputs[iu] = static_cast<float>(val);
+            telemetry.modPhases[iu] = static_cast<float>(ph);
+            telemetry.modTimes[iu] = lt;
+            telemetry.modClocks[iu] = usesFree ? freeSec : ppqNow;
+        }
+
+        // Pass 2: sum all routes with fresh modulator outputs.
+        sumModRoutes(routes, srcOut, sumsOut);
+
+        freeSec += blockSec;
+        internalBeat += blockSec * (bpm / 60.0);
+        noteAgeSec += blockSec;
+        noteAgeBeats += blockSec * (bpm / 60.0);
+    }
+};
+
+Engine::Engine() : impl_(std::make_unique<Impl>()) {}
+Engine::~Engine() = default;
+Engine::Engine(Engine&&) noexcept = default;
+Engine& Engine::operator=(Engine&&) noexcept = default;
+
+void Engine::prepare(double sampleRate, int) { impl_->prepare(sampleRate); }
+
+void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+
+void Engine::setParams(const Params& params) noexcept HBA_NONBLOCKING {
+    // Freeze stftSize and osFactor during process() so host latency & bypass dryDelay_ never desync on the audio
+    // thread; quality / FFT / oversampling changes take effect atomically in prepare().
+    impl_->params = params;
+}
+
+void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
+
+void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->modCurves = curves; }
+
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return impl_->latency(); }
+
+double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sr; }
+
+const EngineTelemetry& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
+
+void Engine::process(const float* inL, const float* inR, float* outL, float* outR, int numSamples,
+                     const TransportState& transport, const MidiState& midi, const float* scL,
+                     const float* scR) noexcept HBA_NONBLOCKING {
+    const hba::dsp::ScopedFlushDenormals denormFlush;
+    if (numSamples <= 0 || outL == nullptr)
+        return;
+
+    const double sr = impl_->sr;
+    const double dt = 1.0 / sr;
+    const double bpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, 20.0, 320.0) : 128.0;
+    const auto scene = static_cast<AuditionScene>(impl_->params.choice(ParamId::auditionScene));
+    const auto trigSrc = static_cast<TriggerSource>(impl_->params.choice(ParamId::triggerSource));
+    const auto partMode = static_cast<PartMode>(impl_->params.choice(ParamId::partMode));
+    const auto filterMode = static_cast<FilterMode>(impl_->params.choice(ParamId::filterMode));
+    const int sendBusChoice = impl_->params.choice(ParamId::peerSendBus);
+    const int peerRoleChoice = impl_->params.choice(ParamId::peerRole);
+    const bool subShieldOn = impl_->params.on(ParamId::subShield);
+    const bool subInvert = impl_->params.choice(ParamId::subPolarity) == 1;
+    const bool deltaOn = impl_->params.on(ParamId::deltaListen);
+    const bool limitOn = impl_->params.on(ParamId::limit);
+    const bool monitorKey = impl_->params.on(ParamId::monitorTrigger);
+
+    // 1. Evaluate modulation matrix (2-pass so Mod 1..6 & Motion can be modulated!).
+    ModValues srcVals{};
+    ModSums modSums{};
+    impl_->evalMods(transport, midi, static_cast<double>(numSamples) * dt, bpm, srcVals, modSums);
+
+    const auto readMod = [&](ParamId id) noexcept HBA_NONBLOCKING -> double {
+        return modSums.read(id, static_cast<double>(impl_->params[id]));
+    };
+
+    const double tgtPerfX = std::clamp(readMod(ParamId::perfX), -1.0, 1.0);
+    const double tgtPerfY = std::clamp(readMod(ParamId::perfY), -1.0, 1.0);
+    const double tgtForce = std::clamp(readMod(ParamId::force) + 0.45 * tgtPerfX, -1.0, 1.0);
+    const double tgtParting = std::clamp(readMod(ParamId::parting) + 0.45 * tgtPerfY, 0.0, 1.0);
+    const double tgtPartWidth = std::clamp(readMod(ParamId::partWidth), 0.0, 2.0);
+    const double tgtSensDb = std::clamp(readMod(ParamId::sensitivity), -36.0, 24.0);
+    const double tgtAtkMs = std::clamp(readMod(ParamId::attackMs), 0.5, 80.0);
+    const double tgtRelMs = std::clamp(readMod(ParamId::releaseMs), 15.0, 600.0);
+    const double tgtSpread = std::clamp(readMod(ParamId::spread), 0.0, 1.0);
+    const double tgtMix = std::clamp(readMod(ParamId::mix), 0.0, 1.0);
+
+    const double tgtFocusLo = law::clampFocusLowHz(readMod(ParamId::focusLowHz), sr);
+    const double tgtFocusHi = law::clampFocusHighHz(tgtFocusLo, readMod(ParamId::focusHighHz), sr);
+    const double tgtKeyTilt = std::clamp(readMod(ParamId::keyTilt), -6.0, 6.0);
+    const double tgtMagHarm = std::clamp(readMod(ParamId::magnetHarm), 0.0, 1.0);
+    const double tgtMagGlue = std::clamp(readMod(ParamId::magnetGlue), 0.0, 1.0);
+
+    const double tgtSubLock = std::clamp(readMod(ParamId::subLock), 0.0, 1.0);
+    const double tgtSubFreq = law::clampSubFreqHz(readMod(ParamId::subFreq), sr);
+    const double tgtSubPhase = std::clamp(readMod(ParamId::subPhaseDeg), -180.0, 180.0);
+    const double tgtSubDuck = std::clamp(readMod(ParamId::subDuck), 0.0, 1.0);
+    const double tgtSubDuckRel = std::clamp(readMod(ParamId::subDuckRelMs), 15.0, 400.0);
+    const double tgtSubGain = hba::dsp::dbToGain(std::clamp(readMod(ParamId::subGain), -12.0, 12.0));
+
+    const double tgtStnFocus = std::clamp(readMod(ParamId::stnFocus), 0.0, 1.0);
+    const double tgtSineW = std::clamp(readMod(ParamId::sineWeight), 0.0, 1.0);
+    const double tgtTransW = std::clamp(readMod(ParamId::transWeight), 0.0, 1.0);
+    const double tgtNoiseW = std::clamp(readMod(ParamId::noiseWeight), 0.0, 1.0);
+    const double tgtTransPunch = std::clamp(readMod(ParamId::transPunch), -1.0, 1.0);
+    const double tgtBodyGlue = std::clamp(readMod(ParamId::bodyGlue), 0.0, 1.0);
+    const double tgtDrive = std::clamp(readMod(ParamId::drive), 0.0, 1.0);
+    const double tgtDriveTone = std::clamp(readMod(ParamId::driveTone), 0.0, 1.0);
+
+    const double tgtDuckFloor = std::clamp(readMod(ParamId::duckFloorDb), -36.0, 0.0);
+    const double tgtAttractCeil = std::clamp(readMod(ParamId::attractCeilDb), 0.0, 12.0);
+    const double tgtStereoLink = std::clamp(readMod(ParamId::stereoLink), 0.0, 1.0);
+
+    const double tgtFilterHz = law::clampFilterHz(readMod(ParamId::filterHz), sr);
+    const double tgtFilterRes = std::clamp(readMod(ParamId::filterRes), 0.0, 0.90);
+    const double tgtTiltDb = std::clamp(readMod(ParamId::toneTilt), -12.0, 12.0);
+    const double tgtWidth = std::clamp(readMod(ParamId::width), 0.0, 2.0);
+    const double ceilingLin =
+        hba::dsp::dbToGain(std::clamp(static_cast<double>(impl_->params[ParamId::ceiling]), -6.0, 0.0));
+    const double tgtOutGain = hba::dsp::dbToGain(std::clamp(readMod(ParamId::outputGain), -24.0, 12.0));
+
+    const double tgtPartFreq = std::clamp(readMod(ParamId::partFreqHz), 120.0, 4000.0);
+    const double tgtPartSlope = std::clamp(readMod(ParamId::partSlope), 0.0, 1.0);
+    const double tgtPhaseSpeed = std::clamp(readMod(ParamId::phaseSpeed), 10.0, 250.0);
+    const double tgtPhaseConf = std::clamp(readMod(ParamId::phaseConf), 0.0, 1.0);
+    const double tgtSineGain = hba::dsp::dbToGain(std::clamp(readMod(ParamId::sineGain), -12.0, 12.0));
+    const double tgtTransGain = hba::dsp::dbToGain(std::clamp(readMod(ParamId::transGain), -12.0, 12.0));
+    const double tgtNoiseGain = hba::dsp::dbToGain(std::clamp(readMod(ParamId::noiseGain), -12.0, 12.0));
+    const double tgtAutoGain = std::clamp(readMod(ParamId::autoGain), 0.0, 1.0);
+
+    // 2. Publish honest playedDests & sourceValues.
+    for (int s = 0; s < kModSourceCount; ++s)
+        impl_->telemetry.sourceValues[static_cast<std::size_t>(s)] =
+            static_cast<float>(srcVals.values[static_cast<std::size_t>(s)]);
+
+    for (std::size_t d = 0; d < kModDestCount; ++d) {
+        const ParamId pid = kModDests[d].param;
+        double val = readMod(pid);
+        if (pid == ParamId::force)
+            val = tgtForce;
+        else if (pid == ParamId::parting)
+            val = tgtParting;
+        else if (pid == ParamId::focusLowHz)
+            val = tgtFocusLo;
+        else if (pid == ParamId::focusHighHz)
+            val = tgtFocusHi;
+        else if (pid == ParamId::subFreq)
+            val = tgtSubFreq;
+        else if (pid == ParamId::filterHz)
+            val = tgtFilterHz;
+        impl_->telemetry.playedDests[d] = static_cast<float>(val);
+    }
+
+    // 3. Process in chunks <= kMaxBlockScratch.
+    const double smoothAlpha = hba::dsp::onePoleCoef(0.008, dt);
+    const double glueAtk = hba::dsp::onePoleCoef(0.012, dt);
+    const double glueRel = hba::dsp::onePoleCoef(0.085, dt);
+    const double autoAlpha = hba::dsp::onePoleCoef(0.220, dt);
+    const double osRate = sr * static_cast<double>(impl_->osFactor);
+    const int delayMask = impl_->stftSize - 1;
+    const int maxPeerStale = std::max(4096, static_cast<int>(std::llround(0.5 * sr)));
+
+    // Use host PPQ only when DAW transport is actively playing & finite; otherwise advance cleanly on internalBeat!
+    const bool useHostPpq = transport.hasPpq && transport.playing && std::isfinite(transport.ppq);
+    const double beatStart =
+        useHostPpq ? transport.ppq : (impl_->internalBeat - static_cast<double>(numSamples) * dt * (bpm / 60.0));
+    const double beatsPerSample = (bpm / 60.0) * dt;
+
+    float inPeakL = 0.0f, inPeakR = 0.0f;
+    float keyPeakL = 0.0f, keyPeakR = 0.0f;
+    float outPeakL = 0.0f, outPeakR = 0.0f;
+    double outRmsAcc = 0.0;
+    double maxGrDb = 0.0;
+
+    int offset = 0;
+    while (offset < numSamples) {
+        const int chunk = std::min(numSamples - offset, kMaxBlockScratch);
+
+        // Read per-bus Field Bus peer audio if TriggerSource == Peer 1..4 and Audition is Off.
+        bool peerHasAudio = false;
+        if (scene == AuditionScene::off && static_cast<int>(trigSrc) >= static_cast<int>(TriggerSource::peer1)) {
+            const int busIdx = static_cast<int>(trigSrc) - static_cast<int>(TriggerSource::peer1);
+            const auto bu = static_cast<std::size_t>(busIdx);
+            peerHasAudio = FieldBusRegistry::instance().bus(busIdx).readAudio(
+                impl_->peerKeyL.data(), impl_->peerKeyR.data(), chunk, impl_->peerReadCursor[bu], impl_->peerReadHb[bu],
+                impl_->peerStaleSamples[bu], maxPeerStale);
+        }
+
+        // Publish raw Main audio to Field Bus if peerSendBus != Off.
+        if (sendBusChoice > 0 && scene == AuditionScene::off && inL != nullptr) {
+            const float* srcR = (inR != nullptr) ? inR : inL;
+            double busSq = 0.0;
+            for (int i = 0; i < chunk; ++i) {
+                const float l = std::isfinite(inL[offset + i]) ? inL[offset + i] : 0.0f;
+                const float r = std::isfinite(srcR[offset + i]) ? srcR[offset + i] : 0.0f;
+                busSq += 0.5 * (static_cast<double>(l) * l + static_cast<double>(r) * r);
+            }
+            const float busRms = static_cast<float>(std::sqrt(busSq / static_cast<double>(chunk)));
+            FieldBusRegistry::instance()
+                .bus(sendBusChoice - 1)
+                .publishAudio(inL + offset, srcR + offset, chunk, peerRoleChoice, busRms, impl_->stft.barkMain());
+        }
+
+        for (int i = 0; i < chunk; ++i) {
+            const int idx = offset + i;
+
+            // Smooth all continuous audio controls per sample.
+            impl_->smPerfX += smoothAlpha * (tgtPerfX - impl_->smPerfX);
+            impl_->smPerfY += smoothAlpha * (tgtPerfY - impl_->smPerfY);
+            impl_->smForce += smoothAlpha * (tgtForce - impl_->smForce);
+            impl_->smParting += smoothAlpha * (tgtParting - impl_->smParting);
+            impl_->smPartWidth += smoothAlpha * (tgtPartWidth - impl_->smPartWidth);
+            impl_->smSensDb += smoothAlpha * (tgtSensDb - impl_->smSensDb);
+            impl_->smSubLock += smoothAlpha * (tgtSubLock - impl_->smSubLock);
+            impl_->smSubFreq += smoothAlpha * (tgtSubFreq - impl_->smSubFreq);
+            impl_->smSubPhaseDeg += smoothAlpha * (tgtSubPhase - impl_->smSubPhaseDeg);
+            impl_->smSubDuck += smoothAlpha * (tgtSubDuck - impl_->smSubDuck);
+            impl_->smSubGain += smoothAlpha * (tgtSubGain - impl_->smSubGain);
+            impl_->smTransPunch += smoothAlpha * (tgtTransPunch - impl_->smTransPunch);
+            impl_->smBodyGlue += smoothAlpha * (tgtBodyGlue - impl_->smBodyGlue);
+            impl_->smDrive += smoothAlpha * (tgtDrive - impl_->smDrive);
+            impl_->smDriveTone += smoothAlpha * (tgtDriveTone - impl_->smDriveTone);
+            impl_->smAutoGain += smoothAlpha * (tgtAutoGain - impl_->smAutoGain);
+            impl_->smDelta += smoothAlpha * ((deltaOn ? 1.0 : 0.0) - impl_->smDelta);
+            impl_->smMix += smoothAlpha * (tgtMix - impl_->smMix);
+            impl_->smFilterHz += smoothAlpha * (tgtFilterHz - impl_->smFilterHz);
+            impl_->smFilterRes += smoothAlpha * (tgtFilterRes - impl_->smFilterRes);
+            impl_->smTiltDb += smoothAlpha * (tgtTiltDb - impl_->smTiltDb);
+            impl_->smWidth += smoothAlpha * (tgtWidth - impl_->smWidth);
+            impl_->smOutGain += smoothAlpha * (tgtOutGain - impl_->smOutGain);
+
+            // Fetch Main & Key stereo inputs (sanitize non-finite right channel to 0.0f, never L!).
+            float mL = 0.0f, mR = 0.0f, kL = 0.0f, kR = 0.0f;
+            if (scene != AuditionScene::off) {
+                const double beatNow = beatStart + static_cast<double>(idx) * beatsPerSample;
+                impl_->audition.processSample(scene, beatNow, bpm, mL, mR, kL, kR);
+                if (inL != nullptr) {
+                    const float hL = std::isfinite(inL[idx]) ? inL[idx] : 0.0f;
+                    const float hR = (inR != nullptr) ? (std::isfinite(inR[idx]) ? inR[idx] : 0.0f) : hL;
+                    mL += hL;
+                    mR += hR;
+                }
+            } else {
+                if (inL != nullptr) {
+                    mL = std::isfinite(inL[idx]) ? inL[idx] : 0.0f;
+                    mR = (inR != nullptr) ? (std::isfinite(inR[idx]) ? inR[idx] : 0.0f) : mL;
+                }
+                if (trigSrc == TriggerSource::self) {
+                    kL = mL;
+                    kR = mR;
+                } else if (trigSrc == TriggerSource::sidechain) {
+                    if (scL != nullptr) {
+                        kL = std::isfinite(scL[idx]) ? scL[idx] : 0.0f;
+                        kR = (scR != nullptr) ? (std::isfinite(scR[idx]) ? scR[idx] : 0.0f) : kL;
+                    }
+                } else if (peerHasAudio) {
+                    const auto iu = static_cast<std::size_t>(i);
+                    kL = std::isfinite(impl_->peerKeyL[iu]) ? impl_->peerKeyL[iu] : 0.0f;
+                    kR = std::isfinite(impl_->peerKeyR[iu]) ? impl_->peerKeyR[iu] : 0.0f;
+                }
+            }
+
+            inPeakL = std::max(inPeakL, std::abs(mL));
+            inPeakR = std::max(inPeakR, std::abs(mR));
+            keyPeakL = std::max(keyPeakL, std::abs(kL));
+            keyPeakR = std::max(keyPeakR, std::abs(kR));
+
+            // Exact stftSize-sample delay lines aligning Dry Main & Key to STFT output.
+            const auto dp = static_cast<std::size_t>(impl_->delayPos);
+            const double dryRawL = impl_->dryDelayL[dp];
+            const double dryRawR = impl_->dryDelayR[dp];
+            const double delKeyL = impl_->keyDelayL[dp];
+            const double delKeyR = impl_->keyDelayR[dp];
+            impl_->dryDelayL[dp] = static_cast<double>(mL);
+            impl_->dryDelayR[dp] = static_cast<double>(mR);
+            impl_->keyDelayL[dp] = static_cast<double>(kL);
+            impl_->keyDelayR[dp] = static_cast<double>(kR);
+            impl_->delayPos = (impl_->delayPos + 1) & delayMask;
+
+            // Stage 1: 24-Band Bark Acoustic Force-Field + Stereo-Azimuth Spectral Parting STFT.
+            ForceFieldFrameParams fp{};
+            fp.force = impl_->smForce;
+            fp.parting = impl_->smParting;
+            fp.partWidth = impl_->smPartWidth;
+            fp.sensitivityDb = impl_->smSensDb;
+            fp.attackMs = tgtAtkMs;
+            fp.releaseMs = tgtRelMs;
+            fp.spread = tgtSpread;
+            fp.focusLowHz = tgtFocusLo;
+            fp.focusHighHz = tgtFocusHi;
+            fp.keyTiltDb = tgtKeyTilt;
+            fp.partMode = partMode;
+            fp.partFreqHz = tgtPartFreq;
+            fp.partSlope = tgtPartSlope;
+            fp.magnetHarm = tgtMagHarm;
+            fp.magnetGlue = tgtMagGlue;
+            fp.duckFloorDb = tgtDuckFloor;
+            fp.attractCeilDb = tgtAttractCeil;
+            fp.stereoLink = tgtStereoLink;
+            fp.stnFocus = tgtStnFocus;
+            fp.sineWeight = tgtSineW;
+            fp.transWeight = tgtTransW;
+            fp.noiseWeight = tgtNoiseW;
+            fp.sineGainLin = tgtSineGain;
+            fp.transGainLin = tgtTransGain;
+            fp.noiseGainLin = tgtNoiseGain;
+
+            float fieldLf = 0.0f, fieldRf = 0.0f;
+            impl_->stft.processSample(mL, mR, kL, kR, fp, fieldLf, fieldRf);
+
+            // Stage 2: Exact Bilinear LR4 Sub Crossover at subFreq (with matched Lr4Allpass on Dry!).
+            const auto cSub = hba::dsp::butterworth(impl_->smSubFreq, sr);
+            double mainSubL = 0.0, mainHighL = 0.0;
+            double mainSubR = 0.0, mainHighR = 0.0;
+            double keySubMono = 0.0, keyHighMono = 0.0;
+            const double keyRawMono = 0.5 * (delKeyL + delKeyR);
+            impl_->mainLr4L.process(cSub, static_cast<double>(fieldLf), mainSubL, mainHighL);
+            impl_->mainLr4R.process(cSub, static_cast<double>(fieldRf), mainSubR, mainHighR);
+            impl_->keyLr4.process(cSub, keyRawMono, keySubMono, keyHighMono);
+
+            const double dryApL = impl_->drySubApL.process(cSub, dryRawL);
+            const double dryApR = impl_->drySubApR.process(cSub, dryRawR);
+
+            // Stage 3: 0-Degree Adaptive Kick-Sub Phase-Lock Servo locking directly against RAW PDC-aligned Key!
+            impl_->subServo.processSample(mainSubL, mainSubR, keyRawMono, keySubMono, impl_->smSubLock,
+                                          impl_->smSubPhaseDeg, subInvert, tgtPhaseSpeed, tgtPhaseConf,
+                                          impl_->smSubDuck, tgtSubDuckRel, subShieldOn, impl_->smSubGain);
+
+            double wetL = mainSubL + mainHighL;
+            double wetR = mainSubR + mainHighR;
+
+            // Stage 4: Unity-Sum Transient Punch & C^1-Smooth RMS Body Glue (zero threshold step!).
+            if (std::abs(impl_->smTransPunch) > 1.0e-4 || impl_->smBodyGlue > 1.0e-4) {
+                double tL = 0.0, tR = 0.0, bL = 0.0, bR = 0.0;
+                impl_->transSplit.process(wetL, wetR, 1.0, 0.55, tL, tR, bL, bR);
+                const double tGain = hba::dsp::dbToGain(impl_->smTransPunch * 9.0);
+                tL *= tGain;
+                tR *= tGain;
+
+                if (impl_->smBodyGlue > 1.0e-4) {
+                    const double bPow = 0.5 * (bL * bL + bR * bR);
+                    impl_->glueRmsSq += (bPow > impl_->glueRmsSq ? glueAtk : glueRel) * (bPow - impl_->glueRmsSq);
+                    const double bRms = std::sqrt(std::max(impl_->glueRmsSq, 0.0));
+                    const double thresh = 0.22 - 0.12 * impl_->smBodyGlue;
+                    const double over = std::max(1.0, bRms / std::max(thresh, 1.0e-4));
+                    const double comp = std::pow(over, -0.45 * impl_->smBodyGlue);
+                    // Continuous makeup: 1.0 at comp==1.0, smoothly restoring ~half the GR as comp drops!
+                    const double makeup = std::pow(comp, -0.45);
+                    const double g = comp * makeup;
+                    bL *= g;
+                    bR *= g;
+                    if (comp < 0.9999)
+                        maxGrDb = std::max(maxGrDb, -20.0 * std::log10(std::max(comp, 1.0e-4)));
+                }
+                wetL = tL + bL;
+                wetR = tR + bR;
+            } else {
+                double tL = 0.0, tR = 0.0, bL = 0.0, bR = 0.0;
+                impl_->transSplit.process(wetL, wetR, 0.0, 0.55, tL, tR, bL, bR);
+            }
+
+            // Stage 5: Matched HIIR 1x/2x/4x Oversampled ADAA2 Saturation with exact 1-sample osRate delay parity
+            // across Wet, Dry, AND Monitor Key!
+            double dryAlignedL = dryApL;
+            double dryAlignedR = dryApR;
+            double keyAlignedL = delKeyL;
+            double keyAlignedR = delKeyR;
+            if (impl_->osFactor == 1) {
+                wetL = impl_->runDriveSample(wetL, impl_->wetSatPrevL, impl_->smDrive, impl_->smDriveTone, osRate,
+                                             impl_->satL, impl_->drivePreL, impl_->drivePostL);
+                wetR = impl_->runDriveSample(wetR, impl_->wetSatPrevR, impl_->smDrive, impl_->smDriveTone, osRate,
+                                             impl_->satR, impl_->drivePreR, impl_->drivePostR);
+                dryAlignedL = impl_->drySatPrevL;
+                impl_->drySatPrevL = dryApL;
+                dryAlignedR = impl_->drySatPrevR;
+                impl_->drySatPrevR = dryApR;
+                keyAlignedL = impl_->keySatPrevL;
+                impl_->keySatPrevL = delKeyL;
+                keyAlignedR = impl_->keySatPrevR;
+                impl_->keySatPrevR = delKeyR;
+            } else if (impl_->osFactor == 2) {
+                std::array<float, 2> wBufL{}, wBufR{}, dBufL{}, dBufR{}, kBufL{}, kBufR{};
+                impl_->wetOs2L.up(static_cast<float>(wetL), wBufL.data());
+                impl_->wetOs2R.up(static_cast<float>(wetR), wBufR.data());
+                impl_->dryOs2L.up(static_cast<float>(dryApL), dBufL.data());
+                impl_->dryOs2R.up(static_cast<float>(dryApR), dBufR.data());
+                impl_->keyOs2L.up(static_cast<float>(delKeyL), kBufL.data());
+                impl_->keyOs2R.up(static_cast<float>(delKeyR), kBufR.data());
+                for (int k = 0; k < 2; ++k) {
+                    const auto ku = static_cast<std::size_t>(k);
+                    wBufL[ku] = static_cast<float>(impl_->runDriveSample(
+                        static_cast<double>(wBufL[ku]), impl_->wetSatPrevL, impl_->smDrive, impl_->smDriveTone, osRate,
+                        impl_->satL, impl_->drivePreL, impl_->drivePostL));
+                    wBufR[ku] = static_cast<float>(impl_->runDriveSample(
+                        static_cast<double>(wBufR[ku]), impl_->wetSatPrevR, impl_->smDrive, impl_->smDriveTone, osRate,
+                        impl_->satR, impl_->drivePreR, impl_->drivePostR));
+                    const double dL = static_cast<double>(dBufL[ku]);
+                    dBufL[ku] = static_cast<float>(impl_->drySatPrevL);
+                    impl_->drySatPrevL = dL;
+                    const double dR = static_cast<double>(dBufR[ku]);
+                    dBufR[ku] = static_cast<float>(impl_->drySatPrevR);
+                    impl_->drySatPrevR = dR;
+                    const double kL_os = static_cast<double>(kBufL[ku]);
+                    kBufL[ku] = static_cast<float>(impl_->keySatPrevL);
+                    impl_->keySatPrevL = kL_os;
+                    const double kR_os = static_cast<double>(kBufR[ku]);
+                    kBufR[ku] = static_cast<float>(impl_->keySatPrevR);
+                    impl_->keySatPrevR = kR_os;
+                }
+                wetL = static_cast<double>(impl_->wetOs2L.down(wBufL.data()));
+                wetR = static_cast<double>(impl_->wetOs2R.down(wBufR.data()));
+                dryAlignedL = static_cast<double>(impl_->dryOs2L.down(dBufL.data()));
+                dryAlignedR = static_cast<double>(impl_->dryOs2R.down(dBufR.data()));
+                keyAlignedL = static_cast<double>(impl_->keyOs2L.down(kBufL.data()));
+                keyAlignedR = static_cast<double>(impl_->keyOs2R.down(kBufR.data()));
+            } else {
+                std::array<float, 4> wBufL{}, wBufR{}, dBufL{}, dBufR{}, kBufL{}, kBufR{};
+                impl_->wetOs4L.up(static_cast<float>(wetL), wBufL.data());
+                impl_->wetOs4R.up(static_cast<float>(wetR), wBufR.data());
+                impl_->dryOs4L.up(static_cast<float>(dryApL), dBufL.data());
+                impl_->dryOs4R.up(static_cast<float>(dryApR), dBufR.data());
+                impl_->keyOs4L.up(static_cast<float>(delKeyL), kBufL.data());
+                impl_->keyOs4R.up(static_cast<float>(delKeyR), kBufR.data());
+                for (int k = 0; k < 4; ++k) {
+                    const auto ku = static_cast<std::size_t>(k);
+                    wBufL[ku] = static_cast<float>(impl_->runDriveSample(
+                        static_cast<double>(wBufL[ku]), impl_->wetSatPrevL, impl_->smDrive, impl_->smDriveTone, osRate,
+                        impl_->satL, impl_->drivePreL, impl_->drivePostL));
+                    wBufR[ku] = static_cast<float>(impl_->runDriveSample(
+                        static_cast<double>(wBufR[ku]), impl_->wetSatPrevR, impl_->smDrive, impl_->smDriveTone, osRate,
+                        impl_->satR, impl_->drivePreR, impl_->drivePostR));
+                    const double dL = static_cast<double>(dBufL[ku]);
+                    dBufL[ku] = static_cast<float>(impl_->drySatPrevL);
+                    impl_->drySatPrevL = dL;
+                    const double dR = static_cast<double>(dBufR[ku]);
+                    dBufR[ku] = static_cast<float>(impl_->drySatPrevR);
+                    impl_->drySatPrevR = dR;
+                    const double kL_os = static_cast<double>(kBufL[ku]);
+                    kBufL[ku] = static_cast<float>(impl_->keySatPrevL);
+                    impl_->keySatPrevL = kL_os;
+                    const double kR_os = static_cast<double>(kBufR[ku]);
+                    kBufR[ku] = static_cast<float>(impl_->keySatPrevR);
+                    impl_->keySatPrevR = kR_os;
+                }
+                wetL = static_cast<double>(impl_->wetOs4L.down(wBufL.data()));
+                wetR = static_cast<double>(impl_->wetOs4R.down(wBufR.data()));
+                dryAlignedL = static_cast<double>(impl_->dryOs4L.down(dBufL.data()));
+                dryAlignedR = static_cast<double>(impl_->dryOs4R.down(dBufR.data()));
+                keyAlignedL = static_cast<double>(impl_->keyOs4L.down(kBufL.data()));
+                keyAlignedR = static_cast<double>(impl_->keyOs4R.down(kBufR.data()));
+            }
+
+            // Stage 6: C^inf Noise-Floored Auto Makeup Gain (zero hard gate step, excluded from pure Delta!).
+            const double dPow = 0.5 * (dryAlignedL * dryAlignedL + dryAlignedR * dryAlignedR);
+            const double wPow = 0.5 * (wetL * wetL + wetR * wetR);
+            impl_->autoDrySq += autoAlpha * (dPow - impl_->autoDrySq);
+            impl_->autoWetSq += autoAlpha * (wPow - impl_->autoWetSq);
+            constexpr double kAutoFloor = 1.0e-6;
+            const double ratio = std::sqrt((impl_->autoDrySq + kAutoFloor) / (impl_->autoWetSq + kAutoFloor));
+            const double targetMakeup = 1.0 + impl_->smAutoGain * (std::clamp(ratio, 0.50, 2.20) - 1.0);
+            impl_->smAutoMakeup += autoAlpha * (targetMakeup - impl_->smAutoMakeup);
+
+            const double wetMadeL = wetL * impl_->smAutoMakeup;
+            const double wetMadeR = wetR * impl_->smAutoMakeup;
+
+            // Stage 7: Exact Phase-Aligned Dry/Wet Mix & Honest Post-Mix Delta Listen (smMix * (wet - dry))!
+            const double mixedL = dryAlignedL + impl_->smMix * (wetMadeL - dryAlignedL);
+            const double mixedR = dryAlignedR + impl_->smMix * (wetMadeR - dryAlignedR);
+            const double pureDeltaL = impl_->smMix * (wetL - dryAlignedL);
+            const double pureDeltaR = impl_->smMix * (wetR - dryAlignedR);
+
+            double sigL = mixedL + impl_->smDelta * (pureDeltaL - mixedL);
+            double sigR = mixedR + impl_->smDelta * (pureDeltaR - mixedR);
+
+            // Stage 8: Master Post-Chain (exact Bilinear SVF always active -> zero 19.5 kHz bypass click!).
+            const double q = law::filterQFromRes(impl_->smFilterRes);
+            const auto cF = hba::dsp::SvfCoefs::make(impl_->smFilterHz, q, sr);
+            switch (filterMode) {
+            case FilterMode::lowpass:
+                sigL = impl_->postSvfL.lowpass(cF, sigL);
+                sigR = impl_->postSvfR.lowpass(cF, sigR);
+                break;
+            case FilterMode::bandpass:
+                sigL = impl_->postSvfL.bandpass(cF, sigL);
+                sigR = impl_->postSvfR.bandpass(cF, sigR);
+                break;
+            case FilterMode::highpass:
+                sigL = impl_->postSvfL.highpass(cF, sigL);
+                sigR = impl_->postSvfR.highpass(cF, sigR);
+                break;
+            case FilterMode::notch:
+                sigL = impl_->postSvfL.notch(cF, sigL);
+                sigR = impl_->postSvfR.notch(cF, sigR);
+                break;
+            }
+
+            if (std::abs(impl_->smTiltDb) > 1.0e-4) {
+                const auto cTilt = law::TiltCoefs::make(impl_->smTiltDb, sr);
+                sigL = impl_->tiltL.process(cTilt, sigL);
+                sigR = impl_->tiltR.process(cTilt, sigR);
+            } else {
+                impl_->tiltL.reset();
+                impl_->tiltR.reset();
+            }
+
+            if (std::abs(impl_->smWidth - 1.0) > 1.0e-4) {
+                const double m = 0.5 * (sigL + sigR);
+                const double s = 0.5 * (sigL - sigR) * impl_->smWidth;
+                sigL = m + s;
+                sigR = m - s;
+            }
+
+            sigL *= impl_->smOutGain;
+            sigR *= impl_->smOutGain;
+
+            // Sample- & HIIR-aligned Key Monitor mix (sums exact PDC-aligned Kick + phase-locked Sub!).
+            if (monitorKey) {
+                sigL += 0.65 * keyAlignedL;
+                sigR += 0.65 * keyAlignedR;
+            }
+
+            // Stage 9: 4x True-Peak Lookahead Limiter.
+            impl_->limiter.process(sigL, sigR, ceilingLin, limitOn ? 1.0 : 0.0);
+            const double limGain = impl_->limiter.gain();
+            if (limitOn && limGain < 0.9999) {
+                maxGrDb = std::max(maxGrDb, -20.0 * std::log10(std::max(limGain, 1.0e-5)));
+            }
+
+            const float fL = std::isfinite(sigL) ? static_cast<float>(sigL) : 0.0f;
+            const float fR = std::isfinite(sigR) ? static_cast<float>(sigR) : 0.0f;
+            if (outR != nullptr) {
+                outL[idx] = fL;
+                outR[idx] = fR;
+            } else {
+                outL[idx] = 0.5f * (fL + fR);
+            }
+
+            outPeakL = std::max(outPeakL, std::abs(fL));
+            outPeakR = std::max(outPeakR, std::abs(fR));
+            outRmsAcc += 0.5 * (static_cast<double>(fL) * fL + static_cast<double>(fR) * fR);
+        }
+
+        offset += chunk;
+    }
+
+    // 4. Snapshot honest telemetry for UI & Meters.
+    auto& tel = impl_->telemetry;
+    tel.inPeakL = inPeakL;
+    tel.inPeakR = inPeakR;
+    tel.keyPeakL = keyPeakL;
+    tel.keyPeakR = keyPeakR;
+    tel.outPeakL = outPeakL;
+    tel.outPeakR = outPeakR;
+    tel.rms = static_cast<float>(std::sqrt(outRmsAcc / static_cast<double>(numSamples)));
+
+    double fieldGrDb = 0.0;
+    for (int b = 0; b < kBarkCount; ++b) {
+        const float gd = impl_->stft.barkGainDb()[static_cast<std::size_t>(b)];
+        if (gd < 0.0f)
+            fieldGrDb = std::max(fieldGrDb, static_cast<double>(-gd));
+    }
+    const double totalGr = std::max(maxGrDb, std::max(fieldGrDb, static_cast<double>(impl_->subServo.duckDb())));
+    tel.gainReductionDb = static_cast<float>(std::max(0.0, totalGr));
+    const int maxKeyIdle = std::max(4096, static_cast<int>(std::llround(1.5 * sr)));
+    if (keyPeakL > 1.0e-4f || keyPeakR > 1.0e-4f)
+        impl_->keyIdleSamples = 0;
+    else
+        impl_->keyIdleSamples = std::min(impl_->keyIdleSamples + numSamples, maxKeyIdle);
+
+    tel.sounding = (outPeakL > 1.0e-4f || outPeakR > 1.0e-4f || inPeakL > 1.0e-4f || inPeakR > 1.0e-4f);
+    tel.keyActive = (impl_->keyIdleSamples < maxKeyIdle);
+    tel.bpm = bpm;
+    tel.sampleRate = sr;
+    tel.osFactor = impl_->osFactor;
+    tel.latencySamples = impl_->latency();
+
+    tel.barkMain = impl_->stft.barkMain();
+    tel.barkKey = impl_->stft.barkKey();
+    tel.barkGainDb = impl_->stft.barkGainDb();
+    tel.barkPart = impl_->stft.barkPart();
+    tel.barkCollision = impl_->stft.barkCollision();
+
+    tel.rawPhaseErrDeg = impl_->subServo.rawErrDeg();
+    tel.lockedPhaseErrDeg = impl_->subServo.lockedErrDeg();
+    tel.appliedPhaseDeg = impl_->subServo.appliedDeg();
+    tel.subCoherence = impl_->subServo.coherence();
+    tel.subDuckDb = impl_->subServo.duckDb();
+    tel.keyEnv = impl_->stft.keyEnv();
+    tel.collisionPeak = impl_->stft.collisionPeak();
+    tel.centroid = impl_->stft.centroid();
+    tel.flux = impl_->stft.flux();
+
+    // Sample-based live multi-track Peer Field Bus badges (immune to large host buffer flicker).
+    for (int p = 0; p < kPeerBusCount; ++p) {
+        const auto pu = static_cast<std::size_t>(p);
+        const auto snap = FieldBusRegistry::instance().bus(p).snapshot(
+            impl_->peerSeenHb[pu], impl_->peerIdleSamples[pu], numSamples, maxPeerStale);
+        tel.peerActive[pu] = snap.active;
+        tel.peerRole[pu] = snap.role;
+        tel.peerRms[pu] = snap.rms;
+    }
+}
+
+RenderResult renderAudition(const Params& params, const ModRoutes& routes, const ModCurves& curves, AuditionScene scene,
+                            double sampleRate, double bpm, int bars, int qualityOverride, bool monitorTrigger,
+                            const std::function<bool()>& shouldCancel) {
+    RenderResult out{};
+    const double sr = std::clamp(sampleRate, 8000.0, 384000.0);
+    const double safeBpm = std::clamp(bpm, 40.0, 260.0);
+    const int safeBars = std::clamp(bars, 1, 16);
+
+    Params p = params;
+    p[ParamId::auditionScene] = static_cast<float>(scene == AuditionScene::off ? AuditionScene::kickSub : scene);
+    p[ParamId::monitorTrigger] = monitorTrigger ? 1.0f : 0.0f;
+    if (qualityOverride >= 0 && qualityOverride <= 2)
+        p[ParamId::quality] = static_cast<float>(qualityOverride);
+
+    Engine engine;
+    engine.setParams(p);
+    engine.setRoutes(routes);
+    engine.setModCurves(curves);
+    engine.prepare(sr, 512);
+
+    const int latency = engine.latencySamples();
+    const int totalSamples =
+        static_cast<int>(std::llround(static_cast<double>(safeBars) * 4.0 * (60.0 / safeBpm) * sr));
+    const int renderTotal = totalSamples + latency;
+
+    std::vector<float> zeroIn(512, 0.0f);
+    std::vector<float> blkL(512, 0.0f);
+    std::vector<float> blkR(512, 0.0f);
+
+    out.left.resize(static_cast<std::size_t>(totalSamples), 0.0f);
+    out.right.resize(static_cast<std::size_t>(totalSamples), 0.0f);
+
+    int done = 0;
+    const double beatsPerSample = (safeBpm / 60.0) / sr;
+    while (done < renderTotal) {
+        if (shouldCancel && shouldCancel()) {
+            out.left.clear();
+            out.right.clear();
+            return out;
+        }
+        const int n = std::min(512, renderTotal - done);
+        TransportState tr{};
+        tr.bpm = safeBpm;
+        tr.ppq = static_cast<double>(done) * beatsPerSample;
+        tr.playing = true;
+        tr.hasPpq = true;
+
+        MidiState midi{};
+        midi.gate = true;
+        midi.noteOn = (done == 0);
+
+        engine.process(zeroIn.data(), zeroIn.data(), blkL.data(), blkR.data(), n, tr, midi);
+        for (int i = 0; i < n; ++i) {
+            const int outIdx = done + i - latency;
+            if (outIdx >= 0 && outIdx < totalSamples) {
+                out.left[static_cast<std::size_t>(outIdx)] = blkL[static_cast<std::size_t>(i)];
+                out.right[static_cast<std::size_t>(outIdx)] = blkR[static_cast<std::size_t>(i)];
+            }
+        }
+        done += n;
+    }
+
+    out.lastTelemetry = engine.telemetry();
+    return out;
+}
+
+} // namespace cd

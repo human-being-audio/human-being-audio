@@ -2,6 +2,7 @@
 // The curve editor: a modulator's shape on its own musical grid, the tools that draw it, and what it is
 // doing now. Everything it draws about time (the grid, the timeline, the playhead) comes from the
 // product's LaneTime and the shared lane functions the engine plays, so the picture is the sound.
+#include <hba/core/hash.h>
 #include <hba/kit/anim.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/text.h>
@@ -71,20 +72,7 @@ enum class Tool { point, draw, line };
 enum Item { kPoint, kDraw, kLine, kGrid, kInvert, kReverse, kMirror, kTwice, kLeft, kRight, kRandom, kItems };
 
 // FNV-1a over the exact bits of what a frame draws: equal only when nothing drawn has changed.
-struct Hash {
-    std::uint64_t value = 1469598103934665603ULL;
-    Hash& bytes(const void* p, std::size_t n) {
-        const auto* b = static_cast<const unsigned char*>(p);
-        for (std::size_t i = 0; i < n; ++i)
-            value = (value ^ b[i]) * 1099511628211ULL;
-        return *this;
-    }
-    Hash& add(float v) { return bytes(&v, sizeof v); }
-    Hash& add(double v) { return bytes(&v, sizeof v); }
-    Hash& add(int v) { return bytes(&v, sizeof v); }
-    Hash& add(bool v) { return add(v ? 1 : 0); }
-    Hash& add(const std::string& s) { return bytes(s.data(), s.size()).add(static_cast<int>(s.size())); }
-};
+using Hash = hba::core::Fnv1a;
 
 class CurveEditor final : public Panel {
   public:
@@ -128,8 +116,8 @@ class CurveEditor final : public Panel {
         if (!note_.empty() && context_.now > noteUntil_)
             note_.clear();
         h.add(note_);
-        if (h.value != drawnKey_) {
-            drawnKey_ = h.value;
+        if (h.value() != drawnKey_) {
+            drawnKey_ = h.value();
             redraw();
         }
     }

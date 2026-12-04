@@ -3,6 +3,7 @@
 
 #include "dt/kick.h"
 
+#include <hba/core/hash.h>
 #include <hba/kit/library.h>
 
 #include <algorithm>
@@ -79,10 +80,7 @@ bool FakeModel::presetPrint(int index, std::uint64_t& key, std::function<std::ar
     if (index < 0 || index >= static_cast<int>(bank_.size()))
         return false;
     const Preset preset = bank_[static_cast<std::size_t>(index)];
-    std::uint64_t h = 1469598103934665603ull;
-    for (const char c : serializePreset(preset))
-        h = (h ^ static_cast<unsigned char>(c)) * 1099511628211ull;
-    key = h;
+    key = hba::core::Fnv1a{}.add(serializePreset(preset)).value();
     job = [preset] {
         std::vector<float> left, right;
         Engine::renderOffline(preset.params, preset.patch(), nullptr, kRate, 172.0, false,
