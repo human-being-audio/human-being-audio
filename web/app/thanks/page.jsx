@@ -3,7 +3,7 @@ import { STUDIO } from "../../lib/catalog.mjs";
 import TrackOnce from "./TrackOnce";
 
 export const metadata = {
-  title: "Thank you · Human Being Audio",
+  title: "Thank you",
   description: "Your Human Being Audio order.",
   alternates: { canonical: "/thanks" },
   robots: { index: false },

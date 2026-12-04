@@ -128,3 +128,17 @@ export async function readCatalog(read = readJson) {
   }
   return { releases, errors };
 }
+
+// The catalogue as a page renders it: the releases, which products failed to resolve, and whether
+// GitHub could be read at all. Failures are logged and shown on the page, never thrown, so a
+// GitHub outage degrades the download buttons and nothing else.
+export async function readReleasesForPage(read) {
+  try {
+    const { releases, errors } = await readCatalog(read);
+    for (const error of errors.values()) console.error(error);
+    return { releases, errors, unavailable: false };
+  } catch (error) {
+    console.error(error);
+    return { releases: [], errors: new Map(), unavailable: true };
+  }
+}

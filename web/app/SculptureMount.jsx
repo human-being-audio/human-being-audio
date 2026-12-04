@@ -1,31 +1,42 @@
 "use client";
-import { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 
-// Mounts the interactive sculpture onto the server-rendered hero dock and stage. It renders
-// nothing, so the hero markup and the product catalogue it reads stay out of the client bundle.
+// Mounts the site-wide sculpture once, from the root layout, and rebinds it to each page after a
+// navigation: the page's shots, grab zones, catalogue cards and dock are found by their data
+// attributes. The stage (renderer, compiled forms, camera) survives the navigation, so the
+// sculpture glides from where it stood on the last page to its place on the next. Renders nothing.
 export default function SculptureMount() {
+  const pathname = usePathname();
+  const sculpture = useRef(null);
+
   useEffect(() => {
-    let teardown = null;
     let cancelled = false;
     import("./sculpture.js")
-      .then((mod) => {
+      .then(({ createSculpture }) => {
         if (cancelled) return;
-        teardown = mod.mountSculpture?.() ?? null;
+        sculpture.current = createSculpture();
+        sculpture.current.bind();
       })
       .catch((err) => {
         // A chunk-load failure (e.g. deploy skew) would otherwise leave the dock on "3D: loading…".
         if (cancelled) return;
-        const root = document.documentElement;
-        root.dataset.stage = "fallback";
+        document.documentElement.dataset.stage = "fallback";
         const backend = document.querySelector("[data-backend]");
         if (backend) backend.textContent = "3D unavailable";
-        teardown = () => delete root.dataset.stage;
         console.warn("[stage]", err);
       });
     return () => {
       cancelled = true;
-      teardown?.();
+      sculpture.current?.dispose();
+      sculpture.current = null;
+      delete document.documentElement.dataset.stage;
     };
   }, []);
+
+  useEffect(() => {
+    sculpture.current?.bind();
+  }, [pathname]);
+
   return null;
 }
