@@ -133,6 +133,7 @@ class ProductIdentityTests(unittest.TestCase):
             "continuum": ("ABCDEF019182FAEB48626D75436E746D", "ABCDEF011234ABCD48626D75436E746D"),
             "bench": ("ABCDEF019182FAEB48626D75426E6368", "ABCDEF011234ABCD48626D75426E6368"),
             "conduit": ("ABCDEF019182FAEB48626D75436E6474", "ABCDEF011234ABCD48626D75436E6474"),
+            "diptych": ("ABCDEF019182FAEB48626D7544707479", "ABCDEF011234ABCD48626D7544707479"),
         }
         self.assertEqual(set(expected), set(release.PRODUCTS))
         for slug, pair in expected.items():

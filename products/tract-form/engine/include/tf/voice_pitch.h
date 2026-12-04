@@ -36,7 +36,7 @@ inline VoiceOffsets voiceOffsetsHz(const Params& p, double f0, double bpm) noexc
     return { offset(ParamId::aDetune, ParamId::aRatio), offset(ParamId::bDetune, ParamId::bRatio) };
 }
 
-// The stack (spec, "Revision 2, pass 1"): side voice j sits Szabo's offset j
+// The stack: side voice j sits Szabo's offset j
 // times this many cents at Spread 1 and Beat 1 (Spread squared, for a fine low
 // end). Under Beat lock it sits offset j x Spread beats per division away instead.
 inline constexpr double kStackMaxCents = 60.0;

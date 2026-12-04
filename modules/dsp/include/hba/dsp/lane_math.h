@@ -185,6 +185,39 @@ struct LaneConfig {
     double swing = 0.5; // 0.5 (straight) .. kLaneSwingMax
 };
 
+// Every modulator's lane as a product's parameters set it, for the products whose modulators share one layout:
+// `modParam(lane, Field::on)` names a lane's switch, and Field's rate, phase, depth, shape, follow, ratio, mode, hz,
+// sustain, loop, feel, speed and swing the rest. `modParam` is the product's, found beside `Field` (argument-dependent
+// lookup); `params` reads a switch with `on`, a choice with `choice` and a value with `[]`. `rates` is the product's
+// rate table. A shape, mode or feel out of range is held to the last one.
+template <std::size_t Count, typename Field, typename Params>
+inline std::array<LaneConfig, Count> laneConfigs(const Params& params,
+                                                 std::span<const double> rates) noexcept HBA_NONBLOCKING {
+    std::array<LaneConfig, Count> lanes{};
+    for (std::size_t i = 0; i < Count; ++i) {
+        const int lane = static_cast<int>(i);
+        auto& cfg = lanes[i];
+        cfg.on = params.on(modParam(lane, Field::on));
+        cfg.rateIndex = params.choice(modParam(lane, Field::rate));
+        cfg.phaseDeg = static_cast<double>(params[modParam(lane, Field::phase)]);
+        cfg.depth = static_cast<double>(params[modParam(lane, Field::depth)]);
+        cfg.shape = std::clamp(params.choice(modParam(lane, Field::shape)), 0, static_cast<int>(LaneWaveform::adsr));
+        cfg.follow = params.choice(modParam(lane, Field::follow));
+        cfg.ratioIndex = params.choice(modParam(lane, Field::ratio));
+        cfg.mode = static_cast<LaneMode>(
+            std::clamp(params.choice(modParam(lane, Field::mode)), 0, static_cast<int>(LaneMode::freeRetrig)));
+        cfg.hz = static_cast<double>(params[modParam(lane, Field::hz)]);
+        cfg.sustain = static_cast<double>(params[modParam(lane, Field::sustain)]);
+        cfg.loop = params.on(modParam(lane, Field::loop));
+        cfg.rates = rates;
+        cfg.feel =
+            std::clamp(params.choice(modParam(lane, Field::feel)), 0, static_cast<int>(kLaneFeelFactors.size()) - 1);
+        cfg.speed = static_cast<double>(params[modParam(lane, Field::speed)]);
+        cfg.swing = static_cast<double>(params[modParam(lane, Field::swing)]);
+    }
+    return lanes;
+}
+
 // Integer hash (Chris Wellons' lowbias32): fixed, so deterministic patterns never drift.
 constexpr std::uint32_t laneHash(std::uint32_t x) noexcept HBA_NONBLOCKING {
     x ^= x >> 16;

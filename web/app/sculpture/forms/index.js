@@ -17,6 +17,7 @@ import knot from "./knot.js";
 import lattice from "./lattice.js";
 import membrane from "./membrane.js";
 import monoliths from "./monoliths.js";
+import panels from "./panels.js";
 import piston from "./piston.js";
 import prisms from "./prisms.js";
 import rings from "./rings.js";
@@ -40,4 +41,5 @@ export const FORM_BUILDERS = {
   geodesic,
   triad,
   dipole,
+  panels,
 };

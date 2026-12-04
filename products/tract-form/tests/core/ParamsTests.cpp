@@ -1,6 +1,8 @@
+#include "tf/feel.h"
 #include "tf/modulation.h"
 #include "tf/params.h"
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <string_view>
@@ -116,6 +118,35 @@ TEST_CASE("the eight macros are the first eight host parameters and Live sees at
         for (int f = 0; f < kModFieldCount; ++f)
             CHECK(spec(modParam(mod, static_cast<ModField>(f))).automatable ==
                   (static_cast<ModField>(f) == ModField::depth));
+}
+
+TEST_CASE("positions, types, voicing, the amp's times and Limit are settings the host does not automate") {
+    constexpr std::array<std::string_view, 19> kSettings{
+        "punchMs",   "aModel",     "bModel",    "stack",     "spread",     "tractPos",    "filterType",
+        "filterPos", "sculptMode", "ampAttack", "ampDecay",  "ampRelease", "ampVelocity", "limit",
+        "quality",   "playMode",   "glideMode", "bendRange", "octave"};
+    std::array<bool, kParamCount> modulatorField{};
+    for (int mod = 0; mod < kModCount; ++mod)
+        for (int f = 0; f < kModFieldCount; ++f)
+            modulatorField[static_cast<std::size_t>(modParam(mod, static_cast<ModField>(f)))] = true;
+    for (int i = 0; i < kParamCount; ++i) {
+        const auto& s = kParams[static_cast<std::size_t>(i)];
+        if (modulatorField[static_cast<std::size_t>(i)])
+            continue;
+        const bool setting = std::find(kSettings.begin(), kSettings.end(), s.key) != kSettings.end();
+        CAPTURE(s.key);
+        INFO("Automating a parameter, or no longer automating it, changes what a Live session records and "
+             "spends one of Live's 64: decide that on purpose, then update kSettings here");
+        CHECK(s.automatable == !setting);
+    }
+}
+
+TEST_CASE("the sub split is Sub split times the note, held between 30 and 400 Hz") {
+    CHECK(subSplitHz(2.75, 43.6535) == Approx(120.047).epsilon(1e-4));
+    CHECK(subSplitHz(1.5, 16.0) == kSubSplitMinHz);
+    CHECK(subSplitHz(6.0, 220.0) == kSubSplitMaxHz);
+    CHECK(kSubSplitMinHz == 30.0);
+    CHECK(kSubSplitMaxHz == 400.0);
 }
 
 TEST_CASE("a typed value reads back what formatValue writes, for every continuous parameter") {

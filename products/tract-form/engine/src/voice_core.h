@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The reese voices' oscillator models and the filter at Reach, with its types
-// (spec, "Revision 2, pass 1").
+// The reese voices' oscillator models and the filter at Reach, with its types.
 //
 // Models, each phase-modulated by the master:
 //   Sine   a pure sine with the warped sine sin(phi + 0.85 shape sin phi) blended in

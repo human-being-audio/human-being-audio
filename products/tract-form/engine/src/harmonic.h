@@ -1,4 +1,4 @@
-// The harmonic core's pitch-tracked pieces (spec, "Revision 0.2"):
+// The harmonic core's pitch-tracked pieces:
 //   Reach   the per-voice filter's cutoff, reach x f0. Its Clean type is the
 //           4th-order Butterworth low-pass here (the other types are in
 //           voice_core.h); the feedback loop gets that Butterworth at

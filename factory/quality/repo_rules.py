@@ -125,7 +125,6 @@ PENDING_HARVEST: tuple[str, ...] = (
     "products/cutline/docs/specs/2026-11-26-groove-model-design.md",
     "products/cutline/docs/specs/2026-11-26-pattern-library-design.md",
     "products/cutline/docs/specs/2026-11-26-play-design.md",
-    "products/tract-form/docs/superpowers/specs/2026-11-15-tract-form-design.md",
 )
 
 

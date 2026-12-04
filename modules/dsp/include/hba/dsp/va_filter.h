@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 
 namespace hba::dsp {
 
@@ -103,6 +104,15 @@ class TptKorg35 {
 // organically even from zero input.
 class TptPostPole1Ladder {
   public:
+    // The loop's feedback for a resonance: silky up to about 0.88, self-oscillating from 0.896 (k = 4).
+    static double feedbackFor(double res01) noexcept HBA_NONBLOCKING { return 4.65 * res01 * (0.62 + 0.38 * res01); }
+    // The passband compensation: what the feedback takes from the bass, given back at the input.
+    static double inputGainFor(double res01) noexcept HBA_NONBLOCKING { return 1.0 + 0.32 * res01; }
+    // The cutoff's travel the loop is solved over.
+    static double safeG(double g) noexcept HBA_NONBLOCKING {
+        return std::isfinite(g) ? std::clamp(g, 1.0e-5, 20.0) : 0.1;
+    }
+
     void reset(std::uint32_t seed = 0x23456789u) noexcept HBA_NONBLOCKING {
         s_.fill(0.0);
         rng_.seed(seed);
@@ -112,19 +122,19 @@ class TptPostPole1Ladder {
                    double drive = 1.0) noexcept HBA_NONBLOCKING {
         if (!std::isfinite(x))
             x = 0.0;
-        const double safeG = std::isfinite(g) ? std::clamp(g, 1.0e-5, 20.0) : 0.1;
-        const double G = safeG / (1.0 + safeG);
+        const double gSafe = safeG(g);
+        const double G = gSafe / (1.0 + gSafe);
         const double a = 1.0 - G;
         const double G2 = G * G;
         const double G4 = G2 * G2;
 
         const double r = std::isfinite(res01) ? std::clamp(res01, 0.0, 1.0) : 0.0;
         // Silky musical resonance up to ~0.88, crisp organic self-oscillation above 0.90 (k > 4.0)
-        const double k = 4.65 * r * (0.62 + 0.38 * r);
+        const double k = feedbackFor(r);
 
         // -84 dBFS thermal noise seeder guarantees organic self-oscillation from silence
         const double thermalNoise = 6.3e-5 * rng_.nextBipolar();
-        const double in = x * drive * (1.0 + 0.32 * r) + thermalNoise;
+        const double in = x * drive * inputGainFor(r) + thermalNoise;
 
         const double sigma = a * (G2 * G * s_[0] + G2 * s_[1] + G * s_[2] + s_[3]);
         const double y4Est = (G4 * in + sigma) / (1.0 + k * G4);

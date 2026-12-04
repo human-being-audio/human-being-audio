@@ -4,7 +4,6 @@ add_library(vl_engine STATIC
     src/shapers.h
     src/fx.h
     src/adsr.h
-    src/comb.h
     src/engine.cpp)
 
 target_include_directories(vl_engine PUBLIC include)

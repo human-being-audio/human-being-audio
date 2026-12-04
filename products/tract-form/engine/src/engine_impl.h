@@ -50,7 +50,7 @@ constexpr double kFoldCrossfadeSeconds = 0.010;
 // The second feedback tap reads up to 2 x 4 cycles back: under 1.2 s for MIDI
 // note 0 bent down two semitones. Longer periods are clamped to the buffer.
 constexpr double kMaxFeedbackDelaySeconds = 1.5;
-// The voice path (spec, "Harmonic core"), per oversampled sample:
+// The voice path, per oversampled sample:
 //   master -> voices A, B (phase-modulated by the master and the feedback)
 //   -> each voice through its own tract, fold (at 16x), Reach, Weight, Sculpt
 //   -> Width mixes them -> decimation. The sub is the master rotated by Fit.
@@ -201,7 +201,7 @@ struct Engine::Impl {
     detail::TractChannel tractPostA, tractPostB;
     detail::Folder foldA, foldB;
     float subFoldDelay = 0.0f;
-    // The filter (spec, "Revision 2, pass 1") at Reach, in either position, and in
+    // The filter at Reach, in either position, and in
     // the Pre position the Clean low-pass above it that bounds the fold.
     detail::VoiceFilter filterPreA, filterPreB, filterPostA, filterPostB;
     detail::ReachFilter topA, topB;

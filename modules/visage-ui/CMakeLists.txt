@@ -51,6 +51,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/top_bar.h
         include/hba/kit/voicing.h
         src/kit/controls.cpp
+        src/kit/editor.cpp
         src/kit/field.cpp
         src/kit/graph.cpp
         src/kit/library.cpp

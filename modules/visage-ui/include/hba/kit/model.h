@@ -60,6 +60,9 @@ struct Route {
     float amount = 0.0f; // -1..1
     // How the route bends its source before the amount (hba/dsp/curve.h): empty is straight through.
     hba::dsp::MapCurve map{};
+    // A second source that scales what the route sends (hba/core/modulation.h: viaGain), for a product whose
+    // routes carry one (Model::routesVia); kNoSource for none.
+    int via = kNoSource;
     bool operator==(const Route&) const = default;
 };
 
@@ -132,6 +135,9 @@ class Model {
     virtual std::vector<int> destinations() const;
     virtual std::vector<std::string> destGroupOrder() const;
     virtual int routeSlots() const { return 0; }
+    // Whether a route can be scaled by a second source (Route::via): the matrix then shows a "by" cell on every
+    // row. A product whose routes carry none leaves it false and its matrix is as it was.
+    virtual bool routesVia() const { return false; }
     virtual Route route(int /*slot*/) const { return {}; }
     // A matrix edit begins an undo step; every setRoute until its end joins it. Every begin has an end, a
     // one-off change (a menu choice) right after it, a gesture (a depth drag, a bar dragged in the matrix, a

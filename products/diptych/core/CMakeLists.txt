@@ -1,0 +1,14 @@
+add_library(dp_core STATIC
+    include/dp/circuit.h
+    include/dp/modulation.h
+    include/dp/modulators.h
+    include/dp/nonblocking.h
+    include/dp/params.h
+    include/dp/preset.h
+    include/dp/telemetry.h
+    src/modulation.cpp
+    src/params.cpp
+    src/preset.cpp)
+target_include_directories(dp_core PUBLIC include)
+target_compile_features(dp_core PUBLIC cxx_std_20)
+target_link_libraries(dp_core PUBLIC hba_dsp hba_core PRIVATE dp_warnings)

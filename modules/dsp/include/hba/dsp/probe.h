@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <cstddef>
 
 namespace hba::dsp::probe {
 
@@ -51,6 +52,20 @@ template <class Process> double gainDbAt(Process&& process, double hz, double sa
 // The phase in degrees (-180..180) of `process` at `hz` (see responseAt).
 template <class Process> double phaseDegAt(Process&& process, double hz, double sampleRate) {
     return std::arg(responseAt(process, hz, sampleRate)) * 180.0 / kPi;
+}
+
+// A record's spectrum at `hz`: its discrete-time Fourier transform there. Of an impulse response that has died
+// away inside the record this is the frequency response itself, so one short run measures a filter at as many
+// frequencies as wanted (a sine per frequency, responseAt, is the bench's other way and the slower one).
+template <class Sample>
+std::complex<double> spectrumAt(const Sample* samples, std::size_t count, double hz, double sampleRate) {
+    const std::complex<double> step = std::polar(1.0, -2.0 * kPi * hz / sampleRate);
+    std::complex<double> phasor{1.0, 0.0}, sum{};
+    for (std::size_t i = 0; i < count; ++i) {
+        sum += static_cast<double>(samples[i]) * phasor;
+        phasor *= step;
+    }
+    return sum;
 }
 
 // Where an analogue prototype must be read so it equals a bilinear (TPT) filter exactly: the digital
