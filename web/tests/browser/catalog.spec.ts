@@ -140,6 +140,17 @@ test("the sculpture responds to keyboard controls and survives client-side navig
   await expect(page.locator(`article[data-stage-plugin][data-plugin="${slug}"]`)).toHaveCount(1);
   await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Plugins" }).click();
   await expect(page).toHaveURL(/\/#plugins$/);
+  // Back on the catalogue, its window names the plug-in on the stage and marks that card, rather than
+  // the server-rendered first product.
+  await expect(page.locator(".card[data-active]")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const label = document.querySelector("[data-window-name]")?.textContent;
+        return Boolean(label) && label === document.querySelector(".card[data-active] .card__name")?.textContent;
+      }),
+    )
+    .toBe(true);
   await page.locator(".site-header").getByRole("link", { name: "Learn" }).click();
   await expect(page).toHaveURL(/\/learn$/);
   await page.locator(".site-header .wordmark").click();

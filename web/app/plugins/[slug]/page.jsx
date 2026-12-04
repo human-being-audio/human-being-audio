@@ -6,7 +6,7 @@ import { PLATFORMS, PRODUCTS, PRODUCTS_BY_SLUG, PRODUCT_SLUGS, STUDIO } from "..
 import { PRODUCT_MEDIA } from "../../../lib/media.mjs";
 import { PRODUCT_IMAGES } from "../../../lib/productImages.mjs";
 import { readReleasesForPage } from "../../../lib/releases.mjs";
-import { BUNDLE, EDITION, formatPrice, nameOf, priceOf, productOffer } from "../../../lib/store.mjs";
+import { BUNDLE, EDITION, formatPrice, nameOf, priceOf, productOffer, sellsHere } from "../../../lib/store.mjs";
 import { breadcrumbJsonLd, pluginPath, productJsonLd } from "../../../lib/structuredData.mjs";
 import FormGlyph from "../../FormGlyph";
 import InstallNotes from "../../InstallNotes";
@@ -169,7 +169,7 @@ export default async function PluginPage({ params }) {
                 <Link href={product.learnHref}>Interactive DSP Field Guide →</Link>
               </li>
             )}
-            {product.tier === "paid" && (
+            {product.tier === "paid" && sellsHere(BUNDLE) && (
               <li>
                 <Link href="/#buy">
                   {nameOf(BUNDLE)}: every paid plugin of {EDITION}, {formatPrice(priceOf(BUNDLE))} →

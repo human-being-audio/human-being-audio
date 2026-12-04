@@ -38,6 +38,7 @@ export function createSculpture() {
   let page = null;
   let status = "3D: loading…";
   let paused = false;
+  let halted = false;
   const listeners = new Set();
 
   reducedMotion.addEventListener(
@@ -64,23 +65,35 @@ export function createSculpture() {
     }
   }
 
+  // Switches the stage to a plug-in. Returns whether it changed.
   function show(id) {
     const p = plugins.get(id);
-    if (!p || stage.pluginId === id) return;
+    if (!p || stage.pluginId === id) return false;
     Object.assign(stage, { form: p.form, pluginId: id, hue: p.hue, bpm: p.bpm, seed: seedOf(id) });
+    paint();
+    stage.wake();
+    return true;
+  }
+
+  // Writes the stage's plug-in into this page's markup: its colour, the active card, the catalogue
+  // window's label and the console. A new page arrives with the server's defaults, so bind() repaints
+  // even when the plug-in hasn't changed.
+  function paint() {
+    const p = plugins.get(stage.pluginId);
+    if (!p) return;
     root.style.setProperty("--stage-hue", p.hue);
-    for (const card of $$(".card[data-plugin]")) card.toggleAttribute("data-active", card.dataset.plugin === id);
+    for (const card of $$(".card[data-plugin]")) card.toggleAttribute("data-active", card.dataset.plugin === p.id);
     const name = $("[data-window-name]");
     if (name) name.textContent = p.name;
     const kind = $("[data-window-kind]");
     if (kind) kind.textContent = p.kind.toLowerCase();
     for (const fn of listeners) fn();
-    stage.wake();
   }
 
-  // Start the renderer the first time a page has shots; it then stays for the visit.
+  // Start the renderer the first time a page has shots; it then stays for the visit. A start that
+  // failed, or a renderer whose GPU was lost, isn't retried on the next page: the fallback stays.
   function ensureStage({ force = false } = {}) {
-    if (api || starting) return starting ?? Promise.resolve(api);
+    if (api || starting || (halted && !force)) return starting ?? Promise.resolve(api);
     starting = (async () => {
       const hardware = force || (await hasHardwareGraphics().catch(() => false));
       if (lifetime.signal.aborted) return null;
@@ -96,10 +109,19 @@ export function createSculpture() {
         api = await startStage({ root, stage, reducedMotion, signal: lifetime.signal });
         if (!api) return null;
         setStatus(`3D: ${api.backend}`);
-        api.onLost = () => setStatus("3D paused · context lost");
+        api.onLost = () => {
+          // The renderer can't draw again: drop it, so a later page keeps the fallback instead of
+          // handing its shots to a dead device.
+          const lost = api;
+          api = null;
+          halted = true;
+          setStatus("3D paused · context lost");
+          queueMicrotask(() => lost?.dispose());
+        };
         return api;
       } catch (err) {
         if (lifetime.signal.aborted) return null;
+        halted = true;
         root.dataset.stage = "fallback";
         setStatus("3D unavailable");
         console.warn("[stage]", err);
@@ -151,8 +173,8 @@ export function createSculpture() {
     const { signal } = page;
     readPlugins();
     const pinned = $("[data-stage-plugin]")?.dataset.plugin;
-    if (pinned) show(pinned);
-    else if (!plugins.has(stage.pluginId)) show($("[data-plugin][data-form]")?.dataset.plugin);
+    const keep = plugins.has(stage.pluginId) ? stage.pluginId : $("[data-plugin][data-form]")?.dataset.plugin;
+    if (!show(pinned ?? keep)) paint();
 
     const shots = $$("[data-shot]");
     const dock = $(".hero__dock");
@@ -170,7 +192,7 @@ export function createSculpture() {
         "click",
         () => {
           enable.hidden = true;
-          ensureStage({ force: true }).then((stageApi) => stageApi?.setShots($$("[data-shot]")));
+          ensureStage({ force: true }).then((stageApi) => attach(stageApi, shots, signal));
         },
         { once: true, signal },
       );
@@ -181,11 +203,14 @@ export function createSculpture() {
       return;
     }
     signal.addEventListener("abort", startHoberman(reducedMotion, signal));
-    ensureStage().then((stageApi) => {
-      if (!stageApi || signal.aborted) return;
-      stageApi.setShots(shots);
-      stageApi.bindGrab($$("[data-grab]"), signal);
-    });
+    ensureStage().then((stageApi) => attach(stageApi, shots, signal));
+  }
+
+  // Hands this page's shots and grab zones to a running stage.
+  function attach(stageApi, shots, signal) {
+    if (!stageApi || signal.aborted || !shots.length) return;
+    stageApi.setShots(shots);
+    stageApi.bindGrab($$("[data-grab]"), signal);
   }
 
   return {
