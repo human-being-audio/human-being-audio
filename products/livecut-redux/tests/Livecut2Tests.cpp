@@ -125,6 +125,19 @@ TEST_CASE("OutputMixer Safety Limiter is unity below knee and caps hot peaks cle
     CHECK(mixer.gainReductionDb() == Catch::Approx(0.0f).margin(1.0e-6f));
 }
 
+TEST_CASE("The limiter plays the curve the Output page draws", "[v2][limiter]") {
+    livecut::OutputMixer mixer;
+    mixer.prepare(48000.0, 1.0f, 0.0f, 0.0f, true);
+    for (const float x : {0.5f, 0.9f, 1.5f, 4.0f, -2.0f}) {
+        float left = x, right = x;
+        mixer.process(0.0f, 0.0f, left, right);
+        const auto drawn =
+            hba::dsp::softClip(static_cast<double>(x), livecut::engine::kLimiterKnee, livecut::engine::kLimiterCeiling);
+        CHECK(left == Catch::Approx(drawn).margin(1.0e-6));
+        CHECK(right == left);
+    }
+}
+
 TEST_CASE("All 32 factory presets load cleanly and produce finite stereo audio", "[v2][presets]") {
     auto procStorage = std::make_unique<LivecutAudioProcessor>();
     auto& proc = *procStorage;

@@ -5,7 +5,7 @@ The [studio mark](studio/mark.svg) appears in the native About screens, the webs
 | Surface | Editable source | Inspect the result |
 | --- | --- | --- |
 | Studio identity and download names | [Studio catalogue](../studio.json) | Inspect the installed VST3 factory, About sheet, installer and website |
-| Livecut Redux | [Visage editor](../products/livecut-redux/ui), [skin guide](../products/livecut-redux/docs/skin.md) | Open the editor, press its wordmark, use Close or Escape |
+| Livecut Redux | [Visage editor](../products/livecut-redux/ui), [brand sources](../products/livecut-redux/brand) | Open the editor, press its wordmark, use Close or Escape |
 | Tract Form & other Visage products | [Visage interface](../products/tract-form/ui), [brand sources](../products/tract-form/brand) | Click the product wordmark to open About. Build the dev preset, then run the product's `*-ui-snapshot` tool or `brand/build.py --screenshots` |
 | Product photography and audio | Product screenshots, offline renders in [factory/showcase](../factory/showcase) and [research](../research) | The website displays actual editor captures and short lossless examples from the engines |
 

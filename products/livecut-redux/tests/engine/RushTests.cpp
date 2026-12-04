@@ -1239,3 +1239,20 @@ TEST_CASE ("A switch into Rush from a silent cut fades Rush in from silence", "[
     REQUIRE (fromSilence > 0);
     CHECK (worst < .01f); // a 0.6 bass rises from 0 over 240 frames
 }
+
+TEST_CASE("Rush plans take no accent", "[rush][cutter]") {
+    const auto play = [](bool accent) {
+        RushCutter rush(roll(3.0, .5));
+        if (accent)
+            rush.cutter.setAccent(1.0f);
+        std::vector<float> out;
+        for (int i = 0; i < 4 * 96000; ++i) {
+            const auto in = tone(rush.frame);
+            auto left = in.left, right = in.right;
+            rush.process(&left, &right, 1);
+            out.push_back(left);
+        }
+        return out;
+    };
+    CHECK(play(true) == play(false));
+}

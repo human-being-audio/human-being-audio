@@ -106,3 +106,31 @@ TEST_CASE("The stage's playhead is the host's beat at the sample heard", "[ui][t
     }
     CHECK(checked > 100);
 }
+
+TEST_CASE("Pointing at a cut says what it is and what it plays", "[ui][truth]") {
+    lc::PhraseReport r;
+    r.bar = 4;
+    r.bars = 1;
+    r.unitsPerBar = 16;
+    r.blockCount = 1;
+    r.cutCount = 3;
+    r.blocks[0].end = 6.0f;
+    r.blocks[0].cutCount = 3;
+    r.blocks[0].kind = lc::BlockKind::repeat;
+    for (std::uint8_t i = 0; i < 3; ++i) {
+        auto& c = r.cuts[i];
+        c.start = 2.0f * static_cast<float>(i);
+        c.units = 2.0f;
+        c.source = 4.0f;
+        c.repeat = i;
+    }
+    r.cuts[0].flags = lc::kCutLive;
+    r.cuts[1].pan = -0.2f;
+    r.cuts[1].cents = 700.0f;
+    REQUIRE(lc::ui::cutAt(r, 3.0) == 1);
+    CHECK(!lc::ui::cutAt(r, 6.5));
+    CHECK(lc::ui::describeCut(r, 0) == "Repeat \xc3\x97"
+                                       "3, 1 of 3: plays bar 5 beat 2.00, 100%, C");
+    CHECK(lc::ui::describeCut(r, 1) == "Repeat \xc3\x97"
+                                       "3, 2 of 3: replays bar 5 beat 2.00, 100%, 20L, +7.0 st");
+}

@@ -130,6 +130,29 @@ TEST_CASE("Swing is a percentage, whole numbers play rounded, and Rush's and Loo
     CHECK(s.cut.rollCents == 350.0);
 }
 
+TEST_CASE("Bounce's and Straight's settings arrive, Straight starts off and Climb stays within an octave",
+          "[settings]") {
+    auto p = lc::Params::defaults();
+    CHECK(!settingsFrom(p).cut.straight);
+    p.set(P::bounce, 0.9f);
+    p.set(P::ratchet, 0.2f);
+    p.set(P::halftime, 0.6f);
+    p.set(P::climb, 11.0f);
+    p.set(P::straight, 1.0f);
+    const auto cut = settingsFrom(p).cut;
+    CHECK(cut.bounceChance == 0.9);
+    CHECK(cut.ratchetChance == 0.2);
+    CHECK(cut.halftimeChance == 0.6);
+    CHECK(cut.climb == 11);
+    CHECK(cut.straight);
+    p.set(P::climb, 20.0f);
+    CHECK(settingsFrom(p).cut.climb == 12);
+    p.set(P::climb, -3.0f);
+    CHECK(settingsFrom(p).cut.climb == 0);
+    p.set(P::bounce, 1.5f);
+    CHECK(settingsFrom(p).cut.bounceChance == 1.0);
+}
+
 TEST_CASE("Suction closes both band edges on the cutoff as the pad's did; Sweep strikes a tuned tail", "[settings]") {
     for (const float x : {0.0f, 0.3f, 0.71f, 1.0f})
         for (const float y : {0.0f, 0.5f, 1.0f}) {
