@@ -1,0 +1,46 @@
+# The stage's pictures are controls. Nothing sounds, so what plays is what the routes play at rest. Run with
+# presets/init.json (LP 24 at 1.2 kHz into HP 12 at 150 Hz; Macro 1 moves Filter 1's cutoff +37.5%: three octaves).
+focus 0
+tick 10
+shot stage-rest.png
+# The response (plot x 93.6..883.4, 20 Hz..20 kHz log): Filter 1's handle sits on its own curve at its cutoff,
+# 1.2 kHz (561.7, 196.2). Carried 100 px left it is 1000^(-100/789.8) of that: 500.5 Hz. The resonance has not moved.
+down 561.7 196.2
+drag 520 196.2
+drag 461.7 196.2
+up 461.7 196.2
+expect f1Cutoff 500.5 2
+expect f1Res 0.3 0.001
+# Double-click puts it back (1.2 kHz).
+dbl 461.7 196.2
+up 461.7 196.2
+expect f1Cutoff 1200 0.5
+# Filter 2's handle (324.2, 217.4) carried straight up: its resonance rises, its cutoff stays.
+down 324.2 217.4
+drag 324.2 190
+drag 324.2 160
+up 324.2 160
+expect f2Cutoff 150 0.5
+expect f2Res 0.443 0.01
+# Through the routes: Macro 1 at 50% plays Filter 1 an octave and a half up at rest, 3394 Hz, where its ring sits;
+# the stored cutoff is unchanged.
+param macro1 0.5
+tick 3
+expect rest.f1Cutoff 3394.1 2
+expect f1Cutoff 1200 0.5
+param macro1 0
+# The circuit: Parallel's token (x 984, y 268), then Filter 2's plate (now the lower one, at 1065, 221) opens its
+# page, where Cutoff's value (x 924..1060, y 484..530) takes "2.4k".
+down 984 268
+up 984 268
+expect routing 1
+tick 5
+shot stage-parallel.png
+down 1065 221
+up 1065 221
+tick 10
+down 947 511
+up 947 511
+type 2.4k
+expect f2Cutoff 2400 0.5
+expect f1Cutoff 1200 0.5

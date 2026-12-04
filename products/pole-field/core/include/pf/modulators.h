@@ -8,6 +8,7 @@
 #include "pf/modulation.h"
 #include "pf/params.h"
 
+#include <hba/core/motion.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
 
@@ -23,16 +24,26 @@ using ModCurves = std::array<Curve, kModCount>;
 // The drawn curves a new Pole Field starts with: a sine each (what a modulator plays until it is drawn on).
 ModCurves defaultModCurves() noexcept;
 
-using ModConfigs = std::array<hba::dsp::LaneConfig, kModCount>;
+// What the shared modulators (hba/core/motion.h) need of Pole Field.
+struct Motion {
+    using Matrix = pf::Matrix;
+    static constexpr int count = kModCount;
+    static constexpr auto& rates = kModRateQuarters;
+    static constexpr ParamId scale = ParamId::motion;
+    using Field = ModField;
+    static constexpr ModSource source(int mod) noexcept { return modulatorSource(mod); }
+};
+
+using ModConfigs = hba::core::ModConfigs<Motion>;
 
 // The modulators as shared lanes, from the parameters (as set, or as the routes move them).
 inline ModConfigs modConfigs(const Params& params) noexcept PF_NONBLOCKING {
-    return hba::dsp::laneConfigs<kModCount, ModField>(params, kModRateQuarters);
+    return hba::core::modConfigs<Motion>(params);
 }
 
 // A modulator's time as played (what the editor draws its grid, timeline and playhead from).
 inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept PF_NONBLOCKING {
-    return hba::dsp::resolveLaneTime(modConfigs(params), mod);
+    return hba::core::modTime<Motion>(params, mod);
 }
 
 // The matrix's first pass, as the engine runs it every control tick: the routes (with the sources' previous values
@@ -42,29 +53,7 @@ inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept PF_NON
 inline ModConfigs runModulators(const Params& params, const ModRoutes& routes, const ModCurves& curves,
                                 const hba::dsp::LaneClock& clock, ModSourceValues& sources,
                                 double& motion) noexcept PF_NONBLOCKING {
-    ModConfigs live = modConfigs(params);
-    const auto sums = modSums(routes, sources);
-    const auto moved = [&](ParamId id) noexcept PF_NONBLOCKING {
-        const auto d = modDestFor(id);
-        if (!d)
-            return static_cast<double>(params[id]);
-        return hba::core::applyModulation(modDestInfo(*d), static_cast<double>(params[id]),
-                                          sums[static_cast<std::size_t>(*d)]);
-    };
-    for (int m = 0; m < kModCount; ++m) {
-        auto& cfg = live[static_cast<std::size_t>(m)];
-        cfg.phaseDeg = hba::dsp::frac(moved(modParam(m, ModField::phase)) / 360.0) * 360.0;
-        cfg.depth = moved(modParam(m, ModField::depth));
-        cfg.hz = moved(modParam(m, ModField::hz));
-        cfg.sustain = moved(modParam(m, ModField::sustain));
-        cfg.speed = moved(modParam(m, ModField::speed));
-        cfg.swing = moved(modParam(m, ModField::swing));
-    }
-    motion = moved(ParamId::motion);
-    for (int m = 0; m < kModCount; ++m)
-        sources[static_cast<std::size_t>(modulatorSource(m))] =
-            live[static_cast<std::size_t>(m)].on ? hba::dsp::evaluateLaneSend(live, curves, m, clock, motion) : 0.0;
-    return live;
+    return hba::core::runModulators<Motion>(params, routes, curves, clock, sources, motion);
 }
 
 } // namespace pf

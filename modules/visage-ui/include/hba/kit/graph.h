@@ -150,12 +150,15 @@ class Trace {
     // `fill` is where the fill runs to, 0..1 up the plot (below 0: no fill).
     void draw(visage::Canvas& canvas, const Graph& graph, Look look = Look::light, float fill = -1.0f,
               float presence = 1.0f);
+    // The light look in another colour than the product's accent (a second voice on one plot); 0: the accent.
+    void setTint(unsigned argb) { tint_ = argb; }
     bool empty() const { return units_.empty(); }
     float at(float unitX) const; // the trace's height (0..1) at a position across the plot
 
   private:
     std::vector<float> units_;
     visage::GraphData data_;
+    unsigned tint_ = 0;
 };
 
 // The grid behind a plot: hairlines at each line, labels along the bottom and left edges.

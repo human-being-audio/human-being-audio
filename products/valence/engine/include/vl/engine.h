@@ -5,6 +5,8 @@
 #include "vl/nonblocking.h"
 #include "vl/params.h"
 
+#include <hba/dsp/filter.h>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -206,7 +208,7 @@ class Engine {
     // The frequency shifter's shift for a cutoff setting: centred on 1 kHz, exponential out to
     // 1600 Hz either way.
     static double frequencyShiftHz(double cutoffHz) noexcept VL_NONBLOCKING {
-        return std::clamp(std::log2(cutoffHz / 1000.0) / 4.3, -1.0, 1.0) * 1600.0;
+        return hba::dsp::filter_law::shiftHz(cutoffHz);
     }
 
     // Convenience helper for offline CLI rendering & unit tests

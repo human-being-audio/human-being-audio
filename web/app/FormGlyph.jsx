@@ -109,6 +109,12 @@ const GLYPHS = {
       <line x1="5.2" y1="8" x2="10.8" y2="8" strokeWidth="1.2" opacity="0.7" strokeLinecap="round" />
     </>
   ),
+  panels: (
+    <>
+      <path d="M2.6 14 V6 Q2.6 2.6 5 2.6 Q7.3 2.6 7.3 6 V14 Z" fill="none" strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M8.7 14 V6 Q8.7 2.6 11 2.6 Q13.4 2.6 13.4 6 V14 Z" fill="none" strokeWidth="1.3" strokeLinejoin="round" opacity="0.6" />
+    </>
+  ),
 };
 
 export const GLYPH_FORMS = Object.keys(GLYPHS);

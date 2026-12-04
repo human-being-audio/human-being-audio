@@ -20,6 +20,7 @@ add_subdirectory("${STUDIO_ROOT}/products/torus-glide" torus EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/strike-body" strikebody EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/prism-vein" prismvein EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/lineage" lineage EXCLUDE_FROM_ALL)
+add_subdirectory("${STUDIO_ROOT}/products/diptych" diptych EXCLUDE_FROM_ALL)
 
 add_executable(studio-showcase
     showcase_common.h
@@ -32,6 +33,7 @@ add_executable(studio-showcase
     clips_strike_body.cpp
     clips_prism_vein.cpp
     clips_lineage.cpp
+    clips_diptych.cpp
     render_showcase.cpp)
 target_link_libraries(studio-showcase PRIVATE
     LivecutEngine
@@ -42,6 +44,7 @@ target_link_libraries(studio-showcase PRIVATE
     sb_engine
     pv_engine
     ln_engine
+    dp_engine
     hba_core
     hba_dsp
     nlohmann_json::nlohmann_json

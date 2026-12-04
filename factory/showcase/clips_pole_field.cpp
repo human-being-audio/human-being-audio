@@ -48,8 +48,8 @@ std::vector<float> processWithPoleField(const fs::path& presetPath, double bpm, 
     return audio;
 }
 
-std::vector<float> renderChordStem(double bpm, int bars, const std::vector<std::array<int, 4>>& chords,
-                                   double cutoffHz = 2800.0, double roomWet = 0.25) {
+std::vector<float> renderChordStem(double bpm, int bars, const std::vector<std::array<int, 4>>& chords, double cutoffHz,
+                                   double roomWet) {
     const int totalFrames = static_cast<int>(std::llround((4.0 * bars * 60.0 / bpm) * kSr));
     std::vector<float> out(static_cast<std::size_t>(totalFrames) * 2u, 0.0f);
     LushMpeSynth synth;
@@ -78,8 +78,8 @@ std::vector<float> renderChordStem(double bpm, int bars, const std::vector<std::
 }
 
 // Long held notes for movement demos: each event sounds its note plus the given intervals above it.
-static std::vector<float> renderHeldNotes(double bpm, int bars, const std::vector<NoteEvent>& notes,
-                                          const std::vector<int>& intervals, double cutoffHz, double roomWet) {
+std::vector<float> renderHeldNotes(double bpm, int bars, const std::vector<NoteEvent>& notes,
+                                   const std::vector<int>& intervals, double cutoffHz, double roomWet) {
     const int totalFrames = static_cast<int>(std::llround((4.0 * bars * 60.0 / bpm) * kSr));
     std::vector<float> out(static_cast<std::size_t>(totalFrames) * 2u, 0.0f);
     LushMpeSynth synth;

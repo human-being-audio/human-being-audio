@@ -1,8 +1,8 @@
 # Showcase Audio Clips
 
-The website plays 78 clips: six composed, automated musical examples for each of the thirteen products. Every clip is rendered offline from the product's C++20 DSP engine at 48 kHz stereo, encoded to stripped VBR MP3 (`libmp3lame -q:a 2`) in `web/public/audio/<product>/`, and listed with a precomputed 64-bar peak envelope in `web/app/audioManifest.json`.
+The website plays 90 clips: six composed, automated musical examples for each of the fifteen products. Every clip is rendered offline from the product's C++20 DSP engine at 48 kHz stereo, encoded to stripped VBR MP3 (`libmp3lame -q:a 2`) in `web/public/audio/<product>/`, and listed with a precomputed 64-bar peak envelope in `web/app/audioManifest.json`.
 
-`build_showcase.py` regenerates the 48 clips of the eight products that have composition recipes here (`clips_*.cpp`):
+`build_showcase.py` regenerates the 54 clips of the nine products that have composition recipes here (`clips_*.cpp`):
 
 - `livecut-redux/` — 6 clips rendering factory presets through `LivecutEngine`, each moving its macros (`Amen 172 Chopper`, `Rush Drop`, `Bounce Climb`, `Tape Stop`, `Filter Sing`, and `Loop Fold` into `Glitch Stutter`).
 - `tract-form/` — 6 clips rendered from `tf_engine` (`Dark Techstep Roller` and `Throat Wobble` over a stepper groove, `808 Sub Hammer`, `Talking Vowel Slap`, `West-Coast Buchla`, and one sustained `Cathedral Sub Drone`).
@@ -12,6 +12,7 @@ The website plays 78 clips: six composed, automated musical examples for each of
 - `strike-body/` — 6 clips synthesized from `sb_engine` (`Neuro Snare Roller`, `Dispersed Laser Zap`, `Studio Brass Pocket`, `Hyperpop Plastic Slap`, `Kirchhoff Anvil Ritual`, and `Chromatic Glass & Toms`).
 - `prism-vein/` — 6 clips processed by `pv_engine` with real sources kept up front and no drums, one or two per engine (`Iridescent Reese` and `Chord Glue` through the Lattice, `Silk Strings` and `Growl Pit Roller` through the Comb, `Saw Choir` through the Vocoder, and `Glass Halo Pluck` through Freeze).
 - `lineage/` — 6 clips rendered from `ln_engine` (`Obsidian Crown · Gen-3 Strata`, `Poly Strata Choir`, `Glass Freeze · Virus Grain`, `HyperSaw Chili · Post-P1`, `Bode Strata Warp · Gen-3`, and `Halftime Strata Ghost`).
+- `diptych/` — 6 clips processed by `dp_engine`, a factory preset each with its own macros moving and the engine's latency taken off (`Slow Tide` over held fifths, `Jaw Talk` over a reese, `Sixteenth Gate` over chords, `Tuned Pipe` tracking MIDI notes over an Amen break, `Touch Acid` over a staccato bass, and `Split Decks` over a stepper break).
 
 The other 30 clips come from those products' own renderers. This tool does not rebuild them and keeps their MP3s and manifest entries as they are:
 
@@ -33,7 +34,7 @@ Requires `cmake`, a C++20 compiler, and `ffmpeg` with `libmp3lame`. Dependencies
 
 The script configures and builds `studio-showcase` in `factory/showcase/build`, renders float WAVs and a `raw-manifest.json` to a temporary directory, encodes each clip with ffmpeg (`--jobs` sets the worker count, default up to 8), and rewrites the manifest in `studio.json` product order.
 
-- `--product <slug>` rebuilds one of the eight products above and leaves every other manifest entry alone. Any other slug is rejected.
+- `--product <slug>` rebuilds one of the nine products above and leaves every other manifest entry alone. Any other slug is rejected.
 - `--keep-wav <dir>` renders the WAVs into `<dir>` and keeps them for listening checks.
 
 Each rendered clip is mastered to a −2 dBTP ceiling before encoding (`masterClip` in `showcase_sources.cpp`), and each encoded MP3 must measure at or below −1 dBTP after decoding or the run fails.
@@ -43,7 +44,7 @@ Each rendered clip is mastered to a −2 dBTP ceiling before encoding (`masterCl
 | File | Purpose |
 | --- | --- |
 | `build_showcase.py` | Build, render, encode and manifest update. |
-| `CMakeLists.txt` | Engine-only build of the eight products (no JUCE, Visage or tests) into `studio-showcase`. |
+| `CMakeLists.txt` | Engine-only build of the nine products (no JUCE, Visage or tests) into `studio-showcase`. |
 | `render_showcase.cpp` | `studio-showcase <repo-root> <out-wav-dir> [product]`: runs the recipes and writes `raw-manifest.json`. |
 | `clips_<product>.cpp` | The six composition recipes for one product. |
 | `showcase_common.h`, `showcase_sources.cpp` | Shared sources (drum kit, synth voices), mastering and WAV output. |

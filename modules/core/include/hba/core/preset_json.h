@@ -129,7 +129,7 @@ inline Json writeMapJson(const hba::dsp::MapCurve& map) {
 // bends its source. `findSource(name)` and `findDest(key)` return optionals of the product's source and
 // destination types. `strictMap`: a preset with an unreadable map is rejected; a session keeps the route,
 // read straight, so a newer build's map never costs an older one the whole route.
-template <typename Route, typename FindSource, typename FindDest>
+template <typename Route, bool SupportsVia = false, typename FindSource, typename FindDest>
 inline std::optional<Route> readRouteJson(const Json& entry, FindSource&& findSource, FindDest&& findDest,
                                           bool strictMap = true) {
     if (!entry.is_object() || !entry.contains("source") || !entry["source"].is_string() || !entry.contains("dest") ||
@@ -153,12 +153,26 @@ inline std::optional<Route> readRouteJson(const Json& entry, FindSource&& findSo
     route.dest = *dest;
     route.amount = static_cast<float>(std::clamp(amount, -1.0, 1.0));
     route.map = map;
+    // Only products that play and expose scaled routes opt in. A strict preset must be reproducible.
+    if (entry.contains("via")) {
+        if constexpr (SupportsVia) {
+            if (entry["via"].is_string()) {
+                if (const auto via = findSource(entry["via"].template get<std::string>())) {
+                    route.via = *via;
+                    return route;
+                }
+            }
+        }
+        if (strictMap)
+            return std::nullopt;
+    }
     return route;
 }
 
 // Routes in slot order: every slot (a session keeps each route where the player put it; an empty slot is
-// {"source": "Off", ...} as `sourceName` names it), or only the active ones (a preset). A route's map is
-// written only when it has one. `sourceName(source)` and `destKey(dest)` give the names readRouteJson reads.
+// {"source": "Off", ...} as `sourceName` names it), or only the active ones (a preset). A route's map and its
+// via source are written only when it has one. `sourceName(source)` and `destKey(dest)` give the names readRouteJson
+// reads.
 template <typename Route, std::size_t N, typename SourceName, typename DestKey>
 inline Json writeRoutesJson(const std::array<Route, N>& routes, bool everySlot, SourceName&& sourceName,
                             DestKey&& destKey) {
@@ -171,6 +185,10 @@ inline Json writeRoutesJson(const std::array<Route, N>& routes, bool everySlot, 
                    {"amount", route.amount}};
         if (!route.map.empty())
             entry["map"] = writeMapJson(route.map);
+        if constexpr (requires { route.scaled(); }) {
+            if (route.scaled())
+                entry["via"] = std::string(sourceName(route.via));
+        }
         list.push_back(std::move(entry));
     }
     return list;
