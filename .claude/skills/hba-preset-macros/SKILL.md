@@ -53,8 +53,7 @@ per preset; this is how that was done and checked.
    the sweep stays musical (about ×1.3 on the surviving route when merging two), negative amounts where
    closing is the useful direction.
 4. **Audit** the whole bank with `scripts/macro_audit.py` (below), fix every failure, and audit again.
-5. **Write and check**: `tools/assign_macros.py --rewrite`, then `--check`; format the changed JSON the way CI
-   does (`git-clang-format … HEAD -- products/<p>/presets products/<p>/tools`); render the old and new presets
+5. **Write and check**: `tools/assign_macros.py --rewrite`, then `--check`; render the old and new presets
    at rest and compare bytes (`--baseline` does this).
 6. **Report** per preset the eight names, the weakest and median scores per slot, the worst level moves,
    anything that could not be fixed and why, and what was never listened to (this environment cannot play

@@ -115,16 +115,14 @@ The loop that worked, in order (commands in `references/verify.md`):
 1. Build straight from the request — no specs or plans unless asked. Get a build into Live early and often.
 2. After each change: build, run the product's tests, then **drive the editor** with the off-screen harness
    (scripted clicks, drags, typing, Alt/right-click) and **look at the screenshots** — crop to the area that
-   changed and read them at full size. Every script must end with zero open gestures.
-3. Format exactly the lines you changed (clang-format also checks JSON in CI), and mind Windows: `getenv`,
-   `sscanf` and friends are build errors there.
-4. Before handing over, run **one independent review of the whole change** (a subagent given the diff, the rules
+   changed and read them at full size.
+3. Before handing over, run **one independent review of the whole change** (a subagent given the diff, the rules
    above and specific questions), fix every real finding, and say what it found. Reviews here have caught frozen
    pictures, curves that disagreed with the engine, values reachable only by mouse, gesture holes and repaint
    leaks — ask about each.
-5. Tell the founder plainly: what changed, any behaviour that was removed or moved (say it first), what was
+4. Tell the founder plainly: what changed, any behaviour that was removed or moved (say it first), what was
    checked, and what was not (in Live, real key events, CI). End with one question.
-6. Live keeps the plug-in it loaded: after an install, ask them to restart Live.
+5. Live keeps the plug-in it loaded: after an install, ask them to restart Live.
 
 Large changes split well: engine and core work per product to background agents (each building the `engine`
 preset, never the dev build you are using), editor work in the foreground. Give each agent the exact semantics,
