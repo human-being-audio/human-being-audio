@@ -54,5 +54,9 @@
   "conduit": {
     "force": 0.22,
     "parting": 0.78
+  },
+  "diptych": {
+    "filter_1_resonance": 0.72,
+    "balance": 0.68
   }
 }

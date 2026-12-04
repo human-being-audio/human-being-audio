@@ -887,6 +887,10 @@ void Tape::paint(visage::Canvas& canvas) {
                     hi = std::max(hi, v);
                 }
             }
+            if (ctx.model.route(r.slot).via > kNoSource) { // scaled by a second source: down to nothing
+                lo = std::min(lo, 0.0f);
+                hi = std::max(hi, 0.0f);
+            }
             const auto railEnd = [&](float v) {
                 if (const auto m = ctx.model.moved(id(), value(), r.amount * v))
                     return railNorm(*m);

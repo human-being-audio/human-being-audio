@@ -6,6 +6,8 @@
 #include "ln/curve.h"
 #include "ln/params.h"
 
+#include <hba/core/matrix.h>
+#include <hba/core/modulation.h>
 #include <hba/dsp/lane_math.h>
 #include <hba/dsp/nonblocking.h>
 
@@ -68,74 +70,19 @@ constexpr const ModSourceInfo& modSourceInfo(ModSource source) {
 }
 std::optional<ModSource> findModSource(std::string_view name);
 
-constexpr ModScale modScaleOf(const ParamSpec& s) {
-    if (s.kind != ParamKind::continuous || s.mod == ModScale::none)
-        return ModScale::none;
-    if (s.mod != ModScale::automatic)
-        return s.mod;
-    if (s.skew == 0.0f)
-        return ModScale::octaves;
-    return s.unit == Unit::degrees ? ModScale::wrap : ModScale::linear;
-}
+// The matrix (hba/core/matrix.h): the destinations are every continuous parameter the table does not keep out of
+// reach, in table order. (`Matrix` is the plug-in's route store, so this one is ModMatrix.)
+inline constexpr int kModSlotCount = 32;
+using ModMatrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kModSources, kModSlotCount>;
+using hba::core::modScaleOf;
+inline constexpr int kModDestCount = ModMatrix::kDestCount;
+using ModDest = ModMatrix::Dest;
+using ModDestInfo = ModMatrix::DestInfo;
+inline constexpr auto& kModDests = ModMatrix::kDests;
+inline constexpr auto& kModDestIndex = ModMatrix::kDestIndex;
 
-namespace detail {
-constexpr int countModDests() {
-    int n = 0;
-    for (const auto& s : kParams)
-        n += modScaleOf(s) != ModScale::none ? 1 : 0;
-    return n;
-}
-} // namespace detail
-inline constexpr int kModDestCount = detail::countModDests();
-
-enum class ModDest : std::uint8_t {};
-
-struct ModDestInfo {
-    ParamId param = ParamId::count;
-    ModScale scale = ModScale::none;
-    double reach = 0.0;
-};
-
-namespace detail {
-constexpr std::array<ModDestInfo, kModDestCount> makeModDests() {
-    std::array<ModDestInfo, kModDestCount> out{};
-    std::size_t n = 0;
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        const auto& s = kParams[i];
-        const ModScale scale = modScaleOf(s);
-        if (scale == ModScale::none)
-            continue;
-        const double half = 0.5 * (static_cast<double>(s.max) - static_cast<double>(s.min));
-        const double reach = s.modReach > 0.0f            ? static_cast<double>(s.modReach)
-                             : scale == ModScale::octaves ? 2.0
-                                                          : half;
-        out[n++] = {static_cast<ParamId>(i), scale, reach};
-    }
-    return out;
-}
-constexpr std::array<int, kParamCount> makeModDestIndex() {
-    std::array<int, kParamCount> out{};
-    out.fill(-1);
-    int n = 0;
-    for (std::size_t i = 0; i < kParams.size(); ++i)
-        if (modScaleOf(kParams[i]) != ModScale::none)
-            out[i] = n++;
-    return out;
-}
-} // namespace detail
-
-inline constexpr std::array<ModDestInfo, kModDestCount> kModDests = detail::makeModDests();
-inline constexpr std::array<int, kParamCount> kModDestIndex = detail::makeModDestIndex();
-
-constexpr const ModDestInfo& modDestInfo(ModDest dest) {
-    return kModDests[std::min(static_cast<std::size_t>(dest), kModDests.size() - 1)];
-}
-constexpr std::optional<ModDest> modDestFor(ParamId id) {
-    const int index = kModDestIndex[std::min(static_cast<std::size_t>(id), kModDestIndex.size() - 1)];
-    if (id >= ParamId::count || index < 0)
-        return std::nullopt;
-    return static_cast<ModDest>(index);
-}
+constexpr const ModDestInfo& modDestInfo(ModDest dest) { return ModMatrix::destInfo(dest); }
+constexpr std::optional<ModDest> modDestFor(ParamId id) { return ModMatrix::destFor(id); }
 
 static_assert(kModDestCount < 256, "ModDest is a byte");
 static_assert(!modDestFor(ParamId::macro1) && !modDestFor(ParamId::coreMode) && !modDestFor(ParamId::padX));
@@ -144,58 +91,15 @@ static_assert(modDestInfo(*modDestFor(ParamId::filt1Hz)).scale == ModScale::octa
 static_assert(modDestInfo(*modDestFor(ParamId::subPhase)).scale == ModScale::wrap &&
               modDestInfo(*modDestFor(ParamId::subPhase)).reach == 180.0);
 
-inline double modDomain(const ModDestInfo& info, double base) noexcept HBA_NONBLOCKING {
-    const auto& s = spec(info.param);
-    const double value = std::clamp(base, static_cast<double>(s.min), static_cast<double>(s.max));
-    return info.scale == ModScale::octaves ? std::log2(value) : value;
-}
+using hba::core::applyModulation;
+using hba::core::displayValue;
+using hba::core::fromModDomain;
+using hba::core::modDomain;
 
-inline double fromModDomain(const ModDestInfo& info, double domain, double sum) noexcept HBA_NONBLOCKING {
-    const auto& s = spec(info.param);
-    const double moved = domain + info.reach * sum;
-    switch (info.scale) {
-    case ModScale::octaves:
-        return std::clamp(std::exp2(moved), static_cast<double>(s.min), static_cast<double>(s.max));
-    case ModScale::wrap:
-        return moved;
-    case ModScale::linear:
-    case ModScale::automatic:
-    case ModScale::none:
-        break;
-    }
-    return std::clamp(moved, static_cast<double>(s.min), static_cast<double>(s.max));
-}
-
-inline double applyModulation(const ModDestInfo& info, double base, double sum) noexcept HBA_NONBLOCKING {
-    if (sum == 0.0) {
-        const auto& s = spec(info.param);
-        return std::clamp(base, static_cast<double>(s.min), static_cast<double>(s.max));
-    }
-    return fromModDomain(info, modDomain(info, base), sum);
-}
-
-inline double displayValue(const ModDestInfo& info, double value) noexcept HBA_NONBLOCKING {
-    if (info.scale != ModScale::wrap)
-        return value;
-    const auto& s = spec(info.param);
-    const double range = static_cast<double>(s.max) - static_cast<double>(s.min);
-    return s.min + (value - s.min) - range * std::floor((value - s.min) / range);
-}
-
-struct ModRoute {
-    ModSource source = ModSource::off;
-    ModDest dest{};
-    float amount = 0.0f;
-    MapCurve map{};
-
-    constexpr bool active() const { return source != ModSource::off && source < ModSource::count && amount != 0.0f; }
-    bool operator==(const ModRoute&) const = default;
-};
-
-inline constexpr int kModSlotCount = 32;
-using ModRoutes = std::array<ModRoute, kModSlotCount>;
+using ModRoute = ModMatrix::Route;
+using ModRoutes = ModMatrix::Routes;
 using MacroNames = std::array<std::string, kMacroCount>;
-using ModSourceValues = std::array<double, kModSourceCount>;
+using ModSourceValues = ModMatrix::SourceValues;
 
 struct ModulationState {
     std::array<float, kModCount> modValue{};
@@ -210,13 +114,11 @@ struct ModulationState {
 static_assert(std::is_trivially_copyable_v<ModulationState>, "ModulationState must cross TelemetryChannel by copy");
 
 inline double routeSend(const ModRoute& route, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
-    if (!route.active())
-        return 0.0;
-    const auto source = static_cast<std::size_t>(route.source);
-    return hba::dsp::mapSource(route.map, sources[source], kModSources[source].bipolar) *
-           static_cast<double>(route.amount);
+    return hba::core::routeSend(route, sources, kModSources);
 }
 
+// Lineage's own, not ModMatrix::sums: a route whose destination is out of range adds to the last destination and
+// keeps its send, where the shared sum drops it.
 inline std::array<double, kModDestCount> modSums(const ModRoutes& routes, const ModSourceValues& sources,
                                                  std::array<float, kModSlotCount>& sends) noexcept HBA_NONBLOCKING {
     std::array<double, kModDestCount> sum{};
@@ -237,13 +139,7 @@ inline std::array<double, kModDestCount> modSums(const ModRoutes& routes,
 }
 
 inline Params modulated(const Params& params, const ModRoutes& routes, const ModSourceValues& sources) noexcept {
-    Params out = params;
-    const auto sum = modSums(routes, sources);
-    for (std::size_t d = 0; d < kModDests.size(); ++d) {
-        const auto& info = kModDests[d];
-        out[info.param] = static_cast<float>(displayValue(info, applyModulation(info, params[info.param], sum[d])));
-    }
-    return out;
+    return ModMatrix::shown(params, modSums(routes, sources));
 }
 
 inline double noteSourceValue(double note) noexcept HBA_NONBLOCKING {

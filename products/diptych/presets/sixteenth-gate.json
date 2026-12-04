@@ -1,0 +1,367 @@
+{
+    "format": "diptych-preset",
+    "version": 1,
+    "name": "Sixteenth Gate",
+    "category": "Rhythmic",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "f1Cutoff": 420.0,
+        "f1Res": 0.4,
+        "f1Shape": 0.5,
+        "f1Drive": 0.0,
+        "f1Spread": 0.0,
+        "f1Level": 0.0,
+        "f1Model": "LP 24",
+        "f1On": true,
+        "f2Cutoff": 60.0,
+        "f2Res": 0.2,
+        "f2Shape": 0.5,
+        "f2Drive": 0.0,
+        "f2Spread": 0.0,
+        "f2Level": 0.0,
+        "f2Model": "HP 12",
+        "f2On": true,
+        "routing": "Serial",
+        "balance": 0.0,
+        "link": false,
+        "mix": 1.0,
+        "inputGain": 0.0,
+        "outputGain": -7.1,
+        "limit": true,
+        "ceiling": -0.3,
+        "motion": 0.6,
+        "envSens": 6.0,
+        "envAttack": 18.42,
+        "envRelease": 322.4,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "glide": 41.45,
+        "envSource": "Input",
+        "mod1On": true,
+        "mod1Rate": "1 bar",
+        "mod1Phase": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Custom",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 0.5,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.5,
+        "mod2On": false,
+        "mod2Rate": "1/2",
+        "mod2Phase": 90.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Sine",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 0.5,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.5,
+        "mod3On": false,
+        "mod3Rate": "1/4",
+        "mod3Phase": 180.0,
+        "mod3Depth": 1.0,
+        "mod3Shape": "Sine",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Sync",
+        "mod3Hz": 0.5,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.5,
+        "mod4On": false,
+        "mod4Rate": "1/8",
+        "mod4Phase": 270.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Sine",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 0.5,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.5
+    },
+    "macroNames": [
+        "Open",
+        "Reso",
+        "Depth",
+        "Drive",
+        "Double",
+        "Swing",
+        "Thin",
+        "Width"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "f1Cutoff",
+            "amount": 0.5
+        },
+        {
+            "source": "Wheel",
+            "dest": "f1Cutoff",
+            "amount": 0.25
+        },
+        {
+            "source": "Pressure",
+            "dest": "f1Res",
+            "amount": 0.6
+        },
+        {
+            "source": "Bend",
+            "dest": "f1Cutoff",
+            "amount": 1.0
+        },
+        {
+            "source": "Bend",
+            "dest": "f2Cutoff",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 1",
+            "dest": "f1Cutoff",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 2",
+            "dest": "f1Res",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "motion",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 3",
+            "dest": "f1Cutoff",
+            "amount": -0.1
+        },
+        {
+            "source": "Macro 4",
+            "dest": "f1Drive",
+            "amount": 0.9
+        },
+        {
+            "source": "Macro 5",
+            "dest": "mod1Speed",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "mod1Swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "f2Cutoff",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 7",
+            "dest": "f2Res",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 8",
+            "dest": "f1Spread",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.077
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": 0.33,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    -0.278,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": 0.57,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    -0.519,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": 0.404,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        }
+    ],
+    "mod1Curve": [
+        [
+            0.0,
+            1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.0625,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.125,
+            0.2,
+            0.0,
+            "hold"
+        ],
+        [
+            0.1875,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.25,
+            1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.3125,
+            -0.4,
+            0.0,
+            "hold"
+        ],
+        [
+            0.375,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.4375,
+            0.6,
+            0.0,
+            "hold"
+        ],
+        [
+            0.5,
+            1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.5625,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.625,
+            0.2,
+            0.0,
+            "hold"
+        ],
+        [
+            0.6875,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.75,
+            0.8,
+            0.0,
+            "hold"
+        ],
+        [
+            0.8125,
+            0.3,
+            0.0,
+            "hold"
+        ],
+        [
+            0.875,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.9375,
+            1.0,
+            0.0,
+            "hold"
+        ]
+    ]
+}

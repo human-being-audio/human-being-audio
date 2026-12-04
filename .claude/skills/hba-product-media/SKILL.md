@@ -12,9 +12,8 @@ scripts replace the scratch scripts that were lost to a reboot, so use them rath
 
 ## What "done" looks like
 
-- `web/public/media/<slug>/<slug>-demo.mp4` + `.webm` (each ≤ 12 MiB, 1920x1080, 30 fps, 30–60 s, -15.5 LUFS)
-  and `<slug>-demo-poster.webp`, plus `gallery/01..08-*.webp` (each ≤ 400 KB; full views ≥ 2560 wide, 1:1 details
-  1920x1080 marked `detail: true`).
+- `web/public/media/<slug>/<slug>-demo.mp4` + `.webm` (1920x1080, 30 fps, -15.5 LUFS) and
+  `<slug>-demo-poster.webp`, plus `gallery/01..08-*.webp` (1:1 details 1920x1080 marked `detail: true`).
 - A `<slug>` entry in `web/lib/media.mjs` (copy the shape of the `datum` entry) and `cd web && node --test tests/`
   passing (the media tests check every entry in `PRODUCT_MEDIA`, so there is no list to update).
 - Captions, labels and alt text that are true of what is on screen and of the product (a reviewer checks them).

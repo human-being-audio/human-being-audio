@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The modulation matrix every product shares: routes {source, destination, amount, response map}, the
+// The modulation matrix every product shares: routes {source, destination, amount, response map, via}, the
 // scales routes move parameters in, and the destination table derived from a product's parameter table.
 // A product keeps only its own source enum and source table (names, polarity) and its parameter table;
 // the engine that applies a route and the editor that draws it then read one definition.
@@ -168,6 +168,14 @@ inline double displayValue(const ModDestInfo<ParamId>& info, double value) noexc
     return info.min + (value - info.min) - range * std::floor((value - info.min) / range);
 }
 
+// How much of a route its `via` source lets through, 0..1: a unipolar source (a macro, the wheel, an envelope)
+// by its value; a bipolar one (an LFO, the bend) by its value brought into 0..1, so the route swells and fades
+// with it and never turns over.
+constexpr double viaGain(double value, bool bipolar) noexcept {
+    const double gain = bipolar ? 0.5 + 0.5 * value : value;
+    return gain < 0.0 ? 0.0 : gain > 1.0 ? 1.0 : gain;
+}
+
 // One matrix slot. A slot whose source is `off` (or whose amount is 0) does nothing.
 template <typename Source, typename Dest> struct ModRoute {
     Source source = Source::off;
@@ -176,14 +184,20 @@ template <typename Source, typename Dest> struct ModRoute {
     // How the route bends its source before the amount scales it: empty, as every route starts, reads
     // the source as it is (bit-identical to a route without a map).
     hba::dsp::MapCurve map{};
+    // A second source that scales what the route sends (viaGain): the wheel bringing an LFO's vibrato in, a
+    // macro opening an envelope's reach. `off`, as every route starts, sends the route whole (bit-identical
+    // to a route without one).
+    Source via = Source::off;
 
     constexpr bool active() const { return source != Source::off && source < Source::count && amount != 0.0f; }
+    constexpr bool scaled() const { return via != Source::off && via < Source::count; }
     bool operator==(const ModRoute&) const = default;
 };
 
 // What a route sends its destination for `values` (every source's value, indexed by source): its source
-// through its map, times its amount. Zero when the route is inactive; with an empty map, exactly the
-// source times the amount. `sources` is the product's source table (`sources[i].bipolar`).
+// through its map, times its amount, times what its via source lets through. Zero when the route is inactive;
+// with an empty map and no via, exactly the source times the amount. `sources` is the product's source table
+// (`sources[i].bipolar`).
 template <typename Route, std::size_t NS, typename SourceTable>
 inline double routeSend(const Route& route, const std::array<double, NS>& values,
                         const SourceTable& sources) noexcept HBA_NONBLOCKING {
@@ -192,16 +206,35 @@ inline double routeSend(const Route& route, const std::array<double, NS>& values
     const auto source = static_cast<std::size_t>(route.source);
     if (source >= NS)
         return 0.0;
-    return hba::dsp::mapSource(route.map, values[source], sources[source].bipolar) * static_cast<double>(route.amount);
+    const double send =
+        hba::dsp::mapSource(route.map, values[source], sources[source].bipolar) * static_cast<double>(route.amount);
+    if (!route.scaled())
+        return send;
+    const auto via = static_cast<std::size_t>(route.via);
+    return via < NS ? send * viaGain(values[via], sources[via].bipolar) : 0.0;
 }
 
 // The same send through a map baked into `table` (built from the route's map with the source's polarity;
 // see ModMapTables), for routes read every sample. An empty map's table is straight through, so this is
-// bit-identical to routeSend for it.
+// bit-identical to routeSend for it. This one does not know the via source's value: an engine whose routes
+// carry one multiplies by viaGain itself, or calls the overload below.
 template <typename Route>
 inline double routeSendTable(const Route& route, const hba::dsp::MapTable& table,
                              double sourceValue) noexcept HBA_NONBLOCKING {
     return route.active() ? table(sourceValue) * static_cast<double>(route.amount) : 0.0;
+}
+
+template <typename Route, std::size_t NS, typename SourceTable>
+inline double routeSendTable(const Route& route, const hba::dsp::MapTable& table, const std::array<double, NS>& values,
+                             const SourceTable& sources) noexcept HBA_NONBLOCKING {
+    const auto source = static_cast<std::size_t>(route.source);
+    if (!route.active() || source >= NS)
+        return 0.0;
+    const double send = table(values[source]) * static_cast<double>(route.amount);
+    if (!route.scaled())
+        return send;
+    const auto via = static_cast<std::size_t>(route.via);
+    return via < NS ? send * viaGain(values[via], sources[via].bipolar) : 0.0;
 }
 
 // Every destination's route sum for `values`, and each route's send in `sends`. A route whose destination
@@ -244,7 +277,8 @@ inline Params modulatedParams(const Params& params, const std::array<ModDestInfo
 }
 
 // The range a route's send can take over its source's whole travel: its map's lowest and highest point
-// (every segment runs monotonically between its points), or the source's own range, times the amount.
+// (every segment runs monotonically between its points), or the source's own range, times the amount; with a
+// via source, which can close the route, that range and nothing.
 template <typename Route>
 constexpr std::pair<double, double> routeSendBounds(const Route& route, bool bipolar) noexcept {
     if (!route.active())
@@ -260,7 +294,8 @@ constexpr std::pair<double, double> routeSendBounds(const Route& route, bool bip
         }
     }
     const double a = static_cast<double>(route.amount);
-    return a >= 0.0 ? std::pair{lo * a, hi * a} : std::pair{hi * a, lo * a};
+    const auto [low, high] = a >= 0.0 ? std::pair{lo * a, hi * a} : std::pair{hi * a, lo * a};
+    return route.scaled() ? std::pair{std::min(low, 0.0), std::max(high, 0.0)} : std::pair{low, high};
 }
 
 // The range of a destination's route sum: the routes to `dest` at their extremes, added.

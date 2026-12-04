@@ -1,0 +1,42 @@
+# Every station page's picture is its control, and every value it moves can be typed. Run with presets/init.json.
+focus 0
+tick 15
+# Filter 1: Cutoff's value (column 1, row 1: x 924..1060, y 484..530) reads the way it is shown.
+down 947 511
+up 947 511
+type 880 Hz
+expect f1Cutoff 880 0.5
+# Resonance's (column 2, row 1) takes "55".
+down 1104 511
+up 1104 511
+type 55
+expect f1Res 0.55 0.001
+shot filter1.png
+# Circuit: Mix's value (column 2, row 1) takes "40".
+focus 2
+tick 15
+down 1104 511
+up 1104 511
+type 40
+expect mix 0.4 0.001
+shot circuit.png
+# Its picture in phase (the Phase token at 792, 478), which opens and draws.
+down 792 478
+up 792 478
+tick 5
+shot circuit-phase.png
+# Left/Right gives each filter a channel of its own.
+param routing 2
+tick 5
+shot circuit-left-right.png
+# Output: Ceiling's value (column 2, row 2: x 1084..1220, y 542..588) takes "-1 dB".
+focus 4
+tick 15
+down 1104 564
+up 1104 564
+type -1 dB
+expect ceiling -1 0.001
+shot output.png
+focus 3
+tick 15
+shot follow.png

@@ -403,3 +403,11 @@ TEST_CASE("a bipolar source is spread across its map: -1 at the left, 0 in the m
         CHECK(routeSend(routes[1], sources) == Approx(std::abs(v)).margin(1e-6));
     }
 }
+
+TEST_CASE("the Note source is 0 at MIDI 36, -1 at MIDI 0 and 1 from MIDI 72 up") {
+    CHECK(noteSourceValue(36.0) == 0.0);
+    CHECK(noteSourceValue(0.0) == -1.0);
+    CHECK(noteSourceValue(54.0) == Approx(0.5));
+    CHECK(noteSourceValue(72.0) == 1.0);
+    CHECK(noteSourceValue(127.0) == 1.0);
+}

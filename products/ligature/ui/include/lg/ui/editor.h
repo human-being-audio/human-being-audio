@@ -7,16 +7,11 @@
 
 #include "lg/ui/model.h"
 
+#include <hba/kit/editor.h>
+
 #include <functional>
 #include <memory>
 #include <string>
-
-namespace visage {
-class Frame;
-}
-namespace hba::kit {
-class Shell;
-}
 
 namespace lg::ui {
 
@@ -25,29 +20,15 @@ inline constexpr int kDefaultHeight = 800;
 inline constexpr int kMinWidth = 960;
 inline constexpr int kMinHeight = 600;
 
-class Editor {
+class Editor : public hba::kit::EditorBase {
   public:
     explicit Editor(Model& model, std::function<void()> showAbout = {});
     ~Editor();
-    Editor(const Editor&) = delete;
-    Editor& operator=(const Editor&) = delete;
-
-    void attach(void* parentView, int width, int height);
-    void detach();
-    visage::Frame& rootFrame();
-    void setSize(int width, int height);
-    hba::kit::Shell& shell();
-
-#if defined(__linux__)
-    int eventFd() const;
-    void dispatchEvents();
-#endif
 
     // What the deck shows: 0 perform, 1 section, 2 bridge, 3 harmony, 4..7 chords, bass, melody, arp, 8 groove,
     // 9 motion (tab 0, 1 the modulators, 2 the matrix, 3 the responses), 10 the library.
     void setFocus(int focus, int tab = 0);
     void selectChord(ItemRef item, int span);
-    void renderToPng(const std::string& path, int width = kDefaultWidth, int height = kDefaultHeight);
 
   private:
     struct Impl;

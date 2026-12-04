@@ -41,28 +41,7 @@ inline ModCurves defaultModCurves() noexcept {
 using ModConfigs = std::array<hba::dsp::LaneConfig, kModCount>;
 
 inline ModConfigs modConfigs(const Params& params) noexcept {
-    ModConfigs mods{};
-    for (int i = 0; i < kModCount; ++i) {
-        auto& cfg = mods[static_cast<std::size_t>(i)];
-        cfg.on = params.on(modParam(i, ModField::on));
-        cfg.rateIndex = params.choice(modParam(i, ModField::rate));
-        cfg.phaseDeg = static_cast<double>(params[modParam(i, ModField::phase)]);
-        cfg.depth = static_cast<double>(params[modParam(i, ModField::depth)]);
-        cfg.shape = std::clamp(params.choice(modParam(i, ModField::shape)), 0, static_cast<int>(ModShape::adsr));
-        cfg.follow = params.choice(modParam(i, ModField::follow));
-        cfg.ratioIndex = params.choice(modParam(i, ModField::ratio));
-        cfg.mode = static_cast<ModMode>(
-            std::clamp(params.choice(modParam(i, ModField::mode)), 0, static_cast<int>(ModMode::freeRetrig)));
-        cfg.hz = static_cast<double>(params[modParam(i, ModField::hz)]);
-        cfg.sustain = static_cast<double>(params[modParam(i, ModField::sustain)]);
-        cfg.loop = params.on(modParam(i, ModField::loop));
-        cfg.rates = kModRateQuarters;
-        cfg.feel = std::clamp(params.choice(modParam(i, ModField::feel)), 0,
-                              static_cast<int>(hba::dsp::kLaneFeelFactors.size()) - 1);
-        cfg.speed = static_cast<double>(params[modParam(i, ModField::speed)]);
-        cfg.swing = static_cast<double>(params[modParam(i, ModField::swing)]);
-    }
-    return mods;
+    return hba::dsp::laneConfigs<kModCount, ModField>(params, kModRateQuarters);
 }
 
 // Everything about when `mod` plays, as set (no routes): its mode, its cycle as played and the straight

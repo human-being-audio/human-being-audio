@@ -106,8 +106,8 @@ std::size_t powerOfTwoAtMost(std::size_t n, std::size_t cap);
 // in whole octave bands from 500 Hz (500-1k, 1k-2k, ...) against octave
 // number, for every band that ends at or below min(upperHz, 16 kHz, Nyquist).
 // Band energy, as an octave-band analyser shows it: pink noise reads 0, white
-// noise +3, a sawtooth -3. (The 0.2 spec's targets and the 0.1 measurements
-// use this.) tf-render passes upperHz = 0.8 x reach x f0, so the Reach
+// noise +3, a sawtooth -3. The factory bank's voicing targets use this.
+// tf-render passes upperHz = 0.8 x reach x f0, so the Reach
 // cut-off itself is not read as tilt. Empty when the span from 500 Hz to the
 // upper limit is under two octaves: there is no slope to speak of.
 std::optional<double> tiltDbPerOct(const Signal& x, std::size_t begin, std::size_t end, double sampleRate,

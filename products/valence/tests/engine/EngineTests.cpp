@@ -12,7 +12,7 @@
 #include "vl/preset.h"
 
 #include "adsr.h"
-#include "comb.h"
+#include <hba/dsp/comb.h>
 #include "fx.h"
 #include "shapers.h"
 
@@ -1405,9 +1405,9 @@ TEST_CASE("Oversampling leaves the noise, the triangle, the comb and Bit/Rate as
 TEST_CASE("Comb filters tune their lowest tooth to the cutoff, down to 20 Hz at the highest rate", "[engine][comb]") {
     // The highest rate the engine runs: a 384 kHz host (Engine::prepare's ceiling) at 4x.
     constexpr double kTopRate = 384000.0 * 4.0;
-    vl::detail::VoiceComb comb;
+    hba::dsp::FeedbackComb comb;
     comb.prepare(kTopRate);
-    CHECK(static_cast<double>(comb.size()) > comb.loopDelayFor(vl::detail::VoiceComb::kLowestHz, false) + 5.0);
+    CHECK(static_cast<double>(comb.size()) > comb.loopDelayFor(hba::dsp::FeedbackComb::kLowestHz, false) + 5.0);
     CHECK(comb.loopDelayFor(20.0, false) > 0.99 * kTopRate / 20.0);
 
     struct Case {
