@@ -133,8 +133,7 @@ TEST_CASE("Every factory pattern plays a fill from the fill library", "[patterns
     }
 }
 
-TEST_CASE("A genre pattern never plays its closed and open hat on one step, with or without its fill",
-          "[patterns]") {
+TEST_CASE("A genre pattern never plays its closed and open hat on one step, with or without its fill", "[patterns]") {
     // Under the Strike Body map, lanes 4 and 5 are Ghost 2 and Rim 2, not a hi-hat.
     constexpr std::size_t kHat = 4;
     constexpr std::size_t kOpenHat = 5;
