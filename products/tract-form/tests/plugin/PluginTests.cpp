@@ -435,7 +435,8 @@ TEST_CASE("About identifies the studio, links to this synth and returns to the s
     CHECK(mark.getBlue() > mark.getRed());
     auto* source = dynamic_cast<juce::HyperlinkButton*>(sheet->findChildWithID("aboutSource"));
     REQUIRE(source != nullptr);
-    CHECK(source->getURL().toString(false) == "https://github.com/human-being-audio/human-being-audio/tree/main/products/tract-form");
+    CHECK(source->getURL().toString(false) ==
+          "https://github.com/human-being-audio/human-being-audio/tree/main/products/tract-form");
     CHECK(sheet->getDescription().contains("AGPL"));
     CHECK(sheet->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
     CHECK_FALSE(sheet->isVisible());
