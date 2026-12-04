@@ -166,17 +166,10 @@ jobs:
       - name: Validate the installed Mac Audio Unit, VST3 and standalone
         if: runner.os == 'macOS'
         run: |
-          # The runner's AU registry may predate the just-installed bundle.
-          pkill -9 -x -u "$UID" AudioComponentRegistrar || [ "$?" -eq 1 ]
-          plist="/Library/Audio/Plug-Ins/Components/$NAME.component/Contents/Info.plist"
-          auval -strict -v "$(plutil -extract AudioComponents.0.type raw -o - "$plist")" \
-            "$(plutil -extract AudioComponents.0.subtype raw -o - "$plist")" \
-            "$(plutil -extract AudioComponents.0.manufacturer raw -o - "$plist")"
           python3 factory/release/verify_product.py "$PRODUCT" "/Library/Audio/Plug-Ins/VST3/$NAME.vst3"
           python -m pip install --only-binary=:all: pedalboard==0.9.26
           python factory/release/verify_recall.py "$PRODUCT" "/Library/Audio/Plug-Ins/VST3/$NAME.vst3"
-          swift factory/release/standalone-mac.swift "/Applications/$NAME.app"
-          bash factory/release/pluginval.sh "/Library/Audio/Plug-Ins/VST3/$NAME.vst3"
+          bash factory/release/validate-installed.sh "$NAME" "/Library/Audio/Plug-Ins/VST3/$NAME.vst3" "/Applications/$NAME.app"
 
       - name: Log in to the Windows signing profile with GitHub OIDC
         if: runner.os == 'Windows'
@@ -228,8 +221,7 @@ jobs:
           tar -xzf "dist/$LINUX_FILE" -C "$RUNNER_TEMP/installed"
           cp -a "$RUNNER_TEMP/installed/$NAME/VST3/$NAME.vst3" "$HOME/.vst3/"
           python3 factory/release/verify_product.py "$PRODUCT" "$HOME/.vst3/$NAME.vst3"
-          xvfb-run -a cmake/with-window-manager.sh /usr/bin/python3 factory/release/standalone-linux.py "$RUNNER_TEMP/installed/$NAME/Standalone/$NAME"
-          xvfb-run -a cmake/with-window-manager.sh bash factory/release/pluginval.sh "$HOME/.vst3/$NAME.vst3"
+          bash factory/release/validate-installed.sh "$NAME" "$HOME/.vst3/$NAME.vst3" "$RUNNER_TEMP/installed/$NAME/Standalone/$NAME"
 
       - name: Stage the tested package in the private draft
         env:
