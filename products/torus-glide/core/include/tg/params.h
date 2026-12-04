@@ -171,7 +171,7 @@ enum class ParamId : std::uint8_t {
     mpeRange,
     keySwitch,
 
-    // The four Motion modulators (#135: musical lengths, feel, stepped Speed, swing, shape banks, envelopes).
+    // The four Motion modulators (musical lengths, feel, stepped Speed, swing, shape banks, envelopes).
     mod1On,
     mod1Rate,
     mod1Phase,
