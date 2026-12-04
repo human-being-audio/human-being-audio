@@ -5,6 +5,7 @@
 
 #include "lc/ui/model.h"
 
+#include <hba/core/hash.h>
 #include <hba/kit/anim.h>
 #include <hba/kit/context.h>
 #include <hba/kit/text.h>
@@ -13,7 +14,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <string>
 
@@ -36,19 +36,9 @@ inline constexpr float kHue = 43.0f;
 
 // What a picture shows, as one number: any change in what goes in changes it (FNV-1a over each value's bits), so a
 // frame redraws when one of them moved and not otherwise.
-class Key {
+class Key : public hba::core::Fnv1a {
   public:
-    Key& operator()(double v) {
-        std::uint64_t bits = 0;
-        std::memcpy(&bits, &v, sizeof bits);
-        h_ = (h_ ^ bits) * 1099511628211ull;
-        return *this;
-    }
-    std::uint64_t value() const { return h_; }
-    float asFloat() const { return static_cast<float>(h_ % 1000003ull); }
-
-  private:
-    std::uint64_t h_ = 1469598103934665603ull;
+    float asFloat() const { return static_cast<float>(value() % 1000003ull); }
 };
 
 // What the deck shows: one of the eight stations, Motion, or the library.

@@ -3,6 +3,7 @@
 // through from the strip under the values, saved, renamed, starred and deleted. The player's shapes and
 // favourites live in the user library (one file per product), read fresh whenever they are shown, so two
 // instances never overwrite each other's additions.
+#include <hba/core/hash.h>
 #include <hba/kit/anim.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
@@ -361,12 +362,8 @@ class ShapeState {
     // wave), the library, the bank in view, the note. Hashed bit for bit.
     std::uint64_t key() const {
         auto& m = ctx_.model;
-        std::uint64_t k = 1469598103934665603ULL;
-        const auto mix = [&k](const void* p, std::size_t n) {
-            const auto* b = static_cast<const unsigned char*>(p);
-            for (std::size_t i = 0; i < n; ++i)
-                k = (k ^ b[i]) * 1099511628211ULL;
-        };
+        hba::core::Fnv1a k;
+        const auto mix = [&k](const void* p, std::size_t n) { k.bytes(p, n); };
         const auto add = [&mix](auto v) { mix(&v, sizeof v); };
         const auto addText = [&mix, &add](const std::string& t) {
             mix(t.data(), t.size());
@@ -391,7 +388,7 @@ class ShapeState {
             addText(f);
         add(bank);
         addText(note());
-        return k;
+        return k.value();
     }
 
     static std::string upper(std::string s) {

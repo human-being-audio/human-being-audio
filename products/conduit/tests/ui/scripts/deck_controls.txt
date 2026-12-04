@@ -1,0 +1,64 @@
+# Conduit Deck Graph handle drags (FIELD, SUB PHASE, STN, MASTER), Undo/Redo, and A/B slot switching.
+note on
+tick 10
+
+# 1. SUB PHASE Deck Graph (focus 2 0): drag Sub Split handle from 100 Hz (x=612) to ~156 Hz (x=670)
+focus 2 0
+param subFreq 100.0
+tick 10
+down 612 610
+drag 670 610
+up 670 610
+tick 6
+expect subFreq 156.0 10.0
+
+# 2. TopBar Undo (1073, 28) and Redo (1117, 28)
+down 1073 28
+up 1073 28
+tick 6
+expect subFreq 100.0 1.0
+down 1117 28
+up 1117 28
+tick 6
+expect subFreq 156.0 10.0
+
+# 3. TopBar A/B toggle: click B (1035, 28) -> switches to Init (subFreq 105 Hz), then A (1011, 28) restores!
+down 1035 28
+up 1035 28
+tick 6
+expect subFreq 105.0 1.0
+down 1011 28
+up 1011 28
+tick 6
+expect subFreq 156.0 10.0
+
+# 4. FIELD Deck Graph (focus 0 0): drag Focus Low handle right (respecting focusLowHz <= focusHighHz / 1.45)
+focus 0 0
+param focusLowHz 200.0
+param focusHighHz 4000.0
+tick 10
+down 550 560
+drag 620 560
+up 620 560
+tick 6
+
+# 5. STN & GLUE Deck Graph (focus 3 0): drag STN Focus handle on exact mS==0.5 crossing
+focus 3 0
+param stnFocus 0.5
+tick 10
+down 750 610
+drag 770 610
+up 770 610
+tick 6
+
+# 6. MASTER Deck Graph (focus 5 0): drag Filter/Resonance relative handle
+focus 5 0
+param filterHz 2000.0
+param filterRes 0.2
+tick 10
+down 690 580
+drag 650 540
+up 650 540
+tick 6
+note off
+tick 10

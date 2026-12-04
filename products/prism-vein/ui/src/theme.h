@@ -5,6 +5,7 @@
 
 #include "pv/ui/model.h"
 
+#include <hba/core/hash.h>
 #include <hba/kit/anim.h>
 #include <hba/kit/context.h>
 #include <hba/kit/text.h>
@@ -14,7 +15,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <string>
 
 namespace pv::ui {
@@ -34,19 +34,7 @@ inline constexpr float kHue = 212.0f;
 
 // What a picture shows, as one number: any change in what goes in changes it (FNV-1a over each value's bits), so a
 // frame redraws when one of them moved and not otherwise.
-class Key {
-  public:
-    Key& operator()(double v) {
-        std::uint64_t bits = 0;
-        std::memcpy(&bits, &v, sizeof bits);
-        h_ = (h_ ^ bits) * 1099511628211ull;
-        return *this;
-    }
-    std::uint64_t value() const { return h_; }
-
-  private:
-    std::uint64_t h_ = 1469598103934665603ull;
-};
+using Key = hba::core::Fnv1a;
 
 // The voices of a chord, root first: the accent, then turns of the hue either side (a prism's spread).
 inline unsigned voiceColour(int voice, float alpha = 1.0f) {

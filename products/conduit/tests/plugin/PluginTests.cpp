@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginModel.h"
+#include "PluginProcessor.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+
+using Catch::Approx;
+
+TEST_CASE("Conduit PluginProcessor exposes 64 automatable params, Sidechain bus, and real-time audio", "[plugin]") {
+    cd::PluginProcessor proc;
+    int automatable = 0;
+    for (auto* p : proc.getParameters())
+        if (p->isAutomatable())
+            ++automatable;
+    REQUIRE(automatable == 64);
+
+    // Stereo/Mono main + Stereo/Mono/Disabled sidechain bus layouts supported; mismatched rejected.
+    juce::AudioProcessor::BusesLayout stereoWithSc;
+    stereoWithSc.inputBuses.add(juce::AudioChannelSet::stereo());
+    stereoWithSc.inputBuses.add(juce::AudioChannelSet::stereo());
+    stereoWithSc.outputBuses.add(juce::AudioChannelSet::stereo());
+    REQUIRE(proc.isBusesLayoutSupported(stereoWithSc));
+
+    juce::AudioProcessor::BusesLayout monoNoSc;
+    monoNoSc.inputBuses.add(juce::AudioChannelSet::mono());
+    monoNoSc.inputBuses.add(juce::AudioChannelSet::disabled());
+    monoNoSc.outputBuses.add(juce::AudioChannelSet::mono());
+    REQUIRE(proc.isBusesLayoutSupported(monoNoSc));
+
+    REQUIRE(proc.setBusesLayout(stereoWithSc));
+    proc.prepareToPlay(48000.0, 256);
+    REQUIRE(proc.getLatencySamples() > 1024);
+
+    // Verify Sidechain input bus (channels 2 & 3) actively drives Conduit's Force-Field!
+    juce::AudioBuffer<float> buf(4, 512);
+    juce::MidiBuffer midi;
+    for (int b = 0; b < 14; ++b) {
+        for (int i = 0; i < 512; ++i) {
+            const float s = static_cast<float>(b * 512 + i);
+            const float mainS = 0.35f * std::sin(2.0f * 3.14159265f * 1000.0f * s / 48000.0f);
+            const float keyS = 0.45f * std::sin(2.0f * 3.14159265f * 1000.0f * s / 48000.0f);
+            buf.setSample(0, i, mainS);
+            buf.setSample(1, i, mainS);
+            buf.setSample(2, i, keyS);
+            buf.setSample(3, i, keyS);
+        }
+        proc.processBlock(buf, midi);
+    }
+
+    bool allFinite = true;
+    float peak = 0.0f;
+    for (int i = 0; i < 512; ++i) {
+        const float v = buf.getSample(0, i);
+        if (!std::isfinite(v))
+            allFinite = false;
+        peak = std::max(peak, std::abs(v));
+    }
+    REQUIRE(allFinite);
+    REQUIRE(peak > 0.01f);
+    REQUIRE(proc.hasLiveTelemetry());
+    REQUIRE(proc.readTelemetry().keyActive);
+}
+
+TEST_CASE("Conduit state recall preserves params, routes, Undo/Redo, A/B, and macro names", "[plugin]") {
+    juce::MemoryBlock saved;
+    {
+        cd::PluginProcessor a;
+        a.prepareToPlay(48000.0, 256);
+        cd::PluginModel model(a);
+
+        model.begin(cd::ParamId::force);
+        model.set(cd::ParamId::force, -0.78f);
+        model.end(cd::ParamId::force);
+
+        model.begin(cd::ParamId::parting);
+        model.set(cd::ParamId::parting, 0.91f);
+        model.end(cd::ParamId::parting);
+
+        model.setMacroName(0, "ForceField");
+
+        // Undo / Redo check
+        REQUIRE(model.canUndo());
+        model.undo();
+        REQUIRE(model.macroName(0) != "ForceField");
+        model.redo();
+        REQUIRE(model.macroName(0) == "ForceField");
+
+        // A/B slot isolation check
+        model.toggleAB();
+        model.begin(cd::ParamId::force);
+        model.set(cd::ParamId::force, +0.64f);
+        model.end(cd::ParamId::force);
+        REQUIRE(model.get(cd::ParamId::force) == Approx(0.64f).margin(0.01f));
+        model.toggleAB();
+        REQUIRE(model.get(cd::ParamId::force) == Approx(-0.78f).margin(0.01f));
+
+        a.getStateInformation(saved);
+    }
+
+    cd::PluginProcessor b;
+    b.prepareToPlay(48000.0, 256);
+    b.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    b.servicePendingTasks();
+
+    cd::PluginModel modelB(b);
+    REQUIRE(modelB.get(cd::ParamId::force) == Approx(-0.78f).margin(0.01f));
+    REQUIRE(modelB.get(cd::ParamId::parting) == Approx(0.91f).margin(0.01f));
+    REQUIRE(modelB.macroName(0) == "ForceField");
+}
+
+TEST_CASE("Conduit bypass aligns dry delay and un-bypass resets engine cleanly", "[plugin]") {
+    cd::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    const int lat = proc.getLatencySamples();
+    REQUIRE(lat > 0);
+
+    juce::AudioBuffer<float> buf(2, 256);
+    juce::MidiBuffer midi;
+    buf.clear();
+    buf.setSample(0, 0, 1.0f);
+    buf.setSample(1, 0, 1.0f);
+
+    int impulseAt = -1;
+    for (int blk = 0; blk < 20; ++blk) {
+        if (blk > 0)
+            buf.clear();
+        proc.processBlockBypassed(buf, midi);
+        for (int i = 0; i < 256; ++i) {
+            if (std::abs(buf.getSample(0, i) - 1.0f) < 1.0e-5f)
+                impulseAt = blk * 256 + i;
+        }
+    }
+    REQUIRE(impulseAt == lat);
+    REQUIRE(proc.hasLiveTelemetry());
+    REQUIRE_FALSE(proc.readTelemetry().sounding);
+    REQUIRE(proc.readTelemetry().outPeakL == 0.0f);
+
+    buf.clear();
+    proc.processBlock(buf, midi);
+    for (int i = 0; i < 256; ++i)
+        REQUIRE(std::isfinite(buf.getSample(0, i)));
+}
+
+TEST_CASE("Conduit host parameter text parsing, quality latency switching, and 36-preset bank contract", "[plugin]") {
+    cd::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+
+    auto* hiParam = proc.state.getParameter("focusHighHz");
+    REQUIRE(hiParam != nullptr);
+    const float norm = hiParam->getValueForText("4.8k");
+    REQUIRE(hiParam->convertFrom0to1(norm) == Approx(4800.0f).margin(10.0f));
+
+    const int lat2x = proc.getLatencySamples();
+    auto* qParam = proc.state.getParameter("quality");
+    REQUIRE(qParam != nullptr);
+    qParam->setValueNotifyingHost(qParam->convertTo0to1(static_cast<float>(cd::QualityMode::fast1x)));
+    // Frozen on audio thread until servicePendingTasks()!
+    REQUIRE(proc.getLatencySamples() == lat2x);
+    proc.servicePendingTasks();
+    const int lat1x = proc.getLatencySamples();
+    REQUIRE(lat1x < lat2x);
+
+    const auto entries = proc.presets.entries();
+    REQUIRE(entries.size() >= 36u);
+    for (int i = 0; i < 36; ++i) {
+        const auto p = proc.presets.at(i);
+        REQUIRE(p.has_value());
+        for (int m = 0; m < cd::kMacroCount; ++m)
+            REQUIRE(p->params[cd::macroParam(m)] == Approx(0.0f).margin(1.0e-6f));
+        int active = 0;
+        for (const auto& r : p->routes)
+            if (r.active())
+                ++active;
+        REQUIRE(active <= cd::kModSlotCount - 4);
+    }
+
+    // Browsing presets must preserve the track's live Key / Peer Bus routing so users never lose their link!
+    cd::PluginModel model(proc);
+    model.set(cd::ParamId::triggerSource, static_cast<float>(cd::TriggerSource::peer1));
+    model.set(cd::ParamId::peerSendBus, static_cast<float>(cd::PeerSendBus::peer2));
+    model.set(cd::ParamId::peerRole, static_cast<float>(cd::PeerRole::pad));
+    proc.presets.load(7);
+    REQUIRE(model.get(cd::ParamId::triggerSource) ==
+            Approx(static_cast<float>(cd::TriggerSource::peer1)).margin(0.01f));
+    REQUIRE(model.get(cd::ParamId::peerSendBus) == Approx(static_cast<float>(cd::PeerSendBus::peer2)).margin(0.01f));
+    REQUIRE(model.get(cd::ParamId::peerRole) == Approx(static_cast<float>(cd::PeerRole::pad)).margin(0.01f));
+}

@@ -321,6 +321,31 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 36 factory presets, eight bespoke macros per preset, drawable Poly-ADAA2 LUT persistence, built-in audition loops, WAV drag-out export, Undo/Redo and A/B compare.",
   },
+  conduit: {
+    kind: "Cross-track acoustic force-field & 0° sub phase lock",
+    hue: 148,
+    bpm: 136,
+    form: "dipole",
+    tagline: "Parts colliding mixes in stereo, locks sub phase to 0°, and links tracks over Peer Bus.",
+    alt: "Conduit’s magnetic-emerald cross-track acoustic force-field interface showing the live 24-band Bark Mix Radar with Main vs Key collision overlay, symmetric Stereo-Azimuth Spectral Parting halos, circular 0-degree Kick-Sub Polar Phase Radar, 4-bus Peer Field Bus matrix, exact analytical station graphs, and eight bespoke macros",
+    body: "Make competing tracks physically part around each other in 3D acoustic space instead of pumping. Conduit couples a 24-band Bark spectral collision field, energy-conserving quadrature Stereo-Azimuth Spectral Parting, a zero-ripple 4+4 elliptic Hilbert 0° Adaptive Kick–Sub Phase Servo, Sympathetic Magnet attraction, 3-way fuzzy STN weighting, and a lock-free 4-bus in-process Peer Field Bus.",
+    features: [
+      [
+        "24-Band Bark Force-Field & Stereo-Azimuth Spectral Parting",
+        "Sweep continuously from surgical Repel (-100%) to Sympathetic Magnet Attract (+100%) across 24 Parseval-calibrated Bark critical bands. Instead of hollowing pads or synths when a vocal or snare hits, Center Out parting rotates colliding Mid energy cleanly into 90° positive-frequency Hilbert quadrature Side—conserving total L/R loudness while opening a rock-solid center corridor with clean mono collapse.",
+      ],
+      [
+        "0° Adaptive Kick–Sub Phase-Lock Servo & Exact Bilinear LR4 Split",
+        "Below a bilinear LR4 sub crossover, a zero-ripple 4+4 Orchard/Bedrosian elliptic Hilbert correlator tracks the incoming Kick–Sub phase offset across 20–400 Hz (< 0.11° quadrature error) and continuously rotates sub phase to 0° constructive summation at exact unity magnitude—holding lock cleanly between kick hits with coherence gating, Mono Sub Shield, and phase-matched dry allpass alignment.",
+      ],
+      [
+        "3-Way Fuzzy STN, Sympathetic Magnet & Lock-Free Peer Field Bus",
+        "Weight force-field carving independently across Sines, Transients, and Noise so drums keep their crack while tonal body yields, finish through unity-sum Transient Punch, RMS Body Glue, HIIR 1×/2×/4× ADAA2 Drive, TPT SVF, 1 kHz bilinear Tilt EQ, Delta Listen, and 4× true-peak limiting—and stream audio between tracks over 4 lock-free in-process Peer buses without DAW sidechain cabling.",
+      ],
+    ],
+    credits:
+      "Includes 36 factory presets, eight bespoke macros per preset, active stereo/mono sidechain bus, 4-bus lock-free Peer Field Bus, built-in paired audition scenes, WAV drag-out export, Undo/Redo and A/B compare.",
+  },
 };
 
 export const PRODUCT_SLUGS = Object.keys(studio.products);
@@ -334,6 +359,7 @@ const FAMILY = {
   "prism-vein": "effect",
   continuum: "effect",
   bench: "effect",
+  conduit: "effect",
   cutline: "midi",
   ligature: "midi",
 };
@@ -368,6 +394,7 @@ const FORM_LABELS = {
   wavetable: "Wavetable",
   geodesic: "Geodesics",
   triad: "Triad",
+  dipole: "Dipole",
 };
 export const SCULPTURE_FORMS = PRODUCTS.map(({ form, slug }) => ({ id: form, label: FORM_LABELS[form], product: slug }));
 
@@ -590,6 +617,24 @@ export const FIELD_GUIDE_CHAPTERS = [
       "HIIR-Matched Phase-Coherent Dry/Wet",
       "SAV Energy-Stable Modal Collision",
       "Audio-Rate Loopback Self-PM & Schumann PLL",
+    ],
+  },
+  {
+    num: "Chapter 14",
+    slug: "conduit",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.conduit.hue,
+    title: "Cross-Track Acoustic Force-Fields: Quadrature Spectral Parting & Zero-Ripple 0° Sub Phase Servos",
+    summary:
+      "Replace sidechain pumping with energy-conserving Hilbert quadrature Mid-to-Side spectral parting across 24 Parseval-calibrated Bark bands, derive a zero-ripple 4+4 elliptic Hilbert self-phase reference for click-free 0° kick-sub phase locking across 20–400 Hz, and stream cross-track fields over a lock-free atomic Peer Bus.",
+    topics: [
+      "Parseval-Calibrated 24-Band Bark STFT",
+      "Energy-Conserving Quadrature Stereo Parting",
+      "Zero-Ripple 4+4 Elliptic Hilbert Phase Servo",
+      "Sympathetic Phase-Coherent Harmonic Magnet",
+      "Lock-Free Atomic Cross-Track Peer Field Bus",
     ],
   },
   {
