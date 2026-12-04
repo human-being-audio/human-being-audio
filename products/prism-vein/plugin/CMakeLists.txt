@@ -36,7 +36,6 @@ target_sources(PrismVein PRIVATE
     src/PluginProcessor.h
     src/Presets.cpp
     src/Presets.h
-    src/RouteStore.cpp
     src/RouteStore.h
     src/Telemetry.h)
 

@@ -3,6 +3,7 @@
 // (lc/params.h, lc/modulation.h, lc/modulators.h) and the engine's telemetry.
 #include "lc/ui/model.h"
 
+#include <hba/core/hash.h>
 #include <hba/ui/movement_edit.h>
 
 #include <algorithm>
@@ -154,13 +155,10 @@ const Params& Model::restParams() const {
         const ParamId speed = modParam(m, ModField::speed);
         rest_[speed] = static_cast<float>(hba::dsp::laneSpeedStep(static_cast<double>(rest_[speed])));
     }
-    std::uint64_t h = 1469598103934665603ull;
-    for (float v : rest_.values) {
-        std::uint32_t bits = 0;
-        std::memcpy(&bits, &v, sizeof bits);
-        h = (h ^ bits) * 1099511628211ull;
-    }
-    restKey_ = static_cast<float>(h % 1000003ull);
+    hba::core::Fnv1a h;
+    for (float v : rest_.values)
+        h.add(v);
+    restKey_ = static_cast<float>(h.value() % 1000003ull);
     restValid_ = true;
     return rest_;
 }

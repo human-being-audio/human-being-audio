@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { sep } from "node:path";
 import { test } from "node:test";
 import robots from "../app/robots.js";
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.mjs";
@@ -107,10 +108,16 @@ test("a sold product's card offers Buy with or without a GitHub release", () => 
 });
 
 test("crawlers stay off Buy links: every one is nofollow and robots.txt disallows /api/", () => {
-  const page = readFileSync(new URL("../app/page.jsx", import.meta.url), "utf8");
-  const buys = [...page.matchAll(/<a\b[^>]*>/g)].map(([tag]) => tag).filter((tag) => tag.includes('data-track="buy"'));
-  assert.equal(buys.length, 2);
-  for (const tag of buys) assert.match(tag, /rel="nofollow"/);
+  const app = new URL("../app/", import.meta.url);
+  const buys = readdirSync(app, { recursive: true })
+    .filter((file) => file.endsWith(".jsx"))
+    .flatMap((file) =>
+      [...readFileSync(new URL(file, app), "utf8").matchAll(/<a\b[^>]*>/g)].map(([tag]) => ({ file: file.split(sep).join("/"), tag })),
+    )
+    .filter(({ tag }) => tag.includes('data-track="buy"'));
+  // The bundle on the catalogue, and a plug-in page's offer and buy bar.
+  assert.deepEqual([...new Set(buys.map(({ file }) => file))].sort(), ["page.jsx", "plugins/ProductOffer.jsx", "plugins/[slug]/page.jsx"]);
+  for (const { file, tag } of buys) assert.match(tag, /rel="nofollow"/, file);
   const rules = [robots().rules].flat();
   assert.ok(rules.some((rule) => rule.userAgent === "*" && [rule.disallow].flat().includes("/api/")));
   assert.ok(checkoutHref(BUNDLE).startsWith("/api/"));

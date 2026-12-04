@@ -9,6 +9,7 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
+#include <hba/dsp/svf_response.h>
 
 #include <algorithm>
 #include <array>
@@ -19,6 +20,14 @@ namespace ln::law {
 
 inline constexpr double kPi = hba::dsp::kPi;
 inline constexpr double kTwoPi = hba::dsp::kTwoPi;
+
+// The SVF prototypes its filters play (hba/dsp/svf_response.h).
+using hba::dsp::response::bilinearRatio;
+using hba::dsp::response::svfAllpass;
+using hba::dsp::response::svfBp;
+using hba::dsp::response::svfHp;
+using hba::dsp::response::svfLp;
+using hba::dsp::response::svfNotch;
 
 inline constexpr int kDisperseStages = 6;
 inline constexpr int kPhaserStages = 6; // Upgraded to 12-pole (6 x 2nd-order allpass pairs)
@@ -37,41 +46,6 @@ inline constexpr std::array<FormantVowel, 5> kFormantVowels{{
 }};
 
 inline constexpr std::array<double, kPhaserStages> kPhaserRatios{0.34, 0.62, 1.05, 1.72, 2.75, 4.20};
-
-inline double bilinearRatio(double hz, double cutoff, double sampleRate) noexcept HBA_NONBLOCKING {
-    const double sr = std::max(sampleRate, 8000.0);
-    const double nyq = 0.499999 * sr;
-    const double fc = std::clamp(cutoff, 1.0e-3, 0.49 * sr);
-    return std::tan(kPi * std::min(hz, nyq) / sr) / std::tan(kPi * fc / sr);
-}
-
-inline std::complex<double> svfLp(double hz, double cutoff, double q, double sr) noexcept {
-    const double r = bilinearRatio(hz, cutoff, sr);
-    const std::complex<double> s(0.0, r);
-    const double k = 1.0 / std::max(q, 1.0e-6);
-    return 1.0 / (s * s + k * s + 1.0);
-}
-
-inline std::complex<double> svfHp(double hz, double cutoff, double q, double sr) noexcept {
-    const double r = bilinearRatio(hz, cutoff, sr);
-    const std::complex<double> s(0.0, r);
-    const double k = 1.0 / std::max(q, 1.0e-6);
-    return (s * s) / (s * s + k * s + 1.0);
-}
-
-inline std::complex<double> svfBp(double hz, double cutoff, double q, double sr) noexcept {
-    const double r = bilinearRatio(hz, cutoff, sr);
-    const std::complex<double> s(0.0, r);
-    const double k = 1.0 / std::max(q, 1.0e-6);
-    return (k * s) / (s * s + k * s + 1.0);
-}
-
-inline std::complex<double> svfNotch(double hz, double cutoff, double q, double sr) noexcept {
-    const double r = bilinearRatio(hz, cutoff, sr);
-    const std::complex<double> s(0.0, r);
-    const double k = 1.0 / std::max(q, 1.0e-6);
-    return (s * s + 1.0) / (s * s + k * s + 1.0);
-}
 
 // Single 1st-order allpass matching hba::dsp::AllpassPair: (-c + z^-1) / (1 - c z^-1), c = clamp((1 - t)/(1 + t))
 inline std::complex<double> allpass1(double hz, double cutoff, double sr) noexcept {
@@ -308,14 +282,6 @@ inline double lr4LowpassMag(double hz, double cutoffHz, double sampleRate) noexc
 inline double lr4HighpassMag(double hz, double cutoffHz, double sampleRate) noexcept {
     const auto h = svfHp(hz, cutoffHz, hba::dsp::kButterworthQ, sampleRate);
     return std::abs(h * h);
-}
-
-// 2nd-order SVF allpass transfer function: H(s) = (s^2 - k s + 1) / (s^2 + k s + 1), exact |H(jw)| == 1.000.
-inline std::complex<double> svfAllpass(double hz, double cutoff, double q, double sr) noexcept {
-    const double r = bilinearRatio(hz, cutoff, sr);
-    const std::complex<double> s(0.0, r);
-    const double k = 1.0 / std::max(q, 1.0e-6);
-    return (s * s - k * s + 1.0) / (s * s + k * s + 1.0);
 }
 
 // Dispersion 6-stage 100%-wet SVF allpass complex & continuous unwrapped phase response (0..-12*pi rad).

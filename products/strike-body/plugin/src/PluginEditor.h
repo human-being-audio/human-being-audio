@@ -18,9 +18,10 @@ class PluginEditor final : public hba::host::StudioPluginEditor<PluginProcessor,
     explicit PluginEditor(PluginProcessor& processor);
 
   private:
-    // The preset menu with Strike Body's preset-level actions, as Datum's: starting points and Mutate (each one
-    // undo step, each struck so it is heard).
-    void openStrikePresetMenu(visage::Frame& anchor);
+    // Strike Body's preset-level actions in the preset menu, as Datum's: starting points and Mutate (each one undo
+    // step, each struck so it is heard).
+    void addPresetActions(juce::PopupMenu& menu, int firstId) override;
+    void presetAction(int index) override;
 };
 
 } // namespace sb

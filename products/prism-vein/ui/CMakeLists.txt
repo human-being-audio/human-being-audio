@@ -8,7 +8,6 @@ add_library(pv_ui STATIC
     include/pv/ui/model.h
     src/deck.cpp
     src/editor.cpp
-    src/hotspot.h
     src/kit_model.cpp
     src/mark.h
     src/pages.cpp

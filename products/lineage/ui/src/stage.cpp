@@ -8,6 +8,7 @@
 #include "panels.h"
 #include "strata_art.h"
 
+#include <hba/core/hash.h>
 #include <hba/core/note_name.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/page.h>
@@ -95,21 +96,7 @@ struct Rect {
     bool contains(float px_, float py_) const { return px_ >= x && px_ <= x + w && py_ >= y && py_ <= y + h; }
 };
 
-struct Hash64 {
-    std::uint64_t value = 1469598103934665603ULL;
-    Hash64& bytes(const void* p, std::size_t n) {
-        const auto* b = static_cast<const unsigned char*>(p);
-        for (std::size_t i = 0; i < n; ++i)
-            value = (value ^ b[i]) * 1099511628211ULL;
-        return *this;
-    }
-    Hash64& add(float v) { return bytes(&v, sizeof v); }
-    Hash64& add(double v) { return bytes(&v, sizeof v); }
-    Hash64& add(int v) { return bytes(&v, sizeof v); }
-    Hash64& add(std::uint64_t v) { return bytes(&v, sizeof v); }
-    Hash64& add(bool v) { return add(v ? 1 : 0); }
-    std::uint64_t finish() const { return value == 0 ? 1ULL : value; }
-};
+using Hash64 = hba::core::Fnv1a;
 
 class Stage final : public Panel {
   public:
@@ -220,7 +207,7 @@ class Stage final : public Panel {
                            ParamId::release})
             h.add(context_.model.get(id));
 
-        const std::uint64_t hash = h.finish();
+        const std::uint64_t hash = h.value();
         const bool dirty = moving || live || wasSounding_ || scrubbingStrata_ || hash != hash_ || printRev != printRev_;
 
         if (dirty || !peaksPrimed_) {
@@ -942,7 +929,7 @@ class Stage final : public Panel {
             case Focus::play: {
                 const float att = m.get(ParamId::attack), dec = m.get(ParamId::decay), sus = m.get(ParamId::sustain),
                             rel = m.get(ParamId::release);
-                const auto hVal = mh.add(att).add(dec).add(sus).add(rel).finish();
+                const auto hVal = mh.add(att).add(dec).add(sus).add(rel).value();
                 if (hVal != miniHash_[idx]) {
                     miniHash_[idx] = hVal;
                     miniHasGhost_[idx] = false;
@@ -969,7 +956,7 @@ class Stage final : public Panel {
             case Focus::core: {
                 const int cmI = std::clamp(pick(ParamId::coreMode), 0, static_cast<int>(choices::coreMode.size()) - 1);
                 const float tn = at(ParamId::tone);
-                const auto hVal = mh.add(cmI).add(tn).finish();
+                const auto hVal = mh.add(cmI).add(tn).value();
                 if (hVal != miniHash_[idx]) {
                     miniHash_[idx] = hVal;
                     miniHasGhost_[idx] = true;
@@ -985,7 +972,7 @@ class Stage final : public Panel {
                 const int fmI =
                     std::clamp(pick(ParamId::filt1Mode), 0, static_cast<int>(choices::filt1Mode.size()) - 1);
                 const float fc = at(ParamId::filt1Hz), res = at(ParamId::filt1Res), tn = at(ParamId::tone);
-                const auto hVal = mh.add(fmI).add(fc).add(res).add(tn).add(osRate).finish();
+                const auto hVal = mh.add(fmI).add(fc).add(res).add(tn).add(osRate).value();
                 if (hVal != miniHash_[idx]) {
                     miniHash_[idx] = hVal;
                     miniHasGhost_[idx] = false;
@@ -998,7 +985,7 @@ class Stage final : public Panel {
                 const int dtI =
                     std::clamp(pick(ParamId::driveType), 0, static_cast<int>(choices::driveType.size()) - 1);
                 const float drv = at(ParamId::drive), asy = at(ParamId::asym);
-                const auto hVal = mh.add(dtI).add(drv).add(asy).finish();
+                const auto hVal = mh.add(dtI).add(drv).add(asy).value();
                 if (hVal != miniHash_[idx]) {
                     miniHash_[idx] = hVal;
                     miniHasGhost_[idx] = false;
@@ -1011,7 +998,7 @@ class Stage final : public Panel {
                 const int fmI =
                     std::clamp(pick(ParamId::filt2Mode), 0, static_cast<int>(choices::filt2Mode.size()) - 1);
                 const float fc = at(ParamId::filt2Hz), res = at(ParamId::filt2Res), wd = at(ParamId::width);
-                const auto hVal = mh.add(fmI).add(fc).add(res).add(wd).add(osRate).finish();
+                const auto hVal = mh.add(fmI).add(fc).add(res).add(wd).add(osRate).value();
                 if (hVal != miniHash_[idx]) {
                     miniHash_[idx] = hVal;
                     miniHasGhost_[idx] = true;
@@ -1024,7 +1011,7 @@ class Stage final : public Panel {
                 break;
             }
             case Focus::strata: {
-                const auto hVal = mh.add(v.hasPrint).add(printRev_).finish();
+                const auto hVal = mh.add(v.hasPrint).add(printRev_).value();
                 if (hVal != miniHash_[idx]) {
                     miniHash_[idx] = hVal;
                     miniHasGhost_[idx] = false;
@@ -1038,7 +1025,7 @@ class Stage final : public Panel {
             }
             case Focus::sub: {
                 const float lvl = at(ParamId::subLevel), wm = at(ParamId::subWarmth), ph = at(ParamId::subPhase);
-                const auto hVal = mh.add(lvl).add(wm).add(ph).finish();
+                const auto hVal = mh.add(lvl).add(wm).add(ph).value();
                 if (hVal != miniHash_[idx]) {
                     miniHash_[idx] = hVal;
                     miniHasGhost_[idx] = false;
@@ -1049,7 +1036,7 @@ class Stage final : public Panel {
             }
             case Focus::space: {
                 const float f1 = at(ParamId::filt1Hz), dp = at(ParamId::disperse), wd = at(ParamId::width);
-                const auto hVal = mh.add(f1).add(dp).add(wd).add(v.sampleRate).finish();
+                const auto hVal = mh.add(f1).add(dp).add(wd).add(v.sampleRate).value();
                 if (hVal != miniHash_[idx]) {
                     miniHash_[idx] = hVal;
                     miniHasGhost_[idx] = true;

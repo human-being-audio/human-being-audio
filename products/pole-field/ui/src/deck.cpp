@@ -5,12 +5,12 @@
 // phase), Drive (the shaper's transfer), Sub (the split and Fit), Follow (the envelope follower), Imprint (the
 // Imprint Cube's four corners) and Output (levels in and out, the limiter, latency and the voicing). Then the four
 // Motion modulators, the matrix, the responses and the library.
-#include "hotspot.h"
 #include "panels.h"
 #include "pictures.h"
 
 #include <hba/kit/field.h>
 #include <hba/kit/graph.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
@@ -27,6 +27,8 @@
 #include <vector>
 
 namespace pf::ui {
+
+using hba::kit::Hotspot;
 
 namespace {
 

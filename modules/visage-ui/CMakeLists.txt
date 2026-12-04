@@ -35,6 +35,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/field.h
         include/hba/kit/graph.h
         include/hba/kit/hit.h
+        include/hba/kit/hotspot.h
         include/hba/kit/library.h
         include/hba/kit/macros.h
         include/hba/kit/mapping.h
