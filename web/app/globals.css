@@ -161,24 +161,17 @@
     .site-header .nav { justify-content: space-between; gap: 0; }
   }
 
-  /* The sticky 3D stage spans hero → release notes, then scrolls away.
-     content-visibility:auto lets the browser skip it off-screen, and the
-     contentvisibilityautostatechange event pauses the render loop. */
-  /* Stage and content share one grid cell, so the sticky stage is bounded by
-     the scope itself (a negative-margin overlay would keep it stuck — and
-     rendering — for a whole extra viewport after the scope ends). */
-  .stage-scope { display: grid; grid-template: "stack" / minmax(0, 1fr); isolation: isolate; }
-  .stage-scope > * { grid-area: stack; }
+  /* One fixed stage behind every page (app/layout.tsx). Pages say where the sculpture stands
+     with [data-shot] elements and the camera frames it there, so content scrolls over it and
+     the sculpture travels with the page instead of being boxed into one section. */
   .stage {
-    position: sticky; inset-block-start: 0; z-index: 0; align-self: start;
+    position: fixed; inset-inline: 0; inset-block-start: 0; z-index: 0;
     block-size: 100lvh;                               /* lvh: no resize churn when mobile toolbars move */
     pointer-events: none;
     overflow: clip;
-    content-visibility: auto;
-    contain-intrinsic-block-size: auto 100lvh;
   }
   .stage > * { position: absolute; inset: 0; }
-  .stage-scope > :not(.stage) { position: relative; z-index: 1; min-inline-size: 0; }
+  main { position: relative; z-index: 1; }
 
   .hero {
     display: grid;
@@ -189,15 +182,15 @@
     grid-template: "grab" 38svh "copy" auto "dock" auto / minmax(0, 1fr);
     padding-block-start: var(--space-4);
     @media (width >= 64rem) {
-      grid-template: "copy grab" 1fr "copy dock" auto / minmax(0, 1fr) minmax(0, 1fr);
+      grid-template: "copy grab" minmax(24rem, 1fr) "dock dock" auto / minmax(0, 1fr) minmax(0, 1.1fr);
       column-gap: var(--space-6);
-      row-gap: 0;
-      padding-block-start: clamp(var(--space-6), 6vh, var(--space-8));
+      row-gap: var(--space-5);
+      padding-block-start: clamp(var(--space-5), 5vh, var(--space-7));
     }
   }
   .hero__copy { grid-area: copy; align-self: center; container-type: inline-size; }
-  .hero__grab { grid-area: grab; @media (width >= 64rem) { min-block-size: 16rem; } }
-  .hero__dock { grid-area: dock; justify-self: end; inline-size: min(100%, 29rem); }
+  .hero__grab { grid-area: grab; }
+  .hero__dock { grid-area: dock; min-inline-size: 0; }
 
   .section { padding-block: var(--space-8) var(--space-7); }
   .section__head {
@@ -213,15 +206,15 @@
   .catalog__list {
     container: catalog / inline-size;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    gap: var(--space-4);
     align-content: start;
   }
   .stage-window {
     display: none;
     @media (width >= 72rem) {
       display: block;
-      position: sticky; inset-block-start: calc(var(--header-h) + 2rem);
+      position: sticky; inset-block-start: calc(var(--header-h) + 2rem); align-self: start;
       block-size: min(72svh, 46rem);
     }
   }
@@ -293,6 +286,7 @@
     -webkit-user-select: none; user-select: none;
     &:active { cursor: grabbing; }
   }
+  .stage-window.grab { position: sticky; }   /* the catalogue's window is a grab zone that stays in view */
   .grab__hint {
     position: absolute; inset-block-start: 0.25rem; inset-inline-end: 0;
     font-family: var(--font-mono); font-size: var(--step--2); font-stretch: 87.5%; color: var(--ink-2);
@@ -300,9 +294,8 @@
   }
 
   /* Fallback sculpture when no GPU path is available: CSS-only thin film orb. */
-  .fallback-orb { display: none; }
-  :root[data-stage="fallback"] .fallback-orb {
-    display: block; position: absolute; inset: 0; margin: auto;
+  :root[data-stage="fallback"] [data-shot]::before {
+    content: ""; position: absolute; inset: 0; margin: auto; pointer-events: none;
     inline-size: min(70%, 22rem); aspect-ratio: 1; border-radius: 50%;
     background:
       radial-gradient(circle at 34% 30%, oklch(1 0 0 / .85), transparent 22%),
@@ -318,8 +311,9 @@
         color-mix(in oklab, oklch(0.72 0.15 var(--stage-hue)) var(--stage-light, 22%), transparent), transparent 70%);
     transition: --stage-hue 900ms var(--ease-out);
   }
-  .stage canvas { inline-size: 100%; block-size: 100%; opacity: 0; transition: opacity 900ms var(--ease-out); }
-  :root[data-stage="live"] .stage canvas { opacity: 1; }
+  .stage__light, .stage canvas { opacity: 0; transition: opacity 900ms var(--ease-out); }
+  .stage canvas { inline-size: 100%; block-size: 100%; }
+  :root[data-stage="live"] :is(.stage__light, .stage canvas) { opacity: 1; }
 
   /* Hoberman cursor: a decorative linkage sphere that trails fine pointers. */
   .hoberman {
@@ -354,10 +348,12 @@
     min-block-size: var(--hit); padding: 0.2rem 0.65rem 0.2rem 0.5rem; border-radius: 999px;
     border: 1px solid var(--line); font-size: var(--step--2); font-weight: 600; cursor: pointer; white-space: nowrap;
     & input { position: absolute; opacity: 0; pointer-events: none; }
-    & .glyph { inline-size: 0.95rem; aspect-ratio: 1; fill: currentColor; stroke: currentColor; opacity: .7; }
+    & .glyph { inline-size: 0.95rem; opacity: .7; }
     &:has(:checked) { border-color: var(--accent); background: var(--accent-wash); color: var(--accent-ink); & .glyph { opacity: 1; } }
     &:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
   }
+
+  .glyph { flex: none; inline-size: 1em; aspect-ratio: 1; fill: currentColor; stroke: currentColor; }
 
   input[type="range"] {
     accent-color: var(--ink);
@@ -1127,4 +1123,192 @@
 @media (forced-colors: active) {
   .product-video__play { background: ButtonText; color: ButtonFace; forced-color-adjust: none; }
   .product-gallery__thumb img { outline-color: CanvasText; }
+}
+
+/* ------------------------------------------------ Console, catalogue, plug-in pages --- */
+@layer components {
+  /* The hero's console runs the width of the page under the copy and sculpture:
+     picker | vowel pad | macros. */
+  .dock {
+    @media (width >= 64rem) {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.95fr);
+      grid-template-areas: "head head head" "forms vowel side";
+      gap: var(--space-2) var(--space-5);
+      align-items: start;
+      & > .dock__head { grid-area: head; }
+      & > .forms { grid-area: forms; }
+      & > .vowel { grid-area: vowel; }
+      & > .dock__side { grid-area: side; }
+    }
+  }
+  .dock__side { display: grid; gap: var(--space-3); align-content: start; }
+  .forms { align-content: start; }
+
+  .hero__facts {
+    display: flex; flex-wrap: wrap; row-gap: 0.35rem; margin-block-start: var(--space-5);
+    font-size: var(--step--1); color: var(--ink-2);
+    & li { padding-inline-end: 0.8rem; margin-inline-end: 0.8rem; border-inline-end: 1px solid var(--line-strong); }
+    & li:last-child { border: 0; margin: 0; padding: 0; }
+    & b { color: var(--ink); font-weight: 720; font-stretch: 115%; }
+  }
+
+  /* Family filter: radio chips and :has(), no script. */
+  .filter { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+  .filter .chip { font-size: var(--step--1); padding-inline: 0.85rem; }
+  .filter .chip:has(:checked) { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+  .catalog:has(.filter [value="instrument"]:checked) .card:not([data-family="instrument"]),
+  .catalog:has(.filter [value="effect"]:checked) .card:not([data-family="effect"]),
+  .catalog:has(.filter [value="midi"]:checked) .card:not([data-family="midi"]) { display: none; }
+
+  /* Catalogue card: the whole card is the link to its plug-in's page. */
+  .card { grid-template-rows: auto 1fr; }
+  .card__shot {
+    inline-size: 100%; block-size: auto; aspect-ratio: 16 / 9; object-fit: cover;
+    background: var(--screen); border-block-end: 1px solid var(--line);
+    transition: scale 450ms var(--ease-out);
+  }
+  .card:hover .card__shot { scale: 1.03; }
+  .card__body { display: grid; gap: 0.45rem; align-content: start; padding: var(--space-4); }
+  .card__kind { display: flex; align-items: center; gap: 0.45rem; font-size: var(--step--2); color: var(--accent-ink); }
+  .card__name { font-size: var(--step-1); font-stretch: 118%; }
+  .card__link {
+    text-decoration: none;
+    &::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+    &:focus-visible { outline: none; }
+  }
+  .card:has(.card__link:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+  .card__tagline { font-size: var(--step--1); color: var(--ink-2); line-height: 1.45; }
+  .card__meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block-start: 0.2rem; }
+  .badge {
+    display: inline-flex; align-items: center; padding: 0.12rem 0.55rem; border-radius: 999px;
+    border: 1px solid var(--accent-line); color: var(--accent-ink); font-weight: 650;
+    &[data-tier="free"] { background: var(--accent-wash); }
+  }
+
+  /* Plug-in page ----------------------------------------------------------- */
+  .product-hero {
+    display: grid; gap: var(--space-5);
+    grid-template: "copy" auto "stage" 40svh / minmax(0, 1fr);
+    padding-block: var(--space-5) var(--space-6);
+    @media (width >= 64rem) {
+      grid-template: "copy stage" minmax(min(78svh, 48rem), auto) / minmax(0, 1fr) minmax(0, 1.05fr);
+      column-gap: var(--space-6);
+      padding-block: clamp(var(--space-5), 5vh, var(--space-7)) var(--space-7);
+    }
+  }
+  .product-hero__copy { grid-area: copy; display: grid; gap: var(--space-4); align-content: center; container-type: inline-size; }
+  .product-hero__stage { grid-area: stage; }
+  .crumbs {
+    display: flex; flex-wrap: wrap; gap: 0.5rem; font-size: var(--step--2); color: var(--ink-2);
+    & a { text-decoration: none; &:hover { color: var(--ink); text-decoration: underline; } }
+  }
+  .product-hero__kind { display: flex; align-items: center; gap: 0.5rem; font-size: var(--step--1); color: var(--accent-ink); }
+  .product-hero__name {
+    font-size: clamp(2.8rem, 13cqi, 6.2rem); font-stretch: 126%; font-weight: 800;
+    line-height: 0.92; letter-spacing: -0.03em;
+  }
+  .product-hero__lede { font-size: var(--step-1); line-height: 1.4; max-inline-size: 34ch; }
+
+  .offer {
+    position: relative; display: grid; gap: var(--space-3);
+    padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-3);
+    background: var(--surface); backdrop-filter: blur(14px) saturate(1.3);
+    &::before { content: ""; position: absolute; inset-inline: var(--space-4); inset-block-start: -1px; block-size: 2px; background: var(--accent); }
+  }
+  .offer__title { font-size: var(--step-1); font-stretch: 115%; }
+  .offer__note { font-size: var(--step--1); max-inline-size: 60ch; }
+
+  .facts {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--space-3) var(--space-5);
+    font-size: var(--step--1);
+    & dt { font-family: var(--font-mono); font-size: var(--step--2); font-stretch: 87.5%; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.06em; }
+    & dd { margin: 0; }
+  }
+
+  .product-section { padding-block-start: var(--space-7); & > h2 { margin-block-end: var(--space-5); } }
+  .product-intro {
+    display: grid; gap: var(--space-6);
+    @media (width >= 64rem) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  }
+  .product-intro__text { display: grid; gap: var(--space-4); align-content: start; }
+  .product-intro__body { font-size: var(--step-1); line-height: 1.5; max-inline-size: 60ch; }
+
+  .features {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--space-4);
+    & li {
+      display: grid; gap: var(--space-2); align-content: start;
+      padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-3); background: var(--surface);
+    }
+    & h3 { font-size: var(--step-1); font-stretch: 112%; }
+    & p { color: var(--ink-2); }
+  }
+
+  .product-get {
+    display: grid; gap: var(--space-6);
+    @media (width >= 64rem) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+    & h2 { margin-block-end: var(--space-5); }
+  }
+  .product-links { display: grid; gap: var(--space-3); padding-inline-start: var(--space-4); border-inline-start: 2px solid var(--accent-line); }
+  .files {
+    margin-block-end: var(--space-5);
+    & summary { display: flex; align-items: center; min-block-size: var(--hit); cursor: pointer; font-weight: 650; }
+    & dl { display: grid; gap: var(--space-3); margin-block-start: var(--space-3); }
+    & dt { font-size: var(--step--1); }
+    & dd { margin: 0; overflow-wrap: anywhere; color: var(--ink-2); }
+  }
+
+  .pager {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); padding-block: var(--space-7) var(--space-5);
+    & a {
+      display: grid; gap: 0.2rem; padding: var(--space-4); text-decoration: none;
+      border: 1px solid var(--line); border-radius: var(--radius-3); background: var(--surface);
+      font-weight: 650; font-stretch: 112%;
+      &:hover { border-color: var(--accent-line); }
+    }
+    & a:nth-child(2) { text-align: center; }
+    & a:last-child { text-align: end; }
+    @media (width < 40rem) {
+      grid-template-columns: 1fr 1fr;
+      & a:nth-child(2) { grid-column: 1 / -1; order: 1; }
+    }
+  }
+
+  /* Buy bar: pinned to the bottom of the page once the offer at the top has scrolled away. */
+  .buybar {
+    position: sticky; inset-block-end: 0; z-index: 10;
+    border-block-start: 1px solid var(--line);
+    background: color-mix(in oklab, var(--paper) 82%, transparent);
+    backdrop-filter: blur(14px) saturate(1.4);
+  }
+  .buybar__inner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-3); }
+  .buybar p { font-stretch: 112%; }
+}
+
+@supports (animation-timeline: view()) {
+  .product { timeline-scope: --offer; }
+  #offer { view-timeline: --offer block; }
+  .buybar { animation: buybar-in linear both; animation-timeline: --offer; animation-range: exit 30% exit 100%; }
+  @keyframes buybar-in {
+    from { translate: 0 100%; opacity: 0; visibility: hidden; }
+    to { translate: 0 0; opacity: 1; visibility: visible; }
+  }
+}
+
+/* --------------------------------------------------------- View transitions --- */
+/* A card's name flies to the plug-in page's title and back (React <ViewTransition share="morph">);
+   the header stays put; nothing is clickable mid-flight. */
+.site-header { view-transition-name: site-header; }
+::view-transition-old(site-header) { display: none; }
+::view-transition-new(site-header) { animation: none; }
+::view-transition { pointer-events: none; }
+::view-transition-group(.morph) { animation-duration: 460ms; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 240ms; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+@media (forced-colors: active) {
+  .offer, .features li, .pager a, .badge { border-color: CanvasText; }
+  .offer::before { background: CanvasText; }
+  .filter .chip:has(:checked) { background: Highlight; color: HighlightText; forced-color-adjust: none; }
 }

@@ -1,92 +1,201 @@
-// Client-side artwork orchestrator. The catalogue and all downloads are server-rendered.
+// The site-wide sculpture. One 3D stage lives in the root layout for the whole visit; each page
+// binds to it by markup alone:
+//   [data-shot]           where the sculpture stands while that part of the page is in view
+//                         (data-zoom, data-az, data-elv tune the camera), in document order
+//   [data-grab]           a surface that twists the sculpture when dragged and hits it when tapped
+//   [data-plugin]         a plug-in (data-form, data-hue, data-bpm, data-kind); cards in the
+//                         catalogue show theirs when hovered, focused or scrolled to the centre
+//   [data-stage-plugin]   the plug-in a page pins (its product page)
+//   .hero__dock           the hero's console: picker, vowel pad, macros, Hit and Freeze
+// The catalogue and every download stay server-rendered; none of this is needed to use the site.
 import { mountDockControls } from "./sculpture/dockControls";
 import { startHoberman } from "./sculpture/hoberman";
 import { hasHardwareGraphics, startStage } from "./sculpture/stage3d";
 
-export function mountSculpture() {
-  const $ = (selector, root = document) => root.querySelector(selector);
-  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-  const ac = new AbortController();
-  const { signal } = ac;
-  let disposed = false;
-  let stageCleanup = null;
-  const cleanups = [];
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const seedOf = (id) =>
+  [...id].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) / 2 ** 32;
 
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const cards = $$(".plugin[data-plugin]");
+export function createSculpture() {
   const root = document.documentElement;
-  const dock = $(".hero__dock");
-  const pad = $("[data-vowel-pad]");
-  const formPicker = $("#form-picker");
-  if (!cards.length || !dock || !pad || !formPicker) return () => {};
-
-  const PLUGINS = cards.map((card) => ({
-    id: card.dataset.plugin,
-    name: card.querySelector("h3").textContent,
-    form: card.dataset.form,
-    hue: Number(card.dataset.hue),
-    bpm: Number(card.dataset.bpm),
-    statusLabel: card.dataset.kind,
-  }));
-  const byId = Object.fromEntries(PLUGINS.map((p) => [p.id, p]));
-  const seedOf = (p) =>
-    [...p.id].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) / 2 ** 32;
-
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const lifetime = new AbortController();
+  const plugins = new Map();
   const stage = {
-    form: PLUGINS[0].form,
-    pluginId: PLUGINS[0].id,
-    hue: PLUGINS[0].hue,
-    bpm: PLUGINS[0].bpm,
-    seed: seedOf(PLUGINS[0]),
+    form: null,
+    pluginId: null,
+    hue: 43,
+    bpm: 120,
+    seed: 0,
     macros: { slice: 0.5, formant: 0.6, open: 0.8, chaos: 0.15 },
     frozen: reducedMotion.matches,
     hit: 0,
     wake: () => {},
   };
+  let api = null;
+  let starting = null;
+  let page = null;
+  let status = "3D: loading…";
+  let paused = false;
+  const listeners = new Set();
 
-  cleanups.push(mountDockControls({ root, dock, pad, formPicker, cards, byId, stage, seedOf, reducedMotion, signal }));
+  reducedMotion.addEventListener(
+    "change",
+    () => {
+      stage.frozen = reducedMotion.matches;
+      for (const fn of listeners) fn();
+      stage.wake();
+    },
+    { signal: lifetime.signal },
+  );
 
-  const backendEl = $("[data-backend]");
-  const enableScene = $("[data-enable-scene]");
-  async function enableStage() {
-    if (disposed) return;
-    enableScene.hidden = true;
-    try {
-      stageCleanup = await startStage({
-        root,
-        stage,
-        reducedMotion,
-        backendEl,
-        signal,
-        isDisposed: () => disposed,
-      });
-    } catch (err) {
-      if (disposed) return;
-      root.dataset.stage = "fallback";
-      backendEl.textContent = "3D unavailable";
-      console.warn("[stage]", err);
+  function setStatus(text) {
+    status = text;
+    const label = $("[data-backend]");
+    if (label) label.textContent = text;
+  }
+
+  function readPlugins() {
+    for (const el of $$("[data-plugin][data-form]")) {
+      const { plugin: id, form, hue, bpm, kind } = el.dataset;
+      const name = $("h1, h3", el)?.textContent ?? id;
+      plugins.set(id, { id, name, form, hue: Number(hue), bpm: Number(bpm), kind });
     }
   }
 
-  enableScene.addEventListener("click", enableStage, { once: true, signal });
-  hasHardwareGraphics()
-    .catch(() => false)
-    .then((hardware) => {
-      if (disposed) return;
-      if (hardware) return enableStage();
-      root.dataset.stage = "fallback";
-      backendEl.textContent = "3D paused · software graphics";
-      enableScene.hidden = false;
+  function show(id) {
+    const p = plugins.get(id);
+    if (!p || stage.pluginId === id) return;
+    Object.assign(stage, { form: p.form, pluginId: id, hue: p.hue, bpm: p.bpm, seed: seedOf(id) });
+    root.style.setProperty("--stage-hue", p.hue);
+    for (const card of $$(".card[data-plugin]")) card.toggleAttribute("data-active", card.dataset.plugin === id);
+    const name = $("[data-window-name]");
+    if (name) name.textContent = p.name;
+    const kind = $("[data-window-kind]");
+    if (kind) kind.textContent = p.kind.toLowerCase();
+    for (const fn of listeners) fn();
+    stage.wake();
+  }
+
+  // Start the renderer the first time a page has shots; it then stays for the visit.
+  function ensureStage({ force = false } = {}) {
+    if (api || starting) return starting ?? Promise.resolve(api);
+    starting = (async () => {
+      const hardware = force || (await hasHardwareGraphics().catch(() => false));
+      if (lifetime.signal.aborted) return null;
+      if (!hardware) {
+        paused = true;
+        root.dataset.stage = "fallback";
+        setStatus("3D paused · software graphics");
+        $("[data-enable-scene]")?.removeAttribute("hidden");
+        return null;
+      }
+      paused = false;
+      try {
+        api = await startStage({ root, stage, reducedMotion, signal: lifetime.signal });
+        if (!api) return null;
+        setStatus(`3D: ${api.backend}`);
+        api.onLost = () => setStatus("3D paused · context lost");
+        return api;
+      } catch (err) {
+        if (lifetime.signal.aborted) return null;
+        root.dataset.stage = "fallback";
+        setStatus("3D unavailable");
+        console.warn("[stage]", err);
+        return null;
+      }
+    })();
+    starting.finally(() => {
+      starting = null;
     });
+    return starting;
+  }
 
-  cleanups.push(startHoberman(reducedMotion, signal));
+  function bindCards(signal) {
+    const cards = $$(".card[data-plugin]");
+    let centreId = null;
+    let hoverId = null;
+    for (const card of cards) {
+      const id = card.dataset.plugin;
+      card.addEventListener("pointerenter", () => show((hoverId = id)), { signal });
+      card.addEventListener(
+        "pointerleave",
+        () => {
+          hoverId = null;
+          if (centreId) show(centreId);
+        },
+        { signal },
+      );
+      card.addEventListener("focusin", () => show(id), { signal });
+    }
+    if (!cards.length) return;
+    const centre = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          centreId = e.target.dataset.plugin;
+          if (!hoverId) show(centreId);
+        }
+      },
+      { rootMargin: "-48% 0px -48% 0px" },
+    );
+    cards.forEach((c) => centre.observe(c));
+    signal.addEventListener("abort", () => centre.disconnect());
+  }
 
-  return function cleanupSculpture() {
-    disposed = true;
-    ac.abort();
-    stageCleanup?.();
-    stageCleanup = null;
-    for (const fn of cleanups) fn();
-    delete root.dataset.stage;
+  // Called once on load and again after every client-side navigation.
+  function bind() {
+    page?.abort();
+    page = new AbortController();
+    const { signal } = page;
+    readPlugins();
+    const pinned = $("[data-stage-plugin]")?.dataset.plugin;
+    if (pinned) show(pinned);
+    else if (!plugins.has(stage.pluginId)) show($("[data-plugin][data-form]")?.dataset.plugin);
+
+    const shots = $$("[data-shot]");
+    const dock = $(".hero__dock");
+    if (dock) {
+      const unmount = mountDockControls({ dock, stage, show, listeners, signal });
+      signal.addEventListener("abort", unmount);
+    }
+    bindCards(signal);
+    setStatus(status);
+
+    const enable = $("[data-enable-scene]");
+    if (enable) {
+      enable.hidden = !paused;
+      enable.addEventListener(
+        "click",
+        () => {
+          enable.hidden = true;
+          ensureStage({ force: true }).then((stageApi) => stageApi?.setShots($$("[data-shot]")));
+        },
+        { once: true, signal },
+      );
+    }
+
+    if (!shots.length) {
+      api?.setShots([]);
+      return;
+    }
+    signal.addEventListener("abort", startHoberman(reducedMotion, signal));
+    ensureStage().then((stageApi) => {
+      if (!stageApi || signal.aborted) return;
+      stageApi.setShots(shots);
+      stageApi.bindGrab($$("[data-grab]"), signal);
+    });
+  }
+
+  return {
+    bind,
+    dispose() {
+      page?.abort();
+      lifetime.abort();
+      api?.dispose();
+      api = null;
+      root.style.removeProperty("--stage-hue");
+    },
   };
 }

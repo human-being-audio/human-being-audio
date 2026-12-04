@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-A monophonic bass synthesizer for neurofunk drum & bass, by Human Being Audio. [Downloads and installation instructions](https://humanbeingaudio.com/#tract-form).
+A monophonic bass synthesizer for neurofunk drum & bass, by Human Being Audio. [Downloads and installation instructions](https://humanbeingaudio.com/plugins/tract-form).
 
 ![Tract Form's interface](press/screenshots/tract-form-interface.png)
 
@@ -30,7 +30,7 @@ On Ubuntu, the editor uses Vulkan through the desktop graphics driver. The studi
 
 ## Install and release
 
-The [studio downloads page](https://humanbeingaudio.com/#tract-form) lists the Mac PKG, Windows x64 installer and Ubuntu 26.04 x86_64 archive. See the [studio release guide](../../factory/release/README.md) for packaging, signing and verification.
+The [studio downloads page](https://humanbeingaudio.com/plugins/tract-form) lists the Mac PKG, Windows x64 installer and Ubuntu 26.04 x86_64 archive. See the [studio release guide](../../factory/release/README.md) for packaging, signing and verification.
 
 ## Building
 

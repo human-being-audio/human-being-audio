@@ -10,8 +10,8 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
     if (/\.(mp4|webm)(\?|$)/.test(r.url())) videoRequests.push(r.url());
   });
 
-  await page.goto("/");
-  const card = page.locator("#livecut-redux");
+  await page.goto("/plugins/livecut-redux");
+  const card = page.locator('article[data-plugin="livecut-redux"]');
   const play = card.getByRole("link", { name: "Play the 0:39 Livecut Redux demo video, with sound" });
   await play.scrollIntoViewIfNeeded();
   await expect(play).toHaveAttribute("href", "/media/livecut-redux/livecut-redux-demo.mp4");
@@ -68,8 +68,8 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
 test("without JavaScript the demo and screenshots are plain links to the files", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  await page.goto(baseURL!);
-  const card = page.locator("#livecut-redux");
+  await page.goto(new URL("/plugins/livecut-redux", baseURL).href);
+  const card = page.locator('article[data-plugin="livecut-redux"]');
   await expect(card.getByRole("link", { name: /demo video/ })).toHaveAttribute(
     "href",
     "/media/livecut-redux/livecut-redux-demo.mp4",
@@ -83,9 +83,9 @@ test("without JavaScript the demo and screenshots are plain links to the files",
 test("every product with media shows its demo link and screenshot thumbnails", async ({ page }) => {
   const { PRODUCT_MEDIA } = await import("../../lib/media.mjs");
   const { PRODUCTS_BY_SLUG } = await import("../../lib/catalog.mjs");
-  await page.goto("/");
   for (const [slug, media] of Object.entries(PRODUCT_MEDIA) as [string, any][]) {
-    const card = page.locator(`#${slug}`);
+    await page.goto(`/plugins/${slug}`);
+    const card = page.locator(`article[data-plugin="${slug}"]`);
     const name = PRODUCTS_BY_SLUG[slug].name;
     if (media.video) {
       const mp4 = media.video.sources.find((s: { src: string }) => s.src.endsWith(".mp4"))?.src;

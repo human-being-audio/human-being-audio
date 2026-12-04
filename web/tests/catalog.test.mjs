@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { FIELD_GUIDE_CHAPTERS, PRODUCTS, PRODUCT_SLUGS, SCULPTURE_FORMS, STUDIO } from "../lib/catalog.mjs";
+import { readFileSync } from "node:fs";
+import { FAMILIES, FIELD_GUIDE_CHAPTERS, PRODUCTS, PRODUCT_SLUGS, SCULPTURE_FORMS, STUDIO } from "../lib/catalog.mjs";
 import { readCatalog } from "../lib/releases.mjs";
+import { pluginPath } from "../lib/structuredData.mjs";
 import audioManifest from "../app/audioManifest.json" with { type: "json" };
+import { FORM_BUILDERS } from "../app/sculpture/forms/index.js";
+import robots from "../app/robots.js";
+import sitemap from "../app/sitemap.js";
 
 test("catalog SSOT stays in strict parity with studio.json, sculpture forms, field guides, and audioManifest", () => {
   assert.deepEqual(PRODUCT_SLUGS, Object.keys(STUDIO.products));
@@ -22,6 +27,27 @@ test("catalog SSOT stays in strict parity with studio.json, sculpture forms, fie
     );
   }
 });
+test("each plug-in has its own sculpture, glyph, family and one-line tagline", () => {
+  const forms = PRODUCTS.map((p) => p.form);
+  assert.equal(new Set(forms).size, forms.length, "two plug-ins share a sculpture");
+  assert.deepEqual(Object.keys(FORM_BUILDERS).sort(), [...forms].sort(), "app/sculpture/forms/index.js builds exactly the catalogue's forms");
+  const glyphs = readFileSync(new URL("../app/FormGlyph.jsx", import.meta.url), "utf8");
+  const drawn = [...glyphs.matchAll(/^ {2}(\w+): \(/gm)].map(([, form]) => form);
+  assert.deepEqual(drawn.sort(), [...forms].sort(), "app/FormGlyph.jsx draws exactly the catalogue's forms");
+  const families = new Set(FAMILIES.map((f) => f.id));
+  for (const product of PRODUCTS) {
+    assert.ok(families.has(product.family), `${product.slug} has no family`);
+    assert.ok(product.tagline && product.tagline.length <= 90, `${product.slug} needs a tagline of at most 90 characters`);
+  }
+});
+
+test("the sitemap lists every plug-in page and robots.txt points at it", () => {
+  const urls = sitemap().map(({ url }) => new URL(url));
+  for (const { slug } of PRODUCTS) assert.ok(urls.some((u) => u.pathname === pluginPath(slug)), `${slug} missing from the sitemap`);
+  assert.ok(urls.every((u) => u.origin === new URL(STUDIO.website).origin));
+  assert.equal(robots().sitemap, new URL("/sitemap.xml", STUDIO.website).href);
+});
+
 const repo = STUDIO.repository;
 const sha = "a".repeat(40),
   digest = "b".repeat(64);
