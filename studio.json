@@ -1,7 +1,8 @@
 {
   "publisher": "Human Being Audio",
   "website": "https://humanbeingaudio.com",
-  "repository": "https://github.com/seandearnaley/human-being-audio",
+  "repository": "https://github.com/human-being-audio/human-being-audio",
+  "formerRepository": "https://github.com/seandearnaley/human-being-audio",
   "store": {
     "provider": "polar",
     "polarVersion": "2026-10",
