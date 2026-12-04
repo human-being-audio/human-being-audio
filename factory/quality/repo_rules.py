@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import io
+import posixpath
 import re
 import subprocess
 import tokenize
 from pathlib import Path
-from typing import Callable, Iterable
+from typing import Callable, Collection, Iterable
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -161,3 +162,40 @@ def scan_comments(files: Iterable[str], root: Path = ROOT) -> list[tuple[str, in
             raise ValueError(f"{path}: cannot read comments: {error}") from error
         found.extend((path, line, comment) for line, comment in comments)
     return found
+
+
+TOP_LEVEL = ("products", "modules", "factory", "cmake", "design", "research", "docs", "web", ".claude", ".github")
+
+_BACKTICKED = re.compile(r"`([^`\n]+)`")
+_BARE_SOURCE_NAME = re.compile(r"[\w.+-]+\.(?:h|cpp|cmake)")
+
+
+def agent_guides(files: Iterable[str]) -> list[str]:
+    return [path for path in files
+            if path.rsplit("/", 1)[-1] in ("AGENTS.md", "CLAUDE.md")
+            or (path.startswith(".claude/skills/") and path.endswith(".md"))]
+
+
+def cited_paths(text: str, bare_names: bool) -> list[tuple[int, str]]:
+    found: list[tuple[int, str]] = []
+    for number, line in enumerate(text.split("\n"), 1):
+        for token in _BACKTICKED.findall(line):
+            if re.search(r"\s|[<>*{]", token) or token.startswith("~"):
+                continue
+            if "/" in token:
+                if token.split("/", 1)[0] in TOP_LEVEL:
+                    found.append((number, token))
+            elif bare_names and _BARE_SOURCE_NAME.fullmatch(token):
+                found.append((number, token))
+    return found
+
+
+def citation_resolves(token: str, guide: str, files: Collection[str]) -> bool:
+    if "/" not in token:
+        return any(path.rsplit("/", 1)[-1] == token for path in files)
+    path = token.rstrip("/")
+    here = posixpath.dirname(guide)
+    for candidate in {path, posixpath.normpath(posixpath.join(here, path))}:
+        if candidate in files or any(known.startswith(candidate + "/") for known in files):
+            return True
+    return False

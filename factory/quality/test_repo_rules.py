@@ -93,6 +93,32 @@ class PrecisionTests(unittest.TestCase):
             with self.subTest(refused=path):
                 self.assertFalse(repo_rules.prose_allowed(path))
 
+    def test_cited_paths(self):
+        text = ("see `modules/dsp` `cmake --preset dev` `products/<product>/x` `~/.cache/x/gen_sets.py` "
+                "`adaa.h` `hba::kit`\n`products/*/presets` `factory/quality/`")
+        expected = [(1, "modules/dsp"), (1, "adaa.h"), (2, "factory/quality/")]
+        self.assertEqual(repo_rules.cited_paths(text, bare_names=True), expected)
+        self.assertEqual(repo_rules.cited_paths(text, bare_names=False),
+                         [hit for hit in expected if hit[1] != "adaa.h"])
+
+    def test_citation_resolves(self):
+        files = {"modules/dsp/include/hba/dsp/adaa.h", "products/tract-form/docs/x.md"}
+        for token, guide in (("modules/dsp", "AGENTS.md"), ("modules/dsp/", "AGENTS.md"),
+                             ("adaa.h", "AGENTS.md"), ("docs/x.md", "products/tract-form/AGENTS.md")):
+            with self.subTest(resolves=token):
+                self.assertTrue(repo_rules.citation_resolves(token, guide, files))
+        for token, guide in (("modules/gone.h", "AGENTS.md"), ("missing.h", "AGENTS.md"),
+                             ("docs/x.md", "AGENTS.md")):
+            with self.subTest(dangling=token):
+                self.assertFalse(repo_rules.citation_resolves(token, guide, files))
+
+    def test_agent_guides(self):
+        files = ["AGENTS.md", "README.md", "products/tract-form/AGENTS.md", "products/tract-form/CLAUDE.md",
+                 ".claude/skills/a/SKILL.md", ".claude/skills/a/run.py"]
+        self.assertEqual(repo_rules.agent_guides(files),
+                         ["AGENTS.md", "products/tract-form/AGENTS.md", "products/tract-form/CLAUDE.md",
+                          ".claude/skills/a/SKILL.md"])
+
 
 @functools.cache
 def _tree_comments() -> list[tuple[str, int, str]]:
@@ -156,6 +182,18 @@ class TreeTests(unittest.TestCase):
         stale = [f for f in repo_rules.PENDING_HARVEST if f not in tracked]
         self.assertFalse(stale, "Remove harvested files from PENDING_HARVEST in factory/quality/repo_rules.py:\n"
                                 + "\n".join(stale))
+
+    def test_agent_guides_cite_paths_that_exist(self):
+        files = repo_rules.tracked_files()
+        known = set(files)
+        hits = []
+        for guide in repo_rules.agent_guides(files):
+            text = (repo_rules.ROOT / guide).read_text(encoding="utf-8")
+            for line, token in repo_rules.cited_paths(text, bare_names=guide.rsplit("/", 1)[-1] == "AGENTS.md"):
+                if not repo_rules.citation_resolves(token, guide, known):
+                    hits.append(f"{guide}:{line}: {token}")
+        self.assertFalse(hits, "Agent guides cite paths that don't exist; fix or remove the reference:\n"
+                               + "\n".join(hits))
 
 
 if __name__ == "__main__":
