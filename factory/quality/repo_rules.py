@@ -147,7 +147,6 @@ PENDING_HARVEST: tuple[str, ...] = (
     "products/livecut-redux/docs/superpowers/specs/2026-11-02-livecut-1.0-suction-design.md",
     "products/livecut-redux/docs/superpowers/specs/2026-11-02-livecut-1.0-tape-design.md",
     "products/livecut-redux/docs/superpowers/specs/2026-11-03-livecut-1.0-loops-design.md",
-    "products/tract-form/docs/superpowers/specs/2026-11-15-tract-form-design.md",
 )
 
 

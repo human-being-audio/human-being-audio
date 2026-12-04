@@ -1,5 +1,5 @@
-// Engine-level properties: one test (or more) per bullet of the spec's
-// "Verification" section, plus note handling, latency and taps.
+// Engine-level properties (sub stability, mono low end, block independence, the ceiling, aliasing, sub
+// independence, path alignment, fuzz, determinism), plus note handling, latency and taps.
 #include "helpers.h"
 
 #include "harmonic.h"
@@ -262,7 +262,7 @@ TEST_CASE("the sub and growl taps are what the output sums", "[engine][staging]"
 
 // ---- Verification: mono low end -------------------------------------------
 
-// The side is high-passed with LR4 at the crossover (spec), which is only 6 dB
+// The side is high-passed with LR4 at the crossover, which is only 6 dB
 // down at the crossover and 24 dB an octave below it, so side energy in the
 // whole band below the crossover cannot be 60 dB under the mid: reese
 // harmonics just under the crossover leak at -30..-45 dB. The test therefore
@@ -314,13 +314,13 @@ TEST_CASE("mono low end: side energy an octave below the crossover is 60 dB unde
 // that side content down to the note's rate. Measured -55.8 dB at width 1 and
 // growl 1, -65.5 at width 0.64 and growl 0.76 (December 2026). A second side
 // LR4 before the clipper bought 3 dB, a side high-pass after it nothing. The
-// spec's -60 dB is reported, never fatal; -54 dB holds.
+// -60 dB target is reported, never fatal; -54 dB holds.
 TEST_CASE("mono low end at C1 with the split following the note", "[engine][spec]") {
     const float width = GENERATE(0.64f, 1.0f);
     const float growl = GENERATE(0.76f, 1.0f);
     CAPTURE(width, growl);
     const double db = monoLowEnd(24, width, growl);
-    CHECK_NOFAIL(db < -60.0); // the spec
+    CHECK_NOFAIL(db < -60.0); // the target
     CHECK(db < -54.0);
 }
 
@@ -1339,6 +1339,55 @@ TEST_CASE("Exponential ADSR, Pitch Punch, and Velocity sensitivity shape plucks 
     const auto loudFlat = renderVel(0.0f, 1.0f);
     const auto softFlat = renderVel(0.0f, 0.25f);
     CHECK(maxAbsDiff(loudFlat, softFlat) == 0.0);
+}
+
+TEST_CASE("Punch throws its depth times 0.4 + 0.6 x velocity", "[engine]") {
+    const auto throwSt = [](float velocity) {
+        Engine e;
+        e.prepare(48000.0, 64, 2);
+        Params p = staticPatch();
+        p[ParamId::punchAmt] = 12.0f;
+        p[ParamId::punchMs] = 180.0f;
+        std::array<float, 64> l{}, r{};
+        e.noteOn(29, velocity);
+        e.process(p, {174.0, 0.0, true}, l.data(), r.data(), 64);
+        return semitones(static_cast<double>(e.currentHz()), noteHz(29));
+    };
+    const double full = throwSt(1.0f);
+    REQUIRE(full > 6.0);
+    CHECK(throwSt(0.5f) / full == Catch::Approx(0.7).epsilon(1e-3));
+    CHECK(throwSt(0.25f) / full == Catch::Approx(0.55).epsilon(1e-3));
+}
+
+TEST_CASE("the amp plays a note at 1 - Velocity x (1 - velocity) of full level", "[engine]") {
+    // The growl's look-ahead limiter follows the amp, so only with Limit off is the level an exact scale.
+    const auto renderAt = [](float amount, float velocity) {
+        Engine e;
+        e.prepare(48000.0, 128, 2);
+        Params p = staticPatch();
+        p[ParamId::ampVelocity] = amount;
+        p[ParamId::limit] = 0.0f;
+        Signal out;
+        std::array<float, 128> l{}, r{};
+        e.noteOn(29, velocity);
+        for (int b = 0; b < 60; ++b) {
+            e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 128);
+            out.insert(out.end(), l.begin(), l.end());
+        }
+        return slice(out, 4800, out.size());
+    };
+    const auto full = renderAt(1.0f, 1.0f);
+    REQUIRE(maxAbs(full) > 0.1);
+    REQUIRE(maxAbs(full) < 1.5);
+    for (const auto& [amount, velocity] : {std::pair{1.0f, 0.25f}, std::pair{0.5f, 0.5f}, std::pair{0.21f, 0.1f}}) {
+        CAPTURE(amount, velocity);
+        const double gain = 1.0 - static_cast<double>(amount) * (1.0 - static_cast<double>(velocity));
+        const auto soft = renderAt(amount, velocity);
+        Signal expected(full.size());
+        for (std::size_t i = 0; i < full.size(); ++i)
+            expected[i] = gain * full[i];
+        CHECK(maxAbsDiff(soft, expected) < 1e-5);
+    }
 }
 
 TEST_CASE("the default routes play 1.x's expression: velocity on Reach, Drive and level, wheel, pressure, slide",
