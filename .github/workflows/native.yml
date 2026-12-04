@@ -82,7 +82,6 @@ jobs:
             echo "Skipping diff-only clang-format check: base commit '$BASE' is empty or unreachable."
             exit 0
           fi
-          # Keep in step with FORMATTED in factory/quality/native.py.
           git-clang-format-22 --binary clang-format-22 --diff "$BASE" HEAD -- products modules research factory/showcase \
             ':(exclude,glob)**/third_party/**' ':(exclude,glob)**/libs/**'
 

@@ -37,6 +37,12 @@
 - Studio targets compile with `-Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror`.
 - Processor owns Undo/Redo & A/B `hba::studio::History` so history persists across closing/reopening the editor.
 
+## Rules are tests
+- The repo's rules are the tests in `factory/quality/test_repo_rules.py`; run `python3 -m unittest discover -s factory/quality`.
+- When an agent is corrected, the fix is a check (a rule there, a `static_assert` or a product test) whose failure message says what to do. Guides and skills hold only what can't be checked.
+- Comments say why, only where the code can't. No narration, no history.
+- Plans, specs and audits go on the HBA ticket and in the PR description; a working copy can sit in the session's scratch folder.
+
 ## Listening & Audio Spot-Checks
 - The `read_file` tool supports native audio understanding on `.wav` (`audio/wav`) and `.mp3` (`audio/mpeg`) files (`.flac` is not supported — convert to a temporary `.wav` in the scratch folder with `ffmpeg` if checking a `.flac` demo).
 - When designing or significantly tuning DSP, voicing filters/saturators, crafting presets, or updating web audio demos, feel free to render a short `.wav` via the product's CLI renderer (e.g. `tg-render`) and listen with `read_file` to catch harshness, clicks, mud, or musical balance issues alongside quantitative DSP checks. Use pragmatically where ears help — skip for routine refactors or non-audio work.
