@@ -133,7 +133,8 @@ TEST_CASE("Every factory pattern plays a fill from the fill library", "[patterns
     }
 }
 
-TEST_CASE("A genre pattern never plays its closed and open hat on one step", "[patterns]") {
+TEST_CASE("A genre pattern never plays its closed and open hat on one step, with or without its fill",
+          "[patterns]") {
     // Under the Strike Body map, lanes 4 and 5 are Ghost 2 and Rim 2, not a hi-hat.
     constexpr std::size_t kHat = 4;
     constexpr std::size_t kOpenHat = 5;
@@ -145,11 +146,14 @@ TEST_CASE("A genre pattern never plays its closed and open hat on one step", "[p
         const auto pattern = parsePattern(text);
         REQUIRE(pattern.has_value());
         for (int bar = 0; bar < patternBars(*pattern); ++bar) {
-            INFO("bar " << bar + 1);
-            ResolvedBar resolved;
-            resolveBar(*pattern, bar, {1.0f, 0.5f, false}, resolved);
-            for (std::size_t step = 0; step < static_cast<std::size_t>(kStepsPerBar); ++step)
-                CHECK_FALSE((resolved.lanes[kHat][step].written && resolved.lanes[kOpenHat][step].written));
+            // A fill that draws one hat lane leaves the other playing the pattern underneath it.
+            for (const bool fillActive : {false, true}) {
+                INFO("bar " << bar + 1 << (fillActive ? ", fill live" : ""));
+                ResolvedBar resolved;
+                resolveBar(*pattern, bar, {1.0f, 0.5f, fillActive}, resolved);
+                for (std::size_t step = 0; step < static_cast<std::size_t>(kStepsPerBar); ++step)
+                    CHECK_FALSE((resolved.lanes[kHat][step].written && resolved.lanes[kOpenHat][step].written));
+            }
         }
     }
 }
