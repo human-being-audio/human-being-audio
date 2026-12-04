@@ -251,7 +251,7 @@ TEST_CASE("the sub stays steady whatever the modulators move in the growl", "[en
 
 TEST_CASE("a modulator turning Fit rotates the sub without changing its level", "[engine][lanes]") {
     // One modulator at full depth on Fit, a sine over one bar: the sub's phase swings +-180 degrees (a
-    // frequency shift of about +-1 Hz at F1), its level stays put. The spec's 50 ms Hann RMS of the
+    // frequency shift of about +-1 Hz at F1), its level stays put. The 50 ms Hann RMS of the
     // low-passed output must hold; and with the growl off the sub's own amplitude (the peak of each 50 ms)
     // moves under 0.1 dB.
     Setup s = still();
