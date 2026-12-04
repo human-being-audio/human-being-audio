@@ -1,5 +1,6 @@
 #include "PluginModel.h"
 
+#include <hba/core/hash.h>
 #include <hba/host/external_file_drag.h>
 #include <hba/kit/library.h>
 
@@ -144,12 +145,8 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     if (index < 0 || index >= static_cast<int>(all.size()))
         return false;
     const Preset& preset = all[static_cast<std::size_t>(index)];
-    std::uint64_t h = 1469598103934665603ull;
-    const auto mix = [&h](const void* data, std::size_t size) {
-        const auto* bytes = static_cast<const unsigned char*>(data);
-        for (std::size_t i = 0; i < size; ++i)
-            h = (h ^ bytes[i]) * 1099511628211ull;
-    };
+    hba::core::Fnv1a h;
+    const auto mix = [&h](const void* data, std::size_t size) { h.bytes(data, size); };
     mix(preset.params.values.data(), sizeof(float) * preset.params.values.size());
     for (const auto& curve : preset.curves) { // presets can differ only in their drawn curves
         mix(&curve.count, sizeof curve.count);
@@ -177,7 +174,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
             mix(&segment, sizeof segment);
         }
     }
-    key = h;
+    key = h.value();
     RenderRequest request;
     request.params = preset.params;
     request.routes = preset.routes;

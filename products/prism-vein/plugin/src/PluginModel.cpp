@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 
+#include <hba/core/hash.h>
 #include <hba/kit/library.h>
 
 #include <algorithm>
@@ -160,12 +161,8 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     if (index < 0 || index >= static_cast<int>(all.size()))
         return false;
     const PresetData preset = all[static_cast<std::size_t>(index)];
-    std::uint64_t h = 1469598103934665603ull;
-    const auto mix = [&h](const void* data, std::size_t size) {
-        const auto* bytes = static_cast<const unsigned char*>(data);
-        for (std::size_t i = 0; i < size; ++i)
-            h = (h ^ bytes[i]) * 1099511628211ull;
-    };
+    hba::core::Fnv1a h;
+    const auto mix = [&h](const void* data, std::size_t size) { h.bytes(data, size); };
     const auto point = [&mix](const hba::dsp::CurvePoint& pt) {
         const auto segment = static_cast<int>(pt.segment);
         mix(&pt.x, sizeof pt.x);
@@ -192,7 +189,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         for (int i = 0; i < std::clamp(c.count, 0, hba::dsp::kMaxCurvePoints); ++i)
             point(c.points[static_cast<std::size_t>(i)]);
     }
-    key = h;
+    key = h.value();
     // Two seconds of the demo loop through the preset at 172 BPM; the print reads its settled end.
     job = [preset] {
         constexpr double kRate = 48000.0;

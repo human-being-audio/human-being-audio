@@ -10,6 +10,7 @@
 //            wireMaterial(glow, opacity), filmThickness(lo, hi), spectrum(t), fresnel(), seedInt
 //   addons   three's example geometries the forms use (RoundedBoxGeometry)
 // Forms import nothing themselves (three arrives in the kit), so tests can load this registry.
+import dipole from "./dipole.js";
 import geodesic from "./geodesic.js";
 import helix from "./helix.js";
 import knot from "./knot.js";
@@ -38,4 +39,5 @@ export const FORM_BUILDERS = {
   wavetable,
   geodesic,
   triad,
+  dipole,
 };

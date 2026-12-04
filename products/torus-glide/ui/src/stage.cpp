@@ -3,7 +3,6 @@
 // you play on the left, over the manifold the engine plays; the side panel on the right (the bell on the Spiral,
 // the four chords on the Copedent and Möbius) with the loop's WAV and MIDI to drag out; and the eight stations
 // along the bottom, each with its picture drawn small and live.
-#include "hotspot.h"
 #include "panels.h"
 #include "pictures.h"
 #include "played.h"
@@ -12,6 +11,7 @@
 #include <hba/core/note_name.h>
 #include <hba/core/value_text.h>
 #include <hba/kit/graph.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/play.h>
 
@@ -26,6 +26,8 @@
 #include <vector>
 
 namespace tg::ui {
+
+using hba::kit::Hotspot;
 
 namespace {
 

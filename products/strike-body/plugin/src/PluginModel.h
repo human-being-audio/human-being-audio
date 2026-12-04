@@ -3,19 +3,16 @@
 
 #include "PluginProcessor.h"
 
+#include <hba/host/latest_render.h>
 #include <hba/host/user_library.h>
 #include "sb/ui/model.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <array>
-#include <condition_variable>
 #include <cstdint>
 #include <memory>
-#include <mutex>
-#include <optional>
 #include <random>
-#include <thread>
 
 namespace sb {
 
@@ -99,7 +96,6 @@ class PluginModel final : public ui::Model {
     void applyParamsBatch(const Params& next, const std::string& label, bool resetModulation);
     void readMatrix();
     void requestAnatomy();
-    void anatomyLoop();
 
     PluginProcessor& processor_;
     std::array<juce::RangedAudioParameter*, kParamCount> params_{};
@@ -115,21 +111,16 @@ class PluginModel final : public ui::Model {
     std::uint64_t bounceSeenKey_ = 0;
     double bounceSeenAt_ = 0.0;
 
-    // The anatomy worker: one thread, the latest request wins (a drag asks every frame; only the newest is
-    // rendered, the ones it overtook are dropped).
+    // The anatomy, rendered on a thread of its own from the newest request (a drag asks every frame; only the
+    // newest is rendered, the ones it overtook are dropped).
     struct AnatomyRequest {
         Params params;
         ModRoutes routes;
         ModCurves curves;
         double sampleRate = 48000.0;
     };
-    mutable std::mutex anatomyLock_;
-    std::condition_variable anatomyWake_;
-    std::optional<AnatomyRequest> anatomyPending_;
-    std::shared_ptr<const Anatomy> anatomy_;
     std::uint64_t anatomyAsked_ = 0; // the key last requested (message thread only)
-    bool anatomyStop_ = false;
-    std::thread anatomyThread_; // last: started once everything it reads exists
+    hba::host::LatestRender<AnatomyRequest, Anatomy> anatomies_;
 };
 
 } // namespace sb

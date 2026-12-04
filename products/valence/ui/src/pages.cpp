@@ -3,6 +3,7 @@
 // name and meter in the top bar.
 #include "panels.h"
 
+#include <hba/core/hash.h>
 #include <hba/kit/library.h>
 #include <visage/widgets.h>
 
@@ -12,20 +13,16 @@
 
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 
 namespace vl::ui {
 
 namespace {
 
 std::uint64_t paramsKey(const Params& p) {
-    std::uint64_t h = 1469598103934665603ull;
-    for (float v : p.values) {
-        std::uint32_t bits = 0;
-        std::memcpy(&bits, &v, sizeof bits);
-        h = (h ^ bits) * 1099511628211ull;
-    }
-    return h;
+    hba::core::Fnv1a h;
+    for (float v : p.values)
+        h.add(v);
+    return h.value();
 }
 
 // Plays one low note through a private engine and measures what comes out.

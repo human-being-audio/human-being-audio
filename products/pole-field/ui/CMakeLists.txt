@@ -8,7 +8,6 @@ add_library(pf_ui STATIC
     include/pf/ui/model.h
     src/deck.cpp
     src/editor.cpp
-    src/hotspot.h
     src/kit_model.cpp
     src/mark.h
     src/pages.cpp

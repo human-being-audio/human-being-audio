@@ -1,0 +1,26 @@
+# Conduit Macro Bar drag gestures, double-click reset, and Master status summary click.
+focus 0 0
+tick 10
+
+# Drag Macro 1 vertically
+down 148 776
+drag 148 686
+up 148 686
+expect macro1 0.5 0.04
+
+# Double-click resets Macro 1 to 0
+dbl 148 776
+expect macro1 0.0 0.01
+
+# Drag Macro 2 vertically
+down 266 776
+drag 266 686
+up 266 686
+expect macro2 0.5 0.04
+dbl 266 776
+expect macro2 0.0 0.01
+
+# Click bottom-right status summary -> opens Master station
+down 1140 774
+up 1140 774
+tick 10

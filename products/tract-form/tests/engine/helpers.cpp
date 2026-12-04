@@ -4,7 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
+#include <hba/core/hash.h>
 
 namespace tf::test {
 
@@ -154,18 +154,11 @@ ModRoutes randomRoutes(std::mt19937& rng) {
 }
 
 std::uint64_t hashOutput(const Rendered& r) {
-    std::uint64_t h = 1469598103934665603ULL;
+    hba::core::Fnv1a h;
     for (const auto* sig : { &r.left, &r.right })
-        for (double v : *sig) {
-            const auto x = static_cast<float>(v);
-            std::uint32_t bits;
-            std::memcpy(&bits, &x, sizeof bits);
-            for (int b = 0; b < 4; ++b) {
-                h ^= (bits >> (8 * b)) & 0xffU;
-                h *= 1099511628211ULL;
-            }
-        }
-    return h;
+        for (double v : *sig)
+            h.add(static_cast<float>(v));
+    return h.value();
 }
 
 double maxAbs(const Signal& x) {

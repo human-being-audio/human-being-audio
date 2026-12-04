@@ -6,7 +6,6 @@
 // now: what comes in against what goes out. Drag the veins to move the chord, the floor to move Sub Lock, the focus
 // to move the tame. Beside it the chord it pulls toward, its notes on a keyboard you edit, and the four chords the
 // progression steps through. The eight stations along the bottom, each with its picture drawn small and live.
-#include "hotspot.h"
 #include "panels.h"
 #include "pictures.h"
 
@@ -16,6 +15,7 @@
 #include <hba/kit/controls.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/hit.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 
 #include <visage/graphics.h>
@@ -29,6 +29,8 @@
 #include <vector>
 
 namespace pv::ui {
+
+using hba::kit::Hotspot;
 
 // A frequency's nearest note, named as the keyboard and the chord names spell it (Eb, not D#), octave as C4 = 60.
 std::string noteOf(double hz) {

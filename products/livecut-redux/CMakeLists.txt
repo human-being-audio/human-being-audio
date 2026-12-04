@@ -122,7 +122,6 @@ if(LC_BUILD_PLUGIN)
             src/PluginProcessor.h
             src/Presets.cpp
             src/Presets.h
-            src/RouteStore.cpp
             src/RouteStore.h
             src/StreamResources.h)
     target_include_directories(Livecut PUBLIC src)
@@ -153,7 +152,6 @@ if(LC_BUILD_PLUGIN)
     set_source_files_properties(
         src/CaptureService.cpp src/HostSync.cpp src/OfflineRender.cpp src/Parameters.cpp
         src/PhraseCapture.cpp src/PluginEditor.cpp src/PluginModel.cpp src/PluginProcessor.cpp src/Presets.cpp
-        src/RouteStore.cpp
         src/spectral/SpectralStage.cpp src/spectral/SpectralKernel.cpp src/spectral/JuceFft.cpp
         PROPERTIES COMPILE_OPTIONS "-Wfunction-effects;-Werror=function-effects")
 
