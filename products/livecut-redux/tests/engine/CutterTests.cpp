@@ -252,6 +252,77 @@ TEST_CASE ("Procedure and subdivision changes land on the next bar line", "[cutt
     CHECK_THAT (std::fmod (cutter.blockStartUnits(), 16.0), WithinAbs (0.0, 1.0e-9));
 }
 
+TEST_CASE("Turning Straight on mid-phrase evens the next blocks without restarting the phrase", "[cutter]") {
+    constexpr int unitsPerBar = 16;
+    constexpr std::int64_t phraseBars = 4;
+
+    // Glitch for a bar, then four more bars with Straight switched on or left off.
+    // Returns every block that started after the switch.
+    auto play = [](bool straight) {
+        Cutter cutter;
+        cutter.prepare(sampleRate);
+        cutter.setProcedure(Procedure::sqPusher);
+        cutter.setUnitsPerBar(unitsPerBar);
+        CutParameters params;
+        params.activity = 0.95;
+        params.minPhraseBars = params.maxPhraseBars = static_cast<int>(phraseBars);
+        cutter.setParameters(params);
+        Host host;
+        const auto bar = samplesPerBar(host);
+        runSamples(cutter, host, bar);
+        REQUIRE(cutter.isCutting());
+        REQUIRE(cutter.phraseStartBar() == 0);
+        const auto phrase = cutter.phraseNumber();
+
+        params.straight = straight;
+        cutter.setParameters(params);
+        std::vector<std::vector<Cut>> blocks;
+        auto lastStart = cutter.blockStartUnits();
+
+        const auto finite = [](float sample) { return std::isfinite(sample); };
+
+        for (int done = bar; done < 5 * bar; done += 32) {
+            const auto nextPhrase = done >= phraseBars * bar;
+            Buffer buffer(32);
+            run(cutter, host, buffer);
+            REQUIRE(cutter.isCutting());
+            REQUIRE(cutter.error() == Cutter::Error::none);
+            REQUIRE(cutter.phraseStartBar() == (nextPhrase ? phraseBars : 0));
+            REQUIRE(cutter.phraseNumber() == phrase + (nextPhrase ? 1u : 0u));
+            REQUIRE(std::all_of(buffer.left.begin(), buffer.left.end(), finite));
+            REQUIRE(std::all_of(buffer.right.begin(), buffer.right.end(), finite));
+
+            const auto start = static_cast<double>(cutter.phraseStartBar() * unitsPerBar) + cutter.blockStartUnits();
+
+            if (std::abs(start - lastStart) > 1.0e-9) {
+                blocks.emplace_back(cutter.currentCuts().begin(), cutter.currentCuts().end());
+                lastStart = start;
+            }
+        }
+
+        return blocks;
+    };
+
+    // 1/64 of a beat is the finest even division the pad's grids reach.
+    const auto evenCuts = [](const std::vector<std::vector<Cut>>& blocks) {
+        for (const auto& cuts : blocks)
+            for (const auto& cut : cuts) {
+                const auto sixtyFourths = cut.units * 4.0 / unitsPerBar * 64.0;
+
+                if (std::abs(sixtyFourths - std::round(sixtyFourths)) > 1.0e-9)
+                    return false;
+            }
+
+        return true;
+    };
+
+    const auto straight = play(true);
+    REQUIRE(straight.size() > 8);
+    CHECK(evenCuts(straight));
+    // Left off, the phrase's last bar plays a tuplet fill, so the evenness above is Straight's.
+    CHECK_FALSE(evenCuts(play(false)));
+}
+
 TEST_CASE ("Cutting never allocates memory", "[cutter]")
 {
     const auto procedure = GENERATE (Procedure::cutProc11, Procedure::warpCut, Procedure::sqPusher, Procedure::bounce);

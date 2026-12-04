@@ -8,7 +8,10 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
+#include <map>
+#include <set>
 #include <vector>
 
 using namespace livecut::engine;
@@ -424,6 +427,30 @@ void requireFillBlock (const std::vector<Cut>& cuts, const std::vector<double>& 
     for (std::size_t i = 0; i < cuts.size(); ++i)
         REQUIRE_THAT (cuts[i].units, WithinAbs (beats[i] * switchUnitsPerBeat, tolerance));
 }
+
+bool sameFill(const SQPusher::Fill& played, const SQPusher::Fill& fill) {
+    if (played.size() != fill.size())
+        return false;
+
+    for (std::size_t i = 0; i < fill.size(); ++i) {
+        if (played[i].size() != fill[i].size())
+            return false;
+
+        for (std::size_t j = 0; j < fill[i].size(); ++j)
+            if (std::abs(played[i][j] - fill[i][j]) > tolerance)
+                return false;
+    }
+
+    return true;
+}
+
+void requireSameCut(const Cut& left, const Cut& right) {
+    REQUIRE_THAT(left.units, WithinAbs(right.units, 0.0));
+    REQUIRE_THAT(left.gate, WithinAbs(right.gate, 0.0));
+    REQUIRE_THAT(left.pan, WithinAbs(right.pan, 0.0));
+    REQUIRE_THAT(left.amp, WithinAbs(right.amp, 0.0));
+    REQUIRE_THAT(left.cents, WithinAbs(right.cents, 0.0));
+}
 } // namespace
 
 TEST_CASE ("Straight Cut rolls only in even divisions", "[straight]")
@@ -444,6 +471,44 @@ TEST_CASE ("Straight Cut rolls only in even divisions", "[straight]")
         for (const auto& block : blocks)
             REQUIRE (evenDivisions (block.cuts, unitsPerBar, 4.0));
     }
+}
+
+TEST_CASE("Straight Cut's roll plays 1, 2, 4 or 8 cuts a unit at their original weights", "[straight]") {
+    CutProc11 procedure;
+    CutParameters params;
+    params.straight = true;
+    params.stutterChance = 1.0;
+    params.stutterArea = 1.0;
+    params.maxRepeats = 0; // a repeated cut could end the phrase without a roll
+    params.fillDutyCycle = 0.37;
+    constexpr int phrases = 2000;
+    std::map<long, int> rolls;
+
+    for (std::uint32_t seed = 1; seed <= phrases; ++seed) {
+        CAPTURE(seed);
+        Random random(seed);
+        const auto blocks = playPhrase(procedure, random, params, 16);
+        const auto& roll = blocks.back().cuts;
+        const auto perUnit = std::lround(1.0 / roll.front().units);
+
+        for (const auto& cut : roll) {
+            REQUIRE_THAT(cut.gate, WithinAbs(params.fillDutyCycle, tolerance));
+            REQUIRE_THAT(cut.units, WithinAbs(1.0 / static_cast<double>(perUnit), tolerance));
+        }
+
+        ++rolls[perUnit];
+    }
+
+    // One weighted draw over .4, .3, .1 and .05, the weights these speeds have with Straight off.
+    const std::map<long, double> expected{{1, 0.4 / 0.85}, {2, 0.3 / 0.85}, {4, 0.1 / 0.85}, {8, 0.05 / 0.85}};
+
+    for (const auto& [perUnit, count] : rolls) {
+        CAPTURE(perUnit, count);
+        REQUIRE(expected.contains(perUnit));
+        CHECK_THAT(count / static_cast<double>(phrases), WithinAbs(expected.at(perUnit), 0.03));
+    }
+
+    CHECK(rolls.size() == expected.size());
 }
 
 TEST_CASE ("Straight Bounce bounces and ratchets in even divisions", "[straight]")
@@ -545,6 +610,64 @@ TEST_CASE ("Straight Glitch plays only even fills", "[straight]")
     }
 }
 
+TEST_CASE("Straight Glitch picks one of fills 0, 1, 2, 4, 9 and 11 in one draw", "[straight]") {
+    constexpr std::array evenFills{0, 1, 2, 4, 9, 11};
+    constexpr int unitsPerBar = 16;
+    constexpr double unitsPerBeat = 4.0;
+    SQPusher procedure;
+    CutParameters params;
+    params.straight = true;
+    params.activity = 0.95;
+    params.fillDutyCycle = 0.37;
+    std::set<int> seen;
+
+    for (std::uint32_t seed = 1; seed <= 300; ++seed) {
+        CAPTURE(seed);
+        Random random(seed);
+        BlockContext context;
+        context.phraseUnits = static_cast<double>(procedure.choosePhraseBars(random, params) * unitsPerBar);
+        context.unitsPerBar = unitsPerBar;
+        const auto lastBar = context.phraseUnits - unitsPerBar;
+        auto drawn = -1;
+        SQPusher::Fill played;
+        std::vector<Cut> cuts;
+
+        while (context.unitsDone < context.phraseUnits - tolerance) {
+            if (std::abs(context.unitsDone - lastBar) < tolerance) {
+                Random expected = random;
+                drawn =
+                    evenFills[static_cast<std::size_t>(expected.integer(0, static_cast<int>(evenFills.size()) - 1))];
+            }
+
+            procedure.chooseBlock(random, params, context, cuts);
+            REQUIRE(!cuts.empty());
+
+            if (context.unitsDone > lastBar - tolerance) {
+                auto& beats = played.emplace_back();
+
+                for (const auto& cut : cuts) {
+                    REQUIRE_THAT(cut.gate, WithinAbs(params.fillDutyCycle, tolerance));
+                    beats.push_back(cut.units / unitsPerBeat);
+                }
+            }
+
+            context.unitsDone += totalUnits(cuts);
+        }
+
+        std::vector<int> matches;
+
+        for (std::size_t fill = 0; fill < SQPusher::fills().size(); ++fill)
+            if (sameFill(played, SQPusher::fills()[fill]))
+                matches.push_back(static_cast<int>(fill));
+
+        REQUIRE(matches.size() == 1);
+        CHECK(matches.front() == drawn);
+        seen.insert(matches.front());
+    }
+
+    CHECK(seen == std::set<int>(evenFills.begin(), evenFills.end()));
+}
+
 TEST_CASE ("Straight off reproduces the pre-Straight cut lists", "[straight]")
 {
     CutParameters params;
@@ -584,6 +707,137 @@ TEST_CASE ("Straight off reproduces the pre-Straight cut lists", "[straight]")
             SQPusher procedure;
             requireGolden (procedure, params, golden);
         }
+    }
+}
+
+TEST_CASE("Straight keeps every other decision", "[straight]") {
+    CutParameters params;
+    params.minAmp = 0.2f;
+    params.maxAmp = 0.8f;
+    params.minCents = -300.0f;
+    params.maxCents = 300.0f;
+    auto off = params;
+    auto on = params;
+    on.straight = true;
+
+    SECTION("Bounce keeps its blocks, their cut counts and their amplitudes") {
+        off.ratchetChance = on.ratchetChance = 0.0;
+        Bounce procedure;
+        bool sawStraighter = false;
+
+        for (const auto meter : {Meter{16, 4.0}, Meter{12, 3.0}, Meter{7, 3.5}})
+            for (std::uint32_t seed = 1; seed <= 100; ++seed) {
+                CAPTURE(meter.unitsPerBar, meter.beatsPerBar, seed);
+                Random offRandom(seed);
+                Random onRandom(seed);
+                const auto offBlocks = playPhrase(procedure, offRandom, off, meter.unitsPerBar, meter.beatsPerBar);
+                const auto onBlocks = playPhrase(procedure, onRandom, on, meter.unitsPerBar, meter.beatsPerBar);
+                REQUIRE(onBlocks.size() == offBlocks.size());
+
+                for (std::size_t i = 0; i < offBlocks.size(); ++i) {
+                    CAPTURE(i);
+                    const auto& offCuts = offBlocks[i].cuts;
+                    const auto& onCuts = onBlocks[i].cuts;
+                    REQUIRE_THAT(onBlocks[i].startUnits, WithinAbs(offBlocks[i].startUnits, tolerance));
+                    REQUIRE(onCuts.size() == offCuts.size());
+
+                    for (std::size_t j = 0; j < offCuts.size(); ++j) {
+                        CHECK_THAT(onCuts[j].amp, WithinAbs(offCuts[j].amp, 0.0));
+                        CHECK_THAT(onCuts[j].cents, WithinAbs(offCuts[j].cents, 0.0));
+                        CHECK_THAT(onCuts[j].gate, WithinAbs(offCuts[j].gate, 0.0));
+
+                        if (offCuts.size() == 1)
+                            CHECK_THAT(onCuts[j].units, WithinAbs(offCuts[j].units, 0.0));
+                        else
+                            sawStraighter = sawStraighter || std::abs(onCuts[j].units - offCuts[j].units) > tolerance;
+                    }
+                }
+
+                CHECK_THAT(onRandom.unit(), WithinAbs(offRandom.unit(), 0.0));
+            }
+
+        CHECK(sawStraighter);
+    }
+
+    SECTION("CutProc11 changes only its roll's count of cuts") {
+        off.stutterChance = on.stutterChance = 1.0;
+        off.stutterArea = on.stutterArea = 1.0;
+        off.fillDutyCycle = on.fillDutyCycle = 0.37;
+        CutProc11 procedure;
+        bool sawOtherCount = false;
+
+        for (std::uint32_t seed = 1; seed <= 300; ++seed) {
+            CAPTURE(seed);
+            Random offRandom(seed);
+            Random onRandom(seed);
+            const auto offBlocks = playPhrase(procedure, offRandom, off, 16);
+            const auto onBlocks = playPhrase(procedure, onRandom, on, 16);
+            REQUIRE(onBlocks.size() == offBlocks.size());
+
+            for (std::size_t i = 0; i + 1 < offBlocks.size(); ++i) {
+                CAPTURE(i);
+                REQUIRE_THAT(onBlocks[i].startUnits, WithinAbs(offBlocks[i].startUnits, 0.0));
+                REQUIRE(onBlocks[i].cuts.size() == offBlocks[i].cuts.size());
+
+                for (std::size_t j = 0; j < offBlocks[i].cuts.size(); ++j)
+                    requireSameCut(onBlocks[i].cuts[j], offBlocks[i].cuts[j]);
+            }
+
+            // The roll draws its sweep after its speed, so its first cut shows both drew the same.
+            const auto& offRoll = offBlocks.back();
+            const auto& onRoll = onBlocks.back();
+            REQUIRE_THAT(onRoll.startUnits, WithinAbs(offRoll.startUnits, 0.0));
+            CHECK_THAT(totalUnits(onRoll.cuts), WithinAbs(totalUnits(offRoll.cuts), tolerance));
+            CHECK_THAT(onRoll.cuts.front().pan, WithinAbs(offRoll.cuts.front().pan, 0.0));
+            CHECK_THAT(onRoll.cuts.front().amp, WithinAbs(offRoll.cuts.front().amp, 0.0));
+            CHECK_THAT(onRoll.cuts.front().cents, WithinAbs(offRoll.cuts.front().cents, 0.0));
+
+            for (const auto& cut : onRoll.cuts)
+                CHECK_THAT(cut.gate, WithinAbs(offRoll.cuts.front().gate, 0.0));
+
+            sawOtherCount = sawOtherCount || onRoll.cuts.size() != offRoll.cuts.size();
+            CHECK_THAT(onRandom.unit(), WithinAbs(offRandom.unit(), 0.0));
+        }
+
+        CHECK(sawOtherCount);
+    }
+
+    SECTION("SQPusher plays the same until its last bar") {
+        off.activity = on.activity = 0.95;
+        off.minPhraseBars = on.minPhraseBars = 2;
+        SQPusher procedure;
+        bool sawOtherFill = false;
+
+        for (std::uint32_t seed = 1; seed <= 300; ++seed) {
+            CAPTURE(seed);
+            Random offRandom(seed);
+            Random onRandom(seed);
+            const auto offBlocks = playPhrase(procedure, offRandom, off, 16);
+            const auto onBlocks = playPhrase(procedure, onRandom, on, 16);
+            const auto phraseUnits = offBlocks.back().startUnits + totalUnits(offBlocks.back().cuts);
+            REQUIRE_THAT(onBlocks.back().startUnits + totalUnits(onBlocks.back().cuts),
+                         WithinAbs(phraseUnits, tolerance));
+            const auto lastBar = phraseUnits - 16.0;
+            REQUIRE(lastBar > 16.0 - tolerance);
+            std::size_t i = 0;
+
+            for (; i < offBlocks.size() && offBlocks[i].startUnits < lastBar - tolerance; ++i) {
+                CAPTURE(i);
+                REQUIRE(i < onBlocks.size());
+                REQUIRE_THAT(onBlocks[i].startUnits, WithinAbs(offBlocks[i].startUnits, 0.0));
+                REQUIRE(onBlocks[i].cuts.size() == offBlocks[i].cuts.size());
+
+                for (std::size_t j = 0; j < offBlocks[i].cuts.size(); ++j)
+                    requireSameCut(onBlocks[i].cuts[j], offBlocks[i].cuts[j]);
+            }
+
+            REQUIRE(i < onBlocks.size());
+            REQUIRE_THAT(onBlocks[i].startUnits, WithinAbs(lastBar, tolerance));
+            sawOtherFill = sawOtherFill || onBlocks.size() != offBlocks.size() ||
+                           onBlocks[i].cuts.size() != offBlocks[i].cuts.size();
+        }
+
+        CHECK(sawOtherFill);
     }
 }
 

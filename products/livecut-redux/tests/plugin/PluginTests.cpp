@@ -3,6 +3,7 @@
 // undo, Play's gate, the MIDI sources, the latency it reports and the telemetry it publishes.
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "engine/AllocationCounter.h"
 
 #include <hba/host/parameters.h>
 #include <lc/modulation.h>
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -45,6 +47,14 @@ void useDefaults(LivecutAudioProcessor& processor) {
     plain.name = "Plain";
     plain.routes = {};
     processor.presets.apply(plain);
+}
+
+// Cuts that can't pass for the input: each at half gain, pitched between a fifth down and a major sixth up.
+void useAudibleCuts(LivecutAudioProcessor& processor) {
+    setParam(processor, P::ampMin, 0.5f);
+    setParam(processor, P::ampMax, 0.5f);
+    setParam(processor, P::pitchMin, -700.0f);
+    setParam(processor, P::pitchMax, 900.0f);
 }
 
 struct Head final : juce::AudioPlayHead {
@@ -557,6 +567,295 @@ TEST_CASE("Play Held with Latch holds after the note lets go", "[plugin][play]")
     for (std::size_t i = 0; i < out.size(); ++i)
         REQUIRE(out[i] == session.input(start + static_cast<std::int64_t>(i), 0));
     CHECK_FALSE(session.processor->telemetry.read().engaged);
+}
+
+TEST_CASE("A latched Cut survives a loop wrap, a seek and a stop, and cuts again from the next unit",
+          "[plugin][play]") {
+    Session session(240);
+    useDefaults(*session.processor);
+    setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::latch, 1.0f);
+    session.prepare();
+    auto& processor = *session.processor;
+    const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
+    session.head.info.setIsLooping(true);
+    session.head.info.setLoopPoints(juce::AudioPlayHead::LoopPoints{0.25, 8.25});
+    session.play(beat / 2, message(juce::MidiMessage::noteOn(1, 40, 1.0f)));
+    session.play(beat, message(juce::MidiMessage::noteOff(1, 40)));
+    REQUIRE(processor.getCutter().isCutting());
+
+    // Each lands a quarter beat before a unit (half a beat): nothing cuts until it, then the latch cuts on.
+    const auto cutsFromTheNextUnit = [&] {
+        session.play(beat / 4);
+        CHECK_FALSE(processor.getCutter().isCutting());
+        session.play(session.blockSize);
+        CHECK(processor.getCutter().isCutting());
+        session.play(beat);
+        CHECK(processor.getCutter().isCutting());
+        CHECK(processor.telemetry.read().engaged);
+        CHECK(processor.getCutter().error() == livecut::engine::Cutter::Error::none);
+    };
+    SECTION("The host's loop wraps") {
+        session.play(static_cast<std::int64_t>((8.25 - session.ppq) * session.framesPerBeat()));
+        REQUIRE(session.ppq == Catch::Approx(8.25));
+        session.ppq = 0.25;
+        cutsFromTheNextUnit();
+    }
+    SECTION("The host seeks") {
+        session.head.info.setIsLooping(false);
+        session.ppq = 37.25;
+        cutsFromTheNextUnit();
+    }
+    SECTION("The host stops and plays again") {
+        session.head.info.setIsLooping(false);
+        session.play(beat / 4);
+        REQUIRE(session.ppq == Catch::Approx(1.75));
+        session.play(beat, {}, false);
+        cutsFromTheNextUnit();
+    }
+}
+
+TEST_CASE("Play switched from Always to Held mid-cut lets go like a lifted finger: cuts on to the beat, then a fade",
+          "[plugin][play]") {
+    Session always(240), switched(240);
+    for (auto* session : {&always, &switched}) {
+        useDefaults(*session->processor);
+        useAudibleCuts(*session->processor);
+        session->prepare();
+    }
+    const auto beat = static_cast<std::int64_t>(always.framesPerBeat());
+    for (auto* session : {&always, &switched})
+        session->play(beat * 13 / 10);
+    REQUIRE(switched.processor->getCutter().isCutting());
+    setParam(*switched.processor, P::play, static_cast<float>(lc::Play::held));
+    const auto start = switched.frame;
+    const auto cuts = always.play(beat);
+    const auto out = switched.play(beat);
+    const auto in = [&](std::size_t i) { return switched.input(start + static_cast<std::int64_t>(i), 0); };
+    const auto boundary = static_cast<std::size_t>(2 * beat - start);
+    const auto fade = static_cast<std::size_t>(std::llround(0.005 * switched.sampleRate));
+
+    // Until the beat: the cuts Always plays, whole.
+    std::size_t cutting = 0;
+    for (std::size_t i = 0; i < boundary; ++i) {
+        REQUIRE(out[i] == Catch::Approx(cuts[i]).margin(1e-6));
+        cutting += std::abs(out[i] - in(i)) > 1e-3f ? 1 : 0;
+    }
+    CHECK(cutting > boundary / 2);
+    // From the beat: 5 ms from the cuts down to the input.
+    for (std::size_t i = boundary; i < boundary + fade; ++i) {
+        const auto gain = 1.0f - static_cast<float>(i - boundary + 1) / static_cast<float>(fade);
+        REQUIRE(out[i] == Catch::Approx(in(i) + gain * (cuts[i] - in(i))).margin(1e-5));
+    }
+    // Then the input, exactly.
+    for (std::size_t i = boundary + fade; i < out.size(); ++i)
+        REQUIRE(out[i] == in(i));
+    CHECK_FALSE(switched.processor->telemetry.read().engaged);
+}
+
+TEST_CASE("The same touches play the same output at any host buffer size", "[plugin][play]") {
+    // Cut is read once a host buffer: the touches fall on multiples of 4096 frames, where every size's buffers start.
+    constexpr std::int64_t k = 4096;
+    const std::vector<int> blocks{1, 64, 512, 4096};
+    std::vector<std::vector<float>> outputs;
+    for (const int block : blocks) {
+        CAPTURE(block);
+        Session session(block);
+        useDefaults(*session.processor);
+        useAudibleCuts(*session.processor);
+        setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+        session.prepare();
+        auto& processor = *session.processor;
+        std::vector<float> out;
+        const auto run = [&](std::int64_t frames, juce::MidiBuffer midi = {}) {
+            const auto played = session.play(frames, midi);
+            out.insert(out.end(), played.begin(), played.end());
+        };
+        run(k);
+        run(3 * k, message(juce::MidiMessage::noteOn(1, 60, 0.8f)));
+        run(2 * k, message(juce::MidiMessage::noteOff(1, 60)));
+        processor.setCutHeld(true);
+        run(3 * k);
+        processor.setCutHeld(false);
+        run(4 * k);
+        std::size_t cut = 0;
+        for (std::size_t i = 0; i < out.size(); ++i)
+            cut += std::abs(out[i] - session.input(static_cast<std::int64_t>(i), 0)) > 1e-3f ? 1 : 0;
+        REQUIRE(cut > static_cast<std::size_t>(k));
+        outputs.push_back(out);
+    }
+    for (std::size_t n = 1; n < outputs.size(); ++n) {
+        INFO("blocks of " << blocks[n] << " against blocks of 1");
+        CHECK(outputs[n] == outputs.front());
+    }
+}
+
+TEST_CASE("A press while the host is stopped stays dry; playing with it held cuts from the grid without a fault",
+          "[plugin][play]") {
+    Session session(240);
+    useDefaults(*session.processor);
+    useAudibleCuts(*session.processor);
+    setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    session.prepare();
+    auto& processor = *session.processor;
+    const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
+    session.ppq = 4.3;
+    auto start = session.frame;
+    auto out = session.play(beat, message(juce::MidiMessage::noteOn(1, 60, 0.8f)), false);
+    for (std::size_t i = 0; i < out.size(); ++i)
+        REQUIRE(out[i] == session.input(start + static_cast<std::int64_t>(i), 0));
+    CHECK_FALSE(processor.getCutter().isCutting());
+
+    // Played from 4.3, the input passes to the next unit, 4.5, and is cut from there.
+    start = session.frame;
+    out = session.play(beat);
+    std::size_t first = out.size();
+    for (std::size_t i = 0; i < out.size() && first == out.size(); ++i)
+        if (out[i] != session.input(start + static_cast<std::int64_t>(i), 0))
+            first = i;
+    CHECK(first == static_cast<std::size_t>(beat / 5));
+    CHECK(processor.getCutter().isCutting());
+    CHECK(processor.getCutter().error() == livecut::engine::Cutter::Error::none);
+    CHECK(processor.telemetry.read().status == lc::CutStatus::cutting);
+}
+
+TEST_CASE("Held's gate closes the wet signal first, so Studio and the spectral engine pass the input, delayed",
+          "[plugin][play][latency]") {
+    const auto [studio, spectral] = GENERATE(std::pair{true, false}, std::pair{false, true}, std::pair{true, true});
+    CAPTURE(studio, spectral);
+    Session session(256);
+    useDefaults(*session.processor);
+    useAudibleCuts(*session.processor);
+    setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::mode, studio ? 1.0f : 0.0f);
+    setParam(*session.processor, P::spectral, spectral ? 1.0f : 0.0f);
+    session.processor->setNonRealtime(true);
+    session.prepare();
+    auto& processor = *session.processor;
+    const auto latency = processor.getLatencySamples();
+    REQUIRE(latency == (studio ? 24000 : 0) + processor.spectralAddedLatencySamples());
+    REQUIRE(latency > 0);
+    const auto delayed = [&](std::int64_t at) { return at < latency ? 0.0f : session.input(at - latency, 0); };
+    const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
+    // Studio's delay is exact. The spectral engine resynthesises what the gate let through: the input to within
+    // rounding, once its own delay has passed again (it primes in silence).
+    const auto from = static_cast<std::size_t>(spectral ? latency + processor.spectralAddedLatencySamples() : 0);
+    const auto rounding = spectral ? 1e-6f : 0.0f;
+    auto out = session.play(latency + 4 * beat);
+    for (std::size_t i = from; i < out.size(); ++i)
+        REQUIRE(std::abs(out[i] - delayed(static_cast<std::int64_t>(i))) <= rounding);
+
+    // Held, it cuts: the gate, not the path, kept the input.
+    const auto start = session.frame;
+    out = session.play(latency + 4 * beat, message(juce::MidiMessage::noteOn(1, 60, 0.8f)));
+    std::size_t cut = 0;
+    for (std::size_t i = 0; i < out.size(); ++i)
+        cut += std::abs(out[i] - delayed(start + static_cast<std::int64_t>(i))) > 1e-3f ? 1 : 0;
+    CHECK(cut > static_cast<std::size_t>(beat));
+}
+
+TEST_CASE("In Studio a press lands half a second late, like the input it cuts", "[plugin][play][latency]") {
+    // The host starts a quarter beat before a unit: pressed at once, Live cuts from that unit, Studio half a second
+    // after it.
+    const auto studio = GENERATE(false, true);
+    CAPTURE(studio);
+    Session session(240);
+    useDefaults(*session.processor);
+    useAudibleCuts(*session.processor);
+    setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::mode, studio ? 1.0f : 0.0f);
+    session.prepare();
+    const auto latency = studio ? 24000 : 0;
+    REQUIRE(session.processor->getLatencySamples() == latency);
+    const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
+    session.ppq = 0.25;
+    const auto out = session.play(latency + 2 * beat, message(juce::MidiMessage::noteOn(1, 60, 0.8f)));
+    const auto delayed = [&](std::size_t i) {
+        return i < static_cast<std::size_t>(latency) ? 0.0f : session.input(static_cast<std::int64_t>(i) - latency, 0);
+    };
+    std::size_t first = out.size();
+    for (std::size_t i = 0; i < out.size() && first == out.size(); ++i)
+        if (out[i] != delayed(i))
+            first = i;
+    CHECK(first == static_cast<std::size_t>(latency + beat / 4));
+}
+
+TEST_CASE("Play Held never allocates: presses, releases, Latch and Quantize changed in the audio callback",
+          "[plugin][play][memory]") {
+    Session session(256);
+    useDefaults(*session.processor);
+    setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    session.prepare();
+    auto& processor = *session.processor;
+    juce::AudioBuffer<float> buffer(2, session.blockSize);
+    juce::MidiBuffer midi;
+    // The touches, each before the callback it lands in.
+    const std::map<int, std::function<void()>> touches{
+        {10, [&] { midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 17); }},
+        {60, [&] { midi.addEvent(juce::MidiMessage::noteOff(1, 60), 3); }},
+        {120, [&] { processor.setCutHeld(true); }},
+        {150, [&] { setParam(processor, P::latch, 1.0f); }},
+        {170, [&] { processor.setCutHeld(false); }},
+        {220, [&] { setParam(processor, P::quantize, 1.0f); }},
+        {260, [&] { setParam(processor, P::latch, 0.0f); }},
+        {380,
+         [&] {
+             setParam(processor, P::quantize, 0.0f);
+             midi.addEvent(juce::MidiMessage::noteOn(1, 64, 0.8f), 0);
+         }},
+        {420, [&] { midi.addEvent(juce::MidiMessage::noteOff(1, 64), 100); }},
+    };
+    std::size_t allocations = 0;
+    bool cut = false, released = false;
+    for (int block = 0; block < 500; ++block) {
+        if (const auto touch = touches.find(block); touch != touches.end())
+            touch->second();
+        for (int s = 0; s < session.blockSize; ++s)
+            for (int c = 0; c < 2; ++c)
+                buffer.setSample(c, s, session.input(session.frame + s, c));
+        session.head.at(session.ppq);
+        {
+            const livecut::engine::testing::AllocationCounter counter;
+            processor.processBlock(buffer, midi);
+            allocations += counter.count();
+        }
+        midi.clear();
+        session.frame += session.blockSize;
+        session.ppq += session.blockSize / session.framesPerBeat();
+        cut |= processor.getCutter().isCutting();
+        released |= cut && processor.telemetry.read().status == lc::CutStatus::released;
+    }
+    CHECK(allocations == 0);
+    CHECK(cut);
+    CHECK(released);
+}
+
+TEST_CASE("Engaging and letting go of Cut on the Suction filter leaves the cutter without an error", "[plugin][play]") {
+    Session session(128);
+    useDefaults(*session.processor);
+    setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::filterOn, 1.0f);
+    setParam(*session.processor, P::filterType, static_cast<float>(lc::FilterType::suction));
+    session.prepare();
+    auto& processor = *session.processor;
+    const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
+    bool band = false;
+    const auto play = [&](std::int64_t frames, juce::MidiBuffer midi = {}) {
+        for (std::int64_t done = 0; done < frames; done += session.blockSize) {
+            session.play(session.blockSize, done == 0 ? midi : juce::MidiBuffer{});
+            REQUIRE(processor.getCutter().error() == livecut::engine::Cutter::Error::none);
+            band |= processor.getCutter().impact().diagnostics().bandLowHz > 0.0;
+        }
+    };
+    for (int round = 0; round < 3; ++round) {
+        play(beat + beat / 3);
+        play(beat, message(juce::MidiMessage::noteOn(1, 60, 0.8f)));
+        REQUIRE(processor.getCutter().isCutting());
+        play(session.blockSize, message(juce::MidiMessage::noteOff(1, 60)));
+        play(2 * beat);
+        CHECK_FALSE(processor.telemetry.read().engaged);
+    }
+    CHECK(band);
 }
 
 TEST_CASE("The mod wheel, slide and pressure reach their sources", "[plugin][midi]") {

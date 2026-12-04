@@ -13,7 +13,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <initializer_list>
+#include <optional>
 #include <vector>
 
 using namespace livecut::engine;
@@ -262,6 +265,31 @@ TEST_CASE ("No roll cut is shorter than 30 ms at any tempo, and rolls at 120 bpm
                     }
     CAPTURE (shortest);
     CHECK (shortest < .031); // the floor is reached
+}
+
+TEST_CASE("If the 30 ms floor leaves no room for a repeat, Rush plays the track to the bar line",
+          "[rush][layout][floor]") {
+    // A beat-long roll: at 1000 bpm, two half-beat cuts of exactly 30 ms; any
+    // faster, the floor leaves room for the hit alone.
+    const auto straight = GENERATE(false, true);
+    for (const auto curve : {-1.0, 0.0, 1.0})
+        for (const auto engage : {0.0, 12.0}) {
+            CAPTURE(straight, curve, engage);
+            const auto params = roll(1.0, curve, 500.0 * curve, straight);
+            const auto rolled = layOut(params, 4.0, engage, 1000.0);
+            REQUIRE_FALSE(isTrack(rolled.back()));
+            CHECK(rolled.back().cuts.size() == 2);
+            for (const auto bpm : {1001.0, 1200.0, 2400.0}) {
+                CAPTURE(bpm);
+                const auto blocks = layOut(params, 4.0, engage, bpm);
+                for (const auto& block : blocks)
+                    REQUIRE(isTrack(block));
+                CHECK_THAT(blocks.back().start, WithinAbs(rolled.back().start, tolerance));
+                CHECK_THAT(blocks.back().cuts.front().units, WithinAbs(4.0, tolerance)); // to the bar line
+                CHECK(blocks.back().cuts.front().amp == 1.f);
+                CHECK(blocks.back().cuts.front().cents == 0.f);
+            }
+        }
 }
 
 TEST_CASE ("Engaged late, the roll starts on the next whole beat before the bar line", "[rush][layout]")
@@ -1151,14 +1179,18 @@ TEST_CASE ("Through the cutter, Straight's whole-bar rush at 180 bpm never cuts 
     CHECK (rolls > 0);
 }
 
-TEST_CASE ("A switch into Rush from Filter or Suction on the beat fades out what they were playing, still filtered", "[rush][cutter][switch]")
-{
-    // The into-Rush fade used to mix the outgoing cut in after the effects, raw: a
-    // switch from a filtered program jumped to the unfiltered cut, up to 0.93 on a
-    // held bass and 1.06 on a pad chord. It now mixes before the effects, so the
-    // outgoing filter, held as it fades, shapes it.
-    const auto [kind, name] = GENERATE (table<Held, const char*> ({ { Held::bass, "held bass" }, { Held::chord, "pad chord" } }));
-    CAPTURE (name);
+namespace {
+// Switches from each program, at nine spots, into Rush on every beat of bar 2.
+// Measures the worst step over the switch's 5 ms fade against the largest step,
+// within ±2400 samples (the processor's switch-click window), of either program
+// played throughout or of the input; and, against the same, the step a switch
+// with no fade would make: from the outgoing program's last sample to the input,
+// which is Rush's first.
+struct IntoRush {
+    float worstStep = 0.f, worstRatio = 0.f, worstSplice = 0.f;
+};
+
+IntoRush switchIntoRush(Held kind, std::initializer_list<PadProgram> programs) {
     static const DrumLoop drums (0.0, DrumLoop::Bass::sine);
     constexpr double bpm = 120.0, beat = 24000.0;
     constexpr int window = 2400;
@@ -1168,8 +1200,9 @@ TEST_CASE ("A switch into Rush from Filter or Suction on the beat fades out what
     std::vector<float> input;
     for (std::int64_t i = 0; i < end; ++i)
         input.push_back (held (kind, i, drums).left);
-    float worstRatio = 0.f, worstStep = 0.f;
-    for (const auto program : { PadProgram::filter, PadProgram::suction })
+    const auto at = [](std::int64_t frame) { return static_cast<std::size_t>(frame); };
+    IntoRush result;
+    for (const auto program : programs)
         for (const auto x : { 0.f, .5f, 1.f })
             for (const auto y : { 0.f, .5f, 1.f })
             {
@@ -1183,17 +1216,57 @@ TEST_CASE ("A switch into Rush from Filter or Suction on the beat fades out what
                     const auto reference = std::max ({ largestStepIn (throughout, lo, hi), largestStepIn (rushThroughout, lo, hi),
                                                        largestStepIn (input, lo, hi) });
                     const auto step = largestStepIn (out, boundary - 1, boundary + 241);
-                    worstStep = std::max (worstStep, step);
-                    worstRatio = std::max (worstRatio, step / reference);
+                    result.worstStep = std::max(result.worstStep, step);
+                    result.worstRatio = std::max(result.worstRatio, step / reference);
+                    result.worstSplice =
+                        std::max(result.worstSplice, std::abs(out[at(boundary - 1)] - input[at(boundary)]) / reference);
                 }
             }
+    return result;
+}
+} // namespace
+
+TEST_CASE("A switch into Rush from Filter or Suction on the beat fades out what they were playing, still filtered",
+          "[rush][cutter][switch]") {
+    // The into-Rush fade mixes the outgoing cut in before the effects, so the outgoing
+    // filter, held as it fades, shapes it. Mixed in raw after them, a switch from a
+    // filtered program would jump to the unfiltered cut: up to 0.93 on a held bass and
+    // 1.06 on a pad chord.
+    const auto [kind, name] =
+        GENERATE(table<Held, const char*>({{Held::bass, "held bass"}, {Held::chord, "pad chord"}}));
+    CAPTURE(name);
+    const auto switched = switchIntoRush(kind, {PadProgram::filter, PadProgram::suction});
     // Mixed after the effects, the worst step was 0.84 on the bass (125 times the
     // references in the processor's +-2400-sample window) and 0.56 on the chord (26
     // times). Now it is 0.012 (1.8 times) and 0.015 (1.0 times): on the bass, the
     // held filter's 2 ms ramp out and the 5 ms crossfade, both smooth, are a little
     // steeper than the note itself.
-    CAPTURE (worstStep, worstRatio);
-    CHECK (worstRatio <= 2.f);
+    CAPTURE(switched.worstStep, switched.worstRatio);
+    CHECK(switched.worstRatio <= 2.f);
+}
+
+TEST_CASE("A switch into Rush from Cut, Bounce, Glitch or Tape on the beat fades out the cut they were playing",
+          "[rush][cutter][switch]") {
+    const auto [program, name] = GENERATE(table<PadProgram, const char*>({
+        {PadProgram::cut, "Cut"},
+        {PadProgram::bounce, "Bounce"},
+        {PadProgram::glitch, "Glitch"},
+        {PadProgram::tape, "Tape"},
+    }));
+    CAPTURE(name);
+    IntoRush worst;
+    for (const auto kind : {Held::bass, Held::chord}) {
+        const auto switched = switchIntoRush(kind, {program});
+        worst.worstStep = std::max(worst.worstStep, switched.worstStep);
+        worst.worstRatio = std::max(worst.worstRatio, switched.worstRatio);
+        worst.worstSplice = std::max(worst.worstSplice, switched.worstSplice);
+    }
+    // With no fade, the worst step would be 152 and 146 times the references for Cut
+    // and Tape, 3.1 for Glitch (on the held bass) and 2.8 for Bounce (on the pad
+    // chord). Faded, it is at most 1.4 times.
+    CAPTURE(worst.worstStep, worst.worstRatio, worst.worstSplice);
+    CHECK(worst.worstSplice > 2.f);
+    CHECK(worst.worstRatio <= 2.f);
 }
 
 TEST_CASE ("A switch into Rush from a silent cut fades Rush in from silence", "[rush][cutter][switch]")
@@ -1255,4 +1328,195 @@ TEST_CASE("Rush plans take no accent", "[rush][cutter]") {
         return out;
     };
     CHECK(play(true) == play(false));
+}
+
+namespace {
+// One transport epoch, from the first frame, as the detector numbers it.
+struct Epoch final : Cutter::SourceContext {
+    std::uint64_t epoch = 1;
+    std::optional<Cutter::TransportBounds> sourceBoundsAt(std::int64_t frame) const noexcept HBA_NONBLOCKING override {
+        if (frame < 0)
+            return std::nullopt;
+        return Cutter::TransportBounds{epoch, 0, std::nullopt};
+    }
+};
+
+// Four bars of the drum loop through `procedure`, with an onset detector fed 2048
+// frames ahead of the cutter, so that Attack Align's search, 20 ms either side of
+// a cut's source, is complete as the cut starts.
+std::vector<float> playAnalysed(Procedure procedure, Cutter::TransformParameters transform,
+                                Cutter::TransformStats& stats) {
+    static const DrumLoop drums(0.0, DrumLoop::Bass::sine);
+    constexpr std::int64_t ahead = 2048;
+    const auto drum = [](std::int64_t frame) {
+        return drums.samples[static_cast<std::size_t>(frame) % drums.samples.size()];
+    };
+    RushCutter rush(roll(3.0, .5, 300.0));
+    OnsetDetector detector;
+    REQUIRE(detector.prepare(rush.rate, 8192, 3.0));
+    Epoch bounds;
+    bounds.epoch = detector.epoch();
+    rush.cutter.setTransformSource(detector, bounds);
+    rush.cutter.setProcedure(procedure);
+    rush.cutter.setTransforms(transform);
+    std::vector<float> out;
+    bool fed = true;
+    for (std::int64_t frame = 0; frame < ahead; ++frame)
+        fed = detector.process(frame, drum(frame), drum(frame)) && fed;
+    while (rush.frame < 4 * 96000) {
+        fed = detector.process(rush.frame + ahead, drum(rush.frame + ahead), drum(rush.frame + ahead)) && fed;
+        auto left = drum(rush.frame), right = left;
+        rush.process(&left, &right, 1);
+        out.push_back(left);
+    }
+    REQUIRE(fed);
+    REQUIRE(rush.cutter.error() == Cutter::Error::none);
+    stats = rush.cutter.transformStats();
+    return out;
+}
+} // namespace
+
+TEST_CASE("Rush plans take no transform", "[rush][cutter]") {
+    const auto attackAlign = GENERATE(true, false);
+    CAPTURE(attackAlign);
+    const Cutter::TransformParameters transform{attackAlign, 6.0, 1.0};
+    Cutter::TransformStats rush, plain, cut;
+    CHECK(playAnalysed(Procedure::rush, transform, rush) == playAnalysed(Procedure::rush, {}, plain));
+    CHECK(rush.attackAligned == 0);
+    CHECK(rush.reversed == 0);
+    // The same analysis and settings transform Cut's cuts.
+    CHECK(playAnalysed(Procedure::cutProc11, transform, cut) != playAnalysed(Procedure::cutProc11, {}, plain));
+    CAPTURE(cut.eligible, cut.ineligible);
+    CHECK(cut.reversed > 0);
+    if (attackAlign)
+        CHECK(cut.attackAligned > 0);
+}
+
+TEST_CASE("A change to Rush's settings takes effect from the next block: the roll playing keeps its cuts",
+          "[rush][cutter]") {
+    // A beat-long roll starts 72000 frames into each bar; the change comes halfway
+    // through bar 1's, from a rush to a drag.
+    constexpr std::int64_t bar = 96000, changeAt = bar + 84000, nextRoll = 2 * bar + 72000, join = 96;
+    struct Run {
+        std::vector<float> out;
+        std::vector<std::vector<double>> rolls; // each roll's cuts, in units, as it starts
+        std::vector<double> beforeBarLine;      // the cuts playing on bar 1's last frame
+    };
+    const auto play = [](const CutParameters& first, const CutParameters& then) {
+        RushCutter rush(first);
+        Run run;
+        double blockStart = -1.0;
+        std::int64_t phrase = -1;
+        while (rush.frame < 3 * bar) {
+            if (rush.frame == changeAt)
+                rush.cutter.setParameters(then);
+            const auto in = tone(rush.frame);
+            auto left = in.left, right = in.right;
+            rush.process(&left, &right, 1);
+            run.out.push_back(left);
+            const auto& cutter = rush.cutter;
+            if (rush.frame == 2 * bar)
+                for (const auto& cut : cutter.currentCuts())
+                    run.beforeBarLine.push_back(cut.units);
+            if (cutter.blockStartUnits() == blockStart && cutter.phraseStartBar() == phrase)
+                continue;
+            blockStart = cutter.blockStartUnits();
+            phrase = cutter.phraseStartBar();
+            if (cutter.currentCuts().size() > 1) {
+                run.rolls.emplace_back();
+                for (const auto& cut : cutter.currentCuts())
+                    run.rolls.back().push_back(cut.units);
+            }
+        }
+        REQUIRE(rush.cutter.error() == Cutter::Error::none);
+        return run;
+    };
+    const auto rushing = roll(1.0, 1.0, 500.0), dragging = roll(1.0, -1.0, -500.0);
+    const auto unchanged = play(rushing, rushing), changed = play(rushing, dragging),
+               dragged = play(dragging, dragging);
+    REQUIRE(changed.rolls.size() == 3);
+    REQUIRE(unchanged.rolls.size() == 3);
+    REQUIRE(dragged.rolls.size() == 3);
+    CHECK(changed.beforeBarLine == changed.rolls[1]);
+    CHECK(changed.rolls[1] == unchanged.rolls[1]);
+    CHECK(changed.rolls[2] == dragged.rolls[2]);
+    CHECK(changed.rolls[2].front() < changed.rolls[2].back()); // it drags
+    CHECK(unchanged.rolls[2].front() > unchanged.rolls[2].back());
+    const auto firstDifference = [](const std::vector<float>& a, const std::vector<float>& b, std::int64_t from) {
+        const auto at = static_cast<std::ptrdiff_t>(from);
+        return static_cast<std::int64_t>(std::mismatch(a.begin() + at, a.end(), b.begin() + at, b.end()).first -
+                                         a.begin());
+    };
+    // Sample for sample, the roll playing at the change plays on to the bar line, and
+    // the track after it, until the next roll; from the end of the bar line's 2 ms
+    // join, Rush plays as if it had dragged throughout.
+    const auto diverges = firstDifference(changed.out, unchanged.out, 0);
+    CAPTURE(diverges);
+    CHECK(diverges >= nextRoll);
+    CHECK(diverges < 3 * bar);
+    CHECK(firstDifference(changed.out, dragged.out, 2 * bar + join) == 3 * bar);
+}
+
+TEST_CASE("At 96 kHz, Rush's output is the same in any buffer partition", "[rush][cutter]") {
+    constexpr double rate = 96000.0;
+    for (const auto& params : {roll(4.0, 1.0, 500.0), roll(3.0, -.5, -300.0, true), roll(1.0, 0.0)})
+        for (const auto bpm : {120.0, 133.0}) {
+            CAPTURE(params.rollBeats, params.rollCurve, params.straight, bpm);
+            const auto frames = static_cast<std::size_t>(std::ceil(4.0 * 4.0 * rate * 60.0 / bpm));
+            const auto reference = renderRush(params, rate, bpm, 4.0, frames, 1);
+            CHECK(std::all_of(reference.begin(), reference.end(), [](float v) { return std::isfinite(v); }));
+            std::size_t repeats = 0;
+            for (std::size_t i = 0; i < frames; ++i)
+                repeats += reference[2 * i] != tone(static_cast<std::int64_t>(i)).left ? 1 : 0;
+            CHECK(repeats > 0);
+            for (const auto buffer : {37, 512, 4096}) {
+                CAPTURE(buffer);
+                CHECK(renderRush(params, rate, bpm, 4.0, frames, buffer) == reference);
+            }
+        }
+}
+
+TEST_CASE("Engaged at the same spot in the same bar, Rush plays the same whatever was cut before", "[rush][cutter]") {
+    // One cutter cuts two bars, with Cut or with other Rush settings, then idles;
+    // the other idles throughout. Both take the same Rush and engage in bar 4.
+    constexpr std::int64_t bar = 96000;
+    const auto [history, name] = GENERATE(table<int, const char*>({{0, "Cut"}, {1, "a whole-bar Straight drag"}}));
+    const auto engage = GENERATE(std::int64_t{0}, std::int64_t{5 * 6000 - 100}, std::int64_t{9 * 6000 + 7});
+    CAPTURE(name, engage);
+    const auto rush = roll(3.0, .5, 300.0);
+    RushCutter used(rush), fresh(rush);
+    if (history == 0) {
+        used.cutter.setProcedure(Procedure::cutProc11);
+        used.cutter.setSeed(3);
+        used.cutter.setParameters(CutParameters{});
+    } else
+        used.cutter.setParameters(roll(4.0, -1.0, -500.0, true));
+    fresh.cutter.setIdle(true);
+    const auto engageAt = 4 * bar + engage;
+    std::vector<float> usedOut, freshOut, input;
+    while (used.frame < 7 * bar) {
+        if (used.frame == 2 * bar)
+            used.cutter.setIdle(true);
+        if (used.frame == engageAt)
+            for (auto* host : {&used, &fresh}) {
+                host->cutter.setProcedure(Procedure::rush);
+                host->cutter.setSeed(808);
+                host->cutter.setParameters(rush);
+                host->cutter.setIdle(false);
+            }
+        const auto in = tone(used.frame);
+        auto left = in.left, right = in.right, freshLeft = in.left, freshRight = in.right;
+        used.process(&left, &right, 1);
+        fresh.process(&freshLeft, &freshRight, 1);
+        usedOut.push_back(left);
+        freshOut.push_back(freshLeft);
+        input.push_back(in.left);
+    }
+    REQUIRE(used.cutter.error() == Cutter::Error::none);
+    REQUIRE(fresh.cutter.error() == Cutter::Error::none);
+    const auto from = static_cast<std::ptrdiff_t>(engageAt);
+    CHECK_FALSE(std::equal(usedOut.begin(), usedOut.begin() + static_cast<std::ptrdiff_t>(2 * bar),
+                           freshOut.begin()));                                              // the histories differ
+    CHECK_FALSE(std::equal(freshOut.begin() + from, freshOut.end(), input.begin() + from)); // and Rush rolled
+    CHECK(std::equal(usedOut.begin() + from, usedOut.end(), freshOut.begin() + from));
 }

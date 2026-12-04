@@ -1306,6 +1306,42 @@ TEST_CASE ("A band glides when its edges jump", "[impact]")
     CHECK (largestStep (true) <= 1.5f * largestStep (false));
 }
 
+TEST_CASE("A band's edges glide in log frequency, and its q with them, by a 20 ms one-pole", "[impact]") {
+    // From 200 Hz-8 kHz at q 1 to 800 Hz-2 kHz at q 4, each edge two octaves
+    // in. The makeup reads q, so the hold shows where q has glided to.
+    const auto pole = std::exp(-1.0 / (0.02 * rate));
+    const auto open = detail::integrateBandPinkPower(detail::bandOpenOctaves, detail::bandOpenQ, detail::bandPowerStep);
+    const auto makeup = [open](double low, double high, double q) {
+        return std::min(2.0, std::sqrt(open / detail::bandPinkPower(std::log2(high / low), q)));
+    };
+    ImpactEffects effects;
+    effects.prepare(rate);
+    effects.setParameters(bandParameters(200.0f, 8000.0f, 1.0f));
+    effects.startCut({});
+    settle(effects, 256);
+    effects.setParameters(bandParameters(800.0f, 2000.0f, 4.0f));
+    double largestError = 0.0, largestHoldError = 0.0, largestJump = 0.0;
+    for (int t = 0; t < 960; ++t) {
+        settle(effects, 1);
+        const auto& d = effects.diagnostics();
+        const auto remaining = std::pow(pole, t + 1);
+        const auto travelled = 2.0 * (1.0 - remaining);
+        largestError = std::max({largestError, std::abs(std::log2(d.bandLowHz / 200.0) - travelled),
+                                 std::abs(std::log2(8000.0 / d.bandHighHz) - travelled)});
+        const auto q = 4.0 + remaining * (1.0 - 4.0);
+        largestHoldError =
+            std::max(largestHoldError, std::abs(d.levelHoldGain / makeup(d.bandLowHz, d.bandHighHz, q) - 1.0));
+        largestJump = std::max(largestJump, std::abs(d.levelHoldGain / makeup(d.bandLowHz, d.bandHighHz, 4.0) - 1.0));
+    }
+    CAPTURE(largestError, largestHoldError, largestJump);
+    REQUIRE(largestJump > 0.05); // a q that jumped would show in the hold
+    CHECK(largestError < 1.0e-9);
+    CHECK(largestHoldError < 1.0e-9);
+    // 20 ms on, each edge is 1 - 1/e of the way.
+    CHECK_THAT(std::log2(effects.diagnostics().bandLowHz / 200.0), WithinAbs(2.0 * (1.0 - std::exp(-1.0)), 0.01));
+    CHECK_THAT(std::log2(8000.0 / effects.diagnostics().bandHighHz), WithinAbs(2.0 * (1.0 - std::exp(-1.0)), 0.01));
+}
+
 TEST_CASE ("Crossed band edges hold a semitone apart", "[impact]")
 {
     ImpactEffects effects;
@@ -1315,6 +1351,28 @@ TEST_CASE ("Crossed band edges hold a semitone apart", "[impact]")
     settle (effects, 256);
     CHECK_THAT (effects.diagnostics().bandLowHz, WithinAbs (1000.0, 1.0e-6));
     CHECK_THAT (effects.diagnostics().bandHighHz, WithinAbs (1000.0 * std::exp2 (1.0 / 12.0), 1.0e-6));
+}
+
+TEST_CASE("A band's edges are 30 Hz and 18 kHz unless set, and are held there", "[impact]") {
+    CHECK(ImpactParameters::Filter{}.bandLowHz == 30.0f);
+    CHECK(ImpactParameters::Filter{}.bandHighHz == 18000.0f);
+    // Set beyond them: at rest, and moved an octave either way by the repeats,
+    // so the edges set are held, and not only the edges the band plays at.
+    const auto edges = [](float repeatOctaves) {
+        auto p = bandParameters(5.0f, 30000.0f);
+        p.filter.repeatOctaves = repeatOctaves;
+        ImpactEffects effects;
+        effects.prepare(rate);
+        effects.setParameters(p);
+        effects.startCut({0, 0, 0.0, 0.0, 1, 2}); // the last of two: the repeats' whole move
+        settle(effects);
+        return std::array{effects.diagnostics().bandLowHz, effects.diagnostics().bandHighHz};
+    };
+    const auto rest = edges(0.0f), up = edges(1.0f), down = edges(-1.0f);
+    CHECK_THAT(rest[0], WithinRel(30.0, 1.0e-12));
+    CHECK_THAT(rest[1], WithinRel(18000.0, 1.0e-12)); // not 0.45 times the rate
+    CHECK_THAT(up[0], WithinRel(60.0, 1.0e-12));      // not 10 Hz, played at 30
+    CHECK_THAT(down[1], WithinRel(9000.0, 1.0e-12));  // not 15 kHz
 }
 
 TEST_CASE ("A band resets cleanly and allocates no memory", "[impact]")
@@ -1899,6 +1957,37 @@ TEST_CASE ("A sweep glides when its cutoff jumps", "[impact]")
     CHECK (largestStep (300.0f, 2000.0f) <= 1.05f * still); // measured 1.00
 }
 
+TEST_CASE("A sweep's cutoff glides in log frequency, and its q with it, by a 20 ms one-pole", "[impact]") {
+    // From 2 kHz at q 2 to 500 Hz at q 6. The makeup reads q, so the hold
+    // shows where q has glided to.
+    const auto pole = std::exp(-1.0 / (0.02 * rate));
+    const auto open = detail::integrateBandPinkPower(detail::bandOpenOctaves, detail::bandOpenQ, detail::bandPowerStep);
+    const auto makeup = [open](double cutoff, double q) {
+        const auto width = std::log2(cutoff / 30.0);
+        return std::min({1.0, std::sqrt(open / detail::sweepPinkPower(width, q)), 2.0 / lowPassPeak(q)});
+    };
+    ImpactEffects effects;
+    effects.prepare(rate);
+    effects.setParameters(sweepParameters(2000.0f, 2.0f));
+    effects.startCut({});
+    settle(effects, 256);
+    effects.setParameters(sweepParameters(500.0f, 6.0f));
+    double largestError = 0.0, largestHoldError = 0.0, largestJump = 0.0;
+    for (int t = 0; t < 4800; ++t) {
+        settle(effects, 1);
+        const auto& d = effects.diagnostics();
+        const auto remaining = std::pow(pole, t + 1);
+        largestError = std::max(largestError, std::abs(std::log2(d.bandHighHz / 500.0) - 2.0 * remaining));
+        const auto q = 6.0 + remaining * (2.0 - 6.0);
+        largestHoldError = std::max(largestHoldError, std::abs(d.levelHoldGain / makeup(d.bandHighHz, q) - 1.0));
+        largestJump = std::max(largestJump, std::abs(d.levelHoldGain / makeup(d.bandHighHz, 6.0) - 1.0));
+    }
+    CAPTURE(largestError, largestHoldError, largestJump);
+    REQUIRE(largestJump > 0.05); // a q that jumped would show in the hold
+    CHECK(largestError < 1.0e-9);
+    CHECK(largestHoldError < 1.0e-9);
+}
+
 TEST_CASE ("A sweep's high-pass stays at 30 Hz", "[impact]")
 {
     // The envelope and the repeats move only the low-pass edge.
@@ -1926,6 +2015,23 @@ TEST_CASE ("A sweep's high-pass stays at 30 Hz", "[impact]")
     }
     CHECK (lowFixed);
     CHECK (largestError < 1.0e-12);
+}
+
+TEST_CASE("A sweep's cutoff is held between a semitone above 30 Hz and 0.45 times the rate", "[impact]") {
+    // Its envelope opened six octaves past either end.
+    const auto cutoff = [](float cutoffHz, float envelopeOctaves, double sampleRate) {
+        auto p = sweepParameters(cutoffHz, 2.0f);
+        p.filter.envelopeOctaves = envelopeOctaves;
+        p.attackMs = 0.0f;
+        ImpactEffects effects;
+        effects.prepare(sampleRate);
+        effects.setParameters(p);
+        effects.startCut({});
+        settle(effects, 4);
+        return effects.diagnostics().bandHighHz;
+    };
+    CHECK_THAT(cutoff(40.0f, -6.0f, rate), WithinRel(30.0 * std::exp2(1.0 / 12.0), 1.0e-12)); // not 0.6 Hz
+    CHECK(cutoff(18000.0f, 6.0f, 44100.0) == 0.45 * 44100.0);                                 // not 1.15 MHz
 }
 
 TEST_CASE ("A sweep switched off keeps its shape while it fades", "[impact]")
@@ -2079,6 +2185,36 @@ TEST_CASE ("A tail strikes on the cut after a roll", "[impact]")
     CHECK (firstStrike (Variant::cutShort, decaying) == -1); // a roll that never reached its last cut
 }
 
+TEST_CASE("A tail doesn't strike when the filter doesn't play the cut after the roll", "[impact]") {
+    // The roll plays and is measured; then the cut that would strike draws the
+    // filter out (chance 0), and its wet ramps out over 2 ms with no tail in it.
+    const auto loudest = [](bool played) {
+        const auto p = tailParameters(1000.0f);
+        ImpactEffects effects;
+        effects.prepare(rate);
+        effects.setParameters(p);
+        Pink pink;
+        double largest = 0.0;
+        for (int i = 0; i < 12000; ++i) {
+            if (i % 2400 == 0) {
+                const auto k = static_cast<std::size_t>(i / 2400);
+                if (k == 3 && !played) {
+                    auto unplayed = p;
+                    unplayed.filter.chance = 0.0f;
+                    effects.setParameters(unplayed);
+                }
+                effects.startCut(k == 1 || k == 2 ? rollCut(k - 1, 2) : singleCut());
+            }
+            auto left = pink.next(), right = left;
+            effects.process(left, right);
+            largest = std::max(largest, effects.diagnostics().tailAmplitude);
+        }
+        return largest;
+    };
+    REQUIRE(loudest(true) > 0.0);
+    CHECK(loudest(false) == 0.0);
+}
+
 TEST_CASE ("A tail is tuned to the cutoff's note", "[impact]")
 {
     const auto semitones = [] (int n) { return 440.0 * std::exp2 (n / 12.0); };
@@ -2129,6 +2265,28 @@ TEST_CASE ("A tail is tuned to the cutoff's note", "[impact]")
         }
 }
 
+TEST_CASE("A tail's note is the cutoff set, not where the cutoff has glided to", "[impact]") {
+    // A roll at 1 kHz, then the cutoff set to 300 Hz as the strike's cut comes.
+    ImpactEffects effects;
+    effects.prepare(rate);
+    effects.setParameters(tailParameters(1000.0f));
+    Pink pink;
+    for (int i = 0; i < 7200; ++i) {
+        if (i % 2400 == 0)
+            effects.startCut(i == 0 ? singleCut() : rollCut(static_cast<std::size_t>(i / 2400 - 1), 2));
+        auto left = pink.next(), right = left;
+        effects.process(left, right);
+    }
+    effects.setParameters(tailParameters(300.0f));
+    effects.startCut(singleCut());
+    auto left = pink.next(), right = left;
+    effects.process(left, right);
+    const auto& d = effects.diagnostics();
+    CAPTURE(d.bandHighHz, d.tailHz);
+    REQUIRE(d.bandHighHz > 900.0); // the cutoff has barely begun to glide
+    CHECK(d.tailHz == detail::tailNoteHz(300.0));
+}
+
 TEST_CASE ("A tail decays over its decay time", "[impact]")
 {
     for (const auto sampleRate : { 44100.0, 96000.0 })
@@ -2147,6 +2305,47 @@ TEST_CASE ("A tail decays over its decay time", "[impact]")
             CHECK (r.amplitude.back() == 0.0);
             CHECK (r.hz.back() == 0.0);
         }
+}
+
+TEST_CASE("A tail's level is held to 1 and its decay to 50 ms-2 s, 600 ms unless set", "[impact]") {
+    CHECK(ImpactParameters::Filter{}.tailLevel == 0.0f);
+    CHECK(ImpactParameters::Filter{}.tailDecayMs == 600.0f);
+    for (const auto& [decayMs, held] : {std::pair{10.0f, 0.05}, std::pair{5000.0f, 2.0}}) {
+        CAPTURE(decayMs);
+        const auto r = rollThenSilence(tailParameters(1000.0f, 0.5f, decayMs), rate, 1.8 * held);
+        const auto top = static_cast<std::size_t>(r.strike + rampSamplesAt(rate) - 1); // the attack's end
+        const auto peak = r.amplitude[top];
+        REQUIRE(peak > 0.0);
+        auto fallen = top;
+        while (fallen < r.amplitude.size() && r.amplitude[fallen] > 1.0e-3 * peak)
+            ++fallen;
+        CHECK_THAT(static_cast<double>(fallen - top) / rate, WithinRel(held, 1.0e-3));
+    }
+    const auto full = rollThenSilence(tailParameters(1000.0f, 1.0f), rate, 0.2);
+    const auto over = rollThenSilence(tailParameters(1000.0f, 3.0f), rate, 0.2);
+    REQUIRE(*std::max_element(full.amplitude.begin(), full.amplitude.end()) > 0.0);
+    CHECK(over.amplitude == full.amplitude); // a level above 1 strikes as 1
+}
+
+TEST_CASE("A tail's attack rises in a straight line to its strike over 2 ms", "[impact]") {
+    for (const auto sampleRate : {44100.0, 48000.0}) {
+        CAPTURE(sampleRate);
+        const auto r = rollThenSilence(tailParameters(1000.0f), sampleRate, 0.05);
+        const auto ramp = rampSamplesAt(sampleRate);
+        const auto strike = static_cast<std::size_t>(r.strike);
+        const auto top = r.amplitude[strike + static_cast<std::size_t>(ramp) - 1];
+        REQUIRE(r.amplitude[strike - 1] == 0.0);
+        REQUIRE(top > 0.0);
+        double largestError = 0.0;
+        for (int k = 0; k < ramp; ++k) {
+            const auto expected = top * (k + 1) / ramp;
+            largestError =
+                std::max(largestError, std::abs(r.amplitude[strike + static_cast<std::size_t>(k)] / expected - 1.0));
+        }
+        CAPTURE(largestError);
+        CHECK(largestError <= 1.0e-9);
+        CHECK(r.amplitude[strike + static_cast<std::size_t>(ramp)] < top); // and decays from there
+    }
 }
 
 TEST_CASE ("A tail's level comes from its roll", "[impact]")
@@ -2525,4 +2724,115 @@ TEST_CASE ("A tail's strike is the roll before the makeup, and never above the r
         CHECK ((input < filtered) == c.inputSmaller);
         CHECK_THAT (peak, WithinRel (std::numbers::sqrt2 * std::sqrt (std::min (filtered, input) / (2 * length)), 1.0e-5));
     }
+}
+
+TEST_CASE("A tail that has gone silent strikes again from phase 0", "[impact]") {
+    // The same roll and strike twice, a second apart, with a 50 ms decay, so
+    // the first tail is silent long before the second strike. The tail is the
+    // output less a twin without one: the second is the first, a fresh strike.
+    constexpr int length = 2400, pass = 48000;
+    auto with = tailParameters(1000.0f, 1.0f, 50.0f), without = with;
+    without.filter.tailLevel = 0.0f;
+    ImpactEffects tailed, plain;
+    for (auto* e : {&tailed, &plain})
+        e->prepare(rate);
+    tailed.setParameters(with);
+    plain.setParameters(without);
+    std::array<std::vector<float>, 2> tails;
+    double loudest = 0.0, ringingBefore = -1.0;
+    for (auto& tail : tails) {
+        ringingBefore = tailed.diagnostics().tailAmplitude; // before the second, what is left of the first
+        Pink pink;
+        for (int i = 0; i < pass; ++i) {
+            if (i % length == 0 && i <= 3 * length) {
+                const auto id =
+                    i == length || i == 2 * length ? rollCut(static_cast<std::size_t>(i / length - 1), 2) : singleCut();
+                tailed.startCut(id);
+                plain.startCut(id);
+            }
+            auto l1 = i < 3 * length ? pink.next() : 0.0f, r1 = l1, l2 = l1, r2 = l1;
+            tailed.process(l1, r1);
+            plain.process(l2, r2);
+            if (i >= 3 * length)
+                tail.push_back(l1 - l2);
+            loudest = std::max(loudest, tailed.diagnostics().tailAmplitude);
+        }
+    }
+    CAPTURE(loudest, ringingBefore);
+    REQUIRE(loudest > 0.01);
+    REQUIRE(ringingBefore == 0.0);
+    CHECK(tails[1] == tails[0]);
+}
+
+TEST_CASE("A tail is mono: the same sine in both channels", "[impact]") {
+    // The roll is in the left channel only. The tail is the output less a
+    // twin without one.
+    constexpr int length = 2400;
+    auto with = tailParameters(1000.0f), without = with;
+    without.filter.tailLevel = 0.0f;
+    ImpactEffects tailed, plain;
+    for (auto* e : {&tailed, &plain})
+        e->prepare(rate);
+    tailed.setParameters(with);
+    plain.setParameters(without);
+    Pink pink;
+    double largestError = 0.0, loudest = 0.0;
+    for (int i = 0; i < 3 * length + 24000; ++i) {
+        if (i % length == 0 && i <= 3 * length) {
+            const auto id =
+                i == length || i == 2 * length ? rollCut(static_cast<std::size_t>(i / length - 1), 2) : singleCut();
+            tailed.startCut(id);
+            plain.startCut(id);
+        }
+        const auto input = i < 3 * length ? pink.next() : 0.0f;
+        auto l1 = input, r1 = 0.0f, l2 = input, r2 = 0.0f;
+        tailed.process(l1, r1);
+        plain.process(l2, r2);
+        const auto left = static_cast<double>(l1) - l2, right = static_cast<double>(r1) - r2;
+        largestError = std::max(largestError, std::abs(left - right));
+        loudest = std::max(loudest, std::abs(right));
+    }
+    CAPTURE(largestError, loudest);
+    REQUIRE(loudest > 0.01); // the silent right channel rings with the tail
+    CHECK(largestError <= 1.0e-6);
+}
+
+TEST_CASE("A sweep's mix blends its tail with what it passes", "[impact]") {
+    // out = in + mix (hold LP + tail - in): at mix 0.5 the wet difference is
+    // half that at 1, and the tail, the output less a twin without one, too.
+    constexpr int length = 2400;
+    const auto at = [](float mix, float level) {
+        auto p = tailParameters(1000.0f, level);
+        p.filter.mix = mix;
+        return p;
+    };
+    const std::array parameters{at(1.0f, 1.0f), at(0.5f, 1.0f), at(1.0f, 0.0f), at(0.5f, 0.0f)};
+    std::array<ImpactEffects, 4> effects;
+    for (std::size_t e = 0; e < effects.size(); ++e) {
+        effects[e].prepare(rate);
+        effects[e].setParameters(parameters[e]);
+    }
+    Pink pink;
+    double largestError = 0.0, largestTailError = 0.0, loudestTail = 0.0;
+    for (int i = 0; i < 12 * length; ++i) {
+        if (i % length == 0)
+            for (auto& e : effects)
+                e.startCut(i == length || i == 2 * length ? rollCut(static_cast<std::size_t>(i / length - 1), 2)
+                                                          : singleCut());
+        const auto input = pink.next();
+        std::array<double, 4> out{};
+        for (std::size_t e = 0; e < effects.size(); ++e) {
+            auto left = input, right = input;
+            effects[e].process(left, right);
+            out[e] = left;
+        }
+        const auto in = static_cast<double>(input);
+        largestError = std::max(largestError, std::abs((out[1] - in) - 0.5 * (out[0] - in)));
+        largestTailError = std::max(largestTailError, std::abs((out[1] - out[3]) - 0.5 * (out[0] - out[2])));
+        loudestTail = std::max(loudestTail, std::abs(out[0] - out[2]));
+    }
+    CAPTURE(largestError, largestTailError, loudestTail);
+    REQUIRE(loudestTail > 0.01);
+    CHECK(largestError <= 1.0e-6);
+    CHECK(largestTailError <= 1.0e-6);
 }

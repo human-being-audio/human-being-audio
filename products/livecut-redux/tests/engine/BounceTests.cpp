@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 using namespace livecut::engine;
 using namespace livecut::engine::testing;
@@ -119,6 +120,43 @@ TEST_CASE ("At full Bounce every whole on-beat beat is a triplet", "[bounce]")
 
     CHECK (sawEven);
     CHECK (sawShuffle);
+}
+
+TEST_CASE("With Straight on a bounce is a gallop or a dotted pair", "[bounce][straight]") {
+    const auto unitsPerBar = GENERATE(6, 8, 16, 32);
+    const auto beatsPerBar = GENERATE(4.0, 3.0, 3.5);
+    const auto beat = unitsPerBar / beatsPerBar;
+    Bounce procedure;
+    auto params = ordinaryMoves(1.0);
+    params.straight = true;
+    const std::vector gallop{beat / 4.0, beat / 4.0, beat / 2.0};
+    const std::vector dotted{3.0 * beat / 4.0, beat / 4.0};
+    bool sawGallop = false;
+    bool sawDotted = false;
+
+    for (std::uint32_t seed = 1; seed <= 50; ++seed) {
+        CAPTURE(unitsPerBar, beatsPerBar, seed);
+        Random random(seed);
+        const auto blocks = playPhrase(procedure, random, params, unitsPerBar, beatsPerBar);
+
+        for (const auto& block : blocks) {
+            if (block.cuts.size() == 1)
+                continue;
+
+            REQUIRE(isWhole(unitsIntoBar(block.startUnits, unitsPerBar) / beat));
+            REQUIRE((block.cuts.size() == gallop.size() || block.cuts.size() == dotted.size()));
+            const auto isGallop = block.cuts.size() == gallop.size();
+            const auto& expected = isGallop ? gallop : dotted;
+            sawGallop = sawGallop || isGallop;
+            sawDotted = sawDotted || !isGallop;
+
+            for (std::size_t i = 0; i < block.cuts.size(); ++i)
+                REQUIRE_THAT(block.cuts[i].units, WithinAbs(expected[i], tolerance));
+        }
+    }
+
+    CHECK(sawGallop);
+    CHECK(sawDotted);
 }
 
 TEST_CASE ("With Bounce off every block is a single straight cut", "[bounce]")
@@ -258,6 +296,53 @@ TEST_CASE ("Bounce is deterministic", "[bounce]")
             }
         }
     }
+}
+
+TEST_CASE("Bounce plays the same beats at any subdivision", "[bounce]") {
+    const auto unitsPerBar = GENERATE(16, 32);
+    const auto beat = unitsPerBar / 4.0;
+    constexpr int coarseUnitsPerBar = 8;
+    constexpr double coarseBeat = coarseUnitsPerBar / 4.0;
+    Bounce procedure;
+    CutParameters params;
+    params.straight = GENERATE(false, true);
+    params.minAmp = 0.2f;
+    params.maxAmp = 0.8f;
+    bool sawBounce = false;
+    bool sawRatchet = false;
+    bool sawHalftime = false;
+
+    for (std::uint32_t seed = 1; seed <= 50; ++seed) {
+        CAPTURE(unitsPerBar, params.straight, seed);
+        Random coarseRandom(seed);
+        Random fineRandom(seed);
+        const auto coarse = playPhrase(procedure, coarseRandom, params, coarseUnitsPerBar);
+        const auto fine = playPhrase(procedure, fineRandom, params, unitsPerBar);
+        REQUIRE(fine.size() == coarse.size());
+
+        for (std::size_t i = 0; i < coarse.size(); ++i) {
+            CAPTURE(i);
+            REQUIRE_THAT(fine[i].startUnits / beat, WithinAbs(coarse[i].startUnits / coarseBeat, tolerance));
+            REQUIRE(fine[i].cuts.size() == coarse[i].cuts.size());
+            sawBounce = sawBounce || coarse[i].cuts.size() == 2 || coarse[i].cuts.size() == 3;
+            sawRatchet = sawRatchet || coarse[i].cuts.size() > 3;
+            sawHalftime = sawHalftime || coarse[i].cuts.front().cents < -1.0f;
+
+            for (std::size_t j = 0; j < coarse[i].cuts.size(); ++j) {
+                const auto& left = fine[i].cuts[j];
+                const auto& right = coarse[i].cuts[j];
+                CHECK_THAT(left.units / beat, WithinAbs(right.units / coarseBeat, tolerance));
+                CHECK_THAT(left.gate, WithinAbs(right.gate, tolerance));
+                CHECK_THAT(left.amp, WithinAbs(right.amp, tolerance));
+                CHECK_THAT(left.pan, WithinAbs(right.pan, tolerance));
+                CHECK_THAT(left.cents, WithinAbs(right.cents, tolerance));
+            }
+        }
+    }
+
+    CHECK(sawBounce);
+    CHECK(sawRatchet);
+    CHECK(sawHalftime);
 }
 
 TEST_CASE ("At full Ratchet every phrase ends in a stepped ratchet", "[bounce][ratchet]")
