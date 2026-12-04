@@ -338,6 +338,7 @@ export async function startStage({ root, stage, reducedMotion, signal }) {
   let awakeUntil = 0;
   let firstFrame = true;
   let slowFrames = 0;
+  let canvasHidden = false;
   const lightPos = { x: "", y: "" };
   const damp = (cur, to, rate, dt) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
 
@@ -429,6 +430,12 @@ export async function startStage({ root, stage, reducedMotion, signal }) {
         firstFrame = false;
         root.dataset.stage = "live";
       }
+    }
+    // The canvas keeps the last frame it was given, so a shot that leaves the screen in one frame
+    // (End, a hash link) would stand behind the page while the loop sleeps: hide the canvas instead.
+    if (offscreen !== canvasHidden) {
+      canvasHidden = offscreen;
+      canvas.style.visibility = offscreen ? "hidden" : "";
     }
 
     // Too slow at this resolution (sustained > 24 ms frames): step the pixel ratio down once.
