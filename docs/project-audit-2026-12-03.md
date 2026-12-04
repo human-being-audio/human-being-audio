@@ -117,10 +117,11 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - Fix: one `{slug, fn}` table in `render_showcase.cpp`, one list imported by the Python side, and `repoRoot` passed to the Livecut renderer.
 - Fixed: `render_showcase.cpp` renders from one `{slug, fn}` table, `build_showcase.py` imports native.py's `SHOWCASE_PRODUCTS`, and the Livecut renderer takes `repoRoot`. `test_native.py` now checks the table and the CMakeLists.txt against that list. The CMakeLists.txt still names the products itself, since CMake can't read Python.
 
-**33. The release qualification steps are copied between workflows.**
+**33. The release qualification steps are copied between workflows.** (fixed)
 - Where: [windows-test.ps1:6-16](../factory/release/windows-test.ps1#L6-L16) and [windows-bundle-test.ps1:32-42](../factory/release/windows-bundle-test.ps1#L32-L42); [release.yml:169-179](../.github/workflows/release.yml#L169-L179) and [macos-bundle-test.sh:54-61](../factory/release/macos-bundle-test.sh#L54-L61); [release.yml:226-232](../.github/workflows/release.yml#L226-L232) and [bundle.yml:355-366](../.github/workflows/bundle.yml#L355-L366)
 - `Test-Signature` and `Invoke-Installer`, the auval/standalone/pluginval block, and the Linux install-and-verify steps each exist twice.
 - Fix: shared helper scripts that both callers run.
+- Fixed: `windows-common.ps1` holds `Test-Signature` and `Invoke-Installer`, which both Windows tests dot-source. `validate-installed.sh` runs an installed plug-in through auval (macOS), the standalone check and pluginval, for `release.yml` on macOS and Ubuntu and for the first plug-in of the macOS and Ubuntu bundle tests. These steps run only in a release, so no pull request runs them: the bash and YAML are syntax-checked, and the new script was run against stub tools on both of its branches.
 
 **34. Small leftovers in `factory/release`.** (fixed)
 - Fixed: `bundle.paid()` is gone and its callers call `release.edition_products`. The README says the choices fixture is a partial capture, 9 plug-ins without Bench. `Polar.upload` reads the installer one part at a time and hashes each part once, and `upload_once` hashes it a part at a time too; tests check that Polar is sent the same parts and checksums as before and that no read asks for more than a part.
