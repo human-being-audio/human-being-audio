@@ -503,10 +503,11 @@ namespace
 {
 struct Bounds final : Cutter::SourceContext
 {
+    std::uint64_t epoch = 7; // a fed detector's, for Attack Align
     std::optional<Cutter::TransportBounds> sourceBoundsAt(std::int64_t frame) const noexcept HBA_NONBLOCKING override {
         if (frame < 0)
             return std::nullopt;
-        return Cutter::TransportBounds { 7, 0, std::nullopt };
+        return Cutter::TransportBounds{epoch, 0, std::nullopt};
     }
 };
 
@@ -862,34 +863,48 @@ TEST_CASE ("On drums and bass, Tape is never louder than Cut or the input", "[ta
         }
 }
 
+namespace {
+constexpr int restartFade = 240; // 5 ms, the pad's release
+
+struct Restarted {
+    std::vector<float> in, out;
+    std::vector<double> speed;
+};
+
+// X 1 and Y 0, where bar 3 is one four-beat stop, on the tone, one frame at a time to `until`. A restart asked for
+// 1000 frames before `restart` lands on it, a 16th; a negative `restart` asks for none.
+Restarted restartTape(std::int64_t restart, std::int64_t until, bool toClassic = false) {
+    TapeCutter tape(padSpot(1.0, 0.0));
+    Restarted run;
+    while (tape.frame < until) {
+        if (tape.frame == restart - 1000) {
+            if (toClassic)
+                tape.cutter.setFracture({}); // a switch to a Classic-family program
+            tape.cutter.restartAtNextUnit();
+        }
+        const auto input = tone(tape.frame);
+        auto left = input.left, right = input.right;
+        tape.process(&left, &right, 1);
+        run.in.push_back(input.left);
+        run.out.push_back(left);
+        run.speed.push_back(tape.cutter.fractureDiagnostics().tapeSpeed);
+    }
+    REQUIRE(tape.cutter.error() == Cutter::Error::none);
+    return run;
+}
+} // namespace
+
 TEST_CASE ("A restart in the middle of a stop fades the stop out under what follows", "[tape][cutter]")
 {
-    // X 1 and Y 0: bar 3 is one four-beat stop. A restart lands on its third beat.
+    // A restart lands on the stop's third beat.
     constexpr std::int64_t restart = 3 * 96000 + 48000;
-    constexpr int fade = 240; // 5 ms, the pad's release
+    constexpr auto fade = static_cast<std::size_t>(restartFade);
     for (const bool toClassic : { false, true })
     {
         CAPTURE (toClassic);
-        TapeCutter tape (padSpot (1.0, 0.0));
-        std::vector<float> in, out;
-        while (tape.frame < restart + 4 * fade)
-        {
-            if (tape.frame == restart - 1000)
-            {
-                if (toClassic)
-                    tape.cutter.setFracture ({}); // a switch to a Classic-family program
-                tape.cutter.restartAtNextUnit();
-            }
-            const auto input = tone (tape.frame);
-            auto left = input.left, right = input.right;
-            tape.process (&left, &right, 1);
-            in.push_back (input.left);
-            out.push_back (left);
-            if (tape.frame == restart)
-                REQUIRE (tape.cutter.fractureDiagnostics().tapeSpeed < 1.0); // mid-stop, braking
-        }
-        REQUIRE (tape.cutter.error() == Cutter::Error::none);
+        const auto [in, out, speed] = restartTape(restart, restart + 4 * fade, toClassic);
         const auto at = static_cast<std::size_t> (restart);
+        REQUIRE(speed[at - 1] < 1.0); // mid-stop, braking
         // Before: the stop. From the restart, its tail fades out over 5 ms under the new cut.
         const auto stopStep = largestStep (out, at - 2000, at);
         const auto inputStep = largestStep (in, at - 2000, at + 4 * fade);
@@ -900,6 +915,53 @@ TEST_CASE ("A restart in the middle of a stop fades the stop out under what foll
         if (! toClassic)
             CHECK (std::equal (out.begin() + static_cast<std::ptrdiff_t> (at + fade), out.end(),
                                in.begin() + static_cast<std::ptrdiff_t> (at + fade))); // then the track, exactly
+    }
+}
+
+TEST_CASE("A restart in the middle of a stop fades it out linearly over 5 ms, then plays the track exactly",
+          "[tape][cutter]") {
+    constexpr std::int64_t restart = 3 * 96000 + 48000;
+    constexpr auto fade = static_cast<std::size_t>(restartFade);
+    const auto through = restartTape(-1, restart + 2 * fade); // the stop played through
+    const auto restarted = restartTape(restart, restart + 2 * fade);
+    const auto at = static_cast<std::size_t>(restart);
+    REQUIRE(through.speed[at] < 1.0);
+    // The stop's tail is the stop played on, its weight falling from 1 to 0 under the track.
+    double worst = 0.0;
+    for (std::size_t i = 0; i < fade; ++i) {
+        const auto weight = 1.0 - static_cast<double>(i) / static_cast<double>(fade);
+        const auto expected = weight * through.out[at + i] + (1.0 - weight) * restarted.in[at + i];
+        worst = std::max(worst, std::abs(restarted.out[at + i] - expected));
+    }
+    const auto apart = std::abs(through.out[at] - restarted.in[at]);
+    CAPTURE(worst, apart);
+    CHECK(apart > .1f); // the stop and the track it fades to are far apart, so the weights show
+    CHECK(worst <= 1.0e-6);
+    CHECK(std::equal(restarted.out.begin(), restarted.out.begin() + static_cast<std::ptrdiff_t>(at),
+                     through.out.begin()));
+    CHECK(std::equal(restarted.out.begin() + static_cast<std::ptrdiff_t>(at + fade), restarted.out.end(),
+                     restarted.in.begin() + static_cast<std::ptrdiff_t>(at + fade)));
+}
+
+TEST_CASE("A restart on the beat a stop ends fades the new program in from silence", "[tape][cutter]") {
+    // Bar 3's stop ends on bar 4's line, where the restart lands.
+    constexpr std::int64_t restart = 4 * 96000;
+    constexpr auto fade = static_cast<std::size_t>(restartFade);
+    for (const bool toClassic : {false, true}) {
+        CAPTURE(toClassic);
+        const auto [in, out, speed] = restartTape(restart, restart + 4 * fade, toClassic);
+        const auto at = static_cast<std::size_t>(restart);
+        REQUIRE(speed[at - 1] == 0.0);
+        const auto stopStep = largestStep(out, at - 2000, at);
+        const auto inputStep = largestStep(in, at - 2000, at + 4 * fade);
+        const auto across = largestStep(out, at - 1, at + fade + 1);
+        CAPTURE(stopStep, inputStep, across, in[at]);
+        REQUIRE(std::abs(in[at]) > std::max(stopStep, inputStep)); // a hard start would step past the bound
+        CHECK(out[at - 1] == 0.f);
+        CHECK(out[at] == 0.f);
+        // Measured 0.09x into Tape, 0.78x into Classic. A switch to Classic on that bar line
+        // without a restart steps 0.106, 5.4x.
+        CHECK(across <= std::max(stopStep, inputStep));
     }
 }
 
@@ -1318,4 +1380,128 @@ TEST_CASE ("A tempo change during a spin-up or a brake never splices", "[tape][c
                 CHECK (change.across <= 1.3f * change.sineStep);
                 CHECK (change.handBack <= 1.3f * change.sineStep);
             }
+}
+
+TEST_CASE("A pad motion skips Attack Align and Reverse", "[tape][cutter]") {
+    // The detector is fed drums, so it has attacks for Attack Align to find.
+    const DrumLoop drums(0.0, DrumLoop::Bass::sine);
+    struct Transformed {
+        Cutter::TransformStats stats;
+        int played = 0, wrong = 0;
+    };
+    const auto run = [&drums](const FractureParameters::Tape& page) {
+        TapeCutter tape(page);
+        REQUIRE(tape.detector.prepare(48000.0, 8192, 3.0));
+        tape.bounds.epoch = tape.detector.epoch();
+        tape.cutter.setTransforms({true, 6.0, 1.0});
+        Transformed result;
+        while (tape.frame < 8 * 96000) {
+            const auto in = drums.samples[static_cast<std::size_t>(tape.frame) % drums.samples.size()];
+            tape.detector.process(tape.frame, in, in);
+            auto left = in, right = in;
+            tape.process(&left, &right, 1);
+            if (tape.cutter.isCutting() && renderedMotion(tape.cutter) == TapeMotion::play) {
+                ++result.played;
+                result.wrong += left != in || right != in ? 1 : 0;
+            }
+        }
+        REQUIRE(tape.cutter.error() == Cutter::Error::none);
+        result.stats = tape.cutter.transformStats();
+        return result;
+    };
+    // The same rig aligns and reverses a Classic Tape page's cycles.
+    const auto cycles = run(FractureParameters::Tape{});
+    CAPTURE(cycles.stats.eligible, cycles.stats.attackAligned, cycles.stats.reversed);
+    REQUIRE(cycles.stats.attackAligned > 0);
+    REQUIRE(cycles.stats.reversed > 0);
+    for (const auto y : {0.0, .75, 1.0}) {
+        const auto motions = run(padSpot(.5, y));
+        CAPTURE(y, motions.played, motions.wrong);
+        CHECK(motions.stats.attackAligned == 0);
+        CHECK(motions.stats.reversed == 0);
+        CHECK(motions.played > 0);
+        CHECK(motions.wrong == 0); // a play is still the input, exactly
+    }
+}
+
+TEST_CASE("Engaging Tape at the same spot in the same bar gives the same output, whatever came before",
+          "[tape][cutter]") {
+    // `before` until `idleAt` (0: idle throughout), then X 0.5 and Y 0.75, engaged on bar 4's line. Bar 3 ends in a
+    // stop.
+    constexpr std::int64_t bar = 96000;
+    const auto engaged = [](const FractureParameters::Tape& before, std::int64_t idleAt) {
+        TapeCutter tape(before);
+        std::vector<float> out;
+        while (tape.frame < 8 * bar) {
+            if (tape.frame == idleAt) {
+                tape.cutter.setIdle(true);
+                FractureParameters fracture;
+                fracture.procedure = FractureProcedure::tapeCut;
+                fracture.tape = padSpot(.5, .75);
+                tape.cutter.setFracture(fracture);
+            }
+            if (tape.frame == 4 * bar)
+                tape.cutter.setIdle(false);
+            const auto in = tone(tape.frame);
+            auto left = in.left, right = in.right;
+            tape.process(&left, &right, 1);
+            if (tape.frame > 4 * bar) {
+                out.push_back(left);
+                out.push_back(right);
+            }
+        }
+        REQUIRE(tape.cutter.error() == Cutter::Error::none);
+        return out;
+    };
+    const auto fresh = engaged(padSpot(.5, .75), 0);
+    std::size_t changed = 0;
+    for (std::size_t i = 0; i < fresh.size(); i += 2)
+        changed += fresh[i] != tone(4 * bar + static_cast<std::int64_t>(i / 2)).left ? 1 : 0;
+    CHECK(changed > fresh.size() / 8);    // it cuts
+    FractureParameters::Tape alternating; // a Classic Tape page, whose cycles count their ordinals
+    alternating.alternate = true;
+    struct History {
+        FractureParameters::Tape before;
+        std::int64_t idleAt;
+    };
+    for (const auto& [before, idleAt] :
+         {History{padSpot(.5, .75), 2 * bar + 12345}, History{padSpot(.5, .75), 4 * bar - 3000},
+          History{padSpot(.5, .75), 4 * bar - 1}, History{padSpot(1.0, .25), 4 * bar - 3000},
+          History{alternating, 4 * bar - 3000}}) {
+        CAPTURE(idleAt, before.stopDensity, before.alternate);
+        CHECK(engaged(before, idleAt) == fresh);
+    }
+}
+
+TEST_CASE("Tape's output is the same in every buffer partition", "[tape][cutter]") {
+    constexpr std::int64_t frames = 8 * 96000;
+    std::vector<float> reference;
+    for (const auto buffer : {1, 37, 512}) {
+        CAPTURE(buffer);
+        TapeCutter tape(padSpot(.5, .75));
+        std::vector<float> out, left, right;
+        std::size_t changed = 0;
+        while (tape.frame < frames) {
+            const auto count = static_cast<std::size_t>(std::min<std::int64_t>(buffer, frames - tape.frame));
+            left.resize(count);
+            right.resize(count);
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto in = tone(tape.frame + static_cast<std::int64_t>(i));
+                left[i] = in.left;
+                right[i] = in.right;
+            }
+            const auto first = tape.frame;
+            tape.process(left.data(), right.data(), static_cast<int>(count));
+            for (std::size_t i = 0; i < count; ++i) {
+                changed += left[i] != tone(first + static_cast<std::int64_t>(i)).left ? 1 : 0;
+                out.push_back(left[i]);
+                out.push_back(right[i]);
+            }
+        }
+        REQUIRE(tape.cutter.error() == Cutter::Error::none);
+        CHECK(changed > static_cast<std::size_t>(frames / 8)); // it cuts
+        if (reference.empty())
+            reference = out;
+        CHECK(out == reference);
+    }
 }

@@ -3,6 +3,7 @@
 // ahead of the playhead (the forecast, merged with what the engine has planned) is the phrase the plug-in then cuts,
 // block for block and cut for cut, and the playhead sits where the host's beat is heard.
 #include "harness.h"
+#include "lc/ui/editor.h"
 #include "phrase.h"
 #include "theme.h"
 
@@ -133,4 +134,9 @@ TEST_CASE("Pointing at a cut says what it is and what it plays", "[ui][truth]") 
                                        "3, 1 of 3: plays bar 5 beat 2.00, 100%, C");
     CHECK(lc::ui::describeCut(r, 1) == "Repeat \xc3\x97"
                                        "3, 2 of 3: replays bar 5 beat 2.00, 100%, 20L, +7.0 st");
+}
+
+TEST_CASE("The editor opens in the family's 1280 x 800 frame", "[ui]") {
+    STATIC_REQUIRE(lc::ui::kDefaultWidth == 1280);
+    STATIC_REQUIRE(lc::ui::kDefaultHeight == 800);
 }

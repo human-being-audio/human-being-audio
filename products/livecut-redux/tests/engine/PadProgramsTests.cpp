@@ -10,7 +10,9 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
 #include <string_view>
 #include <functional>
@@ -613,19 +615,56 @@ namespace
 {
 using Loop = testing::DrumLoop;
 
-// A program's RMS through the Cutter over bars 2 to 8 of the loop.
-double programRms (const PadMapping& mapping, const Loop& loop)
-{
-    constexpr double rate = 48000.0;
-    constexpr int block = 512, total = 8 * 96000, from = 96000;
-    Cutter cutter;
-    cutter.prepare (rate);
+void engage(Cutter& cutter, const PadMapping& mapping) {
     cutter.setProcedure (mapping.procedure);
     cutter.setUnitsPerBar (mapping.unitsPerBar);
     cutter.setSeed (mapping.seed);
     cutter.setParameters (mapping.cut);
     cutter.setCrusher (mapping.crusher);
     cutter.setImpact (mapping.impact);
+}
+
+// A program through the Cutter on the loop at 120 bpm, 48 kHz, in buffers of
+// `block` frames: its left channel, `bars` bars of it. `beforeBuffer` is given
+// each buffer's first frame before it plays.
+std::vector<float> programOutput(const PadMapping& mapping, const Loop& loop, int block, int bars,
+                                 const std::function<void(Cutter&, int)>& beforeBuffer = {}) {
+    const auto total = bars * 96000;
+    Cutter cutter;
+    cutter.prepare(48000.0);
+    engage(cutter, mapping);
+    std::vector<float> output(static_cast<std::size_t>(total)), right(static_cast<std::size_t>(block));
+    for (int n = 0; n < total; n += block) {
+        const auto frames = std::min(block, total - n);
+        if (beforeBuffer)
+            beforeBuffer(cutter, n);
+        auto* left = output.data() + n;
+        for (int i = 0; i < frames; ++i)
+            left[i] = right[static_cast<std::size_t>(i)] =
+                loop.samples[static_cast<std::size_t>((n + i) % static_cast<int>(loop.samples.size()))];
+        const auto beats = n / 24000.0;
+        const auto bar = static_cast<std::int64_t>(std::floor(beats / 4.0));
+        cutter.process(left, right.data(), frames, {120.0, 4.0}, {bar, beats - 4.0 * static_cast<double>(bar)});
+    }
+    REQUIRE(cutter.error() == Cutter::Error::none);
+    return output;
+}
+
+// The first frame from `from` on where two renders differ in any bit; their length if none does.
+std::size_t firstDifference(const std::vector<float>& a, const std::vector<float>& b, std::size_t from = 0) {
+    auto n = from;
+    while (n < a.size() && n < b.size() && std::bit_cast<std::uint32_t>(a[n]) == std::bit_cast<std::uint32_t>(b[n]))
+        ++n;
+    return n;
+}
+
+// A program's RMS through the Cutter over bars 2 to 8 of the loop.
+double programRms(const PadMapping& mapping, const Loop& loop) {
+    constexpr double rate = 48000.0;
+    constexpr int block = 512, total = 8 * 96000, from = 96000;
+    Cutter cutter;
+    cutter.prepare(rate);
+    engage(cutter, mapping);
     std::array<float, block> left {}, right {};
     double energy = 0.0;
     for (int n = 0; n < total; n += block)
@@ -665,6 +704,48 @@ TEST_CASE ("Filter is never louder than Cut on bass-heavy material", "[pad][leve
             CAPTURE (x, y, lift);
             CHECK (lift <= 1.5);
         }
+}
+
+TEST_CASE("Filter engaged on the same bar line plays the same, whatever played before", "[pad]") {
+    // Engaged on bar 4's line, after two bars of Cut or of Filter elsewhere on
+    // the pad and then two idle, and after idling from the start.
+    const Loop loop(55.0, Loop::Bass::sine);
+    const auto filter = mapPad(PadProgram::filter, .5f, 1.f, {});
+    constexpr int bar = 96000, bars = 8;
+    bool struck = false;
+    const auto engagedOnBar4 = [&](int idleFrom) {
+        return [&, idleFrom](Cutter& cutter, int n) {
+            if (n == idleFrom)
+                cutter.setIdle(true);
+            if (n == 4 * bar) {
+                engage(cutter, filter);
+                cutter.setIdle(false);
+            }
+            struck = struck || (n > 4 * bar && cutter.impact().diagnostics().tailAmplitude > 0.0);
+        };
+    };
+    const auto fresh = programOutput(filter, loop, 512, bars, engagedOnBar4(0));
+    REQUIRE(struck); // engaged, its rolls strike the tail
+    for (const auto program : {PadProgram::cut, PadProgram::filter}) {
+        CAPTURE(program);
+        const auto before = program == PadProgram::cut ? mapPad(PadProgram::cut, .5f, 0.f, {})
+                                                       : mapPad(PadProgram::filter, 0.f, .5f, {});
+        const auto played = programOutput(before, loop, 512, bars, engagedOnBar4(2 * bar));
+        REQUIRE(firstDifference(played, fresh) < static_cast<std::size_t>(2 * bar)); // a different history
+        CHECK(firstDifference(played, fresh, static_cast<std::size_t>(4 * bar)) == fresh.size());
+    }
+}
+
+TEST_CASE("Filter through the Cutter plays the same in any buffer partition at 48 kHz", "[pad]") {
+    const Loop loop(55.0, Loop::Bass::sine);
+    const auto filter = mapPad(PadProgram::filter, .5f, 1.f, {});
+    bool struck = false;
+    const auto whole = programOutput(filter, loop, 512, 4, [&struck](Cutter& cutter, int) {
+        struck = struck || cutter.impact().diagnostics().tailAmplitude > 0.0;
+    });
+    REQUIRE(struck); // its rolls strike the tail
+    const auto split = programOutput(filter, loop, 37, 4);
+    CHECK(firstDifference(whole, split) == whole.size());
 }
 
 TEST_CASE("Rush has Push and Roll", "[pad]") {

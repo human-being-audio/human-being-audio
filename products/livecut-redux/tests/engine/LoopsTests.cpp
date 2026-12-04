@@ -2123,3 +2123,90 @@ TEST_CASE("At Live's loop end, a Tape or Grain cut placed on it doesn't start an
     }
     CHECK(tried >= 3);
 }
+
+TEST_CASE("After a restart, the capture still reaches back into the pass the restart lands in",
+          "[loops][cutter][late]") {
+    // A bar loop, then a beat loop from a restart a 16th into bar 1's second beat, which began at 120000.
+    LoopsHost host(loops(1.0, 0));
+    host.run(126000);
+    host.cutter.setParameters(loops(.25, 0));
+    host.cutter.restartAtNextUnit();
+    host.run(96000);
+    const auto restarted =
+        std::find_if(host.blocks.begin(), host.blocks.end(), [](const Activated& b) { return b.frame >= 126000; });
+    REQUIRE(restarted != host.blocks.end());
+    CHECK(restarted->frame == 126000);
+    CHECK_FALSE(restarted->replay());
+    REQUIRE(restarted + 1 != host.blocks.end());
+    const auto& repeat = *(restarted + 1);
+    CHECK(repeat.frame == 144000);
+    REQUIRE(repeat.replay());
+    CHECK(repeat.loop.captureFrame == 120000);
+    // Then the repeat reads it, from the join on.
+    for (auto f = repeat.frame + 96; f < repeat.frame + 24000; ++f)
+        REQUIRE(host.outLeft[static_cast<std::size_t>(f)] ==
+                host.inLeft[static_cast<std::size_t>(repeat.source.firstFrame + f - repeat.frame)]);
+}
+
+TEST_CASE("A new Loops depth takes effect from the next pass", "[loops][cutter]") {
+    // A bar loop: bars 2 and 3 play the table's rows 2 and 3. The depth moves to the top of Y in bar 2.
+    LoopsHost unchanged(loops(1.0, 0));
+    unchanged.run(4 * 96000);
+    LoopsHost host(loops(1.0, 0));
+    host.run(2 * 96000 + 1000);
+    host.cutter.setParameters(loops(1.0, 3));
+    host.run(2 * 96000 - 1000);
+    const auto passAt = [&host](std::int64_t frame) {
+        const auto found = std::find_if(host.blocks.begin(), host.blocks.end(),
+                                        [frame](const Activated& b) { return b.frame == frame; });
+        REQUIRE(found != host.blocks.end());
+        return *found;
+    };
+    const auto second = passAt(2 * 96000), third = passAt(3 * 96000);
+    REQUIRE(second.cuts.size() == levelsOf(2, 0).size());
+    CHECK(second.cuts.front().loopLevel == 1);
+    const auto expected = levelsOf(3, 3);
+    REQUIRE(third.cuts.size() == expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i)
+        CHECK(third.cuts[i].loopLevel == expected[i] + 1);
+    const auto first = firstDifference(host.outLeft, unchanged.outLeft);
+    CAPTURE(first);
+    CHECK(first >= 3 * 96000);
+    CHECK(first != -1);
+}
+
+TEST_CASE("Engaging Loops at the same spot in the same bar gives the same output, whatever came before",
+          "[loops][cutter][late]") {
+    // `before` until `idleAt` (0: idle throughout), then a bar loop at the top of Y, engaged on bar 4's line.
+    const auto engaged = [](const CutParameters& before, std::int64_t idleAt) {
+        auto host = std::make_unique<LoopsHost>(before, 48000.0, 120.0, 4.0, true);
+        host->source = drums<0>;
+        host->run(idleAt);
+        host->cutter.setIdle(true);
+        host->cutter.setParameters(loops(1.0, 3));
+        host->run(4 * 96000 - idleAt);
+        host->cutter.setIdle(false);
+        host->run(4 * 96000);
+        return host;
+    };
+    const auto fresh = engaged(loops(1.0, 3), 0);
+    REQUIRE_FALSE(fresh->blocks.empty());
+    CHECK(fresh->blocks.front().frame == 4 * 96000);
+    CHECK(std::count_if(fresh->blocks.begin(), fresh->blocks.end(), [](const Activated& b) { return b.replay(); }) ==
+          3);
+    const auto from = static_cast<std::ptrdiff_t>(4 * 96000);
+    struct History {
+        CutParameters before;
+        std::int64_t idleAt;
+    };
+    for (const auto& [before, idleAt] :
+         {History{loops(1.0, 3), 2 * 96000 + 7000}, History{loops(1.0, 3), 4 * 96000 - 1},
+          History{loops(.5, 1), 3 * 96000 + 30000}, History{loops(.25, 2), 4 * 96000 - 3000}}) {
+        CAPTURE(before.loopBars, before.loopDepth, idleAt);
+        const auto other = engaged(before, idleAt);
+        CHECK(std::equal(other->outLeft.begin() + from, other->outLeft.end(), fresh->outLeft.begin() + from,
+                         fresh->outLeft.end()));
+        CHECK(std::equal(other->outRight.begin() + from, other->outRight.end(), fresh->outRight.begin() + from,
+                         fresh->outRight.end()));
+    }
+}

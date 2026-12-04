@@ -407,6 +407,125 @@ TEST_CASE ("Mode Apply waits for an observed stop and keeps capture service owne
     }.template operator()<LivecutAudioProcessor>();
 }
 
+TEST_CASE("A Mode Apply rebuilds only the stream: the capture keeps its storage",
+          "[processor][recut][apply][capture]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
+    useLayoutDefaults(processor);
+    setRecut(processor, "mix", 0.0f); // the capture keeps the output: the input, as it went in
+    setRecut(processor, "phraseMin", 1.0f);
+    setRecut(processor, "phraseMax", 1.0f);
+    processor.prepareToPlay(8000.0, 64);
+    RecutHead head;
+    processor.setPlayHead(&head);
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> buffer(2, 64);
+    double ppq = 0.0;
+    const auto play = [&](double seconds, float input, bool running = true) {
+        for (int done = 0; done < static_cast<int>(seconds * 8000.0); done += 64) {
+            head.at(ppq, running);
+            for (int channel = 0; channel < 2; ++channel)
+                juce::FloatVectorOperations::fill(buffer.getWritePointer(channel), input, 64);
+            processor.processBlock(buffer, midi);
+            if (running)
+                ppq += 64.0 / 4000.0;
+        }
+    };
+    // Where the latest phrase is kept, and what it holds.
+    struct Kept {
+        const float* data;
+        float front, back;
+    };
+    const auto latest = [&] {
+        const auto lease = processor.getCaptureService().rolling().acquireLatest();
+        REQUIRE(lease);
+        const auto samples = lease.channel(0);
+        REQUIRE(samples.size() == 16000);
+        return Kept{samples.data(), samples.front(), samples.back()};
+    };
+    // A phrase is a bar, two seconds: each completes into the other of the capture's two slots.
+    play(2.1, .25f);
+    const auto first = latest();
+    play(2.0, .25f);
+    const auto second = latest();
+    REQUIRE(first.data != second.data);
+
+    play(.01, .25f, false);
+    setRecut(processor, "mode", 1.0f);
+    processor.applyRequestedMode();
+    REQUIRE(processor.activeMode() == livecut::ProcessingMode::studio);
+    ppq = 0.0;
+    play(.5 + 2.1, .5f);
+    const auto after = latest();
+    // A phrase played after the Apply, in one of the slots there were before it.
+    CHECK(after.front == .5f);
+    CHECK(after.back == .5f);
+    CHECK((after.data == first.data || after.data == second.data));
+}
+
+TEST_CASE("Live and Studio both prepare the onset detector, Hold and the capture", "[processor][recut][prepare]") {
+    // Eight bars at 121 BPM: a 15.9 s phrase, just inside the 16 s Hold and the capture keep.
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
+    useLayoutDefaults(processor);
+    setRecut(processor, "mix", 0.0f); // the capture keeps the output: the input, as it went in
+    setRecut(processor, "phraseMin", 8.0f);
+    setRecut(processor, "phraseMax", 8.0f);
+    setRecut(processor, "hold", 1.0f);
+    processor.prepareToPlay(8000.0, 64);
+    RecutHead head;
+    head.bpm = 121.0;
+    processor.setPlayHead(&head);
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> buffer(2, 64);
+    const auto phraseFrames = 32.0 * 60.0 / head.bpm * 8000.0;
+    std::int64_t frame = 0;
+    float level = .3f; // each mode's own input, to tell its phrase from the other's
+    const auto input = [&](std::int64_t at) { return level * std::sin(.031f * static_cast<float>(at)); };
+    const auto play = [&](double seconds, bool running = true) {
+        bool held = false;
+        for (int done = 0; done < static_cast<int>(seconds * 8000.0); done += 64) {
+            head.at(static_cast<double>(frame) * head.bpm / 60.0 / 8000.0, running);
+            for (int i = 0; i < 64; ++i)
+                for (int channel = 0; channel < 2; ++channel)
+                    buffer.setSample(channel, i, input(frame + i));
+            processor.processBlock(buffer, midi);
+            if (running)
+                frame += 64;
+            // The onset detector reads every input frame: unprepared, it fails the stream.
+            const auto status = processor.getDisplayState().status.load();
+            REQUIRE(status != livecut::DisplayState::Status::streamError);
+            REQUIRE(status != livecut::DisplayState::Status::preparationError);
+            held |= processor.getDisplayState().hold.load() == livecut::engine::WetHold::State::held;
+        }
+        return held;
+    };
+    const auto prepared = [&](double latencySeconds) {
+        CHECK(processor.getCaptureService().rolling().capacitySeconds() == livecut::PhraseCapture::maxSeconds);
+        CHECK(play(latencySeconds + 16.5));
+        const auto phrase = processor.getCaptureService().rolling().acquireLatest();
+        REQUIRE(phrase);
+        const auto samples = phrase.channel(0);
+        CHECK(std::abs(static_cast<double>(samples.size()) - phraseFrames) <= 1.0);
+        bool whole = true;
+        for (std::size_t i = 0; i < samples.size(); ++i)
+            whole &= samples[i] == input(static_cast<std::int64_t>(i));
+        CHECK(whole);
+    };
+    REQUIRE(processor.activeMode() == livecut::ProcessingMode::live);
+    prepared(0.0);
+
+    play(.01, false);
+    setRecut(processor, "mode", 1.0f);
+    processor.applyRequestedMode();
+    REQUIRE(processor.activeMode() == livecut::ProcessingMode::studio);
+    frame = 0;
+    level = .2f;
+    prepared(.5);
+}
+
 TEST_CASE ("Healthy Live bypass observes transport for Apply without advancing its engine", "[processor][recut][apply]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
