@@ -118,14 +118,7 @@ def tracked_files(root: Path = ROOT, vendored: bool = False) -> list[str]:
             if path and (vendored or not _VENDORED_SEGMENTS & set(path.split("/")))]
 
 
-PENDING_HARVEST: tuple[str, ...] = (
-    "products/cutline/docs/plans/2026-11-26-groove-model-1-foundation.md",
-    "products/cutline/docs/plans/2026-11-26-groove-model-2-cutover.md",
-    "products/cutline/docs/specs/2026-11-26-grid-design.md",
-    "products/cutline/docs/specs/2026-11-26-groove-model-design.md",
-    "products/cutline/docs/specs/2026-11-26-pattern-library-design.md",
-    "products/cutline/docs/specs/2026-11-26-play-design.md",
-)
+PENDING_HARVEST: tuple[str, ...] = ()
 
 
 _PROSE_ALLOWED = re.compile("|".join((

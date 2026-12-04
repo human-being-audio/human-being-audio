@@ -158,6 +158,27 @@ TEST_CASE("A lane with a shorter length loops across the bar", "[engine][resolve
         CHECK((bar.lanes[6][static_cast<std::size_t>(step)].velocity > 0) == (step % 3 == 0));
 }
 
+TEST_CASE("A looped lane ranks once per stored step, at the stored step's own beat strength", "[engine][resolve]") {
+    Pattern p{};
+    p.lanes[0].steps[4] = hit(96, Layer::groove); // beat 2
+    p.lanes[6].length = 3;
+    p.lanes[6].steps[2] = hit(96, Layer::groove); // an even 16th, repeated on 2, 5, 8, 11 and 14
+    ResolvedBar bar;
+
+    // Two Groove steps, not six: the kick comes in at 25%. Ranked by its repeat on beat 3, perc A would come first.
+    resolveBar(p, 0, {0.25f, 0.5f, false}, bar);
+    CHECK(bar.lanes[0][4].velocity > 0);
+    for (const int step : {2, 5, 8, 11, 14}) {
+        CHECK(bar.lanes[6][static_cast<std::size_t>(step)].written);
+        CHECK(bar.lanes[6][static_cast<std::size_t>(step)].velocity == 0);
+    }
+
+    // At 50% the one stored step sounds, in every repeat at once.
+    resolveBar(p, 0, {0.5f, 0.5f, false}, bar);
+    for (int step = 0; step < kStepsPerBar; ++step)
+        CHECK((bar.lanes[6][static_cast<std::size_t>(step)].velocity > 0) == (step % 3 == 2));
+}
+
 TEST_CASE("The cached density map gives the same result as the convenience overload", "[engine][resolve]") {
     const Pattern p = layered();
     DensityMap map;

@@ -102,7 +102,13 @@ Motion curves beside its groove bank.
 - `cl-ui-snapshot out.png [preset.json] [page] [tab] [--play FRAMES] [--fill]` renders the editor off-screen with the
   real engine playing; `cl-ui-snapshot --script tests/ui/scripts/grid.txt presets/amen.json` drives it (the scripts
   run as tests).
-- Specs: `docs/specs/`. Plans: `docs/plans/`.
+- The Cutline 3 design documents, as they stood before their rules became tests: the
+  [groove model](https://github.com/seandearnaley/human-being-audio/blob/dcdb0ea9d67315c5239e4313fc5d2b4fc9f535a3/products/cutline/docs/specs/2026-11-26-groove-model-design.md),
+  [grid](https://github.com/seandearnaley/human-being-audio/blob/dcdb0ea9d67315c5239e4313fc5d2b4fc9f535a3/products/cutline/docs/specs/2026-11-26-grid-design.md),
+  [pattern library](https://github.com/seandearnaley/human-being-audio/blob/dcdb0ea9d67315c5239e4313fc5d2b4fc9f535a3/products/cutline/docs/specs/2026-11-26-pattern-library-design.md) and
+  [PLAY](https://github.com/seandearnaley/human-being-audio/blob/dcdb0ea9d67315c5239e4313fc5d2b4fc9f535a3/products/cutline/docs/specs/2026-11-26-play-design.md) specs, and the groove model's
+  [foundation](https://github.com/seandearnaley/human-being-audio/blob/dcdb0ea9d67315c5239e4313fc5d2b4fc9f535a3/products/cutline/docs/plans/2026-11-26-groove-model-1-foundation.md) and
+  [cutover](https://github.com/seandearnaley/human-being-audio/blob/dcdb0ea9d67315c5239e4313fc5d2b4fc9f535a3/products/cutline/docs/plans/2026-11-26-groove-model-2-cutover.md) plans.
 
 ## Building
 

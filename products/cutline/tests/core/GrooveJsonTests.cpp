@@ -2,6 +2,7 @@
 #include "cl/groove_json.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <hba/core/preset_json.h>
 
 #include <cstdint>
 #include <string>
@@ -77,6 +78,41 @@ TEST_CASE("Patterns and banks round-trip with every field set", "[groove][json]"
     const auto bankBack = parseGrooveBank(serialiseGrooveBank(bank), &error);
     REQUIRE(bankBack.has_value());
     CHECK(*bankBack == bank);
+}
+
+TEST_CASE("The writer spells a step with its nearest character and adds an edit only for what that loses",
+          "[groove][json]") {
+    Pattern p{};
+    p.lanes[0].steps[0] = hit(kVelocityAccent, Layer::core);
+    p.lanes[0].steps[4] = hit(kVelocityNormal, Layer::core);
+    p.lanes[0].steps[8] = hit(kVelocitySoft, Layer::core);
+    auto root = hba::core::Json::parse(serialisePattern(p), nullptr, false);
+    REQUIRE(root.is_object());
+    CHECK(root["lanes"]["kick"]["core"] == "X...x...o.......");
+    CHECK_FALSE(root.contains("edits"));
+
+    p.lanes[0].steps[4].velocity = 100;
+    p.lanes[0].steps[8].ratchet = 2;
+    root = hba::core::Json::parse(serialisePattern(p), nullptr, false);
+    REQUIRE(root.is_object());
+    CHECK(root["lanes"]["kick"]["core"] == "X...x...o.......");
+    REQUIRE(root["edits"].is_array());
+    REQUIRE(root["edits"].size() == 2);
+    CHECK(root["edits"][0]["step"] == 4);
+    CHECK(root["edits"][0]["velocity"] == 100);
+    CHECK(root["edits"][1]["step"] == 8);
+    CHECK(root["edits"][1]["ratchet"] == 2);
+}
+
+TEST_CASE("A cleared scene stays empty through a save and a load", "[groove][json]") {
+    GrooveBank bank;
+    bank.scenes[0] = Pattern{};
+    std::string error;
+    const auto back = parseGrooveBank(serialiseGrooveBank(bank), &error);
+    INFO(error);
+    REQUIRE(back.has_value());
+    CHECK(back->scenes[0] == Pattern{});
+    CHECK(*back == bank);
 }
 
 TEST_CASE("Bad pattern files are rejected with a reason", "[groove][json]") {

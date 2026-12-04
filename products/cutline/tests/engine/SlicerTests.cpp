@@ -283,6 +283,74 @@ TEST_CASE("Clip Slice and an empty chord compile to nothing, and compiling twice
     }
 }
 
+TEST_CASE("Bass / Stab follows the pattern's kick, never the fill's", "[slicer]") {
+    GrooveBank bank; // default beat: kick on steps 0 and 8
+    bank.scenes[0].fill.beats = 2;
+    bank.scenes[0].fill.steps[0][12].velocity = 118; // a drawn fill that moves the kick from beat 3 to beat 4
+    const GrooveState groove(bank);
+    Params p = slicerParams(SlicerStyle::bassStab);
+    const auto plain = compile(p, groove, chord());
+    p[ParamId::fillEvery] = 1.0f; // every 2 bars
+    p[ParamId::fillNow] = 1.0f;
+    const auto filled = compile(p, groove, chord());
+
+    REQUIRE(filled->noteCount == plain->noteCount);
+    for (int i = 0; i < plain->noteCount; ++i) {
+        const auto& x = plain->notes[static_cast<std::size_t>(i)];
+        const auto& y = filled->notes[static_cast<std::size_t>(i)];
+        CHECK(x.beat == y.beat);
+        CHECK(x.note == y.note);
+        CHECK(x.velocity == y.velocity);
+    }
+    CHECK(notesOf(*filled, 8, 48).size() == 1);
+    CHECK(notesOf(*filled, 12, 48).empty());
+}
+
+TEST_CASE("A phrase holds at most 768 notes: the last steps' notes are the ones dropped", "[slicer]") {
+    GrooveBank bank;
+    bank.slicerLength = 16;
+    for (int step = 0; step < 16; ++step) {
+        Step& s = bank.slicerSteps[static_cast<std::size_t>(step)];
+        s.velocity = 96;
+        s.ratchet = 4;
+    }
+    const GrooveState groove(bank);
+    HeldNotes held;
+    for (int note = 0; note < kMaxHeldInputNotes; ++note)
+        held.push(40 + note, 100);
+    const auto plan = compile(slicerParams(SlicerStyle::stabChop), groove, held);
+
+    REQUIRE(plan->noteCount == kMaxSlicerNotes);
+    std::array<int, 16> perStep{};
+    for (int i = 0; i < plan->noteCount; ++i)
+        ++perStep[static_cast<std::size_t>(plan->notes[static_cast<std::size_t>(i)].step)];
+    for (int step = 0; step < 16; ++step) {
+        INFO("step " << step);
+        CHECK(perStep[static_cast<std::size_t>(step)] == (step < 12 ? 4 * kMaxHeldInputNotes : 0));
+    }
+}
+
+TEST_CASE("Slicer notes start inside the phrase, however far a gate step is nudged", "[slicer]") {
+    GrooveBank bank;
+    for (auto& s : bank.slicerSteps)
+        s = {};
+    bank.slicerSteps[0].velocity = 96;
+    bank.slicerSteps[0].nudge = -24;
+    bank.slicerSteps[15].velocity = 96;
+    bank.slicerSteps[15].nudge = 24;
+    const GrooveState groove(bank);
+    const auto plan = compile(slicerParams(SlicerStyle::stabChop), groove, chord());
+
+    REQUIRE(plan->noteCount == 6);
+    CHECK(notesAt(*plan, 0.0) == 3);
+    for (int i = 0; i < plan->noteCount; ++i) {
+        const auto& n = plan->notes[static_cast<std::size_t>(i)];
+        CHECK(n.beat >= 0.0);
+        CHECK(n.beat < plan->phraseBeats);
+        CHECK(n.beat + n.durBeats <= plan->phraseBeats + 1.0e-9);
+    }
+}
+
 TEST_CASE("Slicer inputs compare equal until something the phrase depends on changes", "[slicer]") {
     Params p = slicerParams(SlicerStyle::stabChop);
     const SlicerInputs a = slicerInputs(p, 0, chord(), 120.0, 7);

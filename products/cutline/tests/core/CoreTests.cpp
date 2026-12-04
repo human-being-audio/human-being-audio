@@ -52,6 +52,8 @@ TEST_CASE("Bank 1 is the eight macros; the groove follows; Live sees at most 64"
     CHECK(p.choice(ParamId::fillEvery) == 0);
     CHECK(formatValue(spec(ParamId::fillEvery), 2.0f) == "4 bars");
     CHECK_FALSE(p.on(ParamId::fillNow));
+    CHECK(p.choice(ParamId::scene) == 0);
+    CHECK(p.choice(ParamId::seqRate) == static_cast<int>(SeqRate::normal));
     CHECK(p[ParamId::padX] == Approx(0.5f));
     CHECK(p[ParamId::padY] == Approx(0.5f));
     for (int k = 0; k < kMacroCount; ++k)

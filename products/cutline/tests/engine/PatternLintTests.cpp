@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <hba/core/preset_json.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -115,6 +116,45 @@ TEST_CASE("Every factory pattern keeps its anchor and stays inside the note budg
         CHECK(fillNotes <= 6 * static_cast<int>(pattern->fill.beats));
     }
     CHECK(files.size() == 46);
+}
+
+TEST_CASE("Every factory pattern plays a fill from the fill library", "[patterns]") {
+    std::vector<Fill> library;
+    for (const auto& path : jsonFiles(CL_FILLS_DIR)) {
+        const auto fill = parseFill(slurp(path));
+        REQUIRE(fill.has_value());
+        library.push_back(*fill);
+    }
+    for (const auto& path : jsonFiles(CL_PATTERNS_DIR)) {
+        INFO(path.filename().string());
+        const auto pattern = parsePattern(slurp(path));
+        REQUIRE(pattern.has_value());
+        CHECK(std::find(library.begin(), library.end(), pattern->fill) != library.end());
+    }
+}
+
+TEST_CASE("A genre pattern never plays its closed and open hat on one step, with or without its fill", "[patterns]") {
+    // Under the Strike Body map, lanes 4 and 5 are Ghost 2 and Rim 2, not a hi-hat.
+    constexpr std::size_t kHat = 4;
+    constexpr std::size_t kOpenHat = 5;
+    for (const auto& path : jsonFiles(CL_PATTERNS_DIR)) {
+        INFO(path.filename().string());
+        const std::string text = slurp(path);
+        if (libraryCategory(text) == "Strike Body")
+            continue;
+        const auto pattern = parsePattern(text);
+        REQUIRE(pattern.has_value());
+        for (int bar = 0; bar < patternBars(*pattern); ++bar) {
+            // A fill that draws one hat lane leaves the other playing the pattern underneath it.
+            for (const bool fillActive : {false, true}) {
+                INFO("bar " << bar + 1 << (fillActive ? ", fill live" : ""));
+                ResolvedBar resolved;
+                resolveBar(*pattern, bar, {1.0f, 0.5f, fillActive}, resolved);
+                for (std::size_t step = 0; step < static_cast<std::size_t>(kStepsPerBar); ++step)
+                    CHECK_FALSE((resolved.lanes[kHat][step].written && resolved.lanes[kOpenHat][step].written));
+            }
+        }
+    }
 }
 
 TEST_CASE("Every library fill loads as a pattern's fill and passes the fill lint", "[patterns]") {
