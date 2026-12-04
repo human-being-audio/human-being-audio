@@ -98,6 +98,17 @@ const GLYPHS = {
       <circle cx="4.2" cy="10.6" r="0.6" />
     </>
   ),
+  dipole: (
+    <>
+      <path d="M8 2.2 C3.2 4.2 3.2 11.8 8 13.8" fill="none" strokeWidth="1.35" strokeLinecap="round" />
+      <path d="M8 2.2 C12.8 4.2 12.8 11.8 8 13.8" fill="none" strokeWidth="1.35" strokeLinecap="round" />
+      <path d="M8 2.2 C1.4 4.8 1.4 11.2 8 13.8" fill="none" strokeWidth="1" opacity="0.45" strokeLinecap="round" />
+      <path d="M8 2.2 C14.6 4.8 14.6 11.2 8 13.8" fill="none" strokeWidth="1" opacity="0.45" strokeLinecap="round" />
+      <circle cx="8" cy="2.6" r="1.4" />
+      <circle cx="8" cy="13.4" r="1.4" />
+      <line x1="5.2" y1="8" x2="10.8" y2="8" strokeWidth="1.2" opacity="0.7" strokeLinecap="round" />
+    </>
+  ),
 };
 
 export const GLYPH_FORMS = Object.keys(GLYPHS);

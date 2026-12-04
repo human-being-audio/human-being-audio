@@ -1,0 +1,66 @@
+# Conduit Stage 7 station plates, Polar Phase Radar click, and Peer Field Bus click-to-trigger.
+focus 0 0
+tick 10
+
+# Click each of the 7 Station Plates along the Stage dock (y=434)
+down 108 434
+up 108 434
+tick 8
+down 286 434
+up 286 434
+tick 8
+down 464 434
+up 464 434
+tick 8
+down 640 434
+up 640 434
+tick 8
+down 818 434
+up 818 434
+tick 8
+down 996 434
+up 996 434
+tick 8
+down 1172 434
+up 1172 434
+tick 8
+
+# Click 0-degree Polar Phase Radar (x=1098, y=188) -> focuses SUB PHASE station
+down 1098 188
+up 1098 188
+tick 8
+
+# Click Peer 1 row inside Peer Field Bus matrix (x=1060, y=312) -> sets triggerSource = Peer 1 (2.0)
+down 1060 312
+up 1060 312
+tick 6
+expect triggerSource 2.0 0.01
+
+# Click Peer 2 row inside Peer Field Bus matrix (x=1060, y=336) -> sets triggerSource = Peer 2 (3.0)
+down 1060 336
+up 1060 336
+tick 6
+expect triggerSource 3.0 0.01
+
+# Click SEND pill on Peer 1 row (x=1226, y=312) -> toggles peerSendBus = Peer 1 (1.0), then Off (0.0)
+down 1226 312
+up 1226 312
+tick 6
+expect peerSendBus 1.0 0.01
+down 1226 312
+up 1226 312
+tick 6
+expect peerSendBus 0.0 0.01
+
+# Click THRU pill in Peer Bus header (x=1226, y=288) -> toggles Mix 0% (dry sender) then back to 100%
+down 1226 288
+up 1226 288
+tick 6
+expect mix 0.0 0.01
+down 1226 288
+up 1226 288
+tick 6
+expect mix 1.0 0.01
+
+focus 0 0
+tick 10
