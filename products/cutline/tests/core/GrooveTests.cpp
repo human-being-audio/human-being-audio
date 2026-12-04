@@ -3,6 +3,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
+#include <string_view>
+
 using namespace cl;
 
 TEST_CASE("A new groove bank holds the default beat in scene A and empty patterns in B-D", "[groove]") {
@@ -15,11 +18,23 @@ TEST_CASE("A new groove bank holds the default beat in scene A and empty pattern
         CHECK(a.lanes[1].steps[si].on() == (step == 4 || step == 12));
         CHECK(a.lanes[4].steps[si].on() == (step % 2 == 0));
     }
-    CHECK(a.lanes[0].steps[0].velocity == 96);
-    CHECK(a.lanes[1].steps[4].layer == Layer::core);
+    for (std::size_t lane = 0; lane < a.lanes.size(); ++lane) {
+        for (const Step& s : a.lanes[lane].steps) {
+            if (!s.on())
+                continue;
+            CHECK((lane == 0 || lane == 1 || lane == 4));
+            CHECK(s.layer == Layer::core);
+            CHECK(s.velocity == 96);
+        }
+    }
     for (std::size_t scene = 1; scene < bank.scenes.size(); ++scene)
         CHECK(bank.scenes[scene] == Pattern{});
     CHECK(bank.slicerLength == 16);
+}
+
+TEST_CASE("The lanes are in a fixed order, which kit maps, presets and the rank order index", "[groove]") {
+    CHECK(kLaneKeys == std::array<std::string_view, kDrumLaneCount>{"kick", "snare", "ghost", "clap", "hat", "openHat",
+                                                                    "percA", "percB"});
 }
 
 TEST_CASE("Pattern length helpers clamp bars and loop short lanes", "[groove]") {

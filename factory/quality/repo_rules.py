@@ -119,12 +119,6 @@ def tracked_files(root: Path = ROOT, vendored: bool = False) -> list[str]:
 
 
 PENDING_HARVEST: tuple[str, ...] = (
-    "products/cutline/docs/plans/2026-11-26-groove-model-1-foundation.md",
-    "products/cutline/docs/plans/2026-11-26-groove-model-2-cutover.md",
-    "products/cutline/docs/specs/2026-11-26-grid-design.md",
-    "products/cutline/docs/specs/2026-11-26-groove-model-design.md",
-    "products/cutline/docs/specs/2026-11-26-pattern-library-design.md",
-    "products/cutline/docs/specs/2026-11-26-play-design.md",
     "products/livecut-redux/docs/audit/1.0-listening.md",
     "products/livecut-redux/docs/releases/0.3.0-validation.md",
     "products/livecut-redux/docs/releases/0.4.0-validation.md",
