@@ -314,59 +314,55 @@ TEST_CASE ("Cutting never allocates memory", "[cutter]")
     CHECK (largestBlock >= expectedLargest);
 }
 
-TEST_CASE ("Rush, Loops and Tape's stops never allocate memory", "[cutter]")
-{
-    const auto program = GENERATE (0, 1, 2);
+TEST_CASE("Rush, Loops and Tape's stops never allocate memory", "[cutter]") {
+    const auto program = GENERATE(0, 1, 2);
     Cutter cutter;
-    cutter.prepare (sampleRate);
-    cutter.setUnitsPerBar (16);
+    cutter.prepare(sampleRate);
+    cutter.setUnitsPerBar(16);
     CutParameters params;
     params.maxPhraseBars = 4;
     params.rollBeats = 3.0;
     params.loopBars = 0.25;
     params.loopDepth = 3;
-    cutter.setParameters (params);
+    cutter.setParameters(params);
     if (program == 0)
-        cutter.setProcedure (Procedure::rush);
+        cutter.setProcedure(Procedure::rush);
     if (program == 1)
-        cutter.setProcedure (Procedure::loops);
-    if (program == 2)
-    {
+        cutter.setProcedure(Procedure::loops);
+    if (program == 2) {
         FractureParameters fracture;
         fracture.procedure = FractureProcedure::tapeCut;
         fracture.tape.layout = FractureParameters::Tape::Layout::stops;
         fracture.tape.stopDensity = 4.0f;
-        cutter.setFracture (fracture);
+        cutter.setFracture(fracture);
     }
     Host host;
-    Buffer buffer (256);
+    Buffer buffer(256);
 
     AllocationCounter allocations;
     bool sawUnfaded = false, sawReplay = false, sawStop = false;
     constexpr int buffers = 32 * 96000 / 256;
 
-    for (int i = 0; i < buffers; ++i)
-    {
+    for (int i = 0; i < buffers; ++i) {
         if (i == buffers / 2)
             host.beats += 7.3;
 
         if (i == 3 * buffers / 4)
             host.bpm = 90.0;
 
-        cutter.process (buffer.left.data(), buffer.right.data(), 256, host.timing(), host.position());
-        host.advance (256);
-        for (const auto& cut : cutter.currentCuts())
-        {
-            sawUnfaded = sawUnfaded || ! cut.fade;
+        cutter.process(buffer.left.data(), buffer.right.data(), 256, host.timing(), host.position());
+        host.advance(256);
+        for (const auto& cut : cutter.currentCuts()) {
+            sawUnfaded = sawUnfaded || !cut.fade;
             sawReplay = sawReplay || cut.loopLevel > 0;
             sawStop = sawStop || cut.tape == TapeMotion::stop;
         }
     }
 
-    CHECK (allocations.count() == 0);
-    CHECK (cutter.isCutting());
+    CHECK(allocations.count() == 0);
+    CHECK(cutter.isCutting());
     // Each program's own machinery ran: Rush's unfaded rolls, Loops' replays of its capture, Tape's brakes.
-    CHECK ((program == 0 ? sawUnfaded : program == 1 ? sawReplay : sawStop));
+    CHECK((program == 0 ? sawUnfaded : program == 1 ? sawReplay : sawStop));
 }
 
 TEST_CASE ("Bars too long for the recording buffer pass through untouched", "[cutter]")

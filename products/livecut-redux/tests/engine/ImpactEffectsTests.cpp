@@ -506,6 +506,28 @@ TEST_CASE ("Impact drive has the analytic constant limit and removes DC", "[impa
     }
 }
 
+TEST_CASE("Every drive mode plays the transfer its picture draws", "[impact]") {
+    using Mode = ImpactParameters::Drive::Mode;
+    for (const auto mode : {Mode::drive, Mode::wavefold, Mode::wrap, Mode::rectifier, Mode::bounce, Mode::asymTube}) {
+        ImpactParameters p;
+        p.drive.enabled = true;
+        p.drive.mode = mode;
+        p.drive.driveDb = 12.0f;
+        ImpactEffects effects;
+        effects.prepare(rate);
+        effects.setParameters(p);
+        effects.startCut({});
+        settle(effects);
+        float left = 0.2f, right = -0.2f;
+        effects.process(left, right);
+        effects.process(left = 0.2f, right = -0.2f);
+        const auto x = 0.2 * std::pow(10.0, 12.0 / 20.0);
+        CAPTURE(static_cast<int>(mode));
+        CHECK_THAT(left, WithinAbs(driveTransfer(mode, x), 0.001));
+        CHECK_THAT(right, WithinAbs(driveTransfer(mode, -x), 0.001));
+    }
+}
+
 TEST_CASE ("Impact enabled zero dB drive is nonlinear", "[impact]")
 {
     ImpactEffects effects;

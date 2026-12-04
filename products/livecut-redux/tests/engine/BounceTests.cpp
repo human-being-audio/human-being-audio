@@ -229,6 +229,7 @@ TEST_CASE ("Bounce is deterministic", "[bounce]")
     auto params = ordinaryMoves (0.4);
     params.ratchetChance = ratchetChance;
     params.halftimeChance = GENERATE (0.0, 0.15, 1.0);
+    params.straight = GENERATE(false, true);
     params.minAmp = 0.2f;
     params.maxAmp = 0.8f;
 

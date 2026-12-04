@@ -279,8 +279,7 @@ TEST_CASE ("Every Loops cut is a whole number of 64ths of a beat, with Straight 
                 }
 }
 
-TEST_CASE ("Only Loops sets a loop level", "[loops][layout]")
-{
+TEST_CASE("Only Loops sets a loop level, and no procedure moves a tape", "[loops][layout]") {
     STATIC_REQUIRE (sizeof (Cut) == 32);
     CutProc11 cutProc11;
     WarpCut warpCut;
@@ -295,8 +294,10 @@ TEST_CASE ("Only Loops sets a loop level", "[loops][layout]")
         Random random (11);
         for (int phrase = 0; phrase < 200; ++phrase)
             for (const auto& block : playPhrase (*procedure, random, params, unitsPerBar))
-                for (const auto& cut : block.cuts)
+                for (const auto& cut : block.cuts) {
                     CHECK (cut.loopLevel == 0);
+                    CHECK(cut.tape == TapeMotion::cycle);
+                }
     }
 }
 
