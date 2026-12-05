@@ -184,12 +184,12 @@ class BenefitTests(unittest.TestCase):
         files = dict(FILES, **{mac: dict(FILES[mac], is_uploaded=False),
                                windows: dict(FILES[windows], flagged_malicious_at="2026-12-04T03:11:20.000000Z")})
         del files[linux]
-        unfinished, flagged, unknown = self.judge(FakeStore(benefits={self.benefit_id: BENEFIT}, files=files))
+        unknown, unfinished, flagged = self.judge(FakeStore(benefits={self.benefit_id: BENEFIT}, files=files))
         self.assertEqual(unfinished, "Cutline: Cutline-1.1.0.pkg never finished uploading, so buyers can't "
                                      "download it. Deliver it again.")
         self.assertEqual(flagged, "Cutline: Polar flagged Cutline-1.1.0-windows-x64.exe as malicious on 2026-12-04, "
                                   "so buyers can't download it.")
-        self.assertEqual(unknown, f"Cutline: its benefit lists file {linux}, which Polar has no record of.")
+        self.assertEqual(unknown, "Cutline: its benefit lists 1 file Polar has no record of.")
 
     def test_a_benefit_with_nothing_to_download(self):
         files = BENEFIT["properties"]["files"]
@@ -208,7 +208,7 @@ class BenefitTests(unittest.TestCase):
     def test_a_benefit_polar_doesnt_have_doesnt_stop_the_others(self):
         mapping = {"cutline": "0f9d4f1e-0b5a-4f58-9a43-0c41ad7f0e2b", "edition-2026": self.benefit_id}
         problem, = self.judge(FakeStore(benefits={self.benefit_id: BENEFIT}), mapping)
-        self.assertRegex(problem, r"^Cutline: Polar can't read the benefit POLAR_BENEFITS names for `cutline`: .*404")
+        self.assertRegex(problem, r"^Cutline: Polar can't read the benefit POLAR_BENEFITS names for `cutline` \(answered 404\)\.$")
 
     def test_every_key_needs_a_benefit(self):
         problem, = store_watch.benefit_problems(polar(FakeStore()), {}, ["cutline"])
@@ -223,6 +223,33 @@ class BenefitTests(unittest.TestCase):
                 problem, = store_watch.benefit_problems(polar(fake), mapping, ["cutline", "edition-2027"])
                 self.assertIn(f"Polar refused the release token ({status})", problem)
                 self.assertEqual(len(fake.requests), 1)
+
+
+class PublicTests(unittest.TestCase):
+    def test_the_public_issue_names_no_polar_id_and_quotes_no_answer(self):
+        # The repository is public, and so are its issues and Actions logs.
+        ids = {MAPPING["cutline"], *FILES, *BENEFIT["properties"]["files"]}
+        said = b'{"error": "ResourceNotFound", "detail": "' + MAPPING["cutline"].encode() + b' is gone"}'
+        files = {file_id: dict(record, is_uploaded=False) for file_id, record in list(FILES.items())[1:]}
+
+        def answer(method, url, headers, body, timeout=None):
+            if url == SITE_URL:
+                raise OSError(f"reset while reading {MAPPING['cutline']}")
+            if "/benefits/" in url and MAPPING["cutline"] in url:
+                return 200, {}, json.dumps(BENEFIT).encode()
+            if "/files/" in url:
+                return FakeStore(files=files)(method, url, headers, body)
+            return 404, {}, said
+
+        env = {"POLAR_ACCESS_TOKEN": "polar_oat_secret", "POLAR_SERVER": "production",
+               "POLAR_BENEFITS": json.dumps(dict(MAPPING, lineage="0f9d4f1e-0b5a-4f58-9a43-0c41ad7f0e2b"))}
+        problems, notes = store_watch.watch(env, patient(answer), TODAY)
+        text = store_watch.report(problems) + "".join(notes)
+        self.assertIn("lists 1 file Polar has no record of", text)
+        self.assertIn("never finished uploading", text)
+        for secret in (*ids, env["POLAR_ACCESS_TOKEN"], "ResourceNotFound", "is gone", "reset while"):
+            self.assertNotIn(secret, text, "the store-watch issue names products and statuses, never Polar's ids "
+                                           "or its own words: say it through store_watch.plainly")
 
 
 class ExpiryTests(unittest.TestCase):
@@ -384,14 +411,13 @@ class WatchTests(unittest.TestCase):
     def test_a_site_that_cant_be_read_is_a_problem(self):
         fake = FakeStore(None, benefits={BENEFIT["id"]: BENEFIT})
         problems, _ = store_watch.watch(self.env, patient(fake), TODAY)
-        self.assertEqual(problems, [f"The site's store status at {SITE_URL} can't be read: "
-                                    "RuntimeError('it answered 404')"])
+        self.assertEqual(problems, [f"The site's store status at {SITE_URL} can't be read (answered 404)."])
 
     def test_an_answer_the_watch_doesnt_understand_is_a_problem_not_a_crash(self):
         site = copy.deepcopy(self.site)
         del site["items"]["cutline"]["product"]["prices"]
         problem, = store_watch.watch(self.env, patient(FakeStore(site, benefits={BENEFIT["id"]: BENEFIT})), TODAY)[0]
-        self.assertEqual(problem, f"The site's store status at {SITE_URL} can't be read: KeyError('prices')")
+        self.assertEqual(problem, f"The site's store status at {SITE_URL} can't be read (KeyError).")
 
     def test_a_passing_polar_failure_on_the_site_is_tried_again(self):
         fake = FakeStore(dict(self.site, polar=0), benefits={BENEFIT["id"]: BENEFIT})
@@ -418,8 +444,8 @@ class WatchTests(unittest.TestCase):
             raise OSError("connection reset")
 
         problems, _ = store_watch.watch(dict(self.env, POLAR_BENEFITS='{"cutline": "b1"}'), patient(silent), TODAY)
-        self.assertIn("Cutline: Polar didn't answer for the benefit POLAR_BENEFITS names for `cutline`: "
-                      "connection reset", problems)
+        self.assertIn("Cutline: Polar didn't answer for the benefit POLAR_BENEFITS names for `cutline` (OSError).",
+                      problems)
 
     def test_missing_release_settings_are_problems(self):
         env = dict(self.env, POLAR_ACCESS_TOKEN="", POLAR_BENEFITS="[]")
