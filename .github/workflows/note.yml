@@ -1,0 +1,46 @@
+name: Replace a store read-me note
+run-name: Replace the read-me note of ${{ inputs.benefit }}
+
+# Gives a Polar downloadables benefit the read-me note committed in factory/release/notes/<benefit>/
+# and archives the note of the same name it replaces, keeping every installer listed as it was.
+# Polar's dashboard form keeps only the files it loaded when it saves, so a benefit with many
+# installers must not be edited there. factory/release/README.md describes the flow.
+on:
+  workflow_dispatch:
+    inputs:
+      benefit:
+        description: The benefit's key in POLAR_BENEFITS, a paid product's slug or edition-<year>
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  replace:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment: release
+    # One queue for every job that writes a Polar benefit: see publish.yml.
+    concurrency:
+      group: studio-polar-benefits
+      queue: max
+    env:
+      BENEFIT: ${{ inputs.benefit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Replace the benefit's read-me note
+        env:
+          POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
+          POLAR_SERVER: ${{ vars.POLAR_SERVER }}
+          POLAR_BENEFITS: ${{ vars.POLAR_BENEFITS }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          [[ $BENEFIT =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::Expected a paid product's slug or edition-<year>"; exit 1; }
+          shopt -s nullglob
+          notes=(factory/release/notes/"$BENEFIT"/*)
+          (( ${#notes[@]} == 1 )) || { echo "::error::factory/release/notes/$BENEFIT must hold the one note to publish"; exit 1; }
+          python3 -m unittest discover -s factory/release
+          python3 factory/release/store.py note "$BENEFIT" "${notes[0]}"

@@ -3,6 +3,7 @@
     store.py deliver <product> FILE...
     store.py deliver-bundle [--edition YEAR] FILE...
     store.py open-edition YEAR
+    store.py note <product|edition-YEAR> FILE
 
 The All Plugins bundle sells in yearly editions, each with its own downloadables benefit; a paid
 product belongs to every edition from its firstEdition on. `deliver` uploads each FILE, a paid
@@ -11,8 +12,10 @@ product, so buyers of the product and of those editions see the new version in t
 portal. `deliver-bundle` uploads one edition's All Plugins installers (bundle.py; the edition on
 sale by default) to that edition's benefit only. `open-edition` fills a new edition's benefit with
 every installer its products' own buyers have: run it once after creating the edition in Polar,
-before it goes on sale. Earlier versions stay listed, and a file a target benefit already lists
-under the same name and SHA-256 (an earlier run that stopped part way) is not uploaded again.
+before it goes on sale. `note` replaces a benefit's read-me note with FILE, a .txt named as the
+note it replaces, archiving the old note and leaving every installer as it was. Earlier versions
+stay listed, and a file a target benefit already lists under the same name and SHA-256 (an earlier
+run that stopped part way) is not uploaded again.
 Reads POLAR_ACCESS_TOKEN (scopes files:write, benefits:read, benefits:write), POLAR_SERVER
 ("production"; anything else is the sandbox) and POLAR_BENEFITS, a JSON object mapping each paid
 product slug and each edition-<year> to its benefit id. Standard library only.
@@ -270,6 +273,44 @@ def open_edition(edition, polar, mapping):
     return file_ids
 
 
+def archived_ids(properties):
+    archived = properties.get("archived") or {}
+    return {file_id for file_id in properties.get("files") or [] if archived.get(file_id)}
+
+
+def note(key, path, polar, mapping):
+    """Replace the read-me note of the benefit POLAR_BENEFITS names `key`: add `path` and archive
+    every other listed, unarchived file of the same name. Polar hides an archived file from every
+    buyer, so all of them see only the new note. Nothing leaves the list and no other file changes.
+    Returns the note's Polar id and the ids it archived."""
+    path = Path(path)
+    if path.suffix != ".txt":
+        raise ValueError(f"{path.name}: a note is a .txt file, so no installer can share its name")
+    benefit_id, = require(mapping, [key])
+    before = polar.downloadables(benefit_id)
+    listed, archived = before.get("files") or [], archived_ids(before)
+    records = polar.files(listed)
+    namesakes = [file_id for file_id in listed
+                 if file_id not in archived and (records.get(file_id) or {}).get("name") == path.name]
+    if not namesakes:
+        raise ValueError(f"Benefit {benefit_id} lists no unarchived {path.name}: "
+                         "name the file as the note it replaces")
+    file_id, = upload_once([path], polar, [benefit_id])
+    polar.attach(benefit_id, [file_id])
+    stale = [namesake for namesake in namesakes if namesake != file_id]
+    if stale:
+        properties = polar.downloadables(benefit_id)
+        polar.call("PATCH", f"/benefits/{benefit_id}", {
+            "type": "downloadables",
+            "properties": {"files": properties.get("files") or [],
+                           "archived": (properties.get("archived") or {}) | dict.fromkeys(stale, True)}})
+    after = polar.downloadables(benefit_id)
+    if set(after.get("files") or []) != set(listed) | {file_id} or archived_ids(after) != archived | set(stale):
+        raise RuntimeError(f"Benefit {benefit_id}'s files are not its earlier files with {path.name} replaced: "
+                           "another write may have changed them")
+    return file_id, stale
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -280,9 +321,27 @@ def main():
     bundled.add_argument("--edition", type=int, default=release.EDITION)
     bundled.add_argument("files", nargs="+", type=Path)
     commands.add_parser("open-edition").add_argument("edition", type=int)
+    readme = commands.add_parser("note")
+    readme.add_argument("key", help="a paid product's slug or edition-<year>")
+    readme.add_argument("file", type=Path)
     args = parser.parse_args()
     mapping = json.loads(os.environ.get("POLAR_BENEFITS") or "{}")
     polar = Polar(os.environ.get("POLAR_ACCESS_TOKEN"), os.environ.get("POLAR_SERVER", "sandbox"))
+    if args.command == "note":
+        benefit_id, = require(mapping, [args.key])
+        before = polar.downloadables(benefit_id)
+        file_id, stale = note(args.key, args.file, polar, mapping)
+        after = polar.downloadables(benefit_id)
+        for when, properties in (("Before", before), ("After", after)):
+            files = properties.get("files") or []
+            print(f"{when}: benefit {benefit_id} lists {len(files)} files, "
+                  f"{len(files) - len(archived_ids(properties))} of them active", file=sys.stderr)
+        records = polar.files([file_id, *stale])
+        for listed, state in ([file_id], "active"), (stale, "archived"):
+            for record_id in listed:
+                print(f"{state}: {records[record_id]['name']}, Polar file {record_id}, "
+                      f"{records[record_id].get('size')} bytes", file=sys.stderr)
+        return
     if args.command == "open-edition":
         file_ids = open_edition(args.edition, polar, mapping)
         print(f"{bundle.title(args.edition)}: {len(file_ids)} installers from its products", file=sys.stderr)

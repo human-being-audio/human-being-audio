@@ -4,6 +4,7 @@ import http.server
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import threading
 import unittest
@@ -42,7 +43,8 @@ class FakePolar:
         if method == "POST" and path == "/files/":
             file_id = f"file-{len(self.uploads) + 1}"
             self.uploads[file_id] = payload
-            self.files[file_id] = {"name": payload["name"], "is_uploaded": False, "checksum_sha256_hex": None,
+            self.files[file_id] = {"name": payload["name"], "size": payload["size"], "is_uploaded": False,
+                                   "checksum_sha256_hex": None,
                                    "checksum_sha256_base64": payload["checksum_sha256_base64"]}
             parts = [dict(p, url=f"https://s3.test/{file_id}?part={p['number']}",
                           headers={"x-amz-checksum-sha256": p["checksum_sha256_base64"]})
@@ -68,6 +70,7 @@ class FakePolar:
         if method == "PATCH":
             self.benefits[benefit_id] = payload
             self.benefit_files[benefit_id] = list(payload["properties"]["files"])
+            self.archived[benefit_id] = dict(payload["properties"].get("archived") or {})
             return 200, {}, b"{}"
         return 404, {}, b"not found"
 
@@ -272,16 +275,35 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(fake.uploads, {})
         self.assertEqual(fake.benefit_files["benefit-product"], ["same"])
 
-    def test_publishing_bundling_and_opening_editions_share_one_queue(self):
-        root = release.ROOT / ".github/workflows"
-        for name, job in (("publish.yml", "publish"), ("bundle.yml", "deliver"), ("edition.yml", "open")):
-            text = (root / name).read_text()
-            block = text[text.index(f"\n  {job}:\n"):]
-            block = block[:block.index("\n    steps:")]
-            with self.subTest(workflow=name):
-                self.assertIn("group: studio-polar-benefits", block)
-                self.assertIn("queue: max", block)
-                self.assertNotIn("cancel-in-progress: true", block)
+    def test_every_job_that_runs_store_py_waits_in_one_queue(self):
+        jobs = {}
+        for workflow in sorted((release.ROOT / ".github/workflows").glob("*.yml")):
+            text = workflow.read_text()
+            body = text[text.index("\njobs:\n"):]
+            for match in re.finditer(r"\n  ([\w-]+):\n(.*?)(?=\n  [\w-]+:\n|\Z)", body, re.S):
+                if "factory/release/store.py" in match[2]:
+                    jobs[workflow.name, match[1]] = match[2][:match[2].index("\n    steps:")]
+        self.assertLessEqual({("publish.yml", "publish"), ("bundle.yml", "deliver"), ("edition.yml", "open"),
+                              ("note.yml", "replace")}, set(jobs))
+        for (name, job), header in jobs.items():
+            with self.subTest(workflow=name, job=job):
+                for line in ("group: studio-polar-benefits", "queue: max"):
+                    self.assertIn(line, header, "Polar replaces a benefit's whole file list on each write, so a "
+                                  "job that runs store.py waits in the one queue: concurrency: group: "
+                                  "studio-polar-benefits, queue: max")
+                self.assertNotIn("cancel-in-progress: true", header)
+
+    def test_each_note_is_one_text_file_in_a_folder_named_for_its_benefit(self):
+        # note.yml replaces the note of the benefit it is given with the one file in its folder.
+        folders = sorted((release.ROOT / "factory/release/notes").iterdir())
+        self.assertIn(EDITION, [folder.name for folder in folders])
+        paid = [slug for slug, settings in release.PRODUCTS.items() if settings["tier"] == "paid"]
+        for folder in folders:
+            with self.subTest(folder=folder.name):
+                self.assertTrue(folder.name in paid or store.EDITION_KEY.fullmatch(folder.name),
+                                "Name a notes folder for its POLAR_BENEFITS key: a paid product's slug or "
+                                "edition-<year>")
+                self.assertEqual([path.suffix for path in folder.iterdir()], [".txt"])
 
     def test_installers_leave_github_only_after_a_production_delivery(self):
         text = (release.ROOT / ".github/workflows/publish.yml").read_text()
@@ -385,6 +407,109 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(store.Polar("t", "").api, "https://sandbox-api.polar.sh/v1")
         with self.assertRaises(ValueError):
             store.Polar("", "production")
+
+
+class NoteTests(unittest.TestCase):
+    """A benefit's read-me note is replaced by adding the new one and archiving the one it replaces:
+    nothing is ever taken off the list, and no installer changes."""
+
+    NAME = "All Plugins 2027 - read me.txt"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.note = self.dir / self.NAME
+        self.note.write_bytes(b"All Plugins 2027 by Human Being Audio\n")
+        self.mapping = {EDITION: "benefit-edition"}
+        self.installers = release.assets(bundle.stem("2026.12.2", YEAR))
+        uploaded = {"is_uploaded": True, "checksum_sha256_hex": "0" * 64}
+        self.records = {
+            "older-note": dict(uploaded, name=self.NAME, size=890),
+            "note": dict(uploaded, name=self.NAME, size=919),
+            "macos": dict(uploaded, name=self.installers["macos"]),
+            "windows": dict(uploaded, name=self.installers["windows"]),
+            "linux": dict(uploaded, name=self.installers["linux"]),
+            "old-macos": dict(uploaded, name=self.installers["macos"].replace("2026.12.2", "2026.12.1")),
+            "other-note": dict(uploaded, name="Cutline - source code and licence.txt"),
+        }
+        self.listed = ["older-note", "note", "macos", "windows", "linux", "old-macos", "other-note"]
+        self.archived = {"older-note": True, "old-macos": True}
+
+    def fake(self, listed=None):
+        return FakePolar(benefit_files={"benefit-edition": list(listed or self.listed)},
+                         archived={"benefit-edition": dict(self.archived)}, files=self.records)
+
+    def test_a_new_note_archives_the_one_it_replaces_and_nothing_else(self):
+        fake = self.fake()
+        polar = store.Polar("t", "sandbox", send=fake)
+        self.assertEqual(store.note(EDITION, self.note, polar, self.mapping), ("file-1", ["note"]))
+        self.assertEqual(fake.uploads["file-1"]["name"], self.NAME)
+        self.assertEqual(fake.benefit_files["benefit-edition"], self.listed + ["file-1"])
+        self.assertEqual(fake.archived["benefit-edition"], {"older-note": True, "old-macos": True, "note": True})
+
+    def test_a_note_that_replaces_nothing_uploads_nothing(self):
+        stray = self.dir / "All Plugins 2028 - read me.txt"
+        stray.write_bytes(b"x")
+        only_archived = [file_id for file_id in self.listed if file_id != "note"]
+        for path, listed, mapping in ((stray, None, self.mapping), (self.note, only_archived, self.mapping),
+                                      (self.note, None, {PAID: "benefit-product"})):
+            fake = self.fake(listed)
+            polar = store.Polar("t", "sandbox", send=fake)
+            with self.subTest(note=path.name, listed=listed, mapping=mapping), self.assertRaises(ValueError):
+                store.note(EDITION, path, polar, mapping)
+            self.assertFalse([url for method, url, *_ in fake.requests if method != "GET"])
+
+    def test_only_a_text_note_is_taken(self):
+        # A file named as an installer would archive that installer.
+        installer = self.dir / self.installers["macos"]
+        installer.write_bytes(b"x")
+        fake = self.fake()
+        polar = store.Polar("t", "sandbox", send=fake)
+        with self.assertRaisesRegex(ValueError, r"\.txt"):
+            store.note(EDITION, installer, polar, self.mapping)
+        self.assertEqual(fake.requests, [])
+
+    def test_a_rerun_after_the_archive_write_failed_finishes_it(self):
+        fake = self.fake()
+        patches = []
+
+        def archive_fails_once(method, url, headers, body):
+            if method == "PATCH":
+                patches.append(url)
+                if len(patches) == 2:
+                    return 502, {}, b"bad gateway"
+            return fake(method, url, headers, body)
+
+        polar = store.Polar("t", "sandbox", send=archive_fails_once)
+        with self.assertRaisesRegex(RuntimeError, "502"):
+            store.note(EDITION, self.note, polar, self.mapping)
+        self.assertEqual(fake.benefit_files["benefit-edition"], self.listed + ["file-1"])
+        self.assertEqual(fake.archived["benefit-edition"], self.archived)
+        self.assertEqual(store.note(EDITION, self.note, polar, self.mapping), ("file-1", ["note"]))
+        self.assertEqual(store.note(EDITION, self.note, polar, self.mapping), ("file-1", []))
+        self.assertEqual(list(fake.uploads), ["file-1"])
+        self.assertEqual(fake.benefit_files["benefit-edition"], self.listed + ["file-1"])
+        self.assertEqual(fake.archived["benefit-edition"], {"older-note": True, "old-macos": True, "note": True})
+
+    def test_a_write_that_changes_anything_else_stops_the_run(self):
+        rivals = {"drops an installer": lambda fake: fake.benefit_files["benefit-edition"].remove("linux"),
+                  "archives an installer": lambda fake: fake.archived["benefit-edition"].update(windows=True)}
+        for rival_name, rival in rivals.items():
+            fake = self.fake()
+            patches = []
+
+            def rival_writes_last(method, url, headers, body):
+                result = fake(method, url, headers, body)
+                if method == "PATCH":
+                    patches.append(url)
+                    if len(patches) == 2:
+                        rival(fake)
+                return result
+
+            polar = store.Polar("t", "sandbox", send=rival_writes_last)
+            with self.subTest(rival=rival_name), self.assertRaisesRegex(RuntimeError, "another write"):
+                store.note(EDITION, self.note, polar, self.mapping)
 
 
 class HttpErrorTests(unittest.TestCase):

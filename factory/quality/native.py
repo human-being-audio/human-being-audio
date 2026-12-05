@@ -174,7 +174,8 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
             p.startswith(("factory/", "design/studio/")) or "/docs/releases/" in p or
             (p.startswith("products/") and len(Path(p).parts) == 3 and p.endswith("/CMakeLists.txt")) or
             p in {".github/workflows/factory.yml", ".github/workflows/release.yml", ".github/workflows/bundle.yml",
-                  ".github/workflows/publish.yml", ".github/workflows/edition.yml"} for p in paths) or any(
+                  ".github/workflows/publish.yml", ".github/workflows/edition.yml",
+                  ".github/workflows/note.yml"} for p in paths) or any(
             p.startswith(SHOWCASE_SOURCES) for p in cross_platform - shared_tests):
         jobs.append("factory")
     return {"products": ubuntu, "macos": longest_first(macos), "windows": windows,
