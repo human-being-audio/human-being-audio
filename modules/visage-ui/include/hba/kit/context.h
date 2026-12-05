@@ -50,7 +50,6 @@ struct Context {
 
     float px(float designPixels) const { return designPixels * scale; }
 
-    // ---- Modulation ------------------------------------------------------------------------
     // Controls a carried source can land on.
     struct ModTarget {
         visage::Frame* frame = nullptr;
@@ -95,7 +94,6 @@ struct Context {
                    : nullptr;
     }
 
-    // ---- Hooks the product's editor provides -----------------------------------------------
     // Type a value or a name over a frame: one shared text field at `anchor`'s local bounds.
     std::function<void(visage::Frame& anchor, float x, float y, float w, float h, const std::string& text,
                        float designSize, std::function<void(const std::string&)> commit)>

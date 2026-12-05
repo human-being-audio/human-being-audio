@@ -11,9 +11,6 @@ constexpr float kGap = 8.0f;       // design px between pads
 constexpr float kDragStart = 5.0f; // design px of travel before a press becomes a drag
 } // namespace
 
-// ---------------------------------------------------------------------------------------------
-// AuditionPads
-
 AuditionPads::AuditionPads(Context& context, std::vector<Pad> pads, std::function<void(int, float)> strike,
                            std::function<void(int)> release, std::function<float(int)> level)
     : context_(context), pads_(std::move(pads)), strike_(std::move(strike)), release_(std::move(release)),
@@ -224,9 +221,6 @@ void AuditionPads::focusChanged(bool focused, bool clicked) {
     }
     redraw();
 }
-
-// ---------------------------------------------------------------------------------------------
-// DragOut
 
 DragOut::DragOut(Context& context, std::string label, std::function<Status()> status, std::function<void()> render,
                  std::function<void()> drag)
