@@ -27,6 +27,8 @@
 namespace dt {
 
 inline constexpr int kScopePoints = 256;
+// The time the scopes cover after a hit: the live capture, the phase search and the picture all share it.
+inline constexpr double kScopeWindowSec = 0.180;
 inline constexpr int kKitSlots = 4;
 inline constexpr int kMaxSeqSteps = 32;
 inline constexpr int kMacroCount = 8;
@@ -86,7 +88,6 @@ enum class ParamId : std::uint8_t {
     tight,
     force,
 
-    // CORE
     coreTopology,
     startPhase,
     harm2,
@@ -100,7 +101,6 @@ enum class ParamId : std::uint8_t {
     cavityQ,
     pitchDepth,
 
-    // IMPACT
     beaterType,
     beaterHard,
     beaterTone,
@@ -114,7 +114,6 @@ enum class ParamId : std::uint8_t {
     noiseDecayMs,
     clickWavMix,
 
-    // SHAPE
     subLevel,
     bodyLevel,
     clickLevel,
@@ -128,7 +127,6 @@ enum class ParamId : std::uint8_t {
     boxZeroPhase,
     airWidth,
 
-    // MASTER & SUB-LINK
     phaseRotate,
     disperseAmt,
     disperseHz,
@@ -137,7 +135,6 @@ enum class ParamId : std::uint8_t {
     limitOn,
     humanize,
 
-    // COMPOSE
     activeSlot,
     slotMorph,
     seqRun,
@@ -209,7 +206,6 @@ inline constexpr std::array<std::string_view, 4> activeSlot{"A \xc2\xb7 Main", "
                                                             "D \xc2\xb7 Sub"};
 inline constexpr std::array<std::string_view, 2> seqSteps{"16", "32"};
 inline constexpr std::array<std::string_view, 3> seqRate{"1/16", "1/16T", "1/32"};
-// The same words as Strike Body.
 inline constexpr std::array<std::string_view, 2> keyTrack{"Kit", "Chromatic"};
 inline constexpr std::array<std::string_view, 3> chokeMode{"Mono", "Split Sub", "Poly 4"};
 inline constexpr std::array<std::string_view, 3> headroomMode{"Zero", "Schroeder", "Peak-Min"};
@@ -301,7 +297,7 @@ constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view nam
 } // namespace detail
 
 namespace detail {
-// Order must match ParamId (checked below). Timing: `hit` is read when a voice starts, `sample` every sample
+// Timing: `hit` is read when a voice starts, `sample` every sample
 // per voice, `block` by the shared bus after the voices (following the newest voice's sources).
 constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
     using P = ParamId;
@@ -436,7 +432,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParamSpecs = detail::makePa
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParamSpecs[static_cast<std::size_t>(id)]; }
 
-// The table is checked at compile time: a bad entry fails the build.
 namespace detail {
 constexpr int automatableCount() {
     int n = 0;

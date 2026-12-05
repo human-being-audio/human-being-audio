@@ -51,7 +51,6 @@ struct ModSourceInfo {
     bool perHit = false;  // each voice has its own value (set or restarted by its hit)
 };
 
-// The polarity table the engine and the editor both read.
 inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
     {"Off", false, false},
     {"Env 1", true, true},
@@ -130,7 +129,7 @@ static_assert(modDestInfo(*modDestFor(ParamId::force)).reach == 1.0 &&
 using ModRoute = hba::core::ModRoute<ModSource, ModDest>;
 // Sixteen slots: the default routes take three, leaving the macros and the player room.
 inline constexpr int kModSlotCount = 16;
-// What every factory preset leaves free for the player (its macros' routes are written by tools/assign_macros.py).
+// What every factory preset leaves free for the player.
 inline constexpr int kFreeSlotsInFactoryPresets = 3;
 using ModRoutes = std::array<ModRoute, kModSlotCount>;
 // The macros' names, the preset's or the user's.
@@ -183,8 +182,7 @@ inline Params modulated(const Params& params, const ModRoutes& routes, const Mod
     return hba::core::modulatedParams(params, kModDests, modSums(routes, sources));
 }
 
-// The velocity of every hit Datum strikes for itself: Strike, the pictures, the WAV export, the hit picture, the
-// Sub-Link solver's default and auto-align. One value, so the WAV dragged out is the hit the editor shows.
+// The velocity of every hit Datum strikes for itself. One value, so the WAV dragged out is the hit the editor shows.
 inline constexpr float kFullVelocity = 1.0f;
 
 // Sources as they sit at a hit's first sample before anything moves: the hit's velocity and note, the

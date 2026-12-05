@@ -28,8 +28,7 @@ using hba::kit::GridLine;
 using hba::kit::Trace;
 using Look = Trace::Look;
 
-// The engine's scope window (TelemetrySnapshot::kickScope): 256 signed peaks over the 180 ms after a hit.
-constexpr float kScopeMs = 180.0f;
+constexpr float kScopeMs = static_cast<float>(kScopeWindowSec * 1000.0);
 
 // The geometry, in design pixels of the 411-high stage. The hit's region is reserved for the shared picture.
 constexpr float kHitX = 60.0f, kHitY = 52.0f, kHitW = 820.0f, kHitH = 292.0f;

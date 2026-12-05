@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The kick's formulas: what the engine computes and what the editor's pictures draw, from one definition
-// ("one table, two readers"). The engine calls these on the audio thread; the truth tests probe the engine's
-// own objects against them.
+// ("one table, two readers"). The engine calls these on the audio thread.
 #pragma once
 
 #include "dt/nonblocking.h"
@@ -22,8 +21,6 @@ namespace dt::kick {
 
 using hba::dsp::kPi;
 using hba::dsp::kTwoPi;
-
-// ---- The pitch and amplitude envelopes ---------------------------------------------------------------
 
 // The pitch sweep's depth in octaves at the top of the pitch curve: Pitch depth sets its range, Punch how far
 // up it starts, Force (velocity's default route) scales it.
@@ -104,8 +101,6 @@ inline double envelope(const hba::dsp::PreparedEnvelope& ampCurve, double timeSe
     return std::min(1.8, amp * regionGain(timeSec * 1000.0, attack, body, tail));
 }
 
-// ---- The hit ------------------------------------------------------------------------------------------
-
 // The hit's length: Length x the kit slot's length x Humanize's spread x (1 - 0.42 Tight), kept within
 // 38 ms..1.4 s (before Zero-X).
 constexpr double hitLengthSec(double lengthMs, double slotLength, double humanizeScale, double tight) noexcept {
@@ -143,8 +138,6 @@ inline double baseHz(double tuneHz, double semitones, double humanizePitch) noex
 
 // The box cut's depth as played: Box cut plus 2.5 dB x Tight.
 constexpr double boxCutDepthDb(double boxCutDb, double tight) noexcept { return boxCutDb + 2.5 * tight; }
-
-// ---- The core's three bands ---------------------------------------------------------------------------
 
 // How much of the fundamental's sweep goes to Body rather than the pure Sub: 0 at or below 1.15 x the base
 // pitch, 1 from 2.55 x up.
@@ -222,8 +215,6 @@ constexpr double cavityQ(double cavity) noexcept { return 1.4 + 7.5 * cavity; }
 constexpr double cavityMix(double cavity) noexcept { return 0.42 * cavity; }
 constexpr double cavityFeedback(double cavity) noexcept { return 0.25 * cavity; }
 
-// ---- Filters (TPT state-variable, exact at the rate they run) --------------------------------------------
-
 // A TPT SVF's response at `hz` for a filter at `fc` (Q `q`) running at `fs`: its analogue prototype read at the
 // bilinear ratio tan(pi f / fs) / tan(pi fc / fs).
 inline std::complex<double> svfS(double hz, double fc, double fs) noexcept {
@@ -244,8 +235,6 @@ inline std::complex<double> svfHighpass(double hz, double fc, double q, double f
     return (s * s) / (s * s + s / q + 1.0);
 }
 inline double gainDb(std::complex<double> h) noexcept { return 20.0 * std::log10(std::max(1.0e-12, std::abs(h))); }
-
-// ---- The impact layer -------------------------------------------------------------------------------
 
 // Decay times are times to -60 dB; the engine plays exp(-t / tau) with tau = time / ln(1000), and stops at the
 // time (where the layer is 60 dB down) or at the hit's end, whichever comes first.
@@ -337,8 +326,6 @@ inline double noiseRateScale(double fs) noexcept DT_NONBLOCKING { return std::sq
 // carrier, index 4.8 x depth x the decay, level 0.72 x depth.
 constexpr double fmCarrierRatio(double fmEnv) noexcept { return 1.8 + 3.2 * fmEnv; }
 
-// ---- The box cut ----------------------------------------------------------------------------------
-
 // Zero-phase box: each partial is turned down by a bell 0.42 octave wide (sigma) around Box tune, by `depthDb`
 // at its centre, as its frequency passes through: a gain on the partials, with no phase shift. The factor at
 // `freqHz`.
@@ -361,8 +348,6 @@ inline double boxCutGainDb(double hz, double boxHz, double depthDb, bool zeroPha
     return zeroPhase ? hba::dsp::gainToDb(zeroPhaseDip(hz, boxHz, depthDb))
                      : gainDb(minPhaseBox(hz, boxHz, depthDb, fs));
 }
-
-// ---- Master ---------------------------------------------------------------------------------------
 
 // The phase rotator: two chains of four first-order all-passes (poles in Hz below); the output is
 // cos(a) x I + sin(a) x Q, where the Q chain lags the I chain by about 90 degrees. So the rotation is relative
@@ -444,8 +429,6 @@ inline double ceilingTransfer(double x, double ceilingDb, bool limitOn) noexcept
     const auto c = ceiling(ceilingDb, limitOn);
     return hba::dsp::softClip(x, c.knee, c.bound);
 }
-
-// ---- The hit picture's lines (when each part of the hit ends) ---------------------------------------------
 
 inline constexpr double kMinus60 = 1.0e-3; // -60 dB as an amplitude ratio
 

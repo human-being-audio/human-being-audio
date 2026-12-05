@@ -21,9 +21,6 @@ int activeSlot(const Context& ctx) {
     return std::clamp(static_cast<int>(std::lround(ctx.model.get(ParamId::activeSlot))), 0, kKitSlots - 1);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The steps.
-
 class StepGrid final : public visage::Frame, public Live {
   public:
     explicit StepGrid(Context& ctx) : ctx_(ctx) {
@@ -179,9 +176,6 @@ class StepGrid final : public visage::Frame, public Live {
     int steps_ = 16, playhead_ = -1, active_ = 0;
     bool painting_ = false;
 };
-
-// ---------------------------------------------------------------------------------------------
-// The kit's slots.
 
 struct Field {
     const char* name;

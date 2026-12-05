@@ -45,7 +45,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     using hba::kit::Model::param;
     using hba::kit::Model::set;
 
-    // ---- Datum's typed interface (the plugin and the harness implement this) -----------------
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
     // A discrete step (wheel notch, arrow key): a burst on one control is one undo step.
@@ -108,7 +107,7 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     virtual void clearClickSample() {}
 
     // Sub-Link's Match: one undo step that sets Start phase to line the last hit up with the sidechain's bass, as
-    // that hit was struck (its slot, note and velocity). (Tune to root is the editor's: ui/src/played.h tuneForRoot.)
+    // that hit was struck (its slot, note and velocity).
     virtual void matchSubLinkPhase() = 0;
 
     // The drag-out corners: a WAV of one hit or of the pattern's loop, rendered off the audio thread, and the
@@ -130,7 +129,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     // gesture. Call it before beginning that parameter's gesture.
     std::function<void(ParamId)> settle;
 
-    // ---- The studio kit's interface, forwarded to the typed one above ------------------------
     int paramCount() const final { return static_cast<int>(kParamCount); }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final { return get(static_cast<ParamId>(id)); }

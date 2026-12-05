@@ -48,8 +48,6 @@ using hba::kit::Trace;
 using Look = hba::kit::Trace::Look;
 using Page = hba::kit::PageOf<Context>;
 
-// ---- Small helpers -------------------------------------------------------------------------------
-
 std::string choiceOf(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
 int choiceIndex(const Context& ctx, ParamId id) { return static_cast<int>(std::lround(ctx.model.get(id))); }
 
@@ -133,9 +131,6 @@ void stationTabs(Page& p, Context& ctx, Focus f, std::vector<std::string> items)
 // The frequency axis' grid for a log plot that may start below 50 Hz.
 std::vector<GridLine> freqLines(float lo, float hi) { return hba::kit::frequencyLines(lo, hi); }
 
-// ---------------------------------------------------------------------------------------------
-// Play: how hits take voices and keys, the slots that strike it, and the kick's main moves.
-
 std::unique_ptr<Page> playPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "PLAY", [] { return std::string("Play"); });
     Page& p = *page;
@@ -173,9 +168,6 @@ std::unique_ptr<Page> playPage(Context& ctx) {
     p.setRole("Tune it to the track's key first; Length and Tight set how it sits in the groove.");
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Core: the fundamental's pitch sweep, with the partials or modes the core adds over it.
 
 constexpr std::array<std::string_view, 3> kCoreTabs{"SWEEP", "PARTIALS", "CURVES"};
 std::vector<std::string> coreTabs() {
@@ -528,9 +520,6 @@ std::unique_ptr<Page> coreCurvesPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Impact: the beater's partials through its tone filter, and the noise band.
-
 std::vector<std::string> impactTabs() { return {"BEATER", "NOISE"}; }
 
 // The magnitude of one sine cycle `widthMs` long at `f`, relative to its value at its own frequency.
@@ -742,9 +731,6 @@ std::unique_ptr<Page> noisePage(Context& ctx) {
     p.setRole("Noise gives the attack air and grit; a sample layers your own.");
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Shape: the three bands and the envelope's regions, the shaper, the box cut.
 
 std::vector<std::string> shapeTabs() { return {"BALANCE", "SHAPER", "BOX CUT"}; }
 
@@ -1050,9 +1036,6 @@ std::unique_ptr<Page> boxPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Master: the rotator and the disperser, then the output and its ceiling.
-
 std::vector<std::string> masterTabs() { return {"PHASE", "OUTPUT"}; }
 
 std::unique_ptr<Page> phasePage(Context& ctx) {
@@ -1088,7 +1071,7 @@ std::unique_ptr<Page> phasePage(Context& ctx) {
         (*traces)[1].set(curve(deg), 0.0f, 1.0f);
         (*traces)[1].draw(canvas, g, Look::light);
         (void)rotor;
-        // Founder's call pending: 0 degrees bypasses the rotator, so the first degree also adds its chain's phase.
+        // 0 degrees bypasses the rotator, so the first degree also adds its chain's phase.
         hba::kit::drawCaption(canvas, g,
                               kick::rotatorActive(deg) ? "Rotator  \xc2\xb7  any angle adds its chain's phase"
                                                        : "Rotator  \xc2\xb7  bypassed at 0\xc2\xb0");
@@ -1111,8 +1094,8 @@ std::unique_ptr<Page> phasePage(Context& ctx) {
     turn.follow = false; // the phase there wraps round: a drag turns the angle by how far it goes
     rotor.addHandle(std::move(turn));
 
-    // The disperser: how long each frequency is delayed, and (the founder's call pending) how its dry/wet mix
-    // dips the level, which an all-pass alone would not.
+    // The disperser: how long each frequency is delayed, and how its dry/wet mix dips the level, which an all-pass
+    // alone would not.
     // Its scale reaches past the most the tune can delay (at full amount), in 2 ms steps; a drag keeps the scale
     // it started on, so moving the tune never rescales the plot under the pointer.
     const auto frozen = std::make_shared<std::pair<double, Axis>>(-1.0, Axis{});
@@ -1279,9 +1262,6 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Compose: the kit's four slots and the pattern that plays them.
-
 void loadGroove(Context& ctx, int which) {
     auto pat = ctx.model.pattern();
     for (auto& st : pat.steps)
@@ -1355,9 +1335,6 @@ std::unique_ptr<Page> composePage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Motion: the envelopes and the LFO (drawn curves, with the shape shelf), the matrix and the responses.
-
 std::unique_ptr<Page> envelopePage(Context& ctx, int index) {
     const std::string name = std::string(kModulatorNames[static_cast<std::size_t>(index)]);
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  " + name, [name] { return name; });
@@ -1423,7 +1400,7 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
     Page& p = *page;
     auto* editor = p.adopt(hba::kit::makeMatrixEditor(ctx));
-    p.place(*editor, kCentreX, 40.0f, kRightX + kRightW - kCentreX, 232.0f); // under its caption, as Valence's
+    p.place(*editor, kCentreX, 40.0f, kRightX + kRightW - kCentreX, 232.0f); // under its caption
     auto& responses = p.own<hba::kit::TextButton>(ctx, "Responses", [&ctx] {
         if (ctx.openMapping)
             ctx.openMapping(hba::kit::kNoSource, -1);
