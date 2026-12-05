@@ -258,9 +258,6 @@ void carryCancel(Context& ctx) {
     ctx.dropTarget = -1;
 }
 
-// ---------------------------------------------------------------------------------------------
-// SourceStrip
-
 SourceStrip::SourceStrip(Context& context, std::vector<int> sources) : context_(context) {
     for (int source : sources) {
         Chip chip;
@@ -470,9 +467,6 @@ void SourceStrip::endCarry() {
     if (hover_ < 0)
         context_.hoverSource = kNoSource;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The line from a source to the pointer while it is carried.
 
 namespace {
 class ModOverlay final : public Panel {

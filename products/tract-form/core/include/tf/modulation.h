@@ -133,8 +133,8 @@ struct ModulationState {
     // Sync, the note's for Retrig and Envelope) and seconds for the free ones (the free-running clock for
     // Free, the note's for Free R).
     std::array<double, kModCount> modClock{};
-    std::array<float, kModSourceCount> source{}; // every source's value
-    std::array<float, kModSlotCount> route{};    // each route's send now (routeSend)
+    std::array<float, kModSourceCount> source{};
+    std::array<float, kModSlotCount> route{}; // each route's send now (routeSend)
     // Every parameter as played: smoothed, routes applied, degrees wrapped into range.
     std::array<float, kParamCount> effective{};
 };
@@ -181,8 +181,8 @@ inline ModSourceValues restingSources(const Params& params, double velocity = 1.
     return s;
 }
 
-// The default patch's routes (Coupled Reese): the modulators on the 1.x lanes' targets (Mod 1 turns the
-// voices' phases opposite ways), the expression 1.x wired in (velocity, wheel, pressure, slide), and the
+// The default patch's routes (Coupled Reese): the modulators (Mod 1 turns the
+// voices' phases opposite ways), the expression wiring (velocity, wheel, pressure, slide) and the
 // eight macros. Each factory preset has its own eight (tools/assign_macros.py).
 ModRoutes defaultRoutes() noexcept;
 MacroNames defaultMacroNames() noexcept;

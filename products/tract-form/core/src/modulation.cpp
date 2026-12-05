@@ -16,7 +16,7 @@ ModRoute route(ModSource source, ParamId param, float amount) { return {source, 
 ModRoutes defaultRoutes() noexcept {
     using S = ModSource;
     using P = ParamId;
-    // The 1.x Vel sens (0.35) as routes: full velocity adds 1.5 x 0.35 octave of Reach and 0.25 x 0.35 of
+    // Velocity routes: full velocity adds 1.5 x 0.35 octave of Reach and 0.25 x 0.35 of
     // Drive, so Reach and Drive sit that much lower for a velocity-0 note.
     constexpr float kVelSens = 0.35f;
     const std::array<ModRoute, 23> list{{

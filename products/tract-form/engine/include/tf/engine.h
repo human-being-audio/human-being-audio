@@ -52,7 +52,7 @@ public:
     void prepare(double sampleRate, int maxBlockSize, int oversampling);
     void reset() noexcept TF_NONBLOCKING;
     int latencySamples() const noexcept TF_NONBLOCKING;
-    int oversamplingFactor() const noexcept TF_NONBLOCKING;  // the factor in use
+    int oversamplingFactor() const noexcept TF_NONBLOCKING;
 
     void noteOn(int midiNote, float velocity = 1.0f) noexcept TF_NONBLOCKING;
     void noteOff(int midiNote) noexcept TF_NONBLOCKING;

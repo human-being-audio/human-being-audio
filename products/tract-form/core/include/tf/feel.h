@@ -62,8 +62,7 @@ inline float feedbackRadians(float amount) {
 }
 
 // Squash's static curve: gain in dB for a band at `levelDb` and amount `a` (0..1). Downward above a
-// threshold, upward below another, nothing in between and nothing at the noise floor. The engine's
-// three bands run it; the Output page draws it.
+// threshold, upward below another, nothing in between and nothing at the noise floor.
 inline double squashGainDb(double levelDb, double a) noexcept {
     if (a <= 0.0)
         return 0.0;
@@ -92,10 +91,7 @@ inline double squashNetDb(double levelDb, double a, double makeupDb) noexcept {
 
 namespace tf {
 
-// The sub/growl split in Hz: Sub split (a harmonic number) times the note, kept
-// within 30..400 Hz. The engine uses it for the sub's low-pass, the growl's
-// high-passes, Weight's pivot and Fit; the interface colours the spectrum at it;
-// tf-render and the tests measure the sub band at it.
+// The sub/growl split in Hz: Sub split (a harmonic number) times the note, kept within 30..400 Hz.
 inline constexpr double kSubSplitMinHz = 30.0;
 inline constexpr double kSubSplitMaxHz = 400.0;
 inline double subSplitHz(double subSplit, double f0) noexcept {
