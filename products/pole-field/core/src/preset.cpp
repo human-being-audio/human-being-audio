@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pf/preset.h"
 
+#include "pf/legacy.h"
+
 #include <hba/core/preset_json.h>
 
 #include <algorithm>
@@ -192,9 +194,12 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
         fail(error, "preset is not a JSON object");
         return std::nullopt;
     }
+    // Pole Field 1.1 wrote neither: its own keys at the top, in its own units, so its file is converted.
+    if (!root.contains("version") && !root.contains("params"))
+        return parseLegacyPreset(json, error);
     if (!root.contains("version") || !root["version"].is_number_integer() ||
         root["version"].get<int>() < kPresetVersion) {
-        fail(error, "made by Pole Field 1.x: its lanes and values are in another form");
+        fail(error, "not a Pole Field preset (1.1's has no \"version\"; 1.2's has \"version\": 2 and \"params\")");
         return std::nullopt;
     }
     Preset preset;

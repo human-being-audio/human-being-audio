@@ -15,7 +15,7 @@ const PRODUCT_DETAILS = {
     bpm: 168,
     form: "monoliths",
     tagline: "Re-edits a live break into jungle cuts, in time with your host’s bars.",
-    alt: "Livecut Redux 3.0’s stage drawing the phrase as it is cut: each block and cut as long as it lasts and as tall as its gain, threaded to the slice it replays in the input lane, the playhead on the host’s beat and the rest of the phrase forecast ahead, with its eight macros",
+    alt: "Livecut Redux 2.1’s stage drawing the phrase as it is cut: each block and cut as long as it lasts and as tall as its gain, threaded to the slice it replays in the input lane, the playhead on the host’s beat and the rest of the phrase forecast ahead, with its eight macros",
     body: "Cut a live break into phrases the way a jungle producer re-edits one: blocks of cuts repeated, rolled and stuttered in time with the host’s bars by six cutting procedures. Crush, filter, drive, ring or tape-stop the cuts, keep the low end mono beneath them with Sub Anchor, and drag the last whole phrase out as a WAV.",
     features: [
       [

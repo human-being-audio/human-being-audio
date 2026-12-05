@@ -3,16 +3,44 @@
 
 #include "PluginEditor.h"
 
+#include "pf/legacy.h"
+
+#include <hba/core/preset_json.h>
 #include <hba/host/render_midi_block.h>
 #include <hba/host/sidechain.h>
 
 #include <algorithm>
+#include <optional>
 
 namespace pf {
 
 namespace {
 const juce::String kQualityId{"quality"};
+
+// Pole Field 1.1 saved its lanes as parameters and no matrix. A 1.1 session 1.2.0 opened and saved again carries
+// 1.2.0's matrix, and opens as that.
+bool savedBy11(const juce::ValueTree& session) {
+    return session.getChildWithProperty("id", "lane1On").isValid() && !session.hasProperty("modMatrix");
 }
+
+// What a 1.1 session plays with, from its parameters and its drawn curves.
+Preset convertedSession(const juce::ValueTree& old) {
+    LegacyValues values;
+    for (const auto& child : old) {
+        if (child.hasType("PARAM"))
+            values[child.getProperty("id").toString().toStdString()] =
+                static_cast<float>(static_cast<double>(child.getProperty("value")));
+    }
+    auto curves = defaultModCurves();
+    for (int n = 0; n < kModCount; ++n) {
+        const juce::Identifier key(hba::core::curveKey(n));
+        if (old.hasProperty(key))
+            if (const auto curve = hba::core::parseCurveJson(old.getProperty(key).toString().toStdString()))
+                curves[static_cast<std::size_t>(n)] = *curve;
+    }
+    return convertLegacySession(values, curves);
+}
+} // namespace
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties()
@@ -232,8 +260,25 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         return;
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
     // a curve, an imprint) reads as its default, not as this instance last held it (nor as the preset a new instance
-    // opens on). Sessions from Pole Field 1.x are not converted: their lanes and values are in another form.
+    // opens on).
     auto session = juce::ValueTree::fromXml(*xml);
+    std::optional<Preset> converted;
+    if (savedBy11(session)) {
+        converted = convertedSession(session);
+        juce::ValueTree now(session.getType());
+        for (int i = 0; i < session.getNumProperties(); ++i) {
+            const auto name = session.getPropertyName(i);
+            if (hba::core::laneOfCurveKey(name.toString().toStdString(), kModCount) < 0)
+                now.setProperty(name, session.getProperty(name), nullptr); // its name and imprint
+        }
+        for (const auto& s : kParams) {
+            juce::ValueTree param("PARAM");
+            param.setProperty("id", juce::String(std::string(s.key)), nullptr);
+            param.setProperty("value", converted->params[s.id], nullptr);
+            now.appendChild(param, nullptr);
+        }
+        session = now;
+    }
     for (const auto& s : kParams) {
         const juce::String id(std::string(s.key));
         if (!session.getChildWithProperty("id", id).isValid()) {
@@ -247,6 +292,11 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     curves.reloadFromState();
     imprint.reloadFromState();
     modulation.reloadFromState();
+    if (converted) {
+        curves.setAll(converted->curves);
+        modulation.setRoutes(converted->routes);
+        modulation.setMacroNames(converted->macroNames);
+    }
     history = {}; // undo and A/B belong to the session that was replaced
 }
 

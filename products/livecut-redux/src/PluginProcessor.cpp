@@ -4,6 +4,8 @@
 
 #include "HostSync.h"
 
+#include "lc/legacy.h"
+
 #include <hba/host/parameters.h>
 
 #include <algorithm>
@@ -15,10 +17,33 @@ namespace {
 using livecut::engine::Settings;
 using P = lc::ParamId;
 
-// Sessions this version saves carry it; one without it was saved by Livecut Redux 2.1 or earlier, whose parameters
-// were other ones, in other units.
+// Sessions this version saves carry it; one without it was saved by Livecut Redux 2.0, whose parameters were other
+// ones, in other units.
 const juce::Identifier kStateVersion{"livecutState"};
 constexpr int kStateVersionValue = 3;
+const juce::Identifier kPresetName{"presetName"};
+
+// A session 2.0 saved, as this version plays it.
+juce::ValueTree convertedSession(const juce::ValueTree& old) {
+    lc::LegacyValues values;
+    for (const auto& child : old) {
+        if (child.hasType("PARAM"))
+            values[child.getProperty("id").toString().toStdString()] =
+                static_cast<float>(static_cast<double>(child.getProperty("value")));
+    }
+    const auto params = lc::convertLegacySession(values);
+    juce::ValueTree session(old.getType());
+    session.setProperty(kStateVersion, kStateVersionValue, nullptr);
+    if (old.hasProperty(kPresetName))
+        session.setProperty(kPresetName, old.getProperty(kPresetName), nullptr);
+    for (std::size_t i = 0; i < lc::kParamCount; ++i) {
+        juce::ValueTree param("PARAM");
+        param.setProperty("id", hba::host::toJuce(lc::kParamSpecs[i].key), nullptr);
+        param.setProperty("value", params.values[i], nullptr);
+        session.appendChild(param, nullptr);
+    }
+    return session;
+}
 
 const juce::String kModeId{"mode"};
 const juce::String kSpectralId{"spectral"};
@@ -1098,11 +1123,8 @@ void LivecutAudioProcessor::setStateInformation(const void* data, int sizeInByte
     if (xml == nullptr || !xml->hasTagName(parameters.state.getType()))
         return;
     auto session = juce::ValueTree::fromXml(*xml);
-    if (!session.hasProperty(kStateVersion)) {
-        // Saved by an earlier version: its parameters were other ones, in other units, so it opens at the defaults.
-        session = juce::ValueTree(parameters.state.getType());
-        session.setProperty(kStateVersion, kStateVersionValue, nullptr);
-    }
+    if (!session.hasProperty(kStateVersion))
+        session = convertedSession(session);
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names, a
     // curve) reads as a new instance has it, not as this instance last held it.
     for (const auto& spec : lc::kParamSpecs) {

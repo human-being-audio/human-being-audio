@@ -13,14 +13,19 @@ from release import plugin_named, product
 
 # Tract Form's session came from the pre-branding build at e1cb736; Livecut Redux's from its studio-kit build at 81d63eb.
 # Pole Field's reference session came from its first 0.1.0 candidate (5833dfc); Ligature Link's from its first, 2.1.2.
+# earlier.json names sessions the releases before a change of format saved (Livecut Redux 2.0.4, Pole Field 1.1.3,
+# each recorded by that release's own code), which a release must still open as they played.
 fixtures = Path(__file__).with_name("fixtures")
 slug, bundle = sys.argv[1:]
 key = plugin_named(product(slug), Path(bundle).name.removesuffix(".vst3"))["key"]
-expected = json.loads((fixtures / "parameters.json").read_text())[key]
+sessions = {key: json.loads((fixtures / "parameters.json").read_text())[key]}
+for version, expected in json.loads((fixtures / "earlier.json").read_text()).get(key, {}).items():
+    sessions[f"{key}-{version}"] = expected
 plugin = load_plugin(bundle)
-plugin.raw_state = (fixtures / (key + ".vststate")).read_bytes()
-for name, value in expected.items():
-    actual = plugin.parameters[name].raw_value
-    if not isclose(actual, value, abs_tol=1.e-6):
-        raise ValueError(f"{name}: old session restored {actual}, expected {value}")
-print("Restored previous VST3 session for", key)
+for session, expected in sessions.items():
+    plugin.raw_state = (fixtures / (session + ".vststate")).read_bytes()
+    for name, value in expected.items():
+        actual = plugin.parameters[name].raw_value
+        if not isclose(actual, value, abs_tol=1.e-6):
+            raise ValueError(f"{session}: {name}: old session restored {actual}, expected {value}")
+    print("Restored previous VST3 session", session)

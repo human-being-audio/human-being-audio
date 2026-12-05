@@ -127,8 +127,7 @@ TEST_CASE("A preset leaves out a modulator's curve unless its shape is Custom, a
     CHECK(sparse->curves == lc::defaultModCurves());
 }
 
-TEST_CASE("A preset with a bad value, route or curve is refused with a reason, and an old one is not misread",
-          "[core][preset]") {
+TEST_CASE("A preset with a bad value, route or curve is refused with a reason", "[core][preset]") {
     // Every preset this version reads says what it is.
     const auto made = [](const std::string& body) {
         return R"({"format": "livecut-redux-preset", "version": 3)" + (body.empty() ? std::string() : ", " + body) +
@@ -147,18 +146,6 @@ TEST_CASE("A preset with a bad value, route or curve is refused with a reason, a
     error.clear();
     CHECK(!lc::parsePresetJson(made(R"("macroNames": [1, 2])"), &error).has_value());
     CHECK(!lc::parsePresetJson(made(R"("mod1Curve": "x")"), &error).has_value());
-    // An older one is refused, not misread: a version 2, a float version, no format, and 2.1's own flat files (no
-    // format, no version, its own keys and units: Swing 54 would read as the most swing there is).
-    for (const char* old : {R"({"format": "livecut-redux-preset", "version": 2, "params": {"seed": 3}})",
-                            R"({"format": "livecut-redux-preset", "version": 3.0, "params": {"seed": 3}})",
-                            R"({"version": 3, "params": {"seed": 3}})",
-                            R"({"name": "Amen 172 Chopper", "category": "Jungle", "surface": "Classic",
-                                "procedure": "CutProc11", "subdivision": "16", "swing": 54.0, "seed": 4})"}) {
-        INFO(old);
-        error.clear();
-        CHECK(!lc::parsePresetJson(old, &error).has_value());
-        CHECK(error.find("2.1") != std::string::npos);
-    }
     // Out-of-range numbers are held to the range; whole numbers are rounded.
     const auto clamped = lc::parsePresetJson(made(R"("params": {"fade": 500, "climb": 6.6})"));
     REQUIRE(clamped.has_value());

@@ -1,0 +1,15 @@
+{
+    "name": "Pad Glitch Latch",
+    "category": "User",
+    "seed": 3,
+    "minAmp": 0.5,
+    "wet": 0.800000011920929,
+    "padProgram": "Glitch",
+    "padX": 0.699999988079071,
+    "padY": 0.30000001192092896,
+    "padHold": true,
+    "padQuantize": "Bar",
+    "padStraight": true,
+    "subAnchor": 110.0,
+    "limiter": true
+}
