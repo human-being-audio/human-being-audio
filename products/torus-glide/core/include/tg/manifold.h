@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What Torus Glide plays, as formulas: the pitch manifold (Spiral's partial bank under its bell, Copedent's five
 // voices, Mobius' wrapped copies), the Risset gate, the loop's length, the filter's response, the shaper's
-// transfer, the crossover, the oscillators and the envelope. One table, two readers: the engine renders with these
-// functions (the inline ones run on its audio thread) and the editor draws with them, so a picture is the sound.
+// transfer, the crossover, the oscillators, the envelope, Space's halo and Sub Warmth. One table, two readers: the
+// engine renders with these functions (the inline ones run on its audio thread) and the editor draws with them, so a
+// picture is the sound.
 //
 // Every function takes parameters AS PLAYED (TelemetrySnapshot::played: the routes and the pad applied). Where a
 // value depends on the engine's state rather than the parameters, it is an argument:
@@ -45,6 +46,7 @@ inline double loopBeats(const Params& played) noexcept HBA_NONBLOCKING {
 inline double loopSeconds(const Params& played, double bpm) noexcept HBA_NONBLOCKING {
     return loopBeats(played) * 60.0 / std::clamp(bpm, 30.0, 300.0);
 }
+// The spiral's pitch ratio per cycle, in semitones.
 inline double ratioSemitones(const Params& played) noexcept HBA_NONBLOCKING {
     return kSpiralRatioSemitones[static_cast<std::size_t>(played.choice(ParamId::spiralRatio))];
 }

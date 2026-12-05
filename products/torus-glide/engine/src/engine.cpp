@@ -280,6 +280,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     for (const auto& route : routes_)
         activeRoutes += route.active() ? 1 : 0;
 
+    // Control values cached per tick.
     double curSpiralPos = 0.0;
     double curBarPhase = 0.0;
     double curMorph = static_cast<double>(params[ParamId::morph]);
@@ -325,6 +326,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             freePpq_ += beatsPerSample;
         lastTransportPpq_ = ppqNow;
 
+        // The pad's engagement and coordinates are smoothed so engaging it does not click.
         const double padAmt = padActiveSmooth_.step(padEngaged ? 1.0 : 0.0, smoothPad);
         const double padX = padXSmooth_.step(targetPadX, smoothFast);
         const double padY = padYSmooth_.step(targetPadY, smoothFast);
