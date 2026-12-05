@@ -45,7 +45,6 @@ def m(name, **moves):
 
 # Preset file -> its eight macros, each (name, {dest: amount | (amount, map)}).
 MACROS = {
-    # ---- Spiral: the Shepard bass and its bell ----
     "01 Sidewinder F Bass 4Bar.json": [
         m("Open", filterHz=0.52, outputDb=-0.10),
         m("Bell", bellCenter=(1.0, EARLY), bellWidth=-0.60),
@@ -116,7 +115,6 @@ MACROS = {
         m("Thin", subAnchor=(-0.90, EARLY), subCutoff=0.60, outputDb=0.10),
         m("Space", space=1.0, width=0.60, detune=0.20),
     ],
-    # ---- Copedent: the five-voice chord scenes ----
     "08 Phrygian Slide Table.json": [
         m("Bright", filterHz=0.55, outputDb=-0.10),
         m("Scene", morph=0.60),
@@ -197,7 +195,6 @@ MACROS = {
         m("Weight", subAnchor=(0.60, EARLY), subWarmth=1.0, subCutoff=0.60, outputDb=-0.10),
         m("Space", space=1.0, width=0.60, detune=0.20),
     ],
-    # ---- Mobius: chords wrapped round the torus ----
     "16 Mobius Dim7 Rise 4Bar.json": [
         m("Bright", filterHz=0.55, outputDb=-0.10),
         m("Pull", gravity=1.0, stagger=0.60),
@@ -248,7 +245,6 @@ MACROS = {
         m("Growl", subWarmth=1.0, subCutoff=0.50, drive=0.30, outputDb=-0.10),
         m("Space", space=1.0, width=0.60, detune=0.20),
     ],
-    # ---- Spiral: notches, ladders and dives ----
     "21 Sidewinder Neuro Notch 4Bar.json": [
         m("Carve", filterRes=-1.0, filterHz=(-0.60, EARLY), drive=0.40, outputDb=-0.08),
         m("Bell", bellCenter=(1.0, EARLY), bellWidth=-0.60),
@@ -269,7 +265,6 @@ MACROS = {
         m("Thin", subAnchor=-0.90, subCutoff=0.60, outputDb=0.10),
         m("Space", space=1.0, width=0.60, detune=0.20),
     ],
-    # ---- Copedent: wide cinematic scenes ----
     "23 Velvet Choir Space Bloom.json": [
         m("Bright", filterHz=0.55, outputDb=-0.10),
         m("Scene", morph=0.60),
@@ -290,7 +285,6 @@ MACROS = {
         m("Weight", subAnchor=0.36, subWarmth=0.95, outputDb=-0.06),
         m("Dry", space=-1.0, width=-0.60, detune=-0.30),
     ],
-    # ---- Spiral ----
     "25 Acid Notch Shepard 2Bar.json": [
         m("Talk", filterHz=0.60, filterRes=0.60, mod2Speed=0.50),
         m("Narrow", width=-1.0),
@@ -301,7 +295,6 @@ MACROS = {
         m("Growl", subWarmth=1.0, subCutoff=0.50, drive=0.30, outputDb=-0.10),
         m("Space", space=1.0, width=0.60, detune=0.20),
     ],
-    # ---- Mobius ----
     "26 Mobius Space Cathedral.json": [
         m("Bright", filterHz=0.55, outputDb=-0.10),
         m("Pull", gravity=1.0, stagger=0.60),
@@ -322,7 +315,6 @@ MACROS = {
         m("Growl", subWarmth=1.0, subCutoff=0.50, drive=0.30, outputDb=-0.10),
         m("Space", space=1.0, width=0.60, detune=0.20),
     ],
-    # ---- Copedent ----
     "28 Live Capture Blank Slate.json": [
         m("Bright", filterHz=0.55, outputDb=-0.10),
         m("Scene", morph=1.0),
@@ -333,7 +325,6 @@ MACROS = {
         m("Weight", subAnchor=0.50, subWarmth=0.95, outputDb=-0.06),
         m("Space", space=1.0, width=0.60, detune=0.20),
     ],
-    # ---- Pad worlds ----
     "29 Glass Bell Shepard Halo.json": [
         m("Mellow", filterHz=-0.70),
         m("Climb", bellCenter=1.0, bellWidth=-0.70),

@@ -200,8 +200,8 @@ TEST_CASE("A handle dropped while the pad plays stores what then plays under the
         ParamId id;
         double target;
     };
-    // The reviewer's cases: the filter at 2 kHz on the Spiral, Abyss and Risset worlds, the bell at 640 Hz high on
-    // the Spiral; and Sub-Anchor under the Abyss' pull.
+    // The filter at 2 kHz on the Spiral, Abyss and Risset worlds, the bell at 640 Hz high on the Spiral; and
+    // Sub-Anchor under the Abyss' pull.
     for (const Drop d : {Drop{tg::PadProgram::spiral, 0.5f, 0.5f, ParamId::filterHz, 2000.0},
                          Drop{tg::PadProgram::abyss, 1.0f, 0.0f, ParamId::filterHz, 2000.0},
                          Drop{tg::PadProgram::risset, 0.5f, 1.0f, ParamId::filterHz, 2000.0},
@@ -237,10 +237,9 @@ TEST_CASE("A handle dropped while the pad plays stores what then plays under the
 
 TEST_CASE("The halo drawn takes the Void world's shimmer as the engine does", "[ui][truth]") {
     using tg::ParamId;
-    // engine.cpp: feedback 0.24 + 0.48 Space + 0.10 shimmer (to 0.80), the mix Space^1.25 (0.48 + 0.20 shimmer). The
-    // Void world at X 1 takes Space to full and the shimmer to full: the loop at its 0.80 ceiling rings to -60 dB in
-    // 1.30 s (as the review measured the engine's tail; at 0.72 without the shimmer it would read 0.88 s).
-    // The tail itself cannot be measured while the pad plays, as the pad keeps the note sounding.
+    // The Void world at X 1 takes Space to full and the shimmer to full: the loop at its 0.80 ceiling rings to -60 dB
+    // in 1.30 s (at 0.72 without the shimmer it would read 0.88 s). The tail itself cannot be measured while the pad
+    // plays, as the pad keeps the note sounding.
     for (const bool touched : {false, true}) {
         tg::ui::FakeModel model;
         model.set(ParamId::space, 0.4f);
@@ -268,22 +267,21 @@ TEST_CASE("The halo drawn takes the Void world's shimmer as the engine does", "[
 }
 
 TEST_CASE("Sub Warmth as drawn is the engine's warmth stage, small-signal", "[ui][truth]") {
-    // engine.cpp: the saturated copy, its Butterworth at min(280 Hz, 2.6 X-Over), faded in over warmth's first 5%.
     for (const double warmth : {0.02, 0.35, 1.0}) {
         for (const double xover : {60.0, 84.0, 140.0}) {
             tg::Params p = tg::Params::defaults();
             p.set(tg::ParamId::subWarmth, static_cast<float>(warmth));
             p.set(tg::ParamId::subCutoff, static_cast<float>(xover));
-            const auto coefs = hba::dsp::butterworth(std::min(280.0, xover * 2.6), kRate);
+            const auto coefs = hba::dsp::butterworth(tg::manifold::subWarmthCutoffHz(xover), kRate);
             for (const double hz : {30.0, 52.0, 120.0, 400.0}) {
                 hba::dsp::SvfState lp;
                 const auto played = hba::dsp::probe::responseAt(
                     [&](double in) {
                         constexpr double kSmall = 1.0e-4; // small-signal, as the picture reads it
                         const double x = in * kSmall;
-                        const double warmed = x + warmth * 0.28 * (std::tanh(2.4 * x) + 0.30 * (x * x - 0.12));
+                        const double warmed = tg::manifold::subWarmthSaturate(x, warmth);
                         const double low = lp.lowpass(coefs, warmed);
-                        const double blend = warmth * 20.0;
+                        const double blend = warmth * tg::manifold::kSubWarmthFadeIn;
                         return (blend >= 1.0 ? low : x + blend * (low - x)) / kSmall;
                     },
                     hz, kRate, 0.4);

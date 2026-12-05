@@ -38,7 +38,6 @@ inline constexpr int kSceneCount = 4;
 inline constexpr int kOctaveCount = 7;
 inline constexpr int kPadProgramCount = 6;
 inline constexpr int kMacroCount = 8;
-// The Motion modulators (Mod 1..4).
 inline constexpr int kModCount = 4;
 
 using hba::core::ModScale;
@@ -232,7 +231,6 @@ enum class ParamId : std::uint8_t {
 };
 
 inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
-// The parameters a host may automate: the first 56, in seven banks of eight.
 inline constexpr int kAutomatableCount = 56;
 
 // A Motion modulator's settings, in the order their parameters follow modNOn (Speed sits in the automatable
@@ -337,7 +335,7 @@ inline constexpr std::array<std::string_view, kPadProgramCount> padProgram{"Spir
                                                                            "Risset",
                                                                            "Void"};
 
-// The Motion modulators' choices (the shared lane vocabulary, as Lineage and Tract Form show it).
+// The Motion modulators' choices (the shared lane vocabulary).
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
 inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
 inline constexpr std::array<std::string_view, 9> modShape{
@@ -352,7 +350,6 @@ inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Enve
 inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
 // Beats per Spiral loop for each `loopBars` choice: 1/2 bar .. 16 bars.
 inline constexpr std::array<double, 6> kLoopBarBeats{2.0, 4.0, 8.0, 16.0, 32.0, 64.0};
-// Oversampling factors for the Quality choice: 2x, 4x, 8x.
 inline constexpr std::array<int, 3> kQualityFactors{2, 4, 8};
 // MPE pitch-bend range choices (semitones).
 inline constexpr std::array<float, 3> kMpeRanges{12.0f, 24.0f, 48.0f};
@@ -457,7 +454,6 @@ constexpr ParamSpec modSpeed(ParamId id, std::string_view key, std::string_view 
                                      Section::motion, 0.25f))
 
 namespace detail {
-// Order must match ParamId (checked below).
 constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
     using P = ParamId;
     using S = Section;
@@ -544,8 +540,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(detail::choice(P::mpeRange, "mpeRange", "MPE Range", choices::mpeRange, 2, S::setup)), // 48 st
         detail::setup(detail::toggle(P::keySwitch, "keySwitch", "KeySwitch C0", true, S::setup)),
 
-        // Mod 1 and 2 start as the two lanes Torus Glide always had (a 4-bar ramp and a 2-bar triangle, drawn);
-        // Mod 3 and 4 off.
+        // Mod 1 and 2 start as a 4-bar ramp and a 2-bar triangle, drawn; Mod 3 and 4 off.
         TG_MOD_SPECS(1, true, 3, 6),
         TG_MOD_SPECS(2, true, 4, 6),
         TG_MOD_SPECS(3, false, 5, 0),
@@ -564,7 +559,6 @@ constexpr const ParamSpec& spec(ParamId id) noexcept {
 constexpr const ParamSpec& specOf(ParamId id) noexcept { return spec(id); }
 inline const std::array<ParamSpec, kParamCount>& paramSpecs() noexcept { return kParamSpecs; }
 
-// The table is checked at compile time: a bad entry fails the build.
 namespace detail {
 constexpr int automatableCount() {
     int n = 0;
@@ -590,7 +584,7 @@ constexpr bool tableIsValid() {
         if (s.kind != ParamKind::continuous && s.choices.size() != static_cast<std::size_t>(s.max) + 1)
             return false;
         if (s.kind == ParamKind::continuous && s.unit == Unit::none)
-            return false; // every continuous value says what it is
+            return false;
         for (std::size_t j = 0; j < i; ++j)
             if (kParamSpecs[j].key == s.key || kParamSpecs[j].name == s.name)
                 return false;

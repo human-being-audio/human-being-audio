@@ -79,7 +79,6 @@ Axes axesFor(const Now& n) {
 // Where the scenes sit along the morph: A..D over 0..1 (Copedent), A..D and round to A an octave up (Möbius).
 int sceneSegments(Mode mode) { return mode == Mode::mobius ? kSceneCount : kSceneCount - 1; }
 
-// ---------------------------------------------------------------------------------------------
 // The field: every line the engine plays along the manifold's cycle, as light as bright as it sounds (the bell, the
 // crossover, the filter and, on the Spiral, the Risset gate over the cycle). Redrawn when what it depends on
 // changes, never with the playhead.
@@ -369,7 +368,6 @@ class Field final : public visage::Frame, public Live {
     bool primed_ = false;
 };
 
-// ---------------------------------------------------------------------------------------------
 // The playhead, the lines where it is, and the pad: the part that moves every frame while a note sounds.
 
 // For a screen reader it is the pad: Pad X as its value (the host's own parameter), both axes in its text; with the

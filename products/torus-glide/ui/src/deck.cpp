@@ -72,7 +72,6 @@ void pairBelow(Page& p, visage::Frame& a, visage::Frame& b) {
     };
 }
 
-// ---------------------------------------------------------------------------------------------
 // 0. Play: what the manifold is, its key, the world you play it with, the glide and the amp envelope.
 
 // The amp envelope as the engine plays it (manifold::envelopeAt): a note held until it has risen and a moment
@@ -181,7 +180,6 @@ std::unique_ptr<Page> playPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // 1. Spiral: the bell the partials pass under, the ratio between them, the chord on top and the cycle.
 
 std::unique_ptr<Page> spiralPage(Context& ctx) {
@@ -205,7 +203,6 @@ std::unique_ptr<Page> spiralPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // 2. Chords: the five voices bending through the four chords. Drag a chord's note up or down (it lands on
 // semitones; Shift is free), double-click it to put the pack's note back; drag between the notes to move the
 // morph. Scale gravity's wells are the rails behind.
@@ -564,7 +561,6 @@ std::unique_ptr<Page> chordsPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // 3. Sound: the oscillator every partial and voice plays, as a pair detuned against each other.
 
 std::unique_ptr<Page> soundPage(Context& ctx) {
@@ -678,7 +674,6 @@ std::unique_ptr<Page> soundPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // 4. Sub: the mono floor around 52 Hz, and the crossover it sits under.
 
 std::unique_ptr<Page> subPage(Context& ctx) {
@@ -755,7 +750,6 @@ std::unique_ptr<Page> subPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // 5. Shape: the filter over the body, the shaper before it, and the Risset gate over the cycle.
 
 std::unique_ptr<Page> shapePage(Context& ctx) {
@@ -927,7 +921,6 @@ std::unique_ptr<Page> shapePage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // 6. Space: the halo over everything above the sub.
 
 std::unique_ptr<Page> spacePage(Context& ctx) {
@@ -983,7 +976,6 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // 7. Output: the level that leaves, and the limiter that holds its peaks.
 
 std::unique_ptr<Page> outputPage(Context& ctx) {
@@ -1048,7 +1040,6 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Motion: the four modulators, the matrix and the responses.
 
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {

@@ -81,8 +81,6 @@ struct Context : hba::kit::Context {
     }
 };
 
-// ---- Reading values the way the engine reads them --------------------------------------------
-
 inline int choiceOf(const Context& ctx, ParamId id) {
     const auto& p = ctx.model.param(id);
     return std::clamp(static_cast<int>(std::lround(ctx.model.get(id))), 0,

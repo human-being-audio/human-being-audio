@@ -18,6 +18,7 @@
 #include <cmath>
 #include <complex>
 #include <numbers>
+#include <numeric>
 
 namespace tg::ui {
 
@@ -89,8 +90,8 @@ inline double shimmerNow(const Context& ctx, bool played = true) {
         .shimmer;
 }
 
-// The halo as the engine runs it (engine.cpp): four delay lines about 41 ms apart on average, fed back through a
-// Hadamard matrix at `feedback` per pass, in the mix at `mix`. Space and the Void world's shimmer set both.
+// The halo as the engine runs it (manifold::haloFeedback, haloMix): four delay lines about 41 ms apart on average,
+// fed back through a Hadamard matrix at `feedback` per pass, in the mix at `mix`.
 struct Halo {
     double feedback = 0.24, mix = 0.0, meanDelay = 0.041;
     double t60() const { return meanDelay * 3.0 / -std::log10(feedback); }
@@ -99,36 +100,37 @@ struct Halo {
 };
 inline Halo haloOf(double space, double shimmer, double sampleRate) {
     Halo h;
-    h.feedback = std::clamp(0.24 + 0.48 * space + 0.10 * shimmer, 0.24, 0.80);
-    h.mix = std::pow(std::max(0.0, space), 1.25) * (0.48 + 0.20 * shimmer);
-    h.meanDelay = (29.73 + 37.15 + 43.98 + 53.27) * 0.25e-3 + 40.0 / sampleRate;
+    h.feedback = manifold::haloFeedback(space, shimmer);
+    h.mix = manifold::haloMix(std::max(0.0, space), shimmer);
+    const auto& lines = manifold::kHaloLineMs;
+    h.meanDelay = std::accumulate(lines.begin(), lines.end(), 0.0) / static_cast<double>(lines.size()) * 1.0e-3 +
+                  manifold::kHaloLineExtraSamples / sampleRate;
     return h;
 }
 
-// Sub Warmth on the sub as the engine runs it (engine.cpp, after the crossover's low side and Sub-Anchor): a
-// saturated copy, small-signal 1 + 0.672 warmth (0.28 of tanh(2.4 x)), low-passed by a Butterworth at
-// min(280 Hz, 2.6 Sub X-Over), faded in over warmth's first 5%. Read small-signal, as the floor is drawn.
+// Sub Warmth on the sub as the engine runs it (after the crossover's low side and Sub-Anchor), read small-signal, as
+// the floor is drawn: the saturated copy's slope is 1 + gain x drive x warmth.
 inline std::complex<double> subWarmthResponse(const Params& played, double hz, double sampleRate) {
     const double warmth = std::clamp(static_cast<double>(played[ParamId::subWarmth]), 0.0, 1.0);
-    const double blend = std::min(1.0, warmth * 20.0);
+    const double blend = std::min(1.0, warmth * manifold::kSubWarmthFadeIn);
     if (blend <= 0.0)
         return {1.0, 0.0};
     const double sr = sampleRate > 1000.0 ? sampleRate : 48000.0;
-    const auto c = hba::dsp::butterworth(std::min(280.0, static_cast<double>(played[ParamId::subCutoff]) * 2.6), sr);
+    const auto c =
+        hba::dsp::butterworth(manifold::subWarmthCutoffHz(static_cast<double>(played[ParamId::subCutoff])), sr);
     const double w = std::tan(std::numbers::pi * std::clamp(hz / sr, 0.0, 0.4999999));
     const std::complex<double> s{0.0, w / std::max(c.g, 1.0e-12)};
     const std::complex<double> lp = 1.0 / (s * s + c.k * s + 1.0);
-    return (1.0 - blend) + blend * (1.0 + 0.672 * warmth) * lp;
+    return (1.0 - blend) + blend * (1.0 + manifold::kSubWarmthGain * manifold::kSubWarmthDrive * warmth) * lp;
 }
 
-// The share of Width the pair's difference plays at in each mode (engine/src/modes.cpp): all of it on the Spiral,
-// 0.65 on the Copedent, 0.55 on the Möbius.
+// The share of Width the pair's difference plays at in each mode.
 inline double sideShare(Mode mode) {
     switch (mode) {
     case Mode::copedent:
-        return 0.65;
+        return manifold::kCopedentSideShare;
     case Mode::mobius:
-        return 0.55;
+        return manifold::kMobiusSideShare;
     case Mode::spiral:
         break;
     }

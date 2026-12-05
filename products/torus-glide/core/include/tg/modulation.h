@@ -66,7 +66,6 @@ struct ModSourceInfo {
     bool bipolar = false; // -1..1; otherwise 0..1
 };
 
-// The polarity table the engine and the editor both read.
 inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
     {"Off", "", false},       {"Mod 1", "M1", true},     {"Mod 2", "M2", true},      {"Mod 3", "M3", true},
     {"Mod 4", "M4", true},    {"Amp Env", "Env", false}, {"Velocity", "Vel", false}, {"Note", "Key", true},
@@ -125,15 +124,14 @@ constexpr double noteSourceValue(double note) noexcept { return std::clamp((note
 // A route from `source` to `param` (which must be a destination).
 ModRoute makeRoute(ModSource source, ParamId param, float amount, hba::dsp::MapCurve map = {}) noexcept;
 // The response that reads a bipolar source (a modulator) as 0..1: its lowest point sends nothing, its highest the
-// whole amount. What the old lanes did for Morph and the Risset gate.
+// whole amount.
 hba::dsp::MapCurve unipolarMap() noexcept;
 
-// What a new Torus Glide starts with: Mod 1 morphing through the scenes and Mod 2 on the filter (the lanes it always
-// had), the mod wheel on Morph, Slide on the filter (one octave each way), Pressure on Drive, and eight macros.
+// What a new Torus Glide starts with: Mod 1 morphing through the scenes and Mod 2 on the filter, the mod wheel on
+// Morph, Slide on the filter (one octave each way), Pressure on Drive, and eight macros.
 ModRoutes defaultRoutes() noexcept;
 MacroNames defaultMacroNames();
-// The routes from the mod wheel, Slide and Pressure every factory preset carries: what those controls used to do
-// out of sight, now in the matrix.
+// The routes from the mod wheel, Slide and Pressure every factory preset carries.
 inline constexpr float kWheelMorphAmount = 1.0f;
 inline constexpr float kSlideFilterAmount = 1.0f / 3.0f; // one octave each way (reach 3 octaves)
 inline constexpr float kPressureDriveAmount = 0.5f;      // +25% drive at full pressure (reach 0.5)

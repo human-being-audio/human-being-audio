@@ -218,8 +218,8 @@ TEST_CASE("Session state recalls parameters, routes with their maps, macro names
 }
 
 TEST_CASE("The release's recall fixture restores its parameters", "[plugin][recall]") {
-    // factory/release/fixtures/torus-glide.vststate: a VST3 host's state (Scale Gravity 74%, Stereo Space 62%), as
-    // factory/release/verify_recall.py reads it from the installed plug-in. Its values were rewritten in 3.0's units:
+    // factory/release/fixtures/torus-glide.vststate: a VST3 host's state, as factory/release/verify_recall.py
+    // reads it from the installed plug-in. Its values were rewritten in 3.0's units:
     // a session saved by Torus Glide 2.1 or earlier is not converted and does not restore.
     juce::MemoryBlock file;
     REQUIRE(juce::File(TG_RECALL_FIXTURE).loadFileAsData(file));

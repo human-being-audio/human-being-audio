@@ -28,11 +28,11 @@ struct RenderRequest {
 using RenderCancelFn = std::function<bool()>;
 
 // Renders an exact bar-locked seamless stereo loop (interleaved L/R floats) matching `params.loopBars`.
-// Pre-warms the engine by 1 full bar so Shepard partials, filters, and smoothers are steady-state at sample 0!
+// Pre-warms the engine by 1 full bar so Shepard partials, filters, and smoothers are steady-state at sample 0.
 // Returns an empty buffer when `cancelled` stopped it.
 std::vector<float> renderOfflineLoop(const RenderRequest& request, const RenderCancelFn& cancelled = {});
 
-// Writes an IEEE-float 32-bit stereo WAV file cleanly (zero external dependencies).
+// Writes an IEEE-float 32-bit stereo WAV file.
 bool writeWavFloat(const std::string& path, const std::vector<float>& interleavedStereo, int sampleRate);
 
 // Exports a 960-PPQ Type 1 MIDI file with an MPE setup track and one track per voice: the five voices' pitches over
