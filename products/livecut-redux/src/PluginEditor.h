@@ -9,7 +9,7 @@
 
 namespace livecut {
 
-// What the About page shows: the logotype, the mark and a few lines on the effect as it is now.
+// What the About page shows: the logotype, the mark and a few lines on the effect.
 hba::host::StudioAboutConfig aboutConfig();
 
 class PluginEditor final : public hba::host::StudioPluginEditor<LivecutAudioProcessor, PluginModel, lc::ui::Editor> {
