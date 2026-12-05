@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Conduit Stage: the Force-Field chamber (Bark radar, phase radar, Peer Field Bus matrix, top strip) and the station dock.
+// Conduit Stage: the Force-Field chamber (Bark radar, phase radar, Peer Field Bus matrix, top strip) and the dock.
 #include "panels.h"
 
 #include "cd/dsp_law.h"

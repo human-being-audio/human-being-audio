@@ -201,8 +201,8 @@ TEST_CASE("Conduit's About logotype keeps the aspect of the embedded SVG", "[plu
     REQUIRE(at != std::string::npos);
     float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
     REQUIRE(std::sscanf(text.c_str() + at + 9, "%f %f %f %f", &x, &y, &w, &h) == 4);
-    INFO("brand/logo/conduit-logotype-on-dark.svg is " << w << " x " << h
-                                                      << ": set kLogotypeWidth and kLogotypeHeight in PluginEditor.h");
+    INFO("brand/logo/conduit-logotype-on-dark.svg is " << w << " x " << h);
+    INFO("Set kLogotypeWidth and kLogotypeHeight in PluginEditor.h to match it");
     REQUIRE(w == Approx(cd::kLogotypeWidth));
     REQUIRE(h == Approx(cd::kLogotypeHeight));
 }
