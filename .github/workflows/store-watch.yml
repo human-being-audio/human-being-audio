@@ -1,0 +1,42 @@
+name: Store watch
+
+# Once a day, checks that the live site can sell every paid product and the All Plugins edition on
+# sale at studio.json's prices, that Polar still accepts the site's and the release's tokens, and
+# that every benefit's files can be downloaded. It fails, and opens or updates one issue, when
+# anything needs attention, and closes the issue when everything passes again.
+# factory/release/README.md describes the checks.
+on:
+  schedule:
+    - cron: "23 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-store-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    # The release token and POLAR_BENEFITS live here. The watch only reads the store, so it doesn't
+    # wait in the studio-polar-benefits queue that writes do.
+    environment: release
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the store
+        env:
+          POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
+          POLAR_SERVER: ${{ vars.POLAR_SERVER }}
+          POLAR_BENEFITS: ${{ vars.POLAR_BENEFITS }}
+          POLAR_TOKEN_EXPIRY: ${{ vars.POLAR_TOKEN_EXPIRY }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 factory/release/store_watch.py --issue
