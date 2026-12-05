@@ -139,7 +139,6 @@ static PrintBuffer readAudioFile(const juce::File& file, double targetSampleRate
     const float* inL = tmp.getReadPointer(0);
     const float* inR = srcCh > 1 ? tmp.getReadPointer(1) : inL;
 
-    // 16-tap anti-aliased Lanczos windowed-sinc resampling!
     PrintBuffer buf;
     PrintBuffer::resampleLanczos(inL, inR, maxSrcSamples, srcRate, dstRate, buf.left, buf.right,
                                  PrintBuffer::kMaxPrintSamples);

@@ -117,7 +117,6 @@ struct TelemetrySnapshot {
 
 using RenderCancelFn = std::function<bool()>;
 
-// Sounding MIDI pitch for a keyboard MIDI note given `octave` choice.
 inline int soundingMidiFor(int playedMidi, const Params& params) noexcept {
     const int octIdx = std::clamp(params.choice(ParamId::octave), 0, static_cast<int>(kOctaveSemitones.size()) - 1);
     return std::clamp(playedMidi + kOctaveSemitones[static_cast<std::size_t>(octIdx)], 12, 84);

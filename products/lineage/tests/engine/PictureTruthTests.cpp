@@ -6,6 +6,7 @@
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/allpass.h>
+#include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/probe.h>
 #include <hba/dsp/spice_drive.h>
@@ -479,5 +480,23 @@ TEST_CASE("Granular Freeze window curve, analytical RMS energy, and sync divisio
         const auto& t = eng.telemetry();
         CHECK(t.activeGrainCount == 0);
         CHECK(t.playheadNorm == Catch::Approx(t.loopStartNorm).margin(1e-4f));
+    }
+}
+
+TEST_CASE("Glide graph progress equals the engine's one-pole pitch smoother after the same time", "[engine]") {
+    constexpr double sr = 48000.0;
+    for (const double glideSec : {0.05, 0.3, 1.2}) {
+        const double coef = hba::dsp::onePoleCoef(glideSec, 1.0 / sr);
+        hba::dsp::Smoother smoother;
+        smoother.step(0.0, coef);
+        int step = 0;
+        for (const double seconds : {0.02, 0.1, 0.5, 1.0}) {
+            for (const int target = static_cast<int>(std::lround(seconds * sr)); step < target; ++step)
+                smoother.step(1.0, coef);
+            CAPTURE(glideSec, seconds);
+            CHECK(static_cast<double>(ln::law::glideProgress(static_cast<float>(seconds),
+                                                            static_cast<float>(glideSec))) ==
+                  Catch::Approx(smoother.value()).margin(1e-4));
+        }
     }
 }

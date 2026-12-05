@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
@@ -12,9 +13,12 @@
 #include <hba/host/offline_export.h>
 #include <hba/kit/text.h>
 
+#include <embedded/ln_brand.h>
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <string>
 #include <vector>
 
 namespace {
@@ -600,7 +604,7 @@ TEST_CASE("Undo preserves Strata step-back history when print is unchanged, and 
 
 // The bounce worker (shared hba::host::OfflineWavWorker) is destroyed with the processor. A render still
 // running then is told to stop and waited for: never killed, since a killed thread can hold the allocator's
-// lock. This one takes longer to notice than the old 2 s kill timeout.
+// lock.
 TEST_CASE("Destroying a bounce worker waits for its render instead of killing it", "[plugin][export]") {
     ensureJuce();
     enum class State { idle, rendering, ready, failed };
@@ -624,7 +628,7 @@ TEST_CASE("Destroying a bounce worker waits for its render instead of killing it
 }
 
 // The kit's note for a frequency (Lineage's editor links the kit) is note_name.h's: every MIDI note reads
-// as before, and below MIDI 0 the octave floors (it used to truncate: MIDI -1 read "B-1").
+// as before, and below MIDI 0 the octave floors (MIDI -1 reads "B-2").
 TEST_CASE("The kit names a frequency's note as note_name.h does, below MIDI 0 too", "[plugin][ui]") {
     for (int midi = -24; midi <= 127; ++midi) {
         INFO("midi " << midi);
@@ -634,4 +638,12 @@ TEST_CASE("The kit names a frequency's note as note_name.h does, below MIDI 0 to
     CHECK(hba::kit::noteName(static_cast<float>(hba::dsp::midiToHz(-1))) == "B-2");
     CHECK(hba::kit::noteName(440.0f) == "A4");
     CHECK(hba::kit::noteName(1.0f).empty());
+}
+
+TEST_CASE("The About page's logotype aspect is the logotype file's viewBox", "[plugin][ui]") {
+    const std::string svg(reinterpret_cast<const char*>(ln::ui::brand::lineage_logotype_on_dark_svg.data),
+                          static_cast<std::size_t>(ln::ui::brand::lineage_logotype_on_dark_svg.size));
+    const auto viewBox = "viewBox=\"0 0 " + std::to_string(ln::kLogotypeWidth) + " " +
+                         std::to_string(ln::kLogotypeHeight) + "\"";
+    CHECK(svg.find(viewBox) != std::string::npos);
 }

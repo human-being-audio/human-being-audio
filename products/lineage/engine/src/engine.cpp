@@ -362,7 +362,7 @@ inline double mirrorPos(double p, double maxPos) noexcept LN_NONBLOCKING {
     return std::clamp(r, 0.0, maxPos);
 }
 
-// Single-source-of-truth Freeze scan aperture shared between DSP grain spawning and telemetry!
+// The Freeze scan aperture: one definition, so grain spawning and telemetry agree.
 struct FreezeWindow {
     double maxPos = 1.0;
     double refFootprint = 1.0;
@@ -454,7 +454,6 @@ struct PhaserUnit {
     }
 };
 
-// Simple ADSR state per voice / mono engine.
 struct AmpEnv {
     enum class Stage : std::uint8_t { idle, attack, decay, release };
     Stage stage = Stage::idle;
@@ -3311,7 +3310,7 @@ PrintBuffer Engine::renderPrint(const Params& params, const ModRoutes& routes, c
     const int actualRoot = isStack ? prevPrint->rootMidiNote : std::clamp(soundingRootMidi, 12, 84);
 
     Engine baker;
-    baker.prepare(sr, 512, 8); // 8x oversampled bake!
+    baker.prepare(sr, 512, 8);
     baker.setModCurves(curves);
 
     // Strip routes targeting bake-locked parameters so prints stay strictly sub-clean, unity-gained, and

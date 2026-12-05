@@ -31,7 +31,7 @@ constexpr float kStageW = 1160.0f;
 // Center hero split: XY World Canvas (left) + Live Strata Generation Deck (right)
 constexpr float kHeroY = 46.0f, kHeroH = 248.0f;
 constexpr float kWorldX = kMarginX, kWorldW = 812.0f;
-constexpr float kStrataX = kWorldX + kWorldW + 16.0f, kStrataW = kStageW - kWorldW - 16.0f; // 332 px
+constexpr float kStrataX = kWorldX + kWorldW + 16.0f, kStrataW = kStageW - kWorldW - 16.0f;
 
 // Bottom 8 routing stations
 constexpr float kMiniY = 308.0f, kMiniH = 40.0f, kStationLine = 358.0f;
@@ -635,7 +635,6 @@ class Stage final : public Panel {
 
     void drawTopStrip(visage::Canvas& canvas, const Visuals& v) {
         const auto& t = context_.theme;
-        // Note / Hz clickable audition readout
         caps(canvas, context_, "Note", px(60.0f), px(20.0f), px(12.0f), 0.44f);
         if (v.note < 0 || v.hz <= 0.0f) {
             text(canvas, context_, "\xe2\x80\x94", px(94.0f), px(14.0f), px(40.0f), px(22.0f), 14.0f, 0.42f);
@@ -651,7 +650,6 @@ class Stage final : public Panel {
             tabular(canvas, context_, hz, px(94.0f) + w + px(5.0f), px(16.0f), px(20.0f), 10.0f, 0.52f);
         }
 
-        // Drone hold pill
         const Rect dr = droneRect();
         const bool droneOn = context_.model.get(ParamId::padHold) >= 0.5f;
         canvas.setColor(droneOn ? t.accentA(0.22f) : t.inkA(0.05f));
@@ -661,7 +659,6 @@ class Stage final : public Panel {
         text(canvas, context_, "DRONE", dr.x, dr.y + px(4.0f), dr.w, dr.h - px(6.0f), 9.2f, droneOn ? 1.0f : 0.58f,
              Weight::semibold, visage::Font::kCenter);
 
-        // Five XY World selector pills
         for (int i = 0; i < kPadProgramCount; ++i) {
             const Rect r = worldTabRect(i);
             const bool sel = (i == program_);
@@ -691,7 +688,6 @@ class Stage final : public Panel {
             drawStrataArt(canvas, programBefore_, r.x, r.y, r.w, r.h, motion_, sc, 1.0f);
         drawStrataArt(canvas, program_, r.x, r.y, r.w, r.h, motion_, sc, blend);
 
-        // Crisp hairline studio-kit border
         canvas.setColor(hba::ui::colour::withAlpha(worldCol, 0.28f));
         canvas.roundedRectangleBorder(r.x, r.y, r.w, r.h, px(6.0f), 1.0f);
 
@@ -771,7 +767,6 @@ class Stage final : public Panel {
         text(canvas, context_, routeLabel, card.x + card.w - px(90.0f), card.y + px(10.0f), px(78.0f), px(15.0f), 9.5f,
              0.56f, Weight::medium, visage::Font::kRight);
 
-        // Waveform preview box
         const Rect wr = strataWaveRect();
         canvas.setColor(0xff07080bu);
         canvas.roundedRectangle(wr.x, wr.y, wr.w, wr.h, px(4.0f));
@@ -781,7 +776,6 @@ class Stage final : public Panel {
         const float midY = wr.y + wr.h * 0.5f;
         hline(canvas, wr.x + px(4.0f), midY, wr.w - px(8.0f), 1.0f, t.inkA(0.08f));
 
-        // Active loop window shading
         const float lx0 = wr.x + v.loopStartNorm * wr.w;
         const float lx1 = wr.x + v.loopEndNorm * wr.w;
         if (v.hasPrint) {
@@ -795,7 +789,6 @@ class Stage final : public Panel {
         canvas.saveState();
         canvas.trimClampBounds(wr.x + px(1.0f), wr.y + px(1.0f), wr.w - px(2.0f), wr.h - px(2.0f));
 
-        // 192-point waveform bars
         const auto& peaks = motion_.printPeaks;
         constexpr int kN = PrintBuffer::kWaveformPoints;
         const float barStep = wr.w / static_cast<float>(kN);
@@ -842,7 +835,6 @@ class Stage final : public Panel {
 
         canvas.restoreState();
 
-        // Gen Mix readout bar between waveform and action buttons
         const float barY = card.y + px(156.0f);
         const float genSet = context_.model.get(ParamId::genMix);
         const float genLive = v.gate ? context_.model.effective(ParamId::genMix) : genSet;
@@ -859,7 +851,6 @@ class Stage final : public Panel {
         canvas.setColor(0xffffffffu);
         canvas.circle(thumbX - px(3.5f), barY + px(2.0f), px(7.0f));
 
-        // Six crisp action buttons
         const bool canStack = v.hasPrint && !printing;
         const auto resState = context_.model.resampleState();
         const std::array<std::string, 6> labels{

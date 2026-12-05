@@ -7,8 +7,7 @@ namespace ln {
 
 namespace {
 hba::host::StudioAboutConfig makeAboutConfig() {
-    // brand/logo/lineage-logotype-on-dark.svg is 1520 x 334
-    auto cfg = hba::host::kitAboutConfig(1520.0f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(static_cast<float>(kLogotypeWidth) / static_cast<float>(kLogotypeHeight));
     cfg.wordmarkData = ui::brand::lineage_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::lineage_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::lineage_mark_on_dark_svg.data;
