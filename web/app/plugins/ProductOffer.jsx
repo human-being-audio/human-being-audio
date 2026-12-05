@@ -1,5 +1,6 @@
 import { PLATFORMS } from "../../lib/catalog.mjs";
 import { PORTAL, formatPrice, productOffer } from "../../lib/store.mjs";
+import SaleTerms from "../SaleTerms";
 
 // What a plug-in page offers at the top: Buy when this deployment's store sells it, and every
 // download its GitHub release links. Buy links are GETs that open a checkout, so crawlers must not
@@ -45,6 +46,7 @@ export function ProductOffer({ product, release, unavailable }) {
           Already a buyer? <a href={PORTAL}>Get your downloads ↗</a>
         </p>
       )}
+      {product.tier === "paid" && <SaleTerms className="offer__note" />}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { STUDIO } from "../../lib/catalog.mjs";
+import { POLAR_BUYER_TERMS, POLAR_PRIVACY, REFUND_DAYS, REFUND_PROMISE, SUPPORT_REPLY_DAYS, TRADEMARKS } from "../../lib/legal.mjs";
 import { PORTAL, SUPPORT_EMAIL } from "../../lib/store.mjs";
 
 // Record what the page reports to Vercel Analytics: track() calls window.va, which the analytics
@@ -53,8 +54,21 @@ async function fitsTheScreen(page: Page) {
   }
 }
 
-test("every page's header leads to support and about, and its footer to the buyer's downloads", async ({ page }) => {
-  for (const path of ["/", "/plugins/tract-form", "/learn", "/thanks", "/support", "/about"]) {
+const PAGES = [
+  "/",
+  "/plugins/tract-form",
+  "/plugins/pole-field",
+  "/learn",
+  "/learn/pole-field",
+  "/thanks",
+  "/support",
+  "/about",
+  "/terms",
+  "/privacy",
+];
+
+test("every page's header leads to support and about, and its footer to the buyer's downloads and the policies", async ({ page }) => {
+  for (const path of PAGES) {
     await page.goto(path);
     const nav = page.getByRole("navigation", { name: "Primary" });
     await expect(nav.getByRole("link", { name: "Support", exact: true })).toHaveAttribute("href", "/support");
@@ -62,6 +76,8 @@ test("every page's header leads to support and about, and its footer to the buye
     const footer = page.locator(".site-footer");
     await expect(footer.getByRole("link", { name: "Your downloads ↗" })).toHaveAttribute("href", PORTAL);
     await expect(footer.getByRole("link", { name: SUPPORT_EMAIL })).toHaveAttribute("href", "mailto:" + SUPPORT_EMAIL);
+    await expect(footer.getByRole("link", { name: "Terms of sale", exact: true }), path).toHaveAttribute("href", "/terms");
+    await expect(footer.getByRole("link", { name: "Privacy", exact: true }), path).toHaveAttribute("href", "/privacy");
   }
 });
 
@@ -76,6 +92,64 @@ test("the support page leads with the way to a buyer's downloads", async ({ page
   await fitsTheScreen(page);
 });
 
+test("the terms of sale name Polar as the seller, the refund window, support and the license", async ({ page }) => {
+  await page.goto("/terms");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Terms of sale");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", new URL("/terms", STUDIO.website).href);
+  const main = page.locator("main");
+  await expect(main.getByRole("link", { name: "Polar’s buyer terms ↗" })).toHaveAttribute("href", POLAR_BUYER_TERMS);
+  await expect(main.locator("#refunds")).toContainText(`within ${REFUND_DAYS} days of buying`);
+  await expect(main.locator("#support")).toContainText(`within ${SUPPORT_REPLY_DAYS} business days`);
+  await expect(main.locator("#license")).toContainText("GNU Affero General Public License");
+  await expect(main.locator("#license").getByRole("link", { name: "trademark policy ↗" })).toHaveAttribute("href", TRADEMARKS);
+  await expect(main.locator(`a[href="mailto:${SUPPORT_EMAIL}"]`).first()).toBeAttached();
+  await fitsTheScreen(page);
+});
+
+test("the privacy page says what the site counts, what Polar keeps and that the plugins send nothing", async ({ page }) => {
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", new URL("/privacy", STUDIO.website).href);
+  const main = page.locator("main");
+  await expect(main.locator("#site")).toContainText("Vercel Web Analytics");
+  await expect(main.getByRole("link", { name: "Polar’s privacy policy ↗" })).toHaveAttribute("href", POLAR_PRIVACY);
+  await expect(main.locator("#plugins")).toContainText("Nothing in them connects to the internet");
+  await expect(main.locator(`a[href="mailto:${SUPPORT_EMAIL}"]`).first()).toBeAttached();
+  await fitsTheScreen(page);
+});
+
+test("a paid plug-in's offer, thanks and support lead to the terms and privacy; a free plug-in's offer doesn't", async ({ page }) => {
+  await page.goto("/plugins/tract-form");
+  const offer = page.locator(".offer");
+  await expect(offer).toContainText(REFUND_PROMISE);
+  await expect(offer.getByRole("link", { name: "Terms of sale" })).toHaveAttribute("href", "/terms");
+  await expect(offer.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+
+  await page.goto("/plugins/pole-field");
+  await expect(page.locator(".offer")).toBeVisible();
+  await expect(page.locator(".offer a[href='/terms']")).toHaveCount(0);
+
+  for (const path of ["/thanks", "/support"]) {
+    await page.goto(path);
+    await expect(page.locator("main a[href='/terms']").first(), path).toBeAttached();
+    await expect(page.locator("main a[href='/privacy']").first(), path).toBeAttached();
+  }
+});
+
+test("the addresses people guess for the policies lead to them", async ({ page }) => {
+  for (const [path, landing] of [
+    ["/legal", "/terms"],
+    ["/refunds", "/terms#refunds"],
+    ["/license", "/terms#license"],
+    ["/licence", "/terms#license"],
+    ["/eula", "/terms#license"],
+  ]) {
+    const response = await page.goto(path);
+    expect(response?.ok(), path).toBe(true);
+    expect(new URL(page.url()).pathname + new URL(page.url()).hash, path).toBe(landing);
+  }
+});
+
 test("the about page carries the founder's note", async ({ page }) => {
   await page.goto("/about");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("About Human Being Audio");
@@ -83,8 +157,6 @@ test("the about page carries the founder's note", async ({ page }) => {
   await expect(page.locator("main")).toContainText("I created Human Being Audio while recovering from spine surgery.");
   await fitsTheScreen(page);
 });
-
-const PAGES = ["/", "/plugins/tract-form", "/plugins/pole-field", "/learn", "/learn/pole-field", "/thanks", "/support", "/about"];
 
 test("every page says, pinned to the bottom of the screen, that the plugins are written with AI assistance", async ({ page }) => {
   for (const path of PAGES) {

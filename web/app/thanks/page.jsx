@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { STUDIO } from "../../lib/catalog.mjs";
+import { REFUND_DAYS } from "../../lib/legal.mjs";
 import { BUNDLE, PORTAL, SUPPORT_EMAIL, nameOf } from "../../lib/store.mjs";
 import TrackOnce from "./TrackOnce";
 
@@ -44,6 +45,11 @@ export default function ThanksPage() {
               <Link href="/#install">Install notes</Link> cover each platform. Something wrong with an
               order? Email <a href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>. Found a bug?{" "}
               <a href={STUDIO.repository + "/issues"}>Open an issue</a>.
+            </p>
+            <p>
+              Changed your mind? Ask within {REFUND_DAYS} days for a full refund, no questions asked. The{" "}
+              <Link href="/terms">terms of sale</Link> say what your purchase includes, and{" "}
+              <Link href="/privacy">privacy</Link> what we and Polar keep.
             </p>
           </section>
           <TrackOnce name="checkout_completed" param="checkout_id" />
