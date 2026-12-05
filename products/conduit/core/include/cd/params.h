@@ -431,13 +431,14 @@ static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId
 constexpr bool startsAt(ParamId first, std::string_view key, int index) {
     return static_cast<int>(first) == index && kParams[static_cast<std::size_t>(first)].key == key;
 }
-static_assert(startsAt(ParamId::macro1, "macro1", 0) && startsAt(ParamId::force, "force", 8) &&
-                  startsAt(ParamId::focusLowHz, "focusLowHz", 16) && startsAt(ParamId::subLock, "subLock", 24) &&
-                  startsAt(ParamId::stnFocus, "stnFocus", 32) && startsAt(ParamId::perfX, "perfX", 40) &&
-                  startsAt(ParamId::filterMode, "filterMode", 48) && startsAt(ParamId::partFreqHz, "partFreqHz", 56) &&
-                  startsAt(ParamId::quality, "quality", 64),
-              "A Push/Live bank holds eight parameters: the enum and kParams must both start bank n at 8 * (n - 1), "
-              "and the non-automatable session controls follow the 64 automatable ones");
+static_assert(
+    startsAt(ParamId::macro1, "macro1", 0) && startsAt(ParamId::force, "force", 8) &&
+        startsAt(ParamId::focusLowHz, "focusLowHz", 16) && startsAt(ParamId::subLock, "subLock", 24) &&
+        startsAt(ParamId::stnFocus, "stnFocus", 32) && startsAt(ParamId::perfX, "perfX", 40) &&
+        startsAt(ParamId::filterMode, "filterMode", 48) && startsAt(ParamId::partFreqHz, "partFreqHz", 56) &&
+        startsAt(ParamId::quality, "quality", 64) && startsAt(ParamId::mod1On, "mod1On", 67),
+    "A Push/Live bank holds eight parameters: the enum and kParams must both start bank n at 8 * (n - 1), "
+    "and the non-automatable session controls (three) and then the modulators follow the 64 automatable ones");
 static_assert(static_cast<int>(ParamId::mod1On) + kModCount * kModStride == static_cast<int>(ParamId::count),
               "The six modulators end the table: kModStride fields each, contiguous after the session controls");
 

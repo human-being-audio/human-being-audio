@@ -52,7 +52,7 @@ struct Context : hba::kit::Context {
     Model& model;
     Focus focus = Focus::field;
     Focus beforeLibrary = Focus::field;
-    int motionTab = 0; // Mod 1..kModCount, then Matrix (kModCount), then Responses (kResponsesTab)
+    int motionTab = 0; // 0..kModCount-1 = Mod 1..kModCount, kModCount = Matrix, kResponsesTab = Responses
 
     void setFocus(Focus f) { focus = f; }
 
