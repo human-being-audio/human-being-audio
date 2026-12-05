@@ -46,13 +46,15 @@ class StoreTierTests(unittest.TestCase):
         for slug in free:
             self.assertEqual(release.store_files(release.product(slug)), [])
 
-    def test_paid_products_keep_only_linux_public(self):
+    def test_paid_products_sell_every_installer(self):
         paid = [slug for slug, s in release.PRODUCTS.items() if s["tier"] == "paid"]
         self.assertTrue(paid)
         for slug in paid:
             item = release.product(slug)
-            self.assertEqual(release.store_files(item), [item["assets"]["macos"], item["assets"]["windows"]])
-            self.assertNotIn(item["assets"]["linux"], release.store_files(item))
+            self.assertEqual(release.store_files(item), [item["assets"]["macos"], item["assets"]["windows"],
+                                                         item["assets"]["linux"]],
+                             "A paid product's Linux archive is sold with its macOS and Windows installers: "
+                             "studio.json's store.storePlatforms lists all three")
 
     def test_store_files_follow_the_drafts_record_not_mains_version(self):
         slug = next(s for s, v in release.PRODUCTS.items() if v["tier"] == "paid")
@@ -60,7 +62,7 @@ class StoreTierTests(unittest.TestCase):
                     "downloads": {"macos": {"file": "Old.pkg"}, "windows": {"file": "Old.exe"},
                                   "linux": {"file": "Old.tar.gz"}}}
         item = release.from_record(release.product(slug), metadata)
-        self.assertEqual(release.store_files(item), ["Old.pkg", "Old.exe"])
+        self.assertEqual(release.store_files(item), ["Old.pkg", "Old.exe", "Old.tar.gz"])
         with self.assertRaises(ValueError):
             release.from_record(release.product("datum"), metadata)
 
@@ -76,7 +78,7 @@ class StoreTierTests(unittest.TestCase):
             record.write_text(json.dumps(metadata))
             with redirect_stdout(io.StringIO()) as out:
                 release.main(["store-files", slug, "--record", str(record)])
-            self.assertEqual(out.getvalue().split(), ["Old.pkg", "Old.exe"])
+            self.assertEqual(out.getvalue().split(), ["Old.pkg", "Old.exe", "Old.tar.gz"])
             with self.assertRaises(ValueError):
                 release.main(["store-files", "datum", "--record", str(record)])
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

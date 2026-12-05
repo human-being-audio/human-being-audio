@@ -14,7 +14,8 @@
     },
     "storePlatforms": [
       "macos",
-      "windows"
+      "windows",
+      "linux"
     ]
   },
   "products": {

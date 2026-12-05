@@ -3,7 +3,7 @@ run-name: ${{ inputs.deliver && 'Deliver' || 'Qualify' }} All Plugins ${{ inputs
 
 # One installer per platform holding every paid plug-in, where the buyer ticks the ones to install.
 # Each paid product is rebuilt from the source commit its newest published release records: a paid
-# release's signed macOS and Windows installers leave GitHub for the store before it is published,
+# release's signed macOS, Windows and Linux installers leave GitHub for the store before it is published,
 # so there is nothing public to repackage. Payloads and finished installers wait in a private draft
 # release (bundle-staging/<run id>), never in workflow artifacts, which anyone signed in to GitHub can
 # download from a public repository. factory/release/README.md describes the flow.

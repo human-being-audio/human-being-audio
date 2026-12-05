@@ -180,13 +180,13 @@ test("one invalid factory manifest withholds only that product’s three downloa
   for (const release of releases) {
     const row = rows.find((entry) => entry.tag_name === release.product + "/v" + release.version);
     const paid = STUDIO.products[release.product].tier === "paid";
-    // A paid product's macOS and Windows installers still on its release keep a verified url,
-    // marked as the store's: the page links them only where this deployment doesn't sell it.
+    // A paid product's installers still on its release keep a verified url, marked as the
+    // store's: the page links them only where this deployment doesn't sell it.
     assert.deepEqual(
       release.downloads.map((d) => d.url),
       row.assets.slice(0, 3).map((a) => a.browser_download_url),
     );
-    assert.deepEqual(release.downloads.map((d) => Boolean(d.store)), [paid, paid, false]);
+    assert.deepEqual(release.downloads.map((d) => Boolean(d.store)), [paid, paid, paid]);
     assert.deepEqual(release.downloads.map((d) => d.os), ["macos", "windows", "linux"]);
   }
   assert.equal(releases.flatMap((r) => r.downloads).length, (PRODUCT_SLUGS.length - 1) * 3);
@@ -210,19 +210,15 @@ test("a paid installer left on a release must still match its record", async () 
   assert.deepEqual([...errors.keys()], [record.product]);
 });
 
-test("a paid release without public macOS and Windows installers still resolves from its record", async () => {
+test("a paid release without public installers still resolves from its record", async () => {
   const records = JSON.parse(execFileSync("python3", [fileURLToPath(new URL("./release_manifests.py", import.meta.url))], { encoding: "utf8" }));
   const record = records.find(({ product }) => STUDIO.products[product].tier === "paid");
   const tag = record.product + "/v" + record.version;
   const base = repo + "/releases/download/" + encodeURIComponent(tag) + "/";
-  const { linux } = record.downloads;
   const row = {
     tag_name: tag,
     target_commitish: record.source,
-    assets: [
-      { name: linux.file, size: linux.bytes, digest: "sha256:" + linux.sha256, browser_download_url: base + linux.file },
-      { name: "release.json", browser_download_url: base + "release.json" },
-    ],
+    assets: [{ name: "release.json", browser_download_url: base + "release.json" }],
   };
   const { releases: [release], errors } = await readCatalog(async (url) =>
     url.startsWith("https://api.github.com/") ? [row] : record,
@@ -231,7 +227,7 @@ test("a paid release without public macOS and Windows installers still resolves 
   assert.deepEqual(release.downloads.map(({ os, store, url }) => [os, Boolean(store), Boolean(url)]), [
     ["macos", true, false],
     ["windows", true, false],
-    ["linux", false, true],
+    ["linux", true, false],
   ]);
 });
 

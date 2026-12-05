@@ -19,7 +19,7 @@ export function ProductOffer({ product, release, unavailable }) {
       <div className="studio-actions">
         {buy && (
           <a className="btn btn--primary" href={buy} rel="nofollow" data-track="buy" data-product={slug}>
-            Buy for macOS and Windows · {formatPrice(product.price)}
+            Buy for macOS, Windows and Linux · {formatPrice(product.price)}
           </a>
         )}
         {downloads.map((asset) => (
@@ -52,7 +52,7 @@ function offerNotes({ buy, release, unavailable }) {
     );
   } else if (release?.downloads.some((asset) => !asset.url)) {
     notes.push(
-      "The signed macOS and Windows installers of this version are sold through the store, which isn’t open yet. The source is free on GitHub.",
+      "The signed macOS, Windows and Linux installers of this version are sold through the store, which isn’t open yet. The source is free on GitHub.",
     );
   }
   if (release) notes.push(`Released ${release.date}. The files and their checksums are below.`);

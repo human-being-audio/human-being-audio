@@ -11,7 +11,7 @@ ROOT = HERE.parents[1]
 STUDIO = json.loads((ROOT / "studio.json").read_text())
 PRODUCTS = STUDIO["products"]
 # A paid product's installers for these platforms are sold through the store and never
-# published on GitHub; its other assets (Linux, release.json, SHA256SUMS) stay public.
+# published on GitHub; its release record (release.json, SHA256SUMS) stays public.
 STORE_PLATFORMS = tuple(STUDIO["store"]["storePlatforms"])
 # The All Plugins bundle sells in yearly editions. A paid product belongs to every edition from its
 # firstEdition on, so an edition holds the catalogue up to the end of its year and its buyers keep
@@ -56,7 +56,7 @@ def store_files(item):
 
 def is_store_file(slug, name):
     """Whether a file name is one of the installers a paid product sells through the store, at any
-    version: Tract-Form-2.0.1.pkg is, the product's read-me note or Linux archive is not."""
+    version: Tract-Form-2.0.1.pkg is, the product's read-me note is not."""
     settings = PRODUCTS[slug]
     prefix = settings["name"].replace(" ", "-")
     match = re.match(re.escape(prefix) + r"-(\d+\.\d+\.\d+)", name)

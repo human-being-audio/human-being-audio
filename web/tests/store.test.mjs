@@ -46,12 +46,10 @@ test("the bundle sells as the edition on sale, keyed by its year", () => {
   for (const slug of PAID_SLUGS) assert.equal(storeKey(slug), slug);
 });
 
-test("only a paid product's macOS and Windows installers come from the store", () => {
+test("every installer of a paid product, and only of a paid product, comes from the store", () => {
   for (const slug of PRODUCT_SLUGS) {
     const paid = STUDIO.products[slug].tier === "paid";
-    assert.equal(isStoreDownload(slug, "macos"), paid, slug);
-    assert.equal(isStoreDownload(slug, "windows"), paid, slug);
-    assert.equal(isStoreDownload(slug, "linux"), false, slug);
+    for (const os of ["macos", "windows", "linux"]) assert.equal(isStoreDownload(slug, os), paid, slug + " " + os);
   }
 });
 
@@ -91,20 +89,22 @@ test("a sold product's card offers Buy with or without a GitHub release", () => 
   const product = PRODUCTS_BY_SLUG[PAID_SLUGS[0]];
   const env = { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: JSON.stringify({ [product.slug]: "p1" }) };
   const installer = { os: "macos", url: "https://github.com/a.pkg", store: true };
-  const archive = { os: "linux", url: "https://github.com/a.tar.gz" };
+  const archive = { os: "linux", url: "https://github.com/a.tar.gz", store: true };
   const sold = productOffer(product, env);
   // The offer takes no release: Buy can't depend on GitHub's answer.
   assert.equal(sold.buy, checkoutHref(product.slug));
   assert.equal(sold.linked(installer), false);
-  assert.equal(sold.linked(archive), true);
+  assert.equal(sold.linked(archive), false);
   assert.equal(sold.linked({ os: "windows", store: true }), false);
   const unsold = productOffer(product, {});
   assert.equal(unsold.buy, null);
   assert.equal(unsold.linked(installer), true);
+  assert.equal(unsold.linked(archive), true);
   assert.equal(unsold.linked({ os: "windows", store: true }), false);
   const freeProduct = PRODUCTS_BY_SLUG[free[0]];
   const freeEnv = { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: JSON.stringify({ [free[0]]: "p2" }) };
   assert.equal(productOffer(freeProduct, freeEnv).buy, null);
+  assert.equal(productOffer(freeProduct, freeEnv).linked({ os: "linux", url: "https://github.com/b.tar.gz" }), true);
 });
 
 test("crawlers stay off Buy links: every one is nofollow and robots.txt disallows /api/", () => {
