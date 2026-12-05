@@ -910,7 +910,7 @@ TEST_CASE ("A restart in the middle of a stop fades the stop out under what foll
         const auto inputStep = largestStep (in, at - 2000, at + 4 * fade);
         const auto across = largestStep (out, at - 1, at + fade + 1);
         CAPTURE (stopStep, inputStep, across);
-        // Measured 0.84x; spliced straight to the new cut it stepped 0.63, 32x.
+        // Measured 0.84x; spliced straight to the new cut it would step 0.63, 32x.
         CHECK (across <= std::max (stopStep, inputStep));
         if (! toClassic)
             CHECK (std::equal (out.begin() + static_cast<std::ptrdiff_t> (at + fade), out.end(),
@@ -969,8 +969,8 @@ namespace
 {
 // X 0.5 and Y 0: the first stop is beats 2 to 4 of bar 3, so bars 0 to 2 and the
 // first half of bar 3 are the track, through three bar lines. At most whole-number
-// tempos a bar isn't a whole number of samples, and the block's cuts ran out a
-// frame before the next bar's block began: that frame was silence.
+// tempos a bar isn't a whole number of samples, so the block's cuts must not run
+// out a frame before the next bar's block begins, which would leave it silent.
 void checkTrackAtEveryTempo (double rate)
 {
     for (const auto meter : { 4.0, 3.0 })
@@ -1029,9 +1029,9 @@ namespace
 {
 void checkSpinUpsInMeter (double meter)
 {
-    // 16 units over 5, 7, 2.5 or 6.5 beats isn't exact in binary. The block's cuts
-    // summed an ulp short of the bar line, so a zero-length block took the spin-up,
-    // and the bar started hard from the stop's silence.
+    // 16 units over 5, 7, 2.5 or 6.5 beats isn't exact in binary: the block's cuts
+    // can sum an ulp short of the bar line, which must not make a zero-length block
+    // take the spin-up and start the bar hard from the stop's silence.
     for (const auto bpm : { 93.0, 120.0, 140.0 })
         for (const auto x : { 0.0, 1.0 })
             for (const auto y : { .5, .75, 1.0 })
@@ -1214,8 +1214,8 @@ TEST_CASE("A stop follows a host that runs ahead and ends in silence on its bar 
 TEST_CASE ("A loop that wraps where a stop ends opens with a spin-up", "[tape][cutter][loop]")
 {
     // A four-bar arrangement loop: the host jumps from the end of bar 3, where the
-    // bottom of Y stops, back to bar 0. The jump resets the rendering, which used to
-    // forget the stop, so the loop's downbeat started hard from its silence.
+    // bottom of Y stops, back to bar 0. The jump resets the rendering, which must
+    // remember the stop, or the loop's downbeat starts hard from its silence.
     constexpr std::int64_t loop = 4 * 96000;
     const auto bass = [] (std::int64_t frame)
     {
@@ -1274,7 +1274,6 @@ TEST_CASE ("A stop's silence spins the next block up only when it comes straight
             last = left;
         }
         REQUIRE (last == 0.f); // the stop's silent last frame
-        // The pause: the input passes through untouched.
         for (std::int64_t i = 0; i < gap; ++i)
         {
             auto left = bass (tape.frame), right = left;
@@ -1284,7 +1283,6 @@ TEST_CASE ("A stop's silence spins the next block up only when it comes straight
                 tape.cutter.process (&left, &right, 1, { 20.0, 4.0 }, { 0, 0.0 }); // a 12 s bar: unsupported
             ++tape.frame;
         }
-        // Resume on bar 0's line.
         const auto first = tape.frame;
         const auto before = bass (first - 1);
         std::vector<float> out;
@@ -1367,9 +1365,9 @@ TempoChange changeTempoDuring (TapeMotion motion, int into, double toBpm)
 
 TEST_CASE ("A tempo change during a spin-up or a brake never splices", "[tape][cutter][tempo]")
 {
-    // A brake re-times by its phase, but a spin-up ran its own frames. When a
-    // faster tempo shortened its cut, the next play started before the head had
-    // landed, splicing between source positions: up to 0.86 on a 0.5 sine.
+    // A brake re-times by its phase, but a spin-up runs its own frames. When a
+    // faster tempo shortens its cut, the next play must not start before the head
+    // has landed, which would splice between source positions: up to 0.86 on a 0.5 sine.
     for (const auto motion : { TapeMotion::spinUp, TapeMotion::stop })
         for (const auto into : { 1, 100, 750, 1500, 2900 })
             for (const auto toBpm : { 240.0, 132.0, 108.0, 60.0 })

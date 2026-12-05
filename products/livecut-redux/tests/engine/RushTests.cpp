@@ -221,8 +221,7 @@ TEST_CASE ("The shortest roll cut is never under 1/24 of a beat", "[rush][layout
 
 TEST_CASE ("No roll cut is shorter than 30 ms at any tempo, and rolls at 120 bpm keep their shape", "[rush][layout][floor]")
 {
-    // Under 30 ms (over 33 Hz) a roll's repeats fuse into a buzz. Straight's
-    // whole-bar rush ended in eight 64ths: 20.8 ms at 180 bpm.
+    // Under 30 ms (over 33 Hz) a roll's repeats fuse into a buzz.
     double shortest = 1.0;
     for (int bpm = 60; bpm <= 240; bpm += 6)
         for (const auto meter : { 4.0, 3.0, 2.5 })
@@ -887,8 +886,8 @@ TEST_CASE ("An arrangement loop that wraps on a bar line opens on the track afte
 TEST_CASE ("At 128 bpm in 4/4 at 44.1 kHz, where a bar ends half a sample between frames, Rush's track is the input", "[rush][cutter][tempo]")
 {
     // A bar is 82687.5 samples, so bar 4's line ties between two frames. The block
-    // after it used to activate a frame after it was planned and play the input a
-    // sample late, and which frame won depended on the host's buffer size.
+    // after it must activate on the frame it was planned for, whatever the host's
+    // buffer size, not a sample late.
     REQUIRE (halfSampleTie (44100.0, 128, 4.0, 5));
     for (const auto curve : { -1.0, 0.0, 1.0 })
     {
@@ -1096,8 +1095,8 @@ Switched switchOnBeats (Held kind, double bpm)
 TEST_CASE ("A switch out of Rush on the beat, where its blocks end, fades and never drops to silence", "[rush][cutter][switch]")
 {
     // The pad quantises a switch to the beat, where Rush's track and rolls begin
-    // and end. There the cut that was playing has run out, so the restart found no
-    // cut to fade out, and the next program's first sample was exact silence.
+    // and end. There the cut that was playing has run out, so the restart has no
+    // cut to fade out, and the next program's first sample must not be exact silence.
     const auto [kind, bpm, name] = GENERATE (table<Held, double, const char*> ({
         { Held::bass, 120.0, "held bass at 120 bpm" },
         { Held::bass, 133.0, "held bass at 133 bpm" },
@@ -1117,7 +1116,7 @@ TEST_CASE ("A switch out of Rush on the beat, where its blocks end, fades and ne
 TEST_CASE ("A roll's joins crossfade, so a held bass or a pad chord never clicks", "[rush][cutter][joins]")
 {
     // Each repeat restarts the hit, and the bar line hands back to the track: on
-    // sustained material each was a splice, up to 1.14 on a 0.6 bass at 133 bpm.
+    // sustained material a splice would click, up to 1.14 on a 0.6 bass at 133 bpm.
     const auto [kind, name] = GENERATE (table<Held, const char*> ({ { Held::bass, "held bass" }, { Held::chord, "pad chord" } }));
     const auto bpm = GENERATE (120.0, 133.0);
     CAPTURE (name, bpm);
@@ -1151,11 +1150,10 @@ TEST_CASE ("A roll's joins crossfade, so a held bass or a pad chord never clicks
                 }
                 REQUIRE (cutter.error() == Cutter::Error::none);
             }
-    // Spliced, the worst step was 150 to 207 times the bass's own largest step, and
-    // 27 to 35 times the chord's. Now each join crossfades over 2 ms, which on a held
-    // bass adds at most the two phases' difference over 96 frames: measured 2.4 and
-    // 2.7 times on the bass, 1.3 times on the chord, under the review's click
-    // threshold of 4 times.
+    // Each join crossfades over 2 ms, which on a held bass adds at most the two
+    // phases' difference over 96 frames: measured 2.4 and 2.7 times on the bass, 1.3
+    // times on the chord, under the review's click threshold of 4 times. Spliced, it
+    // would be 150 to 207 times the bass's own largest step.
     CAPTURE (inputStep, worst);
     CHECK (worst <= 3.f);
 }
@@ -1236,11 +1234,10 @@ TEST_CASE("A switch into Rush from Filter or Suction on the beat fades out what 
         GENERATE(table<Held, const char*>({{Held::bass, "held bass"}, {Held::chord, "pad chord"}}));
     CAPTURE(name);
     const auto switched = switchIntoRush(kind, {PadProgram::filter, PadProgram::suction});
-    // Mixed after the effects, the worst step was 0.84 on the bass (125 times the
-    // references in the processor's +-2400-sample window) and 0.56 on the chord (26
-    // times). Now it is 0.012 (1.8 times) and 0.015 (1.0 times): on the bass, the
-    // held filter's 2 ms ramp out and the 5 ms crossfade, both smooth, are a little
-    // steeper than the note itself.
+    // Measured 0.012 (1.8 times the references in the processor's +-2400-sample
+    // window) on the bass and 0.015 (1.0 times) on the chord: on the bass, the held
+    // filter's 2 ms ramp out and the 5 ms crossfade, both smooth, are a little
+    // steeper than the note itself. Mixed after the effects it would be 0.84 and 0.56.
     CAPTURE(switched.worstStep, switched.worstRatio);
     CHECK(switched.worstRatio <= 2.f);
 }
@@ -1272,7 +1269,7 @@ TEST_CASE("A switch into Rush from Cut, Bounce, Glitch or Tape on the beat fades
 TEST_CASE ("A switch into Rush from a silent cut fades Rush in from silence", "[rush][cutter][switch]")
 {
     // CutProc11 with a gate of 0.3 leaves the end of each cut silent. A restart into
-    // Rush there fades Rush's track in over 5 ms; it used to start at full level.
+    // Rush there fades Rush's track in over 5 ms rather than starting at full level.
     static const DrumLoop drums (0.0, DrumLoop::Bass::sine);
     int fromSilence = 0;
     float worst = 0.f;
