@@ -123,7 +123,7 @@ inline float evaluateOneShot(const Curve& curve, double phase) noexcept HBA_NONB
     return evaluate(curve, phase);
 }
 
-// Editing helpers used by interfaces and presets. All keep points sorted and in range.
+// Editing helpers. All keep points sorted and in range.
 
 // Adds a point and returns its index, or -1 when the curve is full.
 inline int addPoint(Curve& curve, CurvePoint point) noexcept HBA_NONBLOCKING {
@@ -169,12 +169,11 @@ inline CurvePoint movePoint(Curve& curve, int index, float x, float y) noexcept 
     return curve.points[i];
 }
 
-// ---------------------------------------------------------------------------------------------
 // Response maps. A modulation route can bend its source through a map: what the source's position
 // (0..1 across: a bipolar source's -1..1 spread over it) sends (-1..1 up). Breakpoints are joined by the
 // same shaped segments as a Curve, but a map is not periodic: before its first point it holds that
 // point's value, after its last point the last one's. An empty map is straight through: the route
-// reads its source as it is, exactly as before maps existed.
+// reads its source as it is.
 
 inline constexpr int kMaxMapPoints = 16;
 

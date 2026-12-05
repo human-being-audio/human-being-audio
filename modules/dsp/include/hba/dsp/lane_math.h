@@ -40,7 +40,6 @@ inline constexpr float kLaneDefaultHz = 0.5f;
 // The slowest Free rate any product may offer; kLaneMinHz is the usual floor.
 inline constexpr float kLaneFloorHz = 0.01f;
 
-// ---- Musical time --------------------------------------------------------------------------------
 // A lane's cycle in note values: a straight length, from 32 bars to a 32nd, and a feel that stretches it
 // (dotted, x1.5) or squeezes it (triplet, x2/3). The editor draws the shape on the straight length's grid
 // (bars, beats, sixteenths); the feel and the speed only change how fast it is read.
@@ -163,7 +162,7 @@ struct LaneClock {
 // (kLaneFloorHz..kLaneMaxHz) used by the Free and Free R modes. sustain and loop make the 1-Shot mode an
 // envelope: below 1 the cycle stops at `sustain` (a position in it) while the note is held, or with `loop`
 // runs from its start to `sustain` and round again, and from the release plays on from `sustain` to its end.
-// At 1 a release changes nothing: the cycle plays once and holds its end, as 1-Shot always has.
+// At 1 a release changes nothing: the cycle plays once and holds its end.
 // feel stretches a tempo cycle (LaneFeel), speed reads the cycle faster or slower in kLaneSpeeds' steps
 // (in either clock domain) and swing delays every second sixteenth of the tempo clocks (Sync and Retrig).
 // Left at their defaults they change nothing, bit for bit.
@@ -516,7 +515,6 @@ inline double evaluateLaneSend(const std::array<LaneConfig, N>& lanes, const std
     return evaluateLaneOutput(lanes, curves, lane, clock) * cfg.depth * motion;
 }
 
-// ---- A lane's time, resolved ---------------------------------------------------------------------
 // Everything about when a lane plays, in one value: what an editor draws its grid, playhead and timeline
 // from. laneTimePhase(resolveLaneTime(lanes, l), clock) is resolveLanePhase(lanes, l, clock), exactly.
 struct LaneTime {

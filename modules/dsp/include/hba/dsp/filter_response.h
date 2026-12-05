@@ -2,7 +2,7 @@
 // What each filter model plays, in closed form: the complex response (gain and phase) of hba::dsp::Filter at a
 // frequency, from the same coefficients the processor runs. A picture drawn from it is the filter up to
 // Nyquist, and because it is complex, two filters' responses add (parallel) and multiply (serial) the way the
-// signals do. FilterTests.cpp holds every model to it by measurement.
+// signals do.
 //
 // The trapezoidal (TPT) circuits are their analogue prototypes read at s = j tan(pi f / fs) / g; the loops
 // closed through a sample of delay (Vari, Stagger 5) and the comb are solved in z. Where a model saturates

@@ -30,30 +30,24 @@ class SpiceOverdrive {
   public:
     void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         sr_ = std::max(sampleRate, 8000.0);
-        // Mint: clean glassy presence
         mintPre_ = BiquadCoefs::peak(std::min(1800.0, 0.35 * sr_), 0.85, 2.5, sr_);
         mintPost_ = BiquadCoefs::highShelf(std::min(6200.0, 0.36 * sr_), 0.707, 1.8, sr_);
 
-        // Curry: tight mid-humped screamer + bass restore
         curryPreLo_ = BiquadCoefs::lowShelf(std::min(150.0, 0.25 * sr_), 0.75, -3.5, sr_);
         curryPreMid_ = BiquadCoefs::peak(std::min(780.0, 0.32 * sr_), 1.05, 6.2, sr_);
         curryPostLp_ = BiquadCoefs::lowpass(std::min(4400.0, 0.38 * sr_), 0.78, sr_);
         curryPostLo_ = BiquadCoefs::lowShelf(std::min(125.0, 0.25 * sr_), 0.75, 3.2, sr_);
 
-        // Saffron: scooped neuro fuzz
         saffronPre_ = BiquadCoefs::peak(std::min(280.0, 0.30 * sr_), 1.15, -4.2, sr_);
         saffronBite_ = BiquadCoefs::peak(std::min(2300.0, 0.36 * sr_), 1.05, 5.2, sr_);
         saffronPost_ = BiquadCoefs::lowpass(std::min(5600.0, 0.38 * sr_), 0.75, sr_);
 
-        // Onion: vocal octave-fuzz
         onionPre_ = BiquadCoefs::peak(std::min(1250.0, 0.34 * sr_), 1.65, 6.8, sr_);
         onionPost_ = BiquadCoefs::lowpass(std::min(3800.0, 0.36 * sr_), 0.85, sr_);
 
-        // Pepper: presence rail-bounce grind
         pepperPre_ = BiquadCoefs::peak(std::min(2700.0, 0.36 * sr_), 1.10, 5.4, sr_);
         pepperPost_ = BiquadCoefs::lowpass(std::min(6800.0, 0.38 * sr_), 0.72, sr_);
 
-        // Chili: sub-tight brutal metal stack
         chiliPreLo_ = BiquadCoefs::lowShelf(std::min(115.0, 0.25 * sr_), 0.80, -4.5, sr_);
         chiliPreMid_ = BiquadCoefs::peak(std::min(1650.0, 0.35 * sr_), 1.15, 7.0, sr_);
         chiliPostLp_ = BiquadCoefs::lowpass(std::min(4900.0, 0.38 * sr_), 0.82, sr_);

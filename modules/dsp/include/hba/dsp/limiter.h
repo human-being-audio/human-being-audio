@@ -14,9 +14,7 @@
 namespace hba::dsp {
 
 // Identity below `knee`, then a C^2-smooth tanh shoulder asymptoting to `bound`. Non-finite input
-// returns 0. softGuard (adaa.h, headroom-guard defaults) and softSaturate (va_filter.h, knee 0)
-// forward to it; softS1Limit (svf.h) is a separate ceiling * tanh(x / ceiling) with no knee or
-// non-finite guard.
+// returns 0.
 inline constexpr double kSoftClipKnee = 0.8;
 
 inline double softClip(double x, double knee = kSoftClipKnee, double bound = 1.0) noexcept HBA_NONBLOCKING {

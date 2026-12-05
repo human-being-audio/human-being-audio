@@ -25,7 +25,7 @@ using UnisonOffsets = std::array<double, kMaxUnison>;
 // beat at the same rate.
 inline constexpr UnisonOffsets kSzaboOffsets{0.0, 0.1809, -0.1773, 0.5655, -0.5718, 0.9773, -1.0};
 
-// Symmetric golden-ratio spacing, the layout Lineage's reese core plays.
+// Symmetric golden-ratio spacing.
 inline constexpr UnisonOffsets kSymmetricOffsets{0.0, 0.275, -0.275, 0.618, -0.618, 1.0, -1.0};
 
 struct UnisonGains {

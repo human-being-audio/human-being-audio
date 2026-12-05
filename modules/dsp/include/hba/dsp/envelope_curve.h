@@ -135,7 +135,7 @@ inline double evaluateEnvelope(const EnvelopeCurve& c, double t) noexcept HBA_NO
 }
 
 // An EnvelopeCurve with each segment's shape constants (pow(2, 3 tension) / expm1(k)) computed once,
-// for curves evaluated every sample (Datum's pitch and amplitude sweeps). evaluate() is bit-identical
+// for curves evaluated every sample. evaluate() is bit-identical
 // to evaluateEnvelope(curve(), t) at one transcendental fewer per call. prepare() again after any edit.
 class PreparedEnvelope {
   public:

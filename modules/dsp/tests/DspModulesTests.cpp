@@ -56,7 +56,6 @@ TEST_CASE("hba::dsp control primitives smooth, ramp, delay, and DC-block cleanly
         (void)ramp.next();
     CHECK(ramp.value == 1.0);
 
-    // frac and DelayLine identities.
     CHECK(frac(-0.25) == Catch::Approx(0.75));
     CHECK(frac(1.25) == Catch::Approx(0.25));
     DelayLine<double> delay;

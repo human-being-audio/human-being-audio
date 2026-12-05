@@ -214,7 +214,7 @@ export default function Lab4AdaaDrive({
       {showEngineer && (
         <CodeExcerpt
           file="modules/dsp/include/hba/dsp/adaa.h"
-          lines="98-122"
+          lines="96-120"
           code={CPP_ADAA}
         />
       )}
