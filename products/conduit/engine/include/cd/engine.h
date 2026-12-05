@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Conduit DSP engine: Cross-Track Acoustic Force-Field.
-//   - 24-Band Bark Spectral Collision Engine (4x Hann^2 COLA STFT, 1024/2048-pt)
-//   - Stereo-Azimuth Spectral Parting (quadrature energy-conserving Mid->Side rotation)
-//   - Bipolar Repel / Attract Sympathetic Magnet + Delta Listen
-//   - 0-Degree Adaptive Kick-Sub Phase-Lock Servo (4+4 Bilinear Elliptic Hilbert rotator)
-//   - 3-Way Fuzzy STN Structural Weighting + Unity-Sum Transient Punch + Body Glue
-//   - HIIR 1x/2x/4x Matched ADAA2 Saturation + Exact Bilinear LR4/SVF/Tilt + 4x TP Limiter
-//   - Lock-Free In-Process Multi-Track Peer Field Bus (Peer 1..4)
 // Strictly zero-allocation and [[clang::nonblocking]] on every audio-thread path.
 #pragma once
 
@@ -64,14 +57,12 @@ struct EngineTelemetry {
     int osFactor = 2;
     int latencySamples = 2151;
 
-    // 24-Band Bark Acoustic Force-Field telemetry
     std::array<float, kBarkCount> barkMain{};      // Normalized 0..1 visual amplitude
     std::array<float, kBarkCount> barkKey{};       // Normalized 0..1 visual amplitude
     std::array<float, kBarkCount> barkGainDb{};    // Applied carve (-) / attract (+) dB per Bark band
     std::array<float, kBarkCount> barkPart{};      // Applied stereo parting intensity 0..1 per Bark band
     std::array<float, kBarkCount> barkCollision{}; // Collision pressure 0..1 per Bark band
 
-    // 0-Degree Sub Phase Servo & Detector telemetry
     float rawPhaseErrDeg = 0.0f;    // Incoming Main vs Key sub phase offset (-180..+180 deg)
     float lockedPhaseErrDeg = 0.0f; // Post-servo residual phase offset converging toward 0 deg
     float appliedPhaseDeg = 0.0f;   // Actual phase rotation applied by servo + manual trim
@@ -82,12 +73,10 @@ struct EngineTelemetry {
     float centroid = 0.0f;
     float flux = 0.0f;
 
-    // Live Multi-Track Field Bus Peer states
     std::array<bool, kPeerBusCount> peerActive{};
     std::array<int, kPeerBusCount> peerRole{};
     std::array<float, kPeerBusCount> peerRms{};
 
-    // Unified Studio Kit modulator telemetry
     std::array<float, kModCount> modOutputs{};
     std::array<float, kModCount> modPhases{};
     std::array<hba::dsp::LaneTime, kModCount> modTimes{};

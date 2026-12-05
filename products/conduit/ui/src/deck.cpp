@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Conduit Deck (281 px): 6 Force-Field Station Pages (FIELD, PARTING, SUB PHASE, STN & GLUE,
-// PEER BUS, MASTER) + 6 unified studio Motion modulators + 32-slot Matrix + Per-Route Responses
-// + Preset Library. Every curve picture shares cd::law directly with the DSP engine!
+// Conduit Deck: the six Force-Field station pages, the Motion modulators, the Matrix, the per-route Responses
+// and the Preset Library. Every curve picture shares cd::law with the DSP engine.
 #include "panels.h"
 
 #include "cd/dsp_law.h"
@@ -53,8 +52,6 @@ double barkNormFromHz(double hz) {
     return (static_cast<double>(lo) + frac) / static_cast<double>(kBarkCount - 1);
 }
 
-// ---------------------------------------------------------------------------------------------
-// 0. FIELD Page: 24-Band Bark Focus Mask, Key Tilt & Bipolar Repel / Attract Force Core
 std::unique_ptr<Page> fieldPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "FORCE-FIELD  \xc2\xb7  DETECTOR & POLARITY", [&ctx] {
         const float f = ctx.model.get(ParamId::force);
@@ -99,7 +96,6 @@ std::unique_ptr<Page> fieldPage(Context& ctx) {
             const double w = law::focusBandMask(hz, loHz, hiHz, v.sampleRate) * law::keyTiltGain(hz, tilt);
             maskDb[static_cast<std::size_t>(i)] = static_cast<float>(20.0 * std::log10(std::max(w, 1.0e-3)));
 
-            // Interpolate live 24-Bark applied gain across frequency axis
             int lo = 0;
             while (lo + 1 < kBarkCount && law::kBarkCentersHz[static_cast<std::size_t>(lo + 1)] < hz)
                 ++lo;
@@ -187,8 +183,6 @@ std::unique_ptr<Page> fieldPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 1. PARTING Page: Stereo-Azimuth Spectral Parting & Sympathetic Magnet
 std::unique_ptr<Page> partingPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "STEREO-AZIMUTH PARTING  \xc2\xb7  MAGNET",
                                        [&ctx] { return choiceOf(ctx, ParamId::partMode); });
@@ -288,8 +282,6 @@ std::unique_ptr<Page> partingPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 2. SUB PHASE Page: 0-Degree Adaptive Kick-Sub Phase Servo & Exact Bilinear LR4 Crossover
 std::unique_ptr<Page> subPhasePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SUB PHASE  \xc2\xb7  0\xc2\xb0 ADAPTIVE SERVO", [&ctx] {
         return "Split " + formatValue(spec(ParamId::subFreq), ctx.model.get(ParamId::subFreq));
@@ -373,8 +365,6 @@ std::unique_ptr<Page> subPhasePage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 3. STN & GLUE Page: 3-Way Fuzzy STN Raised-Cosine Masks + Transient Punch + ADAA2 Drive
 std::unique_ptr<Page> stnGluePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "STN WEIGHTING  \xc2\xb7  GLUE & DRIVE", [&ctx] {
         return "STN Focus " + formatValue(spec(ParamId::stnFocus), ctx.model.get(ParamId::stnFocus));
@@ -451,8 +441,6 @@ std::unique_ptr<Page> stnGluePage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 4. PEER BUS Page: Lock-Free Cross-Track Peer Routing & Paired Studio Audition
 std::unique_ptr<Page> peerBusPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "CROSS-TRACK FIELD BUS  \xc2\xb7  AUDITION", [&ctx] {
         return choiceOf(ctx, ParamId::peerRole) + " \xe2\x86\x92 " + choiceOf(ctx, ParamId::peerSendBus);
@@ -526,8 +514,6 @@ std::unique_ptr<Page> peerBusPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 5. MASTER Page: Exact Bilinear Post SVF + 1 kHz Tilt + Width + 4x True-Peak Limiter
 std::unique_ptr<Page> masterPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MASTER  \xc2\xb7  POST CHAIN & GUARDRAILS",
                                        [&ctx] { return choiceOf(ctx, ParamId::filterMode); });
@@ -600,8 +586,6 @@ std::unique_ptr<Page> masterPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Motion: 6 unified modulators + 32-slot Matrix + Per-Route Responses
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     const auto field = [mod](ModField f) { return modParam(mod, f); };
     const std::string eyebrow = "MOTION  \xc2\xb7  MOD " + std::to_string(mod + 1);

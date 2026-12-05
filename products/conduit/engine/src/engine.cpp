@@ -97,10 +97,8 @@ inline float median9(std::array<float, 9> v) noexcept HBA_NONBLOCKING {
     return v[4];
 }
 
-// -----------------------------------------------------------------------------
 // 4+4 Bilinear Elliptic Hilbert Allpass Branch (20..400 Hz, < 0.11 deg error at 44.1..192 kHz)
 // Exact unity magnitude |H(e^jw)| == 1.000000 at every frequency.
-// -----------------------------------------------------------------------------
 struct HilbertAp4 {
     static constexpr std::size_t kSections = 4;
     std::array<double, kSections> a{};
@@ -130,7 +128,6 @@ struct HilbertAp4 {
     }
 };
 
-// -----------------------------------------------------------------------------
 // 0-Degree Adaptive Kick-Sub Phase-Lock Servo
 // Uses zero-ripple 4+4 Bilinear Elliptic Hilbert quadrature correlation:
 //   - Correlates band-limited Main Sub against RAW PDC-aligned Key (delKeyMono), so LR4's own
@@ -141,7 +138,6 @@ struct HilbertAp4 {
 //   - Smooths both held phase error and applied rotation on S^1 with antipodal symmetry breaking
 //     (zero 180 deg deadlock, zero +-180 deg branch-cut click for partial subLock, zero engagement dip)
 //   - Smooth 4 ms Mono Sub Shield crossfade
-// -----------------------------------------------------------------------------
 class SubPhaseServo {
   public:
     void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
@@ -378,11 +374,9 @@ class SubPhaseServo {
     float duckDb_ = 0.0f;
 };
 
-// -----------------------------------------------------------------------------
 // 24-Band Bark Acoustic Force-Field STFT Processor (4x Hann^2 COLA)
 // Exact latency == fftSize samples.
 // Unity reconstruction < -115 dB when force == 0 && parting == 0 && STN trims == 0 dB.
-// -----------------------------------------------------------------------------
 struct ForceFieldFrameParams {
     double force = 0.0;
     double parting = 0.0;
@@ -542,7 +536,6 @@ class ForceFieldStft {
 
   private:
     void processHop(const ForceFieldFrameParams& fp) noexcept HBA_NONBLOCKING {
-        // 1. Window & Forward Stereo FFT for Main and Key.
         for (int i = 0; i < size_; ++i) {
             const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
             const float w = anaWin_[static_cast<std::size_t>(i)];
@@ -561,7 +554,7 @@ class ForceFieldStft {
         fft_.forwardStereo(timeL_.data(), timeR_.data(), reKL_.data(), imKL_.data(), reKR_.data(), imKR_.data(),
                            scratchRe_.data(), scratchIm_.data());
 
-        // 2. Store Main magnitude frame into 9-frame STN ring + compute centroid/flux + single-pass keySumSq.
+        // Store Main magnitude frame into 9-frame STN ring + compute centroid/flux + single-pass keySumSq.
         auto& curMag = magHist_[static_cast<std::size_t>(histIdx_)];
         double magSum = 0.0;
         double weightedHz = 0.0;
@@ -606,7 +599,7 @@ class ForceFieldStft {
         const bool fieldActive = (std::abs(fp.force) > 1.0e-4 || fp.parting > 1.0e-4);
         const bool needStn = stnTrimsActive || (fieldActive && !stnWeightsUniform);
 
-        // 3. 3-Way Fuzzy STN raised-cosine masks (mS + mT + mN == 1.000000 identically).
+        // 3-Way Fuzzy STN raised-cosine masks.
         if (needStn) {
             const float focus = static_cast<float>(fp.stnFocus);
             for (int k = 0; k < numBins_; ++k) {
@@ -630,7 +623,7 @@ class ForceFieldStft {
         }
         histIdx_ = (histIdx_ + 1) % kHistFrames;
 
-        // 4. 24-Band Bark Spectral Analysis (Parseval-calibrated RMS, disjoint bins, FFT-size invariant!).
+        // 24-Band Bark Spectral Analysis (Parseval-calibrated RMS, disjoint bins, FFT-size invariant!).
         const double hopSec = static_cast<double>(hop_) / sr_;
         const double atkAlpha = hba::dsp::onePoleCoef(std::clamp(fp.attackMs, 0.5, 80.0) * 0.001, hopSec);
         const double relAlpha = hba::dsp::onePoleCoef(std::clamp(fp.releaseMs, 15.0, 600.0) * 0.001, hopSec);
@@ -719,7 +712,7 @@ class ForceFieldStft {
         std::array<double, kBarkCount> barkPartAccum{};
         std::array<int, kBarkCount> barkPartCount{};
 
-        // 5. Per-Bin Acoustic Force-Field Modification (exact bit-identity when force==0 && parting==0 && trims==0).
+        // Per-Bin Acoustic Force-Field Modification (exact bit-identity when force==0 && parting==0 && trims==0).
         if (fieldActive || stnTrimsActive) {
             const double mFloorRef = 0.02 * fftRefScale_;
             for (int k = 1; k < numBins_ - 1; ++k) {
@@ -907,7 +900,7 @@ class ForceFieldStft {
             }
         }
 
-        // 6. Measure HONEST per-Bark gain change (actual post/pre bin RMS ratio!) & actual applied parting!
+        // Measure HONEST per-Bark gain change (actual post/pre bin RMS ratio!) & actual applied parting!
         for (int b = 0; b < kBarkCount; ++b) {
             const auto bu = static_cast<std::size_t>(b);
             double postPow = 0.0;
@@ -929,7 +922,6 @@ class ForceFieldStft {
             barkPart_[bu] += 0.35f * (static_cast<float>(std::clamp(actualPart, 0.0, 1.0)) - barkPart_[bu]);
         }
 
-        // 7. Inverse Stereo FFT + 4x Hann^2 COLA Overlap-Add.
         fft_.inverseStereo(reML_.data(), imML_.data(), reMR_.data(), imMR_.data(), timeL_.data(), timeR_.data());
         for (int i = 0; i < size_; ++i) {
             const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
@@ -1003,9 +995,6 @@ class ForceFieldStft {
     float flux_ = 0.0f;
 };
 
-// -----------------------------------------------------------------------------
-// Paired Studio Audition Synthesizer (Simultaneous Main Stem + Key Partner!)
-// -----------------------------------------------------------------------------
 struct PairedAuditionSynth {
     double sr = 48000.0;
     double phMain1 = 0.0;
@@ -1277,7 +1266,6 @@ struct Engine::Impl {
     law::TiltState tiltL{}, tiltR{};
     hba::dsp::Limiter limiter{};
 
-    // Per-sample smoothers
     double smForce = -0.45;
     double smParting = 0.55;
     double smPartWidth = 1.25;
@@ -1302,7 +1290,6 @@ struct Engine::Impl {
     double smPerfX = 0.0;
     double smPerfY = 0.0;
 
-    // Modulator & clock state
     std::array<double, kModCount> prevModSend{};
     double freeSec = 0.0;
     double internalBeat = 0.0;
@@ -1602,7 +1589,7 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     const bool limitOn = impl_->params.on(ParamId::limit);
     const bool monitorKey = impl_->params.on(ParamId::monitorTrigger);
 
-    // 1. Evaluate modulation matrix (2-pass so Mod 1..6 & Motion can be modulated!).
+    // Evaluate modulation matrix (2-pass so Mod 1..6 & Motion can be modulated!).
     ModValues srcVals{};
     ModSums modSums{};
     impl_->evalMods(transport, midi, static_cast<double>(numSamples) * dt, bpm, srcVals, modSums);
@@ -1665,7 +1652,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     const double tgtNoiseGain = hba::dsp::dbToGain(std::clamp(readMod(ParamId::noiseGain), -12.0, 12.0));
     const double tgtAutoGain = std::clamp(readMod(ParamId::autoGain), 0.0, 1.0);
 
-    // 2. Publish honest playedDests & sourceValues.
     for (int s = 0; s < kModSourceCount; ++s)
         impl_->telemetry.sourceValues[static_cast<std::size_t>(s)] =
             static_cast<float>(srcVals.values[static_cast<std::size_t>(s)]);
@@ -1688,7 +1674,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         impl_->telemetry.playedDests[d] = static_cast<float>(val);
     }
 
-    // 3. Process in chunks <= kMaxBlockScratch.
     const double smoothAlpha = hba::dsp::onePoleCoef(0.008, dt);
     const double glueAtk = hba::dsp::onePoleCoef(0.012, dt);
     const double glueRel = hba::dsp::onePoleCoef(0.085, dt);
@@ -1741,7 +1726,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         for (int i = 0; i < chunk; ++i) {
             const int idx = offset + i;
 
-            // Smooth all continuous audio controls per sample.
             impl_->smPerfX += smoothAlpha * (tgtPerfX - impl_->smPerfX);
             impl_->smPerfY += smoothAlpha * (tgtPerfY - impl_->smPerfY);
             impl_->smForce += smoothAlpha * (tgtForce - impl_->smForce);
@@ -2080,7 +2064,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         offset += chunk;
     }
 
-    // 4. Snapshot honest telemetry for UI & Meters.
     auto& tel = impl_->telemetry;
     tel.inPeakL = inPeakL;
     tel.inPeakR = inPeakR;

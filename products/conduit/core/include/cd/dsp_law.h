@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Single source of truth for Conduit's analytical DSP laws shared identically by Engine and UI:
-//  - 24-Band Bark critical-band edges & centers
-//  - Focus bandpass & Key spectral tilt detector weighting
-//  - Stereo-Azimuth Spectral Parting frequency weighting profile
-//  - Exact bilinear LR4 Sub crossover & closed-form 360-degree unity-magnitude AllpassPair phase law
-//  - Exact 3-Way Fuzzy STN raised-cosine soft masks (mS + mT + mN == 1.000000)
-//  - Exact bilinear Master Post SVF + 1 kHz Tilt EQ transfer response
+// Single source of truth for Conduit's analytical DSP laws, shared identically by the Engine and the UI.
 #pragma once
 
 #include "cd/nonblocking.h"
@@ -155,7 +149,7 @@ inline double partingSlopeWeight(double barkNorm01, double partSlope01) noexcept
 
 // 4+4 Orchard/Bedrosian Elliptic Bilinear Hilbert Allpass Pole Frequencies (Hz)
 // Covers 20..400 Hz with < 0.11 deg quadrature error and exact unity magnitude |H| == 1.000000
-// across 44.1 / 48 / 96 / 192 kHz. Shared single source of truth between Engine and CoreTests.
+// across 44.1 / 48 / 96 / 192 kHz.
 inline constexpr std::array<double, 4> kHilbertPolesI{435.6621, 119.3476, 36.8795, 5.5492};
 inline constexpr std::array<double, 4> kHilbertPolesQ{1441.6509, 216.9227, 67.0311, 18.3629};
 
@@ -249,7 +243,7 @@ inline double postChainMagDb(double hz, FilterMode mode, double cutoffHz, double
     return 20.0 * std::log10(std::max(std::abs(h), 1.0e-6));
 }
 
-// Exact 3-way Fuzzy STN raised-cosine soft masks (mS + mT + mN == 1.000000 identically!).
+// Exact 3-way Fuzzy STN raised-cosine soft masks.
 inline std::array<float, 3> stnFuzzyMasks(float mH, float mV, float focus01) noexcept HBA_NONBLOCKING {
     const float eps = 1.0e-12f;
     const float denom = mH + mV + eps;

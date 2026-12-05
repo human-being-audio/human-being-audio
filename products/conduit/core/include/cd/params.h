@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Conduit parameter contract: 64 automatable parameters (8 Ableton/Push banks of 8, macros 1..8
-// in Bank 1), 3 non-automatable session/audition controls, and 6 unified Studio Kit modulators (84).
+// Conduit parameter contract: the automatable Push/Live banks, the session controls and the six Studio Kit modulators.
 #pragma once
 
 #include <hba/dsp/lane_math.h>
@@ -52,7 +51,6 @@ inline constexpr std::array<std::string_view, 9> kModShapeChoices{"Sine",  "Tria
                                                                   "Steps", "Custom",   "Drift",   "ADSR"};
 
 enum class ParamId : std::uint16_t {
-    // Bank 1 (0..7): Performance Macros
     macro1 = 0,
     macro2,
     macro3,
@@ -62,7 +60,6 @@ enum class ParamId : std::uint16_t {
     macro7,
     macro8,
 
-    // Bank 2 (8..15): Acoustic Force-Field Core
     force,
     parting,
     partWidth,
@@ -72,7 +69,6 @@ enum class ParamId : std::uint16_t {
     spread,
     mix,
 
-    // Bank 3 (16..23): Spectral Focus, Parting & Sympathetic Magnet
     focusLowHz,
     focusHighHz,
     keyTilt,
@@ -82,7 +78,6 @@ enum class ParamId : std::uint16_t {
     magnetGlue,
     deltaListen,
 
-    // Bank 4 (24..31): 0-Degree Adaptive Kick-Sub Phase Servo & Sub Management
     subLock,
     subFreq,
     subPhaseDeg,
@@ -92,7 +87,6 @@ enum class ParamId : std::uint16_t {
     subShield,
     subGain,
 
-    // Bank 5 (32..39): STN Structural Weighting & Glue Bus
     stnFocus,
     sineWeight,
     transWeight,
@@ -102,7 +96,6 @@ enum class ParamId : std::uint16_t {
     drive,
     driveTone,
 
-    // Bank 6 (40..47): Performance XY, Field Peer & Bounds
     perfX,
     perfY,
     peerRole,
@@ -112,7 +105,6 @@ enum class ParamId : std::uint16_t {
     stereoLink,
     motion,
 
-    // Bank 7 (48..55): Master Post-Chain & Guardrails
     filterMode,
     filterHz,
     filterRes,
@@ -122,7 +114,6 @@ enum class ParamId : std::uint16_t {
     ceiling,
     outputGain,
 
-    // Bank 8 (56..63): Fine Sculpt, Phase Servo Tuning & STN Trims
     partFreqHz,
     partSlope,
     phaseSpeed,
@@ -132,12 +123,12 @@ enum class ParamId : std::uint16_t {
     noiseGain,
     autoGain,
 
-    // Non-automatable session / audition / quality controls (64..66)
+    // Non-automatable session / audition / quality controls
     quality,
     auditionScene,
     monitorTrigger,
 
-    // 6 Unified Studio Kit Modulators (6 x 14 = 84 non-automatable params)
+    // The six unified Studio Kit modulators, non-automatable
     mod1On,
     mod1Mode,
     mod1Rate,
@@ -334,7 +325,6 @@ constexpr ParamSpec pick(std::string_view key, std::string_view name, const std:
         detail::pick("mod" #n "Ratio", "Mod " #n " Ratio", kModRatioChoices, 3, false)
 
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{
-    // Bank 1 (0..7): Macros
     detail::cont("macro1", "Macro 1", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
     detail::cont("macro2", "Macro 2", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
     detail::cont("macro3", "Macro 3", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
@@ -344,7 +334,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("macro7", "Macro 7", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
     detail::cont("macro8", "Macro 8", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
 
-    // Bank 2 (8..15): Acoustic Force-Field Core
     detail::cont("force", "Force", -1.0f, 1.0f, -0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("parting", "Parting", 0.0f, 1.0f, 0.55f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("partWidth", "Part Width", 0.0f, 2.0f, 1.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
@@ -354,7 +343,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("spread", "Spread", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("mix", "Mix", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
 
-    // Bank 3 (16..23): Spectral Focus, Parting & Sympathetic Magnet
     detail::cont("focusLowHz", "Focus Low", 20.0f, 2000.0f, 110.0f, 0.0f, Unit::hz, true, ModScale::octaves, 3.0f),
     detail::cont("focusHighHz", "Focus High", 400.0f, 20000.0f, 14000.0f, 0.0f, Unit::hz, true, ModScale::octaves,
                  3.0f),
@@ -365,7 +353,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("magnetGlue", "Magnet Glue", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::tog("deltaListen", "Delta", false, true),
 
-    // Bank 4 (24..31): 0-Degree Adaptive Kick-Sub Phase Servo & Sub Management
     detail::cont("subLock", "Sub Lock", 0.0f, 1.0f, 0.65f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("subFreq", "Sub Split", 40.0f, 200.0f, 105.0f, 0.0f, Unit::hz, true, ModScale::octaves, 1.5f),
     detail::cont("subPhaseDeg", "Phase Trim", -180.0f, 180.0f, 0.0f, 1.0f, Unit::degrees, true, ModScale::linear,
@@ -376,7 +363,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::tog("subShield", "Mono Sub", true, true),
     detail::cont("subGain", "Sub Gain", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
 
-    // Bank 5 (32..39): STN Structural Weighting & Glue Bus
     detail::cont("stnFocus", "STN Focus", 0.0f, 1.0f, 0.58f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("sineWeight", "Sines Weight", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("transWeight", "Trans Weight", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
@@ -386,7 +372,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("drive", "Drive", 0.0f, 1.0f, 0.15f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("driveTone", "Drive Tone", 0.0f, 1.0f, 0.50f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
 
-    // Bank 6 (40..47): Performance XY, Field Peer & Bounds
     detail::cont("perfX", "Field X", -1.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("perfY", "Field Y", -1.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::pick("peerRole", "Track Role", kPeerRoleChoices, 0, true),
@@ -396,7 +381,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("stereoLink", "Stereo Link", 0.0f, 1.0f, 0.75f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("motion", "Motion", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
 
-    // Bank 7 (48..55): Master Post-Chain & Guardrails
     detail::pick("filterMode", "Filter Mode", kFilterModeChoices, 0, true),
     detail::cont("filterHz", "Filter", 25.0f, 20000.0f, 18000.0f, 0.0f, Unit::hz, true, ModScale::octaves, 5.0f),
     detail::cont("filterRes", "Resonance", 0.0f, 0.90f, 0.08f, 1.0f, Unit::percent, true, ModScale::linear, 0.90f),
@@ -406,7 +390,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("ceiling", "Ceiling", -6.0f, 0.0f, -0.3f, 1.0f, Unit::dB, true, ModScale::none),
     detail::cont("outputGain", "Output", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
 
-    // Bank 8 (56..63): Fine Sculpt, Phase Servo Tuning & STN Trims
     detail::cont("partFreqHz", "Part Floor", 120.0f, 4000.0f, 240.0f, 0.0f, Unit::hz, true, ModScale::octaves, 2.5f),
     detail::cont("partSlope", "Part Slope", 0.0f, 1.0f, 0.50f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("phaseSpeed", "Servo Speed", 10.0f, 250.0f, 45.0f, 0.0f, Unit::ms, true, ModScale::octaves, 2.0f),
@@ -416,12 +399,12 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("noiseGain", "Noise Trim", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
     detail::cont("autoGain", "Auto Makeup", 0.0f, 1.0f, 0.40f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
 
-    // Non-automatable session / audition / quality controls (64..66)
+    // Non-automatable session / audition / quality controls
     detail::pick("quality", "Quality", kQualityChoices, 1, false),
     detail::pick("auditionScene", "Audition", kAuditionSceneChoices, 0, false),
     detail::tog("monitorTrigger", "Monitor Key", false, false),
 
-    // 6 Unified Studio Kit Modulators (6 x 14 = 84)
+    // The six unified Studio Kit modulators
     CD_MOD_SPECS(1, true, 5, 0.35f, 0, 1.0f),
     CD_MOD_SPECS(2, true, 6, 0.28f, 1, 2.0f),
     CD_MOD_SPECS(3, false, 7, 0.40f, 2, 0.5f),
@@ -444,6 +427,19 @@ constexpr int countAutomatable() {
 }
 static_assert(countAutomatable() == 64, "Conduit exposes exactly 64 automatable parameters (8 Push/Live banks)");
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7);
+
+constexpr bool startsAt(ParamId first, std::string_view key, int index) {
+    return static_cast<int>(first) == index && kParams[static_cast<std::size_t>(first)].key == key;
+}
+static_assert(startsAt(ParamId::macro1, "macro1", 0) && startsAt(ParamId::force, "force", 8) &&
+                  startsAt(ParamId::focusLowHz, "focusLowHz", 16) && startsAt(ParamId::subLock, "subLock", 24) &&
+                  startsAt(ParamId::stnFocus, "stnFocus", 32) && startsAt(ParamId::perfX, "perfX", 40) &&
+                  startsAt(ParamId::filterMode, "filterMode", 48) && startsAt(ParamId::partFreqHz, "partFreqHz", 56) &&
+                  startsAt(ParamId::quality, "quality", 64),
+              "A Push/Live bank holds eight parameters: the enum and kParams must both start bank n at 8 * (n - 1), "
+              "and the non-automatable session controls follow the 64 automatable ones");
+static_assert(static_cast<int>(ParamId::mod1On) + kModCount * kModStride == static_cast<int>(ParamId::count),
+              "The six modulators end the table: kModStride fields each, contiguous after the session controls");
 
 struct Params {
     std::array<float, kParamCount> values{};

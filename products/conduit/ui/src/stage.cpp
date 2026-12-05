@@ -1,13 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Conduit Stage (411 px): Acoustic Force-Field Chamber featuring:
-//  - Left/Center Hero Bay (74%): Live 24-Band Bark Mix Radar (Main vs Key overlay),
-//    bipolar Repel/Attract Force-Field curve, symmetrical Stereo-Azimuth Parting halos,
-//    Focus/Sub/Parting frequency guides, and draggable Performance Morph XY Puck (perfX, perfY)
-//  - Right Optical Bay (26%):
-//      * Top: 0-Degree Adaptive Kick-Sub Polar Phase Radar (RAW vs LOCKED needle + Coherence ring)
-//      * Bottom: Interactive 4-Bus Multi-Track Peer Field Bus Matrix (P1..P4 click-to-trigger)
-//  - Top strip: TriggerSource tokens, Audition scene chooser, Monitor/Delta toggles, SourceStrip
-//  - Bottom dock: 7 Station Plates (FIELD, PARTING, SUB PHASE, STN & GLUE, PEER BUS, MASTER, MOTION)
+// Conduit Stage: the Force-Field chamber (Bark radar, phase radar, Peer Field Bus matrix, top strip) and the station dock.
 #include "panels.h"
 
 #include "cd/dsp_law.h"
@@ -53,9 +45,6 @@ float logHzToNorm(double hz) {
     return static_cast<float>(std::clamp((std::log2(std::max(20.0, hz)) - kMinL) / (kMaxL - kMinL), 0.0, 1.0));
 }
 
-// -----------------------------------------------------------------------------
-// Circular 0-Degree Kick-Sub Phase Radar (Right Optical Bay, Top)
-// -----------------------------------------------------------------------------
 class PhaseRadarPanel final : public Panel {
   public:
     explicit PhaseRadarPanel(Context& ctx) : Panel(ctx) {}
@@ -110,12 +99,10 @@ class PhaseRadarPanel final : public Panel {
         text(canvas, context_, lockBuf, w - px(82.0f), px(8.0f), px(70.0f), px(12.0f), 9.0f,
              lockPct > 1.0f ? 0.88f : 0.42f, Weight::medium, visage::Font::kRight);
 
-        // Polar scope center & radius
         const float cx = w * 0.5f;
         const float cy = px(26.0f) + (h - px(52.0f)) * 0.5f;
         const float dialR = std::max(px(18.0f), std::min(w * 0.34f, (h - px(58.0f)) * 0.48f));
 
-        // Concentric scope rings
         canvas.setColor(t.inkA(0.09f));
         canvas.ring(cx - dialR, cy - dialR, 2.0f * dialR, std::max(1.0f, px(1.0f)));
         const float innerR = dialR * 0.55f;
@@ -126,11 +113,9 @@ class PhaseRadarPanel final : public Panel {
         hline(canvas, cx - dialR, cy, cx + dialR, 1.0f, t.inkA(0.06f));
         vline(canvas, cx, cy - dialR, cy + dialR, 1.0f, t.inkA(0.06f));
 
-        // 0-degree locked zenith marker tick
         canvas.setColor(t.accentA(0.92f));
         canvas.roundedRectangle(cx - px(1.5f), cy - dialR - px(3.0f), px(3.0f), px(7.0f), px(1.5f));
 
-        // Cardinal labels
         text(canvas, context_, "0\xc2\xb0", cx - px(16.0f), cy - dialR - px(13.0f), px(32.0f), px(10.0f), 8.2f, 0.72f,
              Weight::medium, visage::Font::kCenter);
         text(canvas, context_, "-90", cx - dialR - px(26.0f), cy - px(5.0f), px(22.0f), px(10.0f), 8.0f, 0.36f,
@@ -138,7 +123,6 @@ class PhaseRadarPanel final : public Panel {
         text(canvas, context_, "+90", cx + dialR + px(4.0f), cy - px(5.0f), px(24.0f), px(10.0f), 8.0f, 0.36f,
              Weight::regular, visage::Font::kLeft);
 
-        // Coherence glow ring
         const float coh = v.sounding ? std::clamp(v.subCoherence, 0.0f, 1.0f) : 0.0f;
         if (coh > 0.05f) {
             const float cR = dialR * (0.28f + 0.72f * coh);
@@ -167,7 +151,6 @@ class PhaseRadarPanel final : public Panel {
             drawVector(v.lockedPhaseErrDeg, 0.94f, std::max(1.8f, px(2.4f)), t.accentA(0.98f));
         }
 
-        // Center hub dot
         const float hub = px(3.0f);
         canvas.setColor(t.inkA(0.85f));
         canvas.circle(cx - hub, cy - hub, 2.0f * hub);
@@ -203,10 +186,7 @@ class PhaseRadarPanel final : public Panel {
     float lastKey_ = -1.0f;
 };
 
-// -----------------------------------------------------------------------------
-// Live 4-Bus Multi-Track Peer Field Bus Matrix (Right Optical Bay, Bottom)
-// Explicit 1-click KEY (receive), SEND (broadcast), and THRU (dry sender) buttons!
-// -----------------------------------------------------------------------------
+// KEY (receive), SEND (broadcast) and THRU (dry sender) are each one click.
 class PeerBusMatrix final : public Panel {
   public:
     explicit PeerBusMatrix(Context& ctx) : Panel(ctx) {}
@@ -298,7 +278,6 @@ class PeerBusMatrix final : public Panel {
         text(canvas, context_, myBadge, w - px(142.0f), px(7.0f), px(88.0f), px(11.0f), 8.2f, 0.55f, Weight::medium,
              visage::Font::kRight);
 
-        // 1-click THRU dry pass-through pill in header for clean Key Sender tracks
         const float thruX = w - px(48.0f);
         const float thruW = px(40.0f);
         const float thruY = px(4.5f);
@@ -329,12 +308,10 @@ class PeerBusMatrix final : public Panel {
                 canvas.roundedRectangleBorder(px(8.0f), ry, w - px(16.0f), rowH, px(3.5f), std::max(1.0f, px(1.0f)));
             }
 
-            // Status LED dot
             const float dotD = px(5.0f);
             canvas.setColor(active ? t.accentA(0.95f) : t.inkA(0.18f));
             canvas.circle(px(14.0f), ry + (rowH - dotD) * 0.5f, dotD);
 
-            // Peer tag + Role
             char pLabel[32];
             const int rIdx = std::clamp(v.peerRole[iu], 0, 7);
             const char* roleName = active ? kPeerRoleChoices[static_cast<std::size_t>(rIdx)].data() : "Idle";
@@ -342,7 +319,6 @@ class PeerBusMatrix final : public Panel {
             text(canvas, context_, pLabel, px(23.0f), ry + (rowH - px(11.0f)) * 0.5f, px(76.0f), px(11.0f), 8.9f,
                  active ? 0.92f : 0.42f, isRx ? Weight::semibold : Weight::regular);
 
-            // Live RMS micro-meter bar
             const float keyBtnX = w - px(88.0f);
             const float sendBtnX = w - px(48.0f);
             const float btnW = px(36.0f);
@@ -361,7 +337,6 @@ class PeerBusMatrix final : public Panel {
                 canvas.roundedRectangle(barX, barY, fill, barH, px(2.0f));
             }
 
-            // Explicit 1-click KEY (follow) & SEND (broadcast) pills on every row!
             canvas.setColor(isRx ? t.accentA(0.28f) : t.inkA(0.04f));
             canvas.roundedRectangle(keyBtnX, btnY, btnW, btnH, px(2.5f));
             canvas.setColor(isRx ? t.accentA(0.85f) : t.inkA(0.14f));
@@ -382,9 +357,6 @@ class PeerBusMatrix final : public Panel {
     float lastKey_ = -1.0f;
 };
 
-// -----------------------------------------------------------------------------
-// Main 24-Band Bark Acoustic Force-Field Radar + Morph XY Puck (Left/Center Bay)
-// -----------------------------------------------------------------------------
 class ForceFieldRadar final : public Panel {
   public:
     explicit ForceFieldRadar(Context& ctx) : Panel(ctx) {}
@@ -486,7 +458,6 @@ class ForceFieldRadar final : public Panel {
         const float h = height();
         const float r = px(6.0f);
 
-        // Chamber frame
         canvas.setColor(t.inkA(0.022f));
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
         canvas.setColor(t.inkA(0.09f));
@@ -514,7 +485,6 @@ class ForceFieldRadar final : public Panel {
         drawLeg(legRight - px(110.0f), "KEY", keyColor(0.90f));
         drawLeg(legRight - px(60.0f), "FIELD", t.accentA(0.95f));
 
-        // Plot bounds
         const float x0 = px(14.0f);
         const float x1 = w - px(14.0f);
         const float plotW = std::max(1.0f, x1 - x0);
@@ -523,7 +493,6 @@ class ForceFieldRadar final : public Panel {
         const float plotH = std::max(1.0f, y1 - y0);
         const float horizonY = y0 + plotH * 0.34f; // 0 dB Force-Field horizon line
 
-        // Focus bandpass highlight window
         const float fLoX = x0 + logHzToNorm(context_.model.effective(ParamId::focusLowHz)) * plotW;
         const float fHiX = x0 + logHzToNorm(context_.model.effective(ParamId::focusHighHz)) * plotW;
         if (fHiX > fLoX + 2.0f) {
@@ -533,7 +502,6 @@ class ForceFieldRadar final : public Panel {
             vline(canvas, fHiX, y0, y1, 1.0f, t.accentA(0.20f));
         }
 
-        // Sub split & Parting floor guides
         const float subX = x0 + logHzToNorm(context_.model.effective(ParamId::subFreq)) * plotW;
         vline(canvas, subX, y0, y1, 1.0f, t.inkA(0.18f));
         text(canvas, context_, "SUB", subX + px(3.0f), y0 + px(3.0f), px(28.0f), px(10.0f), 7.8f, 0.44f,
@@ -544,7 +512,6 @@ class ForceFieldRadar final : public Panel {
         text(canvas, context_, "PART", partX + px(3.0f), y0 + px(3.0f), px(32.0f), px(10.0f), 7.8f, 0.50f,
              Weight::medium);
 
-        // Log frequency vertical grid & bottom labels
         static constexpr std::array<std::pair<double, const char*>, 9> kGridHz{{
             {50.0, "50"},
             {100.0, "100"},
@@ -563,19 +530,16 @@ class ForceFieldRadar final : public Panel {
                  Weight::regular, visage::Font::kCenter);
         }
 
-        // 0 dB Force-Field horizon line
         hline(canvas, x0, horizonY, x1, 1.0f, t.inkA(0.16f));
         text(canvas, context_, "0 dB", x0 + px(2.0f), horizonY - px(12.0f), px(28.0f), px(10.0f), 8.0f, 0.36f,
              Weight::regular);
 
-        // Compute 24-Bark x-positions across log frequency axis
         std::array<float, kBarkCount> bx{};
         for (int b = 0; b < kBarkCount; ++b)
             bx[static_cast<std::size_t>(b)] =
                 x0 + logHzToNorm(law::kBarkCentersHz[static_cast<std::size_t>(b)]) * plotW;
 
         if (v.sounding) {
-            // 1. Main 24-Bark translucent ink silhouette + contour
             visage::Path mainFill, mainLine;
             mainFill.moveTo(bx[0], y1);
             for (int b = 0; b < kBarkCount; ++b) {
@@ -595,7 +559,6 @@ class ForceFieldRadar final : public Panel {
             canvas.stroke(mainLine, 0.0f, 0.0f, w, h, std::max(1.2f, px(1.3f)), visage::Path::Join::Round,
                           visage::Path::EndCap::Round);
 
-            // 2. Key / Sidechain 24-Bark warm gold contour
             visage::Path keyLine;
             for (int b = 0; b < kBarkCount; ++b) {
                 const auto bu = static_cast<std::size_t>(b);
@@ -609,7 +572,6 @@ class ForceFieldRadar final : public Panel {
             canvas.stroke(keyLine, 0.0f, 0.0f, w, h, std::max(1.3f, px(1.5f)), visage::Path::Join::Round,
                           visage::Path::EndCap::Round);
 
-            // 3. Stereo-Azimuth Parting Halo Bars (symmetric emerald flux blooming around colliding bands!)
             for (int b = 0; b < kBarkCount; ++b) {
                 const auto bu = static_cast<std::size_t>(b);
                 const float pAmt = std::clamp(v.barkPart[bu], 0.0f, 1.0f);
@@ -621,7 +583,7 @@ class ForceFieldRadar final : public Panel {
                 canvas.roundedRectangle(bx[bu] - bw * 0.5f, horizonY - span, bw, 2.0f * span, bw * 0.5f);
             }
 
-            // 4. Bipolar Repel / Attract Force-Field Gain Curve (exact barkGainDb[0..23] over -36..+12 dB!)
+            // Bipolar Repel / Attract Force-Field gain curve: barkGainDb[0..23] over -36..+12 dB.
             visage::Path fieldFill, fieldLine;
             fieldFill.moveTo(bx[0], horizonY);
             for (int b = 0; b < kBarkCount; ++b) {
@@ -645,7 +607,7 @@ class ForceFieldRadar final : public Panel {
                           visage::Path::EndCap::Round);
         }
 
-        // 5. Draggable Performance Morph XY Puck (X = Force Repel<->Attract, Y = Parting Tight<->Wide)
+        // Draggable Performance Morph XY Puck (X = Force Repel<->Attract, Y = Parting Tight<->Wide)
         const float pxNorm = 0.5f + 0.5f * std::clamp(context_.model.effective(ParamId::perfX), -1.0f, 1.0f);
         const float pyNorm = 0.5f - 0.5f * std::clamp(context_.model.effective(ParamId::perfY), -1.0f, 1.0f);
         const float padX = px(22.0f);
@@ -653,7 +615,6 @@ class ForceFieldRadar final : public Panel {
         const float ux = x0 + padX + pxNorm * std::max(1.0f, plotW - 2.0f * padX);
         const float uy = y0 + padY + pyNorm * std::max(1.0f, plotH - 2.0f * padY);
 
-        // Subtle XY reticle lines when dragged or offset from center
         if (draggingXY_ || std::abs(context_.model.get(ParamId::perfX)) > 0.01f ||
             std::abs(context_.model.get(ParamId::perfY)) > 0.01f) {
             vline(canvas, ux, y0, y1, 1.0f, t.accentA(0.18f));
@@ -679,7 +640,6 @@ class ForceFieldRadar final : public Panel {
                  Weight::semibold);
         }
 
-        // 5b. Subtle plain-English 4-edge XY compass guides (brighten while dragging XY!)
         const float compassA = draggingXY_ ? 0.74f : 0.28f;
         text(canvas, context_, "\xe2\x86\x90 CARVE", x0 + px(4.0f), horizonY + px(4.0f), px(62.0f), px(11.0f), 7.8f,
              compassA, Weight::medium, visage::Font::kLeft);
@@ -688,8 +648,7 @@ class ForceFieldRadar final : public Panel {
         text(canvas, context_, "\xe2\x86\x91 WIDE STEREO PART", x0 + plotW * 0.5f - px(64.0f), y0 + px(4.0f),
              px(128.0f), px(10.0f), 7.6f, compassA, Weight::medium, visage::Font::kCenter);
 
-        // 6. Interactive 1-click Quick-Start strip when Main audio plays without an active Key (or in Dry Thru TX
-        // mode).
+        // Quick-Start strip when Main audio plays without an active Key (or in Dry Thru TX mode).
         const auto actions = quickActions();
         if (!actions.empty()) {
             const float barH = px(28.0f);
@@ -876,9 +835,6 @@ class ForceFieldRadar final : public Panel {
     float lastKey_ = -1.0f;
 };
 
-// -----------------------------------------------------------------------------
-// Bottom Station Dock Plate (7 stations: FIELD, PARTING, SUB PHASE, STN & GLUE, PEER BUS, MASTER, MOTION)
-// -----------------------------------------------------------------------------
 class StationPlate final : public Panel {
   public:
     StationPlate(Context& ctx, Focus target, std::string title, std::function<std::string()> detail,
@@ -986,7 +942,6 @@ class Stage final : public Panel {
         addChild(&peerMatrix_);
         addChild(&dragOut_);
 
-        // 7 Station Plates across the bottom dock
         stations_.push_back(std::make_unique<StationPlate>(
             ctx, Focus::field, "FIELD",
             [this] {

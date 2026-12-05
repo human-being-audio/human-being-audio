@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <embedded/cd_brand.h>
+
 #include <cmath>
+#include <cstdio>
+#include <string>
 
 using Catch::Approx;
 
@@ -187,4 +192,17 @@ TEST_CASE("Conduit host parameter text parsing, quality latency switching, and 3
             Approx(static_cast<float>(cd::TriggerSource::peer1)).margin(0.01f));
     REQUIRE(model.get(cd::ParamId::peerSendBus) == Approx(static_cast<float>(cd::PeerSendBus::peer2)).margin(0.01f));
     REQUIRE(model.get(cd::ParamId::peerRole) == Approx(static_cast<float>(cd::PeerRole::pad)).margin(0.01f));
+}
+
+TEST_CASE("Conduit's About logotype keeps the aspect of the embedded SVG", "[plugin]") {
+    const auto& svg = cd::ui::brand::conduit_logotype_on_dark_svg;
+    const std::string text(reinterpret_cast<const char*>(svg.data), static_cast<std::size_t>(svg.size));
+    const auto at = text.find("viewBox=\"");
+    REQUIRE(at != std::string::npos);
+    float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+    REQUIRE(std::sscanf(text.c_str() + at + 9, "%f %f %f %f", &x, &y, &w, &h) == 4);
+    INFO("brand/logo/conduit-logotype-on-dark.svg is " << w << " x " << h
+                                                      << ": set kLogotypeWidth and kLogotypeHeight in PluginEditor.h");
+    REQUIRE(w == Approx(cd::kLogotypeWidth));
+    REQUIRE(h == Approx(cd::kLogotypeHeight));
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Conduit modulation matrix: 23 sources (6 unified modulators, Key Env, Collision Pressure,
-// Sub Phase Error, Centroid, Flux, 3 MIDI expression [Wheel/Pressure/Note], 8 macros),
-// every continuous parameter as a destination, 32 route slots with per-route MapCurve responses.
+// Conduit modulation matrix: the sources, every continuous parameter as a destination, and the route slots with
+// per-route MapCurve responses.
 #pragma once
 
 #include "cd/curve.h"

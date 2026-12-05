@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Empirical DSP truth tests for Conduit:
-//   1. 0-Degree Adaptive Kick-Sub Phase-Lock Servo (constructive summation + unity magnitude)
-//   2. Stereo-Azimuth Spectral Parting (Mid carve -> quadrature Side bloom on mono input, non-colliding band untouched)
-//   3. Bipolar Force-Field: Repel carve vs Sympathetic Attract lift + Delta Listen
-//   4. Lock-Free In-Process Multi-Track Peer Field Bus (Peer 1 cross-instance transfer)
-//   5. Analytical Bilinear Master Post SVF + 1 kHz Tilt EQ (< 0.05 dB)
-//   6. Two-Pass Modulator Modulation (Macro -> Mod 1 Speed & Motion)
+// Empirical DSP truth tests for Conduit.
 #include "cd/dsp_law.h"
 #include "cd/engine.h"
 #include "cd/field_bus.h"
@@ -117,18 +111,18 @@ TEST_CASE("Truth 1: 0-Degree Adaptive Kick-Sub Phase Servo locks out-of-phase an
         REQUIRE(std::abs(eng.telemetry().lockedPhaseErrDeg) < 12.0f);
     };
 
-    // 1a. +135 deg at 55 Hz & 80 Hz with default 105 Hz split (proves LR4 phase lag is compensated to 0 deg vs raw
+    // +135 deg at 55 Hz & 80 Hz with default 105 Hz split (proves LR4 phase lag is compensated to 0 deg vs raw
     // Key!)
     verifyLock(55.0, 105.0f, 135.0, 6.5, 0.85);
     verifyLock(80.0, 105.0f, 135.0, 6.5, 0.85);
 
-    // 1b. Exact 180 deg inverted polarity (proves antipodal symmetry breaking eliminates 180 deg deadlock!)
+    // Exact 180 deg inverted polarity (proves antipodal symmetry breaking eliminates 180 deg deadlock!)
     // At 105 Hz split, |H_LP(55)| = 0.93 and |H_HP(55)| = 0.07 so vector sum stays within +-0.85 dB;
     // at 180 Hz split (deep inside passband), Hilbert 4+4 itself holds unity within < 0.15 dB!
     verifyLock(55.0, 105.0f, 180.0, 18.0, 0.85);
     verifyLock(55.0, 180.0f, 180.0, 18.0, 0.15);
 
-    // 1c. Partial subLock = 0.65 crossing +-180 deg branch cut must slew smoothly without clicks!
+    // Partial subLock = 0.65 crossing +-180 deg branch cut must slew smoothly without clicks!
     {
         auto p = cleanBase(0);
         p[cd::ParamId::subLock] = 0.65f;
@@ -394,7 +388,7 @@ TEST_CASE(
     "[engine][truth]") {
     constexpr double sr = 48000.0;
 
-    // 7a. Drive dry/wet exact 1-sample phase alignment: zero comb-filter dip when blending Mix=50% at 12 kHz (1x & 2x)!
+    // Drive dry/wet exact 1-sample phase alignment: zero comb-filter dip when blending Mix=50% at 12 kHz (1x & 2x)!
     for (int q : {0, 1}) {
         constexpr int N = 16384;
         const double testHz = (q == 0) ? 10000.0 : 15000.0;
@@ -427,7 +421,7 @@ TEST_CASE(
         REQUIRE(gHalf == Catch::Approx(expectedHalf).margin(0.04));
     }
 
-    // 7b. Honest Delta Listen scales accurately with Mix and nulls when Force = 0 even with Auto Makeup enabled!
+    // Honest Delta Listen scales accurately with Mix and nulls when Force = 0 even with Auto Makeup enabled!
     {
         constexpr int N = 16384;
         std::vector<float> mainSig(static_cast<std::size_t>(N)), keySig(static_cast<std::size_t>(N));
@@ -466,7 +460,7 @@ TEST_CASE(
         REQUIRE(toDb(dNull / std::max(dFull, 1.0e-12)) < -85.0);
     }
 
-    // 7c. Continuous C1 Body Glue across threshold produces zero step click.
+    // Continuous C1 Body Glue across threshold produces zero step click.
     {
         constexpr int N = 16384;
         auto p = cleanBase(0);
@@ -494,7 +488,7 @@ TEST_CASE(
         REQUIRE(maxStep < 0.06f);
     }
 
-    // 7d. Bounded magnetHarm on quiet Main (-70 dBFS) + loud Key (-6 dBFS): zero noise-floor explosion!
+    // Bounded magnetHarm on quiet Main (-70 dBFS) + loud Key (-6 dBFS): zero noise-floor explosion!
     {
         constexpr int N = 16384;
         auto p = cleanBase(0);
@@ -528,7 +522,7 @@ TEST_CASE(
         REQUIRE(peak < 0.005f);
     }
 
-    // 7e. Large 4096-sample host block on Peer Field Bus transfers continuously without stale dropout!
+    // Large 4096-sample host block on Peer Field Bus transfers continuously without stale dropout!
     {
         cd::FieldBusRegistry::instance().resetAll();
         constexpr int block = 4096;

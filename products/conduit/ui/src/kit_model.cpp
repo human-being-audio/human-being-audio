@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Studio kit Model forwarding for Conduit: parameter table, engraving ticks,
-// modulation destinations, grouped menus, and shared musical-time motion timing.
+// Studio kit Model forwarding for Conduit.
 #include "cd/ui/model.h"
 
 #include "cd/modulators.h"

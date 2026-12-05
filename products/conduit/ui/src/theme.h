@@ -27,7 +27,7 @@ using hba::kit::Weight;
 
 inline constexpr float kHue = 148.0f;
 
-// Six Force-Field stations + Motion (Mod 1..6, Matrix, Responses) & Preset Library.
+// The stations first, then Motion (the modulators, Matrix and Responses), then the Preset Library.
 enum class Focus {
     field = 0,
     parting = 1,
@@ -39,6 +39,8 @@ enum class Focus {
     library = 7
 };
 inline constexpr int kStationCount = 6;
+static_assert(static_cast<int>(Focus::motion) == kStationCount && static_cast<int>(Focus::library) == kStationCount + 1,
+              "Focus numbers the stations first, then Motion, then the Library: deck.cpp indexes its pages by it");
 inline constexpr int kResponsesTab = kModCount + 1;
 
 struct Context : hba::kit::Context {
@@ -50,7 +52,7 @@ struct Context : hba::kit::Context {
     Model& model;
     Focus focus = Focus::field;
     Focus beforeLibrary = Focus::field;
-    int motionTab = 0; // 0..5 = Mod 1..6, 6 = Matrix, 7 = Responses
+    int motionTab = 0; // Mod 1..kModCount, then Matrix (kModCount), then Responses (kResponsesTab)
 
     void setFocus(Focus f) { focus = f; }
 
