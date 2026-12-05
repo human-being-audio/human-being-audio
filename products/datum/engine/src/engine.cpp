@@ -72,8 +72,6 @@ struct ClickView {
     }
 };
 
-// ---- The matrix as the engine plays it ---------------------------------------------------------------
-
 // The active routes, sorted by when their destination is read. Routes to destinations read every sample (per
 // voice) or by the bus go through a map table per slot; routes to destinations read at the hit are sampled
 // exactly (hba::dsp::mapSource) when the hit starts.
@@ -173,8 +171,6 @@ struct Modulation {
         }
     }
 };
-
-// ---- A voice ---------------------------------------------------------------------------------------
 
 // What a voice is started with besides its parameters.
 struct HitContext {
@@ -346,7 +342,6 @@ struct Voice {
         force = static_cast<double>(h[ParamId::force]);
         tight = static_cast<double>(h[ParamId::tight]);
 
-        // Interpolate active slot toward next slot by slotMorph
         const auto& slA = pat.slots[static_cast<std::size_t>(slotIndex)];
         const auto& slB = pat.slots[static_cast<std::size_t>((slotIndex + 1) % kKitSlots)];
         const double morph = static_cast<double>(h[ParamId::slotMorph]);
@@ -356,7 +351,7 @@ struct Voice {
         driveScale = slA.driveScale + (slB.driveScale - slA.driveScale) * morph;
         levelScale = slA.levelScale + (slB.levelScale - slA.levelScale) * morph;
 
-        // Deterministic PRNG unless humanize > 0
+        // Un-humanized hits are repeatable: the seed is fixed unless humanize > 0.
         const double hum = static_cast<double>(h[ParamId::humanize]);
         rng = hba::dsp::Lcg32{hum > 1.0e-4 ? (randSeed ^ 0x51A7E123u) : 0x51A7E123u};
         rngR = hba::dsp::Lcg32{hum > 1.0e-4 ? (randSeed ^ 0x9E3779B9u) : 0x9E3779B9u};
@@ -436,7 +431,6 @@ struct Voice {
         const double dCycles = kick::pitchCycles(pitchCurve, u0, u1, baseHz, endY, sweepOctaves) * lengthSec;
         const double instHz = kick::pitchHz(pitchCurve, u0, baseHz, endY, sweepOctaves);
 
-        // Amplitude envelope + envelope-native Attack/Punch/Tail sculpting + smooth Zero-X end taper
         double amp =
             kick::envelope(ampCurve, timeSec, lengthSec, startPhaseRad, static_cast<double>(p[ParamId::envAttack]),
                            static_cast<double>(p[ParamId::envPunch]), static_cast<double>(p[ParamId::envTail]));
@@ -453,7 +447,7 @@ struct Voice {
         }
         out.envAmp = amp;
 
-        // Berger nonlinear tension pitch glide (Membrane mode or general subtle tension)
+        // Berger tension glide: the pitch rises with the level (Membrane strongly, the other cores slightly).
         const int topo = p.choice(ParamId::coreTopology);
         const auto core = static_cast<CoreTopology>(topo);
         const double tens = static_cast<double>(p[ParamId::tension]);
@@ -465,7 +459,6 @@ struct Voice {
         const bool boxZeroPh = p.flag(ParamId::boxZeroPhase);
         const double zeroPhDip = boxZeroPh ? kick::zeroPhaseDip(instHz, boxHz, boxDb) : 1.0;
 
-        // --- 1. CORE TOPOLOGY (Native Sub + Body separation) ---
         const double pureSin = std::sin(phaseRad);
         const double sweepWeight = kick::sweepWeight(instHz, baseHz);
 
@@ -572,7 +565,6 @@ struct Voice {
         out.sub = subActive ? (subSig * amp * subGain) : 0.0;
         out.body = bodySig * amp;
 
-        // --- 2. IMPACT ENGINE (Pure-DSP Beater + 2-Op FM + Dynamic Filter Noise + Optional Click WAV) ---
         const double clickAmt = static_cast<double>(p[ParamId::clickAmt]) * clickScale * force;
         // Each layer ends on its own: the beater after five time constants, the FM and noise at their decay times
         // (-60 dB), the click sample at the impact window; the hit's end closes them all (kick::impactClosure).
@@ -687,8 +679,8 @@ struct Voice {
                     static_cast<double>(clickSlot.mono[clickRead]) * static_cast<double>(clickSlot.polarity) * wavMix;
 
             const double monoClick = beater + fmSig + wavClick;
-            const double envScale = velocity * levelScale * (choking ? chokeGain : 1.0) *
-                                    kick::impactClosure(lengthSec - timeSec); // the hit's end closes them all
+            const double envScale =
+                velocity * levelScale * (choking ? chokeGain : 1.0) * kick::impactClosure(lengthSec - timeSec);
             out.clickL = (monoClick + nL) * clickAmt * envScale;
             out.clickR = (monoClick + nR) * clickAmt * envScale;
         }
@@ -819,7 +811,7 @@ struct Engine::Impl {
         macroCoef = hba::dsp::onePoleCoef(kMacroSmoothSec, 1.0 / fs);
         rotateCoef = rotateSmoothCoef(fs);
         scDecimation = std::max(1, static_cast<int>(std::lround(fs / kScRingRate)));
-        scopeWindowSamples = std::max(kScopePoints, static_cast<int>(std::round(fs * 0.180)));
+        scopeWindowSamples = std::max(kScopePoints, static_cast<int>(std::round(fs * kScopeWindowSec)));
         shaper.prepare(osFactor, fs);
         subTapPath.prepare(osFactor);
         clickTapPath.prepare(osFactor);
@@ -972,7 +964,6 @@ struct Engine::Impl {
         if (maxLag <= minLag)
             return 0.0f;
 
-        // Check signal energy first
         double energy = 0.0;
         for (int i = 0; i < kWin; i += 4) {
             const float s = scLowRing[static_cast<std::size_t>((scRingPos - 1 - i + kScRingSize) % kScRingSize)];
@@ -1090,7 +1081,6 @@ struct Engine::Impl {
                  const float* scR) noexcept DT_NONBLOCKING {
         hba::dsp::ScopedFlushDenormals noDenormals;
 
-        // Context sequencer timing
         const bool seqOn = p.flag(ParamId::seqRun);
         const int seqLen = p.choice(ParamId::seqSteps) == 1 ? 32 : 16;
         const int seqRateIdx = p.choice(ParamId::seqRate);
@@ -1163,7 +1153,6 @@ struct Engine::Impl {
         double scEnergy = 0.0;
 
         for (int i = 0; i < numSamples; ++i) {
-            // Advance context sequencer
             const double curPpq = tr.playing ? (tr.ppq + ppqPerSample * static_cast<double>(i)) : internalPpq;
             if (!tr.playing)
                 internalPpq += ppqPerSample;
@@ -1176,7 +1165,6 @@ struct Engine::Impl {
 
             if (seqOn) {
                 const double rawStep = std::fmod(std::max(0.0, curPpq) * stepsPerBeat, static_cast<double>(seqLen));
-                // Apply swing delay to odd steps
                 const int baseIdx = static_cast<int>(std::floor(rawStep)) % seqLen;
                 double frac = rawStep - std::floor(rawStep);
                 int trigStep = baseIdx;
@@ -1207,14 +1195,12 @@ struct Engine::Impl {
                 tel.currentSeqStep = -1;
             }
 
-            // The LFO this sample
             if (mod.usesLfo || i == numSamples - 1) {
                 const auto clock = clockAt(curPpq, ppqPerSample);
                 lfoNow = hba::dsp::evaluateLaneSend(lfoLanes, lfoCurves, 0, clock, 1.0);
                 lfoPhaseNow = hba::dsp::resolveLanePhase(lfoLanes, 0, clock);
             }
 
-            // Sum all active voices in native Sub / Body / Click bands
             double sumSub = 0.0;
             double sumBody = 0.0;
             double sumClickL = 0.0;
@@ -1287,7 +1273,6 @@ struct Engine::Impl {
             double outL = BodyShaper::passThrough(shaper.dryL, subRest + sumClickL * clickLvl) + shaped;
             double outR = BodyShaper::passThrough(shaper.dryR, subRest + sumClickR * clickLvl) + shaped;
 
-            // PhaseRotator (0..360 deg), its angle gliding
             phaseCos += (targetCos - phaseCos) * rotateCoef;
             phaseSin += (targetSin - phaseSin) * rotateCoef;
             if (useRot) {
@@ -1295,7 +1280,6 @@ struct Engine::Impl {
                 outR = rotR.processCosSin(outR, phaseCos, phaseSin);
             }
 
-            // Allpass Disperser, mixed with the dry signal at its amount
             const double dispAmt = static_cast<double>(bus[ParamId::disperseAmt]);
             if (dispAmt > 1.0e-4) {
                 double dL = outL;
@@ -1320,7 +1304,6 @@ struct Engine::Impl {
             // True-peak & level metering on kick bus (before optional reference bass)
             blockTruePeak = std::max(blockTruePeak, truePeak.process(outL, outR));
 
-            // Sidechain capture (Sub-Link)
             double scSample = 0.0;
             if (scL != nullptr && scR != nullptr) {
                 const double scIn = 0.5 * (static_cast<double>(scL[i]) + static_cast<double>(scR[i]));
@@ -1338,7 +1321,6 @@ struct Engine::Impl {
                 scAlignPos = (scAlignPos + 1) % delaySize;
             }
 
-            // Trigger-synced 256-point oscilloscope capture (Kick, Sidechain, Sum)
             if (scopeCapturing && scopeSampleIdx < 0) {
                 ++scopeSampleIdx;
             } else if (scopeCapturing) {
@@ -1767,9 +1749,8 @@ float Engine::solveSubLinkPhase(const Params& params, const Patch& patch,
         return params[ParamId::startPhase];
     }
 
-    // Match the exact 180 ms capture window of TelemetrySnapshot::scScope so time axes align 1:1!
     constexpr double kFs = 24000.0;
-    constexpr int kWinSamples = static_cast<int>(kFs * 0.180);
+    constexpr int kWinSamples = static_cast<int>(kFs * kScopeWindowSec);
     float bestAngle = params[ParamId::startPhase];
     double bestCorr = -2.0;
 
@@ -2000,8 +1981,8 @@ std::vector<std::uint8_t> Engine::encodePatternMidi(const Params& params, const 
         const auto& st = pattern.steps[static_cast<std::size_t>(i)];
         if (st.velocity == 0)
             continue;
-        // Mirror the live sequencer: a swung (odd) step starts `swing` into the step and squeezes its ratchets into
-        // the rest of it, and each repeat is softer (x0.74, x0.66).
+        // A swung (odd) step starts `swing` into the step and squeezes its ratchets into the rest of it; each
+        // repeat is softer (x0.74, x0.66).
         const bool swung = (i & 1) == 1;
         const double swingTicks = swung ? (swing * ticksPerStep) : 0.0;
         const double stepSpan = swung ? std::max(0.05, 1.0 - swing) : 1.0;

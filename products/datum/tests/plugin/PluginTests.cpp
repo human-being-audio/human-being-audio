@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "dt/kick.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -21,12 +22,10 @@ TEST_CASE("Datum plugin exposes canonical parameter count, sidechain bus, and fa
     CHECK(proc.getParameters().size() == static_cast<int>(dt::kParamCount));
     CHECK(proc.presets.count() == 36);
 
-    // VST3 Aux sidechain extension reports no main audio input
     auto* vst3Ext = proc.getVST3ClientExtensions();
     REQUIRE(vst3Ext != nullptr);
     CHECK_FALSE(vst3Ext->getPluginHasMainInput());
 
-    // Accepts stereo output with disabled or stereo sidechain input
     juce::AudioProcessor::BusesLayout disabledSc;
     disabledSc.outputBuses.add(juce::AudioChannelSet::stereo());
     disabledSc.inputBuses.add(juce::AudioChannelSet::disabled());
@@ -36,6 +35,18 @@ TEST_CASE("Datum plugin exposes canonical parameter count, sidechain bus, and fa
     stereoSc.outputBuses.add(juce::AudioChannelSet::stereo());
     stereoSc.inputBuses.add(juce::AudioChannelSet::stereo());
     CHECK(proc.isBusesLayoutSupported(stereoSc));
+}
+
+TEST_CASE("Datum's reported tail covers its longest hit", "[plugin]") {
+    dt::PluginProcessor proc;
+    // Zero-X moves a hit's end by at most this much (dt/kick.h zeroCrossLengthSec).
+    constexpr double kZeroCrossSnapSec = 0.015;
+    const double longestSec =
+        dt::kick::hitLengthSec(static_cast<double>(dt::spec(dt::ParamId::lengthMs).max), 2.0, 1.03, 0.0);
+
+    INFO("getTailLengthSeconds() is shorter than the longest hit (Length at its maximum x the slot's Length 2.0, plus "
+         "Zero-X's snap): raise it so a host does not cut a hit's tail");
+    CHECK(proc.getTailLengthSeconds() >= longestSec + kZeroCrossSnapSec);
 }
 
 TEST_CASE("Datum plugin loads all 32 presets and recalls full state including splines & pattern", "[plugin]") {

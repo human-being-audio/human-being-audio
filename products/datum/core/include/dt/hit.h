@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The hit picture's data: Datum's kick as frequency over time, measured on the studio's hit grid
 // (hba/dsp/hit_grid.h) from what the engine renders (dt/hit_render.h), each layer as heard. The stage paints it
-// (hba/kit/hit.h) under the lines dt/kick.h's formulas draw.
+// under the lines dt/kick.h's formulas draw.
 //
 // The layers: the core (sub and body, through the shaper), the impact (beater, FM, noise and the click sample)
 // and the sum. The impact never reaches the shaper and everything after the shaper is linear but the ceiling, so

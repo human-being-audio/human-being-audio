@@ -40,8 +40,7 @@ float presence(double db) {
 
 double toDb(double gain) { return 20.0 * std::log10(std::max(gain, 1.0e-9)); }
 
-// Click x the slot's click x Force: whether the impact plays at all.
-// (and the Click band, which carries it to the bus).
+// Click x the slot's click x Force x the Click band: whether the impact plays at all.
 double impactAmount(const Hit& h) { return h.v(ParamId::clickAmt) * h.slot.click * h.force * h.v(ParamId::clickLevel); }
 
 class HitView final : public Panel {

@@ -170,7 +170,6 @@ TEST_CASE("Sub-Link sidechain alignment detects bass root and solves constructiv
     constexpr double fs = 48000.0;
     constexpr double bassHz = 55.0; // A1
 
-    // Feed a 55 Hz sidechain bass sine into Engine::process and verify YIN root detection
     dt::Engine eng;
     eng.prepare(fs, 256, 4);
     auto p = dt::Params::defaults();
@@ -194,7 +193,6 @@ TEST_CASE("Sub-Link sidechain alignment detects bass root and solves constructiv
     CHECK(tel.scActive);
     CHECK(tel.scRootHz == Catch::Approx(55.0f).margin(2.5f));
 
-    // Solve optimal startPhase against captured sidechain scope
     float bestCorr = 0.0f;
     const float bestDeg = dt::Engine::solveSubLinkPhase(p, dt::Patch{}, tel.scScope, tel.scopeHit, &bestCorr);
     INFO("Sub-Link bestDeg=" << bestDeg << " bestCorr=" << bestCorr);
@@ -219,7 +217,6 @@ TEST_CASE("Sub band stays strictly mono even at 100% Air Width and Context Seque
         eng.process(p, {172.0, 0.0, false}, l.data() + pos, r.data() + pos, n);
     }
 
-    // 2-pole low-pass at 120 Hz: check L/R correlation > 0.999
     const auto lpCoefs = hba::dsp::SvfCoefs::make(120.0, 0.707, fs);
     hba::dsp::SvfState lpL, lpR;
     double dot = 0.0, eL = 0.0, eR = 0.0;
