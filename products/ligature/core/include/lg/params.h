@@ -22,7 +22,7 @@ inline constexpr int kMacroCount = 8;
 inline constexpr int kMotionCount = 2;
 
 enum class ParamId : int {
-    // ---- Host parameters, in host order ----
+    // Host parameters, in host order
     macro1,
     macro2,
     macro3,
@@ -40,7 +40,7 @@ enum class ParamId : int {
     voices,
     role,
     linkGroup,
-    // ---- Song: played live, per note (modulation destinations) ----
+    // Song: played live, per note (modulation destinations)
     chordsVelocity,
     bassVelocity,
     melodyVelocity,
@@ -63,7 +63,7 @@ enum class ParamId : int {
     motion2Phase,
     motion2Swing,
     motion2Depth,
-    // ---- Song: the modulators' settings ----
+    // Song: the modulators' settings
     motion1Shape,
     motion1Mode,
     motion1Length,
@@ -72,7 +72,7 @@ enum class ParamId : int {
     motion2Mode,
     motion2Length,
     motion2Feel,
-    // ---- Song: what the notes are written from (changing one writes the song again) ----
+    // Song: what the notes are written from (changing one writes the song again)
     chordsStyle,
     bassStyle,
     melodyStyle,
@@ -149,7 +149,6 @@ bool isDestination(ParamId id) noexcept;
 std::string formatValue(ParamId id, float real);
 std::optional<float> parseValueText(ParamId id, std::string_view text);
 
-// ---- Choices -------------------------------------------------------------------------------------
 inline constexpr std::array<std::string_view, 3> kLandChoices{"Next bar", "2 bars", "Phrase"};
 inline constexpr std::array<std::string_view, 5> kRoleChoices{"Lead", "Follow chords", "Follow bass", "Follow melody",
                                                               "Follow arp"};

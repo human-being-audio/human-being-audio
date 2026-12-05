@@ -11,8 +11,6 @@ bool validItem(const Song& song, ItemRef item) {
     return item.index >= 0 && item.index < n;
 }
 
-// ---- Context --------------------------------------------------------------------------------------------
-
 void Context::focusOn(ItemRef target) {
     item = target;
     follow = false;
@@ -103,8 +101,6 @@ void Context::followTo(ItemRef playing) {
         setFocus(playing.isBridge() ? Focus::bridge : Focus::section);
 }
 
-// ---- Colour ---------------------------------------------------------------------------------------------
-
 namespace colour {
 
 unsigned key(Key k, float alpha) {
@@ -132,8 +128,6 @@ float hueBetween(float from, float to, float t) {
 }
 
 } // namespace colour
-
-// ---- Words about the music --------------------------------------------------------------------------------
 
 Route bridgeRoute(const Song& song, int bridge) {
     const auto& b = song.bridges[static_cast<std::size_t>(bridge)];

@@ -23,7 +23,6 @@
 
 namespace lg {
 
-// ---- Modulation sources ---------------------------------------------------------------------------
 enum class ModSource : std::uint8_t {
     off,
     macro1,
@@ -64,7 +63,6 @@ struct ModRoute {
     bool operator==(const ModRoute&) const = default;
 };
 
-// ---- What the song plays live ----------------------------------------------------------------------
 struct Motion {
     int shape = 0;      // kMotionShapeChoices (hba::dsp::LaneWaveform order)
     int mode = 0;       // 0 Sync, 1 Retrig (kMotionModeChoices)
@@ -95,7 +93,6 @@ float playValue(const Play& play, ParamId id) noexcept LG_NONBLOCKING;
 void setPlayValue(Play& play, ParamId id, float value) noexcept LG_NONBLOCKING;
 bool isPlayParam(ParamId id) noexcept LG_NONBLOCKING; // a parameter Play holds
 
-// ---- A written note, and the note it plays -------------------------------------------------------------
 struct WrittenNote {
     double onset = 0.0;      // absolute beats (quarter notes): where the note is written to start in this pass
     double end = 0.0;        // absolute beats
@@ -143,7 +140,6 @@ PlayedNote playNote(const Play& play, const WrittenNote& note, const PlayContext
 // The deterministic seed Random reads for a note: from its written onset, pitch and part.
 std::uint32_t noteSeed(double onset, int pitch, int part) noexcept LG_NONBLOCKING;
 
-// ---- The Motion modulators ----------------------------------------------------------------------------
 // A modulator's time as it plays with `reading`'s values (its speed, phase and swing as routed): what the editor
 // draws its grid, playhead and timeline from (hba::dsp::laneTimePhase reads it).
 hba::dsp::LaneTime motionTime(const Play& play, int motion,

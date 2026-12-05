@@ -71,8 +71,6 @@ ParamId pid(int id) { return static_cast<ParamId>(std::clamp(id, 0, kParamCount 
 
 } // namespace
 
-// ---- Parameters ---------------------------------------------------------------------------------------
-
 const hba::kit::ParamInfo& Model::param(int id) const {
     return kitTable()[static_cast<std::size_t>(std::clamp(id, 0, kParamCount - 1))];
 }
@@ -179,8 +177,6 @@ void Model::end(int id) {
 std::string Model::format(int id, float real) const { return formatValue(pid(id), real); }
 
 std::optional<float> Model::parse(int id, std::string_view text) const { return parseValueText(pid(id), text); }
-
-// ---- Modulation -----------------------------------------------------------------------------------------
 
 hba::kit::SourceInfo Model::source(int s) const {
     const auto src = static_cast<ModSource>(std::clamp(s, 0, kModSourceCount - 1));
@@ -304,8 +300,6 @@ float Model::played(int id) {
     return t.played[static_cast<std::size_t>(p)];
 }
 
-// ---- Macros -------------------------------------------------------------------------------------------
-
 std::string Model::macroName(int k) const {
     if (k < 0 || k >= kMacroCount)
         return {};
@@ -317,8 +311,6 @@ void Model::setMacroName(int k, const std::string& name) {
         return;
     edit([k, name](Document& d) { d.setMacroName(k, name); });
 }
-
-// ---- Motion -------------------------------------------------------------------------------------------
 
 namespace {
 int motionIndex(int index) { return std::clamp(index, 0, kMotionCount - 1); }
@@ -440,8 +432,6 @@ bool Model::setCurveQuarters(int index, double quarters) {
     }
     return false;
 }
-
-// ---- Where the routes read the song -------------------------------------------------------------------------
 
 PlayContext Model::playContext(ItemRef item) const {
     const auto& t = telemetry();

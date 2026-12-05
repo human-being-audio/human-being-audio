@@ -8,9 +8,6 @@
 
 namespace lg::ui::look {
 
-// ---------------------------------------------------------------------------------------------------------------
-// Colour
-
 namespace colour {
 
 namespace {
@@ -45,9 +42,6 @@ unsigned role(Role) {
 }
 
 } // namespace colour
-
-// ---------------------------------------------------------------------------------------------------------------
-// Text
 
 namespace {
 const visage::EmbeddedFile& fontFile(Weight weight) {
@@ -90,9 +84,6 @@ std::string ellipsize(std::string_view text, float size, Weight weight, float wi
     }
     return {};
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Paint
 
 void Paint::rect(unsigned argb, float x, float y, float w, float h, float radius) const {
     canvas.setColor(argb);
@@ -202,9 +193,6 @@ void Paint::dragGripIcon(unsigned argb, float cx, float cy, float size) const {
         circle(argb, cx + dx, cy + static_cast<float>(row) * dy, r);
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Words
 
 std::string itemName(const Song& song, ItemRef item) {
     if (item.isBridge()) {

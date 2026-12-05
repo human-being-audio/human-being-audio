@@ -52,7 +52,6 @@ std::string signature(Key k) {
     return std::to_string(n) + (steps > 0 ? (n == 1 ? " sharp" : " sharps") : (n == 1 ? " flat" : " flats"));
 }
 
-// ---------------------------------------------------------------------------------------------------------
 // The circle of fifths: majors round the outside, their relative minors inside, every section's key on it, the
 // bridges between them. Click a key to move the section in focus there (its chords move with it).
 
@@ -278,7 +277,6 @@ class Progressions final : public visage::Frame, public Live {
     float drawn_ = -1.0f;
 };
 
-// ---------------------------------------------------------------------------------------------------------
 // A bridge's choreography: what each part does in each quarter (play, build, fill, drop), under its chords.
 
 class Choreography final : public visage::Frame, public Live {

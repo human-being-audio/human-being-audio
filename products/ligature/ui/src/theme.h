@@ -114,7 +114,6 @@ struct Context : hba::kit::Context {
     void followTo(ItemRef playing);
 };
 
-// ---- Colour ---------------------------------------------------------------------------------------------
 namespace colour {
 // A key's quiet tint (its hue from the circle of fifths), and the same at the studio's accent strength.
 unsigned key(Key k, float alpha = 1.0f);
@@ -124,7 +123,6 @@ unsigned mix(unsigned a, unsigned b, float t);
 float hueBetween(float from, float to, float t);
 } // namespace colour
 
-// ---- Words about the music --------------------------------------------------------------------------------
 inline constexpr std::string_view kArrow = "\xe2\x86\x92";
 std::string itemName(const Song& song, ItemRef item);    // "Verse", or a bridge's route name
 std::string itemLetters(const Song& song, ItemRef item); // "A", "A -> B"

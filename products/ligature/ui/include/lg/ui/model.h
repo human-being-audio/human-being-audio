@@ -44,7 +44,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     using hba::kit::Model::param;
     using hba::kit::Model::set;
 
-    // ---- Ligature's typed interface (the plugin and the harness implement this) ----------------
     // The song. Read freely; change it only through edit(), which takes the undo step and publishes the song to
     // the engine. editLive: a continuous gesture (a drag), published at most once a frame.
     virtual Document& document() = 0;
@@ -88,7 +87,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     virtual void dragMidi(DragScope scope, ItemRef item, std::optional<Role> role) = 0;
     virtual std::string exportStatus() const { return {}; }
 
-    // ---- The studio kit's interface, forwarded to the typed one above (ui/src/kit_model.cpp) -----------
     int paramCount() const final { return kParamCount; }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final;
@@ -150,7 +148,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     bool canRedo() const final { return const_cast<Model&>(*this).document().canRedo(); }
     bool isSlotB() const final { return const_cast<Model&>(*this).document().isSlotB(); }
 
-    // ---- For the editor's own pictures -----------------------------------------------------------
     const Song& song() const { return const_cast<Model&>(*this).document().song(); }
     // Where the routes read the song right now: the host's macros, the tempo, and the playing pass of `item` (its
     // pass as it plays now, or, when it is not playing, as it would play from bar 1).
