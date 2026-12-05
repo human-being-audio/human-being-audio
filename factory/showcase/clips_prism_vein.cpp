@@ -145,6 +145,7 @@ void renderPrismVeinClips(const fs::path& repoRoot, const fs::path& outDir) {
                                              p[tf::ParamId::tract] = 0.0f;
                                              p[tf::ParamId::drive] = 0.2f;
                                          });
+        // No MIDI chords: the preset's own progression steps with the bars.
         auto wet = processWithPrismVein(
             pvDir / "01-iridescent-nines.json", bpm, reese, {}, 4.0, colour(0.7f),
             [](pv::Params& p, double t) { p.set(pv::ParamId::macro1, lerpF(0.0f, 0.7f, smoothStep(t))); });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The website's showcase renderer: every product's engine, played from C++ with parameter automation, to 48 kHz
-// stereo float WAV clips plus their catalog metadata JSON.
+// The website's showcase renderer: the engines of the products in kProducts, played from C++ with parameter
+// automation, to 48 kHz stereo float WAV clips plus their catalog metadata JSON.
 
 #include "showcase_common.h"
 

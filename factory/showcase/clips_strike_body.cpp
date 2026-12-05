@@ -83,6 +83,7 @@ void renderStrikeBodyClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path sbDir = repoRoot / "products/strike-body/presets";
 
     {
+        // Snare and hat only: the kicks are Datum's.
         std::vector<SbHit> snareHits, hatHits;
         for (int bar = 0; bar < 4; ++bar) {
             const double b = static_cast<double>(bar) * 4.0;
