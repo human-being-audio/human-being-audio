@@ -494,8 +494,8 @@ TEST_CASE("Glide graph progress equals the engine's one-pole pitch smoother afte
             for (const int target = static_cast<int>(std::lround(seconds * sr)); step < target; ++step)
                 smoother.step(1.0, coef);
             CAPTURE(glideSec, seconds);
-            CHECK(static_cast<double>(ln::law::glideProgress(static_cast<float>(seconds),
-                                                            static_cast<float>(glideSec))) ==
+            CHECK(static_cast<double>(
+                      ln::law::glideProgress(static_cast<float>(seconds), static_cast<float>(glideSec))) ==
                   Catch::Approx(smoother.value()).margin(1e-4));
         }
     }

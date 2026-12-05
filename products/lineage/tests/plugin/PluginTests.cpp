@@ -643,7 +643,7 @@ TEST_CASE("The kit names a frequency's note as note_name.h does, below MIDI 0 to
 TEST_CASE("The About page's logotype aspect is the logotype file's viewBox", "[plugin][ui]") {
     const std::string svg(reinterpret_cast<const char*>(ln::ui::brand::lineage_logotype_on_dark_svg.data),
                           static_cast<std::size_t>(ln::ui::brand::lineage_logotype_on_dark_svg.size));
-    const auto viewBox = "viewBox=\"0 0 " + std::to_string(ln::kLogotypeWidth) + " " +
-                         std::to_string(ln::kLogotypeHeight) + "\"";
+    const auto viewBox =
+        "viewBox=\"0 0 " + std::to_string(ln::kLogotypeWidth) + " " + std::to_string(ln::kLogotypeHeight) + "\"";
     CHECK(svg.find(viewBox) != std::string::npos);
 }
