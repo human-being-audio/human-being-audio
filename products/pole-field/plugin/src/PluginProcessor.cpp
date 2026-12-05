@@ -17,10 +17,11 @@ namespace pf {
 namespace {
 const juce::String kQualityId{"quality"};
 
-// Pole Field 1.1 saved its lanes as parameters and no matrix. A 1.1 session 1.2.0 opened and saved again carries
-// 1.2.0's matrix, and opens as that.
+// Pole Field 1.1 saved its lanes as parameters. 1.2.0, saving such a session again, kept them beside a parameter
+// for each of its own (the macros among them), with or without a matrix: that session opens as 1.2.0 played it.
 bool savedBy11(const juce::ValueTree& session) {
-    return session.getChildWithProperty("id", "lane1On").isValid() && !session.hasProperty("modMatrix");
+    return session.getChildWithProperty("id", "lane1On").isValid() &&
+           !session.getChildWithProperty("id", "macro1").isValid();
 }
 
 // What a 1.1 session plays with, from its parameters and its drawn curves.

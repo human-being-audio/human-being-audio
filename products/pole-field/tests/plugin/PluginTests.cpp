@@ -491,3 +491,49 @@ TEST_CASE("A session Pole Field 1.1.3 saved plays its lanes as routes", "[plugin
     reopened.setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
     plays(reopened);
 }
+
+TEST_CASE("A 1.1 session 1.2.0 opened and saved again opens as 1.2.0 played it", "[plugin][state][legacy]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    juce::MemoryBlock old;
+    REQUIRE(juce::File(PF_LEGACY_FIXTURE_DIR).getChildFile("session-lanes.bin").loadFileAsData(old));
+    const auto xml = pf::PluginProcessor::getXmlFromBinary(old.getData(), static_cast<int>(old.getSize()));
+    REQUIRE(xml != nullptr);
+    // What 1.2.0 saved from it: the 1.1 lanes kept, each of its own parameters added at its default, no matrix.
+    auto session = juce::ValueTree::fromXml(*xml);
+    for (const auto& s : pf::kParams) {
+        const juce::String id(std::string(s.key));
+        if (!session.getChildWithProperty("id", id).isValid()) {
+            juce::ValueTree param("PARAM");
+            param.setProperty("id", id, nullptr);
+            param.setProperty("value", s.def, nullptr);
+            session.appendChild(param, nullptr);
+        }
+    }
+    REQUIRE(session.getChildWithProperty("id", "lane1On").isValid());
+    REQUIRE_FALSE(session.hasProperty("modMatrix"));
+    juce::MemoryBlock saved;
+    pf::PluginProcessor::copyXmlToBinary(*session.createXml(), saved);
+
+    const auto playsAs120 = [&](pf::PluginProcessor& p) {
+        for (const auto& s : pf::kParams) {
+            INFO(s.key);
+            const juce::String id(std::string(s.key));
+            const float value =
+                static_cast<float>(static_cast<double>(session.getChildWithProperty("id", id).getProperty("value")));
+            CHECK(p.state.getRawParameterValue(id)->load() ==
+                  Catch::Approx(p.state.getParameter(id)->getNormalisableRange().snapToLegalValue(value))
+                      .epsilon(1e-4)
+                      .margin(1e-4));
+        }
+        CHECK(p.routes() == pf::defaultRoutes());
+    };
+    pf::PluginProcessor proc;
+    proc.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    playsAs120(proc);
+
+    juce::MemoryBlock resaved;
+    proc.getStateInformation(resaved);
+    pf::PluginProcessor reopened;
+    reopened.setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
+    playsAs120(reopened);
+}
