@@ -9,7 +9,7 @@ The studio makes fifteen plugins. [Datum](products/datum) designs kicks, [Strike
 Clone the repository and choose a directory under `products/`. All dependencies are fetched and cached automatically via `cmake/CPM.cmake` (no git submodules required).
 
 ```sh
-git clone https://github.com/seandearnaley/human-being-audio.git
+git clone https://github.com/human-being-audio/human-being-audio.git
 cd human-being-audio/products/livecut-redux
 cmake --workflow --preset check
 ```
@@ -97,7 +97,7 @@ All studio products include [the studio CMake presets](cmake/native-presets.json
 
 ## Source history and licenses
 
-Livecut Redux and Tract Form were originally imported from standalone repositories whose main commits are ancestors of this monorepo; newer products were authored directly here. To follow an imported file across the boundary, use its original path at the pinned commit. The 45 original public branch and tag tips are preserved as archival tags under `archive/<product>/heads/` and `archive/<product>/tags/`. The original repositories are read-only archives. Use the [studio releases](https://github.com/seandearnaley/human-being-audio/releases) for current downloads and the [studio issue tracker](https://github.com/seandearnaley/human-being-audio/issues) for all plugins.
+Livecut Redux and Tract Form were originally imported from standalone repositories whose main commits are ancestors of this monorepo; newer products were authored directly here. To follow an imported file across the boundary, use its original path at the pinned commit. The 45 original public branch and tag tips are preserved as archival tags under `archive/<product>/heads/` and `archive/<product>/tags/`. The original repositories are read-only archives. Use the [studio releases](https://github.com/human-being-audio/human-being-audio/releases) for current downloads and the [studio issue tracker](https://github.com/human-being-audio/human-being-audio/issues) for all plugins.
 
 | Product | Imported source | License |
 | --- | --- | --- |
