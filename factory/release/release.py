@@ -166,7 +166,12 @@ def from_record(item, metadata):
     """The product as a published release.json describes it (its version may predate main's)."""
     if metadata.get("product") != item["slug"]:
         raise ValueError(f"release.json is for {metadata.get('product')!r}, not {item['slug']!r}")
-    return dict(item, version=metadata["version"],
+    # A release holds the plug-ins its record lists; a record without the list predates companions.
+    keys = {plugin["name"]: plugin["key"] for plugin in plugins(item)}
+    shipped = set(metadata.get("plugins") or [item["slug"]])
+    companions = {target: companion for target, companion in item.get("companions", {}).items()
+                  if keys[companion["name"]] in shipped}
+    return dict(item, version=metadata["version"], companions=companions,
                 assets={platform: row["file"] for platform, row in metadata["downloads"].items()})
 
 
@@ -182,7 +187,8 @@ def record(item, directory, sha):
         digest = hashlib.sha256(data).hexdigest()
         downloads[os_name] = dict(file=name, bytes=len(data), sha256=digest)
         sums.append(f"{digest}  {name}")
-    metadata = dict(product=item["slug"], version=item["version"], source=sha, downloads=downloads)
+    metadata = dict(product=item["slug"], version=item["version"], source=sha,
+                    plugins=[plugin["key"] for plugin in plugins(item)], downloads=downloads)
     (directory / "release.json").write_text(json.dumps(metadata, indent=2) + "\n")
     (directory / "SHA256SUMS").write_text("\n".join(sums) + "\n")
 

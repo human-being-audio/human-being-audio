@@ -27,6 +27,7 @@ def published(slug, version, **flags):
 
 def record(slug, version, source=SHA):
     return {"product": slug, "version": version, "source": source,
+            "plugins": [plugin["key"] for plugin in release.plugins(release.product(slug))],
             "downloads": {"linux": {"file": f"{slug}-{version}.tar.gz"}}}
 
 

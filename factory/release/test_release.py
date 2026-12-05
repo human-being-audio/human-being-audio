@@ -281,6 +281,16 @@ class InstallerPluginTests(unittest.TestCase):
                 release.plugins(broken)
         self.assertEqual(release.plugins(release.product("livecut-redux"))[0]["artifacts"], "Livecut_artefacts/Release")
 
+    def test_a_release_holds_only_the_plug_ins_its_record_lists(self):
+        # The bundle rebuilds a release from its own source: one made before Link shipped built no Link to hold.
+        item = release.product("ligature")
+        downloads = {"linux": {"file": "Ligature-2.1.1.tar.gz"}}
+        old = release.from_record(item, dict(product="ligature", version="2.1.1", downloads=downloads))
+        self.assertEqual([plugin["key"] for plugin in release.plugins(old)], ["ligature"])
+        new = release.from_record(item, dict(product="ligature", version="2.1.2", downloads=downloads,
+                                             plugins=["ligature", "ligature-link"]))
+        self.assertEqual([plugin["key"] for plugin in release.plugins(new)], ["ligature", "ligature-link"])
+
     def test_stage_lays_out_every_plug_in_for_each_platforms_installer(self):
         item = release.product("ligature")
         names = {"macos": ("Ligature.app", "Ligature"), "windows": ("Ligature.exe",), "linux": ("Ligature",)}
