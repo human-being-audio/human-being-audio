@@ -32,7 +32,6 @@ inline double decayScale(double tight) noexcept HBA_NONBLOCKING {
     return std::pow(2.45, -std::clamp(tight, -1.0, 1.0));
 }
 
-// ---- Body ----------------------------------------------------------------------------------------
 inline double pitchDropSt(double drop, double punch) noexcept HBA_NONBLOCKING {
     return std::clamp(drop + punch * 6.0, 0.0, 36.0);
 }
@@ -67,7 +66,6 @@ inline double bodyLevel(double level, double punch, double metal) noexcept HBA_N
     return std::clamp(level * (1.0 + 0.12 * punch - 0.25 * metal), 0.0, 1.15);
 }
 
-// ---- Shell ---------------------------------------------------------------------------------------
 inline double shellTuneSt(double tune, double metal) noexcept HBA_NONBLOCKING { return tune + metal * 3.5; }
 inline double shellTension(double tension, double punch, double metal) noexcept HBA_NONBLOCKING {
     return std::clamp(tension + metal * 0.38 + punch * 0.14, 0.0, 1.0);
@@ -91,7 +89,6 @@ inline double shellLevel(double level, double metal) noexcept HBA_NONBLOCKING {
     return std::clamp(level * (1.0 + 0.38 * metal), 0.0, 1.35);
 }
 
-// ---- Wire and Click ------------------------------------------------------------------------------
 inline double clickAmount(double click, double punch) noexcept HBA_NONBLOCKING {
     return std::clamp(click + punch * 0.32, 0.0, 1.25);
 }
@@ -106,7 +103,6 @@ inline double wireTauSeconds(double decayMs, double tight) noexcept HBA_NONBLOCK
     return std::max(0.015, decayMs * 0.001 / kLn1000 * decayScale(tight));
 }
 
-// ---- Punch bus -----------------------------------------------------------------------------------
 inline double disperserAmount(double amount, double smack) noexcept HBA_NONBLOCKING {
     return std::clamp(amount + smack * 0.55, 0.0, 1.0);
 }
@@ -121,7 +117,7 @@ inline double roomFeedback(double room, double tight) noexcept HBA_NONBLOCKING {
     return std::clamp((0.24 + 0.38 * room) * std::clamp(decayScale(tight), 0.45, 1.25), 0.12, 0.72);
 }
 
-// ---- Played values back to the engine's constants (no performance moves: the values already carry them) ----
+// Played values back to the engine's constants: no performance moves apply, the values already carry them.
 
 // A decay or duck time as played (ms to -60 dB) as its time constant (s).
 inline double t60TauSeconds(double t60Ms) noexcept HBA_NONBLOCKING { return t60Ms * 0.001 / kLn1000; }

@@ -272,7 +272,7 @@ class Engine {
     hba::dsp::Smoother shellDelSmooth_{};
     hba::dsp::Smoother wireDelSmooth_{};
 
-    // 16-stage (8 matched pairs) series flat-magnitude all-pass disperser (L/R). The pair budget and corner
+    // The disperser's matched all-pass pairs in series (L/R). The pair budget and corner
     // glide per sample; a pair joins with cleared state as an exact identity (c = -1) and eases to its corner.
     std::array<AllpassPair, kDisperserPairs> dispL_{};
     std::array<AllpassPair, kDisperserPairs> dispR_{};
@@ -282,12 +282,12 @@ class Engine {
     hba::dsp::Smoother dispHzSmooth_{};
     double dispHzNow_ = -1.0;
 
-    // Scoop (380 Hz bell + 6.2 kHz shelf) & stereo room
+    // Scoop (bell and shelf) & stereo room
     Biquad scoopBellL_{}, scoopBellR_{};
     Biquad scoopShelfL_{}, scoopShelfR_{};
     MicroRoom room_{};
 
-    // Oversampler + ADAA2 shaper + mono below 120 Hz (LR4) + DC blocker + limiter
+    // Oversampler + ADAA2 shaper + mono-below split (LR4) + DC blocker + limiter
     hba::dsp::Oversampler oversamplerL_{};
     hba::dsp::Oversampler oversamplerR_{};
     hba::dsp::MultiShaperAdaa2 shaperL_{};

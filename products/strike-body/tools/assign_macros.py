@@ -67,7 +67,6 @@ RESPONSES = {
 
 # Preset file name -> its eight macros, "Name: destination amount [response], ...".
 TABLE = {
-    # ---- Snares ----
     "01 Neuro Crack 185Hz": [
         "Bright: wireTone 0.6, clickTone 0.5",
         "Pitch: bodyHz 0.25, shellTune 0.25",
@@ -138,7 +137,6 @@ TABLE = {
         "Tail: tight -0.4",
         "Room: roomAmt 0.82, tight -0.15",
     ],
-    # ---- Claps and slaps ----
     "12 Layered Neuro Clap": [
         "Bright: wireTone 0.6",
         "Pitch: bodyHz 0.3, shellTune 0.3",
@@ -179,7 +177,6 @@ TABLE = {
         "Tail: wireDecay 0.3",
         "Room: roomAmt 0.72, tight -0.15",
     ],
-    # ---- Metallic ----
     "15 Kirchhoff Anvil Hit": [
         "Bright: shellDamp -0.5, wireTone 0.4",
         "Pitch: shellTune 0.3, bodyHz 0.2",
@@ -230,7 +227,6 @@ TABLE = {
         "Wires: wireLevel 0.6, wireBuzz 0.4",
         "Room: roomAmt 0.78, tight -0.15",
     ],
-    # ---- Toms ----
     "19 Tensioned Floor Tom": [
         "Bright: shellDamp -0.58, wireTone 0.6",
         "Pitch: bodyHz 0.25, shellTune 0.3",
@@ -261,7 +257,6 @@ TABLE = {
         "Boom: tight -0.35",
         "Room: roomAmt 0.56, tight -0.15",
     ],
-    # ---- FX and hats ----
     "22 Razor Neuro Hat": [
         "Dark: wireTone -0.6",
         "Open: wireDecay 0.35",

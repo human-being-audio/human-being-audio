@@ -47,10 +47,8 @@ using Page = hba::kit::PageOf<Context>;
 std::string choiceOf(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
 int choiceIndex(const Context& ctx, ParamId id) { return static_cast<int>(std::lround(ctx.model.get(id))); }
 
-// Every value as the engine plays it. While a hit sounds, what the engine reports (its routes and the
-// performance moves Punch, Tight, Metal and Smack applied). At rest, the set values with the performance moves
-// applied once, as the next hit will take them. Every formula below runs on these with no performance of its own
-// (the perf:: helpers are the identity with their performance argument at 0).
+// Every value as the engine plays it (ui/src/played.h). Every formula below runs on these with no performance of
+// its own (the perf:: helpers are the identity with their performance argument at 0).
 float at(Context& ctx, ParamId id, bool played) {
     return played ? ctx.model.effective(id) : restValues(ctx)[static_cast<std::size_t>(id)];
 }
@@ -111,7 +109,6 @@ std::vector<GridLine> dbLines(float lo, float hi, float step) {
     return out;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Play: how hits take voices and keys, the pads that strike it, and the performance moves.
 
 std::unique_ptr<Page> playPage(Context& ctx) {
@@ -150,7 +147,6 @@ std::unique_ptr<Page> playPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Body: the fundamental's pitch falling from its drop to the body note, with its decay shaded under it.
 
 std::unique_ptr<Page> bodyPage(Context& ctx) {
@@ -244,7 +240,6 @@ std::unique_ptr<Page> bodyPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Shell: the 24 modes the struck shell rings at, each as loud as the strike position excites it, with what
 // rings now in the light.
 
@@ -338,7 +333,6 @@ std::unique_ptr<Page> shellPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Wire & click: the wire's band and the click's, as the filters that play them.
 
 std::unique_ptr<Page> wirePage(Context& ctx) {
@@ -402,7 +396,6 @@ std::unique_ptr<Page> wirePage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Punch: how much the disperser delays each frequency (the smear that makes it hit), and the scoop's level.
 
 std::unique_ptr<Page> punchPage(Context& ctx) {
@@ -517,7 +510,6 @@ std::unique_ptr<Page> punchPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Drive: the shaper's transfer, with its drive and wet mix staged as the engine stages them.
 
 std::unique_ptr<Page> drivePage(Context& ctx) {
@@ -570,7 +562,6 @@ std::unique_ptr<Page> drivePage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Output: the room's early reflections in time, and the output stage.
 
 std::unique_ptr<Page> outputPage(Context& ctx) {
@@ -642,7 +633,6 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Motion: the envelopes and the LFO (drawn curves, with the shape shelf), the matrix and the responses.
 
 std::unique_ptr<Page> envelopePage(Context& ctx, int index, ParamId time) {

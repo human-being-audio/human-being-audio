@@ -8,7 +8,6 @@
 namespace sb {
 
 hba::host::StudioAboutConfig aboutConfig() {
-    // brand/logo/strike-body-logotype-on-dark.svg is 1849 x 334: the mark beside "strike body" (brand/build.py).
     auto cfg = hba::host::kitAboutConfig(1849.44f / 334.0f);
     cfg.wordmarkData = ui::brand::strike_body_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::strike_body_logotype_on_dark_svg.size);

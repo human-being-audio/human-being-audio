@@ -20,7 +20,7 @@ AlignResult solveAutoAlign(const Params& baseParams, double sampleRate) {
     const int winSamples = std::max(512, static_cast<int>(std::lround(0.018 * sr)));
     const double lpAlpha = 1.0 - std::exp(-hba::dsp::kTwoPi * 700.0 / sr);
 
-    // One engine for all 19 renders, reset between them (each fresh Engine zero-fills ~450 KB), and one
+    // One engine for every render, reset between them (each fresh Engine zero-fills ~450 KB), and one
     // scratch buffer pair.
     auto eng = std::make_unique<Engine>();
     eng->prepare(sr, winSamples, 2);

@@ -2,6 +2,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <embedded/sb_brand.h>
+
+#include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "sb/performance.h"
@@ -9,9 +12,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <functional>
 #include <map>
 #include <memory>
+#include <string>
 #include <utility>
 
 // Every processor here is made on the heap, as a host makes one: it is about 0.5 MB (most of it the engine), and
@@ -448,6 +453,22 @@ TEST_CASE("Macro names and curves are undo steps; undo and A/B carry them", "[pl
     CHECK(model.modCurve(0) == sb::defaultModCurves()[0]);
 }
 
+TEST_CASE("The About page draws the logotype at the proportions of the logotype it embeds", "[plugin]") {
+    const auto& logotype = sb::ui::brand::strike_body_logotype_on_dark_svg;
+    const std::string svg(static_cast<const char*>(static_cast<const void*>(logotype.data)),
+                          static_cast<std::size_t>(logotype.size));
+    const auto attribute = [&svg](const std::string& name) {
+        const auto at = svg.find(" " + name + "=\"");
+        REQUIRE(at != std::string::npos);
+        return std::stod(svg.substr(at + name.size() + 3));
+    };
+    const auto about = sb::aboutConfig();
+    INFO("aboutConfig() in plugin/src/PluginEditor.cpp passes kitAboutConfig the logotype's width over its height: "
+         "set it to the embedded SVG's (brand/logo/strike-body-logotype-on-dark.svg)");
+    CHECK(static_cast<double>(about.wordmarkWidth) / static_cast<double>(about.wordmarkHeight) ==
+          Approx(attribute("width") / attribute("height")).epsilon(1e-4));
+}
+
 TEST_CASE("The release's saved VST3 session restores the parameters the recall check expects", "[plugin][recall]") {
     // factory/release/verify_recall.py loads this session into the installed plug-in and reads Tension and
     // Disperser (fixtures/parameters.json); here the same session reaches the processor as the VST3 wrapper hands it.
@@ -577,23 +598,23 @@ TEST_CASE("A Strike Body 1.x session plays as it did: its percentages, decays an
     proc.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
 
     const auto p = proc.currentParams();
-    const auto near = [](double value) { return Approx(value).epsilon(1e-4); };
-    CHECK(p.real(sb::ParamId::shellTension) == near(0.78));
-    CHECK(p.real(sb::ParamId::bodyLevel) == near(0.92));
-    CHECK(p.real(sb::ParamId::scoopAmt) == near(0.28));
-    CHECK(p.real(sb::ParamId::disperserAmt) == near(0.64));
-    CHECK(p.real(sb::ParamId::bodyDecay) == near(146.0 * sb::kLn1000));
-    CHECK(p.real(sb::ParamId::shellDecay) == near(165.0 * sb::kLn1000));
-    CHECK(p.real(sb::ParamId::wireDuckMs) == near(10.0 * sb::kLn1000));
-    CHECK(p.real(sb::ParamId::punch) == near(0.4));
-    CHECK(p.real(sb::ParamId::tight) == near(-0.5));
-    CHECK(p.real(sb::ParamId::pitchCurve) == near(0.5));
-    CHECK(p.real(sb::ParamId::pitchTime) == near(sb::perf::legacyDropTimeMs(10.5, 0.64)));
-    CHECK(p.real(sb::ParamId::bodyHz) == near(185.0));
+    const auto approx = [](double value) { return Approx(value).epsilon(1e-4); };
+    CHECK(p.real(sb::ParamId::shellTension) == approx(0.78));
+    CHECK(p.real(sb::ParamId::bodyLevel) == approx(0.92));
+    CHECK(p.real(sb::ParamId::scoopAmt) == approx(0.28));
+    CHECK(p.real(sb::ParamId::disperserAmt) == approx(0.64));
+    CHECK(p.real(sb::ParamId::bodyDecay) == approx(146.0 * sb::kLn1000));
+    CHECK(p.real(sb::ParamId::shellDecay) == approx(165.0 * sb::kLn1000));
+    CHECK(p.real(sb::ParamId::wireDuckMs) == approx(10.0 * sb::kLn1000));
+    CHECK(p.real(sb::ParamId::punch) == approx(0.4));
+    CHECK(p.real(sb::ParamId::tight) == approx(-0.5));
+    CHECK(p.real(sb::ParamId::pitchCurve) == approx(0.5));
+    CHECK(p.real(sb::ParamId::pitchTime) == approx(sb::perf::legacyDropTimeMs(10.5, 0.64)));
+    CHECK(p.real(sb::ParamId::bodyHz) == approx(185.0));
     CHECK(p.choice(sb::ParamId::bodyWave) == 1);
     CHECK(p.choice(sb::ParamId::quality) == 2);                                  // a session setting: kept as it was
-    CHECK(p.real(sb::ParamId::force) == near(sb::spec(sb::ParamId::force).def)); // not in 1.x: the default
-    CHECK(p.real(sb::ParamId::ghostBelow) == near(sb::spec(sb::ParamId::ghostBelow).def));
+    CHECK(p.real(sb::ParamId::force) == approx(sb::spec(sb::ParamId::force).def)); // not in 1.x: the default
+    CHECK(p.real(sb::ParamId::ghostBelow) == approx(sb::spec(sb::ParamId::ghostBelow).def));
     CHECK(proc.routes() == sb::defaultRoutes());
     CHECK(proc.presets.currentName() == "Neuro Crack 185Hz");
 }

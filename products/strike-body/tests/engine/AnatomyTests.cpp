@@ -197,9 +197,6 @@ double formulaTimeBelow(const std::function<double(double)>& levelDb, double dbB
 
 } // namespace
 
-// The render's time budget: 150 ms for an interactive picture on a developer's machine. CI's shared runners (two
-// cores, other jobs) hold a 4x looser bound, which still catches a real regression without flaking; the
-// RealtimeSanitizer suite leaves this test out ([timing]), since its instrumentation makes the clock meaningless.
 // Whether the tests run on CI (GitHub sets CI). Windows' C runtime deprecates getenv, so _dupenv_s there.
 static bool onCi() {
 #if defined(_WIN32)
@@ -212,6 +209,9 @@ static bool onCi() {
     return std::getenv("CI") != nullptr;
 #endif
 }
+// The render's time budget: 150 ms for an interactive picture on a developer's machine. CI's shared runners (two
+// cores, other jobs) hold a 4x looser bound, which still catches a real regression without flaking; the
+// RealtimeSanitizer suite leaves this test out ([timing]), since its instrumentation makes the clock meaningless.
 static double renderBudgetMs() { return onCi() ? 600.0 : 150.0; }
 
 TEST_CASE("The body's pitch is what bodyPitchHz says, wherever it sounds", "[engine][anatomy]") {

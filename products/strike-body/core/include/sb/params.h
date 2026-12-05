@@ -286,7 +286,7 @@ constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view nam
 }
 } // namespace detail
 
-// Order must match ParamId. Times convert from the engine's time constants at ln(1000) = 6.9078 (a decay's
+// Times convert from the engine's time constants at ln(1000) = 6.9078 (a decay's
 // -60 dB point); see sb/performance.h.
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::macro(ParamId::macro1, "macro1", "Macro 1"),
@@ -431,7 +431,6 @@ constexpr bool tableIsValid() {
 }
 } // namespace detail
 static_assert(detail::tableIsValid(), "parameter table is inconsistent");
-// Ableton Live opens a plug-in with more than 64 automatable parameters to an empty device panel.
 static_assert(detail::automatableCount() <= 64, "Live shows an empty device panel above 64 automatable parameters");
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7 &&
                   spec(ParamId::macro8).key == "macro8" && spec(macroParam(3)).key == "macro4",

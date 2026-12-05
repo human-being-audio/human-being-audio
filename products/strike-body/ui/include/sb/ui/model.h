@@ -40,7 +40,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     using hba::kit::Model::param;
     using hba::kit::Model::set;
 
-    // ---- Strike Body's typed interface (the plugin and the harness implement this) ---------
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
     virtual void beginNudge(ParamId id) { begin(id); }
@@ -89,7 +88,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
         return false;
     }
 
-    // ---- The studio kit's interface, forwarded to the typed one above ----------------------
     int paramCount() const final { return static_cast<int>(kParamCount); }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final { return get(static_cast<ParamId>(id)); }

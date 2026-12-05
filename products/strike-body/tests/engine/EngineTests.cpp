@@ -117,7 +117,7 @@ TEST_CASE("16-stage series Disperser preserves total energy (no parallel comb-fi
         eB += static_cast<double>(b[i]) * b[i];
     }
     const double ratioDb = 10.0 * std::log10(eB / std::max(1e-12, eA));
-    // Allpass Parseval energy preservation: must stay within +/- 0.5 dB!
+    // Allpass Parseval energy preservation.
     REQUIRE(std::abs(ratioDb) < 0.5);
 }
 

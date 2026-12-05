@@ -6,12 +6,12 @@
 namespace sb {
 
 namespace {
-// The recipes were drawn in the units the parameters used to have: percentages 0..100, decays and the
-// drop's time as one-pole time constants. These convert them.
+// The recipes are written in percentages 0..100, with decays and the drop's time as one-pole time constants;
+// these convert them to the parameters' units.
 constexpr float pct(float percent) { return percent * 0.01f; }
 float t60(float tauMs) { return static_cast<float>(static_cast<double>(tauMs) * kLn1000); }
-// The drop's time constant with its curve (percent) steepening it, as the recipes were drawn: its -60 dB point.
-// (Each recipe keeps its curve, which now shapes the drop: above 50% it snaps down early.)
+// The drop's time constant with its curve (percent) steepening it, as the recipes draw it: its -60 dB point.
+// (Each recipe's curve shapes the drop: above 50% it snaps down early.)
 float dropTime(float tauMs, float curvePercent) {
     return static_cast<float>(
         perf::legacyDropTimeMs(static_cast<double>(tauMs), static_cast<double>(curvePercent) * 0.01));
