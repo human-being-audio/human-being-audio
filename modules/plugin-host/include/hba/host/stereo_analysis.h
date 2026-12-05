@@ -15,8 +15,7 @@ namespace hba::host {
 
 // The audio thread only calls pushChannels(). Everything else, construction included (it allocates),
 // belongs to the UI thread: drainQueue() moves queued samples into the history ring, then history(),
-// computeStereo() and computeSpectrum() read it. HistorySize must cover 1 << FftOrder samples and
-// 8 * GonioPoints, or those reads wrap around the ring. computeSpectrum() and updatePeakMeters() report
+// computeStereo() and computeSpectrum() read it. computeSpectrum() and updatePeakMeters() report
 // dB with a floor of kFloorDb and fall at the k*FallDbPerSecond rates; `seconds` is the time since the
 // previous call.
 template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int SpectrumBands> class StereoAnalyzerBase {
@@ -24,6 +23,7 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
     static_assert(QueueSize >= 1, "QueueSize must be >= 1");
     static_assert(HistorySize >= 1 && (HistorySize & (HistorySize - 1)) == 0, "HistorySize must be a power of 2");
     static_assert(FftOrder >= 2, "FftOrder must be >= 2");
+    static_assert((1 << FftOrder) <= HistorySize, "HistorySize must hold one FFT window (1 << FftOrder samples)");
     static_assert(SpectrumBands >= 1, "SpectrumBands must be >= 1");
 
   public:
@@ -112,6 +112,8 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
     void computeStereo(int leftCh, int rightCh, std::array<float, GonioPoints>& gonioL,
                        std::array<float, GonioPoints>& gonioR, float& correlationOut) const {
         constexpr int stride = 8;
+        static_assert(GonioPoints * stride <= static_cast<std::size_t>(HistorySize),
+                      "HistorySize must hold stride * GonioPoints samples, or the read wraps around the ring");
         for (int i = 0; i < static_cast<int>(GonioPoints); ++i) {
             const int ago = (static_cast<int>(GonioPoints) - 1 - i) * stride;
             gonioL[static_cast<std::size_t>(i)] = history(leftCh, ago);

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Shared real-time-safe parameter clamping and normalisation math.
 #pragma once
 
 #include <hba/dsp/nonblocking.h>
@@ -18,7 +17,6 @@ inline float clampParam(float real, float low, float high, float def, bool isCon
     return isContinuous ? clamped : std::round(clamped);
 }
 
-// Log/power curve shared by the products' parameters and the studio kit's controls:
 // skew == 0.0f selects logarithmic mapping; otherwise real = low + span * norm^skew.
 inline float toNormalisedLogSkew(float real, float low, float high, float def, float skew,
                                  bool isContinuous) noexcept HBA_NONBLOCKING {

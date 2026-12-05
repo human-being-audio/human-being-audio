@@ -19,8 +19,7 @@ inline constexpr std::int64_t kCoalesceWindowMs = 450;
 
 // Undo-coalescing tags. A tag names "the same continuous edit": consecutive pushCoalesced calls with
 // one non-zero tag inside the window collapse into a single undo step. Products hand-pick small tags
-// for curve/lane/divider gestures (0x1000 + lane, 0x2000, 100 + lane, 200..203, 301, 310 + lane), so
-// parameter tags live in their own namespace above 2^32 and never collide with those.
+// for curve, lane and divider gestures, so parameter tags live above 2^32 and never collide with those.
 inline constexpr std::uint64_t kParameterTagBase = std::uint64_t{0x5041'5241} << 32; // "PARA"
 
 // Tag for one host parameter, from its enum id (any enum or integer).
@@ -67,10 +66,9 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
             h.undo.pop_back();
     }
 
-    // Coalesces rapid continuous edits (e.g. curve point drags, note drags, divider drags, wheel
-    // bursts on one knob) sharing the same non-zero `tag` within `windowMs` of the previous call into
-    // a single undo entry, so one Undo reverts the whole gesture rather than a single step. A clock
-    // that runs backwards never coalesces.
+    // Coalesces rapid continuous edits sharing the same non-zero `tag` within `windowMs` of the previous call
+    // into a single undo entry, so one Undo reverts the whole gesture rather than a single step. A clock that
+    // runs backwards never coalesces.
     void pushCoalesced(const Snapshot& beforeChange, std::uint64_t tag, std::int64_t nowMs,
                        std::int64_t windowMs = kCoalesceWindowMs) {
         if (tag != 0 && tag == lastCoalesceTag_ && nowMs >= lastCoalesceMs_ && (nowMs - lastCoalesceMs_) <= windowMs) {

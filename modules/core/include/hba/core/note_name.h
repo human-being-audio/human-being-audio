@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Shared MIDI note and frequency note-name formatting helpers.
 #pragma once
 
 #include <hba/dsp/pitch.h>

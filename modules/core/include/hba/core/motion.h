@@ -13,7 +13,7 @@
 //   static constexpr Source source(int mod);                      each modulator's matrix source
 // and its parameters (`Params`) answer on(id), choice(id) and [id].
 //
-// The engine plays them and the editor draws them from these functions. Nothing here allocates.
+// Nothing here allocates.
 #pragma once
 
 #include <hba/core/matrix.h>

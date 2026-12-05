@@ -86,7 +86,6 @@ template <typename Spec> constexpr double modReachOf(const Spec& s) {
     return 0.5 * (static_cast<double>(s.max) - static_cast<double>(s.min));
 }
 
-// The number of destinations in a parameter table.
 template <typename Spec, std::size_t N> constexpr int countModDests(const std::array<Spec, N>& table) {
     int n = 0;
     for (const auto& s : table)
