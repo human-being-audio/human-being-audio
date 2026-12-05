@@ -9,7 +9,7 @@ import shutil
 import sys
 from pathlib import Path
 import xml.etree.ElementTree as ET
-from release import product, ROOT, STUDIO
+from release import plugins, product, ROOT, STUDIO, with_companions
 
 
 def welcome(directory, title, heading, details, paragraphs):
@@ -49,7 +49,8 @@ def main(argv):
     item = product(argv[2])
     welcome(directory, f"{item['name']} · {STUDIO['publisher']}", item["name"],
             f"Version {item['version']} · {item['license']}",
-            ["Install the Audio Unit, VST3 plug-in and standalone app. Close your audio host before installing.",
+            [with_companions("Install the Audio Unit, VST3 plug-in and standalone app", plugins(item)) +
+             ". Close your audio host before installing.",
              "The plug-ins go into the system Audio Plug-Ins folder and the app goes into Applications."])
 
 

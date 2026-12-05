@@ -477,7 +477,7 @@
   .bundle__how { font-size: var(--step-1); margin-block-start: var(--space-3); }
   .bundle__steps { padding-inline-start: 1.3rem; display: grid; gap: var(--space-2); }
 
-  /* Text pages (About, Support): one readable column on paper, so the stage never sits behind prose. */
+  /* Text pages (About, Support, Terms, Privacy): one readable column on paper, so the stage never sits behind prose. */
   .page { position: relative; z-index: 2; background: var(--paper); padding-block: var(--space-7) var(--space-8); }
   .prose {
     display: grid; gap: var(--space-7); max-inline-size: 46rem;
