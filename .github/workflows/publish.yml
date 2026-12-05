@@ -3,7 +3,8 @@ run-name: Publish ${{ inputs.tag }}
 
 # The one way a verified draft becomes public. A paid product's signed macOS, Windows and Linux
 # installers go to the Polar store and are removed from the draft first, because a published
-# GitHub release is immutable. Source, release.json, SHA256SUMS and the attestations stay.
+# GitHub release is immutable. Source, release.json, SHA256SUMS and the attestations stay, and
+# archive.py keeps a copy of the installers in the studio's private installer archive.
 # Only a delivery to the production store (POLAR_SERVER=production) takes them off: while the
 # store is the sandbox they stay public, as before the store, and the sandbox gets a copy.
 on:
@@ -62,6 +63,7 @@ jobs:
           POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
           POLAR_SERVER: ${{ vars.POLAR_SERVER }}
           POLAR_BENEFITS: ${{ vars.POLAR_BENEFITS }}
+          INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
         run: |
           mapfile -t files < <(grep . "$RUNNER_TEMP/store-files" || true)
           if ((${#files[@]} == 0)); then
@@ -96,6 +98,9 @@ jobs:
               || echo "::warning::Rehearsal delivery to the Polar sandbox failed; the release still publishes with its installers."
             exit 0
           fi
+          # Once deleted here, the store would hold the only copy of these attested bytes.
+          python3 factory/release/archive.py keep "${pending[@]/#/dist/}" dist/release.json dist/SHA256SUMS \
+            --notes "$TAG's store installers, verified against SHA256SUMS and their attestations and delivered to the Polar store by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
           python3 factory/release/store.py deliver "$PRODUCT" "${pending[@]/#/dist/}"
           for file in "${pending[@]}"; do
             gh release delete-asset "$TAG" "$file" --repo "$GITHUB_REPOSITORY" --yes
