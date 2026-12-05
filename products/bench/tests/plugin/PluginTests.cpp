@@ -8,8 +8,9 @@
 #include <embedded/bn_brand.h>
 
 #include <cmath>
-#include <cstdio>
+#include <cstdlib>
 #include <string>
+#include <string_view>
 
 using Catch::Approx;
 
@@ -207,9 +208,13 @@ TEST_CASE("The About page's wordmark ratio is the logotype's own", "[plugin]") {
                            static_cast<std::size_t>(svg.size));
     const auto at = text.find("viewBox=\"0 0 ");
     REQUIRE(at != std::string::npos);
-    float width = 0.0f;
-    float height = 0.0f;
-    REQUIRE(std::sscanf(text.c_str() + at, "viewBox=\"0 0 %f %f\"", &width, &height) == 2);
+    const char* numbers = text.c_str() + at + std::string_view("viewBox=\"0 0 ").size();
+    char* afterWidth = nullptr;
+    const float width = std::strtof(numbers, &afterWidth);
+    REQUIRE(afterWidth != numbers);
+    char* afterHeight = nullptr;
+    const float height = std::strtof(afterWidth, &afterHeight);
+    REQUIRE(afterHeight != afterWidth);
     INFO("brand/logo/bench-logotype-on-dark.svg is "
          << width << " x " << height << ": set kLogotypeWidth and kLogotypeHeight in plugin/src/Logotype.h to match");
     REQUIRE(width == Approx(bn::kLogotypeWidth).margin(0.005f));
