@@ -64,7 +64,6 @@ const std::array<CubeSpec, kNumCubes>& factoryCubes() noexcept PF_NONBLOCKING;
 const CubeSpec& cubeAt(int index) noexcept PF_NONBLOCKING;
 
 // Multi-corner user-imprinted spectral data (up to 4 front-face corners on Imprint Cube).
-// The single-slot `active` / `corner` fields mirror slot 0 for callers that only use one corner.
 struct ImprintData {
     bool active = false;
     CornerSpec corner {};

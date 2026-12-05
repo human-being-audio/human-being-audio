@@ -16,16 +16,6 @@ namespace {
 using hba::dsp::kPi;
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Offline 14th-order Burg's Method LPC + Durand-Kerner complex root finder.
-// 1. Removes DC offset from the analysis frame.
-// 2. Anti-alias filters (LR4 LP) and decimates any sample rate (44.1..192 kHz)
-//    down to ~22-24 kHz so all 14 poles model audible formants without aliasing.
-// 3. Scores sustained tonal frames (down-weighting impulsive transient spikes).
-// 4. Rejects real-axis roots and deduplicates near-identical formants.
-// 5. Pads any missing slots from non-overlapping fallback bands (never stacking
-//    duplicate poles) and places alternating dipole zeros for flat shelf balance.
-// -----------------------------------------------------------------------------
 CornerSpec imprintFromAudio(std::span<const float> monoSamples, double sampleRate) {
     const CornerSpec fallback = cubeAt(kNumCubes - 1).corners[0];
     if (monoSamples.size() < 64 || sampleRate < 8000.0)

@@ -79,8 +79,6 @@ class SharedResponses {
     Cached now_{}, rest_{};
 };
 
-// ---- Morph: the cube's eight corners --------------------------------------------------------------------------------
-
 // The cube's corners as tiles, the front face (Z 0) on the left and the back (Z 1) on the right, each with the
 // response that corner alone plays at the current Freq, Res and Transform, lit by how much of it plays now. Click one
 // and the morph goes there (one undo step).
@@ -299,8 +297,6 @@ std::unique_ptr<Page> morphPage(Context& ctx) {
     return page;
 }
 
-// ---- Filter: the sections, one by one and together ---------------------------------------------------------------
-
 std::unique_ptr<Page> filterPage(Context& ctx, std::shared_ptr<SharedResponses> shared) {
     auto page = std::make_unique<Page>(ctx, "FILTER", [&ctx] { return choiceText(ctx, ParamId::topology); });
     Page& p = *page;
@@ -395,8 +391,6 @@ std::unique_ptr<Page> filterPage(Context& ctx, std::shared_ptr<SharedResponses> 
     return page;
 }
 
-// ---- Drive: the shaper's transfer ---------------------------------------------------------------------------------
-
 std::unique_ptr<Page> drivePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "DRIVE", [&ctx] { return choiceText(ctx, ParamId::foldType); });
     Page& p = *page;
@@ -483,8 +477,6 @@ std::unique_ptr<Page> drivePage(Context& ctx) {
     p.valueAt(ParamId::fmAmount, "FM", 0, 1);
     return page;
 }
-
-// ---- Sub: the split and Fit ---------------------------------------------------------------------------------------
 
 std::unique_ptr<Page> subPage(Context& ctx) {
     auto page = std::make_unique<Page>(
@@ -576,8 +568,6 @@ std::unique_ptr<Page> subPage(Context& ctx) {
     return page;
 }
 
-// ---- Follow: the envelope follower --------------------------------------------------------------------------------
-
 std::unique_ptr<Page> followPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "FOLLOWER", [&ctx] { return choiceText(ctx, ParamId::envSource); });
     Page& p = *page;
@@ -639,8 +629,6 @@ std::unique_ptr<Page> followPage(Context& ctx) {
     p.valueAt(ParamId::motion, "MOTION", 1, 1);
     return page;
 }
-
-// ---- Imprint: the Imprint Cube's four front corners ---------------------------------------------------------------
 
 constexpr float kImprintX = kCentreX, kImprintW = 1220.0f - kCentreX, kImprintTop = 14.0f, kImprintH = 252.0f;
 
@@ -741,7 +729,6 @@ class ImprintSlots final : public visage::Frame, public Live {
                 canvas.setColor(t.accentA(cubeOn ? 0.95f : 0.5f));
                 canvas.graphLine(d, gx, gy, gw, gh, std::max(1.0f, ctx_.px(1.3f)));
             }
-            // Load, Capture, Clear.
             for (int k = 0; k < 3; ++k) {
                 const auto bb = button(s, k);
                 const bool enabled = k < 2 || on;
@@ -852,8 +839,6 @@ std::unique_ptr<Page> imprintPage(Context& ctx) {
     return page;
 }
 
-// ---- Output: levels, the limiter, latency and the voicing ---------------------------------------------------------
-
 class LevelPicture final : public visage::Frame, public Live {
   public:
     explicit LevelPicture(Context& ctx) : ctx_(ctx) { ctx_.live.push_back(this); }
@@ -943,8 +928,6 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     p.valueAt(ParamId::glide, "GLIDE", 0, 2);
     return page;
 }
-
-// ---- Motion -------------------------------------------------------------------------------------------------------
 
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     const auto field = [mod](ModField f) { return modParam(mod, f); };

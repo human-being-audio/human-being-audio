@@ -17,7 +17,7 @@ namespace {
 constexpr double kPi = std::numbers::pi;
 constexpr Complex kJ{0.0, 1.0};
 
-// The cut-off of the DC blockers in the lattice's exit and in each shaper (engine/src/pole_zero.h, fold.h).
+// The cut-off of the DC blockers in the lattice's exit and in each shaper.
 constexpr double kDcCutoffHz = 10.0;
 // The pole frequencies of the rotator's two branches (hba::dsp::PhaseRotator).
 constexpr std::array<double, 4> kRotatorI{5.329948, 36.696142, 125.916857, 483.671421};

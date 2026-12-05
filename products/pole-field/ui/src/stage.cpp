@@ -108,8 +108,6 @@ void panelBackground(visage::Canvas& canvas, const Context& ctx, float x, float 
     canvas.roundedRectangleBorder(x, y, w, h, ctx.px(6.0f), 1.0f);
 }
 
-// ---- The morph cube --------------------------------------------------------------------------------------------
-
 class Cube {
   public:
     explicit Cube(Context& ctx) : ctx_(ctx) {}
@@ -257,8 +255,6 @@ class Cube {
     CubeView view_{};
 };
 
-// ---- The response ------------------------------------------------------------------------------------------------
-
 constexpr std::array<float, 6> kDbLines{-36.0f, -24.0f, -12.0f, 0.0f, 12.0f, 24.0f};
 
 class ResponsePicture {
@@ -398,8 +394,6 @@ class ResponsePicture {
     Trace left_, right_, ghost_, spectrum_;
 };
 
-// ---- The z-plane -------------------------------------------------------------------------------------------------
-
 class ZPlane {
   public:
     ZPlane(Context& ctx, ResponsePicture& responses) : ctx_(ctx), responses_(responses) {}
@@ -529,8 +523,6 @@ class ZPlane {
     Context& ctx_;
     ResponsePicture& responses_;
 };
-
-// ---- The stage -----------------------------------------------------------------------------------------------------
 
 struct Rect {
     float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
