@@ -742,6 +742,7 @@ struct RateFollowModule {
     }
 };
 
+// 12-Pole Quadrature Stereo Allpass Phaser
 struct Phaser12Module {
     static constexpr int kPoles = 12;
     std::array<double, kPoles> sL{};

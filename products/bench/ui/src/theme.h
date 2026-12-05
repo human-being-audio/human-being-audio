@@ -27,6 +27,7 @@ using hba::kit::Weight;
 
 inline constexpr float kHue = 238.0f;
 
+// Six workbench stations + Motion (Mod 1..6, Matrix, Responses) & Preset Library.
 enum class Focus { split = 0, laneA = 1, laneB = 2, laneC = 3, lutLab = 4, master = 5, motion = 6, library = 7 };
 inline constexpr int kStationCount = 6;
 inline constexpr int kResponsesTab = kModCount + 1;

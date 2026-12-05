@@ -18,7 +18,9 @@ namespace bn {
 
 // The host sees the parameters in banks of eight (Push and Live's Configure page through them): the macros;
 // the splitter, performance XY and output; lanes A, B and C; lane widths, bus feedback and master tone;
-// the guardrails and slot-2 Character; mute, solo and LUT drive. The static_asserts after kParams pin each bank.
+// the guardrails, Motion and slot-2 Character A/B; slot-2 Character C, mute, solo and LUT drive.
+// A lane carries one splitter output per mode: A is Sines / Low / Sub / Bus A, B is Transients / Mid / Upper Mid /
+// Bus B, C is Noise / High / Upper Side / Bus C. The static_asserts after kParams pin each bank.
 enum class ParamId : std::uint8_t {
     macro1,
     macro2,

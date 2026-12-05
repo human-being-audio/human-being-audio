@@ -274,6 +274,7 @@ std::unique_ptr<Page> lanePage(Context& ctx, int lane) {
         }
         hba::kit::drawCaption(canvas, graph, cap);
 
+        // The pictures show the response at the oversampled rate the lane's modules run at.
         const double osRate = std::max(8000.0, v.sampleRate) * static_cast<double>(std::max(1, v.osFactor));
 
         const bool showLut = (k1 == ModuleKind::lutAdaa) || (k1 == ModuleKind::bypass && k2 == ModuleKind::lutAdaa);
