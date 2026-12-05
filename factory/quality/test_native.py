@@ -95,6 +95,19 @@ class NativeQualityTests(unittest.TestCase):
             ".github/workflows/native.yml's git-clang-format pathspec and FORMATTED in factory/quality/native.py "
             "must list the same trees; edit one to match the other")
 
+    def test_a_pull_requests_run_ends_after_studio_pr_checks(self):
+        workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
+        jobs = dict(re.findall(r"\n  ([\w-]+):\n(.*?)(?=\n  [\w-]+:\n|\Z)", workflow[workflow.index("\njobs:\n"):], re.S))
+        required, = [job for job, body in jobs.items() if re.search(r"^    name: Studio PR checks$", body, re.M)]
+        after = [job for job, body in jobs.items()
+                 if re.search(rf"^    needs: (?:{required}|\[[^\]]*\b{required}\b[^\]]*\])$", body, re.M)
+                 and not re.search(r"^    if: .*event_name != 'pull_request'|^    if: .*event_name == '(?!pull_request)",
+                                   jobs[job], re.M)]
+        self.assertTrue(after, "GitHub decides whether to auto-merge as a pull request's checks finish, and can read "
+                               "Studio PR checks as still running for seconds after it passes, then never tries "
+                               "again. Keep a job in native.yml that needs it and runs on pull_request, so the run "
+                               "ends after its result has settled.")
+
     def test_linux_only_inputs_rebuild_every_product_on_ubuntu_alone(self):
         for path in sorted(native.LINUX_TOOLCHAIN):
             with self.subTest(path=path):

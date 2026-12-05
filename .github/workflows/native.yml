@@ -403,3 +403,16 @@ jobs:
             all(to_entries[]; .key as $job |
               .value.result == (if $expected | index($job) then "success" else "skipped" end))
           ' <<< "$RESULTS"
+
+  # GitHub decides whether to auto-merge a pull request as its checks finish, and can read Studio PR
+  # checks as still running for a few seconds after it passes; it then never tries again. Ending the
+  # run after a pause gives auto-merge another look once that result has settled.
+  settle:
+    name: Settle for auto-merge
+    if: github.event_name == 'pull_request'
+    needs: required
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    steps:
+      - name: Wait for Studio PR checks' result to settle
+        run: sleep 15
