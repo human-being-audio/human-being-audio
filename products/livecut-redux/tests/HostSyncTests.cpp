@@ -44,7 +44,6 @@ TEST_CASE ("There is nothing to follow without tempo, position or time signature
     CHECK_FALSE (hostSync (noMeter).has_value());
 }
 
-// Found in review: a numerator of zero gave bars no length at all.
 TEST_CASE ("There is nothing to follow with a meaningless time signature", "[hostsync]")
 {
     CHECK_FALSE (hostSync (playing (0.0, 120.0, 0, 4)).has_value());

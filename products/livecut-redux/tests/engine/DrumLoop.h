@@ -10,7 +10,7 @@
 
 namespace livecut::engine::testing
 {
-// A 120 bpm loop at 48 kHz, after the review's: a kick falling 150 to 50 Hz on
+// A 120 bpm loop at 48 kHz: a kick falling 150 to 50 Hz on
 // 1, the and of 2, and 3, a snare (noise and 180 Hz) on 2 and 4, hats on 8ths,
 // and a sustained bass line, two notes a bar, the second a fourth above the first.
 struct DrumLoop

@@ -45,8 +45,6 @@ TEST_CASE ("CutProc11 phrases end exactly on the phrase boundary", "[cutproc11]"
     }
 }
 
-// Livecut's own comment documents the bound: units = 2x + 1 <= subdiv / 2 + 1.
-// Its rounding broke that bound at subdivisions 6 and 18.
 TEST_CASE ("CutProc11 regular cuts are odd and at most half a bar plus one unit", "[cutproc11]")
 {
     const auto unitsPerBar = GENERATE (6, 8, 12, 16, 18, 24, 32);

@@ -41,7 +41,7 @@ struct Meter
     double beatsPerBar;
 };
 
-// One phrase as the engine cut it before Straight existed, at commit 722d960:
+// One phrase as the engine cut it before Straight existed:
 // 16 units per bar in 4/4, phrases of 2 to 4 bars.
 struct Golden
 {

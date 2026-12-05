@@ -256,7 +256,6 @@ TEST_CASE ("Processor applies parameter changes to the cutter", "[processor][par
     CHECK (processor.getCutter().activeUnitsPerBar() == 24);
 }
 
-// Livecut's getStateInformation and setStateInformation were empty, so no host ever saved its settings.
 TEST_CASE ("Processor state restores every parameter", "[processor][state]")
 {
     auto originalStorage = std::make_unique<LivecutAudioProcessor>();

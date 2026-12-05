@@ -50,7 +50,6 @@ TEST_CASE ("WarpCut blocks are 1, 2 or 4 units, clipped to the phrase", "[warpcu
     }
 }
 
-// Livecut compared the roll length in bars against one beat, so it never chose the long rolls.
 TEST_CASE ("WarpCut rolls under a beat repeat 4, 8 or 16 times, longer rolls 8, 16 or 32 times", "[warpcut]")
 {
     WarpCut procedure;

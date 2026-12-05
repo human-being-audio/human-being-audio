@@ -18,7 +18,6 @@ constexpr double sampleRate = 48000.0;
 float signal (int t) { return 0.8f * std::sin (0.05f * static_cast<float> (t)); }
 } // namespace
 
-// Livecut swept from start to start + end instead of from start to end.
 TEST_CASE ("Effect settings sweep from the block's start value to its end value", "[effects]")
 {
     CHECK_THAT (sweepSetting (8.0, 16.0, 0, 4), WithinAbs (8.0, 1.0e-12));
@@ -43,7 +42,6 @@ TEST_CASE ("At full resolution and rate the crusher is transparent", "[crusher]"
     }
 }
 
-// Livecut floored, which offset everything by half a step, and its step was one bit finer than the setting.
 TEST_CASE ("The crusher rounds to the nearest step of its bit depth", "[crusher]")
 {
     BitCrusher crusher;
