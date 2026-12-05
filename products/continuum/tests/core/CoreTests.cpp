@@ -29,7 +29,6 @@ TEST_CASE("Parameter table respects Ableton Live 64-param limit and bank alignme
             CHECK(s.choices.size() == static_cast<std::size_t>(s.max - s.min + 1.5f));
     }
 
-    // Macros occupy exact Bank 1 (0..7)
     for (int m = 0; m < kMacroCount; ++m) {
         CHECK(static_cast<int>(macroParam(m)) == m);
         CHECK(spec(macroParam(m)).automatable);
@@ -42,7 +41,6 @@ TEST_CASE("Parameter formatting and parsing round-trips cleanly with precision b
     CHECK(smallNeg != "0.0 dB");
     CHECK(smallNeg.find("-0.04") != std::string::npos);
 
-    // kHz / Hz parsing
     auto hzParsed = parseValueText(spec(ParamId::filterHz), "2.4k");
     REQUIRE(hzParsed.has_value());
     CHECK(*hzParsed == Catch::Approx(2400.0f).margin(1.0f));
@@ -59,7 +57,6 @@ TEST_CASE("Parameter formatting and parsing round-trips cleanly with precision b
     REQUIRE(stParsed.has_value());
     CHECK(*stParsed == Catch::Approx(-12.0f).margin(1e-4f));
 
-    // Format -> parse round-trip across every parameter at min, default, max
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         const auto& s = kParams[i];
         for (float v : {s.min, s.def, s.max}) {

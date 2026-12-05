@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
@@ -7,7 +8,10 @@
 
 #include <juce_events/juce_events.h>
 
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 
 using namespace cn;
 
@@ -26,7 +30,6 @@ TEST_CASE("JUCE host parameter contract: <= 64 automatable, macros first, host t
     CHECK(automatable <= 64);
     CHECK(automatable % 8 == 0);
 
-    // Macros occupy exact Bank 1 (0..7)
     for (int m = 0; m < kMacroCount; ++m) {
         CHECK(params[m]->isAutomatable());
         CHECK(params[m]->getName(32).startsWith("Macro"));
@@ -53,7 +56,6 @@ TEST_CASE("PluginProcessor processes stereo + sidechain, saves/restores state, a
     proc.prepareToPlay(48000.0, 256);
     CHECK(proc.getLatencySamples() > 1000);
 
-    // Mutate parameters & routes, serialize state, restore into a fresh processor
     PluginModel model(proc);
     model.begin(ParamId::morph);
     model.set(ParamId::morph, 0.88f);
@@ -73,7 +75,6 @@ TEST_CASE("PluginProcessor processes stereo + sidechain, saves/restores state, a
     CHECK(restoredModel.get(ParamId::morph) == Catch::Approx(0.88f).margin(1e-3f));
     CHECK(restoredModel.get(ParamId::transportShift) == Catch::Approx(-7.0f).margin(1e-2f));
 
-    // Process stereo audio block cleanly with zero NaNs
     juce::AudioBuffer<float> buf(2, 256);
     buf.clear();
     for (int i = 0; i < 256; ++i) {
@@ -87,7 +88,6 @@ TEST_CASE("PluginProcessor processes stereo + sidechain, saves/restores state, a
         CHECK(std::isfinite(buf.getSample(1, i)));
     }
 
-    // Undo/Redo round-trip
     CHECK(model.canUndo());
     model.undo();
     CHECK(model.get(ParamId::transportShift) == Catch::Approx(0.0f).margin(1e-2f));
@@ -98,8 +98,8 @@ TEST_CASE("PluginProcessor processes stereo + sidechain, saves/restores state, a
 
 TEST_CASE("A macro on a Sculpt bake parameter re-renders the sculpture in the plug-in, as offline", "[plugin]") {
     // Endless Phase Cloud's Cloud macro (2) routes only to sculptSpread and delayWarp, which act when a
-    // sculpture is rendered. Before this was fixed the plug-in re-rendered from the base values, so Cloud did
-    // nothing in a DAW while the offline renderer (and the macro audit) heard it.
+    // sculpture is rendered. The plug-in must render from the macros' effect, as the offline renderer (and the macro
+    // audit) does, or Cloud does nothing in a DAW.
     juce::ScopedJuceInitialiser_GUI init;
     PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
@@ -205,7 +205,7 @@ TEST_CASE("A sculpture captured from the input comes back when the session is re
     CHECK(back->left == captured->left);
     CHECK(back->right == captured->right);
 
-    // Without the file the session reopens as it did before captures were kept: no sculpture.
+    // Without the file the session reopens with no sculpture.
     REQUIRE(juce::File::isAbsolutePath(path));
     REQUIRE(juce::File(path).deleteFile());
     PluginProcessor missing;
@@ -281,4 +281,25 @@ TEST_CASE("All embedded factory presets load cleanly into PluginProcessor", "[pl
         proc.presets.load(i);
         CHECK(!proc.presets.currentName().empty());
     }
+}
+
+TEST_CASE("The About page lays the logotype out by the viewBox of the logotype SVG", "[plugin]") {
+    std::ifstream in(std::filesystem::path(CN_BRAND_DIR) / "logo" / "continuum-logotype-on-dark.svg");
+    REQUIRE(in.good());
+    std::ostringstream text;
+    text << in.rdbuf();
+    const std::string svg = text.str();
+    const auto at = svg.find("viewBox=\"0 0 ");
+    REQUIRE(at != std::string::npos);
+    const char* numbers = svg.c_str() + at + 13;
+    char* end = nullptr;
+    const float width = std::strtof(numbers, &end);
+    REQUIRE(end != numbers);
+    const char* heightStart = end;
+    const float height = std::strtof(heightStart, &end);
+    REQUIRE(end != heightStart);
+    INFO(
+        "The logotype was redrawn: set kLogotypeWidth and kLogotypeHeight in plugin/src/PluginEditor.h to its viewBox");
+    CHECK(width == Catch::Approx(kLogotypeWidth).margin(1e-3f));
+    CHECK(height == Catch::Approx(kLogotypeHeight).margin(1e-3f));
 }

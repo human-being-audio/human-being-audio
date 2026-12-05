@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Continuum offline CLI renderer (supports factory presets, audition stems, sidechain WAVs, and macro_audit.py).
+// Continuum's offline renderer: factory presets, audition stems and sidechain WAVs through the engine.
 #include "cn/engine.h"
 #include "cn/preset.h"
 

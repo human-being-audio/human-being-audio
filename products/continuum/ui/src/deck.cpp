@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Continuum Deck (281 px): 5 interactive Graph-driven pages (Transport, Corpus, Sculpt, Guard, Filter)
-// + 6 unified studio Motion modulators + 32-slot Matrix + Per-Route Responses + Preset Library.
-// Every linear response picture (LR4 Mono Sub Shield, Post SVF + Bilinear Tilt) uses cn::law formulas
-// verified to < 0.05 dB against the real engine filter objects in PictureTruthTests.cpp!
+// Continuum's deck: a page for each routing station, the Motion modulators, the matrix, the per-route responses and
+// the preset library. Every linear response picture draws the cn::law formulas.
 #include "panels.h"
 
 #include "cn/dsp_law.h"
@@ -47,8 +45,6 @@ std::function<float(float)> valueOn(Axis axis) {
     return [axis](float u) { return axis.value(u); };
 }
 
-// ---------------------------------------------------------------------------------------------
-// 0. Transport: Reassigned 1D Wasserstein Optimal Transport
 std::unique_ptr<Page> transportPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "ENGINE A  \xc2\xb7  OPTIMAL TRANSPORT",
                                        [&ctx] { return choiceOf(ctx, ParamId::targetBank); });
@@ -112,8 +108,6 @@ std::unique_ptr<Page> transportPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 1. Corpus: Concatenation-Driven Live UPOLS Convolution (DAFx 2026 Paper 01)
 std::unique_ptr<Page> corpusPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "ENGINE B  \xc2\xb7  CONCATENATIVE CORPUS",
                                        [&ctx] { return ctx.model.corpusLabel(); });
@@ -186,8 +180,6 @@ std::unique_ptr<Page> corpusPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 2. Sculpt: Giant-FFT Time Sculpture & Group-Delay Reordering (DAFx 2025 + 2026)
 std::unique_ptr<Page> sculptPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "ENGINE C  \xc2\xb7  GIANT-FFT SCULPT",
                                        [&ctx] { return choiceOf(ctx, ParamId::sculptMode); });
@@ -253,8 +245,6 @@ std::unique_ptr<Page> sculptPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 3. Guard: Exact Measured LR4 Mono Sub Shield + Unity-Sum Transient Bypass + Quality
 std::unique_ptr<Page> guardPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "GUARDRAILS  \xc2\xb7  SUB & TRANSIENTS", [&ctx] {
         return ctx.model.get(ParamId::subShield) >= 0.5f
@@ -318,8 +308,6 @@ std::unique_ptr<Page> guardPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 4. Filter: Exact Measured Post-Sculpt TPT SVF + Exact Bilinear Tilt Shelf (< 0.05 dB truth!)
 std::unique_ptr<Page> filterPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "POST POLISH  \xc2\xb7  SVF & BILINEAR TILT",
                                        [&ctx] { return choiceOf(ctx, ParamId::filterMode); });
@@ -389,8 +377,6 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Motion: 6 unified modulators + 32-slot Matrix + Per-Route Responses
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     const auto field = [mod](ModField f) { return modParam(mod, f); };
     const std::string eyebrow = "MOTION  \xc2\xb7  MOD " + std::to_string(mod + 1);

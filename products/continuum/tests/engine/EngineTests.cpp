@@ -89,7 +89,6 @@ TEST_CASE("Engine A Optimal Transport physically glides 220 Hz sine toward 880 H
         eng.process(p, tr, inL.data() + off, inR.data() + off, n, scL.data() + off, scR.data() + off);
     }
 
-    // Analyze steady-state 8192-sample window near end
     const auto spec = dftWindow(inL, kLen - 12288, 8192);
     int peakBin = 1;
     double peakMag = 0.0;
@@ -350,7 +349,6 @@ TEST_CASE("Block-size invariance and User WAV corpus build", "[engine]") {
     std::vector<float> stemL, stemR;
     Engine::renderAuditionStem(AuditionLoop::drumBreak, kSr, 172.0, 8192, stemL, stemR);
 
-    // User WAV auto-segmentation & minimum-phase corpus build
     auto userBank = buildUserCorpusFromPcm(stemL.data(), stemR.data(), static_cast<int>(stemL.size()), kSr, 1024, kSr,
                                            "Break Corpus");
     REQUIRE(userBank.valid());

@@ -83,8 +83,7 @@ inline float binToLogNorm(float bin, int fftSize, double sampleRate) noexcept HB
     return static_cast<float>(std::clamp((std::log2(hz) - minL) / std::max(0.1, maxL - minL), 0.0, 1.0));
 }
 
-// Built-in deterministic studio-grade audition synthesizer (zero-allocation, real-time safe!).
-// Lets Continuum audition presets immediately standalone or in a stopped DAW track.
+// Deterministic built-in audition stems, so presets play standalone or on a stopped DAW track. Zero-allocation.
 struct AuditionSynth {
     double sampleRate = 48000.0;
     double phase1 = 0.0;
@@ -164,7 +163,6 @@ struct AuditionSynth {
             double sigL = 0.0;
             double sigR = 0.0;
 
-            // Kick on steps 0, 10
             if (step == 0 || step == 10) {
                 const double env = std::exp(-stepAge / 0.095);
                 const double fKick = 52.0 + 190.0 * std::exp(-stepAge / 0.014);
@@ -174,7 +172,6 @@ struct AuditionSynth {
                 sigL += 0.62 * kSig;
                 sigR += 0.62 * kSig;
             }
-            // Main Snare on steps 4, 12; ghost snare on 7, 9, 15
             const bool mainSnare = (step == 4 || step == 12);
             const bool ghostSnare = (step == 7 || step == 9 || step == 15);
             if (mainSnare || ghostSnare) {
@@ -263,8 +260,8 @@ struct AuditionSynth {
     }
 };
 
-// Uniform Partitioned Overlap-Save Stereo Convolver (UPOLS) — 100% zero-allocation, real-time safe!
-// Exact impulse latency == partLen == fftSize / 2 samples!
+// Uniform partitioned overlap-save stereo convolver (UPOLS). Zero-allocation; its impulse latency is one partition,
+// fftSize / 2 samples.
 struct UpolsConvolver {
     hba::dsp::RealFft<kMaxFftSize> fft{};
     int fftSize = 2048;
@@ -372,7 +369,6 @@ struct UpolsConvolver {
             return;
         }
 
-        // Bilinear 2x2 neighborhood weights on the 6x6 minimum-phase corpus map
         const float gx = std::clamp(effX, 0.0f, 1.0f) * static_cast<float>(kCorpusGridSize - 1);
         const float gy = std::clamp(effY, 0.0f, 1.0f) * static_cast<float>(kCorpusGridSize - 1);
         const int x0 = std::clamp(static_cast<int>(std::floor(gx)), 0, kCorpusGridSize - 2);
@@ -519,7 +515,6 @@ struct Engine::Impl {
     hba::dsp::SampleExchange<SculptHandle> sculptExchange{};
     hba::dsp::SampleExchange<CaptureBHandle> captureBExchange{};
 
-    // Real-time DSP processors
     hba::dsp::StereoStft<kMaxFftSize> stft{};
     UpolsConvolver upols{};
     AuditionSynth audition{};
@@ -533,7 +528,6 @@ struct Engine::Impl {
     hba::dsp::DelayLine<double> otPadDelayL{}, otPadDelayR{};   // +fftSize/2 for Transport mode
     hba::dsp::DelayLine<double> corpusPadDelayL{}, corpusPadDelayR{}; // +fftSize for Corpus mode
 
-    // Producer guardrails & post chain
     hba::dsp::Lr4Split subSplitL{}, subSplitR{};
     hba::dsp::Lr4Split sculptSubSplitL{}, sculptSubSplitR{};
     hba::dsp::TransientSplit transSplit{};
@@ -554,7 +548,6 @@ struct Engine::Impl {
     bool hasInlineCapB = false;
     std::atomic<bool> captureBRequest{false};
 
-    // Freeze A spectral snapshot
     std::array<float, kMaxFftBins> frozenAMag{};
     std::array<float, kMaxFftBins> frozenAFreq{};
     std::array<float, kMaxFftBins> frozenAIpd{};
@@ -614,7 +607,6 @@ struct Engine::Impl {
     int lastEngineMode = -1;
     double modeFade = 1.0;
 
-    // Modulation & MIDI state
     ModCurves modCurves = defaultModCurves();
     ModRoutes routes = defaultRoutes();
     hba::dsp::LaneClock modClock{};
@@ -632,7 +624,6 @@ struct Engine::Impl {
     double modWheel = 0.0;
     double aftertouch = 0.0;
 
-    // Live audio-reactive followers
     double envFollower = 0.0;
     double centroidFollower = 0.5;
     double fluxFollower = 0.0;
@@ -640,7 +631,6 @@ struct Engine::Impl {
     double subCorrSmooth = 1.0;
     double animTimeSec = 0.0;
 
-    // Telemetry snapshot
     TelemetrySnapshot telemetry{};
 
     void prepare(double sr, int /*maxBlock*/, int requestedFft) {
@@ -760,7 +750,7 @@ struct Engine::Impl {
 
     int latencySamples() const noexcept HBA_NONBLOCKING { return fftSize + fftSize / 2 + limiter.latency(); }
 
-    // Generates one of the 10 curated dynamic harmonic/formant/metallic Target B spectral distributions.
+    // Generates one of the curated Target B spectral distributions of TargetBank.
     void fillInternalTargetBank(TargetBank bank, double rootHz, double animSec) noexcept HBA_NONBLOCKING {
         magB.fill(0.0f);
         ipdB.fill(0.0f);
@@ -1001,14 +991,12 @@ struct Engine::Impl {
         else
             frozenAValid = false;
 
-        // One-click real-time Capture B snapshot directly from live input spectrum
         if (captureBRequest.exchange(false, std::memory_order_acq_rel)) {
             inlineCapBMag = magA;
             inlineCapBIpd = ipdA;
             hasInlineCapB = true;
         }
 
-        // Update sample-rate invariant smoothed audio-reactive followers (Centroid, Roughness, Flux)
         const double centCoef = hba::dsp::onePoleCoef(0.054, hopSec);
         const double roughCoef = hba::dsp::onePoleCoef(0.066, hopSec);
         const double fluxAtkCoef = hba::dsp::onePoleCoef(0.018, hopSec);
@@ -1086,7 +1074,6 @@ struct Engine::Impl {
                            static_cast<double>(magB[static_cast<std::size_t>(k)]);
         }
 
-        // Update input & target 64-bin log-Hz visual spectra for Stage UI
         updateSpectrumTelemetry(magA, telemetry.specIn, hopSec);
         updateSpectrumTelemetry(magB, telemetry.specTarget, hopSec);
 
@@ -1101,7 +1088,6 @@ struct Engine::Impl {
             return;
         }
 
-        // If completely silent, decay output cleanly and bail fast
         const double totalTargetEnergy =
             ampLock01 * energyA + (1.0 - ampLock01) * ((1.0 - morph01) * energyA + morph01 * energyB);
         if (totalTargetEnergy < 1.0e-11 || (energyA < 1.0e-12 && ampLock01 > 0.99)) {
@@ -1181,7 +1167,6 @@ struct Engine::Impl {
         const float pitchRatio = static_cast<float>(std::exp2(shiftSt / 12.0));
         const float maxBinF = static_cast<float>(bins - 2);
 
-        // Track top-18 visual transport arcs in real time (zero-alloc insertion into fixed array)
         std::array<TelemetrySnapshot::TransportArc, TelemetrySnapshot::kMaxTransportArcs> topArcs{};
         int topCount = 0;
 
@@ -1227,7 +1212,6 @@ struct Engine::Impl {
                     outIpdCos[ub1] += m1 * cIpd;
                     outIldSum[ub1] += m1 * ildBlend;
 
-                    // Record top highest-mass arcs for live GPU Stage rendering!
                     if (m > 0.004f) {
                         int slot = -1;
                         if (topCount < TelemetrySnapshot::kMaxTransportArcs) {
@@ -1267,7 +1251,6 @@ struct Engine::Impl {
             }
         }
 
-        // Normalize visual arcs so brightest flow hits 1.0
         float maxArcMass = 1.0e-5f;
         for (int a = 0; a < topCount; ++a)
             maxArcMass = std::max(maxArcMass, topArcs[static_cast<std::size_t>(a)].mass);
@@ -1442,7 +1425,7 @@ struct Engine::Impl {
         const double beatsPerSample = 1.0 / (secPerBeat * sampleRate);
         const double blockDurSec = static_cast<double>(numSamples) / sampleRate;
 
-        // 1. Evaluate 6 unified musical-time Motion modulators & 32-slot ModMatrix!
+        // 1. Evaluate the Motion modulators and the ModMatrix
         const double activePpq = transport.playing ? transport.ppq : auditionBeat;
         modClock.hostPpq = activePpq;
         modClock.notePpq = noteElapsedPpq;
@@ -1580,7 +1563,7 @@ struct Engine::Impl {
             const double curBeat =
                 transport.playing ? (transport.ppq + static_cast<double>(i) * beatsPerSample) : auditionBeat;
 
-            // Step per-sample audio-rate parameter smoothers (zero zipper noise, zero toggle clicks!)
+            // Per-sample smoothers: no zipper noise, no toggle clicks
             const double smMix = mixSmooth.step(mix01, paramSmoothCoef);
             const double smOutGain = outGainSmooth.step(outGainLin, paramSmoothCoef);
             const double smWidth = widthSmooth.step(width01, paramSmoothCoef);
@@ -1599,7 +1582,6 @@ struct Engine::Impl {
             const double smScCos = sculptPosCosSmooth.step(targetScCos, paramSmoothCoef);
             const double smScSin = sculptPosSinSmooth.step(targetScSin, paramSmoothCoef);
 
-            // Optional built-in audition stem mixed cleanly at input
             float audL = 0.0f, audR = 0.0f;
             if (auditionLoop != AuditionLoop::off)
                 audition.processSample(auditionLoop, curBeat, bpm, audL, audR);
@@ -1618,7 +1600,6 @@ struct Engine::Impl {
             if (ringFill < kMaxCaptureRing)
                 ++ringFill;
 
-            // Live input envelope follower (for ModSource::env!)
             const double inPeak = std::max(std::abs(rawInL), std::abs(rawInR));
             envFollower += (inPeak > envFollower ? envAtk : envRel) * (inPeak - envFollower);
 
@@ -1701,7 +1682,7 @@ struct Engine::Impl {
             const double scDelayedL = sculptDelayL.process(static_cast<double>(scPlayL));
             const double scDelayedR = sculptDelayR.process(static_cast<double>(scPlayR));
 
-            // 4. Core Engine Dispatch (ALL modes exact latency == fftSize + fftSize / 2!)
+            // 4. Core engine dispatch: every mode has the same latency, fftSize + fftSize / 2
             double wetL = 0.0, wetR = 0.0;
 
             if (runStft) {
@@ -1760,7 +1741,7 @@ struct Engine::Impl {
                 wetL = bodyDelayedL * (1.0 - smMorph) + delayedConvL * smMorph;
                 wetR = bodyDelayedR * (1.0 - smMorph) + delayedConvR * smMorph;
             } else {
-                // Sculpt Mode (Giant-FFT Bar-Locked Time Sculpture, latency-aligned & clicklessly sub-shield matched!)
+                // Sculpt mode: latency-aligned and sub-shield matched, so switching modes doesn't click
                 if (sculptAudible) {
                     double scLowL = 0.0, scHighL = 0.0;
                     double scLowR = 0.0, scHighR = 0.0;
@@ -1782,7 +1763,6 @@ struct Engine::Impl {
                 wetR = bodyDelayedR + modeFade * (wetR - bodyDelayedR);
             }
 
-            // 5. Post-Sculpt Polish: Exact Per-Sample Smoothed TPT SVF + Bilinear Tilt + Upper-Band Stereo Width
             const auto runPostFilter = [&](hba::dsp::SvfState& st, double x) noexcept HBA_NONBLOCKING {
                 switch (filterMode) {
                 case FilterMode::lowpass:
@@ -1806,11 +1786,10 @@ struct Engine::Impl {
             wetL = mid + side;
             wetR = mid - side;
 
-            // Rejoin LR4 Mono Sub Shield + Unity-Sum Transient Bypass
             const double fullWetL = wetL + subL + tBypassL;
             const double fullWetR = wetR + subR + tBypassR;
 
-            // Exact latency-aligned, phase-matched Dry/Wet Mix + Output Gain
+            // The dry path is latency-aligned and sub-matched, so the mix doesn't comb-filter
             double outL = (dryL * (1.0 - smMix) + fullWetL * smMix) * smOutGain;
             double outR = (dryR * (1.0 - smMix) + fullWetR * smMix) * smOutGain;
 
@@ -1838,13 +1817,13 @@ struct Engine::Impl {
         noteElapsedSec += blockDurSec;
         animTimeSec += blockDurSec;
 
-        // Sample-rate & block-size invariant guardrail telemetry smoothing
         const double telCoef = hba::dsp::onePoleCoef(0.035, blockDurSec);
         const double subDenom = std::sqrt(subPowL * subPowR);
         if (subDenom > 1.0e-9)
             subCorrSmooth += telCoef * (std::clamp(subDot / subDenom, -1.0, 1.0) - subCorrSmooth);
 
-        // Update TelemetrySnapshot for UI & Studio Kit live dots (uses block-peak GR so transients never vanish!)
+        // Update TelemetrySnapshot for the UI and the studio kit's live dots (block-peak GR, so transients never
+        // vanish)
         telemetry.peakL = blockPeakL;
         telemetry.peakR = blockPeakR;
         telemetry.rms =
@@ -1865,7 +1844,6 @@ struct Engine::Impl {
         telemetry.corpusEffX = effCorpusX;
         telemetry.corpusEffY = effCorpusY;
 
-        // Blend active corpus kernel waveform & magnitude preview from 2x2 weights
         if (activeCorpus != nullptr && activeCorpus->valid()) {
             const float gx = std::clamp(effCorpusX, 0.0f, 1.0f) * static_cast<float>(kCorpusGridSize - 1);
             const float gy = std::clamp(effCorpusY, 0.0f, 1.0f) * static_cast<float>(kCorpusGridSize - 1);
@@ -2061,7 +2039,6 @@ bool Engine::renderOffline(const Params& params, const ModRoutes& routes, const 
     const int totalSamples =
         std::max(512, static_cast<int>(std::lround(static_cast<double>(safeBars) * 4.0 * (60.0 / safeBpm) * sr)));
 
-    // Prepare source input (either caller PCM looped cleanly, or built-in audition stem)
     std::vector<float> srcL(static_cast<std::size_t>(totalSamples), 0.0f);
     std::vector<float> srcR(static_cast<std::size_t>(totalSamples), 0.0f);
     if (inLeft != nullptr && inLen > 0) {

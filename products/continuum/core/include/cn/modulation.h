@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Continuum modulation matrix: 20 sources (6 modulators, 3 audio-reactive followers [Env/Centroid/Flux],
-// 3 MIDI expression [Wheel/Pressure/Note], 8 macros), every continuous parameter as a destination,
-// 32 route slots with per-route MapCurve responses.
+// Continuum's modulation matrix: the modulators, audio-reactive followers, MIDI expression and macros are sources,
+// every continuous parameter is a destination, and each route slot has its own MapCurve response.
 #pragma once
 
 #include "cn/curve.h"
