@@ -26,7 +26,7 @@ if(SB_BUILD_PLUGIN)
     catch_discover_tests(sb_plugin_tests DISCOVERY_MODE PRE_TEST)
 endif()
 
-# The editor's played values against the engine (ui/src/played.h), through the harness's model.
+# The editor's played values against the engine (ui/src/played.h), through the harness's model, and its light.
 if(TARGET sb_ui)
     add_executable(sb_ui_tests ui/PlayedTests.cpp ui/ThemeTests.cpp "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp")
     hba_build_for_host_only(sb_ui_tests)
