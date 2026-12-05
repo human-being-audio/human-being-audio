@@ -22,7 +22,7 @@ public:
     std::shared_ptr<const CapturedPhrase> captured() const;
     juce::String statusText() const;
 
-    // Also used by tests/importers; never call from the audio callback.
+    // Never call from the audio callback.
     static juce::Result writeWav (const CapturedPhrase&, const juce::File& target);
 
 private:

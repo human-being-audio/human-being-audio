@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """One-off: converts Livecut Redux 2.1 presets to the studio kit's format (core/include/lc/preset.h, version 3).
 
-Kept for the record of how each old preset became its new one. Run from anywhere:
+Run from anywhere:
 
   python3 products/livecut-redux/tools/migrate_presets.py [--from DIR] [--to DIR]
 

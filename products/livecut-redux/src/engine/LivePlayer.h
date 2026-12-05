@@ -112,8 +112,7 @@ public:
     void retime(double samplesPerUnit, double unitsIntoBlock) noexcept HBA_NONBLOCKING;
     // For this block only: count the current cut's elapsed units across re-times,
     // each stretch at the tempo it played at, rather than all of it at the last
-    // tempo, so its cuts end on their grid points through tempo automation. The
-    // Cutter asks for it on every block.
+    // tempo, so its cuts end on their grid points through tempo automation.
     void setExactRetime(bool exact) noexcept HBA_NONBLOCKING { exactRetime = exact; }
     // Counts the re-times that laid the rest of a block out again, so a motion drawn over a cut's frames (Tape's) can
     // follow each one, whether a tempo change or the host's place moved it.

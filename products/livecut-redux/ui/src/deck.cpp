@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The deck (281 px): each page says what its part of the slicer is for, puts its choices on the left, a picture you
 // play in the centre drawn from what the engine plays (the phrase and the procedures are the forecast the engine's
-// own planner makes, block by block), and its values compact on the right. The Phrase page, a page for each of the
-// six cutting procedures, the effects (effects.cpp), the two Motion modulators, the matrix, the responses and the
-// library.
+// own planner makes, block by block), and its values compact on the right.
 #include "deck.h"
 
 #include <hba/kit/controls.h>
@@ -25,7 +23,6 @@ namespace lc::ui {
 
 namespace {
 
-// ---------------------------------------------------------------------------------------------
 // Phrases in rows: the next phrases as `procedure` will cut them, from the forecast (the engine's own planner, each
 // block's values read at its own start), on one bar axis so their lengths compare.
 
@@ -129,9 +126,6 @@ void procedureButton(Page& p, Context& ctx, Procedure procedure) {
     };
 }
 
-// ---------------------------------------------------------------------------------------------
-// 0. Phrase: how long a phrase is, its grid, its seed, its gates, swing and accent, and how it plays.
-
 std::unique_ptr<Page> phrasePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "PHRASE", [&ctx] {
         const int lo = static_cast<int>(std::lround(ctx.model.get(ParamId::phraseMin)));
@@ -199,10 +193,6 @@ std::unique_ptr<Page> phrasePage(Context& ctx) {
             hba::kit::kValueW, 20.0f);
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
-// 1. Cut: one page for each procedure, each explaining what it does and shaping it, its next phrases drawn as it
-// will cut them.
 
 struct ProcedureText {
     const char* role;
@@ -371,9 +361,6 @@ std::unique_ptr<Page> cutPage(Context& ctx, Procedure procedure) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Motion: the two modulators, the matrix and the responses.
-
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     const auto field = [mod](ModField f) { return modParam(mod, f); };
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MOD " + std::to_string(mod + 1), [&ctx, field] {
@@ -415,8 +402,6 @@ std::unique_ptr<Page> responsesPage(Context& ctx) {
     p.onLayout = [&p, editor] { editor->setBounds(0.0f, 0.0f, p.width(), p.height()); };
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
 
 constexpr int kCutPages = kProcedureCount;
 constexpr int kImpactTabs = 3, kTextureTabs = 3, kResonanceTabs = 3;

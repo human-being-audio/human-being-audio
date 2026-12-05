@@ -145,7 +145,6 @@ TEST_CASE("A host sees 64 automatable parameters, the eight macros first", "[plu
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(parameters[k]);
         CHECK(p->getParameterID() == "macro" + juce::String(k + 1));
         CHECK(p->isAutomatable());
-        // Each is a matrix source: Macro N.
         CHECK(lc::modSourceInfo(lc::macroSource(k)).name == "Macro " + std::to_string(k + 1));
         CHECK(lc::macroParam(k) == static_cast<P>(k));
     }

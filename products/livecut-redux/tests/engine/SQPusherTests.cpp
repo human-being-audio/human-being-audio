@@ -78,8 +78,6 @@ TEST_CASE ("SQPusher keeps a block's first cut at its original pitch", "[sqpushe
     CHECK_THAT (a.unit(), WithinAbs (b.unit(), 1.0e-12));
 }
 
-// Livecut's fill table had two typos: a 2.33-beat cut in the wrong block, and
-// three cuts of one block written into another, which left empty blocks.
 TEST_CASE ("Every SQPusher fill lasts exactly one bar of 4/4", "[sqpusher]")
 {
     const auto& fills = SQPusher::fills();
@@ -99,7 +97,6 @@ TEST_CASE ("Every SQPusher fill lasts exactly one bar of 4/4", "[sqpusher]")
     }
 }
 
-// Livecut never set the length of fill blocks, so each one reused the length of the block before it.
 TEST_CASE ("SQPusher plays one complete fill across the last bar of a phrase", "[sqpusher]")
 {
     SQPusher procedure;
@@ -135,8 +132,6 @@ TEST_CASE ("SQPusher plays one complete fill across the last bar of a phrase", "
     }
 }
 
-// Livecut inverted the block length (8 / subdiv instead of subdiv / 8 quavers) and
-// misread BBCut's `2.rand + 1` as one or three quavers instead of one or two.
 TEST_CASE ("SQPusher blocks are one or two quavers, or twice as many semiquavers", "[sqpusher]")
 {
     const auto unitsPerBar = GENERATE (6, 8, 12, 16, 24, 32);
@@ -263,7 +258,6 @@ TEST_CASE ("Resetting SQPusher abandons a fill in progress", "[sqpusher]")
     }
 }
 
-// Livecut only panned the semiquaver cuts; its quaver cuts stayed in the centre.
 TEST_CASE ("SQPusher pans every cut within the pan range", "[sqpusher]")
 {
     SQPusher procedure;

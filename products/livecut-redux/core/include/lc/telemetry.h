@@ -2,8 +2,8 @@
 // What the engine reports to the editor, once per processing block: the phrase as it is being cut (each block and
 // each cut, as planned and played: where it starts, how long it lasts, how much of it sounds, where its read begins
 // in the input, its gain, pan, pitch and read speed), the playhead on the host's beat, the input and the output
-// over the phrase, the meters, the latency, and the modulation as played. Trivially copyable: the audio thread
-// copies it into a hba::host::TelemetryChannel, the editor reads it once a frame.
+// over the phrase, the meters, the latency, and the modulation as played. The audio thread copies it into a
+// hba::host::TelemetryChannel; the editor reads it once a frame.
 //
 // Positions are in units of the phrase's grid (Grid: units a bar), counted from the phrase's first bar line, before
 // swing: the same musical time the procedures plan in. A cut's source is where its read begins, in the same time: a
@@ -31,7 +31,7 @@ inline constexpr int kMaxPhraseCuts = 512;
 inline constexpr int kWaveBinsPerBar = 192;
 inline constexpr int kWaveBins = kWaveBinsPerBar * kMaxPhraseBars;
 
-// What a block of cuts is, as its procedure chose it: what the stage and the pages call it.
+// What a block of cuts is, as its procedure chose it.
 enum class BlockKind : std::uint8_t {
     plain,      // one cut
     repeat,     // CutProc11: a cut and its repeats

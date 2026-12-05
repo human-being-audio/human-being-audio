@@ -113,8 +113,7 @@ RestingBand restingBand(const ImpactParameters::Filter& filter, double sampleRat
 
 // The slice filter's gain at `hz` as it plays at rest at `sampleRate` (its envelope and repeat at 0): its TPT
 // state-variable filters read at the bilinear ratio (the digital response, up to Nyquist), the band's level hold, and
-// the mix, |1 + mix (H - 1)|. What the Impact page draws; tests/engine/ImpactPictureTests.cpp measures the engine
-// against it.
+// the mix, |1 + mix (H - 1)|. What the Impact page draws.
 double restingFilterGain(const ImpactParameters::Filter& filter, double hz, double sampleRate) noexcept;
 
 // The drive's static transfer at input `x` (the input already times the drive's gain): the curve its first-order

@@ -204,8 +204,6 @@ TEST_CASE ("A later cut pitched down interpolates the block's recording", "[play
     }
 }
 
-// Livecut resampled a pitched cut from a buffer that was still mostly unrecorded,
-// so pitched-up repeats went silent part way through.
 TEST_CASE ("A pitched cut ends, faded, before it reads unrecorded audio", "[player]")
 {
     CHECK (playableSamples (100, 2.0, 100, 1000) == 100);

@@ -232,9 +232,6 @@ TEST_CASE ("Continuous host PPQ preserves the input epoch through a meter-only c
 
 TEST_CASE("Studio stream keeps transport per callback and settings only when they change",
           "[processor][recut][contexts][memory]") {
-    // Before the split each pending slot copied the whole settings: about 17 MB
-    // per 48 kHz Studio stream. The inputs (every parameter and the MIDI sources) are recorded only as they change. The
-    // transport ring still covers one-frame callbacks.
     livecut::StreamResources studio(48000.0, livecut::ProcessingMode::studio);
     CHECK(studio.timeline.capacity() == 24002);
     CHECK(studio.settingsTimeline.capacity() == 24000 / livecut::StreamResources::exactSettingsFrames + 2);

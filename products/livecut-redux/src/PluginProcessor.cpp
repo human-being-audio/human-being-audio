@@ -50,7 +50,6 @@ LivecutAudioProcessor::LivecutAudioProcessor(livecut::spectral::TestHooks* hooks
       curves(parameters, lc::defaultModCurves(), juce::Identifier("LivecutModCurves"), true), modulation(parameters),
       presets(parameters, curves, modulation), reader(parameters), spectralTestHooks(hooks) {
     parameters.state.setProperty(kStateVersion, kStateVersionValue, nullptr);
-    // A new instance plays the preset it shows.
     if (const int index = presets.indexOf(livecut::Presets::defaultName); index >= 0)
         presets.load(index);
     parameters.addParameterListener(kModeId, this);
@@ -551,7 +550,6 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
     }
     auto& resources = *stream;
     const auto frames = buffer.getNumSamples();
-    // Mono-to-stereo bus support: mirror mono input onto right output channel before processing.
     if (getTotalNumInputChannels() == 1 && buffer.getNumChannels() >= 2 && frames > 0)
         buffer.copyFrom(1, 0, buffer, 0, 0, frames);
     if (buffer.getNumChannels() >= 1) {
@@ -1101,8 +1099,7 @@ void LivecutAudioProcessor::setStateInformation(const void* data, int sizeInByte
         return;
     auto session = juce::ValueTree::fromXml(*xml);
     if (!session.hasProperty(kStateVersion)) {
-        // Saved before 3.0: its parameters were other ones, in other units. Greenfield until the first release, so
-        // nothing is converted: it opens at the defaults.
+        // Saved by an earlier version: its parameters were other ones, in other units, so it opens at the defaults.
         session = juce::ValueTree(parameters.state.getType());
         session.setProperty(kStateVersion, kStateVersionValue, nullptr);
     }

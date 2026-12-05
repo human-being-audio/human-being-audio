@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Livecut Redux's modulation matrix on the studio's shared one (hba/core/modulation.h): its sources (the two
 // Motion modulators, where the phrase is, a random level per phrase, the mod wheel, pressure and slide, and the
-// eight macros), the destinations derived from the parameter table, and sixteen routes. The engine that applies a
-// route and the editor that draws it read this one definition.
+// eight macros), the destinations derived from the parameter table, and sixteen routes.
 //
 // When a route is read (lc/params.h): a destination marked ModTiming::hit is read once at the start of each block
 // of cuts, with every source taken at that block's own position (blockSources); one marked block is read once per
@@ -60,7 +59,6 @@ struct ModSourceInfo {
     bool bipolar = false;  // -1..1; otherwise 0..1
 };
 
-// The polarity table the engine and the editor both read.
 inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
     {"Off", "", false},
     {"Mod 1", "M1", true},
@@ -152,7 +150,6 @@ inline Params applySums(const Params& params, const std::array<double, kModDestC
     }
     return out;
 }
-// Every destination moved by `sums`.
 inline Params applySums(const Params& params, const std::array<double, kModDestCount>& sums) noexcept HBA_NONBLOCKING {
     return applySums(applySums(params, sums, ModTiming::hit), sums, ModTiming::block);
 }

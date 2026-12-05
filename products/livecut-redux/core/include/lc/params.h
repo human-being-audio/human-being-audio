@@ -39,7 +39,6 @@
 namespace lc {
 
 inline constexpr int kMacroCount = 8;
-// The Motion modulators (Mod 1, Mod 2).
 inline constexpr int kModCount = 2;
 inline constexpr int kResonatorVoices = 4;
 
@@ -453,8 +452,7 @@ constexpr ParamSpec modSpeed(ParamId id, std::string_view key, std::string_view 
                                                       Unit::percent, 1.0f, Section::motion, 0.25f)))
 
 namespace detail {
-// Order must match ParamId (checked below). Defaults are the engine's own (src/engine), so a preset that leaves a
-// parameter out plays the engine's default.
+// Defaults are the engine's own, so a preset that leaves a parameter out plays the engine's default.
 constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
     using P = ParamId;
     using S = Section;
@@ -469,7 +467,6 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::macro(P::macro7, "macro7", "Macro 7"),
         detail::macro(P::macro8, "macro8", "Macro 8"),
 
-        // Bank 2.
         detail::choice(P::procedure, "procedure", "Procedure", choices::procedure, 0, S::phrase),
         detail::choice(P::grid, "grid", "Grid", choices::grid, 1, S::phrase), // 8 units a bar
         detail::choice(P::play, "play", "Play", choices::play, 0, S::phrase),
@@ -533,7 +530,6 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::choice(P::loopLength, "loopLength", "Loop", choices::loopLength, 1, S::loops),
         detail::whole(P::loopDepth, "loopDepth", "Depth", 0.0f, 3.0f, 2.0f, U::none, S::loops, 3.0f),
 
-        // Bank 7.
         detail::ranged(P::filterCutoff, "filterCutoff", "Cutoff", 30.0f, 18000.0f, 12000.0f, U::hz, 0.0f, S::impact,
                        3.0f),
         detail::ranged(P::filterQ, "filterQ", "Resonance", 0.5f, 8.0f, 0.707f, U::none, 0.0f, S::impact, 1.5f),
@@ -546,7 +542,6 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         // Every cut on even divisions of the beat: a procedure plays no triplets.
         detail::toggle(P::straight, "straight", "Straight", false, S::phrase),
 
-        // Bank 8.
         detail::perBlock(detail::ranged(P::subAnchor, "subAnchor", "Sub Anchor", 0.0f, 200.0f, 0.0f, U::hz, 1.0f,
                                         S::output, 100.0f)),
         detail::toggle(P::limiter, "limiter", "Limiter", false, S::output),
@@ -693,7 +688,6 @@ constexpr const ParamSpec& spec(ParamId id) noexcept {
     return kParamSpecs[std::min(static_cast<std::size_t>(id), kParamCount - 1)];
 }
 
-// The table is checked at compile time: a bad entry fails the build.
 namespace detail {
 constexpr bool inOrder() {
     for (std::size_t i = 0; i < kParamCount; ++i)

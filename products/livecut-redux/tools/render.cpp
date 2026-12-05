@@ -6,8 +6,7 @@
 //
 //   lc-render --preset P.json --out W.wav [--bars 8] [--bpm 172] [--loop amen|steps|half] [--sr 48000]
 //
-// It reads every parameter the preset carries (macro1..8 among them), its routes, curves and macro names: the macro
-// audit (.claude/skills/hba-preset-macros/scripts/macro_audit.py --params-key params) renders with it.
+// It reads every parameter the preset carries (macro1..8 among them), its routes, curves and macro names.
 #include "PluginProcessor.h"
 #include "showcase_common.h"
 

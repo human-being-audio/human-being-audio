@@ -309,7 +309,6 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
     const double unitsPerBeat = static_cast<double>(upb) / beatsPerBar;
     const float laneBottom = L.y + L.h;
 
-    // The bars and beats.
     if (style.ruler) {
         for (int bar = 0; bar <= bars; ++bar) {
             const float x = L.unitX(static_cast<double>(bar * upb));
@@ -350,7 +349,6 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
         const auto& block = phrase.blocks[static_cast<std::size_t>(bi)];
         const bool forecast = bi >= picture.planned;
         const float bx0 = L.unitX(static_cast<double>(block.start)), bx1 = L.unitX(static_cast<double>(block.end));
-        // The block's band.
         canvas.setColor(theme.inkA((bi % 2 == 0 ? 0.035f : 0.06f) * a * (forecast ? 0.6f : 1.0f)));
         canvas.rectangle(bx0, L.y, std::max(one, bx1 - bx0), L.h);
         if (style.labels && block.cutCount > 0) { // its name, or its kind alone, where either fits
@@ -388,7 +386,7 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
             canvas.rectangle(x0 + gap * 0.5f, mid - h * 0.5f, w, h);
             canvas.setColor(hba::ui::colour::withAlpha(colour, (ahead ? 0.5f : 0.7f) * strength));
             canvas.rectangle(x0 + gap * 0.5f, mid - h * 0.5f, one, h);
-            if (ahead && !style.solid) { // the outline's top and bottom
+            if (ahead && !style.solid) {
                 canvas.setColor(hba::ui::colour::withAlpha(colour, 0.32f * strength));
                 canvas.rectangle(x0 + gap * 0.5f, mid - h * 0.5f, w, one);
                 canvas.rectangle(x0 + gap * 0.5f, mid + h * 0.5f - one, w, one);
@@ -407,7 +405,7 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
                 for (int c = 0; c < columns; ++c) {
                     const double into = units * static_cast<double>(c) / std::max(1.0, static_cast<double>(w));
                     if (static_cast<double>(cut.start) + into > recorded)
-                        break; // not played yet
+                        break;
                     const double read = static_cast<double>(cut.rate) * (reversed ? units - into : into);
                     const float level = inputAt(t, phrase, static_cast<double>(cut.source) + read);
                     if (level < 0.0f)
@@ -416,7 +414,6 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
                     canvas.rectangle(x0 + gap * 0.5f + one + static_cast<float>(c), mid - lh * 0.5f, one, lh);
                 }
             }
-            // A pitched cut says how far.
             const int st10 = static_cast<int>(std::lround(static_cast<double>(cut.cents) / 10.0));
             if (st10 != 0 && x1 - x0 > ctx.px(22.0f)) {
                 char buf[16];
@@ -430,7 +427,6 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
                 canvas.setColor(hba::ui::colour::withAlpha(colour, 0.9f * strength));
                 canvas.rectangle(px - one, mid - h * 0.5f - ctx.px(3.0f), 2.0f * one, ctx.px(3.0f));
             }
-            // The thread from a repeat to the slice it reads.
             if (style.threads && L.inH > 0.0f && !live && !forecast) {
                 const float sx = L.unitX(static_cast<double>(cut.source));
                 canvas.setColor(theme.accentA((isCurrent ? 0.75f : 0.22f) * a));
@@ -446,7 +442,6 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
         }
     }
 
-    // The slices the cuts read, marked on the input.
     if (L.inH > 0.0f) {
         for (int i = 0; i < phrase.cutCount; ++i) {
             const auto& cut = phrase.cuts[static_cast<std::size_t>(i)];
@@ -462,7 +457,6 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
         }
     }
 
-    // The playhead, on the host's beat.
     if (style.playhead >= 0.0) {
         const float x = L.unitX(style.playhead);
         canvas.setColor(theme.accent);

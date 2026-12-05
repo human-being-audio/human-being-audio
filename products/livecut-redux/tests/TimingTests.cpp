@@ -280,7 +280,6 @@ Measured measure(const Bench& bench) {
               << (read ? " (it plays frame " + std::to_string(*read - probe) + ")" : "");
             m.problem(s.str());
         }
-        // On the host's grid: its frame's place against its planned place.
         const auto off = (bench.known[r] - planned) / step;
         m.worstHost = std::max(m.worstHost, std::abs(bench.ppq[r] - planned) / step);
         if (cut.cut == 0) {

@@ -37,8 +37,8 @@ TEST_CASE("The parameter table's defaults are the engine's own defaults", "[sett
     CHECK(s.spectralSmearMs == 0.0f);
     CHECK(s.spectralMix == 1.0f);
 
-    // Every field the old Classic surface had is the engine's default. Rush's roll and Loops' loop are new: their
-    // defaults in the table (a three-beat roll, a half-bar loop two levels deep) play only when chosen.
+    // Every field but Rush's roll and Loops' loop is the engine's default; theirs in the table (a three-beat roll,
+    // a half-bar loop two levels deep) play only when chosen.
     auto cut = s.cut;
     CHECK(cut.rollBeats == 3.0);
     CHECK(cut.loopBars == 0.5);

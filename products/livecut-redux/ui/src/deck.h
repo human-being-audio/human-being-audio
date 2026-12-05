@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The deck's pages, shared between deck.cpp (the phrase, the procedures, Motion and the deck itself) and
-// effects.cpp (each cut's shape, its effects and the output).
 #pragma once
 
 #include "panels.h"
@@ -42,7 +40,6 @@ inline void setOnce(Context& ctx, ParamId id, float value) {
     ctx.model.end(id);
 }
 
-// The effect pages.
 std::unique_ptr<Page> shapePage(Context& ctx);
 std::unique_ptr<Page> glitchPage(Context& ctx);
 std::unique_ptr<Page> impactPage(Context& ctx, int tab);

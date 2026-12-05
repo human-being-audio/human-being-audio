@@ -79,7 +79,6 @@ inline ModConfigs liveModConfigs(const Params& params, const ModRoutes& routes,
     return live;
 }
 
-// A modulator's time as played (what the editor draws its grid, timeline and playhead from).
 inline hba::dsp::LaneTime modTime(const ModConfigs& mods, int mod) noexcept HBA_NONBLOCKING {
     return hba::dsp::resolveLaneTime(mods, mod);
 }

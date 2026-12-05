@@ -80,8 +80,6 @@ int samplesPerBar (const Host& host)
 }
 } // namespace
 
-// Livecut only noticed a unit boundary that fell after the first sample of a buffer,
-// so pressing play on a bar line skipped the downbeat and left a bar of silence.
 TEST_CASE ("Cutting starts on the first sample when playback starts on a bar line", "[cutter]")
 {
     Cutter cutter;
@@ -157,7 +155,6 @@ TEST_CASE ("Blocks run back to back and every phrase ends on a bar line", "[cutt
     CHECK (blocks > 16);
 }
 
-// Livecut kept a 4-beat bar whatever the time signature, so in 3/4 every cut came out a third too long.
 TEST_CASE ("The time signature sets the length of a bar", "[cutter]")
 {
     Cutter cutter;
@@ -452,9 +449,6 @@ TEST_CASE ("Bars too long for the recording buffer pass through untouched", "[cu
     CHECK (buffer == untouched);
 }
 
-// Found in review: a subdivision changed while stopped was applied after the
-// cutter had worked out where to start in the old subdivision, so the first
-// block started at the wrong unit, or ran past the end of a one-bar phrase.
 TEST_CASE ("Changes made while stopped are in place before cutting resumes mid-bar", "[cutter]")
 {
     const auto procedure = GENERATE (Procedure::cutProc11, Procedure::warpCut, Procedure::sqPusher, Procedure::bounce);
@@ -482,8 +476,7 @@ TEST_CASE ("Changes made while stopped are in place before cutting resumes mid-b
     REQUIRE_NOTHROW (runSamples (cutter, host, 2 * samplesPerBar (host)));
 }
 
-// Found in review: a host whose bar start lags behind its position (or a
-// count-in before bar 0) reports beats outside the bar, which were only wrapped once.
+// A host whose bar start lags behind its position, or a count-in before bar 0, reports beats outside the bar.
 TEST_CASE ("Host positions outside the bar are counted into the right bar", "[cutter]")
 {
     Cutter cutter;
@@ -504,8 +497,6 @@ TEST_CASE ("Host positions outside the bar are counted into the right bar", "[cu
     CHECK_THAT (cutter.blockStartUnits(), WithinAbs (6.0, 1.0e-9));
 }
 
-// Found in review: blocks were sized in samples at the tempo they started at,
-// so slowing down part way through one left the rest of it silent.
 TEST_CASE ("A tempo drop part way through a block doesn't leave it silent", "[cutter]")
 {
     Cutter cutter;
@@ -541,8 +532,6 @@ TEST_CASE ("A tempo drop part way through a block doesn't leave it silent", "[cu
     CHECK (longestSilence <= 1);
 }
 
-// Livecut started a block's first cut before telling the effects about the
-// block, so that cut used the previous block's random settings.
 TEST_CASE ("Effects receive a block's settings before its first cut", "[cutter][effects]")
 {
     Cutter cutter;
@@ -936,7 +925,6 @@ TEST_CASE ("Going idle mid-phrase stops cutting on that sample with a discontinu
     cutter.endRenderContext (1, &events);
 }
 
-// The rack used to freeze on idle and ring on with stale state at the next engage.
 TEST_CASE ("Going idle resets the effect rack", "[cutter][pad]")
 {
     ImpactParameters impact;

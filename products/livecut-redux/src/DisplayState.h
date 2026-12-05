@@ -16,7 +16,7 @@ namespace livecut
 {
 
 // The processor's status, beside the editor's telemetry (lc::Telemetry): the stream, Hold, Studio's transforms,
-// the readers, the resonator and the spectral engine, for status text and tests. The audio thread writes it at
+// the readers, the resonator and the spectral engine. The audio thread writes it at
 // the end of every block. Each field is atomic on its own, so a read may mix neighbouring blocks, which a status
 // line can tolerate.
 struct DisplayState {

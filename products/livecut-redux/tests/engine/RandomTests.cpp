@@ -54,7 +54,6 @@ TEST_CASE ("Random reseeding restarts the sequence", "[random]")
         REQUIRE (random.integer (0, 1 << 20) == value);
 }
 
-// Livecut rounded a uniform float, which gave each endpoint half the weight of the values between.
 TEST_CASE ("Random integers include both endpoints with equal weight", "[random]")
 {
     Random random (1);
@@ -99,7 +98,6 @@ TEST_CASE ("Random uniform values never reach the upper bound", "[random]")
     }
 }
 
-// Livecut's wchoose read one past the end of its table when rand() returned RAND_MAX.
 TEST_CASE ("Weighted picks map the whole draw range onto valid indices", "[random]")
 {
     const std::array weights { 0.5, 0.4, 0.1 };

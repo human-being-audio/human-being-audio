@@ -38,7 +38,7 @@ class LivecutAudioProcessor;
 namespace livecut {
 using TelemetryChannel = hba::host::TelemetryChannel<lc::Telemetry>;
 
-// The editor (PluginEditor.cpp), so the processor compiles without the interface's headers.
+// Defined with the editor, so the processor compiles without the interface's headers.
 juce::AudioProcessorEditor* createEditor(LivecutAudioProcessor& processor);
 
 // Everything the user can change that a preset carries, but the performer's hand (Cut and Latch): one undo step
@@ -119,7 +119,6 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     // The editor's Cut button (Play: Held): held while pressed, like a MIDI note.
     void setCutHeld(bool held) noexcept { editorCutHeld.store(held, std::memory_order_relaxed); }
 
-    // What the engine reported last (lc/telemetry.h).
     livecut::TelemetryChannel telemetry;
     livecut::CurveStore curves;
     livecut::RouteStore modulation;

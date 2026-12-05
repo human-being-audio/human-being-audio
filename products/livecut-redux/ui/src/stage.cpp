@@ -205,14 +205,12 @@ class Stage final : public Panel {
         if (picture.live && !picture.exact) // a value moved since the phrase began: the rest is drawn as it is planned
             caps(canvas, context_, "THE REST, AS IT PLAYS", L.x + L.w - px(220.0f), L.y - px(15.0f), px(12.0f), 0.38f,
                  8.0f, visage::Font::kRight, px(220.0f));
-        // The lanes' names, in the margin.
         caps(canvas, context_, "CUTS", px(14.0f), L.y + L.h * 0.5f - px(6.0f), px(12.0f), 0.38f, 8.0f);
         caps(canvas, context_, "INPUT", px(14.0f), L.inY + L.inH * 0.5f - px(6.0f), px(12.0f), 0.38f, 8.0f);
         if (heldMode()) // the phrase is the pad
             drawHold(canvas, L);
         drawStations(canvas);
         drawKept(canvas);
-        // The cut under the pointer, as the phrase stands now.
         if (hovering_) {
             const double units = (pointerX_ - L.x) / L.w * L.units;
             if (const auto cut = cutAt(picture.phrase, units))
@@ -339,7 +337,6 @@ class Stage final : public Panel {
                       phrase.bars == 1 ? "BAR" : "BARS", static_cast<int>(phrase.unitsPerBar),
                       static_cast<int>(std::lround(context_.model.get(ParamId::seed))));
         caps(canvas, context_, line, px(kMarginX) + nameW + px(14.0f), px(19.0f), px(12.0f), 0.5f, 9.0f);
-        // What is happening, in a few words.
         std::string status;
         switch (v.status) {
         case CutStatus::waiting:

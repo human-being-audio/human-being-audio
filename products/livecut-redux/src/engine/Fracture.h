@@ -18,7 +18,7 @@
 namespace livecut::engine
 {
 
-// Appended family override: the original four-value Procedure stays unchanged.
+// Family override: the original four-value Procedure stays unchanged.
 enum class FractureProcedure { classic, grainCut, tapeCut };
 
 struct FractureParameters
@@ -38,7 +38,7 @@ struct FractureParameters
 
     struct Tape
     {
-        // Appended for the pad's motions: quadratic is the stop's 1 - u^2 brake, and
+        // For the pad's motions: quadratic is the stop's 1 - u^2 brake, and
         // catchUp the spin-up that winds from still back onto the track (from 0 to 1 only).
         enum class Curve { linear, smooth, quadratic, catchUp };
         enum class Cycle { halfBeat, oneBeat, twoBeats, fourBeats };

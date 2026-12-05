@@ -46,7 +46,7 @@ class Presets {
 
     void load(int index);
     void step(int delta);
-    // A preset as data (lc-render, tests): every parameter it carries, its routes, curves and names.
+    // A preset as data: every parameter it carries, its routes, curves and names.
     void apply(const lc::PresetData& data);
     // The session as a preset named `name`.
     lc::PresetData capture(const std::string& name) const;

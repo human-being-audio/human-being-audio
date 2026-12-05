@@ -864,7 +864,7 @@ TEST_CASE("Extended Virus ADAA1 drive modes stay finite, bounded, DC-clean, and 
 
 TEST_CASE ("Classic filter types are bit-identical", "[impact]")
 {
-    // Measured on the single-SVF filter before the band type existed.
+    // Hashes recorded on the single-SVF filter.
     const auto render = [] (ImpactParameters::Filter::Type type)
     {
         ImpactEffects effects;
@@ -897,9 +897,9 @@ TEST_CASE ("Classic filter types are bit-identical", "[impact]")
 
 TEST_CASE ("A band is bit-identical", "[impact]")
 {
-    // Measured on Suction's band before the sweep type existed: breathing at
-    // its 16ths, a jump the glide smooths, a repeat shift, and a switch to a
-    // Classic low-pass and back that the hold fades across.
+    // Hashes recorded on Suction's band: breathing at its 16ths, a jump the
+    // glide smooths, a repeat shift, and a switch to a Classic low-pass and
+    // back that the hold fades across.
     const auto render = [] (double x, double y)
     {
         ImpactEffects effects;
@@ -937,9 +937,8 @@ TEST_CASE ("A band is bit-identical", "[impact]")
 
 TEST_CASE ("Disabling a Classic filter at a cut is unchanged", "[impact]")
 {
-    // Measured on the ImpactEffects of 069eecb, before a disabled band held its
-    // shape: switched off at cut 4 with its cutoff changed too, a Classic
-    // filter adopts the new parameters at once, as it always did.
+    // Switched off at cut 4 with its cutoff changed too, a Classic filter
+    // adopts the new parameters at once.
     const auto render = [] (ImpactParameters::Filter::Type type)
     {
         ImpactEffects effects;
@@ -1685,8 +1684,7 @@ void checkTakesOver (const ImpactParameters& from, const ImpactParameters& to, b
 TEST_CASE ("A low-pass switched to a band keeps its shape while it fades", "[impact]")
 {
     // The low-pass fades out whole at the next cut, and the band comes in at
-    // the cut after. Adopted at once, the switch cleared the high-pass state
-    // the two share, mid-sound.
+    // the cut after.
     const auto lowPass = suctionLowPass();
     const auto band = suction (0.5);
     const auto result = switchType (lowPass, band);
@@ -1700,8 +1698,6 @@ TEST_CASE ("A low-pass switched to a band keeps its shape while it fades", "[imp
 TEST_CASE ("A band switched to a low-pass keeps its shape while it fades", "[impact]")
 {
     // A Pad to Classic switch: the band fades out whole, makeup included.
-    // Adopted at once, the low-pass ran on the band's high-pass state, without
-    // the makeup.
     const auto lowPass = suctionLowPass();
     const auto band = suction (0.5);
     const auto result = switchType (band, lowPass);

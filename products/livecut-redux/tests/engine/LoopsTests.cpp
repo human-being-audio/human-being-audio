@@ -946,7 +946,7 @@ StereoFrame drums (std::int64_t frame)
     return { v, v };
 }
 
-// The review's pad chord, with a slow swell.
+// A pad chord with a slow swell.
 StereoFrame chord (std::int64_t frame)
 {
     const auto t = static_cast<double> (frame) / 48000.0;
@@ -995,7 +995,7 @@ double busiestCut (StereoFrame (*source) (std::int64_t))
 
 TEST_CASE ("On drums and bass, Loops stays near the track's level and never peaks above it", "[loops][level][drums]")
 {
-    // Measured over 16 bars at 12 spots, against the input (prototype: +1.20, +0.45 and +0.33 dB at most).
+    // Measured over 16 bars at 12 spots, against the input.
     // Without the hold, a one-beat loop at the top of Y lifts drums alone by 3.6 dB.
     const auto [source, most, name] = GENERATE (table<StereoFrame (*) (std::int64_t), double, const char*> ({
         { drums<0>, 1.5, "drums" },
@@ -1180,9 +1180,7 @@ TEST_CASE ("Every Loops join crossfades over 2 ms", "[loops][joins]")
             }
 }
 
-TEST_CASE ("On a held bass, no Loops join steps more than 0.025", "[loops][joins]")
-{
-    // Prototype: 0.016 with the joins crossfaded, 0.598 spliced.
+TEST_CASE("On a held bass, no Loops join steps more than 0.025", "[loops][joins]") {
     float worst = 0.f, material = 0.f;
     for (const auto bars : { 1.0, .5, .25 })
         for (int depth = 0; depth <= 3; ++depth)
@@ -1563,9 +1561,9 @@ TEST_CASE ("Random Loops scenarios are partition-independent, finite and never l
 TEST_CASE ("An arrangement loop that wraps a frame into a pass boundary's join keeps the join's fade", "[loops][joins][loop]")
 {
     // At 44.1 kHz and 128 bpm bar 3's line falls at 248062.5: the earlier frame
-    // takes the pass boundary and its join, and a host wrapping on the later frame
-    // reset the rendering one frame into the join, cutting its fade to the
-    // incoming repeat off at once. Spliced, it stepped 2.05 times the bound.
+    // takes the pass boundary and its join, so a host wrapping on the later frame
+    // resets the rendering one frame into the join, which must not cut its fade
+    // to the incoming repeat off at once.
     for (const auto& [bars, depth] : {std::pair{1.0, 0}, {.5, 2}, {.25, 3}}) {
         CAPTURE (bars, depth);
         const auto wrapped = wrapLoop (heldBass<55>, 3, 4.0, 128.0, 0, 44100.0, loops (bars, depth));
@@ -1578,7 +1576,7 @@ TEST_CASE ("An arrangement loop that wraps a frame into a pass boundary's join k
 TEST_CASE ("A seek within 2 ms after a Loops join keeps the join's fade", "[loops][joins][loop]")
 {
     // A one-bar loop at the top of Y: bar 4's last pass starts its eighths at 348000.
-    // A seek back two bars 1, 8, 40 or 90 frames later used to splice, up to 0.62.
+    // A seek back two bars 1, 8, 40 or 90 frames later must not splice.
     for (const auto after : { 1, 8, 40, 90 })
     {
         CAPTURE (after);
@@ -1592,7 +1590,7 @@ TEST_CASE ("A seek within 2 ms after a Loops join keeps the join's fade", "[loop
 TEST_CASE ("A seek within 2 ms after a Rush join keeps the join's fade", "[loops][joins][loop][rush]")
 {
     // Rush shares the join: a whole-bar even roll joins every 16th, and bar 3's
-    // sixth repeat starts at 222000. A seek just after it spliced the same way.
+    // sixth repeat starts at 222000.
     const auto roll = mapPad (PadProgram::rush, .5f, .9f, {}).cut;
     for (const auto after : { 1, 8, 40, 90 })
     {
@@ -1608,8 +1606,8 @@ TEST_CASE ("A press on a half-sample 16th captures its pass from its start, for 
 {
     // At 44.1 kHz and 120 bpm a 16th is 5512.5 samples, so every odd 16th ties half
     // a sample between two frames. The earlier frame takes it, as Rush's tie rule
-    // says; the capture used to round the other way, start a frame before the
-    // epoch, and be refused: the first repeat came a bar late, by buffer size.
+    // says; rounding the other way would start the capture a frame before the
+    // epoch and refuse it, so the first repeat would come a bar late, by buffer size.
     for (const auto bars : { 1.0, .5, .25 })
         for (const auto pressedBar : { 0, 3 })
         {
@@ -1643,9 +1641,9 @@ TEST_CASE ("A press on a half-sample 16th captures its pass from its start, for 
 
 TEST_CASE ("The level hold reads a bounded number of frames for each frame it renders", "[loops][level][cpu]")
 {
-    // It used to read the whole loop on the sample of the phrase's first repeat: a
-    // bar of 768,000 frames at 96 kHz and 30 bpm, 0.5 to 2 ms on one sample. Now its
-    // work on any one sample is bounded, whatever the loop's length.
+    // Reading the whole loop on the sample of the phrase's first repeat would cost
+    // 0.5 to 2 ms on one sample for a bar of 768,000 frames at 96 kHz and 30 bpm, so
+    // the work on any one sample is bounded, whatever the loop's length.
     struct Config
     {
         double rate, bpm, meter;
@@ -1784,9 +1782,9 @@ std::array<float, 4> heldGains (const LoopsHost& host, const Activated& firstRep
 
 TEST_CASE ("Through a tempo step in the track pass, the hold measures the loop at the tempo it repeats at", "[loops][level][tempo]")
 {
-    // The hold's lengths came from the tempo at the snap, a few ms after the capture.
-    // A step later in the track pass then mis-held each level: 2.2 dB at 120 to 80
-    // bpm, 0.83 dB at 120 to 114, and at 120 to 150 a level 0.8 dB louder than its loop.
+    // The hold's lengths must follow the tempo the loop repeats at, not the tempo at
+    // the snap, a few ms after the capture: a step later in the track pass would
+    // otherwise mis-hold each level, up to 2.2 dB at 120 to 80 bpm.
     for (const auto newBpm : { 80.0, 114.0, 150.0, 170.0 })
         for (const auto bars : { 1.0, .25 })
             for (const auto at : { .1, .5, .9 })
@@ -1810,10 +1808,9 @@ TEST_CASE ("Through a tempo step in the track pass, the hold measures the loop a
 
 TEST_CASE ("Through tempo automation, a late press captures the frame its pass began on", "[loops][cutter][late][tempo]")
 {
-    // A bar loop pressed at beat 3.1 of bar 1. The capture was counted back from the
-    // press at the press's tempo, so automation earlier in the bar moved it off the
-    // bar line: +49.6 ms on a +3 bpm/beat ramp, -92.4 ms on -3, -100 ms on a step
-    // from 120 to 100 bpm at beat 1. Now it is the frame the bar line was crossed on.
+    // A bar loop pressed at beat 3.1 of bar 1. Counting the capture back from the
+    // press at the press's tempo would let automation earlier in the bar move it off
+    // the bar line, so it is the frame the bar line was crossed on.
     struct Automation
     {
         double ramp, stepBpm, stepBeat;
@@ -1989,10 +1986,9 @@ double placeOf(const Cutter::PlayedCut& cut) {
 TEST_CASE("Live's loop end is exclusive: a Loops cut placed on it doesn't start, and the wrap fades from the cut heard",
           "[loops][joins][loop]") {
     // Where the loop's end lies in the later half of the pass's last frame, that frame is the one nearest a cut placed
-    // on the end. Started there, the cut was never heard, but at the wrap it ran on under what follows, nested inside
-    // its own join's fade: up to a quarter of the 2 ms crossfade was a replay from elsewhere in the loop. The wrap
-    // must fade from the cut heard on the last frame, read on, to the input (nothing cuts until the next 16th), and
-    // from nothing else.
+    // on the end. Started there, that cut is never heard, so it must not run on under what follows at the wrap, nested
+    // inside its own join's fade. The wrap must fade from the cut heard on the last frame, read on, to the input
+    // (nothing cuts until the next 16th), and from nothing else.
     constexpr double rate = 48000.0, bpm = 174.5;
     const auto perBeat = rate * 60.0 / bpm;
     const auto join = static_cast<std::int64_t>(std::lround(.002 * rate));

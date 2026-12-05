@@ -30,7 +30,7 @@ public:
     virtual void chooseBlock(Random& random, const CutParameters& params, const BlockContext& context,
                              CutList& cuts) noexcept HBA_NONBLOCKING = 0;
 
-    // Convenience overload for non-real-time callers and unit tests.
+    // Convenience overload off the audio thread.
     void chooseBlock(Random& random, const CutParameters& params, const BlockContext& context, std::vector<Cut>& cuts) {
         CutList list;
         chooseBlock(random, params, context, list);
