@@ -20,7 +20,6 @@ inline constexpr int kMaxPatternBars = 4;
 inline constexpr int kMaxPatternSteps = kStepsPerBar * kMaxPatternBars;
 inline constexpr int kMaxSlicerSteps = 32;
 
-// JSON keys for the eight drum lanes, in lane order.
 inline constexpr std::array<std::string_view, kDrumLaneCount> kLaneKeys{"kick", "snare",   "ghost", "clap",
                                                                         "hat",  "openHat", "percA", "percB"};
 
@@ -88,7 +87,6 @@ struct GrooveBank {
     std::uint8_t slicerLength = 16;            // 1..32
     std::array<Step, kMaxSlicerSteps> slicerSteps{};
 
-    // A new bank holds the default beat in scene A, empty patterns in B-D and the default slicer gate.
     constexpr GrooveBank() noexcept CL_NONBLOCKING {
         scenes[0] = defaultBeat();
         for (const int step : kDefaultSlicerGate)

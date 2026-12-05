@@ -64,7 +64,6 @@ Step slicerHit() {
 
 std::string velocityText(int v) { return "vel " + std::to_string(v); }
 
-// ---------------------------------------------------------------------------------------------------------------
 // The grid: lane names, the ruler, the steps, the playhead and the light of what was sent, the phrase strip.
 
 class Grid final : public visage::Frame, public Live {
@@ -355,7 +354,6 @@ void Grid::drawLaneNames(visage::Canvas& canvas) {
             detail += "  " + grid::pocketLabel(l.offsetMs);
         text(canvas, ctx_, detail, px(10.0f), y + px(18.0f), px(kCellsX - 52.0f), px(12.0f), 9.5f,
              audible ? 0.42f : 0.24f);
-        // M and S.
         const auto mark = [&](float x, const char* letter, bool on) {
             canvas.setColor(on ? t.inkA(0.92f) : t.inkA(0.08f));
             canvas.roundedRectangle(x, y + px(9.0f), px(16.0f), px(14.0f), px(3.0f));
@@ -466,7 +464,6 @@ void Grid::drawDrumSteps(visage::Canvas& canvas) {
     else if (liveFillBar >= 0)
         washFill(liveFillBar);
 
-    // Beats and bars.
     for (int c = 0; c <= cols; c += 4) {
         const bool barLine = c % kStepsPerBar == 0;
         vline(canvas, cellsX() + sw * static_cast<float>(c) - px(0.5f), rowY(0), rowH() * kDrumLaneCount,
@@ -485,7 +482,6 @@ void Grid::drawDrumSteps(visage::Canvas& canvas) {
             const bool beforeFill = fill && inBar < fillFrom;
             const bool repeat = !fill && c >= loop; // a looped lane's repeat of its first steps
             const bool hovered = hoverLane_ == lane && hoverStep_ == c;
-            // The slot.
             canvas.setColor(t.inkA(beforeFill ? 0.012f : (hovered ? 0.1f : ((inBar / 4) % 2 == 0 ? 0.045f : 0.03f))));
             canvas.roundedRectangle(x, y, w, h, std::min(px(3.0f), w * 0.2f));
 
@@ -530,7 +526,6 @@ void Grid::drawDrumSteps(visage::Canvas& canvas) {
                 ticks[static_cast<std::size_t>(bar)][static_cast<std::size_t>(lane)][static_cast<std::size_t>(inBar)];
             drawBlock(canvas, cell, cellTicks, x, w, y, h, alpha * dim, colour);
         }
-        // A looped lane: where its loop ends.
         if (!fill && loop < patternSteps(pattern)) {
             const float lx = cellsX() + sw * static_cast<float>(loop) - px(1.0f);
             canvas.setColor(t.accent);
@@ -1162,7 +1157,6 @@ void Grid::showLaneMenu(int lane) {
     menu.show(this);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // The stage: the scene letters and the grid's tools along the top, the grid, the stations and the drag-out corner.
 
 struct Station {

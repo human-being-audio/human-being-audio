@@ -83,7 +83,6 @@ class Picture : public visage::Frame, public Live {
     float hoverX_ = -1.0f, hoverY_ = -1.0f;
 };
 
-// ---------------------------------------------------------------------------------------------------------------
 // The phrase: eight bars (sixteen when Fill is every 16), each drawn as what plays in it: the pattern bar that falls
 // there, with its fill on the bars the schedule fills. Click a bar to fill every that many bars.
 
@@ -239,7 +238,6 @@ class PhrasePicture final : public Picture {
     int hover_ = -1;
 };
 
-// ---------------------------------------------------------------------------------------------------------------
 // One lane in exact time: every hit it plays across the pattern, where it lands (Swing, nudge, the lane's pocket,
 // ratchets, flams) and how hard. Drag the top band sideways for the lane's pocket; drag the loop's end for its length.
 
@@ -264,7 +262,6 @@ class LaneTimeline final : public Picture {
         const auto yOf = [&](int vel) {
             return bottom - (bottom - top) * std::clamp(static_cast<float>(vel) / 127.0f, 0.0f, 1.0f);
         };
-        // The grid: sixteenths faint, beats, bars.
         for (int s = 0; s <= bars * kStepsPerBar; ++s) {
             const bool bar = s % kStepsPerBar == 0, beat = s % 4 == 0;
             vline(canvas, xOf(static_cast<double>(s) * 0.25), top, bottom - top, std::max(1.0f, px(1.0f)),
@@ -276,7 +273,6 @@ class LaneTimeline final : public Picture {
                                   xOf(static_cast<double>(s) * 0.25) + px(3.0f), bottom + px(2.0f), px(14.0f), 9.0f,
                                   bar ? 0.6f : 0.3f);
         }
-        // The loop, when the lane has its own.
         const int loop = laneLoopSteps(pattern, lane);
         if (loop < patternSteps(pattern)) {
             canvas.setColor(t.inkA(0.03f));
@@ -289,7 +285,6 @@ class LaneTimeline final : public Picture {
         caps(canvas, ctx_, loop < patternSteps(pattern) ? std::to_string(loop) + " steps" : "Loop", handleX - px(90.0f),
              top - px(22.0f), px(12.0f), 0.6f, 9.0f, visage::Font::kRight, px(86.0f));
 
-        // The hits as played.
         for (int bar = 0; bar < bars; ++bar) {
             ResolvedBar resolved;
             resolveBar(pattern, map, bar, {p.density, p.dynamics, false, p.velocity}, resolved);
@@ -418,7 +413,6 @@ class LaneTimeline final : public Picture {
     bool hoverPocket_ = false, hoverLoop_ = false;
 };
 
-// ---------------------------------------------------------------------------------------------------------------
 // The PLAY pad. Under it, the bar as it was sent: one row per lane, each note-on a mark at its real time and velocity,
 // fading over a bar, over faint outlines of the pattern. Over it, the program's zones and the puck. Press to engage
 // (on the next sixteenth), drag to move, release to let go (Hold keeps it); double-click toggles Hold.
@@ -487,7 +481,6 @@ class PlayPad final : public Picture {
             canvas.roundedRectangle(x, y + px(3.0f), std::max(px(3.0f), w / 64.0f), rowH - px(6.0f), px(1.5f));
         }
         drawZones(canvas, program);
-        // The puck.
         const float px0 = w * std::clamp(ctx_.model.get(ParamId::padX), 0.0f, 1.0f);
         const float py0 = h * (1.0f - std::clamp(ctx_.model.get(ParamId::padY), 0.0f, 1.0f));
         const bool engaged = v.padEngaged;
@@ -703,7 +696,6 @@ class PlayPad final : public Picture {
     visage::MouseButton button_ = visage::kMouseButtonNone;
 };
 
-// ---------------------------------------------------------------------------------------------------------------
 // The kit's notes on a keyboard: each lane's pin on the note it sends (the kit map's, or its own). Drag a pin to give
 // the lane its own note in this scene; double-click it to go back to the kit map's.
 

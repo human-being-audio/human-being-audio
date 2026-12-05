@@ -29,8 +29,6 @@ PluginModel::~PluginModel() {
         saveDialog_->exitModalState(0);
 }
 
-// ---- Parameters -------------------------------------------------------------------------------------------------
-
 float PluginModel::get(ParamId id) const {
     const auto* parameter = parameters_[static_cast<std::size_t>(id)];
     return parameter->convertFrom0to1(parameter->getValue());
@@ -61,8 +59,6 @@ void PluginModel::end(ParamId id) {
     if (!isPerformanceParam(id) && !applyingSnapshot_)
         processor_.history.dropIfUnchanged(captureSnapshot()); // a click that changed nothing leaves no step
 }
-
-// ---- Modulation -------------------------------------------------------------------------------------------------
 
 ModRoute PluginModel::modRoute(int slot) const {
     if (slot < 0 || slot >= kModSlotCount)
@@ -116,8 +112,6 @@ void PluginModel::setMacroNames(const MacroNames& names) {
     processor_.matrix.setMacroNames(names);
 }
 
-// ---- What the engine reported -------------------------------------------------------------------------------------
-
 void PluginModel::refreshVisuals() {
     nextFrame();
     processor_.telemetry.read(visuals_);
@@ -160,8 +154,6 @@ void PluginModel::refreshVisuals() {
         }
     }
 }
-
-// ---- The groove ---------------------------------------------------------------------------------------------------
 
 // The model keeps a copy of the published GrooveState and refetches it only when the store changed.
 const GrooveState& PluginModel::groove() const {
@@ -212,8 +204,6 @@ const std::vector<ui::LibraryFill>& PluginModel::fillLibrary() const { return fa
 void PluginModel::strikeLane(int lane, float velocity) {
     processor_.strikeLane(lane, std::clamp(static_cast<int>(std::lround(velocity * 127.0f)), 1, 127));
 }
-
-// ---- The clip as a file -------------------------------------------------------------------------------------------
 
 RenderRequest PluginModel::renderRequest() const {
     RenderRequest request;
@@ -292,8 +282,6 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     return true;
 }
 
-// ---- Presets ------------------------------------------------------------------------------------------------------
-
 std::vector<hba::kit::PresetInfo> PluginModel::presets() const {
     std::vector<hba::kit::PresetInfo> result;
     for (const auto& preset : processor_.presets.all())
@@ -324,8 +312,6 @@ void PluginModel::savePreset() {
                                          processor_.presets.save(saveDialog_->getTextEditorContents("name"));
                                  }));
 }
-
-// ---- History ------------------------------------------------------------------------------------------------------
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;

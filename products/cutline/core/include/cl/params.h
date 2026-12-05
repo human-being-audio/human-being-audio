@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Single source of truth for Cutline's parameter contract. Order is the automation contract: the eight macros come
 // first (the bank Ableton Live and Push show first), then the groove, the scene and the MIDI Slicer, the PLAY pad,
-// and the two Motion modulators. The host layout, the engine, the editor (the studio kit's parameter table) and the
-// presets all read this one table.
+// and the two Motion modulators.
 #pragma once
 
 #include <hba/core/modulation.h>
@@ -271,7 +270,6 @@ constexpr ParamSpec logarithmic(ParamSpec s) {
         detail::choice("motion" #n "Feel", "Motion " #n " feel", choices::motionFeel, 0, group, false),                \
         detail::choice("motion" #n "Send", "Motion " #n " send", choices::motionSend, 0, group, false)
 
-// Order must match ParamId.
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::macro("macro1", "Macro 1"),
     detail::macro("macro2", "Macro 2"),
@@ -321,6 +319,41 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
 
+namespace detail {
+struct KeyAt {
+    ParamId id;
+    std::string_view key;
+};
+#define CL_KEY_AT(name)                                                                                                \
+    KeyAt { ParamId::name, #name }
+// Every ParamId with its key, in enum order: row i of kParams is the i-th name here.
+inline constexpr std::array<KeyAt, kParamCount> kKeysInEnumOrder{
+    CL_KEY_AT(macro1),       CL_KEY_AT(macro2),       CL_KEY_AT(macro3),        CL_KEY_AT(macro4),
+    CL_KEY_AT(macro5),       CL_KEY_AT(macro6),       CL_KEY_AT(macro7),        CL_KEY_AT(macro8),
+    CL_KEY_AT(density),      CL_KEY_AT(swing),        CL_KEY_AT(dynamics),      CL_KEY_AT(velocity),
+    CL_KEY_AT(gateLen),      CL_KEY_AT(shiftMs),      CL_KEY_AT(fillEvery),     CL_KEY_AT(fillNow),
+    CL_KEY_AT(scene),        CL_KEY_AT(seqRate),      CL_KEY_AT(sceneQuantize), CL_KEY_AT(engineMode),
+    CL_KEY_AT(noteMap),      CL_KEY_AT(slicerStyle),  CL_KEY_AT(strumMs),       CL_KEY_AT(slicerLatch),
+    CL_KEY_AT(padProgram),   CL_KEY_AT(padX),         CL_KEY_AT(padY),          CL_KEY_AT(padTouch),
+    CL_KEY_AT(padHold),      CL_KEY_AT(padMidi),      CL_KEY_AT(padCcMode),     CL_KEY_AT(ccThinMs),
+    CL_KEY_AT(audition),     CL_KEY_AT(auditionGain), CL_KEY_AT(motion1Speed),  CL_KEY_AT(motion1Phase),
+    CL_KEY_AT(motion1Swing), CL_KEY_AT(motion1Depth), CL_KEY_AT(motion1Shape),  CL_KEY_AT(motion1Length),
+    CL_KEY_AT(motion1Feel),  CL_KEY_AT(motion1Send),  CL_KEY_AT(motion2Speed),  CL_KEY_AT(motion2Phase),
+    CL_KEY_AT(motion2Swing), CL_KEY_AT(motion2Depth), CL_KEY_AT(motion2Shape),  CL_KEY_AT(motion2Length),
+    CL_KEY_AT(motion2Feel),  CL_KEY_AT(motion2Send)};
+#undef CL_KEY_AT
+
+constexpr bool tableFollowsParamId() noexcept {
+    for (std::size_t i = 0; i < kKeysInEnumOrder.size(); ++i)
+        if (static_cast<std::size_t>(kKeysInEnumOrder[i].id) != i || kParams[i].key != kKeysInEnumOrder[i].key)
+            return false;
+    return true;
+}
+} // namespace detail
+
+static_assert(detail::tableFollowsParamId(),
+              "kParams has one row per ParamId, in ParamId order. After adding, removing or moving a ParamId, put its "
+              "kParams row and its kKeysInEnumOrder entry (above) at the same position.");
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7 &&
                   spec(macroParam(3)).key == "macro4",
               "the eight macros are the first eight parameters");

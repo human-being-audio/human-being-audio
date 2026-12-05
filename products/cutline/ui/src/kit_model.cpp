@@ -167,8 +167,6 @@ void Model::setMacroName(int k, const std::string& name) {
     setMacroNames(names);
 }
 
-// ---- The Motion modulators ------------------------------------------------------------------------------------
-
 std::string Model::curveName(int index) const { return "Motion " + std::to_string(motionIndex(index) + 1); }
 
 bool Model::curvePlayed(int index) const {
@@ -267,8 +265,6 @@ bool Model::setCurveQuarters(int index, double quarters) {
     }
     return false;
 }
-
-// ---- The values the pictures draw -----------------------------------------------------------------------------
 
 Params Model::setParams() const {
     Params p;

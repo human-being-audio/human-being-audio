@@ -2,6 +2,7 @@
 // Content lint for every factory pattern in products/cutline/patterns and every fill in products/cutline/fills.
 #include "cl/groove_json.h"
 #include "cl/resolve.h"
+#include "cl/vary.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <hba/core/preset_json.h>
@@ -100,8 +101,9 @@ TEST_CASE("Every factory pattern keeps its anchor and stays inside the note budg
             CHECK(noteOns(resolved, 0, kDrumLaneCount - 1, false, false) <= 16);
 
             resolveBar(*pattern, bar, {0.5f, 0.5f, false}, resolved);
-            CHECK(noteOns(resolved, 0, kDrumLaneCount - 1, false, false) <= 24);
-            CHECK(noteOns(resolved, 1, 3, true, false) <= 3); // snare, ghost, clap off the anchor
+            CHECK(noteOns(resolved, 0, kDrumLaneCount - 1, false, false) <= kVaryMaxBarNotes);
+            CHECK(noteOns(resolved, 1, 3, true, false) <=
+                  kVaryMaxBarBackbeatExtras); // snare, ghost, clap off the anchor
 
             resolveBar(*pattern, bar, {1.0f, 0.5f, false}, resolved);
             CHECK(noteOns(resolved, 0, kDrumLaneCount - 1, false, false) <= 32);

@@ -112,7 +112,6 @@ struct Engine::Impl {
     GrooveState groove{};
     std::uint32_t grooveRevision = 0;
 
-    // Live MIDI input
     HeldNotes physicalHeld{};
     HeldNotes held{};
     HeldNotes latched{};
@@ -175,7 +174,6 @@ struct Engine::Impl {
         slicerPlanRevision = slicerPlanRevision % 0x7fffffffu + 1u;
     }
 
-    // Transport tracking
     bool wasPlaying = false;
     double expectedNextPpq = 0.0;
     double nextWindowStart = 0.0; // window clock: where the last block's window ended
@@ -184,7 +182,6 @@ struct Engine::Impl {
     EngineMode lastEngineMode = EngineMode::drum;
     SlicerStyle lastSlicerStyle = SlicerStyle::stabChop;
 
-    // CC deduplication
     int lastCc74 = -1;
     int lastCc1 = -1;
     int lastCc11 = -1;
@@ -192,7 +189,6 @@ struct Engine::Impl {
     int lastPressure = -1;
     int lastBend = 8192;
 
-    // Telemetry
     PlayPosition pos{};
     double lastLanePpq = 0.0;
     std::array<float, kDrumLaneCount> laneFlashes{};
@@ -200,7 +196,6 @@ struct Engine::Impl {
 
     AuditionSynth audition{};
 
-    // engine.cpp
     void prepare(double sr) noexcept CL_NONBLOCKING;
     void clearDedupe() noexcept CL_NONBLOCKING;
     void reset() noexcept CL_NONBLOCKING;
@@ -242,7 +237,6 @@ struct Engine::Impl {
     void releaseAll(MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
     void renderAuditionAudio(const Params& params, float* left, float* right, int numSamples) noexcept CL_NONBLOCKING;
 
-    // pad_programs.cpp
     void beginRepeat(double hostBeat, double rate, bool fillNow, int everyBars) noexcept CL_NONBLOCKING;
     void playRepeat(const Block& b) noexcept CL_NONBLOCKING;
     void playRoll(const Block& b) noexcept CL_NONBLOCKING;

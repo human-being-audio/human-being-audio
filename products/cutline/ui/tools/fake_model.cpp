@@ -77,8 +77,6 @@ FakeModel::FakeModel() : engine_(std::make_unique<Engine>()) {
 
 FakeModel::~FakeModel() = default;
 
-// ---- Parameters -------------------------------------------------------------------------------------------------
-
 void FakeModel::begin(ParamId id) {
     if (curveOpen_) {
         curveOpen_ = false;
@@ -103,8 +101,6 @@ void FakeModel::end(ParamId id) {
 }
 
 void FakeModel::setParamLive(ParamId id, float value) { params_[id] = clampToRange(spec(id), value); }
-
-// ---- Modulation -------------------------------------------------------------------------------------------------
 
 ModRoute FakeModel::modRoute(int slot) const {
     return routes_[static_cast<std::size_t>(std::clamp(slot, 0, kModSlotCount - 1))];
@@ -151,8 +147,6 @@ void FakeModel::setMacroNames(const MacroNames& names) {
     names_ = names;
     commit();
 }
-
-// ---- The groove ---------------------------------------------------------------------------------------------------
 
 void FakeModel::setGrooveBank(const GrooveBank& bank) {
     GrooveBank clean = bank;
@@ -219,8 +213,6 @@ bool FakeModel::presetPrint(int index, std::uint64_t& key, std::function<std::ar
     };
     return true;
 }
-
-// ---- The engine ---------------------------------------------------------------------------------------------------
 
 void FakeModel::publish() {
     engine_->setGroove(groove_);
@@ -297,8 +289,6 @@ void FakeModel::refreshVisuals() {
     }
 }
 
-// ---- Presets ------------------------------------------------------------------------------------------------------
-
 bool FakeModel::loadFile(const std::string& path) {
     std::string error;
     const auto preset = parsePreset(readFile(path), &error);
@@ -346,8 +336,6 @@ void FakeModel::stepPreset(int delta) {
     const int n = static_cast<int>(presetFiles_.size());
     loadPreset(((presetIndex_ + delta) % n + n) % n);
 }
-
-// ---- History ------------------------------------------------------------------------------------------------------
 
 FakeModel::Snapshot FakeModel::capture() const {
     Snapshot s;

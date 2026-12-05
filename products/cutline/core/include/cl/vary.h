@@ -17,8 +17,7 @@ bool vary(const Pattern& in, Pattern& out) noexcept;
 // The bar vary() edits.
 constexpr int varyTargetBar(const Pattern& p) noexcept { return patternBars(p) - 1; }
 
-// Density 50% budgets for one bar, the same limits the factory pattern lint enforces
-// (tests/engine/PatternLintTests.cpp): note-ons, and non-Core snare, ghost or clap note-ons.
+// Density 50% budgets for one bar: note-ons, and non-Core snare, ghost or clap note-ons.
 inline constexpr int kVaryMaxBarNotes = 24;
 inline constexpr int kVaryMaxBarBackbeatExtras = 3;
 
