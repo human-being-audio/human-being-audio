@@ -394,9 +394,11 @@ class HttpErrorTests(unittest.TestCase):
         self.body = json.dumps({"detail": [{"loc": ["body", "name"], "msg": "Field required",
                                             "type": "missing"}]}).encode()
         body = self.body
+        self.agents = agents = []
 
         class Unprocessable(http.server.BaseHTTPRequestHandler):
             def answer(self):
+                agents.append(self.headers.get("User-Agent"))
                 self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 self.send_response(422)
                 self.send_header("Content-Type", "application/json")
@@ -423,6 +425,16 @@ class HttpErrorTests(unittest.TestCase):
         polar.api = self.api
         with self.assertRaisesRegex(RuntimeError, r"Polar POST /files/ returned 422: .*Field required"):
             polar.call("POST", "/files/", {"name": "A.pkg"})
+
+    def test_polar_calls_name_their_client(self):
+        polar = store.Polar("t", "production")
+        polar.api = self.api
+        with self.assertRaises(RuntimeError):
+            polar.call("GET", "/benefits/b")
+        self.assertEqual(self.agents, [store.USER_AGENT],
+                         "Cloudflare in front of api.polar.sh answers urllib's default User-Agent "
+                         "(Python-urllib) with a 403, Error 1010; every Polar call must send store.USER_AGENT")
+        self.assertNotIn("urllib", store.USER_AGENT.lower())
 
     def test_a_refused_part_answers_with_its_status_and_body(self):
         status, headers, data = store.Polar._urlopen("PUT", self.api + "/part", {}, b"chunk")
