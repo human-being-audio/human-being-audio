@@ -100,6 +100,7 @@ void ImprintStore::setAll(const ImprintData& imprint, const std::array<std::stri
 
 void ImprintStore::set(const ImprintData& imprint, std::string sourceName) {
     ImprintData normalized = imprint;
+    // Keep the single-slot active/corner fields and slot 0 in sync so both kinds of caller see the same imprint.
     if (normalized.active && !normalized.slotActive[0])
         normalized.setSlot(0, normalized.corner);
     else if (normalized.slotActive[0]) {

@@ -326,17 +326,23 @@ TEST_CASE("The single-slot imprint fields mirror slot 0 through setSlot and clea
     const auto& third = pf::cubeAt(3).corners[1];
 
     d.setSlot(2, third);
-    INFO("setSlot(2) must leave the single-slot `active` and `corner` alone: only slot 0 is mirrored in them");
-    CHECK_FALSE(d.active);
+    {
+        INFO("setSlot(2) must leave the single-slot `active` and `corner` alone: only slot 0 is mirrored in them");
+        CHECK_FALSE(d.active);
+    }
 
     d.setSlot(0, first);
-    INFO("setSlot(0) must set the single-slot `active` and `corner` too: callers with one corner read those");
-    CHECK(d.active);
-    CHECK(d.corner == first);
+    {
+        INFO("setSlot(0) must set the single-slot `active` and `corner` too: callers with one corner read those");
+        CHECK(d.active);
+        CHECK(d.corner == first);
+    }
 
     d.clearSlot(0);
-    INFO("clearSlot(0) must clear the single-slot `active` and `corner` with slot 0");
-    CHECK_FALSE(d.active);
-    CHECK(d.corner == pf::CornerSpec{});
-    CHECK(d.slotEnabled(2));
+    {
+        INFO("clearSlot(0) must clear the single-slot `active` and `corner` with slot 0");
+        CHECK_FALSE(d.active);
+        CHECK(d.corner == pf::CornerSpec{});
+        CHECK(d.slotEnabled(2));
+    }
 }
