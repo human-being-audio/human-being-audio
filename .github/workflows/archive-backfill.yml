@@ -1,0 +1,90 @@
+name: Copy the store's installers to the private archive
+run-name: ${{ inputs.copy && 'Copy' || 'Check' }} the store's installers for the private archive
+
+# For installers delivered before publish.yml and bundle.yml kept a private copy, which the store
+# now holds alone. Polar gives an organization no download link for its own files, so this reads
+# them as one customer holding every benefit's files (the edition on sale lists every paid
+# product's). Each installer must match Polar's SHA-256, its GitHub attestation and, while its
+# release is on GitHub, that release's SHA256SUMS. Without `copy` it downloads and checks only.
+# factory/release/README.md describes the flow.
+on:
+  workflow_dispatch:
+    inputs:
+      customer:
+        description: Polar customer id whose downloads hold every benefit's files
+        required: true
+        type: string
+      copy:
+        description: Copy the checked installers into the archive
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    environment: release
+    # One queue for every job that writes a Polar benefit or the installer archive: see publish.yml.
+    concurrency:
+      group: studio-polar-benefits
+      queue: max
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      CUSTOMER: ${{ inputs.customer }}
+      COPY: ${{ inputs.copy }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download every installer the store's benefits list
+        env:
+          POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_BACKFILL_TOKEN }}
+          POLAR_SERVER: ${{ vars.POLAR_SERVER }}
+          POLAR_BENEFITS: ${{ vars.POLAR_BENEFITS }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          [[ $CUSTOMER =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || { echo "::error::Expected a Polar customer id"; exit 1; }
+          python3 -m unittest discover -s factory/release
+          status=0
+          python3 factory/release/archive.py fetch --customer "$CUSTOMER" "$RUNNER_TEMP/store" > "$RUNNER_TEMP/tags" || status=$?
+          echo "FETCHED=$status" >> "$GITHUB_ENV"
+      - name: Check each release's installers and copy them into the archive
+        env:
+          INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
+        run: |
+          failed=0
+          { echo '| Archive release | Files | Result |'; echo '| --- | --- | --- |'; } >> "$GITHUB_STEP_SUMMARY"
+          while IFS=$'\t' read -r tag folder; do
+            case $tag in
+              all-plugins-*) signer=bundle.yml ;;
+              *) signer=release.yml ;;
+            esac
+            result=checked
+            for file in "$folder"/*; do
+              [[ ${file##*/} == SHA256SUMS ]] && continue
+              gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+                --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/$signer" > /dev/null || result="attestation failed"
+            done
+            if [[ $signer == release.yml ]] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2> /dev/null | grep -qx false; then
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" -D "$folder" -p release.json -p SHA256SUMS --clobber
+              (cd "$folder" && sha256sum --check --strict --ignore-missing SHA256SUMS) || result="SHA256SUMS mismatch"
+              notes="$tag's store installers, copied back from the Polar store by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Each matches Polar's SHA-256, its attestation and the release's SHA256SUMS."
+            else
+              notes="$tag's store installers, copied back from the Polar store by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Each matches Polar's SHA-256 and its attestation. With no published GitHub release to take SHA256SUMS from, archive.py wrote it from these copies once all of them came back."
+            fi
+            if [[ $result == checked && $COPY == true ]]; then
+              python3 factory/release/archive.py keep "$folder"/* --notes "$notes" && result=archived || result="copy failed"
+            fi
+            [[ $result == checked || $result == archived ]] || failed=1
+            echo "| $tag | $(cd "$folder" && echo *) | $result |" >> "$GITHUB_STEP_SUMMARY"
+          done < "$RUNNER_TEMP/tags"
+          exit "$failed"
+      - name: Fail if the store could not give back every installer
+        if: always()
+        run: test "$FETCHED" = 0

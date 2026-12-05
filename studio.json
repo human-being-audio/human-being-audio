@@ -16,7 +16,8 @@
       "macos",
       "windows",
       "linux"
-    ]
+    ],
+    "archiveRepository": "https://github.com/human-being-audio/installer-archive"
   },
   "products": {
     "livecut-redux": {
