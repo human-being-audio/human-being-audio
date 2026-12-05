@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Continuum's deck: a page for each routing station, the Motion modulators, the matrix, the per-route responses and
-// the preset library. Every response picture draws the cn::law formulas.
+// the preset library. Every linear response picture draws the cn::law formulas.
 #include "panels.h"
 
 #include "cn/dsp_law.h"

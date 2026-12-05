@@ -108,6 +108,7 @@ class Engine {
     void prepare(double sampleRate, int maxBlockSize, int fftSize = 2048);
     void reset() noexcept HBA_NONBLOCKING;
 
+    // Notes pitch the internal Optimal Transport target bank
     void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
     void setPitchBend(float semitones) noexcept HBA_NONBLOCKING;

@@ -471,7 +471,7 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
     }
 
     std::vector<double> env(static_cast<std::size_t>(bins), 0.0);
-    constexpr int kEnvRadius = 32;
+    constexpr int kEnvRadius = 32; // moving-average envelope that peak prominence is measured against
     double runSum = 0.0;
     for (int k = 0; k < std::min(bins, kEnvRadius); ++k)
         runSum += mag[static_cast<std::size_t>(k)];
@@ -594,6 +594,7 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
             const double rR = (deterministicHash(uk * 2246822519u + 73u) * 2.0 - 1.0) * kPi;
             smoothRandL += randAlpha * (rL - smoothRandL);
             smoothRandR += randAlpha * (rR - smoothRandR);
+            // Blend as angles, so the phase takes the short way round the circle
             const double targetL = (1.0 - spread) * smoothRandL + spread * rL;
             const double targetR = hz > 140.0 ? ((1.0 - spread) * smoothRandR + spread * rR) : targetL;
             const double dL = std::atan2(std::sin(targetL - phiL), std::cos(targetL - phiL));

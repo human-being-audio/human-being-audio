@@ -126,8 +126,8 @@ void PluginProcessor::servicePendingTasks() {
             if (f.existsAsFile())
                 loadAudioFile(f);
         }
-        // A sculpture captured from the input comes back from the WAV written at capture, one of the built-in stem
-        // by rendering the stem again.
+        // A sculpture captured from the input comes back from the WAV written at capture; one captured from a
+        // built-in stem comes back by rendering the stem again.
         if (capture.path.isNotEmpty() || capture.stem >= 0)
             restoreCapture(capture);
     }

@@ -1563,6 +1563,7 @@ struct Engine::Impl {
             const double curBeat =
                 transport.playing ? (transport.ppq + static_cast<double>(i) * beatsPerSample) : auditionBeat;
 
+            // Per-sample smoothers: no zipper noise, no toggle clicks
             const double smMix = mixSmooth.step(mix01, paramSmoothCoef);
             const double smOutGain = outGainSmooth.step(outGainLin, paramSmoothCoef);
             const double smWidth = widthSmooth.step(width01, paramSmoothCoef);
@@ -1681,7 +1682,7 @@ struct Engine::Impl {
             const double scDelayedL = sculptDelayL.process(static_cast<double>(scPlayL));
             const double scDelayedR = sculptDelayR.process(static_cast<double>(scPlayR));
 
-            // 4. Core engine dispatch
+            // 4. Core engine dispatch: every mode has the same latency, fftSize + fftSize / 2
             double wetL = 0.0, wetR = 0.0;
 
             if (runStft) {
@@ -1740,7 +1741,7 @@ struct Engine::Impl {
                 wetL = bodyDelayedL * (1.0 - smMorph) + delayedConvL * smMorph;
                 wetR = bodyDelayedR * (1.0 - smMorph) + delayedConvR * smMorph;
             } else {
-                // Sculpt mode
+                // Sculpt mode: latency-aligned and sub-shield matched, so switching modes doesn't click
                 if (sculptAudible) {
                     double scLowL = 0.0, scHighL = 0.0;
                     double scLowR = 0.0, scHighR = 0.0;
@@ -1788,6 +1789,7 @@ struct Engine::Impl {
             const double fullWetL = wetL + subL + tBypassL;
             const double fullWetR = wetR + subR + tBypassR;
 
+            // The dry path is latency-aligned and sub-matched, so the mix doesn't comb-filter
             double outL = (dryL * (1.0 - smMix) + fullWetL * smMix) * smOutGain;
             double outR = (dryR * (1.0 - smMix) + fullWetR * smMix) * smOutGain;
 

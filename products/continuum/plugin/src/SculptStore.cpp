@@ -226,6 +226,7 @@ bool SculptStore::loadAudioFile(const juce::File& file, double targetSampleRate,
         cachedUserR_ = rawCopyR;
         cachedUserSr_ = srcSr;
         userCorpusLabel_ = stem;
+        // Built on the worker thread, so it never stalls the DAW UI
         pendingCorpusJob_ = {std::move(rawCopyL), std::move(rawCopyR), srcSr, dstSr, fftSize, stem, cTicket};
         hasPendingCorpusJob_ = true;
     }

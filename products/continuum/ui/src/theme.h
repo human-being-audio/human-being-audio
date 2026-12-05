@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Continuum studio kit theme: near-black optical chrome, crisp ink, and Continuum's luminous
-// citrine-gold light (OKLCH hue 82°).
+// citrine-gold light (OKLCH hue 82°, in the open arc between Livecut 43° and Datum 130°).
 #pragma once
 
 #include "cn/ui/model.h"
