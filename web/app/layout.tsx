@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { PRODUCTS, STUDIO } from "../lib/catalog.mjs";
+import { PORTAL, SUPPORT_EMAIL } from "../lib/store.mjs";
 import mark from "../../design/studio/mark.svg";
 import { Analytics } from "@vercel/analytics/next";
 import SculptureMount from "./SculptureMount";
@@ -55,13 +56,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                   <Link href="/#plugins">Plugins</Link>
                 </li>
                 <li>
-                  <Link href="/#notes">Releases</Link>
-                </li>
-                <li>
-                  <Link href="/#install">Install</Link>
-                </li>
-                <li>
                   <Link href="/learn">Learn</Link>
+                </li>
+                <li>
+                  <Link href="/about">About</Link>
+                </li>
+                <li>
+                  <Link href="/support">Support</Link>
                 </li>
                 <li>
                   <a href={STUDIO.repository}>GitHub ↗</a>
@@ -74,6 +75,12 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <footer className="site-footer">
           <div className="wrap studio-footer">
             <strong>{STUDIO.publisher}</strong>
+            <a href={PORTAL}>Your downloads ↗</a>
+            <Link href="/support">Support</Link>
+            <a href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>
+            <Link href="/about">About</Link>
+            <Link href="/#notes">Release notes</Link>
+            <Link href="/#install">Install notes</Link>
             <Link href="/learn">DSP Field Guides</Link>
             <a href={STUDIO.repository}>Studio source ↗</a>
             <a href={STUDIO.repository + "/issues"}>Report a problem ↗</a>

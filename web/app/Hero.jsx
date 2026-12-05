@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { PRODUCTS } from "../lib/catalog.mjs";
-import { BUNDLE, PAID_SLUGS, formatPrice, priceOf, sellsHere } from "../lib/store.mjs";
+import { BUNDLE, PAID_SLUGS, PORTAL, formatPrice, priceOf, sellsHere } from "../lib/store.mjs";
 import FormGlyph from "./FormGlyph";
 import { spell } from "./InstallNotes";
 
@@ -36,6 +37,12 @@ export default function Hero() {
             </a>
           )}
         </div>
+        {bundle && (
+          <p className="hero__returning">
+            Already bought? <a href={PORTAL}>Get your downloads ↗</a> ·{" "}
+            <Link href="/support#downloads">How</Link>
+          </p>
+        )}
         <ul className="hero__facts" role="list">
           <li>
             <b>{PRODUCTS.length}</b> plugins

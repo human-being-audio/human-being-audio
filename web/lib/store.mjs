@@ -15,6 +15,11 @@ const STORE = STUDIO.store;
 const STORE_PLATFORMS = new Set(STORE.storePlatforms);
 export const BUNDLE = "bundle";
 export const EDITION = STORE.bundle.edition;
+// Polar keeps every buyer's downloads in its customer portal: the buyer signs in with the email
+// they bought with and a code Polar sends, so there is no account here to lose. These live here,
+// not in studio.json, because every plug-in's native build reads studio.json.
+export const PORTAL = "https://polar.sh/human-being-audio/portal";
+export const SUPPORT_EMAIL = "support@humanbeingaudio.com";
 export const PAID_SLUGS = PRODUCT_SLUGS.filter((slug) => STUDIO.products[slug].tier === "paid");
 export const EDITION_SLUGS = PAID_SLUGS.filter((slug) => STUDIO.products[slug].firstEdition <= EDITION);
 
