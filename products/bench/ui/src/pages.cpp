@@ -88,15 +88,12 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
             canvas.setColor(col);
             canvas.stroke(p, 0.0f, 0.0f, w, h, strokeW * k, visage::Path::Join::Round, visage::Path::EndCap::Round);
         };
-        // Center rail (stepped back)
         drawLine(42.0f, 167.0f, 134.0f, 167.0f, 24.0f, context.theme.inkA(0.45f));
         drawLine(200.0f, 167.0f, 292.0f, 167.0f, 24.0f, context.theme.inkA(0.45f));
-        // Upper and lower split-and-rejoin rails
         drawCurve(42.0f, 167.0f, 88.0f, 167.0f, 94.0f, 68.0f, 134.0f, 68.0f, 24.0f, context.theme.inkA(0.95f));
         drawCurve(200.0f, 68.0f, 240.0f, 68.0f, 246.0f, 167.0f, 292.0f, 167.0f, 24.0f, context.theme.inkA(0.95f));
         drawCurve(42.0f, 167.0f, 88.0f, 167.0f, 94.0f, 266.0f, 134.0f, 266.0f, 24.0f, context.theme.inkA(0.95f));
         drawCurve(200.0f, 266.0f, 240.0f, 266.0f, 246.0f, 167.0f, 292.0f, 167.0f, 24.0f, context.theme.inkA(0.95f));
-        // Input/Output/Center nodes
         const float rNode = 26.0f * k;
         canvas.setColor(context.theme.inkA(0.92f));
         canvas.circle(ox + 42.0f * k - rNode, oy + 167.0f * k - rNode, 2.0f * rNode);
@@ -104,7 +101,6 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
         canvas.setColor(context.theme.accentA(0.95f));
         const float rMid = 28.0f * k;
         canvas.circle(ox + 167.0f * k - rMid, oy + 167.0f * k - rMid, 2.0f * rMid);
-        // Upper & lower open processing rings
         const float rRing = 28.0f * k;
         canvas.setColor(context.theme.inkA(0.95f));
         canvas.ring(ox + 167.0f * k - rRing, oy + 68.0f * k - rRing, 2.0f * rRing, 20.0f * k);

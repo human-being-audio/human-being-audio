@@ -90,7 +90,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     virtual Curve modCurve(int mod) const = 0;
     virtual void setModCurve(int mod, const Curve& curve) = 0;
 
-    // ---- Drawable Poly-ADAA2 Transfer Curve ----
     virtual MapCurve lutCurve() const = 0;
     virtual void setLutCurve(const MapCurve& curve) = 0;
     virtual void beginLutEdit() { beginCurveEdit(); }
@@ -103,12 +102,10 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
         return false;
     }
 
-    // ---- Drag-out WAV export ----
     virtual ExportState exportState() const { return ExportState::idle; }
     virtual void bounceExport() {}
     virtual void dragExportedFile() {}
 
-    // ---- Studio kit Model forwarding (implemented in kit_model.cpp) ----
     int paramCount() const final { return static_cast<int>(kParamCount); }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final { return get(static_cast<ParamId>(id)); }

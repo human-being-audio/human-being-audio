@@ -26,6 +26,7 @@ juce_add_binary_data(BenchPresets HEADER_NAME BenchPresetsData.h NAMESPACE Bench
 target_sources(Bench PRIVATE
     src/Exporter.cpp
     src/Exporter.h
+    src/Logotype.h
     src/Matrix.cpp
     src/Matrix.h
     src/Parameters.cpp

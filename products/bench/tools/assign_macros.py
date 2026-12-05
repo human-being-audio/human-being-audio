@@ -269,7 +269,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     names: list[str] = []
     routes: list[dict] = []
 
-    # Macro 1..3: Lanes A, B, C (strictly <= 3 routes each -> <= 9 routes)
+    # Macro 1..3: Lanes A, B, C
     n1, r1 = active_slot_macro("Macro 1", preset, "A", "Body")
     names.append(ensure_unique(n1, used, ["Drive", "Body", "Sines", "Core"]))
     routes.extend(r1)
@@ -282,7 +282,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     names.append(ensure_unique(n3, used, ["Air", "Edge", "Noise", "Shimmer"]))
     routes.extend(r3)
 
-    # Macro 4: Global Morph X + primary Slot-2 sweep + level guard (3 routes -> <= 12)
+    # Macro 4: Global Morph X + primary Slot-2 sweep + level guard
     px = float(preset.get("perfX", 0.0))
     r4 = [route("Macro 4", "perfX", 0.76 if px <= 0.1 else -0.76)]
     added_slot2 = False
@@ -297,7 +297,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     names.append(ensure_unique("Morph", used, ["Sweep", "Glide", "Focus", "Axis"]))
     routes.extend(r4)
 
-    # Macro 5: Structural Split / Crossover or Lane Balance (3 routes -> <= 15)
+    # Macro 5: Structural Split / Crossover or Lane Balance
     if split_mode == "3-Band":
         lo = float(preset.get("splitLowHz", 180.0))
         r5 = [
@@ -330,7 +330,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
         names.append(ensure_unique("Balance", used, ["Split", "Focus", "Carve"]))
     routes.extend(r5)
 
-    # Macro 6: Stereo Width + Tone Tilt spatial sculpt (3 routes -> <= 18)
+    # Macro 6: Stereo Width + Tone Tilt spatial sculpt
     w = float(preset.get("width", 1.0))
     tilt = float(preset.get("toneTilt", 0.0))
     if w >= 1.25:
@@ -349,7 +349,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
         names.append(ensure_unique("Space", used, ["Width", "Spread", "Bloom"]))
     routes.extend(r6)
 
-    # Macro 7: Master Post-Filter sweep with Early-Entry MapCurve (3 routes -> <= 21)
+    # Macro 7: Master Post-Filter sweep with Early-Entry MapCurve
     fmode = preset.get("filterMode", "Lowpass")
     fhz = float(preset.get("filterHz", 16000.0))
     fres = float(preset.get("filterRes", 0.10))
@@ -381,7 +381,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
         names.append(ensure_unique("Filter", used, ["Cutoff", "Open", "Tone"]))
     routes.extend(r7)
 
-    # Macro 8: Cross-Lane Bus Feedback + Performance Morph Y (3 routes -> <= 24!)
+    # Macro 8: Cross-Lane Bus Feedback + Performance Morph Y
     py = float(preset.get("perfY", 0.0))
     if fb >= 0.35:
         r8 = [
