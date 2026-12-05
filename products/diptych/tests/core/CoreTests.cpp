@@ -389,6 +389,7 @@ TEST_CASE("Every factory preset loads with eight named macros, its expression ro
         }
         const auto used = std::count_if(preset->routes.begin(), preset->routes.end(),
                                         [](const dp::ModRoute& r) { return r.active(); });
+        INFO("a factory preset leaves the player at least 4 free routes: move some of its routes to the macros");
         CHECK(used <= dp::kModSlotCount - 4);
     }
     CHECK(count >= 1);
