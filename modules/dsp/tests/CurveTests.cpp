@@ -52,19 +52,16 @@ TEST_CASE("hba::dsp::Curve edit helpers preserve ordering, bounds and capacity",
     CHECK(c.points[1].x == Approx(0.5f));
     CHECK(c.points[2].x == Approx(0.9f));
 
-    // Moving point 1 cannot cross neighbours.
     const CurvePoint moved = movePoint(c, 1, 0.99f, 2.0f);
     CHECK(moved.x < c.points[2].x);
     CHECK(moved.y == Approx(1.0f));
 
-    // Removing down to 1 point stops at 1.
     removePoint(c, 1);
     removePoint(c, 0);
     REQUIRE(c.count == 1);
     removePoint(c, 0);
     REQUIRE(c.count == 1);
 
-    // Capacity cap at kMaxCurvePoints.
     Curve full;
     for (int i = 0; i < kMaxCurvePoints; ++i) {
         CHECK(addPoint(full, {static_cast<float>(i) / static_cast<float>(kMaxCurvePoints), 0.0f}) >= 0);
@@ -73,7 +70,6 @@ TEST_CASE("hba::dsp::Curve edit helpers preserve ordering, bounds and capacity",
 }
 
 TEST_CASE("hba::dsp::lane_math is deterministic and bounded", "[dsp][curve]") {
-    // Lowbias32 determinism check.
     CHECK(laneHash(1U) == laneHash(1U));
     CHECK(laneHash(1U) != laneHash(2U));
 
@@ -154,7 +150,7 @@ TEST_CASE("hba::dsp shared lane router handles follow chains, loops, Free Hz inh
 TEST_CASE("hba::dsp lane followers inherit a retriggering leader's mode symmetrically in both clock domains",
           "[dsp][curve]") {
     std::array<LaneConfig, 2> lanes{};
-    lanes[1].follow = 1; // lane 1 follows lane 0
+    lanes[1].follow = 1;
     const auto followerMode = [&](LaneMode leader, LaneMode own) {
         lanes[0].mode = leader;
         lanes[1].mode = own;

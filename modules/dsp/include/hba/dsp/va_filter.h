@@ -74,7 +74,6 @@ class TptKorg35 {
         const double G = g / (1.0 + g);
         const double a = 1.0 - G;
         const double in = drive * x;
-        // First low-pass.
         const double v1 = (in - s1_) * G;
         const double y1 = v1 + s1_;
         s1_ = y1 + v1;
@@ -86,7 +85,6 @@ class TptKorg35 {
         const double v2 = (u - s2_) * G;
         const double y = v2 + s2_;
         s2_ = y + v2;
-        // The feedback high-pass's own low-pass state.
         const double vh = (y - sh_) * G;
         sh_ = vh + sh_ + vh;
         return y;

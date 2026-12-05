@@ -2,7 +2,7 @@
 // A one-shot (a drum hit, a kick) measured as frequency over time, the way the studio's hit pictures draw it:
 // each cell's power on a grid of square-root-spaced time columns (fine at the attack, coarse in the tail) and
 // log-spaced frequency rows from 30 Hz to 20 kHz. Products render their hit (and each layer of it, solo) and
-// measure it here; the kit paints it (hba/kit/hit.h). Offline: it allocates, and must never run on the audio
+// measure it here. Offline: it allocates, and must never run on the audio
 // thread. A 2 s hit at 48 kHz measures in a few tens of milliseconds.
 //
 // How: a multi-band, multi-rate short-time FFT with frequency reassignment (each bin's instantaneous frequency
@@ -11,8 +11,7 @@
 // the hit. A bin whose instantaneous frequency agrees with its neighbours' (a partial: a falling pitch, a mode)
 // lands at that frequency as a line, however wide the bins are; one that scatters (noise, a transient) is spread
 // over its frame's main lobe, so the picture never claims a resolution the frame doesn't have. Left and right
-// are measured and their powers averaged. Strike Body's truth tests (products/strike-body/tests/engine/
-// AnatomyTests.cpp) hold it to sines, white noise and the layers' own energy.
+// are measured and their powers averaged.
 #pragma once
 
 #include "hba/dsp/biquad.h"

@@ -69,10 +69,8 @@ inline double softGuard(double y, double knee = 2.5, double ceiling = 4.0) noexc
     return softClip(y, knee, ceiling);
 }
 
-// -----------------------------------------------------------------------------
 // Canonical double-precision waveshaper traits: bounded output, exact analytical 1st and 2nd antiderivatives.
 // All are odd with unity slope at 0, except the asymmetric dual-ceiling shapers (not odd) and RectifierShaper (even).
-// -----------------------------------------------------------------------------
 
 // Hyperbolic tangent soft saturator: f(u) = tanh(u).
 // Maclaurin polynomials for |u| <= 0.5 eliminate catastrophic cancellation near 0;
@@ -408,13 +406,11 @@ template <int KneeMilli> struct SoftKneeShaper {
     }
 };
 
-// Datum's two soft clippers: Tape (knee 0.55) and Soft (knee 0.72).
+// Soft clippers: Tape (knee 0.55) and Soft (knee 0.72).
 using TapeShaper = SoftKneeShaper<550>;
 using SoftShaper = SoftKneeShaper<720>;
 
-// -----------------------------------------------------------------------------
 // First-order ADAA processor (0.5-sample group delay, cached F1 state).
-// -----------------------------------------------------------------------------
 template <Adaa1Shaper Shaper>
 class Adaa1 {
 public:
@@ -443,10 +439,8 @@ private:
     double f1_1_ = 0.0;
 };
 
-// -----------------------------------------------------------------------------
 // Second-order ADAA processor (exact 1.0-sample integer group delay, cached F2
 // and D1 state, Bilbao et al. DAFx-17 analytical turning-point fallback).
-// -----------------------------------------------------------------------------
 template <Adaa2Shaper Shaper>
 class Adaa2 {
 public:
@@ -503,10 +497,8 @@ private:
     double d1_1_ = 0.0;
 };
 
-// -----------------------------------------------------------------------------
 // Studio 13-model ADAA2 switcher with click-free crossfade, exact 1-sample dry
 // alignment, automatic A->B->A re-priming, and centroid DC-offset cancellation.
-// -----------------------------------------------------------------------------
 enum class ShaperModel : std::uint8_t {
     fold = 0,
     sine = 1,
@@ -519,7 +511,6 @@ enum class ShaperModel : std::uint8_t {
     wrap = 8,
     rectifier = 9,
     bounce = 10,
-    // Appended: the soft-knee clippers (SoftKneeShaper).
     tape = 11,
     soft = 12,
 };
