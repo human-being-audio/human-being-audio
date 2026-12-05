@@ -33,7 +33,7 @@ namespace {
 
 std::vector<NoteEvent> held(int note) { return { NoteEvent { 0, note, true } }; }
 
-// The default patch's modulators (1-4, on its 1.x lane targets) at full depth.
+// The default patch's modulators (1-4) at full depth.
 Params fullDepthMods(Params p) {
     p[ParamId::motion] = 1.0f;
     for (int i = 0; i < kModCount; ++i) {
@@ -46,8 +46,6 @@ Params fullDepthMods(Params p) {
 double semitones(double hz, double ref) { return 12.0 * std::log2(hz / ref); }
 
 }
-
-// ---- Verification: sub stability -------------------------------------------
 
 TEST_CASE("sub stability: the low-passed output varies < 0.5 dB with every modulator at full depth", "[engine][spec]") {
     const int note = GENERATE(24, 29, 35);
@@ -124,7 +122,7 @@ TEST_CASE("the growl leaves the sub band alone: sub band with and without the gr
     for (std::size_t i = 0; i < d.size(); ++i) d[i] = a[from + i] - b[from + i];
     const double db = analysis::rmsDb(d) - analysis::rmsDb(slice(b, from, b.size()));
     std::printf("[sub band] %s note %d: growl's contribution to the sub band %.1f dB re sub\n", hot ? "hot" : "default", note, db);
-    // With the 1.0 clean crossover (1x BW8 post-clip HP replacing 4x cascaded LR4),
+    // With the post-clip high-pass (1x BW8),
     // the growl restores +14 dB of clean punch at 3*f0 (1.25x splitHz), whose linear
     // skirt appears through the analysis LR4 LP at ~-26 dB (default) / ~-34 dB (hot),
     // while true sub-fundamental leakage at f0 stays below -50 dB.
@@ -161,8 +159,6 @@ TEST_CASE("a sub that fills full scale leaves the growl at the floor, smoothly",
     CHECK(maxAbs(slice(all.growl, centre - 1000, centre + 1000)) < 2e-3);
     CHECK(maxAbs(all.left) <= std::pow(10.0, -6.0 / 20.0));
 }
-
-// ---- Gain staging (tf::staging) ---------------------------------------------
 
 // The sub's LR4 low-pass level, tf::lr4LowpassMagnitude (tf/sub_law.h): 1 / (1 + W^4) at the pre-warped ratio.
 
@@ -260,8 +256,6 @@ TEST_CASE("the sub and growl taps are what the output sums", "[engine][staging]"
     CHECK(subPeak == Catch::Approx(expected).margin(0.01));
 }
 
-// ---- Verification: mono low end -------------------------------------------
-
 // The side is high-passed with LR4 at the crossover, which is only 6 dB
 // down at the crossover and 24 dB an octave below it, so side energy in the
 // whole band below the crossover cannot be 60 dB under the mid: reese
@@ -312,7 +306,7 @@ TEST_CASE("mono low end: side energy an octave below the crossover is 60 dB unde
 // growl keeps its second harmonic (65 Hz) where a fixed 120 Hz split took
 // 10 dB more off it, and the growl clipper's one gain on both channels moves
 // that side content down to the note's rate. Measured -55.8 dB at width 1 and
-// growl 1, -65.5 at width 0.64 and growl 0.76 (December 2026). A second side
+// growl 1, -65.5 at width 0.64 and growl 0.76. A second side
 // LR4 before the clipper bought 3 dB, a side high-pass after it nothing. The
 // -60 dB target is reported, never fatal; -54 dB holds.
 TEST_CASE("mono low end at C1 with the split following the note", "[engine][spec]") {
@@ -324,10 +318,8 @@ TEST_CASE("mono low end at C1 with the split following the note", "[engine][spec
     CHECK(db < -54.0);
 }
 
-// ---- Verification: block independence -------------------------------------
-
 namespace {
-// Modulators on 0.2's targets, one following another, two playing drawn curves, one an envelope with a
+// Modulators moving their targets, one following another, two playing drawn curves, one an envelope with a
 // sustain point and one drifting, plus a macro and pressure on the routes.
 Setup movedMods() {
     Setup s;
@@ -376,8 +368,6 @@ TEST_CASE("block independence: block sizes 1, 7, 64 and 512 give identical outpu
         CHECK(maxAbsDiff(out.growl, reference.growl) == 0.0);
     }
 }
-
-// ---- Verification: ceiling --------------------------------------------------
 
 TEST_CASE("ceiling: the 4x true peak never exceeds the ceiling with limit on", "[engine][spec]") {
     const int seed = GENERATE(range(0, 40));
@@ -430,8 +420,6 @@ TEST_CASE("ceiling with limit off: only the output soft clip bounds the peaks", 
     CHECK(allFinite(out.right));
     CHECK(sp <= 12.1);
 }
-
-// ---- Verification: aliasing ---------------------------------------------------
 
 TEST_CASE("aliasing: inharmonic energy is 70 dB under the harmonics at 4x", "[engine][spec]") {
     // A 1 kHz note at 44.1 kHz (aliases land between the harmonics), drive and
@@ -493,20 +481,15 @@ TEST_CASE("the growl clipper's inharmonic products, default and hot growl", "[en
     s.params[ParamId::aDetune] = s.params[ParamId::bDetune] = 0.0f;
     s.params[ParamId::fbAmount] = 0.0f;
     s.params[ParamId::foldType] = static_cast<float>(type);
-    // The same drive into the clipper as 0.1's growl 0.76 and 1 (0.85 x growl
-    // before the clipper then; kGrowlGain 2.4 now, and growlLevel after the
-    // clipper), set by the mid and side gains, so the bound still guards the
-    // clipper itself.
-    // The growl's ceiling here was then 0.9208 (the default Ceiling and margin less a sub 32 dB down at
-    // 1 kHz); it is tf::staging::kGrowlCeiling now whatever the sub, so the drive is scaled to match --
-    // as far as Mid's -12 dB floor allows: both settings land on it, 2.4 dB (growl 1) and 4.8 dB
-    // (0.76) hotter than 0.1's, so the bound below is 2 dB looser than it was.
+    // The drive into the clipper is set by the mid and side gains, so the bound guards the clipper itself:
+    // growl x 0.85 / kGrowlGain, scaled from the 0.9208 growl ceiling the bound was set at to
+    // tf::staging::kGrowlCeiling (whatever the sub), as far as Mid's -12 dB floor allows.
     const float driveDb =
         20.0f * std::log10(growl * 0.85f / 2.4f * static_cast<float>(staging::kGrowlCeiling / 0.9208));
     s.params[ParamId::midGain] = driveDb;
     s.params[ParamId::sideGain] = spec(ParamId::sideGain).def + driveDb;
     s.params[ParamId::growlLevel] = 1.0f;
-    // Reach and Weight wide open (0.1's spectrum), Sculpt off, so the growl is
+    // Reach and Weight wide open, Sculpt off, so the growl is
     // as dense as it can be and the clipper works.
     s.params[ParamId::reach] = 64.0f;
     s.params[ParamId::weight] = 0.0f;
@@ -532,8 +515,6 @@ TEST_CASE("the growl clipper's inharmonic products, default and hot growl", "[en
     CHECK(ratio <= -42.0); // measured -42.6 at worst (fold type 4, Mid at its floor)
 }
 
-// ---- Verification: path alignment -----------------------------------------------
-
 TEST_CASE("path alignment: the sub and growl paths have equal latency to the sample", "[engine][spec]") {
     // A patch where both reese voices are exactly the master sine: the growl tap
     // must then equal the master tap through the growl path's (linear) filters.
@@ -543,7 +524,7 @@ TEST_CASE("path alignment: the sub and growl paths have equal latency to the sam
     // 64 f0, or 0.45 of the oversampled rate) is not, and runs at the
     // oversampled rate, so its phase at f0 is applied to the expected sine.
     const int factor = GENERATE(2, 4, 8, 16);
-    // (0.1 also ran A4 and A5: with the split clamped at 400 Hz a full-scale
+    // A4 and A5 are not run: with the split clamped at 400 Hz a full-scale
     // sine there reaches the growl clipper above its knee whatever the patch.)
     const int note = GENERATE(45, 57);
     CAPTURE(factor, note);
@@ -666,8 +647,6 @@ TEST_CASE("the master tap is latency-aligned with the output", "[engine]") {
     CHECK(worst < 1e-5);
 }
 
-// ---- Verification: fuzz ------------------------------------------------------------
-
 TEST_CASE("fuzz: random parameters and note streams give finite, bounded output", "[engine][spec]") {
     std::mt19937 rng(20261115);
     double worstPeak = 0.0;
@@ -711,8 +690,6 @@ TEST_CASE("fuzz: random parameters and note streams give finite, bounded output"
     std::printf("[fuzz] 240 runs, worst sample peak %.4f\n", worstPeak);
 }
 
-// ---- Verification: determinism ----------------------------------------------------------
-
 TEST_CASE("determinism: the same input twice gives identical output", "[engine][spec]") {
     const std::vector<NoteEvent> events { { 0, 29, true }, { 9000, 33, true }, { 15000, 33, false }, { 30000, 29, false } };
     const bool moved = GENERATE(false, true); // and with retargeted, following and drawn modulators
@@ -733,8 +710,6 @@ TEST_CASE("determinism: the same input twice gives identical output", "[engine][
     CHECK(maxAbsDiff(d.left, a.left) == 0.0);
     CHECK(maxAbsDiff(d.right, a.right) == 0.0);
 }
-
-// ---- Notes, timing, latency -----------------------------------------------------------------
 
 TEST_CASE("latency equals latencySamples()", "[engine]") {
     const int factor = GENERATE(2, 4, 8, 16);
@@ -1045,8 +1020,7 @@ TEST_CASE("squash makes the growl denser, never quieter", "[engine]") {
         // whose LR4 lets the low band reach up to about 400 Hz. Measured as
         // the spectrum's power above 400 Hz, not through a 400 Hz LR4: the
         // quiet patch's 200-400 Hz harmonics are 11 dB above the rest, and an
-        // LR4's skirt let their change dominate. (0.1 measured through an LR4
-        // at 250 Hz.)
+        // LR4's skirt let their change dominate.
         const double db = analysis::bandPowerDb(out.growlPre, from, out.growlPre.size(), fs, 400.0, 0.5 * fs);
         std::printf("[squash] %s amount %.2f: growl before the clipper, above 400 Hz %.2f dB (relative)\n",
                     patch == 0 ? "default" : patch == 1 ? "hot" : "quiet", static_cast<double>(amount), db);
@@ -1054,8 +1028,6 @@ TEST_CASE("squash makes the growl denser, never quieter", "[engine]") {
         previous = db;
     }
 }
-
-// ---- Modulators ----------------------------------------------------------------------------
 
 TEST_CASE("modulators lock to the host position", "[engine][lanes]") {
     // Every modulator length divides 8 bars, so starting 8 bars later sounds the same.
@@ -1392,7 +1364,7 @@ TEST_CASE("the amp plays a note at 1 - Velocity x (1 - velocity) of full level",
 
 TEST_CASE("the default routes play 1.x's expression: velocity on Reach, Drive and level, wheel, pressure, slide",
           "[engine]") {
-    // Each against the 1.x formula, read from what the engine plays (the interface's copy of it), with the
+    // Each against its formula, read from what the engine plays (the interface's copy of it), with the
     // modulators off so only expression moves anything.
     Params p = Params::defaults();
     for (int i = 0; i < kModCount; ++i)
@@ -1413,8 +1385,8 @@ TEST_CASE("the default routes play 1.x's expression: velocity on Reach, Drive an
     const auto at = [](const std::array<float, kParamCount>& v, ParamId id) {
         return static_cast<double>(v[static_cast<std::size_t>(id)]);
     };
-    constexpr double velSens = 0.35; // 1.x's default
-    // 1.x at full velocity and rest is the patch as designed: Reach 96, Drive 0.42.
+    constexpr double velSens = 0.35; // the default patch's velocity sensitivity
+    // Full velocity at rest is the patch as designed: Reach 96, Drive 0.42.
     const auto rest = played(1.0f, 0.0f, 0.0f, 0.5f);
     CHECK(at(rest, ParamId::reach) == Catch::Approx(96.0).epsilon(1e-4));
     CHECK(at(rest, ParamId::drive) == Catch::Approx(0.42).margin(1e-4));
@@ -1424,7 +1396,7 @@ TEST_CASE("the default routes play 1.x's expression: velocity on Reach, Drive an
     const auto soft = played(0.4f, 0.0f, 0.0f, 0.5f);
     CHECK(at(soft, ParamId::reach) == Catch::Approx(96.0 * std::exp2(1.5 * velSens * (0.4 - 1.0))).epsilon(1e-4));
     CHECK(at(soft, ParamId::drive) == Catch::Approx(0.42 + 0.25 * velSens * (0.4 - 1.0)).margin(1e-4));
-    // and the level: 1 + 0.6 vs (v - 1), now the amp envelope's Velocity amount.
+    // and the level: 1 + 0.6 vs (v - 1), the amp envelope's Velocity amount.
     CHECK(spec(ParamId::ampVelocity).def == Catch::Approx(0.6 * velSens));
     // Wheel: Drive + 0.35 wheel.
     CHECK(at(played(1.0f, 0.6f, 0.0f, 0.5f), ParamId::drive) == Catch::Approx(0.42 + 0.35 * 0.6).margin(1e-4));

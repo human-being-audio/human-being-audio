@@ -457,7 +457,7 @@ TEST_CASE("Tract Form About page draws the current logo", "[plugin][brand]") {
         juce::PNGImageFormat().writeImageToStream(shot, out);
     }
     // The logo is ink on the editor's black: count the near-white pixels below the studio's masthead (which keeps
-    // the studio's own coloured mark), and any saturated ones (the old logo's cyan and amber).
+    // the studio's own coloured mark), and any saturated ones (a coloured logo's cyan and amber).
     int ink = 0, coloured = 0;
     for (int y = 64; y < shot.getHeight(); y += 2) {
         for (int x = 0; x < shot.getWidth(); x += 2) {

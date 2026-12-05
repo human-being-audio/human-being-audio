@@ -1,4 +1,4 @@
-// The modulation matrix through the engine (Dossier 07, pass 2 "Movement"): six modulators and the
+// The modulation matrix through the engine: six modulators and the
 // expression and macro sources reach every continuous parameter through one path, the one tf::modulated
 // describes for the interface. One table-driven test covers every destination; the rest check what is
 // particular to the modulators: their clocks, following, drawn curves, reporting, and the sub.
@@ -87,8 +87,6 @@ double subRange(const Setup& s, int note = 29) {
 }
 
 } // namespace
-
-// ---- Every destination -----------------------------------------------------------------------
 
 namespace {
 // A patch in which every destination can be heard: every modulator an Envelope that loops (so its
@@ -275,8 +273,6 @@ TEST_CASE("a modulator turning Fit rotates the sub without changing its level", 
     CHECK(hi - lo < 0.1);
 }
 
-// ---- The default patch ------------------------------------------------------------------------
-
 TEST_CASE("the default patch's movement is deterministic and its modulators move it", "[engine][lanes]") {
     constexpr std::size_t kFrames = 24000;
     Setup a;
@@ -291,8 +287,6 @@ TEST_CASE("the default patch's movement is deterministic and its modulators move
     const auto still = render(b, held(29), kFrames);
     CHECK(maxAbsDiff(first.left, still.left) > 1e-2);
 }
-
-// ---- Following ---------------------------------------------------------------------------------
 
 TEST_CASE("a modulator following another at x2 toggles twice per leader cycle", "[engine][lanes]") {
     // Modulator 1: a square at 1/2 that moves nothing itself. Modulator 2 follows it at x2 and drives
@@ -321,8 +315,6 @@ TEST_CASE("a modulator following another at x2 toggles twice per leader cycle", 
     std::printf("[modulation] follower at x2 on width: %d changes in one leader cycle\n", changes);
     CHECK(changes == 4);
 }
-
-// ---- Drawn curves -------------------------------------------------------------------------------
 
 TEST_CASE("a two-level hold curve plays two levels, switching at its points", "[engine][lanes]") {
     // Modulator 1 Custom at one bar on Fit (growl off: the output is the sub), the curve holding +0.5 from
@@ -509,8 +501,6 @@ TEST_CASE("a route's map bends what it sends, and the interface sees what the en
         }
     }
 }
-
-// ---- Reporting ----------------------------------------------------------------------------------
 
 TEST_CASE("the interface sees the same modulation asleep and awake", "[engine][lanes]") {
     // Two engines, the same transport: one plays a note, the other never does. Each block both report the

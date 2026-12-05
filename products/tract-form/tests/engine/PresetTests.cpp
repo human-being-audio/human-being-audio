@@ -308,7 +308,7 @@ TEST_CASE("no modulator follows itself or a loop") {
 }
 
 TEST_CASE("the bank shows the movement system") {
-    // The 0.2 movement showcase: modulators sweeping Sculpt (the notch bank in
+    // The movement showcase: modulators sweeping Sculpt (the notch bank in
     // motion), drawn curves and linked modulators. Counted so a later edit cannot
     // quietly remove it.
     int sculpt = 0, custom = 0, following = 0;

@@ -54,12 +54,11 @@ constexpr double kMaxFeedbackDelaySeconds = 1.5;
 //   master -> voices A, B (phase-modulated by the master and the feedback)
 //   -> each voice through its own tract, fold (at 16x), Reach, Weight, Sculpt
 //   -> Width mixes them -> decimation. The sub is the master rotated by Fit.
-// The feedback loop is described where it runs, in oversampledSample().
 constexpr double kBendRange = 2.0;
 constexpr double kMinBpm = 20.0;
 constexpr double kMaxBpm = 999.0;
 constexpr double kPpqTolerance = 1e-5; // quarters; larger jumps re-anchor the clock
-// Gain staging (tf::staging, shared with the interface). Everything works under an
+// Gain staging (tf::staging). Everything works under an
 // internal full scale of 1 and Ceiling is an output gain at the very end, so it
 // changes the level and nothing else. The growl path, in order:
 //   LR4 high-pass at the split -> detail::Squash -> x kGrowlGain -> mid/side

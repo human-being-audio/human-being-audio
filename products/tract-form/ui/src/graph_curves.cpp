@@ -123,8 +123,6 @@ GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseD
     return values;
 }
 
-// ---- Filter ------------------------------------------------------------------------------------------
-
 GraphCurve<kShapePoints> filterResponse(const FilterSettings& s, const EngineRate& rate) {
     const ParamSpec& range = spec(ParamId::reach);
     const double cutoff = filterCutoff(s, rate), drive = filterDriveGain(static_cast<double>(s.drive));
@@ -180,8 +178,6 @@ float filterResonanceFor(const FilterSettings& s, float db, const EngineRate& ra
     return static_cast<float>(rising(level, static_cast<double>(db), 0.0, top));
 }
 
-// ---- Sculpt ------------------------------------------------------------------------------------------
-
 GraphCurve<kSculptPoints> sculptResponse(const SculptSettings& s, const EngineRate& rate) {
     GraphCurve<kSculptPoints> values{};
     const auto law = sculptLawFor(s, rate);
@@ -227,8 +223,6 @@ float sculptDepthFor(const SculptSettings& s, float db, const EngineRate& rate) 
     return static_cast<float>(rising(level, static_cast<double>(db), -1.0, 1.0));
 }
 
-// ---- Tract -------------------------------------------------------------------------------------------
-
 GraphCurve<kShapePoints> formantResponse(const TractSettings& s, const EngineRate& rate) {
     const auto law = tractLawFor(s, rate);
     GraphCurve<kShapePoints> values{};
@@ -248,8 +242,6 @@ float formantF1Db(const TractSettings& s, const EngineRate& rate) {
     const auto law = tractLawFor(s, rate);
     return static_cast<float>(law.responseDbAt(std::atan(law.band[0].g) * rate.os() / hba::dsp::kPi));
 }
-
-// ---- Fold --------------------------------------------------------------------------------------------
 
 GraphCurve<kShapePoints> foldTransfer(FoldType type, float drive, float asym, float extent) {
     const auto gain = static_cast<double>(feel::driveGain(drive));
@@ -289,8 +281,6 @@ GraphCurve<kSparkPoints> foldOnSine(FoldType type, float drive, float asym, floa
     kept = values;
     return values;
 }
-
-// ---- Sub ---------------------------------------------------------------------------------------------
 
 float sideGainAt(float hz, float xover) {
     const float r4 = std::pow(hz / xover, 4.0f), hp = r4 / (1.0f + r4);

@@ -44,8 +44,6 @@ EngineRate engineRate(float hz, double sampleRate, int factor);
 // One cycle of a reese voice: its model bent by Shape, phase-modulated by the master.
 GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseDegrees, float pmIndex, float shape);
 
-// ---- Filter (tf/filter_law.h) ---------------------------------------------------------------------
-
 struct FilterSettings {
     FilterType type = FilterType::clean;
     float reach = 66.7f;     // harmonics
@@ -69,8 +67,6 @@ float filterHandleDb(const FilterSettings& s, const EngineRate& rate);
 float filterReachAt(FilterType type, float harmonic);
 float filterResonanceFor(const FilterSettings& s, float db, const EngineRate& rate);
 
-// ---- Sculpt (tf/sculpt_law.h) ---------------------------------------------------------------------
-
 struct SculptSettings {
     SculptMode mode = SculptMode::bell;
     float first = 6.0f; // Sculpt, harmonics
@@ -91,8 +87,6 @@ float sculptHandleDb(const SculptSettings& s, const EngineRate& rate);
 float sculptFirstAt(const SculptSettings& s, float harmonic);
 float sculptDepthFor(const SculptSettings& s, float db, const EngineRate& rate);
 
-// ---- Tract (tf/tract_law.h) -----------------------------------------------------------------------
-
 struct TractSettings {
     int vowelA = 0, vowelB = 0;
     float morph = 0.0f, shift = 0.0f, q = 0.5f, amount = 1.0f;
@@ -103,13 +97,9 @@ GraphCurve<kShapePoints> formantResponse(const TractSettings& s, const EngineRat
 float formantF1Hz(const TractSettings& s, const EngineRate& rate);
 float formantF1Db(const TractSettings& s, const EngineRate& rate);
 
-// ---- Fold (tf/fold_law.h) -------------------------------------------------------------------------
-
 GraphCurve<kShapePoints> foldTransfer(FoldType type, float drive, float asym, float extent);
 // One cycle of a unit sine at f0 through the fold, mixed in at Warp, after the fold's DC blocker.
 GraphCurve<kSparkPoints> foldOnSine(FoldType type, float drive, float asym, float warp, const EngineRate& rate);
-
-// ---- Sub (tf/sub_law.h) ---------------------------------------------------------------------------
 
 // The engine's crossovers, as gains (0..1). The side is high-passed twice at the crossover (before and
 // after the growl clipper): a Linkwitz-Riley 4 squared. The growl is high-passed at the split (Linkwitz-
