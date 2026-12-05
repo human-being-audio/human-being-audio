@@ -13,9 +13,6 @@
 
 namespace hba::showcase {
 
-// ============================================================================
-// 9. PRISM VEIN (6 clips: real instruments coloured, the source kept up front, no drums)
-// ============================================================================
 namespace {
 
 using Chord = std::vector<int>;
@@ -138,8 +135,6 @@ void renderPrismVeinClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path tfDir = repoRoot / "products/tract-form/presets";
     constexpr double bpm = 172.0;
 
-    // 1. Iridescent Reese: a held reese through the Lattice, the preset's own progression (F m9, Db maj7, Ab add9,
-    //    Eb sus2) stepping with the bars, no MIDI; Bright (macro 1) opens over the clip.
     {
         const std::vector<NoteEvent> reeseNotes = {{0.0, 3.8, 41, 0.92f, 0.0f},  {4.0, 3.8, 37, 0.92f, 0.0f},
                                                    {8.0, 3.8, 44, 0.92f, 0.0f},  {12.0, 3.8, 39, 0.92f, 0.0f},
@@ -159,8 +154,6 @@ void renderPrismVeinClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -13.2);
     }
 
-    // 2. Silk Strings: a saw pad through the Comb, each chord note a waveguide in tune (D m9, Bb maj7, F maj7,
-    //    C add9 a bar each).
     {
         const std::vector<Chord> silk = {
             {50, 57, 60, 64, 65}, {46, 53, 57, 62, 65}, {41, 52, 57, 60, 64}, {48, 55, 62, 64, 67}};
@@ -175,7 +168,6 @@ void renderPrismVeinClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -13.6);
     }
 
-    // 3. Growl Pit Roller: a rolling reese bassline through the Comb, its in-loop drive (Snarl, macro 2) opening.
     {
         const std::vector<NoteEvent> roller4 = {
             {0.00, 1.45, 29, 1.00f, 0.0f}, {1.75, 0.70, 29, 0.85f, 0.0f}, {2.50, 0.95, 32, 0.92f, 0.0f},
@@ -204,7 +196,6 @@ void renderPrismVeinClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -13.0);
     }
 
-    // 4. Saw Choir: a Tract Form growl vocoded onto a saw chord bank (F m9, Db maj9, Bb m11, C 7sus4 a bar each).
     {
         const std::vector<NoteEvent> growl = {
             {0.0, 3.6, 29, 0.98f, 0.0f},  {4.0, 1.6, 32, 0.92f, 0.0f},  {6.0, 1.7, 31, 0.92f, -1.0f},
@@ -221,8 +212,6 @@ void renderPrismVeinClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -13.4);
     }
 
-    // 5. Glass Halo Pluck: a plucked arpeggio with its chords held as MIDI, Freeze singing a halo of them on the
-    //    chords' exact partials.
     {
         const std::vector<Chord> arps = {{65, 69, 72, 76, 77, 76, 72, 69},  // F maj7
                                          {60, 62, 67, 72, 74, 72, 67, 62},  // C sus2
@@ -244,8 +233,6 @@ void renderPrismVeinClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -14.0);
     }
 
-    // 6. Chord Glue: held saw fifths under a gentle Lattice with the Bark tame calming them, the preset's chords
-    //    stepping with the bars.
     {
         std::vector<HeldGroup> fifths;
         const int roots[4] = {41, 37, 44, 39};

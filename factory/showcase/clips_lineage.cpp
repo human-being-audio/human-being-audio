@@ -187,14 +187,9 @@ std::vector<float> withLineageDrums(std::vector<float> bass, BreakPattern pat, i
 
 } // namespace
 
-// ============================================================================
-// LINEAGE 2.0 (6 showcase clips: Strata HyperSaw, Poly 4 Strata, Granular Freeze,
-//              Virus HyperSaw Chili, Bode Strata Warp, and Halftime Strata Ghost)
-// ============================================================================
 void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path pDir = repoRoot / "products/lineage/presets";
 
-    // 1. Obsidian Crown (Strata flagship, 172 BPM F minor over stepper drums)
     {
         const std::vector<NoteEvent> riff = {
             {0.00, 1.85, 29, 0.96f, 0.0f},  {2.00, 1.35, 32, 0.90f, 0.0f},   {3.50, 0.48, 31, 0.86f, 0.0f},
@@ -216,7 +211,6 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -13.0);
     }
 
-    // 2. Poly Strata Choir (4-voice polyphonic chromatic Strata chords + lowest-note mono sub)
     {
         const std::vector<ChordEvent> prog = {
             {0.00, 3.90, {33, 40, 43, 47}, 0.88f},  // Am9
@@ -236,7 +230,6 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -13.6);
     }
 
-    // 3. Glass Freeze & Scan (Virus Grain + Formant held in dual-Hann granular Freeze)
     {
         const std::vector<NoteEvent> riff = {
             {0.00, 2.85, 31, 0.94f, 0.0f},  {3.00, 0.95, 34, 0.88f, 0.0f}, {4.00, 2.85, 31, 0.94f, 0.0f},
@@ -255,7 +248,6 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -13.4);
     }
 
-    // 4. HyperSaw Chili Roller (Access Virus HyperSaw + Post-P1 + Chili ADAA2 over stepper break)
     {
         const std::vector<NoteEvent> roller = {
             {0.00, 1.45, 29, 0.98f, 0.0f},  {1.75, 0.70, 29, 0.86f, 0.0f},  {2.50, 0.95, 32, 0.92f, 0.0f},
@@ -278,7 +270,6 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -13.0);
     }
 
-    // 5. Bode Strata Warp (TZFM + slow Hilbert Bode FreqShift + Bounce + Disperse, Strata print on top)
     {
         const std::vector<NoteEvent> neuro = {
             {0.00, 2.75, 29, 0.96f, 0.0f},  {3.00, 0.92, 32, 0.88f, 0.0f}, {4.00, 1.85, 34, 0.92f, -2.0f},
@@ -296,7 +287,6 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -13.2);
     }
 
-    // 6. Halftime Strata Ghost (140 BPM reversed Gen-3 TZFM + 12-pole Phaser over halftime drums)
     {
         const std::vector<NoteEvent> half = {
             {0.00, 3.85, 29, 0.94f, 0.0f}, {4.00, 2.75, 32, 0.90f, 0.0f},  {7.00, 0.95, 31, 0.86f, 0.0f},

@@ -12,9 +12,6 @@
 
 namespace hba::showcase {
 
-// ============================================================================
-// 3. POLE FIELD (6 clips: long-note movement, film chords, drum breaks, comb basslines, LPC glass)
-// ============================================================================
 std::vector<float> processWithPoleField(const fs::path& presetPath, double bpm, std::vector<float> audio,
                                         std::function<void(pf::Params&, double prog)> automate) {
     const auto parsed = pf::parsePreset(readTextFile(presetPath));
@@ -112,7 +109,6 @@ void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path pfDir = repoRoot / "products/pole-field/presets";
     const fs::path tfDir = repoRoot / "products/tract-form/presets";
 
-    // 1. Ocean Halo Long Notes (held detuned saw fifths -> Ocean Phase Halo, its Motion modulators doing the morphing)
     {
         const std::vector<NoteEvent> fifths = {
             {0.0, 7.6, 41, 0.92f, 0.0f}, {8.0, 7.6, 37, 0.92f, 0.0f},
@@ -129,7 +125,6 @@ void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -13.0);
     }
 
-    // 2. Morphing Vocal Cinema (Dark film chord progression -> Parallel Choir Vocal Matrix)
     {
         // F minor 9 -> Db maj7 -> Bb min9 -> C7alt film-score progression
         const std::vector<std::array<int, 4>> chords = {
@@ -152,7 +147,6 @@ void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -13.8);
     }
 
-    // 3. Z-Plane Break Mangler (Punchy Amen break -> Amen Mangler with sweeping formants)
     {
         auto stem = renderBreakStem(amenBreak(172.0), 4);
         auto wet = processWithPoleField(pfDir / "amen-mangler.json", 172.0, std::move(stem),
@@ -168,7 +162,6 @@ void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -12.8);
     }
 
-    // 4. Phase Razor Roller (Syncopated rolling saw riff -> Razor Comb deep alternating notches)
     {
         const std::vector<NoteEvent> roller = {
             {0.00, 0.70, 33, 0.94f, 0.0f},  {0.75, 0.70, 33, 0.88f, 0.0f},
@@ -198,7 +191,6 @@ void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -13.0);
     }
 
-    // 5. Envelope Acid Wah (Funky staccato 16th bass triggering Pole Field's internal envelope follower)
     {
         const std::vector<NoteEvent> funk = {
             {0.00, 0.40, 36, 0.98f, 0.0f},  {0.75, 0.35, 48, 0.92f, 0.0f},
@@ -226,7 +218,6 @@ void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -13.2);
     }
 
-    // 6. Burg LPC Glass Chamber (Arpeggio + warm chord stamped through Imprint Glass Harp)
     {
         const std::vector<std::array<int, 4>> chords = {
             {48, 55, 62, 67},

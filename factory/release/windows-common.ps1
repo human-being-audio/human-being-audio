@@ -1,4 +1,4 @@
-# The helpers windows-test.ps1 and windows-bundle-test.ps1 share: each dot-sources this file.
+# Helpers for the Windows installer tests, which dot-source this file.
 
 # The signer of a file with a trusted, timestamped Authenticode signature; any other file throws.
 function Test-Signature($path) {

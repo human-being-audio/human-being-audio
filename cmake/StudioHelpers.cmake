@@ -1,6 +1,3 @@
-# Shared CMake helpers for Human Being Audio products (works with or without presets).
-
-# Enable ccache for C, C++, and (on macOS) Objective-C/Objective-C++ when available.
 macro(hba_enable_ccache)
     find_program(HBA_CCACHE ccache HINTS /opt/homebrew/bin /usr/local/bin)
     if(HBA_CCACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
@@ -13,7 +10,6 @@ macro(hba_enable_ccache)
     endif()
 endmacro()
 
-# Verify Clang enforces [[clang::nonblocking]] and enable -Werror=function-effects on `target`.
 function(hba_require_nonblocking target)
     if(NOT DEFINED HBA_NONBLOCKING_VERIFIED)
         include(CheckCXXSourceCompiles)

@@ -118,9 +118,6 @@ def tracked_files(root: Path = ROOT, vendored: bool = False) -> list[str]:
             if path and (vendored or not _VENDORED_SEGMENTS & set(path.split("/")))]
 
 
-PENDING_HARVEST: tuple[str, ...] = ()
-
-
 _PROSE_ALLOWED = re.compile("|".join((
     r"(^|/)README\.md$",
     r"(^|/)(AGENTS|CLAUDE)\.md$",

@@ -203,18 +203,11 @@ class TreeTests(unittest.TestCase):
     def test_prose_files_live_where_shipped_or_agent_facing(self):
         hits = [f for f in repo_rules.tracked_files()
                 if f.endswith(".md") and not f.startswith("web/")
-                and not repo_rules.prose_allowed(f) and f not in repo_rules.PENDING_HARVEST]
+                and not repo_rules.prose_allowed(f)]
         if hits:
             self.fail("Plans, specs, audits and design notes go on the HBA ticket and in the PR description, "
                       "not in the repo. If the file ships or agents read it, add its pattern to _PROSE_ALLOWED "
                       "in factory/quality/repo_rules.py:\n" + "\n".join(hits))
-
-    def test_pending_harvest_only_names_tracked_files(self):
-        tracked = set(repo_rules.tracked_files())
-        stale = [f for f in repo_rules.PENDING_HARVEST if f not in tracked]
-        if stale:
-            self.fail("Remove harvested files from PENDING_HARVEST in factory/quality/repo_rules.py:\n"
-                      + "\n".join(stale))
 
     def test_agent_guides_cite_paths_that_exist(self):
         hits = repo_rules.dangling_citations(repo_rules.tracked_files(vendored=True))

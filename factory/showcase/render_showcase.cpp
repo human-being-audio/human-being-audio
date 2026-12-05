@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Unified Human Being Audio web showcase renderer.
-// Links the pure C++20 engines (LivecutEngine, tf_engine, pf_engine, cl_engine, tg_engine, sb_engine, pv_engine,
-// ln_engine) to render 48 composed, parameter-automated, record-ready musical clips (6 per product) at 48 kHz stereo
-// float WAV + catalog metadata JSON.
+// The website's showcase renderer: every product's engine, played from C++ with parameter automation, to 48 kHz
+// stereo float WAV clips plus their catalog metadata JSON.
 
 #include "showcase_common.h"
 
@@ -18,8 +16,6 @@
 namespace hba::showcase {
 namespace {
 
-// The products the showcase renders, in order. factory/quality/native.py's SHOWCASE_PRODUCTS names the same slugs
-// (test_native.py checks it against this table and CMakeLists.txt).
 struct ShowcaseProduct {
     std::string_view slug;
     void (*render)(const fs::path& repoRoot, const fs::path& outDir);

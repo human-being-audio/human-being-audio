@@ -17,9 +17,6 @@
 
 namespace hba::showcase {
 
-// ============================================================================
-// 4. CUTLINE 3 (6 clips: Breakbeats, Live X/Y Articulation, Strike Body, Polyrhythm & MIDI Slicer!)
-// ============================================================================
 namespace {
 
 std::vector<float> renderCutlineDrums(const fs::path& clPresetPath, double bpm, int bars,
@@ -169,7 +166,6 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path pfDir = repoRoot / "products/pole-field/presets";
     const fs::path sbDir = repoRoot / "products/strike-body/presets";
 
-    // 1. Amen Chop 172 -> Studio Drum Kit with Live X/Y Poly + Slice Performance Sweeps
     {
         auto audio = renderCutlineDrums(clDir / "amen.json", 172.0, 4, [](cl::Params& p, double t) {
             if (t >= 0.45 && t < 0.78) {
@@ -191,7 +187,6 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -12.4);
     }
 
-    // 2. Strike Body Neuro Snare -> Native Strike Body Kit Map + Live Roll Escalation
     {
         const auto clParsed = cl::parsePreset(readTextFile(clDir / "neuro.json"));
         const auto sbParsed = sb::parsePresetJson(readTextFile(sbDir / "01 Neuro Crack 185Hz.json"));
@@ -248,7 +243,6 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(out), -12.2);
     }
 
-    // 3. Afro 7/11 Polyrhythm + Roll X/Y turnaround
     {
         auto audio = renderCutlineDrums(clDir / "afro.json", 126.0, 4, [](cl::Params& p, double t) {
             if (t >= 0.62 && t < 0.88) {
@@ -265,7 +259,6 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -12.6);
     }
 
-    // 4. UKG Chord Stabs -> Pitch-Transparent MIDI Slicer driving Lush Poly Synth
     {
         const auto clParsed = cl::parsePreset(readTextFile(clDir / "slicer-ukg-chord-stabs.json"));
         if (!clParsed)
@@ -325,7 +318,6 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(out), -13.2);
     }
 
-    // 5. Halftime Colossus (Half-Time 0.5x -> Normal 1x + Drop Build)
     {
         auto audio = renderCutlineDrums(clDir / "halftime.json", 170.0, 4, [](cl::Params& p, double t) {
             p[cl::ParamId::seqRate] =
@@ -343,7 +335,6 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
                  -12.4);
     }
 
-    // 6. Neuro Bass/Stab Slicer -> Tract Form + Pole Field
     {
         auto audio = renderCutlineSlicerIntoTract(
             clDir / "slicer-neuro-bass-stab.json", tfDir / "coupled-reese.json", pfDir / "neuro-chew.json",

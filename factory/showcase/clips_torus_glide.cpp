@@ -10,9 +10,6 @@
 
 namespace hba::showcase {
 
-// ============================================================================
-// 5. TORUS GLIDE (6 clips: Sidewinder riser, film-score chords, poly-bends, Möbius)
-// ============================================================================
 std::vector<float> renderTorusClip(const fs::path& presetPath, double bpm, int bars,
                                    const std::vector<NoteEvent>& notes,
                                    std::function<void(tg::Params&, double prog)> automate) {
@@ -75,7 +72,6 @@ std::vector<float> renderTorusClip(const fs::path& presetPath, double bpm, int b
 void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path tgDir = repoRoot / "products/torus-glide/presets";
 
-    // 1. Sidewinder Pumping Bass Riser (Rhythmic F Phrygian Shepard bass climbing over Sub-Anchor!)
     {
         const std::vector<NoteEvent> pump = {
             {0.00, 1.65, 41, 0.96f, 0.0f},  {2.00, 0.80, 41, 0.88f, 0.0f},
@@ -98,7 +94,6 @@ void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -13.0);
     }
 
-    // 2. Neo-Riemannian Film Score (ONE long cinematic progression gliding through all 4 scenes!)
     {
         const std::vector<NoteEvent> cue = {
             {0.0, 15.8, 48, 0.92f, 0.0f},
@@ -115,7 +110,6 @@ void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -13.8);
     }
 
-    // 3. Phrygian Slide Table (Active rhythmic chord hits gliding through Scale Gravity Wells!)
     {
         const std::vector<NoteEvent> riff = {
             {0.00, 1.80, 41, 0.92f, 0.0f}, {2.00, 1.80, 41, 0.88f, 0.0f},
@@ -135,7 +129,6 @@ void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -13.2);
     }
 
-    // 4. Velvet Choir Cathedral (Warm Formant Choir blooming from unison into lush Just-Intonation chords!)
     {
         const std::vector<NoteEvent> choir = {
             {0.0, 3.85, 38, 0.88f, 0.0f},
@@ -157,7 +150,6 @@ void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -13.8);
     }
 
-    // 5. Risset Eternal Stutter (Möbius chord spiral + REAL 60..95% accelerating Risset rhythmic pulse gate!)
     {
         const std::vector<NoteEvent> stutter = {
             {0.00, 3.80, 41, 0.94f, 0.0f},
@@ -177,7 +169,6 @@ void renderTorusGlideClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -13.0);
     }
 
-    // 6. Möbius Neuro Bass Riff (Active rhythmic bass re-triggers on Möbius Neuro Notch!)
     {
         const std::vector<NoteEvent> mobius = {
             {0.00, 2.80, 41, 0.96f, 0.0f}, {3.00, 0.90, 44, 0.92f, 0.0f},

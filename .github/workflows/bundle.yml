@@ -88,8 +88,8 @@ jobs:
             --title "All Plugins staging · run $GITHUB_RUN_ID · never publish" \
             --notes "Plug-in payloads and bundle installers of $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID for repository writers. Delete this draft when done; never publish it."
 
-  # Builds and tests each product exactly as release.yml's package job does (test_bundle.py keeps the
-  # steps identical), from the released commit, and stages its unsigned plug-ins in the draft.
+  # Builds and tests each product exactly as release.yml's package job does, from the released commit, and
+  # stages its unsigned plug-ins in the draft.
   payload:
     name: ${{ matrix.product.name }} ${{ matrix.product.version }} on ${{ matrix.os }}
     needs: plan

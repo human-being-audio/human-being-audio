@@ -21,7 +21,6 @@ std::string readTextFile(const fs::path& p) {
     return ss.str();
 }
 
-// Write 48 kHz 32-bit IEEE float stereo WAV via shared spec-compliant hba::core::writeWavFloat
 bool writeWavFloat32(const fs::path& path, const std::vector<float>& stereo, int sampleRate) {
     fs::create_directories(path.parent_path());
     return hba::core::writeWavFloat(path.string(), stereo, 2, sampleRate);
@@ -33,7 +32,7 @@ void masterClip(std::vector<float>& stereo, double targetRmsDb, double peakCeilD
     const std::size_t frames = stereo.size() / 2;
     if (frames < 128) return;
 
-    // 1. 12 Hz DC blocker
+    // 12 Hz DC blocker
     double x1L = 0, y1L = 0, x1R = 0, y1R = 0;
     const double R = 0.9984;
     for (std::size_t i = 0; i < frames; ++i) {
@@ -47,7 +46,6 @@ void masterClip(std::vector<float>& stereo, double targetRmsDb, double peakCeilD
         stereo[i * 2 + 1] = static_cast<float>(yR);
     }
 
-    // 2. Measure active RMS and peak
     double sumSq = 0.0;
     double peak = 1e-6;
     for (std::size_t i = 0; i < frames; ++i) {
@@ -76,7 +74,6 @@ void masterClip(std::vector<float>& stereo, double targetRmsDb, double peakCeilD
 
         auto shape = [&](double v) {
             v *= gain;
-            // Transparent soft ceiling above 0.78 * ceilLin
             const double knee = ceilLin * 0.78;
             const double av = std::abs(v);
             if (av > knee) {
@@ -195,7 +192,6 @@ void StudioDrumKit::tick(float& outL, float& outR, double subWeight) {
             snareBodyEnv *= std::exp(-1.0 / (0.042 * kSr));
         }
 
-        // Ghost snare (crisp subtle funk)
         if (ghostEnv > 1e-5) {
             ghostPhase += 275.0 / kSr;
             const double g = (std::sin(kTwoPi * ghostPhase) * 0.32 + snBpOut * 0.75) * ghostEnv * 0.58;
@@ -223,7 +219,6 @@ void StudioDrumKit::tick(float& outL, float& outR, double subWeight) {
             rideEnv *= std::exp(-1.0 / (0.21 * kSr));
         }
 
-        // Tom / Perc
         double pSig = 0.0;
         if (percEnv > 1e-5) {
             percPhase += (percFreq * (0.72 + 0.55 * percEnv)) / kSr;
@@ -297,7 +292,6 @@ void LushMpeSynth::tick(float& outL, float& outR, float roomWet) {
             if (v.phB >= 1.0) v.phB -= 1.0;
             if (v.phSub >= 1.0) v.phSub -= 1.0;
 
-            // Warm supersaw + sub triangle blend
             const double sawL = (2.0 * v.phA - 1.0) * 0.55 + std::sin(kTwoPi * v.phSub) * 0.32;
             const double sawR = (2.0 * v.phB - 1.0) * 0.55 + std::sin(kTwoPi * v.phSub) * 0.32;
             const double cut = std::clamp(globalCutoffHz * (0.38 + 1.85 * v.cc74) * (0.55 + 0.65 * v.env), 140.0, 12000.0);
