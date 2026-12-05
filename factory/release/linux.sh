@@ -1,20 +1,36 @@
 #!/usr/bin/env bash
+# The product's Ubuntu archive: every plug-in's VST3 (release.py plugins) and the app, from PAYLOAD as
+# release.py stage lays it out, with LICENSE, README.md and INSTALL.txt.
 set -euo pipefail
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 root="$stage/$NAME"
 mkdir -p "$root/VST3" "$root/Standalone" dist
-cp -a "$ARTIFACTS/VST3/$NAME.vst3" "$root/VST3/"
-install -m 755 "$ARTIFACTS/Standalone/$NAME" "$root/Standalone/$NAME"
+bundles=()
+while IFS=$'\t' read -r -u 3 key name identifier formats; do
+    cp -a "$PAYLOAD/VST3/$name.vst3" "$root/VST3/"
+    bundles+=("VST3/$name.vst3")
+    if [[ ,$formats, == *,Standalone,* ]]; then
+        install -m 755 "$PAYLOAD/Standalone/$name" "$root/Standalone/$name"
+    fi
+done 3< <(python3 factory/release/release.py plugins "$PRODUCT")
+count=${#bundles[@]}
+if ((count == 1)); then
+    what="the entire ${bundles[0]} directory"
+    copied=bundle
+else
+    what="the $(printf '%s, ' "${bundles[@]:0:count-1}" | sed 's/, $//') and ${bundles[count-1]} directories"
+    copied=bundles
+fi
 cp "products/$PRODUCT/"{LICENSE,README.md} "$root/"
-cat > "$root/INSTALL.txt" <<EOF
+cat > "$root/INSTALL.txt" <<INSTALL
 $PUBLISHER
 $WEBSITE
 
 $NAME $VERSION — Ubuntu 26.04 x86_64
-Close your host. Copy the entire VST3/$NAME.vst3 directory into ~/.vst3/
+Close your host. Copy $what into ~/.vst3/
 and rescan VST3 plugins in your host. Run Standalone/$NAME to use the app.
-To uninstall, remove the copied bundle and the extracted directory.
+To uninstall, remove the copied $copied and the extracted directory.
 Source and dependency pins: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/products/$PRODUCT
-EOF
+INSTALL
 tar -C "$stage" -czf "dist/$LINUX_FILE" "$NAME"

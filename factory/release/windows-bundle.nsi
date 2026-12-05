@@ -90,6 +90,15 @@ Caption "${BUNDLE} · ${PUBLISHER}"
   DeleteRegKey HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}"
 !macroend
 
+; A companion plug-in (studio.json's companions) installs its VST3 beside its product's, and goes with it.
+!macro InstallCompanion _SLUG _NAME
+  SetOutPath "$COMMONFILES64\VST3\${_NAME}.vst3"
+  File /r "$%PAYLOADS%\${_SLUG}\VST3\${_NAME}.vst3\*"
+!macroend
+!macro RemoveCompanion _NAME
+  RMDir /r "$COMMONFILES64\VST3\${_NAME}.vst3"
+!macroend
+
 !include "$%BUNDLE_SECTIONS%"
 
 Function .onInit
