@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Bench Stage (411 px): Optical Workbench Hero Chamber featuring:
-//  - Top half: Live Tri-Lane Structural Analyzer (Sines/Transients/Noise or Low/Mid/High or Sub/Mid/Side)
-//    with draggable Performance Morph XY Puck (perfX, perfY) & protected Mono Sub Shield guide
-//  - Bottom half: Interactive 3-Lane Modular Bus Matrix (clickable lane rows with [Slot 1] -> [Slot 2]
-//    module badges, live lane meters, inline Mute/Solo toggles, and bus feedback flow)
-//  - Top strip: SplitMode tokens, Audition selector, SourceStrip; Hero top-right DragOut WAV handle
-//  - Bottom dock: 7 Station Plates (SPLIT, LANE A, LANE B, LANE C, LUT LAB, MASTER, MOTION)
+// Bench's stage: the hero chamber (live tri-lane analyzer with the performance XY puck, over the 3-lane
+// bus matrix), the top strip, and the bottom dock of station plates.
 #include "panels.h"
 
 #include "bn/dsp_law.h"
@@ -58,7 +53,6 @@ unsigned laneAccent(const Context& ctx, int lane, float alpha) {
     return (a << 24u) | (base & 0x00ffffffu);
 }
 
-// Interactive clickable Lane Bus Row inside the bottom half of the Optical Workbench Hero Chamber.
 class LaneBusRow final : public Panel {
   public:
     LaneBusRow(Context& ctx, int lane) : Panel(ctx), lane_(lane) {}
@@ -138,13 +132,11 @@ class LaneBusRow final : public Panel {
         const bool dimmed = muted || (anySolo && !soloed);
         const float dimMul = dimmed ? 0.38f : 1.0f;
 
-        // Rail container plate
         canvas.setColor(sel ? t.inkA(0.065f) : (hovered_ ? t.inkA(0.042f) : t.inkA(0.024f)));
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
         canvas.setColor(sel ? laneAccent(context_, lane_, 0.65f) : t.inkA(hovered_ ? 0.16f : 0.08f));
         canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, r, std::max(1.0f, context_.px(1.0f)));
 
-        // Left lane color indicator bar
         canvas.setColor(laneAccent(context_, lane_, (sel ? 0.95f : 0.62f) * dimMul));
         canvas.roundedRectangle(context_.px(5.0f), context_.px(5.0f), context_.px(3.0f), h - context_.px(10.0f),
                                 context_.px(1.5f));
@@ -156,7 +148,6 @@ class LaneBusRow final : public Panel {
         caps(canvas, context_, role, context_.px(16.0f), (h - context_.px(11.0f)) * 0.5f, context_.px(11.0f),
              (sel ? 0.95f : 0.72f) * dimMul, 9.5f);
 
-        // Live lane signal meter bar
         const float meterX = context_.px(138.0f);
         const float meterW = context_.px(64.0f);
         const float meterH = context_.px(5.0f);
@@ -170,7 +161,6 @@ class LaneBusRow final : public Panel {
             canvas.roundedRectangle(meterX, meterY, meterW * lvl, meterH, meterH * 0.5f);
         }
 
-        // Two serial module cards connected by signal wire: [SLOT 1] ---> [SLOT 2]
         const float slot1X = context_.px(222.0f);
         const float slotW = context_.px(310.0f);
         const float slotGap = context_.px(36.0f);
@@ -178,7 +168,6 @@ class LaneBusRow final : public Panel {
         const float cardY = context_.px(4.0f);
         const float cardH = h - context_.px(8.0f);
 
-        // Connecting wire between meter -> Slot 1 -> Slot 2 -> Gain
         const float wireY = h * 0.5f;
         hline(canvas, meterX + meterW + context_.px(4.0f), wireY, slot1X - (meterX + meterW) - context_.px(8.0f),
               context_.px(1.0f), laneAccent(context_, lane_, 0.35f * dimMul));
@@ -199,7 +188,6 @@ class LaneBusRow final : public Panel {
             canvas.setColor(active ? laneAccent(context_, lane_, 0.28f * dimMul) : t.inkA(0.06f));
             canvas.roundedRectangleBorder(cx + 0.5f, cardY + 0.5f, slotW - 1.0f, cardH - 1.0f, context_.px(3.5f), 1.0f);
 
-            // Subtle bottom progress rail showing module Amount
             if (active && amt > 0.005f) {
                 canvas.setColor(laneAccent(context_, lane_, 0.72f * dimMul));
                 canvas.rectangle(cx + context_.px(2.0f), cardY + cardH - context_.px(2.0f),
@@ -225,7 +213,6 @@ class LaneBusRow final : public Panel {
             }
         }
 
-        // Right-hand Gain/Width readout + clickable M / S pills
         const float btnW = context_.px(22.0f);
         const float btnH = context_.px(19.0f);
         const float btnY = (h - btnH) * 0.5f;
@@ -240,13 +227,11 @@ class LaneBusRow final : public Panel {
                 (h - context_.px(13.0f)) * 0.5f, context_.px(13.0f), 10.2f, 0.68f * dimMul, Weight::regular,
                 visage::Font::kRight, std::max(10.0f, muteX - (slot2X + slotW) - context_.px(24.0f)));
 
-        // Mute button
         canvas.setColor(muted ? 0xd0e05656u : t.inkA(0.06f));
         canvas.roundedRectangle(muteX, btnY, btnW, btnH, context_.px(3.0f));
         text(canvas, context_, "M", muteX, btnY + context_.px(3.0f), btnW, btnH - context_.px(4.0f), 9.5f,
              muted ? 0.98f : 0.55f, Weight::medium, visage::Font::kCenter);
 
-        // Solo button
         canvas.setColor(soloed ? laneAccent(context_, lane_, 0.90f) : t.inkA(0.06f));
         canvas.roundedRectangle(soloX, btnY, btnW, btnH, context_.px(3.0f));
         text(canvas, context_, "S", soloX, btnY + context_.px(3.0f), btnW, btnH - context_.px(4.0f), 9.5f,
@@ -259,7 +244,6 @@ class LaneBusRow final : public Panel {
     float lastKey_ = -1.0f;
 };
 
-// Optical Workbench Hero Chamber: top half Tri-Lane Analyzer + Performance XY DragPad, bottom half 3-Lane Bus Matrix!
 class WorkbenchHero final : public Panel {
   public:
     explicit WorkbenchHero(Context& ctx)
@@ -314,7 +298,6 @@ class WorkbenchHero final : public Panel {
         const float h = height();
         const float r = context_.px(6.0f);
 
-        // Obsidian optical chamber frame
         canvas.setColor(0xff0b0b0eu);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
         canvas.setColor(t.inkA(0.09f));
@@ -335,7 +318,6 @@ class WorkbenchHero final : public Panel {
         const float perfY = context_.model.effective(ParamId::perfY);
         const float fb = context_.model.effective(ParamId::busFeedback);
 
-        // Header status caption (left side, leaving plenty of room for DragOut WAV on top right)
         const std::string pxTxt = formatValue(spec(ParamId::perfX), perfX);
         const std::string pyTxt = formatValue(spec(ParamId::perfY), perfY);
         char hdr[128];
@@ -344,7 +326,6 @@ class WorkbenchHero final : public Panel {
                       kSplitModeChoices[static_cast<std::size_t>(splitMode)].data(), pxTxt.c_str(), pyTxt.c_str());
         caps(canvas, context_, hdr, padL, context_.px(9.0f), context_.px(11.0f), 0.72f, 9.2f);
 
-        // Legend badges for A / B / C spectrum traces
         const float legY = context_.px(9.0f);
         const float legStartX = padL + context_.px(500.0f);
         for (int lane = 0; lane < kLaneCount; ++lane) {
@@ -355,7 +336,6 @@ class WorkbenchHero final : public Panel {
                  context_.px(11.0f), 0.56f, 8.8f);
         }
 
-        // Subtle log-frequency vertical grid + labels
         static constexpr std::array<float, 6> kGridHz{50.0f, 120.0f, 400.0f, 1000.0f, 4000.0f, 12000.0f};
         static constexpr std::array<const char*, 6> kGridLbl{"50", "120", "400", "1k", "4k", "12k"};
         for (std::size_t i = 0; i < kGridHz.size(); ++i) {
@@ -365,7 +345,6 @@ class WorkbenchHero final : public Panel {
                  context_.px(9.5f), 0.34f, 8.5f);
         }
 
-        // Protected Mono Sub Shield tint
         if (subOn) {
             const float sx = padL + logHzToNorm(subSplit, v.sampleRate) * pw;
             canvas.setColor(t.inkA(0.032f));
@@ -375,7 +354,6 @@ class WorkbenchHero final : public Panel {
                  0.38f, 8.2f);
         }
 
-        // Active LR4 crossover split markers in 3-Band & M/S + Sub modes
         if (splitMode == SplitMode::threeBand || splitMode == SplitMode::msSub) {
             const float xLo = padL + logHzToNorm(lowHz, v.sampleRate) * pw;
             vline(canvas, xLo, padT, specH, context_.px(1.25f), laneAccent(context_, 0, 0.55f));
@@ -413,10 +391,8 @@ class WorkbenchHero final : public Panel {
         drawSpec(v.specB, laneAccent(context_, 1, 0.76f), laneAccent(context_, 1, 0.06f), 1.5f);
         drawSpec(v.specA, laneAccent(context_, 0, 0.94f), laneAccent(context_, 0, 0.12f), 1.85f);
 
-        // Subtle baseline below spectrum
         hline(canvas, padL, padT + specH, pw, 1.0f, t.inkA(0.11f));
 
-        // Interactive Performance Morph XY Puck (perfX, perfY)
         const float pxPos = padL + (0.5f + 0.5f * std::clamp(perfX, -1.0f, 1.0f)) * pw;
         const float pyPos = padT + (0.5f - 0.5f * std::clamp(perfY, -1.0f, 1.0f)) * specH;
         hline(canvas, padL, pyPos, pw, 1.0f, t.accentA(0.11f));
@@ -431,7 +407,6 @@ class WorkbenchHero final : public Panel {
         canvas.setColor(t.inkA(0.95f));
         canvas.circle(pxPos - context_.px(2.2f), pyPos - context_.px(2.2f), context_.px(4.4f));
 
-        // Subtle Bus Feedback indicator badge when busFeedback > 1%
         if (fb > 0.01f) {
             char fbTxt[48];
             std::snprintf(fbTxt, sizeof fbTxt, "CROSS-LANE FB %.0f%%", fb * 100.0f);
@@ -447,7 +422,6 @@ class WorkbenchHero final : public Panel {
     bool lastSounding_ = false;
 };
 
-// Bottom Station Plate button (SPLIT, LANE A, LANE B, LANE C, LUT LAB, MASTER, MOTION)
 class StationPlate final : public Panel {
   public:
     StationPlate(Context& ctx, Focus target, std::string title, std::function<std::string()> detail,
@@ -550,7 +524,6 @@ class Stage final : public Panel {
         addChild(&hero_);
         addChild(&dragOut_);
 
-        // 7 Station Plates across the bottom dock
         stations_.push_back(std::make_unique<StationPlate>(
             ctx, Focus::split, "SPLIT",
             [this] {

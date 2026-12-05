@@ -22,7 +22,6 @@ TEST_CASE("Bench parameter contract: 64 automatable params and macros in bank 1"
         REQUIRE(s.def <= s.max);
         if (s.automatable)
             ++automatable;
-        // Key lookup must round-trip.
         const auto found = bn::findParam(s.key);
         REQUIRE(found.has_value());
         REQUIRE(static_cast<std::size_t>(*found) == i);

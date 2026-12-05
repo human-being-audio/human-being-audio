@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Bench Deck (281 px): 6 Workbench pages (Split, Lane A, Lane B, Lane C, Drawable LUT Lab, Master)
-// + 6 unified studio Motion modulators + 32-slot Matrix + Per-Route Responses + Preset Library.
-// Every linear response picture (3-Band LR4, LR4 Mono Sub Shield, Post SVF + Bilinear Tilt,
-// 14-Pole Z-Plane, and Drawable LUT-ADAA2 transfer curve) shares bn::law with the real engine!
+// Bench's deck pages. Every response picture reads bn::law, the engine's own formulas.
 #include "panels.h"
 
 #include "bn/dsp_law.h"
@@ -52,8 +49,6 @@ std::function<float(float)> valueOn(Axis axis) {
     return [axis](float u) { return axis.value(u); };
 }
 
-// ---------------------------------------------------------------------------------------------
-// 0. Split Page: 4-Mode Phase-Coherent Structural Splitter (exact LR4 / STN raised-cosine masks)
 std::unique_ptr<Page> splitPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "WORKBENCH  \xc2\xb7  STRUCTURAL SPLITTER",
                                        [&ctx] { return choiceOf(ctx, ParamId::splitMode); });
@@ -210,8 +205,6 @@ std::unique_ptr<Page> splitPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 1..3. Lane A / Lane B / Lane C Inspector Pages
 std::unique_ptr<Page> lanePage(Context& ctx, int lane) {
     const char letter = static_cast<char>('A' + lane);
     const std::string eyebrow = std::string("MODULAR LANE ") + letter;
@@ -283,7 +276,6 @@ std::unique_ptr<Page> lanePage(Context& ctx, int lane) {
 
         const double osRate = std::max(8000.0, v.sampleRate) * static_cast<double>(std::max(1, v.osFactor));
 
-        // If Slot 1 (or Slot 2 when Slot 1 bypassed) is LUT-ADAA, draw exact LUT static transfer!
         const bool showLut = (k1 == ModuleKind::lutAdaa) || (k1 == ModuleKind::bypass && k2 == ModuleKind::lutAdaa);
         if (showLut) {
             const Axis biAxis{-1.0f, 1.0f};
@@ -310,7 +302,6 @@ std::unique_ptr<Page> lanePage(Context& ctx, int lane) {
             return;
         }
 
-        // If Z-Plane is in either slot, draw exact 14-pole Z-Plane analytical frequency response at osRate!
         const bool showZPlane = (k1 == ModuleKind::zPlane) || (k2 == ModuleKind::zPlane);
         if (showZPlane) {
             const float zM = (k1 == ModuleKind::zPlane) ? a1 : a2;
@@ -392,8 +383,6 @@ std::unique_ptr<Page> lanePage(Context& ctx, int lane) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 4. Interactive Drawable Poly-ADAA2 Transfer Curve Canvas for the LUT Lab Page
 class LutLabCanvas final : public Panel {
   public:
     explicit LutLabCanvas(Context& ctx) : Panel(ctx) {}
@@ -550,7 +539,6 @@ class LutLabCanvas final : public Panel {
                       curve.count);
         caps(canvas, context_, cap, padL, context_.px(7.0f), context_.px(10.0f), 0.62f, 8.8f);
 
-        // Grid at -0.5, 0, +0.5 on both axes
         for (float g : {-0.5f, 0.0f, 0.5f}) {
             const bool zero = std::abs(g) < 1e-3f;
             const float gx = mapX(0.5f + 0.5f * g);
@@ -565,7 +553,6 @@ class LutLabCanvas final : public Panel {
         caps(canvas, context_, "+1.0 IN", padL + pw - context_.px(44.0f), padT + ph + context_.px(5.0f),
              context_.px(9.5f), 0.34f, 8.2f);
 
-        // Identity y = x reference diagonal
         visage::Path diag;
         diag.moveTo(mapX(0.0f), mapY(-1.0f));
         diag.lineTo(mapX(1.0f), mapY(1.0f));
@@ -589,7 +576,6 @@ class LutLabCanvas final : public Panel {
         canvas.stroke(path, 0.0f, 0.0f, w, h, context_.px(2.1f), visage::Path::Join::Round,
                       visage::Path::EndCap::Round);
 
-        // Live audio signal probe riding along the transfer curve
         if (v.sounding) {
             const float sx = mapX(0.5f + 0.5f * std::clamp(v.lutProbeIn, -1.0f, 1.0f));
             const float sy = mapY(static_cast<float>(table.eval(static_cast<double>(v.lutProbeIn))));
@@ -600,7 +586,6 @@ class LutLabCanvas final : public Panel {
             canvas.circle(sx - pr * 0.65f, sy - pr * 0.65f, pr * 1.3f);
         }
 
-        // Draggable breakpoints
         for (int i = 0; i < curve.count; ++i) {
             const auto& pt = curve.points[static_cast<std::size_t>(i)];
             const float bx = mapX(pt.x);
@@ -706,8 +691,6 @@ std::unique_ptr<Page> lutLabPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 5. Master Page: Exact Bilinear Post-SVF + 1 kHz Tilt + LR4 Mono Sub Shield + Limiter
 std::unique_ptr<Page> masterPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "OUTPUT BUS  \xc2\xb7  MASTER & GUARD",
                                        [&ctx] { return choiceOf(ctx, ParamId::filterMode); });
@@ -798,8 +781,6 @@ std::unique_ptr<Page> masterPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Motion: 6 unified modulators + 32-slot Matrix + Per-Route Responses
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     const auto field = [mod](ModField f) { return modParam(mod, f); };
     const std::string eyebrow = "MOTION  \xc2\xb7  MOD " + std::to_string(mod + 1);

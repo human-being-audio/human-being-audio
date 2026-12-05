@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginEditor.h"
+#include "Logotype.h"
 
 #include <embedded/bn_brand.h>
 
@@ -7,8 +8,7 @@ namespace bn {
 
 namespace {
 hba::host::StudioAboutConfig makeAboutConfig() {
-    // brand/logo/bench-logotype-on-dark.svg is 1240.48 x 334
-    auto cfg = hba::host::kitAboutConfig(1240.48f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(kLogotypeWidth / kLogotypeHeight);
     cfg.wordmarkData = ui::brand::bench_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::bench_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::bench_mark_on_dark_svg.data;

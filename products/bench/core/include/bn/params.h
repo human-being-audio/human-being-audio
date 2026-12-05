@@ -16,8 +16,10 @@
 
 namespace bn {
 
+// The host sees the parameters in banks of eight (Push and Live's Configure page through them): the macros;
+// the splitter, performance XY and output; lanes A, B and C; lane widths, bus feedback and master tone;
+// the guardrails and slot-2 Character; mute, solo and LUT drive. The static_asserts after kParams pin each bank.
 enum class ParamId : std::uint8_t {
-    // Bank 1 (0..7): Eight assignable macros first (Push / Ableton Live Bank 1).
     macro1,
     macro2,
     macro3,
@@ -27,7 +29,6 @@ enum class ParamId : std::uint8_t {
     macro7,
     macro8,
 
-    // Bank 2 (8..15): Structural Splitter, Performance XY, Mix & Output
     splitMode,
     splitFocus,
     splitLowHz,
@@ -37,7 +38,6 @@ enum class ParamId : std::uint8_t {
     mix,
     outputGain,
 
-    // Bank 3 (16..23): Lane A (Sines / Low / Sub / Bus A)
     laneAMod1,
     laneAAmt1,
     laneATone1,
@@ -47,7 +47,6 @@ enum class ParamId : std::uint8_t {
     laneATone2,
     laneAGain,
 
-    // Bank 4 (24..31): Lane B (Transients / Mid / Upper Mid / Bus B)
     laneBMod1,
     laneBAmt1,
     laneBTone1,
@@ -57,7 +56,6 @@ enum class ParamId : std::uint8_t {
     laneBTone2,
     laneBGain,
 
-    // Bank 5 (32..39): Lane C (Noise / High / Upper Side / Bus C)
     laneCMod1,
     laneCAmt1,
     laneCTone1,
@@ -67,7 +65,6 @@ enum class ParamId : std::uint8_t {
     laneCTone2,
     laneCGain,
 
-    // Bank 6 (40..47): Lane Widths, Cross-Lane Bus Feedback & Master Tone
     laneAWidth,
     laneBWidth,
     laneCWidth,
@@ -77,7 +74,6 @@ enum class ParamId : std::uint8_t {
     toneTilt,
     width,
 
-    // Bank 7 (48..55): Master Guardrails, Motion & Slot-2 Character A/B
     filterMode,
     subShield,
     subSplit,
@@ -87,7 +83,6 @@ enum class ParamId : std::uint8_t {
     laneAChar2,
     laneBChar2,
 
-    // Bank 8 (56..63): Slot-2 Character C, Lane Mute/Solo & LUT Drive (64 automatable = 8 exact banks of 8)
     laneCChar2,
     laneAMute,
     laneBMute,
@@ -97,11 +92,9 @@ enum class ParamId : std::uint8_t {
     laneCSolo,
     curveDrive,
 
-    // Non-automatable setup & audition controls
     quality,
     auditionLoop,
 
-    // Six unified studio modulators (Sync, Retrig, Envelope, Free, Free R; 14 fields each, contiguous).
     mod1On,
     mod1Mode,
     mod1Rate,
@@ -459,7 +452,6 @@ constexpr ParamSpec pick(std::string_view key, std::string_view name, const std:
         detail::pick("mod" #n "Ratio", "Mod " #n " Ratio", kModRatioChoices, 3, false)
 
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{
-    // Bank 1 (0..7): Macros
     detail::cont("macro1", "Macro 1", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
     detail::cont("macro2", "Macro 2", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
     detail::cont("macro3", "Macro 3", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
@@ -469,7 +461,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("macro7", "Macro 7", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
     detail::cont("macro8", "Macro 8", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
 
-    // Bank 2 (8..15): Structural Splitter, Performance XY, Mix & Output
     detail::pick("splitMode", "Split Mode", kSplitModeChoices, 0, true),
     detail::cont("splitFocus", "Split Focus", 0.0f, 1.0f, 0.55f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("splitLowHz", "Low Split", 40.0f, 800.0f, 180.0f, 0.0f, Unit::hz, true, ModScale::octaves, 2.5f),
@@ -479,7 +470,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("mix", "Mix", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("outputGain", "Output", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
 
-    // Bank 3 (16..23): Lane A
     detail::pick("laneAMod1", "Lane A Mod 1", kModuleChoices, 1, true),
     detail::cont("laneAAmt1", "Lane A Amt 1", 0.0f, 1.0f, 0.42f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("laneATone1", "Lane A Tone 1", 0.0f, 1.0f, 0.50f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
@@ -489,7 +479,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("laneATone2", "Lane A Tone 2", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("laneAGain", "Lane A Gain", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
 
-    // Bank 4 (24..31): Lane B
     detail::pick("laneBMod1", "Lane B Mod 1", kModuleChoices, 8, true),
     detail::cont("laneBAmt1", "Lane B Amt 1", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("laneBTone1", "Lane B Tone 1", 0.0f, 1.0f, 0.48f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
@@ -499,7 +488,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("laneBTone2", "Lane B Tone 2", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("laneBGain", "Lane B Gain", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
 
-    // Bank 5 (32..39): Lane C
     detail::pick("laneCMod1", "Lane C Mod 1", kModuleChoices, 9, true),
     detail::cont("laneCAmt1", "Lane C Amt 1", 0.0f, 1.0f, 0.32f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("laneCTone1", "Lane C Tone 1", 0.0f, 1.0f, 0.56f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
@@ -509,7 +497,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("laneCTone2", "Lane C Tone 2", 0.0f, 1.0f, 0.52f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("laneCGain", "Lane C Gain", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
 
-    // Bank 6 (40..47): Lane Widths, Bus Feedback & Master Filter/Tilt
     detail::cont("laneAWidth", "Lane A Width", 0.0f, 2.0f, 0.95f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("laneBWidth", "Lane B Width", 0.0f, 2.0f, 1.00f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("laneCWidth", "Lane C Width", 0.0f, 2.0f, 1.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
@@ -519,7 +506,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("toneTilt", "Tilt", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
     detail::cont("width", "Width", 0.0f, 2.0f, 1.00f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
 
-    // Bank 7 (48..55): Guardrails, Motion & Slot-2 Char A/B
     detail::pick("filterMode", "Filter Mode", kFilterModeChoices, 0, true),
     detail::tog("subShield", "Sub Shield", true, true),
     detail::cont("subSplit", "Mono Below", 40.0f, 200.0f, 95.0f, 0.0f, Unit::hz, true, ModScale::octaves, 1.5f),
@@ -529,7 +515,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("laneAChar2", "Lane A Char 2", 0.0f, 1.0f, 0.42f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("laneBChar2", "Lane B Char 2", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
 
-    // Bank 8 (56..63): Slot-2 Char C, Lane Mute/Solo & LUT Drive
     detail::cont("laneCChar2", "Lane C Char 2", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::tog("laneAMute", "Lane A Mute", false, true),
     detail::tog("laneBMute", "Lane B Mute", false, true),
@@ -539,11 +524,9 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::tog("laneCSolo", "Lane C Solo", false, true),
     detail::cont("curveDrive", "LUT Drive", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
 
-    // Non-automatable setup & audition
     detail::pick("quality", "Quality", kQualityChoices, 1, false),
     detail::pick("auditionLoop", "Audition", kAuditionLoopChoices, 0, false),
 
-    // Six modulators (contiguous)
     BN_MOD_SPECS(1, true, 5, 0.45f, 0, 1.2f),
     BN_MOD_SPECS(2, true, 6, 0.35f, 1, 2.4f),
     BN_MOD_SPECS(3, false, 4, 0.50f, 3, 0.5f),
@@ -566,8 +549,37 @@ static_assert(kAutomatableParamCount == 64, "Bench ships 8 exact banks of 8 auto
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7,
               "Macros 1-8 must occupy host slots 0-7");
 static_assert(static_cast<int>(ParamId::mod2On) - static_cast<int>(ParamId::mod1On) == kModStride);
+static_assert(static_cast<int>(ParamId::count) == static_cast<int>(ParamId::mod1On) + kModCount * kModStride,
+              "The modulators' fields are the last parameters, kModStride apiece, with nothing between them");
 
 constexpr const ParamSpec& spec(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }
+
+namespace detail {
+constexpr bool keyIs(ParamId id, std::string_view key) { return spec(id).key == key; }
+constexpr bool startsBank(ParamId id, int bank) { return static_cast<int>(id) == 8 * bank; }
+} // namespace detail
+
+static_assert(detail::startsBank(ParamId::macro1, 0) && detail::startsBank(ParamId::splitMode, 1) &&
+                  detail::startsBank(ParamId::laneAMod1, 2) && detail::startsBank(ParamId::laneBMod1, 3) &&
+                  detail::startsBank(ParamId::laneCMod1, 4) && detail::startsBank(ParamId::laneAWidth, 5) &&
+                  detail::startsBank(ParamId::filterMode, 6) && detail::startsBank(ParamId::laneCChar2, 7) &&
+                  detail::startsBank(ParamId::quality, 8),
+              "Each host bank holds eight parameters: a new automatable parameter goes in a bank with room, and a "
+              "bank that grows past eight pushes every later bank off its page");
+static_assert(detail::keyIs(ParamId::macro1, "macro1") && detail::keyIs(ParamId::macro8, "macro8") &&
+                  detail::keyIs(ParamId::splitMode, "splitMode") && detail::keyIs(ParamId::outputGain, "outputGain") &&
+                  detail::keyIs(ParamId::laneAMod1, "laneAMod1") && detail::keyIs(ParamId::laneAGain, "laneAGain") &&
+                  detail::keyIs(ParamId::laneBMod1, "laneBMod1") && detail::keyIs(ParamId::laneBGain, "laneBGain") &&
+                  detail::keyIs(ParamId::laneCMod1, "laneCMod1") && detail::keyIs(ParamId::laneCGain, "laneCGain") &&
+                  detail::keyIs(ParamId::laneAWidth, "laneAWidth") && detail::keyIs(ParamId::width, "width") &&
+                  detail::keyIs(ParamId::filterMode, "filterMode") &&
+                  detail::keyIs(ParamId::laneBChar2, "laneBChar2") &&
+                  detail::keyIs(ParamId::laneCChar2, "laneCChar2") &&
+                  detail::keyIs(ParamId::curveDrive, "curveDrive") && detail::keyIs(ParamId::quality, "quality") &&
+                  detail::keyIs(ParamId::auditionLoop, "auditionLoop") && detail::keyIs(ParamId::mod1On, "mod1On") &&
+                  detail::keyIs(ParamId::mod6Ratio, "mod6Ratio"),
+              "kParams lists the parameters in ParamId order: move the row to match the enum, or the enum to match "
+              "the row, so the first and last of every bank line up");
 
 struct Params {
     std::array<float, kParamCount> values{};

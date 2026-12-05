@@ -35,9 +35,7 @@ struct SlotContext {
     std::uint64_t lutVersion = 0;
 };
 
-// -----------------------------------------------------------------------------
-// 1. Drawable Poly-ADAA2 LUT Shaper (DAFx 2025/26 exact piecewise-linear ADAA2)
-// -----------------------------------------------------------------------------
+// Drawable Poly-ADAA2 LUT Shaper (DAFx 2025/26 exact piecewise-linear ADAA2)
 struct LutAdaaModule {
     LutAdaa2Processor procL{};
     LutAdaa2Processor procR{};
@@ -104,9 +102,7 @@ struct LutAdaaModule {
     }
 };
 
-// -----------------------------------------------------------------------------
-// 2. Audio-Rate Loopback Self-Phase-Modulation (DAFx 2026)
-// -----------------------------------------------------------------------------
+// Audio-Rate Loopback Self-Phase-Modulation (DAFx 2026)
 struct LoopbackFmModule {
     static constexpr int kBufSize = 16384;
     static constexpr int kMask = kBufSize - 1;
@@ -205,9 +201,7 @@ struct LoopbackFmModule {
     }
 };
 
-// -----------------------------------------------------------------------------
-// 3. Schumann Analog PLL Chaos Harmonizer (DAFx 2024)
-// -----------------------------------------------------------------------------
+// Schumann Analog PLL Chaos Harmonizer (DAFx 2024)
 struct SchumannPllModule {
     double vcoPhase = 0.0;
     double outPhase = 0.0; // Dedicated continuous output phase (zero wrap clicks for fractional ratios!)
@@ -304,9 +298,7 @@ struct SchumannPllModule {
     }
 };
 
-// -----------------------------------------------------------------------------
-// 4. Energy-Stable SAV Nonlinear Modal Resonator & Collision Rattle (DAFx 2024/25)
-// -----------------------------------------------------------------------------
+// Energy-Stable SAV Nonlinear Modal Resonator & Collision Rattle (DAFx 2024/25)
 struct RattleSavModule {
     static constexpr int kModes = 4;
     struct ModeState {
@@ -405,9 +397,7 @@ struct RattleSavModule {
     }
 };
 
-// -----------------------------------------------------------------------------
-// 5. 14-Pole Z-Plane Morphing Filterbank (7 cascaded peaking biquads, log-polar morph)
-// -----------------------------------------------------------------------------
+// 14-Pole Z-Plane Morphing Filterbank (7 cascaded peaking biquads, log-polar morph)
 struct ZPlaneModule {
     static constexpr int kStages = 7;
     std::array<hba::dsp::BiquadState, kStages> stL{};
@@ -460,9 +450,7 @@ struct ZPlaneModule {
     }
 };
 
-// -----------------------------------------------------------------------------
-// 6. Post-P1 Ladder & Staggered 5-Pole Talking Bandpass
-// -----------------------------------------------------------------------------
+// Post-P1 Ladder & Staggered 5-Pole Talking Bandpass
 struct PostP1Module {
     hba::dsp::TptPostPole1Ladder ladderL{};
     hba::dsp::TptPostPole1Ladder ladderR{};
@@ -536,9 +524,7 @@ struct PostP1Module {
     }
 };
 
-// -----------------------------------------------------------------------------
-// 7. Spice ADAA2 Overdrive + Buchla 259 West-Coast Wavefolder
-// -----------------------------------------------------------------------------
+// Spice ADAA2 Overdrive + Buchla 259 West-Coast Wavefolder
 struct SpiceAdaaModule {
     hba::dsp::SpiceOverdrive spiceL{};
     hba::dsp::SpiceOverdrive spiceR{};
@@ -611,9 +597,7 @@ struct SpiceAdaaModule {
     }
 };
 
-// -----------------------------------------------------------------------------
-// 8. Transient Shaper + 16-Stage Exact Allpass Dispersion Chirp (|H| == 1.000)
-// -----------------------------------------------------------------------------
+// Transient Shaper + 16-Stage Exact Allpass Dispersion Chirp (|H| == 1.000)
 struct TransientChirpModule {
     static constexpr int kMaxPairs = 8; // 8 AllpassPairs = 16 cascaded 1st-order allpass stages
     hba::dsp::TransientSplit split{};
@@ -679,9 +663,7 @@ struct TransientChirpModule {
     }
 };
 
-// -----------------------------------------------------------------------------
-// 9. Bode Single-Sideband Frequency Shifter (Laurent de Soras Elliptic Hilbert)
-// -----------------------------------------------------------------------------
+// Bode Single-Sideband Frequency Shifter (Laurent de Soras Elliptic Hilbert)
 struct BodeShiftModule {
     hba::dsp::StereoFreqShifter shifter{};
 
@@ -703,9 +685,7 @@ struct BodeShiftModule {
     }
 };
 
-// -----------------------------------------------------------------------------
-// 10. MIDI Key-Tracked Sample-Rate & Bit Crusher (Rate+Follow, rate-invariant smoother)
-// -----------------------------------------------------------------------------
+// MIDI Key-Tracked Sample-Rate & Bit Crusher (Rate+Follow, rate-invariant smoother)
 struct RateFollowModule {
     struct Channel {
         double phase = 0.0;
@@ -762,9 +742,6 @@ struct RateFollowModule {
     }
 };
 
-// -----------------------------------------------------------------------------
-// 11. 12-Pole Quadrature Stereo Allpass Phaser
-// -----------------------------------------------------------------------------
 struct Phaser12Module {
     static constexpr int kPoles = 12;
     std::array<double, kPoles> sL{};
@@ -826,9 +803,7 @@ struct Phaser12Module {
     }
 };
 
-// -----------------------------------------------------------------------------
-// Unified Hot-Swappable Slot Container (click-free 8 ms crossfade on module change)
-// -----------------------------------------------------------------------------
+// Hot-swappable slot: a module change crossfades over 8 ms, click-free.
 class ModuleSlot {
   public:
     void prepare(double osRate) noexcept HBA_NONBLOCKING {

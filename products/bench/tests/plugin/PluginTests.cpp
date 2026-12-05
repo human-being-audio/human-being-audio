@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "Logotype.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <embedded/bn_brand.h>
 
 #include <cmath>
+#include <cstdio>
+#include <string>
 
 using Catch::Approx;
 
@@ -195,4 +199,19 @@ TEST_CASE("Bench host parameter text parsing, quality latency switching, and 36-
                 ++active;
         REQUIRE(active <= bn::kModSlotCount - 4);
     }
+}
+
+TEST_CASE("The About page's wordmark ratio is the logotype's own", "[plugin]") {
+    const auto& svg = bn::ui::brand::bench_logotype_on_dark_svg;
+    const std::string text(static_cast<const char*>(static_cast<const void*>(svg.data)),
+                           static_cast<std::size_t>(svg.size));
+    const auto at = text.find("viewBox=\"0 0 ");
+    REQUIRE(at != std::string::npos);
+    float width = 0.0f;
+    float height = 0.0f;
+    REQUIRE(std::sscanf(text.c_str() + at, "viewBox=\"0 0 %f %f\"", &width, &height) == 2);
+    INFO("brand/logo/bench-logotype-on-dark.svg is "
+         << width << " x " << height << ": set kLogotypeWidth and kLogotypeHeight in plugin/src/Logotype.h to match");
+    REQUIRE(width == Approx(bn::kLogotypeWidth).margin(0.005f));
+    REQUIRE(height == Approx(bn::kLogotypeHeight).margin(0.005f));
 }

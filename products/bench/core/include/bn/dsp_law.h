@@ -21,7 +21,6 @@ namespace bn::law {
 inline constexpr double kPi = hba::dsp::kPi;
 inline constexpr double kTwoPi = hba::dsp::kTwoPi;
 
-// The SVF, LR4 and tilt prototypes its filters play (hba/dsp/svf_response.h).
 using hba::dsp::response::bilinearRatio;
 using hba::dsp::response::kTiltPivotHz;
 using hba::dsp::response::lr4Hp;
@@ -111,7 +110,6 @@ inline double postChainMagDb(double hz, FilterMode mode, double cutoffHz, double
     return 20.0 * std::log10(std::max(std::abs(h), 1.0e-6));
 }
 
-// Shared Z-Plane 7-stage (14-pole) morphing biquad bank parameters (used by both engine and UI graph).
 struct ZPlaneStage {
     double hz = 500.0;
     double q = 2.0;
@@ -262,7 +260,6 @@ inline double phaser12MagDb(double hz, double depth01, double tone01, double cha
     return 20.0 * std::log10(std::max(std::abs(hOut), 1.0e-6));
 }
 
-// Shared LUT-ADAA2 effective drive & static transfer curve law (shared by Engine LUT module and UI Graph).
 inline double lutDriveGain(double amt01, double curveDrive01) noexcept HBA_NONBLOCKING {
     const double a = std::clamp(amt01, 0.0, 1.0);
     const double d = std::clamp(curveDrive01, 0.0, 1.0);

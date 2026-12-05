@@ -52,12 +52,10 @@ inline float median9(std::array<float, 9> v) noexcept HBA_NONBLOCKING {
     return v[4];
 }
 
-// -----------------------------------------------------------------------------
 // Exact-Reconstruction 3-Way Fuzzy STN Splitter (JAES 2023)
 // 1 forward stereo FFT + 9x9 horizontal/vertical median + raised-cosine fuzzy soft masks
 // (mS + mT + mN == 1.000000 identically on every bin) + 3 inverse stereo FFTs with 4x Hann^2 COLA.
 // Exact end-to-end latency == fftSize samples. Zero allocation, [[clang::nonblocking]].
-// -----------------------------------------------------------------------------
 class StnSplitter {
   public:
     static constexpr int kMaxN = 2048;
@@ -160,7 +158,6 @@ class StnSplitter {
         fft_.forwardStereo(timeL_.data(), timeR_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data(),
                            scratchRe_.data(), scratchIm_.data());
 
-        // Compute stereo power magnitude spectrum + centroid + spectral flux.
         auto& curMag = magHist_[static_cast<std::size_t>(histIdx_)];
         double magSum = 0.0;
         double weightedBin = 0.0;
@@ -194,7 +191,6 @@ class StnSplitter {
         }
 
         if (runStnSynthesis) {
-            // Compute exact 3-way fuzzy STN soft masks (mS + mT + mN == 1.000000 identically).
             for (int k = 0; k < numBins_; ++k) {
                 const auto idx = static_cast<std::size_t>(k);
                 std::array<float, 9> hWin{};
@@ -249,7 +245,6 @@ class StnSplitter {
             }
         }
 
-        // Populate 64-bin live workbench tri-lane spectrum analyzer.
         const float invNorm = 4.0f / static_cast<float>(size_);
         for (int b = 0; b < kSpectrumBins; ++b) {
             const auto bu = static_cast<std::size_t>(b);
@@ -577,13 +572,11 @@ struct Engine::Impl {
     std::array<std::array<dsp::ModuleSlot, kSlotsPerLane>, kLaneCount> slots{};
     double preparedSlotRate = 0.0;
 
-    // Cross-lane guarded feedback state.
     std::array<double, kLaneCount> fbL{};
     std::array<double, kLaneCount> fbR{};
     std::array<hba::dsp::DcBlocker, kLaneCount> fbDcL{};
     std::array<hba::dsp::DcBlocker, kLaneCount> fbDcR{};
 
-    // Per-lane envelope followers & smooth mute/solo gains.
     std::array<double, kLaneCount> laneEnv{};
     std::array<double, kLaneCount> laneLevelSmooth{};
     std::array<double, kLaneCount> laneMuteGain{1.0, 1.0, 1.0};
@@ -621,7 +614,6 @@ struct Engine::Impl {
     std::array<double, kModCount> prevModSend{};
     bool prevSubShieldOn = true;
 
-    // Modulator clock state.
     double freeSec = 0.0;
     double internalBeat = 0.0;
     double noteAgeSec = 0.0;
@@ -817,7 +809,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     }
     d.prevGate = midi.gate;
 
-    // Resolve lane solo / mute target gains.
     const bool anySolo =
         d.params.on(ParamId::laneASolo) || d.params.on(ParamId::laneBSolo) || d.params.on(ParamId::laneCSolo);
     std::array<double, kLaneCount> targetLaneMute{};
@@ -850,7 +841,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         }
     }
 
-    // Smoothing time constants.
     const double smoothFast = hba::dsp::onePoleCoef(0.004, dt);
     const double smoothParam = hba::dsp::onePoleCoef(0.008, dt);
     const double envAtk = hba::dsp::onePoleCoef(0.003, dt);
@@ -943,7 +933,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
     double curBeat = (transport.playing && transport.hasPpq) ? transport.ppq : d.internalBeat;
 
-    // Control-rate cached modulated targets.
     double tgtMix = 1.0;
     double tgtOutGain = 1.0;
     double tgtBusFb = 0.0;
@@ -1053,7 +1042,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             }
         }
 
-        // Read stereo input (+ optional built-in audition loop when enabled).
         float xL = (inL != nullptr && std::isfinite(inL[i])) ? inL[i] : 0.0f;
         float xR = (inR != nullptr && std::isfinite(inR[i])) ? inR[i] : xL;
         if (auditionLoop != AuditionLoop::off) {
@@ -1068,7 +1056,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         blockInPeakL = std::max(blockInPeakL, std::abs(xL));
         blockInPeakR = std::max(blockInPeakR, std::abs(xR));
 
-        // Exact stftSize-sample input delay line (constant latency across all 4 split modes).
         const auto dp = static_cast<std::size_t>(d.inDelayPos);
         const double delayedL = d.inDelayL[dp];
         const double delayedR = d.inDelayR[dp];
@@ -1081,7 +1068,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         d.stn.processSample(xL, xR, splitMode == SplitMode::stn, splitMode, static_cast<float>(tgtSplitFocus),
                             d.smSplitLowHz, d.smSplitHighHz, stnAL, stnAR, stnBL, stnBR, stnCL, stnCR);
 
-        // Route input through active phase-coherent structural splitter (exact unity reconstruction!).
         std::array<double, kLaneCount> laneL{};
         std::array<double, kLaneCount> laneR{};
         double dryL = delayedL;
@@ -1158,7 +1144,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             laneR[2] = hba::dsp::softS1Limit(laneR[2] + fbScale * d.fbR[1], 2.0);
         }
 
-        // Run all 3 lanes through matched HIIR oversampling (1x / 2x / 4x) and their 2 serial slots.
         auto runLaneSlots = [&](int lane, double& l, double& r) noexcept HBA_NONBLOCKING {
             const auto lu = static_cast<std::size_t>(lane);
             for (int s = 0; s < kSlotsPerLane; ++s) {
@@ -1202,7 +1187,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             dryR = static_cast<double>(dOsR.down(bufR.data()));
         }
 
-        // Apply per-lane stereo width, gain, smooth mute/solo, update cross-lane feedback & sum bus.
         double wetL = 0.0;
         double wetR = 0.0;
         for (int lane = 0; lane < kLaneCount; ++lane) {
@@ -1223,7 +1207,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             wetR += outLaneR;
         }
 
-        // Master Post-SVF Filter.
         const auto postC = hba::dsp::SvfCoefs::make(d.smFilterHz, law::filterQFromRes(d.smFilterRes), sr);
         switch (filterMode) {
         case FilterMode::lowpass:
@@ -1249,7 +1232,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         wetL = d.tiltL.process(tiltC, wetL);
         wetR = d.tiltR.process(tiltC, wetR);
 
-        // Master Stereo Width.
         {
             const double m = 0.5 * (wetL + wetR);
             const double s = 0.5 * (wetL - wetR) * d.smWidth;
@@ -1270,7 +1252,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             dryR = d.drySubApR.process(subC, dryR);
         }
 
-        // Phase-coherent parallel Mix + Master Output Gain.
         double finalL = (dryL + d.smMix * (wetL - dryL)) * d.smOutGain;
         double finalR = (dryR + d.smMix * (wetR - dryR)) * d.smOutGain;
 
@@ -1287,7 +1268,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         blockOutPeakR = std::max(blockOutPeakR, std::abs(fR));
         blockOutEnergy += static_cast<double>(fL) * fL + static_cast<double>(fR) * fR;
 
-        // Advance clocks.
         curBeat += beatsPerSample;
         d.internalBeat = curBeat;
         d.freeSec += dt;
@@ -1295,7 +1275,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         d.noteAgeBeats += beatsPerSample;
     }
 
-    // Publish real-time telemetry (positive GR dB!).
     d.telemetry.inPeakL = blockInPeakL;
     d.telemetry.inPeakR = blockInPeakR;
     d.telemetry.outPeakL = blockOutPeakL;
