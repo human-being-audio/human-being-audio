@@ -194,7 +194,7 @@ TEST_CASE("typed values take the forms a player types") {
 }
 
 TEST_CASE("each modulator's musical time: a straight length, a feel, a speed in steps and swing") {
-    // Fourteen fields each, the three new ones right after the loop, in the table's order.
+    // Fourteen fields each, in the table's order.
     CHECK(kModFieldCount == 14);
     CHECK(kParamCount == static_cast<int>(ParamId::mod1On) + kModCount * kModFieldCount + 4);
     for (int mod = 0; mod < kModCount; ++mod) {
@@ -208,7 +208,7 @@ TEST_CASE("each modulator's musical time: a straight length, a feel, a speed in 
         CHECK(spec(modParam(mod, ModField::speed)).name == "Mod " + n + " speed");
         CHECK(spec(modParam(mod, ModField::swing)).name == "Mod " + n + " swing");
     }
-    // The lengths are straight: the triplets are a feel now.
+    // The lengths are straight: triplets are a feel.
     CHECK(choices::modRate.size() == 11);
     for (const auto label : choices::modRate)
         CHECK(label.back() != 'T');

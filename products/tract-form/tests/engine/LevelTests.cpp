@@ -1,6 +1,5 @@
-// Growl as a level, and the sub/growl split following the note (0.2, after
-// the preset designer's measurements): growlLevel is applied after the growl's
-// ceiling stage, and the split is subSplit x f0.
+// Growl as a level, and the sub/growl split following the note: growlLevel is applied after the
+// growl's ceiling stage, and the split is subSplit x f0.
 #include "helpers.h"
 
 #include "tf/render.h"
@@ -58,8 +57,6 @@ Measured measure(const Params& params, int note) {
 
 }
 
-// ---- Growl is a level ------------------------------------------------------------------
-
 TEST_CASE("growl level sets loudness and nothing else", "[engine][level]") {
     // growlLevel is a linear gain after the clipper, high-passes and limiter:
     // 0.25 -> 0.5 -> 1 is +6.02 dB a step, the clipper works the same at
@@ -95,8 +92,6 @@ TEST_CASE("growl level sets loudness and nothing else", "[engine][level]") {
         CHECK(clipHi <= 5.0);
     }
 }
-
-// ---- The split follows the note --------------------------------------------------------
 
 TEST_CASE("the sub/growl balance holds across a bassline's range", "[engine][level]") {
     // E1, F1, A1, E2: the split moves with the note, so growl - sub stays

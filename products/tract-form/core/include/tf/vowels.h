@@ -1,5 +1,4 @@
-// Formant data for the tract. The engine filters with it and the interface draws
-// the tract curve from it.
+// Formant data for the tract.
 #pragma once
 
 #include <array>

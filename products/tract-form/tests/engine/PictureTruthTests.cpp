@@ -73,8 +73,6 @@ struct Worst {
 
 } // namespace
 
-// ---- Filter --------------------------------------------------------------------------------------
-
 // Every type at a low, middle and high cutoff (Reach 4, 32 and 200 at F1, and Reach 256 at A3, which the
 // 0.45 fo clamp holds at 48 kHz x 2), resonance at 0, the middle and just under self-oscillation (1 for the
 // SVF types), Drive at 0 and +12 dB, from 2 to 256 harmonics and around the cutoff, up to the host's Nyquist.
@@ -192,8 +190,6 @@ TEST_CASE("the response at the cutoff rises with resonance up to self-oscillatio
     CHECK(filterSelfOscillationRes(FilterType::postPole1) == Catch::Approx(0.8957).margin(1.0e-4));
 }
 
-// ---- Sculpt --------------------------------------------------------------------------------------
-
 namespace {
 
 // Channel A of the bank set up the way the engine's control tick sets it (Engine::Impl::updateSculptTargets:
@@ -292,8 +288,6 @@ TEST_CASE("the Comb picture is finite at every depth", "[truth][sculpt]") {
     }
 }
 
-// ---- Tract ---------------------------------------------------------------------------------------
-
 // Every pair of vowels half way between them; one pair at Tract amounts 0, 0.5 and 1, Shift -24, 0 and +12,
 // Q 0, 0.5 and 1; over the frequencies the page shows (50 Hz to 12 kHz) and at every formant.
 TEST_CASE("the Tract page draws what the tract plays", "[truth][tract]") {
@@ -347,8 +341,6 @@ TEST_CASE("the Tract page draws what the tract plays", "[truth][tract]") {
     }
     std::printf("[truth] Tract FORMANTS: worst %+.4f dB over %d points (%s)\n", worst.db, checked, worst.where.c_str());
 }
-
-// ---- Fold ----------------------------------------------------------------------------------------
 
 // ON A SINE: one cycle of a unit sine at f0 through the engine's Folder (its ADAA2 shaper and DC blocker) at
 // the fold's own rate, against the picture's cycle, in the waveform's own units (full scale 1): at 48 Hz (a
@@ -430,8 +422,6 @@ TEST_CASE("the Fold page's sine is what the fold plays", "[truth][fold]") {
     std::printf("[truth] Fold ON A SINE: worst %.5f (%s); %d points beside Wrap's jumps left out\n", worst,
                 where.c_str(), skipped);
 }
-
-// ---- Sub -----------------------------------------------------------------------------------------
 
 // FIT: the sub at the output (growl off) against the master, harmonic by harmonic: Warmth's 2nd and 3rd
 // through the sub's LR4 low-pass at the split, the whole run ahead by Fit. Levels within 0.05 dB; phases

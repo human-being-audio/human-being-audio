@@ -86,8 +86,6 @@ double peakHz(const Signal& x, double fs, double lo, double hi, double step) {
 
 }
 
-// ---- Reach ---------------------------------------------------------------------
-
 TEST_CASE("reach bounds the harmonics at reach x f0 and never dims what is below", "[engine][harmonic]") {
     // The hot patch's voices, feedback 0.6 included, measured on the growl
     // tap (the mono growl before the sub joins it). The loop's own low-pass
@@ -163,8 +161,6 @@ TEST_CASE("reach is a low-pass at reach x f0 that leaves the band below alone", 
     }
 }
 
-// ---- Weight --------------------------------------------------------------------
-
 namespace {
 // Weight 0, 0.25 ... 1 at F1 on the growl tap: the octave above the pivot
 // (max(3 f0, 1.5 x the split)) keeps its level within 1 dB, and the tilt of the
@@ -210,8 +206,8 @@ TEST_CASE("weight leans the spectrum about the octave above its pivot", "[engine
 TEST_CASE("weight on the hot patch as it stands, Squash and the growl clipper included", "[engine][harmonic]") {
     // At growl 1 the clipper and the limiter hold the growl at its ceiling:
     // the less Weight leaves above the pivot octave, the less they take off
-    // it, so that octave rises (+5.2 dB at weight 0.5, +7.2 at 1, December
-    // 2026). Printed so the interaction stays visible; held below 8.5 dB.
+    // it, so that octave rises (+5.2 dB at weight 0.5, +7.2 at 1).
+    // Printed so the interaction stays visible; held below 8.5 dB.
     weightSweep(modulatorsOff(hotPatch()), "hot", false, 8.5);
 }
 
@@ -254,15 +250,13 @@ TEST_CASE("weight's blend is exactly dry at 0 and matched over the octave above 
     }
 }
 
-// ---- Noise -------------------------------------------------------------------------
-
 TEST_CASE("noise: the hot patch with one-cycle feedback stays on the harmonics", "[engine][harmonic]") {
     // Target -25 dB. It does not hold: a fold at
     // drive 1 (x31.6) on a detuned voice makes products m f_A + k f0 with m in
     // the tens, each m x the detune away from a harmonic (0.18 Hz at F1, so
     // beyond the 5 Hz tolerance from m = 28). Without detune the same patch is
     // harmonic (next test). Kept honest: the target is reported, never fatal,
-    // and today's -4.5 dB (December 2026) is held from getting worse.
+    // and the measured -4.5 dB is held from getting worse.
     Setup s;
     s.params = noisyPatch();
     s.oversampling = 2;
@@ -311,8 +305,6 @@ TEST_CASE("noise: width does not decide how noisy the growl is", "[engine][harmo
     CHECK(std::abs(narrow - wide) < 6.0);
 }
 
-// ---- Feedback in cycles --------------------------------------------------------------
-
 TEST_CASE("feedback in cycles is click-free under glide, for every cycle choice", "[engine][harmonic]") {
     // A legato glide F1 -> F2 and back with the loop at 0.6: the delay follows
     // the pitch. A click is broadband, so it shows above 8 kHz, where Reach
@@ -342,8 +334,6 @@ TEST_CASE("feedback in cycles is click-free under glide, for every cycle choice"
                 std::string(choices::fbTime[static_cast<std::size_t>(choice)]).c_str(), up, down, low, high);
     CHECK(std::max(up, down) <= std::max(low, high) + 6.0);
 }
-
-// ---- Fit ---------------------------------------------------------------------------------
 
 TEST_CASE("fit 0 puts the sub at the output in phase with the master; fit rotates it", "[engine][harmonic]") {
     const int note = GENERATE(28, 29, 33);
@@ -379,7 +369,7 @@ TEST_CASE("fit 0 puts the sub at the output in phase with the master; fit rotate
 // With the growl at its 0.2 level its peaks fill the static growl ceiling
 // (ceiling minus the sub's peak) at nearly every phase of the note, so the
 // sum reaches the ceiling whatever Fit does and the crest moves little
-// (0.96 dB measured at F1 in December 2026, 0.47 before; 1.14 dB when the
+// (0.96 dB measured at F1; 1.14 dB when the
 // growl sat 10 dB lower). The 1 dB target is reported, never fatal; 0.6 dB holds.
 TEST_CASE("fit changes how the sub and growl interleave: the crest factor of the sum", "[engine][harmonic]") {
     Setup s;
@@ -429,8 +419,6 @@ TEST_CASE("fit moves the short way round and does not click", "[engine][harmonic
     const double sineStep = 0.5 * 2.0 * hba::dsp::kPi * noteHz(29) / s.sampleRate;
     CHECK(worstStep <= 1.25 * sineStep);  // a 20 degree jump would be about 60 times that
 }
-
-// ---- Beat lock -------------------------------------------------------------------------
 
 TEST_CASE("beat lock: the whole growl beats once per division", "[engine][harmonic]") {
     // 174 bpm, 1/4: one beat every 60/174 s. The voices are offset by a
@@ -511,8 +499,6 @@ TEST_CASE("beat lock: each voice takes its share of the offset, with its sign", 
     CHECK(a - f0 == Catch::Approx(c.shareA * delta).margin(0.02 * delta));
     CHECK(b - f0 == Catch::Approx(c.shareB * delta).margin(0.02 * delta));
 }
-
-// ---- Sculpt ------------------------------------------------------------------------------
 
 namespace {
 
