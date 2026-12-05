@@ -311,7 +311,7 @@ class NativeQualityTests(unittest.TestCase):
             self.assertTrue(native.changes_cache_key(line), line)
 
     def test_store_workflows_run_the_release_tests_that_read_them(self):
-        for workflow in (".github/workflows/publish.yml", ".github/workflows/edition.yml"):
+        for workflow in (".github/workflows/publish.yml", ".github/workflows/edition.yml", ".github/workflows/note.yml"):
             with self.subTest(workflow=workflow):
                 self.assertEqual(native.plan_checks(self.products, [workflow])["jobs"], ["factory"])
 

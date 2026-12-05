@@ -1,0 +1,13 @@
+All Plugins 2027 by Human Being Audio
+
+This download area holds the official signed installers of every plug-in in All Plugins 2027: Tract Form, Cutline, Torus Glide, Strike Body, Lineage, Prism Vein, Ligature, Valence, Continuum, Bench, Conduit, Diptych, and every paid plug-in released during 2027. You keep them, and every later version of each, for good.
+
+The All Plugins installer, one per platform, lets you tick the plug-ins to install. Each plug-in's own installers are listed here too. New versions appear when they are released, and earlier versions stay listed.
+
+Every plug-in is free software, licensed under the GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later). The complete source code of every version is at
+
+  https://github.com/human-being-audio/human-being-audio
+
+under tags such as tract-form/v<version>.
+
+https://humanbeingaudio.com
