@@ -19,7 +19,6 @@ class FakeModel final : public Model {
     FakeModel();
     ~FakeModel() override;
 
-    // ---- Cutline's typed interface ------------------------------------------------------------------------------
     float get(ParamId id) const override { return params_[id]; }
     void begin(ParamId id) override;
     void beginJoined(ParamId id) override;
@@ -73,7 +72,6 @@ class FakeModel final : public Model {
     void toggleAB() override;
     void copyAB() override;
 
-    // ---- The harness ----------------------------------------------------------------------------------------------
     // Starts or stops the transport (from bar 1), as the script's "note on" and "note off" do.
     void note(bool on);
     // Loads a preset file, and the bank of presets in its folder (for the library).

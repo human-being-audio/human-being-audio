@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Cutline's modulation: its sources (the eight macros and the two Motion modulators), the destinations its
 // parameter table gives (hba/core/modulation.h derives them), the sixteen-slot matrix, the Motion modulators' time
-// and shape, and the macros' names. The engine plays these and the editor draws them, from this one definition.
+// and shape, and the macros' names.
 //
 // Every destination is read once per block, at its start (ModTiming::block), as the rest of a block is: the engine
 // resolves its bars with the Density, Dynamics and Velocity the routes play, and the grid resolves with the same
@@ -145,10 +145,9 @@ inline void applyRoutes(const Params& base, const ModRoutes& routes, const ModSo
     }
 }
 
-// ---- The Motion modulators -----------------------------------------------------------------------------------
-// Each is a tempo-locked cycle on the host's bars (the shared lane timing: a length in note values, a feel, a speed
-// in musical steps, swing and phase), playing one of the shared shapes or its drawn curve. What it sends (its
-// shape times its depth) is a matrix source, and it can also go straight out as a MIDI CC, channel pressure or
+// Each Motion modulator is a tempo-locked cycle on the host's bars (the shared lane timing: a length in note values, a
+// feel, a speed in musical steps, swing and phase), playing one of the shared shapes or its drawn curve. What it sends
+// (its shape times its depth) is a matrix source, and it can also go straight out as a MIDI CC, channel pressure or
 // pitch bend (MotionSend).
 using MotionCurves = std::array<hba::dsp::Curve, kMotionCount>;
 MotionCurves defaultMotionCurves();
@@ -254,7 +253,6 @@ inline void readModulation(const Params& params, const ModRoutes& routes, const 
     applyRoutes(params, routes, out.sources, out.played, &out.sends);
 }
 
-// ---- Text ------------------------------------------------------------------------------------------------------
 std::string_view sourceName(ModSource source);
 std::string_view destKey(ModDest dest);
 std::optional<ModDest> findDest(std::string_view key);

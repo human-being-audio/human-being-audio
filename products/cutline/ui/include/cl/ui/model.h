@@ -93,7 +93,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     using hba::kit::Model::param;
     using hba::kit::Model::set;
 
-    // ---- Cutline's typed interface (the plugin and the harness implement this) ---------------------------------
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
     virtual void beginNudge(ParamId id) { begin(id); }
@@ -148,7 +147,7 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
         return false;
     }
 
-    // ---- The studio kit's interface, forwarded to the typed one above (ui/src/kit_model.cpp) -------------------
+    // The studio kit's interface, forwarded to the typed one above.
     int paramCount() const final { return kParamCount; }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final { return get(static_cast<ParamId>(id)); }
@@ -198,7 +197,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     hba::dsp::Curve stockCurve(int index) const final;
     bool setCurveQuarters(int index, double quarters) final;
 
-    // ---- For the editor's own pictures -------------------------------------------------------------------------
     // Every parameter as the drums play it now: what the engine reports while the transport runs; while it is
     // stopped, the set values with the routes applied at the host's position, the Motion modulators where they are
     // there (as the engine plays them from that position). Worked out once a frame, and again when a value is set.

@@ -44,7 +44,6 @@ using Page = hba::kit::PageOf<Context>;
 
 std::string choiceOf(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Groove: Density, Swing and Dynamics, each a picture you play.
 
 using grid::Ladder;
@@ -342,7 +341,6 @@ std::unique_ptr<Page> groovePage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Fill: when the drawn fill takes over the end of a bar.
 
 std::unique_ptr<Page> fillPage(Context& ctx) {
@@ -387,7 +385,6 @@ std::unique_ptr<Page> fillPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Lanes: one drum, its note, its own loop and its pocket.
 
 std::unique_ptr<Page> lanesPage(Context& ctx) {
@@ -479,7 +476,6 @@ std::unique_ptr<Page> lanesPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Play: the PLAY pad, and the kit's drums struck by hand.
 
 std::unique_ptr<Page> playPage(Context& ctx) {
@@ -516,7 +512,6 @@ std::unique_ptr<Page> playPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Slicer: your chords and clips, cut by the gate.
 
 // How the style in use strums a chord (phrase.cpp): the spread of each note after the one below, in Strums; the first
@@ -634,7 +629,6 @@ std::unique_ptr<Page> slicerPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Output: where the notes go, and the sound you hear here.
 
 std::unique_ptr<Page> outputPage(Context& ctx) {
@@ -651,7 +645,6 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Motion: the two modulators, the matrix, the responses.
 
 std::unique_ptr<Page> motionPage(Context& ctx, int m) {

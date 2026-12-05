@@ -37,7 +37,6 @@ class AuditionSynth {
         relStab_ = hba::dsp::onePoleCoef(0.028, 1.0 / fs_);
         stabEnvDecay_ = std::exp(-1.0 / (0.140 * fs_));
 
-        // 8-voice drum kit envelope constants
         kickPitchDecay_ = std::exp(-1.0 / (0.018 * fs_));
         kickEnvDecay_ = std::exp(-1.0 / (0.135 * fs_));
         kickClickDecay_ = std::exp(-1.0 / (0.0032 * fs_));
