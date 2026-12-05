@@ -40,8 +40,6 @@ std::optional<ModRoute> readRoute(const Json& entry, bool strictMap) {
         entry, [](const std::string& name) { return findModSource(name); }, findDest, strictMap);
 }
 
-// ---- Version 2 presets ----------------------------------------------------------------------------
-
 // Stored 0..100 then; 0..1 now.
 constexpr std::array<std::string_view, 19> kLegacyPercent{
     "pitchCurve",  "bodyFm",       "bodyLevel", "shellTension", "strikePos", "shellStretch", "shellDamp",

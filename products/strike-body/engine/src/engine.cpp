@@ -62,8 +62,7 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
     limiter_.prepare(sampleRate_);
     room_.prepare(sampleRate_);
 
-    // Constants that would otherwise count samples: each keeps its time (or level per hertz) at any rate,
-    // and is exactly its old value at 48 kHz.
+    // Constants that would otherwise count samples: each keeps its time (or level per hertz) at any rate.
     noiseScale_ = noiseRateScale(sampleRate_);
     tensionInterval_ = std::max(1, static_cast<int>(std::lround(8.0 * sampleRate_ / 48000.0)));
     clickBurstSamples_ = kClickBurstSeconds * sampleRate_;
@@ -362,12 +361,12 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const double targetShellDel = (shellOffMs - minOffMs) * 0.001 * sr;
     const double targetWireDel = (wireOffMs - minOffMs) * 0.001 * sr;
 
-    // 16-stage (8 matched pairs) series flat-magnitude all-pass disperser
+    // Disperser
     const double dispAmt = perf::disperserAmount(block(ParamId::disperserAmt), perfNow.smack);
     const double dispHz = std::clamp(block(ParamId::disperserHz), 70.0, 2400.0);
     const double targetDispBudget = disperserBudget(dispAmt);
 
-    // Scoop (380 Hz carve + 6.2 kHz shelf)
+    // Scoop
     const double scoop = perf::scoopAmount(block(ParamId::scoopAmt), perfNow.punch, perfNow.smack);
     const bool useScoop = scoopActive(scoop);
     if (useScoop) {
@@ -381,7 +380,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const double roomAmt = std::clamp(block(ParamId::roomAmt), 0.0, 1.0);
     const double roomFb = perf::roomFeedback(roomAmt, perfNow.tight);
 
-    // Drive (ADAA2, oversampled), mono below 120 Hz, limiter
+    // Drive (ADAA2, oversampled), mono below the split, limiter
     const double targetDrive = perf::driveAmount(block(ParamId::drive), perfNow.punch, perfNow.smack);
     const auto shaperModel = shaperModelFor(params.choice(ParamId::driveModel));
     const bool subMono = params.flag(ParamId::subMono);
@@ -393,7 +392,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const auto subCoefs = hba::dsp::butterworth(kMonoBelowHz, sr);
     const double clickDecayCoef = std::exp(-1.0 / (kClickTauSeconds * sr));
     const double stealFadeCoef = std::exp(-1.0 / (0.0022 * sr));
-    const double bodyAttackSamples = sb::bodyAttackSamples(sr); // 0.20 ms anti-click micro-attack
+    const double bodyAttackSamples = sb::bodyAttackSamples(sr);
     const double smoothFast = hba::dsp::onePoleCoef(0.005, invSr);
     const double smoothDisperser = hba::dsp::onePoleCoef(0.020, invSr);
     const double shellTensionDecay = std::exp(-1.0 / (kTensionSeconds * sr));
@@ -453,9 +452,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                 sampleTone(v, gates);
             const VoiceTone& tone = v.tone;
 
-            // ----------------------------------------------------------------
-            // Layer 1: Fundamental Body (anti-click 0.2 ms ramp + shaped pitch whip + BodyWave + PM FM)
-            // ----------------------------------------------------------------
+            // Layer 1: Fundamental Body
             double bodySample = 0.0;
             if (v.bodyEnv > 1e-5 && v.bodyFadeGain > 1e-4 && tone.bodyLevel > 1e-4) {
                 const double shapedPitchEnv = dropShape(v.dropU, tone.dropShapeExp);
@@ -479,9 +476,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             v.bodyEnv *= v.bodyDecayCoef;
             v.dropU += v.dropStep;
 
-            // ----------------------------------------------------------------
-            // Layer 2: 24-Mode Modal Shell + 6 Mallet Materials
-            // ----------------------------------------------------------------
+            // Layer 2: Modal Shell and mallet
             double mallet = 0.0;
             switch (v.malletType) {
             case MalletType::woodStick: {
@@ -585,9 +580,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             rawShellL += shellOutL;
             rawShellR += shellOutR;
 
-            // ----------------------------------------------------------------
-            // Layer 3: Click + Transient-Ducked & Sympathetic-Buzz Wire
-            // ----------------------------------------------------------------
+            // Layer 3: Click and Wire
             // White noise at a fixed level per hertz (noiseScale_ is 1 at 48 kHz).
             const double rawL = nextNoise(v.rngL);
             const double rawR = nextNoise(v.rngR);
@@ -732,7 +725,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             sumR = dispR_[pi].process(sumR);
         }
 
-        // Scoop (380 Hz carve + 6.2 kHz shelf, before the drive)
+        // Scoop, before the drive
         if (useScoop) {
             sumL = scoopShelfL_.process(scoopBellL_.process(sumL));
             sumR = scoopShelfR_.process(scoopBellR_.process(sumR));
@@ -769,7 +762,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             sumR = shapeCh(sumR, oversamplerR_, shaperR_);
         }
 
-        // Mono below 120 Hz (LR4)
+        // Mono below kMonoBelowHz (LR4)
         if (subMono) {
             double loL = 0.0, hiL = 0.0, loR = 0.0, hiR = 0.0;
             subSplitL_.process(subCoefs, sumL, loL, hiL);
@@ -779,7 +772,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             sumR = monoSub + hiR;
         }
 
-        // 22 Hz DC blocker, output gain, then the 4x true-peak look-ahead limiter (or, with it off, a soft guard)
+        // DC blocker, output gain, then the 4x true-peak look-ahead limiter (or, with it off, a soft guard)
         const double outGain = outGainSmooth_.step(targetOutGain, smoothFast);
         double finL = dcL_.process(sumL) * outGain;
         double finR = dcR_.process(sumR) * outGain;

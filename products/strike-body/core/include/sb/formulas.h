@@ -2,7 +2,7 @@
 // The engine's formulas the editor draws: one table, two readers. The engine calls these (and the filter
 // steps below) to make its sound; the editor calls the same functions, and the *Response functions give
 // the exact digital response of the filters at the rate they run, so a picture is what plays. The truth
-// tests (tests/engine/TruthTests.cpp) probe the engine's own filter objects against them.
+// tests probe the engine's own filter objects against them.
 #pragma once
 
 #include "sb/params.h"
@@ -21,8 +21,6 @@
 #include <complex>
 
 namespace sb {
-
-// ---- Body ----------------------------------------------------------------------------------------
 
 // The body's waveform at phase `theta` (radians), before its envelope: a sine, or one of three shapes
 // built on it.
@@ -92,8 +90,6 @@ inline double bodyAttackSamples(double sampleRate) noexcept HBA_NONBLOCKING {
 // The body's envelope time constant never falls below this (Ghost, Rim and Roll shorten it).
 inline constexpr double kBodyTauFloorSeconds = 0.016;
 
-// ---- Shell ---------------------------------------------------------------------------------------
-
 // The shell's root (Hz) for a body pitch and a tuning (semitones), as the engine holds it.
 inline constexpr double kShellRootMinHz = 45.0;
 inline constexpr double kShellRootMaxHz = 4400.0;
@@ -123,8 +119,6 @@ inline double shellModeCeilingHz(double sampleRate) noexcept HBA_NONBLOCKING {
     return std::min(0.43 * sampleRate, 20640.0);
 }
 inline constexpr double kShellBalanceHz = 20640.0; // 0.43 x 48 kHz
-
-// ---- Drive ---------------------------------------------------------------------------------------
 
 // The shaper each Shaper choice runs (hba::dsp's ADAA2 models).
 inline hba::dsp::ShaperModel shaperModelFor(int choice) noexcept HBA_NONBLOCKING {
@@ -171,8 +165,6 @@ inline double driveTransfer(hba::dsp::ShaperModel model, double drive, double x)
     return x + driveWetMix(drive) * (shaped * kDriveTrim - x);
 }
 
-// ---- Scoop: a bell at 380 Hz and a shelf at 6.2 kHz, opposite ways ----------------------------------
-
 inline constexpr double kScoopBellHz = 380.0;
 inline constexpr double kScoopBellQ = 1.05;
 inline constexpr double kScoopShelfHz = 6200.0;
@@ -201,8 +193,6 @@ inline std::complex<double> scoopResponse(double hz, double scoop, double sample
     return biquadResponse(scoopBellCoefs(scoop, sampleRate), hz, sampleRate) *
            biquadResponse(scoopShelfCoefs(scoop, sampleRate), hz, sampleRate);
 }
-
-// ---- Disperser: eight matched all-pass pairs in series ---------------------------------------------
 
 inline constexpr int kDisperserPairs = 8;
 // Pair `p`'s corner for Disperser Hz: spread upwards from 0.82x, kept under 0.44x the rate.
@@ -260,8 +250,6 @@ inline double disperserGroupDelayMs(double hz, double amount, double disperserHz
     }
     return samples * 1000.0 / sampleRate;
 }
-
-// ---- Click and Wire filters ------------------------------------------------------------------------
 
 // The click: a 5-sample (at 48 kHz) burst of 1, then noise at this gain, under an envelope with this time
 // constant.
@@ -348,15 +336,11 @@ inline std::complex<double> wireResponse(double hz, WireColor color, double tone
            wireHighpassGain(color) * svfHighpassResponse(hz, wireHighpassCoefs(toneHz, sampleRate), sampleRate);
 }
 
-// ---- Noise level at any rate -------------------------------------------------------------------------
-
 // White noise of a fixed level per sample spreads its power to Nyquist, so it would get 3 dB quieter in the
 // audible band each time the rate doubles. Scaled by this it keeps its level per hertz, as at 48 kHz.
 inline double noiseRateScale(double sampleRate) noexcept HBA_NONBLOCKING { return std::sqrt(sampleRate / 48000.0); }
 // That noise per sample at 48 kHz: uniform on [-1, 1), so its variance is 1/3.
 inline constexpr double kNoiseVariance = 1.0 / 3.0;
-
-// ---- Room: four delay lines in a Hadamard loop ---------------------------------------------------
 
 // The lines' lengths, in samples at 48 kHz (8.3, 13.7, 21.1 and 31.9 ms).
 inline constexpr std::array<int, 4> kRoomLines48k{397, 659, 1013, 1531};
@@ -382,8 +366,6 @@ inline constexpr double kRoomInject = 0.52;
 inline constexpr double kRoomOut = 0.58;
 inline constexpr std::array<double, 4> kRoomMixLeft{1.0, -0.35, 0.72, 0.0};
 inline constexpr std::array<double, 4> kRoomMixRight{-0.35, 1.0, 0.0, 0.72};
-
-// ---- Output --------------------------------------------------------------------------------------
 
 // Mono below 120 Hz (LR4); a 22 Hz DC blocker; the limiter's ceiling (sample peaks above it are caught by
 // its 4x true-peak detector) and, with the limiter off, the soft guard's knee and bound.

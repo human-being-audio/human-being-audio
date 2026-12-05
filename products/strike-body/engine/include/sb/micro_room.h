@@ -43,7 +43,7 @@ struct DelayBuf {
     }
 };
 
-// A biquad with its state, for the Scoop (380 Hz bell + 6.2 kHz shelf; sb/formulas.h).
+// A biquad with its state, for the Scoop (sb/formulas.h).
 struct Biquad {
     hba::dsp::BiquadCoefs coefs{};
     hba::dsp::BiquadState state{};
@@ -52,7 +52,7 @@ struct Biquad {
     double process(double x) noexcept HBA_NONBLOCKING { return state.process(coefs, x); }
 };
 
-// Tight zero-alloc 4-line Hadamard stereo early-reflection room (8-32 ms; line lengths in sb/formulas.h).
+// Tight zero-alloc 4-line Hadamard stereo early-reflection room (line lengths in sb/formulas.h).
 struct MicroRoom {
     static constexpr int kLineSize = kRoomLineSize;
     static constexpr int kLineMask = kLineSize - 1;
@@ -80,7 +80,7 @@ struct MicroRoom {
         hpZ1L = hpX1L = hpZ1R = hpX1R = 0.0;
     }
     void process(double inL, double inR, double amt, double fb, double& outL, double& outR) noexcept HBA_NONBLOCKING {
-        // High-pass input at 220 Hz so sub-bass stays pure, dry, and phase-locked!
+        // High-pass the input (kRoomHighpassHz) so sub-bass stays pure, dry, and phase-locked!
         const double hiL = hpCoef * (hpZ1L + inL - hpX1L);
         hpX1L = inL;
         hpZ1L = hiL;

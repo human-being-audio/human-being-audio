@@ -28,10 +28,11 @@ endif()
 
 # The editor's played values against the engine (ui/src/played.h), through the harness's model.
 if(TARGET sb_ui)
-    add_executable(sb_ui_tests ui/PlayedTests.cpp "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp")
+    add_executable(sb_ui_tests ui/PlayedTests.cpp ui/ThemeTests.cpp "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp")
     hba_build_for_host_only(sb_ui_tests)
     target_include_directories(sb_ui_tests PRIVATE "${PROJECT_SOURCE_DIR}/ui/src")
-    target_compile_definitions(sb_ui_tests PRIVATE SB_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
+    target_compile_definitions(sb_ui_tests PRIVATE SB_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
+        SB_CATALOG_FILE="${PROJECT_SOURCE_DIR}/../../web/lib/catalog.mjs")
     target_link_libraries(sb_ui_tests PRIVATE sb_ui sb_engine Catch2::Catch2WithMain sb_warnings)
     catch_discover_tests(sb_ui_tests DISCOVERY_MODE PRE_TEST)
 endif()

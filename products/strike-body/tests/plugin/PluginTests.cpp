@@ -2,6 +2,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <embedded/sb_brand.h>
+
+#include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "sb/performance.h"
@@ -9,9 +12,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <functional>
 #include <map>
 #include <memory>
+#include <string>
 #include <utility>
 
 // Every processor here is made on the heap, as a host makes one: it is about 0.5 MB (most of it the engine), and
@@ -446,6 +451,22 @@ TEST_CASE("Macro names and curves are undo steps; undo and A/B carry them", "[pl
     CHECK(model.modCurve(0) == drawn);
     model.undo();
     CHECK(model.modCurve(0) == sb::defaultModCurves()[0]);
+}
+
+TEST_CASE("The About page draws the logotype at the proportions of the logotype it embeds", "[plugin]") {
+    const auto& logotype = sb::ui::brand::strike_body_logotype_on_dark_svg;
+    const std::string svg(static_cast<const char*>(static_cast<const void*>(logotype.data)),
+                          static_cast<std::size_t>(logotype.size));
+    const auto attribute = [&svg](const std::string& name) {
+        const auto at = svg.find(" " + name + "=\"");
+        REQUIRE(at != std::string::npos);
+        return std::stod(svg.substr(at + name.size() + 3));
+    };
+    const auto about = sb::aboutConfig();
+    INFO("aboutConfig() in plugin/src/PluginEditor.cpp passes kitAboutConfig the logotype's width over its height: "
+         "set it to the embedded SVG's (brand/logo/strike-body-logotype-on-dark.svg)");
+    CHECK(static_cast<double>(about.wordmarkWidth) / static_cast<double>(about.wordmarkHeight) ==
+          Approx(attribute("width") / attribute("height")).epsilon(1e-4));
 }
 
 TEST_CASE("The release's saved VST3 session restores the parameters the recall check expects", "[plugin][recall]") {

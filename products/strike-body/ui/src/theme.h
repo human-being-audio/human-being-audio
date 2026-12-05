@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Strike Body's look: the studio's ink on near-black, and one light, Strike Body's own hue (OKLCH 350, the
-// same number its website card uses, clear of the kit's alert red at 28). The editor's context adds the
-// deck's focus to the kit's.
+// Strike Body's look: the studio's ink on near-black, and one light, Strike Body's own hue (OKLCH 350, clear
+// of the kit's alert red at 28). The editor's context adds the deck's focus to the kit's.
 #pragma once
 
 #include "sb/ui/model.h"
