@@ -679,8 +679,8 @@ struct Voice {
                     static_cast<double>(clickSlot.mono[clickRead]) * static_cast<double>(clickSlot.polarity) * wavMix;
 
             const double monoClick = beater + fmSig + wavClick;
-            const double envScale = velocity * levelScale * (choking ? chokeGain : 1.0) *
-                                    kick::impactClosure(lengthSec - timeSec);
+            const double envScale =
+                velocity * levelScale * (choking ? chokeGain : 1.0) * kick::impactClosure(lengthSec - timeSec);
             out.clickL = (monoClick + nL) * clickAmt * envScale;
             out.clickR = (monoClick + nR) * clickAmt * envScale;
         }
