@@ -12,9 +12,6 @@
 
 namespace hba::showcase {
 
-// ============================================================================
-// DIPTYCH (6 clips: a factory preset each over a real source, its own macros doing the moving)
-// ============================================================================
 namespace {
 
 // A note the engine hears (its Key source): on at `beat`, held for `beats`.
@@ -87,7 +84,6 @@ void renderDiptychClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path dpDir = repoRoot / "products/diptych/presets";
     const fs::path tfDir = repoRoot / "products/tract-form/presets";
 
-    // 1. Slow Tide (held saw fifths -> LP 24 into a linked HP 12, its Motion sweeping; Climb opens over the clip)
     {
         const std::vector<NoteEvent> fifths = {
             {0.0, 7.6, 41, 0.92f, 0.0f},
@@ -106,7 +102,6 @@ void renderDiptychClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -13.0);
     }
 
-    // 2. Jaw Talk (rolling Tract Form reese -> Vowel into a Ladder 6; Vowel and Chatter make it speak)
     {
         const std::vector<NoteEvent> roller = {
             {0.00, 0.70, 33, 0.94f, 0.0f},  {0.75, 0.70, 33, 0.88f, 0.0f},  {1.50, 0.90, 36, 0.95f, 0.0f},
@@ -132,7 +127,6 @@ void renderDiptychClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -13.0);
     }
 
-    // 3. Sixteenth Gate (film chords -> a tempo-locked LP 24 gate; Open and Depth build, Double halves the step)
     {
         const std::vector<std::array<int, 4>> chords = {
             {41, 56, 60, 63}, {37, 56, 61, 65}, {39, 58, 61, 67}, {36, 55, 60, 64},
@@ -151,7 +145,6 @@ void renderDiptychClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -13.2);
     }
 
-    // 4. Tuned Pipe (an Amen break -> a Comb+ that follows the played note: the break plays a bassline)
     {
         auto stem = renderBreakStem(amenBreak(172.0), 4);
         const std::vector<KeyNote> line = {
@@ -171,7 +164,6 @@ void renderDiptychClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -12.8);
     }
 
-    // 5. Touch Acid (staccato acid bass -> a Ladder 24 opened by the envelope follower; Touch and Squelch rise)
     {
         const std::vector<NoteEvent> funk = {
             {0.00, 0.40, 36, 0.98f, 0.0f},  {0.75, 0.35, 48, 0.92f, 0.0f},  {1.50, 0.45, 39, 0.94f, 0.0f},
@@ -195,7 +187,6 @@ void renderDiptychClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(wet), -13.2);
     }
 
-    // 6. Split Decks (a stepper break -> a Morph filter to each side; Trade swaps them, Apart spreads them)
     {
         auto stem = renderBreakStem(stepperBreak(172.0), 4);
         auto wet = processWithDiptych(dpDir / "split-decks.json", 172.0, std::move(stem), [](dp::Params& p, double t) {

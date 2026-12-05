@@ -1,4 +1,4 @@
-# Included once per top-level product by the studio presets.
+# Included once per top-level product.
 get_filename_component(hba_product_slug "${CMAKE_SOURCE_DIR}" NAME)
 set(hba_quality_script "${CMAKE_CURRENT_LIST_DIR}/../factory/quality/native.py")
 

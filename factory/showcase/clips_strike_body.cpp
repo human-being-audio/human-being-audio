@@ -10,9 +10,6 @@
 
 namespace hba::showcase {
 
-// ============================================================================
-// 6. STRIKE BODY — 6 Phase-Locked Drum & Nonlinear Modal Percussion Showcases
-// ============================================================================
 struct SbHit {
     double beat;
     int midiNote; // Kit: 36=Main, 37=Ghost, 38=Rim, 39=Roll; Chromatic: 60 (C4) plays Body Hz
@@ -85,8 +82,8 @@ std::vector<float> renderStrikeBodyMix(double bpm, int bars, const std::vector<S
 void renderStrikeBodyClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path sbDir = repoRoot / "products/strike-body/presets";
 
-    // 1. Neuro Snare Roller (4-bar 172 BPM DnB snare and hat: two Strike Body instances; the kicks are Datum's)
     {
+        // Snare and hat only: the kicks are Datum's.
         std::vector<SbHit> snareHits, hatHits;
         for (int bar = 0; bar < 4; ++bar) {
             const double b = static_cast<double>(bar) * 4.0;
@@ -126,7 +123,6 @@ void renderStrikeBodyClips(const fs::path& repoRoot, const fs::path& outDir) {
             std::move(audio), -11.5);
     }
 
-    // 2. Dispersed Laser Zap (16-stage series all-pass Disperser sweeping its corner over a chromatic zap pulse)
     {
         std::vector<SbHit> hits, rims;
         for (int bar = 0; bar < 4; ++bar) {
@@ -153,7 +149,6 @@ void renderStrikeBodyClips(const fs::path& repoRoot, const fs::path& outDir) {
             std::move(audio), -11.5);
     }
 
-    // 3. Studio Acoustic Brass Break (Skin Thump mallet + Sympathetic Wire Buzz + Studio Micro-Room + Humanize!)
     {
         std::vector<SbHit> snare;
         for (int bar = 0; bar < 4; ++bar) {
@@ -179,7 +174,6 @@ void renderStrikeBodyClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -12.0);
     }
 
-    // 4. Hyperpop SOPHIE Slap (Hollow Pipe + Laser Snap + Buchla ADAA2 + Layered Clap!)
     {
         std::vector<SbHit> slap, clap;
         for (int bar = 0; bar < 4; ++bar) {
@@ -205,7 +199,6 @@ void renderStrikeBodyClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -11.8);
     }
 
-    // 5. Kirchhoff Anvil Ritual (Industrial Kirchhoff Plate + Metal Hammer + Halftime Brick Snare!)
     {
         std::vector<SbHit> anvil, brick;
         const std::vector<double> pat = {0.0, 0.75, 1.5, 2.0, 3.0, 3.5};
@@ -231,7 +224,6 @@ void renderStrikeBodyClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -11.8);
     }
 
-    // 6. Chromatic Glass Bell & Tensioned Floor Tom (Poly 4 chromatic melodic percussion call-and-response)
     {
         const std::vector<SbHit> bells = {
             {0.00, 60, 0.92f}, {0.75, 63, 0.82f}, {1.50, 67, 0.88f}, {2.50, 70, 0.85f},

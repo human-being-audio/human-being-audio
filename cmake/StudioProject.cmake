@@ -13,14 +13,14 @@
 # Options, per product:
 #   <NS>_BUILD_PLUGIN   the interface and plugin (fetches JUCE and Visage). Off under HBA_RTSAN, under
 #                       HBA_ENGINE_ONLY (the shared `engine` preset), and when another project includes the
-#                       product with add_subdirectory (the showcase renderer, research/gain).
+#                       product with add_subdirectory.
 #   <NS>_BUILD_TESTS    the tests. Off when another project includes the product.
 #   <NS>_INSTALL_PLUGIN copy the built plugins into ~/Library/Audio/Plug-Ins.
 # The macros run in the caller's scope, so the language settings and Catch's module path reach the
 # product's subdirectories.
 
 # No include_guard: each product's directory scope needs HBA_STUDIO_ROOT, and several products can share
-# one configure (the showcase renderer). Redefining the macros is harmless.
+# one configure. Redefining the macros is harmless.
 set(HBA_STUDIO_ROOT "${CMAKE_CURRENT_LIST_DIR}/..")
 
 include("${CMAKE_CURRENT_LIST_DIR}/CPM.cmake")

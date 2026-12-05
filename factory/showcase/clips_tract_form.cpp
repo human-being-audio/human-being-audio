@@ -10,9 +10,6 @@
 
 namespace hba::showcase {
 
-// ============================================================================
-// 2. TRACT FORM (6 clips: 5 composed riffs, two over a drum groove, + 1 evolving cinema sub drone)
-// ============================================================================
 std::vector<float> renderTractSequence(const fs::path& presetPath, double bpm, int bars,
                                        const std::vector<NoteEvent>& notes,
                                        std::function<void(tf::Params&, tf::Engine&, double prog)> automate) {
@@ -39,7 +36,6 @@ std::vector<float> renderTractSequence(const fs::path& presetPath, double bpm, i
         const double beat = static_cast<double>(pos) * beatsPerSample;
         const double prog = static_cast<double>(pos) / static_cast<double>(totalFrames);
 
-        // Determine currently sounding note
         int found = -1;
         for (int idx = 0; idx < static_cast<int>(notes.size()); ++idx) {
             if (beat >= notes[idx].startBeat && beat < notes[idx].startBeat + notes[idx].durBeats) {
@@ -102,7 +98,6 @@ static std::vector<float> withStepperDrums(std::vector<float> bass, double bpm, 
 void renderTractFormClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path pDir = repoRoot / "products/tract-form/presets";
 
-    // 1. Techstep Roller (172 BPM, F Minor, rolling reese line over a stepper groove)
     {
         const std::vector<NoteEvent> roller = {
             {0.00, 1.45, 29, 1.00f, 0.0f},  {1.75, 0.70, 29, 0.85f, 0.0f},
@@ -123,7 +118,6 @@ void renderTractFormClips(const fs::path& repoRoot, const fs::path& outDir) {
                  withStepperDrums(std::move(audio), 172.0, 4), -13.0);
     }
 
-    // 2. Throat Wobble (172 BPM, F Phrygian, syncopated neuro line that leaves the snares clear)
     {
         const std::vector<NoteEvent> talker = {
             {0.00, 0.70, 29, 1.00f, 0.0f},  {0.75, 0.20, 29, 0.80f, 0.0f},
@@ -146,7 +140,6 @@ void renderTractFormClips(const fs::path& repoRoot, const fs::path& outDir) {
                  withStepperDrums(std::move(audio), 172.0, 4), -13.0);
     }
 
-    // 3. 808 Sub Hammer (138 BPM, E Minor, cavernous halftime weight + sub slides)
     {
         const std::vector<NoteEvent> sub808 = {
             {0.00, 2.20, 28, 1.00f, 0.0f},  {2.50, 1.25, 31, 0.92f, 0.0f},
@@ -164,7 +157,6 @@ void renderTractFormClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -12.6);
     }
 
-    // 4. Talking Vowel Slap (172 BPM, F Minor, rhythmic vocal formant conversation)
     {
         const std::vector<NoteEvent> talk = {
             {0.00, 0.90, 29, 0.96f, 0.0f},  {1.00, 0.85, 36, 0.92f, 0.0f},
@@ -186,7 +178,6 @@ void renderTractFormClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -13.2);
     }
 
-    // 5. West-Coast Buchla Riff (128 BPM, C Minor, dark cyberpunk wavefolder lead/bass)
     {
         const std::vector<NoteEvent> west = {
             {0.00, 0.70, 36, 0.95f, 0.0f},  {0.75, 0.70, 43, 0.88f, 0.0f},
@@ -208,7 +199,6 @@ void renderTractFormClips(const fs::path& repoRoot, const fs::path& outDir) {
                  std::move(audio), -13.4);
     }
 
-    // 6. Cathedral Sub Drone (ONE sustained evolving note: LR8 mono sub + blooming wide stereo vowels)
     {
         const std::vector<NoteEvent> drone = {{0.0, 15.8, 29, 0.95f, 0.0f}};
         auto audio = renderTractSequence(pDir / "low-drift.json", 136.0, 4, drone,

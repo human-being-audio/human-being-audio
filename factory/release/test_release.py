@@ -65,7 +65,6 @@ class StoreTierTests(unittest.TestCase):
             release.from_record(release.product("datum"), metadata)
 
     def test_publish_workflows_store_files_command_reads_the_drafts_record(self):
-        # publish.yml runs `release.py store-files <slug> --record dist/release.json`.
         slug = next(s for s, v in release.PRODUCTS.items() if v["tier"] == "paid")
         metadata = {"product": slug, "version": "0.0.1",
                     "downloads": {"macos": {"file": "Old.pkg"}, "windows": {"file": "Old.exe"},

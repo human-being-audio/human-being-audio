@@ -41,8 +41,7 @@ MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/studio-ui/",
 # engine directories and embed their factory presets (products/ligature/voices/CMakeLists.txt).
 BUILDS_FROM = {"ligature": ("torus-glide", "lineage", "datum", "strike-body")}
 BORROWED_PARTS = ("core/", "engine/", "presets/")
-# Products whose engines factory/showcase/CMakeLists.txt compiles into studio-showcase; build_showcase.py imports this
-# list, and test_native.py checks that the CMakeLists.txt and render_showcase.cpp's table name the same products.
+# Products whose engines factory/showcase/CMakeLists.txt compiles into studio-showcase.
 SHOWCASE_PRODUCTS = ("livecut-redux", "tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "prism-vein", "lineage", "diptych")
 ENGINE_PARTS = {"livecut-redux": ("src/engine/",)}
 SHOWCASE_SOURCES = (

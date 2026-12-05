@@ -25,7 +25,7 @@ BUILD_DIR = SHOWCASE_DIR / "build"
 WEB_AUDIO_DIR = REPO_ROOT / "web" / "public" / "audio"
 WEB_MANIFEST = REPO_ROOT / "web" / "app" / "audioManifest.json"
 STUDIO_CATALOG = REPO_ROOT / "studio.json"
-# The products with clips here: one list, kept by the CI planner (it rebuilds the showcase when their engines change).
+# One list of the products with clips, shared with the CI planner.
 sys.path.insert(0, str(REPO_ROOT / "factory" / "quality"))
 from native import SHOWCASE_PRODUCTS  # noqa: E402
 PEAK_BARS = 64
@@ -36,7 +36,6 @@ def read_wav_peaks(wav_path: Path, num_bars: int = PEAK_BARS) -> tuple[float, li
     data = wav_path.read_bytes()
     if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
         raise ValueError(f"Unexpected WAV header in {wav_path}")
-    # Parse chunks to locate fmt and data
     offset = 12
     sample_rate = 48000
     channels = 2

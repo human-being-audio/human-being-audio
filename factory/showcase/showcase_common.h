@@ -139,8 +139,8 @@ std::vector<float> renderTractSequence(const fs::path& presetPath, double bpm, i
                                        const std::vector<NoteEvent>& notes,
                                        std::function<void(tf::Params&, tf::Engine&, double prog)> automate);
 
-// Sources Pole Field's and Diptych's clips share (clips_pole_field.cpp): a chord a bar on the lush saw synth, and
-// long held notes, each sounding the given intervals above it.
+// Sources the clips share: a chord a bar on the lush saw synth, and long held notes, each sounding the given
+// intervals above it.
 std::vector<float> renderChordStem(double bpm, int bars, const std::vector<std::array<int, 4>>& chords, double cutoffHz,
                                    double roomWet);
 std::vector<float> renderHeldNotes(double bpm, int bars, const std::vector<NoteEvent>& notes,
