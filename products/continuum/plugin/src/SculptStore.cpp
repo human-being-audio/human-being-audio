@@ -41,7 +41,6 @@ bool readForSculpt(const juce::File& file, double targetSampleRate, std::vector<
         rawR[static_cast<std::size_t>(i)] = std::isfinite(rR[i]) ? std::clamp(rR[i], -100.0f, 100.0f) : 0.0f;
     }
 
-    // Resample cleanly to host sample rate for Giant-FFT Sculpt
     const int outLen = std::clamp(static_cast<int>(std::lround(static_cast<double>(readSamples) * dstSr / srcSr)), 512,
                                   kMaxGiantFftSize);
     resL.assign(static_cast<std::size_t>(outLen), 0.0f);
@@ -220,7 +219,6 @@ bool SculptStore::loadAudioFile(const juce::File& file, double targetSampleRate,
 
     const std::string stem = file.getFileNameWithoutExtension().toStdString();
 
-    // Queue 6x6 minimum-phase User Corpus + Capture B build on worker thread (never stalls DAW UI!)
     const auto cTicket = corpusTicketCounter_.fetch_add(1, std::memory_order_acq_rel) + 1;
     {
         const juce::ScopedLock sl(lock_);

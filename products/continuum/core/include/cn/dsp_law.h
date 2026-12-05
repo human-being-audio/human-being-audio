@@ -45,7 +45,6 @@ inline double filterQFromRes(double res01) noexcept HBA_NONBLOCKING {
     return hba::dsp::kButterworthQ + 9.2 * r * r;
 }
 
-// Exact bilinear LR4 lowpass / highpass responses matching hba::dsp::Lr4Split.
 inline double lr4LowpassMag(double hz, double splitHz, double sr) noexcept {
     const double fc = clampSubSplitHz(splitHz, sr);
     const auto h = svfLp(hz, fc, hba::dsp::kButterworthQ, sr);
@@ -81,8 +80,8 @@ inline double postChainMagDb(double hz, FilterMode mode, double cutoffHz, double
     return 20.0 * std::log10(std::max(std::abs(h), 1.0e-6));
 }
 
-// Analytical group-delay curve preview (in milliseconds) for the Sculpt deck graph.
-// Matches the frequency-slope component of GiantFftSculptor exactly.
+// Preview of the frequency-slope term of the sculptor's group delay, in milliseconds, for the Sculpt deck graph. The
+// sculptor adds amplitude-peak and stereo terms this leaves out.
 inline double sculptFrequencyDelayMs(double hz, SculptMode mode, double delayWarp, double echoRate, double sculptSpread,
                                      double phraseMs) noexcept {
     const double safeHz = std::clamp(hz, 20.0, 20000.0);

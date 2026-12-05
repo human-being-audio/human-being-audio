@@ -107,7 +107,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
         return false;
     }
 
-    // ---- Giant-FFT Sculpt, Capture B, & User Corpus actions ----
     virtual SculptState sculptState() const { return SculptState::idle; }
     virtual std::uint64_t sculptRevision() const { return 0; }
     virtual std::string sculptLabel() const { return "LIVE RING"; }
@@ -122,12 +121,10 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     virtual void clearUserCorpus() {}
     virtual void browseAudioFile() {}
 
-    // ---- Drag-out WAV export ----
     virtual ExportState exportState() const { return ExportState::idle; }
     virtual void bounceExport() {}
     virtual void dragExportedFile() {}
 
-    // ---- Studio kit Model forwarding (implemented in kit_model.cpp) ----
     int paramCount() const final { return static_cast<int>(kParamCount); }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final { return get(static_cast<ParamId>(id)); }

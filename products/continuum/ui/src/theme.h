@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Continuum studio kit theme: near-black optical chrome, crisp ink, and Continuum's luminous
-// citrine-gold light (OKLCH hue 82° — sitting cleanly in the open arc between Livecut 43° and Datum 130°).
+// citrine-gold light (OKLCH hue 82°).
 #pragma once
 
 #include "cn/ui/model.h"
@@ -27,9 +27,10 @@ using hba::kit::Weight;
 
 inline constexpr float kHue = 82.0f;
 
-// The 5 routing stations along the bottom of the stage, plus Motion (Mod 1..6, Matrix, Responses) & Library.
+// The routing stations along the bottom of the stage; Motion and Library are pages beside them.
 enum class Focus { transport = 0, corpus = 1, sculpt = 2, guard = 3, filter = 4, motion = 5, library = 6 };
 inline constexpr int kStationCount = 5;
+static_assert(static_cast<int>(Focus::motion) == kStationCount, "The stations are the Focus values before motion");
 inline constexpr int kResponsesTab = kModCount + 1;
 
 struct Context : hba::kit::Context {

@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Continuum real-time Audio FX engine:
-//  - Engine A: Reassigned 1D Wasserstein Optimal Transport ("Generalized Portamento", DAFx 2019 / 2025)
-//  - Engine B: Concatenation-Driven Live UPOLS Convolution (DAFx 2026 Paper 01) with 6x6 minimum-phase corpus map
-//  - Engine C: Bar-Locked Giant-FFT Time-Sculpture & Group-Delay Reordering (DAFx 2025 + DAFx 2026 Paper 02)
-//  - Mode 4:   Serial Cascade (OT -> Corpus, plus OT-into-Sculpt self-morphing!)
-//  - Guardrails: Exact LR4 Mono Sub Shield, Unity-Sum Transient Bypass, TPT SVF + Bilinear Tilt, True-Peak Limiter
-//  - Modulation: 6 musical-time swung modulators, Env/Centroid/Flux audio followers, MIDI expression, 8 macros, 32
-//  slots
+// Continuum's real-time audio engine:
+//  - Engine A: reassigned 1D Wasserstein optimal transport ("Generalized Portamento", DAFx 2019 / 2025)
+//  - Engine B: concatenation-driven live UPOLS convolution (DAFx 2026 Paper 01) over a 6x6 minimum-phase corpus map
+//  - Engine C: bar-locked Giant-FFT time sculpture and group-delay reordering (DAFx 2025, DAFx 2026 Paper 02)
+//  - Cascade: optimal transport into the corpus, or into the sculpt as self-morphing
+//  - Guardrails: LR4 mono sub shield, unity-sum transient bypass, TPT SVF and bilinear tilt, true-peak limiter
 #pragma once
 
 #include "cn/modulation.h"
@@ -52,16 +50,14 @@ struct TelemetrySnapshot {
     int fftSize = 2048;
     int latencySamples = 3072;
 
-    // Live 64-bin log-Hz spectra (0..1 normalized from -72..0 dBFS)
+    // Log-Hz spectra, 0..1 normalized from -72..0 dBFS
     std::array<float, kSpecBins> specIn{};
     std::array<float, kSpecBins> specTarget{};
     std::array<float, kSpecBins> specOut{};
 
-    // Real-time Optimal Transport geodesic arcs (top mass flows)
     std::array<TransportArc, kMaxTransportArcs> arcs{};
     int arcCount = 0;
 
-    // Live 2D Concatenative Corpus Map state
     float corpusManualX = 0.48f;
     float corpusManualY = 0.32f;
     float corpusTrackedX = 0.5f;
@@ -72,15 +68,12 @@ struct TelemetrySnapshot {
     std::array<float, kCorpusWavePreview> kernelWave{};
     std::array<float, kSpecBins> kernelMag{};
 
-    // Giant-FFT Sculpt playback & capture ring status
     bool hasSculpt = false;
     float playheadNorm = 0.0f;
     float phraseMs = 2790.0f;
 
-    // Producer guardrail live readouts
     float subCorr = 1.0f;
 
-    // Live modulation state for honest UI live dots & source glow
     std::array<float, kModCount> modPhases{};
     std::array<float, kModSourceCount> sourceValues{};
     std::array<float, kModDestCount> playedDests{};
@@ -111,12 +104,10 @@ class Engine {
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
-    // Off-audio-thread preparation: configures FFT size (1024 or 2048), builds all 8 minimum-phase
-    // built-in corpus worlds, allocates capture ring and exact delay lines.
+    // Off the audio thread: builds the built-in corpus worlds and allocates the capture ring and delay lines.
     void prepare(double sampleRate, int maxBlockSize, int fftSize = 2048);
     void reset() noexcept HBA_NONBLOCKING;
 
-    // MIDI expression & pitch-targeted internal Optimal Transport bank
     void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
     void setPitchBend(float semitones) noexcept HBA_NONBLOCKING;
@@ -127,7 +118,8 @@ class Engine {
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
 
-    // Lock-free publishing from worker/UI thread (uses hba::dsp::SampleExchange — zero audio-thread alloc/free!)
+    // Lock-free publishing from a worker or UI thread: the audio thread never allocates or frees
+    // (hba::dsp::SampleExchange).
     void publishSculpt(SculptHandle handle);
     void publishUserCorpus(CorpusHandle handle);
     void clearUserCorpus();
@@ -140,7 +132,7 @@ class Engine {
     // Call from UI/worker thread only (not real-time path).
     bool copyCaptureRing(int numSamples, std::vector<float>& outL, std::vector<float>& outR) const;
 
-    // Real-time zero-allocation audio processing. `scLeft`/`scRight` may be nullptr if sidechain bus is absent.
+    // `scLeft`/`scRight` may be nullptr if the sidechain bus is absent.
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
                  const float* scLeft = nullptr, const float* scRight = nullptr) noexcept HBA_NONBLOCKING;
 
@@ -148,11 +140,9 @@ class Engine {
     int fftSize() const noexcept HBA_NONBLOCKING;
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
-    // Synthesizes a built-in audition stem offline (exact same stems used in real-time AuditionLoop).
     static void renderAuditionStem(AuditionLoop loop, double sampleRate, double bpm, int numSamples,
                                    std::vector<float>& outL, std::vector<float>& outR);
 
-    // Offline renderer (for cn-render CLI, macro_audit.py, preset fingerprints, and drag-out WAV export).
     static bool renderOffline(const Params& params, const ModRoutes& routes, const ModCurves& curves, double sampleRate,
                               double bpm, int bars, const float* inLeft, const float* inRight, int inLen,
                               const float* scLeft, const float* scRight, int scLen, const SculptBuffer* sculptBuf,

@@ -171,7 +171,6 @@ CorpusGrain buildPartitionedGrain(const std::vector<double>& irLIn, const std::v
     }
     toMinimumPhase(mono);
 
-    // Measure spectral centroid & flatness from minimum-phase kernel FFT
     const int measN = nextPow2(std::min(totalIrLen, 4096));
     std::vector<std::complex<double>> measBuf(static_cast<std::size_t>(measN), {0.0, 0.0});
     for (int i = 0; i < std::min(totalIrLen, measN); ++i)
@@ -277,7 +276,6 @@ CorpusGrain buildPartitionedGrain(const std::vector<double>& irLIn, const std::v
         }
     }
 
-    // Build waveform preview (first ~60 ms) and 64-bin log-Hz magnitude preview for the UI
     const int previewLen = std::min(totalIrLen, static_cast<int>(sampleRate * 0.08));
     float maxWave = 1.0e-5f;
     for (int i = 0; i < kCorpusWavePreview; ++i) {
@@ -312,7 +310,6 @@ void complexFft(std::vector<std::complex<double>>& data, bool inverse) {
     if (n <= 1)
         return;
 
-    // Bit-reversal permutation
     for (std::size_t i = 1, j = 0; i < n; ++i) {
         std::size_t bit = n >> 1;
         for (; j & bit; bit >>= 1)
@@ -473,7 +470,6 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
         maxMag = std::max(maxMag, m);
     }
 
-    // Fast moving average over +/- 32 bins for spectral prominence detection
     std::vector<double> env(static_cast<std::size_t>(bins), 0.0);
     constexpr int kEnvRadius = 32;
     double runSum = 0.0;
@@ -493,14 +489,12 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
     const double logSpan = std::max(0.1, maxLog - minLog);
     const double binToHz = sr / static_cast<double>(n);
 
-    // Phase modification across all Giant-FFT bins [0..N/2]
     double accPhaseL = 0.0;
     double accPhaseR = 0.0;
     double smoothRandL = 0.0;
     double smoothRandR = 0.0;
     const double randAlpha = 0.002 + 0.08 * spread * spread;
 
-    // Collect top visual shift markers for UI overlay
     struct MarkerCandidate {
         float freqNorm;
         float shiftNorm;
@@ -600,7 +594,6 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
             const double rR = (deterministicHash(uk * 2246822519u + 73u) * 2.0 - 1.0) * kPi;
             smoothRandL += randAlpha * (rL - smoothRandL);
             smoothRandR += randAlpha * (rR - smoothRandR);
-            // Smooth angular blend using complex phase interpolation
             const double targetL = (1.0 - spread) * smoothRandL + spread * rL;
             const double targetR = hz > 140.0 ? ((1.0 - spread) * smoothRandR + spread * rR) : targetL;
             const double dL = std::atan2(std::sin(targetL - phiL), std::cos(targetL - phiL));
@@ -704,7 +697,6 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
         out.right[static_cast<std::size_t>(i)] = static_cast<float>(r);
     }
 
-    // Populate metadata & visual telemetry
     out.length = phraseLen;
     out.fftSize = n;
     out.sampleRate = sr;
@@ -791,7 +783,6 @@ CorpusBank buildBuiltinCorpus(CorpusWorld world, int fftSize, double sampleRate)
                 irR[static_cast<std::size_t>(i)] += body;
             }
 
-            // Modal synthesis for the cell's physical body
             for (int m = 0; m < 8; ++m) {
                 const double modeRatio = std::pow(ratios[static_cast<std::size_t>(m)], inharmWarp);
                 const double freqL = std::clamp(baseHz * modeRatio, 55.0, 0.42 * bank.sampleRate);
@@ -802,7 +793,6 @@ CorpusBank buildBuiltinCorpus(CorpusWorld world, int fftSize, double sampleRate)
                 const double ph0L = deterministicHash(seedBase + static_cast<std::uint32_t>(m * 31)) * kTwoPi;
                 const double ph0R = deterministicHash(seedBase + static_cast<std::uint32_t>(m * 37 + 5)) * kTwoPi;
 
-                // Optional spring chirp for Springs world
                 const double chirpRate = world == CorpusWorld::springs ? (1.0 - 0.18 * (m + 1) / 8.0) : 1.0;
 
                 for (int i = 0; i < irLen; ++i) {
@@ -866,7 +856,6 @@ CorpusBank buildUserCorpusFromPcm(const float* left, const float* right, int num
         pcmR[static_cast<std::size_t>(i)] = sanitizePcm(rPtr[idx0]) * (1.0 - frac) + sanitizePcm(rPtr[idx1]) * frac;
     }
 
-    // Slice into up to 72 overlapping candidate grains and extract (brightness, roughness)
     const int partLen = fftSize / 2;
     const int grainLen = std::min(kCorpusPartitions * partLen, std::max(512, static_cast<int>(dstSr * 0.22)));
     struct Candidate {

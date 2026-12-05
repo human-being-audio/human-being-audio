@@ -19,7 +19,7 @@ const juce::Identifier kCaptureBpm{"ContinuumCaptureBpm"};
 const juce::Identifier kCaptureBars{"ContinuumCaptureBars"};
 const juce::Identifier kCaptureStem{"ContinuumCaptureStem"};
 
-// The samples a capture of `bars` holds at `bpm`: what triggerCaptureSculpt takes and a stem restore renders.
+// The samples a capture of `bars` holds at `bpm`.
 int captureSamples(int bars, double bpm, double sampleRate) {
     return std::clamp(static_cast<int>(std::lround(static_cast<double>(bars) * 4.0 * (60.0 / bpm) * sampleRate)), 512,
                       kMaxGiantFftSize);
@@ -127,7 +127,7 @@ void PluginProcessor::servicePendingTasks() {
                 loadAudioFile(f);
         }
         // A sculpture captured from the input comes back from the WAV written at capture, one of the built-in stem
-        // by rendering the stem again; without the WAV, as before.
+        // by rendering the stem again.
         if (capture.path.isNotEmpty() || capture.stem >= 0)
             restoreCapture(capture);
     }

@@ -59,7 +59,7 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
         const auto& v = context.model.visuals();
         return hba::kit::TopBarConfig::Meter{v.peakDbLeft, v.peakDbRight, v.gainReductionDb};
     };
-    // Exact vector mark matching brand/build.py (two poles, sweeping OT geodesic, conjugate mirror, midpoint ring)
+    // The brand mark (brand/build.py) as vector: poles, geodesic, conjugate mirror and midpoint ring
     config.drawMark = [&context](visage::Canvas& canvas, float cx, float cy, float scale) {
         const float k = 20.0f * scale / 334.0f;
         const float ox = cx - 167.0f * k;
@@ -82,17 +82,13 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
             canvas.setColor(col);
             canvas.stroke(p, 0.0f, 0.0f, w, h, strokeW * k, visage::Path::Join::Round, visage::Path::EndCap::Round);
         };
-        // Stepped-back conjugate mirror arc
         drawArc(42.0f, 106.0f, 120.0f, 106.0f, 214.0f, 228.0f, 292.0f, 228.0f, 24.0f, context.theme.inkA(0.45f));
-        // Primary Optimal Transport geodesic arc
         drawArc(42.0f, 246.0f, 122.0f, 246.0f, 212.0f, 88.0f, 292.0f, 88.0f, 30.0f, context.theme.inkA(0.95f));
-        // Source & target poles
         const float rPole = 26.0f * k;
         canvas.setColor(context.theme.inkA(0.55f));
         canvas.circle(ox + 42.0f * k - rPole, oy + 246.0f * k - rPole, 2.0f * rPole);
         canvas.setColor(context.theme.accentA(0.95f));
         canvas.circle(ox + 292.0f * k - rPole, oy + 88.0f * k - rPole, 2.0f * rPole);
-        // Midpoint bead ring
         const float rBead = 34.0f * k;
         canvas.setColor(context.theme.bg);
         canvas.circle(ox + 167.0f * k - rBead, oy + 167.0f * k - rBead, 2.0f * rBead);

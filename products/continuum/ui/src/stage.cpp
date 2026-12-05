@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Continuum Stage (411 px): adaptive hero optical chamber for all 4 modes:
-//  - Transport / Cascade: Live dual A/B spectrum + real-time Optimal Transport geodesic arcs & gliding beads
-//  - Corpus: Interactive 6x6 perceptual map (Brightness x Roughness) + live feature tether + kernel scope
-//  - Sculpt: Giant-FFT Time-Sculpture spectrogram heatmap + group-delay displacement arrows + bar-locked playhead
-// Plus top-right SourceStrip, mode/action bar, bottom-right DragOut WAV corner, and 5 station plates.
+// Continuum's stage: the hero chamber, which draws a view for the active engine mode, with the source strip, the
+// mode and action bar, the WAV drag-out corner and the station plates around it.
+//  - Transport and Cascade: the A and B spectra with the optimal transport geodesic arcs and gliding beads
+//  - Corpus: the 6x6 perceptual map (Brightness x Roughness) with the live feature tether and kernel scope
+//  - Sculpt: the spectrogram heatmap with group-delay displacement arrows and the bar-locked playhead
 #include "panels.h"
 
 #include "cn/dsp_law.h"
@@ -94,7 +94,6 @@ class HeroCanvas final : public Panel {
         const float h = height();
         const float r = context_.px(6.0f);
 
-        // Obsidian optical chamber surface
         canvas.setColor(0xff0b0b0eu);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
         canvas.setColor(t.inkA(0.09f));
@@ -152,7 +151,6 @@ class HeroCanvas final : public Panel {
         return ParamId::transportShift;
     }
 
-    // VIEW A: Reassigned 1D Optimal Transport Geodesic Field (+ Cascade badge)
     void drawTransportView(visage::Canvas& canvas, float w, float h, bool isCascade) {
         const auto& t = context_.theme;
         const auto& v = context_.model.visuals();
@@ -168,7 +166,6 @@ class HeroCanvas final : public Panel {
         const float subSplit = context_.model.effective(ParamId::subSplit);
         const bool subOn = context_.model.get(ParamId::subShield) >= 0.5f;
 
-        // Subtle vertical log-frequency grid lines & labels
         static constexpr std::array<float, 6> kGridHz{50.0f, 120.0f, 400.0f, 1000.0f, 4000.0f, 12000.0f};
         static constexpr std::array<const char*, 6> kGridLbl{"50", "120", "400", "1k", "4k", "12k"};
         for (std::size_t i = 0; i < kGridHz.size(); ++i) {
@@ -178,7 +175,6 @@ class HeroCanvas final : public Panel {
                  context_.px(10.0f), 0.34f);
         }
 
-        // Protected LR4 Mono Sub Shield zone
         if (subOn) {
             const float sx = padL + logHzToNorm(subSplit, v.sampleRate) * pw;
             canvas.setColor(t.inkA(0.035f));
@@ -188,7 +184,6 @@ class HeroCanvas final : public Panel {
                  0.42f);
         }
 
-        // Draw Source A (ink hairline), Target B (stepped-back contour), and Morphed Output (luminous citrine)
         const auto drawSpectrumCurve = [&](const std::array<float, TelemetrySnapshot::kSpecBins>& spec,
                                            unsigned strokeCol, unsigned fillCol, float strokeW, bool fill) {
             visage::Path path;
@@ -218,7 +213,6 @@ class HeroCanvas final : public Panel {
         drawSpectrumCurve(v.specIn, t.inkA(0.48f), t.inkA(0.05f), 1.25f, true);
         drawSpectrumCurve(v.specOut, t.accentA(0.92f), t.accentA(0.11f), 1.9f, true);
 
-        // Draw real-time Optimal Transport Geodesic Arcs curving between Source A & Target B peaks!
         const float ySrc = padT + ph * 0.88f;
         const float yDst = padT + ph * 0.22f;
         const float yCur = lerp(ySrc, yDst, morph);
@@ -247,7 +241,6 @@ class HeroCanvas final : public Panel {
             canvas.stroke(p, 0.0f, 0.0f, w, h, context_.px(0.9f + 1.1f * arc.mass), visage::Path::Join::Round,
                           visage::Path::EndCap::Round);
 
-            // Gliding mass bead riding the geodesic at exact morph position!
             const float rad = context_.px(2.4f + 2.8f * arc.mass);
             canvas.setColor(t.accentA(0.22f * arc.mass));
             canvas.circle(xc - rad * 2.2f, yCur - rad * 2.2f, rad * 4.4f);
@@ -255,7 +248,6 @@ class HeroCanvas final : public Panel {
             canvas.circle(xc - rad, yCur - rad, rad * 2.0f);
         }
 
-        // Interactive crosshair showing draggable (Morph x Pitch Shift) position
         const float handleX = padL + std::clamp(morph, 0.0f, 1.0f) * pw;
         const float handleY = padT + (1.0f - (shiftSt + 24.0f) / 48.0f) * ph;
         vline(canvas, handleX, padT, ph, 1.0f, t.accentA(0.28f));
@@ -266,7 +258,6 @@ class HeroCanvas final : public Panel {
         canvas.setColor(t.accentA(0.96f));
         canvas.ring(handleX - hr, handleY - hr, hr * 2.0f, context_.px(2.0f));
 
-        // Clean top telemetry header inside chamber
         const int srcIdx = std::clamp(choiceInt(context_.model, ParamId::targetSource), 0, 3);
         const std::string srcName = std::string(kTargetSourceChoices[static_cast<std::size_t>(srcIdx)]);
         const std::string bankName = std::string(kTargetBankChoices[static_cast<std::size_t>(
@@ -284,7 +275,6 @@ class HeroCanvas final : public Panel {
         caps(canvas, context_, hdr, padL, context_.px(10.0f), context_.px(11.0f), 0.72f);
     }
 
-    // VIEW B: Concatenation-Driven Live Convolution 6x6 Perceptual Map + Kernel Scope
     void drawCorpusView(visage::Canvas& canvas, float w, float h) {
         const auto& t = context_.theme;
         const auto& v = context_.model.visuals();
@@ -296,7 +286,6 @@ class HeroCanvas final : public Panel {
         const float sideX = pad + mapW + pad;
         const float sideW = std::max(10.0f, w - sideX - pad);
 
-        // 6x6 perceptual grid lines
         for (int i = 0; i < kCorpusGridSize; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kCorpusGridSize - 1);
             const float x = pad + u * mapW;
@@ -305,7 +294,6 @@ class HeroCanvas final : public Panel {
             hline(canvas, pad, y, mapW, 1.0f, t.inkA(0.06f));
         }
 
-        // Draw all 36 minimum-phase corpus nodes; active 2x2 bilinear neighborhood glows in citrine!
         for (int gy = 0; gy < kCorpusGridSize; ++gy) {
             const float ny = static_cast<float>(gy) / static_cast<float>(kCorpusGridSize - 1);
             const float py = top + (1.0f - ny) * mapH;
@@ -326,7 +314,6 @@ class HeroCanvas final : public Panel {
             }
         }
 
-        // Manual cursor, live tracked input feature halo, and effective convolution position tether
         const float mx = pad + v.corpusManualX * mapW;
         const float my = top + (1.0f - v.corpusManualY) * mapH;
         const float tx = pad + v.corpusTrackedX * mapW;
@@ -348,13 +335,11 @@ class HeroCanvas final : public Panel {
         canvas.setColor(t.accentA(0.98f));
         canvas.ring(ex - er, ey - er, er * 2.0f, context_.px(2.2f));
 
-        // Axis captions
         caps(canvas, context_, "BRIGHTNESS  (CENTROID)  \xe2\x86\x92", pad, top + mapH + context_.px(6.0f),
              context_.px(10.0f), 0.42f);
         caps(canvas, context_, "ROUGHNESS", pad + mapW - context_.px(68.0f), top + context_.px(4.0f), context_.px(9.5f),
              0.42f);
 
-        // Right sub-panel: Active Minimum-Phase Kernel Waveform & Magnitude Spectrum
         const float waveH = mapH * 0.46f;
         const float magTop = top + waveH + context_.px(14.0f);
         const float magH = mapH - waveH - context_.px(14.0f);
@@ -405,7 +390,6 @@ class HeroCanvas final : public Panel {
         caps(canvas, context_, hdr, pad, context_.px(10.0f), context_.px(11.0f), 0.72f);
     }
 
-    // VIEW C: Giant-FFT Time-Sculpture Spectrogram Heatmap + Group-Delay Arrows + Playhead
     void drawSculptView(visage::Canvas& canvas, float w, float h) {
         const auto& t = context_.theme;
         const auto& v = context_.model.visuals();
@@ -420,7 +404,6 @@ class HeroCanvas final : public Panel {
         const float cellW = pw / static_cast<float>(kSculptHeatCols);
         const float cellH = ph / static_cast<float>(kSculptHeatRows);
 
-        // Render 64x40 real measured Giant-FFT spectrogram heat map (obsidian -> ink -> luminous citrine)
         for (int col = 0; col < kSculptHeatCols; ++col) {
             const float x = padL + static_cast<float>(col) * cellW;
             for (int row = 0; row < kSculptHeatRows; ++row) {
@@ -436,7 +419,6 @@ class HeroCanvas final : public Panel {
             }
         }
 
-        // Beat / bar grid overlay matching actual Capture Length (1, 2, or 4 bars)
         const int capChoice = choiceInt(context_.model, ParamId::captureBars);
         const int bars = capChoice == 0 ? 1 : (capChoice == 1 ? 2 : 4);
         const int divs = std::max(4, bars * 4);
@@ -446,7 +428,6 @@ class HeroCanvas final : public Panel {
             vline(canvas, gx, padT, ph, 1.0f, t.inkA(isBar ? 0.18f : 0.06f));
         }
 
-        // Group-delay displacement vectors showing where spectral energy actually moved in time!
         const auto shifts = context_.model.sculptShifts();
         const int sc = context_.model.sculptShiftCount();
         for (int i = 0; i < sc; ++i) {
@@ -460,7 +441,6 @@ class HeroCanvas final : public Panel {
             canvas.circle(x1 - dr, y - dr, dr * 2.0f);
         }
 
-        // Bar-locked engine playhead
         if (v.hasSculpt) {
             const float px = padL + std::clamp(v.playheadNorm, 0.0f, 1.0f) * pw;
             vline(canvas, px, padT, ph, context_.px(1.8f), t.inkA(0.92f));
@@ -483,7 +463,6 @@ class HeroCanvas final : public Panel {
     int lastPadView_ = -1;
 };
 
-// Bottom Station Plate along the stage dock
 class StationPlate final : public Panel {
   public:
     StationPlate(Context& ctx, Focus target, std::string title, std::function<std::string()> detail,
@@ -544,7 +523,6 @@ class StationPlate final : public Panel {
             hline(canvas, context_.px(10.0f), h - context_.px(2.0f), w - context_.px(20.0f), context_.px(2.0f),
                   t.accentA(0.95f));
 
-        // Active engine status dot
         if (eng) {
             const float d = context_.px(5.5f);
             canvas.setColor(t.accentA(0.92f));
@@ -599,7 +577,6 @@ class Stage final : public Panel {
         addChild(&hero_);
         addChild(&dragOut_);
 
-        // 5 routing stations + Motion
         stations_.push_back(std::make_unique<StationPlate>(
             ctx, Focus::transport, "TRANSPORT",
             [this] {

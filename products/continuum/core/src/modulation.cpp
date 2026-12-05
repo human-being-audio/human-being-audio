@@ -18,12 +18,10 @@ ModRoutes defaultRoutes() noexcept {
     using S = ModSource;
     using P = ParamId;
     const std::array<ModRoute, 22> list{{
-        // Default modulators & audio-reactive routes (leaves 10 free matrix slots for user patching)
         route(S::mod1, P::morph, 0.24f),
         route(S::mod2, P::corpusX, 0.30f),
         route(S::centroid, P::filterHz, 0.22f),
         route(S::flux, P::stereoDecor, 0.35f),
-        // Eight musical default macros (Macro 1..8)
         route(S::macro1, P::morph, 0.72f),
         route(S::macro1, P::otSharpness, 0.32f),
         route(S::macro2, P::transportShift, 0.50f),
@@ -43,6 +41,8 @@ ModRoutes defaultRoutes() noexcept {
         route(S::macro8, P::feedback, 0.30f),
         route(S::macro8, P::outputGain, -0.08f),
     }};
+    static_assert(std::tuple_size_v<decltype(list)> + 10 <= kModSlotCount,
+                  "Default routes leave 10 matrix slots free for the player's own patching");
     ModRoutes routes{};
     std::copy(list.begin(), list.end(), routes.begin());
     return routes;

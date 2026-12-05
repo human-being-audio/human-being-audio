@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Canonical macro & route author for Continuum's 36 factory presets.
+"""Canonical macro & route author for Continuum's factory presets.
 
 Reads each preset's resting parameter state, preserves its non-macro expressive routes
 (Mod 1..6, Env, Centroid, Flux, MIDI), and assigns 8 bespoke, non-clamping, level-safe
@@ -190,12 +190,10 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
             route("Macro 6", "toneTilt", 0.28 if f_dir > 0 else -0.28),
         ]
 
-        # M7: Tilt
         n7, r7 = build_tilt_routes("Macro 7", preset)
         names.append(n7)
         routes += r7
 
-        # M8: Space / Narrow
         n8, r8 = build_space_routes("Macro 8", preset)
         names.append(n8)
         routes += r8
@@ -234,7 +232,6 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
         if float(preset.get("outputGain", 0.0)) > 1.0:
             routes.append(route("Macro 4", "outputGain", -0.18))
 
-        # M5: Filter
         n5, r5 = build_filter_routes("Macro 5", preset)
         names.append(n5)
         routes += r5
@@ -255,12 +252,10 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
                 route("Macro 6", "outputGain", -0.14),
             ]
 
-        # M7: Tilt
         n7, r7 = build_tilt_routes("Macro 7", preset)
         names.append(n7)
         routes += r7
 
-        # M8: Space / Narrow
         n8, r8 = build_space_routes("Macro 8", preset)
         names.append(n8)
         routes += r8
@@ -332,7 +327,6 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
         names.append("Scrub")
         routes += [route("Macro 4", "sculptPos", 0.78), route("Macro 4", "morph", -0.38)]
 
-        # M5: Filter / Highpass
         n5, r5 = build_filter_routes("Macro 5", preset)
         names.append(n5)
         routes += r5
@@ -352,22 +346,18 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
         names.append(n7)
         routes += r7
 
-        # M8: Space / Narrow
         n8, r8 = build_space_routes("Macro 8", preset, allow_mix=True)
         names.append(n8)
         routes += r8
 
     else:  # Cascade (OT -> Corpus + optional Sculpt self-target)
-        # M1: Morph
         names.append("Morph")
         routes += [route("Macro 1", "morph", -min(0.78, morph)), route("Macro 1", "toneTilt", 0.25)]
 
-        # M2: Cascade Balance
         names.append("Cascade")
         c_dir = non_clamping_dir(cbal, 0.0, 1.0, 1.0, 0.82)
         routes += [route("Macro 2", "cascadeBalance", c_dir), route("Macro 2", "kernelLen", -0.65 if klen > 110.0 else 0.72)]
 
-        # M3: Glide
         names.append("Glide")
         g_dir = -0.65 if shift >= 5.0 else 0.55
         routes += [route("Macro 3", "transportShift", g_dir), route("Macro 3", "phaseCoherence", -0.35)]
@@ -383,12 +373,10 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
             route("Macro 4", "outputGain", -0.08 if cx_dir < 0 else -0.04),
         ]
 
-        # M5: Filter
         n5, r5 = build_filter_routes("Macro 5", preset)
         names.append(n5)
         routes += r5
 
-        # M6: Bloom
         names.append("Bloom")
         fb_dir = -min(0.70, fb / 0.85) if fb >= 0.30 else min(0.74, (0.85 - fb) / 0.85)
         routes += [
@@ -397,12 +385,10 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
             route("Macro 6", "outputGain", -0.10 if fb_dir > 0 else 0.06),
         ]
 
-        # M7: Tilt
         n7, r7 = build_tilt_routes("Macro 7", preset)
         names.append(n7)
         routes += r7
 
-        # M8: Space / Narrow
         n8, r8 = build_space_routes("Macro 8", preset)
         names.append(n8)
         routes += r8

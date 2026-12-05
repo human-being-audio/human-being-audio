@@ -16,8 +16,10 @@
 
 namespace cn {
 
+// Automatable parameters sit in banks of eight, one Push or Live Configure page each: macros; morph and transport;
+// corpus and stereo; sculpture and motion; post-filter and dynamics; modes and toggles. The non-automatable setup,
+// audition and modulator parameters follow.
 enum class ParamId : std::uint8_t {
-    // Bank 1 (0..7): Eight assignable macros first (Push / Ableton Live Bank 1).
     macro1,
     macro2,
     macro3,
@@ -27,7 +29,6 @@ enum class ParamId : std::uint8_t {
     macro7,
     macro8,
 
-    // Bank 2 (8..15): Core Morph & Reassigned 1D Optimal Transport
     morph,
     transportShift,
     phaseCoherence,
@@ -37,7 +38,6 @@ enum class ParamId : std::uint8_t {
     feedback,
     mix,
 
-    // Bank 3 (16..23): Concatenation-Driven Live Convolution & Stereo
     corpusX,
     corpusY,
     corpusFollow,
@@ -47,7 +47,6 @@ enum class ParamId : std::uint8_t {
     stereoDecor,
     outputGain,
 
-    // Bank 4 (24..31): Giant-FFT Time Sculpture & Motion Master
     delayWarp,
     echoRate,
     sculptSpread,
@@ -57,7 +56,6 @@ enum class ParamId : std::uint8_t {
     sculptSync,
     motion,
 
-    // Bank 5 (32..39): Producer Guardrails, Post-Filter & Dynamics
     subSplit,
     transientBypass,
     transientSens,
@@ -67,7 +65,6 @@ enum class ParamId : std::uint8_t {
     width,
     ceiling,
 
-    // Bank 6 (40..47): Engine Modes, Targets & Toggles (48 automatable = 6 full banks of 8 <= 64)
     engineMode,
     targetSource,
     targetBank,
@@ -77,12 +74,10 @@ enum class ParamId : std::uint8_t {
     subShield,
     limit,
 
-    // Non-automatable setup & audition controls
     captureBars,
     quality,
     auditionLoop,
 
-    // Six unified studio modulators (Sync, Retrig, Envelope, Free, Free R; 14 fields each, contiguous).
     mod1On,
     mod1Mode,
     mod1Rate,
@@ -271,7 +266,6 @@ inline constexpr std::array<std::string_view, 7> kModRatioChoices = hba::dsp::kL
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
 enum class Unit : std::uint8_t { none, percent, ms, degrees, dB, hz, semitones, speed, cycles };
-// How a route moves a parameter: the shared matrix's scales (hba/core/modulation.h).
 using hba::core::ModScale;
 
 struct ParamSpec {
@@ -342,7 +336,6 @@ constexpr ParamSpec pick(std::string_view key, std::string_view name, const std:
         detail::pick("mod" #n "Ratio", "Mod " #n " Ratio", kModRatioChoices, 3, false)
 
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{
-    // Bank 1 (0..7): Macros
     detail::cont("macro1", "Macro 1", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
     detail::cont("macro2", "Macro 2", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
     detail::cont("macro3", "Macro 3", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
@@ -352,7 +345,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("macro7", "Macro 7", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
     detail::cont("macro8", "Macro 8", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
 
-    // Bank 2 (8..15): Core Morph & Optimal Transport
     detail::cont("morph", "Morph", 0.0f, 1.0f, 0.65f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("transportShift", "Pitch Shift", -24.0f, 24.0f, 0.0f, 1.0f, Unit::semitones, true, ModScale::linear,
                  24.0f),
@@ -363,7 +355,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("feedback", "Bloom", 0.0f, 0.85f, 0.14f, 1.0f, Unit::percent, true, ModScale::linear, 0.85f),
     detail::cont("mix", "Mix", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
 
-    // Bank 3 (16..23): Concatenative Corpus & Stereo
     detail::cont("corpusX", "Brightness", 0.0f, 1.0f, 0.48f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("corpusY", "Roughness", 0.0f, 1.0f, 0.32f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("corpusFollow", "Auto-Track", 0.0f, 1.0f, 0.28f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
@@ -373,7 +364,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("stereoDecor", "Decorrelate", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("outputGain", "Output", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
 
-    // Bank 4 (24..31): Giant-FFT Time Sculpture & Motion
     detail::cont("delayWarp", "Time Warp", -1.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.6f),
     detail::cont("echoRate", "Echo Div", 1.0f, 16.0f, 4.0f, 0.65f, Unit::cycles, true, ModScale::linear, 8.0f),
     detail::cont("sculptSpread", "Dispersion", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
@@ -383,7 +373,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::tog("sculptSync", "Bar Sync", true, true),
     detail::cont("motion", "Motion", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
 
-    // Bank 5 (32..39): Producer Guardrails, Post-Filter & Dynamics
     detail::cont("subSplit", "Mono Below", 40.0f, 200.0f, 95.0f, 0.0f, Unit::hz, true, ModScale::octaves, 1.5f),
     detail::cont("transientBypass", "Trans Bypass", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true, ModScale::linear,
                  1.0f),
@@ -394,7 +383,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::cont("width", "Width", 0.0f, 2.0f, 1.12f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("ceiling", "Ceiling", -12.0f, 0.0f, -0.3f, 1.0f, Unit::dB, true, ModScale::none),
 
-    // Bank 6 (40..47): Engine Modes, Targets & Toggles
     detail::pick("engineMode", "Engine", kEngineModeChoices, 0, true),
     detail::pick("targetSource", "Target", kTargetSourceChoices, 0, true),
     detail::pick("targetBank", "Target Bank", kTargetBankChoices, 0, true),
@@ -404,12 +392,10 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::tog("subShield", "Sub Shield", true, true),
     detail::tog("limit", "Limiter", true, true),
 
-    // Non-automatable setup & audition
     detail::pick("captureBars", "Capture Len", kCaptureBarChoices, 1, false),
     detail::pick("quality", "Quality", kQualityChoices, 1, false),
     detail::pick("auditionLoop", "Audition", kAuditionLoopChoices, 0, false),
 
-    // Six modulators (contiguous)
     CN_MOD_SPECS(1, true, 5, 0.45f, 0, 1.2f),
     CN_MOD_SPECS(2, true, 6, 0.35f, 1, 2.4f),
     CN_MOD_SPECS(3, false, 4, 0.50f, 3, 0.5f),
@@ -432,6 +418,15 @@ static_assert(kAutomatableParamCount == 48, "Continuum ships 6 exact banks of 8 
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7,
               "Macros 1-8 must occupy host slots 0-7");
 static_assert(static_cast<int>(ParamId::mod2On) - static_cast<int>(ParamId::mod1On) == kModStride);
+static_assert(static_cast<int>(ModField::ratio) + 1 == kModStride &&
+                  static_cast<int>(ParamId::count) - static_cast<int>(ParamId::mod1On) == kModCount * kModStride,
+              "Each modulator is kModStride contiguous parameters in ModField order, and the six end the table");
+static_assert(
+    static_cast<int>(ParamId::morph) == 8 && static_cast<int>(ParamId::corpusX) == 16 &&
+        static_cast<int>(ParamId::delayWarp) == 24 && static_cast<int>(ParamId::subSplit) == 32 &&
+        static_cast<int>(ParamId::engineMode) == 40 && static_cast<int>(ParamId::captureBars) == 48,
+    "Automatable parameters sit in banks of eight, so every bank must start on a multiple of eight; move whole "
+    "banks, not single parameters");
 
 constexpr const ParamSpec& spec(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }
 

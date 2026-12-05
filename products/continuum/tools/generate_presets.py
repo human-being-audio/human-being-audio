@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Continuum's 36 flagship factory presets with curated per-preset macros and routes."""
+"""Generate Continuum's flagship factory presets with curated per-preset macros and routes."""
 from __future__ import annotations
 
 import json
@@ -135,7 +135,6 @@ def cascade_macros(bal_dir: float = 0.65) -> tuple[list[str], list[dict]]:
 
 
 PRESETS = [
-    # --- TRANSPORT (10) ---
     ("01-geodesic-choir", "Geodesic Choir", "Transport",
      {"engineMode": "Transport", "targetSource": "Internal", "targetBank": "Glass Choir",
       "morph": 0.74, "phaseCoherence": 0.84, "otSharpness": 0.55, "otFormant": 0.22, "feedback": 0.22,
@@ -196,7 +195,6 @@ PRESETS = [
       "subSplit": 90.0, "transientBypass": 0.42, "toneTilt": 0.8, "width": 1.22},
      transport_macros(0.50, -0.75), [r("Mod 2", "morph", 0.15), r("Centroid", "width", 0.22)]),
 
-    # --- CORPUS (9) ---
     ("11-metallic-plate-tracker", "Metallic Plate Tracker", "Corpus",
      {"engineMode": "Corpus", "corpusWorld": "Metals", "morph": 0.84, "corpusX": 0.56, "corpusY": 0.36,
       "corpusFollow": 0.52, "kernelLen": 95.0, "corpusDamp": 0.28, "subSplit": 90.0, "transientBypass": 0.48,
@@ -251,7 +249,6 @@ PRESETS = [
       "outputGain": 2.5, "width": 1.20},
      corpus_macros(-0.62, -0.58), [r("Flux", "morph", 0.24), r("Centroid", "corpusY", 0.20)]),
 
-    # --- SCULPT (9) ---
     ("20-palindromic-break-mirror", "Palindromic Break Mirror", "Sculpt",
      {"engineMode": "Sculpt", "sculptMode": "Palindrome", "morph": 0.92, "delayWarp": 0.95, "sculptSpread": 0.55,
       "sculptAmpWeight": 0.50, "subSplit": 85.0, "transientBypass": 0.20, "width": 1.28, "autoCapture": True},
@@ -304,7 +301,6 @@ PRESETS = [
       "width": 1.56, "autoCapture": True},
      sculpt_macros(-0.88), [r("Mod 1", "filterHz", 0.34), r("Mod 2", "width", 0.26)]),
 
-    # --- CASCADE (8 — The 200-Point Fusion Mode!) ---
     ("29-self-ghost-cathedral", "Self Ghost Cathedral", "Cascade",
      {"engineMode": "Cascade", "targetSource": "Sculpt", "sculptMode": "Spectral Echo", "corpusWorld": "Glass",
       "morph": 0.78, "cascadeBalance": 0.55, "phaseCoherence": 0.80, "delayWarp": 0.78, "echoRate": 8.0,

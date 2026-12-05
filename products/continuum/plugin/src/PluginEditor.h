@@ -9,6 +9,9 @@
 
 namespace cn {
 
+inline constexpr float kLogotypeWidth = 1779.42f;
+inline constexpr float kLogotypeHeight = 334.0f;
+
 class PluginEditor final : public hba::host::StudioPluginEditor<PluginProcessor, PluginModel, ui::Editor>,
                            public juce::FileDragAndDropTarget {
   public:
