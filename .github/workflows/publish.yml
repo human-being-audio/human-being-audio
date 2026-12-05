@@ -75,10 +75,16 @@ jobs:
           done
           if ((${#pending[@]} == 0)); then exit 0; fi
           target=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)
+          # A draft built before the repository moved to the organization (December 4, 2026) was
+          # attested under its former name, and GitHub keeps those attestations with the former owner.
+          # Only that account can hold the name; the signer workflow and source commit must still match.
+          former=$(jq -r '.formerRepository | ltrimstr("https://github.com/")' studio.json)
           for file in "${pending[@]}"; do
             gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -D dist -p "$file"
             gh attestation verify "dist/$file" --repo "$GITHUB_REPOSITORY" \
-              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-digest "$target"
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-digest "$target" \
+              || gh attestation verify "dist/$file" --owner "${former%%/*}" \
+                --signer-workflow "$former/.github/workflows/release.yml" --source-digest "$target"
           done
           (cd dist && sha256sum --check --strict --ignore-missing SHA256SUMS)
           if [[ $POLAR_SERVER != production ]]; then
