@@ -58,10 +58,10 @@ async function publishedRelease({ row, slug, version }, read) {
     if (!info || file !== info.file || !(info.bytes > 0) || !/^[a-f0-9]{64}$/.test(info.sha256)) {
       throw new Error("Download does not match its manifest: " + file);
     }
-    // A paid product's macOS and Windows installers are sold through the store, which takes them
-    // off GitHub; the attested record still names their size and digest so buyers can verify
-    // them. A release published before the product was paid, or while the store was the Polar
-    // sandbox, still carries them: they keep a verified url, which the page links only where
+    // A paid product's installers are sold through the store, which takes them off GitHub; the
+    // attested record still names their size and digest so buyers can verify them. A release
+    // published before the store sold a platform, or while the store was the Polar sandbox,
+    // still carries its installer: they keep a verified url, which the page links only where
     // this deployment doesn't sell the product.
     const store = isStoreDownload(slug, os);
     if (store && !(Array.isArray(row.assets) && row.assets.some((value) => value?.name === file))) {

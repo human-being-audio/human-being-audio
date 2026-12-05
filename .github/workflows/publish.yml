@@ -1,9 +1,9 @@
 name: Publish a verified release
 run-name: Publish ${{ inputs.tag }}
 
-# The one way a verified draft becomes public. A paid product's signed macOS and Windows
+# The one way a verified draft becomes public. A paid product's signed macOS, Windows and Linux
 # installers go to the Polar store and are removed from the draft first, because a published
-# GitHub release is immutable. Source, Linux, release.json, SHA256SUMS and the attestations stay.
+# GitHub release is immutable. Source, release.json, SHA256SUMS and the attestations stay.
 # Only a delivery to the production store (POLAR_SERVER=production) takes them off: while the
 # store is the sandbox they stay public, as before the store, and the sandbox gets a copy.
 on:

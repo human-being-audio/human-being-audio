@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
-project(Valence VERSION 2.0.0 LANGUAGES C CXX)
+project(Valence VERSION 2.0.1 LANGUAGES C CXX)
 
 include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProject.cmake")
 hba_product_setup(VL)

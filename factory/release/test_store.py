@@ -358,11 +358,11 @@ class DeliverTests(unittest.TestCase):
                          archived={"b-" + products[1]: {"f3": True}},
                          files={file_id: {"name": name, "is_uploaded": True} for file_id, name in files.items()})
         polar = store.Polar("t", "sandbox", send=fake)
-        # Only the products' own store installers: no read-me notes, Linux archives or another
-        # product's file, and nothing archived.
-        self.assertEqual(store.open_edition(YEAR, polar, mapping), ["f1", "f2", "f4"])
+        # Only the products' own store installers: no read-me notes or another product's file,
+        # and nothing archived.
+        self.assertEqual(store.open_edition(YEAR, polar, mapping), ["f1", "f2", "linux", "f4"])
         self.assertEqual(list(fake.benefits), ["b-edition"])
-        self.assertEqual(fake.benefits["b-edition"]["properties"]["files"], ["kept", "f1", "f2", "f4"])
+        self.assertEqual(fake.benefits["b-edition"]["properties"]["files"], ["kept", "f1", "f2", "linux", "f4"])
         before = len(fake.requests)
         with self.assertRaisesRegex(ValueError, products[0]):
             store.open_edition(YEAR, polar, {k: v for k, v in mapping.items() if k != products[0]})

@@ -1,7 +1,7 @@
 import { PRODUCT_SLUGS, STUDIO } from "./catalog.mjs";
 
-// Paid products sell their signed macOS and Windows installers through the store; everything
-// else (source, Linux, the release record) stays public on GitHub. studio.json is the one source.
+// Paid products sell their signed macOS, Windows and Linux installers through the store; the
+// source and the release record stay public on GitHub. studio.json is the one source.
 // A Polar checkout sells exactly one product (several products in one checkout make the buyer
 // pick one), so the store sells each paid plugin on its own, or the bundle; choosing which
 // plugins to install happens in the bundle installer.

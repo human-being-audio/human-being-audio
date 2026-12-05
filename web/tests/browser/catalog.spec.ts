@@ -85,7 +85,7 @@ test("every plug-in page states its facts, offer, files, structured data and ins
     const release = releases.find((r: { product: string }) => r.product === slug);
     for (const asset of release?.downloads ?? []) {
       const link = offer.locator(`a[data-track="download"][data-os="${asset.os}"]`);
-      // A paid release's macOS and Windows installers can live only in the store: no url, so no link.
+      // A paid release's installers can live only in the store: no url, so no link.
       if (asset.url) await expect(link).toHaveAttribute("href", asset.url);
       else await expect(link).toHaveCount(0);
     }
