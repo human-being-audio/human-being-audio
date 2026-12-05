@@ -242,9 +242,12 @@ if(LC_BUILD_TESTS)
         tests/engine/ImpactPictureTests.cpp
         tests/engine/TruthTests.cpp
         tests/core/PresetTests.cpp
-        tests/core/FactoryMacroTests.cpp)
+        tests/core/FactoryMacroTests.cpp
+        tests/core/ParameterReferenceTests.cpp)
     target_include_directories(LivecutEngineTests PRIVATE tests)
-    target_compile_definitions(LivecutEngineTests PRIVATE LC_FACTORY_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
+    # The website's manual lists the reference; the test generates it from the table and compares.
+    target_compile_definitions(LivecutEngineTests PRIVATE LC_FACTORY_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
+        LC_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
     hba_build_for_host_only(LivecutEngineTests)
     target_link_libraries(LivecutEngineTests
         PRIVATE

@@ -16,7 +16,7 @@
     {"id": "warp", "name": "Warp", "section": "Fold", "kind": "continuous", "unit": "%", "min": "0 %", "max": "100 %", "default": "46 %", "automatable": true},
     {"id": "sculpt", "name": "Sculpt", "section": "Sculpt", "kind": "continuous", "unit": "harmonic", "min": "×1.5", "max": "×48", "default": "×6.0", "automatable": true},
     {"id": "motion", "name": "Motion", "section": "Matrix", "kind": "continuous", "unit": "%", "min": "0 %", "max": "100 %", "default": "78 %", "automatable": true},
-    {"id": "width", "name": "Width", "section": "Sculpt", "kind": "continuous", "unit": "%", "min": "0 %", "max": "100 %", "default": "64 %", "automatable": true},
+    {"id": "width", "name": "Width", "section": "Output", "kind": "continuous", "unit": "%", "min": "0 %", "max": "100 %", "default": "64 %", "automatable": true},
     {"id": "glide", "name": "Glide", "section": "Play", "kind": "continuous", "unit": "ms", "min": "0.0 ms", "max": "500 ms", "default": "12.5 ms", "automatable": true},
     {"id": "phaseReset", "name": "Phase reset", "section": "Voices", "kind": "toggle", "choices": ["Off", "On"], "default": "On", "automatable": true},
     {"id": "beatLock", "name": "Beat lock", "section": "Play", "kind": "toggle", "choices": ["Off", "On"], "default": "Off", "automatable": true},

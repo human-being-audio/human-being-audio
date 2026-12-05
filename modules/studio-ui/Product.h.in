@@ -4,5 +4,6 @@ inline constexpr auto publisher = "@HBA_publisher@";
 inline constexpr auto name = "@HBA_name@";
 inline constexpr auto version = "@PROJECT_VERSION@";
 inline constexpr auto source = "@HBA_repository@/tree/main/products/@slug@";
+inline constexpr auto manual = "@HBA_website@/plugins/@slug@/manual";
 inline constexpr auto license = "@HBA_license@";
 }

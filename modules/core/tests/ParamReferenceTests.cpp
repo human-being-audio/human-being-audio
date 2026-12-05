@@ -49,18 +49,19 @@ std::string_view sectionOf(const Spec& spec, std::size_t) { return spec.key == "
 
 TEST_CASE("A parameter reference lists each parameter as the plug-in shows it", "[reference]") {
     const std::string json = hba::core::parameterReferenceJson("example", kTable, format, sectionOf);
-    CHECK(json == "{\n"
-                  "  \"product\": \"example\",\n"
-                  "  \"parameters\": [\n"
-                  "    {\"id\": \"drive\", \"name\": \"Drive\", \"section\": \"Tone\", \"kind\": \"continuous\", "
-                  "\"unit\": \"%\", \"min\": \"0 %\", \"max\": \"100 %\", \"default\": \"25 %\", \"automatable\": true},\n"
-                  "    {\"id\": \"limit\", \"name\": \"Limit\", \"section\": \"Output\", \"kind\": \"toggle\", "
-                  "\"choices\": [\"Off\", \"On\"], \"default\": \"On\", \"automatable\": false},\n"
-                  "    {\"id\": \"shape\", \"name\": \"Shape\", \"section\": \"Output\", \"kind\": \"choice\", "
-                  "\"choices\": [\"Sine\", \"Saw \\\"bright\\\"\"], \"default\": \"Saw \\\"bright\\\"\", "
-                  "\"automatable\": true}\n"
-                  "  ]\n"
-                  "}\n");
+    CHECK(json ==
+          "{\n"
+          "  \"product\": \"example\",\n"
+          "  \"parameters\": [\n"
+          "    {\"id\": \"drive\", \"name\": \"Drive\", \"section\": \"Tone\", \"kind\": \"continuous\", "
+          "\"unit\": \"%\", \"min\": \"0 %\", \"max\": \"100 %\", \"default\": \"25 %\", \"automatable\": true},\n"
+          "    {\"id\": \"limit\", \"name\": \"Limit\", \"section\": \"Output\", \"kind\": \"toggle\", "
+          "\"choices\": [\"Off\", \"On\"], \"default\": \"On\", \"automatable\": false},\n"
+          "    {\"id\": \"shape\", \"name\": \"Shape\", \"section\": \"Output\", \"kind\": \"choice\", "
+          "\"choices\": [\"Sine\", \"Saw \\\"bright\\\"\"], \"default\": \"Saw \\\"bright\\\"\", "
+          "\"automatable\": true}\n"
+          "  ]\n"
+          "}\n");
 }
 
 TEST_CASE("A parameter reference names units and refuses one it does not know", "[reference]") {
@@ -78,6 +79,18 @@ TEST_CASE("A parameter reference names units and refuses one it does not know", 
     CHECK_THROWS_WITH(hba::core::parameterReferenceJson("example", kTable, format,
                                                         [](const Spec&, std::size_t) { return std::string(); }),
                       Catch::Matchers::ContainsSubstring("\"drive\": no section"));
+}
+
+TEST_CASE("A toggle whose table lists no choices shows the text of its two states", "[reference]") {
+    const auto offOn = [](const Spec& spec, float value) {
+        return spec.kind == Kind::continuous ? std::string("0 %") : std::string(value > 0.5f ? "On" : "Off");
+    };
+    constexpr std::array<Spec, 1> bare{{{.key = "link", .name = "Link", .kind = Kind::toggle}}};
+    CHECK_THAT(hba::core::parameterReferenceJson("example", bare, offOn, sectionOf),
+               Catch::Matchers::ContainsSubstring("\"choices\": [\"Off\", \"On\"], \"default\": \"Off\""));
+    constexpr std::array<Spec, 1> empty{{{.key = "mode", .name = "Mode", .kind = Kind::choice}}};
+    CHECK_THROWS_WITH(hba::core::parameterReferenceJson("example", empty, offOn, sectionOf),
+                      Catch::Matchers::ContainsSubstring("\"mode\": a choice with no choices"));
 }
 
 TEST_CASE("Section runs place every parameter in the section that starts at or before it", "[reference]") {

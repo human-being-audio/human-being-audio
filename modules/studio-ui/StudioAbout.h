@@ -19,11 +19,14 @@ public:
         setFocusContainerType(FocusContainerType::keyboardFocusContainer);
         source.setComponentID("aboutSource");
         source.setTitle(juce::String(product::name) + " source code on GitHub");
+        manual.setComponentID("aboutManual");
+        manual.setTitle(juce::String(product::name) + " user manual");
         closeButton.setComponentID("closeAbout");
         closeButton.setTitle("Close");
         closeButton.setTooltip("Close About (Escape)");
         closeButton.setMouseCursor(juce::MouseCursor::PointingHandCursor);
         closeButton.onClick = [this] { close(); };
+        addAndMakeVisible(manual);
         addAndMakeVisible(source);
         addAndMakeVisible(closeButton);
     }
@@ -46,11 +49,13 @@ public:
         closeButton.setBounds(row.removeFromRight(44));
         row.removeFromRight(8);
         source.setBounds(row.removeFromRight(112)); // room for "Source code" and its arrow without truncation
+        row.removeFromRight(4);
+        manual.setBounds(row.removeFromRight(86));
     }
     void paintOverChildren(juce::Graphics& g) override {
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
         g.drawImage(mark, {23.0f, 15.0f, 34.0f, 34.0f});
-        auto title = getLocalBounds().removeFromTop(64).withTrimmedLeft(68).withTrimmedRight(174);
+        auto title = getLocalBounds().removeFromTop(64).withTrimmedLeft(68).withTrimmedRight(264);
         g.setColour(juce::Colour(0xfff3f4f6));
         g.setFont(juce::FontOptions(18.0f, juce::Font::bold));
         g.drawText(product::publisher, title.removeFromTop(35), juce::Justification::bottomLeft);
@@ -81,20 +86,22 @@ private:
             paintFocus(g, *this);
         }
     } closeButton;
-    struct Source : juce::HyperlinkButton {
-        Source() : HyperlinkButton("Source code", juce::URL(product::source)) {}
+    struct Link : juce::HyperlinkButton {
+        Link(const char* label, const char* url) : HyperlinkButton(label, juce::URL(url)) {}
         void paintButton(juce::Graphics& g, bool hover, bool down) override {
             g.setColour(hover || down ? juce::Colours::white : juce::Colour(0xffbac3cf));
             g.setFont(juce::FontOptions(14.0f));
             auto area = getLocalBounds().toFloat().reduced(6, 0);
             auto arrow = area.removeFromRight(12).getCentre();
-            g.drawText("Source code", area, juce::Justification::centredLeft);
+            g.drawText(getButtonText(), area, juce::Justification::centredLeft);
             g.drawLine(arrow.x-3, arrow.y+3, arrow.x+3, arrow.y-3, 1.3f);
             g.drawLine(arrow.x-3, arrow.y-3, arrow.x+3, arrow.y-3, 1.3f);
             g.drawLine(arrow.x+3, arrow.y-3, arrow.x+3, arrow.y+3, 1.3f);
             paintFocus(g, *this);
         }
-    } source;
+    };
+    Link manual{"Manual", product::manual};
+    Link source{"Source code", product::source};
     const juce::Image mark = juce::ImageCache::getFromMemory(HbaStudioArt::mark_png, HbaStudioArt::mark_pngSize);
 };
 }

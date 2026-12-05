@@ -29,9 +29,9 @@ const std::array<Section, 10> kSections{{
     {"Tract", {"tract", "vowelA", "vowelB", "morph", "tractShift", "tractQ", "tractPos"}},
     {"Fold", {"warp", "fbTime", "fbAmount", "foldType", "drive", "asym", "weight"}},
     {"Filter", {"reach", "filterType", "filterRes", "filterDrive", "filterPos"}},
-    {"Sculpt", {"sculpt", "width", "sculptDepth", "sculptCount", "sculptSpread", "sculptRes", "sculptMode"}},
+    {"Sculpt", {"sculpt", "sculptDepth", "sculptCount", "sculptSpread", "sculptRes", "sculptMode"}},
     {"Sub", {"subSplit", "fit", "subWarmth", "subLevel", "growlLevel"}},
-    {"Output", {"midGain", "sideGain", "xover", "squash", "limit", "ceiling"}},
+    {"Output", {"width", "midGain", "sideGain", "xover", "squash", "limit", "ceiling"}},
     {"Matrix", {"motion"}},
 }};
 

@@ -188,8 +188,7 @@ inline std::string withoutCarriageReturns(std::string text) {
 // editor shows it on. Throws std::logic_error naming the parameter when a section, a unit or a value's text is
 // missing.
 template <typename Specs, typename Format, typename SectionOf>
-std::string parameterReferenceJson(std::string_view slug, const Specs& specs, Format&& format,
-                                   SectionOf&& sectionOf) {
+std::string parameterReferenceJson(std::string_view slug, const Specs& specs, Format&& format, SectionOf&& sectionOf) {
     using reference_detail::field;
     using reference_detail::quote;
     std::string out = "{\n  \"product\": ";
@@ -221,6 +220,14 @@ std::string parameterReferenceJson(std::string_view slug, const Specs& specs, Fo
         field(out, "kind", spec.kind == Kind::toggle ? "toggle" : spec.kind == Kind::choice ? "choice" : "continuous");
         if (listed) {
             out += ", \"choices\": [";
+            if (std::size(spec.choices) == 0) {
+                // A table may leave a toggle's two states to its value text.
+                if (spec.kind != Kind::toggle)
+                    throw fail("a choice with no choices");
+                quote(out, text(spec.min));
+                out += ", ";
+                quote(out, text(spec.max));
+            }
             for (std::size_t i = 0; i < std::size(spec.choices); ++i) {
                 if (i > 0)
                     out += ", ";
