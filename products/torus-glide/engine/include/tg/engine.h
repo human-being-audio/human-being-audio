@@ -89,8 +89,7 @@ class Engine {
     void setSceneMatrix(const SceneMatrix& matrix) noexcept HBA_NONBLOCKING { matrix_ = matrix; }
 
     // Real-time MIDI / expression input (audio thread, nonblocking). The wheel, pressure and slide are modulation
-    // sources: they move what the matrix routes them to (every factory preset routes them as Torus Glide always
-    // did: Wheel to Morph, Slide to Filter, Pressure to Drive).
+    // sources: they move what the matrix routes them to.
     void noteOn(int note, float velocity, bool allowKeySwitch = false) noexcept HBA_NONBLOCKING;
     void noteOff(int note) noexcept HBA_NONBLOCKING;
     void clearKeySwitch() noexcept HBA_NONBLOCKING { keySwitchScene_ = -1; }

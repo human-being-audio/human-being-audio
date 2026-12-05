@@ -95,7 +95,7 @@ void Engine::renderCopedentSample(const ModeRenderArgs& a, double& sumBodyL, dou
         const double panL = std::cos((pan + 1.0) * 0.25 * hba::dsp::kPi);
         const double panR = std::sin((pan + 1.0) * 0.25 * hba::dsp::kPi);
         const double mid = 0.5 * (sA + sB);
-        const double side = 0.5 * (sA - sB) * a.width * 0.65;
+        const double side = 0.5 * (sA - sB) * a.width * manifold::kCopedentSideShare;
         const double gainV =
             (v == 0 ? manifold::kCopedentRootGain : manifold::kCopedentVoiceGain) * manifold::kCopedentLevel;
 
@@ -149,7 +149,7 @@ void Engine::renderMobiusSample(const ModeRenderArgs& a, double& sumBodyL, doubl
                 const double sB = manifold::timbreSample(a.timbre, ps.phaseB, incB, a.formantRatio, a.foldAmt, a.pw);
                 const double w = bell * manifold::kMobiusBodyLevel;
                 const double mid = 0.5 * (sA + sB);
-                const double side = 0.5 * (sA - sB) * a.width * 0.55;
+                const double side = 0.5 * (sA - sB) * a.width * manifold::kMobiusSideShare;
                 sumBodyL += w * (mid * panL + side);
                 sumBodyR += w * (mid * panR - side);
             }

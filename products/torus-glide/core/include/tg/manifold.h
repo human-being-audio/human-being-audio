@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What Torus Glide plays, as formulas: the pitch manifold (Spiral's partial bank under its bell, Copedent's five
 // voices, Mobius' wrapped copies), the Risset gate, the loop's length, the filter's response, the shaper's
-// transfer, the crossover, the oscillators and the envelope. One table, two readers: the engine renders with these
-// functions (the inline ones run on its audio thread) and the editor draws with them, so a picture is the sound.
-// tests/engine/TruthTests.cpp holds them to the engine's renders.
+// transfer, the crossover, the oscillators, the envelope, Space's halo and Sub Warmth. One table, two readers: the
+// engine renders with these functions (the inline ones run on its audio thread) and the editor draws with them, so a
+// picture is the sound.
 //
 // Every function takes parameters AS PLAYED (TelemetrySnapshot::played: the routes and the pad applied). Where a
 // value depends on the engine's state rather than the parameters, it is an argument:
@@ -39,8 +39,6 @@ using ChordMatrix = SceneMatrix;
 
 namespace tg::manifold {
 
-// ---- The loop ---------------------------------------------------------------------------------------------------
-
 inline double loopBeats(const Params& played) noexcept HBA_NONBLOCKING {
     return kLoopBarBeats[static_cast<std::size_t>(played.choice(ParamId::loopBars))];
 }
@@ -56,7 +54,6 @@ inline Mode modeOf(const Params& played) noexcept HBA_NONBLOCKING {
     return static_cast<Mode>(played.choice(ParamId::mode));
 }
 
-// Where the engine is on the loop.
 struct Position {
     double rootMidi = 41.0;
     double barPhase = 0.0;  // 0..1 of the loop (Spiral's, with the pad's offset): what the Risset gate reads
@@ -95,7 +92,7 @@ inline Position positionAt(const Params& played, double rootMidi, double loopCyc
     return p;
 }
 
-// ---- Spiral's partial bank (closed forms: no pow or log per sample) ---------------------------------------------
+// Spiral's partial bank, in closed forms: no pow or log per sample.
 
 inline constexpr double kLog2BellMinHz = 6.022367813028454;        // log2(65)
 inline constexpr double kLog2BellMaxHz = 12.228818690495881;       // log2(4800)
@@ -223,8 +220,6 @@ inline constexpr double kSpiralMinHz = 16.0;
 inline constexpr double kVoiceMinHz = 20.0;
 inline constexpr double kMaxHzOfRate = 0.44;
 
-// ---- Mobius ------------------------------------------------------------------------------------------------------
-
 inline constexpr int kMobiusCopies = 4;
 inline constexpr double kMobiusSpanSemi = 48.0; // four octaves
 inline constexpr double kMobiusBodyLevel = 0.20;
@@ -238,11 +233,12 @@ inline double mobiusBellCentre(double bellHz, double floorMidi) noexcept HBA_NON
     return std::clamp(std::log2(bellHz / std::max(16.0, hba::dsp::midiToHz(floorMidi))), 0.7, 3.3);
 }
 
-// ---- Copedent ----------------------------------------------------------------------------------------------------
-
 inline constexpr double kCopedentLevel = 0.30;
 inline constexpr double kCopedentRootGain = 1.15;  // voice 1
 inline constexpr double kCopedentVoiceGain = 0.92; // voices 2..5
+// The share of Width the oscillator pair's difference plays at (the Spiral plays all of it).
+inline constexpr double kCopedentSideShare = 0.65;
+inline constexpr double kMobiusSideShare = 0.55;
 inline constexpr double kCopedentSubLevel = 0.55;
 
 // Copedent's and Mobius' five voice pitches at steady state for the scene morph `morph` (Position::morph). Mobius
@@ -255,8 +251,6 @@ MorphEval chordPitches(const Params& played, const SceneMatrix& matrix, double r
 // plus each voice's interval plus frac(spiralPos) of a ratio step (Pendulum's 0..1 swing as it is).
 std::array<double, kVoiceCount> spiralVoicePitches(const Params& played, double rootMidi,
                                                    double spiralPos) noexcept HBA_NONBLOCKING;
-
-// ---- Lines: every partial or voice sounding ----------------------------------------------------------------------
 
 struct Line {
     double hz = 0.0;    // the frequency (each line is two oscillators detuned +-Detune/2 about it)
@@ -284,8 +278,6 @@ int linesAt(const Params& played, const SceneMatrix& matrix, double rootMidi, do
 // The bell (0..1) at a frequency: Spiral's over its seven-step bank for the root voice (a chord voice's partials
 // carry its root partial's weight, shifted up by its interval), Mobius' over its four octaves; Copedent has none (1).
 double bellGain(const Params& played, double hz, double rootMidi) noexcept;
-
-// ---- The oscillators ---------------------------------------------------------------------------------------------
 
 // The Formant timbre's first formant follows the filter: 1.6 + 0.68 per octave above 120 Hz, held to 1.6..6.2 x.
 inline double formantRatio(double filterHz) noexcept HBA_NONBLOCKING {
@@ -372,8 +364,6 @@ inline double timbreSample(const Params& played, double phase, double inc) noexc
                         static_cast<double>(played[ParamId::pulseWidth]));
 }
 
-// ---- The amplitude envelope --------------------------------------------------------------------------------------
-
 // The one-poles' time constants (seconds) for Attack (the time to 90%) and Release (the time to -60 dB).
 inline double attackTau(double attackMs) noexcept HBA_NONBLOCKING {
     return std::max(1.0e-3, attackMs * 1.0e-3 / kAttackTimeConstants);
@@ -396,8 +386,6 @@ inline double envelopeAt(double seconds, double attackMs, double releaseMs,
         return rise;
     return rise * std::exp(-(seconds - heldSeconds) / releaseTau(releaseMs));
 }
-
-// ---- The shaper --------------------------------------------------------------------------------------------------
 
 // Torus Glide's shaper choices as the shared ADAA2 models.
 inline hba::dsp::ShaperModel shaperModel(int choice) noexcept HBA_NONBLOCKING {
@@ -457,7 +445,28 @@ inline double driveSample(hba::dsp::MultiShaperAdaa2& shaper, const DriveStage& 
 // Its static transfer: what a slow signal at `x` comes out as.
 double driveTransfer(const Params& played, double x) noexcept;
 
-// ---- The filter --------------------------------------------------------------------------------------------------
+// Space's halo: four feedback delay lines (mutually prime, in ms; each adds kHaloLineExtraSamples) fed back through a
+// Hadamard matrix. Space and the Void world's shimmer set the feedback per pass and the share in the mix.
+inline constexpr std::array<double, 4> kHaloLineMs{29.73, 37.15, 43.98, 53.27};
+inline constexpr int kHaloLineExtraSamples = 40;
+inline double haloFeedback(double space, double shimmer) noexcept HBA_NONBLOCKING {
+    return std::clamp(0.24 + 0.48 * space + 0.10 * shimmer, 0.24, 0.80);
+}
+inline double haloMix(double space, double shimmer) noexcept HBA_NONBLOCKING {
+    return std::pow(space, 1.25) * (0.48 + 0.20 * shimmer);
+}
+
+// Sub Warmth: a saturated copy of the sub, low-passed, faded in over warmth's first 5% so sweeping it up from zero
+// cannot click.
+inline constexpr double kSubWarmthGain = 0.28;
+inline constexpr double kSubWarmthDrive = 2.4;
+inline constexpr double kSubWarmthFadeIn = 20.0;
+inline double subWarmthSaturate(double x, double warmth) noexcept HBA_NONBLOCKING {
+    return warmth > 0.0 ? x + warmth * kSubWarmthGain * (std::tanh(kSubWarmthDrive * x) + 0.30 * (x * x - 0.12)) : x;
+}
+inline double subWarmthCutoffHz(double subCrossoverHz) noexcept HBA_NONBLOCKING {
+    return std::min(280.0, subCrossoverHz * 2.6);
+}
 
 // Everything the filter stage needs for one control tick, from played Filter, Resonance, Filter Mode and Drive, at
 // the base rate it runs at (it is not oversampled).

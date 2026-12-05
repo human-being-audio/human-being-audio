@@ -85,7 +85,6 @@ std::string stationValue(Context& ctx, Focus f) {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
 // The four chords (Copedent and Möbius): each scene's five notes on its own column, the one the morph is in lit,
 // where the morph is between them; click a column to slide there (one step), capture the held notes into one.
 
@@ -385,8 +384,6 @@ class Side final : public Panel {
     bool spiral_ = true, primed_ = false, held_ = true;
     std::uint64_t key_ = 0;
 };
-
-// ---------------------------------------------------------------------------------------------
 
 class Stage final : public Panel {
   public:

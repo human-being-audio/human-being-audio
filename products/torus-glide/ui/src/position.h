@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Where along the manifold's own cycle a picture draws: the loop's phase on the Spiral (where its partials are),
 // the morph through the scenes on the Copedent and Möbius. The stage's field is drawn across this position and its
-// playhead sits at the engine's (TelemetrySnapshot::barPhase or morphPos); tests/ui/UiTruthTests.cpp holds the
-// lines drawn there to the ones the engine plays.
+// playhead sits at the engine's (TelemetrySnapshot::barPhase or morphPos).
 #pragma once
 
 #include "tg/manifold.h"

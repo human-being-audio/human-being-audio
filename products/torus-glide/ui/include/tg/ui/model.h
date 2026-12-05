@@ -39,7 +39,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     using hba::kit::Model::param;
     using hba::kit::Model::set;
 
-    // ---- Torus Glide's typed interface (the plugin and the harness implement this) ---------
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
     // A discrete step (wheel notch, arrow key): a burst on one control is one undo step.
@@ -130,7 +129,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     // the routes: the nearest it can reach.
     float sceneMorph(int scene) const;
 
-    // ---- The studio kit's interface, forwarded to the typed one above (kit_model.cpp) -------
     int paramCount() const final { return static_cast<int>(kParamCount); }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final { return get(static_cast<ParamId>(id)); }

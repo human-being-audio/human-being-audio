@@ -15,8 +15,6 @@ namespace tg {
 
 namespace {
 constexpr double kFdnModulationMs = 0.42;
-// Sub Warmth reaches its full low-passed path at 5% (1 / 0.05).
-constexpr double kSubWarmthFadeIn = 20.0;
 } // namespace
 
 void FilterChannel::reset(std::uint32_t seed) noexcept HBA_NONBLOCKING {
@@ -67,13 +65,16 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
     limiter_.prepare(sampleRate_);
 
     // Mutually prime FDN diffusion lengths scaled with the sample rate (allocated here, never in process).
-    constexpr std::array<double, kFdnLines> kFdnMs{29.73, 37.15, 43.98, 53.27};
+    constexpr auto& kFdnMs = manifold::kHaloLineMs;
+    static_assert(kFdnMs.size() == kFdnLines);
     const int modulationHeadroom =
         std::max(24, static_cast<int>(std::ceil(kFdnModulationMs * 0.001 * sampleRate_)) + 2);
     for (int j = 0; j < kFdnLines; ++j) {
         const auto ji = static_cast<std::size_t>(j);
-        // Nominal tap (the line length plus 40 samples), with room for its full modulation excursion at this rate.
-        const int delay = static_cast<int>(std::lround(kFdnMs[ji] * 0.001 * sampleRate_)) + 40;
+        // Nominal tap (the line length plus its extra samples), with room for its full modulation excursion at this
+        // rate.
+        const int delay =
+            static_cast<int>(std::lround(kFdnMs[ji] * 0.001 * sampleRate_)) + manifold::kHaloLineExtraSamples;
         fdnDelaySamples_[ji] = delay;
         fdnBuf_[ji].assign(static_cast<std::size_t>(delay + modulationHeadroom), 0.0);
     }
@@ -193,7 +194,7 @@ void Engine::primeControl(const Params& params) noexcept HBA_NONBLOCKING {
     glideCoef_ = hba::dsp::onePoleCoef(manifold::glideTau(glideMsCached_), invSr);
     subCutoffCached_ = static_cast<double>(params[ParamId::subCutoff]);
     subSplitCoefs_ = hba::dsp::butterworth(subCutoffCached_, sampleRate_);
-    subWarmthCoefs_ = hba::dsp::butterworth(std::min(280.0, subCutoffCached_ * 2.6), sampleRate_);
+    subWarmthCoefs_ = hba::dsp::butterworth(manifold::subWarmthCutoffHz(subCutoffCached_), sampleRate_);
     targetSubAnchor_ = static_cast<double>(params[ParamId::subAnchor]);
     targetSubWarmth_ = static_cast<double>(params[ParamId::subWarmth]);
     targetDetuneCt_ = static_cast<double>(params[ParamId::detune]);
@@ -252,7 +253,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const bool mpeEnabled = params.flag(ParamId::mpeOut);
     const int mpeRangeSt = static_cast<int>(kMpeRanges[static_cast<std::size_t>(params.choice(ParamId::mpeRange))]);
 
-    // The 2D Pitch-Manifold Pad
     const auto padProg = static_cast<PadProgram>(params.choice(ParamId::padProgram));
     const double targetPadX = std::clamp(static_cast<double>(params[ParamId::padX]), 0.0, 1.0);
     const double targetPadY = std::clamp(static_cast<double>(params[ParamId::padY]), 0.0, 1.0);
@@ -280,7 +280,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     for (const auto& route : routes_)
         activeRoutes += route.active() ? 1 : 0;
 
-    // Control values cached per tick
+    // Control values cached per tick.
     double curSpiralPos = 0.0;
     double curBarPhase = 0.0;
     double curMorph = static_cast<double>(params[ParamId::morph]);
@@ -289,7 +289,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     double curSpace = static_cast<double>(params[ParamId::space]);
     double curFilterHz = static_cast<double>(params[ParamId::filterHz]);
     double curFormantRatio = manifold::formantRatio(curFilterHz);
-    double curRevMix = std::pow(curSpace, 1.25) * 0.48;
+    double curRevMix = manifold::haloMix(curSpace, 0.0);
     double curBellCenter = static_cast<double>(params[ParamId::bellCenter]);
     double curBellLog2 = std::log2(curBellCenter);
     double curRissetGate = static_cast<double>(params[ParamId::rissetGate]);
@@ -301,7 +301,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     manifold::FilterCoefs filterCoefs = manifold::filterCoefs(params, sr);
     manifold::DriveStage driveStage = manifold::driveStage(driveModel, curDrive);
 
-    // The last tick's report.
     Params reportPlayed = params;
     ModSourceValues reportSources{};
     std::array<float, kModSlotCount> reportRoutes{};
@@ -327,13 +326,12 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             freePpq_ += beatsPerSample;
         lastTransportPpq_ = ppqNow;
 
-        // Smooth X/Y Manifold Pad state (click-free engagement + continuous coordinates)
+        // The pad's engagement and coordinates are smoothed so engaging it does not click.
         const double padAmt = padActiveSmooth_.step(padEngaged ? 1.0 : 0.0, smoothPad);
         const double padX = padXSmooth_.step(targetPadX, smoothFast);
         const double padY = padYSmooth_.step(targetPadY, smoothFast);
         lastPadAmt = padAmt;
 
-        // Envelope: active whenever MIDI keys are held or the X/Y Manifold / Drone is engaged.
         const bool anyGate = gateOpen_ || padEngaged;
         if (anyGate && !gateWasOpen_ && !gateOpen_)
             openNoteClock(); // the pad opened the gate: its drone is a note to the modulators
@@ -468,7 +466,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             curBellLog2 = std::log2(curBellCenter);
             curFilterHz = filterSmooth_.step(static_cast<double>(played[ParamId::filterHz]), ctrlCoef10ms);
             curFormantRatio = manifold::formantRatio(curFilterHz);
-            curRevMix = std::pow(curSpace, 1.25) * (0.48 + 0.20 * voidShimmerAmt);
+            curRevMix = manifold::haloMix(curSpace, voidShimmerAmt);
             curRissetGate = static_cast<double>(played[ParamId::rissetGate]);
             filterCoefs = manifold::filterCoefs(filterModeChoice, curFilterHz,
                                                 static_cast<double>(played[ParamId::filterRes]), curDrive, sr);
@@ -495,7 +493,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             if (const double hz = static_cast<double>(played[ParamId::subCutoff]); hz != subCutoffCached_) {
                 subCutoffCached_ = hz;
                 subSplitCoefs_ = hba::dsp::butterworth(hz, sr);
-                subWarmthCoefs_ = hba::dsp::butterworth(std::min(280.0, hz * 2.6), sr);
+                subWarmthCoefs_ = hba::dsp::butterworth(manifold::subWarmthCutoffHz(hz), sr);
             }
 
             if (mode == Mode::spiral) {
@@ -625,12 +623,9 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         // low-pass always runs, so sweeping warmth up from zero (the Abyss pad) cannot click.
         {
             const double subWarmth = subWarmthSmooth_.step(targetSubWarmth_, smoothFast);
-            const double warmed =
-                subWarmth > 0.0
-                    ? subMono + subWarmth * 0.28 * (std::tanh(2.4 * subMono) + 0.30 * (subMono * subMono - 0.12))
-                    : subMono;
+            const double warmed = manifold::subWarmthSaturate(subMono, subWarmth);
             const double warmedLp = subWarmthLp_.lowpass(subWarmthCoefs_, warmed);
-            const double blend = subWarmth * kSubWarmthFadeIn;
+            const double blend = subWarmth * manifold::kSubWarmthFadeIn;
             subMono = blend >= 1.0 ? warmedLp : subMono + blend * (warmedLp - subMono);
         }
 
@@ -696,7 +691,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                                    0.38 * readDelay(spaceBufL_, (15.4 - 4.1 * s2) * ms) +
                                    0.26 * readDelay(spaceBufR_, (22.8 - 2.8 * s3) * ms);
 
-                // Stage 2: 4-Tap Hadamard Orthogonal FDN Diffusion Halo
                 constexpr std::array<double, kFdnLines> kLfoHz{0.19, 0.27, 0.34, 0.43};
                 std::array<double, kFdnLines> tap{};
                 for (int j = 0; j < kFdnLines; ++j) {
@@ -728,7 +722,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                 const double h2 = 0.5 * (tap[0] + tap[1] - tap[2] - tap[3]);
                 const double h3 = 0.5 * (tap[0] - tap[1] - tap[2] + tap[3]);
 
-                const double fb = std::clamp(0.24 + 0.48 * curSpace + 0.10 * voidShimmerAmt, 0.24, 0.80);
+                const double fb = manifold::haloFeedback(curSpace, voidShimmerAmt);
                 const std::array<double, kFdnLines> inject{
                     gatedBodyL * 0.55 + chL * 0.25,
                     gatedBodyR * 0.55 + chR * 0.25,
@@ -755,7 +749,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             spaceWritePos_ = (spaceWritePos_ + 1) & kSpaceBufMask;
         }
 
-        // Recombine the gated, spatial stereo body with the mono Sub-Anchor
         const double subOut = subMono * (0.75 + 0.25 * gateGain) * envLevel_;
         double finalL = (wetSpaceL + subOut) * outGain;
         double finalR = (wetSpaceR + subOut) * outGain;
@@ -778,7 +771,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         blockRmsSum += 0.5 * (finalL * finalL + finalR * finalR);
     }
 
-    // Publish the block's telemetry for the editor.
     telemetry_.mode = static_cast<int>(mode);
     telemetry_.rootMidi = static_cast<float>(lastRootMidi);
     telemetry_.barPhase = static_cast<float>(curBarPhase);

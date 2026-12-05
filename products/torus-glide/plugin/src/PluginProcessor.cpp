@@ -175,7 +175,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.clearKeySwitch();
     const bool allowKeySwitch = params.flag(ParamId::keySwitch) && params.choice(ParamId::mode) != 0;
 
-    // Audition button latches a musical note matching the current Root Key!
     const bool wantAudition = auditionWanted_.load(std::memory_order_relaxed);
     const int desiredAudNote = 36 + params.choice(ParamId::rootKey); // Octave 2 (e.g., F2 = 41)
     if (wantAudition != auditionPlaying_) {

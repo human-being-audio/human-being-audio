@@ -11,7 +11,6 @@ namespace tg {
 
 namespace {
 // Pure Just Intonation intervals (in semitones from root) for 5-limit + harmonic 7th
-// 1:1, 16:15, 9:8, 6:5, 5:4, 4:3, 7:5, 3:2, 8:5, 5:3, 7:4, 15:8, 2:1
 constexpr std::array<double, 13> kJiSemitones{
     0.0,
     1.1173128527,  // 16/15
