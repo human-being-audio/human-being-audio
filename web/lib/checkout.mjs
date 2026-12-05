@@ -1,5 +1,5 @@
 import { STUDIO } from "./catalog.mjs";
-import { nameOf, polarApi } from "./store.mjs";
+import { SUPPORT_EMAIL, nameOf, polarApi } from "./store.mjs";
 
 // Polar checkout for one store item, and what a buyer sees when the store can't take the order.
 // Polar's API version is studio.json's store.polarVersion, which factory/release/store.py sends too.
@@ -39,6 +39,7 @@ export function storeUnavailable(item) {
     [
       `The store can't take orders for ${nameOf(item)} right now, and nothing was charged.`,
       `Please try again in a few minutes: ${STUDIO.website}`,
+      `If it still fails, write to ${SUPPORT_EMAIL} and we'll sort it out.`,
       ``,
       `The source code is free on GitHub: ${STUDIO.repository}`,
     ].join("\n") + "\n",

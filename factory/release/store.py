@@ -79,6 +79,14 @@ def parts(size, part_bytes=None):
             for index, start in enumerate(range(0, size, part_bytes))]
 
 
+class PolarError(RuntimeError):
+    """Polar refused a request: `status` tells an expired token (401) from a missing scope (403)."""
+
+    def __init__(self, message, status):
+        super().__init__(message)
+        self.status = status
+
+
 class Polar:
     def __init__(self, token, server, send=None):
         if not token:
@@ -108,7 +116,7 @@ class Polar:
             body = json.dumps(payload).encode()
         status, _, data = self.send(method, self.api + path, headers, body)
         if not 200 <= status < 300:
-            raise RuntimeError(f"Polar {method} {path} returned {status}: {data[:500]!r}")
+            raise PolarError(f"Polar {method} {path} returned {status}: {data[:500]!r}", status)
         return json.loads(data or b"null")
 
     def upload(self, path):

@@ -211,6 +211,7 @@ test("when the store can't take an order the buyer gets an answer, not a crash",
   const text = await response.text();
   assert.match(text, new RegExp(STUDIO.products[PAID_SLUGS[0]].name));
   assert.match(text, /nothing was charged/);
+  assert.ok(text.includes(SUPPORT_EMAIL), "a buyer the store can't serve learns where to write");
   assert.ok(text.includes(STUDIO.repository));
   assert.match(await storeUnavailable(BUNDLE).text(), new RegExp(nameOf(BUNDLE)));
 });
