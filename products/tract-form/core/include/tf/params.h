@@ -392,7 +392,7 @@ constexpr ParamSpec moved(ParamSpec spec, ModScale scale, float reach = 0.0f) {
 
 #define TF_MACRO(n) detail::moved(detail::amount("macro" #n, "Macro " #n, 0.0f), ModScale::none)
 
-// Reach and Drive are where a velocity-0 note sits: the default patch's
+// Reach and Drive sit where a velocity-0 note sits: the default patch's
 // velocity routes add 0.525 octave and 0.0875 at full velocity (Coupled Reese's 96 and 0.42).
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     TF_MACRO(1),

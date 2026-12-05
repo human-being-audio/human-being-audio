@@ -54,6 +54,7 @@ constexpr double kMaxFeedbackDelaySeconds = 1.5;
 //   master -> voices A, B (phase-modulated by the master and the feedback)
 //   -> each voice through its own tract, fold (at 16x), Reach, Weight, Sculpt
 //   -> Width mixes them -> decimation. The sub is the master rotated by Fit.
+// The feedback loop is described where it runs, in oversampledSample().
 constexpr double kBendRange = 2.0;
 constexpr double kMinBpm = 20.0;
 constexpr double kMaxBpm = 999.0;

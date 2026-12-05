@@ -483,7 +483,8 @@ TEST_CASE("the growl clipper's inharmonic products, default and hot growl", "[en
     s.params[ParamId::foldType] = static_cast<float>(type);
     // The drive into the clipper is set by the mid and side gains, so the bound guards the clipper itself:
     // growl x 0.85 / kGrowlGain, scaled from the 0.9208 growl ceiling the bound was set at to
-    // tf::staging::kGrowlCeiling (whatever the sub), as far as Mid's -12 dB floor allows.
+    // tf::staging::kGrowlCeiling (whatever the sub), as far as Mid's -12 dB floor allows: both settings land on
+    // it, so the bound is looser than the scaling alone would give.
     const float driveDb =
         20.0f * std::log10(growl * 0.85f / 2.4f * static_cast<float>(staging::kGrowlCeiling / 0.9208));
     s.params[ParamId::midGain] = driveDb;
@@ -525,7 +526,7 @@ TEST_CASE("path alignment: the sub and growl paths have equal latency to the sam
     // oversampled rate, so its phase at f0 is applied to the expected sine.
     const int factor = GENERATE(2, 4, 8, 16);
     // A4 and A5 are not run: with the split clamped at 400 Hz a full-scale
-    // sine there reaches the growl clipper above its knee whatever the patch.)
+    // sine there reaches the growl clipper above its knee whatever the patch.
     const int note = GENERATE(45, 57);
     CAPTURE(factor, note);
     Setup s;

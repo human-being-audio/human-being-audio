@@ -14,7 +14,7 @@ namespace tf::staging {
 inline constexpr double kMargin = 0.96605;
 // The growl's own ceiling: where the default patch's growl sits (what a sub at 50 % and the
 // default split, 0.4914 at its peak, leaves under the margin at the default Ceiling of -0.3 dB, in
-// units of that Ceiling).
+// units of that Ceiling), so the default patch's clipper works as tuned.
 inline constexpr double kGrowlCeiling = 0.4574;
 // The growl clipper's two passes clip at these fractions of it (the second trims what the first's
 // high-pass lifts, so the limiter after them only catches overshoot).
