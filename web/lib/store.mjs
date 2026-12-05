@@ -15,6 +15,10 @@ const STORE = STUDIO.store;
 const STORE_PLATFORMS = new Set(STORE.storePlatforms);
 export const BUNDLE = "bundle";
 export const EDITION = STORE.bundle.edition;
+// Polar keeps every buyer's downloads in its customer portal: the buyer signs in with the email
+// they bought with and a code Polar sends, so there is no account here to lose.
+export const PORTAL = STORE.portal;
+export const SUPPORT_EMAIL = STUDIO.support;
 export const PAID_SLUGS = PRODUCT_SLUGS.filter((slug) => STUDIO.products[slug].tier === "paid");
 export const EDITION_SLUGS = PAID_SLUGS.filter((slug) => STUDIO.products[slug].firstEdition <= EDITION);
 

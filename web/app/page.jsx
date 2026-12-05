@@ -9,6 +9,7 @@ import {
   BUNDLE,
   EDITION,
   PAID_SLUGS,
+  PORTAL,
   checkoutHref,
   formatPrice,
   nameOf,
@@ -155,7 +156,22 @@ export default async function Page() {
               >
                 Buy {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
               </a>
+              <a className="btn" href={PORTAL}>
+                Already bought? Get your downloads ↗
+              </a>
             </div>
+            <h3 className="bundle__how">How you get it</h3>
+            <ol className="bundle__steps">
+              <li>After checkout, your receipt email has a button to your downloads.</li>
+              <li>
+                Download the {nameOf(BUNDLE)} installer for macOS, Windows or Ubuntu and pick the plugins
+                you want, or install them one at a time.
+              </li>
+              <li>
+                Come back any time: <a href={PORTAL}>sign in to your downloads ↗</a> with the email you
+                bought with. New versions are waiting there. <Link href="/support#all-plugins">More help</Link>
+              </li>
+            </ol>
             <p className="studio-facts muted">
               Polar sells on our behalf: it takes the payment, handles sales tax and keeps your downloads,
               so your receipt comes from Polar.
