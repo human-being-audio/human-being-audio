@@ -24,4 +24,4 @@ The code in this repository is free software: each product's `LICENSE` (GPL-3.0-
 
 Official builds are the installers published on [humanbeingaudio.com](https://humanbeingaudio.com), from GitHub Releases of this repository or the store it links to. Their files, sizes and SHA-256 digests are recorded in each release's `release.json` and `SHA256SUMS`, with GitHub build attestations.
 
-Questions, or a use this policy doesn't cover: [open an issue](https://github.com/seandearnaley/human-being-audio/issues).
+Questions, or a use this policy doesn't cover: [open an issue](https://github.com/human-being-audio/human-being-audio/issues).
