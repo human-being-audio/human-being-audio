@@ -43,10 +43,10 @@ test("every paid plugin names the first All Plugins edition that includes it", (
 });
 
 test("buyers find their downloads in Polar's portal and write to the studio's own address", () => {
-  assert.match(PORTAL, /^https:\/\/polar\.sh\/[a-z0-9-]+\/portal$/, "studio.json store.portal is the production customer portal");
+  assert.match(PORTAL, /^https:\/\/polar\.sh\/[a-z0-9-]+\/portal$/, "PORTAL is the live store's customer portal on polar.sh");
   assert.ok(
     SUPPORT_EMAIL.endsWith("@" + new URL(STUDIO.website).hostname),
-    "studio.json support is an address at the website's own domain, which the studio controls",
+    "SUPPORT_EMAIL is an address at the website's own domain, which the studio controls",
   );
 });
 

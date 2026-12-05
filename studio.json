@@ -3,12 +3,10 @@
   "website": "https://humanbeingaudio.com",
   "repository": "https://github.com/human-being-audio/human-being-audio",
   "formerRepository": "https://github.com/seandearnaley/human-being-audio",
-  "support": "support@humanbeingaudio.com",
   "store": {
     "provider": "polar",
     "polarVersion": "2026-10",
     "currency": "USD",
-    "portal": "https://polar.sh/human-being-audio/portal",
     "bundle": {
       "name": "All Plugins",
       "price": 79,

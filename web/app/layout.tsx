@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { PRODUCTS, STUDIO } from "../lib/catalog.mjs";
+import { PORTAL, SUPPORT_EMAIL } from "../lib/store.mjs";
 import mark from "../../design/studio/mark.svg";
 import { Analytics } from "@vercel/analytics/next";
 import SculptureMount from "./SculptureMount";
@@ -74,9 +75,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <footer className="site-footer">
           <div className="wrap studio-footer">
             <strong>{STUDIO.publisher}</strong>
-            <a href={STUDIO.store.portal}>Your downloads ↗</a>
+            <a href={PORTAL}>Your downloads ↗</a>
             <Link href="/support">Support</Link>
-            <a href={"mailto:" + STUDIO.support}>{STUDIO.support}</a>
+            <a href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>
             <Link href="/about">About</Link>
             <Link href="/#notes">Release notes</Link>
             <Link href="/#install">Install notes</Link>
