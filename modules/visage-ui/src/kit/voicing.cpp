@@ -76,7 +76,7 @@ Graph& glideGraph(Page& page, const Voicing& v, float x, float y, float w, float
     Graph::Handle arrival;
     arrival.name = "Glide";
     arrival.x = glide;
-    arrival.fixedY = 1.08f / 1.16f;
+    arrival.fixedY = 1.08f / 1.16f; // on the line the pitch arrives at
     arrival.xUnit = [longest](float seconds) { return glideUnit(seconds, longest); };
     arrival.xValue = [longest](float u) { return u * u * longest; };
     g.addHandle(std::move(arrival));
