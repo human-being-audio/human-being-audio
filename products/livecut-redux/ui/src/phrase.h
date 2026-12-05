@@ -2,7 +2,7 @@
 // The phrase as it is cut, drawn from what the engine reports (lc::PhraseReport: every block and cut it planned, with
 // where each cut reads its source, its gain, pan, pitch and gate) and, beyond the last block it has planned, from the
 // forecast (forecastPhrase: the same planner with each block's values read at its own start), so the rest of the
-// phrase is drawn as it will cut. One drawing serves the stage and the procedure pages.
+// phrase is drawn as it will cut.
 //
 // Positions are in the phrase's units (Grid: units a bar) from its first bar line, before swing, on a linear axis:
 // a cut's card spans its start to its end, the part of it that sounds (its gate) is filled, and inside it is the

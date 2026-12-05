@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Everything the interface knows about the outside world. The plugin implements it over JUCE (src/PluginModel);
-// the off-screen harness drives the real plugin through the same implementation. On top of Livecut's own typed
-// interface it is the studio kit's model (hba/kit/model.h), implemented once by forwarding (ui/src/kit_model.cpp).
+// Everything the interface knows about the outside world, implemented once by the plugin over JUCE. On top of
+// Livecut's own typed interface it is the studio kit's model (hba/kit/model.h), implemented by forwarding
+// (ui/src/kit_model.cpp).
 #pragma once
 
 #include <hba/kit/model.h>
@@ -36,7 +36,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     using hba::kit::Model::param;
     using hba::kit::Model::set;
 
-    // ---- Livecut's typed interface (the plugin implements this) ---------------------------------------------
     // Real values, as lc/params.h has them. A gesture is begin, set as the hand moves, end: one undo step, opened at
     // begin (except for Cut and Latch, which a performer plays: lc::isPerformanceParameter).
     virtual float get(ParamId id) const = 0;
@@ -83,7 +82,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
         return false;
     }
 
-    // ---- Derived (kit_model.cpp) --------------------------------------------------------------------------------
     // Every value as stored.
     Params setValues() const;
     ModRoutes routesNow() const;
@@ -97,7 +95,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     // Whether the engine is cutting (the transport runs and the cutter has a phrase).
     bool cutting() const { return visuals().cutting; }
 
-    // ---- The studio kit's interface, forwarded to the typed one above (kit_model.cpp) ---------------------------
     int paramCount() const final { return static_cast<int>(kParamCount); }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final { return get(static_cast<ParamId>(id)); }

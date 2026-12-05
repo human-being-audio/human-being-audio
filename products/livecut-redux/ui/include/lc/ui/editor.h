@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The whole interface behind one small, Visage-free header. The plugin shell attaches it to a native view;
-// the off-screen harness and the tests drive it with no window at all.
+// The whole interface behind one small, Visage-free header.
 #pragma once
 
 #include "lc/ui/model.h"

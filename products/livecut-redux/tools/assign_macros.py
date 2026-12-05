@@ -19,22 +19,13 @@ A loose convention so a player finds their way around any preset fast:
          Room (the break's own tail brought up) on Loop Fold
 
 The Perform presets (the old pad's programs) keep their pad's two axes on macros 1 and 2 where the axis is a
-continuous parameter, from where the preset sits: Rate and Pitch (Glitch), Bright and Squeeze (Suction's Band and
-Squeeze), Open and Ring (Filter's Cutoff and Ring), Push and Short (Rush's Push, and its Roll shortened: at three
-beats of four it has one step left up and two down). Cut's Density, Tape's Length and Loops' Loop were the grid,
-the stop length and the loop length, choices no route reaches, so those presets give macro 1 another move and keep
-the other axis on 2 (Edit, Stops, Unfold: Loops already folds to its deepest). Bounce Climb sits where more bounce
-changes nothing it plays, so its macro 1 takes the Bounce axis the other way (Steady); its Ratchet is the pad's Y
-with every phrase a bar long, so each bar ends on a ratchet (the pad's ratchet and climb alone barely move it).
+continuous parameter. Where an axis was a choice no route reaches (Cut's Density, Tape's Length, Loops' Loop), macro
+1 takes another move.
 
-Every macro rests at 0 and the presets play exactly as they did until one is turned up. Loops, Rush and Tape cut
-no per-cut gain, pan, pitch or gate, and the three presets built on them had every effect off, so SWITCHES turns
-on two effects in each at a mix of 0, a bypass the engine skips (the render nulls exactly, sample for sample), for
-their macros to open: drive and frequency shift on Tape Stop (saturation and wow) and Rush Drop (grit, and a shift
-that climbs across each roll), frequency shift and the transient shaper's sustain on Loop Fold (shift and room).
-The macros take at most 13 of the matrix's 16 slots, so the player always has three free. Each was measured across
-its travel with the hba-preset-macros skill's audit (lc-render: 8 bars of the amen break at 172 BPM through the
-plug-in): it audibly changes what plays all the way up without moving the level more than 3 dB past the preset's.
+Every macro rests at 0, so a preset plays as designed until one is turned up. Loops, Rush and Tape cut no per-cut
+gain, pan, pitch or gate and ship with every effect off, so SWITCHES turns on two effects in each at a mix of 0 (the
+engine skips an effect at mix 0, so the render nulls exactly) for their macros to open. The macros take at most 13
+of the matrix's 16 slots, so the player always has three free.
 
 Usage: tools/assign_macros.py [--check | --rewrite] [--presets DIR]   (from products/livecut-redux)
   --check     every preset carries the table's macros: eight named and routed, at rest, leaving 3 slots free
@@ -83,7 +74,6 @@ SWING = "Swing: swing 1"
 
 # Preset file name -> its eight macros, "Name: destination amount [response], ...".
 TABLE = {
-    # ---- Glitch ----
     "glitch-damped-comb-dub": [
         "Chop: repeatsMax 1, repeatsMin 0.5",
         "Tune: delayMax -1",
@@ -144,7 +134,6 @@ TABLE = {
         "Dive: pitchMin -1, pitchMax -0.5",
         DRY,
     ],
-    # ---- Jungle ----
     "jungle-amen-chopper": [
         "Chop: stutterArea 1, repeatsMax 1 late",
         "Repeat: repeatsMin 1",
@@ -215,7 +204,6 @@ TABLE = {
         "Long: phraseMin 1, phraseMax 1",
         DRY,
     ],
-    # ---- Neuro ----
     "neuro-crunch": [
         "Bounce: bounce 1",
         "Crunch: driveDb 1",
@@ -286,7 +274,6 @@ TABLE = {
         SWING,
         WIDTH,
     ],
-    # ---- Perform (the pad's programs) ----
     "pad-bounce-climb": [
         "Steady: bounce -1",
         "Ratchet: phraseMax -1, ratchet 0.56, climb 0.5 late",
@@ -367,7 +354,6 @@ TABLE = {
         "Anchor: subAnchor 1 anchor",
         DRY,
     ],
-    # ---- Resonance ----
     "resonance-chordal": [
         "Bounce: bounce 1",
         "Chord: resonatorMix 1",
@@ -462,7 +448,7 @@ def macro_routes(lines):
 
 
 def own_routes(preset):
-    """Routes the preset carries for itself (none of the factory presets has any yet): kept, ahead of the macros'."""
+    """Routes the preset carries for itself: kept, ahead of the macros'."""
     return [r for r in preset.get("modMatrix", []) if not r.get("source", "").startswith("Macro ")]
 
 

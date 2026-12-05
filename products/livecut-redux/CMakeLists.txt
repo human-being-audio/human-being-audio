@@ -155,7 +155,7 @@ if(LC_BUILD_PLUGIN)
         src/spectral/SpectralStage.cpp src/spectral/SpectralKernel.cpp src/spectral/JuceFft.cpp
         PROPERTIES COMPILE_OPTIONS "-Wfunction-effects;-Werror=function-effects")
 
-    # lc-render: a preset through the real processor, off line (the macro audit renders with it).
+    # lc-render: a preset through the real processor, off line.
     add_executable(lc-render tools/render.cpp "${PROJECT_SOURCE_DIR}/../../factory/showcase/showcase_sources.cpp")
     hba_build_for_host_only(lc-render)
     target_include_directories(lc-render PRIVATE "${PROJECT_SOURCE_DIR}/../../factory/showcase")

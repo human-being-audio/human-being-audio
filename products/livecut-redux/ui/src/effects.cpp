@@ -45,7 +45,6 @@ std::vector<hba::kit::GridLine> dbLines(float lo, float hi, float step) {
     return lines;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Shape: each cut's gain, pan and pitch, drawn at random between two bounds per block. The field is pan across and
 // pitch up; the bounds are the box (its corners are the handles); the dots are this phrase's cuts as the engine
 // played them (or will, the forecast fainter), each as large as its gain.
@@ -105,7 +104,6 @@ std::unique_ptr<Page> shapePage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Glitch: the crusher (bits and sample-and-hold rate, swept across each block from one random setting to another
 // within the bounds) and the comb (a delay swept the same way). Left: a test cycle through the crusher at both
 // bounds, as the engine steps it (round(x / step) * step, a new sample every rate). Right: the comb's response at
@@ -215,9 +213,6 @@ std::unique_ptr<Page> glitchPage(Context& ctx) {
     p.valueAt(ParamId::combFeedback, "FEEDBACK", 0, 3);
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Impact: a filter, a drive and a transient shaper on each cut, struck by its envelope (Strike, Decay).
 
 namespace {
 
@@ -435,10 +430,6 @@ std::unique_ptr<Page> impactPage(Context& ctx, int tab) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Texture: how a cut reads its source (Cut replays it, Grain scatters grains over it, Tape varispeeds it), and the
-// ring / frequency shift.
-
 std::unique_ptr<Page> texturePage(Context& ctx, int tab) {
     auto page = std::make_unique<Page>(ctx, "TEXTURE", [&ctx, tab] {
         if (tab == 2)
@@ -605,9 +596,6 @@ std::unique_ptr<Page> texturePage(Context& ctx, int tab) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Resonance: four tuned voices struck by the cuts, and the spectral freeze and smear.
-
 std::unique_ptr<Page> resonancePage(Context& ctx, int tab) {
     auto page = std::make_unique<Page>(ctx, "RESONANCE", [&ctx, tab] {
         if (tab < 2)
@@ -724,10 +712,6 @@ std::unique_ptr<Page> resonancePage(Context& ctx, int tab) {
     }
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Output: what comes in and what goes out (the meters, at the sample heard), the mix, the level through the limiter's
-// transfer, Sub Anchor, Studio's look-ahead, and the latency Livecut reports.
 
 std::unique_ptr<Page> outputPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "OUTPUT", [&ctx] { return valueText(ctx, ParamId::mix) + " wet"; });
