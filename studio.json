@@ -122,7 +122,14 @@
       "license": "AGPL-3.0-or-later",
       "tier": "paid",
       "price": 19,
-      "firstEdition": 2027
+      "firstEdition": 2027,
+      "companions": {
+        "LigatureLink": {
+          "name": "Ligature Link",
+          "bundle": "com.humanbeingmusic.ligature.link",
+          "pluginCode": "Lglk"
+        }
+      }
     },
     "valence": {
       "name": "Valence",

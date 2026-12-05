@@ -33,15 +33,14 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# The VST3, AU, app and notices packages; the installer always installs every one.
+# Every plug-in's VST3, AU and app packages and the notices; the installer always installs every one.
 bash "$repo/factory/release/macos-components.sh" "$artefacts" "$version" "$work/packages" "${sign[@]}"
 
-productbuild --synthesize \
-    --package "$work/packages/$PRODUCT-vst3.pkg" \
-    --package "$work/packages/$PRODUCT-au.pkg" \
-    --package "$work/packages/$PRODUCT-app.pkg" \
-    --package "$work/packages/$PRODUCT-notices.pkg" \
-    "$work/distribution.xml"
+synthesize=()
+while IFS= read -r -u 3 package; do
+    synthesize+=(--package "$work/packages/$package")
+done 3< <(python3 "$repo/factory/release/release.py" mac-packages "$PRODUCT")
+productbuild --synthesize "${synthesize[@]}" "$work/distribution.xml"
 
 python3 "$repo/factory/release/macos-welcome.py" "$work" "$PRODUCT"
 mkdir -p "$output"

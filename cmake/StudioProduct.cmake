@@ -22,3 +22,14 @@ function(hba_product slug)
     target_link_libraries(hba_studio_ui INTERFACE hba_studio_art)
     target_include_directories(hba_studio_ui INTERFACE "${root}/modules/studio-ui" "${CMAKE_CURRENT_BINARY_DIR}")
 endfunction()
+
+# hba_companion(<slug> <target>) reads a second plug-in the product's installers hold, studio.json's
+# products.<slug>.companions.<target>, into HBA_companion_name, HBA_companion_bundle and HBA_companion_pluginCode.
+# The installers hold a companion's VST3 and Audio Unit, so build it with FORMATS VST3 AU.
+function(hba_companion slug target)
+    file(READ "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../studio.json" studio)
+    foreach(key name bundle pluginCode)
+        string(JSON value GET "${studio}" products "${slug}" companions "${target}" ${key})
+        set(HBA_companion_${key} "${value}" PARENT_SCOPE)
+    endforeach()
+endfunction()

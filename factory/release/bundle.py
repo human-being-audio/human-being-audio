@@ -3,7 +3,7 @@ per platform.
 
     bundle.py latest --releases FILE [--edition YEAR] [--allow-unreleased]
     bundle.py plan --releases FILE --records DIR --version VERSION [--edition YEAR] [--allow-unreleased]
-    bundle.py env|rows|summary|distribution|install-txt MANIFEST
+    bundle.py env|rows|plugins|summary|distribution|install-txt MANIFEST
     bundle.py field MANIFEST KEY
     bundle.py choices MANIFEST --only PRODUCT...
     bundle.py check-choices MANIFEST SHOWN
@@ -32,9 +32,6 @@ import release
 
 STORE = release.STUDIO["store"]
 TAG = re.compile(r"(?P<slug>[a-z0-9][a-z0-9-]*)/v(?P<version>\d+\.\d+\.\d+)")
-# macos-components.sh builds these packages for each product, named <product>-<component>.pkg and
-# identified <bundle id>.<component>, the same identifiers as the product's own installer.
-MAC_COMPONENTS = ("vst3", "au", "app", "notices")
 
 
 def title(edition):
@@ -104,7 +101,8 @@ def plan(releases, records, version, allow_unreleased=False, edition=release.EDI
         if not re.fullmatch(r"[a-f0-9]{40}", metadata.get("source") or ""):
             raise ValueError(f"{tag}'s release.json has no full source commit")
         products.append(dict(slug=slug, name=item["name"], version=item["version"], tag=tag,
-                             source=metadata["source"], bundle=item["bundle"], license=item["license"]))
+                             source=metadata["source"], bundle=item["bundle"], license=item["license"],
+                             plugins=release.plugins(item)))
     publisher, name = release.STUDIO["publisher"], title(edition)
     return dict(name=name, edition=edition, publisher=publisher, website=release.STUDIO["website"],
                 repository=release.STUDIO["repository"], version=version, folder=f"{publisher} {name}",
@@ -123,6 +121,13 @@ def field(manifest, key):
 def rows(manifest):
     """One tab-separated line per product for the shell scripts: slug, name, version, bundle id."""
     return "".join(f"{p['slug']}\t{p['name']}\t{p['version']}\t{p['bundle']}\n" for p in manifest["products"])
+
+
+def plugins(manifest):
+    """One tab-separated line per plug-in, each product's own first, for the shell scripts: slug, product name,
+    version, plug-in key, plug-in name and its formats, comma-separated."""
+    return "".join(f"{p['slug']}\t{p['name']}\t{p['version']}\t{plugin['key']}\t{plugin['name']}\t"
+                   f"{','.join(plugin['formats'])}\n" for p in manifest["products"] for plugin in p["plugins"])
 
 
 def env(manifest):
@@ -153,16 +158,17 @@ def distribution(manifest):
     for p in manifest["products"]:
         ET.SubElement(outline, "line", choice=p["slug"])
     for p in manifest["products"]:
+        description = release.with_companions(f"{p['name']} {p['version']}: the VST3 and Audio Unit plug-ins and "
+                                              "the standalone app", p["plugins"]) + "."
         choice = ET.SubElement(root, "choice", {
             "id": p["slug"], "visible": "true", "start_selected": "true", "title": p["name"],
-            "description": f"{p['name']} {p['version']}: the VST3 and Audio Unit plug-ins and the standalone app."})
-        for component in MAC_COMPONENTS:
-            ET.SubElement(choice, "pkg-ref", id=f"{p['bundle']}.{component}")
+            "description": description})
+        for identifier, _ in release.mac_packages(p["slug"], p["bundle"], p["plugins"]):
+            ET.SubElement(choice, "pkg-ref", id=identifier)
     for p in manifest["products"]:
-        for component in MAC_COMPONENTS:
-            ref = ET.SubElement(root, "pkg-ref", {"id": f"{p['bundle']}.{component}", "version": p["version"],
-                                                  "onConclusion": "none"})
-            ref.text = f"{p['slug']}-{component}.pkg"
+        for identifier, file in release.mac_packages(p["slug"], p["bundle"], p["plugins"]):
+            ref = ET.SubElement(root, "pkg-ref", {"id": identifier, "version": p["version"], "onConclusion": "none"})
+            ref.text = file
     ET.indent(root)
     return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
 
@@ -218,6 +224,8 @@ def nsis(manifest):
     for p in products:
         out += [f"Section {_nsis(p['name'])} {_section(p['slug'])}",
                 f"  !insertmacro InstallProduct {_nsis(p['slug'])} {_nsis(p['name'])} {_nsis(p['version'])}",
+                *(f"  !insertmacro InstallCompanion {_nsis(p['slug'])} {_nsis(plugin['name'])}"
+                  for plugin in p["plugins"][1:]),
                 "SectionEnd", ""]
     out += ["; /PLUGINS=tract-form,cutline installs only those plug-ins (a silent install takes them all).",
             "Function SelectFromCommandLine", "  ${GetParameters} $R0", "  ClearErrors",
@@ -233,11 +241,13 @@ def nsis(manifest):
             "Function un.RemoveFolder", '  ${un.GetFileName} "$INSTDIR" $R0']
     for index, p in enumerate(products):
         out += [f"  ${{{'If' if index == 0 else 'ElseIf'}}} $R0 == {_nsis(p['name'])}",
+                *(f"    !insertmacro RemoveCompanion {_nsis(plugin['name'])}" for plugin in p["plugins"][1:]),
                 f"    !insertmacro RemoveProduct {_nsis(p['slug'])} {_nsis(p['name'])}"]
     out += ["  ${Else}", "    SetErrorLevel 2", '    Abort "$INSTDIR is not a plug-in folder of this bundle."',
             "  ${EndIf}", "FunctionEnd", "", "!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN"]
     for p in products:
-        description = f"{p['name']} {p['version']}: the VST3 plug-in and the standalone app."
+        description = release.with_companions(f"{p['name']} {p['version']}: the VST3 plug-in and the standalone app",
+                                              p["plugins"]) + "."
         out.append(f"  !insertmacro MUI_DESCRIPTION_TEXT ${{{_section(p['slug'])}}} {_nsis(description)}")
     out += ["!insertmacro MUI_FUNCTION_DESCRIPTION_END", ""]
     return "\n".join(out)
@@ -245,26 +255,21 @@ def nsis(manifest):
 
 def sign_list(manifest, payloads):
     """The Windows payload binaries Artifact Signing signs before NSIS packs them."""
-    files = []
-    for p in manifest["products"]:
-        root = PureWindowsPath(payloads, p["slug"])
-        files += [str(root / "Standalone" / f"{p['name']}.exe"),
-                  str(root / "VST3" / f"{p['name']}.vst3" / "Contents" / "x86_64-win" / f"{p['name']}.vst3")]
-    return files
+    return [file for p in manifest["products"] for file in release.sign_list(p["plugins"], PureWindowsPath(payloads, p["slug"]))]
 
 
 def install_txt(manifest):
-    names = "\n".join(f"  {p['name']} {p['version']}  {manifest['repository']}/tree/{p['source']}/products/{p['slug']}"
-                      for p in manifest["products"])
+    names = "\n".join(f"  {release.with_companions(p['name'] + ' ' + p['version'], p['plugins'])}  "
+                      f"{manifest['repository']}/tree/{p['source']}/products/{p['slug']}" for p in manifest["products"])
     return f"""{manifest['publisher']}
 {manifest['website']}
 
 {manifest['name']} {manifest['version']} — Ubuntu 26.04 x86_64
 
 Each plug-in has its own directory with its VST3 plug-in, standalone app, LICENSE and README.md.
-Close your host. Copy the VST3/<plug-in>.vst3 directory of each plug-in you want into ~/.vst3/
+Close your host. Copy the .vst3 directories in VST3/ of each plug-in you want into ~/.vst3/
 and rescan VST3 plugins in your host. Run Standalone/<plug-in> to use a plug-in's app.
-To uninstall a plug-in, remove its copied bundle and its directory.
+To uninstall a plug-in, remove its copied bundles and its directory.
 
 Included, each with the source and dependency pins it was built from:
 {names}
@@ -282,7 +287,7 @@ def main():
         if name == "plan":
             command.add_argument("--records", type=Path, required=True)
             command.add_argument("--version", required=True)
-    for name in ("env", "rows", "summary", "distribution", "install-txt", "field", "choices", "check-choices",
+    for name in ("env", "rows", "plugins", "summary", "distribution", "install-txt", "field", "choices", "check-choices",
                  "nsis", "sign-list"):
         command = commands.add_parser(name)
         command.add_argument("manifest", type=Path)
@@ -327,6 +332,8 @@ def run(args):
             sys.stdout.write(lines)
     elif args.command == "rows":
         sys.stdout.write(rows(manifest))
+    elif args.command == "plugins":
+        sys.stdout.write(plugins(manifest))
     elif args.command == "summary":
         sys.stdout.write(summary(manifest))
     elif args.command == "distribution":

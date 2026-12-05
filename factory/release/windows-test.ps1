@@ -1,14 +1,19 @@
 $ErrorActionPreference = 'Stop'
 $installer = (Resolve-Path "dist/$env:WINDOWS_FILE").Path
-$plugin = "$env:CommonProgramFiles\VST3\$env:NAME.vst3"
+# Each of the product's plug-ins (release.py plugins): its own, then its companions, which have no app.
+$plugins = @(python factory/release/release.py plugins $env:PRODUCT | ForEach-Object {
+    $name = ($_ -split "`t")[1]
+    $plugin = "$env:CommonProgramFiles\VST3\$name.vst3"
+    [pscustomobject]@{ Plugin = $plugin; PE = "$plugin\Contents\x86_64-win\$name.vst3" }
+})
+if ($LASTEXITCODE -or !$plugins) { throw "release.py plugins $env:PRODUCT failed" }
 $app = Join-Path $env:ProgramFiles "$env:PUBLISHER\$env:NAME\$env:NAME.exe"
-$pe = "$plugin\Contents\x86_64-win\$env:NAME.vst3"
 . "$PSScriptRoot/windows-common.ps1"
 $publisher = Test-Signature $installer
 $uninstaller = Join-Path (Split-Path $app) 'Uninstall.exe'
 Invoke-Installer $installer '/S'
 try {
-    foreach ($file in $pe, $app, $uninstaller) {
+    foreach ($file in @($plugins.PE) + @($app, $uninstaller)) {
         if ((Test-Signature $file) -ne $publisher) { throw "Publisher mismatch: $file" }
     }
     $registration = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\HumanBeingAudio-$env:PRODUCT"
@@ -30,10 +35,12 @@ try {
     } finally {
         if (!$standalone.HasExited) { $standalone.Kill(); $standalone.WaitForExit() }
     }
-    python factory/release/verify_product.py $env:PRODUCT $plugin --version $env:VERSION
-    if ($LASTEXITCODE) { throw 'Installed VST3 identity changed' }
-    & "$env:ProgramFiles\Git\bin\bash.exe" factory/release/pluginval.sh "$plugin"
-    if ($LASTEXITCODE) { throw "pluginval returned $LASTEXITCODE" }
+    foreach ($plugin in $plugins.Plugin) {
+        python factory/release/verify_product.py $env:PRODUCT $plugin --version $env:VERSION
+        if ($LASTEXITCODE) { throw "Installed VST3 identity changed: $plugin" }
+        & "$env:ProgramFiles\Git\bin\bash.exe" factory/release/pluginval.sh "$plugin"
+        if ($LASTEXITCODE) { throw "pluginval returned $LASTEXITCODE for $plugin" }
+    }
     # A host may return zero even when Windows recorded an exception while unloading the VST3.
     $filter = @{ LogName = 'Application'; ProviderName = 'Application Error'; Id = 1000; StartTime = $validationStarted }
     try {
@@ -47,4 +54,6 @@ try {
 } finally {
     Invoke-Installer $uninstaller '/S'
 }
-if ((Test-Path $pe) -or (Test-Path $app)) { throw 'Uninstall left installed binaries behind' }
+foreach ($file in @($plugins.PE) + @($app)) {
+    if (Test-Path -LiteralPath $file) { throw "Uninstall left $file behind" }
+}

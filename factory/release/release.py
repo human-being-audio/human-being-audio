@@ -1,10 +1,13 @@
 """Prepare product-scoped GitHub releases from the native CMake project version."""
 import argparse
 import hashlib
+import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
+import shutil
+import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -17,6 +20,12 @@ STORE_PLATFORMS = tuple(STUDIO["store"]["storePlatforms"])
 # firstEdition on, so an edition holds the catalogue up to the end of its year and its buyers keep
 # getting updates to those products afterwards. EDITION is the one on sale.
 EDITION = STUDIO["store"]["bundle"]["edition"]
+# The formats a product's installers hold of its own plug-in, and of each companion: a second plug-in the
+# product builds (studio.json's products.<slug>.companions, keyed by its CMake target) that has no app.
+FORMATS = ("VST3", "AU", "Standalone")
+COMPANION_FORMATS = ("VST3", "AU")
+# Each platform's installer holds these of a plug-in's formats.
+PLATFORM_FORMATS = {"macos": FORMATS, "windows": ("VST3", "Standalone"), "linux": ("VST3", "Standalone")}
 
 
 def edition_key(year):
@@ -45,6 +54,94 @@ def product(slug):
     return dict(settings, slug=slug, version=version, tag=f"{slug}/v{version}", assets=assets(stem))
 
 
+def plugins(item):
+    """Every plug-in in a product's installers, its own first. Each has a key (the name of its macOS packages
+    and recall fixture), name, bundle id, pluginCode, artifacts (its JUCE output under build/release) and formats."""
+    found = [dict(key=item["slug"], name=item["name"], bundle=item["bundle"], pluginCode=item["pluginCode"],
+                  artifacts=item["artifacts"], formats=list(FORMATS))]
+    folder = PurePosixPath(item["artifacts"]).parent.parent
+    for target, companion in item.get("companions", {}).items():
+        suffix = companion["bundle"].removeprefix(item["bundle"] + ".")
+        if not re.fullmatch(r"[a-z0-9]+", suffix):
+            raise ValueError(f"{companion['name']}'s bundle id must be {item['bundle']}.<lower-case suffix>, "
+                             f"not {companion['bundle']}")
+        found.append(dict(key=f"{item['slug']}-{suffix}", name=companion["name"], bundle=companion["bundle"],
+                          pluginCode=companion["pluginCode"], artifacts=str(folder / f"{target}_artefacts/Release"),
+                          formats=list(COMPANION_FORMATS)))
+    return found
+
+
+def plugin_named(item, name):
+    """The product's plug-in called `name`, as an installed bundle's file name gives it."""
+    found = plugins(item)
+    for plugin in found:
+        if plugin["name"] == name:
+            return plugin
+    raise ValueError(f"{name} is none of {item['name']}'s plug-ins: " + ", ".join(p["name"] for p in found))
+
+
+def with_companions(text, found):
+    """`text`, then the companions an installer holds beside the product's own plug-in."""
+    names = [plugin["name"] for plugin in found[1:]]
+    return text + (", with " + " and ".join(names) if names else "")
+
+
+def bundle_files(plugin, platform):
+    """Each format the platform's installer holds of a plug-in, and the file JUCE builds for it."""
+    suffix = {"VST3": ".vst3", "AU": ".component", "Standalone": {"macos": ".app", "windows": ".exe", "linux": ""}[platform]}
+    return {fmt: plugin["name"] + suffix[fmt] for fmt in plugin["formats"] if fmt in PLATFORM_FORMATS[platform]}
+
+
+def stage(item, platform, build, payload):
+    """Copies every plug-in's built formats for the platform into one directory, laid out as bundle.yml stages a
+    product (VST3/, AU/ and Standalone/), for the packagers."""
+    if payload.exists():
+        shutil.rmtree(payload)
+    for plugin in plugins(item):
+        for fmt, name in bundle_files(plugin, platform).items():
+            source, target = build / plugin["artifacts"] / fmt / name, payload / fmt / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if source.is_dir():
+                shutil.copytree(source, target, symlinks=True)
+            else:
+                shutil.copy2(source, target)
+
+
+MAC_COMPONENTS = {"VST3": "vst3", "AU": "au", "Standalone": "app"}
+
+
+def mac_packages(slug, bundle, found):
+    """A product's macOS component packages in install order, as (identifier, file): macos-components.sh builds
+    them, and the product's own installer and the All Plugins installer both install them."""
+    packages = [(f"{plugin['bundle']}.{MAC_COMPONENTS[fmt]}", f"{plugin['key']}-{MAC_COMPONENTS[fmt]}.pkg")
+                for plugin in found for fmt in plugin["formats"]]
+    return packages + [(f"{bundle}.notices", f"{slug}-notices.pkg")]
+
+
+def sign_list(found, payload):
+    """The Windows binaries in a staged payload that Artifact Signing signs before NSIS packs them."""
+    root = PureWindowsPath(payload)
+    files = []
+    for plugin in found:
+        names = bundle_files(plugin, "windows")
+        if "Standalone" in names:
+            files.append(str(root / "Standalone" / names["Standalone"]))
+        files.append(str(root / "VST3" / names["VST3"] / "Contents" / "x86_64-win" / names["VST3"]))
+    return files
+
+
+def nsis(found):
+    """windows.nsi's generated part: what the welcome page says it installs, and the macros that install and
+    remove the product's companions."""
+    quoted = ['"' + plugin["name"].replace("$", "$$").replace('"', '$\\"') + '"' for plugin in found[1:]]
+    installs = with_companions("the VST3 plug-in and standalone app", found).replace("$", "$$")
+    return "\n".join(["; Generated by factory/release/release.py from studio.json. Do not edit.",
+                      f'!define INSTALLS "{installs}"', "!macro InstallCompanions",
+                      *(f"  !insertmacro InstallCompanion {name}" for name in quoted), "!macroend",
+                      "!macro RemoveCompanions", *(f"  !insertmacro RemoveCompanion {name}" for name in quoted),
+                      "!macroend", ""])
+
+
 def store_files(item):
     """The installers a paid product sells through the store instead of the public release."""
     if item["tier"] == "free":
@@ -69,7 +166,12 @@ def from_record(item, metadata):
     """The product as a published release.json describes it (its version may predate main's)."""
     if metadata.get("product") != item["slug"]:
         raise ValueError(f"release.json is for {metadata.get('product')!r}, not {item['slug']!r}")
-    return dict(item, version=metadata["version"],
+    # A release holds the plug-ins its record lists; a record without the list predates companions.
+    keys = {plugin["name"]: plugin["key"] for plugin in plugins(item)}
+    shipped = set(metadata.get("plugins") or [item["slug"]])
+    companions = {target: companion for target, companion in item.get("companions", {}).items()
+                  if keys[companion["name"]] in shipped}
+    return dict(item, version=metadata["version"], companions=companions,
                 assets={platform: row["file"] for platform, row in metadata["downloads"].items()})
 
 
@@ -85,7 +187,8 @@ def record(item, directory, sha):
         digest = hashlib.sha256(data).hexdigest()
         downloads[os_name] = dict(file=name, bytes=len(data), sha256=digest)
         sums.append(f"{digest}  {name}")
-    metadata = dict(product=item["slug"], version=item["version"], source=sha, downloads=downloads)
+    metadata = dict(product=item["slug"], version=item["version"], source=sha,
+                    plugins=[plugin["key"] for plugin in plugins(item)], downloads=downloads)
     (directory / "release.json").write_text(json.dumps(metadata, indent=2) + "\n")
     (directory / "SHA256SUMS").write_text("\n".join(sums) + "\n")
 
@@ -98,15 +201,31 @@ def notes(item, sha):
 
 
 
+PLATFORM = {"darwin": "macos", "win32": "windows", "linux": "linux"}.get(sys.platform)
+
+
+def payload(slug):
+    """Where `stage` copies the product's plug-ins for its installers."""
+    return ROOT / "products" / slug / "build/release/payload"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("env", "record", "notes", "store-files"))
+    parser.add_argument("command", choices=("env", "record", "notes", "store-files", "plugins", "mac-packages",
+                                            "stage", "sign-list", "nsis"))
     parser.add_argument("slug", choices=PRODUCTS)
+    parser.add_argument("path", nargs="?", type=Path, help="nsis only: the include file to write")
     parser.add_argument("--record", type=Path,
                         help="store-files only: a draft's release.json, whose version names the installers")
     args = parser.parse_args(argv)
     if args.record and args.command != "store-files":
         parser.error("--record applies to store-files only")
+    if (args.path is None) == (args.command == "nsis"):
+        parser.error("nsis, and only nsis, takes the include file to write")
+    # LF on every OS: Windows text mode would end lines in CR LF, and the signing action splits the
+    # sign-list's GITHUB_OUTPUT value on LF alone, leaving a CR on every path but the last.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(newline="\n")
     item = product(args.slug)
     if args.command == "notes":
         print(notes(item, os.environ["GITHUB_SHA"]))
@@ -119,9 +238,27 @@ def main(argv=None):
     if args.command == "record":
         record(item, Path("dist"), os.environ["GITHUB_SHA"])
         return
+    if args.command == "plugins":
+        for plugin in plugins(item):
+            print("\t".join((plugin["key"], plugin["name"], plugin["bundle"], ",".join(plugin["formats"]))))
+        return
+    if args.command == "mac-packages":
+        print("\n".join(file for _, file in mac_packages(args.slug, item["bundle"], plugins(item))))
+        return
+    if args.command == "stage":
+        stage(item, PLATFORM, ROOT / "products" / args.slug / "build/release", payload(args.slug))
+        return
+    if args.command == "sign-list":
+        print("\n".join(sign_list(plugins(item), payload(args.slug))))
+        return
+    if args.command == "nsis":
+        # NSIS reads an include without a byte order mark in the system code page.
+        args.path.write_text(nsis(plugins(item)), encoding="utf-8-sig")
+        return
     artifact_dir = ROOT / "products" / args.slug / "build/release" / item["artifacts"]
     values = dict(PRODUCT=args.slug, NAME=item["name"], VERSION=item["version"], TAG=item["tag"],
                   PUBLISHER=STUDIO["publisher"], WEBSITE=STUDIO["website"], BUNDLE=item["bundle"], ARTIFACTS=artifact_dir,
+                  PAYLOAD=payload(args.slug),
                   **{platform.upper() + "_FILE": name for platform, name in item["assets"].items()})
     with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as out:
         for key, value in values.items():

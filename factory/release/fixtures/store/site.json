@@ -1,0 +1,65 @@
+{
+  "server": "production",
+  "token": true,
+  "polar": 200,
+  "items": {
+    "cutline": {
+      "configured": true,
+      "product": {
+        "is_archived": false,
+        "is_recurring": false,
+        "prices": [
+          {
+            "amount_type": "fixed",
+            "price_amount": 1900,
+            "price_currency": "usd",
+            "is_archived": false
+          }
+        ],
+        "benefits": [
+          "c02ddf473106c34d02ce1bab0227024b1d10e430329b75926077bdafa347fea2"
+        ]
+      }
+    },
+    "lineage": {
+      "configured": true,
+      "product": {
+        "is_archived": true,
+        "is_recurring": false,
+        "prices": [
+          {
+            "amount_type": "fixed",
+            "price_amount": 1900,
+            "price_currency": "usd",
+            "is_archived": false
+          }
+        ],
+        "benefits": [
+          "4f09c87002dbe836f6cf77774125aa1bd65992c5bcf9ce2380e027db4d42da4d"
+        ]
+      }
+    },
+    "tract-form": {
+      "configured": false,
+      "product": null
+    },
+    "edition-2027": {
+      "configured": true,
+      "product": {
+        "is_archived": false,
+        "is_recurring": false,
+        "prices": [
+          {
+            "amount_type": "fixed",
+            "price_amount": 7900,
+            "price_currency": "usd",
+            "is_archived": false
+          }
+        ],
+        "benefits": [
+          "83cf56ec06405834d34497a54e0212f7855ae5643509d30f8cc03c64c58a3fa3"
+        ]
+      }
+    }
+  }
+}

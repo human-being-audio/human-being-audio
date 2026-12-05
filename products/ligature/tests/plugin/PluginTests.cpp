@@ -494,6 +494,27 @@ TEST_CASE("Breakout Ligature Link satellites auto-assign roles, isolate groups, 
     CHECK(restored->midiOutChannel() == 6);
 }
 
+TEST_CASE("Ligature Link restores the release's recall fixture", "[plugin][link][recall]") {
+    // factory/release/fixtures/ligature-link.vststate: a VST3 host's state, as factory/release/verify_recall.py
+    // loads it into the installed plug-in. Every parameter in it is off its default.
+    Init init;
+    juce::MemoryBlock file;
+    REQUIRE(juce::File(LG_LINK_RECALL_FIXTURE).loadFileAsData(file));
+    const auto text =
+        juce::String::fromUTF8(static_cast<const char*>(file.getData()) + 8, static_cast<int>(file.getSize()) - 8);
+    const auto encoded =
+        text.fromFirstOccurrenceOf("<IComponent>", false, false).upToFirstOccurrenceOf("</IComponent>", false, false);
+    juce::MemoryBlock component;
+    REQUIRE(component.fromBase64Encoding(encoded));
+    auto link = std::make_unique<LinkProcessor>();
+    link->setStateInformation(component.getData(), static_cast<int>(component.getSize()));
+    CHECK(link->role() == static_cast<int>(Role::melody));
+    CHECK(link->linkGroup() == 2);
+    CHECK(link->midiOutChannel() == 10);
+    CHECK(link->audition());
+    CHECK(std::abs(link->state.getParameter("level")->getValue() - 0.37f) < 1e-6f);
+}
+
 // Everything below reads values another process wrote: any process of this user's can write the link segment.
 
 TEST_CASE("A performance off the link segment is taken only when every field is in range", "[plugin][link]") {

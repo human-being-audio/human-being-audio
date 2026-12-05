@@ -27,6 +27,7 @@ def published(slug, version, **flags):
 
 def record(slug, version, source=SHA):
     return {"product": slug, "version": version, "source": source,
+            "plugins": [plugin["key"] for plugin in release.plugins(release.product(slug))],
             "downloads": {"linux": {"file": f"{slug}-{version}.tar.gz"}}}
 
 
@@ -161,32 +162,38 @@ class MacInstallerTests(Planned):
                              ("true", "true", item["name"]))
             self.assertIn(item["version"], choice.get("description"))
             self.assertEqual([ref.get("id") for ref in choice.findall("pkg-ref")],
-                             [f"{item['bundle']}.{component}" for component in bundle.MAC_COMPONENTS])
+                             [identifier for identifier, _ in release.mac_packages(item["slug"], item["bundle"], item["plugins"])])
+            for companion in item["plugins"][1:]:
+                self.assertIn(companion["name"], choice.get("description"))
 
     def test_every_component_package_is_referenced_once_with_its_file_and_version(self):
         root = ET.fromstring(bundle.distribution(self.manifest))
         refs = {ref.get("id"): ref for ref in root.findall("pkg-ref")}
-        self.assertEqual(len(refs), len(PAID) * len(bundle.MAC_COMPONENTS))
+        packages = [package for item in self.manifest["products"]
+                    for package in release.mac_packages(item["slug"], item["bundle"], item["plugins"])]
+        self.assertEqual(len(refs), len(packages))
         for item in self.manifest["products"]:
-            for component in bundle.MAC_COMPONENTS:
-                ref = refs[f"{item['bundle']}.{component}"]
-                self.assertEqual((ref.text, ref.get("version")), (f"{item['slug']}-{component}.pkg", item["version"]))
+            for identifier, file in release.mac_packages(item["slug"], item["bundle"], item["plugins"]):
+                self.assertEqual((refs[identifier].text, refs[identifier].get("version")), (file, item["version"]))
 
     def test_component_package_names_match_macos_components_sh(self):
         script = (HERE / "macos-components.sh").read_text()
-        self.assertIn('"$packages/$PRODUCT-$name.pkg"', script)
+        self.assertIn('--identifier "$identifier.$component"', script)
+        self.assertIn('"$packages/$key-$component.pkg"', script)
+        self.assertIn('--identifier "$BUNDLE.notices"', script)
         self.assertIn('"$packages/$PRODUCT-notices.pkg"', script)
-        for component in bundle.MAC_COMPONENTS[:-1]:
-            self.assertRegex(script, rf'(?m)^package "[^"]+" "[^"]+" {component} ')
+        self.assertIn('done 3< <(python3 "$repo/factory/release/release.py" plugins "$PRODUCT")', script)
+        for component in release.MAC_COMPONENTS.values():
+            self.assertRegex(script, rf'(?m)^ +package "[^"]+" "[^"]+" "\$key" "\$identifier" {component} ')
 
     def test_a_standalone_takes_audio_input_by_its_own_plist(self):
         # The packager signs a standalone with audio-input.entitlements when its Info.plist asks for the microphone,
         # and names no product for it. JUCE writes that key for MICROPHONE_PERMISSION_ENABLED, so every effect (the
         # products that process live input) must set it, and no instrument needs it.
         script = (HERE / "macos-components.sh").read_text()
-        self.assertRegex(script, r'(?m)^if plutil -extract NSMicrophoneUsageDescription raw -o - '
-                                 r'"\$artefacts/Standalone/\$NAME\.app/Contents/Info\.plist" >/dev/null 2>&1; then\n'
-                                 r'    entitlements="\$repo/factory/release/audio-input\.entitlements"$')
+        self.assertRegex(script, r'(?m)^        if plutil -extract NSMicrophoneUsageDescription raw -o - '
+                                 r'"\$artefacts/Standalone/\$name\.app/Contents/Info\.plist" >/dev/null 2>&1; then\n'
+                                 r'            entitlements="\$repo/factory/release/audio-input\.entitlements"$')
         products = HERE.parents[1] / "products"
         for slug in release.PRODUCTS:
             cmake = "\n".join(path.read_text() for path in sorted((products / slug).rglob("CMakeLists.txt"))
@@ -259,6 +266,9 @@ class WindowsInstallerTests(Planned):
             self.assertIn(f'!insertmacro InstallProduct "{item["slug"]}" "{item["name"]}" "{item["version"]}"', script)
             self.assertIn(f'!insertmacro RemoveProduct "{item["slug"]}" "{item["name"]}"', script)
             self.assertIn(f'",{item["slug"]},"', script)
+            for companion in item["plugins"][1:]:
+                self.assertIn(f'!insertmacro InstallCompanion "{item["slug"]}" "{companion["name"]}"', script)
+                self.assertIn(f'!insertmacro RemoveCompanion "{companion["name"]}"', script)
         self.assertNotRegex(script, r"(?m)^Section /o")
 
     def test_every_section_is_counted_offered_on_the_command_line_and_described(self):
@@ -280,6 +290,8 @@ class WindowsInstallerTests(Planned):
         self.assertIn('!include "$%BUNDLE_SECTIONS%"', nsi)
         self.assertLess(nsi.index("!macro InstallProduct"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
         self.assertLess(nsi.index("!macro RemoveProduct"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
+        self.assertLess(nsi.index("!macro InstallCompanion _SLUG _NAME"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
+        self.assertLess(nsi.index("!macro RemoveCompanion _NAME"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
         self.assertIn("!insertmacro MUI_PAGE_COMPONENTS", nsi)
         # The same install places and uninstall entry as each product's own installer.
         product = (HERE / "windows.nsi").read_text(encoding="utf-8-sig")
@@ -314,7 +326,7 @@ class WindowsInstallerTests(Planned):
 
     def test_sign_list_names_each_standalone_and_vst3_binary(self):
         files = bundle.sign_list(self.manifest, "D:\\a\\_temp\\payloads")
-        self.assertEqual(len(files), 2 * len(PAID))
+        self.assertEqual(len(files), sum(1 + len(item["plugins"]) for item in self.manifest["products"]))
         name, slug = self.manifest["products"][0]["name"], PAID[0]
         self.assertEqual(files[:2], [f"D:\\a\\_temp\\payloads\\{slug}\\Standalone\\{name}.exe",
                                      f"D:\\a\\_temp\\payloads\\{slug}\\VST3\\{name}.vst3\\Contents\\x86_64-win\\{name}.vst3"])
@@ -339,7 +351,8 @@ class LinuxArchiveTests(Planned):
         self.assertIn(f"All Plugins {release.EDITION} 2026.12.2", text)
         self.assertIn("~/.vst3/", text)
         for item in self.manifest["products"]:
-            self.assertIn(f"{item['name']} {item['version']}  {release.STUDIO['repository']}/tree/{SHA}/products/{item['slug']}", text)
+            listed = release.with_companions(f"{item['name']} {item['version']}", item["plugins"])
+            self.assertIn(f"{listed}  {release.STUDIO['repository']}/tree/{SHA}/products/{item['slug']}", text)
 
 
 class VerifyVersionTests(unittest.TestCase):
@@ -353,7 +366,7 @@ class VerifyVersionTests(unittest.TestCase):
                 "Classes": [{"Category": "Audio Module Class", "CID": processor, "Vendor": publisher, "Name": config["name"]},
                             {"Category": "Component Controller Class", "CID": controller, "Vendor": publisher, "Name": config["name"]}]}
         with tempfile.TemporaryDirectory() as tmp:
-            plugin = Path(tmp) / "Plugin.vst3"
+            plugin = Path(tmp) / f"{config['name']}.vst3"
             (plugin / "Contents/Resources").mkdir(parents=True)
             (plugin / "Contents/Resources/moduleinfo.json").write_text(json.dumps(info))
             with contextlib.redirect_stdout(io.StringIO()):
