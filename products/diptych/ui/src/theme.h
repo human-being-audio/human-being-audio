@@ -56,9 +56,10 @@ class Key {
     std::uint64_t h_ = 1469598103934665603ull;
 };
 
-// What the deck shows: one of the five stations, a Motion page, or the library.
+// What the deck shows: a station, a Motion page, or the library.
 enum class Focus { filter1, filter2, circuit, follow, output, motion, library };
 inline constexpr int kStationCount = 5;
+static_assert(static_cast<int>(Focus::motion) == kStationCount, "the stations are the foci before Motion");
 // Motion tabs: the four modulators, then the matrix and the responses.
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;

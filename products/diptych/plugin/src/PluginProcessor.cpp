@@ -94,8 +94,6 @@ Transport PluginProcessor::readTransport() const {
 }
 
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
-    // The note is the Key source; the bend, wheel, slide and pressure are sources too: they move what the matrix
-    // routes them to.
     struct Sink {
         Engine& engine;
         void onNoteOn(int note, float) noexcept { engine.noteOn(note); }

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Offline renderer for Diptych presets -> 48 kHz float WAV, for listening, the macro audit
-// (.claude/skills/hba-preset-macros), the library's fingerprints and quantitative checks.
+// Offline renderer for Diptych presets -> 48 kHz float WAV, for listening and quantitative checks.
 //
 //   dp-render --preset P.json --out W.wav [--seconds 4] [--bpm 172] [--source mix|bass|drums|noise] [--note N]
 //             [--os 4]

@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Diptych's modulation matrix on the studio's shared one (hba/core/matrix.h): its sources (the four Motion
 // modulators, the envelope follower, the played note and the bend, the mod wheel, slide and pressure, and the eight
-// macros), the destinations derived from the parameter table, and 32 routes, each of which another source may
-// scale (hba/core/modulation.h: `via`). The engine that applies a route and the editor that draws it read this one
-// definition.
+// macros), the destinations derived from the parameter table, and the routes, each of which another source may
+// scale (hba/core/modulation.h: `via`).
 //
 // Diptych is an effect that MIDI can play: the note it last heard tracks a cutoff (Key), the bend moves it (Bend),
-// and the wheel, slide and pressure move what the matrix routes them to. The matrix is read once per 8-sample
-// control tick (every destination is ModTiming::block), with each route's response map evaluated exactly
+// and the wheel, slide and pressure move what the matrix routes them to. The matrix is read once per control
+// tick (every destination is ModTiming::block), with each route's response map evaluated exactly
 // (hba::dsp::mapSource).
 #pragma once
 
@@ -64,7 +63,6 @@ struct ModSourceInfo {
     bool bipolar = false; // -1..1; otherwise 0..1
 };
 
-// The polarity table the engine and the editor both read.
 inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
     {"Off", "", false},      {"Mod 1", "M1", true},   {"Mod 2", "M2", true},     {"Mod 3", "M3", true},
     {"Mod 4", "M4", true},   {"Env", "Env", false},   {"Key", "Key", true},      {"Bend", "Bnd", true},
@@ -79,8 +77,7 @@ constexpr const ModSourceInfo& modSourceInfo(ModSource source) noexcept {
 std::optional<ModSource> findModSource(std::string_view name);
 
 // The matrix: the destinations are every continuous parameter the table does not keep out of reach, in table
-// order. Thirty-two slots: a factory preset's own routes, its expression and its macros take at most 28, leaving
-// the player at least 4.
+// order.
 inline constexpr int kModSlotCount = 32;
 using Matrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kModSources, kModSlotCount>;
 using ModDest = Matrix::Dest;
@@ -107,7 +104,6 @@ static_assert(modDestInfo(*modDestFor(ParamId::envAttack)).scale == ModScale::oc
 using ModRoute = Matrix::Route;
 using ModRoutes = Matrix::Routes;
 using MacroNames = std::array<std::string, kMacroCount>;
-// The current value of every source, -1..1 or 0..1 (see kModSources).
 using ModSourceValues = Matrix::SourceValues;
 
 // The note Key reads as 0, and the span it reads over: middle C (MIDI 60) and 96 semitones, so a Key route to a

@@ -397,7 +397,6 @@ TEST_CASE("Mod 1 sweeps Filter 1 in time with the host and the engine reports wh
     // An octave and a half each way from 1.2 kHz.
     CHECK(std::log2(high / 1200.0) == Catch::Approx(1.5).margin(0.02));
     CHECK(std::log2(low / 1200.0) == Catch::Approx(-1.5).margin(0.02));
-    // A macro moves what it is routed to.
     p[dp::ParamId::motion] = 0.0f;
     p[dp::ParamId::macro5] = 0.5f; // Edge: Filter 2's resonance, +0.45 x reach 0.5 at full
     for (int b = 0; b < 40; ++b) {

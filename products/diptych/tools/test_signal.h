@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The material dp-render plays through Diptych when no input file is given: deterministic, so a render is the
-// same on every machine and before and after a change (the preset audit and the migration checks compare them).
+// same on every machine and before and after a change.
 //
 //   bass   a detuned saw pair on a one-bar F minor line (F1 F1 Ab1 C2), slightly wide, -9 dBFS peaks
 //   drums  a kick on the beats, a noise snare on 2 and 4, closed noise hats on the eighths

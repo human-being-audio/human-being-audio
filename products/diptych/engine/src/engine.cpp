@@ -173,7 +173,6 @@ struct Engine::Impl {
     hba::dsp::Smoother leanFirst{}, leanSecond{}, mix{}, inputGain{}, outputGain{}, limitAmt{}, ceiling{},
         envSensGain{};
 
-    // The envelope follower (the Env source).
     double envState = 0.0;
 
     ModRoutes routes = defaultRoutes();
@@ -401,7 +400,6 @@ struct Engine::Impl {
             const double sEnvSens =
                 envSensGain.step(hba::dsp::dbToGain(static_cast<double>(played[ParamId::envSens])), gainCoef);
 
-            // The envelope follower's detector (the input or the sidechain): the Env source.
             const double detL = (envSource == EnvSource::sidechain && scLeft != nullptr) ? scL : (rawInL * sInGain);
             const double detR = (envSource == EnvSource::sidechain && scRight != nullptr) ? scR : (rawInR * sInGain);
             const double detMag = std::max(std::abs(detL), std::abs(detR)) * sEnvSens;
@@ -409,7 +407,6 @@ struct Engine::Impl {
             const double envTarget = std::clamp(detSat, 0.0, 1.0);
             envState += (envTarget > envState ? envAtkCoef : envRelCoef) * (envTarget - envState);
 
-            // The circuit's values at this sample.
             std::array<double, kFilterCount> onTarget{};
             for (std::size_t f = 0; f < kFilterCount; ++f) {
                 const FilterSetting& to = target.filter[f];

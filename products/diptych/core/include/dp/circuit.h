@@ -27,7 +27,6 @@
 
 namespace dp {
 
-// ---- Drive -----------------------------------------------------------------------------------------------------
 // Drive is gain into a soft clipper ahead of the filter (up to +30 dB), with four fifths of it taken back after:
 // a programme at -18 dBFS RMS keeps its level within a few dB across the whole travel (the engine's tests measure
 // it), and a quiet signal, which the clipper leaves alone, comes up by the fifth that is left (+6 dB at 100%):
@@ -46,7 +45,6 @@ inline double driveMakeup(double drive01) noexcept DP_NONBLOCKING {
 }
 inline double driveShape(double u) noexcept DP_NONBLOCKING { return hba::dsp::softClip(u, kDriveKnee, kDriveBound); }
 
-// ---- Spread ----------------------------------------------------------------------------------------------------
 // Where both filters play in both channels (Serial, Parallel), Spread sets a filter's cutoff apart in the two:
 // at +100% the left is half an octave below and the right half an octave above (an octave apart). Where each
 // filter has a channel to itself (Left/Right, Mid/Side) there is nothing to set apart.
@@ -62,7 +60,6 @@ inline double channelCutoff(double cutoffHz, double spread, Routing routing, int
                       static_cast<double>(kCutoffMaxHz));
 }
 
-// ---- Link ------------------------------------------------------------------------------------------------------
 // Linked, Filter 2's cutoff moves by the interval Filter 1's has been moved from where it is set: a modulator, a
 // macro or the played note on Filter 1 carries Filter 2 with it, and the two keep the interval they were set at.
 inline double linkedCutoff(double own2Hz, double played1Hz, double set1Hz) noexcept DP_NONBLOCKING {
@@ -80,7 +77,6 @@ inline Params playedParams(const Params& set, const Matrix::Sums& sums) noexcept
     return played;
 }
 
-// ---- Balance ---------------------------------------------------------------------------------------------------
 // How much of each filter Balance leaves: both whole at the centre, one fading out as it leans to the other.
 struct Lean {
     double first = 1.0;
@@ -91,7 +87,6 @@ constexpr Lean lean(double balance) noexcept {
     return {std::min(1.0, 1.0 - b), std::min(1.0, 1.0 + b)};
 }
 
-// ---- The wiring ------------------------------------------------------------------------------------------------
 // T is a sample (the engine) or a complex gain (the picture). `in` is how much of a filter is in the circuit: its
 // On (0..1: the engine fades it) times its lean. x is what the circuit is fed, y1 and y2 what the filters give.
 
@@ -112,8 +107,6 @@ template <typename T> constexpr T sideOut(const T& x, const T& y, double on, dou
     return leaning * (x + on * (y - x));
 }
 
-// ---- The circuit as set ----------------------------------------------------------------------------------------
-// One of the two filters as it plays.
 struct FilterSetting {
     hba::dsp::FilterModel model = hba::dsp::FilterModel::lp24;
     double cutoffHz = 1000.0; // with Link, before Spread
@@ -140,7 +133,6 @@ struct Circuit {
     double inputGain = 1.0;
     double outputGain = 1.0;
 
-    // How much of a filter is in the circuit.
     double in(int which) const noexcept DP_NONBLOCKING {
         return filter[static_cast<std::size_t>(which)].on * (which == 0 ? lean.first : lean.second);
     }
@@ -172,7 +164,6 @@ struct Circuit {
     }
 };
 
-// ---- The circuit's response ------------------------------------------------------------------------------------
 // What a circuit plays at a frequency, exactly, for a signal under the clipper's knee: each filter's model at the
 // rate it runs at (the host's rate times Quality), through the wiring above. Channel 0 is the left (the mid
 // under Mid/Side), 1 the right (the side). Not for the audio thread.
