@@ -42,7 +42,7 @@ export default function AboutPage() {
             </p>
           </section>
 
-          <section aria-labelledby="open-title">
+          <section id="open" aria-labelledby="open-title">
             <h2 id="open-title">Why everything is open</h2>
             <p>
               As I write this in December 2026, there is a craze for audio tech and an absolute deluge

@@ -83,3 +83,40 @@ test("the about page carries the founder's note", async ({ page }) => {
   await expect(page.locator("main")).toContainText("I created Human Being Audio while recovering from spine surgery.");
   await fitsTheScreen(page);
 });
+
+const PAGES = ["/", "/plugins/tract-form", "/plugins/pole-field", "/learn", "/learn/pole-field", "/thanks", "/support", "/about"];
+
+test("every page says, pinned to the bottom of the screen, that the plugins are written with AI assistance", async ({ page }) => {
+  for (const path of PAGES) {
+    await page.goto(path);
+    const note = page.getByRole("complementary", { name: "How our plugins are made" });
+    await expect(note, path).toContainText("Like much modern software, our plugins are written with AI assistance");
+    await expect(note.getByRole("link", { name: "How we work" })).toHaveAttribute("href", "/about#open");
+    const bottom = async () => {
+      const box = (await note.boundingBox())!;
+      return Math.round(box.y + box.height);
+    };
+    const { height } = page.viewportSize()!;
+    await expect.poll(bottom, { message: `${path} at the top` }).toBe(height);
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight / 2, behavior: "instant" }));
+    await expect.poll(bottom, { message: `${path} half way down` }).toBe(height);
+    // At the end of the page the note rests below the footer rather than covering it. The site scrolls
+    // smoothly, so these scrolls are instant: the boxes are measured where the scroll ends.
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+    const footer = (await page.locator(".site-footer").boundingBox())!;
+    const box = (await note.boundingBox())!;
+    expect(Math.round(footer.y + footer.height), path).toBeLessThanOrEqual(Math.round(box.y) + 1);
+    await fitsTheScreen(page);
+  }
+});
+
+test("a plug-in page's buy bar sits on the AI note instead of covering it", async ({ page }) => {
+  await page.goto("/plugins/tract-form");
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight / 2, behavior: "instant" }));
+  const bar = page.getByRole("complementary", { name: "Get Tract Form" });
+  const note = page.getByRole("complementary", { name: "How our plugins are made" });
+  await expect.poll(async () => {
+    const [b, n] = [(await bar.boundingBox())!, (await note.boundingBox())!];
+    return Math.round(b.y + b.height) - Math.round(n.y);
+  }).toBe(0);
+});

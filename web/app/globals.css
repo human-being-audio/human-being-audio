@@ -79,6 +79,7 @@
     --gutter: clamp(1rem, 0.6rem + 2vw, 2.5rem);
     --radius-1: 4px; --radius-2: 8px; --radius-3: 14px;
     --header-h: 3.75rem;
+    --ai-note-h: 2.4rem;                 /* AiNote replaces this with its measured height */
     @media (width < 34rem) { --header-h: 6rem; }
     --hit: 1.75rem;                       /* ≥ 24px targets (WCAG 2.5.8) */
     --ease-out: cubic-bezier(.2, .8, .2, 1);
@@ -102,6 +103,7 @@
     background: var(--paper);
     color: var(--ink);
     scroll-padding-block-start: calc(var(--header-h) + 1rem);
+    scroll-padding-block-end: calc(var(--ai-note-h) + 1rem);
     hanging-punctuation: first allow-end last;
   }
   @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
@@ -110,6 +112,8 @@
 
   body {
     min-block-size: 100dvh;
+    /* A column, so a short page's footer and AI note still meet the bottom of the screen. */
+    display: flex; flex-direction: column;
     font-family: var(--font-sans);
     font-size: var(--step-0);
     font-stretch: 100%;
@@ -171,12 +175,12 @@
     overflow: clip;
   }
   .stage > * { position: absolute; inset: 0; }
-  main { position: relative; z-index: 1; }
+  main { position: relative; z-index: 1; flex: 1 0 auto; }
 
   .hero {
     display: grid;
     gap: var(--space-5);
-    min-block-size: calc(100dvh - var(--header-h));
+    min-block-size: calc(100dvh - var(--header-h) - var(--ai-note-h));
     padding-block: clamp(var(--space-6), 6vh, var(--space-8)) var(--space-6);
     /* Narrow screens: sculpture first (it's the thesis), then the words, then the toys. */
     grid-template: "grab" 38svh "copy" auto "dock" auto / minmax(0, 1fr);
@@ -488,6 +492,18 @@
   .page__lede { font-size: var(--step-1); line-height: 1.4; }
 
   .site-footer { padding-block: var(--space-7); border-block-start: 1px solid var(--line); font-size: var(--step--1); color: var(--ink-2); }
+
+  /* The AI-assistance note: last in <body>, so it sticks to the bottom of the screen and, at the end
+     of the page, rests below the footer instead of covering it. */
+  .ai-note {
+    position: sticky; inset-block-end: 0; z-index: 20;
+    border-block-start: 1px solid var(--line);
+    background: color-mix(in oklab, var(--paper) 86%, transparent);
+    backdrop-filter: blur(14px) saturate(1.4);
+    font-size: var(--step--2); line-height: 1.35; color: var(--ink-2);
+    & p { padding-block: var(--space-2); }
+    & a { color: var(--ink); white-space: nowrap; }
+  }
 
   .window-label {
     position: absolute; inset-inline: 0; inset-block-end: 0;
@@ -1296,7 +1312,7 @@
 
   /* Buy bar: pinned to the bottom of the page once the offer at the top has scrolled away. */
   .buybar {
-    position: sticky; inset-block-end: 0; z-index: 10;
+    position: sticky; inset-block-end: var(--ai-note-h); z-index: 10;
     border-block-start: 1px solid var(--line);
     background: color-mix(in oklab, var(--paper) 82%, transparent);
     backdrop-filter: blur(14px) saturate(1.4);
