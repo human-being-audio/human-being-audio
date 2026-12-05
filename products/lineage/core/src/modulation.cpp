@@ -18,7 +18,7 @@ ModRoutes defaultRoutes() noexcept {
     using S = ModSource;
     using P = ParamId;
     const std::array<ModRoute, 27> list{{
-        // Default modulators & MIDI expression (leaves 5 free matrix slots for user patching)
+        // Default modulators & MIDI expression
         route(S::mod1, P::filt1Hz, 0.36f),
         route(S::mod2, P::filt2Hz, 0.48f),
         route(S::mod3, P::tone, 0.35f),
@@ -48,6 +48,8 @@ ModRoutes defaultRoutes() noexcept {
         route(S::macro8, P::width, -0.72f),
         route(S::macro8, P::postTone, 0.52f),
     }};
+    static_assert(std::tuple_size_v<decltype(list)> + 5 == kModSlotCount,
+                  "the default routes leave 5 matrix slots free for user patching");
     ModRoutes routes{};
     std::copy(list.begin(), list.end(), routes.begin());
     return routes;

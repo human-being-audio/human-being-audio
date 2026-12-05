@@ -17,7 +17,7 @@
 namespace ln {
 
 enum class ParamId : std::uint8_t {
-    // Bank 1 (0..7): Eight assignable macros first so hosts & controllers map them to Bank 1.
+    // Bank 1: eight assignable macros first so hosts and controllers map them to Bank 1.
     macro1,
     macro2,
     macro3,
@@ -27,7 +27,7 @@ enum class ParamId : std::uint8_t {
     macro7,
     macro8,
 
-    // Bank 2 (8..15): Main Sculpt & Strata mix
+    // Bank 2: Main Sculpt & Strata mix
     filt1Hz,
     filt1Res,
     drive,
@@ -37,7 +37,7 @@ enum class ParamId : std::uint8_t {
     genMix,
     subLevel,
 
-    // Bank 3 (16..23): Core, Sub & Motion master
+    // Bank 3: Core, Sub & Motion master
     unison,
     detune,
     subWarmth,
@@ -47,7 +47,7 @@ enum class ParamId : std::uint8_t {
     filt1Keytrack,
     motion,
 
-    // Bank 4 (24..31): Strata playback & post-sculpt
+    // Bank 4: Strata playback & post-sculpt
     strataPos,
     strataSpan,
     strataPitch,
@@ -57,7 +57,7 @@ enum class ParamId : std::uint8_t {
     postTone,
     strataSplit,
 
-    // Bank 5 (32..39): Space, glide & amp ADSR
+    // Bank 5: Space, glide & amp ADSR
     disperse,
     density,
     width,
@@ -67,7 +67,7 @@ enum class ParamId : std::uint8_t {
     sustain,
     release,
 
-    // Bank 6 (40..47): XY Performance Pad, core/filter/shaper models & output
+    // Bank 6: XY Performance Pad, core/filter/shaper models & output
     padX,
     padY,
     padProgram,
@@ -77,7 +77,7 @@ enum class ParamId : std::uint8_t {
     filt2Mode,
     outputGain,
 
-    // Bank 7 (48..55): Strata routing, dynamics & ceiling
+    // Bank 7: Strata routing, dynamics & ceiling
     strataDir,
     strataBlend,
     strataRoute,
@@ -87,7 +87,7 @@ enum class ParamId : std::uint8_t {
     limit,
     ceiling,
 
-    // Bank 8 (56..63): Granular Freeze engine (total = 64 automatable = 8 full banks of 8, Ableton Live max)
+    // Bank 8: Granular Freeze engine
     grainLen,
     grainOverlap,
     grainStretch,
@@ -476,7 +476,6 @@ constexpr ParamSpec choice(std::string_view key, std::string_view name, std::spa
          0.25f}
 
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{
-    // Bank 1: Macros 1..8
     {"macro1", "Macro 1", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
     {"macro2", "Macro 2", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
     {"macro3", "Macro 3", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
@@ -486,7 +485,7 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     {"macro7", "Macro 7", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
     {"macro8", "Macro 8", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
 
-    // Bank 2: Main Sculpt & Strata mix (keep "Filter 1" / "Filter 2" host names for recall parity)
+    // Keep the host names "Filter 1" / "Filter 2" for recall parity.
     {"filt1Hz",
      "Filter 1",
      ParamKind::continuous,
@@ -573,7 +572,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
      ModScale::linear,
      0.5f},
 
-    // Bank 3: Core, Sub & Motion master
     {"unison",
      "Unison",
      ParamKind::continuous,
@@ -671,7 +669,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
      ModScale::linear,
      0.6f},
 
-    // Bank 4: Strata playback & post-sculpt
     {"strataPos",
      "Strata Pos",
      ParamKind::continuous,
@@ -769,7 +766,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
      ModScale::octaves,
      1.5f},
 
-    // Bank 5: Space, glide & amp ADSR
     {"disperse",
      "Disperse",
      ParamKind::continuous,
@@ -834,7 +830,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
      ModScale::linear,
      800.0f},
 
-    // Bank 6: XY Performance Pad, core/filter/shaper models & output
     {"padX", "Pad X", ParamKind::continuous, 0.0f, 1.0f, 0.5f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
     {"padY", "Pad Y", ParamKind::continuous, 0.0f, 1.0f, 0.5f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
     detail::choice("padProgram", "XY World", choices::padProgram, 1, true),
@@ -855,7 +850,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
      ModScale::linear,
      6.0f},
 
-    // Bank 7: Strata routing, dynamics & ceiling
     detail::choice("strataDir", "Strata Dir", choices::strataDir, 2, true),
     detail::choice("strataBlend", "Strata Blend", choices::strataBlend, 0, true),
     detail::choice("strataRoute", "Strata Route", choices::strataRoute, 0, true),
@@ -876,7 +870,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::toggle("limit", "Limiter", true, true),
     {"ceiling", "Ceiling", ParamKind::continuous, -6.0f, 0.0f, -0.3f, Unit::dB, 1.0f, {}, true, ModScale::none, 0.0f},
 
-    // Bank 8: Granular Freeze engine (automatable & modulatable for modern glitch & cloud synthesis)
     {"grainLen",
      "Grain Length",
      ParamKind::continuous,
@@ -973,7 +966,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::choice("octave", "Octave", choices::octave, 2, false),
     detail::choice("quality", "Quality", choices::quality, 1, false),
 
-    // Six unified modulators (indices into kLaneLengthLabels: 5 = "1 bar", 4 = "2 bars", 6 = "1/2", 7 = "1/4")
     LN_MOD_SPECS(1, true, 5, 0.0f, 0.35f, 0, 0, 3, 0, 0.50f),
     LN_MOD_SPECS(2, true, 4, 90.0f, 0.45f, 0, 0, 3, 0, 0.35f),
     LN_MOD_SPECS(3, false, 6, 180.0f, 0.25f, 1, 0, 3, 0, 0.80f),
@@ -1021,6 +1013,12 @@ static_assert(detail::automatableCount() == 64 && detail::automatableCount() <= 
               "Lineage automatable parameters must sit in whole banks of 8, <= 64 for Ableton Live");
 static_assert(static_cast<int>(ParamId::macro8) == 7 && spec(ParamId::macro8).key == "macro8",
               "the eight macros must occupy Bank 1 (indices 0..7)");
+static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::filt1Hz) == 8 &&
+                  static_cast<int>(ParamId::unison) == 16 && static_cast<int>(ParamId::strataPos) == 24 &&
+                  static_cast<int>(ParamId::disperse) == 32 && static_cast<int>(ParamId::padX) == 40 &&
+                  static_cast<int>(ParamId::strataDir) == 48 && static_cast<int>(ParamId::grainLen) == 56 &&
+                  static_cast<int>(ParamId::grainSync) == 63 && static_cast<int>(ParamId::padTouch) == 64,
+              "the 64 automatable parameters come first, 8 to a bank, in the order the Bank comments name");
 static_assert(spec(ParamId::filt1Hz).key == "filt1Hz" && spec(ParamId::strataSplit).key == "strataSplit" &&
                   spec(ParamId::ceiling).key == "ceiling" && spec(ParamId::grainLen).key == "grainLen" &&
                   spec(ParamId::grainSync).key == "grainSync" && spec(ParamId::quality).key == "quality",
@@ -1029,6 +1027,13 @@ static_assert(spec(modParam(0, ModField::on)).key == "mod1On" &&
                   spec(modParam(5, ModField::swing)).key == "mod6Swing" &&
                   spec(modParam(2, ModField::speed)).key == "mod3Speed",
               "modulator block layout");
+static_assert(choices::modRate[static_cast<std::size_t>(spec(modParam(0, ModField::rate)).def)] == "1 bar" &&
+                  choices::modRate[static_cast<std::size_t>(spec(modParam(1, ModField::rate)).def)] == "2 bars" &&
+                  choices::modRate[static_cast<std::size_t>(spec(modParam(2, ModField::rate)).def)] == "1/2" &&
+                  choices::modRate[static_cast<std::size_t>(spec(modParam(3, ModField::rate)).def)] == "2 bars" &&
+                  choices::modRate[static_cast<std::size_t>(spec(modParam(4, ModField::rate)).def)] == "1/4" &&
+                  choices::modRate[static_cast<std::size_t>(spec(modParam(5, ModField::rate)).def)] == "4 bars",
+              "default Mod lengths: 1 bar, 2 bars, 1/2, 2 bars, 1/4, 4 bars (kLaneLengthLabels reordered?)");
 static_assert(choices::modFollow.size() == static_cast<std::size_t>(kModCount) + 1);
 static_assert(choices::modShape.size() == static_cast<std::size_t>(ModShape::adsr) + 1);
 

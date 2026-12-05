@@ -17,16 +17,18 @@ Usage: tools/assign_macros.py [--check | --rewrite]   (from products/lineage)
 
 import json
 import pathlib
+import re
 import sys
 
 PRESETS = pathlib.Path(__file__).resolve().parent.parent / "presets"
+PARAMS_HEADER = pathlib.Path(__file__).resolve().parent.parent / "core" / "include" / "ln" / "params.h"
 SLOTS = 32
 NAME_LENGTH = 9
 
 # Expressive convex response curve: opens early in first half, keeps pushing smoothly in second half
 MAP_EARLY = [[0.0, 0.0, 0.0, "smooth"], [0.45, 0.64, 0.0, "smooth"], [1.0, 1.0, 0.0, "line"]]
 
-# Valid modulation destination keys matching products/lineage/core/include/ln/params.h
+# Modulation destinations a factory preset may use; --check confirms each is a key in params.h.
 VALID_DESTS = {
     "filt1Hz", "filt1Res", "drive", "tone", "filt2Hz", "filt2Res", "genMix", "subLevel",
     "unison", "detune", "subWarmth", "subSplit", "subPhase", "asym", "filt1Keytrack", "motion",
@@ -531,11 +533,31 @@ def assign(path, mode):
     return path.name
 
 
+def unknown_destinations():
+    """VALID_DESTS keys that params.h does not declare. Each modulator's keys are built from "mod" #N "Suffix"."""
+    header = PARAMS_HEADER.read_text(encoding="utf-8")
+    mod_count = int(re.search(r"kModCount\s*=\s*(\d+)", header).group(1))
+    unknown = []
+    for dest in sorted(VALID_DESTS):
+        per_mod = re.fullmatch(r"mod(\d+)(\w+)", dest)
+        declared = (
+            1 <= int(per_mod.group(1)) <= mod_count and f'"{per_mod.group(2)}"' in header
+            if per_mod
+            else f'"{dest}"' in header
+        )
+        if not declared:
+            unknown.append(dest)
+    return unknown
+
+
 def main():
     mode = "check" if "--check" in sys.argv else "rewrite" if "--rewrite" in sys.argv else "assign"
     files = sorted(PRESETS.glob("*.json"))
     file_names = {p.name for p in files}
     if mode == "check":
+        unknown = unknown_destinations()
+        if unknown:
+            raise SystemExit("VALID_DESTS keys that params.h does not declare:\n  " + "\n  ".join(unknown))
         orphans = sorted(set(MACROS) - file_names)
         if orphans:
             raise SystemExit("orphan entries in assign_macros.py:\n  " + "\n  ".join(orphans))

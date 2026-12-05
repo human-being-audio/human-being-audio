@@ -73,9 +73,6 @@ void drawSpectrum(visage::Canvas& canvas, Graph& g, Trace& trace, const Visuals&
     trace.draw(canvas, g, Look::shade, 0.0f);
 }
 
-// ---------------------------------------------------------------------------------------------
-// 0. Play: voicing column, live glide graph, amp ADSR envelope zone, drone key & velocity.
-
 std::unique_ptr<Page> playPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "PLAY", [&ctx] { return choiceOf(ctx, ParamId::playMode); });
     Page& p = *page;
@@ -96,9 +93,6 @@ std::unique_ptr<Page> playPage(Context& ctx) {
     p.place(droneHold, kCentreX + 168.0f, 226.0f, 152.0f, 20.0f);
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
-// 1. Core: 7-voice Reese/Virus oscillator bank, fanned unison stack preview, drag for Detune & Tone.
 
 std::unique_ptr<Page> corePage(Context& ctx) {
     auto page =
@@ -164,9 +158,6 @@ std::unique_ptr<Page> corePage(Context& ctx) {
     p.valueAt(ParamId::glide, "GLIDE", 1, 2);
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
-// 2. Filter 1: 9-mode Virus/Neuro filter drawn with exact bilinear transfer laws + live spectrum.
 
 std::unique_ptr<Page> filt1Page(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "FILTER 1  \xc2\xb7  PRE-DRIVE",
@@ -234,9 +225,6 @@ std::unique_ptr<Page> filt1Page(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 3. Drive: 14-mode ADAA2 / Spice / Rate+Follow transfer function graph.
-
 std::unique_ptr<Page> drivePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "DRIVE  \xc2\xb7  ADAA2 SHAPER",
                                        [&ctx] { return choiceOf(ctx, ParamId::driveType); });
@@ -289,9 +277,6 @@ std::unique_ptr<Page> drivePage(Context& ctx) {
     p.valueAt(ParamId::ceiling, "CEILING", 1, 2);
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
-// 4. Filter 2: Stereo Dual Notch / 12-Pole Phaser / Peak response (draws BOTH Left & Right!).
 
 std::unique_ptr<Page> filt2Page(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "FILTER 2  \xc2\xb7  POST-DRIVE",
@@ -350,10 +335,7 @@ std::unique_ptr<Page> filt2Page(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 5. Strata: Non-destructive multi-generation resampling deck & 16-grain Freeze synthesizer.
-//    STRATA / GRAIN tabs auto-follow Freeze mode while keeping both tabs one click away!
-
+// The STRATA and GRAIN tabs follow Freeze mode; both stay one click away.
 std::unique_ptr<Page> strataPage(Context& ctx) {
     const auto isFreezeMode = [&ctx] {
         return choiceIndex(ctx, ParamId::strataDir) == static_cast<int>(StrataDir::freeze);
@@ -420,7 +402,6 @@ std::unique_ptr<Page> strataPage(Context& ctx) {
             canvas.rectangle(lx1 - graph.px(1.4f), py0, graph.px(1.4f), ph);
         }
 
-        // 192-point waveform canyon
         const auto peaks = ctx.model.printPeaks();
         constexpr int kN = PrintBuffer::kWaveformPoints;
         const float barW = std::max(graph.px(1.2f), pw / static_cast<float>(kN) * 0.72f);
@@ -692,9 +673,6 @@ std::unique_ptr<Page> strataPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// 6. Sub: Phase-locked mono sub waveform + LR4 sub-split crossover + 360° phase rotator.
-
 std::unique_ptr<Page> subPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SUB  \xc2\xb7  PHASE-LOCKED MONO", [&ctx] {
         return ctx.model.format(ParamId::subSplit, ctx.model.get(ParamId::subSplit));
@@ -772,10 +750,6 @@ std::unique_ptr<Page> subPage(Context& ctx) {
     p.valueAt(ParamId::subPhase, "SUB PHASE", 1, 1);
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
-// 7. Space & Output: 6-stage allpass Dispersion phase response, 3-band Density, Width,
-//    phase goniometer, stereo correlation, Output Gain & true-peak safety Limiter!
 
 std::unique_ptr<Page> spacePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SPACE  \xc2\xb7  OUTPUT", [&ctx] {
@@ -867,9 +841,6 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     p.valueAt(ParamId::postTone, "POST TONE", 1, 2);
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Motion: 6 unified modulators + 32-slot Matrix + Responses!
 
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     const auto field = [mod](ModField f) { return modParam(mod, f); };

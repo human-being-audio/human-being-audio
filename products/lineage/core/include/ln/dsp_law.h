@@ -30,7 +30,7 @@ using hba::dsp::response::svfLp;
 using hba::dsp::response::svfNotch;
 
 inline constexpr int kDisperseStages = 6;
-inline constexpr int kPhaserStages = 6; // Upgraded to 12-pole (6 x 2nd-order allpass pairs)
+inline constexpr int kPhaserStages = 6; // 12 poles: six 2nd-order allpass pairs
 
 struct FormantVowel {
     std::array<double, 3> hz;
@@ -63,7 +63,6 @@ inline std::complex<double> allpassPair(double hz, double cutoff, double sr) noe
     return h * h;
 }
 
-// Filter 1 parameters shared between engine and plots.
 inline double filt1Q(double res01) noexcept HBA_NONBLOCKING {
     return 0.65 + std::pow(std::clamp(res01, 0.0, 1.0), 1.55) * 9.5;
 }
@@ -370,14 +369,14 @@ inline double shaperTransfer(DriveType dt, double x, double drive01, double asym
         const double rfBias = asymBias * 0.3;
         wet = (std::tanh((x + rfBias) * rfScale) - std::tanh(rfBias * rfScale)) * 1.08;
     } else if (dt == DriveType::curry) {
-        // Matches hba::dsp::SpiceOverdrive::process(SpiceModel::curry) * 1.12 (no asym input)
+        // SpiceOverdrive's curry model with no asym input, times 1.12.
         const double inGain = 1.0 + 7.5 * d * d + 1.5 * d;
         const double makeup = 1.0 / (1.0 + 0.55 * d);
         const double sat = hba::dsp::AsymMiddleShaper::eval(x * inGain * 0.85) * 1.45;
         const double dc0 = hba::dsp::AsymMiddleShaper::eval(0.0) * 1.45;
         wet = hba::dsp::softS1Limit((sat - dc0) * makeup, 1.8) * 1.12;
     } else if (dt == DriveType::chili) {
-        // Matches hba::dsp::SpiceOverdrive::process(SpiceModel::chili) * 1.12 (2-stage cascade, no asym)
+        // SpiceOverdrive's chili model (two-stage cascade) with no asym input, times 1.12.
         const double inGain = 1.0 + 7.5 * d * d + 1.5 * d;
         const double makeup = 1.0 / (1.0 + 0.55 * d);
         const double stg1 =
@@ -468,14 +467,12 @@ inline double coreWaveformSample(CoreMode mode, double p, double tone01) noexcep
     return saw;
 }
 
-// Exponential glide progress (0..1) matching Engine's one-pole pitch smoother smNoteMidi.
+// Exponential glide progress (0..1) of a one-pole smoother with time constant glideSec.
 inline float glideProgress(float seconds, float glideSec) noexcept {
     if (glideSec <= 1.0e-4f)
         return 1.0f;
     return 1.0f - std::exp(-std::max(0.0f, seconds) / glideSec);
 }
-
-// ---- Granular Freeze laws (shared by engine, UI waveform/window inset, and truth tests) ----
 
 struct GrainSyncDiv {
     std::string_view label;

@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Enhanced GPU visuals for Lineage 2.0's five XY performance worlds:
-//   0. SCULPT   — 3D perspective topographic frequency terrain driven by REAL Filter 1 & Filter 2 laws
-//   1. REESE    — 7-voice bioluminescent plasma ribbons driven by REAL voicePhases + locked emerald sub spine
-//   2. STRATA   — 3-layer geological resampling canyon: printed Gen 2..N waveform, live Gen 1 scope, sub floor
-//   3. DISPERSE — Chromatic 6-stage allpass phase caustics refracting sea-emerald -> cyan -> amber
-//   4. ABYSS    — Sub-harmonic gravity rings, 360° phase-rotator compass arc, 2nd/3rd warmth orbitals
+// GPU visuals for Lineage's five XY performance worlds, each drawn from the live engine state.
 #include "strata_art.h"
 
 #include "ln/dsp_law.h"
@@ -91,7 +86,7 @@ void drawSculptWorld(visage::Canvas& canvas, float x, float y, float w, float h,
     canvas.setColor(hba::ui::colour::withAlpha(worldColour::sub, (0.32f + 0.25f * m.subPeak) * alpha));
     canvas.rectangle(subX, y, 1.2f * scale, h);
 
-    // Cached real combined Filter 1 + Filter 2 dB response across 84 log-spaced points
+    // Cached real combined Filter 1 + Filter 2 dB response
     constexpr int kPts = 84;
     static const auto kHzGrid = [] {
         std::array<double, kPts + 1> grid{};

@@ -79,7 +79,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     using hba::kit::Model::param;
     using hba::kit::Model::set;
 
-    // ---- Lineage typed interface ----
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
     virtual void beginNudge(ParamId id) { begin(id); }
@@ -106,7 +105,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
         return false;
     }
 
-    // ---- Strata non-destructive resampling actions ----
     virtual PrintState printState() const { return PrintState::idle; }
     virtual std::uint64_t printRevision() const { return 0; }
     virtual std::string printLabel() const { return "GEN 1 LIVE"; }
@@ -118,13 +116,11 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     virtual void clearPrint() {}
     virtual void loadAudioFile() {}
 
-    // ---- Offline WAV export & drag-out ----
     virtual ResampleState resampleState() const { return ResampleState::idle; }
     virtual void resample() {}
     virtual void dragResampledFile() {}
     virtual void setAudition(bool /*down*/) {}
 
-    // ---- Studio kit Model forwarding (implemented in kit_model.cpp) ----
     int paramCount() const final { return kParamCount; }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final { return get(static_cast<ParamId>(id)); }

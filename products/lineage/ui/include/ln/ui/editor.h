@@ -21,7 +21,7 @@ class Editor : public hba::kit::EditorBase {
     explicit Editor(Model& model, std::function<void()> showAbout = {});
     ~Editor();
 
-    // For screenshots and scripted tests: focuses a station (0..7), motion (8 + tab 0..7), or library (9).
+    // For screenshots and scripted tests: focuses a station, Motion (with a tab) or the Library, as numbered by Focus.
     void setFocus(int focus, int tab = 0);
 
   private:

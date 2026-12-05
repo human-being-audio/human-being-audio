@@ -42,9 +42,12 @@ inline unsigned forProgram(int prog) {
 }
 } // namespace worldColour
 
-// The 8 routing stations along the bottom of the stage, plus Motion (Mod 1..6, Matrix, Responses) & Library.
+// The routing stations along the bottom of the stage, then Motion and the Library.
 enum class Focus { play, core, filt1, drive, filt2, strata, sub, space, motion, library };
 inline constexpr int kStationCount = 8;
+static_assert(static_cast<int>(Focus::space) == kStationCount - 1 && static_cast<int>(Focus::motion) == kStationCount &&
+                  static_cast<int>(Focus::library) == kStationCount + 1,
+              "Focus lists the stations first, then Motion, then the Library: Editor::setFocus numbers them so");
 inline constexpr int kResponsesTab = kModCount + 1;
 
 struct Context : hba::kit::Context {
@@ -56,7 +59,7 @@ struct Context : hba::kit::Context {
     Model& model;
     Focus focus = Focus::strata;
     Focus beforeLibrary = Focus::strata;
-    int motionTab = 0; // 0..5 = Mod 1..6, 6 = Matrix, 7 = Responses
+    int motionTab = 0; // 0..kModCount-1 = the modulators' pages, kModCount = Matrix, kResponsesTab = Responses
 
     void setFocus(Focus f) { focus = f; }
 
