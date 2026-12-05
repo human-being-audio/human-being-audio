@@ -32,6 +32,7 @@ add_executable(hba_modules_tests
     dsp/tests/VoiceTests.cpp
     core/tests/CorePrimitivesTests.cpp
     core/tests/ModulationTests.cpp
+    core/tests/ParamReferenceTests.cpp
     core/tests/PresetJsonTests.cpp
     core/tests/ValueTextTests.cpp
     studio-ui/tests/HistoryTests.cpp
