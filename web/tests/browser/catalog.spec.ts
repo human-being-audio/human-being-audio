@@ -35,7 +35,7 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
   }
   await expect(page.locator("body")).not.toContainText(/polyrift|glassline|human being music/i);
   const links = await page.locator("a[href]").evaluateAll((elements) => elements.map((el) => (el as HTMLAnchorElement).href));
-  expect(links.filter((url) => /github\.com\/seandearnaley\/(?!human-being-audio(?:\/|$))/.test(url))).toEqual([]);
+  expect(links.filter((url) => /github\.com\/seandearnaley\//.test(url))).toEqual([]);
 
   // The family filter is radio chips and CSS alone.
   await page.locator(".filter label").filter({ hasText: "MIDI" }).click();

@@ -121,7 +121,7 @@ upstream LLVM with the Visual Studio C++ tools on Windows, clang-22 on Ubuntu
 [repository README](../../README.md) has the setup for each platform.
 
 ```sh
-git clone https://github.com/seandearnaley/human-being-audio.git
+git clone https://github.com/human-being-audio/human-being-audio.git
 cd human-being-audio/products/livecut-redux
 cmake --workflow --preset check
 ```
