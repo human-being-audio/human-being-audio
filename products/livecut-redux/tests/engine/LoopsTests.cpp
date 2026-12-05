@@ -1180,8 +1180,7 @@ TEST_CASE ("Every Loops join crossfades over 2 ms", "[loops][joins]")
             }
 }
 
-TEST_CASE ("On a held bass, no Loops join steps more than 0.025", "[loops][joins]")
-{
+TEST_CASE("On a held bass, no Loops join steps more than 0.025", "[loops][joins]") {
     float worst = 0.f, material = 0.f;
     for (const auto bars : { 1.0, .5, .25 })
         for (int depth = 0; depth <= 3; ++depth)

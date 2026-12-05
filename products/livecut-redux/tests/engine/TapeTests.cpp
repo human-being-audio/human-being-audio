@@ -1273,7 +1273,7 @@ TEST_CASE ("A stop's silence spins the next block up only when it comes straight
             tape.process (&left, &right, 1);
             last = left;
         }
-        REQUIRE (last == 0.f); // the stop's silent last frame
+        REQUIRE(last == 0.f); // the stop's silent last frame
         for (std::int64_t i = 0; i < gap; ++i)
         {
             auto left = bass (tape.frame), right = left;
