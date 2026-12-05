@@ -138,12 +138,10 @@ void TopBar::draw(visage::Canvas& canvas) {
     canvas.setColor(t.bg);
     canvas.rectangle(0.0f, 0.0f, width(), height());
 
-    // The product's mark, in ink.
     const float cy = height() * 0.5f;
     if (config_.drawMark)
         config_.drawMark(canvas, px(40.0f), cy, context_.scale);
 
-    // Preset number and category flank the name.
     const float nameX = name_.x(), nameW = name_.width();
     text(canvas, context_, number_, nameX - px(46.0f), 0.0f, px(40.0f), height(), 11.0f, 0.4f, Weight::regular,
          visage::Font::kRight);

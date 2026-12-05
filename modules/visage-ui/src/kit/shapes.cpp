@@ -54,7 +54,6 @@ void drawThumb(visage::Canvas& canvas, const Context& ctx, const Curve& curve, f
     }
 }
 
-// A star outline or a filled star, centred at (cx, cy).
 void drawStar(visage::Canvas& canvas, float cx, float cy, float r, unsigned argb, bool filled, float stroke) {
     visage::Path path;
     for (int k = 0; k < 10; ++k) {
@@ -411,7 +410,6 @@ class ShapeState {
     double noteUntil_ = 0.0;
 };
 
-// ---------------------------------------------------------------------------------------------------------
 // The browser: a page-sized panel over the modulator's page. A click plays a shape (one undo step: the curve,
 // the modulator switched to it, and its length if it was made for one) and leaves the browser open to try the
 // next; a double click plays it and closes.
@@ -461,7 +459,6 @@ class ShapeBrowser final : public Panel {
         canvas.rectangle(0.0f, 0.0f, width(), height());
         const float thin = std::max(1.0f, px(0.8f));
 
-        // Left: what this is, the bank in view, and every bank.
         caps(canvas, context_, "SHAPES  \xc2\xb7  " + upper(context_.model.curveName(state_->lane())), px(kLeftX),
              px(24.0f), px(12.0f), 0.5f);
         text(canvas, context_, state_->bankName(state_->bank), px(kLeftX - 1.0f), px(44.0f), px(kLeftW), px(40.0f),
@@ -482,7 +479,6 @@ class ShapeBrowser final : public Panel {
             }
         }
 
-        // Top right: Save and Done, and any passing note.
         for (int b = 0; b < 2; ++b) {
             const auto r = buttonRect(b);
             const bool hot = hoverButton_ == b;
@@ -493,7 +489,6 @@ class ShapeBrowser final : public Panel {
         if (!state_->note().empty())
             caps(canvas, context_, state_->note(), px(kCentreX), px(16.0f), px(14.0f), 0.7f);
 
-        // The tiles.
         const int count = state_->bankSize(state_->bank);
         glow_.resize(static_cast<std::size_t>(std::max(count, 0)));
         const auto playing = state_->playing();
@@ -758,7 +753,6 @@ class ShapeBrowser final : public Panel {
     std::uint64_t drawnKey_ = 0;
 };
 
-// ---------------------------------------------------------------------------------------------------------
 // The strip: the shape playing, stepped through its bank, starred, saved, browsed.
 class ShapeStrip final : public Panel {
   public:
@@ -815,7 +809,6 @@ class ShapeStrip final : public Panel {
         caps(canvas, context_, "SHAPE", 0.0f, 0.0f, px(12.0f), 0.42f, 8.5f);
         caps(canvas, context_, where, 0.0f, 0.0f, px(12.0f), 0.35f, 8.0f, visage::Font::kRight, width());
 
-        // ‹ name ›, the star at the end.
         const float rowY = px(16.0f), rowH = px(26.0f);
         const auto arrow = [&](int which, const char* glyph) {
             const auto r = zone(which);
@@ -835,7 +828,6 @@ class ShapeStrip final : public Panel {
             drawStar(canvas, s.x + s.w * 0.5f, rowY + rowH * 0.5f, px(5.5f),
                      fav ? t.accent : t.inkA(0.3f + 0.5f * glow(kStar)), fav, std::max(1.0f, px(0.9f)));
         }
-        // Save and Browse.
         for (int b : {kSave, kBrowse}) {
             const auto r = zone(b);
             caps(canvas, context_, b == kSave ? "SAVE" : "BROWSE", r.x, r.y, r.h, 0.5f + 0.5f * glow(b), 9.0f,
@@ -952,7 +944,6 @@ class ShapeStrip final : public Panel {
     std::uint64_t drawnKey_ = 0;
 };
 
-// ---------------------------------------------------------------------------------------------------------
 // The old shelf: every factory shape and the player's own as tiles, and a tile that saves the curve.
 class ShapeShelf final : public Panel {
   public:
@@ -1070,7 +1061,7 @@ MotionParts addMotion(Page& page, int curve, int valueSteps) {
     parts.strip = static_cast<Panel*>(page.adopt(std::unique_ptr<visage::Frame>(strip)));
     parts.browser = static_cast<Panel*>(page.adopt(std::unique_ptr<visage::Frame>(browser)));
     browser->setVisible(false);
-    browser->setClose([browser] { browser->setVisible(false); }); // closing hands the page back
+    browser->setClose([browser] { browser->setVisible(false); });
     page.place(*parts.editor, kCentreX, kPlotTop, kCentreW, kPlotH);
     page.place(*parts.strip, kRightX, kValueTop + 3.0f * kValuePitch, kRightW, 72.0f);
     page.place(*parts.browser, 0.0f, 0.0f, 1280.0f, 281.0f);

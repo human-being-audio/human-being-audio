@@ -106,7 +106,6 @@ class MappingEditor final : public Panel {
         const bool bipolar = bipolarSource(m, source);
         const auto routes = routesOf(source);
 
-        // ---- The source, and its routes -----------------------------------------------------
         caps(canvas, context_, "Source", px(kListX), px(kSourceY + 5.0f), px(12.0f), 0.5f);
         const std::string name = source > kNoSource ? std::string(m.source(source).name) : std::string("\xe2\x80\x94");
         const float nameX = px(kListX + 64.0f);
@@ -156,7 +155,6 @@ class MappingEditor final : public Panel {
                              px(2.0f), trackH * shown / total);
         }
 
-        // ---- The responses: every route of this source on one axis, the selected one drawn ----
         const edit::Area area = plotArea(), inner = innerArea();
         const Route* selected = selectedRoute(routes);
         caps(canvas, context_, selected ? "Response  \xc2\xb7  " + m.destName(selected->dest) : std::string("Response"),
@@ -244,7 +242,6 @@ class MappingEditor final : public Panel {
                  visage::Font::kCenter);
         }
 
-        // ---- Depth, and the shapes to start from --------------------------------------------
         caps(canvas, context_, "Depth", px(kSideX), px(14.0f), px(12.0f), 0.5f);
         if (selected) {
             const float ax = px(kSideX), aw = px(kSideW - 56.0f), mid = ax + aw * 0.5f, ay = px(kDepthY + 8.0f);
