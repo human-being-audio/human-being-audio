@@ -22,6 +22,7 @@ import FormGlyph from "./FormGlyph";
 import Hero from "./Hero";
 import InstallNotes from "./InstallNotes";
 import JsonLd from "./JsonLd";
+import SaleTerms from "./SaleTerms";
 
 export const revalidate = 60;
 
@@ -176,6 +177,7 @@ export default async function Page() {
               Polar sells on our behalf: it takes the payment, handles sales tax and keeps your downloads,
               so your receipt comes from Polar.
             </p>
+            <SaleTerms className="studio-facts muted" />
           </div>
         </section>
       )}

@@ -85,6 +85,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <Link href="/learn">DSP Field Guides</Link>
             <a href={STUDIO.repository}>Studio source ↗</a>
             <a href={STUDIO.repository + "/issues"}>Report a problem ↗</a>
+            <Link href="/terms">Terms of sale</Link>
+            <Link href="/privacy">Privacy</Link>
           </div>
         </footer>
         <AiNote />

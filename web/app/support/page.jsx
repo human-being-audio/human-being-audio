@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PRODUCTS, STUDIO } from "../../lib/catalog.mjs";
+import { REFUND_DAYS, SUPPORT_REPLY_DAYS } from "../../lib/legal.mjs";
 import { BUNDLE, EDITION, PORTAL, SUPPORT_EMAIL, nameOf } from "../../lib/store.mjs";
 import { pluginPath } from "../../lib/structuredData.mjs";
 
@@ -105,7 +106,22 @@ export default function SupportPage() {
                   <p>
                     Polar sells on our behalf: it takes the payment, handles sales tax and keeps your
                     downloads, so your receipt comes from Polar. Email{" "}
-                    <a href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a> about any order.
+                    <a href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a> about any order: we reply
+                    within {SUPPORT_REPLY_DAYS} business days.
+                  </p>
+                  <p>
+                    The <Link href="/terms">terms of sale</Link> say what a purchase includes and what
+                    support covers, and <Link href="/privacy">privacy</Link> what we and Polar keep.
+                  </p>
+                </div>
+              </details>
+              <details>
+                <summary>A refund</summary>
+                <div className="faq__body">
+                  <p>
+                    Ask within {REFUND_DAYS} days of buying for a full refund, no questions asked: email{" "}
+                    <a href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a> from the address you bought
+                    with and say what you bought. <Link href="/terms#refunds">How refunds work</Link>.
                   </p>
                 </div>
               </details>

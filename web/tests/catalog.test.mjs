@@ -41,10 +41,10 @@ test("each plug-in has its own sculpture, glyph, family and one-line tagline", (
   }
 });
 
-test("the sitemap lists every plug-in page, support and about, and robots.txt points at it", () => {
+test("the sitemap lists every plug-in page, support, about and the policies, and robots.txt points at it", () => {
   const urls = sitemap().map(({ url }) => new URL(url));
   for (const { slug } of PRODUCTS) assert.ok(urls.some((u) => u.pathname === pluginPath(slug)), `${slug} missing from the sitemap`);
-  for (const path of ["/support", "/about"]) assert.ok(urls.some((u) => u.pathname === path), `${path} missing from the sitemap`);
+  for (const path of ["/support", "/about", "/terms", "/privacy"]) assert.ok(urls.some((u) => u.pathname === path), `${path} missing from the sitemap`);
   assert.ok(urls.every((u) => u.origin === new URL(STUDIO.website).origin));
   assert.equal(robots().sitemap, new URL("/sitemap.xml", STUDIO.website).href);
 });
