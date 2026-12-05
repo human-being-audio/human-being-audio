@@ -407,7 +407,7 @@ jobs:
         env:
           INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
         run: |
-          (cd dist && sha256sum -- *) > "$RUNNER_TEMP/SHA256SUMS"
+          (cd dist && sha256sum -- "$MACOS_FILE" "$WINDOWS_FILE" "$LINUX_FILE") > "$RUNNER_TEMP/SHA256SUMS"
           python3 factory/release/archive.py keep "dist/$MACOS_FILE" "dist/$WINDOWS_FILE" "dist/$LINUX_FILE" \
             "$RUNNER_TEMP/SHA256SUMS" "$RUNNER_TEMP/bundle.json" \
             --notes "$BUNDLE_NAME $BUNDLE_VERSION, attested and delivered to the Polar store by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. bundle.json names each plug-in's release and source commit."

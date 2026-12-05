@@ -92,6 +92,22 @@ class TagTests(unittest.TestCase):
         self.assertEqual(archive.installers(TAG), INSTALLERS)
         self.assertEqual(archive.installers(archive.tag(BUNDLE[0])), BUNDLE)
 
+    def test_both_paths_write_a_bundles_sha256sums_alike(self):
+        # The backfill keeps bundles bundle.yml already archived, so both must write the same bytes.
+        text = (WORKFLOWS / "bundle.yml").read_text()
+        command = re.search(r'sha256sum -- ((?:"\$\w+_FILE" ?)+)\) > "\$RUNNER_TEMP/SHA256SUMS"', text)
+        self.assertIsNotNone(command, "bundle.yml writes SHA256SUMS from the installers named in platform order")
+        names = re.findall(r'"\$(\w+)_FILE"', command[1])
+        self.assertEqual([name.lower() for name in names], list(release.assets("x")))
+        self.assertEqual(archive.installers(archive.tag(BUNDLE[0])), list(release.assets(bundle.stem("2026.12.6", YEAR)).values()))
+
+    def test_the_backfill_accepts_the_former_repository_only_as_a_fallback(self):
+        text = (WORKFLOWS / "archive-backfill.yml").read_text()
+        current = text.index('gh attestation verify "$file" --repo "$GITHUB_REPOSITORY"')
+        fallback = text.index('|| gh attestation verify "$file" --owner "${former%%/*}"')
+        self.assertLess(current, fallback)
+        self.assertIn('--signer-workflow "$former/.github/workflows/$signer"', text[fallback:])
+
     def test_the_backfill_tells_a_bundle_by_its_archive_tag(self):
         text = (WORKFLOWS / "archive-backfill.yml").read_text()
         pattern = re.search(r"(?m)^\s+([\w-]+\*)\) signer=bundle\.yml", text)[1]

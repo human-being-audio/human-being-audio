@@ -59,6 +59,9 @@ jobs:
           INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
         run: |
           failed=0
+          # Installers built before the move to the organization (December 4, 2026) were attested under the
+          # former repository, as in publish.yml.
+          former=$(jq -r '.formerRepository | ltrimstr("https://github.com/")' studio.json)
           { echo '| Archive release | Files | Result |'; echo '| --- | --- | --- |'; } >> "$GITHUB_STEP_SUMMARY"
           while IFS=$'\t' read -r tag folder; do
             case $tag in
@@ -69,7 +72,10 @@ jobs:
             for file in "$folder"/*; do
               [[ ${file##*/} == SHA256SUMS ]] && continue
               gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
-                --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/$signer" > /dev/null || result="attestation failed"
+                --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/$signer" > /dev/null \
+                || gh attestation verify "$file" --owner "${former%%/*}" \
+                  --signer-workflow "$former/.github/workflows/$signer" > /dev/null \
+                || result="attestation failed"
             done
             if [[ $signer == release.yml ]] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2> /dev/null | grep -qx false; then
               gh release download "$tag" --repo "$GITHUB_REPOSITORY" -D "$folder" -p release.json -p SHA256SUMS --clobber
