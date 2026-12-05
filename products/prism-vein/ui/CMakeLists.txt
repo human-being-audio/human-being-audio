@@ -10,6 +10,7 @@ add_library(pv_ui STATIC
     src/editor.cpp
     src/kit_model.cpp
     src/mark.h
+    src/mark_geometry.h
     src/pages.cpp
     src/panels.h
     src/pictures.h

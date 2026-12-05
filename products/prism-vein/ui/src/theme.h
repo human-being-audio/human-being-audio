@@ -56,7 +56,8 @@ inline constexpr int kStationCount = 8;
 static_assert(static_cast<int>(Focus::output) == kStationCount - 1 &&
                   static_cast<int>(Focus::motion) == kStationCount &&
                   static_cast<int>(Focus::library) == kStationCount + 1,
-              "Focus lists the stations first, then Motion, then the library: Editor::setFocus takes a Focus's number");
+              "Focus lists the stations first, then Motion, then the library: Editor::setFocus and the UI scripts "
+              "pass these numbers, so change them together");
 // Motion tabs: the four modulators, then the matrix and the responses.
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
