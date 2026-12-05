@@ -3,7 +3,7 @@
 // (hba/dsp/hit_grid.h) and painted as a heat map in the product's hue, under the lines its formulas draw and the
 // handles that move them, with a playhead on the engine's own clock. The product renders and measures its hit
 // off the audio thread and owns the Graph, its handles, its formula lines and its hover text; the kit paints
-// the ground, the grid and the playhead the same way for every product. Strike Body's and Datum's stages.
+// the ground, the grid and the playhead the same way for every product.
 #pragma once
 
 #include "graph.h"

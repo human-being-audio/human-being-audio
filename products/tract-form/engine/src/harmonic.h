@@ -38,8 +38,6 @@ inline double wrapHalf(double x) noexcept TF_NONBLOCKING { return x - std::floor
 
 // The sub's LR4 low-pass lag (lr4LowpassLagCycles, which Fit runs ahead by): tf/sub_law.h.
 
-// ---- Reach -----------------------------------------------------------------
-
 // 4th-order Butterworth low-pass: the two SVF sections of hba::dsp::Bw4Coefs
 // (Q 0.54 and 1.31). -3 dB at the cutoff, flat below it, 24 dB/oct above.
 // Reach ramps its pre-warped cutoff per sample, so it builds them from that.
@@ -69,8 +67,6 @@ public:
 private:
   hba::dsp::SvfState a_, b_;
 };
-
-// ---- Weight ----------------------------------------------------------------
 
 // Weight's pivot: 3 f0, but never below 1.5 x the sub/growl split (in Hz,
 // subSplit x f0, so 1.5 x subSplit harmonics). Below that the
@@ -151,8 +147,6 @@ public:
 private:
     double s1_ = 0.0, s2_ = 0.0;
 };
-
-// ---- Sculpt ----------------------------------------------------------------
 
 // kSculptMaxBands, the bank's laws and constants: tf/sculpt_law.h, which the Sculpt page draws.
 

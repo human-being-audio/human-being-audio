@@ -34,7 +34,6 @@ class Shell {
     visage::Frame& rootFrame() { return host_.window(); }
     EditField& field() { return field_; }
 
-    // ---- Off-screen driving ------------------------------------------------------------------
     enum class Pointer { move, down, drag, up, doubleClick, wheel };
     void openOffscreen(int width, int height);
     // Ticks the editor as if `ticks` frames of `dtSeconds` passed.

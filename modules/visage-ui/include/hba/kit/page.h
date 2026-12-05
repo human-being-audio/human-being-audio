@@ -84,7 +84,6 @@ class Page : public Panel {
     }
     template <ParamEnum E> Toggle& toggle(E id, const char* label) { return toggle(static_cast<int>(id), label); }
 
-    // ---- The page grammar ------------------------------------------------------------------
     // Lays a frame out with the page, in design pixels. Chains onto onLayout, so a page that calls
     // envelopeZone (which sets onLayout) calls it first.
     void place(visage::Frame& frame, float x, float y, float w, float h) {

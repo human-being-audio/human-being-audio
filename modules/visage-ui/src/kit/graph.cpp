@@ -14,9 +14,6 @@ constexpr float kFine = 0.1f;
 constexpr float kReach = 16.0f; // design px around a handle that take hold of it
 } // namespace
 
-// ---------------------------------------------------------------------------------------------
-// Axis
-
 // An axis may run either way (a vowel chart puts high frequencies on the left).
 float Axis::unit(float v) const {
     if (log) {
@@ -67,9 +64,6 @@ std::vector<GridLine> frequencyLines(float lo, float hi) {
     }
     return out;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Graph
 
 Graph::Graph(Context& context) : ctx_(context) { ctx_.live.push_back(this); }
 
@@ -485,9 +479,6 @@ bool Graph::mouseWheel(const visage::MouseEvent& e) {
     return true;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Trace
-
 void Trace::set(const float* values, std::size_t n, float lo, float hi) {
     units_.resize(n);
     const float span = hi - lo;
@@ -558,9 +549,6 @@ void Trace::draw(visage::Canvas& canvas, const Graph& graph, Look look, float fi
         break;
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Drawing
 
 void drawGrid(visage::Canvas& canvas, const Graph& graph, const Axis& x, const std::vector<GridLine>& xs, const Axis& y,
               const std::vector<GridLine>& ys) {

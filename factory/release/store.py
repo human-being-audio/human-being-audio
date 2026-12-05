@@ -40,6 +40,8 @@ PART_BYTES = 10_000_000
 # Polar's file list answers at most 100 files a page.
 FILES_PAGE = 100
 APIS = {"production": "https://api.polar.sh/v1", "sandbox": "https://sandbox-api.polar.sh/v1"}
+# Cloudflare in front of api.polar.sh (not the sandbox) answers urllib's default User-Agent with a 403.
+USER_AGENT = "human-being-audio-release"
 EDITION_KEY = re.compile(r"edition-(\d{4})")
 
 
@@ -96,7 +98,7 @@ class Polar:
 
     def call(self, method, path, payload=None):
         headers = {"Authorization": "Bearer " + self.token, "Polar-Version": POLAR_VERSION,
-                   "Accept": "application/json"}
+                   "Accept": "application/json", "User-Agent": USER_AGENT}
         body = None
         if payload is not None:
             headers["Content-Type"] = "application/json"

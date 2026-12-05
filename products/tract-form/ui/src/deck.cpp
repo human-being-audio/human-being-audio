@@ -197,7 +197,6 @@ void drawSpectrum(visage::Canvas& canvas, Graph& g, Trace& trace, const Visuals&
     trace.draw(canvas, g, Look::shade, 0.0f);
 }
 
-// ---------------------------------------------------------------------------------------------
 // Play: the voicing every HBA instrument offers in the same words (the kit's), the glide and the note's
 // onset drawn, and the amp envelope. Punch throws the pitch up and lets it fall back over Punch time; a softer
 // note throws it less far (the dashed line is the softest).
@@ -256,7 +255,6 @@ std::unique_ptr<Page> playPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Voices: one cycle of the master as each Reese voice plays it — its model bent by Shape, at its
 // ratio and phase, phase-modulated by the master — with the stack fanned out behind it. Drag a wave
 // sideways for its phase, up or down for its shape.
@@ -359,7 +357,6 @@ std::unique_ptr<Page> voicesPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Tract: the formant response as played, in dB re the tract's input at the Tract amount it is mixed in at
 // (its small-signal response, at the rate the engine runs it), between the two vowels it morphs across (the
 // faint curves), and the vowels on the chart a phonetician draws them on: front to back across, close to
@@ -474,7 +471,6 @@ std::unique_ptr<Page> tractPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Fold: the shaper's transfer (input across, output up), and what it does to one cycle of a sine at the
 // note, at the Warp it is mixed in at, after the fold's DC blocker. Drag the transfer sideways for Drive, up
 // or down for Asym.
@@ -552,7 +548,6 @@ std::unique_ptr<Page> foldPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Filter: the response as played over Reach's range of harmonics, over the spectrum leaving the plugin. It is
 // the filter's small-signal response (Drive's gain into it included; what its saturation adds is not a
 // response), at the rate the engine runs it, for the note playing (F1 before any), with nothing from the
@@ -641,7 +636,6 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Sculpt: the bank's response over the first 64 harmonics, each harmonic ticked so you can see which ones it
 // catches, and Reach where the filter cuts. Its small-signal response at the rate the engine runs it, for the
 // note playing; Phaser and Comb move the two channels' centres apart with Width, and this is channel A (its
@@ -743,7 +737,6 @@ std::unique_ptr<Page> sculptPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Sub: where the sub hands over to the growl (in harmonics of the note), at their levels; and the sub as
 // the output plays it against one cycle of the master (Fit): Warmth's 2nd and 3rd harmonics through the
 // sub's low-pass at the split, the whole run ahead by Fit.

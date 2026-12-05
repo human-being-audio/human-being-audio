@@ -257,7 +257,7 @@ TEST_CASE("every continuous parameter but the macros and Free rates is a destina
         CHECK(info.scale != ModScale::automatic);
     }
     CHECK(dests == kModDestCount);
-    // The 1.x lane spans: two octaves of Reach and Sculpt, half the range of an amount, 18 semitones of
+    // The destinations' spans: two octaves of Reach and Sculpt, half the range of an amount, 18 semitones of
     // Shift, 90 degrees of the voices' phases, 180 of Fit.
     const auto reach = [](ParamId id) { return modDestInfo(*modDestFor(id)).reach; };
     CHECK(reach(ParamId::reach) == 2.0);
@@ -296,8 +296,6 @@ TEST_CASE("routes on one destination add up; octaves multiply, wraps wrap, the r
     sources[static_cast<std::size_t>(ModSource::mod1)] = -4.0;
     CHECK(modulated(params, routes, sources)[ParamId::reach] == Approx(spec(ParamId::reach).min));
 }
-
-// ---- Response maps ------------------------------------------------------------------------------
 
 namespace {
 std::size_t destOf(ParamId id) { return static_cast<std::size_t>(*modDestFor(id)); }
