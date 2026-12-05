@@ -22,7 +22,6 @@ namespace hba::kit {
 
 enum class Kind : std::uint8_t { continuous, toggle, choice };
 
-// One parameter as the kit draws and edits it.
 struct ParamInfo {
     std::string_view key;
     std::string_view name;
@@ -53,7 +52,6 @@ struct SourceInfo {
     int macro = -1;        // 0.. for a macro, otherwise -1
 };
 
-// One matrix slot.
 struct Route {
     int source = kNoSource;
     int dest = -1;       // a parameter index; -1 for none
@@ -90,7 +88,6 @@ class Model {
   public:
     virtual ~Model() = default;
 
-    // ---- Parameters ------------------------------------------------------------------------
     virtual int paramCount() const = 0;
     virtual const ParamInfo& param(int id) const = 0;
     // Real values, as the product's own parameter table has them.
@@ -114,8 +111,7 @@ class Model {
     virtual std::string format(int id, float real) const = 0;
     virtual std::optional<float> parse(int id, std::string_view text) const = 0;
 
-    // ---- Modulation (a product without it leaves these alone) ------------------------------
-    // Sources are 1..sourceCount()-1; 0 is kNoSource.
+    // Sources are 1..sourceCount()-1; 0 is kNoSource. A product without modulation leaves these alone.
     virtual int sourceCount() const { return 0; }
     virtual SourceInfo source(int /*s*/) const { return {}; }
     // Where a source stands right now, -1..1 (0..1 for unipolar ones), for those the engine reports.
@@ -159,7 +155,6 @@ class Model {
     virtual bool reportsPlayed(int /*id*/) const { return false; }
     virtual float played(int id) { return get(id); }
 
-    // ---- Macros ----------------------------------------------------------------------------
     virtual int macroCount() const { return 0; }
     virtual int macroParam(int /*k*/) const { return -1; }
     virtual int macroSource(int /*k*/) const { return kNoSource; }
@@ -167,7 +162,6 @@ class Model {
     virtual std::string macroName(int /*k*/) const { return {}; }
     virtual void setMacroName(int /*k*/, const std::string& /*name*/) {}
 
-    // ---- Presets ---------------------------------------------------------------------------
     virtual std::string presetName() const = 0;
     virtual std::vector<PresetInfo> presets() const = 0;
     virtual void loadPreset(int index) = 0;
@@ -177,7 +171,6 @@ class Model {
     virtual std::vector<std::string> favourites() const { return {}; }
     virtual bool setFavourites(const std::vector<std::string>& /*keys*/) { return false; }
 
-    // ---- Drawn shapes ----------------------------------------------------------------------
     virtual int curveCount() const { return 0; }
     virtual std::string curveName(int index) const { return "Curve " + std::to_string(index + 1); }
     virtual hba::dsp::Curve curve(int /*index*/) const { return {}; }
@@ -204,7 +197,7 @@ class Model {
         return library.favourites.empty() && setUserShapes(library.shapes);
     }
 
-    // ---- A drawn shape's time and sound (optional: without them the editor draws one cycle in sixteenths) -----
+    // Optional: without these the editor draws one cycle in sixteenths.
     // When the modulator plays, from the product's own timing (hba/dsp/lane_math.h): its length, feel, speed,
     // swing and phase as they play right now (moved by their routes while a note sounds). The editor draws
     // its bars and beats, its timeline and its playhead from this, with the functions the engine plays.
@@ -227,7 +220,6 @@ class Model {
     // Called once per frame before anything ticks: pick up what the engine reported since the last.
     virtual void refreshVisuals() {}
 
-    // ---- History ---------------------------------------------------------------------------
     virtual bool canUndo() const { return false; }
     virtual bool canRedo() const { return false; }
     virtual void undo() {}
@@ -236,7 +228,6 @@ class Model {
     virtual void toggleAB() {}
     virtual void copyAB() {}
 
-    // ---- Product enums ---------------------------------------------------------------------
     // So a product can write model.get(ParamId::cutoff) with its own enum.
     template <ParamEnum E> float get(E id) const { return get(static_cast<int>(id)); }
     template <ParamEnum E> void begin(E id) { begin(static_cast<int>(id)); }
@@ -249,7 +240,6 @@ class Model {
     template <ParamEnum E> const ParamInfo& param(E id) const { return param(static_cast<int>(id)); }
     template <ParamEnum E> std::string format(E id, float real) const { return format(static_cast<int>(id), real); }
 
-    // ---- Derived (not virtual) -------------------------------------------------------------
     bool isMacro(int s) const { return s > kNoSource && s < sourceCount() && source(s).macro >= 0; }
     // The matrix slot holding exactly this route, or -1.
     int findRoute(int src, int dest) const;

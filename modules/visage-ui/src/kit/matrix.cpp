@@ -201,7 +201,7 @@ class MatrixEditor final : public Panel {
             return;
         }
         context_.model.beginMatrixEdit();
-        if (h.zone == 0) { // shift or the right button steps back one, as it always has
+        if (h.zone == 0) { // shift or the right button steps back one
             const int n = std::max(1, context_.model.sourceCount());
             s.source = (s.source - 1 + n) % n;
             if (s.source != kNoSource && std::abs(s.amount) < 0.01f)

@@ -74,9 +74,6 @@ std::string hzText(double hz) { return hba::core::formatValueText(hz, {hba::core
 std::string timeText(double seconds) { return hba::core::formatValueText(seconds * 1000.0, {hba::core::Unit::ms}); }
 std::string dbText(double db) { return hba::core::formatValueText(db, {hba::core::Unit::dB}); }
 
-// ---------------------------------------------------------------------------------------------
-// Layer
-
 Layer::Layer(Context& context, std::function<void(visage::Canvas&)> paint, std::function<float()> key)
     : context_(context), paint_(std::move(paint)), key_(std::move(key)) {
     setIgnoresMouseEvents(true, false);
@@ -94,9 +91,6 @@ void Layer::tick() {
         redraw();
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Playhead
 
 Playhead::Playhead(Context& context, Graph& graph, std::function<float()> axisSeconds, std::function<float()> sinceHit)
     : context_(context), graph_(graph), axisSeconds_(std::move(axisSeconds)), sinceHit_(std::move(sinceHit)) {
