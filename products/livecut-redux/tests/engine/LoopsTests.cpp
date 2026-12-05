@@ -946,7 +946,7 @@ StereoFrame drums (std::int64_t frame)
     return { v, v };
 }
 
-// The review's pad chord, with a slow swell.
+// A pad chord with a slow swell.
 StereoFrame chord (std::int64_t frame)
 {
     const auto t = static_cast<double> (frame) / 48000.0;

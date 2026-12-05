@@ -274,6 +274,8 @@ TABLE = {
         SWING,
         WIDTH,
     ],
+    # More bounce changes nothing this preset plays, so macro 1 takes the Bounce axis the other way. Ratchet is the pad's
+    # Y with every phrase a bar long, so each bar ends on a ratchet.
     "pad-bounce-climb": [
         "Steady: bounce -1",
         "Ratchet: phraseMax -1, ratchet 0.56, climb 0.5 late",
@@ -324,6 +326,7 @@ TABLE = {
         DRY,
         "Room: transientMix 1",
     ],
+    # Short: at three beats of four the shortened roll has one step left up and two down.
     "pad-rush-drop": [
         "Push: rollCurve 0.44, rollPitch 1",
         "Short: rollBeats -1",

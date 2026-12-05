@@ -952,7 +952,7 @@ TEST_CASE ("At every half-sample tie tempo in 13/8, Rush's track is the input, f
 namespace
 {
 // Sustained material where a missing fade shows: a held 55 Hz bass, and a pad
-// chord with a slow swell. Drums are the review's loop, alone.
+// chord with a slow swell. Drums alone are the break.
 enum class Held { bass, chord, drums };
 
 StereoFrame held (Held kind, std::int64_t frame, const DrumLoop& drums)
@@ -1152,7 +1152,7 @@ TEST_CASE ("A roll's joins crossfade, so a held bass or a pad chord never clicks
             }
     // Each join crossfades over 2 ms, which on a held bass adds at most the two
     // phases' difference over 96 frames: measured 2.4 and 2.7 times on the bass, 1.3
-    // times on the chord, under the review's click threshold of 4 times. Spliced, it
+    // times on the chord, under the click threshold of 4 times. Spliced, it
     // would be 150 to 207 times the bass's own largest step.
     CAPTURE (inputStep, worst);
     CHECK (worst <= 3.f);
