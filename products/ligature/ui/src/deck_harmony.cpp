@@ -37,8 +37,6 @@ std::string joinNames(const std::vector<int>& pcs) {
     return out;
 }
 
-// ---------------------------------------------------------------------------------------------------------
-
 class Neighbourhood final : public visage::Frame, public Live {
   public:
     explicit Neighbourhood(Context& ctx) : ctx_(ctx) { ctx_.live.push_back(this); }

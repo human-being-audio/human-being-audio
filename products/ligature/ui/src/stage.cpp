@@ -30,7 +30,7 @@ namespace {
 
 using hba::kit::drawDescription;
 
-// ---- Geometry (design pixels, inside the stage) --------------------------------------------------------
+// Design pixels, inside the stage.
 constexpr float kMargin = 20.0f;
 constexpr float kStripY = 34.0f, kStripH = 66.0f;
 constexpr float kStripRight = 1104.0f;
@@ -109,7 +109,6 @@ std::string fitText(const Context& ctx, const std::string& s, float size, float 
     return {};
 }
 
-// ---------------------------------------------------------------------------------------------------------
 // The transport: play the preview (or what the host plays), where it is, and what it is about to do.
 
 class Transport final : public visage::Frame, public Live {
@@ -204,7 +203,6 @@ class Transport final : public visage::Frame, public Live {
     float drawn_ = -1.0f;
 };
 
-// ---------------------------------------------------------------------------------------------------------
 // The song strip: a tile per section, a knot per bridge, in ring order.
 
 class SongStrip final : public visage::Frame, public Live {
@@ -595,7 +593,6 @@ std::string SongStrip::describe(const Slot& slot, visage::Point at) const {
            (sec.bars == 1 ? " bar" : " bars") + "  \xc2\xb7  click to edit, double-click to rename";
 }
 
-// ---------------------------------------------------------------------------------------------------------
 // The score: the harmony and the four parts of the item in focus, as played.
 
 class ScoreView final : public visage::Frame, public Live {
@@ -969,8 +966,6 @@ class ScoreView final : public visage::Frame, public Live {
         ctx_.openPart(role);
     }
 
-    // ---- Drawing --------------------------------------------------------------------------------------
-
     struct Rows {
         int lo = 60, hi = 72;
         float rowH = 4.0f;
@@ -1263,7 +1258,6 @@ class ScoreView final : public visage::Frame, public Live {
         canvas.rectangle(x - px(0.75f), 0.0f, px(1.5f), px(kLaneY.back() + kLaneH.back()));
     }
 
-    // ---- What the picture says under the pointer ------------------------------------------------------------
     std::string describe(float x, float y) {
         if (x < kPlotX || x > kPlotRight || total_ <= 0)
             return {};
@@ -1343,8 +1337,6 @@ class ScoreView final : public visage::Frame, public Live {
     visage::Point saidAt_{};
     float drawn_ = -1.0f;
 };
-
-// ---------------------------------------------------------------------------------------------------------
 
 class Stage final : public Panel {
   public:

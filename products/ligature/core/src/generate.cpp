@@ -246,9 +246,6 @@ std::vector<bool> euclideanMask(int pulses, int steps, int rot) {
     return mask;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Chords: 12 curated styles across Sustain, Groove, and Motion.
-
 void genChords(Ctx& x) {
     struct Hit {
         float s, d, v;
@@ -453,9 +450,6 @@ void genChords(Ctx& x) {
                 {h.s, std::max(0.3f, h.d), sp.voicing.back() + 12 + 12 * ps.reg, h.v * 0.50f, Role::chords, 0, h.span});
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Bass: 12 curated styles across Foundation, Groove, and Melodic.
 
 void genBass(Ctx& x) {
     const auto& ps = x.ps;
@@ -668,8 +662,7 @@ void genBass(Ctx& x) {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Melody: Motif grammar + Narmour leap recovery + phrase arc + pin landmarks + 10 distinct styles.
+// Melody: Motif grammar + Narmour leap recovery + phrase arc + pin landmarks.
 
 using Cell = std::vector<std::array<float, 2>>;
 const std::array<Cell, 8>& melodyCells() {
@@ -1104,9 +1097,6 @@ void genMelody(Ctx& x) {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Arp: 10 curated styles across Classic, Rhythmic, and Harmonic — interlocking around Melody.
-
 void genArp(Ctx& x) {
     const auto& ps = x.ps;
     const int total = x.total();
@@ -1349,7 +1339,6 @@ void genArp(Ctx& x) {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Groove & Expression lane: Accent (>), Rest/Drop (gate), Fill/Pickup (fill), and 1/32 / 1/64 Rolls (r32/r64).
 
 void applyGroove(std::vector<Note>& notes, const StutterCells& cells, const std::vector<Span>& spans,
@@ -1436,7 +1425,6 @@ void applyGroove(std::vector<Note>& notes, const StutterCells& cells, const std:
                 out.push_back(s);
     }
 
-    // Generate musical Fill / Pickup notes cleanly for any `Stutter::fill` cells.
     for (const auto& [cellStep, type] : cells) {
         if (type != Stutter::fill || cellStep < 0 || cellStep >= totalSteps)
             continue;
@@ -1529,7 +1517,6 @@ void applyFeel(std::vector<Note>& notes, float humanize, std::uint32_t seed, int
         auto& n = notes[i];
         float delta = 0.0f;
 
-        // Deterministic micro-timing & velocity humanize
         if (humAmt > 1e-4f) {
             Rng r{seed ^ static_cast<std::uint32_t>(i * 2654435761u + static_cast<std::uint32_t>(n.pitch) * 7919u +
                                                     static_cast<std::uint32_t>(n.role) * 97u)};
@@ -1974,7 +1961,6 @@ Pattern buildPattern(const Song& song, ItemRef item, int barsOverride,
     const auto& parts = partsOverride != nullptr ? *partsOverride : song.parts;
     const std::string key = itemKey(song, item);
 
-    // Pre-collect per-role pins and bar seed overrides for this item.
     std::array<std::vector<Pin>, kRoleCount> pinsByRole;
     std::array<std::vector<std::uint32_t>, kRoleCount> barOverrides;
     for (int r = 0; r < kRoleCount; ++r)

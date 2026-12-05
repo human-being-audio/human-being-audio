@@ -225,8 +225,6 @@ class MiniRoll final : public visage::Frame {
         const float rollTop = 17.0f;
         const float rollH = h - rollTop - 4.0f;
 
-        // Subtle chord header bar + vertical span dividers
-
         for (const auto& sp : pat.spans) {
             const float sx = 2.0f + (sp.start / total) * (w - 4.0f);
             const float sw = (sp.dur / total) * (w - 4.0f);
@@ -240,7 +238,6 @@ class MiniRoll final : public visage::Frame {
         }
         p.line(ink(0.05f), 1.0f, 16.0f, w - 1.0f, 16.0f, 1.0f);
 
-        // Pitch bounds for this part
         int lo = 127;
         int hi = 0;
         for (const auto& n : notes) {
@@ -330,14 +327,12 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
           nextStyle_(host), octDown_(host), octUp_(host), mutateBtn_(host), lockBtn_(host), muteBtn_(host),
           soloBtn_(host), dragBtn_(host) {
         host_.live.push_back(this);
-        // Top brand wordmark (click opens About)
         hba::ui::setupWordmarkButton(brandBtn_, std::move(showAbout), [this](visage::Canvas& canvas) {
             hba::ui::drawBrandWordmark(canvas, brandBtn_, brand::ligature_logotype_on_dark_svg, 1396.45f / 334.0f,
                                        18.0f, 0.0f, host_.scale, colour::focusRing);
         });
         addChild(&brandBtn_);
 
-        // Link Group A | B | C | D buttons
         for (int g = 0; g < 4; ++g) {
             groupBtns_[static_cast<std::size_t>(g)] = std::make_unique<SatBtn>(host);
             auto* b = groupBtns_[static_cast<std::size_t>(g)].get();
@@ -351,7 +346,6 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
             addChild(b);
         }
 
-        // MIDI Channel out button (default CH 1)
         channelBtn_.onClick = [this] { showChannelMenu(); };
         channelBtn_.painter = [this](const Paint& p, const SatBtn& b) {
             const int ch = model_.midiOutChannel();
@@ -359,7 +353,6 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
         };
         addChild(&channelBtn_);
 
-        // Local sketch audition button (Off by default)
         auditionBtn_.onClick = [this] {
             model_.setAudition(!model_.audition());
             redrawAll();
@@ -369,7 +362,6 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
         };
         addChild(&auditionBtn_);
 
-        // 4 Role switcher tabs
         for (int i = 0; i < 4; ++i) {
             const Role r = kSatRoles[static_cast<std::size_t>(i)];
             roleBtns_[static_cast<std::size_t>(i)] = std::make_unique<SatBtn>(host);
@@ -390,11 +382,9 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
             addChild(b);
         }
 
-        // Live single-part mini piano roll
         roll_.onDragOut = [this] { triggerDrag(); };
         addChild(&roll_);
 
-        // Remote shape < >
         const auto arrowPainter = [](const char* glyph) {
             return [glyph](const Paint& p, const SatBtn& b) { flatLabel(p, b, glyph, false, 13.0f); };
         };
@@ -411,12 +401,10 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
         addChild(&octDown_);
         addChild(&octUp_);
 
-        // Remote Mutate button
         mutateBtn_.onClick = [this] { model_.remoteMutate(Mutation::twist); };
         mutateBtn_.painter = [](const Paint& p, const SatBtn& b) { flatLabel(p, b, "New take", b.pressed()); };
         addChild(&mutateBtn_);
 
-        // Remote Lock / Mute / Solo
         lockBtn_.onClick = [this] { model_.remoteToggleLock(); };
         lockBtn_.painter = [this](const Paint& p, const SatBtn& b) {
             flatLabel(p, b, "Keep", model_.document().song().part(activeRole()).locked);
@@ -433,7 +421,6 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
         addChild(&muteBtn_);
         addChild(&soloBtn_);
 
-        // Prominent Drag MIDI grip button
         dragBtn_.onDragOut = [this] { triggerDrag(); };
         dragBtn_.onClick = [this] { showDragMenu(); };
         dragBtn_.painter = [this](const Paint& p, const SatBtn& b) {
@@ -488,13 +475,11 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
         const Role r = activeRole();
         const unsigned col = colour::role(r);
 
-        // Background, the top's hairline, and LINK beside the wordmark.
         p.rect(kBg, 0.0f, 0.0f, w, h);
         p.line(ink(0.07f), 0.0f, 38.0f, w, 38.0f, 1.0f);
         p.spaced("LINK", 8.5f, Weight::semibold, light(), 102.0f, 23.0f, 0.12f);
         (void)col;
 
-        // Live Leader Status capsule (x = 246 .. 456)
         const float stX = 246.0f;
         const float stW = 210.0f;
         const bool linked = model_.leaderFound();

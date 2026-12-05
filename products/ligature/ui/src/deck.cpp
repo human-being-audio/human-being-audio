@@ -34,8 +34,6 @@ using hba::kit::kRightX;
 using hba::kit::kValuePitch;
 using hba::kit::kValueTop;
 
-// ---- Shared ---------------------------------------------------------------------------------------------
-
 hba::kit::TextButton& ButtonRow::add(std::string label, std::function<void()> onClick, float designWidth) {
     buttons_.push_back(std::make_unique<hba::kit::TextButton>(ctx_, std::move(label), std::move(onClick), 11.0f));
     widths_.push_back(designWidth);
@@ -94,7 +92,6 @@ std::string partEyebrow(Role role) {
     return "PART  \xc2\xb7  " + name;
 }
 
-// ---------------------------------------------------------------------------------------------------------
 // Perform: what the song plays with, live.
 
 std::unique_ptr<Page> makePerform(Context& ctx) {
@@ -208,7 +205,6 @@ std::unique_ptr<Page> makePerform(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------------------
 // A part: its style and register on the left; its notes as played in the centre, where its velocity and length
 // are handles on its first note; its values and its other takes on the right.
 
@@ -539,7 +535,6 @@ std::unique_ptr<Page> makePart(Context& ctx, Role role) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------------------
 // The groove: a cell on any sixteenth, and the swing every part plays with.
 
 class GrooveGrid final : public visage::Frame, public Live {
@@ -717,7 +712,6 @@ std::unique_ptr<Page> makeGroove(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------------------
 // Motion: the two modulators, the matrix, the responses.
 
 std::unique_ptr<Page> makeMotion(Context& ctx, int m) {
@@ -741,8 +735,6 @@ std::unique_ptr<Page> makeMotion(Context& ctx, int m) {
     hba::kit::addMotion(p, m); // last: its browser draws over the page
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------------------
 
 class Deck final : public Panel {
   public:

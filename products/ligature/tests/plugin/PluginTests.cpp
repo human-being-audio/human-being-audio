@@ -775,8 +775,6 @@ TEST_CASE("The link segment is per user and used only when no one else can open 
 }
 #endif
 
-// ---- The studio kit's host contract -----------------------------------------------------------------------------
-
 TEST_CASE("The macros are the first eight host parameters, and at most 64 are automatable", "[plugin][kit]") {
     Init init;
     Host host;
