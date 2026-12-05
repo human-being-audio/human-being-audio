@@ -390,7 +390,6 @@ constexpr ParamSpec modSpeed(ParamId id, std::string_view key, std::string_view 
                                      Section::motion, 0.25f))
 
 namespace detail {
-// Order must match ParamId (checked below).
 constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
     using P = ParamId;
     using S = Section;
@@ -476,7 +475,6 @@ constexpr const ParamSpec& spec(ParamId id) noexcept {
     return kParams[std::min(static_cast<std::size_t>(id), static_cast<std::size_t>(kParamCount) - 1)];
 }
 
-// The table is checked at compile time: a bad entry fails the build.
 namespace detail {
 constexpr int automatableCount() {
     int n = 0;

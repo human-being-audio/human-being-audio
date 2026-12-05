@@ -48,7 +48,6 @@ def m(name, **moves):
 
 # Preset file -> its eight macros, each (name, {dest: amount | (amount, map)}).
 MACROS = {
-    # ---- Neuro ----
     "acid-hollow.json": [
         m("Bite", morphX=0.8, morphY=0.8, outputGain=0.15),
         m("Scream", morphZ=1.0, morphX=(0.4, LATE)),
@@ -139,7 +138,6 @@ MACROS = {
         m("Grit", fmAmount=1.0),
         m("Width", spread=1.0),
     ],
-    # ---- Breaks ----
     "amen-mangler.json": [
         m("Radio", morphX=1.0, morphY=-0.6),
         m("Lofi", morphZ=1.0, morphX=0.5),
@@ -200,7 +198,6 @@ MACROS = {
         m("Dry", mix=-1.0),
         m("Width", spread=1.0, mix=-0.3),
     ],
-    # ---- Env & FM ----
     "audio-fm-shredder.json": [
         m("Bite", morphX=0.8, morphY=0.8, outputGain=0.1),
         m("Scream", morphZ=1.0, morphX=(0.4, LATE)),
@@ -271,7 +268,6 @@ MACROS = {
         m("Grit", fmAmount=1.0),
         m("Width", spread=1.0),
     ],
-    # ---- Phase ----
     "barberpole-jet.json": [
         m("Invert", morphY=-1.0, morphZ=1.0),
         m("Liquid", morphY=1.0, morphZ=-1.0),
@@ -353,7 +349,6 @@ MACROS = {
         m("Sway", motion=(1.0, EARLY), mod1Speed=(0.5, LATE), mod2Speed=(0.5, LATE)),
         m("Width", spread=1.0, mix=-0.3),
     ],
-    # ---- Metal ----
     "chrome-reactor.json": [
         m("Clang", morphX=1.0, morphY=1.0),
         m("Iron", morphX=-1.0, morphZ=1.0),
@@ -414,7 +409,6 @@ MACROS = {
         m("Phase", fit=(1.0, EARLY), outputGain=(0.2, EARLY)),
         m("Width", spread=1.0),
     ],
-    # ---- Talk ----
     "cyber-throat.json": [
         m("Mouth", morphX=-1.0, morphY=-1.0),
         m("Round", morphZ=-1.0),
@@ -496,7 +490,6 @@ MACROS = {
         m("Rasp", fmAmount=1.0),
         m("Width", spread=1.0),
     ],
-    # ---- Acoustic ----
     "brass-growl.json": [
         m("Mute", morphX=1.0, morphY=-1.0),
         m("Blare", transform=0.8),
@@ -547,7 +540,6 @@ MACROS = {
         m("Clarinet", morphY=1.0, morphZ=-1.0),
         m("Width", spread=1.0),
     ],
-    # ---- Imprint ----
     "imprint-glass-harp.json": [
         m("Imprint", morphX=-1.0, morphY=1.0),
         m("Shadow", morphZ=1.0),

@@ -63,7 +63,6 @@ struct ModSourceInfo {
     bool bipolar = false; // -1..1; otherwise 0..1
 };
 
-// The polarity table the engine and the editor both read.
 inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
     {"Off", "", false},      {"Mod 1", "M1", true},   {"Mod 2", "M2", true},     {"Mod 3", "M3", true},
     {"Mod 4", "M4", true},   {"Env", "Env", false},   {"Key", "Key", true},      {"Bend", "Bnd", true},

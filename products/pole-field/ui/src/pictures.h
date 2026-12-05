@@ -51,7 +51,6 @@ float responsesKey(const Params& params, const ImprintData& imprint, double samp
 // The live spectrum (dBFS per band, 20 Hz..20 kHz log in Visuals::kSpectrumBands) read at `hz`.
 float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& bands, float hz);
 
-// ---- The morph cube ------------------------------------------------------------------------------------------------
 // The cube in a picture's unit square, drawn in an oblique projection: the front face (Z 0) bottom left, the back
 // (Z 1) up and to the right; X across, Y down the face (corner 0, X 0 Y 0, top left of the front), as the cube's
 // corners are named.
@@ -76,7 +75,6 @@ struct CubeView {
 // How much each of the eight corners contributes at (x, y, z): the trilinear weights the cube is morphed with.
 std::array<float, kNumCorners> cornerWeights(float x, float y, float z);
 
-// ---- Drawing helpers -----------------------------------------------------------------------------------------------
 void drawPole(visage::Canvas& canvas, float x, float y, float r, float thickness, unsigned argb);
 void drawZero(visage::Canvas& canvas, float x, float y, float r, float thickness, unsigned argb);
 // "1.42 kHz" / "86 Hz".

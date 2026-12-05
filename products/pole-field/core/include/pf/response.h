@@ -22,7 +22,6 @@ namespace pf::response {
 
 using Complex = std::complex<double>;
 
-// ---- One pole-zero section -------------------------------------------------------------------------------------
 // A section is a TPT state-variable filter (its band output v1 and low output v2, at the frequency of the section's
 // poles) mixed into y = m0 x + m1 v1 + m2 v2, which places its zeros: H = norm (S^2 + r kz S + r^2) / (S^2 + kp S +
 // 1), S the bilinear frequency over the pole's pre-warped g, r = gz / gp. In the Parallel topology each section
@@ -43,7 +42,6 @@ Complex bilinearS(double hz, double rate, double g) noexcept;
 Complex sectionResponse(const SectionCoefs& c, double hz, double rate) noexcept;
 Complex sectionBandResponse(const SectionCoefs& c, double hz, double rate) noexcept;
 
-// ---- The drive -----------------------------------------------------------------------------------------------
 // What the shaper (engine/src/fold.h) makes of drive and asym: its input gain (0..24 dB), the offset that makes it
 // asymmetric, how much of it is in the mix (all of it from 25% drive) and the level it gives back.
 struct DriveStage {
@@ -65,7 +63,6 @@ double driveTransfer(FoldType type, double drive01, double asym01, double x) noe
 // blocker.
 Complex driveResponse(FoldType type, double drive01, double asym01, double hz, double osRate) noexcept;
 
-// ---- The filterbank --------------------------------------------------------------------------------------------
 // The seven sections as the engine runs them at `osRate` for `stages` sections in `topology` (the makeup spread
 // over them as the engine spreads it), the drive at its position, the exit DC blocker and the two-sample alignment
 // every topology keeps. Small-signal; FM left out (it moves the poles at audio rate).
@@ -80,7 +77,6 @@ struct LatticeSetting {
 Complex latticeResponse(const ResolvedLattice& lattice, const LatticeSetting& setting, double hz,
                         double osRate) noexcept;
 
-// ---- The sub lock --------------------------------------------------------------------------------------------
 // The LR4 split at `split` Hz (two Butterworth sections each way), the all-pass the pair sums to (one section),
 // and the Hilbert rotator that turns the sub by Fit: its reference branch (what the body passes through) and the
 // rotated branch (cos Fit through the reference plus sin Fit through the quadrature branch).
@@ -97,7 +93,6 @@ double subPhaseLead(double hz, double rate, double fitDegrees) noexcept;
 Complex dcBlocker(double hz, double cutoff, double rate) noexcept;
 Complex delay(double hz, double samples, double rate) noexcept;
 
-// ---- The oversampler -------------------------------------------------------------------------------------------
 // The HIIR up and down round trip at `factor`, measured from hba::dsp::Oversampler itself (an impulse through
 // it) and read at any frequency: its passband ripple and its phase are part of what plays.
 class OversamplerResponse {
@@ -114,7 +109,6 @@ class OversamplerResponse {
     std::vector<double> impulse_;
 };
 
-// ---- The whole effect ------------------------------------------------------------------------------------------
 // Pole Field as it plays `played` (every parameter as the routes move it) at `sampleRate` and `osFactor`, for a
 // mono input (the same signal on both channels): what comes out of each channel, the input gain, the sub lock, the
 // routing, the mix and the output gain included, the limiter's look-ahead left out (the host compensates the
@@ -150,7 +144,6 @@ class EffectResponse {
 // The lattice the engine resolves from `played` for one channel (`side` -1 left, +1 right: Spread's offset).
 ResolvedLattice playedLattice(const Params& played, const ImprintData* imprint, double side) noexcept;
 
-// ---- The z-plane ---------------------------------------------------------------------------------------------
 // Where a section's poles and zeros sit on the z-plane at the host's rate: the section's analogue poles (its
 // pole frequency and Q) and zeros mapped by the bilinear transform pre-warped at their own frequencies, so each
 // sits at the angle of its frequency (2 pi f / fs) with the radius its bandwidth gives it. The engine runs the

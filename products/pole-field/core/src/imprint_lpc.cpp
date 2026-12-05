@@ -16,22 +16,12 @@ namespace {
 using hba::dsp::kPi;
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Offline 14th-order Burg's Method LPC + Durand-Kerner complex root finder.
-// 1. Removes DC offset from the analysis frame.
-// 2. Anti-alias filters (LR4 LP) and decimates any sample rate (44.1..192 kHz)
-//    down to ~22-24 kHz so all 14 poles model audible formants without aliasing.
-// 3. Scores sustained tonal frames (down-weighting impulsive transient spikes).
-// 4. Rejects real-axis roots and deduplicates near-identical formants.
-// 5. Pads any missing slots from non-overlapping fallback bands (never stacking
-//    duplicate poles) and places alternating dipole zeros for flat shelf balance.
-// -----------------------------------------------------------------------------
 CornerSpec imprintFromAudio(std::span<const float> monoSamples, double sampleRate) {
     const CornerSpec fallback = cubeAt(kNumCubes - 1).corners[0];
     if (monoSamples.size() < 64 || sampleRate < 8000.0)
         return fallback;
 
-    // Integer decimation factor (1..8) that lands effFs near 24 kHz (18..36 kHz) for any rate up to 192 kHz.
+    // Decimate by 1..8 to land effFs near 24 kHz at any rate to 192 kHz, so the 14 poles model audible formants.
     const int decim = std::clamp(static_cast<int>(std::lround(sampleRate / 24000.0)), 1, 8);
     const double effFs = sampleRate / static_cast<double>(decim);
 
@@ -205,6 +195,7 @@ CornerSpec imprintFromAudio(std::span<const float> monoSamples, double sampleRat
         const double hz = std::clamp(theta * effFs / (2.0 * kPi), 55.0, 14000.0);
         const double bw = std::max(18.0, -std::log(radius) * effFs / kPi);
         const double q = std::clamp(hz / bw, 1.3, 12.0);
+        // Formants within 6% of one already kept are one resonance: stacking them would waste poles.
         bool tooClose = false;
         for (const auto& existing : poles) {
             if (std::abs(existing.hz - hz) / std::max(existing.hz, hz) < 0.06) {

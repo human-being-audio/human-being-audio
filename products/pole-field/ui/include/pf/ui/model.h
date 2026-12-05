@@ -56,7 +56,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     using hba::kit::Model::param;
     using hba::kit::Model::set;
 
-    // ---- Pole Field's typed interface (the plugin and the harness implement this) ------------
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
     // A discrete step (wheel notch, arrow key): a burst on one control is one undo step.
@@ -117,7 +116,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     // when the target is out of reach.
     float throughRoutes(ParamId id, double target) const;
 
-    // ---- The studio kit's interface, forwarded to the typed one above (kit_model.cpp) -------
     int paramCount() const final { return kParamCount; }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final { return get(static_cast<ParamId>(id)); }

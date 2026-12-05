@@ -225,7 +225,7 @@ export default function Lab5BurgImprint({
       {showEngineer && (
         <CodeExcerpt
           file="products/pole-field/core/src/imprint_lpc.cpp"
-          lines="127-161"
+          lines="117-151"
           code={CPP_BURG}
         />
       )}

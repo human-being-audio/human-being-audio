@@ -75,7 +75,6 @@ struct Engine::Impl {
 
     hba::dsp::Limiter limiter{};
 
-    // Smoothers
     hba::dsp::Smoother morphX{}, morphY{}, morphZ{}, freq{}, res{}, transform{}, drive{}, asym{}, spread{}, mix{},
         subLock{}, subSplitHz{}, fitCos{}, fitSin{}, inputGain{}, outputGain{}, limitAmt{}, ceiling{}, fmAmount{},
         envSensGain{};
@@ -95,9 +94,7 @@ struct Engine::Impl {
     hba::dsp::Smoother smMakeupL{}, smMakeupR{};
     std::array<hba::dsp::Smoother, kNumStages> smStageEnable{};
 
-    // Input/sidechain envelope follower state (the Env source)
     double envState = 0.0;
-    // Audio-rate FM pitch-tracked sine oscillator phase
     double fmSinePhase = 0.0;
 
     ModRoutes routes = defaultRoutes();
@@ -367,7 +364,6 @@ struct Engine::Impl {
             prevStereoMode = activeStereoMode;
             prevMakeupL = makeupL;
             prevMakeupR = makeupR;
-            // Hand current live states to xfadeLattice and reset new active lattice cleanly.
             xfadeLattice = lattice;
             xfadeMsPassDelay = msPassDelay;
             for (auto& lat : lattice)
@@ -418,7 +414,6 @@ struct Engine::Impl {
             const double sEnvSens =
                 envSensGain.step(hba::dsp::dbToGain(static_cast<double>(played[ParamId::envSens])), controlCoef);
 
-            // Envelope Follower detector (Input or External Sidechain): the Env source.
             const double detL = (envSource == EnvSource::sidechain && scLeft != nullptr) ? scL : (rawInL * sInGain);
             const double detR = (envSource == EnvSource::sidechain && scRight != nullptr) ? scR : (rawInR * sInGain);
             const double detMag = std::max(std::abs(detL), std::abs(detR)) * sEnvSens;
@@ -523,7 +518,6 @@ struct Engine::Impl {
             const double fmBase =
                 (fmSource == FmSource::sidechain && scLeft != nullptr) ? 0.5 * (scL + scR) : 0.5 * (inL + inR);
 
-            // Matched HIIR upsampling of wet L/R, dry L/R, mono sub, and FM modulator.
             std::array<float, hba::dsp::kMaxOversampling> bufWL{}, bufWR{}, bufDL{}, bufDR{}, bufSub{}, bufFm{};
             wetOs[0].up(static_cast<float>(feedL), bufWL.data());
             wetOs[1].up(static_cast<float>(feedR), bufWR.data());
@@ -597,7 +591,6 @@ struct Engine::Impl {
 
             const double alignedSub = static_cast<double>(subOs.down(bufSub.data()));
 
-            // Recombine clean mono sub + processed growl, apply output gain, then blend dry/wet.
             double outL = ((wetL + alignedSub) * sOutGain) * sMix + dryL * (1.0 - sMix);
             double outR = ((wetR + alignedSub) * sOutGain) * sMix + dryR * (1.0 - sMix);
 
