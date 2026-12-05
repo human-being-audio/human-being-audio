@@ -351,6 +351,7 @@ struct Voice {
         driveScale = slA.driveScale + (slB.driveScale - slA.driveScale) * morph;
         levelScale = slA.levelScale + (slB.levelScale - slA.levelScale) * morph;
 
+        // Un-humanized hits are repeatable: the seed is fixed unless humanize > 0.
         const double hum = static_cast<double>(h[ParamId::humanize]);
         rng = hba::dsp::Lcg32{hum > 1.0e-4 ? (randSeed ^ 0x51A7E123u) : 0x51A7E123u};
         rngR = hba::dsp::Lcg32{hum > 1.0e-4 ? (randSeed ^ 0x9E3779B9u) : 0x9E3779B9u};
@@ -446,6 +447,7 @@ struct Voice {
         }
         out.envAmp = amp;
 
+        // Berger tension glide: the pitch rises with the level (Membrane strongly, the other cores slightly).
         const int topo = p.choice(ParamId::coreTopology);
         const auto core = static_cast<CoreTopology>(topo);
         const double tens = static_cast<double>(p[ParamId::tension]);
