@@ -1,21 +1,22 @@
 param([Parameter(Mandatory)][string]$Manifest)
 $ErrorActionPreference = 'Stop'
 # Qualifies the signed All Plugins installer, from the repository root with the bundle.py env variables.
-# Choosing the last plug-in installs only it, and its own uninstaller removes it. Then windows-test.ps1,
-# the product installer's test, installs everything silently and runs the first plug-in end to end
-# before uninstalling it. Every other plug-in gets the same signature, Installed apps and VST3 identity
+# Choosing the last plug-in installs only it and its companions, and its own uninstaller removes them. Then
+# windows-test.ps1, the product installer's test, installs everything silently and runs the first plug-in end
+# to end before uninstalling it. Every other plug-in gets the same signature, Installed apps and VST3 identity
 # checks, and its own uninstaller must remove it, leaving no Human Being Audio folder behind.
 $bundle = Get-Content -Raw -LiteralPath $Manifest | ConvertFrom-Json
 $products = @($bundle.products)
 $installer = (Resolve-Path "dist/$env:WINDOWS_FILE").Path
 $root = Join-Path $env:ProgramFiles $bundle.publisher
 
+# Plugins and PEs: the product's own VST3 and each of its companions'.
 function Get-Installed($product) {
     $folder = Join-Path $root $product.name
-    $plugin = "$env:CommonProgramFiles\VST3\$($product.name).vst3"
+    $names = @($product.plugins | ForEach-Object { $_.name })
     return [pscustomobject]@{
-        Plugin = $plugin
-        PE = "$plugin\Contents\x86_64-win\$($product.name).vst3"
+        Plugins = @($names | ForEach-Object { "$env:CommonProgramFiles\VST3\$_.vst3" })
+        PEs = @($names | ForEach-Object { "$env:CommonProgramFiles\VST3\$_.vst3\Contents\x86_64-win\$_.vst3" })
         App = Join-Path $folder "$($product.name).exe"
         Uninstaller = Join-Path $folder 'Uninstall.exe'
         Key = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\HumanBeingAudio-$($product.slug)"
@@ -23,11 +24,13 @@ function Get-Installed($product) {
 }
 function Test-Present($product) {
     $installed = Get-Installed $product
-    return (Test-Path -LiteralPath $installed.PE) -and (Test-Path -LiteralPath $installed.App) -and (Test-Path -LiteralPath $installed.Key)
+    $missing = @($installed.PEs + $installed.App + $installed.Key | Where-Object { !(Test-Path -LiteralPath $_) })
+    return $missing.Count -eq 0
 }
 function Test-Gone($product) {
     $installed = Get-Installed $product
-    return !(Test-Path -LiteralPath $installed.PE) -and !(Test-Path -LiteralPath $installed.App) -and !(Test-Path -LiteralPath $installed.Key)
+    $left = @($installed.PEs + $installed.App + $installed.Key | Where-Object { Test-Path -LiteralPath $_ })
+    return $left.Count -eq 0
 }
 . "$PSScriptRoot/windows-common.ps1"
 
@@ -58,15 +61,17 @@ $rest = @($products | Select-Object -Skip 1)
 try {
     foreach ($product in $rest) {
         $installed = Get-Installed $product
-        foreach ($file in $installed.PE, $installed.App, $installed.Uninstaller) {
+        foreach ($file in $installed.PEs + @($installed.App, $installed.Uninstaller)) {
             if ((Test-Signature $file) -ne $publisher) { throw "Publisher mismatch: $file" }
         }
         $registration = Get-ItemProperty $installed.Key
         if ($registration.Publisher -ne $bundle.publisher -or $registration.DisplayVersion -ne $product.version -or $registration.URLInfoAbout -ne $bundle.website) {
             throw "The Installed apps entry of $($product.name) does not match the bundle"
         }
-        python factory/release/verify_product.py $product.slug $installed.Plugin --version $product.version
-        if ($LASTEXITCODE) { throw "Installed VST3 identity changed: $($product.name)" }
+        foreach ($plugin in $installed.Plugins) {
+            python factory/release/verify_product.py $product.slug $plugin --version $product.version
+            if ($LASTEXITCODE) { throw "Installed VST3 identity changed: $plugin" }
+        }
     }
 } finally {
     foreach ($product in $rest) {

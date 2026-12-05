@@ -44,7 +44,7 @@ Both kinds are offered for every pair of sections: Arrangement first when the tw
 Ligature follows the host's position every block, so loop braces, scrubbing and tempo changes keep it on the host's grid (a jump releases held notes and lands any bridge in flight). While the host is stopped, its own preview clock plays (the top bar reads PREVIEW instead of HOST).
 
 - **Leader**: all parts on MIDI channels 1-4 (chords, bass, melody, arp).
-- **Followers**: set Instance to Follow chords, bass, melody or arp, or load the smaller **Ligature Link** plugin, which takes the next free part by itself. A follower plays the leader's song and outputs one part on channel 1, so each part can sit on its own track. Use this in Ableton Live, where a track cannot filter another track's MIDI by channel. Leaders and followers pair up within a Link Group (A to D).
+- **Followers**: set Instance to Follow chords, bass, melody or arp, or load the smaller **Ligature Link** plugin (installed with Ligature, as an Audio Unit and VST3 on macOS and a VST3 on Windows and Linux), which takes the next free part by itself. A follower plays the leader's song and outputs one part on channel 1, so each part can sit on its own track. Use this in Ableton Live, where a track cannot filter another track's MIDI by channel. Leaders and followers pair up within a Link Group (A to D).
 - In Logic, the Audio Unit is a MIDI FX.
 - **Drag MIDI**: the focused section or bridge, the whole song, or the last performance (everything played since Play, bridges included), one track per part.
 

@@ -3,8 +3,8 @@
 #   notarize.sh                            by release.yml with the release.py env variables, or
 #   notarize.sh --bundle MANIFEST PAYLOADS by bundle.yml for the All Plugins PKG (macos-bundle.sh).
 # Imports the Developer ID certificates into a throwaway keychain, builds and signs the PKG (macos.sh),
-# notarizes and staples it. For a product it then installs the PKG and checks each installed bundle's
-# signature; macos-bundle-test.sh installs and checks the bundle, choice by choice.
+# notarizes and staples it. For a product it then installs the PKG and checks the signature of each bundle
+# of each of its plug-ins; macos-bundle-test.sh installs and checks the bundle, choice by choice.
 set -euo pipefail
 umask 077
 manifest=""
@@ -34,7 +34,7 @@ if [[ -n $manifest ]]; then
   (umask 022; bash factory/release/macos-bundle.sh "$payloads" "$manifest" dist --sign "$MACOS_APPLICATION_IDENTITY" "$MACOS_INSTALLER_IDENTITY")
   pkg="dist/$(python3 factory/release/bundle.py field "$manifest" files.macos)"
 else
-  (umask 022; bash factory/release/macos.sh "$ARTIFACTS" "$VERSION" dist --sign "$MACOS_APPLICATION_IDENTITY" "$MACOS_INSTALLER_IDENTITY")
+  (umask 022; bash factory/release/macos.sh "$PAYLOAD" "$VERSION" dist --sign "$MACOS_APPLICATION_IDENTITY" "$MACOS_INSTALLER_IDENTITY")
   pkg="dist/$MACOS_FILE"
 fi
 printf '%s' "$NOTARY_API_KEY" | base64 -D > "$work/notary.p8"
@@ -46,7 +46,13 @@ pkgutil --check-signature "$pkg"
 spctl --assess --type install --verbose=2 "$pkg"
 [[ -z $manifest ]] || exit 0
 sudo installer -pkg "$pkg" -target /
-for bundle in "/Library/Audio/Plug-Ins/VST3/$NAME.vst3" "/Library/Audio/Plug-Ins/Components/$NAME.component" "/Applications/$NAME.app"; do
-  codesign --verify --strict --verbose=2 "$bundle"
-  codesign -dvv "$bundle" 2>&1 | grep -Fx "Authority=$MACOS_APPLICATION_IDENTITY"
-done
+while IFS=$'\t' read -r -u 3 key name identifier formats; do
+  bundles=("/Library/Audio/Plug-Ins/VST3/$name.vst3" "/Library/Audio/Plug-Ins/Components/$name.component")
+  if [[ ,$formats, == *,Standalone,* ]]; then
+    bundles+=("/Applications/$name.app")
+  fi
+  for bundle in "${bundles[@]}"; do
+    codesign --verify --strict --verbose=2 "$bundle"
+    codesign -dvv "$bundle" 2>&1 | grep -Fx "Authority=$MACOS_APPLICATION_IDENTITY"
+  done
+done 3< <(python3 factory/release/release.py plugins "$PRODUCT")

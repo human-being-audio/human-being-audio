@@ -65,16 +65,18 @@ target_link_libraries(Ligature
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
 
-# Breakout Satellite Plugin ("Ligature Link"): lightweight per-track MIDI receiver for Ableton Live & all DAWs.
+# Ligature Link puts one of Ligature's parts on a host track of its own. A standalone app has no tracks, and
+# Ligature's own app already sends each part on its own channel, so Link ships as plug-ins only.
+hba_companion(ligature LigatureLink)
 juce_add_plugin(LigatureLink
-    PRODUCT_NAME "Ligature Link"
+    PRODUCT_NAME "${HBA_companion_name}"
     DESCRIPTION "Breakout MIDI satellite synced to Ligature Lead"
     COMPANY_NAME "${HBA_publisher}"
     COMPANY_WEBSITE "${HBA_website}"
-    BUNDLE_ID "${HBA_bundle}.link"
+    BUNDLE_ID "${HBA_companion_bundle}"
     PLUGIN_MANUFACTURER_CODE "${HBA_manufacturerCode}"
-    PLUGIN_CODE "LgLk"
-    FORMATS VST3 AU Standalone
+    PLUGIN_CODE "${HBA_companion_pluginCode}"
+    FORMATS VST3 AU
     IS_SYNTH TRUE
     IS_MIDI_EFFECT FALSE
     NEEDS_MIDI_INPUT TRUE
