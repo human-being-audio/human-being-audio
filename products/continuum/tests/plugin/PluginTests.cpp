@@ -8,7 +8,7 @@
 
 #include <juce_events/juce_events.h>
 
-#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -291,9 +291,13 @@ TEST_CASE("The About page lays the logotype out by the viewBox of the logotype S
     const std::string svg = text.str();
     const auto at = svg.find("viewBox=\"0 0 ");
     REQUIRE(at != std::string::npos);
-    float width = 0.0f;
-    float height = 0.0f;
-    REQUIRE(std::sscanf(svg.c_str() + at + 13, "%f %f", &width, &height) == 2);
+    const char* numbers = svg.c_str() + at + 13;
+    char* end = nullptr;
+    const float width = std::strtof(numbers, &end);
+    REQUIRE(end != numbers);
+    const char* heightStart = end;
+    const float height = std::strtof(heightStart, &end);
+    REQUIRE(end != heightStart);
     INFO(
         "The logotype was redrawn: set kLogotypeWidth and kLogotypeHeight in plugin/src/PluginEditor.h to its viewBox");
     CHECK(width == Catch::Approx(kLogotypeWidth).margin(1e-3f));
