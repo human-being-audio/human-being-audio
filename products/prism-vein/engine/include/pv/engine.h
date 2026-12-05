@@ -119,7 +119,6 @@ class Engine {
     Chords chords_ = defaultChords();
     Transport transport_{};
 
-    // MIDI.
     std::array<std::uint8_t, 128> held_{};
     std::array<std::uint8_t, 128> sustained_{};
     std::array<std::uint8_t, 128> latched_{};
@@ -258,7 +257,6 @@ class Engine {
     double demoKickDecay_ = 0.9996, demoSnareDecay_ = 0.9997, demoHatDecay_ = 0.9988;
     hba::dsp::XorShift32 demoRng_{};
 
-    // The analyser.
     int analysePos_ = 0;
     int analyseHop_ = 0;
 

@@ -100,7 +100,6 @@ FREEZE_FOCUS = m("Focus", width=-1.0, color=-0.3)
 
 # Preset file -> its eight macros, each (name, {dest: amount | (amount, map)}).
 MACROS = {
-    # ---- Resonate ----
     "01-iridescent-nines.json": [BRIGHT, PLUCK, STRETCH, SHIFT, SWIRL, MELT, GRIT, SPACE],
     "02-cathedral-bells.json": [
         m("Bright", tilt=1.0, damp=-0.4, partials=0.5),
@@ -162,7 +161,6 @@ MACROS = {
         BODY,
         FOCUS,
     ],
-    # ---- Drums ----
     "08-break-chords.json": [BRIGHT, PUNCH, RING, STRETCH, TUNE, BODY, GRIT, SPACE],
     "09-metal-toms.json": [
         m("Muffle", damp=1.0),
@@ -194,7 +192,6 @@ MACROS = {
         VOC_GRIT,
         VOC_SPACE,
     ],
-    # ---- Bass ----
     "12-talking-reese.json": [
         m("Vowel", vowel=1.0),
         GROWL,
@@ -246,7 +243,6 @@ MACROS = {
         GRIT,
         SPACE,
     ],
-    # ---- Vocode ----
     "18-saw-choir.json": [
         m("Bright", carrierTilt=0.8, outputDb=-0.05),
         TAIL,
@@ -288,7 +284,6 @@ MACROS = {
         m("Fold", grit=(1.0, EARLY), carrierTilt=0.3, outputDb=-0.08),
         FOCUS,
     ],
-    # ---- Freeze ----
     "23-endless-cloud.json": [FREEZE_BRIGHT, FREEZE_STRETCH, SHIFT, THAW, MELT, WEIGHT, GRIT, FREEZE_FOCUS],
     "24-phrygian-ice.json": [
         m("Dark", tilt=-1.0, damp=0.5),
@@ -320,7 +315,6 @@ MACROS = {
         GRIT,
         m("Focus", width=-1.0, spin=-1.0, color=-0.3),
     ],
-    # ---- Utility ----
     "27-init.json": [
         BRIGHT,
         m("Ring", decay=1.0, damp=-1.0, color=0.3),

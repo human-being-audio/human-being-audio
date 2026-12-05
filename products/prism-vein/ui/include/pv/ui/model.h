@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Everything the interface knows about the outside world. The plugin implements it over JUCE; the off-screen
 // harness implements it with the real engine playing. On top of Prism Vein's own typed interface it is the studio
-// kit's model (hba/kit/model.h), implemented once by forwarding (ui/src/kit_model.cpp).
+// kit's model (hba/kit/model.h), implemented once by forwarding.
 #pragma once
 
 #include <hba/kit/model.h>
@@ -37,7 +37,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     using hba::kit::Model::param;
     using hba::kit::Model::set;
 
-    // ---- Prism Vein's typed interface (the plugin and the harness implement this) ---------------
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
     // A discrete step (wheel notch, arrow key): a burst on one control is one undo step.
@@ -93,7 +92,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     // shows, voiced and tuned as the engine would).
     Voices playedVoices() const;
 
-    // ---- The studio kit's interface, forwarded to the typed one above (kit_model.cpp) -------
     int paramCount() const final { return static_cast<int>(kParamCount); }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final { return get(static_cast<ParamId>(id)); }

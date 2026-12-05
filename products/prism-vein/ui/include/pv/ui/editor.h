@@ -24,8 +24,8 @@ class Editor : public hba::kit::EditorBase {
     explicit Editor(Model& model, std::function<void()> showAbout = {});
     ~Editor();
 
-    // Selects what the deck shows: a station (0 Colour, 1 Chords, 2 Space, 3 Vowel, 4 Shield, 5 Sub, 6 Tame,
-    // 7 Output), 8 Motion (tab: the modulators, then the matrix and the responses) or 9 the library.
+    // Selects what the deck shows by the number of a Focus (the stations, then Motion, then the library); a Motion
+    // `tab` is a modulator, then the matrix and the responses.
     void setFocus(int focus, int tab = 0);
 
   private:

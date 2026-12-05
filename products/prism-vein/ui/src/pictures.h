@@ -16,7 +16,7 @@
 
 namespace pv::ui {
 
-// The frequency axis every spectral picture shares: 31.25 Hz to 15.1 kHz, the analyser's columns exactly.
+// The frequency axis every spectral picture shares: the analyser's columns exactly.
 inline hba::kit::Axis frequencyAxis() {
     return hba::kit::Axis{static_cast<float>(kSpectrumLowHz), static_cast<float>(spectrumBinHz(kSpectrumBins - 1)),
                           true};

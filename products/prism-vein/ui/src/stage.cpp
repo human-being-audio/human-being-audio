@@ -50,7 +50,7 @@ using Look = Trace::Look;
 constexpr float kMarginX = 60.0f, kStageW = 1160.0f;
 constexpr float kHeroY = 52.0f, kHeroH = 244.0f;
 constexpr float kPrismX = kMarginX, kPrismW = 812.0f;
-constexpr float kSideX = kPrismX + kPrismW + 16.0f, kSideW = kStageW - kPrismW - 16.0f; // 332
+constexpr float kSideX = kPrismX + kPrismW + 16.0f, kSideW = kStageW - kPrismW - 16.0f;
 constexpr float kMiniY = 310.0f, kMiniH = 40.0f, kStationLine = 360.0f;
 // The prism's history: one column per frame the engine measured, four seconds at 60 frames a second.
 constexpr int kColumns = 240;
@@ -107,9 +107,7 @@ std::string stationValue(Context& ctx, Focus f) {
 
 float heatOf(float db) { return std::clamp((db - kHeatFloorDb) / (kHeatTopDb - kHeatFloorDb), 0.0f, 1.0f); }
 
-// ---------------------------------------------------------------------------------------------
 // The prism's memory: the output's spectrum and the chord's voices, one column per measured frame.
-
 struct History {
     std::vector<float> heat = std::vector<float>(static_cast<std::size_t>(kColumns * kSpectrumBins), 0.0f);
     std::array<std::array<float, kMaxVoices>, kColumns> voices{};
@@ -145,9 +143,7 @@ struct History {
     std::size_t at(int i) const { return static_cast<std::size_t>((head + i) % kColumns); }
 };
 
-// ---------------------------------------------------------------------------------------------
 // The prism, as a Graph: its handles move the chord (Shift), the mono floor (Sub Lock) and the tame's focus.
-
 void configurePrism(Graph& g, Context& ctx, std::shared_ptr<History> history) {
     g.setInsets(40.0f, 8.0f, kNowW + 8.0f, 8.0f);
     const Axis freq = frequencyAxis();
@@ -380,10 +376,8 @@ void configurePrism(Graph& g, Context& ctx, std::shared_ptr<History> history) {
     g.addHandle(std::move(focus));
 }
 
-// ---------------------------------------------------------------------------------------------
 // The chord panel: the chord it pulls toward, its notes on a keyboard you edit (click a key to add or remove it,
 // Shift-click to make it the root), and the four chords the progression steps through (click one to hold it).
-
 class ChordPanel final : public Panel {
   public:
     explicit ChordPanel(Context& ctx) : Panel(ctx) {
@@ -632,9 +626,6 @@ class ChordPanel final : public Panel {
     int hoverKey_ = -1, hoverSlot_ = -1;
     std::uint64_t key_ = 0;
 };
-
-// ---------------------------------------------------------------------------------------------
-// The stage.
 
 class Stage final : public Panel {
   public:

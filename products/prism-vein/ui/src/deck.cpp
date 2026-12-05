@@ -90,9 +90,6 @@ void drawModeTicks(visage::Canvas& canvas, const Context& ctx, Graph& graph, con
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Colour: one page per engine, the station shows the one playing.
-
 // The decay strip under a resonator's response: each partial's time to -60 dB across frequency, Decay's handle at
 // the bottom of the spectrum, Damp's high up.
 
@@ -262,7 +259,6 @@ std::unique_ptr<Page> latticePage(Context& ctx) {
         const Now n = nowOf(ctx);
         const ModeTable modes = modesOf(n);
         const double hz = freq.value(u.x);
-        // The nearest mode, named.
         const Mode* best = nullptr;
         double dist = 0.04;
         for (int i = 0; i < modes.count; ++i) {
@@ -531,9 +527,6 @@ std::unique_ptr<Page> freezePage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Chords: the four chords as a grid you edit, the progression, the tuning.
-
 class ChordGrid final : public visage::Frame, public Live {
   public:
     explicit ChordGrid(Context& ctx) : ctx_(ctx) { ctx_.live.push_back(this); }
@@ -563,7 +556,7 @@ class ChordGrid final : public visage::Frame, public Live {
             const float y = top + rh * static_cast<float>(11 - pc);
             text(ctx_, canvas, std::string(pitchClassName(pc)), 0.0f, y, left - ctx_.px(6.0f), rh, 9.5f, 0.45f);
         }
-        if (hoverCol_ >= 0) // what a click does here
+        if (hoverCol_ >= 0)
             caps(canvas, ctx_,
                  std::string("CLICK ") + std::string(pitchClassName(hoverRow_)) +
                      ": ADD OR REMOVE  \xc2\xb7  SHIFT: ROOT",
@@ -690,9 +683,6 @@ std::unique_ptr<Page> chordsPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Space: every partial in the stereo field, spread by Width and turning by Spin.
-
 std::unique_ptr<Page> spacePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SPACE  \xc2\xb7  STEREO", [&ctx] {
         return ctx.model.get(ParamId::spin) > 0.0f ? std::string("Spinning") : std::string("Spread");
@@ -748,9 +738,6 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Vowel: the formants the colour speaks through.
-
 std::unique_ptr<Page> vowelPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "VOWEL  \xc2\xb7  FORMANTS", [&ctx] {
         return ctx.model.get(ParamId::talk) <= 0.0f ? std::string("Off")
@@ -800,9 +787,6 @@ std::unique_ptr<Page> vowelPage(Context& ctx) {
     p.valueAt(ParamId::size, "SIZE", 0, 1);
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Shield: how much of a hit passes uncoloured, by how sharply it rises.
 
 std::unique_ptr<Page> shieldPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SHIELD  \xc2\xb7  TRANSIENTS", [&ctx] {
@@ -876,9 +860,6 @@ std::unique_ptr<Page> shieldPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Sub: the LR4 crossover under which the colour never reaches.
-
 std::unique_ptr<Page> subPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SUB  \xc2\xb7  MONO FLOOR", [&ctx] {
         return ctx.model.format(ParamId::subLockHz, ctx.model.get(ParamId::subLockHz));
@@ -948,9 +929,6 @@ std::unique_ptr<Page> subPage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Tame: its cut per Bark band, live, and how hard it leans across the spectrum.
-
 std::unique_ptr<Page> tamePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "TAME  \xc2\xb7  BARK AUTO-TAME", [&ctx] {
         return ctx.model.format(ParamId::tame, ctx.model.get(ParamId::tame));
@@ -1016,9 +994,6 @@ std::unique_ptr<Page> tamePage(Context& ctx) {
     return page;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Output: grit, air, levels and the ceiling.
-
 std::unique_ptr<Page> outputPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "OUTPUT  \xc2\xb7  GRIT, AIR, CEILING", [&ctx] {
         return ctx.model.format(ParamId::outputDb, ctx.model.get(ParamId::outputDb));
@@ -1078,9 +1053,6 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     p.valueAt(ParamId::ceilingDb, "CEILING", 0, 2);
     return page;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Motion.
 
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     const auto field = [mod](ModField f) { return modParam(mod, f); };

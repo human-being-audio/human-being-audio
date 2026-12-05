@@ -6,7 +6,6 @@
 namespace pv {
 
 hba::host::StudioAboutConfig aboutConfig() {
-    // brand/logo/prism-vein-logotype-on-dark.svg is 1750.1 x 334: the mark beside "prism vein" (brand/build.py).
     auto cfg = hba::host::kitAboutConfig(1750.1f / 334.0f);
     cfg.wordmarkData = ui::brand::prism_vein_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::prism_vein_logotype_on_dark_svg.size);
