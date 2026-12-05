@@ -9,7 +9,7 @@
 #include <embedded/cd_brand.h>
 
 #include <cmath>
-#include <cstdio>
+#include <cstdlib>
 #include <string>
 
 using Catch::Approx;
@@ -199,8 +199,16 @@ TEST_CASE("Conduit's About logotype keeps the aspect of the embedded SVG", "[plu
     const std::string text(reinterpret_cast<const char*>(svg.data), static_cast<std::size_t>(svg.size));
     const auto at = text.find("viewBox=\"");
     REQUIRE(at != std::string::npos);
-    float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
-    REQUIRE(std::sscanf(text.c_str() + at + 9, "%f %f %f %f", &x, &y, &w, &h) == 4);
+    const char* cursor = text.c_str() + at + 9;
+    float box[4] = {};
+    for (float& value : box) {
+        char* end = nullptr;
+        value = std::strtof(cursor, &end);
+        REQUIRE(end != cursor);
+        cursor = end;
+    }
+    const float w = box[2];
+    const float h = box[3];
     INFO("brand/logo/conduit-logotype-on-dark.svg is " << w << " x " << h);
     INFO("Set kLogotypeWidth and kLogotypeHeight in PluginEditor.h to match it");
     REQUIRE(w == Approx(cd::kLogotypeWidth));
