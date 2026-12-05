@@ -598,23 +598,23 @@ TEST_CASE("A Strike Body 1.x session plays as it did: its percentages, decays an
     proc.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
 
     const auto p = proc.currentParams();
-    const auto near = [](double value) { return Approx(value).epsilon(1e-4); };
-    CHECK(p.real(sb::ParamId::shellTension) == near(0.78));
-    CHECK(p.real(sb::ParamId::bodyLevel) == near(0.92));
-    CHECK(p.real(sb::ParamId::scoopAmt) == near(0.28));
-    CHECK(p.real(sb::ParamId::disperserAmt) == near(0.64));
-    CHECK(p.real(sb::ParamId::bodyDecay) == near(146.0 * sb::kLn1000));
-    CHECK(p.real(sb::ParamId::shellDecay) == near(165.0 * sb::kLn1000));
-    CHECK(p.real(sb::ParamId::wireDuckMs) == near(10.0 * sb::kLn1000));
-    CHECK(p.real(sb::ParamId::punch) == near(0.4));
-    CHECK(p.real(sb::ParamId::tight) == near(-0.5));
-    CHECK(p.real(sb::ParamId::pitchCurve) == near(0.5));
-    CHECK(p.real(sb::ParamId::pitchTime) == near(sb::perf::legacyDropTimeMs(10.5, 0.64)));
-    CHECK(p.real(sb::ParamId::bodyHz) == near(185.0));
+    const auto approx = [](double value) { return Approx(value).epsilon(1e-4); };
+    CHECK(p.real(sb::ParamId::shellTension) == approx(0.78));
+    CHECK(p.real(sb::ParamId::bodyLevel) == approx(0.92));
+    CHECK(p.real(sb::ParamId::scoopAmt) == approx(0.28));
+    CHECK(p.real(sb::ParamId::disperserAmt) == approx(0.64));
+    CHECK(p.real(sb::ParamId::bodyDecay) == approx(146.0 * sb::kLn1000));
+    CHECK(p.real(sb::ParamId::shellDecay) == approx(165.0 * sb::kLn1000));
+    CHECK(p.real(sb::ParamId::wireDuckMs) == approx(10.0 * sb::kLn1000));
+    CHECK(p.real(sb::ParamId::punch) == approx(0.4));
+    CHECK(p.real(sb::ParamId::tight) == approx(-0.5));
+    CHECK(p.real(sb::ParamId::pitchCurve) == approx(0.5));
+    CHECK(p.real(sb::ParamId::pitchTime) == approx(sb::perf::legacyDropTimeMs(10.5, 0.64)));
+    CHECK(p.real(sb::ParamId::bodyHz) == approx(185.0));
     CHECK(p.choice(sb::ParamId::bodyWave) == 1);
     CHECK(p.choice(sb::ParamId::quality) == 2);                                  // a session setting: kept as it was
-    CHECK(p.real(sb::ParamId::force) == near(sb::spec(sb::ParamId::force).def)); // not in 1.x: the default
-    CHECK(p.real(sb::ParamId::ghostBelow) == near(sb::spec(sb::ParamId::ghostBelow).def));
+    CHECK(p.real(sb::ParamId::force) == approx(sb::spec(sb::ParamId::force).def)); // not in 1.x: the default
+    CHECK(p.real(sb::ParamId::ghostBelow) == approx(sb::spec(sb::ParamId::ghostBelow).def));
     CHECK(proc.routes() == sb::defaultRoutes());
     CHECK(proc.presets.currentName() == "Neuro Crack 185Hz");
 }
