@@ -53,6 +53,11 @@ inline unsigned voiceColour(int voice, float alpha = 1.0f) {
 // What the deck shows: one of the eight stations, a Motion page, or the library.
 enum class Focus { colour, chords, space, vowel, shield, sub, tame, output, motion, library };
 inline constexpr int kStationCount = 8;
+static_assert(static_cast<int>(Focus::output) == kStationCount - 1 &&
+                  static_cast<int>(Focus::motion) == kStationCount &&
+                  static_cast<int>(Focus::library) == kStationCount + 1,
+              "Focus lists the stations first, then Motion, then the library: Editor::setFocus and the UI scripts "
+              "pass these numbers, so change them together");
 // Motion tabs: the four modulators, then the matrix and the responses.
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
@@ -82,8 +87,6 @@ struct Context : hba::kit::Context {
         focus = Focus::motion;
     }
 };
-
-// ---- Reading values the way the engine reads them --------------------------------------------
 
 inline int choiceOf(const Context& ctx, ParamId id) {
     const auto& p = ctx.model.param(id);

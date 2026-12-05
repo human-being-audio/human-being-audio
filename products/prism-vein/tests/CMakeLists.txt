@@ -5,6 +5,14 @@ target_link_libraries(pv_core_tests PRIVATE pv_core Catch2::Catch2WithMain pv_wa
 target_compile_definitions(pv_core_tests PRIVATE PV_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 catch_discover_tests(pv_core_tests DISCOVERY_MODE PRE_TEST)
 
+add_executable(pv_brand_tests BrandTests.cpp)
+hba_build_for_host_only(pv_brand_tests)
+target_compile_features(pv_brand_tests PRIVATE cxx_std_20)
+target_include_directories(pv_brand_tests PRIVATE "${PROJECT_SOURCE_DIR}/ui/src")
+target_link_libraries(pv_brand_tests PRIVATE Catch2::Catch2WithMain pv_warnings)
+target_compile_definitions(pv_brand_tests PRIVATE PV_BRAND_DIR="${PROJECT_SOURCE_DIR}/brand")
+catch_discover_tests(pv_brand_tests DISCOVERY_MODE PRE_TEST)
+
 # The truth tests ([truth]) measure the engine's own objects against what the editor's formulas (pv/resonator.h)
 # draw.
 add_executable(pv_engine_tests EngineTests.cpp TruthTests.cpp)

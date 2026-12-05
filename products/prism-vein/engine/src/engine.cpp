@@ -272,8 +272,6 @@ EngineMode Engine::activeEngine() const noexcept PV_NONBLOCKING {
     return zeroLatency_ && (mode == EngineMode::vocoder || mode == EngineMode::freeze) ? EngineMode::lattice : mode;
 }
 
-// ---- MIDI ------------------------------------------------------------------------------------------------------
-
 void Engine::registerHit() noexcept PV_NONBLOCKING {
     notePpq_ = 0.0;
     noteSec_ = 0.0;
@@ -367,8 +365,6 @@ void Engine::allNotesOff() noexcept PV_NONBLOCKING {
     sustainDown_ = false;
     controlCountdown_ = 0;
 }
-
-// ---- Control ---------------------------------------------------------------------------------------------------
 
 void Engine::updateChord(const Params& played, double bendSt) noexcept PV_NONBLOCKING {
     const bool hold = params_.flag(ParamId::hold);
@@ -620,8 +616,6 @@ void Engine::updateControl(bool hasSidechain) noexcept PV_NONBLOCKING {
     if (spinCycles_ > 1.0e6)
         spinCycles_ -= std::floor(spinCycles_);
 }
-
-// ---- The spectral engines -----------------------------------------------------------------------------------
 
 void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept PV_NONBLOCKING {
     auto& b = *buf_;
@@ -979,8 +973,6 @@ double Engine::carrierSample(double& right) noexcept PV_NONBLOCKING {
     return l;
 }
 
-// ---- The analyser ---------------------------------------------------------------------------------------------
-
 void Engine::analyse(float inSample, float outSample) noexcept PV_NONBLOCKING {
     auto& b = *buf_;
     constexpr int kMask = kAnalysisSize - 1;
@@ -1031,8 +1023,6 @@ void Engine::analyse(float inSample, float outSample) noexcept PV_NONBLOCKING {
     ++telemetry_.spectrumFrame;
 }
 
-// ---- The demo loop --------------------------------------------------------------------------------------------
-
 void Engine::synthesizeDemoSample(double& outL, double& outR) noexcept PV_NONBLOCKING {
     const double bpm = std::clamp(transport_.bpm, 60.0, 220.0);
     demoStepPhase_ += (bpm / 60.0) * 4.0 * invSr_;
@@ -1082,8 +1072,6 @@ void Engine::synthesizeDemoSample(double& outL, double& outR) noexcept PV_NONBLO
     outL = (fL * 0.34 + sub * 0.35 + kick + snare + hat) * 0.58;
     outR = (fR * 0.34 + sub * 0.35 + kick + snare * 0.92 - hat * 0.85) * 0.58;
 }
-
-// ---- Process --------------------------------------------------------------------------------------------------
 
 void Engine::process(const float* inL, const float* inR, const float* sidechainL, const float* sidechainR, float* outL,
                      float* outR, int numSamples) noexcept PV_NONBLOCKING {
@@ -1370,7 +1358,6 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         analyse(static_cast<float>(0.5 * (xL + xR)), 0.5f * (fL + fR));
     }
 
-    // The block's report.
     const Control& c = control_;
     auto& t = telemetry_;
     t.sampleRate = static_cast<float>(sampleRate_);

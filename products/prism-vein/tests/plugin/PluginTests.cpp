@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
@@ -6,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <numbers>
 #include <set>
@@ -281,6 +283,19 @@ TEST_CASE("A session starts from the defaults: what it does not carry reads as a
     proc->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
     CHECK(real(*proc, ParamId::color) == Approx(spec(ParamId::color).def).margin(1e-4f));
     CHECK(real(*proc, ParamId::decay) == Approx(spec(ParamId::decay).def).margin(1e-2f));
+}
+
+TEST_CASE("The About page draws the logotype at the proportions of its SVG", "[plugin][about]") {
+    const auto cfg = aboutConfig();
+    const std::string svg(static_cast<const char*>(cfg.wordmarkData), cfg.wordmarkSize);
+    const auto attribute = [&](const char* name) {
+        const auto at = svg.find(std::string(" ") + name + "=\"");
+        REQUIRE(at != std::string::npos);
+        return std::stod(svg.substr(at + std::strlen(name) + 3));
+    };
+    INFO("aboutConfig() in PluginEditor.cpp passes kitAboutConfig the logotype's width / height; "
+         "change it with brand/logo/prism-vein-logotype-on-dark.svg");
+    CHECK(cfg.wordmarkWidth / cfg.wordmarkHeight == Approx(attribute("width") / attribute("height")).epsilon(1.0e-6));
 }
 
 #ifdef PV_RECALL_FIXTURE

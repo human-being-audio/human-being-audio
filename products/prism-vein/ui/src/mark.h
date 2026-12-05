@@ -1,5 +1,7 @@
 #pragma once
 
+#include "mark_geometry.h"
+
 #include <hba/ui/theme.h>
 #include <visage/graphics.h>
 
@@ -13,10 +15,7 @@ namespace pv::ui {
 // fanning apart. Draws it centred on (cx, cy), 20 * scale pixels across, in `ink` (the prism at the stepped-back
 // alpha 0.55, as brand.py's SECOND); `width`/`height` are the canvas region for the path strokes.
 inline void drawMark(visage::Canvas& canvas, float cx, float cy, float scale, unsigned ink, float width, float height) {
-    // brand/build.py's geometry, in the mark's 334-unit square.
-    constexpr float kMark = 334.0f, kStroke = 30.0f;
-    constexpr float kBase = 150.0f, kHeight = 176.0f, kApex = 140.0f;
-    constexpr float kDot = 27.0f, kClear = 34.0f, kAlong = 50.0f, kFanDegrees = 17.0f;
+    using namespace mark;
     constexpr float kMiddle = 0.5f * kMark;
     const float k = 20.0f * scale / kMark;
     const auto px = [cx, k](float mx) { return cx + (mx - kMiddle) * k; };

@@ -9,8 +9,6 @@
 
 namespace pv {
 
-// ---- ModalBank -------------------------------------------------------------------------------------------------
-
 void ModalBank::prepare(double sampleRate) noexcept PV_NONBLOCKING {
     powerCoef_ = hba::dsp::onePoleCoef(0.02, 1.0 / std::max(sampleRate, 8000.0));
     reset();
@@ -108,8 +106,6 @@ void ModalBank::process(double x, double& left, double& right) noexcept PV_NONBL
     left = l;
     right = r;
 }
-
-// ---- CombBank --------------------------------------------------------------------------------------------------
 
 CombBank::CombBank() : voices_(std::make_unique<std::array<Voice, kMaxVoices>>()) {}
 

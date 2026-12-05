@@ -35,7 +35,7 @@ TEST_CASE("The parameter table puts the macros first and at most 64 automatable,
         const auto& s = kParamSpecs[i];
         CHECK(static_cast<std::size_t>(s.id) == i);
         if (s.automatable) {
-            CHECK(i < static_cast<std::size_t>(kAutomatableCount)); // the automatable ones come first
+            CHECK(i < static_cast<std::size_t>(kAutomatableCount));
             ++automatable;
         }
     }

@@ -3,7 +3,7 @@
 // Lattice's modes (where each partial sits, how loud, how long it rings, where it pans) and their response; the
 // Comb's loop (its tuned delay, feedback for an exact decay, damping) and its response; the Vocoder's bands; the
 // vowel's formants; the sub crossover; the Bark bands the tame reports in and its focus; the spectrum analyser's
-// columns. The truth tests (tests/TruthTests.cpp) measure the engine's own objects against these.
+// columns.
 #pragma once
 
 #include "pv/chords.h"
@@ -29,8 +29,6 @@ inline constexpr double kDampRefHz = 200.0;
 inline constexpr double kFreezeT60Seconds = 60.0;
 // The Lattice and Comb are excited by this share of the body (the level matcher evens out the rest).
 inline constexpr double kExcite = 0.5;
-
-// ---- The Lattice ---------------------------------------------------------------------------------------------
 
 // Partial n (1-based) of a series, as a ratio to the chord note, bent by `stretch` (-1..1): r^(1 + stretch/2).
 // Harmonic 1, 2, 3...; Odd 1, 3, 5...; Bell a church bell's hum, prime, tierce, quint, nominal and up; Bar a free
@@ -144,8 +142,6 @@ std::complex<double> modeResponse(const Mode& mode, double hz, double sampleRate
 void latticeResponse(const ModeTable& modes, double hz, double sampleRate, std::complex<double>& left,
                      std::complex<double>& right) noexcept;
 
-// ---- The Comb -----------------------------------------------------------------------------------------------
-
 // One comb voice's loop: a fractional delay (linear interpolation), a one-pole low-pass for the damping and a DC
 // blocker, fed back through a soft clip (linear below its knee). The delay is tuned so the whole loop's phase at the
 // note is one period (the note is in tune); the feedback makes the note ring exactly its T60 (as the Lattice's
@@ -195,8 +191,6 @@ inline double combDriveGain(double drive) noexcept PV_NONBLOCKING { return 1.0 +
 inline constexpr double kCombClipKnee = 1.2;
 inline constexpr double kCombClipBound = 2.2;
 
-// ---- The Vocoder --------------------------------------------------------------------------------------------
-
 inline constexpr double kVocoderLowHz = 80.0;
 inline constexpr double kVocoderHighHz = 16000.0;
 inline constexpr int kMaxVocoderBands = 40;
@@ -208,16 +202,12 @@ double vocoderBandWeight(int band, int count, double hz, double sampleRate) noex
 // The most a band lifts the carrier toward the input's envelope (and the least it lets through).
 inline constexpr double kVocoderMaxGainDb = 30.0;
 
-// ---- The spectral engines' partials --------------------------------------------------------------------------
-
 // What a steady sine at `fractionalBin` puts into bin `bin` of an N-point periodic-Hann-windowed FFT, relative to its
 // peak (the window's transform W(bin - fractionalBin) / W(0), the frame starting at the window's first sample). The
 // Freeze engine writes each chord partial into the frame through this, so it sounds at the partial's exact
 // frequency (not at a bin's centre). Real arithmetic, for the audio thread; exact but for sin(pi d / N) read as
 // pi d / N (a relative error below 5e-5 within six bins).
 void hannBinKernel(double bin, double fractionalBin, int fftSize, double& re, double& im) noexcept PV_NONBLOCKING;
-
-// ---- The vowel ----------------------------------------------------------------------------------------------
 
 struct Formant {
     double hz = 700.0;
@@ -232,14 +222,10 @@ std::complex<double> formantResponse(const Formants& formants, double hz, double
 // "A", "A-E 40%" (40% of the way from A to E).
 std::string vowelName(double vowel);
 
-// ---- The sub crossover --------------------------------------------------------------------------------------
-
 // The LR4 split's two bands at `hz` for a crossover at `cutoff` (two Butterworth TPT sections each, read at the
 // bilinear ratio): what goes to the sub and what goes on to the shield and the colour. They sum to an all-pass.
 std::complex<double> crossoverLow(double hz, double cutoff, double sampleRate) noexcept;
 std::complex<double> crossoverHigh(double hz, double cutoff, double sampleRate) noexcept;
-
-// ---- The tame ----------------------------------------------------------------------------------------------
 
 inline constexpr int kBarkBands = 24;
 // Zwicker's critical bands: band b runs from kBarkEdges[b] to kBarkEdges[b + 1] Hz.
@@ -277,8 +263,6 @@ std::complex<double> combTameResponse(double focusHz, double select, double cutD
 // Its magnitude (real arithmetic, for the audio thread's report).
 double combTameGain(double focusHz, double select, double cutDb, double hz, double sampleRate) noexcept PV_NONBLOCKING;
 
-// ---- The spectrum the stage shows ---------------------------------------------------------------------------
-
 // 108 columns a twelfth of an octave wide, centred from 31.25 Hz to 15.1 kHz, each the loudest FFT bin in it (or the
 // spectrum interpolated at its centre where it is narrower than a bin), in dBFS: a full-scale sine reads 0 dB.
 // 2048-point Hann window, a new frame every 512 samples, no averaging.
@@ -290,8 +274,6 @@ inline double spectrumBinHz(int bin) noexcept PV_NONBLOCKING {
     return kSpectrumLowHz * std::exp2(static_cast<double>(bin) / 12.0);
 }
 inline constexpr float kSpectrumFloorDb = -120.0f;
-
-// ---- Levels -------------------------------------------------------------------------------------------------
 
 // The colour's level matcher: it holds the wet's loudness to the dry body's (power over ~0.4 s each), within
 // +/-24 dB, learning only while the dry plays. It keeps its gain while the input is quieter than -60 dBFS, or falling

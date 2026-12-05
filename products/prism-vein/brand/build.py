@@ -7,8 +7,8 @@
 
 The mark is the prism at work: one beam enters the left face of a prism (a step back), a dot where it meets the
 glass, and leaves the right face as three veins of light fanning apart, the chord's partials. The beam runs through
-the middle of the square and of both faces; the middle vein carries straight on. ui/src/mark.h draws the same
-geometry in the editor's top bar. Run it after changing the mark: brand/build.py
+the middle of the square and of both faces; the middle vein carries straight on. ui/src/mark_geometry.h holds the same
+geometry for the editor's top bar. Run it after changing the mark: brand/build.py
 """
 import math
 import sys

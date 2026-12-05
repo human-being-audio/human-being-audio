@@ -34,7 +34,6 @@
 namespace pv {
 
 inline constexpr int kMacroCount = 8;
-// The Motion modulators (Mod 1..4).
 inline constexpr int kModCount = 4;
 
 using hba::core::ModScale;
@@ -213,7 +212,6 @@ enum class ParamId : std::uint8_t {
 };
 
 inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
-// The parameters a host may automate: the first 56, in seven banks of eight.
 inline constexpr int kAutomatableCount = 56;
 
 // A Motion modulator's settings, in the order their parameters follow modNOn (Speed sits in the automatable bank
@@ -398,7 +396,6 @@ constexpr ParamSpec modSpeed(ParamId id, std::string_view key, std::string_view 
                                      Section::motion, 0.25f))
 
 namespace detail {
-// Order must match ParamId (checked below).
 constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
     using P = ParamId;
     using S = Section;
@@ -514,7 +511,6 @@ constexpr const ParamSpec& spec(ParamId id) noexcept {
     return kParamSpecs[std::min(static_cast<std::size_t>(id), kParamCount - 1)];
 }
 
-// The table is checked at compile time: a bad entry fails the build.
 namespace detail {
 constexpr int automatableCount() {
     int n = 0;
@@ -617,7 +613,6 @@ struct Params {
     bool operator==(const Params&) const = default;
 };
 
-// The oversampling factor the grit runs at (pass to Engine::prepare).
 constexpr int qualityFactor(const Params& p) noexcept {
     return kQualityFactors[static_cast<std::size_t>(p.choice(ParamId::quality))];
 }
