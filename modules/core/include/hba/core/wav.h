@@ -90,7 +90,6 @@ inline bool writeWavFloat(std::string_view utf8Path, std::span<const float> inte
     return out.good();
 }
 
-// A WAV file's samples, interleaved, as floats.
 struct WavData {
     std::vector<float> interleaved;
     int channels = 0;

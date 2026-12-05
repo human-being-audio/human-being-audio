@@ -9,7 +9,6 @@
 namespace hba::host {
 
 template <typename SnapshotT> class TelemetryChannel {
-    // publish() copies the snapshot on the audio thread: the copy must not allocate or lock.
     static_assert(std::is_trivially_copyable_v<SnapshotT>, "TelemetryChannel snapshots are copied on the audio thread");
 
   public:

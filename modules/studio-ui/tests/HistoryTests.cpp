@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Tests for the shared studio Undo/Redo + A/B compare manager (StudioHistory.h).
 #include <StudioHistory.h>
 
 #include <catch2/catch_test_macros.hpp>

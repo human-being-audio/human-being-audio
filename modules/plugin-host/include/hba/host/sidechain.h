@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Canonical JUCE 9 helper for synthesizer plugins exposing an optional stereo
+// JUCE 9 helper for synthesizer plugins exposing an optional stereo
 // sidechain input bus (VST3 Vst::kAux + AU MusicDevice sidechain compatibility).
 #pragma once
 
@@ -33,8 +33,8 @@ inline bool isSynthWithSidechainLayoutSupported(const juce::AudioProcessor::Buse
 }
 
 // Audio-thread safe helper returning read pointers for an optional sidechain input bus (or nullptr if
-// inactive). Synths expose the sidechain as input bus 0 (the default); effects with a main input,
-// such as Pole Field and Prism Vein, pass inputBus = 1. A mono bus returns the same pointer twice.
+// inactive). Synths expose the sidechain as input bus 0 (the default); effects with a main input
+// pass inputBus = 1. A mono bus returns the same pointer twice.
 inline bool getSidechainPointers(const juce::AudioProcessor& proc, const juce::AudioBuffer<float>& buffer,
                                  const float*& scL, const float*& scR, int inputBus = 0) noexcept {
     scL = nullptr;
