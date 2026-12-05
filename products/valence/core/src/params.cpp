@@ -99,7 +99,6 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(ModDest::count)>
 } // namespace
 
 const std::array<ParamSpec, kParamCount> kParams{{
-    // Bank 1 (0..7): the assignable macros
     {ParamId::macro1, "macro1", "Macro 1", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
     {ParamId::macro2, "macro2", "Macro 2", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
     {ParamId::macro3, "macro3", "Macro 3", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
@@ -109,7 +108,6 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::macro7, "macro7", "Macro 7", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
     {ParamId::macro8, "macro8", "Macro 8", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
 
-    // Bank 2 (8..15)
     {ParamId::cutoff1, "cutoff1", "Cutoff 1", "Hz", ParamKind::continuous, 20.0f, 20000.0f, 2400.0f, 0.0f},
     {ParamId::res1, "res1", "Res 1", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
     {ParamId::drive, "drive", "Drive", "%", ParamKind::continuous, 0.0f, 1.0f, 0.30f, 1.0f},
@@ -119,7 +117,6 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::hyperDensity, "hyperDensity", "Density", "saws", ParamKind::continuous, 1.0f, 9.0f, 5.0f, 1.0f},
     {ParamId::wtMorph, "wtMorph", "Wave Morph", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
 
-    // Osc 1 & Sub / Noise (16..22)
     {ParamId::osc1Mode, "osc1Mode", "Osc 1 Mode", "", ParamKind::choice, 0.0f, 7.0f, 0.0f, 1.0f, kOscModes},
     {ParamId::osc1Wave, "osc1Wave", "Osc 1 Bank", "", ParamKind::choice, 0.0f, 16.0f, 0.0f, 1.0f, kWaveBanks},
     {ParamId::hyperSpread, "hyperSpread", "Hyper Spread", "%", ParamKind::continuous, 0.0f, 1.0f, 0.65f, 1.0f},
@@ -128,7 +125,6 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::subShape, "subShape", "Sub Shape", "", ParamKind::choice, 0.0f, 5.0f, 0.0f, 1.0f, kSubShapes},
     {ParamId::noiseLevel, "noiseLevel", "Noise", "%", ParamKind::continuous, 0.0f, 1.0f, 0.03f, 2.0f},
 
-    // Osc 2 & Cross-Mod (23..30)
     {ParamId::osc2Mode, "osc2Mode", "Osc 2 Mode", "", ParamKind::choice, 0.0f, 7.0f, 1.0f, 1.0f, kOscModes},
     {ParamId::osc2Wave, "osc2Wave", "Osc 2 Bank", "", ParamKind::choice, 0.0f, 16.0f, 1.0f, 1.0f, kWaveBanks},
     {ParamId::osc2Semi, "osc2Semi", "Osc 2 Semi", "st", ParamKind::continuous, -24.0f, 24.0f, 0.0f, 1.0f},
@@ -138,7 +134,6 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::fmAmount, "fmAmount", "Phase FM", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.8f},
     {ParamId::ringMod, "ringMod", "Ring Mod", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
 
-    // Dual Filters & Inter-Filter ADAA Saturation (31..41)
     {ParamId::filt1Type, "filt1Type", "Filter 1", "", ParamKind::choice, 0.0f, 14.0f, 2.0f, 1.0f, kFilt1Types},
     {ParamId::filt2Type, "filt2Type", "Filter 2", "", ParamKind::choice, 0.0f, 12.0f, 0.0f, 1.0f, kFilt2Types},
     {ParamId::res2, "res2", "Res 2", "%", ParamKind::continuous, 0.0f, 1.0f, 0.15f, 1.0f},
@@ -152,7 +147,6 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::vintageAir, "vintageAir", "Character", "", ParamKind::choice, 0.0f, 7.0f, 0.0f, 1.0f, kCharacterModes},
     {ParamId::filtEnvAmt, "filtEnvAmt", "Filt Env", "%", ParamKind::continuous, -1.0f, 1.0f, 0.42f, 1.0f},
 
-    // Envelopes (42..49)
     {ParamId::ampAttack, "ampAttack", "Amp Atk", "s", ParamKind::continuous, 0.0005f, 4.0f, 0.0045f, 0.0f},
     {ParamId::ampDecay, "ampDecay", "Amp Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 0.85f, 0.0f},
     {ParamId::ampSustain, "ampSustain", "Amp Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.72f, 1.0f},
@@ -162,7 +156,7 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::filtSustain, "filtSustain", "Filt Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
     {ParamId::filtRelease, "filtRelease", "Filt Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 1.0f, 0.0f},
 
-    // The two LFOs (50..73). Only the rates, speeds and depths are automatable (the rest are setup, and Live
+    // Only the LFOs' rates, speeds and depths are automatable (the rest are setup, and Live
     // shows an empty device panel past 64 automatable parameters). LFO 2 starts 270 degrees in: its triangle
     // starts at its trough, as Valence's always has.
     {ParamId::lfo1Shape, "lfo1Shape", "LFO 1 Shape", "", ParamKind::choice, 0.0f, 8.0f, 0.0f, 1.0f, kLfoShapes, false},
@@ -198,7 +192,6 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::lfo2Dest, "lfo2Dest", "LFO 2 Dest", "", ParamKind::choice, 0.0f, 11.0f, 0.0f, 1.0f, kLfo2Dests, false},
     {ParamId::lfo2Amt, "lfo2Amt", "LFO 2 Depth", "%", ParamKind::continuous, -1.0f, 1.0f, 0.0f, 1.0f},
 
-    // Master FX Rack (74..80)
     {ParamId::phaserMix, "phaserMix", "Phaser", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
     {ParamId::phaserRate, "phaserRate", "Phaser Rate", "Hz", ParamKind::continuous, 0.05f, 6.0f, 0.42f, 0.0f},
     {ParamId::chorusMix, "chorusMix", "Chorus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.22f, 1.0f},
@@ -207,7 +200,6 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::reverbMix, "reverbMix", "Reverb", "%", ParamKind::continuous, 0.0f, 1.0f, 0.22f, 1.0f},
     {ParamId::reverbDecay, "reverbDecay", "Reverb Size", "s", ParamKind::continuous, 0.2f, 8.0f, 1.98f, 0.0f},
 
-    // Playability, Quality & Master Output (81..87); the setup choices are not automatable
     {ParamId::playMode, "playMode", "Voice Mode", "", ParamKind::choice, 0.0f, 6.0f, 0.0f, 1.0f, kPlayModes, false},
     {ParamId::glide, "glide", "Glide", "s", ParamKind::continuous, 0.0f, 1.5f, 0.0f, 2.5f},
     {ParamId::bendRange, "bendRange", "Bend Range", "", ParamKind::choice, 0.0f, 4.0f, 0.0f, 1.0f, kBendLabels, false},
@@ -218,10 +210,11 @@ const std::array<ParamSpec, kParamCount> kParams{{
 
 }};
 
-// Whole banks of eight for Push and other controllers, the macros first; at most kMaxAutomatable of them
-// automatable (tests/core/CoreTests.cpp counts them).
+// Whole banks of eight for Push and other controllers, the macros first.
 static_assert(kParamCount == 88, "Valence keeps eleven banks of eight host parameters");
 static_assert(static_cast<std::size_t>(ParamId::macro1) == 0, "the macros are the first bank");
+static_assert(static_cast<std::size_t>(ParamId::cutoff1) == 8,
+              "the eight a controller reaches for next are the second bank");
 
 std::optional<ParamId> findParam(std::string_view key) noexcept {
     for (std::size_t i = 0; i < kParams.size(); ++i) {

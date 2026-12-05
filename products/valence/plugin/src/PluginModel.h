@@ -47,7 +47,7 @@ class PluginModel final : public ui::Model {
     void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
     void setModSlot(int index, const ModSlot& slot) override { processor_.setModSlot(index, slot); }
     std::string userWavName() const override { return processor_.userWavName(); }
-    // A dropped WAV, as one undo step (see PluginModel.cpp).
+    // A dropped WAV, as one undo step.
     bool importUserWav(const juce::File& file);
 
     const StageScope* stageScope() const override { return &processor_.engine().stageScope(); }

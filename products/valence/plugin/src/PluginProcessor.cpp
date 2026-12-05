@@ -290,7 +290,7 @@ bool PluginProcessor::importUserWavFile(const juce::File& file) {
         }
     }
 
-    // Down-sample evenly to at most 16,384 samples so DAW state stays compact while preserving 32 x 512 frames
+    // Down-sample evenly to at most 16,384 samples so DAW state stays compact
     userWavPcm_.clear();
     if (mono.size() <= kMaxStoredWavSamples) {
         userWavPcm_ = std::move(mono);

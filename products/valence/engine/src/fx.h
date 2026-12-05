@@ -96,7 +96,6 @@ class StereoPhaser6 {
     double phase_ = 0.0;
 };
 
-// Warm stereo ensemble chorus
 class StereoChorus {
   public:
     void prepare(double sampleRate) {
@@ -167,7 +166,6 @@ class StereoChorus {
     double phase_ = 0.0;
 };
 
-// Warm stereo ping-pong delay with damped feedback
 class StereoDelay {
   public:
     void prepare(double sampleRate) {

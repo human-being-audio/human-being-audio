@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Valence DSP Engine Unit & Quantitative Metrology Suite:
-//   - HyperSaw 1/sqrt(N) constant-power RMS & stereo decorrelation
-//   - Analog Ladder thermal self-oscillation, 1V/oct pitch tracking, and 6/12/18/24 dB slope monotonicity
-//   - Wavetable mipmap & WavePWM alias-floor (SFDR) spectral measurement
-//   - Dual-ceiling asymmetric saturation 2nd-harmonic proof & DC blocker rejection
-//   - Bass mono-sub LR4 crossover & Direct Sub L/R phase correlation (> +0.995 below 100 Hz)
-//   - LFOs on the studio lane time (truth against hba::dsp::laneTimePhase), Audio-Rate Filter FM, sweep continuity,
-//     and 16-voice CPU budget
+// Valence DSP engine: unit tests and measured truth tests.
 #include "vl/engine.h"
 #include "vl/envelope.h"
 #include "vl/preset.h"
@@ -15,6 +8,7 @@
 #include <hba/dsp/comb.h>
 #include "fx.h"
 #include "shapers.h"
+#include "wavetables.h"
 
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
@@ -57,6 +51,10 @@ bool allFiniteAndBounded(const std::vector<float>& l, const std::vector<float>& 
     }
     return true;
 }
+
+static_assert(vl::detail::UserWavetable::kFrames * vl::detail::UserWavetable::kSize == 16384,
+              "the plugin stores a User WAV as at most 16384 samples, one cycle per morph frame (PluginTests pins "
+              "that cap): change the cap with the table");
 
 // Hann-windowed DFT magnitude at arbitrary fractional bin
 double dftMagAtHz(const std::vector<float>& x, std::size_t start, std::size_t count, double hz, double sampleRate) {
@@ -310,7 +308,7 @@ TEST_CASE("Metrology: Club Bass Mono Sub LR4 Crossover & Direct Sub achieve > +0
     p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::hyperSaw);
     p[vl::ParamId::hyperDensity] = 9.0f;
     p[vl::ParamId::hyperDetune] = 0.58f;
-    p[vl::ParamId::hyperSpread] = 1.0f; // Maximum stereo spread
+    p[vl::ParamId::hyperSpread] = 1.0f;
     p[vl::ParamId::subLevel] = 0.65f;
     p[vl::ParamId::subShape] = static_cast<float>(vl::SubShape::directSine);
     p[vl::ParamId::chorusMix] = 0.55f;
@@ -930,9 +928,6 @@ TEST_CASE("A macro moves what it is routed to, from the last of sixteen slots", 
     CHECK(rmsRange(tail, 30000, 38400) > 2.0 * rmsRange(dry, 30000, 38400));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Response maps: a route's source is bent by its map before the amount.
-
 namespace {
 
 constexpr float kDriveBase = 0.2f;
@@ -1208,9 +1203,6 @@ TEST_CASE("Routes with no map sound exactly as they did before maps", "[engine][
         CHECK(diff > 1.0e-2);
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------
-// Truth tests: what the controls say against what the engine does, measured.
 
 namespace {
 
@@ -1707,8 +1699,6 @@ TEST_CASE("Reverb Size is the measured RT60 in the mid band", "[engine][fx]") {
         }
     }
 }
-
-// ---- The LFOs on the studio's lane time ---------------------------------------------------------------------
 
 namespace {
 

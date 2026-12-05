@@ -60,12 +60,10 @@ std::unique_ptr<Panel> makeDeck(Context& context);               // the focused 
 std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context); // eight macros and the voice line
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);  // the preset browser, with spectral prints
 
-// Motion editors used by the deck are the kit's (hba/kit/motion.h).
 using hba::kit::makeCurveEditor;
 using hba::kit::makeMatrixEditor;
 using hba::kit::makeShapeShelf;
 
-// The studio top bar, in Valence's mark and name.
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout);
 
 } // namespace vl::ui
