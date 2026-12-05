@@ -17,6 +17,7 @@ Usage: tools/assign_macros.py [--check | --rewrite]   (from products/lineage)
 
 import json
 import pathlib
+import re
 import sys
 
 PRESETS = pathlib.Path(__file__).resolve().parent.parent / "presets"
@@ -535,10 +536,18 @@ def assign(path, mode):
 def unknown_destinations():
     """VALID_DESTS keys that params.h does not declare. Each modulator's keys are built from "mod" #N "Suffix"."""
     header = PARAMS_HEADER.read_text(encoding="utf-8")
-    return sorted(
-        d for d in VALID_DESTS
-        if f'"{d[4:] if d.startswith("mod") and d[3].isdigit() else d}"' not in header
-    )
+    mod_count = int(re.search(r"kModCount\s*=\s*(\d+)", header).group(1))
+    unknown = []
+    for dest in sorted(VALID_DESTS):
+        per_mod = re.fullmatch(r"mod(\d+)(\w+)", dest)
+        declared = (
+            1 <= int(per_mod.group(1)) <= mod_count and f'"{per_mod.group(2)}"' in header
+            if per_mod
+            else f'"{dest}"' in header
+        )
+        if not declared:
+            unknown.append(dest)
+    return unknown
 
 
 def main():

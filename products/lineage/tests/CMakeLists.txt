@@ -12,6 +12,9 @@ else()
     catch_discover_tests(ln_engine_tests DISCOVERY_MODE PRE_TEST)
 endif()
 
+add_test(NAME lineage-preset-macros
+         COMMAND python3 "${PROJECT_SOURCE_DIR}/tools/assign_macros.py" --check)
+
 if(LN_BUILD_PLUGIN)
     add_executable(ln_plugin_tests plugin/PluginTests.cpp)
     hba_build_for_host_only(ln_plugin_tests)
