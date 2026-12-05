@@ -7,8 +7,7 @@ namespace cd {
 
 namespace {
 hba::host::StudioAboutConfig makeAboutConfig() {
-    // brand/logo/conduit-logotype-on-dark.svg is 1398.09 x 334
-    auto cfg = hba::host::kitAboutConfig(1398.09f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(kLogotypeWidth / kLogotypeHeight);
     cfg.wordmarkData = ui::brand::conduit_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::conduit_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::conduit_mark_on_dark_svg.data;

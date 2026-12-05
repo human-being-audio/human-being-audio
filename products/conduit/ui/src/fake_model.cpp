@@ -327,7 +327,6 @@ void FakeModel::compute() {
                        : 0.0f;
     }
 
-    // Populate exact 24-Bark spectral collision, carve/attract dB, and stereo parting profiles!
     const double effForce = std::clamp(
         static_cast<double>(params_[ParamId::force]) + 0.45 * static_cast<double>(params_[ParamId::perfX]), -1.0, 1.0);
     const double effPart = std::clamp(
@@ -392,7 +391,6 @@ void FakeModel::compute() {
     visuals_.centroidFollow = static_cast<float>(src[ModSource::centroid]);
     visuals_.fluxFollow = static_cast<float>(src[ModSource::flux]);
 
-    // Populate live Peer Field Bus demo badges for crisp snapshot visualization.
     visuals_.peerActive = {sounding_, sounding_, false, false};
     visuals_.peerRole = {static_cast<int>(PeerRole::kick), static_cast<int>(PeerRole::vocal),
                          static_cast<int>(PeerRole::pad), static_cast<int>(PeerRole::bus)};

@@ -20,7 +20,6 @@ class FakeModel final : public Model {
     void setParamLive(ParamId id, float real);
     int openGestures() const noexcept { return std::abs(openGestures_) + std::abs(matrixEdits_); }
 
-    // Model overrides
     float get(ParamId id) const override { return params_[id]; }
     void begin(ParamId id) override;
     void beginJoined(ParamId id) override;

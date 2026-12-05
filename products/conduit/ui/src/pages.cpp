@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Conduit shared studio kit TopBar (exact opposing magnetic parting arcs + 0-degree phase core mark),
-// MacroBar, and Preset Library.
+// Conduit's TopBar (with its brand mark), MacroBar and Preset Library on the studio kit.
 #include "panels.h"
 
 #include "cd/ui/editor.h"
@@ -62,7 +61,7 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
         const auto& v = context.model.visuals();
         return hba::kit::TopBarConfig::Meter{v.peakDbLeft, v.peakDbRight, v.gainReductionDb};
     };
-    // Exact vector mark matching brand/build.py (symmetric opposing parting arcs + 0-deg phase lock core)
+    // The brand mark of brand/build.py: opposing parting arcs around a phase-locked core.
     config.drawMark = [&context](visage::Canvas& canvas, float cx, float cy, float scale) {
         const float k = 20.0f * scale / 334.0f;
         const float ox = cx - 167.0f * k;
@@ -92,16 +91,12 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
             canvas.setColor(col);
             canvas.stroke(p, 0.0f, 0.0f, w, h, strokeW * k, visage::Path::Join::Round, visage::Path::EndCap::Round);
         };
-        // Outer opposing magnetic parting arcs
         drawCurve(26.0f, 128.0f, 92.0f, 22.0f, 242.0f, 22.0f, 308.0f, 128.0f, 22.0f, context.theme.inkA(0.95f));
         drawCurve(26.0f, 206.0f, 92.0f, 312.0f, 242.0f, 312.0f, 308.0f, 206.0f, 22.0f, context.theme.inkA(0.95f));
-        // Secondary inner acoustic flux arcs
         drawCurve(58.0f, 146.0f, 114.0f, 82.0f, 220.0f, 82.0f, 276.0f, 146.0f, 14.0f, context.theme.inkA(0.45f));
         drawCurve(58.0f, 188.0f, 114.0f, 252.0f, 220.0f, 252.0f, 276.0f, 188.0f, 14.0f, context.theme.inkA(0.45f));
-        // Center horizon guide ticks
         drawLine(24.0f, 167.0f, 96.0f, 167.0f, 12.0f, context.theme.inkA(0.32f));
         drawLine(238.0f, 167.0f, 310.0f, 167.0f, 12.0f, context.theme.inkA(0.32f));
-        // 0-degree phase-locked bullseye ring + emerald core dot
         const float rRing = 44.0f * k;
         canvas.setColor(context.theme.inkA(0.95f));
         canvas.ring(ox + 167.0f * k - rRing, oy + 167.0f * k - rRing, 2.0f * rRing, 18.0f * k);

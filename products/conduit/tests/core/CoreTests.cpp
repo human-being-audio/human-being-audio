@@ -123,14 +123,14 @@ TEST_CASE("Conduit analytical DSP laws: STN sum-to-unity, Bark monotonic, Allpas
         }
     }
 
-    // 4+4 Elliptic Bilinear Hilbert Allpass: exact unity magnitude and < 0.15 deg quadrature across 20..400 Hz!
+    // 4+4 Elliptic Bilinear Hilbert Allpass: exact unity magnitude and < 0.11 deg quadrature across 20..400 Hz.
     for (double sr : {44100.0, 48000.0, 96000.0, 192000.0}) {
         for (double hz : {20.0, 35.0, 55.0, 80.0, 120.0, 200.0, 350.0, 400.0}) {
             const auto hI = cd::law::hilbertBranchResponse(hz, cd::law::kHilbertPolesI, sr);
             const auto hQ = cd::law::hilbertBranchResponse(hz, cd::law::kHilbertPolesQ, sr);
             REQUIRE(std::abs(hI) == Catch::Approx(1.0).margin(1.0e-12));
             REQUIRE(std::abs(hQ) == Catch::Approx(1.0).margin(1.0e-12));
-            REQUIRE(std::abs(cd::law::hilbertQuadratureErrorDeg(hz, sr)) < 0.15);
+            REQUIRE(std::abs(cd::law::hilbertQuadratureErrorDeg(hz, sr)) < 0.11);
         }
     }
 
