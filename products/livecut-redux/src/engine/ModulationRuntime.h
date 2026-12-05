@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Livecut Redux's modulation as it plays, JUCE-free: the processor and the editor's harness both run it. It belongs
+// Livecut Redux's modulation as it plays, JUCE-free. It belongs
 // to the audio thread (handing it the patch lock-free is the processor's job) and allocates nothing.
 //
 // Per processing block (beginBlock): every source as it stands (the macros from the parameters, the wheel,

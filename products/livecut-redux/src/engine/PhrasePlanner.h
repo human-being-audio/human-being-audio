@@ -41,7 +41,7 @@ struct PhraseCarry {
 
 struct PlannedBlock {
     double end = 0.0;
-    lc::BlockKind kind{};  // lc::BlockKind::plain
+    lc::BlockKind kind{};
     bool overflow = false; // a reader asked for more cuts than a block holds: the block is empty
 };
 

@@ -135,7 +135,7 @@ public:
         virtual ~BlockSettingsSource() = default;
         virtual CutSideSettings at(const BlockPlanPoint&) noexcept HBA_NONBLOCKING = 0;
     };
-    // Null (the default) plays the setters' values, exactly as before.
+    // Null (the default) plays the setters' values.
     void setBlockSettingsSource(BlockSettingsSource* source) noexcept { blockSettings = source; }
 
     // The current phrase as planned (lc/telemetry.h): every block planned so far, queued ones included, and every
@@ -313,7 +313,7 @@ public:
         bool loops = false; // the pad's Loops: the same, and its replays read the phrase's loop
         double loopIntoPass = -1.0;     // a Loops track block: units into its pass; -1 for any other block
         double loopPass = 0.0;          // a Loops track block: its pass's length in units
-        lc::BlockKind kind{};           // lc::BlockKind::plain
+        lc::BlockKind kind{};
         std::uint32_t reportPhrase = 0; // the phrase report it was logged in, and where
         int reportBlock = -1, reportFirstCut = 0, reportCuts = 0;
     };

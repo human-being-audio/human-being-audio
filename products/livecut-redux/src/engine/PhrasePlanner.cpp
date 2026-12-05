@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Ported from Livecut, Copyright 2003-2004 Remy Muller: the Cutter's phrase and block planning, moved here so the
-// editor's forecast plans with the same code.
+// Ported from Livecut, Copyright 2003-2004 Remy Muller: the Cutter's phrase and block planning, shared with the
+// editor's forecast.
 
 #include "engine/PhrasePlanner.h"
 #include "engine/Accent.h"

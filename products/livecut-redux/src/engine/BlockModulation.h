@@ -48,8 +48,6 @@ struct BlockSources {
 // Every parameter a block plays: its hit-timed destinations moved by the routes at `point`.
 lc::Params blockParamsAt(const BlockSources&, const lc::BlockPoint& point) noexcept HBA_NONBLOCKING;
 
-// The cut side a block plays at `point` (what ModulationRuntime answers the Cutter, and what the forecast plans
-// with).
 Cutter::CutSideSettings blockSettingsAt(const BlockSources&, const lc::BlockPoint& point) noexcept HBA_NONBLOCKING;
 
 // The parameters as a processing block plays them: its block-timed destinations moved by the routes for `now`

@@ -41,7 +41,6 @@ struct PadCaptions
     const char* y;
 };
 
-// What the pad's axes do for a program.
 PadCaptions padCaptions(PadProgram program) noexcept HBA_NONBLOCKING;
 
 // Normalized value in [0, 1], with 0.03 hysteresis around the previous zone.

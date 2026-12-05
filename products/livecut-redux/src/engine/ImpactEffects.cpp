@@ -251,7 +251,7 @@ void ImpactEffects::setParameters(const ImpactParameters& next) noexcept HBA_NON
     // it still sounds keeps its last shape, its breathing included, until its
     // wet ramps out at the next cut; it never changes shape while audible. The
     // new filter comes in on a later cut. Classic types, which never involve a
-    // band or sweep, adopt the new parameters at once, as they always have.
+    // band or sweep, adopt the new parameters at once.
     const auto sounding = parameters.filter.type;
     const auto audible = !wet[0].restingAtZero();
     if (audible && (smoothed (sounding) || smoothed (f.type)) && (! f.enabled || f.type != sounding))

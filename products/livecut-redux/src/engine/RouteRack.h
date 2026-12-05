@@ -39,7 +39,7 @@ public:
     };
     bool prepare (double sampleRate);
     void reset() noexcept HBA_NONBLOCKING;
-    void setParameters(const RouteParameters&) noexcept HBA_NONBLOCKING; // Existing next-block contract.
+    void setParameters(const RouteParameters&) noexcept HBA_NONBLOCKING; // Takes effect next block.
     void requestRoute(EffectRoute) noexcept HBA_NONBLOCKING;             // Structural; no switch until an eligible bar.
     void barStarted() noexcept HBA_NONBLOCKING;
     void startCut(const RouteCutContext&) noexcept HBA_NONBLOCKING;
