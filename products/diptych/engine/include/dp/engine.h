@@ -2,7 +2,7 @@
 // Diptych's DSP engine: two filters from the studio's catalogue (hba/dsp/filter.h), each with its drive, wired
 // in series, in parallel or one to a channel (dp/circuit.h), oversampled; the envelope follower, the limiter, and
 // the shared modulation (four Motion modulators, the follower, the note, bend, wheel, slide, pressure and eight
-// macros through a 32-slot matrix, read every 8-sample control tick). It plays the formulas the editor draws
+// macros through the matrix, read every control tick). It plays the formulas the editor draws
 // (dp/circuit.h), and everything it plays it reports (dp/telemetry.h).
 // Pure C++20, no JUCE, no threads, no I/O. Engine::process is [[clang::nonblocking]], checked at compile time.
 #pragma once

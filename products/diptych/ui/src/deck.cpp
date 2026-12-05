@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The deck (281 px): one page per station, in the studio's grammar (choices left, the picture that is the control in
+// The deck: one page per station, in the studio's grammar (choices left, the picture that is the control in
 // the centre, compact values right), each drawing from the formulas the engine plays (dp/circuit.h): Filter 1 and
 // Filter 2 (the model, its own response in both channels, and its six values, named for what they do on that
 // model), Circuit (the routing, the link and the balance, with what comes out in magnitude or phase), Follow (the
@@ -50,8 +50,6 @@ std::string upper(std::string_view s) {
         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     return out;
 }
-
-// ---- Filter 1, Filter 2: the model and its own response -----------------------------------------------------------
 
 std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictured> pictured) {
     const auto id = [filter](FilterField field) { return filterParam(filter, field); };
@@ -167,8 +165,6 @@ std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictu
     return page;
 }
 
-// ---- Circuit: the wiring, the link and the balance ----------------------------------------------------------------
-
 std::unique_ptr<Page> circuitPage(Context& ctx, std::shared_ptr<Pictured> pictured) {
     auto page = std::make_unique<Page>(ctx, "CIRCUIT", [&ctx] { return choiceText(ctx, ParamId::routing); });
     Page& p = *page;
@@ -282,8 +278,6 @@ std::unique_ptr<Page> circuitPage(Context& ctx, std::shared_ptr<Pictured> pictur
     return page;
 }
 
-// ---- Follow: the envelope follower --------------------------------------------------------------------------------
-
 std::unique_ptr<Page> followPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "FOLLOWER", [&ctx] { return choiceText(ctx, ParamId::envSource); });
     Page& p = *page;
@@ -344,8 +338,6 @@ std::unique_ptr<Page> followPage(Context& ctx) {
     p.valueAt(ParamId::envRelease, "RELEASE", 0, 1);
     return page;
 }
-
-// ---- Output: levels, the limiter, latency and the voicing ---------------------------------------------------------
 
 class LevelPicture final : public visage::Frame, public Live {
   public:
@@ -436,8 +428,6 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     p.valueAt(ParamId::glide, "GLIDE", 0, 2);
     return page;
 }
-
-// ---- Motion -------------------------------------------------------------------------------------------------------
 
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     const auto field = [mod](ModField f) { return modParam(mod, f); };

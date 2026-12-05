@@ -2,7 +2,6 @@
 add_embedded_resources(dp_ui_brand "dp_brand.h" "dp::ui::brand"
     "${PROJECT_SOURCE_DIR}/brand/logo/diptych-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/diptych-mark-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/diptych-tile.svg")
 
-# The interface, built on the studio kit (modules/visage-ui, hba_studio_kit).
 add_library(dp_ui STATIC
     include/dp/ui/editor.h
     include/dp/ui/model.h

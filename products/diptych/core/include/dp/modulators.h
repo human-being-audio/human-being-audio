@@ -2,7 +2,7 @@
 // Diptych's four Motion modulators, on the shared lane timing (hba/dsp/lane_math.h): a length in note values with
 // a feel, a stepped speed, swing and phase, the nine lane shapes (a drawn curve among them), and the lane modes (Sync
 // to the host, Retrig from each note, Envelope once from the note with Sustain and Loop, Free and Free R in Hz).
-// Motion scales what all four send. The engine plays them and the editor draws them from these functions.
+// Motion scales what all four send.
 #pragma once
 
 #include "dp/modulation.h"
@@ -24,7 +24,6 @@ using ModCurves = std::array<Curve, kModCount>;
 // The drawn curves a new Diptych starts with: a sine each (what a modulator plays until it is drawn on).
 ModCurves defaultModCurves() noexcept;
 
-// What the shared modulators (hba/core/motion.h) need of Diptych.
 struct Motion {
     using Matrix = dp::Matrix;
     static constexpr int count = kModCount;
@@ -41,7 +40,7 @@ inline ModConfigs modConfigs(const Params& params) noexcept DP_NONBLOCKING {
     return hba::core::modConfigs<Motion>(params);
 }
 
-// A modulator's time as played (what the editor draws its grid, timeline and playhead from).
+// A modulator's time as played.
 inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept DP_NONBLOCKING {
     return hba::core::modTime<Motion>(params, mod);
 }

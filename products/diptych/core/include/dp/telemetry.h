@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What the engine publishes for the editor, once per block, through a TelemetryChannel: plain data in core so the
-// interface reads it without linking the engine. Trivially copyable.
+// interface reads it without linking the engine.
 #pragma once
 
 #include "dp/modulation.h"

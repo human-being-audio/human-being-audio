@@ -68,7 +68,6 @@ class FakeModel final : public Model {
     }
     void beginCurveEdit() override {}
 
-    // Harness controls.
     bool loadFile(const std::string& path);
     void loadBank(const std::string& presetPath); // every preset in the same folder
     void play(bool on);

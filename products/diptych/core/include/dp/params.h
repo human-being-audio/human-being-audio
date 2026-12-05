@@ -5,8 +5,8 @@
 // Conventions (the studio kit's): a "%" value is stored 0..1 (or -1..1) and shown x100; `skew` maps the
 // normalised position as real = min + span * norm^skew, 0 meaning logarithmic; frequencies and times that span
 // decades are logarithmic; phases are degrees and wrap. Every continuous parameter is a modulation destination
-// unless its `mod` says none, with its scale and reach; the engine reads every destination once per 8-sample
-// control tick (ModTiming::block).
+// unless its `mod` says none, with its scale and reach; the engine reads every destination once per control
+// tick (ModTiming::block).
 //
 // Host order: the eight macros are parameters 0..7 (Push and Live's device bank map a plug-in's first eight to
 // their first bank), then a whole bank of eight for each filter (the same eight, in the same order), one for
@@ -36,7 +36,6 @@
 namespace dp {
 
 inline constexpr int kMacroCount = 8;
-// The Motion modulators (Mod 1..4).
 inline constexpr int kModCount = 4;
 
 using hba::core::ModScale;
@@ -45,11 +44,9 @@ using hba::core::Unit;
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
 
-// Where a parameter lives: the editor's pages and the matrix's destination groups.
 enum class Section : std::uint8_t { macro, filter1, filter2, circuit, follow, output, motion, setup };
 
 enum class ParamId : std::uint8_t {
-    // Bank 1 (0..7): the eight macros.
     macro1,
     macro2,
     macro3,
@@ -59,7 +56,6 @@ enum class ParamId : std::uint8_t {
     macro7,
     macro8,
 
-    // Bank 2 (8..15): Filter 1.
     f1Cutoff,
     f1Res,
     f1Shape,
@@ -69,7 +65,6 @@ enum class ParamId : std::uint8_t {
     f1Model,
     f1On,
 
-    // Bank 3 (16..23): Filter 2, the same eight.
     f2Cutoff,
     f2Res,
     f2Shape,
@@ -79,7 +74,6 @@ enum class ParamId : std::uint8_t {
     f2Model,
     f2On,
 
-    // Bank 4 (24..31): the circuit the two make, and the output.
     routing,
     balance,
     link,
@@ -89,7 +83,6 @@ enum class ParamId : std::uint8_t {
     limit,
     ceiling,
 
-    // Bank 5 (32..39): Motion, the follower and the modulators' speeds (performance controls).
     motion,
     envSens,
     envAttack,
@@ -99,12 +92,10 @@ enum class ParamId : std::uint8_t {
     mod3Speed,
     mod4Speed,
 
-    // Setup (not automatable).
     quality,
     glide,
     envSource,
 
-    // The four Motion modulators: musical lengths, feel, stepped Speed, swing, shapes and envelopes.
     mod1On,
     mod1Rate,
     mod1Phase,
@@ -201,7 +192,6 @@ constexpr ParamId macroParam(int macro) noexcept {
     return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + std::clamp(macro, 0, kMacroCount - 1));
 }
 
-// The two filters, and a filter's eight settings in the order its bank holds them.
 inline constexpr int kFilterCount = 2;
 enum class FilterField : std::uint8_t { cutoff, res, shape, drive, spread, level, model, on };
 inline constexpr int kFilterFieldCount = 8;
@@ -246,20 +236,17 @@ struct ParamSpec {
 
 namespace choices {
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
-// The models' names, as the catalogue has them.
 inline constexpr std::array<std::string_view, kModelCount> model = [] {
     std::array<std::string_view, kModelCount> names{};
     for (int i = 0; i < kModelCount; ++i)
         names[static_cast<std::size_t>(i)] = hba::dsp::filterInfo(modelAt(i)).name;
     return names;
 }();
-// How the two filters are wired (dp/circuit.h).
 inline constexpr std::array<std::string_view, 4> routing{"Serial", "Parallel", "Left/Right", "Mid/Side"};
 inline constexpr std::array<std::string_view, 2> envSource{"Input", "Sidechain"};
 // The oversampling factor the filters and their drive run at.
 inline constexpr std::array<std::string_view, 3> quality{"2\xc3\x97", "4\xc3\x97", "8\xc3\x97"};
 
-// The Motion modulators' choices (the shared lane vocabulary, as Lineage and Torus Glide show it).
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
 inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
 inline constexpr std::array<std::string_view, 9> modShape{
@@ -404,7 +391,6 @@ constexpr ParamSpec modSpeed(ParamId id, std::string_view key, std::string_view 
         detail::toggle(ParamId::f##N##On, "f" #N "On", "Filter " #N " On", true, Section::filter##N)
 
 namespace detail {
-// Order must match ParamId (checked below).
 constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
     using P = ParamId;
     using S = Section;
@@ -472,7 +458,6 @@ constexpr const ParamSpec& spec(ParamId id) noexcept {
     return kParams[std::min(static_cast<std::size_t>(id), static_cast<std::size_t>(kParamCount) - 1)];
 }
 
-// The table is checked at compile time: a bad entry fails the build.
 namespace detail {
 constexpr int automatableCount() {
     int n = 0;
@@ -536,6 +521,10 @@ static_assert(spec(filterParam(1, FilterField::cutoff)).key == "f2Cutoff" &&
                   spec(filterParam(1, FilterField::on)).key == "f2On" && static_cast<int>(ParamId::f1Cutoff) == 8 &&
                   static_cast<int>(ParamId::f2Cutoff) == 16,
               "each filter is a whole bank of eight, in FilterField's order");
+static_assert(static_cast<int>(ParamId::routing) == kMacroCount + 2 * kFilterFieldCount &&
+                  static_cast<int>(ParamId::motion) == kMacroCount + 3 * kFilterFieldCount &&
+                  static_cast<int>(ParamId::quality) == kAutomatableCount,
+              "the circuit and output, then Motion and the follower, each fill a bank of eight after the filters");
 static_assert(choices::model[static_cast<std::size_t>(modelChoice(hba::dsp::FilterModel::ladder24))] == "Ladder 24");
 static_assert(choices::modShape.size() == static_cast<std::size_t>(hba::dsp::LaneWaveform::adsr) + 1);
 

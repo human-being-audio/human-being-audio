@@ -3,7 +3,7 @@
 // (dp/circuit.h): Filter 1's own curve in the product's light, Filter 2's in violet, and in ink what comes out of the
 // plug-in, with what comes in as a shade behind; a handle on each filter (across its cutoff, up and down its
 // resonance). On the right the circuit: how the two are wired, with the routing, the balance and the link. Under
-// them the five stations, each with a live picture of its part, which open the deck's pages; the modulation sources
+// them the stations, each with a live picture of its part, which open the deck's pages; the modulation sources
 // along the top.
 #include "panels.h"
 #include "pictures.h"
@@ -91,8 +91,6 @@ void panelBackground(visage::Canvas& canvas, const Context& ctx, float x, float 
     canvas.roundedRectangleBorder(x, y, w, h, ctx.px(6.0f), 1.0f);
 }
 
-// ---- The response ------------------------------------------------------------------------------------------------
-
 class ResponsePicture {
   public:
     ResponsePicture(Context& ctx, std::shared_ptr<Pictured> pictured) : ctx_(ctx), pictured_(std::move(pictured)) {}
@@ -179,7 +177,6 @@ class ResponsePicture {
             text(canvas, ctx_, std::to_string(f + 1), g.toX(u.x) + g.px(9.0f), g.toY(u.y) - g.px(19.0f), g.px(12.0f),
                  g.px(13.0f), 10.5f, p.on[i] ? 1.0f : 0.4f, Weight::semibold, visage::Font::kLeft, light);
         }
-        // The key: which line is which.
         float x = g.plotX() + g.plotW();
         const auto key = [&](const std::string& label, unsigned colour, float alpha) {
             const float w = hba::kit::capsWidth(ctx_, label, 8.5f);
@@ -203,8 +200,6 @@ class ResponsePicture {
     std::array<Trace, 2> total_;
     Trace ghost_, spectrum_;
 };
-
-// ---- The circuit ---------------------------------------------------------------------------------------------------
 
 // How the two are wired, drawn from the routing: each filter a plate in its own light, as bright as it is in the
 // circuit (its On and the balance), named for its model. A plate opens its filter's page.
@@ -408,8 +403,6 @@ class CircuitPicture final : public visage::Frame, public Live {
     int hover_ = -1;
     float drawnKey_ = -1.0f;
 };
-
-// ---- The stage -----------------------------------------------------------------------------------------------------
 
 class Stage final : public Panel {
   public:

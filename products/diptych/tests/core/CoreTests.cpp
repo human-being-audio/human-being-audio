@@ -138,7 +138,6 @@ TEST_CASE("Routes with no response map play exactly what the source sends", "[co
             route.active() ? sources[static_cast<std::size_t>(route.source)] * static_cast<double>(route.amount) : 0.0;
         CHECK(static_cast<double>(sends[r]) == static_cast<double>(static_cast<float>(expected)));
     }
-    // Nothing routed: every destination plays its value as set, exactly.
     const auto rest = dp::playedParams(params, dp::modSums(dp::ModRoutes{}, sources));
     CHECK(rest == params);
 }
@@ -179,7 +178,6 @@ TEST_CASE("Link carries Filter 2 by the interval Filter 1 is moved, and no furth
     routes[1] = dp::makeRoute(dp::ModSource::macro2, dp::ParamId::f2Cutoff, -0.125f);
     sources[static_cast<std::size_t>(dp::ModSource::macro2)] = 1.0;
     CHECK(dp::playedParams(params, dp::modSums(routes, sources))[dp::ParamId::f2Cutoff] == Catch::Approx(1200.0f));
-    // Nothing moving Filter 1: Filter 2 is where it is set, exactly.
     CHECK(dp::playedParams(params, dp::modSums(dp::ModRoutes{}, sources))[dp::ParamId::f2Cutoff] == 1200.0f);
     CHECK(dp::linkedCutoff(15000.0, 8000.0, 1000.0) == 20000.0);
     CHECK(dp::linkedCutoff(30.0, 100.0, 1000.0) == 20.0);
@@ -358,7 +356,6 @@ TEST_CASE("Preset JSON round-trips parameters, routes with maps and vias, macro 
         dp::parsePreset(
             R"({"version": 1, "params": {}, "modMatrix": [{"source": "Mod 1", "dest": "f1Cutoff", "amount": 0.5, "via": "Nobody"}]})")
             .has_value());
-    // Session strings keep every slot in place.
     CHECK(dp::parseRoutes(dp::serialiseRoutes(p.routes)) == p.routes);
     CHECK(dp::parseMacroNames(dp::serialiseMacroNames(p.macroNames)) == p.macroNames);
     CHECK(dp::parseModCurves(dp::serialiseModCurves(p.curves)) == p.curves);

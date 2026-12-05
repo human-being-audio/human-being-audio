@@ -56,7 +56,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     using hba::kit::Model::param;
     using hba::kit::Model::set;
 
-    // ---- Diptych's typed interface (the plugin and the harness implement this) ------------
     virtual float get(ParamId id) const = 0;
     virtual void begin(ParamId id) = 0;
     // A discrete step (wheel notch, arrow key): a burst on one control is one undo step.
@@ -81,7 +80,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     virtual hba::dsp::Curve modCurve(int mod) const = 0;
     virtual void setModCurve(int mod, const hba::dsp::Curve& curve) = 0;
 
-    // What the engine and the plugin reported, read once a frame (refreshVisuals).
     virtual const Visuals& visuals() const = 0;
     // The rate the engine runs at (the filters run at it times Quality), so a picture of a filter draws the digital
     // filter that plays.
@@ -103,13 +101,11 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     // and the expression at 0, the macros where they are set). Where a handle's ring sits, and what it stores
     // through. Worked out again when a value or a route changes, or a new frame's report arrives.
     const Params& restParams() const;
-    // Every value as stored.
     Params setValues() const;
     // The value to store for `id` so that it plays `target` at rest, through the routes: the nearest it can reach
     // when the target is out of reach.
     float throughRoutes(ParamId id, double target) const;
 
-    // ---- The studio kit's interface, forwarded to the typed one above (kit_model.cpp) -------
     int paramCount() const final { return kParamCount; }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final { return get(static_cast<ParamId>(id)); }
