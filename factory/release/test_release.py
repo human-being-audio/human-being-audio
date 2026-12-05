@@ -82,6 +82,22 @@ class StoreTierTests(unittest.TestCase):
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 release.main(["notes", slug, "--record", str(record)])
 
+    def test_drafts_built_before_the_move_verify_under_the_former_owner_only_as_a_fallback(self):
+        # GitHub keeps attestations made before a transfer with the former owner, so publish.yml
+        # tries the current repository first, then the former owner pinned to the former
+        # repository's release workflow and the draft's source commit.
+        here, former = (release.STUDIO[key].removeprefix("https://github.com/")
+                        for key in ("repository", "formerRepository"))
+        self.assertRegex(former, r"^[\w.-]+/[\w.-]+$")
+        self.assertNotEqual(former.split("/")[0], here.split("/")[0])
+        workflow = (release.ROOT / ".github/workflows/publish.yml").read_text()
+        current = workflow.index('gh attestation verify "dist/$file" --repo "$GITHUB_REPOSITORY"')
+        fallback = workflow.index('|| gh attestation verify "dist/$file" --owner "${former%%/*}"')
+        self.assertLess(current, fallback)
+        self.assertIn("jq -r '.formerRepository | ltrimstr(\"https://github.com/\")' studio.json", workflow)
+        self.assertIn('--signer-workflow "$former/.github/workflows/release.yml" --source-digest "$target"',
+                      workflow[fallback:])
+
     def test_unknown_tier_is_refused(self):
         item = dict(release.product("datum"), tier="donationware")
         with self.assertRaises(ValueError):
