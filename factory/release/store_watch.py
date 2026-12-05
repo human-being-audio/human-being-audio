@@ -30,6 +30,10 @@ import release
 import store
 
 WARN_DAYS = 14
+# The checks' share of the job's time (store-watch.yml's timeout-minutes, which test_store_watch.py
+# holds to leave room for filing the issue), and the longest one request may take.
+BUDGET_SECONDS = 300
+REQUEST_SECONDS = 30
 ISSUE_TITLE = "Store watch: the store needs attention"
 STATUS_PATH = "/api/store"
 SITE_TOKEN = ("Create an organization access token in Polar with checkouts:write and products:read, set it as "
@@ -145,6 +149,8 @@ def benefit_problems(polar, mapping, keys=None):
                 return problems + [f"Polar refused the release token ({error.status}), so the next paid release "
                                    "can't reach the store and the watch can't check its files. " + RELEASE_TOKEN]
             problems.append(f"{name}: Polar can't read the benefit POLAR_BENEFITS names for `{key}`: {error}")
+        except OutOfTime as error:
+            return problems + [f"{name}: the watch didn't check its benefit or any after it: {error}."]
         except (OSError, ValueError) as error:
             problems.append(f"{name}: Polar didn't answer for the benefit POLAR_BENEFITS names for `{key}`: {error}")
     return problems
@@ -195,21 +201,56 @@ def expiry_problems(record, today):
     return problems
 
 
-def patient(send, tries=3, pause=20, sleep=time.sleep):
-    """`send`, tried again after a pause when the network fails or the server errs, so a passing blip
-    doesn't open an issue."""
-    def attempt(method, url, headers, body):
-        for left in reversed(range(tries)):
+class OutOfTime(TimeoutError):
+    """The watch's time is up: what it hasn't checked is reported, with time left to file the issue."""
+
+
+class Patience:
+    """Sends a request (as store.Polar's `send`) and tries it again after a pause when the network
+    fails or the server errs, so a passing blip doesn't open an issue. Every request and pause fits in
+    one budget, so an outage that hangs each request still leaves the job time to file the issue."""
+
+    def __init__(self, urlopen=store.Polar._urlopen, budget=BUDGET_SECONDS, tries=3, pause=20,
+                 clock=time.monotonic, sleep=time.sleep):
+        self.urlopen, self.budget, self.tries, self.pause = urlopen, budget, tries, pause
+        self.clock, self.sleep = clock, sleep
+        self.deadline = clock() + budget
+
+    def timeout(self):
+        left = self.deadline - self.clock()
+        if left <= 0:
+            raise OutOfTime(f"the watch's {self.budget} seconds ran out")
+        return min(REQUEST_SECONDS, left)
+
+    def room(self):
+        return self.deadline - self.clock() > self.pause
+
+    def again(self, attempt, passing):
+        """attempt()'s result, tried again while it raises OSError or passing(result) says it failed in a
+        way that may pass, at most `tries` times and only while the budget has room for another try."""
+        for left in reversed(range(self.tries)):
             try:
-                answer = send(method, url, headers, body)
+                result = attempt()
+            except OutOfTime:
+                raise
             except OSError:
-                if not left:
+                if not left or not self.room():
                     raise
             else:
-                if answer[0] < 500 or not left:
-                    return answer
-            sleep(pause)
-    return attempt
+                if not left or not passing(result) or not self.room():
+                    return result
+            self.sleep(self.pause)
+
+    def __call__(self, method, url, headers, body):
+        return self.again(lambda: self.urlopen(method, url, headers, body, self.timeout()),
+                          lambda answer: answer[0] >= 500)
+
+
+def polar_blip(site):
+    """Whether the site's answer says Polar failed in a way that may pass: no answer, or a server error.
+    A refused token is not retried: it won't pass."""
+    answer = site.get("polar")
+    return answer == 0 or (isinstance(answer, int) and answer >= 500)
 
 
 def read_site(url, send):
@@ -248,8 +289,8 @@ def file_issue(body, run_url, run=gh):
         run("issue", "comment", str(issue["number"]), "--body", f"What needs attention changed: {run_url}")
 
 
-def watch(env, send, today):
-    """Every problem the watch finds, and the notes that don't fail it."""
+def watch(env, patience, today):
+    """Every problem the watch finds, and the notes that don't fail it. `patience` sends every request."""
     server = "production" if env.get("POLAR_SERVER") == "production" else "sandbox"
     problems, notes = [], []
     try:
@@ -261,11 +302,12 @@ def watch(env, send, today):
         mapping = {}
     url = release.STUDIO["website"].rstrip("/") + STATUS_PATH
     try:
-        problems += site_problems(read_site(url, send), mapping, server)
+        site = patience.again(lambda: read_site(url, patience), polar_blip)
+        problems += site_problems(site, mapping, server)
     except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
         problems.append(f"The site's store status at {url} can't be read: {error!r}")
     if env.get("POLAR_ACCESS_TOKEN"):
-        problems += benefit_problems(store.Polar(env["POLAR_ACCESS_TOKEN"], server, send), mapping)
+        problems += benefit_problems(store.Polar(env["POLAR_ACCESS_TOKEN"], server, patience), mapping)
     else:
         problems.append("The release environment has no POLAR_ACCESS_TOKEN. " + RELEASE_TOKEN)
     if env.get("POLAR_TOKEN_EXPIRY"):
@@ -282,7 +324,7 @@ def main(argv=None):
     parser.add_argument("--issue", action="store_true", help="open, update or close the store-watch issue")
     args = parser.parse_args(argv)
     today = datetime.datetime.now(datetime.UTC).date()
-    problems, notes = watch(os.environ, patient(store.Polar._urlopen), today)
+    problems, notes = watch(os.environ, Patience(), today)
     text = report(problems) if problems else "Every store check passes.\n"
     text += "".join(f"\n{note}\n" for note in notes)
     print(text)

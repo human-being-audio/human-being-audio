@@ -51,7 +51,7 @@ class FakeStore:
         self.status = status
         self.requests = []
 
-    def __call__(self, method, url, headers, body):
+    def __call__(self, method, url, headers, body, timeout=None):
         self.requests.append((method, url, headers))
         if url == SITE_URL:
             return (200, {}, json.dumps(self.site).encode()) if self.site else (404, {}, b"not found")
@@ -250,35 +250,83 @@ class ExpiryTests(unittest.TestCase):
                 self.assertTrue(problem.startswith("POLAR_TOKEN_EXPIRY isn't a JSON object"), problem)
 
 
-class PatienceTests(unittest.TestCase):
-    def patient(self, *answers):
-        sent, waited = [], []
+class Clock:
+    def __init__(self):
+        self.now, self.slept = 0.0, []
 
-        def send(*request):
-            sent.append(request)
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+        self.slept.append(seconds)
+
+
+def patient(urlopen, clock=None, **kwargs):
+    clock = clock or Clock()
+    return store_watch.Patience(urlopen, clock=clock, sleep=clock.sleep, **kwargs)
+
+
+class PatienceTests(unittest.TestCase):
+    def patience(self, *answers, clock=None):
+        sent = []
+
+        def urlopen(method, url, headers, body, timeout):
+            sent.append(timeout)
             answer = answers[len(sent) - 1]
             if isinstance(answer, Exception):
                 raise answer
             return answer
 
-        return store_watch.patient(send, sleep=waited.append), sent, waited
+        clock = clock or Clock()
+        return patient(urlopen, clock), sent, clock
 
     def test_a_blip_is_tried_again(self):
-        attempt, sent, waited = self.patient(OSError("reset"), (502, {}, b""), (200, {}, b"ok"))
+        attempt, sent, clock = self.patience(OSError("reset"), (502, {}, b""), (200, {}, b"ok"))
         self.assertEqual(attempt("GET", "u", {}, None), (200, {}, b"ok"))
-        self.assertEqual((len(sent), waited), (3, [20, 20]))
+        self.assertEqual((sent, clock.slept), ([30, 30, 30], [20, 20]))
 
     def test_a_refusal_is_not_tried_again(self):
-        attempt, sent, waited = self.patient((401, {}, b"no"))
+        attempt, sent, clock = self.patience((401, {}, b"no"))
         self.assertEqual(attempt("GET", "u", {}, None)[0], 401)
-        self.assertEqual((len(sent), waited), (1, []))
+        self.assertEqual((len(sent), clock.slept), (1, []))
 
     def test_an_outage_gives_up_after_three_tries(self):
-        attempt, sent, _ = self.patient((503, {}, b""), (503, {}, b""), (503, {}, b"down"))
+        attempt, _, _ = self.patience((503, {}, b""), (503, {}, b""), (503, {}, b"down"))
         self.assertEqual(attempt("GET", "u", {}, None), (503, {}, b"down"))
-        attempt, sent, _ = self.patient(OSError("a"), OSError("b"), OSError("c"))
+        attempt, _, _ = self.patience(OSError("a"), OSError("b"), OSError("c"))
         with self.assertRaisesRegex(OSError, "c"):
             attempt("GET", "u", {}, None)
+
+    def test_requests_fit_in_the_budget(self):
+        clock = Clock()
+        attempt, sent, _ = self.patience((502, {}, b""), (200, {}, b""), clock=clock)
+        clock.now = store_watch.BUDGET_SECONDS - 5
+        self.assertEqual(attempt("GET", "u", {}, None)[0], 502, "no room for another try")
+        self.assertEqual((sent, clock.slept), ([5], []))
+        clock.now = store_watch.BUDGET_SECONDS
+        with self.assertRaises(store_watch.OutOfTime):
+            attempt("GET", "u", {}, None)
+        self.assertEqual(len(sent), 1)
+
+    def test_a_store_that_hangs_every_request_still_leaves_time_for_the_issue(self):
+        clock = Clock()
+
+        def hang(method, url, headers, body, timeout):
+            clock.now += timeout
+            raise TimeoutError("timed out")
+
+        mapping = {key: BENEFIT["id"] for key in store_watch.expected_keys()}
+        env = {"POLAR_ACCESS_TOKEN": "t", "POLAR_SERVER": "production", "POLAR_BENEFITS": json.dumps(mapping)}
+        problems, _ = store_watch.watch(env, patient(hang, clock), TODAY)
+        self.assertLessEqual(clock.now, store_watch.BUDGET_SECONDS)
+        self.assertIn("didn't check its benefit or any after it", problems[-1])
+
+    def test_the_job_has_time_to_file_the_issue_after_the_checks(self):
+        text = (release.ROOT / ".github/workflows/store-watch.yml").read_text()
+        minutes = int(text.split("timeout-minutes: ", 1)[1].split("\n", 1)[0])
+        self.assertGreaterEqual(minutes * 60 - store_watch.BUDGET_SECONDS, 120,
+                                "store-watch.yml's timeout-minutes leaves two minutes after BUDGET_SECONDS")
 
 
 class IssueTests(unittest.TestCase):
@@ -330,40 +378,58 @@ class WatchTests(unittest.TestCase):
 
     def test_a_healthy_store_passes(self):
         fake = FakeStore(self.site, benefits={BENEFIT["id"]: BENEFIT})
-        self.assertEqual(store_watch.watch(self.env, fake, TODAY), ([], []))
+        self.assertEqual(store_watch.watch(self.env, patient(fake), TODAY), ([], []))
         self.assertEqual(fake.requests[0][:2], ("GET", SITE_URL))
 
     def test_a_site_that_cant_be_read_is_a_problem(self):
         fake = FakeStore(None, benefits={BENEFIT["id"]: BENEFIT})
-        problems, _ = store_watch.watch(self.env, fake, TODAY)
+        problems, _ = store_watch.watch(self.env, patient(fake), TODAY)
         self.assertEqual(problems, [f"The site's store status at {SITE_URL} can't be read: "
                                     "RuntimeError('it answered 404')"])
 
     def test_an_answer_the_watch_doesnt_understand_is_a_problem_not_a_crash(self):
         site = copy.deepcopy(self.site)
         del site["items"]["cutline"]["product"]["prices"]
-        problem, = store_watch.watch(self.env, FakeStore(site, benefits={BENEFIT["id"]: BENEFIT}), TODAY)[0]
+        problem, = store_watch.watch(self.env, patient(FakeStore(site, benefits={BENEFIT["id"]: BENEFIT})), TODAY)[0]
         self.assertEqual(problem, f"The site's store status at {SITE_URL} can't be read: KeyError('prices')")
 
+    def test_a_passing_polar_failure_on_the_site_is_tried_again(self):
+        fake = FakeStore(dict(self.site, polar=0), benefits={BENEFIT["id"]: BENEFIT})
+        answers = [dict(self.site, polar=0), self.site]
+
+        def site_then_polar(method, url, headers, body, timeout=None):
+            if url == SITE_URL:
+                return 200, {}, json.dumps(answers.pop(0)).encode()
+            return fake(method, url, headers, body)
+
+        self.assertEqual(store_watch.watch(self.env, patient(site_then_polar), TODAY), ([], []))
+        self.assertEqual(answers, [])
+
+    def test_a_refused_site_token_is_not_tried_again(self):
+        fake = FakeStore(dict(self.site, polar=401), benefits={BENEFIT["id"]: BENEFIT})
+        problems, _ = store_watch.watch(self.env, patient(fake), TODAY)
+        self.assertIn("Polar refused the site's token (401)", problems[0])
+        self.assertEqual(sum(url == SITE_URL for _, url, _ in fake.requests), 1)
+
     def test_polar_going_quiet_on_one_benefit_is_a_problem_not_a_crash(self):
-        def silent(method, url, headers, body):
+        def silent(method, url, headers, body, timeout=None):
             if url == SITE_URL:
                 return 200, {}, json.dumps(self.site).encode()
             raise OSError("connection reset")
 
-        problems, _ = store_watch.watch(dict(self.env, POLAR_BENEFITS='{"cutline": "b1"}'), silent, TODAY)
+        problems, _ = store_watch.watch(dict(self.env, POLAR_BENEFITS='{"cutline": "b1"}'), patient(silent), TODAY)
         self.assertIn("Cutline: Polar didn't answer for the benefit POLAR_BENEFITS names for `cutline`: "
                       "connection reset", problems)
 
     def test_missing_release_settings_are_problems(self):
         env = dict(self.env, POLAR_ACCESS_TOKEN="", POLAR_BENEFITS="[]")
-        problems, _ = store_watch.watch(env, FakeStore(self.site), TODAY)
+        problems, _ = store_watch.watch(env, patient(FakeStore(self.site)), TODAY)
         self.assertIn("POLAR_BENEFITS in the release environment can't be read: not a JSON object", problems)
         self.assertTrue(problems[-1].startswith("The release environment has no POLAR_ACCESS_TOKEN."))
 
     def test_unrecorded_expiry_is_a_note_not_a_failure(self):
         env = dict(self.env, POLAR_TOKEN_EXPIRY="")
-        problems, (note,) = store_watch.watch(env, FakeStore(self.site, benefits={BENEFIT["id"]: BENEFIT}), TODAY)
+        problems, (note,) = store_watch.watch(env, patient(FakeStore(self.site, benefits={BENEFIT["id"]: BENEFIT})), TODAY)
         self.assertEqual(problems, [])
         self.assertIn("POLAR_TOKEN_EXPIRY", note)
 

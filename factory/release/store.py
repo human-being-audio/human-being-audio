@@ -96,10 +96,10 @@ class Polar:
         self.send = send or self._urlopen
 
     @staticmethod
-    def _urlopen(method, url, headers, body):
+    def _urlopen(method, url, headers, body, timeout=300):
         request = urllib.request.Request(url, data=body, method=method, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=300) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 return response.status, dict(response.headers), response.read()
         except urllib.error.HTTPError as error:
             # urlopen raises for any status of 400 or more; the caller's messages need the body,
