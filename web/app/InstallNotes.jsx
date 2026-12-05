@@ -1,6 +1,7 @@
 import { PRODUCTS, STUDIO } from "../lib/catalog.mjs";
 
 const REPOSITORY_SLUG = new URL(STUDIO.repository).pathname.slice(1);
+const FORMER_SLUG = new URL(STUDIO.formerRepository).pathname.slice(1);
 const SPELLED = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen"];
 export const spell = (n) => SPELLED[n] ?? String(n);
 const names = (family) =>
@@ -55,7 +56,12 @@ export default function InstallNotes({ product }) {
         <div className="faq__body">
           Compare its SHA-256 with the value under Files and checksums. The GitHub release also
           includes SHA256SUMS and build provenance. Check provenance with{" "}
-          <code>gh attestation verify FILE --repo {REPOSITORY_SLUG}</code>.
+          <code>gh attestation verify FILE --repo {REPOSITORY_SLUG}</code>. If it finds no attestation,
+          the file was built before the repository moved on December 4, 2026: use{" "}
+          <code>
+            gh attestation verify FILE --owner {FORMER_SLUG.split("/")[0]} --signer-repo {FORMER_SLUG}
+          </code>
+          .
         </div>
       </details>
     </div>
