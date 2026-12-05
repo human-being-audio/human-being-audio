@@ -98,10 +98,11 @@ test("every page says, pinned to the bottom of the screen, that the plugins are 
     };
     const { height } = page.viewportSize()!;
     await expect.poll(bottom, { message: `${path} at the top` }).toBe(height);
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2));
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight / 2, behavior: "instant" }));
     await expect.poll(bottom, { message: `${path} half way down` }).toBe(height);
-    // At the end of the page the note rests below the footer rather than covering it.
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // At the end of the page the note rests below the footer rather than covering it. The site scrolls
+    // smoothly, so these scrolls are instant: the boxes are measured where the scroll ends.
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
     const footer = (await page.locator(".site-footer").boundingBox())!;
     const box = (await note.boundingBox())!;
     expect(Math.round(footer.y + footer.height), path).toBeLessThanOrEqual(Math.round(box.y) + 1);
@@ -111,7 +112,7 @@ test("every page says, pinned to the bottom of the screen, that the plugins are 
 
 test("a plug-in page's buy bar sits on the AI note instead of covering it", async ({ page }) => {
   await page.goto("/plugins/tract-form");
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2));
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight / 2, behavior: "instant" }));
   const bar = page.getByRole("complementary", { name: "Get Tract Form" });
   const note = page.getByRole("complementary", { name: "How our plugins are made" });
   await expect.poll(async () => {
