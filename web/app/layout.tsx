@@ -6,6 +6,7 @@ import { PORTAL, SUPPORT_EMAIL } from "../lib/store.mjs";
 import mark from "../../design/studio/mark.svg";
 import { Analytics } from "@vercel/analytics/next";
 import SculptureMount from "./SculptureMount";
+import AiNote from "./AiNote";
 import TrackClicks from "./TrackClicks";
 import "./globals.css";
 
@@ -86,6 +87,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <a href={STUDIO.repository + "/issues"}>Report a problem ↗</a>
           </div>
         </footer>
+        <AiNote />
         {/* The analytics script is served only by Vercel deployments; elsewhere it would 404. */}
         {process.env.VERCEL === "1" && <Analytics />}
         <TrackClicks />
