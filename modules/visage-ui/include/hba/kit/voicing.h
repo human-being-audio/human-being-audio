@@ -24,7 +24,7 @@ struct Voicing {
     int octave = -1;
     int quality = -1; // oversampling
     // How far the pitch has come (0..1) `seconds` into a glide of `time` seconds, as the engine plays it.
-    // Empty: linear in pitch, arriving at `time` (Tract Form's).
+    // Empty: linear in pitch, arriving at `time`.
     std::function<float(float seconds, float time)> glideProgress;
     template <ParamEnum E> static int id(E e) { return static_cast<int>(e); }
 };
@@ -34,7 +34,7 @@ void voicingColumn(Page& page, const Voicing& voicing);
 
 // The glide, drawn: the pitch sliding up from the note before (an octave below) over the glide time, on
 // a time axis that gives short glides room. Drag it across to set the time. Returns the graph, so a
-// product can draw more on the same picture (Tract Form adds its pitch punch).
+// product can draw more on the same picture.
 Graph& glideGraph(Page& page, const Voicing& voicing, float x, float y, float w, float h);
 
 // "Legato  ·  12.5 ms  ·  ±2 st  ·  4×": the summary the macro bar shows.

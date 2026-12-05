@@ -27,8 +27,6 @@
 
 namespace tf::dsp {
 
-// ---- oscillator models -------------------------------------------------------
-
 // The Sine model: a pure PM sine blended with the
 // warped sine sin(rad + k sin rad), the warp eased off near Nyquist. Under Beat
 // lock it warps against the locked phase so every harmonic beats at one rate.
@@ -94,8 +92,6 @@ inline double modelSample(VoiceModel model, const ModelShape& m, double t, doubl
     }
     return std::sin(hba::dsp::kTwoPi * t);
 }
-
-// ---- filter ------------------------------------------------------------------
 
 // Per-sample filter controls: Reach's pre-warped cutoff, resonance 0..1 and the
 // drive gain into the saturated types, with the coefficients the Clean and SVF

@@ -202,8 +202,6 @@ void Engine::Impl::reset() noexcept TF_NONBLOCKING {
     grDb = 0.0f;
 }
 
-// ---- notes -------------------------------------------------------------
-
 void Engine::Impl::wake() noexcept TF_NONBLOCKING {
     if (!idle)
         return;
@@ -331,8 +329,6 @@ void Engine::Impl::release() noexcept TF_NONBLOCKING {
         releasedAt = sinceNoteStart;
 }
 
-// ---- control -----------------------------------------------------------
-
 // Cycles per oversampled sample. The voices sit at f0 x ratio, detuned in
 // cents, or with Beat lock offset by a constant number of Hz, so every
 // partial of a voice (the modulator stays at exactly f0) moves by the same
@@ -369,8 +365,6 @@ void Engine::Impl::retargetPitchNow() noexcept TF_NONBLOCKING {
     os[incLockA].snap(m * e(ParamId::aRatio));
     os[incLockB].snap(m * e(ParamId::bRatio));
 }
-
-// ---- modulation --------------------------------------------------------
 
 // The modulators' clock at `samplesAhead` base samples from now: the host
 // position while playing, else the time since the note started.

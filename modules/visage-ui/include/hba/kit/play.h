@@ -70,8 +70,8 @@ class AuditionPads final : public visage::Frame, public Live {
 class DragOut final : public visage::Frame, public Live {
   public:
     struct Status {
-        bool ready = false;   // a file is there to drag
-        bool working = false; // rendering
+        bool ready = false; // a file is there to drag
+        bool working = false;
         bool failed = false;
         std::string detail; // "G3  ·  0.84 s"
     };

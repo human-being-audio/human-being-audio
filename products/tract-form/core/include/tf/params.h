@@ -392,7 +392,7 @@ constexpr ParamSpec moved(ParamSpec spec, ModScale scale, float reach = 0.0f) {
 
 #define TF_MACRO(n) detail::moved(detail::amount("macro" #n, "Macro " #n, 0.0f), ModScale::none)
 
-// Order must match ParamId. Reach and Drive are where a velocity-0 note sits: the default patch's
+// Reach and Drive sit where a velocity-0 note sits: the default patch's
 // velocity routes add 0.525 octave and 0.0875 at full velocity (Coupled Reese's 96 and 0.42).
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     TF_MACRO(1),
@@ -421,7 +421,7 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::ranged("bDetune", "B detune", -50.0f, 50.0f, -19.0f, Unit::cents),
     detail::moved(detail::ranged("aRatio", "A ratio", 0.25f, 8.0f, 1.0f, Unit::ratio, 0.0f), ModScale::octaves, 1.0f),
     detail::moved(detail::ranged("bRatio", "B ratio", 0.25f, 8.0f, 1.0f, Unit::ratio, 0.0f), ModScale::octaves, 1.0f),
-    // The voices' phases move 90 degrees at full depth, as the 1.x Phase lane target did.
+    // The voices' phases move 90 degrees at full depth.
     detail::moved(detail::ranged("aPhase", "A phase", 0.0f, 360.0f, 0.0f, Unit::degrees), ModScale::wrap, 90.0f),
     detail::moved(detail::ranged("bPhase", "B phase", 0.0f, 360.0f, 180.0f, Unit::degrees), ModScale::wrap, 90.0f),
     detail::bipolar("aPm", "A PM", 0.62f),
@@ -475,7 +475,7 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::toggle("limit", "Limit", true, false),
     detail::ranged("ceiling", "Ceiling", -12.0f, 0.0f, -0.3f, Unit::dB),
     detail::choice("quality", "Quality", choices::quality, 1, false),
-    // The 1.x lanes' rates (1/8, 1/4, 1/8, 1/2), phases and depths, then a half-note envelope and a slow
+    // Rates 1/8, 1/4, 1/8, 1/2 with their phases and depths, then a half-note envelope and a slow
     // two-bar drift ready to be routed.
     TF_MOD(1, 8, 0.0f, 0.62f, ModShape::sine, ModMode::sync, 1.0f),
     TF_MOD(2, 7, 90.0f, 0.79f, ModShape::sine, ModMode::sync, 1.0f),
@@ -494,7 +494,6 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
 
 constexpr const ParamSpec& spec(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }
 
-// The table is checked at compile time: a bad entry fails the build.
 namespace detail {
 constexpr int automatableCount() {
     int automatable = 0;
@@ -523,7 +522,6 @@ constexpr bool tableIsValid() {
 }
 }
 static_assert(detail::tableIsValid(), "parameter table is inconsistent");
-// Ableton Live opens a plug-in with more than 64 automatable parameters to an empty device panel.
 static_assert(detail::automatableCount() <= 64, "Live shows an empty device panel above 64 automatable parameters");
 static_assert(static_cast<int>(ParamId::macro8) == 7 && spec(ParamId::macro8).key == "macro8",
               "the eight macros are the first eight parameters");
@@ -552,7 +550,6 @@ static_assert(kFbCycles.size() == choices::fbTime.size());
 static_assert(kBeatLockQuarters.size() == choices::beatLock.size());
 static_assert(kModRateQuarters.size() == choices::modRate.size());
 static_assert(choices::modFeel.size() == hba::dsp::kLaneFeelFactors.size());
-// The defaults keep the lengths of the old list, whose triplets are now a feel: 1/8, 1/4, 1/8, 1/2, 1/2, 2 bars.
 static_assert(kModRateQuarters[static_cast<std::size_t>(spec(ParamId::mod1Rate).def)] == 0.5 &&
                   kModRateQuarters[static_cast<std::size_t>(spec(ParamId::mod2Rate).def)] == 1.0 &&
                   kModRateQuarters[static_cast<std::size_t>(spec(ParamId::mod3Rate).def)] == 0.5 &&

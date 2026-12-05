@@ -52,8 +52,6 @@ NAME = "Tract Form"
 DESCRIPTOR = "Sub-locked neuro bass synthesizer"
 
 
-# --- Lettering -------------------------------------------------------------
-
 def outline(text: str, weight: str = "SemiBold", size: float = 100.0, tracking: float = 0.0) -> tuple[str, float]:
     """Text as an SVG path with its baseline at y = 0, and its advance width."""
     path = str(FONTS / f"Inter-{weight}.ttf")
@@ -77,7 +75,6 @@ def outline(text: str, weight: str = "SemiBold", size: float = 100.0, tracking: 
     return " ".join(commands), (x - tracking * face.upem) * scale
 
 
-# --- The mark and the logotype ----------------------------------------------
 # Everything is one stroke system: a round-capped line 46 units thick on a grid
 # where the x-height is 164 and ascenders reach 284. Coordinates are centre
 # lines with the baseline at y = 0 and up negative.
@@ -202,8 +199,6 @@ def logotype_svg(scheme: str) -> str:
     return svg(width, INK_HEIGHT, group)
 
 
-# --- The app icon ----------------------------------------------------------
-
 TILE_GRADIENT = (
     f'<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">'
     f'<stop offset="0" stop-color="{RAISED}"/><stop offset="1" stop-color="{INK}"/></linearGradient>'
@@ -233,8 +228,6 @@ def tile_svg(size: float = 512.0) -> str:
     """The icon body edge to edge, for avatars and favicons."""
     return svg(size, size, tile(size), TILE_GRADIENT)
 
-
-# --- Output ----------------------------------------------------------------
 
 def write(path: Path, text: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)

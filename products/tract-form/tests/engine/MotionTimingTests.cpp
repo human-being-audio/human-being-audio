@@ -426,7 +426,7 @@ std::string readFile(const std::filesystem::path& path) {
 } // namespace
 
 TEST_CASE("the factory bank's triplet modulators play the lengths they played before feel", "[engine][timing]") {
-    // The old rate list's triplets (1/4T, 1/8T, 1/16T) are now the straight length with the Triplet feel.
+    // The triplet lengths (1/4T, 1/8T, 1/16T) are the straight length with the Triplet feel.
     struct Triplet {
         const char* file;
         int mod;
@@ -447,7 +447,7 @@ TEST_CASE("the factory bank's triplet modulators play the lengths they played be
         CHECK(time.quarters == Catch::Approx(t.quarters).epsilon(1e-12));
     }
     // Every other modulator of the bank is set straight (a follower of a triplet plays its leader's feel), and
-    // every one plays at x1 without swing, as every one did.
+    // every one plays at x1 without swing.
     int straight = 0;
     for (const auto& entry : std::filesystem::directory_iterator(TF_PRESETS_DIR)) {
         if (entry.path().extension() != ".json")

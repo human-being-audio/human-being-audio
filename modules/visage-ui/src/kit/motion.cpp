@@ -254,7 +254,6 @@ class CurveEditor final : public Panel {
     }
 
   private:
-    // ---- What plays --------------------------------------------------------------------------------------
     bool custom() const { return context_.model.curvePlayed(lane_); }
     // The curve being drawn: the gesture's while it runs, else the modulator's.
     Curve activeCurve() const {
@@ -295,7 +294,6 @@ class CurveEditor final : public Panel {
         redraw();
     }
 
-    // ---- Time ----------------------------------------------------------------------------------------------
     std::optional<LaneTime> time() const { return context_.model.curveTime(lane_); }
     // The straight length the shape is drawn on, in quarter notes (a product without time: one bar).
     double gridQuarters() const {
@@ -323,7 +321,6 @@ class CurveEditor final : public Panel {
         return std::clamp(static_cast<int>(std::lround(steps)), 1, 4096);
     }
 
-    // ---- Layout ------------------------------------------------------------------------------------------
     static constexpr float kBarH = 18.0f, kPlotTop = 26.0f, kTimelineH = 48.0f, kMeterW = 16.0f;
     edit::Area plotArea() const {
         const float top = px(kPlotTop);
@@ -339,7 +336,6 @@ class CurveEditor final : public Panel {
         return {plot.x, height() - px(kTimelineH), plot.width, px(kTimelineH - 2.0f)};
     }
 
-    // ---- Tool bar ----------------------------------------------------------------------------------------
     struct ItemBox {
         float x = 0.0f, w = 0.0f;
         std::string label;
@@ -575,7 +571,6 @@ class CurveEditor final : public Panel {
         }
     }
 
-    // ---- The plot ----------------------------------------------------------------------------------------
     void drawPlot(visage::Canvas& canvas) {
         const Theme& t = context_.theme;
         const auto area = plotArea();
@@ -627,7 +622,6 @@ class CurveEditor final : public Panel {
         }
         hline(canvas, area.x, area.y + area.height, area.width, line, t.inkA(0.25f));
 
-        // The shape that plays.
         const Curve curve = drawn || gesture_.active() || painting_ ? activeCurve() : context_.model.curve(lane_);
         const bool showDrawn = drawn || gesture_.active() || painting_;
         visage::Path path;
@@ -686,7 +680,6 @@ class CurveEditor final : public Panel {
                  px(11.0f), 0.45f, 7.5f);
         }
 
-        // The line being drawn.
         if (lining_) {
             const float x0 = edit::toX(inner, lineFrom_.x), y0 = edit::toY(inner, lineFrom_.y);
             const float x1 = edit::toX(inner, lineTo_.x), y1 = edit::toY(inner, lineTo_.y);
@@ -744,7 +737,6 @@ class CurveEditor final : public Panel {
         }
     }
 
-    // ---- The timeline: the next bars as it plays them ----------------------------------------------------
     void drawTimeline(visage::Canvas& canvas) {
         const Theme& t = context_.theme;
         const auto box = timelineArea();
@@ -835,7 +827,6 @@ class CurveEditor final : public Panel {
             tickLabel = [](int k) { return std::to_string(k) + " s"; };
         }
 
-        // Ticks and labels.
         // A passing note (an edit that could not be made) takes the caption's place for a moment.
         const float captionLeft =
             box.x + box.width - capsWidth(context_, note_.empty() ? caption : note_, 7.5f) - px(2.0f);

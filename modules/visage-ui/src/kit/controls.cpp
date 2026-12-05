@@ -40,9 +40,6 @@ std::string trimNumber(float v, int decimals) {
 }
 } // namespace
 
-// ---------------------------------------------------------------------------------------------
-// ParamFrame
-
 ParamFrame::ParamFrame(Context& context, int id) : context_(context), id_(id), info_(context.model.param(id)) {
     setName(std::string(info_.name));
     setAcceptsKeystrokes(true);
@@ -179,9 +176,6 @@ void ParamFrame::showMenu() {
     menu.show(this);
 }
 
-// ---------------------------------------------------------------------------------------------
-// TokenStrip
-
 void TokenStrip::layout(const Context& context, float width) {
     if (!dirty_ && width == laidOutWidth_ && context.scale == laidOutScale_)
         return;
@@ -266,9 +260,6 @@ void TokenStrip::draw(visage::Canvas& canvas, const Context& context, int select
         canvas.rectangle(lx, ly + context.px(size_ + 7.0f), std::max(0.0f, lw), std::max(1.0f, context.px(1.2f)));
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Tape
 
 Tape::Tape(Context& context, int id, std::string label) : ParamFrame(context, id), label_(std::move(label)) {
     const auto& s = info();
@@ -565,7 +556,7 @@ bool Tape::keyPress(const visage::KeyEvent& key) {
         stepGrid(code == Key::Right || code == Key::Up ? 1 : -1);
         return true;
     }
-    if (code == Key::Return && !key.isRepeat() && !dragging_) { // Return types a value
+    if (code == Key::Return && !key.isRepeat() && !dragging_) {
         if (!chooseStep())
             typeValue();
         return true;
@@ -930,7 +921,6 @@ void Tape::paint(visage::Canvas& canvas) {
     if (compact_)
         return;
 
-    // Tape window
     const float xw = ctx.px(labelWidth_);
     const float ww = std::max(ctx.px(40.0f), w - xw);
     const float xi = xw + ww * 0.5f;
@@ -1007,7 +997,6 @@ void Tape::paint(visage::Canvas& canvas) {
         }
     }
 
-    // Index
     const float grab = grab_.value;
     if (hov > 0.01f) {
         canvas.setColor(ctx.theme.accentA(0.22f * hov + 0.18f * grab));
@@ -1019,9 +1008,6 @@ void Tape::paint(visage::Canvas& canvas) {
     const float tri = ctx.px(lerp(4.0f, 5.0f, grab));
     canvas.triangle(xi - tri, 0.0f, xi + tri, 0.0f, xi, tri * 1.25f);
 }
-
-// ---------------------------------------------------------------------------------------------
-// TokenRow
 
 TokenRow::TokenRow(Context& context, int id, float designSize, float designGap, float designPitch)
     : ParamFrame(context, id) {
@@ -1074,9 +1060,6 @@ void TokenRow::paint(visage::Canvas& canvas) {
     drawnRelevant_ = !relevant_ || relevant_();
     strip_.draw(canvas, context_, static_cast<int>(std::lround(value())), drawnRelevant_ ? 1.0f : 0.35f);
 }
-
-// ---------------------------------------------------------------------------------------------
-// ChoiceRow
 
 ChoiceRow::ChoiceRow(Context& context, std::function<std::vector<std::string>()> items, std::function<int()> selected,
                      std::function<void(int)> pick, float designSize, float designGap, float designPitch)
@@ -1140,9 +1123,6 @@ void ChoiceRow::mouseExit(const visage::MouseEvent&) {
     redraw();
 }
 
-// ---------------------------------------------------------------------------------------------
-// Toggle
-
 Toggle::Toggle(Context& context, int id, std::string label) : ParamFrame(context, id), label_(std::move(label)) {}
 
 void Toggle::tick() {
@@ -1177,9 +1157,6 @@ void Toggle::paint(visage::Canvas& canvas) {
     hba::kit::text(canvas, ctx, label_, ctx.px(34.0f), 0.0f, width() - ctx.px(34.0f), height(), 12.0f,
                    lerp(0.45f + 0.25f * hover_.value, 0.92f, on));
 }
-
-// ---------------------------------------------------------------------------------------------
-// TabRow
 
 TabRow::TabRow(Context& context, std::vector<std::string> items, std::function<int()> selected,
                std::function<void(int)> onSelect, float designSize, float designGap)
@@ -1246,9 +1223,6 @@ void TabRow::mouseExit(const visage::MouseEvent&) {
     setCursorStyle(visage::MouseCursor::Arrow);
     redraw();
 }
-
-// ---------------------------------------------------------------------------------------------
-// TextButton
 
 TextButton::TextButton(Context& context, std::string label, std::function<void()> onClick, float designSize)
     : context_(context), label_(std::move(label)), onClick_(std::move(onClick)), size_(designSize) {
@@ -1343,9 +1317,6 @@ bool TextButton::keyPress(const visage::KeyEvent& key) {
     }
     return true;
 }
-
-// ---------------------------------------------------------------------------------------------
-// EnvGraph
 
 EnvGraph::EnvGraph(Context& context, std::array<int, 4> adsr, std::function<float()> liveLevel)
     : context_(context), ids_(adsr), live_(std::move(liveLevel)) {
