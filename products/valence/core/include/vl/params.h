@@ -292,7 +292,7 @@ inline constexpr std::array<int, 5> kBendSemitones{2, 5, 7, 12, 24};
 inline constexpr std::array<int, 5> kOctaveOffsets{-24, -12, 0, 12, 24};
 
 enum class ParamId : std::size_t {
-    // Bank 1 (0..7): the assignable macros, first so Live's device panel and Push show them first
+    // The assignable macros come first so Live's device panel and Push show them first
     macro1 = 0,
     macro2,
     macro3,
@@ -302,7 +302,7 @@ enum class ParamId : std::size_t {
     macro7,
     macro8,
 
-    // Bank 2 (8..15): the eight a controller reaches for next
+    // The eight a controller reaches for next
     cutoff1,
     res1,
     drive,
@@ -312,7 +312,6 @@ enum class ParamId : std::size_t {
     hyperDensity,
     wtMorph,
 
-    // Oscillator 1 & Sub / Noise (16..22)
     osc1Mode,
     osc1Wave,
     hyperSpread,
@@ -321,7 +320,6 @@ enum class ParamId : std::size_t {
     subShape,
     noiseLevel,
 
-    // Oscillator 2 & Cross-Modulation (23..30)
     osc2Mode,
     osc2Wave,
     osc2Semi,
@@ -331,7 +329,6 @@ enum class ParamId : std::size_t {
     fmAmount,
     ringMod,
 
-    // Dual Filters & Inter-Filter ADAA Saturation (31..41)
     filt1Type,
     filt2Type,
     res2,
@@ -344,7 +341,6 @@ enum class ParamId : std::size_t {
     vintageAir,
     filtEnvAmt,
 
-    // Envelopes (42..49)
     ampAttack,
     ampDecay,
     ampSustain,
@@ -354,7 +350,7 @@ enum class ParamId : std::size_t {
     filtSustain,
     filtRelease,
 
-    // The two LFOs (50..73): twelve controls each, in LfoField's order
+    // The two LFOs: twelve controls each, in LfoField's order
     lfo1Shape,
     lfo1Mode,
     lfo1Length,
@@ -380,7 +376,6 @@ enum class ParamId : std::size_t {
     lfo2Dest,
     lfo2Amt,
 
-    // Master FX Rack (74..80)
     phaserMix,
     phaserRate,
     chorusMix,
@@ -389,7 +384,6 @@ enum class ParamId : std::size_t {
     reverbMix,
     reverbDecay,
 
-    // Playability, Quality & Master Output (81..87)
     playMode,
     glide,
     bendRange,

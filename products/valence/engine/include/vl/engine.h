@@ -157,7 +157,7 @@ class Engine {
 
     int latencySamples() const noexcept VL_NONBLOCKING;
 
-    // Custom drawable LFO curves (lanes 0 & 1) & 16-slot Modulation Matrix (lock-free audio-thread updates)
+    // Custom drawable LFO curves (lanes 0 & 1) & the Modulation Matrix (lock-free audio-thread updates)
     void setCustomLfoCurves(const LfoCurves& curves) noexcept VL_NONBLOCKING;
     void setModMatrix(const ModMatrix& matrix) noexcept VL_NONBLOCKING;
 
@@ -211,7 +211,6 @@ class Engine {
         return hba::dsp::filter_law::shiftHz(cutoffHz);
     }
 
-    // Convenience helper for offline CLI rendering & unit tests
     static void renderChord(const Params& params, double sampleRate, const std::vector<int>& notes, double holdSeconds,
                             double tailSeconds, int oversamplingFactor, std::vector<float>& outL,
                             std::vector<float>& outR);

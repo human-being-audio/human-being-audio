@@ -51,7 +51,7 @@ constexpr ParamId macroParam(int k) noexcept {
     return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + std::clamp(k, 0, kMacroCount - 1));
 }
 
-// 0..7 for a macro source (callers only pass macros).
+// 0..7 for a macro source.
 constexpr int macroIndex(ModSource s) noexcept {
     return std::clamp(static_cast<int>(s) - static_cast<int>(ModSource::macro1), 0, kMacroCount - 1);
 }
@@ -76,7 +76,6 @@ inline double syncBlepAfter(double u) noexcept VL_NONBLOCKING {
     return x + x - x * x - 1.0;
 }
 
-// One-pole parameter smoother
 struct Smoother {
     double value = 0.0;
     double coef = 1.0;
@@ -584,7 +583,6 @@ class VoiceOscillator {
     hba::dsp::XorShift32 rng_{0x13579BDFu};
 };
 
-// Single polyphonic synthesizer voice
 struct Voice {
     bool active = false;
     bool gate = false;
@@ -747,7 +745,6 @@ struct Engine::Impl {
     int tapIdleSamples = 0;
     bool tapsOn = false;
 
-    // Master Character Engine + FX rack + LR4 Mono Sub Crossover + True-Peak Limiter
     hba::dsp::CharacterStage character{};
     detail::StereoPhaser6 phaser{};
     detail::StereoChorus chorus{};
@@ -757,7 +754,6 @@ struct Engine::Impl {
     hba::dsp::Lr4Split monoSplitR{};
     hba::dsp::Limiter limiter{};
 
-    // Smoothers
     Smoother smCutoff1{}, smCutoff2{}, smRes1{}, smRes2{}, smDrive{}, smFilterBal{};
     Smoother smHyperDetune{}, smHyperDensity{}, smHyperSpread{}, smWtMorph{}, smOsc1Shape{};
     Smoother smOscBalance{}, smSubLevel{}, smNoiseLevel{}, smSync{}, smFm{}, smRing{}, smOutputGain{}, smMonoSubHz{};
@@ -1650,7 +1646,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 v.lastEnvFilt = filtEnvVal;
                 v.punchEnv *= punchDecay;
 
-                // Evaluate per-voice 8-slot Modulation Matrix (and Virus Unison LFO Phase Spread!)
+                // Evaluate per-voice Modulation Matrix (and Virus Unison LFO Phase Spread!)
                 double mCut1 = 0.0, mCut2 = 0.0, mRes1 = 0.0, mRes2 = 0.0;
                 double mDrive = 0.0, mMorph = 0.0, mShape = 0.0, mOsc2Semi = 0.0;
                 double mFm = 0.0, mSync = 0.0, mRing = 0.0, mFBal = 0.0, mPan = 0.0;
@@ -2128,7 +2124,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         double outR = static_cast<double>(d.decimatorR.process(osBufR.data()));
         const double directSub = static_cast<double>(d.decimatorDirectSub.process(osDirectSub.data()));
 
-        // Master Character Engine + FX chain
         d.character.process(outL, outR, charMode);
         const auto unit = [](double v) { return std::clamp(v, 0.0, 1.0); };
         const double fxPhaserRate = gPhaserRate != 0.0 ? phaserRate * std::exp2(gPhaserRate) : phaserRate;

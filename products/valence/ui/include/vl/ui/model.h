@@ -45,7 +45,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
         end(b);
     }
 
-    // ---- The studio kit's interface, forwarded to the typed one above ----------------------
     int paramCount() const final { return static_cast<int>(kParamCount); }
     const hba::kit::ParamInfo& param(int id) const final;
     float get(int id) const final { return get(static_cast<ParamId>(id)); }

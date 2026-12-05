@@ -605,9 +605,6 @@ class Bench final : public Panel {
     // Vertical position of a spectral position on a lane (design px).
     static float specY(float spec, float yc, float scale) { return yc + (0.5f - spec) * 2.0f * kBeamHalf * scale; }
 
-    // -------------------------------------------------------------------------------------
-    // Light that moves: wavefronts on new notes, and dust drifting in the beam.
-
     struct LanePoint {
         float yc = kAxis, scale = 1.0f;
         StageTap tap = StageTap::sourceA;
@@ -740,7 +737,6 @@ class Bench final : public Panel {
             const float travelled = (pulses_[i].x - kLens) / (kOut - kLens);
             crest(canvas, pulses_[i].x, pulses_[i].strength * (1.0f - 0.7f * travelled));
         }
-        // Motes
         const float now = static_cast<float>(context_.now);
         for (const auto& m : motes_) {
             const LanePoint lp = laneAt(m.x, m.lane);
@@ -756,9 +752,6 @@ class Bench final : public Panel {
             canvas.circle(px(m.x) - r, px(specY(m.spec, lp.yc, lp.scale)) - r, 2.0f * r);
         }
     }
-
-    // -------------------------------------------------------------------------------------
-    // Beam
 
     template <typename LevelFn> visage::Gradient beamGradient(LevelFn&& level, float gain, bool standby = true) const {
         return visage::Gradient::fromSampleFunction(StageSpectra::kBands, [&](float t) {
@@ -872,7 +865,6 @@ class Bench final : public Panel {
             }
             const float pa = std::clamp(f1x, sx + kDiag + 4.0f, mx - kDiag - 4.0f);
             const float pb = std::clamp(f2x, sx + kDiag + 4.0f, mx - kDiag - 4.0f);
-            // lane A
             segment(canvas, srcA, sx, kAxis, sx + kDiag, ya, ls);
             segment(canvas, srcA, sx + kDiag, ya, pa, ya, ls);
             const visage::Gradient* outA = &f1g;
@@ -885,7 +877,6 @@ class Bench final : public Panel {
                 segment(canvas, f1g, pa, ya, mx - kDiag, ya, ls);
             }
             segment(canvas, *outA, mx - kDiag, ya, mx, kAxis, ls);
-            // lane B
             segment(canvas, srcB, sx, kAxis, sx + kDiag, yb, ls);
             segment(canvas, srcB, sx + kDiag, yb, pb, yb, ls);
             segment(canvas, f2g, pb, yb, mx - kDiag, yb, ls);
@@ -935,9 +926,6 @@ class Bench final : public Panel {
         drawLight(canvas);
         canvas.setBlendMode(visage::BlendMode::Alpha);
     }
-
-    // -------------------------------------------------------------------------------------
-    // Glass and line work
 
     void poly(visage::Canvas& canvas, std::initializer_list<Pt> pts) const {
         visage::Path path;
@@ -1055,7 +1043,6 @@ class Bench final : public Panel {
         const float h = hov(e), s = sel(e);
         const float glow = 0.75f + 0.25f * std::max(h, s);
 
-        // Glass body
         canvas.setColor(visage::Brush::linear(
             visage::Gradient(colour::inkA(0.13f + 0.05f * h), colour::inkA(0.035f), colour::inkA(0.07f + 0.03f * h)),
             {px(x - hw), px(top)}, {px(x + hw), px(bot)}));
@@ -1158,7 +1145,6 @@ class Bench final : public Panel {
                     {px(x), px(cy)}, r));
                 canvas.circle(px(x) - r, px(cy) - r, 2.0f * r);
             }
-            // The cutoff edge itself
             const unsigned edge = colour::lerpArgb(colour::ink, tint, 0.5f * res);
             seg(canvas, x - hw, cy + slant, x + hw, cy - slant, 3.6f, colour::withAlpha(edge, 0.2f * glow));
             seg(canvas, x - hw, cy + slant, x + hw, cy - slant, 1.3f, colour::withAlpha(edge, glow));
@@ -1320,7 +1306,6 @@ class Bench final : public Panel {
         std::snprintf(buf, sizeof buf, "%d : %d", 100 - static_cast<int>(std::lround(g2 * 100.0f)),
                       static_cast<int>(std::lround(g2 * 100.0f)));
         carriage(canvas, Elem::source, kSourceX + 8.0f, kAxis + 138.0f, "SOURCE", "4 emitters");
-        // The mixing lens
         const float lh = hov(Elem::lens);
         visage::Path lens;
         lens.moveTo(px(kLens), px(kAxis - 86.0f));
@@ -1375,7 +1360,6 @@ class Bench final : public Panel {
                  visage::Font::kCenter, bw);
         }
 
-        // Filters
         const auto name1 =
             std::string(spec(ParamId::filt1Type).choices[static_cast<std::size_t>(choice(ParamId::filt1Type))]);
         const auto name2 =
@@ -1395,7 +1379,6 @@ class Bench final : public Panel {
                      railFade);
         }
 
-        // Saturator crystal
         {
             const float x = sat_.x.value, yc = sat_.y.value, sc = sat_.s.value;
             const float sh = satHalfLength();
@@ -1460,7 +1443,6 @@ class Bench final : public Panel {
             carriage(canvas, Elem::space, 0.5f * (kSpace0 + kSpace1), y1, "SPACE", sub.empty() ? "Dry" : sub);
         }
 
-        // Output sensor
         {
             const float h = hov(Elem::output);
             canvas.setColor(0xff151517u);

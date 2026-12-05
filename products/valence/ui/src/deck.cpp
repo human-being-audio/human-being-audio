@@ -26,7 +26,6 @@ namespace vl::ui {
 
 namespace {
 
-// The deck's columns are the kit's (hba/kit/page.h).
 using hba::kit::kCentreW;
 using hba::kit::kCentreX;
 using hba::kit::kLeftX;
@@ -78,7 +77,6 @@ class Scope {
     std::array<float, kShow> shown_{};
 };
 
-// ---------------------------------------------------------------------------------------------
 // Frequency plots. The bench stands frequency up the beam; these lay the same 40 Hz .. 20 kHz axis
 // flat, and show the same measured light.
 
@@ -345,8 +343,10 @@ class ResponseView {
     };
 
     static constexpr int kColumns = 150;
-    // 32768 points keep bins under 12 Hz up to a 384 kHz engine rate (96 kHz at 4x).
     static constexpr int kImpulse = 8192, kFft = 32768;
+    static_assert(384000.0 / kFft < 12.0,
+                  "kFft must keep the bins under 12 Hz up to a 384 kHz engine rate (96 kHz at 4x): raise it if a rate "
+                  "is added");
     static constexpr float kTopDb = 20.0f, kBottomDb = -52.0f;
 
     int bypassType() const { return second_ ? static_cast<int>(Filt2Type::bypass) : -1; }
@@ -457,7 +457,6 @@ class ResponseView {
     std::array<float, kColumns> db_{};
 };
 
-// ---------------------------------------------------------------------------------------------
 // Oscillator display. A table's frames recede in depth with the live morph position lit among
 // them; the Hyper modes show every voice of the swarm, drifting at its real detune while it sounds.
 
@@ -792,9 +791,6 @@ float subSample(int shape, float phase) {
         return std::sin(6.2831853f * p);
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Pages
 
 std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
     auto titleId = which == 0 ? ParamId::osc1Mode : (which == 1 ? ParamId::osc2Mode : ParamId::subShape);
