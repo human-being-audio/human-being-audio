@@ -148,11 +148,13 @@ def benefit_problems(polar, mapping, keys=None):
             if error.status in (401, 403):
                 return problems + [f"Polar refused the release token ({error.status}), so the next paid release "
                                    "can't reach the store and the watch can't check its files. " + RELEASE_TOKEN]
-            problems.append(f"{name}: Polar can't read the benefit POLAR_BENEFITS names for `{key}`: {error}")
+            problems.append(f"{name}: Polar can't read the benefit POLAR_BENEFITS names for `{key}` "
+                            f"({plainly(error)}).")
         except OutOfTime as error:
             return problems + [f"{name}: the watch didn't check its benefit or any after it: {error}."]
         except (OSError, ValueError) as error:
-            problems.append(f"{name}: Polar didn't answer for the benefit POLAR_BENEFITS names for `{key}`: {error}")
+            problems.append(f"{name}: Polar didn't answer for the benefit POLAR_BENEFITS names for `{key}` "
+                            f"({plainly(error)}).")
     return problems
 
 
@@ -171,11 +173,10 @@ def files_problems(polar, name, key, benefit_id):
         return [f"{name}: its benefit lists no file a buyer can download."]
     records = polar.files(active)
     problems = []
-    for file_id in active:
-        record = records.get(file_id)
-        if record is None:
-            problems.append(f"{name}: its benefit lists file {file_id}, which Polar has no record of.")
-        elif not record.get("is_uploaded"):
+    if unknown := sum(file_id not in records for file_id in active):
+        problems.append(f"{name}: its benefit lists {unknown} file{'s' * (unknown != 1)} Polar has no record of.")
+    for record in (records[file_id] for file_id in active if file_id in records):
+        if not record.get("is_uploaded"):
             problems.append(f"{name}: {record['name']} never finished uploading, so buyers can't download it. "
                             "Deliver it again.")
         elif record.get("flagged_malicious_at"):
@@ -253,11 +254,27 @@ def polar_blip(site):
     return answer == 0 or (isinstance(answer, int) and answer >= 500)
 
 
+class Answered(RuntimeError):
+    """The site answered with a status other than 200."""
+
+    def __init__(self, status):
+        super().__init__(f"it answered {status}")
+        self.status = status
+
+
 def read_site(url, send):
     status, _, data = send("GET", url, {"Accept": "application/json", "User-Agent": store.USER_AGENT}, None)
     if status != 200:
-        raise RuntimeError(f"it answered {status}")
+        raise Answered(status)
     return json.loads(data)
+
+
+def plainly(error):
+    """An error as the repository's public issue and log may show it: the status a server answered,
+    or the kind of failure. Never an error's own words, which can carry Polar's ids and answers."""
+    if isinstance(error, (store.PolarError, Answered)):
+        return f"answered {error.status}"
+    return str(error) if isinstance(error, OutOfTime) else type(error).__name__
 
 
 def report(problems):
@@ -305,7 +322,7 @@ def watch(env, patience, today):
         site = patience.again(lambda: read_site(url, patience), polar_blip)
         problems += site_problems(site, mapping, server)
     except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
-        problems.append(f"The site's store status at {url} can't be read: {error!r}")
+        problems.append(f"The site's store status at {url} can't be read ({plainly(error)}).")
     if env.get("POLAR_ACCESS_TOKEN"):
         problems += benefit_problems(store.Polar(env["POLAR_ACCESS_TOKEN"], server, patience), mapping)
     else:
