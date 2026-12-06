@@ -10,11 +10,12 @@ import {
   policyHistory,
 } from "../../lib/legal.mjs";
 import { BUNDLE, EDITION, PORTAL, SUPPORT_EMAIL, nameOf } from "../../lib/store.mjs";
+import { pageMeta } from "../../lib/metadata.mjs";
 
 export const metadata = {
   title: "Terms of sale",
   description: `What you get when you buy a Human Being Audio plugin: signed installers, updates, support, a full refund within ${REFUND_DAYS} days, and the open-source license.`,
-  alternates: { canonical: "/terms" },
+  ...pageMeta("/terms"),
 };
 
 // The plug-ins studio.json licenses under the GPL rather than the AGPL.

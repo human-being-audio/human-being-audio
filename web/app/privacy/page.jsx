@@ -10,12 +10,13 @@ import {
   policyHistory,
 } from "../../lib/legal.mjs";
 import { SUPPORT_EMAIL } from "../../lib/store.mjs";
+import { pageMeta } from "../../lib/metadata.mjs";
 
 export const metadata = {
   title: "Privacy",
   description:
     "What humanbeingaudio.com and the Human Being Audio plugins collect, and who handles your details when you buy.",
-  alternates: { canonical: "/privacy" },
+  ...pageMeta("/privacy"),
 };
 
 // Each claim here is checked against the code: the analytics events in app/TrackClicks.jsx,

@@ -1,9 +1,10 @@
 import { ImageResponse } from "next/og";
 import { oklchToHex } from "../lib/color.mjs";
+import { SHARE_SIZE } from "../lib/metadata.mjs";
 
 // The 1200×630 card a link to the site unfurls into: the studio's dark screen, a glow in the
 // plug-in's own colour, its name, what it is and its price. Drawn by next/og at build time.
-export const SHARE_SIZE = { width: 1200, height: 630 };
+export { SHARE_SIZE };
 
 export function shareImage({ kicker, title, line, hue, tag }) {
   const accent = oklchToHex(0.78, 0.16, hue);

@@ -14,8 +14,8 @@ export default function Hero() {
     <section className="hero wrap" aria-labelledby="hero-title">
       <div className="hero__copy">
         <h1 className="hero__title" id="hero-title">
-          <span>Open-source plugins</span>
-          <span className="thin">by</span>
+          <span>Open-source plugins</span>{" "}
+          <span className="thin">by</span>{" "}
           <span>Human Being Audio.</span>
         </h1>
         <p className="hero__lede">

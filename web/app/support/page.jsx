@@ -3,12 +3,13 @@ import { PRODUCTS, STUDIO } from "../../lib/catalog.mjs";
 import { REFUND_DAYS, SUPPORT_REPLY_DAYS } from "../../lib/legal.mjs";
 import { BUNDLE, EDITION, PORTAL, SUPPORT_EMAIL, nameOf } from "../../lib/store.mjs";
 import { pluginPath } from "../../lib/structuredData.mjs";
+import { pageMeta } from "../../lib/metadata.mjs";
 
 export const metadata = {
   title: "Support",
   description:
     "Get the plugins you bought and their updates, install help, and how to reach Human Being Audio.",
-  alternates: { canonical: "/support" },
+  ...pageMeta("/support"),
 };
 
 const free = PRODUCTS.filter((p) => p.tier === "free");
