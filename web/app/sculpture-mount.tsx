@@ -7,27 +7,50 @@ import type { SculptureController } from "./sculpture.ts";
 
 const loadSculpture = async () => await import("./sculpture.ts");
 
-// Mounts the site-wide sculpture once, from the root layout, and rebinds it to each page after a
-// navigation: the page's shots, grab zones, catalogue cards and dock are found by their data
-// attributes. The stage (renderer, compiled forms, camera) survives the navigation, so the
-// sculpture glides from where it stood on the last page to its place on the next. Renders nothing.
+// Mounts the site-wide sculpture lazily on the first route that actually renders a [data-shot]
+// stage, then rebinds it on client-side navigations so the stage survives across pages while
+// prose, FAQ, learn, and manual pages download zero bytes of sculpture code.
 const SculptureMount = () => {
   const pathname = usePathname();
   const sculpture = useRef<SculptureController | null>(null);
+  const loading = useRef(false);
+  const unmounted = useRef(false);
 
   useEffect(() => {
-    let cancelled = false;
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
+      sculpture.current?.dispose();
+      sculpture.current = null;
+      delete document.documentElement.dataset.stage;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (pathname.length === 0) {
+      return;
+    }
+    if (sculpture.current !== null) {
+      sculpture.current.bind();
+      return;
+    }
+    if (document.querySelector("[data-shot]") === null || loading.current) {
+      return;
+    }
+    loading.current = true;
     const mount = async () => {
       try {
         const { createSculpture } = await loadSculpture();
-        if (cancelled) {
+        if (unmounted.current) {
+          loading.current = false;
           return;
         }
         sculpture.current = createSculpture();
         sculpture.current.bind();
       } catch (error) {
         // A chunk-load failure (e.g. deploy skew) would otherwise leave the dock on "3D: loading…".
-        if (cancelled) {
+        if (unmounted.current) {
+          loading.current = false;
           return;
         }
         document.documentElement.dataset.stage = "fallback";
@@ -37,22 +60,11 @@ const SculptureMount = () => {
         }
         console.warn("[stage]", error);
       }
+      loading.current = false;
     };
     mount().catch(() => {
       // Handled inside mount().
     });
-    return () => {
-      cancelled = true;
-      sculpture.current?.dispose();
-      sculpture.current = null;
-      delete document.documentElement.dataset.stage;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (pathname.length > 0) {
-      sculpture.current?.bind();
-    }
   }, [pathname]);
 
   return null;
