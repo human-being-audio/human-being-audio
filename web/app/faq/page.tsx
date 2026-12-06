@@ -1,0 +1,192 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { PLATFORMS, PRODUCTS, STUDIO } from "../../lib/catalog.ts";
+import { FAQ_PATH, formatList } from "../../lib/faq.ts";
+import {
+  POLAR_BUYER_TERMS,
+  REFUND_PROMISE,
+  SUPPORT_REPLY_DAYS,
+  TRADEMARKS,
+} from "../../lib/legal.ts";
+import { pageMeta } from "../../lib/metadata.ts";
+import {
+  BUNDLE,
+  EDITION,
+  formatPrice,
+  nameOf,
+  PAID_SLUGS,
+  priceOf,
+  SUPPORT_EMAIL,
+} from "../../lib/store.ts";
+
+export const metadata: Metadata = {
+  ...pageMeta(FAQ_PATH),
+  description:
+    "What you get when you buy a Human Being Audio plugin, how long updates last, refunds, licenses, payment and support.",
+  title: "Questions before buying",
+};
+
+const free = new Intl.ListFormat("en").format(
+  PRODUCTS.filter((p) => p.tier === "free").map((p) => p.name)
+);
+
+interface QuestionProps {
+  id: string;
+  question: string;
+  children: ReactNode;
+}
+
+const Question = ({ id, question, children }: QuestionProps) => (
+  <section aria-labelledby={`${id}-title`} id={id}>
+    <h2 id={`${id}-title`}>{question}</h2>
+    {children}
+  </section>
+);
+
+// Every answer restates the terms of sale, privacy, support or the store, never more: a question
+// those don't settle stays off this page until they do.
+const FaqPage = () => {
+  const email = <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>;
+  const bundle = nameOf(BUNDLE);
+  return (
+    <main className="page" id="main">
+      <div className="wrap">
+        <article aria-labelledby="faq-title" className="prose">
+          <header className="page__head">
+            <p className="page__eyebrow mono">Before you buy</p>
+            <h1 id="faq-title">Questions before buying</h1>
+            <p className="page__lede">
+              What you get, how long it lasts, and what you can do with it. The{" "}
+              <Link href="/terms">terms of sale</Link> are the full version.
+            </p>
+          </header>
+
+          <Question id="what-you-get" question="What do I get?">
+            <p>
+              The signed installers for macOS, Windows and Linux, every update
+              to what you bought, and support by email. One purchase covers all
+              three platforms:
+            </p>
+            <ul>
+              <li>
+                <b>{PLATFORMS.macos}</b>: {formatList("macos")}, in one signed,
+                notarized installer;
+              </li>
+              <li>
+                <b>{PLATFORMS.windows}</b>: {formatList("windows")}, in one
+                signed installer;
+              </li>
+              <li>
+                <b>{PLATFORMS.linux}</b>: {formatList("linux")}, in an archive.
+              </li>
+            </ul>
+            <p>
+              The <Link href="/#install">install notes</Link> say where each
+              goes and what each system needs.
+            </p>
+          </Question>
+
+          <Question id="pro-tools" question="Does it work in Pro Tools?">
+            <p>
+              No. There is no AAX version, the format Pro Tools loads. The
+              plugins load in any host that takes VST3, or Audio Units on macOS,
+              and each plugin also comes as a standalone app.
+            </p>
+          </Question>
+
+          <Question id="updates" question="How long do updates last?">
+            <p>
+              For good. Buy a plugin and you get every update to it. Prices are
+              paid once: there is no subscription.
+            </p>
+            <p>
+              {bundle} is {formatPrice(priceOf(BUNDLE))}: every paid plugin so
+              far and every one released in {EDITION}. You keep it, and updates
+              to every plugin in it, for good. A plugin first released after{" "}
+              {EDITION} isn’t part of it. Each of the {PAID_SLUGS.length} paid
+              plugins is also {formatPrice(priceOf(PAID_SLUGS[0]))} on its own.
+            </p>
+          </Question>
+
+          <Question id="source" question="The source is free. Why buy?">
+            <p>
+              The source is free for everyone on{" "}
+              <a href={STUDIO.repository}>GitHub ↗</a>, and {free} are free to
+              download. Buying gets you what it takes to use a paid plugin
+              without building it yourself: signed installers for all three
+              platforms, every update, and support.
+            </p>
+          </Question>
+
+          <Question
+            id="computers"
+            question="How many computers can I install it on? Is there a license key?"
+          >
+            <p>
+              As many computers as you like. There is no license key, no
+              activation, no iLok and no account to set up.
+            </p>
+            <p>
+              The plugins work offline: nothing in them signs in, checks a
+              license or looks for updates. You need the internet only to buy
+              and to download. Your downloads stay in Polar’s customer portal,
+              where you sign in with your email and a code Polar sends. The{" "}
+              <Link href="/privacy#plugins">privacy page</Link> says what the
+              plugins collect: nothing.
+            </p>
+          </Question>
+
+          <Question id="sharing" question="Can I share it?">
+            <p>
+              Yes, as the license allows. Every paid plugin is free software
+              under the GNU Affero General Public License (AGPL-3.0): you may
+              share copies, changed or not, for free or for a fee, under the
+              same license and with the source. Buying adds no terms to it.{" "}
+              <Link href="/terms#license">The license in plain terms</Link>.
+            </p>
+            <p>
+              The names and logo are separate. Our{" "}
+              <a href={TRADEMARKS}>trademark policy ↗</a> asks that a build of a
+              paid plugin you share carries a name of its own.
+            </p>
+          </Question>
+
+          <Question id="refunds" question="Can I get a refund?">
+            <p>
+              {REFUND_PROMISE}{" "}
+              <Link href="/terms#refunds">How refunds work</Link>.
+            </p>
+          </Question>
+
+          <Question
+            id="payment"
+            question="Who takes the payment, and what about tax?"
+          >
+            <p>
+              Polar is the merchant of record for our store. It takes the
+              payment, charges any sales tax or VAT, and sends your receipt.
+              Prices are in US dollars.{" "}
+              <a href={POLAR_BUYER_TERMS}>Polar’s buyer terms ↗</a> cover the
+              payment, and we never see your card details.
+            </p>
+          </Question>
+
+          <Question id="support" question="How do I get help?">
+            <p>
+              Email {email}. We reply within {SUPPORT_REPLY_DAYS} business days.
+              Support covers your downloads and order, installing and running
+              the plugins, and bugs.{" "}
+              <Link href="/terms#support">What support covers</Link>. Bug
+              reports and ideas are also welcome on{" "}
+              <a href={`${STUDIO.repository}/issues`}>GitHub ↗</a>.
+            </p>
+          </Question>
+        </article>
+      </div>
+    </main>
+  );
+};
+
+export default FaqPage;
