@@ -16,9 +16,11 @@ import {
 import type { FetchLike } from "../lib/checkout.ts";
 import {
   BUNDLE,
+  bundleSummary,
   checkoutHref,
   EDITION,
   EDITION_SLUGS,
+  formatPrice,
   isStoreDownload,
   nameOf,
   PAID_SLUGS,
@@ -26,6 +28,7 @@ import {
   polarApi,
   polarProductIds,
   PORTAL,
+  priceOf,
   productOffer,
   sellsHere,
   storeKey,
@@ -102,6 +105,41 @@ void test("the bundle sells as the edition on sale, keyed by its year", () => {
   for (const slug of PAID_SLUGS) {
     assert.equal(storeKey(slug), slug);
   }
+});
+
+void test("the bundle summary lists every edition plug-in from studio.json and computes the saving", () => {
+  const summary = bundleSummary();
+  const expectedSlugs = PRODUCT_SLUGS.filter((slug) => {
+    const meta = STUDIO.products[slug];
+    return (
+      meta.tier === "paid" &&
+      "firstEdition" in meta &&
+      meta.firstEdition <= EDITION
+    );
+  });
+  const expectedSeparate = expectedSlugs.reduce(
+    (sum, slug) => sum + priceOf(slug),
+    0
+  );
+  assert.deepEqual(summary.slugs, expectedSlugs);
+  assert.equal(summary.count, expectedSlugs.length);
+  assert.equal(summary.price, STUDIO.store.bundle.price);
+  assert.equal(summary.separateTotal, expectedSeparate);
+  assert.equal(summary.savings, expectedSeparate - STUDIO.store.bundle.price);
+  assert.ok(summary.savings > 0);
+  // The home page's bundle section derives its plug-in list and saving directly from bundleSummary().
+  const homePage = readFileSync(
+    new URL("../app/page.tsx", import.meta.url),
+    "utf-8"
+  );
+  assert.match(homePage, /bundleSummary\(/u);
+  assert.match(homePage, /bundle__list/u);
+  assert.match(
+    homePage,
+    /separately/u,
+    "home page bundle section must show separate vs bundle total"
+  );
+  assert.equal(formatPrice(summary.price), `$${STUDIO.store.bundle.price}`);
 });
 
 void test("every installer of a paid product, and only of a paid product, comes from the store", () => {

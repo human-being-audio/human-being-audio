@@ -1383,6 +1383,55 @@
       max-inline-size: 72ch;
     }
   }
+  .bundle__saving {
+    font-size: var(--step--1);
+    color: var(--ink-2);
+  }
+  .bundle__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    gap: var(--space-2);
+    max-inline-size: 62rem;
+  }
+  .bundle__item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-2);
+    background: var(--surface);
+    text-decoration: none;
+    transition: border-color 180ms var(--ease-out);
+    & .glyph {
+      color: var(--accent-ink);
+      inline-size: 1.05rem;
+    }
+    &:hover {
+      border-color: var(--accent-line);
+      text-decoration: none;
+    }
+  }
+  .bundle__item-copy {
+    display: grid;
+    min-inline-size: 0;
+    & b {
+      font-weight: 680;
+      font-stretch: 112%;
+      line-height: 1.2;
+    }
+    & span {
+      font-size: var(--step--2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+  .bundle__item-price {
+    font-size: var(--step--2);
+    font-variant-numeric: tabular-nums;
+  }
   .bundle-banner {
     position: relative;
     display: flex;

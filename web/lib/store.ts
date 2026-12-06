@@ -10,6 +10,14 @@ export interface DownloadOfferAsset {
   store?: boolean;
 }
 
+export interface BundleSummary {
+  readonly count: number;
+  readonly price: number;
+  readonly savings: number;
+  readonly separateTotal: number;
+  readonly slugs: readonly ProductSlug[];
+}
+
 export interface ProductOfferResult {
   buy: string | null;
   linked: (asset: DownloadOfferAsset) => boolean;
@@ -45,6 +53,21 @@ export const EDITION_SLUGS: ProductSlug[] = PAID_SLUGS.filter((slug) => {
   const meta = STUDIO.products[slug];
   return "firstEdition" in meta && meta.firstEdition <= EDITION;
 });
+
+export const bundleSummary = (): BundleSummary => {
+  const separateTotal = EDITION_SLUGS.reduce(
+    (sum, slug) => sum + priceOf(slug),
+    0
+  );
+  const price = priceOf(BUNDLE);
+  return {
+    count: EDITION_SLUGS.length,
+    price,
+    savings: Math.max(0, separateTotal - price),
+    separateTotal,
+    slugs: EDITION_SLUGS,
+  };
+};
 
 export const isStoreDownload = (slug: ProductSlug, os: Platform): boolean =>
   STUDIO.products[slug].tier === "paid" && STORE_PLATFORMS.has(os);

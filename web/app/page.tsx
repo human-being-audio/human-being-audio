@@ -17,6 +17,7 @@ import type { ProductRelease } from "../lib/releases.ts";
 import { readReleasesForPage } from "../lib/releases.ts";
 import {
   BUNDLE,
+  bundleSummary,
   checkoutHref,
   EDITION,
   formatPrice,
@@ -129,6 +130,7 @@ const Card = ({ product, release, unavailable }: CardProps) => {
 const Page = async () => {
   const { releases, errors, unavailable } = await readReleasesForPage();
   const free = PRODUCTS.filter((p) => p.tier === "free").map((p) => p.name);
+  const edition = bundleSummary();
   return (
     <main id="main">
       <JsonLd data={[organizationJsonLd(), catalogueJsonLd(PRODUCTS)]} />
@@ -171,11 +173,10 @@ const Page = async () => {
                   {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
                 </p>
                 <p className="bundle-banner__meta">
-                  Every paid plugin ({PAID_SLUGS.length} ×{" "}
-                  {formatPrice(priceOf(PAID_SLUGS[0]))} ={" "}
-                  {formatPrice(PAID_SLUGS.length * priceOf(PAID_SLUGS[0]))}{" "}
-                  value) plus every {EDITION} release. Paid once, yours forever.{" "}
-                  <FaqLink />.
+                  {edition.count} plug-ins, {formatPrice(edition.separateTotal)}{" "}
+                  separately, {formatPrice(edition.price)} together (save{" "}
+                  {formatPrice(edition.savings)}), plus every {EDITION} release.
+                  Paid once, yours forever. <FaqLink />.
                 </p>
               </div>
               <div className="bundle-banner__actions">
@@ -227,18 +228,50 @@ const Page = async () => {
           <div className="wrap bundle">
             <div className="section__head">
               <h2 id="buy-title">{nameOf(BUNDLE)}</h2>
+              <p className="bundle__saving mono">
+                {edition.count} plug-ins · {formatPrice(edition.separateTotal)}{" "}
+                separately · {formatPrice(edition.price)} together · save{" "}
+                {formatPrice(edition.savings)}
+              </p>
             </div>
             <p>
               {new Intl.ListFormat("en").format(free)} are free. The other{" "}
-              {PAID_SLUGS.length} are {formatPrice(priceOf(PAID_SLUGS[0]))}{" "}
-              each, updates included.
+              {edition.count} paid plug-ins are{" "}
+              {formatPrice(priceOf(PAID_SLUGS[0]))} each (
+              {formatPrice(edition.separateTotal)} bought separately), updates
+              included.
             </p>
             <p>
-              {nameOf(BUNDLE)} is {formatPrice(priceOf(BUNDLE))}, paid once:
-              every paid plugin so far and every one released in {EDITION}, with
-              one installer per platform where you tick the plugins you want.
-              You keep it, and updates to every plugin in it, for good.
+              {nameOf(BUNDLE)} is {formatPrice(edition.price)}, paid once —{" "}
+              {edition.count} plug-ins, {formatPrice(edition.separateTotal)}{" "}
+              separately, {formatPrice(edition.price)} together, plus every paid
+              plug-in released in {EDITION}, with one installer per platform
+              where you tick the plugins you want. You keep it, and updates to
+              every plugin in it, for good.
             </p>
+            {}
+            <ul
+              aria-label={`${nameOf(BUNDLE)} included plug-ins`}
+              className="bundle__list"
+            >
+              {edition.slugs.map((slug) => {
+                const product = PRODUCTS_BY_SLUG[slug];
+                return (
+                  <li key={slug} style={hueStyle(product.hue)}>
+                    <Link className="bundle__item" href={pluginPath(slug)}>
+                      <FormGlyph form={product.form} />
+                      <span className="bundle__item-copy">
+                        <b>{product.name}</b>
+                        <span className="muted">{product.kind}</span>
+                      </span>
+                      <span className="bundle__item-price mono muted">
+                        {formatPrice(priceOf(slug))}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
             <div className="studio-actions">
               <a
                 className="btn btn--primary"
