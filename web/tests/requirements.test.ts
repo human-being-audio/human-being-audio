@@ -141,6 +141,19 @@ void test("known issues are the plug-in's own and the studio-wide ones, never pu
   assert.throws(() => knownIssuesOf(PRODUCTS_BY_SLUG["pole-field"], {}));
 });
 
+void test("macOS install notes explain format customization and how to uninstall bundles", () => {
+  const source = readFileSync(
+    path.join(web, "app", "install-notes.tsx"),
+    "utf-8"
+  );
+  assert.match(source, /Customize/u);
+  assert.match(source, /\/Library\/Audio\/Plug-Ins\/Components/u);
+  assert.match(source, /\/Library\/Audio\/Plug-Ins\/VST3/u);
+  assert.match(source, /\/Applications/u);
+  assert.match(source, /\/Library\/Application Support\/Human Being Audio/u);
+  assert.match(source, /uninstall/iu);
+});
+
 void test("an unreadable issue list is unknown, not empty", async (t) => {
   t.mock.method(console, "error", noop);
   assert.equal(

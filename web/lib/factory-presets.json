@@ -1,0 +1,1148 @@
+{
+  "livecut-redux": {
+    "categories": [
+      {
+        "category": "Glitch",
+        "presets": [
+          "Damped Comb Dub",
+          "Grain Cloud Chop",
+          "Rectifier Bode Shift",
+          "Ring Shift Metal",
+          "Vinyl Brake Cut",
+          "WarpCut Drill"
+        ]
+      },
+      {
+        "category": "Jungle",
+        "presets": [
+          "Amen 172 Chopper",
+          "Asym Tube Jungle Roller",
+          "Ghost Roll 16s",
+          "Squarepusher Fill",
+          "Steppers Tight",
+          "Sub-Safe Break",
+          "Syncopated Reverse"
+        ]
+      },
+      {
+        "category": "Neuro",
+        "presets": [
+          "Digital Wrap Break Shred",
+          "Folded Amen",
+          "Neuro Crunch",
+          "Resonant Sweep",
+          "Soft Bounce Amen Rail",
+          "Sub-Locked Filth",
+          "Transient Snap"
+        ]
+      },
+      {
+        "category": "Perform",
+        "presets": [
+          "Bounce Climb",
+          "Cut Breaks",
+          "Filter Sing",
+          "Glitch Stutter",
+          "Loop Fold",
+          "Rush Drop",
+          "Suction Pump",
+          "Tape Stop"
+        ]
+      },
+      {
+        "category": "Resonance",
+        "presets": [
+          "Chordal Resonator",
+          "Dark Phrygian Bell",
+          "Dub Comb Ring",
+          "Spectral Smear Pad"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 32
+  },
+  "tract-form": {
+    "categories": [
+      {
+        "category": "Motion",
+        "presets": [
+          "Analog Glide Roller",
+          "Clockwork",
+          "Gear Train",
+          "Ratchet Loop",
+          "Retrig Phaser",
+          "Stair Climb"
+        ]
+      },
+      {
+        "category": "Neuro",
+        "presets": [
+          "Chrome Rasp",
+          "Coil Spit",
+          "Grinder",
+          "Metal Comb Neuro",
+          "Molten Cog",
+          "Post-P1 Acid Tract",
+          "Rectifier Octave Growl",
+          "Rivet Gun",
+          "Scrapyard Jaw",
+          "Shear Pin",
+          "Squelch Ladder",
+          "Static Maw",
+          "West Coast Reese"
+        ]
+      },
+      {
+        "category": "Pluck & Stab",
+        "presets": [
+          "808 Hammer",
+          "Acid Snap",
+          "Comb Chisel",
+          "Donk Punch",
+          "Neuro Whip",
+          "Reese Stab",
+          "Vowel Slap"
+        ]
+      },
+      {
+        "category": "Reese",
+        "presets": [
+          "Braided Cable",
+          "Bristol Chest Reese",
+          "Cellar Draft",
+          "Coupled Reese",
+          "Dark Techstep Roller",
+          "Estuary",
+          "Hollow Ladder",
+          "Iron Clip",
+          "Liquid Phaser Roller",
+          "Liquid Velvet Roller",
+          "Midnight Drift Roller",
+          "Phase Comb Reese",
+          "Resonant PD Reese",
+          "Seven Saw Wall",
+          "Soft Bounce Neuro Reese",
+          "Speaker Ready Reese",
+          "Twin Filament",
+          "Two Saw Roller"
+        ]
+      },
+      {
+        "category": "Sub",
+        "presets": [
+          "Ballast",
+          "Floor Weight",
+          "Long Slide",
+          "Low Drift",
+          "Warm Analog Sub"
+        ]
+      },
+      {
+        "category": "Talk",
+        "presets": [
+          "Digital Wrap Cyber Vowel",
+          "Free Choir Reese",
+          "Gossip Box",
+          "Mutter",
+          "Speaking Pipe",
+          "Throat Formant",
+          "Throat Wobble",
+          "Vowel Pump",
+          "Yawn Gate"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 58
+  },
+  "pole-field": {
+    "categories": [
+      {
+        "category": "Acoustic",
+        "presets": [
+          "Brass Growl",
+          "Cello Chamber",
+          "Gentle Sculpt",
+          "Resonator Box",
+          "Woodwind Reed"
+        ]
+      },
+      {
+        "category": "Breaks",
+        "presets": [
+          "Amen Mangler",
+          "Break Mid Punch",
+          "Halftime Stomp",
+          "Jungle Snare Ring",
+          "Perc Side Scatter",
+          "Techstep Chopper"
+        ]
+      },
+      {
+        "category": "Env & FM",
+        "presets": [
+          "Audio FM Shredder",
+          "Env Acid Snap",
+          "Env Chew Wah",
+          "Free Retrig Snarl",
+          "Pitch FM Vocaloid",
+          "Sidechain FM Grit",
+          "Sidechain Pump Jaw"
+        ]
+      },
+      {
+        "category": "Metal",
+        "presets": [
+          "Chrome Reactor",
+          "Clang Forge",
+          "Coil Spring",
+          "Cyber Gong",
+          "Digital Wrap Metal Reactor",
+          "Imprint Glass Harp",
+          "Titanium Bell"
+        ]
+      },
+      {
+        "category": "Neuro",
+        "presets": [
+          "Acid Hollow",
+          "Asym Tube Subterranean",
+          "Async Neuro Chew",
+          "Buchla Serpent",
+          "Mid-Only Growl",
+          "Neuro Chew",
+          "Reese Jaw Split",
+          "Sine Fold Reese",
+          "Subterranean Drift"
+        ]
+      },
+      {
+        "category": "Phase",
+        "presets": [
+          "Barberpole Jet",
+          "Liquid Jaw",
+          "Ocean Phase Halo",
+          "Razor Comb",
+          "Side Phase Halo",
+          "Soft Bounce Phase Razor",
+          "Stereo Ripper",
+          "Sub Phase Sculpt"
+        ]
+      },
+      {
+        "category": "Talk",
+        "presets": [
+          "Cyber Throat",
+          "Free Drift Choir",
+          "Imprint Talkbox",
+          "MIDI Formant Track",
+          "Parallel Choir",
+          "Rectifier Vowel Shred",
+          "Vowel Stalker",
+          "Whisper Formant"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 50
+  },
+  "cutline": {
+    "categories": [
+      {
+        "category": "Bass Music",
+        "presets": ["Bass 140"]
+      },
+      {
+        "category": "Breaks",
+        "presets": ["Breaks"]
+      },
+      {
+        "category": "Club",
+        "presets": ["Afro House", "Footwork", "UK Garage"]
+      },
+      {
+        "category": "Drum & Bass",
+        "presets": ["Jump Up", "Liquid", "Neuro", "Rollers", "Techstep"]
+      },
+      {
+        "category": "Halftime",
+        "presets": ["Halftime"]
+      },
+      {
+        "category": "Jungle",
+        "presets": ["Amen", "Think"]
+      },
+      {
+        "category": "MIDI Slicer",
+        "presets": [
+          "Slicer: Break Arp",
+          "Slicer: Liquid Strum",
+          "Slicer: Live Clip Re-Slicer",
+          "Slicer: Neuro Bass + Stab",
+          "Slicer: UKG Chord Stabs"
+        ]
+      },
+      {
+        "category": "Strike Body",
+        "presets": [
+          "Strike Body: Amen Ghosts",
+          "Strike Body: Kick Engine",
+          "Strike Body: Metallic Poly",
+          "Strike Body: Neuro Snare"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 22
+  },
+  "torus-glide": {
+    "categories": [
+      {
+        "category": "Copedent",
+        "presets": [
+          "Digital Wrap Copedent Slide",
+          "Just Intonation Glass",
+          "Live Capture Blank Slate",
+          "MPE Slide Manual",
+          "Neo-Riemannian Cinema",
+          "Neuro Cluster Collapse",
+          "Pedal Steel Sub Drone",
+          "Phrygian Slide Table",
+          "Quartal Drift Pad",
+          "Slide Steel Cinema Swell",
+          "Unison to Min9 Bloom",
+          "Velvet Choir Space Bloom"
+        ]
+      },
+      {
+        "category": "Möbius",
+        "presets": [
+          "Mobius Dim7 Rise 4Bar",
+          "Mobius Falling Choir",
+          "Mobius Neuro Interlude",
+          "Mobius Neuro Notch Bass",
+          "Mobius Risset Stutter",
+          "Mobius Space Cathedral",
+          "Mobius Whole-Tone Drift",
+          "Stagger 5 Rectifier Mobius",
+          "Super Organ Risset Cathedral",
+          "Void Mobius Shimmer"
+        ]
+      },
+      {
+        "category": "Spiral",
+        "presets": [
+          "Abyssal Sub-Anchor Dive",
+          "Acid Notch Shepard 2Bar",
+          "Glass Bell Shepard Halo",
+          "Helical Bode Spiral",
+          "Pendulum Sub Swell 2Bar",
+          "Phrygian Riser 8Bar",
+          "Pure Risset Glass 4Bar",
+          "Risset Accelerando 8Bar",
+          "Sidewinder F Bass 4Bar",
+          "Sidewinder Neuro Notch 4Bar",
+          "Sub Abyss Fall 4Bar",
+          "Subterranean LP24 Dive 8Bar",
+          "Tritone Tension 2Bar",
+          "VariSlope Post-P1 Abyss"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 36
+  },
+  "strike-body": {
+    "categories": [
+      {
+        "category": "Clap & Slap",
+        "presets": [
+          "Hyperpop SOPHIE Slap",
+          "Layered Neuro Clap",
+          "Soft Bounce Industrial Clap",
+          "Warehouse Rim Clap"
+        ]
+      },
+      {
+        "category": "FX & Hats",
+        "presets": [
+          "Laser Zap Perc",
+          "Pitch-Drop Impact Boom",
+          "Razor Neuro Hat"
+        ]
+      },
+      {
+        "category": "Metallic",
+        "presets": [
+          "Cyber Pipe Cowbell",
+          "Digital Wrap Cyber Rim",
+          "Glass Bell Perc",
+          "Kirchhoff Anvil Hit",
+          "Metallic Bar Gong"
+        ]
+      },
+      {
+        "category": "Snare",
+        "presets": [
+          "Halftime Brick Snare",
+          "Hollow Clank Snare",
+          "Liquid Rim Snare",
+          "Mefjus Steel Snap",
+          "Neuro Crack 185Hz",
+          "Rectifier Neuro Snare",
+          "Studio Acoustic Brass"
+        ]
+      },
+      {
+        "category": "Toms",
+        "presets": [
+          "Techno Jungle Tom",
+          "Tensioned Floor Tom",
+          "Timpani Sub Roll"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 22
+  },
+  "lineage": {
+    "categories": [
+      {
+        "category": "Halftime",
+        "presets": [
+          "Freeze Monolith",
+          "Obsidian Fog",
+          "Strata Ghost",
+          "Tectonic Drop"
+        ]
+      },
+      {
+        "category": "Neuro",
+        "presets": [
+          "12-Pole Canyon",
+          "Bode Helical Neuro",
+          "Buchla Iron Fang",
+          "Comb Resin Roller",
+          "Formant Crawler",
+          "Post-P1 Acid Growl",
+          "Rectifier Fang"
+        ]
+      },
+      {
+        "category": "Reese",
+        "presets": [
+          "Bristol Chest Roller",
+          "Heavy Detune Wall",
+          "Liquid Silk Drift",
+          "Midnight Glide",
+          "Poly Reese Horizon",
+          "Reese Stab Snap",
+          "Velvet Analog Reese"
+        ]
+      },
+      {
+        "category": "Strata",
+        "presets": [
+          "Abyss Mirror",
+          "Bode Strata Warp",
+          "Gen 3 Neuro Stack",
+          "Glass Freeze",
+          "Lo-Strata Cavern",
+          "Obsidian Crown",
+          "Octave Shimmer",
+          "Poly Strata Choir",
+          "Reverse Riptide",
+          "Stutter Slice",
+          "Tape Scrub Roller",
+          "Velvet Horizon"
+        ]
+      },
+      {
+        "category": "Sub",
+        "presets": [
+          "Pure Obsidian Anchor",
+          "Speaker-Safe Warm Sub",
+          "Strata Sub Halo",
+          "Sub Fold Boiler"
+        ]
+      },
+      {
+        "category": "Virus",
+        "presets": [
+          "Grain Choir Poly",
+          "Grain Formant Bass",
+          "HyperSaw Chili",
+          "Rate+Follow Viper",
+          "Soft Sync Velvet",
+          "TZFM Mercury Whip"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 40
+  },
+  "datum": {
+    "categories": [
+      {
+        "category": "Acoustic & Reference",
+        "presets": [
+          "Birch 22 Studio",
+          "Damped Felt",
+          "Datum Reference 50",
+          "Maple Punch 20",
+          "Phase Cal 55Hz A1"
+        ]
+      },
+      {
+        "category": "Analog Twin-T",
+        "presets": [
+          "Bridged-T Acid",
+          "Electro Zap",
+          "Overdriven 909",
+          "Tape 808 Long",
+          "Twin-T 808 Sub",
+          "Twin-T 909 Club",
+          "Warm Console T"
+        ]
+      },
+      {
+        "category": "Halftime & UKG",
+        "presets": [
+          "Broken Beat Snap",
+          "Deep Sub Drop",
+          "Dubstep Cavern",
+          "Garage Thump",
+          "Halftime Weight 41",
+          "UKG Skipper"
+        ]
+      },
+      {
+        "category": "Neurofunk",
+        "presets": [
+          "Asym Bitten",
+          "Asym Tube Neuro Thump",
+          "Chest Knock 58",
+          "Liquid Velvet",
+          "Neuro Core 52",
+          "Roller Piston",
+          "Scalpel F1",
+          "Sub-Zero Spine",
+          "Techstep Anvil"
+        ]
+      },
+      {
+        "category": "Techno & Industrial",
+        "presets": [
+          "Berlin Sub Lock",
+          "Digital Wrap Industrial Kick",
+          "Hard Schranz",
+          "Hypnotic Rumble",
+          "Industrial Fold",
+          "Minimal Micro",
+          "Rectifier Octave Stomp",
+          "Soft Bounce Gabber Punch",
+          "Warehouse Piston"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 36
+  },
+  "prism-vein": {
+    "categories": [
+      {
+        "category": "Bass",
+        "presets": [
+          "Growl Pit",
+          "Octave Down Doom",
+          "Sub Safe Fifths",
+          "Talking Reese",
+          "Tritone Razor",
+          "Yoi Wobble"
+        ]
+      },
+      {
+        "category": "Drums",
+        "presets": [
+          "Break Chords",
+          "Gated Bell Kit",
+          "Metal Toms",
+          "Tuned Hiss"
+        ]
+      },
+      {
+        "category": "Freeze",
+        "presets": [
+          "Breathing Cloud",
+          "Endless Cloud",
+          "Glass Halo",
+          "Phrygian Ice"
+        ]
+      },
+      {
+        "category": "Resonate",
+        "presets": [
+          "Carousel",
+          "Cathedral Bells",
+          "Gamelan Steel",
+          "Garage Halo",
+          "Iridescent Nines",
+          "Lydian Glass",
+          "Silk Strings"
+        ]
+      },
+      {
+        "category": "Utility",
+        "presets": ["Chord Glue", "Init"]
+      },
+      {
+        "category": "Vocode",
+        "presets": [
+          "Cross-Synth Reese",
+          "Robot Pulse",
+          "Saw Choir",
+          "Sidechain Voice",
+          "Whisper Chords"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 28
+  },
+  "ligature": {
+    "categories": [
+      {
+        "category": "Afro House",
+        "presets": ["Copper Sunrise", "Red Earth Ritual"]
+      },
+      {
+        "category": "Ambient",
+        "presets": ["Glacier Hymn"]
+      },
+      {
+        "category": "City Pop",
+        "presets": ["Harbor Lights"]
+      },
+      {
+        "category": "Deep House",
+        "presets": ["Basement Glow", "Indigo Hours"]
+      },
+      {
+        "category": "DnB",
+        "presets": ["Obsidian Drop", "Quartz Roller"]
+      },
+      {
+        "category": "Drill",
+        "presets": ["Concrete Minor"]
+      },
+      {
+        "category": "Essentials",
+        "presets": [
+          "Afro — Amapiano Log",
+          "Ambient — Warm Float",
+          "Boom-Bap — Dusty Keys",
+          "Deep House — Velvet Groove",
+          "DnB — Liquid Sunrise",
+          "Garage — UK 2-Step",
+          "House — Classic Piano",
+          "Indie — Broken Guitar",
+          "Lo-Fi — Cozy Sunday",
+          "Neo-Soul — Warm Rhodes",
+          "Nu-Disco — Funk Octave",
+          "Pop — Classic 4-Chord",
+          "Pop — Modern Dark",
+          "Synthwave — Retro Drive",
+          "Techno — Melodic Drive",
+          "Trap — Dark 808"
+        ]
+      },
+      {
+        "category": "Garage",
+        "presets": ["Neon Pivot", "Velvet Rewind"]
+      },
+      {
+        "category": "House",
+        "presets": ["Mirrorball Circle", "Sunday Hands"]
+      },
+      {
+        "category": "Liquid",
+        "presets": ["Rain on Glass", "Soft Focus"]
+      },
+      {
+        "category": "Lo-fi",
+        "presets": ["Dusty Ninths", "Tape Weather"]
+      },
+      {
+        "category": "Long Bridges",
+        "presets": [
+          "8-Bar Key Journey — Cinematic",
+          "8-Bar Line Cliché — Midnight Soul",
+          "8-Bar Middle-8 — Pop Anthem",
+          "16-Bar Breakdown — Club Build"
+        ]
+      },
+      {
+        "category": "Neo-soul",
+        "presets": ["Honey Turnaround", "Lavender Detour"]
+      },
+      {
+        "category": "Pop",
+        "presets": ["Glass Parade", "Golden Lift"]
+      },
+      {
+        "category": "Techno",
+        "presets": ["Dub Pressure"]
+      },
+      {
+        "category": "Trance",
+        "presets": ["Gated Horizon", "Pole Star"]
+      }
+    ],
+    "kind": "songs",
+    "total": 44
+  },
+  "valence": {
+    "categories": [
+      {
+        "category": "Acid",
+        "presets": [
+          "Acid Ladder Squelch",
+          "Acid Vocal Growl",
+          "Curry Screamer Acid",
+          "Dual-Notch Psy Acid",
+          "Hollow Square Acid",
+          "Rubber Self-Osc Acid",
+          "Soft-Asym 303 Overdrive",
+          "Techno Rumble Acid"
+        ]
+      },
+      {
+        "category": "Keys",
+        "presets": ["Lo-Fi Bit Organ", "Sine Fold Keys", "WavePWM Brass Poly"]
+      },
+      {
+        "category": "Leads",
+        "presets": [
+          "HyperSaw Cathedral",
+          "Split Horizon Lead",
+          "Sync Viper Lead"
+        ]
+      },
+      {
+        "category": "Neuro",
+        "presets": [
+          "Audio-Rate FM Snarl",
+          "Bode Alien Neuro",
+          "Comb Neuro Metallic",
+          "Digital Wrap Grinder",
+          "Formant Talker Neuro",
+          "Grain Complex Beast",
+          "Key-Track Riddim Crush",
+          "Laser Comb Psy Neuro",
+          "Modulo Wrap Tearout",
+          "Phase FM Ripper",
+          "Pitch-Drop Neuro Stab",
+          "Rectifier Octave Tear",
+          "Sine Fold Cyber Bass",
+          "Stagger 5 Liquid Talker",
+          "Synced Hyper-Tear",
+          "Techstep Fog Crawler",
+          "TZFM Neuro Scalpel",
+          "Vowel Crawler"
+        ]
+      },
+      {
+        "category": "Pads",
+        "presets": [
+          "Formant Choir Drift",
+          "Phaser Silk Strings",
+          "Tape Doppler Dub Pad",
+          "Velvet Analog Pad"
+        ]
+      },
+      {
+        "category": "Plucks",
+        "presets": [
+          "Comb Resin Pluck",
+          "Glass Bell Wavetable",
+          "Trance Pluck Arp"
+        ]
+      },
+      {
+        "category": "Reese",
+        "presets": [
+          "Asym Reese Monolith",
+          "Bristol Chest Reese",
+          "Chili Stomp Reese",
+          "Custom Wobble Reese",
+          "Detune Swarm Monster",
+          "Dual Notch Phased Reese",
+          "Halftime Sub Drone",
+          "Hollow Pulse Reese",
+          "HyperPulse Reese Wall",
+          "Jungle 96 Darkside",
+          "Liquid Silk Roller",
+          "Split Stereo Wall",
+          "Uni 4x LFO Swarm",
+          "Velvet Wobble Reese"
+        ]
+      },
+      {
+        "category": "Sub & 808",
+        "presets": [
+          "Clean Parabolic 808",
+          "Deep Dub Pressure",
+          "Disperser 808 Cannon",
+          "Punch Sub Bass",
+          "Sine-Fold Sub Weight",
+          "Speaker-Safe Octave Sub",
+          "Trap Glide 808",
+          "Tube Warm Club Sub"
+        ]
+      },
+      {
+        "category": "UK & Electro",
+        "presets": [
+          "Bass House Slap",
+          "Bit-Crushed Grime",
+          "Bounce UK Roller",
+          "Digital Wrap Electro",
+          "Dirty Organ Donk Bass",
+          "Electro Sync Zap",
+          "Mid-Bass Pluck Drive",
+          "Organ House Bass",
+          "Riddim Metallic Comb",
+          "UK Garage Donk",
+          "Wobble Dubstep LFO"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 72
+  },
+  "continuum": {
+    "categories": [
+      {
+        "category": "Cascade",
+        "presets": [
+          "Crystal Grain Hyperdrive",
+          "Glass Metal Alchemy",
+          "Gong Cavern Monolith",
+          "Group Delay Reese Portal",
+          "Neuro Spring Reactor",
+          "Palindrome Choir Cascade",
+          "Self Ghost Cathedral",
+          "Vocal Wood Talking Box"
+        ]
+      },
+      {
+        "category": "Corpus",
+        "presets": [
+          "Cathedral Stone Cavern",
+          "Choral Chamber Body",
+          "Dub Spring Manifold",
+          "Industrial Foley Skin",
+          "Marimba Wood Resonator",
+          "Metallic Plate Tracker",
+          "Micro Grain Shimmer",
+          "Shattered Crystal Room",
+          "Tight Foley Enhancer"
+        ]
+      },
+      {
+        "category": "Sculpt",
+        "presets": [
+          "Endless Phase Cloud",
+          "Frozen Vapor Horizon",
+          "Group Delay Prism",
+          "Palindromic Break Mirror",
+          "Peak Reorder Glitch",
+          "Reverse Conjugate Sweep",
+          "Sixteenth Time Ripple",
+          "Slow Gravity Melt",
+          "Spectral Echo Chamber"
+        ]
+      },
+      {
+        "category": "Transport",
+        "presets": [
+          "Bronze Gong Glide",
+          "Crystal Bell Ascension",
+          "Drawbar Harmonic Lock",
+          "Geodesic Choir",
+          "Liquid Brass Halo",
+          "Neuro Growl Reformer",
+          "Sidechain Bridge",
+          "Subharmonic Anchor",
+          "Tape Swarm Drift",
+          "Velvet Formant Morph"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 36
+  },
+  "bench": {
+    "categories": [
+      {
+        "category": "Breakbeat & Drums",
+        "presets": [
+          "Amen Transient Scalpel",
+          "Dispersion Kick Whip",
+          "Drum Bus Snap Bench",
+          "Jungle Break Crusher",
+          "Parallel Smash Console",
+          "Snare Wire Rattle"
+        ]
+      },
+      {
+        "category": "Chaos FM/PLL",
+        "presets": [
+          "Cross-Bus Feedback Lab",
+          "Loopback FM Reactor",
+          "Metallic Bell Forge",
+          "PLL Harmonic Glitch",
+          "SAV Metal Collision",
+          "Schumann PLL Sub Chaos"
+        ]
+      },
+      {
+        "category": "LUT Shaper Lab",
+        "presets": [
+          "Custom Tube Console",
+          "Diode Asymmetric Bark",
+          "Rectifier Octave Doubler",
+          "SineFold Harmonic Prism",
+          "Stairstep Quantizer Lab",
+          "West-Coast Fold Bench"
+        ]
+      },
+      {
+        "category": "Multiband Master",
+        "presets": [
+          "Master Glue LR4",
+          "Mid-Side Air Polish",
+          "Parallel Tape Console",
+          "STN Clean Sculptor",
+          "Sub Shield Punch Bus",
+          "Wide Club Finisher"
+        ]
+      },
+      {
+        "category": "Neuro Bass",
+        "presets": [
+          "Acid Ladder Monolith",
+          "Buchla Reese Splitter",
+          "Neuro Mid Slicer",
+          "Reese Z-Plane Furnace",
+          "Sub-Locked Growl Rack",
+          "Talking Stagger Monster"
+        ]
+      },
+      {
+        "category": "STN Surgical",
+        "presets": [
+          "Cross-Lane Echo Web",
+          "Harmonic Exciter Split",
+          "Noise Halo Shimmer",
+          "Sine Body Glaze",
+          "STN Surgical Sculpt",
+          "Transient Laser Whip"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 36
+  },
+  "conduit": {
+    "categories": [
+      {
+        "category": "Kick-Sub Phase Lock",
+        "presets": [
+          "0-Deg Kick-Sub Lock",
+          "Club 808 Phase Weld",
+          "DnB Reese Kick Anchor",
+          "Low-End Polarity Glue",
+          "Sub Duck & Lock",
+          "Techno Rumble Align"
+        ]
+      },
+      {
+        "category": "Master Bus Field",
+        "presets": [
+          "Air & Width Lift",
+          "Club Master Sub Anchor",
+          "Master Self De-Mask",
+          "Peer 1 Mix Sentinel",
+          "Warm Tape Field Glue",
+          "Wide Bus Parting Polish"
+        ]
+      },
+      {
+        "category": "Stereo Parting",
+        "presets": [
+          "Chord Curtain Part",
+          "Key Pan Orbit Shift",
+          "Mid Pocket Wide Pad",
+          "Side Ribbon Bloom",
+          "Stereo Parting Halo",
+          "Vocal Wings Center Out"
+        ]
+      },
+      {
+        "category": "STN & Drum Glue",
+        "presets": [
+          "Hi-Hat Shimmer Weave",
+          "Neuro Break Carve",
+          "Percussion Snap Glue",
+          "Self-Key Dynamic Sculpt",
+          "Snare Transient Shield",
+          "Tonal Body Hollow"
+        ]
+      },
+      {
+        "category": "Sympathetic Magnet",
+        "presets": [
+          "Bass-Kick Fusion",
+          "Glue Field Converge",
+          "Magnetic Chord Bloom",
+          "Overtone Ghost Sheen",
+          "Sub-to-Lead Resonance",
+          "Sympathetic Harmonic Weld"
+        ]
+      },
+      {
+        "category": "Vocal & Lead Pocket",
+        "presets": [
+          "Guitar Wall Parting",
+          "Lead Vocal Corridor",
+          "Presence Tunnel 2k",
+          "Rap Mid Clear",
+          "Synth Hook Frame",
+          "Whisper Air Halo"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 36
+  },
+  "diptych": {
+    "categories": [
+      {
+        "category": "Character",
+        "presets": ["Hot Ladder", "Rust Howl", "Worn Tape"]
+      },
+      {
+        "category": "Comb",
+        "presets": ["Hollow Reed", "Jet Stream", "Ping Chime", "Tuned Pipe"]
+      },
+      {
+        "category": "Follower",
+        "presets": ["Kick Duck", "Quack Pedal", "Snap Filter", "Touch Acid"]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Phase",
+        "presets": ["Barber Drift", "Detune Field", "Phase Bloom", "Twin Notch"]
+      },
+      {
+        "category": "Rhythmic",
+        "presets": [
+          "Half Wobble",
+          "Ping Shutter",
+          "Quarter Pump",
+          "Sixteenth Gate",
+          "Step Ladder"
+        ]
+      },
+      {
+        "category": "Stereo",
+        "presets": ["Centre Drive", "Halo Sides", "Side Lift", "Split Decks"]
+      },
+      {
+        "category": "Sweeps",
+        "presets": ["Booth Sweep", "Glass Riser", "Radio Dial", "Slow Tide"]
+      },
+      {
+        "category": "Vowel",
+        "presets": ["Jaw Talk", "Loud Mouth", "Sung Note", "Twin Choir"]
+      }
+    ],
+    "kind": "presets",
+    "total": 33
+  },
+  "aperture": {
+    "categories": [
+      {
+        "category": "Chambers",
+        "presets": [
+          "Club Plate",
+          "Concrete Stairwell",
+          "Dry Rim Halo",
+          "Neuro Snare Room",
+          "Sub-Safe Hall",
+          "Tight Drum Booth",
+          "Wood Studio"
+        ]
+      },
+      {
+        "category": "Doppler",
+        "presets": [
+          "Breathing Vault",
+          "Elastic Hall",
+          "Pendulum Pitch",
+          "Swoop Chamber",
+          "Tidal Room",
+          "Wall Collapse",
+          "Warp Tunnel"
+        ]
+      },
+      {
+        "category": "Experimental",
+        "presets": [
+          "Drive Feedback",
+          "Dub Slap Matrix",
+          "Frozen Crystal",
+          "Kronecker Multi-Tap",
+          "Metallic Slit",
+          "Sidechain Cloud",
+          "Void Gate"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Shimmer",
+        "presets": [
+          "Choral Fifths",
+          "Glass Bloom",
+          "Harmonic Halo",
+          "Nonlinear Cathedral",
+          "Octave Dust",
+          "Saturated Choir",
+          "Sub-Octave Abyss"
+        ]
+      },
+      {
+        "category": "Suction",
+        "presets": [
+          "Autonomic Suction",
+          "Burial Fishbone",
+          "Dark Swell",
+          "Ghost Snare Pull",
+          "Half-Bar Inhale",
+          "Photek Rim Gate",
+          "Reverse Vacuum"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 36
+  }
+}

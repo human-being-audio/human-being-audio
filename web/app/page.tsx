@@ -12,6 +12,7 @@ import {
   STUDIO,
 } from "../lib/catalog.ts";
 import { changelogPath } from "../lib/changelog.ts";
+import { PICKER_GUIDE } from "../lib/guide.ts";
 import { PRODUCT_MEDIA } from "../lib/media.ts";
 import { PRODUCT_IMAGES } from "../lib/product-images.ts";
 import type { ProductRelease } from "../lib/releases.ts";
@@ -156,6 +157,9 @@ const Page = async () => {
                 </label>
               ))}
             </fieldset>
+            <a className="btn btn--quiet" href="#guide">
+              Which one should I get? ↓
+            </a>
           </div>
           {unavailable && (
             <p>
@@ -221,6 +225,52 @@ const Page = async () => {
                 <span className="mono muted" data-window-kind="" />
               </p>
             </div>
+          </div>
+        </div>
+      </section>
+      <section aria-labelledby="guide-title" className="section" id="guide">
+        <div className="wrap picker">
+          <div className="section__head">
+            <h2 id="guide-title">Which one should I get?</h2>
+            <p className="muted">
+              A quick guide by what you want to make — free plug-ins included.
+            </p>
+          </div>
+          <div className="picker-grid">
+            {PICKER_GUIDE.map((group) => (
+              <section
+                aria-labelledby={`guide-${group.id}`}
+                className="picker-card"
+                key={group.id}
+              >
+                <header className="picker-card__head">
+                  <h3 id={`guide-${group.id}`}>{group.title}</h3>
+                  <p className="muted">{group.summary}</p>
+                </header>
+                {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles -- globals.css resets list-style via [role="list"] for Safari VoiceOver */}
+                <ul className="picker-list" role="list">
+                  {group.picks.map(({ slug, why }) => {
+                    const product = PRODUCTS_BY_SLUG[slug];
+                    return (
+                      <li key={slug} style={hueStyle(product.hue)}>
+                        <Link className="picker-item" href={pluginPath(slug)}>
+                          <span className="picker-item__head">
+                            <FormGlyph form={product.form} />
+                            <b>{product.name}</b>
+                            <span className="picker-item__price mono muted">
+                              {product.tier === "free"
+                                ? "Free"
+                                : formatPrice(priceOf(slug))}
+                            </span>
+                          </span>
+                          <span className="picker-item__why muted">{why}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
           </div>
         </div>
       </section>

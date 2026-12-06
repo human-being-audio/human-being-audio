@@ -1,0 +1,124 @@
+import type { ProductSlug } from "./catalog.ts";
+
+export interface PickerEntry {
+  readonly slug: ProductSlug;
+  readonly why: string;
+}
+
+export interface PickerGroup {
+  readonly id: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly picks: readonly PickerEntry[];
+}
+
+// Plain-English starting points for newcomers choosing among the studio's plug-ins.
+// web/tests/presets.test.ts verifies that every product in studio.json appears here.
+export const PICKER_GUIDE: readonly PickerGroup[] = [
+  {
+    id: "bass",
+    picks: [
+      {
+        slug: "tract-form",
+        why: "Heavy, moving neuro basslines with a rock-solid sub that translates cleanly on club systems.",
+      },
+      {
+        slug: "lineage",
+        why: "Wide, detuned Reese basses that layer and stack cleanly without smearing the low end.",
+      },
+      {
+        slug: "valence",
+        why: "Versatile polyphonic synth covering deep subs, acid lines, chords, leads and pads in one instrument.",
+      },
+    ],
+    summary: "Weighty low end, moving Reese lines and polyphonic synth bass.",
+    title: "For bass",
+  },
+  {
+    id: "drums",
+    picks: [
+      {
+        slug: "datum",
+        why: "Free kick synth from tight 808s to club thump, phase-aligned to sit cleanly with your bass.",
+      },
+      {
+        slug: "strike-body",
+        why: "Snares, claps, rims, toms and metallic hits synthesized from scratch with zero sample hunting.",
+      },
+      {
+        slug: "cutline",
+        why: "Eight-lane drum sequencer for programming breaks, fills and live beat variations.",
+      },
+      {
+        slug: "livecut-redux",
+        why: "Free beat slicer: drop it on any drum loop to stutter, roll, ratchet and re-edit breaks live.",
+      },
+    ],
+    summary:
+      "Kick and snare design, pattern sequencing and live break slicing.",
+    title: "For drums & rhythm",
+  },
+  {
+    id: "chords",
+    picks: [
+      {
+        slug: "ligature",
+        why: "Generates chord progressions, basslines, arps and melodies when you want harmonic ideas fast.",
+      },
+      {
+        slug: "torus-glide",
+        why: "Endless rising or falling pitch illusions and smooth polyphonic chord bends.",
+      },
+      {
+        slug: "valence",
+        why: "Go-to polyphonic synth for stacked supersaws, lush pads, keys and stabs.",
+      },
+    ],
+    summary: "Progressions, voice-led harmonies, bends and polyphonic pads.",
+    title: "For chords & harmony",
+  },
+  {
+    id: "sound-design",
+    picks: [
+      {
+        slug: "pole-field",
+        why: "Free morphing vowel and resonant filter for turning static audio into talking, twisting textures.",
+      },
+      {
+        slug: "diptych",
+        why: "Dual multi-mode filter in series, parallel, stereo or mid/side for sweeps, motion and tone shaping.",
+      },
+      {
+        slug: "prism-vein",
+        why: "Turns drums, noise or vocals into tuned chords, ringing combs and frozen harmonic drones.",
+      },
+      {
+        slug: "continuum",
+        why: "Morphs one sound's character into another, stretches time and sculpts evolving textures.",
+      },
+    ],
+    summary:
+      "Talking filters, harmonic resonators and spectral transformations.",
+    title: "For sound design & colour",
+  },
+  {
+    id: "mixing",
+    picks: [
+      {
+        slug: "bench",
+        why: "Splits any sound into transient, tonal and noise layers with drawable saturation and multiband control.",
+      },
+      {
+        slug: "conduit",
+        why: "Carves space automatically between competing tracks — kick vs bass, vocals vs synths — across a mix.",
+      },
+      {
+        slug: "aperture",
+        why: "Playable reverb for tight rooms, sweeping reverse swells and lush, sub-safe shimmer tails.",
+      },
+    ],
+    summary:
+      "Multiband shaping, automatic track separation and playable reverb.",
+    title: "For mixing & space",
+  },
+];

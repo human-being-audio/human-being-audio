@@ -152,19 +152,33 @@ class PlanTests(Planned):
 class MacInstallerTests(Planned):
     def test_distribution_shows_one_preselected_checkbox_per_plug_in(self):
         root = ET.fromstring(bundle.distribution(self.manifest))
+        self.assertEqual(root.get("minSpecVersion"), "2")
         self.assertEqual(root.find("options").get("customize"), "always")
+        os_version = root.find("volume-check/allowed-os-versions/os-version")
+        self.assertIsNotNone(os_version)
+        self.assertEqual(os_version.get("min"), release.macos_min_version())
         self.assertEqual([line.get("choice") for line in root.find("choices-outline")], PAID)
         choices = {choice.get("id"): choice for choice in root.findall("choice")}
-        self.assertEqual(list(choices), PAID)
+        expected_ids = []
         for item in self.manifest["products"]:
-            choice = choices[item["slug"]]
+            slug = item["slug"]
+            expected_ids.append(slug)
+            choice = choices[slug]
             self.assertEqual((choice.get("visible"), choice.get("start_selected"), choice.get("title")),
                              ("true", "true", item["name"]))
             self.assertIn(item["version"], choice.get("description"))
-            self.assertEqual([ref.get("id") for ref in choice.findall("pkg-ref")],
-                             [identifier for identifier, _ in release.mac_packages(item["slug"], item["bundle"], item["plugins"])])
             for companion in item["plugins"][1:]:
                 self.assertIn(companion["name"], choice.get("description"))
+            collected = [ref.get("id") for ref in choice.findall("pkg-ref")]
+            for component, _, _, _ in release.mac_format_groups(item["plugins"]):
+                sub_id = f"{slug}-{component}"
+                expected_ids.append(sub_id)
+                sub = choices[sub_id]
+                self.assertEqual((sub.get("visible"), sub.get("start_selected")), ("true", "true"))
+                collected += [ref.get("id") for ref in sub.findall("pkg-ref")]
+            self.assertEqual(set(collected),
+                             {identifier for identifier, _ in release.mac_packages(slug, item["bundle"], item["plugins"])})
+        self.assertEqual(list(choices), expected_ids)
 
     def test_every_component_package_is_referenced_once_with_its_file_and_version(self):
         root = ET.fromstring(bundle.distribution(self.manifest))
@@ -236,7 +250,7 @@ class MacInstallerTests(Planned):
             root = ET.parse(directory / "distribution.xml").getroot()
             self.assertEqual(root.findtext("title"), f"All Plugins {release.EDITION} · {release.STUDIO['publisher']}")
             self.assertEqual(root.find("welcome").get("file"), "welcome.html")
-            self.assertEqual(len(root.findall("choice")), len(PAID))
+            self.assertEqual(len(root.findall("choice")), len(PAID) * (1 + len(release.MAC_FORMAT_CHOICES)))
             html = (directory / "resources/welcome.html").read_text()
             self.assertIn(self.manifest["version"], html)
             for item in self.manifest["products"]:

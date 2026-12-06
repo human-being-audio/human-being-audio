@@ -38,17 +38,28 @@ const AU_TYPE: Record<ProductFamily, string> = {
   midi: "Audio Unit MIDI FX",
 };
 
+const companionNames = (slug: Product["slug"]): string[] => {
+  const entry = STUDIO.products[slug];
+  if (!("companions" in entry)) {
+    return [];
+  }
+  return Object.values(entry.companions).map((companion) => companion.name);
+};
+
 interface InstallNotesProps {
   product?: Pick<Product, "family" | "name" | "slug">;
 }
 
 // The same notes on the home page (#install) and under every plug-in's downloads. `product`
-// narrows the macOS note to that plug-in's Audio Unit type.
+// narrows the macOS note to that plug-in's Audio Unit type and exact uninstall bundle paths.
 const InstallNotes = ({ product }: InstallNotesProps) => {
   const auType =
     product === undefined
       ? `Audio Unit (Music Effect for ${names("effect")}, MIDI FX for ${names("midi")})`
       : AU_TYPE[product.family];
+  const companions = product === undefined ? [] : companionNames(product.slug);
+  const bundleNames =
+    product === undefined ? [] : [product.name, ...companions];
   return (
     <div className="faq">
       <details>
@@ -57,12 +68,44 @@ const InstallNotes = ({ product }: InstallNotesProps) => {
           <p>
             Close your host and open the signed, notarized PKG. It installs the{" "}
             {auType} and the VST3 in the system Audio Plug-Ins folder and the
-            standalone in Applications.{" "}
+            standalone in Applications — click Customize on the Installation
+            Type screen to pick formats.{" "}
             {product === undefined
               ? `All ${spell(PRODUCTS.length)} plugins require ${MACOS} and contain`
               : `${product.name} requires ${MACOS} and contains`}{" "}
             universal Apple Silicon and Intel binaries.
           </p>
+          {product === undefined ? (
+            <p>
+              To uninstall a plug-in, quit your host and remove its bundles from{" "}
+              <code>/Library/Audio/Plug-Ins/Components</code>,{" "}
+              <code>/Library/Audio/Plug-Ins/VST3</code>,{" "}
+              <code>/Applications</code> and{" "}
+              <code>/Library/Application Support/Human Being Audio</code>.
+            </p>
+          ) : (
+            <p>
+              To uninstall, quit your host and move{" "}
+              {bundleNames.map((name) => (
+                <span key={`${name}-au`}>
+                  <code>
+                    /Library/Audio/Plug-Ins/Components/{name}.component
+                  </code>
+                  ,{" "}
+                </span>
+              ))}
+              {bundleNames.map((name) => (
+                <span key={`${name}-vst3`}>
+                  <code>/Library/Audio/Plug-Ins/VST3/{name}.vst3</code>,{" "}
+                </span>
+              ))}
+              <code>/Applications/{product.name}.app</code> and{" "}
+              <code>
+                /Library/Application Support/Human Being Audio/{product.name}
+              </code>{" "}
+              to the Trash.
+            </p>
+          )}
           {(product === undefined || product.slug === "tract-form") && (
             <p>
               If Tract Form still shows the old publisher, quit your host. In{" "}
