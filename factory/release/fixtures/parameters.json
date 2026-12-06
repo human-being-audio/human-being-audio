@@ -63,6 +63,10 @@
     "shape": 0.78,
     "shimmer": 0.64
   },
+  "crestline": {
+    "dispersion": 0.72,
+    "depth": 0.64
+  },
   "ligature-link": {
     "part": 0.6666667,
     "link_group": 0.6666667,
