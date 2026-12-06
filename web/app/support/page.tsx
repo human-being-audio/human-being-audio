@@ -92,9 +92,11 @@ const SupportPage = () => (
         <section aria-labelledby="updates-title" id="updates">
           <h2 id="updates-title">Updates</h2>
           <p>
-            New versions appear in your order when they are released, and the
-            earlier ones stay. File names carry the version: download the newest
-            and install it over the old one. The{" "}
+            New versions appear at the top of your order when they are released.
+            The version before the newest stays listed below it, and older ones
+            are taken off the list. File names carry the version: download the
+            newest and install it over the old one. Need an older one? Email{" "}
+            <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. The{" "}
             <Link href="/#notes">release notes</Link> say what changed.
           </p>
         </section>
