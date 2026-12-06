@@ -1,7 +1,9 @@
-add_executable(dp-core-tests core/CoreTests.cpp)
+add_executable(dp-core-tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(dp-core-tests)
 target_link_libraries(dp-core-tests PRIVATE dp_core Catch2::Catch2WithMain dp_warnings)
-target_compile_definitions(dp-core-tests PRIVATE DP_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
+# The website's manual lists the reference; the test generates it from the table and compares.
+target_compile_definitions(dp-core-tests PRIVATE DP_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
+    DP_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(dp-core-tests DISCOVERY_MODE PRE_TEST)
 
 # The shared filters' tests also run here: the modules job builds them only on Linux, so this is where they meet

@@ -1,0 +1,47 @@
+#include "cl/params.h"
+
+#include <hba/core/param_reference.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+
+namespace {
+
+// The station or page each parameter is on (ui/src/stage.cpp, ui/src/deck.cpp): the table's group, with the fill
+// on the Fill page, the pad's CC rate on Output, and each Motion modulator on its own page.
+std::string sectionOf(const cl::ParamSpec& spec, std::size_t) {
+    using cl::ParamGroup;
+    switch (spec.group) {
+    case ParamGroup::macros:
+        return "Macros";
+    case ParamGroup::groove:
+        if (spec.key == "fillEvery" || spec.key == "fillNow")
+            return "Fill";
+        return "Groove";
+    case ParamGroup::slicer:
+        return "Slicer";
+    case ParamGroup::pad:
+        if (spec.key == "ccThinMs")
+            return "Output";
+        return "Play";
+    case ParamGroup::sound:
+        return "Output";
+    case ParamGroup::motion1:
+        return "Motion 1";
+    case ParamGroup::motion2:
+        return "Motion 2";
+    }
+    return {};
+}
+
+} // namespace
+
+TEST_CASE("The parameter reference matches the table", "[reference]") {
+    const std::string json = hba::core::parameterReferenceJson(
+        "cutline", cl::kParams, [](const cl::ParamSpec& spec, float value) { return cl::formatValue(spec, value); },
+        sectionOf);
+    const std::string problem = hba::core::checkParameterReference(CL_PARAMETER_REFERENCE, "cutline", json);
+    INFO(problem);
+    CHECK(problem.empty());
+}

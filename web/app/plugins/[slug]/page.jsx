@@ -5,6 +5,7 @@ import { ViewTransition } from "react";
 import { PLATFORMS, PRODUCTS, PRODUCTS_BY_SLUG, PRODUCT_SLUGS, STUDIO } from "../../../lib/catalog.mjs";
 import { PRODUCT_MEDIA } from "../../../lib/media.mjs";
 import { PRODUCT_IMAGES } from "../../../lib/productImages.mjs";
+import { manualPath } from "../../../lib/manuals.mjs";
 import { readReleasesForPage } from "../../../lib/releases.mjs";
 import { BUNDLE, EDITION, formatPrice, nameOf, priceOf, productOffer, sellsHere } from "../../../lib/store.mjs";
 import { breadcrumbJsonLd, pluginPath, productJsonLd } from "../../../lib/structuredData.mjs";
@@ -156,6 +157,9 @@ export default async function PluginPage({ params }) {
             <InstallNotes product={product} />
           </div>
           <ul className="product-links" role="list">
+            <li>
+              <Link href={manualPath(slug)}>User manual and parameter reference →</Link>
+            </li>
             <li>
               <a href={`${STUDIO.repository}/tree/main/products/${slug}`}>Source and build instructions ↗</a>
             </li>

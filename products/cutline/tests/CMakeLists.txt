@@ -1,9 +1,11 @@
-add_executable(cl-core-tests core/CoreTests.cpp core/GrooveTests.cpp core/GrooveJsonTests.cpp core/PresetTests.cpp core/FactoryPresetTests.cpp core/VaryTests.cpp)
+add_executable(cl-core-tests core/CoreTests.cpp core/GrooveTests.cpp core/GrooveJsonTests.cpp core/PresetTests.cpp core/FactoryPresetTests.cpp core/VaryTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(cl-core-tests)
 target_link_libraries(cl-core-tests PRIVATE cl_core Catch2::Catch2WithMain cl_warnings)
+# The website's manual lists the reference; the test generates it from the table and compares.
 target_compile_definitions(cl-core-tests PRIVATE
     CL_PATTERNS_DIR="${PROJECT_SOURCE_DIR}/patterns"
-    CL_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets")
+    CL_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets"
+    CL_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(cl-core-tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(cl-engine-tests

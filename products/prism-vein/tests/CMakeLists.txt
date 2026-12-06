@@ -1,8 +1,10 @@
-add_executable(pv_core_tests CoreTests.cpp)
+add_executable(pv_core_tests CoreTests.cpp ParameterReferenceTests.cpp)
 hba_build_for_host_only(pv_core_tests)
 target_compile_features(pv_core_tests PRIVATE cxx_std_20)
 target_link_libraries(pv_core_tests PRIVATE pv_core Catch2::Catch2WithMain pv_warnings)
-target_compile_definitions(pv_core_tests PRIVATE PV_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
+# The website's manual lists the reference; the test generates it from the table and compares.
+target_compile_definitions(pv_core_tests PRIVATE PV_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
+    PV_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(pv_core_tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(pv_brand_tests BrandTests.cpp)

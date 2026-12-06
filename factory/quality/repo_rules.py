@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import posixpath
 import re
 import subprocess
@@ -196,3 +197,36 @@ def dangling_citations(files: Collection[str], root: Path = ROOT) -> list[str]:
             if not citation_resolves(token, guide, known):
                 hits.append(f"{guide}:{line}: {token}")
     return hits
+
+
+def studio_products(root: Path = ROOT) -> list[str]:
+    return list(json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"])
+
+
+def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """What keeps each product's web manual from listing a parameter reference its tests generate from its
+    parameter table: products/<slug>/docs/parameters.json, and a built test that calls
+    hba::core::checkParameterReference."""
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/"
+        reference = f"{prefix}docs/parameters.json"
+        if reference not in files:
+            gaps.append(f"{slug}: no {reference}")
+        else:
+            try:
+                data = json.loads((root / reference).read_text(encoding="utf-8"))
+            except (OSError, ValueError) as error:
+                gaps.append(f"{slug}: {reference} does not read as JSON ({error})")
+            else:
+                if data.get("product") != slug or not data.get("parameters"):
+                    gaps.append(f"{slug}: {reference} names another product or lists no parameters")
+        tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
+                 and "checkParameterReference" in (root / path).read_text(encoding="utf-8", errors="replace")]
+        if not tests:
+            gaps.append(f"{slug}: no test under {prefix}tests compares {reference} with the table")
+        builds = "\n".join((root / path).read_text(encoding="utf-8", errors="replace") for path in sorted(files)
+                           if path.startswith(prefix) and path.endswith("CMakeLists.txt"))
+        gaps += [f"{slug}: no CMakeLists.txt builds {path}" for path in tests
+                 if posixpath.basename(path) not in builds]
+    return gaps
