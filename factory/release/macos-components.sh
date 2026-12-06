@@ -80,17 +80,10 @@ package() {
 }
 
 mkdir -p "$packages"
-# Installer runs a package's scripts whenever it installs that package, so the first one (VST3)
-# carries Livecut Redux's preinstall script, which removes old copies of all its bundles.
 # A standalone gets the audio-input entitlement when it processes live input: when its Info.plist asks for the
 # microphone, which JUCE writes for MICROPHONE_PERMISSION_ENABLED (every effect sets it; test_bundle.py checks).
-scripts=()
-if [[ $PRODUCT == livecut-redux ]]; then
-    scripts=(--scripts "$product_dir/packaging/macos/scripts")
-fi
 while IFS=$'\t' read -r -u 3 key name identifier formats; do
-    package "$artefacts/VST3/$name.vst3" "/Library/Audio/Plug-Ins/VST3" "$key" "$identifier" vst3 "" ${scripts[@]+"${scripts[@]}"}
-    scripts=()
+    package "$artefacts/VST3/$name.vst3" "/Library/Audio/Plug-Ins/VST3" "$key" "$identifier" vst3 ""
     package "$artefacts/AU/$name.component" "/Library/Audio/Plug-Ins/Components" "$key" "$identifier" au ""
     if [[ ,$formats, == *,Standalone,* ]]; then
         entitlements=""
@@ -102,5 +95,12 @@ while IFS=$'\t' read -r -u 3 key name identifier formats; do
 done 3< <(python3 "$repo/factory/release/release.py" plugins "$PRODUCT")
 mkdir "$work/notices"
 cp "$notices/"{LICENSE,README.md} "$work/notices/"
+# Attach Livecut Redux's migration preinstall script to the always-installed notices package so
+# AU-only or Standalone-only Customize installs still remove conflicting older Livecut bundles.
+scripts=()
+if [[ $PRODUCT == livecut-redux ]]; then
+    scripts=(--scripts "$product_dir/packaging/macos/scripts")
+fi
 pkgbuild --root "$work/notices" --identifier "$BUNDLE.notices" --version "$version" \
-    --install-location "/Library/Application Support/Human Being Audio/$NAME" "$packages/$PRODUCT-notices.pkg"
+    --install-location "/Library/Application Support/Human Being Audio/$NAME" \
+    ${scripts[@]+"${scripts[@]}"} "$packages/$PRODUCT-notices.pkg"

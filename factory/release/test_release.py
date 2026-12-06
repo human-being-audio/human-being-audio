@@ -373,6 +373,10 @@ class InstallerPluginTests(unittest.TestCase):
             release.main(["mac-distribution", "tract-form"])
         self.assertIn("<allowed-os-versions>", out.getvalue())
 
+        components = (release.HERE / "macos-components.sh").read_text()
+        self.assertIn('${scripts[@]+"${scripts[@]}"} "$packages/$PRODUCT-notices.pkg"', components)
+        self.assertNotIn('vst3 "" ${scripts[@]+"${scripts[@]}"}', components)
+
     def test_every_packager_and_check_takes_the_plug_ins_from_release_py(self):
         # Each holds or checks every plug-in only by reading the list; naming $NAME's bundle alone would leave out the
         # companions.
