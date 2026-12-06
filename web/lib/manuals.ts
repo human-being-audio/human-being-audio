@@ -15,7 +15,10 @@ import torusGlide from "../../products/torus-glide/docs/parameters.json" with { 
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
 import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
+import cutlineManual from "./manuals/cutline.ts";
 import datumManual from "./manuals/datum.ts";
+import diptychManual from "./manuals/diptych.ts";
+import ligatureManual from "./manuals/ligature.ts";
 import tractFormManual from "./manuals/tract-form.ts";
 import { pluginPath } from "./structured-data.ts";
 
@@ -139,7 +142,10 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
 // The products whose manual text is written: a quick start, each page explained and every parameter described.
 // The others show the shared sections and the generated reference.
 export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
+  cutline: cutlineManual,
   datum: datumManual,
+  diptych: diptychManual,
+  ligature: ligatureManual,
   "tract-form": tractFormManual,
 };
 
