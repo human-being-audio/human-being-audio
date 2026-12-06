@@ -139,8 +139,9 @@ def stale(releases, version, delivered_version=None, delivered_manifest=None, ta
           edition=release.EDITION):
     """Whether to build and deliver bundle `version` now, and why: only when a product's newest
     published release is not the one the newest delivered bundle holds. `taken` holds the versions
-    of the bundles the store lists. A bundle under a version the store or the archive already holds
-    would list two different files under one name, so it waits for the next day's version."""
+    of the bundles the store lists: the archive keeps a bundle before the store gets it, so an archived
+    bundle the store lacks was never delivered. A bundle under a version the store or the archive
+    already holds would list two different files under one name, so it waits for the next day's version."""
     chosen, _ = latest(releases, allow_unreleased, edition)
     if delivered_manifest is None:
         changed = (["The installer archive holds no record of the newest delivered bundle"]
@@ -155,6 +156,8 @@ def stale(releases, version, delivered_version=None, delivered_manifest=None, ta
             elif held[slug]["tag"] != tag:
                 changed.append(f"{name} {held[slug]['version']} is now {now}")
         changed += [f"{held[slug]['name']} has no published release now" for slug in held if slug not in chosen]
+        if delivered_version not in taken:
+            changed.insert(0, f"{title(edition)} {delivered_version} is archived but not in the store")
     newest = f"{title(edition)} {delivered_version}" if delivered_version else title(edition)
     if not changed:
         return False, f"{newest} holds every paid product's newest release."

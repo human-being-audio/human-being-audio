@@ -412,6 +412,12 @@ class CurrentTests(Planned):
         self.assertTrue(due)
         self.assertIn(f"{release.PRODUCTS[PAID[0]]['name']} has no published release now", reason)
 
+    def test_a_bundle_archived_but_missing_from_the_store_is_delivered_again(self):
+        # The deliver job archives before it uploads, so a failed upload leaves an archive ahead of the store.
+        due, reason = bundle.stale(self.releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.1"])
+        self.assertTrue(due)
+        self.assertIn("2026.12.2 is archived but not in the store", reason)
+
     def test_without_a_record_it_delivers_unless_the_days_version_is_taken(self):
         self.assertTrue(bundle.stale(self.releases, "2026.12.3")[0])
         self.assertTrue(bundle.stale(self.releases, "2026.12.3", "2026.12.2")[0])
@@ -537,12 +543,15 @@ class WorkflowTests(unittest.TestCase):
         jobs = {match[1]: match[2] for match in re.finditer(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)",
                                                             text[text.index("\njobs:\n"):])}
         current = jobs["current"]
+        self.assertNotRegex(current, r"(?m)^    if:", "A skipped `current` job would skip every build job "
+                            "downstream of it on a dispatch: let it run, and decide in its steps")
         self.assertIn("if: github.event_name == 'schedule'", current, todo)
+        self.assertIn('echo "stale=true" >> "$GITHUB_OUTPUT"', current, todo)
         for use in ("bash factory/release/delivered-bundle.sh", "python3 factory/release/store.py bundle-versions",
                     "python3 factory/release/bundle.py stale", 'echo "stale=$stale" >> "$GITHUB_OUTPUT"'):
             self.assertIn(use, current, todo)
         self.assertIn("needs: current", jobs["plan"], todo)
-        self.assertIn("needs.current.outputs.stale == 'true'", jobs["plan"], todo)
+        self.assertIn("if: needs.current.outputs.stale == 'true'", jobs["plan"], todo)
         self.assertIn("needs.current.outputs.version", jobs["plan"], todo)
         self.assertIn("if: github.event_name == 'schedule' || inputs.deliver", jobs["deliver"], todo)
         for name in ("macos", "windows", "linux", "payload"):

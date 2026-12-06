@@ -52,8 +52,9 @@ env:
 jobs:
   # The nightly run goes on only when the newest delivered bundle is behind a paid release. It leaves out
   # a paid product with no published release yet, which joins the bundle the night after its release.
+  # A dispatch always goes on. The job runs either way: a skipped job skips every job downstream of it,
+  # even past a job that overrides that with its own condition.
   current:
-    if: github.event_name == 'schedule'
     environment: release
     # It reads a Polar benefit: see publish.yml.
     concurrency:
@@ -64,15 +65,21 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
-      stale: ${{ steps.compare.outputs.stale }}
+      stale: ${{ steps.compare.outputs.stale || steps.dispatch.outputs.stale }}
       version: ${{ steps.compare.outputs.version }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Build what the dispatch asks for
+        if: github.event_name != 'schedule'
+        run: echo "stale=true" >> "$GITHUB_OUTPUT"
+        id: dispatch
       - uses: actions/checkout@v7
+        if: github.event_name == 'schedule'
         with:
           persist-credentials: false
       - name: Compare the newest paid releases with the newest delivered bundle
+        if: github.event_name == 'schedule'
         id: compare
         env:
           INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
@@ -96,7 +103,7 @@ jobs:
 
   plan:
     needs: current
-    if: ${{ !cancelled() && (needs.current.result == 'skipped' || needs.current.outputs.stale == 'true') }}
+    if: needs.current.outputs.stale == 'true'
     permissions:
       contents: write
     runs-on: ubuntu-26.04
