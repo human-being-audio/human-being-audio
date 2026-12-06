@@ -792,7 +792,8 @@ std::string mappingTitle(const Context& context) {
 } // namespace
 
 std::unique_ptr<Panel> makeResponsesPage(Context& context) {
-    auto page = std::make_unique<Page>(context, "MOTION  \xc2\xb7  RESPONSES", [&context] { return mappingTitle(context); });
+    auto page =
+        std::make_unique<Page>(context, "MOTION  \xc2\xb7  RESPONSES", [&context] { return mappingTitle(context); });
     auto& editor = page->own<MappingEditor>(context);
     page->onLayout = [&view = *page, &editor] { editor.setBounds(0.0f, 0.0f, view.width(), view.height()); };
     return page;
