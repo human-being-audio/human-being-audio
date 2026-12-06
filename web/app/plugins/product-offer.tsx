@@ -80,6 +80,7 @@ export const ProductOffer = ({
         {release !== undefined && ` ${release.version}`}
       </h2>
       <div className="studio-actions">
+        {/* The release check (web/release/downloads.spec.ts) finds this link by its label. */}
         {buy !== null && product.tier === "paid" && (
           <a
             className="btn btn--primary"
