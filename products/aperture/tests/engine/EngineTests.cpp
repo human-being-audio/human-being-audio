@@ -358,3 +358,33 @@ TEST_CASE("Engine tailSeconds covers the real -90 dBFS ring and reports infinity
         measurePastTail(p);
     }
 }
+
+TEST_CASE("Dry Mono Sub Shield sums flat within 0.05 dB at the LR4 crossover with zero phase notch",
+          "[engine][truth]") {
+    constexpr double kSr = 48000.0;
+    constexpr double kCrossHz = 120.0;
+    ap::Engine eng;
+    eng.prepare(kSr, 256);
+
+    ap::Params p = ap::Params::defaults();
+    p[ap::ParamId::mix] = 0.0f;
+    p[ap::ParamId::subLock] = 1.0f;
+    p[ap::ParamId::lowCut] = static_cast<float>(kCrossHz);
+    p[ap::ParamId::limit] = 0.0f;
+
+    const int n = 16384;
+    std::vector<float> l(static_cast<std::size_t>(n)), r(static_cast<std::size_t>(n));
+    for (int i = 0; i < n; ++i) {
+        const float s = 0.5f * std::sin(2.0f * 3.14159265f * static_cast<float>(kCrossHz) * static_cast<float>(i) /
+                                        static_cast<float>(kSr));
+        l[static_cast<std::size_t>(i)] = r[static_cast<std::size_t>(i)] = s;
+    }
+    const double inRms = rmsOf(l, r, 4096, n);
+    const ap::Transport tr{120.0, 0.0, true};
+    for (int pos = 0; pos < n; pos += 256)
+        eng.process(p, tr, l.data() + pos, r.data() + pos, 256);
+    const double outRms = rmsOf(l, r, 4096, n);
+    const double errDb = 20.0 * std::log10(std::max(outRms, 1.0e-9) / std::max(inRms, 1.0e-9));
+    CAPTURE(errDb);
+    CHECK(std::abs(errDb) < 0.05);
+}

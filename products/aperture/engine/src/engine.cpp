@@ -94,7 +94,6 @@ struct Engine::Impl {
 
     // Input/sidechain guardrails & follower
     std::array<hba::dsp::Lr4Split, 2> subSplit{};
-    std::array<hba::dsp::Lr4Allpass, 2> drySubMatch{};
     hba::dsp::TransientSplit transientSplit{};
     double envFollower = 0.0;
 
@@ -123,6 +122,8 @@ struct Engine::Impl {
     double lfoStepSin = 0.0;
     std::array<internal::DualHannPitchShifter, 2> shimmerShift{};
     std::array<hba::dsp::SvfState, 2> shimmerLp{};
+    bool shimmerActive = false;
+    std::size_t dvnStereoOffset = 2u;
     hba::dsp::PassiveEnergyTank energyTank{};
     double shimmerLpHz = 11500.0;
     hba::dsp::SvfCoefs shimmerLpC{};
@@ -217,6 +218,7 @@ struct Engine::Impl {
             fdnDelay[i].prepare(static_cast<std::size_t>(std::ceil(maxSec * sr)) + 32u);
         }
         // Mutually prime Hann windows + quadrature initial phase offset for decorrelated stereo shimmer.
+        dvnStereoOffset = std::max<std::size_t>(1u, static_cast<std::size_t>(std::llround(sr / 24000.0)));
         shimmerShift[0].prepare(sr, 64.0, 0.0);
         shimmerShift[1].prepare(sr, 73.0, 0.25);
         shimmerLpC = hba::dsp::butterworth(std::min(shimmerLpHz, 0.42 * sr), sr);
@@ -247,8 +249,6 @@ struct Engine::Impl {
 
         for (auto& s : subSplit)
             s.reset();
-        for (auto& a : drySubMatch)
-            a.reset();
         transientSplit.reset();
         envFollower = 0.0;
 
@@ -277,6 +277,7 @@ struct Engine::Impl {
             sh.reset();
         for (auto& lp : shimmerLp)
             lp.reset();
+        shimmerActive = false;
         energyTank.reset();
         tone.reset();
         limiter.reset();
@@ -327,8 +328,8 @@ struct Engine::Impl {
                 std::max<std::size_t>(1u, std::min<std::size_t>(static_cast<std::size_t>(std::llround(widthF)),
                                                                 ringMask > 4u ? ringMask - 4u : 1u));
             const double delayF = pulse.normTime * lenSamples;
-            const std::size_t d0 = std::min<std::size_t>(static_cast<std::size_t>(std::llround(delayF)),
-                                                         ringMask > w0 + 4u ? ringMask - w0 - 4u : 0u);
+            const std::size_t maxD0 = ringMask > w0 + dvnStereoOffset + 4u ? ringMask - w0 - dvnStereoOffset - 4u : 0u;
+            const std::size_t d0 = std::min<std::size_t>(static_cast<std::size_t>(std::llround(delayF)), maxD0);
             const double g = rawW[i] * normGain * static_cast<double>(pulse.sign);
             const double pan = static_cast<double>(pulse.pan);
             ActivePulse ap{};
@@ -707,7 +708,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double envCoef = envTarget > d.envFollower ? d.envAtkCoef : d.envRelCoef;
         d.envFollower += envCoef * (envTarget - d.envFollower);
 
-        // LR4 Sub Shield split (phase-matched dry allpass when subLock is active)
+        // LR4 Sub Shield split: Lr4Split's low + high outputs already sum to an exact 0.00 dB allpass,
+        // so monoSub + hiL/hiR preserves a dead-flat dry frequency response with zero crossover notch.
         double subL = 0.0, hiL = inL;
         double subR = 0.0, hiR = inR;
         double dryL = inL, dryR = inR;
@@ -715,8 +717,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             d.subSplit[0].process(d.subCoefs, inL, subL, hiL);
             d.subSplit[1].process(d.subCoefs, inR, subR, hiR);
             const double monoSub = 0.5 * (subL + subR);
-            dryL = monoSub + d.drySubMatch[0].process(d.subCoefs, hiL);
-            dryR = monoSub + d.drySubMatch[1].process(d.subCoefs, hiR);
+            dryL = monoSub + hiL;
+            dryR = monoSub + hiR;
         }
 
         // Transient Shield: keeps sharp drum attacks out of the wet chamber while dry path stays untouched
@@ -730,12 +732,12 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double feedL = bodyL * feedScale;
         const double feedR = bodyR * feedScale;
 
-        // Pre-delay (fractional Hermite)
+        // Pre-delay (continuous fractional Hermite all the way down to 0.00 ms)
         d.preDelay[0].push(feedL);
         d.preDelay[1].push(feedR);
-        const double preSamples = std::max(1.0, d.smPreDelayMs * 0.001 * d.sr);
-        const double preL = d.smPreDelayMs > 0.05 ? d.preDelay[0].read(preSamples) : feedL;
-        const double preR = d.smPreDelayMs > 0.05 ? d.preDelay[1].read(preSamples) : feedR;
+        const double preSamples = std::max(0.0, d.smPreDelayMs * 0.001 * d.sr);
+        const double preL = d.preDelay[0].read(preSamples);
+        const double preR = d.preDelay[1].read(preSamples);
 
         // === CHAMBER 1: DARK VELVET NOISE (DVN) ===
         d.dvnRing[0].push(preL);
@@ -746,7 +748,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             for (std::size_t k = 0; k < d.activePulseCount; ++k) {
                 const auto& ap = d.activePulses[k];
                 const double sL = d.dvnRing[0].boxcarFast(ap.d0, ap.w0, ap.invScaleW);
-                const double sR = d.dvnRing[1].boxcarFast(ap.d0 + 2u, ap.w0, ap.invScaleW);
+                const double sR = d.dvnRing[1].boxcarFast(ap.d0 + d.dvnStereoOffset, ap.w0, ap.invScaleW);
                 const double sum = sL + sR;
                 const double diff = sL - sR;
                 dvnL += ap.gMonoL * sum + ap.gSide * diff;
@@ -756,12 +758,13 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             // Continuous bilinear sweep path when Window or Darkness is actively moving.
             const double dvnLenSamples = std::max(16.0, d.smDvnLength * 0.001 * d.sr);
             const double basePulseWidth = dvnPulseWidthSamples(d.smDarkness, d.sr);
+            const double stereoOff = static_cast<double>(d.dvnStereoOffset);
             for (std::size_t k = 0; k < d.activePulseCount; ++k) {
                 const auto& ap = d.activePulses[k];
                 const double delayK = ap.normTime * dvnLenSamples;
                 const double widthK = std::max(1.0, basePulseWidth * ap.widthScale);
                 const double sL = d.dvnRing[0].readBoxcar(delayK, widthK);
-                const double sR = d.dvnRing[1].readBoxcar(delayK + 1.5, widthK);
+                const double sR = d.dvnRing[1].readBoxcar(delayK + stereoOff, widthK);
                 const double sum = sL + sR;
                 const double diff = sL - sR;
                 dvnL += ap.gMonoL * sum + ap.gSide * diff;
@@ -787,7 +790,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             d.lfoSin[line] = sOld * stepC + cOld * stepS;
             const double delayMs = std::max(2.5, d.smLineBaseMs[line] * d.smSize + modDepthMs * d.lfoSin[line]);
             const double delaySamples = delayMs * 0.001 * d.sr;
-            double tap = d.fdnDelay[line].read(delaySamples);
+            double tap = d.fdnDelay[line].readBeforePush(delaySamples);
 
             // Jot exact 1st-order multiband absorption shelf (handles RT60 + Decay Tilt passively) + Choke drain.
             tap = d.fdnShelf[line].process(d.fdnShelfCoefs[line], tap) * d.fdnChokeDrain[line];
@@ -805,8 +808,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         double shimL = 0.0, shimR = 0.0;
         if (d.smShimmer > 1.0e-4) {
+            d.shimmerActive = true;
             shimL = d.shimmerLp[0].lowpass(d.shimmerLpC, d.shimmerShift[0].process(fdnBusL, d.shimRatioL));
             shimR = d.shimmerLp[1].lowpass(d.shimmerLpC, d.shimmerShift[1].process(fdnBusR, d.shimRatioR));
+        } else if (d.shimmerActive) {
+            d.shimmerActive = false;
+            d.shimmerShift[0].reset();
+            d.shimmerShift[1].reset();
+            d.shimmerLp[0].reset();
+            d.shimmerLp[1].reset();
         }
 
         // Exact norm-preserving 8x8 Kronecker Givens scattering matrix (precomputed at control tick).
