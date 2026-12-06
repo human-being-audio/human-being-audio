@@ -82,6 +82,44 @@ const GLYPHS: Record<SculptureFormId, ReactNode> = {
       <circle cx="8" cy="8" r="1.5" />
     </>
   ),
+  iris: (
+    <>
+      <circle cx="8" cy="8" fill="none" r="6.2" strokeWidth="1.3" />
+      <circle cx="8" cy="8" fill="none" r="2.6" strokeWidth="1.2" />
+      <line
+        strokeLinecap="round"
+        strokeWidth="1.2"
+        x1="8"
+        x2="11.2"
+        y1="1.8"
+        y2="5.8"
+      />
+      <line
+        strokeLinecap="round"
+        strokeWidth="1.2"
+        x1="14.2"
+        x2="10.2"
+        y1="8"
+        y2="11.2"
+      />
+      <line
+        strokeLinecap="round"
+        strokeWidth="1.2"
+        x1="8"
+        x2="4.8"
+        y1="14.2"
+        y2="10.2"
+      />
+      <line
+        strokeLinecap="round"
+        strokeWidth="1.2"
+        x1="1.8"
+        x2="5.8"
+        y1="8"
+        y2="4.8"
+      />
+    </>
+  ),
   knot: (
     <>
       <ellipse cx="8" cy="5.4" fill="none" rx="2.5" ry="4" strokeWidth="1.4" />

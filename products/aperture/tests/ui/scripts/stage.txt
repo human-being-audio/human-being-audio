@@ -1,0 +1,34 @@
+# Stage interaction: Space Envelope handles, Virtual Chamber drag, Choke/Freeze doors, and station switching.
+focus 0
+tick 12
+shot stage-rest.png
+# Drag Virtual Chamber (centre x~1056, y~147) up to increase Size, verify gesture closes cleanly, double-click resets.
+down 1056 147
+drag 1056 112
+drag 1056 90
+up 1056 90
+tick 4
+shot stage-chamber-drag.png
+dbl 1056 147
+up 1056 147
+expect size 1.0 0.02
+# Toggle Freeze and Choke cleanly
+param freeze 1
+tick 6
+shot stage-freeze.png
+param freeze 0
+param choke 1
+tick 6
+shot stage-choke.png
+param choke 0
+# Audition playing state, then choke door drains tail cleanly back to rest
+note on
+tick 30
+expect sounding 1
+shot stage-playing.png
+note off
+param choke 1
+tick 60
+param choke 0
+tick 10
+expect sounding 0

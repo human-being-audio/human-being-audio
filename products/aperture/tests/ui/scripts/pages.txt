@@ -1,0 +1,51 @@
+# Every station page opens, draws, and accepts typed values on compact right-hand tapes.
+focus 0
+tick 15
+# Envelope page: Window (col 0, row 0: x 924..1060, y 484..530) accepts "820 ms"
+down 947 511
+up 947 511
+type 820 ms
+expect dvnLength 820 1.0
+shot page-envelope.png
+# Switch Envelope view to Darkness spectrum (top right ChoiceRow on centre plot)
+down 820 478
+up 820 478
+tick 5
+shot page-envelope-darkness.png
+# Space page: Decay (col 1, row 0) accepts "4.5 s"
+focus 1
+tick 15
+down 1104 511
+up 1104 511
+type 4.5 s
+expect decay 4500 5.0
+shot page-space.png
+# Switch Space view to Jot Multiband Decay EQ (top right ChoiceRow on centre plot)
+down 780 478
+up 780 478
+tick 5
+shot page-space-decay-eq.png
+# Shimmer page: Shimmer (col 0, row 0) accepts "65"
+focus 2
+tick 15
+down 947 511
+up 947 511
+type 65
+expect shimmer 0.65 0.01
+shot page-shimmer.png
+# Tone page: Mono Below (col 0, row 0) accepts "160 Hz"
+focus 3
+tick 15
+down 947 511
+up 947 511
+type 160 Hz
+expect lowCut 160 1.0
+shot page-tone.png
+# Output page: Ceiling (col 1, row 3) accepts "-1 dB"
+focus 4
+tick 15
+down 1104 685
+up 1104 685
+type -1 dB
+expect ceiling -1 0.01
+shot page-output.png
