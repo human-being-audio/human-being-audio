@@ -899,6 +899,7 @@ void Tape::paint(visage::Canvas& canvas) {
             }
         }
         if (live_) {
+            drawnLive_ = toTape(live_()); // a compact tape draws the live value only here
             const float d = ctx.px(4.0f);
             canvas.setColor(ctx.theme.bg);
             canvas.circle(rw * railNorm(live_()) - d * 0.8f, ry + rh * 0.5f - d * 0.8f, d * 1.6f);

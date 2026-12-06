@@ -1,0 +1,12 @@
+# At rest (nothing sounds, the pointer is still) nothing redraws: on the first page, the Harmony page and a modulator.
+note on
+tick 30
+note off
+tick 120
+still 120
+focus 3
+tick 60
+still 120
+focus 9 0
+tick 60
+still 120

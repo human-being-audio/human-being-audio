@@ -1,0 +1,12 @@
+# At rest (nothing sounds, the pointer is still) nothing redraws: on the first page, Filter 1 and LFO 1.
+note on
+tick 30
+note off
+tick 120
+still 120
+focus 1
+tick 60
+still 120
+focus 6 2
+tick 60
+still 120

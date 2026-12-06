@@ -14,3 +14,5 @@ note off
 tick 40
 focus 5
 tick 30
+tick 30
+still 120

@@ -10,6 +10,8 @@ note off
 tick 60
 expect sounding 0
 time 120
+still 120
 focus 5 0
 tick 10
 time 120
+still 120
