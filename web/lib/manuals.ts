@@ -16,7 +16,11 @@ import tractForm from "../../products/tract-form/docs/parameters.json" with { ty
 import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
 import datumManual from "./manuals/datum.ts";
+import prismVeinManual from "./manuals/prism-vein.ts";
+import strikeBodyManual from "./manuals/strike-body.ts";
+import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
+import valenceManual from "./manuals/valence.ts";
 import { pluginPath } from "./structured-data.ts";
 
 export interface ContinuousParameter {
@@ -140,7 +144,11 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
 // The others show the shared sections and the generated reference.
 export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   datum: datumManual,
+  "prism-vein": prismVeinManual,
+  "strike-body": strikeBodyManual,
+  "torus-glide": torusGlideManual,
   "tract-form": tractFormManual,
+  valence: valenceManual,
 };
 
 export const manualPath = (slug: string): string =>
