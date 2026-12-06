@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Cut the gallery shots and the video poster from the stills, encode them to WebP inside the site's budget,
-and print the gallery entries for web/lib/media.mjs (labels and alt text are yours to write).
+and print the gallery entries for web/lib/media.ts (labels and alt text are yours to write).
 
 Usage: make_gallery.py <gallery.json>          (see examples/*/gallery.json)
 
@@ -95,7 +95,7 @@ def main():
         q = webp(png, dest)
         print(f"poster: {dest} ({dest.stat().st_size // 1024} KB, q{q})")
 
-    print("\ngallery entries for web/lib/media.mjs (write each label and an alt that says what the shot shows):")
+    print("\ngallery entries for web/lib/media.ts (write each label and an alt that says what the shot shows):")
     print(json.dumps(entries, indent=2))
 
 

@@ -1,6 +1,6 @@
 ---
 name: hba-product-media
-description: Make a Human Being Audio "product treatment" — a 30–60 s demo video and an eight-shot Retina screenshot gallery of one studio plug-in, captured live in Ableton Live 12 under background control (generated .als sets, ScreenCaptureKit recording; Live needs focus only during each take), cut with captions, mastered, encoded, and wired into the homepage card via web/lib/media.mjs with passing web tests, then PR'd. Also covers re-making a product's website audio demo clips (factory/showcase). Use this whenever the user asks for a product treatment, demo video, product video, screenshots, gallery, poster, media or showcase clips for any HBA plug-in (Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Livecut Redux, Lineage, Datum, Prism Vein, Ligature, Valence, Continuum, Bench or a new one), or to re-capture, re-cut or fix one, even if they don't say "treatment".
+description: Make a Human Being Audio "product treatment" — a 30–60 s demo video and an eight-shot Retina screenshot gallery of one studio plug-in, captured live in Ableton Live 12 under background control (generated .als sets, ScreenCaptureKit recording; Live needs focus only during each take), cut with captions, mastered, encoded, and wired into the homepage card via web/lib/media.ts with passing web tests, then PR'd. Also covers re-making a product's website audio demo clips (factory/showcase). Use this whenever the user asks for a product treatment, demo video, product video, screenshots, gallery, poster, media or showcase clips for any HBA plug-in (Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Livecut Redux, Lineage, Datum, Prism Vein, Ligature, Valence, Continuum, Bench or a new one), or to re-capture, re-cut or fix one, even if they don't say "treatment".
 ---
 
 # HBA product treatment
@@ -14,7 +14,7 @@ scripts replace the scratch scripts that were lost to a reboot, so use them rath
 
 - `web/public/media/<slug>/<slug>-demo.mp4` + `.webm` (1920x1080, 30 fps, -15.5 LUFS) and
   `<slug>-demo-poster.webp`, plus `gallery/01..08-*.webp` (1:1 details 1920x1080 marked `detail: true`).
-- A `<slug>` entry in `web/lib/media.mjs` (copy the shape of the `datum` entry) and `cd web && node --test tests/`
+- A `<slug>` entry in `web/lib/media.ts` (copy the shape of the `datum` entry) and `cd web && npm test`
   passing (the media tests check every entry in `PRODUCT_MEDIA`, so there is no list to update).
 - Captions, labels and alt text that are true of what is on screen and of the product (a reviewer checks them).
 - One whole-change review, then a PR the user merges when they say so.
@@ -116,11 +116,11 @@ every shot's framing, caption wrap, and that the detail crops show whole control
 ~/.cache/hba-media/venv/bin/python scripts/make_gallery.py <gallery.json>
 ```
 Writes the WebPs and the poster straight into `web/public/media/<slug>/`, a contact sheet, and the gallery entries
-for media.mjs. Aim for: two session shots (01 and 08), three full views, three 1:1 details.
+for media.ts. Aim for: two session shots (01 and 08), three full views, three 1:1 details.
 
 ### 6. Site, review, PR
 
-Copy `<work>/edit/out/<slug>-demo.{mp4,webm}` into `web/public/media/<slug>/`, add the media.mjs entry, run `cd web && node --test tests/`. Then one review of the whole change by a subagent given the PNG
+Copy `<work>/edit/out/<slug>-demo.{mp4,webm}` into `web/public/media/<slug>/`, add the media.ts entry, run `cd web && npm test`. Then one review of the whole change by a subagent given the PNG
 originals, the contact sheet, the automation per take and the product source — it has caught a wrong alt text,
 a drone under a video, a chord label without its 9th and a false voice count. Fix what it confirms, then follow
 `references/site-and-release.md` for branches, stacked PRs, merging and the Vercel deploy check.
@@ -137,5 +137,5 @@ effects, notes inside the harmony the effect is given, and `build_showcase.py --
   (including the open one: plug-in windows not appearing after a reboot).
 - `references/live-sets.md` — the set spec, what make_live_set.py does, lane offsets, state quirks.
 - `references/products.md` — per-product notes: presets that worked, views, gating, quirks, window sizes.
-- `references/site-and-release.md` — media.mjs, tests, budgets, PR stacking, merging, deploy check.
+- `references/site-and-release.md` — media.ts, tests, budgets, PR stacking, merging, deploy check.
 - `references/showcase-clips.md` — re-making factory/showcase web clips.

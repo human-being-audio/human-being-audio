@@ -1,0 +1,187 @@
+import bench from "../../products/bench/docs/parameters.json" with { type: "json" };
+import conduit from "../../products/conduit/docs/parameters.json" with { type: "json" };
+import continuum from "../../products/continuum/docs/parameters.json" with { type: "json" };
+import cutline from "../../products/cutline/docs/parameters.json" with { type: "json" };
+import datum from "../../products/datum/docs/parameters.json" with { type: "json" };
+import diptych from "../../products/diptych/docs/parameters.json" with { type: "json" };
+import ligature from "../../products/ligature/docs/parameters.json" with { type: "json" };
+import lineage from "../../products/lineage/docs/parameters.json" with { type: "json" };
+import livecutRedux from "../../products/livecut-redux/docs/parameters.json" with { type: "json" };
+import poleField from "../../products/pole-field/docs/parameters.json" with { type: "json" };
+import prismVein from "../../products/prism-vein/docs/parameters.json" with { type: "json" };
+import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
+import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
+import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
+import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
+import type { ProductSlug } from "./catalog.ts";
+import datumManual from "./manuals/datum.ts";
+import tractFormManual from "./manuals/tract-form.ts";
+import { pluginPath } from "./structured-data.ts";
+
+export interface ContinuousParameter {
+  id: string;
+  name: string;
+  section: string;
+  kind: "continuous";
+  min: string;
+  max: string;
+  default: string;
+  automatable: boolean;
+}
+
+export interface ChoiceParameter {
+  id: string;
+  name: string;
+  section: string;
+  kind: "choice" | "toggle";
+  choices: readonly string[];
+  default: string;
+  automatable: boolean;
+}
+
+export type ParameterSpec = ContinuousParameter | ChoiceParameter;
+
+export interface ParameterReference {
+  product: string;
+  parameters: readonly ParameterSpec[];
+}
+
+export interface ManualPageSection {
+  title: string;
+  body: readonly string[];
+  sections?: readonly string[];
+}
+
+export interface ProductManual {
+  intro: readonly string[];
+  quickStart: readonly string[];
+  layout: readonly string[];
+  pages: readonly ManualPageSection[];
+  parameters: Record<string, string>;
+}
+
+export interface ReferenceSectionGroup {
+  name: string;
+  parameters: ParameterSpec[];
+}
+
+interface RawParameterSpec {
+  id: string;
+  name: string;
+  section: string;
+  kind: string;
+  unit?: string;
+  min?: string;
+  max?: string;
+  choices?: readonly string[];
+  default: string;
+  automatable: boolean;
+}
+
+interface RawParameterReference {
+  product: string;
+  parameters: readonly RawParameterSpec[];
+}
+
+const normalizeParameter = (raw: RawParameterSpec): ParameterSpec => {
+  if (raw.kind === "continuous") {
+    return {
+      automatable: raw.automatable,
+      default: raw.default,
+      id: raw.id,
+      kind: "continuous",
+      max: raw.max ?? "",
+      min: raw.min ?? "",
+      name: raw.name,
+      section: raw.section,
+    };
+  }
+  return {
+    automatable: raw.automatable,
+    choices: raw.choices ?? [],
+    default: raw.default,
+    id: raw.id,
+    kind: raw.kind === "toggle" ? "toggle" : "choice",
+    name: raw.name,
+    section: raw.section,
+  };
+};
+
+const normalizeReference = (
+  raw: RawParameterReference
+): ParameterReference => ({
+  parameters: raw.parameters.map(normalizeParameter),
+  product: raw.product,
+});
+
+// Each product's parameter reference, generated from its parameter table by the product's own core test
+// (products/<slug>/docs/parameters.json; python3 factory/manuals/parameters.py writes it).
+export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
+  bench: normalizeReference(bench),
+  conduit: normalizeReference(conduit),
+  continuum: normalizeReference(continuum),
+  cutline: normalizeReference(cutline),
+  datum: normalizeReference(datum),
+  diptych: normalizeReference(diptych),
+  ligature: normalizeReference(ligature),
+  lineage: normalizeReference(lineage),
+  "livecut-redux": normalizeReference(livecutRedux),
+  "pole-field": normalizeReference(poleField),
+  "prism-vein": normalizeReference(prismVein),
+  "strike-body": normalizeReference(strikeBody),
+  "torus-glide": normalizeReference(torusGlide),
+  "tract-form": normalizeReference(tractForm),
+  valence: normalizeReference(valence),
+};
+
+// The products whose manual text is written: a quick start, each page explained and every parameter described.
+// The others show the shared sections and the generated reference.
+export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
+  datum: datumManual,
+  "tract-form": tractFormManual,
+};
+
+export const manualPath = (slug: string): string =>
+  `${pluginPath(slug)}/manual`;
+
+// A digit run in a parameter's id stands for any of a numbered family ("mod3Rate" is "mod{n}Rate"), so a
+// manual describes the six modulators' fields once.
+export const familyKey = (id: string): string => id.replace(/\d+/u, "{n}");
+
+export const describe = (
+  manual: ProductManual | undefined,
+  id: string
+): string | undefined =>
+  manual?.parameters[id] ?? manual?.parameters[familyKey(id)];
+
+// The reference's parameters grouped by the page or section the editor shows them on, in the table's order.
+export const referenceSections = (
+  reference: ParameterReference
+): ReferenceSectionGroup[] => {
+  const sections = new Map<string, ParameterSpec[]>();
+  for (const parameter of reference.parameters) {
+    const list = sections.get(parameter.section);
+    if (list === undefined) {
+      sections.set(parameter.section, [parameter]);
+    } else {
+      list.push(parameter);
+    }
+  }
+  return [...sections].map(([name, parameters]) => ({ name, parameters }));
+};
+
+// The range column: a continuous value's ends as the plug-in shows them, or a list's choices.
+export const rangeText = (parameter: ParameterSpec): string => {
+  if (parameter.kind === "continuous") {
+    return `${parameter.min} to ${parameter.max}`;
+  }
+  return parameter.choices.join(" · ");
+};
+
+// An id safe for a fragment: "Mod 1" is #ref-mod-1.
+export const anchor = (text: string): string =>
+  text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replaceAll(/[^a-z0-9]+/gu, "-")
+    .replaceAll(/^-|-$/gu, "");
