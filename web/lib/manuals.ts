@@ -19,6 +19,9 @@ import cutlineManual from "./manuals/cutline.ts";
 import datumManual from "./manuals/datum.ts";
 import diptychManual from "./manuals/diptych.ts";
 import ligatureManual from "./manuals/ligature.ts";
+import lineageManual from "./manuals/lineage.ts";
+import livecutReduxManual from "./manuals/livecut-redux.ts";
+import poleFieldManual from "./manuals/pole-field.ts";
 import tractFormManual from "./manuals/tract-form.ts";
 import { pluginPath } from "./structured-data.ts";
 
@@ -146,6 +149,9 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   datum: datumManual,
   diptych: diptychManual,
   ligature: ligatureManual,
+  lineage: lineageManual,
+  "livecut-redux": livecutReduxManual,
+  "pole-field": poleFieldManual,
   "tract-form": tractFormManual,
 };
 
