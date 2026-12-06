@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Stage 4: 4x Inter-Sample Peak Lookahead Safety Limiter.
+//   - Precision mode: EXACT 64-sample latency (TruePeakDetector::kDelay = 28 + lookahead 37 - 1 = 64).
+//     Uses independent L/R 4x Kaiser-sinc peak detectors so Stereo Link (0..100%) works smoothly while
+//     guaranteeing strict <= ceiling inter-sample peak integrity across 44.1..192 kHz, plus dual-stage
+//     program-dependent Auto-Release to keep sustained masters pump-free.
+//   - Direct mode: 0-sample latency instant-attack safety ceiling limiter.
+#pragma once
+
+#include "clip_stage.h"
+#include "cr/crest.h"
+#include "cr/nonblocking.h"
+
+#include <hba/dsp/control.h>
+#include <hba/dsp/gain.h>
+#include <hba/dsp/limiter.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+
+namespace cr {
+
+struct LimitConfig {
+    bool enabled = true;
+    bool precisionMode = true;
+    double ceilingDb = -0.3;
+    double releaseMs = 65.0;
+    double link01 = 1.0;
+    bool autoRelease = true;
+};
+
+class LimitStage {
+  public:
+    static constexpr int kLookahead = law::kLimiterLookaheadSamples;                     // 37
+    static constexpr int kPrecisionDelay = kLookahead - 1 + hba::dsp::TruePeakDetector::kDelay; // 64
+    static_assert(kPrecisionDelay == 64, "Stage 4 precision delay must equal 64 samples");
+    static constexpr double kMarginDb = 0.08;
+
+    void prepare(double sampleRate) noexcept CR_NONBLOCKING {
+        sampleRate_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
+        delayL_.setDelay(kPrecisionDelay);
+        delayR_.setDelay(kPrecisionDelay);
+        holdL_.prepare(kLookahead);
+        holdR_.prepare(kLookahead);
+        autoSlowAtt_ = hba::dsp::onePoleCoef(0.045, 1.0 / sampleRate_);
+        autoSlowRel_ = hba::dsp::onePoleCoef(0.350, 1.0 / sampleRate_);
+        reset();
+    }
+
+    void reset() noexcept CR_NONBLOCKING {
+        detL_.reset();
+        detR_.reset();
+        delayL_.reset();
+        delayR_.reset();
+        holdL_.reset();
+        holdR_.reset();
+        for (int ch = 0; ch < 2; ++ch) {
+            const auto c = static_cast<std::size_t>(ch);
+            box_[c].fill(1.0);
+            boxSum_[c] = static_cast<double>(kLookahead);
+            boxPos_[c] = 0;
+            rel_[c] = 1.0;
+            prevReq_[c] = 1.0;
+            directRel_[c] = 1.0;
+        }
+        sustainedGr_ = 0.0;
+        gainReductionDb_ = 0.0;
+    }
+
+    void updateConfig(const LimitConfig& cfg) noexcept CR_NONBLOCKING {
+        cfg_ = cfg;
+        ceilingLin_ = hba::dsp::dbToGain(std::clamp(cfg.ceilingDb, -12.0, 0.0));
+        targetLin_ = ceilingLin_ * marginGain_;
+        const double relSec = std::clamp(cfg.releaseMs, 10.0, 500.0) * 0.001;
+        fastRelCoef_ = hba::dsp::onePoleCoef(relSec, 1.0 / sampleRate_);
+        slowRelCoef_ = hba::dsp::onePoleCoef(std::min(0.85, relSec * 3.8), 1.0 / sampleRate_);
+    }
+
+    void process(double& left, double& right) noexcept CR_NONBLOCKING {
+        const double inL = std::isfinite(left) ? left : 0.0;
+        const double inR = std::isfinite(right) ? right : 0.0;
+
+        if (cfg_.precisionMode) {
+            const double pkL = detL_.process(inL, inL);
+            const double pkR = detR_.process(inR, inR);
+            const double dL = delayL_.process(inL);
+            const double dR = delayR_.process(inR);
+
+            if (!cfg_.enabled) {
+                gainReductionDb_ = 0.0;
+                left = dL;
+                right = dR;
+                return;
+            }
+
+            const double reqL = pkL > targetLin_ ? targetLin_ / pkL : 1.0;
+            const double reqR = pkR > targetLin_ ? targetLin_ / pkR : 1.0;
+            const double linkedReq = std::min(reqL, reqR);
+            const double link = std::clamp(cfg_.link01, 0.0, 1.0);
+            // Guarantee <= targetLin_ on BOTH channels for any Stereo Link in 0..1:
+            // link=1 uses min(reqL, reqR); link=0 uses independent reqL/reqR (both <= target/pk!).
+            const double effL = reqL + link * (linkedReq - reqL);
+            const double effR = reqR + link * (linkedReq - reqR);
+
+            const double instGr = 1.0 - std::min(effL, effR);
+            const double autoCoef = instGr > sustainedGr_ ? autoSlowAtt_ : autoSlowRel_;
+            sustainedGr_ += autoCoef * (instGr - sustainedGr_);
+            const double relCoef = cfg_.autoRelease
+                                       ? fastRelCoef_ + std::clamp(sustainedGr_ * 2.2, 0.0, 1.0) * (slowRelCoef_ - fastRelCoef_)
+                                       : fastRelCoef_;
+
+            const double gL = advanceChannel(0, effL, relCoef);
+            const double gR = advanceChannel(1, effR, relCoef);
+
+            left = dL * gL;
+            right = dR * gR;
+            const double gMin = std::min(gL, gR);
+            gainReductionDb_ = gMin < 1.0 ? -hba::dsp::gainToDb(std::max(gMin, 1.0e-6)) : 0.0;
+            return;
+        }
+
+        // Direct (0-sample) mode: instant-attack peak catch strictly enforcing ceiling.
+        if (!cfg_.enabled) {
+            gainReductionDb_ = 0.0;
+            left = inL;
+            right = inR;
+            return;
+        }
+        const double aL = std::abs(inL);
+        const double aR = std::abs(inR);
+        const double reqL = aL > ceilingLin_ ? ceilingLin_ / aL : 1.0;
+        const double reqR = aR > ceilingLin_ ? ceilingLin_ / aR : 1.0;
+        const double linked = std::min(reqL, reqR);
+        const double link = std::clamp(cfg_.link01, 0.0, 1.0);
+        const double effL = reqL + link * (linked - reqL);
+        const double effR = reqR + link * (linked - reqR);
+
+        directRel_[0] = effL < directRel_[0] ? effL : directRel_[0] + fastRelCoef_ * (effL - directRel_[0]);
+        directRel_[1] = effR < directRel_[1] ? effR : directRel_[1] + fastRelCoef_ * (effR - directRel_[1]);
+
+        left = std::clamp(inL * directRel_[0], -ceilingLin_, ceilingLin_);
+        right = std::clamp(inR * directRel_[1], -ceilingLin_, ceilingLin_);
+        const double gMin = std::min(directRel_[0], directRel_[1]);
+        gainReductionDb_ = gMin < 1.0 ? -hba::dsp::gainToDb(std::max(gMin, 1.0e-6)) : 0.0;
+    }
+
+    double gainReductionDb() const noexcept CR_NONBLOCKING { return gainReductionDb_; }
+
+  private:
+    double advanceChannel(std::size_t ch, double required, double relCoef) noexcept CR_NONBLOCKING {
+        const double covering = std::min(required, prevReq_[ch]);
+        prevReq_[ch] = required;
+        const double held = (ch == 0) ? holdL_.process(covering) : holdR_.process(covering);
+        rel_[ch] = held < rel_[ch] ? held : rel_[ch] + relCoef * (held - rel_[ch]);
+
+        const auto pos = static_cast<std::size_t>(boxPos_[ch]);
+        boxSum_[ch] += rel_[ch] - box_[ch][pos];
+        box_[ch][pos] = rel_[ch];
+        boxPos_[ch] = (boxPos_[ch] + 1 == kLookahead) ? 0 : boxPos_[ch] + 1;
+        if (boxPos_[ch] == 0) {
+            double exact = 0.0;
+            for (double v : box_[ch])
+                exact += v;
+            boxSum_[ch] = exact;
+        }
+        return std::clamp(boxSum_[ch] / static_cast<double>(kLookahead), 0.0, 1.0);
+    }
+
+    double sampleRate_ = 48000.0;
+    LimitConfig cfg_{};
+    double marginGain_ = hba::dsp::dbToGain(-kMarginDb);
+    double ceilingLin_ = hba::dsp::dbToGain(-0.3);
+    double targetLin_ = hba::dsp::dbToGain(-0.38);
+
+    hba::dsp::TruePeakDetector detL_{};
+    hba::dsp::TruePeakDetector detR_{};
+    detail::FixedDelay<kPrecisionDelay> delayL_{};
+    detail::FixedDelay<kPrecisionDelay> delayR_{};
+    detail::FixedMovingMin<kLookahead> holdL_{};
+    detail::FixedMovingMin<kLookahead> holdR_{};
+
+    std::array<std::array<double, kLookahead>, 2> box_{};
+    std::array<double, 2> boxSum_{};
+    std::array<int, 2> boxPos_{};
+    std::array<double, 2> rel_{1.0, 1.0};
+    std::array<double, 2> prevReq_{1.0, 1.0};
+    std::array<double, 2> directRel_{1.0, 1.0};
+
+    double fastRelCoef_ = 0.0005;
+    double slowRelCoef_ = 0.0001;
+    double autoSlowAtt_ = 0.0005;
+    double autoSlowRel_ = 0.00006;
+    double sustainedGr_ = 0.0;
+    double gainReductionDb_ = 0.0;
+};
+
+} // namespace cr

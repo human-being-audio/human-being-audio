@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Stage 1: Ultra-Short Dispersive Allpass Chirp Pre-Conditioner.
+// Cascade of up to 16 2nd-order TPT bilinear SVF allpass sections driven directly by
+// cr::law::makeChirpPlan so Engine audio and UI group-delay/phase graphs share exact math.
+// Magnitude response is mathematically unity (|H(e^jw)| == 1.000000) across 20 Hz..20 kHz.
+#pragma once
+
+#include "cr/crest.h"
+#include "cr/nonblocking.h"
+
+#include <hba/dsp/control.h>
+#include <hba/dsp/svf.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+
+namespace cr {
+
+class ChirpStage {
+  public:
+    void prepare(double sampleRate) noexcept CR_NONBLOCKING {
+        sampleRate_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
+        smoothCoef_ = hba::dsp::onePoleCoef(0.010, 1.0 / sampleRate_);
+        nyquistHz_ = 0.495 * sampleRate_;
+        nyquistLogHz_ = std::log(nyquistHz_);
+        reset();
+    }
+
+    void reset() noexcept CR_NONBLOCKING {
+        for (int i = 0; i < law::kMaxChirpSections; ++i) {
+            const auto ui = static_cast<std::size_t>(i);
+            left_[ui].reset();
+            right_[ui].reset();
+            logHzSmooth_[ui].snap(nyquistLogHz_);
+            kSmooth_[ui].snap(law::kButterworthDamping);
+            targetLogHz_[ui] = nyquistLogHz_;
+            targetK_[ui] = law::kButterworthDamping;
+            active_[ui] = false;
+        }
+        activeCount_ = 0;
+        anyActive_ = false;
+        primed_ = false;
+    }
+
+    void updatePlan(const law::ChirpPlan& plan, bool snap = false) noexcept CR_NONBLOCKING {
+        const bool shouldSnap = snap || !primed_;
+        primed_ = true;
+        activeCount_ = std::clamp(plan.count, 0, law::kMaxChirpSections);
+        bool any = false;
+        for (int i = 0; i < law::kMaxChirpSections; ++i) {
+            const auto ui = static_cast<std::size_t>(i);
+            const bool act = (i < activeCount_) && plan.sections[ui].active;
+            active_[ui] = act;
+            if (act) {
+                any = true;
+                targetLogHz_[ui] = std::log(std::clamp(plan.sections[ui].freqHz, 40.0, nyquistHz_));
+                targetK_[ui] = 1.0 / std::max(plan.sections[ui].q, 0.2);
+            } else {
+                targetLogHz_[ui] = nyquistLogHz_;
+                targetK_[ui] = law::kButterworthDamping;
+            }
+            if (shouldSnap) {
+                logHzSmooth_[ui].snap(targetLogHz_[ui]);
+                kSmooth_[ui].snap(targetK_[ui]);
+            }
+        }
+        anyActive_ = any;
+    }
+
+    void process(double& left, double& right) noexcept CR_NONBLOCKING {
+        // Fast exact identity bypass when fully dispersed-off and settled near Nyquist.
+        if (!anyActive_) {
+            bool settled = true;
+            for (int i = 0; i < law::kMaxChirpSections; ++i) {
+                const auto ui = static_cast<std::size_t>(i);
+                if (std::abs(logHzSmooth_[ui].value() - nyquistLogHz_) > 1.0e-3) {
+                    settled = false;
+                    break;
+                }
+            }
+            if (settled)
+                return;
+        }
+
+        double l = left;
+        double r = right;
+        const int limit = anyActive_ ? activeCount_ : law::kMaxChirpSections;
+        for (int i = 0; i < limit; ++i) {
+            const auto ui = static_cast<std::size_t>(i);
+            const double logHz = logHzSmooth_[ui].step(targetLogHz_[ui], smoothCoef_);
+            const double k = kSmooth_[ui].step(targetK_[ui], smoothCoef_);
+            if (!active_[ui] && std::abs(logHz - nyquistLogHz_) < 1.0e-3)
+                continue;
+            const double g = hba::dsp::SvfCoefs::prewarp(std::exp(logHz), sampleRate_);
+            const auto coefs = hba::dsp::SvfCoefs::fromGK(g, k);
+            l = left_[ui].allpass(coefs, l);
+            r = right_[ui].allpass(coefs, r);
+        }
+        left = l;
+        right = r;
+    }
+
+  private:
+    double sampleRate_ = 48000.0;
+    double smoothCoef_ = 0.002;
+    double nyquistHz_ = 23760.0;
+    double nyquistLogHz_ = 10.075;
+    int activeCount_ = 0;
+    bool anyActive_ = false;
+    bool primed_ = false;
+
+    std::array<hba::dsp::SvfState, law::kMaxChirpSections> left_{};
+    std::array<hba::dsp::SvfState, law::kMaxChirpSections> right_{};
+    std::array<hba::dsp::Smoother, law::kMaxChirpSections> logHzSmooth_{};
+    std::array<hba::dsp::Smoother, law::kMaxChirpSections> kSmooth_{};
+    std::array<double, law::kMaxChirpSections> targetLogHz_{};
+    std::array<double, law::kMaxChirpSections> targetK_{};
+    std::array<bool, law::kMaxChirpSections> active_{};
+};
+
+} // namespace cr
