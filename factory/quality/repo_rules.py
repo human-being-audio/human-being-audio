@@ -254,6 +254,26 @@ def tail_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = RO
     return gaps
 
 
+def mono_to_stereo_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Effects (built as an AU MusicEffect) with no test under products/<slug>/tests playing a mono track onto a
+    stereo output through hba::host::playMonoToStereo."""
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/"
+        builds = [path for path in sorted(files) if path.startswith(prefix) and path.endswith("CMakeLists.txt")
+                  and (root / path).is_file()]
+        if not any(re.search(r"\bAU_MAIN_TYPE\s+kAudioUnitType_MusicEffect\b",
+                             (root / path).read_text(encoding="utf-8", errors="replace")) for path in builds):
+            continue
+        tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
+                 and (root / path).is_file()]
+        if not any(re.search(r"\bplayMonoToStereo\s*\(",
+                             strip_c((root / path).read_text(encoding="utf-8", errors="replace")))
+                   for path in tests):
+            gaps.append(f"{slug}: no test under {prefix}tests plays a mono track onto a stereo output")
+    return gaps
+
+
 RELEASE_NOTE_MIN_WORDS = 120
 RELEASE_NOTE_MIN_SUMMARY_WORDS = 40
 _PROJECT_VERSION = re.compile(r"(?im)^project\(\w+\s+VERSION\s+(\d+\.\d+\.\d+)\s")

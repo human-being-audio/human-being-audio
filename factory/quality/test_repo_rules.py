@@ -426,6 +426,28 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             gaps = repo_rules.tail_test_gaps(["a", "b", "c", "d"], set(files), root)
         self.assertEqual(gaps, ["b: no test under products/b/tests checks the tail it reports"])
 
+    def test_every_effect_takes_a_mono_track_onto_a_stereo_output(self):
+        gaps = repo_rules.mono_to_stereo_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("On a mono track an effect must still output stereo, or its width, spread, Left/Right and "
+                      "Mid/Side do nothing. Accept mono in, stereo out with `hba::host::isEffectLayoutSupported`, "
+                      "widen the input with `hba::host::MonoInputWidener` "
+                      "(`modules/plugin-host/include/hba/host/effect_buses.h`), and test it with "
+                      "`hba::host::playMonoToStereo` (`effect_bus_probe.h`):\n" + "\n".join(gaps))
+
+    def test_mono_to_stereo_gaps_skip_tested_effects_and_instruments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/CMakeLists.txt": "AU_MAIN_TYPE kAudioUnitType_MusicEffect",
+                "products/a/tests/plugin/T.cpp": "const auto take = hba::host::playMonoToStereo(proc);",
+                "products/b/plugin/CMakeLists.txt": "AU_MAIN_TYPE kAudioUnitType_MusicEffect",
+                "products/b/tests/plugin/T.cpp": "// playMonoToStereo(proc) is not called here",
+                "products/c/plugin/CMakeLists.txt": "AU_MAIN_TYPE kAudioUnitType_MusicDevice",
+            })
+            gaps = repo_rules.mono_to_stereo_gaps(["a", "b", "c"], set(files), root)
+        self.assertEqual(gaps, ["b: no test under products/b/tests plays a mono track onto a stereo output"])
+
     def test_editors_do_not_own_history(self):
         hits = repo_rules.editor_history_hits(repo_rules.tracked_files())
         if hits:

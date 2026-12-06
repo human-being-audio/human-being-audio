@@ -4,6 +4,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/effect_bus_probe.h>
 
 #include <algorithm>
 #include <cmath>
@@ -556,4 +557,20 @@ TEST_CASE("Pole Field tells the host the engine's tail at its current settings",
     // Poles at Q 45 down at 30 Hz ring for seconds, far past the quarter second this once reported.
     CHECK(proc->getTailLengthSeconds() > 2.0);
     CHECK(proc->getTailLengthSeconds() > broad);
+}
+
+TEST_CASE("Pole Field on a mono track outputs stereo, with or without its sidechain", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    using Set = juce::AudioChannelSet;
+    for (const auto& sidechain : {Set::disabled(), Set::mono(), Set::stereo()}) {
+        INFO("sidechain " << sidechain.getDescription());
+        auto proc = makeProcessor();
+        const auto take = hba::host::playMonoToStereo(*proc, sidechain);
+        CHECK(take.auListsIt);
+        REQUIRE(take.accepted);
+        CHECK(take.outputChannels == 2);
+        CHECK(take.finite);
+        CHECK(take.rmsLeft > 1.0e-3);
+        CHECK(take.rmsRight > 1.0e-3);
+    }
 }

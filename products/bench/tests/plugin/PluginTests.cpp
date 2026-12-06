@@ -5,6 +5,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/effect_bus_probe.h>
 #include <embedded/bn_brand.h>
 
 #include <cmath>
@@ -243,4 +244,16 @@ TEST_CASE("Bench tells the host the engine's tail at its current settings and ro
     // The default Macro 8 route can open the bus feedback.
     proc.matrix.setRoutes(bn::defaultRoutes());
     CHECK(std::isinf(proc.getTailLengthSeconds()));
+}
+
+TEST_CASE("Bench on a mono track outputs stereo", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    bn::PluginProcessor proc;
+    const auto take = hba::host::playMonoToStereo(proc);
+    CHECK(take.auListsIt);
+    REQUIRE(take.accepted);
+    CHECK(take.outputChannels == 2);
+    CHECK(take.finite);
+    CHECK(take.rmsLeft > 1.0e-3);
+    CHECK(take.rmsRight > 1.0e-3);
 }

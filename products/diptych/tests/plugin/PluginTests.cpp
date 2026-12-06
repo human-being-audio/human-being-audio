@@ -4,6 +4,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/effect_bus_probe.h>
 
 #include <algorithm>
 #include <array>
@@ -554,7 +555,8 @@ TEST_CASE("Nudges coalesce into one undo step, a curve edit is one, and loading 
     CHECK_FALSE(model.canUndo());
 }
 
-TEST_CASE("Bus layouts: mono or stereo in and out alike, with an optional mono or stereo sidechain", "[plugin]") {
+TEST_CASE("Bus layouts: mono or stereo in and out alike, or mono in and stereo out, with an optional sidechain",
+          "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     using Set = juce::AudioChannelSet;
@@ -572,11 +574,51 @@ TEST_CASE("Bus layouts: mono or stereo in and out alike, with an optional mono o
             CHECK(proc->isBusesLayoutSupported(layout));
             CHECK(proc->setBusesLayout(layout));
         }
-    CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::mono(), Set::stereo(), Set::disabled())));
+    CHECK(proc->isBusesLayoutSupported(layoutOf(Set::mono(), Set::stereo(), Set::disabled())));
     CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::stereo(), Set::mono(), Set::disabled())));
     CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::create5point1(), Set::create5point1(), Set::disabled())));
     CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::stereo(), Set::stereo(), Set::create5point1())));
     CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::disabled(), Set::disabled(), Set::disabled())));
+}
+
+TEST_CASE("Diptych on a mono track outputs stereo, with or without its sidechain", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    using Set = juce::AudioChannelSet;
+    for (const auto& sidechain : {Set::disabled(), Set::mono(), Set::stereo()}) {
+        INFO("sidechain " << sidechain.getDescription());
+        auto proc = makeProcessor();
+        const auto take = hba::host::playMonoToStereo(*proc, sidechain);
+        CHECK(take.auListsIt);
+        REQUIRE(take.accepted);
+        CHECK(take.outputChannels == 2);
+        CHECK(take.finite);
+        CHECK(take.rmsLeft > 1.0e-3);
+        CHECK(take.rmsRight > 1.0e-3);
+    }
+}
+
+// On a mono track the sidechain's left channel shares the process buffer's channel 1 with the output's right side.
+TEST_CASE("On a mono track widened to stereo the follower still hears the sidechain's left channel", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    using Set = juce::AudioChannelSet;
+    REQUIRE(proc->setBusesLayout(layoutOf(Set::mono(), Set::stereo(), Set::stereo())));
+    auto* p = proc->state.getParameter("envSource");
+    REQUIRE(p != nullptr);
+    p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(dp::EnvSource::sidechain)));
+    proc->prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> buf(3, 256);
+    juce::MidiBuffer midi;
+    for (int b = 0; b < 48; ++b) {
+        buf.clear();
+        for (int i = 0; i < 256; ++i)
+            buf.setSample(
+                1, i, 0.7f * std::sin(2.0f * 3.14159265f * 200.0f * static_cast<float>(b * 256 + i) / 48000.0f));
+        proc->processBlock(buf, midi);
+    }
+    dp::ui::Visuals visuals;
+    proc->analysis.update(visuals, 0.016f);
+    CHECK(visuals.engine.envLevel > 0.2f);
 }
 
 TEST_CASE("The follower hears the sidechain when Env Source says so, and the input otherwise", "[plugin]") {
