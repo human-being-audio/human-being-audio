@@ -1,0 +1,3 @@
+# Idle stage opens cleanly with zero open gestures
+wait 15
+assert openGestures == 0

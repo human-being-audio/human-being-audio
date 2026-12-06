@@ -1,0 +1,10 @@
+# Step through Motion Mod 1..4, Matrix, and Responses
+focus 5 0
+wait 10
+focus 5 1
+wait 10
+focus 5 4
+wait 10
+focus 5 5
+wait 10
+assert openGestures == 0
