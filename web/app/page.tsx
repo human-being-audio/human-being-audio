@@ -28,6 +28,7 @@ import {
   storeKey,
 } from "../lib/store.ts";
 import { catalogueJsonLd, pluginPath } from "../lib/structured-data.ts";
+import FaqLink from "./faq-link.tsx";
 import FormGlyph from "./form-glyph.tsx";
 import Hero from "./hero.tsx";
 import InstallNotes from "./install-notes.tsx";
@@ -169,7 +170,8 @@ const Page = async () => {
                   Every paid plugin ({PAID_SLUGS.length} ×{" "}
                   {formatPrice(priceOf(PAID_SLUGS[0]))} ={" "}
                   {formatPrice(PAID_SLUGS.length * priceOf(PAID_SLUGS[0]))}{" "}
-                  value) plus every {EDITION} release. Paid once, yours forever.
+                  value) plus every {EDITION} release. Paid once, yours forever.{" "}
+                  <FaqLink />.
                 </p>
               </div>
               <div className="bundle-banner__actions">

@@ -14,6 +14,7 @@ import {
   storeKey,
 } from "../lib/store.ts";
 import { pluginPath } from "../lib/structured-data.ts";
+import FaqLink from "./faq-link.tsx";
 import FormGlyph from "./form-glyph.tsx";
 import HeroCaptionLink from "./hero-caption-link.tsx";
 import { spell } from "./install-notes.tsx";
@@ -75,7 +76,8 @@ const Hero = () => {
               All {PAID_SLUGS.length} paid plugins (
               {formatPrice(PAID_SLUGS.length * priceOf(PAID_SLUGS[0]))} value)
             </a>{" "}
-            · Already bought? <a href={PORTAL}>Get your downloads ↗</a> ·{" "}
+            · <FaqLink /> · Already bought?{" "}
+            <a href={PORTAL}>Get your downloads ↗</a> ·{" "}
             <Link href="/support#downloads">How</Link>
           </p>
         )}
