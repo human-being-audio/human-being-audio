@@ -84,7 +84,7 @@ std::size_t Graph::addHandle(Handle handle) {
     if (param >= 0 && ctx_.model.reach(param) > 0.0f) {
         ctx_.modTargets.push_back({this, param, [this, index](float x, float y) {
                                        const visage::Point u = unitOf(index);
-                                       return std::hypot(x - toX(u.x), y - toY(u.y)) < px(kReach);
+                                       return isShown(index) && std::hypot(x - toX(u.x), y - toY(u.y)) < px(kReach);
                                    }});
     }
     return index;
@@ -229,6 +229,8 @@ float Graph::key() const {
 void Graph::tick() {
     if (!isDrawing()) // hidden, or on a page that is: nothing to measure or draw
         return;
+    if (hover_ >= 0 && !isShown(static_cast<std::size_t>(hover_)))
+        hover_ = -1; // gone from under the pointer
     for (std::size_t i = 0; i < glow_.size(); ++i) {
         const int idx = static_cast<int>(i);
         glow_[i].target = idx == drag_ ? 1.0f : (idx == hover_ ? 0.6f : 0.0f);
@@ -518,7 +520,7 @@ bool Graph::mouseWheel(const visage::MouseEvent& e) {
     if (e.wheel_delta_y == 0.0f)
         return false;
     const int index = hover_ >= 0 ? hover_ : (handles_.size() == 1 ? 0 : -1);
-    if (index < 0)
+    if (index < 0 || !isShown(static_cast<std::size_t>(index)))
         return false;
     const Handle& h = handles_[static_cast<std::size_t>(index)];
     const int id = h.y >= 0 ? h.y : h.x;

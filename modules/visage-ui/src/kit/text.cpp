@@ -23,7 +23,7 @@ bool isDigit(char c) { return c >= '0' && c <= '9'; }
 // A unit written after a number, or alone where a caption names it ("PEAK, dBFS").
 bool keepsCase(std::string_view s, std::size_t start, std::string_view word) {
     static constexpr std::string_view kUnits[] = {"ms", "Hz", "kHz", "dB", "dBFS", "dBTP"};
-    // Short enough to be a word: a unit only right after a number ("2 s", "+12 st").
+    // Short enough to be a word: a unit only after a number and a space ("2 s", "+12 st", but "1ST", "90S").
     static constexpr std::string_view kAfterNumber[] = {"s", "st", "ct"};
     if (start > 0 && s[start - 1] == '\'')
         return false; // "SUB'S"
@@ -31,10 +31,7 @@ bool keepsCase(std::string_view s, std::size_t start, std::string_view word) {
         return true;
     if (std::find(std::begin(kAfterNumber), std::end(kAfterNumber), word) == std::end(kAfterNumber))
         return false;
-    std::size_t before = start;
-    if (before > 0 && s[before - 1] == ' ')
-        --before;
-    return before > 0 && isDigit(s[before - 1]);
+    return start > 1 && s[start - 1] == ' ' && isDigit(s[start - 2]);
 }
 
 template <typename Fn> float eachTabular(const visage::Font& f, const std::u32string& text32, Fn&& fn) {

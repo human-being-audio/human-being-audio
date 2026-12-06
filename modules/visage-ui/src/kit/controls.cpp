@@ -1087,10 +1087,14 @@ void ChoiceRow::pickAt(int index) {
 
 void ChoiceRow::refresh() {
     auto now = items_ ? items_() : std::vector<std::string>{};
-    if (now != shown_) {
-        shown_ = now;
-        strip_.setItems(std::move(now));
-        strip_.layout(context_, width());
+    if (now == shown_)
+        return;
+    shown_ = now;
+    strip_.setItems(std::move(now));
+    strip_.layout(context_, width());
+    // The hotspots read their names as they tick: only a change in how many there are rebuilds them (and takes the
+    // keyboard off the row).
+    if (spots_.size() != shown_.size()) {
         for (auto& spot : spots_)
             removeChild(spot.get());
         spots_.clear();
@@ -1110,9 +1114,9 @@ void ChoiceRow::refresh() {
             row_.push_back(spot.get());
             spots_.push_back(std::move(spot));
         }
-        placeSpots();
-        redraw();
     }
+    placeSpots();
+    redraw();
 }
 
 void ChoiceRow::placeSpots() {
