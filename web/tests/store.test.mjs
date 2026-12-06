@@ -248,12 +248,21 @@ const CHECKOUT = "0b1e2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const NONCE = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const NOW = Date.parse("2026-12-05T12:00:00Z");
 
-// A Polar that answers the thanks page's two calls: the checkout, then a customer session.
-function polarFor(checkout, session = { status: 201, body: { customer_portal_url: "https://polar.sh/human-being-audio/portal?customer_session_token=polar_mst_x" } }) {
+// The checkout made its customer: the customer's only order is this checkout's, and newer.
+const firstOrder = {
+  items: [{ checkout_id: CHECKOUT, customer: { created_at: "2026-12-05T11:05:00Z" } }],
+  pagination: { total_count: 1, max_page: 1 },
+};
+const PORTAL_LINK = "https://polar.sh/human-being-audio/portal?customer_session_token=polar_mst_x";
+
+// A Polar that answers the thanks page's calls: the checkout, the customer's orders, then a
+// customer session.
+function polarFor(checkout, { orders = { status: 200, body: firstOrder }, session = { status: 201, body: { customer_portal_url: PORTAL_LINK } } } = {}) {
   const calls = [];
   const send = async (url, init) => {
     calls.push({ url, method: init.method, body: init.body && JSON.parse(init.body), auth: init.headers.Authorization });
     if (url.endsWith("/customer-sessions/")) return Response.json(session.body, { status: session.status });
+    if (url.includes("/orders/")) return Response.json(orders.body, { status: orders.status });
     return checkout ? Response.json(checkout) : new Response("Not found", { status: 404 });
   };
   return { calls, send };
@@ -263,6 +272,7 @@ const paid = {
   id: CHECKOUT,
   status: "succeeded",
   customer_id: "cust-1",
+  created_at: "2026-12-05T11:00:00Z",
   expires_at: "2026-12-06T10:00:00Z",
   metadata: { item: PAID_SLUGS[0], buyer: NONCE },
   product: { name: "Polar's own name" },
@@ -273,18 +283,16 @@ test("after paying, the thanks page names the purchase and opens the downloads s
   const env = { POLAR_ACCESS_TOKEN: "polar_oat_test" };
   const { calls, send } = polarFor(paid);
   const order = await completedOrder(CHECKOUT, NONCE, env, send, NOW);
-  assert.deepEqual(order, {
-    product: nameOf(PAID_SLUGS[0]),
-    portal: "https://polar.sh/human-being-audio/portal?customer_session_token=polar_mst_x",
-  });
+  assert.deepEqual(order, { product: nameOf(PAID_SLUGS[0]), portal: PORTAL_LINK });
   assert.deepEqual(
     calls.map(({ url, method }) => [method, url]),
     [
       ["GET", "https://sandbox-api.polar.sh/v1/checkouts/" + CHECKOUT],
+      ["GET", "https://sandbox-api.polar.sh/v1/orders/?customer_id=cust-1&limit=2"],
       ["POST", "https://sandbox-api.polar.sh/v1/customer-sessions/"],
     ],
   );
-  assert.deepEqual(calls[1].body, { customer_id: "cust-1" });
+  assert.deepEqual(calls[2].body, { customer_id: "cust-1" });
   assert.ok(calls.every(({ auth }) => auth === "Bearer polar_oat_test"));
 
   const bundle = await completedOrder(CHECKOUT, NONCE, env, polarFor({ ...paid, metadata: { item: "edition-2027", buyer: NONCE } }).send, NOW);
@@ -329,14 +337,41 @@ test("only the browser that started the checkout gets its downloads opened", asy
   assert.deepEqual(await completedOrder(CHECKOUT, NONCE, env, bare.send, NOW), none);
 });
 
+test("paying with someone else's email never opens their portal", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const env = { POLAR_ACCESS_TOKEN: "t" };
+  const named = { product: nameOf(PAID_SLUGS[0]), portal: null };
+  const order = (customer_created_at, checkout_id = CHECKOUT) => ({ checkout_id, customer: { created_at: customer_created_at } });
+  const cases = {
+    // Polar filed the checkout under a customer who existed before it.
+    "an existing customer": { items: [order("2026-01-01T00:00:00Z")], pagination: { total_count: 1 } },
+    // The customer has bought before: their other orders aren't this buyer's to open.
+    "a customer with other orders": {
+      items: [order("2026-12-05T11:05:00Z"), order("2026-12-05T11:05:00Z", "other")],
+      pagination: { total_count: 2 },
+    },
+    "a customer whose order is another checkout's": { items: [order("2026-12-05T11:05:00Z", "other")], pagination: { total_count: 1 } },
+    "an order Polar hasn't listed yet": { items: [], pagination: { total_count: 0 } },
+  };
+  for (const [name, body] of Object.entries(cases)) {
+    const polar = polarFor(paid, { orders: { status: 200, body } });
+    assert.deepEqual(await completedOrder(CHECKOUT, NONCE, env, polar.send, NOW), named, name);
+    assert.ok(!polar.calls.some(({ url }) => url.endsWith("/customer-sessions/")), name + " gets no session");
+  }
+  // A token without orders:read can't tell, so it signs nobody in.
+  const scope = polarFor(paid, { orders: { status: 403, body: { detail: "insufficient_scope" } } });
+  assert.deepEqual(await completedOrder(CHECKOUT, NONCE, env, scope.send, NOW), named);
+  assert.ok(!scope.calls.some(({ url }) => url.endsWith("/customer-sessions/")));
+});
+
 test("when Polar can't help, the thanks page falls back to the portal's sign-in", async (t) => {
   const errors = t.mock.method(console, "error", () => {});
   const env = { POLAR_ACCESS_TOKEN: "t" };
   assert.deepEqual(await completedOrder(CHECKOUT, NONCE, env, polarFor(null).send, NOW), { product: null, portal: null });
   // A token without customer_sessions:write still names the purchase.
-  const scope = polarFor(paid, { status: 403, body: { detail: "insufficient_scope" } });
+  const scope = polarFor(paid, { session: { status: 403, body: { detail: "insufficient_scope" } } });
   assert.deepEqual(await completedOrder(CHECKOUT, NONCE, env, scope.send, NOW), { product: nameOf(PAID_SLUGS[0]), portal: null });
-  const insecure = polarFor(paid, { status: 201, body: { customer_portal_url: "http://polar.sh/x" } });
+  const insecure = polarFor(paid, { session: { status: 201, body: { customer_portal_url: "http://polar.sh/x" } } });
   assert.equal((await completedOrder(CHECKOUT, NONCE, env, insecure.send, NOW)).portal, null);
   const down = async () => {
     throw new Error("timed out");

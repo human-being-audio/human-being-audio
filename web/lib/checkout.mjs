@@ -86,13 +86,28 @@ function boughtName(checkout) {
   return checkout.product?.name ?? checkout.products?.[0]?.name ?? null;
 }
 
+// Whether this checkout made its customer, as Polar's own checkout decides before it signs a
+// buyer in: Polar files a guest checkout under the existing customer with the same email, so
+// paying with someone else's email must not open their portal. The customer is new to this
+// checkout when it was created after the checkout, and this checkout's order is its only one.
+async function newCustomerOf(checkout, env, send) {
+  const query = new URLSearchParams({ customer_id: checkout.customer_id, limit: "2" });
+  const orders = await polarJson("/orders/?" + query, { method: "GET" }, env, send);
+  const only = orders?.pagination?.total_count === 1 && orders.items?.length === 1 ? orders.items[0] : null;
+  return (
+    only?.checkout_id === checkout.id &&
+    Date.parse(only.customer?.created_at) >= Date.parse(checkout.created_at)
+  );
+}
+
 // What /thanks shows for ?checkout_id=: `product`, the name of what was bought, and `portal`, a
 // customer-portal link that signs the buyer in for an hour, so the downloads open without the
 // emailed code. Only the browser that started the checkout (its `nonce`, from BUYER_COOKIE, is
-// the checkout's metadata.buyer) learns either, and only a paid checkout still inside its own
-// lifetime (Polar's expires_at, a day at most) gets a link. Each part is null when Polar can't
-// give it (no token, a token without checkouts:read or customer_sessions:write, a timeout), and
-// the page falls back to the portal's sign-in. The link is never logged.
+// the checkout's metadata.buyer) learns either. Only a paid checkout still inside its own
+// lifetime (Polar's expires_at, a day at most) that made a new customer gets a link: a returning
+// customer signs in with the emailed code, as on Polar. Each part is null when Polar can't give
+// it (no token, a token without checkouts:read, orders:read or customer_sessions:write, a
+// timeout), and the page falls back to the portal's sign-in. The link is never logged.
 export async function completedOrder(checkoutId, nonce, env = process.env, send = fetch, now = Date.now()) {
   const none = { product: null, portal: null };
   if (!env.POLAR_ACCESS_TOKEN || typeof checkoutId !== "string" || !CHECKOUT_ID.test(checkoutId)) return none;
@@ -108,6 +123,7 @@ export async function completedOrder(checkoutId, nonce, env = process.env, send 
   const product = boughtName(checkout);
   if (!checkout.customer_id || !(now < Date.parse(checkout.expires_at))) return { product, portal: null };
   try {
+    if (!(await newCustomerOf(checkout, env, send))) return { product, portal: null };
     const session = await polarJson(
       "/customer-sessions/",
       { method: "POST", body: JSON.stringify({ customer_id: checkout.customer_id }) },
