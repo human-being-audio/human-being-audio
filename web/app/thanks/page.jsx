@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { STUDIO } from "../../lib/catalog.mjs";
+import { completedOrder } from "../../lib/checkout.mjs";
 import { REFUND_DAYS } from "../../lib/legal.mjs";
 import { BUNDLE, PORTAL, SUPPORT_EMAIL, nameOf } from "../../lib/store.mjs";
 import TrackOnce from "./TrackOnce";
@@ -9,12 +10,18 @@ export const metadata = {
   description: "Your Human Being Audio order.",
   alternates: { canonical: "/thanks" },
   robots: { index: false },
+  // The checkout id in the URL opens the buyer's downloads for a while; no other site gets it.
+  referrer: "no-referrer",
 };
 
 // Polar returns buyers here after checkout, with ?checkout_id=. The redirect is not proof of
-// payment (Polar's own email and customer portal are); it only thanks the buyer and counts the
-// completed checkout, which a visit without a checkout_id never does.
-export default function ThanksPage() {
+// payment (Polar's own email and customer portal are), so the page asks Polar about the checkout:
+// a paid one names what was bought and opens the downloads already signed in. Anything else, or
+// a Polar that doesn't answer, gets the portal's own sign-in. The page also counts the completed
+// checkout, which a visit without a checkout_id never does.
+export default async function ThanksPage({ searchParams }) {
+  const { checkout_id: checkoutId } = await searchParams;
+  const order = await completedOrder(checkoutId);
   return (
     <main id="main" className="page">
       <div className="wrap">
@@ -22,14 +29,20 @@ export default function ThanksPage() {
           <header className="page__head">
             <h1>Thank you</h1>
             <p className="page__lede">
-              Polar has emailed your receipt. Its Access purchase button opens your downloads.
+              {order.product && <>{order.product} is yours. </>}
+              {order.portal
+                ? "Your downloads are one click away, and Polar has emailed your receipt."
+                : "Polar has emailed your receipt. Its Access purchase button opens your downloads."}
             </p>
           </header>
           <section className="studio-actions" aria-label="Your downloads">
-            <a className="btn btn--primary" href={PORTAL}>
+            <a className="btn btn--primary" href={order.portal ?? PORTAL}>
               Open your downloads ↗
             </a>
           </section>
+          {order.portal && (
+            <p>This button signs you in for an hour. After that, sign in as below.</p>
+          )}
           <section aria-labelledby="later-title">
             <h2 id="later-title">Coming back later</h2>
             <p>

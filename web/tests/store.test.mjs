@@ -4,7 +4,7 @@ import { sep } from "node:path";
 import { test } from "node:test";
 import robots from "../app/robots.js";
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.mjs";
-import { createCheckout, storeUnavailable } from "../lib/checkout.mjs";
+import { buyerIp, completedOrder, createCheckout, returnPath, storeUnavailable } from "../lib/checkout.mjs";
 import {
   BUNDLE,
   EDITION,
@@ -152,6 +152,38 @@ test("a checkout is one product, versioned, and returns Polar's hosted URL", asy
   assert.deepEqual(seen.body.products, ["prod-1"]);
   assert.equal(seen.body.success_url, "https://example.test/thanks?checkout_id={CHECKOUT_ID}");
   assert.deepEqual(seen.body.metadata, { item: BUNDLE });
+  assert.equal(seen.body.return_url, "https://example.test/#buy");
+  // No address known: Polar isn't sent one, rather than a wrong one.
+  assert.ok(!("customer_ip_address" in seen.body));
+});
+
+test("a checkout passes Polar the buyer's address and the page to go back to", async () => {
+  const slug = PAID_SLUGS[0];
+  let body;
+  await createCheckout(
+    { productId: "prod-1", item: slug, origin: "https://example.test", ip: "203.0.113.7" },
+    { POLAR_ACCESS_TOKEN: "t" },
+    async (_url, init) => {
+      body = JSON.parse(init.body);
+      return Response.json({ id: "c1", url: "https://sandbox.polar.sh/checkout/c1" }, { status: 201 });
+    },
+  );
+  assert.equal(body.customer_ip_address, "203.0.113.7");
+  assert.equal(body.return_url, "https://example.test/plugins/" + slug);
+  assert.equal(returnPath(BUNDLE), "/#buy");
+  assert.equal(returnPath(storeKey(BUNDLE)), "/#buy");
+  assert.ok(readdirSync("app/plugins").includes("[slug]"), "plug-in pages live at /plugins/<slug>");
+  for (const slug of PAID_SLUGS) assert.equal(returnPath(slug), "/plugins/" + slug);
+});
+
+test("the buyer's address is the first one Vercel forwards, and only ever an address", () => {
+  const ip = (headers) => buyerIp(new Headers(headers));
+  assert.equal(ip({ "x-forwarded-for": "203.0.113.7, 10.0.0.1" }), "203.0.113.7");
+  assert.equal(ip({ "x-forwarded-for": " 2001:db8::1 " }), "2001:db8::1");
+  assert.equal(ip({ "x-real-ip": "198.51.100.2" }), "198.51.100.2");
+  assert.equal(ip({ "x-forwarded-for": "unknown" }), null);
+  assert.equal(ip({ "x-forwarded-for": "<script>" }), null);
+  assert.equal(ip({}), null);
 });
 
 test("a refused or malformed checkout is an error, never a redirect", async () => {
@@ -196,11 +228,105 @@ test("a checkout returns the buyer to the deployment they bought from", async (t
   });
   const { GET } = await import("../app/api/checkout/route.js");
   const preview = "https://studio-git-branch.vercel.app";
-  const response = await GET(new Request(preview + checkoutHref(slug)));
+  const response = await GET(
+    new Request(preview + checkoutHref(slug), { headers: { "x-forwarded-for": "203.0.113.7, 76.76.21.21" } }),
+  );
   assert.equal(response.status, 303);
   assert.equal(response.headers.get("Location"), "https://sandbox.polar.sh/checkout/c1");
   assert.equal(body.success_url, preview + "/thanks?checkout_id={CHECKOUT_ID}");
+  assert.equal(body.return_url, preview + "/plugins/" + slug);
+  assert.equal(body.customer_ip_address, "203.0.113.7");
   assert.notEqual(new URL(body.success_url).origin, new URL(STUDIO.website).origin);
+});
+
+const CHECKOUT = "0b1e2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const NOW = Date.parse("2026-12-05T12:00:00Z");
+
+// A Polar that answers the thanks page's two calls: the checkout, then a customer session.
+function polarFor(checkout, session = { status: 201, body: { customer_portal_url: "https://polar.sh/human-being-audio/portal?customer_session_token=polar_mst_x" } }) {
+  const calls = [];
+  const send = async (url, init) => {
+    calls.push({ url, method: init.method, body: init.body && JSON.parse(init.body), auth: init.headers.Authorization });
+    if (url.endsWith("/customer-sessions/")) return Response.json(session.body, { status: session.status });
+    return checkout ? Response.json(checkout) : new Response("Not found", { status: 404 });
+  };
+  return { calls, send };
+}
+
+const paid = {
+  id: CHECKOUT,
+  status: "succeeded",
+  customer_id: "cust-1",
+  expires_at: "2026-12-06T10:00:00Z",
+  metadata: { item: PAID_SLUGS[0] },
+  product: { name: "Polar's own name" },
+};
+
+test("after paying, the thanks page names the purchase and opens the downloads signed in", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const env = { POLAR_ACCESS_TOKEN: "polar_oat_test" };
+  const { calls, send } = polarFor(paid);
+  const order = await completedOrder(CHECKOUT, env, send, NOW);
+  assert.deepEqual(order, {
+    product: nameOf(PAID_SLUGS[0]),
+    portal: "https://polar.sh/human-being-audio/portal?customer_session_token=polar_mst_x",
+  });
+  assert.deepEqual(
+    calls.map(({ url, method }) => [method, url]),
+    [
+      ["GET", "https://sandbox-api.polar.sh/v1/checkouts/" + CHECKOUT],
+      ["POST", "https://sandbox-api.polar.sh/v1/customer-sessions/"],
+    ],
+  );
+  assert.deepEqual(calls[1].body, { customer_id: "cust-1" });
+  assert.ok(calls.every(({ auth }) => auth === "Bearer polar_oat_test"));
+
+  const bundle = await completedOrder(CHECKOUT, env, polarFor({ ...paid, metadata: { item: "edition-2027" } }).send, NOW);
+  assert.equal(bundle.product, `${STUDIO.store.bundle.name} 2027`);
+  const unknown = await completedOrder(CHECKOUT, env, polarFor({ ...paid, metadata: {} }).send, NOW);
+  assert.equal(unknown.product, "Polar's own name");
+});
+
+test("the thanks page opens downloads only for a paid checkout still inside its lifetime", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const env = { POLAR_ACCESS_TOKEN: "t" };
+  const none = { product: null, portal: null };
+  for (const status of ["open", "confirmed", "expired", "failed"]) {
+    assert.deepEqual(await completedOrder(CHECKOUT, env, polarFor({ ...paid, status }).send, NOW), none, status);
+  }
+  const late = polarFor({ ...paid, expires_at: "2026-12-05T11:59:59Z" });
+  assert.deepEqual(await completedOrder(CHECKOUT, env, late.send, NOW), { product: nameOf(PAID_SLUGS[0]), portal: null });
+  assert.equal(late.calls.length, 1, "no customer session once the checkout has expired");
+  // An id that isn't a checkout's, or a deployment without a store, never reaches Polar.
+  for (const [id, envHere] of [["c1", env], [undefined, env], [["a", "b"], env], [CHECKOUT, {}]]) {
+    const polar = polarFor(paid);
+    assert.deepEqual(await completedOrder(id, envHere, polar.send, NOW), none);
+    assert.equal(polar.calls.length, 0);
+  }
+});
+
+test("when Polar can't help, the thanks page falls back to the portal's sign-in", async (t) => {
+  const errors = t.mock.method(console, "error", () => {});
+  const env = { POLAR_ACCESS_TOKEN: "t" };
+  assert.deepEqual(await completedOrder(CHECKOUT, env, polarFor(null).send, NOW), { product: null, portal: null });
+  // A token without customer_sessions:write still names the purchase.
+  const scope = polarFor(paid, { status: 403, body: { detail: "insufficient_scope" } });
+  assert.deepEqual(await completedOrder(CHECKOUT, env, scope.send, NOW), { product: nameOf(PAID_SLUGS[0]), portal: null });
+  const insecure = polarFor(paid, { status: 201, body: { customer_portal_url: "http://polar.sh/x" } });
+  assert.equal((await completedOrder(CHECKOUT, env, insecure.send, NOW)).portal, null);
+  const down = async () => {
+    throw new Error("timed out");
+  };
+  assert.deepEqual(await completedOrder(CHECKOUT, env, down, NOW), { product: null, portal: null });
+  // The signed-in link is never logged.
+  assert.ok(errors.mock.calls.every(({ arguments: args }) => !String(args[0]).includes("customer_session_token")));
+});
+
+test("the thanks page keeps the portal's sign-in as its fallback and counts the checkout", () => {
+  const page = readFileSync("app/thanks/page.jsx", "utf8");
+  assert.match(page, /href=\{order\.portal \?\? PORTAL\}/);
+  assert.match(page, /<TrackOnce name="checkout_completed" param="checkout_id" \/>/);
+  assert.match(page, /referrer: "no-referrer"/);
 });
 
 test("when the store can't take an order the buyer gets an answer, not a crash", async () => {
