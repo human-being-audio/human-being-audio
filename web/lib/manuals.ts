@@ -18,7 +18,10 @@ import type { ProductSlug } from "./catalog.ts";
 import benchManual from "./manuals/bench.ts";
 import conduitManual from "./manuals/conduit.ts";
 import continuumManual from "./manuals/continuum.ts";
+import cutlineManual from "./manuals/cutline.ts";
 import datumManual from "./manuals/datum.ts";
+import diptychManual from "./manuals/diptych.ts";
+import ligatureManual from "./manuals/ligature.ts";
 import lineageManual from "./manuals/lineage.ts";
 import livecutReduxManual from "./manuals/livecut-redux.ts";
 import poleFieldManual from "./manuals/pole-field.ts";
@@ -152,7 +155,10 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   bench: benchManual,
   conduit: conduitManual,
   continuum: continuumManual,
+  cutline: cutlineManual,
   datum: datumManual,
+  diptych: diptychManual,
+  ligature: ligatureManual,
   lineage: lineageManual,
   "livecut-redux": livecutReduxManual,
   "pole-field": poleFieldManual,

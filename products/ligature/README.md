@@ -8,7 +8,7 @@ Ligature is built on the studio's shared design system, so its furniture is wher
 
 - **The stage** is the song as it plays. The **song strip** across the top holds up to four sections (A to D) and the bridge between each pair, with a launch button on each section and a fire button on each bridge. Under it is the **score** of the section or bridge in focus: the **harmony lane** (each chord's name, Roman numeral and job: home, away, pull or colour, a pivot marked in a key change, and the tension line), then a **piano roll for each part** (Melody, Chords, Arp, Bass). The groove's accents, rests, fills and rolls sit on the ruler. Every note is drawn where, how high and how hard it is sent as MIDI, after swing, strum, length, octave and the modulation. Where that moves a note from where it was written, a faint outline marks the written place. The chords' voices are joined to the next chord's, and a held common tone is lit. Click a chord for its page, drag a chord's edge or its tension dot, click a part's name for its page, and click a melody, arp or bass note to pin it. Hover anything for what it is.
 - **The deck** shows one page at a time. Each page has a plain sentence saying what it is for, its choices on the left, the picture in the middle (which is also the control), and its values on the right.
-  - **Perform:** the built-in sound, the click, one-key chords and the instance's role, a Mood × Energy field (which mode the parts are written in, how open the voicings are), and the feel every part plays with: swing, strum, humanize and tempo.
+  - **Perform:** the built-in sound, the click, one-key chords and the instance's role, a Mood × Energy field (which mode the melody is written in, how open the voicings are), and the feel every part plays with: swing, strum, humanize and tempo.
   - **Section:** the key on a circle of fifths showing every section's key and the bridges between them (click a key to move the section there), the length, and the progression library.
   - **Bridge:** its route (Arrangement or Modulation, smooth to bold), its length, and what each part does in each quarter (play, build, fill, drop) under the bridge's chords in both keys.
   - **Harmony:** the selected chord's neighbourhood (the key's own chords nearest, then borrowed and secondary chords, then outside moves; click one to hear it take over), its voicing, colour and inversion, and its notes on a keyboard beside the chord before.
@@ -27,7 +27,7 @@ Velocity, length and octave for each part, strum, swing and the Motion modulator
 - **Tap a bridge** to fire it under the same rule. **Hold** it and its first bar repeats, building, until you let go; then the rest of the bridge plays and lands.
 - **Scene** parameter: automating it to A-D launches that section while the host plays.
 - **MIDI notes C-1 to B-1** perform: C-1 to D#-1 launch sections A-D, E-1 to G-1 tap bridges 1-4, G#-1 to B-1 hold them.
-- **One-key chords**: white keys C4 to B5 (MIDI 60-83, middle C = C4) play the playing section's own chords (chord on channel 1, bass on channel 2).
+- **One-key chords**: white keys C4 to B5 (MIDI 60-83, middle C = C4) play the seven chords of the key playing (chord on the chords part, its root on the bass part).
 - **Played chords**: hold three or more notes elsewhere on the keyboard and Ligature names the chord, ready to drop into the selected slot.
 
 ## Bridges and key changes

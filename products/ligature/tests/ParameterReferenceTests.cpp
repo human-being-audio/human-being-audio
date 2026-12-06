@@ -4,11 +4,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <array>
 #include <cstddef>
 #include <string>
-#include <string_view>
-#include <vector>
 
 namespace {
 
@@ -25,17 +22,11 @@ std::string sectionOf(const lg::ParamSpec& spec, std::size_t index) {
 } // namespace
 
 TEST_CASE("The parameter reference matches the table", "[reference]") {
-    // Ligature's toggles name no choices: the reference lists the two its formatter writes.
-    static constexpr std::array<std::string_view, 2> kOffOn{"Off", "On"};
     const auto table = lg::paramTable();
-    std::vector<lg::ParamSpec> specs(table.begin(), table.end());
-    for (auto& spec : specs)
-        if (spec.kind == lg::ParamKind::toggle)
-            spec.choices = kOffOn;
     const std::string json = hba::core::parameterReferenceJson(
-        "ligature", specs,
-        [&specs](const lg::ParamSpec& spec, float value) {
-            return lg::formatValue(static_cast<lg::ParamId>(&spec - specs.data()), value);
+        "ligature", table,
+        [&table](const lg::ParamSpec& spec, float value) {
+            return lg::formatValue(static_cast<lg::ParamId>(&spec - table.data()), value);
         },
         sectionOf);
     const std::string problem = hba::core::checkParameterReference(LG_PARAMETER_REFERENCE, "ligature", json);
