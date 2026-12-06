@@ -34,8 +34,6 @@ Presets::Presets(juce::AudioProcessorValueTreeState& state, hba::host::CurveStor
         applyPreset(presets_[0], 0);
 }
 
-Presets::~Presets() { *alive_ = false; }
-
 void Presets::scanPresets() {
     presets_ = hba::host::scanFactoryPresets<PresetData>(
         StrikeBodyPresetsData::namedResourceList, StrikeBodyPresetsData::originalFilenames,
@@ -94,36 +92,23 @@ void Presets::step(int delta) {
         load(next);
 }
 
-void Presets::saveUserPresetAsync() {
-    const auto dir = userDirectory();
-    dir.createDirectory();
-    chooser_ = std::make_unique<juce::FileChooser>(
-        "Save Strike Body Preset",
-        dir.getChildFile(juce::File::createLegalFileName(currentName_.empty() ? "Custom Strike" : currentName_) +
-                         ".json"),
-        "*.json");
-    const auto alive = alive_;
-    chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this, alive](const juce::FileChooser& fc) {
-                              if (!*alive)
-                                  return;
-                              const auto file = fc.getResult();
-                              if (file == juce::File{})
-                                  return;
-                              PresetData data;
-                              data.name = file.getFileNameWithoutExtension().toStdString();
-                              data.category = "User";
-                              for (const auto& spec : paramSpecs()) {
-                                  if (auto* raw = state_.getRawParameterValue(std::string(spec.key)))
-                                      data.params.set(spec.id, raw->load(std::memory_order_relaxed));
-                              }
-                              data.routes = matrix_.routes();
-                              data.macroNames = matrix_.macroNames();
-                              data.curves = curves_.all();
-                              file.replaceWithText(serialisePresetJson(data));
-                              scanPresets();
-                              setCurrentName(data.name);
-                          });
+hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace) {
+    PresetData data;
+    data.name = hba::host::trimPresetName(name);
+    data.category = "User";
+    for (const auto& spec : paramSpecs()) {
+        if (auto* raw = state_.getRawParameterValue(std::string(spec.key)))
+            data.params.set(spec.id, raw->load(std::memory_order_relaxed));
+    }
+    data.routes = matrix_.routes();
+    data.macroNames = matrix_.macroNames();
+    data.curves = curves_.all();
+    auto result = hba::host::writeUserPreset(userDirectory(), data.name, serialisePresetJson(data), replace);
+    if (!result)
+        return result;
+    scanPresets();
+    setCurrentName(data.name);
+    return result;
 }
 
 void Presets::reloadFromState() {

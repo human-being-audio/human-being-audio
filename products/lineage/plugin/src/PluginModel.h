@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "ln/ui/model.h"
 
+#include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -105,7 +106,7 @@ class PluginModel final : public ui::Model {
     bool gesturePushedHistory_ = false;
     juce::int64 lastUpdateTicks_ = 0;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
-    std::unique_ptr<juce::AlertWindow> saveDialog_;
+    hba::host::PresetSaveDialog saveDialog_;
 };
 
 } // namespace ln

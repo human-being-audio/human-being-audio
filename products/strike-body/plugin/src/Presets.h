@@ -6,6 +6,7 @@
 #include "sb/ui/model.h"
 
 #include <hba/host/curve_store.h>
+#include <hba/host/preset_save.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
@@ -17,7 +18,6 @@ namespace sb {
 class Presets {
   public:
     Presets(juce::AudioProcessorValueTreeState& state, hba::host::CurveStore<kModCurveCount>& curves, Matrix& matrix);
-    ~Presets();
 
     std::vector<ui::PresetEntry> entries() const;
     const std::vector<PresetData>& all() const { return presets_; }
@@ -27,7 +27,7 @@ class Presets {
 
     void load(int index);
     void step(int delta);
-    void saveUserPresetAsync();
+    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
     void reloadFromState();
 
     static juce::File userDirectory();
@@ -44,8 +44,6 @@ class Presets {
     std::vector<PresetData> presets_;
     int currentIndex_ = 0;
     std::string currentName_;
-    std::unique_ptr<juce::FileChooser> chooser_;
-    std::shared_ptr<bool> alive_{std::make_shared<bool>(true)};
 };
 
 } // namespace sb

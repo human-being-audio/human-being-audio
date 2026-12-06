@@ -7,6 +7,7 @@
 #include "PluginProcessor.h"
 #include "tg/ui/model.h"
 
+#include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -66,7 +67,13 @@ class PluginModel final : public ui::Model {
     std::vector<ui::PresetEntry> presets() const override { return processor_.presets.entries(); }
     void loadPreset(int index) override;
     void stepPreset(int delta) override;
-    void savePreset() override { processor_.presets.saveUserPresetAsync(); }
+    void savePreset() override {
+        const auto current = processor_.presets.currentName();
+        saveDialog_.open(
+            current.empty() ? std::string("Custom Torus") : current,
+            [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); },
+            dragSource_);
+    }
 
     // The player's favourites and saved shapes, kept in their user library across sessions.
     std::vector<std::string> favourites() const override { return library_.favourites(); }
@@ -108,6 +115,7 @@ class PluginModel final : public ui::Model {
     MacroNames names_ = defaultMacroNames();
     std::uint64_t routesRevision_ = 0;
     hba::host::UserLibrary library_{"Torus Glide"};
+    hba::host::PresetSaveDialog saveDialog_;
     bool applyingSnapshot_ = false;
     int gestureDepth_ = 0;
     bool gesturePushedHistory_ = false;

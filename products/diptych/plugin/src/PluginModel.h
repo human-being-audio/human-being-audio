@@ -8,6 +8,7 @@
 #include "StudioHistory.h"
 #include "dp/ui/model.h"
 
+#include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -86,8 +87,7 @@ class PluginModel final : public ui::Model {
     int gestureDepth_ = 0;
     bool gesturePushedHistory_ = false;
     juce::int64 lastUpdateTicks_ = 0;
-    std::unique_ptr<juce::AlertWindow> saveDialog_;
-    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+    hba::host::PresetSaveDialog saveDialog_;
 };
 
 } // namespace dp

@@ -99,16 +99,9 @@ void Presets::step(int delta) {
         load(next);
 }
 
-bool Presets::save(const juce::String& name) {
-    const auto trimmed = name.trim();
-    if (trimmed.isEmpty())
-        return false;
-    const auto legal = juce::File::createLegalFileName(trimmed).trim();
-    if (legal.isEmpty())
-        return false;
-
+hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace) {
     Preset data;
-    data.name = trimmed.toStdString();
+    data.name = hba::host::trimPresetName(name);
     data.category = "User";
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         if (auto* p = params_[i])
@@ -122,13 +115,9 @@ bool Presets::save(const juce::String& name) {
         printMeta_(hasPrint, data.printRoot, data.printStacks);
     data.autoPrint = hasPrint || data.params[ParamId::genMix] > 0.01f;
 
-    const auto dir = userDirectory();
-    if (!dir.createDirectory())
-        return false;
-    const auto file = dir.getChildFile(legal + ".json");
-    if (!file.replaceWithText(juce::String(serialisePreset(data))))
-        return false;
-
+    auto result = hba::host::writeUserPreset(userDirectory(), data.name, serialisePreset(data), replace);
+    if (!result)
+        return result;
     scanPresets();
     currentName_ = data.name;
     currentIndex_ = -1;
@@ -141,7 +130,7 @@ bool Presets::save(const juce::String& name) {
     if (currentIndex_ < 0)
         syncIndexFromName();
     state_.state.setProperty(kPresetProp, juce::String(currentName_), nullptr);
-    return true;
+    return result;
 }
 
 void Presets::reloadFromState() {
