@@ -191,14 +191,42 @@ class CubicDelayLine {
         write_ = (write_ + 1u) & mask_;
     }
 
+    // Read after push(x): delaySamples == 0 returns the just-pushed sample; 0..1 blends smoothly
+    // down to 0 ms without discontinuity; >= 1 uses 4-point Catmull-Rom cubic Hermite interpolation.
     double read(double delaySamples) const noexcept AP_NONBLOCKING {
         if (buf_.empty())
             return 0.0;
         const double maxD = static_cast<double>(mask_ - 4u);
-        const double d = std::clamp(delaySamples, 1.0, maxD);
+        const double d = std::clamp(delaySamples, 0.0, maxD);
+        if (d < 1.0) {
+            const double y0 = buf_[(write_ - 1u) & mask_];
+            const double y1 = buf_[(write_ - 2u) & mask_];
+            return y0 + d * (y1 - y0);
+        }
         const auto idx = static_cast<std::size_t>(d);
         const double frac = d - static_cast<double>(idx);
         const std::size_t base = write_ - 1u - idx;
+        const double y_1 = idx > 0u ? buf_[(base + 1u) & mask_] : buf_[base & mask_];
+        const double y0 = buf_[base & mask_];
+        const double y1 = buf_[(base - 1u) & mask_];
+        const double y2 = buf_[(base - 2u) & mask_];
+
+        const double c0 = y0;
+        const double c1 = 0.5 * (y1 - y_1);
+        const double c2 = y_1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
+        const double c3 = 0.5 * (y2 - y_1) + 1.5 * (y0 - y1);
+        return ((c3 * frac + c2) * frac + c1) * frac + c0;
+    }
+
+    // Read before push(x) for FDN feedback lines: exact integer-sample delay (0-sample offset).
+    double readBeforePush(double delaySamples) const noexcept AP_NONBLOCKING {
+        if (buf_.empty())
+            return 0.0;
+        const double maxD = static_cast<double>(mask_ - 4u);
+        const double d = std::clamp(delaySamples, 2.0, maxD);
+        const auto idx = static_cast<std::size_t>(d);
+        const double frac = d - static_cast<double>(idx);
+        const std::size_t base = write_ - idx;
         const double y_1 = buf_[(base + 1u) & mask_];
         const double y0 = buf_[base & mask_];
         const double y1 = buf_[(base - 1u) & mask_];
