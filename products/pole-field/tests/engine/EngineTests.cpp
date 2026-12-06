@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
@@ -897,4 +898,109 @@ TEST_CASE("The engine is active while audio flows and for 300 ms after", "[engin
         eng->process(params, {172.0, 0.0, false}, l.data(), r.data(), 480);
     }
     CHECK_FALSE(eng->telemetry().active);
+}
+
+namespace {
+
+// The lowest rate the lattice runs at (Quality 2x at 44.1 kHz).
+constexpr double kTailRate = 44100.0;
+constexpr int kTailFactor = 2;
+
+// Seconds from the end of a full-scale sine burst at `hz` to the last output sample above -90 dBFS.
+double burstTailSeconds(pf::Engine& eng, const pf::Params& p, double hz, double burstSeconds, double renderSeconds) {
+    constexpr int kBlock = 256;
+    const int burst = static_cast<int>(burstSeconds * kTailRate);
+    const int total = burst + static_cast<int>(renderSeconds * kTailRate);
+    const double floor = std::pow(10.0, -90.0 / 20.0);
+    std::vector<float> l(kBlock), r(kBlock);
+    int last = burst;
+    for (int pos = 0; pos < total; pos += kBlock) {
+        const int n = std::min(kBlock, total - pos);
+        for (int i = 0; i < n; ++i) {
+            const int at = pos + i;
+            const auto v =
+                at < burst ? static_cast<float>(std::sin(kTwoPi * hz * static_cast<double>(at) / kTailRate)) : 0.0f;
+            l[static_cast<std::size_t>(i)] = v;
+            r[static_cast<std::size_t>(i)] = v;
+        }
+        eng.process(p, pf::Transport{}, l.data(), r.data(), n);
+        for (int i = 0; i < n; ++i) {
+            const auto at = static_cast<std::size_t>(i);
+            if (pos + i >= burst &&
+                std::max(std::abs(static_cast<double>(l[at])), std::abs(static_cast<double>(r[at]))) > floor)
+                last = pos + i;
+        }
+    }
+    return static_cast<double>(last - burst) / kTailRate;
+}
+
+// All seven sections in `topology`, nothing moving, the limiter off.
+pf::Params ringing(pf::Topology topology, float res, float freq) {
+    auto p = pf::Params::defaults();
+    p[pf::ParamId::motion] = 0.0f;
+    p[pf::ParamId::limit] = 0.0f;
+    p[pf::ParamId::spread] = 0.0f;
+    p[pf::ParamId::topology] = static_cast<float>(static_cast<int>(topology));
+    p[pf::ParamId::stages] = 3.0f;
+    p[pf::ParamId::res] = res;
+    p[pf::ParamId::freq] = freq;
+    return p;
+}
+
+// Where the section that rings longest (its 2Q / w) sits: a burst there excites it most.
+double longestRingingHz(const pf::Params& p) {
+    const auto lattice =
+        pf::resolveLattice(p.choice(pf::ParamId::cube), p[pf::ParamId::morphX], p[pf::ParamId::morphY],
+                           p[pf::ParamId::morphZ], p[pf::ParamId::freq], p[pf::ParamId::res], p[pf::ParamId::transform],
+                           0.0f, nullptr, pf::kNumStages, p.choice(pf::ParamId::topology));
+    double longest = 0.0, hz = 100.0;
+    for (const auto& section : lattice.stages) {
+        const double ring = static_cast<double>(section.poleQ) / static_cast<double>(section.poleHz);
+        if (ring > longest) {
+            longest = ring;
+            hz = static_cast<double>(section.poleHz);
+        }
+    }
+    return hz;
+}
+
+} // namespace
+
+TEST_CASE("Pole Field's reported tail covers a resonant burst's decay to -90 dBFS", "[engine][tail]") {
+    struct Case {
+        const char* name;
+        pf::Params params;
+    };
+    const std::array cases{
+        Case{"Serial, full resonance, Freq at its lowest", ringing(pf::Topology::serial, 1.0f, -48.0f)},
+        Case{"Hybrid, full resonance", ringing(pf::Topology::hybrid, 1.0f, 0.0f)},
+        Case{"Parallel, full resonance", ringing(pf::Topology::parallel, 1.0f, 0.0f)},
+        Case{"Serial at the default resonance", ringing(pf::Topology::serial, 0.62f, 0.0f)},
+        Case{"Serial, no resonance", ringing(pf::Topology::serial, 0.0f, 0.0f)},
+    };
+    for (const Case& c : cases) {
+        pf::Engine eng;
+        eng.prepare(kTailRate, 256, kTailFactor);
+        eng.setRoutes(pf::ModRoutes{});
+        const double reported = eng.tailSeconds(c.params, pf::ModRoutes{}, pf::ImprintData{});
+        INFO(c.name);
+        REQUIRE(std::isfinite(reported));
+        const double measured = burstTailSeconds(eng, c.params, longestRingingHz(c.params), 1.0, reported + 2.0);
+        INFO("it rings " << measured << " s; getTailLengthSeconds() reports " << reported
+                         << " s. Engine::tailSeconds must cover how the lattice and the sub lock ring");
+        CHECK(measured <= reported);
+    }
+}
+
+TEST_CASE("Pole Field's reported tail reaches as far as the routes move the poles", "[engine][tail]") {
+    pf::Engine eng;
+    eng.prepare(48000.0, 256, 2);
+    const auto p = ringing(pf::Topology::serial, 0.3f, 0.0f);
+    const double still = eng.tailSeconds(p, pf::ModRoutes{}, pf::ImprintData{});
+    pf::ModRoutes sharper{};
+    sharper[0] = pf::makeRoute(pf::ModSource::macro1, pf::ParamId::res, 1.0f);
+    CHECK(eng.tailSeconds(p, sharper, pf::ImprintData{}) > still);
+    pf::ModRoutes lower{};
+    lower[0] = pf::makeRoute(pf::ModSource::mod1, pf::ParamId::freq, 0.5f);
+    CHECK(eng.tailSeconds(p, lower, pf::ImprintData{}) > still);
 }

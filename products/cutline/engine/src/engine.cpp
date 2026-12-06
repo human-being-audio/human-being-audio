@@ -1091,6 +1091,7 @@ Engine::Engine() : impl_(std::make_unique<Impl>()) { impl_->prepare(48000.0); }
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
+double Engine::auditionTailSeconds() noexcept { return AuditionSynth::tailSeconds(); }
 void Engine::reset() noexcept CL_NONBLOCKING { impl_->reset(); }
 void Engine::setMotionCurves(const MotionCurves& curves) noexcept CL_NONBLOCKING { impl_->curves = curves; }
 void Engine::setRoutes(const ModRoutes& routes) noexcept CL_NONBLOCKING { impl_->routes = routes; }

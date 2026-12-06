@@ -30,6 +30,10 @@ PluginProcessor::~PluginProcessor() {
     cancelPendingUpdate();
 }
 
+double PluginProcessor::getTailLengthSeconds() const {
+    return engine_.tailSeconds(values_.snapshot(), modulation.routes());
+}
+
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);

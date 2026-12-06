@@ -1146,6 +1146,59 @@ int Engine::latencySamples() const noexcept VL_NONBLOCKING {
     return impl_->decimatorL.latencySamples() + impl_->limiter.latency();
 }
 
+namespace {
+// The most the matrix's routes can add to `dest`, in its own units: each route to it at the far end of its map
+// (or of its source's range), times its amount and the destination's reach.
+double routesHigh(const ModMatrix& matrix, ModDest dest) noexcept {
+    double high = 0.0;
+    for (const auto& slot : matrix) {
+        if (slot.source == ModSource::off || slot.source == ModSource::count || slot.dest != dest ||
+            std::abs(slot.amount) < 1.0e-4f)
+            continue;
+        double lo = modSourceBipolar(slot.source) ? -1.0 : 0.0;
+        double hi = 1.0;
+        const int n = std::clamp(slot.map.count, 0, hba::dsp::kMaxMapPoints);
+        if (n > 0) {
+            lo = hi = static_cast<double>(slot.map.points[0].y);
+            for (int i = 1; i < n; ++i) {
+                const double y = static_cast<double>(slot.map.points[static_cast<std::size_t>(i)].y);
+                lo = std::min(lo, y);
+                hi = std::max(hi, y);
+            }
+        }
+        const double amount = static_cast<double>(slot.amount);
+        high += std::max(lo * amount, hi * amount);
+    }
+    return high * modDestInfo(dest).reach;
+}
+
+// The phaser's feedback through twelve allpasses at their lowest (200 Hz, ~19 ms round the loop at 0.52) rings
+// for well under this; the chorus, the Character filters and the mono crossover for far less.
+constexpr double kFxRingSeconds = 1.0;
+} // namespace
+
+double Engine::tailSeconds(const Params& params, const ModMatrix& matrix) const noexcept {
+    const auto& d = *impl_;
+    // Everything before the output gain falls this far for the output to reach the floor.
+    const double floorDb = kTailFloorDb - static_cast<double>(params[ParamId::outputGain]);
+    const double releaseSec =
+        static_cast<double>(params[ParamId::ampRelease]) * std::exp2(routesHigh(matrix, ModDest::ampRelease));
+    double seconds =
+        envTimeConstant(EnvStage::release, releaseSec) * -std::log(detail::kVoiceFreeLevel) + kFxRingSeconds;
+    if (static_cast<double>(params[ParamId::delayMix]) + routesHigh(matrix, ModDest::delayMix) > 0.0005) {
+        const double delaySec = std::min(
+            static_cast<double>(params[ParamId::delayTime]) * std::exp2(routesHigh(matrix, ModDest::delayTime)), 1.0);
+        seconds += detail::StereoDelay::tailSeconds(delaySec, floorDb);
+    }
+    if (static_cast<double>(params[ParamId::reverbMix]) + routesHigh(matrix, ModDest::reverbMix) > 0.0005) {
+        const double sizeSec = std::clamp(static_cast<double>(params[ParamId::reverbDecay]) *
+                                              std::exp2(routesHigh(matrix, ModDest::reverbDecay)),
+                                          0.2, 8.0);
+        seconds += d.reverb.tailSeconds(sizeSec, floorDb);
+    }
+    return seconds + static_cast<double>(latencySamples()) / d.sampleRate;
+}
+
 void Engine::setCustomLfoCurves(const LfoCurves& curves) noexcept VL_NONBLOCKING { impl_->customCurves = curves; }
 
 void Engine::setModMatrix(const ModMatrix& matrix) noexcept VL_NONBLOCKING {

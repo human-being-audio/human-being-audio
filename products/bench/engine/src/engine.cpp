@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace bn {
 
@@ -784,6 +785,74 @@ int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return impl_->late
 double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sr; }
 const EngineTelemetry& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
 const LutAdaa2Table& Engine::lutTable() const noexcept HBA_NONBLOCKING { return impl_->lutTable; }
+
+namespace {
+
+// How long a module keeps sounding once its input falls silent: `fixedSeconds`, then `tauSeconds` for each factor of
+// e its ring has to fall, from `peak` times a full-scale input down to the floor.
+struct SlotTail {
+    double fixedSeconds = 0.0;
+    double tauSeconds = 0.0;
+    double peak = 1.0;
+};
+
+constexpr auto kSlotTails = std::to_array<SlotTail>({
+    {0.0, 0.0, 1.0},       // Bypass
+    {0.005, 0.010, 4.0},   // LUT-ADAA: its 16 Hz DC blocker
+    {0.035, 0.030, 2.0},   // Loopback FM: a delay of up to 31.8 ms, then 0.32 a round
+    {0.010, 0.045, 200.0}, // Schumann PLL: its gate follows the input down at 45 ms, from 32 x 2.2 x its SVF's Q
+    {0.010, 0.035, 4.0},   // Rattle SAV: its modes decay at 2 / damp, damp >= 68.6 /s
+    {0.0, 0.100, 4.0},     // Z-Plane: its slowest peak rings at 2QA / w0 = 0.08 s (95 Hz, Q 10.4, +14.4 dB)
+    {1.570, 0.0, 1.0},     // Post-P1: it keeps its noise floor open until its 80 ms follower falls from 32 to 1e-7
+    {0.005, 0.010, 4.0},   // Spice ADAA2: its 22 Hz DC blocker and shelves
+    {0.060, 0.005, 4.0},   // Transient Chirp: sixteen allpass poles at 110 Hz or above
+    {0.020, 0.050, 2.0},   // Bode Shift: feedback <= 0.68 round a Hilbert pair whose 40 Hz transition rings ~0.035 s
+    {0.030, 0.001, 1.0},   // Rate+Follow: two clock ticks at 80 Hz or above
+    {0.035, 0.100, 2.0},   // 12-Pole Phaser: feedback <= 0.78 round 12 allpasses, slowest near 50 Hz at ~0.09 s
+});
+static_assert(kSlotTails.size() == static_cast<std::size_t>(ModuleKind::count),
+              "Every module needs its tail in kSlotTails, or Engine::tailSeconds reports it silent");
+
+} // namespace
+
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
+    const auto reach = [&](ParamId id, bool highest) {
+        const auto dest = *modDestFor(id);
+        const auto [lo, hi] = ModMatrix::bounds(routes, dest);
+        return applyMod(dest, static_cast<double>(params[id]), highest ? hi : lo);
+    };
+    if (params.choice(ParamId::auditionLoop) != static_cast<int>(AuditionLoop::off) ||
+        reach(ParamId::busFeedback, true) > 0.0)
+        return std::numeric_limits<double>::infinity();
+
+    const auto& d = *impl_;
+    // A ring falls to -90 dBFS from as high as every gain after it lifts it, the SVF's resonant peak included.
+    const double q = law::filterQFromRes(reach(ParamId::filterRes, true));
+    const double master = std::pow(10.0, 90.0 / 20.0) * std::max(1.0, q) *
+                          hba::dsp::dbToGain(std::max(0.0, reach(ParamId::outputGain, true))) *
+                          std::max(1.0, reach(ParamId::width, true));
+    double range = master;
+    double slotSeconds = 0.0;
+    for (int lane = 0; lane < kLaneCount; ++lane) {
+        const double laneRange = master * hba::dsp::dbToGain(std::max(0.0, reach(laneGainParam(lane), true))) *
+                                 std::max(1.0, reach(laneWidthParam(lane), true));
+        double laneSeconds = 0.0;
+        for (int s = 0; s < kSlotsPerLane; ++s) {
+            const auto& tail = kSlotTails[static_cast<std::size_t>(params.choice(laneModParam(lane, s)))];
+            laneSeconds += tail.fixedSeconds + tail.tauSeconds * std::log(tail.peak * laneRange);
+        }
+        range = std::max(range, laneRange);
+        slotSeconds = std::max(slotSeconds, laneSeconds);
+    }
+    // The SVF rings at its corner with an envelope of time constant 2Q/w0.
+    const double w0 = kTwoPi * law::clampFilterHz(reach(ParamId::filterHz, false), d.sr);
+    const double filterRing = 2.0 * q / w0 * std::log(range);
+    // The STN split spreads an input over one more FFT past the latency.
+    const double frameSeconds = static_cast<double>(d.latency() + d.stftSize) / d.sr;
+    // The crossovers, the oversamplers and the Sub Shield settle within this.
+    constexpr double kGuardSeconds = 0.15;
+    return frameSeconds + slotSeconds + filterRing + kGuardSeconds;
+}
 
 void Engine::process(const float* inL, const float* inR, float* outL, float* outR, int numSamples,
                      const TransportState& transport, const MidiState& midi) noexcept HBA_NONBLOCKING {

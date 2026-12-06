@@ -750,3 +750,29 @@ TEST_CASE("The meters and the report reach the editor's model", "[plugin]") {
         CHECK(model.sounding());
     }
 }
+
+TEST_CASE("Diptych tells the host the engine's tail at its current settings", "[plugin][tail]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 512);
+    proc->setRoutes(dp::ModRoutes{});
+    const auto set = [&proc](const char* id, float value) {
+        auto* param = proc->state.getParameter(id);
+        REQUIRE(param != nullptr);
+        param->setValueNotifyingHost(param->convertTo0to1(value));
+    };
+    const double clean = proc->getTailLengthSeconds();
+    CHECK(std::isfinite(clean));
+    CHECK(clean > 0.0);
+
+    set("f1Model", static_cast<float>(dp::modelChoice(hba::dsp::FilterModel::combPos)));
+    set("f1Cutoff", 20.0f);
+    set("f1Res", 1.0f);
+    // Full feedback on a 20 Hz comb takes over ten seconds to fall 90 dB.
+    CHECK(proc->getTailLengthSeconds() > 10.0);
+
+    set("f1Model", static_cast<float>(dp::modelChoice(hba::dsp::FilterModel::ladder24)));
+    CHECK(std::isinf(proc->getTailLengthSeconds()));
+    set("f1On", 0.0f);
+    CHECK(std::isfinite(proc->getTailLengthSeconds()));
+}

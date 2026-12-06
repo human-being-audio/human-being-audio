@@ -233,6 +233,27 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
     return gaps
 
 
+def tail_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products whose processor reports a tail to the host with no test under products/<slug>/tests calling
+    getTailLengthSeconds() or the engine's tailSeconds()."""
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/"
+        sources = [path for path in sorted(files) if path.startswith(prefix) and not path.startswith(f"{prefix}tests/")
+                   and Path(path).suffix in _C_SUFFIXES and (root / path).is_file()]
+        if not any(re.search(r"\bgetTailLengthSeconds\s*\(\s*\)\s*const\s*override\b",
+                             strip_c((root / path).read_text(encoding="utf-8", errors="replace")))
+                   for path in sources):
+            continue
+        tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
+                 and (root / path).is_file()]
+        if not any(re.search(r"\b(getTailLengthSeconds|tailSeconds)\s*\(",
+                             strip_c((root / path).read_text(encoding="utf-8", errors="replace")))
+                   for path in tests):
+            gaps.append(f"{slug}: no test under {prefix}tests checks the tail it reports")
+    return gaps
+
+
 RELEASE_NOTE_MIN_WORDS = 120
 RELEASE_NOTE_MIN_SUMMARY_WORDS = 40
 _PROJECT_VERSION = re.compile(r"(?im)^project\(\w+\s+VERSION\s+(\d+\.\d+\.\d+)\s")

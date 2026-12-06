@@ -454,6 +454,14 @@ struct PhaserUnit {
     }
 };
 
+// Release falls to this and the envelope frees itself: the output is silent from there.
+constexpr double kAmpEnvFreeLevel = 1.0e-5;
+// Once Poly 4's voices are free its filters may ring on (self-oscillation, Post-P1 noise): this long after, a
+// gate fades them with this time constant and sleeps the rack when it is down to kTailGateFloor.
+constexpr double kPolyTailHoldSeconds = 0.5;
+constexpr double kPolyTailFadeSeconds = 0.08;
+constexpr double kTailGateFloor = 1.0e-5;
+
 struct AmpEnv {
     enum class Stage : std::uint8_t { idle, attack, decay, release };
     Stage stage = Stage::idle;
@@ -485,7 +493,7 @@ struct AmpEnv {
             break;
         case Stage::release:
             value += relCoef * (0.0 - value);
-            if (value < 1.0e-5) {
+            if (value < kAmpEnvFreeLevel) {
                 value = 0.0;
                 stage = Stage::idle;
             }
@@ -866,7 +874,7 @@ struct Engine::Impl {
         shaperStep = 1.0 / std::max(1.0, 0.008 * osRate);
         densityAtk = hba::dsp::onePoleCoef(0.006, 1.0 / sampleRate);
         densityRel = hba::dsp::onePoleCoef(0.075, 1.0 / sampleRate);
-        tailDecayCoef = std::exp(-1.0 / std::max(1.0, 0.08 * sampleRate));
+        tailDecayCoef = std::exp(-1.0 / std::max(1.0, kPolyTailFadeSeconds * sampleRate));
         grainFadeStep = 1.0 / std::max(1.0, 0.005 * sampleRate);
         freezeNormCoef = hba::dsp::onePoleCoef(0.0015, 1.0 / sampleRate);
 
@@ -2032,8 +2040,9 @@ struct Engine::Impl {
             } else if (!inSilentSleep) {
                 const int minQuietSamples = limiter.latency() + decimatorLatency + 1024;
                 const int maxTailSamples = static_cast<int>(sampleRate * 4.0);
-                if (tailSilentSamples >= minQuietSamples || tailTotalSamples >= maxTailSamples || tailGate < 1.0e-5) {
-                    if (tailTotalSamples >= maxTailSamples || tailGate < 1.0e-5)
+                if (tailSilentSamples >= minQuietSamples || tailTotalSamples >= maxTailSamples ||
+                    tailGate < kTailGateFloor) {
+                    if (tailTotalSamples >= maxTailSamples || tailGate < kTailGateFloor)
                         resetRackState();
                     inSilentSleep = true;
                     tailGate = 1.0;
@@ -3017,7 +3026,8 @@ struct Engine::Impl {
             const double sideClean = postSideHp.process(cSubSplit, 0.5 * (midTopL - midTopR)) * (sWidth * 1.05);
             if (isPoly4 && effectiveAmpEnv <= 1.0e-6) {
                 // Smoothly fade out Poly 4 self-oscillation / Post-P1 thermal noise tails before sleep (zero click!).
-                if (filt1Mode == Filt1Mode::postPole1 || tailTotalSamples > static_cast<int>(sampleRate * 0.5))
+                if (filt1Mode == Filt1Mode::postPole1 ||
+                    tailTotalSamples > static_cast<int>(sampleRate * kPolyTailHoldSeconds))
                     tailGate *= tailDecayCoef;
             }
             const double outEnv = isPoly4 ? tailGate : (monoEnvVal * velocityGain);
@@ -3287,6 +3297,17 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
 int Engine::latencySamples() const noexcept LN_NONBLOCKING {
     return impl_->limiter.latency() + impl_->decimatorLatency;
+}
+
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
+    double releaseMs = static_cast<double>(params[ParamId::release]);
+    if (const auto dest = modDestFor(ParamId::release))
+        releaseMs = applyModulation(modDestInfo(*dest), releaseMs, ModMatrix::bounds(routes, *dest).second);
+    // The release is a one-pole of time constant Release from at most full scale, cut where it frees itself.
+    double seconds = std::max(0.005, releaseMs * 0.001) * -std::log(kAmpEnvFreeLevel);
+    if (static_cast<PlayMode>(params.choice(ParamId::playMode)) == PlayMode::poly4)
+        seconds += kPolyTailHoldSeconds + kPolyTailFadeSeconds * -std::log(kTailGateFloor);
+    return seconds + static_cast<double>(latencySamples()) / impl_->sampleRate;
 }
 int Engine::oversamplingFactor() const noexcept LN_NONBLOCKING { return impl_->osFactor; }
 const TelemetrySnapshot& Engine::telemetry() const noexcept LN_NONBLOCKING { return impl_->tel; }

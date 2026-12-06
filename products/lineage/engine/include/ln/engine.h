@@ -151,6 +151,9 @@ class Engine {
                  AudioTaps taps = {}) noexcept LN_NONBLOCKING;
 
     int latencySamples() const noexcept LN_NONBLOCKING;
+    // Seconds from the last note-off until the output is silent, at these parameters and with Release as far as
+    // the routes can move it: the tail the host is told.
+    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
     int oversamplingFactor() const noexcept LN_NONBLOCKING;
     const TelemetrySnapshot& telemetry() const noexcept LN_NONBLOCKING;
 

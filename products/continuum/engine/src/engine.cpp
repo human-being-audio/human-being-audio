@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <mutex>
 #include <thread>
 
@@ -1994,6 +1995,41 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
 int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return impl_->latencySamples(); }
 int Engine::fftSize() const noexcept HBA_NONBLOCKING { return impl_->fftSize; }
+
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes, bool sculptLoaded) const noexcept {
+    const auto reach = [&](ParamId id, bool highest) {
+        const auto dest = *modDestFor(id);
+        const auto [lo, hi] = ModMatrix::bounds(routes, dest);
+        return applyMod(dest, static_cast<double>(params[id]), highest ? hi : lo);
+    };
+    const auto mode = static_cast<EngineMode>(params.choice(ParamId::engineMode));
+    const auto target = static_cast<TargetSource>(params.choice(ParamId::targetSource));
+    const bool transports = mode == EngineMode::transport || mode == EngineMode::cascade;
+    const bool convolves = mode == EngineMode::corpus || mode == EngineMode::cascade;
+    const bool sculptHeard = sculptLoaded && (mode == EngineMode::sculpt || target == TargetSource::sculpt);
+    if (params.choice(ParamId::auditionLoop) != static_cast<int>(AuditionLoop::off) || sculptHeard ||
+        (transports && (params.on(ParamId::freeze) || reach(ParamId::feedback, true) > 0.001)))
+        return std::numeric_limits<double>::infinity();
+
+    // An impulse sits in the analysis window for one frame and in the overlap-add for another; the corpus kernel
+    // runs kCorpusPartitions partitions past its first.
+    const double sr = impl_->sampleRate;
+    const int n = impl_->fftSize;
+    const double frameSamples = static_cast<double>(latencySamples() + 2 * n) +
+                                (convolves ? static_cast<double>((kCorpusPartitions + 1) * (n / 2)) : 0.0);
+    // The SVF rings at its corner with an envelope of time constant 2Q/w0, from a peak up to Q times the input.
+    const double q = law::filterQFromRes(reach(ParamId::filterRes, true));
+    const double w0 = kTwoPi * law::clampFilterHz(reach(ParamId::filterHz, false), sr);
+    const double filterRing = 2.0 * q / w0 * std::log(q * std::pow(10.0, 90.0 / 20.0));
+    // The transport lifts any frame with input in it to the target's energy, so it sounds until the Sub Shield's
+    // high band (LR4, time constant sqrt(2)/w) has fallen to the transport's mass floor, ~40 time constants down.
+    const double subW = kTwoPi * law::clampSubSplitHz(reach(ParamId::subSplit, false), sr);
+    const double subLinger = transports && params.on(ParamId::subShield) ? 40.0 * std::sqrt(2.0) / subW : 0.0;
+    // The tilt and the sub split's own ring settle within this.
+    constexpr double kGuardSeconds = 0.25;
+    return frameSamples / sr + filterRing + subLinger + kGuardSeconds;
+}
+
 const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
 
 void Engine::renderAuditionStem(AuditionLoop loop, double sampleRate, double bpm, int numSamples,

@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
+#include <cstddef>
 
 namespace pf {
 
@@ -717,5 +719,131 @@ int Engine::latencySamples() const noexcept PF_NONBLOCKING {
 int Engine::oversamplingFactor() const noexcept PF_NONBLOCKING { return impl_->osFactor; }
 double Engine::sampleRate() const noexcept PF_NONBLOCKING { return impl_->sampleRate; }
 const TelemetrySnapshot& Engine::telemetry() const noexcept PF_NONBLOCKING { return impl_->telemetry; }
+
+namespace {
+
+constexpr double kTailFloor = 3.1622776601683795e-5; // -90 dBFS
+// Each ring below is read from its slowest pole alone: this covers the rest.
+constexpr double kTailMargin = 1.25;
+constexpr double kTailGuardSeconds = 0.1;
+// The lowest pole of the sub lock's phase rotator (hba::dsp::PhaseRotator), and the lattice's and the shapers' DC
+// blockers' corner (pf/response.h).
+constexpr double kRotatorLowestHz = 5.329948;
+constexpr double kDcBlockerHz = 10.0;
+
+// From `amplitude` down to -90 dBFS on a decay of time constant tau, through `stages` like it in a row: their
+// envelope is t^(n-1) e^(-t / tau), under the floor by tau (L + (n - 1) ln 2L), L the depth in nepers (over 10).
+double ringSeconds(double tau, double amplitude, int stages) noexcept {
+    if (!(tau > 0.0))
+        return 0.0;
+    const double depth = std::log(std::max(amplitude, 1.0) / kTailFloor);
+    return tau * (depth + static_cast<double>(stages - 1) * std::log(2.0 * depth));
+}
+
+// A pole pair's time constant, 2Q / w (a one-pole's at Q 0.5), with w as the bilinear transform plays it: slower than
+// the analogue's toward Nyquist.
+double poleTau(double q, double hz, double rate) noexcept {
+    return 2.0 * q / (rate * std::sin(hba::dsp::kTwoPi * std::clamp(hz, 1.0, 0.45 * rate) / rate));
+}
+
+// Two values a parameter can take at the routes' extremes, or one where nothing moves it.
+struct Span {
+    std::array<double, 2> at{};
+    int count = 1;
+};
+
+} // namespace
+
+// The lattice's FM moves every pole up and down about where it sits, and a pole's decay per second goes with its
+// frequency, so it rings no longer for it: the tail is read without FM.
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes, const ImprintData& imprint) const noexcept {
+    Matrix::Sums lowest{}, highest{};
+    for (std::size_t d = 0; d < lowest.size(); ++d) {
+        const auto [lo, hi] = Matrix::bounds(routes, static_cast<ModDest>(d));
+        lowest[d] = lo;
+        highest[d] = hi;
+    }
+    const Params low = applySums(params, lowest), high = applySums(params, highest);
+    const auto span = [&low, &high](ParamId id) noexcept {
+        const auto a = static_cast<double>(low[id]), b = static_cast<double>(high[id]);
+        return Span{{a, b}, b > a ? 2 : 1};
+    };
+    const double sr = impl_->sampleRate, osRate = impl_->osRate;
+    // A full-scale input at the most Input gives it, and what Output adds after.
+    const double fed = hba::dsp::dbToGain(static_cast<double>(high[ParamId::inputGain]));
+    const double out = hba::dsp::dbToGain(static_cast<double>(high[ParamId::outputGain]));
+
+    const auto topology = static_cast<Topology>(params.choice(ParamId::topology));
+    const int sections = kStageCounts[static_cast<std::size_t>(params.choice(ParamId::stages))];
+    response::LatticeSetting setting;
+    setting.topology = topology;
+    setting.drivePos = static_cast<DrivePos>(params.choice(ParamId::drivePos));
+    setting.foldType = static_cast<FoldType>(params.choice(ParamId::foldType));
+    setting.stages = sections;
+
+    // Every pole as low and as sharp as the routes take it: the lowest Freq, the highest Resonance, both channels'
+    // Spread, and the morph's corners (a section's frequency and Q interpolate log-linearly between the cube's
+    // corners, so its 2Q / w is longest at one of them).
+    const Span mx = span(ParamId::morphX), my = span(ParamId::morphY), mz = span(ParamId::morphZ);
+    const Span xform = span(ParamId::transform), drive = span(ParamId::drive), asym = span(ParamId::asym);
+    const double spreadSt = 5.0 * std::max(std::abs(static_cast<double>(low[ParamId::spread])),
+                                           std::abs(static_cast<double>(high[ParamId::spread])));
+    const float freqLow = low[ParamId::freq];
+    const float resHigh = high[ParamId::res];
+    std::array<double, kNumStages> tau{};
+    double gain = 0.0; // the lattice's highest small-signal gain: the most a ring can start from
+    for (int i = 0; i < mx.count; ++i)
+        for (int j = 0; j < my.count; ++j)
+            for (int k = 0; k < mz.count; ++k)
+                for (int t = 0; t < xform.count; ++t)
+                    for (const double side : {-1.0, 1.0}) {
+                        const auto lattice = resolveLattice(
+                            params.choice(ParamId::cube), static_cast<float>(mx.at[static_cast<std::size_t>(i)]),
+                            static_cast<float>(my.at[static_cast<std::size_t>(j)]),
+                            static_cast<float>(mz.at[static_cast<std::size_t>(k)]), freqLow, resHigh,
+                            static_cast<float>(xform.at[static_cast<std::size_t>(t)]),
+                            static_cast<float>(side * spreadSt), &imprint, sections, static_cast<int>(topology));
+                        for (std::size_t s = 0; s < static_cast<std::size_t>(sections); ++s) {
+                            const SectionSpec& section = lattice.stages[s];
+                            tau[s] = std::max(tau[s], poleTau(std::clamp(static_cast<double>(section.poleQ), 0.5, 45.0),
+                                                              static_cast<double>(section.poleHz), osRate));
+                        }
+                        for (int d = 0; d < drive.count; ++d)
+                            for (int a = 0; a < asym.count; ++a) {
+                                setting.drive = std::clamp(drive.at[static_cast<std::size_t>(d)], 0.0, 1.0);
+                                setting.asym = std::clamp(asym.at[static_cast<std::size_t>(a)], 0.0, 1.0);
+                                const auto gainAt = [&](double hz) {
+                                    gain = std::max(gain,
+                                                    std::abs(response::latticeResponse(lattice, setting, hz, osRate)));
+                                };
+                                // A resonance peaks on its pole; the grid finds the broad rises between.
+                                for (std::size_t s = 0; s < static_cast<std::size_t>(sections); ++s)
+                                    gainAt(static_cast<double>(lattice.stages[s].poleHz));
+                                for (int g = 0; g < 16; ++g)
+                                    gainAt(20.0 * std::pow(1000.0, static_cast<double>(g) / 15.0));
+                            }
+                    }
+
+    // Sections in a row that ring nearly as long as the longest pile their rings up (Parallel sets them side by side).
+    const double tauMax = *std::max_element(tau.begin(), tau.end());
+    int alike = 0;
+    for (const double sectionTau : tau)
+        alike += sectionTau >= 0.5 * tauMax ? 1 : 0;
+    const int inARow = topology == Topology::parallel ? 1 : std::max(alike, 1);
+
+    const double wet = fed * gain * out;
+    double rings = 0.0;
+    if (static_cast<double>(high[ParamId::mix]) > 0.0)
+        rings += ringSeconds(tauMax, wet, inARow) + ringSeconds(poleTau(0.5, kDcBlockerHz, osRate), wet, 2);
+    if (params.on(ParamId::subLock)) {
+        // The split's LR4 (the sub's low-pass, the side's high-pass, the dry's all-pass) and the rotator, after the
+        // lattice or beside it.
+        const double split = std::clamp(static_cast<double>(low[ParamId::subSplit]), 40.0, 250.0);
+        const double level = std::max(wet, fed * out);
+        rings += ringSeconds(poleTau(hba::dsp::kButterworthQ, split, sr), level, 2) +
+                 ringSeconds(poleTau(0.5, kRotatorLowestHz, sr), 2.0 * level, 1);
+    }
+    return static_cast<double>(latencySamples()) / sr + kTailMargin * rings + kTailGuardSeconds;
+}
 
 } // namespace pf

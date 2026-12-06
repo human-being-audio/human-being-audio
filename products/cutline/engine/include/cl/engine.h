@@ -84,6 +84,9 @@ class Engine {
     void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
                  int numSamples) noexcept CL_NONBLOCKING;
 
+    // How long the audition kit sounds after the last strike or note-off.
+    static double auditionTailSeconds() noexcept;
+
     // Bypass: writes a note-off for every note Cutline has sounding into `outMidi` (cleared first), at sample 0, and
     // forgets the transport, so the next process() starts afresh instead of catching up on the bypassed time.
     void releaseAll(MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
