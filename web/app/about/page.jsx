@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { STUDIO } from "../../lib/catalog.mjs";
+import { pageMeta } from "../../lib/metadata.mjs";
 
 export const metadata = {
   title: "About",
   description:
     "Why Human Being Audio exists, why every plugin is open source, and the quality bar it holds itself to.",
-  alternates: { canonical: "/about" },
+  ...pageMeta("/about"),
 };
 
 // The founder's note, in their words: edit for typos only, never for meaning.
