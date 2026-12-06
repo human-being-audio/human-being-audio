@@ -3,6 +3,7 @@
 // where the engine reports it is; at that place the lines it draws must be the partials the engine plays. At rest the
 // pictures draw the next note as the routes will start it; the engine's first control tick must play exactly that.
 // The bell's handle stores the Bell Center that puts the peak under the pointer.
+#include "panels.h"
 #include "played.h"
 #include "position.h"
 
@@ -103,6 +104,35 @@ TEST_CASE("The stage's Spiral lines at the playhead are the partials the engine 
             }
         }
     }
+}
+
+TEST_CASE("The glide graph's curve is the root's pitch as the engine glides it", "[ui][truth]") {
+    const auto progress = tg::ui::voicing().glideProgress;
+    REQUIRE(progress);
+    for (const float glideMs : {12.0f, 200.0f, 1500.0f}) {
+        tg::Params p = tg::Params::defaults();
+        p.set(tg::ParamId::glideMs, glideMs);
+        Run run;
+        run.engine->noteOn(41, 0.9f);
+        run.play(p, 20);
+        REQUIRE(run.engine->telemetry().rootMidi == Catch::Approx(41.0f));
+        run.engine->noteOn(53, 0.9f); // legato: the root glides an octave, from 41 to 53
+        int elapsed = 0;
+        for (const double fraction : {0.1, 0.5, 1.0, 2.0}) {
+            const int target = static_cast<int>(std::lround(fraction * static_cast<double>(glideMs) * 1.0e-3 * kRate));
+            while (elapsed < target) {
+                const int n = std::min(kBlock, target - elapsed);
+                run.engine->process(p, tg::Transport{172.0, 0.0, true}, run.left.data(), run.right.data(), n, nullptr);
+                elapsed += n;
+            }
+            const double played = (static_cast<double>(run.engine->telemetry().rootMidi) - 41.0) / 12.0;
+            const double drawn = static_cast<double>(progress(static_cast<float>(elapsed * 1.0e3 / kRate), glideMs));
+            CAPTURE(glideMs, fraction);
+            CHECK(drawn == Catch::Approx(played).margin(1.0e-4));
+        }
+    }
+    // Key Glide is the time to 90%, so that is where the curve stands at its own value.
+    CHECK(progress(200.0f, 200.0f) == Catch::Approx(0.9f).margin(1.0e-5));
 }
 
 TEST_CASE("At rest the pictures play what the engine's first control tick plays", "[ui][truth]") {

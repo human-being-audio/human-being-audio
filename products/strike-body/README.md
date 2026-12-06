@@ -21,7 +21,7 @@ Note names use C4 = MIDI 60 (as the HUD and bounce filenames do).
 
 - **Kit (default):** `C2 (36)` = Main, `C#2 (37)` = Ghost, `D2 (38)` = Rim, `D#2 (39)` / `E2 (40)` = Roll (mirrored per octave; every other key plays Main). A Main hit below 36% velocity plays as Ghost.
 - **Chromatic:** `C4 (60)` plays nominal `Body Hz`; all other keys track pitch chromatically.
-- **Choke:** `Split Sub` (default: a new hit chokes only the body of the ringing ones, letting their shells ring), `Poly 4`, or `Mono`.
+- **Choke:** `Split Sub` (default: a new hit fades only the body of the ringing hits, so their shell, wire and click ring on), `Poly 4`, or `Mono`.
 
 ## Rendering
 

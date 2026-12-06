@@ -375,6 +375,10 @@ inline double releaseTau(double releaseMs) noexcept HBA_NONBLOCKING {
 inline double glideTau(double glideMs) noexcept HBA_NONBLOCKING {
     return std::max(1.0e-3, glideMs * 1.0e-3 / kAttackTimeConstants);
 }
+// How far the root's glide has come (0..1) `elapsedMs` into a glide of Key Glide `glideMs`: the glide graph's curve.
+inline double glideProgress(double elapsedMs, double glideMs) noexcept HBA_NONBLOCKING {
+    return 1.0 - std::exp(-std::max(0.0, elapsedMs) * 1.0e-3 / glideTau(glideMs));
+}
 // The envelope's shape (0..1, the note's velocity left out) `seconds` after a note that is held `heldSeconds` and
 // then released, starting from silence.
 inline double envelopeAt(double seconds, double attackMs, double releaseMs,
