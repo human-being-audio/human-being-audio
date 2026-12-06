@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import sitemap from "../app/sitemap.ts";
+import { buildSitemap } from "../app/sitemap.ts";
 import { isProductSlug, PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import {
   anchor,
@@ -213,7 +213,9 @@ void test("the editors' About pages, the plug-in pages and the sitemap reach eac
     read("web/app/plugins/[slug]/page.tsx"),
     /href=\{manualPath\(slug\)\}/u
   );
-  const urls = new Set(sitemap().map(({ url }) => new URL(url).pathname));
+  const urls = new Set(
+    buildSitemap([]).map(({ url }) => new URL(url).pathname)
+  );
   for (const { slug } of PRODUCTS) {
     assert.ok(
       urls.has(manualPath(slug)),

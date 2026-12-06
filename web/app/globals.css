@@ -851,6 +851,9 @@
   }
 
   /* Fallback sculpture when no GPU path is available: CSS-only thin film orb. */
+  :root[data-stage="fallback"] .grab__hint {
+    display: none;
+  }
   :root[data-stage="fallback"] [data-shot]::before {
     content: "";
     position: absolute;

@@ -7,29 +7,48 @@ import type { ProductRelease } from "./releases.ts";
 const absolute = (path: string): string => new URL(path, STUDIO.website).href;
 export const pluginPath = (slug: string): string => `/plugins/${slug}`;
 
+const logo = {
+  "@type": "ImageObject",
+  height: 192,
+  url: absolute("/logo.png"),
+  width: 192,
+} as const;
+
 const publisher = {
+  "@id": absolute("/#organization"),
   "@type": "Organization",
+  logo,
   name: STUDIO.publisher,
+  sameAs: [STUDIO.repository],
   url: STUDIO.website,
 } as const;
 
+export const organizationJsonLd = (): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  ...publisher,
+});
+
+const nonEmpty = (value: string | undefined): string | undefined =>
+  value !== undefined && value.length > 0 ? value : undefined;
+
 // `price` is the catalogue price (studio.json), whether or not this deployment's store is open:
-// free plug-ins offer at 0, paid ones at their price.
+// free plug-ins offer at 0, paid ones at their price. Ratings are intentionally omitted until real
+// user reviews exist.
 export const productJsonLd = (
   product: Product,
   release: ProductRelease | undefined,
   image: string | undefined
 ): Record<string, unknown> => {
   const url = absolute(pluginPath(product.slug));
+  const modified = nonEmpty(release?.date);
+  const firstPublished = nonEmpty(release?.firstDate) ?? modified;
   return {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     applicationCategory: "MultimediaApplication",
     applicationSubCategory: product.kind,
-    datePublished:
-      release !== undefined && release.date.length > 0
-        ? release.date
-        : undefined,
+    dateModified: modified,
+    datePublished: firstPublished,
     description: product.tagline,
     image:
       image !== undefined && image.length > 0 ? absolute(image) : undefined,
@@ -38,6 +57,10 @@ export const productJsonLd = (
     name: product.name,
     offers: {
       "@type": "Offer",
+      availability:
+        release === undefined
+          ? "https://schema.org/PreOrder"
+          : "https://schema.org/InStock",
       price: product.tier === "free" ? "0" : String(product.price),
       priceCurrency: STUDIO.store.currency,
       url,
