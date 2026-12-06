@@ -21,6 +21,8 @@ import { manualPath } from "../../../lib/manuals.ts";
 import type { ProductMediaEntry } from "../../../lib/media.ts";
 import { PRODUCT_MEDIA } from "../../../lib/media.ts";
 import { pageMeta, pluginCard, priceTag } from "../../../lib/metadata.ts";
+import type { ProductPresetBank } from "../../../lib/presets.ts";
+import { FACTORY_PRESETS } from "../../../lib/presets.ts";
 import { PRODUCT_IMAGES } from "../../../lib/product-images.ts";
 import type { ProductRelease } from "../../../lib/releases.ts";
 import { readReleasesForPage } from "../../../lib/releases.ts";
@@ -179,7 +181,9 @@ const ProductHero = ({
           {presets !== undefined && (
             <div>
               <dt>Sounds</dt>
-              <dd>{presets}</dd>
+              <dd>
+                <a href="#presets">{presets}</a>
+              </dd>
             </div>
           )}
         </dl>
@@ -245,6 +249,51 @@ const ProductMediaSection = ({
     {media?.gallery !== undefined && (
       <ProductGallery items={media.gallery} name={product.name} />
     )}
+  </section>
+);
+
+interface ProductPresetsSectionProps {
+  bank: ProductPresetBank;
+  product: Product;
+}
+
+const ProductPresetsSection = ({
+  bank,
+  product,
+}: ProductPresetsSectionProps) => (
+  <section
+    aria-labelledby="presets-title"
+    className="product-section wrap"
+    id="presets"
+  >
+    <div className="section__head">
+      <h2 id="presets-title">
+        Factory {bank.kind} in {product.name}
+      </h2>
+      <p className="mono muted">
+        {bank.total} {bank.kind} · {bank.categories.length} categories
+      </p>
+    </div>
+    <div className="preset-grid">
+      {bank.categories.map(({ category, presets }) => (
+        <section
+          aria-label={`${category} (${presets.length})`}
+          className="preset-group"
+          key={category}
+        >
+          <header className="preset-group__head">
+            <h3>{category}</h3>
+            <span className="mono muted">{presets.length}</span>
+          </header>
+          {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles -- globals.css resets list-style via [role="list"] for Safari VoiceOver */}
+          <ul className="preset-group__list" role="list">
+            {presets.map((preset) => (
+              <li key={preset}>{preset}</li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
   </section>
 );
 
@@ -467,6 +516,8 @@ const PluginPage = async ({ params }: PluginPageProps) => {
             ))}
           </ul>
         </section>
+
+        <ProductPresetsSection bank={FACTORY_PRESETS[slug]} product={product} />
 
         <ProductInstallSection product={product} release={release} />
 
