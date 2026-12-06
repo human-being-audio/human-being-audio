@@ -36,6 +36,7 @@ import {
   pluginPath,
   productJsonLd,
 } from "../../../lib/structured-data.ts";
+import FaqLink from "../../faq-link.tsx";
 import FormGlyph from "../../form-glyph.tsx";
 import InstallNotes from "../../install-notes.tsx";
 import JsonLd from "../../json-ld.tsx";
@@ -277,6 +278,12 @@ const BuyBar = ({ product, buy }: BuyBarProps) => (
       <p>
         <b>{product.name}</b>{" "}
         <span className="muted">· {priceTag(product)}</span>
+        {product.tier === "paid" && (
+          <span>
+            {" "}
+            · <FaqLink />
+          </span>
+        )}
       </p>
       {buy !== null && product.tier === "paid" ? (
         <a
