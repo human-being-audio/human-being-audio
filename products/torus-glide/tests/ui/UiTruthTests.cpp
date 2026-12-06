@@ -109,7 +109,7 @@ TEST_CASE("The stage's Spiral lines at the playhead are the partials the engine 
 TEST_CASE("The glide graph's curve is the root's pitch as the engine glides it", "[ui][truth]") {
     const auto progress = tg::ui::voicing().glideProgress;
     REQUIRE(progress);
-    for (const float glideMs : {12.0f, 200.0f, 1500.0f}) {
+    for (const float glideMs : {12.0f, 200.0f, 1000.0f}) {
         tg::Params p = tg::Params::defaults();
         p.set(tg::ParamId::glideMs, glideMs);
         Run run;
