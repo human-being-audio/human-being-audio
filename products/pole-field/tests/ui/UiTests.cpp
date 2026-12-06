@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <numbers>
 
 TEST_CASE("At rest the routes play the macros where they are set, and a handle stores through them", "[ui]") {
     pf::ui::FakeModel model;
@@ -55,4 +56,44 @@ TEST_CASE("The stage's response is the engine's: the played values through the s
     for (int i = 0; i < 30; ++i) // 300 ms of silence and the pictures rest
         model.refreshVisuals();
     CHECK_FALSE(model.sounding());
+}
+
+TEST_CASE("Freq's handles sit on the line drawn, at the centre of the poles", "[ui]") {
+    pf::ui::FakeModel model;
+    const auto& rest = model.restParams();
+    const auto r = pf::ui::computeResponses(rest, model.imprint(), model.sampleRate(), model.oversampling());
+    const auto imp = model.imprint();
+    CHECK(r.centreHz == Catch::Approx(pf::response::poleCentreHz(rest, &imp)).epsilon(1e-6));
+    // Read between the points the way the line is drawn: straight between them on the log axis.
+    for (int i = 0; i + 1 < pf::ui::kCurvePoints; i += 23) {
+        const auto at = static_cast<std::size_t>(i);
+        const float lo = pf::ui::gridHz(i), hi = pf::ui::gridHz(i + 1);
+        CHECK(pf::ui::curveAt(r.left, lo) == Catch::Approx(r.left[at]).margin(1e-3));
+        CHECK(pf::ui::curveAt(r.left, std::sqrt(lo * hi)) ==
+              Catch::Approx(0.5f * (r.left[at] + r.left[at + 1])).margin(1e-3));
+    }
+    // A phase that wraps between two points is read the short way round, never through 0.
+    pf::ui::Curve phase{};
+    phase.fill(0.0f);
+    phase[100] = 170.0f;
+    phase[101] = -170.0f;
+    const float mid = std::sqrt(pf::ui::gridHz(100) * pf::ui::gridHz(101));
+    CHECK(std::abs(pf::ui::phaseAt(phase, mid)) == Catch::Approx(180.0f).margin(0.01f));
+}
+
+TEST_CASE("Fit's handle stays on the crest under the hand as Fit turns through 0, never leaping half the plot",
+          "[ui]") {
+    // A drag across the whole plot stores Fit = 90 - 720 x (two cycles span it), wrapping through 0 twice on the
+    // way: the handle is always the crest under the pointer.
+    float at = pf::ui::fitCrestUnit(90.0f, 0.0f);
+    for (int k = 0; k <= 1000; ++k) {
+        const float x = static_cast<float>(k) / 1000.0f;
+        const float deg = std::fmod(std::fmod(90.0f - 720.0f * x, 360.0f) + 360.0f, 360.0f);
+        at = pf::ui::fitCrestUnit(deg, at);
+        CAPTURE(x, deg, at);
+        CHECK(std::abs(at - x) < 1.0e-3f);
+        // A crest of the sub as drawn, sin(phase + Fit).
+        constexpr double kPi = std::numbers::pi;
+        CHECK(std::sin(4.0 * kPi * static_cast<double>(at) + static_cast<double>(deg) * kPi / 180.0) > 0.99999);
+    }
 }
