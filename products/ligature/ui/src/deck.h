@@ -25,7 +25,6 @@ std::unique_ptr<Page> partPage(Context& ctx, Role role);
 std::unique_ptr<Page> groovePage(Context& ctx);
 std::unique_ptr<Page> motionPage(Context& ctx, int motion);
 std::unique_ptr<Page> matrixPage(Context& ctx);
-std::unique_ptr<Page> responsesPage(Context& ctx);
 
 // A row of quiet text buttons, left to right, for the left column (Page::leftFrame).
 class ButtonRow final : public visage::Frame {

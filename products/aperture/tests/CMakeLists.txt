@@ -1,3 +1,7 @@
+add_test(NAME preset.canon COMMAND "${CMAKE_COMMAND}" "-DRENDER=$<TARGET_FILE:ap-render>"
+    "-DFACTORY_PRESET=${PROJECT_SOURCE_DIR}/presets/init.json"
+    -P "${PROJECT_SOURCE_DIR}/../../modules/core/tests/preset_canon.cmake")
+
 add_executable(ap-core-tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(ap-core-tests)
 target_link_libraries(ap-core-tests PRIVATE ap_core Catch2::Catch2WithMain ap_warnings)

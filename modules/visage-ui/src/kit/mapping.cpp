@@ -774,10 +774,6 @@ class MappingEditor final : public Panel {
     float lastX_ = 0.0f, drawnKey_ = -1.0f;
 };
 
-} // namespace
-
-std::unique_ptr<Panel> makeMappingEditor(Context& context) { return std::make_unique<MappingEditor>(context); }
-
 std::string mappingTitle(const Context& context) {
     const Model& m = context.model;
     const int s = context.mapSource;
@@ -791,6 +787,16 @@ std::string mappingTitle(const Context& context) {
             title += "  \xc2\xb7  " + named;
     }
     return title;
+}
+
+} // namespace
+
+std::unique_ptr<Panel> makeResponsesPage(Context& context) {
+    auto page =
+        std::make_unique<Page>(context, "MOTION  \xc2\xb7  RESPONSES", [&context] { return mappingTitle(context); });
+    auto& editor = page->own<MappingEditor>(context);
+    page->onLayout = [&view = *page, &editor] { editor.setBounds(0.0f, 0.0f, view.width(), view.height()); };
+    return page;
 }
 
 void drawMapGlyph(visage::Canvas& canvas, const Context& context, const Route& route, bool bipolar, float x, float y,
