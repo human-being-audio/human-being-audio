@@ -281,19 +281,121 @@ test("a plug-in page's showcase deck decodes, switches tracks and plays only on 
   ).toHaveText("Ocean Halo Long Notes");
 });
 
-test("the sculpture responds to keyboard controls and survives client-side navigation", async ({
+test("the sculpture expander, vowel pad and keyboard controls work cleanly across navigation", async ({
   page,
 }) => {
   await page.goto("/");
+
+  // Wait for the client-side sculpture controller to hydrate and bind.
+  await expect(page.locator("[data-backend]")).not.toHaveText("3D: loading…");
+
+  // Controls are folded away by default behind the top-right expander in the hero stage.
+  const toggle = page.locator("[data-dock-toggle]");
+  const dockShell = page.locator("#sculpture-dock");
+  await expect(toggle).toHaveAccessibleName("Play with sculpture");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(dockShell).toHaveAttribute("data-open", "false");
+  await expect(dockShell).toBeHidden();
+  await noSideScroll(page);
+
+  // The bottom-right caption steps through sculptures without triggering a page reload.
+  await expect(page.locator("[data-hero-name]")).toHaveText("Livecut Redux");
+  await page.getByRole("button", { name: "Next sculpture" }).click();
+  await expect(page.locator("[data-hero-name]")).toHaveText("Tract Form");
+  await expect(page.locator("[data-hero-link]")).toHaveAttribute(
+    "href",
+    "/plugins/tract-form"
+  );
+
+  // Opening the expander reveals the console cleanly.
+  await toggle.click();
+  await expect(toggle).toHaveAccessibleName("Hide controls");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(dockShell).toHaveAttribute("data-open", "true");
+  await expect(dockShell).toBeVisible();
+  await noSideScroll(page);
+
+  // Wait for the dock's expand animation to settle, then verify XY pad drag has zero selection
+  // and zero headline layout shift — even when dragging past the pad edges.
+  const pad = page.locator("[data-vowel-pad]");
+  await pad.scrollIntoViewIfNeeded();
+  await expect
+    .poll(async () => {
+      const rect = await pad.boundingBox();
+      return rect !== null && rect.height > 80 && rect.width > 120;
+    })
+    .toBe(true);
+  await page.evaluate(
+    async () =>
+      await Promise.all(
+        document
+          .querySelector("#sculpture-dock")
+          ?.getAnimations()
+          .map(async (animation) => await animation.finished) ?? []
+      )
+  );
+  await pad.scrollIntoViewIfNeeded();
+  const box = await pad.boundingBox();
+  expect(box).not.toBeNull();
+  const h1 = page.getByRole("heading", { level: 1 });
+  const beforeTitleRect = await h1.evaluate((el) => {
+    const { top, bottom, height, width } = el.getBoundingClientRect();
+    return { bottom, height, top, width };
+  });
+  const beforeHz = await page.locator('[data-readout="hz"]').textContent();
+  if (box !== null) {
+    await page.mouse.move(box.x + box.width * 0.14, box.y + box.height * 0.16);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 1.1, box.y + box.height * 1.15, {
+      steps: 12,
+    });
+    await page.mouse.move(box.x + box.width * 0.22, box.y + box.height * 0.72, {
+      steps: 8,
+    });
+    await page.mouse.up();
+  }
+  const selectedText = await page.evaluate(
+    () => globalThis.getSelection()?.toString() ?? ""
+  );
+  expect(selectedText).toBe("");
+  const afterTitleRect = await h1.evaluate((el) => {
+    const { top, bottom, height, width } = el.getBoundingClientRect();
+    return { bottom, height, top, width };
+  });
+  expect(afterTitleRect).toEqual(beforeTitleRect);
+  await expect(page.locator('[data-readout="hz"]')).not.toHaveText(
+    beforeHz ?? ""
+  );
+
   const slider = page.getByRole("slider", { name: "Chaos" });
   await expect(slider).toHaveAttribute("aria-valuetext", "15 percent");
   await slider.focus();
   await slider.press("ArrowRight");
   await expect(slider).toHaveAttribute("aria-valuetext", "16 percent");
+
   await page.getByRole("button", { exact: true, name: "Freeze" }).click();
   await expect(
     page.getByRole("button", { exact: true, name: "Freeze" })
   ).toHaveAttribute("aria-pressed", "true");
+
+  // Closing collapses the console and returns focus to the expander button.
+  await page.getByRole("button", { name: "Close sculpture controls" }).click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(dockShell).toHaveAttribute("data-open", "false");
+  await expect(toggle).toBeFocused();
+
+  // Clicking the hero caption link after advancing the reel navigates to that displayed plugin
+  // (verifying React Link state updated, not just the DOM href attribute).
+  await page.locator("[data-hero-link]").click();
+  await expect(page).toHaveURL(/\/plugins\/tract-form$/u);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Tract Form"
+  );
+  await page
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "Plugins" })
+    .click();
+  await expect(page).toHaveURL(/\/#plugins$/u);
 
   // Home → a plug-in page and back, then /learn and back: the stage stays, the dock remounts.
   const [, secondProduct] = PRODUCTS;
@@ -342,6 +444,11 @@ test("the sculpture responds to keyboard controls and survives client-side navig
   await expect(page).toHaveURL(/\/learn$/u);
   await page.locator(".site-header .wordmark").click();
   await expect(page).toHaveURL(/\/$/u);
+  const remountedToggle = page.getByRole("button", {
+    name: "Play with sculpture",
+  });
+  await expect(remountedToggle).toHaveAttribute("aria-expanded", "false");
+  await remountedToggle.click();
   await expect(page.locator("[data-backend]")).not.toHaveText("3D: loading…");
   const remountedSlider = page.getByRole("slider", { name: "Chaos" });
   await expect(remountedSlider).toHaveAttribute("aria-valuetext", "15 percent");
