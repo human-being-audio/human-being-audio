@@ -158,20 +158,27 @@ test("the about page carries the founder's note", async ({ page }) => {
   await fitsTheScreen(page);
 });
 
-test("every page says, pinned to the bottom of the screen, that the plugins are written with AI assistance", async ({ page }) => {
+test("every page carries the AI-assistance note, pinned on desktop and resting below the footer on phones", async ({
+  page,
+}) => {
+  const isMobile = test.info().project.name === "mobile";
   for (const path of PAGES) {
     await page.goto(path);
     const note = page.getByRole("complementary", { name: "How our plugins are made" });
     await expect(note, path).toContainText("Like much modern software, our plugins are written with AI assistance");
     await expect(note.getByRole("link", { name: "How we work" })).toHaveAttribute("href", "/about#open");
-    const bottom = async () => {
-      const box = (await note.boundingBox())!;
-      return Math.round(box.y + box.height);
-    };
-    const { height } = page.viewportSize()!;
-    await expect.poll(bottom, { message: `${path} at the top` }).toBe(height);
-    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight / 2, behavior: "instant" }));
-    await expect.poll(bottom, { message: `${path} half way down` }).toBe(height);
+    if (isMobile) {
+      expect(await note.evaluate((el) => getComputedStyle(el).position), path).toBe("static");
+    } else {
+      const bottom = async () => {
+        const box = (await note.boundingBox())!;
+        return Math.round(box.y + box.height);
+      };
+      const { height } = page.viewportSize()!;
+      await expect.poll(bottom, { message: `${path} at the top` }).toBe(height);
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight / 2, behavior: "instant" }));
+      await expect.poll(bottom, { message: `${path} half way down` }).toBe(height);
+    }
     // At the end of the page the note rests below the footer rather than covering it. The site scrolls
     // smoothly, so these scrolls are instant: the boxes are measured where the scroll ends.
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
@@ -182,13 +189,92 @@ test("every page says, pinned to the bottom of the screen, that the plugins are 
   }
 });
 
-test("a plug-in page's buy bar sits on the AI note instead of covering it", async ({ page }) => {
+test("a plug-in page's buy bar sits clear of the AI note and keeps phone sticky chrome within 20% of the screen", async ({
+  page,
+}) => {
+  const isMobile = test.info().project.name === "mobile";
   await page.goto("/plugins/tract-form");
-  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight / 2, behavior: "instant" }));
   const bar = page.getByRole("complementary", { name: "Get Tract Form" });
   const note = page.getByRole("complementary", { name: "How our plugins are made" });
-  await expect.poll(async () => {
-    const [b, n] = [(await bar.boundingBox())!, (await note.boundingBox())!];
-    return Math.round(b.y + b.height) - Math.round(n.y);
-  }).toBe(0);
+
+  if (!isMobile) {
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight / 2, behavior: "instant" }));
+    await expect.poll(async () => {
+      const [b, n] = [(await bar.boundingBox())!, (await note.boundingBox())!];
+      return Math.round(b.y + b.height) - Math.round(n.y);
+    }).toBe(0);
+    return;
+  }
+
+  for (const viewport of [
+    { width: 375, height: 667 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight / 2, behavior: "instant" }));
+
+    const label = `${viewport.width}x${viewport.height}`;
+    // Wait for the scroll-driven buybar reveal animation to settle at the bottom edge.
+    await expect.poll(async () => Math.round((await bar.boundingBox())!.y + (await bar.boundingBox())!.height), {
+      message: `${label} buybar flush at bottom`,
+    }).toBe(viewport.height);
+
+    const metrics = await page.evaluate(() => {
+      const measure = (sel: string) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return {
+          position: style.position,
+          top: rect.top,
+          bottom: rect.bottom,
+          height: rect.height,
+        };
+      };
+      const header = measure(".site-header")!;
+      const buybar = measure(".buybar")!;
+      const ainote = measure(".ai-note")!;
+      const stickyHeight = [header, buybar, ainote]
+        .filter((el) => el.position === "sticky" || el.position === "fixed")
+        .reduce((sum, el) => sum + el.height, 0);
+      const navLinks = [...document.querySelectorAll(".site-header .nav a")].map((el) => ({
+        fontSize: parseFloat(getComputedStyle(el).fontSize),
+        left: el.getBoundingClientRect().left,
+        right: el.getBoundingClientRect().right,
+      }));
+      return {
+        header,
+        buybar,
+        ainote,
+        stickyHeight,
+        navLinks,
+        scrollWidth: document.documentElement.scrollWidth,
+      };
+    });
+
+    expect(metrics.scrollWidth, label).toBe(viewport.width);
+    expect(metrics.header.height, `${label} one-row header`).toBeLessThanOrEqual(64);
+    expect(metrics.stickyHeight / viewport.height, `${label} sticky share`).toBeLessThanOrEqual(0.2);
+    for (let i = 0; i < metrics.navLinks.length; i++) {
+      expect(metrics.navLinks[i].fontSize, `${label} nav link ${i} readable`).toBeGreaterThanOrEqual(12);
+      if (i > 0) {
+        expect(metrics.navLinks[i].left, `${label} nav link ${i} clear of previous`).toBeGreaterThanOrEqual(
+          metrics.navLinks[i - 1].right - 0.5,
+        );
+      }
+    }
+  }
+
+  // At the bottom of the page, the buy bar stops with the article and never covers the footer or AI note.
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+  const [barBox, footerBox, noteBox] = await Promise.all([
+    bar.boundingBox(),
+    page.locator(".site-footer").boundingBox(),
+    note.boundingBox(),
+  ]);
+  expect(Math.round(barBox!.y + barBox!.height)).toBeLessThanOrEqual(Math.round(footerBox!.y) + 1);
+  expect(Math.round(footerBox!.y + footerBox!.height)).toBeLessThanOrEqual(Math.round(noteBox!.y) + 1);
 });
