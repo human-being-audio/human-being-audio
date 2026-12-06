@@ -125,7 +125,8 @@ TEST_CASE("A new instance plays the preset it shows, and a host restore replaces
     auto proc = makeProcessor();
     CHECK(proc->presets.currentName() == "Neuro Chew");
     const int shown = proc->presets.currentIndex();
-    REQUIRE(shown >= 0);
+    // It leads the list, so the first press of the arrows beside its name walks from it, and back to it.
+    REQUIRE(shown == 0);
     const auto& preset = proc->presets.all()[static_cast<std::size_t>(shown)];
     CHECK(proc->routes() == preset.routes);
     CHECK(proc->macroNames() == preset.macroNames);

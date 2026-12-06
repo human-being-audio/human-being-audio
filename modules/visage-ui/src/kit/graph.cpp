@@ -130,7 +130,7 @@ int Graph::nearest(float x, float y, float reach, bool bringable) const {
     int best = -1;
     float bestD = reach * reach;
     for (std::size_t i = 0; i < handles_.size(); ++i) {
-        if (bringable && handles_[i].grabOnly)
+        if ((bringable && handles_[i].grabOnly) || !isShown(i))
             continue;
         const visage::Point u = unitOf(i);
         const float dx = x - toX(u.x), dy = y - toY(u.y);
@@ -207,6 +207,8 @@ float Graph::key() const {
     for (std::size_t i = 0; i < handles_.size(); ++i) {
         const Handle& h = handles_[i];
         const float w = static_cast<float>(i + 1) * 1.618f;
+        if (!isShown(i))
+            k += w * 0.29f;
         for (int id : {h.x, h.y}) {
             if (id >= 0)
                 k += m.get(id) * w;
@@ -244,19 +246,62 @@ void Graph::draw(visage::Canvas& canvas) {
     if (onPaint)
         onPaint(canvas, *this);
     drawHandles(canvas);
-    if (!description_.empty() && hover_ < 0 && drag_ < 0)
-        drawDescription(canvas, ctx_, description_, describeX_, describeY_, width());
+    if (!description_.empty() && hover_ < 0 && drag_ < 0) {
+        std::vector<visage::Point> handles;
+        for (std::size_t i = 0; i < handles_.size(); ++i) {
+            if (!isShown(i))
+                continue;
+            const visage::Point u = unitOf(i);
+            handles.push_back({toX(u.x), toY(u.y)});
+        }
+        drawDescription(canvas, ctx_, description_, describeX_, describeY_, width(), height(), handles);
+    }
 }
 
-void drawDescription(visage::Canvas& canvas, const Context& ctx, const std::string& said, float x, float y,
-                     float width) {
-    // Beside the pointer, kept inside the frame, in the handle labels' style.
+visage::Bounds descriptionBounds(const Context& ctx, const std::string& said, float x, float y, float width,
+                                 float height, const std::vector<visage::Point>& avoid) {
+    const float w = textWidth(ctx, said, 10.5f) + ctx.px(14.0f), hgt = ctx.px(19.0f), edge = ctx.px(2.0f);
+    const float reach = ctx.px(10.0f); // a handle's ring at its largest, and air
+    const auto inside = [&](float bx, float by) {
+        bx = std::clamp(bx, edge, std::max(edge, width - w - edge));
+        if (height > 0.0f)
+            by = std::clamp(by, edge, std::max(edge, height - hgt - edge));
+        return visage::Bounds(bx, std::max(by, edge), w, hgt);
+    };
+    const float above = y - hgt - ctx.px(8.0f), below = y + ctx.px(14.0f);
+    const float right = x + ctx.px(12.0f), left = x - ctx.px(12.0f) - w;
+    // Above the pointer reads first; where the frame has no room above, below.
+    const bool roomAbove = above >= edge;
+    const visage::Bounds places[] = {inside(right, roomAbove ? above : below), inside(right, roomAbove ? below : above),
+                                     inside(left, roomAbove ? above : below), inside(left, roomAbove ? below : above)};
+    const auto clearance = [&](const visage::Bounds& b) {
+        float nearest = std::numeric_limits<float>::max();
+        for (const auto& p : avoid) {
+            const visage::Point c = b.clampPoint(p);
+            nearest = std::min(nearest, std::hypot(p.x - c.x, p.y - c.y));
+        }
+        return nearest;
+    };
+    const visage::Bounds* best = &places[0];
+    float bestClear = -1.0f;
+    for (const auto& place : places) {
+        const float clear = clearance(place);
+        if (clear >= reach)
+            return place;
+        if (clear > bestClear) {
+            bestClear = clear;
+            best = &place;
+        }
+    }
+    return *best;
+}
+
+void drawDescription(visage::Canvas& canvas, const Context& ctx, const std::string& said, float x, float y, float width,
+                     float height, const std::vector<visage::Point>& avoid) {
+    // Beside the pointer, kept inside the frame and off the handles, in the handle labels' style.
     const auto& t = ctx.theme;
-    const float w = textWidth(ctx, said, 10.5f) + ctx.px(14.0f), hgt = ctx.px(19.0f);
-    const float bx = std::clamp(x + ctx.px(12.0f), ctx.px(2.0f), std::max(ctx.px(2.0f), width - w - ctx.px(2.0f)));
-    float by = y - hgt - ctx.px(8.0f);
-    if (by < ctx.px(2.0f))
-        by = y + ctx.px(14.0f);
+    const visage::Bounds b = descriptionBounds(ctx, said, x, y, width, height, avoid);
+    const float bx = b.x(), by = b.y(), w = b.width(), hgt = b.height();
     canvas.setColor(t.bgA(0.9f));
     canvas.roundedRectangle(bx, by, w, hgt, ctx.px(4.0f));
     canvas.setColor(t.inkA(0.18f));
@@ -269,6 +314,8 @@ void Graph::drawHandles(visage::Canvas& canvas) {
     auto& m = ctx_.model;
     const bool live = m.sounding();
     for (std::size_t i = 0; i < handles_.size(); ++i) {
+        if (!isShown(i))
+            continue;
         const Handle& h = handles_[i];
         const visage::Point u = unitOf(i), p = unitOf(i, true);
         const float sx = toX(u.x), sy = toY(u.y);

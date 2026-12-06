@@ -224,8 +224,9 @@ class Cube {
             float ly = bottom ? p.y + g.px(5.0f) : p.y - g.px(17.0f);
             if ((c & 4) != 0 && bottom) // the back's lower corners sit inside the cube: label above them
                 ly = p.y - g.px(17.0f);
-            text(canvas, ctx_, cornerName(ctx_, c), lx, ly, lw, g.px(13.0f), 9.6f, 0.30f + 0.65f * std::sqrt(w),
-                 Weight::medium, right ? visage::Font::kRight : visage::Font::kLeft);
+            text(canvas, ctx_, fitText(ctx_, cornerName(ctx_, c), lw, 9.6f, Weight::medium), lx, ly, lw, g.px(13.0f),
+                 9.6f, 0.30f + 0.65f * std::sqrt(w), Weight::medium,
+                 right ? visage::Font::kRight : visage::Font::kLeft);
         }
         // Z's rail, with its ends marked.
         const auto z0 = px(g, 1, 1, 0), z1 = px(g, 1, 1, 1);
@@ -281,6 +282,7 @@ class ResponsePicture {
             ctx_, split, ParamId::subSplit, [](float v) { return kFreqAxis.unit(v); },
             [](float u) { return std::clamp(kFreqAxis.value(u), 40.0f, 250.0f); }, 0.05f);
         split.grabOnly = true; // a click on the response means Freq
+        split.shown = [this] { return flagOf(ctx_, ParamId::subLock); }; // with the sub unlocked it splits nothing
         g.addHandle(std::move(split));
         g.watch = [this] {
             return ctx_.model.wiredKey() + 3.0f * static_cast<float>(choiceOf(ctx_, ParamId::cube)) +
@@ -420,7 +422,7 @@ class ZPlane {
         const auto& t = ctx_.theme;
         const double fs = ctx_.model.sampleRate();
         char cap[48];
-        std::snprintf(cap, sizeof cap, "Z-PLANE  \xc2\xb7  UPPER HALF  \xc2\xb7  %.1f KHZ", fs / 1000.0);
+        std::snprintf(cap, sizeof cap, "Z-plane  \xc2\xb7  upper half  \xc2\xb7  %.1f kHz", fs / 1000.0);
         hba::kit::drawCaption(canvas, g, cap);
         const Frame f = frameOf(g);
         const float line = std::max(1.0f, g.px(1.0f));
@@ -442,7 +444,10 @@ class ZPlane {
         };
         arc(1.0f, 0.34f, line * 1.2f);
         arc(0.5f, 0.07f, line);
-        text(canvas, ctx_, "1", f.cx + f.r - g.px(4.0f), f.cy + g.px(2.0f), g.px(12.0f), g.px(12.0f), 8.5f, 0.4f);
+        // The unit circle's radius, named where the axis meets it, as far out as the frequencies are.
+        const auto one = f.at(1.2f, 0.0f, 1.0f);
+        text(canvas, ctx_, "1", one.x - g.px(14.0f), one.y - g.px(7.0f), g.px(28.0f), g.px(12.0f), 8.5f, 0.4f,
+             Weight::regular, visage::Font::kCenter);
         // Frequencies round the upper half: each sits at 2 pi f / fs.
         for (const double hz : {100.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0}) {
             const float th = static_cast<float>(2.0 * std::numbers::pi * hz / fs);
@@ -495,20 +500,17 @@ class ZPlane {
         for (int s = 0; s < r.stages; ++s) {
             const auto& spec = r.latticeL.stages[static_cast<std::size_t>(s)];
             const auto zp = response::zPoint(spec, fs);
-            for (const float side : {1.0f}) {
-                for (const bool pole : {true, false}) {
-                    const auto p = pole ? f.at(zp.poleR, zp.poleTheta, side) : f.at(zp.zeroR, zp.zeroTheta, side);
-                    const float d = std::hypot(p.x - px, p.y - py);
-                    if (d >= best)
-                        continue;
-                    best = d;
-                    char buf[48];
-                    std::snprintf(buf, sizeof buf, "  Q %.1f  r %.3f",
-                                  static_cast<double>(pole ? spec.poleQ : spec.zeroQ),
-                                  static_cast<double>(pole ? zp.poleR : zp.zeroR));
-                    said = "Section " + std::to_string(s + 1) + (pole ? " pole  " : " zero  ") +
-                           hzText(static_cast<double>(pole ? spec.poleHz : spec.zeroHz)) + buf;
-                }
+            for (const bool pole : {true, false}) {
+                const auto p = pole ? f.at(zp.poleR, zp.poleTheta, 1.0f) : f.at(zp.zeroR, zp.zeroTheta, 1.0f);
+                const float d = std::hypot(p.x - px, p.y - py);
+                if (d >= best)
+                    continue;
+                best = d;
+                char buf[48];
+                std::snprintf(buf, sizeof buf, "  Q %.1f  r %.3f", static_cast<double>(pole ? spec.poleQ : spec.zeroQ),
+                              static_cast<double>(pole ? zp.poleR : zp.zeroR));
+                said = "Section " + std::to_string(s + 1) + (pole ? " pole  " : " zero  ") +
+                       hzText(static_cast<double>(pole ? spec.poleHz : spec.zeroHz)) + buf;
             }
         }
         return said;
