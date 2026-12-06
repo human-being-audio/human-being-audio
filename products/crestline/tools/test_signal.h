@@ -89,7 +89,8 @@ inline StereoBuffer makeTestSignal(std::string_view kind, double seconds, double
             const auto snareAt = [&](double dt, double nSig) {
                 if (dt < 0.0 || dt > 0.20)
                     return 0.0;
-                const double body = std::exp(-dt * 34.0) * std::sin(hba::dsp::kTwoPi * (198.0 + 60.0 * std::exp(-dt * 90.0)) * dt);
+                const double body =
+                    std::exp(-dt * 34.0) * std::sin(hba::dsp::kTwoPi * (198.0 + 60.0 * std::exp(-dt * 90.0)) * dt);
                 const double wire = std::exp(-dt * 22.0) * nSig;
                 return 0.62 * body + 0.42 * wire;
             };
@@ -122,7 +123,8 @@ inline StereoBuffer makeTestSignal(std::string_view kind, double seconds, double
             // Expressive formant-shaped vocal melody with constant-depth phase vibrato and quiet breaths.
             const double f0 = (barPos < 2.0 * beatSec) ? 261.63 : 329.63;
             const double vibPhase = 0.22 * std::sin(hba::dsp::kTwoPi * 5.2 * t);
-            const double phraseEnv = 0.20 + 0.80 * std::pow(0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * barPos / barSec), 0.75);
+            const double phraseEnv =
+                0.20 + 0.80 * std::pow(0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * barPos / barSec), 0.75);
             double voiceL = 0.0;
             double voiceR = 0.0;
             for (int h = 1; h <= 12; ++h) {
@@ -140,7 +142,8 @@ inline StereoBuffer makeTestSignal(std::string_view kind, double seconds, double
         } else {
             // Default "mix": full-range electronic master combining bass, drums, chords, and lead.
             const double f0 = (barPos < 2.0 * beatSec) ? 55.0 : 48.999;
-            double bass = 0.36 * std::sin(hba::dsp::kTwoPi * f0 * t) + 0.16 * std::sin(hba::dsp::kTwoPi * 2.0 * f0 * t + 0.4);
+            double bass =
+                0.36 * std::sin(hba::dsp::kTwoPi * f0 * t) + 0.16 * std::sin(hba::dsp::kTwoPi * 2.0 * f0 * t + 0.4);
             for (int h = 3; h <= 10; ++h)
                 bass += (0.06 / std::pow(static_cast<double>(h), 0.8)) * std::cos(hba::dsp::kTwoPi * f0 * h * t);
 

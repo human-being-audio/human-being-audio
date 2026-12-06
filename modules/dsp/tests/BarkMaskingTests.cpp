@@ -110,8 +110,8 @@ TEST_CASE("measureAudibleDistortion distinguishes masked in-band errors from unm
     constexpr double sr = 48000.0;
     constexpr int n = 8192;
     const auto tone = makeSine(1000.0, 0.5, n, sr);
-    const auto maskedErr = makeSine(1150.0, 0.015, n, sr);    // ~-30 dB below 1 kHz inside upward masking slope
-    const auto audibleErr = makeSine(6000.0, 0.015, n, sr);   // same RMS energy, far above masking slope
+    const auto maskedErr = makeSine(1150.0, 0.015, n, sr);  // ~-30 dB below 1 kHz inside upward masking slope
+    const auto audibleErr = makeSine(6000.0, 0.015, n, sr); // same RMS energy, far above masking slope
 
     std::vector<float> procMasked(n), procAudible(n);
     for (int i = 0; i < n; ++i) {
@@ -120,7 +120,8 @@ TEST_CASE("measureAudibleDistortion distinguishes masked in-band errors from unm
         procAudible[ui] = tone[ui] + audibleErr[ui];
     }
 
-    const auto repMasked = measureAudibleDistortion(tone.data(), tone.data(), procMasked.data(), procMasked.data(), n, sr);
+    const auto repMasked =
+        measureAudibleDistortion(tone.data(), tone.data(), procMasked.data(), procMasked.data(), n, sr);
     const auto repAudible =
         measureAudibleDistortion(tone.data(), tone.data(), procAudible.data(), procAudible.data(), n, sr);
 

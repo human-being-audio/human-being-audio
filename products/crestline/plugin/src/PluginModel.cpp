@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <vector>
 
 namespace cr {
@@ -173,12 +175,14 @@ void PluginModel::loadPreset(int index) {
     recordUndoBoundary();
     processor_.presets.load(index);
     readMatrix();
+    dropIfUnchanged();
 }
 
 void PluginModel::stepPreset(int delta) {
     recordUndoBoundary();
     processor_.presets.step(delta);
     readMatrix();
+    dropIfUnchanged();
 }
 
 void PluginModel::savePreset() {

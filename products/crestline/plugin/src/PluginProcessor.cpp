@@ -17,6 +17,7 @@ PluginProcessor::PluginProcessor()
       state(*this, nullptr, "Crestline", makeParameterLayout()),
       curves(state, defaultModCurves(), juce::Identifier("CrestlineModCurves"), true), modulation(state),
       presets(state, curves, modulation), values_(state) {
+    syncReportedLatency();
     if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
         startTimerHz(30);
 }
@@ -166,7 +167,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const Transport blockStart = readTransport();
     const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_;
-    const int maxChunk = static_cast<int>(std::min({monoScratchR_.size(), inScratchL_.size(), inScratchR_.size()}));
+    const int maxChunk =
+        static_cast<int>(std::min(monoScratchR_.size(), std::min(inScratchL_.size(), inScratchR_.size())));
     if (maxChunk <= 0) {
         buffer.clear();
         midi.clear();

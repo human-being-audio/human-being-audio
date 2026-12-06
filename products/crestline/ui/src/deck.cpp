@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <memory>
 #include <numbers>
@@ -99,9 +100,10 @@ std::unique_ptr<Page> chirpPage(Context& ctx, std::shared_ptr<Pictured> pictured
         const Pictures& now = pictured->now();
         const float maxMs = now.chirpMaxGdMs;
         const Axis gdAxis{0.0f, maxMs};
-        const std::vector<hba::kit::GridLine> ys{{0.0f, "0ms", true},
-                                                 {maxMs * 0.5f, std::to_string(static_cast<int>(std::lround(maxMs * 0.5f))) + "ms", false},
-                                                 {maxMs, std::to_string(static_cast<int>(std::lround(maxMs))) + "ms", true}};
+        const std::vector<hba::kit::GridLine> ys{
+            {0.0f, "0ms", true},
+            {maxMs * 0.5f, std::to_string(static_cast<int>(std::lround(maxMs * 0.5f))) + "ms", false},
+            {maxMs, std::to_string(static_cast<int>(std::lround(maxMs))) + "ms", true}};
         hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz), gdAxis, ys);
         hba::kit::drawCaption(canvas, graph, "GROUP DELAY (MS)  \xc2\xb7  |H(F)| = 0.00 DB FLAT");
 
@@ -177,7 +179,8 @@ std::unique_ptr<Page> multibandPage(Context& ctx, std::shared_ptr<Pictured> pict
         };
         h.pick = [&ctx](visage::Point u) {
             const double hz = std::clamp(static_cast<double>(kFreqAxis.value(u.x)), 60.0, 500.0);
-            const double gDb = std::clamp(static_cast<double>(Axis{kXoverFloorDb, kXoverCeilDb}.value(u.y)), -12.0, 12.0);
+            const double gDb =
+                std::clamp(static_cast<double>(Axis{kXoverFloorDb, kXoverCeilDb}.value(u.y)), -12.0, 12.0);
             ctx.model.set(ParamId::lowXover, ctx.model.throughRoutes(ParamId::lowXover, hz));
             ctx.model.set(ParamId::lowGain, ctx.model.throughRoutes(ParamId::lowGain, gDb));
         };
@@ -193,7 +196,8 @@ std::unique_ptr<Page> multibandPage(Context& ctx, std::shared_ptr<Pictured> pict
         };
         h.pick = [&ctx](visage::Point u) {
             const double hz = std::clamp(static_cast<double>(kFreqAxis.value(u.x)), 1000.0, 10000.0);
-            const double gDb = std::clamp(static_cast<double>(Axis{kXoverFloorDb, kXoverCeilDb}.value(u.y)), -12.0, 12.0);
+            const double gDb =
+                std::clamp(static_cast<double>(Axis{kXoverFloorDb, kXoverCeilDb}.value(u.y)), -12.0, 12.0);
             ctx.model.set(ParamId::highXover, ctx.model.throughRoutes(ParamId::highXover, hz));
             ctx.model.set(ParamId::highGain, ctx.model.throughRoutes(ParamId::highGain, gDb));
         };
@@ -204,8 +208,7 @@ std::unique_ptr<Page> multibandPage(Context& ctx, std::shared_ptr<Pictured> pict
         const Pictures& now = pictured->now();
         const Axis dbAxis{kXoverFloorDb, kXoverCeilDb};
         hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz), dbAxis, xoverDbLines());
-        hba::kit::drawCaption(canvas, graph,
-                              now.precisionMode ? "257-TAP FIR CROSSOVER" : "DYNAMIC LR4 CROSSOVER");
+        hba::kit::drawCaption(canvas, graph, now.precisionMode ? "257-TAP FIR CROSSOVER" : "DYNAMIC LR4 CROSSOVER");
 
         const std::array<unsigned, 3> bandCols{chirpColour(), amberColour(), maskColour()};
         const auto& eng = ctx.model.visuals().engine;
@@ -339,9 +342,8 @@ std::unique_ptr<Page> multibandPage(Context& ctx, std::shared_ptr<Pictured> pict
             const Pictures& now = pictured->now();
             const auto ub = static_cast<std::size_t>(b);
             const double inDb = static_cast<double>(kOttAxis.value(u.x));
-            const double delta =
-                law::ottBandGainDb(inDb, now.bandDownThresh[ub], now.downRatio, now.bandUpThresh[ub], now.upRatio,
-                                   now.ottDepth, now.bandGainDb[ub], now.ottTilt, b);
+            const double delta = law::ottBandGainDb(inDb, now.bandDownThresh[ub], now.downRatio, now.bandUpThresh[ub],
+                                                    now.upRatio, now.ottDepth, now.bandGainDb[ub], now.ottTilt, b);
             char buf[64];
             std::snprintf(buf, sizeof buf, "in %.1f dB  \xe2\x86\x92  out %.1f dB (%+.1f)", inDb, inDb + delta, delta);
             return std::string(buf);
@@ -527,17 +529,21 @@ std::unique_ptr<Page> clipPage(Context& ctx, std::shared_ptr<Pictured> pictured)
         gBark.addHandle(std::move(h));
     }
     gBark.watch = [&ctx, pictured] {
-        return ctx.model.wiredKey() + pictured->key() +
-               static_cast<float>(ctx.model.visuals().engine.horizonSeq % 10000u);
+        const bool active = ctx.model.sounding();
+        return ctx.model.wiredKey() + pictured->key() + (active ? 1.0f : 0.0f) +
+               (active ? static_cast<float>(ctx.model.visuals().engine.horizonSeq % 10000u) : 0.0f);
     };
     gBark.onPaint = [&ctx, pictured](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const Axis bandAxis{0.0f, 24.0f};
         const Axis dbAxis{-78.0f, 0.0f};
-        const std::vector<hba::kit::GridLine> xs{{0.0f, "50Hz", true}, {6.0f, "630", false},
-                                                 {12.0f, "2k", false}, {18.0f, "5.3k", false}, {24.0f, "15k", true}};
-        const std::vector<hba::kit::GridLine> ys{{-78.0f, "-78", false}, {-52.0f, "-52", false},
-                                                 {-26.0f, "-26", false}, {0.0f, "0", true}};
+        const std::vector<hba::kit::GridLine> xs{{0.0f, "50Hz", true},
+                                                 {6.0f, "630", false},
+                                                 {12.0f, "2k", false},
+                                                 {18.0f, "5.3k", false},
+                                                 {24.0f, "15k", true}};
+        const std::vector<hba::kit::GridLine> ys{
+            {-78.0f, "-78", false}, {-52.0f, "-52", false}, {-26.0f, "-26", false}, {0.0f, "0", true}};
         hba::kit::drawGrid(canvas, graph, bandAxis, xs, dbAxis, ys);
         hba::kit::drawCaption(canvas, graph, "24-BAND BARK MASKING  \xc2\xb7  EMERALD = MASKED");
 
@@ -653,10 +659,10 @@ std::unique_ptr<Page> limitPage(Context& ctx, std::shared_ptr<Pictured> pictured
     g.onPaint = [&ctx, pictured, trace](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const Pictures& now = pictured->now();
-        const std::vector<hba::kit::GridLine> xLines{{-36.0f, "-36", false}, {-24.0f, "-24", false},
-                                                     {-12.0f, "-12", false}, {0.0f, "0", true}};
-        const std::vector<hba::kit::GridLine> yLines{{-36.0f, "", false}, {-24.0f, "-24", false},
-                                                     {-12.0f, "-12", false}, {0.0f, "0", true}};
+        const std::vector<hba::kit::GridLine> xLines{
+            {-36.0f, "-36", false}, {-24.0f, "-24", false}, {-12.0f, "-12", false}, {0.0f, "0", true}};
+        const std::vector<hba::kit::GridLine> yLines{
+            {-36.0f, "", false}, {-24.0f, "-24", false}, {-12.0f, "-12", false}, {0.0f, "0", true}};
         hba::kit::drawGrid(canvas, graph, kLimAxis, xLines, kLimAxis, yLines);
         hba::kit::drawCaption(canvas, graph, "LIMITER TRANSFER  \xc2\xb7  4\xc3\x97 OVERSAMPLED CEILING");
 
@@ -718,11 +724,11 @@ class LevelPicture final : public visage::Frame, public Live {
             return;
         const auto& v = ctx_.model.visuals();
         Key k;
-        k(v.peakDbLeft)(v.peakDbRight)(v.inPeakDbLeft)(v.inPeakDbRight)(v.gainReductionDb)(
-            static_cast<double>(v.latencySamples))(v.engine.chirpCrestReductionDb)(v.engine.clipShaveDb)(
-            v.engine.shortTermLufs)(v.engine.integratedLufs)(v.engine.autoGainDb)(
-            ctx_.model.played(static_cast<int>(ParamId::ceiling)))(ctx_.model.get(ParamId::limitOn))(
-            ctx_.model.get(ParamId::autoGain));
+        k(v.peakDbLeft)(v.peakDbRight)(v.inPeakDbLeft)(v.inPeakDbRight)(v.gainReductionDb)(static_cast<double>(
+            v.latencySamples))(v.engine.chirpCrestReductionDb)(v.engine.clipShaveDb)(v.engine.momentaryLufs)(
+            v.engine.shortTermLufs)(v.engine.integratedLufs)(v.engine.plrDb)(v.engine.active ? 1.0 : 0.0)(
+            v.engine.autoGainDb)(ctx_.model.sampleRate())(ctx_.model.played(static_cast<int>(ParamId::ceiling)))(
+            ctx_.model.get(ParamId::limitOn))(ctx_.model.get(ParamId::autoGain));
         if (k.asFloat() != drawnKey_) {
             drawnKey_ = k.asFloat();
             redraw();
@@ -779,11 +785,11 @@ class LevelPicture final : public visage::Frame, public Live {
 
         char buf1[112];
         const double rate = ctx_.model.sampleRate();
-        const auto fmtL = [](float v, char* dst, std::size_t cap) {
-            if (v <= -70.0f)
+        const auto fmtL = [](float val, char* dst, std::size_t cap) {
+            if (val <= -70.0f)
                 std::snprintf(dst, cap, "--");
             else
-                std::snprintf(dst, cap, "%.1f", static_cast<double>(v));
+                std::snprintf(dst, cap, "%.1f", static_cast<double>(val));
         };
         char mBuf[12], sBuf[12], iBuf[12], pBuf[12];
         fmtL(v.engine.momentaryLufs, mBuf, sizeof mBuf);
@@ -793,7 +799,8 @@ class LevelPicture final : public visage::Frame, public Live {
             std::snprintf(pBuf, sizeof pBuf, "%.1f", static_cast<double>(std::max(v.engine.plrDb, 0.0f)));
         else
             std::snprintf(pBuf, sizeof pBuf, "--");
-        std::snprintf(buf1, sizeof buf1, "M %s  \xc2\xb7  S %s  \xc2\xb7  I %s LUFS  \xc2\xb7  PLR %s DB", mBuf, sBuf, iBuf, pBuf);
+        std::snprintf(buf1, sizeof buf1, "M %s  \xc2\xb7  S %s  \xc2\xb7  I %s LUFS  \xc2\xb7  PLR %s DB", mBuf, sBuf,
+                      iBuf, pBuf);
         caps(canvas, ctx_, buf1, 0.0f, ctx_.px(192.0f), ctx_.px(12.0f), 0.68f, 8.4f);
 
         char buf2[112];
@@ -809,8 +816,9 @@ class LevelPicture final : public visage::Frame, public Live {
 };
 
 std::unique_ptr<Page> outputPage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "OUTPUT  \xc2\xb7  LOUDNESS & ROUTING",
-                                       [&ctx] { return flagOf(ctx, ParamId::delta) ? std::string("Delta") : std::string("Output"); });
+    auto page = std::make_unique<Page>(ctx, "OUTPUT  \xc2\xb7  LOUDNESS & ROUTING", [&ctx] {
+        return flagOf(ctx, ParamId::delta) ? std::string("Delta") : std::string("Output");
+    });
     Page& p = *page;
     p.setRole("Wet/dry balance, follower, Peer Bus, and Key glide.");
     p.tokens(ParamId::envSource, "FOLLOWER LISTENS TO", 11.0f, 12.0f);

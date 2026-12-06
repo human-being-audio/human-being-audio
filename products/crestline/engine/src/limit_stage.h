@@ -33,7 +33,7 @@ struct LimitConfig {
 
 class LimitStage {
   public:
-    static constexpr int kLookahead = law::kLimiterLookaheadSamples;                     // 37
+    static constexpr int kLookahead = law::kLimiterLookaheadSamples;                            // 37
     static constexpr int kPrecisionDelay = kLookahead - 1 + hba::dsp::TruePeakDetector::kDelay; // 64
     static_assert(kPrecisionDelay == 64, "Stage 4 precision delay must equal 64 samples");
     static constexpr double kMarginDb = 0.08;
@@ -70,6 +70,7 @@ class LimitStage {
         }
         sustainedGr_ = 0.0;
         gainReductionDb_ = 0.0;
+        wasBypassed_ = false;
     }
 
     void updateConfig(const LimitConfig& cfg) noexcept CR_NONBLOCKING {
@@ -92,11 +93,16 @@ class LimitStage {
             const double dR = delayR_.process(inR);
 
             if (!cfg_.enabled) {
+                if (!wasBypassed_) {
+                    resetGainState();
+                    wasBypassed_ = true;
+                }
                 gainReductionDb_ = 0.0;
                 left = dL;
                 right = dR;
                 return;
             }
+            wasBypassed_ = false;
 
             const double reqL = pkL > targetLin_ ? targetLin_ / pkL : 1.0;
             const double reqR = pkR > targetLin_ ? targetLin_ / pkR : 1.0;
@@ -110,9 +116,9 @@ class LimitStage {
             const double instGr = 1.0 - std::min(effL, effR);
             const double autoCoef = instGr > sustainedGr_ ? autoSlowAtt_ : autoSlowRel_;
             sustainedGr_ += autoCoef * (instGr - sustainedGr_);
-            const double relCoef = cfg_.autoRelease
-                                       ? fastRelCoef_ + std::clamp(sustainedGr_ * 2.2, 0.0, 1.0) * (slowRelCoef_ - fastRelCoef_)
-                                       : fastRelCoef_;
+            const double relCoef = cfg_.autoRelease ? fastRelCoef_ + std::clamp(sustainedGr_ * 2.2, 0.0, 1.0) *
+                                                                         (slowRelCoef_ - fastRelCoef_)
+                                                    : fastRelCoef_;
 
             const double gL = advanceChannel(0, effL, relCoef);
             const double gR = advanceChannel(1, effR, relCoef);
@@ -127,6 +133,10 @@ class LimitStage {
         // Direct (0-sample) mode: instant-attack peak catch with causal 3-point inter-sample
         // peak guard (zero latency; catches flat-topped ISP overshoot while staying transparent on tones).
         if (!cfg_.enabled) {
+            if (!wasBypassed_) {
+                resetGainState();
+                wasBypassed_ = true;
+            }
             gainReductionDb_ = 0.0;
             directPrev3_[0] = directPrev2_[0];
             directPrev2_[0] = directPrev1_[0];
@@ -138,6 +148,7 @@ class LimitStage {
             right = inR;
             return;
         }
+        wasBypassed_ = false;
         const auto causalIsp = [](double x0, double y1, double y2, double y3) noexcept CR_NONBLOCKING {
             const double mQuad = std::abs(0.375 * x0 + 0.75 * y1 - 0.125 * y2);
             const double curv = std::abs(x0 - 2.0 * y1 + y2);
@@ -155,8 +166,15 @@ class LimitStage {
         const double effL = reqL + link * (linked - reqL);
         const double effR = reqR + link * (linked - reqR);
 
-        directRel_[0] = effL < directRel_[0] ? effL : directRel_[0] + fastRelCoef_ * (effL - directRel_[0]);
-        directRel_[1] = effR < directRel_[1] ? effR : directRel_[1] + fastRelCoef_ * (effR - directRel_[1]);
+        const double instGr = 1.0 - std::min(effL, effR);
+        const double autoCoef = instGr > sustainedGr_ ? autoSlowAtt_ : autoSlowRel_;
+        sustainedGr_ += autoCoef * (instGr - sustainedGr_);
+        const double relCoef =
+            cfg_.autoRelease ? fastRelCoef_ + std::clamp(sustainedGr_ * 2.2, 0.0, 1.0) * (slowRelCoef_ - fastRelCoef_)
+                             : fastRelCoef_;
+
+        directRel_[0] = effL < directRel_[0] ? effL : directRel_[0] + relCoef * (effL - directRel_[0]);
+        directRel_[1] = effR < directRel_[1] ? effR : directRel_[1] + relCoef * (effR - directRel_[1]);
 
         const double outL = std::clamp(inL * directRel_[0], -targetLin_, targetLin_);
         const double outR = std::clamp(inR * directRel_[1], -targetLin_, targetLin_);
@@ -217,12 +235,28 @@ class LimitStage {
     std::array<double, 2> directPrev2_{0.0, 0.0};
     std::array<double, 2> directPrev3_{0.0, 0.0};
 
+    void resetGainState() noexcept CR_NONBLOCKING {
+        holdL_.reset();
+        holdR_.reset();
+        for (int ch = 0; ch < 2; ++ch) {
+            const auto c = static_cast<std::size_t>(ch);
+            box_[c].fill(1.0);
+            boxSum_[c] = static_cast<double>(kLookahead);
+            boxPos_[c] = 0;
+            rel_[c] = 1.0;
+            prevReq_[c] = 1.0;
+            directRel_[c] = 1.0;
+        }
+        sustainedGr_ = 0.0;
+    }
+
     double fastRelCoef_ = 0.0005;
     double slowRelCoef_ = 0.0001;
     double autoSlowAtt_ = 0.0005;
     double autoSlowRel_ = 0.00006;
     double sustainedGr_ = 0.0;
     double gainReductionDb_ = 0.0;
+    bool wasBypassed_ = false;
 };
 
 } // namespace cr

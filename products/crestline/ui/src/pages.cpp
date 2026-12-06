@@ -12,8 +12,12 @@
 #include <hba/ui/top_bar.h>
 
 #include <cmath>
-#include <cstdio>
 #include <cstdint>
+#include <cstdio>
+#include <functional>
+#include <memory>
+#include <string>
+#include <utility>
 
 namespace cr::ui {
 
@@ -22,8 +26,7 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
     status.key = [&context] {
         const auto& v = context.model.visuals();
         const float st = v.engine.active ? std::round(v.engine.shortTermLufs * 10.0f) : -1200.0f;
-        return static_cast<float>(v.latencySamples) * 13.0f + st * 0.17f +
-               context.model.get(ParamId::glide) * 0.11f;
+        return static_cast<float>(v.latencySamples) * 13.0f + st * 0.17f + context.model.get(ParamId::glide) * 0.11f;
     };
     status.text = [&context] {
         const auto& v = context.model.visuals();
@@ -32,8 +35,8 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
             std::snprintf(buf, sizeof buf, "%.1f LUFS  \xc2\xb7  %d smp", static_cast<double>(v.engine.shortTermLufs),
                           v.latencySamples);
         else
-            std::snprintf(buf, sizeof buf, "%s  \xc2\xb7  %d smp",
-                          v.latencySamples > 0 ? "Precision" : "Direct", v.latencySamples);
+            std::snprintf(buf, sizeof buf, "%s  \xc2\xb7  %d smp", v.latencySamples > 0 ? "Precision" : "Direct",
+                          v.latencySamples);
         return std::string(buf) + "  \xc2\xb7  " + hba::kit::voicingSummary(context, voicing());
     };
     return hba::kit::makeMacroBar(context, std::move(status));

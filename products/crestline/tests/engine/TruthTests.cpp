@@ -33,7 +33,8 @@ double wrapAngleDeg(double deg) {
 
 TEST_CASE("Chirp stage maintains <= +-0.001 dB magnitude flatness and matches analytical phase across 20 Hz..20 kHz",
           "[truth][chirp]") {
-    constexpr std::array<double, 11> kTestHz{25.0, 55.0, 110.0, 220.0, 440.0, 880.0, 1760.0, 3520.0, 7040.0, 12000.0, 18000.0};
+    constexpr std::array<double, 11> kTestHz{25.0,   55.0,   110.0,  220.0,   440.0,  880.0,
+                                             1760.0, 3520.0, 7040.0, 12000.0, 18000.0};
 
     for (double sr : {44100.0, 48000.0, 96000.0}) {
         for (int order : {0, 1, 2, 3}) {
@@ -62,8 +63,8 @@ TEST_CASE("Chirp stage maintains <= +-0.001 dB magnitude flatness and matches an
                     const double phaseErrDeg =
                         std::abs(wrapAngleDeg((std::arg(measured) - std::arg(expected)) * 180.0 / hba::dsp::kPi));
 
-                    INFO("sr=" << sr << " order=" << order << " disp=" << disp << " hz=" << hz
-                               << " measDb=" << measDb << " phaseErrDeg=" << phaseErrDeg);
+                    INFO("sr=" << sr << " order=" << order << " disp=" << disp << " hz=" << hz << " measDb=" << measDb
+                               << " phaseErrDeg=" << phaseErrDeg);
                     CHECK(std::abs(measDb) <= 0.001);
                     CHECK(phaseErrDeg < 0.25);
                 }
@@ -174,7 +175,8 @@ TEST_CASE("OTT steady-state upward and downward compression matches cr::law::ott
     cfg.downRatio = 6.0;
     cfg.upRatio = 4.0;
 
-    // Test mid-band 800 Hz sine well inside the mid band at both loud (-6 dBFS -> downward) and quiet (-48 dBFS -> upward)!
+    // Test mid-band 800 Hz sine well inside the mid band at both loud (-6 dBFS -> downward) and quiet (-48 dBFS ->
+    // upward)!
     for (double inDb : {-48.0, -28.0, -6.0}) {
         ott.reset();
         ott.updateConfig(cfg);
@@ -225,6 +227,51 @@ TEST_CASE("Clipper static transfer law matches ClipStage DC-stepped output withi
             const double expected = law::evalClipTransfer(x, mode, cfg.driveDb, cfg.threshDb, cfg.knee01);
             const double errDb = std::abs(hba::dsp::gainToDb(std::abs(y)) - hba::dsp::gainToDb(std::abs(expected)));
             INFO("mode=" << static_cast<int>(mode) << " x=" << x << " y=" << y << " expected=" << expected);
+            CHECK(errDb < 0.05);
+        }
+    }
+
+    // Warm mode uses a 12 Hz DC blocker to remove asymmetric DC offset, so truth-test its exact
+    // peak-to-peak transfer across linear and driven amplitudes using a 200 Hz sine wave.
+    {
+        ClipStage stage;
+        stage.prepare(sr);
+        ClipConfig cfg{};
+        cfg.enabled = true;
+        cfg.precisionMode = true;
+        cfg.mode = ClipMode::warm;
+        cfg.oversample = OversampleChoice::x8;
+        cfg.driveDb = 6.0;
+        cfg.threshDb = -2.0;
+        cfg.knee01 = 0.45;
+        cfg.masking01 = 0.0;
+        cfg.mix01 = 1.0;
+
+        for (double amp : {0.06, 0.25, 0.65, 1.0}) {
+            stage.reset();
+            stage.updateConfig(cfg);
+            constexpr int period = 240;   // exact 200 Hz period at 48 kHz
+            constexpr int settle = 24000; // 500 ms -> 12 Hz DC blocker fully settled
+            double sumY = 0.0, sumY2 = 0.0;
+            double sumE = 0.0, sumE2 = 0.0;
+            for (int i = 0; i < settle + period; ++i) {
+                const double s = amp * std::sin(hba::dsp::kTwoPi * 200.0 * i / sr);
+                double l = s, r = s;
+                stage.process(l, r);
+                if (i >= settle) {
+                    const double e = law::evalClipTransfer(s, ClipMode::warm, cfg.driveDb, cfg.threshDb, cfg.knee01);
+                    sumY += l;
+                    sumY2 += l * l;
+                    sumE += e;
+                    sumE2 += e * e;
+                }
+            }
+            const double meanY = sumY / period;
+            const double meanE = sumE / period;
+            const double rmsY = std::sqrt(std::max(0.0, sumY2 / period - meanY * meanY));
+            const double rmsE = std::sqrt(std::max(0.0, sumE2 / period - meanE * meanE));
+            const double errDb = std::abs(hba::dsp::gainToDb(rmsY) - hba::dsp::gainToDb(rmsE));
+            INFO("Warm amp=" << amp << " rmsY=" << rmsY << " rmsE=" << rmsE);
             CHECK(errDb < 0.05);
         }
     }

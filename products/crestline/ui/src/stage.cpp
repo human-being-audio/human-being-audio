@@ -20,9 +20,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace cr::ui {
@@ -102,8 +104,7 @@ void panelBackground(visage::Canvas& canvas, const Context& ctx, float x, float 
 
 class HorizonPicture {
   public:
-    HorizonPicture(Context& ctx, std::shared_ptr<Pictured> pictured)
-        : ctx_(ctx), pictured_(std::move(pictured)) {}
+    HorizonPicture(Context& ctx, std::shared_ptr<Pictured> pictured) : ctx_(ctx), pictured_(std::move(pictured)) {}
 
     void attach(Graph& g) {
         g.setInsets(38.0f, 30.0f, 16.0f, 20.0f);
@@ -144,8 +145,10 @@ class HorizonPicture {
 
         g.watch = [this] {
             const auto& e = ctx_.model.visuals().engine;
+            const bool active = ctx_.model.sounding();
             Key k;
-            k(ctx_.model.wiredKey())(pictured_->key())(static_cast<double>(e.horizonSeq))(
+            k(ctx_.model.wiredKey())(pictured_->key())(active ? 1.0 : 0.0)(active ? static_cast<double>(e.horizonSeq)
+                                                                                  : 0.0)(
                 flagOf(ctx_, ParamId::delta) ? 1.0 : 0.0)(flagOf(ctx_, ParamId::autoGain) ? 1.0 : 0.0);
             return k.asFloat();
         };
@@ -176,10 +179,12 @@ class HorizonPicture {
     void paint(visage::Canvas& canvas, Graph& g) {
         const auto& t = ctx_.theme;
         const Axis timeAxis{0.0f, 1.0f};
-        const std::vector<hba::kit::GridLine> xLines{{0.0f, "-3s", true},  {0.333f, "-2s", false},
-                                                     {0.667f, "-1s", false}, {1.0f, "NOW", true}};
+        const std::vector<hba::kit::GridLine> xLines{
+            {0.0f, "-3s", true}, {0.333f, "-2s", false}, {0.667f, "-1s", false}, {1.0f, "NOW", true}};
         hba::kit::drawGrid(canvas, g, timeAxis, xLines, kHorizonAxis, horizonDbLines());
-        hba::kit::drawCaption(canvas, g, "WAVEFORM HORIZON  \xc2\xb7  CHIRP  \xe2\x86\x92  OTT  \xe2\x86\x92  BARK CLIP  \xe2\x86\x92  CEILING");
+        hba::kit::drawCaption(
+            canvas, g,
+            "WAVEFORM HORIZON  \xc2\xb7  CHIRP  \xe2\x86\x92  OTT  \xe2\x86\x92  BARK CLIP  \xe2\x86\x92  CEILING");
 
         const Pictures& p = pictured_->now();
         const auto& eng = ctx_.model.visuals().engine;
@@ -265,15 +270,15 @@ class HorizonPicture {
         // Live stage reduction badges or Delta banner tucked cleanly along bottom-right floor
         const float badgeY = g.plotY() + g.plotH() - g.px(16.0f);
         if (deltaOn) {
-            caps(canvas, ctx_, "DELTA  \xc2\xb7  AUDITIONING REMOVED PEAKS",
-                 g.plotX() + g.plotW() - g.px(250.0f), badgeY, g.px(10.0f), 0.95f, 8.2f,
-                 visage::Font::kRight, g.px(244.0f), t.alert);
+            caps(canvas, ctx_, "DELTA  \xc2\xb7  AUDITIONING REMOVED PEAKS", g.plotX() + g.plotW() - g.px(250.0f),
+                 badgeY, g.px(10.0f), 0.95f, 8.2f, visage::Font::kRight, g.px(244.0f), t.alert);
         } else if (sounding) {
             const float cRed = std::max(0.0f, eng.chirpCrestReductionDb);
             const float cShv = std::max(0.0f, eng.clipShaveDb);
             const float lGr = std::max(0.0f, eng.gainReductionDb);
             char badge[96];
-            std::snprintf(badge, sizeof badge, "CHIRP %s%.1f DB   \xc2\xb7   SHAVE %s%.1f DB   \xc2\xb7   LIM %s%.1f DB",
+            std::snprintf(badge, sizeof badge,
+                          "CHIRP %s%.1f DB   \xc2\xb7   SHAVE %s%.1f DB   \xc2\xb7   LIM %s%.1f DB",
                           cRed >= 0.05f ? "-" : "", static_cast<double>(cRed), cShv >= 0.05f ? "-" : "",
                           static_cast<double>(cShv), lGr >= 0.05f ? "-" : "", static_cast<double>(lGr));
             caps(canvas, ctx_, badge, g.plotX() + g.plotW() - g.px(320.0f), badgeY, g.px(10.0f), 0.78f, 8.0f,
@@ -412,9 +417,10 @@ class BarkMeter final : public visage::Frame, public Live {
         for (const auto& [band, label] : {std::pair{0, "50"}, std::pair{5, "500"}, std::pair{12, "2k"},
                                           std::pair{18, "5k"}, std::pair{23, "14k"}}) {
             const float x = plotX + static_cast<float>(band) * (barW + gap);
-            const auto align = band == 0 ? visage::Font::kLeft
-                                         : (band == 23 ? visage::Font::kRight : visage::Font::kCenter);
-            const float bx = band == 0 ? x : (band == 23 ? x + barW - ctx_.px(28.0f) : x + barW * 0.5f - ctx_.px(14.0f));
+            const auto align =
+                band == 0 ? visage::Font::kLeft : (band == 23 ? visage::Font::kRight : visage::Font::kCenter);
+            const float bx =
+                band == 0 ? x : (band == 23 ? x + barW - ctx_.px(28.0f) : x + barW * 0.5f - ctx_.px(14.0f));
             text(canvas, ctx_, label, bx, labelY, ctx_.px(28.0f), ctx_.px(11.0f), 8.0f, 0.42f, Weight::regular, align);
         }
     }
@@ -422,10 +428,10 @@ class BarkMeter final : public visage::Frame, public Live {
   private:
     float key() {
         const auto& eng = ctx_.model.visuals().engine;
+        const bool active = ctx_.model.sounding();
         Key k;
-        k(ctx_.model.wiredKey())(ctx_.model.sounding() ? 1.0 : 0.0)(
-            static_cast<double>(ctx_.model.played(static_cast<int>(ParamId::clipMasking))))(
-            static_cast<double>(eng.horizonSeq));
+        k(ctx_.model.wiredKey())(active ? 1.0 : 0.0)(static_cast<double>(ctx_.model.played(
+            static_cast<int>(ParamId::clipMasking))))(active ? static_cast<double>(eng.horizonSeq) : 0.0);
         return k.asFloat();
     }
 
@@ -548,13 +554,13 @@ class Stage final : public Panel {
         Key k;
         k(static_cast<double>(context_.focus))(m.wiredKey())(m.sounding() ? 1.0 : 0.0)(pictured_->key());
         for (const auto id : {ParamId::chirpOn, ParamId::chirpOrder, ParamId::chirpPolarity, ParamId::clipMode,
-                              ParamId::clipOn, ParamId::limitOn, ParamId::limAutoRel, ParamId::autoGain,
-                              ParamId::delta, ParamId::latencyMode, ParamId::oversample, ParamId::mixLock})
+                              ParamId::clipOn, ParamId::limitOn, ParamId::limAutoRel, ParamId::autoGain, ParamId::delta,
+                              ParamId::latencyMode, ParamId::oversample, ParamId::mixLock})
             k(static_cast<double>(m.get(id)));
         const auto& v = m.visuals();
-        for (const float db : {v.peakDbLeft, v.peakDbRight, v.inPeakDbLeft, v.inPeakDbRight, v.gainReductionDb,
-                               v.engine.shortTermLufs, v.engine.integratedLufs, v.engine.plrDb,
-                               v.engine.chirpCrestReductionDb})
+        for (const float db :
+             {v.peakDbLeft, v.peakDbRight, v.inPeakDbLeft, v.inPeakDbRight, v.gainReductionDb, v.engine.shortTermLufs,
+              v.engine.integratedLufs, v.engine.plrDb, v.engine.chirpCrestReductionDb})
             k(std::round(static_cast<double>(std::max(db, -90.0f)) * 10.0));
         return k.asFloat();
     }
@@ -607,9 +613,8 @@ class Stage final : public Panel {
                 vline(canvas, cx, yTop + px(8.0f), yBot - yTop - px(16.0f), 1.0f, t.inkA(0.07f));
             caps(canvas, context_, met.label, cx, yTop + px(9.0f), px(10.0f), 0.48f, 7.6f, visage::Font::kCenter,
                  cellW);
-            tabular(canvas, context_, met.value, cx, yTop + px(24.0f), px(18.0f), 13.5f,
-                    sounding ? 0.95f : 0.40f, Weight::semibold, visage::Font::kCenter, cellW,
-                    sounding ? met.colour : hba::kit::kInk);
+            tabular(canvas, context_, met.value, cx, yTop + px(24.0f), px(18.0f), 13.5f, sounding ? 0.95f : 0.40f,
+                    Weight::semibold, visage::Font::kCenter, cellW, sounding ? met.colour : hba::kit::kInk);
         }
     }
 
@@ -667,9 +672,8 @@ class Stage final : public Panel {
                 const float bw = (w - px(16.0f)) / 3.0f;
                 for (int b = 0; b < 3; ++b) {
                     const float bx = x + static_cast<float>(b) * (bw + px(8.0f));
-                    const float gDb = m.sounding()
-                                          ? eng.ottGainDb[static_cast<std::size_t>(b)]
-                                          : static_cast<float>(p.bandGainDb[static_cast<std::size_t>(b)]);
+                    const float gDb = m.sounding() ? eng.ottGainDb[static_cast<std::size_t>(b)]
+                                                   : static_cast<float>(p.bandGainDb[static_cast<std::size_t>(b)]);
                     const float norm = std::clamp(gDb / 14.0f, -1.0f, 1.0f);
                     const float bh = std::max(px(2.0f), std::abs(norm) * (h * 0.46f));
                     const unsigned col = norm >= 0.0f ? maskColour() : amberColour();
@@ -720,7 +724,7 @@ class Stage final : public Panel {
             const float glow = glow_[static_cast<std::size_t>(i)].value;
             const float cx = stationX(i);
             if (on) {
-                const unsigned accent = st.focus == Focus::chirp     ? chirpColour()
+                const unsigned accent = st.focus == Focus::chirp       ? chirpColour()
                                         : st.focus == Focus::multiband ? maskColour()
                                                                        : t.accent;
                 canvas.setColor(accent);

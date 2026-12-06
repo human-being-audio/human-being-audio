@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 
 namespace cr::ui {
@@ -56,14 +57,14 @@ namespace {
 std::uint64_t hashParams(const Params& p, double sampleRate) {
     hba::core::Fnv1a h;
     for (const auto id : {
-             ParamId::dispersion,     ParamId::chirpFocus,     ParamId::chirpSpread,  ParamId::subAnchor,
-             ParamId::chirpOrder,     ParamId::chirpPolarity,  ParamId::chirpOn,      ParamId::ottDepth,
-             ParamId::ottTilt,        ParamId::lowXover,       ParamId::highXover,    ParamId::lowGain,
-             ParamId::midGain,        ParamId::highGain,       ParamId::lowDownThresh, ParamId::midDownThresh,
-             ParamId::highDownThresh, ParamId::ottDownRatio,   ParamId::lowUpThresh,  ParamId::midUpThresh,
-             ParamId::highUpThresh,   ParamId::ottUpRatio,     ParamId::clipDrive,    ParamId::clipThresh,
-             ParamId::clipKnee,       ParamId::clipMasking,    ParamId::clipMode,     ParamId::clipMix,
-             ParamId::clipOn,         ParamId::clipPostTilt,   ParamId::ceiling,      ParamId::limRelease,
+             ParamId::dispersion,     ParamId::chirpFocus,    ParamId::chirpSpread,   ParamId::subAnchor,
+             ParamId::chirpOrder,     ParamId::chirpPolarity, ParamId::chirpOn,       ParamId::ottDepth,
+             ParamId::ottTilt,        ParamId::lowXover,      ParamId::highXover,     ParamId::lowGain,
+             ParamId::midGain,        ParamId::highGain,      ParamId::lowDownThresh, ParamId::midDownThresh,
+             ParamId::highDownThresh, ParamId::ottDownRatio,  ParamId::lowUpThresh,   ParamId::midUpThresh,
+             ParamId::highUpThresh,   ParamId::ottUpRatio,    ParamId::clipDrive,     ParamId::clipThresh,
+             ParamId::clipKnee,       ParamId::clipMasking,   ParamId::clipMode,      ParamId::clipMix,
+             ParamId::clipOn,         ParamId::clipPostTilt,  ParamId::ceiling,       ParamId::limRelease,
              ParamId::limitOn,        ParamId::latencyMode,
          })
         h.add(p[id]);
@@ -134,19 +135,17 @@ void fillPictures(Pictures& out, const Params& p, double sampleRate) {
             const double tiltShift = (b == 0) ? -0.5 * out.ottTilt : (b == 2 ? 0.5 * out.ottTilt : 0.0);
             const double gainDb = out.bandGainDb[static_cast<std::size_t>(b)] + tiltShift;
             const double db = 20.0 * std::log10(std::max(mag, 1.0e-4)) + gainDb;
-            out.xoverDb[static_cast<std::size_t>(b)][idx] =
-                static_cast<float>(std::clamp(db, static_cast<double>(kXoverFloorDb) - 6.0,
-                                              static_cast<double>(kXoverCeilDb)));
+            out.xoverDb[static_cast<std::size_t>(b)][idx] = static_cast<float>(
+                std::clamp(db, static_cast<double>(kXoverFloorDb) - 6.0, static_cast<double>(kXoverCeilDb)));
         }
 
-        const double inDb = static_cast<double>(kOttMinDb) +
-                            static_cast<double>(kOttMaxDb - kOttMinDb) * static_cast<double>(i) /
-                                static_cast<double>(kCurvePoints - 1);
+        const double inDb = static_cast<double>(kOttMinDb) + static_cast<double>(kOttMaxDb - kOttMinDb) *
+                                                                 static_cast<double>(i) /
+                                                                 static_cast<double>(kCurvePoints - 1);
         for (int b = 0; b < 3; ++b) {
             const auto ub = static_cast<std::size_t>(b);
-            const double delta =
-                law::ottBandGainDb(inDb, out.bandDownThresh[ub], out.downRatio, out.bandUpThresh[ub], out.upRatio,
-                                   out.ottDepth, out.bandGainDb[ub], out.ottTilt, b);
+            const double delta = law::ottBandGainDb(inDb, out.bandDownThresh[ub], out.downRatio, out.bandUpThresh[ub],
+                                                    out.upRatio, out.ottDepth, out.bandGainDb[ub], out.ottTilt, b);
             out.ottTransferDb[ub][idx] = static_cast<float>(
                 std::clamp(inDb + delta, static_cast<double>(kOttMinDb), static_cast<double>(kOttMaxDb)));
         }
@@ -174,12 +173,12 @@ void fillPictures(Pictures& out, const Params& p, double sampleRate) {
     out.ceilingDb = static_cast<double>(p[ParamId::ceiling]);
     out.limReleaseMs = static_cast<double>(p[ParamId::limRelease]);
     for (int i = 0; i < kCurvePoints; ++i) {
-        const double inDb = static_cast<double>(kLimMinDb) +
-                            static_cast<double>(kLimMaxDb - kLimMinDb) * static_cast<double>(i) /
-                                static_cast<double>(kCurvePoints - 1);
+        const double inDb = static_cast<double>(kLimMinDb) + static_cast<double>(kLimMaxDb - kLimMinDb) *
+                                                                 static_cast<double>(i) /
+                                                                 static_cast<double>(kCurvePoints - 1);
         const double outDb = out.limitOn ? law::limiterTransferDb(inDb, out.ceilingDb) : inDb;
-        out.limiterTransferDb[static_cast<std::size_t>(i)] = static_cast<float>(
-            std::clamp(outDb, static_cast<double>(kLimMinDb), static_cast<double>(kLimMaxDb)));
+        out.limiterTransferDb[static_cast<std::size_t>(i)] =
+            static_cast<float>(std::clamp(outDb, static_cast<double>(kLimMinDb), static_cast<double>(kLimMaxDb)));
     }
 }
 

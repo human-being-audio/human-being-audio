@@ -115,8 +115,8 @@ inline Params playedParams(const Params& base, const Matrix::Sums& sums) noexcep
     Params out = base;
     for (std::size_t i = 0; i < kModDests.size(); ++i) {
         const auto& info = kModDests[i];
-        out[info.param] = static_cast<float>(
-            hba::core::applyModulation(info, static_cast<double>(base[info.param]), sums[i]));
+        out[info.param] =
+            static_cast<float>(hba::core::applyModulation(info, static_cast<double>(base[info.param]), sums[i]));
     }
     return out;
 }

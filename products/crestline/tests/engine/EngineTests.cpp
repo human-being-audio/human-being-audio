@@ -115,12 +115,13 @@ TEST_CASE("3-band OTT at 0% Depth nulls against latency-matched dry path to < -1
             std::vector<float> srcL(n), srcR(n);
             for (int i = 0; i < n; ++i) {
                 const double t = static_cast<double>(i) / sr;
-                srcL[static_cast<std::size_t>(i)] = static_cast<float>(
-                    0.35 * std::sin(hba::dsp::kTwoPi * 75.0 * t) + 0.25 * std::sin(hba::dsp::kTwoPi * 620.0 * t) +
-                    0.20 * std::sin(hba::dsp::kTwoPi * 4800.0 * t));
-                srcR[static_cast<std::size_t>(i)] = static_cast<float>(
-                    0.35 * std::sin(hba::dsp::kTwoPi * 75.0 * t + 0.3) + 0.25 * std::sin(hba::dsp::kTwoPi * 620.0 * t + 0.7) +
-                    0.20 * std::sin(hba::dsp::kTwoPi * 4800.0 * t + 1.1));
+                srcL[static_cast<std::size_t>(i)] = static_cast<float>(0.35 * std::sin(hba::dsp::kTwoPi * 75.0 * t) +
+                                                                       0.25 * std::sin(hba::dsp::kTwoPi * 620.0 * t) +
+                                                                       0.20 * std::sin(hba::dsp::kTwoPi * 4800.0 * t));
+                srcR[static_cast<std::size_t>(i)] =
+                    static_cast<float>(0.35 * std::sin(hba::dsp::kTwoPi * 75.0 * t + 0.3) +
+                                       0.25 * std::sin(hba::dsp::kTwoPi * 620.0 * t + 0.7) +
+                                       0.20 * std::sin(hba::dsp::kTwoPi * 4800.0 * t + 1.1));
             }
             auto wetL = srcL;
             auto wetR = srcR;
@@ -230,20 +231,20 @@ TEST_CASE("24-Band Bark Perceptual Clipper achieves >= 4.5 dB lower audible IMD 
     std::vector<float> sig(n, 0.0f);
     for (int i = 0; i < n; ++i) {
         const double t = static_cast<double>(i) / sr;
-        const double bass = 0.42 * std::sin(hba::dsp::kTwoPi * 55.0 * t) +
-                            0.20 * std::sin(hba::dsp::kTwoPi * 110.0 * t + 0.4);
+        const double bass =
+            0.42 * std::sin(hba::dsp::kTwoPi * 55.0 * t) + 0.20 * std::sin(hba::dsp::kTwoPi * 110.0 * t + 0.4);
         const double chord = 0.12 * std::sin(hba::dsp::kTwoPi * 330.0 * t) +
                              0.10 * std::sin(hba::dsp::kTwoPi * 440.0 * t + 1.1) +
                              0.08 * std::sin(hba::dsp::kTwoPi * 660.0 * t + 2.0);
-        const double lead = 0.07 * std::sin(hba::dsp::kTwoPi * 2200.0 * t + 0.7) +
-                            0.04 * std::sin(hba::dsp::kTwoPi * 3400.0 * t + 1.3);
+        const double lead =
+            0.07 * std::sin(hba::dsp::kTwoPi * 2200.0 * t + 0.7) + 0.04 * std::sin(hba::dsp::kTwoPi * 3400.0 * t + 1.3);
         const double beatT = std::fmod(t, 0.25);
         const double kick = 0.90 * std::exp(-beatT * 32.0) *
                             std::sin(hba::dsp::kTwoPi * (52.0 + 160.0 * std::exp(-beatT * 55.0)) * beatT);
         const double snareT = std::fmod(t + 0.125, 0.25);
-        const double snare = 0.60 * std::exp(-snareT * 48.0) *
-                             (std::sin(hba::dsp::kTwoPi * 200.0 * snareT) +
-                              0.35 * std::sin(hba::dsp::kTwoPi * 1850.0 * snareT));
+        const double snare =
+            0.60 * std::exp(-snareT * 48.0) *
+            (std::sin(hba::dsp::kTwoPi * 200.0 * snareT) + 0.35 * std::sin(hba::dsp::kTwoPi * 1850.0 * snareT));
         sig[static_cast<std::size_t>(i)] = static_cast<float>(bass + chord + lead + kick + snare);
     }
     const double pk0 = peakLin(sig);
@@ -258,8 +259,8 @@ TEST_CASE("24-Band Bark Perceptual Clipper achieves >= 4.5 dB lower audible IMD 
     auto runHardClip = [&](double drive) {
         std::vector<float> out(n);
         for (int i = 0; i < n; ++i)
-            out[static_cast<std::size_t>(i)] =
-                static_cast<float>(std::clamp(static_cast<double>(sig[static_cast<std::size_t>(i)]) * drive, -1.0, 1.0));
+            out[static_cast<std::size_t>(i)] = static_cast<float>(
+                std::clamp(static_cast<double>(sig[static_cast<std::size_t>(i)]) * drive, -1.0, 1.0));
         return out;
     };
     double lo = 0.5, hi = 8.0;
@@ -446,4 +447,105 @@ TEST_CASE("Engine handles NaN/Inf inputs cleanly and publishes Peer Field Bus te
     int idle = 0;
     const auto peer = PeerBusRegistry::instance().bus(0).read(hb, idle, 256, 24000);
     CHECK(peer.active);
+}
+
+TEST_CASE("Feedforward Auto-Gain matches input LUFS stably, respects outputGain, and stays safe under Delta",
+          "[engine][autogain]") {
+    constexpr double sr = 48000.0;
+    constexpr int n = 96000; // 2.0 s
+    std::vector<float> srcL(n), srcR(n);
+    for (int i = 0; i < n; ++i) {
+        const double s =
+            0.22 * std::sin(hba::dsp::kTwoPi * 220.0 * i / sr) + 0.14 * std::sin(hba::dsp::kTwoPi * 997.0 * i / sr);
+        srcL[static_cast<std::size_t>(i)] = static_cast<float>(s);
+        srcR[static_cast<std::size_t>(i)] = static_cast<float>(s);
+    }
+
+    // Measure dry reference LUFS.
+    hba::dsp::LoudnessMeter dryMeter;
+    dryMeter.prepare(sr);
+    for (int i = 0; i < n; ++i)
+        dryMeter.processSample(srcL[static_cast<std::size_t>(i)], srcR[static_cast<std::size_t>(i)]);
+    const double dryLufs = dryMeter.momentaryLufs();
+
+    // Process with +6 dB input drive + clipping + Auto-Gain ON, outputGain = 0 dB.
+    Engine eng;
+    eng.prepare(sr, 256);
+    Params p = unityParams(LatencyMode::precision);
+    p.set(ParamId::inputGain, 6.0f);
+    p.set(ParamId::clipOn, 1.0f);
+    p.set(ParamId::clipDrive, 4.0f);
+    p.set(ParamId::autoGain, 1.0f);
+    auto outL = srcL, outR = srcR;
+    processInBlocks(eng, p, outL, outR, 256);
+    const double matchedLufs = eng.telemetry().momentaryLufs;
+    INFO("dryLufs=" << dryLufs << " matchedLufs=" << matchedLufs << " autoGainDb=" << eng.telemetry().autoGainDb);
+    CHECK(std::abs(matchedLufs - dryLufs) < 0.5);
+
+    // Output trim must not be fought by feedforward Auto-Gain.
+    Engine engTrim;
+    engTrim.prepare(sr, 256);
+    p.set(ParamId::outputGain, -6.0f);
+    auto trimL = srcL, trimR = srcR;
+    processInBlocks(engTrim, p, trimL, trimR, 256);
+    CHECK(std::abs(engTrim.telemetry().momentaryLufs - (matchedLufs - 6.0)) < 0.5);
+
+    // Enabling Delta alongside Auto-Gain must never pin autoGainDb at +18 dB.
+    Engine engDelta;
+    engDelta.prepare(sr, 256);
+    p.set(ParamId::outputGain, 0.0f);
+    p.set(ParamId::delta, 1.0f);
+    auto delL = srcL, delR = srcR;
+    processInBlocks(engDelta, p, delL, delR, 256);
+    CHECK(std::abs(engDelta.telemetry().autoGainDb - eng.telemetry().autoGainDb) < 0.5f);
+}
+
+TEST_CASE("Direct mode preserves 0-sample dry alignment across prepare() and mode switches", "[engine]") {
+    constexpr double sr = 48000.0;
+    Engine eng;
+    eng.prepare(sr, 256);
+
+    // Switch to Direct mode, then call prepare() again (simulating host SR/block-size change).
+    Params direct = unityParams(LatencyMode::direct);
+    std::vector<float> warmL(512, 0.0f), warmR(512, 0.0f);
+    processInBlocks(eng, direct, warmL, warmR, 256);
+    REQUIRE(eng.latencySamples() == 0);
+
+    eng.prepare(sr, 512);
+    REQUIRE(eng.latencySamples() == 0);
+
+    // In Direct mode at mix = 0.0 (100% dry), an impulse at sample 10 must exit at sample 10 (not 266!).
+    direct.set(ParamId::mix, 0.0f);
+    std::vector<float> impL(512, 0.0f), impR(512, 0.0f);
+    impL[10] = 0.75f;
+    impR[10] = -0.50f;
+    eng.process(direct, Transport{}, impL.data(), impR.data(), 512);
+    CHECK(impL[10] == Catch::Approx(0.75f).margin(1.0e-5f));
+    CHECK(impR[10] == Catch::Approx(-0.50f).margin(1.0e-5f));
+    CHECK(std::abs(impL[10 + 256]) < 1.0e-6f);
+}
+
+TEST_CASE("Key Glide smooths MIDI Key source and silent horizon stops advancing horizonSeq", "[engine]") {
+    constexpr double sr = 48000.0;
+    Engine eng;
+    eng.prepare(sr, 256);
+    Params p = unityParams(LatencyMode::direct);
+    p.set(ParamId::glide, 200.0f); // 200 ms glide
+
+    eng.noteOn(60); // C4 -> Key = 0.0
+    std::vector<float> bufL(256, 0.0f), bufR(256, 0.0f);
+    eng.process(p, Transport{}, bufL.data(), bufR.data(), 256);
+    CHECK(eng.telemetry().source[static_cast<std::size_t>(ModSource::key)] == Catch::Approx(0.0f).margin(1e-3f));
+
+    eng.noteOn(84); // C6 -> target Key = +0.5
+    eng.process(p, Transport{}, bufL.data(), bufR.data(), 256);
+    const float midKey = eng.telemetry().source[static_cast<std::size_t>(ModSource::key)];
+    CHECK(midKey > 0.001f);
+    CHECK(midKey < 0.15f); // Gliding smoothly, not snapping immediately to 0.5!
+
+    // Pure silence must stop advancing horizonSeq so idle UI stays at 0 FPS.
+    const std::uint64_t seq0 = eng.telemetry().horizonSeq;
+    for (int b = 0; b < 16; ++b)
+        eng.process(p, Transport{}, bufL.data(), bufR.data(), 256);
+    CHECK(eng.telemetry().horizonSeq == seq0);
 }

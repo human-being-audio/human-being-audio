@@ -6,6 +6,9 @@
 #include <hba/kit/shell.h>
 
 #include <algorithm>
+#include <functional>
+#include <memory>
+#include <utility>
 
 namespace cr::ui {
 

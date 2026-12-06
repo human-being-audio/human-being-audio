@@ -6,6 +6,9 @@
 #include "cr/ui/model.h"
 
 #include <array>
+#include <cstdint>
+#include <cstdlib>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>

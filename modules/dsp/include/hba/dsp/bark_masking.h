@@ -186,6 +186,7 @@ class BarkMaskingAnalyzer {
             const double athDbfs = terhardtAthDbfs(kBarkCentersHz[ub], referenceSplDb_);
             athPower_[ub] = std::pow(10.0, athDbfs * 0.1);
         }
+
         reset();
     }
 
@@ -411,8 +412,8 @@ inline BarkDistortionReport measureAudibleDistortion(const float* refL, const fl
     for (int start = 0; start + n <= numSamples; start += hop) {
         refAna.analyzeFrame(refL + start, rR + start);
         for (int i = 0; i < n; ++i) {
-            errBufL[static_cast<std::size_t>(i)] =
-                static_cast<float>(static_cast<double>(procL[start + i]) - projGain * static_cast<double>(refL[start + i]));
+            errBufL[static_cast<std::size_t>(i)] = static_cast<float>(static_cast<double>(procL[start + i]) -
+                                                                      projGain * static_cast<double>(refL[start + i]));
             errBufR[static_cast<std::size_t>(i)] =
                 static_cast<float>(static_cast<double>(pR[start + i]) - projGain * static_cast<double>(rR[start + i]));
         }
@@ -444,9 +445,10 @@ inline BarkDistortionReport measureAudibleDistortion(const float* refL, const fl
     report.audibleDistortionPower = audibleDistSum * invF;
     report.totalDistortionDb = 10.0 * std::log10(std::max(report.totalDistortionPower, kMinPowerFloor));
     report.audibleDistortionDb = 10.0 * std::log10(std::max(report.audibleDistortionPower, kMinPowerFloor));
-    report.maskedFraction = report.totalDistortionPower > kMinPowerFloor
-                                ? std::clamp(1.0 - report.audibleDistortionPower / report.totalDistortionPower, 0.0, 1.0)
-                                : 1.0;
+    report.maskedFraction =
+        report.totalDistortionPower > kMinPowerFloor
+            ? std::clamp(1.0 - report.audibleDistortionPower / report.totalDistortionPower, 0.0, 1.0)
+            : 1.0;
 
     double nmrLinearSum = 0.0;
     double maxNmr = -180.0;
@@ -515,6 +517,11 @@ class LoudnessMeter {
             s2_.b2 = bScale;
             s2_.a1 = 2.0 * (k * k - 1.0) * invA0;
             s2_.a2 = (1.0 - k / q + k * k) * invA0;
+        }
+
+        for (int b = 0; b < kHistBins; ++b) {
+            const double lufs = kHistMinLufs + (static_cast<double>(b) + 0.5) * kHistStepDb;
+            binPower_[static_cast<std::size_t>(b)] = std::pow(10.0, (lufs - kBs1770Offset) * 0.1);
         }
 
         reset();
@@ -655,8 +662,8 @@ class LoudnessMeter {
 
         // Integrated LUFS: add full 400 ms block to histogram once 4 sub-blocks are filled.
         if (blocksFilled_ >= kMomentaryBlocks && momentaryLufs_ > kHistMinLufs) {
-            const int bin =
-                std::clamp(static_cast<int>(std::floor((momentaryLufs_ - kHistMinLufs) / kHistStepDb)), 0, kHistBins - 1);
+            const int bin = std::clamp(static_cast<int>(std::floor((momentaryLufs_ - kHistMinLufs) / kHistStepDb)), 0,
+                                       kHistBins - 1);
             ++hist_[static_cast<std::size_t>(bin)];
             recomputeIntegrated();
         }
@@ -667,12 +674,11 @@ class LoudnessMeter {
         double sum1 = 0.0;
         std::uint64_t count1 = 0;
         for (int b = 0; b < kHistBins; ++b) {
-            const std::uint32_t c = hist_[static_cast<std::size_t>(b)];
+            const auto ub = static_cast<std::size_t>(b);
+            const std::uint32_t c = hist_[ub];
             if (c == 0)
                 continue;
-            const double lufs = kHistMinLufs + (static_cast<double>(b) + 0.5) * kHistStepDb;
-            const double power = std::pow(10.0, (lufs - kBs1770Offset) * 0.1);
-            sum1 += power * static_cast<double>(c);
+            sum1 += binPower_[ub] * static_cast<double>(c);
             count1 += c;
         }
         if (count1 == 0) {
@@ -686,14 +692,14 @@ class LoudnessMeter {
         double sum2 = 0.0;
         std::uint64_t count2 = 0;
         for (int b = 0; b < kHistBins; ++b) {
-            const std::uint32_t c = hist_[static_cast<std::size_t>(b)];
+            const auto ub = static_cast<std::size_t>(b);
+            const std::uint32_t c = hist_[ub];
             if (c == 0)
                 continue;
             const double lufs = kHistMinLufs + (static_cast<double>(b) + 0.5) * kHistStepDb;
             if (lufs <= relGateLufs)
                 continue;
-            const double power = std::pow(10.0, (lufs - kBs1770Offset) * 0.1);
-            sum2 += power * static_cast<double>(c);
+            sum2 += binPower_[ub] * static_cast<double>(c);
             count2 += c;
         }
         integratedLufs_ = count2 > 0 ? energyToLufs(sum2 / static_cast<double>(count2)) : ungatedLufs;
@@ -711,6 +717,7 @@ class LoudnessMeter {
     std::array<double, kShortTermBlocks> subRawEnergy_{};
     std::array<double, kShortTermBlocks> subPeak_{};
     std::array<std::uint32_t, kHistBins> hist_{};
+    std::array<double, kHistBins> binPower_{};
 
     int blockPos_ = 0;
     int blocksFilled_ = 0;

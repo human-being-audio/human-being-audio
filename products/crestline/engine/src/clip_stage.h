@@ -24,6 +24,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 namespace cr {
 
@@ -203,7 +204,7 @@ class ClipStage {
     static constexpr int kFirDelay = law::kBarkFirHalf;          // 32 smp
     static_assert(kFirDelay + kLaDelay + kOsDelay == kPrecisionDelay, "Stage 3 precision delay must equal 64 samples");
 
-    void prepare(double sampleRate) noexcept CR_NONBLOCKING {
+    void prepare(double sampleRate) noexcept {
         sampleRate_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         barkIn_.prepare(sampleRate_);
         barkErr_.prepare(sampleRate_);
@@ -227,8 +228,6 @@ class ClipStage {
         dryAlignR_.setDelay(kPrecisionDelay);
         nonPercAlignL_.setDelay(kPrecisionDelay - kOsDelay);
         nonPercAlignR_.setDelay(kPrecisionDelay - kOsDelay);
-        bypassOsL_.setDelay(kOsDelay);
-        bypassOsR_.setDelay(kOsDelay);
         os1PadL_.setDelay(kOsDelay - 1);
         os1PadR_.setDelay(kOsDelay - 1);
 
@@ -285,10 +284,11 @@ class ClipStage {
         dryAlignR_.reset();
         nonPercAlignL_.reset();
         nonPercAlignR_.reset();
-        bypassOsL_.reset();
-        bypassOsR_.reset();
         os1PadL_.reset();
         os1PadR_.reset();
+        wasBypassed_ = false;
+        lastMode_ = cfg_.mode;
+        lastOversample_ = cfg_.oversample;
 
         for (int r = 0; r < 4; ++r) {
             const auto ur = static_cast<std::size_t>(r);
@@ -330,12 +330,14 @@ class ClipStage {
 
         const bool bypassed = !cfg_.enabled || cfg_.mix01 <= 1.0e-6;
         if (bypassed) {
+            if (!wasBypassed_) {
+                resetShaperState();
+                wasBypassed_ = true;
+            }
             // Keep alignment lines synchronized when toggled off.
             if (cfg_.precisionMode) {
                 (void)nonPercAlignL_.process(rawL);
                 (void)nonPercAlignR_.process(rawR);
-                (void)bypassOsL_.process(rawL);
-                (void)bypassOsR_.process(rawR);
                 pushFirRing(rawL, rawR);
             }
             barkErr_.processSample(0.0f, 0.0f);
@@ -345,6 +347,12 @@ class ClipStage {
             left = dryL;
             right = dryR;
             return;
+        }
+        if (wasBypassed_ || cfg_.mode != lastMode_ || cfg_.oversample != lastOversample_) {
+            resetShaperState();
+            wasBypassed_ = false;
+            lastMode_ = cfg_.mode;
+            lastOversample_ = cfg_.oversample;
         }
 
         double wetL = rawL;
@@ -631,12 +639,12 @@ class ClipStage {
             return isLeft ? softAdaaL_.process(u, kPos) : softAdaaR_.process(u, kPos);
         }
         case ClipMode::warm: {
-            // Exact ADAA2 asymmetric saturator blended cleanly with SoftClip knee.
-            const double asym = isLeft ? warmAdaaL_.process(u * 0.72) : warmAdaaR_.process(u * 0.72);
-            const double soft = isLeft ? softAdaaL_.process(u, 0.72 - 0.32 * cfg_.knee01)
-                                       : softAdaaR_.process(u, 0.72 - 0.32 * cfg_.knee01);
+            // Unity-slope C^2 asymmetric ADAA2 blend strictly bounded in (-1, +1) with zero post-ADAA2 clamp.
+            const double kPos = 0.72 - 0.32 * cfg_.knee01;
             const double w = 0.35 + 0.55 * cfg_.knee01;
-            return std::clamp((1.0 - w) * soft + w * (asym * 1.15), -1.0, 1.0);
+            const double asym = isLeft ? warmAdaaL_.process(u) : warmAdaaR_.process(u);
+            const double soft = isLeft ? softAdaaL_.process(u, kPos) : softAdaaR_.process(u, kPos);
+            return (1.0 - w) * soft + w * asym;
         }
         case ClipMode::perceptual: {
             const double kPos = 0.96 - 0.30 * cfg_.knee01;
@@ -646,8 +654,8 @@ class ClipStage {
         return u;
     }
 
-    void processShaperOversampled(double inL, double inR, ClipMode mode, double& outL, double& outR) noexcept
-        CR_NONBLOCKING {
+    void processShaperOversampled(double inL, double inR, ClipMode mode, double& outL,
+                                  double& outR) noexcept CR_NONBLOCKING {
         const double uL = inL * invThresh_;
         const double uR = inR * invThresh_;
 
@@ -741,14 +749,48 @@ class ClipStage {
     law::TiltState tiltL_{};
     law::TiltState tiltR_{};
 
+    void resetShaperState() noexcept CR_NONBLOCKING {
+        os8L_.reset();
+        os8R_.reset();
+        os4L_.reset();
+        os4R_.reset();
+        hardAdaaL_.reset();
+        hardAdaaR_.reset();
+        softAdaaL_.reset();
+        softAdaaR_.reset();
+        warmAdaaL_.reset();
+        warmAdaaR_.reset();
+        percAdaaL_.reset();
+        percAdaaR_.reset();
+        os1PadL_.reset();
+        os1PadR_.reset();
+        dcL_.reset();
+        dcR_.reset();
+        tiltL_.reset();
+        tiltR_.reset();
+        for (int r = 0; r < 4; ++r) {
+            const auto ur = static_cast<std::size_t>(r);
+            bandDelayL_[ur].reset();
+            bandDelayR_[ur].reset();
+            bandMin_[ur].reset();
+            bandBox_[ur].fill(1.0);
+            bandBoxSum_[ur] = static_cast<double>(kLaWindow);
+            bandBoxPos_[ur] = 0;
+            bandRel_[ur] = 1.0;
+            bandPrevReq_[ur] = 1.0;
+            directEnv_[ur] = 1.0;
+        }
+    }
+
     detail::FixedDelay<kPrecisionDelay> dryAlignL_{};
     detail::FixedDelay<kPrecisionDelay> dryAlignR_{};
     detail::FixedDelay<kPrecisionDelay - kOsDelay> nonPercAlignL_{};
     detail::FixedDelay<kPrecisionDelay - kOsDelay> nonPercAlignR_{};
-    detail::FixedDelay<kOsDelay> bypassOsL_{};
-    detail::FixedDelay<kOsDelay> bypassOsR_{};
     detail::FixedDelay<kOsDelay> os1PadL_{};
     detail::FixedDelay<kOsDelay> os1PadR_{};
+    bool wasBypassed_ = false;
+    ClipMode lastMode_ = ClipMode::perceptual;
+    OversampleChoice lastOversample_ = OversampleChoice::x8;
 
     double shaveDb_ = 0.0;
     double shaveRelCoef_ = 0.0005;

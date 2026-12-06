@@ -34,8 +34,8 @@ class PeerBusSlot {
         heartbeat_.store(0, std::memory_order_release);
     }
 
-    void publish(float lufs, float headroomDb, const std::array<float, hba::dsp::kBarkCount>& barkDb) noexcept
-        CR_NONBLOCKING {
+    void publish(float lufs, float headroomDb,
+                 const std::array<float, hba::dsp::kBarkCount>& barkDb) noexcept CR_NONBLOCKING {
         momentaryLufs_.store(lufs, std::memory_order_relaxed);
         headroomDb_.store(headroomDb, std::memory_order_relaxed);
         for (std::size_t i = 0; i < barkDb_.size(); ++i)
@@ -43,8 +43,8 @@ class PeerBusSlot {
         heartbeat_.fetch_add(1, std::memory_order_release);
     }
 
-    PeerTelemetry read(std::uint64_t& seenHeartbeat, int& idleSamples, int stepSamples, int maxIdleSamples) const
-        noexcept CR_NONBLOCKING {
+    PeerTelemetry read(std::uint64_t& seenHeartbeat, int& idleSamples, int stepSamples,
+                       int maxIdleSamples) const noexcept CR_NONBLOCKING {
         PeerTelemetry out{};
         const std::uint64_t hb = heartbeat_.load(std::memory_order_acquire);
         if (hb != seenHeartbeat) {

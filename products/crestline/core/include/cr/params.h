@@ -706,9 +706,8 @@ struct Params {
 
 constexpr hba::core::ValueStyle valueStyle(const ParamSpec& s) noexcept {
     const bool sign = s.min < 0.0f && s.max > 0.0f;
-    const bool note = s.unit == Unit::hz &&
-                      (s.id == ParamId::chirpFocus || s.id == ParamId::subAnchor || s.id == ParamId::lowXover ||
-                       s.id == ParamId::highXover);
+    const bool note = s.unit == Unit::hz && (s.id == ParamId::chirpFocus || s.id == ParamId::subAnchor ||
+                                             s.id == ParamId::lowXover || s.id == ParamId::highXover);
     return {s.unit, sign, note};
 }
 

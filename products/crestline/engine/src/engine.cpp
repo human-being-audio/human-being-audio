@@ -16,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 namespace cr {
 
@@ -43,9 +44,14 @@ struct Engine::Impl {
     hba::dsp::Smoother mixSmooth{};
     hba::dsp::Smoother autoGainSmooth{};
     double ctrlSmoothCoef = 0.003;
+    double keyGlideValue = 0.0;
+    double keyGlideTarget = 0.0;
+    bool keyGlidePrimed = false;
 
     // Input / sidechain envelope follower.
     double envFollower = 0.0;
+    double lastEnvSensLin = 1.0;
+    bool envSensPrimed = false;
 
     // Four core DSP stages.
     ChirpStage chirp{};
@@ -57,13 +63,17 @@ struct Engine::Impl {
     detail::FixedDelay<law::kPrecisionLatencySamples> dryL{};
     detail::FixedDelay<law::kPrecisionLatencySamples> dryR{};
 
-    // ITU-R BS.1770-4 input & output loudness meters (input drives Auto-Gain LUFS matching).
+    // ITU-R BS.1770-4 input, pre-compensation wet, and final output loudness meters.
+    // Feedforward Auto-Gain compares wetLoudness against inLoudness so it never oscillates,
+    // never fights outputGain, and never pins during Delta audition.
     hba::dsp::LoudnessMeter inLoudness{};
+    hba::dsp::LoudnessMeter wetLoudness{};
     hba::dsp::LoudnessMeter outLoudness{};
 
     // Waveform Horizon downsampled peak accumulator (~16 ms per column -> ~2 seconds across 128 columns).
     int horizonStride = 768;
     int horizonCounter = 0;
+    int horizonSilentCols = kHorizonHistory;
     float horInPeak = 0.0f;
     float horChirpPeak = 0.0f;
     float horOutPeak = 0.0f;
@@ -88,10 +98,11 @@ struct Engine::Impl {
         clip.prepare(sampleRate);
         limit.prepare(sampleRate);
         inLoudness.prepare(sampleRate);
+        wetLoudness.prepare(sampleRate);
         outLoudness.prepare(sampleRate);
 
-        dryL.setDelay(law::kPrecisionLatencySamples);
-        dryR.setDelay(law::kPrecisionLatencySamples);
+        dryL.setDelay(latencySamples);
+        dryR.setDelay(latencySamples);
         reset();
     }
 
@@ -103,13 +114,18 @@ struct Engine::Impl {
         dryL.reset();
         dryR.reset();
         inLoudness.reset();
+        wetLoudness.reset();
         outLoudness.reset();
 
         inputGainSmooth.reset();
         outputGainSmooth.reset();
         mixSmooth.reset();
         autoGainSmooth.snap(1.0);
+        keyGlideValue = keyGlideTarget;
+        keyGlidePrimed = false;
         envFollower = 0.0;
+        lastEnvSensLin = 1.0;
+        envSensPrimed = false;
         freePpq = 0.0;
         freeSeconds = 0.0;
         noteAgeQuarters = 0.0;
@@ -119,6 +135,7 @@ struct Engine::Impl {
         tickClock = {};
 
         horizonCounter = 0;
+        horizonSilentCols = kHorizonHistory;
         horInPeak = horChirpPeak = horOutPeak = 0.0f;
         chirpInPeakSmooth = chirpOutPeakSmooth = 0.0;
 
@@ -135,6 +152,7 @@ struct Engine::Impl {
 
     void resetLoudness() noexcept CR_NONBLOCKING {
         inLoudness.reset();
+        wetLoudness.reset();
         outLoudness.reset();
     }
 
@@ -144,6 +162,9 @@ struct Engine::Impl {
             latencySamples = target;
             dryL.setDelay(latencySamples);
             dryR.setDelay(latencySamples);
+            ott.reset();
+            clip.reset();
+            limit.reset();
         }
     }
 
@@ -172,17 +193,22 @@ struct Engine::Impl {
         const bool precision = latencySamples == law::kPrecisionLatencySamples;
 
         const double bpm = std::clamp(std::isfinite(transport.bpm) ? transport.bpm : 172.0, 20.0, 400.0);
+        const double transportPpq = std::isfinite(transport.ppq) ? transport.ppq : freePpq;
         const double invSr = 1.0 / sampleRate;
         const double beatsPerSample = bpm / (60.0 * sampleRate);
 
         const bool useSidechain = params.choice(ParamId::envSource) == static_cast<int>(EnvSource::sidechain) &&
                                   (scLeft != nullptr || scRight != nullptr);
-        const double envAttSec =
-            std::clamp(static_cast<double>(params[ParamId::envAttack]), 1.0, 120.0) * 0.001 / kFollowerTimeConstants;
-        const double envRelSec =
-            std::clamp(static_cast<double>(params[ParamId::envRelease]), 15.0, 800.0) * 0.001 / kFollowerTimeConstants;
-        const double envAttCoef = hba::dsp::onePoleCoef(envAttSec, invSr);
-        const double envRelCoef = hba::dsp::onePoleCoef(envRelSec, invSr);
+        double envAttCoef = hba::dsp::onePoleCoef(
+            std::clamp(static_cast<double>(params[ParamId::envAttack]), 1.0, 120.0) * 0.001 / kFollowerTimeConstants,
+            invSr);
+        double envRelCoef = hba::dsp::onePoleCoef(
+            std::clamp(static_cast<double>(params[ParamId::envRelease]), 15.0, 800.0) * 0.001 / kFollowerTimeConstants,
+            invSr);
+        const double glideMs = std::clamp(static_cast<double>(params[ParamId::glide]), 0.0, 2000.0);
+        const double keyGlideCoef =
+            glideMs > 0.05 ? hba::dsp::onePoleCoef(glideMs * 0.001, static_cast<double>(kControlInterval) * invSr)
+                           : 1.0;
 
         float blockInPeakL = 0.0f;
         float blockInPeakR = 0.0f;
@@ -199,16 +225,28 @@ struct Engine::Impl {
         double modInGainLin = 1.0;
         double modOutGainLin = 1.0;
         double modMix = 1.0;
-        double modEnvSensLin = 1.0;
+        if (!envSensPrimed) {
+            lastEnvSensLin = hba::dsp::dbToGain(std::clamp(static_cast<double>(params[ParamId::envSens]), -24.0, 24.0));
+            envSensPrimed = true;
+        }
+        double modEnvSensLin = lastEnvSensLin;
         Params played = params;
 
         const auto updateControl = [&](int sampleOffset) noexcept CR_NONBLOCKING {
+            if (!keyGlidePrimed) {
+                keyGlideValue = keyGlideTarget;
+                keyGlidePrimed = true;
+            } else {
+                keyGlideValue += keyGlideCoef * (keyGlideTarget - keyGlideValue);
+            }
+            heldMidi[static_cast<std::size_t>(ModSource::key)] = keyGlideValue;
             sources = restingSources(params, heldMidi);
             sources[static_cast<std::size_t>(ModSource::env)] = std::clamp(envFollower * modEnvSensLin, 0.0, 1.0);
 
             const double ppq =
-                transport.playing ? (transport.ppq + static_cast<double>(sampleOffset) * beatsPerSample) : freePpq;
-            tickClock = hba::dsp::LaneClock{ppq, noteAgeQuarters, freeSeconds, noteAgeSeconds, releaseNotePpq, noteSeed};
+                transport.playing ? (transportPpq + static_cast<double>(sampleOffset) * beatsPerSample) : freePpq;
+            tickClock =
+                hba::dsp::LaneClock{ppq, noteAgeQuarters, freeSeconds, noteAgeSeconds, releaseNotePpq, noteSeed};
 
             modCfg = runModulators(params, routes, curves, tickClock, sources, motionScale);
             const auto sums = modSums(routes, sources, sends);
@@ -226,17 +264,28 @@ struct Engine::Impl {
                 return static_cast<double>(clamped);
             };
             played[ParamId::motion] = static_cast<float>(motionScale);
+            for (int m = 0; m < kModCount; ++m) {
+                (void)evalParam(modParam(m, ModField::speed));
+                (void)evalParam(modParam(m, ModField::phase));
+                (void)evalParam(modParam(m, ModField::depth));
+                (void)evalParam(modParam(m, ModField::hz));
+                (void)evalParam(modParam(m, ModField::sustain));
+                (void)evalParam(modParam(m, ModField::swing));
+            }
 
             modEnvSensLin = hba::dsp::dbToGain(evalParam(ParamId::envSens));
+            lastEnvSensLin = modEnvSensLin;
+            envAttCoef = hba::dsp::onePoleCoef(evalParam(ParamId::envAttack) * 0.001 / kFollowerTimeConstants, invSr);
+            envRelCoef = hba::dsp::onePoleCoef(evalParam(ParamId::envRelease) * 0.001 / kFollowerTimeConstants, invSr);
             modInGainLin = hba::dsp::dbToGain(evalParam(ParamId::inputGain));
             modOutGainLin = hba::dsp::dbToGain(evalParam(ParamId::outputGain));
             modMix = evalParam(ParamId::mix);
 
             // Stage 1: Dispersive Chirp plan.
-            const auto chirpPlan = law::makeChirpPlan(
-                params.on(ParamId::chirpOn), evalParam(ParamId::dispersion), evalParam(ParamId::chirpFocus),
-                evalParam(ParamId::chirpSpread), evalParam(ParamId::subAnchor), params.choice(ParamId::chirpOrder),
-                params.choice(ParamId::chirpPolarity), sampleRate);
+            const auto chirpPlan = law::makeChirpPlan(params.on(ParamId::chirpOn), evalParam(ParamId::dispersion),
+                                                      evalParam(ParamId::chirpFocus), evalParam(ParamId::chirpSpread),
+                                                      evalParam(ParamId::subAnchor), params.choice(ParamId::chirpOrder),
+                                                      params.choice(ParamId::chirpPolarity), sampleRate);
             chirp.updatePlan(chirpPlan);
 
             // Stage 2: 3-Band OTT config.
@@ -295,8 +344,12 @@ struct Engine::Impl {
             const double rawR = (right != nullptr && std::isfinite(right[i])) ? static_cast<double>(right[i]) : rawL;
 
             // Envelope follower on Input or external Sidechain.
-            const double fL = useSidechain ? (scLeft != nullptr && std::isfinite(scLeft[i]) ? static_cast<double>(scLeft[i]) : 0.0) : rawL;
-            const double fR = useSidechain ? (scRight != nullptr && std::isfinite(scRight[i]) ? static_cast<double>(scRight[i]) : fL) : rawR;
+            const double fL =
+                useSidechain ? (scLeft != nullptr && std::isfinite(scLeft[i]) ? static_cast<double>(scLeft[i]) : 0.0)
+                             : rawL;
+            const double fR =
+                useSidechain ? (scRight != nullptr && std::isfinite(scRight[i]) ? static_cast<double>(scRight[i]) : fL)
+                             : rawR;
             const double fMag = std::max(std::abs(fL), std::abs(fR));
             const double fCoef = fMag > envFollower ? envAttCoef : envRelCoef;
             envFollower += fCoef * (fMag - envFollower);
@@ -312,23 +365,25 @@ struct Engine::Impl {
             const double dL = dryL.process(xL);
             const double dR = dryR.process(xR);
 
-            // Reference loudness tracks input level (post-input trim) for LUFS-matched Auto-Gain.
-            inLoudness.processSample(xL, xR);
+            // Reference loudness tracks raw input level (pre-inputGain) for feedforward Auto-Gain.
+            inLoudness.processSample(rawL, rawR);
 
             const float preChirpPk = static_cast<float>(std::max(std::abs(xL), std::abs(xR)));
             blockInPeakL = std::max(blockInPeakL, static_cast<float>(std::abs(xL)));
             blockInPeakR = std::max(blockInPeakR, static_cast<float>(std::abs(xR)));
-            chirpInPeakSmooth = static_cast<double>(preChirpPk) > chirpInPeakSmooth
-                                    ? static_cast<double>(preChirpPk)
-                                    : chirpInPeakSmooth + chirpPeakRelCoef * (static_cast<double>(preChirpPk) - chirpInPeakSmooth);
+            chirpInPeakSmooth =
+                static_cast<double>(preChirpPk) > chirpInPeakSmooth
+                    ? static_cast<double>(preChirpPk)
+                    : chirpInPeakSmooth + chirpPeakRelCoef * (static_cast<double>(preChirpPk) - chirpInPeakSmooth);
 
             // Stage 1: Dispersive Allpass Chirp.
             chirp.process(xL, xR);
 
             const float postChirpPk = static_cast<float>(std::max(std::abs(xL), std::abs(xR)));
-            chirpOutPeakSmooth = static_cast<double>(postChirpPk) > chirpOutPeakSmooth
-                                     ? static_cast<double>(postChirpPk)
-                                     : chirpOutPeakSmooth + chirpPeakRelCoef * (static_cast<double>(postChirpPk) - chirpOutPeakSmooth);
+            chirpOutPeakSmooth =
+                static_cast<double>(postChirpPk) > chirpOutPeakSmooth
+                    ? static_cast<double>(postChirpPk)
+                    : chirpOutPeakSmooth + chirpPeakRelCoef * (static_cast<double>(postChirpPk) - chirpOutPeakSmooth);
 
             // Stage 2: Phase-Coherent 3-Band OTT.
             ott.process(xL, xR);
@@ -340,13 +395,15 @@ struct Engine::Impl {
             limit.process(xL, xR);
             blockMaxGrDb = std::max(blockMaxGrDb, static_cast<float>(limit.gainReductionDb()));
 
-            // Auto-Gain (LUFS-matched A/B compensation when enabled).
+            // Feedforward Auto-Gain (LUFS-matched A/B compensation on pre-compensation wet signal):
+            // strictly non-oscillating, respects Output trim, and stays stable when Delta is toggled.
+            wetLoudness.processSample(xL, xR);
             double autoCompTarget = 1.0;
             if (autoGainOn) {
                 const double inM = inLoudness.momentaryLufs();
-                const double outM = outLoudness.momentaryLufs();
-                if (inM > -60.0 && outM > -60.0) {
-                    const double diffDb = std::clamp(inM - outM, -18.0, 18.0);
+                const double wetM = wetLoudness.momentaryLufs();
+                if (inM > -60.0 && wetM > -60.0) {
+                    const double diffDb = std::clamp(inM - wetM, -18.0, 18.0);
                     autoCompTarget = hba::dsp::dbToGain(diffDb);
                 }
             }
@@ -359,7 +416,7 @@ struct Engine::Impl {
                 yL = (xL * autoComp - dL) * outGain;
                 yR = (xR * autoComp - dR) * outGain;
             } else {
-                // Exact unity when mix == 1.0 or mix == 0.0; equal-power linear-phase blend in between.
+                // Exact unity when mix == 1.0 or mix == 0.0; linear phase-aligned blend in between.
                 const double wWet = mix;
                 const double wDry = 1.0 - mix;
                 yL = (wDry * dL + wWet * xL * autoComp) * outGain;
@@ -373,20 +430,30 @@ struct Engine::Impl {
             blockOutPeakL = std::max(blockOutPeakL, outPkL);
             blockOutPeakR = std::max(blockOutPeakR, outPkR);
 
-            // Waveform Horizon accumulator.
+            // Waveform Horizon accumulator (stops advancing horizonSeq once the buffer drains to silence).
             horInPeak = std::max(horInPeak, preChirpPk);
             horChirpPeak = std::max(horChirpPeak, postChirpPk);
             horOutPeak = std::max(horOutPeak, std::max(outPkL, outPkR));
             if (++horizonCounter >= horizonStride) {
                 horizonCounter = 0;
-                const int head = (telemetry.horizonHead + 1) % kHorizonHistory;
-                const auto uh = static_cast<std::size_t>(head);
-                telemetry.horizonInPeak[uh] = horInPeak;
-                telemetry.horizonChirpPeak[uh] = horChirpPeak;
-                telemetry.horizonOutPeak[uh] = horOutPeak;
-                telemetry.horizonLufs[uh] = static_cast<float>(std::clamp(outLoudness.momentaryLufs(), -60.0, 0.0));
-                telemetry.horizonHead = head;
-                ++telemetry.horizonSeq;
+                const float horLufs = static_cast<float>(std::clamp(outLoudness.momentaryLufs(), -60.0, 0.0));
+                const bool columnActive =
+                    horInPeak > 1.0e-5f || horChirpPeak > 1.0e-5f || horOutPeak > 1.0e-5f || horLufs > -59.5f;
+                if (columnActive) {
+                    horizonSilentCols = 0;
+                }
+                if (columnActive || horizonSilentCols < kHorizonHistory) {
+                    const int head = (telemetry.horizonHead + 1) % kHorizonHistory;
+                    const auto uh = static_cast<std::size_t>(head);
+                    telemetry.horizonInPeak[uh] = horInPeak;
+                    telemetry.horizonChirpPeak[uh] = horChirpPeak;
+                    telemetry.horizonOutPeak[uh] = horOutPeak;
+                    telemetry.horizonLufs[uh] = horLufs;
+                    telemetry.horizonHead = head;
+                    ++telemetry.horizonSeq;
+                    if (!columnActive)
+                        ++horizonSilentCols;
+                }
                 horInPeak = horChirpPeak = horOutPeak = 0.0f;
             }
 
@@ -398,7 +465,7 @@ struct Engine::Impl {
             if (!transport.playing)
                 freePpq += beatsPerSample;
             else
-                freePpq = transport.ppq + static_cast<double>(i) * beatsPerSample;
+                freePpq = transportPpq + static_cast<double>(i) * beatsPerSample;
             noteAgeSeconds += invSr;
             noteAgeQuarters += beatsPerSample;
         }
@@ -411,7 +478,8 @@ struct Engine::Impl {
         telemetry.inPeakR = blockInPeakR;
         telemetry.outPeakL = blockOutPeakL;
         telemetry.outPeakR = blockOutPeakR;
-        telemetry.active = (std::max(blockInPeakL, blockInPeakR) > 1.0e-5f || std::max(blockOutPeakL, blockOutPeakR) > 1.0e-5f);
+        telemetry.active =
+            (std::max(blockInPeakL, blockInPeakR) > 1.0e-5f || std::max(blockOutPeakL, blockOutPeakR) > 1.0e-5f);
         telemetry.envLevel = static_cast<float>(std::clamp(envFollower * modEnvSensLin, 0.0, 1.0));
 
         telemetry.chirpInPeak = static_cast<float>(chirpInPeakSmooth);
@@ -467,10 +535,11 @@ struct Engine::Impl {
         const int peerChoice = params.choice(ParamId::peerBus);
         if (peerChoice > 0) {
             const float ceilDb = played[ParamId::ceiling];
-            const float outPkDb =
-                static_cast<float>(hba::dsp::gainToDb(std::max(static_cast<double>(std::max(blockOutPeakL, blockOutPeakR)), 1.0e-6)));
-            PeerBusRegistry::instance().bus(peerChoice - 1).publish(
-                telemetry.momentaryLufs, ceilDb - outPkDb, telemetry.barkBandDb);
+            const float outPkDb = static_cast<float>(
+                hba::dsp::gainToDb(std::max(static_cast<double>(std::max(blockOutPeakL, blockOutPeakR)), 1.0e-6)));
+            PeerBusRegistry::instance()
+                .bus(peerChoice - 1)
+                .publish(telemetry.momentaryLufs, ceilDb - outPkDb, telemetry.barkBandDb);
         }
     }
 };
@@ -490,7 +559,12 @@ void Engine::noteOn(int midiNote) noexcept CR_NONBLOCKING {
     impl_->noteAgeQuarters = 0.0;
     impl_->releaseNotePpq = -1.0;
     ++impl_->noteSeed;
-    impl_->heldMidi[static_cast<std::size_t>(ModSource::key)] = keySourceValue(static_cast<double>(impl_->activeNote));
+    impl_->keyGlideTarget = keySourceValue(static_cast<double>(impl_->activeNote));
+    if (!impl_->keyGlidePrimed) {
+        impl_->keyGlideValue = impl_->keyGlideTarget;
+        impl_->keyGlidePrimed = true;
+    }
+    impl_->heldMidi[static_cast<std::size_t>(ModSource::key)] = impl_->keyGlideValue;
 }
 void Engine::noteOff(int midiNote) noexcept CR_NONBLOCKING {
     if (midiNote == impl_->activeNote) {
@@ -538,7 +612,8 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     // Worst-case modulated dispersion & release.
     double maxDisp = static_cast<double>(params[ParamId::dispersion]);
     double maxLimRelMs = static_cast<double>(params[ParamId::limRelease]);
-    double maxOttRelMs = static_cast<double>(params[ParamId::ottRelease]) * static_cast<double>(params[ParamId::ottTime]);
+    double maxOttRelMs =
+        static_cast<double>(params[ParamId::ottRelease]) * static_cast<double>(params[ParamId::ottTime]);
     for (const auto& r : routes) {
         if (r.source == ModSource::off || std::abs(r.amount) <= 1.0e-5f)
             continue;

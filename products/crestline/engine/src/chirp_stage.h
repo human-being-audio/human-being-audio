@@ -11,6 +11,7 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/svf.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -85,8 +86,7 @@ class ChirpStage {
 
         double l = left;
         double r = right;
-        const int limit = anyActive_ ? activeCount_ : law::kMaxChirpSections;
-        for (int i = 0; i < limit; ++i) {
+        for (int i = 0; i < law::kMaxChirpSections; ++i) {
             const auto ui = static_cast<std::size_t>(i);
             const double logHz = logHzSmooth_[ui].step(targetLogHz_[ui], smoothCoef_);
             const double k = kSmooth_[ui].step(targetK_[ui], smoothCoef_);

@@ -55,6 +55,8 @@ class OttStage {
         ringR_.fill(0.0);
         ringPos_ = 0;
         envSq_.fill(0.0);
+        dynGainDb_.fill(0.0);
+        staticGainDb_.fill(0.0);
         gainDb_.fill(0.0);
         bandDb_.fill(-90.0);
         gainSmooth_.fill(1.0);
@@ -66,6 +68,7 @@ class OttStage {
         updateFilters(lo, hi);
 
         const double dt = 1.0 / sampleRate_;
+        staticSmoothCoef_ = hba::dsp::onePoleCoef(0.008, dt);
         const double tScale = std::clamp(cfg.timeScale, 0.10, 4.0);
         const double baseAtt = std::clamp(cfg.attackMs, 0.5, 60.0) * 0.001 * tScale;
         const double baseRel = std::clamp(cfg.releaseMs, 15.0, 500.0) * 0.001 * tScale;
@@ -83,9 +86,13 @@ class OttStage {
     }
 
     void process(double& left, double& right) noexcept CR_NONBLOCKING {
-        const bool isUnity = cfg_.depth <= 1.0e-6 && std::abs(cfg_.tiltDb) <= 1.0e-6 &&
-                             std::abs(cfg_.bandGainDb[0]) <= 1.0e-6 && std::abs(cfg_.bandGainDb[1]) <= 1.0e-6 &&
-                             std::abs(cfg_.bandGainDb[2]) <= 1.0e-6;
+        const bool cfgUnity = cfg_.depth <= 1.0e-6 && std::abs(cfg_.tiltDb) <= 1.0e-6 &&
+                              std::abs(cfg_.bandGainDb[0]) <= 1.0e-6 && std::abs(cfg_.bandGainDb[1]) <= 1.0e-6 &&
+                              std::abs(cfg_.bandGainDb[2]) <= 1.0e-6;
+        const bool gainSettled = std::abs(dynGainDb_[0]) <= 1.0e-4 && std::abs(dynGainDb_[1]) <= 1.0e-4 &&
+                                 std::abs(dynGainDb_[2]) <= 1.0e-4 && std::abs(staticGainDb_[0]) <= 1.0e-4 &&
+                                 std::abs(staticGainDb_[1]) <= 1.0e-4 && std::abs(staticGainDb_[2]) <= 1.0e-4;
+        const bool isUnity = cfgUnity && gainSettled;
 
         std::array<double, 3> bandL{};
         std::array<double, 3> bandR{};
@@ -101,12 +108,12 @@ class OttStage {
 
             if (isUnity) {
                 ringPos_ = (ringPos_ + 1) % law::kFirOttTaps;
-                // Keep band telemetry quiet/clean at unity bypass without altering sample values.
                 const double lvl = 0.5 * (centerL * centerL + centerR * centerR);
-                const double db = lvl > 1.0e-12 ? 10.0 * std::log10(lvl) : -90.0;
                 for (std::size_t b = 0; b < 3; ++b) {
-                    envSq_[b] += relCoef_[b] * (lvl * 0.333 - envSq_[b]);
-                    bandDb_[b] = db;
+                    envSq_[b] += rmsCoef_[b] * (lvl * 0.333333333333 - envSq_[b]);
+                    bandDb_[b] = envSq_[b] > 1.0e-12 ? std::max(10.0 * std::log10(2.0 * envSq_[b]), -90.0) : -90.0;
+                    dynGainDb_[b] = 0.0;
+                    staticGainDb_[b] = 0.0;
                     gainDb_[b] = 0.0;
                     gainSmooth_[b] = 1.0;
                 }
@@ -156,13 +163,14 @@ class OttStage {
             if (isUnity) {
                 for (std::size_t b = 0; b < 3; ++b) {
                     const double p = 0.5 * (bandL[b] * bandL[b] + bandR[b] * bandR[b]);
-                    const double coef = p > envSq_[b] ? attCoef_[b] : relCoef_[b];
-                    envSq_[b] += coef * (p - envSq_[b]);
-                    bandDb_[b] = envSq_[b] > 1.0e-12 ? 10.0 * std::log10(envSq_[b]) : -90.0;
+                    envSq_[b] += rmsCoef_[b] * (p - envSq_[b]);
+                    bandDb_[b] = envSq_[b] > 1.0e-12 ? std::max(10.0 * std::log10(2.0 * envSq_[b]), -90.0) : -90.0;
+                    dynGainDb_[b] = 0.0;
+                    staticGainDb_[b] = 0.0;
                     gainDb_[b] = 0.0;
                     gainSmooth_[b] = 1.0;
                 }
-                // Exact dry bypass at 0% Depth & 0 dB gains so Direct mode also nulls to < -140 dB.
+                // Exact dry bypass at resting 0% Depth & 0 dB gains so Direct mode also nulls to < -140 dB.
                 return;
             }
         }
@@ -180,11 +188,16 @@ class OttStage {
             const double levelDb = envSq_[ub] > 1.0e-12 ? 10.0 * std::log10(2.0 * envSq_[ub]) : -120.0;
             bandDb_[ub] = std::max(levelDb, -90.0);
 
-            const double targetDb = law::ottBandGainDb(levelDb, cfg_.downThreshDb[ub], cfg_.downRatio, cfg_.upThreshDb[ub],
-                                                       cfg_.upRatio, cfg_.depth, cfg_.bandGainDb[ub], cfg_.tiltDb, b);
-            // Smooth gain in dB: fast attack when moving further into compression/expansion, release otherwise.
-            const double gCoef = std::abs(targetDb) > std::abs(gainDb_[ub]) ? attCoef_[ub] : relCoef_[ub];
-            gainDb_[ub] += gCoef * (targetDb - gainDb_[ub]);
+            // Smooth dynamic compression/expansion independently from static band gain + tilt so
+            // attack/release polarity never inverts when static makeup opposes dynamic GR.
+            const double dynTargetDb = law::ottBandGainDb(levelDb, cfg_.downThreshDb[ub], cfg_.downRatio,
+                                                          cfg_.upThreshDb[ub], cfg_.upRatio, cfg_.depth, 0.0, 0.0, b);
+            const double staticTargetDb = std::clamp(cfg_.bandGainDb[ub], -12.0, 12.0) +
+                                          (b == 0 ? -0.5 * cfg_.tiltDb : (b == 2 ? 0.5 * cfg_.tiltDb : 0.0));
+            const double gCoef = std::abs(dynTargetDb) > std::abs(dynGainDb_[ub]) ? attCoef_[ub] : relCoef_[ub];
+            dynGainDb_[ub] += gCoef * (dynTargetDb - dynGainDb_[ub]);
+            staticGainDb_[ub] += staticSmoothCoef_ * (staticTargetDb - staticGainDb_[ub]);
+            gainDb_[ub] = dynGainDb_[ub] + staticGainDb_[ub];
             const double gLin = hba::dsp::dbToGain(gainDb_[ub]);
             gainSmooth_[ub] = gLin;
 
@@ -232,9 +245,12 @@ class OttStage {
     std::array<double, 3> rmsCoef_{0.01, 0.01, 0.01};
     std::array<double, 3> attCoef_{0.01, 0.01, 0.01};
     std::array<double, 3> relCoef_{0.001, 0.001, 0.001};
+    double staticSmoothCoef_ = 0.0025;
 
     std::array<double, 3> envSq_{};
     std::array<double, 3> bandDb_{-90.0, -90.0, -90.0};
+    std::array<double, 3> dynGainDb_{0.0, 0.0, 0.0};
+    std::array<double, 3> staticGainDb_{0.0, 0.0, 0.0};
     std::array<double, 3> gainDb_{0.0, 0.0, 0.0};
     std::array<double, 3> gainSmooth_{1.0, 1.0, 1.0};
 };

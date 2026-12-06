@@ -24,6 +24,7 @@
 #include <cmath>
 #include <complex>
 #include <cstddef>
+#include <utility>
 
 namespace cr::law {
 
@@ -172,7 +173,8 @@ inline void designBlackmanHarrisLowpass(std::array<double, 2 * Half + 1>& out, d
         const int m = n - Half;
         const double phi = hba::dsp::kTwoPi * static_cast<double>(n) * invNm1;
         // 4-term Blackman-Harris window (-92 dB sidelobes, clean transition).
-        const double w = 0.35875 - 0.48829 * std::cos(phi) + 0.14128 * std::cos(2.0 * phi) - 0.01168 * std::cos(3.0 * phi);
+        const double w =
+            0.35875 - 0.48829 * std::cos(phi) + 0.14128 * std::cos(2.0 * phi) - 0.01168 * std::cos(3.0 * phi);
         const double sinc = (m == 0) ? (2.0 * normFc) : (std::sin(hba::dsp::kTwoPi * normFc * m) / (hba::dsp::kPi * m));
         const double v = sinc * w;
         out[static_cast<std::size_t>(n)] = v;
@@ -195,11 +197,12 @@ inline double firLowpassMagnitude(const std::array<double, 2 * Half + 1>& h, dou
     return acc;
 }
 
-inline std::pair<double, double> clampCrossovers(double lowHz, double highHz, double sampleRate) noexcept CR_NONBLOCKING {
+inline std::pair<double, double> clampCrossovers(double lowHz, double highHz,
+                                                 double sampleRate) noexcept CR_NONBLOCKING {
     const double sr = std::max(sampleRate, 8000.0);
     const double lo = std::clamp(std::isfinite(lowHz) ? lowHz : 160.0, 60.0, std::min(500.0, 0.20 * sr));
-    const double hi = std::clamp(std::isfinite(highHz) ? highHz : 2600.0, std::max(1000.0, lo * 2.0),
-                                 std::min(10000.0, 0.42 * sr));
+    const double hi =
+        std::clamp(std::isfinite(highHz) ? highHz : 2600.0, std::max(1000.0, lo * 2.0), std::min(10000.0, 0.42 * sr));
     return {lo, hi};
 }
 
@@ -255,20 +258,19 @@ inline double ottBandGainDb(double levelDb, double downThreshDb, double downRati
 inline constexpr double kButterworthDamping = 1.0 / hba::dsp::kButterworthQ;
 
 // Analytical LR4 crossover band magnitude (0 = Low, 1 = Mid, 2 = High) at `hz`.
-inline double lr4ThreeBandMag(double hz, double lowXover, double highXover, int bandIndex,
-                              double sampleRate) noexcept {
+inline double lr4ThreeBandMag(double hz, double lowXover, double highXover, int bandIndex, double sampleRate) noexcept {
     const auto [lo, hi] = clampCrossovers(lowXover, highXover, sampleRate);
     const auto svfLp = [&](double fc) {
         const double g = hba::dsp::SvfCoefs::prewarp(fc, sampleRate);
-        const double r = std::tan(hba::dsp::kPi * std::clamp(hz, 0.0, 0.4999 * sampleRate) / sampleRate) /
-                         std::max(g, 1.0e-12);
+        const double r =
+            std::tan(hba::dsp::kPi * std::clamp(hz, 0.0, 0.4999 * sampleRate) / sampleRate) / std::max(g, 1.0e-12);
         const std::complex<double> s(0.0, r);
         return 1.0 / (s * s + kButterworthDamping * s + 1.0);
     };
     const auto svfHp = [&](double fc) {
         const double g = hba::dsp::SvfCoefs::prewarp(fc, sampleRate);
-        const double r = std::tan(hba::dsp::kPi * std::clamp(hz, 0.0, 0.4999 * sampleRate) / sampleRate) /
-                         std::max(g, 1.0e-12);
+        const double r =
+            std::tan(hba::dsp::kPi * std::clamp(hz, 0.0, 0.4999 * sampleRate) / sampleRate) / std::max(g, 1.0e-12);
         const std::complex<double> s(0.0, r);
         return (s * s) / (s * s + kButterworthDamping * s + 1.0);
     };
@@ -285,11 +287,11 @@ inline double lr4ThreeBandMag(double hz, double lowXover, double highXover, int 
 
 // Exact static clipper transfer curve shared between Stage 3 and the Clip Transfer Graph.
 // `x` is linear input amplitude; returns clipped linear amplitude.
-inline double evalClipTransfer(double x, ClipMode mode, double driveDb, double threshDb, double knee01) noexcept
-    CR_NONBLOCKING {
+inline double evalClipTransfer(double x, ClipMode mode, double driveDb, double threshDb,
+                               double knee01) noexcept CR_NONBLOCKING {
     const double drive = hba::dsp::dbToGain(std::clamp(std::isfinite(driveDb) ? driveDb : 0.0, 0.0, 24.0));
-    const double thresh = std::max(hba::dsp::dbToGain(std::clamp(std::isfinite(threshDb) ? threshDb : -1.0, -18.0, 0.0)),
-                                   0.05);
+    const double thresh =
+        std::max(hba::dsp::dbToGain(std::clamp(std::isfinite(threshDb) ? threshDb : -1.0, -18.0, 0.0)), 0.05);
     const double knee = std::clamp(std::isfinite(knee01) ? knee01 : 0.35, 0.0, 1.0);
     const double u = (x * drive) / thresh;
 
@@ -305,14 +307,12 @@ inline double evalClipTransfer(double x, ClipMode mode, double driveDb, double t
         break;
     }
     case ClipMode::warm: {
-        // Smooth asymmetric even-harmonic clipper (gentler negative ceiling, firmer positive ceiling).
-        const double posScale = 1.0 - 0.22 * knee;
-        const double negScale = 1.0;
+        // Unity-slope asymmetric even-harmonic shaper strictly bounded in (-1, +1), identical to Stage 3 ADAA2.
         const double kPos = 0.72 - 0.32 * knee;
-        if (u >= 0.0)
-            yNorm = posScale * hba::dsp::softClip(u / posScale, kPos, 1.0);
-        else
-            yNorm = negScale * hba::dsp::softClip(u / negScale, std::min(0.92, kPos + 0.14), 1.0);
+        const double w = 0.35 + 0.55 * knee;
+        const double soft = hba::dsp::softClip(u, kPos, 1.0);
+        const double asym = hba::dsp::AsymLightShaper::eval(u);
+        yNorm = (1.0 - w) * soft + w * asym;
         break;
     }
     case ClipMode::perceptual: {

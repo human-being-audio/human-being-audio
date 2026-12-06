@@ -254,7 +254,7 @@ def main() -> int:
         before = json.loads(path.read_text(encoding="utf-8"))
         after = apply_to_preset(before)
         if args.rewrite:
-            path.write_text(json.dumps(after, indent=2) + "\n", encoding="utf-8")
+            path.write_text(json.dumps(after, indent=4) + "\n", encoding="utf-8")
         else:
             if before.get("macroNames") != after.get("macroNames") or before.get("modMatrix") != after.get("modMatrix"):
                 print(f"{path.name}: macros/routes differ from assign_macros.py", file=sys.stderr)
